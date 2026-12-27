@@ -10,6 +10,7 @@
 /* In a table it takes the start of the first cell, over the whole height of the row; its place is kept while the server is
    asked whether there is anything to tick for, so the numbers do not move when it comes. */
 #main #page .nc-tick-cell { padding-inline-start: 31px; }
+:where(.nc-tick-cell) { position: relative; }
 .nc-tick-cell > .nc-tick { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 32px; }
 @media (min-width: 761px) and (pointer: coarse) {
   #main #page .nc-tick-cell { padding-inline-start: 48px; }
@@ -21,7 +22,7 @@
 .nc-tick-line { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: stretch; }
 .nc-tick-line > .nc-tick { min-block-size: 48px; align-content: start; padding-block-start: 22px; }
 .nc-tick-line > .nc-tick input { inline-size: 22px; block-size: 22px; }
-html[data-nc-style] #main .nc-tick-line[data-picked] > .order-card { background: var(--nc-tint); }
+html[data-nc-style] #main .nc-tick-line[data-picked] > :is(.order-card, .pl-card) { background: var(--nc-tint); }
 html[data-nc-style] #main .nc-tick-mode { min-block-size: 46px; padding-inline: 6px; justify-content: center; }
 html[data-nc-style] #main .nc-tick-mode[aria-pressed=true] { background: var(--nc-accent); border-color: var(--nc-accent); color: var(--nc-surface); }
 @media (max-width: 760px) {
@@ -29,7 +30,12 @@ html[data-nc-style] #main .nc-tick-mode[aria-pressed=true] { background: var(--n
   html[data-nc-style] #main[data-route=orders] .orders-bar:has(.nc-tick-mode) > .orders-title { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   html[data-nc-style] #main[data-route=orders] .orders-bar:has(.nc-tick-mode) > .page-search { grid-column: span 9; }
   html[data-nc-style] #main[data-route=orders] .orders-bar > .nc-tick-mode { grid-column: span 3; }
-  .order-card { -webkit-touch-callout: none; }
+  :is(.order-card, .pl-card) { -webkit-touch-callout: none; }
+  /* The other lists: the button stands at the end of their row, and the parts of a narrow one share what is left. */
+  html[data-nc-style] #main .pl-tools > .nc-tick-mode { flex: none; padding-inline: 12px; }
+}
+@media (max-width: 379px) {
+  html[data-nc-style] #main .pl-tools:has(> .nc-tick-mode) > .page-search { flex-basis: 5.5rem; }
 }
 @media (max-width: 319px) {
   html[data-nc-style] #main[data-route=orders] .orders-bar:has(.nc-tick-mode) > :is(.page-search, .nc-tick-mode) { grid-column: 1 / -1; }
@@ -120,6 +126,14 @@ html[data-nc-style] #main .nc-pickbar-more .menu-item { min-block-size: 44px; fo
   html[data-nc-style].nc-picking #main[data-route=orders] .orders-bar-end { visibility: hidden; }
   .nc-picking .live-strip { margin-block-end: max(0px, calc(var(--pick-bar, 0px) + 8px - var(--live-shelf, 0px))); }
   html[data-nc-style].nc-picking #main :is(.order-card, .nc-tick-line, .pager) { scroll-margin-block-end: calc(var(--tabbar-h) + var(--safe-b, 0px) + var(--pick-bar, 0px) + 20px); }
+}
+@media (max-width: 440px) {
+  /* Three in a line on the follow-ups: the words of an action come before its picture. */
+  #main[data-route=followups] .nc-pickbar-actions > .button > .icon { display: none; }
+}
+@media (max-width: 379px) {
+  .nc-pickbar-actions > .button > .icon { display: none; }
+  html[data-nc-style] #main .nc-pickbar-actions .button { padding-inline: 4px; font-size: 14px; }
 }
 @media (max-width: 760px) and (max-height: 499px) {
   /* In landscape one line, so that the list stays in sight. */

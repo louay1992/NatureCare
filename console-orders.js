@@ -11,7 +11,8 @@ import {pager,PAGE_SIZES} from './console-pager.js';
 import {postponedFlag,postponedCells,appointmentMissed} from './console-postponed.js';
 import {contact,person} from './console-contact.js';
 import {owed,sharesOpen} from './console-order-page.js';
-import {tick,tickAll,tickLine,tickMode} from './console-list-work.js';
+import {tick,tickAll,tickCell as cellOf,tickLine,tickMode} from './console-list-work.js';
+import {heads,sortOptions} from './console-sort.js';
 
 export const ORDER_PAGE=50;
 export const STATUS_META={waiting:['بلا كابتن','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
@@ -77,7 +78,6 @@ const OPTIONS={
  payment_status:[['','أي حالة دفع'],['due','للتحصيل عند الباب'],['awaiting','بانتظار الدفع المسبق'],['paid','تم الدفع']],
  delivery_mode:[['','كل طرق التوصيل'],['street','إلى الشارع'],['door','لباب المنزل']],
  cancelled_by:[['','أي جهة إلغاء'],['admin','ألغتها الإدارة'],['captain','ألغاها الكابتن'],['marketer','ألغتها المسوّقة'],['system','إلغاء تلقائي']],
- sort:[['newest','الأحدث أولًا'],['oldest','الأقدم أولًا'],['updated','آخر تحديث'],['total_desc','الأعلى مبلغًا'],['total_asc','الأقل مبلغًا']]
 };
 const LABELS={search:'بحث',source:'المصدر',province:'المحافظة',area:'المنطقة',captain:'الكابتن',warehouse:'المستودع',product:'المنتج',team:'الفريق',supervisor:'المشرفة',manager:'مديرة المبيعات',
  deputy:'النائبة',marketer:'المسوّقة',min_total:'المبلغ من',max_total:'المبلغ حتى',note:'الملاحظات',cancelled_by:'الإلغاء',payment_method:'الدفع',payment_status:'حالة الدفع',delivery_mode:'التوصيل',channel:'القناة',delivered_from:'سُلّم من',delivered_to:'سُلّم حتى',date:'التاريخ',stale:'متأخرة',duplicate:'مكررة',trusted:'زبائن دائمون'};
@@ -208,7 +208,6 @@ const orderAmounts=o=>`<small>الشركة <b>${moneyOrDash(o.company_amount)}</
 // status, captain, source, area and agreed (the appointment her customer agreed to) say what a step on it needs (console-order-steps.js).
 export const orderItem=o=>({id:o.id,title:'الطلب #'+o.order_no,who:o.customer_name||'',status:o.status,captain:o.captain_id||'',captainName:o.captain||'',source:o.order_source||'',area:o.area_id||'',
  agreed:o.postponed?.confirmed&&!appointmentMissed(o.postponed)?{deliver_from:o.postponed.deliver_from,deliver_to:o.postponed.deliver_to||o.postponed.deliver_from}:null});
-const cellOf=picks=>picks?' class="nc-tick-cell"':'';
 export function orderRow(o,hold,picks=null){
  return `<tr class="order-row s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-row-order="${E(o.id)}"${picks?.has(o.id)?' data-picked':''}>
   <td${cellOf(picks)}>${tick(picks,o.id,orderItem(o).title)}<button type="button" class="record-link" data-action="order" data-value="${E(o.id)}"${picks?.ready?' aria-keyshortcuts="X"':''} title="${E(date(o.created_at))}"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${orderDate(o)}</button></td>
@@ -244,6 +243,8 @@ const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover 
 export function ordersPage(s){
  const d=s.data,st=s.orders||blankOrders(),f=st.filters,res=st.result,facets=res?.facets||{},leaders=st.leaders;
  const chosen=new Set(f.statuses||[]),active=activeFilters(f),held=heldOrders(s),picks=s.picks?.('orders')||null;
+ // The menu and the headings are one choice (console-sort.js).
+ const sort=s.sorts?.of('orders')??f.sort,arrangements=sortOptions('orders',sort,{server:s.sorts?.known===true}),th=heads(s,'orders');
  const names=[...chosen].map(facetLabel);
  const statusLabel=names.length?names.slice(0,2).join('، ')+(names.length>2?' +'+(names.length-2):''):'كل الحالات';
  const attention=!chosen.size&&Number(facets.waiting)>0?`<b class="attn" title="بلا كابتن">${N(facets.waiting)}</b>`:'';
@@ -267,7 +268,7 @@ export function ordersPage(s){
   <div class="popover-foot">${active.length||chosen.size?button('مسح الفلاتر','order-filters-reset','','text'):'<span class="popover-hint">تُطبَّق الفلاتر فور اختيارها.</span>'}<button type="button" class="button primary popover-done" data-action="popover-close">${res?`عرض ${counted(res.total,'طلب','',{after:true})}`:'عرض الطلبات'}</button></div>`;
  const viewsPanel=QUICK_VIEWS.map(([k,l])=>`<button type="button" class="menu-item" data-action="order-view" data-value="${k}">${E(l)}</button>`).join('');
  // What the toolbar has no room for beside an open order (console-records-polish.css) waits here instead.
- const folded=`<div class="bar-folded"><p class="popover-title">الترتيب</p>${OPTIONS.sort.map(([k,l])=>`<button type="button" class="menu-item${f.sort===k?' selected':''}" data-action="order-sort" data-value="${k}" aria-pressed="${f.sort===k}">${E(l)}</button>`).join('')}<button type="button" class="menu-item" data-action="exchanges-menu">${icon('arrows-clockwise')}<span>طلبات التبديل</span></button></div><div class="bar-folded-views"><p class="popover-title">عروض سريعة</p>${viewsPanel.replaceAll('"order-view"','"order-view-menu"')}</div>`;
+ const folded=`<div class="bar-folded"><p class="popover-title">الترتيب</p>${arrangements.map(([k,l])=>`<button type="button" class="menu-item${sort===k?' selected':''}" data-action="order-sort" data-value="${k}" aria-pressed="${sort===k}">${E(l)}</button>`).join('')}<button type="button" class="menu-item" data-action="exchanges-menu">${icon('arrows-clockwise')}<span>طلبات التبديل</span></button></div><div class="bar-folded-views"><p class="popover-title">عروض سريعة</p>${viewsPanel.replaceAll('"order-view"','"order-view-menu"')}</div>`;
  const morePanel=`${folded}${!compact()&&res?.rows?.length?'<button type="button" class="menu-item" data-work-columns aria-haspopup="dialog">'+icon('faders')+'<span>ترتيب الأعمدة وإظهارها</span></button>':''}<button type="button" class="menu-item" data-action="orders-export">${icon('download-simple')}<span>تصدير Excel بالفلاتر الحالية</span></button><button type="button" class="menu-item" data-action="orders-import">${icon('arrow-up-right')}<span>استيراد Excel</span></button>`;
  const bar=`<div class="orders-bar"><h1 class="orders-title" title="${E(res?counted(res.total,'طلب'):'')}">الطلبات</h1>
   ${compact()&&res?.rows?.length?tickMode(picks):''}<label class="page-search">${icon('magnifying-glass')}<input type="search" data-order-filter="search" aria-label="رقم الطلب أو الزبون أو الموبايل أو العنوان" placeholder="بحث: رقم، زبون، موبايل…" value="${E(f.search)}"></label>
@@ -275,7 +276,7 @@ export function ordersPage(s){
   ${held.size?`<button type="button" class="button text stock-hold-chip" data-action="supply-open" data-value="holds" title="الطلبات التي ينقصها مخزون مستودع الكابتن">${icon('package')}<span>بانتظار المخزون</span><b class="attn">${N(held.size)}</b></button>`:''}
   ${inline('date','التاريخ',DATE_PRESETS,f.date)}
   ${popover('filters',st,`${icon('sliders-horizontal')}<span>فلاتر${active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length?' ('+N(active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length)+')':''}</span>`,filtersPanel,'wide')}
-  ${inline('sort','الترتيب',OPTIONS.sort,f.sort,' bar-fold')}
+  ${inline('sort','الترتيب',arrangements,sort,' bar-fold')}
   ${popover('views',st,`${icon('star-four')}<span class="sr-only">عروض سريعة</span>`,`<p class="popover-title">عروض سريعة</p>${viewsPanel}`,'','عروض سريعة')}
   <span class="orders-bar-end">${st.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('more',st,`${icon('dots-three')}<span class="sr-only">تصدير واستيراد</span>`,morePanel,'end','تصدير واستيراد Excel')}${button('طلبات التبديل','exchanges','','secondary bar-fold','arrows-clockwise')}${button('طلب جديد','order-new','','primary','plus')}</span></div>`;
  const chip=(k,label,value)=>`<span class="filter-chip"><span>${E(label)}: <b>${E(value)}</b></span><button type="button" data-action="order-filter-clear" data-value="${k}" aria-label="إزالة فلتر ${E(label)}">${icon('x')}</button></span>`;
@@ -287,7 +288,7 @@ export function ordersPage(s){
  else if(!res.rows.length)body=noRows({filtered:!!(active.length||chosen.size),clear:clearButton('order-filters-reset'),title:'لا طلبات بعد',text:'تظهر الطلبات هنا عند إنشائها.',icon:'package'});
  else{
   const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';
-  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held,picks):`<div class="table-scroll"><table class="orders-table"><thead><tr><th${cellOf(picks)}>${tickAll(picks)}الطلب</th><th>الزبون</th><th class="order-products-cell">المنتجات</th><th>الكابتن</th><th class="order-party-cell">الفريق · المسوّقة</th><th>المبلغ</th><th class="order-amounts-cell">الشركة والربح</th><th>الحالة</th><th class="notes-cell">الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id),picks)).join('')}</tbody></table></div>`}</div>
+  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held,picks):`<div class="table-scroll"><table class="orders-table"><thead><tr>${th('number','الطلب',{attrs:cellOf(picks),before:tickAll(picks)})}${th('customer','الزبون')}<th class="order-products-cell">المنتجات</th>${th('captain','الكابتن')}<th class="order-party-cell">الفريق · المسوّقة</th>${th('total','المبلغ')}<th class="order-amounts-cell">الشركة والربح</th>${th('status','الحالة')}<th class="notes-cell">الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id),picks)).join('')}</tbody></table></div>`}</div>
    ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ لكل النتائج <b class="amount">${st.loading||st.pageError||res.amount==null||!Number.isFinite(Number(res.amount))?'—':M(res.amount)}</b>`,
     pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }

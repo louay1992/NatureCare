@@ -17,8 +17,9 @@ export function capacityBand(t){
 
 // The existing "full" server filter includes teams above capacity after the import.
 // Read every matching page before splitting that group. Never infer totals from just the visible rows.
-export async function readTeamDirectory(backend,t,current=()=>true){
- const f={...t.filters,search:t.filters.search.replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16))},offset=t.offset;
+// sort: the order of the whole list, from its headings (console-sort.js).
+export async function readTeamDirectory(backend,t,current=()=>true,sort=null){
+ const f={...t.filters,...(sort?{sort}:{}),search:t.filters.search.replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16))},offset=t.offset;
  const band=f.status;
  if(!['exact','over','available'].includes(band))return backend.teams(f,offset,TEAM_PAGE);
  f.status=band==='available'?'active':'full';

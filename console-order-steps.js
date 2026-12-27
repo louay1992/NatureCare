@@ -129,15 +129,15 @@ export function createOrderSteps(host){
 
  /* ---------- the steps ---------- */
  const moved=orders=>({title:orders.length===1?`نقل ${orders[0].title} إلى كابتن المنطقة`:`نقل ${of(orders.length)} إلى كابتن المنطقة`,description:orders.length===1?orders[0].reason+'.':'هذه الطلبات مع كباتن آخرين، ونقلها يحتاج إلى سبب واحد لها كلها.',label:'نقل'});
- const ASSIGN={id:'assign',label:'إسناد لكابتن المنطقة',icon:'truck',key:'A',noun:'طلب',busy:'جارٍ الإسناد…',words:{...ASSIGNED,was:'الإسناد لكابتن المنطقة قائم من قبل'},
+ const ASSIGN={id:'assign',list:'orders',label:'إسناد لكابتن المنطقة',icon:'truck',key:'A',noun:'طلب',busy:'جارٍ الإسناد…',words:{...ASSIGNED,was:'الإسناد لكابتن المنطقة قائم من قبل'},
   detail:r=>r.captain?' إلى '+r.captain:'',send(ids,request,{reason=null}={}){give(ids);return backend.assignOrders(ids.map(id=>({order_id:id})),request,reason);},reason:moved};
- const CHOOSE={id:'choose',label:'إسناد لكابتن…',icon:'users-three',key:'C',noun:'طلب',busy:'جارٍ الإسناد…',words:{...ASSIGNED,was:'الطلب مع هذا الكابتن من قبل'},
+ const CHOOSE={id:'choose',list:'orders',label:'إسناد لكابتن…',icon:'users-three',key:'C',noun:'طلب',busy:'جارٍ الإسناد…',words:{...ASSIGNED,was:'الطلب مع هذا الكابتن من قبل'},
   detail:r=>r.captain?' إلى '+r.captain:'',ask:orders=>choose(orders),send(ids,request,{captain,reason=null}){give(ids);return backend.assignOrders(ids.map(id=>({order_id:id,captain_id:captain})),request,reason);},
   // The list knew less than the server: the order went to somebody meanwhile.
   reason:orders=>({title:'سبب الإسناد',description:orders.length===1?orders[0].reason+'.':`يلزم سبب واحد لإسناد ${of(orders.length)}.`,label:'إسناد'})};
- const POSTPONE={id:'postpone',label:'تأجيل',icon:'calendar-blank',key:'P',noun:'طلب',busy:'جارٍ التأجيل…',words:{did:['أُجّل','أُجّلت'],not:'لم يُؤجَّل',was:'الموعد نفسه قائم من قبل'},
+ const POSTPONE={id:'postpone',list:'orders',label:'تأجيل…',icon:'calendar-blank',key:'P',noun:'طلب',busy:'جارٍ التأجيل…',words:{did:['أُجّل','أُجّلت'],not:'لم يُؤجَّل',was:'الموعد نفسه قائم من قبل'},
   detail:(r,v)=>' إلى '+windowWords({deliver_from:v.from,deliver_to:v.to}),ask:orders=>askPostpone(orders,{still:!hand}),send:(ids,request,v)=>backend.postponeOrders(ids,v,request)};
- const STATUS={id:'status',noun:'طلب',busy:'جارٍ تغيير الحالة…',words:{did:['سُجّل','سُجّلت'],not:'لم تتغيّر حالة',was:'هذه الحالة مسجلة من قبل'},
+ const STATUS={id:'status',list:'orders',noun:'طلب',busy:'جارٍ تغيير الحالة…',words:{did:['سُجّل','سُجّلت'],not:'لم تتغيّر حالة',was:'هذه الحالة مسجلة من قبل'},
   detail:(r,v)=>` «${ORDER_STATES[v.status][0]}»`,send:(ids,request,{status,note=null})=>backend.statusOrders(ids,status,request,note),
   // A server without the function alone (20261231035200): the state keeps its question, as on the page of the order.
   gone(ids,v){gone=true;void host.act(`${ids[0]}:status:${v.status}`);}};

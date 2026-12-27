@@ -154,6 +154,7 @@
  html[data-nc-style] #main .team-tabs{display:flex;flex-wrap:nowrap;gap:6px;margin-bottom:8px;overflow-x:auto;scrollbar-width:none}
  .team-tabs::-webkit-scrollbar{display:none}
  html[data-nc-style] #main .team-tabs .team-chip{flex:0 0 auto;white-space:nowrap;width:auto;padding-inline:12px}
+ .team-seats{white-space:nowrap}
 
  /* Leadership requests, waiting supply and the custody audit: their cards on the same measures. */
  html[data-nc-style] #main .ld-card{grid-template:none}

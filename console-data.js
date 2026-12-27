@@ -158,7 +158,15 @@ export class ConsoleBackend {
     }
   }
   // User management at scale: one page of one kind of user at a time, searched on the server.
-  users(role,search,offset,limit=50){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset});}
+  users(role,search,offset,limit=50,sort=null){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset,...(sort?{p_sort:sort}:{})});}
+  // Whether the server sorts the lists by their columns (20261231035800_list_sorts.sql, one migration for all of them): asked with one
+  // row of a list. A refusal of this account is an answer too, as only a function that is there refuses; no answer throws.
+  async listsSort(){
+    const {error}=await this.client.rpc('admin_user_directory',{p_role:'captain',p_search:null,p_limit:1,p_offset:0,p_sort:'name_asc'});
+    if(!error||['P0001','PT403','42501'].includes(error.code))return true;
+    if(error.code==='PGRST202')return false;
+    throw error;
+  }
   async adminInvites(){
     const records=await this.rpc('owner_admin_invites');
     if(!Array.isArray(records))throw Error('تعذّر قراءة حسابات اللوحة.');

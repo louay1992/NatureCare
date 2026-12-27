@@ -71,6 +71,8 @@ import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
 import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,unknownOutcome,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,working,showFieldErrors,clearFieldErrors,fieldErrors,tellForm,watchInvalid,watchProblems,watchDoublePress} from './console-feedback.js';
 import {createAccessWatch} from './console-access.js';
 import {createListWork} from './console-list-work.js';
+import {createSorts,sortField} from './console-sort.js';
+import {createListSteps} from './console-list-steps.js';
 import {createOrderSteps} from './console-order-steps.js';
 import {openShortcuts,shortcutRows,searchField,typing as inField,wireShortcuts} from './console-shortcuts.js';
 import {personalReturnDialog} from './console-personal-returns.js';
@@ -283,7 +285,7 @@ const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChange
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,held:()=>held(false),setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
  // What a call to a customer ended with: who may record it, and where it goes on from (the record in place of another, the
  // row a phone goes back to, the page of the order).
- canEdit:route=>canEdit(route),leaveGuard,replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
+ canEdit:route=>canEdit(route),leaveGuard,reading:route=>{if(route==='followups')void learnOrderSteps();},replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
  // open: the order is still what is open; the lists are read again either way.
  async readOrder(id,{saved=false,open=true}={}){const session=generation,shown=modalGeneration;if(saved)await refreshAfterWrite('orders');if(open&&session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});}});
 // «تأكيد الدفعات والمصاريف» (console-captain-requests.js): what captains declared, decided here; also the gate before a receipt.
@@ -393,19 +395,54 @@ async function learnOrderSteps(){
  try{const answer=await backend.orderCaptains();if(current())orderSteps=Array.isArray(answer?.captains);}
  // Any other failure is asked again with the next read of the list.
  catch(e){if(current()&&(missingFunction(e)||e.code==='PT403'))orderSteps=false;}
+ if(current()&&orderSteps!==null&&state.route==='followups')render();
  if(current()&&orderSteps!==null&&state.orders.result)paintOrders();
 }
 const work=createListWork({...feedback,working,held:()=>held(),setBusy:v=>{busy=v;},session:()=>generation,verifyAccess:()=>verifyAccess(),
- here:()=>state.user&&!state.partnerOnly?state.route:null,repaint:()=>render(),record:()=>sheet.open?currentRecord:null,undo:request=>backend.undoOrders(request),
- async open(name,id){if(await clearWay()){clickInSheet=false;await showOrder(id);}},
+ here:()=>state.user&&!state.partnerOnly?state.route:null,repaint:()=>render(),record:()=>sheet.open?currentRecord:null,undo:request=>listSteps.undo(request)??backend.undoOrders(request),
+ async open(name,id){
+  if(!await clearWay())return;
+  clickInSheet=false;if(name==='teams')return showTeam(id);
+  // A follow-up that is not on this page any more: the order it was of.
+  if(name==='followups'&&findFollowup(id))return captainWork.click('ops-followup',id);
+  await showOrder(name==='followups'?listSteps.followups.order(id):id);
+ },
  // As after one order: the list and the counts are read again, and the open order when it is one of them.
  async after(name,ids){
+  // These two are read again where they stand; the summaries of the other sections when they are opened.
+  if(name==='followups'){bootStale=true;void captainWork.loadSummary();return live.changed('followups',null,null);}
+  if(name==='teams'){
+   bootStale=true;void loadTeamDirectories(state.data);await loadTeams({stay:true});
+   if(sheet.open&&!editor&&!dirty&&!busy&&ids.includes(shownTeam?.id)&&sheet.querySelector(`[data-action=edit][data-value="team:${CSS.escape(shownTeam.id)}"]`))await showTeam(shownTeam.id);
+   return;
+  }
   await refreshAfterWrite('orders');
   if(sheet.open&&!editor&&!dirty&&!busy&&currentRecord?.kind==='order'&&ids.includes(currentRecord.id))await showOrder(currentRecord.id,{again:true});
  },
  lists:{orders:{noun:'طلب',many:'الطلبات',kind:'order',row:'data-row-order',open:'order',ready:()=>canEdit('orders')&&orderSteps,key:()=>state.orders.listed||'',
-  rows:()=>state.orders.result?.rows||[],item:orderItem,find:id=>findOrder(id),actions:()=>orderWork.actions}}});
+  rows:()=>state.orders.result?.rows||[],item:orderItem,find:id=>findOrder(id),actions:()=>orderWork.actions},
+ followups:{noun:'طلب',many:'المتابعات',kind:'followup',row:'data-ops-followup',open:'ops-followup',ready:()=>listSteps.followups.ready(),key:()=>state.captainOps.followups.filter,
+  rows:()=>state.captainOps.followups.result?.rows||[],item:f=>listSteps.followups.item(f),find:id=>findFollowup(id),actions:()=>listSteps.followups.actions()},
+ teams:{noun:'فريق',many:'الفرق',kind:'team',row:'data-team-row',open:'team-details',ready:()=>listSteps.teams.ready(),key:()=>state.teams.listed||'',
+  rows:()=>state.teams.result?.rows||[],item:t=>listSteps.teams.item(t),find:id=>state.teams.result?.rows.find(t=>t.id===id),actions:()=>listSteps.teams.actions()}}});
+const findFollowup=id=>state.captainOps.followups.result?.rows?.find(f=>f.id===id);
 state.picks=name=>work.picks(name);
+// Sorting from the headings (console-sort.js): how each list is read, or drawn, again from its first page. A list that is whole in
+// the browser asks the server nothing.
+const SORTED={
+ orders(sort){const o=state.orders;clearTimeout(ordersTimer);o.filters={...o.filters,sort};o.offset=0;rememberOrderFilters(o.filters,preferenceKey);return loadOrders({paging:1});},
+ teams(){state.teams.offset=0;return loadTeams({stay:true});},
+ users(){clearTimeout(usersTimer);state.users.offset=0;return loadUsers();},
+ transfers(){state.transfers.offset=0;return loadInventory({paging:1});},
+ invoices(){clearTimeout(stockTimer);state.invoices.offset=0;return loadInventory({paging:1});},
+ stock(sort){clearTimeout(stockTimer);Object.assign(state.stock,{sort,offset:0});return loadInventory({paging:1});},
+ warehouses:()=>paintInventory(),finance:()=>render(),collections:()=>paintCatalogue(),categories:()=>paintCatalogue(),
+ products(){paintCatalogueResults();const field=document.querySelector('#page .nc-sort-field');if(field)field.outerHTML=sortField(state,'products');},
+ joins(){state.teams.memberships.offset=0;paintTeams();},practice(){state.teams.practice.offset=0;paintTeams();}
+};
+const sorts=createSorts({probe:()=>backend.listsSort(),reveal:revealPaged,own:{orders:()=>state.orders.filters.sort,stock:()=>state.stock.sort},read:(list,value)=>SORTED[list.split(':')[0]](value),
+ learned(){if(state.route==='orders'&&state.orders.result)paintOrders();else if(state.route==='teams')paintTeams();else if(state.route==='staff')paintUsers();else if(inventoryRoute())paintInventory();}});
+state.sorts=sorts;
 // What those steps are, the state in the row, and the next order that waits (console-order-steps.js).
 const orderWork=createOrderSteps({backend,work,...feedback,promptAction,working,on:()=>canEdit('orders')&&orderSteps===true,find:id=>findOrder(id),act:value=>orderAction(value),
  areaCaptain(id){const area=state.data.areas.find(a=>a.id===id),captain=area&&state.data.captains.find(c=>c.id===area.captain_id);return captain?{id:captain.id,name:captain.name,ready:areaReady(area,state.data)}:null;},
@@ -418,6 +455,9 @@ const orderWork=createOrderSteps({backend,work,...feedback,promptAction,working,
   returnKey={action:'order',value:order.id};returnFocus=findByKey(returnKey);markWorkRecord(returnFocus);
   if(desktop())returnFocus?.scrollIntoView({block:'nearest',behavior:'instant'});listScroll=scrollY;
  }});
+// What is done to several follow-ups and to several teams (console-list-steps.js).
+const listSteps=createListSteps({backend,ask:feedback.ask,postpone:orderWork.actions.find(a=>a.id==='postpone'),canPostpone:()=>canEdit('orders')&&orderSteps,
+ canCall:()=>canEdit('followups')&&state.captainOps.results,canSwitch:()=>state.teams.tab==='live'&&canEdit('teams')});
 // «إعدادات حوافز التوصيل» (console-incentive-settings.js): the tier plans and switching incentives on.
 const incentiveSettingsWork=incentiveSettingsController({state,backend,render:()=>render(),...feedback,verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
@@ -523,7 +563,7 @@ function resetSessionReads(){
 }
 function clean(){
  messages.clear();
- work.reset();orderWork.reset();orderSteps=null;
+ work.reset();orderWork.reset();listSteps.reset();orderSteps=null;sorts.reset();
  access.reset();
  orderDraft=null;captainWork.reset();closeContacts();
  live.stop();
@@ -925,7 +965,7 @@ function stay(){
  if(history.state===null)history.back();else nav.commit(state.route);
 }
 function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return;const prev=state.route;
- if(route!==prev)work.leave();
+ if(route!==prev){work.leave();sorts.leave();}
  // A section's own window goes with it, unless it is still saving.
  if(route!==prev)for(const d of document.querySelectorAll('.ads-dialog[open],.ex-dialog[open],#exchange-desk[open],.nc-view-dialog[open],.ncdm-editor[open]'))if(!d.matches('[aria-busy=true],:has(form[aria-busy=true])'))d.close();
  if(prev==='downloads'&&route!==prev){
@@ -1084,13 +1124,16 @@ function paintOrders(){
 async function loadOrders({paging=null}={}){
  const o=state.orders,read=++ordersRead,snapshot=generation,current=()=>read===ordersRead&&snapshot===generation,size=o.pageSize||ORDER_PAGE;
  // What is ticked belongs to the list on screen: another order of it, or another page, is the same list.
- const {sort:_,...asked}=serverFilters(o.filters);void learnOrderSteps();
+ const {sort:_,...asked}=serverFilters(o.filters);void learnOrderSteps();void sorts.learn();
  o.loading=true;o.error='';o.paging=paging;o.pageError='';o.failed=null;paintOrders();
  try{
   let result=await backend.orders(serverFilters(o.filters),o.offset,size);
   if(current()&&Array.isArray(result?.rows)&&!result.rows.length&&o.offset>0&&Number(result.total)>0){o.offset=lastOffset(result.total,size);result=await backend.orders(serverFilters(o.filters),o.offset,size);}
   if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;o.listed=JSON.stringify(asked);}
- }catch(e){if(current()){const message=arabicError(e,'تعذّر تحميل الطلبات. يمكن إعادة المحاولة.');if(o.result){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else o.error=message;}}
+ }catch(e){
+  // A choice kept from a newer server: dropped, and the list as it always was.
+  if(current()&&sorts.refused(e,'orders')){o.filters={...o.filters,sort:sorts.of('orders')};rememberOrderFilters(o.filters,preferenceKey);return loadOrders({paging});}
+  if(current()){const message=arabicError(e,'تعذّر تحميل الطلبات. يمكن إعادة المحاولة.');if(o.result){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else o.error=message;}}
  finally{if(current()){const moved=paging&&!o.failed;o.loading=false;o.paging=null;paintOrders();if(moved)revealPaged($('page')?.querySelector('.orders-panel .paged'));}}
 }
 // A pager press: «السابق»/«التالي» step from the page still loading when she presses again, so quick presses go on.
@@ -1855,12 +1898,13 @@ function paintTeams(){
  render();
  if(focused){const next=document.querySelector('[data-teams-search]');next?.focus({preventScroll:true});try{next?.setSelectionRange(start,start);}catch{}}
 }
-async function loadTeams(){
- const t=state.teams,read=++teamsRead,snapshot=generation;
- t.loading=true;t.error='';paintTeams();
- try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation);if(read===teamsRead&&snapshot===generation)t.result=result;}
- catch(e){if(read===teamsRead&&snapshot===generation)t.error=arabicError(e,'تعذّر تحميل الفرق. يمكن إعادة المحاولة.');}
- finally{if(read===teamsRead&&snapshot===generation){t.loading=false;paintTeams();}}
+// stay: the same teams in another order, or after a step on them, so the rows on screen stay until the answer is here.
+async function loadTeams({stay=false}={}){
+ const t=state.teams,read=++teamsRead,snapshot=generation;void sorts.learn();
+ t.loading=true;t.stay=stay;t.error='';paintTeams();
+ try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation,sorts.param('teams'));if(read===teamsRead&&snapshot===generation){t.result=result;t.listed=JSON.stringify(t.filters);}}
+ catch(e){if(read===teamsRead&&snapshot===generation){if(sorts.refused(e,'teams'))return loadTeams({stay});t.error=arabicError(e,'تعذّر تحميل الفرق. يمكن إعادة المحاولة.');}}
+ finally{if(read===teamsRead&&snapshot===generation){t.loading=t.stay=false;paintTeams();}}
 }
 async function loadTeamOptions(){
  const snapshot=generation;
@@ -1963,14 +2007,14 @@ async function loadUsers(){
  const u=state.users,read=++usersRead,snapshot=generation,role=u.role;
  if(u.role==='training')return loadTraining();
  if(role==='admin'&&!state.isOwner)return;
- u.loading=true;u.error='';paintUsers();
+ u.loading=true;u.error='';if(role!=='admin')void sorts.learn();paintUsers();
  try{
   const result=await (role==='admin'?backend.adminInvites():askPeople(u.query,text=>role==='marketer'&&u.withoutTeam
    ?backend.rpc('admin_marketers_without_team',{p_search:text.trim()||null,p_limit:PAGE_SIZE,p_offset:u.offset})
-   :backend.users(role,text,u.offset,PAGE_SIZE)));
+   :backend.users(role,text,u.offset,PAGE_SIZE,sorts.param('users:'+role))));
   if(read===usersRead&&snapshot===generation){if(role==='admin')u.admins=result;else u.result=result;}
  }
- catch(e){if(read===usersRead&&snapshot===generation)u.error=arabicError(e,'تعذّر تحميل المستخدمين. يمكن إعادة المحاولة.');}
+ catch(e){if(read===usersRead&&snapshot===generation){if(role!=='admin'&&sorts.refused(e,'users:'+role))return loadUsers();u.error=arabicError(e,'تعذّر تحميل المستخدمين. يمكن إعادة المحاولة.');}}
  finally{if(read===usersRead&&snapshot===generation){u.loading=false;paintUsers();}}
 }
 let accessAccount=null;
@@ -3262,8 +3306,9 @@ const invoiceRoute=()=>state.route==='invoices'||(state.route==='stock'&&state.s
 const inWarehouse=id=>state.user&&state.route==='stock'&&state.stock.warehouse===id;
 
 const listWarehouse=model=>(state.route==='stock'?state.stock.warehouse:model.warehouse)||null;
-const invoiceQuery=()=>{const m=state.invoices;return {p_warehouse:listWarehouse(m),p_search:m.search,p_status:m.status,p_offset:m.offset};};
-const transferQuery=()=>{const m=state.transfers;return {p_warehouse:listWarehouse(m),p_status:m.status,p_offset:m.offset};};
+const invoiceQuery=()=>{const m=state.invoices;return {p_warehouse:listWarehouse(m),p_search:m.search,p_status:m.status,p_offset:m.offset,...sortQuery('invoices')};};
+const transferQuery=()=>{const m=state.transfers;return {p_warehouse:listWarehouse(m),p_status:m.status,p_offset:m.offset,...sortQuery('transfers')};};
+const sortQuery=list=>{const sort=sorts.param(list);return sort?{p_sort:sort}:{};};
 // A stock row is its product's.
 const inventoryRows=page=>({...page,rows:page.rows.map(row=>row.id==null&&row.product_id?{id:row.product_id,...row}:row)});
 
@@ -3310,7 +3355,7 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  const warehouse=route==='stock'?stock.warehouse:target.warehouse;
  const current=()=>revision===stockRevision&&session===generation&&state.route===route;
  const shown=()=>transferList?transfers.page:invoices?inv.page:stock.tab==='movements'?stock.movements:stock.page;
- target.loading=true;
+ target.loading=true;if(invoices||transferList)void sorts.learn();
  if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;paintInventory();}
  try{
   if(route==='stock'&&(overview||!stock.warehouses)){
@@ -3340,6 +3385,7 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
   if(current()){target.error='';target.pageError='';target.failed=null;}
  }catch(e){
   if(current()){
+   if((invoices||transferList)&&sorts.refused(e,transferList?'transfers':'invoices'))return loadInventory({overview,quiet,paging});
    const message=arabicError(e,'تعذّر تحميل البيانات.'),page=shown();
    if(page){target.pageError=message;target.failed=paging;}else target.error=message;
   }
@@ -4090,7 +4136,7 @@ document.addEventListener('click',async e=>{
  if(a==='cat-retry-availability')await loadAvailability();
  if(a==='cat-products-page'){
   settleCatalogueSearch();
-  const c=state.catalogue,{query,offset,size,total}=catalogueSlice(c,filteredProducts(c.data,c.filters));
+  const c=state.catalogue,{query,offset,size,total}=catalogueSlice(c,filteredProducts(c.data,c.filters),sorts.of('products'));
   const target=pageTarget(v,offset,size,total);
   if(target!==null){
    c.page={query,offset:target};paintCatalogueResults();
@@ -4374,7 +4420,8 @@ document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||command.open)return;
  const t=e.target,typing=inField(t);
  if(e.key==='Escape'&&sheet.open&&sheet.classList.contains('docked')&&!document.querySelector('details.popover[open]')&&!$('confirm').open){e.preventDefault();void closeSheet();return;}
- if(typing||!SPLIT_ROUTES.has(state.route)||(sheet.open&&!sheet.classList.contains('docked')))return;
+ // The keys walk the lists that open beside their record, and those whose records are ticked.
+ if(typing||!SPLIT_ROUTES.has(state.route)&&!work.on()||(sheet.open&&!sheet.classList.contains('docked')))return;
  const arrow={ArrowDown:1,ArrowUp:-1}[e.key],delta=arrow||(pressed(e,'j')?1:pressed(e,'k')?-1:0);if(!delta)return;
  // From the record itself too: right after it opened, on its title or its bar. Elsewhere in it the arrows scroll, as ever,
  // and the letters still move on, as they do from anywhere else on the screen. A menu, a tab strip and a form being filled
@@ -4395,7 +4442,7 @@ document.addEventListener('keydown',e=>{
 // The other keys, and their list («?»): console-shortcuts.js.
 const standFirst=()=>{const first=recordOpeners()[0];if(!first)return;first.focus({preventScroll:true});first.scrollIntoView({block:'nearest'});markWorkRecord(first);};
 const STATE_KEY={id:'state',key:'S',label:'تغيير حالة الطلب'};
-const shortcutsHere=()=>({list:SPLIT_ROUTES.has(state.route)&&recordOpeners().length?state.route==='orders'?'طلب':'سجل':'',picks:work.on(),actions:work.on()?[...work.actions(),...state.route==='orders'?[STATE_KEY]:[]]:[],search:!!searchField()});
+const shortcutsHere=()=>({list:(SPLIT_ROUTES.has(state.route)||work.on())&&recordOpeners().length?{orders:'طلب',teams:'فريق'}[state.route]||'سجل':'',picks:work.on(),actions:work.on()?[...work.actions(),...state.route==='orders'?[STATE_KEY]:[]]:[],search:!!searchField()});
 wireShortcuts({ready:()=>!!state.user&&!state.partnerOnly&&!state.adsOnly&&!command.open,editing:()=>busy||dirty||editor!==null,here:shortcutsHere,
  current:()=>work.current(),toggle:record=>work.toggle(record),run:action=>{if(action!==STATE_KEY)return void work.run(action.id);const now=work.current();now?orderWork.openStatus(now.id,document.querySelector(`#page [data-status-menu="${CSS.escape(now.id)}"]`)||openerOf(now)):standFirst();},first:standFirst,close:()=>work.close(),
  open(record){clickInSheet=false;openerOf(record)?.click();},

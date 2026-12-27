@@ -44,6 +44,8 @@ export function createPicks(most=MOST){
 /** The box of one record, for the first cell of its row (class nc-tick-cell). A row is one step of the Tab key, so there X
     ticks from the row; `alone`: a box that is a step of its own. */
 export const tick=(picks,id,title,alone=false)=>picks?.ready?`<label class="nc-tick"><input type="checkbox" data-pick="${E(id)}" aria-label="تحديد ${E(title)}" aria-keyshortcuts="X"${alone?'':' tabindex="-1"'}${picks.has(id)?' checked':''}></label>`:'';
+/** The attribute of the cell that has the box, on every row and in the heading; its place is kept while `ready` is not known. */
+export const tickCell=picks=>picks?' class="nc-tick-cell"':'';
 /** The box of the page, for the heading of that column. */
 export const tickAll=picks=>picks?.ready?'<label class="nc-tick" title="تحديد الكل في الصفحة"><input type="checkbox" data-pick-all aria-label="تحديد الكل في الصفحة"></label>':'';
 /** A phone's card: as it is, and with its box beside it while records are being chosen. */
@@ -63,7 +65,7 @@ export function joinSteps(answers){
 const leftOf=(results,item)=>results.filter(r=>r.state==='refused'||r.state==='already'&&r.reason).map(r=>({...item(r),reason:r.reason||'',state:r.state,needs:!!r.needs_reason}));
 /**
  * What to say after a step. words: did, the verb for one and for several («أُسند», «أُسندت»); not, its denial («لم يُسند»);
- * was, why a record had nothing to change. detail(result): what follows the name of a single one («إلى سامي»).
+ * was, why a record had nothing to change; after: the verb ends in a preposition («سُجّل تأكيد …»). detail(result): what follows the name of a single one («إلى سامي»).
  * → text and kind of the message; left: what was refused, or left with a reason; over: what needs no box any more; undo.
  */
 export function readStep(answer,{words,noun,item,detail=()=>''}){
@@ -76,7 +78,7 @@ export function readStep(answer,{words,noun,item,detail=()=>''}){
   text=refused===1?`${words.not} ${title(of('refused')[0]||{})}${reasons[0]?': '+reasons[0]:''}`:`${words.not} أي ${noun}${reasons.length===1?': '+reasons[0]:'، ولكل '+noun+' سببه'}`;
  }else{
   const parts=[];
-  if(done)parts.push(agree(done,words.did)+' '+(done===1&&!already&&!refused&&of('done')[0]?title(of('done')[0])+detail(of('done')[0]):n(done)));
+  if(done)parts.push(agree(done,words.did)+' '+(done===1&&!already&&!refused&&of('done')[0]?title(of('done')[0])+detail(of('done')[0]):counted(done,noun,'',{after:!!words.after})));
   if(already)parts.push((already===1&&!done&&!refused&&of('already')[0]?title(of('already')[0]):n(already))+' بلا تغيير'+(done||refused?'':': '+(of('already')[0]?.reason||words.was)));
   if(refused)parts.push(agree(refused,['رُفض','رُفضت'])+' '+n(refused));
   text=parts.join('، و');
@@ -122,7 +124,7 @@ const LEAVE=200,HOLD=450;
  *  {name: {noun, many (with «ال»), kind (of its record), row (the attribute of its rows), open (the action that opens one), ready() → true, false or null while it is
  *  not known, key() → its filters as text, rows() → the records of the page, item(record) → {id, title, who}, find(id), actions()}}.
  * An action of a list, or a step of its own (work.step):
- *  {id, label, icon, key, busy, words, detail(result, values) (readStep), send(ids, request, values) → the answer of the server,
+ *  {id, list (where it also starts outside its list), label, icon, key, busy, words, detail(result, values) (readStep), send(ids, request, values) → the answer of the server,
  *   ask(records) → the values it needs, or null; reason(records) → the question ({title, description, label}) for the ones that the
  *   server refused only for want of a reason ({id, title, who, reason}); gone(ids, values): the server has no such step, in place of
  *   the message that says so}.
@@ -236,17 +238,18 @@ export function createListWork(host){
  const itemOf=(spec,records)=>{const known=new Map(records.map(r=>[r.id,r]));return r=>known.get(idOf(r))||{id:idOf(r),title:spec.title?.(r)||''};};
  /**
   * One action on these records ({id, title, who}): asks for what it needs, sends it once, and tells the answer.
-  * → what readStep read, or null when nothing was sent or no answer came. `button` says that it works meanwhile.
+  * → what readStep read, or null when nothing was sent or no answer came. `button` says that it works meanwhile. `list` is theirs,
+  * wherever the step starts or ends: an order is opened from other sections too, and a message stays when its section is left.
   */
- async function step(spec,records,{button=null,values=null}={}){
+ async function step(spec,records,{button=null,values=null,list=spec.list||here()}={}){
   if(running||!records.length||host.held())return null;
   const session=host.session();
   if(!values&&spec.ask){values=await spec.ask(records);if(!values||session!==host.session())return null;}
-  return send(spec,records,values||{},button,{queue:[{ids:records.map(r=>r.id),request:crypto.randomUUID()}],answers:[]});
+  return send(spec,records,values||{},button,{list,queue:[{ids:records.map(r=>r.id),request:crypto.randomUUID()}],answers:[]});
  }
- async function send(spec,records,values,target,{queue,answers}){
+ async function send(spec,records,values,target,{list:name,queue,answers}){
   if(running||host.held())return null;
-  const session=host.session(),name=here(),live=()=>session===host.session();let failure=null;
+  const session=host.session(),live=()=>session===host.session();let failure=null;
   running=true;host.setBusy(true);const words=spec.busy||'جارٍ التنفيذ…',free=host.working(target,words);
   // A step without a button of its own (a state pressed in its row) says in words that it is on its way, once it takes a while.
   let quiet=()=>{};const slow=target?0:setTimeout(()=>{quiet=notify(words,{kind:'info',key:'step',stay:Infinity});},400);
@@ -264,7 +267,7 @@ export function createListWork(host){
   }catch(e){failure=e;}
   finally{running=false;host.setBusy(false);free();clearTimeout(slow);}
   if(!live())return null;
-  const retry=failure&&again(failure)?{label:'إعادة المحاولة',run:()=>send(spec,records,values,null,{queue,answers})}:null;
+  const retry=failure&&again(failure)?{label:'إعادة المحاولة',run:()=>send(spec,records,values,null,{list:name,queue,answers})}:null;
   if(failure&&missingFunction(failure))missing.add(spec.id);
   const why=!failure?'':missingFunction(failure)?GONE:failure.code==='57014'?SLOW:arabicError(failure,undefined,{write:true});
   if(!answers.length&&spec.gone&&missingFunction(failure)){quiet();paint();spec.gone(records.map(r=>r.id),values);return null;}
@@ -336,7 +339,7 @@ export function createListWork(host){
   const name=here(),p=name&&picks(name),spec=p?.ready&&actionsOf(name).find(a=>a.id===id);if(!spec)return null;
   const one=!p.size&&current(name),records=p.size?p.list:one?[one]:[];
   if(!records.length){notify(`يلزم تحديد ${lists[name].noun} أو فتحه أولًا.`,{kind:'info',key:'step'});return null;}
-  return step(spec,records,{button});
+  return step(spec,records,{button,list:name});
  }
 
  /* ---------- the finger and the pointer ---------- */
@@ -358,7 +361,7 @@ export function createListWork(host){
  let held=0,from=null;
  const drop=()=>{clearTimeout(held);held=0;};
  document.addEventListener('pointerdown',e=>{
-  drop();const name=phone()&&here(),p=name&&picks(name),card=p?.ready&&!p.choosing&&e.pointerType!=='mouse'&&e.isPrimary&&e.target.closest?.(`#page button[${lists[name].row}]`);if(!card)return;
+  drop();const name=phone()&&here(),p=name&&picks(name),card=p?.ready&&!p.choosing&&e.pointerType!=='mouse'&&e.isPrimary&&e.target.closest?.('#page button:is([data-action],.pl-card-hit)')?.closest(`button[${lists[name].row}],.pl-card-open[${lists[name].row}]`);if(!card||card.matches('.pl-card-open')&&!e.target.matches('.pl-card-hit'))return;
   from=[e.clientX,e.clientY];
   held=setTimeout(()=>{held=0;if(here()!==name)return;swallow=Date.now();const found=lists[name].find(card.getAttribute(lists[name].row));choose(name,true);if(found)set(name,lists[name].item(found),true);},HOLD);
  });

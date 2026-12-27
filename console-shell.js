@@ -171,7 +171,7 @@ export function watchBars(){
 }
 
 // Records in a list: the row or card that opens each one, in order.
-const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-transfer-row] [data-action="transfer-view"],#page .record-card[data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"],#page [data-creq-row] [data-action="creq-open"],#page .record-card[data-action="creq-open"],#page [data-inc-row] [data-action="inc-open"],#page .record-card[data-action="inc-open"],#page [data-wsup-row] [data-action="wsup-open"],#page .record-card[data-action="wsup-open"]';
+const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-team-row] .record-link[data-action="team-details"],#page [data-transfer-row] [data-action="transfer-view"],#page .record-card[data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"],#page [data-creq-row] [data-action="creq-open"],#page .record-card[data-action="creq-open"],#page [data-inc-row] [data-action="inc-open"],#page .record-card[data-action="inc-open"],#page [data-wsup-row] [data-action="wsup-open"],#page .record-card[data-action="wsup-open"]';
 export function recordOpeners(){return [...document.querySelectorAll(RECORD_OPENERS)].filter(el=>el.getClientRects().length);}
 // Marks the open record in its list (aria-current for assistive technology, data-current for the style).
 export function markCurrent(record){
@@ -179,7 +179,7 @@ export function markCurrent(record){
  if(!record)return;
  for(const el of recordRows(record)){el.setAttribute('data-current','');el.setAttribute('aria-current','true');}
 }
-const RECORD_ROW={order:'data-row-order',followup:'data-ops-followup',transfer:'data-transfer-row',captain:'data-finance-row',creq:'data-creq-row',incentive:'data-inc-row',wsup:'data-wsup-row',availability:'data-row-product'};
+const RECORD_ROW={order:'data-row-order',followup:'data-ops-followup',team:'data-team-row',transfer:'data-transfer-row',captain:'data-finance-row',creq:'data-creq-row',incentive:'data-inc-row',wsup:'data-wsup-row',availability:'data-row-product'};
 const recordRows=record=>RECORD_ROW[record?.kind]?[...document.querySelectorAll(`#page [${RECORD_ROW[record.kind]}="${CSS.escape(record.id)}"]`)]:[];
 /** Runs `change`, which opens a record beside its list or closes it, and keeps the record's row where it is on screen: the
     narrower list drops columns, so its rows would get shorter or taller and slide from under the pointer. They keep their
