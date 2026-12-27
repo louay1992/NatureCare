@@ -93,6 +93,24 @@ html[data-nc-style] #main .wt-table tbody tr[data-wt-last]:not([data-current]) >
   #main .wt-table.users-table td:not(.wt-actions) { max-inline-size:19rem; min-inline-size:5rem; }
   #main .wt-table.catalogue-table .wt-identity { min-inline-size:11rem; }
 }
+@media(min-width:761px) {
+  /* Two alerts stand under each other, and the name of an invoice's button goes to its icon on a narrow desk. */
+  #main .wt-table.ops-table td[data-wt-col="8"] { white-space:normal; }
+  #main .wt-table.ops-table td[data-wt-col="8"] .badge { white-space:nowrap; }
+  #main .ship-table :is(td,th) { padding-inline:10px; }
+  #main .ship-table td { max-inline-size:14rem; white-space:normal; }
+  #main .ship-table td[data-label="الزبون"] { min-inline-size:11rem; }
+  #main .ship-table :is(td:first-child small,.badge) { white-space:nowrap; }
+  #main .ship-table :is(td[data-label=""],th:last-child:empty) { position:sticky; inset-inline-end:0; z-index:1; background:var(--nc-surface); border-inline-start:1px solid var(--nc-border); }
+  #main .audit-table td:first-child small { white-space:nowrap; }
+}
+@media(min-width:761px) and (max-width:1365px) {
+  #main .wt-table.ops-table :is(th,td),#main .audit-table :is(th,td) { padding-inline:8px; }
+}
+@media(min-width:761px) and (max-width:1100px) {
+  #main .stock-data .wt-table :is(th,td) { padding-inline:12px; }
+  #main .wt-table .wt-actions [data-action=invoice-view] > span { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
+}
 @media(min-width:1100px) {
   /* Split views previously used nth-child, which depends on the default column order. */
   .workspace.has-record #main[data-route=transfers] .stock-data .wt-table :is(th,td):not([hidden]) { display:table-cell; }

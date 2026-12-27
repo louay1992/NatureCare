@@ -65,6 +65,28 @@ withConsole(async open=>{
   assert.equal(await over(),0,'a product runs over the next column at '+width);
   await c.context.close();
  }
+ // What must not be missed is in sight where the table is wider than its card: the alert of a follow-up, the state of an
+ // invoice beside its pinned button, the action of a shipping order; and a day with its hour takes one line. The sidebar
+ // shows the section that is open, wherever it was opened from.
+ const shipment=i=>({id:id(i),order_no:1300+i,created_at:AT,customer_name:'أم خالد',customer_phone:'0944100101',province:'حلب',area:'الشهباء',company_name:'زاجل',waybill_no:'ZJ-100'+i,stage:'in_transit',
+  due:{state:'recall',days:9},total:150000,company_amount:150000,collection_fee:3500,cod_state:'not_due',payment_mode:'cod',officer_name:'سامي'});
+ for(const [name,width,height,urgent,stamp] of [['followups',1280,800,['مُصعّد للإدارة','تجاوز بداية الفترة']],['invoices',1024,768,['بانتظار الاعتماد']],['shipping',1280,800,['إجراء'],'td:first-child small'],['activity',768,1024,[],'td:first-child small']]){
+  const c=await open({viewport:{width,height}}),p=c.page;c.mode.answers.commerce_admin_data={categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}};
+  const late=LISTS.followups.data;Object.assign(c.mode.answers,{admin_followups:{...late,rows:late.rows.map(r=>({...r,escalated:true,delivery_due:true}))},inventory_invoice_page:LISTS.invoices.data,admin_audit:LISTS.activity.data,
+   admin_shipping_overview:{companies:[],officers:[{captain_id:'c1',name:'سامي',shipping_balance:280000,delivered:2,in_flight:1}],officer_fees:[],reimbursements:[],return_losses:[],stages:{}},admin_shipping_orders:page(many(shipment))});
+  await p.goto(p.url().replace(/#.*/,'#'+name));await p.locator('#page tbody tr').first().waitFor();await c.settle();
+  const seen=await p.evaluate(([texts,stamp])=>{
+   const row=document.querySelector('#page tbody tr'),own=(root,text)=>[...root.querySelectorAll('*')].filter(e=>e.textContent.trim()===text).at(-1);
+   const lines=e=>{const r=document.createRange();r.selectNodeContents(e);return new Set([...r.getClientRects()].map(b=>Math.round(b.top))).size;};
+   const nav=document.querySelector('.sidebar nav').getBoundingClientRect(),at=document.querySelector('.sidebar .nav-item[aria-current=page]').getBoundingClientRect();
+   return {hidden:texts.filter(t=>{const e=own(row,t);if(!e)return true;const b=e.getBoundingClientRect(),y=(b.top+b.bottom)/2;return ![b.left+2,b.right-2].every(x=>{const hit=document.elementFromPoint(x,y);return hit&&(e.contains(hit)||hit.contains(e))&&row.contains(hit);});}),
+    broken:stamp?lines(row.querySelector(stamp)):1,entry:at.top>=nav.top-1&&at.bottom<=nav.bottom+1};
+  },[urgent,stamp]);
+  assert.deepEqual(seen,{hidden:[],broken:1,entry:true},name+' at '+width);
+  if(name==='invoices'){assert.ok((await p.locator('#page tbody tr').first().boundingBox()).height<=52,'the number and the reference take two lines at most');assert.ok(await p.getByRole('button',{name:'عرض الفاتورة'}).count(),'the icon keeps its name');}
+  if(name==='shipping'){const [a,b]=await p.locator('.summary-card p:last-child>*').evaluateAll(l=>l.slice(0,2).map(e=>{const r=e.getBoundingClientRect();return [r.left,r.right];}));assert.ok(a[0]-b[1]>=4,'the two counts stand apart');}
+  await c.context.close();
+ }
  // The chosen filter of a row of buttons is seen, not only heard, in the light and the dark look.
  for(const look of ['modern','dark']){
   const c=await open({viewport:{width:1440,height:900}}),p=c.page;Object.assign(c.mode.answers,{admin_captain_payment_requests:LISTS['captain-requests'].data});

@@ -87,7 +87,7 @@ function summaryCards(o) {
   return `<div class="summary-grid">${officers.map(x => `<section class="panel summary-card">
     <h3>${E(x.name)}</h3>
     <p class="summary-amount"><strong>${money(x.shipping_balance)}</strong><span>رصيد الشحن المستحق للإدارة</span></p>
-    <p>${badge(`سُلّم للزبون ${N(x.delivered)}`, 'green')}<span class="summary-meta">عند الشركة ${N(x.in_flight)}${x.last_delivered ? ' · آخر تسليم ' + date(x.last_delivered) : ''}</span></p></section>`).join('')}</div>`;
+    <p>${badge(`سُلّم للزبون ${N(x.delivered)}`, 'green')} <span class="summary-meta">عند الشركة ${N(x.in_flight)}${x.last_delivered ? ' · آخر تسليم ' + date(x.last_delivered) : ''}</span></p></section>`).join('')}</div>`;
 }
 
 function ordersTab(s) {
