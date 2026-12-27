@@ -1384,6 +1384,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .club-tier-grid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 @media(min-width:1101px){.club-overview>.club-ov-stage{position:sticky;top:84px}}
 /* Settings cards with two actions (door delivery, payment methods). */
+.settings-card .badge{white-space:normal}
 .settings-card .card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 
 /* مركز الاستثمار (console-invest*.js): the route `investments` and «الاستثمار بهذا المنتج» in the product studio.
