@@ -195,7 +195,8 @@ begin
     where t.status in ('in_transit', 'partial') and i.remaining > 0 and (p_warehouse is null or t.destination_id = p_warehouse) group by 1, 2
   ), arriving as (
     select product_id, sum(qty) qty from coming group by product_id
-  ), cells as (
+  ), cells as materialized (
+    -- Once: the days and the boxes of a cell are read more than one time below.
     select s.*, w.name, w.is_main, coalesce(c.qty, 0) incoming, coalesce(d.sold_28, 0) sold_28,
       naturecare_private.stock_days_left(s.available, d.units, d.orders, d.first_sale, today) days_left,
       -- What opening this warehouse's boxes would give of a sachet that has one.

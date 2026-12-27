@@ -105,7 +105,8 @@ end $$;
 
 -- The notices whose record may still wait, reached from the records that wait and not from the newest notices, so an old
 -- request stays on top however many notices came after it. This only narrows the search, by the order, the time or the
--- number notice_record finds each record by; notice_record decides, and a test holds the two together.
+-- number notice_record finds each record by; notice_record decides, and a test holds the two together. The kinds are
+-- written out beside each join, so that the index below leaves the thousands of order notices out of it.
 create function naturecare_private.notices_to_check()
 returns setof uuid language sql stable security definer set search_path = '' as $$
   select n.id from (
@@ -125,7 +126,8 @@ returns setof uuid language sql stable security definer set search_path = '' as 
       union all select 'supervisor_application', a.created_at from naturecare_private.supervisor_applications a where a.status = 'pending'
       union all select 'team_request', r.created_at from naturecare_private.team_requests r where r.status = 'pending'
       union all select 'availability_inquiry', i.created_at from public.availability_inquiries i where i.status = 'open') w
-    join public.notifications n on n.kind = w.kind and n.created_at between w.created_at - interval '10 seconds' and w.created_at where n.audience = 'admin'
+    join public.notifications n on n.kind = w.kind and n.created_at between w.created_at - interval '10 seconds' and w.created_at
+    where n.audience = 'admin' and n.kind in ('round_closed', 'payment_request', 'supervisor_application', 'team_request', 'availability_inquiry')
   union all
   select n.id from (
       select 'order_exchange' kind, x.request_no no from naturecare_private.exchanges x where naturecare_private.exchange_step(x)
@@ -133,10 +135,11 @@ returns setof uuid language sql stable security definer set search_path = '' as 
       union all select 'supply_request', s.request_no from public.supply_requests s where s.status in ('open', 'seen')
       union all select 'invest_deposit', d.deposit_no from naturecare_private.invest_deposits d where d.status = 'pending_review') w
     join public.notifications n on n.kind = w.kind and w.no = case n.kind when 'invest_deposit' then substring(n.body from 'NC-DEP-([0-9]{1,18})')
-      else substring(n.title from '#([0-9]{1,18})') end::bigint where n.audience = 'admin'
+      else substring(n.title from '#([0-9]{1,18})') end::bigint
+    where n.audience = 'admin' and n.kind in ('order_exchange', 'withdrawal', 'supply_request', 'invest_deposit')
   union all
   select n.id from naturecare_private.peer_transfers t join public.notifications n on n.peer_transfer_id = t.id
-    where t.status in ('pending', 'disputed') and n.audience = 'admin'
+    where t.status in ('pending', 'disputed') and n.audience = 'admin' and n.kind = 'peer_transfer'
 $$;
 
 create index notifications_admin_kind on public.notifications (kind, created_at desc) where audience = 'admin';
