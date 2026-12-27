@@ -21,7 +21,7 @@
 
  /* Search, filters, and the section's own actions on one row. */
  .pl-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}
- .pl-tools>.page-search,.pl-tools>.inventory-search,.pl-tools>form:has(input[type=search]){flex:1 1 9.5rem;min-width:0;margin:0}
+ html[data-nc-style] #main .pl-tools>:is(.page-search,.inventory-search,form:has(input[type=search])){flex:1 1 7.5rem;min-width:0;margin:0}
  .pl-tools>.button{min-height:44px;flex:none}
  .pl-tools>.icon-button{width:44px;margin-inline-start:auto}
  html[data-nc-style] #main .pl-sheet{position:static;flex:none}
@@ -49,6 +49,7 @@
  .pl-card>summary{list-style:none;display:grid;gap:2px;cursor:pointer}
  .pl-card>summary::-webkit-details-marker{display:none}
  html[data-nc-style] #main details.pl-card:active{transform:none}
+ html[data-nc-style] #main .pl-card .badge{font-size:12px;line-height:1.7;padding:2px 8px}
  .pl-card-more{display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;color:var(--nc-accent);font-weight:600;font-size:13px}
  .pl-card-more .icon{width:16px;height:16px;transition:transform .18s var(--ease-out)}
  .pl-card[open] .pl-card-more .icon{transform:rotate(180deg)}
@@ -56,6 +57,29 @@
  html[data-nc-style] #main .pl-card[open] :is(.record-card-title,.record-card-meta){-webkit-line-clamp:none}
  .pl-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
  .pl-card-actions .button{min-height:44px;flex:1 1 auto}
+
+ .pl-facts{display:grid;gap:6px;margin:0}
+ .pl-facts>div{display:grid;grid-template-columns:minmax(6rem,auto) minmax(0,1fr);gap:12px;align-items:baseline}
+ .pl-facts dt{color:var(--nc-muted);font-size:13px}
+ .pl-facts dd{margin:0;overflow-wrap:anywhere}
+
+ /* The tabs of a section stay on one row that slides; the chosen one is brought into view (console-ui.js). */
+ html[data-nc-style] #main .ship-tabs{display:flex;flex-wrap:nowrap;gap:6px;margin-bottom:8px;padding-bottom:0;overflow-x:auto;scrollbar-width:none}
+ .ship-tabs::-webkit-scrollbar{display:none}
+ html[data-nc-style] #main .ship-tabs .button{flex:1 0 auto;min-height:44px;padding-inline:10px;font-size:14px;white-space:nowrap}
+ .ship-tabs .button .icon{display:none}
+ .ship-body{animation-fill-mode:backwards}
+ /* Figures above a list: one row that slides, so the list itself starts on the first screen. */
+ html[data-nc-style] #main .pl-strip{display:flex;gap:8px;margin:0 0 8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+ .pl-strip::-webkit-scrollbar{display:none}
+ html[data-nc-style] #main .pl-strip>*{flex:1 0 auto;min-width:9.5rem;max-width:17rem;margin:0;padding:8px 12px;display:grid;align-content:center;gap:0;scroll-snap-align:start}
+ html[data-nc-style] #main .pl-strip>:only-child{max-width:none}
+ html[data-nc-style] #main .pl-strip :is(h3,p,span,small){font-size:13px;line-height:1.6;margin:0}
+ .pl-strip h3{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ html[data-nc-style] #main .pl-strip :is(strong,.summary-amount strong){font-size:17px;line-height:1.5;margin:0}
+
+ html[data-nc-style] #main#main .panel-head.pl-head{padding-block:10px 0}
+ .pl-head>div{min-width:0;flex:1 1 auto}
 
  /* A panel's head keeps its action beside the title. */
  html[data-nc-style] #main .panel-head:has(>.icon-button){flex-wrap:nowrap;align-items:center;padding-block:8px 2px}

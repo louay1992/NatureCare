@@ -2,7 +2,7 @@
 // record with the facts of the decision. A desktop keeps its own tables and toolbars: a section asks onPhone() while it
 // draws, and console-app.js draws it again when the width crosses 760 px.
 import {escapeHTML as E, number as N} from './console-model.js';
-import {icon} from './console-views.js';
+import {icon,panelHead} from './console-views.js';
 
 export const onPhone=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 
@@ -35,6 +35,12 @@ export function phoneCard({action='',value='',attrs='',label='',title='',tag='',
  if(action)return `<button type="button" class="record-card pl-card" data-action="${E(action)}" data-value="${E(value)}"${label?` aria-label="${E(label)}"`:''} ${attrs}>${inside}</button>`;
  return `<article class="record-card pl-card" ${attrs}>${inside}${foot?`<span class="pl-card-actions">${foot}</span>`:''}</article>`;
 }
+// The head of a list whose section already carries its name: on a phone a reader hears it, and the space goes to records.
+export const listHead=(title,caption='',action='')=>onPhone()?`<h2 class="sr-only">${E(title)}</h2>${action?`<div class="pl-tools">${action}</div>`:''}`:panelHead(title,caption,action);
+// The head of a second list on the page: its title stays, and its explanation is one line that unfolds.
+export const foldHead=(title,caption='',action='')=>onPhone()&&caption?`<div class="panel-head pl-head"><div><h2>${E(title)}</h2><details class="page-about"><summary><span>${E(caption)}</span>${icon('caret-down')}</summary></details></div>${action}</div>`:panelHead(title,caption,action);
+// Facts that unfold in a card: [label, HTML] pairs, without the empty ones.
+export const cardFacts=pairs=>`<dl class="pl-facts">${pairs.filter(([,html])=>html!==''&&html!=null).map(([label,html])=>`<div><dt>${E(label)}</dt><dd>${html}</dd></div>`).join('')}</dl>`;
 export const phoneCards=(cards,label='')=>`<div class="record-cards pl-cards"${label?` role="group" aria-label="${E(label)}"`:''}>${cards.join('')}</div>`;
 
 // Filters in a form close with their answer: the sheet goes down before the section draws the results.
