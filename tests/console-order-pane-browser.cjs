@@ -222,4 +222,54 @@ test('the arrows go on from an open record in the other lists beside their recor
   await page.waitForFunction(()=>!document.querySelector('#sheet').open);
  }
 });
+
+test('the quick search opens over an order and finds numbers, sections and commands',async t=>{
+ const page=await open(t,'orders'),field=page.locator('#global-search'),rows=page.locator('#search-results .search-result'),title=page.locator('#sheet-title');
+ const ask=async q=>{await page.keyboard.press('Control+k');await field.fill(q);await rows.first().waitFor();};
+ await page.locator('.orders-table tbody tr').nth(2).click();
+ await page.waitForFunction(()=>document.querySelector('#sheet-title')?.textContent==='الطلب #158');
+ await ask('#15');
+ // Every one of them is an order whose number begins with 15: no phone that holds it.
+ for(const text of await rows.locator('b').allTextContents())assert.match(text,/^#15/);
+ await field.fill('#155');
+ await page.waitForFunction(()=>document.querySelectorAll('#search-results .search-result').length===1);
+ // Escape in the empty search closes it alone (with words in it, the browser clears them first).
+ await field.fill('');await page.keyboard.press('Escape');
+ await page.locator('#command').waitFor({state:'hidden'});
+ assert.equal(await title.textContent(),'الطلب #158');
+ await ask('155');await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('#sheet-title').textContent==='الطلب #155');
+ assert.equal(await page.locator('#command').evaluate(d=>d.open),false);
+ // A section by another name, from over the order, which closes with its list.
+ await ask('المؤجلة');
+ assert.match(await rows.first().textContent(),/متابعة الكباتن/);
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>location.hash==='#followups'&&!document.querySelector('#sheet').open);
+ // A command takes her to its section and starts there.
+ await ask('طلب جديد');await page.keyboard.press('Enter');
+ await page.locator('#sheet #order-create').waitFor();
+ assert.equal(await page.evaluate(()=>location.hash),'#orders');
+ // What is being written is asked about first, and kept when she stays.
+ await page.locator('#order-create [name=phone]').fill('0933000111');
+ await ask('المخزن');await page.keyboard.press('Enter');
+ await page.locator('#confirm[open]').getByRole('button',{name:'مغادرة'}).waitFor();
+ await page.keyboard.press('Control+k');
+ assert.equal(await page.locator('#command').evaluate(d=>d.open),false,'a question is answered first');
+ await page.keyboard.press('Escape');
+ await page.locator('#confirm').waitFor({state:'hidden'});
+ assert.equal(await page.locator('#order-create [name=phone]').inputValue(),'0933000111');
+ assert.equal(await page.evaluate(()=>location.hash),'#orders');
+});
+
+test('the quick search lists only what the account may open and start',async t=>{
+ const setup=()=>{window.access={role:'staff',perms:['console:orders:read','console:stock:write']};};
+ const page=await open(t,'orders',{setup}),field=page.locator('#global-search'),rows=page.locator('#search-results .search-result');
+ await page.locator('.orders-table tbody tr').first().waitFor();
+ await page.keyboard.press('Control+k');await field.waitFor();
+ const all=(await rows.locator('b').allTextContents()).map(s=>s.trim());
+ assert.ok(all.includes('مستودع جديد')&&all.includes('المستودعات والمخزون'),all.join());
+ for(const none of ['طلب جديد','منتج جديد','التحصيل والحسابات'])assert.equal(all.includes(none),false,none);
+ await field.fill('المالية');
+ await page.locator('#search-results').getByText('لا نتائج مطابقة').waitFor();
+});
 });
