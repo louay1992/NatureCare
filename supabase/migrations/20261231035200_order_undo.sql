@@ -80,6 +80,8 @@ language plpgsql security definer set search_path = '' as $$
 declare began timestamptz := clock_timestamp(); was public.orders := jsonb_populate_record(o, p_before -> 'order'); held jsonb := p_before -> 'reservations';
   open_ids uuid[] := array(select (x ->> 'id')::uuid from jsonb_array_elements(p_before -> 'followups') x);
   call_ids uuid[] := array(select x::uuid from jsonb_array_elements_text(p_before -> 'calls') x);
+  agreed boolean := s.action = 'postpone' and exists (select 1 from naturecare_private.order_followup_events e where e.order_id = o.id
+    and e.at = s.created_at and e.kind = 'outcome'); -- the step confirmed the appointment the order had, and moved nothing
   what text; seller_read boolean; customer_read boolean; pushed boolean; captain_told boolean; f naturecare_private.order_followups; r record;
   his public.captains;
 begin
@@ -90,7 +92,7 @@ begin
       raise exception 'تغيّر مستودع الكابتن % بعد هذا الإجراء؛ لا يمكن التراجع عنه', his.name; end if;
   end if;
   what := case s.action when 'assign' then 'إسناد الطلب إلى ' || (select c.name from public.captains c where c.id = o.captain_id) || '، وعاد كما كان'
-    when 'postpone' then 'تأجيل التوصيل، وعاد الطلب كما كان' else 'الحالة «' || public.status_ar(o.status) || '»، وعاد الطلب كما كان' end;
+    when 'postpone' then case when agreed then 'تأكيد الموعد، وعاد كما كان' else 'تأجيل التوصيل، وعاد الطلب كما كان' end else 'الحالة «' || public.status_ar(o.status) || '»، وعاد الطلب كما كان' end;
 
   -- What the step told, and who has seen it. The notices and pushes nobody has seen go with it.
   captain_told := exists (select 1 from public.notifications n where n.audience = 'captain' and n.captain_id = o.captain_id
@@ -162,7 +164,7 @@ begin
   end loop;
   -- In their own story it is one line that says it was taken back; the customer reads her appointment's time from the others.
   update naturecare_private.order_followup_events set kind = 'undone' where order_id = o.id and at in (s.created_at, now())
-    and kind in ('created', 'changed', 'transferred');
+    and kind in ('created', 'changed', 'outcome', 'transferred');
 
   update public.order_events set status = was.status, attempt_result = was.attempt_result, note = 'خطوة تراجعت عنها الإدارة: '
       || case when s.action = 'status' then public.status_ar(status) || coalesce(' · ' || note, '') else coalesce(note, '') end
@@ -178,13 +180,13 @@ begin
   if not seller_read then
     delete from naturecare_private.marketer_notices where order_id = o.id and created_at = now() and read_at is null;
     delete from naturecare_private.leader_notices where order_id = o.id and kind = 'order' and created_at >= began;
-  elsif s.action = 'postpone' or was.status = 'new' then
+  elsif (s.action = 'postpone' and not agreed) or was.status = 'new' then
     if o.membership_id is not null then
       insert into naturecare_private.marketer_notices(member_id, kind, order_id, title, body)
         values (o.membership_id, 'order', o.id, 'طلب ' || o.order_no, 'تراجعت الإدارة عن ' || what);
     end if;
   end if;
-  if s.action = 'postpone' or was.status = 'new' then perform naturecare_private.seller_order_update(o.id, 'تراجعت الإدارة عن ' || what); end if;
+  if (s.action = 'postpone' and not agreed) or was.status = 'new' then perform naturecare_private.seller_order_update(o.id, 'تراجعت الإدارة عن ' || what); end if;
   if not customer_read then delete from naturecare_private.customer_notices where order_id = o.id and created_at >= began; end if;
   -- What she had not read yet when the step took its place is there again, when nothing newer of its kind is.
   insert into naturecare_private.customer_notices select x.* from jsonb_populate_recordset(null::naturecare_private.customer_notices, p_before -> 'news') x
@@ -200,8 +202,10 @@ begin
       and n.order_id = o.id and n.created_at = now()) then
     if s.action = 'postpone' then
       select * into f from naturecare_private.order_followups x where x.order_id = o.id and x.kind = 'postpone' and x.status = 'open';
-      perform public.notify('captain', o.captain_id, 'order', 'info', 'تراجعت الإدارة عن تأجيل الطلب #' || o.order_no,
+      perform public.notify('captain', o.captain_id, 'order', 'info', case when agreed then 'تراجعت الإدارة عن تأكيد موعد الطلب #'
+          else 'تراجعت الإدارة عن تأجيل الطلب #' end || o.order_no,
         case when f.id is null then 'الطلب غير مؤجل. يمكن متابعة التوصيل.'
+          when agreed then 'الموعد غير مؤكد مع الزبون: ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || '.'
           else 'موعده كما كان: ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || '.' end, o.id);
     else
       perform public.notify('captain', o.captain_id, case when was.captain_id is distinct from o.captain_id then 'order_removed' else 'status' end, 'warn',

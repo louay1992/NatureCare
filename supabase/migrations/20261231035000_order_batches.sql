@@ -352,7 +352,7 @@ begin
     update naturecare_private.order_followups set due_at = p_remind_at, deliver_from = p_deliver_from, deliver_to = p_deliver_to,
       confirmed = coalesce(p_confirmed, false), reason = p_reason, note = n, shared_note = nullif(btrim(p_shared_note), ''),
       postpone_count = postpone_count + 1, notified_at = null, notify_count = 0, updated_at = now(), version = version + 1,
-      request_id = p_request where id = f.id returning * into f;
+      request_id = coalesce(p_request, request_id) where id = f.id returning * into f;
     perform naturecare_private.followup_event(f.id, o.id, 'changed', jsonb_build_object('deliver_from', p_deliver_from,
       'deliver_to', p_deliver_to, 'remind_at', p_remind_at, 'confirmed', coalesce(p_confirmed, false), 'reason', p_reason));
   else
@@ -393,6 +393,10 @@ begin
     return naturecare_private.followup_json(f);
   end if;
   o := naturecare_private.my_open_order(p_order);
+  -- He knows of no postponement, and the administration has set one, moved his or agreed on it with the customer.
+  if p_expected_version is null and (select e.actor_kind from naturecare_private.order_followups x join naturecare_private.order_followup_events e
+      on e.followup_id = x.id and e.kind in ('created', 'changed', 'outcome') where x.order_id = p_order and x.kind = 'postpone' and x.status = 'open'
+      order by e.id desc limit 1) = 'admin' then raise exception 'تغيّر التأجيل على جهاز آخر؛ حدّث الطلب'; end if;
   return naturecare_private.followup_json(naturecare_private.postpone_order(o, p_reason, p_note, p_shared_note, p_deliver_from, p_deliver_to,
     p_remind_at, p_confirmed, p_request, p_expected_version));
 end $$;
@@ -401,7 +405,7 @@ create function public.admin_orders_postpone(p_orders uuid[], p_deliver_from tim
   p_reason text default 'other', p_note text default null, p_remind_at timestamptz default null, p_confirmed boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare s naturecare_private.console_order_steps; f naturecare_private.order_followups; results jsonb[] := '{}'; r record;
-  o public.orders; photo jsonb; state text; why text; block text; said text := nullif(btrim(p_note), '');
+  o public.orders; photo jsonb; state text; why text; block text; same boolean; line text; said text := nullif(btrim(p_note), '');
   -- The captain is reminded an hour before, or at the start of an appointment nearer than that, as for one agreed by phone.
   remind timestamptz := coalesce(p_remind_at, case when p_deliver_from - interval '1 hour' > now() then p_deliver_from - interval '1 hour' else p_deliver_from end);
 begin
@@ -419,24 +423,45 @@ begin
     elsif o.status = 'new' or (o.captain_id is null and o.status not in ('delivered', 'cancelled', 'returned')) then
       why := 'الطلب بلا كابتن؛ يلزم إسناده قبل التأجيل';
     elsif o.status not in ('assigned', 'in_delivery', 'no_answer', 'closed', 'other') then why := 'حالة الطلب لا تسمح بهذا الإجراء';
-    elsif exists (select 1 from naturecare_private.order_followups x where x.order_id = o.id and x.kind = 'postpone' and x.status = 'open'
-      and x.deliver_from = p_deliver_from and x.deliver_to = p_deliver_to) then state := 'already';
     else
-      begin
+      select * into f from naturecare_private.order_followups x where x.order_id = o.id and x.kind = 'postpone' and x.status = 'open'
+        and x.deliver_from = p_deliver_from and x.deliver_to = p_deliver_to;
+      same := f.id is not null;
+      if same and (f.confirmed is true or p_confirmed is not true) then
+        state := 'already';
+        if said is not null or p_remind_at is not null then why := 'الطلب مؤجل إلى الموعد نفسه؛ لم تُسجَّل الملاحظة أو موعد التذكير'; end if;
+      else begin
         photo := naturecare_private.order_step_photo(o);
-        f := naturecare_private.postpone_order(o, p_reason, case when p_reason = 'other' then coalesce(said, 'تأجيل من الإدارة') else said end, null,
-          p_deliver_from, p_deliver_to, remind, p_confirmed, null, null);
-        -- With what the last attempt found, as for a call (20261231033000): this is no new attempt.
-        insert into public.order_events(order_id, status, attempt_result, note) values (o.id, o.status, o.attempt_result,
-          'أجّلت الإدارة التوصيل إلى ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || coalesce(' · ' || f.note, ''));
-        perform public.notify('captain', o.captain_id, 'order', 'info', 'أجّلت الإدارة الطلب #' || o.order_no,
-          'موعد التوصيل: ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || '.' || coalesce(' ' || left(said, 160), ''), o.id);
+        if same then
+          -- The same appointment, and the customer has agreed on it now: it is confirmed as by a call (20261231033000), and is no
+          -- second postponement.
+          if f.deliver_to <= now() then raise exception 'انتهت فترة التوصيل؛ حدد موعدًا جديدًا'; end if;
+          if p_remind_at <= now() then raise exception 'اختر موعد تذكير لاحقاً'; end if;
+          if p_remind_at > f.deliver_from then raise exception 'التذكير يجب أن يسبق بداية فترة التوصيل'; end if;
+          update naturecare_private.order_followups set outcome = 'agreed', confirmed = true, notified_at = null, notify_count = 0,
+              due_at = coalesce(p_remind_at, case when f.due_at <= now() and f.deliver_from > now() then f.deliver_from else f.due_at end),
+              version = version + 1, updated_at = now() where id = f.id returning * into f;
+          perform naturecare_private.followup_event(f.id, o.id, 'outcome', jsonb_strip_nulls(jsonb_build_object('outcome', 'agreed', 'note', said)));
+          line := naturecare_private.followup_window_text(f.deliver_from, f.deliver_to);
+          insert into public.order_events(order_id, status, attempt_result, note) values (o.id, o.status, o.attempt_result,
+            'اتصال من الإدارة: تأكد الموعد ' || line || coalesce(' · ' || said, ''));
+          perform public.notify('captain', o.captain_id, 'order', 'info', 'تأكد موعد الطلب #' || o.order_no,
+            'اتفقت الإدارة مع الزبون على الموعد: ' || line || '.' || coalesce(' ' || left(said, 160), ''), o.id);
+        else
+          f := naturecare_private.postpone_order(o, p_reason, case when p_reason = 'other' then coalesce(said, 'تأجيل من الإدارة') else said end, null,
+            p_deliver_from, p_deliver_to, remind, p_confirmed, null, null);
+          -- With what the last attempt found, as for a call (20261231033000): this is no new attempt.
+          insert into public.order_events(order_id, status, attempt_result, note) values (o.id, o.status, o.attempt_result,
+            'أجّلت الإدارة التوصيل إلى ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || coalesce(' · ' || f.note, ''));
+          perform public.notify('captain', o.captain_id, 'order', 'info', 'أجّلت الإدارة الطلب #' || o.order_no,
+            'موعد التوصيل: ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || '.' || coalesce(' ' || left(said, 160), ''), o.id);
+        end if;
         block := naturecare_private.order_step_keep(s, o, photo);
         state := 'done';
       exception when others then
         if sqlstate ~ '^(40|53|55|57)' then raise; end if;
         why := naturecare_private.order_step_refusal(sqlstate, sqlerrm);
-      end;
+      end; end if;
     end if;
     results[r.n] := naturecare_private.order_step_result(r.id, state, why, block);
   end loop;
