@@ -141,6 +141,10 @@ jobs:
               node tests/console-text-size-browser.cjs
               node tests/console-text-setting-browser.cjs
               node tests/plus-draw-admin-browser.cjs
+          - group: phone-frame
+            commands: |
+              node tests/console-scroll-bars-browser.cjs
+              node tests/console-touch-targets-browser.cjs
           - group: home
             commands: |
               node tests/console-home-layout-browser.cjs
