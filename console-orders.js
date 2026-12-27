@@ -313,15 +313,18 @@ const lineOffer=i=>!i.offer?'':i.offer.gift_removed?`<span class="offer-tag line
  :i.offer.role==='free'?`<span class="offer-tag line free" title="${E((i.offer.kind==='basket'?'هدية السلة «':'هدية مجانية بعرض «')+i.offer.title+'»')}">${icon('gift')}<b data-free-tag>هدية</b> <span class="clip">${E(i.offer.title)}</span> ${i.offer.kind==='bundle'&&String(i.offer.title).includes(i.offer.buy_qty+'+'+i.offer.get_qty)?'':lineDeal(i.offer)}</span>`
  :`<span class="offer-tag line" title="${E((i.offer.kind==='basket'?'هدية السلة «':'بيع بعرض «')+i.offer.title+'»')}">${icon(i.offer.kind==='basket'?'gift':'ticket')}<span class="clip">${E(i.offer.title)}</span> ${lineDeal(i.offer)}</span>`;
 const struck=(regular,now)=>regular!=null&&Number(regular)!==Number(now)?`<small class="offer-was"><s>${M(regular)}</s><span class="sr-only"> قبل العرض</span></small>`:'';
-export function orderSections(o,d,x){
+// opening: a value the list does not hold keeps its one line until the details bring it.
+const LATE='<i class="late-value"></i>';
+export function orderSections(o,d,x,opening=false){
  const full=x&&!Array.isArray(x)&&x.breakdown?x:null;
  const items=full?full.items:(x?.items||o.order_items||[]);
  const customer=`<section class="detail-block"><h3>الزبون والتوصيل</h3>${dl([['الزبون',E((full||o).customer_name)],['الهاتف',`<a dir="ltr" href="tel:${E((full||o).customer_phone||'')}">${E((full||o).customer_phone||'')}</a>`],
-  ['المحافظة والمنطقة',E([full?.area||lookup(d.areas,o.area_id,''),full?.province||o.province||o.governorate].filter(Boolean).join(' · ')||'غير محددة')],['أجرة المنطقة',full?.area_fee!=null?M(full.area_fee):'—'],
-  ['العنوان',E((full||o).customer_address||o.address||'لم يُسجل عنوان تفصيلي'),true],full?.map_url?['الموقع',`<a href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`]:null,
+  ['المحافظة والمنطقة',E([full?.area||o.area||lookup(d.areas,o.area_id,''),full?.province||o.province||o.governorate].filter(Boolean).join(' · ')||'غير محددة')],['أجرة المنطقة',full?.area_fee!=null?M(full.area_fee):opening?LATE:'—'],
+  ['العنوان',opening&&o.customer_address===undefined&&o.address===undefined?LATE:E((full||o).customer_address||o.address||'لم يُسجل عنوان تفصيلي'),true],
   // The customer's own account when she confirmed the order in the store; the recipient above may be someone else.
   (full||o).entry_channel==='customer'?['القناة',channelFlag(full||o)]:null,
-  (full||o).customer_account?['حساب الزبون',`${E((full||o).customer_account.name)} · <bdi dir="ltr">${E((full||o).customer_account.phone||'')}</bdi>`]:null])}</section>`;
+  (full||o).customer_account?['حساب الزبون',`${E((full||o).customer_account.name)} · <bdi dir="ltr">${E((full||o).customer_account.phone||'')}</bdi>`]:null,
+  full?.map_url?['الموقع',`<a href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`]:null])}</section>`;
  const exec=`<section class="detail-block"><h3>التنفيذ</h3>${dl([['الكابتن',full?.captain?`${E(full.captain)} · <bdi>${E(full.captain_phone||'')}</bdi>`:E(lookup(d.captains,o.captain_id,'بانتظار الإسناد'))],
   ['المستودع',E(full?.warehouse||'—')],['المخزون',full?(full.reserved?'محجوز من المستودع':'غير محجوز بعد'):'—'],['كابتن المنطقة',E(full?.area_captain||'—')],
   full?.assignment_reason?['سبب الإسناد',E(full.assignment_reason),true]:null])}</section>`;

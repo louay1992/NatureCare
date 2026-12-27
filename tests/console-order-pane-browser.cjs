@@ -1,8 +1,10 @@
 // The order beside its list on the desktop, and the console from the keyboard:
 // node tests/console-order-pane-browser.cjs
 const {describe,test}=require('node:test'),assert=require('node:assert/strict');
-const {open,live,DESK}=require('./console-live-harness.cjs');
+const {open,DESK,PHONE}=require('./console-live-harness.cjs');
 const balances=()=>{window.balances=[1,2].map(n=>({captain_id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),name:n===1?'سامي':'نور',balance:1000*n,shipping_balance:0,delivered_total:5000*n,paid_total:4000*n}));};
+/** The record's own entrance is over. */
+const still=page=>page.waitForFunction(()=>!document.querySelector('#sheet').getAnimations({subtree:true}).some(a=>a.playState==='running'));
 
 describe('the order beside its list, and the keyboard',{concurrency:2},()=>{
 test('every heading stands over its own cells, with and without an open record',async t=>{
@@ -60,5 +62,85 @@ test('opening an order leaves the pressed row under the pointer, and the toolbar
  await menu.getByRole('button',{name:'الأقدم أولاً'}).click();
  await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').at(-1)[1].p_filters.sort==='oldest');
  assert.equal(await menu.getByRole('button',{name:'الأقدم أولاً'}).getAttribute('aria-pressed'),'true');
+});
+
+test('the details of an order come in below what is already being read',async t=>{
+ for(const size of [DESK,PHONE]){
+  const page=await open(t,'orders',{size}),phone=size===PHONE;
+  await page.evaluate(()=>{window.holdDetails=true;});
+  await page.locator(phone?'.order-card':'.orders-table tbody tr').nth(2).click();
+  await page.locator('#sheet .nc-sequence').waitFor();
+  await page.waitForFunction(()=>window.answerDetails);
+  await still(page);
+  // Every element with words of its own, and where it stands.
+  const shown=await page.evaluate(()=>{
+   window.read=[...document.querySelectorAll('#sheet :is(h2,h3,b,dt,dd,a,time,span,button)')].filter(n=>n.getClientRects().length&&[...n.childNodes].some(c=>c.nodeType===3&&c.data.trim())&&!n.closest('.sr-only'));
+   window.was=read.map(n=>[n.textContent.trim(),n.getBoundingClientRect().x,n.getBoundingClientRect().y]);
+   return was.map(w=>w[0]);
+  });
+  for(const text of ['السابق','التالي','3 من 60','ملف الكابتن','ملف المسوّقة','زبون 158','0933000158','المزة، شارع 158'])assert.ok(shown.includes(text),`${text} is there before the details: ${shown}`);
+  await page.evaluate(()=>answerDetails());
+  await page.locator('#sheet').getByText('صافي الشركة من المنتجات').waitFor();
+  const moved=await page.evaluate(()=>read.map((n,i)=>{const r=n.getBoundingClientRect();return [was[i][0],n.isConnected?Math.hypot(r.x-was[i][1],r.y-was[i][2]):'gone'];}).filter(m=>m[1]!==0));
+  assert.deepEqual(moved,[],phone?'phone':'desktop');
+ }
+});
+
+test('five quick presses move five orders, and a late answer never replaces a newer order',async t=>{
+ for(const size of [DESK,PHONE]){
+  const page=await open(t,'orders',{size}),sheet=page.locator('#sheet'),phone=size===PHONE;
+  const title=n=>sheet.locator('#sheet-title',{hasText:'الطلب #'+n}).waitFor();
+  await page.locator(phone?'.order-card':'.orders-table tbody tr').nth(46).click();
+  await title(114);
+  await sheet.getByText('صافي الشركة من المنتجات').waitFor();
+  await page.evaluate(()=>{window.serverDelay=700;});
+  await still(page);
+  const next=await sheet.locator('.nc-sequence button').last().boundingBox();
+  // The last two are on the next page of the list, which is read on the way.
+  for(let i=0;i<5;i++){
+   await page.mouse.click(next.x+next.width/2,next.y+next.height/2);
+   await page.waitForTimeout(90);
+   assert.deepEqual(await sheet.locator('.nc-sequence button').last().boundingBox(),next,'the button stays under the finger');
+  }
+  await title(109);
+  await sheet.getByText('صافي الشركة من المنتجات').waitFor();
+  assert.equal(await sheet.locator('.nc-sequence b').textContent(),'52 من 60');
+  assert.equal(await sheet.getByText('زبون 109',{exact:true}).count(),1);
+  // Back one: its answer is slow; forward again: that one is quick. The slow answer arrives last and is dropped.
+  await sheet.locator('.nc-sequence button').first().click();
+  await title(110);
+  await page.waitForFunction(()=>window.calls.at(-1)[1]?.p_order===uuid(110));
+  await page.evaluate(()=>{window.serverDelay=0;});
+  await sheet.locator('.nc-sequence button').last().click();
+  await title(109);
+  await page.waitForTimeout(900);
+  assert.equal(await sheet.locator('#sheet-title').textContent(),'الطلب #109');
+  assert.equal(await sheet.getByText('زبون 110',{exact:true}).count(),0);
+ }
+});
+
+test('back from a second order returns a bar and shortcuts that work',async t=>{
+ const page=await open(t,'orders'),sheet=page.locator('#sheet');
+ await page.evaluate(()=>{server.order(158).duplicates=[{id:uuid(120),order_no:120}];document.querySelector('[data-action="refresh"]').click();});
+ await page.locator('.orders-table .duplicate-flag, .orders-table [data-row-order="'+'00000000-0000-4000-8000-000000000158'+'"]').first().waitFor();
+ await page.locator('.orders-table tr',{hasText:'#158'}).click();
+ await sheet.getByRole('button',{name:/فتح الطلب/}).click();
+ await sheet.locator('#sheet-title',{hasText:'#120'}).waitFor();
+ await page.goBack();
+ await sheet.locator('#sheet-title',{hasText:'#158'}).waitFor();
+ await sheet.locator('.nc-sequence button').last().click();
+ await sheet.locator('#sheet-title',{hasText:'#157'}).waitFor();
+});
+
+test('an order opened for editing before its details arrive waits for its products',async t=>{
+ const page=await open(t,'orders'),sheet=page.locator('#sheet');
+ await page.evaluate(()=>{window.holdDetails=true;});
+ await page.locator('.orders-table tbody tr').nth(2).click();
+ await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_details').length===2);
+ assert.equal(await sheet.locator('#editor').count(),0);
+ await page.evaluate(()=>answerDetails());
+ await sheet.locator('#editor .oe-line').waitFor();
+ assert.equal(await sheet.locator('#editor .oe-line').count(),1);
 });
 });

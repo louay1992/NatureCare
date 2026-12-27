@@ -52,7 +52,7 @@ import {paintHomeLive} from './console-home-live.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
-import {consoleLive} from './console-live-view.js';
+import {consoleLive,patchHTML} from './console-live-view.js';
 import {blankOrders,blankOrderFilters,serverFilters,activeFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,importTemplateData,parseImportCells,importSignature,importRequestId,importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
 import {revisionsBlock,blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES,OPS_PAGE} from './console-captain-ops.js';
@@ -1669,29 +1669,32 @@ function attachSequence(route,id){
   sizes:{orders:state.orders.pageSize||ORDER_PAGE,staff:PAGE_SIZE,teams:TEAM_PAGE},
   blocked:()=>busy||dirty||!state.user||!canRead(route)||editor!==null,
   notify,load:{orders:loadOrders,staff:loadUsers,teams:loadTeams},
-  open:async (target,next,action,delta)=>{
+  open:(target,next,action,delta)=>{
    const session=generation;
+   const place=()=>{
+    if(session!==generation||!sheet.open||state.route!==target||!sheet.querySelector('.nc-sequence'))return;
+    returnKey={action,value:next};returnFocus=findByKey(returnKey);
+    markWorkRecord(returnFocus);
+    returnFocus?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    listScroll=window.scrollY;
+    const control=sheet.querySelector(delta===1?'.nc-sequence button:last-child':'.nc-sequence button:first-child');
+    (control?.disabled?sheet.querySelector('.nc-sequence button:enabled'):control)?.focus({preventScroll:true});
+   };
    clickInSheet=false;
-   await ({orders:showOrder,staff:showUser,teams:showTeam})[target](next);
-   if(session!==generation||!sheet.open||state.route!==target||!sheet.querySelector('.nc-sequence'))return;
-   returnKey={action,value:next};returnFocus=findByKey(returnKey);
-   markWorkRecord(returnFocus);
-   returnFocus?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-   listScroll=window.scrollY;settle('swap');sheet.scrollTop=0;
-   const control=sheet.querySelector(delta===1?'.nc-sequence button:last-child':'.nc-sequence button:first-child');
-   (control?.disabled?sheet.querySelector('.nc-sequence button:enabled'):control)?.focus({preventScroll:true});
+   // An order takes the place of the last one at once and its details follow; a person or a team is drawn once read.
+   if(target==='orders'){const at=sheet.scrollTop;void showOrder(next);sheet.scrollTop=at;return place();}
+   return ({staff:showUser,teams:showTeam})[target](next).then(()=>{place();if(session===generation&&sheet.open){settle('swap');sheet.scrollTop=0;}});
   }
  });
 }
+// The way from an order to its people. The live view keeps it (console-live-view.js), so it is drawn again only for others.
 function linkOrderProfiles(o){
- if(!canRead('staff'))return;
- const box=document.createElement('div');box.className='nc-profile-shortcuts';
- for(const [role,id,phone,label] of [['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']]){
-  if(!id)continue;
-  const b=document.createElement('button');b.type='button';b.className='button secondary';b.textContent=label;
-  b.onclick=()=>openDirectoryProfile(role,id,phone||'');box.append(b);
- }
- sheet.querySelector('.order-sheet .detail-status')?.after(box);
+ const people=canRead('staff')?[['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']].filter(([,id])=>id):[];
+ const next=document.createElement('div');next.className='nc-profile-shortcuts';
+ next.innerHTML=people.map(([role,id,phone,label])=>button(label,'directory-profile',[role,id,phone||''].join('~'))).join('');
+ const drawn=sheet.querySelector('.nc-profile-shortcuts');
+ if(drawn?.isEqualNode(next))return;
+ drawn?.remove();if(people.length)sheet.querySelector('.order-sheet .detail-status')?.after(next);
 }
 async function showTeam(id){
  const row=state.teams.result?.rows.find(r=>r.id===id);
@@ -1943,6 +1946,18 @@ function swapBelowHead(html){
  while(head.nextSibling)head.nextSibling.remove();
  sheet.append(next.content);
 }
+// The next order takes this one's place: the header and the bar with «السابق» and «التالي» stay as they are, under the
+// finger or the pointer, and nothing moves on the way. False when there is no bar to keep.
+function swapBelowBar(html){
+ const body=sheet.querySelector(':scope>.sheet-body'),bar=body?.querySelector(':scope>.nc-sequence'),next=document.createElement('template');next.innerHTML=html;
+ if(!bar)return false;
+ sheet.querySelector('#sheet-title').textContent=next.content.querySelector('#sheet-title').textContent;
+ for(const node of [...sheet.children])if(node!==body&&!node.matches('.sheet-head,#toast'))node.remove();
+ while(bar.nextSibling)bar.nextSibling.remove();
+ bar.after(...next.content.querySelector('.sheet-body').childNodes);
+ body.after(...next.content.querySelectorAll('.sheet-footer'));
+ return true;
+}
 function openSheet(content,{record=null}={}){
  ++modalGeneration;++sheetOpens;
  // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
@@ -1960,8 +1975,9 @@ function openSheet(content,{record=null}={}){
   // A record opened from inside another (a follow-up's order) is one level deeper; back returns to it.
   sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord});currentRecord=record;sheet.innerHTML=content;nav.push({ncSheet:++sheetDepth});settle('forward');
  }else{
-  if(record){if(!sameRecord(record,currentRecord))settle('swap');currentRecord=record;sheet.classList.add('record');}
-  sheet.innerHTML=content;
+  const kept=record?.kind==='order'&&currentRecord?.kind==='order'&&swapBelowBar(content);
+  if(record){if(!kept&&!sameRecord(record,currentRecord))settle('swap');currentRecord=record;sheet.classList.add('record');}
+  if(!kept)sheet.innerHTML=content;
  }
  sheet.scrollTop=0;markCurrent(currentRecord);
  if(record)(phone()&&sheet.querySelector('.record-back')||sheet.querySelector('#sheet-title'))?.focus({preventScroll:true});
@@ -2255,6 +2271,15 @@ async function edit(value){
   }
  }
  if((kind==='product'||kind==='new-product'||kind==='collection')&&!state.catalogue.data){editor=null;openSheet(sheetHead('الكتالوج')+'<p class="padded" role="status">جارٍ تحميل الكتالوج…</p>');const modal=modalGeneration;await loadCatalogue();if(!sheet.open||modal!==modalGeneration)return;}
+ // The products of an order come with its details: a form opened before them would list none.
+ if(kind==='order-edit'&&state.orders.details?.id!==id&&!findOrder(id)?.order_items){
+  const modal=modalGeneration;
+  try{
+   const read=await backend.orderFull(id);
+   if(modal!==modalGeneration||!sheet.open||editor)return;
+   if(!state.orders.details&&wholeOrder(read))state.orders.details=read;
+  }catch(e){return failed(e,'تعذّر تحميل منتجات الطلب. أعد المحاولة.');}
+ }
  editor={kind,id:id||null,createId:kind==='payment'||kind==='earn-adjust'||(!id&&['staff','new-product','team','warehouse','collection'].includes(kind))?crypto.randomUUID():null};
  if(['order-edit','order-captain','order-restore-captain','order-marketer'].includes(kind)){const o=findOrder(id),d=state.orders.details;state.data.orderEdit=d&&d.id===id?{...o,...d}:{...o,items:(o?.order_items||[])};if(!o)return;}
  if(kind==='sales-code'){
@@ -2318,10 +2343,11 @@ function liveOrder(id,html=null,data=null){
     Number(before.total)!==Number(now.total)&&'الإجمالي الآن: '+money(now.total)].filter(Boolean).join(' · '),
    painted(){
     state.orders.details=detail;
-    if(before&&(before.captain_id!==now.captain_id||before.member_id!==now.member_id)){sheet.querySelector('.nc-profile-shortcuts')?.remove();linkOrderProfiles(row);}
+    linkOrderProfiles(row);
    }};
  }};
 }
+let orderShown=0;
 async function showOrder(id){
  if(!canRead('orders'))return false;
  const snapshot=generation, opening=modalGeneration;
@@ -2329,20 +2355,28 @@ async function showOrder(id){
  if(!o){try{o=await backend.orderFull(id);}catch{ return false; }}
  if(!o?.id||snapshot!==generation||opening!==modalGeneration)return false;
  editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
- openSheet(orderSheet(o,state.data,null,state.adminAi,canRead('orders')),{record:{kind:'order',id}});
- const modalSnapshot=modalGeneration;
+ // What the list knows and the details never move comes first; they fill in below it.
+ const first=orderSheet(o,state.data,null,state.adminAi,canRead('orders'),{opening:true});
+ openSheet(first,{record:{kind:'order',id}});linkOrderProfiles(o);attachSequence('orders',id);
+ const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration,passing=performance.now()-orderShown<400;
+ orderShown=performance.now();
+ // Quick steps from order to order read the one she stops at, not those she passes.
+ if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;}
+ const draw=html=>{if(!patchHTML(sheet,first,html))sheet.innerHTML=html;};
  try{
   const parts=orderParts(id);
   let [read,trace,revisions]=await Promise.all([backend.orderFull(id).catch(()=>null),...parts]);
   const known=wholeOrder(read),detail=known?withParts(read,trace,revisions):{...await backend.orderDetails(id),...withParts({},null,revisions)};
+  if(!current()||editor)return true;
   if(known)state.orders.details=detail;
-  if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor){
-   const html=orderSheet(o,state.data,detail,state.adminAi,canRead('orders'));
-   sheet.innerHTML=html;
-   linkOrderProfiles({...o,...detail});attachSequence('orders',id);
-   if(known)live.record('order',id,liveOrder(id,html,read));
-  }
- }catch(e){if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration){sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(arabicError(e))}</div>`);}}
+  const html=orderSheet(o,state.data,detail,state.adminAi,canRead('orders'));
+  draw(html);linkOrderProfiles({...o,...detail});attachSequence('orders',id);
+  if(known)live.record('order',id,liveOrder(id,html,read));
+ }catch(e){
+  if(!current()||editor)return true;
+  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders')));
+  sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(arabicError(e))}</div>`);
+ }
  return true;
 }
 // Keep only the response for the current field, including when a team or account type changes.
@@ -3198,7 +3232,7 @@ document.addEventListener('click',async e=>{
   finally{b.disabled=false;}
   return;
  }
- if(a==='directory-profile'&&canRead('staff')){const [role,id]=v.split('~');return openDirectoryProfile(role,id);}
+ if(a==='directory-profile'&&canRead('staff')){const [role,id,phone]=v.split('~');return openDirectoryProfile(role,id,phone||'');}
  if(a==='manage-referrals'&&canRead(LEADERSHIP_ROUTE)){sheet.close();navigate(LEADERSHIP_ROUTE,{tab:'assignments'});return;}
  if(a==='copy-referral'){
   const status=b.closest('section')?.querySelector('[data-copy-result]');
@@ -3740,7 +3774,7 @@ window.addEventListener('popstate',async e=>{
   if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
    if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){nav.push({ncSheet:sheetDepth});return;}
-   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
+   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
   }
   const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;stay();nav.push({ncSheet:depth});return;}
   if(routeFromHash()===state.route)return;
