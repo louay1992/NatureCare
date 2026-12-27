@@ -33,7 +33,8 @@ export function limitedFetch(send, milliseconds) {
       }
       return answer;
     }
-    if (!answer.body) return answer;
+    // A function that returns nothing answers 204. Chromium gives that an empty stream, yet builds no Response around one.
+    if (!answer.body || [204, 205, 304].includes(answer.status)) return answer;
     const reader = answer.body.getReader();
     return new Response(new ReadableStream({
       async pull(out) {
