@@ -104,9 +104,15 @@ export function SwipeActions({
         e.absoluteY >= rect.pageY && e.absoluteY <= rect.pageY + rect.height
       ));
     })
-    .onUpdate((e) => { if (guarded.value) return; x.value = swipeOffset(start.value + e.translationX, w.value, sides); })
-    .onEnd((e) => {
+    .onUpdate((e) => {
       if (guarded.value) return;
+      if(Math.abs(e.translationY)>16 && Math.abs(e.translationY)>Math.abs(e.translationX)){
+        guarded.value=true;home();return;
+      }
+      x.value = swipeOffset(start.value + e.translationX, w.value, sides);
+    })
+    .onEnd((e, success) => {
+      if (!success || guarded.value) return;
       const side = swipeRelease(x.value, quick || Math.abs(x.value)>=swipeThreshold(w.value) ? e.velocityX / 1000 : 0, w.value, sides);
       home(e.velocityX);
       if (side) scheduleOnRN(commit, side);
@@ -161,7 +167,7 @@ export function SwipeActions({
           )}
         </View>
       )}
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={pan} touchAction="pan-y">
         <Animated.View style={card}>{children}</Animated.View>
       </GestureDetector>
     </View>

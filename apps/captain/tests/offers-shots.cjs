@@ -6,6 +6,7 @@
  * Variants (all when none is named): 320 390 820 night large reduced. Not part of CI.
  * Note: the server's working_orders does not send order_items.offer yet; the fixture sends it, so the card and the
  * details show what they will show once it does. */
+const { saleFixture, openCategory, addToSale } = require("./sale-fixture.cjs");
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -105,6 +106,8 @@ const variants = {
       else if (fn === "captain_workbench") result = { incoming: [], outgoing: [], edits: [] };
       else if (fn === "captain_withdrawals") result = { custody: 0, fees_total: 0, open: [], done: [] };
       else if (fn === "captain_operations") result = { now: now(), followups: [], revisions: [], decisions: [], settings: {}, areas: [{ id: "a1", name: "المزة", province: "دمشق" }], provinces: [] };
+      else if (fn === "captain_sale_directory" || fn === "captain_sale_selection")
+        result = saleFixture(fn, body, catalog(false));
       else if (fn === "captain_catalog") result = { schema: 1, products: catalog(!!body.p_order) };
       else if (fn === "order_history") result = [];
       else if (fn === "order_marks") result = [];
@@ -176,10 +179,13 @@ const variants = {
       // 3. The private sale: the gallery's offer cards (tag, struck price, time left), then the cart with its limits and
       //    the customer's saving.
       await page.getByTestId("tab-sale").click();
+      await openCategory(page, "العناية بالبشرة");
       await page.getByTestId("sale-product-p1").waitFor();
       await page.getByTestId("sale-offer-p1").waitFor();
       await shot("04-sale-gallery", 900); await fits("sale gallery");
-      for (const id of ["p1", "p1", "p1", "p4"]) { await page.getByTestId("sale-product-" + id).click(); await page.waitForTimeout(v.reduced ? 150 : 700); }
+      await addToSale(page, catalog(false), ["p1", "p1", "p1", "p4"], v.reduced ? 150 : 700);
+      await openCategory(page, "العناية بالبشرة");
+      await page.getByTestId("sale-product-p1").waitFor();
       assert.ok(await page.getByTestId("sale-product-p1").isDisabled(), "the offer's limit (3 a order) stops the fourth piece");
       await page.getByTestId("sale-product-p1").scrollIntoViewIfNeeded();
       await shot("05-sale-limit");

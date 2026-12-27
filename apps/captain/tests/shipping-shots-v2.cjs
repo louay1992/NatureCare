@@ -183,7 +183,21 @@ const http = require("node:http");
       await openSheet(3, "سلّم الشحنة للشركة"); await shot("3-01-ready-choose");
       await tap(page.getByRole("button", { name: /تم التسليم للشركة/ })); await shot("3-02-handoff-form");
       await page.getByTestId("shipping-waybill").fill("zj-٥٥٣٠٠١٢"); await shot("3-03-waybill-typed");
-      const jpg = await fs.readFile("/tmp/claude-0/-home-user-NatureCare/1d2fd4f2-2421-5e54-beb8-5ae8915afc35/scratchpad/notice.jpg");
+      // Generate a harmless receipt fixture on every machine. No personal files or real customer data.
+      const jpg = Buffer.from(await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 900;
+        canvas.height = 600;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fffcf4";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#10462e";
+        ctx.textAlign = "center";
+        ctx.font = "bold 46px sans-serif";
+        ctx.fillText("إشعار شحن تجريبي", 450, 230);
+        ctx.fillText("ZJ-5530012", 450, 330);
+        return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+      }), "base64");
       await tap(page.getByTestId("shipping-receipt-open")); await shot("3-04-camera");
       await page.getByRole("button", { name: "تأكيد التسليم للشركة" }).last().click(); await shot("3-04b-photo-required");
       const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null), page.getByRole("button", { name: /اختر الصورة/ }).first().click()]);

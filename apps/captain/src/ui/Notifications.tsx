@@ -95,8 +95,8 @@ export function NotificationsPanel({
         <Text style={{fontWeight:"700"}}>آخر تغييرات الجولة</Text>
         {changes.slice(0,3).map(x=><Pressable key={x.key} accessibilityRole={x.order?"button":"text"}
           disabled={!x.order} onPress={()=>x.order&&onOrder(x.order)}
-          style={{minHeight:44,justifyContent:"center",gap:3}}>
-          <Text style={{fontWeight:"700"}}>{x.label}</Text>
+          style={{minHeight:48,justifyContent:"center",gap:3,borderTopWidth:1,borderColor:colors.border,paddingVertical:6}}>
+          <View style={s.row}><Text style={{fontWeight:"700",fontSize:14,flex:1}}>{x.label}</Text>{!!x.order&&<Icon name="leftArrow" size={15}/>}</View>
           {!maskAmounts&&x.amounts&&<Text style={s.muted}>من {money(x.amounts[0],"")} إلى {money(x.amounts[1],data.settings.currency||"")} ·
             {x.amounts[1]>x.amounts[0]?" زيادة ":" نقص "}{money(Math.abs(x.amounts[1]-x.amounts[0]),data.settings.currency||"")}</Text>}
         </Pressable>)}
@@ -127,12 +127,12 @@ export function NotificationsPanel({
             accessibilityRole="button"
             accessibilityState={{ selected: key === filter }}
             onPress={() => {
-              setFilter(key);
+              setExpanded("");setFilter(key);
               setLimit(24);
             }}
             style={[
               s.chip,
-              { backgroundColor: key === filter ? colors.action : colors.soft },
+              { minHeight:48,backgroundColor: key === filter ? colors.action : colors.soft },
             ]}
           >
             <Text
