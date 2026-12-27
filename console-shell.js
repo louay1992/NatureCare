@@ -17,10 +17,14 @@ export const calm=()=>document.documentElement.dataset.ncMotion==='reduce'||matc
 // An account that may not open all four has the next sections of its own work in their place: a store keeper opens hers from
 // the bar as a full account does.
 const OWN_TABS=['shipping','stock','invoices','transfers','peer-stock','captain-requests','pickups','rounds','rewards','decisions','catalogue','coverage','teams','staff'];
+// Four words in a row are told apart by their icons first: a section whose icon already stands in the bar has another there.
+const BAR_ICONS={transfers:'box-arrow-up','peer-stock':'share-network',pickups:'credit-card',rounds:'archive',staff:'user-plus'};
 /** The bar of an account that may open `routes`: up to four [section, short name, icon]…; none for one section alone. */
 export function tabRoutes(routes){
  const open=new Map(routes.map(r=>[r[0],r])),tabs=TAB_ROUTES.filter(([id])=>open.has(id));
- for(const id of OWN_TABS)if(tabs.length<TAB_ROUTES.length&&open.has(id))tabs.push([id,shortLabel(id),open.get(id)[2]]);
+ for(const id of OWN_TABS)if(tabs.length<TAB_ROUTES.length&&open.has(id)){
+  const own=open.get(id)[2];tabs.push([id,shortLabel(id),tabs.some(([,,symbol])=>symbol===own)?BAR_ICONS[id]||own:own]);
+ }
  return tabs.length>1?tabs:[];
 }
 

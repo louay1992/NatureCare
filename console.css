@@ -2344,7 +2344,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 
 /* Phones: an app. */
 @media(max-width:760px){
- .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset-inline:0;inset-block-end:0;z-index:22;height:calc(var(--tabbar-h) + var(--safe-b));padding:6px 4px calc(6px + var(--safe-b));background:#fcfcf9;border-top:1px solid var(--line);transition:transform .2s var(--ease-out),visibility 0s}
+ .tabbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);position:fixed;inset-inline:0;inset-block-end:0;z-index:22;height:calc(var(--tabbar-h) + var(--safe-b));padding:6px 4px calc(6px + var(--safe-b));background:#fcfcf9;border-top:1px solid var(--line);transition:transform .2s var(--ease-out),visibility 0s}
  .kb-open .tabbar{transform:translateY(110%);visibility:hidden;transition:transform .16s var(--ease-out),visibility 0s .16s}
  .tab-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:52px;border:0;background:none;color:#5b675f;font-size:var(--tab-text);font-weight:600;line-height:1.4;border-radius:12px;padding:0;text-decoration:none}
  .tab-icon{position:relative;display:grid;place-items:center;width:56px;height:30px;border-radius:999px;transition:transform .12s var(--ease-out)}

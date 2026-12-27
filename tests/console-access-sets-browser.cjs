@@ -83,6 +83,16 @@ test('the account that receives a set opens the console with the menu, the bar a
  }
 });
 
+test('a bar of few sections fills the phone, and no two of its icons are the same',async t=>{
+ for(const [grants,count] of [[write('invoices shipping'),3],[write('orders catalogue shipping'),4],[SETS.stock,5],[SETS.money,5]]){
+  const page=await open(t,'',{size:PHONE,setup:perms=>{window.access={role:'staff',perms};},arg:grants});await page.locator('.tabbar .tab-item').first().waitFor();
+  const items=await page.locator('.tabbar .tab-item').evaluateAll(list=>list.map(el=>{const r=el.getBoundingClientRect();return [Math.round(r.left),Math.round(r.width),el.querySelector('use').getAttribute('href')];}));
+  assert.equal(items.length,count);assert.ok(items.at(-1)[0]<=8,'the bar ends at the edge: '+items.at(-1)[0]);
+  assert.ok(Math.max(...items.map(x=>x[1]))-Math.min(...items.map(x=>x[1]))<=1,'its places are equal');
+  assert.equal(new Set(items.map(x=>x[2])).size,count,'one icon each: '+items.map(x=>x[2].split('#')[1]));
+ }
+});
+
 test('on a computer the choice and what will be seen stand side by side, and a set can be changed section by section',async t=>{
  const page=await open(t,'staff',{setup:owner}),form=await invite(page);
  await view(form).getByText('لن يرى شيئًا بعد').waitFor();assert.equal(await next(form).isVisible(),false);
