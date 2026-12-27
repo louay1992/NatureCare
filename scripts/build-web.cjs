@@ -24,6 +24,7 @@ const files = ['order/index.html','order/review.css','order/review.js','order/pa
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
 files.push('console-format.js','console-search.js','console-postponed.js','console-contact.js','console-followup-result.js','console-customer.css');
 files.push('console-list-work.js','console-shortcuts.js','console-list-work.css');
+files.push('console-product-prices.js','console-product-prices.css');
 files.push('console-links.js','console-filters.js');
 files.push('console-launch.js','console-kept.js','catalogue-planning.js','console-launch.css');
 files.push('console-express.js','console-express-settings.js','console-express.css');
