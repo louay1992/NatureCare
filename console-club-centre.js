@@ -1129,7 +1129,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     get section() { return st.section; },
     get busy() { return saving; },
     // A design, or a prize request that closed with typed text: they wait here, only closing the page loses them.
-    get draft() { return studio.dirty || written.size > 0; },
+    get draft() { return studio.dirty || written.size > 0 || drawCentre?.draft === true; },
     // The person went to another section: whatever was open here closes, already asked about.
     leave() { holdForms(); if (st.wizard) { closeWizard(); setDirty(false); paint(); } if (confirmBox.open) confirmBox.querySelector("[data-answer=no]")?.click(); void closeDrawer(true); },
     destroy() { unguard(); st.wizard?.destroy(); if (drawer.open) drawer.close(); if (confirmBox.open) confirmBox.close(); overlay.remove(); root.remove(); },

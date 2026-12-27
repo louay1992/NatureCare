@@ -71,6 +71,7 @@ const fs = require("node:fs/promises");
                 },
               ];
             if (name !== "admin_plus_draw") throw Error("wrong RPC " + name);
+            if (window.away) throw new TypeError("Failed to fetch");
             window.calls.push([name, args]);
             if (args.p_action === "create") {
               st.id = "draft1";
@@ -86,6 +87,7 @@ const fs = require("node:fs/promises");
         };
         const club = createClubCentre({
           backend,
+          notify: (text) => (window.said = text),
           section: "plus-draw",
           data: () => ({ products: [{ id: "id1", price: 340, name: "منتج" }] }),
           canManageRewardWheels: () => true,
@@ -95,6 +97,7 @@ const fs = require("node:fs/promises");
           },
         });
         club.mount(document.querySelector("#club"));
+        window.club = club;
       });
       const button = (act) =>
         page
@@ -122,6 +125,7 @@ const fs = require("node:fs/promises");
       await page.locator("#daError").waitFor();
       await input("name", "هديّة <img>");
       await input("min", "٥٠٠");
+      assert.equal(await page.evaluate(() => window.club.draft), true, "closing the page asks about the round being written");
       for (const [i, t] of ["start", "end", "close", "draw", "show"].entries())
         await input(t, "2027-05-01T1" + i + ":00");
       await da("stage1");
@@ -135,11 +139,27 @@ const fs = require("node:fs/promises");
       assert.equal(await page.evaluate(() => window.st.cfg.start), "2027-05-01T07:00:00.000Z");
       assert.equal(await page.evaluate(() => window.challenge), 1);
       assert.equal(await page.evaluate(() => window.st.phase), "draft");
+      // A failure is said in Arabic, and a save without an answer is not called a failure.
+      await page.evaluate(() => (window.away = true));
+      await button("publish");
+      await confirm();
+      await page.waitForFunction(() => window.said);
+      assert.match(await page.evaluate(() => window.said), /لم يصل جواب الخادم/);
+      await page.evaluate(() => (window.away = false));
       await button("publish");
       await confirm();
       await page.locator("[data-draw-op=pause]").waitFor();
-      assert.equal(await page.evaluate(() => window.challenge), 2);
+      assert.equal(await page.evaluate(() => window.challenge), 3);
       assert.equal(await page.evaluate(() => window.st.phase), "scheduled");
+      // «نسخ القالب» asks before it takes the place of a round that is being written.
+      await button("new");
+      await input("name", "قرعة ثانية");
+      await button("monitor");
+      await button("copy");
+      assert.equal(await page.locator("[data-club-confirm][open]").count(), 1, "the question comes before the copy");
+      await page.locator("[data-answer=no]").last().click();
+      await button("new");
+      assert.equal(await page.locator('[data-f="name"]').inputValue(), "قرعة ثانية", "a no keeps what was written");
       assert.deepEqual(errors, []);
       assert.equal(await page.evaluate(() => document.body.scrollWidth), width);
       console.log(

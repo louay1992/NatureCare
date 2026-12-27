@@ -1,5 +1,6 @@
 // The Plus activity centre stays mounted across background repaints. All writes
 // use the club API and the signed-in owner's session, never a service credential.
+import { arabicError } from "./console-errors.js";
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { createDrawEditor } from "./console-plus-draw-editor.js";
@@ -217,6 +218,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
     loading = false,
     pending = false,
     epoch = 0,
+    touched = false,
     wheel = null,
     month = null,
     liveDraw = null;
@@ -277,6 +279,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
     if (current === "new") {
       if (!draft) {
         draft = blank(products());
+        touched = false;
         change();
         editor.first();
       }
@@ -286,11 +289,15 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
         products: products(),
         art,
         metrics: drawExample,
-        change,
+        change() {
+          touched = true;
+          change();
+        },
         upload,
         notify: (t) => toast(t, "error"),
         reset() {
           draft = null;
+          touched = false;
           paint();
         },
         preview(c) {
@@ -363,7 +370,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
     } catch (error) {
       if (epoch === tag) {
         state = null;
-        toast(error.message || "تعذّر تحميل القرعة.", "error");
+        toast(arabicError(error, "تعذّر تحميل القرعة. يمكن إعادة المحاولة."), "error");
       }
     } finally {
       if (epoch === tag) {
@@ -412,6 +419,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       const next = await api.plusDraw(op, id, data);
       if (op === "create") {
         draft = null;
+        touched = false;
         request = null;
       }
       state = next;
@@ -424,12 +432,35 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       }
       toast("تمّ " + names[op] + ".");
     } catch (error) {
-      toast(error.message || "تعذّر حفظ التعديل. راجعي حالة الدورة.", "error");
+      toast(arabicError(error, "تعذّر حفظ التعديل. تلزم مراجعة حالة الدورة.", { write: true }), "error");
     } finally {
       pending = false;
       main.inert = false;
       busy(false, b);
     }
+  }
+  // A copy takes the place of the round being written, so it asks first when something was typed there.
+  async function copy() {
+    pending = true;
+    try {
+      const yes =
+        !touched ||
+        (await ask({
+          title: "استبدال المسودة؟",
+          text: "القرعة التي تكتبها لم تُحفظ. تحلّ نسخة هذه الدورة محلها.",
+          confirm: "استبدال المسودة",
+          cancel: "متابعة التعديل",
+        }));
+      if (!yes || !canManage() || !host.isConnected) return;
+    } finally {
+      pending = false;
+    }
+    draft = copyRound(state.cfg, products());
+    touched = false;
+    change();
+    editor.first();
+    current = "new";
+    paint();
   }
   shadow.addEventListener("click", (e) => {
     const button = e.target.closest("[data-draw-op]");
@@ -454,14 +485,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       paint();
       return;
     }
-    if (op === "copy") {
-      draft = copyRound(state.cfg, products());
-      change();
-      editor.first();
-      current = "new";
-      paint();
-      return;
-    }
+    if (op === "copy") return void copy();
     if (["publish", "pause", "resume"].includes(op)) return void write(op, button);
     const match = /^(ship|deliver)-(\d+)$/.exec(op);
     if (match) {
@@ -486,5 +510,9 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       if (first) void refresh();
     },
     refresh,
+    // A round that is being written lives only here: closing the page would lose it.
+    get draft() {
+      return touched;
+    },
   };
 }
