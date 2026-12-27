@@ -90,11 +90,15 @@ test('several orders go to one captain, with whose area it is, who has them alre
 test('a captain is found by his name, a slow answer keeps the window still, and a failed one is asked for again',async t=>{
  const page=await orders(t);
  await page.evaluate(()=>{window.replies={admin_order_captains:args=>new Promise((yes,no)=>{window.held={yes,no,args};})};window.many=n=>({orders:1,without_products:0,products:[{product_id:uuid(11),product:'زيت',qty:3}],captains:Array.from({length:n},(_,i)=>({id:uuid(20+i),name:'كابتن '+'أبجدهوزحط'[i],phone:'09440000'+i,warehouse:'مستودع '+i,open:i,late:0,area_orders:0,with_him:0,stock:i?'enough':'unknown',missing:[]}))});});
- await box(page,155).check();await page.keyboard.press('c');await captains(page).waitFor();
+ await box(page,155).check();await page.keyboard.press('c');await captains(page).waitFor();const top=(await captains(page).boundingBox()).y;
  assert.equal(await captains(page).locator('.cap-wait').isVisible(),true);await send(page).click();assert.equal(await captains(page).isVisible(),true);
  await page.waitForFunction(()=>window.held);await page.evaluate(()=>{const {no}=window.held;window.held=null;no(new Error('Failed to fetch'));});
  await captains(page).getByRole('button',{name:/إعادة/}).click();await page.waitForFunction(()=>window.held);await page.evaluate(()=>window.held.yes(window.many(8)));
- const find=captains(page).getByRole('searchbox',{name:'بحث باسم الكابتن'});await find.waitFor();assert.match(tidy(await option(page,'كابتن أ').innerText()),/كفاية البضاعة غير معروفة/);
+ const find=captains(page).getByRole('searchbox',{name:'بحث باسم الكابتن'});await find.waitFor();
+ // The answer moves neither the title nor the way out, and its search is a field like the others.
+ assert.equal((await captains(page).boundingBox()).y,top);
+ assert.deepEqual(await find.evaluate(el=>[el,el.form.elements.reason].map(x=>{const s=getComputedStyle(x);return [s.borderTopWidth,s.borderTopStyle,s.borderTopLeftRadius].join(' ');})).then(([a,b])=>a===b||[a,b]),true);
+ assert.match(tidy(await option(page,'كابتن أ').innerText()),/كفاية البضاعة غير معروفة/);
  // The place to type is ready with a mouse and a keyboard; Enter takes the first one found.
  assert.equal(await find.evaluate(el=>el===document.activeElement),true);await page.keyboard.type('كابتن د');
  assert.equal(await captains(page).locator('.cap-option:visible').count(),1);await page.keyboard.press('Enter');assert.equal(tidy(await send(page).innerText()),'نقل إلى كابتن د');
@@ -109,6 +113,9 @@ test('the way back of a phone closes the window of the captains and keeps the or
  await card(page,155).click();await title(page,'#155').waitFor();await more(page,'إسناد لكابتن آخر');await option(page,'نور').waitFor();
  assert.match(tidy(await captains(page).innerText()),/نقل الطلب #155 إلى كابتن آخر زبون 155 · الكابتن الحالي: سامي/);
  await still(page);const shape=await captains(page).evaluate(d=>{const r=d.getBoundingClientRect(),f=d.querySelector('.nc-step-foot').getBoundingClientRect();return [r.width===innerWidth,Math.abs(r.height-innerHeight)<2,Math.abs(f.bottom-innerHeight)<2];});assert.deepEqual(shape,[true,true,true]);
+ // With the keyboard up on a small phone the field and the button are both seen, and the window ends where the screen ends.
+ await option(page,'نور').click();await captains(page).locator('textarea').click();await page.setViewportSize({width:320,height:330});
+ await page.waitForFunction(()=>{const d=document.querySelector('.nc-captains'),[field,foot]=['textarea','.nc-step-foot'].map(x=>d.querySelector(x).getBoundingClientRect());return innerHeight===330&&d.scrollTop===0&&field.top>=0&&field.bottom<=foot.top+1&&foot.bottom<=331;});
  await captains(page).getByRole('button',{name:'رجوع'}).click();await captains(page).waitFor({state:'detached'});assert.equal(await title(page,'#155').isVisible(),true);
 });
 
@@ -212,6 +219,22 @@ test('an account that only reads sees the states and no way to change them',asyn
  await card(page,160).click();await title(page,'#160').waitFor();
  assert.equal(await page.locator('[data-status-menu],[data-pick]').count(),0);assert.equal(await page.locator('#sheet').getByRole('button',{name:NEXT}).locator('visible=true').count(),0);
  assert.equal((await calls(page,'admin_order_captains')).length,0);
+});
+
+test('an account that may change orders and does not read the areas gives them all the same, with a reason only where the server asks for one',async t=>{
+ const page=await orders(t,some,{setup:()=>{window.access={role:'staff',perms:['console:orders:read','console:orders:write']};
+  window.replies={commerce_admin_data:()=>({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{}})};}});
+ await state(page,160).click();await choice(page,'إسناد لكابتن…').click();
+ await option(page,'سامي').click();assert.equal(await captains(page).locator('.cap-why').isVisible(),false);
+ await option(page,'نور').click();assert.equal(await captains(page).locator('.cap-why').isVisible(),true);
+ await option(page,'سامي').click();await send(page).click();await said(page,'أُسند الطلب #160 إلى سامي.').waitFor();assert.equal((await calls(page,'admin_orders_assign'))[0].p_reason,null);
+});
+
+test('an order opened from another section, before the list of orders was ever read, offers the same steps',async t=>{
+ const page=await open(t,'followups');await page.locator(`#page [data-ops-followup="${uuid(403)}"]`).locator('button').first().click();
+ await page.locator('#sheet').getByRole('button',{name:'عرض الطلب'}).click();await title(page,'#103').waitFor();await more(page,'إسناد لكابتن آخر');await option(page,'نور').click();
+ await captains(page).getByRole('button',{name:'أقرب إلى عنوان الزبون'}).click();await send(page).click();await said(page,'أُسند الطلب #103 إلى نور.').waitFor();
+ await page.locator('#sheet .sheet-body',{hasText:'نور'}).waitFor();assert.equal(await title(page,'#103').isVisible(),true);await undo(page).click();await said(page,'عاد الطلب #103 كما كان.').waitFor();
 });
 
 test('a cancelled order comes back with a captain chosen the same way, and a failure stays in its window',async t=>{

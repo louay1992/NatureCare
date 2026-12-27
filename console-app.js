@@ -2765,8 +2765,8 @@ async function edit(value){
 const wholeOrder=d=>!!d&&!Array.isArray(d)&&!!d.breakdown;
 const orderParts=id=>[backend.orderTrace(id).catch(()=>null),backend.orderRevisions(id).catch(()=>null)];
 const withParts=(d,trace,revisions)=>({...d,...(Array.isArray(revisions?.revisions)&&revisions.revisions.length?{revisions:revisions.revisions}:{}),...(trace&&!Array.isArray(trace)?{trace}:{})});
-/** The open order for the live sections: read again when a signal names it (console-live-view.js). */
 const drawOrder=(o,detail,options)=>orderSheet(o,state.data,detail,state.adminAi,canRead('orders'),{...options,next:canEdit('orders')?orderWork.place({...o,...detail}):''});
+/** The open order for the live sections: read again when a signal names it (console-live-view.js). */
 function liveOrder(id,html=null,data=null){
  return {section:'orders',html,data,async read(before){
   const now=await backend.orderFull(id);
@@ -2788,6 +2788,8 @@ let orderShown=0,orderReads=0;
 // `from`: the order as a list read it, when it is not the list on screen.
 async function showOrder(id,{again=false,from=null}={}){
  if(!canRead('orders'))return false;
+ // Its steps are known also where the list of orders was never read («المؤجلة», the search, a link).
+ void learnOrderSteps();
  const snapshot=generation, opening=modalGeneration,turn=++orderReads;
  if(editor||!sheet.open||!sameRecord(currentRecord,{kind:'order',id})||!sheet.querySelector('.order-sheet'))again=false;
  let o=findOrder(id)||from;

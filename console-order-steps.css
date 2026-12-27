@@ -5,7 +5,10 @@
 .nc-step {
   inline-size: min(41rem, calc(100vw - 32px));
   max-inline-size: none;
-  max-block-size: min(46rem, calc(100dvh - 32px));
+  /* It stands from the top, so that an answer that comes later makes it longer and moves neither the title nor the way out. */
+  --step-top: min(10dvh, 84px);
+  margin-block: var(--step-top) auto;
+  max-block-size: min(46rem, calc(100dvh - var(--step-top) - 16px));
   padding: 0;
   border: 1px solid var(--nc-border);
   border-radius: 18px;
@@ -26,7 +29,8 @@
 .nc-step h2 { margin: 0; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; outline: none; }
 .nc-step-head p { margin: 0; color: var(--nc-muted); font-size: 14px; overflow-wrap: anywhere; }
 html[data-nc-style] .nc-step-head .icon-button { flex: none; min-inline-size: 44px; min-block-size: 44px; }
-.nc-step-body { display: grid; gap: 18px; align-content: start; padding: 4px 20px 16px; overflow: auto; overscroll-behavior: contain; }
+/* The labels that are only heard are placed in it: placed in the window they would make that longer than the screen. */
+.nc-step-body { position: relative; display: grid; gap: 18px; align-content: start; padding: 4px 20px 16px; overflow: auto; overscroll-behavior: contain; }
 .nc-step-foot { padding: 12px 20px 16px; border-block-start: 1px solid var(--nc-border); }
 .nc-step-foot > .form-error { margin: 0 0 10px; }
 .nc-step .form-error:empty { display: none; }
@@ -49,7 +53,7 @@ html[data-nc-style] .nc-step .chip[aria-pressed=true] { border-color: var(--nc-a
 /* ---- who takes it ---- */
 .cap-list { min-inline-size: 0; }
 .cap-wanted { margin: 0 0 12px; color: var(--nc-muted); font-size: 14px; line-height: 1.7; }
-.cap-search { position: sticky; inset-block-start: -4px; z-index: 1; display: block; margin-block-end: 10px; padding-block: 4px; background: var(--rec-opaque, var(--nc-surface)); }
+.nc-step .cap-search { position: sticky; inset-block-start: -4px; z-index: 1; display: block; margin-block-end: 8px; padding-block: 4px; background: var(--rec-opaque, var(--nc-surface)); }
 .cap-search .icon { position: absolute; inset-block-start: 17px; inset-inline-start: 12px; inline-size: 18px; block-size: 18px; color: var(--nc-muted); pointer-events: none; }
 .nc-step .cap-search input { padding-inline-start: 40px; }
 /* The columns are shared by all of them, so that the loads and the goods are read down the list. */

@@ -51,7 +51,8 @@ export function chooseCaptain(orders,{title,label,to=name=>label+' إلى '+name
   ready(form,{lead}){
    const list=form.querySelector('.cap-list'),why=form.querySelector('.cap-why'),field=form.elements.reason;
    const chosen=()=>{const id=form.querySelector('[name=captain]:checked')?.value;return id&&answer?.captains.find(c=>c.id===id);};
-   const asks=c=>always||orders.some(o=>needsReason(o,c.id,areaCaptain(o.area)));
+   // The answer knows whose area it is also where the account does not read the areas.
+   const asks=c=>always||orders.some(o=>needsReason(o,c.id,c.area_orders>=(answer.orders||orders.length)?c.id:areaCaptain(o.area)));
    const follow=()=>{
     const c=chosen();lead(c?to(c.name):label);
     // Where every choice needs a reason its place is there from the start.
@@ -65,7 +66,7 @@ export function chooseCaptain(orders,{title,label,to=name=>label+' إلى '+name
    const draw=()=>{
     const all=choices(answer),wanted=(answer.products||[]).map(p=>({product:p.product,short:p.qty}));
     list.innerHTML=!all.length?'<p class="cap-empty">لا كابتن آخر فعال ومرتبط بمستودع.</p>'
-     :`${wanted.length?`<p class="cap-wanted">المطلوب: ${shortWords(wanted)}</p>`:''}${all.length>4?`<label class="cap-search">${icon('magnifying-glass')}<input type="search" name="find" autocomplete="off" aria-label="بحث باسم الكابتن" placeholder="بحث باسم الكابتن"></label>`:''}<div class="cap-options" role="radiogroup" aria-label="الكابتن">${all.map(c=>captainOption(c,answer.orders||orders.length)).join('')}<p class="cap-none" hidden>لا كابتن بهذا الاسم.</p></div>`;
+     :`${wanted.length?`<p class="cap-wanted">المطلوب: ${shortWords(wanted)}</p>`:''}${all.length>4?`<label class="cap-search field">${icon('magnifying-glass')}<input type="search" name="find" autocomplete="off" aria-label="بحث باسم الكابتن" placeholder="بحث باسم الكابتن"></label>`:''}<div class="cap-options" role="radiogroup" aria-label="الكابتن">${all.map(c=>captainOption(c,answer.orders||orders.length)).join('')}<p class="cap-none" hidden>لا كابتن بهذا الاسم.</p></div>`;
     follow();
    };
    const load=async()=>{
