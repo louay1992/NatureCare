@@ -877,12 +877,16 @@
       font-size: .8125rem;
       line-height: 1.5;
     }
+    /* What a product lacks takes two lines: its row has two already, and the column stays narrow. */
+    html[data-nc-style] #main .catalogue-table td > .readiness.bad { inline-size: min-content; line-height: 1.25; text-align: center; white-space: normal; }
   }
 
   /* A desk of 1440px with the menu open: every column up to the state is seen without scrolling. */
   @container catalogue (max-width:1240px) {
     html[data-nc-style] #main[data-route=catalogue] .table-scroll > .catalogue-table > * > tr > :is(th,td):not(.select-cell) { padding-inline: 5px; }
     html[data-nc-style] #main .catalogue-table .avail-cell { min-width: 0; }
+    /* A long name over a column of short figures takes a second line. */
+    html[data-nc-style] #main[data-route=catalogue] .table-scroll > .catalogue-table > thead > tr > th:not(.wt-identity) { padding-block: 4px; line-height: 1.25; white-space: normal; }
   }
   /* Large prices and long badges need more: only the names give it, by a second line. The other cells already stack
      their two values; laid out as stacks they ask for no more room than that. A narrower table scrolls either way. */

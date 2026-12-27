@@ -183,7 +183,7 @@ function productRow(p,d,selected,pulse,av,tiered){
   <td>${p.max_order_qty?N(p.max_order_qty):'—'}</td>
   <td><span class="cell-pair"><b class="${avail<=0?'stock-out':avail<5?'stock-low':''}">${N(avail)}</b><small title="القطع المسلّمة في آخر 30 يومًا بعد خصم المرتجع">صافي بيع 30 يومًا: ${N(p.sold_30d||0)}</small></span></td>
   ${availCell(p,av)}
-  <td>${p.issues.length?`<span class="readiness bad" title="${E(p.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${counted(p.issues.length,'نقص')}</span>`:'<span class="readiness ok">جاهز</span>'}</td>
+  <td>${p.issues.length?`<span class="readiness bad" title="${E(p.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${counted(p.issues.length,'بيان','ناقص')}</span>`:'<span class="readiness ok">جاهز</span>'}</td>
   <td>${pill(PRODUCT_STATUS,p.status)}</td>
   <td class="row-actions">${button('تعديل','edit','product:'+p.id,'text')}</td></tr>`;
 }
@@ -215,7 +215,7 @@ function familyRow(root,all,shown,selected,pulse,open,av,tiered){
   <td>${root.max_order_qty?N(root.max_order_qty):'—'}</td>
   <td><span class="cell-pair"><b class="${avail<=0?'stock-out':''}">${N(avail)}</b><small>${out?`النافد ${N(out)} من ${N(all.length)}`:'كل الخيارات متوفرة'}</small></span></td>
   ${availCell(root,av)}
-  <td>${root.issues.length?`<span class="readiness bad" title="${E(root.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${counted(root.issues.length,'نقص')}</span>`:'<span class="readiness ok">جاهز</span>'}</td>
+  <td>${root.issues.length?`<span class="readiness bad" title="${E(root.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${counted(root.issues.length,'بيان','ناقص')}</span>`:'<span class="readiness ok">جاهز</span>'}</td>
   <td>${pill(PRODUCT_STATUS,root.status)}</td>
   <td class="row-actions">${button('تعديل','edit','product:'+root.id,'text')}</td></tr>`;
 }
@@ -230,7 +230,7 @@ function optionRow(p,root,selected,last,av){
   <td colspan="4" class="fam-same"><small>${E(root.option_name||'الخيار')}: ${E(p.option_value)} · السعر والتكلفة والحدود من العائلة</small></td>
   <td><span class="cell-pair"><b class="${out?'stock-out':avail<5?'stock-low':''}">${out?'نافد':N(avail)}</b><small title="القطع المسلّمة في آخر 30 يومًا بعد خصم المرتجع">صافي بيع 30 يومًا: ${N(p.sold_30d||0)}</small></span></td>
   ${availCell(p,av)}
-  <td>${p.issues.length?`<span class="readiness bad" title="${E(p.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${counted(p.issues.length,'نقص')}</span>`:'<span class="readiness ok">جاهز</span>'}</td>
+  <td>${p.issues.length?`<span class="readiness bad" title="${E(p.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}">${counted(p.issues.length,'بيان','ناقص')}</span>`:'<span class="readiness ok">جاهز</span>'}</td>
   <td>${pill(PRODUCT_STATUS,p.status)}</td>
   <td class="row-actions">${button('تعديل','edit','product:'+p.id,'text')}</td></tr>`;
 }
@@ -250,7 +250,7 @@ function familyCard(root,all,shown,index,pulse,av){
  const thumb=thumbOf(root)||all.map(thumbOf).find(Boolean)||'',name=root.family_name||root.name,ids=new Set(shown.map(m=>m.id)),max=6;
  const chip=m=>`<button type="button" class="fam-chip${outOf(m)?' out':''}${ids.has(m.id)?'':' dim'}" data-action="edit" data-value="product:${E(m.id)}" aria-label="${E(`تعديل خيار ${m.option_value}${outOf(m)?' (نافد)':''}`)}">${dot(m)}<span>${E(m.option_value)}</span></button>`;
  return `<article class="product-card family-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(root.id)}" aria-label="تعديل ${E(name)}">${thumb?productThumb(thumb,true):`<span class="product-placeholder">${icon('swatches')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,root.status)}</span><span class="fam-count">${icon('swatches')}${E(counted(all.length,'خيار'))}</span></button>
-  <div class="product-content"><small>${E(root.category||'بلا صنف')} · ${E(root.option_name||'الخيار')}</small><h2>${E(name)}</h2>${rankTags(root,pulse)}<div class="avail-card">${availabilityBadge(root.id,av?.[root.id],{loading:!av,compact:true})}</div><div class="fam-chips" role="group" aria-label="${E('خيارات '+name)}">${all.slice(0,max).map(chip).join('')}${all.length>max?`<button type="button" class="fam-chip more" data-action="edit" data-value="product:${E(root.id)}" aria-label="${E(`كل خيارات ${name}`)}">+${N(all.length-max)}</button>`:''}</div><div class="product-pricing"><strong${root.offer?' class="offer-now"':''}>${M(root.offer?root.offer.admin_price:root.price)}${root.offer?`<s class="offer-was">${M(root.price)}</s>`:''}</strong><small>${root.issues.length?counted(root.issues.length,'نقص'):'سعر واحد للخيارات'}</small></div></div></article>`;
+  <div class="product-content"><small>${E(root.category||'بلا صنف')} · ${E(root.option_name||'الخيار')}</small><h2>${E(name)}</h2>${rankTags(root,pulse)}<div class="avail-card">${availabilityBadge(root.id,av?.[root.id],{loading:!av,compact:true})}</div><div class="fam-chips" role="group" aria-label="${E('خيارات '+name)}">${all.slice(0,max).map(chip).join('')}${all.length>max?`<button type="button" class="fam-chip more" data-action="edit" data-value="product:${E(root.id)}" aria-label="${E(`كل خيارات ${name}`)}">+${N(all.length-max)}</button>`:''}</div><div class="product-pricing"><strong${root.offer?' class="offer-now"':''}>${M(root.offer?root.offer.admin_price:root.price)}${root.offer?`<s class="offer-was">${M(root.price)}</s>`:''}</strong><small>${root.issues.length?counted(root.issues.length,'بيان','ناقص'):'سعر واحد للخيارات'}</small></div></div></article>`;
 }
 function productCards(rows,products,pulse,av){
  const seen=new Set(),shownIds=new Set(rows.map(p=>p.id)),out=[];
@@ -266,13 +266,13 @@ function productCards(rows,products,pulse,av){
 function productCard(p,index,pulse,av){
  const thumb=thumbOf(p);
  return `<article class="product-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(p.id)}" aria-label="تعديل ${E(p.name)}">${thumb?productThumb(thumb,true):`<span class="product-placeholder">${icon('leaf')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,p.status)}</span></button>
-  <div class="product-content"><small>${E(p.category||'بلا صنف')}</small><h2>${E(p.name)}</h2>${rankTags(p,pulse)}<div class="avail-card">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</div><div class="product-pricing"><strong${p.offer?' class="offer-now"':''}>${M(p.offer?p.offer.admin_price:p.price)}${p.offer?`<s class="offer-was">${M(p.price)}</s>`:''}</strong><small>${p.issues.length?counted(p.issues.length,'نقص'):'جاهز للنشر'}</small></div></div></article>`;
+  <div class="product-content"><small>${E(p.category||'بلا صنف')}</small><h2>${E(p.name)}</h2>${rankTags(p,pulse)}<div class="avail-card">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</div><div class="product-pricing"><strong${p.offer?' class="offer-now"':''}>${M(p.offer?p.offer.admin_price:p.price)}${p.offer?`<s class="offer-was">${M(p.price)}</s>`:''}</strong><small>${p.issues.length?counted(p.issues.length,'بيان','ناقص'):'جاهز للنشر'}</small></div></div></article>`;
 }
 // Phones list the products as short rows: picture, name, price and what is available; a press on the row edits, its box
 // selects. The view chosen here (st.phoneView) is the phone's own, so the desktop finds its table or cards as it left them.
 const lineThumb=(url,i)=>`<span class="cat-line-thumb">${url?productThumb(url):icon(i)}</span>`;
 const linePrice=p=>p.offer?`<b class="amount offer-now">${M(p.offer.admin_price)}</b><s class="offer-was">${M(p.price)}</s><span class="sr-only"> قبل العرض</span>`:`<b class="amount">${M(p.price)}</b>`;
-const lineState=p=>`${['published','published_issues'].includes(p.status)?'':pill(PRODUCT_STATUS,p.status)}${p.issues.length?`<span class="readiness bad">${counted(p.issues.length,'نقص')}</span>`:''}`;
+const lineState=p=>`${['published','published_issues'].includes(p.status)?'':pill(PRODUCT_STATUS,p.status)}${p.issues.length?`<span class="readiness bad">${counted(p.issues.length,'بيان','ناقص')}</span>`:''}`;
 const lineStock=(n,out='نافد')=>`<span class="cat-line-stock ${n<=0?'stock-out':n<5?'stock-low':''}">${n<=0?out:'المتاح '+N(n)}</span>`;
 const lineOpen=(id,name,thumb,note,facts)=>`<button type="button" class="cat-line-open" data-action="edit" data-value="product:${E(id)}">${thumb}<span class="cat-line-text"><b><span class="sr-only">تعديل </span>${E(name)}</b><small>${note}</small><span class="cat-line-facts">${facts}</span></span>${icon('pencil-simple')}</button>`;
 function productLine(p,picked){
