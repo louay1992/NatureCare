@@ -1,7 +1,7 @@
 import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
-import {escapeHTML as E,number as N,money as M,resultTone,longDateTime,counted,span} from './console-model.js';
-import {reviewCatalogue,marginPlan,transfers,normalize} from './catalogue-planning.js';
+import {escapeHTML as E,number as N,money as M,resultTone,longDateTime,counted,span,matches} from './console-model.js';
+import {reviewCatalogue,marginPlan,transfers} from './catalogue-planning.js';
 import {decodeCover,paintCover} from './catalogue-cover.js';
 
 const filters=[['all','كل المنتجات'],['imported','المنقولة'],['tiers','تشملها الشرائح'],['cover','غلاف معزول'],['original','الصورة الأصلية'],['published','منشور'],['draft','مسودة'],['paused','بيع موقوف'],['available','رصيد حرّ'],['stock','بلا رصيد حرّ'],['costed','تكلفة موجبة'],['cost','تكلفة ناقصة'],['media','مراجعة الصور'],['health','مراجعة مختص'],['duplicate','أسماء متشابهة'],['price','خلل تسعير'],['outlier','سعر شاذ'],['mismatch','تعارض حجم'],['note','ملاحظات داخلية'],['forecast','توقع متاح'],['quiet','ركود محتمل'],['expiry','قرب الانتهاء'],['reorder','توريد مقترح'],['ready','اجتاز الفحص'],['blocked','بحاجة لمراجعة']];
@@ -163,7 +163,7 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
   root.querySelector('[data-q]').oninput=e=>{q=e.target.value;page=0;render();};
   root.querySelector('[data-scope]').onchange=e=>{scope=e.target.checked;page=0;list();};
   function render(){
-   const word=normalize(q),result=rows.filter(x=>has(x,key)&&normalize([x.p.name,x.p.category].join(' ')).includes(word));
+   const result=rows.filter(x=>has(x,key)&&matches(q,x.p.name,x.p.category));
    page=Math.min(page,Math.max(0,Math.ceil(result.length/20)-1));
    for(const b of root.querySelectorAll('.lc-stat'))b.setAttribute('aria-pressed',String(b.dataset.ref===key));
    root.querySelector('[data-list]').innerHTML=`<p role="status">${counted(result.length,'نتيجة')} · الأدنى تقييمًا أولًا</p>${result.slice(page*20,page*20+20).map(x=>`<button class="lc-product" type="button" data-lc="detail" data-ref="${x.p.id}">${photo(x)}<span>${E(x.p.name)}<small>${E(x.issues.slice(0,2).map(i=>i.label).join(' · ')||'اجتاز الفحص')}</small></span><b dir="ltr">${N(x.score)}/100</b></button>`).join('')}

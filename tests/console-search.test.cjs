@@ -6,6 +6,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs');
+// The questions asked of the browser's own rule too (console-search.js, console-list-search.test.cjs).
+const {FORMS,NUMBERS,TEXTS,PHONES}=require('./support/search-cases.cjs');
 
 const MIGRATION='20261231030000_console_search.sql';
 const migration=()=>fs.readFileSync(path.join(__dirname,'../supabase/migrations',MIGRATION),'utf8');
@@ -151,6 +153,9 @@ test('the console searches find a phone, a number or a name however it is typed'
    for(const typed of ['0933000005','+963933000005','00963 933 000 005','963933000005','0933-000-005','٠٩٣٣.٠٠٠.٠٠٥','933000005','(+963) 0933/000/005','0933–000–005'])assert.equal(await digits(typed),'0933000005',typed);
    assert.equal(await digits('#٥'),'5');assert.equal(await digits('1250'),'1250');assert.equal(await digits('+963 933'),null);
    for(const typed of ['12-5','NC-5','سارة 5','','#','1.5',null])assert.equal(await digits(typed),null,String(typed));
+   for(const [typed,number] of NUMBERS)assert.equal(await digits(typed),number,String(typed));
+   for(const [text,form] of FORMS)assert.equal(await fold(text),form,String(text));
+   for(const [typed,text,found] of TEXTS)assert.equal(await one('select $2::text ~* naturecare_private.search_text($1)',[typed,text]),found,`«${typed}» in «${text}»`);
    assert.equal(await one("select naturecare_private.search_text('  ')"),null);
   });
   await t.test('nobody but the server calls the helpers, and every search keeps its grants',async()=>{

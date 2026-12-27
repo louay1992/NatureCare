@@ -1,4 +1,4 @@
-import {escapeHTML as E,number,longDateTime,counted,fieldStamp} from './console-model.js';
+import {escapeHTML as E,number,longDateTime,counted,fieldStamp,matches} from './console-model.js';
 import {working} from './console-feedback.js';
 
 const labels={web:'الويب الموحّد',marketer:'المسوّقة',supervisor:'المشرفة'};
@@ -29,8 +29,7 @@ function progress(name,row){
  <span>دخلت ${number(row.entered)} من ${number(row.total)} · المتبقي ${number(row.total-row.entered)}</span></div>`;
 }
 export function teamRows(report,query='',page=0){
- const q=query.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
- const teams=report.teams.filter(t=>(t.team_no+' '+t.name).includes(q));
+ const teams=report.teams.filter(t=>matches(query,t.team_no,t.name));
  const size=10;
  return (teams.slice(page*size,(page+1)*size).map(t=>progress(t.team_no+' · '+t.name,t)).join('')||'<p>لا توجد نتائج.</p>')+
   `<div class="login-move-row">${page>0?button('prev','السابق'):''}

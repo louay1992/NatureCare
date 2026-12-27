@@ -1,6 +1,6 @@
 // Owner-only lazy route. Catalog, job responses and recovery credentials live in memory only.
 import { escapeHTML as E,number,clock,longDate,longDateTime,span } from './console-model.js'
-import { searchDigits } from './console-presentation.js'
+import { askAsTyped } from './console-search.js'
 import { noRows } from './console-views.js'
 import { arabicError, createLeaveGuard, tellForm, working } from './console-feedback.js'
 
@@ -178,7 +178,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
     if(!data)find('.bc-results').innerHTML='<div class="empty" role="status">جارٍ قراءة فهرس النسخ…</div>'
     find('.bc-results').setAttribute('aria-busy','true')
     try {
-      const next=await backend.rpc('owner_backup_dashboard',{p_tab:tab,p_page:page,p_filter:filter,p_query:searchDigits(query),p_file:file})
+      const next=await askAsTyped(query,text=>backend.rpc('owner_backup_dashboard',{p_tab:tab,p_page:page,p_filter:filter,p_query:text,p_file:file}))
       if(!alive||id!==ticket)return
       if(!next?.summary||!Array.isArray(next.rows)||!next.plan||!next.worker)throw Error()
       data=next

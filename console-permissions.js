@@ -1,4 +1,4 @@
-import {SECTION_ROUTES as ROUTES, escapeHTML as escape} from './console-model.js';
+import {SECTION_ROUTES as ROUTES, escapeHTML as escape, matches} from './console-model.js';
 
 const LEVELS = [['none', 'بلا وصول'], ['read', 'قراءة فقط'], ['write', 'قراءة وتعديل']];
 const SECTION_IDS = new Set(ROUTES.map(([id]) => id));
@@ -68,11 +68,11 @@ export function paintPermissions(form) {
  editor.querySelector('.permissions-full-note').hidden = mode !== 'full';
  editor.querySelector('[data-permissions-summary]').textContent = mode === 'full' ? 'وصول كامل إلى أقسام العمل'
   : permissionLabel(permissions) || 'يلزم اختيار قائمة واحدة على الأقل.';
- const query = editor.querySelector('[data-permissions-search]').value.trim();
+ const query = editor.querySelector('[data-permissions-search]').value;
  let found = false;
  for (const group of editor.querySelectorAll('[data-permissions-group]')) {
   const rows = [...group.querySelectorAll('[data-permission-row]')];
-  for (const row of rows) row.hidden = !row.querySelector('span').textContent.includes(query);
+  for (const row of rows) row.hidden = !matches(query, row.querySelector('span').textContent);
   group.hidden = rows.every(row => row.hidden);
   found ||= !group.hidden;
  }

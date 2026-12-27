@@ -7,7 +7,7 @@
 // (supabase/migrations/20261213150000_incentive_cycles.sql); this page reads it and records decisions.
 // Phones: the plan as a ladder of cards, captains as cards with a selection bar under the thumb, a captain's plan full
 // screen. Desktop: the plan as a table, captains as a table, and the same selection bar.
-import {escapeHTML as E,number as N,money as M,date,percent,longDate,counted,span} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,percent,longDate,counted,span,matches} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
@@ -115,8 +115,7 @@ const cycleLine=c=>{
 };
 const planBadge=c=>c.tiers?badge('خطة خاصة','blue'):c.sla_hours?badge('مهلة خاصة','blue'):badge('الخطة العامة','gray');
 function visible(st,plan){
- const q=st.q.trim();
- return plan.captains.filter(c=>(!q||String(c.name||'').includes(q)||String(c.phone||'').includes(q))
+ return plan.captains.filter(c=>matches(st.q,c.name,c.phone)
   &&(st.filter===''||(st.filter==='ready'&&c.can_activate)||(st.filter==='running'&&c.cycle?.state==='open')||(st.filter==='custom'&&c.custom)));
 }
 function captainList(st,plan){

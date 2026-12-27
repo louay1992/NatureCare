@@ -2,7 +2,7 @@
 // A legacy settings record can have only the limits. Use the same defaults as the server.
 import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
-import {escapeHTML as E, number as N, money as M, counted} from './console-model.js';
+import {escapeHTML as E, number as N, money as M, counted, matches} from './console-model.js';
 
 const plans=[
  ['high','عالي',[14,12,11,10,9,8]],
@@ -199,9 +199,9 @@ export function bindTiers(form,cfg,write,onChange,save){
  const choices=[...form.querySelectorAll('.tier-choice')];
  const selected=()=>choices.map(node=>node.querySelector('input')).filter(x=>x.checked).map(x=>x.value);
  function scope(){
-  const q=field('searchTest').value.trim().toLowerCase();
+  const q=field('searchTest').value;
   let visible=0;
-  for(const node of choices){node.hidden=!node.textContent.toLowerCase().includes(q);if(!node.hidden)visible++;}
+  for(const node of choices){node.hidden=!matches(q,node.textContent);if(!node.hidden)visible++;}
   $('[data-tier-count]').textContent='المحدد '+N(selected().length)+' من '+N(choices.length)+' · نتائج البحث '+N(visible);
  }
  scope();
@@ -302,8 +302,8 @@ export function bindGuidance(form,rule,write,products,categories,changed,save){
   $('[data-confirm]').hidden=![...chosen.open].some(id=>!initial.has(id));
  }
  function render(){
-  const key=scope(),set=chosen[key],q=field('searchTest').value.trim().toLowerCase();
-  const rows=(key==='categories'?categories:products).filter(p=>(!field('chosen').checked||set.has(p.id))&&[p.name,p.category,p.barcode,p.id].join(' ').toLowerCase().includes(q));
+  const key=scope(),set=chosen[key],q=field('searchTest').value;
+  const rows=(key==='categories'?categories:products).filter(p=>(!field('chosen').checked||set.has(p.id))&&matches(q,p.name,p.category,p.barcode,p.id));
   page=Math.min(page,Math.max(0,Math.ceil(rows.length/size)-1));
   $('[data-tally]').textContent=`النتائج ${N(rows.length)} · المحدّد ${N(set.size)} · صفحة ${N(page+1)}`;
   $('[data-choices]').innerHTML=rows.slice(page*size,(page+1)*size).map(p=>`<label class="tier-choice"><input type="checkbox" data-sku="${E(p.id)}" ${set.has(p.id)?'checked':''} ${write?'':'disabled'}><span>${E(p.name)}<small>${E(p.barcode||p.category||'')}</small></span></label>`).join('')||'لا توجد نتائج';

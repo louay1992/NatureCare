@@ -119,8 +119,8 @@ export const FILTERS = [
   ["done", "منتهية", (c) => !["open", "reached"].includes(c.state)],
 ];
 export function visible(challenges, filter, query) {
-  const test = FILTERS.find((f) => f[0] === filter)?.[2] ?? FILTERS[0][2], q = String(query ?? "").trim();
-  return challenges.filter((c) => test(c) && (!q || matches(q, c.title, c.team, c.sponsor, c.product?.name ?? "", ...rowsOf(c).map((r) => r.name))));
+  const test = FILTERS.find((f) => f[0] === filter)?.[2] ?? FILTERS[0][2];
+  return challenges.filter((c) => test(c) && matches(query, c.title, c.team, c.sponsor, c.product?.name, ...rowsOf(c).map((r) => r.name)));
 }
 // The page's known totals. Held comes from the ledger (the server's held_total); paid and returned are added over the
 // challenges shown, so the three must add up to their prizes: when they do not, the strip says so instead of hiding it.

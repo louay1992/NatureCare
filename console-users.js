@@ -1,6 +1,6 @@
 // User management: one compact, server-paginated list per kind of user, and a details sheet with everything about a
 // person. Built for tens of thousands of marketers: the console holds one page of rows at a time, never everyone.
-import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted,matches} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {permissionLabel,permissionsEditor} from './console-permissions.js';
@@ -57,7 +57,7 @@ const HEADS={
 function trainingList(u){
  if(u.trainingError)return `<p class="form-error" role="alert">${E(u.trainingError)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
  if(!u.training)return '<p class="padded" role="status">جارٍ تحميل حسابات التدريب…</p>';
- const q=u.query.trim().toLowerCase(),rows=u.training.filter(a=>!q||(a.name+' '+(a.phone||'')).toLowerCase().includes(q));
+ const q=u.query.trim(),rows=u.training.filter(a=>matches(q,a.name,a.phone));
  if(!rows.length)return noRows({filtered:!!q,clear:clearButton('list-clear','users'),title:'لا حسابات تدريب بعد',text:'يلزم إنشاء حساب واختيار فريق تدريب.',icon:'users-three'});
  if(onPhone())return phoneCards(rows.map(a=>phoneCard({cls:'training-row',title:a.name,tag:a.role==='marketer'?badge(a.approved?'عضوية فعّالة':'بانتظار المشرفة',a.approved?'green':'amber'):badge('فعّال','green'),
   lines:[{html:`${phone(a.phone)} · ${E(ROLE_ONE[a.role]||a.role)}`}],flags:'<a class="button text" target="_blank" rel="noopener" href="/console/practice">دخول الحساب</a>'})),'حسابات التدريب');
@@ -67,8 +67,8 @@ function trainingList(u){
 function adminAccounts(u){
  if(u.error)return `<p class="padded form-error" role="alert">${E(u.error)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
  if(!u.admins)return '<p class="padded" role="status">جارٍ تحميل حسابات اللوحة…</p>';
- const query=u.adminQuery.trim().toLowerCase();
- const rows=u.admins.filter(a=>`${a.name||''} ${a.email||''}`.toLowerCase().includes(query));
+ const query=u.adminQuery.trim();
+ const rows=u.admins.filter(a=>matches(query,a.name,a.email));
  if(!rows.length)return noRows({filtered:!!query,clear:clearButton('list-clear','users'),title:'لا حسابات للوحة بعد',text:'يلزم إرسال دعوة لإضافة أول مستخدم.',icon:'shield-check'});
  return `<div class="${onPhone()?'record-cards pl-cards':'admin-account-list'}">${rows.map(a=>{
   const permissions=ADMIN_SCOPES.filter(([id])=>a.permissions?.includes(id)).map(([,label])=>label);

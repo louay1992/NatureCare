@@ -1,4 +1,5 @@
 import {arabicError} from './console-errors.js';
+import {askAsTyped} from './console-search.js';
 import {escapeHTML as E, number as N, amount, change, longDate, clock, clockSeconds, counted} from './console-model.js';
 import {button, empty, icon, panelHead, noRows, clearButton} from './console-views.js';
 import {onPhone, phoneTools, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSheet} from './console-phone-lists.js';
@@ -45,7 +46,6 @@ const option = (value, label, selected) => `<option value="${E(value)}"${value =
 const title = kind => Object.hasOwn(KINDS, kind) ? KINDS[kind] : kind;
 const role = value => Object.hasOwn(ROLES, value) ? ROLES[value] : value;
 const personKey = p => `${p.person_type}~${p.id}`;
-const latinDigits = text => text.replace(/[٠-٩۰-۹]/g, digit => String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(digit) % 10));
 
 function pager(previous, next, page, hasMore, label) {
  return `<nav class="finance-statement-pager" aria-label="${E(label)}">
@@ -352,9 +352,9 @@ export function financialStatementsController({backend}) {
   model.peopleError = '';
   paint();
   try {
-   const people = await backend.rpc('admin_financial_people',{
-    p_search:latinDigits(model.search), p_role:model.role || null, p_offset:model.peopleOffset,
-   });
+   const people = await askAsTyped(model.search,text => backend.rpc('admin_financial_people',{
+    p_search:text, p_role:model.role || null, p_offset:model.peopleOffset,
+   }));
    if (!Array.isArray(people?.rows)) throw Error('تعذّر قراءة قائمة المستخدمين.');
    if (request === peopleRequest) model.people = people;
   } catch (error) {

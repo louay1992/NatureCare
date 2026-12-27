@@ -1,6 +1,6 @@
 import {peerAnalyticsBody,peerRequestRows,peerRequestDetails,peerRequestStates,peerPdfHtml,printPeerReport} from './console-peer-reports.js';
 // The two ends of one peer operation. All balances, permissions and final effects come from the server.
-import {escapeHTML as E,number as N,money as M,date,counted} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,counted,matches} from './console-model.js';
 import {icon,button,empty,attentionRow,noRows,clearButton} from './console-views.js';
 import {excelReport} from './console-excel.js';
 import {arabicError,missingFunction} from './console-errors.js';
@@ -143,7 +143,7 @@ function settingsHtml(x){
 }
 const triState=value=>value==null?'inherit':value?'enabled':'disabled';
 function policyPickerHtml(rows,search=''){
- const q=search.trim().toLocaleLowerCase('ar'),matching=rows.filter(r=>!q||String(r.name||'').toLocaleLowerCase('ar').includes(q)),shown=matching.slice(0,30);
+ const matching=rows.filter(r=>matches(search,r.name)),shown=matching.slice(0,30);
  return `<div class="sheet-head"><div><span class="eyebrow">صلاحيات التعاون والحدود</span><h2 id="sheet-title">قواعد كل كابتن</h2></div>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><label class="field"><span>البحث عن الكابتن</span><input type="search" data-peer-policy-search value="${E(search)}" placeholder="اسم الكابتن…"></label><div id="peer-policy-results"><p class="caption">${counted(matching.length,'كابتن','مطابق')}${matching.length>30?' · كتابة المزيد من الاسم لتضييق النتائج':''}</p><div class="peer-policy-list">${shown.map(r=>`<button type="button" class="peer-policy-person" data-action="peer-policy-person" data-value="${E(r.captain_id)}"><span class="peer-policy-avatar">${E((r.name||'ك').slice(0,1))}</span><span><b>${E(r.name)}</b><small>البضاعة: ${r.stock_enabled==null?'حسب العامة':r.stock_enabled?'مسموح':'ممنوع'} · العهدة: ${r.cash_enabled==null?'حسب العامة':r.cash_enabled?'مسموح':'ممنوع'}</small></span>${icon('caret-left')}</button>`).join('')||empty('لا كابتن مطابق','يمكن تجربة جزء من الاسم.','','','users-three')}</div></div></div>`;
 }
 function captainPolicyHtml(row,settings,notice=''){

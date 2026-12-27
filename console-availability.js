@@ -6,7 +6,7 @@
 // Phones: a full-screen sheet rising from the bottom; desktop: a panel beside the catalogue list.
 // The sheet repaints by slot, so a choice never replays the motion of the parts it did not change.
 import {arabicError} from './console-errors.js';
-import {escapeHTML as E,number as N,money as M,date,shortDate,ago,counted} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,shortDate,ago,counted,matches} from './console-model.js';
 import {icon,button,badge} from './console-views.js';
 
 export const STATES=[
@@ -287,7 +287,7 @@ export function availabilityController(host){
  function typeahead(input){
   const list=sheet.querySelector('#av-prov-list');if(!list)return;
   const q=input.value.trim(),chosen=new Set(m.draft.provinces),all=[...provinceNames(m,host.provinces()).entries()].filter(([id])=>!chosen.has(id));
-  const hits=all.filter(([,n])=>!q||n.includes(q)).slice(0,8);
+  const hits=all.filter(([,n])=>matches(q,n)).slice(0,8);
   list.innerHTML=hits.length?hits.map(([id,n],i)=>`<button type="button" role="option" class="av-prov-option" data-action="avail-prov-add" data-value="${E(id)}" aria-selected="${i===0}" id="av-opt-${E(id)}">${icon('map-pin')}<span>${E(n)}</span></button>`).join(''):`<p class="muted">${q?'لا محافظة بهذا الاسم.':'كل المحافظات مختارة.'}</p>`;
   list.hidden=false;input.setAttribute('aria-expanded','true');
  }

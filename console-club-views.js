@@ -1,6 +1,6 @@
 import { prizeFields } from "./console-prize-config.js";
 // The club centre's markup: pure functions from the centre's state to HTML. Behaviour lives in console-club-centre.js.
-import { escapeHTML as E, number as N, number, money, percent, shortDate, longDateTime, weekDate, dayKey, counted, span, ago, change, clock } from "./console-model.js";
+import { escapeHTML as E, number as N, number, money, percent, shortDate, longDateTime, weekDate, dayKey, counted, span, ago, change, clock, matches } from "./console-model.js";
 import { icon, badge, noRows } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { pager, pageOf } from "./console-pager.js";
@@ -204,14 +204,14 @@ export function overview(st, now = Date.now()) {
 
 // ---------- Store ----------
 export function storeFilter(st) {
-  const f = st.store, q = f.query.trim().toLocaleLowerCase("ar");
+  const f = st.store;
   return st.rewards.filter((r) => {
     const s = offerState(r)[2];
     if (f.filter === "archived" ? s !== "archived" : s === "archived") return false;
     if (f.filter === "live" && s !== "live") return false;
     if (f.filter === "draft" && s !== "draft") return false;
     if (f.filter === "low" && !(Number(r.quantity) <= LOW_STOCK && s !== "draft")) return false;
-    return !q || `${r.name} ${r.description ?? ""} ${KINDS[r.kind] ?? ""}`.toLocaleLowerCase("ar").includes(q);
+    return matches(f.query, r.name, r.description, KINDS[r.kind]);
   });
 }
 const kindIcon = (r) => (r.kind === "cash" ? "wallet" : r.kind === "product" ? "leaf" : "gift");
@@ -311,8 +311,7 @@ export const drawerFoot = (label, cancel = "رجوع", extra = "") =>
 export function claimMatches(c, f) {
   const stage = c.stage ?? c.state;
   if (f.stage === "open" ? !OPEN_STAGES.includes(stage) : f.stage !== "all" && stage !== f.stage) return false;
-  const q = f.query.trim().toLocaleLowerCase("ar");
-  return !q || `${c.request_no ?? ""} ${c.reward_name ?? ""} ${participantName(c)} ${c.phone ?? ""} ${c.recipient_name ?? ""}`.toLocaleLowerCase("ar").includes(q);
+  return matches(f.query, c.request_no, c.reward_name, participantName(c), c.phone, c.recipient_name);
 }
 const CLAIM_ACTION = { pending: "تجهيز", preparing: "تسليم", with_captain: "متابعة" };
 function claimCard(c, captains, settled, now, open) {

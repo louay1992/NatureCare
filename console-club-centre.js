@@ -3,7 +3,7 @@ import { readPrize, changePrize, prizeProblem } from "./console-prize-config.js"
 // مركز NatureCare Plus (formerly «مركز نادي NatureCare»): the console page for the marketers' points club, now part of
 // NatureCare Plus. It owns its state and DOM, survives the console's page repaints
 // (mount() re-attaches the same element), and keeps every server call in console-club-api.js.
-import { escapeHTML as E, number as N, money, clock, longDateTime, counted, ago, span } from "./console-model.js";
+import { escapeHTML as E, number as N, money, clock, longDateTime, counted, ago, span, matches } from "./console-model.js";
 import { icon } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { createGoalWizard } from "./console-goal-wizard.js";
@@ -285,8 +285,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       if (request !== voucherRequest) return;
       if (missingFunction(error) && st.programme) {
         // Until the server ships admin_club_vouchers, show the goal vouchers already in the programme, read-only.
-        const q = v.query.trim().toLocaleLowerCase("ar");
-        const rows = (st.programme.vouchers ?? []).map((x) => ({ ...x, source: "goal", locked: true })).filter((x) => (!v.status || x.status === v.status) && (!v.source || v.source === "goal") && (!q || `${x.code} ${x.marketer}`.toLocaleLowerCase("ar").includes(q)));
+        const rows = (st.programme.vouchers ?? []).map((x) => ({ ...x, source: "goal", locked: true })).filter((x) => (!v.status || x.status === v.status) && (!v.source || v.source === "goal") && matches(v.query, x.code, x.marketer));
         Object.assign(v, { rows, total: rows.length, metrics: st.programme.voucher_metrics ?? {}, state: "ready", fallback: true });
       } else Object.assign(v, { state: "error", error: arabicError(error, "تعذّر تحميل القسائم.") });
     }

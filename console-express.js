@@ -2,6 +2,7 @@ import { arabicError } from "./console-errors.js";
 import { createLeaveGuard, working } from "./console-feedback.js";
 import { renderSettings } from "./console-express-settings.js";
 import { escapeHTML as E, money as M, longDateTime, dayKey, counted, percent } from "./console-model.js";
+import { matches as answers } from "./console-search.js";
 
 const phases = {
   regular: "عادي",
@@ -352,8 +353,8 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         ${areas.length > 1 ? `<label>البحث باسم المنطقة أو المحافظة<input type="search" id="ex-search"></label>` : ""}
         <div class="ex-area-list"></div></div>`;
       const draw = () => {
-        const q = (find("#ex-search")?.value || "").trim();
-        const rows = areas.filter((a) => areaLabel(a).includes(q));
+        const q = find("#ex-search")?.value;
+        const rows = areas.filter((a) => answers(q, areaLabel(a)));
         find(".ex-area-list").innerHTML =
           rows
             .slice(0, 12)

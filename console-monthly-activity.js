@@ -1,6 +1,6 @@
 import { readPrize, prizeProblem } from "./console-prize-config.js";
 import { latinDigits } from "./console-catalogue.js";
-import { number as N,money,counted,span } from "./console-model.js";
+import { number as N,money,counted,span,matches } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { MONTHLY_METRICS, monthlyDetails, monthlyForm, monthlyList, monthlyTicket, rewardPreview } from "./console-monthly-activity-views.js";
 
@@ -265,9 +265,8 @@ export function createMonthlyActivity({
     const index = target.dataset.monthlyOfferSearch;
     if (index !== undefined) {
       const field = target.closest("[data-monthly-offers]");
-      const q = target.value.trim().toLocaleLowerCase("ar");
       const items = [...field.querySelectorAll(".monthly-picker-list li")];
-      for (const item of items) item.hidden = !item.textContent.toLocaleLowerCase("ar").includes(q);
+      for (const item of items) item.hidden = !matches(target.value, item.textContent);
       field.querySelector("[data-monthly-offer-empty]").hidden = items.some((item) => !item.hidden);
       return;
     }

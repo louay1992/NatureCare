@@ -7,7 +7,8 @@ import {galleryPanel,galleryPreview} from './console-gallery.js';
 // Automatic rankings (docs/offers-variants-plan.ar.md, phase 1; admin_catalogue since 20261207010000): «وصل حديثاً» and
 // «الأكثر طلباً» as tags, a filter (visible on desktop, in the filters sheet on phones) and a settings sheet whose live
 // preview reads the products already loaded. The server stays the only judge of the ranks it sends.
-import {escapeHTML as E,number as N,money as M,date,lookup,amount,percent,longDate,dateTime,monthName,dayRange,counted,span,localStamp} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,lookup,amount,percent,longDate,dateTime,monthName,dayRange,counted,span,localStamp,matches} from './console-model.js';
+import {searchable,searcher} from './console-search.js';
 import {teamPriceSpan,wholeTeamPrice,marketerCeiling} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
 import {pager,lastOffset} from './console-pager.js';
@@ -49,7 +50,7 @@ const available=p=>Number(p.stock?.on_hand||0)-Number(p.stock?.reserved||0);
 // «وصل حديثاً» lists the newest first publication first; «الأكثر طلباً» lists by rank (both sorts keep ties in order).
 // The «التوفّر» filter reads the overview (admin_availability_overview) the catalogue carries as c.availability.
 // The index of one catalogue the server sent: built once per products array (a new read, a save that reads the catalogue
-// again), never per keystroke. Search keys are the same lower-cased text the filter always matched; families are listed
+// again), never per keystroke. Search keys are the rows in the one form of console-search.js; families are listed
 // once and sorted once; counts serve the tabs, the status sheet and the ranking switch.
 const INDEXES=new WeakMap();
 export function catalogueIndex(c){
@@ -59,7 +60,7 @@ export function catalogueIndex(c){
  const keys=new Array(products.length),byId=new Map(),families=new Map(),status={};
  let fresh=0,popular=0;
  products.forEach((p,i)=>{
-  keys[i]=(p.name+' '+(p.tags||[]).join(' ')+' '+(p.category||'')+' '+(p.barcode||'')).toLowerCase();
+  keys[i]=searchable(p.name,...(p.tags||[]),p.category,p.barcode);
   if(!byId.has(p.id))byId.set(p.id,p);
   const fam=famOf(p);
   if(fam){if(!families.has(fam))families.set(fam,[]);families.get(fam).push(p);}
@@ -73,8 +74,8 @@ export function catalogueIndex(c){
  return index;
 }
 export function filteredProducts(c,f,overview=c?.availability){
- const q=(f.search||'').trim().toLowerCase(),keys=q?catalogueIndex(c).keys:null;
- const rows=(c?.products||[]).filter((p,i)=>(!q||keys[i].includes(q))
+ const asked=searcher(f.search),keys=asked.all?null:catalogueIndex(c).keys;
+ const rows=(c?.products||[]).filter((p,i)=>(!keys||asked(keys[i]))
   &&(!f.status||(HOME_SETS[f.status]?HOME_SETS[f.status][1](p):p.status===f.status))&&(!f.category||p.category_id===f.category)&&(!f.collection||(p.collections||[]).includes(f.collection))
   &&(!f.issue||(f.issue==='any'?p.issues.length>0:p.issues.includes(f.issue)))&&(!f.tag||(p.tags||[]).includes(f.tag))
   &&(!f.rank||(f.rank==='fresh'?p.fresh===true:rankOf(p)!=null))
@@ -630,7 +631,7 @@ function offerCard(o,i,ctx){
 }
 const STATUS_ORDER=['active','scheduled','draft','ended'];
 export const sortOffers=list=>[...list].sort((a,b)=>(STATUS_ORDER.indexOf(a.status)-STATUS_ORDER.indexOf(b.status))||((b.style==='daily')-(a.style==='daily'))||((a.queue_position||0)-(b.queue_position||0))||((a.position||0)-(b.position||0))||String(b.created_at||'').localeCompare(String(a.created_at||''))||String(a.id).localeCompare(String(b.id)));
-export const offerMatches=(o,f)=>(!f.offerStatus||o.status===f.offerStatus)&&(!(f.offerSearch||'').trim()||(o.title+' '+(o.description||'')).toLowerCase().includes(f.offerSearch.trim().toLowerCase()));
+export const offerMatches=(o,f)=>(!f.offerStatus||o.status===f.offerStatus)&&matches(f.offerSearch,o.title,o.description);
 // The «العروض» tab: its tools in the catalogue's bar, a status row under it on desktop (a sheet on phones), then the
 // table (desktop) and the cards (phones) with every state: loading, failure, none yet, none matching.
 // A switch at the head of the tools chooses between the list and the cost report («تكلفة العروض», below).
@@ -848,13 +849,13 @@ export function offerForm(o,c,d,canSave,now=Date.now()){
  // Archived products cannot join an offer; one already chosen stays listed (marked) so it can be removed.
  const listed=[...catalogue.filter(p=>!p.archived_at||chosen.has(p.id)),...(o?.products||[]).filter(p=>!catalogue.some(q=>q.id===p.id)).map(p=>({...p,missing:true}))];
  const ordered=[...listed.filter(p=>chosen.has(p.id)),...listed.filter(p=>!chosen.has(p.id))];
- const pick=p=>`<label class="offer-pick" data-pick-name="${E(String(p.name||'').toLowerCase())}"><input type="checkbox" name="product_ids" value="${E(p.id)}" ${chosen.has(p.id)?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.archived_at||p.missing?' · لم يعد متاحًا؛ يلزم إزالته قبل الحفظ':p.active===false?' · موقوف البيع':p.app_published===false?' · غير منشور':''}</small></span><span class="offer-pick-mark" aria-hidden="true">${icon('check')}</span></label>`;
+ const pick=p=>`<label class="offer-pick" data-pick-name="${E(p.name||'')}"><input type="checkbox" name="product_ids" value="${E(p.id)}" ${chosen.has(p.id)?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.archived_at||p.missing?' · لم يعد متاحًا؛ يلزم إزالته قبل الحفظ':p.active===false?' · موقوف البيع':p.app_published===false?' · غير منشور':''}</small></span><span class="offer-pick-mark" aria-hidden="true">${icon('check')}</span></label>`;
  const seg=(name,label,options,value)=>`<div class="offer-seg" role="radiogroup" aria-label="${E(label)}">${options.map(([v,l,i])=>`<label class="offer-seg-opt"><input type="radio" name="${name}" value="${v}" ${value===v?'checked':''}>${i?icon(i):''}<span>${E(l)}</span></label>`).join('')}</div>`;
  // A gift offer gives one product (radio); a basket tier offers up to 12, the marketer picks one (boxes, saved in order).
  const giftIds=basket?basketGifts(x).map(g=>g.id):x.gift_product_id?[x.gift_product_id]:[],giftSet=new Set(giftIds);
  const giftAll=catalogue.filter(p=>(p.active!==false&&!p.archived_at)||giftSet.has(p.id));
  const giftChoices=[...giftIds.map(id=>giftAll.find(p=>p.id===id)).filter(Boolean),...giftAll.filter(p=>!giftSet.has(p.id))];
- const giftPick=p=>`<label class="offer-gift-pick" data-pick-name="${E(String(p.name||'').toLowerCase())}"><input type="${basket?'checkbox':'radio'}" name="gift_product_id" value="${E(p.id)}" ${giftSet.has(p.id)?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.cost!=null?' · التكلفة '+M(p.cost):' · بلا تكلفة مسجلة'}${p.active===false||p.archived_at?' · لم يعد متاحًا؛ يلزم اختيار غيره':''}</small></span><span class="offer-pick-mark${basket?'':' round'}" aria-hidden="true">${icon('check')}</span></label>`;
+ const giftPick=p=>`<label class="offer-gift-pick" data-pick-name="${E(p.name||'')}"><input type="${basket?'checkbox':'radio'}" name="gift_product_id" value="${E(p.id)}" ${giftSet.has(p.id)?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.cost!=null?' · التكلفة '+M(p.cost):' · بلا تكلفة مسجلة'}${p.active===false||p.archived_at?' · لم يعد متاحًا؛ يلزم اختيار غيره':''}</small></span><span class="offer-pick-mark${basket?'':' round'}" aria-hidden="true">${icon('check')}</span></label>`;
  const percent=x.discount_type!=='amount',used=o?.used,u=o?.usage||{},channel=channelOf(x);
  // A tier's order discount (none, a percent or an amount) has its own fields beside the discount kind's.
  const bk=basket&&x.discount_type?x.discount_type:'none',hasGifts=giftIds.length>0;
@@ -862,7 +863,7 @@ export function offerForm(o,c,d,canSave,now=Date.now()){
  // A bundle's parts: every product it has, then the rest of the catalogue on sale, each with its quantity in one set.
  const partQty=new Map(comboParts(x).map(k=>[k.product_id,Number(k.qty)||1]));
  const partChoices=[...comboParts(x).map(k=>catalogue.find(p=>p.id===k.product_id)||{id:k.product_id,name:k.name,price:k.price,missing:true}),...catalogue.filter(p=>p.active!==false&&!p.archived_at&&!partQty.has(p.id))];
- const partRow=p=>{const on=partQty.has(p.id);return `<div class="offer-combo-row" data-pick-name="${E(String(p.name||'').toLowerCase())}"><label class="offer-part"><input type="checkbox" name="part" value="${E(p.id)}" data-price="${E(p.price??'')}" ${on?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.missing?' · لم يعد متاحًا؛ يلزم إزالته قبل الحفظ':''}</small></span><span class="offer-pick-mark" aria-hidden="true">${icon('check')}</span></label><label class="offer-combo-qty"${on?'':' hidden'}><span>الكمية</span><input name="part_qty_${E(p.id)}" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="${E(partQty.get(p.id)||1)}" aria-label="${E('كمية '+p.name+' في الباقة')}"></label></div>`;};
+ const partRow=p=>{const on=partQty.has(p.id);return `<div class="offer-combo-row" data-pick-name="${E(p.name||'')}"><label class="offer-part"><input type="checkbox" name="part" value="${E(p.id)}" data-price="${E(p.price??'')}" ${on?'checked':''}><span class="offer-pick-text"><b>${E(p.name)}</b><small>${M(p.price)}${p.missing?' · لم يعد متاحًا؛ يلزم إزالته قبل الحفظ':''}</small></span><span class="offer-pick-mark" aria-hidden="true">${icon('check')}</span></label><label class="offer-combo-qty"${on?'':' hidden'}><span>الكمية</span><input name="part_qty_${E(p.id)}" type="text" inputmode="numeric" dir="ltr" autocomplete="off" value="${E(partQty.get(p.id)||1)}" aria-label="${E('كمية '+p.name+' في الباقة')}"></label></div>`;};
  const provinces=c?.provinces||[],provinceSet=new Set(x.province_ids||[]);
  const head=o?`${pill(OFFER_STATUS,o.status)} <span>${used?(gives?`${counted(Number(u.orders)||0,'طلب')} · ${counted(Number(u.units)||0,'قطعة')} ${basket?'هدية':'مجانًا'} · قيمتها ${M(u.discount_total||0)}`:`${counted(Number(u.orders)||0,'طلب')} · ${counted(Number(u.units)||0,'قطعة')} · خصم ${M(u.discount_total||0)}`):'لم يُستخدم بعد'}</span>`:'خصم لفترة محددة أو من كمية، أو قطع مجانية مع الشراء (1+1 أو هدية من منتج آخر)، أو هدية أو خصم عند بلوغ قيمة السلة.';
  return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE · العروض</span><h2 id="sheet-title" tabindex="-1">${o?'تعديل العرض':'عرض جديد'}</h2><p class="offer-head-note">${head}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
@@ -1266,8 +1267,8 @@ export function offerSync(form,changed){
 }
 // Narrows the product picker to names containing what is typed; ticked products stay ticked while hidden.
 export function filterOfferPicker(form,q,listId='of-pick-list'){
- const term=String(q||'').trim().toLowerCase(),list=form.querySelector('#'+listId);let shown=0;if(!list)return;
- for(const row of list.querySelectorAll(':scope > .offer-pick,:scope > .offer-gift-pick,:scope > .offer-combo-row')){const on=!term||row.dataset.pickName.includes(term);row.hidden=!on;if(on)shown++;}
+ const list=form.querySelector('#'+listId);let shown=0;if(!list)return;
+ for(const row of list.querySelectorAll(':scope > .offer-pick,:scope > .offer-gift-pick,:scope > .offer-combo-row')){const on=matches(q,row.dataset.pickName);row.hidden=!on;if(on)shown++;}
  const none=list.querySelector('.offer-pick-none');if(none)none.hidden=shown>0;
 }
 // Sets the end from the quick choices: counted from the start, or from now for an offer that already began.
@@ -1692,9 +1693,9 @@ export function packLinkView(p,products,pk={},{canSave=true}={}){
    ${canSave?`<div class="plink-size-row"><label class="field compact"><span>عدد الظروف في العلبة</span><input data-plink-size type="text" inputmode="numeric" autocomplete="off" maxlength="4" dir="ltr" value="${E(pk.size??size)}" enterkeyhint="done"></label>${button('حفظ العدد','plink-save','resize','secondary','check')}</div>`:''}
    ${error}${notice}<div class="button-row plink-actions">${button(here==='sachet'?'فتح العلبة':'فتح الظرف','fam-open',other.id,'text','arrow-square-out')}${canSave?button('فك الربط','plink-unlink','','text','link-break'):''}</div></div>`;
  }
- const mode=pk.mode||'',list=packCandidates(p,products,mode),q=sameValue(pk.query);
+ const mode=pk.mode||'',list=packCandidates(p,products,mode);
  const seg=[['','منتج مستقل','leaf'],['sachet','ظرف من علبة','box-arrow-up'],['box','علبة ظروف','package']];
- const pick=x=>`<label class="offer-gift-pick plink-pick" data-pick-name="${E(String(x.name||'').toLowerCase())}"${q&&!String(x.name||'').toLowerCase().includes(q)?' hidden':''}><input type="radio" name="plink_pick" value="${E(x.id)}" ${pk.pick===x.id?'checked':''}><span class="offer-pick-text"><b>${E(x.name)}</b><small>${x.option_value!=null?'خيار من «'+E(x.family_name)+'» · ':''}${M(x.price)}${x.active===false?' · موقوف البيع':''}</small></span><span class="offer-pick-mark round" aria-hidden="true">${icon('check')}</span></label>`;
+ const pick=x=>`<label class="offer-gift-pick plink-pick" data-pick-name="${E(x.name||'')}"${matches(pk.query,x.name)?'':' hidden'}><input type="radio" name="plink_pick" value="${E(x.id)}" ${pk.pick===x.id?'checked':''}><span class="offer-pick-text"><b>${E(x.name)}</b><small>${x.option_value!=null?'خيار من «'+E(x.family_name)+'» · ':''}${M(x.price)}${x.active===false?' · موقوف البيع':''}</small></span><span class="offer-pick-mark round" aria-hidden="true">${icon('check')}</span></label>`;
  const what=mode==='sachet'?'العلبة التي يُفتح منها هذا الظرف':'الظرف الذي تُفتح إليه هذه العلبة';
  const none=mode==='sachet'?'لا علبة متاحة للربط: كل علبة مربوطة بظرف، أو المنتجات الأخرى ظروف من علب.':'لا ظرف متاح للربط: كل منتج آخر علبة أو ظرف مربوط.';
  return head+`<div class="plink-choose"${busy}><div class="offer-seg plink-seg" role="radiogroup" aria-label="المنتج والعلب">${seg.map(([v,l,i])=>`<label class="offer-seg-opt"><input type="radio" name="plink_mode" value="${v}" ${mode===v?'checked':''}${canSave?'':' disabled'}>${icon(i)}<span>${E(l)}</span></label>`).join('')}</div>

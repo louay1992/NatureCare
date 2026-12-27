@@ -1,11 +1,12 @@
 import {cursor,showSequence} from './console-daily-sequence.js';
 import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,commandResults,askedNumber,rankNumber} from './console-daily-search.js';
+import {askAsTyped,plainTyped,searchNumber} from './console-search.js';
 import {mountWorkHome} from './console-daily-home.js';
 import {preferredRoute} from './console-daily-nav.js';
 import {bindUserProfile} from './console-daily-profile.js';
 import {setupWorkTables,markWorkRecord} from './console-daily-tables.js';
 import {mountViews,syncViews} from './console-daily-views.js';
-import { applyStyle, readStyle, presentationForm, setupRail, paintSections, enterSection, continueSection, searchDigits, orderShortcut, bloom } from './console-presentation.js';
+import { applyStyle, readStyle, presentationForm, setupRail, paintSections, enterSection, continueSection, orderShortcut, bloom } from './console-presentation.js';
 import {refreshGallery,prepareGallery,appendGallery} from './console-gallery.js';
 import {transitionController} from './console-transition.js';
 import {otpWindowController} from './console-otp-window.js';
@@ -1904,9 +1905,9 @@ async function loadUsers(){
  if(role==='admin'&&!state.isOwner)return;
  u.loading=true;u.error='';paintUsers();
  try{
-  const result=await (role==='admin'?backend.adminInvites():role==='marketer'&&u.withoutTeam
-   ?backend.rpc('admin_marketers_without_team',{p_search:searchDigits(u.query).trim()||null,p_limit:PAGE_SIZE,p_offset:u.offset})
-   :backend.users(role,searchDigits(u.query),u.offset,PAGE_SIZE));
+  const result=await (role==='admin'?backend.adminInvites():askAsTyped(u.query,text=>role==='marketer'&&u.withoutTeam
+   ?backend.rpc('admin_marketers_without_team',{p_search:text.trim()||null,p_limit:PAGE_SIZE,p_offset:u.offset})
+   :backend.users(role,text,u.offset,PAGE_SIZE)));
   if(read===usersRead&&snapshot===generation){if(role==='admin')u.admins=result;else u.result=result;}
  }
  catch(e){if(read===usersRead&&snapshot===generation)u.error=arabicError(e,'تعذّر تحميل المستخدمين. يمكن إعادة المحاولة.');}
@@ -2889,7 +2890,7 @@ function queueSearch(){
  // Even an empty or too-short input supersedes a request that has already left the browser.
  invalidateSearch();
  const read=searchRead, raw=searchQuery, q=raw.trim(), session=generation;
- if(state.adsOnly||!state.user||(q.length<2&&!/^\d+$/.test(q)))return;
+ if(state.adsOnly||!state.user||(q.length<2&&searchNumber(q)===null))return;
  const current=()=>read===searchRead&&raw===searchQuery&&session===generation&&command.open&&
    state.user&&!state.adsOnly;
  searchTimer=setTimeout(async()=>{
@@ -2900,10 +2901,12 @@ function queueSearch(){
     searchServer={...searchServer,...part,query:raw};
     renderSearch();
    };
-   const term=askedNumber(q)??(/^[+٠-٩0-9() -]+$/.test(q)?q.replace(/[() -]/g,''):q).replace(/^(?:\+|00)?963(?=9\d{8}$)/,'0');
+   // «طلب 5» asks for the order 5; everything else goes as it was typed. A number that finds no order is worth a second question.
+   const asked=askedNumber(q),term=asked?'#'+asked:q,plain=asked??plainTyped(q);
+   const found=r=>(searchNumber(term)===null?[r?.orders,r?.products,r?.people,r?.teams]:[r?.orders]).some(rows=>rows?.length);
    await Promise.all([
-    (state.scoped?Promise.resolve(null):backend.search(term)).then(r=>{if(r&&!Array.isArray(r))update(r);}).catch(()=>update({incomplete:true})),
-    relatedSearch(backend,term,canRead,state.scoped?blankOrderFilters():null).then(update)
+    (state.scoped?Promise.resolve(null):askAsTyped(term,text=>backend.search(text),found)).then(r=>{if(r&&!Array.isArray(r))update(r);}).catch(()=>update({incomplete:true})),
+    relatedSearch(backend,plain,canRead,state.scoped?blankOrderFilters():null).then(update)
    ]);
   }catch{if(current())$('search-results').insertAdjacentHTML('beforeend','<p role="status">تعذّر تحميل بعض النتائج.</p>');}
  },250);
@@ -3939,7 +3942,7 @@ document.addEventListener('input',e=>{
   };
   if(input.value)pageSearchTimer=setTimeout(apply,140);else apply();
  }
- if(e.target.id==='global-search'){searchQuery=searchDigits(e.target.value);queueSearch();renderSearch();}
+ if(e.target.id==='global-search'){searchQuery=e.target.value;queueSearch();renderSearch();}
  if(e.target.matches('[data-spin]')){const m=state.data.media.find(m=>m.id===e.target.dataset.spin);if(m?.frames?.[Number(e.target.value)])$('spin-image').src=m.frames[Number(e.target.value)];}
 });
 document.addEventListener('change',e=>{

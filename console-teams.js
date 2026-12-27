@@ -1,7 +1,7 @@
-import {escapeHTML as E,number as N,MEMBER_STATES,date,counted} from './console-model.js';
+import {escapeHTML as E,number as N,MEMBER_STATES,date,counted,matches} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
-import {TEAM_PAGE,blankTeams,teamTerm,capacityBand,capacityTotals} from './console-team-work.js';
+import {TEAM_PAGE,blankTeams,capacityBand,capacityTotals} from './console-team-work.js';
 export {readTeamDirectory,teamWorkAction,teamWorkInput,TEAM_PAGE,blankTeams} from './console-team-work.js';
 export {inviteSheet} from './marketer-app-links.js';
 
@@ -52,16 +52,16 @@ function localPanel(t,rows,title,caption,action,placeholder,headers,render,card)
 function practiceTeams(d,t){
  const dir=d.teamDirectories?.practice;
  if(!dir)return `<p role="status" class="padded">${d.teamDirectoryErrors?.practice?'تعذّر تحميل فرق التدريب.':'جارٍ تحميل فرق التدريب…'}</p>`;
- const people=new Map(dir.accounts.map(a=>[a.id,a.name])),q=teamTerm(t.practice.query);
+ const people=new Map(dir.accounts.map(a=>[a.id,a.name]));
  const name=(r,role)=>people.get(r[role+'_id'])||(r[role+'_id']?'حساب غير متاح':'—');
- const rows=dir.teams.filter(x=>teamTerm(x.name+' '+x.join_code).includes(q));
+ const rows=dir.teams.filter(x=>matches(t.practice.query,x.name,x.join_code));
  return localPanel(t,rows,'فرق التدريب','بيئة التدريب منفصلة عن التشغيل.','','البحث باسم الفريق أو الكود',['الفريق والكود','المشرفة','مديرة المبيعات','النائبة','الإعدادات'],r=>`<tr class="practice-team"><td><b>${E(r.name)}</b> ${badge(r.active?'فعّال':'موقوف',r.active?'green':'gray')}<small><bdi>${E(r.join_code)}</bdi></small></td>
  ${['supervisor','manager','deputy'].map((role,i)=>`<td><span class="team-label">${['المشرفة','مديرة المبيعات','النائبة'][i]}</span><span>${E(name(r,role))}</span></td>`).join('')}<td>${button('إعداد الفريق','edit','team:'+r.id,'text')}</td></tr>`,
   r=>phoneCard({cls:'practice-team',action:'edit',value:'team:'+r.id,label:'إعداد '+r.name,title:r.name,tag:badge(r.active?'فعّال':'موقوف',r.active?'green':'gray'),lines:[{html:`<bdi>${E(r.join_code)}</bdi> · المشرفة ${E(name(r,'supervisor'))}`},{short:`مديرة المبيعات ${name(r,'manager')} · النائبة ${name(r,'deputy')}`}]}));
 }
 function pendingMembers(s,t,pending,staff){
- const q=teamTerm(t.memberships.query),teams=new Map(s.data.teams.map(x=>[x.id,x]));
- const rows=pending.filter(m=>teamTerm([m.name,m.phone,teams.get(m.team_id)?.name,teams.get(m.team_id)?.join_code].join(' ')).includes(q)).sort((a,b)=>Date.parse(a.requested_at)-Date.parse(b.requested_at));
+ const teams=new Map(s.data.teams.map(x=>[x.id,x]));
+ const rows=pending.filter(m=>matches(t.memberships.query,m.name,m.phone,teams.get(m.team_id)?.name,teams.get(m.team_id)?.join_code)).sort((a,b)=>Date.parse(a.requested_at)-Date.parse(b.requested_at));
  return localPanel(t,rows,'طلبات الانضمام','الأقدم أولًا. تعتمد المشرفة طلبات فريقها.',staff?button('كل المسوّقات','users-marketers','','secondary','users-three'):'','البحث بالاسم أو الموبايل أو الفريق',['المسوّقة','الفريق','تاريخ الطلب','الحالة'],m=>`<tr><td>${staff?button(m.name||'عرض الحساب','team-members',m.phone||m.name,'text'):'<b>'+E(m.name)+'</b>'}<small><bdi dir="ltr">${E(m.phone)}</bdi></small></td><td><span class="team-label">الفريق</span>${E(teams.get(m.team_id)?.name||'غير محدد')}</td>
  <td><span class="team-label">تاريخ الطلب</span>${m.requested_at?date(m.requested_at):'—'}</td><td>${badge(MEMBER_STATES[m.status],'amber')}</td></tr>`,
   m=>phoneCard({action:staff?'team-members':'',value:m.phone||m.name,title:m.name||'عرض الحساب',tag:badge(MEMBER_STATES[m.status],'amber'),lines:[{html:`<bdi dir="ltr">${E(m.phone)}</bdi> · ${E(teams.get(m.team_id)?.name||'غير محدد')}`}],side:'تاريخ الطلب '+(m.requested_at?date(m.requested_at):'—')}));

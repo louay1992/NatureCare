@@ -5,7 +5,7 @@ export const blankTeams=()=>({
  filters:{search:'',supervisor:'',manager:'',deputy:'',status:'all'},offset:0,result:null,options:null,loading:false,error:'',
  tab:'live',practice:{query:'',offset:0},memberships:{query:'',offset:0}
 });
-export const teamTerm=value=>String(value??'').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16)).trim().toLowerCase();
+export {fold as teamTerm} from './console-search.js';
 export function capacityBand(t){
  if(t.active===false)return 'inactive';
  const cap=Number(t.capacity)||100,n=Number(t.marketers)||0;

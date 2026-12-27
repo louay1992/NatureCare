@@ -1,5 +1,6 @@
 import {escapeHTML as E,matches,ROUTES} from './console-model.js';
 import {menuEntry,plain,sectionTabs} from './console-presentation.js';
+import {fold} from './console-search.js';
 
 const labels={
  'filtered-orders':'اختصارات البحث',person:'الحسابات',order:'الطلبات',
@@ -51,7 +52,7 @@ const COMMANDS=[
  [null,'logout','','تسجيل الخروج','خروج مغادرة الحساب','sign-out']
 ].map(([route,action,value,title,also,icon])=>({route,action,value,title,also,icon,id:value?action+'~'+value:action}));
 // Words compared without «ال», the marks and the final «ة»: «النسخ الاحتياطية» finds «النسخ الاحتياطي».
-const words=v=>plain(v).toLocaleLowerCase('ar').replace(/ى/g,'ي').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+const words=v=>fold(plain(v)).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
  .map(w=>w.replace(/^و?ال(?=..)/,'').replace(/(..)[هة]$/,'$1'));
 // «المستخدمين» and «المستخدمون» are one word.
 const stem=w=>w.replace(/(...)[وي]ن$/,'$1');
