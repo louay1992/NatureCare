@@ -1,13 +1,14 @@
 // Steps of the orders list at the same moment (20261230035000_order_batches.sql, 20261230035200_order_undo.sql), in real
 // transactions. PGlite has one connection, so these cases live here:
 // bash scripts/ci/postgres-17.sh order_batches node tests/order-batches-concurrency.cjs
-// A step takes its orders by id, then the stock they touch, before it changes anything: two people who choose the same
-// orders in another order, or orders that share a warehouse, wait for each other and neither is stopped (deadlock).
+// A step takes its orders, their follow-ups, their captains and the stock before it changes anything, and lets go of all of it
+// when it waits long for one of them: two people who choose the same orders in another order, or orders that share a
+// warehouse, a captain's own sale and the reminders' job wait for each other, and nobody is stopped (deadlock).
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {Client}=require('pg');
 const {claims}=require('./database-fixture.cjs');
-const {uid,email,id}=require('./support/console-people.cjs');
+const {uid,email,id,at}=require('./support/console-people.cjs');
 const {orderWorld,states}=require('./support/console-order-world.cjs');
 
 (async()=>{
@@ -19,6 +20,8 @@ const {orderWorld,states}=require('./support/console-order-world.cjs');
   assert.equal((await main.query("select count(*)::int n from pg_tables where schemaname='public'")).rows[0].n,0,'Refusing a nonempty database');
   const {raw,call,fresh,assign,row,history,reserved}=await orderWorld({db:{exec:q=>main.query(q),query:(q,args)=>main.query(q,args),close:async()=>{}}});
   await raw('update stock set qty=1000');await raw('insert into stock(warehouse_id,product_id,qty) values($1,$2,1000)',[id(12),id(72)]);
+  // The orders written here have their own numbers; a sale takes its number from the counter.
+  await raw("select setval(pg_get_serial_sequence('orders','order_no'),100000)");
   await Promise.all([a.connect(),b.connect()]);
   const ask=async(client,who,fn,args)=>{
    await client.query('reset role');
@@ -94,6 +97,34 @@ const {orderWorld,states}=require('./support/console-order-world.cjs');
    const [first,second]=await Promise.all([a,b].map(client=>ask(client,'ordersWrite','admin_orders_undo',{p_request:given.ok.request})));
    assert.equal(first.ok?.done,3,first.message);assert.deepEqual(second,first);
    assert.equal((await history(orders[0])).length,2);
+  });
+
+  await check('a captain’s own sale takes him, then the stock (with the availability gate the stock first): neither it nor the step is stopped',async()=>{
+   const him="select from captains where id='"+id(21)+"' for update",stock="select lock_stock(array['"+id(11)+"']::uuid[],array['"+id(71)+"']::uuid[])";
+   for(const [first,second] of [[him,stock],[stock,him]]){
+    const orders=[];for(let i=0;i<3;i++)orders.push(await fresh({status:'assigned',captain_id:id(23)},[[71,1]]));
+    await a.query('reset role;begin');await a.query(first);
+    const step=give(b,'ordersWrite',orders.map(order_id=>({order_id,captain_id:id(21)})),{p_reason:'تبديل'});
+    await held(b);
+    const sale=await a.query(second).then(()=>ask(a,'captain','captain_sale_submit',{p_request:randomUUID(),p_items:JSON.stringify([{product_id:id(71),qty:1,profit:0}]),p_note:null}),e=>({code:e.code,message:e.message}));
+    await a.query(sale.ok?'commit':'rollback');const answer=await step;
+    assert.ok(sale.ok,'the sale: '+sale.message);assert.deepEqual(answer.ok&&states(answer.ok),['done','done','done'],'the step: '+answer.message);
+   }
+  });
+
+  await check('the reminders’ job takes a follow-up, then its order: it reminds, and the step goes on',async()=>{
+   for(const step of [p_orders=>ask(b,'ordersWrite','admin_orders_postpone',{p_orders,p_deliver_from:at(24),p_deliver_to:at(30),p_request:randomUUID()}),
+     orders=>give(b,'ordersWrite',orders.map(order_id=>({order_id,captain_id:id(23)})),{p_reason:'تبديل'})]){
+    const orders=[];for(let i=0;i<2;i++)orders.push(await fresh({status:'no_answer',captain_id:id(21),attempt_result:'no_answer'}));orders.sort();
+    for(const o of orders)await raw(`insert into naturecare_private.order_followups(order_id,captain_id,kind,due_at,deliver_from,deliver_to,reason,first_due_at,postpone_count,created_by)
+     values($1,$2,'postpone',now()-interval '1 minute',now()+interval '1 hour',now()+interval '3 hours','other',now(),1,$3)`,[o,id(21),uid('captain')]);
+    await a.query('reset role;begin');await a.query('select from naturecare_private.order_followups where order_id=$1 for update',[orders[1]]);
+    const moving=step(orders);await held(b);
+    const job=await a.query('select naturecare_private.followups_tick()').then(()=>({ok:true}),e=>({message:e.message}));
+    await a.query(job.ok?'commit':'rollback');const answer=await moving;
+    assert.ok(job.ok,'the job: '+job.message);assert.deepEqual(answer.ok&&states(answer.ok),['done','done'],'the step: '+answer.message);
+    assert.ok((await raw("select count(*)::int n from notifications where audience='captain' and kind like 'followup%' and order_id=any($1)",[orders]))[0].n>0,'he was reminded');
+   }
   });
  }finally{await Promise.allSettled([main,a,b].map(client=>client.end()));}
 })().catch(e=>{console.error(e);process.exit(1);});

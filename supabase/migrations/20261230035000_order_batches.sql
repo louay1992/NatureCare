@@ -16,20 +16,31 @@
 -- 4. console_order_steps keeps the answer under the account and the request id it sent: the same call again reads it and
 --    does nothing. console_order_photos keeps each order as it was before, for «تراجع» (20261230035200): the way back is
 --    decided here, when it is known what the step did. Both are private and emptied after two days.
--- 5. The seller's own list of steps leaves the administration's postponement out, as it does its calls (20261230033000):
---    it is written with the status the order has, and would read as that status once more. She is told by a notice.
+-- 5. The administration's postponement is a line of the order's history with the status the order has, as its calls are
+--    (20261230033000), and no step of the order: console_only_step knows these lines. The seller's own list of steps leaves
+--    them out (she is told by a notice), and so does the clock of the captain's reward (incentive_classify): a line
+--    «assigned» read as a new assignment, and a late order became one on time.
+-- 6. Three indexes by order, for what a step reads of each order. Without them a step reads the whole tables, once per order.
 --
--- Locks: the orders by id, then the stock of every warehouse and product they touch by (warehouse, product), all before the
--- first change. Two people with the same orders in another order wait for each other and never deadlock
--- (tests/order-batches-concurrency.cjs). The single actions take the order, then the stock, too.
+-- Locks: order_step_lock takes everything a step needs before its first change: the orders, their follow-ups, the captains
+-- they have and go to, and the stock they touch, each by id. The rest of the system takes these in more than one order (a
+-- captain's sale: himself, then the stock, or the stock first when the availability gate is on; the reminders' job: a
+-- follow-up, then its order), and a step holds up to 50 orders, so no order of its own is safe with all of them. It never
+-- waits long with something in its hands: after a fifth of a second it lets go of all it took and starts again. So nobody is
+-- stopped by a deadlock because of a step (tests/order-batches-concurrency.cjs), and what a step reads after its locks stays
+-- true until it ends.
 --
--- To go back: run captain_postpone_order again as 20261201000000 leaves it and the last block with the values of «old»
--- and «new» exchanged, then
+-- To go back:
+-- 1. captain_postpone_order: run its definition of 20261201000000 (line 553) as «create or replace», then the block of
+--    20261223235500, which adds the check of a receipt that is asked for again. That block also wants captain_set_call_reminder
+--    as it was before it, so leave only the row of captain_postpone_order in its list.
+-- 2. Run the last two blocks of this file with the values of «old» and «new» exchanged.
+-- 3. Then
 --   delete from naturecare_private.console_rpc_access where rpc in ('admin_orders_assign', 'admin_orders_postpone');
 --   drop function public.admin_orders_assign(jsonb, uuid, text),
 --     public.admin_orders_postpone(uuid[], timestamptz, timestamptz, uuid, text, text, timestamptz, boolean),
 --     naturecare_private.postpone_order(public.orders, text, text, text, timestamptz, timestamptz, timestamptz, boolean, uuid, integer),
---     naturecare_private.order_step_begin(text, uuid, uuid[], jsonb), naturecare_private.order_step_lock(uuid[], uuid[]),
+--     naturecare_private.order_step_begin(text, uuid, uuid[], jsonb), naturecare_private.order_step_lock(uuid[], uuid[], boolean),
 --     naturecare_private.order_step_keep(naturecare_private.console_order_steps, public.orders, jsonb),
 --     naturecare_private.order_step_end(naturecare_private.console_order_steps, jsonb[]),
 --     naturecare_private.order_step_result(uuid, text, text, text), naturecare_private.order_step_refusal(text, text),
@@ -37,6 +48,7 @@
 --     naturecare_private.order_step_block(public.orders, jsonb), naturecare_private.order_undo_window(),
 --     naturecare_private.console_only_step(text);
 --   drop table naturecare_private.console_order_photos, naturecare_private.console_order_steps;
+--   drop index naturecare_private.marketer_followups_order, naturecare_private.order_handoffs_order, naturecare_private.order_edit_requests_order;
 -- The orders keep what was done: it is what the single actions write.
 
 create table naturecare_private.console_order_steps (
@@ -61,6 +73,11 @@ create table naturecare_private.console_order_photos (
 alter table naturecare_private.console_order_steps enable row level security;
 alter table naturecare_private.console_order_photos enable row level security;
 revoke all on naturecare_private.console_order_steps, naturecare_private.console_order_photos from public, anon, authenticated;
+
+-- These three had an index for their open rows only; a step asks for all the rows of an order.
+create index marketer_followups_order on naturecare_private.marketer_followups (order_id);
+create index order_handoffs_order on naturecare_private.order_handoffs (order_id);
+create index order_edit_requests_order on naturecare_private.order_edit_requests (order_id);
 
 -- How long the person who did it can take it back. The console offers it for 7 seconds; the rest is for a slow line.
 create function naturecare_private.order_undo_window() returns interval language sql immutable set search_path = '' as $$
@@ -91,25 +108,44 @@ begin
   return s;
 end $$;
 
--- Every lock of a step, in one order: the orders by id, then the stock they hold, left or go to (p_captains: the captain
--- each order goes to, in the same place of the list).
-create function naturecare_private.order_step_lock(p_orders uuid[], p_captains uuid[]) returns void
+-- Every lock of a step, before it reads or changes anything: the orders, their follow-ups, the captains they have or go to
+-- (p_captains: the captain each order goes to, in the same place of the list), and with p_stock the stock they hold, left or
+-- go to. Whoever waits a fifth of a second lets go of everything and starts again, so a step is never one side of a deadlock:
+-- the server looks for one after a second, and stops a captain's sale or the reminders' job as readily as the step.
+create function naturecare_private.order_step_lock(p_orders uuid[], p_captains uuid[], p_stock boolean) returns void
 language plpgsql security definer set search_path = '' as $$
-declare r record;
+declare r record; patience text := current_setting('lock_timeout'); give_up timestamptz := clock_timestamp() + interval '5 seconds';
 begin
-  perform 1 from public.orders where id = any(p_orders) order by id for update;
-  for r in select w.id warehouse, array_agg(distinct i.product_id) products
-    from unnest(p_orders, p_captains) x(order_id, captain_id) join public.orders o on o.id = x.order_id
-      join public.order_items i on i.order_id = o.id
-      cross join lateral (select o.fulfillment_warehouse_id id union select s.warehouse_id from public.stock_reservations s
-        where s.order_id = o.id or s.reward_order_id = o.id
-        union select c.warehouse_id from public.captains c where c.id in (o.captain_id, x.captain_id)) w
-    where w.id is not null group by w.id order by w.id loop
-    perform public.lock_stock(array[r.warehouse], r.products);
+  loop
+    begin
+      perform set_config('lock_timeout', '200ms', true);
+      perform 1 from public.orders where id = any(p_orders) order by id for update;
+      perform 1 from naturecare_private.order_followups where order_id = any(p_orders) order by id for update;
+      perform 1 from public.captains where id = any(p_captains) or id in (select o.captain_id from public.orders o where o.id = any(p_orders))
+        order by id for share;
+      if p_stock then
+        for r in select w.id warehouse, array_agg(distinct i.product_id) products
+          from unnest(p_orders, p_captains) x(order_id, captain_id) join public.orders o on o.id = x.order_id
+            join public.order_items i on i.order_id = o.id
+            cross join lateral (select o.fulfillment_warehouse_id id union select s.warehouse_id from public.stock_reservations s
+              where s.order_id = o.id or s.reward_order_id = o.id
+              union select c.warehouse_id from public.captains c where c.id in (o.captain_id, x.captain_id)) w
+          where w.id is not null group by w.id order by w.id loop
+          perform public.lock_stock(array[r.warehouse], r.products);
+        end loop;
+      end if;
+      perform set_config('lock_timeout', patience, true);
+      return;
+    exception when lock_not_available or deadlock_detected then
+      if clock_timestamp() > give_up then
+        raise sqlstate 'PT409' using message = 'أحد هذه الطلبات قيد التعديل الآن؛ إعادة المحاولة بعد لحظات'; end if;
+    end;
+    perform pg_sleep(0.02 + 0.03 * random());
   end loop;
 end $$;
 
--- An order as it stands, with what hangs on it and a step can move.
+-- An order as it stands, with what hangs on it and a step can move or push aside: a new notice or push to the customer takes
+-- the place of the one that still waits for her.
 create function naturecare_private.order_step_photo(o public.orders) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -117,6 +153,7 @@ language sql stable security definer set search_path = '' as $$
       'total', o.total, 'captain_note', o.captain_note, 'captain_note_at', o.captain_note_at, 'captain_eta', o.captain_eta,
       'assignment_reason', o.assignment_reason, 'fulfillment_warehouse_id', o.fulfillment_warehouse_id, 'attempt_result', o.attempt_result,
       'attempt_at', o.attempt_at, 'public_note', o.public_note, 'public_note_at', o.public_note_at),
+    'warehouse', (select c.warehouse_id from public.captains c where c.id = o.captain_id),
     'reservations', (select coalesce(jsonb_agg(to_jsonb(s) order by s.product_id), '[]'::jsonb) from public.stock_reservations s
       where s.order_id = o.id or s.reward_order_id = o.id),
     'followups', (select coalesce(jsonb_agg(to_jsonb(f)), '[]'::jsonb) from naturecare_private.order_followups f
@@ -124,6 +161,9 @@ language sql stable security definer set search_path = '' as $$
     'handoffs', (select coalesce(jsonb_agg(h.id), '[]'::jsonb) from naturecare_private.order_handoffs h where h.order_id = o.id and h.status = 'pending'),
     'calls', (select coalesce(jsonb_agg(m.id), '[]'::jsonb) from naturecare_private.marketer_followups m where m.order_id = o.id and m.closed_at is null),
     'claims', (select count(*) from public.order_supply_claims c where c.order_id = o.id and c.status = 'open'),
+    'news', (select coalesce(jsonb_agg(to_jsonb(n)), '[]'::jsonb) from naturecare_private.customer_notices n where n.order_id = o.id and n.read_at is null),
+    'pushes', (select coalesce(jsonb_agg(p.id), '[]'::jsonb) from naturecare_private.customer_push_outbox p where p.order_id = o.id
+      and p.sent_at is null and p.claimed_at is null and p.dropped is null),
     'express', (select jsonb_build_object('payer', x.payer, 'departed', x.departed, 'share_token', x.share_token, 'ready_seen', x.ready_seen,
       'eta', x.eta, 'eta_sent', x.eta_sent, 'door', x.at_door is not null or x.pin is not null)
       from naturecare_private.express_contract x where x.id = o.id))
@@ -182,7 +222,8 @@ language sql stable security definer set search_path = '' as $$
   from (select p_order id) z left join public.orders o on o.id = z.id
 $$;
 
--- Ends one order of a step, inside its subtransaction: runs what waits for the commit, then keeps the way back.
+-- Ends one order of a step, inside its subtransaction: runs what waits for the commit, then keeps the way back, with the
+-- supervisor's reminders about a late order that the step ended (supervisor_reminders_resolve).
 create function naturecare_private.order_step_keep(s naturecare_private.console_order_steps, o public.orders, p_before jsonb) returns text
 language plpgsql security definer set search_path = '' as $$
 declare block text; now_is public.orders;
@@ -192,7 +233,12 @@ begin
   select * into now_is from public.orders where id = o.id;
   block := naturecare_private.order_step_block(now_is, p_before);
   insert into naturecare_private.console_order_photos(step_id, order_id, before, mark, blocked)
-    values (s.id, o.id, p_before, naturecare_private.order_step_mark(o.id), block);
+    values (s.id, o.id, p_before || jsonb_build_object(
+      'plans', (select coalesce(jsonb_agg(x.id), '[]'::jsonb) from naturecare_private.supervisor_follow_ups x where x.kind = 'late_order'
+        and x.ref_id = o.id and x.order_id = o.id and x.cancel_reason = 'resolved' and x.cancelled_at >= now()),
+      'reminders', (select coalesce(jsonb_agg(n.id), '[]'::jsonb) from naturecare_private.supervisor_reminders x join naturecare_private.marketer_notices n
+        on n.id = x.notice_id where x.kind = 'late_order' and x.ref_id = o.id and n.read_at >= now())),
+      naturecare_private.order_step_mark(o.id), block);
   return block;
 end $$;
 
@@ -229,7 +275,7 @@ begin
   select array_agg(coalesce(x.captain, (select c.id from public.orders q join public.delivery_areas a on a.id = q.area_id
       join public.captains c on c.id = a.captain_id and c.active and c.warehouse_id is not null where q.id = x.id)) order by x.n)
     into goes from unnest(ids, wanted) with ordinality x(id, captain, n);
-  perform naturecare_private.order_step_lock(ids, goes);
+  perform naturecare_private.order_step_lock(ids, goes, true);
 
   for r in select x.id, x.captain, x.goes, x.n from unnest(ids, wanted, goes) with ordinality x(id, captain, goes, n) order by x.id loop
     state := 'refused'; why := null; block := null; ask := false;
@@ -346,7 +392,7 @@ begin
   s := naturecare_private.order_step_begin('postpone', p_request, p_orders, jsonb_build_object('orders', p_orders, 'from', p_deliver_from,
     'to', p_deliver_to, 'reason', p_reason, 'note', said, 'remind_at', p_remind_at, 'confirmed', p_confirmed));
   if s.answer is not null then return s.answer; end if;
-  perform 1 from public.orders where id = any(p_orders) order by id for update;
+  perform naturecare_private.order_step_lock(p_orders, null, false);
 
   for r in select x.id, x.n from unnest(p_orders) with ordinality x(id, n) order by x.id loop
     state := 'refused'; why := null; block := null;
@@ -380,7 +426,7 @@ begin
 end $$;
 
 revoke all on function naturecare_private.order_undo_window(), naturecare_private.order_step_begin(text, uuid, uuid[], jsonb),
-  naturecare_private.order_step_lock(uuid[], uuid[]), naturecare_private.order_step_photo(public.orders), naturecare_private.order_step_mark(uuid),
+  naturecare_private.order_step_lock(uuid[], uuid[], boolean), naturecare_private.order_step_photo(public.orders), naturecare_private.order_step_mark(uuid),
   naturecare_private.order_step_block(public.orders, jsonb), naturecare_private.order_step_refusal(text, text),
   naturecare_private.order_step_result(uuid, text, text, text),
   naturecare_private.order_step_keep(naturecare_private.console_order_steps, public.orders, jsonb),
@@ -407,6 +453,17 @@ declare src text := pg_get_functiondef('public.commerce_my_order_events(uuid)'::
 begin
   if length(src) - length(replace(src, old, '')) <> length(old) then
     raise exception 'unexpected definition of commerce_my_order_events'; end if;
+  execute replace(src, old, new);
+end $migration$;
+
+do $migration$
+declare src text := pg_get_functiondef('naturecare_private.incentive_classify(uuid,timestamptz)'::regprocedure);
+  old text := $q$where ev.order_id = x.id and ev.status = 'assigned' and ev.created_at < x.t)$q$;
+  new text := $q$where ev.order_id = x.id and ev.status = 'assigned' and ev.created_at < x.t
+        and not naturecare_private.console_only_step(ev.note))$q$;
+begin
+  if length(src) - length(replace(src, old, '')) <> length(old) then
+    raise exception 'unexpected definition of incentive_classify'; end if;
   execute replace(src, old, new);
 end $migration$;
 

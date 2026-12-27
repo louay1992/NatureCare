@@ -13,23 +13,32 @@
 --    (order_step_block: a box was opened, a supply was given up, a personal order took its stock, a fast delivery left, the
 --    customer was messaged that the captain is on his way). The same call again answers the same.
 --    What returns: the captain, the status and its times, the fee, the notes, the appointment and the reminders, the
---    stock held, a handoff that waited, the marketer's open follow-up. Counters that only grow (tracking_revision, the version
---    of a follow-up) grow once more, so that every open screen reads the order again.
+--    stock held, a handoff that waited, the marketer's open follow-up, the supervisor's reminders about a late order, the
+--    news the customer had not read yet. Counters that only grow (tracking_revision, the version of a follow-up) grow once
+--    more, so that every open screen reads the order again.
+--    An order never goes back to a captain who has stopped since or works from another warehouse now: that is refused with
+--    the reason, as the assignment itself refuses him.
 -- 3. The history stays honest: the line of the step says it was taken back, and carries the status the order had, so no
---    count, reward or tracking page reads it as a step of the order; a second line says who took it back and when. The
---    seller's list of steps leaves both out, as it does the administration's calls.
+--    count, reward or tracking page reads it as a step of the order; a second line says who took it back and when.
+--    console_only_step knows both, so the seller's list of steps and the clock of the captain's reward leave them out: a late
+--    order is as late as it was.
 -- 4. The captain is told when the step told him. The seller and the customer lose a notice they have not read, or a push
 --    that has not left; when they have seen it, they read what is true now.
 -- 5. trg_orders_push: an order that goes back to waiting told its captain it went to another one.
 --    check_supply_reassignment: the availability gate asks whether the new warehouse covers the order; an order that goes
---    back to having no captain has no warehouse to ask about.
+--    back to where it was is asked nothing: it has no captain again, or waits again for stock it waited for. What it held
+--    is asked for by order_step_restore itself.
+-- 6. One index by order, for the notices a step wrote to a supervisor who sold the order herself.
 --
--- To go back: run the last three blocks with the values of «old» and «new» exchanged and console_only_step as
--- 20261230035000 leaves it, then
+-- To go back: run console_only_step as 20261230035000 leaves it («create or replace»), the last two blocks with the values of
+-- «old» and «new» exchanged, then
+--   drop index naturecare_private.leader_notices_order;
 --   delete from naturecare_private.console_rpc_access where rpc in ('admin_orders_status', 'admin_orders_undo');
 --   drop function public.admin_orders_status(uuid[], text, uuid, text), public.admin_orders_undo(uuid),
 --     naturecare_private.order_step_restore(naturecare_private.console_order_steps, public.orders, jsonb);
 -- What was taken back stays so: the rows are ordinary ones.
+
+create index leader_notices_order on naturecare_private.leader_notices (order_id) where order_id is not null;
 
 create function public.admin_orders_status(p_orders uuid[], p_status text, p_request uuid, p_note text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -39,7 +48,7 @@ begin
   if not public.is_admin() then raise sqlstate 'PT403' using message = 'غير مسموح'; end if;
   s := naturecare_private.order_step_begin('status', p_request, p_orders, jsonb_build_object('orders', p_orders, 'status', p_status, 'note', said));
   if s.answer is not null then return s.answer; end if;
-  perform naturecare_private.order_step_lock(p_orders, null);
+  perform naturecare_private.order_step_lock(p_orders, null, true);
 
   for r in select x.id, x.n from unnest(p_orders) with ordinality x(id, n) order by x.id loop
     state := 'refused'; why := null; block := null;
@@ -71,7 +80,14 @@ declare began timestamptz := clock_timestamp(); was public.orders := jsonb_popul
   open_ids uuid[] := array(select (x ->> 'id')::uuid from jsonb_array_elements(p_before -> 'followups') x);
   call_ids uuid[] := array(select x::uuid from jsonb_array_elements_text(p_before -> 'calls') x);
   what text; seller_read boolean; customer_read boolean; pushed boolean; captain_told boolean; f naturecare_private.order_followups; r record;
+  his public.captains;
 begin
+  if was.captain_id is distinct from o.captain_id and was.captain_id is not null then
+    select * into his from public.captains where id = was.captain_id;
+    if not his.active then raise exception 'الكابتن % لم يعد فعالًا؛ يمكن إسناد الطلب إلى كابتن آخر', his.name; end if;
+    if his.warehouse_id is distinct from (p_before ->> 'warehouse')::uuid then
+      raise exception 'تغيّر مستودع الكابتن % بعد هذا الإجراء؛ لا يمكن التراجع عنه', his.name; end if;
+  end if;
   what := case s.action when 'assign' then 'إسناد الطلب إلى ' || (select c.name from public.captains c where c.id = o.captain_id) || '، وعاد كما كان'
     when 'postpone' then 'تأجيل التوصيل، وعاد الطلب كما كان' else 'الحالة «' || public.status_ar(o.status) || '»، وعاد الطلب كما كان' end;
 
@@ -99,10 +115,15 @@ begin
       delete from public.stock_reservations where order_id = o.id;
     end if;
     -- The override is the reassignment's: the order may leave the captain of its area and lose the warehouse it had taken.
+    -- order_undo is for the availability gate, shipping_op for a parcel: outside the shipping path it changes no status.
     perform set_config('naturecare.order_override', 'reassign:' || o.id::text, true);
+    perform set_config('naturecare.order_undo', o.id::text, true);
+    perform set_config('naturecare.shipping_op', 'on', true);
     update public.orders set captain_id = was.captain_id, status = was.status, delivery_fee = was.delivery_fee, total = was.total,
       assignment_reason = was.assignment_reason, fulfillment_warehouse_id = was.fulfillment_warehouse_id where id = o.id;
     perform set_config('naturecare.order_override', '', true);
+    perform set_config('naturecare.order_undo', '', true);
+    perform set_config('naturecare.shipping_op', '', true);
     insert into public.stock_reservations select x.* from jsonb_populate_recordset(null::public.stock_reservations, held) x on conflict do nothing;
     if exists (select x.warehouse_id, x.product_id, x.qty from jsonb_populate_recordset(null::public.stock_reservations, held) x
         except select v.warehouse_id, v.product_id, v.qty from public.stock_reservations v where v.order_id = o.id or v.reward_order_id = o.id) then
@@ -118,6 +139,13 @@ begin
       and id in (select x::uuid from jsonb_array_elements_text(p_before -> 'handoffs') x);
     delete from naturecare_private.marketer_followups where order_id = o.id and opened_at >= s.created_at and id <> all(call_ids);
     update naturecare_private.marketer_followups set closed_at = null where id = any(call_ids) and closed_at is not null;
+    -- The supervisor's reminders the step ended run again, unless she planned another meanwhile.
+    update naturecare_private.supervisor_follow_ups x set cancelled_at = null, cancel_reason = null
+      where x.id in (select y::uuid from jsonb_array_elements_text(p_before -> 'plans') y) and x.cancel_reason = 'resolved'
+        and not exists (select 1 from naturecare_private.supervisor_follow_ups z where z.supervisor_auth_id = x.supervisor_auth_id
+          and z.kind = x.kind and z.ref_id = x.ref_id and z.cancelled_at is null);
+    update naturecare_private.marketer_notices set read_at = null
+      where id in (select y::uuid from jsonb_array_elements_text(p_before -> 'reminders') y);
   end if;
 
   -- The follow-ups: what the step opened is closed and counts for nothing, what it moved or closed is as it was.
@@ -157,9 +185,15 @@ begin
   end if;
   if s.action = 'postpone' or was.status = 'new' then perform naturecare_private.seller_order_update(o.id, 'تراجعت الإدارة عن ' || what); end if;
   if not customer_read then delete from naturecare_private.customer_notices where order_id = o.id and created_at >= began; end if;
+  -- What she had not read yet when the step took its place is there again, when nothing newer of its kind is.
+  insert into naturecare_private.customer_notices select x.* from jsonb_populate_recordset(null::naturecare_private.customer_notices, p_before -> 'news') x
+    where not exists (select 1 from naturecare_private.customer_notices n where n.order_id = o.id and n.event = x.event and n.read_at is null)
+    on conflict do nothing;
   if not pushed then
     update naturecare_private.customer_push_outbox set dropped = 'moved_on' where order_id = o.id and created_at = now()
       and sent_at is null and claimed_at is null and dropped is null;
+    update naturecare_private.customer_push_outbox set dropped = null where dropped = 'superseded'
+      and id in (select y::bigint from jsonb_array_elements_text(p_before -> 'pushes') y);
   end if;
   if captain_told and not exists (select 1 from public.notifications n where n.audience = 'captain' and n.captain_id = o.captain_id
       and n.order_id = o.id and n.created_at = now()) then
@@ -189,7 +223,7 @@ begin
     raise sqlstate 'PT409' using message = 'انتهت مهلة التراجع (5 دقائق)'; end if;
   select array_agg(p.order_id order by p.order_id), array_agg((p.before #>> '{order,captain_id}')::uuid order by p.order_id) into ids, captains
     from naturecare_private.console_order_photos p where p.step_id = s.id;
-  perform naturecare_private.order_step_lock(ids, captains);
+  perform naturecare_private.order_step_lock(ids, captains, s.action <> 'postpone');
 
   for r in select p.*, (select x.n from jsonb_array_elements(s.answer -> 'results') with ordinality x(line, n) where (x.line ->> 'order_id')::uuid = p.order_id) n
       from naturecare_private.console_order_photos p where p.step_id = s.id order by p.order_id loop
@@ -240,7 +274,7 @@ end $migration$;
 do $migration$
 declare src text := pg_get_functiondef('naturecare_private.check_supply_reassignment()'::regprocedure);
   old text := $q$ select warehouse_id into wh from public.captains where id=new.captain_id;$q$;
-  new text := $q$ if new.captain_id is null and coalesce(current_setting('naturecare.order_override',true),'')='reassign:'||old.id::text then return new; end if;
+  new text := $q$ if coalesce(current_setting('naturecare.order_undo',true),'')=old.id::text then return new; end if;
  select warehouse_id into wh from public.captains where id=new.captain_id;$q$;
 begin
   if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of check_supply_reassignment'; end if;
