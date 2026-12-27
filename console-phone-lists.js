@@ -28,7 +28,7 @@ export const phoneSearch=(attrs,value,label,hint='اسم أو رقم')=>`<label 
 export const phoneTools=(...parts)=>`<div class="pl-tools">${parts.join('')}</div>`;
 
 // One record. The whole card opens it (`action`), or unfolds the rest of it (`more`), or only says it; `foot` holds the
-// buttons it keeps beside that. `title` and `lines` are plain text, and a line may be {html} or {short}, which stays on
+// buttons it keeps beside that (`true` when they stand in `flags`, on the last line). `title` and `lines` are plain text, and a line may be {html} or {short}, which stays on
 // one line; `tag`, `amount`, `side` and `flags` are HTML of the section. A section that answers its own clicks gives the
 // card's attributes in `open` in place of `action`.
 export function phoneCard({open='',cls='',action='',value='',attrs='',label='',title='',tag='',lines=[],amount='',side='',flags='',more='',foot=''}){
@@ -37,7 +37,7 @@ export function phoneCard({open='',cls='',action='',value='',attrs='',label='',t
   ${amount||side||flags||more?`<span class="record-card-foot">${amount?`<b class="amount">${amount}</b>`:''}${side?`<small>${side}</small>`:''}${flags}${more?`<span class="pl-card-more">التفاصيل${icon('caret-down')}</span>`:''}</span>`:''}`;
  if(open)return `<button type="button" class="record-card pl-card ${cls}" ${open}>${inside}</button>`;
  if(more)return `<details class="record-card pl-card ${cls}" ${attrs}><summary>${inside}</summary><div class="pl-card-body">${more}</div></details>`;
- const actions=foot?`<span class="pl-card-actions">${foot}</span>`:'';
+ const actions=foot&&foot!==true?`<span class="pl-card-actions">${foot}</span>`:'';
  if(action&&foot)return `<article class="record-card pl-card pl-card-open ${cls}" ${attrs}><button type="button" class="pl-card-hit" data-action="${E(action)}" data-value="${E(value)}" aria-label="${E(label||title)}"></button>${inside}${actions}</article>`;
  if(action)return `<button type="button" class="record-card pl-card ${cls}" data-action="${E(action)}" data-value="${E(value)}"${label?` aria-label="${E(label)}"`:''} ${attrs}>${inside}</button>`;
  return `<article class="record-card pl-card ${cls}" ${attrs}>${inside}${actions}</article>`;
