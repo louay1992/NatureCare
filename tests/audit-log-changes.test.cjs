@@ -84,8 +84,23 @@ test('an activity entry says the old and the new value and opens its record',asy
      '00963933000900','963 933 000 900','933000900','933 000 900','011 1234567','+90 532 123 45 67'])assert.equal(await shown(phone),'•••',phone);
    for(const [text,safe] of [['(0933) 000-900','(•••'],['للتواصل (0933000900)','للتواصل (•••)'],['1-0933000900','1-•••'],['0933000900 2 قطع','••• 2 قطع'],['اتصل على 0933.000.900 أو 0944/555/666 مساءً','اتصل على ••• أو ••• مساءً']])
     assert.equal(await shown(text),safe,text);
+   // Copied from a message or a sheet: other spaces and dashes, marks of direction, and the signs people put between the groups of a mobile.
+   for(const phone of ['0944_555_666','0944,555,666','0944،555،666','0944 ، 555 ، 666','0944 — 555 — 666','0944\n555\n666','0944\r\n555666','0944:555:666','0944*555*666','0944\t555\t666','0944\u202f555\u202f666','0944\u2009555\u2009666',
+     '0944\u2011555\u2011666','0944\u2212555\u2212666','0944\u200f 555\u200f 666','0944\u200e-\u200e555\u200e-\u200e666','09\u200b44555666','+963\u202f944\u202f555\u202f666','+963 944,555,666','00963_944_555_666','٠٩٤٤،٥٥٥،٦٦٦','011\u2011123\u20114567'])
+    assert.equal(await shown(phone),'•••',JSON.stringify(phone));
+   assert.equal(await shown('\u202a0944 555 666\u202c، \u20660933000900\u2069'),'\u202a•••\u202c، \u2066•••\u2069');
+   for(const text of ['من 09:30 27/12/2026 حتى 10:45 28/12/2026','المقاسات: 05، 10، 15، 20، 25','الأصناف 01,02,03,04,05,06','950,000,000 ل.س','0,500 كغ و 1,250,000 ل.س','رمز 0_12345678','موعد 09:00:00 — 12:00:00','05\n2026-12-27','باركود 0123:4567:8901'])
+    assert.equal(await shown(text),text);
    for(const text of ['100 200 300 غ','من 9000 - 12000 ل.س','900000000 ل.س','1.500.000 ل.س','باركود 6210000000017','طلب #1234 بمبلغ 250000','حتى 2026-12-27 10:30','مؤجل إلى 05/01/2027 10 صباحًا'])
     assert.equal(await shown(text),text);
+  });
+
+  await t.test('a number somebody wrote in a name is covered in the title of an entry and where the record is named',async()=>{
+   const N=id(25),renamed=await written(`insert into product_categories(id,name) values('${N}','هدايا 0944555666');update products set category_id='${N}' where id='${P}'`);
+   await as(admin);const [moved,added]=await entry(renamed.map(r=>r.id));
+   assert.deepEqual([added.name,field(added,'name').after,added.target.id],['هدايا •••','هدايا •••',N]);
+   assert.equal(field(moved,'category_id').after,'هدايا •••');
+   await written(`update products set category_id='${CAT2}' where id='${P}';delete from product_categories where id='${N}'`);
   });
 
   await t.test('an added or removed record lists what it had; a record that is gone has no link',async()=>{

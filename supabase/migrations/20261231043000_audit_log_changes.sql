@@ -69,7 +69,7 @@ returns table(kind text, field text, type text) language sql immutable set searc
 $$;
 
 -- The readable name of a record by its id, as it is now. Null when it is gone. An account without a name is stored under
--- its sign-in address, which holds a phone number, so an address is never returned.
+-- its sign-in address, which holds a phone number, so an address is never returned, and a number written in a name is covered.
 create function naturecare_private.audit_ref(p_type text, p_id text)
 returns text language plpgsql stable security definer set search_path = '' as $$
 declare k uuid; found_name text;
@@ -86,17 +86,21 @@ begin
     when 'campaign' then (select x.title from public.marketer_point_campaigns x where x.id = k) when 'card' then (select x.name from public.marketer_home_cards x where x.id = k)
     when 'logo' then (select x.name from public.app_brand_logos x where x.id = k) when 'order' then (select 'طلب #' || x.order_no from public.orders x where x.id = k)
     when 'person' then (select naturecare_private.person_name(x.id) from auth.users x where x.id = k) end;
-  return case when found_name like '%@%' then 'مستخدم' else found_name end;
+  return case when found_name like '%@%' then 'مستخدم' else naturecare_private.audit_value('text', to_jsonb(found_name)) #>> '{}' end;
 end $$;
 
 -- One value as it may be shown: an id as a name, a picture without its query, a text without phone numbers and addresses.
 -- A phone number begins with +, 00, 963 or 0, or is a mobile written without its zero, in any digits (D) and with up to
--- three separators (S) between them. A date, a price, a weight or a barcode is none of these and stays readable.
+-- five signs (S, T) between them. A date, a price, a weight or a barcode is none of these and stays readable.
 create function naturecare_private.audit_value(p_type text, p_value jsonb)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare word text;
-  phone constant text := replace(replace('(?<!D)(?!D{1,2}[./-]D{1,2}[./-]D{4}(?!D))((\+|[0٠۰]{2})(SD){8,14}|[9٩۹][6٦۶][3٣۳](SD){8,9}|[0٠۰](SD){8,9}|[9٩۹](?![0٠۰])D{2}SD{3}SD{3}(?!D))D*',
-    'D', '[0-9٠-٩۰-۹]'), 'S', '[ \u00A0./()–-]{0,3}');
+  -- S: what stands between the digits of a number: spaces, dashes, dots, brackets, and the marks of direction a copied number brings.
+  -- T: these, and a line, a comma, a colon, «_» or «*», which also part lists, times and prices: only between the groups of a whole mobile.
+  between constant text := ' \t\u00A0\u061C\u2000-\u2015\u202A-\u202F\u2060-\u2069\u2212\uFEFF./()';
+  phone constant text := replace(replace(replace('(?<!D)(?!D{1,2}[./-]D{1,2}[./-]D{4}(?!D))((\+|[0٠۰]{2})(SD){8,14}|[9٩۹][6٦۶][3٣۳](SD){8,9}|[0٠۰](SD){8,9}|[9٩۹](?![0٠۰])D{2}SD{3}SD{3}(?!D)'
+      || '|((\+|[0٠۰]{2})?[9٩۹][6٦۶][3٣۳]T|[0٠۰])[9٩۹]D{2}TD{3}TD{3}(?!D))D*',
+    'D', '[0-9٠-٩۰-۹]'), 'S', '[' || between || '-]{0,5}'), 'T', '[' || between || '\n\r_,،:*-]{0,5}');
 begin
   if p_value is null or p_value = 'null'::jsonb then return null; end if;
   if jsonb_typeof(p_value) = 'array' and p_type <> 'data' then
