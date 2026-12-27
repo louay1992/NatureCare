@@ -22,6 +22,8 @@ export function phoneFilters(name,fields,{active=0,clear='',count='',form='',sub
  const inside=`${fields}<div class="popover-foot">${active?clear:''}${done}</div>`;
  return phoneSheet(name,'الفلاتر',`${icon('sliders-horizontal')}<span>فلاتر${active?' ('+N(active)+')':''}</span>`,form?`<form ${form}>${inside}</form>`:inside,'filters-panel');
 }
+// The search of that row: two words fit the narrowest phone, and a reader hears everything it looks in.
+export const phoneSearch=(attrs,value,label,hint='اسم أو رقم')=>`<label class="page-search">${icon('magnifying-glass')}<input type="search" ${attrs} value="${E(value??'')}" placeholder="${E(hint)}" aria-label="${E(label)}" autocomplete="off"></label>`;
 // The row above a list: the search takes the width that the filters button and the section's own actions leave.
 export const phoneTools=(...parts)=>`<div class="pl-tools">${parts.join('')}</div>`;
 
@@ -35,6 +37,8 @@ export function phoneCard({action='',value='',attrs='',label='',title='',tag='',
  if(action)return `<button type="button" class="record-card pl-card" data-action="${E(action)}" data-value="${E(value)}"${label?` aria-label="${E(label)}"`:''} ${attrs}>${inside}</button>`;
  return `<article class="record-card pl-card" ${attrs}>${inside}${foot?`<span class="pl-card-actions">${foot}</span>`:''}</article>`;
 }
+// The figures above a list, as one row that slides: [label, value, detail].
+export const phoneStrip=items=>`<section class="pl-strip">${items.map(([label,value,detail=''])=>`<article class="panel"><small>${E(label)}</small><strong>${E(value)}</strong>${detail?`<small>${E(detail)}</small>`:''}</article>`).join('')}</section>`;
 // The head of a list whose section already carries its name: on a phone a reader hears it, and the space goes to records.
 export const listHead=(title,caption='',action='')=>onPhone()?`<h2 class="sr-only">${E(title)}</h2>${action?`<div class="pl-tools">${action}</div>`:''}`:panelHead(title,caption,action);
 // The head of a second list on the page: its title stays, and its explanation is one line that unfolds.

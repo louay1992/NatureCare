@@ -168,6 +168,7 @@ export function captainAccountSheet(s,id,{loading=false,error=''}={}){
  </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
 }
 import {financeSubtotal} from './console-daily-tables.js';
+import {onPhone,phoneTools,phoneSearch,phoneFilters,phoneCard,phoneCards,phoneStrip,listHead} from './console-phone-lists.js';
 export function finance(s){
  const {balances,payments,captains}=s.data;
  const due=balances.reduce((sum,b)=>sum+Math.max(0,numeric(b.balance)),0);
@@ -247,10 +248,14 @@ export function pickupPage(state) {
   return `<button type="button" role="tab" aria-selected="${on}" class="button secondary ${on ? 'selected' : ''}" data-action="pickup-status" data-value="${key}"><span>${E(label)}</span>${n == null ? '' : `<b class="count-label">${N(n)}</b>`}</button>`;
  }).join('')}</div>`;
  const active = filters.status || filters.captain || filters.province || state.query;
- const controls = `<div class="pickup-filters">${tabs}<div class="toolbar pickup-toolbar">
+ const phone = onPhone(), choices = `${control('كابتن القبض', 'captain', [['', 'كل الكباتن'], ...captains.map(c => [c.id, c.name + (c.active === false ? ' · غير فعّال' : '')])], filters.captain)}
+  ${control('محافظة القبض', 'province', [['', 'كل المحافظات'], ...provinces.map(p => [p.id, p.name])], filters.province)}`;
+ const controls = phone ? `${tabs}${phoneTools(phoneSearch('data-page-search', state.query, 'البحث برقم القبض أو المستلم أو الموبايل'),
+   phoneFilters('pickup-filters', choices, {active: [filters.captain, filters.province].filter(Boolean).length, clear: button('مسح الفلاتر', 'pickups-clear', '', 'text')}),
+   button('تحديث القبض', 'pickups-refresh', '', 'icon-button', 'arrows-clockwise'))}`
+  : `<div class="pickup-filters">${tabs}<div class="toolbar pickup-toolbar">
   ${search(state.query, 'البحث برقم القبض أو المستلم أو الموبايل…')}
-  ${control('كابتن القبض', 'captain', [['', 'كل الكباتن'], ...captains.map(c => [c.id, c.name + (c.active === false ? ' · غير فعّال' : '')])], filters.captain)}
-  ${control('محافظة القبض', 'province', [['', 'كل المحافظات'], ...provinces.map(p => [p.id, p.name])], filters.province)}
+  ${choices}
   ${active ? button('مسح الفلاتر', 'pickups-clear', '', 'text', 'x') : ''}
  </div></div>`;
  const error = pickup.error ? `<div class="form-error" role="alert">${E(pickup.error)}
@@ -265,7 +270,11 @@ export function pickupPage(state) {
  const shown = result && !pickup.loading ? `<p class="pickup-count" role="status">${Number.isFinite(total) && total > rows.length && !state.query
   ? `يعرض أحدث ${N(rows.length)} من ${counted(total,'طلب','مطابق',{after:true})}`
   : counted(rows.length,'طلب',active ? 'مطابق' : '')}${scope ? ' · ' + E(scope) : ''}</p>` : '';
- const list = rows.length ? `<div class="list">${rows.map(request => `
+ const list = rows.length ? phone ? phoneCards(rows.map(request => phoneCard({action: 'pickup-details', value: request.id, attrs: 'data-pickup-row',
+   title: request.recipient_name || request.name, tag: badge(...pickupState(request)),
+   lines: [`#${request.request_no ? N(request.request_no) : '—'} · ${date(request.requested_at)}`, [[request.province, request.area].filter(Boolean).join('، ') || 'بلا منطقة', pickupAssignee(request)].join(' · ')],
+   amount: E(M(request.amount)), side: `الصافي ${E(M(request.net ?? request.amount))}`})), 'طلبات القبض')
+  : `<div class="list">${rows.map(request => `
   <article class="list-row pickup-row">
    <span class="round-icon ${pickupState(request)[1]}">${icon('wallet')}</span>
    <div class="grow">
@@ -277,12 +286,12 @@ export function pickupPage(state) {
    ${button('تفاصيل طلب القبض', 'pickup-details', request.id, 'secondary', 'arrow-left')}
   </article>`).join('')}</div>` : result && !pickup.loading && !pickup.error
    ? noRows({filtered: !!active, clear: clearButton('pickups-clear'), title: 'لا طلبات قبض بعد', text: 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', icon: 'wallet'}) : '';
- return `<section class="metrics three">
+ return `${phone ? phoneStrip([['قيد المتابعة', counted(pendingCount, 'طلب'), scope], ['المبلغ المحجوز', M(held)], ['صافي التسليم', M(net)]]) : `<section class="metrics three">
   ${metric('طلبات قيد المتابعة', N(pendingCount), scope || 'كل الكباتن والمحافظات', 'wallet')}
   ${metric('كامل المبلغ المحجوز', M(held), 'للطلبات قيد المتابعة', 'wallet')}
   ${metric('صافي التسليم', M(net), 'بعد أجرة القبض المحفوظة', 'credit-card')}
- </section><section class="panel" aria-busy="${!!pickup.loading}">
-  ${panelHead('سجل طلبات القبض', 'الفلاتر تبحث في كامل السجل على الخادم، ويُعرض أحدث 300 طلب مطابق مع إيصالات الصرف.', button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
+ </section>`}<section class="panel" aria-busy="${!!pickup.loading}">
+  ${phone ? listHead('سجل طلبات القبض') : panelHead('سجل طلبات القبض', 'الفلاتر تبحث في كامل السجل على الخادم، ويُعرض أحدث 300 طلب مطابق مع إيصالات الصرف.', button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
   ${controls}${error}${legacy}${loading}${shown}${list}
  </section>`;
 }

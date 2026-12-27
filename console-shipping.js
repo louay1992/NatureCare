@@ -13,7 +13,7 @@ import {badge, button, empty, icon, panelHead, noRows, clearButton} from './cons
 import {sheetHead} from './console-forms.js';
 import {arabicError, missingFunction} from './console-errors.js';
 import {showFieldErrors, tellForm} from './console-feedback.js';
-import {onPhone, phoneTools, phoneFilters, phoneCard, phoneCards, listHead, foldHead, cardFacts} from './console-phone-lists.js';
+import {onPhone, phoneTools, phoneSearch, phoneFilters, phoneCard, phoneCards, listHead, foldHead, cardFacts} from './console-phone-lists.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
 const STAGES = {
@@ -109,7 +109,7 @@ function ordersTab(s) {
       <label class="field compact"><span>المرحلة</span><select data-ship-filter="stage">${option('', 'كل المراحل', f.stage)}${Object.entries(STAGES).map(([k, [l]]) => option(k, l, f.stage)).join('')}</select></label>
       <label class="field compact"><span>المال</span><select data-ship-filter="cod">${option('', 'الكل', f.cod)}${[['not_due', 'لم يُسلَّم بعد'], ['settled', 'سُلّم للزبون']].map(([k, l]) => option(k, l, f.cod)).join('')}</select></label>`;
   if (phoneView) return `<section class="panel" aria-busy="${s.loading}">${listHead('طلبات الشحن')}
-    ${phoneTools(`<label class="page-search">${icon('magnifying-glass')}<input type="search" data-ship-filter="search" value="${E(f.search)}" placeholder="الزبون، الموبايل، البوليصة" aria-label="بحث في طلبات الشحن"></label>`,
+    ${phoneTools(phoneSearch('data-ship-filter="search"', f.search, 'البحث برقم الطلب أو الزبون أو الموبايل أو البوليصة'),
       phoneFilters('ship-filters', fields, {active: [f.company, f.stage, f.cod].filter(Boolean).length, clear: button('مسح الفلاتر', 'ship-clear', '', 'text'), count: r ? counted(r.total, 'طلب') : ''}))}${rows}</section>`;
   return `<section class="panel" aria-busy="${s.loading}">${panelHead('طلبات الشحن', 'كل طلب في منطقة شحن، بمرحلته وما تحصّله الشركة من الزبون. عند التسليم يقع ثمنه على رصيد الشحن لدى الكابتن.', active ? button('مسح الفلاتر', 'ship-clear', '', 'text', 'x') : '')}
     <div class="inventory-toolbar">

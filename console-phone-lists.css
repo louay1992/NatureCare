@@ -69,12 +69,32 @@
  html[data-nc-style] #main .ship-tabs .button{flex:1 0 auto;min-height:44px;padding-inline:10px;font-size:14px;white-space:nowrap}
  .ship-tabs .button .icon{display:none}
  .ship-body{animation-fill-mode:backwards}
+ html[data-nc-style] #main :is(.pickup-status-tabs,.peer-modes){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ :is(.pickup-status-tabs,.peer-modes)::-webkit-scrollbar{display:none}
+ html[data-nc-style] #main :is(.pickup-status-tabs,.peer-modes)>.button{flex:0 0 auto;min-height:44px;white-space:nowrap;max-inline-size:none}
+ html[data-nc-style] #main .pickup-status-tabs{padding:8px 12px 0}
+ .peer-workspace{gap:8px}
+ .peer-switch{border-radius:12px;padding:3px}
+ .peer-tab{min-height:44px}
+ .peer-modes{padding-bottom:0;border:0}
+ html[data-nc-style] #main .peer-modes>.button{flex:1 0 auto;font-size:14px}
+ .peer-modes>.button .icon{display:none}
+ /* The rarer tools of a list, in a sheet. */
+ .pl-menu{display:grid;gap:8px;padding-block:8px}
+ .pl-menu>p{margin:0;font-size:14px;color:var(--nc-muted)}
+ html[data-nc-style] #main .pl-menu .button{width:100%;min-height:48px;justify-content:flex-start;font-size:15px}
+ html[data-nc-style] #main .pl-sheet>summary:has(>.sr-only:only-of-type){min-width:44px;justify-content:center;padding-inline:8px}
+
  /* Figures above a list: one row that slides, so the list itself starts on the first screen. */
  html[data-nc-style] #main .pl-strip{display:flex;gap:8px;margin:0 0 8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
  .pl-strip::-webkit-scrollbar{display:none}
  html[data-nc-style] #main .pl-strip>*{flex:1 0 auto;min-width:9.5rem;max-width:17rem;margin:0;padding:8px 12px;display:grid;align-content:center;gap:0;scroll-snap-align:start}
  html[data-nc-style] #main .pl-strip>:only-child{max-width:none}
  html[data-nc-style] #main .pl-strip :is(h3,p,span,small){font-size:13px;line-height:1.6;margin:0}
+ html[data-nc-style] #main .pl-strip>*{min-height:0}
+ html[data-nc-style] #main .pl-strip>.peer-metric{min-width:8rem;min-height:56px}
+ .pl-strip>.peer-metric span{display:flex;align-items:center;gap:6px}
+ .pl-strip>.peer-metric small{display:none}
  .pl-strip h3{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  html[data-nc-style] #main .pl-strip :is(strong,.summary-amount strong){font-size:17px;line-height:1.5;margin:0}
 
