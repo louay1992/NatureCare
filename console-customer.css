@@ -313,6 +313,8 @@ html[data-nc-style] #sheet .call-answers .button[aria-expanded=true] { border-co
 .call-ready .chip[aria-pressed=true] { border-color: var(--nc-accent); background: var(--nc-tint); font-weight: 700; }
 .call-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .call-when > :first-child { grid-column: 1 / -1; }
+/* «02:00 PM» and its clock need their width: on the narrowest phones the two hours stand under each other. */
+@media (max-width: 359px) { .call-when { grid-template-columns: minmax(0, 1fr); } }
 .call-said { margin: 0; color: var(--nc-text); font-weight: 600; line-height: 1.7; }
 .call-said:empty, .call-result > .form-error:empty { display: none; }
 .call-result > .form-error { margin: 0; }
@@ -326,9 +328,22 @@ html:is([data-nc-motion=reduce], [data-motion=reduced]) .call-new:not([hidden]) 
   .call-answers .button { flex-direction: column; gap: 4px; min-block-size: 60px; padding-block: 8px; line-height: 1.3; }
   .call-ready .chip { min-block-size: 44px; }
 }
+/* An appointment over two days wraps between its ends, so that it does not make every row as wide as itself. */
+.ops-when > span { display: inline-block; white-space: nowrap; }
+html[data-nc-style] #main .ops-panel .table-scroll > .ops-table > tbody > tr > td > .ops-when:has(+ .ops-confirm) { white-space: normal; }
 /* Beside the record a second badge, «لم يرد», takes a second line: the rows keep its place, so none moves when it is said. */
 @media (min-width: 1100px) {
   html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table tr[data-ops-followup]:has([data-contact]) > td { height: 62px; }
+  /* The appointment and what the last call ended with stay in view beside the record: the word about the hours and a long name
+     take a second line, and on a narrow desk the captain is read in the record. */
+  html[data-nc-style] .workspace.has-record #main .ops-panel.panel .table-scroll .ops-table .wt-identity { min-inline-size: 7.5rem; }
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table tr[data-ops-followup] > td[data-wt-col="8"] .badge { white-space: normal; text-align: start; }
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table tr[data-ops-followup] > td[data-wt-col="1"] > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
+}
+@media (min-width: 1100px) and (max-width: 1439px) {
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table :is(th, td)[data-wt-col="2"] { display: none; }
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table td[data-wt-col="5"] { min-inline-size: 12rem; }
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-when > span { white-space: normal; }
 }
 
 /* ---- A new order (console-order-create.js) ---- */
