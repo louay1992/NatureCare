@@ -72,6 +72,8 @@ test('where it is, who has it, when it comes and how much she pays are said in w
  for(const [n,words] of Object.entries(says)){
   await show(page,Number(n));assert.equal(await said(answer(page)),words,'#'+n);
   for(const line of await answer(page).locator('p').allInnerTexts())assert.ok(line.trim(),'#'+n+' has no empty line');
+  // What is asked for at the door is asked for only while it is owed: not once paid, delivered or cancelled.
+  assert.equal(await page.locator('#sheet .order-due .total > b').innerText(),/يدفع الزبون/.test(words)&&!/لا يدفع/.test(words)?'المبلغ المطلوب من الزبون':'إجمالي الطلب','#'+n);
  }
  // The page stays open: the time passes, and then the day.
  await show(page,160);await page.clock.fastForward('06:00:00');

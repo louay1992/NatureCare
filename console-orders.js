@@ -10,7 +10,7 @@ import {holdFlag,heldOrders} from './console-supply.js';
 import {pager,PAGE_SIZES} from './console-pager.js';
 import {postponedFlag,postponedCells} from './console-postponed.js';
 import {contact,person} from './console-contact.js';
-import {sharesOpen} from './console-order-page.js';
+import {owed,sharesOpen} from './console-order-page.js';
 
 export const ORDER_PAGE=50;
 export const STATUS_META={waiting:['بلا كابتن','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
@@ -342,7 +342,7 @@ function firstCard(o,d,full,items,opening,unread){
  // What made the amount: the list knows that something was taken off, and the details say what.
  const personal=o.order_source==='personal_wallet',row=(label,value,more='')=>`<div class="line-item"${more}><span>${label}</span><b>${value}</b></div>`,off=full?.offer&&(Number(full.offer.discount)||Number(full.offer.delivery_discount)),voucher=Number(full?.supervisor_voucher?.discount);
  const less=full||o.items_total==null||o.total==null?0:Number(o.items_total)+Number(o.delivery_fee||0)-Number(o.total);
- const due=`<div class="order-part order-due"><div class="line-item total"><b>${personal?'التحصيل النقدي من المستلمة':'المبلغ المطلوب من الزبون'}</b><strong>${M(personal?0:at.total)}</strong></div>
+ const due=`<div class="order-part order-due"><div class="line-item total"><b>${personal?'التحصيل النقدي من المستلمة':owed({...o,...full})?'المبلغ المطلوب من الزبون':'إجمالي الطلب'}</b><strong>${M(personal?0:at.total)}</strong></div>
   ${row('قيمة المنتجات',at.items_total==null?(unread?'لم يُقرأ':opening?LATE:'—'):M(at.items_total))}${row('أجرة التوصيل',M(at.delivery_fee))}
   ${off?row(`عرض الإدارة${full.offer.label?' · '+E(full.offer.label):''}${Number(full.offer.delivery_discount)?' (توصيل مجاني)':''}`,'-'+M(Number(full.offer.discount)+Number(full.offer.delivery_discount))):''}${voucher?row(`قسيمة المشرفة${full.supervisor_voucher.supervisor?' · '+E(full.supervisor_voucher.supervisor):''} <small>من رصيدها، لا تتحملها الشركة</small>`,'-'+M(voucher),' data-supervisor-voucher'):''}${less>0?row('خصم','-'+M(less)):''}
   ${personal?`<p class="note-pill admin">طلب شخصي · الدفع من الرصيد المالي · الإجمالي ${M(at.total)}. أجرة الكابتن تخصم من المستحق عليه للشركة عند التسليم.</p>`:''}</div>`;

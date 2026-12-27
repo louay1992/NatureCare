@@ -15,10 +15,12 @@ const CANCELLED={admin:'ألغته الإدارة',captain:'ألغاه الكا�
 const shipped=o=>o.fulfillment_type==='shipping'||o.payment?.fulfillment==='shipping';
 // The lists carry the payment as one object; an order read from the open orders alone, field by field.
 const paymentOf=o=>o.payment||(o.payment_method?{method:o.payment_method,status:o.payment_status,tsa_managed:o.tsa_managed,tsa_review:o.tsa_review}:null);
-const prepaid=p=>!!p&&(p.tsa_managed||p.method==='shamcash_prepaid');
+const prepaid=p=>!!p&&(p.tsa_managed||p.method==='shamcash_prepaid'),settled=p=>prepaid(p)&&p.status==='paid';
 const waiting=o=>o.status==='new'&&!o.captain_id&&!o.captain;
 const live=o=>['new','assigned','in_delivery','no_answer','closed','other'].includes(o.status);
 
+/** Whether the customer still owes the amount: not once it is paid, delivered or cancelled. */
+export const owed=o=>live(o)&&!settled(paymentOf(o));
 function where(o,now,name,at){
  const captain=o.captain?'الكابتن '+name(o.captain):'الكابتن',end=o.delivered_at&&o.status==='delivered'?o.delivered_at:o.status_at,when=valid(end)?' '+at(end):'';
  if(waiting(o))return 'لم يُسند لكابتن بعد، فلا موعد للتوصيل.';
@@ -40,8 +42,8 @@ function pays(o,sum){
  const p=paymentOf(o);
  if(o.order_source==='personal_wallet')return live(o)||o.status==='delivered'?'لا يدفع المستلم شيئًا، فالثمن من الرصيد المالي.':'';
  if(o.total==null)return '';
- const total=sum(o.total),paid=prepaid(p)&&p.status==='paid';
- if(paid)return `دفع الزبون ${total} مسبقًا${live(o)?'، ولا يدفع شيئًا عند الاستلام':''}.`;
+ const total=sum(o.total);
+ if(settled(p))return `دفع الزبون ${total} مسبقًا${live(o)?'، ولا يدفع شيئًا عند الاستلام':''}.`;
  if(o.status==='delivered')return `المبلغ عند التسليم ${total}${p?.method==='shamcash_cod'?' بشام كاش':p?.method==='cash'?' نقدًا':''}.`;
  if(!live(o))return '';
  if(p?.tsa_managed)return p.tsa_review?`حوالة الزبون قيد المراجعة: ${total}.`:`بانتظار حوالة الزبون إلى الإدارة: ${total}.`;
