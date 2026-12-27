@@ -861,10 +861,18 @@ async function runPlusReview({ page, shot, fixture }) {
 async function runWheelReview({ page, fixture, snap }) {
   // 12. An active wheel: the client never chooses a prize. It verifies a lost reply using its saved draw request,
   //     even across closing the detail sheet, and displays the authoritative balance on its return.
-  fixture.wheelActive = true;
-  await page.getByRole("tab", {name:"الأهداف", exact:true}).click();
-  await page.getByRole("tab", {name:"مكافآتي", exact:true}).click();
   const wheelShortcut = page.getByTestId("rewards-shortcut-wheel");
+  await page.getByRole("tab", { name: "الأهداف", exact: true }).click();
+  await page.getByRole("tab", { name: "مكافآتي", exact: true }).click();
+  await page.getByTestId("rewards-shortcuts").waitFor();
+  assert.equal(await wheelShortcut.count(), 0, "an inactive wheel has no shortcut");
+  // Switching tabs keeps the current summaries. After the server opens the wheel,
+  // refresh explicitly on desktop or simulate returning to the app on touch screens.
+  fixture.wheelActive = true;
+  const refreshBar = page.getByTestId("web-refresh-bar");
+  if (await refreshBar.isVisible()) await refreshBar.getByRole("button", { name: "تحديث", exact: true }).click();
+  else await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await wheelShortcut.waitFor({ state: "visible", timeout: 10000 });
   const wheelSheet = page.getByRole("dialog", { name: "قرص الجوائز", exact: true });
   const pointsBefore = fixture.club.available;
   const cashBefore = fixture.wallet?.balance;
