@@ -1,4 +1,4 @@
-// A new order by phone starts from the number (20261230034000_known_customer.sql): a customer who ordered before is known
+// A new order by phone starts from the number (20261231034000_known_customer.sql): a customer who ordered before is known
 // by it, with the name, the area, the address and the note last used, and her latest orders. Only for the accounts that
 // may create orders.
 const {test}=require('node:test');

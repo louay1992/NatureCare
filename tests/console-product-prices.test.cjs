@@ -1,4 +1,4 @@
-// The prices of several products in one table (20261230035600_product_prices.sql): what the pricing tab of a product saves,
+// The prices of several products in one table (20261231035600_product_prices.sql): what the pricing tab of a product saves,
 // for up to 100 products, reviewed before it is written.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

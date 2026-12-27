@@ -1,4 +1,4 @@
-// Several orders in one step (20261230035000_order_batches.sql): given to the captain of their area or to a chosen one, or
+// Several orders in one step (20261231035000_order_batches.sql): given to the captain of their area or to a chosen one, or
 // postponed. Each order goes through the function of the single action, so its rules, its stock, its history and its notices
 // are the same; the answer says per order what happened, and one refused order never stops the others.
 const {test}=require('node:test');

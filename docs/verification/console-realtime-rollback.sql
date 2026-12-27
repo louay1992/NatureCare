@@ -26,7 +26,7 @@ drop trigger if exists console_rt_price_requests_ins on public.price_requests;
 drop trigger if exists console_rt_price_requests_upd on public.price_requests;
 drop trigger if exists console_rt_followups_ins on naturecare_private.order_followups;
 drop trigger if exists console_rt_followups_upd on naturecare_private.order_followups;
--- 20261230031000: the order's appointment, heard by the orders section.
+-- 20261231031000: the order's appointment, heard by the orders section.
 drop trigger if exists console_rt_followup_orders_ins on naturecare_private.order_followups;
 drop trigger if exists console_rt_followup_orders_upd on naturecare_private.order_followups;
 drop trigger if exists console_rt_decisions_ins on naturecare_private.order_decisions;

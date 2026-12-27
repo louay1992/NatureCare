@@ -1,4 +1,4 @@
-// Steps of the orders list at the same moment (20261230035000_order_batches.sql, 20261230035200_order_undo.sql), in real
+// Steps of the orders list at the same moment (20261231035000_order_batches.sql, 20261231035200_order_undo.sql), in real
 // transactions. PGlite has one connection, so these cases live here:
 // bash scripts/ci/postgres-17.sh order_batches node tests/order-batches-concurrency.cjs
 // A step takes its orders, their follow-ups, their captains and the stock before it changes anything, and lets go of all of it

@@ -1,4 +1,4 @@
-// «تراجع» (20261230035200_order_undo.sql): a step of the orders list is taken back, by who did it, for five minutes, while
+// «تراجع» (20261231035200_order_undo.sql): a step of the orders list is taken back, by who did it, for five minutes, while
 // nothing else happened to the order. The order returns as it was, its history says what happened, and its captain is told.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

@@ -1,5 +1,5 @@
-// What hangs on an order when the console takes a step of the orders list or takes it back (20261230035000_order_batches.sql,
-// 20261230035200_order_undo.sql): the captain's reward, the supervisor's reminders, the customer's news, a parcel.
+// What hangs on an order when the console takes a step of the orders list or takes it back (20261231035000_order_batches.sql,
+// 20261231035200_order_undo.sql): the captain's reward, the supervisor's reminders, the customer's news, a parcel.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');

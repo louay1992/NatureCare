@@ -1,4 +1,4 @@
-// The console and the captain on one follow-up at the same moment (20261230033000_followup_result.sql), in real transactions.
+// The console and the captain on one follow-up at the same moment (20261231033000_followup_result.sql), in real transactions.
 // PGlite has one connection, so these cases live here: bash scripts/ci/postgres-17.sh followup_result node tests/followup-result-concurrency.cjs
 // The captain's own functions and the minute job lock the follow-up first and then write a notice that names the order; the
 // console's result locks the order first. Neither may ever stop the other (deadlock), whichever came first.

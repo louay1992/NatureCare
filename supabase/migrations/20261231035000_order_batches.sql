@@ -14,10 +14,10 @@
 --    refused order leaves no trace and never stops the others. The triggers that wait for the commit (stock holds,
 --    availability, revisions) run inside it, so their refusal is that order's too.
 -- 4. console_order_steps keeps the answer under the account and the request id it sent: the same call again reads it and
---    does nothing. console_order_photos keeps each order as it was before, for «تراجع» (20261230035200): the way back is
+--    does nothing. console_order_photos keeps each order as it was before, for «تراجع» (20261231035200): the way back is
 --    decided here, when it is known what the step did. Both are private and emptied after two days.
 -- 5. The administration's postponement is a line of the order's history with the status the order has, as its calls are
---    (20261230033000), and no step of the order: console_only_step knows these lines. The seller's own list of steps leaves
+--    (20261231033000), and no step of the order: console_only_step knows these lines. The seller's own list of steps leaves
 --    them out (she is told by a notice), and so does the clock of the captain's reward (incentive_classify): a line
 --    «assigned» read as a new assignment, and a late order became one on time.
 -- 6. Three indexes by order, for what a step reads of each order. Without them a step reads the whole tables, once per order.
@@ -408,7 +408,7 @@ begin
         photo := naturecare_private.order_step_photo(o);
         f := naturecare_private.postpone_order(o, p_reason, case when p_reason = 'other' then coalesce(said, 'تأجيل من الإدارة') else said end, null,
           p_deliver_from, p_deliver_to, remind, p_confirmed, null, null);
-        -- With what the last attempt found, as for a call (20261230033000): this is no new attempt.
+        -- With what the last attempt found, as for a call (20261231033000): this is no new attempt.
         insert into public.order_events(order_id, status, attempt_result, note) values (o.id, o.status, o.attempt_result,
           'أجّلت الإدارة التوصيل إلى ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || coalesce(' · ' || f.note, ''));
         perform public.notify('captain', o.captain_id, 'order', 'info', 'أجّلت الإدارة الطلب #' || o.order_no,

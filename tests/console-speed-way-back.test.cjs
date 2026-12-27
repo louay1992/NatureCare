@@ -7,7 +7,7 @@ const path=require('node:path');
 const {bootstrap}=require('./database-fixture.cjs');
 
 const dir=path.join(__dirname,'../supabase/migrations'),read=file=>fs.readFileSync(path.join(dir,file),'utf8');
-const FILES=['20261230035000_order_batches.sql','20261230035200_order_undo.sql','20261230035400_order_captains.sql','20261230035600_product_prices.sql','20261230035800_list_sorts.sql'];
+const FILES=['20261231035000_order_batches.sql','20261231035200_order_undo.sql','20261231035400_order_captains.sql','20261231035600_product_prices.sql','20261231035800_list_sorts.sql'];
 const PICTURE=`select 'function' kind,p.oid::regprocedure::text name,pg_get_functiondef(p.oid)||coalesce(p.proacl::text,'') body from pg_proc p where p.pronamespace in ('public'::regnamespace,'naturecare_private'::regnamespace) and p.prokind='f'
  union all select 'table',c.oid::regclass::text,concat_ws(' ',c.relkind,c.relrowsecurity,c.relacl) from pg_class c where c.relnamespace in ('public'::regnamespace,'naturecare_private'::regnamespace) and c.relkind in ('r','v','m')
  union all select 'index',indexrelid::regclass::text,pg_get_indexdef(indexrelid) from pg_index where indrelid in (select oid from pg_class where relnamespace in ('public'::regnamespace,'naturecare_private'::regnamespace))
@@ -22,13 +22,13 @@ const turned=file=>read(file).match(block).reverse().map(b=>{
  assert.notEqual(t,b);return t;}).join('\n');
 const made=(file,name)=>read(file).match(new RegExp('create (?:or replace )?function '+name.replaceAll('.','\\.')+'\\([\\s\\S]*?\\n(?:end )?\\$\\$;'))[0].replace(/^create (?:or replace )?/,'create or replace ');
 const back={
- '20261230035800_list_sorts.sql':file=>{const text=read(file),patch=text.match(block)[0],t=patch.replace('x(target, old, new, n)','x(target, new, old, n)');assert.notEqual(t,patch);
+ '20261231035800_list_sorts.sql':file=>{const text=read(file),patch=text.match(block)[0],t=patch.replace('x(target, old, new, n)','x(target, new, old, n)');assert.notEqual(t,patch);
   return text.match(/-- To go back: (drop function [\s\S]*?;)/)[1].replace(/^--/gm,'')+t+text.match(/drop function naturecare_private\.list_column[^;]*;/)[0];},
- '20261230035600_product_prices.sql':file=>turned(file)+drops(file),
- '20261230035400_order_captains.sql':drops,
- '20261230035200_order_undo.sql':file=>made(FILES[0],'naturecare_private.console_only_step')+turned(file)+drops(file),
+ '20261231035600_product_prices.sql':file=>turned(file)+drops(file),
+ '20261231035400_order_captains.sql':drops,
+ '20261231035200_order_undo.sql':file=>made(FILES[0],'naturecare_private.console_only_step')+turned(file)+drops(file),
  // captain_postpone_order: the definition of the first file the note names, then the blocks of the others that patch it.
- '20261230035000_order_batches.sql':file=>{
+ '20261231035000_order_batches.sql':file=>{
   const [first,...later]=note(file).match(/\b\d{14}\b/g).map(n=>fs.readdirSync(dir).find(f=>f.startsWith(n)));
   const his=later.map(f=>read(f).match(block).join('\n').replace(/^.*'public\.captain_set_call_reminder.*\n/m,'')).join('\n');
   return made(first,'public.captain_postpone_order')+his+turned(file)+drops(file);},
