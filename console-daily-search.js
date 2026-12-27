@@ -11,11 +11,11 @@ const labels={
 };
 // Always in this order, from the first drawing on: what the page has at once comes first, and what is still on its way never
 // opens a place above it.
-const GROUPS=['اختصارات البحث','الأقسام','إجراءات سريعة','الطلبات','المنتجات','الحسابات','الفرق','السجلات المالية'];
+const GROUPS=['اختصارات البحث','الأقسام','إجراءات متاحة الآن','إجراءات سريعة','فلاتر جاهزة','الطلبات','المنتجات','الحسابات','الفرق','السجلات المالية'];
 const scope={person:'staff',order:'orders','order-all':'orders',team:'teams','team-row':'teams',statement:'financial-statements',product:'catalogue','filtered-orders':'orders'};
 // Whoever makes these rows asked already whether the account may use them.
 const UNSCOPED=new Set(['command','filter','step']);
-export function groupSearch(local,remote,canRead,quick){
+export function groupSearch(local,remote,canRead,quick,first){
  const groups=new Map(),seen=new Set();
  const all=[...(quick?[{...quick,type:'filtered-orders',id:'quick',icon:'faders'}]:[]),...remote,...local];
  for(const item of all){
@@ -27,7 +27,8 @@ export function groupSearch(local,remote,canRead,quick){
   if(!groups.has(label))groups.set(label,[]);
   groups.get(label).push(item);
  }
- return [...groups].sort(([a],[b])=>GROUPS.indexOf(a)-GROUPS.indexOf(b));
+ const at=label=>label===labels[first]?-1:GROUPS.indexOf(label);
+ return [...groups].sort(([a],[b])=>at(a)-at(b));
 }
 // Other names a section goes by, beside its own.
 const ALSO={

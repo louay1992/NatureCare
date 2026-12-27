@@ -3214,7 +3214,7 @@ function renderSearch(){
  // Before a word is typed the first steps of what is open or ticked stand on top. Then a section comes before them, so that
  // Enter after «طلب» goes to the orders and changes none.
  const local=[...(bare?steps.slice(0,4):[]),...sections,...(bare?[]:steps),...commands,...near.filter(r=>r.type!=='order'),...orderResults(shown,held.length>shown.length)];
- const groups=groupSearch(local,rankNumber(settled(found,searchQuery,searchDrawn),searchQuery),canRead,asks);
+ const groups=groupSearch(local,rankNumber(settled(found,searchQuery,searchDrawn),searchQuery),canRead,asks,bare?'step':'');
  const box=$('search-results'),at=box.contains(document.activeElement)?document.activeElement:null,active=at&&(at.dataset.value||at.closest('.search-row')?.querySelector('button').dataset.value),call=at?.matches('a');
  // Nothing is «not found» before the server has answered, nor when it could not.
  box.innerHTML=searchMarkup(groups,icon,searchQuery)||(searchWaits?'':searchServer?.incomplete?readError('تعذّر إكمال البحث. يمكن إعادة المحاولة.','search-retry'):empty('لا نتائج مطابقة','يمكن البحث برقم الطلب أو الموبايل أو اسم الفريق أو القسم.'));
