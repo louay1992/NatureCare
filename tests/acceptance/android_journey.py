@@ -896,6 +896,8 @@ def _():
     shot("07c-checkout-place-keyboard")
     tap("مراجعة السعر وأجرة التوصيل")
     find("المطلوب من الزبون", timeout=30)
+    # The address is gone. A hidden catalogue search must not inherit its IME.
+    wait_keyboard_hidden()
     shot("08-review")
     return {"product_keyboard": room, "checkout_keyboard": {"customer": customer_room, "place": place_room},
             "customer_phone": phone_evidence}
@@ -917,9 +919,12 @@ def _():
         sh("svc data enable")
     assert sent_offline == 0, "the emulator must be offline when the order is queued"
     find("استلم النظام طلبك", timeout=65)
+    wait_keyboard_hidden()
     shot("10-order-sent")
     scroll_to("فتح تفاصيل الطلب")
+    assert not under_keyboard(find("فتح تفاصيل الطلب", exact=True)), "the keyboard covers the receipt action"
     tap("فتح تفاصيل الطلب", exact=True)
+    wait_gone("فتح تفاصيل الطلب")
     total = int(psql("select count(*) from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner))
     assert total == 1, "exactly one order, found %d" % total
     state["order"] = psql("select o.id from orders o join marketer_memberships m on m.id=o.membership_id where m.auth_user_id='%s'" % owner)

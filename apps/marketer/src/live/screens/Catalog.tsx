@@ -188,6 +188,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const visitKey = visit ? `products:${visit}` : undefined;
   const [focusCount, setFocusCount] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
+  const parkedSearch = Platform.OS === "android" && !here;
+  if (parkedSearch && searchFocused) setSearchFocused(false);
   const [applied, setApplied] = useState(0);
   // Grid ↔ list keeps her place: the first product on screen stays the first one after the change of columns
   // (createListPlace); the same report tells the animated icons what is on screen.
@@ -226,9 +228,13 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         <View style={[styles.searchBox, searchFocused && styles.searchFocused]}>
           <BrandIcon name="search" classic={{ draw: () => <Search size={20} color={color.inkSoft} /> }} size={20} color={color.inkSoft}
             focus={focusCount} visit={visitKey} />
-          <TextInput accessibilityLabel="بحث" placeholder={pricing ? "ابحثي عن منتج" : "اسم المنتج أو حاجتك وميزانيتك"} value={query} onChangeText={setQuery} returnKeyType="search"
-            onFocus={() => { setSearchFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setSearchFocused(false)}
-            placeholderTextColor={color.inkFaint} style={styles.searchInput} maxLength={140} />
+          {/* The parked catalogue retains its viewport for FlashList. Android can otherwise
+              move the IME to this invisible search when a checkout field unmounts. Keep
+              the query in state and the same slot, without a native editor behind the sheet. */}
+          {parkedSearch ? <View style={styles.parkedSearch} /> :
+            <TextInput accessibilityLabel="بحث" placeholder={pricing ? "ابحثي عن منتج" : "اسم المنتج أو حاجتك وميزانيتك"} value={query} onChangeText={setQuery} returnKeyType="search"
+              onFocus={() => { setSearchFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setSearchFocused(false)}
+              placeholderTextColor={color.inkFaint} style={styles.searchInput} maxLength={140} />}
           <SearchClear query={query} clear={() => setQuery("")} />
         </View>
         <IconButton icon={SlidersHorizontal} label={active ? `الفلاتر والترتيب، ${active} مفعّلة` : "الفلاتر والترتيب"}
@@ -342,6 +348,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // Focus: the edge thickens inward (padding gives back the extra point), so nothing in the row moves.
   searchFocused: { borderColor: color.brand, boxShadow: `inset 0 0 0 1px ${color.brand}` },
   // 16 on the web: Safari on iPhone zooms the page into a smaller field on focus and leaves it zoomed.
+  parkedSearch: { minWidth: 0, minHeight: touch, flex: 1 },
   searchInput: { minWidth: 0, minHeight: touch, flex: 1, fontSize: inputFontSize(15), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl",
     paddingHorizontal: space.xs, outlineWidth: 0, outlineStyle: "solid" },
   resultsBar: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xs, minHeight: 32 },
