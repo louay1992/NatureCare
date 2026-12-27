@@ -18,11 +18,17 @@
 --   * Left out: the pieces per order and the points (not prices), and an option of a product, whose price is its product's.
 --     A box and its sachets are two products with two prices, as in their own files.
 --
+-- Locks: after the catalogue's own two, the products and their options, all before the first write (product_prices_lock). An
+-- order of the office that is edited takes each product of its lines as they come and not the catalogue's lock, so no order
+-- of ours is safe with it: whoever waits a fifth of a second here lets go of every product and starts again, and neither is
+-- stopped by a deadlock.
+--
 -- To go back: run the two blocks at the end with the values of «old» and «new» exchanged, then
 --   delete from naturecare_private.console_rpc_access where rpc = 'admin_product_prices_save';
 --   drop function public.admin_product_prices_save(jsonb, uuid, boolean), naturecare_private.product_prices(public.products),
 --     naturecare_private.product_amounts_ok(numeric, numeric, numeric, numeric),
---     naturecare_private.product_automatic_price(numeric), naturecare_private.check_product_shown(uuid);
+--     naturecare_private.product_automatic_price(numeric), naturecare_private.check_product_shown(uuid),
+--     naturecare_private.product_prices_lock(uuid[]);
 --   drop table naturecare_private.console_price_saves;
 -- The prices stay as they were saved.
 
@@ -67,6 +73,25 @@ create function naturecare_private.product_prices(p public.products) returns jso
     'fx', not p.manual_prices and p.price_usd is not null, 'profit_cap', p.marketer_profit_cap)
 $$;
 
+-- Takes the products and their options for a new price, all of them or none: an order may go on reading them.
+create function naturecare_private.product_prices_lock(p_products uuid[]) returns void
+language plpgsql security definer set search_path = '' as $$
+declare patience text := current_setting('lock_timeout'); give_up timestamptz := clock_timestamp() + interval '5 seconds';
+begin
+  loop
+    begin
+      perform set_config('lock_timeout', '200ms', true);
+      perform 1 from public.products where id = any(p_products) or family_id = any(p_products) order by id for no key update;
+      perform set_config('lock_timeout', patience, true);
+      return;
+    exception when lock_not_available or deadlock_detected then
+      if clock_timestamp() > give_up then
+        raise sqlstate 'PT409' using message = 'أحد هذه المنتجات في طلب قيد التعديل الآن؛ إعادة المحاولة بعد لحظات'; end if;
+    end;
+    perform pg_sleep(0.02 + 0.03 * random());
+  end loop;
+end $$;
+
 create function public.admin_product_prices_save(p_items jsonb, p_request uuid default null, p_preview boolean default true) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare me uuid := public.current_business_auth_id(); names constant text[] := array['price', 'price_usd', 'cost', 'cost_usd', 'fx', 'profit_cap'];
@@ -102,11 +127,12 @@ begin
   -- The order every writer of the catalogue takes them in.
   perform pg_advisory_xact_lock(61371, 1);
   perform pg_advisory_xact_lock(61372, 1);
+  perform naturecare_private.product_prices_lock(array(select (x ->> 'id')::uuid from jsonb_array_elements(p_items) x));
 
   for r in select x.n, (x.item ->> 'id')::uuid id, x.item -> 'set' typed, x.item -> 'was' was
       from jsonb_array_elements(p_items) with ordinality x(item, n) order by (x.item ->> 'id')::uuid loop
     state := 'refused'; why := null; main := null; changes := '[]'; q := null; offer_before := null; offer_after := null; stopped := 0; before := null;
-    select * into p from public.products where id = r.id for update;
+    select * into p from public.products where id = r.id;
     if p.id is null then why := 'المنتج غير موجود';
     elsif p.family_id is not null then why := 'السعر واحد لكل خيارات المنتج؛ يُعدَّل من المنتج الأساسي'; main := p.family_id;
     else
@@ -169,7 +195,8 @@ begin
 end $$;
 
 revoke all on function naturecare_private.product_amounts_ok(numeric, numeric, numeric, numeric), naturecare_private.product_automatic_price(numeric),
-  naturecare_private.check_product_shown(uuid), naturecare_private.product_prices(public.products) from public, anon, authenticated;
+  naturecare_private.check_product_shown(uuid), naturecare_private.product_prices(public.products),
+  naturecare_private.product_prices_lock(uuid[]) from public, anon, authenticated;
 revoke all on function public.admin_product_prices_save(jsonb, uuid, boolean) from public, anon;
 grant execute on function public.admin_product_prices_save(jsonb, uuid, boolean) to authenticated;
 insert into naturecare_private.console_rpc_access(rpc, section, write_required) values ('admin_product_prices_save', 'catalogue', true);
