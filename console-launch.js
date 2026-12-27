@@ -1,3 +1,4 @@
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E,number as N,money as M} from './console-model.js';
 import {reviewCatalogue,marginPlan,transfers,normalize} from './catalogue-planning.js';
 import {decodeCover,paintCover} from './catalogue-cover.js';
@@ -71,7 +72,7 @@ function batch(box,x,s,index,save){
   submit.disabled=true;
   const lot=f.lot.value.trim(),old=l||s.lots.find(b=>b.product_id===x.p.id&&b.warehouse_id===f.warehouse.value&&b.qty===0&&b.lot===lot);
   try{await save({p_product:x.p.id,p_warehouse:f.warehouse.value,p_lot:lot,p_expires:f.expires.value,p_qty:+f.qty.value,p_version:old?.changed_at??null});}
-  catch(err){form.querySelector('[role=status]').textContent=err.message;submit.disabled=false;}
+  catch(err){form.querySelector('[role=status]').textContent=arabicError(err);submit.disabled=false;}
  };
  f.expires.focus();
 }

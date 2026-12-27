@@ -7,6 +7,7 @@ import {blankInvest, investPage, INVEST_TABS} from './console-invest-views.js';
 import * as sheets from './console-invest-sheets.js';
 import {damascusTime} from './console-sales-programme.js';
 import {investTermsController} from './console-invest-product.js';
+import {arabicError, rawText} from './console-errors.js';
 
 export {blankInvest, investPage};
 export const INVEST_ROUTES = ['investments'];
@@ -38,10 +39,10 @@ export function investController(ctx) {
   async function call(name, args = {}) {
     const r = await backend.client.rpc(name, args);
     if (!r.error) return r.data;
-    const code = String(r.error.code || ''), raw = r.error.message || '', missing = ['PGRST202', '42883'].includes(code) || /could not find the function/i.test(raw);
+    const code = String(r.error.code || ''), raw = rawText(r.error), missing = ['PGRST202', '42883'].includes(code) || /could not find the function/i.test(raw);
     // A refusal by the server always carries an SQLSTATE; an error without one never reached a decision.
     const unknown = !missing && (!code || /failed to fetch|networkerror|load failed|timed? ?out|abort/i.test(raw));
-    const e = Error(missing ? 'قسم الاستثمار غير مثبّت على هذا الخادم بعد.' : unknown ? OFFLINE : raw || 'تعذّر تنفيذ العملية.');
+    const e = Error(missing ? 'قسم الاستثمار غير مثبّت على هذا الخادم بعد.' : unknown ? OFFLINE : arabicError(r.error, 'تعذّر تنفيذ العملية. حدّث القسم وأعد المحاولة.'));
     e.code = code; e.missing = missing; e.stale = code === 'NC409'; e.unknown = unknown;
     throw e;
   }
@@ -207,7 +208,7 @@ export function investController(ctx) {
       if (!await ctx.verifyAccess()) throw Error('انتهت الجلسة. سجّل الدخول ثم أعد الرفع.');
       const path = `channel/shamcash-qr-${Date.now()}.${QR_TYPES[file.type]}`;
       const r = await backend.client.storage.from('invest-deposit-proofs').upload(path, file, {contentType: file.type, upsert: false});
-      if (r.error) throw Error('تعذّر رفع الصورة: ' + (r.error.message || 'أعد المحاولة.'));
+      if (r.error) throw Error('تعذّر رفع الصورة: ' + arabicError(r.error, 'أعد المحاولة.'));
       if (session !== ctx.session()) return;
       qrDraft(path);
       st.qr = {path, url: await signedUrl(path).catch(() => '')};
@@ -231,7 +232,7 @@ export function investController(ctx) {
   // The message is brought into view: in a long form it sits far below the field that was just edited.
   const showError = (form, message) => {
     const p = form.querySelector('[data-inv-error]');
-    if (!p) return void (message && ctx.notify(message));
+    if (!p) return void (message && ctx.notify(message, {kind: 'error'}));
     p.textContent = message;
     if (message) { p.scrollIntoView({block: 'center'}); p.focus({preventScroll: true}); }
   };
@@ -257,7 +258,7 @@ export function investController(ctx) {
     if (submit) submit.innerHTML = '<svg class="icon inv-wait" aria-hidden="true"><use href="/console-assets/icons.svg#leaf"></use></svg><span>جارٍ التنفيذ…</span>';
     const restore = () => { ctx.setBusy(false); if (!form.isConnected) return; form.removeAttribute('aria-busy'); controls.forEach(c => { c.disabled = false; }); if (submit) submit.innerHTML = label; };
     try { if (!await ctx.verifyAccess()) { restore(); delete form.dataset.held; return null; } }
-    catch (e) { restore(); delete form.dataset.held; showError(form, e.message || 'تعذّر التحقق من صلاحية الدخول. أعد المحاولة.'); return null; }
+    catch (e) { restore(); delete form.dataset.held; showError(form, arabicError(e,'تعذّر التحقق من صلاحية الدخول. أعد المحاولة.')); return null; }
     try { const out = await job(); ctx.setBusy(false); return {out}; }
     catch (e) {
       restore();
@@ -347,7 +348,7 @@ export function investController(ctx) {
       out.innerHTML = '<a class="button text" target="_blank" rel="noopener noreferrer">فتح المرفق الآن</a><small>رابط خاص صالح لدقيقة واحدة.</small>';
       out.querySelector('a').href = href;
       setTimeout(() => { if (out.isConnected && mine === sheetRead) out.textContent = 'انتهت صلاحية الرابط. اطلبه من جديد.'; }, 55000);
-    } catch (e) { if (out.isConnected) out.textContent = e.message || 'تعذّر تجهيز رابط الإثبات.'; }
+    } catch (e) { if (out.isConnected) out.textContent = arabicError(e,'تعذّر تجهيز رابط الإثبات.'); }
   }
   async function decideShamcash(form) {
     const d = open?.row, kind = form.dataset.kind; if (!d) return;
@@ -502,7 +503,7 @@ export function investController(ctx) {
     const data = {title: f.title.value.trim(), note: f.note.value.trim() || null, status: f.status.value, items};
     const r = await run(form, () => call('invest_admin_basket_save', {p_id: open.id, p_revision: b?.revision ?? 0, p_data: data}), false);
     if (!r) return;
-    if (r.error) { if (r.error.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّرت السلة على الخادم منذ فتحتها. حُدّثت القائمة: افتحها من جديد.'); return loadList('baskets'); } return showError(form, r.error.message); }
+    if (r.error) { if (r.error.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّرت السلة على الخادم منذ فتحتها. حُدّثت القائمة: افتحها من جديد.', {kind: 'info'}); return loadList('baskets'); } return showError(form, r.error.message); }
     return finish('حُفظت السلة على الخادم.', 'baskets', open.id);
   }
 
@@ -517,7 +518,7 @@ export function investController(ctx) {
     const key = 'attribution:' + x.order_item_id, r = answered(key, await run(form, () => call('invest_admin_sale_attribution', {...payload, p_request: intent(key, payload)})));
     if (!r) return;
     // The row came from the list: when the server says it moved on, the list is read again and the sheet closes on it.
-    if (r.error?.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّر هذا البند على الخادم منذ فتحته. حُدّثت القائمة: افتحه من جديد ثم قرّر.'); return loadList('sales'); }
+    if (r.error?.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّر هذا البند على الخادم منذ فتحته. حُدّثت القائمة: افتحه من جديد ثم قرّر.', {kind: 'info'}); return loadList('sales'); }
     if (r.error) return showError(form, r.error.message);
     return finish('حُفظ إصدار جديد لنسبة البيع.', 'sales', x.order_item_id);
   }

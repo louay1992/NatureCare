@@ -2,6 +2,7 @@ import { escapeHTML as E } from "./console-model.js";
 import { dropZone } from "./console-ui.js";
 import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
+import { arabicFailure } from "./console-errors.js";
 
 // In-app logos and launcher icons per app, changed without an app release (supabase/migrations/
 // 20261130000600_app_branding.sql and 20261130000700_app_launcher_icons.sql). An entry with a start or end time is
@@ -182,7 +183,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
       }
       const row = { id: selected.id, app: selected.app || app, name, image_url: image || null, launcher_icon: launcherIcon, starts_at: starts, ends_at: ends, published: fields.has("published") };
       const { error: writeError } = await backend.client.from(table).upsert(row, { onConflict: "id" });
-      if (writeError) throw Error("تعذّر حفظ الشعار. تحققي من الرابط والتواريخ وحاولي مجدداً.");
+      if (writeError) throw arabicFailure(writeError, "تعذّر حفظ الشعار. تحقق من الرابط والتواريخ ثم أعد المحاولة.");
       if (!current()) return;
       const saved = { created_at: selected.created_at || new Date().toISOString(), ...row };
       logos = [...logos.filter((logo) => logo.id !== row.id), saved];

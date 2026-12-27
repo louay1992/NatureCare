@@ -1,3 +1,4 @@
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E,date,number as N} from './console-model.js';
 const states={new:'جديد',reviewing:'قيد المراجعة',fixing:'قيد الإصلاح',resolved:'تم الإصلاح'};
 const apps={marketer:'المسوّقة',captain:'الكابتن',console:'الإدارة',owner:'المالك',staff:'دخول الموظفات',diagnostics:'مركز الأخطاء',server:'الخادم'};
@@ -79,7 +80,7 @@ export function diagnosticsController({model:m,rpc,render,active,isOwner,verifyO
   }catch(error){
    if(!current())return;
    clearReports();
-   m.error=error.message||'تعذّر تحميل التقارير.';
+   m.error=arabicError(error,'تعذّر تحميل التقارير.');
   }finally{
    if(seq===m.sequence){
     m.loading=false;
@@ -117,7 +118,7 @@ export function diagnosticsController({model:m,rpc,render,active,isOwner,verifyO
    repaint();
   }catch(error){
    if(seq!==m.sequence||!active())return;
-   m.error=error.message;
+   m.error=arabicError(error);
    repaint();
   }
  }
@@ -133,6 +134,6 @@ export function diagnosticsController({model:m,rpc,render,active,isOwner,verifyO
  });
  document.addEventListener('change',e=>{const key=e.target.dataset.diagnosticFilter;if(!key||!active())return;m.filters[key]=e.target.value;m.offset=0;void load();});
  document.addEventListener('input',e=>{if(!e.target.hasAttribute?.('data-diagnostic-search')||!active())return;m.filters.search=e.target.value;m.offset=0;clearTimeout(filterTimer);filterTimer=setTimeout(()=>void load(),300);});
- document.addEventListener('submit',async e=>{if(!e.target.hasAttribute?.('data-diagnostic-status')||!active())return;e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;const data=new FormData(e.target);try{await rpc('diagnostics_update',{p_issue:m.selected,p_state:data.get('state'),p_fixed_build:data.get('fixed_build')?Number(data.get('fixed_build')):null});await open(m.selected);await load();}catch(error){m.error=error.message;repaint();}});
+ document.addEventListener('submit',async e=>{if(!e.target.hasAttribute?.('data-diagnostic-status')||!active())return;e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;const data=new FormData(e.target);try{await rpc('diagnostics_update',{p_issue:m.selected,p_state:data.get('state'),p_fixed_build:data.get('fixed_build')?Number(data.get('fixed_build')):null});await open(m.selected);await load();}catch(error){m.error=arabicError(error);repaint();}});
  return {load,start(){clearInterval(poll);poll=setInterval(()=>{if(active()&&!m.verificationRequired&&!document.hidden&&!document.querySelector('[data-diagnostic-status] :focus'))void load();},60000);poll.unref?.();},reset(){clearInterval(poll);clearTimeout(filterTimer);Object.assign(m,blankDiagnostics(),{sequence:m.sequence+1});}};
 }

@@ -1,12 +1,13 @@
 // Every server call the club centre makes, in one place, so RPC names and parameters can be adjusted at integration
 // without touching the screens. Writes carry an operation id (crypto.randomUUID()) that the caller keeps across retries,
 // so a retried issue, adjustment or voucher action is applied once.
+import { rawText } from "./console-errors.js";
 const list = (value) => (Array.isArray(value) ? value : []);
 const count = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
 // PostgREST answers this way when a function is not deployed yet; the centre then explains instead of failing silently.
 export const missingFunction = (error) =>
-  /could not find the function|schema cache|does not exist|PGRST202|404/i.test(String(error?.message ?? error ?? ""));
+  /could not find the function|schema cache|does not exist|PGRST202|404/i.test(rawText(error));
 
 export function clubApi(backend) {
   const rpc = (name, args) => backend.rpc(name, args);
@@ -21,7 +22,7 @@ export function clubApi(backend) {
     read: (table) => backend.read(table),
     async upsert(table, row) {
       const response = await backend.client.from(table).upsert(row, { onConflict: "id" });
-      if (response?.error) throw Error(response.error.message || "تعذّر حفظ السجل.");
+      if (response?.error) throw arabicFailure(response.error, "تعذّر حفظ السجل. أعد المحاولة.");
       return row;
     },
     decideVoucher: (id,accept,note) => rpc("admin_marketer_reward_decision", {p_claim:id,p_accept:accept,p_note:note}),

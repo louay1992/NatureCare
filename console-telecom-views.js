@@ -1,3 +1,4 @@
+import {arabicError} from './console-errors.js';
 import {autoPrice,priceRule,previewPrice} from './console-telecom-pricing.js';
 export {previewPrice};
 // Presentation-only. The masked number is the only phone data allowed in a row or workbook.
@@ -205,7 +206,7 @@ function pricingPreview(fields,r){
   return '<b>معاينة بالليرة السورية</b><div class="tc-prices">'+
    '<small>الكمية</small><small>الكلفة</small><small>سعر البيع</small><small>الفرق</small>'+
    rows.map(v=>'<span>'+number(v.quantity)+(verified(r)?'<small>شحن '+number(v.amount)+'</small>':'')+'</span><span>'+number(v.cost)+'</span><strong>'+number(v.price)+'</strong><span>'+number(v.profit)+'</span>').join('')+'</div>';
- }catch(e){return '<span class="tc-failed">'+E(e.message)+'</span>';}
+ }catch(e){return '<span class="tc-failed">'+E(arabicError(e))+'</span>';}
 }
 export function results(d,t,b,offset,limit){
  if(b&&!['orders','entries'].includes(t))return '';

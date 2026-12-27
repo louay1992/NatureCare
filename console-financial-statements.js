@@ -1,3 +1,4 @@
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E, number as N} from './console-model.js';
 import {button, empty, icon, panelHead} from './console-views.js';
 
@@ -273,7 +274,7 @@ export function financialStatementsController({backend}) {
    }
   } catch (error) {
    printWindow?.close();
-   if (request === exportRequest) model.exportError = error.message || 'تعذّر التصدير. أعد المحاولة.';
+   if (request === exportRequest) model.exportError = arabicError(error,'تعذّر التصدير. أعد المحاولة.');
   } finally {
    if (request === exportRequest) {
     pendingPrintWindow = null;
@@ -327,7 +328,7 @@ export function financialStatementsController({backend}) {
    if (!Array.isArray(people?.rows)) throw Error('تعذّر قراءة قائمة المستخدمين.');
    if (request === peopleRequest) model.people = people;
   } catch (error) {
-   if (request === peopleRequest) model.peopleError = error.message || 'تعذّر تحميل قائمة المستخدمين.';
+   if (request === peopleRequest) model.peopleError = arabicError(error,'تعذّر تحميل قائمة المستخدمين.');
   } finally {
    if (request === peopleRequest) {
     model.peopleBusy = false;
@@ -361,7 +362,7 @@ export function financialStatementsController({backend}) {
    model.summaries = statement.summaries;
    model.kinds = statement.kinds;
   } catch (error) {
-   if (request === statementRequest) model.statementError = error.message || 'تعذّر تحميل كشف الحساب.';
+   if (request === statementRequest) model.statementError = arabicError(error,'تعذّر تحميل كشف الحساب.');
   } finally {
    if (request === statementRequest) {
     model.statementBusy = false;

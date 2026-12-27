@@ -1,3 +1,4 @@
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E,money,date,number} from './console-model.js';
 import {button,icon} from './console-views.js';
 
@@ -118,7 +119,7 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
    if(error){d.querySelector('#or-error').textContent=error;if(selection().length)d.querySelector('#or-reason')?.focus();return;}
    busy='review';sync();
    try{preview=await backend.orderReturnPreview(order.id,selection());direction=1;step='review';}
-   catch(e){error=e.message||'تعذّر حساب أثر المرتجع.';}
+   catch(e){error=arabicError(e,'تعذّر حساب أثر المرتجع.');}
    finally{busy='';paint(step==='review'?'heading':null);}
   };
   const send=async()=>{
@@ -130,7 +131,7 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
     if(!r?.id)throw Error('لم يصل إيصال مؤكد؛ تحقّق من المحاولة نفسها.');
     forget();receipt=r;direction=1;step='success';
    }catch(e){
-    error=e.message||'تعذّر التحقق من النتيجة. أعد المحاولة نفسها.';
+    error=arabicError(e,'تعذّر التحقق من النتيجة. أعد المحاولة نفسها.');
     if(e.definite){forget();step='select';direction=-1;preview=undefined;try{const next=await backend.orderReturnContext(order.id);if(next&&Array.isArray(next.items))ctx=next;for(const i of items())quantities[i.item_id]=clamp(i.item_id,quantities[i.item_id]);}catch{/* the refusal stays visible */}}
    }finally{busy='';paint(step==='success'?'[data-action="or-done"]':null);}
   };

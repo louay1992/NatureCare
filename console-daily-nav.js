@@ -128,7 +128,7 @@ export function setupRail(key, notify, icon) {
     }
     for (const row of [prefs, next]) layouts[row.profile] = { pins: row.pins, start: row.start }
     if (!store(prefsKey(key), { ...next, layouts })) {
-      notify('تعذّر حفظ اختياراتك على هذا الجهاز. راجع إعدادات التخزين وحاول مجدداً.')
+      notify('تعذّر حفظ اختياراتك على هذا الجهاز. راجع إعدادات التخزين وأعد المحاولة.',{kind:'error'})
       return false
     }
     saved = { ...next, layouts }
@@ -207,7 +207,7 @@ export function setupRail(key, notify, icon) {
     const row = slot.querySelectorAll('.wk-pin')[to]
     const button = row.querySelector(to < from ? '[data-wk-up]' : '[data-wk-down]')
     ;(button.disabled ? row.querySelector('button:enabled') : button).focus()
-    notify(`${title(id)} في الموضع ${to + 1} من ${draft.pins.length}. احفظ لاعتماد الترتيب.`)
+    notify(`${title(id)} في الموضع ${to + 1} من ${draft.pins.length}. احفظ لاعتماد الترتيب.`,{kind:'info'})
   }
   slot.addEventListener('pointerdown', event => {
     const grip = event.target.closest('.wk-grip')
@@ -280,7 +280,7 @@ export function setupRail(key, notify, icon) {
   pin.addEventListener('click', () => {
     if (draft || !allowed.has(active) || active === 'home') return
     const has = prefs.pins.includes(active)
-    if (!has && prefs.pins.length >= 5) return notify('ثبّتّ خمسة أقسام. ألغِ تثبيت أحدها أولاً.')
+    if (!has && prefs.pins.length >= 5) return notify('ثبّتّ خمسة أقسام. ألغِ تثبيت أحدها أولاً.',{kind:'info'})
     const pins = has ? prefs.pins.filter(id => id !== active) : [...prefs.pins, active]
     if (!save({ ...prefs, pins })) return
     recentMode = false

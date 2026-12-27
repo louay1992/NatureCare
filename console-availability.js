@@ -5,6 +5,7 @@
 // for the server, which checks the revision (a newer decision → «حُفظ قرار أحدث…» with a reload).
 // Phones: a full-screen sheet rising from the bottom; desktop: a panel beside the catalogue list.
 // The sheet repaints by slot, so a choice never replays the motion of the parts it did not change.
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge} from './console-views.js';
 
@@ -268,7 +269,7 @@ export function availabilityController(host){
    const info=await backend.productAvailability(id);
    if(session!==host.session()||m?.id!==id)return;
    m.info=info;m.draft=draftOf(info.decision);
-  }catch(e){if(m?.id===id)m.loadError=e.message||'تعذّر الاتصال.';}
+  }catch(e){if(m?.id===id)m.loadError=arabicError(e,'تعذّر الاتصال.');}
   if(!live())return;sheet.innerHTML=availabilitySheet(m,ctx());
   // A decision already «نفد المخزون» shows its warehouses straight away.
   if(m.info&&m.draft.mode==='manual'&&m.draft.state==='out')void scan();
@@ -333,7 +334,7 @@ export function availabilityController(host){
    paint('now','choose','suggest','editor','preview','demand','history');
   }catch(e){
    if(m?.id!==id)return;
-   if(/قرار أحدث/.test(e.message||''))m.conflict=true;else m.error=e.message||'تعذّر حفظ القرار.';
+   if(/قرار أحدث/.test(e.message||''))m.conflict=true;else m.error=arabicError(e,'تعذّر حفظ القرار.');
   }finally{host.setBusy(false);if(m?.id===id){m.saving=false;paint('footer');}}
  }
  // Inputs inside the sheet: every change updates the draft and only the slots it affects.
@@ -419,7 +420,7 @@ export function inquiriesController(host){
  async function load(shared){
   const q=iq(),r=++read;q.loading=true;q.error='';
   try{const list=await (shared??backend.availabilityInquiries('open'));if(r!==read)return;q.list=list;state.data.inquiriesOpen=list.length;}
-  catch(e){if(r===read)q.error=e.message||'تعذّر التحميل.';}
+  catch(e){if(r===read)q.error=arabicError(e,'تعذّر التحميل.');}
   finally{if(r===read){q.loading=false;host.render();host.homeChanged();}}
  }
  function event(t){
@@ -439,7 +440,7 @@ export function inquiriesController(host){
   if(text.length<2){if(error)error.textContent='اكتبي نص الرد.';return;}
   q.sending=key;host.setBusy(true);host.render();
   try{if(!await host.verifyAccess())return;const n=await backend.answerAvailabilityInquiry(d.ids,d.kind,text);delete q.drafts[key];host.notify(n>1?`أُرسل الرد إلى ${n} مسوّقات.`:'أُرسل الرد إلى المسوّقة.');}
-  catch(e){q.sending=null;host.render();const el=document.querySelector(`[data-inq-group="${CSS.escape(key)}"] [data-inq-error]`);if(el)el.textContent=e.message||'تعذّر الإرسال.';return;}
+  catch(e){q.sending=null;host.render();const el=document.querySelector(`[data-inq-group="${CSS.escape(key)}"] [data-inq-error]`);if(el)el.textContent=arabicError(e,'تعذّر الإرسال.');return;}
   finally{host.setBusy(false);}
   q.sending=null;await load();
  }

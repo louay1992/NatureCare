@@ -1,11 +1,12 @@
 import {escapeHTML as E} from './console-model.js';
 import {autoPrice,priceRule} from './console-telecom-pricing.js';
 import {services,btn,columns,cells,detail,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
+import {rawText,serviceError} from './console-errors.js';
 
 const limit=30;
 const offsets={orders:'offset',entries:'entries_offset',audit:'audit_offset'};
 const errors={TELECOM_QUANTITY:'تغيّرت حدود الكمية. اجلب أسعار المزوّد ثم راجع الكميات.',TELECOM_CURRENCY:'تغيّرت عملة الخصم. اجلب أسعار المزوّد ثم أعد المحاولة.',TELECOM_INPUT:'راجع القيم المُدخلة.',TELECOM_SCOPE:'تغيّرت صلاحيات الحساب. أعد تسجيل الدخول.',TELECOM_STALE:'تغيّرت البيانات. أغلق النافذة وحدّث السجل.',TELECOM_PAYMENT:'تعذّر تسجيل الدفعة. تحقّق من المبلغ والمرجع.',TELECOM_PROVIDER:'تعذّر العثور على الوسيط.',TELECOM_NOT_READY:'لا يمكن تشغيل الشحن بعد. فعّل الوسيط، وأثبت وحدة خدمة واحدة على الأقل واعتمد تسعيرها.',OWNER_MFA_REQUIRED:'أكّد هوية المالك ثم أعد المحاولة.'};
-const failure=error=>Object.hasOwn(errors,error?.message)?errors[error.message]:/^[\u0600-\u06ff]/.test(error?.message||'')?error.message.slice(0,240):'تعذّر تأكيد العملية. راجع الاتصال وحدّث الحساب قبل إعادة المحاولة.';
+const failure=error=>Object.hasOwn(errors,rawText(error))?errors[rawText(error)]:/^[\u0600-\u06ff]/.test(error?.message||'')?error.message.slice(0,240):'تعذّر تأكيد العملية. راجع الاتصال وحدّث الحساب قبل إعادة المحاولة.';
 const readForm=form=>Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,String(v).trim()]));
 const assert=(ok,message)=>{if(!ok)throw Error(message);};
 const right=(d,broker,action)=>!broker||Boolean(action==='payment'&&d.allow_payments===true||action==='reveal'&&d.allow_phone===true);
@@ -187,7 +188,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
   if(a==='live')return backend.rpc('telecom_set_live',{p_provider:account,p_data:data});
   if(a==='invite'){
    const {data:response,error}=await backend.client.functions.invoke('owner-invite-admin',{body:data});
-   if(error){const problem=await error.context?.json?.().catch(()=>null);throw Error(problem?.error||'تعذّر تأكيد الإرسال. راجع سجل المستخدمين.');}
+   if(error)throw Error(await serviceError(error,'تعذّر تأكيد الإرسال. راجع سجل المستخدمين.'));
    assert(response?.ok,response?.error||'تعذّر إرسال الدعوة.');
    return response;
   }
@@ -209,7 +210,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
    onDone(response);
   }catch(e){
    if(active()&&n===revision){
-    err.textContent=a==='pricing'&&e?.message==='TELECOM_STALE'?'تغيّرت بيانات التسعير أو مضت أربع دقائق على آخر تحديث. أغلق النافذة واجلب أسعار المزوّد مجدداً.':failure(e);
+    err.textContent=a==='pricing'&&rawText(e)==='TELECOM_STALE'?'تغيّرت بيانات التسعير أو مضت أربع دقائق على آخر تحديث. أغلق النافذة واجلب أسعار المزوّد مجدداً.':failure(e);
     err.focus();
    }
   }finally{

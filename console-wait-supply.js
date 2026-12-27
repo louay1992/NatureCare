@@ -9,6 +9,7 @@
 // - «إعدادات الانتظار»: the two wait fields with their real meaning, the direct-supply hours and governorates and the
 //   owner's gate switch (admin_availability_settings / admin_save_availability_settings).
 // Kept visibly apart from the captains' own supply requests (console-supply.js): another badge and source label.
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E,number as N,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {localPhone} from './mobile-number.js';
@@ -161,12 +162,12 @@ export function waitSupplyController(host){
  async function load(){
   const s=st(),r=++read,session=host.session();s.loading=true;s.error='';if(state.route===WAIT_ROUTE)host.render();
   try{const groups=await backend.waitSupplyDrafts();if(r!==read||session!==host.session())return;s.groups=groups;state.data.waitSupply=groups;}
-  catch(e){if(r===read)s.error=e.message||'تعذّر التحميل.';}
+  catch(e){if(r===read)s.error=arabicError(e,'تعذّر التحميل.');}
   finally{if(r===read){s.loading=false;if(state.route===WAIT_ROUTE)host.render();host.homeChanged();if(s.open)repaintGroup(s.open);}}
  }
  async function loadSettings(){
   const s=st();s.settingsLoading=true;s.settingsError='';
-  try{s.settings=await backend.availabilitySettings();}catch(e){s.settingsError=e.message||'تعذّر التحميل.';}
+  try{s.settings=await backend.availabilitySettings();}catch(e){s.settingsError=arabicError(e,'تعذّر التحميل.');}
   finally{s.settingsLoading=false;if(state.route===WAIT_ROUTE)host.render();}
  }
  async function create(key){
@@ -185,7 +186,7 @@ export function waitSupplyController(host){
    const r=await backend.waitSupplyTransfer(t.id,t.request,payload);
    s.created[key]=r?.id||t.id;
    host.notify('أُنشئت مسودة المناقلة. جهّزيها وأرسليها من «مناقلات المستودعات».');
-  }catch(e){const el=sheet.querySelector('[data-wsup-error]');if(el)el.textContent=e.message||'تعذّر إنشاء المناقلة.';}
+  }catch(e){const el=sheet.querySelector('[data-wsup-error]');if(el)el.textContent=arabicError(e,'تعذّر إنشاء المناقلة.');}
   finally{s.creating=null;host.setBusy(false);repaintGroup(key);if(state.route===WAIT_ROUTE)host.render();}
  }
  sheet.addEventListener('input',e=>{
@@ -209,7 +210,7 @@ export function waitSupplyController(host){
     const [order,captain]=v.split(':');
     if(!await host.confirm('إسناد الطلب إلى كابتن آخر؟','يوصله الكابتن من مخزونه بدل انتظار الاستلام. يتحقق الخادم من الإسناد قبل حفظه.','إسناد'))return;
     try{if(!await host.verifyAccess())return;await backend.assign(order,captain);host.notify('أُسند الطلب. أُعيد تجميع قوائم الاستلام.');await load();}
-    catch(e){const el=sheet.querySelector('[data-wsup-error]');if(el)el.textContent=e.message||'تعذّر الإسناد.';}
+    catch(e){const el=sheet.querySelector('[data-wsup-error]');if(el)el.textContent=arabicError(e,'تعذّر الإسناد.');}
    }
   },
   change(t){
@@ -226,7 +227,7 @@ export function waitSupplyController(host){
    if(s.settings.availability_gate&&!data.availability_gate&&!await host.confirm('إيقاف التحقق من التوفّر؟','تُقبل الطلبات حتى لو لم يتوفر المنتج، ولا يُطلب من المسوّقة الموافقة على الانتظار. تبقى الوسوم والتنبيهات تعمل.','إيقاف التحقق'))return;
    const submit=form.querySelector('[type=submit]');submit.disabled=true;error.textContent='';host.setBusy(true);
    try{if(!await host.verifyAccess())return;s.settings=await backend.saveAvailabilitySettings(data);s.gateWarn=false;host.notify('حُفظت إعدادات الانتظار. تسري على التحقق والطلبات الجديدة فورًا.');host.render();}
-   catch(e){error.textContent=e.message||'تعذّر الحفظ.';}
+   catch(e){error.textContent=arabicError(e,'تعذّر الحفظ.');}
    finally{host.setBusy(false);if(submit.isConnected)submit.disabled=false;}
   },
   reset(){read++;},

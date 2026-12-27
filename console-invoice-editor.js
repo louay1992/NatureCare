@@ -3,6 +3,7 @@ import {dropZone} from './console-ui.js';
 import { button, badge } from './console-views.js';
 import { sheetHead } from './console-forms.js';
 import { invoiceStates, invoiceOrigin, invoiceSource } from './console-stock.js';
+import { arabicError, arabicFailure, rawText } from './console-errors.js';
 
 const bucket = 'inventory-invoices';
 const docTypes = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
@@ -62,7 +63,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       results.innerHTML = available.length ? available.map(row=>`<button class="invoice-product-option" type="button" data-add-product="${E(row.id)}">
         <span>${E(row.name)}</span><small dir="ltr">${E(row.code)}</small><b>إضافة</b></button>`).join('') : '<p class="caption">لا يوجد منتج مطابق ضمن البنود المتاحة.</p>';
     } catch (e) {
-      if (form.isConnected&&searchVersion===revision) results.textContent = e.message;
+      if (form.isConnected&&searchVersion===revision) results.textContent = arabicError(e);
     }
   }
   function searchProducts() {
@@ -131,14 +132,14 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       if(!await verify()||!form.isConnected)return;
       if(file&&!uploadedFile){
         const upload=await client.storage.from(bucket).upload(owner+'/'+id+'/document',file,{contentType:file.type,upsert:false});
-        if(upload.error&&!/already exists|duplicate/i.test(upload.error.message))throw Error(upload.error.message);
+        if(upload.error&&!/already exists|duplicate/i.test(rawText(upload.error)))throw arabicFailure(upload.error,'تعذّر رفع المستند. أعد المحاولة.');
         uploadedFile=file;
       }
       if(!form.isConnected)return;
       await backend.rpc('inventory_submit_invoice',payload);
       if(form.isConnected){dirty(false);await onSaved(id);}
     } catch (e) {
-      if(form.isConnected)error.textContent=e.message||'تعذر تسجيل الفاتورة.';
+      if(form.isConnected)error.textContent=arabicError(e,'تعذر تسجيل الفاتورة.');
     } finally {saving=false;lock(false);submit.disabled=false;}
   });
 }
@@ -184,7 +185,7 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
         p_expected:approve?Object.fromEntries(invoice.items.map(item=>[item.product_id,item.qty_before])):null});
       if(error.isConnected)await onDecision(invoice.id,approve);
     } catch(e) {
-      if(error.isConnected)error.textContent=e.message||'تعذر حفظ القرار.';
+      if(error.isConnected)error.textContent=arabicError(e,'تعذر حفظ القرار.');
     } finally {deciding=false;lock(false);}
   }
   const reject=sheet.querySelector('[data-invoice-reject]');
@@ -198,12 +199,12 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
     download.disabled=true;
     try {
       const {data,error:failure}=await client.storage.from(bucket).download(invoice.attachment_path);
-      if(failure||!data)throw Error(failure?.message||'تعذر تنزيل المستند');
+      if(failure||!data)throw arabicFailure(failure,'تعذّر تنزيل المستند. أعد المحاولة.');
       if(!download.isConnected)return;
       const url=URL.createObjectURL(data),link=document.createElement('a');
       link.href=url;link.download=invoice.attachment_name;link.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-    } catch(e) {if(error.isConnected)error.textContent=e.message;}
+    } catch(e) {if(error.isConnected)error.textContent=arabicError(e);}
     finally {download.disabled=false;}
   };
   sheet.querySelector('button')?.focus({preventScroll:true});

@@ -1,3 +1,4 @@
+import { arabicError } from "./console-errors.js";
 import { renderSettings } from "./console-express-settings.js";
 import { escapeHTML as E, money as M } from "./console-model.js";
 
@@ -245,7 +246,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       );
       if (action !== "read") error.textContent = "تم الحفظ";
     } catch (e) {
-      error.textContent = e.message || "تعذّر تحميل التقرير";
+      error.textContent = arabicError(e, "تعذّر تحميل التقرير");
     } finally {
       if (version === reportVersion) body.removeAttribute("aria-busy");
     }

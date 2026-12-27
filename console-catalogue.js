@@ -1,3 +1,4 @@
+import {arabicError} from './console-errors.js';
 import {galleryPanel,galleryPreview} from './console-gallery.js';
 // Catalogue centre: a products workspace (table or cards, status counts, filters, bulk actions), marketing
 // collections and categories, and the product studio (basics, content, media, pricing, publishing with readiness,
@@ -1754,7 +1755,7 @@ export function studioSideController(ctx){
   if(f?.product===product&&(f.data||f.loading||f.rows?.length))return draw({focus:null});
   const mine=++reads;f={product,loading:true,rows:[],name:'',dirty:false};draw({focus:null});
   try{const data=await ctx.backend.productOptions(product);if(mine!==reads||f?.product!==product)return;f=fresh(product,data);}
-  catch(e){if(mine!==reads||f?.product!==product)return;f.loading=false;f.error=e.message||'تعذر قراءة الخيارات. أعد المحاولة.';}
+  catch(e){if(mine!==reads||f?.product!==product)return;f.loading=false;f.error=arabicError(e,'تعذر قراءة الخيارات. أعد المحاولة.');}
   draw({focus:null});
  }
  function newRow(){return {key:'n'+(++seq),id:null,value:'',swatch:'',barcode:'',active:true,stock:0,media:0,used:false,root:false};}
@@ -1893,7 +1894,7 @@ export function studioSideController(ctx){
    pk={product:pk.product,mode:'',pick:'',size:null,query:'',dirty:false,busy:false,error:'',notice:msg};
    packDraw();pkEl()?.querySelector(how==='unlink'?'[name=plink_mode]':'[data-action="plink-unlink"]')?.focus({preventScroll:true});
    ctx.notify(msg);ctx.saved();
-  }catch(e){pk.busy=false;ctx.setBusy(false);pk.error=e.message||'تعذر حفظ الربط. أعد المحاولة.';packDraw();const box=pkEl()?.querySelector('[data-plink-error]');box?.focus({preventScroll:true});box?.scrollIntoView({block:'nearest',behavior:ctx.calm()?'auto':'smooth'});}
+  }catch(e){pk.busy=false;ctx.setBusy(false);pk.error=arabicError(e,'تعذر حفظ الربط. أعد المحاولة.');packDraw();const box=pkEl()?.querySelector('[data-plink-error]');box?.focus({preventScroll:true});box?.scrollIntoView({block:'nearest',behavior:ctx.calm()?'auto':'smooth'});}
  }
  function packFail(text,target){const el=pkEl();if(!el)return;pk.error=text;const box=el.querySelector('[data-plink-error]');if(box)box.textContent=text;for(const x of el.querySelectorAll('[aria-invalid="true"]'))x.removeAttribute('aria-invalid');if(target?.matches?.('[data-plink-size]'))target.setAttribute('aria-invalid','true');(target||box)?.focus({preventScroll:true});(target||box)?.scrollIntoView?.({block:target?'center':'nearest',behavior:ctx.calm()?'auto':'smooth'});}
  function input(e){

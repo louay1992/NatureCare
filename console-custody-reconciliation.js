@@ -1,3 +1,4 @@
+import {arabicError} from './console-errors.js';
 import {custodyFollowupsController} from './console-custody-followups.js';
 import {escapeHTML as E} from './console-model.js';
 import {button,empty,icon} from './console-views.js';
@@ -117,7 +118,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   try{const r=await backend.rpc('admin_custody_audit_report',{p_report:id,p_search:m.search||null,p_state:m.state||null,p_offset:m.offset});
    if(session!==epoch||read!==reportRead||m.selected!==id)return;
    if(r?.run?.id!==id||!Array.isArray(r.rows))throw Error('تعذر تأكيد هوية التقرير.');m.report=r;m.reportError='';
-  }catch(e){if(session===epoch&&read===reportRead)m.reportError=e.message||'تعذر تحميل التقرير.';}
+  }catch(e){if(session===epoch&&read===reportRead)m.reportError=arabicError(e,'تعذر تحميل التقرير.');}
   finally{if(session===epoch&&read===reportRead){m.reportBusy=false;paint();poll();}}
  }
  async function refresh(quiet=false){needsRefresh=false;await Promise.all([loadArchive(quiet),m.selected?loadReport(quiet):Promise.resolve()]);}
@@ -128,7 +129,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   try{const r=await backend.rpc('admin_custody_audit_issues',{p_report:id,p_captain:person.captain_id,p_currency:person.currency,p_offset:offset});
    if(session!==epoch||read!==detailRead||id!==m.selected)return;
    if(r?.person?.captain_id!==person.captain_id||r.person.currency!==person.currency||!Array.isArray(r.rows))throw Error('تعذر تأكيد حساب المطابقة.');m.detail=r;
-  }catch(e){if(session===epoch&&read===detailRead)m.detailError=e.message||'تعذر تحميل الفروق.';}
+  }catch(e){if(session===epoch&&read===detailRead)m.detailError=arabicError(e,'تعذر تحميل الفروق.');}
   finally{if(session===epoch&&read===detailRead){m.detailBusy=false;paint();host?.querySelector('.ca-detail')?.scrollIntoView({block:'nearest'});}}
  }
  async function evidence(item,offset=0){
@@ -136,14 +137,14 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   try{const r=await backend.rpc('admin_custody_audit_evidence',{p_report:id,p_captain:person.captain_id,p_currency:person.currency,p_key:item.key,p_offset:offset});
    if(session!==epoch||read!==evidenceRead||id!==m.selected)return;
    if(r?.issue?.key!==item.key||!Array.isArray(r.postings))throw Error('تعذر تأكيد الدليل.');m.evidence=r;
-  }catch(e){if(session===epoch&&read===evidenceRead)m.evidenceError=e.message||'تعذر تحميل القيود.';}
+  }catch(e){if(session===epoch&&read===evidenceRead)m.evidenceError=arabicError(e,'تعذر تحميل القيود.');}
   finally{if(session===epoch&&read===evidenceRead){m.evidenceBusy=false;paint();host?.querySelector('.ca-evidence')?.focus({preventScroll:true});}}
  }
  async function create(){
   if(!canWrite()||m.requestBusy)return;const session=epoch;m.requestBusy=true;m.requestError='';m.requestId||=crypto.randomUUID();const request=m.requestId;paint();
   try{const run=await backend.rpc('admin_custody_audit_request',{p_request:request});if(session!==epoch)return;
    if(run?.id!==request)throw Error('تعذر تأكيد طلب التقرير. أعد المحاولة بالطلب نفسه.');m.requestId=null;m.archiveOffset=0;m.from='';m.to='';select(run.id);await loadArchive(true);
-  }catch(e){if(session===epoch)m.requestError=e.message||'تعذر تأكيد الطلب. أعد المحاولة دون تكراره.';}
+  }catch(e){if(session===epoch)m.requestError=arabicError(e,'تعذر تأكيد الطلب. أعد المحاولة دون تكراره.');}
   finally{if(session===epoch){m.requestBusy=false;paint();poll();}}
  }
  async function exportData(format){
@@ -208,7 +209,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
     await Promise.race([frame.contentDocument.fonts?.ready||Promise.resolve(),new Promise(resolve=>setTimeout(resolve,1500))]);
     if(current()){frame.contentWindow.addEventListener('afterprint',()=>{frame.remove();frames.delete(frame);},{once:true});frame.contentWindow.print();}else{frame.remove();frames.delete(frame);}setTimeout(()=>{frame.remove();frames.delete(frame);},60000);
    }
-  }catch(e){if(current())m.exportError=e.message||'تعذر تصدير التقرير. أعد المحاولة.';}
+  }catch(e){if(current())m.exportError=arabicError(e,'تعذر تصدير التقرير. أعد المحاولة.');}
   finally{if(current()){m.exportBusy=false;m.exportProgress='';paint();}}
  }
  function submit(event){const form=event.target.closest('[data-ca-form]');if(!form)return;event.preventDefault();const v=Object.fromEntries(new FormData(form));

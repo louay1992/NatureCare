@@ -3,6 +3,7 @@
 // its lists and record the administration's answers.
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
+import {arabicError,missingFunction} from './console-errors.js';
 
 export const OPS_ROUTES=['followups','decisions','rounds','versions'];
 export const OPS_PAGE=50;
@@ -312,7 +313,7 @@ export function captainOps(ctx){
     :route==='decisions'?await backend.decisions(st.status,st.offset):await backend.rounds(st.captain||null,st.status,st.offset);
    if(!result||Array.isArray(result)||!Array.isArray(result.rows))throw Error('تعذر قراءة القائمة. حدّث الصفحة بعد قليل.');
    if(read===reads[route]&&session===ctx.session())st.result=result;
-  }catch(e){if(read===reads[route]&&session===ctx.session())st.error=e.message||'تعذر التحميل.';}
+  }catch(e){if(read===reads[route]&&session===ctx.session())st.error=arabicError(e,'تعذر التحميل.');}
   finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
  }
  async function readSummary(){
@@ -323,7 +324,7 @@ export function captainOps(ctx){
   // How long the oldest overdue postponement has waited: exact only when every overdue row is on the first page.
   const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
   const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,r,f].some(x=>x.status==='rejected'&&!/could not find|PGRST202|schema cache/i.test(x.reason?.message||''))};
+  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
  }
  async function loadSummary(){
   if(!state.user)return;
@@ -378,7 +379,7 @@ export function captainOps(ctx){
    ctx.setBusy(false);ctx.setDirty(false);await ctx.closeSheet();ctx.notify(done);
    void load(state.route);void loadSummary();
   }catch(e){
-   if(session===ctx.session()&&form.isConnected){error.textContent=e.message||'تعذر الحفظ. أعد المحاولة.';controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');}
+   if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذر الحفظ. أعد المحاولة.');controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');}
   }finally{ctx.setBusy(false);}
  }
  async function submit(form,submitter){

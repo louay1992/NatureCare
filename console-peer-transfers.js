@@ -3,6 +3,7 @@ import {peerAnalyticsBody,peerRequestRows,peerRequestDetails,peerRequestStates,p
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,empty,attentionRow} from './console-views.js';
 import {excelReport} from './console-excel.js';
+import {arabicError,missingFunction} from './console-errors.js';
 
 export const PEER_ROUTES=['peer-stock','peer-cash'];
 export const PEER_PAGE=50;
@@ -140,12 +141,11 @@ export function peerTransfersController(ctx){
  const readKey=()=>state.peerTransfers.view==='operations'?routeKind(state.route):state.peerTransfers.view;
  // A server without the peer migrations answers PGRST202 (or 42883). That is "not installed", not a failure: hide the
  // two routes and the home panel instead of showing raw PostgREST text.
- const missing=e=>['PGRST202','42883'].includes(String(e?.code))||/could not find the function/i.test(e?.message||'');
  function hideRoutes(){document.querySelectorAll('.nav-item').forEach(a=>{if(PEER_ROUTES.includes(a.hash?.slice(1)))a.hidden=true;});}
  async function call(name,args){
   // Keep the raw error code for older installations, but share the home read budget.
   const r=await backend.request(name,args);
-  if(r.error){if(missing(r.error)){state.peerTransfers.available=false;hideRoutes();throw Error(UNAVAILABLE);}throw Error(r.error.message||'تعذّر تنفيذ العملية.');}
+  if(r.error){if(missingFunction(r.error)){state.peerTransfers.available=false;hideRoutes();throw Error(UNAVAILABLE);}throw Error(arabicError(r.error,'تعذّر تنفيذ العملية. حدّث القسم وأعد المحاولة.'));}
   state.peerTransfers.available=true;return r.data;
  }
  const current=()=>state.peerTransfers[readKey()];
@@ -174,7 +174,7 @@ export function peerTransfersController(ctx){
     if(!validSettings(settings))throw Error('تعذّر قراءة قواعد العمليات.');
     if(read===reads[key]&&session===ctx.session())state.peerTransfers.settings=settings;
    }
-  }catch(e){if(read===reads[key]&&session===ctx.session())st.error=e.message||'تعذّر تحميل العمليات.';}
+  }catch(e){if(read===reads[key]&&session===ctx.session())st.error=arabicError(e,'تعذّر تحميل العمليات.');}
   finally{if(read===reads[key]&&session===ctx.session()){st.loading=false;paint(route);}}
  }
  function paintSummary(){
@@ -213,7 +213,7 @@ export function peerTransfersController(ctx){
    if(read!==modalRead||session!==ctx.session()||!sheet.open||!sheet.querySelector(`[data-peer-opening="${read}"]`))return;
    if(!t?.id||!Array.isArray(t.events)||!Array.isArray(t.items))throw Error('تعذّر قراءة تفاصيل العملية.');
    details=t;if(jump&&state.route!=='peer-'+t.kind)ctx.navigate('peer-'+t.kind);ctx.openSheet(detailsHtml(t,notice));
-  }catch(e){if(read===modalRead&&session===ctx.session()&&sheet.open)ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">تعذّر فتح العملية</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p role="alert">${E(e.message)}</p>${button('إعادة المحاولة','peer-details',id)}</div>`);}
+  }catch(e){if(read===modalRead&&session===ctx.session()&&sheet.open)ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">تعذّر فتح العملية</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p role="alert">${E(arabicError(e))}</p>${button('إعادة المحاولة','peer-details',id)}</div>`);}
  }
  async function openRequest(id){
   if(ctx.isBusy())return;
@@ -224,7 +224,7 @@ export function peerTransfersController(ctx){
    if(read!==modalRead||session!==ctx.session()||!sheet.querySelector(`[data-peer-opening="${read}"]`))return;
    if(!result?.id||!Array.isArray(result.items)||!Array.isArray(result.events))throw Error('تعذّر قراءة طلب التعاون.');
    ctx.openSheet(peerRequestDetails(result));
-  }catch(e){if(read===modalRead&&session===ctx.session()&&sheet.open)ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">طلب التعاون</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p role="alert">${E(e.message||'تعذّر فتح الطلب.')}</p>${button('إعادة المحاولة','peer-request-details',id)}</div>`);}
+  }catch(e){if(read===modalRead&&session===ctx.session()&&sheet.open)ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">طلب التعاون</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p role="alert">${E(arabicError(e,'تعذّر فتح الطلب.'))}</p>${button('إعادة المحاولة','peer-request-details',id)}</div>`);}
  }
  async function openPolicies(){
   if(ctx.isBusy())return;
@@ -236,7 +236,7 @@ export function peerTransfersController(ctx){
    if(read!==modalRead||session!==ctx.session()||!sheet.querySelector(`[data-peer-opening="${read}"]`))return;
    if(!Array.isArray(result?.rows)||!validSettings(result.settings))throw Error('تعذّر قراءة قواعد الكباتن.');
    state.peerTransfers.policies=result;ctx.openSheet(policyPickerHtml(result.rows));
-  }catch(e){if(read===modalRead&&session===ctx.session()&&sheet.open)ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">قواعد كل كابتن</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p role="alert">${E(e.message||'تعذّر تحميل القواعد.')}</p>${button('إعادة المحاولة','peer-policy')}</div>`);}
+  }catch(e){if(read===modalRead&&session===ctx.session()&&sheet.open)ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">قواعد كل كابتن</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p role="alert">${E(arabicError(e,'تعذّر تحميل القواعد.'))}</p>${button('إعادة المحاولة','peer-policy')}</div>`);}
  }
  function policySearch(value){
   if(!state.peerTransfers.policies?.rows||!sheet.querySelector('[data-peer-policy-search]'))return;
@@ -266,7 +266,7 @@ export function peerTransfersController(ctx){
    if(!Array.isArray(result?.rows)||!validSettings(result.settings))throw Error('تعذّر التحقق من حفظ قواعد الكابتن.');
    const row=result.rows.find(r=>r.captain_id===p_captain);if(!row)throw Error('تعذّر قراءة القاعدة المحفوظة.');
    state.peerTransfers.policies=result;ctx.setDirty(false);ctx.setBusy(false);ctx.openSheet(captainPolicyHtml(row,result.settings,'حُفظت قواعد الكابتن'));void load();
-  }catch(e){if(session===ctx.session()&&form.isConnected){error.textContent=e.message||'تعذّر حفظ القواعد؛ أعد فتح أحدث نسخة.';error.focus();}}
+  }catch(e){if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر حفظ القواعد؛ أعد فتح أحدث نسخة.');error.focus();}}
   finally{ctx.setBusy(false);if(form.isConnected){form.removeAttribute('aria-busy');controls.forEach(c=>c.disabled=false);submit.innerHTML=before;}}
  }
  async function loadProofs(){
@@ -280,7 +280,7 @@ export function peerTransfersController(ctx){
    if(!Array.isArray(rows)||rows.some(r=>!r.id||r.bucket!=='captain-peer-proofs'||typeof r.path!=='string'||!r.path))throw Error('تعذّر قراءة مرفقات التسليم.');
    proofRows=rows;panel.dataset.loaded='true';
    panel.innerHTML=`<p class="caption">المرفق دليل مساعد للمراجعة؛ الاعتماد مرتبط بالتحقق من الاستلام الفعلي.</p>${rows.map(r=>`<article class="peer-proof-file" data-peer-proof="${E(r.id)}"><span>${icon(r.mime_type==='application/pdf'?'note-pencil':'image')}</span><div><b>${E(r.name||'مرفق تسليم')}</b><small>${E(date(r.created_at))} · ${Number.isFinite(Number(r.size_bytes))?N(Number(r.size_bytes)/1024)+' ك.ب':''}</small><div class="peer-proof-link"></div><p class="peer-proof-error" role="alert"></p></div>${button('عرض','peer-proof-open',r.id,'secondary','arrow-left')}</article>`).join('')||'<p>لا توجد مرفقات تسليم لهذه العملية.</p>'}`;
-  }catch(e){if(session===ctx.session()&&modal===modalRead&&panel.isConnected)panel.innerHTML=`<p class="peer-form-error" role="alert">${E(e.message||'تعذّر تحميل المرفقات.')}</p>`;}
+  }catch(e){if(session===ctx.session()&&modal===modalRead&&panel.isConnected)panel.innerHTML=`<p class="peer-form-error" role="alert">${E(arabicError(e,'تعذّر تحميل المرفقات.'))}</p>`;}
   finally{if(toggle.isConnected)toggle.disabled=false;}
  }
  async function openProof(id){
@@ -299,7 +299,7 @@ export function peerTransfersController(ctx){
    link.innerHTML=`<a class="button text" href="${E(target.href)}" target="_blank" rel="noopener noreferrer">فتح المرفق الآن</a><small>رابط خاص صالح لمدة دقيقة.</small>`;
    window.open(target.href,'_blank','noopener,noreferrer');
    setTimeout(()=>{if(link.isConnected&&link.dataset.ticket===linkTicket)link.innerHTML='<small>انتهت مدة الرابط. اضغط عرض لتجديده.</small>';},55000);
-  }catch(e){if(row.isConnected&&session===ctx.session()&&modal===modalRead)error.textContent=e.message||'تعذّر فتح المرفق.';}
+  }catch(e){if(row.isConnected&&session===ctx.session()&&modal===modalRead)error.textContent=arabicError(e,'تعذّر فتح المرفق.');}
   finally{if(button.isConnected)button.disabled=false;}
  }
  function filter(input,immediate=false){
@@ -331,7 +331,7 @@ export function peerTransfersController(ctx){
    if(session!==ctx.session()||modal!==modalRead||!sheet.open)return;
    const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=`NatureCare-peer-${filters.kind}.${ext}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
    ctx.notify(`جُهّز كشف ${N(rows.length)} عملية مطابقة.`);ctx.setDirty(false);await ctx.closeSheet();
-  }catch(e){const target=sheet.querySelector('.peer-form-error')||error;if(target)target.textContent=e.message||'تعذّر تصدير الكشف.';}
+  }catch(e){const target=sheet.querySelector('.peer-form-error')||error;if(target)target.textContent=arabicError(e,'تعذّر تصدير الكشف.');}
   finally{exporting=false;if(b?.isConnected)b.disabled=false;}
  }
  async function click(a,v){
@@ -359,7 +359,7 @@ export function peerTransfersController(ctx){
   if(a==='peer-settings'){
    const session=ctx.session(),read=++modalRead;ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">قواعد العمليات</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body peer-loading" data-peer-opening="${read}" role="status">جارٍ تحميل القواعد…</div>`);
    try{const x=await backend.rpc('peer_transfer_settings',{p_settings:null});if(!validSettings(x))throw Error('تعذّر قراءة قواعد العمليات.');if(session===ctx.session()&&read===modalRead&&sheet.open&&sheet.querySelector(`[data-peer-opening="${read}"]`)){state.peerTransfers.settings=x;ctx.openSheet(settingsHtml(x));}}
-   catch(e){if(session===ctx.session()&&read===modalRead&&sheet.open&&sheet.querySelector(`[data-peer-opening="${read}"]`))ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">قواعد العمليات</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p role="alert">${E(e.message)}</p>${button('إعادة المحاولة','peer-settings')}</div>`);}return;
+   catch(e){if(session===ctx.session()&&read===modalRead&&sheet.open&&sheet.querySelector(`[data-peer-opening="${read}"]`))ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">قواعد العمليات</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p role="alert">${E(arabicError(e))}</p>${button('إعادة المحاولة','peer-settings')}</div>`);}return;
   }
   if(a==='peer-export'){
    modalRead++;
@@ -396,7 +396,7 @@ export function peerTransfersController(ctx){
    if(form.id==='peer-settings-form'){state.peerTransfers.settings=result;await ctx.closeSheet();ctx.notify('حُفظت قواعد عمليات الكباتن.');}
    else{const id=operation.id;operation=null;await open(id,'سُجّل الإجراء بنجاح');}
    void load();
-  }catch(e){if(session===ctx.session()&&form.isConnected){error.textContent=e.message||'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة بنفس العملية.';error.focus();}}
+  }catch(e){if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة بنفس العملية.');error.focus();}}
   finally{ctx.setBusy(false);if(form.isConnected){form.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false);submit.innerHTML=old;}}
  }
  function reset(){clearTimeout(timer);modalRead++;proofRead++;summaryRead++;summaryInFlight=false;for(const key of Object.keys(reads))reads[key]++;details=null;operation=null;proofRows=[];}

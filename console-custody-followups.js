@@ -1,6 +1,7 @@
 import {escapeHTML as E} from './console-model.js';
 import {button,icon} from './console-views.js';
 import {auditDate,auditNumber,auditMoney,auditReference,AUDIT_FAMILIES} from './console-custody-export.js';
+import {arabicError,arabicFailure} from './console-errors.js';
 
 const STATES={open:'مفتوح',in_progress:'قيد المتابعة',reviewed:'تمت المراجعة',needs_review:'دليل جديد يحتاج المراجعة'};
 const ACTIONS={save:'حفظ التكليف',start:'بدء المتابعة',note:'إضافة ملاحظة',review:'إقرار بالمراجعة',reopen:'إعادة فتح المتابعة'};
@@ -19,7 +20,7 @@ export function custodyFollowupsController({backend,canWrite=()=>false,openRepor
  const active=()=>host?.isConnected;
  async function rpc(name,args){
   if(!backend.client)return backend.rpc(name,args);
-  const r=await backend.client.rpc(name,args);if(r.error)throw Object.assign(Error(r.error.message||'تعذر تنفيذ العملية'),{code:r.error.code});return r.data;
+  const r=await backend.client.rpc(name,args);if(r.error)throw arabicFailure(r.error,'تعذّر تنفيذ العملية. أعد المحاولة.');return r.data;
  }
  const pending=()=>m.busy||!!m.pending;
  function listView(){
@@ -68,19 +69,19 @@ export function custodyFollowupsController({backend,canWrite=()=>false,openRepor
    m.data=data;
    if(m.pending&&data.events.some(e=>e.request_id===m.pending.id)){m.pending=null;m.message='تأكد حفظ العملية السابقة دون تكرارها.';m.dirty=false;m.draft=null;preserve=false;}
    if(!preserve||!m.draft){const stored=preserve&&drafts.get(key(ctx));m.draft=stored?{...stored}:{assignee:data.case?.assigned_to||null,assigneeName:data.case?.assigned_name||'',due:data.case?.due_date||'',note:''};m.dirty=!!stored?.dirty;}
-  }catch(e){if(session===epoch&&token===read)m.error=e.message||'تعذر تحميل المتابعة.';}
+  }catch(e){if(session===epoch&&token===read)m.error=arabicError(e,'تعذر تحميل المتابعة.');}
   finally{if(session===epoch&&token===read){m.loading=false;paint();}}
  }
  async function loadList(){const session=epoch,token=++listRead;m.listLoading=true;m.listError='';paint();
   try{const data=await rpc('admin_custody_followup_list',{p_search:m.filters.search||null,p_status:m.filters.status||null,p_mine:m.filters.mine,p_overdue:m.filters.overdue,p_offset:m.offset});if(session!==epoch||token!==listRead)return;if(!Array.isArray(data?.rows))throw Error('تعذر قراءة المتابعات.');m.list=data;}
-  catch(e){if(session===epoch&&token===listRead)m.listError=e.message||'تعذر تحميل القائمة.';}finally{if(session===epoch&&token===listRead){m.listLoading=false;paint();}}
+  catch(e){if(session===epoch&&token===listRead)m.listError=arabicError(e,'تعذر تحميل القائمة.');}finally{if(session===epoch&&token===listRead){m.listLoading=false;paint();}}
  }
  function showList(){if(m.pending||m.busy){m.error='تحقق من العملية الحالية قبل الانتقال إلى متابعة أخرى.';paint();return;}keepDraft();m.mode='list';m.error='';m.message='';paint();void loadList();focusPanel();}
  function open(ctx){if(m.pending||m.busy){m.error='تحقق من العملية الحالية قبل الانتقال إلى متابعة أخرى.';paint();return;}keepDraft();++read;++peopleRead;m.ctx=ctx;m.mode='case';m.data=null;m.draft=null;m.dirty=false;m.historyOffset=0;m.error='';m.message='';m.people=[];m.peopleSearch='';paint();void loadCase();focusPanel();}
  function focusPanel(){host?.querySelector('.cf-panel')?.scrollIntoView({block:'start'});host?.querySelector('.cf-panel')?.focus({preventScroll:true});}
  async function searchPeople(){if(!canWrite()||pending())return;const session=epoch,token=++peopleRead,search=m.peopleSearch.trim();m.people=[];m.peopleError='';if(!search){paint();return;}m.peopleLoading=true;paint();
   try{const data=await rpc('admin_custody_followup_assignees',{p_search:search});if(session!==epoch||token!==peopleRead||search!==m.peopleSearch.trim())return;if(!Array.isArray(data?.rows))throw Error('تعذر البحث عن المسؤولين.');m.people=data.rows;if(!data.rows.length)m.peopleError='لا مسؤول مخوّل يطابق البحث.';}
-  catch(e){if(session===epoch&&token===peopleRead)m.peopleError=e.message;}finally{if(session===epoch&&token===peopleRead){m.peopleLoading=false;paint();}}
+  catch(e){if(session===epoch&&token===peopleRead)m.peopleError=arabicError(e);}finally{if(session===epoch&&token===peopleRead){m.peopleLoading=false;paint();}}
  }
  async function mutate(action,retry=false){if(!canWrite()||m.busy||!m.data||(!retry&&m.pending))return;const session=epoch,ctx={...m.ctx};
   if(!retry){const d=m.draft;if(action==='save'&&(!d.assignee||!d.due)){m.error='اختر المسؤول وموعد المعالجة.';paint();return;}if(['note','review','reopen'].includes(action)&&d.note.trim().length<3){m.error='اكتب ملاحظة أو سببًا واضحًا من ثلاثة أحرف على الأقل.';paint();return;}
@@ -89,7 +90,7 @@ export function custodyFollowupsController({backend,canWrite=()=>false,openRepor
   m.busy=true;m.error='';m.message='';paint();const request=m.pending;
   try{const result=await rpc('admin_custody_followup_save',request.args);if(session!==epoch||key(ctx)!==key(m.ctx))return;
    if(result?.request_id!==request.id||!result.case?.id)throw Error('تعذر تأكيد نتيجة الحفظ. أعد العملية بالمعرّف نفسه.');m.pending=null;m.dirty=false;drafts.delete(key(ctx));m.draft=null;m.message='حُفظ الإجراء في سجل المتابعة.';m.historyOffset=0;await loadCase({preserve:false});
-  }catch(e){if(session===epoch){m.error=e.message||'تعذر تأكيد الحفظ.';if(e.code&&/^(PT\d{3}|[0-9A-Z]{5})$/.test(e.code)){m.pending=null;if(e.code==='PT409')m.error+=' ستبقى المسودة؛ حدّث السجل وراجع النسخة الأحدث قبل إرسالها.';}}}
+  }catch(e){if(session===epoch){m.error=arabicError(e,'تعذر تأكيد الحفظ.');if(e.code&&/^(PT\d{3}|[0-9A-Z]{5})$/.test(e.code)){m.pending=null;if(e.code==='PT409')m.error+=' ستبقى المسودة؛ حدّث السجل وراجع النسخة الأحدث قبل إرسالها.';}}}
   finally{if(session===epoch){m.busy=false;paint();}}
  }
  function input(event){const el=event.target;if(m.mode==='case'&&m.draft){if(el.name==='people'){m.peopleSearch=el.value;++peopleRead;m.people=[];m.peopleLoading=false;paint();}else if(['due','note'].includes(el.name)){m.draft[el.name]=el.value;m.dirty=true;keepDraft();}}}

@@ -3,6 +3,7 @@ import { icon } from './console-views.js';
 import { signAdsCreative } from './console-ad-creative.js';
 import { createPartnerAccounts } from './console-ad-partner-accounts.js';
 import { createPartnerCalculator } from './console-ad-partner-calculator.js';
+import { arabicError, serviceError } from './console-errors.js';
 
 const TABS = [
   ['campaigns', 'الحملات', 'target'],
@@ -648,14 +649,11 @@ function checkedAccounts(value) {
 }
 async function metaAdsRequest(backend, body) {
   const { data, error } = await backend.client.functions.invoke('ads-meta-connect', { body });
-  if (error) {
-    const detail = await error.context?.json?.().catch(() => null);
-    throw new Error(detail?.message || 'تعذّر الاتصال بخدمة Meta. أعيدي المحاولة.');
-  }
+  if (error) throw new Error(await serviceError(error, 'تعذّر الاتصال بخدمة Meta. أعد المحاولة.'));
   return data;
 }
 const showError = (element, error) => {
-  element.textContent = error?.message || 'تعذر إكمال العملية. حاولي مجدداً.';
+  element.textContent = arabicError(error, 'تعذّر إكمال العملية. أعد المحاولة.');
   element.hidden = false;
 };
 export function createAdFunding({ backend, setBusy = () => {} }) {
@@ -745,7 +743,7 @@ export function createAdFunding({ backend, setBusy = () => {} }) {
     const restoreFocus = keepFocus ? captureFocus() : () => {};
     if (!data) {
       content.innerHTML = error
-        ? `<section class="panel ads-panel-message" role="alert">${empty('تعذّر فتح التمويل الإعلاني', error.message || 'أعيدي المحاولة.', 'warning-circle')}
+        ? `<section class="panel ads-panel-message" role="alert">${empty('تعذّر فتح التمويل الإعلاني', arabicError(error,'أعيدي المحاولة.'), 'warning-circle')}
           ${act('إعادة المحاولة', 'reload', { style: 'primary' })}</section>`
         : `<section class="ads-skeleton-wrap" aria-busy="true" aria-label="جارٍ تحميل التمويل الإعلاني">
           <div class="metrics ads-skeleton" aria-hidden="true">${Array(4).fill('<div class="metric"><i></i><i></i></div>').join('')}</div>

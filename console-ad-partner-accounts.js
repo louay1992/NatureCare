@@ -4,6 +4,7 @@
 import { date, escapeHTML as E } from './console-model.js';
 import { icon } from './console-views.js';
 import { actions, choosePartner, copyLink, createSheet, inviteFields, invitePayload, inviteResult, list, ownerReady, request, sheetError, tag } from './console-ad-partner-kit.js';
+import { serviceError } from './console-errors.js';
 
 const STATES = {
   pending_review: ['بانتظار قرارك', 'amber', 'clock-counter-clockwise'], pending_action: ['ينتظر إجراء الوسيط', 'amber', 'warning-circle'],
@@ -23,10 +24,7 @@ const fresh = (a) => a.check_ok && a.checked_at && Date.now() - Date.parse(a.che
 
 async function invoke(backend, body) {
   const { data, error } = await backend.client.functions.invoke('ads-meta-connect', { body });
-  if (error) {
-    const detail = await error.context?.json?.().catch(() => null);
-    throw new Error(detail?.error || detail?.message || 'تعذّر الاتصال بخدمة Meta. أعد المحاولة.');
-  }
+  if (error) throw new Error(await serviceError(error, 'تعذّر الاتصال بخدمة Meta. أعد المحاولة.'));
   return data;
 }
 

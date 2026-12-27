@@ -3,6 +3,7 @@
 // One step is rendered at a time from the wizard state, so every value survives moving back and forth.
 import { escapeHTML as E, money, number } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
+import { arabicError, arabicFailure } from "./console-errors.js";
 
 export const GOAL_STEPS = [
   ["basics", "الأساس"],
@@ -169,7 +170,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
   }
   function review() {
     let row;
-    try { row = goalRow(s); } catch (error) { return `<p role="alert">${E(error.message)}</p>`; }
+    try { row = goalRow(s); } catch (error) { return `<p role="alert">${E(arabicError(error))}</p>`; }
     const team = teams.find((t) => t.id === row.team_id)?.name ?? "كل الفرق";
     const product = products.find((p) => p.id === row.product_id)?.name;
     const collection = collections.find((c) => c.id === row.collection_id)?.name;
@@ -281,7 +282,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
       simulation = { key, state: "ready", data, error: "" };
     } catch (error) {
       if (simulation.key !== key) return;
-      simulation = { key, state: "error", data: null, error: error.message || "تعذّر حساب المحاكاة." };
+      simulation = { key, state: "error", data: null, error: arabicError(error, "تعذّر حساب المحاكاة.") };
     }
     if (GOAL_STEPS[step][0] === "review") paintReview();
   }
@@ -304,13 +305,13 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
     saving = true; setBusy?.(true); paintReview();
     try {
       const response = await backend.client.from("marketer_sales_goals").upsert(row, { onConflict: "id" });
-      if (response.error) throw Error(response.error.message || "تعذّر حفظ الهدف.");
+      if (response.error) throw arabicFailure(response.error, "تعذّر حفظ الهدف. أعد المحاولة.");
       s.active = row.active; saved = action; setDirty?.(false);
       onSaved?.(row);
     } catch (error) {
       saving = false; paintReview();
       const current = host.querySelector("form");
-      if (current) fail(current, error.message || "تعذّر حفظ الهدف.");
+      if (current) fail(current, arabicError(error, "تعذّر حفظ الهدف."));
       return;
     } finally { setBusy?.(false); }
     saving = false; render();

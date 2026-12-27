@@ -3,6 +3,7 @@
 // server; this page only draws what the agency's own workspace returns.
 import { date, escapeHTML as E } from './console-model.js';
 import { icon } from './console-views.js';
+import { arabicError, serviceError } from './console-errors.js';
 
 const STATES = {
   pending_review: ['بانتظار مراجعة NatureCare', 'amber', 'clock-counter-clockwise'],
@@ -30,10 +31,7 @@ const request = () => crypto.randomUUID();
 
 async function invoke(backend, body) {
   const { data, error } = await backend.client.functions.invoke('ads-meta-connect', { body });
-  if (error) {
-    const detail = await error.context?.json?.().catch(() => null);
-    throw new Error(detail?.error || detail?.message || 'تعذّر الاتصال بخدمة Meta. أعد المحاولة.');
-  }
+  if (error) throw new Error(await serviceError(error, 'تعذّر الاتصال بخدمة Meta. أعد المحاولة.'));
   return data;
 }
 
@@ -180,7 +178,7 @@ export function createPartnerSpace({ backend, onLogout }) {
       }
       location.assign(result.authorizationUrl);
     } catch (error) {
-      view.starting = false; view.error = error.message; paint();
+      view.starting = false; view.error = arabicError(error); paint();
       root.querySelector('[data-ap-action="start"]')?.focus();
     }
   }
@@ -188,7 +186,7 @@ export function createPartnerSpace({ backend, onLogout }) {
     try {
       doc = await backend.rpc('ads_partner_action', { p_action: 'simulate_connect', p_payload: { scenario }, p_request_id: request() });
       paint();
-    } catch (error) { view.error = error.message; paint(); }
+    } catch (error) { view.error = arabicError(error); paint(); }
   }
   // The choice stays on screen while it saves and after a refusal: the form is locked in place, never redrawn empty.
   async function choose(form) {
@@ -228,7 +226,7 @@ export function createPartnerSpace({ backend, onLogout }) {
       await invoke(backend, { action: 'partner_check', account: id });
       await reload();
     } catch (error) {
-      message = error.message || 'تعذّر التحقق من Meta. أعد المحاولة.';
+      message = arabicError(error,'تعذّر التحقق من Meta. أعد المحاولة.');
       view.checkError = { id, message };
     }
     view.checking = null;

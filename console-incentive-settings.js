@@ -9,6 +9,7 @@
 // screen. Desktop: the plan as a table, captains as a table, and the same selection bar.
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {arabicError,missingFunction} from './console-errors.js';
 
 export const INCENTIVE_SETTINGS_ROUTE='incentive-settings';
 export const blankIncentiveSettings=()=>({plan:null,loading:false,error:'',editing:false,draft:null,filter:'',q:'',selected:[],step:null,result:null,notice:''});
@@ -19,7 +20,6 @@ const SAMPLE=100;
 const day=new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',day:'numeric',month:'long',year:'numeric'});
 export const dayText=v=>{const d=v?new Date(v):null;return d&&!Number.isNaN(d.getTime())?day.format(d):'—';};
 const pct=v=>v==null||!Number.isFinite(Number(v))?'—':(Number.isInteger(Number(v))?String(Number(v)):Number(v).toFixed(1))+'%';
-const missing=e=>/could not find|PGRST202|schema cache/i.test(e?.message||'');
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 const parse=v=>{const s=String(v??'').replace(/[,\s]/g,'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));return s===''?NaN:Number(s);};
 const CYCLE_STATES={open:['دورة جارية','blue'],ready:['انتهت · بانتظار الكشف','amber'],review:['انتهت · قيد المراجعة','amber'],approved:['انتهت · معتمدة','green'],paid:['انتهت · مدفوعة','green']};
@@ -216,11 +216,11 @@ export function incentiveSettingsController(ctx){
   try{const p=await backend.rpc('admin_incentive_plan',{});
    if(!p||!Array.isArray(p.tiers)||!Array.isArray(p.captains))throw Error('تعذر قراءة خطة الحوافز. حدّث الصفحة بعد قليل.');
    if(mine===read&&session===ctx.session())accept(p);
-  }catch(e){if(mine===read&&session===ctx.session())s.error=missing(e)?'هذا القسم يحتاج تحديث الخادم.':e.message||'تعذر التحميل.';}
+  }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذر التحميل.');}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();}}
  }
  function accept(p){const s=st();s.plan=p;const ready=new Set(p.captains.filter(c=>c.can_activate).map(c=>c.captain_id));s.selected=s.selected.filter(id=>ready.has(id));}
- const error=m=>{const el=document.querySelector('#incs-error');if(el){el.textContent=m||'';if(m)el.focus?.();}else if(m)ctx.notify(m);};
+ const error=m=>{const el=document.querySelector('#incs-error');if(el){el.textContent=m||'';if(m)el.focus?.();}else if(m)ctx.notify(m,{kind:'error'});};
  const captain=id=>st().plan?.captains.find(c=>c.captain_id===id);
  function showCaptain(){const c=captain(openId);if(c)ctx.openSheet(captainSheet(c,st().plan,st()));}
  async function act(name,args,done,after){
@@ -232,7 +232,7 @@ export function incentiveSettingsController(ctx){
    const r=await backend.rpc(name,args);
    if(session!==ctx.session())return;
    ctx.setDirty(false);ctx.setBusy(false);after(r);if(done)ctx.notify(done);
-  }catch(e){if(session===ctx.session()){error(e.message||'تعذر الحفظ. أعد المحاولة.');buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
+  }catch(e){if(session===ctx.session()){error(arabicError(e,'تعذر الحفظ. أعد المحاولة.'));buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
   finally{ctx.setBusy(false);}
  }
  function togglePick(id,on){const s=st(),set=new Set(s.selected);if(on)set.add(id);else set.delete(id);s.selected=[...set];s.notice='';paint();}
@@ -271,7 +271,7 @@ export function incentiveSettingsController(ctx){
   if(form.id==='incs-activate-form'){
    await act('admin_incentive_activate',{p_captains:s.selected,p_note:form.elements.note.value.trim()||null},null,r=>{
     s.result=r;s.selected=[];ctx.openSheet(activateSheet(s,s.plan));void load();
-    ctx.notify(r.started?.length?`بدأت دورة ${N(r.started.length)} ${r.started.length===1?'كابتن':'كباتن'}.`:'لم يُفعَّل أحد.');});
+    ctx.notify(r.started?.length?`بدأت دورة ${N(r.started.length)} ${r.started.length===1?'كابتن':'كباتن'}.`:'لم يُفعَّل أحد.',{kind:r.started?.length?'success':'info'});});
    return true;
   }
   return false;

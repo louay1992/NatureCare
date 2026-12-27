@@ -28,7 +28,7 @@ export function showSequence(sheet,state,route,id,api){
  body.prepend(bar);
  async function step(delta){
   if(api.blocked()||!bar.isConnected||!sheet.open||state.route!==route||dir.loading)return;
-  if(dir.result!==result){api.notify('تغيّرت القائمة. افتح السجل من النتائج الحالية.');return;}
+  if(dir.result!==result){api.notify('تغيّرت القائمة. افتح السجل من النتائج الحالية.',{kind:'info'});return;}
   const wanted=position+delta;
   if(wanted<0||wanted>=total)return;
   const previous=dir.offset;

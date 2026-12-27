@@ -17,7 +17,7 @@
   const url=typeof args[0]==='string'?args[0]:args[0]?.url;
   let operation='request';try{const u=new URL(url,location.origin);if(u.origin!==new URL(config.supabaseUrl).origin||u.pathname.includes('app-diagnostics'))return send(...args);operation=u.pathname.includes('/rpc/')?u.pathname.split('/rpc/')[1]:'backend.request';}catch{}
   reporter?.context({route:location.hash.slice(1)||app,operation});
-  return send(...args).then(response=>{if(response.status>=500||response.status===408)capture({name:'ServerError',code:'HTTP_'+response.status},{category:'api_failure',operation});return response;},error=>{capture(error,{category:'api_failure',operation});throw error;});
+  return send(...args).then(response=>{if(response.status>=500||response.status===408)capture({name:'ServerError',code:'HTTP_'+response.status},{category:'api_failure',operation});return response;},error=>{capture(error?.original||error,{category:'api_failure',operation});throw error;});
  };
  const factory=supabase.createClient;
  supabase.createClient=function(url,key,options={}){

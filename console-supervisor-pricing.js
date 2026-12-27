@@ -1,5 +1,6 @@
 // The three suggestions are company settings, never instructions to update a team.
 // A legacy settings record can have only the limits. Use the same defaults as the server.
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E, number as N, money as M} from './console-model.js';
 
 const plans=[
@@ -245,7 +246,7 @@ export function bindTiers(form,cfg,write,onChange,save){
   if(enabled&&!product_ids.length){message(['searchTest','اختر منتجاً واحداً على الأقل لتفعيل الشرائح.'],true);return;}
   const submit=$('[type=submit]');form.setAttribute('aria-busy','true');submit.disabled=true;submit.textContent='جارٍ الحفظ…';$('.sheet-body').inert=true;
   try{await save({enabled,revision:cfg.revision,bands,product_ids});}
-  catch(e){if(form.isConnected)message(['',e.message||'تعذّر الحفظ، بقيت تعديلاتك هنا.'],true);}
+  catch(e){if(form.isConnected)message(['',arabicError(e,'تعذّر الحفظ، بقيت تعديلاتك هنا.')],true);}
   finally{form.setAttribute('aria-busy','false');submit.disabled=false;submit.textContent='حفظ القاعدة';$('.sheet-body').inert=false;if(error.textContent)error.focus();}
  };
  preview();
@@ -334,7 +335,7 @@ export function bindGuidance(form,rule,write,products,categories,changed,save){
   const payload={revision:rule.revision,bands,enabled:field('enabled').checked,confirm_open:field('confirmOpen').checked,
    open:[...chosen.open],skip:[...chosen.skip],categories:[...chosen.categories]};
   $('.sheet-body').inert=true;
-  try{await save(payload);}catch(e){error.textContent=e.message||'تعذّر الحفظ';}
+  try{await save(payload);}catch(e){error.textContent=arabicError(e,'تعذّر الحفظ');}
   finally{busy=false;submit.disabled=false;$('.sheet-body').inert=false;if(error.textContent)error.focus();}
  };
  render();preview();

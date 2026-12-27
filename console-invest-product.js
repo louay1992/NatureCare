@@ -2,6 +2,7 @@
 // invest_admin_product and saves a new terms version with invest_admin_save_product_terms; the product form itself
 // (commerce_save_product) never carries these fields: no input here has a `name`. The server decides every limit;
 // the checks here only mirror it so a mistake is caught before the call. docs/investment/server-contract.md, 5.2.
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E, number as N, date} from './console-model.js';
 import {icon} from './console-views.js';
 import {damascusInput, damascusTime} from './console-sales-programme.js';
@@ -101,7 +102,7 @@ export function investTermsController(ctx) {
       m.data = data; m.currency = data.current?.currency || ctx.settings()?.currency; m.values = fromTerms(data.current);
       // Terms typed before a product save that the server then refused: bring them back with its message.
       if (carry?.product === product) { Object.assign(m, {values: carry.values, dirty: true, request: carry.request, sent: carry.sent, problem: carry.error}); carry = null; }
-    } catch (e) { if (mine !== reads || !m) return; m.missing = Boolean(e.missing); m.error = e.message; }
+    } catch (e) { if (mine !== reads || !m) return; m.missing = Boolean(e.missing); m.error = arabicError(e); }
     draw();
   }
   // Enter inside a field must not submit the product form around this tab.
@@ -143,7 +144,7 @@ export function investTermsController(ctx) {
     ctx.setBusy(true); el.setAttribute('aria-busy', 'true'); controls.forEach(c => { c.disabled = true; });
     button.innerHTML = '<svg class="icon inv-wait" aria-hidden="true"><use href="/console-assets/icons.svg#leaf"></use></svg><span>جارٍ الحفظ…</span>';
     try { if (!await ctx.verifyAccess()) return free(); }
-    catch (e) { free(); return fail(e.message || 'تعذّر التحقق من صلاحية الدخول. أعد المحاولة.'); }
+    catch (e) { free(); return fail(arabicError(e, 'تعذّر التحقق من صلاحية الدخول. أعد المحاولة.')); }
     const product = m.product;
     try {
       const out = await ctx.call('invest_admin_save_product_terms', payload());

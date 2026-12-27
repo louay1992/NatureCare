@@ -3,6 +3,7 @@ import {dropZone} from './console-ui.js';
 import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
+import { arabicFailure } from "./console-errors.js";
 
 const table = "marketer_home_cards";
 const kinds = [
@@ -184,7 +185,7 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
         } : {}),
       };
       const { error: writeError } = await backend.client.from(table).upsert(row, { onConflict: "id" });
-      if (writeError) throw Error("تعذّر حفظ البطاقة. تحققي من الرابط والوجهة وحاولي مجدداً.");
+      if (writeError) throw arabicFailure(writeError, "تعذّر حفظ البطاقة. تحقق من الرابط والوجهة ثم أعد المحاولة.");
       if (!current()) return;
       cards = [...cards.filter((card) => card.id !== row.id), row].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
       selected = row;

@@ -7,6 +7,7 @@
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
+import {arabicError,missingFunction} from './console-errors.js';
 
 export const REQUESTS_ROUTE='captain-requests';
 export const REQUEST_PAGE=50;
@@ -19,7 +20,6 @@ export const KINDS={transfer:'تحويل للشركة',expense:'مصاريف ع�
 export const METHODS={cash:'نقدي',postal:'حوالة بريدية',shamcash:'شام كاش'};
 const KIND_ICON={transfer:'credit-card',expense:'file-text'};
 const SCOPES={delivery:'رصيد التوصيل',shipping:'رصيد الشحن'};
-const missing=e=>/could not find|PGRST202|schema cache/i.test(e?.message||'');
 const waited=v=>{const m=Math.max(0,(Date.now()-new Date(v).getTime())/6e4);return m<60?'منذ '+N(Math.max(1,Math.floor(m)))+' دقيقة':m<1440?'منذ '+N(Math.floor(m/60))+' ساعة':'منذ '+N(Math.floor(m/1440))+' يوم';};
 const how=r=>r.kind==='expense'?KINDS.expense:KINDS.transfer+' · '+(METHODS[r.method]||'');
 const stateBadge=r=>{const [l,t]=REQUEST_STATES[r.status]||['—','gray'];return badge(l,t);};
@@ -163,7 +163,7 @@ export function captainRequestsController(ctx){
    const r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:s.offset});
    if(!r||!Array.isArray(r.rows))throw Error('تعذر قراءة الطلبات. حدّث الصفحة بعد قليل.');
    if(mine===read&&session===ctx.session()){s.result=r;applySummary(r,summary,session);}
-  }catch(e){if(mine===read&&session===ctx.session())s.error=missing(e)?'هذا القسم يحتاج تحديث الخادم.':e.message||'تعذر التحميل.';}
+  }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذر التحميل.');}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();ctx.homeChanged?.();}}
  }
  // The same page again for the live section, without touching what is on screen.
@@ -223,7 +223,7 @@ export function captainRequestsController(ctx){
    if(session!==ctx.session())return;
    if(s.gate&&s.gate.captain===r.captain_id)s.gate.remaining=(r.others||[]).length+(r.status==='pending'?1:0);
    show(r);
-  }catch(e){if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el)el.textContent=e.message||'تعذر قراءة الطلب.';else ctx.notify(e.message||'تعذر قراءة الطلب.');}}
+  }catch(e){if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el)el.textContent=arabicError(e,'تعذر قراءة الطلب.');else ctx.notify(arabicError(e,'تعذّرت قراءة الطلب. أعد المحاولة.'),{kind:'error'});}}
  }
  async function decide(id,approve,reason){
   if(ctx.isBusy())return;
@@ -240,7 +240,7 @@ export function captainRequestsController(ctx){
    ctx.notify(approve?'اعتُمد الطلب وخُصم من رصيد الكابتن.':'رُفض الطلب وأُرسل السبب للكابتن.');
    void load();void ctx.afterDecision?.();
   }catch(e){
-   if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=e.message||'تعذر الحفظ. أعد المحاولة.';el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');}
+   if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=arabicError(e,'تعذر الحفظ. أعد المحاولة.');el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');}
   }finally{ctx.setBusy(false);}
  }
  const repaint=()=>{if(current&&document.querySelector('#sheet .creq-sheet')){show(current);}};

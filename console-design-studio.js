@@ -1,3 +1,4 @@
+import { arabicError } from "./console-errors.js";
 import { escapeHTML as E } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import {
@@ -312,7 +313,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
     try {
       await work();
     } catch (e) {
-      message(e.message || "تعذّر إتمام الإجراء.", true);
+      message(arabicError(e, "تعذّر إتمام الإجراء."), true);
     } finally {
       busy = false;
       host.inert = false;

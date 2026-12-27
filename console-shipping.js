@@ -11,6 +11,7 @@
 import {escapeHTML as E, number as N, date} from './console-model.js';
 import {badge, button, empty, icon, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';
+import {arabicError, missingFunction} from './console-errors.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
 const STAGES = {
@@ -314,10 +315,9 @@ export function shippingController(ctx) {
   const {state, backend, sheet} = ctx;
   const s = () => state.shipping;
   let reads = 0, current = null, ordersById = new Map();
-  const missing = e => ['PGRST202', '42883'].includes(String(e?.code)) || /could not find the function/i.test(e?.message || '');
   async function call(name, args) {
     const r = await backend.client.rpc(name, args);
-    if (r.error) throw Error(missing(r.error) ? 'قسم الشحن غير مثبّت على هذا الخادم بعد.' : r.error.message || 'تعذّر تنفيذ العملية.');
+    if (r.error) throw Error(missingFunction(r.error) ? 'قسم الشحن غير مثبّت على هذا الخادم بعد.' : arabicError(r.error, 'تعذّر تنفيذ العملية. حدّث القسم وأعد المحاولة.'));
     return r.data;
   }
   async function loadOrders(read, session) {
@@ -336,7 +336,7 @@ export function shippingController(ctx) {
       // The earlier company statements, read only when there are any.
       if (st.tab === 'settlements' && Number(st.overview?.legacy_settlements) && read === reads)
         await call('admin_shipping_settlements', {p_company: null, p_offset: 0}).then(v => { if (read === reads && session === ctx.session()) st.settlements.rows = v.rows; });
-    } catch (e) { if (read === reads && session === ctx.session()) st.error = e.message; }
+    } catch (e) { if (read === reads && session === ctx.session()) st.error = arabicError(e); }
     finally { if (read === reads && session === ctx.session()) { st.loading = false; ctx.render(); } }
   }
   const find = id => ordersById.get(id);
@@ -357,7 +357,7 @@ export function shippingController(ctx) {
       }
       case 'ship-band-add': case 'ship-band-remove': {
         const warning = changeShippingBands(sheet.querySelector('[data-ship-bands]'), action === 'ship-band-add', Number(value));
-        if (warning) return ctx.notify(warning);
+        if (warning) return ctx.notify(warning, {kind: 'info'});
         ctx.setDirty?.(true);
         return;
       }
@@ -374,7 +374,7 @@ export function shippingController(ctx) {
           if (!await ctx.verifyAccess()) return;
           const n = await call(action === 'ship-pay-fees' ? 'admin_pay_officer_fees' : 'admin_pay_return_reimbursements', {p_orders: group.order_ids});
           ctx.notify(action === 'ship-pay-fees' ? `سُجّل تسليم أجرة شحن ${N(n)} طلب.` : `سُجّل تعويض ${N(n)} مرتجع.`);
-        } catch (e) { ctx.notify(e.message); } finally { ctx.setBusy(false); }
+        } catch (e) { ctx.notify(arabicError(e, 'تعذّر تسجيل العملية. حدّث القسم وتحقق منها.', {write: true}), {kind: 'error'}); } finally { ctx.setBusy(false); }
         return load();
       }
     }
@@ -425,7 +425,7 @@ export function shippingController(ctx) {
       await call(name, args);
       if (session !== ctx.session()) return;
       ctx.setDirty(false); ctx.setBusy(false); await ctx.closeSheet(); ctx.notify(done); void load();
-    } catch (e) { if (session === ctx.session() && form.isConnected) fail(e.message || 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.'); }
+    } catch (e) { if (session === ctx.session() && form.isConnected) fail(arabicError(e, 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.')); }
     finally { ctx.setBusy(false); if (form.isConnected) { form.removeAttribute('aria-busy'); buttons.forEach(b => b.disabled = false); submitBtn.innerHTML = old; } }
   }
   // Sheet-level interactions that need no server round trip.

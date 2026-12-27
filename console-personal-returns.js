@@ -1,3 +1,4 @@
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E,money,date} from './console-model.js';
 import {button,icon} from './console-views.js';
 
@@ -56,7 +57,7 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
     if(!receipt?.id)throw Error('لم يصل إيصال مؤكد؛ تحقّق من المحاولة نفسها.');
     forget();ctx={...ctx,receipt};step='success';
    }catch(e){
-    error=e.message||'تعذر التحقق من النتيجة. أعد المحاولة نفسها.';
+    error=arabicError(e,'تعذر التحقق من النتيجة. أعد المحاولة نفسها.');
     if(e.definite){forget();step='select';try{ctx=await backend.personalReturnContext(order.id);}catch{/* Keep the refusal visible; next send still checks revision. */}}
    }finally{sending=false;paint();}
   };

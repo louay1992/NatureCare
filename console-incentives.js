@@ -10,6 +10,7 @@
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {dayText} from './console-incentive-settings.js';
+import {arabicError,missingFunction} from './console-errors.js';
 
 export const INCENTIVES_ROUTE='incentives';
 export const INCENTIVE_PAGE=50;
@@ -24,7 +25,6 @@ export const CLASSES={delivered:'مسلَّم',cancel_counted:'إلغاء مؤث
 const GROUPS=[['affecting','المؤثرة'],['needs_review','تحتاج تصنيفاً'],['late','متأخرة'],['cancel_counted','إلغاءات'],['delivered','مسلَّمة'],['on_time','في موعدها'],['excluded','مستبعدة']];
 const REASONS=['ألغاه الزبون قبل الخروج للتوصيل','موعد متفق عليه مع الزبون','خطأ في الطلب من المسوّقة','تأخر بسبب الكابتن','عنوان غير صحيح'];
 const UNCLASSIFIED='غير مصنف';
-const missing=e=>/could not find|PGRST202|schema cache/i.test(e?.message||'');
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 export const percent=v=>v==null||!Number.isFinite(Number(v))?'—':(Number.isInteger(Number(v))?String(Number(v)):Number(v).toFixed(1))+'%';
 const tierName=t=>t?.name||(t?.key?TIERS.find(x=>x[0]===t.key)?.[1]:'')||'';
@@ -169,10 +169,10 @@ export function incentivesController(ctx){
    const r=await backend.rpc('admin_incentive_board',{p_province:s.province||null,p_status:s.status||null,p_query:s.q||null,p_limit:INCENTIVE_PAGE,p_offset:s.offset});
    if(!r||!Array.isArray(r.rows))throw Error('تعذر قراءة الحوافز. حدّث الصفحة بعد قليل.');
    if(mine===read&&session===ctx.session())s.result=r;
-  }catch(e){if(mine===read&&session===ctx.session())s.error=missing(e)?'هذا القسم يحتاج تحديث الخادم.':e.message||'تعذر التحميل.';}
+  }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذر التحميل.');}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();}}
  }
- const error=m=>{const el=document.querySelector('#inc-error');if(el){el.textContent=m||'';if(m)el.focus?.();}else if(m)ctx.notify(m);};
+ const error=m=>{const el=document.querySelector('#inc-error');if(el){el.textContent=m||'';if(m)el.focus?.();}else if(m)ctx.notify(m,{kind:'error'});};
  function show(){if(!current)return;(ctx.openRecord||ctx.openSheet)(incentiveSheet(current,st()),{kind:'incentive',id:current.cycle?.id});}
  async function loadOrders(more=false){
   const s=st(),d=current;if(!d?.cycle?.id)return;
@@ -187,7 +187,7 @@ export function incentivesController(ctx){
   if(row&&!keep){current={...row,statement:null,objections:[]};show();}
   try{const d=await backend.rpc('admin_incentive_detail',{p_captain:id,p_cycle:cycle});
    if(session!==ctx.session())return;current=d;show();if(!keep||!s.orders)void loadOrders();
-  }catch(e){if(session===ctx.session())error(e.message||'تعذر قراءة الكابتن.');}
+  }catch(e){if(session===ctx.session())error(arabicError(e,'تعذر قراءة الكابتن.'));}
  }
  async function act(name,args,done){
   if(ctx.isBusy())return;
@@ -199,7 +199,7 @@ export function incentivesController(ctx){
    if(session!==ctx.session())return;
    const s=st();s.step=null;s.reviewing=null;s.notice=done;ctx.setDirty(false);ctx.setBusy(false);
    await open(current.cycle.id,true,current.captain_id);void loadOrders();ctx.notify(done);void load();
-  }catch(e){if(session===ctx.session()){error(e.message||'تعذر الحفظ. أعد المحاولة.');buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
+  }catch(e){if(session===ctx.session()){error(arabicError(e,'تعذر الحفظ. أعد المحاولة.'));buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
   finally{ctx.setBusy(false);}
  }
  async function click(a,v,el){

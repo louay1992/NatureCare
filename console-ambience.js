@@ -13,6 +13,7 @@ import { sheetHead } from './console-forms.js';
 import { icon } from './console-views.js';
 import { SCENES, sceneById, LAYERS, INTENSITY, sceneTexts, localOf, instantOf, parseLocal, formatLocal, decide, upcoming, explain } from './console-ambience-core.js';
 import { mountSceneCard, mountThumb, loadSceneArt } from './console-ambience-art.js';
+import { arabicFailure } from './console-errors.js';
 
 const ZONE = 'Asia/Damascus';
 const DESKTOP = '(min-width:1024px)';
@@ -125,7 +126,7 @@ export function problemOf(id, c, action, foundedOn) {
 
 const call = async (request) => {
   const { data, error } = await request;
-  if (error) { const failure = Error(error.message || 'تعذّر تنفيذ العملية'); failure.code = error.code; throw failure; }
+  if (error) { throw arabicFailure(error, 'تعذّر تنفيذ العملية. حدّث الصفحة وتحقق منها.'); }
   return data;
 };
 const counter = (value, max) => `<small class="amb-count" aria-hidden="true">${[...value].length}/${max}</small>`;

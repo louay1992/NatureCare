@@ -1,3 +1,4 @@
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E, number as N, date} from './console-model.js';
 import {badge, button, empty, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';
@@ -163,7 +164,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
       if(submit.disabled)return;
       error.textContent='';
       let payload;
-      try{payload=readDraft?readDraft():readOperation(form,action,transfer,line);}catch(e){error.textContent=e.message;return;}
+      try{payload=readDraft?readDraft():readOperation(form,action,transfer,line);}catch(e){error.textContent=arabicError(e);return;}
       const key=JSON.stringify({action,payload});
       if(key!==lastPayload){lastPayload=key;lastRequest=crypto.randomUUID();}
       const inputs=[...form.elements].filter(control=>!control.disabled);
@@ -175,7 +176,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
         if(!isCurrent()||!form.isConnected)return;
         dirty(false);
         await onSaved(id);
-      }catch(e){if(isCurrent()&&form.isConnected)error.textContent=e.message||'تعذّر حفظ المناقلة.';}
+      }catch(e){if(isCurrent()&&form.isConnected)error.textContent=arabicError(e,'تعذّر حفظ المناقلة.');}
       finally{lock(false);if(form.isConnected)inputs.forEach(control=>{control.disabled=false;});}
     });
   }
@@ -234,7 +235,7 @@ function wireDraft(form,transfer,rpc,dirty,prefill=null) {
           selected.set(item.product_id,{name:item.name,qty:1});
           dirty(true);input.value='';search();draw();lines.lastElementChild.querySelector('input').focus();
         }));
-      }catch(e){if(form.isConnected&&searchRevision===revision)products.textContent=e.message;}
+      }catch(e){if(form.isConnected&&searchRevision===revision)products.textContent=arabicError(e);}
     },240);
   }
   input.addEventListener('input',search);
