@@ -476,6 +476,8 @@ export class ConsoleBackend {
   // Several orders in one step, and the way back (20261231035000, 20261231035200). items: {order_id, captain_id?}; without a
   // captain an order goes to its area's. `request` is made once for a press and kept for every retry of it.
   assignOrders(items,request,reason=null){return this.rpc('admin_orders_assign',{p_items:items,p_request:request,p_reason:reason});}
+  postponeOrders(orders,{from,to,reason,note,confirmed},request){return this.rpc('admin_orders_postpone',{p_orders:orders,p_deliver_from:from,p_deliver_to:to,p_request:request,p_reason:reason,p_note:note,p_confirmed:confirmed});}
+  statusOrders(orders,status,request,note=null){return this.rpc('admin_orders_status',{p_orders:orders,p_status:status,p_request:request,p_note:note});}
   undoOrders(request){return this.rpc('admin_orders_undo',{p_request:request});}
   // The captains with what each one can take of these orders (20261231035400); without orders, as they are.
   orderCaptains(orders=null){return this.rpc('admin_order_captains',{p_orders:orders});}

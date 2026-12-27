@@ -63,7 +63,8 @@ window.supabase={createClient:()=>({
   if(name==='admin_team_filters')return answer({supervisors:[],managers:[],deputies:[]});
   if(name==='admin_order_directory'){
    const f=args.p_filters,st=f.statuses||[],count=s=>S.orders.filter(o=>o.status===s).length;
-   const rows=S.orders.filter(o=>(!st.length||st.includes(o.status))&&(!f.search||(o.customer_name+o.order_no).includes(f.search)));
+   const rows=S.orders.filter(o=>(!st.length||st.includes(o.status)||st.includes('waiting')&&o.status==='new'&&!o.captain_id)&&(!f.search||(o.customer_name+o.order_no).includes(f.search)));
+   if(f.sort==='oldest')rows.reverse();
    return answer({total:rows.length,amount:rows.reduce((a,o)=>a+o.total,0),offset:args.p_offset,limit:args.p_limit,rows:rows.slice(args.p_offset,args.p_offset+args.p_limit),
     facets:{all:S.orders.length,waiting:S.orders.filter(o=>o.status==='new'&&!o.captain_id).length,new:count('new'),assigned:count('assigned'),in_delivery:count('in_delivery'),followup:0,delivered:count('delivered'),cancelled:count('cancelled'),returned:0,pricing:0,stale:0}});
   }
@@ -74,37 +75,58 @@ window.supabase={createClient:()=>({
   if(name==='set_order_note'){S.orders.find(x=>x.id===args.p_order).note=args.p_note;setTimeout(()=>window.signal('orders','order',args.p_order),0);return answer(null);}
   if(name==='edit_order')return answer(null);
   // Several orders at once and their «تراجع», as 20261231035000_order_batches.sql and the two after it answer.
-  if(['admin_order_captains','admin_orders_assign','admin_orders_undo'].includes(name)){
+  if(['admin_order_captains','admin_orders_assign','admin_orders_postpone','admin_orders_status','admin_orders_undo'].includes(name)){
    if(window.access&&window.access.role!=='full'&&!window.access.perms.includes('console:orders:write'))return failed('PT403','غير مسموح');
    const done=rows=>rows.filter(r=>r.state==='done').length,refused=rows=>rows.filter(r=>r.state==='refused').length;
-   if(name==='admin_order_captains')return answer({orders:(args.p_orders||[]).length,without_products:0,products:[],
-    captains:[[C1,'سامي','0944000001'],[C2,'نور','0944000002']].map(([id,name,phone])=>({id,name,phone,warehouse_id:W1,warehouse:'مستودع المزة',open:3,late:0,oldest_order:null,oldest_no:null,oldest_at:null,area_orders:0,with_him:0,stock:'unknown',missing:[]}))});
-   const steps=S.steps||(S.steps={}),known=steps[args.p_request];
+   // The captains as S.captains says of each: open, late, area (this one is of every area), and what he is short of ({زيت:2}).
+   if(name==='admin_order_captains'){
+    const chosen=(args.p_orders||[]).map(id=>S.orders.find(o=>o.id===id)).filter(Boolean),need=3*chosen.length;
+    const list=(S.captains||[{id:C1,name:'سامي',phone:'0944000001'},{id:C2,name:'نور',phone:'0944000002'}]).map(({id,name,phone,warehouse='مستودع المزة',open=3,late=0,area=id===C1,short=0})=>({id,name,phone,warehouse_id:W1,warehouse,open,late,oldest_order:null,oldest_no:null,oldest_at:null,
+     area_orders:area?chosen.length:0,with_him:chosen.filter(o=>o.captain_id===id).length,stock:!chosen.length?'unknown':short?'short':'enough',missing:short&&chosen.length?[{product_id:uuid(11),product:'زيت',need,free:need-short,short}]:[]}));
+    const rank={enough:0,unknown:1,short:2};list.sort((x,y)=>y.area_orders-x.area_orders||rank[x.stock]-rank[y.stock]||x.open-y.open||x.name.localeCompare(y.name,'ar'));
+    return answer({orders:chosen.length,without_products:0,products:chosen.length?[{product_id:uuid(11),product:'زيت',qty:need}]:[],captains:list});
+   }
+   const steps=S.steps||(S.steps={}),known=steps[args.p_request],mark=o=>JSON.stringify([o.status,o.captain_id,o.postponed||null]);
    if(name==='admin_orders_undo'){
     if(!known)return failed('PT404','الإجراء غير موجود أو نفّذه حساب آخر');
     if(Date.now()>known.until)return failed('PT409','انتهت مهلة التراجع (5 دقائق)');
     known.undone=known.undone||known.before.map(b=>{
-     const o=S.orders.find(x=>x.id===b.id),same=JSON.stringify([o.status,o.captain_id])===b.after;if(same)Object.assign(o,b.was);
+     const o=S.orders.find(x=>x.id===b.id),same=mark(o)===b.after;if(same)Object.assign(o,b.was);
      return {order_id:o.id,order_no:o.order_no,state:same?'done':'refused',reason:same?null:'تغيّر الطلب بعد هذا الإجراء؛ لا يمكن التراجع عنه',captain_id:o.captain_id,captain:o.captain,status:o.status};});
-    return answer({request:args.p_request,action:'undo',undone:'assign',done:done(known.undone),refused:refused(known.undone),results:known.undone});
+    return answer({request:args.p_request,action:'undo',undone:known.action,done:done(known.undone),refused:refused(known.undone),results:known.undone});
    }
-   const sent=JSON.stringify([args.p_items,args.p_reason||null]);
+   const sent=JSON.stringify({...args,p_request:null}),ids=args.p_orders||args.p_items?.map(x=>x.order_id),action=name.slice(13);
    if(!args.p_request)return failed('PT400','معرف العملية مطلوب');
-   if(!args.p_items?.length)return failed('PT400','لم يُحدَّد أي طلب');
-   if(args.p_items.length>50)return failed('PT400','الحد 50 طلبًا في المرة الواحدة');
+   if(!ids?.length)return failed('PT400','لم يُحدَّد أي طلب');
+   if(ids.length>50)return failed('PT400','الحد 50 طلبًا في المرة الواحدة');
    if(known)return known.sent===sent?answer(known.answer):failed('PT409','معرف العملية استُخدم لبيانات مختلفة');
-   const before=[],results=args.p_items.map(({order_id,captain_id})=>{
-    const o=S.orders.find(x=>x.id===order_id),to=captain_id||C1;
-    const row=(state,reason=null,needs_reason=false)=>({order_id,order_no:o?.order_no??null,state,reason,captain_id:o?.captain_id??null,captain:o?.captain??null,status:o?.status??null,undo:state==='done',undo_reason:null,needs_reason});
+   const before=[],results=ids.map((order_id,at)=>{
+    const o=S.orders.find(x=>x.id===order_id),to=args.p_items?.[at].captain_id||C1;
+    const row=(state,reason=null,needs_reason=false)=>({order_id,order_no:o?.order_no??null,state,reason,captain_id:o?.captain_id??null,captain:o?.captain??null,status:o?.status??null,undo:state==='done'&&!o.final,undo_reason:state==='done'&&o.final||null,...(action==='assign'?{needs_reason}:{})});
     if(!o)return row('refused','الطلب غير موجود');
+    const live=['assigned','in_delivery','no_answer','closed','other'].includes(o.status),was={status:o.status,captain_id:o.captain_id,captain:o.captain,captain_phone:o.captain_phone,postponed:o.postponed||null,note:o.note||null};
+    const kept=()=>{if(!o.final)before.unshift({id:o.id,was,after:mark(o)});return row('done');};
+    if(action==='status'){
+     if(!live)return row('refused','لا يمكن تغيير حالة هذا الطلب');
+     if(args.p_status==='other'&&!args.p_note)return row('refused','اكتب الملاحظة');
+     if(o.status===args.p_status)return row('already');
+     Object.assign(o,{status:args.p_status,note:args.p_note||null});return kept();
+    }
+    if(action==='postpone'){
+     if(!o.captain_id)return row('refused','الطلب بلا كابتن؛ يلزم إسناده قبل التأجيل');
+     if(!live)return row('refused','حالة الطلب لا تسمح بهذا الإجراء');
+     if(!(Date.parse(args.p_deliver_from)>Date.now()))return row('refused','اختر موعد توصيل لاحقاً');
+     const same=o.postponed?.deliver_from===args.p_deliver_from&&o.postponed.deliver_to===args.p_deliver_to;
+     if(same&&!(args.p_confirmed&&!o.postponed.confirmed))return row('already',args.p_note?'الطلب مؤجل إلى الموعد نفسه؛ لم تُسجَّل الملاحظة أو موعد التذكير':null);
+     o.postponed={reason:args.p_reason||'other',deliver_from:args.p_deliver_from,deliver_to:args.p_deliver_to,confirmed:!!args.p_confirmed,postpone_count:(o.postponed?.postpone_count||0)+(same?0:1)};return kept();
+    }
     if(['delivered','cancelled','returned'].includes(o.status))return row('refused','لا يمكن إسناد هذا الطلب');
     if(o.captain_id===to)return row('already');
     if(o.captain_id&&!args.p_reason)return row('refused','الطلب مع الكابتن '+o.captain+'؛ يلزم سبب لنقله',true);
-    const was={status:o.status,captain_id:o.captain_id,captain:o.captain,captain_phone:o.captain_phone};
-    Object.assign(o,{status:'assigned',captain_id:to,captain:to===C1?'سامي':'نور',captain_phone:'0944000001'});
-    before.unshift({id:o.id,was,after:JSON.stringify([o.status,o.captain_id])});return row('done');});
-   const until=Date.now()+3e5,reply={request:args.p_request,action:'assign',done:done(results),already:results.filter(r=>r.state==='already').length,refused:refused(results),undo_until:before.length?new Date(until).toISOString():null,results};
-   steps[args.p_request]={sent,answer:reply,before,until};return answer(reply);
+    if(to!==C1&&!args.p_reason)return row('refused','الكابتن المختار ليس كابتن المنطقة؛ يلزم سبب',true);
+    Object.assign(o,{status:'assigned',captain_id:to,captain:to===C1?'سامي':S.captains?.find(c=>c.id===to)?.name||'نور',captain_phone:'0944000001'});return kept();});
+   const until=Date.now()+3e5,reply={request:args.p_request,action,done:done(results),already:results.filter(r=>r.state==='already').length,refused:refused(results),undo_until:before.length?new Date(until).toISOString():null,results};
+   steps[args.p_request]={sent,answer:reply,before,until,action};return answer(reply);
   }
   if(name==='admin_followups'){const now=S.followups.filter(f=>args.p_filter!=='overdue');return answer({rows:now,counts:{today:0,tomorrow:0,later:0,overdue:0,postponed:S.followups.length,unconfirmed:0}});}
   if(name==='admin_decisions'){const of=s=>S.decisions.filter(d=>d.status===s);return answer({rows:of(args.p_status),counts:{open:of('open').length,answered:of('answered').length,closed:of('closed').length}});}
