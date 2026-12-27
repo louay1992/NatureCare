@@ -155,7 +155,7 @@
  html[data-nc-style] #main .wsup-tabs{margin:0;overflow-x:auto}
  .ca-workspace .ca-heading{flex-direction:column;gap:8px;margin-block-end:4px}
  html[data-nc-style] #main .ca-heading h1{font-size:20px;margin:0}
- .ca-actions{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ .ca-heading .ca-actions{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
  html[data-nc-style] #main .ca-actions .button{flex:0 0 auto}
  .ca-report-column .ca-report-top{padding:10px 14px 6px}
  html[data-nc-style] #main .ca-report .pl-strip{padding-inline:10px;margin:0}
