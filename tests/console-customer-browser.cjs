@@ -44,6 +44,24 @@ test('a postponed order says when it goes out beside its status, on the desk and
  }
 });
 
+test('in a narrow table an appointment takes two lines at most, broken between its day and its hours, and the day of an order stays in its column',async t=>{
+ const late=()=>page.evaluate(()=>{const p=(from,to,confirmed)=>({id:uuid(400),deliver_from:from,deliver_to:to,remind_at:from,confirmed,reason:'no_answer',outcome:null,postpone_count:1,version:1});
+  for(const o of server.orders)Object.assign(o,{postponed:null,created_at:'2026-11-27T07:29:00Z'});
+  Object.assign(server.order(160),{postponed:p('2026-12-28T15:00:00Z','2026-12-28T18:00:00Z',false),order_no:5});server.order(159).postponed=p('2027-01-06T11:00:00Z','2027-01-06T14:00:00Z',false);server.order(158).postponed=p('2026-12-26T11:00:00Z','2026-12-26T14:00:00Z',true);
+ });let page;
+ for(const [width,record] of [[768,false],[1024,false],[1280,true],[1440,true]]){
+  page=await open(t,'home',{size:{width,height:900},clock:NOON});await page.locator('.nav-item,.tab-item').first().waitFor({state:'attached'});await late();await nav(page,'orders');
+  await page.locator('#page .flag.postponed').first().waitFor();
+  if(record){await page.locator('[data-row-order] [data-action="order"]').first().click();await page.locator('#sheet .order-manage').waitFor();}
+  const flags=await page.locator('#page .status-cell .flag.postponed').evaluateAll(all=>all.map(f=>[...new Set([...f.querySelectorAll('[data-postponed]>span')].map(s=>Math.round(s.getBoundingClientRect().top)))].length+' '+[...f.querySelectorAll('[data-postponed]>span')].every(s=>s.getBoundingClientRect().height<1.6*parseFloat(getComputedStyle(s).fontSize))));
+  assert.deepEqual(flags,['2 true','2 true','2 true'],width+' px');
+  const out=()=>page.locator('#page tr[data-row-order]').evaluateAll(all=>all.filter(r=>r.querySelector('.order-date>span').getBoundingClientRect().left<r.cells[0].getBoundingClientRect().left).length);
+  assert.equal(await out(),0,width+' px');
+  // Alone in the list, a short number leaves its column nothing else to be as wide as.
+  if(record){await page.locator('[data-order-filter="search"]').fill('زبون 160');await page.waitForFunction(()=>document.querySelectorAll('#page tr[data-row-order]').length===1);assert.equal(await out(),0,width+' px, alone');}
+ }
+});
+
 test('an older server says nothing of appointments, and the orders are as they were',async t=>{
  const page=await open(t,'orders');await page.locator('[data-row-order]').first().waitFor();
  assert.equal(await page.locator('.postponed').count(),0);

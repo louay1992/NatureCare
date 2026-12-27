@@ -5,6 +5,7 @@
 .postponed .icon { flex: none; inline-size: 1.2em; block-size: 1.2em; color: var(--nc-accent); }
 .postponed[data-missed] .icon { color: inherit; }
 [data-postponed] > span { display: inline-block; }
+.flag [data-postponed] > span { white-space: nowrap; }
 html[data-nc-style] .flag.postponed {
   display: inline-flex;
   align-items: flex-start;

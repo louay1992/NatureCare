@@ -13,13 +13,13 @@ const known=p=>!!p&&Number.isFinite(time(p.deliver_from));
 export const appointmentMissed=(p,now=Date.now())=>known(p)&&time(ends(p))<now;
 /** Its hours have come, and not passed. */
 export const appointmentOpen=(p,now=Date.now())=>known(p)&&time(p.deliver_from)<=now&&!appointmentMissed(p,now);
-// The day and the hours each stay on one line in a narrow place: «مؤجل إلى الغد،» over «من 2 إلى 5».
+// Each of these stays on one line in a narrow place: «مؤجل إلى الغد،» over «من 2 إلى 5 · مقترح».
 function parts(p,now){
  if(!known(p))return [];
  const from=p.deliver_from,to=ends(p),day=dayWord(from,now),oneDay=dayKey(from)===dayKey(to),until=`حتى ${dayWord(to,now)} ${hourWord(to)}`;
- if(appointmentMissed(p,now))return ['فات موعد التأجيل:',...oneDay?[day+' '+hours(from,to)]:[`${day} ${hourWord(from)}،`,until]];
+ if(appointmentMissed(p,now))return ['فات موعد التأجيل:',...oneDay?[day,hours(from,to)]:[`${day} ${hourWord(from)}،`,until]];
  const [on,when]=oneDay?[day,hours(from,to)]:[day+' '+hourWord(from),until];
- return [`مؤجل إلى ${on}،`,...p.confirmed?[when]:[when+' ·','مقترح']];
+ return [`مؤجل إلى ${on}،`,when+(p.confirmed?'':' · مقترح')];
 }
 const lines=(p,now)=>parts(p,now).map(x=>`<span>${E(x)}</span>`).join(' ');
 /** «مؤجل إلى الغد، من 2 إلى 5 · مقترح», «فات موعد التأجيل: أمس من 2 إلى 5»; '' when the order is not postponed. */
