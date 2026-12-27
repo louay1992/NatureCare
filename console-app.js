@@ -39,7 +39,7 @@ import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
-import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
+import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,holdList,stepRecord,focusKey,findByKey} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
@@ -1954,7 +1954,7 @@ function openSheet(content,{record=null}={}){
   if(sheetDepth>0){nav.rewind(sheetDepth);sheetDepth=0;}
   returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];sheetInner=null;
   const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability');
-  sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);document.querySelector('.workspace')?.classList.toggle('has-record',dock);
+  sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);holdList(record,()=>document.querySelector('.workspace')?.classList.toggle('has-record',dock),dock);
   currentRecord=record;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=1;nav.push({ncSheet:1});
  }else if(record&&sheet.classList.contains('record')&&clickInSheet&&!sameRecord(record,currentRecord)){
   // A record opened from inside another (a follow-up's order) is one level deeper; back returns to it.
@@ -3434,11 +3434,14 @@ document.addEventListener('click',async e=>{
  if(a==='col-down'){const li=b.closest('.col-item');if(li?.nextElementSibling){li.parentElement.insertBefore(li.nextElementSibling,li);dirty=true;}}
  if(a==='col-remove'){b.closest('.col-item')?.remove();dirty=true;}
  if(a==='order-status'){const cur=new Set(state.orders.filters.statuses);if(v==='all')cur.clear();else cur.has(v)?cur.delete(v):cur.add(v);setOrderFilters({statuses:[...cur]});}
+ if(a==='order-sort')setOrderFilters({sort:v});
  if(a==='order-stale')setOrderFilters({stale:!state.orders.filters.stale});
  if(a==='order-view'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
  if(a==='order-filter-clear'){const blank=blankOrderFilters();setOrderFilters(v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
  if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
- if(a==='exchanges'&&canRead('orders')&&!busy){
+ // From the toolbar's menu: the menu closes, and the focus returns to it when the desk does.
+ if(a==='exchanges-menu'){b.closest('details').querySelector('summary').focus();closePopovers();}
+ if((a==='exchanges'||a==='exchanges-menu')&&canRead('orders')&&!busy){
   const current=generation;
   const result=await exchangeDesk({backend,order:v,actor:state.user.id,
    active:()=>current===generation&&canRead('orders'),writable:()=>canEdit('orders')});
@@ -3675,8 +3678,9 @@ sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
 sheet.addEventListener('close',()=>{
  // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
  if(sheet.open)return;
- const depth=sheetDepth;sheetDepth=0;sheetStack=[];sheetInner=null;currentRecord=null;delete sheet.dataset.motion;
- sheet.classList.remove('record','docked','nested');document.querySelector('.workspace')?.classList.remove('has-record');markCurrent(null);live.closed();
+ const depth=sheetDepth;sheetDepth=0;sheetStack=[];sheetInner=null;delete sheet.dataset.motion;
+ holdList(currentRecord,()=>document.querySelector('.workspace')?.classList.remove('has-record'));currentRecord=null;
+ sheet.classList.remove('record','docked','nested');markCurrent(null);live.closed();
  if(depth>0)nav.rewind(depth);
  if(phone()&&Math.abs(scrollY-listScroll)>2)window.scrollTo({top:listScroll,behavior:'instant'});
  const target=returnFocus?.isConnected?returnFocus:findByKey(returnKey),active=document.activeElement;

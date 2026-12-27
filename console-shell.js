@@ -115,9 +115,23 @@ export function recordOpeners(){return [...document.querySelectorAll(RECORD_OPEN
 export function markCurrent(record){
  for(const el of document.querySelectorAll('#page [data-current]')){el.removeAttribute('data-current');el.removeAttribute('aria-current');}
  if(!record)return;
- const attr={order:'data-row-order',followup:'data-ops-followup',transfer:'data-transfer-row',captain:'data-finance-row',creq:'data-creq-row',incentive:'data-inc-row',wsup:'data-wsup-row',availability:'data-row-product'}[record.kind];if(!attr)return;
- const sel=`[${attr}="${CSS.escape(record.id)}"]`;
- for(const el of document.querySelectorAll('#page '+sel)){el.setAttribute('data-current','');el.setAttribute('aria-current','true');}
+ for(const el of recordRows(record)){el.setAttribute('data-current','');el.setAttribute('aria-current','true');}
+}
+const RECORD_ROW={order:'data-row-order',followup:'data-ops-followup',transfer:'data-transfer-row',captain:'data-finance-row',creq:'data-creq-row',incentive:'data-inc-row',wsup:'data-wsup-row',availability:'data-row-product'};
+const recordRows=record=>RECORD_ROW[record?.kind]?[...document.querySelectorAll(`#page [${RECORD_ROW[record.kind]}="${CSS.escape(record.id)}"]`)]:[];
+/** Runs `change`, which opens a record beside its list or closes it, and keeps the record's row where it is on screen: the
+    narrower list drops columns, so its rows would get shorter or taller and slide from under the pointer. They keep their
+    height while the record is open, and what still grew above the row is scrolled away. */
+export function holdList(record,change,narrow=false){
+ const scroller=document.querySelector('#page .wt-scroll'),rows=scroller?[...scroller.querySelectorAll('tbody tr')]:[],view=scroller?.getBoundingClientRect();
+ const place=row=>row.getBoundingClientRect(),seen=row=>{const r=place(row);return r.bottom>Math.max(0,view.top)&&r.top<Math.min(innerHeight,view.bottom);};
+ const row=rows.length?[...recordRows(record).filter(r=>rows.includes(r)),...rows].find(seen):null;
+ if(!row)return change();
+ const top=place(row).top,heights=narrow?rows.map(r=>place(r).height):null;
+ rows.forEach((r,i)=>{r.style.height=heights?heights[i]+'px':'';});
+ change();
+ scroller.scrollTop+=place(row).top-top;
+ const left=place(row).top-top;if(Math.abs(left)>=1)window.scrollBy({top:left,behavior:'instant'});
 }
 // Arrow keys (and j/k) move between records; the caller opens the record when the detail is beside the list.
 export function stepRecord(from,delta){
