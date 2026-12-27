@@ -214,7 +214,7 @@ html[data-nc-style] .button.secondary:hover:not(:disabled) {
 }
 /* The chosen filter of a row of buttons looks chosen, everywhere and in every theme (console-ui.js puts this look on the
    pill that slides between them). */
-html[data-nc-style] .segmented > .button.selected {
+html[data-nc-style] .segmented > .button.secondary.selected {
   background: var(--nc-tint);
   color: var(--nc-accent);
   border-color: var(--nc-accent);
