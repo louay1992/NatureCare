@@ -21,7 +21,9 @@
 --    and tells the captain once in his app: the order number, the appointment and the note, never a name or a phone.
 --    The marketer and the customer hear a new or a confirmed appointment from the triggers they already have.
 --
--- Locks: the order, then its follow-ups, as captain_postpone_order takes them.
+-- Locks: the order, then its follow-ups, as captain_postpone_order takes them. The order's lock lets a row that names the
+-- order be written: captain_followup_outcome and followups_tick hold the follow-up and then write a notice, and waiting
+-- for each other both ways was a deadlock (tests/followup-result-concurrency.cjs).
 --
 -- To go back: run admin_followups again as 20261201000000 leaves it, then
 --   delete from naturecare_private.console_rpc_access where rpc = 'admin_followup_result';
@@ -88,7 +90,8 @@ begin
   if not public.is_admin() then raise sqlstate 'PT403' using message = 'غير مسموح'; end if;
   if p_request is null then raise sqlstate 'PT400' using message = 'معرف العملية مطلوب'; end if;
   phone := public.console_can_access('orders', false);
-  select * into o from public.orders where id = (select x.order_id from naturecare_private.order_followups x where x.id = p_id) for update;
+  select * into o from public.orders where id = (select x.order_id from naturecare_private.order_followups x where x.id = p_id)
+    for no key update;
   if o.id is null then raise sqlstate 'PT404' using message = 'المتابعة غير موجودة'; end if;
   -- The same request again, after a lost reply: what it did is there already.
   select x.* into f from naturecare_private.order_followup_events v join naturecare_private.order_followups x on x.id = v.followup_id

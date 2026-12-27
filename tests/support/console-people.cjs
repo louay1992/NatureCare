@@ -12,8 +12,9 @@ const OTHERS=['captain','captain2','marketer','supervisor','manager'];
 const at=hours=>new Date(Math.floor(Date.now()/1000)*1000+hours*36e5).toISOString();
 const same=(a,b)=>new Date(a).getTime()===new Date(b).getTime();
 
-async function consolePeople(options={}){
- const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();
+// On its own PGlite, or on the empty database a suite of real transactions gives as options.db.
+async function consolePeople({db,...options}={}){
+ db??=new (await import('@electric-sql/pglite')).PGlite();
  const raw=async(sql,args)=>{await db.exec('reset role');return (await db.query(sql,args)).rows;};
  try{
   await bootstrap(db,options);
