@@ -297,14 +297,19 @@ window.supabase={createClient:()=>({
      const form=page.locator('#admin-invite-form');
      await form.getByLabel('البريد الإلكتروني').fill('Scoped@example.test');
      await form.getByLabel('الاسم (اختياري)').fill('مسؤولة الكتالوج');
-     const submit=form.getByRole('button',{name:'إرسال الدعوة'});
+     // On a phone what the account will see is a step before the invitation is sent.
+     const submit=form.getByRole('button',{name:'إرسال الدعوة'}),preview=form.getByRole('button',{name:'معاينة ما سيراه'});
+     await preview.click();
      await submit.click();
-     await form.getByRole('alert').filter({hasText:'يلزم اختيار صلاحية واحدة'}).waitFor();
-     await form.getByLabel('بحث في القوائم').fill('المنتجات');
+     await form.getByRole('alert').filter({hasText:'يلزم اختيار قسم واحد على الأقل'}).waitFor();
+     await form.getByRole('button',{name:'تعديل الاختيار'}).click();
+     await form.getByText('اختيار قسم بقسم',{exact:true}).click();
+     await form.getByLabel('بحث في الأقسام').fill('المنتجات');
      await form.getByLabel('المنتجات والأصناف',{exact:true}).selectOption('write');
-     await form.getByLabel('بحث في القوائم').clear();
+     await form.getByLabel('بحث في الأقسام').clear();
      await form.getByLabel('الطلبات',{exact:true}).selectOption('read');
      await page.setViewportSize({width:390,height:432});
+     await preview.click();
      assert.ok((await submit.boundingBox()).y+48<=432,'invitation actions fit the reduced viewport');
      await submit.click();
      const mfa=page.getByRole('dialog',{name:'تأكيد هوية المالك'});
@@ -325,7 +330,7 @@ window.supabase={createClient:()=>({
      await form.getByRole('alert').filter({hasText:'تعذّر تأكيد إرسال الدعوة'}).waitFor();
      await page.evaluate(()=>{window.qaUnconfirmedInvite=false;});
      await page.setViewportSize({width:390,height:840});
-     await submit.click();
+     await form.getByRole('button',{name:'إعادة المحاولة'}).click();
      await form.waitFor({state:'hidden'});
      await page.locator('#toast').filter({hasText:'أُرسلت الدعوة إلى scoped@example.test'}).waitFor();
      const result=page.locator('.admin-account-row,.admin-account-card').filter({hasText:'scoped@example.test'});
@@ -336,10 +341,11 @@ window.supabase={createClient:()=>({
      // The journey is on a phone here: the card of the account opens its permissions.
      await result.click();
      assert.equal(await form.getByLabel('الطلبات',{exact:true}).inputValue(),'read');
-     await form.getByLabel('مستوى الوصول').selectOption('full');
+     await form.getByText('كل الأقسام',{exact:true}).click();
+     await preview.click();
      await form.getByRole('button',{name:'حفظ الصلاحيات'}).click();
      await form.waitFor({state:'hidden'});
-     await result.getByText('قراءة وتعديل لكل القوائم').waitFor();
+     await result.getByText('قراءة وتعديل لكل الأقسام').waitFor();
      // The same sheet invites an ads funding agency's representative: the owner receives the link and sends it personally.
      await page.getByRole('button',{name:'دعوة مستخدم'}).click();
      await form.getByText('وسيط تمويل إعلاني',{exact:true}).click();

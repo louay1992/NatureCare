@@ -2,6 +2,8 @@ import {KeptLists} from './console-kept.js';
 import {blankData} from './console-model.js';
 import {forScreens} from './console-webp.js';
 import {arabicError,arabicFailure,serviceError,writes} from './console-errors.js';
+// The server keeps one invitation for an e-mail, so sending the same one again is safe whatever became of the first.
+const UNSURE_INVITE='تعذّر تأكيد إرسال الدعوة، وقد تكون وصلت. إعادة المحاولة لا تنشئ حسابًا ثانيًا.';
 // Keep the initial dashboard burst inside one budget, including the independent badges.
 // Only known reads are scheduled. Auth, writes, search and interactive decisions never queue behind them.
 const DASHBOARD_READS=new Set([
@@ -168,12 +170,14 @@ export class ConsoleBackend {
     // The new email key makes an old Edge deployment reject the request before email delivery.
     const result=await this.client.functions.invoke('owner-invite-admin',{body:{console_email:email,name,mode,permissions}});
     if(result.error){
-      throw Error(await serviceError(result.error,'تعذّر تأكيد إرسال الدعوة. يلزم تحديث القائمة قبل إعادة المحاولة.'));
+      const status=Number(result.error.context?.status);
+      // `refused`: the server answered no, in its own words. Without an answer the invitation may have gone.
+      throw Object.assign(Error(await serviceError(result.error,UNSURE_INVITE)),{refused:status>=400&&status<500&&![401,408,429].includes(status)});
     }
     const sent=result.data;
     if(sent?.ok!==true||sent.email!==email||sent.mode!==mode||!Array.isArray(sent.permissions)||
        sent.permissions.length!==permissions.length||permissions.some(permission=>!sent.permissions.includes(permission))){
-      throw Error('تعذّر تأكيد إرسال الدعوة. يلزم تحديث القائمة قبل إعادة المحاولة.');
+      throw Error(UNSURE_INVITE);
     }
   }
   async saveAdminPermissions(account,{mode,permissions}){
@@ -182,7 +186,7 @@ export class ConsoleBackend {
     });
     if(result?.email!==account.email||result.mode!==mode||!Array.isArray(result.permissions)||
       result.permissions.length!==permissions.length||permissions.some(permission=>!result.permissions.includes(permission))){
-      throw Error('تعذّر تأكيد حفظ الصلاحيات. يلزم تحديث قائمة الحسابات.');
+      throw Error('تعذّر تأكيد حفظ الصلاحيات. يمكن إعادة المحاولة.');
     }
   }
   async loadSection(section){

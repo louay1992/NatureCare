@@ -42,6 +42,9 @@ window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
  from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[]}[table]||[];
   const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+ // An Edge Function: recorded beside the database calls, and answered (or refused with its own Arabic) by window.replies too.
+ functions:{invoke:(name,{body}={})=>{window.calls.push([name,body]);
+  return Promise.resolve(window.replies?.[name]?.(body)).then(answer,error=>({data:null,error:Object.assign(Error('Edge Function returned a non-2xx status code'),{context:{status:error.status,json:async()=>({error:error.message})}})}));}},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},
  realtime:{setAuth:async()=>{},disconnect:async()=>{}},getChannels:()=>Object.values(window.rooms).flat(),
  channel:(topic,options)=>{const room={topic,private:options?.config?.private,on(type,filter,fn){if(filter.event==='changed')room.heard=fn;return room;},
@@ -51,7 +54,7 @@ window.supabase={createClient:()=>({
   window.calls.push([name,args]);
   // A test's own answer, set before the page starts: window.replies={admin_search:args=>({…})}. A promise holds it back, and
   // one that is rejected is a call that failed.
-  if(window.replies?.[name])return Promise.resolve(window.replies[name](args)).then(answer,error=>({data:null,error:{code:'P0001',message:error.message}}));
+  if(window.replies?.[name])return Promise.resolve(window.replies[name](args)).then(answer,error=>({data:null,error:{code:error.code||'P0001',message:error.message}}));
   if(name==='my_access')return answer(window.access||{role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:P,name:'دمشق',active:true}],areas:[{id:A,name:'المزة',province_id:P,captain_id:C1,delivery_fee:5,active:true}],audit:[],teams:[],memberships:[],media:[],settings:{}});

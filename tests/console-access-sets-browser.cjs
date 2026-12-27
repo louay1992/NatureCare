@@ -1,0 +1,223 @@
+// An account of the console is invited, or its access changed, with a ready set of sections, and the owner reads what the
+// person will see before it is sent: node tests/console-access-sets-browser.cjs
+const {describe,test}=require('node:test'),assert=require('node:assert/strict');
+const {open,reads,weakText,DESK,PHONE}=require('./console-live-harness.cjs');
+const said=place=>place.evaluate(el=>el.textContent.replace(/\s+/g,' ').trim());
+const all=place=>place.evaluateAll(list=>list.filter(el=>el.getClientRects().length).map(el=>el.textContent.replace(/\s+/g,' ').trim()));
+const write=ids=>ids.split(' ').map(id=>`console:${id}:write`),read=ids=>ids.split(' ').map(id=>`console:${id}:read`);
+const SETS={
+ orders:[...write('orders followups decisions shipping'),...read('stock coverage')],
+ stock:write('stock invoices transfers peer-stock'),
+ money:[...write('finance rounds captain-requests pickups rewards custody-reconciliation peer-cash'),...read('financial-statements incentives')],
+};
+/** The owner, whose session is confirmed, with these accounts. The invitations and the changes are kept as the server keeps them. */
+const owner=({accounts=[],delay=0}={})=>{
+ window.access={role:'full',is_owner:true,perms:null};window.accounts=accounts;window.serverDelay=delay;
+ const refused=(message,more)=>Promise.reject(Object.assign(Error(message),more));
+ window.replies={
+  owner_has_strong_session:()=>true,owner_admin_invites:()=>window.accounts,
+  // window.answer: what the test puts in the place of the next answer.
+  'owner-invite-admin':async body=>{const say=window.answer;window.answer=null;if(say)await say(refused);
+   window.accounts=[...window.accounts,{email:body.console_email,name:body.name,role:body.mode==='full'?'full':'staff',permissions:body.permissions,status:'pending'}];
+   return {ok:true,email:body.console_email,mode:body.mode,permissions:body.permissions};},
+  owner_save_console_permissions:async a=>{const say=window.answer;window.answer=null;if(say)await say(refused);
+   const row=window.accounts.find(x=>x.email===a.p_email);
+   if(JSON.stringify(row.permissions)!==JSON.stringify(a.p_previous))await refused('تغيّرت الصلاحيات. حدّث القائمة قبل الحفظ',{code:'PT409'});
+   Object.assign(row,{role:a.p_mode==='full'?'full':'staff',permissions:a.p_permissions});
+   return {email:a.p_email,mode:a.p_mode,permissions:a.p_permissions};},
+ };
+};
+const account=(name,permissions,more={})=>({email:'samer@example.test',name,role:'staff',permissions,status:'active',...more});
+const sheet=page=>page.locator('#admin-invite-form');
+const invite=async page=>{await page.getByRole('button',{name:'دعوة مستخدم',exact:true}).locator('visible=true').first().click();await sheet(page).waitFor();return sheet(page);};
+// On a phone the whole card is the button; on a computer the row has one.
+const edit=async(page,name)=>{const row=page.locator('.admin-account-row,.admin-account-card').filter({hasText:name});await row.waitFor();
+ await (await row.evaluate(el=>el.matches('button'))?row:row.getByRole('button',{name:'تعديل الصلاحيات'})).click();await sheet(page).waitFor();return sheet(page);};
+const pick=(form,name)=>form.locator('.access-set b').getByText(name,{exact:true}).click();
+const next=form=>form.getByRole('button',{name:'معاينة ما سيراه',exact:true});
+const back=form=>form.getByRole('button',{name:'تعديل الاختيار',exact:true});
+const send=form=>form.getByRole('button',{name:'إرسال الدعوة',exact:true});
+const view=form=>form.getByRole('region',{name:'ما سيراه في اللوحة'});
+/** What the preview says: the entries of the menu, its bar and its statements. */
+const preview=async form=>({count:await said(form.locator('.access-menu-head small')),menu:await all(form.locator('.access-entry b')),bar:await all(form.locator('.access-bar-tab')),facts:await all(form.locator('.access-facts li'))});
+const sent=(page,name)=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).map(c=>c[1]),name);
+
+describe('ready access sets',{concurrency:2},()=>{
+test('on a phone a ready set is chosen, what the person will see is read, and the invitation goes with its sections',async t=>{
+ const page=await open(t,'staff',{size:PHONE,setup:owner}),form=await invite(page);
+ assert.deepEqual(await all(form.locator('.access-set b')),['الطلبات','المستودع','المالية','كل الأقسام','اختيار قسم بقسم']);
+ assert.equal(await form.locator('.access-set input:checked').count(),0,'nothing is chosen for the owner');
+ assert.equal(await view(form).isVisible(),false,'the preview is its own step on a phone');assert.equal(await send(form).isVisible(),false);
+ // The address is asked for before the preview, not after it.
+ await pick(form,'المستودع');await next(form).click();
+ await form.getByText('هذا الحقل مطلوب.').waitFor();assert.equal(await view(form).isVisible(),false);
+ await form.getByLabel('البريد الإلكتروني').fill('Layla@example.test');await form.getByLabel('الاسم (اختياري)').fill('ليلى حسن');
+ // «Go» on the keyboard leads to the preview too; it never sends what was not read.
+ await form.getByLabel('الاسم (اختياري)').press('Enter');await view(form).waitFor();
+ assert.deepEqual(await sent(page,'owner-invite-admin'),[]);
+ assert.equal(await said(form.locator('.access-menu-head b')),'قائمة ليلى حسن');
+ assert.deepEqual(await preview(form),{count:'5 أقسام',menu:['المستودعات والمخزون','طلبات انتظار المنتجات','فواتير المنتجات','المناقلات والتحويلات'],
+  bar:['المخزون','الفواتير','المناقلات','بين الكباتن','المزيد'],
+  facts:['يرى أسماء زبائن الطلبات المنتظرة، دون أرقامهم','لا يرى التكلفة ولا الربح','لا يسجّل قبضًا ولا دفعًا']});
+ // Back, by the button and by the phone's own Back, returns to the choice as it was; the sheet stays.
+ for(const way of [()=>back(form).click(),()=>page.goBack()]){
+  await way();await next(form).waitFor();assert.equal(await view(form).isVisible(),false);
+  assert.equal(await form.getByRole('radio',{name:/^المستودع/}).isChecked(),true);assert.equal(await form.getByLabel('الاسم (اختياري)').inputValue(),'ليلى حسن');
+  await next(form).click();await view(form).waitFor();
+ }
+ await send(form).click();await form.waitFor({state:'hidden'});
+ assert.deepEqual(await sent(page,'owner-invite-admin'),[{console_email:'layla@example.test',name:'ليلى حسن',mode:'custom',permissions:SETS.stock}]);
+ await page.locator('.admin-account-card').filter({hasText:'ليلى حسن'}).waitFor();
+});
+
+test('the account that receives a set opens the console with the menu, the bar and the first section of the preview',async t=>{
+ const page=await open(t,'staff',{size:PHONE,setup:owner}),form=await invite(page);
+ await form.getByLabel('البريد الإلكتروني').fill('layla@example.test');
+ for(const [id,name] of [['orders','الطلبات'],['stock','المستودع'],['money','المالية']]){
+  await pick(form,name);await next(form).click();await view(form).waitFor();const promised=await preview(form),first=await said(form.locator('.access-bar-tab.is-first'));await back(form).click();
+  const own=await open(t,'',{size:PHONE,setup:perms=>{window.access={role:'staff',perms};},arg:SETS[id]});
+  await own.locator('.tabbar .tab-item').first().waitFor();
+  assert.deepEqual(await all(own.locator('.tabbar .tab-label')),promised.bar,name+': the bar');
+  assert.deepEqual(await own.locator('.sidebar .nav-item:not([hidden]) > span').allTextContents(),promised.menu,name+': the menu');
+  assert.equal(await said(own.locator('.tab-item[aria-current] .tab-label')),first,name+': the first section');
+ }
+});
+
+test('on a computer the choice and what will be seen stand side by side, and a set can be changed section by section',async t=>{
+ const page=await open(t,'staff',{setup:owner}),form=await invite(page);
+ await view(form).getByText('لن يرى شيئًا بعد').waitFor();assert.equal(await next(form).isVisible(),false);
+ await form.getByLabel('البريد الإلكتروني').fill('layla@example.test');
+ await send(form).click();await form.getByRole('alert').filter({hasText:'يلزم اختيار قسم واحد على الأقل'}).waitFor();
+ await pick(form,'الطلبات');
+ assert.equal(await said(form.locator('.admin-invite-error')),'','the refusal leaves with the choice');
+ const [a,b]=[await form.locator('.access-choose').boundingBox(),await view(form).boundingBox()];
+ assert.ok(b.x+b.width<=a.x&&Math.abs(a.y-b.y)<40,'the preview stands beside the choice');
+ assert.deepEqual((await preview(form)).facts,['يرى أسماء الزبائن وأرقامهم وعناوينهم','يرى تكلفة المنتجات وربح الشركة','يسجّل في المال: تأكيد التسليم، الدفع المسبق وأجور الشحن وتعويضاته','لا يستلم دفعات الكباتن']);
+ assert.deepEqual(await all(form.locator('.access-entry i')),['تعديل','قراءة فقط','تعديل','قراءة فقط','قراءة فقط','تعديل']);
+ // The list section by section starts from the set and says how far it went.
+ assert.equal(await form.getByLabel('الشحن',{exact:true}).isVisible(),false);
+ await pick(form,'اختيار قسم بقسم');const custom=form.locator('.access-set').filter({hasText:'اختيار قسم بقسم'});
+ assert.equal(await form.getByLabel('الشحن',{exact:true}).inputValue(),'write');assert.equal(await said(custom.locator('small')),'بدأت من «الطلبات»');
+ await form.getByLabel('الشحن',{exact:true}).selectOption('read');await form.getByLabel('المنتجات والأصناف',{exact:true}).selectOption('read');
+ assert.equal(await said(custom.locator('small')),'بدأت من «الطلبات» مع تعديلين');
+ assert.equal(await said(form.locator('.access-list summary small')),'4 قراءة فقط · 3 قراءة وتعديل');
+ assert.deepEqual((await preview(form)).facts.slice(2),['يسجّل في المال: تأكيد التسليم','لا يستلم دفعات الكباتن']);
+ // A search that finds nothing says so and changes nothing.
+ await form.getByLabel('بحث في الأقسام').fill('لا شيء كهذا');await form.getByText('لا أقسام مطابقة للبحث.').waitFor();
+ await form.getByLabel('بحث في الأقسام').fill('');
+ await form.getByRole('button',{name:'مسح الاختيارات'}).click();await view(form).getByText('لن يرى شيئًا بعد').waitFor();
+ await send(form).click();await form.getByRole('alert').filter({hasText:'يلزم اختيار قسم واحد على الأقل'}).waitFor();
+ await form.getByRole('button',{name:'قراءة لكل الأقسام'}).click();await view(form).getByText('لا يسجّل قبضًا ولا دفعًا').waitFor();
+ await pick(form,'كل الأقسام');await view(form).getByText('يسجّل كل العمليات المالية').waitFor();
+ assert.deepEqual(await sent(page,'owner-invite-admin'),[]);
+ await send(form).click();await form.waitFor({state:'hidden'});
+ assert.deepEqual(await sent(page,'owner-invite-admin'),[{console_email:'layla@example.test',name:'',mode:'full',permissions:[]}]);
+});
+
+test('changing an account says first what it loses, what becomes reading only and what is added',async t=>{
+ const before=[...write('orders finance peer-stock'),...read('stock')];
+ for(const size of [PHONE,DESK]){
+  const page=await open(t,'staff',{size,setup:owner,arg:{accounts:[account('سامر ديب',before)]}}),form=await edit(page,'سامر ديب');
+  assert.equal(await page.locator('#sheet-title').textContent(),'صلاحيات سامر ديب');
+  // Its sections are no ready set: it opens section by section, as it is.
+  assert.equal(await form.getByRole('radio',{name:/^اختيار قسم بقسم/}).isChecked(),true);assert.equal(await form.getByLabel('المستودعات والمخزون',{exact:true}).inputValue(),'read');
+  await pick(form,'المستودع');if(size===PHONE)await next(form).click();
+  assert.deepEqual(await all(form.locator('.access-change')),['سيفقد الوصول إلى: الطلبات، التحصيل والحسابات','سيُضاف: تعديل المستودعات والمخزون، فواتير المنتجات، مناقلات المستودعات']);
+  if(size===PHONE)await back(form).click();
+  await pick(form,'اختيار قسم بقسم');await form.getByLabel('المناقلات بين الكباتن',{exact:true}).selectOption('read');if(size===PHONE)await next(form).click();
+  assert.equal((await all(form.locator('.access-change'))).includes('سيصبح للقراءة فقط: المناقلات بين الكباتن'),true);
+  await form.getByRole('button',{name:'حفظ الصلاحيات',exact:true}).click();await form.waitFor({state:'hidden'});
+  assert.deepEqual(await sent(page,'owner_save_console_permissions'),[{p_email:'samer@example.test',p_mode:'custom',p_permissions:[...write('stock invoices transfers'),...read('peer-stock')],p_previous:before}]);
+ }
+});
+
+test('an account saved without a change keeps its sections, and one made with a set opens on that set',async t=>{
+ const old=[...write('catalogue'),...read('teams')];
+ const page=await open(t,'staff',{setup:owner,arg:{accounts:[account('سامر ديب',old),account('ليلى حسن',SETS.money,{email:'layla@example.test'}),account('نور',[],{email:'nour@example.test',role:'full'})]}});
+ let form=await edit(page,'سامر ديب');
+ assert.equal(await form.locator('.access-change').count(),0);
+ await form.getByRole('button',{name:'حفظ الصلاحيات',exact:true}).click();await form.waitFor({state:'hidden'});
+ assert.deepEqual((await sent(page,'owner_save_console_permissions'))[0].p_permissions,old);
+ for(const [name,set] of [['ليلى حسن','المالية'],['نور','كل الأقسام']]){
+  form=await edit(page,name);assert.equal(await form.getByRole('radio',{name:new RegExp('^'+set)}).isChecked(),true,name);
+  await form.getByRole('button',{name:'رجوع',exact:true}).click();await form.waitFor({state:'hidden'});
+ }
+});
+
+test('while it is sent nothing can be pressed twice, a failure keeps the choices with a new try, and a refusal speaks for itself',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await open(t,'staff',{size,setup:owner}),form=await invite(page),error=form.locator('.admin-invite-error');
+  await form.getByLabel('البريد الإلكتروني').fill('layla@example.test');await pick(form,'المستودع');if(size===PHONE)await next(form).click();
+  // The answer waits until the test lets it go: the button says what is going on, and everything is held.
+  await page.evaluate(()=>{window.answer=refused=>new Promise(go=>{window.fail=()=>go(refused(''));});});
+  await send(form).click();const waiting=form.getByRole('button',{name:'جارٍ إرسال الدعوة…'});await waiting.waitFor();
+  assert.equal(await waiting.isDisabled(),true);assert.equal(await form.locator('button:enabled,input:enabled').count(),0);
+  await page.evaluate(()=>window.fail());
+  await error.filter({hasText:'تعذّر تأكيد إرسال الدعوة'}).waitFor();
+  const again=form.getByRole('button',{name:'إعادة المحاولة',exact:true});await again.waitFor();
+  const [say,foot]=[await error.boundingBox(),await form.locator('.sheet-footer').boundingBox()];
+  assert.ok(say.y+say.height<=foot.y+1&&say.y>=0,'the failure stands above the buttons');
+  assert.equal(await form.locator('[name=access_set]:checked').inputValue(),'stock');
+  // The server's own refusal is no failure to try again: its words say what to do, and the account is not made.
+  await page.evaluate(()=>{window.answer=refused=>refused('يوجد حساب إداري بهذا البريد. عدّل صلاحياته من قائمة الحسابات',{status:409});});
+  await again.click();await error.filter({hasText:'يوجد حساب إداري بهذا البريد'}).waitFor();
+  await send(form).waitFor();assert.equal(await page.evaluate(()=>window.accounts.length),0);
+  await send(form).click();await form.waitFor({state:'hidden'});
+  assert.deepEqual((await sent(page,'owner-invite-admin')).map(x=>x.permissions),[SETS.stock,SETS.stock,SETS.stock]);
+ }
+});
+
+test('when someone else changed the account first, nothing is overwritten and the change is shown against what it has now',async t=>{
+ const before=read('orders');
+ const page=await open(t,'staff',{setup:owner,arg:{accounts:[account('سامر ديب',before)]}}),form=await edit(page,'سامر ديب');
+ await pick(form,'المستودع');await page.evaluate(()=>{window.accounts[0].permissions=['console:orders:read','console:finance:write'];});
+ await form.getByRole('button',{name:'حفظ الصلاحيات',exact:true}).click();
+ await form.locator('.admin-invite-error').filter({hasText:'تغيّرت الصلاحيات'}).waitFor();
+ assert.equal(await page.evaluate(()=>window.accounts[0].permissions.length),2);
+ await form.getByRole('button',{name:'عرض صلاحياته الآن',exact:true}).click();
+ await form.locator('.access-change').filter({hasText:'سيفقد الوصول إلى: الطلبات، التحصيل والحسابات'}).waitFor();
+ assert.equal(await form.getByRole('radio',{name:/^المستودع/}).isChecked(),true,'the choice is kept');
+ await form.getByRole('button',{name:'حفظ الصلاحيات',exact:true}).click();await form.waitFor({state:'hidden'});
+ assert.deepEqual(await page.evaluate(()=>window.accounts[0].permissions),SETS.stock);
+ assert.deepEqual((await sent(page,'owner_save_console_permissions')).map(x=>x.p_previous.length),[1,2]);
+});
+
+test('only the owner is offered the invitation and the access of an account',async t=>{
+ const page=await open(t,'staff',{setup:()=>{window.access={role:'full',perms:null};}});
+ await page.getByRole('tab',{name:/كباتن التوصيل/}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'دعوة مستخدم'}).count(),0);assert.equal(await page.getByRole('tab',{name:/حسابات اللوحة/}).count(),0);
+ assert.equal(await reads(page,'owner_admin_invites'),0);
+});
+
+test('at every width, with long names, large text, a slow answer and no motion, nothing is cut and every control can be pressed',async t=>{
+ const long='ليلى عبد الرحمن الحسن المصطفى من مستودع المنطقة الشرقية الجديد في حلب';
+ for(const [width,height] of [[320,640],[390,844],[768,1024],[1440,900],[1920,1080]]){
+  const page=await open(t,'staff',{size:{width,height},options:{reducedMotion:'reduce'},setup:owner,arg:{delay:700,accounts:[account(long,read('orders catalogue teams finance activity settings'))]}});
+  await page.evaluate(()=>document.documentElement.setAttribute('data-type','large'));
+  const form=await edit(page,'ليلى');
+  const fits=where=>form.evaluate((el,where)=>{
+   const wrong=[],seen=n=>n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden',box=el.getBoundingClientRect();
+   if(document.documentElement.scrollWidth>innerWidth)wrong.push('the page scrolls sideways');
+   for(const n of el.querySelectorAll('.sheet-body,.access-choose,.access-side'))if(seen(n)&&n.scrollWidth>n.clientWidth+1)wrong.push(n.className+' scrolls sideways');
+   for(const n of el.querySelectorAll('button,select,summary,.access-set,.invite-kind-option')){const r=n.getBoundingClientRect();if(seen(n)&&r.height<43.5)wrong.push((n.className||n.name)+' is '+Math.round(r.height)+'px high');}
+   for(const n of el.querySelectorAll('.access-side *,.access-set *,.sheet-footer *')){const r=n.getBoundingClientRect();if(seen(n)&&r.width&&(r.left<box.left-1||r.right>box.right+1))wrong.push(n.className+' leaves the sheet');}
+   const foot=el.querySelector('.sheet-footer').getBoundingClientRect();if(foot.bottom>innerHeight+1)wrong.push('the buttons are under the screen');
+   if(innerWidth<=760)for(const n of el.querySelectorAll('input:not([type=radio]),select'))if(seen(n)&&parseFloat(getComputedStyle(n).fontSize)<16)wrong.push(n.name+' zooms the phone');
+   return wrong.map(x=>where+': '+x);
+  },where+' at '+width);
+  assert.deepEqual(await fits('the list'),[]);
+  for(const name of ['الطلبات','المالية','كل الأقسام']){
+   await pick(form,name);if(width<900)await next(form).click();await view(form).waitFor();
+   assert.deepEqual(await fits(name),[]);assert.equal(await form.evaluate(el=>el.getAnimations({subtree:true}).length),0,'no motion');
+   if(width<900)await back(form).click();
+  }
+ }
+});
+
+test('what is written can be read in every style, light and dark',async t=>{
+ const page=await open(t,'staff',{setup:owner,arg:{accounts:[account('سامر ديب',read('orders catalogue'))]}}),form=await edit(page,'سامر ديب');
+ await form.getByLabel('المنتجات والأصناف',{exact:true}).selectOption('none');await form.getByLabel('الشحن',{exact:true}).selectOption('write');
+ assert.equal(await form.locator('.access-set,.access-change,.access-entry,.access-facts li').count()>10,true);
+ assert.deepEqual(await weakText(page,'#admin-invite-form :is(.access-set,.access-list,.access-side)'),[]);
+});
+});

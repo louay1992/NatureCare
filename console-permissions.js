@@ -1,4 +1,6 @@
 import {SECTION_ROUTES as ROUTES, escapeHTML as escape, matches} from './console-model.js';
+import {icon} from './console-views.js';
+import {customNote, edits, setLevels, setOf, setsPicker} from './console-access-sets.js';
 
 const LEVELS = [['none', 'بلا وصول'], ['read', 'قراءة فقط'], ['write', 'قراءة وتعديل']];
 const SECTION_IDS = new Set(ROUTES.map(([id]) => id));
@@ -13,66 +15,79 @@ export function sectionPermissions(permissions = []) {
  return sections;
 }
 
-export function permissionLabel(permissions) {
- const chosen = sectionPermissions(permissions);
+const counts = chosen => {
  const read = [...chosen.values()].filter(level => level === 'read').length;
  const write = chosen.size - read;
  return [read && `${read} قراءة فقط`, write && `${write} قراءة وتعديل`].filter(Boolean).join(' · ');
-}
+};
+export const permissionLabel = permissions => counts(sectionPermissions(permissions));
 
+/** The sections an account has today and the level of each: a full account has them all. */
+export const accountLevels = account => account?.role === 'full' ? setLevels('full') : sectionPermissions(account?.permissions);
+const accountSet = account => !account ? '' : account.role === 'full' ? 'full' : setOf(accountLevels(account)) || 'custom';
+
+// The ready sets, and the sections one by one under «اختيار قسم بقسم». A set writes its sections in the list, so the list
+// starts from the set chosen before it. An account that no set makes opens on its own sections, as they are.
 export function permissionsEditor(account = null) {
- const chosen = sectionPermissions(account?.permissions);
- const full = account?.role === 'full';
+ const levels = accountLevels(account), set = accountSet(account);
  const groups = [...new Set(ROUTES.map(route => route[3]))];
- return `<fieldset class="permissions-editor" data-permissions-editor>
-  <legend>صلاحيات اللوحة</legend>
-  <label class="field"><span>مستوى الوصول</span><select name="access_mode">
-   <option value="custom"${full ? '' : ' selected'}>صلاحيات مخصّصة</option>
-   <option value="full"${full ? ' selected' : ''}>قراءة وتعديل لكل القوائم</option>
-  </select></label>
-  <p class="permissions-full-note info-note"${full ? '' : ' hidden'}>يستطيع الحساب إدارة كل أقسام العمل. دعوة مستخدمي اللوحة وإدارة حساب المالك من صلاحيات المالك.</p>
-  <div data-permissions-custom${full ? ' hidden' : ''}>
+ return `<fieldset class="permissions-editor" data-permissions-editor data-base="${set === 'custom' ? 'account' : set}">
+  <legend>ماذا يستطيع أن يفعل؟</legend>
+  ${setsPicker(set)}
+  <details class="access-list" data-permissions-custom open${set === 'custom' ? '' : ' hidden'}>
+   <summary>${icon('sliders-horizontal')}<span><b>الأقسام واحدًا واحدًا</b><small data-permissions-summary></small></span>${icon('caret-down')}</summary>
    <div class="permissions-toolbar">
-    <label class="field"><span>بحث في القوائم</span><input type="search" data-permissions-search placeholder="مثل الطلبات أو المنتجات"></label>
-    <button class="button secondary" type="button" data-permissions-all="read">قراءة لكل القوائم</button>
-    <button class="button text" type="button" data-permissions-all="none">إلغاء التحديد</button>
+    <label class="field"><span>بحث في الأقسام</span><input type="search" data-permissions-search placeholder="مثل الطلبات أو المنتجات"></label>
+    <button class="button secondary" type="button" data-permissions-all="read">قراءة لكل الأقسام</button>
+    <button class="button text" type="button" data-permissions-all="none">مسح الاختيارات</button>
    </div>
    <div class="permissions-groups">
     ${groups.map(group => `<fieldset class="permissions-group" data-permissions-group>
      <legend>${escape(group)}</legend>
      ${ROUTES.filter(route => route[3] === group).map(([id, label]) => `<label class="permission-row" data-permission-row>
       <span id="permission-label-${id}">${escape(label)}</span><select name="section:${id}" data-section="${id}" aria-labelledby="permission-label-${id}">
-       ${LEVELS.map(([level, title]) => `<option value="${level}"${(chosen.get(id) || 'none') === level ? ' selected' : ''}>${title}</option>`).join('')}
+       ${LEVELS.map(([level, title]) => `<option value="${level}"${(levels.get(id) || 'none') === level ? ' selected' : ''}>${title}</option>`).join('')}
       </select>
      </label>`).join('')}
     </fieldset>`).join('')}
    </div>
-   <p class="muted" data-permissions-empty hidden>لا توجد قوائم مطابقة للبحث.</p>
-  </div>
-  <p class="permissions-summary" data-permissions-summary role="status">${full ? 'وصول كامل إلى أقسام العمل' : permissionLabel(account?.permissions) || 'يلزم اختيار قائمة واحدة على الأقل.'}</p>
+   <p class="muted" data-permissions-empty hidden>لا أقسام مطابقة للبحث.</p>
+  </details>
  </fieldset>`;
 }
 
+const sections = form => [...form.querySelectorAll('[data-section]')];
+/** The level of each section chosen in the list, which a ready set fills too. */
+export const chosenLevels = form => new Map(sections(form).filter(select => select.value !== 'none').map(select => [select.dataset.section, select.value]));
+
 export function readPermissions(form) {
- const mode = form.elements.access_mode.value;
- const permissions = mode === 'full' ? [] : [...form.querySelectorAll('[data-section]')]
-  .filter(select => select.value !== 'none').map(select => `console:${select.dataset.section}:${select.value}`);
- return {mode, permissions};
+ const mode = form.elements.access_set.value === 'full' ? 'full' : 'custom';
+ return {mode, permissions: mode === 'full' ? [] : [...chosenLevels(form)].map(([section, level]) => `console:${section}:${level}`)};
 }
 
-export function paintPermissions(form) {
+/** A set was chosen: it writes its sections in the list; the list itself starts from what stands in it. */
+export function chooseSet(form, set) {
+ if (set === 'custom') return;
+ const levels = setLevels(set);
+ for (const select of sections(form)) select.value = levels.get(select.dataset.section) || 'none';
+ form.querySelector('[data-permissions-editor]').dataset.base = set;
+}
+
+export function paintPermissions(form, account = null) {
  const editor = form.querySelector('[data-permissions-editor]');
  if (!editor) return;
- const {mode, permissions} = readPermissions(form);
- editor.querySelector('[data-permissions-custom]').hidden = mode === 'full';
- editor.querySelector('.permissions-full-note').hidden = mode !== 'full';
- editor.querySelector('[data-permissions-summary]').textContent = mode === 'full' ? 'وصول كامل إلى أقسام العمل'
-  : permissionLabel(permissions) || 'يلزم اختيار قائمة واحدة على الأقل.';
+ const levels = chosenLevels(form), custom = form.elements.access_set.value === 'custom', base = custom ? editor.dataset.base : '';
+ editor.querySelector('[data-permissions-custom]').hidden = !custom;
+ editor.querySelector('[data-permissions-summary]').textContent = counts(levels) || 'لا أقسام بعد';
+ editor.querySelector('[data-access-custom]').textContent = customNote(base, base ? edits(base === 'account' ? accountLevels(account) : setLevels(base), levels) : 0);
  const query = editor.querySelector('[data-permissions-search]').value;
  let found = false;
  for (const group of editor.querySelectorAll('[data-permissions-group]')) {
   const rows = [...group.querySelectorAll('[data-permission-row]')];
-  for (const row of rows) row.hidden = !matches(query, row.querySelector('span').textContent);
+  for (const row of rows) {
+   row.hidden = !matches(query, row.querySelector('span').textContent);
+   row.classList.toggle('is-on', row.querySelector('select').value !== 'none');
+  }
   group.hidden = rows.every(row => row.hidden);
   found ||= !group.hidden;
  }

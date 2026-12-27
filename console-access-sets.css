@@ -1,0 +1,176 @@
+/* An account of the console is invited, or its access changed, with a ready set of sections, and the owner reads what the
+   person will see before it is sent (console-access-sets.js). On a computer the preview stands beside the choice; under
+   900px it is a step of its own, with the buttons of its step. */
+.admin-invite-form { grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; }
+.admin-invite-form :is(.access-edit, .access-next) { display: none; }
+html[data-nc-style] #sheet .admin-invite-form .sheet-body { overflow-x: hidden; }
+html[data-nc-style] #sheet .admin-invite-form .sheet-footer .button { font-size: var(--rec-type); }
+#sheet:has(.admin-invite-form) .sheet-head .eyebrow { display: none; }
+.access-choose, .access-side { min-inline-size: 0; }
+.access-choose .admin-access-email { margin: 0; color: var(--nc-muted); overflow-wrap: anywhere; }
+.access-choose .permissions-editor > legend { margin-block-end: 10px; padding: 0; font-size: 1rem; font-weight: 700; color: var(--nc-text); }
+
+/* The sets, and the kind of the invitation above them: one drawn radio for both. */
+.access-sets { display: grid; gap: 8px; }
+.access-set, .admin-invite-form .invite-kind-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 60px;
+  padding: 8px 14px;
+  border: 1px solid var(--nc-border);
+  border-radius: 14px;
+  background: var(--nc-surface);
+  color: var(--nc-text);
+  cursor: pointer;
+}
+:is(.access-set, .admin-invite-form .invite-kind-option) input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; min-block-size: 0; margin: 0; opacity: 0; pointer-events: none; }
+.access-set { scroll-margin-block-start: 12px; }
+.access-set > .icon { flex: none; inline-size: 22px; block-size: 22px; color: var(--nc-accent); }
+.access-set > span { min-inline-size: 0; }
+.access-set b, .access-set small { display: block; line-height: 1.5; }
+.access-set b { font-size: var(--rec-type); }
+.access-set small { color: var(--nc-muted); font-size: var(--rec-caption); }
+:is(.access-set, .admin-invite-form .invite-kind-option)::after {
+  content: '';
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 22px;
+  block-size: 22px;
+  margin-inline-start: auto;
+  border: 2px solid var(--nc-muted);
+  border-radius: 50%;
+  background: var(--nc-surface);
+}
+:is(.access-set, .admin-invite-form .invite-kind-option):has(input:checked) { border-color: var(--nc-primary); background: var(--nc-tint); }
+:is(.access-set, .admin-invite-form .invite-kind-option):has(input:checked)::after { border: 7px solid var(--nc-primary); }
+:is(.access-set, .admin-invite-form .invite-kind-option):has(input:focus-visible) { outline: 2px solid var(--nc-accent); outline-offset: 2px; }
+.admin-invite-form[aria-busy] :is(.access-set, .invite-kind-option, .access-list) { opacity: .6; }
+
+/* The sections one by one, under «اختيار قسم بقسم». */
+.access-list { margin-block-start: 12px; border: 1px solid var(--nc-border); border-radius: 14px; }
+.access-list > summary { display: flex; align-items: center; gap: 10px; min-block-size: 52px; padding: 8px 14px; color: var(--nc-text); font-size: var(--rec-type); list-style: none; cursor: pointer; }
+.access-list > summary::-webkit-details-marker { display: none; }
+.access-list > summary .icon { flex: none; inline-size: 20px; block-size: 20px; color: var(--nc-accent); }
+.access-list > summary > span { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; min-inline-size: 0; }
+.access-list > summary small { color: var(--nc-muted); font-size: var(--rec-caption); }
+.access-list[open] > summary > .icon:last-child { transform: rotate(180deg); }
+.access-list .permissions-toolbar { margin: 0; padding: 4px 14px 16px; }
+.access-list .permissions-toolbar .button.text { color: var(--nc-accent); }
+.access-list .permissions-groups { padding: 0 14px 14px; }
+.access-list > .muted { margin: 0; padding: 0 14px 16px; }
+.access-list .permission-row { padding-block: 8px; }
+.access-list .permission-row select {
+  min-block-size: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--nc-border);
+  border-radius: 10px;
+  background-color: var(--nc-surface);
+  color: var(--nc-text);
+  font-size: 16px;
+}
+.access-list .permission-row.is-on > span { color: var(--nc-accent); font-weight: 600; }
+.access-list .permission-row.is-on select { border-color: var(--nc-primary); font-weight: 600; }
+
+/* What the person will see: the changes of an account, its menu, its phone's bar and what the sections say and record. */
+.access-side > h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--nc-text); font-size: 1rem; }
+.access-side > h3:focus { outline: none; }
+.access-side > h3 .icon { flex: none; inline-size: 20px; block-size: 20px; color: var(--nc-accent); }
+.access-change, .access-same {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--nc-tint);
+  color: var(--nc-text);
+  font-size: var(--rec-type);
+  line-height: 1.7;
+}
+:is(.access-change, .access-same) > .icon { flex: none; inline-size: 20px; block-size: 20px; margin-block-start: 3px; color: var(--nc-accent); }
+.access-change > span, .access-same > span { min-inline-size: 0; }
+.access-change.is-gained b { color: var(--nc-accent); }
+.access-change.is-lost { background: color-mix(in srgb, var(--nc-negative) 9%, var(--nc-surface)); }
+.access-change.is-lost :is(.icon, b) { color: var(--nc-negative); }
+.access-none {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  border: 1px dashed var(--nc-border);
+  border-radius: 16px;
+  color: var(--nc-muted);
+  font-size: var(--rec-type);
+  text-align: center;
+}
+.access-none .icon { inline-size: 28px; block-size: 28px; color: var(--nc-accent); }
+.access-none b { color: var(--nc-text); }
+.access-menu { padding: 14px 12px; border: 1px solid color-mix(in srgb, var(--nc-rail-sub) 30%, transparent); border-radius: 16px; background: var(--nc-rail); color: var(--nc-rail-text); }
+.access-menu-head { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 8px 10px; border-block-end: 1px solid color-mix(in srgb, var(--nc-rail-sub) 30%, transparent); font-size: var(--rec-type); }
+.access-menu .icon { flex: none; inline-size: 20px; block-size: 20px; }
+.access-menu-head b { min-inline-size: 0; overflow-wrap: anywhere; }
+.access-menu-head small { flex: none; margin-inline-start: auto; color: var(--nc-rail-sub); font-size: var(--rec-caption); }
+.access-group { margin: 0; padding: 12px 8px 2px; color: var(--nc-rail-sub); font-size: var(--rec-caption); }
+.access-menu ul { margin: 0; padding: 0; list-style: none; }
+.access-menu li { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 4px 8px; font-size: var(--rec-type); line-height: 1.5; }
+.access-menu li > span { min-inline-size: 0; }
+.access-entry b { display: block; font-weight: 400; }
+.access-entry small { display: block; color: var(--nc-rail-sub); font-size: var(--rec-caption); }
+.access-menu .access-tab { min-block-size: 36px; padding-inline-start: 38px; }
+.access-menu .access-names { min-block-size: 0; line-height: 1.8; }
+.access-menu i { flex: none; margin-inline-start: auto; padding: 1px 10px; border: 1px solid color-mix(in srgb, var(--nc-rail-sub) 45%, transparent); border-radius: 999px; color: var(--nc-rail-sub); font-size: .8rem; font-style: normal; }
+.access-menu i.is-write { border-color: transparent; background: var(--nc-rail-on); color: var(--nc-rail-ink); font-weight: 600; }
+.access-phone { margin-block-start: 16px; }
+.access-phone > p { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--nc-muted); font-size: var(--rec-caption); }
+.access-phone > p .icon { inline-size: 18px; block-size: 18px; }
+.access-bar { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; padding: 8px 4px; border: 1px solid var(--nc-border); border-radius: 16px; background: var(--nc-surface); box-shadow: var(--rec-lift); }
+.access-bar-tab { display: grid; justify-items: center; gap: 2px; min-inline-size: 0; color: var(--nc-muted); font-size: 12px; font-weight: 600; text-align: center; }
+.access-bar-tab i { display: grid; place-items: center; inline-size: min(52px, 100%); block-size: 28px; border-radius: 999px; }
+.access-bar-tab .icon { inline-size: 21px; block-size: 21px; }
+.access-bar-tab.is-first { color: var(--nc-accent); }
+.access-bar-tab.is-first i { background: var(--nc-tint); }
+.access-facts { display: grid; gap: 8px; margin: 16px 0 0; padding: 0; color: var(--nc-text); font-size: var(--rec-type); line-height: 1.7; list-style: none; }
+.access-facts li { display: flex; align-items: flex-start; gap: 10px; }
+.access-facts .icon { flex: none; inline-size: 18px; block-size: 18px; margin-block-start: 4px; color: var(--nc-accent); }
+.access-facts .is-no, .access-facts .is-no .icon { color: var(--nc-muted); }
+
+/* What went wrong stays over the buttons, whatever is scrolled. */
+html[data-nc-style] #sheet .admin-invite-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0; padding: 10px var(--rec-pad, 20px); border-block-start: 1px solid var(--nc-border); }
+html[data-nc-style] #sheet .admin-invite-error:empty { display: none; }
+.admin-invite-error > span { flex: 1 1 14rem; }
+.admin-invite-error .button { min-block-size: 44px; }
+
+@media (min-width: 900px) {
+  #sheet:has(.admin-invite-form[data-kind=admin]) { inline-size: min(1040px, calc(100vw - 48px)); max-inline-size: none; }
+  /* Two columns that scroll by themselves: the statements are reached at any point of a long list. */
+  html[data-nc-style] #sheet .admin-invite-form[data-kind=admin] .sheet-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 420px; padding: 0; overflow: hidden; }
+  .admin-invite-form[data-kind=admin] :is(.access-choose, .access-side) { padding: var(--rec-pad, 20px); overflow: hidden auto; overscroll-behavior: contain; }
+  .admin-invite-form[data-kind=admin] .access-side { padding-inline-start: 4px; }
+  .admin-invite-form[data-kind=partner] .access-side { display: none; }
+  /* The bar is the phone's: on a computer the menu says it all. */
+  .access-phone { display: none; }
+}
+@media (max-width: 899px) {
+  .admin-invite-form[data-step=choose] .access-side, .admin-invite-form[data-step=preview] .access-choose { display: none; }
+  .admin-invite-form[data-kind=admin][data-step=choose] .access-send, .admin-invite-form[data-step=preview] .access-back { display: none; }
+  .admin-invite-form[data-kind=admin][data-step=choose] .access-next, .admin-invite-form[data-step=preview] .access-edit { display: inline-flex; }
+  .admin-invite-form[data-move=in] .access-side { animation: access-in .28s var(--ease-out); }
+  .admin-invite-form[data-move=out] .access-choose { animation: access-out .2s var(--ease-out); }
+  .access-choose .form-grid { gap: 12px; }
+  .access-set { min-block-size: 58px; padding-block: 5px; }
+  #sheet:has(.admin-invite-form) .sheet-head p { display: none; }
+  .admin-invite-form .invite-kind { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; border: 1px solid var(--nc-border); border-radius: 12px; background: var(--nc-soft); }
+  .admin-invite-form .invite-kind-option { display: grid; place-items: center; min-block-size: 46px; padding: 4px 8px; border: 0; border-radius: 9px; background: none; font-size: var(--rec-caption); text-align: center; }
+  .admin-invite-form .invite-kind-option small, .admin-invite-form .invite-kind-option::after { display: none; }
+  .admin-invite-form .invite-kind-option:has(input:checked) { background: var(--nc-surface); box-shadow: 0 0 0 1px var(--nc-border), 0 1px 2px rgb(15 31 50 / 12%); color: var(--nc-accent); }
+}
+@media (max-width: 760px) {
+  html[data-nc-style] #sheet .admin-invite-form .sheet-footer .button { padding-inline: 10px; }
+}
+/* The next step comes from the left, where the reading goes; Back brings the choice from the right. */
+@keyframes access-in { from { opacity: 0; transform: translateX(-24px); } }
+@keyframes access-out { from { opacity: 0; transform: translateX(24px); } }
+@media (prefers-reduced-motion: reduce) { .admin-invite-form :is(.access-side, .access-choose) { animation: none !important; } }
+:root[data-motion=reduced] .admin-invite-form :is(.access-side, .access-choose) { animation: none !important; }
