@@ -2311,7 +2311,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .page-failure h2{font-size:18px}
 .page-failure p{color:var(--muted);margin:6px 0 16px;font-size:14px}
 .page-failure details{margin-top:16px;font-size:13px;color:var(--muted)}
-.page-failure summary{cursor:pointer;min-height:44px;align-content:center}
+.page-failure summary{cursor:pointer;min-height:32px}
 .page-failure code{display:block;margin-top:8px;padding:12px;background:var(--paper);border-radius:8px;overflow-wrap:anywhere;text-align:left;font-size:12px}
 
 /* Desktop: the record sits beside its list; the list keeps the important columns and stays usable. */
@@ -2365,7 +2365,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
   :is(.offer-menu-list,.pack-actions,.fam-code-fixed,.fam-lock-note,.ofr-head,.ofr-alert,.amb-window-head,.amb-actions-more,.ca-filters,.ca-pager) .button,
   :is(.amb-seg,.inv-seg,.nc-view-chip) button,:is(.creq-reasons .chip,.amb-play,.row-action,.readiness-item,.goal-chip,.club-chip,.club-code-chip,.offer-chip-btn,.fam-chip),
   :is(.preference-option,.rank-option,.offer-seg-opt,.offer-view-opt,.offer-chip-check,.inq-preset),:is(.inv-pick label,.club-segmented span,.av-area span,.wsup-prov span,.amb-durations span),
-  :is(.popover,.offer-menu,.av-history,.goal-sim-leaders,.wsup-orders,.peer-events,.payment-captains,.ca-issues) summary,
+  :is(.page-failure,.sp-summary,.popover,.offer-menu,.av-history,.goal-sim-leaders,.wsup-orders,.peer-events,.payment-captains,.ca-issues) summary,
   :is(.bulk-bar,.creq-filter,.ca-filters,.field.compact) select,:is(.field.compact,.page-search,.offer-pick-search,.offer-combo-qty,.fam-code,.ca-filters,.ca-history-filter) input){min-height:44px}
  html[data-nc-style] :is(.popover-sheet-head .button,.amb-order-moves .icon-button,.offer-menu>summary){flex:none;min-width:44px;min-height:44px}
  .catalogue-table :is(th,td){height:48px}
@@ -5612,7 +5612,7 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 /* The administration's suggested percentages by price band. Keep the row label
    next to all three rates in RTL, including on a phone's settings sheet. */
 .sp-summary{margin:0 0 16px;min-width:0}
-.sp-summary summary{display:list-item;cursor:pointer;color:var(--forest);font-size:13px;font-weight:700;padding-block:10px;min-height:44px}
+.sp-summary summary{display:list-item;cursor:pointer;color:var(--forest);font-size:13px;font-weight:700;padding-block:10px}
 .sp-editor{display:grid;min-width:0;gap:8px}
 .sp-editor h3{font-size:16px;color:var(--forest)}
 .sp-editor p,.sp-editor [role=status],.sp-editor [data-sp-example]{margin:0;font-size:12px;line-height:1.75;color:var(--muted)}
