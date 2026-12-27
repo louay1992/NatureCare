@@ -13,7 +13,7 @@ const parse=html=>{const t=document.createElement('template');t.innerHTML=html;r
 // The page is drawn from a string, so the same string before and after a change says exactly what to touch: only the
 // texts, attributes and elements that differ change, and the rest of the page (an open menu, a scrolled table, the
 // focus, a field being typed in) is never rebuilt. What other modules add to the drawn page is skipped.
-const FOREIGN='[data-live],.wt-bar,.wt-open,.nc-view-list,.nc-save-view,.nc-scope-filter,.console-read-note,.record-back,.nc-sequence,.nc-profile-shortcuts';
+const FOREIGN='[data-live],.wt-bar,.wt-open,.nc-view-list,.nc-save-view,.nc-scope-filter,.console-read-note,.record-back,.nc-sequence,.nc-profile-shortcuts,[data-call-place=order]';
 const RECORD_KEYS=['rowOrder','opsFollowup','opsDecision','creqRow','exOrder','invoiceRow','transferRow','stockRow','movementRow','warehouseRow','homeOrder','subRow','transferOperation'];
 const sign=n=>n.nodeType!==1?String(n.nodeType):[n.nodeName,n.id,n.classList[0]||'',Object.keys(n.dataset).join(),...RECORD_KEYS.map(k=>n.dataset[k]||'')].join('|');
 // A table's cells may stand in the staff member's own order (console-daily-tables.js): they are matched by column.
@@ -456,6 +456,13 @@ export function consoleLive(host){
   closed(){records.clear();follow();},
   /** The Express dialog: {open(), refresh(), paint(state, online)}; null when it closes. */
   express(panel){express=panel;follow();},
+  /** A row that this page changed itself: `next` is drawn at once where it stands (null: only the server knows), then the list
+      is read as any other change of it, so that the counts follow and a row that left says so. */
+  async changed(name,id,next){
+   const result=sections[name].slice().result,at=result?.rows?.findIndex(x=>x.id===id)??-1;
+   if(next&&at>=0){const before={...result,rows:[...result.rows]};result.rows[at]=next;paintList(name,before,result,{});}
+   await views[name].refresh('check').catch(()=>{});chrome();
+  },
   /** The open record's row as last read, or null when it left the list. */
   row(name,id){const r=sections[name].slice().result;return [...(r?.fresh?.rows||[]),...(r?.rows||[])].find(x=>x.id===id&&!views[name].status().gone.includes(id))||null;},
   // For a list that draws itself (Express): the same words, marks and in-place drawing.

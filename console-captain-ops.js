@@ -4,9 +4,11 @@
 import {escapeHTML as E,number as N,money as M,date,clock,dayKey,ago,change,counted} from './console-model.js';
 import {icon,button,badge,empty,noRows,clearButton,listHead,attentionRow} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
-import {arabicError,missingFunction} from './console-errors.js';
-import {working} from './console-feedback.js';
-import {FOLLOWUP_REASONS} from './console-postponed.js';
+import {arabicError,missingFunction,unknownOutcome} from './console-errors.js';
+import {working,showFieldErrors,tellForm} from './console-feedback.js';
+import {FOLLOWUP_REASONS,postponedNote} from './console-postponed.js';
+import {contact,person} from './console-contact.js';
+import {resultForm,resultArgs,typedIn,typeInto,openNew,choose,follow as followForm,callNote,refusal,resultSaid} from './console-followup-result.js';
 
 export const OPS_ROUTES=['followups','decisions','rounds','versions'];
 export const OPS_PAGE=50;
@@ -15,7 +17,9 @@ export const blankCaptainOps=()=>({
  decisions:{status:'open',offset:0,result:null,loading:false,error:''},
  rounds:{status:'submitted',captain:'',offset:0,result:null,loading:false,error:''},
  versions:{filter:'all',result:null,latest:null,loading:false,error:''},
- summary:null
+ summary:null,
+ // Whether the server can record what a call ended with (admin_followup_result): null until a list of follow-ups says so.
+ results:null
 });
 
 const FOLLOWUP_TABS=[['postponed','المؤجلة'],['due','المستحقة'],['overdue','المتأخرة'],['repeated','متكررة التأجيل'],['calls','مواعيد الاتصال']];
@@ -70,19 +74,23 @@ function confirmedBadge(f){
  if(f.kind!=='postpone')return '—';
  return f.confirmed?badge('مؤكد','green'):badge('مقترح','amber');
 }
+// The function that gives the customer's number is the one that came with the results of a call (20261231033000).
+const callable=f=>f?.customer_phone!==undefined;
+const customerPhone=f=>contact(f.customer_phone,'الزبون '+(f.customer||''),{tab:false});
 function followupFlags(f){
  const flags=[];
  if(f.escalated)flags.push(badge('مُصعّد للإدارة','red'));
  if(f.kind==='postpone'&&f.delivery_due)flags.push(badge('تجاوز بداية الفترة','amber'));
  else if(f.due)flags.push(badge('مستحق الآن','blue'));
+ if(callable(f)&&f.outcome==='no_answer')flags.push(badge('لم يرد'));
  return flags.join(' ')||'—';
 }
 // Phones: one card per follow-up; the whole card opens its record full screen.
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 function followupCards(rows){
  return phoneCards(rows.map(f=>phoneCard({action:'ops-followup',value:f.id,attrs:`data-ops-followup="${E(f.id)}"`,label:'متابعة الطلب #'+f.order_no+' · '+(f.customer||''),
-  title:f.customer||'—',tag:f.kind==='postpone'?confirmedBadge(f):badge('تذكير اتصال','blue'),
-  lines:[{html:`<bdi dir="ltr">#${E(f.order_no)}</bdi> · ${E([f.area,f.province].filter(Boolean).join('، ')||'—')} · ${E(f.captain||'بلا كابتن')}`},
+  title:f.customer||'—',tag:f.kind==='postpone'?confirmedBadge(f):badge('تذكير اتصال','blue'),foot:!!f.customer_phone,
+  lines:[f.customer_phone&&{html:customerPhone(f)},{html:`<bdi dir="ltr">#${E(f.order_no)}</bdi> · ${E([f.area,f.province].filter(Boolean).join('، ')||'—')} · ${E(f.captain||'بلا كابتن')}`},
    (f.kind==='postpone'?deliveryWindow(f.deliver_from,f.deliver_to):date(f.due_at))+(f.kind==='postpone'&&f.postpone_count>1?' · '+counted(f.postpone_count,'مرة','',{of:'تأجيل'}):'')],
   flags:followupFlags(f)==='—'?'':`<span class="record-card-flags">${followupFlags(f)}</span>`})),'المتابعات');
 }
@@ -92,7 +100,7 @@ export function followupsPage(s){
  const table=rows.length?`${compact()?followupCards(rows):`<div class="table-scroll"><table class="ops-table"><thead><tr><th>الطلب</th><th>الزبون</th><th>الكابتن</th><th>المنطقة</th><th>السبب</th><th>فترة التوصيل</th><th>موعد الاتصال</th><th>مرات التأجيل</th><th>تنبيه</th></tr></thead>
   <tbody>${rows.map(f=>`<tr data-ops-followup="${E(f.id)}">
    <td><button type="button" class="button text" data-action="ops-followup" data-value="${E(f.id)}" aria-label="سجل متابعة الطلب #${E(f.order_no)}"><span dir="ltr">#${E(f.order_no)}</span></button><small>${f.kind==='call'?'تذكير اتصال':'تأجيل توصيل'}</small></td>
-   <td><b>${E(f.customer||'—')}</b></td><td>${E(f.captain||'—')}</td><td>${followupPlace(f,many)}</td>
+   <td><b>${E(f.customer||'—')}</b>${f.customer_phone?`<small>${customerPhone(f)}</small>`:''}</td><td>${E(f.captain||'—')}</td><td>${followupPlace(f,many)}</td>
    <td>${E(FOLLOWUP_REASONS[f.reason]||(f.kind==='call'?'اتصال لاحق':'—'))}</td>
    <td>${f.kind==='postpone'?`<span>${E(deliveryWindow(f.deliver_from,f.deliver_to))}</span><div class="ops-confirm">${confirmedBadge(f)}</div>`:'—'}</td>
    <td>${E(date(f.due_at))}</td>
@@ -114,23 +122,26 @@ function eventText(v){
  if(d.note)parts.push(d.note);
  return parts.join(' · ');
 }
-export function followupSheet(f){
- const events=Array.isArray(f.events)?f.events:[];
+/** form: that of what the call ended with (console-followup-result.js), for an account that may record it. */
+export function followupSheet(f,form=''){
+ const events=Array.isArray(f.events)?f.events:[],calls=callable(f);
  return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">متابعة الطلب <bdi dir="ltr">#${E(f.order_no)}</bdi></h2><p>${E(f.customer||'')} · ${E(f.captain||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
  <div class="sheet-body">
-  <div class="button-row">${badge(f.kind==='call'?'تذكير اتصال':'تأجيل توصيل','blue')}${f.kind==='postpone'?confirmedBadge(f):''}${f.escalated?badge('مُصعّد للإدارة','red'):''}</div>
+  ${calls?`${f.escalated?`<div class="button-row">${badge('مُصعّد للإدارة','red')}</div>`:''}${f.kind==='postpone'?postponedNote(f):callNote(f)}
+  ${f.customer_phone?`<p class="call-number">${person('الزبون',f.customer||'الزبون',f.customer_phone)}</p>`:''}${form}`
+  :`<div class="button-row">${badge(f.kind==='call'?'تذكير اتصال':'تأجيل توصيل','blue')}${f.kind==='postpone'?confirmedBadge(f):''}${f.escalated?badge('مُصعّد للإدارة','red'):''}</div>`}
   <dl class="transfer-facts">
    ${fact('الكابتن',E(f.captain))}${fact('المنطقة',E([f.area,f.province].filter(Boolean).join(' · ')))}
-   ${fact('حالة الطلب',E(ORDER_STATUS[f.order_status]||f.order_status))}${fact('السبب',E(FOLLOWUP_REASONS[f.reason]||''))}
-   ${f.kind==='postpone'?fact('فترة التوصيل',E(deliveryWindow(f.deliver_from,f.deliver_to)))+fact('مرات التأجيل',N(f.postpone_count||0)):''}
-   ${fact(f.kind==='call'?'موعد الاتصال':'تذكير الكابتن',E(date(f.due_at)))}
+   ${fact('حالة الطلب',E(ORDER_STATUS[f.order_status]||f.order_status))}${calls?'':fact('السبب',E(FOLLOWUP_REASONS[f.reason]||''))}
+   ${f.kind==='postpone'&&!calls?fact('فترة التوصيل',E(deliveryWindow(f.deliver_from,f.deliver_to)))+fact('مرات التأجيل',N(f.postpone_count||0)):''}
+   ${f.kind==='call'&&calls?'':fact(f.kind==='call'?'موعد الاتصال':'تذكير الكابتن',E(date(f.due_at)))}
    ${f.first_due_at&&f.kind==='postpone'?fact('أول موعد اتُّفق عليه',E(date(f.first_due_at))):''}
    ${f.outcome?fact('آخر نتيجة',E(OUTCOMES[f.outcome]||f.outcome)):''}
   </dl>
   ${f.note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن الداخلية:</b> ${E(f.note)}</span></p>`:''}
   ${f.shared_note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة تراها المسوّقة:</b> ${E(f.shared_note)}</span></p>`:''}
   <section class="detail-block ops-events"><h3>سجل المتابعة</h3>${events.length?`<ol class="ops-timeline">${events.map(v=>`<li><b>${E(EVENTS[v.kind]||v.kind)}</b><span>${E(ACTORS[v.actor_kind]||'')} · ${E(date(v.at))}</span>${eventText(v)?`<small>${E(eventText(v))}</small>`:''}</li>`).join('')}</ol>`:'<p class="muted">لا أحداث مسجّلة بعد.</p>'}</section>
- </div><footer class="sheet-footer">${button('عرض الطلب','order',f.order_id,'primary','package')}${button('إغلاق','close','','secondary')}</footer>`;
+ </div><footer class="sheet-footer">${button('عرض الطلب','order',f.order_id,form?'secondary':'primary','package')}${button('إغلاق','close','','secondary')}</footer>`;
 }
 
 // ---- Decision requests ----
@@ -324,7 +335,7 @@ export function captainOps(ctx){
    const result=route==='followups'?await backend.followups(st.filter,st.offset)
     :route==='decisions'?await backend.decisions(st.status,st.offset):await backend.rounds(st.captain||null,st.status,st.offset);
    if(!result||Array.isArray(result)||!Array.isArray(result.rows))throw Error('تعذّر قراءة القائمة. يلزم تحديث الصفحة بعد قليل.');
-   if(read===reads[route]&&session===ctx.session())st.result=result;
+   if(read===reads[route]&&session===ctx.session()){st.result=result;if(route==='followups')learn(result);}
   }catch(e){if(read===reads[route]&&session===ctx.session())st.error=arabicError(e,'تعذّر التحميل.');}
   finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
  }
@@ -334,6 +345,7 @@ export function captainOps(ctx){
   // A failed read is reported once at the top of the home page (error), never shown as zero; a server without the
   // feature is not a failure.
   // How long the oldest overdue postponement has waited: exact only when every overdue row is on the first page.
+  if(f.status==='fulfilled')learn(f.value);
   const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
   const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
   return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
@@ -366,10 +378,161 @@ export function captainOps(ctx){
  }
  function openFollowup(id){
   const f=row('followups',id);if(!f)return;
-  (ctx.openRecord||ctx.openSheet)(followupSheet(f),{kind:'followup',id:f.id});follow('followup','followups',f,followupSheet);
+  attempt=null;(ctx.openRecord||ctx.openSheet)(callSheet(f),{kind:'followup',id:f.id});follow('followup','followups',f,callSheet);
  }
- async function click(a,v){
+
+ // ---- What a call to the customer ended with: from the record of a follow-up, or beside the appointment on the order's page ----
+ // attempt: a press whose answer was lost. The same press is the same request, so the server writes it once.
+ // called: the follow-up behind each form, and the form of the order's page, which this file puts there itself.
+ let attempt=null,called=null,asked=-1;
+ const canCall=()=>!!ctx.canEdit?.('followups')&&state.captainOps.results!==false;
+ const learn=result=>{if(result?.rows?.length)state.captainOps.results=callable(result.rows[0]);};
+ const answerable=f=>callable(f)&&(f.status||'open')==='open'&&canCall();
+ const callSheet=f=>followupSheet(f,answerable(f)?resultForm(f):'');
+ const onOrder=form=>form.dataset.callPlace==='order';
+ const followupOf=form=>(!onOrder(form)&&row('followups',form.dataset.callResult))||(called?.id===form.dataset.callResult?called.f:null);
+ const formIn=()=>sheet.querySelector('[data-call-result]');
+ // The form again with other choices, or with the follow-up as it is now: what was typed goes on in it.
+ function redrawForm(form,f,options){
+  const next=document.createElement('template');next.innerHTML=resultForm(f,{place:form.dataset.callPlace,...options});
+  const node=next.content.firstElementChild,typed=ctx.leaveGuard.dirty(form);
+  form.replaceWith(node);typeInto(node,typedIn(form),f);if(typed)ctx.leaveGuard.typed(node);
+  return node;
+ }
+ // The record with the follow-up as it is now, where it stands: its header, and the place being read, stay.
+ function redrawRecord(f){
+  const next=document.createElement('template');next.innerHTML=callSheet(f);
+  sheet.querySelector(':scope>.sheet-body').replaceWith(next.content.querySelector('.sheet-body'));
+  sheet.querySelector(':scope>.sheet-footer').replaceWith(next.content.querySelector('.sheet-footer'));
+ }
+ /** After every drawing of an order: the results of a call stand beside its appointment, for who may record them. */
+ function orderResult(o){
+  const note=sheet.querySelector('.order-sheet>.postponed-note'),old=formIn(),p=o?.postponed;
+  if(!note||!p||!canCall()||!state.captainOps.results){
+   old?.remove();
+   // Only a list of follow-ups tells whether the server has it: asked once in a session, by who may record a result.
+   if(note&&p&&canCall()&&asked!==ctx.session()){asked=ctx.session();backend.followups('postponed',0).then(r=>{learn(r);if(asked===ctx.session()&&note.isConnected)orderResult(o);}).catch(()=>{asked=-1;});}
+   return;
+  }
+  const f={...p,kind:'postpone',due_at:p.remind_at,order_id:o.id,order_no:o.order_no},html=resultForm(f,{place:'order'}),kept=called?.id===f.id&&called.order===o.id?called:null;
+  if(!kept)attempt=null;
+  // The page of the order was drawn again around it: the same form goes back, or the new one takes what was typed.
+  let node=kept?.node;
+  if(!node||kept.html!==html||!node.isConnected&&!ctx.leaveGuard.dirty(node)){
+   const next=document.createElement('template');next.innerHTML=html;node=next.content.firstElementChild;
+   if(kept?.node&&ctx.leaveGuard.dirty(kept.node)){typeInto(node,typedIn(kept.node),f);ctx.leaveGuard.typed(node);}
+  }
+  called={id:f.id,order:o.id,f,html,node};
+  if(old!==node)old?.remove();
+  if(note.nextElementSibling!==node)note.after(node);
+ }
+ // The next row of the list, for the next call. A row that left the list stays where it is until the list is refreshed.
+ const opener=node=>node.matches('[data-action="ops-followup"]')?node:node.querySelector('[data-action="ops-followup"]');
+ function nextOpener(id){
+  const rows=[...document.querySelectorAll('#page [data-ops-followup]')],at=rows.findIndex(x=>x.dataset.opsFollowup===id);
+  return at<0?null:opener(rows.slice(at+1).find(x=>!x.classList.contains('live-gone'))||rows[at]);
+ }
+ async function goOn(was,now){
+  const next=nextOpener(was.id),beside=sheet.classList.contains('docked');
+  called={id:now.id,f:now};
+  if(beside){
+   if(now.id===was.id){redrawRecord(now);ctx.live?.().record('followup',was.id,null);}
+   else ctx.replaceRecord(callSheet(now),{kind:'followup',id:now.id});
+  }else{ctx.returnTo(next);await ctx.closeSheet();}
+  next?.focus({preventScroll:true});next?.scrollIntoView({block:'nearest',behavior:'instant'});
+  await ctx.live?.().changed('followups',was.id,now.id===was.id&&now.status==='open'?now:null);
+  // Followed on while it is still a row of this list; one that left it, by this very result, brings no notice over it.
+  const here=row('followups',now.id);
+  if(beside&&here&&ctx.live().row('followups',now.id)&&formIn()?.dataset.callResult===now.id)follow('followup','followups',here,callSheet);
+ }
+ // The follow-up as the server has it now: on the page of the list that is open, then wherever it moved to.
+ async function readAgain(id){
+  const st=slice('followups');
+  for(const [filter,offset] of [[st.filter,st.offset],['postponed',0],['calls',0]]){
+   const found=(await backend.followups(filter,offset))?.rows?.find(x=>x.id===id);if(found)return found;
+  }
+  return null;
+ }
+ // Said beside the buttons. The one that was pressed may be gone, or locked for good: the keyboard goes on from the first
+ // result, or from what was said (never from the note, which would open a phone's keyboard).
+ function tell(form,message){
+  const box=form.querySelector('.form-error');tellForm(box,message);
+  if(form.contains(document.activeElement))return;
+  const next=form.querySelector('.call-answers button:not(:disabled)');if(!next)box.tabIndex=-1;
+  (next||box).focus({preventScroll:true});
+ }
+ function closeForm(form,f,message){
+  // The record says it itself: the list brings no notice of the same thing over it.
+  if(!onOrder(form))ctx.live?.().record('followup',f.id,null);
+  tell(redrawForm(form,f,{closed:true}),message);
+ }
+ async function refused(form,f,kind,e,session){
+  const why=refusal(e),stay=()=>session===ctx.session()&&form.isConnected;
+  if(missingFunction(e)){
+   state.captainOps.results=false;ctx.leaveGuard.saved(form);
+   if(onOrder(form))form.remove();else redrawRecord(f);
+   return;
+  }
+  if(why==='over'){const next=redrawForm(form,f,{over:true});openNew(next,true,f);return tell(next,'انتهت فترة التوصيل: يلزم موعد جديد.');}
+  if(why==='begun')return tell(redrawForm(form,f,{begun:true}),'بدأت فترة التوصيل: تُسجَّل النتيجة دون موعد اتصال، أو بموعد جديد.');
+  if(why==='closed'){
+   closeForm(form,f,String(e.message).split('؛')[0]+'. لا يمكن تسجيل نتيجة عليها الآن.');
+   if(state.route==='followups')void ctx.live?.().changed('followups',f.id,null);
+   return;
+  }
+  if(why!=='changed')return tell(form,unknownOutcome(e)?'لم يصل جواب الخادم. الضغط على النتيجة نفسها من جديد لا يسجّلها مرتين.':arabicError(e,'تعذّر تسجيل النتيجة. يمكن إعادة المحاولة.',{write:true}));
+  // Someone else was first: the follow-up as it is now, and what was typed goes on over it.
+  const typed=ctx.leaveGuard.dirty(form),message=`تغيّرت المتابعة على جهاز آخر. هذه آخر نسخة${typed?'، وما كُتب باقٍ':''}: يلزم اختيار النتيجة من جديد.`;
+  if(onOrder(form)){await ctx.readOrder(f.order_id);if(session===ctx.session()&&formIn())tell(formIn(),message);return;}
+  let now;
+  try{now=await readAgain(f.id);}catch(error){if(stay())tell(form,'تغيّرت المتابعة على جهاز آخر. '+arabicError(error,'تعذّرت قراءة آخر نسخة. يمكن إعادة المحاولة.'));return;}
+  if(!stay())return;
+  if(!now){closeForm(form,f,'أُغلقت هذه المتابعة. لا يمكن تسجيل نتيجة عليها الآن.');void ctx.live?.().changed('followups',f.id,null);return;}
+  const values=typedIn(form);redrawRecord(now);
+  const next=formIn();if(next){typeInto(next,values,now);if(typed)ctx.leaveGuard.typed(next);tell(next,message);}
+  called={id:now.id,f:now};follow('followup','followups',now,callSheet);void ctx.live?.().changed('followups',now.id,now);
+ }
+ async function result(button,kind){
+  const form=button.closest('[data-call-result]'),f=form&&followupOf(form);
+  if(!f||ctx.isBusy()||!canCall())return;
+  const values=typedIn(form),{args,wrong}=resultArgs(kind,values,f),box=form.querySelector('.form-error'),session=ctx.session();
+  // The time of the next call stands behind the new appointment while that is open.
+  if(wrong&&kind!=='rescheduled')openNew(form,false,f);
+  box.textContent='';showFieldErrors(form,Object.entries(wrong||{}).map(([name,message])=>[form.elements[name],message]));
+  if(wrong)return;
+  const sign=JSON.stringify([f.id,kind,values]),version=Number(form.dataset.version);
+  if(attempt?.sign!==sign)attempt={sign,version,args,request:crypto.randomUUID()};
+  const free=working(button,'جارٍ الحفظ…'),controls=[...form.querySelectorAll('button,textarea,input,select')].filter(c=>!c.disabled);
+  const unlock=()=>{controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');free();};
+  ctx.setBusy(true);form.setAttribute('aria-busy','true');controls.forEach(c=>c.disabled=true);
+  let now,failed;
+  try{
+   if(!await ctx.verifyAccess()||session!==ctx.session())return;
+   now=await backend.followupResult({id:f.id,version:attempt.version},kind,attempt.request,attempt.args);
+  }catch(e){failed=e;}
+  finally{ctx.setBusy(false);unlock();}
+  if(session!==ctx.session())return;
+  if(!failed||!unknownOutcome(failed))attempt=null;
+  if(failed){if(form.isConnected)await refused(form,f,kind,failed,session);return;}
+  ctx.leaveGuard.saved(form);ctx.notify(resultSaid(kind,f,now));
+  if(onOrder(form)){
+   called=null;await ctx.readOrder(f.order_id,{saved:true});if(session===ctx.session())standOnNote();
+   if(state.route==='followups')await ctx.live?.().changed('followups',f.id,now.status==='open'?now:null);
+  }
+  else await goOn(f,now);
+  void loadSummary();
+ }
+ function standOnNote(){const note=sheet.querySelector('.order-sheet>.postponed-note');if(note){note.tabIndex=-1;note.focus({preventScroll:true});}}
+ async function click(a,v,b){
   const route=state.route;
+  if(a==='ops-appointment'){choose(b.closest('form'),v);return;}
+  if(a==='ops-result'){
+   const form=b.closest('form');
+   if(v!=='rescheduled')return result(b,v);
+   const open=form.querySelector('.call-new').hidden;openNew(form,open,followupOf(form));
+   if(open)form.querySelector('.call-new').scrollIntoView({block:'nearest',behavior:'instant'});
+   return;
+  }
   if(a==='ops-open'){const [target,filter]=v.split(':');const st=slice(target);if(target==='followups')st.filter=filter;else st.status=filter;if('captain' in st)st.captain='';st.offset=0;st.result=null;ctx.navigate(target);return;}
   if(a==='ops-refresh'){void load(route);return;}
   if(a==='ops-tab'&&route==='versions'){slice(route).filter=v;paint(route);return;}
@@ -411,8 +574,11 @@ export function captainOps(ctx){
   return false;
  }
  document.addEventListener('input',e=>{if(e.target.closest?.('#ops-decision-form,#ops-round-form'))ctx.setDirty(true);});
+ for(const type of ['input','change'])document.addEventListener(type,e=>{const form=e.target.closest?.('[data-call-result]');if(form)followForm(form);});
+ // Enter in the date or in an hour saves the new appointment, once it is open.
+ document.addEventListener('submit',e=>{if(!e.target.matches?.('[data-call-result]'))return;e.preventDefault();if(typedIn(e.target).open)void result(e.target.querySelector('[type=submit]'),'rescheduled');});
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,loadSummary,quietSummary,click,submit};
+ return {load,loadSummary,quietSummary,click,submit,orderResult};
 }

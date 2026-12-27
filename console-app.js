@@ -275,7 +275,11 @@ let sheetInner=null;
 const sheetLevel={push(back){sheetInner=back;nav.push({ncSheet:++sheetDepth});},pop(){if(sheetInner&&sheetDepth>1)history.back();}};
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
 const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
- openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live});
+ openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
+ // What a call to a customer ended with: who may record it, and where it goes on from (the record in place of another, the
+ // row a phone goes back to, the page of the order).
+ canEdit:route=>canEdit(route),leaveGuard,replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
+ async readOrder(id,{saved=false}={}){const session=generation,shown=modalGeneration;if(saved)await refreshAfterWrite('orders');if(session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});}});
 // «تأكيد الدفعات والمصاريف» (console-captain-requests.js): what captains declared, decided here; also the gate before a receipt.
 const requestsWork=captainRequestsController({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
@@ -1877,6 +1881,7 @@ function attachSequence(route,id){
 }
 // The way from an order to its people. The live view keeps it (console-live-view.js), so it is drawn again only for others.
 function linkOrderProfiles(o){
+ captainWork.orderResult(o);
  const people=canRead('staff')?[['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']].filter(([,id])=>id):[];
  const next=document.createElement('div');next.className='nc-profile-shortcuts';
  next.innerHTML=people.map(([role,id,phone,label])=>button(label,'directory-profile',[role,id,phone||''].join('~'))).join('');
@@ -3599,7 +3604,7 @@ document.addEventListener('click',async e=>{
  if(a==='fam-open')return openFamilyProduct(v);
  if(a.startsWith('fam-')||a.startsWith('plink-'))return studioSide.click(a,v);
  if(a==='cat-family'){const c=state.catalogue;c.folded=c.folded.includes(v)?c.folded.filter(x=>x!==v):[...c.folded,v];paintCatalogue();return;}
- if(a.startsWith('ops-'))return captainWork.click(a,v);
+ if(a.startsWith('ops-'))return captainWork.click(a,v,b);
  if(a==='owner-check'){identity={};render();return;}
  if(a==='owner-identity'){void withBusy(b,()=>askIdentity(report=>OwnerMfa.ensure(report)),'جارٍ التحقق…');return;}
  if(a==='creq-home'){const {summary,pendingBy}=state.captainRequests;state.captainRequests={...blankCaptainRequests(),summary,pendingBy};navigate(REQUESTS_ROUTE);return;}
