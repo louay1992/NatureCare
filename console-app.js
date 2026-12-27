@@ -85,6 +85,9 @@ const messages=createMessages(),{notify,setOnline}=messages,{ask,confirmAction,p
 const feedback={notify,ask,leaveGuard};
 /** A failed action, said once: its reason in Arabic, or the caller's own words. */
 const failed=(error,fallback)=>notify(arabicError(error,fallback,{write:true}),{kind:'error'});
+// The work of a question (`run` in console-feedback.js): it stays open with what was typed until the server has answered,
+// and the rest of the console waits with it.
+const holding=work=>async values=>{busy=true;try{return await work(values);}finally{busy=false;}};
 // Downloads are part of the full console. No section grants or partner shells can expose the editor.
 const fullRoutes=ROUTES.flatMap(r=>r[0]==='settings'?[r,['downloads','إدارة صفحة تحميل التطبيقات','download-simple','النظام']]:[r]);
 // Separate owner controls on the live dashboard from the isolated lab.
@@ -1987,24 +1990,22 @@ let recovered=null;
 async function recoverAccess(userId){
  const a=findPerson(userId);
  if(!a||busy)return;
- const answer=await promptAction({title:'استعادة وصول '+a.name,
+ // Each press is a recovery of its own: a password whose answer was lost was never seen, and a request serves once.
+ const snapshot=generation;
+ const answer=await ask({title:'استعادة وصول '+a.name,
   description:'يُنشئ النظام كلمة مرور مؤقتة لمرة واحدة ويُخرج الحساب من كل الأجهزة. سلّمها للشخص مباشرة؛ سيُطلب منه اختيار كلمة جديدة عند الدخول. يُسجَّل الطلب وسببه واسمك في سجل التدقيق.',
-  label:'إنشاء كلمة مؤقتة',note:'required'});
- if(!answer)return;
- if(answer.note.length<5)return notify('اكتب سبب الاستعادة بوضوح (5 أحرف على الأقل).',{kind:'error'});
- const snapshot=generation;busy=true;
- try{
-  if(!await verifyAccess()||snapshot!==generation)return;
-  const result=await backend.recoverAccess(crypto.randomUUID(),a.id,answer.note);
-  if(snapshot!==generation)return;
-  editor=null;dirty=false;
-  openSheet(sheetHead('كلمة المرور المؤقتة')+'<div class="sheet-body mk-temp"><p>للحساب: <b>'+E(a.name)+'</b> · <bdi>'+E(a.phone||'')+'</bdi></p>'+
+  label:'إنشاء كلمة مؤقتة',busy:'جارٍ الإنشاء…',failure:'تعذّر إنشاء الكلمة المؤقتة. أعد المحاولة.',
+  fields:[{name:'note',id:'prompt-note',problemId:'prompt-error',type:'textarea',label:'سبب الاستعادة (مطلوب)',required:true,problem:'اكتب سبب الاستعادة أولاً.',check:v=>v.length<5?'اكتب السبب بوضوح (5 أحرف على الأقل).':''}],
+  run:holding(async v=>await verifyAccess()&&snapshot===generation&&backend.recoverAccess(crypto.randomUUID(),a.id,v.note))});
+ const result=answer?.result;
+ if(!result||snapshot!==generation)return;
+ editor=null;dirty=false;
+ openSheet(sheetHead('كلمة المرور المؤقتة')+'<div class="sheet-body mk-temp"><p>للحساب: <b>'+E(a.name)+'</b> · <bdi>'+E(a.phone||'')+'</bdi></p>'+
    '<p class="temp-password" dir="ltr" style="font:700 1.6rem/1.4 ui-monospace,monospace;letter-spacing:.06em;text-align:center;padding:16px;border:1px dashed currentColor;border-radius:12px">'+E(result.password)+'</p>'+
    '<p>تظهر هذه الكلمة الآن فقط ولا تُحفظ في أي مكان. سلّمها لصاحبة الحساب مباشرة، وستختار كلمة جديدة عند أول دخول.</p>'+
    '<p class="muted">تدخل من تطبيق المسوّقات: <bdi dir="ltr">web.nature-care.net</bdi> على آيفون وأي متصفح، أو تطبيق أندرويد.</p>'+
    '<div class="button-row wrap">'+button('نسخ الكلمة','copy-temp',result.password,'secondary','copy')+button('رسالة طريقة الدخول','mk-invite-password',a.id,'secondary','share-network')+button('تم التسليم','close','','primary')+'</div></div>');
-  recovered={id:a.id,name:a.name,phone:a.phone||''};
- }catch(e){failed(e,'تعذّر إنشاء الكلمة المؤقتة. أعد المحاولة.');}finally{busy=false;}
+ recovered={id:a.id,name:a.name,phone:a.phone||''};
 }
 // ---- Sales-team earnings: statements, withdrawals and booking of orders delivered before the ledger ----
 const ENTRY_KINDS={shamcash_deposit:'إيداع شام كاش',telecom_hold:'حجز اتصالات',telecom_refund:'استرداد اتصالات',telecom_release:'فك حجز اتصالات',exchange_cash:'فرق التبديل',exchange_fee:'أجرة التبديل',exchange_profit:'تسوية ربح التبديل',personal_order_purchase:'شراء منتجات وتوصيل',personal_order_hold:'حجز شراء منتجات وتوصيل',personal_order_release:'فك حجز طلب شخصي',personal_order_refund:'استرداد ثمن منتجات',order_profit:'ربح طلب مسلَّم',order_return:'عكس ربح مرتجع',admin_deduction:'حسم إداري',admin_reward:'مكافأة الإدارة',team_reward_out:'مكافأة لمسوّقة',team_reward_in:'مكافأة من المشرفة',withdrawal:'سحب',withdrawal_release:'إعادة مبلغ سحب مرفوض',invest_transfer_out:'تحويل إلى محفظة الاستثمار',invest_transfer_in:'تحويل من محفظة الاستثمار',challenge_hold:'حجز جائزة تحدّي',challenge_release:'تحرير جائزة تحدّي',challenge_share:'حصة من جائزة تحدّي',ad_campaign_hold:'حجز ميزانية إعلان',ad_campaign_capture:'مصروف حملة إعلانية',ad_campaign_release:'تحرير رصيد حملة إعلانية'};
@@ -2022,40 +2023,39 @@ async function orderEditDecide(value){
  const [id,verdict]=value.split(':'),approve=verdict==='approve';
  const item=(state.attention?.items||[]).find(x=>x.id==='order_edits'),r=item?.rows?.find(x=>x.id===id);
  if(!r||busy||state.error)return;
- const answer=await promptAction({title:(approve?'اعتماد المنتجات المضافة دون ربح — طلب #':'رفض المنتجات المضافة — طلب #')+r.order_no,
+ const snapshot=generation,answer=await promptAction({title:(approve?'اعتماد المنتجات المضافة دون ربح — طلب #':'رفض المنتجات المضافة — طلب #')+r.order_no,
   description:approve?'تُضاف المنتجات بسعر المسوّقة دون ربح لها، ويُحدَّث الإجمالي والحجز. يصل إشعار للكابتن والمسوّقة.':'يبقى الطلب كما كان. يصل إشعار للكابتن والمسوّقة.',
-  label:approve?'اعتماد دون ربح':'رفض',tone:approve?'primary':'danger',note:'optional'});
- if(!answer)return;
- busy=true;try{await backend.adminDecideOrderEdit(id,approve,answer.note);notify(approve?'اعتُمدت المنتجات المضافة.':'رُفضت المنتجات المضافة.');await refreshAfterWrite('orders');}catch(e){failed(e,'تعذّر تسجيل القرار. حدّث القائمة وتحقق منه.');}finally{busy=false;}
+  label:approve?'اعتماد دون ربح':'رفض',tone:approve?'primary':'danger',note:'optional',
+  failure:'تعذّر تسجيل القرار. حدّث القائمة وتحقق منه.',run:holding(a=>backend.adminDecideOrderEdit(id,approve,a.note))});
+ if(!answer||snapshot!==generation)return;
+ notify(approve?'اعتُمدت المنتجات المضافة.':'رُفضت المنتجات المضافة.');await refreshAfterWrite('orders');
 }
 async function earningsWithdrawal(value){
  const [id,verdict]=value.split(':'),w=state.pickups.result?.requests.find(x=>x.id===id)||state.data.earnings.withdrawals.find(x=>x.id===id),paid=verdict==='paid';
  if(!w||w.status&&w.status!=='pending'||busy||state.error||state.route==='pickups'&&(state.pickups.loading||state.pickups.error))return;
- const answer=await promptAction({title:(paid?'تأكيد صرف ':'رفض طلب سحب ')+money(w.amount)+' — '+w.name,
-  description:paid?'يُسجَّل الطلب مصروفاً. المبلغ مخصوم من رصيدها منذ تقديم الطلب.':'يُرفض الطلب ويعود المبلغ إلى رصيدها، ويظهر السبب في كشف حسابها.',label:paid?'تأكيد الصرف':'رفض الطلب',tone:paid?'primary':'danger',note:paid?'optional':'required'});
- if(!answer)return;
- busy=true;try{await backend.earningsWithdrawal(id,paid,answer.note);sheet.close();notify(paid?'سُجّل صرف المبلغ.':'رُفض طلب السحب وأُعيد المبلغ.');await refreshAfterWrite('orders');}catch(e){failed(e,'تعذّر تسجيل القرار. حدّث السجل وتحقق منه.');}finally{busy=false;}
+ const snapshot=generation,answer=await promptAction({title:(paid?'تأكيد صرف ':'رفض طلب سحب ')+money(w.amount)+' — '+w.name,
+  description:paid?'يُسجَّل الطلب مصروفاً. المبلغ مخصوم من رصيدها منذ تقديم الطلب.':'يُرفض الطلب ويعود المبلغ إلى رصيدها، ويظهر السبب في كشف حسابها.',label:paid?'تأكيد الصرف':'رفض الطلب',tone:paid?'primary':'danger',note:paid?'optional':'required',
+  failure:'تعذّر تسجيل القرار. حدّث السجل وتحقق منه.',run:holding(a=>backend.earningsWithdrawal(id,paid,a.note))});
+ if(!answer||snapshot!==generation)return;
+ sheet.close();notify(paid?'سُجّل صرف المبلغ.':'رُفض طلب السحب وأُعيد المبلغ.');await refreshAfterWrite('orders');
 }
 const ORDER_DONE={status:'حُدّثت حالة الطلب.',deliver:'سُجّل تسليم الطلب.',cancel:'أُلغي الطلب.',restore:'استُرجع الطلب.',return:'سُجّل المرتجع.',note:'حُفظت الملاحظة.'};
 async function priceDecide(value){
  const [requestId,verdict]=value.split(':'),r=state.data.priceRequests.find(x=>x.id===requestId),o=r&&state.data.orders.find(x=>x.id===r.order_id),decision=o&&priceDecision(o,r);
  const approve=verdict==='approve';
  if(!decision||busy||state.error||(approve?!decision.approve:!decision.reject))return;
+ const snapshot=generation;
  const answer=await promptAction({title:(approve?'الموافقة على تعديل سعر الطلب #':'رفض تعديل سعر الطلب #')+o.order_no,
   description:approve?(o.order_source==='marketer_app'?'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، ويُخصم '+money(Number(r.old_total)-Number(r.new_total))+' من ربح المسوّقة دون تغيير سعر المنتج، ويُسجَّل القرار في سجل الطلب.':'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، وتُوزَّع الفروق على بنودها، ويُسجَّل القرار في سجل الطلب.'):'يبقى الإجمالي '+money(r.old_total)+' ويُسجَّل الرفض في سجل الطلب.',
-  label:approve?'موافقة':'رفض',tone:approve?'primary':'danger',note:'optional'});
- if(!answer)return;
- const snapshot=generation,modalSnapshot=modalGeneration;busy=true;
- const fail=message=>{const box=sheet.open&&modalSnapshot===modalGeneration?sheet.querySelector('.price-request'):null;if(!box){notify(message,{kind:'error'});return;}let e=box.querySelector('#price-decision-error');if(!e){box.insertAdjacentHTML('beforeend','<div id="price-decision-error" class="form-error" role="alert"></div>');e=box.querySelector('#price-decision-error');}e.textContent=message;};
- try{
-  if(!await verifyAccess()||snapshot!==generation)return;
-  await backend.decidePrice(r.id,approve,answer.note);
-  if(snapshot!==generation)return;
-  notify(approve?'اعتُمد تعديل السعر.':'رُفض طلب تعديل السعر.');
-  await refreshAfterWrite('orders');
-  if(snapshot===generation&&state.data.orders.some(x=>x.id===o.id))await showOrder(o.id);
- }catch(e){if(snapshot===generation)fail(arabicError(e,'تعذّر تنفيذ القرار. حدّث الطلب وتحقق منه.',{write:true}));}
- finally{busy=false;}
+  label:approve?'موافقة':'رفض',tone:approve?'primary':'danger',note:'optional',
+  failure:'تعذّر تنفيذ القرار. حدّث الطلب وتحقق منه.',run:holding(async a=>{
+   if(!await verifyAccess()||snapshot!==generation)return false;
+   await backend.decidePrice(r.id,approve,a.note);return true;
+  })});
+ if(!answer?.result||snapshot!==generation)return;
+ const shown=modalGeneration;notify(approve?'اعتُمد تعديل السعر.':'رُفض طلب تعديل السعر.');
+ await refreshAfterWrite('orders');
+ if(snapshot===generation&&sheet.open&&shown===modalGeneration&&state.data.orders.some(x=>x.id===o.id))await showOrder(o.id);
 }
 async function orderAction(value){
  const [id,kind,param='']=value.split(':'),details=state.orders.details;
@@ -2077,19 +2077,17 @@ async function orderAction(value){
   return;
  }
  const [title,description,label]=orderActionText(o,act);
- const answer=await promptAction({title,description,label,tone:act.style==='danger'?'danger':'primary',note:kind==='note'?'optional':act.note,initial:kind==='note'?(o.note||''):'',restock:kind==='return'});
- if(!answer)return;
- const snapshot=generation,modalSnapshot=modalGeneration;busy=true;
- const fail=message=>{const box=sheet.open&&modalSnapshot===modalGeneration?sheet.querySelector('.order-actions'):null;if(!box){notify(message,{kind:'error'});return;}let e=box.querySelector('#order-action-error');if(!e){box.insertAdjacentHTML('beforeend','<div id="order-action-error" class="form-error" role="alert"></div>');e=box.querySelector('#order-action-error');}e.textContent=message;};
- try{
-  if(!await verifyAccess()||snapshot!==generation)return;
-  await backend.orderAction(id,kind,param,answer.note,answer.restock);
-  if(snapshot!==generation)return;
-  notify(ORDER_DONE[kind]);
-  await refreshAfterWrite('orders');
-  if(snapshot===generation&&findOrder(id))await showOrder(id);
- }catch(e){if(snapshot===generation)fail(arabicError(e,'تعذّر تنفيذ العملية. حدّث الطلب وتحقق منه.',{write:true}));}
- finally{busy=false;}
+ const snapshot=generation;
+ const answer=await promptAction({title,description,label,tone:act.style==='danger'?'danger':'primary',note:kind==='note'?'optional':act.note,initial:kind==='note'?(o.note||''):'',restock:kind==='return',
+  failure:'تعذّر تنفيذ العملية. حدّث الطلب وتحقق منه.',run:holding(async a=>{
+   if(!await verifyAccess()||snapshot!==generation)return false;
+   await backend.orderAction(id,kind,param,a.note,a.restock);return true;
+  })});
+ if(!answer?.result||snapshot!==generation)return;
+ const shown=modalGeneration;notify(ORDER_DONE[kind]);
+ await refreshAfterWrite('orders');
+ // It is saved: she may have left the order, or opened something else, while the lists were read again.
+ if(snapshot===generation&&sheet.open&&shown===modalGeneration)await showOrder(id);
 }
 // ---- Administrator order creation (see console-order-create.js) ----
 let orderDraft=null;

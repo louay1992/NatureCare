@@ -112,13 +112,15 @@ window.supabase={createClient:()=>({
   assert.deepEqual((await decisions()).pop(),{p_id:'r4',p_approve:false,p_note:'الزيادة غير معتمدة'});
   await sheet.getByRole('button',{name:'إغلاق'}).click();
 
-  // 4) A server refusal appears inside the sheet and the request stays.
+  // 4) A server refusal is written in the window that asked, with the note still there, and the request stays.
   await page.locator('[data-action="order"][data-value="o3"]').first().click();
   await sheet.locator('.price-request').waitFor();
   await sheet.getByRole('button',{name:'موافقة على التعديل'}).click();
+  await confirm.locator('#prompt-note').fill('وافق الزبون');
   await confirm.locator('[data-action="confirm-yes"]').click();
-  await sheet.locator('#price-decision-error').waitFor();
-  assert.match(await sheet.locator('#price-decision-error').textContent(),/تم البتّ/);
+  await confirm.locator('#confirm-problem').getByText('تم البتّ').waitFor();
+  assert.equal(await confirm.locator('#prompt-note').inputValue(),'وافق الزبون');
+  await confirm.locator('[data-action="confirm-no"]').click();
   assert.equal(await sheet.locator('.price-request').count(),1);
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
   console.log('Console price requests passed: attention, direct approval, marketer discount from profit, marketer increase rejection only, and refusal handling.');

@@ -43,7 +43,10 @@ window.supabase={createClient:()=>({
   return answer([]);
  },
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
-})};`;
+})};
+// window.hold='name' keeps the next call of that function waiting until window.release().
+const make=window.supabase.createClient;
+window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{if(window.hold!==name)return rpc(name,args);window.hold='';window.held=name;return new Promise(go=>{window.release=()=>{window.held='';go();};}).then(()=>rpc(name,args));};return c;};`;
 (async()=>{
  const root=path.resolve('dist');
  const server=http.createServer(async(req,res)=>{
@@ -118,14 +121,16 @@ window.supabase={createClient:()=>({
   await sheet.locator('.detail-status').getByText('مرتجع').waitFor();
   assert.equal(await sheet.locator('.order-actions i').count(),0,'customer text is never markup');
 
-  // 4) A server refusal is shown inside the open sheet, not behind the modal, and leaves the order unchanged.
+  // 4) A server refusal is written in the window that asked, with the reason still in its field, and leaves the order
+  // unchanged behind it.
   await sheet.getByRole('button',{name:'إغلاق'}).click();
   await open('o2');
   await sheet.getByRole('button',{name:'إلغاء الطلب'}).click();
   await confirm.locator('#prompt-note').fill('الزبون ألغى');
   await confirm.locator('[data-action="confirm-yes"]').click();
-  await sheet.locator('#order-action-error').waitFor();
-  assert.match(await sheet.locator('#order-action-error').textContent(),/لا يمكن إلغاء هذا الطلب/);
+  await confirm.locator('#confirm-problem').getByText('لا يمكن إلغاء هذا الطلب').waitFor();
+  assert.equal(await confirm.locator('#prompt-note').inputValue(),'الزبون ألغى','the reason is still there');
+  await confirm.locator('[data-action="confirm-no"]').click();
   assert.ok(await sheet.getByRole('button',{name:'تأكيد التسليم'}).count(),'order o2 is still assigned');
 
   // 5) Cancelling the dialog never reaches the server.
@@ -138,6 +143,38 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'إغلاق'}).click();
   await open('o3');
   assert.equal(await sheet.getByRole('button',{name:'تسجيل مرتجع (جزئي أو كامل)'}).count(),1);
+
+  // 7) On a phone, on a slow line: the pressed button says that it works, a second press and the way out do nothing until
+  // the server answers, and the message then lies over the order, not behind it.
+  await page.setViewportSize({width:390,height:844});await page.goto(origin+'/console#orders');await page.reload();
+  await open('o2');
+  await sheet.getByRole('button',{name:'ملاحظة الطلب'}).click();
+  await confirm.locator('#prompt-note').fill('يتصل قبل الوصول');
+  await page.evaluate(()=>{window.hold='set_order_note';});
+  const yes=confirm.locator('[data-action="confirm-yes"]');
+  await yes.click();await page.waitForFunction(()=>window.held==='set_order_note');
+  assert.equal((await yes.innerText()).trim(),'جارٍ الحفظ…');
+  assert.equal(await yes.isDisabled(),true);assert.equal(await yes.getAttribute('aria-busy'),'true');
+  await yes.click({force:true});await page.keyboard.press('Escape');
+  assert.equal(await confirm.evaluate(d=>d.open),true,'the window waits for the answer');
+  await page.evaluate(()=>window.release());
+  const said=page.locator('#toast .nc-message',{hasText:'حُفظت الملاحظة.'});await said.waitFor();
+  assert.equal(await confirm.evaluate(d=>d.open),false);
+  assert.equal((await calls()).filter(c=>c[0]==='set_order_note').length,1,'saved once');
+  await page.waitForTimeout(400);
+  assert.equal(await said.evaluate(m=>{const r=m.getBoundingClientRect();return m.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true,'nothing covers the message');
+  assert.equal(await sheet.evaluate(d=>d.open),true);
+
+  // 8) The way back works as soon as it is saved, even while the lists are still being read again, and the order does not
+  // come back by itself.
+  await sheet.getByRole('button',{name:'ملاحظة الطلب'}).click();
+  await page.evaluate(()=>{window.hold='working_orders';});
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await page.waitForFunction(()=>window.held==='working_orders');
+  await sheet.locator('.record-back').click();
+  await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+  await page.evaluate(()=>window.release());await page.waitForTimeout(500);
+  assert.equal(await sheet.evaluate(d=>d.open),false,'she left the order: it stays closed');
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
   console.log('Console order actions passed: status, note requirement, delivery, refusal handling and returns with profit reversal.');
  }finally{await browser?.close();server.close();}
