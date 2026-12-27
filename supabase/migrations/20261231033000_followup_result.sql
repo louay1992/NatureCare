@@ -21,23 +21,31 @@
 --    own action for it).
 --    It writes one line in the order's history, with the status the order has, one event in the follow-up's own story,
 --    and tells the captain once in his app: the order number, the appointment and the note, never a name or a phone.
---    The marketer and the customer hear a new or a confirmed appointment from the triggers they already have. The line in
---    the history is no step of the order: neither of them is shown it as one more failed attempt.
+--    The triggers they already have tell the marketer a new appointment, and the customer a new or a newly confirmed one.
 -- 3. customer_window_set_at: an appointment confirmed after a newer failed attempt is the one the customer reads on her
 --    order, whoever confirmed it. She was told so already, and her order still said the attempt had failed.
--- 4. commerce_my_order_events leaves the lines of 2 out.
+-- 4. The line in the history is no step of the order, and console_call_line knows it by its words and by who wrote it: a
+--    captain who types the same words writes an attempt. It is left out where a line counts for something: the seller's
+--    steps (commerce_my_order_events) and the customer's (customer_order_view), where a call would read as one more failed
+--    attempt; the captain's own attempt sent twice after a lost reply (captain_record_attempt), which stays one with a call
+--    in between; and the clock of his reward (incentive_classify), which starts again with every line «assigned», so a call
+--    would have made a late order one on time.
+-- 5. incentive_saved_reason: «طلب أنقذته» is for an order the captain followed up himself (the owner's rule, 13 December).
+--    A result the administration wrote, and a call reminder it closed, give him nothing; what he did on it still does.
 --
 -- Locks: the order, then its follow-ups, as captain_postpone_order takes them. The order's lock lets a row that names the
 -- order be written: captain_followup_outcome and followups_tick hold the follow-up and then write a notice, and waiting
 -- for each other both ways was a deadlock (tests/followup-result-concurrency.cjs).
 --
 -- To go back: run admin_followups again as 20261201000000 leaves it and customer_window_set_at as 20261222195000 leaves
--- it, run the last block below with the values of «old» and «new» exchanged, then
+-- it, run the last two blocks below with the values of «old» and «new» exchanged, the last first, then
 --   delete from naturecare_private.console_rpc_access where rpc = 'admin_followup_result';
 --   drop function public.admin_followup_result(uuid, text, text, timestamptz, timestamptz, timestamptz, integer, uuid);
 --   drop function naturecare_private.followup_admin_row(naturecare_private.order_followups, boolean);
 --   drop function naturecare_private.followup_window_text(timestamptz, timestamptz);
--- The results already written stay valid: they are the same rows and events the captain's functions write.
+--   drop function naturecare_private.console_call_line(text, text), naturecare_private.console_wrote(text);
+-- The results already written stay valid: they are the same rows and events the captain's functions write. Their lines in
+-- the history stay too, and count again as in 4: a late order still «assigned» reads as one on time from its last call.
 
 -- «الأحد 28 كانون الأول من 14:00 إلى 17:00», the second day named when it is another one.
 create function naturecare_private.followup_window_text(p_from timestamptz, p_to timestamptz) returns text
@@ -231,15 +239,60 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function naturecare_private.customer_window_set_at(naturecare_private.order_followups) from public, anon, authenticated;
 
--- The marketer's steps leave the administration's calls out: her application names a step by the order's status, so each
--- call on an order nobody answered would read «لم يردّ الزبون» once more, a call the customer agreed on included.
+-- A line of an order's history that is the administration's call and no step of the order: its words, and not a captain's
+-- hand, because his note is written as he typed it. An account that is both writes for the administration.
+create function naturecare_private.console_wrote(p_by text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not exists (select 1 from public.captains c where lower(c.email) = lower(p_by))
+    or exists (select 1 from public.admins a where lower(a.email) = lower(p_by))
+$$;
+create function naturecare_private.console_call_line(p_note text, p_by text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(p_note, '') like 'اتصال من الإدارة:%' and naturecare_private.console_wrote(p_by)
+$$;
+revoke all on function naturecare_private.console_wrote(text), naturecare_private.console_call_line(text, text) from public, anon, authenticated;
+
 do $migration$
-declare src text := pg_get_functiondef('public.commerce_my_order_events(uuid)'::regprocedure);
-  old text := $q$from public.order_events x where x.order_id = p_order) e)$q$;
-  new text := $q$from public.order_events x where x.order_id = p_order) e where coalesce(e.note, '') not like 'اتصال من الإدارة:%')$q$;
+declare src text;
+  place text[] := array['public.commerce_my_order_events(uuid)', 'public.customer_order_view(uuid)',
+    'public.captain_record_attempt(uuid,text,text,text)', 'naturecare_private.incentive_classify(uuid,timestamptz)'];
+  old text[] := array[
+    $q$from public.order_events x where x.order_id = p_order) e)$q$,
+    $q$from public.order_events e where e.order_id = o.id and e.created_at > o.created_at$q$,
+    $q$where ev.order_id = p_order order by ev.created_at desc limit 1) last$q$,
+    $q$where ev.order_id = x.id and ev.status = 'assigned' and ev.created_at < x.t)$q$];
+  new text[] := array[
+    $q$from public.order_events x where x.order_id = p_order) e where not naturecare_private.console_call_line(e.note, e.by_email))$q$,
+    $q$from public.order_events e where e.order_id = o.id and e.created_at > o.created_at
+      and not naturecare_private.console_call_line(e.note, e.by_email)$q$,
+    $q$where ev.order_id = p_order and not naturecare_private.console_call_line(ev.note, ev.by_email)
+        order by ev.created_at desc limit 1) last$q$,
+    $q$where ev.order_id = x.id and ev.status = 'assigned' and ev.created_at < x.t
+        and not naturecare_private.console_call_line(ev.note, ev.by_email))$q$];
+begin
+  for i in 1 .. cardinality(place) loop
+    src := pg_get_functiondef(place[i]::regprocedure);
+    if length(src) - length(replace(src, old[i], '')) <> length(old[i]) then
+      raise exception 'unexpected definition of %', place[i]; end if;
+    execute replace(src, old[i], new[i]);
+  end loop;
+end $migration$;
+
+-- What makes a follow-up his: he wrote a result, agreed on the appointment, or ended by his own work one he had opened. One
+-- the administration never wrote on counts as before.
+do $migration$
+declare src text := pg_get_functiondef('naturecare_private.incentive_saved_reason(uuid,uuid,timestamptz)'::regprocedure);
+  old text := $q$        or (f.status = 'done' and coalesce(f.close_reason, '') not like 'order%')))$q$;
+  new text := $q$        or (f.status = 'done' and coalesce(f.close_reason, '') not like 'order%'))
+      and (not exists (select 1 from naturecare_private.order_followup_events e where e.order_id = f.order_id and e.actor_kind = 'admin'
+          and not exists (select 1 from public.captains c where c.auth_user_id = e.actor)
+          and e.kind in ('created', 'changed', 'outcome') and (e.followup_id = f.id or (f.close_reason = 'postponed' and e.at = f.closed_at)))
+        or exists (select 1 from naturecare_private.order_followup_events e where e.followup_id = f.id and e.actor_kind = 'captain'
+          and (e.kind = 'outcome' or (e.kind in ('created', 'changed') and e.data ->> 'confirmed' = 'true')
+            or (e.kind = 'created' and f.close_reason in ('resumed', 'retried'))))))$q$;
 begin
   if length(src) - length(replace(src, old, '')) <> length(old) then
-    raise exception 'unexpected definition of commerce_my_order_events'; end if;
+    raise exception 'unexpected definition of incentive_saved_reason'; end if;
   execute replace(src, old, new);
 end $migration$;
 
