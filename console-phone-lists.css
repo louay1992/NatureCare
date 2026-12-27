@@ -238,6 +238,11 @@
  html[data-nc-style] #main .club-table tr[data-member-row] td:last-child .button{width:100%;height:100%;justify-content:flex-end;padding-inline:12px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--nc-muted)}
  html[data-nc-style] #main .club-table tr[data-member-row] td:last-child .button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  html[data-nc-style] #main .club-table tr[data-member-row]:active{background:var(--nc-tint)}
+ /* The dark style reads these cards too: their quiet text and their marks take its own colours. */
+ html[data-nc-style] :is(#main,#exchange-desk) :is(.pl-card,.pl-strip) small{color:var(--nc-muted)}
+ html[data-nc-style] #main .pl-card :is(.ld-code,.ca-state-matched){background:var(--nc-tint);color:var(--nc-positive)}
+ html[data-nc-style] #main .pl-card .profit-warning{color:var(--nc-warning)}
+ html[data-nc-style] #main :is([data-member-row],[data-voucher]) .club-status.gray,html[data-nc-style] #main .pl-tools .inv-seg button[aria-pressed=false]{color:var(--nc-muted)}
  /* Telecom: the account on one row, its balance as a line that unfolds, the figures and the tabs as rows that slide. */
  html[data-nc-style] #main .tc-head.is-phone{flex-wrap:nowrap;gap:8px;padding:0 0 8px}
  html[data-nc-style] #main .tc-head.is-phone label{flex:1;font-size:0;gap:0}
