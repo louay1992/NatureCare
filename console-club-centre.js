@@ -25,6 +25,12 @@ function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY)
 
 export function createClubCentre({ backend, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {} }) {
   const api = clubApi(backend);
+  function drawOptions() {
+    return {
+      api, canManage: canManageRewardWheels, verifyOwner, ask, busy, toast, show, data,
+      upload: (file) => backend.uploadMedia(file, { side: 640 }),
+    };
+  }
   const studio = designStudio({ backend, api, data, verifyOwner });
   const st = {
     section: SECTION_IDS.includes(section) ? section : section === "goal-wizard" ? "goals" : rememberedSection(),
@@ -323,8 +329,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     try {
       const { createPlusDraw } = await import("./console-plus-draw.js");
       if (!root.contains(target)) return;
-      drawCentre ??= createPlusDraw({ api, canManage: canManageRewardWheels, verifyOwner, ask, busy, toast, show, data,
-        upload: (file) => backend.uploadMedia(file, { side: 640 }) });
+      drawCentre ??= createPlusDraw(drawOptions());
       drawCentre.mount(target);
     } catch {
       if (root.contains(target)) target.innerHTML = V.errorState("تعذّر فتح أنشطة Plus.", "retry");
