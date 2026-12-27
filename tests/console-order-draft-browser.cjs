@@ -14,9 +14,10 @@ withConsole(async open=>{
   const field=n=>page.locator('#order-create [name='+n+']'),note=page.locator('#order-create .order-kept');
   const start=async()=>{await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();await field('name').waitFor();};
   const again=async()=>{await page.reload();await page.waitForSelector('#page>*');await settle();await start();};
-  const values=async()=>Object.fromEntries(await Promise.all(['province','area','name','phone','address','product','qty'].map(async n=>[n,await field(n).first().inputValue()])));
-  const full={province:'p1',area:'a1',name:'سمر الحلبي',phone:'0944123456',address:'المزة، شارع 7',product:'x1',qty:'12'},empty={province:'',area:'',name:'',phone:'',address:'',product:'',qty:'1'};
-  const write=async()=>{for(const n of ['province','area','product'])await field(n).selectOption(full[n]);for(const n of ['name','phone','address','qty'])await field(n).fill(full[n]);};
+  // The empty form has no product line: the first one comes with the first product (27 December 2026).
+  const values=()=>page.evaluate(()=>Object.fromEntries(['province','area','name','phone','address','product','qty'].map(n=>[n,document.querySelector('#order-create [name='+n+']')?.value??''])));
+  const full={province:'p1',area:'a1',name:'سمر الحلبي',phone:'0944123456',address:'المزة، شارع 7',product:'x1',qty:'12'},empty={province:'',area:'',name:'',phone:'',address:'',product:'',qty:''};
+  const write=async()=>{for(const n of ['province','area'])await field(n).selectOption(full[n]);await page.locator('[data-pick=product] input').fill('وردة');await page.locator('[data-pick=product] [role=option]').first().click();for(const n of ['name','phone','address','qty'])await field(n).fill(full[n]);};
 
   await page.evaluate(()=>{location.hash='orders';});await settle();await again();
   assert.equal(await note.count(),0,name+'a first form says nothing of a draft');assert.equal(await kept(),null);
@@ -41,13 +42,14 @@ withConsole(async open=>{
   await start();assert.deepEqual(await values(),empty);
 
   // ---- the reply is lost: the draft comes back as one that may have been created, with the same request ----
-  await write();await page.locator('[data-action="order-quote"]').click();await page.locator('#order-quote .quote-box').waitFor();
+  const ready=async()=>{await page.locator('#order-quote:not(.is-loading) .quote-box').waitFor();await page.waitForFunction(()=>!document.querySelector('#order-create [type=submit]').hasAttribute('aria-disabled'));};
+  await write();await ready();
   const sent=[];mode.fail=async route=>{if(!route.request().url().endsWith('/commerce_admin_submit_direct_order'))return route.fulfill(json(200,mode.reply(route)));sent.push(route.request().postDataJSON());return route.abort('connectionreset');};
   await page.locator('#order-create [type=submit]').click();await page.waitForFunction(()=>document.querySelector('#order-form-error').textContent);
   assert.deepEqual(await values(),full);
   mode.fail=null;await again();
   assert.match(await note.textContent(),/فقد يكون الطلب موجودًا/,name+'it says that the order may exist');
-  await page.locator('[data-action="order-quote"]').click();await page.locator('#order-quote .quote-box').waitFor();
+  await ready();
   const [second]=await Promise.all([page.waitForRequest(q=>q.url().endsWith('/commerce_admin_submit_direct_order')),page.locator('#order-create [type=submit]').click()]);
   assert.deepEqual(second.postDataJSON(),sent[0],name+'the same request, so the server never makes it twice');
   await settle();assert.equal(await kept(),null,name+'a created order leaves no draft');

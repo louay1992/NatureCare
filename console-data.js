@@ -478,6 +478,8 @@ export class ConsoleBackend {
     if(o.mode==='member')return this.rpc('commerce_admin_quote_order',{p_member:o.member,p_province:o.province,p_area:o.area,p_items:o.items});
     return this.rpc('commerce_admin_quote_direct_order',{p_province:o.province,p_area:o.area,p_items:o.items});
   }
+  // Who a complete number belongs to, for a new order (20261231031100): her details and her last orders.
+  customerByPhone(phone){return this.rpc('admin_customer_by_phone',{p_phone:phone});}
   async submitAdminOrder(request,revision,o){
     if(o.mode==='member')return this.rpc('commerce_admin_submit_order',{p_request:request,p_revision:revision,p_member:o.member,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
     return this.rpc('commerce_admin_submit_direct_order',{p_request:request,p_revision:revision,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});

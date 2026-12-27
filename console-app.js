@@ -64,7 +64,8 @@ import {revisionsBlock,blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES,OPS_P
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE,REQUEST_PAGE} from './console-captain-requests.js';
 import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-incentives.js';
 import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_ROUTE} from './console-incentive-settings.js';
-import {phoneProblem,newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
+import {phoneProblem,newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,syncOrderPhone,priceRequest,summaryState,summaryView,totalView,createLabel,CALL,callerPhone,fillFromCustomer,withdrawFilled,knownView,oldNoteView,areaHint,areaOptions,whoView,linesView,lineStock,pickSource} from './console-order-create.js';
+import {watchPickers} from './console-picker.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
 import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,unknownOutcome,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,working,showFieldErrors,clearFieldErrors,fieldErrors,tellForm,watchInvalid,watchProblems,watchDoublePress} from './console-feedback.js';
@@ -2322,35 +2323,150 @@ const newOrders=orderDrafts();
 const orderKeep=()=>{if(orderDraft&&orderForm())newOrders.keep(state.user?.id,orderDraft);};
 const orderForm=()=>sheet.querySelector('#order-create');
 const orderError=message=>tellForm($('order-form-error'),message||'');
+// Where a problem is said: a product and a marketer that are not chosen yet, at the field that searches for them.
+const orderField=p=>{const form=orderForm(),line=p.line===undefined?null:form.querySelectorAll('.order-line')[p.line];
+  return p.field==='member'||p.field==='product'&&!line?form.querySelector(`[data-pick="${p.field}"] input`):(line||form).querySelector(`[name="${p.field==='product'?'qty':p.field}"]`);};
 // Each problem under its own field, and the form moves to the first (showFieldErrors).
-const orderWrong=payload=>{const form=orderForm(),lines=form.querySelectorAll('.order-line');orderError('');if(!showFieldErrors(form,payload.problems.map(p=>[(p.line===undefined?form:lines[p.line])?.querySelector(`[name="${p.field}"]`),p.error])))orderError(payload.error);};
+const orderWrong=payload=>{orderError('');if(!showFieldErrors(orderForm(),payload.problems.map(p=>[orderField(p),p.error])))orderError(payload.error);};
 function orderSync(){const form=orderForm();if(form&&orderDraft)orderDraft=readOrderDraft(form,orderDraft);}
-// Any change after a quote makes it stale. A new request id keeps a changed order from reusing an old one.
-// A gift picked from the summary keeps the summary in place, dimmed, until the new price arrives (orderQuoteSettle), so
-// what she is pressing does not vanish under her finger; any other change empties it as before.
-function orderInvalidate({keep=false}={}){
-  if(!orderDraft?.quote){if(orderDraft?.sent)orderDraft={...orderDraft,sent:false,request:crypto.randomUUID()};return;}
-  orderDraft={...orderDraft,quote:null,quoted:'',sent:false,request:crypto.randomUUID()};
-  const box=$('order-quote');if(box){if(keep){box.classList.add('is-loading');box.setAttribute('aria-busy','true');}else box.innerHTML='';}
-  const submit=orderForm()?.querySelector('[type="submit"]');if(submit)submit.disabled=true;
+// Whatever was written: it is kept on the device, an order that was sent and then changed is a new request, and the summary
+// is computed again only if the change has a price.
+function orderChanged({now=false}={}){
+  // A field that loses the focus because the window closes has nothing new to keep.
+  if(!orderDraft||!sheet.open)return;
+  dirty=true;orderSync();
+  if(orderDraft.sent)orderDraft={...orderDraft,sent:false,request:crypto.randomUUID()};
+  orderKeep();orderPrice({now});
 }
-function orderQuoteSettle(){const box=$('order-quote');if(!box?.classList.contains('is-loading'))return;box.classList.remove('is-loading');box.removeAttribute('aria-busy');if(!orderDraft?.quote)box.innerHTML='';}
 function orderPaint(){
   const form=orderForm();if(!form||!orderDraft)return;
   // What is still wrong keeps its words; the lines of the products only while there are as many.
   const scroll=sheet.scrollTop,rows=[...form.querySelectorAll('.order-line')],said=fieldErrors(form).map(([el,text])=>[rows.indexOf(el.closest('.order-line')),el.name,text]);
-  sheet.innerHTML=orderCreateSheet(state.data,orderDraft);sheet.scrollTop=scroll;
+  sheet.innerHTML=orderCreateSheet(state.data,orderDraft,orderStock.rows);sheet.scrollTop=scroll;
   const next=orderForm(),lines=next.querySelectorAll('.order-line');
-  showFieldErrors(next,said.filter(([line])=>line<0||lines.length===rows.length).map(([line,name,text])=>[(line<0?next:lines[line]).querySelector(`[name="${name}"]`),text]),{go:false});
+  showFieldErrors(next,said.filter(([line])=>line<0||lines.length===rows.length).map(([line,name,text])=>[name&&(line<0?next:lines[line]).querySelector(`[name="${name}"]`),text]),{go:false});
 }
+
+// ---- The number brings what is known of her ----
+// A server without the lookup (20261231031100) says so once, and is not asked again until the page is read anew.
+let orderLookup=Promise.resolve(),orderLookupKnown=true,orderBack=()=>{};
+// Writes the draft into the fields, for what the form itself changed. The field being typed in keeps its caret; one that was
+// empty and is filled under her hands is selected, so that typing goes over it.
+function orderWrite(){
+  const form=orderForm();if(!form)return;
+  for(const n of ['name','province','address','note']){const el=form.elements[n];if(el.value===orderDraft[n])continue;el.value=orderDraft[n];el.dispatchEvent(new Event('change'));if(el===document.activeElement&&el.value)el.select?.();}
+  const area=form.elements.area,html=areaOptions(state.data,orderDraft);area.disabled=!orderDraft.province;area.innerHTML=html;area.value=orderDraft.area;if(area.value)area.dispatchEvent(new Event('change'));
+  orderShelf();
+}
+function orderKnownPaint(){
+  const box=$('order-known');if(!box)return;
+  const {line,more}=knownView(orderDraft),[said,rest]=box.children;
+  if(said.textContent!==line)said.textContent=line;
+  box.dataset.state=orderDraft.known?.state||'';
+  if(rest.innerHTML!==more)rest.innerHTML=more;
+  $('order-old-note').innerHTML=oldNoteView(orderDraft);$('order-area-hint').innerHTML=areaHint(orderDraft,state.data);
+}
+/** Follows the number: a new one takes away what came with the last, and a complete one is looked up. */
+function orderCaller({again=false}={}){
+  const phone=callerPhone(orderDraft);
+  if(!again&&phone===(orderDraft.known?.phone||''))return;
+  orderDraft={...withdrawFilled(orderDraft),known:phone&&orderLookupKnown?{phone,state:'asking'}:null};
+  orderWrite();orderKnownPaint();
+  if(orderDraft.known)orderLookup=orderAsk(phone);
+}
+async function orderAsk(phone){
+  const session=generation,modal=modalGeneration,asked=orderDraft.known;
+  // The number may have changed, or the form closed, before the answer came: it belongs to nobody then.
+  const current=()=>session===generation&&modal===modalGeneration&&orderForm()&&orderDraft?.known===asked;
+  let known={phone,state:'none'},was=orderDraft;
+  try{
+    const her=await backend.customerByPhone(phone);if(!current())return;
+    if(her?.known&&callerPhone({phone:her.phone})===phone){known={phone,state:'known',answer:her};orderSync();was=orderDraft;orderDraft=fillFromCustomer(orderDraft,her,state.data);}
+  }catch(e){
+    if(missingFunction(e))orderLookupKnown=false;
+    if(!current())return;
+    if(!missingFunction(e))known.state='failed';
+  }
+  // Only what it filled is a change: a draft that was sent without a reply keeps its request, so it is never made twice.
+  const filled=['name','province','area','address'].some(k=>orderDraft[k]!==was[k]);
+  orderDraft={...orderDraft,known};orderWrite();orderKnownPaint();if(filled)orderChanged();
+}
+
+// ---- What the captain of the area has on the shelf ----
+// An account that may not read the stock gets no rows, and nothing is said of it.
+let orderStock={warehouse:'',rows:null};
+async function orderShelf(){
+  const area=state.data.areas.find(a=>a.id===orderDraft?.area),warehouse=area&&state.data.captains.find(c=>c.id===area.captain_id)?.warehouse_id||'';
+  if(warehouse===orderStock.warehouse)return;
+  const asked=orderStock={warehouse,rows:null};orderShelfPaint();if(!warehouse)return;
+  try{
+    const rows=await backend.inventory(warehouse);if(asked!==orderStock)return;
+    if(rows.length)asked.rows=new Map(rows.map(r=>[r.product_id,Math.max(0,Number(r.qty)-Number(r.reserved))]));
+    orderShelfPaint();
+  }catch{if(asked===orderStock)orderStock={warehouse:'',rows:null};}
+}
+function orderShelfPaint(){
+  const form=orderForm();if(!form||!orderDraft)return;
+  for(const row of form.querySelectorAll('.order-line'))row.querySelector('[data-stock]').innerHTML=lineStock({product:row.querySelector('[name=product]').value,qty:row.querySelector('[name=qty]').value},orderStock.rows);
+  orderPickers.refresh('product');
+}
+
+// ---- Products and the marketer, chosen by typing (console-picker.js) ----
+const orderSearch=()=>orderForm()?.querySelector('[data-pick="product"] input');
+const orderPickers=watchPickers(sheet,{
+  product:{source:()=>pickSource('product',state.data,orderDraft,orderStock.rows),next:()=>void orderNext(orderSearch()),choose(product){
+    orderSync();
+    const lines=orderDraft.lines.filter(l=>l.product),at=lines.findIndex(l=>l.product===product.id);
+    if(at<0)lines.push({...newLine(),product:product.id});else lines[at]={...lines[at],qty:String((Number(lines[at].qty)||0)+1)};
+    orderDraft={...orderDraft,lines};orderLines();
+    const row=orderForm().querySelectorAll('.order-line')[at<0?lines.length-1:at];row.scrollIntoView({block:'nearest'});
+    // The quantity is next: ready to be written over with a keyboard, and beside the finger, without the phone's keyboard, on a phone.
+    if(phone())row.querySelector('[data-value$=":1"]').focus({preventScroll:true});else{const qty=row.querySelector('[name=qty]');qty.focus({preventScroll:true});qty.select();}
+  }},
+  member:{source:()=>pickSource('member',state.data,orderDraft),next:()=>void orderNext(orderForm().querySelector('[data-pick="member"] input')),choose(member){
+    orderSync();orderDraft={...orderDraft,member:member.id};$('order-who').innerHTML=whoView(state.data,orderDraft);orderChanged();
+    (orderDraft.lines.some(l=>l.product)?$('order-who').querySelector('button'):orderSearch()).focus({preventScroll:true});
+  }}
+});
+// The lines are drawn again when one comes or goes; the errors of those that stay are found again by the next press.
+function orderLines(){$('order-lines').innerHTML=linesView(state.data,orderDraft,orderStock.rows);orderChanged();}
+// A product that is not sold on behalf of a marketer leaves the order when it becomes hers, and the form says which.
+function orderMode(){
+  const items=new Set(pickSource('product',state.data,orderDraft).items.map(p=>p.id)),gone=orderDraft.lines.filter(l=>l.product&&!items.has(l.product));
+  orderDraft={...orderDraft,member:'',lines:orderDraft.lines.filter(l=>!gone.includes(l)).map(l=>({...l,profit:l.profit||'0'}))};
+  if(!orderDraft.lines.length)orderDraft.lines=[newLine()];
+  $('order-who').innerHTML=whoView(state.data,orderDraft);orderLines();
+  if(gone.length)notify('أُزيل من الطلب ما لا يُباع باسم مسوّقة: '+gone.map(l=>state.data.products.find(p=>p.id===l.product)?.name||'منتج').join('، ')+'.',{kind:'info'});
+}
+/** Enter goes on with the call instead of sending the form: the next thing that is missing, then «إنشاء الطلب». */
+async function orderNext(from){
+  const form=orderForm(),line=from.closest('.order-line');
+  if(line){const profit=from.name==='qty'&&line.querySelector('[name=profit]');(profit||orderSearch()).focus();if(profit)profit.select();return;}
+  if(from.name==='phone'){
+    if(!syncOrderPhone(form,{force:true}))return;
+    // What is known of her may fill the rest: it is waited for, but not for long.
+    if(orderDraft.known?.state==='asking')await Promise.race([orderLookup,new Promise(done=>setTimeout(done,1500))]);
+    if(orderForm()!==form||document.activeElement!==from)return;
+  }
+  orderSync();
+  const missing=draftPayload(orderDraft,state.data).problems||[],here=CALL.indexOf(from.name||from.closest('[data-pick]')?.dataset.pick);
+  const next=missing.find(p=>CALL.indexOf(p.field)>here)||missing[0],to=next?orderField(next):form.querySelector('[type=submit]');
+  to?.focus();to?.scrollIntoView({block:'nearest'});
+}
+
 function startOrder(){
   if(busy||state.error||!state.loaded)return;
   const kept=newOrders.of(state.user.id);
-  editor=null;dirty=false;orderDraft=kept||newOrderDraft();openSheet(orderCreateSheet(state.data,orderDraft));dirty=Boolean(kept);
+  orderBack();editor=null;dirty=false;orderStock={warehouse:'',rows:null};orderDraft=kept||newOrderDraft();openSheet(orderCreateSheet(state.data,orderDraft));dirty=Boolean(kept);
+  // The call begins with the number. A draft that came back is read first on a phone, whose keyboard would cover it.
+  if(!kept||!phone())orderForm().elements.phone.focus({preventScroll:true});
+  orderBegin();
 }
+// What a form that is drawn anew asks for: who the number is, what is on the shelf, and the price.
+function orderBegin(){orderWanted=null;orderCaller();void orderShelf();orderPrice({now:true});}
 // The draft that came back is not the order wanted now: an empty form, and the draft one press away until something is written.
 function orderFresh(){
-  orderSync();const left=orderDraft,put=draft=>{orderDraft=draft;dirty=draft===left;clearFieldErrors(orderForm());orderPaint();orderForm().querySelector('[name=mode]:checked')?.focus({preventScroll:true});};
+  orderSync();const left={...orderDraft,known:null},put=draft=>{orderDraft=draft;dirty=draft===left;clearFieldErrors(orderForm());orderPaint();orderForm().elements.phone.focus({preventScroll:true});orderBegin();};
   newOrders.forget();put(newOrderDraft());
   notify('أُفرغ النموذج.',{kind:'info',action:{label:'تراجع',async run(){
     // The form was closed since: the draft opens it again, unless another one was begun meanwhile.
@@ -2359,44 +2475,78 @@ function orderFresh(){
     put(left);orderKeep();
   }}});
 }
+/** Her open order takes the place of the form, which waits on the device: a message leads back to it. */
+async function orderKnownOpen(id){
+  orderSync();orderKeep();
+  if(!newOrders.of(state.user?.id)&&!await leaveGuard.ask('sheet'))return;
+  dirty=false;
+  if(!await showOrder(id)){dirty=true;notify('تعذّر فتح الطلب. يمكن إعادة المحاولة.',{kind:'error'});return;}
+  orderBack=notify('الطلب الجديد محفوظ على هذا الجهاز.',{kind:'info',stay:20000,key:'order-back',action:{label:'العودة إلى الطلب الجديد',async run(){if(await clearWay())startOrder();}}});
+}
+
+// ---- The summary computes itself ----
+// A short wait after the last change that has a price, then one question; only the newest answer counts. It holds no other
+// work of the console, and «إنشاء الطلب» says that it waits for it.
+const PRICE_WAIT=400,orderDrawn=new WeakMap();
+let orderWanted=null,orderPriceTurn=0,orderPriceTimer;
+function orderPrice({now=false}={}){
+  const ask=priceRequest(orderDraft,state.data),key=ask?JSON.stringify(ask):'';
+  if(key===orderWanted&&!now)return;
+  orderWanted=key;clearTimeout(orderPriceTimer);++orderPriceTurn;
+  if(now)orderDraft={...orderDraft,failed:null};
+  // A summary of products that are all gone goes with them; any other stays, dimmed, until the new one.
+  if(!orderDraft.lines.some(l=>l.product))orderDraft={...orderDraft,quote:null,quoted:''};
+  orderSummary();
+  if(summaryState(orderDraft,state.data)==='wait')orderPriceTimer=setTimeout(()=>void quoteOrder(),now?0:PRICE_WAIT);
+}
+function orderSummary(){
+  const form=orderForm();if(!form||!orderDraft)return;
+  const at=summaryState(orderDraft,state.data),box=$('order-quote'),total=$('order-total'),submit=form.querySelector('[type=submit]'),stale=Boolean(orderDraft.quote)&&(at==='wait'||at==='short');
+  // A gift that was pressed keeps the focus when the summary is written again; one that was taken off gives it to the first.
+  const html=summaryView(orderDraft,state.data),gift=box.contains(document.activeElement)&&document.activeElement.dataset.action==='order-gift'?document.activeElement.dataset.value:null;
+  if(orderDrawn.get(box)!==html){
+    box.innerHTML=html;orderDrawn.set(box,html);
+    if(gift!==null)(gift&&box.querySelector(`[data-action="order-gift"][data-value="${CSS.escape(gift)}"]`)||box.querySelector('[data-action="order-gift"]'))?.focus({preventScroll:true});
+  }
+  for(const el of [box,total])el.classList.toggle('is-loading',stale);
+  at==='wait'?box.setAttribute('aria-busy','true'):box.removeAttribute('aria-busy');
+  if(total.innerHTML!==totalView(orderDraft))total.innerHTML=totalView(orderDraft);
+  if(submit.getAttribute('aria-busy')==='true')return;
+  submit.classList.toggle('is-busy',at==='wait');at==='wait'?submit.setAttribute('aria-disabled','true'):submit.removeAttribute('aria-disabled');
+  if(submit.dataset.at!==at){submit.dataset.at=at;submit.innerHTML=createLabel(at);}
+}
 async function quoteOrder(){
-  if(busy||state.error||!orderDraft)return;
-  syncOrderPhone(orderForm());
-  orderSync();const payload=draftPayload(orderDraft,state.data);
-  if(payload.error){orderQuoteSettle();orderWrong(payload);return;}
-  const snapshot=generation,modalSnapshot=modalGeneration;busy=true;orderError('');
-  // «احتساب الملخص» says it is working, as the offer save does: its arrows turn (console.css) and it takes no second press.
-  const trigger=orderForm()?.querySelector('[data-action="order-quote"]'),label=trigger?.innerHTML;
-  if(trigger){trigger.disabled=true;trigger.classList.add('is-busy');trigger.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الاحتساب…</span>';}
+  const turn=++orderPriceTurn,session=generation,modal=modalGeneration;
+  const current=()=>turn===orderPriceTurn&&session===generation&&modal===modalGeneration&&orderForm()&&orderDraft;
+  let ask=current()&&priceRequest(orderDraft,state.data);if(!ask)return;
   try{
-    if(!await verifyAccess()||snapshot!==generation)return;
-    let quote=await backend.quoteAdminOrder(payload);
-    if(snapshot!==generation||modalSnapshot!==modalGeneration||!orderDraft)return;
+    let quote=await backend.quoteAdminOrder(ask);if(!current())return;
     // A basket gift the order no longer reaches is dropped: price it again without the pick, and say so.
     if(quote?.basket?.dropped&&orderDraft.gift){
-      orderDraft={...orderDraft,gift:''};
-      const plain=draftPayload(orderDraft,state.data);
-      quote=await backend.quoteAdminOrder(plain);
-      if(snapshot!==generation||modalSnapshot!==modalGeneration||!orderDraft)return;
-      quote={...quote,basket:quote?.basket?{...quote.basket,dropped:true}:quote?.basket};
-      orderDraft={...orderDraft,quote,quoted:JSON.stringify(plain)};
-    }else orderDraft={...orderDraft,quote,quoted:JSON.stringify(payload)};
-    $('order-quote').innerHTML=quoteView(quote,state.data,orderDraft.area);
-    orderForm().querySelector('[type="submit"]').disabled=false;
-  }catch(e){if(snapshot===generation&&modalSnapshot===modalGeneration)orderError(arabicError(e,'تعذّر احتساب الملخص.'));}
-  finally{
-    busy=false;orderQuoteSettle();
-    if(trigger?.isConnected){trigger.disabled=false;trigger.classList.remove('is-busy');trigger.innerHTML=label;}
-  }
+      orderDraft={...orderDraft,gift:''};ask=priceRequest(orderDraft,state.data);
+      quote=await backend.quoteAdminOrder(ask);if(!current())return;
+      quote={...quote,basket:quote?.basket?{...quote.basket,dropped:true}:quote?.basket};orderKeep();
+    }
+    if(!Array.isArray(quote?.items))throw Error('a summary without items');
+    orderWanted=JSON.stringify(ask);orderDraft={...orderDraft,quote,quoted:orderWanted,failed:null};
+  }catch(e){if(!current())return;orderDraft={...orderDraft,quote:null,quoted:'',failed:{key:JSON.stringify(ask),message:arabicError(e,'تعذّر احتساب الملخص.')}};}
+  orderSummary();
 }
 async function submitOrder(){
   if(busy||state.error||!orderDraft)return;
   syncOrderPhone(orderForm());
-  orderSync();const payload=draftPayload(orderDraft,state.data);
+  orderSync();const payload=draftPayload(orderDraft,state.data),typed=orderSearch().value.trim();
   if(payload.error){orderWrong(payload);return;}
-  if(!orderDraft.quote||orderDraft.quoted!==JSON.stringify(payload)){orderError('يلزم احتساب الملخص أولًا، ثم إنشاء الطلب.');return;}
+  // Words left in the search are a product she asked for and nobody chose.
+  if(typed){orderWrong({problems:[{field:'product',error:`لم يُختر منتج لكلمة «${typed}». يلزم اختياره أو مسح الكلمة.`}]});return;}
+  // The button says that the summary is on its way; after a failure the press asks for it again.
+  const at=summaryState(orderDraft,state.data);
+  if(at!=='ready'){if(at==='failed')orderPrice({now:true});return;}
+  // An answer about the number that comes now is too late to change what is being sent.
+  if(orderDraft.known?.state==='asking'){orderDraft={...orderDraft,known:null};orderKnownPaint();}
   const snapshot=generation,modalSnapshot=modalGeneration,draft=orderDraft;busy=true;orderError('');
-  const submit=orderForm().querySelector('[type="submit"]'),free=working(submit,'جارٍ الإنشاء…');
+  const submit=orderForm().querySelector('[type="submit"]'),free=working(submit,'جارٍ الإنشاء…'),fields=orderForm().querySelector('.sheet-body');
+  fields.inert=true;
   try{
     if(!await verifyAccess()||snapshot!==generation)return;
     // Kept as sent: if the page goes before the reply, the draft comes back with the same request id and says so.
@@ -2410,11 +2560,13 @@ async function submitOrder(){
     free();
     if(snapshot===generation&&modalSnapshot===modalGeneration&&orderDraft===draft){
       if(!noAnswer(e)){draft.sent=false;orderKeep();}
-      const stale=/تغيّر السعر/.test(e.message||'');
-      if(stale){orderDraft={...orderDraft,quote:null,quoted:'',request:crypto.randomUUID()};const box=$('order-quote');if(box)box.innerHTML='';submit.disabled=true;}
-      orderError(arabicError(e,'تعذّر إنشاء الطلب.'));
+      if(/تغيّر السعر/.test(e.message||'')){
+        // The summary is computed again by itself; the order waits for her to look at it.
+        orderDraft={...orderDraft,quoted:'',request:crypto.randomUUID()};orderPrice({now:true});
+        orderError('تغيّر السعر أو أجرة التوصيل، فأُعيد احتساب الملخص. تلزم مراجعته ثم إنشاء الطلب.');
+      }else orderError(arabicError(e,'تعذّر إنشاء الطلب.'));
     }
-  }finally{free();busy=false;}
+  }finally{free();fields.inert=false;busy=false;}
 }
 // The record window's own unsaved work. A section adds its own with leaveGuard.add(name,{dirty,discard}).
 leaveGuard.add('sheet',{scope:'sheet',dirty:()=>dirty||investWork.terms.dirty()||studioSide.dirty()||leaveGuard.dirty(sheet),discard(){sheet.querySelectorAll('form[data-unsaved]').forEach(leaveGuard.saved);if(orderForm())newOrders.forget();dirty=false;editor=null;investWork.terms.dismiss();studioSide.dismiss();}});
@@ -3754,10 +3906,26 @@ document.addEventListener('click',async e=>{
  }
  if(a==='order-gift'){
   // The basket gift picked from the summary (or removed): the server prices the order again with it.
-  if(busy||!orderDraft)return;
-  orderSync();if(orderDraft.gift===v)return;
-  orderInvalidate({keep:true});orderDraft={...orderDraft,gift:v};dirty=true;orderKeep();await quoteOrder();
-  sheet.querySelector(v?`[data-action="order-gift"][data-value="${CSS.escape(v)}"]`:'#order-quote [data-action="order-gift"]')?.focus({preventScroll:true});return;
+  if(busy||!orderDraft||orderDraft.gift===v)return;
+  orderDraft={...orderDraft,gift:v};orderChanged({now:true});return;
+ }
+ if(a==='order-quote'){orderPrice({now:true});return;}
+ if(a==='order-known-retry'){orderCaller({again:true});orderForm()?.elements.phone.focus({preventScroll:true});return;}
+ if(a==='order-known-open'){await orderKnownOpen(v);return;}
+ if(a==='order-note-old'){
+  // Her old note joins what is written; it is not offered twice.
+  const note=orderForm().elements.note,old=String(orderDraft.known?.answer?.note||'').trim();
+  note.value=[note.value.trim(),old].filter(Boolean).join('\n').slice(0,500);orderChanged();$('order-old-note').innerHTML=oldNoteView(orderDraft);note.focus({preventScroll:true});return;
+ }
+ if(a==='order-member-change'){orderSync();orderDraft={...orderDraft,member:''};$('order-who').innerHTML=whoView(state.data,orderDraft);orderChanged();$('order-who').querySelector('input[role=combobox]').focus({preventScroll:true});return;}
+ if(a==='order-line-step'){
+  const [at,by]=v.split(':').map(Number),qty=orderForm().querySelectorAll('.order-line')[at]?.querySelector('[name=qty]');if(!qty)return;
+  // The field hears of it as if it were typed: its error leaves, the shelf and the price follow.
+  qty.value=String(Math.min(10000,Math.max(1,(Math.trunc(Number(qty.value))||0)+by)));qty.dispatchEvent(new Event('input',{bubbles:true}));return;
+ }
+ if(a==='order-line-remove'){
+  orderSync();const lines=orderDraft.lines.filter((l,i)=>i!==Number(v));orderDraft={...orderDraft,lines:lines.length?lines:[newLine()]};orderLines();
+  (orderForm().querySelectorAll('.order-line')[Math.min(Number(v),lines.length-1)]?.querySelector('.order-line-remove')||orderSearch()).focus({preventScroll:true});return;
  }
  if(a==='offer-gift-remove'){
   const form=b.closest('#offer-form'),box=form?.querySelector(`[name=gift_product_id][value="${CSS.escape(v)}"]`);if(!box||!canEdit())return;
@@ -3861,7 +4029,7 @@ document.addEventListener('click',async e=>{
   const words=kind==='half'?['إعادة القطع المخفضة','إزالة القطع المخفضة']:kind==='combo'?['إعادته إلى الباقة','إزالته من الباقة']:['إعادة الهدية','إزالة الهدية'];
   b.innerHTML=icon(off?(kind==='combo'?'package':kind==='half'?'tag':'gift'):'x')+`<span>${off?words[0]:words[1]}</span>`;}
  if(state.route==='teams'&&teamWorkAction(a,v,state.teams,paintTeams,loadTeams))return;
- if(a==='team-details'&&canRead('teams'))await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details'&&canRead('staff'))await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('يلزم نسخ الكلمة يدويًا.',{kind:'info'});}}if(a==='order-new')startOrder();if(a==='order-quote')await quoteOrder();if(a==='order-line-add'){orderSync();orderDraft.lines.push(newLine());orderInvalidate();dirty=true;orderPaint();orderKeep();}if(a==='order-fresh')orderFresh();if(a==='order-line-remove'){orderSync();orderDraft.lines.splice(Number(v),1);if(!orderDraft.lines.length)orderDraft.lines=[newLine()];orderInvalidate();dirty=true;orderPaint();orderKeep();}if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
+ if(a==='team-details'&&canRead('teams'))await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details'&&canRead('staff'))await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('يلزم نسخ الكلمة يدويًا.',{kind:'info'});}}if(a==='order-new')startOrder();if(a==='order-fresh')orderFresh();if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:x.route===LEADERSHIP_ROUTE?{tab:x.filter}:x.id==='team-requests'?{focus:'requests'}:x.id==='full-teams'?{teamStatus:x.filter}:{});}
  if(a==='stage')navigate('orders',{status:v});
@@ -4107,8 +4275,16 @@ document.addEventListener('keydown',e=>{
 
 window.visualViewport?.addEventListener('resize',syncInviteViewport);
 window.visualViewport?.addEventListener('scroll',syncInviteViewport);
-sheet.addEventListener('input',e=>{if(e.target.form?.id!=='order-create')return;if(e.target.name==='phone'&&!e.isComposing)syncOrderPhone(e.target.form);dirty=true;orderSync();orderInvalidate();orderKeep();});
-sheet.addEventListener('compositionend',e=>{if(e.target.form?.id!=='order-create'||e.target.name!=='phone')return;syncOrderPhone(e.target.form);dirty=true;orderSync();orderInvalidate();orderKeep();});
+// The searches of the form (data-pick) are not part of the order until something is chosen from them.
+sheet.addEventListener('input',e=>{
+ if(e.target.form?.id!=='order-create'||e.target.closest('[data-pick]'))return;
+ if(e.target.name==='phone'&&!e.isComposing)syncOrderPhone(e.target.form);
+ orderChanged();
+ if(e.target.name==='phone')orderCaller();else if(e.target.name==='qty')orderShelfPaint();
+});
+sheet.addEventListener('compositionend',e=>{if(e.target.form?.id!=='order-create'||e.target.name!=='phone')return;syncOrderPhone(e.target.form);orderChanged();orderCaller();});
+// Enter in a field would send the form in the middle of the call.
+sheet.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing||e.defaultPrevented||e.target.form?.id!=='order-create'||e.target.closest('[data-pick]')||!e.target.matches('input,select'))return;e.preventDefault();void orderNext(e.target);});
 sheet.addEventListener('focusout',e=>{if(e.target.form?.id==='order-create'&&e.target.name==='phone')syncOrderPhone(e.target.form,{force:true});});
 sheet.addEventListener('copy',e=>{
  const input=e.target;if(input.form?.id!=='order-create'||input.name!=='phone'||!e.clipboardData)return;
@@ -4118,14 +4294,13 @@ sheet.addEventListener('copy',e=>{
 });
 sheet.addEventListener('change',e=>{
   if(e.target.form?.id!=='order-create')return;
-  const before=orderDraft;orderSync();
-  // Mode and province change which fields and choices exist, so the form is drawn again.
-  if(e.target.name==='mode'||e.target.name==='province'){
-    if(e.target.name==='province')orderDraft.area='';
-    if(e.target.name==='mode'){orderDraft.member='';orderDraft.lines=orderDraft.lines.map(l=>({...l,product:'',profit:'0'}));}
-    orderDraft.quote=null;orderDraft.quoted='';orderDraft.request=crypto.randomUUID();dirty=true;orderPaint();orderKeep();return;
-  }
-  if(before){dirty=true;orderInvalidate();orderKeep();}
+  if(!orderDraft||e.target.closest('[data-pick]'))return;
+  orderSync();
+  // The province changes the areas, the area whose shelf is spoken of, and the kind of the order who it is for.
+  if(e.target.name==='province'){orderDraft={...orderDraft,area:''};orderWrite();$('order-area-hint').innerHTML=areaHint(orderDraft,state.data);}
+  if(e.target.name==='area'){void orderShelf();$('order-area-hint').innerHTML=areaHint(orderDraft,state.data);}
+  if(e.target.name==='mode'){orderMode();return;}
+  orderChanged();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Tab'&&document.querySelector('.workspace.menu-open')&&!sheet.open&&!command.open){const items=[...document.querySelectorAll('.sidebar a[href],.sidebar button')].filter(el=>el.getClientRects().length);if(items.length&&((e.shiftKey&&document.activeElement===items[0])||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}}if((e.ctrlKey||e.metaKey)&&pressed(e,'k')){e.preventDefault();if(!document.querySelector('dialog:modal:not(#sheet)'))openSearch();}if(e.key==='Escape'&&document.querySelector('.workspace.menu-open')){document.querySelector('.workspace').classList.remove('menu-open');setMenuExpanded(false);[...document.querySelectorAll('[data-action="menu"][aria-controls]')].find(x=>x.getClientRects().length)?.focus();}if(command.open&&e.target.id==='global-search'&&e.key==='ArrowDown'){e.preventDefault();$('search-results').querySelector('button')?.focus();}});
 // The event's own address, not the current one: a record's back step can land between the navigation and its event.

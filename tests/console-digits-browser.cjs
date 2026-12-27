@@ -17,6 +17,8 @@ withConsole(async open=>{
 
   await page.evaluate(()=>{location.hash='orders';});await settle();
   await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();
+  // The quantity comes with its product, which is chosen by typing (27 December 2026).
+  await page.locator('#order-create [data-pick=product] input').fill('ورد');await page.locator('#order-create [role=option]').first().click();
   const qty=page.locator('#order-create [name=qty]'),empty=async()=>{await qty.focus();await page.keyboard.press('Control+a');await page.keyboard.press('Delete');};
   const typed=async(say,write,expected)=>{await empty();await write();assert.equal(await qty.inputValue(),expected,name+say);};
   await typed('an Arabic key',()=>keys('١٢'),'12');
@@ -33,9 +35,9 @@ withConsole(async open=>{
 
   // ---- what reaches the server ----
   await typed('the quantity of the order',()=>keys('١٢'),'12');
-  for(const [field,value] of [['province','p1'],['area','a1'],['product','x1']])await page.locator('#order-create [name='+field+']').selectOption(value);
+  for(const [field,value] of [['province','p1']])await page.locator('#order-create [name='+field+']').selectOption(value);
   for(const [field,value] of [['name','سمر'],['phone','0944123456'],['address','المزة، شارع 7']])await page.locator('#order-create [name='+field+']').fill(value);
-  const [asked]=await Promise.all([page.waitForRequest(q=>q.url().endsWith('/rpc/commerce_admin_quote_direct_order')),page.locator('#order-create [data-action="order-quote"]').click()]);
+  const [asked]=await Promise.all([page.waitForRequest(q=>q.url().endsWith('/rpc/commerce_admin_quote_direct_order')),page.locator('#order-create [name=area]').selectOption('a1')]);
   assert.deepEqual(asked.postDataJSON().p_items,[{product_id:'x1',qty:12}],name+'the server is asked for 12');
 
   // ---- a field for numbers that is a text field: a composed digit is shown first, then written in Latin ----
