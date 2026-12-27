@@ -4042,12 +4042,13 @@ window.addEventListener('focus',()=>void access.again());
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
 setInterval(()=>{newOrders.sweep();if(!document.hidden&&!busy)void access.again();},60000);
-watchTabs();watchRailTips();watchDropZones();watchDigits();watchInvalid();watchViewport();watchBars();keepFocus(root,()=>state.route);
+watchTabs();watchRailTips();watchDropZones();watchDigits();watchInvalid();watchViewport();keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 // The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.
 const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;
 const redrawWidth=()=>{if(narrow.matches!==drawnNarrow){drawnNarrow=narrow.matches;render();}};
 narrow.addEventListener('change',redrawWidth);window.addEventListener('focus',redrawWidth);
+watchBars();
 client.auth.onAuthStateChange((event,session)=>{
  if(event==='SIGNED_OUT'&&state.user){clean();void backend.kept.erase();newOrders.forget();loginView();}
  else if(event==='SIGNED_IN'&&state.user&&session?.user?.id&&session.user.id!==state.user.id){clean();queueMicrotask(()=>void boot());}
