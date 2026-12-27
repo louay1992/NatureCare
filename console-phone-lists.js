@@ -29,11 +29,13 @@ export const phoneTools=(...parts)=>`<div class="pl-tools">${parts.join('')}</di
 
 // One record. The whole card opens it (`action`), or unfolds the rest of it (`more`), or only says it; `foot` holds the
 // buttons it keeps beside that. `title` and `lines` are plain text, and a line may be {html} or {short}, which stays on
-// one line; `tag`, `amount`, `side` and `flags` are HTML of the section.
-export function phoneCard({action='',value='',attrs='',label='',title='',tag='',lines=[],amount='',side='',flags='',more='',foot=''}){
+// one line; `tag`, `amount`, `side` and `flags` are HTML of the section. A section that answers its own clicks gives the
+// card's attributes in `open` in place of `action`.
+export function phoneCard({open='',cls='',action='',value='',attrs='',label='',title='',tag='',lines=[],amount='',side='',flags='',more='',foot=''}){
  const inside=`<span class="record-card-top"><span class="record-card-title">${E(title)}</span>${tag}</span>
   ${lines.filter(Boolean).map(line=>`<span class="record-card-meta${line.short?' is-short':''}">${line.html??E(line.short??line)}</span>`).join('')}
   ${amount||side||flags||more?`<span class="record-card-foot">${amount?`<b class="amount">${amount}</b>`:''}${side?`<small>${side}</small>`:''}${flags}${more?`<span class="pl-card-more">التفاصيل${icon('caret-down')}</span>`:''}</span>`:''}`;
+ if(open)return `<button type="button" class="record-card pl-card ${cls}" ${open}>${inside}</button>`;
  if(more)return `<details class="record-card pl-card" ${attrs}><summary>${inside}</summary><div class="pl-card-body">${more}</div></details>`;
  const actions=foot?`<span class="pl-card-actions">${foot}</span>`:'';
  if(action&&foot)return `<article class="record-card pl-card pl-card-open" ${attrs}><button type="button" class="pl-card-hit" data-action="${E(action)}" data-value="${E(value)}" aria-label="${E(label||title)}"></button>${inside}${actions}</article>`;

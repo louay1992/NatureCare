@@ -1,5 +1,6 @@
 import {arabicError} from './console-errors.js';
 import {noRows} from './console-views.js';
+import {onPhone,phoneCard,phoneCards} from './console-phone-lists.js';
 import {autoPrice,priceRule,previewPrice} from './console-telecom-pricing.js';
 export {previewPrice};
 // Presentation-only. The masked number is the only phone data allowed in a row or workbook.
@@ -33,18 +34,35 @@ export const spinner=(msg='جارٍ مطابقة الحساب…')=>`<div class=
 export function frame(d,tab,f,broker) {
  const id=d.provider_id,p=d.providers.find(x=>x.id===id);
  const select=broker?`<b>${E(p?.name)}</b>`:sel('الوسيط','provider',providers(d),id);
+ const pay=p&&(!broker||d.allow_payments)?btn('payment',p.mode==='prepaid'?'تسجيل تغذية':'تسجيل دفعة','credit-card','tc-primary'):'';
+ const parts=p?`<div class="tc-tabs" role="group" aria-label="أقسام خدمات الاتصالات">${Object.entries(tabs).filter(([k])=>!broker||['orders','entries'].includes(k)).map(([k,[l,i]])=>btn('tab',l,i,'',k).replace('<button','<button aria-pressed="'+(k===tab)+'"')).join('')}</div>`:'';
+ // On a phone the page's own bar says the title: the account and its refresh share one row, and the filters open a sheet.
+ if(onPhone())return `<section class="tc-head is-phone"><h1${broker?'':' class="sr-only"'}>خدمات الاتصالات</h1>${p?select:btn('provider','وسيط جديد','plus','tc-primary')}
+  ${btn('reload','تحديث','arrows-clockwise','tc-icon')}</section><div data-summary></div>
+  ${p?`${parts}<div class="tc-tools">${['members','tariffs'].includes(tab)?'':btn('filters','فلاتر'+(Object.keys(f).length?' ('+number(Object.keys(f).length)+')':''),'sliders-horizontal').replace('<button','<button aria-haspopup="dialog"')}${pay}</div>`:''}<section class="tc-results"></section>`;
  return `<section class="tc-head"><div><h1>خدمات الاتصالات</h1><small>الليرة السورية · توقيت دمشق${broker&&!d.allow_payments?' · قراءة فقط':''}</small></div>
  ${p?select:''}<div class="tc-actions">${btn('reload','تحديث','arrows-clockwise')}
  ${!broker?btn('provider','وسيط جديد','plus'):''}
- ${p&&(!broker||d.allow_payments)?btn('payment',p.mode==='prepaid'?'تسجيل تغذية':'تسجيل دفعة','credit-card','tc-primary'):''}</div></section>
+ ${pay}</div></section>
  <div data-summary></div>
- ${p?`<div class="tc-tabs" role="group" aria-label="أقسام خدمات الاتصالات">${Object.entries(tabs).filter(([k])=>!broker||['orders','entries'].includes(k)).map(([k,[l,i]])=>btn('tab',l,i,'',k).replace('<button','<button aria-pressed="'+(k===tab)+'"')).join('')}</div>
+ ${p?`${parts}
  ${filters(f,tab,broker)}`:''}<section class="tc-results"></section>`;
 }
+// On a phone the balance and its state are one line; the limits, the alerts and the account's settings unfold.
+function fundsFold(f,p){
+ const [k,t]=f?fundsState(f):[],kept=globalThis.document?.querySelector('.tc-funds[open]');
+ return `<details class="tc-funds"${kept?' open':''}><summary>${svg('wallet')}<span>${f?'رصيد المزوّد <b>'+(f.balance==null?'—':money(f.balance))+'</b>':'حساب الوسيط'}</span>${f?tag(k,t):''}${svg('caret-down')}</summary>
+ ${f?fundsRows(f):''}<div class="tc-actions">${btn('editProvider',p.enabled?'إعدادات الوسيط':'الشحن متوقف · الإعدادات','gear-six')}${btn('provider','وسيط جديد','plus')}</div></details>`;
+}
+const fundsState=f=>!f.valid?['wait','تعذّر تأكيد الرصيد']:f.balance<=f.reserve?['reject','بلغ حدّ الإيقاف']:
+ f.low?['wait','الرصيد منخفض']:['accept','فوق حدّ التنبيه'];
+const fundsRows=f=>`<div class="tc-line"><span>التنبيه عند ${money(f.warn)} · الاحتياطي ${money(f.reserve)}<small>آخر قراءة مؤكدة · ${longDateTime(f.checked_at)}</small></span>
+ <div class="tc-actions">${btn('readFunds','تحديث الرصيد','arrows-clockwise')}${btn('limits','ضبط الحدود','gear-six')}</div></div>
+ <div class="tc-line"><small>${f.devices?'الأجهزة المسجّلة للتنبيه · '+E(f.devices):'لم تُفعّل إشعارات المالك على أي جهاز.'}</small>
+ ${btn('subscribeFunds','تفعيل التنبيه على هذا الجهاز','bell')}</div>`;
 function fundsCard(f){
  if(!f)return '';
- const state=!f.valid?['wait','تعذّر تأكيد الرصيد']:f.balance<=f.reserve?['reject','بلغ حدّ الإيقاف']:
-  f.low?['wait','الرصيد منخفض']:['accept','فوق حدّ التنبيه'];
+ const state=fundsState(f);
  return `<section class="tc-funds" aria-label="رصيد خدمات الاتصالات">
  <div class="tc-line"><div><strong>رصيد المزوّد · ${f.balance==null?'—':money(f.balance)}</strong>
  <small>آخر قراءة مؤكدة · ${longDateTime(f.checked_at)}</small></div>
@@ -59,15 +77,20 @@ export function summary(d,broker){
  if(!p)return '';
  const {due,charges,credits,payments,pending_credit}=d.summary;
  const metric=(title,v,desc)=>`<article><span>${title}</span><strong>${money(v)}</strong><small>${desc}</small></article>`;
- return `${broker?"":fundsCard(d.pricing?.funds)}<div class="tc-summary">${metric(balance(due),Math.abs(due),p.mode==='credit'?'حساب آجل':'دفع مسبق')}
+ const small=onPhone();
+ return `${broker?"":small?fundsFold(d.pricing?.funds,p):fundsCard(d.pricing?.funds)}<div class="tc-summary">${metric(balance(due),Math.abs(due),p.mode==='credit'?'حساب آجل':'دفع مسبق')}
  ${metric('صافي المسحوبات',charges-credits,'ردود مؤكدة '+money(credits))}
- ${metric('الدفعات',payments,'صافي الدفعات المثبتة')}${metric('بانتظار المطابقة',pending_credit,'ردود كلفة الوسيط')}</div>
- <div class="tc-line"><small>إجماليات الحساب لكل الفترات · ${longDateTime(new Date())}</small>${broker?'':btn('editProvider',p.enabled?'إعدادات الوسيط':'الشحن متوقف · الإعدادات','gear-six')}</div>`;
+ ${metric('الدفعات',payments,'صافي الدفعات المثبتة')}${metric('بانتظار المطابقة',pending_credit,'ردود كلفة الوسيط')}</div>${small?'':`
+ <div class="tc-line"><small>إجماليات الحساب لكل الفترات · ${longDateTime(new Date())}</small>${broker?'':btn('editProvider',p.enabled?'إعدادات الوسيط':'الشحن متوقف · الإعدادات','gear-six')}</div>`}`;
+}
+// The same fields stand above the table on a wide screen and in the window that a phone opens.
+export function filterForm(f,t,b){
+ return `<form class="tc-filters">${t==='orders'?inp(b?'مرجع المزوّد أو آخر 4 أرقام':'الاسم أو الرقم أو المرجع','q',f.q,'type="search" maxlength="100"')+sel('الخدمة','service',{'':'كل الخدمات',...services},f.service)+sel('الحالة','status',{'':'كل الحالات',...statuses},f.status):t==='entries'?sel('الحركة','kind',{'':'كل الحركات',...kinds},f.kind):''}
+ ${inp('من','from',f.from,'type="date"')}${inp('إلى','to',f.to,'type="date"')}<div class="tc-actions"><button class="tc-btn tc-primary">بحث</button>${btn('clear','مسح')}${!b&&t!=='audit'?btn('export','Excel','download-simple'):''}</div></form>`;
 }
 function filters(f,t,b){
  if(t==='members'||t==='tariffs')return '';
- return btn('filters',Object.keys(f).length?'تعديل الفلاتر المطبّقة':'البحث والفلترة','sliders-horizontal','tc-expand').replace('<button','<button aria-expanded="false"')+`<form class="tc-filters">${t==='orders'?inp(b?'مرجع المزوّد أو آخر 4 أرقام':'الاسم أو الرقم أو المرجع','q',f.q,'type="search" maxlength="100"')+sel('الخدمة','service',{'':'كل الخدمات',...services},f.service)+sel('الحالة','status',{'':'كل الحالات',...statuses},f.status):t==='entries'?sel('الحركة','kind',{'':'كل الحركات',...kinds},f.kind):''}
- ${inp('من','from',f.from,'type="date"')}${inp('إلى','to',f.to,'type="date"')}<div class="tc-actions"><button class="tc-btn tc-primary">بحث</button>${btn('clear','مسح')}${!b&&t!=='audit'?btn('export','Excel','download-simple'):''}</div></form>`;
+ return btn('filters',Object.keys(f).length?'تعديل الفلاتر المطبّقة':'البحث والفلترة','sliders-horizontal','tc-expand').replace('<button','<button aria-expanded="false"')+filterForm(f,t,b);
 }
 const nothing=t=>`<p class="tc-empty">${svg('info')}${t}</p>`;
 export function columns(tab,broker){
@@ -90,6 +113,17 @@ export function cells(r,t,b){
 function orderWarnings(d,t,b){
  return !b&&t==='orders'?d.orders.filter(r=>r.cost_changed).length:0;
 }
+// One movement on a phone: whose it is and its state, the service or the reference, the amount and what it cost.
+function movementCard(d,t,b,r,i){
+ const time=E(sheetStamp(t==='orders'?r.updated_at:r.created_at));
+ if(t==='entries')return phoneCard({title:label(kinds,r.kind),tag:`<b class="amount">${amt(r.amount)}</b>`,
+  lines:[{html:`${r.kind.startsWith('payment')?(b?'':`<bdi dir="ltr">${E(r.id)}</bdi> · `):orderRef(r)+' · '}<bdi dir="ltr">${time}</bdi>`},!b&&r.note&&{short:r.note}],
+  side:'المستحق بعدها '+amt(r.balance_after),flags:!b&&r.kind==='payment'&&!r.reversed&&!d.entries.some(x=>x.reverses===r.id)?btn('reverse_payment','عكس الدفعة','','tc-link',i):''});
+ const why=!b&&problem(r);
+ return phoneCard({open:`data-tc="view" data-i="${i}"`,title:b?label(services,r.service):(r.role==='captain'?'كابتن · ':'')+(r.full_name||'—'),tag:tag(r.status,label(statuses,r.status)),
+  lines:[{html:`${b?'':E(label(services,r.service))+' · '}<bdi dir="ltr">${E(phone(r))}</bdi> · ${orderRef(r)}`},why?{short:why}:{html:`<bdi dir="ltr">${time}</bdi>`}],
+  amount:amt(r.amount),side:`${r.status==='reject'?'بلا كلفة':'الكلفة '+amt(r.cost)}${b||r.status==='reject'?'':' · الفرق '+amt(profit(r))}`,flags:!b&&r.cost_changed?tag('variance','اختلاف الكلفة'):''});
+}
 function table(d,t,b,f={}){
  const labels=columns(t,b);
  const rows=d[t].map((r,i)=>{
@@ -109,6 +143,7 @@ function table(d,t,b,f={}){
  });
  const count=orderWarnings(d,t,b);
  const notice=count?'<p role="status">'+tag('variance','اختلاف الكلفة')+' تغيّرت كلفة المزوّد في '+number(count)+' من عمليات هذه الصفحة. يلزم فتح تفاصيل العملية لمراجعة الفرق.</p>':'';
+ if(rows.length&&onPhone())return (count?`<p role="status">${tag('variance','اختلاف الكلفة')} في ${number(count)} من عمليات هذه الصفحة.</p>`:'')+phoneCards(d[t].map((r,i)=>movementCard(d,t,b,r,i)),tabs[t][0]);
  return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:noRows({filtered:!!Object.values(f).some(Boolean),clear:btn('clear','مسح الفلاتر','x'),title:'لا حركات بعد',text:'يظهر هنا كل طلب ودفعة لهذا الوسيط.',icon:'device-mobile'});
 }
 const unitValue=({product,currency})=>'<bdi dir="ltr">'+E(product.price)+(currency==='SYP'?' SYP':currency==='USD'?' USD':'')+'</bdi>';

@@ -21,48 +21,48 @@
 
  /* Search, filters, and the section's own actions on one row. */
  .pl-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px}
- html[data-nc-style] #main .pl-tools>:is(.page-search,.inventory-search,form:has(input[type=search])){flex:1 1 7.5rem;min-width:0;margin:0}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-tools>:is(.page-search,.inventory-search,form:has(input[type=search])){flex:1 1 7.5rem;min-width:0;margin:0}
  .pl-tools>.button{min-height:44px;flex:none}
  .pl-tools>.icon-button{width:44px;margin-inline-start:auto}
- html[data-nc-style] #main .pl-tools>.button.primary.icon-button{width:48px;height:46px;background:var(--nc-primary);color:white}
- html[data-nc-style] #main .pl-sheet{position:static;flex:none}
- html[data-nc-style] #main .pl-sheet>summary{min-height:44px;padding-inline:12px;font-weight:600;white-space:nowrap}
- html[data-nc-style] #main .pl-sheet>summary>span{white-space:nowrap}
- html[data-nc-style] #main .pl-sheet .filters-panel{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-tools>.button.primary.icon-button{width:48px;height:46px;background:var(--nc-primary);color:white}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet{position:static;flex:none}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet>summary{min-height:44px;padding-inline:12px;font-weight:600;white-space:nowrap}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet>summary>span{white-space:nowrap}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet .filters-panel{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
  .pl-sheet form{display:contents}
  .pl-sheet .popover-panel :is(label,.field,.filter-control){min-width:0;margin:0}
  .pl-sheet .filters-panel :is(label,.field):not(.filter-control){display:grid;gap:4px;align-content:start;font-size:13px;font-weight:600;color:var(--nc-text)}
- html[data-nc-style] #main .pl-sheet .filters-panel :is(input:not([type=checkbox],[type=radio]),select){width:100%;min-width:0;min-height:48px;padding-block:8px;padding-inline:10px;font:inherit;font-size:16px;font-weight:400;color:var(--nc-text);background-color:var(--nc-surface);border:1px solid var(--nc-border);border-radius:10px}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet .filters-panel :is(input:not([type=checkbox],[type=radio]),select){width:100%;min-width:0;min-height:48px;padding-block:8px;padding-inline:10px;font:inherit;font-size:16px;font-weight:400;color:var(--nc-text);background-color:var(--nc-surface);border:1px solid var(--nc-border);border-radius:10px}
  /* The list behind it was drawn again: the sheet is still the one that rose before. */
  .pl-sheet[data-kept][open]>.popover-panel,.pl-sheet[data-kept][open]>summary::before{animation:none}
 
  /* The card: a title with its state, one or two lines of facts, and the figure that decides. */
- html[data-nc-style] #main .pl-cards{padding:8px 10px 12px;gap:8px}
- html[data-nc-style] #main .pl-card{padding:10px 14px;gap:2px;scroll-margin-block:calc(80px + var(--safe-t,0px)) calc(var(--tabbar-h) + 24px)}
- html[data-nc-style] #main .pl-card .record-card-top{flex-wrap:nowrap;align-items:flex-start}
- html[data-nc-style] #main .pl-card .record-card-top>:not(.record-card-title){flex:none;max-width:58%}
- html[data-nc-style] #main .pl-card .record-card-top>.amount{font-size:16px;line-height:1.5;white-space:nowrap}
- html[data-nc-style] #main .pl-card .record-card-title{flex:1 1 auto;min-width:0;font-size:15px;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
- html[data-nc-style] #main .pl-card .record-card-meta{font-size:13px;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
- html[data-nc-style] #main .pl-card .record-card-foot{margin-top:2px;gap:4px 10px;align-items:center}
- html[data-nc-style] #main .pl-card .record-card-foot .amount{font-size:16px}
- html[data-nc-style] #main details.pl-card{display:block}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-cards{padding:8px 10px 12px;gap:8px}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card{padding:10px 14px;gap:2px;scroll-margin-block:calc(80px + var(--safe-t,0px)) calc(var(--tabbar-h) + 24px)}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-top{flex-wrap:nowrap;align-items:flex-start}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-top>:not(.record-card-title){flex:none;max-width:58%}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-top>.amount{font-size:16px;line-height:1.5;white-space:nowrap}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-title{flex:1 1 auto;min-width:0;font-size:15px;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-meta{font-size:13px;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-foot{margin-top:2px;gap:4px 10px;align-items:center}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-foot .amount{font-size:16px}
+ html[data-nc-style] :is(#main,#exchange-desk) details.pl-card{display:block}
  .pl-card>summary{list-style:none;display:grid;gap:2px;cursor:pointer}
  .pl-card>summary::-webkit-details-marker{display:none}
- html[data-nc-style] #main details.pl-card:active{transform:none}
- html[data-nc-style] #main .pl-card .badge{font-size:12px;line-height:1.7;padding:2px 8px}
+ html[data-nc-style] :is(#main,#exchange-desk) details.pl-card:active{transform:none}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .badge{font-size:12px;line-height:1.7;padding:2px 8px}
  .pl-card-more{display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;color:var(--nc-accent);font-weight:600;font-size:13px}
  .pl-card-more .icon{width:16px;height:16px;transition:transform .18s var(--ease-out)}
  .pl-card[open] .pl-card-more .icon{transform:rotate(180deg)}
  .pl-card-body{margin-top:8px;padding-top:8px;border-top:1px solid var(--nc-border);font-size:14px}
- html[data-nc-style] #main .pl-card[open] :is(.record-card-title,.record-card-meta){-webkit-line-clamp:none}
- html[data-nc-style] #main .pl-card .record-card-meta.is-short{-webkit-line-clamp:1}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card[open] :is(.record-card-title,.record-card-meta){-webkit-line-clamp:none}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-meta.is-short{-webkit-line-clamp:1}
  /* A card with its own buttons opens from anywhere else on it. */
  .pl-card-open{position:relative}
  .pl-card-hit{position:absolute;inset:0;border:0;border-radius:inherit;background:none;cursor:pointer}
  .pl-card-hit:focus-visible{outline:3px solid var(--nc-accent);outline-offset:-3px}
  .pl-card-open :is(.pl-card-actions,.record-card-foot) .button{position:relative}
- html[data-nc-style] #main .pl-card .record-card-foot .button{min-height:44px;margin-block:-9px;padding-inline:6px}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .record-card-foot .button{min-height:44px;margin-block:-9px;padding-inline:6px}
  .pl-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
  .pl-card-actions .button{min-height:44px;flex:1 1 auto}
 
@@ -91,7 +91,7 @@
  .pl-menu{display:grid;gap:8px;padding-block:8px}
  .pl-menu>p{margin:0;font-size:14px;color:var(--nc-muted)}
  html[data-nc-style] #main .pl-menu .button{width:100%;min-height:48px;justify-content:flex-start;font-size:15px}
- html[data-nc-style] #main .pl-sheet>summary:has(>.sr-only:only-of-type){min-width:44px;justify-content:center;padding-inline:8px}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet>summary:has(>.sr-only:only-of-type){min-width:44px;justify-content:center;padding-inline:8px}
 
  /* Figures above a list: one row that slides, so the list itself starts on the first screen. */
  html[data-nc-style] #main .pl-strip{display:flex;gap:8px;margin:0 0 8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
@@ -118,6 +118,64 @@
  html[data-nc-style] #main .warehouse-counts>span{display:inline-flex;align-items:baseline;gap:6px;padding:0;border:0;background:none}
  html[data-nc-style] #main .inventory-tabs{margin-bottom:8px}
 
+ /* Telecom: the account on one row, its balance as a line that unfolds, the figures and the tabs as rows that slide. */
+ html[data-nc-style] #main .tc-head.is-phone{flex-wrap:nowrap;gap:8px;padding:0 0 8px}
+ html[data-nc-style] #main .tc-head.is-phone label{flex:1;font-size:0;gap:0}
+ html[data-nc-style] #main .tc-head.is-phone select{font-size:16px}
+ html[data-nc-style] #main .tc-icon{width:44px;flex:none;padding:0;font-size:0}
+ html[data-nc-style] #main .tc-funds{border:1px solid var(--nc-border);border-radius:12px;background:var(--nc-surface);padding:0 12px;margin:0}
+ .tc-funds>summary{display:flex;align-items:center;gap:8px;min-height:46px;list-style:none;cursor:pointer;font-size:14px;font-weight:700}
+ .tc-funds>summary::-webkit-details-marker{display:none}
+ .tc-funds>summary>span:first-of-type{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+ .tc-funds>summary b{white-space:nowrap}
+ html[data-nc-style] #main .tc-funds>summary .tc-tag{margin:0;padding:2px 8px}
+ .tc-funds>summary>.icon:last-child{width:16px;height:16px;transition:transform .18s var(--ease-out)}
+ .tc-funds[open]>summary>.icon:last-child{transform:rotate(180deg)}
+ .tc-funds>.tc-actions{padding-block:4px 12px}
+ .tc-funds .tc-actions .tc-btn{flex:1 1 8rem}
+ html[data-nc-style] #main .tc-summary{display:flex;gap:8px;margin:8px 0 0;overflow-x:auto;scrollbar-width:none}
+ .tc-summary::-webkit-scrollbar{display:none}
+ html[data-nc-style] #main .tc-summary article{flex:1 0 auto;gap:0;padding:7px 14px;border-radius:12px;box-shadow:none;max-width:80%}
+ html[data-nc-style] #main .tc-summary article>small{display:none}
+ html[data-nc-style] #main .tc-summary strong{font-size:16px;line-height:1.6;white-space:nowrap}
+ html[data-nc-style] #main .tc-tabs{display:flex;flex-wrap:nowrap;gap:4px;margin:8px 0;overflow-x:auto;scrollbar-width:none}
+ .tc-tabs::-webkit-scrollbar{display:none}
+ html[data-nc-style] #main .tc-tabs .tc-btn{flex:1 0 auto;padding-inline:10px;font-size:14px;white-space:nowrap}
+ .tc-tabs .tc-btn .icon{display:none}
+ .tc-tools{display:flex;gap:8px;padding-bottom:8px}
+ .tc-tools .tc-btn{flex:1 1 auto}
+ html[data-nc-style] #main .tc-results:has(>.pl-cards){padding:0;border:0;background:none;box-shadow:none}
+ html[data-nc-style] #main .tc-results>p{margin:0 0 8px;font-size:13px}
+ html[data-nc-style] #main .tc-results>.pl-cards{padding:0 0 8px}
+ html[data-nc-style] #main .pl-card :is(.tc-tag,.tc-btn){margin:0}
+ html[data-nc-style] #main .pl-card .tc-tag{padding:2px 8px}
+ html[data-nc-style] #main .pl-card .tc-link{margin-block:-10px;margin-inline-start:auto}
+ /* The window of the filters rises from the bottom like every other sheet. */
+ .tc-portal dialog:has(>.tc-filters){width:100%;max-width:none;margin:auto 0 0;border-radius:20px 20px 0 0;padding:0 16px calc(16px + var(--safe-b,0px))}
+ html[data-nc-style] #main dialog>.tc-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:12px;padding:0;margin:0;border:0;box-shadow:none;background:none}
+ html[data-nc-style] #main dialog>.tc-filters :is(input,select){font-size:16px;min-height:48px}
+ dialog>.tc-filters :is(.tc-actions,label:has([type=search])){grid-column:1/-1}
+ dialog>.tc-filters .tc-actions .tc-primary{flex:1;min-height:48px}
+
+ /* The exchange desk: its counts slide on one row, and its cases are the cards of the other sections. */
+ #exchange-desk .ex-header{padding-block:calc(6px + var(--safe-t,0px)) 8px}
+ #exchange-desk :is(.ex-medallion,.ex-header small){display:none}
+ html[data-nc-style=dark] #exchange-desk{--ex-warn:var(--nc-warning)}
+ #exchange-desk .ex-page{gap:10px}
+ #exchange-desk .ex-metrics{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:-12px;padding:2px 12px}
+ #exchange-desk .ex-metrics::-webkit-scrollbar{display:none}
+ #exchange-desk .ex-metrics button{display:flex;align-items:baseline;gap:6px;flex:none;height:auto;min-height:44px;padding:8px 12px;align-items:center;white-space:nowrap}
+ #exchange-desk .ex-metrics button b{font-size:1.05em}
+ #exchange-desk .pl-tools{padding:0}
+ #exchange-desk .pl-tools .page-search{display:flex;align-items:center;gap:8px;min-height:46px;padding-inline:12px;border:1px solid var(--ex-outline);border-radius:12px;background:var(--surface)}
+ #exchange-desk .pl-tools .page-search input{flex:1;min-width:0;width:100%;border:0;outline:0;background:none;color:var(--ink);font-size:16px}
+ #exchange-desk .pl-tools .page-search:focus-within{outline:3px solid var(--brand);outline-offset:1px}
+ #exchange-desk .ex-case.pl-card{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;border-radius:12px;color:var(--ink)}
+ #exchange-desk .pl-card .record-card-meta{color:var(--ex-dim)}
+ #exchange-desk .pl-card .badge{white-space:nowrap}
+ #exchange-desk .pl-card .record-card-foot small{margin:0}
+ #exchange-desk .ex-results .ex-actions{min-height:0}
+
  /* A panel's head keeps its action beside the title. */
  html[data-nc-style] #main .panel-head:has(>.icon-button){flex-wrap:nowrap;align-items:center;padding-block:8px 2px}
  html[data-nc-style] #main .panel-head:has(>.icon-button)>div{flex:1 1 auto}
@@ -139,8 +197,8 @@
  .finance-statement .finance-books{padding:0 10px 4px;gap:6px}
  .popover-panel .finance-export{margin:0;padding:0;border:0}
  .popover-panel .finance-export-actions .button{flex:1 1 9rem;min-height:48px}
- html[data-nc-style] #main .pl-card .amount.finance-in{color:var(--nc-positive)}
- html[data-nc-style] #main .pl-card .amount.finance-out{color:var(--nc-negative)}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .amount.finance-in{color:var(--nc-positive)}
+ html[data-nc-style] :is(#main,#exchange-desk) .pl-card .amount.finance-out{color:var(--nc-negative)}
  .pl-card .finance-movement-detail{min-width:0;max-width:none}
 
  /* The catalogue: the tabs, then the search beside its filters and tools; the new record floats like a new order. */
@@ -200,4 +258,4 @@
  .cat-bulk-actions .filter-control{grid-column:1/-1}
  html[data-nc-style] #main .cat-bulk-actions .filter-control select{width:100%;min-height:48px;font-size:16px}
 }
-@media(max-width:760px) and (prefers-reduced-motion:reduce){.page-about>summary>.icon,.pl-card-more .icon,details.finance-book>summary>.icon,.cat-line-open,.cat-line-more .icon{transition:none}}
+@media(max-width:760px) and (prefers-reduced-motion:reduce){.page-about>summary>.icon,.pl-card-more .icon,details.finance-book>summary>.icon,.cat-line-open,.cat-line-more .icon,.tc-funds>summary>.icon{transition:none}}
