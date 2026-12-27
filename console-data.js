@@ -473,6 +473,12 @@ export class ConsoleBackend {
     return {url:bucket.getPublicUrl(path).data.publicUrl,mime,bytes:screen?.blob.size??file.size,width:screen?.width,height:screen?.height};
   }
   assign(order,captain){return this.rpc('assign_order',{p_order:order,p_captain:captain});}
+  // Several orders in one step, and the way back (20261231035000, 20261231035200). items: {order_id, captain_id?}; without a
+  // captain an order goes to its area's. `request` is made once for a press and kept for every retry of it.
+  assignOrders(items,request,reason=null){return this.rpc('admin_orders_assign',{p_items:items,p_request:request,p_reason:reason});}
+  undoOrders(request){return this.rpc('admin_orders_undo',{p_request:request});}
+  // The captains with what each one can take of these orders (20261231035400); without orders, as they are.
+  orderCaptains(orders=null){return this.rpc('admin_order_captains',{p_orders:orders});}
   // Administrator-created area orders. The server prices, assigns and checks the quote revision again on submit.
   async quoteAdminOrder(o){
     if(o.mode==='member')return this.rpc('commerce_admin_quote_order',{p_member:o.member,p_province:o.province,p_area:o.area,p_items:o.items});

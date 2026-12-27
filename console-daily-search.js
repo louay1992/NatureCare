@@ -7,15 +7,17 @@ import {callLink,numberText} from './console-contact.js';
 
 const labels={
  'filtered-orders':'اختصارات البحث',person:'الحسابات',order:'الطلبات','order-all':'الطلبات',
- team:'الفرق','team-row':'الفرق',statement:'السجلات المالية',product:'المنتجات',route:'الأقسام',command:'إجراءات سريعة'
+ team:'الفرق','team-row':'الفرق',statement:'السجلات المالية',product:'المنتجات',route:'الأقسام',command:'إجراءات سريعة',filter:'فلاتر جاهزة',step:'إجراءات متاحة الآن'
 };
 const scope={person:'staff',order:'orders','order-all':'orders',team:'teams','team-row':'teams',statement:'financial-statements',product:'catalogue','filtered-orders':'orders'};
+// Whoever makes these rows asked already whether the account may use them.
+const UNSCOPED=new Set(['command','filter','step']);
 export function groupSearch(local,remote,canRead,quick){
  const groups=new Map(),seen=new Set();
  const all=[...(quick?[{...quick,type:'filtered-orders',id:'quick',icon:'faders'}]:[]),...remote,...local];
  for(const item of all){
   const {type,id}=item;
-  if(!id||!Object.hasOwn(labels,type)||(type!=='command'&&!canRead(type==='route'?id:scope[type])))continue;
+  if(!id||!Object.hasOwn(labels,type)||(!UNSCOPED.has(type)&&!canRead(type==='route'?id:scope[type])))continue;
   const label=labels[type],key=label+'~'+(item.teamId||id);
   if(seen.has(key))continue;
   seen.add(key);
@@ -52,8 +54,26 @@ const COMMANDS=[
  [null,'appearance','','تخصيص المظهر','الألوان الخط الثيم','sliders-horizontal'],
  [null,'notifications','','مركز الإشعارات','إشعار تنبيهات','bell'],
  [null,'refresh','','تحديث البيانات','','arrows-clockwise'],
+ [null,'keys-help','','اختصارات لوحة المفاتيح','اختصار مفاتيح الكيبورد مساعدة','command'],
  [null,'logout','','تسجيل الخروج','خروج مغادرة الحساب','sign-out']
 ].map(([route,action,value,title,also,icon])=>({route,action,value,title,also,icon,id:value?action+'~'+value:action}));
+// The filters that are asked for all day, one press away from any section. They only read.
+const FILTERS=[
+ ['orders','order-view','waiting','طلبات بلا كابتن','بانتظار كابتن غير مسندة إسناد'],
+ ['orders','order-view','today','طلبات اليوم','الجديدة'],
+ ['orders','order-view','stale','الطلبات المتأخرة','تأخير بلا تغيير'],
+ ['orders','order-view','pricing','طلبات تعديل السعر','تسعير قرار'],
+ ['orders','order-view','duplicate','طلبات مكررة','تكرار'],
+ ['orders','order-view','trusted','طلبات الزبائن الدائمين','موثوق'],
+ ['orders','order-view','admin_cancel','طلبات ألغتها الإدارة','ملغاة إلغاء'],
+ ['orders','order-view','delivered_month','طلبات مسلّمة هذا الشهر','التسليم'],
+ ['followups','ops-tab','due','متابعات مستحقة','المؤجلة موعد'],
+ ['followups','ops-tab','overdue','متابعات متأخرة','المؤجلة تأخير'],
+ ['followups','ops-tab','calls','مواعيد الاتصال بالزبائن','المؤجلة اتصال'],
+ ['captain-requests','creq-tab','pending','دفعات ومصاريف قيد التأكيد','بانتظار التأكيد'],
+ ['pickups','pickup-status','unassigned','طلبات قبض بانتظار الإسناد','سحب'],
+ ['catalogue','cat-status','low','منتجات منخفضة المخزون','بضاعة نقص نواقص']
+].map(([route,action,value,title,also])=>({route,action,value,title,also,icon:'faders',id:action+'~'+value}));
 // Words compared without «ال», the marks and the final «ة»: «النسخ الاحتياطية» finds «النسخ الاحتياطي».
 const words=v=>fold(plain(v)).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
  .map(w=>w.replace(/^و?ال(?=..)/,'').replace(/(..)[هة]$/,'$1'));
@@ -73,6 +93,10 @@ export const sectionResults=(q,routes)=>named(q,routes.map(([id,title,icon])=>{
 }));
 /** `may(route, action)`: whether the account may write in that section; it is asked for null too. */
 export const commandResults=(q,may)=>named(q,COMMANDS.filter(c=>may(c.route,c.action)).map(c=>({...c,type:'command',subtitle:ROUTES.find(r=>r[0]===c.route)?.[1]||'اللوحة'})));
+/** `may(route)`: whether the account may open that section. */
+export const filterResults=(q,may)=>named(q,FILTERS.filter(c=>may(c.route)).map(c=>({...c,type:'filter',subtitle:'فلتر في «'+(ROUTES.find(r=>r[0]===c.route)?.[1]||'')+'»'})));
+/** What can be done now with the ticked records or the open one: {id, title, icon, on (their name)}. */
+export const stepResults=(q,rows)=>named(q,rows.map(r=>({type:'step',id:r.id,title:r.title,subtitle:r.on,also:'',icon:r.icon||'arrow-left'})));
 /** The number in «#5», «طلب 5» or «رقم 5»; null for anything else, a bare number included: that may be a phone or a code. */
 export const askedNumber=q=>/^(?=\D)(?:(?:ال)?طلب\s*)?(?:رقم\s*)?(?:#\s*)?(\d+)$/.exec(plain(q))?.[1]??null;
 /** The records of that very number first; for «#5» only the numbers that begin so. */

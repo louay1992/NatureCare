@@ -23,6 +23,7 @@ const files = ['order/index.html','order/review.css','order/review.js','order/pa
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
 files.push('console-format.js','console-search.js','console-postponed.js','console-contact.js','console-followup-result.js','console-customer.css');
+files.push('console-list-work.js','console-shortcuts.js','console-list-work.css');
 files.push('console-launch.js','console-kept.js','catalogue-planning.js','console-launch.css');
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
