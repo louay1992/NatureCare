@@ -108,7 +108,7 @@ window.supabase={createClient:()=>({
   // 4) A phone: the free row stays inside the sheet, and its button is big enough to tap.
   await page.setViewportSize({width:375,height:760});
   await page.reload();
-  await page.locator('[data-action="order"][data-value="o1"]').first().click();
+  // The order that was open is open again after a reload (console-links.js).
   // On a phone the other actions of the order stand behind one button.
   await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();
   await page.locator('#order-more').getByRole('button',{name:'تعديل الطلب'}).click();
