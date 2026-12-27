@@ -263,7 +263,7 @@ let sheetOpens=0;
 let generation=0,modalGeneration=0,accessTimer,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,sheetOrigin=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
-const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route,{},{motion:'fade'});}});let sheetDepth=0,sheetStack=[],clickInSheet=false,returnKey=null,listScroll=0,currentRecord=null;
+const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route,{},{motion:'fade'});}});let sheetDepth=0,sheetStack=[],clickInSheet=false,stepped=false,returnKey=null,listScroll=0,currentRecord=null;
 // A tool with its own levels inside the sheet («الأجواء الموسمية»: a scene full screen on a phone) adds a history step;
 // the phone's back then returns to its list through `sheetInner` instead of closing the sheet.
 let sheetInner=null;
@@ -2137,10 +2137,11 @@ function openSheet(content,{record=null}={}){
  }
  sheet.scrollTop=0;markCurrent(currentRecord);
  // The title takes the focus, so that a screen reader says which record opened. A step from inside the record leaves the
- // focus where it is: the bar says the next one (console-daily-sequence.js).
+ // focus where it is: the bar says the next one (console-daily-sequence.js). A step in the list keeps the keyboard there.
  const title=sheet.querySelector('#sheet-title');if(title)title.tabIndex=-1;
+ const inList=stepped&&document.activeElement?.closest?.('#page');stepped=false;
  if(record){
-  if(!kept||!sheet.contains(document.activeElement))(phone()&&sheet.querySelector('.record-back')||title)?.focus({preventScroll:true});
+  if(!inList&&(!kept||!sheet.contains(document.activeElement)))(phone()&&sheet.querySelector('.record-back')||title)?.focus({preventScroll:true});
  }
  else (sheet.classList.contains('docked')&&title||sheet.querySelector('input,select,textarea,button'))?.focus({preventScroll:true});
 }
@@ -3931,7 +3932,7 @@ sheet.addEventListener('close',()=>{
 });
 // Every record header gets a back control (the phone's way out, and the way up from a nested record).
 new MutationObserver(()=>{if(!sheet.classList.contains('record'))return;const head=sheet.querySelector('.sheet-head');if(head&&!head.querySelector('.record-back'))head.insertAdjacentHTML('afterbegin',`<button type="button" class="record-back icon-button" data-action="record-back" aria-label="رجوع">${icon('arrow-right')}</button>`);sheet.classList.toggle('nested',sheetDepth>1);}).observe(sheet,{childList:true});
-for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{if(type==='pointerdown'||e.key==='Enter'||e.key===' ')clickInSheet=sheet.contains(e.target);},true);
+for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{if(type==='pointerdown'||e.key==='Enter'||e.key===' '){clickInSheet=sheet.contains(e.target);stepped=false;}},true);
 // Desktop lists: arrows (and j/k) move between records, and the record beside the list follows; Escape closes it.
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||command.open)return;
@@ -3950,7 +3951,7 @@ document.addEventListener('keydown',e=>{
   from=openerOf(currentRecord);if(!from)return;
  }
  const next=stepRecord(from,delta);if(!next)return;e.preventDefault();
- if(sheet.open&&sheet.classList.contains('docked')){clickInSheet=false;next.click();setTimeout(()=>next.isConnected&&next.focus({preventScroll:true}),0);}
+ if(sheet.open&&sheet.classList.contains('docked')){clickInSheet=false;stepped=true;next.click();setTimeout(()=>next.isConnected&&next.focus({preventScroll:true}),0);}
 });
 
 window.visualViewport?.addEventListener('resize',syncInviteViewport);

@@ -341,8 +341,10 @@ const fixture=`
    await shot('10-split');
    // Keyboard: arrows move through the list and the record follows; Escape closes and returns focus.
    await page.locator('.ops-table tbody tr[data-current] [data-action="ops-followup"]').focus();
+   await page.evaluate(()=>{window.left=0;document.querySelector('#sheet').addEventListener('focusin',()=>{window.left++;});});
    await page.keyboard.press('ArrowDown');
    await page.waitForFunction(()=>/#605/.test(document.querySelector('#sheet-title').textContent));
+   assert.equal(await page.evaluate(()=>window.left),0,'a step in the list never moves the keyboard into the record');
    assert.equal(await page.evaluate(()=>document.activeElement.closest('tr')?.dataset.opsFollowup),'f5');
    await page.keyboard.press('ArrowUp');
    await page.waitForFunction(()=>/#604/.test(document.querySelector('#sheet-title').textContent));
