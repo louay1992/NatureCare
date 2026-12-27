@@ -22,8 +22,9 @@ let easeOutCurve='';
 const easeOut=()=>easeOutCurve||(easeOutCurve=getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim())||'cubic-bezier(.16,1,.3,1)';
 
 export const PRODUCT_STATUS={published:['منشور','delivered'],published_issues:['منشور مع نواقص','noanswer'],draft:['مسودة','closed'],stopped:['موقوف البيع','cancelled'],archived:['مؤرشف','returned']};
-// What the marketers see: published, complete or not. The home page counts these together.
-const inApp=status=>status==='published'||status==='published_issues';
+// Two numbers of the home page that are no status of their own: what the marketers see, complete or not, and what is on
+// sale with three pieces or fewer left in all stores (the same rule as admin_attention).
+const HOME_SETS={app:['في التطبيق',p=>p.status==='published'||p.status==='published_issues'],low:['مخزون منخفض',p=>onSale(p)&&available(p)<=3]};
 export const COLLECTION_STATUS={draft:['مسودة','closed'],scheduled:['مجدولة','assigned'],active:['نشطة','delivered'],ended:['منتهية','cancelled']};
 export const ISSUES={archived:['المنتج مؤرشف','publish','archived'],name:['اسم المنتج','basics','name'],category:['صنف فعال','basics','category_id'],price:['سعر البيع','pricing','price'],
  cost:['تكلفة الشركة','pricing','cost'],limit:['الحد الأعلى للقطع في الطلب','pricing','max_order_qty'],profit_cap:['سقف إضافة المسوّقة','pricing','profit_cap'],
@@ -70,7 +71,7 @@ export function catalogueIndex(c){
 export function filteredProducts(c,f,overview=c?.availability){
  const q=(f.search||'').trim().toLowerCase(),keys=q?catalogueIndex(c).keys:null;
  const rows=(c?.products||[]).filter((p,i)=>(!q||keys[i].includes(q))
-  &&(!f.status||(f.status==='app'?inApp(p.status):p.status===f.status))&&(!f.category||p.category_id===f.category)&&(!f.collection||(p.collections||[]).includes(f.collection))
+  &&(!f.status||(HOME_SETS[f.status]?HOME_SETS[f.status][1](p):p.status===f.status))&&(!f.category||p.category_id===f.category)&&(!f.collection||(p.collections||[]).includes(f.collection))
   &&(!f.issue||(f.issue==='any'?p.issues.length>0:p.issues.includes(f.issue)))&&(!f.tag||(p.tags||[]).includes(f.tag))
   &&(!f.rank||(f.rank==='fresh'?p.fresh===true:rankOf(p)!=null))
   &&(!f.availability||availabilityMatches(overview?.[p.id],f.availability)));
@@ -351,7 +352,7 @@ export function cataloguePage(s){
   // The list, its pager and caption and the bulk bar sit in their own slot: a keystroke, a filter, a page or a ticked box
   // redraws that slot alone (paintCatalogueResults in console-app.js), never the bar, the tabs or the search field.
   const res=catalogueResults(s);
-  const statusPanel=`<div class="popover-sheet-head"><b>حالة المنتج</b>${button('تم','popover-close','','text')}</div><div class="order-facets" role="group" aria-label="حالة المنتج"><button type="button" class="facet-row ${f.status?'':'selected'}" data-action="cat-status" data-value=""><span>كل المنتجات</span><b>${N(products.length)}</b></button>${[['app',['في التطبيق']],...Object.entries(PRODUCT_STATUS)].map(([k,[l]])=>`<button type="button" class="facet-row ${f.status===k?'selected':''}" data-action="cat-status" data-value="${k}"><span>${E(l)}</span><b>${N(k==='app'?counts.published+counts.published_issues:counts[k])}</b></button>`).join('')}</div>`;
+  const statusPanel=`<div class="popover-sheet-head"><b>حالة المنتج</b>${button('تم','popover-close','','text')}</div><div class="order-facets" role="group" aria-label="حالة المنتج"><button type="button" class="facet-row ${f.status?'':'selected'}" data-action="cat-status" data-value=""><span>كل المنتجات</span><b>${N(products.length)}</b></button>${[...Object.entries(HOME_SETS),...Object.entries(PRODUCT_STATUS)].map(([k,[l]])=>`<button type="button" class="facet-row ${f.status===k?'selected':''}" data-action="cat-status" data-value="${k}"><span>${E(l)}</span><b>${N(HOME_SETS[k]?products.filter(HOME_SETS[k][1]).length:counts[k])}</b></button>`).join('')}</div>`;
   // «تصنيف تلقائي»: one choice drawn twice, a segmented row under the bar on desktop and rows in the filters sheet on
   // phones (CSS shows one); each is its own radio group, so the visible one keeps the arrow keys.
   const r=c.rankings;
@@ -371,7 +372,7 @@ export function cataloguePage(s){
   // The count on the filters button: on phones the ranking choice is one of the sheet's filters.
   const {wide,narrow}=filterCounts(f,r);
   tools=`<label class="page-search">${icon('magnifying-glass')}<input type="search" data-cat-filter="search" aria-label="ابحث باسم المنتج أو وسمه" placeholder="اسم، وسم، صنف…" value="${E(f.search)}"></label>
-   ${popover('cat-status',st,`${icon('stack')}<span>${E(f.status==='app'?'في التطبيق':f.status?PRODUCT_STATUS[f.status][0]:'كل الحالات')}</span>${counts.published_issues?`<b class="attn" title="منشور مع نواقص">${N(counts.published_issues)}</b>`:''}${icon('caret-down')}`,statusPanel)}
+   ${popover('cat-status',st,`${icon('stack')}<span>${E(f.status?(HOME_SETS[f.status]||PRODUCT_STATUS[f.status])[0]:'كل الحالات')}</span>${counts.published_issues&&(!f.status||f.status==='published_issues')?`<b class="attn" title="منشور مع نواقص">${N(counts.published_issues)}</b>`:''}${icon('caret-down')}`,statusPanel)}
    ${popover('cat-filters',st,`${icon('sliders-horizontal')}<span>فلاتر<span class="count-wide" data-cat-count="wide">${wide}</span><span class="count-narrow" data-cat-count="narrow">${narrow}</span></span>`,filtersPanel)}
    <span class="view-toggle" role="group" aria-label="طريقة العرض">${button('جدول','cat-view','table',st.view==='table'?'selected':'plain','list')}${button('بطاقات','cat-view','cards',st.view==='cards'?'selected':'plain','squares-four')}</span>`;
   action=button('منتج جديد','edit','new-product','primary','plus');

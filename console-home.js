@@ -19,7 +19,7 @@ export const ATTENTION={
  pricing:{icon:'wallet',owner:'التشغيل',action:'مراجعة الطلبات',title:x=>`${N(x.count)} طلب تعديل سعر بانتظار القرار`,text:x=>x.amount?`فرق مطلوب ${M(x.amount)} من الكباتن.`:'طلبها الكابتن على فاتورة مفتوحة.'},
  withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات السحب',title:x=>`${N(x.count)} طلب سحب بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
  negative:{icon:'warning-circle',owner:'المالية',action:'عرض الأرصدة السالبة',title:x=>`${N(x.count)} رصيد سالب`,text:x=>`مجموعها ${M(x.amount||0)}؛ تغطيها الأرباح اللاحقة.`},
- low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المخزون',title:x=>`${N(x.count)} منتج منشور بمخزون منخفض`,text:x=>x.names||''},
+ low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>`${N(x.count)} منتج منشور بمخزون منخفض`,text:x=>x.names||''},
  not_ready:{icon:'leaf',owner:'الكتالوج',action:'إصلاح المنتجات',title:x=>`${N(x.count)} منتج منشور مع نواقص`,text:x=>x.names||''},
  memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب انضمام بانتظار المشرفة`,text:()=>'الموافقة من حساب المشرفة؛ للمتابعة الإدارية.'},
  captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${N(x.count)} كابتن`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},

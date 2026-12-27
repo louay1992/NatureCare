@@ -3353,6 +3353,8 @@ document.addEventListener('click',async e=>{
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}
   if(x.route==='catalogue')return openCatalogue(x.filter);
+  // The stock page lists stores, never the products this number counts.
+  if(x.id==='low_stock'&&canRead('catalogue'))return openCatalogue({status:'low'});
   if(x.id==='memberships')return openTeams({tab:'memberships'});
   navigate(x.id==='withdrawals'?'pickups':x.route,x.id==='withdrawals'?{status:'pending'}:x.id==='captain_due'?{due:true}:{});}}
  if(a==='supply-tab'){state.stock.supplyTab=v;render();}
