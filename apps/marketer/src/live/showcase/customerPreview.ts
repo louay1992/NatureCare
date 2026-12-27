@@ -5,14 +5,15 @@ import { showcaseGallery, lineFor } from "./showcaseGalleryModel.ts";
 
 // Only allow customer fields over the preview channel. Never serialize a whole
 // seller record, catalogue row, draft, source price, session or offer check.
-export function customerPreview(catalog: Catalog, state: ShowcaseState, edit: boolean, avatar?: string) {
+export function customerPreview(catalog: Catalog, state: ShowcaseState, edit: boolean, avatar?: string, coverPhoto?: string) {
   const { draft, offer_checks: checks = [] } = state;
   const lines = withDraftStatus(state.products, draft);
   const names = new Map(catalog.products.map(p => [p.id, p.name]));
   const view = showcaseGallery(catalog, lines, draft, "customer", "all", false, {
     checks, company: state.company_offers ?? [], name: id => names.get(id) ?? "",
   });
-  const image = (p: Product) => p.media.filter(m => m.kind === "image").map(({ kind, url, thumb, alt }) => ({ kind, url, thumb, alt }));
+  const image = (p: Product) => p.media.filter(m => ["image", "video", "panorama", "spin360"].includes(m.kind))
+    .map(({ kind, url, thumb, alt, frames }) => ({ kind, url, thumb, alt, frames }));
   const shown = new Map<string,string>();
   const products = view.home.products.flatMap(p => {
     const line = lineFor(view.lines, p);
@@ -34,6 +35,7 @@ export function customerPreview(catalog: Catalog, state: ShowcaseState, edit: bo
     const discount = p.offer && !p.offer.id.startsWith("own:") ? p.offer : null;
     return [{
       id: p.id, name: p.name, category_id: p.category_id, summary: p.summary, description: p.description,
+      usage: p.usage, ingredients: p.ingredients, warnings: p.warnings,
       tags: p.tags ?? [], media: image(p), fresh: p.fresh, popular_rank: p.popular_rank, max_order_qty: p.max_order_qty,
       options, option_name: p.family?.option_name, available: !p.options?.length || options.some(o => o.available),
       price: line.customer_price, deals,
@@ -43,7 +45,7 @@ export function customerPreview(catalog: Catalog, state: ShowcaseState, edit: bo
   });
   const ids = (list: string[]) => list.flatMap(id => shown.get(id) ?? []);
   const { display_name, bio, welcome, cover, reply_hours } = draft.identity;
-  return { type: "shop-draft", edit, avatar, store: {
+  return { type: "shop-draft", edit, avatar, coverPhoto, store: {
     status: "open", store: { code: "PREVIEW", display_name, bio, welcome, cover, reply_hours, revision: state.draft_revision },
     products, sections: draft.sections, category_order: draft.category_order,
     categories: view.home.categories.map(({ id, name }) => ({ id, name, image_url: catalog.categories.find(c => c.id === id)?.image_url })),
@@ -61,5 +63,10 @@ export function customerPreview(catalog: Catalog, state: ShowcaseState, edit: bo
 }
 
 export type PreviewAction = "identity" | "offers" | "collections" | "routines" | "arrange";
-export type PreviewProps = { build: () => ReturnType<typeof customerPreview>; edit: boolean; action: (key: PreviewAction) => void };
+export type PreviewProps = {
+  controls?: {
+    close: () => void; suspended: boolean; notice: string;
+    switchEdit?: (edit: boolean) => void; manage?: () => void; review?: () => void; share?: () => void;
+  };
+  build: () => ReturnType<typeof customerPreview>; edit: boolean; action: (key: PreviewAction) => void };
 export const isTool = (key: unknown): key is PreviewAction => typeof key === "string" && ["identity","offers","collections","routines","arrange"].includes(key);

@@ -49,6 +49,7 @@ const enter = web ? StyleSheet.create({ in: { animationKeyframes: [{ from: cssSt
 
 export type StoreScreenProps = {
   previewAvatar?: string;
+  previewCover?: string;
   openSaved?: () => void; otherStore?: () => void; openSections?: () => void;
   store: OpenStore; view: StoreView; cart: CartApi; marks: MarksApi; area: AreaApi; actions: CardActions;
   /** Changes the list she is in. */ setView: (view: StoreView) => void;

@@ -96,7 +96,10 @@ test("the interactive preview contains only visible products, customer prices an
       { id: "valid", kind: "discount", product_id: "rose", discount_type: "amount", discount_value: 5, ends_at: null },
       { id: "paused", kind: "bundle", product_id: "argan", paused: true, buy_qty: 2, ends_at: null },
     ] } } as unknown as ShowcaseState;
-  const data = customerPreview(catalog, snapshot, false);
+  const data = customerPreview(catalog, snapshot, false, "avatar", "cover");
+  assert.equal(data.avatar, "avatar");
+  assert.equal(data.coverPhoto, "cover");
+  assert.equal(data.store.store.code, "PREVIEW");
   assert.equal(data.edit, false);
   assert.deepEqual(data.store.products.map(p => [p.id, p.price]), [["rose", 110], ["argan", 100]]);
   assert.deepEqual(data.store.categories.map(c => c.id), ["oil", "skin"]);
