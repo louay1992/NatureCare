@@ -3007,7 +3007,7 @@ function clearList(which){
  if(models[which]){const [model,blank]=models[which];clearTimeout(stockTimer);Object.assign(model,blank,{offset:0});void loadInventory();}
  else if(which==='products'){state.catalogue.filters={...state.catalogue.filters,search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',availability:''};paintCatalogue();}
  else if(which==='teams'){const page=state.teams[state.teams.tab];if(page){page.query='';page.offset=0;paintTeams();}}
- else if(which==='users'){const u=state.users;clearTimeout(usersTimer);u.query=u.adminQuery='';u.offset=0;if(u.role==='training'||u.role==='admin')paintUsers();else void loadUsers();}
+ else if(which==='users'){const u=state.users;clearTimeout(usersTimer);u.query=u.adminQuery='';u.withoutTeam=false;u.offset=0;if(u.role==='training'||u.role==='admin')paintUsers();else void loadUsers();}
  else if(which==='audit'){clearTimeout(auditTimer);state.audit.filters=blankAudit().filters;state.audit.offset=0;void loadAudit();}
  else if(which==='page'){clearTimeout(pageSearchTimer);state.query='';state.filters={};render();}
 }

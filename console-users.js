@@ -117,7 +117,7 @@ export function usersPage(s){
  else if(u.role==='training')body=trainingList(u);
  else if(u.error&&!res)body=`<p class="form-error" role="alert">${E(u.error)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل المستخدمين…</p>';
- else if(!res.rows.length)body=noRows({filtered:!!u.query.trim(),clear:clearButton('list-clear','users'),title:'لا مستخدمين بعد',text:'تظهر الحسابات هنا عند إنشائها.',icon:'users-three'});
+ else if(!res.rows.length)body=noRows({filtered:!!(u.query.trim()||u.role==='marketer'&&u.withoutTeam),clear:clearButton('list-clear','users'),title:'لا مستخدمين بعد',text:'تظهر الحسابات هنا عند إنشائها.',icon:'users-three'});
  else{
   const kind=u.role==='captain'?'captain':u.role==='marketer'?'marketer':'leader',row={captain:captainRow,marketer:marketerRow,leader:leaderRow}[kind];
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);

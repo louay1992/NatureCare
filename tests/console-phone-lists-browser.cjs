@@ -215,9 +215,19 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
  incentives:{answers:OPS,record:'[data-inc-row]',count:20,filters:'inc-filters',fields:2,async more(page){
   const text=await page.locator('[data-inc-row]').first().innerText();
   for(const fact of ['سامي الخطيب','الذهبية','91.5','96,000','43 من 47'])assert.ok(text.includes(fact),'a cycle says '+fact+': '+text);}},
- staff:{answers:PEOPLE,async open(page,settle){await page.locator('[data-action="users-role"][data-value="captain"]').click();await settle();},record:'[data-user-row]',count:50,async more(page){
+ staff:{answers:PEOPLE,async open(page,settle){await page.locator('[data-action="users-role"][data-value="captain"]').click();await settle();},record:'[data-user-row]',count:50,async more(page,settle,mode){
   const card=page.locator('[data-user-row]').first(),text=await card.innerText();
-  for(const fact of ['كابتن سامي','0944000001','مستودع المزة','150,000','فعّال'])assert.ok(text.includes(fact),'a captain says '+fact+': '+text);}},
+  for(const fact of ['كابتن سامي','0944000001','مستودع المزة','150,000','فعّال'])assert.ok(text.includes(fact),'a captain says '+fact+': '+text);
+  // «مسوّقات بلا فريق» is a filter like the others: with nobody left it says so, and one press takes it off.
+  mode.answers.admin_user_directory={...PEOPLE.admin_user_directory,role:'marketer',total:2,rows:PEOPLE.admin_user_directory.rows.slice(0,2)};
+  mode.answers.admin_marketers_without_team={...PEOPLE.admin_user_directory,role:'marketer',total:0,rows:[]};
+  await page.locator('[data-action="users-role"][data-value="marketer"]').click();await settle();
+  const alone=page.getByRole('button',{name:'مسوّقات بلا فريق'}),clear=page.getByRole('button',{name:'مسح البحث والفلاتر'}),search=page.locator('#page [data-users-search]');
+  for(const word of ['','ريم']){
+   await alone.click();await settle();if(word){await search.fill(word);await settle();}
+   assert.ok(await clear.count(),'nobody matches'+(word?' with a search':''));await clear.click();await settle();
+   assert.deepEqual([await alone.getAttribute('aria-pressed'),await search.inputValue(),await page.locator('[data-user-row]').count()],['false','',2],'the filter is off'+(word?' with its search':''));
+  }}},
  teams:{answers:PEOPLE,record:'[data-team-row]',count:50,filters:'team-filters',fields:4,async more(page){
   const text=await page.locator('[data-team-row]').first().innerText();
   for(const fact of ['فريق الشام','#1','SHAM200','20 / 100','سلمى'])assert.ok(text.includes(fact),'a team says '+fact+': '+text);}},
@@ -311,7 +321,7 @@ withConsole(async open=>{
     assert.equal(await fold.getAttribute('open'),null,'the sheet closes on its results');
     assert.equal((await button.innerText()).trim(),'فلاتر (1)','the button counts what is active');
    }
-   await s.more?.(page,settle);
+   await s.more?.(page,settle,mode);
    assert.deepEqual(faults,[],'no page error');
   }catch(error){error.message=at+': '+error.message;wrong.push(error);}
   finally{await context?.close();}
