@@ -336,7 +336,8 @@ function firstCard(o,d,full,items,opening,unread){
  const address=at.customer_address||o.address||'',place=[full?.area||o.area||lookup(d.areas,o.area_id,''),full?.province||o.province||o.governorate].filter(x=>x&&!address.includes(x)).join('، ');
  // The customer's own account when she confirmed the order in the store; the recipient above may be someone else.
  const account=at.customer_account?`<p class="order-account"><span>حساب الزبون</span> ${person('الزبون',at.customer_account.name,at.customer_account.phone)}</p>`:'';
- const customer=part('الزبون',`${person('الزبون',at.customer_name,at.customer_phone)||'—'}
+ // The other orders of the number stand right under it (console-number-orders.js writes them here).
+ const customer=part('الزبون',`${person('الزبون',at.customer_name,at.customer_phone)||'—'}<div data-number-orders="${E(o.id)}" data-phone="${E(at.customer_phone||'')}" data-status="${E(at.status||o.status||'')}"></div>
   <p class="order-address">${icon('map-pin')}<span>${opening&&o.customer_address===undefined&&o.address===undefined?LATE:`<span>${E(address||'لم يُسجل عنوان تفصيلي')}</span>${place?` <small>· ${E(place)}</small>`:''}`}</span></p>${account}`,
   full?.map_url?`<a class="order-map" href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`:'');
  const pieces=items.reduce((n,i)=>n+(Number(i.qty)||0),0);

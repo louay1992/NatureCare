@@ -96,6 +96,61 @@ html[data-nc-style] #sheet .order-part > h3 { margin: 0; color: var(--nc-muted);
 html[data-nc-style] #sheet .order-due .line-item { padding: 4px 0; border: 0; }
 html[data-nc-style] #sheet .order-due .line-item.total { align-items: baseline; margin: 0 0 4px; padding: 8px 12px; }
 .order-due .line-item.total strong { font-size: 20px; }
+/* The other orders of the number, right under it (console-number-orders.js): one line, opened in place. Every state of the line
+   has the same height, so the page does not move when the answer comes; where the words need a third line, all of them have it. */
+[data-number-orders] { container-type: inline-size; }
+.number-orders { --line: 60px; margin-block: 8px 12px; border: 1px solid var(--nc-border); border-radius: 14px; overflow: hidden; background: var(--nc-surface); color: var(--nc-text); font-size: 15px; line-height: 1.6; }
+.number-orders-line, .number-orders:is(.is-quiet, .is-asking) { display: flex; align-items: center; gap: 10px; min-block-size: calc(var(--line) - 2px); padding: 5px 12px; }
+.number-orders:is(.is-quiet, .is-asking) { min-block-size: var(--line); }
+.number-orders-line { inline-size: 100%; border: 0; border-radius: 13px; background: var(--nc-tint); color: inherit; font: inherit; text-align: start; cursor: pointer; transition: transform .12s var(--ease-out, ease-out); }
+.number-orders-line[aria-expanded=true] { border-end-start-radius: 0; border-end-end-radius: 0; }
+.number-orders :is(.number-orders-line, .number-order):focus-visible { outline: 2px solid var(--nc-accent); outline-offset: -3px; }
+.number-orders-line:active { transform: scale(.985); }
+:is(.number-orders-line, .number-orders.is-quiet, .number-orders.is-asking) > .icon { flex: none; inline-size: 20px; block-size: 20px; color: var(--nc-accent); }
+.number-orders-line > span { flex: 1; min-inline-size: 0; }
+.number-orders-line b { display: block; font-weight: 700; line-height: 1.5; }
+.number-orders-line small { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; color: var(--nc-muted); font-size: 13px; line-height: 1.7; }
+.number-orders-line small span span { white-space: nowrap; }
+.number-orders-coming { display: inline-flex; align-items: center; gap: 4px; color: var(--nc-warning); font-weight: 600; }
+.number-orders-coming > .icon { flex: none; inline-size: 16px; block-size: 16px; }
+.number-orders-line[aria-expanded=true] > .icon:last-child { rotate: 180deg; }
+.number-orders.is-moving .number-orders-line > .icon:last-child { transition: rotate .2s var(--ease-out, ease-out); }
+.number-orders.is-moving .number-orders-body { animation: number-orders-in .2s var(--ease-out, ease-out); }
+@keyframes number-orders-in { from { opacity: 0; transform: translateY(-6px); } }
+.number-orders.is-quiet { border-color: transparent; background: var(--nc-soft); color: var(--nc-muted); font-size: 14px; }
+.number-orders.is-quiet > .button { margin-inline-start: auto; min-block-size: 44px; white-space: nowrap; }
+.number-orders.is-quiet > .icon + .button { flex: 1; margin-inline: 0; padding-inline: 0; justify-content: flex-start; }
+.number-orders.is-asking > span[aria-hidden] { display: grid; gap: 9px; }
+.number-orders.is-asking i { inline-size: 11em; block-size: .7em; border-radius: 6px; background: var(--nc-border); }
+.number-orders.is-asking i + i { inline-size: 7.5em; block-size: .6em; }
+/* The orders themselves: the number, the day and the state, then what was in it and its amount. */
+.number-order { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; inline-size: 100%; min-block-size: 60px; padding: 10px 12px; border: 0; border-block-end: 1px solid var(--nc-border); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: opacity .12s; }
+.number-order:active { background: var(--nc-soft); }
+.number-order[aria-busy] { opacity: .55; }
+.number-order-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.number-order-top > bdi { color: var(--nc-accent); font-weight: 700; }
+.number-order small { color: var(--nc-muted); font-size: 13px; }
+.number-order-top > small { white-space: nowrap; }
+.number-order-top > .status-pill { flex: none; margin-inline-start: auto; }
+.number-order-what { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; }
+.number-order-goods { display: flex; align-items: baseline; gap: 5px; min-inline-size: 0; }
+/* Only the name of the product gives way: its quantity and what else was in the order are always read. */
+.number-order-goods > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.number-order-goods > small { flex: none; }
+.number-order-what > b { flex: none; font-size: 15px; font-variant-numeric: tabular-nums; }
+.number-orders-hidden { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; padding: 4px 12px; border-block-end: 1px solid var(--nc-border); font-size: 14px; }
+html[data-nc-style] #sheet .number-orders-hidden { margin: 0; }
+.number-orders-hidden > .button { min-block-size: 44px; }
+html[data-nc-style] #sheet .number-orders-since { margin: 0; padding: 10px 12px 0; color: var(--nc-muted); font-size: 13px; }
+.number-orders-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px; }
+.number-orders-foot > .button { flex: 1 1 9.5em; justify-content: center; min-block-size: 44px; white-space: nowrap; }
+@media (hover: hover) { .number-order:hover { background: var(--nc-soft); } }
+@container (max-inline-size: 18.5rem) { .number-orders { --line: 82px; } }
+@media (prefers-reduced-motion: reduce) { .number-orders-line, .number-order { transition: none; } .number-orders-line:active { transform: none; } }
+html:is([data-nc-motion=reduce], [data-motion=reduced]) :is(.number-orders-line, .number-order) { transition: none; }
+html:is([data-nc-motion=reduce], [data-motion=reduced]) .number-orders-line:active { transform: none; }
+/* The line says how many orders she received: the note that said so is not there a second time. */
+.order-sheet:has(.number-orders[data-says]) > .trusted-note { display: none; }
 /* Who earns what is folded at the end. */
 html[data-nc-style] #sheet .order-shares { padding-block: 4px; }
 .order-shares > summary { justify-content: space-between; min-block-size: 48px; }
@@ -358,6 +413,11 @@ html[data-nc-style] #main .ops-panel .table-scroll > .ops-table > tbody > tr > t
 /* ---- «نص كبير» ---- : what the customer is answered with grows like the rest of the page. */
 html[data-nc-style][data-type=large] #sheet :is(.order-answer, .order-goods > li, .call-result h3, .call-said) { font-size: 17px; }
 html[data-nc-style][data-type=large] #sheet .order-part > .contact-person, html[data-nc-style][data-type=large] #sheet .call-number { font-size: 18px; }
+html[data-nc-style][data-type=large] #sheet .number-orders { --line: 68px; font-size: 17px; }
+html[data-nc-style][data-type=large] #sheet :is(.number-orders.is-quiet, .number-order-what, .number-orders-hidden) { font-size: 16px; }
+html[data-nc-style][data-type=large] #sheet :is(.number-orders-line small, .number-order small, .number-orders-since) { font-size: 15px; }
+html[data-nc-style][data-type=large] #sheet .number-order-what > b { font-size: 17px; }
+@container (max-inline-size: 21rem) { html[data-nc-style][data-type=large] #sheet .number-orders { --line: 94px; } }
 html[data-nc-style][data-type=large] #sheet :is(.order-address, .order-account, .order-goods-more > summary, .order-shares > summary) { font-size: 16px; }
 html[data-nc-style][data-type=large] #sheet :is(.order-answer small, .order-part > h3, .order-map, .order-address small, .order-account > span:first-child) { font-size: 15px; }
 html[data-nc-style][data-type=large] #sheet .order-due .line-item.total strong { font-size: 22px; }

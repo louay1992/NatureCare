@@ -41,12 +41,15 @@ export function createNavigator({resume}={}){
  const flush=()=>{const w=waiters,h=overtook;waiters=null;overtook=null;w?.forEach(f=>f());if(h)resume?.(h);};
  return {
   leave(route){if(route)scrolls.set(route,window.scrollY);},
-  commit(route,{fromHistory=false,replace=false}={}){
+  // `list`: one of the lists of a section that has more than one (console-app.js, showList); each is an entry of its own.
+  commit(route,{fromHistory=false,replace=false,list=null}={}){
    if(fromHistory)return;
    const url='#'+route;
-   run(()=>{const same=replace||(history.state?.nc==='route'&&history.state.route===route),base=history.state?.at??at;at=same?base:base+1;const st={nc:'route',route,at};same?history.replaceState(st,'',url):history.pushState(st,'',url);});
+   run(()=>{const same=replace||(history.state?.nc==='route'&&history.state.route===route&&(history.state.list??null)===list),base=history.state?.at??at;at=same?base:base+1;const st={nc:'route',route,at,...(list?{list}:{})};same?history.replaceState(st,'',url):history.pushState(st,'',url);});
   },
   stamp(route){history.replaceState({nc:'route',route,at},'','#'+route);},
+  /** The position of the section entry on screen. */
+  position(){return at;},
   /** Which way a step through the history went: to an earlier section entry is Back, to a later one Forward. */
   step(state){const to=state?.at;if(typeof to!=='number')return 'fade';const way=to<at?'back':to>at?'forward':'fade';at=to;return way;},
   arrive(route,restore){

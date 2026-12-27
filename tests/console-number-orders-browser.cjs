@@ -1,0 +1,264 @@
+// The other orders of a number, under the phone of an open order (console-number-orders.js): how many and how they ended, opened
+// in place, with a way to each, to all of them and to a new one: node tests/console-number-orders-browser.cjs
+const {describe,test}=require('node:test'),assert=require('node:assert/strict');
+const {open,weakText,DESK,PHONE}=require('./console-live-harness.cjs');
+const NOON={time:'2026-12-27T09:00:00Z'},HER='0944123456',uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const tidy=text=>text.replace(/\s+/g,' ').trim(),said=place=>place.evaluate(el=>el.innerText).then(tidy);
+// Her orders, the newest first. #160 is the one she calls about; #158 has not arrived either.
+const HERS=[[160,'in_delivery',26],[158,'assigned',25],[151,'delivered',12],[140,'returned',2],[133,'delivered',-9],[120,'delivered',-40],[110,'delivered',-300]];
+/** What the server answers about a number (admin_customer_by_phone, 20261231034000), counted from its orders, and the list searched by one. */
+function lookup(){
+ window.byPhone=phone=>{
+  const all=server.orders.filter(o=>o.customer_phone===phone).sort((a,b)=>a.created_at<b.created_at?1:-1),n=s=>all.filter(o=>o.status===s).length,past={delivered:n('delivered'),returned:n('returned'),cancelled:n('cancelled')};
+  return !all.length?{known:false,phone}:{known:true,phone,name:all[0].customer_name,first_order_at:all.at(-1).created_at,last_order_at:all[0].created_at,open:all.length-past.delivered-past.returned-past.cancelled,past,
+   orders:all.slice(0,5).map(({id,order_no,status,created_at,total,products})=>({id,order_no,status,created_at,total,products}))};
+ };
+ // Held until the test lets it go, or failed, by the test itself.
+ window.replies={admin_customer_by_phone:({p_phone})=>window.answerNumber?window.answerNumber(p_phone):byPhone(p_phone),
+  admin_order_directory({p_filters:f={},p_offset:from,p_limit:size}){
+   const rows=server.orders.filter(o=>(!f.statuses?.length||f.statuses.includes(o.status))&&(!f.search||(o.customer_name+o.order_no+o.customer_phone).includes(f.search)));
+   return {total:rows.length,amount:0,offset:from,limit:size,rows:rows.slice(from,from+size),facets:{all:server.orders.length}};
+  }};
+}
+/** The console on `route`, with her orders on the server. `change` runs in the page before the list is read. */
+async function console_(t,{size=DESK,route='orders',hers=HERS,change,setup,access,options}={}){
+ const page=await open(t,'home',{size,clock:NOON,options,setup:`(${lookup})();${access?`window.access=${JSON.stringify(access)};`:''}${setup?`(${setup})();`:''}`});
+ await page.locator('.nav-item,.tab-item').first().waitFor({state:'attached'});
+ await page.evaluate(([hers,HER])=>{for(const [n,status,day] of hers)Object.assign(server.order(n),{status,customer_phone:HER,customer_name:'سمر الحلبي',created_at:new Date(Date.UTC(2026,11,day,8)).toISOString(),delivered_at:null,products:[{name:n%2?'كريم الورد':'سيروم فيتامين سي',qty:n%3+1}]});},[hers,HER]);
+ if(change)await page.evaluate(change);
+ if(route!=='home')await page.locator(`:is(.nav-item,.tab-item)[href$="#${route}"]`).locator('visible=true').first().click();
+ if(route==='orders')await page.locator('[data-row-order]').first().waitFor();
+ return page;
+}
+const sheet=page=>page.locator('#sheet'),line=page=>page.locator('#sheet .number-orders-line'),slot=page=>page.locator('#sheet [data-number-orders]'),body=page=>page.locator('#sheet .number-orders-body');
+const title=(page,n)=>page.locator('#sheet-title',{hasText:'#'+n}).waitFor();
+/** Opens an order of the list, and waits for its details. */
+async function show(page,n,{whole=true}={}){
+ const row=page.locator(`[data-row-order="${uuid(n)}"]`).first();
+ await (await row.evaluate(el=>el.nodeName==='TR')?row.locator('[data-action="order"]'):row).click();
+ await title(page,n);if(whole)await page.locator('#sheet .order-shares').waitFor();
+}
+const still=page=>page.waitForFunction(()=>!document.querySelector('#sheet').getAnimations({subtree:true}).some(a=>a.playState==='running'));
+const asked=page=>page.evaluate(()=>calls.filter(c=>c[0]==='admin_customer_by_phone').map(c=>c[1].p_phone));
+const kept=page=>page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.includes('order'))));
+/** Where the order stood at the next press: the press itself may scroll to the button first. */
+const pressedAt=page=>page.evaluate(()=>addEventListener('click',()=>{window.pressedAt=document.querySelector('#sheet').scrollTop;},{capture:true,once:true}));
+/** The answer about a number waits for release(value) or refuse(code). */
+const hold=page=>page.evaluate(()=>{window.waiting=[];window.answerNumber=phone=>new Promise((done,no)=>waiting.push({phone,done,no}));});
+const release=page=>page.evaluate(()=>{window.answerNumber=null;for(const w of waiting.splice(0))w.done(byPhone(w.phone));});
+
+describe('the other orders of a number, in its order',{concurrency:2},()=>{
+test('under the phone: how many others, how they ended, and first that one has not arrived',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await console_(t,{size});await show(page,160);
+  await line(page).waitFor();
+  assert.equal(await said(line(page)),'6 طلبات أخرى بهذا الرقم طلب آخر لم يصل بعد سُلّم 4 · أُرجع 1');
+  // Right under the phone, before the address and the products.
+  const y=async place=>(await place.boundingBox()).y;
+  assert.ok(await y(sheet(page).getByRole('link',{name:/^اتصال بالزبون/}))<await y(line(page))&&await y(line(page))<await y(sheet(page).locator('.order-address')));
+  assert.equal(await line(page).getAttribute('aria-expanded'),'false');assert.equal(await body(page).isVisible(),false);
+  assert.ok((await line(page).boundingBox()).height>=44);
+  // The order on the screen is taken out by its own state: #151 was delivered, and #160 and #158 are the ones on their way.
+  if(size===PHONE){await sheet(page).locator('[data-action=record-back]').click();await sheet(page).waitFor({state:'hidden'});}
+  await show(page,151);await line(page).waitFor();
+  await page.waitForFunction(()=>/طلبان آخران لم يصلا بعد/.test(document.querySelector('.number-orders-line')?.innerText));
+  assert.equal(await said(line(page)),'6 طلبات أخرى بهذا الرقم طلبان آخران لم يصلا بعد سُلّم 3 · أُرجع 1');
+ }
+});
+
+test('it opens in place, the order that has not arrived first; an order opens over it, and «رجوع» comes back to the same place',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await console_(t,{size});await show(page,160);await line(page).click();await body(page).waitFor();await still(page);
+  assert.equal(await line(page).getAttribute('aria-expanded'),'true');
+  const rows=body(page).locator('.number-order');
+  assert.deepEqual((await rows.allInnerTexts()).map(tidy),['#158 25 كانون الأول 2026 مسند سيروم فيتامين سي × 3 265 ل.س','#151 12 كانون الأول 2026 تم التسليم كريم الورد × 2 265 ل.س','#140 2 كانون الأول 2026 مرتجع سيروم فيتامين سي × 3 265 ل.س','#133 21 تشرين الثاني 2026 تم التسليم كريم الورد × 2 265 ل.س']);
+  assert.match(await said(body(page)),/أول طلب بهذا الرقم في 3 شباط 2026/);
+  assert.equal(await page.locator('dialog[open]:not(#sheet)').count(),0,'no other window');
+  assert.equal(await sheet(page).evaluate(s=>s.scrollWidth-s.clientWidth),0);
+  for(const h of await body(page).locator('button').evaluateAll(all=>all.map(b=>b.offsetHeight)))assert.ok(h>=44,h+' px');
+  await pressedAt(page);await rows.nth(3).click();const top=await page.evaluate(()=>pressedAt);await title(page,133);await line(page).waitFor();
+  assert.equal(await line(page).getAttribute('aria-expanded'),'false');
+  await page.goBack();await title(page,160);await body(page).waitFor();
+  assert.ok(Math.abs(await sheet(page).evaluate(s=>s.scrollTop)-top)<2,'where she was');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.value),uuid(133),'the focus is on the order she came back from');
+  // A second press folds it again.
+  await line(page).click();await body(page).waitFor({state:'hidden'});
+ }
+});
+
+test('the first order of a number says so, and an order without a number that can be searched by says nothing',async t=>{
+ const page=await console_(t,{size:PHONE,hers:[[160,'in_delivery',26]],change:()=>{server.order(159).customer_phone=null;server.order(158).customer_phone='هاتف المحل';}});
+ await show(page,160);await page.getByText('أول طلب بهذا الرقم',{exact:true}).waitFor();
+ assert.equal(await slot(page).locator('button,a').count(),0,'nothing to press');
+ for(const n of [159,158]){
+  await sheet(page).locator('[data-action=record-back]').click();await sheet(page).waitFor({state:'hidden'});await show(page,n);
+  assert.deepEqual([await said(slot(page)),await slot(page).evaluate(s=>s.offsetHeight)],['',0]);
+ }
+ assert.deepEqual(await asked(page),[HER]);
+});
+
+test('waiting for the answer keeps its place, a late answer goes to its own order, and one that failed is asked again',async t=>{
+ for(const size of [PHONE,{width:320,height:640},DESK]){
+  const page=await console_(t,{size});await hold(page);await show(page,160);await still(page);
+  assert.equal(await said(slot(page)),'جارٍ قراءة طلبات الرقم…');
+  const places=()=>page.locator('#sheet').evaluate(s=>['.number-orders','.order-address','.order-goods','.order-due'].map(q=>{const r=s.querySelector(q).getBoundingClientRect();return Math.round(r.y);})),before=await places();
+  await release(page);await line(page).waitFor();assert.deepEqual(await places(),before,size.width+': nothing moved when it came');
+  // It fails: said quietly, and the order works on.
+  await page.evaluate(()=>{window.answerNumber=()=>Promise.reject(Error('boom'));});
+  if(size!==DESK){await sheet(page).locator('[data-action=record-back]').click();await sheet(page).waitFor({state:'hidden'});}
+  await page.evaluate(()=>{server.order(159).customer_phone='0955000111';server.order(158).customer_phone='0955000111';signal('orders','order',server.order(159).id);});
+  await page.waitForFunction(()=>calls.filter(c=>c[0]==='admin_order_directory').length>1);
+  await show(page,159);const again=slot(page).getByRole('button',{name:'إعادة المحاولة'});await again.waitFor();
+  assert.equal(await said(slot(page)),'تعذّرت قراءة طلبات الرقم. إعادة المحاولة');
+  await sheet(page).locator('.order-manage .button').locator('visible=true').first().waitFor();
+  await hold(page);await again.focus();const failed=await places();await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>waiting.length);assert.equal(await said(slot(page)),'جارٍ قراءة طلبات الرقم…');assert.deepEqual(await places(),failed);
+  await release(page);await line(page).waitFor();assert.deepEqual(await places(),failed);
+  assert.equal(await page.evaluate(()=>!!document.activeElement.closest('[data-number-orders]')),true,'the keyboard stays there');
+ }
+ // Two orders of two numbers: what comes late for the first is not said under the second.
+ const page=await console_(t,{change:()=>{server.order(159).customer_phone='0955000111';}});await hold(page);
+ await show(page,160,{whole:false});await show(page,159);
+ await page.waitForFunction(()=>waiting.length===2);
+ await page.evaluate(()=>{const [first]=waiting;first.done(byPhone(first.phone));});await page.waitForTimeout(100);
+ assert.equal(await said(slot(page)),'جارٍ قراءة طلبات الرقم…');
+ await release(page);await page.getByText('أول طلب بهذا الرقم',{exact:true}).waitFor();
+});
+
+test('an account that only reads the orders gets the way to the list instead, and so does one the server refuses',async t=>{
+ const reader=await console_(t,{size:PHONE,access:{role:'staff',perms:['console:home:read','console:orders:read']}});await show(reader,160);
+ assert.equal(await said(slot(reader)),'كل طلبات الرقم');assert.deepEqual(await asked(reader),[],'and the server is not asked');
+ await slot(reader).getByRole('button',{name:'كل طلبات الرقم'}).click();
+ await reader.waitForFunction(()=>!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===7);
+ await reader.goBack();await title(reader,160);
+ const refused=await console_(t,{size:PHONE});await refused.evaluate(()=>{window.answerNumber=()=>Promise.reject(Object.assign(Error('غير مسموح'),{code:'PT403'}));});
+ await show(refused,160);await slot(refused).getByRole('button',{name:'كل طلبات الرقم'}).waitFor();assert.equal(await said(slot(refused)),'كل طلبات الرقم');
+});
+
+test('a server without the lookup: the order as it was, asked once, and the note about a returning customer is still there',async t=>{
+ const page=await console_(t,{change:()=>{for(const n of [160,159])server.order(n).trusted_customer=true;window.answerNumber=()=>Promise.reject(Object.assign(Error('Could not find the function'),{code:'PGRST202'}));}});
+ await show(page,160);await page.waitForFunction(()=>!document.querySelector('#sheet [data-number-orders]').textContent.trim());
+ await page.getByTestId('order-trusted').waitFor();assert.equal(await slot(page).evaluate(s=>s.offsetHeight),0);
+ await show(page,159);assert.equal((await asked(page)).length,1);await page.getByTestId('order-trusted').waitFor();
+ // With the lookup the line says it, and the note is not there a second time.
+ const now=await console_(t,{change:()=>{server.order(160).trusted_customer=true;}});await show(now,160);await line(now).waitFor();assert.equal(await now.getByTestId('order-trusted').isVisible(),false);
+});
+
+test('more than the last five: the newest are shown, and one on its way that is not among them has its own way',async t=>{
+ const many=[[160,'delivered',26],[159,'delivered',25],[158,'delivered',24],[157,'cancelled',23],[156,'delivered',22],[155,'delivered',21],[154,'new',20],...Array.from({length:8},(_,i)=>[150-i,'delivered',10-i])];
+ const page=await console_(t,{size:PHONE,hers:many});await page.evaluate(()=>Object.assign(server.order(154),{captain_id:null,captain:null}));
+ await show(page,160);await line(page).click();await body(page).waitFor();
+ assert.match(await said(line(page)),/^14 طلبًا آخر بهذا الرقم طلب آخر لم يصل بعد سُلّم 12 · أُلغي 1$/);
+ assert.equal(await body(page).locator('.number-order').count(),4);
+ assert.match(await said(body(page)),/^طلب آخر لم يصل بعد عرضها كلها #159/);
+ await body(page).getByRole('button',{name:'عرضها كلها'}).click();
+ await page.waitForFunction(()=>!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===15);
+ // The answer names no captain: a new order is «جديد» there, never «بلا كابتن».
+ const fresh=await console_(t,{hers:[[160,'delivered',26],[154,'new',20]],change:()=>Object.assign(server.order(154),{captain_id:null,captain:null})});
+ await show(fresh,160);assert.equal(await said(line(fresh)),'طلب آخر بهذا الرقم لم يصل بعد');await line(fresh).click();assert.match(await said(body(fresh).locator('.number-order')),/#154 .* جديد /);
+});
+
+test('«كل طلبات الرقم» leaves her own filters as they were, and «رجوع» gives back the same order in the same list',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await console_(t,{size,hers:[...HERS,[150,'assigned',20]]}),status=page.locator('[data-action="order-status"][data-value="assigned"]');
+  // Her own list: one status, further down.
+  await page.locator('[data-popover="status"]>summary').click();await status.click();await page.waitForFunction(()=>/مسند/.test(document.querySelector('.filter-chips')?.innerText));
+  await page.keyboard.press('Escape');const before=await kept(page);
+  await page.evaluate(id=>document.querySelector(`[data-row-order="${id}"]`).scrollIntoView({block:'center',behavior:'instant'}),uuid(150));const place=await page.evaluate(()=>scrollY);
+  await show(page,150);await line(page).click();await body(page).waitFor();
+  await pressedAt(page);await body(page).getByRole('button',{name:'كل طلبات الرقم'}).click();const top=await page.evaluate(()=>pressedAt);assert.ok(top>0);
+  await page.waitForFunction(n=>!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===n&&!document.querySelector('#page .is-loading'),8);
+  assert.match(tidy(await page.locator('.filter-chips').innerText()),/^بحث: 0944123456/);assert.equal(await page.evaluate(()=>scrollY),0,'from its top');
+  assert.deepEqual(await kept(page),before,'the filters kept on the device');
+  // Another filter on it is not hers either.
+  await page.locator('[data-popover="status"]>summary').click();await page.locator('[data-action="order-status"][data-value="delivered"]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-row-order]').length===4);assert.deepEqual(await kept(page),before);
+  await page.goBack();await title(page,150);await body(page).waitFor();
+  await page.waitForFunction(()=>/الحالة: مسند/.test(document.querySelector('.filter-chips')?.innerText.replace(/\s+/g,' ')));
+  await page.locator('#sheet .order-shares').waitFor();
+  await page.waitForFunction(top=>Math.abs(document.querySelector('#sheet').scrollTop-top)<3,top);
+  assert.deepEqual(await kept(page),before);
+  await sheet(page).locator(size===PHONE?'[data-action=record-back]':'.sheet-head [data-action=close]').click();await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+  await page.waitForFunction(place=>Math.abs(scrollY-place)<3,place);assert.ok(place>0);
+  assert.equal(await page.evaluate(()=>[...document.querySelectorAll('[data-row-order]')].length>8),true,'her list, not the number\'s');
+  // Read anew, the page has her own filters.
+  await page.reload();await page.waitForFunction(()=>/الحالة: مسند/.test(document.querySelector('.filter-chips')?.innerText.replace(/\s+/g,' ')));
+ }
+});
+
+test('from another section the list of the number is a step of its own: back is that section with the order open, and «الطلبات» is her own list',async t=>{
+ const page=await console_(t,{size:DESK,route:'home'});
+ await page.locator('[data-home-order]').first().waitFor();
+ await page.locator(`[data-home-order="${uuid(160)}"] [data-action=order]`).first().click();await title(page,160);
+ await line(page).click();await body(page).getByRole('button',{name:'كل طلبات الرقم'}).click();
+ await page.waitForFunction(()=>location.hash==='#orders'&&!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===7);
+ await page.goBack();await title(page,160);assert.equal(await page.evaluate(()=>location.hash),'#home');await body(page).waitFor();
+ await body(page).getByRole('button',{name:'كل طلبات الرقم'}).click();await page.waitForFunction(()=>location.hash==='#orders'&&!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===7);
+ await page.locator('.nav-item[href$="#home"]').click();await page.waitForFunction(()=>location.hash==='#home');
+ await page.locator('.nav-item[href$="#orders"]').click();await page.waitForFunction(()=>document.querySelectorAll('[data-row-order]').length>7);
+ assert.equal(await page.locator('.filter-chips').count(),0,'her own list has no number in it');
+ await page.goBack();await page.goBack();await page.waitForFunction(()=>location.hash==='#orders'&&document.querySelectorAll('[data-row-order]').length===7);
+ // «الطلبات» from the number's list is her own as well.
+ await page.locator('.nav-item[href$="#orders"]').click();await page.waitForFunction(()=>document.querySelectorAll('[data-row-order]').length>7&&!document.querySelector('.filter-chips'));
+});
+
+test('«طلب جديد بالرقم» opens the form with the phone and what is known of it, and never writes over an order that waits',async t=>{
+ const page=await console_(t);const form=page.locator('#order-create'),value=name=>form.locator(`[name=${name}]`).inputValue();
+ await show(page,160);await line(page).click();await body(page).getByRole('button',{name:'طلب جديد بالرقم'}).click();await form.waitFor();
+ assert.equal(await value('phone'),HER);await page.waitForFunction(()=>document.querySelector('#order-create [name=name]').value==='سمر الحلبي');
+ assert.match(await said(form.locator('#order-known')),/^7 طلبات أخرى بهذا الرقم، آخرها أمس/,'the same words as in the order');
+ // It is kept on the device: from the order of another number she is asked before it goes.
+ await form.locator('[name=address]').fill('المزة، بناء 12');
+ await page.locator('#sheet .sheet-head [data-action=close]').click();await page.locator('#confirm').getByRole('button',{name:'مغادرة'}).click();await sheet(page).waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();await form.waitFor();await form.locator('[name=phone]').fill('0933000222');await form.locator('[name=name]').fill('هدى');
+ await page.reload();await page.locator('[data-row-order]').first().waitFor();await page.evaluate(([hers,HER])=>{for(const [n,status] of hers)Object.assign(server.order(n),{status,customer_phone:HER});signal('orders','order',server.order(160).id);},[HERS,HER]);
+ await page.locator('.nav-item[href$="#home"]').click();await page.locator('.nav-item[href$="#orders"]').click();await page.locator('[data-row-order]').first().waitFor();
+ await show(page,160);await line(page).click();const fresh=body(page).getByRole('button',{name:'طلب جديد بالرقم'});await fresh.click();
+ const question=page.locator('#confirm');await question.getByText('طلب لم يُرسل').first().waitFor();
+ await question.getByRole('button',{name:'رجوع'}).click();await title(page,160);
+ await fresh.click();await question.getByRole('button',{name:'بدء طلب جديد'}).click();await form.waitFor();assert.equal(await value('phone'),HER);
+});
+
+test('an account that has some of the sections writes the new order in «الطلبات», where its provinces and products are',async t=>{
+ // It opens the order from a question of the captain; what the server gives it there has no provinces.
+ const page=await console_(t,{route:'decisions',access:{role:'staff',perms:['console:orders:write','console:decisions:write']},setup:()=>{
+  window.replies.console_section_data=({p_section})=>p_section==='orders'?{provinces:[{id:'p1',name:'دمشق',active:true}],areas:[],products:[{id:'x1',name:'زيت',price:50,active:true}]}:{};
+  window.replies.admin_decisions=()=>({rows:[{id:'d1',order_id:server.order(160).id,order_no:160,reason:'address',note:'العنوان غير واضح',status:'open',answer:null,captain:'سامي',customer:'سمر الحلبي',total:265,order_status:'in_delivery',created_at:'2026-12-27T08:00:00Z'}],counts:{open:1,answered:0,closed:0}});
+ }});
+ await page.locator('#page [data-action="ops-decision"]').first().click();await sheet(page).getByRole('button',{name:'عرض الطلب'}).click();await title(page,160);
+ await line(page).click();await body(page).getByRole('button',{name:'طلب جديد بالرقم'}).click();await page.locator('#order-create').waitFor();
+ assert.equal(await page.locator('#order-create [name=phone]').inputValue(),HER);assert.match(await page.locator('#order-create [name=province]').innerText(),/دمشق/);
+ assert.equal(new URL(page.url()).hash,'#orders');
+});
+
+test('the order changes while it is open: its own part of the numbers follows, and what was opened stays open',async t=>{
+ const page=await console_(t,{hers:[[160,'in_delivery',26],[158,'assigned',25],[151,'delivered',12]]});
+ // One that was made after the page was read: the console knows it from this answer alone.
+ await page.evaluate(HER=>server.add(170,{status:'delivered',customer_phone:HER,created_at:'2026-12-02T08:00:00Z'}),HER);await show(page,160);await line(page).click();await body(page).waitFor();
+ await page.evaluate(()=>{const o=server.order(160);o.status='delivered';o.delivered_at=new Date().toISOString();signal('orders','order',o.id);});
+ await page.waitForFunction(()=>/تم التسليم/.test(document.querySelector('#sheet .detail-status').innerText));
+ await page.waitForFunction(()=>calls.filter(c=>c[0]==='admin_customer_by_phone').length===2);
+ assert.equal(await said(line(page)),'3 طلبات أخرى بهذا الرقم طلب آخر لم يصل بعد سُلّم 2');assert.equal(await body(page).isVisible(),true);
+ // Someone else was faster: an order that cannot be opened any more is said, and the record stays.
+ await page.evaluate(()=>{window.replies.admin_order_details=()=>Promise.reject(Error('boom'));});
+ await body(page).locator('.number-order',{hasText:'#170'}).click();
+ await page.getByText('تعذّر فتح الطلب #170',{exact:false}).first().waitFor();await title(page,160);
+});
+
+test('from 320 to 1920 with long names and large letters nothing sticks out, every text is readable, and reduced motion moves nothing',async t=>{
+ const long=()=>Object.assign(server.order(158),{products:[{name:'كريم الورد الدمشقي المرطب للبشرة الحساسة والجافة بخلاصة الصبار وزيت الأرغان',qty:12},{name:'زيت',qty:1},{name:'ماسك',qty:1}],total:12500000});
+ for(const width of [320,390,768,1440,1920]){
+  const size={width,height:width<700?640:900},page=await console_(t,{size,change:long});if(width===320)await page.evaluate(()=>document.documentElement.dataset.type='large');
+  await show(page,160);await line(page).click();await body(page).waitFor();await still(page);
+  assert.deepEqual(await sheet(page).evaluate(s=>{const box=s.querySelector('.number-orders').getBoundingClientRect();return [s.scrollWidth-s.clientWidth,[...s.querySelectorAll('.number-orders *')].filter(n=>{const r=n.getBoundingClientRect();return r.width&&(r.left<box.left-1||r.right>box.right+1);}).map(n=>n.className||n.nodeName)];}),[0,[]],width+' px');
+  const cut=await body(page).locator('.number-order').first().evaluate(row=>[...row.querySelectorAll('bdi,small,.status-pill,b')].filter(n=>n.scrollWidth>n.clientWidth+1&&getComputedStyle(n).display!=='inline').map(n=>n.className||n.nodeName));
+  assert.deepEqual(cut,[],width+' px: only the name of the product gives way');
+  if(width===1440)assert.deepEqual(await weakText(page,'.number-orders'),[]);
+ }
+ const page=await console_(t,{size:PHONE,options:{reducedMotion:'reduce'}});await show(page,160);await line(page).click();
+ assert.deepEqual(await slot(page).evaluate(s=>s.getAnimations({subtree:true}).length),0);
+ // With motion it is a short one, and the keyboard's press has none.
+ const moving=await console_(t);await show(moving,160);await still(moving);await line(moving).focus();await moving.keyboard.press('Enter');
+ assert.equal(await body(moving).evaluate(b=>b.getAnimations().length),0);
+});
+});

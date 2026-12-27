@@ -118,6 +118,9 @@ const READ_ACTIONS = new Set([
  // answering an inquiry, creating a transfer and saving the wait settings stay write controls.
  'avail-open','avail-scan','avail-retry','avail-reload','avail-close','avail-filter','wsup-tab','wsup-open','wsup-refresh','wsup-pdf','wsup-share',
  'inq-refresh','inq-open-product','copy-referral',
+ // The orders of a number in an order: what is asked and written there is open to whoever may write the orders, whichever section
+ // shows the order (console-number-orders.js).
+ 'number-orders-toggle','number-orders-retry','number-orders-all','number-orders-new','number-order',
  'pf-compare','pf-columns','pf-apply','pf-refresh','pf-clear','pf-period','pf-save-view','pf-restore','pf-tab','pf-prev','pf-next','pf-excel','pf-print',
 ]);
 
