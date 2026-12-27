@@ -26,8 +26,9 @@
 --    included, and it remembers the session that turned the device on (console_push_devices). A subscription saved before this
 --    has no session and is silent until the console saves it again. A device whose session has ended can be taken by the next
 --    account that signs in on it. remove_push_subscription is the way off and needed no change.
--- 5. earnings_request_withdrawal: a new pickup request that no captain takes tells the administration, with its number in the
---    title, by which the centre finds the record. It told nobody.
+-- 5. earnings_request_withdrawal and marketer_edit_pickup: a pickup request that no captain takes, a new one or one that was
+--    edited to an area without a captain, tells the administration, with its number in the title, by which the centre finds
+--    the record. It told nobody.
 -- web_push_targets and native_push_targets stay as they are: the captains use them, and the send-push of before.
 --
 -- Order: send-push is deployed first (it serves the database of before too), then this. The other way round nothing breaks,
@@ -187,10 +188,14 @@ begin
         from naturecare_private.console_push_devices v join public.push_subscriptions s on s.id = v.subscription_id
         where s.app_scope = 'admin' and owner_private.web_push_endpoint_allowed(s.endpoint)
       union all
-      -- The installed administrator app says when it signs out (enabled); the account must still be signed in somewhere.
-      select m.user_id, (select o.id from auth.sessions o where o.user_id = m.user_id and (o.not_after is null or o.not_after > now()) order by o.created_at desc limit 1),
-          m.updated_at, null, jsonb_build_object('installation_id', m.installation_id, 'fcm_token', m.fcm_token, 'binding_id', m.binding_id, 'app_scope', m.app_scope)
-        from public.native_push_devices m where m.enabled and m.app_scope = 'admin') x
+      -- The installed administrator app says when it signs out (enabled) but not in which session it was signed in, so one of those
+      -- the account had then must still be there: a later sign-in is not of this phone. The moment is the one of its preference,
+      -- which a sign-in on the phone alone writes; the device's own moves with every new address, for which nobody signs in.
+      select m.user_id, (select o.id from auth.sessions o where o.user_id = m.user_id and o.created_at <= least(m.updated_at, b.updated_at)
+            and (o.not_after is null or o.not_after > now()) order by o.created_at desc limit 1),
+          least(m.updated_at, b.updated_at), null, jsonb_build_object('installation_id', m.installation_id, 'fcm_token', m.fcm_token, 'binding_id', m.binding_id, 'app_scope', m.app_scope)
+        from public.native_push_devices m join public.native_push_preferences b on b.user_id = m.user_id and b.app_scope = m.app_scope
+        where m.enabled and m.app_scope = 'admin') x
       join auth.users u on u.id = x.user_id and (u.banned_until is null or u.banned_until <= now())
       left join naturecare_private.console_push_settings c on c.user_id = u.id
     where coalesce((c.kinds ->> g.id)::boolean, g.main)
@@ -282,11 +287,28 @@ $q$;
       naturecare_private.person_name(me) || ' · المستحق للدفع ' || to_char(w.amount - w.fee, 'FM999999999990.##') || ' ل.س', null);
   else
     perform public.notify('admin', null, 'withdrawal', 'warn', 'طلب قبض بلا كابتن #' || w.request_no,
-      naturecare_private.person_name(me) || ' · المستحق للدفع ' || to_char(w.amount - w.fee, 'FM999999999990.##') || ' ل.س', null);
+      naturecare_private.person_name(me) || ' · المستحق للدفع ' || trim_scale(w.amount - w.fee)::text || ' ل.س', null);
   end if;
 $q$;
 begin
   if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of earnings_request_withdrawal'; end if;
+  execute replace(src, old, new);
+end $migration$;
+
+-- An edit asks for the captain of the area again. When the request had one and has none now, it waits for the administration
+-- from this moment on; one that waited there before the edit is no news.
+do $migration$
+declare src text := pg_get_functiondef('public.marketer_edit_pickup(uuid,uuid,integer,numeric,uuid,numeric,text,text,text)'::regprocedure);
+  old text := $q$'حدّث بيانات المستلم والمبلغ قبل التنفيذ',null); end if;
+$q$;
+  new text := $q$'حدّث بيانات المستلم والمبلغ قبل التنفيذ',null);
+ elsif w.captain_id is not null then
+  perform public.notify('admin',null,'withdrawal','warn','طلب قبض بلا كابتن #'||w.request_no,
+   naturecare_private.person_name(actor)||' · المستحق للدفع '||trim_scale(p_amount-p_fee)::text||' ل.س',null);
+ end if;
+$q$;
+begin
+  if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of marketer_edit_pickup'; end if;
   execute replace(src, old, new);
 end $migration$;
 

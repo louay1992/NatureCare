@@ -29,7 +29,8 @@ const DEFAULT_APP_ORIGIN = "https://naturecare-operations.netlify.app";
 function baseOrigin(appOrigin?: string) {
   try { return new URL(appOrigin || DEFAULT_APP_ORIGIN).origin; } catch (_) { return DEFAULT_APP_ORIGIN; }
 }
-/** The administrators' app opens the console: what the notice names there, else the notification centre. */
+/** A notice to an administrator names a place of the console, else the notification centre. The installed app (1.x, no longer
+ *  built) takes /admin and /admin.html alone, so a press there opens its own start page. */
 function consoleUrl(target: string | undefined, base: string) {
   try {
     const url = new URL(target || "", base);

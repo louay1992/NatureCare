@@ -38,6 +38,21 @@ begin
 end $migration$;
 
 do $migration$
+declare src text := pg_get_functiondef('public.marketer_edit_pickup(uuid,uuid,integer,numeric,uuid,numeric,text,text,text)'::regprocedure);
+  new text := $q$'حدّث بيانات المستلم والمبلغ قبل التنفيذ',null); end if;
+$q$;
+  old text := $q$'حدّث بيانات المستلم والمبلغ قبل التنفيذ',null);
+ elsif w.captain_id is not null then
+  perform public.notify('admin',null,'withdrawal','warn','طلب قبض بلا كابتن #'||w.request_no,
+   naturecare_private.person_name(actor)||' · المستحق للدفع '||trim_scale(p_amount-p_fee)::text||' ل.س',null);
+ end if;
+$q$;
+begin
+  if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of marketer_edit_pickup'; end if;
+  execute replace(src, old, new);
+end $migration$;
+
+do $migration$
 declare src text := pg_get_functiondef('public.earnings_request_withdrawal(uuid,numeric,uuid)'::regprocedure);
   new text := $q$
       naturecare_private.person_name(me) || ' · المستحق للدفع ' || to_char(w.amount - w.fee, 'FM999999999990.##') || ' ل.س', null);
@@ -47,7 +62,7 @@ $q$;
       naturecare_private.person_name(me) || ' · المستحق للدفع ' || to_char(w.amount - w.fee, 'FM999999999990.##') || ' ل.س', null);
   else
     perform public.notify('admin', null, 'withdrawal', 'warn', 'طلب قبض بلا كابتن #' || w.request_no,
-      naturecare_private.person_name(me) || ' · المستحق للدفع ' || to_char(w.amount - w.fee, 'FM999999999990.##') || ' ل.س', null);
+      naturecare_private.person_name(me) || ' · المستحق للدفع ' || trim_scale(w.amount - w.fee)::text || ' ل.س', null);
   end if;
 $q$;
 begin
