@@ -105,6 +105,8 @@ jobs:
               node tests/console-feedback-browser.cjs
               node tests/console-failures-browser.cjs
               node tests/console-leave-browser.cjs
+          - group: sections
+            commands: node tests/console-sections-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs
