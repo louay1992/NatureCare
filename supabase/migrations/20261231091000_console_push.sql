@@ -7,7 +7,7 @@
 -- What:
 -- 1. dispatch_order_push: for the administration it hands send-push the id of the notice and nothing else, and only when a
 --    device is there and somebody has chosen that kind. The captain's part is untouched, word for word. push_to_admins, which
---    did the same and which nothing calls any more, is dropped.
+--    did the same and which nothing calls any more, keeps its name and sends nothing.
 -- 2. console_push_targets(notice), for send-push alone: at the moment of sending, the devices the notice may reach and the
 --    line each of them gets: «4 طلبات قرار بانتظارك», the kind, the count and the target. A device is asked for with the claims
 --    of its own session, so console_can_access itself answers: a grant that was removed, a closed account, a signed-out device
@@ -322,11 +322,14 @@ begin
   execute src;
 end $migration$;
 
+-- A public function keeps its name (tests/catalogue-sync-compat.test.cjs), but a text without a notice has no kind, no section and
+-- no quiet hours to be held to, so it reaches nobody.
 do $$
 begin
   if exists (select from pg_proc p where p.prosrc ~ 'push_to_admins') then raise exception 'push_to_admins is still called'; end if;
-  drop function public.push_to_admins(text, text, text);
 end $$;
+create or replace function public.push_to_admins(p_title text, p_body text, p_tag text)
+returns void language sql security definer set search_path = '' as $$ select $$;
 
 revoke all on function naturecare_private.console_push_groups(), naturecare_private.console_push_kinds(), naturecare_private.console_push_words(text, integer, integer),
   naturecare_private.console_push_quiet(time, time, timestamptz), naturecare_private.console_open_sections(), naturecare_private.console_push_lines(text[]),
