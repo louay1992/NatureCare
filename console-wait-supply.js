@@ -208,9 +208,9 @@ export function waitSupplyController(host){
    if(a==='wsup-share'){const g=find(v);if(g)window.open(shareLink(s,g),'_blank','noopener');return;}
    if(a==='wsup-assign'){
     const [order,captain]=v.split(':');
-    if(!await host.confirm('إسناد الطلب إلى كابتن آخر؟','يوصله الكابتن من مخزونه بدل انتظار الاستلام. يتحقق الخادم من الإسناد قبل حفظه.','إسناد'))return;
-    try{if(!await host.verifyAccess())return;await backend.assign(order,captain);host.notify('أُسند الطلب. أُعيد تجميع قوائم الاستلام.');await load();}
-    catch(e){const el=sheet.querySelector('[data-wsup-error]');if(el)el.textContent=arabicError(e,'تعذّر الإسناد.');}
+    const said=await host.ask({title:'إسناد الطلب إلى كابتن آخر؟',description:'يوصله الكابتن من مخزونه بدل انتظار الاستلام. يتحقق الخادم من الإسناد قبل حفظه.',label:'إسناد',busy:'جارٍ الإسناد…',
+     failure:'تعذّر الإسناد.',run:async()=>{if(!await host.verifyAccess())return false;await backend.assign(order,captain);return true;}});
+    if(said?.result){host.notify('أُسند الطلب. أُعيد تجميع قوائم الاستلام.');await load();}
    }
   },
   change(t){

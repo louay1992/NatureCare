@@ -275,7 +275,9 @@ test('desktop: row menu, end now with confirmation, duplicate, delete, a server 
   await panel.getByRole('button',{name:/حذف/}).click();
   await confirm.getByRole('button',{name:'حذف العرض'}).waitFor();assert.equal(await lost(),1,'and deleting one');
   await confirm.getByRole('button',{name:'حذف العرض'}).click();
-  await page.locator('#toast.visible',{hasText:'استُخدم العرض في طلبات؛ أنهِه بدل حذفه'}).waitFor();
+  // It is said in the question itself, which stays open until she leaves it.
+  await confirm.locator('#confirm-problem',{hasText:'استُخدم العرض في طلبات؛ أنهِه بدل حذفه'}).waitFor();
+  await confirm.getByRole('button',{name:'رجوع',exact:true}).click();await confirm.waitFor({state:'hidden'});
   assert.equal(await row('مسودة للحذف').getAttribute('aria-busy'),null,'the row is usable again');
   await page.evaluate(()=>{window.refuseDelete=false;});
   // Delete an unused draft after confirming.
@@ -286,7 +288,12 @@ test('desktop: row menu, end now with confirmation, duplicate, delete, a server 
   assert.equal(await page.locator('#page .offer-table tbody tr',{hasText:'مسودة للحذف'}).count(),0);
   // An offer whose end passed only offers a copy; a draft activates from its quick button.
   assert.match(await row('عرض قديم غير مفعّل').locator('.offer-act').innerText(),/نسخ/);
-  await row('خصم الشتاء على ماء الورد (نسخة)').locator('.offer-act').click();
+  // The quick button says that it works, and a second press sends nothing.
+  await page.evaluate(()=>{window.holdAction=new Promise(r=>{window.releaseAction=r;});});
+  const quick=row('خصم الشتاء على ماء الورد (نسخة)').locator('.offer-act');
+  await quick.dblclick();
+  await quick.filter({hasText:'جارٍ التفعيل…'}).waitFor();assert.equal(await quick.isDisabled(),true);
+  await page.evaluate(()=>{window.holdAction=null;window.releaseAction();});
   await page.locator('#toast.visible',{hasText:'فُعّل العرض'}).waitFor();
   assert.match(await row('خصم الشتاء على ماء الورد (نسخة)').innerText(),/فعّال/);
   const calls=await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_offer_action').map(c=>c[1].p_action));

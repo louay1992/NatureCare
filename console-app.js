@@ -1510,17 +1510,21 @@ async function offerQueue(id,dir){
   busy=false;paintCatalogue();failed(e,'تعذّر ترتيب طابور عرض اليوم. حدّث القائمة وأعد المحاولة.');
  }
 }
-async function offerAct(action,id){
+async function offerAct(action,id,control){
  const o=state.catalogue.offers,offer=o.list?.find(x=>x.id===id);if(!offer||busy||!canEdit())return;
  const menu=document.querySelector(`#page details.popover[open][data-popover$="-${CSS.escape(id)}"] summary`);
  closePopovers();
  const freeOffer=offer.kind==='bundle'||offer.kind==='gift'||offer.kind==='basket',gifts=offerGiven(offer),where=offerWhere(offer);
- if(action==='end'&&!await confirmAction(`إنهاء العرض «${offer.title}» الآن؟`,`${freeOffer?`تتوقف ${gifts}`:'تعود الأسعار العادية'} فوراً ${where}. يبقى أثره في الطلبات والتقارير، ويمكن نسخه لاحقاً.`,'إنهاء العرض','danger'))return menu?.focus({preventScroll:true});
- if(action==='delete'&&!await confirmAction(`حذف العرض «${offer.title}»؟`,'لم يُستخدم في أي طلب، فيُحذف نهائياً ولا يمكن استرجاعه.','حذف العرض','danger'))return menu?.focus({preventScroll:true});
- const snapshot=generation;busy=true;
+ const failure='تعذّرت العملية على العرض. حدّث القائمة وأعد المحاولة.',send=()=>backend.offerAction(id,action),snapshot=generation;
+ const question=action==='end'?{title:`إنهاء العرض «${offer.title}» الآن؟`,description:`${freeOffer?`تتوقف ${gifts}`:'تعود الأسعار العادية'} فوراً ${where}. يبقى أثره في الطلبات والتقارير، ويمكن نسخه لاحقاً.`,label:'إنهاء العرض',busy:'جارٍ الإنهاء…'}
+  :action==='delete'?{title:`حذف العرض «${offer.title}»؟`,description:'لم يُستخدم في أي طلب، فيُحذف نهائياً ولا يمكن استرجاعه.',label:'حذف العرض',busy:'جارٍ الحذف…'}:null;
+ const said=question&&await ask({...question,tone:'danger',failure,run:holding(send)});
+ if(question&&!said)return menu?.focus({preventScroll:true});
+ if(snapshot!==generation)return;
+ busy=true;
  for(const row of document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`))row.setAttribute('aria-busy','true');
  try{
-  const r=await backend.offerAction(id,action);
+  const r=said?said.result:await withBusy(control,send,{activate:'جارٍ التفعيل…',pause:'جارٍ الإيقاف…',duplicate:'جارٍ النسخ…'}[action]);
   if(snapshot!==generation)return;
   const t=offer.title;
   if(action==='delete')offerChanged(offer,{remove:true});else offerChanged(r);
@@ -1535,7 +1539,7 @@ async function offerAct(action,id){
   void loadCatalogue();
  }catch(e){
   if(snapshot!==generation)return;
-  busy=false;failed(e,'تعذّرت العملية على العرض. حدّث القائمة وأعد المحاولة.');
+  busy=false;failed(e,failure);
   for(const row of document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`))row.removeAttribute('aria-busy');
  }finally{if(snapshot===generation)busy=false;}
 }
@@ -1604,10 +1608,11 @@ async function bulkProducts(action,value){
  const labels={publish:'نشر',unpublish:'إخفاء من التطبيق',stop:'إيقاف البيع',resume:'استئناف البيع',archive:'أرشفة',unarchive:'إلغاء الأرشفة',set_category:'نقل إلى صنف',add_collection:'إضافة إلى مجموعة',remove_collection:'إزالة من مجموعة'};
  const chosen=c.data.products.filter(p=>ids.includes(p.id)),blocked=action==='publish'?chosen.filter(p=>p.issues.length):[];
  const target=action==='set_category'?lookup(state.data.categories,value,''):['add_collection','remove_collection'].includes(action)?(c.data.collections.find(x=>x.id===value)?.name||''):'';
- const ok=await confirmAction(labels[action]+' '+ids.length+' منتج'+(target?' · '+target:'')+'؟',(blocked.length?'سيُنشر '+(ids.length-blocked.length)+' ويُتخطى '+blocked.length+' لنواقص: '+blocked.slice(0,5).map(p=>p.name).join('، ')+'. ':'')+(lifted?'الخيارات تتبع منتجها الرئيسي في النشر والصنف، فيُطبَّق على عائلتها كلها. ':'')+'يُسجَّل كل تغيير في سجل المنتج.',labels[action]);
- if(!ok)return;busy=true;
+ const said=await ask({title:labels[action]+' '+ids.length+' منتج'+(target?' · '+target:'')+'؟',description:(blocked.length?'سيُنشر '+(ids.length-blocked.length)+' ويُتخطى '+blocked.length+' لنواقص: '+blocked.slice(0,5).map(p=>p.name).join('، ')+'. ':'')+(lifted?'الخيارات تتبع منتجها الرئيسي في النشر والصنف، فيُطبَّق على عائلتها كلها. ':'')+'يُسجَّل كل تغيير في سجل المنتج.',label:labels[action],
+  failure:'تعذّر تعديل المنتجات المحددة. حدّث القائمة وتحقق منها.',run:holding(()=>backend.productsBulk(ids,action,value||null))});
+ if(!said)return;busy=true;
  try{
-  const r=await backend.productsBulk(ids,action,value||null);
+  const r=said.result;
   notify((labels[action]+': '+(r.done?.length||0)+' منتج')+(r.skipped?.length?' · تُخطي '+r.skipped.length+' لنواقص':''),{kind:r.skipped?.length?'info':'success'});
   if(r.skipped?.length){editor=null;dirty=false;openSheet(sheetHead('منتجات لم تُنشر')+`<div class="sheet-body"><ul class="issue-list">${r.skipped.map(x=>`<li><span><b>${E(x.name)}</b> — ${E(x.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}</span>${button('فتح','edit','product:'+x.id,'text')}</li>`).join('')}</ul></div>`);}
   c.selected=[];await refreshAfterWrite('catalogue');
@@ -2127,7 +2132,7 @@ async function orderAction(value){
  const [title,description,label]=orderActionText(o,act);
  const snapshot=generation;
  const answer=await promptAction({title,description,label,tone:act.style==='danger'?'danger':'primary',note:kind==='note'?'optional':act.note,initial:kind==='note'?(o.note||''):'',restock:kind==='return',
-  failure:'تعذّر تنفيذ العملية. حدّث الطلب وتحقق منه.',run:holding(async a=>{
+  busy:{cancel:'جارٍ الإلغاء…',deliver:'جارٍ التسليم…',restore:'جارٍ الاسترجاع…'}[kind],failure:'تعذّر تنفيذ العملية. حدّث الطلب وتحقق منه.',run:holding(async a=>{
    if(!await verifyAccess()||snapshot!==generation)return false;
    await backend.orderAction(id,kind,param,a.note,a.restock);return true;
   })});
@@ -2698,7 +2703,13 @@ function appearance(){
  // Preview affects presentation only. Cancel and Escape restore the last saved choice.
  sheet.addEventListener('close',()=>{if(!sheet.open||!form.isConnected)applyStyle(displayPrefs);},{once:true});
 }
-async function assign(id){const o=findOrder(id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;if(!await confirmAction('إسناد الطلب #'+o.order_no,'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.','تأكيد الإسناد'))return;const snapshot=generation;busy=true;try{if(!await verifyAccess()||snapshot!==generation)return;await backend.assign(id,a.captain_id);if(snapshot!==generation)return;sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refreshAfterWrite('orders');}catch(e){failed(e,'تعذّر إسناد الطلب. حدّث الطلب وتحقق منه.');}finally{busy=false;}}
+async function assign(id){const o=findOrder(id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;
+ const snapshot=generation,captain=state.data.captains.find(c=>c.id===a.captain_id)?.name;
+ const said=await ask({title:'إسناد الطلب #'+o.order_no+(captain?' إلى '+captain:'')+'؟',description:'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.',label:'تأكيد الإسناد',busy:'جارٍ الإسناد…',
+  failure:'تعذّر إسناد الطلب. حدّث الطلب وتحقق منه.',run:holding(async()=>{if(!await verifyAccess()||snapshot!==generation)return false;await backend.assign(id,a.captain_id);return true;})});
+ if(!said?.result||snapshot!==generation)return;
+ sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refreshAfterWrite('orders');
+}
 let stockRevision=0, stockTimer, productMovements=null, shownInvoice=null, packOpen=null;
 const inventoryRoute=()=>['stock','invoices','transfers'].includes(state.route);
 const transferRoute=()=>state.route==='transfers'||(state.route==='stock'&&state.stock.tab==='transfers');
@@ -3384,8 +3395,8 @@ document.addEventListener('click',async e=>{
  if(a==='offer-report-reload'){await loadOfferReport();return;}
  // The empty period's way out: the whole period, then the keyboard on the chosen period (or the phones' period button).
  if(a==='offer-report-period'){state.catalogue.report.period=v||'all';void loadOfferReport({full:true});([...document.querySelectorAll('#page [data-ofr="period"]:checked')].find(el=>el.getClientRects().length)||document.querySelector('#page [data-popover="ofr-period"] summary'))?.focus({preventScroll:true});return;}
- if(a==='offer-toggle'){const [id,act]=v.split(':');await offerAct(act,id);return;}
- if(a==='offer-end'||a==='offer-duplicate'||a==='offer-delete'){await offerAct(a.slice(6),v);return;}
+ if(a==='offer-toggle'){const [id,act]=v.split(':');await offerAct(act,id,b);return;}
+ if(a==='offer-end'||a==='offer-duplicate'||a==='offer-delete'){await offerAct(a.slice(6),v,b);return;}
  if(a==='offer-quick-value'||a==='offer-span'){
   const form=b.closest('#offer-form');if(!form||!canEdit())return;
   const input=a==='offer-span'?form.elements.ends_at:form.elements.discount_value;
@@ -3475,7 +3486,7 @@ document.addEventListener('click',async e=>{
  if(a==='cat-select-none'){state.catalogue.selected=[];paintCatalogueSelection();}
  if(a==='cat-bulk')await bulkProducts(v);
  if(a==='cat-one'){const [action,pid]=v.split(':');await switchSale(action,pid,b);return;}
- if(a==='collection-delete'){const x=state.catalogue.data?.collections.find(y=>y.id===v);if(x&&!busy&&await confirmAction('حذف المجموعة «'+x.name+'»؟','تختفي من تطبيق المسوّقة. المنتجات نفسها لا تتأثر.','حذف المجموعة','danger')){busy=true;try{await backend.rpc('admin_delete_collection',{p_id:v});notify('حُذفت المجموعة.');await loadCatalogue();}catch(e){failed(e,'تعذّر حذف المجموعة. أعد المحاولة.');}finally{busy=false;}}}
+ if(a==='collection-delete'){const x=state.catalogue.data?.collections.find(y=>y.id===v);if(x&&!busy&&await confirmAction('حذف المجموعة «'+x.name+'»؟','تختفي من تطبيق المسوّقة. المنتجات نفسها لا تتأثر.','حذف المجموعة','danger',{busy:'جارٍ الحذف…',failure:'تعذّر حذف المجموعة. أعد المحاولة.',run:holding(()=>backend.rpc('admin_delete_collection',{p_id:v}))})){notify('حُذفت المجموعة.');await loadCatalogue();}}
  if(a==='col-up'){const li=b.closest('.col-item');if(li?.previousElementSibling){li.parentElement.insertBefore(li,li.previousElementSibling);dirty=true;}}
  if(a==='col-down'){const li=b.closest('.col-item');if(li?.nextElementSibling){li.parentElement.insertBefore(li.nextElementSibling,li);dirty=true;}}
  if(a==='col-remove'){b.closest('.col-item')?.remove();dirty=true;}
