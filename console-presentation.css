@@ -212,6 +212,13 @@ html[data-nc-style] .button.secondary:hover:not(:disabled) {
   background: var(--nc-tint);
   color: var(--nc-accent);
 }
+/* The chosen filter of a row of buttons looks chosen, everywhere and in every theme (console-ui.js puts this look on the
+   pill that slides between them). */
+html[data-nc-style] .segmented > .button.selected {
+  background: var(--nc-tint);
+  color: var(--nc-accent);
+  border-color: var(--nc-accent);
+}
 html[data-nc-style] .button.icon-button {
   color: var(--nc-muted);
 }

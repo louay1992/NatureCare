@@ -65,6 +65,18 @@ withConsole(async open=>{
   assert.equal(await over(),0,'a product runs over the next column at '+width);
   await c.context.close();
  }
+ // The chosen filter of a row of buttons is seen, not only heard, in the light and the dark look.
+ for(const look of ['modern','dark']){
+  const c=await open({viewport:{width:1440,height:900}}),p=c.page;Object.assign(c.mode.answers,{admin_captain_payment_requests:LISTS['captain-requests'].data});
+  for(const route of ['captain-requests','staff','followups']){
+   await p.evaluate(([to,style])=>{document.documentElement.dataset.ncStyle=style;location.hash=to;},[route,look]);await c.settle();
+   const row=p.locator('#page .segmented').first();await row.waitFor();
+   const [chosen,other]=await row.evaluate(el=>{const paint=e=>{const s=getComputedStyle(e);return s.backgroundColor+' '+s.borderTopColor;};
+    return [paint(el.querySelector(':scope>.tab-indicator')||el.querySelector(':scope>.selected')),paint([...el.children].find(b=>b.matches('.button:not(.selected)')))];});
+   assert.notEqual(chosen,other,'the chosen filter of '+route+' looks like the others ('+look+')');
+  }
+  await c.context.close();
+ }
  // «الأعمدة» still opens the columns of the list, and the focus comes back to it.
  let c=await open({viewport:{width:1440,height:900}}),p=c.page;c.mode.answers.stock_transfer_page=LISTS.transfers.data;
  await p.goto(p.url().replace(/#.*/,'#transfers'));await p.locator('#page tbody tr').first().waitFor();await c.settle();
