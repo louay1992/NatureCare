@@ -62,7 +62,8 @@ import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_RO
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
-import {arabicError,arabicFailure,arabicFetch,missingFunction,rawText,createMessages,createDialogs,createLeaveGuard,withBusy} from './console-feedback.js';
+import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,rawText,createMessages,createDialogs,createLeaveGuard,withBusy} from './console-feedback.js';
+import {createAccessWatch} from './console-access.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {exchangeDesk} from './console-exchanges.js';
 import {orderReturnDialog} from './console-order-returns.js';
@@ -75,8 +76,10 @@ const RAIL_KEY='naturecare-console-sidebar';
 const adminAiOrigin=document.querySelector('meta[name="naturecare-admin-ai-origin"]')?.content;
 const adminAiEnabled=DELIVERY_CONFIG.adminAi===true||adminAiOrigin===location.origin;
 const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.sessionNamespace+'-console-auth':'naturecare-console-auth';
+// While the account cannot be checked the strip says so and every request waits for a fresh check (recheckAccess below).
+const access=createAccessWatch({recheck:()=>recheckAccess(),changed(known,back){setOnline(known);if(back&&state.user&&state.error&&!busy)void refresh();}});
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey},
- global:{fetch:arabicFetch(limitedFetch((...a)=>fetch(...a)))}});
+ global:{fetch:access.gate(arabicFetch(limitedFetch((...a)=>fetch(...a))))}});
 const authGate=new DeliverySession(consoleSessionKey);
 const backend=new ConsoleBackend(client);
 // Messages, questions and the leave question of the whole console (console-feedback.js). Every section is given `feedback`
@@ -223,7 +226,7 @@ function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{re
 // sheetOpens counts only openSheet calls: closeSheet's exit uses it to tell a sheet opened during its 200ms wait from
 // the other moves that bump modalGeneration (a record stepping back, a confirm).
 let sheetOpens=0;
-let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
+let generation=0,modalGeneration=0,accessTimer,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
 const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route,{},{motion:'fade'});}});let sheetDepth=0,sheetStack=[],clickInSheet=false,returnKey=null,listScroll=0,currentRecord=null;
@@ -434,6 +437,7 @@ function resetSessionReads(){
 }
 function clean(){
  messages.clear();
+ access.reset();
  live.stop();
  disposeTables?.();disposeTables=null;disposeRail?.();disposeRail=null;applyPreferences({});
  otpWindow.reset();
@@ -451,40 +455,58 @@ function clean(){
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console">${bloom()}<span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحباً بعودتك</span><h2>دخول الإدارة</h2><p>استخدم حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
-async function readBrokerAccess(snapshot){
- const profile=await backend.rpc('telecom_access').catch(()=>null);
+async function readBrokerAccess(snapshot,ask=call=>call.catch(()=>null)){
+ const profile=await ask(backend.rpc('telecom_access'));
  if(snapshot!==generation||authGate.blocked||profile?.active!==true||!profile.provider_id)return false;
  const grants=JSON.stringify([profile.provider_id,profile.allow_payments===true,profile.allow_phone===true]);
  if(state.user&&state.brokerGrants!==grants)throw Error('تغيّرت صلاحيات الوسيط. سجّل الدخول مجدداً.');
  state.brokerGrants=grants;state.partnerOnly=true;state.adsOnly=false;state.isOwner=false;state.routes=[];
  return true;
 }
+// Before a write and every minute. It throws when the server refuses the account, and also when no answer came (noAnswer): only
+// a refusal ends the session, and until the server answers nothing else is sent (console-access.js).
 async function verifyAccess(){
  const snapshot=generation;
+ try{
+  const allowed=await readAccess(snapshot);
+  if(allowed)access.heard();
+  return allowed;
+ }catch(error){if(snapshot===generation&&noAnswer(error))access.lost();throw error;}
+}
+async function readAccess(snapshot){
+ // A session that could not be renewed would ask as a stranger and be refused as one.
+ const signed=await client.auth.getSession();if(signed.error)throw signed.error;
+ if(!signed.data?.session)throw Error('انتهت جلسة الدخول. سجّل الدخول من جديد.');
+ // A part of the check that got no answer is undefined: it decides nothing, and only what the others say by themselves counts.
+ let unheard=null;const ask=call=>call.catch(error=>{if(!noAnswer(error))return null;unheard??=error;return undefined;});
  if(state.brokerGrants){
-  if(await readBrokerAccess(snapshot))return true;
+  if(await readBrokerAccess(snapshot,ask))return true;
   if(snapshot!==generation||authGate.blocked)return false;
+  if(unheard)throw unheard;
   throw Error('تعذّر تأكيد وصول وسيط الاتصالات. سجّل الدخول مجدداً.');
  }
- const [subscription,access]=await Promise.all([backend.rpc('subscription_access').catch(error=>({failed:error})),backend.rpc('my_access').catch(()=>null)]);
+ const [subscription,access]=await Promise.all([backend.rpc('subscription_access').catch(error=>({failed:error})),ask(backend.rpc('my_access'))]);
  if(snapshot!==generation||authGate.blocked)return false;
  // What this browser kept of the large lists is a full administrator's: any other answer erases it.
  if(access&&access.role!=='full')void backend.kept.erase();
  if(rawText(subscription?.failed)==='TELECOM_SCOPE'){
-  if(await readBrokerAccess(snapshot))return true;
+  if(await readBrokerAccess(snapshot,ask))return true;
   if(snapshot!==generation||authGate.blocked)return false;
+  if(unheard)throw unheard;
   throw Error('تعذّر تأكيد وصول وسيط الاتصالات. تحقّق من التفعيل أو تواصل مع المالك.');
  }
  if(subscription?.failed||!access||access.role==='none'){
   // An ads funding agency's representative is not a NatureCare administrator: the server answers its own space only.
-  const partner=await backend.rpc('ads_partner_access').catch(()=>null);
+  const partner=await ask(backend.rpc('ads_partner_access'));
   if(snapshot!==generation||authGate.blocked)return false;
+  if(unheard&&partner===undefined&&state.partnerOnly)throw unheard;
   if(partner?.partner){
    if(state.user&&!state.partnerOnly)throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
    state.partnerOnly=true;state.adsOnly=false;state.isOwner=false;state.routes=[];return true;
   }
-  if(await readBrokerAccess(snapshot))return true;
+  if(await readBrokerAccess(snapshot,ask))return true;
   if(snapshot!==generation||authGate.blocked)return false;
+  if(unheard&&!state.user)throw unheard;
   if(subscription?.failed)throw subscription.failed;
  }
  if(state.partnerOnly)throw Error('تغيّرت صلاحيات الحساب. سجّل الدخول مجدداً لتظهر صلاحياتك الحالية.');
@@ -495,11 +517,12 @@ async function verifyAccess(){
  let adsOnly=!scoped&&access?.role==='staff'&&Array.isArray(access.perms)&&access.perms.some(p=>p==='ads_operations'||p==='ads_finance');
  if(access?.role!=='full'&&!scoped&&!adsOnly&&(location.hash==='#ad-funding'||state.adsOnly)){
   // The subscription owner can manage policy through this route even when they aren't a company administrator.
-  const ads=await backend.rpc('ads_admin_workspace').catch(()=>null);
+  const ads=await ask(backend.rpc('ads_admin_workspace'));
   if(snapshot!==generation||authGate.blocked)return false;
+  if(unheard&&ads===undefined&&(state.adsOnly||!state.user))throw unheard;
   adsOnly=ads?.can_settings===true;
  }
- if(access?.role!=='full'&&!scoped&&!adsOnly)throw Error('هذا الحساب غير مخوّل بالدخول إلى لوحة الإدارة.');
+ if(access?.role!=='full'&&!scoped&&!adsOnly)throw unheard&&access===undefined?unheard:Error('هذا الحساب غير مخوّل بالدخول إلى لوحة الإدارة.');
  const grants=JSON.stringify([...sections]);
  if(state.user&&(scoped||state.scoped)&&grants!==state.grants){
   clean();void boot();return false;
@@ -512,8 +535,10 @@ async function verifyAccess(){
  if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>{clean();loginView('انتهت مدة الوصول. اتصل بالإنترنت وسجّل الدخول بعد التجديد.');},Math.min(remaining,2147483647));}
  return true;
 }
+// The login page stands there only because nobody answered: the console opens by itself once somebody does (recheckAccess).
+let unopened=false;
 async function boot(){
- const snapshot=++generation;
+ const snapshot=++generation;unopened=false;
  resetSessionReads();
  try{
    if(authGate.blocked){authGate.clearSession();void backend.kept.erase();return loginView();}
@@ -546,7 +571,7 @@ async function boot(){
    }
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
    state.route=routeFromHash(location.hash||('#'+preferredRoute(preferenceKey,state.routes||ROUTES)));if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
- }catch(e){if(snapshot===generation){clean();loginView(arabicError(e,'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.'));}}
+ }catch(e){if(snapshot===generation){clean();loginView(arabicError(e,'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.'));if(noAnswer(e)){unopened=true;access.lost();}}}
 }
 function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>backend.kept.erase(),lock:()=>{clean();loginView();},reload:()=>location.reload()});}
@@ -3752,15 +3777,26 @@ window.addEventListener('popstate',async e=>{
 });
 
 window.addEventListener('beforeunload',e=>{if(leaveGuard.dirty()||busy||goalsAdmin?.dirty||downloadStudio?.dirty){e.preventDefault();e.returnValue='';}});
+// The account asked again: true when it may go on. No answer keeps the console, the open window and what was typed, under the
+// strip (verifyAccess told console-access.js); anything else the server says closes the console as it is read.
 async function recheckAccess(){
- if(!state.user||checking)return;
- checking=true;
- try{await verifyAccess();}
- catch(e){clean();loginView(arabicError(e,'تعذر التحقق من الجلسة.'));}
- finally{checking=false;}
+ if(!state.user){
+  if(!unopened)return true;
+  try{await backend.rpc('my_access');}catch(e){if(noAnswer(e)){access.lost();return false;}}
+  access.heard();if(unopened&&![...root.querySelectorAll('#login-form input')].some(x=>x.value))void boot();
+  return false;
+ }
+ try{return await verifyAccess();}
+ catch(e){
+  if(noAnswer(e)&&!authGate.blocked)return false;
+  clean();loginView(arabicError(e,'تعذر التحقق من الجلسة.'));return false;
+ }
 }
-window.addEventListener('focus',recheckAccess);
-setInterval(()=>{if(!document.hidden&&!busy)void recheckAccess();},60000);
+window.addEventListener('focus',()=>void access.again());
+// The browser itself says the line is cut: the next request waits for a fresh check, however short the cut was.
+window.addEventListener('offline',()=>{if(state.user)access.lost();});
+window.addEventListener('online',()=>void access.back());
+setInterval(()=>{if(!document.hidden&&!busy)void access.again();},60000);
 watchTabs();watchRailTips();watchDropZones();watchViewport();
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 matchMedia('(max-width:760px)').addEventListener('change',()=>render());

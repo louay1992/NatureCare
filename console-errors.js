@@ -37,6 +37,16 @@ function kindOf(error){
  if(/failed to fetch|fetch failed|networkerror|load failed|failed to send a request/i.test(text)||error?.name==='AuthRetryableFetchError')return 'lost';
  return '';
 }
+// Nobody answered: the connection, the gateway, or a database that could not work at that moment.
+const SILENT=['offline','lost','late','unavailable','slow','many'],SILENT_TITLES=[UNKNOWN,...SILENT.flatMap(k=>WORDS[k])].map(w=>w[0]);
+/**
+ * True when the server gave no answer to the question, so that nothing can be concluded from the failure. Any other failure,
+ * an unknown one included, is an answer: for the account check that is a refusal.
+ */
+export function noAnswer(error){
+ const said=String(error?.message??'');
+ return SILENT.includes(kindOf(error))||/^(08|25|40|5[3-8]|XX)[0-9A-Z]{3}$/.test(String(error?.code||''))||SILENT_TITLES.some(title=>said.startsWith(title+': '));
+}
 /**
  * One sentence in Arabic for any failure. The server's own Arabic passes as it is; a known failure (connection, time
  * limit, gateway, session, permission, too many requests) is named; anything else gives the caller's `fallback`.
@@ -82,6 +92,12 @@ export function writes(url,init={}){
  return typeof body?.p_action==='string'||CHANGES.has(name)||VERB.test(name)&&!LOOKS.test(name);
 }
 
+/** The failure of a request that was not sent at all, in the shape the database client reads. */
+export function unsent(input,init){
+ const url=String(input?.url??input),[title,advice]=words('offline',writes(url,init)),rows=url.includes('/rest/v1/'),out=new TypeError(rows?advice:title+': '+advice);
+ if(rows)out.name=title;
+ return out;
+}
 /**
  * The fetch given to the Supabase client. It changes only the words of a failed request to the database or the files; the
  * client decides as before, because the code, the status, the headers and the errors it retries on or stops at are kept.

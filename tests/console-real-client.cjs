@@ -14,7 +14,10 @@ const BOOT={commerce_admin_data:{categories:[],provinces:[{id:'p1',name:'دمش�
  admin_marketer_programme:{club_schema:1,claims:[],tiers:[],campaigns:[],collections:[],voucher_schema:1,voucher_metrics:{},vouchers:[]}};
 const types={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.ttf':'font/ttf'};
 
-/** run(open): open({viewport}) → {context, page, mode, faults, settle}. mode.fail(route) answers every request instead, except the account check while mode.access is true. */
+/**
+ * run(open): open({viewport}) → {context, page, mode, faults, settle}. mode.fail(route) answers every request instead, except the
+ * account check while mode.access is true. mode.answers[name] is another answer of one function, mode.reply(route) the usual one, and mode.sent names what left the page.
+ */
 async function withConsole(run){
  const root=path.resolve('dist');
  const server=http.createServer(async(req,res)=>{
@@ -30,7 +33,7 @@ async function withConsole(run){
   browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
   await run(async({viewport={width:1440,height:900}}={})=>{
    const phone=viewport.width<=760,context=await browser.newContext({serviceWorkers:'block',viewport,isMobile:phone,hasTouch:phone,reducedMotion:'reduce'});
-   const mode={fail:null,access:true};let flying=0;
+   const reply=route=>{const name=route.request().url().split('/rpc/')[1]||'';return mode.answers[name]??ACCESS[name]??BOOT[name]??[];},mode={fail:null,access:true,answers:{},sent:[],reply};let flying=0;
    await context.addInitScript(()=>{
     // The machine that runs the test may have no network at all: the page is told it is online, so the server is what fails.
     Object.defineProperty(Navigator.prototype,'onLine',{configurable:true,get:()=>true});
@@ -41,11 +44,11 @@ async function withConsole(run){
     const url=new URL(route.request().url());
     if(url.origin===origin&&!url.pathname.startsWith('/api/'))return route.continue();
     if(url.origin!==origin&&!/\.supabase\.co$/.test(url.hostname))return route.abort();
-    const name=url.pathname.split('/rpc/')[1]||'';flying++;
+    const name=url.pathname.split('/rpc/')[1]||'';flying++;mode.sent.push(name||url.pathname);
     try{
-     if(mode.access&&ACCESS[name])return await route.fulfill(json(200,ACCESS[name]));
+     if(mode.access&&ACCESS[name])return await route.fulfill(json(200,reply(route)));
      if(mode.fail)return await mode.fail(route);
-     return await route.fulfill(json(200,BOOT[name]??[]));
+     return await route.fulfill(json(200,reply(route)));
     }catch{}finally{flying--;}
    });
    const page=await context.newPage(),faults=[];page.on('pageerror',e=>faults.push(e.message));
