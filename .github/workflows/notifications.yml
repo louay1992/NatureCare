@@ -106,6 +106,7 @@ jobs:
               node tests/console-failures-browser.cjs
               node tests/console-leave-browser.cjs
               node tests/console-connection-browser.cjs
+              node tests/console-digits-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

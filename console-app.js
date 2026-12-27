@@ -37,7 +37,7 @@ import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request a
 import {manageAppLogos} from './console-branding.js';
 import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
-import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
+import {watchTabs,watchRailTips,watchDropZones,watchDigits,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
@@ -3797,7 +3797,7 @@ window.addEventListener('focus',()=>void access.again());
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
 setInterval(()=>{if(!document.hidden&&!busy)void access.again();},60000);
-watchTabs();watchRailTips();watchDropZones();watchViewport();
+watchTabs();watchRailTips();watchDropZones();watchDigits();watchViewport();
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 matchMedia('(max-width:760px)').addEventListener('change',()=>render());
 client.auth.onAuthStateChange((event,session)=>{

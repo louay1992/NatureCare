@@ -1,5 +1,6 @@
 import {roles,practice} from './console-practice.js';
 import {escapeHTML as E} from './console-model.js';
+import {watchDigits} from './console-ui.js';
 const screen=document.getElementById('screen'),message=document.getElementById('message');
 const key='nc-training-session',pendingKey='nc-training-order';
 let challenge='',expires=0,resendAt=0,timer,busy=false,session=sessionStorage.getItem(key)||'';
@@ -61,4 +62,5 @@ screen.addEventListener('click',e=>{
   if(task==='view')await view();
  });
 });
+watchDigits();
 if(session)void run(view);else login();
