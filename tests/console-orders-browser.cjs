@@ -63,7 +63,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_user_directory')return answer({role:'marketer',total:2,offset:0,limit:10,rows:[{id:uuid(30),name:'ميرا',phone:'0900000201',status:'approved',team:'فريق الشام',team_code:'SHAM2026'},{id:MEM2,name:'رنا',phone:'0900000202',status:'approved',team:'فريق حلب',team_code:'HALAB2026',supervisor:'ريم'}],counts:{}});
   if(name==='admin_order_change_marketer'){Object.assign(orders[0],{marketer:'رنا',member_id:MEM2});Object.assign(details,{marketer:'رنا',member_id:MEM2});return answer(null);}
   if(name==='cancel_order'){const o=orders.find(x=>x.id===args.p_order);o.status='cancelled';o.cancelled_by='admin';if(o.id==='o1')Object.assign(details,{status:'cancelled',cancelled_by:'admin'});return answer(null);}
-  if(name==='admin_order_export')return answer({total:3,truncated:false,orders:orders.map((o,i)=>({...o,warehouse:'مستودع المزة',...window.appointments?{postponed:window.appointments[i]??null}:{}})),items:[{order_no:101,product:'زيت',qty:3,unit_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_profit:5,cost:20,manager_share:1,deputy_share:0}]});
+  if(name==='admin_order_export')return answer({total:3,truncated:false,orders:orders.map((o,i)=>({...o,warehouse:'مستودع المزة',...window.appointments?{postponed:window.appointments[i]??null}:{}})),items:[{order_no:101,product:'زيت',qty:3,unit_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_profit:5,cost:window.costHidden?null:20,manager_share:1,deputy_share:0}]});
   if(name==='commerce_admin_quote_direct_order')return answer({revision:'rev-direct',items:args.p_items});
   if(name==='commerce_admin_quote_order')return answer({revision:'rev-member',items:args.p_items});
   if(name==='commerce_admin_submit_direct_order'||name==='commerce_admin_submit_order')return answer(uuid(777));
@@ -277,6 +277,16 @@ window.supabase={createClient:()=>({
   const next=new ExcelJS.Workbook();await next.xlsx.readFile(later);const sheet2=next.getWorksheet('الطلبات'),last=heads(sheet2).length;
   assert.deepEqual(heads(sheet2),[...heads(sheet1),'موعد التأجيل','تأكيد الموعد']);
   assert.deepEqual([2,3].map(row=>[last-1,last].map(at=>sheet2.getCell(row,at).value||'')),[['2026-12-28 14:00 – 17:00','مقترح'],['','']]);
+  // An account that may not read the cost gets the same file without its column.
+  await page.evaluate(()=>{window.costHidden=true;});
+  await openPopover('more');
+  const [plain]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:/تصدير Excel/}).click()]);
+  const costless=path.join(tmp,'costless.xlsx');await plain.saveAs(costless);
+  const third=new ExcelJS.Workbook();await third.xlsx.readFile(costless);
+  const [all,shown]=[next,third].map(b=>b.getWorksheet('البنود'));
+  assert.deepEqual([heads(all).at(-1),all.getCell(2,heads(all).length).value],['التكلفة',20]);
+  assert.deepEqual([heads(shown),shown.getRow(2).values.slice(1)],[heads(all).slice(0,-1),all.getRow(2).values.slice(1,-1)]);
+  await page.evaluate(()=>{window.costHidden=false;});
   await openPopover('status');
   await page.locator('.order-facets [data-value="all"]').click();
   await page.keyboard.press('Escape');

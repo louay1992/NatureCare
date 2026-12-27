@@ -116,6 +116,39 @@ test('the profits are folded, open again for whoever opened them, and are not th
  assert.equal(await sheet.locator('.order-shares').count(),0);
 });
 
+test('an account that may not read the cost sees the shares without it: no line, no column and no zero in its place',async t=>{
+ // The answers of the server for an account with the cost and for one without it: the same fields, the three figures null.
+ const change=sees=>{
+  const hide=o=>sees?o:{...o,...'company_amount' in o?{company_amount:null}:{},...'company_net' in o?{company_net:null}:{},...'cost' in o?{cost:null}:{}};
+  Object.assign(server.order(160),hide({company_amount:231}),{marketer_profit:29});
+  // A direct order has no marketer, so without the company's amount there is nothing to say of it.
+  Object.assign(server.order(159),hide({company_amount:260}),{marketer_profit:null,marketer:null,order_source:'operations'});
+  const item=(id,name,qty,cost)=>hide({id,product_id:id,name,qty,unit_price:60,line_total:60*qty,admin_price:50,supervisor_share:5,marketer_price:55,marketer_profit:5,cost,manager_share:1,deputy_share:.5});
+  window.replies={admin_order_details:({p_order})=>({...server.orders.find(o=>o.id===p_order),items:[item('i1','زيت',3,20),item('i2','ورد',1,null)],price_requests:[],events:[],ledger:[],can:{},
+   can_view_profit_balances:false,profits:[{role:'marketer',name:'ميرا',profit:29}],
+   breakdown:hide({items_total:260,delivery_fee:5,total:265,product_value:210,cost:80,supervisor:21,marketer:29,manager:4,deputy:2,company_net:124})})};
+ };
+ for(const size of [DESK,PHONE])for(const sees of [true,false]){
+  const page=await orders(t,change,{size,arg:sees}),row=n=>page.locator(`[data-row-order="${uuid(n)}"]`).first(),at=(size===DESK?'desk':'phone')+(sees?', with the cost':', without it');
+  if(size===DESK){
+   const head=await page.locator('.orders-table thead th').allInnerTexts(),cell=n=>row(n).locator('.order-amounts-cell').innerText().then(tidy);
+   assert.ok(head.includes(sees?'الشركة والربح':'ربح المسوّقة')&&head.every(tidy),at+': '+head);
+   assert.deepEqual([await cell(160),await cell(159)],sees?['الشركة 231 ل.س ربح المسوّقة 29 ل.س','الشركة 260 ل.س']:['29 ل.س','—'],at);
+  }else assert.deepEqual([await row(160).locator('.order-card-amounts').allInnerTexts(),await row(159).locator('.order-card-amounts').allInnerTexts()].map(all=>all.map(tidy)),
+   sees?[['الشركة 231 ل.س ربح المسوّقة 29 ل.س'],['الشركة 260 ل.س']]:[['ربح المسوّقة 29 ل.س'],[]],at);
+  await show(page,160);await still(page);
+  const shares=page.locator('#sheet .order-shares');await shares.locator('summary').click();await shares.locator('.breakdown').waitFor();
+  const text=await said(shares),heads=await shares.locator('.order-lines').last().locator('th').allInnerTexts();
+  for(const words of ['التكلفة','صافي الشركة من المنتجات','المبلغ الإجمالي للشركة'])assert.equal(text.includes(words),sees,at+': '+words);
+  for(const words of ['قيمة المنتجات بسعر الإدارة 210 ل.س','حصة المشرفة الإجمالية 21 ل.س','ربح المسوّقة 29 ل.س','حصة مديرة المبيعات 4 ل.س','حصة نائبة المديرة 2 ل.س'])assert.ok(text.includes(words),at+': '+words+' in '+text);
+  assert.ok(!/(^|\s)0 ل\.س|null|NaN|undefined/.test(text),at+': '+text);
+  // Each row of the table has a cell under every heading; a product without a recorded cost says «—» only to who reads costs.
+  assert.deepEqual(await shares.locator('.order-lines').last().locator('tbody tr').evaluateAll(all=>all.map(r=>r.cells.length)),[heads.length,heads.length],at);
+  assert.deepEqual([heads.includes('التكلفة'),text.includes('—')],[sees,sees],at);
+  assert.equal(await page.locator('#sheet').evaluate(s=>s.scrollWidth-s.clientWidth),0,at+': nothing sticks out');
+ }
+});
+
 test('on a phone the other actions open behind one button, each with its question, and what cannot be undone stands last',async t=>{
  const page=await orders(t,()=>Object.assign(server.order(160),{status:'in_delivery'}),{size:PHONE}),sheet=page.locator('#sheet'),more=page.locator('#order-more');
  await show(page,160);await still(page);

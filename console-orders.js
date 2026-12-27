@@ -197,7 +197,9 @@ const late=o=>o.stale&&!(o.postponed&&!appointmentMissed(o.postponed));
 const orderDate=o=>`<time class="order-date" datetime="${E(o.created_at||'')}">${dateTime(o.created_at).replace(/^(.+)(، )(.+)$/,'<span>$1</span><span>$2</span><span>$3</span>')}</time>`;
 const orderParty=o=>`${o.marketer||o.buyer_name?`<b class="clip">${E(o.marketer||o.buyer_name)}</b>`:''}${o.team?`<small class="clip">${o.team_no?`<bdi dir="ltr">#${E(o.team_no)}</bdi> · `:''}${E(o.team)}</small>`:''}`;
 const moneyOrDash=value=>value==null?'—':M(value);
-const orderAmounts=o=>`<small>الشركة <b>${moneyOrDash(o.company_amount)}</b></small>${o.marketer_profit!=null?`<small>ربح المسوّقة <b>${M(o.marketer_profit)}</b></small>`:''}`;
+// What the company and the marketer get of an order. The company's part, the cost and the net are null for an account that may not
+// read them (naturecare_private.console_sees_cost): then nothing is said of them, and the column is the marketer's profit alone.
+const orderAmounts=o=>[['الشركة',o.company_amount],['ربح المسوّقة',o.marketer_profit]].filter(([,v])=>v!=null).map(([k,v])=>`<small>${k} <b>${M(v)}</b></small>`).join('');
 export function orderRow(o,hold){
  return `<tr class="order-row s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-row-order="${E(o.id)}">
   <td><button type="button" class="record-link" data-action="order" data-value="${E(o.id)}" title="${E(date(o.created_at))}"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${orderDate(o)}</button></td>
@@ -206,7 +208,7 @@ export function orderRow(o,hold){
   <td>${o.captain?`<b class="clip">${E(o.captain)}</b><small>${contact(o.captain_phone,'الكابتن '+o.captain,{tab:false})}</small>`:'<span class="flag stale">بانتظار كابتن</span>'}</td>
   <td class="order-party-cell">${orderParty(o)||`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
   <td><b class="amount" title="${E('منها توصيل '+M(o.delivery_fee||0))}">${M(o.total)}</b></td>
-  <td class="order-amounts-cell">${orderAmounts(o)}</td>
+  <td class="order-amounts-cell">${o.company_amount!=null?orderAmounts(o):`<small><b>${moneyOrDash(o.marketer_profit)}</b></small>`}</td>
   <td class="status-cell">${statusCell(o,hold)}</td>
   <td class="notes-cell">${notesCell(o)}</td></tr>`;
 }
@@ -223,7 +225,7 @@ export function orderCards(rows,held=new Map()){
    <span class="record-card-meta">${E([o.area,o.province].filter(Boolean).join('، ')||'—')} · ${o.captain?E(o.captain):'بانتظار كابتن'}</span>
    <span class="order-card-party">${orderParty(o)}</span>
    <span class="record-card-foot"><b class="amount">${M(o.total)}</b>${orderDate(o)}${flags.length?`<span class="record-card-flags">${flags.join('')}</span>`:''}</span>
-   <span class="order-card-amounts">${orderAmounts(o)}</span>
+   ${orderAmounts(o)&&`<span class="order-card-amounts">${orderAmounts(o)}</span>`}
   </button>`;}).join('')}</div>`;
 }
 const inline=(key,label,options,value,cls='')=>`<label class="filter-control${cls}"><span class="sr-only">${E(label)}</span><select data-order-filter="${key}" aria-label="${E(label)}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
@@ -276,7 +278,7 @@ export function ordersPage(s){
  else if(!res.rows.length)body=noRows({filtered:!!(active.length||chosen.size),clear:clearButton('order-filters-reset'),title:'لا طلبات بعد',text:'تظهر الطلبات هنا عند إنشائها.',icon:'package'});
  else{
   const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';
-  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th class="order-products-cell">المنتجات</th><th>الكابتن</th><th class="order-party-cell">الفريق · المسوّقة</th><th>المبلغ</th><th class="order-amounts-cell">الشركة والربح</th><th>الحالة</th><th class="notes-cell">الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
+  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th class="order-products-cell">المنتجات</th><th>الكابتن</th><th class="order-party-cell">الفريق · المسوّقة</th><th>المبلغ</th><th class="order-amounts-cell">${res.rows.some(o=>o.company_amount!=null)?'الشركة والربح':'ربح المسوّقة'}</th><th>الحالة</th><th class="notes-cell">الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
    ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ لكل النتائج <b class="amount">${st.loading||st.pageError||res.amount==null||!Number.isFinite(Number(res.amount))?'—':M(res.amount)}</b>`,
     pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }
@@ -353,11 +355,11 @@ function firstCard(o,d,full,items,opening,unread){
 }
 /** Who earns what from the order, folded: it opens again for the person who opened it. Only what the server gave this account. */
 function orderShares(full,ledger){
- const b=full.breakdown;
- const lines=`<div class="table-scroll"><table class="order-lines"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر القطعة</th><th>الإجمالي</th><th>سعر المنتج</th><th>حصة المشرفة الإجمالية</th><th>ربح المسوّقة</th><th>حصة المديرة</th><th>حصة نائبة المديرة</th><th>التكلفة</th></tr></thead><tbody>${full.items.map(i=>`<tr${i.offer&&i.offer.role!=='basket'?' class="offer-line"':''}><td><b>${E(i.name)}</b>${lineOffer(i)}</td><td>${N(i.qty)}${Number(i.returned_qty)?`<small>مرتجع ${N(i.returned_qty)} · باقٍ ${N(i.remaining_qty)}</small>`:''}</td><td>${M(i.unit_price)}${struck(i.offer?.regular_unit_price,i.unit_price)}</td><td><b>${M(i.line_total)}</b></td><td>${i.admin_price!=null?M(i.admin_price):'—'}${i.admin_price!=null?struck(i.offer?.regular_admin_price,i.admin_price):''}</td><td>${i.supervisor_share!=null?M(i.supervisor_share):'—'}${teamDeputyNote(i)}</td><td>${i.marketer_profit!=null?M(i.marketer_profit):'—'}</td><td>${i.manager_share!=null?M(i.manager_share):'—'}</td><td>${i.deputy_share!=null?M(i.deputy_share):'—'}</td><td>${i.cost!=null?M(i.cost):'—'}</td></tr>`).join('')}</tbody></table></div>`;
+ const b=full.breakdown,costed=b.cost!=null;
+ const lines=`<div class="table-scroll"><table class="order-lines"><thead><tr><th>المنتج</th><th>الكمية</th><th>سعر القطعة</th><th>الإجمالي</th><th>سعر المنتج</th><th>حصة المشرفة الإجمالية</th><th>ربح المسوّقة</th><th>حصة المديرة</th><th>حصة نائبة المديرة</th>${costed?'<th>التكلفة</th>':''}</tr></thead><tbody>${full.items.map(i=>`<tr${i.offer&&i.offer.role!=='basket'?' class="offer-line"':''}><td><b>${E(i.name)}</b>${lineOffer(i)}</td><td>${N(i.qty)}${Number(i.returned_qty)?`<small>مرتجع ${N(i.returned_qty)} · باقٍ ${N(i.remaining_qty)}</small>`:''}</td><td>${M(i.unit_price)}${struck(i.offer?.regular_unit_price,i.unit_price)}</td><td><b>${M(i.line_total)}</b></td><td>${i.admin_price!=null?M(i.admin_price):'—'}${i.admin_price!=null?struck(i.offer?.regular_admin_price,i.admin_price):''}</td><td>${i.supervisor_share!=null?M(i.supervisor_share):'—'}${teamDeputyNote(i)}</td><td>${i.marketer_profit!=null?M(i.marketer_profit):'—'}</td><td>${i.manager_share!=null?M(i.manager_share):'—'}</td><td>${i.deputy_share!=null?M(i.deputy_share):'—'}</td>${costed?`<td>${i.cost!=null?M(i.cost):'—'}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
  return `<details class="detail-block order-shares"${sharesOpen()?' open':''}><summary><h3>الأرباح والحصص</h3>${icon('caret-down')}</summary><div class="order-shares-body">${orderProfits(full)}<section class="detail-block"><h3>المنتجات والأسعار والنسب</h3>${lines}
   ${full.company_amount!=null?`<div class="line-item order-company-amount"><span>المبلغ الإجمالي للشركة <small>بدون توصيل وربح المسوّقة</small></span><b>${M(full.company_amount)}</b></div>`:''}
-  <div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة الإجمالية',b.supervisor]].concat(Number(b.team_deputy)?[['حصة نائبة المشرفة',b.team_deputy],['صافي المشرفة',b.supervisor_net]]:[]).concat([['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة نائبة المديرة',b.deputy],['صافي الشركة من المنتجات',b.company_net]]).concat(b.offer_discount?[['خصم عرض الإدارة (تتحمله الشركة)',b.offer_discount]]:[]).map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v||0)}</b></div>`).join('')}</div></section>${ledger}</div></details>`;
+  <div class="breakdown">${[['قيمة المنتجات بسعر الإدارة',b.product_value],['التكلفة',b.cost],['حصة المشرفة الإجمالية',b.supervisor]].concat(Number(b.team_deputy)?[['حصة نائبة المشرفة',b.team_deputy],['صافي المشرفة',b.supervisor_net]]:[]).concat([['ربح المسوّقة',b.marketer],['حصة مديرة المبيعات',b.manager],['حصة نائبة المديرة',b.deputy],['صافي الشركة من المنتجات',b.company_net]]).concat(b.offer_discount?[['خصم عرض الإدارة (تتحمله الشركة)',b.offer_discount]]:[]).filter(([,v])=>v!=null).map(([k,v])=>`<div><span>${E(k)}</span><b>${M(v)}</b></div>`).join('')}</div></section>${ledger}</div></details>`;
 }
 // unread: the details were asked for and did not come. Nothing then says that it is still being read, or that there is nothing.
 export function orderSections(o,d,x,opening=false,unread=false){
@@ -404,7 +406,9 @@ const ORDER_COLUMNS=[['رقم الطلب',10],['تاريخ الإنشاء',20],[
  ['قيمة المنتجات',14],['أجرة التوصيل',12],['المبلغ المطلوب',14],['ملاحظة الطلب',30],['ملاحظة الكابتن',30],['المصدر',14],['تاريخ التسليم',20],['مكرر مع الطلبات',18],['زبون دائم وموثوق',16]];
 // The team deputy's share of a line is part of the supervision fixed when the order was created: shown beside it, never added.
 function teamDeputyNote(i){return Number(i.team_deputy_share)?`<small class="line-split">نائبة المشرفة ${E(i.team_deputy||'')} ${N(i.team_deputy_rate)}%: ${M(i.team_deputy_share)} · صافي المشرفة ${M(i.supervisor_net_share)}</small>`:'';}
-const ITEM_COLUMNS=[['رقم الطلب',10],['المنتج',28],['الكمية',10],['سعر القطعة',14],['الإجمالي',14],['سعر المنتج',14],['حصة المشرفة الإجمالية للقطعة',18],['نائبة المشرفة',20],['نسبة النائبة %',12],['حصة نائبة المشرفة للقطعة',18],['صافي المشرفة للقطعة',16],['ربح المسوّقة',14],['حصة المديرة',14],['حصة نائبة المديرة',16],['التكلفة',12]];
+const ITEM_COLUMNS=[['رقم الطلب',10],['المنتج',28],['الكمية',10],['سعر القطعة',14],['الإجمالي',14],['سعر المنتج',14],['حصة المشرفة الإجمالية للقطعة',18],['نائبة المشرفة',20],['نسبة النائبة %',12],['حصة نائبة المشرفة للقطعة',18],['صافي المشرفة للقطعة',16],['ربح المسوّقة',14],['حصة المديرة',14],['حصة نائبة المديرة',16]];
+// The cost of a piece, the last column: only once the server gives one (an account that may not read it gets none).
+const COST_COLUMN=['التكلفة',12];
 function styled(book,name,columns){
  const sheet=book.addWorksheet(name,{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
  sheet.columns=columns.map(([header,width])=>({header,width}));
@@ -420,9 +424,9 @@ export async function buildOrdersFile(Excel,data,filters,d,leaders){
  for(const o of data.orders)orders.addRow([Number(o.order_no),sheetStamp(o.created_at),(STATUS_META[statusKey(o)]||[o.status])[0],CANCELLED_BY[o.cancelled_by]||'',o.customer_name,o.customer_phone||'',o.customer_address||'',o.province||'',o.area||'',
   o.captain||'',o.captain_phone||'',o.warehouse||'',o.team_no?Number(o.team_no):'',o.team||'',o.team_code||'',o.marketer||'',o.marketer_phone||'',(o.products||[]).map(p=>`${p.name} × ${p.qty}`).join('، '),Number(o.items_count||0),
   Number(o.items_total||0),Number(o.delivery_fee||0),Number(o.total||0),o.note||'',o.captain_note||'',o.order_source==='marketer_app'?'تطبيق المسوّقة':o.order_source==='personal_wallet'?'طلب شخصي من الرصيد':o.order_source==='captain_sale'?'بيع خاص للكابتن':'مباشر',sheetStamp(o.delivered_at),repeats(o).map(x=>'#'+x.order_no).join('، '),o.trusted_customer===true?'نعم':'',...dated?postponedCells(o.postponed):[]]);
- const items=styled(book,'البنود',ITEM_COLUMNS);
+ const costed=data.items.some(i=>i.cost!=null),items=styled(book,'البنود',costed?[...ITEM_COLUMNS,COST_COLUMN]:ITEM_COLUMNS);
  const n=v=>v==null?'':Number(v);
- for(const i of data.items)items.addRow([Number(i.order_no),i.product,Number(i.qty),n(i.unit_price),n(i.line_total),n(i.admin_price),n(i.supervisor_share),i.team_deputy||'',Number(i.team_deputy_share)?n(i.team_deputy_rate):'',n(i.team_deputy_share),n(i.supervisor_net_share),n(i.marketer_profit),n(i.manager_share),n(i.deputy_share),n(i.cost)]);
+ for(const i of data.items)items.addRow([Number(i.order_no),i.product,Number(i.qty),n(i.unit_price),n(i.line_total),n(i.admin_price),n(i.supervisor_share),i.team_deputy||'',Number(i.team_deputy_share)?n(i.team_deputy_rate):'',n(i.team_deputy_share),n(i.supervisor_net_share),n(i.marketer_profit),n(i.manager_share),n(i.deputy_share),...costed?[n(i.cost)]:[]]);
  const about=styled(book,'الفلاتر',[['البند',24],['القيمة',60]]);
  about.addRow(['وقت التصدير',sheetStamp(new Date())]);about.addRow(['عدد الطلبات المطابقة',Number(data.total)]);about.addRow(['عدد الطلبات في الملف',data.orders.length]);
  if(data.truncated)about.addRow(['ملاحظة','الملف يحوي أحدث '+counted(data.orders.length,'طلب','',{after:true})+' فقط؛ يلزم تضييق الفلاتر لتصدير الباقي.']);
