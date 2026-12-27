@@ -66,7 +66,9 @@ withConsole(async open=>{
   if(desk){
    await go('orders');await seen('#page details:has([data-action=orders-export])>summary').click();await seen('#page [data-action=orders-export]').click();await page.waitForTimeout(200);
    await seen('#page [data-action=order-new]').click();await page.locator('#toast .nc-message',{hasText:'تجري عملية أخرى'}).waitFor({timeout:3000}).catch(()=>assert.fail(name+'a press during another operation says so'));
-   assert.equal(await sheet.evaluate(d=>d.open),false);letGo();await settle();await seen('#page [data-action=order-new]').click();await sheet.locator('#order-create').waitFor();
+   assert.equal(await sheet.evaluate(d=>d.open),false);letGo();await settle();
+   // The file is written by a worker, in its own time.
+   await page.locator('#toast .nc-message',{hasText:'صُدّر'}).waitFor();await seen('#page [data-action=order-new]').click();await sheet.locator('#order-create').waitFor();
   }
   assert.deepEqual(faults,[]);await context.close();
  }
