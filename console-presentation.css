@@ -176,6 +176,10 @@ html[data-nc-style] :focus-visible {
   outline-offset: 3px;
   scroll-margin-block: 86px;
 }
+/* A window holds the focus only while its buttons are switched off: it is not a control, so it has no ring of its own. */
+html[data-nc-style] dialog:focus-visible {
+  outline: none;
+}
 html[data-nc-style] :is(input, textarea, select) {
   accent-color: var(--nc-primary);
 }

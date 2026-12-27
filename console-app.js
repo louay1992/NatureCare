@@ -1049,6 +1049,13 @@ function setOrderFilters(next,{debounce=false}={}){
  const o=state.orders;o.filters={...o.filters,...next};o.offset=0;rememberOrderFilters(o.filters,preferenceKey);clearTimeout(ordersTimer);
  if(debounce)ordersTimer=setTimeout(()=>void loadOrders(),350);else void loadOrders();
 }
+// What clears a filter goes away with it: the focus moves to the chip that took its place, and after the last one to the
+// button of the filters.
+function clearChip(pressed,next){
+ const chips=()=>[...document.querySelectorAll('#page .filter-chips [data-action=order-filter-clear]')],at=chips().indexOf(pressed);
+ setOrderFilters(next);
+ const left=chips();(left[at]||left.at(-1)||document.querySelector('#page [data-popover=filters]>summary'))?.focus({preventScroll:true});
+}
 const STATUS_ROUTES={all:[],waiting:['waiting'],pricing:['pricing'],followup:['followup']};
 function findOrder(id){return state.orders.result?.rows?.find(x=>x.id===id)||state.data.orders.find(x=>x.id===id)||(state.orders.details?.id===id?state.orders.details:null);}
 function download(bytes,name){const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);}
@@ -3744,8 +3751,8 @@ document.addEventListener('click',async e=>{
  if(a==='order-sort')setOrderFilters({sort:v});
  if(a==='order-stale')setOrderFilters({stale:!state.orders.filters.stale});
  if(a==='order-view'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
- if(a==='order-filter-clear'){const blank=blankOrderFilters();setOrderFilters(v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
- if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
+ if(a==='order-filter-clear'){const blank=blankOrderFilters();clearChip(b,v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
+ if(a==='order-filters-reset')clearChip(b,{...blankOrderFilters(),sort:state.orders.filters.sort});
  // From the toolbar's menu: the menu closes, and the focus returns to it when the desk does.
  if(a==='exchanges-menu'){b.closest('details').querySelector('summary').focus();closePopovers();}
  if((a==='exchanges'||a==='exchanges-menu')&&canRead('orders')&&!busy){

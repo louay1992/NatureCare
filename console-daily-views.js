@@ -122,6 +122,7 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon,leaveGuar
   const btn=document.createElement('button'),finance=route==='finance';
   btn.type='button';btn.className='button secondary nc-scope-filter';
   const field=finance?'due':'withoutTeam';
+  btn.dataset.scopeFilter=field;
   btn.setAttribute('aria-pressed',String(filters[field]));
   btn.textContent=finance?'مبالغ مستحقة فقط':'مسوّقات بلا فريق';
   btn.onclick=()=>apply(route,{...filters,[field]:!filters[field]});

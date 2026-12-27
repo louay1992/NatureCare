@@ -252,7 +252,7 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
   settle?.(null);
   const asked=fields.map(f=>({...f,id:f.id||'ask-'+f.name,problemId:f.problemId||(f.id||'ask-'+f.name)+'-problem'}));
   return new Promise(resolve=>{
-   dialog.innerHTML=`<form class="confirm-body" method="dialog" novalidate><span class="round-icon ${tone==='danger'?'red':'amber'}">${icon(sign)}</span><h2 id="confirm-title">${E(title)}</h2>${description?`<p>${E(description)}</p>`:''}${asked.map(field).join('')}<div id="confirm-problem" class="form-error" role="alert"></div><div class="button-row">${button(back,'confirm-no')}${button(label,'confirm-yes','',tone==='danger'?'danger':'primary')}</div></form>`;
+   dialog.innerHTML=`<form class="confirm-body" method="dialog" novalidate><span class="round-icon ${tone==='danger'?'red':'amber'}">${icon(sign)}</span><h2 id="confirm-title">${E(title)}</h2>${description?`<p id="confirm-text">${E(description)}</p>`:''}${asked.map(field).join('')}<div id="confirm-problem" class="form-error" role="alert"></div><div class="button-row">${button(back,'confirm-no')}${button(label,'confirm-yes','',tone==='danger'?'danger':'primary')}</div></form>`;
    const form=dialog.querySelector('form'),yes=form.querySelector('[data-action="confirm-yes"]'),no=form.querySelector('[data-action="confirm-no"]'),said=form.querySelector('#confirm-problem');
    const at=f=>form.querySelector('#'+CSS.escape(f.id)),controls=()=>asked.map(at);
    const read=f=>{const el=at(f);if(f.type==='check')return el.checked;const text=el.value.trim();return f.type!=='number'?text:text===''?null:Number(latinDigits(text).replace(/[\s,]/g,'')||NaN);};
@@ -284,6 +284,7 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
    yes.addEventListener('click',submit);no.addEventListener('click',()=>{if(!working)done(null);});
    settle=done;
    dialog.addEventListener('cancel',cancel);dialog.addEventListener('close',closed);dialog.addEventListener('keydown',keys);
+   description?dialog.setAttribute('aria-describedby','confirm-text'):dialog.removeAttribute('aria-describedby');
    dialog.showModal();form.querySelector('textarea,input:not([type=checkbox])')?.focus();
   });
  }

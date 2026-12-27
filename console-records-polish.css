@@ -205,6 +205,9 @@
     border-color: var(--nc-accent);
     box-shadow: 0 0 0 3px var(--nc-tint);
   }
+  /* The rounded field above shows the focus: a square ring inside it would be a second one. Transparent, not none, so that
+     forced colours still draw it. */
+  html[data-nc-style] :is(#main .page-search,#command .command-input) input:focus-visible { outline-color: transparent; }
   html[data-nc-style] #main .page-search > .icon,
   html[data-nc-style] #command .command-input > .icon { color: var(--nc-muted); flex-shrink: 0; }
   html[data-nc-style] #main :is(.filter-control select,.creq-filter select,.popover > summary) {

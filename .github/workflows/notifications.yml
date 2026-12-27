@@ -132,6 +132,7 @@ jobs:
               node tests/console-messages-browser.cjs
               node tests/express-browser.cjs
               node tests/console-quick-way-browser.cjs
+              node tests/console-kept-focus-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs
