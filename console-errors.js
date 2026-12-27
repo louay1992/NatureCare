@@ -14,6 +14,7 @@ const WORDS={
  session:[['انتهت جلسة الدخول','يلزم تحديث الصفحة وتسجيل الدخول من جديد.']],
  permission:[['لا يملك حسابك صلاحية هذه العملية','يمكن طلبها من مالك النظام.']],
  many:[['طلبات كثيرة في وقت قصير','انتظر دقيقة ثم أعد المحاولة.']],
+ taken:[['هذه القيمة مسجّلة من قبل','يلزم تغيير الاسم أو الرمز ثم الحفظ من جديد.']],
 };
 const words=(kind,write)=>WORDS[kind][write?1:0]||WORDS[kind][0];
 const sentence=(kind,write)=>words(kind,write).join(': ');
@@ -30,6 +31,7 @@ function kindOf(error){
  const code=String(error?.code||''),text=rawText(error),status=Number(error?.status||error?.context?.status||0);
  if(code==='57014'||/statement timeout/i.test(text))return 'slow';
  if(code==='42501'||/permission denied|row-level security/i.test(text))return 'permission';
+ if(code==='23505')return 'taken';
  if(/^PGRST30[0-3]$/.test(code)||status===401||/\bjwt\b|invalid api key|refresh token/i.test(text))return 'session';
  if(status===429||/rate limit|too many requests/i.test(text))return 'many';
  if(/^PGRST00[0-3]$/.test(code)||PAGE.test(text)||status===408||[502,503,504].includes(status)||status>=520)return 'unavailable';

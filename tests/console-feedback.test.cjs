@@ -31,7 +31,8 @@ test('the translator names the known failures, keeps the server’s Arabic and g
  for(const error of [{code:'PGRST301',message:'JWT expired'},{code:'PGRST303',message:'JWT expired'},{status:401,message:'Invalid API key'}])assert.match(reads(arabicError(error)),/انتهت جلسة الدخول/);
  for(const error of [{code:'42501',message:'permission denied for table orders'},{message:'new row violates row-level security policy'}])assert.match(reads(arabicError(error)),/صلاحية/);
  assert.match(reads(arabicError({status:429,message:'Too Many Requests'})),/انتظر دقيقة/);
- for(const error of [new TypeError("Cannot read properties of undefined (reading 'id')"),{code:'23505',message:'duplicate key value violates unique constraint'},'boom',null,undefined])
+ assert.match(reads(arabicError({code:'23505',message:'duplicate key value violates unique constraint'},'تعذّر حفظ العرض.')),/مسجّلة من قبل/);
+ for(const error of [new TypeError("Cannot read properties of undefined (reading 'id')"),'boom',null,undefined])
   assert.equal(arabicError(error,'تعذّر حفظ العرض.'),'تعذّر حفظ العرض.');
  reads(arabicError(null));
 });
@@ -78,7 +79,7 @@ test('what the console and the client decide on is as it was: codes, statuses, r
  let r=await say(()=>json(400,{code:'P0001',message:'السعر أقل من الكلفة',details:null,hint:null}),one);
  assert.deepEqual([r.error.code,r.error.message,r.status],['P0001','السعر أقل من الكلفة',400]);
  r=await say(()=>json(409,{code:'23505',message:'duplicate key value violates unique constraint "x"',details:'Key',hint:null}),one);
- assert.deepEqual([r.error.code,r.error.message,r.error.details],['23505','duplicate key value violates unique constraint "x"','Key']);
+ assert.deepEqual([r.error.code,r.error.details,rawText(r.error)],['23505','Key','duplicate key value violates unique constraint "x"']);assert.match(r.error.message,/مسجّلة من قبل/);
  r=await say(()=>json(404,{code:'PGRST202',message:'Could not find the function public.x',details:null,hint:null}),one);
  assert.equal(r.error.code,'PGRST202');assert.match(r.error.message,/Could not find/);
  r=await say(()=>json(403,{code:'42501',message:'TELECOM_SCOPE'}),one);assert.equal(r.error.message,'TELECOM_SCOPE');
