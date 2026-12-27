@@ -4,14 +4,13 @@
 //   pill sits behind the chosen one and slides to the next (200 ms ease-in-out, from its current frame on rapid taps);
 //   the label and icon take the brand colour at once, which reads on the track and on the pill alike, so nothing flashes
 //   while the pill travels. RTL: the first tab is on the right and the pill moves leftwards to the later ones.
-// - SectionTabs: the secondary sections of «مكافآتي» as a quieter underline row (equal widths, one bar sliding under the
-//   chosen label in 180 ms), so the two levels never compete. On a narrow phone or with larger text, when the longest
-//   label no longer fits its fifth, the row becomes a right-to-left rail at the labels' own widths (never an ellipsis).
+// - SectionTabs: give the five rewards labels the room they need, splitting a phrase only at its spaces.
+//   At large font sizes a right-to-left rail keeps the chosen label in view.
 // Both place their indicator at once on the first layout (no slide on mount) and snap with reduced motion (read live).
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import Animated, { cubicBezier, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { LiveBrandMark } from "../BrandLogo";
+import { NatureCareFlower } from "@naturecare/ui";
 import type { LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { useFeedback } from "../../design/Feedback";
@@ -21,6 +20,7 @@ import { space, touch } from "../../design/tokens";
 import { RtlRail } from "../storefront/RtlRail";
 import { railEnds } from "../storefront/railReveal";
 import { PLUS_MOTION } from "./motion";
+import { rewardSectionLayout } from "./rewardSectionLayout";
 
 const PAD = space.xs;
 
@@ -73,7 +73,14 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
               <Animated.View style={{ flexDirection: stacked ? "column" : "row-reverse", alignItems: "center", justifyContent: "center", gap: stacked ? space.xs : 6, maxWidth: "100%",
                 opacity: pressed && !active ? 0.7 : 1, transform: [{ scale: pressed && !reduced ? 0.97 : 1 }],
                 transitionProperty: "transform", transitionDuration: PLUS_MOTION.press, transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1) }}>
-                {item.flower&&<View style={{marginTop:-19,width:49,height:49,borderRadius:25,backgroundColor:c.heroFrom,alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:"#fff9dc",boxShadow:"0 4px 10px rgba(22,76,50,0.16)"}}><LiveBrandMark size={36} animated={false}/></View>}
+                {item.flower && (
+                  <View style={{ marginTop: -19, width: 49, height: 49, borderRadius: 25, backgroundColor: c.heroFrom,
+                    alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: c.heroAccent,
+                    boxShadow: "0 4px 10px rgba(22,76,50,0.16)" }}>
+                    {/* The tinted lotus always uses the flower paths, even when the app logo is the shopping bag. */}
+                    <NatureCareFlower size={34} color={c.heroAccent} testID="plus-assistant-flower" />
+                  </View>
+                )}
                 {Icon && <Icon size={dock?22:19} color={ink} strokeWidth={active ? 2.1 : 1.7} aria-hidden />}
                 <Txt kind="small" numberOfLines={fourTabs || multiline ? undefined : 1} maxFontSizeMultiplier={fourTabs || multiline ? 1.6 : 1.15}
                   style={[{ flexShrink: 1, fontFamily: active ? "ArabicBold" : "Arabic", fontSize: size, lineHeight: Math.round(size * 1.6), color: ink },
@@ -87,97 +94,55 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   );
 }
 
-// The section labels' horizontal padding, and the room the «جديدة» dot takes beside a label.
-const SECTION_PAD = 6;
 const DOT_ROOM = 11;
-// Labels follow the system's larger text up to 1.6× (the owner's test range), never clipped with an ellipsis: when the
-// longest no longer fits a fifth of the row, the row becomes a rail at the labels' own widths.
 const SECTION_MAX_SCALE = 1.6;
+const splitWords = (text: string) => text.replace(/\s+/g, "\n");
 
 type SectionProps<K extends string> = { items: readonly TabItem<K>[]; value: K; onChange: (key: K) => void; label: string };
 
 export function SectionTabs<K extends string>(props: SectionProps<K>) {
-  const { items } = props;
-  const size = Math.min(14, Math.round(13 * useTextScale()));
+  const size = Math.round(13 * useTextScale());
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
-  // Each label's own width in its widest state (bold), measured off screen; until then the face's estimate (an Arabic
-  // letter of this face is about 0.55 of the font size wide).
-  const [natural, setNatural] = useState<Partial<Record<K, number>>>({});
-  const labelWidth = (item: TabItem<K>) =>
-    (natural[item.key] ?? Math.ceil(0.55 * item.label.length * size * Math.min(fontScale, SECTION_MAX_SCALE))) + (item.dot ? DOT_ROOM : 0);
-  const need = Math.max(...items.map((item) => labelWidth(item) + 2 * SECTION_PAD));
-  const segment = width > 0 ? width / items.length : 0;
-  const rail = segment > 0 && need > segment;
+  const [measured, setMeasured] = useState<Record<string, number>>({});
+  // Reserve the wider of the two weights, including after a font or appearance change. Measuring
+  // «خطوتكِ الأقرب» twice lets the row wrap at the word boundary without breaking «استبدالاتي».
+  const captions = new Set(props.items.flatMap(({ label }) => [label, splitWords(label)]));
+  const textWidth = (text: string) => {
+    const longest = Math.max(...text.split("\n").map((line) => line.length));
+    return measured[text] ?? Math.ceil(0.55 * longest * size * Math.min(fontScale, SECTION_MAX_SCALE));
+  };
+  const labels = props.items.map(({ label, dot }) => {
+    const extra = 2 * space.xs + (dot ? DOT_ROOM : 0);
+    return { full: textWidth(label) + extra, compact: textWidth(splitWords(label)) + extra };
+  });
+  const layout = rewardSectionLayout(width, labels, touch);
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      {/* The measuring copy: invisible, outside the layout and hidden from screen readers. */}
       <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={{ position: "absolute", left: 0, top: 0, opacity: 0, alignItems: "flex-start" }}>
-        {items.map((item) => (
-          <Txt key={item.key} kind="small" numberOfLines={1} maxFontSizeMultiplier={SECTION_MAX_SCALE}
-            onLayout={(e) => { const w = Math.ceil(e.nativeEvent.layout.width); setNatural((prev) => (prev[item.key] === w ? prev : { ...prev, [item.key]: w })); }}
-            style={{ fontFamily: "ArabicBold", fontSize: size, lineHeight: Math.round(size * 1.6) }}>{item.label}</Txt>
+        style={{ position: "absolute", right: 0, top: 0, left: 0, minHeight: touch, opacity: 0 }}>
+        {Array.from(captions, (text) => (
+          <View key={text} style={{ position: "absolute", top: 0, right: 0, alignItems: "flex-start" }}
+            onLayout={(e) => {
+              const w = Math.ceil(e.nativeEvent.layout.width);
+              if (w > 0) setMeasured((prev) => prev[text] === w ? prev : { ...prev, [text]: w });
+            }}>
+            {["Arabic", "ArabicBold"].map((fontFamily) => (
+              <Txt key={fontFamily} kind="small" maxFontSizeMultiplier={SECTION_MAX_SCALE}
+                style={{ fontFamily, fontSize: size, lineHeight: Math.ceil(size * 1.6) }}>{text}</Txt>
+            ))}
+          </View>
         ))}
       </View>
-      {width > 0 && (rail ? <RailSections {...props} size={size} widths={items.map((item) => labelWidth(item) + 2 * space.md)} /> : <EqualSections {...props} size={size} segment={segment} />)}
+      {width > 0 && <RailSections {...props} size={size} {...layout} />}
     </View>
   );
 }
 
-function SectionLabel({ item, active, size }: { item: TabItem<string>; active: boolean; size: number }) {
-  const c = usePalette();
-  return (
-    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4, maxWidth: "100%" }}>
-      <Txt kind="small" numberOfLines={1} maxFontSizeMultiplier={SECTION_MAX_SCALE}
-        style={{ flexShrink: 1, textAlign: "center", fontFamily: active ? "ArabicBold" : "Arabic", fontSize: size, lineHeight: Math.round(size * 1.6),
-          color: active ? c.brand : c.inkSoft }}>{item.label}</Txt>
-      {item.dot && <View accessible={false} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.gold }} />}
-    </View>
-  );
-}
-
-/** Equal fifths, one bar sliding under the chosen label (180 ms ease-in-out; at once with reduced motion). */
-function EqualSections<K extends string>({ items, value, onChange, label, size, segment }: SectionProps<K> & { size: number; segment: number }) {
-  const c = usePalette();
-  const tick = useFeedback();
-  const reduced = useReducedMotionSetting();
-  const x = useSharedValue(0);
-  const placed = useRef(false);
-  const index = items.findIndex((item) => item.key === value);
-  const bar = Math.max(24, segment - space.xl);
-  useEffect(() => {
-    if (index < 0) { placed.current = false; return; }
-    const to = -index * segment;
-    if (!placed.current || reduced) { placed.current = true; x.set(to); return; }
-    x.set(withTiming(to, { duration: PLUS_MOTION.section, easing: EASE_IN_OUT, reduceMotion: ReduceMotion.System }));
-  }, [index, segment, reduced, x]);
-  const underline = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
-  return (
-    <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: "row-reverse", borderBottomWidth: 1, borderBottomColor: c.line }}>
-      {index >= 0 && <Animated.View pointerEvents="none" style={[{ position: "absolute", bottom: -1, height: 3, borderRadius: 2,
-        right: (segment - bar) / 2, width: bar, backgroundColor: c.brand }, underline]} />}
-      {items.map((item) => {
-        const active = item.key === value;
-        return (
-          <Pressable key={item.key} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityHint={item.hint}
-            accessibilityState={{ selected: active }} aria-selected={active}
-            onPress={() => { if (!active) { tick(); onChange(item.key); } }}
-            style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: touch, justifyContent: "center", alignItems: "center", paddingHorizontal: 2,
-              opacity: pressed && !active ? 0.65 : 1 })}>
-            <SectionLabel item={item} active={active} size={size} />
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-/** Labels at their own widths in a right-to-left rail (the first section on the right, the far edge fading while more
- * follow), the chosen one kept in view; the bar follows its place and width, in the same 180 ms. Every tab reserves
- * its label's bold width (measured by SectionTabs), so choosing one never shifts its neighbours, and the frames are
- * counted from the rail's right-hand start (railEnds), which no later content change can make stale. */
-function RailSections<K extends string>({ items, value, onChange, label, size, widths }: SectionProps<K> & { size: number; widths: number[] }) {
+// One sliding marker for both layouts. The start-relative positions stay valid when the content grows.
+function RailSections<K extends string>({ items, value, onChange, label, size, widths, rail, wrap }:
+  SectionProps<K> & { size: number } & ReturnType<typeof rewardSectionLayout>) {
+  const corners = useCorners();
   const c = usePalette();
   const tick = useFeedback();
   const reduced = useReducedMotionSetting();
@@ -197,23 +162,39 @@ function RailSections<K extends string>({ items, value, onChange, label, size, w
     w.set(withTiming(bar, timing));
   }, [end, width, reduced, x, w]);
   const underline = useAnimatedStyle(() => ({ width: w.get(), transform: [{ translateX: x.get() }] }));
+  const controls = (
+    <>
+      {items.map((item, i) => {
+        const active = item.key === value;
+        return (
+          <Pressable key={item.key} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityHint={item.hint}
+            accessibilityState={{ selected: active }} aria-selected={active}
+            onPress={() => { if (!active) { tick(); onChange(item.key); } }}
+            style={({ pressed }) => ({
+              width: widths[i], flexShrink: 0, minHeight: touch, paddingVertical: space.xs,
+              justifyContent: "center", alignItems: "center", flexDirection: "row-reverse", gap: space.xs,
+              borderRadius: corners.sm, backgroundColor: active ? c.brandSoft : pressed ? c.surfaceAlt : undefined,
+            })}>
+            <Txt kind="small" maxFontSizeMultiplier={SECTION_MAX_SCALE}
+              style={{ textAlign: "center", fontFamily: active ? "ArabicBold" : "Arabic", fontSize: size,
+                lineHeight: Math.ceil(size * 1.6), color: active ? c.brand : c.inkSoft }}>
+              {wrap ? splitWords(item.label) : item.label}
+            </Txt>
+            {item.dot && <View accessible={false} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.goldInk }} />}
+          </Pressable>
+        );
+      })}
+      {target && <Animated.View pointerEvents="none" style={[{ position: "absolute", right: 0, bottom: 0,
+        height: 3, borderRadius: 2, backgroundColor: c.brand }, underline]} />}
+    </>
+  );
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={{ borderBottomWidth: 1, borderBottomColor: c.line }}>
-      <RtlRail fade={c.ivory} reveal={target} contentContainerStyle={{ position: "relative" }}>
-        {target && <Animated.View pointerEvents="none" style={[{ position: "absolute", right: 0, bottom: 0, height: 3, borderRadius: 2, backgroundColor: c.brand }, underline]} />}
-        {items.map((item, i) => {
-          const active = item.key === value;
-          return (
-            <Pressable key={item.key} accessibilityRole="tab" accessibilityLabel={item.label} accessibilityHint={item.hint}
-              accessibilityState={{ selected: active }} aria-selected={active}
-              onPress={() => { if (!active) { tick(); onChange(item.key); } }}
-              style={({ pressed }) => ({ width: widths[i], minHeight: touch, justifyContent: "center", alignItems: "center", paddingHorizontal: space.md,
-                opacity: pressed && !active ? 0.65 : 1 })}>
-              <SectionLabel item={item} active={active} size={size} />
-            </Pressable>
-          );
-        })}
-      </RtlRail>
+      {rail ? (
+        <RtlRail reveal={target} contentContainerStyle={{ position: "relative" }}>{controls}</RtlRail>
+      ) : (
+        <View style={{ direction: "ltr", flexDirection: "row-reverse" }}>{controls}</View>
+      )}
     </View>
   );
 }

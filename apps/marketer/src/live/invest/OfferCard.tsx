@@ -4,7 +4,7 @@ import Animated from "react-native-reanimated";
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { Txt } from "../../design/kit";
 import { useReducedMotionSetting } from "../../design/motion";
-import { usePalette, useTextScale } from "../../design/Theme";
+import { usePalette, useTextScale, useThemeName } from "../../design/Theme";
 import { font, space } from "../../design/tokens";
 import { GalleryPicture } from "../gallery/GalleryParts";
 import { safeUrl } from "../parts";
@@ -19,25 +19,28 @@ export function OfferCard({ title, subtitle, image, standing, inner, first, seco
 }) {
   const gradient = "offer" + useId().replace(/\W/g, "");
   const color = usePalette();
+  const natural = useThemeName() === "nature";
+  const base = natural ? "#003728" : color.heroFrom;
+  const ring = natural ? "#f4dea133" : color.heroAccent + "33";
   const scale = useTextScale() * useWindowDimensions().fontScale;
   const reduced = useReducedMotionSetting();
   const closed = standing.tone === "warning" || standing.tone === "soft";
   const picture = Math.round(Math.min(130, inner * 0.39));
   const stacked = inner < Math.max(220, Math.max(first[1].length, second[1].length) * 23) * scale;
   return <View style={s.card}>
-    <View style={s.banner}>
+    <View style={[s.banner, { backgroundColor: base, borderColor: ring }]}>
       <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
         <Svg width="100%" height="100%" viewBox="0 0 320 135" preserveAspectRatio="none" accessible={false}>
           <Defs>
             <RadialGradient id={gradient} cx="18%" cy="63%" r="77%">
-              <Stop offset="0" stopColor="#557863" />
-              <Stop offset="0.54" stopColor="#0a4637" />
-              <Stop offset="1" stopColor="#003728" />
+              <Stop offset="0" stopColor={natural ? "#557863" : color.heroTo} />
+              <Stop offset="0.54" stopColor={natural ? "#0a4637" : color.heroFrom} />
+              <Stop offset="1" stopColor={base} />
             </RadialGradient>
           </Defs>
           <Rect width={320} height={135} fill={`url(#${gradient})`} />
-          <Circle cx={53} cy={62} r={88} stroke="#f4dea133" fill="none" />
-          <Circle cx={88} cy={115} r={88} stroke="#f4dea133" fill="none" />
+          <Circle cx={53} cy={62} r={88} stroke={ring} fill="none" />
+          <Circle cx={88} cy={115} r={88} stroke={ring} fill="none" />
         </Svg>
       </View>
       <View style={s.copy}>
@@ -45,7 +48,7 @@ export function OfferCard({ title, subtitle, image, standing, inner, first, seco
           <Txt kind="caption" tone={closed ? "soft" : "gold"} style={s.bold}>{standing.text}</Txt>
         </View>
         <Txt tone="onHero" style={s.name}>{title}</Txt>
-        {!!subtitle && <Txt kind="caption" style={s.subtitle}>{subtitle}</Txt>}
+        {!!subtitle && <Txt kind="caption" style={{ color: color.heroMuted }}>{subtitle}</Txt>}
       </View>
       <Animated.View style={reduced ? undefined : seal}>
         <GalleryPicture uri={safeUrl(image) ? image : null} inner={picture} tile="transparent" faded={closed}
@@ -73,12 +76,11 @@ const seal = {
 } as const;
 const s = StyleSheet.create({
   card: { alignSelf: "stretch", gap: 10 },
-  banner: { ...rtl, alignItems: "center", borderRadius: 16, minHeight: 135, borderWidth: 1, borderColor: "#c9ab6833", overflow: "hidden", backgroundColor: "#003728" },
+  banner: { ...rtl, alignItems: "center", borderRadius: 16, minHeight: 135, borderWidth: 1, overflow: "hidden" },
   copy: { flex: 1, gap: 5, paddingRight: 15, paddingVertical: 13, paddingLeft: 5, minWidth: 0 },
   badge: { alignSelf: "flex-end", borderRadius: 12, paddingVertical: 3, paddingHorizontal: space.sm, maxWidth: "100%" },
   bold: { fontFamily: font.bold },
   name: { fontSize: 17, lineHeight: 26, fontFamily: font.bold },
-  subtitle: { color: "#c4e0d1" },
   figures: { gap: space.md, paddingHorizontal: 6 },
   figure: { flex: 1, minWidth: 0 },
 });
