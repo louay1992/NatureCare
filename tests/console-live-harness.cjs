@@ -49,9 +49,12 @@ window.supabase={createClient:()=>({
  removeChannel:async room=>{window.rooms[room.topic]=(window.rooms[room.topic]||[]).filter(r=>r!==room);},removeAllChannels:async()=>{window.rooms={};},
  rpc:(name,args)=>{
   window.calls.push([name,args]);
+  // A server that is behind the console: window.missing=['admin_orders_undo'].
+  const failed=(code,message)=>Promise.resolve({data:null,error:{code,message}});
+  if(window.missing?.includes(name))return failed('PGRST202','Could not find the function public.'+name+' in the schema cache');
   // A test's own answer, set before the page starts: window.replies={admin_search:args=>({…})}. A promise holds it back, and
-  // one that is rejected is a call that failed.
-  if(window.replies?.[name])return Promise.resolve(window.replies[name](args)).then(answer,error=>({data:null,error:{code:'P0001',message:error.message}}));
+  // one that is rejected is a call that failed, with the code of its error if it has one.
+  if(window.replies?.[name])return Promise.resolve(window.replies[name](args)).then(answer,error=>({data:null,error:{code:error.code||'P0001',message:error.message}}));
   if(name==='my_access')return answer(window.access||{role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:P,name:'دمشق',active:true}],areas:[{id:A,name:'المزة',province_id:P,captain_id:C1,delivery_fee:5,active:true}],audit:[],teams:[],memberships:[],media:[],settings:{}});
@@ -70,6 +73,39 @@ window.supabase={createClient:()=>({
     breakdown:{items_total:260,delivery_fee:5,total:o.total,product_value:210,cost:80,supervisor:21,marketer:29,manager:4,deputy:0,company_net:125},events:[],price_requests:[],ledger:[],can:{edit:true,cancel:true,reassign:true,change_marketer:true}});}
   if(name==='set_order_note'){S.orders.find(x=>x.id===args.p_order).note=args.p_note;setTimeout(()=>window.signal('orders','order',args.p_order),0);return answer(null);}
   if(name==='edit_order')return answer(null);
+  // Several orders at once and their «تراجع», as 20261231035000_order_batches.sql and the two after it answer.
+  if(['admin_order_captains','admin_orders_assign','admin_orders_undo'].includes(name)){
+   if(window.access&&window.access.role!=='full'&&!window.access.perms.includes('console:orders:write'))return failed('PT403','غير مسموح');
+   const done=rows=>rows.filter(r=>r.state==='done').length,refused=rows=>rows.filter(r=>r.state==='refused').length;
+   if(name==='admin_order_captains')return answer({orders:(args.p_orders||[]).length,without_products:0,products:[],
+    captains:[[C1,'سامي','0944000001'],[C2,'نور','0944000002']].map(([id,name,phone])=>({id,name,phone,warehouse_id:W1,warehouse:'مستودع المزة',open:3,late:0,oldest_order:null,oldest_no:null,oldest_at:null,area_orders:0,with_him:0,stock:'unknown',missing:[]}))});
+   const steps=S.steps||(S.steps={}),known=steps[args.p_request];
+   if(name==='admin_orders_undo'){
+    if(!known)return failed('PT404','الإجراء غير موجود أو نفّذه حساب آخر');
+    if(Date.now()>known.until)return failed('PT409','انتهت مهلة التراجع (5 دقائق)');
+    known.undone=known.undone||known.before.map(b=>{
+     const o=S.orders.find(x=>x.id===b.id),same=JSON.stringify([o.status,o.captain_id])===b.after;if(same)Object.assign(o,b.was);
+     return {order_id:o.id,order_no:o.order_no,state:same?'done':'refused',reason:same?null:'تغيّر الطلب بعد هذا الإجراء؛ لا يمكن التراجع عنه',captain_id:o.captain_id,captain:o.captain,status:o.status};});
+    return answer({request:args.p_request,action:'undo',undone:'assign',done:done(known.undone),refused:refused(known.undone),results:known.undone});
+   }
+   const sent=JSON.stringify([args.p_items,args.p_reason||null]);
+   if(!args.p_request)return failed('PT400','معرف العملية مطلوب');
+   if(!args.p_items?.length)return failed('PT400','لم يُحدَّد أي طلب');
+   if(args.p_items.length>50)return failed('PT400','الحد 50 طلبًا في المرة الواحدة');
+   if(known)return known.sent===sent?answer(known.answer):failed('PT409','معرف العملية استُخدم لبيانات مختلفة');
+   const before=[],results=args.p_items.map(({order_id,captain_id})=>{
+    const o=S.orders.find(x=>x.id===order_id),to=captain_id||C1;
+    const row=(state,reason=null,needs_reason=false)=>({order_id,order_no:o?.order_no??null,state,reason,captain_id:o?.captain_id??null,captain:o?.captain??null,status:o?.status??null,undo:state==='done',undo_reason:null,needs_reason});
+    if(!o)return row('refused','الطلب غير موجود');
+    if(['delivered','cancelled','returned'].includes(o.status))return row('refused','لا يمكن إسناد هذا الطلب');
+    if(o.captain_id===to)return row('already');
+    if(o.captain_id&&!args.p_reason)return row('refused','الطلب مع الكابتن '+o.captain+'؛ يلزم سبب لنقله',true);
+    const was={status:o.status,captain_id:o.captain_id,captain:o.captain,captain_phone:o.captain_phone};
+    Object.assign(o,{status:'assigned',captain_id:to,captain:to===C1?'سامي':'نور',captain_phone:'0944000001'});
+    before.unshift({id:o.id,was,after:JSON.stringify([o.status,o.captain_id])});return row('done');});
+   const until=Date.now()+3e5,reply={request:args.p_request,action:'assign',done:done(results),already:results.filter(r=>r.state==='already').length,refused:refused(results),undo_until:before.length?new Date(until).toISOString():null,results};
+   steps[args.p_request]={sent,answer:reply,before,until};return answer(reply);
+  }
   if(name==='admin_followups'){const now=S.followups.filter(f=>args.p_filter!=='overdue');return answer({rows:now,counts:{today:0,tomorrow:0,later:0,overdue:0,postponed:S.followups.length,unconfirmed:0}});}
   if(name==='admin_decisions'){const of=s=>S.decisions.filter(d=>d.status===s);return answer({rows:of(args.p_status),counts:{open:of('open').length,answered:of('answered').length,closed:of('closed').length}});}
   if(name==='admin_captain_payment_request'){const r=S.requests.find(x=>x.id===args.p_id);return answer({...r,captain_balance:100000,captain_delivery:0,captain_shipping:0,can_decide:true,others:[],recent:[]});}
