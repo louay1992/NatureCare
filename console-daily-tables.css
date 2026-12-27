@@ -78,6 +78,8 @@ html[data-nc-style] #main .wt-table tbody tr[data-wt-last]:not([data-current]) >
   #main .wt-table { border-collapse:separate; border-spacing:0; }
   #main .wt-table thead th { position:sticky; inset-block-start:0; z-index:3; }
   #main .wt-table :is(.wt-identity,.wt-actions) { position:sticky; z-index:2; }
+  /* The ring of the keyboard is drawn over the next row. */
+  #main .wt-table tbody tr:focus-within > .wt-identity { z-index:3; }
   #main .wt-table .wt-identity { inset-inline-start:0; border-inline-end:1px solid var(--nc-border); }
   #main .wt-table .wt-actions { inset-inline-end:0; border-inline-start:1px solid var(--nc-border); }
   #main .wt-table thead :is(.wt-identity,.wt-actions) { z-index:4; }

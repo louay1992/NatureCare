@@ -59,7 +59,7 @@ html{overflow-x:clip}.order-cards{display:none}
 .orders-table td{padding:10px 14px;vertical-align:top;white-space:normal}.orders-table td small{display:block;color:#899180;font-size:10px;margin-top:2px}
 .orders-table tr.order-row td:first-child{border-inline-start:4px solid var(--st,transparent)}
 .orders-table .row-actions{white-space:nowrap}.status-cell{min-width:120px}.notes-cell{max-width:220px}
-.products-cell{display:flex;align-items:center;gap:6px;max-width:240px}.product-first{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.products-cell{display:flex;align-items:center;gap:6px;max-width:240px}.product-first{display:flex;gap:4px;min-width:0;white-space:nowrap}.product-first>b{flex:none}.product-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .more-pill{flex:none;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:#eef3ec;color:#2f5a44;border:1px solid #d7e2d4;cursor:help}
 .note-pill{display:flex;align-items:flex-start;gap:6px;margin:0 0 4px;padding:5px 8px;border-radius:8px;font-size:11px;line-height:1.5}
 .note-pill .icon{width:14px;height:14px;flex:none;margin-top:2px}.note-pill>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
