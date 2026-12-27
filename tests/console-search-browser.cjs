@@ -192,6 +192,11 @@ test('a number pasted with its spaces reads from its + to its end in the field',
   assert.ok(right.equals(await seen(PHONES[0])),'as it was pasted');assert.ok(!right.equals(await seen('933 000 005')));
   assert.equal(await field.evaluate(el=>getComputedStyle(el).textAlign),'right');
  }
+ // The orders repeat it in the chip of the search: its + is on the left there too.
+ await page.keyboard.press('Escape');await page.locator('#command').waitFor({state:'hidden'});await box.fill(PHONES[0]);
+ const chip=page.locator('.filter-chip').filter({has:page.locator('[data-value="search"]')}).locator('b');await chip.filter({hasText:PHONES[0]}).waitFor();
+ const [plus,last]=await chip.evaluate(b=>[0,b.firstChild.length-1].map(i=>{const r=document.createRange();r.setStart(b.firstChild,i);r.setEnd(b.firstChild,i+1);return r.getBoundingClientRect().left;}));
+ assert.ok(plus<last,`+ at ${plus}, the last digit at ${last}`);
 });
 
 test('«#5» in a list of people is nobody, not everyone whose phone holds a 5',async t=>{

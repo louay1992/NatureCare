@@ -190,5 +190,7 @@ html[data-nc-style] #command .search-row:is(:hover, :focus-within) { background:
 }
 @media (hover: none) { #command > footer { display: none; } }
 
-/* A number pasted with its spaces, «+963 933 000 005», reads from its + to its end though the field is Arabic. */
+/* A number pasted with its spaces, «+963 933 000 005», reads from its + to its end though the field, and the chip that repeats
+   it over the orders, are Arabic. */
 input[type=search] { unicode-bidi: plaintext; text-align: right; }
+.filter-chip:has([data-value=search]) b { unicode-bidi: plaintext; }
