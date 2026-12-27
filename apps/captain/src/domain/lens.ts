@@ -11,7 +11,14 @@ export type SortKey =
   | "overdue" | "nextCall" | "updated"
   | "soonest"
   | "manual";
-export interface Lens { group: boolean; sort: SortKey }
+export interface Lens { group: boolean; sort: SortKey; joined?: true }
+export type OrderLayout = "single" | "area" | "joined";
+export function orderLayout(lens: Lens): OrderLayout {
+  return !lens.group ? "single" : lens.joined ? "joined" : "area";
+}
+export function withLayout(lens: Lens, layout: OrderLayout): Lens {
+  return { sort: lens.sort, group: layout !== "single", ...(layout === "joined" ? { joined: true } : {}) };
+}
 export interface SortChoice { key: SortKey; label: string; hint: string; icon: string }
 
 export const lensLabels: Record<LensKey, string> = {
@@ -72,19 +79,19 @@ export function parseLenses(raw: unknown): Record<LensKey, Lens> {
   const out = { ...defaultLenses };
   if (typeof raw !== "string") return out;
   for (const part of raw.split(";")) {
-    const m = /^([a-z_]+)=([01])\.([a-zA-Z]+)$/.exec(part.trim());
-    if (!m || !(m[1] in out)) continue;
+    const m = /^([a-z_]+)=([01])\.([a-zA-Z]+)(\.joined)?$/.exec(part.trim());
+    if (!m || !Object.hasOwn(defaultLenses, m[1])) continue;
     const key = m[1] as LensKey, sort = m[3] as SortKey;
     if (!sortChoices[key].some((c) => c.key === sort)) continue;
-    out[key] = { group: m[2] === "1", sort };
+    out[key] = { group: m[2] === "1", sort, ...(m[4] && m[2] === "1" ? { joined: true } : {}) };
   }
   return out;
 }
 export function serializeLenses(lenses: Record<LensKey, Lens>) {
-  return lensKeys.map((k) => `${k}=${lenses[k].group ? 1 : 0}.${lenses[k].sort}`).join(";");
+  return lensKeys.map((k) => `${k}=${lenses[k].group ? 1 : 0}.${lenses[k].sort}${orderLayout(lenses[k]) === "joined" ? ".joined" : ""}`).join(";");
 }
 export function isDefaultLens(key: LensKey, lens: Lens) {
-  return lens.group === defaultLenses[key].group && lens.sort === defaultLenses[key].sort;
+  return orderLayout(lens) === orderLayout(defaultLenses[key]) && lens.sort === defaultLenses[key].sort;
 }
 
 const ID = /^[\w-]{1,40}$/;

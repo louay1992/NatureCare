@@ -204,12 +204,12 @@ test("wallet deposits: «تعذّر الاستلام» needs a written reason, c
   assert.deepEqual([long.ok, long.message], [false, "السبب طويل؛ اختصره في 300 حرف."]);
 });
 
-test("wallet deposits: the entry points appear only once the server has deposits for this captain", () => {
+test("wallet deposits: an enabled inbox is visible before the first assignment", () => {
   // Function missing or the section off: nothing changes anywhere in the app.
   assert.deepEqual(depositEntry(undefined), { visible: false, open: 0 });
   assert.deepEqual(depositEntry(null), { visible: false, open: 0 });
-  // The section is on but this captain never had a deposit: still nothing new on his screens.
-  assert.deepEqual(depositEntry(page([], { counts: { open: 0, done: 0 } })), { visible: false, open: 0 });
+  // The empty inbox still explains how to receive a deposit.
+  assert.deepEqual(depositEntry(page([], { counts: { open: 0, done: 0 } })), { visible: true, open: 0 });
   assert.deepEqual(depositEntry(page([row(31)])), { visible: true, open: 1 });
   assert.deepEqual(depositEntry(page([], { counts: { open: 0, done: 2 } })), { visible: true, open: 0 }, "finished deposits keep the way in to their receipts");
 });

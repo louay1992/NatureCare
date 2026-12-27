@@ -8,6 +8,7 @@
  *  - captain_edit_order refuses in the server's own words; captain_sale_submit answers with `basket`.
  * Usage: npm run export:web && node tests/free-offers-shots.cjs <5|6> [out-dir] [variant ...]
  * Variants (all when none is named): 320 390 820 night large reduced. Not part of CI. */
+const { saleFixture, openCategory, addToSale } = require("./sale-fixture.cjs");
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -148,6 +149,8 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       else if (fn === "captain_workbench") result = { incoming: [], outgoing: [], edits: [] };
       else if (fn === "captain_withdrawals") result = { custody: 0, fees_total: 0, open: [], done: [] };
       else if (fn === "captain_operations") result = { now: now(), followups: [], revisions: [], decisions: [], settings: {}, areas: [{ id: "a1", name: "المزة", province: "دمشق" }], provinces: [] };
+      else if (fn === "captain_sale_directory" || fn === "captain_sale_selection")
+        result = saleFixture(fn, body, catalog(false), phase === 6 ? { basket_offers: tiers } : {});
       else if (fn === "captain_catalog") result = { schema: 1, products: catalog(!!body.p_order), ...(phase === 6 ? { basket_offers: tiers } : {}) };
       else if (fn === "captain_edit_order") return json(400, { code: "P0001", message: editRefusal, details: null, hint: null });
       else if (fn === "captain_sale_submit") {
@@ -268,13 +271,14 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
 
       // 4. The private sale.
       await page.getByTestId("tab-sale").click();
+      await openCategory(page, "العناية بالبشرة");
       await page.getByTestId("sale-product-p1").waitFor();
       if (phase === 5) {
         // The gallery's free tags, then the cart: the predicted free pieces, the hint below the condition, the bundle's
         // paid pieces at the regular console price with his profit.
         await page.getByTestId("sale-free-p1").waitFor();
         await shot("05-sale-gallery", 900); await fits("sale gallery");
-        for (const id of ["p1", "p2", "p3"]) { await page.getByTestId("sale-product-" + id).click(); await page.waitForTimeout(v.reduced ? 150 : 700); }
+        await addToSale(page, catalog(false), ["p1", "p2", "p3"], v.reduced ? 150 : 700);
         await page.getByTestId("sale-cart").click();
         await page.getByTestId("cart-line-p1").waitFor();
         await page.getByTestId("cart-free-hint-p1").waitFor();
@@ -288,7 +292,7 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
       } else {
         // The bar below the first tier, then the tier reached: the celebration, the suggestion and the gift he picks.
         // 2 × 27,000 + 16,000 = 70,000 at the console price: 30,000 short of the first tier.
-        for (const id of ["p4", "p4", "p3"]) { await page.getByTestId("sale-product-" + id).click(); await page.waitForTimeout(v.reduced ? 150 : 700); }
+        await addToSale(page, catalog(false), ["p4", "p4", "p3"], v.reduced ? 150 : 700);
         await page.getByTestId("sale-cart").click();
         await page.getByTestId("cart-basket").waitFor();
         await page.waitForTimeout(500);
@@ -339,8 +343,9 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
         assert.deepEqual(sent.filter((it) => it.basket_gift), [{ basket_gift: "p7" }], "the pick goes as one basket_gift item");
         // A cart with the discounted toner is offered no gift (owner, 8 December 2026): the card names the offer.
         await page.getByTestId("tab-sale").click();
+        await openCategory(page, "العناية بالبشرة");
         await page.getByTestId("sale-product-p1").waitFor();
-        for (const id of ["p1", "p4", "p4", "p4", "p4"]) { await page.getByTestId("sale-product-" + id).click(); await page.waitForTimeout(v.reduced ? 150 : 500); }
+        await addToSale(page, catalog(false), ["p1", "p4", "p4", "p4", "p4"], v.reduced ? 150 : 500);
         await page.getByTestId("sale-cart").click();
         await page.getByTestId("cart-basket-blocked").waitFor();
         assert.equal(await page.getByTestId("cart-basket-blocked-line").textContent(), "هدية السلة لا تُجمع مع أي عرض آخر، وفي هذا الطلب عرض «خصم ماء الورد».");

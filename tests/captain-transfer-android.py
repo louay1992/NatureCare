@@ -125,7 +125,10 @@ def dismiss_launcher_anr(nodes):
 def names(node):
     # RN testIDs can be raw IDs or Android package-qualified resource names.
     resource = node.get('resource-id', '')
-    return [node.get(k, '') for k in ('content-desc', 'text', 'hint')] + [resource, resource.split(':id/')[-1]]
+    # An LTR order number is isolated in RTL text. Keep its exact digits and
+    # marker while removing the directional controls around it.
+    labels = [re.sub(r'[\u2066-\u2069]', '', node.get(k, '')) for k in ('content-desc', 'text', 'hint')]
+    return labels + [resource, resource.split(':id/')[-1]]
 
 
 def find(label, editable=False, move=None, exact=True, timeout=45, above=None, exclude_fields=False):
@@ -279,6 +282,12 @@ def enter_search(field_id, value):
     search_field(field_id, value=value)
 
 
+def status_chip(key):
+    # The adaptive strip may hide even a common status on narrow screens.
+    tap('all-statuses')
+    tap('filter-' + key, move='down')
+
+
 def check_card(customer):
     # A compact card groups its heading for accessibility. On Android the
     # customer's Text can be hidden behind the numbered details button. Check
@@ -287,6 +296,7 @@ def check_card(customer):
     number = sql(f"select order_no from public.orders where captain_id='{CAPTAIN_ID}' and customer_name='{customer}'")
     assert re.fullmatch(r'[0-9]+', number), 'Expected one assigned order for this fixture'
     button = f'تفاصيل الطلب {number}'
+    find((button, f'الطلب رقم {number}', f'#{number}'), exclude_fields=True)
     # A query in the search field is never evidence of a matching card.
     try:
         find(customer, exact=False, exclude_fields=True, timeout=4)
@@ -319,7 +329,7 @@ def check_identity():
 
 
 def orders_motion_journey():
-    tap('الطلبات')
+    tap('tab-orders')
     find('orders-search')
     motion_orders()
     tap('تحديث البيانات')
@@ -363,7 +373,7 @@ def orders_motion_journey():
         find(('المتبقي للإدارة', 'المتبقي لتسليمه للإدارة'))
         tap('الإشعارات')
         shell('input keyevent KEYCODE_BACK')
-        tap('الطلبات')
+        tap('tab-orders')
         check_card('زبون الشحن التجريبي')
     finally:
         adb('shell', 'pkill -INT screenrecord', check=False)
@@ -442,24 +452,9 @@ def recovery_journey():
 
     cancelled = details()
     assert cancelled['status'] == 'cancelled' and cancelled['captain_id'] == other, cancelled
-    tap('الطلبات')
+    tap('tab-orders')
     tap('تحديث البيانات')
-    chip_y = find('حالة جديد')[1]
-    width = int(re.findall(r'(\d+)x\d+', shell('wm size'))[-1])
-
-    def status_chip(label, reveal_left=True):
-        left, right = width // 6, 5 * width // 6
-        start, end = (left, right) if reveal_left else (right, left)
-        for _ in range(5):
-            try:
-                tap(label, timeout=4)
-                return
-            except AssertionError:
-                shell(f'input swipe {start} {chip_y} {end} {chip_y} 300')
-        raise AssertionError(f'Could not reveal Android filter {label}')
-
-    status_chip('المزيد من الحالات')
-    status_chip('حالة ملغى')
+    status_chip('cancelled')
     check_card('استرجاع الكابتن التجريبي')
     remote = '/sdcard/naturecare-captain-order-recovery.mp4'
     recording = OUT / 'NatureCare-Captain-Android-Order-Recovery.mp4'
@@ -485,7 +480,7 @@ def recovery_journey():
         assert expected == {'marketer': 100, 'supervisor': 100}, expected
         assert all(p['balance_before'] is None and p['balance_after'] is None for p in details()['profits'])
         tap('تحديث البيانات')
-        status_chip('حالة قيد التوصيل', reveal_left=False)
+        status_chip('in_delivery')
         # A non-zero chip isn't enough. After the last cancelled order leaves, both the
         # sticky area header and its newly assigned card must be on screen without a scroll.
         # area-sort and area-fold buttons are not area headers. An area
@@ -494,7 +489,7 @@ def recovery_journey():
         number = check_card('إعادة الإسناد التجريبية')
         assert number == str(assigned['order_no'])
         snapshot('reassigned-in-delivery')
-        tap((f'تم التسليم للطلب {number}', 'تم التسليم'))
+        tap((f'تأكيد التسليم للطلب {number}', f'تم التسليم للطلب {number}', 'تم التسليم'))
         hold('confirm-delivery-hold', move='down')
         # Await the UI's receipt, then query the real ledger and read the console's own detail RPC immediately.
         find('إيصال التسليم', exact=False, timeout=30)
@@ -520,7 +515,7 @@ def recovery_journey():
     assert recording.is_file() and recording.stat().st_size > 10000, 'Android recovery recording is missing'
     # Leave this short journey's rendered orders out of the other order-list fixture.
     tap('إغلاق', timeout=20)
-    status_chip('حالة جديد', reveal_left=False)
+    status_chip('assigned')
     call('/rest/v1/rpc/cancel_order', {'p_order': restored, 'p_note': 'إقفال طلب الاختبار'}, admin)
 
 
@@ -553,16 +548,22 @@ tap('المناقلات الواردة')
 find('QA-SHIP-100', exact=False)
 tap(f'تفاصيل مناقلة {number}')
 tap('تسجيل الاستلام')
-enter(f'سليم {PRODUCT_NAME}', '65')
+tap(f'تعديل {PRODUCT_NAME}', move='down')
+enter(f'سليم {PRODUCT_NAME}', '65', move='down')
+tap('receive-review')
 hold('تأكيد الاستلام بالضغط المطوّل', move='down')
 state('65:35:0:0:65:1')
 find('سليم 65 · في الطريق 35', exact=False, move='down')
 print('Android and the database agree on the first receipt of 65 units.', flush=True)
 snapshot('first-receipt')
 tap('تسجيل الاستلام', move='up')
-enter(f'سليم {PRODUCT_NAME}', '31')
+tap(f'مطابقة {PRODUCT_NAME}', exact=False, move='down')
+tap(f'تعديل {PRODUCT_NAME}')
 enter(f'تالف {PRODUCT_NAME}', '2')
 enter(f'ناقص {PRODUCT_NAME}', '2')
+tap('receive-review')
+find('تُضاف 31 قطعة سليمة')
+find('سبب الفروقات مطلوب', move='down')
 enter('سبب الفرق أو ملاحظة الاستلام', 'FixtureCountDifference', move='down')
 hold('تأكيد الاستلام بالضغط المطوّل', move='down')
 state('96:0:2:2:96:2')
@@ -572,9 +573,9 @@ snapshot('second-receipt')
 # 3.7: the gestures that the browser cannot prove. On Android a gesture activated by hand from its own touch-down never
 # started (the touch reaches it before it begins), so the basket bubble did not open and the arrange handle did not drag.
 delivery_orders()
-tap('الطلبات')
+tap('tab-orders')
 tap('تحديث البيانات')
-tap('حالة قيد التوصيل')
+status_chip('in_delivery')
 x, y = node_center('سلة المنتجات · ', timeout=60)
 shell(f'input tap {x} {y}')
 find('سلة المنتجات', timeout=20)
@@ -587,7 +588,13 @@ moved = node_center('سلة المنتجات · ')
 assert moved[0] > width / 2, f'the dragged bubble lands on the right side: {moved}'
 snapshot('basket-moved')
 print('The basket bubble opens on a tap and moves with a drag on Android.', flush=True)
-hold('ترتيب يدوي، اضغط مطوّلاً ثانيتين', seconds=2.8)
+try:
+    find('orders-amount', timeout=5)
+except AssertionError:
+    hold('ترتيب يدوي، اضغط مطوّلاً ثانيتين', seconds=2.8)
+else:
+    tap('orders-amount')
+    tap('ترتيب يدوي')
 find('ترتيبك', timeout=20)
 first, second = node_center('اسحب لترتيب AlphaFixture'), node_center('اسحب لترتيب BetaFixture')
 top, low = sorted([first, second], key=lambda point: point[1])
