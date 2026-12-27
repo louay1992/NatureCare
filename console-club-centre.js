@@ -74,9 +74,9 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
   const toast = (message, kind = "success") => notify(message, { kind });
   function settle(id) { st.settled = id; clearTimeout(settleTimer); settleTimer = setTimeout(() => { st.settled = null; root.querySelectorAll(".is-settled").forEach((el) => el.classList.remove("is-settled")); }, 1800); }
   let giveBack = null;
-  function busy(on, button) {
+  function busy(on, button, label = button?.type === "submit" ? "جارٍ الحفظ…" : "جارٍ التنفيذ…") {
     saving = on; setBusy(on); giveBack?.();
-    giveBack = on ? working(button, button?.type === "submit" ? "جارٍ الحفظ…" : "جارٍ التنفيذ…") : null;
+    giveBack = on ? working(button, label) : null;
   }
   function formError(form, message) {
     const box = form?.querySelector("[data-form-error]");

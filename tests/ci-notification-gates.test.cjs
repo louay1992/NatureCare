@@ -18,7 +18,7 @@ function runGate(name,env) {
 }
 
 test('the existing notifications check requires both the project check and all test shards to succeed',()=>{
-  assert.match(job('notifications'),/needs: \[project-check, node-tests\]/);
+  assert.match(job('notifications'),/needs: \[project-check, node-tests, partner-tests\]/);
   const results=(project,tests)=>({RESULTS:JSON.stringify({'project-check':{result:project},'node-tests':{result:tests}})});
   assert.equal(runGate('notifications',results('success','success')),0);
   for(const state of ['failure','cancelled','skipped']) {
@@ -33,6 +33,10 @@ test('the existing browser check rejects failed, skipped or cancelled journey gr
   for(const RESULT of ['failure','cancelled','skipped','']) assert.notEqual(runGate('browser',{RESULT}),0);
 });
 
+test('the slowest test file runs in a job of its own, which the required check waits for',()=>{
+  assert.ok(job('partner-tests').includes('run: node --test --test-concurrency=1 tests/ads-partner-funding.test.cjs'));
+});
+
 test('Node shards retain the complete npm test file glob and serial execution within each shard',()=>{
   const block=job('node-tests');
   assert.match(block,/fail-fast: false/);
@@ -42,7 +46,7 @@ test('Node shards retain the complete npm test file glob and serial execution wi
   assert.ok(block.includes('name: notification tests (${{ matrix.shard }}/32)'));
   // Every test file except the catalogue suites, which run in short groups of their own in the `catalogue` job of
   // «Commerce foundation validation» and would push a shard past its eight minutes.
-  assert.ok(block.includes("node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/32 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')"));
+  assert.ok(block.includes("node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/32 $(ls tests/*.test.cjs | grep -vE '^tests/(catalogue-|ads-partner-funding)')"));
   assert.doesNotMatch(block,/continue-on-error/);
   assert.match(job('browser-journeys'),/fail-fast: false/);
 });

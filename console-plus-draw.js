@@ -409,7 +409,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
         tone: op === "pause" ? "danger" : "green",
       });
       if (!confirmed || !canManage() || !host.isConnected) return;
-      busy(true, b);
+      busy(true, b, { create: "جارٍ الحفظ…", publish: "جارٍ النشر…" }[op]);
       main.inert = true;
       if (["publish", "resume", "create"].includes(op) && !(await verifyOwner((t) => toast(t, "error")))) return;
       if (!canManage() || !host.isConnected) return;
