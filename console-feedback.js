@@ -197,7 +197,8 @@ export function createMessages({host=document.getElementById('toast')}={}){
  *            stays; it closes only when the work is done. failure: the words for a failure that has none in Arabic.
  */
 export function createDialogs({dialog=document.getElementById('confirm')}={}){
- let settle=null,working=false;
+ // `working` is the question whose work runs: its own `done`, so that an answer that comes after reset() is told from the next one's.
+ let settle=null,working=null;
  const problem=(f,value,values)=>{
   if(f.type==='check')return '';
   if(value===''||value===null)return f.required?f.problem||(f.type==='number'?'اكتب الرقم أولاً.':'اكتب المطلوب أولاً.'):'';
@@ -239,10 +240,11 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
     for(const f of asked){const text=problem(f,values[f.name],values);show(f,text);if(text&&!first)first=f;}
     if(first){at(first).focus();return;}
     if(!run)return done(values);
-    working=true;no.disabled=true;for(const el of controls())el.disabled=true;
+    working=done;no.disabled=true;for(const el of controls())el.disabled=true;
     let failed=null,result;
     try{result=await withBusy(yes,()=>run(values),busy);}catch(error){failed=error||Error();}
-    working=false;
+    if(working!==done)return;
+    working=null;
     if(!failed)return done({...values,result});
     no.disabled=false;for(const el of controls())el.disabled=false;
     said.textContent=arabicError(failed,failure,{write:true});yes.focus({preventScroll:true});said.scrollIntoView({block:'nearest'});
@@ -262,7 +264,9 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
   ...(note==='none'?[]:[{name:'note',id:'prompt-note',problemId:'prompt-error',type:'textarea',value:initial,label:note==='required'?'الملاحظة (مطلوبة)':'الملاحظة (اختيارية)',required:note==='required',problem:'اكتب الملاحظة أولاً.'}]),
   ...(restock?[{name:'restock',id:'prompt-restock',type:'check',label:'إعادة البضاعة إلى المستودع'}]:[]),...(rest.fields||[]),
  ]}).then(v=>v&&{note:'',restock:true,...v});
- return {ask,confirmAction,promptAction};
+ /** The session ended: what is asked is answered «no», even while it works, and none of its words stay on the page. */
+ function reset(){working=null;settle?.(null);if(dialog.open)dialog.close();dialog.replaceChildren();}
+ return {ask,confirmAction,promptAction,reset};
 }
 
 // ---- what is wrong in a form ----------------------------------------------------------------------------------------

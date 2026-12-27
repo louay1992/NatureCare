@@ -71,5 +71,19 @@ withConsole(async open=>{
   await page.locator('#order-create [name=name]').fill('سمر الحلبي');assert.ok(await kept());
   mode.answers.my_access={role:'none',perms:[]};await page.evaluate(()=>dispatchEvent(new Event('focus')));await settle();
   await page.locator('.login-page').waitFor();assert.equal(await kept(),null,'a refusal erases it');await context.close();}
+ // ---- the access period ends by itself while the form is open ----
+ {const {page,mode,settle,context}=await open(),kept=()=>page.evaluate(()=>localStorage.getItem('naturecare-new-order'));
+  const now=await page.evaluate(()=>Date.now());mode.answers.subscription_access={schema:1,allowed:true,configured:true,checked_at:new Date(now).toISOString(),expires_at:new Date(now+30e3).toISOString()};
+  await page.evaluate(()=>{location.hash='orders';});await settle();await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();
+  await page.locator('#order-create [name=name]').fill('سمر الحلبي');await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.waitForTimeout(300);assert.ok(await kept());
+  await page.clock.fastForward(31e3);await page.locator('.login-page').getByText('انتهت مدة الوصول').waitFor();
+  assert.equal(await kept(),null,'the end of the access period erases it');await context.close();}
+ // ---- the same account may only read orders now: its form is gone, and what was written in it goes with it ----
+ {const {page,mode,settle,context}=await open(),kept=()=>page.evaluate(()=>localStorage.getItem('naturecare-new-order'));
+  await page.evaluate(()=>{location.hash='orders';});await settle();await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();
+  await page.locator('#order-create [name=name]').fill('سمر الحلبي');assert.ok(await kept());
+  mode.answers.my_access={role:'staff',perms:['console:orders:read'],is_owner:false};
+  await page.reload();await page.waitForSelector('#page>*');await settle();
+  assert.equal(await kept(),null,'nobody can open or erase it here any more');await context.close();}
  console.log('console order draft browser: passed');
 }).catch(error=>{console.error(error);process.exit(1);});
