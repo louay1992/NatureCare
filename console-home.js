@@ -14,7 +14,7 @@ import {supplyHomeItems} from './console-supply.js';
 const ago=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'منذ أقل من ساعة':h<24?'منذ '+N(Math.floor(h))+' ساعة':'منذ '+N(Math.floor(h/24))+' يوم';};
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return h<24?'خلال '+N(Math.max(1,Math.ceil(h)))+' ساعة':'خلال '+N(Math.ceil(h/24))+' يوم';};
 export const ATTENTION={
- waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب بانتظار الإسناد`,text:()=>'لا كابتن فعال لمنطقته أو لم يُسند بعد.'},
+ waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب بلا كابتن`,text:()=>'لا كابتن فعال لمنطقته أو لم يُسند بعد.'},
  stale:{icon:'clock-counter-clockwise',owner:'التشغيل',action:'عرض الطلبات المتأخرة',title:x=>`${N(x.count)} طلب متأخر`,text:()=>'مفتوح ولم تتغير حالته منذ أكثر من 24 ساعة.'},
  pricing:{icon:'wallet',owner:'التشغيل',action:'مراجعة الطلبات',title:x=>`${N(x.count)} طلب تعديل سعر بانتظار القرار`,text:x=>x.amount?`فرق مطلوب ${M(x.amount)} من الكباتن.`:'طلبها الكابتن على فاتورة مفتوحة.'},
  withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات السحب',title:x=>`${N(x.count)} طلب سحب بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
@@ -195,7 +195,7 @@ export function homePage(s){
   ${group(pendingInvoicesPanel(s.pendingInvoices),' data-pending-invoices-slot')}${group(opsHomePanel(s.captainOps?.summary),' data-captain-ops-slot')}${group(requestsHomePanel(s.captainRequests?.summary),' data-captain-requests-slot')}${group(peerHomePanel(s.peerTransfers?.summary),' data-peer-alerts-slot')}
   ${s.loaded?[...supply.map(attentionRow),...items.map(row)].map(r=>group(r)).join(''):skeletonRows()}
   <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
- const stages=[['جديد / بانتظار الإسناد',stage.new,'new'],['مسند للكابتن',stage.assigned,'assigned'],['قيد التوصيل',stage.in_delivery,'in_delivery'],['متابعة أخرى',Math.max(0,open.total-stage.new-stage.assigned-stage.in_delivery),'followup']];
+ const stages=[['جديد',stage.new,'new'],['مسند للكابتن',stage.assigned,'assigned'],['قيد التوصيل',stage.in_delivery,'in_delivery'],['متابعة أخرى',Math.max(0,open.total-stage.new-stage.assigned-stage.in_delivery),'followup']];
  const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active&&!p.archived_at).length),'catalogue','leaf'],['فرق فعالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
  return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>
  <div class="home-grid">

@@ -181,10 +181,10 @@ const plain = (v) =>
     .replace(/\s+/g, ' ')
 export function orderShortcut(query, areas) {
   const text = plain(query)
-  if (/^(?:طلبات |الطلبات )?بانتظار الاسناد$/.test(text))
+  if (/^(?:طلبات |الطلبات )?(?:بلا كابتن|بانتظار الاسناد)$/.test(text))
     return {
-      title: 'طلبات بانتظار الإسناد',
-      subtitle: 'فتح قائمة الطلبات غير المسندة',
+      title: 'طلبات بلا كابتن',
+      subtitle: 'طلبات جديدة لم يُسنَد لها كابتن',
       filters: { statuses: ['waiting'] },
     }
   const match = /^(?:(?:ال)?طلبات )?(?:ال)?متاخر(?:ة|ه)(?: في (.+))?$/.exec(text)

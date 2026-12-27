@@ -38,6 +38,6 @@ test('within one urgent priority the longest waiting item comes first', async ()
     {id:'stale',count:4,tone:'red',oldest:'2026-12-10'},
     {id:'waiting',count:3,tone:'red',oldest:'2026-11-08'}
   ]}});
-  assert.ok(html.indexOf('3 طلب بانتظار الإسناد') >= 0);
-  assert.ok(html.indexOf('3 طلب بانتظار الإسناد') < html.indexOf('4 طلب متأخر'));
+  assert.ok(html.indexOf('3 طلب بلا كابتن') >= 0);
+  assert.ok(html.indexOf('3 طلب بلا كابتن') < html.indexOf('4 طلب متأخر'));
 });

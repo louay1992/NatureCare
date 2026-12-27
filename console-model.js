@@ -86,10 +86,10 @@ export function priceDecision(o,request){
     ?'يُخصم الفرق من ربح المسوّقة في هذا الطلب، ولا يتغير سعر المنتج ولا هامش المشرفة. إن تجاوز الفرقُ ربحَها يرفض الخادم الموافقة.'
     :'زيادة السعر على طلب مسوّقة غير معتمدة؛ يمكن رفض الطلب فقط.'};
 }
-export function orderState(o){return o.order_source==='marketer_app'&&o.status==='new'&&!o.captain_id?['بانتظار الإسناد','amber']:(ORDER_STATES[o.status]||[o.status||'غير محدد','gray']);}
+export function orderState(o){return o.order_source==='marketer_app'&&o.status==='new'&&!o.captain_id?['بلا كابتن','amber']:(ORDER_STATES[o.status]||[o.status||'غير محدد','gray']);}
 export function attention(d){
   const items=[],waiting=numeric(d.operations.waiting_count),gaps=d.areas.filter(a=>a.active&&!areaReady(a,d)),pending=d.memberships.filter(m=>m.status==='pending');
-  if(waiting)items.push({id:'waiting',icon:'package',tone:'amber',title:`${number(waiting)} طلب بانتظار الإسناد`,description:'طلبات مقبولة تحتاج كابتن المنطقة ومستودعه.',route:'orders',filter:'waiting',label:'معالجة الطلبات'});
+  if(waiting)items.push({id:'waiting',icon:'package',tone:'amber',title:`${number(waiting)} طلب بلا كابتن`,description:'طلبات مقبولة تحتاج كابتن المنطقة ومستودعه.',route:'orders',filter:'waiting',label:'معالجة الطلبات'});
   const pricing=(d.priceRequests||[]).length;
   if(pricing)items.push({id:'pricing',icon:'wallet',tone:'amber',title:`${number(pricing)} طلب تعديل سعر بانتظار قرار`,description:'طلبها الكابتن على فاتورة مفتوحة؛ يُراجع المبلغ والسبب قبل القرار.',route:'orders',filter:'pricing',label:'مراجعة الطلبات'});
   if(gaps.length)items.push({id:'gaps',icon:'map-pin',tone:'red',title:`${number(gaps.length)} مناطق تحتاج ربطاً`,description:'راجع الكابتن الفعال والمستودع وتبعية المحافظة.',route:'coverage',filter:'gaps',label:'مراجعة التغطية'});
