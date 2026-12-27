@@ -209,8 +209,10 @@ html[data-nc-style] #sheet:has(.live-notice) { scroll-padding-block-end: var(--l
   .live-strip.is-on {
     visibility: visible;
     transform: none;
-    transition: transform .22s var(--ease-out, ease-out), visibility 0s;
+    transition: transform .22s var(--ease-out, ease-out), translate .2s var(--ease-out, ease-out), visibility 0s;
   }
+  /* The shelf it stands on leaves while the list is read (console.css, .bars-away). */
+  .bars-away .live-strip { translate: 0 var(--live-shelf, 0px); }
   .live-strip .live-new,
   .live-strip .live-new[hidden] {
     display: flex;

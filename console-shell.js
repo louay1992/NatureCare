@@ -50,6 +50,7 @@ export function createNavigator({resume}={}){
   /** Which way a step through the history went: to an earlier section entry is Back, to a later one Forward. */
   step(state){const to=state?.at;if(typeof to!=='number')return 'fade';const way=to<at?'back':to>at?'forward':'fade';at=to;return way;},
   arrive(route,restore){
+   placeBars(STANDING,true);
    if(restore&&scrolls.has(route)){pending={route,y:scrolls.get(route),until:Date.now()+5000};this.painted(route);}
    else{pending=null;window.scrollTo({top:0,behavior:'instant'});}
   },
@@ -106,6 +107,59 @@ export function watchViewport(){
  let last=scrollY;
  addEventListener('scroll',()=>{const y=scrollY;if(Math.abs(y-last)>12){root.classList.toggle('scrolling-down',y>last&&y>80);last=y;}},{passive:true});
  paint();
+}
+
+// The bars over what is read. A section keeps its search and filters, its tabs or its dock on the phone's screen, where
+// they took up to half of it. They leave while the finger moves down the page and come back as soon as it turns. They only
+// move out of sight (console.css, .bars-away): a keyboard or a screen reader finds them where they were and gets them back.
+const LEAVE_AFTER=24,BACK_AFTER=4;
+/** Where the bars stand after one step of a scroll; `free` says whether they may leave here at all. */
+export function barsStep(at,{y,max,free}){
+ // A page pulled past its end springs back by itself: that is not a turn of the finger.
+ y=Math.min(Math.max(0,y),Math.max(0,max));
+ if(!free)return {y,turn:y,down:true,away:false};
+ if(y===at.y)return at;
+ const down=y>at.y,turn=down===at.down?at.turn:at.y;
+ return {y,turn,down,away:Math.abs(y-turn)>=(down?LEAVE_AFTER:BACK_AFTER)?down:at.away};
+}
+
+// A dock that holds a choice being made (.on) stays: it is the next step, not a filter.
+const BARS='#page :is(.orders-bar,.club-nav,.inv-nav,.incs-dock:not(.on))';
+const STANDING={y:0,turn:0,down:true,away:false};let bars=STANDING;
+/** Moves the bars; `still` without motion: for a jump of the page, a new section and the keyboard. */
+function placeBars(next,still){
+ if(next.away!==bars.away){const {classList}=document.documentElement;classList.toggle('bars-still',still);classList.toggle('bars-away',next.away);}
+ bars=next;
+}
+export function watchBars(){
+ const root=document.documentElement,sizes={};
+ // The page is led by a finger or a wheel. Reached by keys or by a screen reader, which scroll it too, the bars stand.
+ let finger=false;
+ const size=(name,px)=>{if(sizes[name]!==px){sizes[name]=px;root.style.setProperty(name,px+'px');}};
+ const beside=(bar,way)=>{let at=bar[way];while(at&&!at.getClientRects().length)at=at[way];return at?.getBoundingClientRect();};
+ const inUse=bar=>{const a=document.activeElement;return !!bar.querySelector('details[open]')||bar.contains(a)&&a.matches('input:not([type=checkbox],[type=radio]),textarea,:focus-visible');};
+ // The place a bar has in the page is out of sight, so its leaving opens no gap there. On a short screen the toolbar
+ // is not held at all and only the shelf of its actions has to leave.
+ const passed=bar=>{
+  if(bar.matches('.incs-dock'))return beside(bar,'previousElementSibling')?.bottom>innerHeight-parseFloat(getComputedStyle(bar).bottom);
+  return beside(bar,'nextElementSibling')?.top<=document.querySelector('.topbar').getBoundingClientRect().bottom;
+ };
+ // A tall toolbar holds only its search and filters: the rows over them scroll away with the page.
+ const measure=bar=>{
+  const style=bar&&getComputedStyle(bar),held=style?.position==='sticky',from=held&&(bar.querySelector('.page-search')||bar.querySelector('.compact-tabs')),first=bar?.firstElementChild;
+  const lead=from&&from.offsetTop>=first.offsetTop+first.offsetHeight?from.offsetTop-(parseFloat(style.rowGap)||0):0;
+  size('--bar-lead',lead);size('--bar-h',held?bar.offsetHeight-lead:0);
+ };
+ const check=()=>{
+  const shown=phone()?[...document.querySelectorAll(BARS)]:[];
+  measure(shown.find(bar=>!bar.matches('.incs-dock')));
+  const free=finger&&shown.length>0&&shown.every(bar=>passed(bar)&&!inUse(bar));
+  placeBars(barsStep(bars,{y:scrollY,max:root.scrollHeight-innerHeight,free}),!finger||Math.abs(scrollY-bars.y)>innerHeight/2);
+ };
+ for(const lead of ['touchmove','wheel'])addEventListener(lead,()=>{finger=true;},{passive:true});
+ document.addEventListener('keydown',e=>{if(e.key==='Tab'||!e.target.matches?.('input,textarea,select,[contenteditable="true"]')){finger=false;check();}},true);
+ for(const used of ['focusin','toggle'])document.addEventListener(used,e=>{if(bars.away&&e.target.closest?.(BARS))check();},true);
+ addEventListener('scroll',check,{passive:true});addEventListener('resize',check);
 }
 
 // Records in a list: the row or card that opens each one, in order.
