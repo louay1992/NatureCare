@@ -8,15 +8,17 @@
 -- 1. admin_followups: each row keeps its fields and gains customer_phone, for the accounts that may read orders, who see
 --    that phone there already; null for an account that holds the deferred section alone.
 -- 2. admin_followup_result: one call, one of three results, an optional note.
---      confirmed    the appointment stands: confirmed, and the captain is reminded when the window opens. A call reminder
---                   has nothing left to do and closes. An appointment whose window has ended cannot be confirmed.
+--      confirmed    the appointment stands: confirmed. The captain keeps the reminder he chose; one he has had already
+--                   comes again when the window opens. A call reminder has nothing left to do and closes. An appointment
+--                   whose window has ended cannot be confirmed.
 --      rescheduled  a new appointment agreed on the phone: confirmed, counted as a postponement with its escalation, the
 --                   reminder an hour before unless one is chosen. A call reminder becomes a postponement and closes.
 --      no_answer    the next call in an hour unless a time is chosen: never earlier than it was, never after the window
 --                   opens. Once the window is open the follow-up simply stays due.
 --    The checks, their words and what moves are the captain's own (20261201000000). Different on purpose: the version is
---    required, a request id sent twice changes nothing, the captain's internal note is kept, and cancelling the order is
---    not a result here (the console has its own action for it).
+--    required, a request id sent twice changes nothing, what the captain himself chose is kept (his reminder still ahead, his
+--    reason for the postponement, his internal note), and cancelling the order is not a result here (the console has its
+--    own action for it).
 --    It writes one line in the order's history, with the status the order has, one event in the follow-up's own story,
 --    and tells the captain once in his app: the order number, the appointment and the note, never a name or a phone.
 --    The marketer and the customer hear a new or a confirmed appointment from the triggers they already have. The line in
@@ -121,13 +123,13 @@ begin
     if f.kind = 'postpone' and f.deliver_to <= now() then
       raise sqlstate 'PT400' using message = 'انتهت فترة التوصيل؛ حدد موعدًا جديدًا';
     end if;
-    update naturecare_private.order_followups set outcome = 'agreed', confirmed = true,
-        due_at = case when kind = 'postpone' then deliver_from else due_at end,
+    -- A reminder still ahead is the captain's own choice and stays; one he has had is replaced by the start of the window.
+    remind := case when f.kind = 'postpone' and f.due_at <= now() and f.deliver_from > now() then f.deliver_from else f.due_at end;
+    update naturecare_private.order_followups set outcome = 'agreed', confirmed = true, due_at = remind,
         status = case when kind = 'call' then 'done' else status end,
         closed_at = case when kind = 'call' then now() end, close_reason = case when kind = 'call' then 'agreed' end,
-        -- A reminder he had for a time that has passed is not sent again.
-        notified_at = case when kind = 'postpone' and deliver_from > now() then null else notified_at end,
-        notify_count = case when kind = 'postpone' and deliver_from > now() then 0 else notify_count end,
+        notified_at = case when remind > now() then null else notified_at end,
+        notify_count = case when remind > now() then 0 else notify_count end,
         version = version + 1, updated_at = now()
       where id = f.id returning * into f;
     perform naturecare_private.followup_event(f.id, o.id, 'outcome', story || jsonb_build_object('outcome', 'agreed'));

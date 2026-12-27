@@ -45,7 +45,7 @@ test('the result of a call on a follow-up',async t=>{
    const {o,no,f}=await postponed(20,{p_note:'خلف الصيدلية'});
    const row=await result(f,'confirmed',{p_note:'  تفضّل العصر  '});
    assert.deepEqual([row.id,row.status,row.confirmed,row.outcome,row.version,row.postpone_count,row.note],[f.id,'open',true,'agreed',2,1,'خلف الصيدلية']);
-   assert.ok(same(row.due_at,f.deliver_from)&&same(row.deliver_from,f.deliver_from)&&same(row.deliver_to,f.deliver_to),'as captain_followup_outcome does');
+   assert.ok(same(row.due_at,f.due_at)&&same(row.deliver_from,f.deliver_from)&&same(row.deliver_to,f.deliver_to),'the reminder the captain chose is his');
    const [shown]=(await call('ordersRead','admin_order_directory',{p_filters:JSON.stringify({search:String(no)})})).rows;
    assert.deepEqual([shown.status,shown.postponed.confirmed,shown.postponed.version],['in_delivery',true,2]);
    const last=(await events(f)).at(-1);
@@ -57,6 +57,9 @@ test('the result of a call on a follow-up',async t=>{
    assert.equal(others.length,0);assert.deepEqual([notice.kind,notice.level,notice.title],['order','info','تأكد موعد الطلب #'+no]);
    assert.match(notice.body,/^اتصلت الإدارة بالزبون وتأكد الموعد: .+ من \d\d:\d\d إلى .*\d\d:\d\d\. تفضّل العصر$/);
    assert.doesNotMatch(notice.title+notice.body,/هبة|0933/,'no name and no phone');
+   // The reminder he has had already is replaced by the start of the window, as captain_followup_outcome does.
+   await raw("update naturecare_private.order_followups set due_at=now()-interval '5 minutes',notified_at=now(),notify_count=2 where id=$1",[f.id]);
+   const again=await result(row,'confirmed'),kept=await stored(f);assert.ok(same(again.due_at,f.deliver_from));assert.deepEqual([kept.notified_at,kept.notify_count],[null,0]);
   });
 
   await t.test('a new appointment moves the postponement as the captain’s own function does',async()=>{
