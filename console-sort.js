@@ -112,7 +112,7 @@ const arrows=()=>`<span class="nc-sort-arrows" aria-hidden="true">${icon('caret-
  * Its words are its text alone, so that what reads the headings (console-daily-tables.js) reads them as before.
  */
 export function heads(s,list){
- const sorts=s?.sorts,spec=SORTS[list],value=sorts?.of(list);
+ const sorts=s?.sorts,spec=SORTS[list],value=spec&&sorts?.of(list);
  return (key,label,{attrs='',before=''}={})=>{
   const c=spec?.columns[key],ready=!!sorts&&!!c&&sorts.ready(list,key);
   if(!sorts||!c||ready===false&&sorts.known!==null)return `<th scope="col"${attrs}>${before}${E(label)}</th>`;
