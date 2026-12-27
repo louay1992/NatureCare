@@ -14,6 +14,7 @@ import { icon } from './console-views.js';
 import { SCENES, sceneById, LAYERS, INTENSITY, sceneTexts, localOf, instantOf, parseLocal, formatLocal, decide, upcoming, explain } from './console-ambience-core.js';
 import { mountSceneCard, mountThumb, loadSceneArt } from './console-ambience-art.js';
 import { arabicFailure } from './console-errors.js';
+import { working } from './console-feedback.js';
 
 const ZONE = 'Asia/Damascus';
 const DESKTOP = '(min-width:1024px)';
@@ -685,8 +686,12 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     }
     syncDirty();
   }
+  const WORDS = { stop: 'جارٍ الإيقاف…', activate: 'جارٍ التفعيل…', 'activate-confirm': 'جارٍ التفعيل…', schedule: 'جارٍ الجدولة…', discard: 'جارٍ الحذف…' };
   const SAVING = ['draft', 'discard', 'stop', 'activate', 'activate-confirm', 'schedule', 'pause', 'setup', 'reload'];
+  let giveBack = null;
   function busy(on, pressed) {
+    if (!on) giveBack?.();
+    giveBack = on && pressed?.classList.contains('button') ? working(pressed, WORDS[pressed.dataset.amb]) : null;
     saving = on;
     setBusy(on);
     for (const b of sheet.querySelectorAll('[data-amb]')) {
@@ -695,8 +700,8 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       else if ('was' in b.dataset) { b.disabled = b.dataset.was === '1'; delete b.dataset.was; }
     }
     if (pressed?.isConnected) {
-      // A console button waits with the leaf (.is-loading); the pause row keeps its words and says it is working.
-      pressed.classList.toggle(pressed.classList.contains('button') ? 'is-loading' : 'waiting', on);
+      // A console button says what it is doing (`working`); the pause row keeps its words and says it is working.
+      if (!pressed.classList.contains('button')) pressed.classList.toggle('waiting', on);
       pressed.setAttribute('aria-busy', String(on));
       const small = pressed.classList.contains('amb-pause') ? pressed.querySelector('small') : null;
       if (small && on) { pressed.dataset.label = small.textContent; small.textContent = 'لحظة…'; }

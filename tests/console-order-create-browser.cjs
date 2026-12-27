@@ -27,7 +27,7 @@ window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
  from:table=>{const q={then:(ok,err)=>Promise.resolve({data:rows[table]||[],error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},
- rpc:(name,args)=>{
+ rpc:async(name,args)=>{
   window.calls.push([name,args]);
   if(name==='working_orders')return answer(orders);
   if(name==='my_access')return answer({role:'full',perms:[]});
@@ -38,6 +38,7 @@ window.supabase={createClient:()=>({
   if(name==='commerce_admin_quote_direct_order'){const go=()=>answer(quote(args,'direct'));return window.holdQuote?window.holdQuote.then(go):go();}
   if(name==='commerce_admin_quote_order')return answer(quote(args,'member'));
   if(name==='commerce_admin_submit_direct_order'||name==='commerce_admin_submit_order'){
+   if(window.holdSubmit)await window.holdSubmit;
    if(window.failNextSubmit){window.failNextSubmit=false;return failure('تغيّر السعر أو أجرة التوصيل؛ راجع الملخص وأكد مجددًا');}
    orders.push({id:'new1',order_no:50,status:'assigned',order_source:name.includes('direct')?'operations':'marketer_app',customer_name:args.p_customer.name,customer_phone:args.p_customer.phone,customer_address:args.p_customer.address,captain_id:'c1',area_id:'a1',total:207,delivery_fee:7,created_at:'2026-11-28T10:00:00Z'});
    return answer('new1');
@@ -185,8 +186,14 @@ window.supabase={createClient:()=>({
   await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-basket').waitFor();
   assert.equal(await sheet.locator('.quote-free').count(),0,'a dropped pick stays dropped');
   await sheet.locator('.quote-gift',{hasText:'زيت الأرغان'}).click();await sheet.locator('.quote-free').waitFor();
-  await submit.click();
+  // «إنشاء الطلب» says that it works, and pressing it twice creates one order.
+  const sent=(await calls('commerce_admin_submit_direct_order')).length;
+  await page.evaluate(()=>{window.holdSubmit=new Promise(r=>{window.releaseSubmit=r;});});
+  await submit.dblclick();
+  await submit.filter({hasText:'جارٍ الإنشاء…'}).waitFor();assert.equal(await submit.isDisabled(),true);
+  await page.evaluate(()=>{window.holdSubmit=null;window.releaseSubmit();});
   await sheet.getByRole('heading',{name:'الطلب #50'}).waitFor();
+  assert.equal((await calls('commerce_admin_submit_direct_order')).length,sent+1,'one order');
   const withGift=(await calls('commerce_admin_submit_direct_order')).pop();
   assert.deepEqual(withGift.p_items,[{product_id:'x1',qty:3},{basket_gift:'g1'}]);assert.equal(withGift.p_revision,'direct:300:g1');
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));

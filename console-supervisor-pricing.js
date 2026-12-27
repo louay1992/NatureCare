@@ -1,6 +1,7 @@
 // The three suggestions are company settings, never instructions to update a team.
 // A legacy settings record can have only the limits. Use the same defaults as the server.
 import {arabicError} from './console-errors.js';
+import {working} from './console-feedback.js';
 import {escapeHTML as E, number as N, money as M} from './console-model.js';
 
 const plans=[
@@ -331,12 +332,12 @@ export function bindGuidance(form,rule,write,products,categories,changed,save){
   const bands=read(),issue=guidanceProblem(bands);
   if(issue){error.textContent=issue[1];field(issue[0]).focus();return;}
   if(!$('[data-confirm]').hidden&&!field('confirmOpen').checked){error.textContent='أكّد فتح الربح أو ألغِ اختيار المنتجات المضافة.';field('confirmOpen').focus();return;}
-  busy=true;const submit=$('[type="submit"]');submit.disabled=true;
+  busy=true;const free=working($('[type="submit"]'));
   const payload={revision:rule.revision,bands,enabled:field('enabled').checked,confirm_open:field('confirmOpen').checked,
    open:[...chosen.open],skip:[...chosen.skip],categories:[...chosen.categories]};
   $('.sheet-body').inert=true;
   try{await save(payload);}catch(e){error.textContent=arabicError(e,'تعذّر الحفظ');}
-  finally{busy=false;submit.disabled=false;$('.sheet-body').inert=false;if(error.textContent)error.focus();}
+  finally{busy=false;free();$('.sheet-body').inert=false;if(error.textContent)error.focus();}
  };
  render();preview();
 }

@@ -1,4 +1,5 @@
 import { arabicError } from "./console-errors.js";
+import { working } from "./console-feedback.js";
 import { escapeHTML as E } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import {
@@ -316,15 +317,17 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
         label: "مغادرة",
       }),
     );
-  async function run(work) {
+  async function run(work, control, words) {
     if (busy) return;
     busy = true;
+    const free = working(control, words);
     host.inert = true;
     try {
       await work();
     } catch (e) {
       message(arabicError(e, "تعذّر إتمام الإجراء."), true);
     } finally {
+      free();
       busy = false;
       host.inert = false;
     }
@@ -355,7 +358,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
   host.onsubmit = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    void run(() => commit("save"));
+    void run(() => commit("save"), e.submitter || host.querySelector("form [type=submit]"));
   };
   let hits = [];
   host.oninput = async (e) => {
@@ -469,7 +472,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
         button("confirm-" + act, act === "publish" ? "تأكيد اعتماد الإصدار " + version : "تأكيد إيقاف النشر", "primary") +
         button("cancel", "رجوع", "text");
     if (act === "cancel") find("[data-confirm]").replaceChildren();
-    if (act.startsWith("confirm-")) void run(() => commit(act.slice(8)));
+    if (act.startsWith("confirm-")) void run(() => commit(act.slice(8)), b, "جارٍ التنفيذ…");
   };
   return {
     async refresh({ background = false } = {}) {

@@ -10,6 +10,7 @@
 //   owner's gate switch (admin_availability_settings / admin_save_availability_settings).
 // Kept visibly apart from the captains' own supply requests (console-supply.js): another badge and source label.
 import {arabicError} from './console-errors.js';
+import {working} from './console-feedback.js';
 import {escapeHTML as E,number as N,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {localPhone} from './mobile-number.js';
@@ -225,10 +226,10 @@ export function waitSupplyController(host){
    if(!Number.isInteger(data.stock_lead_days)||data.stock_lead_days<1||data.stock_lead_days>60||[data.stock_transit_hours,data.direct_supply_hours].some(h=>!Number.isInteger(h)||h<1||h>720)){
     error.textContent='راجعي المدد: الأيام من 1 إلى 60، والساعات من 1 إلى 720.';return;}
    if(s.settings.availability_gate&&!data.availability_gate&&!await host.confirm('إيقاف التحقق من التوفّر؟','تُقبل الطلبات حتى لو لم يتوفر المنتج، ولا يُطلب من المسوّقة الموافقة على الانتظار. تبقى الوسوم والتنبيهات تعمل.','إيقاف التحقق'))return;
-   const submit=form.querySelector('[type=submit]');submit.disabled=true;error.textContent='';host.setBusy(true);
+   const free=working(form.querySelector('[type=submit]'));error.textContent='';host.setBusy(true);
    try{if(!await host.verifyAccess())return;s.settings=await backend.saveAvailabilitySettings(data);s.gateWarn=false;host.notify('حُفظت إعدادات الانتظار. تسري على التحقق والطلبات الجديدة فورًا.');host.render();}
    catch(e){error.textContent=arabicError(e,'تعذّر الحفظ.');}
-   finally{host.setBusy(false);if(submit.isConnected)submit.disabled=false;}
+   finally{host.setBusy(false);free();}
   },
   reset(){read++;},
  };

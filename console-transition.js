@@ -1,4 +1,5 @@
 import {escapeHTML as E} from './console-model.js';
+import {working} from './console-feedback.js';
 
 const labels={web:'الويب الموحّد',marketer:'المسوّقة',supervisor:'المشرفة'};
 const roles={marketer:'المسوّقات',supervisor:'المشرفات',manager:'مديرات المبيعات',deputy:'النائبات'};
@@ -146,14 +147,14 @@ export function transitionController({state,backend,render,confirm,verifyAccess,
   else if(op!=='stop')return;
   const serial=generation;
   const current=()=>visible()&&generation===serial;
-  busy=true;btn.disabled=true;
+  busy=true;const free=working(btn);
   try{
    if(!await confirm('تأكيد التغيير',message,'تأكيد')||!current())return;
    if(!await verifyAccess()||!current()||!await verifyOwner(note)||!current())return;
    await backend.rpc('owner_transition_change',{p_revision:r.settings.revision,p_action:op,p_details:details});
    if(current()){busy=false;await load(true,'حُفظ التغيير.');}
   }catch{if(current())note('تعذّر تأكيد الحفظ. حدّث التقرير قبل إعادة المحاولة.');}
-  finally{if(current()){busy=false;btn.disabled=false;}}
+  finally{if(current())busy=false;free();}
  }
  return {reset,load,act,filter};
 }

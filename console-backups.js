@@ -1,6 +1,7 @@
 // Owner-only lazy route. Catalog, job responses and recovery credentials live in memory only.
 import { escapeHTML as E } from './console-model.js'
 import { searchDigits } from './console-presentation.js'
+import { working } from './console-feedback.js'
 
 const states = {
   verified:'موثّقة', unverified:'غير موثّقة', missing:'غائبة عن الحاوية',
@@ -276,6 +277,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
     if(writing||!alive||!dialog.open||!data)return
     const action=form.dataset.do, values=new FormData(form), row=selected
     const report=msg=>{if(alive&&dialog.open)find('.bc-error').textContent=msg}
+    const free=working(form.querySelector('button'),action==='schedule'?'جارٍ الحفظ…':'جارٍ التسجيل…')
     writing=true;controls();report('')
     try {
       if(!await verifyAccess() || !alive || !await verifyOwner(report) || !alive || !dialog.open)return
@@ -312,7 +314,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
         tell('تعذّر تأكيد العملية. راجع الجدول وسجل العمليات قبل إعادة المحاولة.',true)
         writing=false;void reload()
       }
-    } finally {writing=false;if(alive)controls()}
+    } finally {writing=false;free();if(alive)controls()}
   }
   dialog.oncancel=e=>{if(writing)e.preventDefault()}
   dialog.onclose=()=>{dialog.replaceChildren();selected=null;if(opener?.isConnected)opener.focus({preventScroll:true});opener=null}

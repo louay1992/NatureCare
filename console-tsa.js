@@ -1,4 +1,5 @@
 // Owner-only inbox. Provider credentials and reconciliation logic stay on the server.
+import {working} from './console-feedback.js';
 const kinds={deposit:'إيداع رصيد',captain:'دفعة الكابتن',sale:'طلب بيع'};
 const states={review:'للمراجعة',pending:'بانتظار الحوالة',paid:'مُعتمدة',expired:'منتهية',cancelled:'ملغاة'};
 const why={verify:'تحتاج إلى تحقق مستقل',sender:'محفظة المرسل غير موثّقة',other_tx:'رقم مختلف عن المبلّغ عنه',target:'تغيّر الطلب أو المتاح للتسديد',no_code:'تعذّرت مطابقة الرمز',not_found:'لم تظهر الحوالة في السجل',amount:'اختلاف المبلغ أو العملة',time:'خارج مدة الطلب',conflict:'تعارض بيانات العملية',additional:'حوالة إضافية لطلب مغلق',unknown_code:'رمز غير معروف',ambiguous:'أكثر من طلب محتمل',rejected:'رفضتها الإدارة'};
@@ -84,8 +85,9 @@ export function createTsa({backend,verifyOwner}){
   notice.dataset.failure=String(err);notice.hidden=!s;notice.textContent=s;
   if(s)notice.scrollIntoView({block:'nearest'});
  };
- async function run(action='list',payload={},next=query){
+ async function run(action='list',payload={},next=query,control=null){
   if(!alive||busy)return;
+  const free=working(control);
   busy=true;body.inert=true;root.setAttribute('aria-busy','true');
   message(action==='list'?'جارٍ تحديث الكشف…':'جارٍ التحقق من القرار…');
   try{
@@ -106,7 +108,7 @@ export function createTsa({backend,verifyOwner}){
    const msg=String(e?.message||'');
    message(/^[\u0600-\u06ff]/u.test(msg)?msg.slice(0,200):'لم نتمكّن من تأكيد النتيجة. حدّث الكشف قبل إعادة الإجراء.',true);
    if(!body.children.length)body.innerHTML='<button data-task="retry">إعادة المحاولة</button>';
-  }finally{busy=false;body.inert=false;root.setAttribute('aria-busy','false');}
+  }finally{free();busy=false;body.inert=false;root.setAttribute('aria-busy','false');}
  }
  root.addEventListener('submit',e=>{
   const f=e.target;if(!f.dataset.tr)return;
@@ -120,7 +122,7 @@ export function createTsa({backend,verifyOwner}){
   }
   if(p.personal)p.personal=p.personal==='true';
   const id=f.closest('[data-id]')?.dataset.id;
-  void run(a,{...p,id});
+  void run(a,{...p,id},query,e.submitter||f.querySelector('[type=submit],button:not([type])'));
  });
  root.addEventListener('change',e=>{if(e.target.matches('.tr-search select'))e.target.form.requestSubmit();});
  root.addEventListener('click',e=>{

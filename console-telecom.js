@@ -2,6 +2,7 @@ import {escapeHTML as E} from './console-model.js';
 import {autoPrice,priceRule} from './console-telecom-pricing.js';
 import {services,btn,columns,cells,detail,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
 import {rawText,serviceError} from './console-errors.js';
+import {working} from './console-feedback.js';
 
 const limit=30;
 const offsets={orders:'offset',entries:'entries_offset',audit:'audit_offset'};
@@ -197,10 +198,10 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
  async function execute(a,payload,account,button,onDone){
   if(busy||!active()||!d||!right(d,broker,a))return;
   clearTimeout(timer);busy=true;const n=++revision;
-  const fields=[...modal.querySelectorAll('input,select,button')];
+  const free=working(button,a==='reveal'?'جارٍ العرض…':'جارٍ الحفظ…'),fields=[...modal.querySelectorAll('input,select,button')];
   fields.forEach(el=>el.disabled=true);
   const err=modal.querySelector('[role=alert]');
-  err.textContent='';button.setAttribute('aria-busy','true');
+  err.textContent='';
   try{
    if(!broker)assert(await verifyOwner(),'أكّد هوية المالك لإتمام الإجراء.');
    if(!active()||n!==revision||!modal.open)return;
@@ -214,8 +215,8 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
     err.focus();
    }
   }finally{
-   busy=false;button.removeAttribute('aria-busy');
-   fields.forEach(el=>el.disabled=false);
+   busy=false;
+   fields.forEach(el=>el.disabled=false);free();
    if(active()&&n===revision){
     if(!modal.open)await reload();
     else schedule();

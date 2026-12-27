@@ -1,3 +1,4 @@
+import { working as atWork } from "./console-feedback.js";
 const names = {
   marketer: "المسوّقة",
   supervisor: "المشرفة",
@@ -221,9 +222,10 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
     enabled();
     note("تعذّر تشغيل المعاينة. أعد اختيار الفيلم أو تحقّق من الاتصال.");
   });
-  async function run(job) {
+  async function run(job, control) {
     if (working || dead) return;
     working = true;
+    const free = atWork(control, "جارٍ التجهيز…");
     $("fieldset").disabled = true;
     note("جارٍ التجهيز…");
     try {
@@ -239,6 +241,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
               : "تعذّر إتمام الطلب. تحقّق من الاتصال والصلاحية ثم أعد المحاولة.",
       );
     } finally {
+      free();
       working = false;
       $("fieldset").disabled = !data;
       enabled();
@@ -526,7 +529,7 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
       if (ic === "film") return choose(key);
       if (ic === "save") return save();
       return apply(ic);
-    });
+    }, ["save", "set", "clear", "undo"].includes(ic) ? b : null);
   };
   return {
     root,

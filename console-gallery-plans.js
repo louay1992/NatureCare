@@ -1,6 +1,7 @@
 // Loaded only when the catalogue editor opens «خطط ساعدني».
 import {escapeHTML as esc, money} from './console-model.js';
 import {tierNumber} from './console-supervisor-pricing.js';
+import {working} from './console-feedback.js';
 
 const kinds={percent:'شرائح مئوية',amount:'شرائح بمبلغ ثابت'};
 const valid=n=>Number.isFinite(n)&&n>=0&&n<=999999999.99&&Math.round(n*100)/100===n;
@@ -107,9 +108,10 @@ export function bindPlans(form,doc,write,mark,save){
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(!write||!edited||busy)return;
   const p=refresh();if(!p)return;
-  busy=true;q('fieldset').disabled=true;refresh();
+  busy=true;refresh();const free=working(q('[type="submit"]'));q('fieldset').disabled=true;
   try{await save(p);}
   catch{
+   free();
    busy=false;q('fieldset').disabled=false;refresh();
    q('[data-problem]').classList.remove('gp-note');
    q('[data-problem]').textContent='تعذّر حفظ الخطة. تحقّق من الاتصال وأعد فتح الخطط للتحقّق من آخر تعديل.';

@@ -10,6 +10,7 @@
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
+import {working} from './console-feedback.js';
 
 export const INCENTIVE_SETTINGS_ROUTE='incentive-settings';
 export const blankIncentiveSettings=()=>({plan:null,loading:false,error:'',editing:false,draft:null,filter:'',q:'',selected:[],step:null,result:null,notice:''});
@@ -223,9 +224,10 @@ export function incentiveSettingsController(ctx){
  const error=m=>{const el=document.querySelector('#incs-error');if(el){el.textContent=m||'';if(m)el.focus?.();}else if(m)ctx.notify(m,{kind:'error'});};
  const captain=id=>st().plan?.captains.find(c=>c.captain_id===id);
  function showCaptain(){const c=captain(openId);if(c)ctx.openSheet(captainSheet(c,st().plan,st()));}
- async function act(name,args,done,after){
+ async function act(name,args,done,after,control,words){
   if(ctx.isBusy())return;
   const session=ctx.session(),buttons=[...document.querySelectorAll('#sheet .sheet-footer button,#sheet form button,#main .incs-plan button,#main .incs-dock button')];
+  const free=working(control,words);
   ctx.setBusy(true);buttons.forEach(b=>b.disabled=true);error('');
   try{
    if(!await ctx.verifyAccess()||session!==ctx.session())return;
@@ -233,10 +235,10 @@ export function incentiveSettingsController(ctx){
    if(session!==ctx.session())return;
    ctx.setDirty(false);ctx.setBusy(false);after(r);if(done)ctx.notify(done);
   }catch(e){if(session===ctx.session()){error(arabicError(e,'تعذر الحفظ. أعد المحاولة.'));buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
-  finally{ctx.setBusy(false);}
+  finally{ctx.setBusy(false);free();}
  }
  function togglePick(id,on){const s=st(),set=new Set(s.selected);if(on)set.add(id);else set.delete(id);s.selected=[...set];s.notice='';paint();}
- async function click(a,v){
+ async function click(a,v,el){
   const s=st();
   if(a==='incs-refresh'){void load();return;}
   if(a==='incs-filter'){s.filter=v;paint();return;}
@@ -248,10 +250,10 @@ export function incentiveSettingsController(ctx){
   if(a==='incs-open'){openId=v;s.step=null;s.mode=null;s.result=null;showCaptain();return;}
   if(a==='incs-captain-edit'){s.step='captain-edit';s.mode=null;showCaptain();document.querySelector('#incs-captain-form input:checked')?.focus();return;}
   if(a==='incs-step-cancel'){s.step=null;s.mode=null;ctx.setDirty(false);showCaptain();return;}
-  if(a==='incs-activate-one'){void act('admin_incentive_activate',{p_captains:[v],p_note:null},null,r=>{s.result={...r,one:true};s.step=null;void load().then(showCaptain);});return;}
+  if(a==='incs-activate-one'){void act('admin_incentive_activate',{p_captains:[v],p_note:null},null,r=>{s.result={...r,one:true};s.step=null;void load().then(showCaptain);},el,'جارٍ التفعيل…');return;}
  }
  async function submit(form){
-  const s=st();
+  const s=st(),pressed=form.querySelector('[type=submit]')||document.querySelector(`#sheet [type=submit][form="${form.id}"]`);
   if(form.id==='incs-plan-form'||form.id==='incs-captain-form'){
    const f=form.elements,own=form.id==='incs-plan-form'||f.mode?.value==='own';
    let tiers=null;
@@ -261,17 +263,17 @@ export function incentiveSettingsController(ctx){
    if(sla!=null&&(!Number.isInteger(sla)||sla<1||sla>720)){error('مهلة التوصيل تكون بين ساعة واحدة و720 ساعة.');f.sla.focus();return true;}
    const payload=tiers&&tiers.map(({key,min,per_order,bonus})=>({key,min,per_order,bonus})),note=f.note.value.trim()||null;
    if(form.id==='incs-plan-form'){
-    await act('admin_incentive_plan_set',{p_tiers:payload,p_sla_hours:sla,p_note:note},'حُفظت الخطة العامة.',p=>{accept(p);s.editing=false;s.draft=null;s.notice='حُفظت الخطة العامة. تسري على الدورات التي تبدأ من الآن.';paint();document.querySelector('[data-action="incs-edit"]')?.focus();});
+    await act('admin_incentive_plan_set',{p_tiers:payload,p_sla_hours:sla,p_note:note},'حُفظت الخطة العامة.',p=>{accept(p);s.editing=false;s.draft=null;s.notice='حُفظت الخطة العامة. تسري على الدورات التي تبدأ من الآن.';paint();document.querySelector('[data-action="incs-edit"]')?.focus();},pressed);
    }else{
     await act('admin_incentive_captain_plan_set',{p_captain:openId,p_tiers:payload,p_sla_hours:sla,p_note:note},null,p=>{accept(p);s.step=null;s.mode=null;paint();showCaptain();
-     ctx.notify(payload||sla?'حُفظت خطة الكابتن.':'عاد الكابتن إلى الخطة العامة.');});
+     ctx.notify(payload||sla?'حُفظت خطة الكابتن.':'عاد الكابتن إلى الخطة العامة.');},pressed);
    }
    return true;
   }
   if(form.id==='incs-activate-form'){
    await act('admin_incentive_activate',{p_captains:s.selected,p_note:form.elements.note.value.trim()||null},null,r=>{
     s.result=r;s.selected=[];ctx.openSheet(activateSheet(s,s.plan));void load();
-    ctx.notify(r.started?.length?`بدأت دورة ${N(r.started.length)} ${r.started.length===1?'كابتن':'كباتن'}.`:'لم يُفعَّل أحد.',{kind:r.started?.length?'success':'info'});});
+    ctx.notify(r.started?.length?`بدأت دورة ${N(r.started.length)} ${r.started.length===1?'كابتن':'كباتن'}.`:'لم يُفعَّل أحد.',{kind:r.started?.length?'success':'info'});},pressed,'جارٍ التفعيل…');
    return true;
   }
   return false;

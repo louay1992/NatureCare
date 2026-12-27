@@ -1,5 +1,6 @@
 // Separate production owner settings and preview lab. No credentials, free-form prompts or account identifiers enter this view.
 import {escapeHTML as E} from './console-model.js'
+import {working} from './console-feedback.js'
 
 const skills = {'sale.prepare':'تجهيز مسوّدة بيع','lab.simulate':'محاكاة حالة','knowledge.read':'قراءة المعرفة','provider.check':'فحص الاتصال'}
 const sources = {
@@ -327,7 +328,7 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
     return data
   }
   let editor=null,record=null
-  const deskTask=async(action,index,form)=>{
+  const deskTask=async(action,index,form,control)=>{
     if(!live||busy||!overview||unresolved)return
     const output=panel.querySelector('[data-desk-output]')
     if(!output)return
@@ -341,6 +342,7 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
     }
     const lookup=reference=>read('admin_ai_order_snapshot',{p_ref:reference,p_supply:canRead('stock')},'orders')
     busy=true
+    const free=working(control,'جارٍ التنفيذ…')
     panel.inert=true
     root.setAttribute('aria-busy','true')
     try{
@@ -435,14 +437,14 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
       (overview?.webRelease?webSettings(overview):overview?labView(overview,bloom,caseId):button('overview','إعادة تحميل الإعدادات'))
     if(unresolved)for(const b of panel.querySelectorAll('[data-lab=read],[data-lab=simulate],[data-lab=check]'))b.disabled=true
   }
-  async function send(action,factId,patch){
+  async function send(action,factId,patch,control){
     if(!live||busy||(!overview&&action!=='overview'&&action!=='status'))return
     busy=true
     const revision=overview?.config.revision
     const caseId=Number(panel.querySelector('[data-case]')?.value||1)
     const task=pick({simulate:{skill:'lab.simulate',input:{caseId}},check:{skill:'provider.check',input:{}},
       read:{skill:'knowledge.read',input:{factId}}},action,null)
-    let confirmed=false
+    let confirmed=false,free=()=>{}
     try{
       let prompt=pick(confirmations,action,null)
       if(overview?.webRelease&&action==='configure'){
@@ -456,6 +458,7 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
         prompt=[action==='approve'?'اعتماد النص للمختبر؟':'سحب اعتماد النص؟',sources[factId][1],'تأكيد']
       }
       if(prompt&&(!await confirm(...prompt)||!live))return
+      free=working(control,'جارٍ التنفيذ…')
       panel.inert=true
       root.setAttribute('aria-busy','true')
       tell('جارٍ التحقّق…')
@@ -501,6 +504,7 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
       tell(confirmed?'اكتمل الأمر وتعذّر تحديث العرض. أعد تحميل الإعدادات.':
         pick(messages,error.message,unresolved?'انقطع الرد. تحقّق من الإيصال أولاً.':'تعذّر تحميل الإعدادات أو تأكيد التغيير. حدّث العرض.'),true)
     }finally{
+      free()
       busy=false
       if(live){
         root.removeAttribute('aria-busy')
@@ -514,8 +518,8 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
   })
   root.addEventListener('submit',event=>{
     event.preventDefault()
-    if(event.target.hasAttribute('data-lookup')){void deskTask('lookup',0,new FormData(event.target));return}
-    if(event.target.hasAttribute('data-route')){void deskTask('trial',Number(event.target.dataset.route),new FormData(event.target));return}
+    if(event.target.hasAttribute('data-lookup')){void deskTask('lookup',0,new FormData(event.target),event.submitter);return}
+    if(event.target.hasAttribute('data-route')){void deskTask('trial',Number(event.target.dataset.route),new FormData(event.target),event.submitter);return}
     if(event.target.hasAttribute('data-web-settings')){
       const form=new FormData(event.target)
       const roles=['marketer','supervisor'].filter(role=>form.has(role))
@@ -524,7 +528,7 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
         note.focus()
         return
       }
-      void send('configure',null,{roles})
+      void send('configure',null,{roles},event.submitter)
       return
     }
     const patch=labPatch(new FormData(event.target))
@@ -533,13 +537,13 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
       panel.querySelector('[name=model]').focus()
       return
     }
-    void send('configure',null,patch)
+    void send('configure',null,patch,event.submitter)
   })
   root.addEventListener('click',event=>{
     const b=event.target.closest('button[data-lab]')
-    if(b&&!b.disabled){void send(b.dataset.lab,b.dataset.fact);return}
+    if(b&&!b.disabled){void send(b.dataset.lab,b.dataset.fact,undefined,b);return}
     const desk=event.target.closest('button[data-desk]')
-    if(desk&&!desk.disabled)void deskTask(desk.dataset.desk,Number(desk.dataset.index))
+    if(desk&&!desk.disabled)void deskTask(desk.dataset.desk,Number(desk.dataset.index),undefined,desk)
   })
   return {root,reload:()=>send('overview'),destroy(){live=false;controller.abort();overview=null;unresolved=null;root.replaceChildren()}}
 }

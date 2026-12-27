@@ -1,4 +1,5 @@
 import {arabicError} from './console-errors.js';
+import {working} from './console-feedback.js';
 import {galleryPanel,galleryPreview} from './console-gallery.js';
 // Catalogue centre: a products workspace (table or cards, status counts, filters, bulk actions), marketing
 // collections and categories, and the product studio (basics, content, media, pricing, publishing with readiness,
@@ -1885,7 +1886,8 @@ export function studioSideController(ctx){
    const other=products().find(x=>x.id===pk.pick);sachet=pk.mode==='sachet'?p:other;box=pk.mode==='sachet'?other:p;
   }
   if(how!=='unlink'&&!(Number.isInteger(size)&&size>=2&&size<=1000))return packFail('عدد الظروف في العلبة من 2 إلى 1000',pkEl()?.querySelector('[data-plink-size]'));
-  const el=pkEl();pk.busy=true;pk.error='';ctx.setBusy(true);el?.setAttribute('aria-busy','true');for(const c of el?.querySelectorAll('input,button')||[])c.disabled=true;
+  const el=pkEl();working(el?.querySelector(how==='unlink'?'[data-action="plink-unlink"]':'[data-action="plink-save"]'),how==='unlink'?'جارٍ فك الربط…':'جارٍ الحفظ…');
+  pk.busy=true;pk.error='';ctx.setBusy(true);el?.setAttribute('aria-busy','true');for(const c of el?.querySelectorAll('input,button')||[])c.disabled=true;
   try{
    if(!await ctx.verifyAccess()){pk.busy=false;ctx.setBusy(false);packDraw();return;}
    const r=await ctx.backend.saveProductPack(sachet.id,how==='unlink'?{box_id:null}:{box_id:box.id,size});

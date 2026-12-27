@@ -4,6 +4,7 @@ import { button, badge } from './console-views.js';
 import { sheetHead } from './console-forms.js';
 import { invoiceStates, invoiceOrigin, invoiceSource } from './console-stock.js';
 import { arabicError, arabicFailure, rawText } from './console-errors.js';
+import { working } from './console-feedback.js';
 
 const bucket = 'inventory-invoices';
 const docTypes = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
@@ -127,7 +128,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
     };
     saving=true;
     lock(true);
-    const submit=form.querySelector('[type="submit"]');submit.disabled=true;
+    const free=working(form.querySelector('[type="submit"]'),'جارٍ التسجيل…');
     try {
       if(!await verify()||!form.isConnected)return;
       if(file&&!uploadedFile){
@@ -140,7 +141,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       if(form.isConnected){dirty(false);await onSaved(id);}
     } catch (e) {
       if(form.isConnected)error.textContent=arabicError(e,'تعذر تسجيل الفاتورة.');
-    } finally {saving=false;lock(false);submit.disabled=false;}
+    } finally {saving=false;lock(false);free();}
   });
 }
 
@@ -174,9 +175,10 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
   sheet.innerHTML=invoiceDetails(invoice);
   const error=sheet.querySelector('[data-invoice-error]');
   let deciding=false;
-  async function decide(approve,reason=''){
+  async function decide(approve,reason='',control=null){
     if(deciding)return;
     deciding=true;
+    const free=working(control,approve?'جارٍ الاعتماد…':'جارٍ الرفض…');
     lock(true);
     error.textContent='';
     try {
@@ -186,12 +188,12 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
       if(error.isConnected)await onDecision(invoice.id,approve);
     } catch(e) {
       if(error.isConnected)error.textContent=arabicError(e,'تعذر حفظ القرار.');
-    } finally {deciding=false;lock(false);}
+    } finally {deciding=false;lock(false);free();}
   }
   const reject=sheet.querySelector('[data-invoice-reject]');
-  if(reject)reject.onsubmit=e=>{e.preventDefault();void decide(false,new FormData(reject).get('reason'));};
+  if(reject)reject.onsubmit=e=>{e.preventDefault();void decide(false,new FormData(reject).get('reason'),reject.querySelector('[type=submit]'));};
   const approve=sheet.querySelector('[data-invoice-approve]');
-  if(approve)approve.onclick=()=>void decide(true);
+  if(approve)approve.onclick=()=>void decide(true,'',approve);
   const refresh=sheet.querySelector('[data-invoice-refresh]');
   if(refresh)refresh.onclick=()=>{if(!deciding)void onRefresh(invoice.id);};
   const download=sheet.querySelector('[data-invoice-download]');

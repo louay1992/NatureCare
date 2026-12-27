@@ -175,10 +175,11 @@ window.supabase={createClient:()=>({
    }
    await deactivate.click();await confirm.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
    if(viewport.width===1280){
-    assert.equal(await deactivate.isDisabled(),true,'disable the action while its request is pending');
-    assert.equal(await deactivate.getAttribute('aria-busy'),'true');
+    const atWork=sheet.getByRole('button',{name:'جارٍ الإلغاء…',exact:true});
+    assert.equal(await atWork.isDisabled(),true,'disable the action while its request is pending');
+    assert.equal(await atWork.getAttribute('aria-busy'),'true');
     assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعالة/,'keep the confirmed status until the server responds');
-    await deactivate.evaluate(button=>{button.dispatchEvent(new MouseEvent('click',{bubbles:true}));button.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+    await atWork.evaluate(button=>{button.dispatchEvent(new MouseEvent('click',{bubbles:true}));button.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
     assert.equal((await memberCalls()).length,before.length+1,'repeated clicks cannot send a second decision');
    }
    await sheet.getByRole('button',{name:'إعادة تفعيل العضوية',exact:true}).waitFor();

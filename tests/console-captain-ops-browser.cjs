@@ -197,7 +197,7 @@ const fixture=`
   await page.evaluate(()=>{window.holdAnswer=true;});
   await sheet.getByRole('button',{name:'إرسال وإغلاق'}).click();
   await page.waitForFunction(()=>typeof window.releaseAnswer==='function');
-  assert.equal(await sheet.getByRole('button',{name:'إرسال وإغلاق'}).isDisabled(),true);
+  assert.equal(await sheet.getByRole('button',{name:'جارٍ الإرسال…'}).isDisabled(),true);
   assert.equal(await sheet.getByRole('button',{name:'إرسال الرد',exact:true}).isDisabled(),true);
   await page.evaluate(()=>window.releaseAnswer());
   await sheet.waitFor({state:'hidden'});

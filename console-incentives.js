@@ -11,6 +11,7 @@ import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {dayText} from './console-incentive-settings.js';
 import {arabicError,missingFunction} from './console-errors.js';
+import {working} from './console-feedback.js';
 
 export const INCENTIVES_ROUTE='incentives';
 export const INCENTIVE_PAGE=50;
@@ -189,9 +190,10 @@ export function incentivesController(ctx){
    if(session!==ctx.session())return;current=d;show();if(!keep||!s.orders)void loadOrders();
   }catch(e){if(session===ctx.session())error(arabicError(e,'تعذر قراءة الكابتن.'));}
  }
- async function act(name,args,done){
+ async function act(name,args,done,control,words){
   if(ctx.isBusy())return;
   const session=ctx.session(),buttons=[...document.querySelectorAll('#sheet .sheet-footer button,#sheet .inc-statement button,#sheet form button')];
+  const free=working(control,words);
   ctx.setBusy(true);buttons.forEach(b=>b.disabled=true);error('');
   try{
    if(!await ctx.verifyAccess()||session!==ctx.session())return;
@@ -200,7 +202,7 @@ export function incentivesController(ctx){
    const s=st();s.step=null;s.reviewing=null;s.notice=done;ctx.setDirty(false);ctx.setBusy(false);
    await open(current.cycle.id,true,current.captain_id);void loadOrders();ctx.notify(done);void load();
   }catch(e){if(session===ctx.session()){error(arabicError(e,'تعذر الحفظ. أعد المحاولة.'));buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});}}
-  finally{ctx.setBusy(false);}
+  finally{ctx.setBusy(false);free();}
  }
  async function click(a,v,el){
   const s=st();
@@ -215,21 +217,21 @@ export function incentivesController(ctx){
   if(a==='inc-review'){s.reviewing=v;s.notice='';show();document.querySelector('#inc-review-form [name=reason]')?.focus();return;}
   if(a==='inc-review-cancel'){s.reviewing=null;ctx.setDirty(false);show();return;}
   if(a==='inc-reason'){const t=document.querySelector('#inc-review-form [name=reason]');if(t){t.value=v;t.focus();ctx.setDirty(true);}return;}
-  if(a==='inc-prepare'){void act('admin_incentive_prepare',{p_cycle:current.cycle.id},'أُعدّ الكشف للمراجعة بأرقام مجمّدة.');return;}
+  if(a==='inc-prepare'){void act('admin_incentive_prepare',{p_cycle:current.cycle.id},'أُعدّ الكشف للمراجعة بأرقام مجمّدة.',el,'جارٍ الإعداد…');return;}
   if(a==='inc-approve-step'){s.step='approve';s.notice='';show();document.querySelector('#sheet .inc-confirm')?.focus();return;}
-  if(a==='inc-approve'){const fp=(el||document.querySelector('#sheet .inc-confirm'))?.dataset.fingerprint;void act('admin_incentive_approve',{p_statement:v,p_fingerprint:fp},'اعتُمد الكشف وسُجّل قيد الحافز في رصيد الكابتن.');return;}
+  if(a==='inc-approve'){const fp=(el||document.querySelector('#sheet .inc-confirm'))?.dataset.fingerprint;void act('admin_incentive_approve',{p_statement:v,p_fingerprint:fp},'اعتُمد الكشف وسُجّل قيد الحافز في رصيد الكابتن.',el,'جارٍ الاعتماد…');return;}
   if(a==='inc-pay-step'){s.step='pay';s.payId=crypto.randomUUID();s.notice='';show();document.querySelector('#inc-pay-form [name=note]')?.focus();return;}
  }
  async function submit(form){
-  const s=st();
+  const s=st(),pressed=form.querySelector('[type=submit]')||document.querySelector(`#sheet [type=submit][form="${form.id}"]`);
   if(form.id==='inc-pay-form'){
    const f=form.elements;
-   await act('admin_incentive_settle',{p_id:s.payId||crypto.randomUUID(),p_statement:form.dataset.statement,p_note:f.note.value.trim()||null},'صُرف الحافز وخُصم من عهدة الكابتن.');
+   await act('admin_incentive_settle',{p_id:s.payId||crypto.randomUUID(),p_statement:form.dataset.statement,p_note:f.note.value.trim()||null},'صُرف الحافز وخُصم من عهدة الكابتن.',pressed,'جارٍ الصرف…');
    return true;
   }
   if(form.id==='inc-review-form'){
    const f=form.elements;if(f.reason.value.trim().length<3){error('اكتب سبب التصنيف.');f.reason.focus();return true;}
-   await act('admin_incentive_review',{p_cycle:current.cycle.id,p_order:form.dataset.order,p_class:f.class.value,p_reason:f.reason.value.trim()},'حُفظ تصنيف الطلب وأُعيد حساب النسبة.');
+   await act('admin_incentive_review',{p_cycle:current.cycle.id,p_order:form.dataset.order,p_class:f.class.value,p_reason:f.reason.value.trim()},'حُفظ تصنيف الطلب وأُعيد حساب النسبة.',pressed);
    return true;
   }
   return false;

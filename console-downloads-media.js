@@ -1,5 +1,6 @@
 import { downloadMediaURL, downloadUpload } from './console-downloads-feed.js';
 import { escapeHTML as E } from './console-model.js';
+import {working} from './console-feedback.js';
 
 const groups = [
   ['المسوّقة', {browse:'المعرض', catalog:'المنتجات', price:'التسعير', review:'مراجعة الأسعار',
@@ -214,8 +215,11 @@ export function mountDownloadMedia({host, content, changed, busy, notify}) {
       const target = image ? 'screen' : story && !id ? 'new' : 'video' + index;
       find(`[data-ncdm="${target}"]`)?.focus({preventScroll:true});
     }
+    let giveBack = null;
     function lock(on) {
       busy(on);
+      giveBack?.();
+      giveBack = on ? working(save,'جارٍ الرفع…') : null;
       meter.hidden = !on;
       d('.ncdm-body').inert = on;
       save.disabled = on;

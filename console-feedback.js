@@ -14,25 +14,34 @@ export * from './console-errors.js';
 
 // ---- a button at work -----------------------------------------------------------------------------------------------
 /**
- * Runs `work` with the button locked from the first press and saying `label`, at the width it had. It is always given back
- * as it was, and a failure of the work is thrown to the caller. A press while it works does nothing (undefined).
+ * Locks the pressed button from now on and writes `label` on it, at the width it had. Returns the way back, which gives it
+ * back as it was; calling it twice is harmless. For the places that lock their form by hand: call it before they do.
  */
-export async function withBusy(target,work,label='جارٍ الحفظ…'){
- if(!target)return work();
- if(target.getAttribute('aria-busy')==='true')return undefined;
+export function working(target,label='جارٍ الحفظ…'){
+ if(!target?.replaceChildren||target.getAttribute('aria-busy')==='true')return ()=>{};
  const kept=[...target.childNodes],was=target.disabled,width=target.style.width,focused=target===document.activeElement;
  const text=document.createElement('span');text.className='nc-busy-text';text.textContent=label;
  target.style.width=target.getBoundingClientRect().width+'px';
- target.classList.add('is-working');target.replaceChildren(text);target.setAttribute('aria-busy','true');target.disabled=true;
+ target.classList.add('is-working');if(target.textContent.trim())target.replaceChildren(text);target.setAttribute('aria-busy','true');target.disabled=true;
  // A short button («حفظ») keeps its width: the longer words are written smaller instead.
  const room=target.clientWidth-8,need=text.getBoundingClientRect().width;
  if(need>room&&room>0)text.style.fontSize=Math.max(.68,room/need)+'em';
- try{return await work();}
- finally{
+ let given=false;
+ return ()=>{
+  if(given)return;given=true;
   target.replaceChildren(...kept);target.style.width=width;target.classList.remove('is-working');target.removeAttribute('aria-busy');target.disabled=was;
   // Locking a focused button drops the focus: it returns if nothing else took it.
   if(focused&&target.isConnected&&(!document.activeElement||document.activeElement===document.body||document.activeElement.contains(target)&&document.activeElement!==target))target.focus({preventScroll:true});
- }
+ };
+}
+/**
+ * Runs `work` with the button at work (`working`) until it ends. A failure of the work is thrown to the caller. A press
+ * while it works does nothing (undefined).
+ */
+export async function withBusy(target,work,label='جارٍ الحفظ…'){
+ if(target?.getAttribute('aria-busy')==='true')return undefined;
+ const free=working(target,label);
+ try{return await work();}finally{free();}
 }
 
 // ---- messages and the connection strip ------------------------------------------------------------------------------

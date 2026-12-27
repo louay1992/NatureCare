@@ -4,6 +4,7 @@ import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { arabicFailure } from "./console-errors.js";
+import { working } from "./console-feedback.js";
 
 const table = "marketer_home_cards";
 const kinds = [
@@ -157,7 +158,7 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
     error.textContent = "";
     saving = true;
     setBusy(true);
-    save.disabled = true;
+    const free = working(save);
     try {
       const name = String(fields.get("name") || "").trim();
       const type = String(fields.get("target_type") || "none");
@@ -197,7 +198,7 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
     } finally {
       saving = false;
       if (current()) setBusy(false);
-      save.disabled = false;
+      free();
     }
   }, { signal });
 }

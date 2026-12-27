@@ -62,7 +62,7 @@ import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_RO
 import {newOrderDraft,newLine,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
-import {arabicError,arabicFailure,arabicFetch,missingFunction,rawText,createMessages,createDialogs,createLeaveGuard,withBusy} from './console-feedback.js';
+import {arabicError,arabicFailure,arabicFetch,missingFunction,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,working} from './console-feedback.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {exchangeDesk} from './console-exchanges.js';
 import {orderReturnDialog} from './console-order-returns.js';
@@ -1353,7 +1353,7 @@ async function saveThreshold(form){
   notify(`حُفظت العتبة «${saved.title}».`);
  }catch(e){if(snapshot===generation){restore();showThresholdProblem(form,'',arabicError(e,'تعذّر حفظ العتبة. بقيت قيمك كما هي؛ أعد المحاولة.'));}}
 }
-async function thresholdAction(id,action){
+async function thresholdAction(id,action,control){
  if(busy||!canEdit())return;
  const t=state.catalogue.thresholds,snapshot=generation,gone=action==='delete',x=gone&&t.list?.find(x=>x.id===id);
  let r;
@@ -1362,7 +1362,7 @@ async function thresholdAction(id,action){
   failure:'تعذّر حذف العتبة. أعد المحاولة.',run:holding(()=>backend.customerThresholdAction(id,action))})))return;
  busy=true;
  try{
-  r=gone?r.result:await backend.customerThresholdAction(id,action);
+  r=gone?r.result:await withBusy(control,()=>backend.customerThresholdAction(id,action),action==='pause'?'جارٍ الإيقاف…':'جارٍ الاستئناف…');
   if(snapshot!==generation)return;
   t.list=action==='delete'?(t.list||[]).filter(x=>x.id!==id):(t.list||[]).map(x=>x.id===id?r:x);t.saved=action==='delete'?null:{id,at:performance.now()};
   paintCatalogue();
@@ -1930,8 +1930,8 @@ async function approveMarketerMembership(id,control){
  if(busy||!canApproveMembership()||d?.id!==id||d.role!=='marketer'||d.status!=='pending'||!d.user_id||!d.team?.active)return;
  if(!await confirmAction('تفعيل عضوية «'+d.name+'»؟','بعد التفعيل تستطيع المسوّقة العمل ضمن فريق «'+d.team.name+'».','تفعيل العضوية'))return;
  if(busy||snapshot!==generation||modal!==modalGeneration||!sheet.open||!canApproveMembership())return;
- busy=true;control.disabled=true;
- try{
+ busy=true;
+ try{await withBusy(control,async()=>{
   await backend.rpc('admin_approve_marketer_membership',{p_member:id,p_expected_team:d.team.id});
   if(snapshot!==generation)return;
   const member=state.data.memberships.find(m=>m.id===id);
@@ -1939,8 +1939,8 @@ async function approveMarketerMembership(id,control){
   notify('تم تفعيل عضوية المسوّقة.');
   const details=sheet.open&&modal===modalGeneration&&state.route==='staff'?showUser(id):null;
   await Promise.all([details,state.route==='staff'?loadUsers():null]);
- }catch(e){if(snapshot===generation)failed(e,'تعذّر تفعيل العضوية. أعد المحاولة.');}
- finally{if(snapshot===generation)busy=false;control.disabled=false;}
+ },'جارٍ التفعيل…');}catch(e){if(snapshot===generation)failed(e,'تعذّر تفعيل العضوية. أعد المحاولة.');}
+ finally{if(snapshot===generation)busy=false;}
 }
 async function setMarketerMembershipActive(id,active,control){
  const d=state.users.details,modal=modalGeneration,snapshot=generation;
@@ -1952,8 +1952,8 @@ async function setMarketerMembershipActive(id,active,control){
  if(!await confirmAction(title,description,label,active?'primary':'danger'))return;
  if(busy||snapshot!==generation||modal!==modalGeneration||!sheet.open||state.users.details!==d||!canApproveMembership())return;
  const refresh=async()=>Promise.all([sheet.open&&modal===modalGeneration&&state.route==='staff'?showUser(id):null,state.route==='staff'?loadUsers():null]);
- busy=true;control.disabled=true;control.classList.add('is-loading');control.setAttribute('aria-busy','true');
- try{
+ busy=true;
+ await withBusy(control,async()=>{try{
   await backend.rpc('admin_set_marketer_membership_active',{p_member:id,p_active:active,p_expected_team:d.team.id,p_expected_decided_at:d.decided_at??null});
   if(snapshot!==generation)return;
   const member=state.data.memberships.find(m=>m.id===id);
@@ -1961,7 +1961,7 @@ async function setMarketerMembershipActive(id,active,control){
   notify(active?'تمت إعادة تفعيل عضوية المسوّقة.':'تم إلغاء تفعيل عضوية المسوّقة.');
   await refresh();
  }catch(e){if(snapshot===generation){failed(e,'تعذّر تغيير حالة العضوية. أعد المحاولة.');await refresh();}}
- finally{if(snapshot===generation)busy=false;control.disabled=false;control.classList.remove('is-loading');control.removeAttribute('aria-busy');}
+ finally{if(snapshot===generation)busy=false;}},active?'جارٍ التفعيل…':'جارٍ الإلغاء…');
 }
 // One captain's account. Balances and payments arrive with the full refresh, which sections such as «الشحن» do not run
 // (they reload their own data), so the sheet rereads them first: its figures and whether «استلام دفعة» shows (and the
@@ -2199,7 +2199,7 @@ async function submitOrder(){
   if(payload.error){if(payload.field==='phone'){syncOrderPhone(orderForm(),{force:true});orderForm()?.elements.phone.focus();}orderError(payload.error);return;}
   if(!orderDraft.quote||orderDraft.quoted!==JSON.stringify(payload)){orderError('احسب الملخص أولاً، ثم أنشئ الطلب.');return;}
   const snapshot=generation,modalSnapshot=modalGeneration,draft=orderDraft;busy=true;orderError('');
-  const submit=orderForm().querySelector('[type="submit"]');submit.disabled=true;
+  const submit=orderForm().querySelector('[type="submit"]'),free=working(submit,'جارٍ الإنشاء…');
   try{
     if(!await verifyAccess()||snapshot!==generation)return;
     const id=await backend.submitAdminOrder(draft.request,draft.quote.revision,payload);
@@ -2208,13 +2208,13 @@ async function submitOrder(){
     await refreshAfterWrite('orders');
     if(snapshot===generation){if(state.data.orders.some(o=>o.id===id))await showOrder(id);else sheet.close();}
   }catch(e){
+    free();
     if(snapshot===generation&&modalSnapshot===modalGeneration&&orderDraft===draft){
       const stale=/تغيّر السعر/.test(e.message||'');
-      if(stale){orderDraft={...orderDraft,quote:null,quoted:'',request:crypto.randomUUID()};const box=$('order-quote');if(box)box.innerHTML='';}
-      else submit.disabled=false;
+      if(stale){orderDraft={...orderDraft,quote:null,quoted:'',request:crypto.randomUUID()};const box=$('order-quote');if(box)box.innerHTML='';submit.disabled=true;}
       orderError(arabicError(e,'تعذر إنشاء الطلب.'));
     }
-  }finally{busy=false;}
+  }finally{free();busy=false;}
 }
 // The record window's own unsaved work. A section adds its own with leaveGuard.add(name,{dirty,discard}).
 leaveGuard.add('sheet',{scope:'sheet',dirty:()=>dirty||investWork.terms.dirty()||studioSide.dirty(),discard(){dirty=false;editor=null;investWork.terms.dismiss();studioSide.dismiss();}});
@@ -2236,12 +2236,12 @@ async function practiceAdmin(input){
  if(error||!data.session)throw Error('سجّل الدخول مجدداً.');
  return practice(input,data.session.access_token);
 }
-async function changePractice(input){
- if(busy)return;const modal=modalGeneration;busy=true;sheet.inert=true;
+async function changePractice(input,control){
+ if(busy)return;const modal=modalGeneration,free=working(control);busy=true;sheet.inert=true;
  try{
   await practiceAdmin(input);if(state.route==='staff')await loadTraining();if(modal===modalGeneration&&sheet.open){dirty=false;await managePractice();notify('حُفظ التغيير في بيئة التدريب.');}
  }catch(e){if(modal===modalGeneration&&$('practice-message'))$('practice-message').textContent=arabicError(e);}
- finally{busy=false;sheet.inert=false;}
+ finally{free();busy=false;sheet.inert=false;}
 }
 // Another product of the family (or the box, or the sachet) from inside the studio: asks first when something typed here
 // is unsaved, then opens it, on a given tab when the value names one ('id:media').
@@ -3197,14 +3197,14 @@ async function inventoryFile(id,file){
    button('رجوع','close','','secondary')+'<button type="button" class="button primary" id="apply-stock">اعتماد الجرد</button></footer>');
   $('apply-stock').onclick=async event=>{
    if(busy||!valid())return;
-   const submit=event.currentTarget;busy=true;submit.disabled=true;
+   const free=working(event.currentTarget,'جارٍ الاعتماد…');busy=true;
    try{
     if(!await verifyAccess()||!valid())return;
     await backend.rpc('import_warehouse_stock',{p_warehouse:id,p_rows:changes.map(({product_id,qty,expected})=>({product_id,qty,expected}))});
     if(!valid())return;
     sheet.close();notify('تم اعتماد جرد '+warehouse.name);await refresh();
    }catch(e){if($('stock-import-error'))$('stock-import-error').textContent=arabicError(e);}
-   finally{busy=false;submit.disabled=false;}
+   finally{busy=false;free();}
   };
  }catch(e){if(valid())failed(e,'تعذّرت قراءة ملف الجرد. تحقق من الملف وأعد المحاولة.');}
  finally{busy=false;}
@@ -3241,7 +3241,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',async e=>{
  if(e.target.closest('.skip-link')){e.preventDefault();$('main')?.focus();return;}
  const link=e.target.closest('.nav-item,a.tab-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1),{},{motion:'fade'});return;}
- const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
+ const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'},toggle);return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;
  if(a==='express-panel'&&!state.scoped){
@@ -3377,7 +3377,7 @@ document.addEventListener('click',async e=>{
   navigate(x.id==='withdrawals'?'pickups':x.route,x.id==='withdrawals'?{status:'pending'}:{});}}
  if(a==='supply-tab'){state.stock.supplyTab=v;render();}
  if(a==='supply-open'){state.stock.supplyTab=v;state.stock.warehouse='';navigate('stock');requestAnimationFrame(()=>document.getElementById('supply-panel')?.scrollIntoView({block:'start'}));}
- if(a==='supply-action'){const [id,act]=v.split(':');if(!busy){busy=true;try{await backend.supplyAction(id,act,null);notify(act==='seen'?'سُجّل اطلاعك على طلب التوريد وأُخطر الكابتن.':'سُجّل تجهيز طلب التوريد وأُخطر الكابتن.');state.data.stockAttention=await backend.stockAttention().catch(()=>state.data.stockAttention);render();}catch(e){failed(e,'تعذّر تحديث طلب التوريد. أعد المحاولة.');}finally{busy=false;}}}
+ if(a==='supply-action'){const [id,act]=v.split(':');if(!busy){busy=true;try{await withBusy(b,()=>backend.supplyAction(id,act,null),'جارٍ الإرسال…');notify(act==='seen'?'سُجّل اطلاعك على طلب التوريد وأُخطر الكابتن.':'سُجّل تجهيز طلب التوريد وأُخطر الكابتن.');state.data.stockAttention=await backend.stockAttention().catch(()=>state.data.stockAttention);render();}catch(e){failed(e,'تعذّر تحديث طلب التوريد. أعد المحاولة.');}finally{busy=false;}}}
  if(a==='studio-tab')studioTab(v);
  if(a==='studio-fix'){const [tab,f]=v.split(':');studioTab(tab,f);}
  if(a==='preview-mode'){studioMode=v;for(const x of sheet.querySelectorAll('[data-action="preview-mode"]'))x.className='button '+(x.dataset.value===v?'selected':'plain');studioRefresh();}
@@ -3390,7 +3390,7 @@ document.addEventListener('click',async e=>{
  if(a==='offer-filters-reset'){state.catalogue.filters.offerStatus='';state.catalogue.filters.offerSearch='';paintCatalogue();document.querySelector('#page [data-cat-filter="offerSearch"]')?.focus({preventScroll:true});return;}
  if(a==='offer-reload'){await loadOffers();return;}
  if(a==='cth-new'||a==='cth-open'){openThreshold(a==='cth-open'?v:'');return;}
- if(a==='cth-pause'||a==='cth-resume'||a==='cth-delete'){await thresholdAction(v,a.slice(4));return;}
+ if(a==='cth-pause'||a==='cth-resume'||a==='cth-delete'){await thresholdAction(v,a.slice(4),b);return;}
  if(a==='cth-reload'){await loadThresholds();return;}
  if(a==='offer-report-reload'){await loadOfferReport();return;}
  // The empty period's way out: the whole period, then the keyboard on the chosen period (or the phones' period button).
@@ -3723,8 +3723,8 @@ document.addEventListener('submit',async e=>{
   catch{e.target.querySelector('[data-nc-save-error]').textContent='تعذّر حفظ المظهر في هذا المتصفح. بقيت اختياراتك لإعادة المحاولة.';return;}
   applyPreferences(p);sheet.close();notify('حُفظ مظهر مساحة العمل.');
  }
- if(e.target.id==='practice-account'){e.preventDefault();await changePractice({action:'create',...Object.fromEntries(new FormData(e.target))});return;}
- if(e.target.id==='login-form'){e.preventDefault();const f=e.target,values=new FormData(f),b=f.querySelector('button');b.disabled=true;$('login-error').textContent='';try{if(authGate.blocked)authGate.beginLogin();const r=await client.auth.signInWithPassword({email:values.get('email').trim(),password:values.get('password')});if(r.error)throw arabicFailure(r.error,'تعذّر الدخول. تحقق من البريد وكلمة المرور.');f.elements.password.value='';authGate.completeLogin();await boot();}catch(error){if($('login-error'))$('login-error').textContent=arabicError(error,'تعذّر الدخول. أعد المحاولة.');}finally{if(b.isConnected)b.disabled=false;}}
+ if(e.target.id==='practice-account'){e.preventDefault();await changePractice({action:'create',...Object.fromEntries(new FormData(e.target))},e.submitter);return;}
+ if(e.target.id==='login-form'){e.preventDefault();const f=e.target,values=new FormData(f),free=working(f.querySelector('button'),'جارٍ الدخول…');$('login-error').textContent='';try{if(authGate.blocked)authGate.beginLogin();const r=await client.auth.signInWithPassword({email:values.get('email').trim(),password:values.get('password')});if(r.error)throw arabicFailure(r.error,'تعذّر الدخول. تحقق من البريد وكلمة المرور.');f.elements.password.value='';authGate.completeLogin();await boot();}catch(error){if($('login-error'))$('login-error').textContent=arabicError(error,'تعذّر الدخول. أعد المحاولة.');}finally{free();}}
 });
 sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
 // However the sheet closes (its button, Escape, after saving): drop its history steps, unmark the record, and return

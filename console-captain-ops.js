@@ -4,6 +4,7 @@
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
+import {working} from './console-feedback.js';
 
 export const OPS_ROUTES=['followups','decisions','rounds','versions'];
 export const OPS_PAGE=50;
@@ -367,10 +368,11 @@ export function captainOps(ctx){
   if(a==='ops-decision'){const d=row('decisions',v);if(d){ctx.openSheet(decisionSheet(d));follow('decision','decisions',d,decisionSheet);}return;}
   if(a==='ops-round'){const r=row('rounds',v);if(r)ctx.openSheet(roundSheet(r));}
  }
- async function save(form,run,done){
+ async function save(form,run,done,control=form.querySelector('[type=submit]')){
   if(ctx.isBusy())return;
   const error=form.querySelector('#ops-form-error'),controls=[...form.querySelectorAll('textarea,button[type=submit]')].filter(c=>!c.disabled);
   const session=ctx.session();
+  const free=working(control,'جارٍ الإرسال…');
   ctx.setBusy(true);error.textContent='';form.setAttribute('aria-busy','true');controls.forEach(c=>c.disabled=true);
   try{
    if(!await ctx.verifyAccess()||session!==ctx.session())return;
@@ -380,13 +382,13 @@ export function captainOps(ctx){
    void load(state.route);void loadSummary();
   }catch(e){
    if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذر الحفظ. أعد المحاولة.');controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');}
-  }finally{ctx.setBusy(false);}
+  }finally{ctx.setBusy(false);free();}
  }
  async function submit(form,submitter){
   if(form.id==='ops-decision-form'){
    const answer=form.elements.answer.value.trim(),close=submitter?.value==='close';
    if(!answer){form.querySelector('#ops-form-error').textContent='اكتب الرد أولاً.';form.elements.answer.focus();return true;}
-   await save(form,()=>backend.answerDecision(form.dataset.id,answer,close),close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.');
+   await save(form,()=>backend.answerDecision(form.dataset.id,answer,close),close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.',submitter||undefined);
    return true;
   }
   if(form.id==='ops-round-form'){

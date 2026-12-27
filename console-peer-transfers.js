@@ -4,6 +4,7 @@ import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,empty,attentionRow} from './console-views.js';
 import {excelReport} from './console-excel.js';
 import {arabicError,missingFunction} from './console-errors.js';
+import {working} from './console-feedback.js';
 
 export const PEER_ROUTES=['peer-stock','peer-cash'];
 export const PEER_PAGE=50;
@@ -308,10 +309,10 @@ export function peerTransfersController(ctx){
   const st=current();reads[readKey()]++;st.filters[key]=input.value;st.offset=0;clearTimeout(timer);
   if(immediate)void load();else timer=setTimeout(()=>void load(),300);
  }
- async function exportRows(format){
+ async function exportRows(format,control){
   if(exporting||ctx.isBusy())return;
   const st=current(),route=state.route,session=ctx.session(),modal=modalRead,filters={...st.filters,kind:st.filters.kind||routeKind(route),direction:'all'},error=document.querySelector('.peer-export-error');
-  exporting=true;const b=document.querySelector('[data-action="peer-export"]');if(b)b.disabled=true;if(error)error.textContent='';
+  exporting=true;const free=working(control,'جارٍ التصدير…');if(error)error.textContent='';
   try{
    if(!await ctx.verifyAccess()||session!==ctx.session())return;
    const result=await backend.rpc('peer_transfer_export',{p_filters:filters});
@@ -332,7 +333,7 @@ export function peerTransfersController(ctx){
    const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=`NatureCare-peer-${filters.kind}.${ext}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
    ctx.notify(`جُهّز كشف ${N(rows.length)} عملية مطابقة.`);ctx.setDirty(false);await ctx.closeSheet();
   }catch(e){const target=sheet.querySelector('.peer-form-error')||error;if(target)target.textContent=arabicError(e,'تعذّر تصدير الكشف.');}
-  finally{exporting=false;if(b?.isConnected)b.disabled=false;}
+  finally{exporting=false;free();}
  }
  async function click(a,v){
   if(a==='peer-route'){clearTimeout(timer);state.peerTransfers.view='operations';delete state.peerTransfers[routeKind(v)].filters.kind;ctx.navigate(v);return;}
@@ -365,7 +366,7 @@ export function peerTransfersController(ctx){
    modalRead++;
    ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">تصدير كشف العمليات</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p>كل العمليات المطابقة للفلاتر الحالية، حتى 5,000 عملية. يحافظ الكشف على العملات والمرسل والمستلم ومرجع العملية.</p><div class="peer-export-options">${button('ملف Excel','peer-export-format','xlsx','primary','download-simple')}${button('ملف CSV','peer-export-format','csv','secondary','download-simple')}${button('PDF / طباعة','peer-export-format','pdf','secondary','download-simple')}</div><div class="peer-form-error" role="alert"></div></div>`);return;
   }
-  if(a==='peer-export-format')await exportRows(v);
+  if(a==='peer-export-format')await exportRows(v,sheet.querySelector(`[data-action="peer-export-format"][data-value="${v}"]`));
  }
  async function submit(form){
   if(form.id==='peer-captain-policy-form'){await saveCaptainPolicy(form);return;}

@@ -1,4 +1,5 @@
 import { arabicError } from "./console-errors.js";
+import { working } from "./console-feedback.js";
 import { renderSettings } from "./console-express-settings.js";
 import { escapeHTML as E, money as M } from "./console-model.js";
 
@@ -724,6 +725,8 @@ export function expressPanel(backend, data, { confirm, ask, live = null }) {
         });
     };
   }
+  let pressed = null;
+  dialog.addEventListener("click", (e) => { pressed = e.target.closest("button"); }, true);
   async function request(
     action = "read",
     payload = {},
@@ -737,6 +740,8 @@ export function expressPanel(backend, data, { confirm, ask, live = null }) {
     }
     busy = true;
     writing = action !== "read";
+    // Its own window, when one asked, says that it works; otherwise the button pressed here does.
+    const free = working(writing && !asked && action !== "save" && pressed?.isConnected ? pressed : null, "جارٍ التنفيذ…");
     dialog.setAttribute("aria-busy", "true");
     const body = dialog.querySelector("#ex-body");
     const error = dialog.querySelector("[role=alert]");
@@ -798,6 +803,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null }) {
       error.scrollIntoView({ block: "nearest" });
     } finally {
       if (saving) submit.textContent = label;
+      free();
       body.inert = false;
       lockNavigation(false);
       busy = false;

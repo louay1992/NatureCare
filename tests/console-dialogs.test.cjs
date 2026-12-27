@@ -77,3 +77,37 @@ test('what cannot be taken back is in the danger style, and its button names it'
  const cancel=submit(forms.editForm('supply-cancel','s1',{stockAttention:{requests:[{id:'s1',request_no:30}]}}));
  assert.match(cancel,/button danger/);assert.match(cancel,/إلغاء طلب التوريد/);
 });
+
+// Every button of the console that saves says so while it works (finding 9 of the December review: eight of them only
+// dimmed, or did nothing). A place that locks a pressed button writes what it is doing on it: with `withBusy` or
+// `working` (console-feedback.js), or with its own «جارٍ …».
+// What is locked: a named button, or a group of the controls of a form.
+const LOCK=/\b(?:submit|save|button|btn|b|c|control|el|x)\.disabled\s*=\s*(?:true|on\b)|querySelector\('fieldset'\)\.disabled\s*=\s*true|q\('fieldset'\)\.disabled=true|\$\("fieldset"\)\.disabled = true|\.inert\s*=\s*true/;
+const SAYS=/جارٍ|لحظة…|\bworking\(|\bwithBusy\(|nc-busy-text/;
+// Locked for another reason than a write: nothing is sent by the press, or something is only opened or read.
+const OTHER={
+ 'console-app.js':/orderForm\(\)\?\.querySelector|if\(stale\)|^\s*b\.disabled=true;$/,        // a quote gone old; Express opening
+ 'console-feedback.js':/m\.el\.inert=true/,                                                // a message on its way out
+ 'console-forms.js':/deputy\.disabled/,
+ 'console-home-live.js':/visibility='hidden'/,                                              // a row that no longer waits
+ 'console-live-view.js':/done\.closes/,                                                    // a decision already taken
+ 'console-invest.js':/invLocked|c\?\.status === 'open'/,                                   // the second step of a form
+ 'console-daily-profile.js':/^\s*b\.disabled=true;$/,                                     // opens an order
+ 'console-launch.js':/lc==='studio'|data-inspect/,                                         // reads, and says so beside it
+ 'console-nature-ai.js':/if\(unresolved\)/,                                                // waits for a receipt
+ 'console-peer-transfers.js':/if\(button\.disabled\)return;button\.disabled=true/,          // opens an attachment
+ 'console-downloads-media.js':/if \(candidate\)/,                                          // a file that cannot be read
+ 'console-training.js':/screen\.inert=true/,                                               // the practice page, outside the console
+};
+
+test('a button that is locked while it works says what it is doing',()=>{
+ const quiet=[];
+ for(const file of consoleFiles()){
+  const lines=read(file).split('\n');
+  lines.forEach((line,i)=>{
+   if(!LOCK.test(line)||/^\s*\/\//.test(line)||OTHER[file]?.test(line))return;
+   if(!SAYS.test(lines.slice(Math.max(0,i-8),i+9).join('\n')))quiet.push(file+':'+(i+1)+' '+line.trim().slice(0,110));
+  });
+ }
+ assert.deepEqual(quiet,[]);
+});

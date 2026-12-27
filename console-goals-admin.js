@@ -6,6 +6,7 @@
 // The page owns its state and DOM and survives the console's repaints (mount() re-attaches the same element), like
 // the NatureCare Plus centre next to it, whose surfaces, tokens and motion it shares (.club in console.css).
 import { arabicError } from "./console-errors.js";
+import { working } from "./console-feedback.js";
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { icon } from "./console-views.js";
 import * as V from "./console-goals-admin-views.js";
@@ -56,9 +57,10 @@ export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirt
   const body = $("[data-ga-body]"), tablist = $("[data-ga-tabs]"), dialog = overlay.querySelector("dialog");
 
   // ---------- Feedback ----------
+  let giveBack = null;
   function busy(on, button) {
-    saving = on; setBusy(on);
-    if (button) { button.disabled = on; button.classList.toggle("is-loading", on); button.setAttribute("aria-busy", String(on)); }
+    saving = on; setBusy(on); giveBack?.();
+    giveBack = on ? working(button) : null;
   }
 
   // ---------- Dialog ----------

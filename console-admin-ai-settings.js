@@ -1,5 +1,6 @@
 import { escapeHTML as E, number } from './console-model.js';
 import { icon } from './console-views.js';
+import { working } from './console-feedback.js';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 8 });
 const monthFormat = new Intl.DateTimeFormat('ar-SY', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -71,6 +72,7 @@ export function createAdminAiSettings({ view, request, allowed, back }) {
     const controller = active = new AbortController();
     status.textContent = model ? 'عم ينحفظ اختيارك…' : 'عم نقرأ إعدادات الوكيل…';
     content.setAttribute('aria-busy', 'true');
+    const free = working(model && content.querySelector('button[type="submit"]'));
     const controls = [...content.querySelectorAll('button, select')].filter(el => !el.disabled);
     controls.forEach(el => { el.disabled = true; });
     try {
@@ -96,6 +98,7 @@ export function createAdminAiSettings({ view, request, allowed, back }) {
         controls.forEach(el => { el.disabled = false; });
         content.removeAttribute('aria-busy');
       }
+      free();
     }
   }
 

@@ -12,6 +12,7 @@ import { createMonthlyActivity } from "./console-monthly-activity.js";
 import { pageTarget, pagerFocus, restorePagerFocus, pagerSpots, settlePagers, revealPaged } from "./console-pager.js";
 import * as V from "./console-club-views.js";
 import { arabicError, rawText } from "./console-errors.js";
+import { working } from "./console-feedback.js";
 
 const DAY = 864e5, SECTION_KEY = "naturecare-club-section";
 const uuid = () => crypto.randomUUID();
@@ -60,9 +61,10 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
   // ---------- Feedback ----------
   const toast = (message, kind = "success") => notify(message, { kind });
   function settle(id) { st.settled = id; clearTimeout(settleTimer); settleTimer = setTimeout(() => { st.settled = null; root.querySelectorAll(".is-settled").forEach((el) => el.classList.remove("is-settled")); }, 1800); }
+  let giveBack = null;
   function busy(on, button) {
-    saving = on; setBusy(on);
-    if (button) { button.disabled = on; button.classList.toggle("is-loading", on); button.setAttribute("aria-busy", String(on)); }
+    saving = on; setBusy(on); giveBack?.();
+    giveBack = on ? working(button, button?.type === "submit" ? "جارٍ الحفظ…" : "جارٍ التنفيذ…") : null;
   }
   function formError(form, message) {
     const box = form?.querySelector("[data-form-error]");

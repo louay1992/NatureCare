@@ -3,6 +3,7 @@ import { dropZone } from "./console-ui.js";
 import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
 import { arabicFailure } from "./console-errors.js";
+import { working } from "./console-feedback.js";
 
 // In-app logos and launcher icons per app, changed without an app release (supabase/migrations/
 // 20261130000600_app_branding.sql and 20261130000700_app_launcher_icons.sql). An entry with a start or end time is
@@ -162,7 +163,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
     error.textContent = "";
     saving = true;
     setBusy(true);
-    save.disabled = true;
+    const free = working(save);
     try {
       const name = String(fields.get("name") || "").trim();
       const starts = fromInput(String(fields.get("starts_at") || "")), ends = fromInput(String(fields.get("ends_at") || ""));
@@ -196,7 +197,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
     } finally {
       saving = false;
       if (current()) setBusy(false);
-      save.disabled = false;
+      free();
     }
   }, { signal });
 }

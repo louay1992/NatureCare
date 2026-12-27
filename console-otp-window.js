@@ -1,4 +1,5 @@
 import {escapeHTML as E} from './console-model.js';
+import {working} from './console-feedback.js';
 
 const clock=new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const digits=value=>value.trim().replace(/[٠-٩]/g,n=>'٠١٢٣٤٥٦٧٨٩'.indexOf(n)).replace(/[۰-۹]/g,n=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(n));
@@ -112,7 +113,7 @@ export function otpWindowController({state,backend,render,confirm,verifyAccess,v
   const id=++serial;
   saving=true;
   const btn=document.querySelector('[data-otp-mode] button');
-  if(btn)btn.disabled=true;
+  const free=working(btn,form?'جارٍ التفعيل…':'جارٍ الإيقاف…');
   try{
    if(form&&!await confirm('تفعيل رمز الاختبار؟',`سيسري على كل الحسابات في جهاز الاختبار لمدة ${args.p_minutes} دقيقة. الحسابات التي تُنشئها والعمليات التي تنفّذها ستبقى في النظام بعد الإيقاف.`,'تأكيد التفعيل'))return;
    if(!current(id)||!await verifyAccess()||!current(id))return;
@@ -129,7 +130,8 @@ export function otpWindowController({state,backend,render,confirm,verifyAccess,v
    }
   }finally{
    args.p_pin=null;
-   if(id===serial){saving=false;if(btn)btn.disabled=false;}
+   if(id===serial)saving=false;
+   free();
   }
  }
  async function delivery(form){
@@ -141,7 +143,7 @@ export function otpWindowController({state,backend,render,confirm,verifyAccess,v
   };
   if(mode===data.delivery){report('هذه الطريقة مفعّلة حالياً.');return;}
   const id=++serial, button=form.querySelector('button');
-  saving=true;button.disabled=true;
+  saving=true;const free=working(button);
   try{
    if(!await confirm('اعتماد '+deliveryModes[mode][0]+'؟',deliveryModes[mode][1]+' يشمل القرار التسجيل والدخول واستعادة كلمة المرور.','اعتماد الطريقة'))return;
    if(!current(id)||!await verifyAccess()||!current(id)||!await verifyOwner(report)||!current(id))return;
@@ -154,7 +156,7 @@ export function otpWindowController({state,backend,render,confirm,verifyAccess,v
     clearInterval(timer);
     state.otpWindow={error:'تعذّر تأكيد طريقة الإرسال. حدّث الحالة قبل المحاولة مجدداً.'};render();
    }
-  }finally{if(id===serial){saving=false;button.disabled=false;}}
+  }finally{if(id===serial)saving=false;free();}
  }
  return {reset,load,change,delivery};
 }

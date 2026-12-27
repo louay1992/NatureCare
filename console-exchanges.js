@@ -1,6 +1,7 @@
 import {number as N} from './console-model.js';
 import {icon} from './console-views.js';
 import * as view from './console-exchange-views.js';
+import {working} from './console-feedback.js';
 
 const bucket='exchange-evidence';
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
@@ -114,13 +115,14 @@ export function exchangeDesk({backend,order,actor,active,writable,ask}) {
    if(!valid())return;
    alert.textContent=message(err);alert.hidden=false;alert.focus();
   };
-  async function run(task,label='جارٍ التحميل…'){
+  async function run(task,label='جارٍ التحميل…',control=null){
    if(locked||!valid())return;
+   const free=working(control,label);
    clear();locked=true;notice='';main.inert=true;d.setAttribute('aria-busy','true');progress.textContent=label;
    try{await task();}
    catch(e){fail(e);}
    finally{
-    locked=false;main.inert=false;d.removeAttribute('aria-busy');progress.textContent=notice;
+    free();locked=false;main.inert=false;d.removeAttribute('aria-busy');progress.textContent=notice;
     if(valid()&&alert.hidden)heading.focus({preventScroll:true});
    }
   }
@@ -340,7 +342,7 @@ export function exchangeDesk({backend,order,actor,active,writable,ask}) {
   });
   d.addEventListener('submit',e=>{
    e.preventDefault();e.stopPropagation();
-   if(e.target.matches('[data-command]'))void run(()=>submit(e.target),'جارٍ التحقق…');
+   if(e.target.matches('[data-command]'))void run(()=>submit(e.target),'جارٍ التحقق…',e.submitter);
   });
   d.addEventListener('input',e=>{
    const t=e.target;

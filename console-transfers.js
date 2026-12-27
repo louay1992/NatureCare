@@ -1,4 +1,5 @@
 import {arabicError} from './console-errors.js';
+import {working} from './console-feedback.js';
 import {escapeHTML as E, number as N, date} from './console-model.js';
 import {badge, button, empty, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';
@@ -167,7 +168,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
       try{payload=readDraft?readDraft():readOperation(form,action,transfer,line);}catch(e){error.textContent=arabicError(e);return;}
       const key=JSON.stringify({action,payload});
       if(key!==lastPayload){lastPayload=key;lastRequest=crypto.randomUUID();}
-      const inputs=[...form.elements].filter(control=>!control.disabled);
+      const free=working(form.querySelector('[type=submit]'),action==='cancel'?'جارٍ الإلغاء…':'جارٍ الحفظ…'),inputs=[...form.elements].filter(control=>!control.disabled);
       inputs.forEach(control=>{control.disabled=true;});
       lock(true);
       try{
@@ -177,7 +178,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
         dirty(false);
         await onSaved(id);
       }catch(e){if(isCurrent()&&form.isConnected)error.textContent=arabicError(e,'تعذّر حفظ المناقلة.');}
-      finally{lock(false);if(form.isConnected)inputs.forEach(control=>{control.disabled=false;});}
+      finally{free();lock(false);if(form.isConnected)inputs.forEach(control=>{control.disabled=false;});}
     });
   }
 
