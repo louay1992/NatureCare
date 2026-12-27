@@ -4,7 +4,7 @@
 // through record lists. console-app.js wires it to the sheet and the routes.
 import {escapeHTML as E,number as N,counted} from './console-model.js';
 import {icon} from './console-views.js';
-import {markTabbar} from './console-daily-nav.js';
+import {markTabbar,shortLabel} from './console-daily-nav.js';
 
 // The phone's main destinations; everything else is under «المزيد» (the sidebar, raised as a bottom sheet).
 export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','الطلبات','package'],['followups','المؤجلة','calendar-blank'],['finance','التحصيل','wallet']];
@@ -14,9 +14,19 @@ export const desktop=()=>matchMedia('(min-width:1100px)').matches;
 export const phone=()=>matchMedia('(max-width:760px)').matches;
 export const calm=()=>document.documentElement.dataset.ncMotion==='reduce'||matchMedia('(prefers-reduced-motion:reduce)').matches;
 
+// An account that may not open all four has the next sections of its own work in their place: a store keeper opens hers from
+// the bar as a full account does.
+const OWN_TABS=['shipping','stock','invoices','transfers','peer-stock','captain-requests','pickups','rounds','rewards','decisions','catalogue','coverage','teams','staff'];
+/** The bar of an account that may open `routes`: up to four [section, short name, icon]…; none for one section alone. */
+export function tabRoutes(routes){
+ const open=new Map(routes.map(r=>[r[0],r])),tabs=TAB_ROUTES.filter(([id])=>open.has(id));
+ for(const id of OWN_TABS)if(tabs.length<TAB_ROUTES.length&&open.has(id))tabs.push([id,shortLabel(id),open.get(id)[2]]);
+ return tabs.length>1?tabs:[];
+}
+
 export function tabbar(route,routes){
- const allowed=new Set(routes.map(r=>r[0])),items=TAB_ROUTES.filter(([id])=>allowed.has(id));
- if(items.length<2)return '';
+ const items=tabRoutes(routes);
+ if(!items.length)return '';
  return `<nav class="tabbar" aria-label="التنقل السريع">${items.map(([id,label,i])=>`<a href="/console#${id}" class="tab-item" data-tab="${id}"${id===route?' aria-current="page"':''}><span class="tab-icon">${icon(i)}<b class="tab-badge" aria-hidden="true" hidden></b></span><span class="tab-label">${E(label)}</span><span class="sr-only tab-badge-text"></span></a>`).join('')}<button type="button" class="tab-item tab-more" data-action="menu" aria-controls="sidebar" aria-expanded="false"><span class="tab-icon">${icon('dots-three')}</span><span class="tab-label">المزيد</span></button></nav>`;
 }
 // What a badge counts, read after the label (the visible number alone says nothing to a screen reader).

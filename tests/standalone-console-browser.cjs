@@ -380,7 +380,9 @@ window.supabase={createClient:()=>({
      assert.equal(await page.locator('#page [data-action="order-new"]').isVisible(),false);
      await page.evaluate(()=>{location.hash='#finance';});
      await page.waitForFunction(()=>location.hash==='#orders');
-     await page.getByRole('button',{name:'القائمة',exact:true}).click();
+     // An account of a few sections has them in the phone's bar, and its menu under «المزيد».
+     assert.deepEqual(await page.locator('.tabbar .tab-label').allTextContents(),['الطلبات','المنتجات','المزيد']);
+     await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
      await page.locator('.sidebar a[href="/console#catalogue"]').click();
      await page.locator('#page [data-action="edit"][data-value="new-product"]').waitFor();
      assert.ok((await page.evaluate(()=>window.qaConsoleCalls)).every(name=>!['commerce_admin_data','owner_admin_invites','admin_payment_breakdown'].includes(name)));
