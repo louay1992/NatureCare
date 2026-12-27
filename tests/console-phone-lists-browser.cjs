@@ -290,8 +290,10 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
   assert.ok(await page.locator('dialog.club-drawer').isVisible(),'the whole card opens the details of the member');}},
  'club-vouchers':{route:'points',answers:CLUB,open:clubTab('القسائم'),record:'[data-voucher]',count:25,narrow:210},
 };
+// The journeys of the same lists (console-filters-browser.cjs) take the answers from here.
+module.exports={SECTIONS};
 
-withConsole(async open=>{
+if(require.main===module)withConsole(async open=>{
  const only=process.env.PHONE_LISTS_ONLY?.split(','),wrong=[];let ran=0;
  for(const viewport of PHONES)for(const [name,s] of Object.entries(SECTIONS)){
   if(only&&!only.includes(name))continue;

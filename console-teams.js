@@ -75,8 +75,7 @@ function liveTeams(s,t,sum){
  ${select('status','الحالة',statuses,f.status)}`;
  const phone=onPhone(),active=['supervisor','manager','deputy'].filter(k=>f[k]).length+(f.status&&f.status!=='all'?1:0);
  const toolbar=phone?phoneTools(phoneSearch('data-teams-search',f.search,'البحث باسم الفريق أو رقمه أو كوده'),phoneFilters('team-filters',choices,{active,clear:clearFilters('team-reset'),count:res?counted(res.total,'فريق'):''})):`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-teams-search aria-label="البحث باسم الفريق أو رقمه أو كوده" placeholder="اسم الفريق أو رقمه أو كوده…" value="${E(f.search)}"></label>
- ${choices}
- ${Object.values(f).some(v=>v&&v!=='all')?button('مسح الفلاتر','team-reset','','text'):''}</div>`;
+ ${choices}</div>`;
  let body;
  if(t.error)body=`<p class="form-error" role="alert">${E(t.error)} ${button('إعادة المحاولة','teams-reload','','text')}</p>`;
  else if(!res||t.loading)body='<p class="padded" role="status">جارٍ تحميل الفرق…</p>';

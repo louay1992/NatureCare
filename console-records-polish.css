@@ -281,6 +281,7 @@
   }
   html[data-nc-style] #main .filter-chip { background: var(--nc-tint); color: var(--nc-accent); font-size: var(--rec-caption); }
   html[data-nc-style] #main .filter-chip > button { color: inherit; }
+  html[data-nc-style] #main .filter-bar > .filter-chip { flex-wrap: nowrap; }
 
   /* Wide panels centre the menu under the whole toolbar so RTL wrapping cannot push
      a status list off its left edge. On phones the established bottom sheet owns geometry. */
