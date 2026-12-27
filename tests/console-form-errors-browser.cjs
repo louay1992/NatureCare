@@ -18,34 +18,36 @@ withConsole(async open=>{
    return {message:box?.textContent.trim()||'',wrong:el?.getAttribute('aria-invalid')==='true',focus:document.activeElement===el,seen:seen(el),told:seen(box)};
   },selector);
   const shown=message=>({message,wrong:true,focus:true,seen:true,told:true});
-  const at=n=>'#order-create [name='+n+']',quote=()=>page.locator('#order-create [data-action="order-quote"]').click();
+  // «إنشاء الطلب» checks the form: the summary computes itself (27 December 2026). A product is said at the field that searches for it.
+  const at=n=>n==='product'?'#order-create [data-pick=product] input':'#order-create [name='+n+']',send=()=>page.locator('#order-create [type=submit]').click();
+  const add=async name=>{await page.locator(at('product')).fill(name);await page.locator('#order-create [data-pick=product] [role=option]').first().click();};
 
   // ---- the new order: every wrong field at once, and the first one in front of the person ----
   await page.evaluate(()=>{location.hash='orders';});await settle();
   await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();await page.locator(at('name')).waitFor();
-  await quote();
-  assert.deepEqual(await look(at('province')),shown('يلزم اختيار المحافظة.'),name+'the first wrong field');
+  await send();
+  assert.deepEqual(await look(at('phone')),shown('يلزم كتابة رقم موبايل الزبون.'),name+'the first wrong field');
   assert.equal(await page.locator('#order-form-error').textContent(),'',name+'nothing is said at the bottom, under the bar');
-  for(const [n,text] of [['name','يلزم كتابة اسم الزبون'],['phone','يلزم كتابة رقم موبايل الزبون'],['address','يلزم كتابة عنوان الزبون'],['product','اختيار المنتج']]){const x=await look(at(n));assert.ok(x.wrong&&x.message.includes(text),name+n+' says its own: '+x.message);}
+  for(const [n,text] of [['name','يلزم كتابة اسم الزبون'],['province','يلزم اختيار المحافظة'],['address','يلزم كتابة عنوان الزبون'],['product','اختيار المنتج']]){const x=await look(at(n));assert.ok(x.wrong&&x.message.includes(text),name+n+' says its own: '+x.message);}
   assert.equal((await look(at('area'))).wrong,false,name+'the area waits for its province');
   await page.locator(at('name')).fill('سمر');
   assert.deepEqual([(await look(at('name'))).wrong,(await look(at('name'))).message],[false,''],name+'a field that is written in lets go of its message');
   await page.locator(at('province')).selectOption('p1');await page.locator(at('area')).selectOption('a1');
   await page.locator(at('phone')).fill('0944123456');await page.locator(at('address')).fill('المزة، شارع 7');
   // Two lines: the message goes to the line that is wrong.
-  await page.locator(at('product')).selectOption('x1');await page.locator('[data-action="order-line-add"]').click();
-  await page.locator('.order-line').nth(1).locator('[name=product]').selectOption('x2');await page.locator('.order-line').nth(1).locator('[name=qty]').fill('0');
-  await quote();
+  await add('وردة');await add('ياسمين');
+  await page.locator('.order-line').nth(1).locator('[name=qty]').fill('0');
+  await send();
   assert.deepEqual(await look('.order-line:nth-child(2) [name=qty]'),shown('الكمية عدد صحيح بين 1 و10000.'),name+'the quantity of the second line');
   assert.equal((await look('.order-line:nth-child(1) [name=qty]')).wrong,false);
   // The keyboard takes the lower part of the screen: the field and its message stay above it and above the bar.
   if(viewport.width===390){await page.setViewportSize({width:390,height:460});await page.clock.fastForward(600);await page.waitForTimeout(150);
    assert.deepEqual(await look('.order-line:nth-child(2) [name=qty]'),shown('الكمية عدد صحيح بين 1 و10000.'),name+'with the keyboard open');await page.setViewportSize(viewport);}
   await page.locator('.order-line').nth(1).locator('[name=qty]').fill('2');
-  // What the server refuses is about the whole order: said at the end of the form, clear of the bar.
+  // What the server refuses is about the whole order: said where the summary stands.
   mode.fail=route=>route.request().url().endsWith('/commerce_admin_quote_direct_order')?route.fulfill(json(400,{code:'P0001',message:'المنطقة خارج التغطية اليوم'})):route.fulfill(json(200,mode.reply(route)));
-  await quote();await page.waitForFunction(()=>document.querySelector('#order-form-error').textContent);
-  assert.ok(await page.evaluate(()=>{const r=document.querySelector('#order-form-error').getBoundingClientRect(),at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return at?.id==='order-form-error';}),name+'the refusal can be read');
+  await page.locator('.order-line').nth(1).locator('[name=qty]').fill('3');await page.locator('#order-quote .form-error').waitFor();await page.locator('#order-quote .form-error').scrollIntoViewIfNeeded();
+  assert.ok(await page.evaluate(()=>{const box=document.querySelector('#order-quote .form-error'),r=box.getBoundingClientRect();return box.textContent==='المنطقة خارج التغطية اليوم'&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===box;}),name+'the refusal can be read');
   mode.fail=null;await page.locator('#order-create .sheet-footer [data-action=close]').click();await page.locator('#confirm').getByRole('button',{name:'مغادرة'}).click();await page.locator('#sheet').waitFor({state:'hidden'});
 
   // ---- the shared editor: the browser's own check speaks Arabic, under the field ----

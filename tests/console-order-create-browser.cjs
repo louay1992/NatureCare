@@ -73,12 +73,14 @@ window.supabase={createClient:()=>({
    await form.locator('[name=name]').fill('زبون الاختبار');await form.locator('[name=phone]').fill('0941111111');
    await form.locator('[name=address]').fill('شارع الاختبار');
   };
+  // A product is chosen by typing; the summary computes itself after the last change (27 December 2026).
+  const add=async()=>{await form.locator('[data-pick=product] input').fill('ورد');await form.locator('[data-pick=product] [role=option]').first().click();};
+  const settled=async sum=>{await page.waitForFunction(n=>{const box=document.querySelector('#order-quote');return !box.classList.contains('is-loading')&&box.querySelector('.total')?.textContent.replace(/\D/g,'')===String(n);},sum);assert.equal(await submit.isDisabled(),false);};
 
-  // 1) The form opens with nothing to submit, and an empty quote is refused before any server call.
+  // 1) The form opens with nothing to submit: the press says what is missing, each at its field, before any server call.
   await page.locator('[data-action="order-new"]').click();await form.waitFor();
-  assert.equal(await submit.isDisabled(),true);
   const before=await total();
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();
+  await submit.click();
   // Under its own field since 27 December 2026 (console-form-errors-browser.cjs): the line at the end of the form sat behind the bar.
   assert.match(await form.locator('.field:has([name=province]) .field-error').textContent(),/المحافظة/);
   assert.equal(await total(),before,'validation happens before the server');
@@ -96,18 +98,15 @@ window.supabase={createClient:()=>({
    assert.equal(await form.locator('#order-phone-error').textContent(),'');
   }
   await phone.fill('0941111111');
-  await form.locator('[name=product]').selectOption('x1');await form.locator('[name=qty]').fill('2');
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();
-  await sheet.locator('.quote-box').waitFor();
-  assert.match(await sheet.locator('.quote-box').textContent(),/207|٢٠٧/);
-  assert.equal(await submit.isDisabled(),false);
+  await add();await form.locator('[name=qty]').fill('2');
+  await settled(207);
   assert.deepEqual((await calls('commerce_admin_quote_direct_order')).pop(),{p_province:'p1',p_area:'a1',p_items:[{product_id:'x1',qty:2}]});
   await form.locator('[name=qty]').fill('3');
-  assert.equal(await submit.isDisabled(),true,'editing invalidates the quote');
-  assert.equal(await sheet.locator('.quote-box').count(),0);
+  assert.equal(await submit.isDisabled(),true,'editing invalidates the quote');assert.match(await submit.innerText(),/جارٍ الاحتساب/);
+  assert.equal(await sheet.locator('#order-quote.is-loading .quote-box').count(),1,'the old summary waits, dimmed');
 
-  // 3) Re-quote and create: the new order opens with its details.
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-box').waitFor();
+  // 3) The new summary comes by itself, and the order is created: it opens with its details.
+  await settled(307);
   await submit.click();
   await sheet.getByRole('heading',{name:'الطلب #50'}).waitFor();
   const submitted=(await calls('commerce_admin_submit_direct_order')).pop();
@@ -118,21 +117,19 @@ window.supabase={createClient:()=>({
   // 4) On behalf of a marketer: profit is required, shown to the server per line, and a stale price asks for a new quote.
   await page.locator('[data-action="order-new"]').click();await form.waitFor();
   await form.getByText('باسم مسوّقة معتمدة').click();
-  await form.locator('[name=member]').selectOption('m1');
+  await form.locator('[data-pick=member] input').fill('مسوّقة');await form.locator('[data-pick=member] [role=option]').first().click();
   await fill();
-  await form.locator('[name=product]').selectOption('x1');await form.locator('[name=qty]').fill('1');
+  await add();await form.locator('[name=qty]').fill('1');
   await form.locator('[name=profit]').fill('');
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();
+  await submit.click();
   assert.match(await form.locator('.field:has([name=profit]) .field-error').textContent(),/ربح/,'a blank profit is refused locally');
-  await form.locator('[name=profit]').fill('5');
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-box').waitFor();
+  await form.locator('[name=profit]').fill('5');await settled(122);
   assert.deepEqual((await calls('commerce_admin_quote_order')).pop(),{p_member:'m1',p_province:'p1',p_area:'a1',p_items:[{product_id:'x1',qty:1,profit:5}]});
   await page.evaluate(()=>{window.failNextSubmit=true;});
   await submit.click();
   await page.waitForFunction(()=>/تغيّر السعر/.test(document.querySelector('#order-form-error').textContent));
-  assert.equal(await sheet.locator('.quote-box').count(),0,'a stale price clears the quote');
-  assert.equal(await submit.isDisabled(),true);
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-box').waitFor();
+  assert.equal((await calls('commerce_admin_submit_order')).length,1,'a stale price is not sent again by itself');
+  await settled(122);assert.match(await form.locator('#order-form-error').textContent(),/تلزم مراجعته/,'it is computed again, and she looks at it first');
   await submit.click();
   await sheet.getByRole('heading',{name:'الطلب #50'}).waitFor();
   const memberCalls=await calls('commerce_admin_submit_order');
@@ -146,29 +143,26 @@ window.supabase={createClient:()=>({
   await page.evaluate(()=>{window.basketTier=true;});
   await page.locator('[data-action="order-new"]').click();await form.waitFor();
   await fill();
-  await form.locator('[name=product]').selectOption('x1');await form.locator('[name=qty]').fill('2');
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-box').waitFor();
+  await add();await form.locator('[name=qty]').fill('2');await settled(207);
   assert.match(await sheet.locator('.quote-basket-next').textContent(),/بقي .*100.* للحصول على هدية مجانية مميزة/);
   assert.equal(await sheet.locator('.quote-gift').count(),0,'nothing to pick below the tier');
-  await form.locator('[name=qty]').fill('3');
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-basket').waitFor();
+  await form.locator('[name=qty]').fill('3');await sheet.locator('.quote-basket').waitFor();
   assert.match(await sheet.locator('.quote-basket h4').textContent(),/قيمة السلة مؤهلة للحصول على هدية مجانية مميزة/);
   assert.equal(await sheet.locator('.quote-gift').count(),2);
   assert.equal(await sheet.locator('.quote-free').count(),0,'no gift is added on its own');
   const totalText=async()=>(await sheet.locator('.quote-box .line-item.total strong').textContent()).trim();
   const plainTotal=await totalText();
-  // While the pick is priced again the summary stays where it was, dimmed, and «احتساب الملخص» says it is working.
+  // While the pick is priced again the summary stays where it was, dimmed, and «إنشاء الطلب» says that it waits for it.
   await page.evaluate(()=>{window.holdQuote=new Promise(r=>{window.releaseQuote=r;});});
   await sheet.locator('.quote-gift',{hasText:'مرطّب الشفاه'}).click();
   await page.locator('#order-quote.is-loading[aria-busy="true"]').waitFor();
   assert.equal(await sheet.locator('#order-quote .quote-box').count(),1,'the old summary stays in place');
-  const quoting=form.locator('[data-action="order-quote"]');
-  assert.equal(await quoting.evaluate(b=>b.classList.contains('is-busy')&&b.disabled),true,'the quote button is busy');
-  assert.match(await quoting.innerText(),/جارٍ الاحتساب/);
+  assert.equal(await submit.evaluate(b=>b.classList.contains('is-busy')&&b.getAttribute('aria-disabled')),'true','the button waits');
+  assert.match(await submit.innerText(),/جارٍ الاحتساب/);
   await page.evaluate(()=>{window.holdQuote=null;window.releaseQuote();});
   await sheet.locator('.quote-free').waitFor();
   assert.equal(await sheet.locator('#order-quote.is-loading').count(),0,'the summary is bright again');
-  assert.match(await quoting.innerText(),/احتساب الملخص/);
+  assert.match(await submit.innerText(),/إنشاء الطلب/);assert.equal(await page.evaluate(()=>document.activeElement.dataset.value),'g2','the gift that was pressed keeps the focus');
   assert.deepEqual((await calls('commerce_admin_quote_direct_order')).pop().p_items,[{product_id:'x1',qty:3},{basket_gift:'g2'}],'the pick is priced by the server');
   assert.match(await sheet.locator('.quote-free').textContent(),/مرطّب الشفاه.*هدية/);
   assert.equal(await sheet.locator('.quote-gift',{hasText:'مرطّب الشفاه'}).getAttribute('aria-pressed'),'true');
@@ -180,11 +174,9 @@ window.supabase={createClient:()=>({
   await sheet.locator('.quote-gift',{hasText:'زيت الأرغان'}).click();await sheet.locator('.quote-free').waitFor();
   // Fewer pieces: the tier is out of reach, the pick is dropped, said, and the order is priced without it.
   await form.locator('[name=qty]').fill('2');
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();
   await sheet.getByText('لم تعد الهدية المختارة ضمن هدايا هذه السلة').waitFor();
   assert.deepEqual((await calls('commerce_admin_quote_direct_order')).pop().p_items,[{product_id:'x1',qty:2}]);
-  await form.locator('[name=qty]').fill('3');
-  await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-basket').waitFor();
+  await form.locator('[name=qty]').fill('3');await sheet.locator('.quote-basket').waitFor();
   assert.equal(await sheet.locator('.quote-free').count(),0,'a dropped pick stays dropped');
   await sheet.locator('.quote-gift',{hasText:'زيت الأرغان'}).click();await sheet.locator('.quote-free').waitFor();
   // «إنشاء الطلب» says that it works, and pressing it twice creates one order.

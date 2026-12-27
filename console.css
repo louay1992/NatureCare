@@ -4397,12 +4397,73 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 @media(prefers-reduced-motion:reduce){.quote-gift{transition:none}.quote-gift:active{transform:none}}
 :root[data-motion=reduced] .quote-gift{transition:none}
 :root[data-motion=reduced] #order-quote{transition:none}
-/* The order summary while a gift picked from it is priced again (console-app.js orderInvalidate): it stays in place,
-   dimmed like the offer preview, and takes no press until the answer. */
+/* The order summary while it is computed again (console-app.js orderSummary): it stays in place, dimmed like the offer
+   preview, and takes no press until the answer. */
 #order-quote{transition:opacity .2s var(--ease-out)}
 #order-quote.is-loading{opacity:.5;pointer-events:none}
 /* A new order's draft that came back from this device (console-order-create.js orderDrafts), with the way to an empty form. */
 .order-kept{margin:0 0 16px}.order-kept>div{display:grid;justify-items:start;gap:4px}.order-kept .button{margin-top:6px}
+/* A new order while the customer is on the line: under her number, who she is, what was filled from her last order, and her
+   open orders. The first line keeps its place while it is empty, so that nothing moves when the answer comes. */
+.order-known{display:grid;gap:8px;min-width:0}
+.order-known>p{min-height:1.7em;margin:0;font-size:.875rem;font-weight:600;line-height:1.7;color:var(--nc-accent,var(--forest))}
+.order-known[data-state=asking]>p,.order-known[data-state=failed]>p{font-weight:400;color:var(--muted)}
+/* A quick answer comes before the word about waiting for it. */
+.order-known[data-state=asking]>p{animation:order-wait .2s .4s both}@keyframes order-wait{from{opacity:0}}
+.order-known>div{display:grid;justify-items:start;gap:8px;min-width:0}.order-known>div:empty{display:none}
+.order-known small{font-size:.8125rem;line-height:1.7;color:var(--muted)}
+.order-running{display:grid;gap:6px;width:100%;min-width:0;padding:12px;border-inline-start:3px solid var(--nc-warning,#a64b08);border-radius:12px;background:var(--nc-soft,#f2f6f7)}
+.order-running>b{display:flex;align-items:center;gap:8px;font-size:.875rem}.order-running>b .icon{width:18px;height:18px;flex:none}
+.order-running-row,.order-old-note{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;text-align:start;cursor:pointer;transition:background-color .15s,transform .12s var(--ease-out)}
+.order-running-row>span,.order-old-note>span{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+.order-running-row b,.order-old-note b{font-size:.8125rem;font-weight:600;line-height:1.6}
+.order-running-row>.icon,.order-old-note>.icon{width:16px;height:16px;flex:none;color:var(--brand)}
+.order-old-note{border-style:dashed}.order-old-note small{font-size:.8125rem;line-height:1.6;color:var(--muted);white-space:pre-line}
+.order-note{display:grid;gap:8px;min-width:0}#order-old-note:empty,#order-area-hint:empty{display:none}
+:is(.order-running-row,.order-old-note):active{transform:scale(.99)}
+@media(hover:hover) and (pointer:fine){:is(.order-running-row,.order-old-note):hover{background:var(--mint)}}
+/* A choice made by typing (console-picker.js): the list opens under its field, in the form itself, so that it scrolls with it
+   and never lies under the bar with the buttons. */
+.pick{min-width:0}
+.pick-box{position:relative;display:block}.pick-box>.icon{position:absolute;inset-inline-start:12px;inset-block-start:50%;width:18px;height:18px;margin-block-start:-9px;color:var(--muted);pointer-events:none}
+.field .pick-box input{padding-inline-start:40px;text-overflow:ellipsis}
+.pick-pop{display:flex;flex-direction:column;margin-block-start:6px;max-height:clamp(170px,calc(var(--vvh,100dvh) - 360px),380px);border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.pick-pop[hidden]{display:none}
+.pick-list{flex:1;min-height:0;padding:6px;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:6px}.pick-list:empty{display:none}
+.pick-note{flex:none;margin:0;padding:8px 14px;border-block-start:1px solid var(--line);font-size:.8125rem;line-height:1.6;color:var(--muted)}.pick-list:empty+.pick-note{border:0;padding-block:16px}
+.pick-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 10px;border-radius:8px;cursor:pointer}
+.pick-row[aria-selected=true]{background:var(--mint);box-shadow:inset 0 0 0 1px var(--brand)}
+@media(hover:hover) and (pointer:fine){.pick-row:hover{background:var(--mint)}}
+.pick-thumb{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:10px;background:var(--nc-soft,#f2f6f7);color:var(--muted);overflow:hidden}.pick-thumb img{width:100%;height:100%;object-fit:cover}.pick-thumb .icon{width:20px;height:20px}
+.pick-copy{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}.pick-copy b{font-size:.875rem;font-weight:600;line-height:1.5}
+.pick-copy small,.pick-side small{font-size:.8125rem;line-height:1.5;color:var(--muted)}
+.pick-copy .pick-stock.short{color:var(--nc-warning,#a64b08);font-weight:600}
+.pick-side{display:grid;justify-items:end;gap:2px;flex:none;max-width:45%;text-align:end}.pick-side strong{font:600 .875rem/1.5 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums}
+/* The chosen products: each stays in sight with its picture, its price, what is on the shelf and its quantity. */
+#order-lines{display:grid;gap:8px}#order-lines:not(:empty){margin-block-end:16px}
+.order-line,.order-member{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.order-member{margin-block-start:12px}.order-line .pick-copy{flex:1 1 9rem}
+.order-line-qty .pack-stepper{flex-wrap:nowrap;gap:4px}.order-line-qty .pack-step{width:44px;height:44px;border-radius:10px;color:var(--nc-accent,var(--forest))}
+.field.order-line-qty .pack-stepper input{width:64px;min-height:44px;padding-inline:4px;font-size:1rem;appearance:textfield;-moz-appearance:textfield}.order-line-qty input::-webkit-inner-spin-button{appearance:none;margin:0}
+.order-line .order-line-remove{width:44px;height:44px;min-height:44px}
+/* With her profit there is more than one row holds: the product and its removal first, then the quantity and the profit. */
+.order-line.with-profit{align-items:flex-end}.order-line.with-profit :is(.pick-thumb,.pick-copy,.order-line-remove){align-self:center}
+.order-line.with-profit .pick-copy{flex-basis:calc(100% - 124px)}.order-line.with-profit .order-line-remove{order:1}.order-line.with-profit .order-line-qty{order:2}.order-line-profit{order:2;flex:1 1 6.5rem}
+.order-line>.field-error{order:3}
+.order-line>.field-error{flex-basis:100%}
+#order-who .pick{margin-block-start:12px}#order-who>:is(.info-note,.field-help){margin:12px 0 0}#order-who>.field-help{margin-block-start:4px}
+/* The total stands beside the button that creates the order, wherever the form is scrolled to. */
+#order-create .sheet-footer{align-items:center}
+.order-total{display:flex;align-items:baseline;gap:8px;margin:0;margin-inline-end:auto;font-size:.8125rem;transition:opacity .2s var(--ease-out)}.order-total:empty{display:none}
+.order-total strong{font:700 1.125rem/1.4 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums}.order-total.is-loading{opacity:.5}
+@media(min-width:761px){#sheet #order-create [type=submit]{min-inline-size:10.5rem}}#order-create [type=submit][aria-disabled=true]{opacity:.7;cursor:progress}
+.order-summary-hint{margin:0;font-size:.875rem;line-height:1.7;color:var(--muted)}#order-quote .read-error{padding:0}
+@media(max-width:760px){
+ .order-total{flex-basis:100%;justify-content:space-between}
+ .order-line .pick-copy{flex-basis:calc(100% - 124px)}.order-line-remove{order:1}.order-line-qty{order:2}
+}
+@media(prefers-reduced-motion:reduce){.order-running-row,.order-old-note,.order-total{transition:none}:is(.order-running-row,.order-old-note):active{transform:none}.order-known[data-state=asking]>p{animation:none}}
+:root[data-motion=reduced] :is(.order-running-row,.order-old-note,.order-total){transition:none}:root[data-motion=reduced] .order-known[data-state=asking]>p{animation:none}
 .offer-basket-ladder{display:grid;gap:8px;min-width:0}
 .offer-basket-ladder h4{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin:0;font-size:13px;color:var(--forest)}
 .offer-basket-ladder h4 .icon{width:16px;height:16px;color:var(--brand)}
