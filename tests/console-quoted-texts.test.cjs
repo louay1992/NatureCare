@@ -11,3 +11,10 @@ test('a preview and a sample say what the app and the server say',()=>{
  assert.ok(read('supabase/migrations/20261216190000_express_delivery.sql').includes(asked),'the server never sends «'+asked+'»');
  assert.match(read('console-otp-window.js'),/id="otp-heading">راسل /,'the card names its provider');
 });
+
+test('a sentence that lost its command keeps its grammar',()=>{
+ // What was left when an imperative became «يلزم»: a noun without its case, a verb without its preposition, a broken list.
+ const broken=['حساب Meta متاحًا','التحقق أيّ','فتح مسودة، مراجعة','الاختيار لمن يُنسب','يلزم فتح هذا التبويب لعرض','يلزم فتح تفاصيل العملية لمراجعة'];
+ const texts=fs.readdirSync(path.join(__dirname,'..')).filter(f=>/^console.*\.js$/.test(f)).map(read).join('\n');
+ assert.deepEqual(broken.filter(t=>texts.includes(t)),[]);
+});
