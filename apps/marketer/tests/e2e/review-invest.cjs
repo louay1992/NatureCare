@@ -325,8 +325,20 @@ async function journey({ page, shot, fixture }) {
   await says("invest-available", "المبلغ مخفي");
   await lacks("invest-profit", fmt(start.realized_profit));
   await look("hub-hidden");
+  await id("invest-explain").click();
+  await seen("invest-explanation");
+  await lacks("invest-explanation", fmt(start.active_principal));
+  await lacks("invest-explanation", fmt(start.realized_profit));
+  await button("إغلاق").last().click();
+  await gone("invest-explanation");
   await button("إظهار مبالغ المحفظة").click();
   await says("invest-available", fmt(start.available));
+
+  await id("invest-active-principal").click();
+  await has("invest-explanation", fmt(start.active_principal));
+  await has("invest-explanation", fmt(start.realized_profit));
+  await button("إغلاق").last().click();
+  await gone("invest-explanation");
 
   const toHub = async () => { await seen("invest-hub"); await page.waitForTimeout(500); };
   const financial = () => fixture.financialNow();
@@ -663,6 +675,13 @@ async function journey({ page, shot, fixture }) {
   await says("invest-products-gallery-card", "كريم الأرغان المغربي");
   await says("invest-products-gallery-card", "المنتج 1 من 3");
   await has("invest-view-toggle", "قائمة");
+  const search = page.getByLabel("بحث عن منتج", { exact: true });
+  await search.fill("الارغان");
+  await says("invest-products-gallery-card", "كريم الأرغان المغربي");
+  await search.fill("zz-NoProduct-zz");
+  await seen("invest-search-empty");
+  await button("مسح البحث").click();
+  await says("invest-products-gallery-card", "المنتج 1 من 3");
   await look("products-cards");
   // A drag to the right brings the next product; «عرض المنتج» opens its details, then the picker. «تفاصيل المنتج» and the
   // system's Back (Escape on the web) return to the details; «إغلاق» closes at once, and the product stays in the middle.

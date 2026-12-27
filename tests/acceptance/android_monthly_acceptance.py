@@ -120,12 +120,13 @@ class AndroidMonthlyAcceptance:
             self.ui.tap("إغلاق", exact=True)
         self.ui.tap("حسابي", exact=True)
         self.ui.scroll_to("NatureCare Plus")
-        self.ui.tap("NatureCare Plus")
+        self.ui.tap_clickable("NatureCare Plus")
         if self.ui.visible("أزهر مستوى جديد", timeout=5):
             self.ui.tap("متابعة", exact=True)
             self.ui.wait_gone("شاركي إنجازك")
         self.ui.scroll_to("النشاط الشهري")
         self.ui.tap("النشاط الشهري", exact=True)
+        self.find_id("monthly-activity-heading")
         self.ui.find("قبول النشاط الشهري", exact=True)
 
     def percentage(self):

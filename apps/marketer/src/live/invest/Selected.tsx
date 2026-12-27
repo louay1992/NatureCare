@@ -16,25 +16,25 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { ChevronDown, CircleCheck, Hourglass, PackageSearch } from "lucide-react-native";
+import { ChevronDown, CircleCheck, Hourglass, PackageSearch, Search } from "lucide-react-native";
 import { Landing, CountStepper, SlideToConfirm, StatePanel } from "@naturecare/ui";
 import { CardGallery, RevealRing, ViewToggle } from "@naturecare/ui/src/CardGallery";
 import { focusIndex } from "@naturecare/ui/src/gallery";
-import { Banner, Button, Txt } from "../../design/kit";
+import { Banner, Button, Field, Txt } from "../../design/kit";
 import { useFeedback, useKitHaptics, useNotify } from "../../design/Feedback";
 import { timing, useReducedMotionSetting } from "../../design/motion";
 import { keepUnit } from "../../design/format";
-import { themedStyles, usePalette, useTextScale, useThemeName } from "../../design/Theme";
-import { isDark } from "../../design/palettes";
+import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
+import { OfferCard } from "./OfferCard";
 import { space, touch } from "../../design/tokens";
 import { safeUrl } from "../parts";
 import { Sheet } from "../storefront/controls";
 import type { InvestLayout } from "../storefront/preferences";
-import { GalleryBackdrop, GalleryBackdropFallback, GalleryPicture, GallerySkeleton, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
+import { GallerySkeleton, layoutOptions, prefetchPictures, StatusChip, useRowArrival, type Viewport } from "../gallery/GalleryParts";
 import { investApi } from "./api";
-import { productStanding } from "./gallery";
+import { matchingProducts, productStanding } from "./gallery";
 import { allocationLine, noCancelLine, piecesCount, productsCount, selfExclusionLine, settlementLine, teamLine, WALLET_NAME } from "./labels";
-import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, ProductMark, RowsSkeleton, rtl, Shift, shrinkToFit, StaleNote, tabular, TermLine, Thumb, useSize, type PageScroller } from "./parts";
+import { Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, RowsSkeleton, rtl, Shift, shrinkToFit, StaleNote, tabular, TermLine, Thumb, useSize, type PageScroller } from "./parts";
 import { PickHead, PreviewSkeleton, Shortfall, useCloseWhenFree } from "./Picker";
 import { rememberPosition } from "./Positions";
 import { usePreview } from "./preview";
@@ -55,6 +55,7 @@ export function ProductsScreen() {
   const feedback = useFeedback();
   const reduced = useReducedMotionSetting();
   const list = useLoaded(() => investApi.products(), []);
+  const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   // Where the sheet opens: on the product's details (from the gallery) or straight on the picker (from a list card).
@@ -72,8 +73,9 @@ export function ProductsScreen() {
     check: (draft) => investApi.position(draft.id) });
   useBackGuard(() => write.busy);
   const currency = list.data?.currency || home.currency;
-  const rows = list.data?.rows ?? [];
-  const product = picking ? rows.find((row) => row.product_id === picking) ?? null : null;
+  const products = list.data?.rows ?? [];
+  const rows = matchingProducts(products, search);
+  const product = picking ? products.find((row) => row.product_id === picking) ?? null : null;
   const open = (id: string, at: "details" | "pick") => { setNotice(""); write.setError(""); setFocus(id); setOpening(at); setPicking(id); };
   function change(next: InvestLayout) {
     // To the list: the row of the product she was on, unless it is the first (already under the toggle). To the cards:
@@ -110,17 +112,24 @@ export function ProductsScreen() {
         <>
           {!!notice && <Banner tone="warning" message={notice} />}
           {!!write.error && !picking && <Banner tone="danger" message={write.error} />}
-          {(list.loading || (!!rows.length && !layout)) && (layout === "list"
+          {(list.loading || (!!products.length && !layout)) && (layout === "list"
             ? <RowsSkeleton count={3} testID="invest-products-skeleton" />
             : <GallerySkeleton testID="invest-products-skeleton" bleed={space.lg} />)}
           {!list.loading && !list.data && <LoadProblem connection={list.connection} message={list.error} onRetry={() => void list.reload()} />}
           {!!list.data && !!list.error && <StaleNote message={list.error} onRetry={() => void list.reload()} />}
-          {!!list.data && !rows.length && (
+          {!!list.data && !products.length && (
             <StatePanel testID="invest-products-empty" icon={<PackageSearch size={28} color={color.brand} strokeWidth={1.8} />} title="لا منتجات متاحة للمشاركة الآن"
               body="تضيف الإدارة المنتجات وشروطها. اسحبي للأسفل للتحديث، أو تابعي مشاركاتكِ القائمة."
               action={<Button small variant="secondary" title="مشاركاتي" onPress={() => nav.push({ k: "positions" })} />} />
           )}
-          {!!rows.length && !!layout && <Txt kind="small" tone="soft">اختاري منتجاً وعدد القطع التي تموّلينها. ربح القطعة ثابت، ويُصرف مع أصلها بعد بيعها وتسليمها وتحصيل ثمنها.</Txt>}
+          {!!products.length && !!layout && (
+            <Field label="بحث عن منتج" hideLabel placeholder="ابحثي بالاسم أو الفئة" value={search} icon={Search} onChangeText={setSearch}
+              testID="invest-product-search" maxLength={100} returnKeyType="search" autoCorrect={false} />
+          )}
+          {!!products.length && !rows.length && (
+            <StatePanel testID="invest-search-empty" icon={<PackageSearch size={28} color={color.brand} strokeWidth={1.8} />} title="لم نعثر على منتج"
+              body="جرّبي اسماً آخر." action={<Button small variant="secondary" title="مسح البحث" onPress={() => setSearch("")} />} />
+          )}
           {!!rows.length && !!layout && (
             <ViewToggle label="طريقة عرض الاستثمار" testID="invest-view-toggle" options={layoutOptions} value={layout} onChange={change}
               aside={productsCount(rows.length)} onTick={feedback} />
@@ -128,7 +137,7 @@ export function ProductsScreen() {
           {!!rows.length && !!layout && (
             <Landing key={layout} style={{ gap: space.md }}>
               {layout === "cards"
-                ? <ProductGallery rows={rows} currency={currency} hidden={hidden} focus={focus} onFocus={setFocus} onOpen={(row) => open(row.product_id, "details")} />
+                ? <ProductGallery rows={rows} currency={currency} hidden={hidden} focus={focus} onFocus={setFocus} onOpen={(row) => open(row.product_id, "details")} onPick={(row) => open(row.product_id, "pick")} />
                 : rows.map((row, index) => (
                   <View key={row.product_id} ref={arrival.register(row.product_id)} onLayout={() => arrival.laidOut(row.product_id)}>
                     <ProductCard index={index} product={row} currency={currency} hidden={hidden} open={expanded === row.product_id}
@@ -236,50 +245,36 @@ const standingIcon = { success: CircleCheck, warning: Hourglass, gold: CircleChe
 /** The products as the moving gallery (the kit's CardGallery, as the rewards store): each card shows the picture, the
  * name, the cost and the fixed profit of a piece and what can be funded now; «عرض المنتج» under it opens the product in
  * the middle (its details, then the picker). */
-function ProductGallery({ rows, currency, hidden, focus, onFocus, onOpen }: {
-  rows: InvestProduct[]; currency: string; hidden: boolean; focus?: string; onFocus: (id: string) => void; onOpen: (product: InvestProduct) => void;
+function ProductGallery({ rows, currency, hidden, focus, onFocus, onOpen, onPick }: {
+  rows: InvestProduct[]; currency: string; hidden: boolean; focus?: string; onFocus: (id: string) => void; onOpen: (product: InvestProduct) => void; onPick: (product: InvestProduct) => void;
 }) {
   const color = usePalette();
   const tick = useFeedback();
   const reduced = useReducedMotionSetting();
-  const dark = isDark(useThemeName());
   const prefetch = useCallback((items: readonly InvestProduct[]) => prefetchPictures(items.map((row) => (safeUrl(row.image) ? row.image : null))), []);
   return (
-    <CardGallery testID="invest-products-gallery" items={rows} keyOf={productKey} focus={focus} onFocus={onFocus} reduced={reduced} dim={dark} page={color.ivory} bleed={space.lg}
+    <CardGallery testID="invest-products-gallery" items={rows} keyOf={productKey} focus={focus} onFocus={onFocus} reduced={reduced} page={color.ivory} bleed={0} cardShare={1} stageInsets={{ top: 6, bottom: 7 }}
       prefetch={prefetch} onStep={tick} onOpen={onOpen}
       steps={{ next: "المنتج التالي", previous: "المنتج السابق" }}
       hint={{ one: "يفتح تفاصيل المنتج", many: "يفتح تفاصيل المنتج. المنتج التالي والسابق في إجراءات البطاقة" }}
       labelOf={(row, place) => `${row.name}، تكلفة القطعة ${hidden ? "مخفية" : money(row.unit_cost, currency)}، ربح القطعة الثابت ${hidden ? "مخفي" : money(row.unit_profit, currency)}، ${productStanding(row).text}${place ? `، المنتج ${place}` : ""}`}
-      renderBackdrop={(row) => (safeUrl(row.image) ? <GalleryBackdrop uri={row.image} /> : null)} backdropFallback={<GalleryBackdropFallback />}
+      renderBackdrop={() => null} backdropFallback={null}
       renderCard={(row, { inner }) => <ProductCardBody product={row} inner={inner} currency={currency} hidden={hidden} />}
-      footer={(row) => <Button title="عرض المنتج" testID="invest-products-open" hint={`يفتح تفاصيل ${row.name}، ${keepUnit(productStanding(row).text)}`} onPress={() => onOpen(row)} />} />
+      footer={(row) => <View style={[rtl, { width: "100%", gap: space.sm }]}>
+        <Button small variant="secondary" style={{ flex: 1 }} title="عرض المنتج" testID="invest-products-open"
+          hint={`يفتح تفاصيل ${row.name}، ${keepUnit(productStanding(row).text)}`} onPress={() => onOpen(row)} />
+        <Button small style={{ flex: 1 }} title="اختيار القطع" testID="invest-products-pick" disabled={!pieceBounds(row).possible}
+          hint={productStanding(row).text} onPress={() => onPick(row)} />
+      </View>} />
   );
 }
 
-/** A product's card: the picture, the category and the name at the top; the cost of a piece (the figure that decides), its
- * fixed profit and what can be funded now pinned to the bottom, so every card of the gallery lines its figures up. Stacked,
- * not side by side: on a card 62% of a 320 px screen two amounts would not fit on one line. */
 function ProductCardBody({ product, inner, currency, hidden }: { product: InvestProduct; inner: number; currency: string; hidden: boolean }) {
-  const color = usePalette();
-  const styles = useStyles();
-  const standing = productStanding(product);
-  const muted = standing.tone !== "success";
   return (
-    <>
-      <GalleryPicture uri={safeUrl(product.image) ? product.image : null} inner={inner} tile={color.surfaceAlt} faded={muted} fallback={<ProductMark size={inner * 0.5} />} />
-      <View style={styles.cardText}>
-        <View style={styles.cardGroup}>
-          {!!product.category && <Txt kind="caption" tone="soft" numberOfLines={1} style={styles.centred}>{product.category}</Txt>}
-          <Txt kind="body" tone={muted ? "soft" : "ink"} numberOfLines={2} style={[styles.centred, { fontFamily: "ArabicBold" }]}>{product.name}</Txt>
-        </View>
-        <View style={styles.cardGroup}>
-          <Txt kind="caption" tone="soft" style={styles.centred}>تكلفة القطعة</Txt>
-          <Txt kind="heading" tone={muted ? "soft" : "brand"} style={styles.centred}>{keepUnit(money(product.unit_cost, currency, hidden))}</Txt>
-          <Txt kind="caption" tone="gold" style={[styles.centred, { fontFamily: "ArabicBold" }]}>ربح القطعة الثابت {keepUnit(money(product.unit_profit, currency, hidden))}</Txt>
-          <StatusChip text={keepUnit(standing.text)} tone={standing.tone} icon={standingIcon[standing.tone]} span />
-        </View>
-      </View>
-    </>
+    <OfferCard inner={inner} image={product.image} title={product.name} subtitle={product.category} standing={productStanding(product)}
+      first={["تكلفة القطعة", money(product.unit_cost, currency, hidden)]} second={["ربح القطعة الثابت", money(product.unit_profit, currency, hidden)]}>
+      <Txt kind="caption" tone="soft">الحد الأدنى {piecesCount(product.min_pieces)} · الحد الأقصى {piecesCount(product.max_pieces)}</Txt>
+    </OfferCard>
   );
 }
 
@@ -448,8 +443,4 @@ const useStyles = themedStyles((color, corners) => ({
   figureRuleAcross: { height: 1, marginHorizontal: space.md, backgroundColor: color.line },
   figureValue: { fontFamily: "ArabicBold", fontSize: 17, lineHeight: 26 },
   more: { flexDirection: "row-reverse" as const, alignItems: "center" as const, gap: 4, minHeight: touch, paddingHorizontal: space.md, borderRadius: corners.md },
-  cardText: { flex: 1, alignSelf: "stretch" as const, justifyContent: "space-between" as const, gap: space.sm },
-  // Lines span the card (their text centred) and the chip centres itself: a line sized to its own text breaks on Android.
-  cardGroup: { alignItems: "stretch" as const, gap: 6 },
-  centred: { textAlign: "center" as const },
 }));

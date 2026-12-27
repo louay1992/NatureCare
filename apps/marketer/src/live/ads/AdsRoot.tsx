@@ -11,7 +11,8 @@ import { confirmOnDevice } from "../authProtection";
 import { ToolRow } from "../goals/parts";
 import { SectionTitle } from "../invest/parts";
 import type { Catalog } from "../model";
-import { PlusTabs, type TabItem } from "../plus/PlusTabs";
+import { SceneTabs } from "../goals/PlusScene";
+import type { TabItem } from "../plus/PlusTabs";
 import { changeAdsWorkspace, readAdsWorkspace, type AdAction } from "./api";
 import { ConnectSheet, connectReadiness, simulationOutcome, type SavedChannel, type SimulationScenario } from "./Connect";
 import { chosenIdentity, linkOnly, type ConnectOrigin } from "./connectFlow";
@@ -65,7 +66,7 @@ const versionIn = (data: AdsWorkspace | undefined, id: string) => data?.campaign
 /** Where a notice opens «إعلاناتي» (server 20261206170000): her campaign and the offer it announced, or a tab. */
 export type AdsEntry = { campaign?: string; quote?: string; version?: number; tab?: "pages" | "campaigns"; at: number };
 
-export function AdsRoot({ owner, catalog, hidden, requireVerification, registerBack, onChanged, entry }: {
+export function AdsRoot({ owner, catalog, hidden: forcedHide, requireVerification, registerBack, onChanged, entry }: {
   owner: string; catalog: Catalog; hidden: boolean; requireVerification: boolean;
   /** Opened from a notice: Back from where it landed returns to the notification centre. */
   entry?: AdsEntry;
@@ -104,6 +105,13 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   const wizardBack = useRef<(() => boolean) | null>(null);
   const registerWizardBack = useCallback((handler: (() => boolean) | null) => { wizardBack.current = handler; }, []);
   const toast = useToast();
+  // Local to the advertising workspace. The account-level privacy lock always wins.
+  const [hideFunds, setHideFunds] = useState(false);
+  const hidden = forcedHide || hideFunds;
+  const toggleFunds = () => {
+    if (forcedHide) toast.show({ title: "المبالغ مخفية من إعدادات «حسابي»", message: "أظهريها من هناك لتظهر هنا أيضاً.", meaning: "info" });
+    else setHideFunds((current) => !current);
+  };
   const color = usePalette();
   const pages = useMemo(() => workspace?.pages ?? [], [workspace]);
   const campaigns = useMemo(() => workspace?.campaigns ?? [], [workspace]);
@@ -442,7 +450,7 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
   // Returning from Meta is a read, never a declaration that approval succeeded.
   const resumeApproval = useEffectEvent(async () => {
     const id = approvalTarget.current;
-    if (!id || busy || hidden) return;
+    if (!id || busy || forcedHide) return;
     approvalTarget.current = undefined;
     await refreshPageAccess(id).catch(() => undefined);
     if (life.current) await refresh();
@@ -561,13 +569,13 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
     onScrollBeginDrag={endRestore}
     refreshControl={<RefreshControl refreshing={refreshing} tintColor={color.brand} onRefresh={() => { if (!guard.current) void refresh(); }} />}>
     <WebRefreshBar refreshing={refreshing} onRefresh={() => { if (!guard.current) void refresh(); }} />
-    {mainTab && <PlusTabs label="أقسام إعلاناتي" items={tabs} value={mainTab} onChange={go} disabled={busy} />}
+    {mainTab && <SceneTabs label="أقسام إعلاناتي" items={tabs} value={mainTab} onChange={go} disabled={busy} />}
     {adsRootBanner}
     {resultBanner}
     {!enabled && <Banner tone="info" message="تم إيقاف استقبال الطلبات الجديدة. تابعي الحملات والتمويل المسجل." />}
     <AdScene key={tab ?? detail?.id ?? "missing"} direction={direction} style={styles.group}>
       {tab === "home" && <View style={styles.group} testID="ads-home">
-        <AdsHero wallet={workspace.wallet} hidden={hidden} currency={currency} />
+        <AdsHero wallet={workspace.wallet} hidden={hidden} currency={currency} onToggle={toggleFunds} />
         {enabled && <AdButton title={identities.length ? "أنشئي إعلاناً" : "اربطي هويتكِ الإعلانية"} testID="ads-create"
           mark={identities.length ? "create" : "identity"} disabled={busy} onPress={create} />}
         {enabled && unsaved && <View testID="ads-local-resume-card"><Card style={styles.group}>
@@ -586,19 +594,14 @@ export function AdsRoot({ owner, catalog, hidden, requireVerification, registerB
           <Txt kind="caption" tone="soft" style={[styles.cardLabel, styles.labelPad]}>{pending.length ? "بحاجة إلى إجراء منكِ" : "آخر حملة مفتوحة"}</Txt>
           <CampaignCard campaign={featured} pageName={pagesById.get(featured.page_id)?.label} now={now} onOpen={openCampaign} />
         </Card>}
-        <Card style={styles.toolCard}>
-          <ToolRow title="حملاتي" detail={active.length ? `${active.length} حملة مفتوحة` : "المسودات والطلبات والنتائج"} testID="ads-open-campaigns"
+        <SectionTitle title="إدارة الإعلانات" />
+        <ToolRow standalone title="حملاتي" detail={active.length ? `${active.length} حملة مفتوحة` : "المسودات والطلبات والنتائج"} testID="ads-open-campaigns"
             icon={Megaphone} onPress={() => go("campaigns")} />
-          {divider}
-          <ToolRow title="نتائج الحملات" detail="الأداء والطلبات المسلّمة" icon={ChartNoAxesColumn} testID="ads-open-results" onPress={() => go("results", "forward")} />
-          {divider}
-          <ToolRow title="كشف التمويل" detail="الحجز والخصم والإيصالات" icon={Wallet} testID="ads-open-statement" onPress={() => go("statement", "forward")} />
-          {divider}
-          <ToolRow title="صفحاتي وحساباتي" detail={identities.length ? `${identities.length} هوية مضافة` : "اربطي فيسبوك أو إنستغرام"} icon={Link2}
+        <ToolRow standalone title="نتائج الحملات" detail="الأداء والطلبات المسلّمة" icon={ChartNoAxesColumn} testID="ads-open-results" onPress={() => go("results", "forward")} />
+        <ToolRow standalone title="كشف التمويل" detail="الحجز والخصم والإيصالات" icon={Wallet} testID="ads-open-statement" onPress={() => go("statement", "forward")} />
+        <ToolRow standalone title="صفحاتي وحساباتي" detail={identities.length ? `${identities.length} هوية مضافة` : "اربطي فيسبوك أو إنستغرام"} icon={Link2}
             testID="ads-open-pages" onPress={() => go("pages")} />
-          {divider}
-          <ToolRow title="المساعدة" detail="الربط والتمويل ودعم الحملات" icon={CircleHelp} testID="ads-open-help" onPress={() => go("help", "forward")} />
-        </Card>
+        <ToolRow standalone title="المساعدة" detail="الربط والتمويل ودعم الحملات" icon={CircleHelp} testID="ads-open-help" onPress={() => go("help", "forward")} />
       </View>}
       {tab === "pages" && <AdsPages pages={pages} enabled={enabled} busy={busy} operation={operation} error={error}
         automaticAccess={availability?.automaticAccess === true && !simulation && enabled && metaAppBuilt && facebookAppInstalled()}
