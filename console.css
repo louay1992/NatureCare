@@ -218,6 +218,7 @@ html{overflow-x:clip}.order-cards{display:none}
 .stock-data {max-height:min(57vh,620px);overflow:auto;scrollbar-gutter:stable}
 .stock-data th {position:sticky;top:0;z-index:1;background:#f8f9f5}
 .stock-data td strong+.badge {margin-inline-start:.55rem}
+.stock-data tr[data-warehouse-row]>td:first-child {white-space:normal;min-width:11rem}
 .inventory-code,.inventory-note {display:block;color:var(--muted);font-size:.72rem}
 .inventory-code {text-align:start}
 .inventory-pager {display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding:.75rem 1rem;border-block-start:1px solid var(--line);font-size:.84rem}
