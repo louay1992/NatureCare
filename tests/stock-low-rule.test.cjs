@@ -134,7 +134,7 @@ test('one low-stock rule for the home, the warehouse header, the list and the ru
   });
 
   // Red step, run in a scratch copy against 243f9ebb, before both compared names with the helpers of
-  // 20261230030500_console_search.sql: «مسوده» found nothing.
+  // 20261231030000_console_search.sql: «مسوده» found nothing.
   await t.test('the run-out page and the warehouse list find a product however its name is typed',async()=>{
    await as(admin);
    for(const [typed,found] of [['مسوده','مسودة'],['مُسْوَدَّة','مسودة'],['صـابون','صابون'],['\u200fزيت ','زيت'],[P(2),'صابون']]){

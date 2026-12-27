@@ -111,7 +111,7 @@ test('a postponed order signals the deferred section with the follow-up and the 
  const f=(await c.raw("select id from naturecare_private.order_followups where order_id=$1 and status='open'",[o]))[0].id;
  assert.deepEqual(heard(sent,'followups'),[f]);
  assert.doesNotMatch(JSON.stringify(sent),/Adel|0933|customer_request/);
- // The order shows its new appointment (20261230031000), so the orders section hears it too, with the order's id.
+ // The order shows its new appointment (20261231031000), so the orders section hears it too, with the order's id.
  assert.deepEqual(heard(sent,'orders'),[o]);
  // A reminder sent to the captain changes nothing the order shows.
  const reminded=await signals(c,()=>c.raw('update naturecare_private.order_followups set notified_at=now(),notify_count=notify_count+1 where id=$1',[f]));

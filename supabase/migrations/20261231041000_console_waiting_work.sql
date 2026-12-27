@@ -11,7 +11,7 @@
 -- objections. The exchange desk filtered 100 loaded cases on the page, so an older late case could be missed:
 -- admin_exchange_queue applies the same modes, search and filters on the server, over every case.
 --
--- The three lists are written again from their definitions after 20261230030500, and the exchange queue searches with its
+-- The three lists are written again from their definitions after 20261231030000, and the exchange queue searches with its
 -- helpers, so this file needs that one and goes back before it.
 --
 -- To go back: docs/verification/console-waiting-work-rollback.sql.
@@ -269,7 +269,7 @@ begin
       and x.status = coalesce(nullif(p_status, ''), x.status) and x.reason = coalesce(nullif(p_reason, ''), x.reason)
       and x.shipping = coalesce(nullif(p_transport, '') = 'shipping', x.shipping)
       -- The words the desk finds a case by (console-exchange-views.js, filtered), as exchange_view names them; the typed
-      -- number, phone and name are read as in every other search (20261230030500).
+      -- number, phone and name are read as in every other search (20261231030000).
       and (q = '' or o.order_no::text = num or o.customer_phone like any (ph) or (num ~ '^09[0-9]{8}$' and public.norm_phone(o.customer_phone) = num)
         or concat_ws(' ', 'EX-' || x.request_no, '#' || o.order_no, o.customer_name, o.customer_phone,
           (select m.name from public.marketer_memberships m where m.id = o.membership_id), (select coalesce(a.name, a.email) from public.admins a where a.auth_user_id = x.owner_id),

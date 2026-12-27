@@ -30,7 +30,7 @@
 --    is asked for by order_step_restore itself.
 -- 6. One index by order, for the notices a step wrote to a supervisor who sold the order herself.
 --
--- To go back: run console_only_step as 20261230035000 leaves it («create or replace»), the last two blocks with the values of
+-- To go back: run console_only_step as 20261231035000 leaves it («create or replace»), the last two blocks with the values of
 -- «old» and «new» exchanged, then
 --   drop index naturecare_private.leader_notices_order;
 --   delete from naturecare_private.console_rpc_access where rpc in ('admin_orders_status', 'admin_orders_undo');

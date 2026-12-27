@@ -5,11 +5,11 @@
 --
 -- What: each order that admin_search returns keeps its six fields (id, order_no, customer, phone, status, total) and
 -- gains captain (his name or null), created_at, currency and postponed: null, or the open postponement in the same shape
--- as the order's own row (20261230031000). The order stays: the typed order number first, then the newest, six at most.
+-- as the order's own row (20261231031000). The order stays: the typed order number first, then the newest, six at most.
 -- Products, people and teams are as they were, and so is who may call it: the full administration.
 --
 -- How: only this fragment of the last definition is replaced, so the rest of the function stays as the chain left it,
--- with 20261230030500 or without it. The migration stops, with nothing changed, if the fragment is not there once.
+-- with 20261231030000 or without it. The migration stops, with nothing changed, if the fragment is not there once.
 --
 -- To go back: run the block again with old_part and new_part exchanged. No data is written.
 do $migration$

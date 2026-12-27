@@ -199,7 +199,7 @@ test('the home counts the work that waits, and each number opens exactly its lis
   });
 
   // Red step, run in a scratch copy against 243f9ebb, before the queue read the typed text with the helpers of
-  // 20261230030500_console_search.sql: «هاله» did not find the case of «هالة».
+  // 20261231030000_console_search.sql: «هاله» did not find the case of «هالة».
   await t.test('the desk finds a case however the number, the phone or the name is typed',async()=>{
    await as(admin);
    const [desk]=(await queue('all',{search:'TRK-9'})).rows,arabic=n=>String(n).replace(/\d/g,d=>String.fromCharCode(1632+ +d));
@@ -215,7 +215,7 @@ test('the home counts the work that waits, and each number opens exactly its lis
   });
 
   // Red step, run in a scratch copy against 243f9ebb, before the three lists were written again from their definitions after
-  // 20261230030500_console_search.sql: {waiting:'due'} with «ليـان» counted 0 instead of 2.
+  // 20261231030000_console_search.sql: {waiting:'due'} with «ليـان» counted 0 instead of 2.
   await t.test('what waits and what is typed narrow the same list together',async()=>{
    await as(admin);
    const total=async(rpc,...args)=>{const r=await one(`select ${rpc}(${args.map((_,i)=>'$'+(i+1))})`,args);return r.total??r.orders_total;};

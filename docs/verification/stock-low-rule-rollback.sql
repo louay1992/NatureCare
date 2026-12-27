@@ -1,6 +1,6 @@
--- The way back from supabase/migrations/20261230040000_stock_low_rule.sql: the home alert, the warehouse header and the
+-- The way back from supabase/migrations/20261231040000_stock_low_rule.sql: the home alert, the warehouse header and the
 -- warehouse list as they were before it, without the run-out page. It changes functions only, never data. A screen that
--- calls admin_stock_runout must go first. The list is the one 20261230030500 leaves, so this runs before the way back of
+-- calls admin_stock_runout must go first. The list is the one 20261231030000 leaves, so this runs before the way back of
 -- that migration, never after it.
 
 CREATE OR REPLACE FUNCTION naturecare_private.attention_base()

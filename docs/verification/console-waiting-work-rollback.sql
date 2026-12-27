@@ -1,7 +1,7 @@
--- The way back from supabase/migrations/20261230041000_console_waiting_work.sql: the shipping list, the telecom panel and
+-- The way back from supabase/migrations/20261231041000_console_waiting_work.sql: the shipping list, the telecom panel and
 -- the incentive board as they were before it, without the counts of waiting work and the exchange queue. It changes
 -- functions only, never data. A screen that calls admin_waiting_work or admin_exchange_queue must go first. The lists are
--- the ones 20261230030500 leaves, so this runs before the way back of that migration, never after it.
+-- the ones 20261231030000 leaves, so this runs before the way back of that migration, never after it.
 
 CREATE OR REPLACE FUNCTION public.admin_shipping_orders(p_filters jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb

@@ -1,4 +1,4 @@
-// The heading of a column sorts its list (20261230035800_list_sorts.sql): the orders, the teams, the people, the transfers and the
+// The heading of a column sorts its list (20261231035800_list_sorts.sql): the orders, the teams, the people, the transfers and the
 // invoices, both ways, over all the pages. A list asked without a sort comes as before, and the way back leaves what there was.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -8,7 +8,7 @@ const {bootstrap}=require('./database-fixture.cjs');
 const {orderWorld}=require('./support/console-order-world.cjs');
 const {id,uid,at}=require('./support/console-people.cjs');
 
-const MIGRATION='20261230035800_list_sorts.sql';
+const MIGRATION='20261231035800_list_sorts.sql';
 const definitions=`select p.oid::regprocedure::text name,pg_get_functiondef(p.oid) body,p.proacl::text grants from pg_proc p join pg_namespace n on n.oid=p.pronamespace
  where n.nspname in ('public','naturecare_private') and p.prokind='f' order by 1`;
 // How to go back, as the migration says.

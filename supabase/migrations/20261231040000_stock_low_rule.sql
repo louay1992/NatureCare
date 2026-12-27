@@ -12,7 +12,7 @@
 -- {out, none}, list rows {state} and the filters short and none. The days left repeat the catalogue forecast
 -- (catalogue-planning.js forecast over admin_catalogue_launch), and a test holds the two together.
 --
--- The warehouse list is written again from its definition after 20261230030500, and the new page searches with its
+-- The warehouse list is written again from its definition after 20261231030000, and the new page searches with its
 -- helpers, so this file needs that one and goes back before it.
 --
 -- To go back: docs/verification/stock-low-rule-rollback.sql.

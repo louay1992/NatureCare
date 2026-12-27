@@ -1,4 +1,4 @@
-// Choosing a captain with information (20261230035400_order_captains.sql): who may take the order, how much each one has
+// Choosing a captain with information (20261231035400_order_captains.sql): who may take the order, how much each one has
 // already, whose area it is, and whether his warehouse holds the goods.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

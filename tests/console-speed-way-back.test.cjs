@@ -8,9 +8,9 @@ const path=require('node:path');
 const {bootstrap}=require('./database-fixture.cjs');
 
 const dir=path.join(__dirname,'../supabase/migrations'),read=file=>fs.readFileSync(path.join(dir,file),'utf8');
-const FILES=['20261230030500_console_search.sql','20261230031000_console_order_appointment.sql','20261230032000_quick_search_answer.sql','20261230033000_followup_result.sql','20261230034000_known_customer.sql',
- '20261230035000_order_batches.sql','20261230035200_order_undo.sql','20261230035400_order_captains.sql','20261230035600_product_prices.sql','20261230035800_list_sorts.sql',
- '20261230040000_stock_low_rule.sql','20261230041000_console_waiting_work.sql','20261230042000_console_notifications.sql','20261230043000_audit_log_changes.sql'];
+const FILES=['20261231030000_console_search.sql','20261231031000_console_order_appointment.sql','20261231032000_quick_search_answer.sql','20261231033000_followup_result.sql','20261231034000_known_customer.sql',
+ '20261231035000_order_batches.sql','20261231035200_order_undo.sql','20261231035400_order_captains.sql','20261231035600_product_prices.sql','20261231035800_list_sorts.sql',
+ '20261231040000_stock_low_rule.sql','20261231041000_console_waiting_work.sql','20261231042000_console_notifications.sql','20261231043000_audit_log_changes.sql'];
 const PICTURE=`select 'function' kind,p.oid::regprocedure::text name,pg_get_functiondef(p.oid)||coalesce(p.proacl::text,'') body from pg_proc p where p.pronamespace in ('public'::regnamespace,'naturecare_private'::regnamespace) and p.prokind='f'
  union all select 'table',c.oid::regclass::text,concat_ws(' ',c.relkind,c.relrowsecurity,c.relacl) from pg_class c where c.relnamespace in ('public'::regnamespace,'naturecare_private'::regnamespace) and c.relkind in ('r','v','m')
  union all select 'index',indexrelid::regclass::text,pg_get_indexdef(indexrelid) from pg_index where indrelid in (select oid from pg_class where relnamespace in ('public'::regnamespace,'naturecare_private'::regnamespace))
@@ -28,25 +28,25 @@ const swapped=(text,a,b)=>{const t=text.replace(a,'\0').replace(b,a).replace('\0
 const from=(version,name)=>made(fs.readdirSync(dir).find(f=>f.startsWith(version)),name);
 const verified=name=>()=>fs.readFileSync(path.join(__dirname,'../docs/verification',name),'utf8');
 const back={
- '20261230043000_audit_log_changes.sql':drops,
- '20261230042000_console_notifications.sql':drops,
- '20261230041000_console_waiting_work.sql':verified('console-waiting-work-rollback.sql'),
- '20261230040000_stock_low_rule.sql':verified('stock-low-rule-rollback.sql'),
- '20261230035800_list_sorts.sql':file=>{const text=read(file),patch=text.match(block)[0],t=patch.replace('x(target, old, new, n)','x(target, new, old, n)');assert.notEqual(t,patch);
+ '20261231043000_audit_log_changes.sql':drops,
+ '20261231042000_console_notifications.sql':drops,
+ '20261231041000_console_waiting_work.sql':verified('console-waiting-work-rollback.sql'),
+ '20261231040000_stock_low_rule.sql':verified('stock-low-rule-rollback.sql'),
+ '20261231035800_list_sorts.sql':file=>{const text=read(file),patch=text.match(block)[0],t=patch.replace('x(target, old, new, n)','x(target, new, old, n)');assert.notEqual(t,patch);
   return text.match(/-- To go back: (drop function [\s\S]*?;)/)[1].replace(/^--/gm,'')+t+text.match(/drop function naturecare_private\.list_column[^;]*;/)[0];},
- '20261230035600_product_prices.sql':file=>turned(file)+drops(file),
- '20261230035400_order_captains.sql':drops,
- '20261230035200_order_undo.sql':file=>made('20261230035000_order_batches.sql','naturecare_private.console_only_step')+turned(file)+drops(file),
+ '20261231035600_product_prices.sql':file=>turned(file)+drops(file),
+ '20261231035400_order_captains.sql':drops,
+ '20261231035200_order_undo.sql':file=>made('20261231035000_order_batches.sql','naturecare_private.console_only_step')+turned(file)+drops(file),
  // captain_postpone_order: the definition of the first file the note names, then the blocks of the others that patch it.
- '20261230035000_order_batches.sql':file=>{
+ '20261231035000_order_batches.sql':file=>{
   const [first,...later]=note(file).match(/\b\d{14}\b/g).map(n=>fs.readdirSync(dir).find(f=>f.startsWith(n)));
   const his=later.map(f=>read(f).match(block).join('\n').replace(/^.*'public\.captain_set_call_reminder.*\n/m,'')).join('\n');
   return made(first,'public.captain_postpone_order')+his+turned(file)+drops(file);},
- '20261230034000_known_customer.sql':drops,
- '20261230033000_followup_result.sql':file=>from('20261201000000','public.admin_followups')+from('20261222195000','naturecare_private.customer_window_set_at')+turned(file)+drops(file),
- '20261230032000_quick_search_answer.sql':file=>swapped(read(file).match(block)[0],'old_part constant','new_part constant'),
- '20261230031000_console_order_appointment.sql':file=>from('20261224023000','naturecare_private.order_row')+drops(file),
- '20261230030500_console_search.sql':file=>swapped(read(file).match(block)[0],'x(target, old, new','x(target, new, old')
+ '20261231034000_known_customer.sql':drops,
+ '20261231033000_followup_result.sql':file=>from('20261201000000','public.admin_followups')+from('20261222195000','naturecare_private.customer_window_set_at')+turned(file)+drops(file),
+ '20261231032000_quick_search_answer.sql':file=>swapped(read(file).match(block)[0],'old_part constant','new_part constant'),
+ '20261231031000_console_order_appointment.sql':file=>from('20261224023000','naturecare_private.order_row')+drops(file),
+ '20261231030000_console_search.sql':file=>swapped(read(file).match(block)[0],'x(target, old, new','x(target, new, old')
   +[...read(file).matchAll(/^create function (naturecare_private\.\w+\([^)]*\))/gm)].map(m=>'drop function '+m[1].replace(/p_\w+ /g,'')+';').join('\n'),
 };
 

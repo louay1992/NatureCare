@@ -1,4 +1,4 @@
-// The quick search answers «وين طلبي؟» in its own line (20261230032000_quick_search_answer.sql): the state of the order,
+// The quick search answers «وين طلبي؟» in its own line (20261231032000_quick_search_answer.sql): the state of the order,
 // who carries it, when it was placed, its new appointment when it is postponed, and the amount with its currency.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

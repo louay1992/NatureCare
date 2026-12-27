@@ -336,16 +336,16 @@ laterConsoleFiles.push('20261228010000_item_profit_choices.sql');
 laterConsoleFiles.push('20261228020000_review_plan_pins.sql');
 // The console's searches, the postponed appointment on the order, the result of a follow-up call and the known customer
 // change functions of the whole chain above.
-laterConsoleFiles.push('20261230030500_console_search.sql', '20261230031000_console_order_appointment.sql',
-  '20261230032000_quick_search_answer.sql', '20261230033000_followup_result.sql', '20261230034000_known_customer.sql');
+laterConsoleFiles.push('20261231030000_console_search.sql', '20261231031000_console_order_appointment.sql',
+  '20261231032000_quick_search_answer.sql', '20261231033000_followup_result.sql', '20261231034000_known_customer.sql');
 // The console's steps on several orders at once, their «تراجع», the choice of a captain, the table of prices and the sorts of
 // its lists call or change functions of the chain above.
-laterConsoleFiles.push('20261230035000_order_batches.sql', '20261230035200_order_undo.sql',
-  '20261230035400_order_captains.sql', '20261230035600_product_prices.sql', '20261230035800_list_sorts.sql');
+laterConsoleFiles.push('20261231035000_order_batches.sql', '20261231035200_order_undo.sql',
+  '20261231035400_order_captains.sql', '20261231035600_product_prices.sql', '20261231035800_list_sorts.sql');
 // The console's «ما ينتظرك»: the low-stock rule, the waiting work, the notification centre and what changed in the activity
-// log. The first two write again functions that 20261230030500 changed, and search with its helpers.
-laterConsoleFiles.push('20261230040000_stock_low_rule.sql', '20261230041000_console_waiting_work.sql',
-  '20261230042000_console_notifications.sql', '20261230043000_audit_log_changes.sql');
+// log. The first two write again functions that 20261231030000 changed, and search with its helpers.
+laterConsoleFiles.push('20261231040000_stock_low_rule.sql', '20261231041000_console_waiting_work.sql',
+  '20261231042000_console_notifications.sql', '20261231043000_audit_log_changes.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
