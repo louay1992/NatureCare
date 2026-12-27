@@ -1,4 +1,4 @@
-// The orders table on a desk: the customer's area has its own line, ordinary rows are shown whole at 1440 pixels, and a
+// The orders table on a desk: the customer's name has its own line, ordinary rows are shown whole at 1440 pixels, and a
 // text that has to be cut is shown in full to the mouse and to the keyboard. Data here is invented.
 const assert=require('node:assert/strict');
 const {withConsole}=require('./console-real-client.cjs');
@@ -16,11 +16,11 @@ const directory={total:orders.length,amount:1,offset:0,limit:50,rows:orders,face
   const at=async viewport=>{const c=await open({viewport});c.mode.answers.admin_order_directory=directory;await c.page.goto(c.page.url().replace(/#.*/,'#orders'));await c.page.locator('.order-row').first().waitFor();await c.settle();return c;};
   const c=await at({width:1440,height:900}),{page}=c;
 
-  // The area stands under the customer, on its own line.
+  // The name has its own line; the phone and the area stand under it.
   const cell=page.locator('.order-row').first().locator('td').nth(1);
   const lines=await cell.evaluate(td=>{const box=text=>{const w=document.createTreeWalker(td,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());)if(n.data.includes(text)){const r=document.createRange();r.selectNodeContents(n);const b=r.getBoundingClientRect();return {top:b.top,bottom:b.bottom};}};
    return {name:box('أم خالد'),phone:box('0944100101'),area:box('المزة')};});
-  assert.ok(lines.area.top>=Math.max(lines.name.bottom,lines.phone.bottom)-6,'the area is below the name and the phone: '+JSON.stringify(lines));
+  assert.ok(lines.area.top>=lines.name.bottom-6&&lines.phone.top>=lines.name.bottom-6,'the phone and the area are below the name: '+JSON.stringify(lines));
 
   // Ordinary rows are whole; only the invented long name is cut.
   const cut=()=>page.evaluate(()=>[...document.querySelectorAll('.order-row td *')].filter(e=>e.childElementCount===0||e.matches('.clip,.product-first'))
@@ -31,6 +31,9 @@ const directory={total:orders.length,amount:1,offset:0,limit:50,rows:orders,face
   // The rows keep their height, and at least forty pixels to press.
   const heights=await page.locator('.order-row').evaluateAll(rows=>rows.map(r=>r.offsetHeight));
   assert.ok(Math.min(...heights)>=40&&heights[0]<=46,'an ordinary row stays on two lines: '+heights.slice(0,5));
+  // A long name takes the whole width of its column before it is cut, and adds no line to its row.
+  const long=page.locator('.order-row').nth(4);
+  assert.deepEqual([heights[4]<=46,await long.locator('.order-customer').evaluate(td=>td.clientWidth-td.querySelector('.clip').clientWidth<=16)],[true,true],'a long name: '+heights[4]);
 
   // The dots under the last letter of «الحلبي» reach out of the short line, and the hour stands beside the number.
   assert.equal(await page.locator('.order-row .clip').first().evaluate(e=>getComputedStyle(e).overflowY),'visible','a name keeps the dots of its last letter');
@@ -72,5 +75,5 @@ const directory={total:orders.length,amount:1,offset:0,limit:50,rows:orders,face
   assert.ok(t.filter(x=>x[1]).length>=15,'whole orders at 2048: '+t.filter(x=>x[1]).length);
   await tall.context.close();
  });
- console.log('✓ orders on a desk: the area on its own line, nothing cut at 1440, the full text for the mouse and the keyboard');
+ console.log('✓ orders on a desk: the name on its own line, nothing cut at 1440, the full text for the mouse and the keyboard');
 })().catch(e=>{console.error(e);process.exit(1);});
