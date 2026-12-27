@@ -16,7 +16,7 @@ import {incentivesPage} from './console-incentives.js';
 import {incentiveSettingsPage} from './console-incentive-settings.js';
 import {waitSupplyPage} from './console-wait-supply.js';
 import {tabbar} from './console-shell.js';
-import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted} from './console-model.js';
+import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted,amount} from './console-model.js';
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
 export const badge = (label,tone='gray')=>`<span class="badge ${tone}"><i></i>${E(label)}</span>`;
@@ -174,14 +174,14 @@ export function finance(s){
  const statement=rows.map(b=>{
   const balance=numeric(b.balance);
   const action=balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+b.captain_id,'secondary','credit-card'):'';
-  const amount=balance<0?M(-balance)+' لصالح الكابتن':M(balance);
+  const owed=balance<0?M(-balance)+' لصالح الكابتن':M(balance);
   const fees=numeric(b.wallet_fees_total)?`<small>أجور طلبات مدفوعة من الرصيد ${M(b.wallet_fees_total)}</small>`:'';
   // The balance includes cash moved between captains; show it so the row reconciles with delivered minus paid.
   const peer=numeric(b.peer_net)?`<small>صافي التحويلات المالية بين الكباتن ${change(b.peer_net,'ل.س')}</small>`:'';
   // Investment wallet deposits this captain received in cash (net of corrections): already inside the balance, and
   // shown as its own figure only when there are any (docs/investment/server-contract.md, 5.0).
-  const invest=numeric(b.invest_deposits_total)?`<small class="inv-custody-note">منها إيداعات محافظ الاستثمار ${M(b.invest_deposits_total)}</small>`:'';
-  return `<tr data-finance-row="${E(b.captain_id)}"><td><button type="button" class="button text" data-action="finance-captain" data-value="${E(b.captain_id)}" aria-label="كشف حساب ${E(name(b))}"><b>${E(name(b))}</b></button></td><td><strong class="amount">${amount}</strong>${scopeNote(b)}${pendingNote(s,b.captain_id)}${peer}${invest}</td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
+  const invest=numeric(b.invest_deposits_total)?`<small class="inv-custody-note">منها إيداعات محافظ الاستثمار ${amount(b.invest_deposits_total)}</small>`:'';
+  return `<tr data-finance-row="${E(b.captain_id)}"><td><button type="button" class="button text" data-action="finance-captain" data-value="${E(b.captain_id)}" aria-label="كشف حساب ${E(name(b))}"><b>${E(name(b))}</b></button></td><td><strong class="amount">${owed}</strong>${scopeNote(b)}${pendingNote(s,b.captain_id)}${peer}${invest}</td><td>${M(b.delivered_total)}</td><td>${M(b.paid_total)}${fees}</td><td>${action}</td></tr>`;
  }).join('');
  return `<section class="metrics three">${metric('إجمالي المطلوب من الكباتن',M(due),'مجموع المبالغ المتبقية على الكباتن','wallet')}${metric('إجمالي الدفعات المستلمة',M(paid),'من كامل كشف الحسابات','credit-card')}${metric('عدد الكباتن',N(balances.length),'بما فيهم أصحاب الأرصدة الصفرية','truck')}</section>
  <section class="panel">${panelHead('كشف أرصدة الكباتن')}<div class="toolbar">${search(s.query,'البحث باسم الكابتن…')}</div>
