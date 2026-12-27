@@ -53,11 +53,13 @@ export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.provin
 // Which administrator actions the server accepts for an order. The server stays the authority;
 // this only avoids offering buttons that its transition rules are known to reject.
 const LIVE_STATES=['assigned','in_delivery','no_answer','closed','other'];
-const STATUS_ACTIONS=[['in_delivery','قيد التوصيل','truck'],['no_answer','لم يرد','warning-circle'],['closed','مغلق','stack'],['other','ملاحظة أخرى','note-pencil']];
+// A button that changes the state says that it records it, and which: «سجّل: لم يرد». Only «كتابة ملاحظة» writes a note, and
+// no two of these buttons share an icon.
+const STATUS_ACTIONS=[['in_delivery','truck'],['no_answer','warning-circle'],['closed','stack'],['other','chat-circle']];
 export function orderActions(o){
   const wallet=o.order_source==='personal_wallet',s=o.status,run=[],blocked=[];
   if(LIVE_STATES.includes(s)){
-    for(const [to,label,icon] of STATUS_ACTIONS)if(to!==s)run.push({kind:'status',param:to,label,icon,style:'secondary',note:to==='other'?'required':'optional'});
+    for(const [to,icon] of STATUS_ACTIONS)if(to!==s)run.push({kind:'status',param:to,label:'سجّل: '+ORDER_STATES[to][0],icon,style:'secondary',note:to==='other'?'required':'optional'});
     run.push({kind:'deliver',param:'',label:'تأكيد التسليم',icon:'check-circle',style:'primary',note:'optional'});
   }
   if(!['delivered','cancelled','returned'].includes(s))run.push({kind:'cancel',param:'',label:'إلغاء الطلب',icon:'x',style:'danger',note:'required'});
@@ -70,7 +72,7 @@ export function orderActions(o){
     // A return, partial or full, reverses exactly the shares of the returned pieces (server receipts).
     run.push({kind:'return',param:'',label:wallet?'تسجيل مرتجع':'تسجيل مرتجع (جزئي أو كامل)',icon:'arrow-left',style:'secondary',note:'required'});
   }
-  run.push({kind:'note',param:'',label:'ملاحظة الطلب',icon:'note-pencil',style:'secondary',note:'optional'});
+  run.push({kind:'note',param:'',label:'كتابة ملاحظة',icon:'note-pencil',style:'secondary',note:'optional'});
   return {run,blocked};
 }
 // A captain's price-change request. For a marketer-app order approval takes the difference from the marketer's own
