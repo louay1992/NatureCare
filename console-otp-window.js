@@ -45,8 +45,8 @@ export function otpWindowCard(s,icon){
  return `${deliveryCard(data,icon)}<section class="panel otp-mode${active?' otp-on':''}" aria-labelledby="otp-heading" data-otp-mode>
   <div class="otp-info">
    <div class="otp-title"><span class="round-icon ${active?'amber':'green'}">${icon('shield-check')}</span>
-    <h2 id="otp-heading">مراسلة ورمز التحقق</h2><strong role="status">${E(status)}</strong></div>
-   <p>اختبر التسجيل والدخول لكل الحسابات على جهاز واحد. تبقى كلمة المرور مطلوبة للدخول، ولا يتغيّر مسار استعادتها أو التحقق على الأجهزة الأخرى.</p>
+    <h2 id="otp-heading">راسل ورمز التحقق</h2><strong role="status">${E(status)}</strong></div>
+   <p>تجربة التسجيل والدخول لكل الحسابات على جهاز واحد. تبقى كلمة المرور مطلوبة للدخول، ولا يتغيّر مسار استعادتها أو التحقق على الأجهزة الأخرى.</p>
    ${data&&!active?'<p>يلزم الضغط المطوّل على اسم NatureCare أعلى شاشة الدخول، ونسخ معرّف الجهاز هنا. بعد التفعيل يلزم اختيار «استخدام رمز الاختبار» على جهازك.</p>':''}
    ${active?`<p>تنتهي صلاحية الاختبار الساعة <bdi>${E(clockSeconds(new Date(data.ends_at)))}</bdi> بتوقيت دمشق. عند الإيقاف يلزم التحقق من جديد للجلسات التجريبية.</p>`:''}
    ${notice?`<p role="status">${E(notice)}</p>`:''}

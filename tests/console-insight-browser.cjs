@@ -178,7 +178,7 @@ window.supabase={createClient:()=>({
   await page.goto(origin+'/console#activity');
   await page.locator('.audit-table tbody tr').first().waitFor();
   assert.equal(await page.locator('.audit-table tbody tr').count(),50);
-  assert.ok((await page.locator('.audit-table tbody tr').first().textContent()).includes('price، name'));
+  assert.ok((await page.locator('.audit-table tbody tr').first().textContent()).includes('السعر، الاسم'));
   await page.locator('[data-audit-filter="kind"]').selectOption('products');
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_audit').pop()[1].p_filters.kind==='products');
   await page.getByRole('button',{name:'التالي'}).click();

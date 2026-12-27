@@ -365,7 +365,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
             })
             .join("") +
           (rows.length > 12
-            ? "<p>تظهر أول 12 منطقة. يلزم كتابة جزء من الاسم لتضييق البحث أو الاختيار من القائمة الكاملة.</p>"
+            ? "<p>تظهر أول 12 منطقة. يمكن كتابة جزء من الاسم لتضييق البحث، أو الاختيار من القائمة الكاملة.</p>"
             : rows.length
               ? ""
               : "لا توجد منطقة مطابقة.");
@@ -772,7 +772,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
       }
     } catch (e) {
       if (asked) throw e;
-      if (!snapshot) body.textContent = "يلزم الضغط على تحديث لإعادة المحاولة.";
+      if (!snapshot) body.textContent = "يمكن الضغط على «تحديث» لإعادة المحاولة.";
       error.textContent =
         e.message ||
         (saving

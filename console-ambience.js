@@ -574,7 +574,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     const pane = sheet.querySelector('.amb-detail-pane');
     if (!pane) return;
     dropCard();
-    if (!data || !selected) { pane.innerHTML = data ? `<div class="amb-empty">${icon('star-four')}<p>يلزم اختيار مشهد لمعاينته وضبطه.</p></div>` : ''; return; }
+    if (!data || !selected) { pane.innerHTML = data ? `<div class="amb-empty">${icon('star-four')}<p>اختيار مشهد من القائمة يفتح معاينته وضبطه.</p></div>` : ''; return; }
     pane.innerHTML = detailHTML(selected);
     if (motion) pane.querySelector('.amb-detail').dataset.motion = motion;
     mountCard({ play });

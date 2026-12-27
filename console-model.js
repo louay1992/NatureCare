@@ -1,5 +1,5 @@
 /* Read models only. Prices, stock, membership and permissions remain server decisions. */
-import {number,money,change,exact,amount,percent,share,shortDate,longDate,clock,clockSeconds,dateTime,longDateTime,weekDate,weekDay,monthName,dayKey,fieldStamp,localStamp,sheetStamp,dayRange,dayWord,hourWord,hours,counted,span,ago} from './console-format.js';
+import {number,money,change,exact,amount,fitted,percent,share,shortDate,longDate,clock,clockSeconds,dateTime,longDateTime,weekDate,weekDay,monthName,dayKey,fieldStamp,localStamp,sheetStamp,dayRange,dayWord,hourWord,hours,counted,span,ago} from './console-format.js';
 import {matches} from './console-search.js';
 export const ROUTES = [
   ['home','الرئيسية','squares-four','اليوم'], ['orders','الطلبات','package','العمليات'],
@@ -44,7 +44,7 @@ export const MEMBER_STATES={pending:'بانتظار المشرفة',approved:'ع
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const numeric = v => Number.isFinite(Number(v)) ? Number(v) : 0;
 // How the console writes numbers, amounts, dates and counts: console-format.js, for every section.
-export {number,money,change,exact,amount,percent,share,shortDate,longDate,clock,clockSeconds,dateTime,dateTime as date,longDateTime,weekDate,weekDay,monthName,dayKey,fieldStamp,localStamp,sheetStamp,dayRange,dayWord,hourWord,hours,counted,span,ago};
+export {number,money,change,exact,amount,fitted,percent,share,shortDate,longDate,clock,clockSeconds,dateTime,dateTime as date,longDateTime,weekDate,weekDay,monthName,dayKey,fieldStamp,localStamp,sheetStamp,dayRange,dayWord,hourWord,hours,counted,span,ago};
 // The tone of a money result (a profit, a margin, what is left after costs): 'loss', 'gain' or 'even'; '' when it is not
 // known. It goes in data-tone on .money-result, so that a loss is never drawn as a profit (console.css).
 export const resultTone = v => v==null||v===''||!Number.isFinite(Number(v)) ? '' : Number(v)<0 ? 'loss' : Number(v)>0 ? 'gain' : 'even';

@@ -4,6 +4,7 @@
 // Read from admin_stock_attention(); null on a server without it, and then nothing here renders.
 import {escapeHTML as E,number as N,shortDate,span,ago,counted} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {onPhone,foldPanel} from './console-phone-lists.js';
 import {waitHomeItems} from './console-wait-supply.js';
 
 // «اليوم» / «غداً» / «خلال 3 أيام» / the date, in Damascus days.
@@ -56,6 +57,9 @@ function holdRow(h){
   <span class="hold-eta">${badge(etaWords(h.eta),'amber')}</span>${button('عرض الطلب','order',h.order_id,'text','arrow-left')}</article>`;
 }
 
+/** Did a captain ask for supply, or does an order wait for stock? */
+export const hasSupply=s=>{const a=stockAttention(s);return !!a&&!!(a.requests.length||a.holds.length);};
+
 /** The stock page's panel: requests first (urgent ones on top), then held orders, then the estimate settings. */
 export function supplyPanel(s){
  const a=stockAttention(s);
@@ -72,6 +76,11 @@ export function supplyPanel(s){
  else body=open.length||closed.length?`<div class="supply-list">${open.map(requestRow).join('')}${closed.length?`<details class="supply-closed"><summary>طلبات مغلقة (${N(closed.length)})</summary>${closed.map(requestRow).join('')}</details>`:''}</div>`
   :empty('لا طلبات توريد بعد','يرسلها الكابتن من تطبيقه حين ينقص مخزونه، مع الطلبات التي تنتظر كل منتج.','','','truck');
  const caption=a.counts.urgent_requests?`${counted(a.counts.urgent_requests,'طلب','عاجل',{of:'توريد'})}: طلبات زبائن تنتظر.`:'ما يطلبه الكباتن، والطلبات التي ينقصها مخزون، وكيف يُقدَّر وقت التوفر.';
+ if(onPhone()){
+  const state=a.counts.urgent_requests?badge('العاجل '+N(a.counts.urgent_requests),'red'):a.counts.open_requests||a.counts.held_orders?badge(N(Number(a.counts.open_requests)+Number(a.counts.held_orders)),'amber'):'<small>لا طلبات مفتوحة</small>';
+  // It opens by itself when something waits, and for whoever came for it.
+  return `<section class="panel supply-panel ${a.counts.urgent_requests?'has-urgent':''}" id="supply-panel">${foldPanel('supply','التوريد ونواقص الطلبات',state,`<p class="pl-fold-text">${caption}</p>${tabs}<div class="supply-body">${body}</div>`,!!(open.length||a.holds.length||s.stock?.supplyTab))}</section>`;
+ }
  return `<section class="panel supply-panel ${a.counts.urgent_requests?'has-urgent':''}" id="supply-panel">${panelHead('التوريد ونواقص الطلبات',caption,a.counts.held_orders?badge(counted(a.counts.held_orders,'طلب')+' قيد الانتظار','amber'):'')}${tabs}<div class="supply-body">${body}</div></section>`;
 }
 

@@ -21,6 +21,9 @@ export const change=(v,unit='')=>{
 };
 // kind and tone name its class and data-tone: amount(v,c,{kind:'money-result',tone:resultTone(v)}).
 export const amount=(v,currency='ل.س',{kind='',tone}={})=>v==null||v===''?NONE:`<bdi class="nc-amount${kind&&' '+kind}"${tone==null?'':` data-tone="${tone}"`} dir="rtl">${E(money(v,currency))}</bdi>`;
+// The figure of a card: a long one shrinks to the card (console.css, .nc-fit) instead of leaving its currency on a second
+// line. It takes HTML, as amount() gives it, or an escaped text.
+export const fitted=html=>`<strong class="nc-fit" style="--len:${String(html).replace(/<[^>]*>|[\u2066-\u2069]/g,'').length}">${/^</.test(html)?html:`<span>${html}</span>`}</strong>`;
 // A decimal kept as text because it may be longer than a JavaScript number holds: grouped, nothing rounded.
 export const exact=text=>{
  const [whole,part='']=String(text).replace(/^-/,'').split('.'),rest=/[1-9]/.test(part)?'.'+part:'';
@@ -88,7 +91,7 @@ export const hours=(from,to)=>{
 // The singular names the noun; then its plural, its gender (a final «ة» is feminine by itself) and «people» for persons,
 // whose plural takes a plural adjective. Add a noun here when the console starts to count it.
 export const NOUNS={
- 'طلب':'طلبات','منتج':'منتجات','نقص':'نواقص','سجل':'سجلات','فلتر':'فلاتر','توكن':'توكنات','تحميل':'تحميلات','بحث':'أبحاث','فريق':'فرق','حساب':'حسابات','بند':'بنود','يوم':'أيام','شهر':'أشهر','أسبوع':'أسابيع','اعتراض':'اعتراضات','استعلام':'استعلامات',
+ 'طلب':'طلبات','منتج':'منتجات','نقص':'نواقص','بيان':'بيانات','سجل':'سجلات','فلتر':'فلاتر','توكن':'توكنات','تحميل':'تحميلات','بحث':'أبحاث','فريق':'فرق','حساب':'حسابات','بند':'بنود','يوم':'أيام','شهر':'أشهر','أسبوع':'أسابيع','اعتراض':'اعتراضات','استعلام':'استعلامات',
  'مستودع':'مستودعات','عرض':'عروض','رصيد':'أرصدة','قيد':'قيود','ملف':'ملفات','مرفق':'مرفقات','ظرف':'ظروف','إيصال':'إيصالات','حرف':'أحرف','تصنيف':'تصنيفات','حقل':'حقول',
  'خيار':'خيارات','إجراء':'إجراءات','مرتجع':'مرتجعات','تصعيد':'تصعيدات','اقتراح':'اقتراحات','استدعاء':'استدعاءات','سؤال':'أسئلة','سبب':'أسباب','صف':'صفوف','سطر':'أسطر',
  'مصروف':'مصاريف','تسليم':'تسليمات','رابط':'روابط','حافز':'حوافز','كشف':'كشوف','عطل':'أعطال','تنبيه':'تنبيهات','اكتتاب':'اكتتابات','طرد':'طرود','صنف':'أصناف','رمز':'رموز',

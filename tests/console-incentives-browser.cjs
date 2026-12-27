@@ -170,7 +170,7 @@ const settled=page=>page.evaluate(()=>Promise.all(document.getAnimations().map(a
   assert.equal(await count(page,'admin_incentive_activate'),1);
   await page.evaluate(()=>{window.holdStart=null;window.releaseStart();});
   await called(page,'admin_incentive_activate',a=>a.p_captains.length===2&&a.p_captains.includes('c3')&&a.p_captains.includes('c4'));
-  await sheet.getByText('بدأت دورة 2 كباتن',{exact:true}).waitFor();
+  await sheet.getByText('بدأت دورة كابتنين',{exact:true}).waitFor();
   await sheet.getByRole('button',{name:'تم'}).click();
   await main.locator('tr[data-incs-captain="c3"] .badge',{hasText:'دورة جارية'}).waitFor();
   await main.getByText('لا كابتن جاهز للتفعيل الآن').waitFor();

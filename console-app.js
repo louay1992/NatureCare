@@ -41,7 +41,7 @@ import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request a
 import {manageAppLogos} from './console-branding.js';
 import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
-import {watchTabs,watchRailTips,watchCutText,watchDropZones,watchDigits,hideRailTip} from './console-ui.js';
+import {watchTabs,watchRailTips,watchCutText,watchDropZones,watchDigits,hideRailTip,forgetWhole} from './console-ui.js';
 import {onPhone,watchPhoneSheets} from './console-phone-lists.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
@@ -487,6 +487,7 @@ function clean(){
  access.reset();
  orderDraft=null;
  live.stop();
+ forgetWhole();
  disposeTables?.();disposeTables=null;disposeRail?.();disposeRail=null;applyPreferences({});
  otpWindow.reset();
  ++generation;
@@ -1227,6 +1228,7 @@ function paintCatalogueResults(){
  for(const shown of page.querySelectorAll('[data-cat-shown]'))shown.textContent=showResults(res.shown);
  const counts=filterCounts(c.filters,c.data.rankings);
  for(const label of page.querySelectorAll('[data-cat-count]'))label.textContent=counts[label.dataset.catCount];
+ for(const clear of page.querySelectorAll('[data-cat-clear]'))clear.hidden=!(onPhone()?counts.narrow:counts.wide);
  // The ranking choice is drawn twice (the bar and the filters sheet): both groups show the chosen one.
  for(const radio of page.querySelectorAll('input[type=radio][data-cat-filter="rank"]'))radio.checked=radio.value===(c.filters.rank||'');
  syncViews(page);
@@ -3183,7 +3185,7 @@ function clearList(which){
  if(models[which]){const [model,blank]=models[which];clearTimeout(stockTimer);Object.assign(model,blank,{offset:0});void loadInventory();}
  else if(which==='products'){state.catalogue.filters={...state.catalogue.filters,search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',availability:''};paintCatalogue();}
  else if(which==='teams'){const page=state.teams[state.teams.tab];if(page){page.query='';page.offset=0;paintTeams();}}
- else if(which==='users'){const u=state.users;clearTimeout(usersTimer);u.query=u.adminQuery='';u.offset=0;if(u.role==='training'||u.role==='admin')paintUsers();else void loadUsers();}
+ else if(which==='users'){const u=state.users;clearTimeout(usersTimer);u.query=u.adminQuery='';u.withoutTeam=false;u.offset=0;if(u.role==='training'||u.role==='admin')paintUsers();else void loadUsers();}
  else if(which==='audit'){clearTimeout(auditTimer);state.audit.filters=blankAudit().filters;state.audit.offset=0;void loadAudit();}
  else if(which==='page'){clearTimeout(pageSearchTimer);state.query='';state.filters={};render();}
 }

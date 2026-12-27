@@ -8,7 +8,7 @@
 // captain who runs the shipping areas: a delivered order's price falls on him like a delivery order (his «رصيد الشحن»,
 // received from «المالية»), and what a shipping company owes him is between them. The console records no company
 // settlement and writes nothing off; the earlier statements stay readable as history.
-import {escapeHTML as E, number as N, date, money, counted, change, span} from './console-model.js';
+import {escapeHTML as E, number as N, date, longDate, money, counted, change, span} from './console-model.js';
 import {badge, button, empty, icon, listHead, noRows, clearButton} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {arabicError, missingFunction} from './console-errors.js';
@@ -87,7 +87,7 @@ function summaryCards(o) {
   return `<div class="summary-grid">${officers.map(x => `<section class="panel summary-card">
     <h3>${E(x.name)}</h3>
     <p class="summary-amount"><strong>${money(x.shipping_balance)}</strong><span>رصيد الشحن المستحق للإدارة</span></p>
-    <p>${badge(`سُلّم للزبون ${N(x.delivered)}`, 'green')}<span class="summary-meta">${N(x.in_flight)} عند الشركة${x.last_delivered ? ' · آخر تسليم ' + date(x.last_delivered) : ''}</span></p></section>`).join('')}</div>`;
+    <p>${badge(`سُلّم للزبون ${N(x.delivered)}`, 'green')} <span class="summary-meta">عند الشركة ${N(x.in_flight)}${x.last_delivered ? ' · آخر تسليم ' + date(x.last_delivered) : ''}</span></p></section>`).join('')}</div>`;
 }
 
 function ordersTab(s) {
@@ -140,10 +140,10 @@ function settlementsTab(s) {
   ${ov && Number(ov.legacy_settlements) ? `<section class="panel">${foldHead('كشوف التسوية السابقة', 'تحويلات سجّلتها الإدارة من الشركات قبل 5 كانون الأول 2026. للعلم فقط؛ لم تعد الإدارة تسجّل تسويات الشركات.')}
     ${!h ? skeleton(3) : !h.length ? '<p class="padded">لا كشوف.</p>'
       : onPhone() ? phoneCards(h.map(x => phoneCard({attrs: 'data-ship-row', title: x.company_name, tag: `<b class="amount">${money(x.received_amount)}</b>`,
-          lines: [`كشف #${N(x.settlement_no)} · ${x.received_on} · ${counted(x.orders, 'طلب')}`], flags: Number(x.difference) === 0 ? badge('مطابق', 'green') : badge(change(x.difference), Number(x.difference) < 0 ? 'red' : 'amber'),
+          lines: [`كشف #${N(x.settlement_no)} · ${longDate(x.received_on)} · ${counted(x.orders, 'طلب')}`], flags: Number(x.difference) === 0 ? badge('مطابق', 'green') : badge(change(x.difference), Number(x.difference) < 0 ? 'red' : 'amber'),
           more: cardFacts([['الإجمالي', money(x.gross_amount)], ['الرسوم', money(x.fees_total)], ['المتوقع', money(x.expected_net)], ['المستلم', money(x.received_amount)], ['سجّله', E(x.created_by || '')]])})), 'كشوف التسوية السابقة')
       : table(['الكشف', 'الشركة', 'تاريخ الاستلام', 'الطلبات', 'الإجمالي', 'الرسوم', 'المتوقع', 'المستلم', 'الفرق'], h.map(x => [`#${N(x.settlement_no)}<small class="inventory-note">${E(x.created_by || '')}</small>`,
-          E(x.company_name), E(x.received_on), N(x.orders), money(x.gross_amount), money(x.fees_total), money(x.expected_net), money(x.received_amount),
+          E(x.company_name), longDate(x.received_on), N(x.orders), money(x.gross_amount), money(x.fees_total), money(x.expected_net), money(x.received_amount),
           Number(x.difference) === 0 ? badge('مطابق', 'green') : badge(change(x.difference), Number(x.difference) < 0 ? 'red' : 'amber')]))}</section>` : ''}`;
 }
 

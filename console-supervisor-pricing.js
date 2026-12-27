@@ -99,7 +99,7 @@ export function readSupervisorLimits(fields,fit=false){
  const message=reversed?'الحد الأدنى يجب ألّا يتجاوز الحد الأعلى.':
   warn===null?'يلزم إدخال نسبة التنبيه من 0 إلى 100 بمنزلتين عشريتين على الأكثر.':
   invalid.length?'يلزم إدخال نسبة من 0 إلى 1,000 بمنزلتين عشريتين على الأكثر.':
-  outOfRange.length?`عدد النسب خارج الحدود ${outOfRange.length}. تعديلها أو ضبطها ضمن المجال من ${N(min)}% إلى ${N(max)}% ثم يلزم مراجعتها قبل الحفظ.`:'';
+  outOfRange.length?`عدد النسب خارج الحدود ${outOfRange.length}. يلزم تعديلها أو ضبطها ضمن المجال من ${N(min)}% إلى ${N(max)}%، ثم مراجعتها قبل الحفظ.`:'';
  return {message,invalid:[...invalid,...outOfRange],canFit:outOfRange.length>0,values:{min,max,supervisor_price_presets:presets,...(warn==null?{}:{customer_rise_warn:warn})}};
 }
 

@@ -100,6 +100,21 @@ withConsole(async open=>{
   assert.deepEqual(faults,[],name+'no page error');await context.close();
  }
 
+ // One press after typing does what it says: the focus leaves the field first, and nothing may move under the finger then.
+ for(const width of [390,320]){
+  const {page,context,mode,settle,go}=await phone({width,height:width===320?640:844}),name=width+': ',press=async box=>{await page.mouse.move(box.x+box.width/2,box.y);await page.mouse.down();await page.waitForTimeout(90);await page.mouse.up();await settle();};
+  await go('orders');const search=page.locator('#page .page-search input'),top=()=>page.locator('.order-card').first().evaluate(e=>Math.round(e.getBoundingClientRect().top)),before=await top();
+  await search.focus();await page.waitForTimeout(250);assert.equal(await top(),before,name+'the list stays where it is when the field takes the focus');
+  const card=await page.locator('.order-card').first().boundingBox();await press({...card,y:card.y+card.height-22});
+  assert.equal(await page.locator('#sheet[open]').count(),1,name+'the lower part of a card opens its order at once');await page.keyboard.press('Escape');await page.locator('#sheet[open]').waitFor({state:'detached'});
+  const all=mode.answers.admin_order_directory;mode.answers.admin_order_directory={...all,total:0,amount:0,rows:[],facets:{all:0,stale:0,waiting:0}};
+  await search.fill('زززق');const clear=page.getByRole('button',{name:'مسح البحث والفلاتر'});await clear.waitFor();mode.answers.admin_order_directory=all;
+  assert.equal(await search.evaluate(e=>e===document.activeElement),true);const box=await clear.boundingBox();await press({...box,y:box.y+box.height/2});
+  assert.deepEqual([await search.inputValue(),await page.locator('.order-card').count()>0],['',true],name+'one press on «مسح البحث والفلاتر» brings the orders back');
+  await page.waitForTimeout(500);assert.equal(await page.locator('#page .orders-bar-end').evaluate(e=>getComputedStyle(e).visibility),'visible',name+'and the shelf is back');
+  await context.close();
+ }
+
  // A screen reader scrolls the page without touching it.
  {
   const {page,context,go,stands}=await phone({width:390,height:844});

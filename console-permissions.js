@@ -89,6 +89,8 @@ const READ_ACTIONS = new Set([
  'order-reread','order-known-retry','home-retry','trends-retry','audit-retry','payment-stats-retry','coverage-retry','inventory-retry','inv-terms-retry','peer-summary-retry',
  'popover-close','record-back','order','order-status','order-view','order-sort','order-stale','order-filters-reset','order-filter-clear',
  'exchanges','exchanges-menu','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-gallery-plans','cat-price-guidance','cat-launch','cat-family',
+ // Captains' payments and expenses: reading staff page through them and open one; its decision stays a write control.
+ 'creq-tab','creq-open','creq-page','creq-refresh',
  'list-clear','peer-clear','inv-clear','inv-filter','ca-clear','creq-clear','incs-reset',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'team-tab','team-band','team-reset','team-turn','teams-page','teams-reload','users-marketers','user-details','directory-profile','users-role','users-page','users-reload','earn-statement',

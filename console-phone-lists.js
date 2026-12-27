@@ -54,6 +54,10 @@ export const phoneStrip=items=>`<section class="pl-strip">${items.map(([label,va
 export const quietHead=(title,caption='',action='')=>onPhone()?`<h2 class="sr-only">${E(title)}</h2>${action?`<div class="pl-tools">${action}</div>`:''}`:panelHead(title,caption,action);
 // The head of a second list on the page: its title stays, and its explanation is one line that unfolds.
 export const foldHead=(title,caption='',action='')=>onPhone()&&caption?`<div class="panel-head pl-head"><div><h2>${E(title)}</h2><details class="page-about"><summary><span>${E(caption)}</span>${icon('caret-down')}</summary></details></div>${action}</div>`:panelHead(title,caption,action);
+// A panel that matters now and then: on a phone its name and its state are one line above the list, and it opens in place.
+// What was opened or closed stays so while the section is drawn again.
+export const foldPanel=(name,title,state,inside,open=false)=>{const was=globalThis.document?.querySelector(`details[data-fold="${name}"]`);
+ return `<details class="pl-fold" data-fold="${name}"${(was?was.open:open)?' open':''}><summary><h2>${E(title)}</h2>${state}${icon('caret-down')}</summary>${inside}</details>`;};
 // Facts that unfold in a card: [label, HTML] pairs, without the empty ones.
 export const cardFacts=pairs=>`<dl class="pl-facts">${pairs.filter(([,html])=>html!==''&&html!=null).map(([label,html])=>`<div><dt>${E(label)}</dt><dd>${html}</dd></div>`).join('')}</dl>`;
 export const phoneCards=(cards,label='')=>`<div class="record-cards pl-cards"${label?` role="group" aria-label="${E(label)}"`:''}>${cards.join('')}</div>`;

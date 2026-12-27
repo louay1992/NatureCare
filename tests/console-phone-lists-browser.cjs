@@ -32,6 +32,7 @@ const peer=(kind,i)=>({id:kind+'-'+i,reference:'NC-'+kind.toUpperCase()+'-'+(81+
 const PEER=kind=>({peer_transfer_settings:{stock_enabled:true,cash_enabled:true,max_amount:null,daily_limit:null,reminder_hours:null,escalation_hours:null},peer_transfer_page:{rows:many(12,i=>peer(kind,i)),total:12,stats:{pending:3,disputed:1,overdue:2},attention:1,incoming_count:0},
  peer_transfer_attention:{pending:3,disputed:1,overdue:2},peer_stock_request_page:{rows:many(9,i=>({id:'req-'+i,request_no:90+i,reference:'NC-REQ-'+(90+i),requester_name:LONG,provider_name:'كابتن كفرسوسة',status:'requested',revision:1,created_at:'2026-12-01T06:00:00Z',units:4,items:[],events:[],actions:[]})),total:9,incoming_count:0}});
 const STOCK={admin_inventory_warehouses:many(6,i=>({id:'w'+i,name:i?'مستودع '+LONG:'المستودع الرئيسي',main:!i,province:'دمشق',captains:i?'سامي':'',products:21,low:i%2?4:0})),
+ admin_stock_attention:{requests:[],holds:[],counts:{open_requests:0,urgent_requests:0,held_orders:0},settings:{lead_days:3,transit_hours:24},quick_count:{enabled:true,revision:1}},
  admin_inventory_page:{total:120,offset:0,rows:many(50,i=>({product_id:'p'+i,name:i?LONG+' كريم '+i:'زيت الأرغان',code:'NC-000'+i,category:'العناية بالبشرة',qty:40-i,reserved:3,available:Math.max(0,37-i),stock_state:i%3===0?'ok':i%3===1?'low':'out',last_movement:'2026-11-29T08:00:00Z'}))},
  admin_inventory_movements:{total:30,offset:0,rows:many(30,i=>({id:'m'+i,name:i?LONG:'زيت الأرغان',product_id:'p'+i,kind:['invoice','sale','transfer_in'][i%3],qty:i%3===1?-2:5,qty_before:516,qty_after:521,inventory_invoice_id:i%3?null:'cap1',reference:'CAP-101',order_no:i%3===1?1204:null,created_at:'2026-11-29T08:00:00Z',note:i?LONG:null}))},
  inventory_invoice_page:{total:14,offset:0,rows:many(14,i=>({id:'inv'+i,invoice_no:101+i,warehouse_id:'w1',warehouse_name:i?LONG:'مستودع المزة',reference:'CAP-10'+i,source:'المورد',received_on:'2026-11-28',submitter_name:'كابتن المزة',submitted_by_admin:false,status:['pending','approved','rejected'][i%3],lines:4,created_at:'2026-11-29T08:00:00Z',items:[]}))},
@@ -170,7 +171,12 @@ pickups:{answers:{earnings_admin_pickups:{requests:many(12,pickup),captains:[{id
   const tools=page.locator('[data-popover="peer-tools"]');await tools.locator('summary').click();assert.equal(await tools.locator('.pl-menu button:visible').count(),3);}},
  'peer-stock':{answers:PEER('stock'),record:'[data-peer-row]',count:12,filters:'peer-filters',fields:6},
  'peer-requests':{route:'peer-stock',answers:PEER('stock'),async open(page,settle){await page.getByRole('tab',{name:'طلبات التعاون'}).click();await settle();},record:'[data-peer-request]',count:9,filters:'peer-filters',fields:5},
-warehouses:{route:'stock',answers:STOCK,record:'[data-warehouse-row]',count:6},
+warehouses:{route:'stock',answers:STOCK,open:reread,record:'[data-warehouse-row]',count:6,async more(page){
+  // What is about every warehouse waits in two lines above them, and opens in place.
+  const count=page.locator('details[data-fold="quick-count"]'),supply=page.locator('details[data-fold="supply"]');
+  assert.deepEqual([await count.getAttribute('open'),await supply.getAttribute('open')],[null,null]);assert.match(await supply.locator('summary').innerText(),/لا طلبات مفتوحة/);
+  await count.locator('summary').click();assert.ok(await count.getByRole('button',{name:'إيقاف وإخفاء'}).isVisible());
+  await supply.locator('summary').click();await supply.getByRole('button',{name:'تقدير التوفر'}).click();assert.ok(await supply.getByRole('button',{name:'تعديل التقدير'}).isVisible(),'it stays open while its tabs are read');}},
  'warehouse-stock':{route:'stock',answers:STOCK,open:inWarehouse(),record:'[data-stock-row]',count:50,filters:'stock-filters',fields:3,async more(page){
   const text=await page.locator('[data-stock-row]').first().innerText();
   for(const fact of ['زيت الأرغان','37','متوفر','NC-0000','الموجود 40','المحجوز 3'])assert.ok(text.includes(fact),'a product says '+fact+': '+text);
@@ -178,7 +184,7 @@ warehouses:{route:'stock',answers:STOCK,record:'[data-warehouse-row]',count:6},
  'warehouse-movements':{route:'stock',answers:STOCK,open:inWarehouse('movements'),record:'[data-movement-row]',count:30},
  invoices:{answers:STOCK,record:'[data-invoice-row]',count:14,filters:'invoice-filters',fields:2,async more(page,settle){
   const text=await page.locator('[data-invoice-row]').first().innerText();
-  for(const fact of ['#101','مستودع المزة','2026-11-28','4 أصناف','CAP-100'])assert.ok(text.includes(fact),'an invoice says '+fact+': '+text);
+  for(const fact of ['#101','مستودع المزة','28 تشرين الثاني','4 أصناف','CAP-100'])assert.ok(text.includes(fact),'an invoice says '+fact+': '+text);
   assert.ok(await page.locator('.pl-tools [data-action="invoice-new"]').isVisible());}},
  transfers:{answers:STOCK,record:'[data-transfer-row]',count:14,filters:'transfer-filters',fields:2,async more(page,settle){
   const text=await page.locator('[data-transfer-row]').first().innerText();
@@ -189,6 +195,10 @@ telecom:{answers:TELECOM,record:'.tc-results .record-card',count:50,async more(p
   const button=page.locator('[data-tc="filters"]');assert.equal((await button.innerText()).trim(),'فلاتر');await button.click();
   const form=page.locator('.tc-portal dialog[open] .tc-filters');await form.waitFor();
   assert.equal(await form.locator('input:visible,select:visible').count(),5);
+  // A wrong range is answered in the window that hides the page, and the keyboard stands on the date.
+  await form.locator('[name="from"]').fill('2026-12-20');await form.locator('[name="to"]').fill('2026-12-01');await form.locator('.tc-primary').click();
+  const wrong=form.getByRole('alert');assert.ok(await wrong.count()&&await wrong.isVisible(),'the message is not behind the filters');assert.equal(await wrong.innerText(),'تاريخ البداية بعد النهاية.');
+  assert.equal(await page.evaluate(()=>document.activeElement.name),'from');for(const name of ['from','to'])await form.locator(`[name="${name}"]`).fill('');
   await form.locator('[name="status"]').selectOption('accept');await form.locator('.tc-primary').click();await settle();
   assert.equal((await button.innerText()).trim(),'فلاتر (1)');
   await page.locator('.tc-results .record-card').first().click();await page.locator('.tc-portal dialog[open]').getByText('تفاصيل التحويل').waitFor();}},
@@ -201,7 +211,7 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
  decisions:{answers:OPS,record:'[data-ops-decision]',count:20,async more(page){
   const text=await page.locator('[data-ops-decision]').first().innerText();
   for(const fact of ['#501','السعر','بانتظار الرد','كابتن المزة','زبون مؤجل','خصمًا على المنتج','الرد على الطلب'])assert.ok(text.includes(fact),'a request says '+fact+': '+text);}},
- rounds:{answers:OPS,open:reread,record:'[data-ops-round]',count:20,filters:'round-filters',fields:1,async more(page){
+ rounds:{tabs:320,answers:OPS,open:reread,record:'[data-ops-round]',count:20,filters:'round-filters',fields:1,async more(page){
   const text=await page.locator('[data-ops-round]').first().innerText();
   for(const fact of ['#12','كابتن المزة','المسلّم 1','المؤجل 1','للإرجاع 1','120,000'])assert.ok(text.includes(fact),'a round says '+fact+': '+text);}},
  versions:{answers:OPS,record:'[data-version-captain]',count:12},
@@ -211,15 +221,25 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
  incentives:{answers:OPS,record:'[data-inc-row]',count:20,filters:'inc-filters',fields:2,async more(page){
   const text=await page.locator('[data-inc-row]').first().innerText();
   for(const fact of ['سامي الخطيب','الذهبية','91.5','96,000','43 من 47'])assert.ok(text.includes(fact),'a cycle says '+fact+': '+text);}},
- staff:{answers:PEOPLE,async open(page,settle){await page.locator('[data-action="users-role"][data-value="captain"]').click();await settle();},record:'[data-user-row]',count:50,async more(page){
+ staff:{answers:PEOPLE,async open(page,settle){await page.locator('[data-action="users-role"][data-value="captain"]').click();await settle();},record:'[data-user-row]',count:50,async more(page,settle,mode){
   const card=page.locator('[data-user-row]').first(),text=await card.innerText();
-  for(const fact of ['كابتن سامي','0944000001','مستودع المزة','150,000','فعّال'])assert.ok(text.includes(fact),'a captain says '+fact+': '+text);}},
+  for(const fact of ['كابتن سامي','0944000001','مستودع المزة','150,000','فعّال'])assert.ok(text.includes(fact),'a captain says '+fact+': '+text);
+  // «مسوّقات بلا فريق» is a filter like the others: with nobody left it says so, and one press takes it off.
+  mode.answers.admin_user_directory={...PEOPLE.admin_user_directory,role:'marketer',total:2,rows:PEOPLE.admin_user_directory.rows.slice(0,2)};
+  mode.answers.admin_marketers_without_team={...PEOPLE.admin_user_directory,role:'marketer',total:0,rows:[]};
+  await page.locator('[data-action="users-role"][data-value="marketer"]').click();await settle();
+  const alone=page.getByRole('button',{name:'مسوّقات بلا فريق'}),clear=page.getByRole('button',{name:'مسح البحث والفلاتر'}),search=page.locator('#page [data-users-search]');
+  for(const word of ['','ريم']){
+   await alone.click();await settle();if(word){await search.fill(word);await settle();}
+   assert.ok(await clear.count(),'nobody matches'+(word?' with a search':''));await clear.click();await settle();
+   assert.deepEqual([await alone.getAttribute('aria-pressed'),await search.inputValue(),await page.locator('[data-user-row]').count()],['false','',2],'the filter is off'+(word?' with its search':''));
+  }}},
  teams:{answers:PEOPLE,record:'[data-team-row]',count:50,filters:'team-filters',fields:4,async more(page){
   const text=await page.locator('[data-team-row]').first().innerText();
   for(const fact of ['فريق الشام','#1','SHAM200','20 / 100','سلمى'])assert.ok(text.includes(fact),'a team says '+fact+': '+text);}},
  activity:{answers:PEOPLE,record:'[data-audit-row]',count:50,filters:'audit-filters',fields:4,async more(page){
   const text=await page.locator('[data-audit-row]').first().innerText();
-  for(const fact of ['فريق الشام','تعديل','admin@example.test','price، name'])assert.ok(text.includes(fact),'a change says '+fact+': '+text);}},
+  for(const fact of ['فريق الشام','تعديل','admin@example.test','الحقول المتغيرة: السعر، الاسم'])assert.ok(text.includes(fact),'a change says '+fact+': '+text);}},
  // A payment waits here with its three answers beside it, so with a name of two lines it is a little taller.
  rewards:{answers:PEOPLE,open:reread,tallest:180,record:'[data-earn-row]',count:16},
  leadership:{answers:LEADERS,record:'.ld-list [data-ld="open"]',count:20,async more(page,settle){
@@ -235,7 +255,7 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
  'custody-reconciliation':{answers:CUSTODY,record:'[data-ca-result]',count:20,filters:'custody-filters',fields:1,async more(page){
   const text=await page.locator('[data-ca-result]').first().innerText();
   for(const fact of ['كابتن دمشق','139,290','139,190','-100'])assert.ok(text.replace(/[\u200e\u200f\u2066-\u2069]/g,'').includes(fact)||(fact==='-100'&&/100/.test(text)),'an account says '+fact+': '+text);}},
- 'wait-supply':{answers:WAITING,record:'.wsup-card',count:12,async more(page){
+ 'wait-supply':{tabs:390,answers:WAITING,record:'.wsup-card',count:12,async more(page){
   const text=await page.locator('.wsup-card').first().innerText();
   for(const fact of ['كابتن حلب','حلب','كريم الترطيب','5 منتجات'])assert.ok(text.includes(fact),'a draft says '+fact+': '+text);}},
  collections:{route:'catalogue',answers:SHELVES,open:tabOf('[aria-label="أقسام المنتجات"]','المجموعات'),record:'[data-collection-row]',count:12,async more(page){
@@ -290,12 +310,23 @@ withConsole(async open=>{
    assert.ok(seen.tallest<=(viewport.width<360&&s.narrow||s.tallest||(viewport.width<360?180:160)),'a record takes '+seen.tallest+' px');
    assert.deepEqual(seen.out,[],'nothing of a record leaves the screen');
    assert.equal(seen.sideways,0,'the page does not scroll sideways');
+   // One way to write a day everywhere (console-format.js); the machine's own form is for exported files.
+   assert.deepEqual((await page.locator('#page').innerText()).match(/\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2})?/g)||[],[],'a date in the form of a machine');
+   // The bar holds the only title of the page, whole. The chosen tab and the green button are whole as well.
+   assert.deepEqual(await page.evaluate(()=>{
+    const title=document.querySelector('.topbar .breadcrumbs b'),out=[];
+    if(title.scrollWidth>title.clientWidth+1||title.scrollHeight>title.clientHeight+2)out.push('title: '+title.textContent);
+    const whole=e=>{const b=e.getBoundingClientRect();let l=0,r=innerWidth;for(let p=e.parentElement;p&&p.id!=='page';p=p.parentElement){if(getComputedStyle(p).overflowX!=='visible'){const o=p.getBoundingClientRect();l=Math.max(l,o.left);r=Math.min(r,o.right);}}return b.left>=l-1&&b.right<=r+1;};
+    for(const e of document.querySelectorAll('#page [role=tab][aria-selected=true],#page .button.primary'))if(e.checkVisibility()&&!e.closest('.record-cards')&&!whole(e))out.push(e.innerText.trim());
+    return out;}),[],'cut');
+   if(s.tabs===viewport.width){const seen=await page.locator('#page .pl-tools>.segmented [role=tab]').evaluateAll(l=>l.map(e=>{const b=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return b.left>=p.left-1&&b.right<=p.right+1;}));assert.ok(seen.filter(Boolean).length>=2,'two filters are whole beside each other');}
    if(s.filters){
     const fold=page.locator(`details[data-popover="${s.filters}"]`),panel=fold.locator('.popover-panel'),button=fold.locator('summary');
     assert.equal(await fold.count(),1,'one filters button');
     assert.equal((await button.innerText()).trim(),'فلاتر');
     await button.click();
     assert.equal(await panel.locator('select:visible,input:visible').count(),s.fields,'every filter is in the sheet');
+    assert.equal(await panel.getByRole('button',{name:'مسح الفلاتر'}).filter({visible:true}).count(),0,'nothing to clear before a filter is on');
     assert.ok(await panel.evaluate(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth;}),'the sheet fits the screen');
     const pick=panel.locator('select:has(option:nth-child(2))').first();
     await pick.selectOption({index:1});await settle();
@@ -304,10 +335,74 @@ withConsole(async open=>{
     assert.equal(await fold.getAttribute('open'),null,'the sheet closes on its results');
     assert.equal((await button.innerText()).trim(),'فلاتر (1)','the button counts what is active');
    }
-   await s.more?.(page,settle);
+   await s.more?.(page,settle,mode);
    assert.deepEqual(faults,[],'no page error');
   }catch(error){error.message=at+': '+error.message;wrong.push(error);}
   finally{await context?.close();}
+ }
+ // A record that opens a form is still a record: who may only read loses the way to the form, not the record.
+ const READING=[['categories','catalogue','category:g1'],['captain-requests','captain-requests',null]];
+ for(const [name,section,edits] of only?READING.filter(([n])=>only.includes(n)):READING){
+  const s=SECTIONS[name],{page,mode,settle,context}=await open({viewport:PHONES[0]});
+  try{
+   ran++;Object.assign(mode.answers,s.answers,{my_access:{role:'staff',perms:['console:'+section+':read'],is_owner:false},console_section_data:SHELVES.commerce_admin_data});
+   await page.goto(page.url().replace(/#.*/,'?reader#'+section));await page.waitForSelector('#page>*');await settle();
+   if(edits)await s.open(page,settle);
+   assert.equal(await page.locator(s.record).filter({visible:true}).count(),s.count,'reading staff see every record of '+name);
+   if(edits)assert.equal(await page.locator(`[data-value="${edits}"]`).filter({visible:true}).count(),0,'and no way to change it');
+   else{await page.locator(s.record).first().click();await settle();assert.ok(await page.locator('#sheet[open]').isVisible(),'and open it');
+    assert.equal(await page.locator('#sheet :is([data-action="creq-approve"],[data-action="creq-reject"])').filter({visible:true}).count(),0,'without a decision to take');}
+  }catch(error){error.message='reading '+name+': '+error.message;wrong.push(error);}
+  finally{await context.close();}
+ }
+ // The small things of a phone: an amount keeps its currency on its line, the time of the figures is read whole, the button
+ // of a new record leaves the rows under it while the list is read, no icon stands alone on a row, and a low window (a page
+ // read at twice its size) keeps its room for the list.
+ const report=PROFIT.admin_profitability_report,SMALL={
+  profitability:[{...PROFIT,admin_profitability_report:{...report,unallocated:16000000}}],
+  rewards:[PEOPLE],
+  investments:[INVEST,async page=>{
+   const time=page.locator('.inv-gates-end>small');assert.match(await time.innerText(),/حتى .*\d\d:\d\d/);
+   assert.ok(await time.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.closest('.inv-gates').getBoundingClientRect(),c=e.parentElement.querySelector('button').getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&(a.right<=c.left||a.left>=c.right||a.top>=c.bottom||a.bottom<=c.top);}),'the time of the figures is whole');}],
+  'my-goals':[{},async page=>assert.equal(await page.locator('.ga-mark').isVisible(),false,'a lone icon')],
+  catalogue:[SECTIONS.catalogue.answers,async(page,settle)=>{
+   const add=page.getByRole('button',{name:'منتج جديد'}),wide=(await add.boundingBox()).width;assert.ok(wide>100);
+   await page.mouse.wheel(0,600);await settle();assert.ok((await add.boundingBox()).width<=64,'it shortens to its icon');
+   await page.mouse.wheel(0,-500);await settle();assert.equal((await add.boundingBox()).width,wide,'and says its name again on the way up');}],
+  'incentive-settings':[PLAN,async(page,settle)=>{
+   await page.setViewportSize({width:720,height:450});await settle();
+   assert.ok(await page.locator('.incs-dock').evaluate(e=>e.getBoundingClientRect().top>=[...document.querySelectorAll('[data-incs-captain]')].at(-1).getBoundingClientRect().bottom-1),'the bar stands under the list, not over it');
+   await page.mouse.wheel(0,20000);await settle();
+   assert.ok(await page.locator('.incs-dock').evaluate(e=>{const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2,hit=document.elementFromPoint(x,y);return b.bottom<=innerHeight&&e.contains(hit);}),'and is reached at its end');}],
+ };
+ for(const viewport of PHONES)for(const [name,[answers,check]] of Object.entries(SMALL)){
+  if(only&&!only.includes(name))continue;ran++;
+  const {page,mode,settle,context}=await open({viewport});page.setDefaultTimeout(9000);
+  try{
+   Object.assign(mode.answers,answers);await reread(page,settle);await page.evaluate(to=>{location.hash=to;},name);await settle();
+   assert.deepEqual(await page.evaluate(()=>{const out=[],walk=document.createTreeWalker(document.querySelector('#page'),NodeFilter.SHOW_TEXT);
+    for(let n;(n=walk.nextNode());)for(const m of n.data.matchAll(/\d[\d,.]*\s*ل\.س/g)){const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);
+     const lines=[...r.getClientRects()].filter(b=>b.width>1);if(lines.length&&(new Set(lines.map(b=>Math.round(b.top/8))).size>1||lines.some(b=>b.left<0||b.right>innerWidth)))out.push(m[0]);}
+    return out;}),[],'an amount and its currency on two lines');
+   for(const p of await page.locator('#page .panel p').filter({visible:true}).all())assert.ok(await p.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.closest('.panel').getBoundingClientRect(),s=getComputedStyle(e);return b.right-a.right+parseFloat(s.paddingRight)>=8;}),'a text touches the edge of its card');
+   await check?.(page,settle);
+  }catch(error){error.message=name+' at '+viewport.width+': '+error.message;wrong.push(error);}
+  finally{await context.close();}
+ }
+ // A reading that failed says so alone, with its way to try again: «nothing yet» and a zero are facts nobody has read.
+ for(const [name,rpc] of [['pickups','earnings_admin_pickups'],['custody-reconciliation','admin_custody_audit_runs'],['stock','admin_inventory_warehouses']]){
+  if(only&&!only.includes(name))continue;ran++;
+  const {page,mode,settle,context}=await open({viewport:PHONES[0]});
+  try{
+   Object.assign(mode.answers,STOCK);await reread(page,settle);mode.fail=r=>r.request().url().endsWith(rpc)?r.fulfill({status:500,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"message":"boom"}'}):r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(mode.reply(r))});
+   await page.evaluate(to=>{location.hash=to;},name);await settle();
+   const text=await page.locator('#page').innerText();
+   assert.equal(await page.locator('#page [role=alert]').filter({visible:true}).count(),1,'the error stands alone: '+text);
+   assert.ok(await page.locator('#page').getByRole('button',{name:'إعادة المحاولة'}).first().isVisible());
+   assert.doesNotMatch(text,/بعد(?:\n|$)|(?<!\d)0 ل\.س|^لا طلبات$/m,'nothing is claimed');
+   if(name==='pickups')assert.ok(await page.locator('#page [role=alert]').evaluate(e=>e.closest('.panel').getBoundingClientRect().right-e.getBoundingClientRect().right>=10),'the message keeps the padding of its card');
+  }catch(error){error.message='a failed reading of '+name+': '+error.message;wrong.push(error);}
+  finally{await context.close();}
  }
  for(const error of wrong)console.error(error.message);
  if(wrong.length)throw wrong[0];

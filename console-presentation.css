@@ -212,6 +212,13 @@ html[data-nc-style] .button.secondary:hover:not(:disabled) {
   background: var(--nc-tint);
   color: var(--nc-accent);
 }
+/* The chosen filter of a row of buttons looks chosen, everywhere and in every theme (console-ui.js puts this look on the
+   pill that slides between them). */
+html[data-nc-style] .segmented > .button.secondary.selected {
+  background: var(--nc-tint);
+  color: var(--nc-accent);
+  border-color: var(--nc-accent);
+}
 html[data-nc-style] .button.icon-button {
   color: var(--nc-muted);
 }
@@ -580,6 +587,20 @@ html[data-nc-style] .tabbar .tab-item:is([aria-current='page'], .current) .tab-i
   }
   html[data-nc-style] .breadcrumbs {
     flex: 1;
+  }
+}
+@media (max-width: 380px) {
+  /* The bar holds the only title of the page: a long one takes a second line there and loses nothing. */
+  html[data-nc-style] .breadcrumbs b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  /* With the live state under it. */
+  html[data-nc-style] .topbar:has(.live-slot[data-on]) .breadcrumbs {
+    translate: 0 -.7rem;
   }
 }
 @media (max-width: 520px) {

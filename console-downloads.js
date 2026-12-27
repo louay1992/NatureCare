@@ -148,13 +148,13 @@ export function createDownloadStudio({client,send,icon,bloom,verifyAccess,confir
  const box=(title,hint,body,symbol)=>`<article class="ndl-box"><div class="ndl-title">${icon(symbol)}<div><h2>${E(title)}</h2>${hint?`<p>${E(hint)}</p>`:''}</div></div>${body}</article>`;
  const remove=(act,index,label)=>button(act,'','x',`data-index="${index}" aria-label="${E(label)}"`,'ndl-icon');
  function contentView(){
-  return `<div class="ndl-columns"><div class="ndl-stack">${box('بداية الصفحة','يلزم تحديث الرسالة التي تقرؤها الزائرة أوّلًا.',
+  return `<div class="ndl-columns"><div class="ndl-stack">${box('بداية الصفحة','الرسالة التي تقرؤها الزائرة أوّلًا.',
    field('welcome','العبارة الترحيبية',80)+field('headline','العنوان الرئيسي',100)+field('cta','نص زر الوصول',42,'text','يحدّد الحساب التطبيق المناسب بعد تسجيل الدخول.')+
    `<div class="ndl-pair">${field('closing','جملة الختام',90)}${field('tail','التتمّة المائلة',90)}</div>`,'pencil-simple')}
    ${box('مزايا بارزة','تظهر فوق القصص في قسم حكايتنا. يمكن إضافة حتى 8 مزايا.',
    content.features.map((_,i)=>`<div class="ndl-line">${field('features.'+i,'الميزة '+(i+1),100)}${remove('remove',i,'إزالة الميزة '+(i+1))}</div>`).join('')+
    button('add','إضافة ميزة','plus',content.features.length>=8?'disabled':''),'star-four')}</div>
-   <div class="ndl-stack">${box('ترتيب الأقسام','يلزم سحب القسم أو تحريكه بالسهمين. يمكنك إخفاؤه بالضغط على العين.',
+   <div class="ndl-stack">${box('ترتيب الأقسام','يمكن سحب القسم أو تحريكه بالسهمين، وإخفاؤه بالضغط على العين.',
     `<ol class="ndl-list">${content.sections.map((id,i)=>{
      const hide=content.hidden.includes(id),label=zones[id];
      return `<li draggable="true" data-zone="${id}" class="${hide?'ndl-muted':''}">${icon('dots-six-vertical')}

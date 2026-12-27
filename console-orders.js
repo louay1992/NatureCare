@@ -106,7 +106,7 @@ function productsCell(o){
  const items=Array.isArray(o.products)?o.products:[];
  if(!items.length)return '<span class="muted">—</span>';
  const [first,...rest]=items,all=items.map(p=>`${p.name} × ${N(p.qty)}`).join('، ')+` · ${counted(o.items_count||0,'قطعة')}`;
- return `<span class="products-cell" title="${E(all)}"><span class="product-first">${E(first.name)} <b>× ${N(first.qty)}</b></span>${rest.length?`<span class="more-pill" dir="ltr" aria-label="${E('و'+counted(rest.length,'منتج','آخر',{after:true})+': '+rest.map(p=>p.name+' × '+p.qty).join('، '))}">+${N(rest.length)}</span>`:''}</span>`;
+ return `<span class="products-cell" title="${E(all)}"><span class="product-first"><span class="product-name">${E(first.name)}</span> <b>× ${N(first.qty)}</b></span>${rest.length?`<span class="more-pill" dir="ltr" aria-label="${E('و'+counted(rest.length,'منتج','آخر',{after:true})+': '+rest.map(p=>p.name+' × '+p.qty).join('، '))}">+${N(rest.length)}</span>`:''}</span>`;
 }
 function notesCell(o){
  const parts=[];
@@ -191,14 +191,15 @@ function statusCell(o,hold){
  flags.push(channelFlag(o),duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
  return `<span class="status-line" title="${E('آخر تغيير: '+date(o.status_at||o.created_at))}">${statusPill(o)}${flags.join('')}</span>`;
 }
-const orderDate=o=>`<time class="order-date" datetime="${E(o.created_at||'')}">${dateTime(o.created_at)}</time>`;
+// Its three pieces: in the table the hour stands beside the number and the day under them (console-records-polish.css).
+const orderDate=o=>`<time class="order-date" datetime="${E(o.created_at||'')}">${dateTime(o.created_at).replace(/^(.+)(، )(.+)$/,'<span>$1</span><span>$2</span><span>$3</span>')}</time>`;
 const orderParty=o=>`${o.marketer||o.buyer_name?`<b class="clip">${E(o.marketer||o.buyer_name)}</b>`:''}${o.team?`<small class="clip">${o.team_no?`<bdi dir="ltr">#${E(o.team_no)}</bdi> · `:''}${E(o.team)}</small>`:''}`;
 const moneyOrDash=value=>value==null?'—':M(value);
 const orderAmounts=o=>`<small>الشركة <b>${moneyOrDash(o.company_amount)}</b></small>${o.marketer_profit!=null?`<small>ربح المسوّقة <b>${M(o.marketer_profit)}</b></small>`:''}`;
 export function orderRow(o,hold){
  return `<tr class="order-row s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-row-order="${E(o.id)}">
   <td><button type="button" class="record-link" data-action="order" data-value="${E(o.id)}" title="${E(date(o.created_at))}"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${orderDate(o)}</button></td>
-  <td class="order-customer"><span class="customer-line"><b class="clip">${E(o.customer_name)}</b><small>${contact(o.customer_phone,'الزبون '+o.customer_name,{tab:false})}</small></span>${o.area||o.province?`<small class="clip">${E([o.area,o.province].filter(Boolean).join('، '))}</small>`:''}</td>
+  <td class="order-customer"><div class="customer-cell"><span class="customer-line"><b class="clip">${E(o.customer_name)}</b><small>${contact(o.customer_phone,'الزبون '+o.customer_name,{tab:false})}</small></span>${o.area||o.province?`<small class="clip">${E([o.area,o.province].filter(Boolean).join('، '))}</small>`:''}</div></td>
   <td class="order-products-cell">${productsCell(o)}</td>
   <td>${o.captain?`<b class="clip">${E(o.captain)}</b><small>${contact(o.captain_phone,'الكابتن '+o.captain,{tab:false})}</small>`:'<span class="flag stale">بانتظار كابتن</span>'}</td>
   <td class="order-party-cell">${orderParty(o)||`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>

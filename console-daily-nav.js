@@ -140,6 +140,15 @@ export function setupRail(key, notify, icon, routes = ROUTES) {
       if (prefs.single || reset || currentGroup) expand(button, !prefs.single || currentGroup)
     }
   }
+  // The entry of the open section is in sight, wherever the section was opened from; a list that shows it already stays still.
+  function sight() {
+    const nav = rail.querySelector('nav'), scroller = [nav, rail].find(e => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== 'visible')
+    if (!scroller) return
+    const box = scroller.getBoundingClientRect(), marks = Array.from(nav.querySelectorAll('[aria-current="page"]')).filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect())
+    if (!marks.length || marks.some(at => at.top >= box.top && at.bottom <= box.bottom)) return
+    const at = marks.at(-1)
+    scroller.scrollTop += at.top - box.top - (box.height - at.height) / 2
+  }
   function mobileTabs() {
     if (!tabs) return
     const more = tabs.querySelector('.tab-more')
@@ -210,7 +219,7 @@ export function setupRail(key, notify, icon, routes = ROUTES) {
       }
       if (!items.length) {
         const tip = document.createElement('p')
-        tip.textContent = recentMode ? 'ستظهر هنا آخر الأقسام التي زرتها.' : 'يلزم فتح قسم واختيار «تثبيت القسم».'
+        tip.textContent = recentMode ? 'ستظهر هنا آخر الأقسام التي زرتها.' : 'يمكن تثبيت أي قسم من صفحته بزر «تثبيت القسم».'
         slot.append(tip)
       }
     }
@@ -231,7 +240,7 @@ export function setupRail(key, notify, icon, routes = ROUTES) {
       <label>صفحة البداية<select data-wk-start>${Array.from(allowed).filter(startable)
         .map(id => option(id, title(id), draft.start)).join('')}</select></label>
       <label class="wk-single"><input type="checkbox" data-wk-single ${draft.single ? 'checked' : ''}>فتح مجموعة واحدة</label>
-      <small>يغيّر الملف ترتيب الاختصارات دون تعديل صلاحياتك. يلزم سحب المقبض أو استخدام السهمين لترتيب المثبّتة.</small>
+      <small>يغيّر الملف ترتيب الاختصارات دون تعديل صلاحياتك. يمكن سحب المقبض أو استخدام السهمين لترتيب المثبّتة.</small>
       <div data-wk-pins></div>
       <div class="wk-end"><button type="button" data-wk-save>حفظ</button><button type="button" data-wk-cancel>رجوع</button></div>`
     paintOrder()
@@ -345,6 +354,7 @@ export function setupRail(key, notify, icon, routes = ROUTES) {
   reveal()
   paint()
   mobileTabs()
+  sight()
   // Keep the active group and shortcuts aligned even if a capability disappears after login.
   const watcher = new MutationObserver(changes => {
     const changed = current() !== active
@@ -356,6 +366,7 @@ export function setupRail(key, notify, icon, routes = ROUTES) {
     reveal()
     paint()
     mobileTabs()
+    if (changed) sight()
   })
   watcher.observe(rail.querySelector('nav'), { subtree: true, attributes: true, attributeFilter: ['aria-current', 'href', 'hidden', 'data-routes'] })
   return () => watcher.disconnect()

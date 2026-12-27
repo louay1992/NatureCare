@@ -80,7 +80,7 @@ export function waitSupplyPage(s){
  }
  const caption=tab==='shipping'?'مسودة مناقلة جاهزة لكل كابتن وجهة، من طلبات المسوّقات التي تنتظر التوريد. تختلف عن «طلبات التوريد» التي يرسلها الكابتن بنفسه.'
   :tab==='direct'?'ما يستلمه كل كابتن في دمشق وريفها: من المستودع الرئيسي، أو من كابتن آخر لديه المنتج.':'المدد التي تراها المسوّقة والكابتن، ومحافظات التوريد المباشر، ومفتاح التحقق عند الإرسال.';
- return `<section class="panel ops-panel wsup-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">طلبات انتظار المنتجات</h2>${phoneTools(tabs,tab==='settings'?'':button('تحديث','wsup-refresh','','icon-button','arrows-clockwise'))}
+ return `<section class="panel ops-panel wsup-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">طلبات انتظار المنتجات</h2>${phoneTools(tabs)}
   <details class="page-about pl-note"><summary><span>${E(caption)}</span>${icon('caret-down')}</summary><div>${sourceTag()}${button('طلبات الكباتن أنفسهم','supply-open','requests','text','arrow-left')}</div></details>`
   :`${listHead('طلبات انتظار المنتجات',caption,tab==='settings'?'':button('تحديث','wsup-refresh','','secondary','arrows-clockwise'))}
   <div class="wsup-distinct">${sourceTag()}<span class="muted">طلبات الكباتن أنفسهم في «المستودعات والمخزون ← التوريد».</span>${button('طلبات الكباتن','supply-open','requests','text','arrow-left')}</div>

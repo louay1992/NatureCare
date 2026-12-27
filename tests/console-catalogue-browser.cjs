@@ -91,7 +91,7 @@ window.supabase={createClient:()=>({
    const row=getComputedStyle(img.closest('tr'));
    return [img.loading,img.decoding,img.width,img.height,row.position,row.zIndex];
   }),['lazy','async',40,40,'relative','0']);
-  assert.ok((await rows.filter({hasText:'زيت'}).textContent()).includes('نقصان'));
+  assert.ok((await rows.filter({hasText:'زيت'}).textContent()).includes('بيانان ناقصان'));
   assert.match(await rows.filter({hasText:'زيت'}).locator('.readiness').getAttribute('title'),/صورة غلاف، ملخص أو وصف/);
   assert.equal(await rows.filter({hasText:'زيت'}).locator('.status-pill').textContent(),'منشور مع نواقص');
   assert.ok((await rows.filter({hasText:'ورد'}).textContent()).includes('10'),'available = on hand minus reserved');
