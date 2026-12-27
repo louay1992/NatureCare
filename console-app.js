@@ -1,5 +1,5 @@
 import {cursor,showSequence} from './console-daily-sequence.js';
-import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,commandResults,askedNumber,rankNumber,orderResult,orderResults} from './console-daily-search.js';
+import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,commandResults,askedNumber,rankNumber,orderResult,orderResults,heldOrders,settled} from './console-daily-search.js';
 import {askAsTyped,askPeople,plainTyped,searchNumber} from './console-search.js';
 import {freshenPostponed} from './console-postponed.js';
 import {closeContacts,contactLine,watchContacts} from './console-contact.js';
@@ -3061,6 +3061,7 @@ async function saveEditor(form,submitter){
 }
 wireSearchKeys(command);
 let searchServer=null,searchTimer,searchRead=0,searchWaits=false;
+const searchDrawn={q:null,ids:[],due:new Set()}; // the orders that stood before the answer (heldOrders)
 const ROLE_LABEL={captain:'كابتن',marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
 const ROLE_CALLED={captain:'الكابتن',marketer:'المسوّقة',supervisor:'المشرفة',manager:'مديرة المبيعات',deputy:'النائبة'};
 const SEARCH_ORDERS=6; // the most that admin_search answers with
@@ -3130,12 +3131,13 @@ async function startCommand(id){
 function renderSearch(){
  const asked=askedNumber(searchQuery),sections=sectionResults(searchQuery,state.routes||ROUTES),commands=commandResults(searchQuery,mayStart);
  const known=searchResults(state.data,asked??searchQuery),found=serverResults(known),answered=found.some(r=>r.type==='order');
- // Only the server knows whether an order is postponed: its orders take the place of what this page knew, once they are here.
+ // Only the server knows whether an order is postponed: its orders take the place of what this page knew, once they are here,
+ // and until then each line says that its appointment is not known yet.
  // Until then no more of them are shown than it can bring, so that no line goes away under the finger. «#15» is one order: here
  // it lists the numbers that begin so, all of them, because the orders themselves would open on the 15 alone.
- const near=rankNumber(known.map(r=>r.order?orderResult(r.order):r),searchQuery),held=answered?[]:near.filter(r=>r.type==='order'),shown=asked?held:held.slice(0,SEARCH_ORDERS);
- const local=[...sections,...commands,...near.filter(r=>r.type!=='order'||shown.includes(r)),...orderResults([],held.length>shown.length)];
- const groups=groupSearch(local,rankNumber(found,searchQuery),canRead,orderIntent());
+ const near=rankNumber(known.map(r=>r.order?orderResult(r.order):r),searchQuery),held=answered?[]:near.filter(r=>r.type==='order'),shown=answered?[]:heldOrders(asked?held:held.slice(0,SEARCH_ORDERS),searchQuery,searchDrawn,searchWaits,searchServer?.incomplete);
+ const local=[...sections,...commands,...near.filter(r=>r.type!=='order'),...orderResults(shown,held.length>shown.length)];
+ const groups=groupSearch(local,rankNumber(settled(found,searchQuery,searchDrawn),searchQuery),canRead,orderIntent());
  const box=$('search-results'),at=box.contains(document.activeElement)?document.activeElement:null,active=at&&(at.dataset.value||at.closest('.search-row')?.querySelector('button').dataset.value),call=at?.matches('a');
  // Nothing is «not found» before the server has answered, nor when it could not.
  box.innerHTML=searchMarkup(groups,icon,searchQuery)||(searchWaits?'':searchServer?.incomplete?readError('تعذّر إكمال البحث. يمكن إعادة المحاولة.','search-retry'):empty('لا نتائج مطابقة','يمكن البحث برقم الطلب أو الموبايل أو اسم الفريق أو القسم.'));

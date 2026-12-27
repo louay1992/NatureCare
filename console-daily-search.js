@@ -9,6 +9,9 @@ const labels={
  'filtered-orders':'اختصارات البحث',person:'الحسابات',order:'الطلبات','order-all':'الطلبات',
  team:'الفرق','team-row':'الفرق',statement:'السجلات المالية',product:'المنتجات',route:'الأقسام',command:'إجراءات سريعة'
 };
+// Always in this order, from the first drawing on: what the page has at once comes first, and what is still on its way never
+// opens a place above it.
+const GROUPS=['اختصارات البحث','الأقسام','إجراءات سريعة','الطلبات','المنتجات','الحسابات','الفرق','السجلات المالية'];
 const scope={person:'staff',order:'orders','order-all':'orders',team:'teams','team-row':'teams',statement:'financial-statements',product:'catalogue','filtered-orders':'orders'};
 export function groupSearch(local,remote,canRead,quick){
  const groups=new Map(),seen=new Set();
@@ -22,7 +25,7 @@ export function groupSearch(local,remote,canRead,quick){
   if(!groups.has(label))groups.set(label,[]);
   groups.get(label).push(item);
  }
- return [...groups];
+ return [...groups].sort(([a],[b])=>GROUPS.indexOf(a)-GROUPS.indexOf(b));
 }
 // Other names a section goes by, beside its own.
 const ALSO={
@@ -85,23 +88,42 @@ export function rankNumber(items,q){
 /** An order as a result: what the server says of it over what this page knew (searchResults). A server without
     20261231032000_quick_search_answer.sql says less, and the line then shows what there is. */
 export const orderResult=(o,known)=>({type:'order',id:o.id,title:'#'+o.order_no+' · '+o.customer,icon:'package',phone:o.phone,who:'الزبون '+(o.customer||''),order:{...known,...o}});
+// Its state alone would answer «قيد التوصيل» for an order that is postponed to next week.
+const mayBePostponed=o=>!['new','delivered','returned','cancelled','rejected'].includes(o.status);
+/**
+ * The orders this page shows before the server's own say when each goes out: `asks` false once nothing more is on its way.
+ * `drawn` remembers them for the search `q`: the answer writes over them where they stand (settled).
+ */
+export function heldOrders(items,q,drawn,asks,failed){
+ if(drawn.q!==q||asks)Object.assign(drawn,{q,ids:items.map(i=>i.id),due:new Set(items.filter(i=>mayBePostponed(i.order)).map(i=>i.id))});
+ return items.map(i=>mayBePostponed(i.order)?{...i,due:asks?'asking':failed?'failed':'unread'}:i);
+}
+/** The server's orders in the places of those that stood there; the room an appointment was waited for in stays. */
+export function settled(found,q,drawn){
+ if(drawn.q!==q)return found;
+ const at=i=>i.type==='order'?drawn.ids.indexOf(i.id)<0?drawn.ids.length:drawn.ids.indexOf(i.id):Infinity;
+ return found.map(i=>i.type==='order'&&drawn.due.has(i.id)&&!i.order.postponed?{...i,due:'kept'}:i).sort((a,b)=>at(a)===at(b)?0:at(a)-at(b));
+}
 /** The orders that were found, and after a full answer the way to the rest of them. */
 export const orderResults=(found,more)=>[...found,...more?[{type:'order-all',id:'all',title:'كل الطلبات المطابقة',subtitle:'فتح قسم الطلبات بهذا البحث',icon:'faders'}]:[]];
 // The search reaches every order there ever was: one of last year says its year.
 const placed=v=>(Date.now()-Date.parse(v)>300*864e5?longDate:shortDate)(v);
 // «وين طلبي؟»: the state of the order with its appointment, who carries it, its amount and the day it was placed; the number of
 // the customer unless it is the very one that was asked for.
-function orderLine(o,title,typed){
+const DUE={asking:'جارٍ قراءة الموعد…',failed:'تعذّرت قراءة الموعد',unread:'الموعد في صفحة الطلب',kept:''};
+function orderLine(o,title,typed,due){
  const state={...o,captain_id:o.captain===undefined||o.captain},number=searchNumber(typed);
  const facts=[o.captain?E(o.captain):o.captain===null&&statusKey(state)!=='waiting'?'بلا كابتن':'',o.total==null?'':amount(o.total,o.currency||undefined),
   o.created_at?`<time datetime="${E(o.created_at)}">${placed(o.created_at)}</time>`:'',number!==null&&number===searchNumber(o.phone)?'':numberText(o.phone)].filter(Boolean);
- return `<span class="order-found"><span class="order-found-who"><b>${E(title)}</b>${o.status?statusPill(state):''}</span>${postponedFlag(o.postponed)}<small>${facts.map(f=>`<span>${f}</span>`).join(' ')}</small></span>`;
+ return `<span class="order-found"><span class="order-found-who"><b>${E(title)}</b>${o.status?statusPill(state):''}</span>${postponedFlag(o.postponed)||(due?`<span class="flag order-due" data-due="${due}">${DUE[due]}</span>`:'')}<small>${facts.map(f=>`<span>${f}</span>`).join(' ')}</small></span>`;
 }
 export function searchMarkup(groups,icon,typed=''){
- return groups.map(([label,rows])=>'<section class="nc-result-group" aria-label="'+label+'"><h3>'+label+' <b>'+rows.filter(r=>r.type!=='order-all').length+'</b></h3>'+
+ return groups.map(([label,rows])=>'<section class="nc-result-group" aria-label="'+label+'"><h3>'+label+' <b>'+(rows.some(r=>r.type==='order-all')?'أول ':'')+rows.filter(r=>r.type!=='order-all').length+'</b>'+
+  // Beside the name of the group, where it moves none of its lines.
+  (rows.some(r=>r.due==='failed')?'<button type="button" class="link-button" data-action="search-retry">'+icon('arrows-clockwise')+'<span>إعادة المحاولة</span></button>':'')+'</h3>'+
   rows.map(r=>{
    const call=callLink(r.phone,r.who),line='<button type="button" class="search-result" data-action="search-result" data-value="'+E(r.type+':'+r.id)+'">'+
-    '<span class="round-icon green">'+icon(r.icon)+'</span>'+(r.order?orderLine(r.order,r.title,typed):'<span><b>'+E(r.title)+'</b><small>'+E(r.subtitle)+'</small></span>')+(call?'':icon('arrow-left'))+'</button>';
+    '<span class="round-icon green">'+icon(r.icon)+'</span>'+(r.order?orderLine(r.order,r.title,typed,r.due):'<span><b>'+E(r.title)+'</b><small>'+E(r.subtitle)+'</small></span>')+(call?'':icon('arrow-left'))+'</button>';
    return call?'<div class="search-row">'+line+call+'</div>':line;
   }).join('')+'</section>').join('');
 }
