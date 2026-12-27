@@ -9,7 +9,7 @@
 -- Products, people and teams are as they were, and so is who may call it: the full administration.
 --
 -- How: only this fragment of the last definition is replaced, so the rest of the function stays as the chain left it,
--- with 20261230030000 or without it. The migration stops, with nothing changed, if the fragment is not there once.
+-- with 20261230030500 or without it. The migration stops, with nothing changed, if the fragment is not there once.
 --
 -- To go back: run the block again with old_part and new_part exchanged. No data is written.
 do $migration$

@@ -336,7 +336,7 @@ laterConsoleFiles.push('20261228010000_item_profit_choices.sql');
 laterConsoleFiles.push('20261228020000_review_plan_pins.sql');
 // The console's searches, the postponed appointment on the order, the result of a follow-up call and the known customer
 // change functions of the whole chain above.
-laterConsoleFiles.push('20261230030000_console_search.sql', '20261230031000_console_order_appointment.sql',
+laterConsoleFiles.push('20261230030500_console_search.sql', '20261230031000_console_order_appointment.sql',
   '20261230032000_quick_search_answer.sql', '20261230033000_followup_result.sql', '20261230034000_known_customer.sql');
 // The console's steps on several orders at once, their «تراجع», the choice of a captain, the table of prices and the sorts of
 // its lists call or change functions of the chain above.

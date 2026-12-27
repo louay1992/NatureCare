@@ -16,7 +16,7 @@
 -- The last three keep the functions they have, which the captain's app calls too, and gain a second one of the same name with
 -- p_sort at its end. None of its arguments has a default, so a call without a sort can only mean the first (as for
 -- admin_order_export). The second hands the sort over in naturecare.list_sort, for that call alone, and calls the first.
--- The functions are patched, not written again: the search of 20261230030000 stays in them word for word, and its way
+-- The functions are patched, not written again: the search of 20261230030500 stays in them word for word, and its way
 -- back still works.
 -- No index is added: the sorts of the orders read the rows the count of the page reads already (measured on 50,000).
 -- The products are whole in the browser and need nothing here. admin_inventory_page is left as it is, because

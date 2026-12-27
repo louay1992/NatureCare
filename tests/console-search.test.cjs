@@ -1,4 +1,4 @@
-// The searches the console sends to the server find what is there (20261230030000_console_search.sql): a phone in any
+// The searches the console sends to the server find what is there (20261230030500_console_search.sql): a phone in any
 // written form, an order number with «#» or Arabic digits, and an Arabic name whatever its hamza, taa marbuta, alef maqsura,
 // tatweel or diacritics. Every search is asked the same questions before and after: what matched before still matches.
 const {test}=require('node:test');
@@ -7,7 +7,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs');
 
-const MIGRATION='20261230030000_console_search.sql';
+const MIGRATION='20261230030500_console_search.sql';
 const migration=()=>fs.readFileSync(path.join(__dirname,'../supabase/migrations',MIGRATION),'utf8');
 // How to go back, as the migration says: the same block with old and new exchanged, then the helpers dropped.
 const undo=()=>{
