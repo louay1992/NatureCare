@@ -431,6 +431,11 @@ async function runPlusReview({ page, shot, fixture }) {
   }
   await company.getByRole("button", { name: "الهدف التالي" }).click();
   await featuredTitle.filter({ hasText: "هدف المجتهدين" }).waitFor();
+  await page.getByTestId("company-goals-gallery-cup").filter({ hasText: "سلّمي 10 طلبات خلال الفترة" }).waitFor();
+  await page.getByTestId("company-goals-gallery-dots-2").click();
+  await featuredTitle.filter({ hasText: "هدف المغامرين" }).waitFor();
+  await page.getByTestId("company-goals-gallery-dots-1").click();
+  await featuredTitle.filter({ hasText: "هدف المجتهدين" }).waitFor();
   await page.getByRole("radio", { name: "قائمة" }).click();
   await page.getByTestId("company-goals-gallery-row-goal-2").waitFor();
   assert.equal(await page.getByTestId("company-goals-gallery-list").getByRole("button").count(), 3);

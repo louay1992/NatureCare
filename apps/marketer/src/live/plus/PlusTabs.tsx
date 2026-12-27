@@ -11,6 +11,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import Animated, { cubicBezier, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { LiveBrandMark } from "../BrandLogo";
 import type { LucideIcon } from "lucide-react-native";
 import { Txt } from "../../design/kit";
 import { useFeedback } from "../../design/Feedback";
@@ -23,13 +24,13 @@ import { PLUS_MOTION } from "./motion";
 
 const PAD = space.xs;
 
-export type TabItem<K extends string> = { key: K; label: string; icon?: LucideIcon; dot?: boolean; hint?: string; testID?: string };
+export type TabItem<K extends string> = { key: K; label: string; icon?: LucideIcon; dot?: boolean; hint?: string; testID?: string; caption?:string; flower?:boolean };
 
-export function PlusTabs<K extends string>({ items, value, onChange, label, disabled = false, multiline = false }: { items: readonly TabItem<K>[]; value: K; onChange: (key: K) => void; label: string; disabled?: boolean; multiline?: boolean }) {
+export function PlusTabs<K extends string>({ items, value, onChange, label, disabled = false, multiline = false, dock = false }: { items: readonly TabItem<K>[]; value: K; onChange: (key: K) => void; label: string; disabled?: boolean; multiline?: boolean; dock?:boolean }) {
   const c = usePalette();
   const corners = useCorners();
   const tick = useFeedback();
-  const size = Math.min(15, Math.round(14 * useTextScale()));
+  const size = dock ? Math.min(13,Math.round(11*useTextScale())) : Math.min(15, Math.round(14 * useTextScale()));
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const fourTabs = items.length >= 4;
@@ -37,8 +38,8 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   const available = (width || windowWidth - 2 * space.lg) - 2 * PAD;
   // The longest compact label («استثماري») needs about 4.3 times its font size in the app's Arabic face.
   const labelWidth = Math.ceil(4.3 * size * Math.min(fontScale, 1.6)) + 2 * space.xs;
-  const wrap = fourTabs && available < items.length * labelWidth;
-  const stacked = multiline || (fourTabs && !wrap && available < items.length * (labelWidth + 26));
+  const wrap = !dock && fourTabs && available < items.length * labelWidth;
+  const stacked = dock || multiline || (fourTabs && !wrap && available < items.length * (labelWidth + 26));
   const x = useSharedValue(0);
   const placed = useRef(false);
   const index = Math.max(0, items.findIndex((item) => item.key === value));
@@ -52,10 +53,10 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      style={[{ flexDirection: "row-reverse", padding: PAD, borderRadius: corners.md + PAD, borderCurve: "continuous", backgroundColor: c.surface, opacity: disabled ? 0.6 : 1,
+      style={[{ flexDirection: "row-reverse", padding: PAD, borderRadius: dock?24:corners.md + PAD, borderCurve: "continuous", backgroundColor: c.surface, opacity: disabled ? 0.6 : 1,
         borderWidth: 1, borderColor: c.line }, wrap && { flexWrap: "wrap" }]}>
       {!wrap && segment > 0 && <Animated.View pointerEvents="none" style={[{ position: "absolute", top: PAD, bottom: PAD, right: PAD, width: segment,
-        borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.brandSoft }, pill]} />}
+        borderRadius: dock?17:corners.md, borderCurve: "continuous", backgroundColor: c.brandSoft }, pill]} />}
       {items.map((item) => {
         const active = item.key === value;
         const Icon = item.icon;
@@ -66,15 +67,16 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
             onPress={() => { if (!active) { tick(); onChange(item.key); } }}
             style={[{ minWidth: 0, minHeight: touch, justifyContent: "center", alignItems: "center", paddingHorizontal: space.xs },
               wrap ? { flexBasis: items.length > 4 && available >= 3 * labelWidth ? "33.33%" : "50%", flexGrow: 1, borderRadius: corners.md, backgroundColor: active ? c.brandSoft : undefined } : { flex: 1 },
-              stacked && { justifyContent: "flex-start", paddingVertical: space.sm }]}>
+              stacked && { justifyContent: "flex-start", paddingVertical: space.sm },dock&&{paddingHorizontal:1,paddingVertical:6,minHeight:61}]}>
             {({ pressed }) => (
               <Animated.View style={{ flexDirection: stacked ? "column" : "row-reverse", alignItems: "center", justifyContent: "center", gap: stacked ? space.xs : 6, maxWidth: "100%",
                 opacity: pressed && !active ? 0.7 : 1, transform: [{ scale: pressed && !reduced ? 0.97 : 1 }],
                 transitionProperty: "transform", transitionDuration: PLUS_MOTION.press, transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1) }}>
-                {Icon && <Icon size={19} color={ink} strokeWidth={active ? 2.1 : 1.7} aria-hidden />}
+                {item.flower&&<View style={{marginTop:-18,width:43,height:43,borderRadius:24,backgroundColor:c.heroFrom,alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:c.surface}}><LiveBrandMark size={34} animated={false}/></View>}
+                {Icon && <Icon size={dock?22:19} color={ink} strokeWidth={active ? 2.1 : 1.7} aria-hidden />}
                 <Txt kind="small" numberOfLines={fourTabs || multiline ? undefined : 1} maxFontSizeMultiplier={fourTabs || multiline ? 1.6 : 1.15}
                   style={[{ flexShrink: 1, fontFamily: active ? "ArabicBold" : "Arabic", fontSize: size, lineHeight: Math.round(size * 1.6), color: ink },
-                    (fourTabs || multiline) && { textAlign: "center" }]}>{item.label}</Txt>
+                    (fourTabs || multiline) && { textAlign: "center" }]}>{item.caption??item.label}</Txt>
               </Animated.View>
             )}
           </Pressable>

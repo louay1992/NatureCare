@@ -1675,7 +1675,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={touchLanes} />}
             {top.k === "settings" && <AccountSettings key={top.view ?? "profile"} view={top.view} protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void syncLight().catch(() => {}); }} />}
-            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} revised={lanes.clubAt} assistant={ask({})} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void syncLight().catch(() => {}); }} onNewOrder={newOrder}
+            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} revised={lanes.clubAt} assistant={personalLab?()=>setAssistant({scope:scopeKey,context:{}}):undefined} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void syncLight().catch(() => {}); }} onNewOrder={newOrder}
               onWallet={() => { void openWallet("statement"); }} onMonthly={() => push({ k: "monthly" })}
               onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute} onStudio={templates.length ? () => setStudio({ from: studioOrigin }) : undefined}
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
@@ -1768,7 +1768,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Landing>
       )}
-      {!(top?.k === "chats" && talking) && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
+      {top?.k!=="programme" && !(top?.k === "chats" && talking) && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav homeTap={flip ? tapHome : undefined} mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}

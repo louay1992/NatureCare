@@ -6,7 +6,8 @@ import { useSound } from "../../sound/SoundProvider";
 import { space } from "../../design/tokens";
 import type { ViewLayout } from "../gallery/GalleryParts";
 import { PLUS_MOTION } from "../plus/motion";
-import { PlusTabs, type TabItem } from "../plus/PlusTabs";
+import { SceneTabs } from "./PlusScene";
+import type { TabItem } from "../plus/PlusTabs";
 import { vault } from "../vault";
 import { GoalGalleryWaiting } from "./GoalGalleryWaiting";
 import { goalSources, type GoalSource } from "./goalViews";
@@ -74,7 +75,7 @@ export function GoalsHome({ owner, target, render }: {
 
   return (
     <>
-      <PlusTabs label="أنواع الأهداف" multiline items={tabs} value={active} onChange={(source) => {
+      <SceneTabs label="أنواع الأهداف" icons items={tabs} value={active} onChange={(source) => {
         if (source !== active) sound("tab");
         setChoice({ source, at: target?.at });
         remember({ ...(saved ?? initial), source });

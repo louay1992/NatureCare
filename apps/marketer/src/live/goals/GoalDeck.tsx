@@ -3,17 +3,19 @@ import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { CalendarClock, ChevronLeft, ChevronRight, Flag, Gift } from "lucide-react-native";
-import { GradientFill, MeaningBadge, type Meaning } from "@naturecare/ui";
+import type { Meaning } from "@naturecare/ui";
+import { dotScale, dotWindow } from "@naturecare/ui/src/dots";
+import Animated from "react-native-reanimated";
+import { PlusScene } from "./PlusScene";
 import { CardGallery, ViewToggle } from "@naturecare/ui/src/CardGallery";
 import { keepUnit } from "../../design/format";
 import { useFeedback } from "../../design/Feedback";
 import { Card, Txt } from "../../design/kit";
 import { useReducedMotionSetting } from "../../design/motion";
-import { themedStyles, usePalette, useThemeName } from "../../design/Theme";
-import { isDark } from "../../design/palettes";
+import { themedStyles, usePalette } from "../../design/Theme";
 import { font, space, touch } from "../../design/tokens";
 import { useSound } from "../../sound/SoundProvider";
-import { GalleryBackdropFallback, layoutOptions, type ViewLayout } from "../gallery/GalleryParts";
+import { layoutOptions, type ViewLayout } from "../gallery/GalleryParts";
 import { rtlRow } from "../storefront/controls";
 import { GoalMeter, goalPercent } from "./GoalMeter";
 import { GOAL_GALLERY_RATIO, GOAL_STAGE_INSETS, goalCoverHeight } from "./GoalGalleryWaiting";
@@ -35,6 +37,7 @@ export type GoalPreview = {
   state: string;
   meaning?: Meaning;
   progress: string | null;
+  coverLine?: string;
   progressDetail?: { value: string; unit: string };
   meter?: GoalMeterValues;
   fraction: number | null;
@@ -67,7 +70,6 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
   const c = usePalette();
   const s = useStyles();
   const reduced = useReducedMotionSetting();
-  const dark = isDark(useThemeName());
   const tick = useFeedback();
   const sound = useSound();
   const [detail, setDetail] = useState<{ id: string; visible: boolean }>();
@@ -107,22 +109,28 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
   return (
     <View style={s.deck}>
       {layout === "cards" ? (
-        <CardGallery testID={testID} items={items} keyOf={itemKey} focus={focus} bleed={space.lg} cardShare={GOAL_GALLERY_RATIO} stageInsets={GOAL_STAGE_INSETS} page={c.ivory} dim={dark} reduced={reduced}
+        <CardGallery testID={testID} items={items} keyOf={itemKey} focus={focus} bleed={0} cardShare={GOAL_GALLERY_RATIO} stageInsets={GOAL_STAGE_INSETS} page={c.ivory} reduced={reduced}
           onFocus={(id) => { tick(); sound("swipe_card"); onFocus(id); }} onOpen={(item) => open(item.id)} restoreFocus={returning?.visit}
           steps={{ next: "الهدف التالي", previous: "الهدف السابق" }}
           hint={{ one: `يفتح ${openLabel}`, many: `يفتح ${openLabel}. يمكنكِ السحب أو استخدام زري السابق والتالي.` }}
           labelOf={readSummary}
           edgeOf={(item) => item.meaning === "done" ? { color: c.gold, width: 1.5 } : undefined}
-          backdropFallback={<GalleryBackdropFallback />}
-          renderBackdrop={(item) => <GradientFill colors={item.art === "points" || item.art === "repeat"
-            ? [c.brandSoft, c.ivory] : [c.goldSoft, c.brandSoft]} />}
+          backdropFallback={null} renderBackdrop={() => null}
           renderCard={(item, { inner, active, pressed }) => (
             <>
-              <GoalCover item={item} inner={inner} pressed={active && pressed} testID={active ? testID : undefined} />
+              <GoalCover item={item} inner={inner} active={active} testID={active ? testID : undefined} />
               <View style={s.facts}>
                 <GoalMeter item={item} width={inner} animate={active} reduced={reduced}
                   onEntry={active && !entered ? onEntry : undefined} testID={active ? testID : undefined} />
-                <GoalFoot item={item} testID={active ? testID : undefined} />
+                <GoalFoot item={item} withCover testID={active ? testID : undefined} />
+                <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+                  style={[s.cue, { backgroundColor: pressed ? c.brandDeep : c.brand }]}>
+                  <ChevronLeft size={17} color={c.onBrand} aria-hidden />
+                  <Txt tone="onBrand" kind="small" style={s.title}>
+                    <Txt tone="onBrand" kind="small" style={s.title} testID={active ? testID + "-details-cue" : undefined}>التفاصيل</Txt>
+                    {item.art !== "team" && item.art !== "personal" ? " والشروط" : ""}
+                  </Txt>
+                </View>
               </View>
             </>
           )}
@@ -136,10 +144,15 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
               </View>}
             </View>
           )}
-          footer={(item) => action?.(item)} />
+          footer={(item) => items.length < 2 ? action?.(item) : <View style={s.actions}>
+            <GoalDots count={items.length} index={items.indexOf(item)} reduced={reduced} testID={testID + "-dots"}
+              labelOf={(index) => `الهدف ${index + 1} من ${items.length}`}
+              onPick={(index) => { if (index !== items.indexOf(item)) { tick(); sound("swipe_card"); onFocus(items[index].id); } }} />
+            {action?.(item)}
+          </View>} />
       ) : (
         <>
-          <View style={s.tools}>{layoutControl}</View>
+          <View style={s.tools}>{layoutControl}<Txt kind="caption" tone="soft">عدد الأهداف · {items.length}</Txt></View>
           <View style={s.deck} testID={testID + "-list"}>
             {items.map((item) => (
               <Pressable key={item.id} ref={(node) => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id); }} accessibilityRole="button" accessibilityLabel={readSummary(item)} accessibilityHint={`يفتح ${openLabel}`} testID={testID + "-row-" + item.id}
@@ -166,50 +179,73 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
   );
 }
 
+// Keep each six-point dot independently reachable. The window moves with the selected card
+// on a small phone, instead of squeezing the controls or removing the button alternative.
+function GoalDots({ count, index, onPick, labelOf, testID, reduced }: {
+  count: number; index: number; onPick: (at: number) => void; labelOf: (at: number) => string; testID: string; reduced: boolean;
+}) {
+  const c = usePalette();
+  const [width, setWidth] = useState(0);
+  if (count < 2) return null;
+  const { start, end } = dotWindow(count, index, Math.max(2, Math.min(7, Math.floor(width / touch))));
+  return <View style={dots.row} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    {Array.from({ length: end - start }, (_, offset) => {
+      const at = start + offset;
+      const selected = at === index;
+      return <Pressable key={at} accessibilityRole="button" accessibilityLabel={labelOf(at)} accessibilityState={{ selected }}
+        onPress={() => onPick(at)} testID={testID + "-" + at} style={dots.target}>
+        <Animated.View style={[dots.dot, { width: selected ? 24 : 6 * dotScale(at, start, end, count),
+          backgroundColor: selected ? c.brand : c.lineStrong, transitionDuration: reduced ? 0 : 220, transitionProperty: "width" }]} />
+      </Pressable>;
+    })}
+  </View>;
+}
+
+const dots = StyleSheet.create({
+  row: { ...rtlRow, width: "100%", justifyContent: "center", flexWrap: "wrap" },
+  target: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
+  dot: { height: 6, borderRadius: 4 },
+});
+
 function Artwork({ item }: { item: GoalPreview }) {
   return <Image source={illustrations[item.art]} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} cachePolicy="memory" />;
 }
 
-function GoalState({ item }: { item: GoalPreview }) {
-  const s = useStyles();
-  if (item.meaning && item.meaning !== "info") return <MeaningBadge label={item.state} meaning={item.meaning} icon={false} />;
-  return <Txt kind="caption" style={[s.title, s.artState]}>{item.state}</Txt>;
-}
-
-function GoalCover({ item, inner, pressed, testID }: { item: GoalPreview; inner: number; pressed: boolean; testID?: string }) {
+function GoalCover({ item, inner, active, testID }: { item: GoalPreview; inner: number; active: boolean; testID?: string }) {
   const c = usePalette();
   const s = useStyles();
-  return (
-    <View style={[s.cover, { width: inner, minHeight: goalCoverHeight(inner) }]}>
-      <View pointerEvents="none" style={s.coverArt}><Artwork item={item} /></View>
-      <LinearGradient pointerEvents="none" colors={[c.heroFrom, c.heroFrom, `${c.heroFrom}00`]} locations={[0, 0.41, 0.91]}
-        start={{ x: 1, y: 0.55 }} end={{ x: 0, y: 0.55 }} style={StyleSheet.absoluteFill} />
-      <LinearGradient pointerEvents="none" colors={[`${c.heroFrom}00`, `${c.heroFrom}E6`, c.heroFrom]} locations={[0.22, 0.76, 1]}
-        style={StyleSheet.absoluteFill} />
-      <View style={s.coverCopy}>
-        <View style={s.coverState}><GoalState item={item} /></View>
-        <Txt kind="heading" tone="onHero" testID={testID && testID + "-title"} style={s.coverTitle}>{item.title}</Txt>
-        <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          testID={testID && testID + "-details-cue"} style={s.coverCue}>
-          <Txt kind="caption" tone="onHero" style={[s.title, pressed && s.cuePressed]}>التفاصيل</Txt>
-          <ChevronLeft size={15} strokeWidth={2} color={pressed ? c.heroAccent : c.onHero} aria-hidden />
-        </View>
-      </View>
+  const title = <Txt kind="heading" tone="onHero" testID={testID && testID + "-title"} style={s.coverTitle}>{item.title}</Txt>;
+  if (item.coverLine) return <View style={{ width: inner }}>
+    <PlusScene scene="goals" active={active} title={item.state} testID={testID && testID + "-cup"}>
+      {title}
+      <Txt kind="caption" tone="onHero">{item.coverLine}</Txt>
+    </PlusScene>
+  </View>;
+  return <LinearGradient colors={[c.heroFrom, c.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+    style={[s.cover, { width: inner, minHeight: goalCoverHeight(inner) }]}>
+    <View pointerEvents="none" style={s.coverArt}><Artwork item={item} />
+      <LinearGradient colors={[`${c.heroFrom}00`, c.heroFrom]} locations={[0.40, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
     </View>
-  );
+    <View style={s.coverCopy}>
+      <Txt kind="caption" style={[s.title, s.artState]}>{item.state}</Txt>
+      {title}
+      {!!item.period && <Txt kind="caption" tone="onHero">{keepCalendarDate(item.period)}</Txt>}
+    </View>
+  </LinearGradient>;
 }
 
-function GoalFoot({ item, testID }: { item: GoalPreview; testID?: string }) {
+function GoalFoot({ item, testID, withCover }: { item: GoalPreview; testID?: string; withCover?: boolean }) {
   const c = usePalette();
   const s = useStyles();
-  if (!item.period && !item.context && !item.reward) return null;
+  const period = item.coverLine || !withCover ? item.period : undefined;
+  if (!period && !item.context && !item.reward) return null;
   return (
     <View style={s.foot}>
       {item.context && <Txt kind="caption" tone="soft" testID={testID && testID + "-context"}>{keepUnit(item.context)}</Txt>}
       <View style={s.meta}>
-        {item.period && <View style={[s.factLine, s.metaDate]}>
+        {period && <View style={[s.factLine, s.metaDate]}>
           <CalendarClock size={14} color={c.inkSoft} style={s.factIcon} aria-hidden />
-          <Txt kind="caption" tone="soft" style={s.factText}>{keepCalendarDate(item.period)}</Txt>
+          <Txt kind="caption" tone="soft" style={s.factText}>{keepCalendarDate(period)}</Txt>
         </View>}
         {item.reward && <View style={[s.factLine, s.reward]}>
           <Gift size={15} color={c.goldInk} style={s.factIcon} aria-hidden />
@@ -233,29 +269,28 @@ function Arrow({ label, icon: Icon, onPress, testID }: { label: string; icon: ty
 
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   deck: { gap: space.sm },
-  cover: { overflow: "hidden", borderRadius: corners.md, borderCurve: "continuous", justifyContent: "flex-end", backgroundColor: c.heroFrom },
-  coverArt: { position: "absolute", left: 0, top: 0, bottom: 0, width: "69%" },
-  coverCopy: { gap: space.sm, padding: space.sm, paddingRight: space.md },
-  coverState: { alignSelf: "flex-end", maxWidth: "90%" },
+  actions: { gap: space.sm, width: "100%", alignItems: "center" },
+  cover: { overflow: "hidden", borderRadius: 17, borderCurve: "continuous", justifyContent: "center", backgroundColor: c.heroFrom },
+  coverArt: { position: "absolute", left: 0, top: 0, bottom: 0, width: "58%" },
+  coverCopy: { gap: 5, padding: 15, alignSelf: "flex-end", width: "65%" },
   coverTitle: { fontFamily: font.bold, textShadowColor: c.heroFrom, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
-  coverCue: { ...rtlRow, alignSelf: "flex-end", alignItems: "center", gap: space.xs },
-  cuePressed: { color: c.heroAccent },
+  cue: { ...rtlRow, alignItems: "center", justifyContent: "center", minHeight: touch, gap: 6, borderRadius: 15, paddingHorizontal: space.sm, marginTop: "auto" },
   facts: { alignSelf: "stretch", flex: 1, gap: space.sm },
   listFacts: { flex: 1, minWidth: 0, gap: space.sm },
   title: { fontFamily: font.bold },
   titleRow: { ...rtlRow, alignItems: "center", gap: space.xs },
   flex: { flex: 1, minWidth: 0 },
-  artState: { backgroundColor: c.surface, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: corners.sm, overflow: "hidden" },
+  artState: { color: c.heroAccent },
   foot: { gap: space.xs, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, paddingTop: space.sm },
   metaDate: { maxWidth: "100%", flexShrink: 1 },
   meta: { ...rtlRow, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs, width: "100%" },
-  thumbnail: { width: 52, height: 52, borderRadius: corners.sm, overflow: "hidden", backgroundColor: c.brandSoft, alignSelf: "flex-start" },
+  thumbnail: { width: "24%", maxWidth: 82, aspectRatio: 1, borderRadius: corners.sm, overflow: "hidden", backgroundColor: c.brandSoft, alignSelf: "flex-start" },
   listPress: { borderRadius: corners.lg },
   listCard: { ...rtlRow, alignItems: "flex-start", gap: space.md },
   selected: { borderColor: c.brand },
   factLine: { ...rtlRow, alignItems: "center", gap: space.xs },
   factIcon: { flexShrink: 0 },
-  factText: { flexShrink: 1 },
+  factText: { flexShrink: 1, fontSize: 12, lineHeight: 19 },
   reward: { backgroundColor: c.goldSoft, maxWidth: "100%", padding: space.sm, borderRadius: corners.sm, borderCurve: "continuous" },
   tools: { ...rtlRow, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: space.xs },
   navigation: { ...rtlRow, alignItems: "center", gap: space.xs },

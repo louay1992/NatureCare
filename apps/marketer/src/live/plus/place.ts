@@ -7,6 +7,7 @@
 //   notification, «رتبتي», a celebration, a redeem landing on «استبدالاتي») is shown, never remembered.
 // - An explicit destination always wins over the remembered place.
 import type { GoalSource } from "../goals/goalViews.ts";
+import { activityLink, type ActivityLink } from "./unified/activities.ts";
 import { CLUB_TIER_NOTICE } from "../storefront/notificationDestination.ts";
 
 export type PlusTab = "rewards" | "goals" | "invest";
@@ -19,7 +20,7 @@ export const DEFAULT_PLACE: PlusPlace = { tab: "rewards", section: "store" };
 /** Where a link sends her inside Plus. `celebrate`: the tier a push asks to celebrate on «مستواي» (still owed or not,
  * the phone's memory decides). `claimNo`: the reward request a notice is about, whose journey opens once it is in her
  * list. */
-export type PlusTarget = { tab: "goals"; source?: GoalSource; goalId?: string } | { tab: "invest" } | { tab: "rewards"; section?: RewardsSection; claimNo?: number; celebrate?: number };
+export type PlusTarget = { tab: "goals"; source?: GoalSource; goalId?: string } | { tab: "invest" } | { tab: "rewards"; section?: RewardsSection; event?:ActivityLink; claimNo?: number; celebrate?: number };
 /** A destination opened at `at`: a new `at` re-applies it while Plus is already open. */
 export type PlusFocus = PlusTarget & { at: number };
 
@@ -60,8 +61,10 @@ const storeNotices = ["استفيدي من نقاطك", "عادت جائزتك �
  * «مستواي», a reward request on «استبدالاتي» (its journey when the notice names its number), vouchers on «قسائمي», an
  * admin adjustment on the history and expiring points or a favourite back in stock on the store. Anything else opens
  * where she last was (no destination). */
-export function noticePlace(notice: { kind: string; title: string }): PlusTarget | null {
+export function noticePlace(notice: { kind: string; title: string; plus_activity?:string|null; plus_campaign?:string|null }): PlusTarget | null {
   if (notice.kind !== "points") return null;
+  const event=activityLink(notice);
+  if(event)return {tab:"rewards",event};
   const title = notice.title.trim();
   if (title === CLUB_TIER_NOTICE) return { tab: "rewards", section: "level" };
   const claim = /^تحديث جائزتك #([1-9][0-9]{0,8})$/.exec(title);

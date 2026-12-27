@@ -18,7 +18,9 @@ import { clubLevel } from "../storefront/club";
 import type { GardenTier } from "../storefront/garden";
 import { Progress } from "./Progress";
 
+const GardenReview=React.lazy(()=>import("./unified/GardenReview"));
 export type LevelSectionProps = {
+  hidden?: boolean;
   data: Programme; hasClub: boolean; rank: Rank | null; owner: string;
   gardenProgress: number; personalTarget: boolean;
   /** The tier owed a celebration: its plant blooms in the garden first. */
@@ -64,7 +66,7 @@ export function LevelSection(p: LevelSectionProps) {
             </View>
             <Progress value={level.progress} label="التقدم للمستوى التالي" />
             {/* Unknown achievement points say nothing rather than a false distance. */}
-            {(levelPoints != null || !level.next) && (
+            {!p.hidden && (levelPoints != null || !level.next) && (
               <Txt kind="small" tone="soft" style={tabular}>
                 {level.next
                   ? (() => { const left = Math.max(0, level.next.threshold - (levelPoints ?? 0)); return `${formatQty(left)} ${pointsUnit(left)} إنجاز للوصول إلى ${level.next.title}`; })()
@@ -77,7 +79,8 @@ export function LevelSection(p: LevelSectionProps) {
             </Pressable>
             <Collapsible open={levelDetails}><Txt kind="caption" tone="soft">يُحسب مستواكِ من صافي نقاط الإنجاز خلال آخر {data.level_days} يوماً: نقاط الطلبات المسلَّمة بعد معالجة المرتجعات، مع تعديلات الإدارة إضافةً وخصماً. الاستبدال لا يخفض مستواكِ. وتُحتسب التحديات كذلك من تاريخ التسليم بعد معالجة المرتجعات.</Txt></Collapsible>
             {!!level.current?.benefits && <Txt kind="small">{level.current.benefits}</Txt>}
-            {data.preferences?.garden !== "hide" && (
+            {data.preferences?.garden !== "hide" && (rank&&rank.count===4&&!p.owed?
+              <React.Suspense fallback={<Txt kind="small" tone="soft">جارٍ فتح الحديقة…</Txt>}><GardenReview rank={rank} hidden={!!p.hidden}/></React.Suspense>:
               <ClubGarden personalTarget={p.personalTarget} progress={p.gardenProgress} compact={data.preferences?.garden !== "show"} tiers={data.tiers}
                 levelPoints={data.level_points} levelDays={data.level_days} memoryKey={p.owner} header={false} onNewOrder={p.onNewOrder}
                 celebrate={p.owed} onCelebrate={p.onCelebrate} />

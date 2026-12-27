@@ -104,12 +104,12 @@ export function PressCard({ label, hint, onPress, children, style, testID, disab
 
 /** One row that opens a sheet: an icon tile, a title, where it stands in a few words, and the way forward. A full-width
  * row tints under the finger; it never scales. */
-export function ToolRow({ icon: Icon, title, detail, onPress, badge, testID }: { icon: LucideIcon; title: string; detail: string; onPress: () => void; badge?: string; testID?: string }) {
+export function ToolRow({ icon: Icon, title, detail, onPress, badge, testID, standalone }: { standalone?: boolean; icon: LucideIcon; title: string; detail: string; onPress: () => void; badge?: string; testID?: string }) {
   const c = usePalette();
   const s = useStyles();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail} onPress={onPress} testID={testID}
-      style={({ pressed }) => [s.toolRow, pressed && { backgroundColor: c.surfaceAlt }]}>
+      style={({ pressed }) => [s.toolRow, standalone && s.standalone, pressed && { backgroundColor: c.surfaceAlt }]}>
       <View style={s.toolTile}><Icon size={19} color={c.brand} strokeWidth={1.8} aria-hidden /></View>
       <View style={s.flex}>
         <Txt kind="small" style={s.bold}>{title}</Txt>
@@ -193,6 +193,7 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
   toolRow: { ...rtlRow, gap: space.md, minHeight: touch + 12, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: corners.md, borderCurve: "continuous" },
+  standalone: { minHeight: 69, paddingVertical: space.md, borderRadius: 17, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1 },
   toolTile: { width: 38, height: 38, borderRadius: corners.sm, borderCurve: "continuous", backgroundColor: c.brandSoft, alignItems: "center", justifyContent: "center" },
   count: { minWidth: 26, paddingHorizontal: space.sm, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: c.brandSoft, alignItems: "center" },
   switchRow: { ...rtlRow, gap: space.md, minHeight: touch + 8 },
