@@ -1,16 +1,17 @@
 // Loaded only when the catalogue editor opens «خطط ساعدني».
 import {escapeHTML as esc, money} from './console-model.js';
 import {tierNumber} from './console-supervisor-pricing.js';
+import {working} from './console-feedback.js';
 
 const kinds={percent:'شرائح مئوية',amount:'شرائح بمبلغ ثابت'};
 const valid=n=>Number.isFinite(n)&&n>=0&&n<=999999999.99&&Math.round(n*100)/100===n;
 export function pricingProblem(doc,{kind,slot,name,limits,values}){
- if(!Object.hasOwn(kinds,kind)||![0,1,2].includes(slot))return 'حدّد خطة.';
- if(!name.trim()||name.trim().length>32)return 'أدخل اسم الخطة حتى 32 حرفاً.';
- if(doc[kind].some((p,i)=>i!==slot&&p.name.toLowerCase()===name.trim().toLowerCase()))return 'اختر اسماً مختلفاً عن الخطتين الأخريين.';
- if(!limits.length||limits.length>23||values.length!==limits.length+1)return 'اختر من شريحتين إلى 24 شريحة.';
- if(limits.some((n,i)=>!valid(n)||n<=(limits[i-1]??0)))return 'أدخل حدوداً موجبة ومتزايدة. يشمل كل نطاق حدّه الأعلى.';
- if(!values.every(valid))return 'أدخل صفراً أو ربحاً موجباً حتى تسع خانات ومنزلتين عشريتين.';
+ if(!Object.hasOwn(kinds,kind)||![0,1,2].includes(slot))return 'يلزم تحديد خطة.';
+ if(!name.trim()||name.trim().length>32)return 'يلزم إدخال اسم الخطة حتى 32 حرفًا.';
+ if(doc[kind].some((p,i)=>i!==slot&&p.name.toLowerCase()===name.trim().toLowerCase()))return 'يلزم اختيار اسم مختلف عن الخطتين الأخريين.';
+ if(!limits.length||limits.length>23||values.length!==limits.length+1)return 'يلزم الاختيار من شريحتين إلى 24 شريحة.';
+ if(limits.some((n,i)=>!valid(n)||n<=(limits[i-1]??0)))return 'يلزم إدخال حدود موجبة ومتزايدة. يشمل كل نطاق حدّه الأعلى.';
+ if(!values.every(valid))return 'يلزم إدخال صفر أو ربح موجب حتى تسع خانات ومنزلتين عشريتين.';
  if(new Set(values).size===1)return 'يجب أن يختلف الربح بين شريحتين على الأقل.';
  return '';
 }
@@ -28,7 +29,7 @@ export function pricingSheet(){
   <form id="gallery-plans" class="rankings-form" novalidate>
     <div class="sheet-body"><div class="gp-tabs" data-kinds role="group" aria-label="طريقة التسعير"></div>
     <div class="gp-tabs" data-slots role="group" aria-label="الخطة"></div>
-    <div data-fields></div><div class="gp-example"><label class="field">جرّب سعر الشركة للقطعة (ل.س)
+    <div data-fields></div><div class="gp-example"><label class="field">يمكن تجربة سعر الشركة للقطعة (ل.س)
     <input name="sample" dir="ltr" inputmode="decimal" autocomplete="off" value="1500"></label>
     <output aria-live="polite"></output><small>مثال قبل تطبيق سقف كل منتج.</small></div></div>
     <footer class="sheet-footer"><div role="alert" data-problem class="field-error"></div><div data-actions></div></footer>
@@ -53,7 +54,7 @@ export function bindPlans(form,doc,write,mark,save){
    ${p.values.map((v,i)=>`<div class="gp-line" data-band>
     <span data-start></span>${i===n-1?'<span>بلا حد أعلى</span>':amount('end'+i,'الحد الأعلى للشريحة '+(i+1),p.limits[i])}
     ${amount('gain'+i,'ربح الشريحة '+(i+1),v)}
-    <button type="button" class="button secondary" data-remove="${i}" aria-label="حذف الشريحة ${i+1}" ${n<=2?'disabled':''}>−</button></div>`).join('')}
+    <button type="button" class="button secondary" data-remove="${i}" aria-label="إزالة الشريحة ${i+1}" ${n<=2?'disabled':''}>−</button></div>`).join('')}
    <button type="button" class="button secondary" data-add ${n>=24?'disabled':''}>إضافة شريحة</button></fieldset>`;
   q('[data-actions]').innerHTML=write?'<button type="button" class="button secondary" data-revert>تراجع</button><button class="button primary" type="submit">حفظ الخطة</button>':'للاطلاع فقط';
   refresh();
@@ -70,14 +71,14 @@ export function bindPlans(form,doc,write,mark,save){
   if(modified!==edited){edited=modified;mark(edited);tabs();}
   form.querySelectorAll('[data-start]').forEach((el,i)=>{el.textContent=i?'فوق '+raw.limits[i-1]:'أول سعر';});
   const error=pricingProblem(doc,p),base=tierNumber(input('sample').value),out=q('output');
-  if(error)out.textContent='صحّح الشرائح لرؤية النتيجة.';
-  else if(!valid(base)||!base)out.textContent='أدخل سعر قطعة صالحاً.';
+  if(error)out.textContent='يلزم تصحيح الشرائح لرؤية النتيجة.';
+  else if(!valid(base)||!base)out.textContent='يلزم إدخال سعر قطعة صالح.';
   else{
    const gain=pricingExample(p,base);
    out.textContent='ربح القطعة '+money(gain)+' · سعر الزبون '+money(Math.round((gain+base)*100)/100);
   }
   q('[data-problem]').classList.toggle('gp-note',!error);
-  q('[data-problem]').textContent=error||(edited?'احفظ التعديل أو تراجع عنه للانتقال لخطة أخرى.':'');
+  q('[data-problem]').textContent=error||(edited?'يلزم حفظ التعديل أو التراجع عنه للانتقال لخطة أخرى.':'');
   if(write){
    q('[type="submit"]').disabled=!!error||!edited||busy;
    q('[data-revert]').disabled=!edited||busy;
@@ -107,12 +108,13 @@ export function bindPlans(form,doc,write,mark,save){
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(!write||!edited||busy)return;
   const p=refresh();if(!p)return;
-  busy=true;q('fieldset').disabled=true;refresh();
+  busy=true;refresh();const free=working(q('[type="submit"]'));q('fieldset').disabled=true;
   try{await save(p);}
   catch{
+   free();
    busy=false;q('fieldset').disabled=false;refresh();
    q('[data-problem]').classList.remove('gp-note');
-   q('[data-problem]').textContent='تعذّر حفظ الخطة. تحقّق من الاتصال وأعد فتح الخطط للتحقّق من آخر تعديل.';
+   q('[data-problem]').textContent='تعذّر حفظ الخطة. يلزم التحقق من الاتصال وإعادة فتح الخطط للتحقّق من آخر تعديل.';
   }
  });
  tabs();fields(doc[kind][slot]);

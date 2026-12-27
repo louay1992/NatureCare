@@ -1,0 +1,214 @@
+/* Messages, the connection strip, busy buttons and the confirmation window (console-feedback.js). */
+
+/* The host is a line no one sees: it lives in the browser's top layer, inside the topmost open window. */
+.nc-messages {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+  pointer-events: none;
+}
+.nc-messages:not(:popover-open) { display: none; }
+/* A window that arrives with a movement moves its own content, never the messages in it. */
+#sheet[data-motion] > .nc-messages, dialog > .nc-messages { animation: none !important; transform: none !important; opacity: 1 !important; }
+
+.nc-messages-stack {
+  position: absolute;
+  inset-block-start: max(var(--nc-messages-top, 0px), calc(var(--safe-t, 0px) + 10px));
+  display: grid;
+  gap: 8px;
+}
+/* Held to the bottom, over a window that fills a phone: the newest is still the nearest to the edge. */
+.nc-messages-stack[data-edge=bottom] {
+  inset-block: auto calc(1px - min(var(--nc-messages-floor), 100dvh - var(--safe-b, 0px) - 10px));
+  display: flex;
+  flex-direction: column-reverse;
+}
+.nc-message {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 14px;
+  color: var(--nc-text, var(--ink));
+  background: var(--rec-opaque, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--nc-message-tone) 45%, var(--nc-border, var(--line)));
+  border-radius: 14px;
+  box-shadow: 0 10px 32px #0f1f3229, 0 2px 6px #0f1f3214;
+  font-family: var(--nc-face, inherit);
+  font-size: max(14px, calc(var(--body-size, 14px) - 1px));
+  font-weight: 500;
+  line-height: 1.6;
+  text-align: start;
+  pointer-events: auto;
+  transition: opacity .28s var(--ease-out, ease-out), transform .28s var(--ease-out, ease-out);
+}
+.nc-message[data-kind=success] { --nc-message-tone: var(--nc-positive, var(--brand)); }
+.nc-message[data-kind=error] { --nc-message-tone: var(--nc-negative, #9b2c2c); }
+.nc-message[data-kind=info] { --nc-message-tone: var(--nc-info, var(--blue)); }
+/* It comes down from the edge, and goes back to it faster. */
+.nc-message[data-state=entering] { opacity: 0; transform: translateY(-14px) scale(.98); }
+.nc-message[data-state=again] { transform: scale(1.02); transition: none; }
+.nc-message[data-state=leaving] {
+  position: absolute;
+  inset-inline: 0;
+  opacity: 0;
+  transform: translateY(-8px) scale(.98);
+  pointer-events: none;
+  transition-duration: .2s;
+}
+[data-edge=bottom] > .nc-message[data-state=entering] { transform: translateY(14px) scale(.98); }
+[data-edge=bottom] > .nc-message[data-state=leaving] { transform: translateY(8px) scale(.98); }
+.nc-message p { flex: 1; min-width: 0; margin: 6px 0; overflow-wrap: anywhere; }
+.nc-message-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--nc-message-tone);
+  background: color-mix(in srgb, var(--nc-message-tone) 13%, transparent);
+}
+.nc-message-mark svg, .nc-offline svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nc-message-mark svg * { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset .28s var(--ease-out, ease-out) .06s; }
+.nc-message-mark svg :nth-child(2) { transition-delay: .18s; }
+.nc-message[data-state=entering] .nc-message-mark svg * { stroke-dashoffset: 1; }
+.nc-messages-more {
+  justify-self: center;
+  align-self: center;
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--nc-text, var(--ink));
+  color: var(--nc-bg, var(--paper));
+  font-family: var(--nc-face, inherit);
+  font-size: 13px;
+  font-weight: 600;
+}
+.nc-message button {
+  flex: none;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--nc-accent, var(--brand));
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .18s, transform .12s;
+}
+.nc-message-action { padding: 0 14px; background: var(--nc-tint, var(--mint)) !important; }
+.nc-message-close { width: 44px; margin-inline-end: -8px; color: var(--nc-muted, var(--muted)) !important; display: grid; place-items: center; }
+.nc-message-close .icon { width: 18px; height: 18px; }
+.nc-message button:active { transform: scale(.97); }
+.nc-message button:focus-visible { outline: 2px solid var(--nc-accent, var(--brand)); outline-offset: 2px; }
+@media (hover: hover) { .nc-message-close:hover { background: var(--nc-soft, var(--paper)); } }
+/* A failure with a way on, on a phone: the text beside its mark and its close button, and the way on under them. */
+@media (max-width: 480px) {
+  .nc-message:has(.nc-message-action):has(.nc-message-close) { flex-wrap: wrap; row-gap: 6px; padding-block-end: 12px; }
+  .nc-message:has(.nc-message-close) > .nc-message-action { order: 1; flex: 1 0 100%; }
+  .nc-message:has(.nc-message-action) > p { flex-basis: 0; }
+}
+
+/* The connection strip hangs from the top edge and lets every press through. */
+.nc-offline {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 16px;
+  background: var(--nc-text, var(--ink));
+  color: var(--nc-bg, var(--paper));
+  border-radius: 0 0 12px 12px;
+  font-family: var(--nc-face, inherit);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: opacity .28s var(--ease-out, ease-out), transform .28s var(--ease-out, ease-out);
+}
+.nc-offline:is([data-state=entering], [data-state=leaving]) { opacity: 0; transform: translateY(-100%); }
+.nc-offline[data-state=leaving] { transition-duration: .2s; }
+.nc-offline svg { width: 17px; height: 17px; flex: none; }
+/* Beside the menu and an open record it has a line of its own too: the page makes room for it, and what sticks to the top of
+   the page stops under it. console-feedback.js keeps it over the page's own column. */
+@media (min-width: 761px) {
+  html[data-nc-offline] .nc-messages-stack { inset-block-start: max(var(--nc-messages-top, 0px), 40px); }
+  html[data-nc-offline] .workspace { padding-block-start: 30px; }
+  html[data-nc-offline][data-nc-offline] :is(.orders-bar, .club-nav, .inv-nav) { top: 30px; }
+}
+/* On the phone it is a line of its own above the bar: the page and every full-screen window make room for it. */
+@media (max-width: 760px) {
+  html[data-nc-offline] { --safe-t: calc(env(safe-area-inset-top, 0px) + 28px); }
+  .nc-offline { width: 100%; height: calc(env(safe-area-inset-top, 0px) + 28px); padding: env(safe-area-inset-top, 0px) 12px 0; border-radius: 0; font-size: 12.5px; }
+}
+
+/* A button at work keeps its width and says so. */
+html .button.is-working { justify-content: center; padding-inline: 4px; opacity: 1; cursor: progress; }
+.nc-busy-text { white-space: nowrap; user-select: none; -webkit-user-select: none; }
+
+/* A list or a panel that could not be read, with the button that reads it again. */
+.read-error { display: grid; justify-items: start; gap: 12px; padding: 24px; }
+.read-error .form-error { margin: 0; font-size: 13px; }
+.order-unread { gap: 10px; padding: 16px; }
+
+/* What is wrong is said under its field (showFieldErrors in console-feedback.js). */
+html :is(input, select, textarea)[data-wrong] { border-color: var(--nc-negative, #9b2c2c) !important; }
+.field > .field-error, .field-error[id^=wrong-], .field > #order-phone-error { display: block; margin: 0; color: var(--nc-negative, #9b2c2c); font-size: 13px; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
+/* The styles of the console colour small print by themselves: this one is not small print. */
+html[data-nc-style] :is(.field > .field-error, .field-error[id^=wrong-], .field > #order-phone-error) { color: var(--nc-negative, #9b2c2c); }
+.field > .field-error:empty { display: none; }
+.field > #order-phone-error { min-height: 0; }
+
+/* The confirmation window. */
+#confirm { max-height: calc(var(--vvh, 100dvh) - 32px); overflow-y: auto; }
+#confirm .prompt-field > label { font-size: 13px; font-weight: 600; }
+#confirm .prompt-field :is(input, textarea) {
+  width: 100%;
+  padding: 10px 12px;
+  color: var(--nc-text, var(--ink));
+  background: var(--nc-surface, var(--surface));
+  border: 1px solid var(--nc-border, var(--line));
+  border-radius: 10px;
+  font: inherit;
+  font-size: 16px;
+}
+#confirm .prompt-field input { min-height: 46px; }
+#confirm .prompt-field [dir=ltr] { text-align: end; }
+#confirm .prompt-field [aria-invalid] { border-color: var(--nc-negative, #9b2c2c); }
+#confirm .prompt-field .form-error { margin: 0; min-height: 0; }
+#confirm .prompt-field .field-hint { color: var(--nc-muted, var(--muted)); }
+#confirm .form-error { color: var(--nc-negative, #9b2c2c); font-size: 13px; }
+#confirm #confirm-problem { margin: 0 0 16px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--nc-negative, #9b2c2c) 10%, transparent); }
+#confirm #confirm-problem:empty { display: none; }
+#confirm .round-icon.red { color: var(--nc-negative, #9b2c2c); background: color-mix(in srgb, var(--nc-negative, #9b2c2c) 13%, transparent); }
+html[data-nc-style] #confirm .confirm-body .button.danger { background: var(--nc-negative); border-color: var(--nc-negative); color: var(--rec-opaque, #fff); }
+#confirm .confirm-body .button { min-height: 44px; }
+
+/* Reduced motion: only a fade, and nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-nc-style] :is(.nc-message, .nc-offline) { transform: none !important; transition: opacity .18s linear !important; }
+}
+html[data-nc-motion=reduce] :is(.nc-message, .nc-offline).nc-message, html[data-nc-motion=reduce] .nc-offline.nc-offline { transform: none !important; transition: opacity .18s linear !important; }

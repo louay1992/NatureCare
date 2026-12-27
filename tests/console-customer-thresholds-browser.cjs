@@ -54,7 +54,7 @@ async function open(viewport,seed=null){
  const context=await browser.newContext({serviceWorkers:'block',viewport,timezoneId:'Asia/Damascus',locale:'ar-SY'});
  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
  if(seed)await context.addInitScript(s=>{window.__seed=s;},seed);
- const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{errors.push('a window of the browser: '+d.message());void d.dismiss();});
  await page.goto(origin+'/console#catalogue');
  await page.locator('#page [data-action="cat-tab"][data-value="offers"]').click();
  await page.locator('#page input[name="offer-view"][value="customer"]').check();
@@ -66,11 +66,11 @@ test('customer thresholds | the console states the rule, checks the editor, save
  const {page,context,errors}=await open({width:1280,height:900});
  try{
   await page.locator('#page .offer-view[data-view="customer"] .offer-empty').waitFor();
-  assert.match(await page.locator('#page .cth-rule').innerText(),/لا يحمل أيٌّ منها عرضاً/);
+  assert.match(await page.locator('#page .cth-rule').innerText(),/لا يحمل أيٌّ منها عرضًا/);
   await page.locator('#page [data-action="cth-new"]').first().click();
   const form=page.locator('#cth-form');await form.waitFor();
   await form.locator('[type=submit]').click();
-  assert.match(await form.locator('.form-problem').innerText(),/اسماً/,'the editor names what is missing before calling the server');
+  assert.match(await form.locator('.form-problem').innerText(),/اسم/,'the editor names what is missing before calling the server');
   await form.locator('[name=title]').fill('خصم الزبائن');
   await form.locator('[name=min_total]').fill('200');
   await form.locator('[name=discount_value]').fill('10');
@@ -83,7 +83,14 @@ test('customer thresholds | the console states the rule, checks the editor, save
   await page.locator('#page .cth-row .status-pill',{hasText:'موقوفة'}).waitFor();
   await page.locator('#page [data-action="cth-resume"]').click();
   await page.locator('#page .cth-row .status-pill',{hasText:'فعّالة'}).waitFor();
+  // The question names the threshold, and a refused delete is written in it.
   await page.locator('#page [data-action="cth-delete"]').click();
+  const ask=page.locator('#confirm');
+  assert.match(await ask.locator('h2').textContent(),/حذف عتبة «خصم الزبائن»؟/);
+  await ask.getByRole('button',{name:'رجوع'}).click();
+  assert.equal(await page.locator('#page .cth-row').count(),1);
+  await page.locator('#page [data-action="cth-delete"]').click();
+  await ask.getByRole('button',{name:'حذف العتبة'}).click();
   await page.locator('#page .offer-view[data-view="customer"] .offer-empty').waitFor();
   assert.deepEqual(errors,[]);
  }finally{await context.close();}

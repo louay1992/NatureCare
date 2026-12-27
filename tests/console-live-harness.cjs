@@ -40,7 +40,7 @@ window.signal=(section,kind,id)=>window.rooms['console:'+section]?.forEach(r=>r.
 window.dropLive=()=>{window.joinAnswer='CHANNEL_ERROR';for(const list of Object.values(window.rooms))for(const r of [...list])r.status?.('CHANNEL_ERROR');};
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
- from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}]}[table]||[];
+ from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[]}[table]||[];
   const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},
  realtime:{setAuth:async()=>{},disconnect:async()=>{}},getChannels:()=>Object.values(window.rooms).flat(),
@@ -49,6 +49,9 @@ window.supabase={createClient:()=>({
  removeChannel:async room=>{window.rooms[room.topic]=(window.rooms[room.topic]||[]).filter(r=>r!==room);},removeAllChannels:async()=>{window.rooms={};},
  rpc:(name,args)=>{
   window.calls.push([name,args]);
+  // A test's own answer, set before the page starts: window.replies={admin_search:args=>({…})}. A promise holds it back, and
+  // one that is rejected is a call that failed.
+  if(window.replies?.[name])return Promise.resolve(window.replies[name](args)).then(answer,error=>({data:null,error:{code:'P0001',message:error.message}}));
   if(name==='my_access')return answer(window.access||{role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:P,name:'دمشق',active:true}],areas:[{id:A,name:'المزة',province_id:P,captain_id:C1,delivery_fee:5,active:true}],audit:[],teams:[],memberships:[],media:[],settings:{}});
@@ -72,6 +75,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_captain_payment_request'){const r=S.requests.find(x=>x.id===args.p_id);return answer({...r,captain_balance:100000,captain_delivery:0,captain_shipping:0,can_decide:true,others:[],recent:[]});}
   if(name==='admin_captain_payment_requests'){const st=args.p_filter?.status||'pending',of=s=>S.requests.filter(r=>r.status===s),pending=of('pending'),total=pending.reduce((a,r)=>a+r.amount,0);
    return answer({rows:st==='all'?S.requests:of(st),counts:{pending:pending.length,approved:of('approved').length,rejected:0,cancelled:0,all:S.requests.length},pending_total:total,pending_by_captain:{c1:{count:pending.length,total}},captains:[{id:'c1',name:'سامي'}],can_decide:true});}
+  if(name==='express_report'&&args.p_action==='paid'&&window.expressFails){const message=window.expressFails;window.expressFails='';return Promise.resolve({data:null,error:{code:'P0001',message}});}
   if(name==='express_report')return answer({from:'2026-12-14',to:'2026-12-20',today:'2026-12-20',day:'2026-12-19',rows:[],reasons:[],
    rewards:[{captain:C1,name:'سامي',score:{n:10,delivered:6,fees:1500,rate:10,amount:150}},{captain:C2,name:'نور',approved:true,score:{n:10,delivered:8,fees:2000,rate:15,amount:300}}]});
   if(name==='express_admin')return answer(args.p_action==='history'?{events:[],messages:[]}:{paused:false,policies:{},orders:S.express});
@@ -116,8 +120,8 @@ async function open(t,hash,{size=DESK,setup=()=>{},arg,options={},clock=false}={
  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
  await context.addInitScript(setup,arg);
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
- // With its own clock a test can put time behind it (page.clock.fastForward).
- if(clock)await page.clock.install();
+ // With its own clock a test can put time behind it (page.clock.fastForward); clock:{time} is where it starts.
+ if(clock)await page.clock.install(clock===true?{}:clock);
  t.after(async()=>{await context.close();assert.deepEqual(errors,[]);});
  await page.goto(origin+'/console#'+hash);
  return page;

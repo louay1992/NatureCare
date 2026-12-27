@@ -1,5 +1,5 @@
 // The editor is lazily imported by the full console. No draft or signed media URL is cached on disk.
-import {escapeHTML as E, number as N} from './console-model.js';
+import {escapeHTML as E, number as N, shortDate, longDateTime, counted, fieldStamp} from './console-model.js';
 import {mountDownloadMedia} from './console-downloads-media.js';
 import {downloadReleases,downloadManage,downloadMediaURL,initDownloadClient} from './console-downloads-feed.js';
 
@@ -11,9 +11,8 @@ const tabs = [
  ['schedule','المناسبات','calendar-blank'], ['releases','الإصدارات','download-simple'],
  ['stats','الإحصاءات','chart-line-up'], ['history','سجل النشر','clock-counter-clockwise']
 ];
-const clock = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Damascus',dateStyle:'short',timeStyle:'short',hourCycle:'h23'});
-const local = (d=new Date()) => clock.format(d).replace(' ','T');
-const stamp = t => t ? new Date(t).toLocaleString('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',dateStyle:'medium',timeStyle:'short'}) : 'النسخة الأصلية';
+const local = (d=new Date()) => fieldStamp(d);
+const stamp = t => t ? longDateTime(t) : 'النسخة الأصلية';
 const defaults = {
  welcome:'تطبيقات ناتشر كير',headline:'من أوّل طلب لفريق كامل',cta:'افتحي تطبيقك',
  closing:'نحن نصنع فرصًا،',tail:'لا مجرد مبيعات',features:[],sections:Object.keys(zones),hidden:['journeys'],
@@ -50,23 +49,23 @@ export function downloadProblem(d){
   ...Object.entries(d.distribution).flatMap(([role,v])=>['reason','notes'].map(k=>['releases','distribution.'+role+'.'+k,v[k]]))
  ];
  const unsafe=freeText.find(([, ,v])=>/[<>]|\/\/|www\.|(?:javascript|data|mailto|tel):/i.test(v));
- if(unsafe)return [unsafe[0],unsafe[1],'اكتب نصًا عاديًا دون روابط أو وسوم برمجية.'];
+ if(unsafe)return [unsafe[0],unsafe[1],'يلزم كتابة نص عادي دون روابط أو وسوم برمجية.'];
  for(const key of ['welcome','headline','cta','closing','tail']){
-  if(!d[key].trim())return ['content',key,'أكمل النص المميز قبل المتابعة.'];
+  if(!d[key].trim())return ['content',key,'يلزم إكمال النص المميز قبل المتابعة.'];
  }
  const blank=d.features.findIndex(t=>!t.trim());
- if(blank>=0)return ['content','features.'+blank,'اكتب الميزة أو احذف السطر الفارغ.'];
+ if(blank>=0)return ['content','features.'+blank,'يلزم كتابة الميزة أو حذف السطر الفارغ.'];
  if(d.founder.id&&!d.founder.title.trim()||d.stories.some(s=>!s.title.trim()||!s.id||s.consent!==true))
-  return ['media','','راجع عناوين المقاطع وموافقة أصحاب القصص.'];
+  return ['media','','يلزم مراجعة عناوين المقاطع وموافقة أصحاب القصص.'];
  for(const name of ['promo','season']){
   const s=d[name],field=name==='promo'?'title':'name';
-  if(s.enabled&&!s[field].trim())return ['schedule',name+'.'+field,'أدخل عنوانًا واضحًا للزائرات.'];
-  if(s.start&&s.end&&s.end<=s.start)return ['schedule',name+'.end','اختر موعد انتهاء بعد البداية بتوقيت دمشق.'];
+  if(s.enabled&&!s[field].trim())return ['schedule',name+'.'+field,'يلزم إدخال عنوان واضح للزائرات.'];
+  if(s.start&&s.end&&s.end<=s.start)return ['schedule',name+'.end','يلزم اختيار موعد انتهاء بعد البداية بتوقيت دمشق.'];
  }
  if(d.promo.enabled&&d.hidden.includes(d.promo.action))
-  return ['schedule','promo.action','وجهة الإعلان مخفية. اختر قسمًا ظاهرًا أو أظهره من المحتوى.'];
+  return ['schedule','promo.action','وجهة الإعلان مخفية. يلزم اختيار قسم ظاهر أو إظهاره من المحتوى.'];
  for(const [key,r] of Object.entries(d.distribution)){
-  if(r.paused&&!r.reason.trim())return ['releases','distribution.'+key+'.reason','اكتب سبب الإيقاف ليظهر لصاحبة الحساب.'];
+  if(r.paused&&!r.reason.trim())return ['releases','distribution.'+key+'.reason','يلزم كتابة سبب الإيقاف ليظهر لصاحبة الحساب.'];
  }
  return null;
 }
@@ -89,11 +88,11 @@ export function downloadStats(rows,days,today=local().slice(0,10)){
 // A draft is sent only in memory. The only capabilities shared are short-lived, per-object media links.
 export function startDownloadPreview(content,onFinish){
  const popup=window.open(site+'/?preview=1&from='+encodeURIComponent(location.origin),'_blank');
- if(!popup){onFinish('اسمح بفتح نافذة المعاينة لهذا الموقع ثم حاول مجددًا.');return;}
+ if(!popup){onFinish('يلزم السماح بفتح نافذة المعاينة لهذا الموقع ثم إعادة المحاولة.');return;}
  const snapshot=structuredClone(content);
  const ids=[...new Set([...Object.values(snapshot.screens),snapshot.founder.id,...snapshot.stories.map(s=>s.id)].filter(Boolean))];
  let stopped=false,ready=false,assets;
- const timer=setTimeout(()=>finish('تعذّر الاتصال بالمعاينة. تحقّق من الشبكة وأعد فتحها من لوحة الإدارة.'),18000);
+ const timer=setTimeout(()=>finish('تعذّر الاتصال بالمعاينة. يلزم التحقق من الشبكة وإعادة فتحها من لوحة الإدارة.'),18000);
  function cleanup(){stopped=true;clearTimeout(timer);window.removeEventListener('message',receive);}
  function finish(msg){if(stopped)return;cleanup();onFinish(msg);}
  function send(){
@@ -120,12 +119,12 @@ export function startDownloadPreview(content,onFinish){
   }
   assets=Object.fromEntries(pairs);
   send();
- })().catch(()=>finish('تعذّر تجهيز روابط الوسائط المؤقتة. راجع اتصالك بالإنترنت وحاول مجددًا.'));
+ })().catch(()=>finish('تعذّر تجهيز روابط الوسائط المؤقتة. يلزم مراجعة اتصالك بالإنترنت ثم إعادة المحاولة.'));
  return cleanup;
 }
 
-export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,notify}){
- initDownloadClient(client);
+export function createDownloadStudio({client,send,icon,bloom,verifyAccess,confirm,notify,leaveGuard}){
+ initDownloadClient(client,send);
  const root=document.createElement('section');
  root.id='nc-downloads';root.setAttribute('aria-label','إدارة صفحة تحميل التطبيقات');
  const $=s=>root.querySelector(s);
@@ -149,13 +148,13 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
  const box=(title,hint,body,symbol)=>`<article class="ndl-box"><div class="ndl-title">${icon(symbol)}<div><h2>${E(title)}</h2>${hint?`<p>${E(hint)}</p>`:''}</div></div>${body}</article>`;
  const remove=(act,index,label)=>button(act,'','x',`data-index="${index}" aria-label="${E(label)}"`,'ndl-icon');
  function contentView(){
-  return `<div class="ndl-columns"><div class="ndl-stack">${box('بداية الصفحة','حدّث الرسالة التي تقرؤها الزائرة أوّلًا.',
+  return `<div class="ndl-columns"><div class="ndl-stack">${box('بداية الصفحة','الرسالة التي تقرؤها الزائرة أوّلًا.',
    field('welcome','العبارة الترحيبية',80)+field('headline','العنوان الرئيسي',100)+field('cta','نص زر الوصول',42,'text','يحدّد الحساب التطبيق المناسب بعد تسجيل الدخول.')+
    `<div class="ndl-pair">${field('closing','جملة الختام',90)}${field('tail','التتمّة المائلة',90)}</div>`,'pencil-simple')}
-   ${box('مزايا بارزة','تظهر فوق القصص في قسم حكايتنا. أضف حتى ٨ مزايا.',
-   content.features.map((_,i)=>`<div class="ndl-line">${field('features.'+i,'الميزة '+(i+1),100)}${remove('remove',i,'حذف الميزة '+(i+1))}</div>`).join('')+
+   ${box('مزايا بارزة','تظهر فوق القصص في قسم حكايتنا. يمكن إضافة حتى 8 مزايا.',
+   content.features.map((_,i)=>`<div class="ndl-line">${field('features.'+i,'الميزة '+(i+1),100)}${remove('remove',i,'إزالة الميزة '+(i+1))}</div>`).join('')+
    button('add','إضافة ميزة','plus',content.features.length>=8?'disabled':''),'star-four')}</div>
-   <div class="ndl-stack">${box('ترتيب الأقسام','اسحب القسم أو حرّكه بالسهمين. يمكنك إخفاؤه بالضغط على العين.',
+   <div class="ndl-stack">${box('ترتيب الأقسام','يمكن سحب القسم أو تحريكه بالسهمين، وإخفاؤه بالضغط على العين.',
     `<ol class="ndl-list">${content.sections.map((id,i)=>{
      const hide=content.hidden.includes(id),label=zones[id];
      return `<li draggable="true" data-zone="${id}" class="${hide?'ndl-muted':''}">${icon('dots-six-vertical')}
@@ -170,7 +169,7 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
   return `<div class="ndl-columns">${box('المظهر الافتراضي','تُحترم تفضيلات الزائرة المحفوظة عند العودة.',
    select('theme','ألوان الصفحة',{light:'فاتح',dark:'ليلي'})+select('density','كثافة البطاقات',{normal:'عادية',compact:'مدمجة'})+
    toggle('lite','توفير البيانات تلقائيًا','لتقليل الوسائط الثقيلة على الشبكات البطيئة.'),'swatches')}
-   ${box('الزهرة والحركة','جرّب التغييرات في المعاينة الكاملة قبل النشر.',
+   ${box('الزهرة والحركة','يمكن تجربة التغييرات في المعاينة الكاملة قبل النشر.',
    select('flower','شكل زهرة NatureCare',{'3d':'ثلاثية الأبعاد',static:'صورة ثابتة'})+
    select('motion','حركة التصفّح',{full:'حركة كاملة',reduced:'حركة مخفّفة'})+
    toggle('intro','عرض مقدّمة الزهرة')+toggle('sound','تفعيل أصوات الصفحة','يبدأ الصوت بعد تفاعل الزائرة وفق إعدادات جهازها.'),'leaf')}</div>`;
@@ -182,7 +181,7 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
  }
  function scheduleView(){
   return `<div class="ndl-columns">${['promo','season'].map((name,i)=>box(i?'المناسبة الموسمية':'إعلان الصفحة',
-   'المواعيد بتوقيت دمشق. اترك البداية فارغة للتفعيل عند النشر والنهاية فارغة للاستمرار.',
+   'المواعيد بتوقيت دمشق. يمكن ترك البداية فارغة للتفعيل عند النشر والنهاية فارغة للاستمرار.',
    `<div class="ndl-between">${toggle(name+'.enabled',i?'تفعيل المناسبة':'عرض الإعلان')}<span data-phase="${name}" class="ndl-pill">${status(content[name])}</span></div>`+
    (i?field('season.name','اسم المناسبة',60)+select('season.background','ألوان المناسبة',{orchard:'البستان',neroli:'زهر البرتقال',dusk:'الغسق'})+
       select('season.music','الموسيقى',{off:'دون موسيقى',garden:'الحديقة',score:'لحن NatureCare',twilight:'الشفق'})
@@ -237,17 +236,17 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
   const split=(data,labels)=>{
    const sum=Object.values(data).reduce((a,b)=>a+b,0);
    return Object.entries(data).map(([k,v])=>`<div class="ndl-ratio"><div class="ndl-between">
-    <span>${labels[k]}</span><b>${N(v)} <small>${sum?Math.round(v/sum*100):0}٪</small></b></div>
+    <span>${labels[k]}</span><b>${N(v)} <small>${sum?Math.round(v/sum*100):0}%</small></b></div>
     <progress aria-label="${labels[k]}" value="${v}" max="${sum||1}"></progress></div>`).join('');
   };
   return `<article class="ndl-box">
    <div class="ndl-between"><h2>حركة الزوّار</h2><div class="ndl-range" role="group" aria-label="فترة الإحصاءات">
-   ${[[1,'اليوم'],[7,'٧ أيام'],[30,'٣٠ يومًا']].map(([n,label])=>button('range',label,'',`data-days="${n}" aria-pressed="${days===n}"`)).join('')}</div></div>
+   ${[[1,'اليوم'],[7,'7 أيام'],[30,'30 يومًا']].map(([n,label])=>button('range',label,'',`data-days="${n}" aria-pressed="${days===n}"`)).join('')}</div></div>
    <div class="ndl-numbers">${[['visit','زيارة','eye'],['access','فتح مسار الحساب','link-simple'],['download','بدء تحميل','download-simple']].map(([k,label,i])=>`<div>${icon(i)}<b>${N(counts[k])}</b><span>${label}</span></div>`).join('')}</div>
    ${counts.visit+counts.download+counts.access===0?'<p class="ndl-none">لم تُسجّل تفاعلات خلال هذه الفترة حتى الآن.</p>':
-    `<div class="ndl-graph" aria-hidden="true" dir="ltr">${Object.entries(byDay).map(([day,row])=>`<div title="${day} · ${N(row.visit)} زيارة · ${N(row.download)} بدء تحميل"><i style="height:${row.visit/high*100}%"></i><i style="height:${row.download/high*100}%"></i></div>`).join('')}</div>
+    `<div class="ndl-graph" aria-hidden="true" dir="ltr">${Object.entries(byDay).map(([day,row])=>`<div title="${shortDate(day)} · ${counted(row.visit,'زيارة')} · ${counted(row.download,'تحميل')}"><i style="height:${row.visit/high*100}%"></i><i style="height:${row.download/high*100}%"></i></div>`).join('')}</div>
      <div class="ndl-axis" dir="ltr"><bdi>${Object.keys(byDay)[0].slice(5)}</bdi><span dir="rtl">الزيارات <i></i> بدء التحميل</span><bdi>${Object.keys(byDay).at(-1).slice(5)}</bdi></div>
-     <details class="ndl-detail"><summary>الأرقام اليومية</summary>${Object.entries(byDay).reverse().map(([day,r])=>`<div class="ndl-between"><bdi>${day}</bdi><span>${N(r.visit)} زيارة · ${N(r.download)} بدء تحميل</span></div>`).join('')}</details>`}
+     <details class="ndl-detail"><summary>الأرقام اليومية</summary>${Object.entries(byDay).reverse().map(([day,r])=>`<div class="ndl-between"><bdi>${day}</bdi><span>${counted(r.visit,'زيارة')} · ${counted(r.download,'تحميل')}</span></div>`).join('')}</details>`}
    <p>إجماليات بتوقيت دمشق. يُحسب بدء التحميل عند تسليم الملف للمتصفّح، وقد لا يكتمل التنزيل أو التثبيت.</p>
    </article>
    <div class="ndl-columns">${box('الزيارات حسب الجهاز','',split(devices,{android:'أندرويد',ios:'آيفون وآيباد',web:'الويب والأجهزة الأخرى'}),'device-mobile')}
@@ -285,7 +284,7 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
   for(const node of root.querySelectorAll('[data-phase]'))node.textContent=status(content[node.dataset.phase]);
   for(const node of root.querySelectorAll('[data-reason]'))node.hidden=!content.distribution[node.dataset.reason].paused&&!node.contains(document.activeElement);
   const tip=$('[data-dl-tip]');
-  tip.textContent=conflict?'اجلب أحدث نسخة قبل الحفظ.':changed?'احفظ التعديلات قبل نشرها.':same?'لا توجد مسوّدة بانتظار النشر.':'جاهزة للمعاينة والنشر.';
+  tip.textContent=conflict?'يلزم جلب أحدث نسخة قبل الحفظ.':changed?'يلزم حفظ التعديل قبل نشره.':same?'لا توجد مسوّدة بانتظار النشر.':'جاهزة للمعاينة والنشر.';
  }
  function changed(){
   if(!conflict&&$('[data-dl-message]')?.dataset.kind==='success')message('');
@@ -299,7 +298,7 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
   panel.setAttribute('aria-label',tabs.find(t=>t[0]===id)[1]);
   if(id==='media'){
    panel.replaceChildren();
-   unmountMedia=mountDownloadMedia({host:panel,content,changed,busy:v=>{upload=v;sync();},notify:(msg,k)=>{if(!closed)message(msg,k==='error');}});
+   unmountMedia=mountDownloadMedia({host:panel,content,changed,leaveGuard,busy:v=>{upload=v;sync();},notify:(msg,k)=>{if(!closed)message(msg,k==='error');}});
   }else{
    panel.innerHTML=({content:contentView,design:designView,schedule:scheduleView,releases:releasesView,stats:statsView,history:historyView})[id]();
    if(id==='releases'&&!feed)void loadFeed();
@@ -348,11 +347,11 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
  function errorText(e){
   if(e?.status===409||e?.code==='PT409'){
    conflict=true;
-   return 'حُفظت تعديلات أخرى بعد فتحك الصفحة. احتفظ بما كتبته قبل جلب أحدث نسخة.';
+   return 'حُفظت تعديلات أخرى بعد فتحك الصفحة. يلزم الاحتفاظ بما كتبته قبل جلب أحدث نسخة.';
   }
-  if(e?.status===401||e?.status===403)return 'تعذّر تأكيد صلاحية الإدارة الكاملة. سجّل الدخول بحساب مخوّل ثم حاول مجددًا.';
-  if(e?.status===400||e?.code==='PT400')return 'تعذّر قبول المحتوى. راجع النصوص والمواعيد والوسائط، ثم حاول مجددًا.';
-  return 'لم يصل تأكيد الخادم. تحقّق من الاتصال ثم أعد المحاولة أو اطلب آخر نسخة.';
+  if(e?.status===401||e?.status===403)return 'تعذّر تأكيد صلاحية الإدارة الكاملة. يلزم تسجيل الدخول بحساب مخوّل ثم إعادة المحاولة.';
+  if(e?.status===400||e?.code==='PT400')return 'تعذّر قبول المحتوى. يلزم مراجعة النصوص والمواعيد والوسائط ثم إعادة المحاولة.';
+  return 'لم يصل تأكيد الخادم. يلزم التحقق من الاتصال ثم إعادة المحاولة أو طلب آخر نسخة.';
  }
  async function reload(){
   if(closed||pending||upload)return;
@@ -391,7 +390,7 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
    if(closed)return;
    if(action==='restore')tab='content';
    accept(result);
-   const success=({save:'حُفظت المسوّدة وتبقى الصفحة المنشورة كما هي.',publish:'نُشرت التعديلات على صفحة التحميل.',restore:'استُعيدت النسخة كمسوّدة. راجعها قبل النشر.'})[action];
+   const success=({save:'حُفظت المسوّدة وتبقى الصفحة المنشورة كما هي.',publish:'نُشرت التعديلات على صفحة التحميل.',restore:'استُعيدت النسخة كمسوّدة. يلزم مراجعتها قبل النشر.'})[action];
    message(success);notify(success);
   }catch(e){if(!closed)message(errorText(e),true,conflict);}
   finally{pending='';sync();}
@@ -400,7 +399,7 @@ export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,not
   if(!check())return;
   pending='جارٍ تجهيز المعاينة…';sync();
   const done=reason=>{if(!closed){pending='';sync();message(reason||'فُتحت المعاينة في نافذة جديدة.',!!reason);}};
-  try{stopPreview=startDownloadPreview(content,done);}catch{done('تعذّر فتح المعاينة. تحقّق من إعدادات المتصفح.');}
+  try{stopPreview=startDownloadPreview(content,done);}catch{done('تعذّر فتح المعاينة. يلزم التحقق من إعدادات المتصفح.');}
  }
  function move(from,to){
   const list=content.sections;

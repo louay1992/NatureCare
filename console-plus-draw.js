@@ -1,6 +1,8 @@
 // The Plus activity centre stays mounted across background repaints. All writes
 // use the club API and the signed-in owner's session, never a service credential.
-import { escapeHTML as E, number as N } from "./console-model.js";
+import { arabicError } from "./console-errors.js";
+import { contactLine } from "./console-contact.js";
+import { escapeHTML as E, longDateTime as fmt, number as N } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { createDrawEditor } from "./console-plus-draw-editor.js";
 import { plusIcon, prizeArt } from "./console-plus-draw-art.js";
@@ -14,7 +16,7 @@ const phases = {
   grace: "مهلة الإيداع",
   locked: "الصندوق مغلق",
   held: "بانتظار إعلان النتائج",
-  paused: "متوقّفة مؤقتاً",
+  paused: "متوقّفة مؤقتًا",
   away: "صدرت النتائج",
 };
 const stage = {
@@ -32,15 +34,6 @@ const activityNames = {
   level: "مستواي",
   points: "رصيد النقاط",
 };
-const fmt = (value) =>
-  new Intl.DateTimeFormat("ar-SY", {
-    timeZone: "Asia/Damascus",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
 const art = (p) =>
   /^https:\/\//i.test(p.image || "")
     ? `<img alt="" referrerpolicy="no-referrer" src="${E(p.image)}">`
@@ -132,7 +125,7 @@ function winners(state) {
         return `<div class="da-winner da-between da-flow"><span class="da-prizeart">${art(p)}</span>
       <div class="da-grow"><b>${E(w.fullName)}</b> · <bdi dir="ltr">${E(w.code)}</bdi>
       <small>${E(p.name)} · ${E(stage[w.stage] || "متابعة")}</small>
-      ${address ? `<small>${E(address.name)} · <bdi>${E(address.phone)}</bdi> · ${E(address.address)}</small>` : ""}</div>
+      ${address ? `<small>${E(address.name)} ${contactLine(address.phone, address.name || "")} · ${E(address.address)}</small>` : ""}</div>
       ${p.type === "gift" && w.stage === "requested" ? action("ship-" + i, "تأكيد الشحن") : p.type === "gift" && w.stage === "shipped" ? action("deliver-" + i, "تأكيد التسليم") : ""}
       </div>`;
       })
@@ -189,7 +182,7 @@ function monitor(state) {
     ${journal(state.events)}
     <div class="da-impact"><h2>الأثر التقديري بعد الجوائز</h2>
       <label>هامش مبيعات الدورة قبل التكلفة (ل.س)<input type="number" min="0" step="0.01" id="drawMargin"></label>
-      <output id="drawImpact" aria-live="polite"></output><small>للمقارنة فقط. لا يُسجّل قيداً مالياً.</small>
+      <output id="drawImpact" aria-live="polite"></output><small>للمقارنة فقط. لا يُسجّل قيدًا ماليًا.</small>
     </div>
     </div>`;
 }
@@ -217,6 +210,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
     loading = false,
     pending = false,
     epoch = 0,
+    touched = false,
     wheel = null,
     month = null,
     liveDraw = null;
@@ -232,8 +226,8 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       ["month", month],
     ];
     const strip = [...items.filter(([, a]) => a?.active).map(([k]) => k), "level", "points"];
-    return `<div class="da-stages"><div><h1>إدارة أنشطة Plus</h1>
-      <p>تظهر الأنشطة المفعّلة في فترة سريانها. يبقى المستوى ورصيد النقاط دائماً.</p></div>
+    return `<div class="da-stages"><div><h2 class="da-h1">إدارة أنشطة Plus</h2>
+      <p>تظهر الأنشطة المفعّلة في فترة سريانها. يبقى المستوى ورصيد النقاط دائمًا.</p></div>
       <div class="da-road">${items
         .map(
           ([k, a]) => `<section class="da-box">
@@ -250,7 +244,13 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
   function change() {
     request = crypto.randomUUID();
   }
+  // What was pressed is drawn again with the rest: the keyboard goes back to it.
   function paint() {
+    const held = shadow.activeElement?.dataset.drawOp;
+    redraw();
+    if (held && !shadow.activeElement) shadow.querySelector('[data-draw-op="' + held + '"]')?.focus({ preventScroll: true });
+  }
+  function redraw() {
     if (!canManage()) {
       main.innerHTML = '<p role="alert">تحتاج إدارة أنشطة Plus إلى حساب المالك.</p>';
       nav.innerHTML = "";
@@ -271,12 +271,13 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
     }
     if (!state) {
       main.innerHTML =
-        '<p role="alert">تعذّر تحميل أنشطة Plus. أعيدي المحاولة.</p>' + action("refresh", "إعادة المحاولة");
+        '<p role="alert">تعذّر تحميل أنشطة Plus. يمكن إعادة المحاولة.</p>' + action("refresh", "إعادة المحاولة");
       return;
     }
     if (current === "new") {
       if (!draft) {
         draft = blank(products());
+        touched = false;
         change();
         editor.first();
       }
@@ -286,11 +287,15 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
         products: products(),
         art,
         metrics: drawExample,
-        change,
+        change() {
+          touched = true;
+          change();
+        },
         upload,
         notify: (t) => toast(t, "error"),
         reset() {
           draft = null;
+          touched = false;
           paint();
         },
         preview(c) {
@@ -298,7 +303,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
           const dialog = document.createElement("dialog");
           dialog.className = "da-box";
           dialog.style.cssText = "max-width:min(440px,93vw);max-height:88dvh;";
-          dialog.innerHTML = `<div class="da-preview"><small>معاينة شروط المسوّقة</small><h2>${E(cfg.name)}</h2>${cfg.rule === "order" ? "كل طلب مُسلّم بـ " + formatMoney(cfg.min) + " أو أكثر يمنحكِ كوبوناً" : "كوبون عن كل " + formatMoney(cfg.min) + " من مجموع المبيعات المُسلّمة"}<div class="da-centered"><div style="width:120px">${plusIcon("draw")}</div></div></div>${details(cfg)}<form method="dialog"><button class="da-btn">إغلاق</button></form>`;
+          dialog.innerHTML = `<div class="da-preview"><small>معاينة شروط المسوّقة</small><h2>${E(cfg.name)}</h2>${cfg.rule === "order" ? "كل طلب مُسلّم بـ " + formatMoney(cfg.min) + " أو أكثر يمنحكِ كوبونًا" : "كوبون عن كل " + formatMoney(cfg.min) + " من مجموع المبيعات المُسلّمة"}<div class="da-centered"><div style="width:120px">${plusIcon("draw")}</div></div></div>${details(cfg)}<form method="dialog"><button class="da-btn">إغلاق</button></form>`;
           main.append(dialog);
           dialog.onclose = () => dialog.remove();
           dialog.showModal();
@@ -363,7 +368,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
     } catch (error) {
       if (epoch === tag) {
         state = null;
-        toast(error.message || "تعذّر تحميل القرعة.", "error");
+        toast(arabicError(error, "تعذّر تحميل القرعة. يمكن إعادة المحاولة."), "error");
       }
     } finally {
       if (epoch === tag) {
@@ -387,14 +392,14 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
     };
     const text = {
       visibility: "يتغيّر ظهور الاختصار في مكافآتي فقط. تبقى الشروط والحقوق ومواعيد الاستلام محفوظة.",
-      create: "تُحفظ المسوّدة فقط. يتطلب النشر تأكيداً منفصلاً.",
+      create: "تُحفظ المسوّدة فقط. يتطلب النشر تأكيدًا منفصلًا.",
       publish:
         "ستُثبّت الشروط والجوائز، ويظهر النشاط في موعده. التكلفة التقديرية مع الشحن " +
         (state.cfg ? formatMoney(cost(state.cfg)) : ""),
       pause: "يتوقف الإيداع ويُخفى المدخل. المواعيد الأصلية للكوبونات باقية.",
       resume: "تعود الدورة دون تكرار إشعار البداية.",
-      ship: "تأكدي من شحن الجائزة فعلياً إلى العنوان المسجل.",
-      deliver: "تأكدي من تسليم الجائزة إلى صاحبتها قبل التسجيل.",
+      ship: "يلزم التأكد من شحن الجائزة فعليًا إلى العنوان المسجل.",
+      deliver: "يلزم التأكد من تسليم الجائزة إلى صاحبتها قبل التسجيل.",
     };
     pending = true;
     try {
@@ -405,13 +410,14 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
         tone: op === "pause" ? "danger" : "green",
       });
       if (!confirmed || !canManage() || !host.isConnected) return;
-      busy(true, b);
+      busy(true, b, { create: "جارٍ الحفظ…", publish: "جارٍ النشر…" }[op]);
       main.inert = true;
       if (["publish", "resume", "create"].includes(op) && !(await verifyOwner((t) => toast(t, "error")))) return;
       if (!canManage() || !host.isConnected) return;
       const next = await api.plusDraw(op, id, data);
       if (op === "create") {
         draft = null;
+        touched = false;
         request = null;
       }
       state = next;
@@ -424,12 +430,35 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       }
       toast("تمّ " + names[op] + ".");
     } catch (error) {
-      toast(error.message || "تعذّر حفظ التعديل. راجعي حالة الدورة.", "error");
+      toast(arabicError(error, "تعذّر حفظ التعديل. تلزم مراجعة حالة الدورة.", { write: true }), "error");
     } finally {
       pending = false;
       main.inert = false;
       busy(false, b);
     }
+  }
+  // A copy takes the place of the round being written, so it asks first when something was typed there.
+  async function copy() {
+    pending = true;
+    try {
+      const yes =
+        !touched ||
+        (await ask({
+          title: "استبدال المسوّدة؟",
+          text: "القرعة قيد الكتابة لم تُحفظ. تحلّ نسخة هذه الدورة محلها.",
+          confirm: "استبدال المسوّدة",
+          cancel: "متابعة التعديل",
+        }));
+      if (!yes || !canManage() || !host.isConnected) return;
+    } finally {
+      pending = false;
+    }
+    draft = copyRound(state.cfg, products());
+    touched = false;
+    change();
+    editor.first();
+    current = "new";
+    paint();
   }
   shadow.addEventListener("click", (e) => {
     const button = e.target.closest("[data-draw-op]");
@@ -454,14 +483,7 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       paint();
       return;
     }
-    if (op === "copy") {
-      draft = copyRound(state.cfg, products());
-      change();
-      editor.first();
-      current = "new";
-      paint();
-      return;
-    }
+    if (op === "copy") return void copy();
     if (["publish", "pause", "resume"].includes(op)) return void write(op, button);
     const match = /^(ship|deliver)-(\d+)$/.exec(op);
     if (match) {
@@ -486,5 +508,9 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
       if (first) void refresh();
     },
     refresh,
+    // A round that is being written lives only here: closing the page would lose it.
+    get draft() {
+      return touched;
+    },
   };
 }

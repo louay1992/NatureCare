@@ -7,6 +7,7 @@ import {blankInvest, investPage, INVEST_TABS} from './console-invest-views.js';
 import * as sheets from './console-invest-sheets.js';
 import {damascusTime} from './console-sales-programme.js';
 import {investTermsController} from './console-invest-product.js';
+import {arabicError, rawText} from './console-errors.js';
 
 export {blankInvest, investPage};
 export const INVEST_ROUTES = ['investments'];
@@ -20,12 +21,12 @@ const ATTENTION = {
   shamcash_review: ['deposits', {channel: 'shamcash', status: 'pending_review'}], cash_pending: ['deposits', {channel: 'captain_cash', status: 'pending'}],
   sales_review: ['sales', {attribution: 'review'}], uncovered_products: ['coverage', null], disputed_links: ['sales', {link_status: 'disputed'}],
 };
-const STALE = 'تغيّر هذا السجل على الخادم منذ فتحته. هذه حالته الآن: راجعها ثم قرّر من جديد.';
+const STALE = 'تغيّر هذا السجل على الخادم منذ فتحته. هذه حالته الآن: يلزم مراجعتها ثم اتخاذ القرار من جديد.';
 // No answer reached the console (network, gateway): for a read it is a plain failure; for a write the outcome is unknown.
-const OFFLINE = 'تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.';
-const UNKNOWN_SAME = 'لم يصل جواب الخادم، فلا يُعرف إن نُفّذ الإجراء. أعد المحاولة: يُرسل الطلب نفسه برقمه نفسه، فلا يُنفَّذ مرتين.';
-const UNKNOWN_REVISION = 'لم يصل جواب الخادم، فلا يُعرف إن حُفظ التعديل. أعد المحاولة: إن كان قد حُفظ فسيجيب الخادم بأن السجل تغيّر وتُعرض حالته.';
-const HELD = 'طلب سابق من هذه النافذة لم يُعرف مصيره بعد. أعد إرساله كما هو أولاً، أو أغلق النافذة وافتح السجل من جديد لترى حالته.';
+const OFFLINE = 'تعذّر الاتصال بالخادم. يلزم التحقق من الشبكة ثم إعادة المحاولة.';
+const UNKNOWN_SAME = 'لم يصل جواب الخادم، فلا يُعرف إن نُفّذ الإجراء. يمكن إعادة المحاولة: يُرسل الطلب نفسه برقمه نفسه، فلا يُنفَّذ مرتين.';
+const UNKNOWN_REVISION = 'لم يصل جواب الخادم، فلا يُعرف إن حُفظ التعديل. يمكن إعادة المحاولة: إن كان قد حُفظ فسيجيب الخادم بأن السجل تغيّر وتُعرض حالته.';
+const HELD = 'طلب سابق من هذه النافذة لم يُعرف مصيره بعد. يمكن إعادة إرساله كما هو أولًا، أو إغلاق النافذة وفتح السجل من جديد لمعرفة حالته.';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced';
 
 export function investController(ctx) {
@@ -38,10 +39,10 @@ export function investController(ctx) {
   async function call(name, args = {}) {
     const r = await backend.client.rpc(name, args);
     if (!r.error) return r.data;
-    const code = String(r.error.code || ''), raw = r.error.message || '', missing = ['PGRST202', '42883'].includes(code) || /could not find the function/i.test(raw);
+    const code = String(r.error.code || ''), raw = rawText(r.error), missing = ['PGRST202', '42883'].includes(code) || /could not find the function/i.test(raw);
     // A refusal by the server always carries an SQLSTATE; an error without one never reached a decision.
     const unknown = !missing && (!code || /failed to fetch|networkerror|load failed|timed? ?out|abort/i.test(raw));
-    const e = Error(missing ? 'قسم الاستثمار غير مثبّت على هذا الخادم بعد.' : unknown ? OFFLINE : raw || 'تعذّر تنفيذ العملية.');
+    const e = Error(missing ? 'قسم الاستثمار غير مثبّت على هذا الخادم بعد.' : unknown ? OFFLINE : arabicError(r.error, 'تعذّر تنفيذ العملية. يلزم تحديث القسم ثم إعادة المحاولة.'));
     e.code = code; e.missing = missing; e.stale = code === 'NC409'; e.unknown = unknown;
     throw e;
   }
@@ -204,10 +205,10 @@ export function investController(ctx) {
     if (file.size > 5 * 1024 * 1024) return showError(form, 'حجم الصورة أكبر من 5 ميغابايت.');
     st.qr = {busy: true}; paint();
     try {
-      if (!await ctx.verifyAccess()) throw Error('انتهت الجلسة. سجّل الدخول ثم أعد الرفع.');
+      if (!await ctx.verifyAccess()) throw Error('انتهت الجلسة. يلزم تسجيل الدخول ثم إعادة الرفع.');
       const path = `channel/shamcash-qr-${Date.now()}.${QR_TYPES[file.type]}`;
       const r = await backend.client.storage.from('invest-deposit-proofs').upload(path, file, {contentType: file.type, upsert: false});
-      if (r.error) throw Error('تعذّر رفع الصورة: ' + (r.error.message || 'أعد المحاولة.'));
+      if (r.error) throw Error('تعذّر رفع الصورة: ' + arabicError(r.error, 'يمكن إعادة المحاولة.'));
       if (session !== ctx.session()) return;
       qrDraft(path);
       st.qr = {path, url: await signedUrl(path).catch(() => '')};
@@ -231,7 +232,7 @@ export function investController(ctx) {
   // The message is brought into view: in a long form it sits far below the field that was just edited.
   const showError = (form, message) => {
     const p = form.querySelector('[data-inv-error]');
-    if (!p) return void (message && ctx.notify(message));
+    if (!p) return void (message && ctx.notify(message, {kind: 'error'}));
     p.textContent = message;
     if (message) { p.scrollIntoView({block: 'center'}); p.focus({preventScroll: true}); }
   };
@@ -257,7 +258,7 @@ export function investController(ctx) {
     if (submit) submit.innerHTML = '<svg class="icon inv-wait" aria-hidden="true"><use href="/console-assets/icons.svg#leaf"></use></svg><span>جارٍ التنفيذ…</span>';
     const restore = () => { ctx.setBusy(false); if (!form.isConnected) return; form.removeAttribute('aria-busy'); controls.forEach(c => { c.disabled = false; }); if (submit) submit.innerHTML = label; };
     try { if (!await ctx.verifyAccess()) { restore(); delete form.dataset.held; return null; } }
-    catch (e) { restore(); delete form.dataset.held; showError(form, e.message || 'تعذّر التحقق من صلاحية الدخول. أعد المحاولة.'); return null; }
+    catch (e) { restore(); delete form.dataset.held; showError(form, arabicError(e,'تعذّر التحقق من صلاحية الدخول. يمكن إعادة المحاولة.')); return null; }
     try { const out = await job(); ctx.setBusy(false); return {out}; }
     catch (e) {
       restore();
@@ -298,16 +299,16 @@ export function investController(ctx) {
     const st = s(), saved = st.settings, patch = {...st.draft};
     if (!saved || !Object.keys(patch).length) return;
     const v = {...saved, ...patch};
-    if (v.shamcash_enabled && (!v.shamcash_code || !v.shamcash_name)) return showError(form, 'لتفعيل شام كاش أدخل رمز الاستلام واسم الحساب المستلم.');
+    if (v.shamcash_enabled && (!v.shamcash_code || !v.shamcash_name)) return showError(form, 'لتفعيل شام كاش يلزم إدخال رمز الاستلام واسم الحساب المستلم.');
     for (const [min, max, title] of [['cash_deposit_min', 'cash_deposit_max', 'الإيداع النقدي'], ['shamcash_min', 'shamcash_max', 'شام كاش']])
-      if (!Number.isFinite(Number(v[min] ?? 0)) || (v[max] != null && !Number.isFinite(Number(v[max])))) return showError(form, `حدود ${title}: اكتب أرقاماً صحيحة.`);
+      if (!Number.isFinite(Number(v[min] ?? 0)) || (v[max] != null && !Number.isFinite(Number(v[max])))) return showError(form, `حدود ${title}: يلزم كتابة أرقام صحيحة.`);
       else if (v[max] != null && !(Number(v[max]) > 0 && Number(v[max]) >= Number(v[min] || 0))) return showError(form, `حدود ${title}: الحد الأقصى يجب أن يكون أكبر من صفر ولا يقل عن الحد الأدنى.`);
     const r = await run(form, () => call('invest_admin_settings', {p_settings: {...patch, revision: saved.revision}}), false);
     if (!r) return;
     if (r.error) {
       if (!r.error.stale) return showError(form, r.error.message);
       // Someone else saved first: show the server's values, keep nothing local, and let the administrator decide again.
-      st.draft = {}; st.qr = {}; st.settingsNotice = 'حُفظت إعدادات أحدث من جهة أخرى قبل حفظك، فلم يُحفظ تعديلك. هذه القيم الحالية على الخادم: راجعها ثم عدّل واحفظ من جديد.';
+      st.draft = {}; st.qr = {}; st.settingsNotice = 'حُفظت إعدادات أحدث من جهة أخرى قبل حفظك، فلم يُحفظ تعديلك. هذه القيم الحالية على الخادم: يلزم مراجعتها ثم التعديل والحفظ من جديد.';
       await loadSettings(); return void loadOverview(ctx.session());
     }
     st.settings = r.out; st.draft = {}; st.settingsNotice = '';
@@ -346,18 +347,18 @@ export function investController(ctx) {
       if (mine !== sheetRead || !out.isConnected) return;
       out.innerHTML = '<a class="button text" target="_blank" rel="noopener noreferrer">فتح المرفق الآن</a><small>رابط خاص صالح لدقيقة واحدة.</small>';
       out.querySelector('a').href = href;
-      setTimeout(() => { if (out.isConnected && mine === sheetRead) out.textContent = 'انتهت صلاحية الرابط. اطلبه من جديد.'; }, 55000);
-    } catch (e) { if (out.isConnected) out.textContent = e.message || 'تعذّر تجهيز رابط الإثبات.'; }
+      setTimeout(() => { if (out.isConnected && mine === sheetRead) out.textContent = 'انتهت صلاحية الرابط. يلزم طلبه من جديد.'; }, 55000);
+    } catch (e) { if (out.isConnected) out.textContent = arabicError(e,'تعذّر تجهيز رابط الإثبات.'); }
   }
   async function decideShamcash(form) {
     const d = open?.row, kind = form.dataset.kind; if (!d) return;
     // Arabic and Persian digits become Latin, as the server does; it then accepts only A-Z a-z 0-9 . _ : / # -
     const digits = v => v.replace(/[٠-٩]/g, c => c.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, c => c.charCodeAt(0) - 0x6F0);
     const value = Number(form.elements.amount?.value), reference = digits(form.elements.reference?.value.trim() || '') || null, text = form.elements.note?.value.trim() || null;
-    if (kind === 'confirm' && !(value > 0)) return showError(form, 'اكتب المبلغ الذي وصل فعلاً إلى حساب الاستلام.');
-    if (kind === 'confirm' && !reference) return showError(form, 'اكتب مرجع التحويل كما يظهر في كشف الحساب.');
+    if (kind === 'confirm' && !(value > 0)) return showError(form, 'يلزم كتابة المبلغ الذي وصل فعلًا إلى حساب الاستلام.');
+    if (kind === 'confirm' && !reference) return showError(form, 'يلزم كتابة مرجع التحويل كما يظهر في كشف الحساب.');
     if (kind === 'confirm' && !/^[A-Za-z0-9._:\/#-]+$/.test(reference)) return showError(form, 'مرجع التحويل أحرف لاتينية وأرقام فقط، مع . _ : / # - وبلا مسافات.');
-    if (kind !== 'confirm' && !text) return showError(form, kind === 'reject' ? 'اكتب سبب الرفض.' : 'اكتب السؤال الموجَّه إلى صاحبة الطلب.');
+    if (kind !== 'confirm' && !text) return showError(form, kind === 'reject' ? 'يلزم كتابة سبب الرفض.' : 'يلزم كتابة السؤال الموجَّه إلى صاحبة الطلب.');
     const payload = {p_id: d.id, p_revision: d.revision, p_action: kind, p_amount: kind === 'confirm' ? value : null, p_reference: kind === 'confirm' ? reference : null, p_note: kind === 'confirm' ? null : text};
     if (kind === 'confirm' && !confirmed(form, payload, sheets.shamcashConfirm(d, value, reference))) return;
     const key = 'shamcash:' + d.id, r = answered(key, await run(form, () => call('invest_admin_shamcash_decide', {...payload, p_request: intent(key, payload)})));
@@ -373,8 +374,8 @@ export function investController(ctx) {
   async function actOnCash(form) {
     const d = open?.row, kind = form.dataset.kind; if (!d) return;
     const captain = form.elements.captain?.value, reason = form.elements.reason?.value.trim();
-    if (kind === 'assign' && !captain) return showError(form, 'اختر الكابتن الذي سيستلم المبلغ.');
-    if (kind !== 'assign' && !reason) return showError(form, kind === 'cancel' ? 'اكتب سبب الإلغاء.' : 'اكتب سبب التصحيح.');
+    if (kind === 'assign' && !captain) return showError(form, 'يلزم اختيار الكابتن الذي سيستلم المبلغ.');
+    if (kind !== 'assign' && !reason) return showError(form, kind === 'cancel' ? 'يلزم كتابة سبب الإلغاء.' : 'يلزم كتابة سبب التصحيح.');
     const payload = {p_id: d.id, p_revision: d.revision, p_action: kind, p_payload: kind === 'assign' ? {captain_id: captain} : {reason}};
     if (kind === 'reverse' && !confirmed(form, payload, sheets.reverseConfirm(d, reason))) return;
     const key = 'cash:' + d.id, r = answered(key, await run(form, () => call('invest_admin_cash_deposit', {...payload, p_request: intent(key, payload)})));
@@ -386,7 +387,7 @@ export function investController(ctx) {
     // Assigning keeps the request open: show the server's new state in place.
     if (kind === 'assign') { open = {kind: 'deposit', row: out}; ctx.notify('أُسند الطلب.'); return ctx.openSheet(sheets.depositSheet(out)); }
     receipt(d.channel === 'shamcash' ? 'تم تصحيح الإيداع' : 'تم عكس الإيداع', [['الطلب', sheets.codeText(out.reference || d.reference)], ['صاحبة الطلب', sheets.text(out.user_name || d.user_name)], ['المبلغ المعكوس', sheets.money(out.confirmed_amount ?? d.confirmed_amount, out.currency || d.currency)],
-      ['الحالة على الخادم', sheets.text(out.status_label || '—')]], d.channel === 'shamcash' ? 'كتب الخادم قيد تصحيح واحداً في المحفظة، وصار مرجع التحويل متاحاً لطلبه الصحيح.' : 'كتب الخادم قيد تصحيح في المحفظة وقيداً مقابلاً في عهدة الكابتن، مرة واحدة.');
+      ['الحالة على الخادم', sheets.text(out.status_label || '—')]], d.channel === 'shamcash' ? 'كتب الخادم قيد تصحيح واحدًا في المحفظة، وصار مرجع التحويل متاحًا لطلبه الصحيح.' : 'كتب الخادم قيد تصحيح في المحفظة وقيدًا مقابلًا في عهدة الكابتن، مرة واحدة.');
   }
 
   // ---- campaigns -----------------------------------------------------------------------------------------------
@@ -405,10 +406,10 @@ export function investController(ctx) {
   }
   async function saveCampaign(form) {
     const c = open?.row, v = campaignValues(form), m = sheets.campaignMath(v);
-    const problem = !v.title ? 'اكتب عنوان الفرصة.' : !v.product_id ? 'اختر منتج الدفعة.' : !whole(v.batch_qty) ? 'قطع الدفعة عدد صحيح أكبر من صفر.' : !whole(v.shares_total) ? 'عدد الحصص عدد صحيح أكبر من صفر.'
-      : !(v.unit_cost > 0) ? 'كلفة القطعة مبلغ أكبر من صفر.' : !(v.unit_profit >= 0) || v.unit_profit === null ? 'اكتب الربح الثابت للقطعة.' : !whole(v.min_shares) ? 'أدنى حصص للمكتتبة عدد صحيح أكبر من صفر.'
-      : !whole(v.max_shares) || v.max_shares < v.min_shares ? 'أقصى حصص للمكتتبة لا يقل عن الأدنى.' : v.max_shares > v.shares_total ? 'أقصى حصص للمكتتبة لا يتجاوز عدد الحصص.' : !v.closes_at ? 'حدّد موعد إغلاق الاكتتاب.'
-      : !m?.exact ? 'سعر الحصة لا يخرج بكسر من منزلتين: غيّر عدد الحصص أو كلفة القطعة.' : '';
+    const problem = !v.title ? 'يلزم كتابة عنوان الفرصة.' : !v.product_id ? 'يلزم اختيار منتج الدفعة.' : !whole(v.batch_qty) ? 'قطع الدفعة عدد صحيح أكبر من صفر.' : !whole(v.shares_total) ? 'عدد الحصص عدد صحيح أكبر من صفر.'
+      : !(v.unit_cost > 0) ? 'كلفة القطعة مبلغ أكبر من صفر.' : !(v.unit_profit >= 0) || v.unit_profit === null ? 'يلزم كتابة الربح الثابت للقطعة.' : !whole(v.min_shares) ? 'أدنى حصص للمكتتبة عدد صحيح أكبر من صفر.'
+      : !whole(v.max_shares) || v.max_shares < v.min_shares ? 'أقصى حصص للمكتتبة لا يقل عن الأدنى.' : v.max_shares > v.shares_total ? 'أقصى حصص للمكتتبة لا يتجاوز عدد الحصص.' : !v.closes_at ? 'يلزم تحديد موعد إغلاق الاكتتاب.'
+      : !m?.exact ? 'سعر الحصة لا يخرج بكسر من منزلتين: يلزم تغيير عدد الحصص أو كلفة القطعة.' : '';
     if (problem) return showError(form, problem);
     let data;
     try { data = {...v, opens_at: damascusTime(v.opens_at), closes_at: damascusTime(v.closes_at)}; } catch (e) { return showError(form, e.message); }
@@ -421,7 +422,7 @@ export function investController(ctx) {
   }
   async function actOnCampaign(form) {
     const c = open?.row, kind = form.dataset.kind, reason = form.elements.reason?.value.trim(); if (!c) return;
-    if (form.elements.reason && !reason) return showError(form, 'اكتب السبب.');
+    if (form.elements.reason && !reason) return showError(form, 'يلزم كتابة السبب.');
     const payload = {p_id: c.id, p_revision: c.revision, p_action: kind, p_payload: reason ? {reason} : {}};
     if (kind === 'cancel' && !confirmed(form, payload, sheets.campaignCancelConfirm(c, reason))) return;
     const key = 'campaign:' + c.id, r = answered(key, await run(form, () => call('invest_admin_campaign_action', {...payload, p_request: intent(key, payload)})));
@@ -442,8 +443,8 @@ export function investController(ctx) {
   }
   async function adjust(form) {
     const user = open?.user, f = form.elements, value = Number(f.amount.value), reason = f.reason.value.trim(); if (!user) return;
-    if (!(value > 0)) return showError(form, 'اكتب مبلغاً أكبر من صفر.');
-    if (!reason) return showError(form, 'اكتب سبب التصحيح.');
+    if (!(value > 0)) return showError(form, 'يلزم كتابة مبلغ أكبر من صفر.');
+    if (!reason) return showError(form, 'يلزم كتابة سبب التصحيح.');
     const debit = f.direction.value === 'debit', payload = {p_user: user, p_amount: debit ? -value : value, p_reason: reason}, key = 'adjust:' + user, sent = JSON.stringify(payload), before = intents.get(key);
     if (!confirmed(form, payload, sheets.adjustConfirm(open.row, value, debit, reason))) return;
     // This call has no revision: its UUID is the only guard. A request whose answer was lost is looked up in the
@@ -453,17 +454,17 @@ export function investController(ctx) {
       ctx.setBusy(true);
       const there = await adjustWritten(user, before.id).catch(() => null);
       ctx.setBusy(false);
-      if (there === null) return showError(form, 'طلب قيد سابق لم يُعرف مصيره، وتعذّر الآن قراءة الكشف للتحقق منه. لم يُرسل شيء. أعد المحاولة بعد عودة الاتصال.');
+      if (there === null) return showError(form, 'طلب قيد سابق لم يُعرف مصيره، وتعذّر الآن قراءة الكشف للتحقق منه. لم يُرسل شيء. يمكن إعادة المحاولة بعد عودة الاتصال.');
       intents.delete(key);
-      if (there) { ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('wallets'); return openStatement(user, 0, 'القيد السابق الذي لم يصل جوابه مسجَّل على الخادم ويظهر في هذا الكشف. لم يُرسل القيد الجديد: راجع الكشف ثم سجّله إن كان ما زال لازماً.'); }
+      if (there) { ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('wallets'); return openStatement(user, 0, 'القيد السابق الذي لم يصل جوابه مسجَّل على الخادم ويظهر في هذا الكشف. لم يُرسل القيد الجديد: يلزم مراجعة الكشف ثم تسجيله إن كان ما زال لازمًا.'); }
     }
     const id = intent(key, payload), r = answered(key, await run(form, () => call('invest_admin_adjust', {...payload, p_id: id})));
     if (!r) return;
     if (r.error?.unknown) {
       // Tell the administrator what the server holds, without redrawing the form.
       const there = await adjustWritten(user, id).catch(() => null);
-      if (there) { intents.delete(key); s().changed = user; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('wallets'); return openStatement(user, 0, 'لم يصل جواب الخادم، لكن القيد مسجَّل عليه ويظهر في هذا الكشف. لا تسجّله مرة ثانية.'); }
-      return showError(form, there === false ? 'لم يصل جواب الخادم، والقيد لا يظهر في الكشف حتى الآن. أعد المحاولة كما هو: يُرسل الطلب نفسه برقمه نفسه، فلا يُسجَّل مرتين.' : r.error.message);
+      if (there) { intents.delete(key); s().changed = user; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('wallets'); return openStatement(user, 0, 'لم يصل جواب الخادم، لكن القيد مسجَّل عليه ويظهر في هذا الكشف. فلا يُسجَّل مرة ثانية.'); }
+      return showError(form, there === false ? 'لم يصل جواب الخادم، والقيد لا يظهر في الكشف حتى الآن. يمكن إعادة المحاولة كما هو: يُرسل الطلب نفسه برقمه نفسه، فلا يُسجَّل مرتين.' : r.error.message);
     }
     if (r.error) return r.error.stale ? openStatement(user, 0, STALE) : showError(form, r.error.message);
     s().changed = user; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('wallets');
@@ -474,7 +475,7 @@ export function investController(ctx) {
   const openPosition = (id, notice = '') => show('مشاركة', () => call('invest_admin_position', {p_id: id}), p => { open = {kind: 'position', row: p}; ctx.openSheet(sheets.positionSheet(p, {notice, settings: s().settings})); });
   async function closePosition(form) {
     const p = open?.row, reason = form.elements.reason.value.trim(); if (!p) return;
-    if (!reason) return showError(form, 'اكتب سبب الإقفال.');
+    if (!reason) return showError(form, 'يلزم كتابة سبب الإقفال.');
     const payload = {p_id: p.id, p_revision: p.revision, p_reason: reason};
     if (!confirmed(form, payload, sheets.closeConfirm(p, reason))) return;
     const key = 'close:' + p.id, r = answered(key, await run(form, () => call('invest_admin_close_position', {...payload, p_request: intent(key, payload)})));
@@ -493,16 +494,16 @@ export function investController(ctx) {
     for (const n of [1, 2, 3]) {
       const product = f['product_' + n].value, pieces = f['pieces_' + n].value;
       if (!product && !pieces) continue;
-      if (!product || !whole(Number(pieces))) return showError(form, `المنتج ${n}: اختر المنتج واكتب عدد قطع صحيحاً أكبر من صفر.`);
+      if (!product || !whole(Number(pieces))) return showError(form, `المنتج ${n}: يلزم اختيار المنتج وكتابة عدد قطع صحيح أكبر من صفر.`);
       items.push({product_id: product, pieces: Number(pieces)});
     }
-    if (!f.title.value.trim()) return showError(form, 'اكتب اسم السلة.');
+    if (!f.title.value.trim()) return showError(form, 'يلزم كتابة اسم السلة.');
     if (items.length < 2) return showError(form, 'السلة تحتاج منتجين على الأقل، وثلاثة على الأكثر.');
-    if (new Set(items.map(i => i.product_id)).size !== items.length) return showError(form, 'كل مكوّن يجب أن يكون منتجاً مختلفاً.');
+    if (new Set(items.map(i => i.product_id)).size !== items.length) return showError(form, 'كل مكوّن يجب أن يكون منتجًا مختلفًا.');
     const data = {title: f.title.value.trim(), note: f.note.value.trim() || null, status: f.status.value, items};
     const r = await run(form, () => call('invest_admin_basket_save', {p_id: open.id, p_revision: b?.revision ?? 0, p_data: data}), false);
     if (!r) return;
-    if (r.error) { if (r.error.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّرت السلة على الخادم منذ فتحتها. حُدّثت القائمة: افتحها من جديد.'); return loadList('baskets'); } return showError(form, r.error.message); }
+    if (r.error) { if (r.error.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّرت السلة على الخادم منذ فتحتها. حُدّثت القائمة: يلزم فتحها من جديد.', {kind: 'info'}); return loadList('baskets'); } return showError(form, r.error.message); }
     return finish('حُفظت السلة على الخادم.', 'baskets', open.id);
   }
 
@@ -510,14 +511,14 @@ export function investController(ctx) {
   function openSale(id) { const row = s().sales.rows.find(x => x.order_item_id === id); if (!row) return; open = {kind: 'sale', row}; ctx.openSheet(sheets.saleSheet(row, {staff: state.data.staff || []})); }
   async function saveAttribution(form) {
     const x = open?.row, f = form.elements, attribution = f.attribution.value, text = f.note.value.trim(); if (!x) return;
-    if (!attribution) return showError(form, 'اختر لمن يُنسب هذا البيع.');
-    if (attribution === 'seller' && !f.seller.value && !x.seller_name) return showError(form, 'اختر صاحبة البيع.');
-    if (!text) return showError(form, 'اكتب سبب التصحيح.');
+    if (!attribution) return showError(form, 'يلزم تحديد من يُنسب إليه هذا البيع.');
+    if (attribution === 'seller' && !f.seller.value && !x.seller_name) return showError(form, 'يلزم اختيار صاحبة البيع.');
+    if (!text) return showError(form, 'يلزم كتابة سبب التصحيح.');
     const payload = {p_item: x.order_item_id, p_attribution: attribution, p_seller: attribution === 'seller' ? f.seller.value || null : null, p_note: text};
     const key = 'attribution:' + x.order_item_id, r = answered(key, await run(form, () => call('invest_admin_sale_attribution', {...payload, p_request: intent(key, payload)})));
     if (!r) return;
     // The row came from the list: when the server says it moved on, the list is read again and the sheet closes on it.
-    if (r.error?.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّر هذا البند على الخادم منذ فتحته. حُدّثت القائمة: افتحه من جديد ثم قرّر.'); return loadList('sales'); }
+    if (r.error?.stale) { ctx.setDirty(false); await ctx.closeSheet(); ctx.notify('تغيّر هذا البند على الخادم منذ فتحته. حُدّثت القائمة: يلزم فتحه من جديد ثم اتخاذ القرار.', {kind: 'info'}); return loadList('sales'); }
     if (r.error) return showError(form, r.error.message);
     return finish('حُفظ إصدار جديد لنسبة البيع.', 'sales', x.order_item_id);
   }
@@ -558,6 +559,7 @@ export function investController(ctx) {
         return openTab(tab, status ? {status} : null);
       }
       case 'inv-filter': { const [key, name, v = ''] = value.split(':'); st[key].filters[name] = v; st[key].offset = 0; return loadList(key); }
+      case 'inv-clear': { const l = st[value]; if (!l?.filters) return; l.filters = {...blankInvest()[value].filters}; l.offset = 0; return loadList(value); }
       case 'inv-page': { const [key, way] = value.split(':'), l = st[key]; l.offset = Math.max(0, l.offset + (way === 'next' ? 50 : -50)); return loadList(key); }
       case 'inv-wallet-view': st.walletView = value === 'transfers' ? 'transfers' : 'wallets'; paint(); return loadList(st.walletView);
       case 'inv-statement': return openStatement(value);
@@ -630,5 +632,6 @@ export function investController(ctx) {
   const terms = investTermsController({sheet, call, verifyAccess: ctx.verifyAccess, isBusy: ctx.isBusy, setBusy: ctx.setBusy,
     settings: () => s().settings || s().overview?.settings || null, warehouses: () => (state.data.warehouses || []).map(w => ({id: w.id, name: w.name})),
     saved: () => { if (state.route === 'investments') { void loadOverview(); if (s().coverage.loaded) void loadList('coverage'); } }});
-  return {load, click, filter, submit, setting, qrUpload, sheetInput, painted, reset, terms};
+  // Changed settings wait in the page: another section keeps them, only closing the page loses them.
+  return {load, click, filter, submit, setting, qrUpload, sheetInput, painted, reset, terms, draft: () => Object.keys(s().draft).length > 0};
 }

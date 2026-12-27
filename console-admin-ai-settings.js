@@ -1,14 +1,13 @@
-import { escapeHTML as E, number } from './console-model.js';
+import { escapeHTML as E, number, monthName, counted } from './console-model.js';
 import { icon } from './console-views.js';
+import { working } from './console-feedback.js';
 
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 8 });
-const monthFormat = new Intl.DateTimeFormat('ar-SY', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const count = value => E(number(value));
-const amount = value => value == null ? '—' : `<bdi dir="ltr">${usd.format(value)}</bdi>`;
+// The price of one call is a small part of a cent: eight places, as the provider bills it.
+const amount = value => value == null ? '—' : `<bdi class="nc-amount" dir="rtl">${number(value, { max: 8 })} دولار</bdi>`;
 const modelPrice = model => model ? `لكل مليون توكن · إدخال ${amount(model.input_rate)} · إدخال مخزّن ${amount(model.cached_rate)} · إخراج ${amount(model.output_rate)}` : '';
 
 function usageView(data) {
-  const month = new Date(data.month + 'T00:00:00Z');
   const metrics = [
     ['التكلفة التقديرية', amount(data.estimated_usd)],
     ['استدعاءات الموديل', count(data.attempts)],
@@ -17,17 +16,17 @@ function usageView(data) {
     ...(Number.isInteger(data.web_searches) ? [['عمليات البحث بالويب', count(data.web_searches)]] : []),
   ];
   return `<div class="ai-usage-period">
-    <span>${E(Number.isNaN(+month) ? '' : monthFormat.format(month))}</span>
-    <span>${count(data.attempts)} من ${count(data.limit)} استدعاء</span>
+    <span>${data.month ? monthName(data.month) : ''}</span>
+    <span>${count(data.attempts)} من ${counted(data.limit, 'استدعاء', '', { after: true })}</span>
   </div>
   <progress aria-label="استخدام الحصة الشهرية" value="${Number(data.attempts)}" max="${Number(data.limit)}"></progress>
   <dl class="ai-usage-metrics">${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
   ${data.attempts ? `<p class="ai-usage-note">
     توكنات الإدخال المخزّنة ${count(data.cached_tokens)}${data.failed ? ` · استدعاءات لم تكتمل ${count(data.failed)}` : ''}
     ${data.measured < data.attempts ? ` · استدعاءات بانتظار بيانات التكلفة أو تعذّر قياسها ${count(data.attempts - data.measured)}` : ''}
-  </p>` : '<p class="ai-usage-note">ما في استدعاءات مسجّلة بهالفترة.</p>'}
+  </p>` : '<p class="ai-usage-note">لا استدعاءات مسجّلة في هذه الفترة.</p>'}
   ${data.by_model.length ? `<ul class="ai-usage-models" aria-label="الاستهلاك حسب الموديل">${data.by_model.map(row =>
-    `<li><div><b dir="ltr">${E(row.label)}</b><span>${count(row.attempts)} استدعاء · ${count(row.input_tokens + row.output_tokens)} توكن${row.web_searches ? ` · ${count(row.web_searches)} بحث` : ''}</span></div>
+    `<li><div><b dir="ltr">${E(row.label)}</b><span>${counted(row.attempts, 'استدعاء')} · ${counted(row.input_tokens + row.output_tokens, 'توكن')}${row.web_searches ? ` · ${counted(row.web_searches, 'بحث')}` : ''}</span></div>
       <strong>${amount(row.estimated_usd)}</strong></li>`).join('')}</ul>` : ''}
   <p class="ai-usage-note">التقدير حسب توكنات الوكيل ورسوم البحث المرصودة. الفترة حسب UTC.</p>`;
 }
@@ -69,8 +68,9 @@ export function createAdminAiSettings({ view, request, allowed, back }) {
   async function load({ model, period = previous, restoreFocus = '' } = {}) {
     if (active || !allowed()) return;
     const controller = active = new AbortController();
-    status.textContent = model ? 'عم ينحفظ اختيارك…' : 'عم نقرأ إعدادات الوكيل…';
+    status.textContent = model ? 'جارٍ حفظ الاختيار…' : 'جارٍ قراءة إعدادات الوكيل…';
     content.setAttribute('aria-busy', 'true');
+    const free = working(model && content.querySelector('button[type="submit"]'));
     const controls = [...content.querySelectorAll('button, select')].filter(el => !el.disabled);
     controls.forEach(el => { el.disabled = true; });
     try {
@@ -86,7 +86,7 @@ export function createAdminAiSettings({ view, request, allowed, back }) {
     } catch (error) {
       if (active !== controller || !allowed()) return;
       status.textContent = error?.code === 'invalid_model' ? 'الموديل المختار غير متاح.' :
-        model ? 'تعذّر حفظ الموديل. جرّب مرة تانية.' : 'تعذّرت قراءة الاستهلاك. جرّب مرة تانية.';
+        model ? 'تعذّر حفظ الموديل. يمكن إعادة المحاولة.' : 'تعذّرت قراءة الاستهلاك. يمكن إعادة المحاولة.';
       if (!data) content.innerHTML = `<button type="button" class="button secondary" data-ai-settings="refresh">${icon('arrows-clockwise')}إعادة المحاولة</button>`;
       else view.querySelector('#ai-usage-month').value = previous ? 'previous' : 'current';
       status.focus({ preventScroll: true });
@@ -96,6 +96,7 @@ export function createAdminAiSettings({ view, request, allowed, back }) {
         controls.forEach(el => { el.disabled = false; });
         content.removeAttribute('aria-busy');
       }
+      free();
     }
   }
 

@@ -1,12 +1,13 @@
-import { escapeHTML as E, number as N } from './console-model.js';
+import { escapeHTML as E, number as N, dayKey, longDate, change } from './console-model.js';
 import {dropZone} from './console-ui.js';
 import { button, badge } from './console-views.js';
 import { sheetHead } from './console-forms.js';
 import { invoiceStates, invoiceOrigin, invoiceSource } from './console-stock.js';
+import { arabicError, arabicFailure, rawText } from './console-errors.js';
+import { tellForm, working } from './console-feedback.js';
 
 const bucket = 'inventory-invoices';
 const docTypes = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
-const localDate = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const count = value => value==null?'—':N(value);
 
 export function editStockInvoice({sheet, show, client, backend, verify, dirty, lock, onSaved, warehouses, captains, owner, warehouse, corrects}) {
@@ -15,21 +16,21 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
   const imported = new Map();
   let searchTimer, searchVersion=0, uploadedFile, saving=false;
   const correcting = Boolean(corrects);
-  show(sheetHead(correcting?'تصحيح فاتورة '+corrects.reference:'إضافة فاتورة منتجات',
-    correcting?'أدخل فرق الكمية، واكتب سبب التصحيح.':'أدخل بيانات الاستلام والبنود، ثم راجع أثرها قبل الاعتماد.')+
+  show(sheetHead(correcting?'تصحيح فاتورة '+corrects.reference:'فاتورة منتجات جديدة',
+    correcting?'يلزم إدخال فرق الكمية، وكتابة سبب التصحيح.':'يلزم إدخال بيانات الاستلام والبنود، ثم مراجعة أثرها قبل الاعتماد.')+
     `<form id="inventory-invoice-form"><div class="sheet-body">
       <div class="form-grid">
         <label class="field"><span>المستودع</span><select name="warehouse" required ${correcting?'disabled':''}>
-          <option value="">اختر المستودع</option>${warehouses.map(w=>`<option value="${E(w.id)}"${w.id===warehouse?' selected':''}>${E(w.name)}</option>`).join('')}</select></label>
+          <option value="">اختيار المستودع</option>${warehouses.map(w=>`<option value="${E(w.id)}"${w.id===warehouse?' selected':''}>${E(w.name)}</option>`).join('')}</select></label>
         <div class="invoice-captain"><span>الكابتن</span><strong data-invoice-captain>—</strong></div>
         <label class="field"><span>مرجع الفاتورة</span><input name="reference" maxlength="60" required placeholder="رقم الفاتورة أو مستند الاستلام"></label>
         <label class="field"><span>مصدر البضاعة</span><input name="source" maxlength="100" value="${correcting?'تصحيح فاتورة':''}" required placeholder="المورد أو مصدر الإدخال"></label>
-        <label class="field"><span>تاريخ الاستلام</span><input name="received_on" type="date" value="${localDate()}" max="${localDate()}" required></label>
-        <div class="field"><span>مرفق اختياري</span>${dropZone({name:'attachment',label:'مرفق اختياري',accept:'application/pdf,image/jpeg,image/png,image/webp',title:'اسحب صورة الفاتورة أو ملف PDF',hint:'PDF أو JPG أو PNG أو WebP',compact:true,icon:'file-text'})}</div>
+        <label class="field"><span>تاريخ الاستلام</span><input name="received_on" type="date" value="${dayKey()}" max="${dayKey()}" required></label>
+        <div class="field"><span>مرفق اختياري</span>${dropZone({name:'attachment',label:'مرفق اختياري',accept:'application/pdf,image/jpeg,image/png,image/webp',title:'سحب صورة الفاتورة أو ملف PDF',hint:'PDF أو JPG أو PNG أو WebP',compact:true,icon:'file-text'})}</div>
         <label class="field full"><span>${correcting?'سبب التصحيح':'الملاحظة'}</span><textarea name="note" maxlength="500" ${correcting?'required':''}></textarea></label>
       </div>
       <h3>بنود الفاتورة</h3><div class="invoice-lines" data-invoice-lines></div>
-      <label class="field"><span>إضافة منتج</span><input type="search" name="productSearch" placeholder="اكتب حرفين على الأقل من الاسم أو الرمز" maxlength="120"></label>
+      <label class="field"><span>إضافة منتج</span><input type="search" name="productSearch" placeholder="حرفان على الأقل من الاسم أو الرمز" maxlength="120"></label>
       <div data-invoice-products class="invoice-products" aria-live="polite"></div>
       <p class="form-error" data-invoice-error role="alert"></p>
     </div><footer class="sheet-footer">${button('رجوع','close')}<button type="submit" class="button primary">مراجعة الفاتورة</button></footer></form>`);
@@ -48,7 +49,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       <input type="number" inputmode="numeric" aria-label="كمية ${E(item.name)}" min="${correcting?-2147483647:1}"
         max="2147483647" step="1" value="${E(item.qty)}" required></label>
       <button class="button plain" type="button" data-line-remove="${E(item.id)}">إزالة</button></div>`).join('') :
-      '<p class="caption">ابحث عن أول منتج لإضافته.</p>';
+      '<p class="caption">يمكن البحث عن أول منتج لإضافته.</p>';
   }
 
   async function loadProducts(search, revision) {
@@ -62,7 +63,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       results.innerHTML = available.length ? available.map(row=>`<button class="invoice-product-option" type="button" data-add-product="${E(row.id)}">
         <span>${E(row.name)}</span><small dir="ltr">${E(row.code)}</small><b>إضافة</b></button>`).join('') : '<p class="caption">لا يوجد منتج مطابق ضمن البنود المتاحة.</p>';
     } catch (e) {
-      if (form.isConnected&&searchVersion===revision) results.textContent = e.message;
+      if (form.isConnected&&searchVersion===revision) results.textContent = arabicError(e);
     }
   }
   function searchProducts() {
@@ -112,13 +113,13 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
     const values=new FormData(form);
     const items=[...selected.values()].map(row=>({product_id:row.id,qty:Number(row.qty)}));
     if(!items.length||items.some(item=>!Number.isSafeInteger(item.qty)||item.qty===0||(!correcting&&item.qty<0))){
-      error.textContent='اختر المنتجات وأدخل كمية صحيحة لكل بند.';return;
+      tellForm(error,'يلزم اختيار المنتجات وإدخال كمية صحيحة لكل بند.');return;
     }
     const file=sourceFile.files?.[0];
     if(file&&(!docTypes.has(file.type)||!file.size||file.size>10485760||file.name.length>180)){
-      error.textContent='اختر مرفق PDF أو صورة بحجم لا يتجاوز 10 ميغابايت.';return;
+      tellForm(error,'يلزم اختيار مرفق PDF أو صورة بحجم لا يتجاوز 10 ميغابايت.');return;
     }
-    if(uploadedFile&&file!==uploadedFile){error.textContent='افتح فاتورة جديدة إذا أردت تغيير المرفق المرفوع.';return;}
+    if(uploadedFile&&file!==uploadedFile){tellForm(error,'يلزم فتح فاتورة جديدة لتغيير المرفق المرفوع.');return;}
     const payload={
       p_id:id,p_warehouse:form.elements.warehouse.value,p_reference:values.get('reference'),
       p_source:values.get('source'),p_received_on:values.get('received_on'),p_note:values.get('note'),
@@ -126,20 +127,20 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
     };
     saving=true;
     lock(true);
-    const submit=form.querySelector('[type="submit"]');submit.disabled=true;
+    const free=working(form.querySelector('[type="submit"]'),'جارٍ التسجيل…');
     try {
       if(!await verify()||!form.isConnected)return;
       if(file&&!uploadedFile){
         const upload=await client.storage.from(bucket).upload(owner+'/'+id+'/document',file,{contentType:file.type,upsert:false});
-        if(upload.error&&!/already exists|duplicate/i.test(upload.error.message))throw Error(upload.error.message);
+        if(upload.error&&!/already exists|duplicate/i.test(rawText(upload.error)))throw arabicFailure(upload.error,'تعذّر رفع المستند. يمكن إعادة المحاولة.');
         uploadedFile=file;
       }
       if(!form.isConnected)return;
       await backend.rpc('inventory_submit_invoice',payload);
       if(form.isConnected){dirty(false);await onSaved(id);}
     } catch (e) {
-      if(form.isConnected)error.textContent=e.message||'تعذر تسجيل الفاتورة.';
-    } finally {saving=false;lock(false);submit.disabled=false;}
+      if(form.isConnected)tellForm(error,arabicError(e,'تعذّر تسجيل الفاتورة.'));
+    } finally {saving=false;lock(false);free();}
   });
 }
 
@@ -151,16 +152,16 @@ export function invoiceDetails(invoice) {
   const invoiceSubtitle = invoice.invoice_no?invoice.warehouse_name+' · المرجع '+invoice.reference:invoice.warehouse_name;
   return sheetHead(invoiceHeading,invoiceSubtitle)+`<div class="sheet-body">
     <div class="invoice-detail-head" data-invoice-open="${E(invoice.id)}">${badge(...invoiceStates[invoice.status])}
-      ${invoiceOrigin(invoice)}<span>${E([invoiceSource(invoice),invoice.submitter_name].filter(Boolean).join(' · '))}</span><b dir="ltr">${E(invoice.received_on)}</b></div>
+      ${invoiceOrigin(invoice)}<span>${E([invoiceSource(invoice),invoice.submitter_name].filter(Boolean).join(' · '))}</span><b>${longDate(invoice.received_on)}</b></div>
     ${invoice.corrects_reference?`<p>تصحيح الفاتورة ${E(invoice.corrects_reference)}</p>`:''}
     ${invoice.note?`<p class="invoice-memo">${E(invoice.note)}</p>`:''}
     ${invoice.decision_note?`<p class="invoice-memo">سبب الرفض: ${E(invoice.decision_note)}</p>`:''}
     ${invoice.attachment_path?`<button class="button secondary" type="button" data-invoice-download>تنزيل ${E(invoice.attachment_name)}</button>`:''}
     <div class="table-scroll stock-data"><table><thead><tr><th>المنتج</th><th>فرق الكمية</th><th>قبل</th><th>${pending?'بعد الاعتماد':'بعد'}</th>${pending?'<th>المحجوز</th>':''}</tr></thead>
-    <tbody>${invoice.items.map(item=>`<tr><td>${E(item.name)}</td><td><b dir="ltr">${item.qty>0?'+':''}${N(item.qty)}</b></td>
+    <tbody>${invoice.items.map(item=>`<tr><td>${E(item.name)}</td><td><b>${change(item.qty)}</b></td>
       <td>${count(item.qty_before)}</td><td>${count(item.qty_after)}</td>${pending?`<td>${count(item.reserved)}</td>`:''}</tr>`).join('')}</tbody></table></div>
-    ${pending?`<p class="caption">${warning?'يوجد بند لا يمكن اعتماده بالكميات المعروضة. راجع المحجوز والموجود.':'راجعت الأرقام؟ الاعتماد يضيف الحركة إلى المخزون.'}</p>
-    <details class="invoice-reject"><summary>رفض الفاتورة</summary><form data-invoice-reject>
+    ${pending?`<p class="caption">${warning?'يوجد بند لا يمكن اعتماده بالكميات المعروضة. يلزم مراجعة المحجوز والموجود.':'راجعت الأرقام؟ الاعتماد يضيف الحركة إلى المخزون.'}</p>
+    <details class="invoice-reject"><summary>رفض الفاتورة</summary><form data-invoice-reject data-unsaved>
       <label class="field"><span>سبب الرفض</span><textarea name="reason" maxlength="500" required></textarea></label>
       <button type="submit" class="button danger">تأكيد الرفض</button></form></details>`:''}
     <p class="form-error" data-invoice-error role="alert"></p>
@@ -173,9 +174,10 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
   sheet.innerHTML=invoiceDetails(invoice);
   const error=sheet.querySelector('[data-invoice-error]');
   let deciding=false;
-  async function decide(approve,reason=''){
+  async function decide(approve,reason='',control=null){
     if(deciding)return;
     deciding=true;
+    const free=working(control,approve?'جارٍ الاعتماد…':'جارٍ الرفض…');
     lock(true);
     error.textContent='';
     try {
@@ -184,13 +186,13 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
         p_expected:approve?Object.fromEntries(invoice.items.map(item=>[item.product_id,item.qty_before])):null});
       if(error.isConnected)await onDecision(invoice.id,approve);
     } catch(e) {
-      if(error.isConnected)error.textContent=e.message||'تعذر حفظ القرار.';
-    } finally {deciding=false;lock(false);}
+      if(error.isConnected)error.textContent=arabicError(e,'تعذّر حفظ القرار.');
+    } finally {deciding=false;lock(false);free();}
   }
   const reject=sheet.querySelector('[data-invoice-reject]');
-  if(reject)reject.onsubmit=e=>{e.preventDefault();void decide(false,new FormData(reject).get('reason'));};
+  if(reject)reject.onsubmit=e=>{e.preventDefault();void decide(false,new FormData(reject).get('reason'),reject.querySelector('[type=submit]'));};
   const approve=sheet.querySelector('[data-invoice-approve]');
-  if(approve)approve.onclick=()=>void decide(true);
+  if(approve)approve.onclick=()=>void decide(true,'',approve);
   const refresh=sheet.querySelector('[data-invoice-refresh]');
   if(refresh)refresh.onclick=()=>{if(!deciding)void onRefresh(invoice.id);};
   const download=sheet.querySelector('[data-invoice-download]');
@@ -198,12 +200,12 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
     download.disabled=true;
     try {
       const {data,error:failure}=await client.storage.from(bucket).download(invoice.attachment_path);
-      if(failure||!data)throw Error(failure?.message||'تعذر تنزيل المستند');
+      if(failure||!data)throw arabicFailure(failure,'تعذّر تنزيل المستند. يمكن إعادة المحاولة.');
       if(!download.isConnected)return;
       const url=URL.createObjectURL(data),link=document.createElement('a');
       link.href=url;link.download=invoice.attachment_name;link.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-    } catch(e) {if(error.isConnected)error.textContent=e.message;}
+    } catch(e) {if(error.isConnected)error.textContent=arabicError(e);}
     finally {download.disabled=false;}
   };
   sheet.querySelector('button')?.focus({preventScroll:true});

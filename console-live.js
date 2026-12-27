@@ -5,42 +5,25 @@
 //
 // What the staff member is reading never moves: a row that changed is updated where it stands, new rows are counted on a
 // button and come in when it is pressed, and a row that left the view stays, dimmed, until then.
+import {counted} from './console-format.js';
 
 /* ---------- words ---------- */
-// One, two, three to ten, eleven to ninety-nine, whole hundreds: a noun with its adjective or its verb. One new order
-// is said with its verb, since «طلب جديد» alone is the name of the button that creates an order.
-const he=(one,two,few,many=one,came='وصل')=>({
- new:[`${came} ${one} جديد`,`${came} ${two} جديدان`,`${few} جديدة`,`${many} جديدًا`,`${one} جديد`],
- entered:[`${one} دخل`,`${two} دخلا`,`${few} دخلت`,`${many} دخل`,`${one} دخل`],
- left:[`${one} خرج`,`${two} خرجا`,`${few} خرجت`,`${many} خرج`,`${one} خرج`]});
-const she=(one,two,few,came='وصلت')=>({
- new:[`${came} ${one} جديدة`,`${came} ${two} جديدتان`,`${few} جديدة`,`${one} جديدة`,`${one} جديدة`],
- entered:[`${one} دخلت`,`${two} دخلتا`,`${few} دخلت`,`${one} دخلت`,`${one} دخلت`],
- left:[`${one} خرجت`,`${two} خرجتا`,`${few} خرجت`,`${one} خرجت`,`${one} خرجت`]});
-const order=he('طلب','طلبان','طلبات','طلبًا');
+// The noun of each list, and how a new one is said to come: one or two new orders are said with their verb, since «طلب
+// جديد» alone is the name of the button that creates an order.
 const WORDS={
- orders:order,'captain-requests':order,home:order,
- followups:she('متابعة','متابعتان','متابعات'),
- decisions:he('طلب قرار','طلبا قرار','طلبات قرار'),
- invoices:she('فاتورة','فاتورتان','فواتير'),
- transfers:she('مناقلة','مناقلتان','مناقلات'),
- stock:he('منتج','منتجان','منتجات','منتجًا','أُضيف'),
- movements:she('حركة','حركتان','حركات','سُجّلت'),
- warehouses:he('مستودع','مستودعان','مستودعات','مستودعًا','أُضيف')};
+ orders:['طلب','وصل'],'captain-requests':['طلب','وصل'],home:['طلب','وصل'],
+ followups:['متابعة','وصلت'],decisions:['طلب','وصل','قرار'],invoices:['فاتورة','وصلت'],transfers:['مناقلة','وصلت'],
+ stock:['منتج','أُضيف'],movements:['حركة','سُجّلت'],warehouses:['مستودع','أُضيف']};
+// A verb after its subject: «طلب دخل», «طلبان دخلا», «5 طلبات دخلت», «11 طلبًا دخل»; «مناقلة دخلت».
+const verb=(n,stem,feminine)=>{const rest=n%100;return stem+(feminine?n===2?'تا':'ت':n===2?'ا':rest>=3&&rest<=10?'ت':'');};
 export function liveLabel(section,kind,n){
- const forms=WORDS[section][kind],rest=n%100;
- const said=n===1?forms[0]:n===2?forms[1]:n+' '+forms[rest>=3&&rest<=10?2:rest>=11?3:4];
- return kind==='new'?said:said+(kind==='left'?' من':'')+' القائمة';
+ const [noun,came,of='']=WORDS[section];
+ if(kind==='new')return (n<3?came+' ':'')+counted(n,noun,'جديد',{of,bare:true});
+ return `${counted(n,noun,'',{of,bare:true})} ${verb(n,kind==='left'?'خرج':'دخل',/ة$/.test(noun))}${kind==='left'?' من':''} القائمة`;
 }
 
 // What waits for the administration on the home page; one is named.
-const NEED=he('بند','بندان','بنود','بندًا');
-export function needLabel(n,name){
- const rest=n%100;
- if(n===1)return 'بند جديد يحتاج تدخلك: '+name;
- if(n===2)return 'بندان جديدان يحتاجان تدخلك';
- return n+' '+(rest>=3&&rest<=10?NEED.new[2]+' تحتاج':(rest>=11?NEED.new[3]:NEED.new[4])+' يحتاج')+' تدخلك';
-}
+export const needLabel=(n,name)=>`${counted(n,'بند','جديد',{bare:true})} ${n%100>=3&&n%100<=10?'تحتاج':n===2?'يحتاجان':'يحتاج'} تدخلك${n===1?': '+name:''}`;
 
 /* ---------- one quiet read against the rows on screen ---------- */
 // shown and fresh are the same page of the same list, before and now; heard, the ids named by signals since the page was

@@ -63,7 +63,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_user_directory')return answer({role:'marketer',total:2,offset:0,limit:10,rows:[{id:uuid(30),name:'ميرا',phone:'0900000201',status:'approved',team:'فريق الشام',team_code:'SHAM2026'},{id:MEM2,name:'رنا',phone:'0900000202',status:'approved',team:'فريق حلب',team_code:'HALAB2026',supervisor:'ريم'}],counts:{}});
   if(name==='admin_order_change_marketer'){Object.assign(orders[0],{marketer:'رنا',member_id:MEM2});Object.assign(details,{marketer:'رنا',member_id:MEM2});return answer(null);}
   if(name==='cancel_order'){const o=orders.find(x=>x.id===args.p_order);o.status='cancelled';o.cancelled_by='admin';if(o.id==='o1')Object.assign(details,{status:'cancelled',cancelled_by:'admin'});return answer(null);}
-  if(name==='admin_order_export')return answer({total:3,truncated:false,orders:orders.map(o=>({...o,warehouse:'مستودع المزة'})),items:[{order_no:101,product:'زيت',qty:3,unit_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_profit:5,cost:20,manager_share:1,deputy_share:0}]});
+  if(name==='admin_order_export')return answer({total:3,truncated:false,orders:orders.map((o,i)=>({...o,warehouse:'مستودع المزة',...window.appointments?{postponed:window.appointments[i]??null}:{}})),items:[{order_no:101,product:'زيت',qty:3,unit_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_profit:5,cost:20,manager_share:1,deputy_share:0}]});
   if(name==='commerce_admin_quote_direct_order')return answer({revision:'rev-direct',items:args.p_items});
   if(name==='commerce_admin_quote_order')return answer({revision:'rev-member',items:args.p_items});
   if(name==='commerce_admin_submit_direct_order'||name==='commerce_admin_submit_order')return answer(uuid(777));
@@ -97,7 +97,7 @@ window.supabase={createClient:()=>({
   await rows.filter({hasText:'#101'}).waitFor();
   const r1=rows.filter({hasText:'#101'});
   for(const text of ['عادل','0933111111','زيت','× 3','+2','سامي','0944000001','#7','ميرا'])assert.ok((await r1.textContent()).includes(text),text);
-  assert.match(await r1.locator('.products-cell').getAttribute('title'),/زيت × 3، ورد × 2، صابون × 1 · 6 قطعة/,'every product and the piece count on hover, without widening the row');
+  assert.match(await r1.locator('.products-cell').getAttribute('title'),/زيت × 3، ورد × 2، صابون × 1 · 6 قطع/,'every product and the piece count on hover, without widening the row');
   assert.equal(await r1.locator('.status-pill.s-assigned').count(),1);
   assert.equal(await r1.locator('.note-pill.admin').count(),1);assert.equal(await r1.locator('.note-pill.captain').count(),1);
   assert.equal(await r1.locator('.note-pill b').count(),0,'notes are text, never markup');
@@ -151,13 +151,13 @@ window.supabase={createClient:()=>({
   assert.equal((await lastFilters()).team,'SHAM2026','the filters are remembered on this browser');
   await page.locator('.filter-chip',{hasText:'الكابتن'}).getByRole('button').click();
   await page.waitForFunction(()=>!window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.captain);
-  await page.getByRole('button',{name:'مسح كل الفلاتر'}).first().click();
+  await page.getByRole('button',{name:'مسح الفلاتر'}).first().click();
   await page.waitForFunction(()=>Object.keys(window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters).length===0);
   assert.equal(await page.locator('.filter-chip').count(),0);
   await openPopover('views');
   await page.locator('[data-action="order-view"][data-value="stale"]').click();
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.stale===true);
-  await page.getByRole('button',{name:'مسح كل الفلاتر'}).first().click();
+  await page.getByRole('button',{name:'مسح الفلاتر'}).first().click();
   await rows.filter({hasText:'#103'}).waitFor();
 
   // Column choices are captured with each quick view, even after reset and reload.
@@ -189,6 +189,8 @@ window.supabase={createClient:()=>({
 
   // 3) The full order: customer, execution, team, lines with prices and shares, breakdown, notes and log.
   await r1.locator('[data-action="order"]').first().click();
+  // The profits and the shares are folded at the end until she opens them, and stay open for her in every order after it.
+  await sheet.locator('.order-shares > summary').click();
   await sheet.getByText('صافي الشركة من المنتجات').waitFor();
   const view=await sheet.textContent();
   for(const text of ['فتح الخريطة','مستودع المزة','سلمى · 0911000001','هدى','#7 · فريق الشام','حصة المشرفة','ربح المسوّقة','حصة المديرة','admin@example.test','ملاحظة الكابتن',
@@ -240,7 +242,7 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'إلغاء الطلب'}).click();
   // A cancellation always says why (owner, 2 December 2026): an empty reason stays in the dialog.
   await page.locator('#confirm [data-action="confirm-yes"]').click();
-  assert.equal(await page.locator('#prompt-error').textContent(),'اكتب الملاحظة أولاً.');
+  assert.equal(await page.locator('#prompt-error').textContent(),'يلزم كتابة الملاحظة أولًا.');
   await page.locator('#prompt-note').fill('الزبون ألغى هاتفياً');
   await page.locator('#confirm [data-action="confirm-yes"]').click();
   await sheet.locator('.detail-status .flag.admin-cancel').waitFor();
@@ -265,6 +267,16 @@ window.supabase={createClient:()=>({
   assert.ok(String(sheet1.getRow(2).values.join('|')).includes('زيت × 3، ورد × 2، صابون × 1'));
   assert.equal(book.getWorksheet('البنود').getCell(2,2).value,'زيت');
   assert.ok(book.getWorksheet('الفلاتر').getColumn(2).values.includes('ملغى'),'the file says which filters produced it');
+  // The appointments of postponed orders are two columns more at the end, once the server sends them.
+  const heads=w=>w.getRow(1).values.slice(1);
+  assert.ok(!heads(sheet1).includes('موعد التأجيل'),'an older server');
+  await page.evaluate(()=>{window.appointments=[{id:'f1',deliver_from:'2026-12-28T11:00:00Z',deliver_to:'2026-12-28T14:00:00Z',remind_at:'2026-12-28T10:00:00Z',confirmed:false,reason:'no_answer',outcome:null,postpone_count:1,version:1}];});
+  await openPopover('more');
+  const [dated]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:/تصدير Excel/}).click()]);
+  const later=path.join(tmp,'appointments.xlsx');await dated.saveAs(later);
+  const next=new ExcelJS.Workbook();await next.xlsx.readFile(later);const sheet2=next.getWorksheet('الطلبات'),last=heads(sheet2).length;
+  assert.deepEqual(heads(sheet2),[...heads(sheet1),'موعد التأجيل','تأكيد الموعد']);
+  assert.deepEqual([2,3].map(row=>[last-1,last].map(at=>sheet2.getCell(row,at).value||'')),[['2026-12-28 14:00 – 17:00','مقترح'],['','']]);
   await openPopover('status');
   await page.locator('.order-facets [data-value="all"]').click();
   await page.keyboard.press('Escape');
@@ -287,9 +299,9 @@ window.supabase={createClient:()=>({
   const preview=await sheet.locator('.import-table').textContent();
   assert.ok(preview.includes('ورد × 2، زيت × 1'),'lines with the same reference form one order');
   assert.ok(preview.includes('المنطقة «المريخ» غير موجودة في دمشق'));
-  assert.ok((await sheet.textContent()).includes('3 طلب في الملف · 2 جاهز'));
-  await sheet.getByRole('button',{name:'استيراد 2 طلب'}).click();
-  await sheet.getByText('انتهى الاستيراد: 2 طلب').waitFor();
+  assert.ok((await sheet.textContent()).includes('3 طلبات في الملف · الجاهز 2'));
+  await sheet.getByRole('button',{name:'استيراد طلبين'}).click();
+  await sheet.getByText('انتهى الاستيراد: نجح 2، وتعذّر 0.').waitFor();
   const submits=await page.evaluate(()=>window.calls.filter(c=>/^commerce_admin_submit/.test(c[0])));
   assert.deepEqual(submits.map(c=>c[0]),['commerce_admin_submit_direct_order','commerce_admin_submit_order']);
   assert.deepEqual(submits[0][1].p_items,[{product_id:'00000000-0000-4000-8000-000000000010',qty:2},{product_id:'00000000-0000-4000-8000-000000000011',qty:1}]);
@@ -311,8 +323,8 @@ window.supabase={createClient:()=>({
   assert.equal(await sheet.locator('.import-table').count(),0);
   assert.equal(await drop('filled.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',(await fs.readFile(filled)).toString('base64'),Math.floor((await fs.stat(filled)).mtimeMs)),'over');
   await sheet.locator('.import-table').waitFor();
-  await sheet.getByRole('button',{name:'استيراد 2 طلب'}).click();
-  await sheet.getByText('انتهى الاستيراد: 2 طلب').waitFor();
+  await sheet.getByRole('button',{name:'استيراد طلبين'}).click();
+  await sheet.getByText('انتهى الاستيراد: نجح 2، وتعذّر 0.').waitFor();
   const again=await page.evaluate(()=>window.calls.filter(c=>/^commerce_admin_submit/.test(c[0])).map(c=>c[1].p_request));
   assert.deepEqual(again.slice(2),again.slice(0,2),'importing the same file never creates the orders twice');
   // 10) Density: at least 12 orders on a 1366×768 laptop screen without scrolling.

@@ -55,23 +55,24 @@ window.supabase={createClient:()=>({
   // 1) The home page alerts the administration: negative balance (person, amount, reason) and withdrawals.
   await page.goto(origin+'/console#home');
   const home=page.locator('main');
-  await home.getByText('1 رصيد سالب').waitFor();
+  await home.getByText('رصيد سالب واحد').waitFor();
   const homeText=await home.textContent();
   assert.ok(homeText.includes('مرتجع طلب رقم 12')&&homeText.includes('-3'),'the alert names the amount and the reason');
-  assert.ok(homeText.includes('طلب سحب بانتظار قرار'));
+  assert.ok(homeText.includes('طلب قبض واحد بانتظار القرار'));
   assert.equal(await home.locator('b b').count(),0,'names are text, never markup');
 
   // 2) The balances page.
   await page.goto(origin+'/console#rewards');
   await page.getByRole('heading',{name:'أرصدة سالبة'}).waitFor();
   const pageText=await page.locator('main').textContent();
-  assert.ok(pageText.includes('السحب غير مفعّل')&&pageText.includes('15')&&pageText.includes('2 حساب له حركات'),'totals come from the server');
+  assert.ok(pageText.includes('القبض غير مفعّل')&&pageText.includes('15')&&pageText.includes('عدد الحسابات: 2'),'totals come from the server');
   assert.ok(pageText.includes('من سعر المنتج في لوحة التحكم قبل أي إضافات')&&pageText.includes('على الطلبات الجديدة فقط'),'the rate basis and its effect are explained');
 
   // 3) Rejecting a withdrawal needs a reason; the decision reaches the server once.
   await page.locator('[data-action="earn-wd"][data-value="w1:reject"]').click();
+  assert.match(await confirm.locator('[data-action="confirm-yes"]').getAttribute('class'),/\bdanger\b/,'a refusal is final: red');
   await confirm.locator('[data-action="confirm-yes"]').click();
-  await confirm.locator('#prompt-error').getByText('اكتب الملاحظة').waitFor();
+  await confirm.locator('#prompt-error').getByText('يلزم كتابة الملاحظة').waitFor();
   await confirm.locator('#prompt-note').fill('بيانات ناقصة');
   await confirm.locator('[data-action="confirm-yes"]').click();
   await page.getByRole('heading',{name:'طلبات السحب'}).waitFor({state:'detached'});
@@ -102,7 +103,7 @@ window.supabase={createClient:()=>({
   await settings.locator('button[type=submit]').click();
   await settings.waitFor({state:'hidden'});
   assert.deepEqual(await last('earnings_save_settings'),{p_data:{personal_orders_enabled:false,enabled:true,min:5000,note:'يُصرف نقداً عبر المشرفة',manager_rate:2,deputy_rate:1,fee:5000}},'the withdrawal delivery fee is set from the console');
-  await page.locator('main').getByText('السحب مفعّل',{exact:true}).waitFor();
+  await page.locator('main').getByText('القبض مفعّل',{exact:true}).waitFor();
   // Personal purchases have their own switch; changing withdrawal rules never turns them on implicitly.
   await page.locator('main').getByText('الشراء من الرصيد غير مفعّل',{exact:true}).waitFor();
   await page.locator('[data-action="edit"][data-value="earn-settings"]').click();
@@ -130,7 +131,7 @@ window.supabase={createClient:()=>({
   await page.locator('[data-action="cat-tab"][data-value="offers"][aria-selected="true"]').waitFor();
   assert.ok((await page.evaluate(()=>window.calls.map(c=>c[0]))).includes('admin_offers'),'the offers list is read');
   await page.goto(origin+'/console#rewards');
-  await page.locator('main').getByText('قواعد السحب والحصص').waitFor();
+  await page.locator('main').getByText('قواعد القبض والحصص').waitFor();
 
   // 6) A person's statement lists each movement with its reason, as text.
   await page.locator('[data-action="earn-statement"][data-value="u1"]').first().click();

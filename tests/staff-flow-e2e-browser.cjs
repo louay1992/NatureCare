@@ -166,7 +166,7 @@ window.supabase={createClient:()=>({
   await openCreate();
   await sheet.locator('#editor [name=role]').selectOption('supervisor');
   assert.match(await sheet.locator('#editor').textContent(),/حدّد حدود ربح المشرفة في قواعد النظام قبل إنشاء الحساب/,'the form tells the administrator to set the limits first');
-  await sheet.getByRole('button',{name:'إلغاء'}).first().click();
+  await sheet.getByRole('button',{name:'رجوع'}).first().click();
   await page.locator('#confirm [data-action="confirm-yes"]').click();
   await sheet.locator('#editor').waitFor({state:'hidden'});
 
@@ -237,7 +237,7 @@ window.supabase={createClient:()=>({
   // 6b) Mistakes are explained, never leave a half-made account, and the same form can be corrected and sent again.
   const users=async()=>Number((await sql('select count(*)::int c from auth.users'))[0].c);
   const formError=async()=>{await page.waitForFunction(()=>document.querySelector('#form-error')?.textContent.trim());return sheet.locator('#form-error').textContent();};
-  const leave=async()=>{await sheet.getByRole('button',{name:'إلغاء'}).first().click();await page.locator('#confirm [data-action="confirm-yes"]').click();await sheet.locator('#editor').waitFor({state:'hidden'});};
+  const leave=async()=>{await sheet.getByRole('button',{name:'رجوع'}).first().click();await page.locator('#confirm [data-action="confirm-yes"]').click();await sheet.locator('#editor').waitFor({state:'hidden'});};
   const baseline=await users();
   // a phone number that already belongs to an account
   await openCreate();form=sheet.locator('#editor');
@@ -279,7 +279,7 @@ window.supabase={createClient:()=>({
   assert.equal((await sql("select m.status from marketer_memberships m join auth.users u on u.id=m.auth_user_id where u.email='0911000005@sales.naturecare.local'"))[0].status,'pending');
 
   // 6d) The pages show what was created.
-  const tabText=async(tab,name)=>{await page.getByRole('tab',{name:tab}).click();await page.locator('#page tbody tr',{hasText:name}).first().waitFor();return page.locator('main').innerText();};
+  const tabText=async(tab,name)=>{await page.getByRole('tab',{name:tab}).click();await page.locator('#page tbody tr,#page [data-user-row]',{hasText:name}).first().waitFor();return page.locator('main').innerText();};
   let staffText=await tabText(/المسوّقات/,'مسوّقة الاختبار');
   for(const name of ['مسوّقة الاختبار','مسوّقة بلا فريق','TEAM2026','SECOND2026'])assert.ok(staffText.includes(name),'the marketers list shows '+name);
   staffText=await tabText(/المشرفات/,'مشرفة الفريق');
@@ -306,7 +306,7 @@ window.supabase={createClient:()=>({
   await row.waitFor();await row.locator('[data-action="user-details"]').first().click();
   await sheet.locator('[data-action="staff-recover"]').click();
   await page.locator('#confirm [data-action="confirm-yes"]').click();
-  await page.locator('#prompt-error').getByText('اكتب الملاحظة').waitFor();
+  await page.locator('#prompt-error').getByText('المطلوب سبب الاستعادة').waitFor();
   await page.locator('#prompt-note').fill('فقدت الهاتف، طلب عبر المشرفة');
   await page.locator('#confirm [data-action="confirm-yes"]').click();
   const shown=(await sheet.locator('.temp-password').innerText()).trim();
@@ -334,7 +334,7 @@ window.supabase={createClient:()=>({
   // Edit the manager from the mobile console. Only Auth and the network are simulated.
   await page.setViewportSize({width:360,height:800});
   await tabText(/مديرات المبيعات/,'مديرة مبيعات');
-  await page.locator('#page tbody tr',{hasText:'0911000001'}).first().locator('[data-action="user-details"]').first().click();
+  await page.locator('#page [data-user-row]',{hasText:'0911000001'}).first().locator('[data-action="user-details"]').click();
   await sheet.getByText('TEST1234',{exact:true}).waitFor();
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}}));
   await sheet.getByRole('button',{name:'نسخ الرمز'}).click();
@@ -349,7 +349,8 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'تغيير رقم الموبايل'}).click();
   await sheet.locator('[name=phone]').fill('+٩٦٣ ٩٣٣-٠٠٠١٢٣');
   await sheet.locator('[name=confirm]').fill('0933000124');
-  await submit();assert.match(await formError(),/غير متطابقين/);
+  // Said under the field that is wrong, no longer at the end of the form.
+  await submit();await sheet.locator('.field:has([name=confirm]) .field-error',{hasText:'غير متطابقين'}).waitFor();
   await sheet.locator('[name=confirm]').fill('0933000123');
   await submit();await sheet.getByText('0933000123',{exact:true}).first().waitFor();
   await sheet.getByText('تغيّر رقم الدخول بنجاح.').waitFor();

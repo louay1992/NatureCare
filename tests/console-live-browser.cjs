@@ -6,6 +6,13 @@ const rowNumbers=page=>page.locator('#page [data-row-order]:visible').evaluateAl
 // A section of Express rises 4 px while it opens: a place is measured once that is over.
 const settled=dialog=>dialog.evaluate(d=>Promise.allSettled(d.getAnimations({subtree:true}).filter(a=>a.animationName.startsWith('ex-')).map(a=>a.finished)));
 
+// Beside the list «تعديل الطلب» stands in the bar of the order; on a phone it is behind «إجراءات أخرى».
+const edit=async page=>{
+ const phone=page.viewportSize().width<=760;
+ if(phone)await page.locator('#sheet').getByRole('button',{name:'إجراءات أخرى'}).click();
+ await page.locator(phone?'#order-more':'#sheet').getByRole('button',{name:'تعديل الطلب'}).click();
+};
+
 // Each test has its own page and its own server, so four run at a time.
 describe('the live sections of the console',{concurrency:4},()=>{
 test('a new order waits behind a button and the list stays where it is until it is pressed',async t=>{
@@ -87,7 +94,7 @@ test('an order that changes while it is edited keeps every typed word and says s
  const page=await open(t,'orders'),sheet=page.locator('#sheet');
  await live(page).waitFor();
  await page.locator('#page tr[data-row-order]',{hasText:'#160'}).click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await edit(page);
  const phone=sheet.locator('[name=customer_phone]');
  await phone.fill('0911111111');
  await page.evaluate(()=>{server.order(160).status='in_delivery';signal('orders','order',uuid(160));});
@@ -108,7 +115,7 @@ test('the staff member\'s own save is not announced as someone else\'s change',a
  const page=await open(t,'orders',{setup:()=>{window.serverDelay=60;}}),sheet=page.locator('#sheet');
  await live(page).waitFor();
  await page.locator('#page tr[data-row-order]',{hasText:'#160'}).click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await edit(page);
  await sheet.locator('[name=note]').fill('اتصل قبل الوصول');
  await page.evaluate(()=>{window.notices=0;new MutationObserver(()=>{if(document.querySelector('.live-notice'))window.notices++;}).observe(document.body,{childList:true,subtree:true});});
  await sheet.locator('form [type=submit]').last().click();
@@ -279,8 +286,8 @@ for(const width of [320,390,768,1024,1440])test('nothing overflows at '+width+' 
  await page.getByRole('button',{name:'وصل طلب جديد'}).waitFor();
  const wide=()=>page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,...[...document.querySelectorAll('.topbar,.topbar .live-slot,.live-strip,.live-notice')].map(x=>x.scrollWidth-x.clientWidth)].filter(n=>n>1));
  assert.deepEqual(await wide(),[]);
- await page.locator('#page [data-row-order]:visible').first().click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await page.locator('#page [data-row-order]:visible').first().getByText('زبون 160',{exact:true}).click();
+ await edit(page);
  await page.evaluate(()=>{server.order(160).status='in_delivery';signal('orders','order',uuid(160));});
  await sheet.locator('.live-notice').evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));
  assert.deepEqual(await wide(),[]);
@@ -320,7 +327,7 @@ test('with the keyboard open the notice leaves the field being typed in and the 
   const page=await open(t,'orders',{size:{width,height}}),sheet=page.locator('#sheet');
   await live(page).waitFor();
   await page.locator('#page .order-card').first().click();
-  await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+  await edit(page);
   await sheet.locator('[name=customer_address]').focus();
   await page.setViewportSize({width,height:short});
   await page.waitForTimeout(500);
@@ -347,7 +354,7 @@ test('the field stays in view when the keyboard opens, or a notice comes, while 
   const page=await open(t,'orders',{size:{width,height:667}}),sheet=page.locator('#sheet');
   await live(page).waitFor();
   await page.locator('#page .order-card').first().click();
-  await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+  await edit(page);
   await page.setViewportSize({width,height});
   await page.waitForTimeout(500);
   if(what==='notice'){
@@ -409,7 +416,7 @@ test('the notice over an edited record and the Express button are readable in th
  const page=await open(t,'orders',{setup}),sheet=page.locator('#sheet');
  await live(page).waitFor();
  await page.locator('#page tr[data-row-order]',{hasText:'#160'}).click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
+ await edit(page);
  await sheet.locator('[name=customer_phone]').fill('0911111111');
  await page.evaluate(()=>{server.order(160).status='in_delivery';signal('orders','order',uuid(160));});
  await sheet.locator('.live-notice').getByText('الحالة الآن: قيد التوصيل').waitFor();
@@ -424,7 +431,7 @@ test('the notice over an edited record and the Express button are readable in th
  await dialog.locator('details',{hasText:'#220'}).evaluate(row=>row.scrollIntoView({block:'center'}));
  await other.evaluate(()=>{server.express.unshift({...server.express[0],id:uuid(110),order_no:110});signal('express','express',uuid(110));});
  await dialog.getByRole('button',{name:'وصل طلب جديد'}).waitFor();
- await other.waitForTimeout(300);
+ await dialog.locator('.live-new').evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));
  const read=await contrast(other,'.ex-dialog .live-new-text');
  assert.equal(read.length,1);assert.deepEqual(read.filter(x=>x[1]<4.5),[]);
 });
@@ -489,7 +496,7 @@ test('on a phone a change of the open record is said inside the sheet, the only 
  const page=await open(t,'orders',{size:PHONE}),sheet=page.locator('#sheet');
  await live(page).waitFor();
  await page.locator('#page .order-card').first().click();
- await sheet.getByRole('button',{name:'تعديل الطلب'}).waitFor();
+ await sheet.getByRole('button',{name:'إجراءات أخرى'}).waitFor();
  await page.evaluate(()=>{server.order(160).captain='نور';signal('orders','order',uuid(160));});
  await sheet.getByText('نور').first().waitFor();
  await page.waitForTimeout(300);
@@ -546,13 +553,15 @@ test('an open Express order that leaves the list stays and says so, and nothing 
 
 test('Express asks before it revokes a code, sets the reward policy or records a reward, and sends nothing when refused',async t=>{
  const page=await open(t,'coverage');
- await page.evaluate(()=>{Object.assign(server.express[0],{phase:'moving',response:{door:true}});});
+ await page.evaluate(()=>{Object.assign(server.express[0],{phase:'moving',response:{door:true}});
+  Object.assign(server.express[1],{phase:'regular',approval:'pending',required:true,messaging:false});
+  Object.assign(server.express[2],{phase:'completed',receipt:'different',reported:5300,reviewed:null});});
  await page.locator('[data-action="express-panel"]').first().click();
  const dialog=page.locator('.ex-dialog'),ask=page.locator('#confirm');
  const sent=action=>page.evaluate(action=>calls.filter(([name,args])=>/^express_/.test(name)&&args.p_action===action).map(([,args])=>args.p_data),action);
  /** Pressed three times: refused with the button, refused with Escape, then agreed to. */
  const asked=async(action,press,said)=>{
-  for(const refuse of [()=>ask.getByRole('button',{name:'إلغاء'}).click(),()=>page.keyboard.press('Escape')]){
+  for(const refuse of [()=>ask.getByRole('button',{name:'رجوع'}).click(),()=>page.keyboard.press('Escape')]){
    await press();
    await ask.locator('h2').waitFor();
    assert.deepEqual(await sent(action),[],action+' waits for the answer');
@@ -574,12 +583,38 @@ test('Express asks before it revokes a code, sets the reward policy or records a
  const first=dialog.locator('details[data-ex-order]').first();
  const revoke=async()=>{if(!await first.evaluate(d=>d.open))await first.locator('summary').click();await first.locator('[data-rotate]').click();};
  assert.equal((await asked('rotate',revoke,[/#101/])).order,'00000000-0000-4000-8000-000000000101');
+ // The agreement taken by phone and the review of a report: the order and the amount are in the question.
+ const order=n=>dialog.locator('details[data-ex-order]',{hasText:'#'+n}).first();
+ const press=(n,name)=>async()=>{if(!await order(n).evaluate(d=>d.open))await order(n).locator('summary').click();await order(n).locator('['+name+']').click();};
+ const phoned=await asked('phone',press(102,'data-phone'),[/#102/,/شاملًا التوصيل/]);
+ assert.equal(phoned.products_confirmed&&phoned.amount_confirmed,true);
+ const result=ask.getByLabel('نتيجة المراجعة');
+ await press(103,'data-resolve')();await ask.locator('[data-action="confirm-yes"]').click();
+ assert.equal(await result.getAttribute('aria-invalid'),'true','an empty review is refused under its field');
+ await ask.getByRole('button',{name:'رجوع'}).click();
+ const review=await asked('resolve',async()=>{await press(103,'data-resolve')();await result.fill('أكّد الزبون المبلغ هاتفياً');},[/#103/,/5,300/]);
+ assert.equal(review.note,'أكّد الزبون المبلغ هاتفياً');
+ await ask.waitFor({state:'hidden'});
+ await asked('pause',()=>dialog.locator('#ex-pause').click(),[/كل المناطق/,/الطلبات الحالية/]);
  await dialog.getByRole('button',{name:'المؤشرات والحوافز'}).click();
  const award=n=>()=>dialog.locator('[data-award]').nth(n).click();
  const approved=await asked('approve',award(0),[/150/,/سامي/,/2026-12-19/]);
  assert.deepEqual([approved.amount,approved.captain,approved.day],[150,'00000000-0000-4000-8000-000000000001','2026-12-19']);
- page.on('dialog',d=>d.accept('TR-2026-77'));
- const paid=await asked('paid',award(1),[/300/,/نور/,/2026-12-19/,/TR-2026-77/]);
+ page.on('dialog',d=>{assert.fail('a window of the browser: '+d.message());});
+ // The reference is typed in the same question, which names the amount and the captain. A short one is refused under the
+ // field, and a refusal of the server keeps what was typed.
+ const reference=ask.getByLabel('مرجع الصرف');
+ await award(1)();await ask.locator('[data-action="confirm-yes"]').click();
+ assert.equal(await reference.getAttribute('aria-invalid'),'true');
+ await reference.fill('TR');await ask.locator('[data-action="confirm-yes"]').click();
+ assert.match(await ask.textContent(),/4 أحرف/);
+ await page.evaluate(()=>{window.expressFails='تغيّر الاستحقاق أو سُجّل الصرف مسبقاً';});
+ await reference.fill('TR-2026-77');await ask.locator('[data-action="confirm-yes"]').click();
+ await ask.getByText('تغيّر الاستحقاق أو سُجّل الصرف مسبقاً').waitFor();
+ assert.equal(await reference.inputValue(),'TR-2026-77');
+ await ask.getByRole('button',{name:'رجوع'}).click();await ask.waitFor({state:'hidden'});
+ await page.evaluate(()=>{calls.length=0;});
+ const paid=await asked('paid',async()=>{await award(1)();await reference.fill('TR-2026-77');},[/300/,/نور/,/2026-12-19/]);
  assert.deepEqual([paid.amount,paid.captain,paid.reference],[300,'00000000-0000-4000-8000-000000000002','TR-2026-77']);
  const policy=on=>async()=>{const form=dialog.locator('#ex-plan');if(!await form.isVisible())await dialog.locator('summary',{hasText:'شرائح المكافأة'}).click();
   await form.locator('[name="enabled"]').setChecked(on);await form.locator('[type="submit"],button').last().click();};

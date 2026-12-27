@@ -22,12 +22,22 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
 .home-workspace .home-faults .round-icon{color:var(--nc-warning);background:color-mix(in srgb,var(--nc-warning) 12%,transparent)}
 .home-workspace .home-faults .button{min-height:44px;background:var(--nc-surface);border-color:var(--nc-border)}
 @container nc-home (width<380px){.home-workspace .home-faults{font-size:.82rem}}
-.home-workspace [data-home-faults]:empty,.home-workspace [data-trends-slot]:empty{display:none}
-.home-workspace .home-grid,.home-workspace .home-lower,.home-workspace .home-today{
+.home-workspace [data-home-faults]:empty,.home-workspace :is([data-trends-slot],[data-work-split]):empty{display:none}
+.home-workspace :is(.home-grid,.home-today){
  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--nc-chart-gap);align-items:stretch;min-width:0;
 }
-.home-workspace .home-grid>*,.home-workspace .home-today>*,.home-workspace .home-lower>*{grid-column:span 12;min-width:0;margin:0}
-.home-workspace [data-trends-slot]>.panel{margin:0}
+.home-workspace :is(.home-grid,.home-today)>*{grid-column:span 12;min-width:0;margin:0}
+/* The chart of the orders, the latest of them and their stages. Nothing here grows with the list beside it: a row that
+   arrives by itself moves no order under the finger. */
+.home-workspace .home-main{display:flex;flex-direction:column;gap:var(--nc-chart-gap)}
+.home-workspace .home-main>*{margin:0;min-width:0}
+/* Under them, as many cards beside each other as the width holds: the distribution, the cash and the last operations. */
+.home-workspace .home-lower{display:flex;flex-wrap:wrap;gap:var(--nc-chart-gap);align-items:stretch}
+.home-workspace .home-lower:has(.chart-table[open]){align-items:flex-start}
+.home-workspace .home-lower>*{flex:1 1 300px;min-width:0;margin:0}
+.home-workspace .home-lower>.readiness{flex-basis:100%}
+.home-workspace :is([data-work-graphs],[data-work-split],[data-trends-slot])>.panel{margin:0}
+.home-workspace :is([data-work-split],[data-trends-slot])>.panel{height:100%}
 .home-workspace :is(.panel,.readiness){background:var(--nc-surface);border:1px solid var(--nc-border);border-radius:var(--nc-radius);color:var(--nc-text)}
 .home-workspace .panel-head{padding:var(--nc-pad);gap:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .home-workspace .panel-head h2{font-size:1.08rem;font-weight:700;line-height:1.45;color:var(--nc-text)}
@@ -110,18 +120,30 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
 }
 @container nc-home (width >= 790px){
  .home-workspace .today-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
- .home-workspace .home-lower>.journey-panel,.home-workspace .home-today>.nc-home-line:has(+.split-panel){grid-column:span 7}
- .home-workspace .home-lower>.readiness,.home-workspace .home-today>.nc-home-line+.split-panel{grid-column:span 5}
 }
-@container nc-home (width >= 1190px){
- .home-workspace .home-today>.nc-home-line:has(+.split-panel){grid-column:span 8}
- .home-workspace .home-today>.nc-home-line+.split-panel{grid-column:span 4}
+/* «يحتاج تدخلك» beside the chart (finding 48). The page itself says it before the chart, as a phone and a reader get it. */
+@container nc-home (width >= 900px){
+ .home-workspace .home-grid{grid-auto-flow:dense}
+ .home-workspace .home-main{grid-column:1/8}
+ .home-workspace .attention-panel{grid-column:8/-1;display:flex;flex-direction:column}
+ .home-workspace[data-home-mode=operations] .home-main{grid-column:6/-1}
+ .home-workspace[data-home-mode=operations] .attention-panel{grid-column:1/6}
+ .home-workspace .attention-panel .work-daily{margin-top:auto}
+ .home-workspace .attention-group>.attention-row{flex-wrap:wrap;align-items:flex-start;row-gap:8px;padding-block:14px}
+ .home-workspace .attention-group>.attention-row>.attention-copy{flex:1 1 calc(100% - 56px)}
+ .home-workspace .attention-group>.attention-row>:is(.row-action,.attention-actions){margin-inline-start:48px}
+}
+@container nc-home (width >= 1100px){
+ .home-workspace .home-main{grid-column:1/9}
+ .home-workspace .attention-panel{grid-column:9/-1}
 }
 @container nc-home (width < 475px){
  .home-workspace .today-kpi{padding:11px;gap:6px}
  .home-workspace .today-panel .panel-head{display:grid;grid-template-columns:1fr auto;gap:4px 8px}
  .home-workspace .today-panel .panel-head>div{display:contents}
- .home-workspace .today-panel .panel-head p{grid-column:1/-1;font-size:.78rem;margin:0}
+ /* The bar above already names the section. */
+ .home-workspace .today-panel .panel-head h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .home-workspace .today-panel .panel-head p{grid-column:1;grid-row:1;align-self:center;font-size:.84rem;margin:0}
  .home-workspace .today-status{grid-column:1/-1}
  .home-workspace .nc-home-jump{grid-column:2;grid-row:1}
  .home-workspace .nc-home-jump{font-size:.84rem;gap:6px;padding:8px 10px}
@@ -192,8 +214,8 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
 /* Distribution counts orders created within the period, independent of events during that period. */
 .home-workspace .split-panel{container:nc-split / inline-size}
 .home-workspace .split-panel .panel-head>span{font-size:.84rem;color:var(--nc-muted)}
-.nc-distribution{display:flex;align-items:center;gap:12px;flex:1;margin:10px 0}
-.nc-order-ring{position:relative;display:grid;place-items:center;place-content:center;grid-template-columns:100%;flex:none;width:clamp(112px,41cqi,177px);aspect-ratio:1}
+.nc-distribution{display:flex;align-items:center;gap:12px;flex:1;margin:10px 0 0}
+.nc-order-ring{position:relative;display:grid;place-items:center;place-content:center;grid-template-columns:100%;flex:none;width:clamp(112px,37cqi,177px);aspect-ratio:1}
 .nc-order-ring svg{width:100%;height:100%;position:absolute;inset:0;overflow:visible}
 .nc-order-ring .split-total{font-weight:750;line-height:1.2;font-size:clamp(1.48rem,8cqi,2rem);max-width:75%;text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .nc-order-ring span{font-size:.82rem;color:var(--nc-muted)}
@@ -204,18 +226,13 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
 .home-workspace .split-legend span{font-size:.86rem}
 .home-workspace .split-legend b{font:inherit;font-weight:650;font-size:.96rem}
 .home-workspace .split-legend small{color:var(--nc-muted);font-size:.79rem}
-.nc-ratio{display:flex;gap:10px;justify-content:space-between;font-size:.84rem;color:var(--nc-muted)}
-.nc-ratio bdi{font-weight:700;color:var(--nc-positive)}
-.home-workspace .split-bar{height:7px;margin:9px 0 2px;background:var(--nc-soft)}
-@container nc-split (width<392px){
- .home-workspace .split-legend small{display:none}
- .home-workspace .split-legend button{grid-template-columns:auto minmax(0,1fr) auto}
-}
 @container nc-split (width<310px){
  .nc-distribution{flex-direction:column}
  .nc-order-ring{width:138px}
  .home-workspace .split-legend{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;width:100%}
  .home-workspace .split-legend span{font-size:.82rem}
+ .home-workspace .split-legend small{display:none}
+ .home-workspace .split-legend button{grid-template-columns:auto minmax(0,1fr) auto}
 }
 @container nc-split (width<240px){.home-workspace .split-legend{grid-template-columns:minmax(0,1fr)}}
 .nc-fraction{transition:stroke-width .2s ease}
@@ -223,27 +240,28 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
 .nc-distribution:has([data-value=moving]:is(:focus-visible,:hover)) [data-segment=moving],
 .nc-distribution:has([data-value=postponed]:is(:focus-visible,:hover)) [data-segment=postponed],
 .nc-distribution:has([data-value=ended]:is(:focus-visible,:hover)) [data-segment=ended]{stroke-width:20}
-/* The same row and button serve the desktop table and mobile cards. */
-.home-workspace .nc-open-orders .panel-head{padding-block:calc(var(--nc-pad) * .65)}
+/* The same row and button serve the desktop table and mobile cards; the panel's own width chooses between them. */
+.home-workspace .nc-open-orders{container:nc-orders / inline-size}
+.home-workspace :is(.nc-open-orders,.work-activity) .panel-head{padding-block:calc(var(--nc-pad) * .65)}
 .nc-open-orders .panel-head .button{min-height:44px;font-size:.92rem;color:var(--nc-accent)}
 .nc-open-orders table{min-width:0;width:100%;table-layout:fixed;border-spacing:0;border-collapse:collapse}
-.nc-open-orders :is(td,th){padding:9px 12px;text-align:start;overflow-wrap:anywhere;white-space:normal;vertical-align:middle;border:0;background:none;color:var(--nc-text);font-size:.91rem;line-height:1.6}
-.nc-open-orders thead th{padding-block:13px;font-size:.83rem;color:var(--nc-muted);background:var(--nc-soft);font-weight:600}
-.nc-open-orders tr>:first-child{width:13%;padding-inline-start:var(--nc-pad)}
+.nc-open-orders :is(td,th){padding:5px 12px;text-align:start;overflow-wrap:anywhere;white-space:normal;vertical-align:middle;border:0;background:none;color:var(--nc-text);font-size:.91rem;line-height:1.6}
+.nc-open-orders thead th{padding-block:10px;font-size:.83rem;color:var(--nc-muted);background:var(--nc-soft);font-weight:600}
+.nc-open-orders tr>:first-child{width:15%;padding-inline-start:var(--nc-pad)}
 .nc-open-orders tr>:nth-child(2){width:20%;font-weight:600}
 .nc-open-orders tr>:nth-child(3),.nc-open-orders tr>:last-child{color:var(--nc-muted)}
 .nc-open-orders tr>:nth-child(4){font-weight:650}
-.nc-open-orders tr>:last-child{padding-inline-end:var(--nc-pad)}
+.nc-open-orders tr>:last-child{width:22%;padding-inline-end:var(--nc-pad)}
 .nc-open-orders tbody tr{position:relative;border-top:1px solid var(--nc-border);transition:background-color .17s}
 .nc-open-orders .nc-open-link{display:inline-block;min-height:44px;min-width:44px;background:none;border:none;text-align:start;font-weight:700;font-size:.96rem;color:var(--nc-accent);padding:0;cursor:pointer}
 .nc-open-link::after{content:'';position:absolute;inset:0}
 .nc-open-orders tbody tr:is(:hover,:focus-within){background:var(--nc-tint)}
-@container nc-home (width<726px){
+@container nc-orders (width<640px){
  .nc-open-orders table,.nc-open-orders tbody{display:block}
  .nc-open-orders thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
  .nc-open-orders tbody tr{
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:center;
-  grid-template-areas:'id state' 'customer amount' 'area date';padding:5px var(--nc-pad) 14px;gap:5px 10px;
+  grid-template-areas:'id state' 'customer amount' 'area date';padding:2px var(--nc-pad) 12px;gap:3px 10px;
  }
  .home-workspace .nc-open-orders tbody tr>*{width:auto;padding:0;min-width:0;font-size:.84rem}
  .nc-open-orders tr>:first-child{grid-area:id}
@@ -253,23 +271,45 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
  .nc-open-orders tr>:nth-child(5){grid-area:state;text-align:end}
  .nc-open-orders tr>:last-child{grid-area:date;text-align:end}
 }
+@container nc-orders (520px<=width<640px){
+ .nc-open-orders tbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .home-workspace [data-attention-count]{white-space:nowrap;line-height:1.35;padding:3px 8px;align-self:center;max-height:30px}
 .home-workspace #attention-title,.home-workspace .chart-table{scroll-margin-block-start:104px}
 .home-workspace .attention-row{border-color:var(--nc-border);padding-inline:var(--nc-pad);overflow-wrap:anywhere}
 .home-workspace .attention-row.is-link:is(:hover,:focus-within){background:var(--nc-soft)}
 .home-workspace .attention-row .attention-copy :is(p,small){color:var(--nc-muted);font-size:.86rem}
 .home-workspace .attention-row h3{font-size:.98rem}
-.home-workspace .readiness{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;padding:var(--nc-pad)}
-.home-workspace .readiness h2{color:var(--nc-text);font-size:1.08rem;font-weight:700;line-height:36px;margin-bottom:12px}
+/* Readiness is one quiet line. */
+.home-workspace .readiness{display:flex;flex-flow:row wrap;gap:8px;align-items:center;padding:8px var(--nc-pad)}
+.home-workspace .readiness h2{color:var(--nc-text);font-size:1rem;font-weight:700;margin:0;margin-inline-end:12px}
 .home-workspace .readiness-item,.home-workspace .journey-step{min-height:49px;color:var(--nc-text);font-size:.94rem}
-.home-workspace .readiness-item{gap:10px;border-radius:10px;background:var(--nc-soft);border-color:transparent;text-align:start}
+.home-workspace .readiness-item{flex:1 1 auto;gap:10px;border-radius:10px;background:var(--nc-soft);border-color:transparent;text-align:start}
 .home-workspace .readiness-item b,.home-workspace .journey-step b{margin-inline-start:auto;font:inherit;font-weight:700}
 .home-workspace .readiness-item .icon{color:var(--nc-accent);width:19px;height:19px}
+.home-workspace .journey-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:8px}
+.home-workspace .journey-panel>.panel-head{grid-column:1/-1;padding-block:8px 0;border-radius:inherit}
 .home-workspace .journey-step{padding-inline:var(--nc-pad)}
 .home-workspace .journey-step:hover,.home-workspace .readiness-item:hover{background:var(--nc-tint)}
+@container nc-home (width<660px){
+ .home-workspace .readiness{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:var(--nc-pad)}
+ .home-workspace .readiness h2{grid-column:1/-1}
+ .home-workspace .readiness-item{flex-direction:column-reverse;align-items:flex-start;justify-content:flex-end;gap:2px;padding:8px 10px;font-size:.8rem}
+ .home-workspace .readiness-item .icon{display:none}
+ .home-workspace .readiness-item b{margin:0;font-size:1.05rem}
+}
 .home-workspace .progress-track{background:var(--nc-soft)}
 .home-workspace .progress-track i{background:var(--nc-accent)}
-.home-workspace .chart-card{background:var(--nc-surface);color:var(--nc-text);border-color:var(--nc-border)}
+@container nc-home (width >= 1100px){
+ .home-workspace .journey-panel{grid-template-columns:auto repeat(4,minmax(0,1fr));align-items:center;padding-block:4px}
+ .home-workspace .journey-panel>.panel-head{grid-column:auto;padding-block:0}
+ .home-workspace .journey-step{padding-inline:12px}
+}
+.home-workspace .trends-grid{grid-template-columns:minmax(0,1fr)}
+.home-workspace .chart-card{padding:var(--nc-pad);background:var(--nc-surface);color:var(--nc-text);border-color:var(--nc-border)}
+.home-workspace .chart-card header{min-height:44px;margin:0}
+.home-workspace .chart-card h2{font-size:1.08rem;font-weight:700;line-height:1.45}
+.home-workspace .chart-card .trends-status{padding:8px 0}
 .home-workspace :is(.chart-card header p,.chart-legend,.trends-status){color:var(--nc-muted);font-size:.88rem}
 .home-workspace .bar-chart .tick{fill:var(--nc-muted)}
 .home-workspace .bar-chart .grid{stroke:var(--nc-border)}

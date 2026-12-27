@@ -8,11 +8,13 @@
 //   library); the actions sit in a bar at the bottom, above the keyboard and the gesture area.
 // - Desktop (≥ 1024 px): the library and the scene side by side, the settings beside the preview.
 // - Read only (no catalogue edit right): the preview and the simulation stay; nothing can be saved.
-import { escapeHTML as E } from './console-model.js';
+import { escapeHTML as E,longDate,clock,dateTime,weekDate,counted } from './console-model.js';
 import { sheetHead } from './console-forms.js';
 import { icon } from './console-views.js';
 import { SCENES, sceneById, LAYERS, INTENSITY, sceneTexts, localOf, instantOf, parseLocal, formatLocal, decide, upcoming, explain } from './console-ambience-core.js';
 import { mountSceneCard, mountThumb, loadSceneArt } from './console-ambience-art.js';
+import { arabicFailure } from './console-errors.js';
+import { working } from './console-feedback.js';
 
 const ZONE = 'Asia/Damascus';
 const DESKTOP = '(min-width:1024px)';
@@ -30,27 +32,24 @@ const PRESETS = {
   mothers_day: { start: '03-21T00:00', end: '03-22T00:00', label: '' },
 };
 const SCHEDULE_NOTES = {
-  ramadan: 'تتغير مواعيد رمضان كل سنة: أضيفي موعد السنة بعد إعلان الرؤية.',
-  eid_fitr: 'تتغير مواعيد العيد كل سنة: أضيفي موعد السنة بعد إعلان الرؤية.',
-  eid_adha: 'تتغير مواعيد العيد كل سنة: أضيفي موعد السنة بعد إعلان الرؤية.',
-  mawlid: 'يتغير موعد المولد كل سنة بالتقويم الميلادي: أضيفي موعد السنة.',
-  hijri_new_year: 'أدخلي السنة الهجرية لكل موعد؛ المواعيد الهجرية لا تتكرر بالتقويم الميلادي.',
-  easter: 'للفصح عادة موعدان في السنة: الشرقي والغربي. سمّي كل موعد ليظهر في السجل.',
+  ramadan: 'تتغير مواعيد رمضان كل سنة: يلزم إضافة موعد السنة بعد إعلان الرؤية.',
+  eid_fitr: 'تتغير مواعيد العيد كل سنة: يلزم إضافة موعد السنة بعد إعلان الرؤية.',
+  eid_adha: 'تتغير مواعيد العيد كل سنة: يلزم إضافة موعد السنة بعد إعلان الرؤية.',
+  mawlid: 'يتغير موعد المولد كل سنة بالتقويم الميلادي: يلزم إضافة موعد السنة.',
+  hijri_new_year: 'يلزم إدخال السنة الهجرية لكل موعد؛ المواعيد الهجرية لا تتكرر بالتقويم الميلادي.',
+  easter: 'للفصح عادة موعدان في السنة: الشرقي والغربي. يلزم تسمية كل موعد ليظهر في السجل.',
   founding: 'بلا مواعيد يظهر المشهد يوم ذكرى التأسيس كل سنة، من تاريخ التأسيس في الإعدادات العامة.',
-  snow: 'بلا مواعيد يبقى الطقس ظاهراً ما دام مفعّلاً، بعد المناسبات وذكرى العضوية.',
-  rain: 'بلا مواعيد يبقى الطقس ظاهراً ما دام مفعّلاً، بعد المناسبات وذكرى العضوية.',
+  snow: 'بلا مواعيد يبقى الطقس ظاهرًا ما دام مفعّلًا، بعد المناسبات وذكرى العضوية.',
+  rain: 'بلا مواعيد يبقى الطقس ظاهرًا ما دام مفعّلًا، بعد المناسبات وذكرى العضوية.',
 };
 
 // ---- time in Damascus ----
-const longTime = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
-const shortTime = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: ZONE, day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 // The year a New Year greeting celebrates at a Damascus wall time: the one that has just begun on 1 January (its window
 // ends at the start of 2 January), otherwise the coming one.
 const comingYear = (local) => (local.m === 1 && local.d < 2 ? local.y : local.y + 1);
-const dayOnly = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { timeZone: ZONE, day: 'numeric', month: 'long', year: 'numeric' });
-const when = (t) => (t == null ? '' : longTime.format(new Date(t)));
-const short = (t) => (t == null ? '' : shortTime.format(new Date(t)));
-const day = (t) => (t == null ? '' : dayOnly.format(new Date(t)));
+const when = (t) => (t == null ? '' : `${weekDate(t)}، ${clock(t)}`);
+const short = (t) => (t == null ? '' : dateTime(t));
+const day = (t) => (t == null ? '' : longDate(t));
 const atText = (text) => { const l = parseLocal(text); return l ? instantOf(l) : null; };
 const dateText = (text) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || '')); return m ? { y: +m[1], m: +m[2], d: +m[3], hh: 12, mm: 0 } : null; };
 const completedYears = (from, to) => to.y - from.y - (to.m < from.m || (to.m === from.m && to.d < from.d) ? 1 : 0);
@@ -95,37 +94,37 @@ export function configOf(id, w) {
 export function problemOf(id, c, action, foundedOn) {
   const kind = sceneById[id].kind;
   if (c.windows) {
-    if (c.windows.length > 12) return 'المواعيد قائمة من 12 موعداً على الأكثر';
+    if (c.windows.length > 12) return 'المواعيد قائمة من 12 موعدًا على الأكثر';
     for (const w of c.windows) {
       const s = parseLocal(w.start), e = parseLocal(w.end);
-      if (!s || !e) return 'اكتبي البداية والنهاية بتاريخ ووقت دمشق';
+      if (!s || !e) return 'يلزم كتابة البداية والنهاية بتاريخ ووقت دمشق';
       const sm = Date.UTC(s.y, s.m - 1, s.d, s.hh, s.mm), em = Date.UTC(e.y, e.m - 1, e.d, e.hh, e.mm);
       const real = (t, l) => { const d = new Date(t); return d.getUTCDate() === l.d && d.getUTCMonth() === l.m - 1 && l.hh < 24 && l.mm < 60; };
       if (!real(sm, s) || !real(em, e)) return 'تاريخ غير صحيح في المواعيد';
       if (em <= sm) return 'النهاية بعد البداية في كل موعد';
-      if (em - sm > 62 * 864e5) return 'الموعد الواحد 62 يوماً على الأكثر';
+      if (em - sm > 62 * 864e5) return 'الموعد الواحد 62 يومًا على الأكثر';
       if (s.y < 2000 || s.y > 2200) return 'سنة الموعد خارج المدى';
-      if ((w.label || '').length > 30) return 'النص «اسم الموعد» أطول من 30 حرفاً';
+      if ((w.label || '').length > 30) return 'النص «اسم الموعد» أطول من 30 حرفًا';
       if (w.year != null && (!Number.isInteger(w.year) || w.year < 1 || w.year > 9999)) return 'سنة المناسبة غير صالحة';
-      if (id === 'hijri_new_year' && w.year == null) return 'أدخلي السنة الهجرية لكل موعد من مواعيد رأس السنة الهجرية';
+      if (id === 'hijri_new_year' && w.year == null) return 'يلزم إدخال السنة الهجرية لكل موعد من مواعيد رأس السنة الهجرية';
       if (id === 'hijri_new_year' && (w.year < 1400 || w.year > 1600)) return 'السنة الهجرية بين 1400 و1600';
     }
   }
-  if (kind === 'membership' && (!Number.isInteger(c.days) || c.days < 1 || c.days > 14)) return 'مدة الذكرى من يوم إلى 14 يوماً';
+  if (kind === 'membership' && (!Number.isInteger(c.days) || c.days < 1 || c.days > 14)) return 'مدة الذكرى من يوم إلى 14 يومًا';
   if (c.story) {
     if (c.story.length > 3) return '«حكايتنا» ثلاث محطات على الأكثر';
     for (const s of c.story) if (s.image_url && (s.image_url.length > 2048 || !HTTPS.test(s.image_url))) return 'رابط صورة المحطة يبدأ بـ https://';
   }
   if (action === 'schedule') {
-    if (id === 'founding' && !foundedOn && !(c.windows || []).length) return 'حدّدي تاريخ التأسيس في الإعدادات العامة، أو أضيفي موعداً للمشهد';
-    if (kind === 'occasion' && id !== 'founding' && !(c.windows || []).length) return 'أضيفي موعداً واحداً على الأقل قبل الجدولة';
+    if (id === 'founding' && !foundedOn && !(c.windows || []).length) return 'يلزم تحديد تاريخ التأسيس في الإعدادات العامة، أو إضافة موعد للمشهد';
+    if (kind === 'occasion' && id !== 'founding' && !(c.windows || []).length) return 'يلزم إضافة موعد واحد على الأقل قبل الجدولة';
   }
   return '';
 }
 
 const call = async (request) => {
   const { data, error } = await request;
-  if (error) { const failure = Error(error.message || 'تعذّر تنفيذ العملية'); failure.code = error.code; throw failure; }
+  if (error) { throw arabicFailure(error, 'تعذّر تنفيذ العملية. يلزم تحديث الصفحة والتحقق منها.'); }
   return data;
 };
 const counter = (value, max) => `<small class="amb-count" aria-hidden="true">${[...value].length}/${max}</small>`;
@@ -161,7 +160,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
 
   // ---- the decision, in words ----
   function why(d) {
-    if (!d?.scene) return d?.reason === 'paused' ? 'كل الأجواء متوقفة مؤقتاً.' : 'لا مشهد مفعّل في هذا الوقت: تظهر البطاقة بلا أجواء.';
+    if (!d?.scene) return d?.reason === 'paused' ? 'كل الأجواء متوقفة مؤقتًا.' : 'لا مشهد مفعّل في هذا الوقت: تظهر البطاقة بلا أجواء.';
     const name = sceneById[d.scene].name;
     if (d.layer === 'manual') return `${LAYERS.manual}: يتقدّم «${name}» على كل المواعيد حتى ينتهي.`;
     if (d.layer === 'occasion') return `${LAYERS.occasion}: موعد «${name}» مفتوح${d.label ? ` (${d.label})` : ''}، ولا يتقدّم عليه تفعيل يدوي ولا مناسبة قبله في الترتيب.`;
@@ -187,10 +186,10 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   function statusOf(s, winner, t = now()) {
     const manual = s.manual_since && s.manual_until && Date.parse(s.manual_since) <= t && t < Date.parse(s.manual_until);
     if (!data.settings.paused && winner.scene === s.scene) return { tone: 'now', text: 'يظهر الآن' };
-    if (manual) return { tone: 'manual', text: 'مفعّل يدوياً حتى ' + short(s.manual_until) };
+    if (manual) return { tone: 'manual', text: 'مفعّل يدويًا حتى ' + short(s.manual_until) };
     if (s.enabled) {
       if (s.kind === 'membership') return { tone: 'on', text: 'مفعّل لكل حساب في ذكراه' };
-      if (s.kind === 'weather' && !(s.config?.windows || []).length) return { tone: 'on', text: 'مفعّل دائماً' };
+      if (s.kind === 'weather' && !(s.config?.windows || []).length) return { tone: 'on', text: 'مفعّل دائمًا' };
       const next = nextStart(s, t);
       if (next === true) return { tone: 'on', text: 'موعده مفتوح، ويتقدّم عليه غيره' };
       if (next) return { tone: 'scheduled', text: 'التالي في ' + day(next) };
@@ -237,7 +236,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       <p class="amb-inline-note" data-amb-note="library" role="status">${E(libraryNote)}</p>
       <button type="button" class="amb-pause" data-amb="pause" data-paused="${paused}" ${editable() ? '' : 'disabled'}>
         <span class="amb-pause-track" aria-hidden="true"><i></i></span>
-        <span><b>${paused ? 'استئناف الأجواء' : 'إيقاف كل الأجواء'}</b><small>${paused ? 'الأجواء متوقفة الآن: لا يظهر أي مشهد' : 'يوقف كل المشاهد فوراً دون أن يمسّ إعداداتها'}</small></span>
+        <span><b>${paused ? 'استئناف الأجواء' : 'إيقاف كل الأجواء'}</b><small>${paused ? 'الأجواء متوقفة الآن: لا يظهر أي مشهد' : 'يوقف كل المشاهد فورًا دون أن يمسّ إعداداتها'}</small></span>
       </button>
     </section>`;
   }
@@ -260,7 +259,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     return `<details class="amb-fold" data-amb-fold="setup" ${folds.setup ? 'open' : ''}><summary><span><b>ترتيب المناسبات وتاريخ التأسيس</b><small>حين تتداخل مناسبتان تظهر الأعلى في الترتيب</small></span>${icon('caret-down')}</summary>
       <div class="amb-fold-body">
         <label class="field"><span>تاريخ تأسيس NatureCare</span><input type="date" data-amb-setup="founded" value="${E(founded)}" min="2000-01-01" max="${today}" ${editable() ? '' : 'disabled'}>
-          <small class="field-help">مصدر ذكرى التأسيس: يظهر مشهدها في هذا اليوم كل سنة ما لم تحدّدي لها موعداً.</small></label>
+          <small class="field-help">مصدر ذكرى التأسيس: يظهر مشهدها في هذا اليوم كل سنة ما لم تحدّدي لها موعدًا.</small></label>
         <ol class="amb-order" aria-label="ترتيب المناسبات العامة">${names}</ol>
         <div class="amb-inline-note" data-amb-note="setup" role="status"></div>
         ${editable() ? `<div class="button-row">${btn('حفظ الترتيب والتاريخ', 'setup', { style: 'primary', attrs: setupDirty() ? '' : 'disabled' })}${setupDirty() ? btn('تراجع', 'setup-reset', { style: 'text' }) : ''}</div>` : ''}
@@ -272,7 +271,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       const until = x.action === 'activate' && x.after?.manual_until ? ' حتى ' + short(x.after.manual_until) : '';
       return `<li><b>${E(ACTION_NAMES[x.action] || x.action)}${scene ? ' · ' + E(scene) : ''}${E(until)}</b><small>${E(x.actor || 'النظام')} · ${E(when(x.at))}</small></li>`;
     }).join('');
-    return `<details class="amb-fold" data-amb-fold="audit" ${folds.audit ? 'open' : ''}><summary><span><b>سجل التغييرات</b><small>من غيّر ماذا ومتى، الأحدث أولاً</small></span>${icon('caret-down')}</summary>
+    return `<details class="amb-fold" data-amb-fold="audit" ${folds.audit ? 'open' : ''}><summary><span><b>سجل التغييرات</b><small>من غيّر ماذا ومتى، الأحدث أولًا</small></span>${icon('caret-down')}</summary>
       <div class="amb-fold-body">${rows ? `<ol class="amb-audit">${rows}</ol>` : '<p class="amb-muted">لا تغييرات بعد.</p>'}</div></details>`;
   }
   function paintLibrary() {
@@ -283,7 +282,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     const group = (title, caption, list) => `<h3 class="amb-group">${E(title)}${caption ? `<small>${E(caption)}</small>` : ''}</h3><ul class="amb-scenes">${list.map((s) => sceneItem(s, winner)).join('')}</ul>`;
     const all = ordered();
     box.innerHTML = nowBlock()
-      + (editable() ? '' : `<p class="info-note amb-readonly">${icon('shield-check')} تحتاج صلاحية تعديل الكتالوج لتغيير الأجواء. المعاينة والمحاكاة متاحتان.</p>`)
+      + (editable() ? '' : `<p class="info-note amb-readonly">${icon('shield-check')} تحتاج صلاحية تعديل المنتجات والأصناف لتغيير الأجواء. المعاينة والمحاكاة متاحتان.</p>`)
       + group('الطقس', '', all.filter((s) => s.kind === 'weather'))
       + group('المناسبات العامة', 'بترتيب الأولوية عند التداخل', all.filter((s) => s.kind === 'occasion'))
       + group('ذكرى العضوية', '', all.filter((s) => s.kind === 'membership'))
@@ -339,8 +338,8 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   function publishedBlock(s) {
     const t = now(), manual = s.manual_since && s.manual_until && t < Date.parse(s.manual_until);
     const lines = [];
-    if (manual) lines.push(`<li>${icon('check-circle')}<span>مفعّل يدوياً ${Date.parse(s.manual_since) > t ? 'من ' + E(when(s.manual_since)) + ' ' : ''}حتى ${E(when(s.manual_until))}</span></li>`);
-    if (s.enabled) lines.push(`<li>${icon('calendar-blank')}<span>${s.kind === 'membership' ? 'مفعّل لكل حساب في ذكرى انضمامه' : (s.config?.windows || []).length ? 'مفعّل حسب مواعيده' : s.kind === 'weather' ? 'مفعّل دائماً، بلا مواعيد' : 'مفعّل في ذكرى التأسيس'}</span></li>`);
+    if (manual) lines.push(`<li>${icon('check-circle')}<span>مفعّل يدويًا ${Date.parse(s.manual_since) > t ? 'من ' + E(when(s.manual_since)) + ' ' : ''}حتى ${E(when(s.manual_until))}</span></li>`);
+    if (s.enabled) lines.push(`<li>${icon('calendar-blank')}<span>${s.kind === 'membership' ? 'مفعّل لكل حساب في ذكرى انضمامه' : (s.config?.windows || []).length ? 'مفعّل حسب مواعيده' : s.kind === 'weather' ? 'مفعّل دائمًا، بلا مواعيد' : 'مفعّل في ذكرى التأسيس'}</span></li>`);
     if (!s.enabled && !manual) lines.push(`<li>${icon('x')}<span>متوقف: لا يظهر في التطبيق</span></li>`);
     if (s.draft) lines.push(`<li>${icon('note-pencil')}<span>مسودة محفوظة لم تُنشر. تعرض هذه الصفحة المسودة؛ التطبيق يعرض المنشور.</span></li>`);
     const by = s.updated_by ? `آخر تعديل: ${E(s.updated_by)} · ${E(when(s.updated_at))}` : '';
@@ -373,7 +372,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
         : `<input data-amb-field="${key}" maxlength="${max}" value="${E(w[key])}" placeholder="${E(placeholder)}">`}</label>`;
     const named = id === 'eid_fitr' || id === 'membership' || /\{الاسم\}/.test(w.title + w.greeting);
     return `<section class="amb-block"><h3>النصوص</h3>
-      <p class="amb-muted">اتركي الحقل فارغاً ليظهر النص الأصلي. اكتبي <code dir="rtl">{الاسم}</code> ليظهر الاسم الأول للمسوّقة؛ ومن لا اسم لها يظهر لها النص بلا اسم.</p>
+      <p class="amb-muted">يمكن ترك الحقل فارغًا ليظهر النص الأصلي. يلزم كتابة <code dir="rtl">{الاسم}</code> ليظهر الاسم الأول للمسوّقة؛ ومن لا اسم لها يظهر لها النص بلا اسم.</p>
       ${field('title', 'العنوان على البطاقة', 40, meta.title || defaults.title)}
       ${field('greeting', 'التهنئة', 160, meta.greeting || defaults.greeting, true)}
       ${id === 'liberation_day' ? field('subtitle', 'السطر الثاني تحت العنوان', 60, meta.subtitle || '') : ''}
@@ -389,7 +388,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
         <label class="field"><span>يبدأ (محسوب)</span><input type="datetime-local" data-amb-win="${i}:start" value="${E(w.start)}"></label>
         <label class="field"><span>ينتهي (غير محسوب)</span><input type="datetime-local" data-amb-win="${i}:end" value="${E(w.end)}"></label>
         <label class="field amb-text-field"><span>اسم الموعد (اختياري)${counter(w.label, 30)}</span><input data-amb-win="${i}:label" maxlength="30" value="${E(w.label)}" placeholder="${id === 'easter' ? 'الفصح الشرقي' : 'مثال: موعد هذه السنة'}"></label>
-        ${yearField ? `<label class="field"><span>${hijri ? 'السنة الهجرية' : 'السنة المعروضة (اختياري)'}</span><input data-amb-win="${i}:year" inputmode="numeric" maxlength="4" value="${E(w.year)}" placeholder="${hijri ? '1449' : 'تُحسب تلقائياً'}" dir="ltr"></label>` : ''}
+        ${yearField ? `<label class="field"><span>${hijri ? 'السنة الهجرية' : 'السنة المعروضة (اختياري)'}</span><input data-amb-win="${i}:year" inputmode="numeric" maxlength="4" value="${E(w.year)}" placeholder="${hijri ? '1449' : 'تُحسب تلقائيًا'}" dir="ltr"></label>` : ''}
       </div>
       ${hijri ? '' : `<label class="check-field"><input type="checkbox" data-amb-win="${i}:yearly" ${w.yearly ? 'checked' : ''}><span>يتكرر كل سنة في التاريخ نفسه<small>للتواريخ الميلادية الثابتة فقط</small></span></label>`}
       <p class="amb-window-span amb-muted" data-amb-span="${i}">${E(spanText(w))}</p>
@@ -397,11 +396,11 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
   }
   function spanText(w) {
     const s = atText(w.start), e = atText(w.end);
-    if (s == null || e == null) return 'اختاري البداية والنهاية بتوقيت دمشق.';
+    if (s == null || e == null) return 'يلزم اختيار البداية والنهاية بتوقيت دمشق.';
     if (e <= s) return 'النهاية قبل البداية.';
     const hours = Math.round((e - s) / 36e5);
-    const span = hours < 48 ? `${hours} ساعة` : `${Math.round(hours / 24)} يوماً`;
-    return `من ${when(s)} حتى ${when(e)} · ${span}${hours > 62 * 24 ? ' (أكثر من 62 يوماً)' : ''}`;
+    const length = hours < 48 ? counted(hours, 'ساعة', '', { bare: true }) : counted(Math.round(hours / 24), 'يوم');
+    return `من ${when(s)} حتى ${when(e)} · ${length}${hours > 62 * 24 ? ' (أكثر من 62 يومًا)' : ''}`;
   }
   function scheduleBlock(id) {
     const meta = sceneById[id], w = work[id];
@@ -409,17 +408,17 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       return `<section class="amb-block"><h3>مدة الذكرى</h3>
         <label class="field amb-days"><span>عدد الأيام بعد تاريخ الانضمام</span>
         <span class="amb-stepper"><button type="button" class="button secondary" data-amb="days-down" aria-label="يوم أقل">−</button><input type="number" min="1" max="14" data-amb-field="days" value="${E(w.days)}" inputmode="numeric"><button type="button" class="button secondary" data-amb="days-up" aria-label="يوم أكثر">+</button></span>
-        <small class="field-help">من يوم إلى 14 يوماً. تظهر الذكرى لصاحبة الحساب وحدها بعد كل سنة كاملة.</small></label></section>`;
+        <small class="field-help">من يوم إلى 14 يومًا. تظهر الذكرى لصاحبة الحساب وحدها بعد كل سنة كاملة.</small></label></section>`;
     }
     const preset = PRESETS[id];
     const weather = meta.kind === 'weather';
     const intensity = weather ? `<div class="field"><span>الشدة</span><div class="amb-seg" role="group" aria-label="الشدة">${INTENSITY.map(([v, label]) =>
       `<button type="button" data-amb="intensity" data-value="${v}" aria-pressed="${Number(w.intensity) === v}">${E(label)}</button>`).join('')}</div></div>` : '';
     const story = id === 'founding' ? storyBlock(w) : '';
-    const foundedLine = id === 'founding' ? `<p class="${data.settings.founded_on ? 'amb-muted' : 'amb-warn'}">${data.settings.founded_on ? `تاريخ التأسيس: ${E(day(instantOf(dateText(data.settings.founded_on))))}` : `${icon('warning-circle')} لم يُحدَّد تاريخ التأسيس بعد. حدّديه في «ترتيب المناسبات وتاريخ التأسيس».`}</p>` : '';
+    const foundedLine = id === 'founding' ? `<p class="${data.settings.founded_on ? 'amb-muted' : 'amb-warn'}">${data.settings.founded_on ? `تاريخ التأسيس: ${E(day(instantOf(dateText(data.settings.founded_on))))}` : `${icon('warning-circle')} لم يُحدَّد تاريخ التأسيس بعد. يلزم تحديده في «ترتيب المناسبات وتاريخ التأسيس».`}</p>` : '';
     return `<section class="amb-block"><h3>${weather ? 'الشدة والمواعيد' : 'المواعيد'}</h3>
       ${intensity}${foundedLine}
-      <p class="amb-muted">بتوقيت دمشق. البداية محسوبة والنهاية غير محسوبة: يوم 8 كانون الأول كاملاً يبدأ 8 كانون الأول 00:00 وينتهي 9 كانون الأول 00:00. الموعد الواحد 62 يوماً على الأكثر، وحتى 12 موعداً.</p>
+      <p class="amb-muted">بتوقيت دمشق. البداية محسوبة والنهاية غير محسوبة: يوم 8 كانون الأول كاملًا يبدأ 8 كانون الأول 00:00 وينتهي 9 كانون الأول 00:00. الموعد الواحد 62 يومًا على الأكثر، وحتى 12 موعدًا.</p>
       ${SCHEDULE_NOTES[id] ? `<p class="amb-muted">${E(SCHEDULE_NOTES[id])}</p>` : ''}
       <ol class="amb-windows">${w.windows.map((x, i) => windowRow(id, x, i)).join('')}</ol>
       <div class="button-row">${w.windows.length < 12 ? btn('إضافة موعد', 'win-add', { style: 'secondary', i: 'plus' }) : ''}${preset && !w.windows.length ? btn('موعده المعتاد كل سنة', 'win-preset', { style: 'text', i: 'calendar-blank' }) : ''}</div>
@@ -455,7 +454,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       </div>`;
   }
   function actionsBlock(s) {
-    if (!editable()) return `<footer class="amb-actions read">${btn('معاينة', 'preview', { style: 'secondary', i: 'eye' })}<p>${icon('shield-check')} تحتاج صلاحية تعديل الكتالوج للحفظ</p></footer>`;
+    if (!editable()) return `<footer class="amb-actions read">${btn('معاينة', 'preview', { style: 'secondary', i: 'eye' })}<p>${icon('shield-check')} تحتاج صلاحية تعديل المنتجات والأصناف للحفظ</p></footer>`;
     const t = now(), on = s.enabled || (s.manual_until && t < Date.parse(s.manual_until)), dirty = dirtyOf(s.scene);
     return `<footer class="amb-actions">
       ${activatePanel(s)}
@@ -485,9 +484,9 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       <p class="amb-muted">يتقدّم على المواعيد والمناسبات لكل المسوّقات حتى ينتهي، ثم يعود القرار إلى المواعيد.${s.kind === 'membership' ? ' ذكرى العضوية تظهر لمن أتمّت سنة على الأقل.' : ''}</p>
       <div class="amb-durations" role="radiogroup" aria-label="المدة">${DURATIONS.map(([key, label]) =>
         `<label><input type="radio" name="amb-duration" value="${key}" data-amb-duration ${activate.choice === key ? 'checked' : ''}><span>${E(label)}</span></label>`).join('')}</div>
-      <label class="field" ${activate.choice === 'until' ? '' : 'hidden'}><span>حتى (بتوقيت دمشق، 30 يوماً على الأكثر)</span><input type="datetime-local" data-amb-until value="${E(activate.until)}" min="${minLocal}" max="${maxLocal}"></label>
-      <p class="amb-activate-end" role="status">${end ? 'ينتهي ' + E(when(end)) : 'اختاري موعد الانتهاء.'}</p>
-      <div class="button-row">${btn('إلغاء', 'activate-cancel', { style: 'secondary' })}${btn('تفعيل', 'activate-confirm', { style: 'primary', i: 'check' })}</div>
+      <label class="field" ${activate.choice === 'until' ? '' : 'hidden'}><span>حتى (بتوقيت دمشق، 30 يومًا على الأكثر)</span><input type="datetime-local" data-amb-until value="${E(activate.until)}" min="${minLocal}" max="${maxLocal}"></label>
+      <p class="amb-activate-end" role="status">${end ? 'ينتهي ' + E(when(end)) : 'يلزم اختيار موعد الانتهاء.'}</p>
+      <div class="button-row">${btn('رجوع', 'activate-cancel', { style: 'secondary' })}${btn('تفعيل', 'activate-confirm', { style: 'primary', i: 'check' })}</div>
     </div>`;
   }
   function detailHTML(id) {
@@ -575,7 +574,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     const pane = sheet.querySelector('.amb-detail-pane');
     if (!pane) return;
     dropCard();
-    if (!data || !selected) { pane.innerHTML = data ? `<div class="amb-empty">${icon('star-four')}<p>اختاري مشهداً لمعاينته وضبطه.</p></div>` : ''; return; }
+    if (!data || !selected) { pane.innerHTML = data ? `<div class="amb-empty">${icon('star-four')}<p>اختيار مشهد من القائمة يفتح معاينته وضبطه.</p></div>` : ''; return; }
     pane.innerHTML = detailHTML(selected);
     if (motion) pane.querySelector('.amb-detail').dataset.motion = motion;
     mountCard({ play });
@@ -684,8 +683,12 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     }
     syncDirty();
   }
+  const WORDS = { stop: 'جارٍ الإيقاف…', activate: 'جارٍ التفعيل…', 'activate-confirm': 'جارٍ التفعيل…', schedule: 'جارٍ الجدولة…', discard: 'جارٍ الحذف…' };
   const SAVING = ['draft', 'discard', 'stop', 'activate', 'activate-confirm', 'schedule', 'pause', 'setup', 'reload'];
+  let giveBack = null;
   function busy(on, pressed) {
+    if (!on) giveBack?.();
+    giveBack = on && pressed?.classList.contains('button') ? working(pressed, WORDS[pressed.dataset.amb]) : null;
     saving = on;
     setBusy(on);
     for (const b of sheet.querySelectorAll('[data-amb]')) {
@@ -694,8 +697,8 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       else if ('was' in b.dataset) { b.disabled = b.dataset.was === '1'; delete b.dataset.was; }
     }
     if (pressed?.isConnected) {
-      // A console button waits with the leaf (.is-loading); the pause row keeps its words and says it is working.
-      pressed.classList.toggle(pressed.classList.contains('button') ? 'is-loading' : 'waiting', on);
+      // A console button says what it is doing (`working`); the pause row keeps its words and says it is working.
+      if (!pressed.classList.contains('button')) pressed.classList.toggle('waiting', on);
       pressed.setAttribute('aria-busy', String(on));
       const small = pressed.classList.contains('amb-pause') ? pressed.querySelector('small') : null;
       if (small && on) { pressed.dataset.label = small.textContent; small.textContent = 'لحظة…'; }
@@ -723,11 +726,11 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     let until = null;
     if (action === 'activate') {
       until = activateEnd();
-      if (!until || until <= now()) { note = { tone: 'error', text: 'اختاري موعد انتهاء للتفعيل بعد الآن' }; paintNote(); return; }
-      if (until > now() + 30 * 864e5) { note = { tone: 'error', text: 'التفعيل اليدوي 30 يوماً على الأكثر. للمدد الأطول استعملي الجدولة' }; paintNote(); return; }
+      if (!until || until <= now()) { note = { tone: 'error', text: 'يلزم اختيار موعد انتهاء للتفعيل بعد الآن' }; paintNote(); return; }
+      if (until > now() + 30 * 864e5) { note = { tone: 'error', text: 'التفعيل اليدوي 30 يومًا على الأكثر. للمدد الأطول استعملي الجدولة' }; paintNote(); return; }
     }
     if (action === 'stop' && !await confirm(`إيقاف «${sceneById[id].name}»؟`, 'يتوقف المشهد ويُلغى تفعيله اليدوي إن وُجد. تبقى نصوصه ومواعيده محفوظة للمرة القادمة.', 'إيقاف')) return;
-    if (action === 'discard' && !await confirm('تجاهل المسودة؟', 'تُحذف المسودة المحفوظة وتعود الصفحة إلى الإعدادات المنشورة.', 'تجاهل')) return;
+    if (action === 'discard' && !await confirm('تجاهل المسودة؟', 'تُحذف المسودة المحفوظة وتعود الصفحة إلى الإعدادات المنشورة.', 'تجاهل', 'danger')) return;
     if (!live()) return;
     const args = { p_scene: id, p_action: action, p_version: s.version };
     if (action === 'draft' || action === 'schedule' || action === 'activate') args.p_config = config;
@@ -800,9 +803,9 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     const said = problem.message.trim(), joined = (more) => (/[.!؟?]$/.test(said) ? `${said} ${more}` : `${said}. ${more}`);
     try {
       await load();
-      return joined('حُدّثت البيانات: راجعيها ثم أعيدي المحاولة.');
+      return joined('حُدّثت البيانات: يلزم مراجعتها ثم إعادة المحاولة.');
     } catch (again) {
-      return joined(`وتعذّر تحديث البيانات (${again.message}). أغلقي الصفحة وافتحيها من جديد.`);
+      return joined(`وتعذّر تحديث البيانات (${again.message}). يلزم إغلاق الصفحة وفتحها من جديد.`);
     }
   }
   async function saveSetup(pressed) {
@@ -812,7 +815,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     if (founded && (founded < '2000-01-01' || founded > today)) { box().textContent = 'تاريخ التأسيس بين 2000 واليوم'; return; }
     // The server keeps a founding date once set (an empty value leaves it as it was), so clearing it is refused here
     // rather than reported as saved: the founding anniversary is counted from it.
-    if (!founded && data.settings.founded_on) { box().textContent = 'تاريخ التأسيس لا يُمسح بعد تحديده: عدّليه إلى التاريخ الصحيح، أو اضغطي «تراجع».'; return; }
+    if (!founded && data.settings.founded_on) { box().textContent = 'تاريخ التأسيس لا يُمسح بعد تحديده: يلزم تعديله إلى التاريخ الصحيح، أو الضغط على «تراجع».'; return; }
     busy(true, pressed);
     try {
       await call(backend.client.rpc('admin_ambience_setup', { p_founded_on: founded || null, p_order: [...order], p_version: data.settings.version }));
@@ -830,7 +833,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
         // The admin's order and date are kept (load keeps unsaved setup edits), so a second press retries them.
         let text = await settingsChanged(problem);
         if (!live()) return;
-        if (setupDirty()) text = text.replace('راجعيها ثم أعيدي المحاولة.', 'بقي ترتيبكِ وتاريخكِ غير المحفوظين كما هما: راجعيهما ثم أعيدي الحفظ.');
+        if (setupDirty()) text = text.replace('يلزم مراجعتها ثم إعادة المحاولة.', 'بقي الترتيب والتاريخ غير المحفوظين كما هما: يلزم مراجعتهما ثم إعادة الحفظ.');
         folds.setup = true;
         paintLibrary();
         if (selected && sheet.querySelector('.amb-detail')) keepDetailScroll(() => paintDetail({ play: false }));
@@ -849,7 +852,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     try {
       await load();
       if (!live()) return;
-      note = { tone: 'ok', text: 'حُدّثت البيانات. تعديلاتكِ غير المحفوظة باقية: راجعيها ثم احفظي من جديد.' };
+      note = { tone: 'ok', text: 'حُدّثت البيانات. التعديلات غير المحفوظة باقية: يلزم مراجعتها ثم الحفظ من جديد.' };
       paintLibrary();
       keepDetailScroll(() => paintDetail({ play: false }));
       syncDirty();
@@ -906,7 +909,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       refreshExplain(true);
       return;
     }
-    if (t.matches('[data-amb-until]')) { activate.until = t.value; const end = activateEnd(); sheet.querySelector('.amb-activate-end').textContent = end ? 'ينتهي ' + when(end) : 'اختاري موعد الانتهاء.'; return; }
+    if (t.matches('[data-amb-until]')) { activate.until = t.value; const end = activateEnd(); sheet.querySelector('.amb-activate-end').textContent = end ? 'ينتهي ' + when(end) : 'يلزم اختيار موعد الانتهاء.'; return; }
     if (t.dataset.ambSetup === 'founded') { founded = t.value; refreshSetupButtons(); syncDirty(); }
   }, { signal });
   sheet.addEventListener('change', (event) => {
@@ -922,7 +925,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       panel.querySelector('[data-amb-until]').closest('.field').hidden = t.value !== 'until';
       panel.querySelector('[data-amb-until]').value = activate.until;
       const end = activateEnd();
-      panel.querySelector('.amb-activate-end').textContent = end ? 'ينتهي ' + when(end) : 'اختاري موعد الانتهاء.';
+      panel.querySelector('.amb-activate-end').textContent = end ? 'ينتهي ' + when(end) : 'يلزم اختيار موعد الانتهاء.';
     }
   }, { signal });
   function refreshSetupButtons() {

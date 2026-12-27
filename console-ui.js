@@ -1,6 +1,7 @@
 /* Shared interface behaviour for the console: the sliding indicator of every segmented tab group, the tooltips of
    the collapsed sidebar rail, and file drop zones. Plain DOM, no library; every motion stops when the person asks
    the system for reduced motion. */
+import {counted} from './console-format.js';
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Strong ease-in-out for movement on screen (Emil Kowalski's --ease-in-out); tabs are switched often, so it is short.
 const MOVE='cubic-bezier(.77,0,.175,1)',MOVE_MS=220;
@@ -123,13 +124,54 @@ export function watchRailTips(){
 }
 export const hideRailTip=()=>hideTip(true);
 
+// ---- The full text of what a table had to cut ----
+// A name or a product too long for its column ends in «…». The mouse on it, or the keyboard on its row, reads it whole:
+// after a short rest for the mouse, so that crossing a list opens nothing, and at once for the keyboard. The text is in
+// the page already, so the bubble is for the eyes alone. A text with a title of its own keeps the browser's for the mouse.
+let whole,restTimer;
+const isCut=el=>el.clientWidth>2&&getComputedStyle(el).overflowX!=='visible'&&(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+3);
+const cutIn=row=>[...row.querySelectorAll('td :is(.clip,.product-name,.note-pill>span)')].filter(el=>el.getClientRects().length&&isCut(el));
+function showWhole(at,texts,instant){
+ if(!whole){whole=document.createElement('div');whole.className='cut-tip';whole.setAttribute('aria-hidden','true');document.body.append(whole);}
+ whole.classList.toggle('instant',instant);
+ whole.replaceChildren(...texts.map(text=>Object.assign(document.createElement('span'),{textContent:text})));
+ // An open record is a modal layer of its own on a phone only; beside the list the bubble stays above both.
+ const r=at.getBoundingClientRect(),w=whole.offsetWidth,h=whole.offsetHeight,below=r.bottom+6+h<=innerHeight-8;
+ whole.style.left=Math.round(Math.min(Math.max(8,r.right-w),innerWidth-w-8))+'px';
+ whole.style.top=Math.round(below?r.bottom+6:Math.max(8,r.top-6-h))+'px';
+ whole.classList.add('visible');
+}
+export const hideWhole=()=>{clearTimeout(restTimer);whole?.classList.remove('visible','instant');};
+// The bubble lives outside the page, so whoever signs out takes the name it said last along.
+export const forgetWhole=()=>{hideWhole();whole?.replaceChildren();};
+export function watchCutText(){
+ const text=el=>el.textContent.replace(/\s+/g,' ').trim();
+ document.addEventListener('pointerover',e=>{
+  if(e.pointerType==='touch')return;
+  const el=e.target.closest?.('#page td :is(.clip,.product-name,.note-pill>span)');
+  if(!el){if(whole?.classList.contains('visible')||restTimer)hideWhole();return;}
+  if(el.closest('[title]')||!isCut(el))return;
+  const moving=whole?.classList.contains('visible');clearTimeout(restTimer);
+  restTimer=setTimeout(()=>{if(el.isConnected)showWhole(el,[text(el)],moving);},moving?0:300);
+ });
+ document.addEventListener('focusin',e=>{
+  hideWhole();
+  const row=e.target.closest?.('#page tbody tr');if(!row||!e.target.matches(':focus-visible'))return;
+  const cut=cutIn(row);if(cut.length)showWhole(cut[0],[...new Set(cut.map(text))],true);
+ });
+ document.addEventListener('focusout',hideWhole);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')hideWhole();});
+ document.addEventListener('pointerdown',hideWhole,true);
+ document.addEventListener('scroll',hideWhole,true);
+}
+
 // ---- File drop zone ----
 // One component for every upload: drag a file onto it or click (or press Enter or Space on it) to choose. The real
 // file input stays inside, keeps its name or id, and receives dropped files, so each screen's existing change and
 // submit handlers read it exactly as before. Hover, drag-over, refused and chosen states are shown in words too.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // label: the field's name, given to the input itself so assistive technology (and tests) find it by that name.
-export function dropZone({name='',id='',accept='',multiple=false,label='',title='اسحب الملف إلى هنا',hint='',action='أو اختر من الجهاز',compact=false,icon='upload-simple'}={}){
+export function dropZone({name='',id='',accept='',multiple=false,label='',title='سحب الملف إلى هنا',hint='',action='أو الاختيار من الجهاز',compact=false,icon='upload-simple'}={}){
  return `<label class="drop-zone${compact?' compact':''}" data-drop-zone>
   <input class="drop-input" type="file"${name?` name="${esc(name)}"`:''}${id?` id="${esc(id)}"`:''}${accept?` accept="${esc(accept)}"`:''}${multiple?' multiple':''}${label?` aria-label="${esc(label)}"`:''}>
   <span class="drop-icon" aria-hidden="true"><svg class="icon"><use href="/console-assets/icons.svg#${esc(icon)}"></use></svg></span>
@@ -181,7 +223,7 @@ export function watchDropZones(){
   const files=[...e.dataTransfer.files],chosen=input.multiple?files:files.slice(0,1),refused=chosen.filter(f=>!accepts(input,f));
   if(!chosen.length||refused.length||(!input.multiple&&files.length>1)){
    clearTimeout(refuseTimer);
-   status(zone,!input.multiple&&files.length>1?'اختر ملفاً واحداً فقط.':`نوع الملف غير مدعوم: ${refused[0]?.name||''}`,'invalid');
+   status(zone,!input.multiple&&files.length>1?'يلزم اختيار ملف واحد فقط.':`نوع الملف غير مدعوم: ${refused[0]?.name||''}`,'invalid');
    refuseTimer=setTimeout(()=>{if(zone.dataset.state==='invalid')delete zone.dataset.state;},2600);
    return;
   }
@@ -197,6 +239,44 @@ export function watchDropZones(){
   if(!files.length){status(zone,'',null);return;}
   const bad=files.find(f=>!accepts(input,f));
   if(bad){status(zone,`نوع الملف غير مدعوم: ${bad.name}`,'invalid');return;}
-  status(zone,files.length>1?`اختير ${files.length} ملفات`:`اختير: ${files[0].name}`,'chosen');
+  status(zone,files.length>1?`اختير ${counted(files.length,'ملف')}`:`اختير: ${files[0].name}`,'chosen');
+ },true);
+}
+
+// ---- Arabic and Persian digits ----
+// A number field takes Latin digits only and drops anything else without a word, so «١٢» left it empty. Whatever is typed,
+// composed or pasted into a field for numbers is written in Latin digits at the caret instead; undo and the field's own
+// input event stay the browser's. One listener for the document, because most of these fields are drawn later.
+const NUMBER_FIELDS='input[type="number"],input[inputmode="numeric"],input[inputmode="decimal"]';
+const FOREIGN=/[٠-٩۰-۹٫٬]/;
+/** The number as it is written in Latin digits: «١٬٢٣٤٫٥» → 1234.5. A comma goes only where it parts thousands. */
+export function plainNumber(text){
+ const s=String(text??'').replace(/[٠-٩]/g,c=>c.charCodeAt(0)-0x660).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-0x6f0)
+  .replace(/٫/g,'.').replace(/[٬\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
+ return /^\D?\d{1,3}([,،]\d{3})+(\.\d*)?$/.test(s)?s.replace(/[,،]/g,''):s;
+}
+function writeNumber(field,text){
+ if(!text)return;
+ if(document.activeElement!==field)field.focus();
+ if(document.execCommand('insertText',false,text))return;
+ field.value+=text;field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));
+}
+export function watchDigits(){
+ document.addEventListener('beforeinput',e=>{
+  const field=e.target,text=e.data??e.dataTransfer?.getData('text/plain');
+  if(!e.cancelable||!FOREIGN.test(text||'')||!field.matches?.(NUMBER_FIELDS))return;
+  e.preventDefault();writeNumber(field,plainNumber(text));
+ },true);
+ // A composition cannot be stopped, only mended once it ends: a number field has dropped it by then, or holds it as a wrong
+ // value; a text field shows it before the caret.
+ document.addEventListener('compositionend',e=>{
+  const field=e.target,text=e.data||'';
+  if(!FOREIGN.test(text)||!field.matches?.(NUMBER_FIELDS))return;
+  if(field.type!=='number'){
+   const at=field.selectionEnd;
+   if(field.value.slice(at-text.length,at)!==text)return;
+   field.setSelectionRange(at-text.length,at);
+  }else if(field.validity.badInput)for(let i=0;i<text.length;i++)document.execCommand('delete');
+  writeNumber(field,plainNumber(text));
  },true);
 }

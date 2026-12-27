@@ -1,20 +1,20 @@
-import { date, escapeHTML as E, money, number } from './console-model.js';
+import { date, escapeHTML as E, money, number, counted } from './console-model.js';
 import { icon } from './console-views.js';
 import { createAdminAiSettings } from './console-admin-ai-settings.js';
 
 const prompts = {
-  brief: ['موجز اليوم', 'شو اللي بدّه تدخلي اليوم؟', 'chart-line-up'],
-  order: ['محقّق الطلب', 'وين واقف الطلب اللي عم راجعه؟', 'package'],
-  reply: ['مسودة رد', 'جهّز مسودة رد للكابتن', 'note-pencil'],
-  transfer: ['مسودة مناقلة', 'جهّز مسودة مناقلة', 'warehouse'],
+  brief: ['موجز اليوم', 'موجز ما يحتاج تدخلي اليوم', 'chart-line-up'],
+  order: ['محقّق الطلب', 'ما حالة الطلب المفتوح أمامي؟', 'package'],
+  reply: ['مسودة رد', 'تجهيز مسودة رد للكابتن', 'note-pencil'],
+  transfer: ['مسودة مناقلة', 'تجهيز مسودة مناقلة', 'warehouse'],
 };
 const errors = {
-  sign_in: 'انتهت الجلسة. سجّل الدخول مجدداً للمتابعة.',
+  sign_in: 'انتهت الجلسة. يلزم تسجيل الدخول مجددًا للمتابعة.',
   forbidden: 'صلاحيات حسابك الحالية لا تتيح الوصول للوكيل.',
-  invalid_question: 'راجع السؤال أو اكتب رقم طلب واحد للمتابعة.',
-  disabled: 'معاينة الوكيل متوقفة حالياً.',
+  invalid_question: 'يلزم مراجعة السؤال أو كتابة رقم طلب واحد للمتابعة.',
+  disabled: 'معاينة الوكيل متوقفة حاليًا.',
   model_pending: 'البحث بالويب بانتظار ربط موديل OpenAI.',
-  unavailable: 'تعذّرت قراءة السجل الآن. فيك ترجع تحاول من هون.',
+  unavailable: 'تعذّرت قراءة السجل الآن. يمكن إعادة المحاولة من هنا.',
 };
 const withOrderNumbers = text => E(text).replace(/#([0-9]+)/g, '<bdi dir="ltr">#$1</bdi>');
 const button = (label, glyph, attrs, style = 'secondary') =>
@@ -31,9 +31,9 @@ function panel() {
   <div class="ai-scroll">
     <section class="ai-welcome">
       <span class="ai-welcome-icon">${icon('leaf')}</span>
-      <h3>شو بدك تراجع اليوم؟</h3>
-      <p class="ai-welcome-operations">اسأل عن اللي يحتاج تدخلك، أو ابعت رقم طلب لنشوف وين وصل.</p>
-      <p class="ai-welcome-owner" hidden>اسأل عن شغل NatureCare أو اطرح سؤال عام. فيك تطلب تحليل أو أفكار أو مسودة نص.</p>
+      <h3>ما المطلوب مراجعته اليوم؟</h3>
+      <p class="ai-welcome-operations">يمكن السؤال عمّا يحتاج تدخلك، أو كتابة رقم طلب لمعرفة أين وصل.</p>
+      <p class="ai-welcome-owner" hidden>يمكن السؤال عن عمل NatureCare أو عن أي موضوع، وطلب تحليل أو أفكار أو مسودة نص.</p>
       <div class="ai-starters">${Object.entries(prompts).map(([key, [label, , glyph]]) =>
         button(label, glyph, `data-ai-prompt="${key}"`)).join('')}</div>
     </section>
@@ -48,10 +48,10 @@ function panel() {
     </div>
     <label class="sr-only" for="console-ai-question">سؤالك للوكيل</label>
     <div class="ai-compose-field">
-      <textarea id="console-ai-question" name="question" rows="2" maxlength="400" dir="auto" placeholder="مثلاً، ليش الطلب ⁦#123⁩ واقف؟" aria-describedby="ai-input-hint"></textarea>
+      <textarea id="console-ai-question" name="question" rows="2" maxlength="400" dir="auto" placeholder="مثلًا: التحقّق من الطلب ⁦#123⁩" aria-describedby="ai-input-hint"></textarea>
       <button class="button primary ai-send" type="submit" aria-label="إرسال السؤال">${icon('arrow-left')}</button>
     </div>
-    <p id="ai-input-hint">استخدم رقم الطلب وتجنّب كتابة بيانات الزبون.</p>
+    <p id="ai-input-hint">يلزم استخدام رقم الطلب دون كتابة بيانات الزبون.</p>
   </form>`;
 }
 
@@ -97,9 +97,9 @@ function draftView(draft, turn) {
   const shown = draft.items.slice(0, 5);
   return `<div class="ai-draft">
     <h4>${E(draft.fromName)} <span aria-hidden="true">←</span> ${E(draft.toName)}</h4>
-    <dl>${shown.map(item => `<div><dt>${E(item.name)}</dt><dd>${E(number(item.qty))} قطعة من ${E(number(item.short))} ناقصة
+    <dl>${shown.map(item => `<div><dt>${E(item.name)}</dt><dd>${counted(item.qty, 'قطعة')} من أصل ${counted(item.short, 'قطعة', 'ناقص', { after: true })}
       <small>المتاح في الرئيسي ${E(number(item.source_available))}</small></dd></div>`).join('')}</dl>
-    ${draft.items.length > shown.length ? `<p>باقي البنود وعددها ${E(number(draft.items.length - shown.length))} تظهر عند المراجعة.</p>` : ''}
+    ${draft.items.length > shown.length ? `<p>${counted(draft.items.length - shown.length, 'بند', 'آخر')} عند المراجعة.</p>` : ''}
     ${draft.skipped ? `<p>${E(number(draft.skipped))} من بنود النقص تحتاج مراجعة منفصلة بسبب التوريد الجاري أو عدم أهلية النقل.</p>` : ''}
   </div>`;
 }
@@ -128,16 +128,16 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
     welcome.querySelector('.ai-welcome-owner').hidden = !owner;
     welcome.querySelector('.ai-welcome-operations').hidden = owner;
     question.maxLength = owner ? 1200 : 400;
-    question.placeholder = owner ? 'مثلاً، حلّل مبيعاتنا هالأسبوع أو اقترح أفكار لحملة' : 'مثلاً، ليش الطلب ⁦#123⁩ واقف؟';
+    question.placeholder = owner ? 'مثلًا: تحليل مبيعات هذا الأسبوع، أو أفكار لحملة' : 'مثلًا: التحقّق من الطلب ⁦#123⁩';
     const hintText = research && owner ? 'البحث يستخدم سؤالك الحالي ومصادر ويب عامة.' :
-      owner ? 'اسأل عن NatureCare أو عن أي موضوع. تجنّب كتابة بيانات الزبائن.' : 'استخدم رقم الطلب وتجنّب كتابة بيانات الزبون.';
+      owner ? 'يمكن السؤال عن NatureCare أو عن أي موضوع، دون كتابة بيانات الزبائن.' : 'يلزم استخدام رقم الطلب دون كتابة بيانات الزبون.';
     if (hint.textContent !== hintText) hint.textContent = hintText;
     badge.hidden = !order?.number || research;
     badge.innerHTML = order?.number ? withOrderNumbers('الطلب #' + order.number) : '';
     welcome.hidden = turns.length > 0;
     newChat.hidden = !turns.length && !order;
     send.disabled = Boolean(activeRead);
-    quickOrder.setAttribute('aria-label', order ? 'راجع الطلب الحالي' : 'محقّق الطلب');
+    quickOrder.setAttribute('aria-label', order ? 'مراجعة الطلب الحالي' : 'محقّق الطلب');
   }
   function scrollToLatest(node) {
     if (!dialog.open) return;
@@ -189,7 +189,7 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
     if (!response) {
       area.innerHTML = turn.error ? `<p role="alert">${E(turn.error)}</p>${turn.noRetry ? '' :
         button('إعادة المحاولة', 'arrows-clockwise', `data-ai-retry="${id}"`)}` :
-        `<div class="ai-wait" role="status"><span aria-hidden="true"></span>${turn.body?.mode === 'research' ? 'عم ابحث بالمصادر…' : 'عم جهّز الجواب…'}</div>`;
+        `<div class="ai-wait" role="status"><span aria-hidden="true"></span>${turn.body?.mode === 'research' ? 'جارٍ البحث في المصادر…' : 'جارٍ تجهيز الجواب…'}</div>`;
       return;
     }
     const actions = turn.links = [];
@@ -211,7 +211,7 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
       ${response.draft ? draftView(response.draft, id) : ''}
       ${response.unavailable?.length ? `<p class="ai-incomplete">تعذّرت قراءة ${E(response.unavailable.join('، '))}.</p>` : ''}
       <div class="ai-actions">${(response.actions || []).map(a => link(a, a.kind.startsWith('review-'))).join('')}
-        ${response.retry ? button(response.intent === 'brief' ? 'حدّث الموجز' : 'إعادة المحاولة', 'arrows-clockwise', `data-ai-retry="${id}"`) : ''}
+        ${response.retry ? button(response.intent === 'brief' ? 'تحديث الموجز' : 'إعادة المحاولة', 'arrows-clockwise', `data-ai-retry="${id}"`) : ''}
       </div>
       <p class="ai-link-status" role="status"></p>`;
   }
@@ -281,7 +281,7 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
         activeTurn = null;
       }
       order = { id: reference };
-      void run({ action: 'order', reference }, 'راجع حالة الطلب المفتوح');
+      void run({ action: 'order', reference }, 'مراجعة حالة الطلب المفتوح');
     }
   }
   composer.addEventListener('submit', event => {
@@ -342,7 +342,8 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
       research = false;
       sync();
       if (prompt === 'order' && !order) {
-        question.value = 'ليش الطلب #';
+        // The agent's function knows its operational questions by these words (knownIntent in admin-ai/logic.js).
+        question.value = 'التحقّق من الطلب #';
         question.focus();
       } else void run({ action: prompt, ...(order ? { context: order.id } : {}) }, prompts[prompt][1]);
       return;
@@ -375,7 +376,7 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
     const status = turn.article.querySelector('.ai-link-status');
     const review = reviewing = Symbol();
     target.setAttribute('aria-disabled', 'true');
-    status.textContent = 'عم افتح السجل…';
+    status.textContent = 'جارٍ فتح السجل…';
     const current = () => reviewing === review && allowed() && dialog.open && turns.includes(turn);
     try {
       await openSource(action, turn.response, {
@@ -385,14 +386,14 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
           turn.response = next;
           paint(turn);
           const message = turn.article.querySelector('.ai-link-status');
-          message.textContent = 'تغيّرت البيانات. راجع المسودة المحدّثة قبل المتابعة.';
+          message.textContent = 'تغيّرت البيانات. يلزم مراجعة المسودة المحدّثة قبل المتابعة.';
           message.tabIndex = -1;
           message.focus();
         },
       });
       if (current() && status.isConnected) status.textContent = '';
     } catch (error) {
-      if (current()) status.textContent = errors[error?.code] || 'تعذّر فتح السجل. جرّب مرة تانية.';
+      if (current()) status.textContent = errors[error?.code] || 'تعذّر فتح السجل. يمكن إعادة المحاولة.';
     } finally {
       target.removeAttribute('aria-disabled');
       if (reviewing === review) reviewing = null;

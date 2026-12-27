@@ -55,8 +55,8 @@ export async function downloadReleases() {
   return { fresh:false, apps:last };
 }
 
-let auth;
-export function initDownloadClient(client) { auth = client.auth; }
+let auth, request;
+export function initDownloadClient(client, send = (...a) => fetch(...a)) { auth = client.auth; request = send; }
 const endpoint = '/api/download-page';
 async function send(input, query = '', signal) {
   const {data, error} = await auth.getSession();
@@ -68,17 +68,17 @@ async function send(input, query = '', signal) {
   signal?.addEventListener('abort', abort, {once:true});
   const timeout = setTimeout(abort, binary ? 120000 : 25000);
   try {
-    const response = await fetch(endpoint + query, {
+    const response = await request(endpoint + query, {
       method:'POST', credentials:'omit', cache:'no-store', redirect:'error', signal:cancel.signal,
       headers: {authorization:'Bearer ' + data.session.access_token, 'content-type':binary ? 'application/octet-stream' : 'application/json'},
       body: binary ? input : JSON.stringify(input),
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok || !result) throw Object.assign(Error(result?.error || 'تعذّر الاتصال بخدمة الصفحة. حاول مجدداً.'), {status:response.status});
+    if (!response.ok || !result) throw Object.assign(Error(result?.error || 'تعذّر الاتصال بخدمة الصفحة. يمكن إعادة المحاولة.'), {status:response.status});
     return result;
   } catch (error) {
     if (signal?.aborted || error.status) throw error;
-    throw Error('تأخّر رد الخادم. تحقّق من الاتصال وحدّث البيانات قبل إعادة المحاولة.');
+    throw Error('تأخّر رد الخادم. يلزم التحقق من الاتصال وتحديث البيانات قبل إعادة المحاولة.');
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);
@@ -95,7 +95,7 @@ export async function downloadUpload(id, file, onProgress = () => {}, signal) {
     const end = Math.min(file.size, at + chunk);
     const query = new URLSearchParams({file:id, at:String(at), size:String(file.size)});
     const {complete} = await send(file.slice(at,end), '?' + query, signal);
-    if (end === file.size && !complete) throw Error('لم يكتمل حفظ الملف. أعد رفعه.');
+    if (end === file.size && !complete) throw Error('لم يكتمل حفظ الملف. يمكن إعادة رفعه.');
     onProgress(Math.round(end * 100 / file.size));
   }
   return id;

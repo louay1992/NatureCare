@@ -83,13 +83,14 @@ dialog.ex-dialog {
 .ex-dialog p {
   padding: 9px 0;
 }
-.ex-grid {
+/* The exchanges window has its own .ex-grid and .ex-metrics: these belong to the Express windows only. */
+:where(.ex-dialog) .ex-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
   gap: 10px;
   margin: 12px 0;
 }
-.ex-metrics b {
+:where(.ex-dialog) .ex-metrics b {
   background: #408d7121;
   border-inline-start: 4px solid #b78432;
   padding: 12px;

@@ -8,9 +8,13 @@
 // captain who runs the shipping areas: a delivered order's price falls on him like a delivery order (his «رصيد الشحن»,
 // received from «المالية»), and what a shipping company owes him is between them. The console records no company
 // settlement and writes nothing off; the earlier statements stay readable as history.
-import {escapeHTML as E, number as N, date} from './console-model.js';
-import {badge, button, empty, icon, panelHead} from './console-views.js';
+import {escapeHTML as E, number as N, date, longDate, money, counted, change, span} from './console-model.js';
+import {badge, button, empty, icon, listHead, noRows, clearButton} from './console-views.js';
 import {sheetHead} from './console-forms.js';
+import {arabicError, missingFunction} from './console-errors.js';
+import {showFieldErrors, tellForm} from './console-feedback.js';
+import {contact, person} from './console-contact.js';
+import {onPhone, phoneTools, phoneSearch, phoneFilters, clearFilters, phoneCard, phoneCards, quietHead, foldHead, cardFacts} from './console-phone-lists.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
 const STAGES = {
@@ -18,12 +22,12 @@ const STAGES = {
   in_transit:['في الطريق','blue'], arrived:['تم الوصول','blue'], delivery_failed:['محاولة فاشلة','amber'], delivered_by_carrier:['تم التسليم','green'],
   return_started:['قيد الرجوع','amber'], return_received:['رجع إلينا','gray'], reassigned:['حُوّلت لطلب آخر','gray']
 };
-const COD = {not_due:['لم يُسلَّم بعد','gray'], due_from_carrier:['مستحق على الشركة (سابقاً)','amber'], settled:['على رصيد الكابتن','green'], written_off:['مشطوب سابقاً','red']};
+const COD = {not_due:['لم يُسلَّم بعد','gray'], due_from_carrier:['مستحق على الشركة (سابقًا)','amber'], settled:['على رصيد الكابتن','green'], written_off:['مشطوب سابقًا','red']};
 const TABS = [['orders','الطلبات','package'], ['settlements','أرصدة الشحن','wallet'], ['setup','شركات الشحن','map-pin']];
 const BEARERS = {naturecare:'الشركة (NatureCare)', captain:'الكابتن'};
 const pill = (map, key) => badge(...(map[key] || ['—', 'gray']));
 const option = (value, label, selected) => `<option value="${E(value)}"${String(value) === String(selected) ? ' selected' : ''}>${E(label)}</option>`;
-const money = v => `${N(v)} ل.س`;
+// After «عن»: [one, two, 3–10, 11–99, hundreds].
 const field = (label, input, hint = '') => `<label class="field"><span>${E(label)}</span>${input}${hint ? `<small>${E(hint)}</small>` : ''}</label>`;
 
 export const blankShipping = () => ({tab:'orders', overview:null, fees:null, loading:false, error:'',
@@ -38,14 +42,13 @@ const DAY = 86400000;
 // A delivered order is late when the company has held its money longer than the company's agreed remittance days.
 const late = (x, ov) => x.cod_state === 'due_from_carrier' && x.delivered_at && ov
   ? Date.now() - Date.parse(x.delivered_at) > Number(ov.companies.find(c => c.id === x.company_id)?.remit_days ?? 9999) * DAY : false;
-const phone = v => `<a href="tel:${E(v)}" dir="ltr"><bdi>${E(v)}</bdi></a>`;
 const waybill = x => x.waybill_no ? (x.tracking_url ? `<a href="${E(x.tracking_url)}" target="_blank" rel="noopener noreferrer"><bdi>${E(x.waybill_no)}</bdi></a>` : `<bdi>${E(x.waybill_no)}</bdi>`) : 'بلا بوليصة';
 // A delivered order: its price on the captain's shipping balance; prepaid orders owe nothing; earlier settlements by the
 // administration (before 5 December 2026) owe nothing either. An order the customer sent back after delivery owes
 // nothing as well, whatever the company still holds for it.
 const codPill = (x, ov) => late(x, ov) ? badge('متأخر عن مهلة الشركة', 'red')
   : x.cod_state === 'settled' && x.status === 'returned' ? badge('رجع بعد التسليم · لا مستحق')
-  : x.cod_state === 'settled' && paidAhead(x) ? badge('مدفوع مسبقاً', 'green')
+  : x.cod_state === 'settled' && paidAhead(x) ? badge('مدفوع مسبقًا', 'green')
   : x.cod_state === 'settled' && x.owed_amount != null && !Number(x.owed_amount) ? badge('مُسوّى', 'green') : pill(COD, x.cod_state);
 // The order's total (the collection fee inside it) and what the company collects: nothing when paid in advance.
 const prepaid = x => x.payment_method === 'shamcash_prepaid';
@@ -56,70 +59,92 @@ const paidAhead = x => prepaid(x) || (x.cod_amount != null && !Number(x.cod_amou
 // balance carries the price only when he owes it (owed_amount); otherwise the sheet says why nothing is owed. An order
 // the administration settled with the company before 5 December 2026 kept owed_amount 0 and reads 'settled'.
 function deliveredNote(x) {
-  if (paidAhead(x)) return prepaid(x) ? 'دُفع مسبقاً بشام كاش إلى الإدارة: لم تحصّل الشركة شيئاً، ولا مبلغ على رصيد الكابتن.'
-    : 'مدفوع مسبقاً: لم تحصّل الشركة شيئاً، ولا مبلغ على رصيد الكابتن.';
-  if (x.cod_state === 'written_off') return 'مشطوب سابقاً: لا مبلغ على رصيد الكابتن.';
+  if (paidAhead(x)) return prepaid(x) ? 'دُفع مسبقًا بشام كاش إلى الإدارة: لم تحصّل الشركة شيئًا، ولا مبلغ على رصيد الكابتن.'
+    : 'مدفوع مسبقًا: لم تحصّل الشركة شيئًا، ولا مبلغ على رصيد الكابتن.';
+  if (x.cod_state === 'written_off') return 'مشطوب سابقًا: لا مبلغ على رصيد الكابتن.';
   if (Number(x.owed_amount) > 0) return `ثمن الطلب ${money(x.owed_amount)} على رصيد الشحن لدى الكابتن، وما تدفعه الشركة له بينه وبينها.`;
-  if (x.cod_state === 'settled') return 'سوّته الإدارة مع الشركة سابقاً: لا مبلغ على رصيد الكابتن.';
+  if (x.cod_state === 'settled') return 'سوّته الإدارة مع الشركة سابقًا: لا مبلغ على رصيد الكابتن.';
   return 'لا مبلغ على رصيد الكابتن لهذا الطلب.';
 }
 const orderTotal = x => x.total != null ? Number(x.total) : Number(x.items_total) + Number(x.delivery_fee);
 const companyAmount = x => x.cod_amount != null ? Number(x.cod_amount) : prepaid(x) ? 0 : orderTotal(x);
-const payPill = x => !prepaid(x) ? '' : x.payment_status === 'paid' ? badge('مدفوع مسبقاً · شام كاش', 'green') : badge('بانتظار الدفع المسبق', 'amber');
+const payPill = x => !prepaid(x) ? '' : x.payment_status === 'paid' ? badge('مدفوع مسبقًا · شام كاش', 'green') : badge('بانتظار الدفع المسبق', 'amber');
+
+// Phones: an order is its customer, its stage, where it goes and with whom, and the money; the rest is in its sheet.
+const amountOf = x => prepaid(x) ? orderTotal(x) : companyAmount(x);
+const orderCard = (x, ov) => phoneCard({action: 'ship-order', value: x.id, attrs: `data-ship-row="${E(x.id)}"`, title: x.customer_name || '—', tag: pill(STAGES, x.stage),
+  lines: [`#${N(x.order_no)} · ${[x.province, x.area].filter(Boolean).join('، ') || '—'}`,
+    {html: `${E(x.company_name)} · ${x.waybill_no ? `<bdi>${E(x.waybill_no)}</bdi>` : 'بلا بوليصة'}`}],
+  amount: E(money(amountOf(x))), flags: (x.due?.state ? badge(x.due.state === 'pickup' ? 'جاهز للاستلام' : 'حان موعد استرداده', x.due.state === 'pickup' ? 'amber' : 'red') : '')
+    + (prepaid(x) ? payPill(x) : x.cod_state === 'not_due' ? '' : codPill(x, ov))});
 
 // The captains who run shipping areas: what each owes the administration for delivered shipping orders.
 function summaryCards(o) {
   if (!o) return skeleton(2);
   const officers = o.officers || [];
   if (!officers.length) return '';
+  if (onPhone()) return `<div class="pl-strip">${officers.map(x => `<section class="panel"><h3>${E(x.name)}</h3><strong>${money(x.shipping_balance)}</strong><small>رصيد الشحن المستحق · عند الشركة ${N(x.in_flight)}</small></section>`).join('')}</div>`;
   return `<div class="summary-grid">${officers.map(x => `<section class="panel summary-card">
     <h3>${E(x.name)}</h3>
     <p class="summary-amount"><strong>${money(x.shipping_balance)}</strong><span>رصيد الشحن المستحق للإدارة</span></p>
-    <p>${badge(`${N(x.delivered)} سُلّم للزبون`, 'green')}<span class="summary-meta">${N(x.in_flight)} عند الشركة${x.last_delivered ? ' · آخر تسليم ' + date(x.last_delivered) : ''}</span></p></section>`).join('')}</div>`;
+    <p>${badge(`سُلّم للزبون ${N(x.delivered)}`, 'green')} <span class="summary-meta">عند الشركة ${N(x.in_flight)}${x.last_delivered ? ' · آخر تسليم ' + date(x.last_delivered) : ''}</span></p></section>`).join('')}</div>`;
 }
 
 function ordersTab(s) {
   const o = s.orders, r = o.result, f = o.filters, ov = s.overview;
+  const phoneView = onPhone();
   const rows = !r ? skeleton(5) : !r.rows.length
-    ? empty('لا توجد طلبات شحن مطابقة', Object.values(f).some(Boolean) ? 'غيّر الفلاتر أو امسحها.' : 'تظهر هنا الطلبات التي تقع في مناطق الشحن بعد إنشائها.', '', '', 'package')
-    : table(['الطلب', 'الزبون', 'المنطقة', 'الشركة والبوليصة', 'المرحلة', 'المبلغ', 'المال', 'كابتن الشحن', ''], r.rows.map(x => [
+    ? noRows({filtered: Object.values(f).some(Boolean), clear: clearButton('ship-clear'), title: 'لا طلبات شحن بعد', text: 'تظهر هنا الطلبات التي تقع في مناطق الشحن بعد إنشائها.', icon: 'package'})
+    : (phoneView ? phoneCards(r.rows.map(x => orderCard(x, ov)), 'طلبات الشحن') : table(['الطلب', 'الزبون', 'المنطقة', 'الشركة والبوليصة', 'المرحلة', 'المبلغ', 'المال', 'مسؤول الشحن', ''], r.rows.map(x => [
         `<strong>#${N(x.order_no)}</strong><small class="inventory-note">${date(x.created_at)}</small>`,
-        `${E(x.customer_name)}<small class="inventory-note">${phone(x.customer_phone)}</small>`,
+        `${E(x.customer_name)}<small class="inventory-note">${contact(x.customer_phone, 'الزبون ' + x.customer_name)}</small>`,
         `${E(x.province || '—')}<small class="inventory-note">${E(x.area || '')}</small>`,
         `${E(x.company_name)}<small class="inventory-note">${waybill(x)}</small>`,
-        `${pill(STAGES, x.stage)}${x.due && x.due.state ? ' ' + badge(x.due.state === 'pickup' ? 'جاهز للاستلام' : 'حان موعد استرداده', x.due.state === 'pickup' ? 'amber' : 'red') + `<small class="inventory-note">منذ ${N(x.due.days)} يوماً عند الشركة</small>` : ''}${x.return_loss_bearer && Number(x.return_loss_amount) ? `<small class="inventory-note">خسارة ${money(x.return_loss_amount)} على ${E(BEARERS[x.return_loss_bearer])}</small>` : ''}`,
+        `${pill(STAGES, x.stage)}${x.due && x.due.state ? ' ' + badge(x.due.state === 'pickup' ? 'جاهز للاستلام' : 'حان موعد استرداده', x.due.state === 'pickup' ? 'amber' : 'red') + `<small class="inventory-note">منذ ${span(x.due.days, 'يوم')} عند الشركة</small>` : ''}${x.return_loss_bearer && Number(x.return_loss_amount) ? `<small class="inventory-note">خسارة ${money(x.return_loss_amount)} على ${E(BEARERS[x.return_loss_bearer])}</small>` : ''}`,
         prepaid(x) ? `${money(orderTotal(x))}<small class="inventory-note">${payPill(x)}</small>` : money(companyAmount(x)) + (Number(x.collection_fee) > 0 ? `<small class="inventory-note">منها رسوم التحصيل ${money(x.collection_fee)}</small>` : ''),
-        codPill(x, ov), E(x.officer_name || '—'), button('إجراء', 'ship-order', x.id, 'text')]))
-      + `<div class="pager"><span>${N(r.total)} طلب</span><span class="button-row">${button('السابق', 'ship-page', 'prev', 'secondary', 'arrow-right')}${button('التالي', 'ship-page', 'next', 'secondary', 'arrow-left')}</span></div>`;
-  const active = Object.values(f).some(Boolean);
-  return `<section class="panel" aria-busy="${s.loading}">${panelHead('طلبات الشحن', 'كل طلب في منطقة شحن، بمرحلته وما تحصّله الشركة من الزبون. عند التسليم يقع ثمنه على رصيد الشحن لدى الكابتن.', active ? button('مسح الفلاتر', 'ship-clear', '', 'text', 'x') : '')}
-    <div class="inventory-toolbar">
-      <label class="field compact"><span>الشركة</span><select data-ship-filter="company">${option('', 'كل الشركات', f.company)}${(ov?.companies || []).map(c => option(c.id, c.name, f.company)).join('')}</select></label>
+        codPill(x, ov), E(x.officer_name || '—'), button('إجراء', 'ship-order', x.id, 'text')])))
+      + `<div class="pager"><span>${counted(r.total, 'طلب')}</span><span class="button-row">${button('السابق', 'ship-page', 'prev', 'secondary', 'arrow-right')}${button('التالي', 'ship-page', 'next', 'secondary', 'arrow-left')}</span></div>`;
+  const reset = Object.values(f).some(Boolean) ? button('مسح الفلاتر', 'ship-clear', '', 'text', 'x') : '';
+  const fields = `<label class="field compact"><span>الشركة</span><select data-ship-filter="company">${option('', 'كل الشركات', f.company)}${(ov?.companies || []).map(c => option(c.id, c.name, f.company)).join('')}</select></label>
       <label class="field compact"><span>المرحلة</span><select data-ship-filter="stage">${option('', 'كل المراحل', f.stage)}${Object.entries(STAGES).map(([k, [l]]) => option(k, l, f.stage)).join('')}</select></label>
-      <label class="field compact"><span>المال</span><select data-ship-filter="cod">${option('', 'الكل', f.cod)}${[['not_due', 'لم يُسلَّم بعد'], ['settled', 'سُلّم للزبون']].map(([k, l]) => option(k, l, f.cod)).join('')}</select></label>
-      <label class="field compact"><span>بحث</span><input type="search" data-ship-filter="search" value="${E(f.search)}" placeholder="رقم الطلب، الزبون، الهاتف، البوليصة"></label>
+      <label class="field compact"><span>المال</span><select data-ship-filter="cod">${option('', 'الكل', f.cod)}${[['not_due', 'لم يُسلَّم بعد'], ['settled', 'سُلّم للزبون']].map(([k, l]) => option(k, l, f.cod)).join('')}</select></label>`;
+  if (phoneView) return `<section class="panel" aria-busy="${s.loading}">${listHead('طلبات الشحن')}
+    ${phoneTools(phoneSearch('data-ship-filter="search"', f.search, 'البحث برقم الطلب أو الزبون أو الموبايل أو البوليصة'),
+      phoneFilters('ship-filters', fields, {active: [f.company, f.stage, f.cod].filter(Boolean).length, clear: clearFilters('ship-clear'), count: r ? counted(r.total, 'طلب') : ''}))}${rows}</section>`;
+  return `<section class="panel" aria-busy="${s.loading}">${listHead('طلبات الشحن', 'كل طلب في منطقة شحن، بمرحلته وما تحصّله الشركة من الزبون. عند التسليم يقع ثمنه على رصيد الشحن لدى الكابتن.')}
+    <div class="inventory-toolbar">
+      ${fields}
+      <label class="field compact"><span>بحث</span><input type="search" data-ship-filter="search" value="${E(f.search)}" placeholder="رقم الطلب، الزبون، الموبايل، البوليصة"></label>${reset}
     </div>${rows}</section>`;
 }
 
-const payable = (title, caption, rows, action, doneLabel, emptyText) => `<section class="panel">${panelHead(title, caption)}
-  ${!rows.length ? `<p class="padded">${emptyText}</p>` : table(['الكابتن', 'الطلبات', 'المبلغ', ''], rows.map(x => [E(x.name), N(x.orders), money(x.total), button(doneLabel, action, x.captain_id, 'text', 'check')]))}</section>`;
+// The button says what it does and how much: a payout is money handed over, not a status to tick.
+const payable = (title, caption, rows, action, verb, emptyText) => `<section class="panel">${foldHead(title, caption)}
+  ${!rows.length ? `<p class="padded">${emptyText}</p>` : onPhone() ? phoneCards(rows.map(x => phoneCard({attrs: 'data-ship-row', title: x.name, tag: `<b class="amount">${money(x.total)}</b>`, lines: [counted(x.orders, 'طلب')], foot: button(`${verb} ${money(x.total)}`, action, x.captain_id, 'secondary', 'wallet')})), title)
+    : table(['الكابتن', 'الطلبات', 'المبلغ', ''], rows.map(x => [E(x.name), N(x.orders), money(x.total), button(`${verb} ${money(x.total)}`, action, x.captain_id, 'text', 'wallet')]))}</section>`;
 
 function settlementsTab(s) {
   const ov = s.overview, h = s.settlements.rows, officers = ov?.officers || [];
   const fees = ov?.officer_fees || [], losses = ov?.return_losses || [], back = ov?.reimbursements || [];
-  return `<section class="panel">${panelHead('أرصدة الشحن لدى الكباتن', 'ثمن طلبات الشحن التي سلّمتها الشركات للزبائن، على كابتن التوصيل المسؤول عن مناطق الشحن. تستلم دفعاته من «المالية» باختيار «رصيد الشحن». ما تدفعه شركات الشحن له بينه وبينها.')}
-    ${!ov ? skeleton(3) : !officers.length ? empty('لا كباتن مسؤولون عن مناطق شحن', 'اربط منطقة شحن بكابتن وشركة من «المناطق».', '', '', 'truck')
+  return `<section class="panel">${quietHead('أرصدة الشحن لدى الكباتن', 'ثمن طلبات الشحن التي سلّمتها الشركات للزبائن، على مسؤول الشحن. تستلم دفعاته من «التحصيل والحسابات» باختيار «رصيد الشحن». ما تدفعه شركات الشحن له بينه وبينها.')}
+    ${!ov ? skeleton(3) : !officers.length ? empty('لا مسؤول شحن بعد', 'يلزم ربط منطقة شحن بكابتن وشركة من «خريطة التوصيل».', '', '', 'truck')
+      : onPhone() ? phoneCards(officers.map(x => phoneCard({attrs: 'data-ship-row', title: x.name, tag: `<b class="amount">${money(x.shipping_balance)}</b>`,
+          lines: [`سُلّم للزبون ${N(x.delivered)} · عند الشركة ${N(x.in_flight)}${x.last_delivered ? ' · آخر تسليم ' + date(x.last_delivered) : ''}`],
+          foot: Number(x.shipping_balance) > 0 ? button('كشف الحساب والاستلام', 'finance-captain', x.captain_id, 'secondary', 'wallet') : ''})), 'أرصدة الشحن لدى الكباتن')
       : table(['الكابتن', 'رصيد الشحن', 'سُلّم للزبون', 'عند الشركة', 'آخر تسليم', ''], officers.map(x => [`<strong>${E(x.name)}</strong>`, `<strong>${money(x.shipping_balance)}</strong>`,
           N(x.delivered), N(x.in_flight), x.last_delivered ? date(x.last_delivered) : '—', Number(x.shipping_balance) > 0 ? button('كشف الحساب والاستلام', 'finance-captain', x.captain_id, 'text', 'wallet') : '']))}</section>
-  ${payable('أجرة شحن الطلبات المدفوعة مسبقاً', 'أجرة الشحن وأجر المسؤول على الزبون. في الطلب النقدي يأخذهما الكابتن مما تدفعه الشركة، فلا تدفع الإدارة شيئاً. وفي الطلب المدفوع مسبقاً بشام كاش وصلت أجرة الشحن كلها إلى الإدارة مع ثمن الطلب، فتسلّمها للمسؤول بعد التسليم.', fees, 'ship-pay-fees', 'تم التسليم', 'لا أجرة شحن لتسليمها.')}
-  ${payable('تعويض المرتجعات على الشركة', 'دفع الكابتن ثمن المرتجع من جيبه والخسارة على NatureCare، فتعوّضه.', back, 'ship-pay-back', 'تم التعويض', 'لا تعويضات مستحقة.')}
-  <section class="panel">${panelHead('خسائر المرتجعات على الكباتن', 'يدفعها الكابتن من جيبه عند استلام المرتجع، فلا تُقيَّد على عهدته ولا يُطالَب بها. للعلم فقط.')}
-    ${!losses.length ? '<p class="padded">لا خسائر على الكباتن.</p>' : table(['الكابتن', 'الطلبات', 'المبلغ الذي تحمّله'], losses.map(x => [E(x.name), N(x.orders), money(x.total)]))}</section>
-  ${ov && Number(ov.legacy_settlements) ? `<section class="panel">${panelHead('كشوف التسوية السابقة', 'تحويلات سجّلتها الإدارة من الشركات قبل 5 كانون الأول 2026. للعلم فقط؛ لم تعد الإدارة تسجّل تسويات الشركات.')}
+  ${payable('أجرة شحن الطلبات المدفوعة مسبقًا', 'أجرة الشحن وأجر المسؤول على الزبون. في الطلب النقدي يأخذهما الكابتن مما تدفعه الشركة، فلا تدفع الإدارة شيئًا. وفي الطلب المدفوع مسبقًا بشام كاش وصلت أجرة الشحن كلها إلى الإدارة مع ثمن الطلب، فتسلّمها للمسؤول بعد التسليم.', fees, 'ship-pay-fees', 'تسليم', 'لا أجرة شحن لتسليمها.')}
+  ${payable('تعويض المرتجعات على الشركة', 'دفع الكابتن ثمن المرتجع من جيبه والخسارة على NatureCare، فتعوّضه.', back, 'ship-pay-back', 'تعويض', 'لا تعويضات مستحقة.')}
+  <section class="panel">${foldHead('خسائر المرتجعات على الكباتن', 'يدفعها الكابتن من جيبه عند استلام المرتجع، فلا تُقيَّد على عهدته ولا يُطالَب بها. للعلم فقط.')}
+    ${!losses.length ? '<p class="padded">لا خسائر على الكباتن.</p>' : onPhone() ? phoneCards(losses.map(x => phoneCard({attrs: 'data-ship-row', title: x.name, tag: `<b class="amount">${money(x.total)}</b>`, lines: [counted(x.orders, 'طلب')]})), 'خسائر المرتجعات على الكباتن') : table(['الكابتن', 'الطلبات', 'المبلغ الذي تحمّله'], losses.map(x => [E(x.name), N(x.orders), money(x.total)]))}</section>
+  ${ov && Number(ov.legacy_settlements) ? `<section class="panel">${foldHead('كشوف التسوية السابقة', 'تحويلات سجّلتها الإدارة من الشركات قبل 5 كانون الأول 2026. للعلم فقط؛ لم تعد الإدارة تسجّل تسويات الشركات.')}
     ${!h ? skeleton(3) : !h.length ? '<p class="padded">لا كشوف.</p>'
+      : onPhone() ? phoneCards(h.map(x => phoneCard({attrs: 'data-ship-row', title: x.company_name, tag: `<b class="amount">${money(x.received_amount)}</b>`,
+          lines: [`كشف #${N(x.settlement_no)} · ${longDate(x.received_on)} · ${counted(x.orders, 'طلب')}`], flags: Number(x.difference) === 0 ? badge('مطابق', 'green') : badge(change(x.difference), Number(x.difference) < 0 ? 'red' : 'amber'),
+          more: cardFacts([['الإجمالي', money(x.gross_amount)], ['الرسوم', money(x.fees_total)], ['المتوقع', money(x.expected_net)], ['المستلم', money(x.received_amount)], ['سجّله', E(x.created_by || '')]])})), 'كشوف التسوية السابقة')
       : table(['الكشف', 'الشركة', 'تاريخ الاستلام', 'الطلبات', 'الإجمالي', 'الرسوم', 'المتوقع', 'المستلم', 'الفرق'], h.map(x => [`#${N(x.settlement_no)}<small class="inventory-note">${E(x.created_by || '')}</small>`,
-          E(x.company_name), E(x.received_on), N(x.orders), money(x.gross_amount), money(x.fees_total), money(x.expected_net), money(x.received_amount),
-          Number(x.difference) === 0 ? badge('مطابق', 'green') : badge((Number(x.difference) > 0 ? '+' : '') + N(x.difference), Number(x.difference) < 0 ? 'red' : 'amber')]))}</section>` : ''}`;
+          E(x.company_name), longDate(x.received_on), N(x.orders), money(x.gross_amount), money(x.fees_total), money(x.expected_net), money(x.received_amount),
+          Number(x.difference) === 0 ? badge('مطابق', 'green') : badge(change(x.difference), Number(x.difference) < 0 ? 'red' : 'amber')]))}</section>` : ''}`;
 }
 
 // ───────────── collection fees: fixed fee by order amount band, per company and officer, with area exceptions ─────────────
@@ -130,21 +155,24 @@ const changedBy = x => x.updated_at ? `${x.updated_by_admin ? 'لوحة التح
 
 function feesPanel(s) {
   const f = s.fees;
-  const body = !f ? skeleton(2) : !f.length ? empty('لا مسؤولي شحن بعد', 'اربط منطقة شحن بشركة ومسؤول؛ يحدد المسؤول رسومها من تطبيقه وتظهر هنا.', '', '', 'wallet')
-    : table(['الشركة', 'مسؤول الشحن', 'الشرائح', 'استثناءات المناطق', 'آخر تعديل', ''], f.map((x, i) => {
+  const body = !f ? skeleton(2) : !f.length ? empty('لا مسؤولي شحن بعد', 'يلزم ربط منطقة شحن بشركة ومسؤول؛ يحدد المسؤول رسومها من تطبيقه وتظهر هنا.', '', '', 'wallet')
+    : (rows => onPhone() ? phoneCards(rows.map(([, , bands, exceptions, by, edit], i) => phoneCard({attrs: 'data-ship-row', title: f[i].company, tag: f[i].tiers?.length ? '' : badge('ناقصة', 'amber'),
+        lines: [f[i].captain_name], side: `${counted(f[i].tiers?.length || 0, 'شريحة')} · ${f[i].exceptions.length ? 'مناطق مستثناة: ' + N(f[i].exceptions.length) : 'بلا استثناءات'}`,
+        more: cardFacts([['الشرائح', bands], ['استثناءات المناطق', exceptions], ['آخر تعديل', by]]) + `<span class="pl-card-actions">${edit}</span>`})), 'رسوم التحصيل')
+      : table(['الشركة', 'مسؤول الشحن', 'الشرائح', 'استثناءات المناطق', 'آخر تعديل', ''], rows))(f.map((x, i) => {
         const free = (x.areas || []).filter(a => !x.exceptions.some(e => e.area_id === a.area_id));
         const exceptions = x.exceptions.map(e => `<div class="ship-exception"><b>${E(e.name)}</b>${bandList(e.tiers)}${button('تعديل', 'ship-fees', `${i}|${e.area_id}`, 'text', 'pencil-simple')}</div>`).join('');
         return [`<strong>${E(x.company)}</strong>`, E(x.captain_name), bandList(x.tiers),
           (exceptions || '<span class="inventory-note">لا استثناءات</span>') + (free.length ? button('استثناء لمنطقة', 'ship-fees', `${i}|new`, 'text', 'plus') : ''),
           changedBy(x), button('تعديل الشرائح', 'ship-fees', `${i}|`, 'text', 'pencil-simple')];
       }));
-  return `<section class="panel">${panelHead('رسوم التحصيل', 'مبلغ ثابت تقتطعه شركة الشحن حسب قيمة الطلب. يحدده مسؤول الشحن من تطبيقه، وتراه وتعدّله هنا. التعديل يسري على الطلبات الجديدة فقط؛ كل طلب يحتفظ بشرائح وقت إنشائه.')}${body}</section>`;
+  return `<section class="panel">${foldHead('رسوم التحصيل', 'مبلغ ثابت تقتطعه شركة الشحن حسب قيمة الطلب. يحدده مسؤول الشحن من تطبيقه، وتراه وتعدّله هنا. التعديل يسري على الطلبات الجديدة فقط؛ كل طلب يحتفظ بشرائح وقت إنشائه.')}${body}</section>`;
 }
 
 export const bandRow = (t, i, removeAction = 'ship-band-remove') => `<div class="ship-band" data-band>
     <span class="ship-band-head"><i>${N(i + 1)}</i>من <b data-from>${N(t.from ?? 0)}</b> ل.س</span>
     ${field('إلى (ل.س)', `<input name="to" inputmode="numeric" autocomplete="off" placeholder="وما فوق" value="${t.to == null ? '' : E(N(t.to))}">`)}
-    ${field('رسوم التحصيل (ل.س)', `<input name="fee" inputmode="numeric" autocomplete="off" placeholder="مثلاً 1,500" value="${t.fee == null ? '' : E(N(t.fee))}">`)}
+    ${field('رسوم التحصيل (ل.س)', `<input name="fee" inputmode="numeric" autocomplete="off" placeholder="مثلًا 1,500" value="${t.fee == null ? '' : E(N(t.fee))}">`)}
     <button type="button" class="button text" data-action="${removeAction}" data-value="${i}" aria-label="حذف الشريحة ${N(i + 1)}">${icon('x')}</button></div>`;
 
 
@@ -155,9 +183,9 @@ export function readShippingBands(container) {
     const end = band.querySelector('[name=to]').value.trim();
     const to = end === '' ? null : amount(end);
     const fee = amount(band.querySelector('[name=fee]').value);
-    if (to === null && i < bands.length - 1) throw Error(`اكتب نهاية الشريحة ${N(i + 1)}. الأخيرة وحدها تمتد «وما فوق».`);
-    if (to !== null && (!Number.isInteger(to) || to < from)) throw Error(`نهاية الشريحة ${N(i + 1)} يجب أن تكون مبلغاً صحيحاً لا يقل عن ${N(from)} ل.س.`);
-    if (!Number.isFinite(fee)) throw Error(`اكتب رسوم تحصيل الشريحة ${N(i + 1)}.`);
+    if (to === null && i < bands.length - 1) throw Error(`يلزم كتابة نهاية الشريحة ${N(i + 1)}. الأخيرة وحدها تمتد «وما فوق».`);
+    if (to !== null && (!Number.isInteger(to) || to < from)) throw Error(`نهاية الشريحة ${N(i + 1)} يجب أن تكون مبلغًا صحيحًا لا يقل عن ${money(from)}.`);
+    if (!Number.isFinite(fee)) throw Error(`يلزم كتابة رسوم تحصيل الشريحة ${N(i + 1)}.`);
     const tier = {from, to, fee};
     if (to !== null) from = to + 1;
     return tier;
@@ -202,8 +230,8 @@ function feesSheet(x, area) {
   const tiers = (exc ? exc.tiers : x.tiers).length ? (exc ? exc.tiers : x.tiers) : area === 'new' && x.tiers.length ? x.tiers : [{from: 0, to: null, fee: null}];
   const title = exc ? `استثناء ${exc.name}` : area === 'new' ? 'استثناء جديد لمنطقة' : 'شرائح رسوم التحصيل';
   return `${sheetHead(title, `${x.company} · ${x.captain_name}`)}<form id="ship-fees-form" data-captain="${E(x.captain_id)}" data-company="${E(x.company_id)}" data-area="${E(exc ? exc.area_id : '')}" novalidate><div class="sheet-body">
-    ${area === 'new' ? field('المنطقة', `<select name="area" required>${option('', 'اختر المنطقة', '')}${free.map(a => option(a.area_id, a.province ? `${a.name} · ${a.province}` : a.name, '')).join('')}</select>`, 'منطقة تتقاضى فيها الشركة رسوماً مختلفة عن شرائحها العامة. بدأنا من شرائح الشركة.') : ''}
-    <p class="ship-note">الشريحة الأولى تبدأ من 0، وكل شريحة تبدأ بعد نهاية السابقة مباشرة. اترك «إلى» فارغاً في الأخيرة لتعني «وما فوق».</p>
+    ${area === 'new' ? field('المنطقة', `<select name="area" required>${option('', 'اختيار المنطقة', '')}${free.map(a => option(a.area_id, a.province ? `${a.name} · ${a.province}` : a.name, '')).join('')}</select>`, 'منطقة تتقاضى فيها الشركة رسومًا مختلفة عن شرائحها العامة. بدأنا من شرائح الشركة.') : ''}
+    <p class="ship-note">الشريحة الأولى تبدأ من 0، وكل شريحة تبدأ بعد نهاية السابقة مباشرة. يلزم ترك «إلى» فارغًا في الأخيرة لتعني «وما فوق».</p>
     <div class="ship-bands-edit" data-ship-bands>${tiers.map((tier, i) => bandRow(tier, i)).join('')}</div>
     ${button('إضافة شريحة', 'ship-band-add', '', 'secondary', 'plus')}
   ${formError}</div>${footer('حفظ الشرائح', exc ? button('إزالة الاستثناء', 'ship-fees-clear', '', 'danger', 'x') : '')}</form>`;
@@ -211,12 +239,15 @@ function feesSheet(x, area) {
 
 function setupTab(s) {
   const ov = s.overview;
-  const companies = !ov ? skeleton(2) : !ov.companies.length ? empty('لا توجد شركات شحن', 'أضف شركة لاختيارها عند إعداد منطقة شحن.', '', '', 'truck')
+  const companies = !ov ? skeleton(2) : !ov.companies.length ? empty('لا شركات شحن بعد', 'يلزم إضافة شركة لاختيارها عند إعداد منطقة شحن.', '', '', 'truck')
+    : onPhone() ? phoneCards(ov.companies.map(c => phoneCard({attrs: 'data-ship-row', title: c.name, tag: c.active ? feeState(s, c) : badge('موقوفة', 'gray'),
+        lines: [`مهلة التحويل ${counted(c.remit_days, 'يوم')} · خسارة المرتجع على ${BEARERS[c.return_loss_bearer]}`],
+        foot: button(`المناطق (${N(c.areas)})`, 'coverage-company', c.id, 'secondary', 'map-pin') + button('تعديل', 'ship-company', c.id, 'secondary', 'pencil-simple')})), 'شركات الشحن')
     : table(['الشركة', 'رابط التتبع', 'مهلة التحويل', 'رسوم التحصيل', 'خسارة المرتجع الافتراضية', 'المناطق', ''], ov.companies.map(c => [
-        `<strong>${E(c.name)}</strong>${c.active ? '' : ' ' + badge('موقوفة', 'gray')}`, c.tracking_url ? '<bdi>' + E(c.tracking_url) + '</bdi>' : '—', `${N(c.remit_days)} يوماً`,
+        `<strong>${E(c.name)}</strong>${c.active ? '' : ' ' + badge('موقوفة', 'gray')}`, c.tracking_url ? '<bdi>' + E(c.tracking_url) + '</bdi>' : '—', counted(c.remit_days, 'يوم'),
         feeState(s, c), E(BEARERS[c.return_loss_bearer]), button('مناطق الشركة (' + N(c.areas) + ')','coverage-company',c.id,'text','map-pin'),
         button('تعديل', 'ship-company', c.id, 'text', 'pencil-simple')]));
-  return `<section class="panel">${panelHead('شركات الشحن', 'شركات النقل وشروطها.', button('شركة جديدة', 'ship-company', '', 'primary', 'plus'))}${companies}</section>
+  return `<section class="panel">${quietHead('شركات الشحن', 'شركات النقل وشروطها.', button('شركة جديدة', 'ship-company', '', 'primary', 'plus'))}${companies}</section>
     ${feesPanel(s)}`;
 }
 
@@ -229,23 +260,23 @@ function feeState(s, c) {
 
 export function shippingPage(st) {
   const s = st.shipping;
-  const body = s.error ? `<section class="error-panel" role="alert"><h2>تعذر تحميل الشحن</h2><p>${E(s.error)}</p>${button('إعادة المحاولة', 'ship-retry', '', 'primary', 'arrows-clockwise')}</section>`
+  const body = s.error ? `<section class="error-panel" role="alert"><h2>تعذّر تحميل الشحن</h2><p>${E(s.error)}</p>${button('إعادة المحاولة', 'ship-retry', '', 'primary', 'arrows-clockwise')}</section>`
     : s.tab === 'settlements' ? settlementsTab(s) : s.tab === 'setup' ? setupTab(s) : summaryCards(s.overview) + ordersTab(s);
   return `<div class="ship-tabs" role="tablist" aria-label="أقسام الشحن">${TABS.map(([k, l, i]) => `<button type="button" role="tab" class="button ${s.tab === k ? 'primary' : 'secondary'}" aria-selected="${s.tab === k}" data-action="ship-tab" data-value="${k}">${icon(i)}<span>${l}</span></button>`).join('')}</div><div class="ship-body" data-tab="${s.tab}">${body}</div>`;
 }
 
-const footer = (label, extra = '') => `<footer class="sheet-footer">${extra}${button('إلغاء', 'close', '', 'secondary')}<button type="submit" class="button primary"><span>${E(label)}</span></button></footer>`;
+const footer = (label, extra = '') => `<footer class="sheet-footer">${extra}${button('رجوع', 'close', '', 'secondary')}<button type="submit" class="button primary"><span>${E(label)}</span></button></footer>`;
 const formError = '<p class="form-error" role="alert" data-ship-error tabindex="-1"></p>';
 
 function companySheet(c = {}) {
   return `${sheetHead(c.id ? 'تعديل شركة الشحن' : 'شركة شحن جديدة')}<form id="ship-company-form" data-id="${E(c.id || '')}" novalidate><div class="sheet-body"><div class="form-grid">
     ${field('اسم الشركة', `<input name="name" maxlength="120" required value="${E(c.name || '')}">`)}
     ${field('رابط التتبع', `<input name="tracking_url" dir="ltr" inputmode="url" placeholder="https://…/{waybill}" value="${E(c.tracking_url || '')}">`, 'يبدأ بـ https ويحوي {waybill} مكان رقم البوليصة. اختياري.')}
-    ${field('مهلة التحويل (يوماً)', `<input name="remit_days" type="number" min="0" max="90" step="1" required value="${E(c.remit_days ?? 7)}">`, 'بعدها يُعدّ المبلغ متأخراً.')}
+    ${field('مهلة التحويل (يومًا)', `<input name="remit_days" type="number" min="0" max="90" step="1" required value="${E(c.remit_days ?? 7)}">`, 'بعدها يُعدّ المبلغ متأخرًا.')}
     <p class="ship-note">رسوم التحصيل ليست نسبة: هي شرائح بمبلغ ثابت حسب قيمة الطلب، يحددها مسؤول الشحن لكل شركة وتظهر في «رسوم التحصيل» أسفل الصفحة.</p>
-    ${field('خسارة المرتجع تقع افتراضياً على', `<select name="return_loss_bearer">${Object.entries(BEARERS).map(([k, l]) => option(k, l, c.return_loss_bearer || 'naturecare')).join('')}</select>`, 'يمكن تغييرها عند استلام كل مرتجع.')}
+    ${field('خسارة المرتجع تقع افتراضيًا على', `<select name="return_loss_bearer">${Object.entries(BEARERS).map(([k, l]) => option(k, l, c.return_loss_bearer || 'naturecare')).join('')}</select>`, 'يمكن تغييرها عند استلام كل مرتجع.')}
     ${field('ملاحظات', `<textarea name="notes" rows="2" maxlength="1000">${E(c.notes || '')}</textarea>`)}
-    <label class="peer-setting-toggle"><span><b>شركة فعالة</b></span><input type="checkbox" name="active"${c.active === false ? '' : ' checked'}></label>
+    <label class="peer-setting-toggle"><span><b>شركة فعّالة</b></span><input type="checkbox" name="active"${c.active === false ? '' : ' checked'}></label>
   </div>${formError}</div>${footer('حفظ الشركة')}</form>`;
 }
 
@@ -261,14 +292,14 @@ function journey(x) {
 
 function orderSummary(x, ov) {
   const row = (k, v) => `<div><dt>${E(k)}</dt><dd>${v}</dd></div>`;
-  return `<div class="sheet-body ship-summary">${journey(x)}${x.stage === 'delivery_failed' ? `<p class="ship-warning" role="status">${icon('warning-circle')}<span>آخر محاولة تسليم فشلت؛ تابع الزبون أو ابدأ الرجوع.</span></p>` : ''}
-    <dl class="ship-facts">${row('الزبون', `${E(x.customer_name)} · ${phone(x.customer_phone)}`)}${row('المنطقة', `${E(x.province || '—')} · ${E(x.area || '')}`)}
+  return `<div class="sheet-body ship-summary">${journey(x)}${x.stage === 'delivery_failed' ? `<p class="ship-warning" role="status">${icon('warning-circle')}<span>آخر محاولة تسليم فشلت؛ يلزم متابعة الزبون أو بدء الرجوع.</span></p>` : ''}
+    <dl class="ship-facts">${row('الزبون', person('الزبون', x.customer_name, x.customer_phone))}${row('المنطقة', `${E(x.province || '—')} · ${E(x.area || '')}`)}
       ${row('الشركة والبوليصة', `${E(x.company_name)} · ${waybill(x)}`)}${row('مسؤول الشحن', E(x.officer_name || '—'))}
       ${row('قيمة المنتجات', money(x.items_total))}${row('أجرة الشحن على الزبون', money(x.delivery_fee) + (Number(x.officer_fee) > 0 ? `<small class="inventory-note">منها أجر مسؤول الشحن ${money(x.officer_fee)}</small>` : ''))}
-      ${x.collection_fee != null ? row('رسوم التحصيل على الزبون', prepaid(x) ? `${money(0)}<small class="inventory-note">لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقداً لشركة الشحن</small>` : `${money(x.collection_fee)}<small class="inventory-note">على المنتجات والشحن معاً (${money(Number(x.items_total) + Number(x.delivery_fee))})</small>`) : ''}
+      ${x.collection_fee != null ? row('رسوم التحصيل على الزبون', prepaid(x) ? `${money(0)}<small class="inventory-note">لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقدًا لشركة الشحن</small>` : `${money(x.collection_fee)}<small class="inventory-note">على المنتجات والشحن معًا (${money(Number(x.items_total) + Number(x.delivery_fee))})</small>`) : ''}
       ${row('إجمالي الطلب', `<b>${money(orderTotal(x))}</b>`)}
-      ${'payment_method' in x ? row('طريقة الدفع', prepaid(x) ? `شام كاش مسبقاً إلى رمز الإدارة ${payPill(x)}${x.paid_at ? ' · ' + date(x.paid_at) : ''}` : 'نقداً لشركة الشحن عند الاستلام') : ''}
-      ${row('تحصّله الشركة من الزبون', prepaid(x) ? (!x.tsa_managed||x.payment_status==='paid'?'لا شيء · مدفوع مسبقاً':'لا شيء · بانتظار الدفع') : money(companyAmount(x)))}${row('حالة المال', codPill(x, ov))}
+      ${'payment_method' in x ? row('طريقة الدفع', prepaid(x) ? `شام كاش مسبقًا إلى رمز الإدارة ${payPill(x)}${x.paid_at ? ' · ' + date(x.paid_at) : ''}` : 'نقدًا لشركة الشحن عند الاستلام') : ''}
+      ${row('تحصّله الشركة من الزبون', prepaid(x) ? (!x.tsa_managed||x.payment_status==='paid'?'لا شيء · مدفوع مسبقًا':'لا شيء · بانتظار الدفع') : money(companyAmount(x)))}${row('حالة المال', codPill(x, ov))}
       ${x.stage === 'delivered_by_carrier' && Number(x.owed_amount) ? row('على رصيد الشحن لدى الكابتن', money(x.owed_amount)) : ''}
       ${'expected_fee' in x && x.collection_fee == null ? row('رسوم التحصيل المتوقعة', x.expected_fee == null ? badge('لا شريحة تغطي المبلغ', 'amber') : money(x.expected_fee)) : ''}
       ${prepaid(x) && Number(x.delivery_fee) > 0 ? row('أجرة الشحن للمسؤول', money(x.delivery_fee) + (x.officer_fee_paid_at ? ' · سلّمتها الإدارة' : ' · تسلّمها الإدارة بعد التسليم')) : Number(x.delivery_fee) > 0 ? row('أجرة الشحن للمسؤول', money(x.delivery_fee) + '<small class="inventory-note">يأخذها الكابتن مما تدفعه الشركة</small>') : ''}
@@ -286,7 +317,7 @@ function orderSheet(x, ov) {
   const confirmPay = prepaid(x) && x.payment_status !== 'paid' && ['awaiting_confirmation', 'awaiting_handoff'].includes(stage)
     ? `<form id="ship-order-form" data-op="confirm_payment" data-id="${E(x.id)}" data-request="${E(crypto.randomUUID())}" novalidate><div class="sheet-body" data-testid="ship-confirm-payment">
         <p>${payPill(x)} اختار الزبون الدفع المسبق بشام كاش: ${money(orderTotal(x))} إلى رمز الإدارة، دون رسوم تحصيل.</p>
-        <p class="ship-note">تأكّد من وصول المبلغ إلى حساب شام كاش للإدارة، ثم أكّد. بعدها يسلّم مسؤول الشحن الشحنة للشركة ولا تحصّل الشركة شيئاً.</p>${formError}</div>
+        <p class="ship-note">يلزم التأكد من وصول المبلغ إلى حساب شام كاش للإدارة، ثم التأكيد. بعدها يسلّم مسؤول الشحن الشحنة للشركة ولا تحصّل الشركة شيئًا.</p>${formError}</div>
         ${footer('تأكيد استلام الدفع')}</form>` : '';
   if (confirmPay) return `${sheetHead('طلب شحن #' + N(x.order_no), `${x.company_name} · ${x.customer_name}`)}${orderSummary(x, ov)}${confirmPay}`;
   const body = stage === 'awaiting_confirmation' || stage === 'awaiting_handoff'
@@ -314,10 +345,9 @@ export function shippingController(ctx) {
   const {state, backend, sheet} = ctx;
   const s = () => state.shipping;
   let reads = 0, current = null, ordersById = new Map();
-  const missing = e => ['PGRST202', '42883'].includes(String(e?.code)) || /could not find the function/i.test(e?.message || '');
   async function call(name, args) {
     const r = await backend.client.rpc(name, args);
-    if (r.error) throw Error(missing(r.error) ? 'قسم الشحن غير مثبّت على هذا الخادم بعد.' : r.error.message || 'تعذّر تنفيذ العملية.');
+    if (r.error) throw Error(missingFunction(r.error) ? 'قسم الشحن غير مثبّت على هذا الخادم بعد.' : arabicError(r.error, 'تعذّر تنفيذ العملية. يلزم تحديث القسم ثم إعادة المحاولة.'));
     return r.data;
   }
   async function loadOrders(read, session) {
@@ -336,7 +366,7 @@ export function shippingController(ctx) {
       // The earlier company statements, read only when there are any.
       if (st.tab === 'settlements' && Number(st.overview?.legacy_settlements) && read === reads)
         await call('admin_shipping_settlements', {p_company: null, p_offset: 0}).then(v => { if (read === reads && session === ctx.session()) st.settlements.rows = v.rows; });
-    } catch (e) { if (read === reads && session === ctx.session()) st.error = e.message; }
+    } catch (e) { if (read === reads && session === ctx.session()) st.error = arabicError(e); }
     finally { if (read === reads && session === ctx.session()) { st.loading = false; ctx.render(); } }
   }
   const find = id => ordersById.get(id);
@@ -357,24 +387,34 @@ export function shippingController(ctx) {
       }
       case 'ship-band-add': case 'ship-band-remove': {
         const warning = changeShippingBands(sheet.querySelector('[data-ship-bands]'), action === 'ship-band-add', Number(value));
-        if (warning) return ctx.notify(warning);
+        if (warning) return ctx.notify(warning, {kind: 'info'});
         ctx.setDirty?.(true);
         return;
       }
       case 'ship-fees-clear': {
-        const form = sheet.querySelector('#ship-fees-form'); if (!form || !confirm('إزالة هذا الاستثناء؟ تعود المنطقة إلى شرائح الشركة للطلبات الجديدة.')) return;
+        const form = sheet.querySelector('#ship-fees-form'); if (!form) return;
+        const x = st.fees?.find(x => x.captain_id === form.dataset.captain && x.company_id === form.dataset.company), area = x?.exceptions.find(e => e.area_id === form.dataset.area);
+        if (!await ctx.ask({title: `إزالة استثناء ${area?.name || 'المنطقة'}؟`, description: `تعود المنطقة إلى شرائح ${x?.company || 'الشركة'} العامة في الطلبات الجديدة.`, label: 'إزالة الاستثناء', tone: 'danger'}) || !form.isConnected) return;
         form.dataset.clear = '1'; return submit(form);
       }
       case 'ship-order': { const x = find(value); if (x) { current = x; ctx.openSheet(orderSheet(x, st.overview)); } return; }
       case 'ship-op': { const [op, id] = value.split('|'); return opClick(op, id); }
       case 'ship-pay-fees': case 'ship-pay-back': {
         const group = (action === 'ship-pay-fees' ? st.overview.officer_fees : st.overview.reimbursements).find(x => x.captain_id === value); if (!group) return;
-        if (ctx.isBusy()) return; ctx.setBusy(true);
-        try {
-          if (!await ctx.verifyAccess()) return;
-          const n = await call(action === 'ship-pay-fees' ? 'admin_pay_officer_fees' : 'admin_pay_return_reimbursements', {p_orders: group.order_ids});
-          ctx.notify(action === 'ship-pay-fees' ? `سُجّل تسليم أجرة شحن ${N(n)} طلب.` : `سُجّل تعويض ${N(n)} مرتجع.`);
-        } catch (e) { ctx.notify(e.message); } finally { ctx.setBusy(false); }
+        if (ctx.isBusy()) return;
+        const fees = action === 'ship-pay-fees', sum = money(group.total), label = `${fees ? 'تسليم' : 'تعويض'} ${sum}`;
+        // The server has no way back from a payout recorded by mistake, so the question names everything it is for.
+        const done = await ctx.ask({title: `${fees ? 'تسليم أجرة الشحن للكابتن' : 'تعويض الكابتن'} ${group.name}؟`,
+          description: `${sum} عن ${counted(group.orders, fees ? 'طلب' : 'مرتجع', '', {after:true})}. يُسجَّل الدفع فور التأكيد، ولا يمكن التراجع عنه من اللوحة.`, label, icon: 'wallet',
+          failure: 'تعذّر تسجيل العملية. يلزم تحديث القسم والتحقق منها.', run: async () => {
+            ctx.setBusy(true);
+            try { return await ctx.verifyAccess() ? await call(fees ? 'admin_pay_officer_fees' : 'admin_pay_return_reimbursements', {p_orders: group.order_ids}) : null; }
+            finally { ctx.setBusy(false); }
+          }});
+        if (!done || done.result === null) return;
+        // The server counts what it recorded now: orders already paid from another window are not paid twice.
+        const n = Number(done.result), all = n >= group.order_ids.length;
+        ctx.notify(all ? `سُجّل ${label} للكابتن ${group.name}.` : n ? `سُجّل ${N(n)} من ${N(group.order_ids.length)}، وما بقي مسجّل من قبل.` : 'هذه الدفعة مسجّلة من قبل، ولم يُسجّل شيء جديد.', all ? {} : {kind: 'info'});
         return load();
       }
     }
@@ -391,10 +431,10 @@ export function shippingController(ctx) {
   async function submit(form) {
     if (ctx.isBusy()) return;
     const error = form.querySelector('[data-ship-error]'), session = ctx.session(), el = form.elements; error.textContent = '';
-    const fail = m => { error.textContent = m; error.focus(); };
+    const fail = (m, field) => { if (field && showFieldErrors(form, [[field, m]])) return; tellForm(error, m); error.focus({preventScroll: true}); };
     let name, args, done;
     if (form.id === 'ship-company-form') {
-      if (!el.name.value.trim()) return fail('اكتب اسم الشركة.');
+      if (!el.name.value.trim()) return fail('يلزم كتابة اسم الشركة.', el.name);
       name = 'admin_save_shipping_company';
       args = {p_id: form.dataset.id || null, p_data: {name: el.name.value.trim(), tracking_url: el.tracking_url.value.trim(), remit_days: Number(el.remit_days.value),
         return_loss_bearer: el.return_loss_bearer.value, notes: el.notes.value, active: el.active.checked}};
@@ -405,17 +445,17 @@ export function shippingController(ctx) {
       let tiers;
       try { tiers = clear ? [] : readShippingBands(form); }
       catch (e) { return fail(e.message); }
-      if (el.area && !el.area.value) return fail('اختر المنطقة.');
+      if (el.area && !el.area.value) return fail('يلزم اختيار المنطقة.', el.area);
       name = 'admin_save_shipping_fees';
       args = {p_captain: form.dataset.captain, p_company: form.dataset.company, p_area: form.dataset.area || el.area?.value || null, p_tiers: tiers};
       done = clear ? 'أُزيل الاستثناء.' : 'حُفظت شرائح رسوم التحصيل. تسري على الطلبات الجديدة.';
     } else if (form.id === 'ship-order-form') {
       const op = form.dataset.op, id = form.dataset.id, note = el.note?.value.trim() || null;
       if (op === 'confirm_payment') { name = 'captain_confirm_payment'; args = {p_order: id, p_request: form.dataset.request}; done = 'سُجّل استلام الدفع المسبق. يستطيع مسؤول الشحن تسليم الشحنة للشركة.'; }
-      else if (op === 'deliver') { name = 'shipping_deliver'; args = {p_order: id, p_note: note}; done = current && prepaid(current) ? 'سُجّل التسليم للزبون. الطلب مدفوع مسبقاً، فلا مستحق على الشركة.' : 'سُجّل التسليم للزبون. ثمن الطلب على رصيد الشحن لدى الكابتن.'; }
+      else if (op === 'deliver') { name = 'shipping_deliver'; args = {p_order: id, p_note: note}; done = current && prepaid(current) ? 'سُجّل التسليم للزبون. الطلب مدفوع مسبقًا، فلا مستحق على الشركة.' : 'سُجّل التسليم للزبون. ثمن الطلب على رصيد الشحن لدى الكابتن.'; }
       else if (op === 'start_return') { name = 'shipping_start_return'; args = {p_order: id, p_note: note}; done = 'بدأ الرجوع.'; }
       else if (op === 'receive_return') { name = 'shipping_receive_return'; args = {p_order: id, p_bearer: el.bearer.value, p_loss: Number(el.loss.value || 0), p_note: note}; done = 'استُلم المرتجع وأُلغي الطلب.'; }
-      else if (op.startsWith('progress-')) { const stage = op.slice(9); if (stage === 'delivery_failed' && !note) return fail('اكتب سبب فشل المحاولة.'); name = 'shipping_progress'; args = {p_order: id, p_stage: stage, p_note: note}; done = 'حُدّثت مرحلة الشحنة.'; }
+      else if (op.startsWith('progress-')) { const stage = op.slice(9); if (stage === 'delivery_failed' && !note) return fail('يلزم كتابة سبب فشل المحاولة.', el.note); name = 'shipping_progress'; args = {p_order: id, p_stage: stage, p_note: note}; done = 'حُدّثت مرحلة الشحنة.'; }
       else return;
     } else return;
     const buttons = [...sheet.querySelectorAll('button,input,select,textarea')].filter(b => !b.disabled), submitBtn = form.querySelector('[type="submit"]'), old = submitBtn.innerHTML;
@@ -425,7 +465,7 @@ export function shippingController(ctx) {
       await call(name, args);
       if (session !== ctx.session()) return;
       ctx.setDirty(false); ctx.setBusy(false); await ctx.closeSheet(); ctx.notify(done); void load();
-    } catch (e) { if (session === ctx.session() && form.isConnected) fail(e.message || 'تعذّر الحفظ. تحقّق من الاتصال وأعد المحاولة.'); }
+    } catch (e) { if (session === ctx.session() && form.isConnected) fail(arabicError(e, 'تعذّر الحفظ. يلزم التحقق من الاتصال وإعادة المحاولة.')); }
     finally { ctx.setBusy(false); if (form.isConnected) { form.removeAttribute('aria-busy'); buttons.forEach(b => b.disabled = false); submitBtn.innerHTML = old; } }
   }
   // Sheet-level interactions that need no server round trip.

@@ -1,5 +1,5 @@
 /* Operator and management modes share the same visible data, density and keyboard order. */
-.home-workspace :is([data-work-graphs],[data-trends-slot],[data-work-sales],[data-work-urgent])[hidden],
+.home-workspace :is([data-work-graphs],[data-work-split],[data-trends-slot],[data-work-sales],[data-work-urgent])[hidden],
 .home-workspace :is([data-work-graphs],[data-work-sales]):empty { display:none }
 .home-workspace :is(.work-controls,.work-daily,.work-sales) {
   display:flex;
@@ -56,36 +56,52 @@
   color:var(--nc-muted);
   overflow-wrap:anywhere;
 }
-.home-workspace .work-sales > span { flex:1 1 175px; min-width:0;color:var(--nc-muted) }
+.home-workspace .work-sales > span { flex:1 1 auto; min-width:0;color:var(--nc-muted) }
 .home-workspace .work-sales bdi { display:block;text-align:right;color:var(--nc-text);font-size:1.13rem;font-weight:700 }
-.home-workspace .work-sales small { flex:1 1 100%;font-size:.8rem;color:var(--nc-muted) }
-.home-workspace .work-daily { gap:8px 12px }
-.home-workspace .work-daily h2 { font-size:1rem;margin:0;margin-inline-end:6px; }
+.home-workspace .work-sales > div { display:flex;align-items:center }
+.home-workspace .work-sales [data-tone=loss] bdi { color:var(--nc-negative) }
+.home-workspace .work-sales [data-tone=gain] bdi { color:var(--nc-positive) }
+.home-workspace .work-daily { gap:6px 8px;padding:12px var(--nc-pad);border-top:1px solid var(--nc-border) }
+.home-workspace .work-daily h3 { flex:1 1 100%;font-size:.86rem;font-weight:600;margin:0;color:var(--nc-muted) }
 .home-workspace .work-daily button { color:var(--nc-accent);background:var(--nc-surface);border-color:var(--nc-border) }
-.home-workspace .work-activity { margin:0 }
+.home-workspace .work-activity { margin:0;container:nc-activity / inline-size }
 .home-workspace .work-activity ol { list-style:none;margin:0;padding:0 }
 .home-workspace .work-activity li {
   display:grid;
   grid-template-columns: minmax(0,1.3fr) minmax(0,2fr) auto;
   align-items:center;
-  gap:4px 12px;
+  gap:0 12px;
   border-top:1px solid var(--nc-border);
-  padding:12px var(--nc-pad);
+  padding:7px var(--nc-pad);
+  line-height:1.5;
   overflow-wrap:anywhere;
   font-size:.91rem;
 }
 .home-workspace .work-activity small { color:var(--nc-muted) }
+/* In a narrow card the operation and its time share the first line, and the record's name takes the second. */
+@container nc-activity (width<660px){
+  .home-workspace .work-activity li { grid-template-columns:minmax(0,1fr) auto }
+  .home-workspace .work-activity li > span { grid-area:2 / 1 / auto / span 2 }
+}
+/* The day's sales continue the line of the controls. */
+@container nc-home (width>=1100px){
+  .home-workspace .work-controls:has(+[data-work-sales]:not([hidden])) { grid-column:span 5 }
+  .home-workspace .home-grid > [data-work-sales] { grid-column:span 7;align-self:center;padding:0;background:none;border:0 }
+  .home-workspace .home-grid > [data-work-sales] .work-sales { justify-content:flex-end;gap:4px 18px }
+  .home-workspace .home-grid > [data-work-sales] .work-sales > span { flex:none;display:flex;align-items:baseline;gap:6px }
+  .home-workspace .home-grid > [data-work-sales] .work-sales .button { padding-inline:6px }
+}
 @container nc-home (width<660px){
   .home-workspace .work-controls { gap:4px }
   .home-workspace :is(.work-controls,.work-daily) button { font-size:.84rem;padding:6px 9px;gap:4px }
-  .home-workspace .work-daily { gap:6px }
-  .home-workspace .work-daily h2 { flex:1 1 100% }
-  .home-workspace .work-sales > span { flex-basis:125px }
-  .home-workspace .work-activity li { grid-template-columns:minmax(0,1fr) }
 }
-@container nc-home (width<390px){
-  .home-workspace .work-controls [role=group] { flex:1 1 100% }
-  .home-workspace .work-controls [role=group] button { flex:1 }
+/* On a phone the latest three say enough: the rest is one press away, in the section of its own. */
+@container nc-home (width<500px){
+  .home-workspace :is(.nc-open-orders tbody tr,.work-activity li):nth-child(n+4) { display:none }
+}
+@container nc-home (width<350px){
+  .home-workspace .work-controls button { padding-inline:7px }
+  .home-workspace .work-controls button .icon { display:none }
   .home-workspace .work-daily button { flex:1 1 auto;white-space:normal }
 }
 /* The SVG stretches to its card while the stroke keeps a fixed screen width.

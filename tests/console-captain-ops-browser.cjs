@@ -122,10 +122,8 @@ const fixture=`
   await first.getByText('مُصعّد للإدارة',{exact:true}).waitFor();
   await first.getByText('طلب الزبون',{exact:true}).waitFor();
   await main.locator('tr[data-ops-followup="f2"]').getByText('مؤكد',{exact:true}).waitFor();
-  // The delivery window is shown in Damascus time (UTC+3): 07:00Z–10:00Z is 10:00–13:00 on the same day.
-  const expected=await page.evaluate(()=>{const f=new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date('2026-12-02T07:00:00Z'));
-   const t=new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',hour:'numeric',minute:'2-digit'}).format(new Date('2026-12-02T10:00:00Z'));return f+' – '+t;});
-  await first.getByText(expected,{exact:true}).waitFor();
+  // The delivery window is shown in Damascus time (UTC+3), as the customer hears it: 07:00Z–10:00Z is from 10 to 1.
+  await first.getByText('2 كانون الأول، من 10 إلى 1',{exact:true}).waitFor();
   // The province appears because the list spans two provinces.
   await first.getByText('دمشق',{exact:true}).waitFor();
   await tab('مواعيد الاتصال').click();
@@ -171,8 +169,8 @@ const fixture=`
   // 3) Home: the captains' items lead to the same screens.
   await page.locator('.sidebar .nav-item[href="/console#home"]').click();
   const home=main.locator('[data-captain-ops-slot]');
-  await home.getByText('2 طلب قرار من الكباتن بانتظار الرد',{exact:true}).waitFor();
-  await home.getByText('1 جولة مقفلة بانتظار المراجعة',{exact:true}).waitFor();
+  await home.getByText('طلبا قرار من الكباتن بانتظار الرد',{exact:true}).waitFor();
+  await home.getByText('جولة مقفلة واحدة بانتظار المراجعة',{exact:true}).waitFor();
 
   // 4) Decisions: answer with validation, a server error that keeps the text, disabled while saving, then the payload.
   await home.getByRole('button',{name:'فتح طلبات القرار'}).click();
@@ -188,7 +186,7 @@ const fixture=`
   await sheet.getByRole('heading',{name:/طلب قرار/}).waitFor();
   const before=(await all('admin_answer_decision')).length;
   await sheet.getByRole('button',{name:'إرسال الرد',exact:true}).click();
-  await sheet.getByRole('alert').getByText('اكتب الرد أولاً.').waitFor();
+  await sheet.getByRole('alert').getByText('يلزم كتابة الرد أولًا.').waitFor();
   assert.equal((await all('admin_answer_decision')).length,before,'an empty answer never reaches the server');
   await sheet.getByLabel('رد الإدارة').fill('وافقنا على خصم 5%');
   await sheet.getByRole('button',{name:'إرسال الرد',exact:true}).click();
@@ -197,7 +195,7 @@ const fixture=`
   await page.evaluate(()=>{window.holdAnswer=true;});
   await sheet.getByRole('button',{name:'إرسال وإغلاق'}).click();
   await page.waitForFunction(()=>typeof window.releaseAnswer==='function');
-  assert.equal(await sheet.getByRole('button',{name:'إرسال وإغلاق'}).isDisabled(),true);
+  assert.equal(await sheet.getByRole('button',{name:'جارٍ الإرسال…'}).isDisabled(),true);
   assert.equal(await sheet.getByRole('button',{name:'إرسال الرد',exact:true}).isDisabled(),true);
   await page.evaluate(()=>window.releaseAnswer());
   await sheet.waitFor({state:'hidden'});
@@ -209,12 +207,12 @@ const fixture=`
   assert.equal((await last('admin_decisions')).p_status,'closed');
 
   // 5) Rounds: the details sheet, the "review only" note, and the acknowledgement payload.
-  await page.locator('.sidebar .nav-item[href="/console#rounds"]').click();
+  await page.locator('#section-tabs a[href="/console#rounds"]').click();
   const round=main.locator('.ops-round').first();
   await round.waitFor();
   assert.equal((await last('admin_rounds')).p_status,'submitted');
   assert.equal(await tab('بانتظار المراجعة').locator('.ops-count').textContent(),'1');
-  await main.getByText(/لا يستلم نقداً ولا بضاعة/).waitFor();
+  await main.getByText(/لا يستلم نقدًا ولا بضاعة/).waitFor();
   await round.getByRole('button',{name:'تفاصيل الجولة'}).click();
   await sheet.getByRole('heading',{name:/الجولة/}).first().waitFor();
   await sheet.getByText('#498 · زبون مسلّم',{exact:true}).waitFor();
@@ -222,39 +220,39 @@ const fixture=`
   await sheet.getByText('#497 · زبون رافض',{exact:true}).waitFor();
   await sheet.getByText(/تُستلم الطرود عبر مسار المرتجعات/).waitFor();
   const money=sheet.locator('.ops-money');
-  for(const [label,value] of [['رصيد العهدة عند البداية','50,000 ل.س'],['تحصيلات الطلبات','75,000 ل.س'],['طلبات قبض صرفها الكابتن','10,000 ل.س'],['دفعات سلّمها للإدارة','0 ل.س'],['أجور طلبات مدفوعة من الرصيد','7,000 ل.س'],['تسويات','12,000 ل.س'],['دفعات استُلمت بعد الإقفال','20,000 ل.س'],['عهدة الكابتن الآن','110,000 ل.س']])
-   assert.equal(await money.locator('.line-item').filter({hasText:label}).locator('b').last().textContent(),value,label);
+  for(const [label,value] of [['رصيد العهدة عند البداية','50,000 ل.س'],['تحصيلات الطلبات','+75,000 ل.س'],['طلبات قبض صرفها الكابتن','-10,000 ل.س'],['دفعات سلّمها للإدارة','0 ل.س'],['أجور طلبات مدفوعة من الرصيد','-7,000 ل.س'],['تسويات','+12,000 ل.س'],['دفعات استُلمت بعد الإقفال','20,000 ل.س'],['عهدة الكابتن الآن','110,000 ل.س']])
+   assert.equal(await money.locator('.line-item').filter({hasText:label}).locator('b').last().textContent().then(t=>t.replace(/[\u2066-\u2069]/g,'')),value,label);
   assert.equal(await money.locator('.line-item.total strong').textContent(),'120,000 ل.س');
   // The signed rows add up to the closing custody, wallet order fees included (#91).
-  const signed=await money.locator('.line-item:not(.total)').evaluateAll(rows=>rows.slice(0,6).map(r=>{const sign=r.querySelector('.ops-sign')?.textContent||'',n=Number(r.querySelector('b').textContent.replace(/[^0-9.]/g,''));return sign==='−'?-n:n;}));
+  const signed=await money.locator('.line-item:not(.total)').evaluateAll(rows=>rows.slice(0,6).map(r=>Number(r.querySelector('b').textContent.replace(/[^0-9-]/g,''))));
   assert.equal(signed.reduce((a,b)=>a+b,0),120000,'rows add up to the closing custody');
   const note=sheet.locator('.ops-review-note');
   await note.waitFor();
   assert.ok(await note.isVisible());
-  assert.match(await note.textContent(),/لا يستلم نقداً ولا بضاعة/);
+  assert.match(await note.textContent(),/لا يستلم نقدًا ولا بضاعة/);
   await sheet.getByLabel('ملاحظة للكابتن (اختيارية)').fill('روجعت مع المستودع');
   await sheet.getByRole('button',{name:'تأكيد المراجعة'}).click();
   await sheet.waitFor({state:'hidden'});
   assert.deepEqual(await last('admin_ack_round'),{p_id:'r1',p_note:'روجعت مع المستودع'});
-  await main.getByText('لا توجد جولات في هذا القسم').waitFor();
+  await main.getByText('لا جولات هنا').waitFor();
   await tab('روجعت').click();
   await main.locator('.ops-round').getByText('روجعت',{exact:true}).waitFor();
   assert.equal((await last('admin_rounds')).p_status,'acknowledged');
   await main.getByLabel('الكابتن',{exact:true}).selectOption('c2');
-  await main.getByText('لا توجد جولات في هذا القسم').waitFor();
+  await main.getByText('لا نتائج مطابقة').waitFor();
   assert.equal((await last('admin_rounds')).p_captain,'c2');
 
   // App versions: each captain with the build on each device, compared with the published release.
-  await page.locator('.sidebar .nav-item[href="/console#versions"]').click();
+  await page.locator('#section-tabs a[href="/console#versions"]').click();
   await page.getByRole('heading',{level:1,name:'إصدارات تطبيق الكابتن'}).waitFor();
   await main.getByText('آخر إصدار منشور: 3.7.0',{exact:false}).waitFor();
-  for(const [name,count] of [['كل الكباتن','3'],['يحتاج تحديثاً','1'],['لم يُبلّغ بعد','1']])
+  for(const [name,count] of [['كل الكباتن','3'],['يحتاج تحديثًا','1'],['لم يُبلّغ بعد','1']])
    assert.match(await tab(name).textContent(),new RegExp(count));
   const card=id=>main.locator(`[data-version-captain="${id}"]`);
-  assert.match(await card('c1').textContent(),/يحتاج تحديثاً[\s\S]*3\.6\.0[\s\S]*Samsung SM-A155F · Android 14/);
+  assert.match(await card('c1').textContent(),/يحتاج تحديثًا[\s\S]*3\.6\.0[\s\S]*Samsung SM-A155F · Android 14/);
   assert.match(await card('c2').textContent(),/محدّث[\s\S]*3\.7\.0[\s\S]*3\.7\.91[\s\S]*معاينة/);
   assert.match(await card('c3').textContent(),/لم يُبلّغ بعد[\s\S]*موقوف[\s\S]*3\.7\.0 أو أحدث/);
-  await tab('يحتاج تحديثاً').click();
+  await tab('يحتاج تحديثًا').click();
   assert.deepEqual(await main.locator('[data-version-captain]').evaluateAll(n=>n.map(x=>x.dataset.versionCaptain)),['c1']);
   await tab('لم يُبلّغ بعد').click();
   assert.deepEqual(await main.locator('[data-version-captain]').evaluateAll(n=>n.map(x=>x.dataset.versionCaptain)),['c3']);
@@ -264,7 +262,8 @@ const fixture=`
   await page.setViewportSize({width:375,height:800});
   // Phones reach the other sections through «المزيد» in the bottom bar, and follow-ups are cards there.
   await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
-  await page.locator('.sidebar .nav-item[href="/console#followups"]').click();
+  await page.locator('.sidebar .nav-item[data-routes~="followups"]').click();
+  await page.locator('#section-tabs a[href="/console#followups"]').click();
   await main.locator('.record-card[data-ops-followup]').first().waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal page scroll at 375px');
   assert.deepEqual(errors,[]);

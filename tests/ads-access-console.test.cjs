@@ -8,7 +8,7 @@ test('Facebook access inbox groups company problems and renders a bounded list',
   const view = vm.runInNewContext(source.slice(source.indexOf('const TABS'), source.indexOf('function accountCard')) +
     source.slice(source.indexOf('function details('), source.indexOf('function campaignActions')) +
     '\n({queue, pageDetail, summary, selectedRows})', {
-    icon: () => '', E: String, N: String, M: String, date: String, matches: () => true,
+    icon: () => '', E: String, N: String, M: String, date: String, matches: () => true, counted: (n, noun) => n + ' ' + noun,
   });
   const pages = Array.from({length: 1000}, (_, i) => ({
     id: String(i), label: 'Page ' + i, platform: 'facebook', status: 'pending', meta_discovered_id: String(10000+i),

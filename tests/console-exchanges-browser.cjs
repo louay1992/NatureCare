@@ -79,7 +79,15 @@ window.supabase={createClient:()=>({
     await page.screenshot({animations:"disabled",path:path.join(process.env.EXCHANGE_SHOTS,name+'.png')});
    }
   };
-  page.on('dialog',async dialog=>dialog.accept());
+  page.on('dialog',async dialog=>{if(dialog.type()!=='beforeunload')errors.push('a window of the browser: '+dialog.message());await dialog.accept();});
+  // What was typed is dropped only after the console's own question; «متابعة التعديل» keeps it (the way back had no name of its own,
+  // «رجوع», and this journey failed on the new one).
+  const leave=async(...press)=>{
+   const ask=page.locator('#confirm');
+   await click(...press);await ask.locator('h2').waitFor();await ask.getByRole('button',{name:'متابعة التعديل'}).click();
+   assert.equal(await d.locator('.ex-form').count(),1);
+   await click(...press);await ask.getByRole('button',{name:'مغادرة'}).click();await ask.waitFor({state:'hidden'});
+  };
   await page.locator('[data-action=exchanges]').first().click();
   await button('view','e1').waitFor();
   await checkLayout('list');
@@ -107,7 +115,7 @@ window.supabase={createClient:()=>({
   await field('customer_confirmed').waitFor();
   assert.equal((await calls('preview')).at(-1).agreed,43000);
   assert.match(await d.locator('.ex-quote').innerText(),/خصم 1,000/);
-  await click('back');await click('back');await click('back');
+  await click('back');await leave('back');await click('back');
   await click('view','e1');
   assert.equal(await d.locator('em').count(),0);
   await checkLayout('detail');
@@ -176,10 +184,14 @@ window.supabase={createClient:()=>({
   await click('exit');await d.waitFor({state:'detached'});
   await page.evaluate(()=>{window.shipping=true;});
   await page.locator('[data-action="order"][data-value="o1"]').first().click();
-  await page.locator('#sheet [data-action="exchanges"]').click();await click('submit','i');
+  // Beside the list the button stands in the page, above a block; on a phone it is behind «إجراءات أخرى».
+  await page.setViewportSize({width:1280,height:900});await page.locator('#sheet [data-action="exchanges"]').waitFor();
+  assert.ok(await page.locator('#sheet [data-action="exchanges"]').evaluate(b=>b.closest('.button-row').nextElementSibling.getBoundingClientRect().top-b.getBoundingClientRect().bottom)>=8,'the button keeps off the block below it');
+  await page.setViewportSize({width:360,height:740});await page.locator('#sheet').getByRole('button',{name:'إجراءات أخرى'}).click();
+  await page.locator('#order-more').getByRole('button',{name:'طلبات التبديل'}).click();await click('submit','i');
   assert.equal(await field('reason').locator('option[value=delivery_damage]').count(),0);
   await field('reason').selectOption('shipping_damage');assert.ok(await photo.isVisible());
-  await click('exit');
+  await leave('exit');await d.waitFor({state:'detached'});
   await page.goto(origin+'/console?read#orders');
   await page.locator('[data-action=exchanges]').first().click();await click('view','e1');
   assert.equal(await d.locator('[data-ex=action],[data-ex=new]').count(),0);

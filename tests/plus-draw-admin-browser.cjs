@@ -71,6 +71,8 @@ const fs = require("node:fs/promises");
                 },
               ];
             if (name !== "admin_plus_draw") throw Error("wrong RPC " + name);
+            if (window.away) throw new TypeError("Failed to fetch");
+            await window.hold;
             window.calls.push([name, args]);
             if (args.p_action === "create") {
               st.id = "draft1";
@@ -86,6 +88,7 @@ const fs = require("node:fs/promises");
         };
         const club = createClubCentre({
           backend,
+          notify: (text) => (window.said = text),
           section: "plus-draw",
           data: () => ({ products: [{ id: "id1", price: 340, name: "منتج" }] }),
           canManageRewardWheels: () => true,
@@ -95,6 +98,7 @@ const fs = require("node:fs/promises");
           },
         });
         club.mount(document.querySelector("#club"));
+        window.club = club;
       });
       const button = (act) =>
         page
@@ -108,6 +112,17 @@ const fs = require("node:fs/promises");
           .click();
       const input = (key, val) => page.locator('[data-f="' + key + '"]').fill(val);
       await page.locator("[data-draw-op=new]").first().waitFor();
+      // The bar is drawn again after each press, and the keyboard keeps its place on it.
+      const bar = (act) => page.locator('nav [data-draw-op="' + act + '"]');
+      for (const act of ["monitor", "new", "home", "refresh"]) {
+        await bar(act).evaluate((b) => { b.pressed = true; b.focus(); });
+        await page.keyboard.press("Enter");
+        await page.waitForFunction((op) => {
+          const now = document.querySelector("[data-draw-host] section").shadowRoot.querySelector('nav [data-draw-op="' + op + '"]');
+          return now && !now.pressed;
+        }, act);
+        assert.equal(await bar(act).evaluate((b) => b.getRootNode().activeElement === b), true, "the keyboard keeps its place after " + act);
+      }
       const confirm = () => page.locator("[data-answer=yes]").last().click();
       await button("toggle-wheel");
       await confirm();
@@ -120,14 +135,23 @@ const fs = require("node:fs/promises");
       await button("new");
       await da("stage1");
       await page.locator("#daError").waitFor();
+      await da("reset");
+      assert.equal(await page.locator("[data-da=cancel]").textContent(), "رجوع", "a button that only closes is «رجوع»");
+      await da("cancel");
       await input("name", "هديّة <img>");
       await input("min", "٥٠٠");
+      assert.equal(await page.evaluate(() => window.club.draft), true, "closing the page asks about the round being written");
       for (const [i, t] of ["start", "end", "close", "draw", "show"].entries())
         await input(t, "2027-05-01T1" + i + ":00");
       await da("stage1");
       await input("prize.0.name", "هاتف جديد");
       await input("prize.0.cost", "15000");
       await da("stage2");
+      // One kind of digits and of time, as everywhere in the console, and one first title on the page.
+      const said = await page.evaluate(() => document.querySelector("[data-draw-host] section").shadowRoot.querySelector("main").innerText);
+      assert.doesNotMatch(said, /[٠-٩]/);
+      assert.match(said, /1 أيار 2027، 10:00/);
+      assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
       await da("start");
       await confirm();
       await page.locator("[data-draw-op=publish]").waitFor();
@@ -135,11 +159,29 @@ const fs = require("node:fs/promises");
       assert.equal(await page.evaluate(() => window.st.cfg.start), "2027-05-01T07:00:00.000Z");
       assert.equal(await page.evaluate(() => window.challenge), 1);
       assert.equal(await page.evaluate(() => window.st.phase), "draft");
+      // A failure is said in Arabic, and a save without an answer is not called a failure.
+      await page.evaluate(() => { window.away = true; window.said = ""; });
       await button("publish");
       await confirm();
+      await page.waitForFunction(() => window.said);
+      assert.match(await page.evaluate(() => window.said), /لم يصل جواب الخادم/);
+      await page.evaluate(() => { window.away = false; window.hold = new Promise((done) => (window.release = done)); });
+      await button("publish");
+      await confirm();
+      assert.equal(await page.locator("[data-draw-op=publish][aria-busy=true]").textContent(), "جارٍ النشر…", "the button says what it is doing");
+      await page.evaluate(() => window.release());
       await page.locator("[data-draw-op=pause]").waitFor();
-      assert.equal(await page.evaluate(() => window.challenge), 2);
+      assert.equal(await page.evaluate(() => window.challenge), 3);
       assert.equal(await page.evaluate(() => window.st.phase), "scheduled");
+      // «نسخ القالب» asks before it takes the place of a round that is being written.
+      await button("new");
+      await input("name", "قرعة ثانية");
+      await button("monitor");
+      await button("copy");
+      assert.equal(await page.locator("[data-club-confirm][open]").count(), 1, "the question comes before the copy");
+      await page.locator("[data-answer=no]").last().click();
+      await button("new");
+      assert.equal(await page.locator('[data-f="name"]').inputValue(), "قرعة ثانية", "a no keeps what was written");
       assert.deepEqual(errors, []);
       assert.equal(await page.evaluate(() => document.body.scrollWidth), width);
       console.log(

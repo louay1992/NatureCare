@@ -5,10 +5,20 @@ import { defineConfig, enforceTdd } from '@nizos/probity'
 // (design work is governed by docs/design-quality-standard.ar.md).
 // The Android acceptance journeys (tests/acceptance/**) drive the apps' UI on an emulator, so they follow the
 // UI exemption too (owner's decision, 3 December 2026): they are updated with the interface they test.
+// So do the browser journeys that open the console (owner's decision, 27 December 2026): only the files named here, with
+// their three shared fixtures. Every other test stays under the rule, the console's unit tests (*.test.cjs) included.
+const CONSOLE_JOURNEYS = [
+  'console-*-browser', 'console-real-client', 'console-live-harness', 'console-peer-browser-fixture',
+  'ambience-console-browser', 'backup-center-browser', 'club-centre-browser', 'club-console-browser', 'design-studio-browser',
+  'express-browser', 'goal-wizard-browser', 'goals-admin-browser', 'intro-center-browser', 'monthly-activity-admin-browser',
+  'personal-returns-console-browser', 'plus-draw-admin-browser', 'staff-flow-e2e-browser', 'standalone-console-browser',
+  'telecom-console-browser',
+].map(name => `!tests/${name}.cjs`)
+
 export default defineConfig({
   rules: [
     {
-      files: ['netlify/**', 'tests/**', '!netlify/database/**', '!tests/acceptance/**'],
+      files: ['netlify/**', 'tests/**', '!netlify/database/**', '!tests/acceptance/**', ...CONSOLE_JOURNEYS],
       rules: [enforceTdd()],
     },
   ],

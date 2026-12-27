@@ -7,8 +7,6 @@
   border-color: color-mix(in srgb, var(--brand) 22%, var(--line));
   white-space: nowrap;
 }
-.ai-order-entry { margin-block: 4px 16px; }
-.ai-order-entry .button { min-height: 44px; color: var(--forest); }
 
 #admin-ai {
   --ai-muted: color-mix(in srgb, var(--ink) 70%, var(--surface));
