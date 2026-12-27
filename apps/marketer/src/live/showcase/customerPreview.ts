@@ -5,7 +5,7 @@ import { showcaseGallery, lineFor } from "./showcaseGalleryModel.ts";
 
 // Only allow customer fields over the preview channel. Never serialize a whole
 // seller record, catalogue row, draft, source price, session or offer check.
-export function customerPreview(catalog: Catalog, state: ShowcaseState, edit: boolean, avatar?: string, coverPhoto?: string) {
+export function customerPreview(catalog: Catalog, state: ShowcaseState, edit: boolean, avatar?: string, coverPhoto?: string, images:Record<string,string|undefined>={}, focus?:{target:string;stamp:number}) {
   const { draft, offer_checks: checks = [] } = state;
   const lines = withDraftStatus(state.products, draft);
   const names = new Map(catalog.products.map(p => [p.id, p.name]));
@@ -45,13 +45,22 @@ export function customerPreview(catalog: Catalog, state: ShowcaseState, edit: bo
   });
   const ids = (list: string[]) => list.flatMap(id => shown.get(id) ?? []);
   const { display_name, bio, welcome, cover, reply_hours } = draft.identity;
-  return { type: "shop-draft", edit, avatar, coverPhoto, store: {
+  const layout=draft.studio;
+  const [where,key]=focus?.target.split(":")??[];
+  const target=focus&&where==="product"?{...focus,target:"product:"+(shown.get(key)??"")}:focus;
+  return { type: "shop-draft", edit, avatar, coverPhoto, focus:target, store: {
+    ...(layout?{studio:{
+      sections:layout.sections.map(b=>({...b,products:b.products?ids(b.products):undefined})),
+      cats:layout.cats,ads:layout.ads.flatMap(({path,...a})=>{
+        const dest=a.type==="product"?shown.get(a.dest):a.dest;
+        return dest&&!a.hide?[{...a,dest,preview:path?images[path]:undefined}]:[];
+      })}}:{}),
     status: "open", store: { code: "PREVIEW", display_name, bio, welcome, cover, reply_hours, revision: state.draft_revision },
     products, sections: draft.sections, category_order: draft.category_order,
     categories: view.home.categories.map(({ id, name }) => ({ id, name, image_url: catalog.categories.find(c => c.id === id)?.image_url })),
     pins: pinsOf(draft).flatMap(p => ids([p.id]).map(id => ({ id, note: p.note }))), picks: ids(draft.picks),
-    collections: draft.collections.map(c => ({ id: c.id, name: c.name, product_ids: ids(c.product_ids), cover: c.cover ? shown.get(c.cover) : undefined })),
-    routines: routinesOf(draft).map(r => ({ id: r.id, name: r.name, note: r.note,
+    collections: draft.collections.filter(c=>!layout?.hidden?.includes("collections:"+c.id)).map(c => ({ id: c.id, name: c.name, product_ids: ids(c.product_ids), cover: c.cover ? shown.get(c.cover) : undefined })),
+    routines: routinesOf(draft).filter(r=>!layout?.hidden?.includes("routines:"+r.id)).map(r => ({ id: r.id, name: r.name, note: r.note,
       steps: r.steps.flatMap(s => ids([s.product_id]).map(product_id => ({ product_id, label: s.label }))) })).filter(r => r.steps.length >= 2),
     offers: holdingOffers(draft, checks).flatMap(o => {
       const gift = o.gift_product_id && shown.get(o.gift_product_id);
@@ -64,7 +73,9 @@ export function customerPreview(catalog: Catalog, state: ShowcaseState, edit: bo
 
 export type PreviewAction = "identity" | "offers" | "collections" | "routines" | "arrange";
 export type PreviewProps = {
+  request?:number;
   controls?: {
+    studio?:import("./studioModel").StudioProps;
     close: () => void; suspended: boolean; notice: string;
     switchEdit?: (edit: boolean) => void; manage?: () => void; review?: () => void; share?: () => void;
   };
