@@ -82,9 +82,10 @@ function followupFlags(f){
  if(f.escalated)flags.push(badge('مُصعّد للإدارة','red'));
  if(f.kind==='postpone'&&f.delivery_due)flags.push(badge('تجاوز بداية الفترة','amber'));
  else if(f.due)flags.push(badge('مستحق الآن','blue'));
- if(callable(f)&&f.outcome==='no_answer')flags.push(badge('لم يرد'));
  return flags.join(' ')||'—';
 }
+// What the last call ended with, beside the state of the appointment: that column stays in view when the record is open.
+const unanswered=f=>callable(f)&&f.outcome==='no_answer'?badge('لم يرد'):'';
 // Phones: one card per follow-up; the whole card opens its record full screen.
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 function followupCards(rows){
@@ -92,7 +93,7 @@ function followupCards(rows){
   title:f.customer||'—',tag:f.kind==='postpone'?confirmedBadge(f):badge('تذكير اتصال','blue'),foot:!!f.customer_phone,
   lines:[f.customer_phone&&{html:customerPhone(f)},{html:`<bdi dir="ltr">#${E(f.order_no)}</bdi> · ${E([f.area,f.province].filter(Boolean).join('، ')||'—')} · ${E(f.captain||'بلا كابتن')}`},
    (f.kind==='postpone'?deliveryWindow(f.deliver_from,f.deliver_to):date(f.due_at))+(f.kind==='postpone'&&f.postpone_count>1?' · '+counted(f.postpone_count,'مرة','',{of:'تأجيل'}):'')],
-  flags:followupFlags(f)==='—'?'':`<span class="record-card-flags">${followupFlags(f)}</span>`})),'المتابعات');
+  flags:followupFlags(f)==='—'&&!unanswered(f)?'':`<span class="record-card-flags">${followupFlags(f)==='—'?'':followupFlags(f)}${unanswered(f)}</span>`})),'المتابعات');
 }
 export function followupsPage(s){
  const st=ops(s).followups,res=st.result,rows=res?.rows||[];
@@ -102,7 +103,7 @@ export function followupsPage(s){
    <td><button type="button" class="button text" data-action="ops-followup" data-value="${E(f.id)}" aria-label="سجل متابعة الطلب #${E(f.order_no)}"><span dir="ltr">#${E(f.order_no)}</span></button><small>${f.kind==='call'?'تذكير اتصال':'تأجيل توصيل'}</small></td>
    <td><b>${E(f.customer||'—')}</b>${f.customer_phone?`<small>${customerPhone(f)}</small>`:''}</td><td>${E(f.captain||'—')}</td><td>${followupPlace(f,many)}</td>
    <td>${E(FOLLOWUP_REASONS[f.reason]||(f.kind==='call'?'اتصال لاحق':'—'))}</td>
-   <td>${f.kind==='postpone'?`<span>${E(deliveryWindow(f.deliver_from,f.deliver_to))}</span><div class="ops-confirm">${confirmedBadge(f)}</div>`:'—'}</td>
+   <td>${f.kind==='postpone'?`<span>${E(deliveryWindow(f.deliver_from,f.deliver_to))}</span><div class="ops-confirm">${confirmedBadge(f)} ${unanswered(f)}</div>`:unanswered(f)||'—'}</td>
    <td>${E(date(f.due_at))}</td>
    <td>${f.kind==='postpone'?`<b>${N(f.postpone_count||0)}</b>`:'—'}</td><td>${followupFlags(f)}</td></tr>`).join('')}</tbody></table></div>`}${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا متابعات هنا','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','','calendar-blank'):'';

@@ -299,6 +299,16 @@ test('long names, a long note and a narrow phone keep everything inside, and the
  }
 });
 
+test('on the desk a result is said in the part of the table that stays in view beside the record, and no row moves',async t=>{
+ const page=await visit(t,{hash:'home'});await page.waitForFunction(()=>window.calling);
+ await page.evaluate(()=>{for(const r of calling.rows)calling.change(r.id,{customer:'نور الخطيب',captain:'سامي الأحمد',order_no:r.order_no-100,...(r.order_no===104?{deliver_to:'2026-12-30T14:00:00Z'}:{})});location.hash='followups';});await row(page,1).waitFor();
+ await show(page,1);const top=()=>row(page,2).evaluate(x=>Math.round(x.getBoundingClientRect().top)),before=await top();
+ await press(page,'لم يرد').click();await page.getByText(/سُجّل «لم يرد» للطلب #1\./).waitFor();
+ assert.equal(await row(page,1).evaluate(x=>{const b=[...x.querySelectorAll('.badge')].find(e=>e.textContent.includes('لم يرد')).getBoundingClientRect(),box=x.closest('.table-scroll').getBoundingClientRect();
+  return b.left>=box.left&&b.right<=box.right;}),true,'the badge is in view');
+ assert.equal(await top(),before);
+});
+
 test('while it is sent the button says so, nothing is sent twice, and the record waits',async t=>{
  const page=await visit(t);await row(page,1).waitFor();await show(page,1);
  await page.evaluate(()=>{calling.hold=true;});
