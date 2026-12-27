@@ -138,7 +138,7 @@
 .nc-intros .ic-tools label {
   display: flex;
   align-items: center;
-  min-height: 42px;
+  min-height: 44px;
 }
 .nc-intros input[type="checkbox"] {
   accent-color: var(--ic-green);

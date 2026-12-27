@@ -22,6 +22,7 @@
 .ld-list-head>p{margin:0;color:var(--muted);font-size:12px;flex:1 1 220px}
 .ld-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:100%}
 .ld-chip{min-height:36px;padding:4px 12px;border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink);font-size:13px;white-space:nowrap;cursor:pointer;transition:background-color .2s var(--ease-enter),border-color .2s var(--ease-enter)}
+@media(max-width:760px){.ld-chip{flex:none;min-height:44px;min-width:44px;border-radius:22px}}
 .ld-chip[aria-pressed=true]{background:var(--mint);border-color:var(--brand);color:var(--forest);font-weight:700}
 .ld-busy{font-size:12px;color:var(--muted)}
 

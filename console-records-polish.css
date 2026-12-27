@@ -780,6 +780,9 @@
        list's existing opacity transition without moving the card's hit area. */
     html[data-nc-style] #main .offer-list.entering .offer-card:not([data-saved]) { animation-name: offer-row-in; }
     html[data-nc-style] #main .orders-bar-end { margin-inline-start: auto; }
+    html[data-nc-style] #main :is(.filter-control select,.creq-filter select) { font-size: max(16px,1rem); }
+    html[data-nc-style] #main .catalogue-table .row-actions .button { min-height: 44px; }
+    html[data-nc-style] #main .catalogue-table :is(th,td).select-cell { padding-inline: 12px; }
     html[data-nc-style] #main :is(.orders-bar .button:not([data-action=order-new],[data-action=offer-new]),.popover > summary,.facet-row,.menu-item,.filter-control select,.segmented .button,.view-toggle .button),
     html[data-nc-style] #sheet :is(.sheet-footer .button,.creq-reasons .chip) { min-height: 48px; }
     html[data-nc-style] #main :is(.list-row,.toolbar,.panel-head) > .button { max-width: 100%; white-space: normal; }
