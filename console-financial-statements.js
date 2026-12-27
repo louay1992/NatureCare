@@ -73,7 +73,7 @@ function peoplePanel(model) {
       ${p.phone ? `<small><bdi dir="ltr">${E(p.phone)}</bdi></small>` : ''}
      </button>`).join('')}</div>
      ${peopleOffset || people.has_more ? pager('fs-people-prev','fs-people-next',peopleOffset / PEOPLE_PAGE,people.has_more,'صفحات المستخدمين') : ''}` :
-    '<p class="padded" role="status">لا توجد حسابات مطابقة.</p>'}
+    noRows({filtered:true,clear:clearButton('fs-people-clear')})}
   </div>
  </section>`;
 }
@@ -432,6 +432,10 @@ export function financialStatementsController({backend}) {
    if (p) return select(personKey(p),p.name);
   }
   if (action === 'fs-people-retry') return loadPeople();
+  if (action === 'fs-people-clear') {
+   model.search = model.role = '';
+   return loadPeople();
+  }
   if (action === 'fs-people-prev' || action === 'fs-people-next') {
    model.peopleOffset += action === 'fs-people-prev' ? -PEOPLE_PAGE : PEOPLE_PAGE;
    return loadPeople();

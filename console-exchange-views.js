@@ -77,7 +77,7 @@ export function results(rows, f, more) {
   '<span>'+stateBadge(x)+'<small>'+dueText(x)+'</small></span>'+icon('caret-left')+'</button>').join('');
  return '<div class="ex-actions"><span role="status">'+counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':'')+'</span>'+
   btn('مسح الفلاتر','reset','','x','text')+btn('تقرير الحالات','report','','chart-line-up')+'</div>'+
-  (cards||noRows({filtered:Object.values(f).some(Boolean),clear:btn('مسح الفلاتر','reset','','x'),title:'لا طلبات تبديل بعد',text:'تظهر هنا طلبات التبديل حين يرسلها فريق المبيعات أو تُسجَّل من اللوحة.',icon:'package'}))+
+  (cards||noRows({filtered:Object.values(f).some(Boolean),clear:btn('مسح البحث والفلاتر','reset','','x'),title:'لا طلبات تبديل بعد',text:'تظهر هنا طلبات التبديل حين يرسلها فريق المبيعات أو تُسجَّل من اللوحة.',icon:'package'}))+
   (more?btn('عرض المزيد','more','','caret-down'):'');
 }
 export function report(rows,more,options){

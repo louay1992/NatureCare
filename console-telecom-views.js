@@ -109,7 +109,7 @@ function table(d,t,b,f={}){
  });
  const count=orderWarnings(d,t,b);
  const notice=count?'<p role="status">'+tag('variance','اختلاف الكلفة')+' تغيّرت كلفة المزوّد في '+number(count)+' من عمليات هذه الصفحة. يلزم فتح تفاصيل العملية لمراجعة الفرق.</p>':'';
- return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:noRows({filtered:!!Object.values(f).some(Boolean),clear:btn('clear','مسح الفلاتر','x'),title:'لا حركات بعد',text:'يظهر هنا كل طلب ودفعة لهذا الوسيط.',icon:'device-mobile'});
+ return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:noRows({filtered:!!Object.values(f).some(Boolean),clear:btn('clear','مسح البحث والفلاتر','x'),title:'لا حركات بعد',text:'يظهر هنا كل طلب ودفعة لهذا الوسيط.',icon:'device-mobile'});
 }
 const unitValue=({product,currency})=>'<bdi dir="ltr">'+E(product.price)+(currency==='SYP'?' SYP':currency==='USD'?' USD':'')+'</bdi>';
 const verified=r=>['USD','SYP'].includes(r.currency)&&r.face>0;

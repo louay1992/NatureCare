@@ -2,7 +2,7 @@
 // round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
 // its lists and record the administration's answers.
 import {escapeHTML as E,number as N,money as M,date,clock,dayKey,ago,change,counted} from './console-model.js';
-import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
+import {icon,button,badge,empty,noRows,clearButton,panelHead,attentionRow} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
 
@@ -174,7 +174,7 @@ export function roundsPage(s){
    <p>${E(deliveryWindow(r.period_from,r.period_to))} · المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}</p></div>
   <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
   ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
-  :res&&!st.loading&&!st.error?empty('لا جولات هنا','يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.','','','check-circle'):'';
+  :res&&!st.loading&&!st.error?noRows({filtered:!!st.captain,clear:clearButton('ops-clear'),title:'لا جولات هنا',text:'يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.',icon:'check-circle'}):'';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab')}
    <label class="filter-control"><span class="sr-only">الكابتن</span><select data-ops-field="captain" aria-label="الكابتن"><option value="">كل الكباتن</option>${captains.map(c=>`<option value="${E(c.id)}"${c.id===st.captain?' selected':''}>${E(c.name)}</option>`).join('')}</select>${icon('caret-down')}</label></div>
@@ -361,6 +361,7 @@ export function captainOps(ctx){
   if(a==='ops-refresh'){void load(route);return;}
   if(a==='ops-tab'&&route==='versions'){slice(route).filter=v;paint(route);return;}
   if(a==='ops-tab'){setFilter(route,v);return;}
+  if(a==='ops-clear'){const st=slice('rounds');st.captain='';st.offset=0;st.result=null;void load('rounds');return;}
   if(a==='ops-page'){const st=slice(route);st.offset=Math.max(0,st.offset+(v==='next'?OPS_PAGE:-OPS_PAGE));void load(route);return;}
   if(a==='ops-followup'){openFollowup(v);return;}
   if(a==='ops-decision'){const d=row('decisions',v);if(d){ctx.openSheet(decisionSheet(d));follow('decision','decisions',d,decisionSheet);}return;}

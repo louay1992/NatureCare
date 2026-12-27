@@ -221,7 +221,7 @@ function queue(data, tab, query, currentFilter, pageLimit = 40) {
       ${Object.entries(isPages ? states : { ...states, hold_pending: ['بانتظار التفويض'] }).map(([v, [name]]) => `<option value="${v}"${v === currentFilter ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
       <button type="submit" class="button secondary">${icon('magnifying-glass')} تطبيق الفلاتر</button></form></div>
     <div class="ads-rows">${rows.length ? shown.map((row) => isPages ? pageRow(row) : campaignRow(row, data)).join('')
-      : noRows({ filtered: Boolean(filtering), clear: act('مسح الفلاتر', 'clear-filters'), off: !data.enabled && tab === 'campaigns' ? 'استقبال طلبات الحملات متوقف. تظهر الطلبات هنا بعد تفعيله.' : '', title: emptyLabel, text: cue, icon: 'target' })}</div>
+      : noRows({ filtered: Boolean(filtering), clear: act('مسح البحث والفلاتر', 'clear-filters'), off: !data.enabled && tab === 'campaigns' ? 'استقبال طلبات الحملات متوقف. تظهر الطلبات هنا بعد تفعيله.' : '', title: emptyLabel, text: cue, icon: 'target' })}</div>
     ${shown.length < rows.length ? act('عرض المزيد', 'more-pages') : ''}
     </section>`;
 }

@@ -2922,7 +2922,7 @@ function paintInventory({top:resetTop=false}={}) {
 
 // paging: the page number a pager press asked for. The table on screen stays (dimmed) until that page arrives; a failed
 // page keeps it and offers a retry of that page (pageError, failed), as the orders do.
-// «مسح الفلاتر» of a list whose search and filters hide every row (noRows, console-views.js): the section's own fields go
+// «مسح البحث والفلاتر» of a list whose search and filters hide every row (noRows, console-views.js): the section's own fields go
 // back to their first values and the list is read again.
 function clearList(which){
  const models={stock:[state.stock,{search:'',category:'',availability:'all'}],invoices:[state.invoices,{search:'',warehouse:'',status:'all'}],transfers:[state.transfers,{warehouse:'',status:'all'}]};

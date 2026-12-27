@@ -31,7 +31,8 @@ export const empty = (title,description,action='',label='',i='leaf')=>emptyBox(t
 export const noRows=({filtered=false,clear='',hint='',off='',on='',title,text='',add='',icon:symbol='leaf',draw=emptyBox})=>
  filtered?draw('لا نتائج مطابقة','لا شيء يطابق البحث أو الفلاتر المختارة.'+(hint?' '+hint:''),clear,'magnifying-glass')
  :off?draw('غير مفعّل',off,on,'pause'):draw(title,text,add,symbol);
-export const clearButton=(action,value='')=>button('مسح الفلاتر',action,value,'secondary','x');
+// It takes the search off too, which the «مسح الفلاتر» of a toolbar does not always do, so it has its own words.
+export const clearButton=(action,value='')=>button('مسح البحث والفلاتر',action,value,'secondary','x');
 // A list or a panel that could not be read: why, in Arabic, and the button that reads it again.
 export const readError=(message,action)=>`<div class="read-error"><p class="form-error" role="alert">${E(message)}</p>${button('إعادة المحاولة',action,'','secondary','arrows-clockwise')}</div>`;
 export const panelHead=(title,caption='',action='')=>`<div class="panel-head"><div><h2>${E(title)}</h2>${caption?`<p>${E(caption)}</p>`:''}</div>${action}</div>`;
