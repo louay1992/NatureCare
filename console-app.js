@@ -78,6 +78,8 @@ const adminAiEnabled=DELIVERY_CONFIG.adminAi===true||adminAiOrigin===location.or
 const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.sessionNamespace+'-console-auth':'naturecare-console-auth';
 // While the account cannot be checked the strip says so and every request waits for a fresh check (recheckAccess below).
 const access=createAccessWatch({recheck:()=>recheckAccess(),changed(known,back){setOnline(known);if(back&&state.user&&state.error&&!busy)void refresh();}});
+// The console's own addresses (the training accounts, the download page) take the same session, so they wait for the same check.
+const gatedFetch=access.gate((...a)=>fetch(...a));
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey},
  global:{fetch:access.gate(arabicFetch(limitedFetch((...a)=>fetch(...a))))}});
 const authGate=new DeliverySession(consoleSessionKey);
@@ -112,7 +114,7 @@ function mountDownloads(page){
  const loading=downloadModule=import('./console-downloads.js');
  loading.then(({createDownloadStudio})=>{
   if(downloadModule!==loading||state.route!=='downloads'||!canRead('downloads'))return;
-  downloadStudio=createDownloadStudio({client,icon,bloom,verifyAccess,confirm:confirmAction,...feedback});
+  downloadStudio=createDownloadStudio({client,send:gatedFetch,icon,bloom,verifyAccess,confirm:confirmAction,...feedback});
   page.replaceChildren(downloadStudio.root);
   void downloadStudio.reload();
  }).catch(()=>{
@@ -2264,7 +2266,7 @@ async function managePractice(){
 async function practiceAdmin(input){
  const {data,error}=await client.auth.getSession();
  if(error||!data.session)throw Error('سجّل الدخول مجدداً.');
- return practice(input,data.session.access_token);
+ return practice(input,data.session.access_token,gatedFetch);
 }
 async function changePractice(input){
  if(busy)return;const modal=modalGeneration;busy=true;sheet.inert=true;

@@ -55,8 +55,8 @@ export async function downloadReleases() {
   return { fresh:false, apps:last };
 }
 
-let auth;
-export function initDownloadClient(client) { auth = client.auth; }
+let auth, request;
+export function initDownloadClient(client, send = (...a) => fetch(...a)) { auth = client.auth; request = send; }
 const endpoint = '/api/download-page';
 async function send(input, query = '', signal) {
   const {data, error} = await auth.getSession();
@@ -68,7 +68,7 @@ async function send(input, query = '', signal) {
   signal?.addEventListener('abort', abort, {once:true});
   const timeout = setTimeout(abort, binary ? 120000 : 25000);
   try {
-    const response = await fetch(endpoint + query, {
+    const response = await request(endpoint + query, {
       method:'POST', credentials:'omit', cache:'no-store', redirect:'error', signal:cancel.signal,
       headers: {authorization:'Bearer ' + data.session.access_token, 'content-type':binary ? 'application/octet-stream' : 'application/json'},
       body: binary ? input : JSON.stringify(input),

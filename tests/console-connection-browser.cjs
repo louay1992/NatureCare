@@ -53,6 +53,8 @@ withConsole(async open=>{
   mode.fail=route=>/\/rpc\/my_access$/.test(route.request().url())?route.abort('timedout'):route.fulfill(json(200,mode.reply(route)));
   await page.evaluate(()=>dispatchEvent(new Event('focus')));await settle();
   assert.deepEqual(await now(),{login:false,strip:true,windows:[]},name+'the subscription answered, the permissions did not');
+  // The training accounts and the download page answer on addresses of their own, with the same session: they wait as well.
+  mode.sent.length=0;await go('teams');await go('staff');await go('downloads');assert.deepEqual(others(),[],name+'no section reads on a grant that was not checked');
   mode.fail=null;await page.clock.fastForward(61000);await settle();
   assert.deepEqual(await now(),{login:false,strip:false,windows:[]},name+'the check returned by itself');
 

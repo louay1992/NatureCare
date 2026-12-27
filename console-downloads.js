@@ -124,8 +124,8 @@ export function startDownloadPreview(content,onFinish){
  return cleanup;
 }
 
-export function createDownloadStudio({client,icon,bloom,verifyAccess,confirm,notify,leaveGuard}){
- initDownloadClient(client);
+export function createDownloadStudio({client,send,icon,bloom,verifyAccess,confirm,notify,leaveGuard}){
+ initDownloadClient(client,send);
  const root=document.createElement('section');
  root.id='nc-downloads';root.setAttribute('aria-label','إدارة صفحة تحميل التطبيقات');
  const $=s=>root.querySelector(s);
