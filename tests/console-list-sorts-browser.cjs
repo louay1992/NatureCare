@@ -74,8 +74,8 @@ test('the teams, the people, the transfers and the invoices are sorted by the se
  assert.equal((await first(page,'teams','.record-link',1))[0],'آثار');assert.equal((await last(page,'admin_team_directory')).p_filters.sort,'name_asc');assert.equal(await way(page,'teams:name'),'ascending');assert.equal(await at(page),'teams:name');
  await heading(page,'teams:marketers').click();await settled(page);assert.equal((await last(page,'admin_team_directory')).p_filters.sort,'marketers_desc');
  // It is no filter: nothing to clear, and clearing the filters keeps it.
- assert.equal(await page.locator('#page [data-action=team-reset]').count(),0);
- await page.locator('[data-teams-search]').fill('الورد');await page.locator('#page [data-action=team-reset]').first().click();await settled(page);
+ assert.equal(await page.locator('#page .filter-chips').count(),0);
+ await page.locator('[data-teams-search]').fill('الورد');await page.locator('#page .filter-chips').getByRole('button',{name:'مسح الفلاتر'}).click();await settled(page);
  assert.equal((await last(page,'admin_team_directory')).p_filters.sort,'marketers_desc');
  await page.locator('[data-action=teams-page][data-value=next]').click();await settled(page);
  const team=await last(page,'admin_team_directory');assert.deepEqual([team.p_offset,team.p_filters.sort],[50,'marketers_desc']);
