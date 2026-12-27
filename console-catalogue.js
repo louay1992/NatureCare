@@ -148,7 +148,7 @@ export function rankingsSheet(c,canSave){
    ${num('popular_count','عدد المنتجات','من 2 إلى 50 منتجًا.')}</div>
    <output class="rank-preview" data-rank-preview="popular" for="popular_days popular_count"></output></fieldset>
   <p class="info-note">${icon('shield-check')} ترى المسوّقة المرتبة وشارة «جديد» فقط، ولا ترى أرقام المبيعات ولا التواريخ.</p>
-  ${canSave?'':`<p class="info-note">${icon('eye')} للاطلاع فقط: حسابك يقرأ الكتالوج ولا يعدّله.</p>`}
+  ${canSave?'':`<p class="info-note">${icon('eye')} للاطلاع فقط: لا يملك الحساب صلاحية تعديل المنتجات.</p>`}
   <p class="form-error" data-rankings-error role="alert"></p>
  </div>
  <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" class="button primary">${icon('check')}<span>حفظ الإعداد</span></button></footer></form>`;
@@ -157,7 +157,7 @@ export function rankingsSheet(c,canSave){
 function rankFacts(p,r,id){
  if(!r||!id)return '';
  const at=Date.parse(p.published_at),until=at+r.new_days*DAY_MS,rank=rankOf(p);
- const published=Number.isFinite(at)?`${E(longDate(at))}<small>${p.arrival_excluded?'ضمن الكتالوج السابق أو المنقول':until>Date.now()?(p.fresh?'مؤهّل لشارة «جديد» حتى '+E(longDate(until)):'خارج عدد المنتجات الجديدة'):'خرج من «وصل حديثًا» في '+E(longDate(until))}</small>`
+ const published=Number.isFinite(at)?`${E(longDate(at))}<small>${p.arrival_excluded?'من منتجات سابقة أو منقولة':until>Date.now()?(p.fresh?'مؤهّل لشارة «جديد» حتى '+E(longDate(until)):'خارج عدد المنتجات الجديدة'):'خرج من «وصل حديثًا» في '+E(longDate(until))}</small>`
   :'لم يُنشر بعد<small>يُسجَّل التاريخ عند أول نشر، ويبقى ثابتًا بعد الإخفاء وإعادة النشر.</small>';
  const place=rank!=null?`المرتبة ${N(rank)} من ${N(r.popular_count)}`:onSale(p)?'خارج القائمة الآن':'لا يدخل الترتيب ما دام غير معروض للبيع';
  return `<section class="wide rank-facts" data-rank-facts aria-label="التصنيف التلقائي"><h3>التصنيف التلقائي</h3><dl>
@@ -345,7 +345,7 @@ export function cataloguePage(s){
  if(st.tab==='offers')({body,tools,action,bar:rankBar}=offersWorkspace(s,st,c,d));
  else if(st.tab==='inquiries')body=`<p class="info-note padded-note">${icon('chat-circle')} حين لا يتوفر منتج في محافظتها، تضغط المسوّقة «نبّهيني عند التوفّر» فيصل استعلامها هنا. ردّي مرة واحدة على كل من سأل عن المنتج نفسه في المحافظة نفسها.</p>`+inquiriesWorkspace(s.inquiries||blankInquiries(),!s.scoped||s.permissions?.get('catalogue')==='write');
  else if(!c&&st.error)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','cat-reload','','text')}</p>`;
- else if(!c)body='<p class="padded" role="status">جارٍ تحميل الكتالوج…</p>';
+ else if(!c)body='<p class="padded" role="status">جارٍ تحميل المنتجات والأصناف…</p>';
  else if(st.tab==='products'){
   // The list, its pager and caption and the bulk bar sit in their own slot: a keystroke, a filter, a page or a ticked box
   // redraws that slot alone (paintCatalogueResults in console-app.js), never the bar, the tabs or the search field.
@@ -830,7 +830,7 @@ export function offerForm(o,c,d,canSave,now=Date.now()){
    <div class="offer-scope" data-scope-panel="products"${x.scope==='products'?'':' hidden'}>
     <div class="offer-chips" data-picked aria-label="المنتجات المختارة" role="list"></div>
     <label class="page-search offer-pick-search">${icon('magnifying-glass')}<input type="search" data-offer-pick-search placeholder="البحث عن منتج لإضافته…" aria-label="البحث عن منتج لإضافته" aria-controls="of-pick-list" aria-describedby="of-products-help of-products-error" enterkeyhint="search"></label>
-    <div class="offer-pick-list" id="of-pick-list" role="group" aria-label="المنتجات">${ordered.map(pick).join('')||'<p class="muted">لا منتجات في الكتالوج بعد.</p>'}<p class="offer-pick-none" hidden>لا منتج بهذا الاسم.</p></div>
+    <div class="offer-pick-list" id="of-pick-list" role="group" aria-label="المنتجات">${ordered.map(pick).join('')||'<p class="muted">لا منتجات بعد.</p>'}<p class="offer-pick-none" hidden>لا منتج بهذا الاسم.</p></div>
     <small class="field-help" id="of-products-help" data-picked-count></small>${fieldErr('products')}
    </div>
    <label class="field offer-scope" data-scope-panel="category"${x.scope==='category'?'':' hidden'}><span>الصنف</span><select name="category_id" aria-describedby="of-category_id-error"><option value="">اختيار الصنف</option>${x.category_id&&!(d?.categories||[]).some(k=>k.id===x.category_id)?`<option value="${E(x.category_id)}" selected>الصنف الحالي</option>`:''}${(d?.categories||[]).map(k=>`<option value="${E(k.id)}" ${k.id===x.category_id?'selected':''}>${E(k.name)}${k.active===false?' · متوقف':''}</option>`).join('')}</select><small class="field-help">يشمل كل منتج متاح للبيع في الصنف، ومنه ما يُضاف إليه لاحقًا.</small>${fieldErr('category_id')}</label>
@@ -1522,7 +1522,7 @@ export function phonePreview(form,d,mode,pendingUrl,tiers){
  const card=cardOf(rankTagsHtml);
  const section=(t,x)=>x?`<h4>${E(t)}</h4><p>${E(x)}</p>`:'';
  const detail=`<div class="phone-detail">${img}${rankTagsHtml}<b>${E(v('name')||'اسم المنتج')}</b>${tags.length?`<div class="phone-tags">${tags.map(t=>`<span>${E(t)}</span>`).join('')}</div>`:''}<strong>${span}</strong>${was}${deal}${section('',v('summary'))}${section('التفاصيل',v('description'))}${section('طريقة الاستخدام',v('usage'))}${section('المكونات',v('ingredients'))}${section('تنبيهات',v('warnings'))}<small>الحد في الطلب: ${E(v('max_order_qty')||'—')}</small></div>`;
- return `<div class="phone-screen"><div class="phone-bar"><span>NatureCare</span><small>${mode==='detail'?'تفاصيل المنتج':'الكتالوج'}</small></div>${mode==='detail'?detail:card+cardOf('').replace('phone-card','phone-card ghost')}</div>`;
+ return `<div class="phone-screen"><div class="phone-bar"><span>NatureCare</span><small>${mode==='detail'?'تفاصيل المنتج':'المنتجات'}</small></div>${mode==='detail'?detail:card+cardOf('').replace('phone-card','phone-card ghost')}</div>`;
 }
 const ACTION={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'},KIND={products:'المنتج',product_media:'وسيط',product_collection_items:'مجموعة',product_relations:'منتج مرتبط'};
 const FIELDS={name:'الاسم',price:'السعر',price_usd:'السعر بالدولار',cost:'التكلفة',cost_usd:'التكلفة بالدولار',category_id:'الصنف',description:'الوصف',summary:'الملخص',usage:'طريقة الاستخدام',ingredients:'المكونات',

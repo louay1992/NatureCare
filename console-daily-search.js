@@ -22,7 +22,7 @@ export function groupSearch(local,remote,canRead,quick){
 }
 // Other names a section goes by, beside its own.
 const ALSO={
- home:'نظرة اليوم مساحة العمل لوحة التحكم',orders:'طلبيات طلبية أوردرات',catalogue:'الكتالوج بضاعة الأسعار العروض المجموعات',teams:'فريق المشرفات',
+ home:'الرئيسية نظرة اليوم مساحة العمل لوحة التحكم',orders:'طلبيات طلبية أوردرات',catalogue:'الكتالوج بضاعة الأسعار العروض المجموعات',teams:'فريق المشرفات',
  leadership:'القيادة أكواد تعيين',coverage:'المناطق المحافظات أجور التوصيل تغطية',stock:'مخزن مخازن الجرد الكميات بضاعة',
  'wait-supply':'النواقص توريد',invoices:'فاتورة المشتريات إدخال',transfers:'مناقلة نقل بضاعة',shipping:'شركات النقل شحنات','peer-stock':'مناقلة تبادل بضاعة مناقلات البضاعة',
  finance:'المالية الديون الذمم الدفعات أرصدة الكباتن','financial-statements':'كشف حساب كشوف رصيد','custody-reconciliation':'العهد عهدة الكباتن',

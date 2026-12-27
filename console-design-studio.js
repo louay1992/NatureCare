@@ -119,7 +119,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
       <label>اسم القالب<input required name="title" minlength="2" maxlength="50" value="${E(s.title)}" placeholder="مثال · عناية المساء"></label>
       <div class="ds-pair"><label>المنتج<select name="product">${options([["", "كل المنتجات"], ...byName(data().products)], s.product)}</select></label>
        <label>التصنيف<select name="category">${options([["", "كل التصنيفات"], ...byName(categories)], s.category)}</select></label></div>
-      <label>العرض المرتبط<select name="offer">${options([["", "حسب الكتالوج"], ...offers], s.offer)}</select></label>
+      <label>العرض المرتبط<select name="offer">${options([["", "حسب المنتج"], ...offers], s.offer)}</select></label>
       <div class="ds-pair">${["photo", "background"]
         .map(
           (k, i) => `<label>${i ? "خلفية مرخّصة" : "صورة العبوة"}<input name="${k}" type="file" accept="image/png,image/webp,image/jpeg">

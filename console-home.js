@@ -19,11 +19,11 @@ export const ATTENTION={
  withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات القبض',title:x=>`${counted(x.count,'طلب','',{of:'قبض'})} بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
  negative:{icon:'warning-circle',owner:'المالية',action:'عرض الأرصدة السالبة',title:x=>counted(x.count,'رصيد','سالب'),text:x=>`مجموعها ${M(x.amount||0)}؛ تغطيها الأرباح اللاحقة.`},
  low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} بمخزون منخفض`,text:x=>x.names||''},
- not_ready:{icon:'leaf',owner:'الكتالوج',action:'إصلاح المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} مع نواقص`,text:x=>x.names||''},
+ not_ready:{icon:'leaf',owner:'المنتجات والأصناف',action:'إصلاح المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} مع نواقص`,text:x=>x.names||''},
  memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'انضمام'})} بانتظار المشرفة`,text:()=>'الموافقة من حساب المشرفة؛ للمتابعة الإدارية.'},
  captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${counted(x.count,'كابتن','',{after:true})}`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},
  order_edits:{icon:'package',owner:'المسوّقة ومشرفتها',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بانتظار تسعير المسوّقة لمنتجات مضافة`,text:()=>'أضافها الكابتن ولا ربح محفوظًا لها. وصل إشعار للمسوّقة وتراها مشرفتها؛ يمكنك الاعتماد نيابة عنها دون ربح أو الرفض.'},
- campaigns_ending:{icon:'star-four',owner:'الكتالوج',action:'عرض المجموعات',title:x=>`${counted(x.count,'حملة')} ${x.count===2?'تنتهيان':'تنتهي'} ${until(x.oldest)}`,text:x=>x.names||''}
+ campaigns_ending:{icon:'star-four',owner:'المنتجات والأصناف',action:'عرض المجموعات',title:x=>`${counted(x.count,'حملة')} ${x.count===2?'تنتهيان':'تنتهي'} ${until(x.oldest)}`,text:x=>x.names||''}
 };
 // The supervisor app's items (admin_leadership_summary) are read by the console itself, beside the server's list.
 const LOCAL_ONLY=new Set(['gaps','limits','coverage','supervisor-escalations','supervisor-applications','team-requests','full-teams']);
@@ -193,7 +193,7 @@ export function homePage(s){
  const list=`<div class="attention-list" data-attention-list data-loaded="${s.loaded}" aria-busy="${!s.loaded}">
   ${group(pendingInvoicesPanel(s.pendingInvoices),' data-pending-invoices-slot')}${group(opsHomePanel(s.captainOps?.summary),' data-captain-ops-slot')}${group(requestsHomePanel(s.captainRequests?.summary),' data-captain-requests-slot')}${group(peerHomePanel(s.peerTransfers?.summary),' data-peer-alerts-slot')}
   ${s.loaded?[...supply.map(attentionRow),...items.map(row)].map(r=>group(r)).join(''):skeletonRows()}
-  <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
+  <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص المنتجات والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
  const stages=[['جديد',stage.new,'new'],['مسند للكابتن',stage.assigned,'assigned'],['قيد التوصيل',stage.in_delivery,'in_delivery'],['متابعة أخرى',Math.max(0,open.total-stage.new-stage.assigned-stage.in_delivery),'followup']];
  const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active&&!p.archived_at).length),'catalogue','leaf'],['فرق فعّالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
  return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>

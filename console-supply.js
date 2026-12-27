@@ -81,7 +81,7 @@ export function supplyHomeItems(s){
  // «طلبات انتظار المنتجات» and the marketers' open availability inquiries sit with the warehouses' rows.
  const inquiries=Number(s.data?.inquiriesOpen)||0;
  const extra=[...waitHomeItems(s),inquiries>0&&{tone:'amber',icon:'chat-circle',title:`${counted(inquiries,'استعلام','',{of:'توفّر'})} بانتظار الرد`,
-  text:'مسوّقات ضغطن «نبّهيني عند التوفّر» على منتج غير متاح في محافظتهن.',meta:'المسؤول: الكتالوج',label:'الرد على الاستعلامات',action:'inq-home',value:''}].filter(Boolean);
+  text:'مسوّقات ضغطن «نبّهيني عند التوفّر» على منتج غير متاح في محافظتهن.',meta:'المسؤول: المنتجات والأصناف',label:'الرد على الاستعلامات',action:'inq-home',value:''}].filter(Boolean);
  const a=stockAttention(s);
  if(!a)return extra;
  const urgent=a.counts.urgent_requests>0;

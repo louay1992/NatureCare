@@ -176,7 +176,7 @@ export function channelFlag(o){
  return o?.entry_channel==='customer'?`<span class="flag channel-pill" title="أكّده الزبون بنفسه من متجر NatureCare">${CUSTOMER_CHANNEL}</span>`:'';
 }
 export function trustedNote(o){
- return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> الاستلام ${received(o)} من قبل.</span></p>`:'';
+ return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> استلم ${received(o)} من قبل.</span></p>`:'';
 }
 function statusCell(o,hold){
  const flags=[];

@@ -3,8 +3,8 @@ import { icon } from './console-views.js';
 import { createAdminAiSettings } from './console-admin-ai-settings.js';
 
 const prompts = {
-  brief: ['موجز اليوم', 'ما الذي يحتاج تدخلي اليوم؟', 'chart-line-up'],
-  order: ['محقّق الطلب', 'أين وصل الطلب المفتوح أمامي؟', 'package'],
+  brief: ['موجز اليوم', 'موجز ما يحتاج تدخلي اليوم', 'chart-line-up'],
+  order: ['محقّق الطلب', 'ما حالة الطلب المفتوح أمامي؟', 'package'],
   reply: ['مسودة رد', 'تجهيز مسودة رد للكابتن', 'note-pencil'],
   transfer: ['مسودة مناقلة', 'تجهيز مسودة مناقلة', 'warehouse'],
 };
@@ -48,7 +48,7 @@ function panel() {
     </div>
     <label class="sr-only" for="console-ai-question">سؤالك للوكيل</label>
     <div class="ai-compose-field">
-      <textarea id="console-ai-question" name="question" rows="2" maxlength="400" dir="auto" placeholder="مثلًا: لماذا توقف الطلب ⁦#123⁩؟" aria-describedby="ai-input-hint"></textarea>
+      <textarea id="console-ai-question" name="question" rows="2" maxlength="400" dir="auto" placeholder="مثلًا: التحقّق من الطلب ⁦#123⁩" aria-describedby="ai-input-hint"></textarea>
       <button class="button primary ai-send" type="submit" aria-label="إرسال السؤال">${icon('arrow-left')}</button>
     </div>
     <p id="ai-input-hint">يلزم استخدام رقم الطلب دون كتابة بيانات الزبون.</p>
@@ -128,9 +128,9 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
     welcome.querySelector('.ai-welcome-owner').hidden = !owner;
     welcome.querySelector('.ai-welcome-operations').hidden = owner;
     question.maxLength = owner ? 1200 : 400;
-    question.placeholder = owner ? 'مثلًا: تحليل مبيعات هذا الأسبوع، أو أفكار لحملة' : 'مثلًا: لماذا توقف الطلب ⁦#123⁩؟';
+    question.placeholder = owner ? 'مثلًا: تحليل مبيعات هذا الأسبوع، أو أفكار لحملة' : 'مثلًا: التحقّق من الطلب ⁦#123⁩';
     const hintText = research && owner ? 'البحث يستخدم سؤالك الحالي ومصادر ويب عامة.' :
-      owner ? 'اسأل عن NatureCare أو عن أي موضوع. تجنّب كتابة بيانات الزبائن.' : 'يلزم استخدام رقم الطلب دون كتابة بيانات الزبون.';
+      owner ? 'يمكن السؤال عن NatureCare أو عن أي موضوع، دون كتابة بيانات الزبائن.' : 'يلزم استخدام رقم الطلب دون كتابة بيانات الزبون.';
     if (hint.textContent !== hintText) hint.textContent = hintText;
     badge.hidden = !order?.number || research;
     badge.innerHTML = order?.number ? withOrderNumbers('الطلب #' + order.number) : '';
@@ -342,7 +342,8 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
       research = false;
       sync();
       if (prompt === 'order' && !order) {
-        question.value = 'لماذا توقف الطلب #';
+        // The agent's function knows its operational questions by these words (knownIntent in admin-ai/logic.js).
+        question.value = 'التحقّق من الطلب #';
         question.focus();
       } else void run({ action: prompt, ...(order ? { context: order.id } : {}) }, prompts[prompt][1]);
       return;

@@ -56,7 +56,7 @@ function preparePath(row, key, i, options) {
   if (!type) return fail(`metric-${key}`, "يلزم اختيار طريقة احتساب المهمة.");
   if (!step.target) return fail(`target-${key}`, isValue ? `إدخال مبلغ موجب حتى ${money(max)}، بمنزلتين عشريتين كحد أقصى.` : `إدخال عدد صحيح من 1 إلى ${N(max)}.`);
   if (type.product) {
-    if (!options.products.some(([id]) => id === row.product_id)) return fail(`product_id-${key}`, "يلزم اختيار منتج من الكتالوج.");
+    if (!options.products.some(([id]) => id === row.product_id)) return fail(`product_id-${key}`, "يلزم اختيار منتج من القائمة.");
     step.product_id = row.product_id;
   }
   if (type.province) {

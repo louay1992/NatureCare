@@ -37,7 +37,7 @@ export const SCENES = [
    motion: 'ورقة تقويم تنقلب إلى سنة المناسبة، وتترك طيّتها خطًا أخضر تحت الرقم.' },
  { id: 'mothers_day', kind: 'occasion', rank: 100, name: 'عيد الأم', motif: 'وردة لمن تحبّين', title: 'كل الحب في عيد الأم', greeting: 'كل الحب في عيد الأم', share: true, dedication: true,
    motion: 'طيّات ورقة تنفتح لتصير وردة جورية.' },
- { id: 'founding', kind: 'occasion', rank: 110, name: 'ذكرى تأسيس NatureCare', motif: 'من بذرة لشجرة', title: 'معًا نكبر', greeting: 'معًا نكبر. شكرًا لأنكِ جزء من حكايتنا', share: true, story: true,
+ { id: 'founding', kind: 'occasion', rank: 110, name: 'ذكرى تأسيس NatureCare', motif: 'من بذرة لشجرة', title: 'معاً نكبر', greeting: 'معاً نكبر. شكراً لأنكِ جزء من حكايتنا', share: true, story: true,
    motion: 'بذرة تنشق، يرتفع ساقها وتتفرّع منه شجرة صغيرة.' },
  { id: 'spring', kind: 'occasion', rank: 120, name: 'حلول الربيع', motif: 'نسمة من الشام', title: 'أهلًا بالربيع', greeting: 'أهلًا بالربيع، ربيع عامر بالخير', share: true, replay: 'شاهدي الفراشة من جديد',
    motion: 'ورقتان تنحنيان مع النسمة، وفراشة تدخل في مسار قصير وتحطّ على الغصن.' },
@@ -68,7 +68,7 @@ export function sceneTexts(id, config = {}, { firstName = '', years = null } = {
  };
  if (id === 'membership') {
   const phrase = yearsPhrase(years);
-  return { title: fill(config.title, phrase) || phrase, subtitle: config.subtitle || '', greeting: fill(config.greeting, '') || phrase + '. شكرًا لأنكِ معنا' };
+  return { title: fill(config.title, phrase) || phrase, subtitle: config.subtitle || '', greeting: fill(config.greeting, '') || phrase + '. شكراً لأنكِ معنا' };
  }
  return {
   title: fill(config.title || scene.title || '', scene.untitled),

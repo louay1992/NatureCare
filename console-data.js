@@ -463,7 +463,7 @@ export class ConsoleBackend {
     const again=async()=>{const error=await keep();return String(error?.statusCode)==='409'?null:error;};
     const [result,lost]=await Promise.all([put(path,screen?.blob??file,mime),screen&&keep().then(error=>error&&again())]);
     if(result.error)throw Error('تعذّر رفع الملف. '+arabicError(result.error,'يمكن إعادة المحاولة.'));
-    if(lost)throw Error('تعذّر حفظ الأصل مع الصورة. حاول مرة أخرى.');
+    if(lost)throw Error('تعذّر حفظ الأصل مع الصورة. يمكن إعادة المحاولة.');
     return {url:bucket.getPublicUrl(path).data.publicUrl,mime,bytes:screen?.blob.size??file.size,width:screen?.width,height:screen?.height};
   }
   assign(order,captain){return this.rpc('assign_order',{p_order:order,p_captain:captain});}

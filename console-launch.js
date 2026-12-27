@@ -139,7 +139,7 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
  let c,s,all,scope=false,key='all',page=0,q='',current;
  const alive=()=>root.isConnected&&valid();
  async function load(id){
-  root.innerHTML='<p role="status">جارٍ جلب الكتالوج والأرصدة…</p>';
+  root.innerHTML='<p role="status">جارٍ جلب المنتجات والأرصدة…</p>';
   try{
    [c,s]=await read();
    if(!alive())return;

@@ -90,8 +90,8 @@ function offersField(step, i, options) {
   const picked = step.offer_ids ?? [];
   const unavailable = picked.filter((id) => !options.offers.some((o) => o.id === id));
   const loading = options.offerState === "loading" || options.offerState === "idle";
-  const wait = loading ? `<p class="monthly-field-note" role="status"><span class="monthly-load-mark" aria-hidden="true">${icon("leaf")}</span>جارٍ تحميل عروض الكتالوج…</p>` :
-    options.offerState === "error" ? `<p class="monthly-field-note" role="alert">تعذّر تحميل عروض الكتالوج.</p>${action("إعادة تحميل العروض", "offers-retry")}` : "";
+  const wait = loading ? `<p class="monthly-field-note" role="status"><span class="monthly-load-mark" aria-hidden="true">${icon("leaf")}</span>جارٍ تحميل عروض المنتجات…</p>` :
+    options.offerState === "error" ? `<p class="monthly-field-note" role="alert">تعذّر تحميل عروض المنتجات.</p>${action("إعادة تحميل العروض", "offers-retry")}` : "";
   const choices = options.offers.length ? `<ul class="monthly-picker-list">${options.offers.map((o) =>
     `<li><label class="monthly-choice"><input type="checkbox" name="offer_ids-${i}" value="${E(o.id)}"${picked.includes(o.id) ? " checked" : ""}><span>${E(o.title)}<small>${E(OFFER_STATUS[o.status] ?? "عرض محفوظ")}${o.ends_at ? ` · ${E(shortDate(o.ends_at))}` : ""}</small></span></label></li>`).join("")}</ul>`
     : options.offerState === "ready" ? '<p class="monthly-field-note">لا توجد عروض منتجات متاحة للاختيار حاليًا.</p>' : "";

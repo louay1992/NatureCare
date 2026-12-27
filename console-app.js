@@ -1288,10 +1288,10 @@ function openPriceGuidance(trigger){
   try{
    const saved=await backend.rpc('admin_save_price_guidance',{p:payload});
    if(snapshot!==generation)return;
-   if(saved?.revision!==payload.revision+1)throw Error('يلزم تحديث الكتالوج للتحقق من النسخة المحفوظة.');
+   if(saved?.revision!==payload.revision+1)throw Error('يلزم تحديث القسم للتحقق من النسخة المحفوظة.');
    if(state.catalogue.data)state.catalogue.data.price_guidance=saved;
    if(form.isConnected&&sheet.open){dirty=false;sheet.close();}
-   notify('حُفظت قواعد التسعير. تظهر للبائعة مع تحديث الكتالوج.');
+   notify('حُفظت قواعد التسعير. تظهر للبائعة مع تحديث المنتجات في تطبيقها.');
    if(state.route==='catalogue')void loadCatalogue();
   }finally{if(snapshot===generation)busy=false;}
  });
@@ -1311,7 +1311,7 @@ function openMarketerTiers(trigger){
   try{
    const saved=await backend.rpc('admin_save_marketer_tiers',{p:payload});
    if(snapshot!==generation)return;
-   if(saved?.revision!==payload.revision+1)throw Error('يلزم تحديث الكتالوج للتحقق من النسخة المحفوظة.');
+   if(saved?.revision!==payload.revision+1)throw Error('يلزم تحديث القسم للتحقق من النسخة المحفوظة.');
    if(state.catalogue.data)state.catalogue.data.marketer_tiers=saved;
    if(form.isConnected&&sheet.open){dirty=false;sheet.close();}
    notify(saved.enabled?'حُفظت الشرائح للتسعير الجديد.':'حُفظت نسب المنتجات كطريقة للتسعير.');
@@ -1341,7 +1341,7 @@ async function saveRankings(form){
   if(snapshot!==generation)return;
   if(c.data)c.data.rankings={...result};
   saved=true;dirty=false;busy=false;sheet.close();
-  notify('حُفظ إعداد التصنيفات. تتبعه شارات الكتالوج الآن، وتطبيق المسوّقة عند تحديث كتالوجه.');
+  notify('حُفظ إعداد التصنيفات. تتبعه شارات المنتجات الآن، وتطبيق المسوّقة عند تحديث كتالوجه.');
   c.rankPulse=true;paintCatalogue();void loadCatalogue();
  }catch(e){
   if(snapshot===generation&&form.isConnected){const message=arabicError(e,'تعذّر الحفظ. بقيت قيمك كما هي؛ يمكن إعادة المحاولة.');showRankingsProblem(form,rankingsField(message),message);}
@@ -2446,7 +2446,7 @@ async function edit(value){
    sheet.innerHTML=sheetHead('إعداد الفريق')+'<p class="form-error">تعذّر تحميل الفريق. يمكن إعادة التحديث.</p>';return;
   }
  }
- if((kind==='product'||kind==='new-product'||kind==='collection')&&!state.catalogue.data){editor=null;openSheet(sheetHead('الكتالوج')+'<p class="padded" role="status">جارٍ تحميل المنتجات والأصناف…</p>');const modal=modalGeneration;await loadCatalogue();if(!sheet.open||modal!==modalGeneration)return;}
+ if((kind==='product'||kind==='new-product'||kind==='collection')&&!state.catalogue.data){editor=null;openSheet(sheetHead('المنتجات والأصناف')+'<p class="padded" role="status">جارٍ تحميل المنتجات والأصناف…</p>');const modal=modalGeneration;await loadCatalogue();if(!sheet.open||modal!==modalGeneration)return;}
  // The products of an order come with its details: a form opened before them would list none.
  if(kind==='order-edit'&&state.orders.details?.id!==id&&!findOrder(id)?.order_items){
   const modal=modalGeneration;
