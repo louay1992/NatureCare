@@ -8,14 +8,14 @@ import { space, touch } from "../../design/tokens";
 import type { ViewLayout } from "../gallery/GalleryParts";
 import { rtlRow } from "../storefront/controls";
 
-export const GOAL_GALLERY_RATIO = 0.82;
-export const GOAL_STAGE_INSETS = { top: 24, bottom: 18 };
-export const goalCoverHeight = (inner: number) => Math.min(144, Math.max(94, inner * 0.48));
+export const GOAL_GALLERY_RATIO = 1;
+export const GOAL_STAGE_INSETS = { top: 6, bottom: 7 };
+export const goalCoverHeight = (inner: number) => Math.min(140, Math.max(112, inner * 0.48));
 
 export function goalDialLayout(inner: number | undefined, textScale: number) {
   const stacked = inner != null && (inner < 193 || (inner < 252 && textScale > 1.2));
-  const dialWidth = inner == null || stacked ? 100 : Math.min(126, Math.floor(inner * 0.43));
-  return { stacked, dialWidth, dialHeight: Math.round(dialWidth * 2 / 3) };
+  const dialWidth = inner == null || stacked ? 96 : Math.min(96, Math.floor(inner * 0.31));
+  return { stacked, dialWidth, dialHeight: Math.round(dialWidth * 81 / 96) };
 }
 
 /** The original NatureCare emblem assembles once while a goal read is actually pending. */
@@ -54,7 +54,7 @@ export function GoalGalleryWaiting({ label, testID, layout = "cards" }: { label:
               <Txt kind="caption" tone="soft" style={s.label}>{label}</Txt>
             </View>
             <View style={wrap ? s.stacked : s.details}>
-              {gallery ? <View style={[s.dial, { width: dialWidth, height: dialHeight + 21 * textScale }]}>
+              {gallery ? <View style={[s.dial, { width: dialWidth, height: dialHeight }]}>
                 <SkeletonBlock width="45%" height={17} />
                 <SkeletonBlock width="64%" height={10} />
               </View> : <SkeletonBlock width="38%" height={48} />}
@@ -75,7 +75,7 @@ export function GoalGalleryWaiting({ label, testID, layout = "cards" }: { label:
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   waiting: { gap: space.sm },
   toolbar: { ...rtlRow, alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  stage: { alignItems: "center", marginHorizontal: -space.lg, paddingTop: GOAL_STAGE_INSETS.top, paddingBottom: GOAL_STAGE_INSETS.bottom },
+  stage: { alignItems: "center", paddingTop: GOAL_STAGE_INSETS.top, paddingBottom: GOAL_STAGE_INSETS.bottom },
   list: { alignItems: "stretch" },
   card: { padding: space.md, gap: space.sm, borderWidth: 1, borderColor: c.line, borderRadius: corners.lg, borderCurve: "continuous", backgroundColor: c.surface },
   cover: { alignItems: "center", justifyContent: "center", gap: space.xs, padding: space.sm, borderRadius: corners.md, backgroundColor: c.brandSoft },

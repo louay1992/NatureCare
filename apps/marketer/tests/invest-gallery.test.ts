@@ -3,7 +3,7 @@ import test from "node:test";
 import { readStorefrontOptions } from "../src/live/storefront/preferences.ts";
 import { storefrontFields } from "../src/live/storefront/draftFields.ts";
 import { campaignsCount, productsCount } from "../src/live/invest/labels.ts";
-import { campaignStanding, productStanding } from "../src/live/invest/gallery.ts";
+import { campaignStanding, matchingProducts, productStanding } from "../src/live/invest/gallery.ts";
 import type { Campaign, InvestProduct } from "../src/live/invest/types.ts";
 
 const product: InvestProduct = {
@@ -46,6 +46,15 @@ test("the toggle counts products and opportunities in Arabic, with Latin digits"
   assert.equal(campaignsCount(10), "10 فرص");
   assert.equal(campaignsCount(11), "11 فرصة");
   assert.equal(campaignsCount(103), "103 فرص");
+});
+
+test("Arabic search matches the investment catalogue in server order and preserves the exact terms", () => {
+  const products = [product, { ...product, name: "جيل Aloe Vera", product_id: "gel" }];
+  assert.equal(matchingProducts(products, "  "), products);
+  assert.deepEqual(matchingProducts(products, "الارغَان"), [product]);
+  assert.deepEqual(matchingProducts(products, "aloe"), [products[1]]);
+  assert.deepEqual(matchingProducts(products, "العنايه بالبشره"), products);
+  assert.deepEqual(matchingProducts(products, product.product_id), []);
 });
 
 test("a product card says how many pieces she can fund now, or why not, in the server's words", () => {

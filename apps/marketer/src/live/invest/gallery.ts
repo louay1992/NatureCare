@@ -1,9 +1,17 @@
 // What a card says in the galleries of «استثماري المختار» and «الفرص الجماعية» (owner's brief, 6 December 2026: the
 // rewards store's two views applied to both screens). The decision line under the card's figures, in the server's own
 // values and words. Pure, no React (tests/invest-gallery.test.ts).
+import { foldArabic } from "../../../../../packages/naturecare-ui/src/place.ts";
 import { piecesCount, sharesCount } from "./labels.ts";
 import { pieceBounds } from "./rules.ts";
 import type { Campaign, InvestProduct } from "./types.ts";
+
+/** Search only the names and categories returned by the investment catalogue. Keep server order and terms intact. */
+export function matchingProducts(products: InvestProduct[], search: string): InvestProduct[] {
+  const query = foldArabic(search).folded.toLowerCase();
+  if (!query) return products;
+  return products.filter((p) => foldArabic(`${p.name} ${p.category ?? ""}`).folded.toLowerCase().includes(query));
+}
 
 export type CardStanding = { text: string; tone: "success" | "warning" | "gold" | "soft" };
 
