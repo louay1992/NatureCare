@@ -1299,9 +1299,10 @@ def gallery_card(timeout=25):
                 if on_screen(n):
                     return n
                 clipped = True
-            # Android may expose just the top strip of the gallery, omitting the off-screen
-            # card entirely. Scroll to reveal it, but only accept the actual middle card above.
-            elif n.get("resource-id") == "rewards-gallery":
+            # With «منذ زيارتكِ» the layout switch can be the last visible row
+            # and Android then omits both the gallery and the card. Either anchor
+            # permits a scroll. Only the visible middle card above ever passes.
+            elif n.get("resource-id") in ("rewards-gallery", "rewards-view-toggle"):
                 clipped = True
         if not waited:
             # What was on screen when the middle card was not, once per journey.
