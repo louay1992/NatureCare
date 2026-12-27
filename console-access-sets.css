@@ -139,17 +139,18 @@ html[data-nc-style] #sheet .admin-invite-form .sheet-footer .button { font-size:
 .access-facts .is-no, .access-facts .is-no .icon { color: var(--nc-muted); }
 
 /* What went wrong stays over the buttons, whatever is scrolled. */
-html[data-nc-style] #sheet .admin-invite-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0; padding: 10px var(--rec-pad, 20px); border-block-start: 1px solid var(--nc-border); }
+html[data-nc-style] #sheet .admin-invite-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0; padding: 10px var(--rec-pad, 20px); border-block-start: 1px solid var(--nc-border); background: var(--nc-surface); }
 html[data-nc-style] #sheet .admin-invite-error:empty { display: none; }
 .admin-invite-error > span { flex: 1 1 14rem; }
 .admin-invite-error .button { min-block-size: 44px; }
 
 @media (min-width: 900px) {
-  #sheet:has(.admin-invite-form[data-kind=admin]) { inline-size: min(1040px, calc(100vw - 48px)); max-inline-size: none; }
+  /* One width for both kinds of the invitation: the choice stays under the pointer that made it. */
+  #sheet:has(.admin-invite-form) { inline-size: min(1040px, calc(100vw - 48px)); max-inline-size: none; }
   /* Two columns that scroll by themselves: the statements are reached at any point of a long list. */
-  html[data-nc-style] #sheet .admin-invite-form[data-kind=admin] .sheet-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 420px; padding: 0; overflow: hidden; }
-  .admin-invite-form[data-kind=admin] :is(.access-choose, .access-side) { padding: var(--rec-pad, 20px); overflow: hidden auto; overscroll-behavior: contain; }
-  .admin-invite-form[data-kind=admin] .access-side { padding-inline-start: 4px; }
+  html[data-nc-style] #sheet .admin-invite-form .sheet-body { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 420px; padding: 0; overflow: hidden; }
+  .admin-invite-form :is(.access-choose, .access-side) { padding: var(--rec-pad, 20px); overflow: hidden auto; overscroll-behavior: contain; }
+  .admin-invite-form .access-side { padding-inline-start: 4px; }
   .admin-invite-form[data-kind=partner] .access-side { display: none; }
   /* The bar is the phone's: on a computer the menu says it all. */
   .access-phone { display: none; }
@@ -170,6 +171,13 @@ html[data-nc-style] #sheet .admin-invite-error:empty { display: none; }
 }
 @media (max-width: 760px) {
   html[data-nc-style] #sheet .admin-invite-form .sheet-footer .button { padding-inline: 6px; gap: 6px; }
+}
+/* A phone lying down with its keyboard, or a page enlarged to 400%: the head stays and all the rest scrolls, so that what
+   went wrong is read by itself and not over what is under it. */
+@media (max-height: 320px) {
+  html[data-nc-style] #sheet .admin-invite-form { display: block; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-block-end: 88px; }
+  html[data-nc-style] #sheet .admin-invite-form .sheet-body { overflow: visible; }
+  html[data-nc-style] #sheet .admin-invite-form .sheet-footer { position: sticky; inset-block-end: 0; z-index: 1; background: var(--nc-surface); }
 }
 /* The next step comes from the left, where the reading goes; Back brings the choice from the right. */
 @keyframes access-in { from { opacity: 0; transform: translateX(-24px); } }

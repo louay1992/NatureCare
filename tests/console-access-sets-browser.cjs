@@ -185,6 +185,42 @@ test('what a choice changes is said to a screen reader in one short sentence',as
  await pick(form,'اختيار قسم بقسم');await form.getByRole('button',{name:'استعادة صلاحياته الحالية'}).click();assert.equal(await said(status),'5 أقسام في قائمته. لا تغيير عن صلاحياته الحالية.');
 });
 
+test('the kind of the invitation is changed where it was pressed, and the window keeps its width',async t=>{
+ for(const width of [1000,1440,1920]){
+  const page=await open(t,'staff',{size:{width,height:900},setup:owner}),form=await invite(page),place=()=>form.evaluate(el=>[document.getElementById('sheet'),...el.querySelectorAll('.invite-kind-option')].map(x=>{const r=x.getBoundingClientRect();return [r.left,r.top,r.width].map(Math.round);}));
+  await page.waitForFunction(()=>!document.getAnimations().some(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity));
+  const before=await place(),partner=await form.locator('.invite-kind-option').last().boundingBox();
+  await page.mouse.dblclick(partner.x+partner.width/2,partner.y+partner.height/2);
+  assert.equal(await form.locator('[name=invite_kind]:checked').inputValue(),'partner','a double press chooses it once');
+  assert.deepEqual(await place(),before,'nothing moved at '+width);
+  // Its fields stand under the choice, not across the window.
+  const [field,choice]=[await form.locator('[data-invite-partner]').boundingBox(),await form.locator('.invite-kind').boundingBox()];
+  assert.ok(field.x>=choice.x-1&&field.x+field.width<=choice.x+choice.width+1);
+ }
+});
+
+test('enlarged to 400% a failure is read by itself, over nothing',async t=>{
+ const page=await open(t,'staff',{size:{width:360,height:225},setup:owner}),form=await invite(page);
+ await form.getByLabel('البريد الإلكتروني').fill('layla@example.test');await pick(form,'المستودع');await next(form).click();
+ await page.evaluate(()=>{window.answer=refused=>refused('');});await send(form).click();
+ const error=form.locator('.admin-invite-error');await error.filter({hasText:'تعذّر تأكيد إرسال الدعوة'}).waitFor();
+ // Every line of it can be brought into sight, and what is painted there is the message.
+ const hidden=await error.locator('span').evaluate(el=>{
+  const wrong=[],range=document.createRange();range.selectNodeContents(el);
+  for(let i=0;i<range.getClientRects().length;i++){
+   el.closest('.admin-invite-error').scrollIntoView({block:i?'end':'start'});
+   const r=range.getClientRects()[i],at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+   if(!at||!el.parentElement.contains(at))wrong.push(i+': '+(at?.className||'outside'));
+  }
+  return wrong;});
+ assert.deepEqual(hidden,[]);
+ const [say,title]=[await error.boundingBox(),await form.locator('#access-side-title').boundingBox()];
+ assert.ok(say.y>=title.y+title.height||say.y+say.height<=title.y,'the message stands over the title');
+ // The buttons stay, and the choice can still be reached from here.
+ const foot=await form.locator('.sheet-footer').boundingBox();assert.ok(foot.y+foot.height<=226);
+ await back(form).click();await next(form).waitFor();
+});
+
 test('changing an account says first what it loses, what becomes reading only and what is added',async t=>{
  const before=[...write('orders finance peer-stock'),...read('stock')];
  for(const size of [PHONE,DESK]){
