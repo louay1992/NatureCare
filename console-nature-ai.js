@@ -435,6 +435,15 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
       (overview?.webRelease?webSettings(overview):overview?labView(overview,bloom,caseId):button('overview','إعادة تحميل الإعدادات'))
     if(unresolved)for(const b of panel.querySelectorAll('[data-lab=read],[data-lab=simulate],[data-lab=check]'))b.disabled=true
   }
+  // A change that was refused, or got no answer, leaves the form with its choices, unless the server has another version by now.
+  async function keeps(revision){
+    try{
+      const now=await invoke({action:'overview'})
+      if(!live)return true
+      if(now.config?.revision!==revision&&Array.isArray(now.facts)&&Array.isArray(now.metrics)){overview=now;return false}
+    }catch{}
+    return true
+  }
   async function send(action,factId,patch){
     if(!live||busy||(!overview&&action!=='overview'&&action!=='status'))return
     busy=true
@@ -495,6 +504,13 @@ export function createNatureLab({client,bloom,verifyAccess,verifyOwner,confirm,c
       tell(result)
     }catch(error){
       if(!live)return
+      if(!task&&!confirmed&&overview&&action!=='status'){
+        const stays=await keeps(revision)
+        if(!live)return
+        if(!stays)draw(caseId)
+        tell(pick(messages,error.message,'تعذّر تأكيد التغيير.')+(stays?' بقيت اختياراتك هنا.':''),true)
+        return
+      }
       overview=null
       if(task&&error.rejected)unresolved=null
       draw(caseId)

@@ -1,7 +1,7 @@
 // Owner-only lazy route. Catalog, job responses and recovery credentials live in memory only.
 import { escapeHTML as E } from './console-model.js'
 import { searchDigits } from './console-presentation.js'
-import { createLeaveGuard } from './console-feedback.js'
+import { arabicError, createLeaveGuard, tellForm } from './console-feedback.js'
 
 const states = {
   verified:'موثّقة', unverified:'غير موثّقة', missing:'غائبة عن الحاوية',
@@ -167,8 +167,9 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
       else scheduleRead()
     },data?.pending?15000:60000)
   }
-  async function reload() {
-    if(!alive||writing||dialog.open)return
+  // `behind` an open window: the page is read again under it, and a failure leaves what is there.
+  async function reload(behind=false) {
+    if(!alive||writing||dialog.open&&!behind)return
     clearTimeout(expiry)
     clearTimeout(timer);clearTimeout(delay)
     const id=++ticket
@@ -180,10 +181,10 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
       if(!alive||id!==ticket)return
       if(!next?.summary||!Array.isArray(next.rows)||!next.plan||!next.worker)throw Error()
       data=next
-      if(page>0&&!next.rows.length){page=0;return reload()}
+      if(page>0&&!next.rows.length){page=0;return reload(behind)}
       overview();results()
     } catch {
-      if(!alive||id!==ticket)return
+      if(!alive||id!==ticket||behind)return
       data=null
       for(const el of ['.bc-status','.bc-pager'])find(el).replaceChildren()
       find('.bc-results').innerHTML='<div class="empty" role="alert">تعذّرت قراءة فهرس النسخ. تحقّق من الاتصال وصلاحية المالك وتجهيز الخدمة، ثم اضغط تحديث.</div>'
@@ -276,7 +277,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
   async function submit(form) {
     if(writing||!alive||!dialog.open||!data)return
     const action=form.dataset.do, values=new FormData(form), row=selected
-    const report=msg=>{if(alive&&dialog.open)find('.bc-error').textContent=msg}
+    const report=msg=>{if(alive&&dialog.open)tellForm(find('.bc-error'),msg)}
     writing=true;controls();report('')
     try {
       if(!await verifyAccess() || !alive || !await verifyOwner(report) || !alive || !dialog.open)return
@@ -307,11 +308,13 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
         action==='cancel'?'أُلغي الطلب.':'سُجّل الطلب. يمكنك إغلاق اللوحة ومتابعة النتيجة من السجل.')
       writing=false
       switchTab(action==='schedule'?'files':'jobs')
-    } catch {
+    } catch (error) {
+      // What was typed stays, with the reason in it. An answer that was lost may have been saved: the page is read again
+      // behind the window, so the next press goes over the schedule the server has now.
       if(alive){
-        dialog.close()
-        tell('تعذّر تأكيد العملية. راجع الجدول وسجل العمليات قبل إعادة المحاولة.',true)
-        writing=false;void reload()
+        writing=false;controls()
+        report(arabicError(error,'تعذّر تأكيد العملية. راجع الجدول وسجل العمليات قبل إعادة المحاولة.',{write:true}))
+        void reload(true)
       }
     } finally {writing=false;if(alive)controls()}
   }

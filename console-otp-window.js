@@ -1,4 +1,5 @@
 import {escapeHTML as E} from './console-model.js';
+import {arabicError} from './console-errors.js';
 
 const clock=new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const digits=value=>value.trim().replace(/[٠-٩]/g,n=>'٠١٢٣٤٥٦٧٨٩'.indexOf(n)).replace(/[۰-۹]/g,n=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(n));
@@ -103,6 +104,10 @@ export function otpWindowController({state,backend,render,confirm,verifyAccess,v
    if(current(id)){state.otpWindow={error:'تعذّر التحقق من الحالة. حدّثها قبل إجراء أي تغيير.'};render();}
   }
  }
+ // What the server says now, or null when it says nothing usable.
+ async function asked(id){
+  try{const now=await backend.rpc('owner_otp_window');return current(id)&&Number.isInteger(now?.revision)&&Number.isFinite(Date.parse(now.checked_at))?now:null;}catch{return null;}
+ }
  async function change(form){
   if(!visible()||saving||!state.otpWindow?.data)return;
   const data=state.otpWindow.data;
@@ -122,8 +127,15 @@ export function otpWindowController({state,backend,render,confirm,verifyAccess,v
    if(!current(id))return;
    clearInterval(timer);
    show(result,form?'تم اعتماد الجهاز. افتح شاشة الدخول عليه لبدء الاختبار.':'توقّف الاختبار. اختر العودة لراسل على الجهاز.');
-  }catch{
-   if(current(id)){
+  }catch(error){
+   // The form stays as it was typed, over the state the server has now: after a lost answer the test may be running.
+   const now=await asked(id);
+   if(!current(id))return;
+   if(now?.ends_at)show(now);
+   else if(form?.isConnected){
+    if(now)state.otpWindow.data=now;
+    form.elements.code.value=args.p_pin;problem(arabicError(error,'تعذّر تفعيل الاختبار. راجع البيانات ثم أعد المحاولة.',{write:true}));
+   }else{
     clearInterval(timer);
     state.otpWindow={error:'تعذّر تأكيد حالة الاختبار. حدّث الحالة للتحقق من النتيجة.'};render();
    }

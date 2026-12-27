@@ -209,7 +209,7 @@ function mountTelecom(page){
  if(init)void telecom.reload();
 }
 const financialStatements=financialStatementsController({backend});
-const profitability=profitabilityController({backend,openOrder:id=>showOrder(id),canOpenOrder:()=>canRead('orders')});
+const profitability=profitabilityController({backend,openOrder:id=>showOrder(id),canOpenOrder:()=>canRead('orders'),leaveGuard});
 const custodyAudit=custodyReconciliationController({backend,canWrite:()=>canEdit(CUSTODY_AUDIT_ROUTE),canReadStatements:()=>canRead(FINANCIAL_STATEMENTS_ROUTE),openStatement:p=>{void financialStatements.select('captain~'+p.captain_id,p.name);navigate(FINANCIAL_STATEMENTS_ROUTE);}});
 const adminAi=createAdminAi({
  dialog:$('admin-ai'),
@@ -392,7 +392,7 @@ const adFundingPage=()=>adFunding??=createAdFunding({backend,setBusy:v=>{busy=v;
 const diagnosticWork=diagnosticsController({
  model:state.diagnostics,rpc:(name,args)=>backend.rpc(name,args),render:()=>render(),
  active:()=>!!state.user&&state.route==='diagnostics'&&!authGate.blocked,
- isOwner:()=>state.isOwner,verifyOwner:onFailure=>OwnerMfa.ensure(onFailure),
+ isOwner:()=>state.isOwner,verifyOwner:onFailure=>OwnerMfa.ensure(onFailure),leaveGuard,
 });
 // Desktop sidebar: full width or an icon rail, kept per browser. Labels fade back in when it expands.
 function toggleRail(){
