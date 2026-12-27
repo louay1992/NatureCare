@@ -361,5 +361,8 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   void load(true);
  }
  document.addEventListener('visibilitychange',visible);
- return {root,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);close();d=null;root.replaceChildren();}};
+ // The records are cards on a phone and a table on a desktop: what is read already is drawn again as the width crosses.
+ const narrow=typeof matchMedia==='function'?matchMedia('(max-width:760px)'):null,redraw=()=>{if(d&&active())paint();};
+ narrow?.addEventListener('change',redraw);
+ return {root,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);narrow?.removeEventListener('change',redraw);close();d=null;root.replaceChildren();}};
 }
