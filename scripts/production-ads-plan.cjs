@@ -351,6 +351,8 @@ laterConsoleFiles.push('20261231035000_order_batches.sql', '20261231035200_order
 // log. The first two write again functions that 20261231030000 changed, and search with its helpers.
 laterConsoleFiles.push('20261231040000_stock_low_rule.sql', '20261231041000_console_waiting_work.sql',
   '20261231042000_console_notifications.sql', '20261231043000_audit_log_changes.sql');
+// The days in the proposed transfer: it replaces a console function and reads the helpers of 20261231040000.
+laterConsoleFiles.push('20261231045600_transfer_draft_days.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
