@@ -9,7 +9,8 @@ const uid=who=>userId(email(who));
 const GRANTS={full:null,ordersRead:['console:orders:read'],ordersWrite:['console:orders:write'],followupsRead:['console:followups:read'],
  followupsWrite:['console:followups:write'],both:['console:followups:write','console:orders:read'],catalogue:['console:catalogue:write']};
 const OTHERS=['captain','captain2','marketer','supervisor','manager'];
-const at=hours=>new Date(Math.floor(Date.now()/1000)*1000+hours*36e5).toISOString();
+// Hours from the start of the file, so that the same appointment is the same second whenever it is asked.
+const start=Math.floor(Date.now()/1000)*1000,at=hours=>new Date(start+hours*36e5).toISOString();
 const same=(a,b)=>new Date(a).getTime()===new Date(b).getTime();
 
 // On its own PGlite, or on the empty database a suite of real transactions gives as options.db.

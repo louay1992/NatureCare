@@ -194,4 +194,23 @@ test('what the customer and the marketer see of the administration’s call on a
   assert.deepEqual(await steps(o),before[0],'the customer’s steps');
   assert.deepEqual(await marketer(o),before[1],'the marketer’s steps: her application names a step by the order’s status alone');
  });
+
+ await t.test('an appointment confirmed after a newer failed attempt is the one she reads on her order',async()=>{
+  const missedAfter=async()=>{
+   const o=await order(),f=await c.call('cap1','select captain_postpone_order($1,$2,null,null,$3,$4,$5,false,$6)',[o,'not_available',at(5),at(8),at(4),randomUUID()]);
+   assert.deepEqual([(await seen(o)).stage,(await seen(o)).appointment.kind],['postponed','proposed']);
+   await attempt(o,'address_closed');assert.deepEqual([(await seen(o)).stage,(await seen(o)).appointment],['address_closed',null],'the attempt is newer than the proposal');
+   return {o,f};
+  };
+  const shown=async o=>{const v=await seen(o);assert.equal(v.stage,'scheduled');assert.equal(v.appointment.kind,'confirmed');assert.ok(same(v.appointment.from,at(5))&&same(v.appointment.to,at(8)));};
+  const one=await missedAfter(),missed=await result(one.f,'no_answer');
+  assert.deepEqual([(await seen(one.o)).stage,(await seen(one.o)).appointment],['address_closed',null],'a call she did not answer confirms nothing');
+  await result(missed,'confirmed');await shown(one.o);
+  // The captain's own agreement on the phone says the same.
+  const two=await missedAfter();await c.call('cap1','select captain_followup_outcome($1,$2)',[two.f.id,'agreed']);await shown(two.o);
+  // An agreement written once the window has ended brings no past appointment back.
+  const late=await missedAfter();
+  await c.raw("update naturecare_private.order_followups set due_at=now()-interval '3 hours',deliver_from=now()-interval '2 hours',deliver_to=now()-interval '1 hour' where id=$1",[late.f.id]);
+  await c.call('cap1','select captain_followup_outcome($1,$2)',[late.f.id,'agreed']);assert.deepEqual([(await seen(late.o)).stage,(await seen(late.o)).appointment],['address_closed',null]);
+ });
 });

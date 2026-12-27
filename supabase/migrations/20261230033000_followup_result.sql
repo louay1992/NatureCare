@@ -21,13 +21,16 @@
 --    and tells the captain once in his app: the order number, the appointment and the note, never a name or a phone.
 --    The marketer and the customer hear a new or a confirmed appointment from the triggers they already have. The line in
 --    the history is no step of the order: neither of them is shown it as one more failed attempt.
+-- 3. customer_window_set_at: an appointment confirmed after a newer failed attempt is the one the customer reads on her
+--    order, whoever confirmed it. She was told so already, and her order still said the attempt had failed.
+-- 4. commerce_my_order_events leaves the lines of 2 out.
 --
 -- Locks: the order, then its follow-ups, as captain_postpone_order takes them. The order's lock lets a row that names the
 -- order be written: captain_followup_outcome and followups_tick hold the follow-up and then write a notice, and waiting
 -- for each other both ways was a deadlock (tests/followup-result-concurrency.cjs).
 --
--- To go back: run admin_followups again as 20261201000000 leaves it, and the last block below with «old» and «new»
--- exchanged, then
+-- To go back: run admin_followups again as 20261201000000 leaves it and customer_window_set_at as 20261222195000 leaves
+-- it, run the last block below with the values of «old» and «new» exchanged, then
 --   delete from naturecare_private.console_rpc_access where rpc = 'admin_followup_result';
 --   drop function public.admin_followup_result(uuid, text, text, timestamptz, timestamptz, timestamptz, integer, uuid);
 --   drop function naturecare_private.followup_admin_row(naturecare_private.order_followups, boolean);
@@ -214,6 +217,16 @@ end $$;
 revoke all on function public.admin_followup_result(uuid, text, text, timestamptz, timestamptz, timestamptz, integer, uuid) from public, anon;
 grant execute on function public.admin_followup_result(uuid, text, text, timestamptz, timestamptz, timestamptz, integer, uuid) to authenticated;
 insert into naturecare_private.console_rpc_access(rpc, section, write_required) values ('admin_followup_result', 'followups', true);
+
+-- Her order shows the newer of the last attempt and the appointment. An agreement by phone, the administration's or the
+-- captain's, sets the appointment again while its window has not ended; a snooze or another outcome still sets nothing.
+create or replace function naturecare_private.customer_window_set_at(f naturecare_private.order_followups) returns timestamptz
+language sql stable security definer set search_path = '' as $$
+  select max(e.at) from naturecare_private.order_followup_events e
+  where e.order_id = f.order_id and e.followup_id = f.id and (e.kind in ('created','changed','transferred')
+    or (e.kind = 'outcome' and e.data ->> 'outcome' = 'agreed' and e.at < f.deliver_to))
+$$;
+revoke all on function naturecare_private.customer_window_set_at(naturecare_private.order_followups) from public, anon, authenticated;
 
 -- The marketer's steps leave the administration's calls out: her application names a step by the order's status, so each
 -- call on an order nobody answered would read «لم يردّ الزبون» once more, a call the customer agreed on included.
