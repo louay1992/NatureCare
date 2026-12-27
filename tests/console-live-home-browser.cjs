@@ -90,6 +90,8 @@ test('a list that grows keeps what is being read where it is',async t=>{
 test('what is read under the list keeps its place while the list grows above it',async t=>{
  const page=await home(t,{size:PHONE,setup:()=>addEventListener('DOMContentLoaded',()=>{for(const n of [1,2])server.invoices.find(i=>i.invoice_no===n).status='approved';})});
  const chart=page.locator('.nc-home-line'),top=()=>chart.evaluate(n=>Math.round(n.getBoundingClientRect().top));
+ // The iPhone does not hold the place by itself, as this browser does.
+ await page.evaluate(()=>{document.documentElement.style.overflowAnchor='none';});
  await chart.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
  const before=await top();
  await page.evaluate(()=>{server.invoices.unshift(server.invoice(5));signal('invoices','invoice',uuid(805));});

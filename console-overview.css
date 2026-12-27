@@ -286,7 +286,7 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
 .home-workspace .readiness-item b,.home-workspace .journey-step b{margin-inline-start:auto;font:inherit;font-weight:700}
 .home-workspace .readiness-item .icon{color:var(--nc-accent);width:19px;height:19px}
 .home-workspace .journey-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:8px}
-.home-workspace .journey-panel>.panel-head{grid-column:1/-1;padding-block:8px 0}
+.home-workspace .journey-panel>.panel-head{grid-column:1/-1;padding-block:8px 0;border-radius:inherit}
 .home-workspace .journey-step{padding-inline:var(--nc-pad)}
 .home-workspace .journey-step:hover,.home-workspace .readiness-item:hover{background:var(--nc-tint)}
 @container nc-home (width<660px){
