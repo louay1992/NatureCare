@@ -62,6 +62,12 @@ export function clubApi(backend) {
     async reorderRewards(ids) { return list(await rpc("admin_club_reorder_rewards", { p_ids: ids })); },
     async duplicateReward(id, operation) { return (await rpc("admin_club_duplicate_reward", { p_id: id, p_operation: operation }))?.reward ?? null; },
     async archiveReward(id, archived) { return (await rpc("admin_club_archive_reward", { p_id: id, p_archived: archived }))?.reward ?? null; },
+    async plusDraw(action = "view", campaign = null, data = {}) {
+      const result = await rpc("admin_plus_draw", { p_action: action, p_campaign: campaign, p_data: data });
+      if (!result || !Array.isArray(result.rounds) || !Array.isArray(result.result) ||
+          (result.id && !Array.isArray(result.cfg?.prizes))) throw Error("تعذّرت قراءة حالة القرعة. حدّثي البيانات.");
+      return result;
+    },
     async rewardWheels() { return list(await rpc("admin_reward_wheels")); },
     async wheelLeaderboard(campaign, offset = 0) {
       const result = await rpc("admin_wheel_leaderboard", { p_campaign: campaign, p_offset: offset });

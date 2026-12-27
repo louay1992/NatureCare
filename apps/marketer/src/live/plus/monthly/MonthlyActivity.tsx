@@ -286,7 +286,7 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
       {needsScratch && (next || reward) && <Landing key={scratchKey} {...revealEntrance} style={s.card} testID="monthly-activity-card">
         {!!completionKey && (popup === completionKey || completionReady !== completionKey) && activity.task ? <View style={s.completedTicket}>
           <TaskFace task={activity.task} hidden={hidden} /><View style={s.completedStamp}><Txt kind="heading" tone="gold">أُنجزت</Txt><Check size={17} color={c.goldInk} /></View>
-        </View> : <RevealTicket sound={sound} hidden={hidden} next={next} reward={reward} busy={foilBusy}
+        </View> : <RevealTicket memory={scratchKey??null} sound={sound} hidden={hidden} next={next} reward={reward} busy={foilBusy}
           onEnd={finishScratch} onReveal={reveal} loading={pending === "reveal"}
           error={problem?.action === "reveal" ? problem.message : null} retry={retry} />}
       </Landing>}
@@ -320,8 +320,8 @@ export function MonthlyActivityScreen({ owner, updatedAt, hidden, covered, onAwa
 }
 
 // Keep the high-frequency scratch updates local. The campaign, stations and artwork stay mounted.
-function RevealTicket({ sound, hidden, next, reward, busy, onEnd, onReveal, loading, error, retry }: {
-  sound: BloomSound; hidden: boolean; next: MonthlyTask | null | undefined; reward: MonthlyActivity["reward"] | undefined; busy: boolean;
+function RevealTicket({ memory,sound, hidden, next, reward, busy, onEnd, onReveal, loading, error, retry }: {
+  memory:string|null; sound: BloomSound; hidden: boolean; next: MonthlyTask | null | undefined; reward: MonthlyActivity["reward"] | undefined; busy: boolean;
   onEnd: (percent: number) => void; onReveal: () => void; loading: boolean; error: string | null; retry: () => void;
 }) {
   const s = useStyles();
@@ -351,7 +351,7 @@ function RevealTicket({ sound, hidden, next, reward, busy, onEnd, onReveal, load
     : percent ? "تابعي المسح حتى " + SCRATCH_THRESHOLD + "٪" : "امسحي " + SCRATCH_THRESHOLD + "٪ من الغطاء";
   return <>
     <View style={s.foil}>
-      <ScratchCard reduceMotion={reduced} onPercent={progress} onStart={setHolding} onEnd={finish} disabled={busy || !!error} number={next?.position} reward={!!reward}>
+      <ScratchCard memory={memory} reduceMotion={reduced} onPercent={progress} onStart={setHolding} onEnd={finish} disabled={busy || !!error} number={next?.position} reward={!!reward}>
         {next ? <TaskFace task={next} hidden={hidden} /> : reward && <FeatureFace label="جائزتكِ" title={hidden ? "مكافأة النشاط" : reward.label}
           body={prizeText(reward.kind, prizeAmount(reward), hidden)} icon="reward" />}
       </ScratchCard>

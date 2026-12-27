@@ -15,13 +15,13 @@
 //   charged twice); vouchers, favourites and the next reward go through the existing contracts; preferences are saved
 //   atomically (ClubSettings); money is masked when amounts are hidden or the wallet is locked.
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { ScrollView, StyleSheet, useWindowDimensions, type LayoutChangeEvent } from "react-native";
-import { CloudOff, Gift, Megaphone, Palette, Star, Target, TrendingUp } from "lucide-react-native";
+import { View, ScrollView, StyleSheet, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { CloudOff, Gift, Megaphone, Star, Target, TrendingUp } from "lucide-react-native";
 import { Landing, PORTAL_MOTION, RefreshControl, StatePanel, useToast } from "@naturecare/ui";
 import { randomUUID } from "expo-crypto";
 import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
-import { Banner, Button } from "../../design/kit";
+import { Banner, Button, Txt } from "../../design/kit";
 import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useNotify } from "../../design/Feedback";
 import { formatMoney } from "../../design/format";
@@ -41,6 +41,7 @@ import {
 } from "../programme";
 import { ServerError } from "../api";
 import { marketerAccount } from "../account";
+import { useActivities } from "../plus/unified/useActivities";
 import { MonthlyActivityEntry } from "../plus/monthly/MonthlyActivityEntry";
 import { RankScrollView, RankStage } from "../rank/RankStage";
 import { rankOf } from "../rank/rank";
@@ -128,6 +129,7 @@ export const forgetPlusPlace = (owner: string) => { sessionPlaces.delete(owner);
 
 /** Where a link opens Plus: a section of «مكافآتي» («مستواي» for a tier push, celebrating `celebrate` unless this phone
  * already did, or for «رتبتي»; a reward request, a voucher, the history), or one of the two introduction tabs. A new `at` re-applies it while Plus is open. */
+const DrawRoom=React.lazy(()=>import("../plus/unified/DrawRoom"));
 export type ClubFocus = PlusFocus;
 /** When the garden is shown but its bloom never reports (it could not draw), the popup still comes. */
 const CELEBRATE_FALLBACK = 6000;
@@ -139,7 +141,7 @@ type Pending = { id: string; reward: string; cost: number; recipient?: RewardRec
 
 const TABS: readonly TabItem<PlusTab>[] = [
   { key: "rewards", label: "مكافآتي", icon: Gift },
-  { key: "goals", label: "الأهداف", icon: Target },
+  { key: "goals", label: "الأهداف", caption:"أهدافي", icon: Target },
   { key: "invest", label: "استثماري", icon: TrendingUp, hint: "قسم قيد الإعداد" },
 ];
 /** Once the server has opened the section for this account, the tab is no longer announced as under preparation. */
@@ -199,7 +201,7 @@ export function ProgrammeScreen({
   portal?: ComponentProps<typeof ClubSettings>["portal"];
   /** Opens a screen of the investment section from the «استثماري» tab. Without it the tab stays the introduction. */
   onInvest?: (route: InvestRoute) => void;
-  assistant?: React.ReactNode;
+  assistant?: ()=>void;
   onStudio?: () => void;
   onAds?: () => void;
   /** Opens the real financial balance through the shell's existing wallet protection. */
@@ -256,7 +258,9 @@ export function ProgrammeScreen({
   // Where she is: the destination asked for, or (once read) the place she last chose on this phone. `decided`: she, a link
   // or a celebration chose the tab before the remembered place was read, which then must not take her back.
   // The place she chose earlier in this app session is known at once (no wait on the device read on a return visit).
-  const [nav, setNav] = useState<{ place: PlusPlace; decided: boolean; ready: boolean }>(() => {
+  // Only an explicit level tap opts into the interactive garden on Android. Keep this out of
+  // sessionPlaces and the vault: a notification or automatic tier-up must never restore a WebView.
+  const [nav, setNav] = useState<{ place: PlusPlace; decided: boolean; ready: boolean; gardenChosen?: boolean }>(() => {
     const known = sessionPlaces.get(owner) ?? null;
     return { place: openingPlace(focus, known), decided: !!focus, ready: !!focus || !!known };
   });
@@ -264,9 +268,10 @@ export function ProgrammeScreen({
   const investOpen = useInvestOpen(owner);
   const adsAvailable = useAdsAvailability(owner, !!onAds, sectionTurn);
   const regularTabs = investOpen && onInvest ? OPEN_TABS : TABS;
-  const tabs: readonly TabItem<PlusTab | "ads" | "studio">[] = [
-    ...regularTabs, ...(adsAvailable ? [ADS_TAB] : []),
-    ...(onStudio ? [{ key: "studio" as const, label: "تصاميمي", icon: Palette, testID: "plus-nav-studio" }] : []),
+  const tabs: TabItem<PlusTab | "ads" | "ask">[] = [
+    ...regularTabs.slice(0,2),
+    ...(assistant ? [{key:"ask" as const, label:supervisor?"اسألي وردة":"اسألي زهرة",flower:true,testID:"nature-ai-open"}]:[]),
+    ...regularTabs.slice(2),...(adsAvailable?[ADS_TAB]:[])
   ];
   const place = nav.place, placeReady = nav.ready, tab = place.tab;
   // Shown: the server's answer, or after a failed read the copy from earlier in this session (marked as not current).
@@ -325,7 +330,16 @@ export function ProgrammeScreen({
     target = data?.target;
   // The living rank (level points over the rolling window, never the balance), in the membership card and the level card.
   const rank = useMemo(() => (hasClub ? rankOf(data) : null), [data, hasClub]);
-  const rewardWheel = useWheelState(tab === "rewards" && hasClub, owner);
+  const rewardWheel = useWheelState(tab === "rewards" && hasClub, owner,revised,sectionTurn);
+  const activities=useActivities(owner,tab==="rewards"&&placeReady,revised,sectionTurn);
+  const {launch}=activities;
+  const notified=useRef<number|null>(null);
+  useEffect(()=>{
+    if(focus?.tab==="rewards"&&focus.event&&notified.current!==focus.at){
+      notified.current=focus.at;launch(focus.event);
+    }
+  },[focus,launch]);
+  useCoversScene(!!activities.room);
   const gardenProgress = target?.available_now ? rewardProgress(data!.available, target) : data ? clubLevel(data).progress : 0;
   // The history's own clock (the Damascus day and the expiries passed), not the minute tick: between its steps the days
   // keep their identity and the memoised day groups do not render again every minute while she reads.
@@ -349,12 +363,15 @@ export function ProgrammeScreen({
   // ---- where she is ----
   /** A place chosen for her (a link, a celebration, a redeem): shown, never remembered. */
   const go = useCallback((tab: PlusTab, section?: RewardsSection) => {
-    setNav((n) => ({ ...n, decided: true, place: n.place.tab === tab && (!section || n.place.section === section) ? n.place : { tab, section: section ?? n.place.section } }));
+    setNav((n) => ({
+      ...n, decided: true, gardenChosen: tab === "rewards" && section === "level",
+      place: n.place.tab === tab && (!section || n.place.section === section) ? n.place : { tab, section: section ?? n.place.section },
+    }));
   }, []);
   /** A place she chose herself (a tab or a section tapped): shown and remembered for this account on this phone. */
   const choose = useCallback((tab: PlusTab, section?: RewardsSection) => {
     const next = { tab, section: section ?? place.section };
-    setNav((n) => ({ ...n, decided: true, place: next }));
+    setNav((n) => ({ ...n, decided: true, gardenChosen: tab === "rewards" && section === "level", place: next }));
     sessionPlaces.set(owner, next);
     void vault.set(placeKey, next).catch(() => {});
   }, [placeKey, owner, place.section]);
@@ -398,7 +415,7 @@ export function ProgrammeScreen({
     const l = layout.current;
     const sectionOnly = shownTab.current === tab;
     shownTab.current = tab;
-    const top = sectionOnly && l.sections >= 0 && l.section >= 0 ? l.section + l.sections : l.tabs;
+    const top = sectionOnly && l.sections >= 0 && l.section >= 0 ? l.section + l.sections : 0;
     if (top >= 0 && l.y > top) scroller.current?.scrollTo({ y: Math.max(0, top - space.sm), animated: false });
   }, [tab, place.section]);
 
@@ -514,6 +531,8 @@ export function ProgrammeScreen({
   // take over, and the header keeps the old tier (RankStage holds it).
   const [sticky, setSticky] = useState<GardenTier | null>(null);
   const due = decision?.due ?? null;
+  // A tap while the plant is still blooming does not queue a WebView under the departing popup.
+  if (party && nav.gardenChosen) setNav((n) => ({ ...n, gardenChosen: false }));
   if (party && sticky) setSticky(null);
   else if (!party && due && sticky?.id !== due.id) setSticky(due);
   else if (!party && sticky && decision && !due && !stale && !covered) setSticky(null);
@@ -532,10 +551,14 @@ export function ProgrammeScreen({
   }, [leadId, memory, data, rank]);
   // A tier owed switches to «مكافآتي» › «مستواي». Leaving it forgets the bloom: coming back replays it before the window.
   const levelShown = tab === "rewards" && place.section === "level";
+  // A direct rank link opens the level card, which can start below the fold on
+  // a narrow screen. Reserve this visit's entrance for its large badge even
+  // if the header lays out first while the account and card are loading.
+  const levelEntry = levelShown && focus?.tab === "rewards" && focus.section === "level" ? focus.at : null;
   const [seen, setSeen] = useState<{ owed: number | null; level: boolean }>({ owed: null, level: levelShown });
   if (seen.owed !== leadId || seen.level !== levelShown) {
     setSeen({ owed: leadId, level: levelShown });
-    if (leadId != null && seen.owed !== leadId) setNav((n) => ({ ...n, decided: true, place: { tab: "rewards", section: "level" } }));
+    if (leadId != null && seen.owed !== leadId) setNav((n) => ({ ...n, decided: true, gardenChosen: false, place: { tab: "rewards", section: "level" } }));
     if (bloomed != null && (seen.owed !== leadId || !levelShown)) setBloomed(null);
   }
   const gardenShown = levelShown && hasClub && !!data?.tiers?.length && data?.preferences?.garden !== "hide";
@@ -560,10 +583,10 @@ export function ProgrammeScreen({
     if (Math.abs(y - p.y) > 1) scroller.current?.scrollTo({ y, animated: !reduced });
   }, [reduced]);
   useEffect(() => {
-    if (owedId == null) return;
+    if (owedId == null && levelEntry == null) return;
     layout.current.want = true;
     revealGarden();
-  }, [owedId, revealGarden]);
+  }, [owedId, levelEntry, revealGarden]);
   useEffect(() => { if (!levelShown) layout.current.card = -1; }, [levelShown]);
   function shown(tier: GardenTier) {
     notify(true);
@@ -786,6 +809,12 @@ export function ProgrammeScreen({
     // before the celebration opens, so the card never names the tier she has left.
     <RankStage account={owner} place="plus" active={!covered} rank={rank} trusted={!!rank && !stale} loading={firstLoad && loading} failed={firstFailed}
       retry={() => void refresh()} onGoals={() => go("rewards", "level")}>
+    <View style={{flex:1,flexDirection:"column-reverse"}}>
+    {placeReady&&<Animated.View ref={webUnpin} layout={reduced ? undefined : glide}><Landing {...enter(1)}>
+      <PlusTabs dock label="أقسام NatureCare Plus" items={tabs} value={tab} onChange={(next)=>{
+        if(next==="ads")onAds?.();else if(next==="ask")assistant?.();else choose(next);
+      }}/>
+    </Landing></Animated.View>}
     <RankScrollView
       ref={scroller}
       contentContainerStyle={s.page}
@@ -796,21 +825,19 @@ export function ProgrammeScreen({
       refreshControl={<RefreshControl refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} tintColor={c.brand} />}
     >
       <WebRefreshBar refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} />
-      <Animated.View layout={reduced ? undefined : glide} ref={webUnpin}><Landing {...enter(0)}>
-        <PlusHeader owner={owner} revised={revised} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
-          onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party}
+      {tab==="rewards"&&<Animated.View layout={reduced ? undefined : glide} ref={webUnpin}><Landing {...enter(0)}>
+        <PlusHeader owner={owner} revised={revised} hidden={hidden} supervisor={supervisor} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
+          onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={levelEntry != null || leadId != null || !!party}
           still={!!offer || !!selected || !!voucher || !!party?.open} />
-      </Landing></Animated.View>
-      {assistant}
-      {placeReady && (
-        <Animated.View layout={reduced ? undefined : glide} ref={webUnpin} onLayout={(e) => { layout.current.tabs = e.nativeEvent.layout.y; }}><Landing {...enter(1)}>
-          <PlusTabs label="أقسام NatureCare Plus" items={tabs} value={tab} onChange={(next) => {
-            if (next === "studio") onStudio?.();
-            else if (next === "ads") onAds?.();
-            else choose(next);
-          }} />
-        </Landing></Animated.View>
-      )}
+      </Landing></Animated.View>}
+      {activities.loading&&<Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ فتح القرعة…</Txt>}
+      {!!activities.problem&&<Banner tone="warning" message={activities.problem}/>}
+      {activities.room&&<React.Suspense fallback={<Txt kind="small" tone="soft">جارٍ فتح القرعة…</Txt>}>
+        <DrawRoom key={activities.room.id} state={activities.room} hidden={hidden} onClose={destination=>{
+           activities.dismiss();if(destination==="vouchers")choose("rewards","vouchers");
+           void refresh(); onChange?.();
+        }}/>
+      </React.Suspense>}
       {tab !== "goals" && !firstLoad && !!error && (
         <Banner tone="warning" message={stale ? `${error} تُعرض آخر نسخة وصلت في هذه الجلسة، وقد لا تكون محدّثة.` : error}
           action={!offer ? { title: "إعادة المحاولة", onPress: () => void refresh() } : undefined} />
@@ -831,9 +858,9 @@ export function ProgrammeScreen({
           {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={sectionTurn} onOpen={onInvest} /> : <InvestIntro />)}
           {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
               plays only when the section changes inside «مكافآتي». */}
-          {tab === "rewards" && place.section === "store" && onMonthly && <MonthlyActivityEntry onPress={onMonthly} />}
+          {tab === "rewards" && place.section === "store" && onMonthly && ((!data && !waiting && !!activities.state?.activities?.month) || (!!activities.state && !activities.state.activities)) && <MonthlyActivityEntry onPress={onMonthly} />}
           {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
-              <RewardsTab data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy} owner={owner}
+              <RewardsTab activities={activities} onMonthly={onMonthly} onStudio={onStudio} data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy} owner={owner}
                 wheel={rewardWheel.snapshot} onWheelState={rewardWheel.update} onWheelAward={() => void refresh()}
                 onWallet={onWallet}
                 section={place.section} onSection={(section) => choose("rewards", section)}
@@ -848,8 +875,9 @@ export function ProgrammeScreen({
                 summary={<SteadyWhilePressed held={pressHeld}><SinceVisitCard events={visitEvents} onOpen={openVisit} /></SteadyWhilePressed>}
                 nearest={step ? <NearestStepCard step={step} onPress={takeStep} /> : null}
                 levelName={headerRank?.tier.title}
-                level={<LevelSection data={data} hasClub={hasClub} rank={rank} owner={owner}
+                level={<LevelSection hidden={hidden} data={data} hasClub={hasClub} rank={rank} owner={owner}
                   gardenProgress={gardenProgress} personalTarget={!!target?.available_now} owed={owed}
+                  gardenChosen={!!nav.gardenChosen && leadId == null && !party}
                   onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}
                   onGoals={() => go("goals")} />} />
           </SectionFade>)}
@@ -900,13 +928,14 @@ export function ProgrammeScreen({
           onHidden={() => { setParty(null); setBloomed(null); }} />
       )}
     </RankScrollView>
+    </View>
     </RankStage>
   );
 }
 
 const useStyles = themedStyles(() =>
   StyleSheet.create({
-    page: { padding: space.lg, paddingTop: space.md, gap: space.md, paddingBottom: space.xxl },
+    page: { padding: space.lg, paddingTop: 6, gap: 9, paddingBottom: space.xxl },
     section: { gap: space.md },
   }),
 );
