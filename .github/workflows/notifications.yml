@@ -108,6 +108,7 @@ jobs:
               node tests/console-connection-browser.cjs
               node tests/console-digits-browser.cjs
               node tests/console-order-draft-browser.cjs
+              node tests/console-form-errors-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

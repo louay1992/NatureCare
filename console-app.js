@@ -62,7 +62,7 @@ import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_RO
 import {newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
-import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,rawText,createMessages,createDialogs,createLeaveGuard,withBusy} from './console-feedback.js';
+import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,showFieldErrors,tellForm,watchInvalid} from './console-feedback.js';
 import {createAccessWatch} from './console-access.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {exchangeDesk} from './console-exchanges.js';
@@ -195,7 +195,7 @@ let treasury=null;
 function leaveTsa(){treasury?.destroy();treasury=null;}
 function mountTsa(page){
  const init=!treasury;
- treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{})});
+ treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{}),refused:(form,field,text)=>showFieldErrors(form,[[field,text]])});
  if(treasury.root.parentElement!==page)page.replaceChildren(treasury.root);
  if(init)void treasury.reload();
 }
@@ -2123,7 +2123,9 @@ let orderDraft=null;
 const newOrders=orderDrafts();
 const orderKeep=()=>{if(orderDraft&&orderForm())newOrders.keep(state.user?.id,orderDraft);};
 const orderForm=()=>sheet.querySelector('#order-create');
-const orderError=message=>{const box=$('order-form-error');if(box)box.textContent=message||'';};
+const orderError=message=>tellForm($('order-form-error'),message||'');
+// Each problem under its own field, and the form moves to the first (showFieldErrors).
+const orderWrong=payload=>{const form=orderForm(),lines=form.querySelectorAll('.order-line');orderError('');if(!showFieldErrors(form,payload.problems.map(p=>[(p.line===undefined?form:lines[p.line])?.querySelector(`[name="${p.field}"]`),p.error])))orderError(payload.error);};
 function orderSync(){const form=orderForm();if(form&&orderDraft)orderDraft=readOrderDraft(form,orderDraft);}
 // Any change after a quote makes it stale. A new request id keeps a changed order from reusing an old one.
 // A gift picked from the summary keeps the summary in place, dimmed, until the new price arrives (orderQuoteSettle), so
@@ -2154,7 +2156,7 @@ async function quoteOrder(){
   if(busy||state.error||!orderDraft)return;
   syncOrderPhone(orderForm());
   orderSync();const payload=draftPayload(orderDraft,state.data);
-  if(payload.error){if(payload.field==='phone'){syncOrderPhone(orderForm(),{force:true});orderForm()?.elements.phone.focus();}orderQuoteSettle();orderError(payload.error);return;}
+  if(payload.error){orderQuoteSettle();orderWrong(payload);return;}
   const snapshot=generation,modalSnapshot=modalGeneration;busy=true;orderError('');
   // «احتساب الملخص» says it is working, as the offer save does: its arrows turn (console.css) and it takes no second press.
   const trigger=orderForm()?.querySelector('[data-action="order-quote"]'),label=trigger?.innerHTML;
@@ -2184,7 +2186,7 @@ async function submitOrder(){
   if(busy||state.error||!orderDraft)return;
   syncOrderPhone(orderForm());
   orderSync();const payload=draftPayload(orderDraft,state.data);
-  if(payload.error){if(payload.field==='phone'){syncOrderPhone(orderForm(),{force:true});orderForm()?.elements.phone.focus();}orderError(payload.error);return;}
+  if(payload.error){orderWrong(payload);return;}
   if(!orderDraft.quote||orderDraft.quoted!==JSON.stringify(payload)){orderError('احسب الملخص أولاً، ثم أنشئ الطلب.');return;}
   const snapshot=generation,modalSnapshot=modalGeneration,draft=orderDraft;busy=true;orderError('');
   const submit=orderForm().querySelector('[type="submit"]');submit.disabled=true;
@@ -2421,7 +2423,7 @@ async function saveEditor(form,submitter){
   const next=validateSyrianMobile(data.phone),confirm=validateSyrianMobile(data.confirm);
   const issue=!next.valid?next.message:next.local===editor.account.phone?'أدخل رقماً مختلفاً عن الرقم الحالي.':
     !confirm.valid?confirm.message:next.local!==confirm.local?'الرقمان غير متطابقين. تحقق من الرقم الجديد.':'';
-  if(issue){$('form-error').textContent=issue;form.elements[!next.valid||next.local===editor.account.phone?'phone':'confirm'].focus();return;}
+  if(issue){showFieldErrors(form,[[form.elements[!next.valid||next.local===editor.account.phone?'phone':'confirm'],issue]]);return;}
   data.phone=next.local;
  }
  const trainingTeam=editor.kind==='staff'&&data.team_id?.startsWith('practice:');
@@ -2429,23 +2431,23 @@ async function saveEditor(form,submitter){
    if(data.role==='supervisor'&&!data.team_id){
     const input=form.elements.referral_code;
     if(!input?.dataset.revision||input.dataset.checked!==input.value){
-     $('form-error').textContent='تحقق من رمز الإحالة وانتظر ظهور اسم صاحبته قبل الحفظ.';
-     input?.focus();return;
+     if(!showFieldErrors(form,[[input,'تحقق من رمز الإحالة وانتظر ظهور اسم صاحبته قبل الحفظ.']]))tellForm($('form-error'),'تحقق من رمز الإحالة وانتظر ظهور اسم صاحبته قبل الحفظ.');
+     return;
     }
     data.referral_revision=input.dataset.revision;
    }
    data.phone=localPhone(data.phone);
    data.areas=new FormData(form).getAll('areas');
    data.previous_areas=Object.fromEntries([...form.querySelectorAll('[name=areas]:checked')].filter(el=>el.dataset.previous).map(el=>[el.value,el.dataset.previous]));
-   if(!/^09[0-9]{8}$/.test(data.phone)){$('form-error').textContent='أدخل رقم موبايل سوري من 10 أرقام يبدأ بـ09 أو ما يعادله بالصيغة الدولية.';return;}
-   if(data.role==='captain'&&!data.areas.length){$('form-error').textContent='اختر منطقة توصيل واحدة على الأقل.';return;}
+   if(!/^09[0-9]{8}$/.test(data.phone)){showFieldErrors(form,[[form.elements.phone,'رقم موبايل سوري من 10 أرقام يبدأ بـ09، أو ما يعادله بالصيغة الدولية.']]);return;}
+   if(data.role==='captain'&&!data.areas.length){const text='اختر منطقة توصيل واحدة على الأقل.';if(!showFieldErrors(form,[[form.querySelector('[name=areas]'),text]]))tellForm($('form-error'),text);return;}
  }
  const limits=editor.kind==='limits'&&syncSupervisorLimits(form,{submit:true});
  if(editor.kind==='limits'&&(!limits||!canEdit('settings')))return;
  let coverageRows;
  if (editor.coverage) {
   try { coverageRows=readCoverageEditor(form,editor.coverage); }
-  catch(e) { const error=$('form-error'); error.textContent=arabicError(e); error.focus();return; }
+  catch(e) { const error=$('form-error'); tellForm(error,arabicError(e)); error.focus({preventScroll:true});return; }
  }
  const product=['new-product','product','price'].includes(editor.kind);
  // Read the studio's lists now: fields are disabled while saving and disabled fields leave the form data.
@@ -2619,7 +2621,7 @@ async function saveEditor(form,submitter){
     await showTeam(nextTeam);
    }
    if(['order-edit','order-captain','order-restore-captain','order-marketer'].includes(activeEditor.kind)&&snapshot===generation&&findOrder(activeEditor.id))await showOrder(activeEditor.id);
- }catch(e){if(snapshot===generation&&form.isConnected){const error=$('form-error');error.textContent=arabicError(e,'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.');if(activeEditor.coverage)error.focus();}}
+ }catch(e){if(snapshot===generation&&form.isConnected){const error=$('form-error');tellForm(error,arabicError(e,'تعذر الحفظ. احتفظنا بتعديلاتك وأعد المحاولة.'));if(activeEditor.coverage)error.focus({preventScroll:true});}}
  finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
 }
 wireSearchKeys(command);
@@ -3304,7 +3306,7 @@ document.addEventListener('click',async e=>{
  if(a==='coverage-band-add'||a==='coverage-band-remove'){
   const form=sheet.querySelector('.coverage-editor');if(!editor?.coverage||!form)return;
   const warning=editCoverageBands(form,a==='coverage-band-add',Number(v));
-  if(warning){const error=$('form-error');error.textContent=warning;error.focus();return;}
+  if(warning){const error=$('form-error');tellForm(error,warning);error.focus({preventScroll:true});return;}
   dirty=true;return;
  }
  if(a==='select-areas'){
@@ -3814,7 +3816,7 @@ window.addEventListener('focus',()=>void access.again());
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
 setInterval(()=>{if(!document.hidden&&!busy)void access.again();},60000);
-watchTabs();watchRailTips();watchDropZones();watchDigits();watchViewport();
+watchTabs();watchRailTips();watchDropZones();watchDigits();watchInvalid();watchViewport();
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 matchMedia('(max-width:760px)').addEventListener('change',()=>render());
 client.auth.onAuthStateChange((event,session)=>{

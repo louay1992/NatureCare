@@ -74,7 +74,8 @@ function screen(d,q){
  <div class="tr-line"><button data-task="prev" ${!q.page?'disabled':''}>السابق</button><span>الصفحة ${q.page+1}</span><button data-task="next" ${d.items.length<=20?'disabled':''}>التالي</button><button data-task="reset">عرض الكل</button></div>`;
 }
 
-export function createTsa({backend,verifyOwner}){
+// refused(form, field, text) says a problem of the form under its field; without it (the preview page) the note at the top does.
+export function createTsa({backend,verifyOwner,refused}){
  const root=document.createElement('section');
  root.className='tr';root.dir='rtl';
  root.innerHTML='<div class="tr-note" role="status" hidden></div><div class="tr-body"></div>';
@@ -84,6 +85,7 @@ export function createTsa({backend,verifyOwner}){
   notice.dataset.failure=String(err);notice.hidden=!s;notice.textContent=s;
   if(s)notice.scrollIntoView({block:'nearest'});
  };
+ const wrong=refused||((form,field,text)=>message(text,true));
  async function run(action='list',payload={},next=query){
   if(!alive||busy)return;
   busy=true;body.inert=true;root.setAttribute('aria-busy','true');
@@ -113,10 +115,10 @@ export function createTsa({backend,verifyOwner}){
   e.preventDefault();e.stopPropagation();
   const a=f.dataset.tr,p=Object.fromEntries(new FormData(f));
   if(a==='list')return void run('list',{}, {...p,search:normalize(p.search).toUpperCase().replace(/^[A-F0-9-]{36}$/,s=>s.toLowerCase()),page:0});
-  if(p.reason&&p.reason.trim().length<8)return message('دوّن سبباً من ثمانية أحرف على الأقل',true);
+  if(p.reason&&p.reason.trim().length<8)return wrong(f,f.elements.reason,'سبب من ثمانية أحرف على الأقل.');
   if(a==='configure'){
    p.enabled=!!p.enabled;p.auto_limit=normalize(p.auto_limit).replace('٫','.');
-   if(!/^\d{1,10}(\.\d{1,2})?$/.test(p.auto_limit))return message('راجع قيمة حد الاعتماد التلقائي',true);
+   if(!/^\d{1,10}(\.\d{1,2})?$/.test(p.auto_limit))return wrong(f,f.elements.auto_limit,'مبلغ من 10 خانات على الأكثر، وبمنزلتين عشريتين.');
   }
   if(p.personal)p.personal=p.personal==='true';
   const id=f.closest('[data-id]')?.dataset.id;

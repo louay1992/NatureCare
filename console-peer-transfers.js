@@ -4,6 +4,7 @@ import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,empty,attentionRow} from './console-views.js';
 import {excelReport} from './console-excel.js';
 import {arabicError,missingFunction} from './console-errors.js';
+import {showFieldErrors} from './console-feedback.js';
 
 export const PEER_ROUTES=['peer-stock','peer-cash'];
 export const PEER_PAGE=50;
@@ -254,7 +255,7 @@ export function peerTransfersController(ctx){
   }
   for(const key of ['max_amount','daily_limit']){
    const raw=form.elements[key].value,value=raw===''?null:Number(raw);
-   if(value!=null&&(!Number.isFinite(value)||value<=0||Math.abs(value*100-Math.round(value*100))>0.000001)){error.textContent='أدخل حداً موجباً بدقة منزلتين أو اتركه دون حد خاص.';error.focus();return;}
+   if(value!=null&&(!Number.isFinite(value)||value<=0||Math.abs(value*100-Math.round(value*100))>0.000001)){showFieldErrors(form,[[form.elements[key],'أدخل حداً موجباً بدقة منزلتين أو اتركه دون حد خاص.']]);return;}
    p_policy[key]=value;
   }
   const controls=[...form.querySelectorAll('input,select,button')].filter(c=>!c.disabled),submit=form.querySelector('[type="submit"]'),before=submit.innerHTML;

@@ -78,7 +78,8 @@ window.supabase={createClient:()=>({
   assert.equal(await submit.isDisabled(),true);
   const before=await total();
   await form.getByRole('button',{name:'احتساب الملخص'}).click();
-  assert.match(await sheet.locator('#order-form-error').textContent(),/المحافظة/);
+  // Under its own field since 27 December 2026 (console-form-errors-browser.cjs): the line at the end of the form sat behind the bar.
+  assert.match(await form.locator('.field:has([name=province]) .field-error').textContent(),/المحافظة/);
   assert.equal(await total(),before,'validation happens before the server');
 
   // 2) Direct order: quote, see the server total, then the quote goes stale when the quantity changes.
@@ -121,7 +122,7 @@ window.supabase={createClient:()=>({
   await form.locator('[name=product]').selectOption('x1');await form.locator('[name=qty]').fill('1');
   await form.locator('[name=profit]').fill('');
   await form.getByRole('button',{name:'احتساب الملخص'}).click();
-  assert.match(await sheet.locator('#order-form-error').textContent(),/ربح/,'a blank profit is refused locally');
+  assert.match(await form.locator('.field:has([name=profit]) .field-error').textContent(),/ربح/,'a blank profit is refused locally');
   await form.locator('[name=profit]').fill('5');
   await form.getByRole('button',{name:'احتساب الملخص'}).click();await sheet.locator('.quote-box').waitFor();
   assert.deepEqual((await calls('commerce_admin_quote_order')).pop(),{p_member:'m1',p_province:'p1',p_area:'a1',p_items:[{product_id:'x1',qty:1,profit:5}]});

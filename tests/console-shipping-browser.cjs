@@ -223,7 +223,8 @@ window.supabase={createClient:()=>({
   const saveExpress=express.locator('button[type=submit]');
   await saveExpress.click();
   await express.getByText('تعذّر حفظ المنطقة التجريبية').waitFor();
-  assert.equal(await express.locator('[name=duration]').inputValue(),'١٢٠');
+  // Written in Latin digits as it is typed, like every field for numbers (console-digits-browser.cjs).
+  assert.equal(await express.locator('[name=duration]').inputValue(),'120');
   await saveExpress.click();
   await express.getByText('حُفظت إعدادات الفرقان').waitFor();
   const saves=(await calls()).filter(c=>c.name==='express_admin'&&c.args.p_action==='save');

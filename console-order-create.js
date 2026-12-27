@@ -61,36 +61,37 @@ export function orderDrafts({store=()=>localStorage,now=Date.now}={}){
   };
 }
 
-// The exact request the server will receive, or the first problem the administrator must fix.
+// The exact request the server will receive, or what the administrator must fix: {error, field, line} of the first problem,
+// and in `problems` every one of them, in the order of the form.
 export function draftPayload(draft,d){
-  const text=value=>String(value??'').trim();
+  const text=value=>String(value??'').trim(),problems=[],bad=(field,error,line)=>{problems.push({field,error,line});};
   const customer={name:text(draft.name),phone:text(draft.phone),address:text(draft.address),note:text(draft.note)};
-  if(draft.mode==='member'&&!draft.member)return {error:'اختر المسوّقة المعتمدة.'};
-  if(!draft.province)return {error:'اختر المحافظة.'};
-  if(!draft.area)return {error:'اختر المنطقة.'};
-  if(!customer.name||customer.name.length>120)return {error:'اكتب اسم الزبون (حتى 120 حرفًا).'};
+  if(draft.mode==='member'&&!draft.member)bad('member','اختر المسوّقة المعتمدة.');
+  if(!draft.province)bad('province','اختر المحافظة.');
+  else if(!draft.area)bad('area','اختر المنطقة.');
+  if(!customer.name||customer.name.length>120)bad('name','اكتب اسم الزبون (حتى 120 حرفًا).');
   const parsedPhone=validateSyrianMobile(customer.phone);
-  if(!parsedPhone.valid)return {error:parsedPhone.message,field:'phone'};
+  if(!parsedPhone.valid)bad('phone',customer.phone?parsedPhone.message:'اكتب رقم موبايل الزبون.');
   customer.phone=parsedPhone.local;
-  if(customer.address.length<3||customer.address.length>1000)return {error:'اكتب عنوان الزبون.'};
+  if(customer.address.length<3||customer.address.length>1000)bad('address','اكتب عنوان الزبون.');
   const seen=new Set(),items=[];
   for(const [index,line] of draft.lines.entries()){
-    const label='البند '+(index+1)+': ';
-    if(!line.product)return {error:label+'اختر المنتج.'};
-    if(seen.has(line.product))return {error:label+'المنتج مكرر؛ اجمع كمياته في بند واحد.'};
+    if(!line.product)bad('product','اختر المنتج.',index);
+    else if(seen.has(line.product))bad('product','المنتج مكرر؛ اجمع كمياته في بند واحد.',index);
     seen.add(line.product);
     const qty=Number(line.qty);
-    if(!Number.isInteger(qty)||qty<1||qty>10000)return {error:label+'الكمية عدد صحيح بين 1 و10000.'};
     const item={product_id:line.product,qty};
     const product=d?.products?.find(p=>p.id===line.product);
-    if(product&&product.max_order_qty&&qty>Number(product.max_order_qty)&&draft.mode==='member')return {error:label+'الحد الأعلى لهذا المنتج '+N(product.max_order_qty)+'.'};
+    if(!Number.isInteger(qty)||qty<1||qty>10000)bad('qty','الكمية عدد صحيح بين 1 و10000.',index);
+    else if(product&&product.max_order_qty&&qty>Number(product.max_order_qty)&&draft.mode==='member')bad('qty','الحد الأعلى لهذا المنتج '+N(product.max_order_qty)+'.',index);
     if(draft.mode==='member'){
       const profit=Number(line.profit);
-      if(line.profit===''||!Number.isFinite(profit)||profit<0)return {error:label+'اكتب ربح المسوّقة (صفر أو أكثر).'};
+      if(line.profit===''||!Number.isFinite(profit)||profit<0)bad('profit','اكتب ربح المسوّقة (صفر أو أكثر).',index);
       item.profit=Math.round(profit*100)/100;
     }
     items.push(item);
   }
+  if(problems.length)return {...problems[0],problems};
   // The basket gift picked from the quote's suggestion travels as one item after the lines (every channel does).
   if(draft.gift)items.push({basket_gift:draft.gift});
   return {mode:draft.mode,member:draft.mode==='member'?draft.member:null,province:draft.province,area:draft.area,customer,items};

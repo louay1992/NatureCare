@@ -10,6 +10,7 @@
 //   owner's gate switch (admin_availability_settings / admin_save_availability_settings).
 // Kept visibly apart from the captains' own supply requests (console-supply.js): another badge and source label.
 import {arabicError} from './console-errors.js';
+import {showFieldErrors,tellForm} from './console-feedback.js';
 import {escapeHTML as E,number as N,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {localPhone} from './mobile-number.js';
@@ -222,12 +223,12 @@ export function waitSupplyController(host){
    const s=st(),error=form.querySelector('[data-wsup-settings-error]'),v=n=>Number(form.elements[n].value);
    const data={stock_lead_days:v('stock_lead_days'),stock_transit_hours:v('stock_transit_hours'),direct_supply_hours:v('direct_supply_hours'),
     availability_gate:form.elements.availability_gate.checked,direct_supply_provinces:[...form.querySelectorAll('[name="direct_supply_provinces"]:checked')].map(x=>x.value)};
-   if(!Number.isInteger(data.stock_lead_days)||data.stock_lead_days<1||data.stock_lead_days>60||[data.stock_transit_hours,data.direct_supply_hours].some(h=>!Number.isInteger(h)||h<1||h>720)){
-    error.textContent='راجعي المدد: الأيام من 1 إلى 60، والساعات من 1 إلى 720.';return;}
+   const wrong=[['stock_lead_days',60,'الأيام'],['stock_transit_hours',720,'الساعات'],['direct_supply_hours',720,'الساعات']].filter(([k,most])=>!Number.isInteger(data[k])||data[k]<1||data[k]>most);
+   if(wrong.length){showFieldErrors(form,wrong.map(([k,most,what])=>[form.elements[k],`${what} رقم بلا كسور من 1 إلى ${N(most)}.`]));return;}
    if(s.settings.availability_gate&&!data.availability_gate&&!await host.confirm('إيقاف التحقق من التوفّر؟','تُقبل الطلبات حتى لو لم يتوفر المنتج، ولا يُطلب من المسوّقة الموافقة على الانتظار. تبقى الوسوم والتنبيهات تعمل.','إيقاف التحقق'))return;
    const submit=form.querySelector('[type=submit]');submit.disabled=true;error.textContent='';host.setBusy(true);
    try{if(!await host.verifyAccess())return;s.settings=await backend.saveAvailabilitySettings(data);s.gateWarn=false;host.notify('حُفظت إعدادات الانتظار. تسري على التحقق والطلبات الجديدة فورًا.');host.render();}
-   catch(e){error.textContent=arabicError(e,'تعذّر الحفظ.');}
+   catch(e){tellForm(error,arabicError(e,'تعذّر الحفظ.'));}
    finally{host.setBusy(false);if(submit.isConnected)submit.disabled=false;}
   },
   reset(){read++;},

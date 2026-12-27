@@ -256,6 +256,73 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
  return {ask,confirmAction,promptAction};
 }
 
+// ---- what is wrong in a form ----------------------------------------------------------------------------------------
+const wrong=new WeakMap();let wrongs=0;
+export function clearFieldErrors(form){for(const el of form.querySelectorAll('[data-wrong]'))wrong.get(el)?.();}
+/**
+ * problems: [[field, message], …] in the order of the form. Each message is written under its own field and leaves when the
+ * field changes; the first one comes clear of whatever sticks over the form and takes the focus → false when none is drawn,
+ * so the caller says it for the whole form (tellForm).
+ */
+export function showFieldErrors(form,problems){
+ clearFieldErrors(form);
+ const drawn=problems.filter(([el])=>el?.isConnected&&form.contains(el)&&!wrong.get(el));
+ for(const [el,message] of drawn){
+  // A field that already has a place for its problem keeps it (the phone of a new order).
+  const ids=(el.getAttribute('aria-describedby')||'').split(' ').filter(Boolean),own=ids.map(id=>document.getElementById(id)).find(x=>x?.matches('.form-error,.field-error'));
+  const box=own||Object.assign(document.createElement('small'),{className:'field-error',id:'wrong-'+(++wrongs)});
+  box.textContent=message;
+  if(!own){
+   // One box says it after itself; a list of them, at its head.
+   const alone=el.matches('[type=checkbox],[type=radio]')&&el.closest('label'),head=alone&&!(el.type==='checkbox'&&el.required)&&el.closest('fieldset')?.querySelector(':scope>legend');
+   if(alone)(head||alone).after(box);else (el.closest('.field')||el.parentElement).append(box);
+   el.setAttribute('aria-describedby',[...ids,box.id].join(' '));
+  }
+  el.setAttribute('aria-invalid','true');el.dataset.wrong='';
+  const over=()=>{
+   wrong.delete(el);el.removeEventListener('input',over);el.removeEventListener('change',over);
+   delete el.dataset.wrong;el.removeAttribute('aria-invalid');
+   if(own)own.textContent='';else{box.remove();ids.length?el.setAttribute('aria-describedby',ids.join(' ')):el.removeAttribute('aria-describedby');}
+  };
+  wrong.set(el,over);el.addEventListener('input',over);el.addEventListener('change',over);
+ }
+ const first=drawn[0]?.[0];if(!first)return false;
+ for(let d=first.closest('details:not([open])');d;d=d.parentElement?.closest('details:not([open])'))d.open=true;
+ first.focus({preventScroll:true});first.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});
+ return true;
+}
+/** A problem of the whole form, in its own line: brought clear of the bar with the buttons. */
+export function tellForm(box,message=''){if(!box)return;box.textContent=message;if(message)box.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});}
+
+const LETTERS=n=>n===1?'حرفاً واحداً':n===2?'حرفين':n<=10?N(n)+' أحرف':N(n)+' حرفاً';
+function refused(el){
+ const v=el.validity,time=/^(date|month|week|time|datetime-local)$/.test(el.type);
+ if(v.customError)return el.validationMessage;
+ if(v.badInput)return time?'اختر التاريخ كاملاً.':'اكتب رقماً.';
+ if(v.valueMissing)return el.matches('select')?'اختر من القائمة.':el.type==='file'?'اختر ملفاً.':/^(checkbox|radio)$/.test(el.type)?'هذا الاختيار مطلوب.':'هذا الحقل مطلوب.';
+ if(v.typeMismatch)return el.type==='email'?'اكتب بريداً إلكترونياً صحيحاً.':'اكتب رابطاً كاملاً يبدأ بـ https://';
+ if(v.rangeUnderflow)return time?'اختر وقتاً أحدث.':`أقل رقم مسموح ${N(el.min)}.`;
+ if(v.rangeOverflow)return time?'اختر وقتاً أقدم.':`أعلى رقم مسموح ${N(el.max)}.`;
+ if(v.stepMismatch)return Number(el.step||1)===1?'اكتب رقماً بلا كسور.':`اكتب رقماً بخطوات ${N(el.step)}.`;
+ if(v.tooShort)return `اكتب ${LETTERS(el.minLength)} على الأقل.`;
+ if(v.tooLong)return `اكتب ${LETTERS(el.maxLength)} على الأكثر.`;
+ return el.title||'الصيغة غير صحيحة.';
+}
+/**
+ * The browser says what it refuses in a bubble of its own, in its own language, one field at a time and often under the bar.
+ * Every form that leaves the check to the browser says it here instead; a form marked novalidate has its own words.
+ */
+export function watchInvalid(){
+ document.addEventListener('invalid',e=>{
+  const form=e.target.form;if(!form||form.noValidate)return;
+  const fields=[...form.elements].filter(el=>el.willValidate&&!el.validity.valid);
+  // One that cannot be shown stays the browser's.
+  if(!e.target.getClientRects().length&&!e.target.closest('details:not([open])'))return;
+  e.preventDefault();
+  if(e.target===fields[0])showFieldErrors(form,fields.map(el=>[el,refused(el)]));
+ },true);
+}
+
 // ---- leaving with unsaved work --------------------------------------------------------------------------------------
 /**
  * add(name, {dirty, discard, scope}) registers whoever may hold unsaved work, and returns its remover. ask() asks the one
