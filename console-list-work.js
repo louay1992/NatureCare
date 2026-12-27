@@ -122,9 +122,10 @@ const LEAVE=200,HOLD=450;
  *  {name: {noun, many (with «ال»), kind (of its record), row (the attribute of its rows), open (the action that opens one), ready() → true, false or null while it is
  *  not known, key() → its filters as text, rows() → the records of the page, item(record) → {id, title, who}, find(id), actions()}}.
  * An action of a list, or a step of its own (work.step):
- *  {id, label, icon, key, busy, words, detail (readStep), send(ids, request, values) → the answer of the server,
+ *  {id, label, icon, key, busy, words, detail(result, values) (readStep), send(ids, request, values) → the answer of the server,
  *   ask(records) → the values it needs, or null; reason(records) → the question ({title, description, label}) for the ones that the
- *   server refused only for want of a reason ({id, title, who, reason})}.
+ *   server refused only for want of a reason ({id, title, who, reason}); gone(ids, values): the server has no such step, in place of
+ *   the message that says so}.
  */
 export function createListWork(host){
  const {lists,notify}=host,kept=new Map(),missing=new Set();
@@ -246,9 +247,11 @@ export function createListWork(host){
  async function send(spec,records,values,target,{queue,answers}){
   if(running||host.held())return null;
   const session=host.session(),name=here(),live=()=>session===host.session();let failure=null;
-  running=true;host.setBusy(true);const free=host.working(target,spec.busy||'جارٍ التنفيذ…');
+  running=true;host.setBusy(true);const words=spec.busy||'جارٍ التنفيذ…',free=host.working(target,words);
+  // A step without a button of its own (a state pressed in its row) says in words that it is on its way, once it takes a while.
+  let quiet=()=>{};const slow=target?0:setTimeout(()=>{quiet=notify(words,{kind:'info',key:'step',stay:Infinity});},400);
   try{
-   if(!await host.verifyAccess()||!live())return null;
+   if(!await host.verifyAccess()||!live()){clearTimeout(slow);quiet();return null;}
    while(queue.length){
     const {ids,request}=queue[0];
     try{const answer=await spec.send(ids,request,values);if(!live())return null;answers.push({...answer,request});queue.shift();}
@@ -259,15 +262,17 @@ export function createListWork(host){
     }
    }
   }catch(e){failure=e;}
-  finally{running=false;host.setBusy(false);free();}
+  finally{running=false;host.setBusy(false);free();clearTimeout(slow);}
   if(!live())return null;
   const retry=failure&&again(failure)?{label:'إعادة المحاولة',run:()=>send(spec,records,values,null,{queue,answers})}:null;
   if(failure&&missingFunction(failure))missing.add(spec.id);
   const why=!failure?'':missingFunction(failure)?GONE:failure.code==='57014'?SLOW:arabicError(failure,undefined,{write:true});
+  if(!answers.length&&spec.gone&&missingFunction(failure)){quiet();paint();spec.gone(records.map(r=>r.id),values);return null;}
   if(!answers.length){notify(why,{kind:'error',key:'step',action:retry});paint();if(!missingFunction(failure))void host.after(name,records.map(r=>r.id));return null;}
+  if(!failure&&spec.reason&&answers.some(a=>a.results?.some(r=>r.needs_reason)))quiet();
   if(!failure)await reasons(spec,values,answers,itemOf(spec,records));
   if(!live())return null;
-  return tell(spec,records,name,joinSteps(answers),why&&{why,retry});
+  return tell({...spec,detail:spec.detail&&(r=>spec.detail(r,values))},records,name,joinSteps(answers),why&&{why,retry});
  }
  // Some orders need a reason to leave their captain: one for all of them, and only they are sent again.
  async function reasons(spec,values,answers,item){
@@ -295,6 +300,9 @@ export function createListWork(host){
   let {text,kind}=read;
   // Not in the bar, so it is told here: one with its reason, several by the first of them.
   if(!listed&&read.left.length&&(answer.done||answer.already>1||answer.refused>1&&/سببه/.test(text)))text+=` ${read.left[0].title}: ${read.left[0].reason}.`;
+  // Done, but the server cannot take it back: why there is no «تراجع».
+  const final=(answer.results||[]).filter(r=>r.state==='done'&&r.undo_reason);
+  if(final.length)text+=answer.done===1?` لا تراجع عنه: ${final[0].undo_reason}.`:` ${counted(final.length,noun)} بلا تراجع: ${final[0].undo_reason}.`;
   if(stopped){text+=' '+stopped.why;kind='error';}
   const open=one?.title&&l&&host.record()?.id!==one.id?{label:'فتح '+one.title,run:()=>host.open(name,one.id)}:null;
   const undo=answer.undo.length&&!missing.has('undo')?{label:'تراجع',keys:'Z',run:()=>undoStep(answer.undo,{noun,item,name,offer})}:null;
