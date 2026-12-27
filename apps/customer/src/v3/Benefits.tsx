@@ -101,7 +101,7 @@ export function Benefit({
       )}
       {reached > 0 && next && <small>باقي {pieces(next.missing)} للعرض التالي</small>}
       {cart && reached > 0 && rule && rule.kind !== "half" && (
-        <span className="zeroGift" key={reached}>
+        <span className="zeroGift" data-testid="cart-gift" key={"gift-" + reached}>
           <Gift />
           <b>
             {arDigits(String(reached))} × {rule.kind === "gift" ? rule.gift_name : p.name}
@@ -118,7 +118,7 @@ export function Benefit({
         o.source === "own" && !cart && <small>بلا تاريخ انتهاء</small>
       )}
       {(detail || cart) && reached > 0 && (
-        <span key={reached} className="studioBurst" aria-hidden="true">
+        <span key={"burst-" + reached} className="studioBurst" aria-hidden="true">
           {Array.from({ length: 9 }, (_, i) => (
             <i key={i} style={{ transform: "rotate(" + 40 * i + "deg)" }} />
           ))}
