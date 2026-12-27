@@ -324,7 +324,7 @@ laterConsoleFiles.push('20261226235742_tsa_received_amount.sql');
 laterConsoleFiles.push('20261227000000_published_price_follow.sql', '20261227001000_seller_plan_library.sql',
   '20261227002000_team_pricing_library.sql', '20261227003000_seller_auto_pricing.sql', '20261227004000_showcase_collection_cover.sql');
 // The Plus draw builds on supervisor notifications, personal checkout and vouchers.
-laterConsoleFiles.push('20261230040000_plus_sales_draw.sql');
+laterConsoleFiles.push('20261230070000_plus_sales_draw.sql');
 // The customer store's second version: the conversation, its lighter reads and the notification centre.
 laterConsoleFiles.push('20261227100000_customer_chat.sql', '20261227101000_customer_guest_places.sql',
   '20261227102000_customer_store_light.sql', '20261227103000_customer_chat_notify.sql', '20261227104000_customer_cart_revision.sql',
@@ -338,6 +338,7 @@ laterConsoleFiles.push('20261227233000_tsa_live_verification.sql');
 laterConsoleFiles.push('20261227234000_customer_address_book.sql');
 laterConsoleFiles.push('20261228010000_item_profit_choices.sql');
 laterConsoleFiles.push('20261228020000_review_plan_pins.sql');
+laterConsoleFiles.push('20261230050000_captain_sale_directory.sql', '20261230060000_captain_quick_count.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 

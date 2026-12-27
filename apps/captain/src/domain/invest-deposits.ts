@@ -213,12 +213,10 @@ export function declineCheck(text: string): { ok: boolean; reason: string | null
   return { ok: true, reason: why, message: "" };
 }
 
-/** Whether the app shows its ways into «إيداعات المحفظة» at all, and how many wait. An older server, a switched-off
- *  section, or a captain who never had a deposit: nothing new appears anywhere. */
+/** A valid, even empty, page enables the inbox. Missing or disabled capabilities stay hidden. */
 export function depositEntry(page: InvestDepositPage | null | undefined): { visible: boolean; open: number } {
   if (!page) return { visible: false, open: 0 };
-  const open = Math.max(0, Number(page.counts.open) || 0), done = Math.max(0, Number(page.counts.done) || 0);
-  return { visible: open + done > 0, open };
+  return { visible: true, open: Math.max(0, Number(page.counts.open) || 0) };
 }
 
 /** The request as the server has it now, from freshly read lists. null: both lists were read in full and it is in

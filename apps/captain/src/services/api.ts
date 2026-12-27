@@ -953,13 +953,29 @@ const methods = {
     if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
     return r.products;
   },
-  /** The private sale's catalogue with the live basket gift tiers (phase 6) and the tiers that take a discount off the
-   *  order (stage C2, order_offers); an older server sends neither. */
-  async saleCatalog() {
-    const r = unwrap<{ schema: number; products: CatalogProduct[]; basket_offers?: unknown; order_offers?: unknown; daily_deals?: unknown }>(await client.rpc("captain_catalog", { p_order: null }));
-    if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
-    // Today's 24-hour offer and the next in the queue (20261208110000); an older server sends none.
-    return { products: r.products, basket_offers: r.basket_offers, order_offers: r.order_offers, daily_deals: r.daily_deals };
+  /** Restore cart prices, the live daily deal and gift tiers without fetching the product list. */
+  async saleCatalog(cart: string[]) {
+    const r = unwrap<{
+      schema: number;
+      categories: { name: string; total: number; available: number }[];
+      products: CatalogProduct[];
+      basket_offers?: unknown;
+      order_offers?: unknown;
+      daily_deals?: unknown;
+    }>(await client.rpc("captain_sale_directory", { p_cart: cart }));
+    if (r?.schema !== 1 || !Array.isArray(r.products) || !Array.isArray(r.categories))
+      throw Error("تعذّر تحميل التصنيفات");
+    return r;
+  },
+  async saleSelection(where: { category?: string; search?: string; ids?: string[]; barcode?: string; available?: boolean }, offset = 0) {
+    if (!where.category && !where.search?.trim() && !where.barcode?.trim() && !where.ids?.length)
+      return { products: [] as CatalogProduct[], boxes: [] as CatalogProduct[], total: 0 };
+    const r = unwrap<{ schema: number; products: CatalogProduct[]; boxes: CatalogProduct[]; total: number }>(
+      await client.rpc("captain_sale_selection", { p_filter: where, p_offset: offset, p_limit: 32 }),
+    );
+    if (r?.schema !== 1 || !Array.isArray(r.products) || !Array.isArray(r.boxes) || !Number.isFinite(r.total))
+      throw Error("تعذّر تحميل الأصناف");
+    return r;
   },
   // «إزالة الهدية» (server 20261207110000): p_drop_gifts removes every free piece of the order with the edit; sent only
   // when asked, so an edit without it reaches an older server unchanged.
