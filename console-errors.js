@@ -1,0 +1,127 @@
+// Every failure of the console in Arabic, with the original kept for diagnostics. It imports nothing, because the small pages
+// (the training accounts) use it too without the console; console-feedback.js hands on all of it.
+export const ARABIC=/[\u0600-\u06FF]/;
+const PAGE=/^\s*<(?:!doctype|html|head|title|\?xml)/i;
+// Each failure as what happened and what to do: [for a read, for a write]. A write that got no answer may have been saved,
+// so it never says that it failed.
+const UNKNOWN=['لم يصل جواب الخادم','لا يُعرف إن نُفّذ الإجراء. حدّث القسم وتحقق منه قبل إعادة المحاولة.'];
+const WORDS={
+ offline:[['لا يوجد اتصال بالإنترنت','أعد المحاولة بعد رجوعه.'],['لا يوجد اتصال بالإنترنت','لم يُرسل الإجراء. أعد المحاولة بعد رجوع الاتصال.']],
+ lost:[['تعذّر الاتصال بالخادم','تحقق من الشبكة ثم أعد المحاولة.'],UNKNOWN],
+ late:[['تأخر جواب الخادم','أعد المحاولة بعد قليل.'],UNKNOWN],
+ unavailable:[['الخادم لا يستجيب الآن','أعد المحاولة بعد قليل.'],UNKNOWN],
+ slow:[['استغرقت القراءة وقتاً أطول من المسموح','أعد المحاولة بعد قليل.'],['لم يُنفَّذ الإجراء','استغرق وقتاً أطول من المسموح. أعد المحاولة بعد قليل.']],
+ session:[['انتهت جلسة الدخول','حدّث الصفحة وسجّل الدخول من جديد.']],
+ permission:[['لا يملك حسابك صلاحية هذه العملية','اطلبها من مالك النظام.']],
+ many:[['طلبات كثيرة في وقت قصير','انتظر دقيقة ثم أعد المحاولة.']],
+};
+const words=(kind,write)=>WORDS[kind][write?1:0]||WORDS[kind][0];
+const sentence=(kind,write)=>words(kind,write).join(': ');
+
+/** The text the server or the browser really gave, for a check that reads it (and for diagnostics), never for the screen. */
+export function rawText(error){
+ const original=error?.original;
+ return String(original?.message??original??error?.message??(typeof error==='string'?error:'')??'');
+}
+/** The database has no such function yet (an older server): the caller falls back, or says so in its own words. */
+export const missingFunction=error=>['PGRST202','42883'].includes(String(error?.code||''))||/could not find|schema cache/i.test(rawText(error));
+
+function kindOf(error){
+ const code=String(error?.code||''),text=rawText(error),status=Number(error?.status||error?.context?.status||0);
+ if(code==='57014'||/statement timeout/i.test(text))return 'slow';
+ if(code==='42501'||/permission denied|row-level security/i.test(text))return 'permission';
+ if(/^PGRST30[0-3]$/.test(code)||status===401||/\bjwt\b|invalid api key|refresh token/i.test(text))return 'session';
+ if(status===429||/rate limit|too many requests/i.test(text))return 'many';
+ if(/^PGRST00[0-3]$/.test(code)||PAGE.test(text)||status===408||[502,503,504].includes(status)||status>=520)return 'unavailable';
+ if(code==='ABORT_ERR'||/network request failed|request was aborted|timed out/i.test(text))return 'late';
+ if(/failed to fetch|fetch failed|networkerror|load failed|failed to send a request/i.test(text)||error?.name==='AuthRetryableFetchError')return 'lost';
+ return '';
+}
+/**
+ * One sentence in Arabic for any failure. The server's own Arabic passes as it is; a known failure (connection, time
+ * limit, gateway, session, permission, too many requests) is named; anything else gives the caller's `fallback`.
+ * `write:true` when the failed call may have changed something.
+ */
+export function arabicError(error,fallback='تعذّر تنفيذ العملية. أعد المحاولة.',{write=false}={}){
+ const said=String(error?.message??(typeof error==='string'?error:'')??'').trim();
+ if(ARABIC.test(said))return said;
+ const kind=kindOf(error);
+ return kind?sentence(kind,write):fallback;
+}
+/** The same as an Error to throw: `code`, `details` and `status` are kept, and `original` holds the first text given. */
+export function arabicFailure(error,fallback,options){
+ const out=new Error(arabicError(error,fallback,options));
+ for(const key of ['code','details','hint','status'])if(error?.[key]!==undefined)out[key]=error[key];
+ out.original=rawText(error);
+ return out;
+}
+
+/**
+ * The same for an Edge Function (`functions.invoke`): its own Arabic, a refusal that can be named (session, permission, too
+ * many requests), or the caller's `fallback`. The fallback also covers «no answer»: only the section knows what to check.
+ */
+export async function serviceError(error,fallback){
+ const body=await error?.context?.json?.().catch(()=>null),said=[body?.error,body?.message].filter(x=>typeof x==='string');
+ const kind=kindOf({message:said.join(' '),status:error?.context?.status});
+ return said.find(x=>ARABIC.test(x))||(['session','permission','many'].includes(kind)?sentence(kind):fallback);
+}
+
+// A database call only reads unless its name carries a verb of change. The few functions that do both say which in their
+// action, or read when their settings are null. tests/console-feedback.test.cjs compares this with the migrations.
+const VERB=/(?:^|_)(?:ack|action|activate|adjust|answer|approve|archive|assign|attribution|bulk|cancel|change|close|confirm|control|create|cutout|decide|decision|delete|deliver|duplicate|edit|expense|expiry|fix|import|invite|issue|link|manage|pause|pay|prepare|progress|queue|reassign|receive|reorder|restore|resume|revoke|rotate|run|save|send|set|settle|setup|share|start|stop|submit|subscribe|update)(?:_|$)|^return_/;
+const CHANGES=new Set(['admin_custody_audit_request','admin_incentive_review','admin_offer_customer_app','admin_offer_everywhere','earnings_admin_withdrawal','express_staff','invest_admin_cash_deposit',
+ 'invest_admin_settings','owner_request_backup','peer_transfer_settings','peer_transfer_captain_policy']);
+const LOOKS=/_(?:page|details?|context|preview)$/,LOOKING=/^(?:list|read|get|context|details?|products|overview|summary|history|report|status|preview|page|open|load|search|orders|options|rows|export)$/;
+export function writes(url,init={}){
+ const method=String(init?.method||'GET').toUpperCase(),{pathname}=new URL(String(url?.url??url),'http://console.local');
+ if(['GET','HEAD','OPTIONS'].includes(method))return false;
+ if(pathname.includes('/storage/v1/'))return !/\/object\/(?:sign|list|info)\//.test(pathname);
+ const name=pathname.split('/rpc/')[1];if(!name)return true;
+ let body=null;try{body=JSON.parse(init.body);}catch{}
+ if(typeof body?.p_action==='string'&&LOOKING.test(body.p_action)||body?.p_settings===null||body?.p_policy===null)return false;
+ return typeof body?.p_action==='string'||CHANGES.has(name)||VERB.test(name)&&!LOOKS.test(name);
+}
+
+/**
+ * The fetch given to the Supabase client. It changes only the words of a failed request to the database or the files; the
+ * client decides as before, because the code, the status, the headers and the errors it retries on or stops at are kept.
+ * Sign-in and Edge Functions pass untouched: their clients tell their failures apart by the error itself.
+ */
+export function arabicFetch(send,{online=()=>globalThis.navigator?.onLine!==false}={}){
+ return async(input,init)=>{
+  const url=String(input?.url??input),rows=url.includes('/rest/v1/'),files=url.includes('/storage/v1/');
+  if(!rows&&!files)return send(input,init);
+  const write=writes(url,init),away=!online();
+  const failed=(error,kind=away?'offline':error?.code==='ABORT_ERR'?'late':'lost')=>{
+   if(error?.name==='AbortError')return error;
+   const [title,advice]=words(kind,write),out=new TypeError(rows?advice:title+': '+advice);
+   // The client writes «name: message», so the name is the first half of the sentence.
+   if(rows)out.name=title;
+   if(error?.code)out.code=error.code;
+   if(error?.stack)out.stack=error.stack;
+   out.original=error;
+   return out;
+  };
+  let answer;
+  try{answer=await send(input,init);}catch(error){throw failed(error);}
+  if(answer.ok){
+   if(!rows||!answer.text)return answer;
+   // The body can stop on its way, and a hotel's or a proxy's page can answer 200 in the server's place.
+   const read=answer.text.bind(answer);
+   answer.text=async()=>{let body;try{body=await read();}catch(error){throw failed(error);}if(PAGE.test(body))throw failed(new TypeError('HTML answer'),'unavailable');return body;};
+   return answer;
+  }
+  let body;try{body=await answer.text();}catch(error){throw failed(error);}
+  let said=null;try{said=JSON.parse(body);}catch{}
+  const given=said&&typeof said==='object'&&!Array.isArray(said)?said:null;
+  const same=()=>new Response(body||null,{status:answer.status,statusText:answer.statusText,headers:answer.headers});
+  if(given?ARABIC.test(given.message||''):Array.isArray(said)||!body&&answer.status===404)return same();
+  // A single word is a code of the console's own functions (TELECOM_SCOPE, intro_conflict): its section reads it.
+  if(given&&/^[\w:.-]+$/.test(given.message||''))return same();
+  const kind=kindOf({code:given?.code,status:answer.status,message:given?given.message:body||''})||(given?'':'unavailable');
+  if(!kind)return same();
+  const text=JSON.stringify({...given,message:sentence(kind,write),original:String(given?.message??body).slice(0,500),...(files&&!given?{statusCode:String(answer.status),error:'unavailable'}:{})});
+  const headers=new Headers(answer.headers);headers.set('content-type','application/json');headers.delete('content-length');
+  return new Response(text,{status:answer.status,statusText:answer.statusText,headers});
+ };
+}

@@ -1,0 +1,274 @@
+// What the console says and asks, in one place for every section:
+//  · notify(): messages that sit above whatever is open, keep an error until it is closed, and may carry one action;
+//  · arabicError() and arabicFetch(): every failure in Arabic (console-errors.js);
+//  · withBusy(): a button that says it is working and cannot be pressed twice;
+//  · ask(), confirmAction(), promptAction(): the one confirmation window (#confirm);
+//  · the leave guard, and the strip that says the connection is down.
+// console-app.js makes one of each and hands them to the sections, as it always handed them notify and confirm.
+import {arabicError,ARABIC} from './console-errors.js';
+import {escapeHTML as E,number as N} from './console-model.js';
+import {icon,button} from './console-views.js';
+import {calm,phone} from './console-shell.js';
+import {latinDigits} from './console-catalogue.js';
+export * from './console-errors.js';
+
+// ---- a button at work -----------------------------------------------------------------------------------------------
+/**
+ * Runs `work` with the button locked from the first press and saying `label`, at the width it had. It is always given back
+ * as it was, and a failure of the work is thrown to the caller. A press while it works does nothing (undefined).
+ */
+export async function withBusy(target,work,label='جارٍ الحفظ…'){
+ if(!target)return work();
+ if(target.getAttribute('aria-busy')==='true')return undefined;
+ const kept=[...target.childNodes],was=target.disabled,width=target.style.width,focused=target===document.activeElement;
+ const text=document.createElement('span');text.className='nc-busy-text';text.textContent=label;
+ target.style.width=target.getBoundingClientRect().width+'px';
+ target.classList.add('is-working');target.replaceChildren(text);target.setAttribute('aria-busy','true');target.disabled=true;
+ // A short button («حفظ») keeps its width: the longer words are written smaller instead.
+ const room=target.clientWidth-8,need=text.getBoundingClientRect().width;
+ if(need>room&&room>0)text.style.fontSize=Math.max(.68,room/need)+'em';
+ try{return await work();}
+ finally{
+  target.replaceChildren(...kept);target.style.width=width;target.classList.remove('is-working');target.removeAttribute('aria-busy');target.disabled=was;
+  // Locking a focused button drops the focus: it returns if nothing else took it.
+  if(focused&&target.isConnected&&(!document.activeElement||document.activeElement===document.body||document.activeElement.contains(target)&&document.activeElement!==target))target.focus({preventScroll:true});
+ }
+}
+
+// ---- messages and the connection strip ------------------------------------------------------------------------------
+const STAY=4500,STAY_ACTION=8000,STEP=250,MOST=3,LEAVE=200;
+// Drawn in front of the person: a tick, a triangle with its mark, an i. The shape tells the kind before the colour does.
+const MARKS={
+ success:'<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16 9.6"/>',
+ error:'<path d="M12 3.6l9 16H3z"/><path d="M12 10v4M12 16.9v.1"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.9v.1"/>',
+};
+const mark=kind=>`<svg viewBox="0 0 24 24" aria-hidden="true">${MARKS[kind].replaceAll('/>',' pathLength="1"/>')}</svg>`;
+const NO_WIFI='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M5 12.5a10 10 0 0 1 4.2-2.5M2.5 9a14 14 0 0 1 4-2.7M10.8 6A14 14 0 0 1 21.5 9M14.6 10.6a10 10 0 0 1 4.4 1.9M8.5 16a5 5 0 0 1 5.6-1M12 19.5v.1"/></svg>';
+
+export function createMessages({host=document.getElementById('toast')}={}){
+ const list=[],opened=[];let ticking=0,back=null,strip=null,reached=true;
+ host.setAttribute('popover','manual');host.dataset.live='';host.setAttribute('role','status');host.setAttribute('aria-live','polite');host.setAttribute('aria-atomic','false');host.classList.add('nc-messages');
+
+ // Everything outside an open modal window is dead to the pointer and the keyboard, so the messages live inside the
+ // topmost one, in the browser's top layer, and move when a window opens, closes or draws itself again.
+ function home(records=[]){
+  for(const r of records)if(r.type==='attributes'&&r.oldValue===null&&r.target.open){const at=opened.indexOf(r.target);if(at>=0)opened.splice(at,1);}
+  for(const d of document.querySelectorAll('dialog[open]'))if(!opened.includes(d)&&d.matches(':modal'))opened.push(d);
+  for(let i=opened.length-1;i>=0;i--)if(!opened[i].isConnected||!opened[i].matches(':modal'))opened.splice(i,1);
+  return opened.at(-1)||document.body;
+ }
+ function place(records){
+  const to=home(records),focus=host.contains(document.activeElement)?document.activeElement:null;
+  // A record kept as text and put back (a nested record) may carry a copy.
+  for(const copy of document.querySelectorAll('#'+host.id))if(copy!==host)copy.remove();
+  const moved=host.parentNode!==to;
+  if(moved)to.append(host);
+  if(!host.matches(':popover-open')){host.showPopover();if(focus?.isConnected)focus.focus({preventScroll:true});}
+  if(moved){aim();setTimeout(aim,360);}
+ }
+ // Under the header of the page (phone) or of the window it would cover, and in the middle of the free column: beside a
+ // record on a wide screen, so that nothing of it is covered.
+ function aim(){
+  if(!list.length)return;
+  const inside=host.parentNode!==document.body,wide=document.documentElement.clientWidth,tall=stack.offsetHeight||64;
+  const bar=inside?null:document.querySelector('.topbar')?.getBoundingClientRect();
+  let column=!phone()&&bar?.width>=360?bar:{left:0,width:wide},top=phone()&&bar?.bottom>0?bar.bottom+8:0;
+  if(inside){
+   // A window that is still sliding in is measured where it comes to rest.
+   const by=new DOMMatrixReadOnly(getComputedStyle(host.parentNode).transform),rest=el=>{const r=el?.getBoundingClientRect();return r&&{left:r.left-by.m41,right:r.right-by.m41,top:r.top-by.m42,bottom:r.bottom-by.m42,height:r.height};};
+   const box=rest(host.parentNode),head=rest(host.parentNode.querySelector('.sheet-head,.command-header,header')),before=box.left,after=wide-box.right;
+   if(box.top<tall+16&&Math.max(before,after)>=360)column=before>after?{left:0,width:before}:{left:box.right,width:after};
+   else if(head?.height&&head.top<tall+16&&head.bottom<innerHeight/2)top=head.bottom+8;
+  }
+  const width=Math.min(420,column.width-24),left=column.left+(column.width-width)/2;
+  stack.style.width=width+'px';stack.style.left=left+'px';stack.style.setProperty('--nc-messages-top',Math.round(top)+'px');
+ }
+ const stack=document.createElement('div');stack.className='nc-messages-stack';host.replaceChildren(stack);
+
+ // The messages that stay glide to their new place instead of jumping, from wherever they are at that moment.
+ function reflow(change){
+  const from=new Map(list.map(m=>[m.el,m.el.getBoundingClientRect().top]));
+  change();
+  if(calm())return;
+  for(const [el,y] of from){
+   const by=el.isConnected&&el.dataset.state!=='leaving'?y-el.getBoundingClientRect().top:0;if(!by)continue;
+   el.style.transition='none';el.style.transform=`translateY(${by}px)`;void el.offsetHeight;el.style.transition='';el.style.transform='';
+  }
+ }
+ const held=()=>document.hidden||host.contains(document.activeElement)||matchMedia('(hover:hover)').matches&&host.matches(':hover');
+ function tick(){
+  if(!held())for(const m of [...list])if(m.left!==Infinity&&(m.left-=STEP)<=0)dismiss(m);
+  if(!list.some(m=>m.left!==Infinity)){clearInterval(ticking);ticking=0;}
+ }
+ function dismiss(m){
+  const at=list.indexOf(m);if(at<0)return;
+  if(m.el.contains(document.activeElement)){
+   const next=back?.isConnected&&back.getClientRects().length?back:host.parentNode===document.body?document.getElementById('main'):host.parentNode.querySelector('h2[tabindex],button,input');
+   next?.focus({preventScroll:true});
+  }
+  const top=m.el.offsetTop;
+  reflow(()=>{list.splice(at,1);m.el.style.top=top+'px';m.el.dataset.state='leaving';m.el.inert=true;});
+  host.classList.toggle('visible',list.length>0);
+  setTimeout(()=>m.el.remove(),calm()?0:LEAVE);
+ }
+ /**
+  * notify(message, {kind:'success'|'error'|'info', action:{label, run}, key, stay}) → a function that takes it away.
+  * `message` is plain text. `key`: a later message with the same key takes the place of the earlier one.
+  */
+ function notify(message,{kind='success',action=null,key='',stay}={}){
+  let text=String(message??'').trim();if(!text)return ()=>{};
+  // The last net: a failure is never shown in the words of the browser or the database.
+  if(kind==='error'&&!ARABIC.test(text))text=arabicError(text);
+  if(!MARKS[kind])kind='info';
+  place();
+  const time=stay??(kind==='error'?Infinity:action?STAY_ACTION:STAY);
+  let m=list.find(x=>x.text===text||key&&x.key===key);
+  const fresh=!m;
+  if(fresh){m={el:document.createElement('div')};m.el.className='nc-message';m.el.dataset.state='entering';}
+  Object.assign(m,{text,kind,key,left:time,action});
+  m.el.dataset.kind=kind;if(kind==='error')m.el.setAttribute('role','alert');else m.el.removeAttribute('role');
+  m.el.innerHTML=`<span class="nc-message-mark">${mark(kind)}</span><p>${E(text)}</p>${action?`<button type="button" class="nc-message-action">${E(action.label)}</button>`:''}${kind==='error'?`<button type="button" class="nc-message-close" aria-label="إغلاق الرسالة">${icon('x')}</button>`:''}`;
+  m.el.querySelector('.nc-message-action')?.addEventListener('click',()=>{
+   const run=m.action?.run;dismiss(m);
+   void Promise.resolve().then(run).catch(error=>notify(arabicError(error,undefined,{write:true}),{kind:'error'}));
+  });
+  m.el.querySelector('.nc-message-close')?.addEventListener('click',()=>dismiss(m));
+  // It covers what lies under it: a press on a plain message takes it away. A failure and an action wait for their button.
+  m.el.onclick=kind==='error'||action?null:()=>dismiss(m);
+  if(fresh){
+   while(list.length>=MOST)dismiss(list.findLast(x=>x.kind!=='error')||list.at(-1));
+   reflow(()=>{stack.prepend(m.el);});list.unshift(m);
+  }else{m.el.dataset.state='again';}
+  host.classList.add('visible');aim();
+  void m.el.offsetHeight;m.el.dataset.state='shown';
+  if(time!==Infinity&&!ticking)ticking=setInterval(tick,STEP);
+  return ()=>dismiss(m);
+ }
+ host.addEventListener('focusin',e=>{if(e.relatedTarget&&!host.contains(e.relatedTarget))back=e.relatedTarget;});
+ host.addEventListener('keydown',e=>{const m=e.key==='Escape'&&list.find(x=>x.el.contains(e.target));if(m){e.preventDefault();e.stopPropagation();dismiss(m);}});
+ // A press on a message is not a press beside the window it lies over.
+ host.addEventListener('click',e=>e.stopPropagation());
+ addEventListener('resize',aim);
+ new MutationObserver(records=>{if(!host.isConnected||records.some(r=>r.type==='attributes'?r.target.nodeName==='DIALOG':opened.some(d=>!d.isConnected)||[...r.addedNodes].some(n=>n.nodeType===1&&(n.id===host.id||n.querySelector?.('#'+host.id)&&!n.contains(host)))))place(records);})
+  .observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['open'],attributeOldValue:true});
+ place();
+
+ // The strip stays while the browser is offline or the last access check could not reach the server, and leaves by itself.
+ function paintStrip(){
+  const down=!reached||navigator.onLine===false,root=document.documentElement;
+  if(down===Boolean(strip))return;
+  root.toggleAttribute('data-nc-offline',down);
+  if(down){
+   strip=document.createElement('p');strip.className='nc-offline';strip.dataset.state='entering';
+   strip.innerHTML=NO_WIFI+'<span>لا يوجد اتصال. تعود اللوحة وحدها عند رجوعه</span>';
+   place();host.prepend(strip);void strip.offsetHeight;strip.dataset.state='shown';
+  }else{const gone=strip;strip=null;gone.dataset.state='leaving';setTimeout(()=>gone.remove(),calm()?0:LEAVE);}
+  aim();
+ }
+ /** false when the server could not be reached; true once it answers again. The browser's own state is watched here. */
+ function setOnline(value){reached=Boolean(value);paintStrip();}
+ for(const type of ['online','offline'])addEventListener(type,paintStrip);
+ paintStrip();
+ return {notify,setOnline,clear(){for(const m of [...list])dismiss(m);}};
+}
+
+// ---- the confirmation window ----------------------------------------------------------------------------------------
+/**
+ * One window for every question. ask(options) → null when the person went back, otherwise the values of its fields, with
+ * the answer of `run` in `result`.
+ *  title, description, label, tone:'primary'|'danger'
+ *  fields: [{name, label, type:'text'|'textarea'|'number'|'check', value, required, min, max, decimals, maxlength, hint,
+ *            problem, check:(value, values) => text}]; a problem is written under its field.
+ *  run(values): the work itself. The window stays open while it runs; a failure is written inside and what was typed
+ *            stays; it closes only when the work is done. failure: the words for a failure that has none in Arabic.
+ */
+export function createDialogs({dialog=document.getElementById('confirm')}={}){
+ let settle=null,working=false;
+ const problem=(f,value,values)=>{
+  if(f.type==='check')return '';
+  if(value===''||value===null)return f.required?f.problem||(f.type==='number'?'اكتب الرقم أولاً.':'اكتب المطلوب أولاً.'):'';
+  if(f.type==='number'){
+   if(!Number.isFinite(value))return 'اكتب رقماً صحيحاً.';
+   if(!f.decimals&&!Number.isInteger(value))return 'اكتب رقماً بلا كسور.';
+   if(f.min!==undefined&&value<f.min)return `أقل رقم مسموح ${N(f.min)}.`;
+   if(f.max!==undefined&&value>f.max)return `أعلى رقم مسموح ${N(f.max)}.`;
+  }
+  return f.check?.(value,values)||'';
+ };
+ const field=f=>{
+  if(f.type==='check')return `<label class="prompt-check"><input type="checkbox" id="${E(f.id)}" name="${E(f.name)}"${f.value===false?'':' checked'}><span>${E(f.label)}</span></label>`;
+  const shared=`id="${E(f.id)}" name="${E(f.name)}" maxlength="${Number(f.maxlength)||500}" aria-describedby="${E(f.problemId)}${f.hint?' '+E(f.id)+'-hint':''}"${f.required?' aria-required="true"':''}`;
+  return `<div class="prompt-field"><label for="${E(f.id)}">${E(f.label)}</label>${f.type==='textarea'?`<textarea ${shared} rows="3">${E(f.value??'')}</textarea>`
+   :`<input ${shared} type="text" autocomplete="off"${f.type==='number'?` dir="ltr" inputmode="${f.decimals?'decimal':'numeric'}"`:''} value="${E(f.value??'')}">`}${f.hint?`<small id="${E(f.id)}-hint" class="field-hint">${E(f.hint)}</small>`:''}<div id="${E(f.problemId)}" class="form-error" role="alert"></div></div>`;
+ };
+ function ask({title,description='',label='متابعة',tone='primary',fields=[],run=null,failure,busy='جارٍ الحفظ…',icon:sign='warning-circle'}={}){
+  // While one question works, another cannot take its window.
+  if(working)return Promise.resolve(null);
+  settle?.(null);
+  const asked=fields.map(f=>({...f,id:f.id||'ask-'+f.name,problemId:f.problemId||(f.id||'ask-'+f.name)+'-problem'}));
+  return new Promise(resolve=>{
+   dialog.innerHTML=`<form class="confirm-body" method="dialog" novalidate><span class="round-icon ${tone==='danger'?'red':'amber'}">${icon(sign)}</span><h2 id="confirm-title">${E(title)}</h2>${description?`<p>${E(description)}</p>`:''}${asked.map(field).join('')}<div id="confirm-problem" class="form-error" role="alert"></div><div class="button-row">${button('رجوع','confirm-no')}${button(label,'confirm-yes','',tone==='danger'?'danger':'primary')}</div></form>`;
+   const form=dialog.querySelector('form'),yes=form.querySelector('[data-action="confirm-yes"]'),no=form.querySelector('[data-action="confirm-no"]'),said=form.querySelector('#confirm-problem');
+   const at=f=>form.querySelector('#'+CSS.escape(f.id)),controls=()=>asked.map(at);
+   const read=f=>{const el=at(f);if(f.type==='check')return el.checked;const text=el.value.trim();return f.type!=='number'?text:text===''?null:Number(latinDigits(text).replace(/[\s,]/g,'')||NaN);};
+   const show=(f,text)=>{if(f.type==='check')return;form.querySelector('#'+CSS.escape(f.problemId)).textContent=text;text?at(f).setAttribute('aria-invalid','true'):at(f).removeAttribute('aria-invalid');};
+   const done=value=>{if(settle!==done)return;settle=null;dialog.removeEventListener('cancel',cancel);dialog.removeEventListener('close',closed);dialog.removeEventListener('keydown',keys);if(dialog.open)dialog.close();resolve(value);};
+   const cancel=e=>{e.preventDefault();if(!working)done(null);};
+   // The browser may still close a window by force (Back on a phone): the answer is then «no», or the window comes back
+   // while its work runs.
+   const closed=()=>{if(dialog.open)return;working?dialog.showModal():done(null);};
+   const keys=e=>{if(e.key==='Escape'&&working)e.preventDefault();};
+   async function submit(e){
+    e?.preventDefault();if(working)return;
+    const values={};for(const f of asked)values[f.name]=read(f);
+    let first=null;said.textContent='';
+    for(const f of asked){const text=problem(f,values[f.name],values);show(f,text);if(text&&!first)first=f;}
+    if(first){at(first).focus();return;}
+    if(!run)return done(values);
+    working=true;no.disabled=true;for(const el of controls())el.disabled=true;
+    let failed=null,result;
+    try{result=await withBusy(yes,()=>run(values),busy);}catch(error){failed=error||Error();}
+    working=false;
+    if(!failed)return done({...values,result});
+    no.disabled=false;for(const el of controls())el.disabled=false;
+    said.textContent=arabicError(failed,failure,{write:true});yes.focus({preventScroll:true});said.scrollIntoView({block:'nearest'});
+   }
+   form.addEventListener('submit',submit);
+   form.addEventListener('input',e=>{const f=asked.find(x=>x.id===e.target.id);if(f&&f.type!=='check'&&e.target.hasAttribute('aria-invalid')){const values={};for(const x of asked)values[x.name]=read(x);show(f,problem(f,values[f.name],values));}});
+   yes.addEventListener('click',submit);no.addEventListener('click',()=>{if(!working)done(null);});
+   settle=done;
+   dialog.addEventListener('cancel',cancel);dialog.addEventListener('close',closed);dialog.addEventListener('keydown',keys);
+   dialog.showModal();form.querySelector('textarea,input:not([type=checkbox])')?.focus();
+  });
+ }
+ /** → true or false. With `run` it stays open until the work is done, and true means done. */
+ const confirmAction=async(title,description,label='متابعة',tone='primary',options={})=>Boolean(await ask({title,description,label,tone,...options}));
+ /** The note of an order action → {note, restock} or null; with `run` also its `result`. */
+ const promptAction=({title,description,label,note='optional',initial='',restock=false,...rest})=>ask({title,description,label,...rest,fields:[
+  ...(note==='none'?[]:[{name:'note',id:'prompt-note',problemId:'prompt-error',type:'textarea',value:initial,label:note==='required'?'الملاحظة (مطلوبة)':'الملاحظة (اختيارية)',required:note==='required',problem:'اكتب الملاحظة أولاً.'}]),
+  ...(restock?[{name:'restock',id:'prompt-restock',type:'check',label:'إعادة البضاعة إلى المستودع'}]:[]),...(rest.fields||[]),
+ ]}).then(v=>v&&{note:'',restock:true,...v});
+ return {ask,confirmAction,promptAction};
+}
+
+// ---- leaving with unsaved work --------------------------------------------------------------------------------------
+/**
+ * add(name, {dirty, discard, scope}) registers whoever may hold unsaved work, and returns its remover. ask() asks the one
+ * question when any of them is dirty, and on a yes lets each drop its work → true to go on. `scope:'sheet'` belongs to the
+ * record window: ask('sheet'), as it closes, leaves the section behind it alone.
+ */
+export function createLeaveGuard(confirm){
+ const parts=new Map();let asking=null;
+ const open=scope=>[...parts.values()].filter(p=>{if(scope&&p.scope!==scope)return false;try{return Boolean(p.dirty());}catch{return false;}});
+ return {
+  add(name,{dirty,discard,scope='page'}){const part={dirty,discard,scope};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
+  dirty:scope=>open(scope).length>0,
+  ask(scope){
+   if(!open(scope).length)return Promise.resolve(true);
+   // Two that ask at the same moment share one question, and each lets go of its own.
+   asking??=confirm('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة').finally(()=>{asking=null;});
+   return asking.then(yes=>{if(yes)for(const p of open(scope))p.discard?.();return yes;});
+  },
+ };
+}
