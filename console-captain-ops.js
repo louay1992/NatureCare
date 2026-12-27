@@ -373,26 +373,39 @@ export function captainOps(ctx){
   st.offset=0;st.result=null;void load(route);
  }
  // The open record follows its row: read with the list while the section is live (console-live-view.js).
- function follow(kind,route,data,draw){
+ function follow(kind,route,data,draw,painted){
   ctx.live?.().record(kind,data.id,{section:route,listed:true,data,html:draw(data),
-   read:async()=>{const now=ctx.live().row(route,data.id);return now?{data:now,html:draw(now)}:{gone:true};}});
+   read:async()=>{const now=ctx.live().row(route,data.id);return now?{data:now,html:draw(now),painted:painted&&(()=>painted(now))}:{gone:true};}});
  }
  function openFollowup(id){
   const f=row('followups',id);if(!f)return;
-  attempt=null;(ctx.openRecord||ctx.openSheet)(callSheet(f),{kind:'followup',id:f.id});follow('followup','followups',f,callSheet);
+  attempt=null;(ctx.openRecord||ctx.openSheet)(callSheet(f),{kind:'followup',id:f.id});followCall(f);
  }
 
  // ---- What a call to the customer ended with: from the record of a follow-up, or beside the appointment on the order's page ----
  // attempt: a press whose answer was lost. The same press is the same request, so the server writes it once.
- // called: the follow-up behind each form, and the form of the order's page, which this file puts there itself.
- let attempt=null,called=null,asked=-1;
+ // shown: the follow-up the open record was drawn from, which its list may no longer hold.
+ // called: the one behind the form of the order's page, and that form, which this file puts there itself.
+ let attempt=null,shown=null,called=null,asked=-1;
+ // Nothing of a session is left for the next account: neither who was called nor what was typed about them.
+ function reset(){attempt=shown=called=null;asked=-1;}
  const canCall=()=>!!ctx.canEdit?.('followups')&&state.captainOps.results!==false;
  const learn=result=>{if(result?.rows?.length)state.captainOps.results=callable(result.rows[0]);};
  const answerable=f=>callable(f)&&(f.status||'open')==='open'&&canCall();
  const callSheet=f=>followupSheet(f,answerable(f)?resultForm(f):'');
  const onOrder=form=>form.dataset.callPlace==='order';
- const followupOf=form=>(!onOrder(form)&&row('followups',form.dataset.callResult))||(called?.id===form.dataset.callResult?called.f:null);
+ const followupOf=form=>{const id=form.dataset.callResult,kept=onOrder(form)?called?.f:row('followups',id)||shown;return kept?.id===id?kept:null;};
  const formIn=()=>sheet.querySelector('[data-call-result]');
+ // Whether this very form's place is still what is open: another record may have been opened while its answer was on the way.
+ const stands=(form,id=form.dataset.callResult)=>{const now=sheet.open&&formIn();return !!now&&now.dataset.callResult===id&&onOrder(now)===onOrder(form);};
+ // The record brought to a newer version by itself: a press whose answer was lost is behind it, so the next one is a new
+ // request, and what was said of the lost one goes.
+ function moved(f){
+  shown=f;
+  if(attempt?.id!==f.id||!(Number(f.version)>attempt.version))return;
+  attempt=null;const form=formIn();if(form?.dataset.callResult===f.id)form.querySelector('.form-error').textContent='';
+ }
+ const followCall=f=>{shown=f;follow('followup','followups',f,callSheet,moved);};
  // The form again with other choices, or with the follow-up as it is now: what was typed goes on in it.
  function redrawForm(form,f,options){
   const next=document.createElement('template');next.innerHTML=resultForm(f,{place:form.dataset.callPlace,...options});
@@ -416,7 +429,7 @@ export function captainOps(ctx){
    return;
   }
   const f={...p,kind:'postpone',due_at:p.remind_at,order_id:o.id,order_no:o.order_no},html=resultForm(f,{place:'order'}),kept=called?.id===f.id&&called.order===o.id?called:null;
-  if(!kept)attempt=null;
+  if(!kept||Number(f.version)>attempt?.version)attempt=null;
   // The page of the order was drawn again around it: the same form goes back, or the new one takes what was typed.
   let node=kept?.node;
   if(!node||kept.html!==html||!node.isConnected&&!ctx.leaveGuard.dirty(node)){
@@ -436,8 +449,8 @@ export function captainOps(ctx){
   return at<0?null:opener(rows.slice(at+1).find(x=>!x.classList.contains('live-gone'))||rows[at]);
  }
  async function goOn(was,now){
-  const next=nextOpener(was.id),beside=sheet.classList.contains('docked');
-  called={id:now.id,f:now};
+  const beside=sheet.classList.contains('docked'),next=nextOpener(was.id)||(beside?sheet.querySelector('#sheet-title'):null);
+  shown=now;
   if(beside){
    if(now.id===was.id){redrawRecord(now);ctx.live?.().record('followup',was.id,null);}
    else ctx.replaceRecord(callSheet(now),{kind:'followup',id:now.id});
@@ -446,7 +459,7 @@ export function captainOps(ctx){
   await ctx.live?.().changed('followups',was.id,now.id===was.id&&now.status==='open'?now:null);
   // Followed on while it is still a row of this list; one that left it, by this very result, brings no notice over it.
   const here=row('followups',now.id);
-  if(beside&&here&&ctx.live().row('followups',now.id)&&formIn()?.dataset.callResult===now.id)follow('followup','followups',here,callSheet);
+  if(beside&&here&&ctx.live().row('followups',now.id)&&formIn()?.dataset.callResult===now.id)followCall(here);
  }
  // The follow-up as the server has it now: on the page of the list that is open, then wherever it moved to.
  async function readAgain(id){
@@ -470,7 +483,7 @@ export function captainOps(ctx){
   tell(redrawForm(form,f,{closed:true}),message);
  }
  async function refused(form,f,kind,e,session){
-  const why=refusal(e),stay=()=>session===ctx.session()&&form.isConnected;
+  const why=refusal(e),stay=()=>session===ctx.session()&&stands(form);
   if(missingFunction(e)){
    state.captainOps.results=false;ctx.leaveGuard.saved(form);
    if(onOrder(form))form.remove();else redrawRecord(f);
@@ -486,43 +499,53 @@ export function captainOps(ctx){
   if(why!=='changed')return tell(form,unknownOutcome(e)?'لم يصل جواب الخادم. الضغط على النتيجة نفسها من جديد لا يسجّلها مرتين.':arabicError(e,'تعذّر تسجيل النتيجة. يمكن إعادة المحاولة.',{write:true}));
   // Someone else was first: the follow-up as it is now, and what was typed goes on over it.
   const typed=ctx.leaveGuard.dirty(form),message=`تغيّرت المتابعة على جهاز آخر. هذه آخر نسخة${typed?'، وما كُتب باقٍ':''}: يلزم اختيار النتيجة من جديد.`;
-  if(onOrder(form)){await ctx.readOrder(f.order_id);if(session===ctx.session()&&formIn())tell(formIn(),message);return;}
+  if(onOrder(form)){await ctx.readOrder(f.order_id);if(stay())tell(formIn(),message);return;}
   let now;
   try{now=await readAgain(f.id);}catch(error){if(stay())tell(form,'تغيّرت المتابعة على جهاز آخر. '+arabicError(error,'تعذّرت قراءة آخر نسخة. يمكن إعادة المحاولة.'));return;}
   if(!stay())return;
   if(!now){closeForm(form,f,'أُغلقت هذه المتابعة. لا يمكن تسجيل نتيجة عليها الآن.');void ctx.live?.().changed('followups',f.id,null);return;}
   const values=typedIn(form);redrawRecord(now);
   const next=formIn();if(next){typeInto(next,values,now);if(typed)ctx.leaveGuard.typed(next);tell(next,message);}
-  called={id:now.id,f:now};follow('followup','followups',now,callSheet);void ctx.live?.().changed('followups',now.id,now);
+  followCall(now);void ctx.live?.().changed('followups',now.id,now);
  }
  async function result(button,kind){
   const form=button.closest('[data-call-result]'),f=form&&followupOf(form);
-  if(!f||ctx.isBusy()||!canCall())return;
+  if(!canCall()||ctx.held())return;
+  if(!f)return tell(form,'لم تعد هذه المتابعة في القائمة. يلزم فتحها من جديد.');
   const values=typedIn(form),{args,wrong}=resultArgs(kind,values,f),box=form.querySelector('.form-error'),session=ctx.session();
   // The time of the next call stands behind the new appointment while that is open.
   if(wrong&&kind!=='rescheduled')openNew(form,false,f);
   box.textContent='';showFieldErrors(form,Object.entries(wrong||{}).map(([name,message])=>[form.elements[name],message]));
   if(wrong)return;
   const sign=JSON.stringify([f.id,kind,values]),version=Number(form.dataset.version);
-  if(attempt?.sign!==sign)attempt={sign,version,args,request:crypto.randomUUID()};
+  if(attempt?.sign!==sign)attempt={sign,id:f.id,version,args,request:crypto.randomUUID()};
+  const sent=attempt;
   const free=working(button,'جارٍ الحفظ…'),controls=[...form.querySelectorAll('button,textarea,input,select')].filter(c=>!c.disabled);
   const unlock=()=>{controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');free();};
   ctx.setBusy(true);form.setAttribute('aria-busy','true');controls.forEach(c=>c.disabled=true);
   let now,failed;
   try{
    if(!await ctx.verifyAccess()||session!==ctx.session())return;
-   now=await backend.followupResult({id:f.id,version:attempt.version},kind,attempt.request,attempt.args);
+   now=await backend.followupResult({id:f.id,version:sent.version},kind,sent.request,sent.args);
   }catch(e){failed=e;}
   finally{ctx.setBusy(false);unlock();}
   if(session!==ctx.session())return;
-  if(!failed||!unknownOutcome(failed))attempt=null;
-  if(failed){if(form.isConnected)await refused(form,f,kind,failed,session);return;}
+  if(attempt===sent&&(!failed||!unknownOutcome(failed)))attempt=null;
+  if(failed){
+   if(stands(form))await refused(form,f,kind,failed,session);
+   // The record it belongs to is no longer open: said with its number, for the open one is another customer's.
+   else ctx.notify(`نتيجة الطلب #${f.order_no}: `+(unknownOutcome(failed)?'لم يصل جواب الخادم. يلزم فتحه للتأكد من تسجيلها.':arabicError(failed,'تعذّر تسجيلها. يمكن إعادة المحاولة.',{write:true})),{kind:'error'});
+   return;
+  }
   ctx.leaveGuard.saved(form);ctx.notify(resultSaid(kind,f,now));
   if(onOrder(form)){
-   called=null;await ctx.readOrder(f.order_id,{saved:true});if(session===ctx.session())standOnNote();
+   const here=stands(form);if(here)called=null;
+   await ctx.readOrder(f.order_id,{saved:true,open:here});
+   if(here&&session===ctx.session()&&stands(form,now.id))standOnNote();
    if(state.route==='followups')await ctx.live?.().changed('followups',f.id,now.status==='open'?now:null);
   }
-  else await goOn(f,now);
+  else if(stands(form))await goOn(f,now);
+  else if(state.route==='followups')await ctx.live?.().changed('followups',f.id,now.id===f.id&&now.status==='open'?now:null);
   void loadSummary();
  }
  function standOnNote(){const note=sheet.querySelector('.order-answer>.postponed-note');if(note){note.tabIndex=-1;note.focus({preventScroll:true});note.scrollIntoView({block:'nearest',behavior:'instant'});}}
@@ -532,7 +555,8 @@ export function captainOps(ctx){
   if(a==='ops-result'){
    const form=b.closest('form');
    if(v!=='rescheduled')return result(b,v);
-   const open=form.querySelector('.call-new').hidden;openNew(form,open,followupOf(form));
+   const open=form.querySelector('.call-new').hidden,f=followupOf(form);if(!f)return result(b,v);
+   openNew(form,open,f);
    if(open)form.querySelector('.call-new').scrollIntoView({block:'nearest',behavior:'instant'});
    return;
   }
@@ -583,5 +607,5 @@ export function captainOps(ctx){
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,loadSummary,quietSummary,click,submit,orderResult};
+ return {load,loadSummary,quietSummary,click,submit,orderResult,reset};
 }

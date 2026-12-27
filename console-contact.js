@@ -51,6 +51,8 @@ function open(from){
   // A press on what is around it, or on one of the ways, is the end of it.
   menu.addEventListener('click',e=>{if(e.target===menu||e.target.closest('[data-contact-way],[data-contact-close]'))menu.close();});
   addEventListener('popstate',()=>menu.close());addEventListener('resize',()=>menu.close());
+  // A name and a number do not stay in the page behind it, for whoever signs in next: they go once it has left the screen.
+  menu.addEventListener('close',async()=>{await Promise.allSettled(menu.getAnimations().map(motion=>motion.finished));if(!menu.open)menu.replaceChildren();});
  }
  menu.innerHTML=`<header class="contact-head"><div><b id="contact-title">${E(who||'رقم الموبايل')}</b>${digits(number.shown)}</div><button type="button" class="button icon-button" data-contact-close aria-label="إغلاق">${icon('x')}</button></header>
   <div class="contact-choices">${ways(number,who,'contact-choice',word=>`<span>${word}</span>`)}</div>`;
@@ -60,6 +62,8 @@ function open(from){
  menu.style.setProperty('--x',Math.min(Math.max(8,at.right-box.width),innerWidth-box.width-8)+'px');
  menu.style.setProperty('--y',Math.max(8,below+box.height+8>innerHeight?at.top-box.height-6:below)+'px');
 }
+/** The session ended: the menu goes with what it was opened from. */
+export const closeContacts=()=>menu?.close();
 async function copy(from,notify){
  const number=from.dataset.contactNumber,who=from.dataset.contactWho;
  try{await navigator.clipboard.writeText(number);}
