@@ -155,11 +155,11 @@ export function withdrawFilled(draft){
 const FILLED={name:'الاسم',area:'المنطقة',address:'العنوان'};
 const listed=names=>names.length<2?names.join(''):names.slice(0,-1).join('، ')+' و'+names.at(-1);
 const orderCount=her=>['delivered','returned','cancelled'].reduce((n,k)=>n+(Number(her.past?.[k])||0),Number(her.open)||0);
-/** «زبونة سابقة: 6 طلبات، آخرها أمس»; '' for a number without orders. */
+/** «لهذا الرقم 6 طلبات سابقة، آخرها أمس»; '' for a number without orders. */
 export function knownLine(her){
   const n=her?.known?orderCount(her):0;if(!n)return '';
   const last=dayWord(her.last_order_at);
-  return `زبونة سابقة: ${counted(n,'طلب')}، ${n===1?'':n===2?'آخرهما ':'آخرها '}${last}`;
+  return `لهذا الرقم ${counted(n,'طلب','سابق')}، ${n===1?'':n===2?'آخرهما ':'آخرها '}${last}`;
 }
 const CLOSED=new Set(['delivered','returned','cancelled']);
 const goods=o=>(o.products||[]).map(p=>E(p.name)+(Number(p.qty)>1?' ×'+N(p.qty):'')).join('، ');
@@ -171,8 +171,8 @@ export function knownView(draft){
   if(k?.state!=='known')return {line:'',more:''};
   const her=k.answer,names=Object.keys(FILLED).filter(f=>draft.filled?.[f]!==undefined&&draft[f]===draft.filled[f]).map(f=>FILLED[f]);
   const running=(her.orders||[]).filter(o=>!CLOSED.has(o.status)),n=Number(her.open)||0;
-  return {line:knownLine(her),more:(names.length?`<small>من آخر طلب لها: ${listed(names)}.</small>`:'')
-    +(n?`<div class="order-running"><b>${icon('truck')}<span>لها ${counted(n,'طلب','جارٍ')}</span></b>${running.map(o=>`<button type="button" class="order-running-row" data-action="order-known-open" data-value="${E(o.id)}" aria-label="فتح الطلب #${N(o.order_no)}"><span><b><bdi>#${E(o.order_no)}</bdi> · ${E(STATUS_META[o.status]?.[0]||'قيد المتابعة')} · ${dayWord(o.created_at)}</b><small>${[goods(o),o.total==null?'':`<span>${M(o.total)}</span>`].filter(Boolean).join(' · ')}</small></span>${icon('caret-left')}</button>`).join('')}${
+  return {line:knownLine(her),more:(names.length?`<small>من آخر طلب: ${listed(names)}.</small>`:'')
+    +(n?`<div class="order-running"><b>${icon('truck')}<span>${counted(n,'طلب','جارٍ')}</span></b>${running.map(o=>`<button type="button" class="order-running-row" data-action="order-known-open" data-value="${E(o.id)}" aria-label="فتح الطلب #${N(o.order_no)}"><span><b><bdi>#${E(o.order_no)}</bdi> · ${E(STATUS_META[o.status]?.[0]||'قيد المتابعة')} · ${dayWord(o.created_at)}</b><small>${[goods(o),o.total==null?'':`<span>${M(o.total)}</span>`].filter(Boolean).join(' · ')}</small></span>${icon('caret-left')}</button>`).join('')}${
       // Only her last five orders come with the answer.
       n>running.length?`<small>${running.length?'تُعرض بقيتها':'تُعرض'} في قائمة الطلبات عند البحث برقمها.</small>`:''}</div>`:'')};
 }

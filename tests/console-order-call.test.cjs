@@ -4,8 +4,8 @@ const load=()=>import('../console-order-create.js');
 
 test('the line of a known customer counts her orders in correct Arabic, and an unknown number says nothing',async()=>{
  const {knownLine}=await load(),now=Date.now(),line=(delivered,days,open=0)=>knownLine({known:true,open,past:{delivered,returned:0,cancelled:0},last_order_at:new Date(now-days*864e5).toISOString()});
- assert.equal(line(1,1),'زبونة سابقة: طلب واحد، أمس');assert.equal(line(1,0,1),'زبونة سابقة: طلبان، آخرهما اليوم');
- assert.equal(line(5,1,1),'زبونة سابقة: 6 طلبات، آخرها أمس');assert.equal(line(11,1),'زبونة سابقة: 11 طلبًا، آخرها أمس');
+ assert.equal(line(1,1),'لهذا الرقم طلب سابق واحد، أمس');assert.equal(line(1,0,1),'لهذا الرقم طلبان سابقان، آخرهما اليوم');
+ assert.equal(line(5,1,1),'لهذا الرقم 6 طلبات سابقة، آخرها أمس');assert.equal(line(11,1),'لهذا الرقم 11 طلبًا سابقًا، آخرها أمس');
  assert.equal(knownLine({known:false,phone:'0944123456'}),'');assert.equal(knownLine(null),'');
 });
 const PLACES={provinces:[{id:'p1',active:true},{id:'p2',active:true}],areas:[{id:'a1',province_id:'p1',active:true},{id:'a2',province_id:'p1',active:false},{id:'a3',province_id:'p2',active:true}]};
