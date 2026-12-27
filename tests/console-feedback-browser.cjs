@@ -165,8 +165,8 @@ const harness=`
 
    // ---- leaving with unsaved work ----
    await page.evaluate(()=>{window.draft=true;fb.guard.add('draft',{dirty:()=>window.draft,discard:()=>{window.draft=false;}});window.answer=fb.guard.ask();});
-   await page.locator('#confirm').getByText('مغادرة التعديل؟').waitFor();await page.locator('#confirm').getByRole('button',{name:'رجوع',exact:true}).click();assert.equal(await page.evaluate(()=>window.answer),false);
-   await page.evaluate(()=>{window.answer=fb.guard.ask();});await page.locator('#confirm').getByRole('button',{name:'مغادرة',exact:true}).click();
+   await page.locator('#confirm').getByText('مغادرة التعديل؟').waitFor();await page.locator('#confirm').getByRole('button',{name:'متابعة التعديل',exact:true}).click();assert.equal(await page.evaluate(()=>window.answer),false);
+   await page.evaluate(()=>{window.answer=fb.guard.ask();});await page.locator('#confirm').getByRole('button',{name:'مغادرة دون حفظ',exact:true}).click();
    assert.deepEqual(await page.evaluate(async()=>[await window.answer,window.draft,await fb.guard.ask()]),[true,false,true]);
 
    // ---- a window with a form of its own (data-unsaved) ----
@@ -175,12 +175,12 @@ const harness=`
    const own=page.locator('#own'),isOpen=()=>own.evaluate(d=>d.open),reason=own.getByLabel('السبب'),question=page.locator('#confirm').getByText('مغادرة التعديل؟'),says=async text=>{await question.waitFor();await page.locator('#confirm').getByRole('button',{name:text,exact:true}).click();await page.waitForTimeout(60);};
    await own.getByLabel('بحث').fill('كريم');await own.getByLabel('إغلاق').click();await page.waitForTimeout(60);assert.equal(await isOpen(),false,'a search is not unsaved work');
    await page.evaluate(()=>show());await reason.fill('سعر قديم');assert.deepEqual(await page.evaluate(()=>[fb.guard.dirty(),fb.guard.dirty(document.getElementById('own')),fb.guard.dirty(document.getElementById('sheet'))]),[true,true,false]);
-   await own.getByLabel('إغلاق').click();await says('رجوع');assert.equal(await isOpen(),true);assert.equal(await reason.inputValue(),'سعر قديم');
+   await own.getByLabel('إغلاق').click();await says('متابعة التعديل');assert.equal(await isOpen(),true);assert.equal(await reason.inputValue(),'سعر قديم');
    // Escape again and again: the browser listens to a page that refuses only once between two presses.
    for(let i=0;i<9;i++){await page.keyboard.press('Escape');await page.waitForTimeout(80);}
    assert.equal(await isOpen(),true,'the window with the text is still there');assert.equal(await reason.inputValue(),'سعر قديم');
-   if(await page.locator('#confirm').evaluate(d=>d.open))await page.locator('#confirm').getByRole('button',{name:'رجوع',exact:true}).click();
-   await own.getByLabel('إغلاق').click();await says('مغادرة');assert.equal(await isOpen(),false);assert.equal(await page.evaluate(()=>fb.guard.dirty()),false);
+   if(await page.locator('#confirm').evaluate(d=>d.open))await page.locator('#confirm').getByRole('button',{name:'متابعة التعديل',exact:true}).click();
+   await own.getByLabel('إغلاق').click();await says('مغادرة دون حفظ');assert.equal(await isOpen(),false);assert.equal(await page.evaluate(()=>fb.guard.dirty()),false);
    // Saved without drawing the form again, and drawn again: neither is unsaved work.
    await page.evaluate(()=>show());await reason.fill('سعر جديد');await page.evaluate(()=>fb.guard.saved(document.querySelector('#own form')));assert.equal(await page.evaluate(()=>fb.guard.dirty()),false);
    await reason.fill('سعر أجدد');await page.evaluate(()=>{document.querySelector('#own form').outerHTML='<p>حُفظ</p>';});assert.equal(await page.evaluate(()=>fb.guard.dirty()),false);

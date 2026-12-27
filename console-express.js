@@ -114,7 +114,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
   document.body.append(dialog);
   let dirty = false,
     writing = false;
-  const unguard = leaveGuard.add("express", { scope: "express", dirty: () => dirty, discard() { dirty = false; } });
+  const unguard = leaveGuard.add("express", { scope: "express", dirty: () => dirty, discard() { dirty = false; }, about: () => names.has(area) && `منطقة «${names.get(area)}»` });
   const canLeave = () => leaveGuard.ask("express");
   const leave = leaveGuard.window(dialog, { scope: "express", busy: () => writing });
   dialog.addEventListener("close", () => { unguard(); dialog.remove(); live?.express(null); }, { once: true });

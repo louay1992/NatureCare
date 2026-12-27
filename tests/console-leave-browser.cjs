@@ -19,17 +19,17 @@ withConsole(async open=>{
   await add.click();const field=page.locator('#sheet form input:not([type=checkbox]):not([type=hidden])').first();await field.waitFor();
   assert.equal(await closes(),true,name+'nothing typed yet: the page may close');
   await field.fill('كفرسوسة');assert.equal(await closes(),false,name+'the browser asks before the page closes');
-  await go('finance');await asks();await answer('رجوع');
+  await go('finance');await asks();await answer('متابعة التعديل');
   await quiet({route:'coverage',hash:'coverage',windows:['sheet']},'the editor and the address stay, and it is not asked twice');
   assert.equal(await field.inputValue(),'كفرسوسة');
-  await go('finance');await asks();await answer('مغادرة');
+  await go('finance');await asks();await answer('مغادرة دون حفظ');
   await quiet({route:'finance',hash:'finance',windows:[]},'the editor is gone with its section');
   await page.goBack();await quiet({route:'coverage',hash:'coverage',windows:[]},'Back returns to the section');
   assert.equal(await closes(),true);
   // Closed by its own button: the same question.
-  await add.click();await field.fill('كفرسوسة');await page.locator('#sheet [data-action="close"]').first().click();await asks();await answer('رجوع');
+  await add.click();await field.fill('كفرسوسة');await page.locator('#sheet [data-action="close"]').first().click();await asks();await answer('متابعة التعديل');
   await quiet({route:'coverage',hash:'coverage',windows:['sheet']},'closing the editor asks too');
-  await page.locator('#sheet [data-action="close"]').first().click();await asks();await answer('مغادرة');await quiet({route:'coverage',hash:'coverage',windows:[]},'and closes on a yes');
+  await page.locator('#sheet [data-action="close"]').first().click();await asks();await answer('مغادرة دون حفظ');await quiet({route:'coverage',hash:'coverage',windows:[]},'and closes on a yes');
 
   // ---- a section's own window (NatureCare Plus) ----
   await go('orders');await settle();await go('points');await settle();
@@ -37,10 +37,10 @@ withConsole(async open=>{
   await page.locator('#page [data-club-act="new-offer"]').locator('visible=true').first().click();
   const title=page.locator('dialog.club-drawer input[name=name]');await title.fill('مجموعة العناية');
   // A typed address: a no leaves no extra step behind, so the next Back is the way to the orders again.
-  await go('finance');await asks();await answer('رجوع');await quiet({route:'points',hash:'points',windows:['club-drawer']},'a typed address keeps it');
-  await page.goBack();await asks();await answer('رجوع');
+  await go('finance');await asks();await answer('متابعة التعديل');await quiet({route:'points',hash:'points',windows:['club-drawer']},'a typed address keeps it');
+  await page.goBack();await asks();await answer('متابعة التعديل');
   await quiet({route:'points',hash:'points',windows:['club-drawer']},'Back over the club’s window keeps it');assert.equal(await title.inputValue(),'مجموعة العناية');
-  await page.goBack();await asks();await answer('مغادرة');
+  await page.goBack();await asks();await answer('مغادرة دون حفظ');
   await quiet({route:'orders',hash:'orders',windows:[]},'and on a yes it does not stay over the orders');
   // Nothing typed: no question, and its window still goes with the section.
   await go('points');await settle();await page.locator('#page [data-club-act="new-offer"]').locator('visible=true').first().click();await title.waitFor();

@@ -45,11 +45,11 @@ withConsole(async open=>{
    if(leave){await leave();assert.equal(await quiet(),false,name+why+': nothing typed, nothing asked');await page.waitForTimeout(100);if(!await page.locator(field).locator('visible=true').count())await show();}
    assert.equal(await closes(),true,name+why+': nothing typed, the page may close');
    await seen(field).fill(text);assert.equal(await closes(),false,name+why+': the browser asks before the page closes');
-   if(leave){await leave();await asks(why);await answer('رجوع');assert.equal(await seen(kept).inputValue(),text,name+why+': the text stays');}
-   await page.evaluate(()=>{location.hash='finance';});await asks(why+' and another section');await answer('رجوع');
+   if(leave){await leave();await asks(why);await answer('متابعة التعديل');assert.equal(await seen(kept).inputValue(),text,name+why+': the text stays');}
+   await page.evaluate(()=>{location.hash='finance';});await asks(why+' and another section');await answer('متابعة التعديل');
    assert.equal(await page.evaluate(()=>document.getElementById('main').dataset.route),route,name+why+': the section stays');assert.equal(await seen(kept).inputValue(),text,name+why+': the text stays');
-   if(leave){await leave();await asks(why);await answer('مغادرة');}
-   else{await page.evaluate(()=>{location.hash='finance';});await asks(why);await answer('مغادرة');await settle();}
+   if(leave){await leave();await asks(why);await answer('مغادرة دون حفظ');}
+   else{await page.evaluate(()=>{location.hash='finance';});await asks(why);await answer('مغادرة دون حفظ');await settle();}
    assert.equal(await closes(),true,name+why+': nothing is left behind');
    if(leave&&await page.locator('dialog[open]:not(#sheet)').count())await page.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close()));
   };
@@ -60,7 +60,7 @@ withConsole(async open=>{
   await press('[data-tc=editProvider]');await seen('.tc-editor input[type=text],.tc-editor input:not([type])').fill('شركة الشام');
   const answering=mode.fail;mode.fail=route=>route.abort();await page.clock.fastForward(21000);await settle();mode.fail=answering;
   assert.equal(await seen('.tc-editor input[type=text],.tc-editor input:not([type])').inputValue(),'شركة الشام',name+'a read that found no connection leaves the telecom form');
-  await press('dialog[open] [data-tc=close]');await asks('telecom');await answer('مغادرة');
+  await press('dialog[open] [data-tc=close]');await asks('telecom');await answer('مغادرة دون حفظ');
 
   await guarded('tsa','a treasury decision',{show:async()=>{if(!await page.locator('.tr-box[open]').count())await press('.tr-box summary');},field:'.tr-form [name=reason]',leave:()=>press('.tr-search button')});
   await guarded('ad-funding','an advertising account',{show:async()=>{if(!await page.locator('[data-ads-action=add-account]').locator('visible=true').count())await press('[data-ads-tab=accounts],[data-ads-tab=settings]');await press('[data-ads-action=add-account]');},
@@ -74,7 +74,7 @@ withConsole(async open=>{
    field:'#exchange-desk [name=note]',leave:()=>press('#exchange-desk [data-ex=back]')});
   // Its own close button asks as well, once.
   await page.evaluate(()=>document.querySelector('#page [data-action=exchanges]').click());await press('[data-ex=view]');await press('[data-ex=action][data-id=reject]');await seen('#exchange-desk [name=note]').fill('تمت مراجعة الطلب');
-  await press('#exchange-desk [data-ex=exit]');await asks('closing the exchanges');await answer('مغادرة');await page.locator('#exchange-desk').waitFor({state:'detached',timeout:4000});
+  await press('#exchange-desk [data-ex=exit]');await asks('closing the exchanges');await answer('مغادرة دون حفظ');await page.locator('#exchange-desk').waitFor({state:'detached',timeout:4000});
 
   // A window belongs to its section: with nothing typed it goes with it, and does not stand over the next one.
   await page.evaluate(()=>document.querySelector('#page [data-action=exchanges]').click());await seen('[data-ex=view]').waitFor();await go('finance');

@@ -171,7 +171,7 @@ test('leaving asks once, whoever has unsaved work, and only drops it after a yes
  assert.equal(guard.dirty(),false);assert.equal(await guard.ask(),true);
  open=true;assert.equal(guard.dirty(),true);
  assert.equal(await guard.ask(),false);assert.deepEqual(dropped,[]);
- assert.deepEqual(asked,[['مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة']]);
+ assert.deepEqual(asked,[['مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة دون حفظ','danger',{back:'متابعة التعديل'}]]);
  // Two ways out at once (a link and the browser's back) ask one question.
  draft=true;answer=true;
  assert.deepEqual(await Promise.all([guard.ask(),guard.ask()]),[true,true]);assert.equal(asked.length,2);

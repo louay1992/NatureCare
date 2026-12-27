@@ -130,6 +130,7 @@ jobs:
             commands: |
               node tests/console-order-record-browser.cjs
               node tests/console-messages-browser.cjs
+              node tests/express-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

@@ -246,13 +246,13 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
   return `<div class="prompt-field"><label for="${E(f.id)}">${E(f.label)}</label>${f.type==='textarea'?`<textarea ${shared} rows="3">${E(f.value??'')}</textarea>`
    :`<input ${shared} type="text" autocomplete="off"${f.type==='number'?` dir="ltr" inputmode="${f.decimals?'decimal':'numeric'}"`:''} value="${E(f.value??'')}">`}${f.hint?`<small id="${E(f.id)}-hint" class="field-hint">${E(f.hint)}</small>`:''}<div id="${E(f.problemId)}" class="form-error" role="alert"></div></div>`;
  };
- function ask({title,description='',label='متابعة',tone='primary',fields=[],run=null,failure,busy='جارٍ الحفظ…',icon:sign='warning-circle'}={}){
+ function ask({title,description='',label='متابعة',back='رجوع',tone='primary',fields=[],run=null,failure,busy='جارٍ الحفظ…',icon:sign='warning-circle'}={}){
   // While one question works, another cannot take its window.
   if(working)return Promise.resolve(null);
   settle?.(null);
   const asked=fields.map(f=>({...f,id:f.id||'ask-'+f.name,problemId:f.problemId||(f.id||'ask-'+f.name)+'-problem'}));
   return new Promise(resolve=>{
-   dialog.innerHTML=`<form class="confirm-body" method="dialog" novalidate><span class="round-icon ${tone==='danger'?'red':'amber'}">${icon(sign)}</span><h2 id="confirm-title">${E(title)}</h2>${description?`<p>${E(description)}</p>`:''}${asked.map(field).join('')}<div id="confirm-problem" class="form-error" role="alert"></div><div class="button-row">${button('رجوع','confirm-no')}${button(label,'confirm-yes','',tone==='danger'?'danger':'primary')}</div></form>`;
+   dialog.innerHTML=`<form class="confirm-body" method="dialog" novalidate><span class="round-icon ${tone==='danger'?'red':'amber'}">${icon(sign)}</span><h2 id="confirm-title">${E(title)}</h2>${description?`<p>${E(description)}</p>`:''}${asked.map(field).join('')}<div id="confirm-problem" class="form-error" role="alert"></div><div class="button-row">${button(back,'confirm-no')}${button(label,'confirm-yes','',tone==='danger'?'danger':'primary')}</div></form>`;
    const form=dialog.querySelector('form'),yes=form.querySelector('[data-action="confirm-yes"]'),no=form.querySelector('[data-action="confirm-no"]'),said=form.querySelector('#confirm-problem');
    const at=f=>form.querySelector('#'+CSS.escape(f.id)),controls=()=>asked.map(at);
    const read=f=>{const el=at(f);if(f.type==='check')return el.checked;const text=el.value.trim();return f.type!=='number'?text:text===''?null:Number(latinDigits(text).replace(/[\s,]/g,'')||NaN);};
@@ -414,7 +414,8 @@ export function watchDoublePress(){
 
 // ---- leaving with unsaved work --------------------------------------------------------------------------------------
 /**
- * add(name, {dirty, discard, scope}) registers whoever may hold unsaved work, and returns its remover. ask() asks the one
+ * add(name, {dirty, discard, scope, about}) registers whoever may hold unsaved work, and returns its remover; `about` says
+ * whose work it is («منطقة «المزة»»), when the window behind the question does not. ask() asks the one
  * question when any of them is dirty, and on a yes lets each drop its work → true to go on. `scope:'sheet'` belongs to the
  * record window: ask('sheet'), as it closes, leaves the section behind it alone.
  *
@@ -434,15 +435,16 @@ export function createLeaveGuard(confirm=async()=>true){
  const held=scope=>[...parts.values()].filter(p=>{if(scope&&p.scope!==scope)return false;try{return Boolean(p.dirty());}catch{return false;}});
  const open=scope=>scope&&typeof scope!=='string'?forms(scope):[...held(scope),...scope&&scope!=='page'?[]:forms(globalThis.document)];
  const guard={
-  add(name,{dirty,discard,scope='page'}){const part={dirty,discard,scope};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
+  add(name,{dirty,discard,scope='page',about}){const part={dirty,discard,scope,about};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
   dirty:scope=>open(scope).length>0,
   saved(form){typed.delete(form);},
   /** A form drawn again with the text that was typed in it. */
   typed(form){typed.add(form);},
   ask(scope){
-   if(!open(scope).length)return Promise.resolve(true);
+   const work=open(scope),about=[...new Set(work.map(p=>p.about?.()).filter(Boolean))].join('، ');
+   if(!work.length)return Promise.resolve(true);
    // Two that ask at the same moment share one question, and each lets go of its own.
-   asking??=confirm('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة').finally(()=>{asking=null;});
+   asking??=confirm('مغادرة التعديل؟',`لديك تعديلات لم تُحفظ${about&&' في '+about}. يمكنك إكمالها أو المغادرة دون حفظ.`,'مغادرة دون حفظ','danger',{back:'متابعة التعديل'}).finally(()=>{asking=null;});
    return asking.then(yes=>{if(yes)for(const p of open(scope))p.discard?.();return yes;});
   },
   window(dialog,{close=()=>dialog.close(),busy=()=>false,scope=dialog,away}={}){
