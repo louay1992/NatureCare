@@ -1,5 +1,5 @@
 // The other lists on a desk: the title carries the section's line and its actions, the first row of the card is the
-// list's own tools, and the rows are short. A phone keeps the head of the card. Data here is invented.
+// list's own tools, and the rows are short. A phone gets its own cards and tools. Data here is invented.
 const assert=require('node:assert/strict');
 const {withConsole}=require('./console-real-client.cjs');
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),AT='2026-12-19T08:00:00Z',many=f=>Array.from({length:30},(_,i)=>f(i));
@@ -11,7 +11,7 @@ const LISTS={
  followups:{rpc:'admin_followups',tools:['تحديث','الأعمدة'],data:page(many(i=>({id:id(i),order_no:1200+i,kind:i%2?'call':'postpone',customer:'أم خالد',captain,province:'دمشق',area:'المزة',reason:'customer_request',deliver_from:'2026-12-20T10:00:00Z',deliver_to:'2026-12-20T14:00:00Z',due_at:AT,postpone_count:2,confirmed:true})),{counts:{postponed:30}})},
  'captain-requests':{rpc:'admin_captain_payment_requests',tools:['تحديث','الأعمدة'],data:page(many(i=>({id:id(i),request_no:70+i,captain,captain_id:id(9),kind:i%2?'expense':'transfer',method:'postal',amount:12500,note:'وصل المكتب',created_at:AT,status:'pending'})),{counts:{pending:30},captains:[]})},
  activity:{rpc:'admin_audit',tools:['حفظ العرض'],data:page(many(()=>({at:AT,action:'UPDATE',kind:'products',name:'زيت الأرغان',actor:'هدى',fields:['price']})))},
- incentives:{rpc:'admin_incentive_board',tools:['الإعدادات والتفعيل','تحديث'],data:page([],{counts:{}})},
+ incentives:{rpc:'admin_incentive_board',tools:['تحديث'],data:page([],{counts:{}})},
  staff:{rpc:'admin_user_directory',tools:['حساب جديد','الأعمدة','حفظ العرض'],data:page(many(i=>({id:id(i),name:captain+' '+i,phone:'09440001'+String(10+i),active:true,due:1500,balance:1500,warehouse:'مستودع المزة',areas:['المزة','كفرسوسة']})),{role:'captain',counts:{captain:30}})},
 };
 // How many lines the tools of a card may take, and how far into it the first row may start. The users have seven roles as
@@ -49,15 +49,32 @@ withConsole(async open=>{
   problems.push(...c.faults);await c.context.close();
  }
  assert.deepEqual(problems,[]);
+ // A long name or note takes a second line in its own column: it never runs over the column beside it.
+ const LONG='مؤسسة نور الهدى عبد الرحمن الخطيب للعناية الطبيعية من ريف دمشق الغربي';
+ for(const width of [1920,1440]){
+  const c=await open({viewport:{width,height:900}}),p=c.page,rows=LISTS['captain-requests'].data;
+  Object.assign(c.mode.answers,{admin_captain_payment_requests:{...rows,rows:rows.rows.map(r=>({...r,note:LONG}))},
+   admin_inventory_warehouses:[{id:'w0',name:'المستودع الرئيسي',main:true,province:'دمشق',captains:'',products:21,low:0}],
+   admin_inventory_page:page(many(i=>({product_id:'p'+i,name:LONG+' '+i,code:'NC-00'+i,category:'العناية بالبشرة',qty:40,reserved:3,available:37,stock_state:'ok',last_movement:AT})))});
+  const over=()=>p.locator('#page tbody').first().evaluate(body=>[...body.querySelectorAll('td')].filter(td=>{const text=document.createRange(),cell=td.getBoundingClientRect();text.selectNodeContents(td);
+   return [...text.getClientRects()].some(r=>r.width>1&&(r.left<cell.left-1||r.right>cell.right+1));}).length);
+  await p.goto(p.url().replace(/#.*/,'#captain-requests'));await p.locator('#page .creq-note-cell').first().waitFor();await c.settle();
+  assert.equal(await over(),0,'a note runs over the next column at '+width);
+  assert.ok((await p.locator('#page .creq-note-cell').first().boundingBox()).width>=160,'a note is read in lines, not word by word');
+  await p.goto(p.url().replace(/#.*/,'#stock'));await p.locator('[data-action="inventory-warehouse"]').first().click();await p.locator('#page [data-stock-row]').first().waitFor();await c.settle();
+  assert.equal(await over(),0,'a product runs over the next column at '+width);
+  await c.context.close();
+ }
  // «الأعمدة» still opens the columns of the list, and the focus comes back to it.
  let c=await open({viewport:{width:1440,height:900}}),p=c.page;c.mode.answers.stock_transfer_page=LISTS.transfers.data;
  await p.goto(p.url().replace(/#.*/,'#transfers'));await p.locator('#page tbody tr').first().waitFor();await c.settle();
  const columns=p.locator('.page-heading [data-work-columns]');await columns.click();await p.locator('.wt-dialog').waitFor();
  await p.keyboard.press('Escape');await p.locator('.wt-dialog').waitFor({state:'detached'});
  assert.equal(await columns.evaluate(b=>b===document.activeElement),true);await c.context.close();
- // A phone keeps the head of the card, with its action.
+ // A phone names the section in its bar: the head of the card is for a reader, and its action stands beside the filters.
  c=await open({viewport:{width:390,height:844}});p=c.page;c.mode.answers.stock_transfer_page=LISTS.transfers.data;
- await p.goto(p.url().replace(/#.*/,'#transfers'));await p.locator('#page tbody tr').first().waitFor();await c.settle();
- assert.ok(await p.locator('.panel-head h2').isVisible());assert.ok(await p.locator('.panel-head').getByRole('button',{name:'مناقلة جديدة'}).isVisible());
+ await p.goto(p.url().replace(/#.*/,'#transfers'));await p.locator('#page .record-card').first().waitFor();await c.settle();
+ assert.ok((await p.locator('#page h2',{hasText:'مناقلات المستودعات'}).boundingBox()).height<=2);assert.ok(await p.locator('.pl-tools').getByRole('button',{name:'مناقلة جديدة'}).isVisible());
+ assert.equal(await p.locator('[data-work-columns]:visible').count(),0,'cards have no columns to arrange');
  await c.context.close();
-}).then(()=>console.log('✓ lists on a desk: the title carries the line and the actions, one row of tools, short rows; a phone keeps the head of the card')).catch(e=>{console.error(e);process.exit(1);});
+}).then(()=>console.log('✓ lists on a desk: the title carries the line and the actions, one row of tools, short rows; a phone gets cards and the same action')).catch(e=>{console.error(e);process.exit(1);});

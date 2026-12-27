@@ -24,9 +24,9 @@ withConsole(async open=>{
   await page.evaluate(()=>{location.hash='orders';});await settle();
   await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();await page.locator(at('name')).waitFor();
   await quote();
-  assert.deepEqual(await look(at('province')),shown('اختر المحافظة.'),name+'the first wrong field');
+  assert.deepEqual(await look(at('province')),shown('يلزم اختيار المحافظة.'),name+'the first wrong field');
   assert.equal(await page.locator('#order-form-error').textContent(),'',name+'nothing is said at the bottom, under the bar');
-  for(const [n,text] of [['name','اكتب اسم الزبون'],['phone','اكتب رقم موبايل الزبون'],['address','اكتب عنوان الزبون'],['product','اختر المنتج']]){const x=await look(at(n));assert.ok(x.wrong&&x.message.includes(text),name+n+' says its own: '+x.message);}
+  for(const [n,text] of [['name','يلزم كتابة اسم الزبون'],['phone','يلزم كتابة رقم موبايل الزبون'],['address','يلزم كتابة عنوان الزبون'],['product','اختيار المنتج']]){const x=await look(at(n));assert.ok(x.wrong&&x.message.includes(text),name+n+' says its own: '+x.message);}
   assert.equal((await look(at('area'))).wrong,false,name+'the area waits for its province');
   await page.locator(at('name')).fill('سمر');
   assert.deepEqual([(await look(at('name'))).wrong,(await look(at('name'))).message],[false,''],name+'a field that is written in lets go of its message');
@@ -67,7 +67,7 @@ withConsole(async open=>{
   await page.locator('#editor [type=submit]').first().click();
   assert.deepEqual(await look('#editor [name=phone]'),shown('رقم موبايل سوري من 10 أرقام يبدأ بـ09، أو ما يعادله بالصيغة الدولية.'),name+'the phone of a new account');
   await staff('phone').fill('0944123456');await page.locator('#editor [type=submit]').first().click();
-  assert.deepEqual(await look('#editor [name=areas]'),shown('اختر منطقة توصيل واحدة على الأقل.'),name+'the areas of a new captain');
+  assert.deepEqual(await look('#editor [name=areas]'),shown('يلزم اختيار منطقة توصيل واحدة على الأقل.'),name+'the areas of a new captain');
   await page.locator('#sheet [data-action=close]').first().click();await page.locator('#confirm').getByRole('button',{name:'مغادرة'}).click();await page.locator('#sheet').waitFor({state:'hidden'});
 
   // ---- the file of a product: a wrong field behind another tab brings its tab, the button is never silent ----

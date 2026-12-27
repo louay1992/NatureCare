@@ -153,7 +153,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const save=ws.getByRole('button',{name:'حفظ الإعدادات',exact:true});
   await savebar.getByText('تغييرات غير محفوظة',{exact:true}).waitFor();
   await save.click();
-  await ws.getByText('أقصى مدة للتحدّي رقم صحيح بين 1 و92 يوماً.',{exact:true}).waitFor();
+  await ws.getByText('أقصى مدة للتحدّي رقم صحيح بين 1 و92 يومًا.',{exact:true}).waitFor();
   assert.equal((await calls(page,'admin_goal_settings_save')).length,0,'refused before reaching the server');
   await maxDays.fill('31');
   assert.equal(await funding.isDisabled(),false);
@@ -243,7 +243,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await search.fill('حمص');
   assert.deepEqual(await ws.locator('article[data-challenge]').evaluateAll(list=>list.map(a=>a.dataset.challenge)),['c-failed']);
   await search.fill('لا يوجد');
-  await ws.getByRole('heading',{name:'لا تحدّي يطابق البحث',exact:true}).waitFor();
+  await ws.getByRole('heading',{name:'لا نتائج مطابقة',exact:true}).waitFor();
   await search.fill('');
   assert.equal(await ws.locator('article[data-challenge]').count(),4);
   // One challenge is open at a time; its detail carries the hold, the shares, the notes and the log.
@@ -270,7 +270,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.equal(await notes.getByRole('listitem').count(),3);
   assert.match(await notes.innerText(),/400,000/);
   assert.equal(await notes.locator('button,a,input').count(),0);
-  await detail('c-settled').getByText(/دليل للمراجعة وليس حكماً/).waitFor();
+  await detail('c-settled').getByText(/دليل للمراجعة وليس حكمًا/).waitFor();
   assert.equal(await detail('c-settled').getByRole('list',{name:'سجل التحدّي'}).getByRole('listitem').count(),3);
   assert.match(await detail('c-settled').locator('[data-member="m-dana"]').innerText(),/محجوزة/);
   assert.match(await detail('c-settled').locator('[data-member="m-nour"]').innerText(),/مصروفة/);
@@ -284,10 +284,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.getByRole('dialog',{name:'صرف حصة دانة؟'}).waitFor();
   const pay=dlg.getByRole('button',{name:'صرف 60,000 ل.س',exact:true});
   await pay.click();
-  await dlg.getByText('اكتب السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
+  await dlg.getByText('يلزم كتابة السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
   await reasonBox.fill('abc');
   await pay.click();
-  await dlg.getByText('اكتب السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
+  await dlg.getByText('يلزم كتابة السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
   assert.equal((await shareCalls()).length,0,'a short reason never reaches the server');
   await reasonBox.fill('عاد حسابها إلى العمل بعد التحقق');
   await shot(page,'12-share-dialog',{fullPage:false});
@@ -327,7 +327,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const stop=detail('c-run').getByRole('button',{name:'إيقاف التحدّي',exact:true});
   await stop.focus();
   await page.keyboard.press('Enter');
-  await page.getByRole('dialog',{name:'إيقاف «تحدّي سيروم الورد» استثنائياً؟'}).waitFor();
+  await page.getByRole('dialog',{name:'إيقاف «تحدّي سيروم الورد» استثنائيًا؟'}).waitFor();
   assert.match(await dlg.innerText(),/تعود الجائزة كاملة 300,000 ل\.س إلى رصيد المشرفة هدى/);
   assert.equal(await page.evaluate(()=>document.activeElement.tagName),'TEXTAREA');
   await page.keyboard.press('Escape');
@@ -337,7 +337,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await stop.click();
   const stopReason=dlg.getByLabel('سبب الإيقاف (يُحفظ في سجل التحدّي)',{exact:true}),confirmStop=dlg.getByRole('button',{name:'إيقاف التحدّي وإعادة الجائزة',exact:true});
   await confirmStop.click();
-  await dlg.getByText('اكتب السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
+  await dlg.getByText('يلزم كتابة السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
   assert.equal((await cancelCalls()).length,0,'no reason, no request');
   await shot(page,'13-cancel-dialog-refused',{fullPage:false});
   // The server's refusal is shown inside the dialog, word for word, and the reason stays.

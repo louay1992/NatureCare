@@ -239,8 +239,8 @@ async function newOffer(page,kindLabel){
     await offersTab(page);
     const row=t=>page.locator('#page .offer-table tbody tr',{hasText:t});
     const bundle=await row('اشترِ 2 وخذ 1 من ماء الورد').innerText();
-    assert.match(bundle,/2\+1/);assert.match(bundle,/اشترِ 2 وخذ 1 مجاناً من المنتج نفسه|اشترِ قطعتين وخذ قطعة واحدة مجاناً من المنتج نفسه/);
-    assert.match(bundle,/مجاناً/,'free pieces in the usage');
+    assert.match(bundle,/2\+1/);assert.match(bundle,/اشترِ 2 وخذ 1 مجانًا من المنتج نفسه|اشترِ قطعتين وخذ قطعة واحدة مجانًا من المنتج نفسه/);
+    assert.match(bundle,/3 قطع مجانًا/,'free pieces in the usage');
     const gift=await row('هدية كريم اليدين').innerText();
     assert.match(gift,/هدية/);assert.match(gift,/كريم اليدين/);
     const basket=await row('هدية سلة مئة ألف').innerText();
@@ -266,7 +266,7 @@ async function newOffer(page,kindLabel){
     assert.equal(await form.locator('.offer-gift').isVisible(),false,'no gift product for a 1+1');
     assert.match((await form.locator('[data-offer-kind-help]').innerText()).replace(/\p{Cf}/gu,''),/1\+1 أو 2\+1/);
     assert.match(await form.locator('[data-limit-label="max"]').textContent(),/قطع مجانية/);
-    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/اختر منتجاً/);
+    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/يلزم اختيار منتج/);
     await form.locator('[name=title]').fill('اشترِ واحدة وخذ الثانية');
     await form.locator('.offer-pick',{hasText:'زيت الأرغان'}).click();
     await form.locator('.offer-pick',{hasText:'ماء الورد الدمشقي'}).click();
@@ -286,7 +286,7 @@ async function newOffer(page,kindLabel){
     assert.match(await rose.innerText(),/حلّ هذا العرض محل الخصم/);
     assert.match(await rose.innerText(),/اشترِ 2 وخذ 1 من ماء الورد/);
     assert.match(await rose.innerText(),/لا تُجمع/);
-    assert.match(await rose.innerText(),/هدية السلة لا تحسب في حدها منتجاً عليه عرض/,'the basket tier reaching every product is explained');
+    assert.match(await rose.innerText(),/هدية السلة لا تحسب في حدها منتجًا عليه عرض/,'the basket tier reaching every product is explained');
     assert.match(await page.locator('#sheet [data-offer-impact]').innerText(),/تحت التكلفة/);
     await page.waitForTimeout(400);
     await shot(page,'c02-desktop-1280-bundle-preview');
@@ -307,7 +307,7 @@ async function newOffer(page,kindLabel){
     await page.locator('#sheet #of-buy_qty-error',{hasText:'القطع المدفوعة'}).waitFor();
     await form.locator('.offer-toggle:has([name=active])').click();
     await page.locator('#sheet [type=submit]').click();
-    await page.locator('#toast.visible',{hasText:'تُضاف القطع المجانية تلقائياً'}).waitFor();
+    await page.locator('#toast.visible',{hasText:'تُضاف القطع المجانية تلقائيًا'}).waitFor();
     const body=await lastCall(page,'admin_save_offer');
     assert.equal(body.p.kind,'bundle');assert.equal(body.p.buy_qty,2);assert.equal(body.p.get_qty,1);assert.equal(body.p.gift_product_id,null);
     assert.ok(!('discount_value' in body.p)&&!('discount_type' in body.p),'a free offer sends no discount');
@@ -330,7 +330,7 @@ async function newOffer(page,kindLabel){
     await form.locator('[name=title]').fill('كريم اليدين هدية مع الشامبو');
     await form.locator('.offer-pick',{hasText:'شامبو الأعشاب'}).first().click();
     await form.locator('[name=buy_qty]').fill('1');await form.locator('[name=get_qty]').fill('1');
-    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/اختر المنتج المجاني/);
+    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/اختيار المنتج المجاني/);
     assert.match(await form.locator('[data-gift-chosen]').innerText(),/لم تختر المنتج المجاني/);
     // Searching the gift list leaves the products list as it is.
     await form.locator('[data-offer-gift-search]').fill('كريم');
@@ -341,7 +341,7 @@ async function newOffer(page,kindLabel){
     await form.locator('[data-offer-gift-search]').fill('');
     // Save without a gift: the error sits by the gift search.
     await page.locator('#sheet [type=submit]').click();
-    assert.match(await page.locator('#sheet #of-gift_product_id-error').innerText(),/اختر المنتج المجاني/);
+    assert.match(await page.locator('#sheet #of-gift_product_id-error').innerText(),/اختيار المنتج المجاني/);
     assert.equal(await page.evaluate(()=>document.activeElement?.matches('[data-offer-gift-search]')),true);
     await shot(page,'c05-desktop-1280-gift-missing');
     await form.locator('#of-gift-list .offer-gift-pick',{hasText:'كريم اليدين'}).click();
@@ -371,7 +371,7 @@ async function newOffer(page,kindLabel){
     assert.equal(await form.locator('.offer-kind-section').count(),0,'no kind choice once created');
     assert.match(await form.locator('.offer-kind-fixed').innerText(),/لا يتغير بعد إنشائه/);
     assert.equal(await form.locator('[name=buy_qty]').inputValue(),'2');assert.equal(await form.locator('[name=get_qty]').inputValue(),'1');
-    assert.match(await page.locator('#sheet .offer-head-note').innerText(),/مجاناً · قيمتها/);
+    assert.match(await page.locator('#sheet .offer-head-note').innerText(),/مجانًا · قيمتها/);
     await page.locator('#sheet .opr').first().waitFor();await previewIdle(page);
     await page.waitForTimeout(300);
     await shot(page,'c07-desktop-1280-bundle-existing');
@@ -431,14 +431,14 @@ async function newOffer(page,kindLabel){
     assert.equal(await form.locator('#of-gift-list').getAttribute('role'),'group','a tier ticks several gifts');
     assert.equal(await form.locator('#of-gift-list [name=gift_product_id]').first().getAttribute('type'),'checkbox');
     assert.match(await form.locator('.offer-basket-scope').innerText(),/السلة كلها/);
-    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/اكتب حد قيمة السلة/);
+    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/يلزم كتابة حد قيمة السلة/);
     await form.locator('[name=title]').fill('هدية سلة ثلاثمئة ألف');
     await form.locator('[name=min_total]').type('٣٠٠٠٠٠');
     assert.equal(await form.locator('[name=min_total]').inputValue(),'300000');
-    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/اختر ما يأخذه الطلب: هدية أو خصم أو توصيل مجاني/);
+    assert.match(await page.locator('#sheet [data-offer-preview]').innerText(),/يلزم اختيار ما يأخذه الطلب: هدية أو خصم أو توصيل مجاني/);
     // Saving with nothing to give: the error under the benefits, in the server's words.
     await page.locator('#sheet [type=submit]').click();
-    assert.match(await page.locator('#sheet #of-benefits-error').innerText(),/حد السلة يعطي هدية أو خصماً أو توصيلاً مجانياً/);
+    assert.match(await page.locator('#sheet #of-benefits-error').innerText(),/حد السلة يعطي هدية أو خصمًا أو توصيلًا مجانيًا: يلزم اختيار واحد/);
     await form.locator('#of-gift-list .offer-gift-pick',{hasText:'زيت الأرغان'}).click();
     assert.equal(await form.locator('[name=get_qty]').isVisible(),true,'the first gift brings its count');
     assert.equal(await form.locator('[name=get_qty]').inputValue(),'1','starting at one piece');
@@ -518,11 +518,11 @@ async function newOffer(page,kindLabel){
     const sum=await preview.locator('.offer-preview-sum').innerText();
     assert.match(sum,/الخصم عند الحد/);assert.match(sum,/20,000/);assert.match(sum,/10%/);
     assert.equal(await preview.locator('.offer-basket-gift, .offer-basket-gifts').count(),0,'no gift lines without a gift');
-    assert.match(await form.locator('[data-offer-free-line]').innerText(),/يأخذ خصماً 10%/);
+    assert.match(await form.locator('[data-offer-free-line]').innerText(),/يأخذ خصمًا 10%/);
     // Free delivery joins it: the captain's delivery, never a shipping company's fee.
     await form.locator('.offer-perk-toggle').click();
     await page.waitForFunction(()=>/توصيل مجاني/.test(document.querySelector('#sheet [data-offer-impact]')?.innerText||''));
-    assert.match(await form.locator('[data-offer-free-line]').innerText(),/توصيلاً مجانياً/);
+    assert.match(await form.locator('[data-offer-free-line]').innerText(),/وتوصيلًا مجانيًا/);
     assert.match(await form.locator('#of-fd-help').innerText(),/شركة الشحن/);
     await page.waitForTimeout(400);
     await shot(page,'c21-desktop-1280-basket-order-preview');
@@ -545,7 +545,7 @@ async function newOffer(page,kindLabel){
     assert.deepEqual(body.p.gift_product_ids,[]);assert.equal(body.p.get_qty,null);assert.equal(body.p.total_limit,null);
     await page.waitForFunction(()=>!document.querySelector('#sheet').open);
     const row=await page.locator('#page .offer-table tbody tr',{hasText:'خصم سلة مئتي ألف'}).innerText();
-    assert.match(row,/−10%/);assert.match(row,/توصيل مجاني/);assert.match(row,/لكل طلب تبلغ سلته 200,000/);assert.match(row,/طلبات الزبائن فقط/);
+    assert.match(row,/-10%/);assert.match(row,/توصيل مجاني/);assert.match(row,/لكل طلب تبلغ سلته 200,000/);assert.match(row,/طلبات الزبائن فقط/);
     await settle(page);
     await shot(page,'c22-desktop-1280-basket-order-row');
     assert.deepEqual(errors,[]);

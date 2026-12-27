@@ -79,9 +79,9 @@ window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{i
 
   // 2) The "other" status needs a note: the dialog blocks an empty submit and never calls the server.
   const before=(await calls()).length;
-  await sheet.getByRole('button',{name:'ملاحظة أخرى'}).click();
+  await sheet.getByRole('button',{name:'سجّل: ملاحظة أخرى'}).click();
   await confirm.locator('[data-action="confirm-yes"]').click();
-  assert.match(await confirm.locator('#prompt-error').textContent(),/اكتب الملاحظة/);
+  assert.match(await confirm.locator('#prompt-error').textContent(),/يلزم كتابة الملاحظة/);
   assert.equal((await calls()).length,before);
   await confirm.locator('#prompt-note').fill('الزبون طلب الاتصال لاحقاً');
   await confirm.locator('[data-action="confirm-yes"]').click();
@@ -108,7 +108,7 @@ window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{i
   assert.ok(await confirm.locator('[data-action="or-review"]').isDisabled(),'nothing to review before a piece is chosen');
   await confirm.locator('[data-action="or-all"]').click();
   await confirm.locator('[data-action="or-review"]').click();
-  await confirm.locator('#or-error').getByText('اكتب سبب المرتجع من 3 أحرف على الأقل.').waitFor();
+  await confirm.locator('#or-error').getByText('يلزم كتابة سبب المرتجع من 3 أحرف على الأقل.').waitFor();
   await confirm.locator('#or-reason').fill('الزبون رفض المنتج');
   // Closing the window keeps what was chosen and typed for this order until it is sent.
   await page.keyboard.press('Escape');await confirm.waitFor({state:'hidden'});
@@ -118,7 +118,7 @@ window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{i
   await confirm.getByText('هذه آخر قطع الطلب').waitFor();
   assert.match(await confirm.textContent(),/ميرا/);
   await confirm.locator('[data-action="or-send"]').click();
-  await confirm.getByText('أُغلق الطلب مرتجعاً كاملاً.').waitFor();
+  await confirm.getByText('أُغلق الطلب مرتجعًا كاملًا.').waitFor();
   assert.deepEqual((await calls()).filter(c=>c[0]==='order_return_submit').map(c=>({...c[1],p_request:typeof c[1].p_request})),
    [{p_request:'string',p_order:'o1',p_revision:'r1',p_items:[{item_id:'i1',qty:2}],p_note:'الزبون رفض المنتج',p_restock:true}]);
   await confirm.locator('[data-action="or-done"]').click();
@@ -153,7 +153,7 @@ window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{i
   // the server answers, and the message then lies over the order, not behind it.
   await page.setViewportSize({width:390,height:844});await page.goto(origin+'/console#orders');await page.reload();
   await open('o2');
-  await sheet.getByRole('button',{name:'ملاحظة الطلب'}).click();
+  await sheet.getByRole('button',{name:'كتابة ملاحظة'}).click();
   await confirm.locator('#prompt-note').fill('يتصل قبل الوصول');
   await page.evaluate(()=>{window.hold='set_order_note';});
   const yes=confirm.locator('[data-action="confirm-yes"]');
@@ -172,7 +172,7 @@ window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{i
 
   // 8) The way back works as soon as it is saved, even while the lists are still being read again, and the order does not
   // come back by itself.
-  await sheet.getByRole('button',{name:'ملاحظة الطلب'}).click();
+  await sheet.getByRole('button',{name:'كتابة ملاحظة'}).click();
   await page.evaluate(()=>{window.hold='working_orders';});
   await confirm.locator('[data-action="confirm-yes"]').click();
   await page.waitForFunction(()=>window.held==='working_orders');

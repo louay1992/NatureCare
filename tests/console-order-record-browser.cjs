@@ -48,7 +48,7 @@ withConsole(async open=>{
 
   // ---- a decision leaves the record where it was being read, and the focus on the button that took it ----
   const press=async label=>{const b=sheet.getByRole('button',{name:label,exact:true}).first();await b.scrollIntoViewIfNeeded();await b.click();await confirm.locator('textarea').fill('بعد العصر');},place=()=>sheet.evaluate(s=>s.scrollTop);
-  await press('ملاحظة الطلب');const before=await place();assert.ok(before>100,name+'the actions stand further down: '+before);
+  await press('كتابة ملاحظة');const before=await place();assert.ok(before>100,name+'the actions stand further down: '+before);
   await confirm.locator('[data-action=confirm-yes]').click();await settle();await sheet.getByText('ملاحظة الطلب:').waitFor();
   assert.ok(Math.abs(await place()-before)<140,name+'it did not jump to the top: '+before+' → '+await place());
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.value||document.activeElement.className),id(41)+':note:',name+'the focus is back on the action');

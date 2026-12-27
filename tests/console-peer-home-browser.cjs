@@ -57,15 +57,15 @@ if(new URL(location.href).searchParams.has('budget')){
   for(const width of [375,1280]){
    await page.setViewportSize({width,height:900});
    await page.goto(origin+'/console?budget=1#home');
-   await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
+   await panel.getByText('عملية واحدة بحاجة للمطابقة',{exact:true}).waitFor();
    await page.waitForFunction(()=>window.budget.active===0);
    const {started,peak}=await page.evaluate(()=>window.budget);
    for(const name of ['peer_transfer_attention','admin_products','captains','admin_home_trends'])assert.ok(started.includes(name),name);
    assert.equal(peak,6,'all home reads must share six slots at '+width+'px');
   }
-  await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
-  await panel.getByText('1 عملية متأخرة',{exact:true}).waitFor();
-  await panel.getByText('2 عملية بانتظار الاستلام',{exact:true}).waitFor();
+  await panel.getByText('عملية واحدة بحاجة للمطابقة',{exact:true}).waitFor();
+  await panel.getByText('عملية متأخرة واحدة',{exact:true}).waitFor();
+  await panel.getByText('عمليتان بانتظار الاستلام',{exact:true}).waitFor();
   assert.doesNotMatch(await panel.textContent(),/500,000|150,000|ل\.س/,'home attention contains counts only');
   if(process.env.PEER_MEDIA_DIR){await fs.mkdir(process.env.PEER_MEDIA_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.PEER_MEDIA_DIR,'console-peer-home-attention.png'),fullPage:true,animations:'disabled'});}
 
@@ -98,7 +98,7 @@ if(new URL(location.href).searchParams.has('budget')){
   assert.doesNotMatch(await panel.textContent(),/0 عملية|لا عمليات/);
   await main.getByRole('heading',{name:'يحتاج تدخلك',exact:true}).waitFor();
   await page.evaluate(()=>window.peerSummaryMode='ok');
-  await faults.getByRole('button',{name:'إعادة المحاولة',exact:true}).click();await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
+  await faults.getByRole('button',{name:'إعادة المحاولة',exact:true}).click();await panel.getByText('عملية واحدة بحاجة للمطابقة',{exact:true}).waitFor();
   await page.waitForFunction(()=>!document.querySelector('[data-home-faults]').textContent.includes('تنبيهات الكباتن'));
   // A server without the peer migrations hides the feature: no panel, no raw PostgREST text, no peer routes.
   await page.goto(origin+'/console?summary=missing#home');
@@ -120,9 +120,9 @@ if(new URL(location.href).searchParams.has('budget')){
   await page.locator('#login-form [name="email"]').fill('second-admin@example.test');
   await page.locator('#login-form [name="password"]').fill('synthetic-fixture');
   await page.locator('#login-form').getByRole('button',{name:'تسجيل الدخول',exact:false}).click();
-  await panel.getByText('1 عملية بحاجة للمطابقة',{exact:true}).waitFor();
+  await panel.getByText('عملية واحدة بحاجة للمطابقة',{exact:true}).waitFor();
   await page.evaluate(()=>window.releasePeerSummary());
-  await page.waitForFunction(()=>document.querySelector('[data-peer-alerts-slot]')?.textContent.includes('1 عملية بحاجة للمطابقة'));
+  await page.waitForFunction(()=>document.querySelector('[data-peer-alerts-slot]')?.textContent.includes('عملية واحدة بحاجة للمطابقة'));
   assert.doesNotMatch(await panel.textContent(),/999/);
   assert.deepEqual(errors,[]);
   console.log('Peer home A12: count-only dispute/overdue/pending attention, exact all-kind state links to details, optional failure/old-server recovery, verified zero and delayed reply/session guard passed.');

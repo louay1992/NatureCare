@@ -579,7 +579,7 @@ test('Express asks before it revokes a code, sets the reward policy or records a
  // The agreement taken by phone and the review of a report: the order and the amount are in the question.
  const order=n=>dialog.locator('details[data-ex-order]',{hasText:'#'+n}).first();
  const press=(n,name)=>async()=>{if(!await order(n).evaluate(d=>d.open))await order(n).locator('summary').click();await order(n).locator('['+name+']').click();};
- const phoned=await asked('phone',press(102,'data-phone'),[/#102/,/شاملاً التوصيل/]);
+ const phoned=await asked('phone',press(102,'data-phone'),[/#102/,/شاملًا التوصيل/]);
  assert.equal(phoned.products_confirmed&&phoned.amount_confirmed,true);
  const result=ask.getByLabel('نتيجة المراجعة');
  await press(103,'data-resolve')();await ask.locator('[data-action="confirm-yes"]').click();

@@ -37,7 +37,7 @@ withConsole(async open=>{
    const rows=await read(page),bad=unread(rows);if(bad.length)wrong.push(route+': '+bad.join(' | '));
    if(process.env.SAY)console.log(fail,'·',route,'·',rows.filter(x=>x.alert).map(x=>x.text).join(' | '));
    // A failure on the page is never a dead end: something there reads it again.
-   const said=rows.some(x=>/تعذّر|تعذر|لا يستجيب|استغرقت|تأخر جواب/.test(x.text)),again=await page.locator('#page').getByRole('button',{name:/إعادة المحاولة|أعد المحاولة|إعادة التحميل|تحديث/}).count();
+   const said=rows.some(x=>/تعذّر|تعذر|لا يستجيب|استغرقت|تأخر جواب/.test(x.text)),again=await page.locator('#page').getByRole('button',{name:/إعادة المحاولة|إعادة المحاولة|إعادة التحميل|تحديث/}).count();
    if(said&&!again)without.push(route);
   }
   // Opened while nothing answers: what the way in says is Arabic too.

@@ -70,9 +70,9 @@ window.supabase={createClient:()=>({
   // 1) Home: each item says what, how many or how much, since when, who acts, and opens those records.
   await page.goto(origin+'/console#home');
   const panel=page.locator('.action-home');
-  await panel.getByText('3 طلب متأخر').waitFor();
+  await panel.getByText('3 طلبات متأخرة').waitFor();
   const text=await panel.textContent();
-  for(const t of ['المسؤول: التشغيل','الأقدم منذ 2 يوم','2 طلب سحب بانتظار القرار','30,000','1 منتج منشور مع نواقص','زيت','مستحقة على 4 كابتن','المسؤول: المالية'])assert.ok(text.includes(t),t);
+  for(const t of ['المسؤول: التشغيل','الأقدم منذ يومين','طلبا قبض بانتظار القرار','30,000','منتج منشور واحد مع نواقص','زيت','مستحقة على 4 كباتن','المسؤول: المالية'])assert.ok(text.includes(t),t);
   const rowsShown=await panel.locator('.attention-row').count();
   assert.equal(rowsShown,5,'four from the server plus the delivery-coverage setup the console checks itself');
   assert.equal(await page.locator('.nav-item[href$="#home"] b').textContent(),String(rowsShown),'the menu shows how many items need action');
@@ -81,9 +81,9 @@ window.supabase={createClient:()=>({
   const today=page.locator('.today-panel');
   await today.locator('[data-today="created"] strong').waitFor();
   const kpi=async k=>[(await today.locator(`[data-today="${k}"] strong`).textContent()).trim(),(await today.locator(`[data-today="${k}"] .today-base`).textContent()).replace(/\s+/g,' ').trim()];
-  assert.deepEqual(await kpi('created'),['14','أمس 11 +27٪']);
-  assert.deepEqual(await kpi('delivered'),['13','أمس 12 +8٪']);
-  assert.deepEqual(await kpi('collected'),['13,000','أمس 9,000 +44٪']);
+  assert.deepEqual(await kpi('created'),['14','أمس 11 \u2066+27%\u2069']);
+  assert.deepEqual(await kpi('delivered'),['13','أمس 12 \u2066+8%\u2069']);
+  assert.deepEqual(await kpi('collected'),['13,000','أمس 9,000 \u2066+44%\u2069']);
   const [listBox,todayBox]=[await panel.boundingBox(),await today.boundingBox()];
   const split=page.locator('.split-panel'),line=page.locator('.nc-home-line');
   const [lineBox,splitBox]=await Promise.all([line.boundingBox(),split.boundingBox()]);

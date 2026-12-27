@@ -40,7 +40,7 @@ window.supabase.createClient=()=>{const client=oldFactory(),baseRpc=client.rpc;c
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/console#custody-reconciliation');
   const app=page.locator('.ca-workspace'),panel=app.locator('.cf-panel');await app.locator('[data-action=ca-person]').click();await app.locator('[data-action=ca-case]').click();await panel.locator('[name=people]').waitFor();
   assert.equal(await page.evaluate(()=>window.calls.some(([n])=>n==='admin_custody_followup_assignees')),false);
-  await panel.locator('[data-action=cf-save]').click();await panel.getByRole('alert').getByText(/اختر المسؤول/).waitFor();
+  await panel.locator('[data-action=cf-save]').click();await panel.getByRole('alert').getByText(/يلزم اختيار المسؤول/).waitFor();
   await panel.locator('[name=people]').fill('مسؤول');await panel.locator('[data-action=cf-people]').click();await panel.getByRole('button',{name:'مسؤول المتابعة',exact:true}).click();await panel.locator('[name=due]').fill('2099-12-31');await panel.locator('[name=note]').fill('تكليف تجريبي');
   await page.evaluate(()=>window.dropReply=true);await panel.locator('[data-action=cf-save]').click();await panel.getByText('انقطع الاتصال بعد الحفظ',{exact:true}).waitFor();
   await panel.locator('[data-action=cf-close]').click();assert.equal(await panel.isVisible(),true,'pending acknowledgement remains reachable');

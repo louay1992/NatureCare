@@ -79,14 +79,14 @@ window.supabase={createClient:()=>({
   await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
   await context.route('**/api/training',r=>r.fulfill({json:{users:[]}}));
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-  const sheet=page.locator('#sheet'),rows=page.locator('#page tbody tr');
+  const sheet=page.locator('#sheet'),rows=page.locator('#page tbody tr,#page [data-user-row]');
   const dirCalls=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_user_directory').map(c=>c[1]));
 
   // 1) Captains first: a compact row with warehouse, province, areas, the amount due and the collections placeholder.
   await page.goto(origin+'/console#staff');
   await rows.filter({hasText:'كابتن سامي'}).waitFor();
   const captainRow=await rows.first().textContent();
-  for(const text of ['مستودع المزة','دمشق','0944000001','قريباً'])assert.ok(captainRow.includes(text),text);
+  for(const text of ['مستودع المزة','دمشق','0944000001','قريبًا'])assert.ok(captainRow.includes(text),text);
   assert.match(captainRow,/150[,٬]?000/);
   assert.equal(await page.locator('#page .product-card,#page article.list-row').count(),0,'lists, not cards');
   const tabs=await page.getByRole('tab').allTextContents();
@@ -96,7 +96,7 @@ window.supabase={createClient:()=>({
   await page.locator('[data-action="user-details"]').first().click();
   await sheet.getByText('كفرسوسة').waitFor();
   const details=await sheet.textContent();
-  for(const text of ['المناطق المحددة (2)','مستودع المزة','طلبات مفتوحة','قريباً'])assert.ok(details.includes(text),text);
+  for(const text of ['المناطق المحددة (2)','مستودع المزة','طلبات مفتوحة','قريبًا'])assert.ok(details.includes(text),text);
   await sheet.getByRole('button',{name:'إعادة تعيين كلمة المرور'}).click();
   const form=sheet.locator('#editor');
   await form.locator('[name=password]').fill('Captain-2026');await form.locator('[name=confirm]').fill('Captain-2027');
@@ -158,7 +158,8 @@ window.supabase={createClient:()=>({
   for(const viewport of [{width:1280,height:900},{width:375,height:812},{width:812,height:375}]){
    await page.setViewportSize(viewport);
    await page.emulateMedia({reducedMotion:viewport.width===375?'reduce':'no-preference'});
-   await rows.filter({hasText:'رنا حداد'}).locator('[data-action="user-details"]').first().click();
+   // A row holds its button; on a phone the card is the button.
+   await page.locator('#page tbody tr [data-action="user-details"],#page [data-user-row][data-action="user-details"]').filter({hasText:'رنا حداد'}).first().click();
    const deactivate=sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true});
    await deactivate.waitFor({timeout:3000});
    const before=await memberCalls();
@@ -178,7 +179,7 @@ window.supabase={createClient:()=>({
     const atWork=sheet.getByRole('button',{name:'جارٍ الإلغاء…',exact:true});
     assert.equal(await atWork.isDisabled(),true,'disable the action while its request is pending');
     assert.equal(await atWork.getAttribute('aria-busy'),'true');
-    assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعالة/,'keep the confirmed status until the server responds');
+    assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعّالة/,'keep the confirmed status until the server responds');
     await atWork.evaluate(button=>{button.dispatchEvent(new MouseEvent('click',{bubbles:true}));button.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
     assert.equal((await memberCalls()).length,before.length+1,'repeated clicks cannot send a second decision');
    }
@@ -194,7 +195,7 @@ window.supabase={createClient:()=>({
    await confirm.getByRole('button',{name:'إعادة تفعيل العضوية',exact:true}).click();
    await deactivate.waitFor();
    assert.equal((await memberCalls()).at(-1)[1].p_active,true);
-   assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعالة/);
+   assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعّالة/);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'no horizontal overflow');
    await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
    await page.evaluate(()=>window.membershipDelay=150);
@@ -205,7 +206,7 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
   await page.locator('#confirm').getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
   await page.getByText('تعذّر الاتصال بالخادم. حاول مجدداً.',{exact:true}).waitFor();
-  assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعالة/,'a rejected request never changes local status');
+  assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعّالة/,'a rejected request never changes local status');
   await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).waitFor();
   await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
   await page.setViewportSize({width:1280,height:900});
@@ -218,7 +219,7 @@ window.supabase={createClient:()=>({
   await page.locator('#confirm').getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
   await page.getByText('تغيّرت العضوية. حدّث التفاصيل ثم حاول مجدداً.',{exact:true}).waitFor();
   await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).waitFor();
-  assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعالة/,'a stale confirmation does not overwrite the newer decision');
+  assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعّالة/,'a stale confirmation does not overwrite the newer decision');
   await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
 
   // 5) Leaders: teams and marketers in their teams.

@@ -204,7 +204,7 @@ test('desktop: loading skeleton while the list is read, then the table with ever
   assert.equal(titles[0],'خصم الشتاء على ماء الورد','active first');
   assert.equal(titles[1],'أسبوع الشعر','then scheduled');
   const first=page.locator('#page .offer-table tbody tr').first();
-  assert.match(await first.innerText(),/−20%/);assert.match(await first.innerText(),/فعّال/);assert.match(await first.innerText(),/ينتهي بعد 5 أيام/);
+  assert.match(await first.innerText(),/-20%/);assert.match(await first.innerText(),/فعّال/);assert.match(await first.innerText(),/ينتهي بعد 5 أيام/);
   assert.match(await first.innerText(),/3 طلبات/);assert.match(await first.innerText(),/7 قطع من 50/);
   assert.match(await page.locator('#page .offer-table tbody tr',{hasText:'أسبوع الشعر'}).innerText(),/خصم 1,500[\s\S]*يبدأ بعد يومين[\s\S]*مجدول/);
   assert.equal(await page.locator('#page .offer-cards').isVisible(),false,'cards stay for narrow screens');
@@ -232,9 +232,9 @@ test('desktop: status chips and search filter the list; filtered-empty offers a 
   await page.waitForFunction(()=>document.querySelectorAll('#page .offer-table tbody tr').length===1);
   assert.equal(await page.evaluate(()=>document.activeElement?.dataset?.catFilter),'offerSearch','typing keeps the focus in the search');
   await search.fill('غير موجود إطلاقاً');
-  await page.locator('#page .offer-empty.compact').waitFor();
+  await page.locator('#page .empty').getByRole('heading',{name:'لا نتائج مطابقة'}).waitFor();
   await shot(page,'04-desktop-1280-filtered-empty');
-  await page.getByRole('button',{name:'عرض كل العروض'}).click();
+  await page.getByRole('button',{name:'مسح البحث والفلاتر'}).click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .offer-table tbody tr').length===6);
   assert.equal(await search.inputValue(),'');
   assert.deepEqual(errors,[]);
@@ -435,7 +435,7 @@ test('desktop: products tab shows the offer badge and the struck price (table an
   await page.locator('#page .catalogue-table tbody tr').first().waitFor();
   const rose=page.locator('#page .catalogue-table tbody tr',{hasText:'ماء الورد الدمشقي'});
   await rose.locator('.offer-tag').waitFor();
-  assert.match(await rose.locator('.offer-tag').innerText(),/عرض\s*−20%/);
+  assert.match(await rose.locator('.offer-tag').innerText(),/عرض\s*\u2066?-20%/);
   assert.match(await rose.innerText(),/9,600/);
   assert.equal(await rose.locator('.offer-was s').count(),1);
   await shot(page,'15-desktop-1280-products-badge');
@@ -461,7 +461,7 @@ test('desktop: products tab shows the offer badge and the struck price (table an
   const line=o.page.locator('#sheet .order-lines tr.offer-line');
   await line.waitFor();
   assert.match(await line.locator('.offer-tag').innerText(),/خصم الشتاء على ماء الورد/);
-  assert.match(await line.locator('.offer-tag').innerText(),/−20%/);
+  assert.match(await line.locator('.offer-tag').innerText(),/-20%/);
   assert.equal(await line.locator('.offer-was s').count(),2,'regular unit and administration prices are struck');
   assert.equal(await o.page.locator('#sheet .order-lines tr:not(.offer-line) .offer-tag').count(),0);
   await line.scrollIntoViewIfNeeded();await settle(o.page);
@@ -487,10 +487,10 @@ test('desktop: failure with retry, and the empty state with its call to action',
  const e=await open({empty:true});
  try{
   await offersTab(e.page);
-  await e.page.locator('#page .offer-empty').getByRole('button',{name:'أنشئ أول عرض'}).waitFor();
+  await e.page.locator('#page .offer-empty').getByRole('button',{name:'إنشاء أول عرض'}).waitFor();
   await settle(e.page);
   await shot(e.page,'20-desktop-1280-empty');
-  await e.page.locator('#page .offer-empty').getByRole('button',{name:'أنشئ أول عرض'}).click();
+  await e.page.locator('#page .offer-empty').getByRole('button',{name:'إنشاء أول عرض'}).click();
   await e.page.locator('#offer-form').waitFor();
   assert.deepEqual(e.errors,[]);
  }finally{await e.close();}

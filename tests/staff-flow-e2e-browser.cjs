@@ -279,7 +279,7 @@ window.supabase={createClient:()=>({
   assert.equal((await sql("select m.status from marketer_memberships m join auth.users u on u.id=m.auth_user_id where u.email='0911000005@sales.naturecare.local'"))[0].status,'pending');
 
   // 6d) The pages show what was created.
-  const tabText=async(tab,name)=>{await page.getByRole('tab',{name:tab}).click();await page.locator('#page tbody tr',{hasText:name}).first().waitFor();return page.locator('main').innerText();};
+  const tabText=async(tab,name)=>{await page.getByRole('tab',{name:tab}).click();await page.locator('#page tbody tr,#page [data-user-row]',{hasText:name}).first().waitFor();return page.locator('main').innerText();};
   let staffText=await tabText(/المسوّقات/,'مسوّقة الاختبار');
   for(const name of ['مسوّقة الاختبار','مسوّقة بلا فريق','TEAM2026','SECOND2026'])assert.ok(staffText.includes(name),'the marketers list shows '+name);
   staffText=await tabText(/المشرفات/,'مشرفة الفريق');
@@ -334,7 +334,7 @@ window.supabase={createClient:()=>({
   // Edit the manager from the mobile console. Only Auth and the network are simulated.
   await page.setViewportSize({width:360,height:800});
   await tabText(/مديرات المبيعات/,'مديرة مبيعات');
-  await page.locator('#page tbody tr',{hasText:'0911000001'}).first().locator('[data-action="user-details"]').first().click();
+  await page.locator('#page [data-user-row][data-action="user-details"]',{hasText:'0911000001'}).first().click();
   await sheet.getByText('TEST1234',{exact:true}).waitFor();
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}}));
   await sheet.getByRole('button',{name:'نسخ الرمز'}).click();

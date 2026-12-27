@@ -63,6 +63,7 @@ const server=http.createServer((req,res)=>{
    await p.goto('http://127.0.0.1:'+server.address().port);
    await p.waitForSelector('.tc-head');await fit();await shot('owner');
    assert.match(await p.innerText('.tc-funds'),/الرصيد منخفض/);
+   if(width<760)await p.click('.tc-funds>summary');
    await act('limits');await p.fill('[name=warn]','١٠٠');await submit();
    assert.match(await p.innerText('dialog [role=alert]'),/أعلى من الاحتياطي/);
    await p.fill('[name=warn]','١٢٠٠٫٥');await submit();

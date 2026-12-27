@@ -167,7 +167,7 @@ window.supabase={createClient:()=>({
       await openStudio(page);
       const s = studio(page);
       await s.locator('.amb-detail').waitFor();
-      await s.getByText('تحتاج صلاحية تعديل الكتالوج').first().waitFor();
+      await s.getByText('تحتاج صلاحية تعديل المنتجات والأصناف').first().waitFor();
       for (const action of ['draft', 'schedule', 'activate', 'stop', 'discard']) assert.equal(await s.locator(`.amb-actions [data-amb="${action}"]`).count(), 0, action);
       assert.ok(await s.locator('[data-amb="pause"]').isDisabled());
       assert.ok(await s.locator('.amb-actions [data-amb="preview"]').isVisible());

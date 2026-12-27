@@ -140,9 +140,10 @@ const fixture=require('./console-peer-browser-fixture.cjs');
   for(const accent of ['forest','olive','slate']){
    await page.evaluate(accent=>{document.documentElement.dataset.accent=accent;document.documentElement.dataset.type='large';},accent);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'no horizontal overflow '+accent);
-   assert.equal(await page.evaluate(()=>{const row=document.querySelector('#main .peer-row');return row?getComputedStyle(row).animationName:'missing';}),'none');
+   assert.equal(await page.evaluate(()=>{const row=document.querySelector('#main .peer-row,#main [data-peer-row]');return row?getComputedStyle(row).animationName:'missing';}),'none');
   }
   await capture('console-peer-375');
+  await main.locator('[data-popover="peer-tools"] > summary').click();
   await main.getByRole('button',{name:'الإعدادات',exact:true}).click();await sheet.locator('#peer-settings-form').waitFor();
   await sheet.locator('[name="max_amount"]').focus();await page.keyboard.type('750000');
   await sheet.getByRole('button',{name:'حفظ القواعد',exact:true}).scrollIntoViewIfNeeded();

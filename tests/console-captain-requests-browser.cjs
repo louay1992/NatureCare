@@ -89,7 +89,7 @@ const fixture=`
   await sheet.getByRole('heading',{name:/طلب #2/}).waitFor();
   await sheet.getByRole('button',{name:'رفض'}).click();
   await sheet.getByRole('button',{name:'إرسال الرفض'}).click();
-  await sheet.getByText('اكتب سبب الرفض ليصل للكابتن.').waitFor();
+  await sheet.getByText('يلزم كتابة سبب الرفض ليصل للكابتن.').waitFor();
   await sheet.getByRole('button',{name:'لم يصل المبلغ'}).click();
   await sheet.getByRole('button',{name:'إرسال الرفض'}).click();
   await sheet.getByText('رُفض الطلب',{exact:true}).waitFor();
@@ -102,7 +102,7 @@ const fixture=`
   // opens only once they are decided.
   await page.evaluate(()=>{location.hash='finance';});
   const row=main.locator('tr',{hasText:'سامي الخطيب'});
-  await row.getByText('1 قيد التأكيد · 15,000 ل.س').waitFor();
+  await row.getByText('دفعة واحدة قيد التأكيد · 15,000 ل.س').waitFor();
   await row.getByRole('button',{name:'استلام دفعة'}).click();
   await sheet.getByRole('heading',{name:'قبل استلام دفعة من سامي الخطيب'}).waitFor();
   await sheet.getByRole('button',{name:'مراجعة الأول'}).click();
@@ -135,12 +135,12 @@ const fixture=`
   await mobile.locator('#main .creq-card').first().waitFor();
   assert.deepEqual(await cardsOf(),['r1','r2','r3','r4']);
   // The filters open in a bottom sheet; a rejected request opens full screen with its reason.
-  await mobile.locator('.creq-filter-sheet summary').click();
-  await mobile.locator('.creq-filter-sheet select[data-creq-field="kind"]').selectOption('expense');
+  await mobile.locator('[data-popover="creq-filters"] summary').click();
+  await mobile.locator('[data-popover="creq-filters"] select[data-creq-field="kind"]').selectOption('expense');
   await mobile.waitForFunction(()=>window.calls.some(([n,a])=>n==='admin_captain_payment_requests'&&a.p_filter?.kind==='expense'));
   await mobile.locator('#main .creq-card').first().waitFor();
   assert.deepEqual(await cardsOf(),['r3','r4']);
-  await mobile.locator('.creq-filter-sheet').evaluate(d=>{d.open=false;});
+  await mobile.locator('[data-popover="creq-filters"]').evaluate(d=>{d.open=false;});
   await mobile.locator('#main .creq-card[data-creq-row="r4"]').click();
   const panel=mobile.locator('#sheet');
   await panel.getByRole('heading',{name:/طلب #4/}).waitFor();

@@ -55,9 +55,11 @@ withConsole(async open=>{
   };
 
   await guarded('backups','the backup schedule',{show:()=>press('[data-bc=plan]'),field:'.bc dialog [name=at]',text:'04:35',leave:()=>press('.bc dialog [data-bc=close]')});
-  await guarded('telecom','a telecom provider',{show:()=>press('[data-tc=editProvider]'),field:'.tc-editor input[type=text],.tc-editor input:not([type])',leave:()=>press('dialog[open] [data-tc=close]')});
+  // On a phone the settings of the provider are behind the line of its balance.
+  const provider=async()=>{if(!await page.locator('[data-tc=editProvider]').locator('visible=true').count())await press('.tc-funds>summary');await press('[data-tc=editProvider]');};
+  await guarded('telecom','a telecom provider',{show:provider,field:'.tc-editor input[type=text],.tc-editor input:not([type])',leave:()=>press('dialog[open] [data-tc=close]')});
   // Read again from behind: a lost connection does not take the window away.
-  await press('[data-tc=editProvider]');await seen('.tc-editor input[type=text],.tc-editor input:not([type])').fill('شركة الشام');
+  await provider();await seen('.tc-editor input[type=text],.tc-editor input:not([type])').fill('شركة الشام');
   const answering=mode.fail;mode.fail=route=>route.abort();await page.clock.fastForward(21000);await settle();mode.fail=answering;
   assert.equal(await seen('.tc-editor input[type=text],.tc-editor input:not([type])').inputValue(),'شركة الشام',name+'a read that found no connection leaves the telecom form');
   await press('dialog[open] [data-tc=close]');await asks('telecom');await answer('مغادرة دون حفظ');

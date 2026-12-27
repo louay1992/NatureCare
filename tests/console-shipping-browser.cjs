@@ -46,7 +46,7 @@ window.supabase={createClient:()=>({
     {captain_id:'cap-1',company_id:'co-1',area_id:'a-1',tiers:fees[0].exceptions[0].tiers}]};
   if(name==='admin_save_area_coverage') {
    window.shipCalls.push({name,args});
-   if(window.failCoverageOnce){window.failCoverageOnce=false;return {data:null,error:{message:'تعذر الاتصال'}};}
+   if(window.failCoverageOnce){window.failCoverageOnce=false;return {data:null,error:{message:'تعذّر الاتصال'}};}
    for(const area of args.p_areas) areas=[...areas.filter(x=>x.id!==area.id),{...area,revision:'new'}];
    data=args.p_areas.length;
   }
@@ -90,7 +90,7 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'رجوع'}).or(sheet.getByRole('button',{name:'إغلاق'})).first().click();
   await page.setViewportSize({width:390,height:840});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'no sideways scroll on a phone');
-  assert.ok(await page.locator('#page td[data-label="الزبون"]').first().isVisible(),'cells carry their labels as cards');
+  await page.locator('#page [data-ship-row]').first().waitFor();assert.equal(await page.locator('#page [data-ship-row]').count(),6,'every order is a compact card');
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-mobile.png',fullPage:true});
   await page.setViewportSize({width:1280,height:840});
   // The search waits 350 ms after typing, then loads and redraws: wait for the redrawn list, not a fixed time, which a
@@ -119,8 +119,8 @@ window.supabase={createClient:()=>({
   assert.equal(await sheet.locator('input[name=waybill]').count(),0);
   // every amount: products, shipping, the collection fee on both, the total the company collects in cash
   const facts=await sheet.locator('.ship-facts').innerText();
-  assert.match(facts,/رسوم التحصيل على الزبون\s*3,500 ل\.س/);assert.match(facts,/على المنتجات والشحن معاً \(150,000 ل\.س\)/);
-  assert.match(facts,/إجمالي الطلب\s*153,500 ل\.س/);assert.match(facts,/نقداً لشركة الشحن عند الاستلام/);assert.match(facts,/تحصّله الشركة من الزبون\s*153,500 ل\.س/);
+  assert.match(facts,/رسوم التحصيل على الزبون\s*3,500 ل\.س/);assert.match(facts,/على المنتجات والشحن معًا \(150,000 ل\.س\)/);
+  assert.match(facts,/إجمالي الطلب\s*153,500 ل\.س/);assert.match(facts,/نقدًا لشركة الشحن عند الاستلام/);assert.match(facts,/تحصّله الشركة من الزبون\s*153,500 ل\.س/);
   assert.doesNotMatch(facts,/رسوم التحصيل المتوقعة/,'the stored fee replaces the expected one');
   await sheet.getByRole('button',{name:'إغلاق'}).first().click();
 
@@ -136,7 +136,7 @@ window.supabase={createClient:()=>({
   await page.locator('tr',{hasText:'#105'}).getByRole('button',{name:'إجراء'}).click();
   await sheet.getByTestId('ship-confirm-payment').waitFor();
   const prepaidFacts=await sheet.locator('.ship-facts').innerText();
-  assert.match(prepaidFacts,/رسوم التحصيل على الزبون\s*0 ل\.س\s*لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقداً لشركة الشحن/);assert.match(prepaidFacts,/تحصّله الشركة من الزبون\s*لا شيء · مدفوع مسبقاً/);
+  assert.match(prepaidFacts,/رسوم التحصيل على الزبون\s*0 ل\.س\s*لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقدًا لشركة الشحن/);assert.match(prepaidFacts,/تحصّله الشركة من الزبون\s*لا شيء · مدفوع مسبقًا/);
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-prepaid.png'});
   await sheet.getByRole('button',{name:'تأكيد استلام الدفع'}).click();
   await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='captain_confirm_payment'));
@@ -153,7 +153,7 @@ window.supabase={createClient:()=>({
   await page.getByRole('tab',{name:/أرصدة الشحن/}).click();
   await page.getByText('أرصدة الشحن لدى الكباتن').waitFor();
   // The shipping fee (the area's fee and the officer's wage) of prepaid orders, which the administration hands to the officer.
-  assert.ok(await page.getByText('أجرة شحن الطلبات المدفوعة مسبقاً').isVisible());
+  assert.ok(await page.getByText('أجرة شحن الطلبات المدفوعة مسبقًا').isVisible());
   assert.ok(await page.getByText('تعويض المرتجعات على الشركة').isVisible());
   await page.getByText('كشوف التسوية السابقة').waitFor();
   assert.equal(await page.getByRole('button',{name:'تسجيل تحويل من شركة'}).count(),0,'the administration records no company settlement');
@@ -258,7 +258,7 @@ window.supabase={createClient:()=>({
   await express.locator('#ex-close').click();
 
   await page.getByRole('button',{name:'حلب',exact:true}).click();
-  await page.getByRole('button',{name:'إضافة منطقة',exact:true}).click();
+  await page.getByRole('button',{name:'منطقة جديدة',exact:true}).click();
   await sheet.getByRole('radio',{name:'شحن عبر شركة'}).waitFor();
   assert.equal(await sheet.locator('select[name=province_id]').inputValue(),'p-1','the current province is preselected');
   assert.equal(await sheet.locator('select[name=shipping_company_id]').isVisible(),false);
@@ -273,7 +273,7 @@ window.supabase={createClient:()=>({
   await sheet.locator('[data-coverage-bands] [data-band]').first().locator('[name=fee]').fill('2000');
   await page.evaluate(()=>{window.failCoverageOnce=true;});
   await sheet.getByRole('button',{name:'حفظ المنطقة'}).click();
-  await sheet.getByRole('alert').getByText('تعذر الاتصال').waitFor();
+  await sheet.getByRole('alert').getByText('تعذّر الاتصال').waitFor();
   assert.equal(await sheet.locator('[name=shipping_fee]').inputValue(),'12000');
   assert.equal(await sheet.getByLabel('اسم المنطقة',{exact:true}).inputValue(),'بستان الزهرة');
   await sheet.getByRole('button',{name:'حفظ المنطقة'}).click();
@@ -287,7 +287,7 @@ window.supabase={createClient:()=>({
 
   await page.setViewportSize({width:375,height:720});
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.getByRole('button',{name:'إضافة منطقة',exact:true}).click();
+  await page.getByRole('button',{name:'منطقة جديدة',exact:true}).click();
   await sheet.getByRole('radio',{name:'توصيل بكابتن'}).check();
   await sheet.getByLabel('اسم المنطقة',{exact:true}).fill('منطقة توصيل جديدة');
   await sheet.locator('select[name=captain_id]').selectOption('cap-1');

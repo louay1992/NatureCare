@@ -66,11 +66,11 @@ test('customer thresholds | the console states the rule, checks the editor, save
  const {page,context,errors}=await open({width:1280,height:900});
  try{
   await page.locator('#page .offer-view[data-view="customer"] .offer-empty').waitFor();
-  assert.match(await page.locator('#page .cth-rule').innerText(),/لا يحمل أيٌّ منها عرضاً/);
+  assert.match(await page.locator('#page .cth-rule').innerText(),/لا يحمل أيٌّ منها عرضًا/);
   await page.locator('#page [data-action="cth-new"]').first().click();
   const form=page.locator('#cth-form');await form.waitFor();
   await form.locator('[type=submit]').click();
-  assert.match(await form.locator('.form-problem').innerText(),/اسماً/,'the editor names what is missing before calling the server');
+  assert.match(await form.locator('.form-problem').innerText(),/اسم/,'the editor names what is missing before calling the server');
   await form.locator('[name=title]').fill('خصم الزبائن');
   await form.locator('[name=min_total]').fill('200');
   await form.locator('[name=discount_value]').fill('10');

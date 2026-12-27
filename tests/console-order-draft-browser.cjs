@@ -46,7 +46,7 @@ withConsole(async open=>{
   await page.locator('#order-create [type=submit]').click();await page.waitForFunction(()=>document.querySelector('#order-form-error').textContent);
   assert.deepEqual(await values(),full);
   mode.fail=null;await again();
-  assert.match(await note.textContent(),/فقد يكون الطلب موجوداً/,name+'it says that the order may exist');
+  assert.match(await note.textContent(),/فقد يكون الطلب موجودًا/,name+'it says that the order may exist');
   await page.locator('[data-action="order-quote"]').click();await page.locator('#order-quote .quote-box').waitFor();
   const [second]=await Promise.all([page.waitForRequest(q=>q.url().endsWith('/commerce_admin_submit_direct_order')),page.locator('#order-create [type=submit]').click()]);
   assert.deepEqual(second.postDataJSON(),sent[0],name+'the same request, so the server never makes it twice');

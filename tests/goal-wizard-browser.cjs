@@ -76,7 +76,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await sheet.getByLabel('البداية بتوقيت دمشق',{exact:true}).fill('2026-12-05T09:00');
   await sheet.getByLabel('النهاية بتوقيت دمشق',{exact:true}).fill('2026-12-04T09:00');
   await next();
-  await sheet.getByText('اجعلي النهاية بعد البداية.',{exact:true}).waitFor();
+  await sheet.getByText('يلزم جعل النهاية بعد البداية.',{exact:true}).waitFor();
   assert.equal((await said('النهاية بتوقيت دمشق'))[0],'true');
   await sheet.getByRole('button',{name:'أسبوعان',exact:true}).click();
   assert.equal(await sheet.getByLabel('النهاية بتوقيت دمشق',{exact:true}).inputValue(),'2026-12-19T09:00');

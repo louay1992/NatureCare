@@ -24,12 +24,13 @@ withConsole(async open=>{
  await page.reload();await page.waitForSelector('#page>*');await settle();
  for(const [section,word] of [['catalogue','زيت'],['teams','الياسمين']]){await go(section);await page.locator('#page input[type=search]').first().fill(word);await settle();}
  const opened={};
- for(const [number,rows] of [['منتج منشور مع نواقص','.catalogue-table tbody tr'],['منتجات في التطبيق','.catalogue-table tbody tr'],['المخزون المنخفض ·','.catalogue-table tbody tr'],['فرق فعالة','.teams-table tbody tr'],['مستحقة على','.finance-table tbody tr']]){
+ for(const [number,rows] of [['مع نواقص','.catalogue-table tbody tr'],['منتجات في التطبيق','.catalogue-table tbody tr'],['المخزون المنخفض ·','.catalogue-table tbody tr'],['فرق فعّالة','.teams-table tbody tr'],['مستحقة على','.finance-table tbody tr']]){
   await go('home');
   const row=page.locator('#page :is(.attention-row,.readiness-item,[data-value=low_stock])').filter({hasText:number}).first(),said=(await row.innerText()).replace(/\s+/g,' ');
   await row.locator('xpath=descendant-or-self::button').first().click();await settle();
-  opened[number]=said.match(number==='مستحقة على'?/على (\d+)/:/(\d+)/)[1]+' → '+await page.locator(rows).count();
+  // One and two are written in words: «كابتن واحد»، «منتجان منشوران».
+  opened[number]=(/[\u0621-\u064a]ان [\u0621-\u064a]+ان( |$)/.test(said)?2:/ واحدة?( |$)/.test(said)?1:said.match(/(\d+)/)[1])+' → '+await page.locator(rows).count();
  }
- assert.deepEqual(opened,{'منتج منشور مع نواقص':'2 → 2','منتجات في التطبيق':'3 → 3','المخزون المنخفض ·':'2 → 2','فرق فعالة':'2 → 2','مستحقة على':'1 → 1'},'each number of the home page opens a list of that many');
+ assert.deepEqual(opened,{'مع نواقص':'2 → 2','منتجات في التطبيق':'3 → 3','المخزون المنخفض ·':'2 → 2','فرق فعّالة':'2 → 2','مستحقة على':'1 → 1'},'each number of the home page opens a list of that many');
  console.log('console home numbers browser: each number opens a list of that many, whatever was searched there before');
 }).catch(error=>{console.error(error);process.exit(1);});

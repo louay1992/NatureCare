@@ -89,8 +89,8 @@ const fixture=`
    const shot=name=>page.screenshot({path:path.join(out,viewport.tag+'-'+name+'.png'),fullPage:viewport.tag==='desktop'});
    await page.goto(origin+'/console#home');
    // Home: one row for the requests (urgent counted), one for the held orders.
-   await main.getByText('2 طلب توريد من الكباتن · 1 عاجل',{exact:true}).waitFor();
-   await main.getByText('2 طلب بانتظار توفر المخزون',{exact:true}).waitFor();
+   await main.getByText('طلبا توريد من الكباتن · العاجل 1',{exact:true}).waitFor();
+   await main.getByText('طلبان بانتظار توفر المخزون',{exact:true}).waitFor();
    await shot('01-home');
    if(viewport.tag==='phone'){
     await main.getByRole('button',{name:'مراجعة الطلبات'}).click();
@@ -104,7 +104,7 @@ const fixture=`
    await main.getByRole('button',{name:'مراجعة الطلبات'}).click();
    const panel=main.locator('#supply-panel');
    await panel.getByRole('heading',{name:'التوريد ونواقص الطلبات'}).waitFor();
-   await panel.getByText('1 طلب توريد عاجل: طلبات زبائن تنتظر.',{exact:true}).waitFor();
+   await panel.getByText('طلب توريد عاجل واحد: طلبات زبائن تنتظر.',{exact:true}).waitFor();
    const first=panel.locator('.supply-request').first();
    assert.match(await first.innerText(),/طلب توريد #31/,'the urgent request leads');
    assert.ok(await first.evaluate(e=>e.classList.contains('urgent')));
@@ -136,7 +136,7 @@ const fixture=`
    await page.waitForTimeout(400);await shot('03-holds');
    await main.locator('.hold-row').first().getByRole('button',{name:'عرض الطلب'}).click();
    await sheet.locator('.stock-hold-block').waitFor();
-   await sheet.getByText('مناقلة #42 في الطريق · 6 قطعة').waitFor();
+   await sheet.getByText('مناقلة #42 في الطريق · 6 قطع').waitFor();
    await page.waitForTimeout(700);await shot('05-order-block');
    await sheet.getByRole('button',{name:'إغلاق',exact:true}).first().click();
    await sheet.waitFor({state:'hidden'});

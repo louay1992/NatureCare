@@ -14,6 +14,8 @@ withConsole(async open=>{
  const dates={};
  for(const section of ['profitability','peer-cash','custody-reconciliation']){
   await page.evaluate(to=>{location.hash=to;},section);await settle();
+  // The dates of these two lists wait in the sheet of their filters.
+  const sheet=page.locator('#page details.pl-sheet:has(input[type=date])>summary');if(await sheet.count()){await sheet.first().click();await page.waitForTimeout(300);}
   dates[section]=await page.locator('#page input[type=date]:visible').evaluateAll(all=>all.map(input=>{
    const whole=input.cloneNode();whole.style.cssText='position:absolute;inline-size:max-content';input.after(whole);
    const room=Math.round(input.getBoundingClientRect().width-whole.getBoundingClientRect().width);whole.remove();return room>=0?'whole':'cut by '+-room+'px';

@@ -175,14 +175,14 @@ window.supabase={createClient:()=>({
      await teamForm.getByLabel('حساب مشرفة الفريق').selectOption('practice:'+accounts[0].id);
      await teamForm.getByLabel('حساب مديرة المبيعات').selectOption('practice:'+accounts[1].id);
      assert.equal(await teamForm.locator('input[type=email],input[name=default_margin]').count(),0);
-     await teamForm.getByRole('button',{name:'حفظ التغييرات'}).click();
+     await teamForm.getByRole('button',{name:'حفظ التعديل'}).click();
      await page.locator('[data-action="team-tab"][data-value="practice"]').click();
      const card=page.locator('#page tr.practice-team').filter({hasText:'فريق الاختبار'});
      await card.waitFor();
      assert.equal(teams[0].deputy_id,null);
      await card.getByRole('button',{name:'إعداد الفريق'}).click();
      await teamForm.getByLabel('نائبة مديرة المبيعات (اختياري)').selectOption('practice:'+accounts[2].id);
-     await teamForm.getByRole('button',{name:'حفظ التغييرات'}).click();
+     await teamForm.getByRole('button',{name:'حفظ التعديل'}).click();
      await card.getByText('deputy',{exact:true}).waitFor();
      assert.equal(teams.length,1);assert.equal(teams[0].deputy_id,accounts[2].id);
      await page.locator('.sidebar a[href="/console#finance"]').click();
@@ -195,7 +195,7 @@ window.supabase={createClient:()=>({
      await page.locator('.list-row').getByText(/دفعة اختبار/).waitFor();
      assert.equal(await page.locator('#page').getByText('أرصدة الأشخاص').count(),0);
      await page.locator('.sidebar a[href="/console#rewards"]').click();
-     await page.getByRole('heading',{name:'قواعد السحب والحصص'}).waitFor();
+     await page.getByRole('heading',{name:'قواعد القبض والحصص'}).waitFor();
      await page.getByRole('heading',{name:'أرصدة الأشخاص'}).waitFor();
      await page.locator('.sidebar a[href="/console#staff"]').click();
      const directory=page.locator('#page tbody tr');
@@ -204,7 +204,7 @@ window.supabase={createClient:()=>({
      assert.ok((await directory.filter({hasText:'كابتن مسجّل'}).textContent()).includes('مستودع دمشق'),'captains are listed with their warehouse');
      const trainingTab=page.getByRole('tab',{name:/حسابات التدريب/});
      for(const accountRole of ['marketer','supervisor']){
-       await page.getByRole('button',{name:'إنشاء حساب',exact:true}).click();
+       await page.getByRole('button',{name:'حساب جديد',exact:true}).click();
        await form.locator('[name=role]').selectOption(accountRole);
        await form.locator('[name=team_id]').selectOption({label:'فريق الاختبار'});
        await form.locator('[name=name]').fill('حساب '+accountRole);await form.locator('[name=phone]').fill('٠٩٣٤٥٦٧٨٩٠');
@@ -222,7 +222,7 @@ window.supabase={createClient:()=>({
      await directory.filter({hasText:'حساب supervisor'}).waitFor();
      directoryOffline=true;
      await page.getByRole('button',{name:'تحديث البيانات'}).click();
-     await page.getByRole('alert').filter({hasText:'تعذر تحميل حسابات التدريب'}).waitFor();
+     await page.getByRole('alert').filter({hasText:'تعذّر تحميل حسابات التدريب'}).waitFor();
      await page.getByRole('tab',{name:/كباتن التوصيل/}).click();
      await directory.filter({hasText:'كابتن الاختبار'}).waitFor();
      directoryOffline=false;await trainingTab.click();
@@ -299,7 +299,7 @@ window.supabase={createClient:()=>({
      await form.getByLabel('الاسم (اختياري)').fill('مسؤولة الكتالوج');
      const submit=form.getByRole('button',{name:'إرسال الدعوة'});
      await submit.click();
-     await form.getByRole('alert').filter({hasText:'اختر صلاحية واحدة'}).waitFor();
+     await form.getByRole('alert').filter({hasText:'يلزم اختيار صلاحية واحدة'}).waitFor();
      await form.getByLabel('بحث في القوائم').fill('المنتجات');
      await form.getByLabel('المنتجات والأصناف',{exact:true}).selectOption('write');
      await form.getByLabel('بحث في القوائم').clear();
@@ -328,12 +328,13 @@ window.supabase={createClient:()=>({
      await submit.click();
      await form.waitFor({state:'hidden'});
      await page.locator('#toast').filter({hasText:'أُرسلت الدعوة إلى scoped@example.test'}).waitFor();
-     const result=page.locator('.admin-account-row').filter({hasText:'scoped@example.test'});
+     const result=page.locator('.admin-account-row,.admin-account-card').filter({hasText:'scoped@example.test'});
      await result.getByText('بانتظار التفعيل').waitFor();
      await result.getByText('1 قراءة فقط · 1 قراءة وتعديل').waitFor();
      const sent={console_email:'scoped@example.test',name:'مسؤولة الكتالوج',mode:'custom',permissions:['console:orders:read','console:catalogue:write']};
      assert.deepEqual(await page.evaluate(()=>window.qaInvites),[sent,sent]);
-     await result.getByRole('button',{name:'تعديل الصلاحيات'}).click();
+     // The journey is on a phone here: the card of the account opens its permissions.
+     await result.click();
      assert.equal(await form.getByLabel('الطلبات',{exact:true}).inputValue(),'read');
      await form.getByLabel('مستوى الوصول').selectOption('full');
      await form.getByRole('button',{name:'حفظ الصلاحيات'}).click();
@@ -348,21 +349,21 @@ window.supabase={createClient:()=>({
      await form.getByLabel('اسم الجهة الجديدة').fill('وكالة الضياء');
      await form.getByLabel('بريد ممثل الجهة').fill('Rep@Diaa.example');
      await create.click();
-     await form.getByText('جهّزنا رابط الدعوة').waitFor();
+     await form.getByText('رابط الدعوة جاهز').waitFor();
      assert.equal(await form.locator('[data-ap-link]').inputValue(),origin+'/account-setup.html#partner-invite='+'ab'.repeat(32));
      assert.deepEqual(await page.evaluate(()=>window.qaPartnerInvites),[{partner_name:'وكالة الضياء',email:'rep@diaa.example'}]);
      assert.equal(await page.evaluate(()=>window.qaInvites.length),2,'an agency invite never goes through the console user invite');
      await form.locator('[data-ap-close]').click();
      await form.waitFor({state:'hidden'});
      await page.getByRole('tab',{name:/كباتن التوصيل/}).click();
-     await page.getByRole('button',{name:'إنشاء حساب',exact:true}).click();
+     await page.getByRole('button',{name:'حساب جديد',exact:true}).click();
      await page.locator('#editor [name=role]').waitFor();
      await page.locator('#sheet').getByRole('button',{name:'إغلاق',exact:true}).click();
      await page.evaluate(()=>window.qaResetMfa());
      await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
      await page.locator('.sidebar a[data-routes~="diagnostics"]').click();await page.locator('#section-tabs a[href="/console#diagnostics"]').click();
      const reports=page.locator('#diagnostics-center');
-     const verify=reports.getByRole('button',{name:'تحقّق واعرض التقارير'});
+     const verify=reports.getByRole('button',{name:'التحقق وعرض التقارير'});
      await verify.waitFor();
      assert.equal(await reports.locator('.diagnostic-empty,.diagnostic-row').count(),0);
      assert.ok(!await page.evaluate(()=>window.qaConsoleCalls.includes('diagnostics_directory')));

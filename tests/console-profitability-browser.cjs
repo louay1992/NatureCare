@@ -44,6 +44,8 @@ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session}})
   for(const name of ['المنتجات','الطلبات','العروض','المصاريف','الاستثمار','المطابقة والمصادر']){await host.getByRole('button',{name,exact:true}).click();assert.ok(await host.locator('.profit-content').innerText());}
   await host.getByRole('button',{name:'المصاريف',exact:true}).click();assert.equal(await host.locator('[data-profit-expense]').count(),0);assert.equal(await host.locator('.profit-table-scroll script').count(),0);
   await host.getByRole('button',{name:'المنتجات',exact:true}).click();assert.equal(await host.locator('.profit-product b').count(),0,'untrusted names stay text');
+  const few=host.locator('.profit-table-scroll tbody .nc-no-share').first();
+  assert.equal(await few.textContent(),'—','six pieces are too few for a margin');assert.match(await few.getAttribute('title'),/6 قطع فقط.*10 قطع فأكثر/);
   const download=page.waitForEvent('download');await host.getByRole('button',{name:'Excel',exact:true}).click();const file=await download;const filePath=await file.path();
   const Excel=require('exceljs'),book=new Excel.Workbook();await book.xlsx.readFile(filePath);assert.equal(book.worksheets[0].views[0].rightToLeft,true);assert.equal(book.worksheets[0].getRow(4).getCell(1).value,'منتج اختبار طويل الاسم للعناية بالبشرة <b>نصي</b>');assert.equal(book.worksheets[0].getRow(4).getCell(6).value,80000);
   const popupPromise=page.waitForEvent('popup');await host.getByRole('button',{name:'PDF / طباعة',exact:true}).click();const popup=await popupPromise;await popup.waitForLoadState();assert.match(await popup.locator('body').innerText(),/نتيجة مؤقتة/);await popup.close();

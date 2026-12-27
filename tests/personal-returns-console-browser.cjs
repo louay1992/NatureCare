@@ -53,7 +53,7 @@ window.supabase={createClient:()=>({
     // A corrupt saved attempt does not block returns: the administrator ignores it and reads the server quantities.
     await page.evaluate(()=>sessionStorage.setItem('naturecare-personal-return:admin-return-qa:o1','{corrupt'));
     await page.locator('[data-action="order"][data-value="o1"]').first().click();await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();
-    await dialog.getByText(/تعذر قراءة محاولة مرتجع محفوظة/).waitFor();assert.equal(await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).count(),0);
+    await dialog.getByText(/تعذّر قراءة محاولة مرتجع محفوظة/).waitFor();assert.equal(await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).count(),0);
     await dialog.getByRole('button',{name:'تجاهل المحاولة المحفوظة',exact:true}).waitFor();await page.waitForTimeout(400);await page.screenshot({path:path.join(out,'corrupt-attempt.png')});
     await dialog.getByRole('button',{name:'تجاهل المحاولة المحفوظة',exact:true}).click();
     await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).waitFor();

@@ -158,7 +158,7 @@ const harness=`
    await page.evaluate(()=>window.finish('T-2'));assert.deepEqual(await page.evaluate(()=>window.answer),{result:'T-2'});
    // The way every order action asks today.
    await page.evaluate(()=>{window.answer=fb.promptAction({title:'إلغاء الطلب',label:'إلغاء الطلب',note:'required',restock:true});});
-   await yes.click();assert.equal(await page.locator('#prompt-error').innerText(),'اكتب الملاحظة أولاً.');await page.locator('#prompt-note').fill('طلب الزبون');await page.locator('#prompt-restock').uncheck();await yes.click();
+   await yes.click();assert.equal(await page.locator('#prompt-error').innerText(),'يلزم كتابة الملاحظة أولًا.');await page.locator('#prompt-note').fill('طلب الزبون');await page.locator('#prompt-restock').uncheck();await yes.click();
    assert.deepEqual(await page.evaluate(()=>window.answer),{note:'طلب الزبون',restock:false});
 
    // ---- a busy button ----

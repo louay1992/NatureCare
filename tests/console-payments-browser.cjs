@@ -107,7 +107,7 @@ window.supabase={createClient:()=>({
   await page.goto(origin+'/console#settings');
   const card=page.getByTestId('checkout-settings');
   await card.waitFor();
-  assert.match(await card.textContent(),/التوصيل لباب المنزل[\s\S]*غير متاح[\s\S]*الدفع في طلبات التوصيل[\s\S]*نقداً عند الاستلام[\s\S]*الدفع في طلبات الشحن[\s\S]*نقداً لشركة الشحن[\s\S]*شام كاش مسبقاً[\s\S]*لم يُضف · الدفع المسبق للشحن معطّل/);
+  assert.match(await card.textContent(),/التوصيل لباب المنزل[\s\S]*غير متاح[\s\S]*الدفع في طلبات التوصيل[\s\S]*نقدًا عند الاستلام[\s\S]*الدفع في طلبات الشحن[\s\S]*نقدًا لشركة الشحن[\s\S]*شام كاش مسبقًا[\s\S]*لم يُضف · الدفع المسبق للشحن معطّل/);
   await card.getByRole('button',{name:'ضبط التوصيل لباب المنزل'}).click();
   await sheet.locator('[name=door_delivery_enabled]').check();
   assert.equal(await sheet.locator('[name=shamcash_enabled]').count(),0,'payment methods have their own editor');
@@ -138,8 +138,8 @@ window.supabase={createClient:()=>({
   await page.waitForFunction(()=>!document.querySelector('#sheet').open);
   assert.deepEqual(await lastCall('admin_save_payment_settings'),{p_delivery:['cash','shamcash_cod','shamcash_prepaid'],p_shipping:['shamcash_prepaid'],p_shipping_code:'SC-SHIP-9001',p_shipping_name:'NatureCare'});
   await page.waitForFunction(()=>/SC-SHIP-9001/.test(document.querySelector('[data-testid="checkout-settings"]')?.textContent||''));
-  assert.match(await card.getByTestId('delivery-methods').textContent(),/نقداً عند الاستلام[\s\S]*شام كاش عند الاستلام[\s\S]*شام كاش مسبقاً/);
-  assert.doesNotMatch(await card.getByTestId('shipping-methods').textContent(),/نقداً/,'shipping is prepaid only now');
+  assert.match(await card.getByTestId('delivery-methods').textContent(),/نقدًا عند الاستلام[\s\S]*شام كاش عند الاستلام[\s\S]*شام كاش مسبقًا/);
+  assert.doesNotMatch(await card.getByTestId('shipping-methods').textContent(),/نقدًا/,'shipping is prepaid only now');
   await card.scrollIntoViewIfNeeded();await shot('console-checkout-settings');
 
   // 2) A captain's Sham Cash code from his details.
@@ -171,10 +171,10 @@ window.supabase={createClient:()=>({
   const f=await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters);
   assert.deepEqual([f.payment_method,f.payment_status,f.delivery_mode],['shamcash_prepaid','awaiting','door']);
   const chips=await page.locator('.filter-chip').allTextContents();
-  for(const text of ['الدفع: شام كاش مسبقاً','حالة الدفع: بانتظار الدفع المسبق','التوصيل: لباب المنزل'])assert.ok(chips.some(c=>c.includes(text)),text);
+  for(const text of ['الدفع: شام كاش مسبقًا','حالة الدفع: بانتظار الدفع المسبق','التوصيل: لباب المنزل'])assert.ok(chips.some(c=>c.includes(text)),text);
   await page.keyboard.press('Escape');
   await shot('console-orders-payment-filter');
-  await page.getByRole('button',{name:'مسح كل الفلاتر'}).first().click();
+  await page.getByRole('button',{name:'مسح الفلاتر'}).first().click();
   await rows.filter({hasText:'#203'}).waitFor();
 
   // 4) The order's delivery and payment block (a changed method is pointed out).
@@ -191,8 +191,8 @@ window.supabase={createClient:()=>({
   const stats=page.getByTestId('payment-stats');
   await stats.waitFor();
   await stats.locator('tr[data-method="shamcash_prepaid"]').waitFor();
-  assert.match(await stats.textContent(),/نقداً عند الاستلام[\s\S]*275,000[\s\S]*شام كاش[\s\S]*168,000[\s\S]*2 طلب/);
-  assert.match(await stats.textContent(),/1 طلب بانتظار الدفع المسبق/);
+  assert.match(await stats.textContent(),/نقدًا عند الاستلام[\s\S]*275,000[\s\S]*شام كاش[\s\S]*168,000[\s\S]*طلبان/);
+  assert.match(await stats.textContent(),/طلب واحد بانتظار الدفع المسبق/);
   await stats.locator('summary').click();
   await stats.locator('.payment-captains tbody tr').first().waitFor();
   await shot('console-finance-payment-stats');

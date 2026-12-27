@@ -59,9 +59,9 @@ test('opening an order leaves the pressed row under the pointer, and the toolbar
  await page.keyboard.press('Escape');
  await page.locator('#exchange-desk[open]').waitFor({state:'hidden'});
  await menu.locator('summary').click();
- await menu.getByRole('button',{name:'الأقدم أولاً'}).click();
+ await menu.getByRole('button',{name:'الأقدم أولًا'}).click();
  await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').at(-1)[1].p_filters.sort==='oldest');
- assert.equal(await menu.getByRole('button',{name:'الأقدم أولاً'}).getAttribute('aria-pressed'),'true');
+ assert.equal(await menu.getByRole('button',{name:'الأقدم أولًا'}).getAttribute('aria-pressed'),'true');
 });
 
 test('the details of an order come in below what is already being read',async t=>{

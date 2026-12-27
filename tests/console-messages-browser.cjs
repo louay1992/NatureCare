@@ -25,14 +25,14 @@ withConsole(async open=>{
   };
   await page.evaluate(()=>{location.hash='orders';});await page.waitForTimeout(150);await settle();
   await seen('#page [data-row-order="'+id(42)+'"] [data-action=order],#page [data-action=order][data-value="'+id(42)+'"]').click();await settle();
-  await sheet.getByRole('button',{name:'ملاحظة الطلب',exact:true}).click();await confirm.locator('textarea').fill('بعد العصر');await confirm.locator('[data-action=confirm-yes]').click();await settle();
+  await sheet.getByRole('button',{name:'كتابة ملاحظة',exact:true}).click();await confirm.locator('textarea').fill('بعد العصر');await confirm.locator('[data-action=confirm-yes]').click();await settle();
   await sheet.evaluate(s=>s.scrollTo(0,0));
   await clear('after a decision',{title:sheet.locator('#sheet-title'),previous:sheet.getByRole('button',{name:'السابق'}),next:sheet.getByRole('button',{name:'التالي'}),bar:sheet.locator('.sheet-footer').last()});
   // The press on «التالي» goes through at once.
   await sheet.getByRole('button',{name:'التالي'}).click({timeout:1500});await settle();await sheet.locator('.sheet-head h2').filter({hasText:'#43'}).waitFor({timeout:3000});
   // Over the quick search its field stays free, to read and to write in.
   const close=async()=>{await sheet.locator('[data-action=record-back],[data-action=close]').locator('visible=true').first().click();await sheet.waitFor({state:'hidden'});};
-  await sheet.getByRole('button',{name:'ملاحظة الطلب',exact:true}).click();await confirm.locator('textarea').fill('بعد العصر');await confirm.locator('[data-action=confirm-yes]').click();await settle();await close();
+  await sheet.getByRole('button',{name:'كتابة ملاحظة',exact:true}).click();await confirm.locator('textarea').fill('بعد العصر');await confirm.locator('[data-action=confirm-yes]').click();await settle();await close();
   await seen('[data-action=search]').click();await clear('over the quick search',{field:page.locator('#command input').first(),close:page.locator('#command [data-action=search-close]')});
   await page.locator('#command [data-action=search-close]').click();
 

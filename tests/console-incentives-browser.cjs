@@ -156,7 +156,7 @@ const settled=page=>page.evaluate(()=>Promise.all(document.getAnimations().map(a
 
   // Switching on: only the captains whose cycle has ended or never started can be chosen; one tap asks to confirm.
   assert.equal(await main.locator('tr[data-incs-captain="c1"] [data-incs-pick]').count(),0,'a running cycle cannot be switched on again');
-  await main.getByRole('button',{name:'حدّد كل الجاهزين (2)'}).click();
+  await main.getByRole('button',{name:'تحديد كل الجاهزين (2)'}).click();
   await main.getByRole('button',{name:'تفعيل الحوافز (2)'}).click();
   await sheet.getByRole('heading',{name:'تفعيل 2 كباتن'}).waitFor();
   await sheet.getByText('هالة الشامي').waitFor();
@@ -165,7 +165,7 @@ const settled=page=>page.evaluate(()=>Promise.all(document.getAnimations().map(a
   await page.screenshot({path:path.resolve('test-results/incentives/desktop-activate.png')});
   // Pressed twice it starts one cycle, and it says what it is doing.
   await page.evaluate(()=>{window.holdStart=new Promise(r=>{window.releaseStart=r;});});
-  await sheet.getByRole('button',{name:'ابدأ الدورة الآن'}).dblclick();
+  await sheet.getByRole('button',{name:'بدء الدورة الآن'}).dblclick();
   await sheet.getByRole('button',{name:'جارٍ التفعيل…'}).waitFor();
   assert.equal(await count(page,'admin_incentive_activate'),1);
   await page.evaluate(()=>{window.holdStart=null;window.releaseStart();});
@@ -176,7 +176,7 @@ const settled=page=>page.evaluate(()=>Promise.all(document.getAnimations().map(a
   await main.getByText('لا كابتن جاهز للتفعيل الآن').waitFor();
 
   // Following the cycles: an ended cycle is prepared, approved with a second tap naming the amount, then paid from custody.
-  await main.getByRole('button',{name:'متابعة الحوافز'}).click();
+  await page.locator('#section-tabs').getByRole('link',{name:'الدورات'}).click();
   await page.getByRole('heading',{level:1,name:'حوافز التوصيل'}).waitFor();
   await main.locator('tr[data-inc-row]').first().waitFor();
   assert.deepEqual(await main.locator('tr[data-inc-row]').evaluateAll(r=>r.map(x=>x.dataset.incRow)),['y1','y2','nc4','y4'],

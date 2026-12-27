@@ -68,7 +68,7 @@ window.supabase={createClient:()=>({
   const decisions=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='decide_price_request').map(c=>c[1]));
 
   // 1) The home page says how many requests wait, and the link opens exactly those orders.
-  await page.getByText('4 طلب تعديل سعر بانتظار قرار').waitFor();
+  await page.getByText('4 طلبات تعديل سعر بانتظار القرار').waitFor();
   await page.locator('[data-action="attention"][data-value="pricing"]').click();
   await page.locator('.order-facets .facet-pricing[aria-pressed="true"]').filter({hasText:'4'}).waitFor({state:'attached'});
   assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.statuses),['pricing'],'the home link opens the pricing view on the server');

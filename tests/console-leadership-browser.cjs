@@ -146,7 +146,7 @@ window.supabase={createClient:()=>({
 
   // 1) Home: the four rows; the escalation row opens the escalations tab.
   await page.goto(origin+'/console#home');
-  for(const text of ['تصعيد من المشرفات بانتظار ردّك','طلب تسجيل مشرفة بانتظار القرار','فريق إضافي قيد المراجعة','فريق مكتمل'])await page.getByText(text).first().waitFor();
+  for(const text of ['تصعيد واحد من المشرفات بانتظار ردّك','طلبا تسجيل مشرفة بانتظار القرار','فريق إضافي واحد قيد المراجعة','فريق مكتمل'])await page.getByText(text).first().waitFor();
   await shot(page,'01-home-desktop');
   await page.locator('[data-action="attention"][data-value="supervisor-escalations"]').click();
   await page.locator('#ld-tab-escalations[aria-selected="true"]').waitFor();
@@ -164,7 +164,7 @@ window.supabase={createClient:()=>({
   assert.equal(await detail.locator('[data-action="order"]').count(),1,'the order itself opens from here');
   await shot(page,'02-escalation-desktop');
   await detail.locator('button[type=submit]').click();
-  await detail.getByText('اكتب ردّ الإدارة').waitFor();
+  await detail.getByText('يلزم كتابة ردّ الإدارة').waitFor();
   await detail.locator('[name=note]').fill('تواصلنا مع الكابتن، والتسليم اليوم قبل السادسة.');
   assert.match(await detail.locator('[data-ld-counter="note"]').textContent(),/\d+ \/ 300/);
   await detail.locator('button[type=submit]').click();
@@ -192,7 +192,7 @@ window.supabase={createClient:()=>({
   await shot(page,'03-application-changed-desktop');
   await detail.locator('[name=decision][value=approve]').check();
   await detail.locator('button[type=submit]').click();
-  await detail.getByText('اختر تعييناً فعّالاً للربط الصريح').waitFor();
+  await detail.getByText('يلزم اختيار تعيين فعّال للربط الصريح').waitFor();
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_supervisor_application_decide').length),0,'nothing reaches the server');
   // The replacement's parties are shown before the confirmation; she is its deputy, so the dual role is asked for.
   assert.equal(await detail.locator('[name=allow_dual_role]').count(),0,'no dual role on the line she registered with');
@@ -210,7 +210,7 @@ window.supabase={createClient:()=>({
   assert.equal(await detail.locator('[name=allow_dual_role]').count(),0,'no dual role on a line where she has no role');
   assert.match(await replacement.textContent(),/رنا.*لينا.*NCDEP002/s);
   await detail.locator('button[type=submit]').click();
-  await detail.getByText('أكّد الربط الصريح').waitFor();
+  await detail.getByText('يلزم تأكيد الربط الصريح').waitFor();
   await detail.locator('[name=confirm_relink]').check();
   await detail.locator('[name=team_code]').fill('12345');
   await detail.locator('[data-ld-code-msg="team_code"].is-bad').getByText('كود الفريق 6 أرقام بالضبط').waitFor();
@@ -244,7 +244,7 @@ window.supabase={createClient:()=>({
   assert.equal(await detail.locator('[name=confirm_relink]').isChecked(),false,'nor confirmed');
   const sentBefore=(await decideCalls()).length;
   await detail.locator('button[type=submit]').click();
-  await detail.getByText('اختر تعييناً فعّالاً للربط الصريح').waitFor();
+  await detail.getByText('يلزم اختيار تعيين فعّال للربط الصريح').waitFor();
   assert.equal((await decideCalls()).length,sentBefore,'the stopped line is never sent');
   // Stopped with no refresh: the server's refusal reads the lines again and clears the stopped choice.
   await stopLine(true);
@@ -289,7 +289,7 @@ window.supabase={createClient:()=>({
   await items.first().click();
   await detail.locator('[name=decision][value=reject]').check();
   await detail.locator('button[type=submit]').click();
-  await detail.getByText('اكتب سبب الرفض').waitFor();
+  await detail.getByText('يلزم كتابة سبب الرفض').waitFor();
   await detail.locator('[name=reason]').fill('الحساب لا يطابق بيانات صاحبة الكود.');
   await detail.locator('button[type=submit]').click();
   await said.getByText('رُفض طلب').waitFor();
@@ -362,7 +362,7 @@ window.supabase={createClient:()=>({
   await panel.locator('[data-tr="open"]').click();
   await panel.locator('[name=decision][value=reject]').check();
   await panel.locator('button[type=submit]').click();
-  await panel.getByText('اكتب ملاحظة الرفض').waitFor();
+  await panel.getByText('يلزم كتابة ملاحظة الرفض').waitFor();
   await panel.locator('[name=decision][value=approve]').check();
   await panel.locator('[name=note]').fill('بالتوفيق للفريق الجديد');
   await panel.locator('button[type=submit]').click();

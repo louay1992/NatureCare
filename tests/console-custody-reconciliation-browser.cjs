@@ -44,10 +44,10 @@ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{u
   await ctx.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
   const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/console#custody-reconciliation');const area=page.locator('.ca-workspace');
-  await area.getByRole('heading',{name:'مطابقة عهدة الكباتن',exact:true}).waitFor();await area.locator('[data-ca-result]').waitFor();
+  await area.getByRole('heading',{name:'مطابقة العهدة',exact:true}).waitFor();await area.locator('[data-ca-result]').waitFor();
   assert.equal(await area.locator('[data-action=ca-new]').count(),0,'reader cannot request a report');
   assert.match(await area.locator('.ca-report-top').textContent(),/04:00/,'capture time uses Damascus despite New York browser');
-  assert.match(await area.textContent(),/139,290/);assert.match(await area.textContent(),/−100/);
+  assert.match(await area.textContent(),/139,290/);assert.match(await area.textContent(),/-100/);
   await page.evaluate(()=>{window.daily={scheduled_for:'2026-12-11T01:00Z',status:'failed',attempt:3,late:false};});await area.locator('[data-action=ca-refresh]').click();await area.getByText(/فشلت المحاولات الثلاث/).waitFor();
   assert.equal(await area.locator('.ca-schedule-warning').count(),1);
   await page.evaluate(()=>{window.daily={scheduled_for:'2026-12-11T01:00Z',status:'queued',late:true};});await area.locator('[data-action=ca-refresh]').click();await area.getByText(/تأخر إنجاز التقرير/).waitFor();

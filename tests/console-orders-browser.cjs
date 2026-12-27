@@ -97,7 +97,7 @@ window.supabase={createClient:()=>({
   await rows.filter({hasText:'#101'}).waitFor();
   const r1=rows.filter({hasText:'#101'});
   for(const text of ['عادل','0933111111','زيت','× 3','+2','سامي','0944000001','#7','ميرا'])assert.ok((await r1.textContent()).includes(text),text);
-  assert.match(await r1.locator('.products-cell').getAttribute('title'),/زيت × 3، ورد × 2، صابون × 1 · 6 قطعة/,'every product and the piece count on hover, without widening the row');
+  assert.match(await r1.locator('.products-cell').getAttribute('title'),/زيت × 3، ورد × 2، صابون × 1 · 6 قطع/,'every product and the piece count on hover, without widening the row');
   assert.equal(await r1.locator('.status-pill.s-assigned').count(),1);
   assert.equal(await r1.locator('.note-pill.admin').count(),1);assert.equal(await r1.locator('.note-pill.captain').count(),1);
   assert.equal(await r1.locator('.note-pill b').count(),0,'notes are text, never markup');
@@ -151,13 +151,13 @@ window.supabase={createClient:()=>({
   assert.equal((await lastFilters()).team,'SHAM2026','the filters are remembered on this browser');
   await page.locator('.filter-chip',{hasText:'الكابتن'}).getByRole('button').click();
   await page.waitForFunction(()=>!window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.captain);
-  await page.getByRole('button',{name:'مسح كل الفلاتر'}).first().click();
+  await page.getByRole('button',{name:'مسح الفلاتر'}).first().click();
   await page.waitForFunction(()=>Object.keys(window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters).length===0);
   assert.equal(await page.locator('.filter-chip').count(),0);
   await openPopover('views');
   await page.locator('[data-action="order-view"][data-value="stale"]').click();
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.stale===true);
-  await page.getByRole('button',{name:'مسح كل الفلاتر'}).first().click();
+  await page.getByRole('button',{name:'مسح الفلاتر'}).first().click();
   await rows.filter({hasText:'#103'}).waitFor();
 
   // Column choices are captured with each quick view, even after reset and reload.
@@ -240,7 +240,7 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'إلغاء الطلب'}).click();
   // A cancellation always says why (owner, 2 December 2026): an empty reason stays in the dialog.
   await page.locator('#confirm [data-action="confirm-yes"]').click();
-  assert.equal(await page.locator('#prompt-error').textContent(),'اكتب الملاحظة أولاً.');
+  assert.equal(await page.locator('#prompt-error').textContent(),'يلزم كتابة الملاحظة أولًا.');
   await page.locator('#prompt-note').fill('الزبون ألغى هاتفياً');
   await page.locator('#confirm [data-action="confirm-yes"]').click();
   await sheet.locator('.detail-status .flag.admin-cancel').waitFor();
@@ -287,9 +287,9 @@ window.supabase={createClient:()=>({
   const preview=await sheet.locator('.import-table').textContent();
   assert.ok(preview.includes('ورد × 2، زيت × 1'),'lines with the same reference form one order');
   assert.ok(preview.includes('المنطقة «المريخ» غير موجودة في دمشق'));
-  assert.ok((await sheet.textContent()).includes('3 طلب في الملف · 2 جاهز'));
-  await sheet.getByRole('button',{name:'استيراد 2 طلب'}).click();
-  await sheet.getByText('انتهى الاستيراد: 2 طلب').waitFor();
+  assert.ok((await sheet.textContent()).includes('3 طلبات في الملف · الجاهز 2'));
+  await sheet.getByRole('button',{name:'استيراد طلبين'}).click();
+  await sheet.getByText('انتهى الاستيراد: نجح 2، وتعذّر 0.').waitFor();
   const submits=await page.evaluate(()=>window.calls.filter(c=>/^commerce_admin_submit/.test(c[0])));
   assert.deepEqual(submits.map(c=>c[0]),['commerce_admin_submit_direct_order','commerce_admin_submit_order']);
   assert.deepEqual(submits[0][1].p_items,[{product_id:'00000000-0000-4000-8000-000000000010',qty:2},{product_id:'00000000-0000-4000-8000-000000000011',qty:1}]);
@@ -311,8 +311,8 @@ window.supabase={createClient:()=>({
   assert.equal(await sheet.locator('.import-table').count(),0);
   assert.equal(await drop('filled.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',(await fs.readFile(filled)).toString('base64'),Math.floor((await fs.stat(filled)).mtimeMs)),'over');
   await sheet.locator('.import-table').waitFor();
-  await sheet.getByRole('button',{name:'استيراد 2 طلب'}).click();
-  await sheet.getByText('انتهى الاستيراد: 2 طلب').waitFor();
+  await sheet.getByRole('button',{name:'استيراد طلبين'}).click();
+  await sheet.getByText('انتهى الاستيراد: نجح 2، وتعذّر 0.').waitFor();
   const again=await page.evaluate(()=>window.calls.filter(c=>/^commerce_admin_submit/.test(c[0])).map(c=>c[1].p_request));
   assert.deepEqual(again.slice(2),again.slice(0,2),'importing the same file never creates the orders twice');
   // 10) Density: at least 12 orders on a 1366×768 laptop screen without scrolling.
