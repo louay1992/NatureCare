@@ -658,7 +658,7 @@ export const reportMessage=m=>m&&/[؀-ۿ]/.test(m)?m:'تعذّر الوصول إ
 const num=v=>Number.isFinite(Number(v))?Number(v):0;
 const bore=x=>num(x?.discount)+num(x?.free_value);
 // A share in Latin digits, one decimal; «—» when there is nothing to divide by.
-const share=(part,whole)=>{if(!(whole>0))return '—';const p=part/whole*100;return p>0&&p<0.1?'<0.1%':`${N(Math.round(p*10)/10)}%`;};
+const share=(part,whole)=>{if(!(whole>0))return '—';const p=part/whole*100;return p>0&&p<0.1?'<0.1%':percent(p);};
 const offerViewSwitch=view=>`<fieldset class="offer-view-switch"><legend class="sr-only">عرض العروض</legend>${[['list','القائمة','list'],['report','التكلفة','chart-line-up'],['customer','عتبات الزبون','basket']].map(([v,l,i])=>
  `<label class="offer-view-opt"><input type="radio" name="offer-view" value="${v}" data-ofr="view" aria-controls="offer-view-panel" ${view===v?'checked':''}>${icon(i)}<span>${l}</span></label>`).join('')}</fieldset>`;
 // The period, drawn twice like the catalogue's ranking choice: a row under the bar on desktop and a sheet on phones

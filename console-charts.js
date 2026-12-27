@@ -3,7 +3,7 @@
    the oldest day sits at the right edge and today at the left. Every value shown in a tooltip is also in the table
    view, two series always carry a legend, and the bars grow once from the baseline unless motion is reduced.
    The line and bar charts count events. The ring counts orders created during the reporting period, by state. */
-import {escapeHTML as E,number as N,money as M,clock,weekDate,change,span,dayRange} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,clock,weekDate,change,percent,counted,span,dayRange} from './console-model.js';
 
 // Use the same hues in both activity charts, always paired with text and a table.
 const CREATED='var(--nc-series-a,#087e64)',DELIVERED='var(--nc-series-b,#506dcc)',COLLECTED='var(--nc-series-b,#506dcc)';
@@ -184,7 +184,7 @@ function delta(value,base,money){
  if(base==null)return {text:'',label:'',tone:'quiet'};
  if(money?base<=0:base<5)return {text:'',label:'',tone:'quiet'};
  const p=Math.round((value-base)/base*100),drop=p<=-25&&(money||base>=20);
- return {text:change(p)+'%',label:p>0?`، أعلى بـ ${N(p)}%`:p<0?`، أقل بـ ${N(-p)}%`:'، بلا تغيير',tone:drop?'down':p>0?'up':'flat'};
+ return {text:change(p,'%'),label:p>0?`، أعلى بـ ${N(p)}%`:p<0?`، أقل بـ ${N(-p)}%`:'، بلا تغيير',tone:drop?'down':p>0?'up':'flat'};
 }
 export function todayPanels(model,{open=null,waiting=null,icon=()=>'',synced=null}={}){
  const t=model?.result,failed=!!model?.error,series=Array.isArray(t?.series)?t.series:[],last=series.at(-1),today=validDay(last?.day)&&last.day===t.to?last:null;
@@ -223,7 +223,7 @@ function splitPanel(t){
  if(!sp||!numeric(t?.days)||!validDay(t?.from)||!validDay(t?.to)||SPLIT.some(([k])=>!numeric(sp[k])||sp[k]<0))return '';
  const parts=SPLIT.map(([k,label,color])=>[k,label,color,Number(sp[k])]),total=parts.reduce((a,p)=>a+p[3],0);
  if(!total)return '';
- const share=n=>n&&n/total<.01?'<1%':N(Math.round(n/total*100))+'%';
+ const share=n=>n&&n/total<.01?'<1%':percent(n/total*100,{max:0});
  const aria=`طلبات آخر ${span(t.days,'يوم')} (${N(total)}): `+parts.map(([,l,,n])=>`${l} ${N(n)}`).join('، ');
  const active=parts.filter(p=>p[3]);
  let offset=0;
@@ -245,7 +245,7 @@ function splitPanel(t){
 }
 // Numbers count up once per visit and the bar grows from the right; a copy carries the moving digits so the real
 // number never changes under a reader or an assistive technology. Nothing moves when motion is reduced.
-let counted=false;
+let rolled=false;
 export function paintToday(scope){
  if(!scope)return;
  bindOverview(scope);
@@ -253,8 +253,8 @@ export function paintToday(scope){
  const bar=scope.querySelector('.split-bar');
  if(bar&&!bar.dataset.grown){bar.dataset.grown='1';if(!paintToday.barGrown){paintToday.barGrown=true;bar.classList.add('grow');}}
  const nums=[...scope.querySelectorAll('.today-kpi strong[data-count]')];
- if(counted||nums.length<4)return;
- counted=true;
+ if(rolled||nums.length<4)return;
+ rolled=true;
  const start=performance.now(),dur=700,live=nums.map(n=>{const g=document.createElement('span');g.className='count-ghost';g.setAttribute('aria-hidden','true');g.textContent='0';n.after(g);n.classList.add('counting');return [n,g,Number(n.dataset.count)||0,10**Number(n.dataset.decimals||0)];});
  const step=now=>{const p=Math.min(1,(now-start)/dur),e=1-(1-p)**3;
   for(const [,g,v,k] of live)g.textContent=N(Math.round(v*e*k)/k);

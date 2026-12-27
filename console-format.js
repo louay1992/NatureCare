@@ -14,8 +14,11 @@ const digits=(v,min,max)=>once(`n${min}.${max}`,()=>new Intl.NumberFormat('en-US
 export const number=(v,{min=0,max=Math.max(min,2)}={})=>{const n=numeric(v),text=digits(n,min,max);return signed(n<0&&/[1-9]/.test(text),text);};
 // Text for a sentence, a title or a message. In a cell or a card use amount(): it stays in one piece and in its order.
 export const money=(v,currency='ل.س')=>`${number(v)} ${currency}`;
-// A movement: its plus is written too, on the same side as a minus. «+3», «-3», «+5,000 ل.س»; zero has no sign.
-export const change=(v,currency='')=>{const n=numeric(v),text=number(n);return (n>0&&text!=='0'?`\u2066+${text}\u2069`:text)+(currency&&' '+currency);};
+// A movement: its plus is written too, on the same side as a minus. «+3», «-3», «+20%», «+5,000 ل.س»; zero has no sign.
+export const change=(v,unit='')=>{
+ const n=numeric(v),text=number(Math.abs(n)),sign=text==='0'?'':n<0?'-':'+',figure=text+(unit==='%'?unit:'');
+ return (sign?`\u2066${sign}${figure}\u2069`:figure)+(unit&&unit!=='%'?' '+unit:'');
+};
 // kind and tone name its class and data-tone: amount(v,c,{kind:'money-result',tone:resultTone(v)}).
 export const amount=(v,currency='ل.س',{kind='',tone}={})=>v==null||v===''?NONE:`<bdi class="nc-amount${kind&&' '+kind}"${tone==null?'':` data-tone="${tone}"`} dir="rtl">${E(money(v,currency))}</bdi>`;
 // A decimal kept as text because it may be longer than a JavaScript number holds: grouped, nothing rounded.

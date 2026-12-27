@@ -1,7 +1,7 @@
 import { arabicError } from "./console-errors.js";
 import { createLeaveGuard, working } from "./console-feedback.js";
 import { renderSettings } from "./console-express-settings.js";
-import { escapeHTML as E, money as M, longDateTime, dayKey, counted } from "./console-model.js";
+import { escapeHTML as E, money as M, longDateTime, dayKey, counted, percent } from "./console-model.js";
 
 const phases = {
   regular: "عادي",
@@ -150,8 +150,6 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         fallback: "تحوّل للعادي",
         late: "تسليم بيوم آخر",
       };
-      const percent = (n, d) =>
-        d ? Math.round((1000 * n) / d) / 10 + "%" : "—";
       const plan = data.plan || {
         enabled: false,
         tiers: [
@@ -164,17 +162,17 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         .map(
           (r) => `<details ${r.grp === 7 ? "open" : ""}>
        <summary>${E([names.get(r.area) || "الإجمالي", r.grp === 1 ? "كابتن · " + (r.name || "دون إسناد") : r.grp === 2 ? "بيع · " + (r.name || "بيع مباشر") : ""].filter(Boolean).join(" · "))} · ${counted(r.n, "طلب")} · يوم الطلب ${percent(r.same_day, r.eligible)}</summary>
-       <div class="ex-grid ex-metrics"><b>فتح الصفحة ${percent(r.opened, r.n)}</b><b>التأكيد ${percent(r.confirmed, r.n)}</b>
+       <div class="ex-grid ex-metrics"><b>فتح الصفحة ${percent((r.opened / r.n) * 100)}</b><b>التأكيد ${percent((r.confirmed / r.n) * 100)}</b>
        <b>متوسط التأكيد ${r.minutes ?? "—"} د</b><b>اعتراضات المبلغ ${r.prices} · المنتجات ${r.products}</b>
        <b>سُلّمت بعد حل الاعتراض ${r.rescued}</b><b>تسليم اليوم نفسه ${r.same_day} من ${r.eligible}</b>
-       <b>طلب Express ${r.demand}</b><b>السريع ضمن الموعد ${percent(r.on_time, r.fast_count)}</b></div></details>`,
+       <b>طلب Express ${r.demand}</b><b>السريع ضمن الموعد ${percent((r.on_time / r.fast_count) * 100)}</b></div></details>`,
         )
         .join("");
       const rewards = (data.rewards || [])
         .map((r) => {
           const s = r.score;
           return `<article class="ex-reward"><strong>${E(r.name)} · ${M(s.amount)}</strong>
-        <p>سُلّم ${s.delivered} من ${s.n} · ${percent(s.delivered, s.n)} · الأجور ${M(s.fees)} · شريحة ${s.rate}%</p>
+        <p>سُلّم ${s.delivered} من ${s.n} · ${percent((s.delivered / s.n) * 100)} · الأجور ${M(s.fees)} · شريحة ${s.rate}%</p>
         ${s.overlap_cycle ? "مستثنى لوجود دورة حوافز شهرية" : r.paid ? "مدفوع · " + E(r.reference) + " · " + date(r.paid) : s.amount > 0 && data.day < data.today ? `<button data-award="${r.captain}">${r.approved ? "توثيق صرف خارجي" : "مراجعة واعتماد"}</button>` : "لا صرف متاح"}</article>`;
         })
         .join("");
@@ -518,7 +516,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
     }
     drawnIds = rows.map((o) => o.id);
     const acts = (o) => !left.has(o.id);
-    const rate = (v, n) => (n ? Math.round((v / n) * 100) + "%" : "—");
+    const rate = (v, n) => percent((v / n) * 100, { max: 0 });
     const accepted = urgent.filter((o) => o.accepted);
     const html = `<p>${tab === "queue" ? "الطلبات المفتوحة وبلاغات التسليم" : "آخر 250 طلبًا مشمولًا"} · الأوقات بتوقيت دمشق</p>
    <div class="ex-toolbar"><label>حالة الطلب<select id="ex-filter">${Object.entries(
