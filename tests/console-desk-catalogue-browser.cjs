@@ -11,7 +11,7 @@ const QUIET=['إعداد التصنيفات','خطط ساعدني','تنبيها
 
 (async()=>{
  await withConsole(async open=>{
-  const at=async viewport=>{const c=await open({viewport});c.mode.answers.admin_catalogue=catalogue;c.mode.answers.admin_availability_overview={};
+  const at=async(viewport,data=catalogue,overview={})=>{const c=await open({viewport});c.mode.answers.admin_catalogue=data;c.mode.answers.admin_availability_overview=overview;
    c.mode.answers.commerce_admin_data={categories:[{id:'c1',name:'العناية بالبشرة',active:true,position:0}],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}};
    await c.page.goto(c.page.url().replace(/#.*/,'#catalogue'));await c.page.reload();await c.page.locator('[data-row-product]').first().waitFor();await c.settle();return c;};
   const rows=page=>page.evaluate(()=>{const b=[...document.querySelectorAll('#page tbody tr')].map(r=>r.getBoundingClientRect());return {first:Math.round(b[0].top),low:Math.min(...b.map(x=>x.height)),high:Math.max(...b.map(x=>x.height)),whole:b.filter(x=>x.bottom<=innerHeight).length};});
@@ -49,6 +49,14 @@ const QUIET=['إعداد التصنيفات','خطط ساعدني','تنبيها
    if(width===1440)assert.equal(await page.locator('#page .table-scroll').first().evaluate(e=>e.scrollWidth-e.clientWidth),0,'every column up to the state is seen at 1440');
    await c.context.close();
   }
+  // So it is with large prices and the longest badges: a long name takes a second line, and no column leaves.
+  const large=catalogue.products.map(p=>({...p,price:1251500,issues:['image'],status:'published_issues'}));
+  c=await at({width:1440,height:900},{...catalogue,products:large},Object.fromEntries(large.map(p=>[p.id,{state:'provinces',mode:'auto',visibility:'show',provinces:[],demand:{watchers:0}}])));({page}=c);m=await rows(page);
+  await page.locator('#page tbody').getByText('محافظات محددة').first().waitFor();
+  assert.equal(await page.locator('#page .table-scroll').first().evaluate(e=>e.scrollWidth-e.clientWidth),0,'every column is seen at 1440 with large prices');
+  // Three lines at most; a best seller with a long name has a fourth, for its place among them.
+  assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#page tbody tr')].filter(r=>r.offsetHeight>(r.textContent.includes('الأكثر طلبًا')?99:78)).map(r=>r.offsetHeight+' '+r.querySelector('.wt-identity').textContent)),[]);
+  await c.context.close();
 
   // A phone keeps the same tools in one sheet beside its filters, and no quiet row over the list.
   c=await at({width:390,height:844});({page}=c);

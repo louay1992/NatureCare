@@ -884,6 +884,12 @@
     html[data-nc-style] #main[data-route=catalogue] .table-scroll > .catalogue-table > * > tr > :is(th,td):not(.select-cell) { padding-inline: 5px; }
     html[data-nc-style] #main .catalogue-table .avail-cell { min-width: 0; }
   }
+  /* Large prices and long badges need more: only the names give it, by a second line. The other cells already stack
+     their two values; laid out as stacks they ask for no more room than that. A narrower table scrolls either way. */
+  @container catalogue (min-width:1100px) and (max-width:1240px) {
+    html[data-nc-style] #main .catalogue-table .wt-identity .cell-pair > .record-link { inline-size: auto; }
+    html[data-nc-style] #main .catalogue-table td:not(.wt-identity) > .cell-pair { flex-direction: column; align-items: flex-start; }
+  }
   @container catalogue (min-width:1650px) {
     html[data-nc-style] #main .catalogue-table td:not(.wt-identity,[data-wt-col="3"]) > .cell-pair { flex-wrap: nowrap; }
     html[data-nc-style] #main .catalogue-table .wt-identity .cell-pair > .record-link { max-inline-size: 22rem; }
