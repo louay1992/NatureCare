@@ -1580,11 +1580,11 @@ export function phonePreview(form,d,mode,pendingUrl,tiers){
  return `<div class="phone-screen"><div class="phone-bar"><span>NatureCare</span><small>${mode==='detail'?'تفاصيل المنتج':'المنتجات'}</small></div>${mode==='detail'?detail:card+cardOf('').replace('phone-card','phone-card ghost')}</div>`;
 }
 const ACTION={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'},KIND={products:'المنتج',product_media:'وسيط',product_collection_items:'مجموعة',product_relations:'منتج مرتبط'};
-const FIELDS={name:'الاسم',price:'السعر',price_usd:'السعر بالدولار',cost:'التكلفة',cost_usd:'التكلفة بالدولار',category_id:'الصنف',description:'الوصف',summary:'الملخص',usage:'طريقة الاستخدام',ingredients:'المكونات',
+export const PRODUCT_FIELDS={name:'الاسم',price:'السعر',price_usd:'السعر بالدولار',cost:'التكلفة',cost_usd:'التكلفة بالدولار',category_id:'الصنف',description:'الوصف',summary:'الملخص',usage:'طريقة الاستخدام',ingredients:'المكونات',
  warnings:'التنبيهات',tags:'الوسوم',app_published:'النشر',archived_at:'الأرشفة',active:'البيع',max_order_qty:'حد الطلب',marketer_profit_cap:'سقف الإضافة',sales_unit:'الوحدة',barcode:'الباركود',manual_prices:'التسعير الآلي',marketer_points:'نقاط المسوّقة',supervisor_points:'نقاط المشرفة'};
 export function historyView(rows){
  if(!rows?.length)return '<p class="muted">لا توجد تغييرات مسجلة.</p>';
- return `<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>الوقت</th><th>بواسطة</th><th>التغيير</th></tr></thead><tbody>${rows.map(r=>`<tr><td><small>${date(r.at)}</small></td><td>${E(r.actor||'—')}</td><td>${E((ACTION[r.action]||r.action)+' '+(KIND[r.kind]||r.kind))}${r.collection?' · '+E(r.collection):''}${r.fields?.length?`<small>${E(r.fields.map(f=>FIELDS[f]||f).join('، '))}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+ return `<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>الوقت</th><th>بواسطة</th><th>التغيير</th></tr></thead><tbody>${rows.map(r=>`<tr><td><small>${date(r.at)}</small></td><td>${E(r.actor||'—')}</td><td>${E((ACTION[r.action]||r.action)+' '+(KIND[r.kind]||r.kind))}${r.collection?' · '+E(r.collection):''}${r.fields?.length?`<small>${E(r.fields.map(f=>PRODUCT_FIELDS[f]||f).join('، '))}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 // ---- Product options and the box link: the studio's «الخيارات والعلب» tab ----

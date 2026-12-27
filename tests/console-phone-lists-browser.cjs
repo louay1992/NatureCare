@@ -219,7 +219,7 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
   for(const fact of ['فريق الشام','#1','SHAM200','20 / 100','سلمى'])assert.ok(text.includes(fact),'a team says '+fact+': '+text);}},
  activity:{answers:PEOPLE,record:'[data-audit-row]',count:50,filters:'audit-filters',fields:4,async more(page){
   const text=await page.locator('[data-audit-row]').first().innerText();
-  for(const fact of ['فريق الشام','تعديل','admin@example.test','price، name'])assert.ok(text.includes(fact),'a change says '+fact+': '+text);}},
+  for(const fact of ['فريق الشام','تعديل','admin@example.test','الحقول المتغيرة: السعر، الاسم'])assert.ok(text.includes(fact),'a change says '+fact+': '+text);}},
  // A payment waits here with its three answers beside it, so with a name of two lines it is a little taller.
  rewards:{answers:PEOPLE,open:reread,tallest:180,record:'[data-earn-row]',count:16},
  leadership:{answers:LEADERS,record:'.ld-list [data-ld="open"]',count:20,async more(page,settle){

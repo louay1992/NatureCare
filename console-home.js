@@ -13,6 +13,7 @@ import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
+import {PRODUCT_FIELDS} from './console-catalogue.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 // Three names say which ones; the rest are counted, and the row opens the whole list (finding 48). One name more than
@@ -227,6 +228,19 @@ export function homePage(s){
 export const AUDIT_KINDS={delivery_provinces:'المحافظات',delivery_areas:'المناطق',product_categories:'الأصناف',product_media:'وسائط منتج',products:'المنتجات',commerce_settings:'إعدادات التجارة',
  sales_teams:'الفرق',team_product_margins:'نسب المشرفة',marketer_memberships:'العضويات',product_collections:'المجموعات التسويقية',product_collection_items:'منتجات المجموعات',product_relations:'المنتجات المرتبطة',
  order_marketer:'تغيير مسوّقة طلب',order_captain:'إعادة إسناد طلب',user_captain:'كابتن توصيل',user_marketer:'مسوّقة',user_supervisor:'مشرفة',user_manager:'مديرة مبيعات',user_deputy:'نائبة'};
+// The log names a change by the column it touched; the reader sees what the field is called in the console. A column that
+// has no name here yet shows as it is.
+const AUDIT_FIELDS={name:'الاسم',title:'العنوان',description:'الوصف',active:'التفعيل',published:'النشر',status:'الحالة',position:'الترتيب',kind:'النوع',phone:'الموبايل',reason:'السبب',
+ starts_at:'البداية',ends_at:'النهاية',image_url:'الصورة',cover_url:'الغلاف',url:'الملف',thumb_url:'الصورة المصغّرة',alt:'وصف الصورة',gallery_cover:'غلاف المعرض',role:'الدور',frames:'صور الدوران',
+ captain_id:'الكابتن',membership_id:'المسوّقة',team_id:'الفريق',origin_team_id:'فريق الطلب',product_id:'المنتج',collection_id:'المجموعة',category_id:'الصنف',province_id:'المحافظة',cancelled_by:'من ألغى الطلب',
+ delivery_fee:'أجرة التوصيل',officer_fee:'أجر مسؤول الشحن',fulfillment_mode:'طريقة التوصيل',shipping_company_id:'شركة الشحن',collection_tiers:'شرائح التحصيل',
+ supervisor_min:'الحد الأدنى لنسبة المشرفة',supervisor_max:'الحد الأعلى لنسبة المشرفة',supervisor_price_presets:'نسب المشرفة الجاهزة',manager_rate:'نسبة مديرة المبيعات',deputy_rate:'نسبة النائبة',
+ team_capacity:'سعة الفريق',team_capacity_warn:'التنبيه قبل اكتمال الفريق',withdrawal_min:'أقل مبلغ للقبض',withdrawal_fee:'رسم القبض',withdrawal_note:'ملاحظة القبض',withdrawals_enabled:'القبض',
+ delivery_payment_methods:'طرق الدفع عند التوصيل',shipping_payment_methods:'طرق الدفع للشحن',shamcash_enabled:'شام كاش',door_delivery_enabled:'التوصيل لباب المنزل',door_delivery_fee:'أجرة باب المنزل',
+ personal_orders_enabled:'الطلبات الشخصية',personal_offers:'عروض الطلب الشخصي',stock_lead_days:'مدة التوريد',stock_transit_hours:'مدة النقل',customer_rise_warn:'التنبيه لارتفاع السعر',
+ default_margin:'نسبة المشرفة',margin:'نسبة المشرفة',pin_blocked:'منع التثبيت',join_code:'كود الانضمام',manager_id:'مديرة المبيعات',supervisor_auth_id:'المشرفة',deputy_id:'النائبة',dual_leadership:'القيادة المزدوجة',
+ avatar_path:'الصورة الشخصية',decided_at:'وقت القرار',decided_by:'صاحب القرار',requested_at:'وقت الطلب'};
+export const auditFields=(kind,fields)=>(fields||[]).map(f=>kind==='products'&&PRODUCT_FIELDS[f]||AUDIT_FIELDS[f]||PRODUCT_FIELDS[f]||f).join('، ');
 const VERBS={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'};
 export const blankAudit=()=>({filters:{search:'',kind:'',action:'',from:'',to:''},offset:0,result:null,loading:false,error:''});
 export function auditPage(s){
@@ -245,7 +259,7 @@ export function auditPage(s){
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
   body=`${a.error?readError(a.error,'audit-retry'):''}${onPhone()?phoneCards(res.rows.map(r=>phoneCard({attrs:`data-audit-row="${E(r.id)}"`,title:r.name||'—',tag:`<small>${dateTime(r.at)}</small>`,
-    lines:[{html:`${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)} · ${E(r.actor||'—')}`},r.fields?.length&&{short:'الحقول المتغيرة: '+r.fields.join('، ')}]})),'سجل العمليات'):`<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>`}
+    lines:[{html:`${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)} · ${E(r.actor||'—')}`},r.fields?.length&&{short:'الحقول المتغيرة: '+auditFields(r.kind,r.fields)}]})),'سجل العمليات'):`<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E(auditFields(r.kind,r.fields)||'—')}</small></td></tr>`).join('')}</tbody></table></div>`}
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
  }
  return `<section class="panel orders-panel">${listHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وما الحقول التي تغيرت. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
