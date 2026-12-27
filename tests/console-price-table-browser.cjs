@@ -280,7 +280,13 @@ part(1,'on a phone each product is a card with its own fields, and nothing leave
  assert.deepEqual(await page.evaluate(()=>{const s=document.querySelector('#sheet').getBoundingClientRect(),b=document.querySelector('.prices-body');return [s.left,s.width===innerWidth,Math.abs(s.height-innerHeight)<2,b.scrollWidth<=b.clientWidth];}),[0,true,true,true]);
  await cell(page,'كريم الورد').tap();await page.keyboard.type('3000');await page.keyboard.press('Enter');assert.equal(await at(page),'price 1');
  await review(page).tap();await save(page).waitFor();await page.goBack();await review(page).waitFor();assert.equal(await page.evaluate(()=>document.activeElement.matches('input')),false);
- await review(page).click();await save(page).click();await said(page,'حُفظت أسعار منتج واحد: كريم الورد الدمشقي.').waitFor();
+ // The longest price on the narrowest phone meets nothing beside it, in the card and in the review.
+ await page.setViewportSize({width:320,height:640});await cell(page,'زيت الأرغان').tap();await page.keyboard.type('9999999999.75');
+ const span=e=>{const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect();};await page.evaluate('window.span='+span);
+ assert.equal(await line(page,'زيت الأرغان').evaluate(l=>span(l.querySelector('[data-gain]')).left>=l.getBoundingClientRect().left),true);
+ await review(page).click();await save(page).waitFor();
+ assert.equal(await page.locator('.prices-diffs dd',{hasText:'9,999,999,999.75'}).evaluate(d=>{const [a,b]=[...d.children].map(span);return a.bottom<=b.top+1||b.right<=a.left;}),true);
+ await save(page).click();await said(page,'حُفظت أسعار منتجين: كريم الورد الدمشقي، زيت الأرغان المغربي.').waitFor();
 });
 
 part(1,'the next product of the list opens in the same tab, asks about what was typed, and is the one returned to',async t=>{

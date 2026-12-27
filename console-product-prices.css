@@ -136,12 +136,16 @@ html[data-nc-style] #sheet .prices-foot .prices-ways > .button { min-inline-size
   /* The place under the price alone is kept: the other fields change seldom, and a card stays short. */
   .prices-cell:not([data-cell^=price]) .prices-note { min-block-size: 0; }
   .prices-cell input { min-block-size: 48px; font-size: 16px; }
+  #sheet .prices-gain > [data-gain] > * { min-inline-size: 0; white-space: normal; }
   .prices-reset { inline-size: 44px; block-size: 44px; }
   .prices-auto label { min-block-size: 44px; font-size: 14px; }
   .prices-auto label span::after { content: " من سعر الدولار"; }
   .prices-diffs > li { grid-template-columns: minmax(0, 1fr); }
   .prices-diffs dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .prices-diffs dd { grid-template-columns: minmax(0, 1fr) auto; }
+  /* A long price goes under the present one; it never meets the percentage. */
+  .prices-diffs dd, .prices-diffs dd > .prices-turn { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .prices-diffs dd { justify-content: space-between; }
+  .prices-diffs dd > .prices-turn > :first-child { min-inline-size: 88px; }
   .prices-fix > .button { inline-size: 100%; min-block-size: 48px; justify-content: center; }
   .prices-foot .form-error { padding: 8px 16px 0; }
   html[data-nc-style] #sheet .prices-foot > .sheet-footer { padding: 8px 16px calc(10px + var(--safe-b)); }
