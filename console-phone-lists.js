@@ -56,5 +56,5 @@ export const phoneCards=(cards,label='')=>`<div class="record-cards pl-cards"${l
 
 // Filters in a form close with their answer: the sheet goes down before the section draws the results.
 export function watchPhoneSheets(){
- document.addEventListener('submit',e=>{const d=e.target.closest?.('details.pl-sheet[open]');if(!d)return;d.open=false;d.querySelector('summary').focus({preventScroll:true});},true);
+ document.addEventListener('submit',e=>{const d=e.target.closest?.('details.pl-sheet[open]')||e.target.querySelector?.('details.pl-sheet[open]');if(!d)return;d.open=false;d.querySelector('summary').focus({preventScroll:true});},true);
 }

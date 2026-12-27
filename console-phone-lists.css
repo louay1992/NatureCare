@@ -164,6 +164,34 @@
  html[data-nc-style] #main .ca-report .ca-export-bar{padding:10px 14px}
  html[data-nc-style] #main .pl-card.ca-person{width:100%;text-align:start}
 
+ /* The incentive plan in one line above the captains, each with its box beside the name. */
+ html[data-nc-style] #main .incs-plan:has(.incs-plan-fold){display:flex;align-items:flex-start;gap:8px;padding:6px 10px;margin-bottom:10px}
+ .incs-plan-fold{flex:1;min-width:0}
+ .incs-plan-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;cursor:pointer;list-style:none}
+ .incs-plan-fold>summary::-webkit-details-marker{display:none}
+ .incs-plan-fold>summary>span{display:flex;flex-direction:column;min-width:0}
+ .incs-plan-fold>summary small{color:var(--nc-muted);font-size:12px}
+ .incs-plan-fold[open]>summary>.icon{transform:rotate(180deg)}
+ html[data-nc-style] #main .incs-plan-fold>.padded{padding:8px 0}
+ html[data-nc-style] #main .pl-card.incs-card{gap:2px}
+ html[data-nc-style] #main .pl-card .incs-card-pick{position:relative;min-width:44px;min-height:44px;margin:-10px -12px -10px 0;justify-content:center;gap:0}
+ html[data-nc-style] #main .pl-tools>.incs-filters{overflow-x:auto}
+ /* Profitability: the period, the search and the filters, then the figures. */
+ .profit-filter-panel.is-phone .profit-context{padding:10px 14px 6px;gap:8px;border:0}
+ .profit-filter-panel.is-phone .profit-context>.button-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ html[data-nc-style] #main .profit-filter-panel.is-phone .button-row .button{flex:0 0 auto;min-height:44px}
+ html[data-nc-style] #main .profit-filter-panel.is-phone .popover-panel .profit-fields{grid-column:1/-1;padding:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+ html[data-nc-style] #main .profit-filter-panel.is-phone .popover-foot{flex-wrap:wrap}
+ html[data-nc-style] #main .profit-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ html[data-nc-style] #main .profit-tabs>.button{flex:0 0 auto;min-height:44px}
+ :is(.profit-tabs,.profit-context>.button-row)::-webkit-scrollbar{display:none}
+ html[data-nc-style] #main .profit-workspace{gap:8px}
+ html[data-nc-style] #main :is(.profit-tabs,.profit-filter-panel.is-phone){margin:0}
+ .profit-filter-panel.is-phone .pl-tools{padding-block:4px 10px}
+ .profit-products .profit-note{margin:4px 14px}
+ html[data-nc-style] #main .incs-card .incs-cycle{flex-direction:row;align-items:center;gap:6px;padding:0;margin:0}
+ .incs-card .incs-cycle.none .icon{display:none}
+
  /* Telecom: the account on one row, its balance as a line that unfolds, the figures and the tabs as rows that slide. */
  html[data-nc-style] #main .tc-head.is-phone{flex-wrap:nowrap;gap:8px;padding:0 0 8px}
  html[data-nc-style] #main .tc-head.is-phone label{flex:1;font-size:0;gap:0}
