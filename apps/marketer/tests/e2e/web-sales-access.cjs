@@ -236,6 +236,7 @@ async function journey(browser, kind, existing = false) {
         console.log("PASS verified system questions, separate consent and model isolation",kind);
         return;
       }
+      await id("customer-pricing").click();
       await id("customer-help").click();
       await id("pricing-desk").waitFor();
       const snap=async name=>{if(pricingOnly){await page.waitForTimeout(420);await shot(name)}};
@@ -250,6 +251,7 @@ async function journey(browser, kind, existing = false) {
       await id("pin-done").waitFor();
       assert.equal(profits.sku2,0,"keeping the pin leaves its zero profit intact");
       await id("pin-done").click();
+      await id("customer-pricing").click();
       await id("customer-undo").waitFor();
       assert.equal(desk.writes.length,1);
       await snap("applied");

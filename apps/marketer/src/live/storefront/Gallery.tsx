@@ -3,7 +3,7 @@ import { catalogueOrigin } from "../config";
 import { allowed, originalPhoto, previewPhoto } from "../imageCache/engine";
 import { canPrefetch } from "../imageCache/runtime";
 import React, { useEffect, useRef, useState } from "react";
-import { dragSurface, SkeletonBlock, ToastLayer } from "@naturecare/ui";
+import { dragSurface, SkeletonBlock, ToastLayer, NatureCareUIProvider, useUITheme } from "@naturecare/ui";
 import { NightDim } from "../../design/NightDim";
 import { useEvent } from "expo";
 import { Image } from "expo-image";
@@ -19,7 +19,9 @@ import Svg, { Circle } from "react-native-svg";
 import { Button, Txt } from "../../design/kit";
 import { landTiming } from "@naturecare/ui/src/landTiming";
 import { DeckDots, SwipeDeck } from "@naturecare/ui/src/SwipeDeck";
-import { useSound } from "../../sound/SoundProvider";
+import { useSound, useSoundEnabled } from "../../sound/SoundProvider";
+import { useCollection } from "../collection/CollectionContext";
+import { useCollectionPalette } from "../collection/collectionPalette";
 import { DownloadButton } from "@naturecare/ui/src/DownloadButton";
 import { useKitHaptics } from "../../design/Feedback";
 import { deckStep, releaseSpeed } from "@naturecare/ui/src/deck";
@@ -542,9 +544,22 @@ function DeckFace({ item, cover, label, active }: { active: boolean; item: Media
 function SaveButton({ saves, media, index, dark }: { saves: ReturnType<typeof useMediaSaves>; media: Media[]; index: number; dark?: boolean }) {
   const haptic = useKitHaptics();
   const state = saves.stateOf(index);
+  const c = useCollectionPalette();
+  const theme = useUITheme();
+  const reduced = useReducedMotionSetting();
+  const download = <DownloadButton phase={state.phase} progress={state.progress} what={savedWhat(savedKind(media[index]))} tone={dark ? "dark" : "light"}
+      onPress={() => void saves.save(index)} onHaptic={haptic} testID={dark ? "viewer-download" : "deck-download"} />;
+  if (dark) return download;
+  const label = state.phase === "ready" ? "احفظي" : state.phase === "failed" ? "إعادة" : state.phase === "done" ? "تمّ" : "تنزيل";
   return (
-    <DownloadButton phase={state.phase} progress={state.progress} what={savedWhat(savedKind(media[index]))} tone={dark ? "dark" : "light"}
-      onPress={() => void saves.save(index)} onHaptic={haptic} testID={dark ? "viewer-download" : "deck-download"} />
+    <NatureCareUIProvider theme={{ ...theme, surface: c.brand, ink: c.onBrand, brand: c.onBrand, brandFill: c.brand }} reduceMotion={reduced}>
+      <View style={{ alignItems: "center", gap: 3 }}>
+        {download}
+        {state.phase !== "downloading" && <View pointerEvents="none" style={{ backgroundColor: c.surface, paddingHorizontal: 7, borderRadius: 10 }}>
+          <Txt kind="caption" style={{ fontFamily: font.bold, color: c.brand, lineHeight: 18 }}>{label}</Txt>
+        </View>}
+      </View>
+    </NatureCareUIProvider>
   );
 }
 
@@ -560,24 +575,60 @@ export function Gallery(props: GalleryProps) {
   return <ProductGallery key={props.product.id} {...props} />;
 }
 
+function useGalleryMedia(product: Product) {
+  return React.useMemo(() => productMedia(product).map((m) => {
+    if (m.kind !== "image" || !allowed(catalogueOrigin, m.url)) return m;
+    const url = originalPhoto(catalogueOrigin, m.url);
+    const thumb = product.media.find((entry) => entry.kind === "image" && entry.url === m.url)?.thumb;
+    return { ...m, url, preview: previewPhoto(catalogueOrigin, url, thumb ?? undefined) };
+  }), [product]);
+}
+
+/** An image in the quick sheet leads straight to the same full-resolution
+ * viewer. It keeps both the quantity and the unsaved price in the sheet. */
+export function QuickZoom({ product, children }: { product: Product; children: React.ReactNode }) {
+  const collection = useCollection();
+  const reduced = useReducedMotionSetting();
+  const sound = useSound();
+  const media = useGalleryMedia(product);
+  const saves = useMediaSaves(product.name, media);
+  const [viewer, setViewer] = useState<{ index: number; from: Rect | null } | null>(null);
+  const anchor = useRef<React.ComponentRef<typeof View>>(null);
+  const index = Math.min(collection?.frame(product.id) ?? 0, media.length - 1);
+  const select = (i: number) => collection?.selectFrame(product.id, i);
+  const zoom = () => anchor.current?.measureInWindow((x,y,width,height) =>
+    setViewer({ index, from: width > 0 && height > 0 ? { x, y, width, height } : null }));
+  if (!media.length) return children;
+  return <View ref={anchor} collapsable={false}>
+    <Pressable testID="quick-zoom" accessibilityRole="button" accessibilityLabel="تكبير الصورة" onPress={zoom}
+      style={({pressed})=>({opacity:pressed?0.76:1})}>{children}</Pressable>
+    {viewer && <MediaViewer sound={sound} media={media} onSelected={select} start={viewer.index} from={viewer.from}
+      cover={coverOf(product)} title={product.name} reduced={reduced} saves={saves} onClosed={(i)=>{select(i);setViewer(null)}} />}
+  </View>;
+}
+
 function ProductGallery({ product, height, originRef }: GalleryProps) {
-  const color = usePalette();
+  const color = useCollectionPalette();
   const styles = useStyles();
   const reduced = useReducedMotionSetting();
-  const [selected, setSelected] = useState(0);
-  const sound = useSound();
+  const collection = useCollection();
+  const [selected, select] = useState(() => collection?.frame(product.id) ?? 0);
+  const [muted, mute] = useState(false);
+  const enabled = useSoundEnabled();
+  const playSound = useSound();
+  const sound: typeof playSound = muted ? () => {} : playSound;
+  const setSelected = (at: number) => {
+    select(at);
+    collection?.selectFrame(product.id, at);
+  };
   // Her own turn of the pictures (a button or a dot) ticks like a drag does: never an automatic move (there is none here).
   const pick = (at: number) => { if (at !== index) sound("swipe_photo", { index: at }); setSelected(at); };
   const viewport = useWindowDimensions();
   const textScale = useTextScale();
   const [viewer, setViewer] = useState<{ index: number; from: Rect | null } | null>(null);
   const stage = useRef<React.ComponentRef<typeof View>>(null);
-  const media = React.useMemo(() => productMedia(product).map((m) => {
-    if (m.kind !== "image" || !allowed(catalogueOrigin, m.url)) return m;
-    const url = originalPhoto(catalogueOrigin, m.url);
-    const thumb = product.media.find((entry) => entry.kind === "image" && entry.url === m.url)?.thumb;
-    return { ...m, url, preview: previewPhoto(catalogueOrigin, url, thumb ?? undefined) };
-  }), [product]);
+  const media = useGalleryMedia(product);
+  const theme = useUITheme();
   const index = Math.min(selected, Math.max(0, media.length - 1));
   const cover = coverOf(product);
   const kinds = mediaKinds(media);
@@ -603,6 +654,10 @@ function ProductGallery({ product, height, originRef }: GalleryProps) {
       </View>
     );
   }
+  // Small photo sets use one thumbnail per picture. Only use derivatives
+  // here: don't preload another original while viewing the first.
+  const thumbs = media.length > 1 && media.length <= Math.floor((viewport.width-130)/55)
+    && media.every(m => m.kind === "image" && m.preview && m.preview !== m.url);
   const FrontIcon = KEY_ICON[media[index].kind];
   return (
     <View style={styles.gallery} testID="product-gallery">
@@ -610,8 +665,10 @@ function ProductGallery({ product, height, originRef }: GalleryProps) {
         stage.current = node;
         if (typeof originRef === "function") originRef(node);
         else if (originRef) (originRef as React.RefObject<React.ComponentRef<typeof View> | null>).current = node;
-      }} collapsable={false}>
-        <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height} reduced={reduced} nudge={nudge}
+      }} collapsable={false} style={{height, overflow: "hidden", borderRadius: 18}}>
+        <NatureCareUIProvider theme={{...theme, surfaceAlt: color.surface, line: color.line, radius: {...theme.radius, xl: 18}}} reduceMotion={reduced}>
+        <View style={{marginHorizontal:-10}}>
+        <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height + 14} reduced={reduced} nudge={nudge}
           onStep={(at) => sound("swipe_photo", { index: at })} onEdge={() => sound("swipe_edge")}
           renderItem={(at, active) => <DeckFace active={active && (!viewer || viewer.index === at)} item={media[at]} cover={cover} label={product.name} />}
           onOpen={open} labelOf={counter} hint="اضغطي مرتين لفتح المعاينة، واسحبي للتنقل بين الصور"
@@ -619,13 +676,16 @@ function ProductGallery({ product, height, originRef }: GalleryProps) {
             <View style={styles.stageTools} pointerEvents="box-none">
               <View style={styles.counter} accessible={false}><FrontIcon size={14} color={color.brand} /><Txt kind="caption" tone="brand" testID="deck-counter">{index + 1} من {media.length}</Txt></View>
               <View style={styles.toolPair} pointerEvents="box-none">
+                {enabled && media.length>1 && <IconButton icon={muted ? VolumeX : Volume2} label={muted?"تشغيل صوت التقليب":"كتم صوت التقليب"} onPress={()=>mute(!muted)} />}
                 <SaveButton saves={saves} media={media} index={index} />
-                <IconButton icon={Maximize} label="فتح المعاينة بملء الشاشة" onPress={() => open(index)} />
               </View>
+            </View>
+            <View style={{position:"absolute",right:9,bottom:media.length>1&&!thumbs?58:10}}>
+              <IconButton icon={Maximize} label="فتح المعاينة بملء الشاشة" onPress={() => open(index)} />
             </View>
             {/* The way through the pictures sits on the card itself (no row of its own under it), so on a short phone the
                 name and the price card still reach the first screen. */}
-            {media.length > 1 && (
+            {media.length > 1 && !thumbs && (
               <View style={styles.deckNav} pointerEvents="box-none">
                 <IconButton icon={ChevronRight} label="الصورة السابقة" disabled={index === 0} onPress={() => pick(deckStep(index, -1, media.length))} />
                 <View style={styles.dotsPill}>
@@ -635,7 +695,20 @@ function ProductGallery({ product, height, originRef }: GalleryProps) {
               </View>
             )}
           </>} />
+        </View>
+        </NatureCareUIProvider>
       </View>
+      {thumbs && <View style={[rtlRow,{justifyContent:"space-between"}]} testID="gallery-thumbnails">
+        <IconButton icon={ChevronRight} label="الصورة السابقة" disabled={index === 0} onPress={() => pick(deckStep(index,-1,media.length))} />
+        <View style={[rtlRow,{gap:5}]}>
+          {media.map((entry,at)=>entry.kind==="image" && <Pressable key={at} testID={"gallery-thumb-"+at} accessibilityRole="button"
+            accessibilityState={{selected:at===index}} accessibilityLabel={counter(at)} onPress={()=>pick(at)}
+            style={({pressed})=>({width:49,height:49,borderRadius:14,overflow:"hidden",borderWidth:at===index?2:1,borderColor:at===index?color.brand:color.line,opacity:pressed?.7:1})}>
+            <CatalogueImage source={entry.preview} contentFit="contain" cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
+          </Pressable>)}
+        </View>
+        <IconButton icon={ChevronLeft} label="الصورة التالية" disabled={index===media.length-1} onPress={()=>pick(deckStep(index,1,media.length))} />
+      </View>}
       {/* Direct keys for the media she has beyond pictures: each opens the viewer on its media. */}
       {kinds.some((k) => k !== "image") && (
         <View style={styles.keys}>
@@ -652,7 +725,7 @@ function ProductGallery({ product, height, originRef }: GalleryProps) {
         </View>
       )}
       {viewer && (
-        <MediaViewer media={media} onSelected={setSelected} start={viewer.index} from={viewer.from} cover={cover} title={product.name} reduced={reduced} saves={saves}
+        <MediaViewer sound={sound} media={media} onSelected={setSelected} start={viewer.index} from={viewer.from} cover={cover} title={product.name} reduced={reduced} saves={saves}
           onClosed={(at) => { setSelected(at); setViewer(null); }} />
       )}
     </View>
@@ -669,7 +742,8 @@ function ProductGallery({ product, height, originRef }: GalleryProps) {
  *  card; a shorter drag springs back. A sideways drag on a picture follows the finger and turns to the next media (right
  *  in Arabic) past 30% of the width or on a flick; the buttons and the tabs turn the same way. The panorama sphere keeps
  *  its own drags. Reduced motion: the turn fades (160 ms) instead of sliding. */
-function MediaViewer({ media, start, from, cover, title, reduced, saves, onSelected, onClosed }: {
+function MediaViewer({ sound, media, start, from, cover, title, reduced, saves, onSelected, onClosed }: {
+  sound: ReturnType<typeof useSound>;
   media: Media[]; start: number; from: Rect | null; cover?: string; title: string; reduced: boolean; saves: ReturnType<typeof useMediaSaves>;
   onSelected: (index: number) => void; onClosed: (index: number) => void;
 }) {
@@ -682,7 +756,6 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onSelec
   const place = useSharedValue<readonly [number, number]>([start, media.length]);
   const closing = useRef(false);
   const haptic = useKitHaptics();
-  const sound = useSound();
   // The media in view, for callbacks a gesture may hold from an earlier render.
   const current = useRef(start);
   useEffect(() => { current.current = index; place.set([index, media.length]); }, [index, media.length, place]);
@@ -810,7 +883,7 @@ function MediaViewer({ media, start, from, cover, title, reduced, saves, onSelec
 }
 
 const useStyles = themedStyles((color) => StyleSheet.create({
-  gallery: { gap: space.sm },
+  gallery: { gap: 3 },
   fill: { flex: 1 },
   empty: { backgroundColor: color.surfaceAlt, borderRadius: radius.xl, overflow: "hidden", alignItems: "center", justifyContent: "center", gap: space.sm },
   state: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", gap: space.sm },
@@ -819,8 +892,8 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   play: { width: 54, height: 54, borderRadius: 27, backgroundColor: color.heroFrom, alignItems: "center", justifyContent: "center", opacity: 0.92 },
   playLabel: { paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: color.scrim, borderRadius: radius.pill, overflow: "hidden" },
   counter: { ...rtlRow, gap: space.xs, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 6 },
-  toolPair: { ...rtlRow, gap: space.sm },
-  stageTools: { position: "absolute", left: space.sm, right: space.sm, top: space.sm, ...rtlRow, justifyContent: "space-between" },
+  toolPair: { ...rtlRow, gap: 6, alignItems: "flex-start" },
+  stageTools: { position: "absolute", left: space.sm, right: space.sm, top: space.sm, ...rtlRow, justifyContent: "space-between", alignItems:"flex-start" },
   deckNav: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, ...rtlRow, justifyContent: "space-between", alignItems: "center" },
   dotsPill: { flexShrink: 1, minWidth: 0, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
   keys: { ...rtlRow, gap: space.xs },

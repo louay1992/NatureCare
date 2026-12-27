@@ -1,3 +1,4 @@
+import { useCollectionPalette } from "../collection/collectionPalette";
 import React, { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { swipeSurface, useWebKeyboard } from "@naturecare/ui";
@@ -70,6 +71,11 @@ function catchMarker(cursor: SharedValue<number>) {
   });
 }
 
+function collectionOutline(w: number, h: number) {
+  const x = w / 2;
+  return `M 22 9 H ${x-32} Q ${x-23} 9 ${x-27} 18 C ${x-43} 63 ${x+43} 63 ${x+27} 18 Q ${x+23} 9 ${x+32} 9 H ${w-22} Q ${w} 9 ${w} 31 V ${h} H 0 V 31 Q 0 9 22 9 Z`;
+}
+
 function trayOutline(width: number, height: number) {
   const center = width / 2;
   const corner = 22;
@@ -102,8 +108,9 @@ function MarkerInk({ pill, center, children }: { pill: SharedValue<Pill>; center
   return <Animated.View pointerEvents="none" style={[styles.inkWindow, opening]}><Animated.View style={[styles.inkLayer, inside]}>{children}</Animated.View></Animated.View>;
 }
 
-function NavTab({ name, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress, onPressIn, cell }: {
+function NavTab({ name, gallery, Icon, label, active, disabled, attention, floating, play, wait, pill, center, onPress, onPressIn, cell }: {
   name: Tab;
+  gallery?: boolean;
   /** «متحرّك وتفاعلي»: changes only when this tab is chosen (useTabMotion); the icon plays then, once. */
   play: number;
   /** «متحرّك وتفاعلي»: when the marker reaches this tab, after the tap (its motion counts from there). */
@@ -124,7 +131,8 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
   const color = usePalette();
   const styles = useStyles();
   const fit = navLabelFit(navLabelSize(useTextScale()), cell ?? 0);
-  const size = fit.size;
+  const size = gallery ? Math.min(fit.size,12) : fit.size;
+  const accent = gallery ? color.heroAccent : color.heroFrom;
   const lift = useSharedValue(active ? 1 : 0);
   useEffect(() => { lift.set(timing(active ? 1 : 0, 240)); }, [active, lift]);
   const iconStyle = useAnimatedStyle(() => ({
@@ -148,15 +156,15 @@ function NavTab({ name, Icon, label, active, disabled, attention, floating, play
             <BrandIcon name="tab" tab={name} active={false} play={0} size={tabIconSize} color={color.heroMuted} strokeWidth={1.75} testID={`brand-icon-tab-${name}-rest`}
               classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={false} size={tabIconSize} color={color.heroMuted} strokeWidth={1.75} /> }} />
             <MarkerInk pill={pill} center={center}>
-              <BrandIcon name="tab" tab={name} active={active} play={play} wait={wait} size={tabIconSize} color={color.heroFrom} strokeWidth={active ? 2.25 : 1.75}
-                classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={tabIconSize} color={color.heroFrom} strokeWidth={active ? 2.25 : 1.75} /> }} />
+              <BrandIcon name="tab" tab={name} active={active} play={play} wait={wait} size={tabIconSize} color={accent} strokeWidth={active ? 2.25 : 1.75}
+                classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={tabIconSize} color={accent} strokeWidth={active ? 2.25 : 1.75} /> }} />
             </MarkerInk>
-          </> : <BrandIcon name="tab" tab={name} active={active} play={play} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75}
-            classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? color.heroFrom : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} /> }} />}
+          </> : <BrandIcon name="tab" tab={name} active={active} play={play} size={21} color={active ? accent : color.heroMuted} strokeWidth={active ? 2.25 : 1.75}
+            classic={{ draw: () => <MotionIcon icon={Icon} pressed={pressed} selected={active} size={21} color={active ? accent : color.heroMuted} strokeWidth={active ? 2.25 : 1.75} /> }} />}
           {attention && <View style={styles.dot} />}
         </Animated.View>
         {/* Only the selected tab named (the narrowest pages): its name may use its neighbours' empty room. */}
-        {(active || fit.inactive) && <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { fontSize: size, lineHeight: Math.round(size * 1.5) }, active && styles.activeLabel,
+        {(active || fit.inactive) && <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { fontSize: size, lineHeight: Math.round(size * 1.5) }, active && styles.activeLabel, gallery && active && {color:accent},
           !fit.inactive && cell ? { width: Math.round(cell * 1.8), maxWidth: Math.round(cell * 1.8), alignSelf: "center" } : null]}>{label}</Txt>}
       </>}
     </Pressable>
@@ -174,7 +182,9 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   homeTap?: () => void;
   newOrder: () => void;
 }) {
-  const color = usePalette();
+  const palette = usePalette(), collection = useCollectionPalette();
+  const gallery = selected === "products" && mode === "original";
+  const color = gallery ? collection : palette;
   const inkOnAccent = accentInk(useThemeName());
   const feedback = useFeedback();
   const sound = useSound();
@@ -295,7 +305,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const keyboard = useWebKeyboard();
   const stepAside = useStepAside(keyboard.open);
   return (
-    <Animated.View style={[styles.container, stepAside.motion, stepAside.collapsed && hiddenBar]} pointerEvents={stepAside.away ? "none" : "auto"}>
+    <Animated.View style={[styles.container, gallery && {paddingHorizontal:0,paddingBottom:0}, stepAside.motion, stepAside.collapsed && hiddenBar]} pointerEvents={stepAside.away ? "none" : "auto"}>
       <View ref={dock} testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock, swipeSurface]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
         const { width, height } = nativeEvent.layout;
         setLayout((value) => value.width === width && value.height === height ? value : { width, height });
@@ -306,21 +316,21 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
           <>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               {mode !== "compact" && <Svg width={layout.width} height={layout.height}>
-                {mode === "curve" ? <AnimatedPath testID="bottom-navigation-outline" animatedProps={outline} fill={color.heroFrom} /> : <Path d={trayOutline(layout.width, layout.height)} fill={color.heroFrom} />}
+                {mode === "curve" ? <AnimatedPath testID="bottom-navigation-outline" animatedProps={outline} fill={color.heroFrom} /> : <Path d={gallery ? collectionOutline(layout.width, layout.height) : trayOutline(layout.width, layout.height)} fill={color.heroFrom} />}
               </Svg> }
             </View>
-            <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.marker, mode === "curve" && styles.circleMarker, mode === "compact" && styles.shortMarker, marker]}>
+            <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.marker, gallery && {backgroundColor:"rgba(255,255,255,0.10)",top:21}, mode === "curve" && styles.circleMarker, mode === "compact" && styles.shortMarker, marker]}>
               {mode === "curve" && <><BrandIcon name="tab" tab={markerTab} active play={tabPlay(tabMotion, markerTab)} fresh size={23} strokeWidth={2.25} color={color.heroFrom}
                 classic={{ draw: () => <ActiveIcon size={23} strokeWidth={2.25} color={color.heroFrom} /> }} />
                 {selected === "orders" && attention && <View style={styles.dot} />}</>}
             </Animated.View>
           </>
         )}
-        <View accessibilityRole="tablist" style={[styles.tabRow, mode === "compact" && styles.compactRow]}>
+        <View accessibilityRole="tablist" style={[styles.tabRow, gallery && {paddingBottom:2}, mode === "compact" && styles.compactRow]}>
           {tabs.map(({ key, Icon }, index) => (
             <Fragment key={key}>
               {index === 2 && <View style={styles.gap} />}
-              <NavTab name={key} play={tabPlay(tabMotion, key)} wait={key === selected ? travel.wait : 0} pill={animatedIcons && layout.width > 0 ? pill : null}
+              <NavTab gallery={gallery} name={key} play={tabPlay(tabMotion, key)} wait={key === selected ? travel.wait : 0} pill={!gallery && animatedIcons && layout.width > 0 ? pill : null}
                 center={navigationCenter(layout.width, index)} Icon={Icon} label={tabLabels[key]} active={key === selected} disabled={disabled}
                 floating={mode === "curve"} attention={key === "orders" && attention} onPress={() => { if (key === "home" && homeTap) { if (clickGuard.allows(key)) homeTap(); } else pressTab(key); }} onPressIn={() => clickGuard.pressIn(key)}
                   /* The browser (a 320 px page, a zoomed page) fits the labels to the cell; the phones keep theirs. */
@@ -337,12 +347,12 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
             onPressIn={() => { if (animatedIcons) orderPress.down(press); else press.set(timing(1, 100)); }}
             onPressOut={() => { if (animatedIcons) orderPress.up(press, rebound, turn); else press.set(timing(0, 210)); }}
             onPress={() => { feedback(); newOrder(); }}
-            style={[styles.action, mode === "compact" && styles.compactActionBody, orderDisabled && styles.pressed]}
+            style={[styles.action, gallery && {gap:0}, mode === "compact" && styles.compactActionBody, orderDisabled && styles.pressed]}
           >
-            <Animated.View style={[styles.actionCircle, mode === "compact" && styles.smallCircle, actionMotion]}>
+            <Animated.View style={[styles.actionCircle, gallery && {width:55,height:55,borderRadius:28,borderWidth:4,borderColor:color.ivory,backgroundColor:color.gold}, mode === "compact" && styles.smallCircle, actionMotion]}>
               {animatedIcons ? <OrderPlusGlyph size={28} color={inkOnAccent} turn={turn} /> : <Plus size={28} strokeWidth={2.35} color={inkOnAccent} />}
             </Animated.View>
-            <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.actionLabel, { fontSize: labelSize, lineHeight: Math.round(labelSize * 1.5) }, mode === "compact" && styles.compactActionLabel]}>طلب جديد</Txt>
+            <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.actionLabel, gallery && {color:color.heroAccent}, { fontSize: gallery ? 12 : labelSize, lineHeight: Math.round(labelSize * 1.5) }, mode === "compact" && styles.compactActionLabel]}>طلب جديد</Txt>
           </Pressable>
         </View>
       </View>

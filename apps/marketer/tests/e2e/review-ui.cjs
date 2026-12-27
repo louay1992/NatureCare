@@ -44,7 +44,7 @@ async function runUIReview({ page, shot, out }) {
   await button("كل المنتجات").click();
   const openQuick = async () => {
     await button("إضافة سريعة: كريم مرطّب").click();
-    await heading("إضافة سريعة").waitFor();
+    await heading("الكمية والربح").waitFor();
     await page.waitForTimeout(300);
   };
   await openQuick();
@@ -70,12 +70,12 @@ async function runUIReview({ page, shot, out }) {
 
   // A completed close must not fire later and dismiss a newly opened instance.
   await button("إغلاق").click();
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await heading("الكمية والربح").waitFor({ state: "hidden" });
   await openQuick();
   await page.waitForTimeout(350);
-  assert.equal(await heading("إضافة سريعة").isVisible(), true, "old completion cannot close the next sheet");
+  assert.equal(await heading("الكمية والربح").isVisible(), true, "old completion cannot close the next sheet");
   await button("إغلاق").evaluate((element) => { element.click(); element.click(); });
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await heading("الكمية والربح").waitFor({ state: "hidden" });
   mark("normal completion, rapid repeated close and reopen leave no late callback or blocker");
 
   // Drop animation frames to simulate a UI callback that cannot complete. Timers still run.
@@ -87,7 +87,7 @@ async function runUIReview({ page, shot, out }) {
   try {
     await button("إغلاق").evaluate((element) => element.click());
     await page.waitForTimeout(30);
-    const closing = page.getByRole("heading", { name: "إضافة سريعة", exact: true, includeHidden: true });
+    const closing = page.getByRole("heading", { name: "الكمية والربح", exact: true, includeHidden: true });
     if (await closing.count()) {
       const pointerEvents = await closing.evaluate((element) => getComputedStyle(element.closest('[aria-modal="true"]')).pointerEvents);
       assert.equal(pointerEvents, "none", "closing overlay ignores input while animation is suspended");
@@ -102,7 +102,7 @@ async function runUIReview({ page, shot, out }) {
   }
   await openQuick();
   await button("إغلاق").click();
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await heading("الكمية والربح").waitFor({ state: "hidden" });
   mark("missing animation frames still close within fallback and leave the next sheet operable");
 
   // Nested native modals must close only their own layer and release the parent controls.

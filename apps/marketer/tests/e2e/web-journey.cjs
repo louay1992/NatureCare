@@ -91,6 +91,8 @@ const catalogueSearchReview = process.env.REVIEW_CATALOGUE_SEARCH === "1" ? requ
 catalogueSearchReview?.install(catalog);
 const productsHomeReview = process.env.REVIEW_PRODUCTS_HOME === "1" ? require("./review-products-home.cjs").createProductsHomeFixture(catalog) : null;
 productsHomeReview?.install(catalog);
+const cardControls = productsHomeReview?.state === "cards" ? require("./review-card-controls.cjs") : null;
+cardControls?.install(catalog, savedProfit);
 // Time-limited discounts (offers phase 2, 7 December 2026): review-offers.cjs, on top of the products entry's fixture.
 const offersReview = process.env.REVIEW_OFFERS === "1" ? require("./review-offers.cjs").createOffersFixture(catalog, orders, savedProfit) : null;
 offersReview?.install(catalog);
@@ -773,6 +775,11 @@ const server = http.createServer((q, r) => {
     if (process.env.SEARCH_COUNT_ONLY !== "1") assert.deepEqual(errors, [], "the quick catalogue searches have no browser runtime errors");
     return;
   }
+  if (cardControls) {
+    await cardControls.run(page, shot);
+    assert.deepEqual(errors, [], "the gallery and quick-sale controls have no runtime errors");
+    return;
+  }
   if (productsHomeReview) {
     await require("./review-products-home.cjs").runProductsHomeReview({ page, shot, out, fixture: productsHomeReview });
     assert.deepEqual(errors, [], "the products entry review has no browser runtime errors");
@@ -1120,13 +1127,22 @@ const server = http.createServer((q, r) => {
   await page.getByRole("alert").filter({ hasText: "سلة المنتجات فارغة" }).waitFor();
   await openAllProducts(page);
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).waitFor();
-  await page.getByText(/سعر الزبون.*45,000.*50,000/).filter({ visible: true }).first().waitFor();
+  // An unpriced item shows its cost and asks her to set a price. The
+  // maximum permitted profit is not a published customer price.
+  const creamPrice = page.getByTestId("catalog-card-p1").filter({ visible: true }).getByTestId("personal-price");
+  await creamPrice.getByText("حدّدي السعر", { exact: true }).waitFor();
+  assert.match(await creamPrice.innerText(), /الشركة\s*45,000/);
+  assert.doesNotMatch(await creamPrice.innerText(), /50,000/);
   await page.waitForTimeout(700); await shot("03-products");
   await account.click();
   await page.getByRole("button", { name: "إخفاء المبالغ", exact: true }).click();
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
-  await page.getByText(/سعر الزبون.*45,000.*50,000/).filter({ visible: true }).first().waitFor();
-  assert.equal(await page.getByText(/قبل ربحك/).count(), 0, "hiding internal amounts does not change the customer's price format");
+  await creamPrice.getByText("المبالغ مخفيّة", { exact: true }).waitFor();
+  for (const price of await page.getByTestId("personal-price").filter({ visible: true }).all()) {
+    assert.equal((await price.innerText()).trim(), "المبالغ مخفيّة");
+    assert.doesNotMatch(await price.getAttribute("aria-label") ?? "", /[0-9٠-٩]/, "screen readers must not reveal hidden amounts");
+    assert.equal(await price.getByTestId("profit-share").count(), 0, "the profit bar also hides");
+  }
   await account.click();
   await page.getByRole("button", { name: "إظهار المبالغ", exact: true }).click();
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
@@ -1820,7 +1836,8 @@ const server = http.createServer((q, r) => {
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await openAllProducts(page);
   await page.getByRole("button", { name: "كريم مرطّب", exact: true }).filter({ visible: true }).click();
-  await page.getByRole("button", { name: "مشاركة المنتج", exact: true }).click();
+  await page.getByRole("button", { name: "مشاركة ومساعدة البيع", exact: true }).click();
+  await page.getByRole("button", { name: "بطاقة مشاركة المنتج", exact: true }).click();
   await page.getByRole("button", { name: "حفظ الصورة", exact: true }).waitFor();
   await shot("14-share-card");
   const savedCard = page.waitForEvent("download");

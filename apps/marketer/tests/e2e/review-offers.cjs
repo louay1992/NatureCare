@@ -318,7 +318,7 @@ async function runOffersReview({ page, shot, out, fixture }) {
   const homeAddCard = homeRail.getByTestId("shop-card-h5");
   await homeAddCard.scrollIntoViewIfNeeded();
   await homeAddCard.getByTestId("shop-add").click();
-  await heading("إضافة سريعة").waitFor();
+  await heading("الكمية والربح").waitFor();
   await visible(page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" })).fill("1000");
   // Clicking the add button can scroll a tall card's picture out of a landscape viewport. Measure after that scroll,
   // against the home ScrollView (not its horizontal rail), using landFromCard's half-picture visibility threshold.
@@ -337,7 +337,7 @@ async function runOffersReview({ page, shot, out, fixture }) {
   }
   await button("أضيفي إلى السلة").click();
   await page.getByTestId("profit-discard").click();
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await heading("الكمية والربح").waitFor({ state: "hidden" });
   if (!reduced && shownPart >= 0.5) {
     await testId("cart-flight").waitFor({ timeout: 2000 });
     mark("quick add flies from the visible home card even after the products cards were mounted");

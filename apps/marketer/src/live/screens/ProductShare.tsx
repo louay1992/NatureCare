@@ -39,14 +39,15 @@ const SETTLE_MS = 450;
 // A product photo from a host that refuses CORS cannot be drawn into the capture: the card shows the NatureCare mark in
 // its place, and says so. A slow photo host is not a refusal: she is told the photo is still loading, and may send the
 // card with the mark instead.
-export function ProductShare({ product, profit, remembered, close }: {
-  product: Product; profit: string; remembered?: number; close: () => void;
+export function ProductShare({ product, photo, profit, remembered, close, back }: {
+  product: Product; photo?: string; profit: string; remembered?: number; close: () => void; back: () => void;
 }) {
   const [value, setValue] = useState(profit);
   const [account, setAccount] = useState<Account>();
   const [imageAttempt, setImageAttempt] = useState(0);
   const [imageFailed, setImageFailed] = useState(false);
-  const [imageReady, setImageReady] = useState(!coverOf(product));
+  const cover = photo ?? coverOf(product);
+  const [imageReady, setImageReady] = useState(!cover);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -54,7 +55,6 @@ export function ProductShare({ product, profit, remembered, close }: {
   const [retry, setRetry] = useState(0);
   const shot = useRef<React.ComponentRef<typeof View>>(null);
   const running = useRef(false);
-  const cover = coverOf(product);
   const preview = purchasePreview(product, 1, value);
   const offer = offerSentence(product);
   // Web: whether the photo can be drawn into the capture ("checking" until known, "slow" while it still is after a few
@@ -205,7 +205,7 @@ export function ProductShare({ product, profit, remembered, close }: {
     </View>
   );
   return (
-    <Sheet title="بطاقة مشاركة المنتج" busy={busy} onClose={close} footer={footer}>
+    <Sheet title="بطاقة مشاركة المنتج" collectionHeader={{ back }} busy={busy} onClose={close} footer={footer}>
       <View collapsable={false} ref={shot} style={styles.canvas} testID="product-share-card">
           <LinearGradient colors={["#123c33", "#1e5445"]} style={styles.hero}>
             <Txt kind="heading" style={styles.brand}>NatureCare</Txt>

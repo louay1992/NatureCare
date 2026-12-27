@@ -1,12 +1,18 @@
-import {PointCampaign} from "./PointCampaign";
-import React, { memo, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { LinearGradient } from "expo-linear-gradient";
+import { useSound } from "../../sound/SoundProvider";
+import { useCollection } from "../collection/CollectionContext";
+import { useCollectionPalette } from "../collection/collectionPalette";
+import { cardAmounts, cardHeight, cardName, cardPhotos, initialCardFrame } from "./cardPresentation";
+import { CardStepper } from "./CardStepper";
 import { NightDim } from "../../design/NightDim";
 import { CardPhoto } from "../imageCache/CardPhoto";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
-import { BadgePercent, Box, Check, Eye, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, PackagePlus, PenLine, Pin, Play, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
+import { BadgePercent, Box, Eye, EyeOff, Flame, Gift, Heart, ImageIcon, Layers3, Maximize, Pencil, PenLine, Pin, Play, Plus, RotateCw, Sprout, Tags, Timer, Truck } from "lucide-react-native";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
-import { DealTag, DeliveryTag, DiscountTag, FreeOfferTag, OfferCountdown, OfferPrice, OfferTag, OfferTerms, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
-import { formatMoney } from "../../design/format";
+import { DealTag, DeliveryTag, discountLabel, discountSpoken, freeOfferLabel, freeOfferSpoken, OfferCountdown, OfferTag, OfferTerms, OptionSwatches, clearanceLeftText, offerTagColors, useUITheme, type DealOffer, type FreeOffer, type OfferTagSize } from "@naturecare/ui";
+import { formatAmount, formatMoney } from "../../design/format";
 import { Txt } from "../../design/kit";
 import { continuous, font, radius, scale, shadow, space, touch } from "../../design/tokens";
 import { schemes } from "../../design/palettes";
@@ -15,15 +21,13 @@ import { useReducedMotionSetting } from "../../design/motion";
 import type { Place, Product } from "../model";
 import { thumbOf } from "../parts";
 import { categoryCover, rankingTags, type RankingTag } from "./catalogue";
-import { IconButton, rtlRow } from "./controls";
+import { rtlRow } from "./controls";
 import { RtlRail } from "./RtlRail";
 import { BrandIcon, useIconStyle } from "../../design/icons";
-import { suggestedCap } from "./suggestedProfit";
 import { offerPriceLines, priceLines, type PriceDisplay } from "./pricing";
 import { useOfferTime } from "./useHomeRails";
-import { expiredDiscount, liveOffer, priceRefreshMessage, type LiveOffer } from "./offers";
+import { liveOffer, priceRefreshMessage, type LiveOffer } from "./offers";
 import { catalogueOrigin } from "../config";
-import { allowed } from "../imageCache/engine";
 import { MotionIcon } from "../../design/MotionIcon";
 import { cardSwatches, familyLine, familyOptions, optionAvailable } from "./options";
 import { productFree } from "./freeOffers";
@@ -92,26 +96,6 @@ function useCardPicture(primary?: string, fallback?: string) {
   return { uri, fail };
 }
 
-function TileImage({ product, here, uri: primary, fallback, name, compact, item, visit, children }: { product: Product; here: boolean; uri?: string; fallback?: string; name: string; compact: boolean; item: string; visit?: string; children?: React.ReactNode }) {
-  const color = usePalette();
-  const styles = useStyles();
-  const reduced = useReducedMotionSetting();
-  const { uri, fail } = useCardPicture(primary, fallback);
-  return (
-    <View style={[styles.tileImage, compact && styles.tileImageSmall]}>
-      {uri ? (
-        <CardPhoto key={uri} product={product} uri={uri} name={name} visible={here && !compact}
-          reduced={reduced} onError={fail} style={StyleSheet.absoluteFill} />
-      ) : (
-        <BrandIcon name="box" classic={{ draw: () => <Box size={26} strokeWidth={1.3} color={color.inkFaint} /> }} size={26} color={color.inkFaint}
-          item={item} visit={visit} />
-      )}
-      <NightDim />
-      {children}
-    </View>
-  );
-}
-
 /** The best seller's place among the first three, drawn where the tag's icon goes: the tag's own two colours swapped, so
  *  it reads in every theme exactly as well as the word beside it. */
 function RankMark({ rank, size }: { rank: number; size: OfferTagSize }) {
@@ -155,14 +139,18 @@ export function RankingTags({ tags, size = "small", bare = false, lifted = false
   const priced = !!(deal || free || half);
   const shown = priced && bare ? [] : tags;
   const ink = offerTagColors(theme, "deal").ink;
+  const gift = offerTagColors(theme, "gold").ink;
+  const sale = offerTagColors(theme, "brand").ink;
   const lift = [lifted && shadow.card, bare && styles.centred];
   return (
     <View style={style} pointerEvents="none">
-      {!!free && <FreeOfferTag offer={free} size={size} style={lift}
-        icon={bare ? undefined : <Gift size={mark} color={ink} strokeWidth={2.2} aria-hidden />} />}
+      {!!free && <OfferTag testID="free-offer-tag" tone="gold" label={freeOfferLabel(free)} accessibilityLabel={freeOfferSpoken(free)}
+        size={size} style={[styles.chip, styles.giftChip, bare && styles.centred]} icon={<Gift size={14} color={gift} strokeWidth={2} aria-hidden />} />}
       {!!half && !(free && bare) && <DealTag offer={half} size={size} style={lift}
         icon={bare ? undefined : <Tags size={mark} color={ink} strokeWidth={2.2} aria-hidden />} />}
-      {!!deal && !((free || half) && bare) && <DiscountTag offer={deal.offer} size={size} short={bare} style={lift} />}
+      {!!deal && !((free || half) && bare) && <OfferTag testID="discount-tag" tone="brand" label={discountLabel(deal.offer, { short: bare })}
+        accessibilityLabel={discountSpoken(deal.offer)} size={size} style={[styles.chip, styles.saleChip, bare && styles.centred]}
+        icon={<BadgePercent size={14} color={sale} strokeWidth={2} aria-hidden />} />}
       {left != null && !bare && <OfferTag testID="tag-clearance" label={clearanceLeftText(left)} tone="attention" size={size} style={lift} />}
       {delivery && !(bare && priced) && <DeliveryTag size={size} style={lift}
         icon={bare ? undefined : <Truck size={mark} color={offerTagColors(theme, "brand").ink} strokeWidth={2.2} aria-hidden />} />}
@@ -181,22 +169,24 @@ const taggedName = (name: string, tags: RankingTag[], deal?: LiveOffer, free?: F
   [name, ...(free ? [`عرض «${free.title}»`] : []), ...(half ? [`عرض «${half.title}»`] : []), ...(deal ? [`عرض «${deal.offer.title}»`] : []),
     ...(left != null ? [clearanceLeftText(left)] : []), ...(delivery ? ["توصيل مجاني"] : []), ...tags.map((tag) => tag.accessibilityLabel)].join("، ");
 
-// Price and profit in two lines: the base amount, then what she can add on top (priceLines). The catalogue's shop card
-// («shop») draws the amount alone, large, with its label folded into the line under it.
-export function ProductPrice({ product, hideAmounts, remembered, compact, display, layout = "line", quote, offer }: {
+// Only the primary amount changes with the selected price basis. Both labels
+// remain explicit and the gold share always uses the same accepted profit.
+export function ProductPrice({ product, hideAmounts, remembered, compact, display, quote, offer }: {
   quote?: ReturnType<typeof priceLines>;
   /** Her own offer in her customers' preview (PricingTile.offer): the gold strip under the amount, as her customer sees it. */
   offer?: PricingTile["offer"];
-  product: Product; hideAmounts: boolean; remembered?: number; compact: boolean; display: PriceDisplay; layout?: "line" | "shop";
+  product: Product; hideAmounts: boolean; remembered?: number; compact: boolean; display: PriceDisplay;
 }) {
   const styles = useStyles();
-  const color = usePalette();
+  const color = useCollectionPalette();
   const now = useOfferTime();
+  const { width, height } = useWindowDimensions();
+  const textScale = useTextScale();
   // Team pricing has its own quote. Never strike an offer amount beside a
   // suspended price. Let large amounts wrap instead of losing leading digits.
   if (quote) return (
     <View style={styles.price} accessible accessibilityLabel={[quote.label, quote.amount, quote.note, offer?.terms, offer?.saving].filter(Boolean).join("، ")}>
-      <Txt kind={compact && layout === "line" ? "body" : "small"} tone={quote.noteTone === "warning" ? "warning" : "brand"} style={styles.bold}>
+      <Txt kind={compact ? "body" : "small"} tone={quote.noteTone === "warning" ? "warning" : "brand"} style={styles.bold}>
         {quote.label ? `${quote.label} ${quote.amount}` : quote.amount}
       </Txt>
       {!!quote.note && <Txt kind="caption" tone={quote.noteTone}>{quote.note}</Txt>}
@@ -205,122 +195,114 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
           : <BadgePercent size={13} color={color.goldInk} strokeWidth={2.2} aria-hidden />)} />}
     </View>
   );
-  if (expiredDiscount(product, now)) return <Txt kind="small" tone="warning" testID="offer-price-refresh">{priceRefreshMessage}</Txt>;
-  // A time-limited discount: a saved profit above the offer's lower cap counts as the cap (as the product page starts it),
-  // and the amount gets the regular price struck beside it (drawn once per session). A customer range strikes nothing.
-  const deal = liveOffer(product, now);
-  const clamped = !!deal && remembered != null && remembered > product.max_profit;
-  const counted = clamped ? suggestedCap(product) : remembered;
-  const base = priceLines(product, display, hideAmounts, counted);
-  // The amount already holds the cap: the note says why, in the few words a narrow card has (the product page says more).
-  const lines = clamped && !hideAmounts ? { ...base, note: "+ ربحك بسقف العرض", noteTone: "success" as const } : base;
-  const struck = deal ? offerPriceLines(product, display, hideAmounts, counted, now).regular : undefined;
-  const drawKey = deal ? `${product.id}:${deal.offer.id}` : undefined;
-  if (!hideAmounts) {
-    const customer = priceLines(product, "customer", false, counted);
-    const regular = display === "customer" ? struck : undefined;
-    const stale = remembered != null && (remembered < 0 || !Number.isFinite(remembered) || remembered > product.max_profit);
-    const company = "سعر الشركة " + formatMoney(product.price);
-    const profit = "ربحك المحفوظ " + (remembered == null ? "غير محدد" : formatMoney(remembered));
-    const total = "سعر الزبون " + customer.amount;
-    const warning = clamped ? "يُحتسب سقف العرض " + formatMoney(suggestedCap(product))
-      : stale ? "راجعي الربح المحفوظ" : "";
-    return <View style={styles.price} testID="personal-price" accessible
-      accessibilityLabel={[company, profit, warning, total, regular && "قبل العرض " + regular].filter(Boolean).join("، ")}>
-      {display === "piece" && struck ? <OfferPrice amount={formatMoney(product.price)} label="سعر الشركة" regular={struck} size="compact"
-        drawKey={drawKey} color={color.brand} stacked testID="offer-price" /> :
-        <Txt kind="caption" tone={display === "piece" ? "brand" : "soft"}>{company}</Txt>}
-      <Txt kind="caption" tone={stale ? "warning" : remembered == null ? "soft" : "success"}>{profit}</Txt>
-      {!!warning && <Txt kind="caption" tone="warning">{warning}</Txt>}
-      {regular ? <OfferPrice amount={customer.amount} label="سعر الزبون" regular={regular} size="compact" drawKey={drawKey}
-        color={color.brand} stacked testID="offer-price" /> :
-        <Txt kind={compact ? "caption" : "small"} tone="brand" style={styles.bold}>{total}</Txt>}
-    </View>;
-  }
-  if (struck && layout === "shop") {
-    const range = lines.amount.includes("–");
-    const amount = range ? lines.amount.replace(/\s*ل\.س$/, "") : lines.amount;
-    const label = display === "customer" ? (range ? `${lines.label} (ل.س)` : lines.label) : "";
-    const note = [label, lines.note].filter(Boolean).join(" · ");
-    return (
-      <View style={styles.price} accessible accessibilityLabel={[struck ? `السعر قبل العرض ${struck}` : "", lines.label, lines.amount, lines.note].filter(Boolean).join("، ")}>
-        <OfferPrice amount={amount} regular={struck} size="compact" drawKey={drawKey} accessible={false} color={color.brand} stacked testID="offer-price" />
-        {!!note && <Txt kind="caption" tone={lines.noteTone} numberOfLines={1} style={styles.shopNote}>{note}</Txt>}
-      </View>
-    );
-  }
-  if (struck) {
-    return (
-      <View style={styles.price}>
-        {/* A grid card is narrow: the struck price takes its own line there; a compact row has room beside the amount. */}
-        <OfferPrice amount={lines.amount} label={lines.label || undefined} regular={struck} size={compact || display === "customer" ? "compact" : "regular"} drawKey={drawKey}
-          color={color.brand} stacked={!compact} testID="offer-price" />
-        {!!lines.note && <Txt kind="caption" tone={lines.noteTone} numberOfLines={1}>{lines.note}</Txt>}
-      </View>
-    );
-  }
-  if (layout === "shop") {
-    // A customer range is long: the card shows its two numbers large and names the currency in the line under them.
-    const range = lines.amount.includes("–");
-    const amount = range ? lines.amount.replace(/\s*ل\.س$/, "") : lines.amount;
-    const label = display === "customer" ? (range ? `${lines.label} (ل.س)` : lines.label) : "";
-    const note = [label, lines.note].filter(Boolean).join(" · ");
-    return (
-      <View style={styles.price} accessible accessibilityLabel={[lines.label, lines.amount, lines.note].filter(Boolean).join("، ")}>
-        <Txt kind={range ? "small" : "body"} tone="brand" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.bold}>{amount}</Txt>
-        {!!note && <Txt kind="caption" tone={lines.noteTone} numberOfLines={1} style={styles.shopNote}>{note}</Txt>}
-      </View>
-    );
-  }
-  if (display === "customer") {
-    return (
-      <View style={styles.price}>
-        <Txt kind="small" tone="brand" style={styles.bold}>{lines.label} {lines.amount}</Txt>
-        {!!lines.note && <Txt kind="caption" tone={lines.noteTone}>{lines.note}</Txt>}
-      </View>
-    );
-  }
-  return (
-    <View style={styles.price}>
-      <Txt kind={compact ? "body" : "heading"} tone="brand" numberOfLines={1} style={styles.bold}>
-        {lines.label ? `${lines.label} ${lines.amount}` : lines.amount}
-      </Txt>
-      <Txt kind="caption" tone={lines.noteTone} numberOfLines={1}>{lines.note}</Txt>
+  if (hideAmounts) return <View style={styles.hiddenPrice} testID="personal-price">
+    <EyeOff size={16} color={color.inkSoft} aria-hidden />
+    <Txt kind="caption" style={{ color: color.inkSoft }}>المبالغ مخفيّة</Txt>
+  </View>;
+  const amounts = cardAmounts(product, remembered, now);
+  if (!amounts) return <Txt kind="small" tone="warning" testID="offer-price-refresh">{priceRefreshMessage}</Txt>;
+  const { profit, customer, limited, stale, share } = amounts;
+  const piece = display === "piece";
+  const primary = piece ? product.price : customer;
+  const secondary = piece ? customer : product.price;
+  const label = piece ? "للشركة" : "للزبونة";
+  const secondLabel = piece ? "للزبونة" : "الشركة";
+  const problem = limited ? "يُحتسب سقف العرض" : stale ? "راجعي الربح المحفوظ" : "";
+  const regular = piece ? liveOffer(product, now)?.regular : offerPriceLines(product, display, false, profit, now).regular;
+  const amountSize = textScale === 1 && width <= 530 && height <= 700 ? 16.64 : compact ? 18.4 : width <= 370 ? 17.92 : 20.32;
+  const narrow = width <= 370 || (compact && width >= 650 && width <= 760);
+  const size = compact ? narrow ? 11.52 : 12.32 : narrow ? 10.96 : width >= 990 ? 13.12 : 12.22;
+  const small = { fontSize: size * textScale, lineHeight: size * 1.7 * textScale };
+  const notes = [
+    "سعر الشركة " + formatMoney(product.price), profit == null ? "دون تسعير" : "ربحكِ " + formatMoney(profit),
+    customer != null && "سعر الزبون " + formatMoney(customer), problem, regular && "قبل العرض " + regular,
+  ];
+  return <View style={styles.price} testID="personal-price" accessible accessibilityLabel={notes.filter(Boolean).join("، ")}>
+    <View style={styles.amount}>
+      {primary == null ? <Txt style={[styles.bold, { color: color.brand }]}>حدّدي السعر</Txt> :
+        <Txt numeric style={[styles.bold, { fontSize: amountSize * textScale, lineHeight: amountSize * 1.4 * textScale, color: color.brand }]}>
+          {formatAmount(primary)} <Text style={{ fontSize: 12.16 * textScale }}>ل.س</Text>
+        </Txt>}
+      {primary != null && <Txt kind="caption" style={{ fontSize: 11.95 * textScale, lineHeight: 17 * textScale, color: color.inkSoft }}>{label}</Txt>}
+      {regular != null && <Txt kind="caption" style={[small, styles.struck]} tone="soft" testID="offer-price">{typeof regular === "number" ? formatAmount(regular) : regular}</Txt>}
     </View>
-  );
+    <View style={[styles.margin, compact && styles.marginRow]}>
+      <Txt kind="caption" style={[small, { color: color.inkSoft }]}>{secondLabel} {secondary == null ? "—" : formatAmount(secondary)}</Txt>
+      <Txt kind="caption" style={[small, styles.bold, { color: color.goldInk }]}>
+        {profit == null ? "دون تسعير" : profit === 0 ? "بلا ربح" : "ربحكِ " + formatAmount(profit)}
+      </Txt>
+    </View>
+    {!!problem && <Txt kind="caption" tone="warning">{problem}</Txt>}
+    {!compact && customer != null && <View style={[styles.split, { backgroundColor: color.brand }]} testID="profit-share" aria-hidden>
+      <View style={[styles.share, { width: `${100 * share}%` }]} />
+    </View>}
+  </View>;
 }
 
-/** Single contained photograph on a calm, consistent surface. No duplicated blurred image. */
-function ShopImage({ product, here, uri: primary, name, aspect, visit, frame, tags, deal, free, more }: {
-  product: Product; here: boolean; uri?: string; name: string; aspect: number; visit?: string; frame?: (node: ViewNode | null) => void; tags: RankingTag[]; deal?: LiveOffer; free?: FreeOffer;
-  more: CardOffers;
+// Each tint belongs to a product, not to an index that changes on filtering.
+const mats = [
+  ["#fef8f7", "#fbf2f1", "#f4ece9"], ["#f5fbf7", "#ecf5ef", "#e7eee8"],
+  ["#fdfbf4", "#f9f4e3", "#f2edde"], ["#f8f6fb", "#efeff5", "#eae9ed"],
+  ["#f5f9fb", "#eef3f6", "#e8ecf0"], ["#fcf8f3", "#f5eee9", "#efe8e1"],
+] as const;
+function mat(id: string) {
+  let index = 0;
+  for (let i = 0; i < id.length; i++) index = (index * 31 + id.charCodeAt(i)) % mats.length;
+  return mats[index];
+}
+
+// Shared by the rail and grid. The indicator slides only on a real
+// selection change. Recycled cells start at the correct frame immediately.
+function PhotoDot({ current }: { current: boolean }) {
+  const styles = useStyles();
+  const reduced = useReducedMotionSetting();
+  const width = useSharedValue(current ? 14 : 5);
+  useEffect(() => {
+    const target = current ? 14 : 5;
+    width.set(reduced ? target : withTiming(target, { duration: 230, easing: Easing.bezier(0.18, 0.84, 0.23, 1), reduceMotion: ReduceMotion.Never }));
+  }, [current, reduced, width]);
+  const transition = useAnimatedStyle(() => ({ width: width.get() }));
+  return <Animated.View style={[styles.pip, current && styles.currentPip, transition]} />;
+}
+
+function CardArt({ product, here, uri: primary, fallback, visit, frame, tags, deal, free, more, index, box, compact }: {
+  product: Product; here: boolean; uri?: string; fallback?: string; visit?: string; frame?: (id: string, node: ViewNode | null) => void;
+  tags: RankingTag[]; deal?: LiveOffer; free?: FreeOffer; more: CardOffers; index: number; box: StyleProp<ViewStyle>; compact: boolean;
 }) {
   const color = usePalette();
   const styles = useStyles();
   const reduced = useReducedMotionSetting();
-  const { uri, fail } = useCardPicture(primary, thumbOf(product));
+  const { uri, fail } = useCardPicture(primary, fallback);
+  const position = useSharedValue(0);
+  const previous = useRef({ id: product.id, index });
+  useEffect(() => {
+    const changed = previous.current.id === product.id && previous.current.index !== index;
+    previous.current = { id: product.id, index };
+    if (!changed || reduced) { position.set(0); return; }
+    position.set(index === 0 ? 1 : -1);
+    position.set(withTiming(0, { duration: 355, easing: Easing.bezier(0.2, 0.82, 0.22, 1.08), reduceMotion: ReduceMotion.Never }));
+  }, [product.id, index, reduced, position]);
+  const slide = useAnimatedStyle(() => {
+    const t = position.get(), d = Math.abs(t);
+    return { opacity: 1 - d * 0.85, transform: [{ translateX: t * 18 }, { rotate: `${-3 * d}deg` }, { scale: 1 - 0.11 * d }] };
+  });
   return (
-    <View ref={frame} collapsable={false} style={[styles.shopImage, { aspectRatio: aspect }]}>
+    <View ref={frame && ((node) => frame(product.id, node))} collapsable={false} style={[styles.shopImage, compact && styles.tileImage, box]}>
+      {color === schemes.nature.palette && <LinearGradient colors={mat(product.id)} locations={[0, 0.6, 1]}
+        start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={StyleSheet.absoluteFill} />}
       {uri ? (
-        <CardPhoto key={uri} product={product} uri={uri} name={name} visible={here} reduced={reduced}
-          onError={fail} style={primary === uri && uri !== thumbOf(product) ? StyleSheet.absoluteFill : styles.shopContained} />
+        <Animated.View style={[styles.photo, color === schemes.nature.palette && uri === fallback && styles.matte, slide]}>
+          <CardPhoto key={uri} product={product} uri={uri} name={product.name} visible={here} reduced={reduced}
+            onError={fail} style={StyleSheet.absoluteFill} />
+        </Animated.View>
       ) : (
         <BrandIcon name="box" classic={{ draw: () => <Box size={28} strokeWidth={1.3} color={color.inkFaint} /> }} size={28} color={color.inkFaint}
           item={product.id} visit={visit} />
       )}
       <NightDim />
-      <RankingTags tags={tags} deal={deal} free={free} {...more} lifted style={styles.cornerTags} />
+      {!compact && <RankingTags tags={tags} deal={deal} free={free} {...more} style={styles.cornerTags} />}
     </View>
   );
-}
-
-/** A real fact under the name, when there is one: extra points running now, else the product's own summary. */
-function shopInfo(product: Product) {
-  const now = Date.now();
-  const bonus = (product.point_campaigns ?? []).filter((item) => Date.parse(item.ends_at) > now).reduce((sum, item) => sum + item.extra_points, 0);
-  if (bonus > 0) return { text: `+${bonus} نقطة إضافية`, tone: "gold" as const };
-  const summary = product.summary?.trim();
-  return summary ? { text: summary, tone: "soft" as const } : undefined;
 }
 
 /** Under a card's name: how long the offer lasts, else its title (an offer without an end). One line, never taller. A
@@ -385,143 +367,142 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   /** In a rail, the tag its title already says («وصل حديثاً» leaves out «جديد»). */
   omitTag?: RankingTag["kind"];
 }) {
-  const color = usePalette();
+  const color = useCollectionPalette();
   const styles = useStyles();
+  const collection = useCollection();
   const textScale = useTextScale();
   const now = useOfferTime();
-  const viewport = useWindowDimensions();
-  const narrowPrice = viewport.width < 385 * viewport.fontScale * textScale;
-  const fallback = thumbOf(product);
-  const gallery = product.media.find((m) => m.kind === "image" && m.gallery)?.gallery;
-  const uri = gallery && allowed(catalogueOrigin, gallery) ? gallery : fallback;
-  // A compact row has room for one tag (the best seller wins); the cards show both.
-  const tags = rankingTags(product, { compact: compact && variant !== "shop", omit: omitTag });
-  // A time-limited discount: its tag, the struck price, and no points (the server sends none on an offer product).
+  const { width, height, fontScale } = useWindowDimensions();
+  const sound = useSound();
+  const shop = variant === "shop";
+  const large = fontScale * textScale > 1.08;
+  const narrow = width <= 370 || (width >= 650 && width <= 760);
+  const short = width <= 530 && height <= 700 && !large;
+  const photoHeight = cardHeight(width, height, large);
+  const photos = useMemo(() => cardPhotos(product, catalogueOrigin), [product]);
+  const frameIndex = collection?.frame(product.id) ?? initialCardFrame(product, catalogueOrigin);
+  const index = Math.max(0, photos.findIndex(photo => photo.frame === frameIndex));
+  const photo = photos[index];
+  const nextPhoto = () => {
+    const next = photos[(index + 1) % photos.length];
+    if (!collection || !next) return;
+    collection.selectFrame(product.id, next.frame);
+    sound("swipe_photo", { index: next.frame });
+  };
+
+  const tags = rankingTags(product, { compact, omit: omitTag });
   const deal = liveOffer(product, now);
-  // A free-piece offer (phase 5): «1+1», «2+1» or «هدية» on the picture, and no points either.
   const free = cardFree(product, now);
-  // The owner's new offers (8 December 2026): the half-price piece, free delivery and a clearance's pieces left.
   const more = cardOffers(product, now);
   const title = taggedName(product.name, tags, deal, free, more.half, more.delivery, more.left);
   const label = pricing ? [title, pricing.lines.label, pricing.lines.amount, pricing.lines.note].filter(Boolean).join("، ") : title;
-  const media = new Set(product.media.map((entry) => entry.kind));
-  const QuickIcon = inCart ? Check : PackagePlus;
+  const family = familyOptions(product).length > 1;
   const editLabel = pricing?.action?.label ?? (pricing?.unavailable ? "راجعي السعر" : pricing?.pinLabel ?? "تفاصيل السعر");
   const heartList = pricing?.favorite ?? "المفضلة";
-  const editId = pricing ? `price-edit-${pricing.id}` : undefined;
-  const quickLabel = `${pricing ? editLabel : inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
-  // «متحرّك وتفاعلي»: the button's words change with its drawn mark (an add made behind the sheet shows both together
-  // when she is back); the accessible name above changes at once. «كلاسيكي» keeps its words on the cart, as before.
-  // The mark is kept with its product: a list cell reused for another product shows that product's words at once.
+  const quickLabel = `${pricing ? editLabel : shop ? inCart ? "تعديل في السلة" : "أضيفي للسلة" : inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
   const animated = useIconStyle() === "animated";
   const [mark, setMark] = useState({ item: product.id, inCart });
   const shown = animated && mark.item === product.id ? mark.inCart : inCart;
   const onMark = (value: boolean) => setMark({ item: product.id, inCart: value });
-  const favoriteButton = <IconButton icon={Heart} label={favorite ? `إزالة من ${heartList}` : `إضافة إلى ${heartList}`}
-    selected={favorite} filled={favorite} onPress={() => toggleFavorite(product.id)}
-    brand={{ name: "heart", size: 20, color: favorite ? color.brand : color.ink, on: favorite, item: product.id }} />;
-  // `drawn`: the animated mark's size (its badge reads at 18 on the card); the classic icon keeps `size`.
-  const editIcon = (size: number, ink: string, pressed: boolean) =>
-    <MotionIcon icon={pricing?.action ? actionIcons[pricing.action.icon] : pricing?.pinLabel ? Pin : Tags} size={size} color={ink} pressed={pressed} aria-hidden />;
-  const quickIcon = (size: number, halo: string, pressed: boolean, drawn = size) => pricing ? editIcon(size, color.brand, pressed) : <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={size} color={color.brand} aria-hidden={size === 16 || undefined} /> }}
-    size={drawn} color={color.brand} halo={halo} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />;
-  if (variant === "shop") {
-    const family = familyOptions(product).length > 1;
-    // A family's line takes the summary's place: the card stays one line taller at most.
-    const info = deal || free || family ? undefined : shopInfo(product);
-    return (
-      <View style={styles.shop} testID={`shop-card-${product.id}`}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={pricing ? pricing.action?.hint ?? "يفتح تفاصيل السعر" : "يفتح تفاصيل المنتج"} onPress={() => open(product)}
-          style={({ pressed }) => [styles.shopOpen, pressed && styles.shopPressed]}>
-          <ShopImage here={here} key={uri ?? product.id} product={product} uri={uri} name={product.name} aspect={aspect} visit={visit} frame={frame && ((node) => frame(product.id, node))} tags={tags} deal={deal} free={free} more={more} />
-          <View style={styles.shopCopy}>
-            <Txt kind="small" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.small.line * textScale) }]}>{product.name}</Txt>
-            {!!(deal || free) && <OfferLine deal={deal} free={free} countdownOnly={!!pricing?.offer} />}
-            {family && <FamilyLine product={product} />}
-            {!!info && <Txt kind="caption" tone={info.tone} numberOfLines={1} style={styles.shopNote}>{info.text}</Txt>}
-            {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
-            <ProductPrice product={product} quote={pricing?.lines} offer={pricing?.offer} hideAmounts={hideAmounts} remembered={remembered} display={display} compact layout="shop" />
-          </View>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `إزالة ${product.name} من ${heartList}` : `إضافة ${product.name} إلى ${heartList}`}
-          accessibilityState={{ selected: favorite }} aria-selected={favorite} onPress={() => toggleFavorite(product.id)} style={styles.shopHeart} testID="shop-heart">
-          {({ pressed }) => <View style={styles.shopHeartDisc}>
-            <BrandIcon name="heart" size={18} color={favorite ? color.brand : color.ink} on={favorite} item={product.id} pressed={pressed}
-              classic={{ draw: () => <MotionIcon icon={Heart} size={18} strokeWidth={1.9} color={favorite ? color.brand : color.ink} pressed={pressed} selected={favorite} fill={favorite ? color.brand : "none"} /> }} />
-          </View>}
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={pricing ? quickLabel : `${shown ? "تعديل في السلة" : "أضيفي للسلة"}: ${product.name}`} onPress={() => (pricing ? open : quickAdd)(product)}
-          hitSlop={{ top: 7, bottom: 7 }} testID={editId ?? "shop-add"}
-          style={({ pressed }) => [styles.shopAdd, shown && styles.shopAddDone, pressed && styles.shopAddPressed]}>
-          {({ pressed }) => <>
-            {pricing ? editIcon(17, color.onBrand, pressed) : <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={16} color={shown ? color.brand : color.onBrand} aria-hidden /> }}
-              size={17} color={shown ? color.brand : color.onBrand} halo={shown ? color.brandSoft : color.brand} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />}
-            <Txt kind="caption" tone={shown ? "brand" : "onBrand"} numberOfLines={1} style={styles.bold}>{pricing ? editLabel : shown ? "تعديل في السلة" : "أضيفي للسلة"}</Txt>
-          </>}
-        </Pressable>
-      </View>
-    );
-  }
-  if (compact) {
-    // At small widths the price range needs the full row, including the
-    // space under the photo, so the currency does not wrap onto its own line.
-    const fullPrice = !pricing && !hideAmounts && narrowPrice;
-    const prices = <ProductPrice product={product} quote={pricing?.lines} offer={pricing?.offer} hideAmounts={hideAmounts} remembered={remembered} display={display} compact />;
-    return (
-      <View style={[styles.tile, styles.row, fullPrice && { flexWrap: "wrap" }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
-          style={({ pressed }) => [styles.rowOpen, pressed && styles.pressed]}>
-          {/* The one tag sits across the thumbnail's lower edge, inside the row's own padding: the row is no taller. */}
-          <View style={styles.rowThumb}>
-            <TileImage product={product} here={here} key={uri ?? product.id} uri={uri} fallback={fallback} name={product.name} compact item={product.id} visit={visit} />
-            <RankingTags tags={tags} deal={deal} free={free} {...more} bare lifted style={styles.rowTag} />
-          </View>
-          <View style={styles.rowCopy}>
-            <Txt kind="small" numberOfLines={2} style={styles.bold}>{product.name}</Txt>
-            <FamilyLine product={product} />
-            {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
-            {!deal && !free && <PointCampaign product={product} compact />}{!fullPrice && prices}
-            {(product.media.length > 1 || media.has("video") || media.has("spin360") || media.has("panorama")) && <View accessible accessibilityLabel={`وسائط المنتج: ${Object.entries(mediaInfo).filter(([kind]) => media.has(kind)).map(([, info]) => info.label).join("، ")}`} style={styles.formats}>{Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}{product.media.length > 1 && <Txt kind="caption" tone="soft">{product.media.length}</Txt>}</View>}
-          </View>
-        </Pressable>
-        <View style={styles.rowActions}>
-          {favoriteButton}
-          <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} testID={editId} onPress={() => (pricing ? open : quickAdd)(product)}
-            style={({ pressed }) => [styles.rowQuick, { backgroundColor: color.brandSoft }, pressed && styles.pressed]}>{({ pressed }) => <>{quickIcon(19, color.brandSoft, pressed)}<Txt kind="caption" tone="brand">{pricing?.unavailable ? "مراجعة" : pricing ? "تسعير" : shown ? "تعديل" : "أضيفي"}</Txt></>}</Pressable>
-        </View>
-        {fullPrice && <View style={{ width: "100%", paddingHorizontal: space.sm, paddingBottom: space.sm }}>{prices}</View>}
-      </View>
-    );
-  }
-  return (
-    <View style={styles.tile}>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => open(product)}
-        style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}>
-        <TileImage product={product} here={here} key={uri ?? product.id} uri={uri} fallback={fallback} name={product.name} compact={false} item={product.id} visit={visit}>
-          <RankingTags tags={tags} deal={deal} free={free} {...more} lifted style={styles.cornerTags} />
-        </TileImage>
-        <View style={styles.tileCopy}>
-          <Txt kind="body" numberOfLines={2} style={[styles.bold, { minHeight: 2 * Math.round(scale.body.line * textScale) }]}>{product.name}</Txt>
-          <FamilyLine product={product} />
-          {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
-          {deal || free ? <OfferLine deal={deal} free={free} countdownOnly={!!pricing?.offer} /> : <PointCampaign product={product} compact />}<ProductPrice product={product} quote={pricing?.lines} offer={pricing?.offer} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={false} />
-        </View>
+  const showStepper = compact && collection?.fast && !pricing && !hideAmounts && collection.canAdjust(product);
+  const showBadge = !!(tags.length || deal || free || more.delivery || more.half || more.left != null);
+  const { title: brief, brand, unit } = cardName(product.name);
+  const hasByline = !!(brand || unit);
+  const nameSize = compact ? narrow ? 13.6 : 15.52 : narrow ? 13.76 : width >= 990 ? 16.64 : 15.2;
+  const bySize = compact ? narrow ? 10.4 : 11.68 : narrow ? 10.88 : width >= 990 ? 13.12 : 11.52;
+  const byStyle = { color: color.inkSoft, fontSize: bySize * textScale, lineHeight: 17 * textScale, letterSpacing: 0.03 * bySize };
+  const nameHeight = nameSize * (short ? 1.43 : compact ? 1.45 : 1.55) * textScale;
+  const minTitle = compact ? nameHeight + (short ? 19 : 24) : shop ? 2 * Math.round(scale.small.line * textScale) : 2 * Math.round(scale.body.line * textScale);
+  const [opened] = useState(Date.now);
+  const bonus = !deal && !free && !family
+    ? (product.point_campaigns ?? []).filter(item => Date.parse(item.ends_at) > (now ?? opened)).reduce((sum, item) => sum + item.extra_points, 0)
+    : 0;
+  const byLine = compact && showBadge;
+  const copy = <>
+    {(hasByline || byLine) && <View style={[styles.byLine, compact && styles.byLineRow, byLine && styles.byLineTagged, short && (compact ? styles.byLineShortRow : styles.byLineShort)]}>
+      {!!brand && <Txt kind="caption" numberOfLines={1} style={byStyle}>{brand}</Txt>}
+      {!!brand && !!unit && <View style={[styles.bullet, { backgroundColor: color.inkSoft }]} />}
+      {!!unit && <Txt kind="caption" style={byStyle}>{unit}</Txt>}
+    </View>}
+    <Txt kind="small" numberOfLines={2} style={[styles.bold, { color: color.ink, fontSize: nameSize * textScale,
+      lineHeight: nameHeight,
+      minHeight: hasByline || byLine ? undefined : minTitle }, hasByline && !compact && !short && styles.brief]}>{brief}</Txt>
+    {family && <FamilyLine product={product} />}
+    {bonus > 0 && <Txt kind="caption" tone="gold" numberOfLines={1}>+{bonus} نقطة إضافية</Txt>}
+    {!!(deal?.offer.ends_at || free?.ends_at || pricing) && <OfferLine deal={deal} free={free} countdownOnly={!pricing || !!pricing.offer} />}
+    {!pricing?.unavailable && <ProductAvailabilityBadge product={product} />}
+    <ProductPrice product={product} quote={pricing?.lines} offer={pricing?.offer} hideAmounts={hideAmounts} remembered={remembered} display={display} compact={compact} />
+  </>;
+  const fallback = photo?.fallback ?? thumbOf(product);
+  const art = <CardArt product={product} here={here} uri={photo?.uri ?? fallback} fallback={fallback} visit={visit} frame={frame}
+    tags={tags} deal={deal} free={free} more={more} index={index} compact={compact}
+    box={compact ? styles.rowPhoto : !collection ? { aspectRatio: aspect } : { height: photoHeight }} />;
+  const heart = <Pressable accessibilityRole="button"
+    accessibilityLabel={shop ? favorite ? `إزالة ${product.name} من ${heartList}` : `إضافة ${product.name} إلى ${heartList}` : favorite ? `إزالة من ${heartList}` : `إضافة إلى ${heartList}`}
+    accessibilityState={{ selected: favorite }} aria-selected={favorite} onPress={() => toggleFavorite(product.id)}
+    style={({ pressed }) => [styles.shopHeart, compact && styles.rowHeart, pressed && styles.pressed]} testID={shop ? "shop-heart" : undefined}>
+    {({ pressed }) => <View style={styles.shopHeartDisc}>
+      <BrandIcon name="heart" size={18} color={favorite ? color.danger : color.ink} on={favorite} item={product.id} pressed={pressed}
+        classic={{ draw: () => <MotionIcon icon={Heart} size={18} strokeWidth={1.9} color={favorite ? color.danger : color.ink} pressed={pressed} selected={favorite} fill={favorite ? color.danger : "none"} /> }} />
+    </View>}
+  </Pressable>;
+  const pips = collection && photos.length > 1 && <Pressable key={product.id} accessibilityRole="button" onPress={nextPhoto}
+    accessibilityLabel={`الصورة التالية، ${index + 1} من ${photos.length}، ${product.name}`} hitSlop={{ top: 8, bottom: 8 }} testID={`card-photos-${product.id}`}
+    style={({ pressed }) => [styles.pips, compact ? { bottom: 0 } : { top: photoHeight - 32 }, short && { paddingBottom: 4 }, pressed && styles.pressed]}>
+    {photos.map((item, k) => Math.abs(index - k) < 4 && <PhotoDot key={item.frame} current={k === index} />)}
+  </Pressable>;
+  const EditIcon = pricing?.action ? actionIcons[pricing.action.icon] : pricing?.pinLabel ? Pin : Tags;
+  const QuickIcon = shown ? Pencil : family ? Layers3 : Plus;
+  const ink = shown ? color.brand : color.onBrand;
+  const add = showStepper && collection ? <CardStepper key={product.id} product={product} quantity={collection.quantity(product.id)}
+    gifts={collection.giftCount(product)} edit={() => quickAdd(product)} adjust={collection.adjust} narrow={narrow} short={short} /> :
+    <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} onPress={() => (pricing ? open : quickAdd)(product)}
+      hitSlop={{ top: 3, bottom: 3 }} testID={pricing ? `price-edit-${pricing.id}` : shop ? "shop-add" : undefined}
+      style={({ pressed }) => [styles.shopAdd, { backgroundColor: shown ? color.brandSoft : color.brand },
+        compact && styles.rowQuick, short && styles.shortAdd, pressed && styles.pressed]}>
+      {({ pressed }) => <>
+        {pricing ? <MotionIcon icon={EditIcon} size={17} color={ink} pressed={pressed} aria-hidden /> :
+          <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={17} color={ink} aria-hidden /> }}
+            size={18} color={ink} halo={shown ? color.brandSoft : color.brand} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />}
+        <Txt kind="small" style={[styles.bold, { color: ink, fontSize: (short ? 12.8 : 14.24) * textScale, flexShrink: 1, textAlign: "center" }]}>
+          {pricing ? editLabel : shown ? shop ? "تعديل في السلة" : "تعديل السلة" : family ? "اختاري الخيار" : "إضافة سريعة"}
+        </Txt>
+      </>}
+    </Pressable>;
+  const openButton = { accessibilityLabel: label, accessibilityHint: pricing ? pricing.action?.hint ?? "يفتح تفاصيل السعر" : "يفتح تفاصيل المنتج", onPress: () => open(product) };
+  const id = shop ? `shop-card-${product.id}` : `catalog-card-${product.id}`;
+  if (compact) return (
+    <View testID={id} style={[styles.row, narrow && styles.narrow, short && styles.short]}>
+      <Pressable {...openButton} accessibilityRole="button" style={({ pressed }) => [styles.rowThumb, pressed && styles.pressed]}>
+        {art}
       </Pressable>
-      <View style={styles.tileFavorite}>{favoriteButton}</View>
-      <View style={styles.tileFooter}>
-        <Pressable accessibilityRole="button" accessibilityLabel={quickLabel} testID={editId} onPress={() => (pricing ? open : quickAdd)(product)}
-          style={({ pressed }) => [styles.quick, pressed && styles.pressed]}>
-          {({ pressed }) => <>
-            {quickIcon(16, color.surface, pressed, 18)}
-            <Txt kind="caption" tone="brand" style={styles.bold}>{pricing ? editLabel : shown ? "تعديل السلة" : "إضافة سريعة"}</Txt>
-          </>}
-        </Pressable>
-        {media.size > 0 && (
-          <View style={styles.formats} accessible accessibilityLabel={Object.entries(mediaInfo).filter(([key]) => media.has(key)).map(([, info]) => info.label).join("، ")}>
-            {Object.entries(mediaInfo).map(([key, { icon: Icon }]) => media.has(key) && <Icon key={key} size={13} color={color.inkSoft} />)}
-          </View>
-        )}
+      <View style={[styles.rowControls, short && { bottom: 6 }]} pointerEvents="box-none">
+        {heart}
+        {pips}
       </View>
+      <View style={[styles.rowBody, short && { gap: 0 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل ${label}`} onPress={openButton.onPress}
+          style={({ pressed }) => [styles.shopCopy, pressed && styles.pressed]}>
+          {copy}
+          <RankingTags tags={tags} deal={deal} free={free} {...more} bare style={styles.rowTag} />
+        </Pressable>
+        {add}
+      </View>
+    </View>
+  );
+  return (
+    <View style={shop ? styles.shop : styles.tile} testID={id}>
+      <Pressable accessible={false} focusable={false} aria-hidden onPress={openButton.onPress}
+        style={({ pressed }) => pressed && styles.shopPressed}>
+        {art}
+      </Pressable>
+      <Pressable {...openButton} accessibilityRole="button"
+        style={({ pressed }) => [styles.shopCopy, styles.shopOpen, short && styles.shortOpen, pressed && styles.shopPressed]}>
+        {copy}
+      </Pressable>
+      {heart}
+      {pips}
+      {add}
     </View>
   );
 });
@@ -534,43 +515,54 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   category: { minHeight: touch, maxWidth: 195, ...rtlRow, gap: space.sm, paddingHorizontal: space.md, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.pill },
   categoryActive: { backgroundColor: color.brandSoft, borderColor: color.brand },
   categoryImage: { width: 26, height: 26, borderRadius: 13 },
-  tile: { flex: 1, borderWidth: 1, borderColor: color.line, borderRadius: radius.lg, ...continuous, backgroundColor: color.surface, overflow: "hidden" },
-  tileOpen: { flex: 1, padding: space.sm, gap: space.sm },
-  // Square photo, filled edge to edge: product photos are square, so nothing is letterboxed.
-  tileImage: { width: "100%", aspectRatio: 1, borderRadius: radius.md, ...continuous, backgroundColor: color === schemes.nature.palette ? "#EDF4EE" : color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  tileImageSmall: { width: 76, height: 76, aspectRatio: undefined, borderRadius: radius.sm },
-  // The tags laid over a picture: at its top right (where a right-to-left eye starts; the heart keeps the top left),
-  // stacked when there are two, lifted off the photo by a soft shadow.
-  cornerTags: { position: "absolute", top: 6, right: 6, alignItems: "flex-end", gap: 4, maxWidth: "70%" },
-  // A compact row's one tag straddles its thumbnail's lower edge, centred, a little wider than the thumbnail at most.
-  rowThumb: { width: 76, height: 76 },
-  rowTag: { position: "absolute", bottom: -9, left: -4, right: -4, alignItems: "center" },
+  tile: { flex: 1, ...continuous, minWidth: 0 },
+  tileImage: { borderRadius: 16, ...continuous },
+  cornerTags: { position: "absolute", top: 10, right: 8, alignItems: "flex-end", gap: 3, maxWidth: "66%" },
+  giftChip: color === schemes.nature.palette ? { backgroundColor: "#f8e5bb" } : {},
+  saleChip: color === schemes.nature.palette ? { backgroundColor: "#ddede3" } : {},
+  chip: { borderWidth: 0, borderRadius: 10, minHeight: 25, paddingHorizontal: 8, gap: 3 },
   centred: { alignSelf: "center" },
-  tileCopy: { paddingHorizontal: 3, gap: 2 },
-  price: { gap: 0 },
-  tileFavorite: { position: "absolute", left: 9, top: 9 },
-  row: { ...rtlRow, alignItems: "center", paddingLeft: space.xs },
-  rowOpen: { ...rtlRow, flex: 1, alignItems: "center", gap: space.md, padding: space.sm },
-  rowCopy: { flex: 1, minWidth: 0, gap: 2 },
-  rowActions: { gap: 2 },
-  rowQuick: { minWidth: touch, minHeight: touch, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, ...continuous, paddingHorizontal: space.xs },
-  tileFooter: { paddingHorizontal: space.sm, ...rtlRow, justifyContent: "space-between", borderTopWidth: 1, borderColor: color.line, gap: 2 },
-  quick: { ...rtlRow, minHeight: touch, flexShrink: 1, gap: space.xs },
-  formats: { flexDirection: "row", gap: 2, flexWrap: "wrap", justifyContent: "flex-end", maxWidth: 36 },
-  // The shop card: the picture inset in the card, two lines of name, the price, and the add button pinned at the foot so
-  // the buttons of one row line up.
-  shop: { flex: 1, borderRadius: radius.md + 2, ...continuous, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, padding: 5, gap: 5, overflow: "hidden" },
-  shopOpen: { flexGrow: 1, gap: 5 },
+  row: { ...rtlRow, minWidth: 0, alignItems: "stretch", gap: 13, flex: 1, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: color.line },
+  rowBody: { flex: 1, minWidth: 0, gap: 3 },
+  narrow: { gap: 10 },
+  short: { paddingBottom: 6 },
+  rowThumb: { minHeight: 100, width: "30%" },
+  rowPhoto: { flex: 1 },
+  rowControls: { position: "absolute", top: 0, right: 0, bottom: 12, width: "30%" },
+  rowTag: { position: "absolute", top: -1, left: 0, maxWidth: 68, alignItems: "center" },
+  rowQuick: { borderRadius: 13, ...continuous, marginTop: 0, minHeight: 42 },
+  price: { marginTop: "auto", gap: 0 },
+  hiddenPrice: { ...rtlRow, gap: 6, flexWrap: "wrap" },
+  amount: { ...rtlRow, alignItems: "baseline", columnGap: 6, flexWrap: "wrap" },
+  margin: { ...rtlRow, flexWrap: "wrap", justifyContent: "space-between", columnGap: 4, paddingHorizontal: 1 },
+  marginRow: { justifyContent: "flex-start", columnGap: 13 },
+  struck: { textDecorationLine: "line-through" },
+  split: { height: 3, borderRadius: 6, overflow: "hidden", marginTop: 4, opacity: 0.81 },
+  share: { height: 3, alignSelf: "flex-start", backgroundColor: color === schemes.nature.palette ? "#d59e3d" : color.gold },
+  shop: { flex: 1, minWidth: 0, ...continuous },
+  shopOpen: { paddingTop: 6 },
+  shortOpen: { paddingTop: 3 },
   shopPressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
-  shopImage: { width: "100%", borderRadius: radius.sm + 2, ...continuous, backgroundColor: color === schemes.nature.palette ? "#EDF4EE" : color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  shopContained: { position: "absolute", top: 6, right: 6, bottom: 6, left: 6 },
-  shopCopy: { paddingHorizontal: 3, gap: 1 },
+  shopImage: { isolation: "isolate", width: "100%", borderRadius: 19, ...continuous, backgroundColor: color.surfaceAlt, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  matte: { mixBlendMode: "multiply" },
+  photo: { position: "absolute", width: "97%", height: "97%" },
+  pips: { ...rtlRow, position: "absolute", alignSelf: "center", height: 32, minWidth: 74, justifyContent: "center", alignItems: "flex-end", gap: 5, paddingBottom: 8 },
+  pip: { width: 5, height: 5, borderRadius: 9, backgroundColor: color === schemes.nature.palette ? "#23423650" : color.lineStrong },
+  currentPip: { backgroundColor: color === schemes.nature.palette ? "#174d39" : color.brand },
+  shopCopy: { flexGrow: 1, minWidth: 0 },
+  byLine: { ...rtlRow, gap: 6, flexWrap: "wrap", minHeight: 19, paddingTop: 2 },
+  byLineRow: { minHeight: 24, paddingTop: 0, gap: 3 },
+  byLineTagged: { marginLeft: 70 },
+  byLineShortRow: { minHeight: 19 },
+  byLineShort: { minHeight: 17, paddingTop: 0 },
+  bullet: { width: 3, height: 3, borderRadius: 2 },
+  brief: { marginTop: 1, marginBottom: 2 },
   shopNote: { writingDirection: "rtl" },
   offerLine: { minHeight: 15 },
   offerTitle: { fontFamily: font.bold },
-  shopHeart: { position: "absolute", top: 4, left: 4, width: touch, height: touch, alignItems: "center", justifyContent: "center" },
-  shopHeartDisc: { width: 32, height: 32, borderRadius: 16, backgroundColor: color.surface, alignItems: "center", justifyContent: "center", ...shadow.card },
-  shopAdd: { ...rtlRow, justifyContent: "center", minHeight: 34, borderRadius: radius.pill, backgroundColor: color.brand, gap: 6, paddingHorizontal: space.sm },
-  shopAddDone: { backgroundColor: color.brandSoft, borderWidth: 1, borderColor: color.brand },
-  shopAddPressed: { transform: [{ scale: 0.97 }], opacity: 0.92 },
+  shopHeart: { position: "absolute", top: 0, left: 0, width: touch, height: touch, alignItems: "center", justifyContent: "center" },
+  rowHeart: { top: -3, left: "auto", right: -2 },
+  shopHeartDisc: { width: 30, height: 30, borderRadius: 16, backgroundColor: color === schemes.nature.palette ? "#fffc" : color.surface, alignItems: "center", justifyContent: "center", ...shadow.card },
+  shopAdd: { ...rtlRow, justifyContent: "center", minHeight: 45, borderRadius: 13, ...continuous, gap: 6, paddingHorizontal: 5, marginTop: 9 },
+  shortAdd: { minHeight: 41, marginTop: 6 },
 }));

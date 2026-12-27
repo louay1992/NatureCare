@@ -1,91 +1,110 @@
 import React, { useRef, useState } from "react";
 import { View, Pressable, StyleSheet, useWindowDimensions } from "react-native";
-import { ProfitGesture } from "./ProfitGesture";
-import Animated, { useAnimatedStyle, withTiming, Easing } from "react-native-reanimated";
-import { Heart, Flame, Scale, TriangleAlert } from "lucide-react-native";
+import Animated, { useAnimatedStyle, withTiming, Easing, LinearTransition } from "react-native-reanimated";
+import { Heart, Flame, Scale, TriangleAlert, Pencil } from "lucide-react-native";
 import { useReduceMotion } from "@naturecare/ui";
-import { useProfitPalette } from "./profitPalette";
 import { useTextScale, useThemeName } from "../../design/Theme";
+import { useCollectionPalette as usePalette } from "../collection/collectionPalette";
 import { isDark } from "../../design/palettes";
 import { useFeedback } from "../../design/Feedback";
 import { font } from "../../design/tokens";
 import { Txt } from "../../design/kit";
-import { formatMoney } from "../../design/format";
+import { formatAmount, formatMoney } from "../../design/format";
 import { rtlRow } from "./controls";
 import { ProfitArt } from "./ProfitArt";
+import { ProfitGesture } from "./ProfitGesture";
 import { indexForX, type Source, type itemRates } from "../pricing/itemChoice";
 
-const ink = ["#3666a1", "#b33d0c", "#117953", "#965006"],
-  nightInk = ["#92c7ff", "#ffb877", "#88ebc5", "#ffd37a"];
-const tint = ["#e7f2ff", "#fff1df", "#dff8ef", "#fff2cf"],
-  nightTint = ["#203e56", "#50311e", "#20493e", "#4c3b19"];
-const fx = ["#548dde", "#ff6b22", "#17a279", "#ec9a24"];
+const fx = ["#4397ec", "#ff702b", "#13ab78", "#ed941d", "#9764d4"];
 const curve = Easing.bezier(0.22, 0.85, 0.25, 1);
+const slide = LinearTransition.duration(295).easing(curve);
 type Rates = ReturnType<typeof itemRates>;
 
-function describe(rates: Rates, i: number, profit: number | null) {
-  if (profit == null) return "اختاري خطة أو عدّلي مبلغ الربح";
+function describe(rates: Rates, i: number, profit: number | null, ceiling?: number) {
+  if (profit == null || i < 0) return "اختاري خطة أو عدّلي مبلغ الربح";
   const fast = rates[0],
     middle = rates[1];
-  if (!fast || !middle) return "";
-  if (i === 0) return "الزبون يدفع سعر المنتج فقط";
-  const diff = i === 1 ? middle.amount - fast.amount : profit - fast.amount;
-  const delta = formatMoney(Math.abs(diff));
-  if (i > 0 && rates[i - 1]?.capped) return "عند الحدّ المسموح للقطعة";
-  if (i === 2) return "توازن بين ربحكِ وسعر الزبون";
-  if (i === 1 && diff > 0) return "أوفر للزبون بـ " + delta + " مقارنةً بـ«" + middle.name + "»";
-  if (i === 3 && diff > 0) return "السعر أعلى بـ " + delta + " من «" + fast.name + "»";
-  if (i >= 0) return "ربح القطعة " + formatMoney(profit);
-  if (profit === 0) return "ربحكِ المخصّص صفر";
-  return !diff ? "نفس سعر " + fast.name + "، باختياركِ المخصّص" : (diff > 0 ? "أعلى" : "أقل") + " من «" + fast.name + "» بـ " + delta;
+  if (i === 0) return "سعر الزبون يساوي سعر الشركة";
+  if (i === 2) return "خيار وسط بين سعر الزبون وربحكِ";
+  if (i === 4) return ceiling == null ? "ربح يدوي · ربح مفتوح" : "ربح يدوي · الحدّ " + formatMoney(ceiling);
+  const other = i === 1 ? middle : fast;
+  const diff = profit - other.amount;
+  if (!diff) return "تساوت الأسعار عند حدّ الربح";
+  return (diff > 0 ? "أعلى" : "أقلّ") + " من " + other.name + " بـ " + formatMoney(Math.abs(diff));
 }
 
 export function ItemChoices({
   rates,
   active,
   profit,
+  ceiling,
   onPick,
+  onManual,
+  cancelDrag,
   busy,
 }: {
   rates: Rates;
   active?: string | null;
   profit: number | null;
+  ceiling?: number;
   onPick: (source: Source, amount: number, continueDrag: boolean) => void;
+  onManual: () => void;
+  cancelDrag: () => void;
   busy?: boolean;
 }) {
-  const c = useProfitPalette(),
+  const c = usePalette(),
     dark = isDark(useThemeName()),
     haptic = useFeedback(),
     reduced = useReduceMotion();
   const screen = useWindowDimensions().width,
-    useSmall = screen < 380,
     scale = useTextScale();
   const [w, setWidth] = useState(0),
     [repeat, replay] = useState(0);
-  const points = [{ name: "بلا ربح", key: "zero" as const, amount: 0 }, ...rates];
+  const [drag, setDrag] = useState<{ x: number; manual: boolean; initial: number | null } | null>(null);
+  const manual = drag?.manual ?? active === "custom";
+  const points = [
+    { name: "بلا ربح", key: "zero" as const, amount: 0 },
+    ...rates,
+    ...(manual ? [{ name: "مخصّص", key: "custom" as const, amount: drag ? drag.initial : profit }] : []),
+  ];
   const i = points.findIndex((p) => p.key === active);
   const stop = Math.max(0, i),
-    tone = i < 0 ? c.inkSoft : (dark ? nightInk : ink)[i],
-    size = useSmall ? 36 : 46;
-  const left = (w * (7 - 2 * stop)) / 8;
-  const pos = useAnimatedStyle(
-    () => ({ transform: [{ translateX: withTiming(left - size / 2, { duration: !w || reduced ? 0 : 290, easing: curve }) }] }),
-    [w, left, size, reduced],
+    count = points.length,
+    slot = w / count;
+  const left = slot * (count - stop - 0.5);
+  const motion = !w || reduced ? 0 : 290;
+  const position = useAnimatedStyle(
+    () => ({
+      transform: [{ translateX: withTiming(left - 17, { duration: motion, easing: curve }) }],
+    }),
+    [left, motion],
   );
-  const track = useAnimatedStyle(
-    () => ({ width: withTiming(i < 0 ? 0 : (stop * w) / 4, { duration: !w || reduced ? 0 : 260, easing: curve }) }),
-    [i, w, stop, reduced],
+  // The thumb follows the finger continuously. The chosen plan and the prices
+  // only change when the pointer crosses the midpoint between two stops.
+  const cursor = drag && !reduced ? Math.max(slot / 2, Math.min(w - slot / 2, drag.x)) : left;
+  const positionMs = drag ? 0 : motion;
+  const bead = useAnimatedStyle(
+    () => ({
+      transform: [{ translateX: withTiming(cursor - 12, { duration: positionMs, easing: curve }) }],
+    }),
+    [cursor, positionMs],
+  );
+  const fill = useAnimatedStyle(
+    () => ({
+      width: withTiming(Math.max(0, w - slot / 2 - cursor), { duration: positionMs, easing: curve }),
+    }),
+    [w, slot, cursor, positionMs],
   );
   const last = useRef(-1),
     changed = useRef(false);
-  function pick(k: number, drag = false) {
+  function pick(k: number, dragging = false) {
     const point = points[k];
-    if (!point || busy || rates.length !== 3) return;
-    if (drag && last.current === k) return;
+    if (!point || busy || rates.length !== 3 || (dragging && last.current === k)) return;
     last.current = k;
-    if (k === i && !drag) replay((n) => n + 1);
-    if (k !== i || drag || k === 0) {
-      onPick(point.key, point.amount, drag && changed.current);
+    if (k === i && !dragging) replay((n) => n + 1);
+    if (point.key === "custom" && !dragging) onManual();
+    else if (point.amount != null && (k !== i || dragging || k === 0)) {
+      onPick(point.key, point.amount, dragging && changed.current);
       changed.current = true;
     }
     haptic();
@@ -95,7 +114,13 @@ export function ItemChoices({
       last.current = i;
       changed.current = false;
     }
-    pick(indexForX(x, w), true);
+    setDrag((before) => (start || !before ? { x, manual, initial: profit } : { ...before, x }));
+    pick(indexForX(x, w, count), true);
+  }
+  function end(cancelled: boolean) {
+    setDrag(null);
+    if (cancelled && changed.current) cancelDrag();
+    changed.current = false;
   }
   if (rates.length !== 3)
     return (
@@ -103,95 +128,101 @@ export function ItemChoices({
         بانتظار خطط التسعير…
       </Txt>
     );
-  const top = useSmall ? 21 : 25;
+  const size = Math.min(15, (screen < 360 || manual ? 11 : 13) * scale);
+  const hue = i < 0 ? c.inkSoft : fx[i];
   return (
-    <View style={{ marginTop: useSmall ? 1 : 3 }}>
-      <ProfitGesture enabled={!busy && w > 0} move={move}>
-        <View
-          collapsable={false}
-          testID="profit-slider"
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-          style={[rtlRow, { alignItems: "stretch", minHeight: useSmall ? 59 : 69 }]}
-        >
-          <View
-            pointerEvents="none"
-            style={{
-              position: "absolute",
-              left: "12.5%",
-              right: "12.5%",
-              top: top - 2,
-              height: 4,
-              backgroundColor: c.track,
-              borderRadius: 4,
-            }}
-          >
-            <Animated.View
-              style={[{ position: "absolute", right: 0, height: 4, borderRadius: 4, backgroundColor: fx[stop], opacity: 0.76 }, track]}
-            />
-          </View>
-          {points.map(({ key, name, amount }, k) => {
-            const Icon = [Heart, Flame, Scale, TriangleAlert][k];
-            return (
-              <Pressable
-                key={key}
-                testID={key === "zero" ? "item-zero" : "item-plan-" + key}
-                accessibilityRole="button"
-                accessibilityLabel={name}
-                accessibilityHint={formatMoney(amount)}
-                accessibilityState={{ selected: k === i, disabled: !!busy }}
-                disabled={busy}
-                onPress={() => pick(k)}
-                style={({ pressed }) => ({ flex: 1, alignItems: "center", paddingTop: top - 14, opacity: pressed ? 0.65 : 1 })}
+    <View style={{ paddingBottom: 10 }}>
+      <ProfitGesture
+        enabled={!busy && w > 0}
+        move={move}
+        end={end}
+        keyboard={(key) =>
+          pick(
+            key === "Home" ? 0 : key === "End" ? 3 : Math.max(0, Math.min(3, stop + (key === "ArrowLeft" || key === "ArrowUp" ? 1 : -1))),
+          )
+        }
+      >
+        <View collapsable={false} testID="profit-slider" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          <View style={[rtlRow, { alignItems: "stretch" }]}>
+            {points.map(({ key, name, amount }, k) => {
+              const Icon = [Heart, Flame, Scale, TriangleAlert, Pencil][k];
+              const selected = k === i;
+              return (
+                <Animated.View key={key} style={{ flex: 1, paddingHorizontal: 2 }} layout={reduced || !!drag ? undefined : slide}>
+                  <Pressable
+                    testID={key === "zero" ? "item-zero" : "item-plan-" + key}
+                    accessibilityRole="button"
+                    accessibilityLabel={name}
+                    accessibilityHint={amount == null ? "عدّلي الربح" : formatMoney(amount)}
+                    accessibilityState={{ selected, disabled: !!busy }}
+                    disabled={busy}
+                    onPress={() => pick(k)}
+                    style={({ pressed }) => [
+                      styles.choice,
+                      { opacity: pressed ? 0.65 : 1 },
+                      selected && { backgroundColor: c.surface, borderColor: hue + "55", boxShadow: "0 2px 6px rgba(13,57,38,0.04)" },
+                    ]}
+                  >
+                    <View style={{ height: 31, justifyContent: "center", opacity: selected && w ? 0 : 1 }}>
+                      <Icon size={21} color={c.inkSoft} />
+                    </View>
+                    <Txt
+                      kind="caption"
+                      style={[
+                        styles.center,
+                        { fontFamily: font.bold, fontSize: size, lineHeight: Math.round(size * 1.48), color: selected ? c.ink : c.inkSoft },
+                      ]}
+                    >
+                      {name}
+                    </Txt>
+                    <Txt
+                      kind="caption"
+                      numeric
+                      style={[
+                        styles.center,
+                        {
+                          fontSize: amount != null && formatAmount(amount).length >= 8 ? 10.5 : Math.min(14, size),
+                          lineHeight: Math.round(size * 1.48),
+                          fontFamily: selected ? font.bold : font.regular,
+                          color: selected ? c.brand : c.inkSoft,
+                        },
+                      ]}
+                    >
+                      {amount == null ? "—" : formatAmount(amount)}
+                    </Txt>
+                  </Pressable>
+                </Animated.View>
+              );
+            })}
+            {i >= 0 && w > 0 && (
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.orb, { backgroundColor: dark ? c.surfaceAlt : hue + "16", borderColor: hue + "66" }, position]}
               >
-                <View
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 14,
-                    opacity: k === i && w ? 0 : 1,
-                    backgroundColor: c.surface,
-                    borderWidth: 1.5,
-                    borderColor: c.line,
-                    justifyContent: "center",
-                    alignItems: "center",
-                  }}
-                >
-                  <Icon size={16} color={c.inkSoft} />
-                </View>
-                <Txt
-                  kind="caption"
-                  style={{
-                    marginTop: useSmall ? 4 : 6,
-                    fontSize: Math.round((useSmall ? 12 : 14) * Math.min(scale, 1.15)),
-                    lineHeight: Math.round(20 * scale),
-                    fontFamily: k === i ? font.bold : font.regular,
-                    color: k === i ? tone : c.inkSoft,
-                    textAlign: "center",
-                  }}
-                >
-                  {name}
-                </Txt>
+                <ProfitArt key={i + "-" + repeat} size={24} color={hue} index={i} />
+              </Animated.View>
+            )}
+          </View>
+          <View style={[rtlRow, { height: 44 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View pointerEvents="none" style={[styles.track, { left: slot / 2, right: slot / 2, backgroundColor: c.lineStrong }]} />
+            <Animated.View pointerEvents="none" style={[styles.track, { right: slot / 2, backgroundColor: hue }, fill]} />
+            {points.map((point, k) => (
+              <Pressable
+                key={point.key}
+                accessible={false}
+                disabled={busy}
+                style={({ pressed }) => [styles.stop, { opacity: pressed ? 0.65 : 1 }]}
+                onPress={() => pick(k)}
+              >
+                <View style={[styles.tick, { backgroundColor: c.surface, borderColor: c.brand + "88" }]} />
               </Pressable>
-            );
-          })}
-          {i >= 0 && w > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.orb,
-                {
-                  width: size,
-                  height: size,
-                  top: top - size / 2,
-                  backgroundColor: (dark ? nightTint : tint)[stop],
-                  borderColor: fx[stop] + "77",
-                },
-                pos,
-              ]}
-            >
-              <ProfitArt key={i + "-" + repeat} size={useSmall ? 28 : 34} color={fx[stop]} index={i} />
-            </Animated.View>
-          )}
+            ))}
+            {i >= 0 && w > 0 && (
+              <Animated.View pointerEvents="none" style={[styles.thumb, { backgroundColor: hue }, bead]}>
+                <View style={styles.core} />
+              </Animated.View>
+            )}
+          </View>
         </View>
       </ProfitGesture>
       <Animated.View
@@ -200,24 +231,59 @@ export function ItemChoices({
           !reduced
             ? {
                 animationName: {
-                  from: { opacity: 0.15, transform: [{ translateY: 4 }] },
+                  from: { opacity: 0.3, transform: [{ translateY: 3 }] },
                   to: { opacity: 1, transform: [{ translateY: 0 }] },
                 },
-                animationDuration: 330,
+                animationDuration: 210,
               }
             : undefined
         }
       >
-        <Txt
-          kind="caption"
-          style={{ textAlign: "center", fontSize: (useSmall ? 11.5 : 13) * scale, lineHeight: (useSmall ? 18 : 22) * scale, color: tone }}
-        >
-          {describe(rates, i, profit)}
+        <Txt kind="caption" tone="soft" style={[styles.center, { fontSize: Math.min(15, 12 * scale) }]}>
+          {describe(rates, i, profit, ceiling)}
         </Txt>
       </Animated.View>
     </View>
   );
 }
+
 const styles = StyleSheet.create({
-  orb: { position: "absolute", left: 0, borderRadius: 30, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  center: { textAlign: "center" },
+  choice: {
+    flex: 1,
+    minHeight: 75,
+    borderWidth: 1,
+    borderRadius: 15,
+    borderColor: "transparent",
+    alignItems: "center",
+    paddingVertical: 2,
+  },
+  orb: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  track: { position: "absolute", top: 20, height: 4, borderRadius: 4 },
+  stop: { flex: 1, height: 44, justifyContent: "center", alignItems: "center" },
+  tick: { width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
+  thumb: {
+    position: "absolute",
+    left: 0,
+    top: 10,
+    width: 24,
+    height: 24,
+    borderWidth: 4,
+    borderRadius: 12,
+    borderColor: "white",
+    alignItems: "center",
+    justifyContent: "center",
+    boxShadow: "0 2px 7px rgba(13,57,38,.22)",
+  },
+  core: { width: 6, height: 6, borderRadius: 3, backgroundColor: "white" },
 });
