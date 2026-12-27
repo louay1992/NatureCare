@@ -83,9 +83,9 @@ export async function serviceError(error,fallback){
 // A database call only reads unless its name carries a verb of change. The few functions that do both say which in their
 // action, or read when their settings are null. tests/console-feedback.test.cjs compares this with the migrations.
 const VERB=/(?:^|_)(?:ack|action|activate|adjust|answer|approve|archive|assign|attribution|bulk|cancel|change|close|confirm|control|create|cutout|decide|decision|delete|deliver|duplicate|edit|expense|expiry|fix|import|invite|issue|link|manage|pause|pay|prepare|progress|queue|reassign|receive|reorder|restore|resume|revoke|rotate|run|save|send|set|settle|setup|share|start|stop|submit|subscribe|update)(?:_|$)|^return_/;
-const CHANGES=new Set(['admin_custody_audit_request','admin_incentive_review','admin_offer_customer_app','admin_offer_everywhere','earnings_admin_withdrawal','express_staff','invest_admin_cash_deposit',
+const CHANGES=new Set(['admin_custody_audit_request','admin_plus_draw','admin_incentive_review','admin_offer_customer_app','admin_offer_everywhere','earnings_admin_withdrawal','express_staff','invest_admin_cash_deposit',
  'invest_admin_settings','owner_request_backup','peer_transfer_settings','peer_transfer_captain_policy']);
-const LOOKS=/_(?:page|details?|context|preview)$/,LOOKING=/^(?:list|read|get|context|details?|products|overview|summary|history|report|status|preview|page|open|load|search|orders|options|rows|export)$/;
+const LOOKS=/_(?:page|details?|context|preview)$/,LOOKING=/^(?:list|read|view|get|context|details?|products|overview|summary|history|report|status|preview|page|open|load|search|orders|options|rows|export)$/;
 export function writes(url,init={}){
  const method=String(init?.method||'GET').toUpperCase(),{pathname}=new URL(String(url?.url??url),'http://console.local');
  if(['GET','HEAD','OPTIONS'].includes(method))return false;
