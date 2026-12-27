@@ -504,5 +504,5 @@ export class ConsoleBackend {
   async orderDetails(id){const [items,events]=await Promise.all([
     this.client.from('order_items').select('id,product_id,qty,unit_price,list_price,wallet_returned_qty,offer').eq('order_id',id),
     this.client.from('order_events').select('status,note,created_at').eq('order_id',id).order('created_at',{ascending:false}).limit(50)
-  ]);if(items.error||events.error)throw Error('تعذر تحميل تفاصيل الطلب. أعد المحاولة.');return {items:items.data||[],events:events.data||[]};}
+  ]);if(items.error||events.error)throw items.error||events.error;return {items:items.data||[],events:events.data||[]};}
 }

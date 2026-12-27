@@ -85,5 +85,10 @@ withConsole(async open=>{
   mode.answers.my_access={role:'staff',perms:['console:orders:read'],is_owner:false};
   await page.reload();await page.waitForSelector('#page>*');await settle();
   assert.equal(await kept(),null,'nobody can open or erase it here any more');await context.close();}
+ // ---- a half-written return waits in the tab: its words go with the session, the packet that was already sent stays for its answer ----
+ {const {page,mode,settle,context}=await open(),keys=()=>page.evaluate(()=>Object.keys(sessionStorage).filter(k=>/-return:/.test(k)).sort());
+  await page.evaluate(()=>{for(const kind of ['order','personal']){sessionStorage.setItem('naturecare-'+kind+'-return:u1:o1:typed',JSON.stringify({quantities:{i1:1},reason:'أعادتها سمر الحلبي'}));sessionStorage.setItem('naturecare-'+kind+'-return:u1:o2',JSON.stringify({p_request:'r1'}));}});
+  mode.answers.my_access={role:'none',perms:[]};await page.evaluate(()=>dispatchEvent(new Event('focus')));await settle();await page.locator('.login-page').waitFor();
+  assert.deepEqual(await keys(),['naturecare-order-return:u1:o2','naturecare-personal-return:u1:o2']);await context.close();}
  console.log('console order draft browser: passed');
 }).catch(error=>{console.error(error);process.exit(1);});

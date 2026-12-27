@@ -100,6 +100,14 @@ const OTHER={
  'console-training.js':/screen\.inert=true/,                                               // the practice page, outside the console
 };
 
+// 'cf-retry' sends a decision again and 'fam-retry' stands in an editor: both write.
+test('whoever may only read a section can still ask for it again when it could not be read',async()=>{
+ const {isSectionWriteControl}=await import('../console-permissions.js'),writes=['cf-retry','fam-retry'];
+ const again=new Set(consoleFiles().flatMap(file=>[...read(file).matchAll(/(?:'|data-action=")([a-z-]+-(?:retry|reread))['"]/g)].map(m=>m[1])));
+ assert.ok(again.size>10);
+ assert.deepEqual([...again].filter(a=>!writes.includes(a)&&isSectionWriteControl({dataset:{action:a}})),[]);
+});
+
 test('a button that is locked while it works says what it is doing',()=>{
  const quiet=[];
  for(const file of consoleFiles()){

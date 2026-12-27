@@ -126,6 +126,9 @@ jobs:
               node tests/console-leave-club-browser.cjs
               node tests/console-refused-browser.cjs
               node tests/console-held-browser.cjs
+          - group: record
+            commands: |
+              node tests/console-order-record-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

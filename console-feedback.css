@@ -146,6 +146,7 @@ html .button.is-working { justify-content: center; padding-inline: 4px; opacity:
 /* A list or a panel that could not be read, with the button that reads it again. */
 .read-error { display: grid; justify-items: start; gap: 12px; padding: 24px; }
 .read-error .form-error { margin: 0; font-size: 13px; }
+.order-unread { gap: 10px; padding: 16px; }
 
 /* What is wrong is said under its field (showFieldErrors in console-feedback.js). */
 html :is(input, select, textarea)[data-wrong] { border-color: var(--nc-negative, #9b2c2c) !important; }

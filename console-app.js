@@ -62,7 +62,7 @@ import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_RO
 import {newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
-import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,working,showFieldErrors,tellForm,watchInvalid} from './console-feedback.js';
+import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,unknownOutcome,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,working,showFieldErrors,tellForm,watchInvalid} from './console-feedback.js';
 import {createAccessWatch} from './console-access.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {exchangeDesk} from './console-exchanges.js';
@@ -77,7 +77,7 @@ const adminAiOrigin=document.querySelector('meta[name="naturecare-admin-ai-origi
 const adminAiEnabled=DELIVERY_CONFIG.adminAi===true||adminAiOrigin===location.origin;
 const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.sessionNamespace+'-console-auth':'naturecare-console-auth';
 // While the account cannot be checked the strip says so and every request waits for a fresh check (recheckAccess below).
-const access=createAccessWatch({recheck:()=>recheckAccess(),changed(known,back){setOnline(known);if(back&&state.user&&state.error&&!busy)void refresh();}});
+const access=createAccessWatch({recheck:()=>recheckAccess(),changed(known,back){setOnline(known);if(!back||!state.user)return;if(state.error&&!busy)void refresh();else rereadOrder();}});
 // The console's own addresses (the training accounts, the download page) take the same session, so they wait for the same check.
 const gatedFetch=access.gate((...a)=>fetch(...a));
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey},
@@ -677,6 +677,7 @@ async function refreshScoped(){
    'peer-stock':()=>peerWork.load(route),'peer-cash':()=>peerWork.load(route),
   };
   await loaders[route]?.();
+  if(current())rereadOrder();
  }catch(error){if(current())state.error=arabicError(error,'تعذّر تحميل القسم.');}
  finally{if(current()){state.loading=false;render();}}
 }
@@ -779,6 +780,7 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
   if(route!=='catalogue')void checkProgramme();
   const [directoryResult]=await Promise.all([directory,readDirectory&&inventoryRoute()?loadInventory({overview:true}):null]);
   if(directoryResult&&snapshot===generation&&route===state.route)throw directoryResult.error;
+  rereadOrder();
  }
  catch(e){if(snapshot===generation)state.error=arabicError(e,'تعذر الاتصال. حاول مجدداً.');}
  finally{if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();repaintCaptainAccount();}}
@@ -2223,23 +2225,35 @@ async function earningsWithdrawal(value){
  if(!answer||snapshot!==generation)return;
  sheet.close();notify(paid?'سُجّل صرف المبلغ.':'رُفض طلب السحب وأُعيد المبلغ.');await refreshAfterWrite('orders');
 }
+// A decision whose answer was lost may have been taken: once its question is closed, the lists and the open order are read
+// again, and what the order is now is said.
+const doubted=(work,seen)=>async values=>{seen.lost=false;try{return await work(values);}catch(e){seen.lost=unknownOutcome(e);throw e;}};
+async function checkOrder(id,snapshot,modal){
+ await refreshAfterWrite('orders');
+ if(snapshot!==generation)return;
+ if(sheet.open&&modal===modalGeneration)await showOrder(id,{again:true});
+ if(snapshot!==generation)return;
+ const read=state.orders.details?.id===id?state.orders.details:state.error?null:findOrder(id);
+ if(read)notify(`الطلب #${read.order_no}: الحالة الآن «${ORDER_STATES[read.status]?.[0]||'—'}».`,{kind:'info',key:'order-check'});
+}
 const ORDER_DONE={status:'حُدّثت حالة الطلب.',deliver:'سُجّل تسليم الطلب.',cancel:'أُلغي الطلب.',restore:'استُرجع الطلب.',return:'سُجّل المرتجع.',note:'حُفظت الملاحظة.'};
 async function priceDecide(value){
  const [requestId,verdict]=value.split(':'),r=state.data.priceRequests.find(x=>x.id===requestId),o=r&&state.data.orders.find(x=>x.id===r.order_id),decision=o&&priceDecision(o,r);
  const approve=verdict==='approve';
  if(!decision||busy||state.error||(approve?!decision.approve:!decision.reject))return;
- const snapshot=generation;
+ const snapshot=generation,asked=modalGeneration,seen={};
  const answer=await promptAction({title:(approve?'الموافقة على تعديل سعر الطلب #':'رفض تعديل سعر الطلب #')+o.order_no,
   description:approve?(o.order_source==='marketer_app'?'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، ويُخصم '+money(Number(r.old_total)-Number(r.new_total))+' من ربح المسوّقة دون تغيير سعر المنتج، ويُسجَّل القرار في سجل الطلب.':'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، وتُوزَّع الفروق على بنودها، ويُسجَّل القرار في سجل الطلب.'):'يبقى الإجمالي '+money(r.old_total)+' ويُسجَّل الرفض في سجل الطلب.',
   label:approve?'موافقة':'رفض',tone:approve?'primary':'danger',note:'optional',
-  failure:'تعذّر تنفيذ القرار. حدّث الطلب وتحقق منه.',run:holding(async a=>{
+  failure:'تعذّر تنفيذ القرار. حدّث الطلب وتحقق منه.',run:holding(doubted(async a=>{
    if(!await verifyAccess()||snapshot!==generation)return false;
    await backend.decidePrice(r.id,approve,a.note);return true;
-  })});
- if(!answer?.result||snapshot!==generation)return;
+  },seen))});
+ if(snapshot!==generation)return;
+ if(!answer?.result)return seen.lost?checkOrder(o.id,snapshot,asked):undefined;
  const shown=modalGeneration;notify(approve?'اعتُمد تعديل السعر.':'رُفض طلب تعديل السعر.');
  await refreshAfterWrite('orders');
- if(snapshot===generation&&sheet.open&&shown===modalGeneration&&state.data.orders.some(x=>x.id===o.id))await showOrder(o.id);
+ if(snapshot===generation&&sheet.open&&shown===modalGeneration&&state.data.orders.some(x=>x.id===o.id))await showOrder(o.id,{again:true});
 }
 async function orderAction(value){
  const [id,kind,param='']=value.split(':'),details=state.orders.details;
@@ -2249,7 +2263,7 @@ async function orderAction(value){
  if(kind==='return'&&o.order_source==='personal_wallet'){
   const snapshot=generation,modalSnapshot=modalGeneration;
   const result=await personalReturnDialog({backend,order:o,actor:state.user.id,active:()=>snapshot===generation&&modalSnapshot===modalGeneration});
-  if(result&&snapshot===generation){notify('سُجّل المرتجع وأُعيد ثمن القطع إلى الرصيد.');await refreshAfterWrite('orders');if(snapshot===generation)await showOrder(id);}
+  if(result&&snapshot===generation){notify('سُجّل المرتجع وأُعيد ثمن القطع إلى الرصيد.');await refreshAfterWrite('orders');if(snapshot===generation)await showOrder(id,{again:true});}
   return;
  }
  if(kind==='return'){
@@ -2257,21 +2271,22 @@ async function orderAction(value){
   const snapshot=generation,modalSnapshot=modalGeneration;
   if(!await verifyAccess()||snapshot!==generation)return;
   const result=await orderReturnDialog({backend,order:o,actor:state.user.id,active:()=>snapshot===generation&&modalSnapshot===modalGeneration});
-  if(result&&snapshot===generation){notify(result.all_returned?'سُجّل المرتجع وأُغلق الطلب مرتجعاً كاملاً.':'سُجّل المرتجع الجزئي وعُكست حصص القطع المرتجعة.');await refreshAfterWrite('orders');if(snapshot===generation&&findOrder(id))await showOrder(id);}
+  if(result&&snapshot===generation){notify(result.all_returned?'سُجّل المرتجع وأُغلق الطلب مرتجعاً كاملاً.':'سُجّل المرتجع الجزئي وعُكست حصص القطع المرتجعة.');await refreshAfterWrite('orders');if(snapshot===generation&&findOrder(id))await showOrder(id,{again:true});}
   return;
  }
  const [title,description,label]=orderActionText(o,act);
- const snapshot=generation;
+ const snapshot=generation,asked=modalGeneration,seen={};
  const answer=await promptAction({title,description,label,tone:act.style==='danger'?'danger':'primary',note:kind==='note'?'optional':act.note,initial:kind==='note'?(o.note||''):'',restock:kind==='return',
-  busy:{cancel:'جارٍ الإلغاء…',deliver:'جارٍ التسليم…',restore:'جارٍ الاسترجاع…'}[kind],failure:'تعذّر تنفيذ العملية. حدّث الطلب وتحقق منه.',run:holding(async a=>{
+  busy:{cancel:'جارٍ الإلغاء…',deliver:'جارٍ التسليم…',restore:'جارٍ الاسترجاع…'}[kind],failure:'تعذّر تنفيذ العملية. حدّث الطلب وتحقق منه.',run:holding(doubted(async a=>{
    if(!await verifyAccess()||snapshot!==generation)return false;
    await backend.orderAction(id,kind,param,a.note,a.restock);return true;
-  })});
- if(!answer?.result||snapshot!==generation)return;
+  },seen))});
+ if(snapshot!==generation)return;
+ if(!answer?.result)return seen.lost?checkOrder(id,snapshot,asked):undefined;
  const shown=modalGeneration;notify(ORDER_DONE[kind]);
  await refreshAfterWrite('orders');
  // It is saved: she may have left the order, or opened something else, while the lists were read again.
- if(snapshot===generation&&sheet.open&&shown===modalGeneration)await showOrder(id);
+ if(snapshot===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});
 }
 // ---- Administrator order creation (see console-order-create.js) ----
 let orderDraft=null;
@@ -2532,22 +2547,39 @@ function liveOrder(id,html=null,data=null){
    }};
  }};
 }
-let orderShown=0;
-async function showOrder(id){
+let orderShown=0,orderReads=0;
+// `again`: the order that is already open, after a decision or once it can be read. It changes where it stands, and the place
+// being read stays under the eye.
+async function showOrder(id,{again=false}={}){
  if(!canRead('orders'))return false;
- const snapshot=generation, opening=modalGeneration;
+ const snapshot=generation, opening=modalGeneration,turn=++orderReads;
+ if(editor||!sheet.open||!sameRecord(currentRecord,{kind:'order',id})||!sheet.querySelector('.order-sheet'))again=false;
  let o=findOrder(id);
  if(!o){try{o=await backend.orderFull(id);}catch{ return false; }}
  if(!o?.id||snapshot!==generation||opening!==modalGeneration)return false;
- editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
  // What the list knows and the details never move comes first; they fill in below it.
  const first=orderSheet(o,state.data,null,state.adminAi,canRead('orders'),{opening:true});
- openSheet(first,{record:{kind:'order',id}});linkOrderProfiles(o);attachSequence('orders',id);
- const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration,passing=performance.now()-orderShown<400;
+ if(!again){
+  editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
+  openSheet(first,{record:{kind:'order',id}});linkOrderProfiles(o);attachSequence('orders',id);
+ }
+ const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration,passing=!again&&performance.now()-orderShown<400;
  orderShown=performance.now();
  // Quick steps from order to order read the one she stops at, not those she passes.
  if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;}
- const draw=html=>{if(!patchHTML(sheet,first,html))sheet.innerHTML=html;};
+ const draw=html=>{
+  if(!again){if(!patchHTML(sheet,first,html))sheet.innerHTML=html;return;}
+  const top=sheet.scrollTop,at=document.activeElement,stood=sheet.contains(at),key=focusKey(at?.closest('[data-action]'));
+  const from=at?.getBoundingClientRect().top;
+  if(!swapBelowBar(html))sheet.innerHTML=html;
+  sheet.scrollTop=top;
+  // The pressed action takes the focus again, under the finger or the pointer that pressed it; when it is gone, the order's
+  // new state takes it.
+  if(!stood||sheet.contains(document.activeElement))return;
+  const same=key&&sheet.querySelector(`[data-action="${CSS.escape(key.action)}"][data-value="${CSS.escape(key.value)}"]`),to=same||sheet.querySelector('.detail-status');
+  if(same)sheet.scrollTop+=same.getBoundingClientRect().top-from;else if(to)to.tabIndex=-1;
+  to?.focus({preventScroll:true});
+ };
  try{
   const parts=orderParts(id);
   let [read,trace,revisions]=await Promise.all([backend.orderFull(id).catch(()=>null),...parts]);
@@ -2559,11 +2591,14 @@ async function showOrder(id){
   if(known)live.record('order',id,liveOrder(id,html,read));
  }catch(e){
   if(!current()||editor)return true;
-  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders')));
-  sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(arabicError(e))}</div>`);
+  state.orders.details=null;live.record('order',id,null);
+  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders'),{unread:arabicError(e,'أعد المحاولة بعد قليل.')}));
+  linkOrderProfiles(o);attachSequence('orders',id);
  }
  return true;
 }
+// An open order whose details did not come is read by itself once the lists were read again or the connection is back.
+function rereadOrder(){const id=sheet.open&&!editor&&sheet.querySelector('[data-action="order-reread"]')?.dataset.value;if(id)void showOrder(id,{again:true});}
 // Keep only the response for the current field, including when a team or account type changes.
 let referralRead=0;
 document.addEventListener('input',async e=>{
@@ -2890,10 +2925,11 @@ function appearance(){
  sheet.addEventListener('close',()=>{if(!sheet.open||!form.isConnected)applyStyle(displayPrefs);},{once:true});
 }
 async function assign(id){const o=findOrder(id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;
- const snapshot=generation,captain=state.data.captains.find(c=>c.id===a.captain_id)?.name;
+ const snapshot=generation,asked=modalGeneration,seen={},captain=state.data.captains.find(c=>c.id===a.captain_id)?.name;
  const said=await ask({title:'إسناد الطلب #'+o.order_no+(captain?' إلى '+captain:'')+'؟',description:'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزوناً.',label:'تأكيد الإسناد',busy:'جارٍ الإسناد…',
-  failure:'تعذّر إسناد الطلب. حدّث الطلب وتحقق منه.',run:holding(async()=>{if(!await verifyAccess()||snapshot!==generation)return false;await backend.assign(id,a.captain_id);return true;})});
- if(!said?.result||snapshot!==generation)return;
+  failure:'تعذّر إسناد الطلب. حدّث الطلب وتحقق منه.',run:holding(doubted(async()=>{if(!await verifyAccess()||snapshot!==generation)return false;await backend.assign(id,a.captain_id);return true;},seen))});
+ if(snapshot!==generation)return;
+ if(!said?.result)return seen.lost?checkOrder(id,snapshot,asked):undefined;
  sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refreshAfterWrite('orders');
 }
 let stockRevision=0, stockTimer, productMovements=null, shownInvoice=null, packOpen=null;
@@ -3561,7 +3597,7 @@ document.addEventListener('click',async e=>{
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
  if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
- if(a==='order')await showOrder(v);if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
+ if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}
   if(x.route==='catalogue')return openCatalogue(x.filter);

@@ -47,6 +47,8 @@ export function noAnswer(error){
  const said=String(error?.message??'');
  return SILENT.includes(kindOf(error))||/^(08|25|40|5[3-8]|XX)[0-9A-Z]{3}$/.test(String(error?.code||''))||SILENT_TITLES.some(title=>said.startsWith(title+': '));
 }
+/** True when a write was sent and its answer never came: it may have been done, so whoever asked reads the record again. */
+export const unknownOutcome=error=>String(error?.message??'').startsWith(UNKNOWN[0]+': ');
 /**
  * One sentence in Arabic for any failure. The server's own Arabic passes as it is; a known failure (connection, time
  * limit, gateway, session, permission, too many requests) is named; anything else gives the caller's `fallback`.
