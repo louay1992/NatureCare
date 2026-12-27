@@ -3431,7 +3431,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',async e=>{
  if(e.target.closest('.skip-link')){e.preventDefault();$('main')?.focus();return;}
  // With Ctrl, Cmd or Shift the link is the browser's: a new tab or window.
- const link=e.target.closest('.nav-item,a.tab-item,a.section-tab');if(link){if(!link.hash||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();const to=link.hash.slice(1);if(link.matches('.section-tab')&&PEER_ROUTES.includes(to)){void peerWork.click('peer-route',to);return;}navigate(to,{},{motion:'fade'});return;}
+ const link=e.target.closest('.nav-item,a.tab-item,a.section-tab');if(link){if(!link.hash||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();if(link.matches('.section-tab')&&PEER_ROUTES.includes(link.hash.slice(1))){void peerWork.click('peer-route',link.hash.slice(1));return;}navigate(link.hash.slice(1),{},{motion:'fade'});return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'},toggle);return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;
