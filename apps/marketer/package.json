@@ -9,6 +9,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "prelint": "node build/studio.cjs",
     "lint": "eslint src",
     "export:web": "expo export --platform web --output-dir dist",
     "export:android": "expo export --platform android --output-dir out/android",
