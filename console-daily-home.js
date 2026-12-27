@@ -1,5 +1,5 @@
 // Home controls only affect the current operator's presentation. They grant no routes or permissions.
-import {escapeHTML as E, number as N, money as M} from './console-model.js';
+import {escapeHTML as E, number as N, money as M, resultTone} from './console-model.js';
 import {workProfile} from './console-daily-nav.js';
 import {paintTrends} from './console-charts.js';
 
@@ -11,11 +11,11 @@ export function revenueStrip(report) {
   const sums = report?.totals;
   if (!sums || !valid(sums.revenue) || !valid(sums.qty) || !report.currency) return '';
   const profit = valid(sums.profit) && !Number(sums.missing) ? M(sums.profit,report.currency) : null;
-  const amount = (label,value) => `<span>${label}<bdi>${E(value)}</bdi></span>`;
+  const amount = (label,value,tone) => `<span${tone === undefined ? '' : ` data-tone="${tone}"`}>${label}<bdi>${E(value)}</bdi></span>`;
   return `<div class="work-sales">
     ${amount('القطع المبيعة',N(sums.qty))}
     ${amount('صافي إيراد الشركة',M(sums.revenue,report.currency))}
-    ${amount('ربح بعد التكاليف المرتبطة',profit ?? 'بيانات ناقصة')}
+    ${amount('ربح بعد التكاليف المرتبطة',profit ?? 'بيانات ناقصة',profit == null ? '' : resultTone(sums.profit))}
     <button type="button" class="button text" data-action="route" data-value="profitability">تقرير الربحية</button>
     <small>حسب التسليم اليوم بتوقيت دمشق · نتيجة مؤقتة قبل المصاريف غير الموزعة</small>
   </div>`;

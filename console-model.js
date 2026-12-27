@@ -30,6 +30,9 @@ const numberFormat = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const dateFormat = new Intl.DateTimeFormat('ar-SY',{timeZone:'Asia/Damascus',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 export const number = v => numberFormat.format(numeric(v));
 export const money = (v,currency='ل.س') => `${number(v)} ${currency}`;
+// The tone of a money result (a profit, a margin, what is left after costs): 'loss', 'gain' or 'even'; '' when it is not
+// known. It goes in data-tone on .money-result, so that a loss is never drawn as a profit (console.css).
+export const resultTone = v => v==null||v===''||!Number.isFinite(Number(v)) ? '' : Number(v)<0 ? 'loss' : Number(v)>0 ? 'gain' : 'even';
 export const matches = (query,...values) => values.join(' ').toLocaleLowerCase('ar').includes(String(query).trim().toLocaleLowerCase('ar'));
 export const date = v => v && Number.isFinite(Date.parse(v)) ? dateFormat.format(new Date(v)) : '—';
 // A narrow read after a write (refreshAfterWrite in console-app.js): the dashboard payload's own fields as the page holds

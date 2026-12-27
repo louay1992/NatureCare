@@ -5341,6 +5341,9 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 .finance-book dt,.finance-movement-detail dt{color:var(--muted)}
 .finance-book dd,.finance-movement-detail dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .finance-book dl>div:last-child{border-top:1px solid var(--line);padding-top:6px;margin-top:3px;font-weight:700}
+/* resultTone() in console-model.js: red is a loss, always with its minus; zero keeps the colour around it. */
+.money-result[data-tone=loss]{color:var(--nc-negative)}
+.money-result[data-tone=gain]{color:var(--nc-positive)}
 .finance-in{color:var(--status-green-ink,var(--ink))}
 .finance-out{color:var(--status-red-ink,var(--ink))}
 .finance-movement-scroll{padding:0 12px 10px}
