@@ -249,7 +249,9 @@ test('from 320 to 1920 with long names and large letters nothing sticks out, eve
  const long=()=>Object.assign(server.order(158),{products:[{name:'كريم الورد الدمشقي المرطب للبشرة الحساسة والجافة بخلاصة الصبار وزيت الأرغان',qty:12},{name:'زيت',qty:1},{name:'ماسك',qty:1}],total:12500000});
  for(const width of [320,390,768,1440,1920]){
   const size={width,height:width<700?640:900},page=await console_(t,{size,change:long});if(width===320)await page.evaluate(()=>document.documentElement.dataset.type='large');
-  await show(page,160);await line(page).click();await body(page).waitFor();await still(page);
+  // The line has its height from the start, whatever the width and the letters are.
+  const high=()=>slot(page).evaluate(s=>s.offsetHeight);await hold(page);await show(page,160);const waiting=await high();await release(page);await line(page).waitFor();assert.equal(await high(),waiting,width+' px');
+  await line(page).click();await body(page).waitFor();await still(page);
   assert.deepEqual(await sheet(page).evaluate(s=>{const box=s.querySelector('.number-orders').getBoundingClientRect();return [s.scrollWidth-s.clientWidth,[...s.querySelectorAll('.number-orders *')].filter(n=>{const r=n.getBoundingClientRect();return r.width&&(r.left<box.left-1||r.right>box.right+1);}).map(n=>n.className||n.nodeName)];}),[0,[]],width+' px');
   const cut=await body(page).locator('.number-order').first().evaluate(row=>[...row.querySelectorAll('bdi,small,.status-pill,b')].filter(n=>n.scrollWidth>n.clientWidth+1&&getComputedStyle(n).display!=='inline').map(n=>n.className||n.nodeName));
   assert.deepEqual(cut,[],width+' px: only the name of the product gives way');

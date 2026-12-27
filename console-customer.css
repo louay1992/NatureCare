@@ -143,7 +143,7 @@ html[data-nc-style] #sheet .number-orders-hidden { margin: 0; }
 .number-orders-hidden > .button { min-block-size: 44px; }
 html[data-nc-style] #sheet .number-orders-since { margin: 0; padding: 10px 12px 0; color: var(--nc-muted); font-size: 13px; }
 .number-orders-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px; }
-.number-orders-foot > .button { flex: 1 1 9.5em; justify-content: center; min-block-size: 44px; white-space: nowrap; }
+.number-orders-foot > .button { flex: 1 1 auto; justify-content: center; gap: 6px; min-block-size: 44px; padding-inline: 6px; white-space: nowrap; }
 @media (hover: hover) { .number-order:hover { background: var(--nc-soft); } }
 @container (max-inline-size: 18.5rem) { .number-orders { --line: 82px; } }
 @media (prefers-reduced-motion: reduce) { .number-orders-line, .number-order { transition: none; } .number-orders-line:active { transform: none; } }
@@ -418,6 +418,7 @@ html[data-nc-style][data-type=large] #sheet :is(.number-orders.is-quiet, .number
 html[data-nc-style][data-type=large] #sheet :is(.number-orders-line small, .number-order small, .number-orders-since) { font-size: 15px; }
 html[data-nc-style][data-type=large] #sheet .number-order-what > b { font-size: 17px; }
 @container (max-inline-size: 21rem) { html[data-nc-style][data-type=large] #sheet .number-orders { --line: 94px; } }
+@container (max-inline-size: 16.5rem) { html[data-nc-style][data-type=large] #sheet .number-orders { --line: 114px; } }
 html[data-nc-style][data-type=large] #sheet :is(.order-address, .order-account, .order-goods-more > summary, .order-shares > summary) { font-size: 16px; }
 html[data-nc-style][data-type=large] #sheet :is(.order-answer small, .order-part > h3, .order-map, .order-address small, .order-account > span:first-child) { font-size: 15px; }
 html[data-nc-style][data-type=large] #sheet .order-due .line-item.total strong { font-size: 22px; }
