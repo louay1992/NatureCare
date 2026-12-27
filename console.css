@@ -75,7 +75,7 @@ html{overflow-x:clip}.order-cards{display:none}
 .filter-chip{display:inline-flex;align-items:center;gap:4px;padding-block:3px;padding-inline:10px 4px;border-radius:999px;background:#eef3ec;border:1px solid #d7e2d4;font-size:11px}
 .filter-chip button{border:0;background:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;cursor:pointer;color:inherit}.filter-chip button:hover{background:#dce7d8}.filter-chip .icon{width:12px;height:12px}
 /* The same row over every other list (console-filters.js): one chosen value a chip, on one line however long it is. */
-.filter-bar .filter-chip{min-width:0}.filter-bar .filter-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filter-bar .filter-chip>button{flex:none}
+.filter-bar .filter-chip{min-width:0}.tr .filter-bar .filter-chip>button{display:grid;border:0;background:none;color:inherit;min-height:0;padding:0}.filter-bar .filter-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filter-bar .filter-chip>button{flex:none}
 .order-lines td,.order-lines th{padding:8px 10px;font-size:11px}
 .breakdown{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 16px;margin-top:12px;padding:12px;border-radius:10px;background:#f7f8f3}
 .breakdown div{display:flex;justify-content:space-between;gap:8px;font-size:12px}.breakdown b{font-family:Arial,NCArabic,sans-serif}
@@ -2889,6 +2889,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 /* Settlement calculator */
 .ap-settlement-switch { margin: 0; }
 .ap-calc { display: grid; gap: 14px; min-inline-size: 0; }
+.ap-calc > [data-ap-pane] { min-inline-size: 0; }
 .ap-calc-head { padding: 0; }
 .ap-calc-head h2 { font-size: 20px; }
 .ap-calc-views { margin: 0; }

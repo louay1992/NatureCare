@@ -5,6 +5,7 @@
 import {escapeHTML as E} from './console-model.js';
 import {button,icon} from './console-views.js';
 import {longDate} from './console-format.js';
+import {kinds,services,statuses} from './console-telecom-views.js';
 
 /* ---------- on the device ---------- */
 const STORE='naturecare-console-filters:',ORDERS='naturecare-console-orders-filters:';
@@ -23,14 +24,14 @@ export const filterChips=(chips,reset)=>chips.length?`<div class="filter-chips" 
 /* ---------- the sections ---------- */
 // key: its entry on the device · on(s): it is the list on screen · of(s): the object its filters live in (`get` and `put` when they
 // live in more than one place) · bar: what the chips stand under, the last match · search: the field that is typed · fields:
-// [name on its chip, its control or its words] · none: a value that narrows nothing, when it is not empty · quiet: kept without a
+// [name on its chip, its control or its words] · none: the first view of the list, where it is not empty · quiet: kept without a
 // chip, as the order of a list is.
 const at=route=>s=>s.route===route;
 const by=attr=>name=>`[${attr}="${name}"]`;
 const pressed=(action,value=v=>v)=>(name,v)=>`[data-action="${action}"][data-value="${CSS.escape(value(v))}"]`;
 const PANEL='.panel > .toolbar,.panel > .inventory-toolbar,.panel > .pl-tools';
 // The page's own search and filters (state.query, state.filters) are one pair for whichever of these sections is open.
-const shared=(route,names)=>({key:route,on:at(route),search:'query',get:s=>({query:s.query,...Object.fromEntries(names.map(n=>[n,s.filters[n]]))}),
+const shared=(route,names)=>({key:route,shared:true,on:at(route),search:'query',get:s=>({query:s.query,...Object.fromEntries(names.map(n=>[n,s.filters[n]]))}),
  put:(s,{query=s.query,...rest})=>{s.query=query;s.filters={...s.filters,...rest};}});
 const peer=(key,view,route)=>({key:'peer-'+key,on:s=>(route?s.route===route:/^peer-/.test(s.route))&&(s.peerTransfers.view||'operations')===view,of:s=>s.peerTransfers[key].filters,bar:'.peer-filters,.peer-panel .pl-tools,.peer-panel > .toolbar',search:'search',
  fields:{status:['الحالة',by('data-peer-filter')],captain_id:['الكابتن',by('data-peer-filter')],province_id:['المحافظة',by('data-peer-filter')],currency:['العملة',by('data-peer-filter')],from:['من'],to:['إلى'],
@@ -38,8 +39,19 @@ const peer=(key,view,route)=>({key:'peer-'+key,on:s=>(route?s.route===route:/^pe
 const ops=(route,name,label,first)=>({key:route,on:at(route),of:s=>s.captainOps[route],bar:'.ops-panel > .toolbar,.ops-panel > .pl-tools',fields:{[name]:[label,pressed('ops-tab')]},none:{[name]:first}});
 const invest=(key,on,fields,none)=>({key:'invest-'+key,on:s=>s.route==='investments'&&on(s.invest),of:s=>s.invest[key].filters,bar:'.inv-tools,.inv-panel > .pl-tools',search:'q',fields:Object.fromEntries(Object.entries(fields).map(([name,label])=>[name,[label,(n,v)=>
  `[data-inv-filter="${key}:${n}"],[data-action="inv-filter"][data-value="${CSS.escape(`${key}:${n}:${v}`)}"]`]])),none});
+// A section that keeps its filters to itself hands over the list it shows as `listFilters`: name() of that list, get(), put(next),
+// show() draws or reads it again, first() where its first view moves, ask() where something unsaved may stand beside it.
+const own=(box,list,rest)=>({key:box+'-'+list,box,list,...rest});
+const named=form=>name=>`${form} [name="${name}"]`;
+const chosen=(attr,name,value='data-id')=>(n,v)=>`[${attr}="${name}"][${value}="${CSS.escape(v)}"]`;
+const labels=(control,names)=>Object.fromEntries(Object.entries(names).map(([name,label])=>[name,[label,control]]));
+const club=(list,search,fields,none,bar='.club-toolbar')=>own('club',list,{bar,search:search&&'query',fields,none});
+const DATES={from:['من'],to:['إلى']};
 
 const SECTIONS=[
+ // The window of the exchanges stands over whichever section opened it.
+ own('exchanges','list',{within:()=>document.querySelector('#exchange-desk .ex-page'),bar:'.ex-filters',search:'search',
+  fields:{mode:['الحالات',chosen('data-ex','mode')],...labels(named('.ex-filters'),{status:'حالة الملف',transport:'طريقة التنفيذ',reason:'سبب التبديل'})}}),
  {key:'catalogue',on:s=>s.route==='catalogue'&&s.catalogue.tab==='products',of:s=>s.catalogue.filters,bar:'.orders-bar,.cat-tools',search:'search',
   fields:{status:['الحالة',(n,v)=>`[data-cat-filter="status"],[data-action="cat-status"][data-value="${CSS.escape(v)}"]`],category:['الصنف',by('data-cat-filter')],collection:['المجموعة',by('data-cat-filter')],issue:['الجاهزية',by('data-cat-filter')],
    tag:['الوسم',by('data-cat-filter')],rank:['التصنيف',(n,v)=>`[data-cat-filter="rank"][value="${CSS.escape(v)}"]`],availability:['التوفّر',by('data-cat-filter')]}},
@@ -64,7 +76,7 @@ const SECTIONS=[
  {...shared('coverage',['province','coverageType','company','gaps']),bar:'.coverage-toolbar',none:{gaps:false},
   fields:{province:['المحافظة',pressed('province-filter')],coverageType:['نوع التنفيذ',by('data-filter')],company:['شركة الشحن',(n,v,s)=>s.coverageOptions?.companies?.find(c=>c.id===v)?.name||''],gaps:['المناطق',()=>'تحتاج إعدادًا']}},
  {key:'shipping',on:s=>s.route==='shipping'&&s.shipping.tab==='orders',of:s=>s.shipping.orders.filters,bar:'.ship-body .inventory-toolbar,.ship-body .pl-tools',search:'search',
-  fields:{company:['شركة الشحن',by('data-ship-filter')],stage:['المرحلة',by('data-ship-filter')],cod:['التحصيل',by('data-ship-filter')]}},
+  fields:{company:['شركة الشحن',by('data-ship-filter')],stage:['المرحلة',by('data-ship-filter')],cod:['المال',by('data-ship-filter')]}},
  peer('stock','operations','peer-stock'),peer('cash','operations','peer-cash'),peer('requests','requests'),peer('analytics','analytics'),
  ops('followups','filter','المتابعات','postponed'),ops('decisions','status','الحالة','open'),ops('versions','filter','الإصدار','all'),
  (r=>({...r,fields:{...r.fields,captain:['الكابتن',()=>'[data-ops-field="captain"]']}}))(ops('rounds','status','الحالة','submitted')),
@@ -79,37 +91,64 @@ const SECTIONS=[
  invest('campaigns',i=>i.tab==='campaigns',{status:'الحالة'}),
  invest('sales',i=>i.tab==='sales',{attribution:'النسبة',state:'الحالة',link_status:'الربط'}),
  invest('log',i=>i.tab==='log',{entity:'السجل'}),
+ {key:'diagnostics',on:at('diagnostics'),of:s=>s.diagnostics.filters,bar:'.diagnostic-filters',search:'search',none:{days:'30'},
+  fields:labels(by('data-diagnostic-filter'),{app:'التطبيق',state:'الحالة',severity:'الخطورة',environment:'البيئة',days:'الفترة'})},
+ own('custody','accounts',{bar:'.ca-filters,.pl-tools:has(.ca-search)',search:'search',fields:labels(named('[data-ca-form="accounts"]'),{state:'حالة الحساب'})}),
+ own('profitability','report',{bar:'[data-profit-filters]',search:'search',quiet:['sort'],fields:{...DATES,...labels(named('[data-profit-filters]'),{date_basis:'أساس الفترة',product:'المنتج',
+  category:'الصنف',province:'المحافظة',area:'المنطقة',warehouse:'المستودع',captain:'الكابتن',team:'الفريق',source:'مصدر الطلب',fulfillment:'طريقة التنفيذ',offer:'العروض',returns:'المرتجعات',
+  funding:'التمويل',quality:'اكتمال البيانات',profit:'النتيجة'})}}),
+ own('leadership','applications',{bar:'.ld-list-head',fields:{status:['الحالة',chosen('data-ld','app-filter')]},none:{status:'pending'}}),
+ own('leadership','escalations',{bar:'.ld-list-head',fields:{status:['الحالة',chosen('data-ld','esc-filter')]},none:{status:'open'}}),
+ own('tsa','transfers',{bar:'.tr-search',search:'search',fields:labels(named('.tr-search'),{kind:'المسار',status:'الحالة'})}),
+ // On a phone the fields of the telecom lists are in a window that is not there yet: their words come from the lists themselves.
+ own('telecom','orders',{bar:'[data-content] .tc-filters,.tc-tools',search:'q',fields:{service:['الخدمة',(n,v)=>services[v]],status:['الحالة',(n,v)=>statuses[v]],...DATES}}),
+ own('telecom','entries',{bar:'[data-content] .tc-filters,.tc-tools',fields:{kind:['الحركة',(n,v)=>kinds[v]],...DATES}}),
+ own('telecom','audit',{bar:'[data-content] .tc-filters,.tc-tools',fields:DATES}),
+ ...['campaigns','pages','settlement','support'].map(list=>own('ads',list,{bar:'.ads-queue-head:has([data-ads-filter])',search:'query',fields:{filterValue:['الحالة',()=>'[data-ads-filter] [name="filter"]']}})),
+ own('ads','statements',{bar:'[data-ap-pane=statements] .ap-list-head,.ap-filters',search:'q',fields:{...labels(named('.ap-filters'),{partner_id:'الجهة',account_id:'الحساب الإعلاني',campaign_id:'الحملة',kind:'النوع',status:'الحالة'}),...DATES}}),
+ club('store',true,{filter:['الحالة',chosen('data-club-filter','store','data-value')]},{filter:'all'}),
+ club('claims',true,{stage:['المرحلة',chosen('data-club-filter','claims','data-value')]},{stage:'open'}),
+ club('vouchers',true,{status:['الحالة',chosen('data-club-filter','vouchers','data-value')],source:['المصدر',()=>'[data-club-select="vouchers-source"]']}),
+ club('members',true,{team:['الفريق',()=>'[data-club-select="members-team"]']}),
+ club('monthly-activities',false,{filter:['الحالة',chosen('data-club-act','monthly-filter')]},{filter:'all'},'.monthly-workspace > .club-chips'),
+ club('devices',false,{deviceFilter:['الأجهزة',()=>'[data-club-select="devices"]']},{},'.club-panel-head'),
+ own('goals','challenges',{bar:'.ga-toolbar',search:'query',fields:{filter:['الحالة',(n,v)=>`[data-ga-filter="${CSS.escape(v)}"]`]},none:{filter:'all'}}),
 ];
 
 /* ---------- what a filter says ---------- */
 // The words of a filter are the words of its own control, so the chip and the list of choices never part.
 function said(control,value){
  if(!control)return '';
+ const inside=e=>[...e.childNodes].filter(n=>n.nodeName!=='B').map(n=>n.textContent).join('');
  const text=control.matches('select')?[...control.options].find(o=>o.value===String(value))?.textContent:control.matches('input[type=radio],input[type=checkbox]')?control.closest('label')?.querySelector('span')?.textContent
-  :control.matches('button')?(control.querySelector('span:not(.sr-only)')||control).textContent:String(value);
+  :control.matches('button')?inside(control.querySelector('span:not(.sr-only)')||control):String(value);
  return (text||'').replace(/\s*\([\d,.]+\)\s*$/,'').trim();
 }
 
 /**
  * page(): the element the sections are drawn in. load[key](): reads or draws the list of that section again, from its first page.
- * extra: sections that keep their filters to themselves, described as the ones above, with their own get and put.
+ * boxes[box]: [its route, what holds its listFilters while it is there], for the sections that keep their filters to themselves.
  */
-export function filterKeeper({state,page,load,extra=[]}){
- const sections=[...SECTIONS,...extra];
+export function filterKeeper({state,page,load,boxes}){
  let account='',kept={},held={},stood=null,landing=false;
- const get=d=>d.get?d.get(state):d.of(state);
- const put=(d,patch)=>d.put?d.put(state,patch):Object.assign(d.of(state),patch);
- const first=(d,name)=>d.none?.[name]??'';
+ const box=d=>{const api=d.box&&boxes[d.box][1]()?.listFilters;return api?.name()===d.list?api:null;};
+ const on=d=>d.box?[undefined,state.route].includes(boxes[d.box][0])&&!!box(d):d.on(state);
+ const get=d=>d.box?box(d).get():d.get?d.get(state):d.of(state);
+ const put=(d,patch)=>d.box?box(d).put(patch):d.put?d.put(state,patch):Object.assign(d.of(state),patch);
+ const first=(d,name)=>(d.box&&box(d)?.first?.()||d.none)?.[name]??'';
+ // The first view, all of a list, a switch that is off: nothing is hidden, so there is nothing to say.
+ const tells=v=>v!==''&&v!=='all'&&v!==false;
  const names=d=>[...Object.keys(d.fields),...d.quiet||[]];
  const narrows=(d,name,v)=>v!=null&&v!==first(d,name)&&(v!==''||first(d,name)!=='');
- const here=()=>account&&state.user?sections.find(d=>d.on(state)):null;
+ const here=()=>account&&state.user?SECTIONS.find(on):null;
+ const place=d=>d?.within?.()||page();
  const now=()=>{const d=here();if(!d)return null;const values=get(d);return values?{d,values}:null;};
- const active=({d,values})=>[...Object.keys(d.fields).filter(n=>(!d.fields[n][2]||d.fields[n][2](state))&&narrows(d,n,values[n])),...d.search&&String(values[d.search]??'').trim()?[d.search]:[]];
+ const active=({d,values})=>[...Object.keys(d.fields).filter(n=>(!d.fields[n][2]||d.fields[n][2](state))&&tells(values[n])&&narrows(d,n,values[n])),...d.search&&String(values[d.search]??'').trim()?[d.search]:[]];
  function words(d,name,value){
   if(name===d.search)return String(value).trim();
   if(/^\d{4}-\d\d-\d\d$/.test(value))return longDate(value);
   const how=d.fields[name][1],text=typeof how==='function'?how(name,value,state):'';
-  return text&&/^\[/.test(text)?said(page()?.querySelector(text),value):text||'';
+  return text&&/^[.[]/.test(text)?said(place(d)?.querySelector(text),value):text||'';
  }
  // Only what differs from the first view is written: a list nobody narrowed has no entry.
  function remember({d,values}){
@@ -126,7 +165,7 @@ export function filterKeeper({state,page,load,extra=[]}){
 
  /** The chips over the list on screen, and its filters on the device. Called after every drawing of the page: it changes nothing twice. */
  function sync(){
-  const found=now(),root=page();if(!root)return;
+  const found=now(),root=place(found?.d);if(!root)return;
   if(found)remember(found);
   const list=found?active(found):[],row=root.querySelector('.filter-bar');
   const bar=list.length?[...root.querySelectorAll(found.d.bar)].at(-1):null;
@@ -141,36 +180,37 @@ export function filterKeeper({state,page,load,extra=[]}){
  // moved by the reader (moved).
  function land(first){if(stood&&(first||document.activeElement===document.body)){landing=true;stood();landing=false;}}
  function hold(settle){stood=settle;land(true);}
- const presses=()=>[...page()?.querySelectorAll('.filter-bar [data-action=filter-off]')||[]];
+ const presses=()=>[...place(here())?.querySelectorAll('.filter-bar [data-action=filter-off]')||[]];
  function settle(index){
   const left=presses(),d=here(),next=left[index]||left.at(-1);
   if(next){next.focus({preventScroll:true});return;}
   // After the last one: the button or the first field of the filters, wherever this screen keeps them.
-  const bars=d?[...page().querySelectorAll(d.bar)]:[],near=what=>bars.flatMap(bar=>[...bar.querySelectorAll(what)]).find(e=>e.getClientRects().length);
+  const bars=d?[...place(d).querySelectorAll(d.bar)]:[],near=what=>bars.flatMap(bar=>[...bar.querySelectorAll(what)]).find(e=>e.getClientRects().length);
   (near('details.popover>summary')||near('input[type=search]')||near('select,button,input'))?.focus({preventScroll:true});
  }
- function change(patch){const d=here();if(!d)return;put(d,patch);load[d.key]?.();sync();}
+ function change(d,patch){put(d,patch);const read=d.box?box(d).show():load[d.key]?.();sync();return read;}
  return {
   sync,
   /** The account is known: its filters go to their sections before any of them is read. */
   start(id){
    account=id||'';kept=account?read(account):{};held={};
-   for(const d of sections)if(!d.get&&d.of(state))Object.assign(d.of(state),known(d));
+   for(const d of SECTIONS)if(d.box?box(d):!d.shared&&d.of(state))put(d,known(d));
   },
   stop(){account='';kept={};held={};stood=null;},
   /** The page's own search and filters on the way into a section: what the way brings wins, else what was left there. */
   arrive(route,given={}){
-   const d=sections.find(x=>x.key===route&&x.get);
+   const d=SECTIONS.find(x=>x.key===route&&x.shared);
    if(!d||Object.keys(given).some(n=>n in d.fields))return {query:'',filters:given};
    const {query='',...filters}=held[route]||known(d);return {query,filters:{...given,...filters}};
   },
   /** What a section that keeps its filters to itself starts with. */
-  of(key){const d=sections.find(x=>x.key===key);return {...held[key]||(d?known(d):{})};},
+  of(key){const d=SECTIONS.find(x=>x.key===key);return {...held[key]||(d?known(d):{})};},
   press(action,name){
    const found=now();if(!found)return;const {d}=found;
-   const index=presses().findIndex(b=>b.dataset.value===name);
-   change(action==='filters-off'?Object.fromEntries([...Object.keys(d.fields).filter(n=>!d.fields[n][2]||d.fields[n][2](state)).map(n=>[n,first(d,n)]),...d.search?[[d.search,'']]:[]]):{[name]:name===d.search?'':first(d,name)});
-   hold(()=>settle(Math.max(0,index)));
+   const index=presses().findIndex(b=>b.dataset.value===name),gone=action==='filters-off'?active(found):[name];
+   const off=()=>{if(here()!==d)return;const read=change(d,Object.fromEntries(gone.map(n=>[n,n===d.search?'':first(d,n)])));hold(()=>settle(Math.max(0,index)));read?.then?.(()=>land());};
+   const asked=d.box&&box(d).ask?.();
+   if(asked)void asked.then(yes=>{if(yes)off();});else off();
   },
   /** The focus after a chip of the orders, which draw their own. */
   hold,

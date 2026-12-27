@@ -240,7 +240,7 @@ function leaveTsa(){treasury?.destroy();treasury=null;identity={};}
 function mountTsa(page){
  if(!ownerKnown(page))return;
  const init=!treasury;
- treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{}),refused:(form,field,text)=>showFieldErrors(form,[[field,text]]),leaveGuard});
+ treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{}),refused:(form,field,text)=>showFieldErrors(form,[[field,text]]),leaveGuard,kept:keptFilters.of('tsa-transfers')});
  if(treasury.root.parentElement!==page)page.replaceChildren(treasury.root);
  if(init)void treasury.reload();
 }
@@ -249,7 +249,7 @@ function leaveTelecom(){telecom?.destroy();telecom=null;identity={};}
 function mountTelecom(page){
  if(!state.isOwner||state.route!=='telecom'||!ownerKnown(page))return;
  const init=!telecom;
- telecom??=createTelecom({backend,broker:false,verifyOwner:()=>OwnerMfa.ensure(()=>{}),leaveGuard});
+ telecom??=createTelecom({backend,broker:false,verifyOwner:()=>OwnerMfa.ensure(()=>{}),leaveGuard,kept:tab=>keptFilters.of('telecom-'+tab)});
  if(telecom.root.parentElement!==page)page.replaceChildren(telecom.root);
  if(init)void telecom.reload();
 }
@@ -456,20 +456,21 @@ const studioSide=studioSideController({sheet,backend,verifyAccess:()=>verifyAcce
 const studioHead=typeof ResizeObserver==='function'?new ResizeObserver(([e])=>sheet.style.setProperty('--sheet-head-h',Math.ceil(e.target.getBoundingClientRect().height)+'px')):null;
 // NatureCare Plus (the club centre): one page controller for the whole session, re-attached after each page repaint (console-club-centre.js).
 let club=null;
-const clubCentre=()=>club??=createClubCentre({backend,...feedback,data:()=>state.data,canManageRewardWheels:()=>state.isOwner===true,verifyOwner:onFailure=>OwnerMfa.ensure(onFailure),setDirty:v=>{dirty=v;},setBusy:v=>{busy=v;}});
+const clubCentre=()=>club??=createClubCentre({backend,...feedback,data:()=>state.data,canManageRewardWheels:()=>state.isOwner===true,verifyOwner:onFailure=>OwnerMfa.ensure(onFailure),setDirty:v=>{dirty=v;},setBusy:v=>{busy=v;},kept:list=>keptFilters.of('club-'+list)});
 // «أهدافي وتحدّي الفريق» (console-goals-admin.js): the same pattern. Its unsaved settings stay in its own form, so
 // they never trigger the sheet's «leave the edit?» question; leaving the site asks through goalsAdmin.dirty below.
 let goalsAdmin=null;
 // «طلبات المشرفات والتعيينات» and «فرق قيد المراجعة» (console-leadership.js): built on first use, dropped at sign-out.
 let leadership=null,teamRequests=null;
 const leadershipPage=()=>leadership??=leadershipController({backend,...feedback,canWrite:()=>canEdit(LEADERSHIP_ROUTE),canOpenOrder:()=>canRead('orders'),
- pushEntry:()=>{if(!history.state?.ncLeadership)nav.push({nc:'route',route:LEADERSHIP_ROUTE,ncLeadership:true});},popEntry:()=>{if(history.state?.ncLeadership)history.back();}});
+ pushEntry:()=>{if(!history.state?.ncLeadership)nav.push({nc:'route',route:LEADERSHIP_ROUTE,ncLeadership:true});},popEntry:()=>{if(history.state?.ncLeadership)history.back();},
+ kept:list=>keptFilters.of('leadership-'+list)});
 const teamRequestsPage=()=>teamRequests??=teamRequestsController({backend,...feedback,canWrite:()=>canEdit('teams'),onDecided:()=>{void loadTeams();void refreshLeadershipSummary();}});
 // A decision on the teams page changes the home rows; the summary is read again on its own, counts only.
 async function refreshLeadershipSummary(){const data=state.data,session=generation;try{const summary=await backend.rpc('admin_leadership_summary');if(session===generation&&state.data===data)data.leadership=summary;}catch{}}
-const goalsAdminPage=()=>goalsAdmin??=createGoalsAdmin({backend,...feedback,setBusy:v=>{busy=v;}});
-let adFunding=null,partnerSpace=null;
-const adFundingPage=()=>adFunding??=createAdFunding({backend,setBusy:v=>{busy=v;},leaveGuard});
+const goalsAdminPage=()=>goalsAdmin??=createGoalsAdmin({backend,...feedback,setBusy:v=>{busy=v;},kept:keptFilters.of('goals-challenges')});
+let adFunding=null,partnerSpace=null,exchanges=null;
+const adFundingPage=()=>adFunding??=createAdFunding({backend,setBusy:v=>{busy=v;},leaveGuard,kept:list=>keptFilters.of('ads-'+list)});
 const diagnosticWork=diagnosticsController({
  model:state.diagnostics,rpc:(name,args)=>backend.rpc(name,args),render:()=>render(),
  active:()=>!!state.user&&state.route==='diagnostics'&&!authGate.blocked,
@@ -970,8 +971,10 @@ const keptFilters=filterKeeper({state,page:()=>$('page'),load:{
  incentives:fromFirst(()=>state.incentives,()=>incentivesWork.load()),
  'incentive-settings':()=>void incentiveSettingsWork.click('incs-filter',state.incentiveSettings.filter),
  ...Object.fromEntries(['deposits','wallets','transfers','positions','campaigns','sales','log'].map(key=>['invest-'+key,investList(key)])),
-}});
-new MutationObserver(()=>keptFilters.sync()).observe(root,{childList:true,subtree:true});
+ diagnostics:fromFirst(()=>state.diagnostics,()=>diagnosticWork.load()),
+},boxes:{custody:[CUSTODY_AUDIT_ROUTE,()=>custodyAudit],profitability:['profitability',()=>profitability],leadership:[LEADERSHIP_ROUTE,()=>leadership],tsa:['tsa',()=>treasury],telecom:['telecom',()=>telecom],
+ ads:['ad-funding',()=>adFunding],club:['points',()=>club],goals:['my-goals',()=>goalsAdmin],exchanges:[undefined,()=>exchanges]}});
+new MutationObserver(()=>keptFilters.sync()).observe(root,{childList:true,subtree:true,attributeFilter:['hidden']});
 for(const type of ['focusin','pointerdown'])document.addEventListener(type,()=>keptFilters.moved(),true);
 // The filters change only once the way is clear: a no to the leave question leaves the list as it was.
 function openOrders(filter){return navigate('orders',{},{ready(){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;keepOrderFilters();}});}
@@ -4151,6 +4154,7 @@ document.addEventListener('click',async e=>{
  if((a==='exchanges'||a==='exchanges-menu')&&canRead('orders')&&!busy){
   const current=generation;
   const result=await exchangeDesk({backend,order:v,actor:state.user.id,leaveGuard,
+   kept:()=>keptFilters.of('exchanges-list'),drawn:listFilters=>{exchanges=listFilters&&{listFilters};keptFilters.sync();},
    active:()=>current===generation&&canRead('orders'),writable:()=>canEdit('orders')});
   if(current!==generation)return;
   if(result.changed)await refreshAfterWrite('orders');

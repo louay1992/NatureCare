@@ -155,7 +155,9 @@ jobs:
           - group: links
             commands: node tests/console-links-browser.cjs
           - group: filters
-            commands: node tests/console-filters-browser.cjs
+            commands: FILTERS_PART=1 node tests/console-filters-browser.cjs
+          - group: filters-own
+            commands: FILTERS_PART=2 node tests/console-filters-browser.cjs
           - group: customer
             commands: |
               node tests/console-customer-browser.cjs

@@ -1,7 +1,7 @@
 // One rule for the filters of every list (console-filters.js): they stay until they are cleared, for the account on this device,
 // over leaving the section and over a reload; what narrows a list stands over it as chips, each with its own way out; what was
 // typed in a search stays while the console is open and never reaches the device; signing out clears everything.
-// FILTERS_ONLY=<name,name> tries some lists, FILTERS_SAY=1 prints what each did in place of stopping at the first that is wrong.
+// FILTERS_PART=1 or 2 tries half of the lists (two short jobs in the checks), FILTERS_ONLY=<name,name> some of them, FILTERS_SAY=1 prints what each did in place of stopping at the first that is wrong.
 const assert=require('node:assert/strict');
 const {withConsole}=require('./console-real-client.cjs');
 const {SECTIONS}=require('./console-phone-lists-browser.cjs');
@@ -15,7 +15,14 @@ const warehouse=name=>async(page,settle)=>{
  await press(`[data-action="inventory-tab"][data-value="${name}"]`)(page);
 };
 // at: its address · open: the way to the list inside it · set: [control, value, its chip] · typed: its search · asks: the request
-// that reads it, and what of the filter that request carries
+// that reads it, and what of the filter that request carries · form: its fields take effect together, once they are sent; a string is
+// the button that opens them in a window on a phone · box: where it is drawn, when that is not the page
+const AT='2026-12-20T10:00:00Z';
+const ADS={ads_admin_workspace:{enabled:true,can_operate:true,can_settings:true,can_finance:true,campaigns:[],pages:[],settings:{currency:'ل.س',min_budget:1,max_budget:10000}},ads_admin_accounts:{accounts:[],primary_account_id:null,history:[]},
+ ads_partner_settlement_workspace:{partners:[],campaigns:[],statements:[],balances:[],eligible:[]}};
+const GOALS={admin_goal_settings:{personal_goals_enabled:true,team_challenges_enabled:true,challenge_funding_enabled:true},admin_team_challenges:{settings:{personal_goals_enabled:true,team_challenges_enabled:true,challenge_funding_enabled:true},held_total:0,
+ challenges:[{id:'g1',title:'سباق نهاية الشهر',team:'فريق حلب',team_id:'t2',sponsor:'منى',metric:'orders',min_qty:1,currency:'SYP',product:null,target:50,prize:0,total:50,percent:100,state:'settled',phase:'done',starts_at:AT,ends_at:AT,published_at:AT,closed_at:AT,hold:{held:0,released:0,paid:0},members:[],rows:[],signals:[],events:[],stock:{state:'not_needed'},
+  terms:{close_policy:'at_target',value_basis:'company_price',settle_hours:48,sharing:'by_contribution',counts:{source:'customer_orders',new_orders_only:true,returned:'not_counted'}}}]}};
 const LISTS={
  orders:{answers:{admin_order_directory:{total:0,offset:0,rows:[],counts:{},amount:0}},set:[['[data-order-filter="date"]','today','التاريخ: اليوم'],['[data-order-filter="source"]',1,'المصدر']],typed:'[data-order-filter="search"]',asks:['admin_order_directory']},
  catalogue:{answers:WITH('catalogue'),set:[['[data-cat-filter="availability"]','out','التوفّر: نفد المخزون']],typed:'[data-cat-filter="search"]'},
@@ -41,21 +48,53 @@ const LISTS={
  'incentive-settings':{answers:WITH('incentive-settings'),set:[['[data-action="incs-filter"][data-value="running"]',null,'الكباتن: دورة جارية']],typed:'[data-incs-search]'},
  'invest-deposits':{at:'investments',answers:WITH('invest-deposits'),open:tab('#page',/الإيداعات/),set:[['[data-inv-filter="deposits:channel"],[data-value="deposits:channel:shamcash"]','shamcash','القناة']],typed:'[data-inv-filter="deposits:q"]',asks:['invest_admin_deposits','shamcash']},
  'invest-sales':{at:'investments',answers:WITH('invest-deposits'),open:tab('#page',/المبيعات/),set:[['[data-inv-filter="sales:state"]',1,'الحالة']],typed:'[data-inv-filter="sales:q"]',asks:['invest_admin_sales']},
+ offers:{at:'catalogue',answers:{...WITH('catalogue'),admin_offers:{offers:[{id:'f1',title:'عرض الشتاء',description:'',kind:'discount',scope:'products',status:'active',position:1,percent:10,products:[],categories:[],channels:['customer'],created_at:AT,usage:{orders:0,units:0,discount_total:0}}]}},
+  open:press('[data-action="cat-tab"][data-value="offers"]'),set:[['[data-cat-filter="offerStatus"][value="active"]',null,'حالة العرض']],typed:'[data-cat-filter="offerSearch"]'},
+ diagnostics:{answers:{diagnostics_permission:true,diagnostics_directory:{total:0,rows:[],summary:{new:0,critical:0,issues:0,events:0},can_write:true}},
+  set:[['[data-diagnostic-filter="app"]','captain','التطبيق: الكابتن'],['[data-diagnostic-filter="days"]','7','الفترة: آخر أسبوع']],typed:'[data-diagnostic-search]',asks:['diagnostics_directory','captain']},
+ 'custody-reconciliation':{answers:WITH('custody-reconciliation'),form:true,set:[['[data-ca-form="accounts"] [name="state"]','difference','حالة الحساب']],typed:'[data-ca-form="accounts"] [name="search"]',asks:['admin_custody_audit_report','difference']},
+ profitability:{answers:WITH('profitability'),form:true,set:[['[data-profit-filters] [name="product"]','p1','المنتج: كريم الترطيب'],['[data-profit-filters] [name="from"]','2026-10-01','من: 1 تشرين الأول 2026']],
+  typed:'[data-profit-filters] [name="search"]',asks:['admin_profitability_report','2026-10-01']},
+ leadership:{answers:WITH('leadership'),open:tab('.ld-tabs',/طلبات/),set:[['[data-ld="app-filter"][data-id="approved"]',null,'الحالة']],asks:['admin_supervisor_applications','approved']},
+ 'leadership-escalations':{at:'leadership',answers:WITH('leadership'),open:tab('.ld-tabs',/تصعيدات/),set:[['[data-ld="esc-filter"]:not([data-id="open"],[data-id="all"])',null,'الحالة']],asks:['admin_supervisor_escalations']},
+ telecom:{answers:WITH('telecom'),form:'[data-tc="filters"]',set:[['.tc-filters [name="service"]','mtn','الخدمة: رصيد MTN'],['.tc-filters [name="from"]','2026-11-01','من: 1 تشرين الثاني 2026']],typed:'.tc-filters [name="q"]',asks:['telecom_panel','mtn']},
+ 'telecom-entries':{at:'telecom',answers:WITH('telecom'),open:press('[data-tc="tab"][data-i="entries"]'),form:'[data-tc="filters"]',set:[['.tc-filters [name="kind"]','payment','الحركة: دفعة']],asks:['telecom_panel','payment']},
+ tsa:{answers:{owner_has_strong_session:true,owner_tsa:{items:[],paid:0,review:1,pending:0,ready:true,enabled:true,links:[],unmatched:[],last_ok:AT,auto_limit:0}},form:true,
+  set:[['.tr-search [name="kind"]','captain','المسار'],['.tr-search [name="status"]','review','الحالة']],typed:'.tr-search [name="search"]',asks:['owner_tsa','captain']},
+ 'ad-funding':{answers:ADS,open:press('[data-ads-tab="campaigns"]'),form:true,set:[['[data-ads-filter] [name="filter"]','funded','الحالة']],typed:'[data-ads-filter] [name="query"]'},
+ 'ad-statements':{at:'ad-funding',answers:ADS,async open(page,settle){for(const to of ['[data-ads-tab="settlement"]','[data-ads-action="settlement-view"][data-ads-id="partner"]','[data-ap-view="statements"]']){await press(to)(page);await settle();}},
+  form:true,set:[['.ap-filters [name="kind"]','estimate','النوع: التقديرات']],typed:'.ap-filters [name="q"]',asks:['ads_partner_settlement_workspace','estimate']},
+ 'club-store':{at:'points',answers:WITH('club-members'),open:press('[data-club-section="store"]'),set:[['[data-club-filter="store"][data-value="draft"]',null,'الحالة: مسودات']],typed:'[data-club-search="store"]'},
+ 'club-claims':{at:'points',answers:WITH('club-members'),open:press('[data-club-section="claims"]'),set:[['[data-club-filter="claims"][data-value="fulfilled"]',null,'المرحلة: تم الاستلام']],typed:'[data-club-search="claims"]'},
+ 'club-vouchers':{at:'points',answers:WITH('club-vouchers'),open:press('[data-club-section="vouchers"]'),set:[['[data-club-filter="vouchers"][data-value="used"]',null,'الحالة'],['[data-club-select="vouchers-source"]','manual','المصدر: يدوية']],typed:'[data-club-search="vouchers"]',asks:['admin_club_vouchers','used']},
+ 'club-members':{at:'points',answers:WITH('club-members'),open:press('[data-club-section="members"]'),set:[['[data-club-select="members-team"]','t1','الفريق: فريق الشام']],typed:'[data-club-search="members"]',asks:['admin_club_members','t1']},
+ 'club-monthly':{at:'points',answers:WITH('club-members'),open:press('[data-club-section="monthly-activities"]'),set:[['[data-club-act="monthly-filter"][data-id="closed"]',null,'الحالة: المغلقة']]},
+ 'club-devices':{at:'points',answers:WITH('club-members'),open:press('[data-club-section="devices"]'),set:[['[data-club-select="devices"]','web','الأجهزة: نسخة الويب']]},
+ 'my-goals':{answers:GOALS,set:[['[data-ga-filter="done"]',null,'الحالة: منتهية']],typed:'[data-ga-search]'},
+ exchanges:{at:'orders',box:'#exchange-desk',answers:{admin_order_directory:{total:0,offset:0,rows:[],counts:{},amount:0},...WITH('exchanges')},async open(page){await page.locator('[data-action="exchanges"],[data-action="exchanges-menu"]').first().evaluate(b=>b.click());await page.locator('#exchange-desk .ex-filters').waitFor();},
+  set:[['.ex-filters [name="status"]','ready','حالة الملف'],['.ex-filters [name="transport"]','shipping','طريقة التنفيذ: شحن']],typed:'.ex-filters [name="search"]'},
 };
 
 // What the console reads as it opens, for every list.
-const ALL={'':SECTIONS.followups.answers[''],admin_team_filters:SECTIONS.teams.answers.admin_team_filters};
+const ALL={'':SECTIONS.followups.answers[''],admin_team_filters:SECTIONS.teams.answers.admin_team_filters,
+ commerce_admin_data:{categories:[],provinces:[{id:'p1',name:'دمشق',active:true}],areas:[],audit:[],teams:[{id:'t1',name:'فريق الشام',active:true}],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}}};
+const inside=(list,selector='')=>selector.split(',').map(part=>(list.box||'#page')+' '+part).join(',');
+const chips=(page,list={})=>page.locator(inside(list,'.filter-chips .filter-chip>span')).allInnerTexts();
+// On a phone some fields stand in a window that is not there until it is opened: there only the chips say the filters.
+const windowed=(page,list)=>typeof list.form==='string'&&page.viewportSize().width<=760;
 // Its value now, read from the control itself: the state of a button, the choice of a list.
-const now=(page,list)=>page.evaluate(set=>set.map(([selector,value])=>{
- const e=[...document.querySelectorAll('#page '+selector.split(',').join(',#page '))].at(0);
- return !e?'no control':e.matches('select,input:not([type=radio]):not([type=checkbox])')?e.value:e.matches('input')?String(e.checked):String(e.getAttribute('aria-pressed')==='true'||e.getAttribute('aria-selected')==='true'||e.classList.contains('selected'));
-}),list.set);
-const chips=page=>page.locator('#page .filter-chips .filter-chip>span').allInnerTexts();
-const typed=(page,list)=>list.typed?page.locator('#page '+list.typed).first().inputValue():'';
+const now=async(page,list)=>{
+ if(windowed(page,list)){const said=await chips(page,list);return list.set.map(([,,chip])=>said.find(t=>t.startsWith(chip))||'');}
+ return page.evaluate(set=>set.map(selector=>{
+  const e=document.querySelector(selector);
+  return !e?'no control':e.matches('select,input:not([type=radio]):not([type=checkbox])')?e.value:e.matches('input')?String(e.checked):String(e.getAttribute('aria-pressed')==='true'||e.getAttribute('aria-selected')==='true'||e.classList.contains('selected'));
+ }),list.set.map(([selector])=>inside(list,selector)));};
+const typed=async(page,list)=>!list.typed?'':windowed(page,list)?(await chips(page,list)).find(t=>t.startsWith('بحث: '))?.slice(5)||'':page.locator(inside(list,list.typed)).first().inputValue();
 const kept=page=>page.evaluate(()=>JSON.stringify(Object.entries(localStorage).filter(([key])=>/filters/.test(key))));
 
 withConsole(async open=>{
- const only=process.env.FILTERS_ONLY?.split(','),say=process.env.FILTERS_SAY,wrong=[],names=Object.keys(LISTS).filter(n=>!only||only.includes(n));
+ const only=process.env.FILTERS_ONLY?.split(','),say=process.env.FILTERS_SAY,wrong=[],part=+process.env.FILTERS_PART||0;
+ const all=Object.keys(LISTS),half=all.indexOf('offers'),names=all.filter((n,i)=>(!only||only.includes(n))&&(!part||i<half===(part===1)));
  assert.ok(names.length,'no list was tried');
  for(const viewport of VIEWS){
   const seen={},step=async(name,what,run)=>{try{await run();if(say)(seen[name]??=[]).push(what+' yes');}
@@ -68,22 +107,22 @@ withConsole(async open=>{
    if(list.open){await list.open(page,settle);await settle();}};
   const same=async(name,then)=>{const list=LISTS[name];
    assert.equal((await now(page,list)).join(),then.join(),'the filter is lost');
-   const said=await chips(page);for(const [,,chip] of list.set)assert.ok(said.some(t=>t.startsWith(chip)&&t.length>chip.length+(chip.includes(':')?-1:2)),`a chip says «${chip}»: ${said.join(' | ')||'no chips'}`);};
+   const said=await chips(page,list);assert.doesNotMatch(said.join(),/[[\]]/,'a chip speaks to people');for(const [,,chip] of list.set)assert.ok(said.some(t=>t.startsWith(chip)&&t.length>chip.length+(chip.includes(':')?-1:2)),`a chip says «${chip}»: ${said.join(' | ')||'no chips'}`);};
   const on={};
   for(const name of names)await step(name,'a filter has its chip',async()=>{
    const list=LISTS[name];await visit(name);
-   for(const [selector,value] of list.set){
-    await page.locator(selector.split(',').map(s=>'#page '+s).join(',')).first().evaluate((e,value)=>{
-     if(!e.matches('select,input[type=date]')){e.click();return;}
-     e.value=typeof value==='number'?e.options[value].value:value;e.dispatchEvent(new Event('change',{bubbles:true}));},value);
-    await settle();
-   }
-   if(list.typed){await page.locator('#page '+list.typed).first().evaluate((e,text)=>{e.value=text;e.dispatchEvent(new Event('input',{bubbles:true}));},TYPED);await page.clock.fastForward(1500);await settle();}
+   const put=(selector,value,send)=>page.locator(inside(list,selector)).first().evaluate((e,{value,send})=>{
+    if(!e.matches('select,input:not([type=radio]):not([type=checkbox])')){e.click();return;}
+    e.value=typeof value==='number'?e.options[value].value:value;if(send)for(const type of e.matches('select,[type=date]')?['input','change']:['input'])e.dispatchEvent(new Event(type,{bubbles:true}));},{value,send});
+   if(windowed(page,list)){await page.locator('#page '+list.form).click();await settle();}
+   for(const [selector,value] of list.set){await put(selector,value,!list.form);if(!list.form)await settle();}
+   if(list.typed){await put(list.typed,TYPED,!list.form);await page.clock.fastForward(1500);await settle();}
+   if(list.form){await page.locator(inside(list,list.set[0][0])).first().evaluate(e=>e.form.requestSubmit());await settle();}
    on[name]=await now(page,list);
    assert.ok(on[name].every(v=>v&&v!=='false'&&v!=='no control'),'the filter was set: '+on[name]);
    await same(name,on[name]);
-   if(list.typed)assert.ok((await chips(page)).includes('بحث: '+TYPED),'the search has its chip');
-   assert.equal(await page.locator('#page .filter-chips').count(),1);
+   if(list.typed)assert.ok((await chips(page,list)).includes('بحث: '+TYPED),'the search has its chip');
+   assert.equal(await page.locator(inside(list,'.filter-chips')).count(),1);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,'the page does not scroll sideways');
   });
   // The lists that share a page or an entry are left as their neighbour set them.
@@ -99,19 +138,19 @@ withConsole(async open=>{
   for(const name of last)await step(name,'it stays after a reload',async()=>{
    const list=LISTS[name];sent.length=0;await visit(name);await same(name,on[name]);
    if(list.typed)assert.equal(await typed(page,list),'','what was typed is gone');
-   assert.ok(!(await chips(page)).some(t=>t.startsWith('بحث')));
+   assert.ok(!(await chips(page,list)).some(t=>t.startsWith('بحث')));
    if(list.asks){const asked=sent.filter(([rpc])=>rpc===list.asks[0]);assert.ok(asked.length,'it was read');if(list.asks[1])assert.ok(asked.at(-1)[1].includes(list.asks[1]),'the list is read with its filter: '+asked.at(-1)[1]);}
   });
   for(const name of last)await step(name,'a chip takes its filter off',async()=>{
    const list=LISTS[name];await visit(name);
-   const off=page.locator('#page .filter-chips [aria-label^="إزالة فلتر"]'),before=await off.count();
+   const off=page.locator(inside(list,'.filter-chips [aria-label^="إزالة فلتر"]')),before=await off.count();
    if(viewport.width<=760){const b=await off.first().boundingBox();assert.ok(b.height>=43.5&&b.width>=43.5,'it fits a thumb: '+b.width+'x'+b.height);}
    await off.first().click();await settle();
    assert.equal(await off.count(),before-1);
    assert.notEqual(await page.evaluate(()=>document.activeElement.tagName),'BODY','the focus is not lost');
    if(before>1){assert.ok(await off.first().evaluate(b=>b===document.activeElement||!!b.closest('.filter-chips').contains(document.activeElement)),'the focus goes to the next chip');
-    await page.locator('#page .filter-chips').getByRole('button',{name:'مسح الفلاتر'}).click();await settle();}
-   assert.equal(await page.locator('#page .filter-chips').count(),0,'nothing narrows the list');
+    await page.locator(inside(list,'.filter-chips')).getByRole('button',{name:'مسح الفلاتر'}).click();await settle();}
+   assert.equal(await page.locator(inside(list,'.filter-chips')).count(),0,'nothing narrows the list');
    assert.notEqual(await page.evaluate(()=>document.activeElement.tagName),'BODY','the focus is not lost after the last');
    const blank=await now(page,list);assert.ok(blank.every((v,i)=>v!==on[name][i]),'the filter is off: '+blank);
    await page.evaluate(()=>{location.hash='home';});await settle();await visit(name);
@@ -123,7 +162,7 @@ withConsole(async open=>{
   await context.close();
  }
  // Where the way in brings a filter of its own, that one wins and the chips say it; signing out leaves nothing behind.
- if(!only){
+ if(!only&&part<2){
   const {context,page,mode,faults,settle}=await open(),go=async to=>{await page.evaluate(to=>{location.hash=to;},to);await settle();};
   const choose=async(selector,value)=>{await page.locator('#page '+selector).selectOption(value);await settle();};
   mode.answers={...WITH('teams','pickups'),admin_attention:{at:'2026-12-20T10:00:00Z',items:[{id:'withdrawals',tone:'amber',count:2,amount:30000,oldest:'2026-12-19T10:00:00Z',route:'rewards'}]}};
