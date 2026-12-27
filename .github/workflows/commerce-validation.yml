@@ -309,6 +309,8 @@ jobs:
       - run: bash scripts/ci/postgres-17.sh admin_race node tests/admin-identity-concurrency.cjs
       # The console and the captain on one postponed order at the same moment (20261231033000).
       - run: bash scripts/ci/postgres-17.sh followup_result node tests/followup-result-concurrency.cjs
+      # Two people on the same orders, or on one warehouse, in one step of the list each (20261231035000, 20261231035200).
+      - run: bash scripts/ci/postgres-17.sh order_batches node tests/order-batches-concurrency.cjs
   availability-concurrency:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
