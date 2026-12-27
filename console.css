@@ -256,7 +256,7 @@ html{overflow-x:clip}.order-cards{display:none}
 /* Pickup history keeps the reference, status and amount readable on a phone. */
 .pickup-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;gap:16px;align-items:center}
 .pickup-row>.grow{min-width:0;overflow-wrap:anywhere}
-.pickup-row>.amount,.nc-amount,.nowrap{white-space:nowrap}
+.pickup-row>.amount,.nc-amount,.nowrap{white-space:nowrap}.nc-fit{container-type:inline-size}.nc-fit>*{white-space:nowrap;font-size:min(1em,calc(180cqi/var(--len)))}
 @media(max-width:640px){
  .pickup-row{grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
  .pickup-row>.round-icon{grid-column:1;grid-row:1}

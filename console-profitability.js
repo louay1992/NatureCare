@@ -1,5 +1,5 @@
 import {arabicError,createLeaveGuard,tellForm,withBusy} from './console-feedback.js';
-import {escapeHTML as E, number as N, resultTone, amount, share, longDate, dayKey, dayRange, counted} from './console-model.js';
+import {escapeHTML as E, number as N, resultTone, amount, fitted, share, longDate, dayKey, dayRange, counted} from './console-model.js';
 import {button,empty,icon,panelHead,noRows,clearButton} from './console-views.js';
 import {excelReport} from './console-excel.js';
 import {onPhone,phoneSheet,phoneSearch,phoneTools,phoneCard,phoneCards} from './console-phone-lists.js';
@@ -18,8 +18,8 @@ const margin=v=>share(v.margin,{base:v.qty,least:MARGIN_PIECES,why:`المبيع
 const result=(v,c)=>cash(v,c,{kind:'money-result',tone:resultTone(v)});
 const select=(key,label,values,current)=>`<label>${label}<select name="${key}">${option('','الكل',current)}${values.map(v=>option(v.id,v.name,current)).join('')}</select></label>`;
 const pairs=values=>values.map(([id,name])=>({id,name}));
-const metric=(label,value,note,c)=>`<article class="profit-metric"><small>${label}</small><strong>${cash(value,c)}</strong><span>${note}</span></article>`;
-const resultMetric=(label,value,note,c,main='')=>`<article class="profit-metric${main}" data-tone="${resultTone(value)}"><small>${label}</small><strong>${result(value,c)}</strong><span>${note}</span></article>`;
+const metric=(label,value,note,c)=>`<article class="profit-metric"><small>${label}</small>${fitted(cash(value,c))}<span>${note}</span></article>`;
+const resultMetric=(label,value,note,c,main='')=>`<article class="profit-metric${main}" data-tone="${resultTone(value)}"><small>${label}</small>${fitted(result(value,c))}<span>${note}</span></article>`;
 const table=(heads,rows)=>`<div class="profit-table-scroll" tabindex="0" role="region" aria-label="جدول الربحية التفصيلي"><table><thead><tr>${heads.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const cell=v=>`<td>${v}</td>`;
 const row=values=>`<tr>${values.map(cell).join('')}</tr>`;

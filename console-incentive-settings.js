@@ -7,7 +7,7 @@
 // (supabase/migrations/20261213150000_incentive_cycles.sql); this page reads it and records decisions.
 // Phones: the plan as a ladder of cards, captains as cards with a selection bar under the thumb, a captain's plan full
 // screen. Desktop: the plan as a table, captains as a table, and the same selection bar.
-import {escapeHTML as E,number as N,money as M,date,percent,longDate,counted,span} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,amount,date,percent,longDate,counted,span} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
@@ -92,7 +92,7 @@ export function readTiers(form){
 }
 
 // ---- The page ----
-const planLine=plan=>{const t=formTiers(plan.tiers);return `من ${pct(t[0].min)} تسليم · ${N(num(t[0].per_order))} إلى ${M(t[3].per_order,plan.currency)} للطلب`;};
+const planLine=plan=>{const t=formTiers(plan.tiers);return `من ${pct(t[0].min)} تسليم · ${N(num(t[0].per_order))} إلى ${amount(t[3].per_order,plan.currency)} للطلب`;};
 function planPanel(st,plan){
  const cur=plan.currency,can=!!plan.can_edit;
  if(st.editing)return `<section class="panel incs-plan editing" aria-labelledby="incs-plan-title"><div class="panel-head"><div><h2 id="incs-plan-title">تعديل الخطة العامة</h2><p>لكل باقة: النسبة التي تبدأ عندها، وحافز كل طلب مسلَّم، وحافز إضافي يُدفع مرة واحدة عند بلوغها.</p></div></div>
@@ -104,7 +104,7 @@ function planPanel(st,plan){
  // A phone keeps the plan to one line above the captains; it unfolds with its tiers, and stays so while the list under it
  // is drawn again: the page on screen says so.
  const opened=globalThis.document?.querySelector('.incs-plan-fold[open]')?' open':'';
- if(compact())return `<section class="panel incs-plan" aria-labelledby="incs-plan-title"><details class="incs-plan-fold"${opened}><summary><span><b id="incs-plan-title">الخطة العامة</b><small>${plan.pays?E(planLine(plan)):'بلا مبالغ بعد. يلزم ضبطها قبل التفعيل.'}</small></span>${icon('caret-down')}</summary>${inside}</details>${can?button('تعديل الخطة','incs-edit','','secondary icon-button','pencil-simple'):''}</section>`;
+ if(compact())return `<section class="panel incs-plan" aria-labelledby="incs-plan-title"><details class="incs-plan-fold"${opened}><summary><span><b id="incs-plan-title">الخطة العامة</b><small>${plan.pays?planLine(plan):'بلا مبالغ بعد. يلزم ضبطها قبل التفعيل.'}</small></span>${icon('caret-down')}</summary>${inside}</details>${can?button('تعديل الخطة','incs-edit','','secondary icon-button','pencil-simple'):''}</section>`;
  return `<section class="panel incs-plan" aria-labelledby="incs-plan-title">${panelHead('الخطة العامة','تسري على كل كابتن ليست له خطة خاصة. الحافز = حافز الباقة النهائية × الطلبات المسلَّمة في الدورة + حافزها الإضافي مرة واحدة.',can?button('تعديل الخطة','incs-edit','','primary','pencil-simple'):'')}
   ${inside}</section>`;
 }
