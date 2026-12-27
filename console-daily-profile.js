@@ -1,6 +1,6 @@
 // The directory's row id and the financial account id are different for marketers.
 // Never join them by display name or phone, including during cross-section searches.
-import {escapeHTML as E, number as N, money, date, orderState, MEMBER_STATES} from './console-model.js';
+import {escapeHTML as E, number as N, date, orderState, MEMBER_STATES, amount, counted} from './console-model.js';
 import {button, icon} from './console-views.js';
 export function salesTeamPosition(profile,id){
  if(!profile)return '';
@@ -29,7 +29,7 @@ const labelFor = (d,read) => [
  ['membership',d.role==='captain'?'التغطية':d.role==='marketer'?'العضوية':'الفرق'],
  ...(read('orders') && profileOrderFilter(d) ? [['orders','الطلبات']] : []),
  ...(read('financial-statements') ? [['finance','المالية']] : []),
- ...(read('rewards') && d.role!=='captain' && d.user_id ? [['earnings','الأرباح والسحب']] : []),
+ ...(read('rewards') && d.role!=='captain' && d.user_id ? [['earnings','الأرباح والقبض']] : []),
  ...(read('activity') ? [['activity','النشاط']] : []),
 ];
 
@@ -44,7 +44,6 @@ export function profileShell(d,summary,read) {
 }
 
 const note = message => `<p class="wp-profile-note">${E(message)}</p>`;
-const amount = (n,currency) => n==null ? '—' : `<bdi dir="ltr">${E(money(n,currency))}</bdi>`;
 const item = (name,subtitle,end='') => `<div class="wp-profile-item"><div><strong>${E(name)}</strong><small>${E(subtitle)}</small></div>${end}</div>`;
 const target = (kind,id,label) => `<button type="button" class="button secondary" data-profile-${kind}="${E(id)}">${E(label)}</button>`;
 const heading = (label,count) => `<h3>${E(label)} · ${N(count)}</h3>`;
@@ -53,7 +52,7 @@ function membership(d,read) {
  if (d.role==='captain') {
   const areas = d.areas||[];
   return heading(d.warehouse?.name||'مناطق التغطية',areas.length) +
-   (areas.map(a=>item(a.name,[a.province,a.active?'فعالة':'موقوفة'].filter(Boolean).join(' · '),amount(a.fee))).join('') || note('لم تُحدّد مناطق لهذا الكابتن.'));
+   (areas.map(a=>item(a.name,[a.province,a.active?'فعّالة':'موقوفة'].filter(Boolean).join(' · '),amount(a.fee))).join('') || note('لم تُحدّد مناطق لهذا الكابتن.'));
  }
  const link = t => read('teams') && t.id ? target('team',t.id,'فتح الفريق') : '';
  if (d.role==='marketer') {
@@ -66,7 +65,7 @@ function membership(d,read) {
  }
  const teams = d.teams||[];
  return heading('الفرق المرتبطة',teams.length) +
-  (teams.map(t=>item(t.name,[t.code,t.active?'فعال':'موقوف',t.supervisor,salesTeamPosition(d.salesTitle,t.id),N(t.marketers)+' مفعّلة',N(t.pending)+' بانتظار الموافقة'].filter(Boolean).join(' · '),link(t))).join('') ||
+  (teams.map(t=>item(t.name,[t.code,t.active?'فعّال':'موقوف',t.supervisor,salesTeamPosition(d.salesTitle,t.id),counted(t.marketers,'مسوّقة','مفعّل'),N(t.pending)+' بانتظار الموافقة'].filter(Boolean).join(' · '),link(t))).join('') ||
    note('لا توجد فرق مرتبطة بهذا الحساب.'));
 }
 
@@ -107,11 +106,11 @@ async function earnings(d,backend) {
  const ledger = await backend.earningsStatement(d.user_id);
  if (!Array.isArray(ledger?.entries)) throw Error();
  const recent = ledger.entries.filter(e=>Object.hasOwn(profits,e.kind)).slice(0,8);
- return item('الرصيد', 'بحسب كشف الحساب',amount(ledger.balance)) + item('قيد السحب','',amount(ledger.held)) +
+ return item('الرصيد', 'بحسب كشف الحساب',amount(ledger.balance)) + item('قيد القبض','',amount(ledger.held)) +
   '<h3>آخر الأرباح والتسويات</h3>' +
   (recent.map(e=>item(profits[e.kind]+(e.order_no?' · #'+e.order_no:''),date(e.at),amount(e.amount))).join('')||note('لا توجد أرباح أو تسويات ضمن الحركات الأخيرة.')) +
-  '<h3>آخر طلبات السحب</h3>' +
-  ((ledger.withdrawals||[]).slice(0,5).map(w=>item(withdrawals[w.status]||'طلب سحب',date(w.requested_at),amount(w.amount))).join('')||note('لا توجد طلبات سحب ضمن الكشف.')) +
+  '<h3>آخر طلبات القبض</h3>' +
+  ((ledger.withdrawals||[]).slice(0,5).map(w=>item(withdrawals[w.status]||'طلب قبض',date(w.requested_at),amount(w.amount))).join('')||note('لا توجد طلبات قبض ضمن الكشف.')) +
   button('كشف الحساب','earn-statement',d.user_id,'secondary');
 }
 
@@ -124,7 +123,7 @@ async function activity(d,backend) {
  if (!Array.isArray(results?.rows)) throw Error();
  const actions = {UPDATE:'تعديل',INSERT:'إضافة',DELETE:'إزالة'};
  return history + '<h3>مطابقات الاسم في سجل العمليات</h3>' +
-  note('يشمل البحث اسم السجل أو المنفّذ وقد تتشابه الأسماء. تأكّد من التفاصيل قبل الاعتماد على أي نتيجة.') +
+  note('يشمل البحث اسم السجل أو المنفّذ وقد تتشابه الأسماء. يلزم التأكد من التفاصيل قبل الاعتماد على أي نتيجة.') +
   (results.rows.slice(0,6).map(r=>item((actions[r.action]||'عملية')+' · '+(r.name||'—'),date(r.at)+' · '+(r.actor||'—'))).join('') || note('لا توجد مطابقات لهذا الاسم والدور.')) +
   target('activity','all','بحث بالاسم في كل العمليات');
 }
@@ -196,7 +195,7 @@ export function bindUserProfile(sheet,d,{backend,canRead,openOrders,openOrder,op
     try {
      if (!await openOrder(attrs.profileOrder)) throw Error();
     } catch {
-     if (owns(root)) b.textContent='تعذّر الفتح، أعد المحاولة';
+     if (owns(root)) b.textContent='إعادة المحاولة';
     } finally {b.disabled=false;}
    }
   }

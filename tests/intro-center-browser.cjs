@@ -24,7 +24,9 @@ const fs = require("node:fs");
           "/console-intros.css",
           "/console-intros.js",
           "/console-assets/dawn.mp4",
-        ].includes(path)
+        ].includes(path) ||
+        // The button at work comes from console-feedback.js, with the modules it reads.
+        /^\/[\w-]+(?:\/[\w-]+)*\.js$/.test(path)
       )
         return r.fulfill({ path: "." + path });
       return r.abort();

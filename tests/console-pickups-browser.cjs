@@ -84,7 +84,7 @@ window.supabase={createClient:()=>({
   await page.getByRole('button',{name:'مسح الفلاتر'}).click();
   await rows.nth(2).waitFor();assert.equal(await rows.count(),3);
   assert.equal(await page.getByLabel('كابتن القبض').inputValue(),'');
-  const search=page.getByLabel('ابحث برقم القبض أو المستلم أو الموبايل…');
+  const search=page.getByLabel('البحث برقم القبض أو المستلم أو الموبايل…');
   // A nonempty page search coalesces keystrokes. Wait for the filtered list itself.
   await search.fill('0933000011');
   await rows.nth(1).waitFor({state:'detached',timeout:3000});
@@ -95,7 +95,7 @@ window.supabase={createClient:()=>({
   await sheet.getByText('ريم المستلمة',{exact:true}).waitFor();await sheet.getByText('الطابق الأول',{exact:true}).waitFor();
   await sheet.getByRole('button',{name:'إسناد لكابتن'}).click();
   await sheet.getByLabel('الكابتن',{exact:true}).selectOption('captain-1');
-  await sheet.getByRole('button',{name:'حفظ التغييرات'}).click();
+  await sheet.getByRole('button',{name:'حفظ التعديل'}).click();
   await rows.first().getByText(/الكابتن سامي/).waitFor();
   const write=await page.evaluate(()=>window.pickupWrites.at(-1));assert.equal(write.args.p_captain,'captain-1');
   await rows.first().getByRole('button',{name:'تفاصيل طلب القبض'}).click();
@@ -116,13 +116,13 @@ window.supabase={createClient:()=>({
   await officeRow.getByText('تم الصرف',{exact:true}).waitFor();
   assert.equal((await page.evaluate(()=>window.pickupWrites.at(-1))).args.p_paid,true);
   await page.getByRole('button',{name:'قواعد القبض',exact:true}).click();
-  await sheet.getByLabel('السحب مفعّل في التطبيقات').waitFor();
+  await sheet.getByLabel('القبض مفعّل في التطبيقات').waitFor();
   assert.equal(await sheet.getByLabel('أجرة توصيل طلب القبض للكابتن (ل.س)').inputValue(),'5000');
-  await sheet.getByRole('button',{name:'إلغاء',exact:true}).click();
+  await sheet.getByRole('button',{name:'رجوع',exact:true}).click();
   if(process.env.PICKUP_SHOTS){await page.setViewportSize({width:390,height:840});await page.screenshot({path:'/tmp/nc-console-pickups-mobile.png',fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
   await page.evaluate(()=>window.pickupMode='offline');await page.getByRole('button',{name:'تحديث القبض',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'تعذر الوصول لخدمة القبض'}).waitFor();assert.equal(await rows.count(),4);
-  await page.evaluate(()=>window.pickupMode='legacy');await page.getByRole('button',{name:'إعادة تحميل القبض'}).click();
+  await page.evaluate(()=>window.pickupMode='legacy');await page.getByRole('button',{name:'إعادة المحاولة'}).click();
   await page.getByText(/يحتاج سجل الطلبات السابقة إلى تحديث خدمة القبض/).waitFor();
   await page.setViewportSize({width:390,height:840});
   await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();

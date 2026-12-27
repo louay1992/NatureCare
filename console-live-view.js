@@ -13,7 +13,7 @@ const parse=html=>{const t=document.createElement('template');t.innerHTML=html;r
 // The page is drawn from a string, so the same string before and after a change says exactly what to touch: only the
 // texts, attributes and elements that differ change, and the rest of the page (an open menu, a scrolled table, the
 // focus, a field being typed in) is never rebuilt. What other modules add to the drawn page is skipped.
-const FOREIGN='[data-live],.wt-bar,.nc-view-list,.nc-save-view,.console-read-note,.record-back,.nc-sequence,.nc-profile-shortcuts';
+const FOREIGN='[data-live],.wt-bar,.wt-open,.nc-view-list,.nc-save-view,.nc-scope-filter,.console-read-note,.record-back,.nc-sequence,.nc-profile-shortcuts,[data-call-place=order]';
 const RECORD_KEYS=['rowOrder','opsFollowup','opsDecision','creqRow','exOrder','invoiceRow','transferRow','stockRow','movementRow','warehouseRow','homeOrder','subRow','transferOperation'];
 const sign=n=>n.nodeType!==1?String(n.nodeType):[n.nodeName,n.id,n.classList[0]||'',Object.keys(n.dataset).join(),...RECORD_KEYS.map(k=>n.dataset[k]||'')].join('|');
 // A table's cells may stand in the staff member's own order (console-daily-tables.js): they are matched by column.
@@ -115,12 +115,12 @@ async function load([name,address],wanted){
 }
 // [what happened, what showing it means, the button that goes on; then the same for a record that left its list]
 const NOTICE={
- order:['تغيّر هذا الطلب أثناء التعديل','راجع آخر نسخة قبل الحفظ. عرضها يغلق التعديل الحالي.','متابعة التعديل'],
+ order:['تغيّر هذا الطلب أثناء التعديل','يلزم مراجعة آخر نسخة قبل الحفظ. عرضها يغلق التعديل الحالي.','متابعة التعديل'],
  followup:['تغيّرت هذه المتابعة','عرض آخر نسخة يغلق التعديل الحالي.','متابعة التعديل','لم تعد هذه المتابعة في القائمة','سُلّم الطلب أو أُغلقت متابعته أو تغيّر قسمها.'],
- decision:['تغيّر طلب القرار أثناء كتابة الرد','راجع آخر نسخة قبل الإرسال. عرضها يغلق الرد الحالي.','متابعة الرد','خرج طلب القرار من هذه القائمة','رُدّ عليه أو أُغلق من شخص آخر. راجعه قبل الإرسال.'],
- creq:['تغيّر هذا الطلب قبل قرارك','راجع آخر نسخة قبل الاعتماد أو الرفض.','متابعة القرار'],
- invoice:['تغيّرت هذه الفاتورة وأنت تراجعها','راجع آخر نسخة قبل الاعتماد أو الرفض.','متابعة المراجعة'],
- transfer:['تغيّرت هذه المناقلة أثناء عملك عليها','راجع آخر نسخة قبل الحفظ. عرضها يغلق النموذج الحالي.','متابعة العمل']};
+ decision:['تغيّر طلب القرار أثناء كتابة الرد','يلزم مراجعة آخر نسخة قبل الإرسال. عرضها يغلق الرد الحالي.','متابعة الرد','خرج طلب القرار من هذه القائمة','رُدّ عليه أو أُغلق من شخص آخر. يلزم مراجعته قبل الإرسال.'],
+ creq:['تغيّر هذا الطلب قبل قرارك','يلزم مراجعة آخر نسخة قبل الاعتماد أو الرفض.','متابعة القرار'],
+ invoice:['تغيّرت هذه الفاتورة وأنت تراجعها','يلزم مراجعة آخر نسخة قبل الاعتماد أو الرفض.','متابعة المراجعة'],
+ transfer:['تغيّرت هذه المناقلة أثناء عملك عليها','يلزم مراجعة آخر نسخة قبل الحفظ. عرضها يغلق النموذج الحالي.','متابعة العمل']};
 /* host: state, html() (the page as drawn now), render(), busy(), held() (the open record is being edited), current() (the
    open record {kind, id}), drawing() (grows each time the sheet is drawn anew), reopen(kind, id), canRead(route), and
    sections {name: {route, attr, slice, size, offset, key, total, plain(), read(), first()}}. A section may also have:
@@ -456,6 +456,13 @@ export function consoleLive(host){
   closed(){records.clear();follow();},
   /** The Express dialog: {open(), refresh(), paint(state, online)}; null when it closes. */
   express(panel){express=panel;follow();},
+  /** A row that this page changed itself: `next` is drawn at once where it stands (null: only the server knows), then the list
+      is read as any other change of it, so that the counts follow and a row that left says so. */
+  async changed(name,id,next){
+   const result=sections[name].slice().result,at=result?.rows?.findIndex(x=>x.id===id)??-1;
+   if(next&&at>=0){const before={...result,rows:[...result.rows]};result.rows[at]=next;paintList(name,before,result,{});}
+   await views[name].refresh('check').catch(()=>{});chrome();
+  },
   /** The open record's row as last read, or null when it left the list. */
   row(name,id){const r=sections[name].slice().result;return [...(r?.fresh?.rows||[]),...(r?.rows||[])].find(x=>x.id===id&&!views[name].status().gone.includes(id))||null;},
   // For a list that draws itself (Express): the same words, marks and in-place drawing.

@@ -123,7 +123,7 @@ const fixture=`
    assert.equal(await page.locator('.breadcrumbs [data-action="menu"]').isVisible(),false,'the bottom bar replaces the header menu button');
    for(const tab of await bar.locator('.tab-item').all()){const b=await tab.boundingBox();assert.ok(b.height>=48&&b.width>=48,'each bar item is a thumb-sized target');}
    // A badge is read with what it counts, after the label; and focus is drawn at 3:1 or more against the page.
-   await bar.getByRole('link',{name:/^المؤجلة ?، 28 متأخرة$/}).waitFor();
+   await bar.getByRole('link',{name:/^المؤجلة ?، 28 متابعة متأخرة$/}).waitFor();
    const ring=await bar.locator('.tab-item').first().evaluate(e=>{e.focus();const c=getComputedStyle(e).outlineColor.match(/\d+/g).map(Number);const l=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;};const L=.2126*l(c[0])+.7152*l(c[1])+.0722*l(c[2]);return 1.05/(L+.05);});
    assert.ok(ring>=3,`the focus ring stands out from the page (${ring.toFixed(2)}:1)`);
    const barBox=await bar.boundingBox();assert.ok(Math.abs(barBox.y+barBox.height-viewport.height)<=1,'the bar sits on the bottom edge');
@@ -214,9 +214,10 @@ const fixture=`
    await page.waitForFunction(()=>/#619/.test(document.querySelector('#sheet-title')?.textContent||'')&&document.querySelector('#sheet .sheet-body')&&!/متابعة الطلب/.test(document.querySelector('#sheet-title').textContent));
    await page.waitForTimeout(350);
    await shot('05-order');
-   // The order's own actions rest on the bottom edge, within thumb reach, instead of scrolling away at the top.
-   const edit=sheet.locator('.sheet-footer').getByRole('button',{name:'تعديل الطلب'}),manage=(await edit.count())?await edit.boundingBox():null;
-   assert.ok(manage&&manage.y+manage.height>=viewport.height-90&&manage.height>=48,'the order actions rest on the bottom edge');
+   // What comes next for the order rests on the bottom edge, within thumb reach, and the others are one press away beside it.
+   const ways=sheet.locator('.sheet-footer .button').locator('visible=true');
+   assert.equal(await ways.count(),2);assert.match(await ways.last().innerText(),/إجراءات أخرى/);
+   for(const at of [0,1]){const manage=await ways.nth(at).boundingBox();assert.ok(manage.y+manage.height>=viewport.height-90&&manage.height>=48,'the order actions rest on the bottom edge');}
    await page.goBack();
    await page.waitForFunction(()=>/متابعة الطلب/.test(document.querySelector('#sheet-title')?.textContent||''));
    assert.equal(await sheet.evaluate(d=>d.open),true,'back from the order returns to its postponed record');
@@ -259,7 +260,7 @@ const fixture=`
    assert.ok(Math.abs(pb.y+pb.height-viewport.height)<=2&&pb.width>=viewport.width-1,'filters open in a bottom sheet');
    // Its one way out sits on the bottom edge, under the thumb, and says how many orders the filters leave.
    const done=panel.locator('.popover-done');
-   assert.match(await done.innerText(),/^عرض 40 طلب$/);
+   assert.match(await done.innerText(),/^عرض 40 طلبًا$/);
    const db=await done.boundingBox();
    assert.ok(db.y+db.height>=viewport.height-90&&db.height>=48,'the sheet action rests on the bottom edge');
    assert.equal(await panel.locator('.popover-sheet-head [data-action="popover-close"]').isVisible(),false,'one way out of the filters sheet');
@@ -321,8 +322,8 @@ const fixture=`
    const cards=await page.locator('.today-grid [data-today]').evaluateAll(items=>items.map(el=>el.getBoundingClientRect()));
    assert.equal(cards.length,4);
    assert.ok(cards.every((r,i)=>!i||(Math.abs(r.y-cards[0].y)<2&&r.right<=cards[i-1].left)),width+': four KPI cards in RTL reading order');
-   assert.ok(line.x>split.x&&Math.abs(line.y-split.y)<4&&line.y>=homeToday.y+homeToday.height-1,width+': charts side by side below the cards');
-   assert.ok(recent.y>=line.y+line.height-1&&homeList.y>=recent.y+recent.height-1,width+': open orders then action list');
+   assert.ok(line.x>=homeList.x+homeList.width&&Math.abs(line.y-homeList.y)<4&&line.y>=homeToday.y+homeToday.height-1,width+': the chart and the action list side by side below the cards');
+   assert.ok(recent.y>=line.y+line.height-1&&split.y>=recent.y+recent.height-1,width+': the open orders under the chart, then the distribution');
    await noSideScroll(page,width+' home');await shot('14-home');
    await page.locator('[data-action="ops-open"][data-value="followups:overdue"]').click();
    await page.locator('.ops-table tbody tr').first().waitFor();
@@ -341,8 +342,10 @@ const fixture=`
    await shot('10-split');
    // Keyboard: arrows move through the list and the record follows; Escape closes and returns focus.
    await page.locator('.ops-table tbody tr[data-current] [data-action="ops-followup"]').focus();
+   await page.evaluate(()=>{window.left=0;document.querySelector('#sheet').addEventListener('focusin',()=>{window.left++;});});
    await page.keyboard.press('ArrowDown');
    await page.waitForFunction(()=>/#605/.test(document.querySelector('#sheet-title').textContent));
+   assert.equal(await page.evaluate(()=>window.left),0,'a step in the list never moves the keyboard into the record');
    assert.equal(await page.evaluate(()=>document.activeElement.closest('tr')?.dataset.opsFollowup),'f5');
    await page.keyboard.press('ArrowUp');
    await page.waitForFunction(()=>/#604/.test(document.querySelector('#sheet-title').textContent));
@@ -361,6 +364,26 @@ const fixture=`
    await page.goBack();
    await page.waitForFunction(()=>!document.querySelector('#sheet').open);
    assert.ok(page.url().endsWith('#orders'),'browser back closes the record first');
+   assert.deepEqual(errors,[]);
+   await context.close();
+  }
+
+  // ---------- Wide desktop ----------
+  // The page fills the screen (owner, 26 December 2026): the same small gutter on both sides at every desktop width,
+  // level with the top bar, in lists and in the sections that used to have a cap of their own.
+  for(const width of [1366,1600,2048,2560]){
+   const {context,page,errors}=await open({width,height:1000});
+   for(const route of ['home','orders','followups','teams','catalogue']){
+    await page.goto(origin+'/console#'+route);
+    await page.waitForFunction(r=>location.hash==='#'+r&&document.querySelector('#page')?.children.length>0,route);
+    const gap=await page.evaluate(()=>{
+     const area=document.querySelector('.workspace-body').getBoundingClientRect(),body=document.querySelector('#page').getBoundingClientRect(),bar=getComputedStyle(document.querySelector('.topbar'));
+     return {left:Math.round(body.left-area.left),right:Math.round(area.right-body.right),bar:[parseFloat(bar.paddingLeft),parseFloat(bar.paddingRight)]};
+    });
+    assert.ok(gap.left<=24&&gap.right<=24,`${width} ${route}: the page fills the screen (left ${gap.left}, right ${gap.right})`);
+    assert.ok(gap.bar.every(v=>v<=24),`${width} ${route}: the top bar lines up with the page (${gap.bar})`);
+    await noSideScroll(page,width+' '+route);
+   }
    assert.deepEqual(errors,[]);
    await context.close();
   }
@@ -447,6 +470,6 @@ const fixture=`
    assert.ok(errors.length<=1);
    await context.close();
   }
-  console.log('console app shell: phone (390, 320), reduced motion and slow network, desktop (1440, 1920), phone landscape and tablet (844, 768), manifest and resilience passed');
+  console.log('console app shell: phone (390, 320), reduced motion and slow network, desktop (1440, 1920), full width (1366 to 2560), phone landscape and tablet (844, 768), manifest and resilience passed');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -89,8 +89,8 @@ const fixture=`
    const shot=name=>page.screenshot({path:path.join(out,viewport.tag+'-'+name+'.png'),fullPage:viewport.tag==='desktop'});
    await page.goto(origin+'/console#home');
    // Home: one row for the requests (urgent counted), one for the held orders.
-   await main.getByText('2 طلب توريد من الكباتن · 1 عاجل',{exact:true}).waitFor();
-   await main.getByText('2 طلب بانتظار توفر المخزون',{exact:true}).waitFor();
+   await main.getByText('طلبا توريد من الكباتن · العاجل 1',{exact:true}).waitFor();
+   await main.getByText('طلبان بانتظار توفر المخزون',{exact:true}).waitFor();
    await shot('01-home');
    if(viewport.tag==='phone'){
     await main.getByRole('button',{name:'مراجعة الطلبات'}).click();
@@ -104,7 +104,7 @@ const fixture=`
    await main.getByRole('button',{name:'مراجعة الطلبات'}).click();
    const panel=main.locator('#supply-panel');
    await panel.getByRole('heading',{name:'التوريد ونواقص الطلبات'}).waitFor();
-   await panel.getByText('1 طلب توريد عاجل: طلبات زبائن تنتظر.',{exact:true}).waitFor();
+   await panel.getByText('طلب توريد عاجل واحد: طلبات زبائن تنتظر.',{exact:true}).waitFor();
    const first=panel.locator('.supply-request').first();
    assert.match(await first.innerText(),/طلب توريد #31/,'the urgent request leads');
    assert.ok(await first.evaluate(e=>e.classList.contains('urgent')));
@@ -118,11 +118,12 @@ const fixture=`
    assert.deepEqual(await last('admin_supply_request_action'),{p_id:'r1',p_action:'seen',p_note:null});
    await panel.locator('[data-supply="r1"]').getByText('قيد التجهيز',{exact:true}).waitFor();
    // Cancel another one: a reason is required and reaches the captain.
-   await panel.locator('[data-supply="r2"]').getByRole('button',{name:'إلغاء'}).click();
+   await panel.locator('[data-supply="r2"]').getByRole('button',{name:'إلغاء الطلب'}).click();
    await sheet.getByRole('heading',{name:'إلغاء طلب التوريد #30'}).waitFor();
    await sheet.getByLabel('سبب الإلغاء (يصل للكابتن)').fill('المنتج متوقف عند المورد');
    await page.waitForTimeout(700);await shot('04-cancel');
-   await sheet.getByRole('button',{name:/حفظ/}).first().click();
+   assert.equal(await sheet.getByRole('button',{name:'رجوع'}).count(),1);
+   await sheet.getByRole('button',{name:'إلغاء طلب التوريد'}).click();
    await sheet.waitFor({state:'hidden'});
    assert.deepEqual(await last('admin_supply_request_action'),{p_id:'r2',p_action:'cancel',p_note:'المنتج متوقف عند المورد'});
    await panel.locator('[data-supply="r1"]').getByRole('button',{name:'تم التجهيز'}).click();
@@ -135,7 +136,7 @@ const fixture=`
    await page.waitForTimeout(400);await shot('03-holds');
    await main.locator('.hold-row').first().getByRole('button',{name:'عرض الطلب'}).click();
    await sheet.locator('.stock-hold-block').waitFor();
-   await sheet.getByText('مناقلة #42 في الطريق · 6 قطعة').waitFor();
+   await sheet.getByText('مناقلة #42 في الطريق · 6 قطع').waitFor();
    await page.waitForTimeout(700);await shot('05-order-block');
    await sheet.getByRole('button',{name:'إغلاق',exact:true}).first().click();
    await sheet.waitFor({state:'hidden'});

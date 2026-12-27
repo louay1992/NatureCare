@@ -130,11 +130,11 @@ async function main(){
   page.on('pageerror',error=>errors.push(error.message));
   await page.goto(origin+'/console#home');
   const dialog=page.locator('#admin-ai');
-  const trigger=page.getByRole('button',{name:'اسأل وكيل NatureCare'});
+  const trigger=page.getByRole('button',{name:'سؤال وكيل NatureCare'});
   await trigger.click();
   assert.equal(await dialog.getByRole('button',{name:'إعدادات الوكيل والاستهلاك'}).count(),0);
   assert.equal(await dialog.getByRole('button',{name:'بحث بالويب'}).count(),0);
-  await dialog.getByRole('heading',{name:'شو بدك تراجع اليوم؟'}).waitFor();
+  await dialog.getByRole('heading',{name:'ما المطلوب مراجعته اليوم؟'}).waitFor();
   const screenshotDir=process.env.ADMIN_AI_SCREENSHOT_DIR;
   if(screenshotDir){
    await mkdir(screenshotDir,{recursive:true});
@@ -144,7 +144,7 @@ async function main(){
   await dialog.getByText('تعذّرت قراءة المخزون والتوريد.',{exact:true}).waitFor();
   assert.match(await dialog.locator('.ai-metrics').textContent(),/14/);
   stockFault=false;
-  await dialog.getByRole('button',{name:'حدّث الموجز'}).click();
+  await dialog.getByRole('button',{name:'تحديث الموجز'}).click();
   await dialog.getByRole('heading',{name:'موجز اليوم'}).waitFor();
   assert.equal(await dialog.getByText('تعذّرت قراءة المخزون والتوريد.',{exact:true}).count(),0);
   await dialog.getByRole('button',{name:'افتح الطلبات المطابقة'}).click();
@@ -153,7 +153,7 @@ async function main(){
   const orderButton=page.locator('#page [data-action="order"][data-value="'+orderId+'"]').first();
   await orderButton.click();
   const sheet=page.locator('#sheet');
-  const askOrder=sheet.getByRole('button',{name:'اسأل الوكيل عن هالطلب'});
+  const askOrder=sheet.getByRole('button',{name:'سؤال الوكيل عن هذا الطلب'});
   await askOrder.click();
   await dialog.getByRole('heading',{name:'محقّق الطلب #1642'}).waitFor();
   await dialog.getByText('موعد تأجيل مقترح',{exact:true}).waitFor();
@@ -175,11 +175,11 @@ async function main(){
   await trigger.click();
   await dialog.getByRole('button',{name:'جهّز مسودة مناقلة'}).last().click();
   await dialog.getByRole('heading',{name:'مسودة مناقلة للطلب #1642'}).waitFor();
-  assert.match(await dialog.locator('.ai-draft dl').textContent(),/2 قطعة/);
+  assert.match(await dialog.locator('.ai-draft dl').textContent(),/قطعتان من أصل 3 قطع ناقصة/);
   available=1;
   await dialog.getByRole('button',{name:'راجع المناقلة'}).click();
-  await dialog.getByText('تغيّرت البيانات. راجع المسودة المحدّثة قبل المتابعة.').waitFor();
-  assert.match(await dialog.locator('.ai-draft dl').textContent(),/1 قطعة/);
+  await dialog.getByText('تغيّرت البيانات. يلزم مراجعة المسودة المحدّثة قبل المتابعة.').waitFor();
+  assert.match(await dialog.locator('.ai-draft dl').textContent(),/قطعة واحدة من أصل 3 قطع ناقصة/);
   await dialog.getByRole('button',{name:'راجع المناقلة'}).click();
   await sheet.getByText('مناقلة مقترحة لنقص الطلب',{exact:false}).waitFor();
   assert.equal(await sheet.locator('[data-transfer-line] input').inputValue(),'1');
@@ -192,14 +192,14 @@ async function main(){
   scoped.on('pageerror',error=>errors.push(error.message));
   await scoped.goto(origin+'/console?role=staff#ad-funding');
   await scoped.waitForFunction(()=>window.calls.some(([name])=>name==='my_access'));
-  assert.equal(await scoped.getByRole('button',{name:'اسأل وكيل NatureCare'}).count(),0);
+  assert.equal(await scoped.getByRole('button',{name:'سؤال وكيل NatureCare'}).count(),0);
   assert.equal(await scoped.locator('#admin-ai[open]').count(),0);
   assert.deepEqual(errors,[]);
 
   const owner=await context.newPage();
   owner.on('pageerror',error=>errors.push(error.message));
   await owner.goto(origin+'/console?role=owner#home');
-  await owner.getByRole('button',{name:'اسأل وكيل NatureCare'}).click();
+  await owner.getByRole('button',{name:'سؤال وكيل NatureCare'}).click();
   const ownerDialog=owner.locator('#admin-ai');
   await ownerDialog.getByRole('button',{name:'موجز اليوم',exact:true}).click();
   await ownerDialog.getByRole('heading',{name:'موجز اليوم'}).waitFor();
@@ -211,28 +211,28 @@ async function main(){
   assert.equal(await model.inputValue(),mini);
   assert.equal(await save.isDisabled(),true);
   await model.selectOption(luna);
-  assert.match(await ownerDialog.locator('#ai-model-price').textContent(),/0\.10/);
+  assert.match(await ownerDialog.locator('#ai-model-price').textContent(),/إدخال 0\.1 دولار/);
   rejectSettings=true;
   await save.click();
-  await ownerDialog.getByText('تعذّر حفظ الموديل. جرّب مرة تانية.').waitFor();
+  await ownerDialog.getByText('تعذّر حفظ الموديل. يمكن إعادة المحاولة.').waitFor();
   assert.equal(await model.inputValue(),luna);
   rejectSettings=false;
   await save.click();
   await ownerDialog.getByText('تم حفظ الموديل.').waitFor();
   assert.equal(selected,luna);
   assert.equal(await save.isDisabled(),true);
-  assert.match(await ownerDialog.locator('.ai-usage-metrics').textContent(),/\$0\.00121/);
+  assert.match(await ownerDialog.locator('.ai-usage-metrics').textContent(),/0\.00121 دولار/);
   const period=ownerDialog.getByLabel('فترة الاستهلاك');
   await period.selectOption('previous');
-  await ownerDialog.getByText('ما في استدعاءات مسجّلة بهالفترة.').waitFor();
+  await ownerDialog.getByText('لا استدعاءات مسجّلة في هذه الفترة.').waitFor();
   await period.selectOption('current');
-  await ownerDialog.getByText('$0.00121',{exact:true}).waitFor();
+  await ownerDialog.getByText('0.00121 دولار',{exact:true}).waitFor();
   if(screenshotDir)await owner.screenshot({path:join(screenshotDir,'naturecare-admin-ai-settings-desktop.png'),animations:'disabled'});
   await owner.keyboard.press('Escape');
   assert.equal(await options.evaluate(node=>document.activeElement===node),true);
   assert.equal(await ownerDialog.getByRole('heading',{name:'موجز اليوم'}).isVisible(),true);
   await options.click();
-  await ownerDialog.getByText('$0.00121',{exact:true}).waitFor();
+  await ownerDialog.getByText('0.00121 دولار',{exact:true}).waitFor();
   assert.equal(await model.inputValue(),luna);
   await ownerDialog.getByText('عمليات البحث بالويب',{exact:true}).waitFor();
   await ownerDialog.getByRole('button',{name:'رجوع للمحادثة'}).click();
@@ -252,7 +252,7 @@ async function main(){
   await ownerDialog.getByRole('button',{name:'افتح القسم',exact:true}).click();
   await ownerDialog.waitFor({state:'hidden'});
 
-  await owner.getByRole('button',{name:'اسأل وكيل NatureCare'}).click();
+  await owner.getByRole('button',{name:'سؤال وكيل NatureCare'}).click();
   const webMode=ownerDialog.getByRole('button',{name:'بحث بالويب'});
   await webMode.click();
   assert.equal(await webMode.getAttribute('aria-pressed'),'true');
@@ -270,7 +270,7 @@ async function main(){
   await mobileContext.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
   const mobile=await mobileContext.newPage();
   await mobile.goto(origin+'/console?role=owner#home');
-  await mobile.getByRole('button',{name:'اسأل وكيل NatureCare'}).tap();
+  await mobile.getByRole('button',{name:'سؤال وكيل NatureCare'}).tap();
   const mobileDialog=mobile.locator('#admin-ai');
   await mobileDialog.getByRole('textbox',{name:'سؤالك للوكيل'}).fill('ليش الطلب #١٦٤٢ واقف؟');
   await mobileDialog.getByRole('button',{name:'إرسال السؤال'}).tap();
@@ -280,7 +280,7 @@ async function main(){
   assert.equal(await mobileDialog.evaluate(el=>getComputedStyle(el).animationName),'none');
   if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'naturecare-admin-ai-mobile.png'),animations:'disabled'});
   await mobileDialog.getByRole('button',{name:'إعدادات الوكيل والاستهلاك'}).tap();
-  await mobileDialog.getByText('$0.00121',{exact:true}).waitFor();
+  await mobileDialog.getByText('0.00121 دولار',{exact:true}).waitFor();
   if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'naturecare-admin-ai-settings-mobile.png'),animations:'disabled'});
   const mobileSettings=mobileDialog.locator('#admin-ai-settings');
   assert.equal(await mobileSettings.evaluate(el=>getComputedStyle(el).animationName),'none');

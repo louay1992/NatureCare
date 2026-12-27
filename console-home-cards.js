@@ -3,6 +3,8 @@ import {dropZone} from './console-ui.js';
 import { sheetHead } from "./console-forms.js";
 import { badge, icon } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
+import { arabicFailure } from "./console-errors.js";
+import { working } from "./console-feedback.js";
 
 const table = "marketer_home_cards";
 const kinds = [
@@ -27,7 +29,7 @@ function targetField(type, value, data) {
   if (type === "web") return `<label class="field"><span>رابط الموقع</span><input required name="target_value" type="url" dir="ltr" maxlength="2048" placeholder="https://" value="${E(value)}"></label>`;
   const options = type === "product" ? data.products.filter((item) => item.active && item.app_published) :
     type === "category" ? data.categories.filter((item) => item.active) : sections;
-  return `<label class="field"><span>الوجهة</span><select name="target_value" required><option value="">اختر الوجهة</option>
+  return `<label class="field"><span>الوجهة</span><select name="target_value" required><option value="">اختيار الوجهة</option>
     ${options.map((item) => option(item.id, item.name, value)).join("")}</select></label>`;
 }
 
@@ -41,7 +43,7 @@ export function ratioAdvice(width, height) {
   const ratio = width / height;
   if (width < 900) return "الصورة صغيرة وقد تظهر باهتة على الشاشات الحديثة. الأفضل عرض 1200 بكسل على الأقل.";
   if (ratio < STAGE_RATIO * 0.75) return "الصورة طويلة: سيُقصّ جزء كبير من أعلاها وأسفلها. الأفضل مقاس 1200×630.";
-  if (ratio > STAGE_RATIO * 1.3) return "الصورة عريضة جداً: سيُقصّ جانباها. الأفضل مقاس 1200×630.";
+  if (ratio > STAGE_RATIO * 1.3) return "الصورة عريضة جدًا: سيُقصّ جانباها. الأفضل مقاس 1200×630.";
   return "";
 }
 function stagePreview(card) {
@@ -53,7 +55,7 @@ function stagePreview(card) {
         <p data-stage-description>${E(card.description || "")}</p><i>افتحي الإعلان</i></div>
       <div class="stage-footer" aria-hidden="true"><em></em><em class="on"></em><em></em><em></em></div>
     </div>
-    <figcaption><small>المقاس المثالي 1200×630 (نحو 1.9:1). يُعرض النص فوق يمين الصورة، فاجعل موضوعها في الجهة اليسرى العليا ولا تضع نصاً داخل الصورة.</small>
+    <figcaption><small>المقاس المثالي 1200×630 (نحو 1.9:1). يُعرض النص فوق يمين الصورة، فيلزم أن يكون موضوعها في الجهة اليسرى العليا ودون نص داخل الصورة.</small>
       <small class="stage-warning" role="status" data-stage-warning></small></figcaption>
   </figure>`;
 }
@@ -63,7 +65,7 @@ function editor(card, data, scheduled) {
     <label class="field"><span>عنوان البطاقة</span><input name="name" required maxlength="72" value="${E(card.name)}"></label>
     <label class="field"><span>ترتيب العرض</span><input name="position" type="number" min="0" max="999" required value="${E(card.position ?? 0)}"></label>
     <label class="field wide"><span>وصف قصير</span><textarea name="description" rows="2" maxlength="140">${E(card.description)}</textarea></label>
-    <div class="field"><span>صورة الإعلان</span>${dropZone({name:'image_file',label:'صورة الإعلان',accept:'image/jpeg,image/png,image/webp,image/avif',title:'اسحب صورة الإعلان',hint:'JPG أو PNG أو WebP أو AVIF، بمقاس 1200×630',compact:true,icon:'image'})}</div>
+    <div class="field"><span>صورة الإعلان</span>${dropZone({name:'image_file',label:'صورة الإعلان',accept:'image/jpeg,image/png,image/webp,image/avif',title:'سحب صورة الإعلان',hint:'JPG أو PNG أو WebP أو AVIF، بمقاس 1200×630',compact:true,icon:'image'})}</div>
     <label class="field"><span>أو رابط صورة</span><input name="image_url" type="url" maxlength="2048" dir="ltr" value="${E(card.image_url)}" placeholder="https://"></label>
     ${stagePreview(card)}
     <label class="field"><span>نوع الوجهة</span><select name="target_type">${kinds.map(([id, name]) => option(id, name, card.target_type || "none")).join("")}</select></label>
@@ -104,7 +106,7 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
   void Promise.all([backend.read(table, undefined, "position,id"), backend.read("marketer_programme_settings", "id").then(() => true, () => false)]).then(([rows, canSchedule]) => {
     if (current()) { cards = rows; scheduled = canSchedule; render(); }
   }).catch(() => {
-    if (current()) sheet.innerHTML = heading + '<div class="sheet-body"><p role="alert">تعذّر جلب البطاقات. أعد فتح القسم بعد تحديث اللوحة.</p></div>';
+    if (current()) sheet.innerHTML = heading + '<div class="sheet-body"><p role="alert">تعذّر جلب البطاقات. يمكن إعادة فتح القسم بعد تحديث اللوحة.</p></div>';
   });
   sheet.addEventListener("click", (event) => {
     const button = event.target.closest("[data-home-card-new], [data-home-card-edit]");
@@ -156,7 +158,7 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
     error.textContent = "";
     saving = true;
     setBusy(true);
-    save.disabled = true;
+    const free = working(save);
     try {
       const name = String(fields.get("name") || "").trim();
       const type = String(fields.get("target_type") || "none");
@@ -164,10 +166,10 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
       const destination = type === "web" ? https(target) : target;
       const file = fields.get("image_file");
       let image = https(String(fields.get("image_url") || "").trim());
-      if (!name || type !== "none" && !destination) throw Error("أدخلي عنواناً صالحاً واختاري وجهة البطاقة.");
-      if (!image && !file?.size) throw Error("اختاري صورة إعلان أو رابط صورة يبدأ بـ HTTPS.");
+      if (!name || type !== "none" && !destination) throw Error("يلزم إدخال عنوان صالح واختيار وجهة البطاقة.");
+      if (!image && !file?.size) throw Error("يلزم اختيار صورة إعلان أو رابط صورة يبدأ بـ HTTPS.");
       if (file?.size) {
-        if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) throw Error("اختاري صورة JPG أو PNG أو WebP أو AVIF.");
+        if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) throw Error("يلزم اختيار صورة JPG أو PNG أو WebP أو AVIF.");
         image = await backend.uploadMedia(file);
         form.elements.image_url.value = image;
         form.elements.image_file.value = "";
@@ -184,7 +186,7 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
         } : {}),
       };
       const { error: writeError } = await backend.client.from(table).upsert(row, { onConflict: "id" });
-      if (writeError) throw Error("تعذّر حفظ البطاقة. تحققي من الرابط والوجهة وحاولي مجدداً.");
+      if (writeError) throw arabicFailure(writeError, "تعذّر حفظ البطاقة. يلزم التحقق من الرابط والوجهة ثم إعادة المحاولة.");
       if (!current()) return;
       cards = [...cards.filter((card) => card.id !== row.id), row].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
       selected = row;
@@ -196,7 +198,7 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
     } finally {
       saving = false;
       if (current()) setBusy(false);
-      save.disabled = false;
+      free();
     }
   }, { signal });
 }

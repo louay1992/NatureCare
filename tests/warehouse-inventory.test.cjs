@@ -13,7 +13,7 @@ test('Excel round trip, count changes, warehouse and reservation validation',asy
  cell.value=8;
  const modified=await book.xlsx.writeBuffer();
  assert.deepEqual(await inventoryChanges(Excel,modified,warehouse.id,rows),[{product_id:id(1),expected:12,qty:8,name:'منتج'}]);
- await assert.rejects(inventoryChanges(Excel,modified,id(7),rows),/مستودعاً آخر/);
+ await assert.rejects(inventoryChanges(Excel,modified,id(7),rows),/مستودعًا آخر/);
  await assert.rejects(inventoryChanges(Excel,modified,warehouse.id,[{...rows[0],qty:11},rows[1]]),/منذ التصدير/);
  cell.value=3;await assert.rejects(inventoryChanges(Excel,await book.xlsx.writeBuffer(),warehouse.id,rows),/المحجوز/);
  cell.value=null;await assert.rejects(inventoryChanges(Excel,await book.xlsx.writeBuffer(),warehouse.id,rows),/عدد صحيح/);

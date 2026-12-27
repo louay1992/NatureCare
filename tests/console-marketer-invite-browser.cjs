@@ -78,10 +78,11 @@ const MINT='rgb(232, 238, 231)',FOREST='rgb(23, 63, 54)';
 
    // 1) The team sheet opens the invitation one level deeper; inactive teams offer none.
    await page.goto(origin+'/console#teams');
-   const row=page.locator('#page .teams-table tbody tr').filter({hasText:'JASMINE26'});
+   // A team is a row of the table on a desktop and one card on a phone, and the card itself opens the team.
+   const row=page.locator('#page .teams-table tbody tr,#page [data-team-row]').filter({hasText:'JASMINE26'}),details=mobile?row:row.locator('[data-action="team-details"]').first();
    await row.waitFor();
-   assert.equal(await page.locator('#page .teams-table tbody tr').filter({hasText:'OFF2026'}).locator('[data-action="team-invite"]').count(),0,'a stopped team invites no one');
-   await row.locator('[data-action="team-details"]').first().click();
+   assert.equal(await page.locator('#page .teams-table tbody tr,#page [data-team-row]').filter({hasText:'OFF2026'}).locator('[data-action="team-invite"]').count(),0,'a stopped team invites no one');
+   await details.click();
    await sheet.getByText('0911000001').waitFor();
    await sheet.locator('[data-action="team-invite"]').click();
    const invite=sheet.locator('[data-mk-invite]');await invite.waitFor();
@@ -203,7 +204,8 @@ const MINT='rgb(232, 238, 231)',FOREST='rgb(23, 63, 54)';
 
   // 5) Reduced motion: the invitation opens without its entrance motion; from the team row it has no back control.
   {
-   const {context,page}=await open({width:390,height:844},true);await page.emulateMedia({reducedMotion:'reduce'});
+   // The row of a team keeps its own invitation on a desktop; on a phone the card opens the team, which has it.
+   const {context,page}=await open({width:1280,height:900},false);await page.emulateMedia({reducedMotion:'reduce'});
    await page.goto(origin+'/console#teams');
    await page.locator('#page .teams-table tbody tr').filter({hasText:'JASMINE26'}).locator('[data-action="team-invite"]').click();
    await page.locator('[data-mk-invite]').waitFor();

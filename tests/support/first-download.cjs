@@ -41,7 +41,9 @@ async function firstDownload(t){
   return {catalog,labels};
  };
  const strip=labels=>{const {checked_at,...rest}=labels??{};return rest;};
- const equal=(a,b)=>{try{assert.deepEqual(a,b);return true;}catch{return false;}};
+ // Pages in flight are expected to differ. Check the same strict equality without
+ // asking Node to build a multi-gigabyte diagnostic diff just to discard it.
+ const equal=require('node:util').isDeepStrictEqual;
  // «Every wide slot is held by another connection» while `hold` (PGlite has one): a store-wide event's pages then wait.
  await db.exec(`reset role;create table naturecare_private.test_hold(held boolean);
   alter function naturecare_private.catalogue_wide_slot(uuid,"char") rename to catalogue_wide_slot_free;

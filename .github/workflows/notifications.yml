@@ -44,12 +44,26 @@ jobs:
         with: { node-version: '24', cache: npm }
       - run: npm ci --ignore-scripts
       # The catalogue suites run in short groups of their own in «Commerce foundation validation» (its `catalogue` job).
-      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/32 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')
+      # The partners' file runs in `partner-tests`.
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/32 $(ls tests/*.test.cjs | grep -vE '^tests/(catalogue-|ads-partner-funding)')
+
+  # Each of its tests builds a whole database, so this one file took 210 s of a shard's eight minutes and carried whatever
+  # shard it fell in past them (shard 19 on #617, twice, with every test passing).
+  partner-tests:
+    name: notification tests (partners)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: node --test --test-concurrency=1 tests/ads-partner-funding.test.cjs
 
   # Keep the required check's name. A skipped, failed or cancelled shard must fail this gate.
   notifications:
     if: always()
-    needs: [project-check, node-tests]
+    needs: [project-check, node-tests, partner-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -77,6 +91,9 @@ jobs:
               node tests/console-exchanges-browser.cjs
               node tests/console-kept-lists-browser.cjs
               node tests/console-release-browser.cjs
+          # Every list of the console at 390 and 320 px: a group of its own, because it opens each section twice.
+          - group: phone-lists
+            commands: node tests/console-phone-lists-browser.cjs
           - group: orders
             commands: |
               node tests/standalone-console-browser.cjs
@@ -100,6 +117,64 @@ jobs:
               node tests/console-catalogue-browser.cjs
           - group: leadership
             commands: node tests/console-leadership-browser.cjs
+          - group: desk
+            commands: |
+              node tests/console-desk-orders-browser.cjs
+              node tests/console-desk-catalogue-browser.cjs
+              node tests/console-desk-teams-browser.cjs
+              node tests/console-desk-lists-browser.cjs
+          - group: feedback
+            commands: |
+              node tests/console-feedback-browser.cjs
+              node tests/console-failures-browser.cjs
+              node tests/console-leave-browser.cjs
+              node tests/console-order-pane-browser.cjs
+              node tests/console-connection-browser.cjs
+              node tests/console-digits-browser.cjs
+          - group: sections
+            commands: |
+              node tests/console-sections-browser.cjs
+              node tests/console-profit-loss-browser.cjs
+              node tests/console-money-columns-browser.cjs
+              node tests/console-home-numbers-browser.cjs
+              node tests/console-owner-identity-browser.cjs
+              node tests/console-text-size-browser.cjs
+              node tests/console-text-setting-browser.cjs
+              node tests/plus-draw-admin-browser.cjs
+          - group: phone-frame
+            commands: |
+              node tests/console-scroll-bars-browser.cjs
+              node tests/console-touch-targets-browser.cjs
+          - group: home
+            commands: |
+              node tests/console-home-layout-browser.cjs
+              node tests/console-section-tabs-browser.cjs
+              node tests/console-search-browser.cjs
+          - group: customer
+            commands: |
+              node tests/console-customer-browser.cjs
+              node tests/console-order-answer-browser.cjs
+              node tests/console-followups-browser.cjs
+          - group: typed
+            commands: |
+              node tests/console-order-draft-browser.cjs
+              node tests/console-form-errors-browser.cjs
+              node tests/console-leave-record-browser.cjs
+              node tests/console-leave-windows-browser.cjs
+              node tests/console-leave-club-browser.cjs
+              node tests/console-refused-browser.cjs
+              node tests/console-held-browser.cjs
+          - group: order-call
+            commands: node tests/console-order-call-browser.cjs
+          - group: record
+            commands: |
+              node tests/console-order-record-browser.cjs
+              node tests/console-messages-browser.cjs
+              node tests/express-browser.cjs
+              node tests/console-quick-way-browser.cjs
+              node tests/console-kept-focus-browser.cjs
+              node tests/console-narrow-lists-browser.cjs
+              node tests/console-problem-seen-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

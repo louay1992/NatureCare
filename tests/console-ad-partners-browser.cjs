@@ -84,7 +84,7 @@ async function journey(browser, books, output) {
     await sheet.locator('input[name="partner_name"]').fill(name);
     await sheet.locator('input[name="email"]').fill(email);
     await sheet.locator('button[type="submit"]').click();
-    await sheet.getByText('جهّزنا رابط الدعوة').waitFor();
+    await sheet.getByText('رابط الدعوة جاهز').waitFor();
     const link = await sheet.locator('[data-ap-link]').inputValue();
     assert.match(link, new RegExp(`^${origin}/account-setup\\.html#partner-invite=[0-9a-f]{64}$`));
     return { link, token: link.split('=')[1] };
@@ -96,6 +96,13 @@ async function journey(browser, books, output) {
   await sheet.waitFor({ state: 'hidden' });
   const second = await invite('وكالة النور', 'rep@noor.example');
   await sheet.locator('[data-ap-close]').first().click();
+  // Beside «إلغاء الدعوة» the way out is «رجوع»: two buttons that say «إلغاء» cannot be told apart.
+  await panel.getByRole('button', { name: 'الجهات والدعوات' }).click();
+  await panel.locator('[data-ap-act="revoke_invite"]').first().click();
+  assert.deepEqual((await sheet.locator('form button').allTextContents()).map((s) => s.trim()).sort(), ['إلغاء الدعوة', 'رجوع']);
+  await sheet.getByRole('button', { name: 'رجوع', exact: true }).last().click();
+  await sheet.waitFor({ state: 'hidden' });
+  await panel.getByRole('button', { name: 'تحتاج قرارًا' }).click();
   await panel.locator('.panel-head [data-ap-act="invite"]').click();
   await sheet.locator('input[name="partner_name"]').fill('وكالة الأفق');
   await sheet.locator('input[name="email"]').fill('REP@noor.example');
@@ -154,7 +161,7 @@ async function journey(browser, books, output) {
   assert.equal(await o.evaluate(() => document.activeElement?.closest('[data-ap-card]')?.textContent.includes('وكالة النور') ?? false), true);
   await cardB.locator('[data-ap-act="reject"]').click();
   await sheet.locator('button[type="submit"]').click();
-  await sheet.getByText('اكتب سببًا واضحًا من 3 أحرف على الأقل.').waitFor();
+  await sheet.getByText('يلزم كتابة سبب واضح من 3 أحرف على الأقل.').waitFor();
   await sheet.locator('textarea[name="reason"]').fill('الحساب لا يطابق السجل التجاري للجهة');
   await sheet.locator('button[type="submit"]').click();
   await sheet.waitFor({ state: 'hidden' });
@@ -190,7 +197,7 @@ async function journey(browser, books, output) {
   await picker.selectOption({ index: 1 });
   await calc.locator('.ap-pinned').getByText(longAgency).waitFor();
   const total = calc.locator('[data-ap-total]'), amountShown = total.locator('[data-ap-amount]');
-  await total.getByText('أكمل 6 حقول مطلوبة ليظهر المستحق.').waitFor();
+  await total.getByText('يظهر المستحق بعد إكمال 6 حقول مطلوبة.').waitFor();
   const put = (name, value) => calc.locator(`[data-ap-calc] [name="${name}"]`).fill(value);
   for (const [name, value] of [['spend', '100'], ['meta_credit', '10'], ['meta_tax', '5'], ['commission_fixed', '3'], ['commission_rate', '10'],
     ['commission_tax', '1'], ['payment_fees', '2'], ['partner_credit', '4']]) await put(name, value);
@@ -213,7 +220,7 @@ async function journey(browser, books, output) {
   assert.equal(await calc.locator('[name="partner_invoice_ref"]').getAttribute('aria-invalid'), 'true');
   await put('partner_invoice_ref', 'DIAA-2026-77');
   await calc.locator('.ap-save').click();
-  await calcSheet.getByText('حُفظت مسودة الكشف. راجعها ثم اعتمدها.').waitFor();
+  await calcSheet.getByText('حُفظت مسودة الكشف. يلزم مراجعتها ثم اعتمادها.').waitFor();
   await calcSheet.locator('[data-ap-do="approve"]').click();
   await calcSheet.locator('button[type="submit"]').click();
   await calcSheet.getByText('اعتُمد الكشف وسُجّل المستحق في دفتر الوسيط.').waitFor();
@@ -252,7 +259,7 @@ async function journey(browser, books, output) {
   // An estimate before running a campaign never becomes a debt, and a later switch leaves the reconciled campaign on its agency.
   await calc.locator('.ap-calc-views [data-ap-view="calc"]').click();
   await calc.locator('[name="mode"][value="estimate"]').check({ force: true });
-  await total.getByText('أكمل حقلًا واحدًا مطلوبًا ليظهر المستحق.').waitFor();
+  await total.getByText('يظهر المستحق بعد إكمال حقل مطلوب واحد.').waitFor();
   await put('meta_currency', 'USD');
   await amountShown.getByText('106.00 USD').waitFor();
   await calc.locator('.ap-save').click();

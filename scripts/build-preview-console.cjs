@@ -14,7 +14,7 @@ fs.rmSync(output,{recursive:true,force:true});
 fs.mkdirSync(output,{recursive:true});
 const dist=path.join(root,'dist');
 // Only what the console loads: no captain or owner pages, no APK feed.
-const sharedModules=new Set(['marketer-app-links.js','catalogue-cover.js','catalogue-planning.js']);
+const sharedModules=new Set(['marketer-app-links.js','catalogue-cover.js','catalogue-planning.js','live-core.js','captain-live.js']);
 const keep=name=>sharedModules.has(name)||/^(console|vendor|icons|\.well-known)/.test(name)||/^(manifest-console\.json|app-config|account-setup|auth-session|owner-mfa\.js$|diagnostics-|diagnostics\.html|mobile-number|syrian-mobile|staff-|subscription-|admin-subscription|app-refresh|notification-center|push-|native-push|offline-data|mobile)/.test(name);
 for(const name of fs.readdirSync(dist))if(keep(name))fs.cpSync(path.join(dist,name),path.join(output,name),{recursive:true});
 // Copy only the web assets used by the two lazy-loaded design panels.
@@ -34,7 +34,7 @@ for (const [, asset] of page.matchAll(/<script\b[^>]*\bsrc="\/([^"]+)"/g)) {
 // Validate both direct and lazy relative module references in the final preview.
 for(const name of fs.readdirSync(output,{recursive:true}).filter(name=>name.endsWith('.js'))){
   const source=fs.readFileSync(path.join(output,name),'utf8');
-  for(const [,spec] of source.matchAll(/\b(?:from\s*|import\s*(?:\(\s*)?)['"](\.{1,2}\/[^'"]+\.js)['"]/g)){
+  for(const [,spec] of source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\bnew URL\(\s*)['"](\.{1,2}\/[^'"]+\.js)['"]/g)){
     const file=path.resolve(output,path.dirname(name),spec);
     if(!file.startsWith(output+path.sep)||!fs.existsSync(file))throw Error('Missing preview import in '+name+': '+spec);
   }

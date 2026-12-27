@@ -1,5 +1,5 @@
 /* Column choices are per account. Never persist row contents, phone numbers or account balances. */
-import {escapeHTML as E, number as N, money as M} from './console-model.js';
+import {escapeHTML as E, amount, counted} from './console-model.js';
 
 const hasMoney = n => n !== null && n !== '' && n !== undefined && Number.isFinite(Number(n));
 const sum = (rows, key, select = v => v) =>
@@ -9,8 +9,8 @@ export function financeSubtotal(rows) {
   if (!rows.length || !rows.every(r => hasMoney(r.balance))) return '';
   const due = sum(rows, 'balance', n => Math.max(n,0));
   const credit = sum(rows, 'balance', n => Math.max(-n,0));
-  return `<div class="wt-totals"><span>نتائج البحث · ${N(rows.length)} كابتن</span>
-    <span>مطلوب منهم <bdi dir="ltr">${M(due)}</bdi></span><span>لصالحهم <bdi dir="ltr">${M(credit)}</bdi></span></div>`;
+  return `<div class="wt-totals"><span>نتائج البحث · ${counted(rows.length,'كابتن')}</span>
+    <span>مطلوب منهم ${amount(due)}</span><span>لصالحهم ${amount(credit)}</span></div>`;
 }
 
 export function staffSubtotal(users) {
@@ -20,7 +20,7 @@ export function staffSubtotal(users) {
   const key = captain ? 'due' : 'balance';
   if (!result.rows.every(r => hasMoney(r[key]))) return '';
   return `<div class="wt-totals"><span>${captain ? 'صافي المستحق للإدارة' : 'صافي الأرصدة'} · هذه الصفحة فقط</span>
-    <bdi dir="ltr">${M(sum(result.rows,key))}</bdi></div>`;
+    ${amount(sum(result.rows,key))}</div>`;
 }
 
 let active = null;
@@ -29,14 +29,15 @@ export function readWorkColumns() { return active?.read() ?? null; }
 export function applyWorkColumns(snapshot) { active?.restore(snapshot); }
 
 // A table with a different schema must never inherit hidden columns from another list.
+// `lead` stands right after the identity, at every width: what a reader must not miss is never the column that is cut.
 const TABLES = {
   orders: { selector:'.orders-table', title:'الطلبات', count:9, required:[5,7] },
   finance: { selector:'.finance-table', title:'أرصدة الكباتن', count:5, end:1, required:[1] },
   stock: { selector:'.stock-data table:has([data-stock-row])', title:'مخزون المستودع', count:7, end:1, required:[4] },
-  invoices: { selector:'.stock-data table:has([data-action="invoice-view"])', title:'الفواتير', count:7, end:1, required:[5] },
+  invoices: { selector:'.stock-data table:has([data-action="invoice-view"])', title:'الفواتير', count:7, end:1, required:[5], lead:[5] },
   transfers: { selector:'.stock-data table:has([data-transfer-row])', title:'المناقلات', count:7, required:[3] },
   staff: { selector:'.users-table', title:'المستخدمون', end:1 },
-  followups: { selector:'.ops-table', title:'المتابعات', count:9, required:[6,8] },
+  followups: { selector:'.ops-table', title:'المتابعات', count:9, required:[6,8], lead:[8] },
   'captain-requests': { selector:'.creq-table', title:'الدفعات والمصاريف', count:7, required:[3,6] },
   incentives: { selector:'.inc-table', title:'الحوافز', count:8, required:[5,7] },
   'wait-supply': { selector:'.wsup-table', title:'انتظار المنتجات', count:6, required:[5] },
@@ -56,9 +57,9 @@ function config(state) {
 
 // Only integer indices can be imported. Identity and action cells stay at the edges.
 export function normalizeColumns(spec, source) {
-  const {count, start=1, end=0, required=[], group=[]} = spec;
+  const {count, start=1, end=0, required=[], group=[], lead=[]} = spec;
   const all = Array.from({length:count},(_,i)=>i);
-  const optional = all.slice(start,count-end).filter(i=>!group.includes(i)||i===group[0]);
+  const optional = all.slice(start,count-end).filter(i=>!group.includes(i)||i===group[0]).sort((a,b)=>lead.includes(b)-lead.includes(a));
   const keep = field => Array.isArray(source?.[field])
     ? [...new Set(source[field].filter(i=>optional.includes(i)))] : [];
   const order = [...new Set([...keep('order'),...optional])];
@@ -121,7 +122,7 @@ function editColumns({spec,labels}, saved, commit, onClose) {
   dialog.setAttribute('aria-labelledby','wt-title');
   dialog.innerHTML = `<header><h2 id="wt-title">أعمدة ${E(spec.title)}</h2>
     <button type="button" class="button text" data-cancel aria-label="إلغاء وإغلاق">${glyph('x')}</button></header>
-    <p>اختر ما يظهر ورتّب الحقول من اليمين إلى اليسار. تبقى هوية السجل والإجراءات في مكانها.</p>
+    <p>يمكن اختيار ما يظهر وترتيب الحقول من اليمين إلى اليسار. تبقى هوية السجل والإجراءات في مكانها.</p>
     <div class="wt-editor"></div>
     <footer><button type="button" class="button text" data-reset>الوضع الافتراضي</button>
     <button type="button" class="button primary" data-save>تطبيق</button></footer>`;
@@ -132,7 +133,7 @@ function editColumns({spec,labels}, saved, commit, onClose) {
       const name = E(spec.group?.[0] === id ? 'الصنف والسعر والتكلفة وحد الطلب' : labels[id]);
       const required = spec.required?.includes(id);
       return `<div class="wt-option" data-index="${i}"><label><input type="checkbox" ${draft.hidden.includes(id)?'':'checked'}
-         ${required?'disabled':''}><span>${name}${required?'<small>ظاهر دائماً</small>':''}</span></label>
+         ${required?'disabled':''}><span>${name}${required?'<small>ظاهر دائمًا</small>':''}</span></label>
          <button type="button" class="button text" data-shift="-1" aria-label="تقديم ${name}" ${i===0?'disabled':''}>${glyph('caret-down')}</button>
          <button type="button" class="button text" data-shift="1" aria-label="تأخير ${name}" ${i===draft.order.length-1?'disabled':''}>${glyph('caret-down')}</button></div>`;
     }).join('');
@@ -234,11 +235,17 @@ export function setupWorkTables(storageKey, state) {
     if (spec.key.startsWith('staff-')) collapseActions(table);
     const menuButton = page.querySelector('[data-work-columns]');
     if (!menuButton) {
-      const bar = document.createElement('div');
-      bar.className = 'wt-bar';
-      bar.innerHTML = `${spec.key.startsWith('staff-') ? staffSubtotal(state.users) : ''}
-        <button type="button" class="button text" data-work-columns aria-haspopup="dialog">${glyph('faders')}<span>الأعمدة</span></button>`;
-      scroller.before(bar);
+      const totals = spec.key.startsWith('staff-') ? staffSubtotal(state.users) : '';
+      const opener = kind => `<button type="button" class="button ${kind}" data-work-columns aria-haspopup="dialog">${glyph('faders')}<span>الأعمدة</span></button>`;
+      // On a desk the button stands beside the title, with «حفظ العرض»; a phone keeps it in a bar above the list.
+      const title = matchMedia('(max-width:760px)').matches ? null : page.querySelector('.page-heading .heading-actions');
+      title?.insertAdjacentHTML('afterbegin',opener('secondary wt-open'));
+      if (totals || !title) {
+        const bar = document.createElement('div');
+        bar.className = 'wt-bar';
+        bar.innerHTML = totals + (title ? '' : opener('text'));
+        scroller.before(bar);
+      }
     }
     renderColumns(view,read(spec));
     // A redraw while reading a record should not reset its register. On a

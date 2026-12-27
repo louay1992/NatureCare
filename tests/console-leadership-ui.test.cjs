@@ -19,7 +19,7 @@ test('home attention: escalations, additional teams and full teams stay beside t
  d.leadership=summary({applications:1,escalations:2,team_requests:3,full_teams:1,near_teams:2});
  const shown=attentionItems({data:d,attention:{items:[{id:'waiting',count:1,tone:'amber'}]}});
  assert.deepEqual(shown.map(x=>[x.id,x.route,x.filter]),[['waiting',undefined,undefined],['supervisor-escalations','leadership','escalations'],['supervisor-applications','leadership','applications'],['team-requests','teams','requests'],['full-teams','teams','full']]);
- assert.match(shown.at(-1).description,/2 قاربت الاكتمال \(95 فأكثر\)/);
+ assert.match(shown.at(-1).description,/فريقان قرب الاكتمال \(95 فأكثر\)/);
  d.leadership=summary({near_teams:1});
  assert.deepEqual(attentionItems({data:d,attention:{items:[]}}).map(x=>[x.id,x.filter,x.tone]),[['full-teams','near','amber']]);
 });

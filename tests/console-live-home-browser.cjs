@@ -87,6 +87,18 @@ test('a list that grows keeps what is being read where it is',async t=>{
  assert.equal(await top(),before);
 });
 
+test('what is read under the list keeps its place while the list grows above it',async t=>{
+ const page=await home(t,{size:PHONE,setup:()=>addEventListener('DOMContentLoaded',()=>{for(const n of [1,2])server.invoices.find(i=>i.invoice_no===n).status='approved';})});
+ const chart=page.locator('.nc-home-line'),top=()=>chart.evaluate(n=>Math.round(n.getBoundingClientRect().top));
+ // The iPhone does not hold the place by itself, as this browser does.
+ await page.evaluate(()=>{document.documentElement.style.overflowAnchor='none';});
+ await chart.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+ const before=await top();
+ await page.evaluate(()=>{server.invoices.unshift(server.invoice(5));signal('invoices','invoice',uuid(805));});
+ await row(page,'pending-invoices').locator(`[data-sub-row="${uuid(805)}"]`).waitFor();
+ assert.equal(await top(),before);
+});
+
 test('a new need and a new order that come together are both read out, one after the other',async t=>{
  const page=await home(t);
  await page.evaluate(()=>{window.heard=[];const said=document.querySelector('.live-said');new MutationObserver(()=>heard.push(said.textContent)).observe(said,{childList:true,characterData:true,subtree:true});
@@ -108,12 +120,12 @@ test('in every style of the console what is lit or dimmed stays readable',async 
 
 test('today\'s numbers and the charts move where they stand, with the time they were read',async t=>{
  const page=await home(t),created=page.locator('.today-kpi[data-today="created"]');
- const chart=()=>page.locator('[data-trends-slot] [data-chart-plot]').first().innerHTML(),before=await chart();
+ const chart=()=>page.locator('[data-trends-slot] [data-chart-plot]').first().innerHTML(),before=await chart(),line=()=>page.locator('.nc-home-line .nc-trace').first().getAttribute('d'),lineBefore=await line();
  await created.evaluate(b=>{b.kept=true;b.focus();});
- await page.evaluate(()=>{const last=server.trends.series.at(-1);server.trends={...server.trends,totals:{...server.trends.totals,created:server.trends.totals.created+90-last.created},series:[...server.trends.series.slice(0,-1),{...last,created:90}]};server.add(161);signal('orders','order',uuid(161));});
+ await page.evaluate(()=>{const last=server.trends.series.at(-1);server.trends={...server.trends,totals:{...server.trends.totals,created:server.trends.totals.created+90-last.created},series:[...server.trends.series.slice(0,-1),{...last,created:90,collected:7777777}]};server.add(161);signal('orders','order',uuid(161));});
  await page.waitForFunction(()=>document.querySelector('.today-kpi[data-today="created"] strong').dataset.count==='90');
  assert.equal(await created.evaluate(b=>b.kept&&b===document.activeElement&&b.classList.contains('live-changed')),true);
- assert.notEqual(await chart(),before);
+ assert.ok(await chart()!==before&&await line()!==lineBefore,'the line of the orders and the bars of the cash');
  assert.ok((await chart()).includes('<svg'),'the chart is drawn');
  assert.equal(await kept(page),true);
 });

@@ -6,7 +6,7 @@ const {chromium}=require('playwright');
 const {releaseConsole}=require('../scripts/console-release.cjs');
 const SHOTS=process.env.SHOTS;
 const TYPES={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
-const FAILED='تعذّر تحميل اللوحة. تحقّق من الإنترنت ثم أعد المحاولة.';
+const FAILED='تعذّر تحميل اللوحة. يلزم التحقق من الإنترنت ثم إعادة المحاولة.';
 
 (async()=>{
  const site=await fs.mkdtemp(path.join(os.tmpdir(),'console-release-site-'));

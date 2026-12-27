@@ -1,5 +1,8 @@
+import { arabicError } from "./console-errors.js";
+import { createLeaveGuard, working } from "./console-feedback.js";
 import { renderSettings } from "./console-express-settings.js";
-import { escapeHTML as E, money as M } from "./console-model.js";
+import { escapeHTML as E, money as M, longDateTime, dayKey, counted, percent } from "./console-model.js";
+import { matches as answers } from "./console-search.js";
 
 const phases = {
   regular: "عادي",
@@ -18,11 +21,11 @@ const approval = {
   unknown: "لم يطلب",
   recipient: "تصحيح رقم المستلم",
   dispute: "اعتراض",
-  confirmed: "أكّد المنتجات والمبلغ",
+  confirmed: "تأكيد المنتجات والمبلغ",
 };
 function disputeLines(d) {
   const reasons = {
-    wrong: "طلب منتجاً مختلفاً",
+    wrong: "طلب منتجًا مختلفًا",
     unrequested: "لم يطلبه",
     quantity: "الكمية مختلفة",
   };
@@ -85,32 +88,28 @@ const events = {
   ready_schedule: "موعد مقترح",
   ready_call: "طلب اتصال",
   ready_waiting: "بانتظار الكابتن",
-  ready_later: "يحتاج وقتاً إضافياً",
+  ready_later: "يحتاج وقتًا إضافيًا",
   ...approval,
 };
-const date = (value) =>
-  value
-    ? new Date(value).toLocaleString("ar-SY", {
-        timeZone: "Asia/Damascus",
-        dateStyle: "short",
-        timeStyle: "short",
-      })
-    : "—";
-const localDay = (value) =>
-  new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Damascus" });
+const date = longDateTime, localDay = dayKey;
 const toggle = (name, label, on, value = "on") =>
   `<label class="ex-option"><input type="checkbox" name="${name}" value="${E(value)}" ${on ? "checked" : ""}>${E(label)}</label>`;
 const option = (id, label, selected) =>
   `<option value="${E(id)}" ${selected ? "selected" : ""}>${E(label)}</option>`;
-/** `confirm` is the console's own dialog (console-app.js confirmAction): it answers later, so every call is awaited before
-    anything is sent. The browser's is only a fallback.
+/** `confirm` and `ask` are the console's own window (console-feedback.js): they answer later, so every call is awaited
+    before anything is sent.
     `live` are the console's live sections (console-live-view.js): while the orders are in view they change by themselves. */
-export function expressPanel(backend, data, { confirm = async (title, text) => window.confirm(title + "\n" + text), live = null } = {}) {
+export function expressPanel(backend, data, { confirm, ask, live = null, leaveGuard = createLeaveGuard(confirm) }) {
   const dialog = document.createElement("dialog");
   dialog.className = "ex-dialog";
   dialog.setAttribute("aria-label", "التوصيل السريع وتأكيد الطلبات");
   document.body.append(dialog);
-  dialog.addEventListener("close", () => { dialog.remove(); live?.express(null); }, { once: true });
+  let dirty = false,
+    writing = false;
+  const unguard = leaveGuard.add("express", { scope: "express", dirty: () => dirty, discard() { dirty = false; }, about: () => names.has(area) && `منطقة «${names.get(area)}»` });
+  const canLeave = () => leaveGuard.ask("express");
+  const leave = leaveGuard.window(dialog, { scope: "express", busy: () => writing });
+  dialog.addEventListener("close", () => { unguard(); dialog.remove(); live?.express(null); }, { once: true });
   const areas = data.areas.filter(
     (a) => a.active !== false && a.fulfillment_mode !== "shipping",
   );
@@ -124,7 +123,8 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     day = "";
   let params = {},
     reportVersion = 0;
-  async function report(body, action = "read", extra = {}) {
+  /** `asked`: the action comes from an open question, which writes the failure inside and keeps what was typed. */
+  async function report(body, action = "read", extra = {}, asked = false) {
     const version = ++reportVersion;
     body.setAttribute("aria-busy", "true");
     const error = dialog.querySelector("[role=alert]");
@@ -151,8 +151,6 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
         fallback: "تحوّل للعادي",
         late: "تسليم بيوم آخر",
       };
-      const percent = (n, d) =>
-        d ? Math.round((1000 * n) / d) / 10 + "٪" : "—";
       const plan = data.plan || {
         enabled: false,
         tiers: [
@@ -164,18 +162,18 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       const cards = data.rows
         .map(
           (r) => `<details ${r.grp === 7 ? "open" : ""}>
-       <summary>${E([names.get(r.area) || "الإجمالي", r.grp === 1 ? "كابتن · " + (r.name || "دون إسناد") : r.grp === 2 ? "بيع · " + (r.name || "بيع مباشر") : ""].filter(Boolean).join(" · "))} · ${r.n} طلب · يوم الطلب ${percent(r.same_day, r.eligible)}</summary>
-       <div class="ex-grid ex-metrics"><b>فتح الصفحة ${percent(r.opened, r.n)}</b><b>التأكيد ${percent(r.confirmed, r.n)}</b>
+       <summary>${E([names.get(r.area) || "الإجمالي", r.grp === 1 ? "كابتن · " + (r.name || "دون إسناد") : r.grp === 2 ? "بيع · " + (r.name || "بيع مباشر") : ""].filter(Boolean).join(" · "))} · ${counted(r.n, "طلب")} · يوم الطلب ${percent(r.same_day, r.eligible)}</summary>
+       <div class="ex-grid ex-metrics"><b>فتح الصفحة ${percent((r.opened / r.n) * 100)}</b><b>التأكيد ${percent((r.confirmed / r.n) * 100)}</b>
        <b>متوسط التأكيد ${r.minutes ?? "—"} د</b><b>اعتراضات المبلغ ${r.prices} · المنتجات ${r.products}</b>
        <b>سُلّمت بعد حل الاعتراض ${r.rescued}</b><b>تسليم اليوم نفسه ${r.same_day} من ${r.eligible}</b>
-       <b>طلب Express ${r.demand}</b><b>السريع ضمن الموعد ${percent(r.on_time, r.fast_count)}</b></div></details>`,
+       <b>طلب Express ${r.demand}</b><b>السريع ضمن الموعد ${percent((r.on_time / r.fast_count) * 100)}</b></div></details>`,
         )
         .join("");
       const rewards = (data.rewards || [])
         .map((r) => {
           const s = r.score;
           return `<article class="ex-reward"><strong>${E(r.name)} · ${M(s.amount)}</strong>
-        <p>سُلّم ${s.delivered} من ${s.n} · ${percent(s.delivered, s.n)} · الأجور ${M(s.fees)} · شريحة ${s.rate}٪</p>
+        <p>سُلّم ${s.delivered} من ${s.n} · ${percent((s.delivered / s.n) * 100)} · الأجور ${M(s.fees)} · شريحة ${s.rate}%</p>
         ${s.overlap_cycle ? "مستثنى لوجود دورة حوافز شهرية" : r.paid ? "مدفوع · " + E(r.reference) + " · " + date(r.paid) : s.amount > 0 && data.day < data.today ? `<button data-award="${r.captain}">${r.approved ? "توثيق صرف خارجي" : "مراجعة واعتماد"}</button>` : "لا صرف متاح"}</article>`;
         })
         .join("");
@@ -186,7 +184,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       ${cards}
       <details><summary>أسباب التأخير والاستبعاد حسب المنطقة</summary>${(data.reasons || []).map((r) => `<p>${E(names.get(r.area) || "—")} · ${reasons[r.reason] || "أخرى"} · ${r.n}</p>`).join("") || "لا أسباب مسجّلة"}</details>
       <h3>حافز اليوم نفسه · جميع المناطق</h3>
-      <p>من الشركة على الأجرة الأساسية للعادي المسلّم يوم تسجيله. يُستبعد كل طلب سبق أن كان سريعاً وأيام دورة الحوافز الشهرية. لا يتغيّر حساب الزبون ولا العهدة. يوثّق المسؤول الصرف الفعلي بعد الاعتماد.</p>
+      <p>من الشركة على الأجرة الأساسية للعادي المسلّم يوم تسجيله. يُستبعد كل طلب سبق أن كان سريعًا وأيام دورة الحوافز الشهرية. لا يتغيّر حساب الزبون ولا العهدة. يوثّق المسؤول الصرف الفعلي بعد الاعتماد.</p>
       <label>يوم الاستحقاق بتوقيت دمشق<input id="ex-reward-day" type="date" value="${data.day}" max="${data.today}"></label>
       <div class="ex-grid">${rewards || "لا طلبات لهذا اليوم"}</div>
       <details><summary>شرائح المكافأة · ${plan.enabled ? "مفعّلة" : "متوقفة"} ${plan.effective ? "من " + plan.effective : ""}</summary>
@@ -196,8 +194,8 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
            (
              t,
              i,
-           ) => `<div class="ex-grid"><label>نسبة التسليم من ٪<input type="number" step=".01" required min=".01" max="100" name="min${i}" value="${t.min}"></label>
-       <label>حافز الأجرة ٪<input type="number" step=".01" required min="0" max="100" name="rate${i}" value="${t.rate}"></label></div>`,
+           ) => `<div class="ex-grid"><label>نسبة التسليم من %<input type="number" step=".01" required min=".01" max="100" name="min${i}" value="${t.min}"></label>
+       <label>حافز الأجرة %<input type="number" step=".01" required min="0" max="100" name="rate${i}" value="${t.rate}"></label></div>`,
          )
          .join("")}
        <button class="ex-primary">حفظ سياسة الغد</button></form></details>`;
@@ -216,7 +214,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
         }));
         const enabled = form.has("enabled");
         if (await confirm("اعتماد سياسة الحافز؟",
-          enabled ? "تسري الشرائح على جميع المناطق بدءاً من الغد." : "يكون الحافز متوقفاً في جميع المناطق بدءاً من الغد، وتُحفظ الشرائح.",
+          enabled ? "تسري الشرائح على جميع المناطق بدءًا من الغد." : "يكون الحافز متوقفًا في جميع المناطق بدءًا من الغد، وتُحفظ الشرائح.",
           "اعتماد السياسة"))
           void report(body, "plan", { tiers, enabled });
       };
@@ -226,41 +224,38 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
             const r = data.rewards.find(
               (row) => row.captain === b.dataset.award,
             );
-            const reference = r.approved
-              ? prompt("أدخل مرجع الصرف الفعلي الفريد")?.trim()
-              : null;
-            if (r.approved && !reference) return;
             const what = M(r.score.amount) + " للكابتن " + r.name + " عن يوم " + data.day;
-            if (
-              await (r.approved
-                ? confirm("توثيق صرف الحافز؟", "يُسجَّل صرف " + what + " بالمرجع \u2068" + reference + "\u2069.", "توثيق الصرف")
-                : confirm("اعتماد الحافز؟", "يُعتمد " + what + ".", "اعتماد"))
-            )
-              void report(body, r.approved ? "paid" : "approve", {
-                reference,
-                amount: r.score.amount,
-                captain: r.captain,
+            const award = { reference: null, amount: r.score.amount, captain: r.captain };
+            if (r.approved)
+              void ask({
+                title: "توثيق صرف الحافز؟",
+                description: "يُسجَّل صرف " + what + ".",
+                label: "توثيق الصرف",
+                fields: [{
+                  name: "reference",
+                  label: "مرجع الصرف",
+                  required: true,
+                  maxlength: 100,
+                  hint: "رقم الإيصال أو الحوالة. لا يتكرر المرجع بين صرفين.",
+                  problem: "المطلوب مرجع الصرف أولًا.",
+                  check: (v) => (v.length < 4 ? "المطلوب 4 أحرف أو أكثر." : ""),
+                }],
+                busy: "جارٍ التوثيق…",
+                failure: "تعذّر توثيق الصرف. قد يكون المرجع مستعملًا في صرف آخر.",
+                run: ({ reference }) => report(body, "paid", { ...award, reference }, true),
               });
+            else if (await confirm("اعتماد الحافز؟", "يُعتمد " + what + ".", "اعتماد")) void report(body, "approve", award);
           }),
       );
       if (action !== "read") error.textContent = "تم الحفظ";
     } catch (e) {
-      error.textContent = e.message || "تعذّر تحميل التقرير";
+      if (asked) throw e;
+      error.textContent = arabicError(e, "تعذّر تحميل التقرير");
     } finally {
       if (version === reportVersion) body.removeAttribute("aria-busy");
     }
   }
 
-  let dirty = false;
-  const canLeave = () =>
-    !dirty ||
-    window.confirm(
-      "لديك تغييرات غير محفوظة في " + names.get(area) + ". هل تريد تجاهلها؟",
-    );
-  let writing = false;
-  dialog.oncancel = (e) => {
-    if (writing || !canLeave()) e.preventDefault();
-  };
   function shell() {
     dirty = false;
     const editing = tab === "settings";
@@ -277,7 +272,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       <button id="ex-report" aria-pressed="${tab === "report"}">المؤشرات والحوافز</button>
     </div>
     <div class="ex-location">
-      <label>منطقة التوصيل<select id="ex-area">${option("", editing ? (area ? "عرض قائمة المناطق" : "اختر المنطقة") : "كل المناطق", !area)}${areas.map((a) => option(a.id, areaLabel(a), a.id === area)).join("")}</select></label>
+      <label>منطقة التوصيل<select id="ex-area">${option("", editing ? (area ? "عرض قائمة المناطق" : "اختيار المنطقة") : "كل المناطق", !area)}${areas.map((a) => option(a.id, areaLabel(a), a.id === area)).join("")}</select></label>
       <button id="ex-update">تحديث</button>
       ${snapshot && (!editing || !area) ? `<button id="ex-pause" class="${snapshot.paused ? "ex-paused" : ""}">${snapshot.paused ? "استئناف الاستقبال العام" : "إيقاف السريع في كل المناطق"}</button>` : ""}
     </div>
@@ -297,11 +292,9 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       const first = up && !up.hidden && find("#ex-body summary");
       if (first && first.getBoundingClientRect().top >= dialog.getBoundingClientRect().top) up.hidden = true;
     };
-    find("#ex-close").onclick = () => {
-      if (!writing && canLeave()) dialog.close();
-    };
-    const openTab = (next) => {
-      if (busy || tab === next || !canLeave()) return;
+    find("#ex-close").onclick = () => void leave();
+    const openTab = async (next) => {
+      if (busy || tab === next || !(await canLeave())) return;
       if (!snapshot || next === "monitor" || next === "queue") {
         void request("read", {}, next);
       } else {
@@ -313,13 +306,13 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     find("#ex-follow").onclick = () => openTab("queue");
     find("#ex-report").onclick = () => openTab("report");
     find("#ex-edit").onclick = () => openTab("settings");
-    find("#ex-update").onclick = () => {
-      if (!busy && canLeave()) void request();
+    find("#ex-update").onclick = async () => {
+      if (!busy && (await canLeave())) void request();
     };
-    find("#ex-area").onchange = (e) => {
+    find("#ex-area").onchange = async (e) => {
       const selected = e.target.value;
       e.target.value = area;
-      if (busy || !canLeave()) return;
+      if (busy || !(await canLeave())) return;
       // The admin snapshot already includes every area's policy.
       if (editing && snapshot) {
         area = selected;
@@ -338,17 +331,15 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     }
     const pause = find("#ex-pause");
     if (pause)
-      pause.onclick = () => {
+      pause.onclick = async () => {
+        if (busy || !(await canLeave())) return;
+        const resume = snapshot.paused;
         if (
-          !busy &&
-          canLeave() &&
-          window.confirm(
-            snapshot.paused
-              ? "استئناف استقبال السريع في المناطق المفعّلة حسب أوقاتها؟"
-              : "إيقاف استقبال السريع في كل المناطق؟ تستمر متابعة الطلبات الحالية.",
-          )
+          await (resume
+            ? confirm("استئناف استقبال السريع؟", "تعود المناطق المفعّلة إلى استقبال الطلبات السريعة حسب أوقاتها.", "استئناف الاستقبال")
+            : confirm("إيقاف السريع في كل المناطق؟", "لا يُستقبل طلب سريع جديد في أي منطقة. تستمر متابعة الطلبات الحالية.", "إيقاف السريع", "danger"))
         )
-          void request(snapshot.paused ? "resume" : "pause");
+          void request(resume ? "resume" : "pause");
       };
     if (tab === "report") void report(body);
     else if (!editing) monitor(body);
@@ -358,12 +349,12 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       ).length;
       body.innerHTML = `<div class="ex-intro">
         <h3>${snapshot.paused ? "الاستقبال متوقّف في كل المناطق" : "المناطق المفعّلة · " + active + " من " + areas.length}</h3>
-        <p>${areas.length ? "اختر منطقة لضبط ساعات العمل وأجرة السريع. تبقى بقية المناطق كما هي." : "لا توجد مناطق توصيل فعّالة. أضف منطقة توصيل من الخريطة أولاً."}</p>
+        <p>${areas.length ? "يلزم اختيار منطقة لضبط ساعات العمل وأجرة السريع. تبقى بقية المناطق كما هي." : "لا توجد مناطق توصيل فعّالة. يلزم إضافة منطقة من خريطة التوصيل أولًا."}</p>
         ${areas.length > 1 ? `<label>البحث باسم المنطقة أو المحافظة<input type="search" id="ex-search"></label>` : ""}
         <div class="ex-area-list"></div></div>`;
       const draw = () => {
-        const q = (find("#ex-search")?.value || "").trim();
-        const rows = areas.filter((a) => areaLabel(a).includes(q));
+        const q = find("#ex-search")?.value;
+        const rows = areas.filter((a) => answers(q, areaLabel(a)));
         find(".ex-area-list").innerHTML =
           rows
             .slice(0, 12)
@@ -374,7 +365,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
             })
             .join("") +
           (rows.length > 12
-            ? "<p>تظهر أول 12 منطقة. اكتب جزءاً من الاسم لتضييق البحث أو اختر من القائمة الكاملة.</p>"
+            ? "<p>تظهر أول 12 منطقة. يمكن كتابة جزء من الاسم لتضييق البحث، أو الاختيار من القائمة الكاملة.</p>"
             : rows.length
               ? ""
               : "لا توجد منطقة مطابقة.");
@@ -526,9 +517,9 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     }
     drawnIds = rows.map((o) => o.id);
     const acts = (o) => !left.has(o.id);
-    const rate = (v, n) => (n ? Math.round((v / n) * 100) + "٪" : "—");
+    const rate = (v, n) => percent((v / n) * 100, { max: 0 });
     const accepted = urgent.filter((o) => o.accepted);
-    const html = `<p>${tab === "queue" ? "الطلبات المفتوحة وبلاغات التسليم" : "آخر ٢٥٠ طلباً مشمولاً"} · الأوقات بتوقيت دمشق</p>
+    const html = `<p>${tab === "queue" ? "الطلبات المفتوحة وبلاغات التسليم" : "آخر 250 طلبًا مشمولًا"} · الأوقات بتوقيت دمشق</p>
    <div class="ex-toolbar"><label>حالة الطلب<select id="ex-filter">${Object.entries(
      {
        "": "الكل",
@@ -550,7 +541,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
    <label>تاريخ التسجيل<input type="date" id="ex-day" value="${E(day)}"></label></div>
    <div class="ex-grid ex-metrics"><b>تسليم يوم الطلب · ${same} / ${list.length} · ${rate(same, list.length)}</b>
     <b>Express · ${urgent.length} · ضمن المهلة ${rate(urgent.filter((o) => o.applied && o.phase === "completed").length, urgent.length)}</b>
-    <b>متوسط القبول · ${accepted.length ? Math.round(accepted.reduce((s, o) => s + Date.parse(o.accepted) - Date.parse(o.created), 0) / 60000 / accepted.length) + " د" : "—"}</b>
+    <b>متوسط القبول · ${accepted.length ? Math.round(accepted.reduce((s, o) => s + Date.parse(o.accepted) - Date.parse(o.created), 0) / 60000 / accepted.length) + " دقيقة" : "—"}</b>
     <b>المستحق الإضافي · ${M(urgent.reduce((s, o) => s + (o.applied && o.phase === "completed" ? Number(o.extra) : 0), 0))}</b></div>
    ${
      rows
@@ -580,7 +571,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     ${acts(o) && o.response?.door && ["moving", "late", "regular"].includes(o.phase) ? `<button data-rotate="${o.id}">السماح بطلب رمز جديد</button>` : ""}
     <button data-log="${o.id}">السجل والمراسلات</button>
     ${acts(o) && o.phase === "review" && o.approval !== "unknown" ? `<button data-ordinary="${o.id}">عرض العادي لتأكيد جديد</button>` : ""}
-    ${acts(o) && o.response?.can_settle ? `<div class="ex-settle"><label>سبب حل الاعتراض<select aria-describedby="ex-settle-${o.id}"><option value="">اختر سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select></label>
+    ${acts(o) && o.response?.can_settle ? `<div class="ex-settle"><label>سبب حل الاعتراض<select aria-describedby="ex-settle-${o.id}"><option value="">اختيار سبب الحل</option><option value="clarified">توضيح سوء فهم</option><option value="price">تصحيح السعر</option><option value="items">تصحيح المنتجات أو الكميات</option><option value="both">تصحيح المنتجات والسعر</option><option value="mistake">اعتراض بالخطأ</option><option value="other">حل آخر بالاتفاق مع الزبون</option></select></label>
         <p class="ex-settle-error" id="ex-settle-${o.id}"></p>
         <p class="ex-settle-note">هذا الإجراء لا يغيّر الفاتورة.</p>
         <button class="ex-primary" data-settle="${o.id}">تم حل الاعتراض</button></div>` : ""}
@@ -617,33 +608,50 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
           "إبطال الرمز", "danger"))
           request("rotate", { order: d.rotate });
       } else if (d.resolve) {
-        const note = prompt("نتيجة مراجعة البلاغ دون أي حسم تلقائي");
-        if (note) request("resolve", { order: d.resolve, note });
+        const row = list.find((o) => o.id === d.resolve);
+        if (!row) return;
+        const done = await ask({
+          title: "توثيق نتيجة المراجعة؟",
+          description: "بلاغ الاستلام على الطلب #" + row.order_no + "، إجماليه " + M(row.total) + (row.reported != null ? "، والمبلغ المبلّغ عنه " + M(row.reported) : "") + ". لا يُحسم أي مبلغ تلقائيًا.",
+          label: "توثيق النتيجة",
+          fields: [{
+            name: "note",
+            type: "textarea",
+            label: "نتيجة المراجعة",
+            required: true,
+            maxlength: 240,
+            problem: "المطلوب نتيجة المراجعة أولًا.",
+            check: (v) => (v.length < 4 ? "المطلوب 4 أحرف أو أكثر." : ""),
+          }],
+          failure: "تعذّر توثيق النتيجة. يمكن إعادة المحاولة.",
+          run: ({ note }) => request("resolve", { order: row.id, note }, tab, area, true),
+        });
+        if (done) dialog.querySelector("[role=alert]").scrollIntoView({ block: "nearest" });
       } else if (d.settle) {
         const row = list.find((o) => o.id === d.settle);
         const box = e.target.closest(".ex-settle"), select = box.querySelector("select"), error = box.querySelector(".ex-settle-error");
         const reason = select.value;
         // Said beside the reason, where the eye and the focus already are, not at the top of the dialog.
         if (!reason) {
-          error.textContent = "اختر سبب الحل أولاً";
+          error.textContent = "يلزم اختيار سبب الحل أولًا";
           select.setAttribute("aria-invalid", "true");
           select.focus();
           select.addEventListener("change", () => { error.textContent = ""; select.removeAttribute("aria-invalid"); }, { once: true });
           return;
         }
         if (row?.response?.can_settle && await confirm("تأكيد حل الاعتراض",
-          "هل تواصلت مع الزبون واتفقتما على المنتجات والإجمالي " + M(row.total) + "؟ هذا الإجراء لا يغيّر الفاتورة، ويُسجَّل باسمك.",
+          "هل تم التواصل مع الزبون والاتفاق على المنتجات والإجمالي " + M(row.total) + "؟ هذا الإجراء لا يغيّر الفاتورة، ويُسجَّل باسمك.",
           "تم حل الاعتراض"))
           request("settle", {order: row.id, revision: row.revision, reason, total: row.total});
       } else if (d.phone) {
         const row = list.find((o) => o.id === d.phone);
         if (
           row &&
-          window.confirm(
-            "هل راجعت المنتجات والكميات مع الزبون هاتفياً وأكّد مطابقتها ومبلغ " +
-              M(row.total) +
-              " شاملاً التوصيل؟ سيُسجّل اسم صاحب الإجراء.",
-          )
+          (await confirm(
+            "توثيق تأكيد الزبون هاتفيًا؟",
+            "تأكيد زبون الطلب #" + row.order_no + " المنتجات والكميات والإجمالي " + M(row.total) + " شاملًا التوصيل. يُسجَّل التأكيد باسمك.",
+            "توثيق التأكيد",
+          ))
         )
           request("phone", {
             order: row.id,
@@ -695,15 +703,23 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
         });
     };
   }
+  let pressed = null;
+  dialog.addEventListener("click", (e) => { pressed = e.target.closest("button"); }, true);
   async function request(
     action = "read",
     payload = {},
     nextTab = tab,
     nextArea = area,
+    asked = false,
   ) {
-    if (busy) return;
+    if (busy) {
+      if (asked) throw Error("يمكن إعادة المحاولة بعد اكتمال العملية الجارية.");
+      return;
+    }
     busy = true;
     writing = action !== "read";
+    // Its own window, when one asked, says that it works; otherwise the button pressed here does.
+    const free = working(writing && !asked && action !== "save" && pressed?.isConnected ? pressed : null, "جارٍ التنفيذ…");
     dialog.setAttribute("aria-busy", "true");
     const body = dialog.querySelector("#ex-body");
     const error = dialog.querySelector("[role=alert]");
@@ -755,15 +771,17 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
         }
       }
     } catch (e) {
-      if (!snapshot) body.textContent = "اضغط تحديث لإعادة المحاولة.";
+      if (asked) throw e;
+      if (!snapshot) body.textContent = "يمكن الضغط على «تحديث» لإعادة المحاولة.";
       error.textContent =
         e.message ||
         (saving
           ? "تعذّر حفظ الإعدادات. بقيت تعديلاتك في النموذج."
-          : "تعذّر تحميل البيانات. حاول مجدداً.");
+          : "تعذّر تحميل البيانات. يمكن إعادة المحاولة.");
       error.scrollIntoView({ block: "nearest" });
     } finally {
       if (saving) submit.textContent = label;
+      free();
       body.inert = false;
       lockNavigation(false);
       busy = false;

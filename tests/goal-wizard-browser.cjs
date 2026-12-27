@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 (async()=>{
  const root=path.resolve(__dirname,'..','dist'),shots=process.env.GOAL_WIZARD_SHOTS;
  if(shots)await fs.mkdir(shots,{recursive:true});
- const server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://local').pathname;if(pathname==='/__goal_test'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="/console.css"></head><body><main id="club"></main></body></html>');return;}const f=path.join(root,pathname);res.setHeader('Content-Type',f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':f.endsWith('.svg')?'image/svg+xml':'application/octet-stream');res.end(await fs.readFile(f));}catch{res.writeHead(404).end();}});
+ const server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://local').pathname;if(pathname==='/__goal_test'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/console-feedback.css"></head><body><main id="club"></main><div id="toast"></div></body></html>');return;}const f=path.join(root,pathname);res.setHeader('Content-Type',f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':f.endsWith('.svg')?'image/svg+xml':'application/octet-stream');res.end(await fs.readFile(f));}catch{res.writeHead(404).end();}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
  try{
   browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined});
@@ -42,7 +42,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
      return structuredClone(programme);},
      client:{from:table=>({upsert:async row=>{window.goalCalls.push([table,structuredClone(row)]);const list=tables[table];const i=list.findIndex(x=>x.id===row.id);if(i>=0)list[i]=row;else list.push(row);return {error:null};}})}};
     // The goals section of the club centre page, opened on the wizard (the console's «إنشاء هدف» entry).
-    createClubCentre({backend,data:()=>({products:[{id:'product-1',name:'سيروم الورد',active:true}],teams:[{id:'team-1',name:'فريق دمشق',active:true}],captains:[]}),section:'goal-wizard'}).mount(host);
+    const {createMessages}=await import('/console-feedback.js');
+    createClubCentre({backend,notify:createMessages().notify,data:()=>({products:[{id:'product-1',name:'سيروم الورد',active:true}],teams:[{id:'team-1',name:'فريق دمشق',active:true}],captains:[]}),section:'goal-wizard'}).mount(host);
    });
    return {page,errors,sheet:page.locator('#club')};
   };
@@ -60,6 +61,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.evaluate(()=>{document.querySelector('.goal-stepper-wrap').dataset.probe='kept';});
   await next();
   assert.match(await current(),/الأساس/,'an empty name keeps the first step');
+  const said=label=>sheet.getByLabel(label,{exact:true}).evaluate(el=>[el.getAttribute('aria-invalid'),(el.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent||'').join(' ').trim()]);
+  assert.deepEqual(await said('اسم الهدف كما تراه المشاركة'),['true','هذا الحقل مطلوب.'],'what is wrong is said under the field, in Arabic');
   await sheet.getByLabel('اسم الهدف كما تراه المشاركة',{exact:true}).fill('تحدي سيروم الورد');
   await sheet.getByLabel('معيار الهدف',{exact:true}).selectOption('units');
   await sheet.getByLabel('منتج محدد (اختياري)',{exact:true}).selectOption('product-1');
@@ -73,7 +76,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await sheet.getByLabel('البداية بتوقيت دمشق',{exact:true}).fill('2026-12-05T09:00');
   await sheet.getByLabel('النهاية بتوقيت دمشق',{exact:true}).fill('2026-12-04T09:00');
   await next();
-  await sheet.getByText('اجعلي النهاية بعد البداية.',{exact:true}).waitFor();
+  await sheet.getByText('يلزم جعل النهاية بعد البداية.',{exact:true}).waitFor();
+  assert.equal((await said('النهاية بتوقيت دمشق'))[0],'true');
   await sheet.getByRole('button',{name:'أسبوعان',exact:true}).click();
   assert.equal(await sheet.getByLabel('النهاية بتوقيت دمشق',{exact:true}).inputValue(),'2026-12-19T09:00');
   await shot(page,'2-target');
@@ -159,7 +163,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.equal(await sheet.locator('.goal-step.done').count(),5);
   await shot(page,'6-published');
   await sheet.getByRole('button',{name:'العودة إلى الأهداف',exact:true}).click();
-  await page.locator('.club-toast').getByText('تم حفظ الهدف.',{exact:true}).waitFor();
+  await page.locator('#toast .nc-message').getByText('تم حفظ الهدف.',{exact:true}).waitFor();
   await sheet.getByText('NC-7A2F-19C4 · ليلى',{exact:true}).waitFor();
   await sheet.getByText('NC-0B3D-88E1 · رنا · مشرفة فريق',{exact:true}).waitFor();
   await sheet.getByText('الفائزات 1 من 1',{exact:true}).waitFor();

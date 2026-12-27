@@ -37,6 +37,33 @@ html[data-nc-style=dark] .team-work{--team-over:#d6b7ff}
 .team-work details[open] summary{font-weight:600}
 .team-work .team-label{display:none}
 .team-work .pager{flex-wrap:wrap;gap:8px}
+/* A desk: the lists and the capacity filters share the first row of the card, the search and the filters the next, and a
+   team takes one short line. The manager and the deputy open under the supervisor, in the same row. */
+@container teams (min-width:711px){
+ html[data-nc-style] #main .team-work .team-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;padding:8px 16px;background:var(--surface);border:1px solid var(--nc-border);border-radius:var(--nc-radius);margin-block-end:16px}
+ html[data-nc-style] #main .team-work .team-head:has(+.panel){border-end-start-radius:0;border-end-end-radius:0;margin-block-end:0}
+ html[data-nc-style] #main .team-work .team-head+.panel{border-block-start:0;border-start-start-radius:0;border-start-end-radius:0;margin-block-start:0}
+ html[data-nc-style] #main .team-work :is(.team-tabs,.team-bands){display:flex;flex-wrap:wrap;gap:6px;margin:0}
+ html[data-nc-style] #main .team-work .team-head .team-chip{flex-direction:row;flex-wrap:nowrap;min-block-size:38px;padding:4px 13px;border-radius:999px;white-space:nowrap}
+ html[data-nc-style] #main .team-work .team-bands b{font-size:1.1em}
+ html[data-nc-style] #main .team-work .panel:has([data-teams-search])>.panel-head{position:absolute;inline-size:1px;block-size:1px;min-block-size:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+ html[data-nc-style] #main .team-work .toolbar{padding:8px 16px}
+ html[data-nc-style] #main .team-work .teams-table th{padding-block:8px}
+ html[data-nc-style] #main .team-work .teams-table td{--rec-row:4px;height:50px}
+ html[data-nc-style] #main .team-work .teams-table .record-link{display:inline-flex;justify-content:center;inline-size:auto;min-block-size:32px;padding-block:0}
+ html[data-nc-style] #main .team-work .teams-table .button:not(.record-link){min-block-size:34px;padding-block:4px}
+ html[data-nc-style] #main .team-work .teams-table .team-capacity{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-inline-size:0}
+ html[data-nc-style] #main .team-work .teams-table .team-capacity-bar{flex:0 1 64px;order:1}
+ html[data-nc-style] #main .team-work .teams-table summary{padding-block:4px}
+ html[data-nc-style] #main .team-work .teams-table details[open]{flex-basis:100%}
+}
+@container teams (min-width:711px) and (max-width:900px){
+ html[data-nc-style] #main .team-work .teams-table :is(th,td){padding-inline:8px}
+ html[data-nc-style] #main .team-work .teams-table th:nth-child(4){width:11%}
+ html[data-nc-style] #main .team-work .teams-table .team-actions .button{padding-inline:6px;white-space:nowrap}
+ html[data-nc-style] #main .team-work .toolbar .page-search{flex-basis:150px}
+ html[data-nc-style] #main .team-work .toolbar .filter-control{flex-basis:110px}
+}
 @container teams (max-width:870px){
  .team-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
  .team-bands .team-chip{padding:8px;justify-content:center;flex-direction:column}

@@ -1,6 +1,6 @@
 import { readPrize, prizeProblem } from "./console-prize-config.js";
 import { latinDigits } from "./console-catalogue.js";
-import { number as N } from "./console-model.js";
+import { number as N,money,counted,span,matches } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { MONTHLY_METRICS, monthlyDetails, monthlyForm, monthlyList, monthlyTicket, rewardPreview } from "./console-monthly-activity-views.js";
 
@@ -52,25 +52,25 @@ function preparePath(row, key, i, options) {
   const { metric } = row, type = MONTHLY_METRICS[metric], isValue = metric === "value";
   const max = isValue ? LIMITS.value : LIMITS.target;
   const step = { title: textOf(row.title), description: textOf(row.description), metric, target: amount(row.target, max, isValue) };
-  if (!step.title) return fail(`step_title-${key}`, "اكتبي عنوان المهمة.");
-  if (!type) return fail(`metric-${key}`, "اختاري طريقة احتساب المهمة.");
-  if (!step.target) return fail(`target-${key}`, isValue ? `أدخلي مبلغاً موجباً حتى ${N(max)} ل.س، بمنزلتين عشريتين كحد أقصى.` : `أدخلي عدداً صحيحاً من ١ إلى ${N(max)}.`);
+  if (!step.title) return fail(`step_title-${key}`, "يلزم كتابة عنوان المهمة.");
+  if (!type) return fail(`metric-${key}`, "يلزم اختيار طريقة احتساب المهمة.");
+  if (!step.target) return fail(`target-${key}`, isValue ? `يلزم إدخال مبلغ موجب حتى ${money(max)}، بمنزلتين عشريتين كحد أقصى.` : `يلزم إدخال عدد صحيح من 1 إلى ${N(max)}.`);
   if (type.product) {
-    if (!options.products.some(([id]) => id === row.product_id)) return fail(`product_id-${key}`, "اختاري منتجاً من الكتالوج.");
+    if (!options.products.some(([id]) => id === row.product_id)) return fail(`product_id-${key}`, "يلزم اختيار منتج من القائمة.");
     step.product_id = row.product_id;
   }
   if (type.province) {
-    if (!options.provinces.some(([id]) => id === row.province_id)) return fail(`province_id-${key}`, "اختاري محافظة من القائمة.");
+    if (!options.provinces.some(([id]) => id === row.province_id)) return fail(`province_id-${key}`, "يلزم اختيار محافظة من القائمة.");
     step.province_id = row.province_id;
   }
   if (type.offers) {
     const selected = [...new Set(row.offer_ids)].sort();
     if (selected.length < 2 || selected.length > LIMITS.offers)
-      return fail("", `اختاري من عرضين إلى ${N(LIMITS.offers)} عرضاً في المهمة ${N(i + 1)}.`);
+      return fail("", `الاختيار من عرضين إلى ${counted(LIMITS.offers, "عرض", "", { after: true })} في المهمة ${N(i + 1)}.`);
     if (options.offerState !== "ready")
-      return fail("", options.offerState === "error" ? "أعيدي تحميل العروض قبل معاينة المهمة." : "انتظري اكتمال تحميل العروض قبل معاينة المهمة.");
+      return fail("", options.offerState === "error" ? "يمكن إعادة تحميل العروض قبل معاينة المهمة." : "يلزم انتظار اكتمال تحميل العروض قبل معاينة المهمة.");
     if (selected.some((id) => !options.offers.some((o) => o.id === id)))
-      return fail("", `راجعي العروض المتاحة للمهمة ${N(i + 1)}.`);
+      return fail("", `يلزم مراجعة العروض المتاحة للمهمة ${N(i + 1)}.`);
     step.offer_ids = selected;
   }
   return { step };
@@ -87,20 +87,20 @@ function prepare(draft, options) {
   };
   const invalidPrize=prizeProblem({kind:config.reward_kind,value:config.reward_value,terms:config.reward_terms});
   if(invalidPrize)return fail(...invalidPrize);
-  if (!config.title) return fail("title", "اكتبي عنوان النشاط.");
+  if (!config.title) return fail("title", "يلزم كتابة عنوان النشاط.");
   for (const field of DATES) {
-    try { config[field] = damascusTime(draft[field]); } catch { return fail(field, "اختاري تاريخاً ووقتاً صالحين بتوقيت دمشق."); }
-    if (!config[field]) return fail(field, "اختاري تاريخاً ووقتاً.");
+    try { config[field] = damascusTime(draft[field]); } catch { return fail(field, "يلزم اختيار تاريخ ووقت صالحين بتوقيت دمشق."); }
+    if (!config[field]) return fail(field, "يلزم اختيار تاريخ ووقت.");
   }
   const start = Date.parse(config.starts_at), end = Date.parse(config.ends_at), claim = Date.parse(config.claim_until);
-  if (end <= start || end - start > 62 * DAY) return fail("ends_at", "اختاري نهاية بعد البداية ضمن ٦٢ يوماً.");
-  if (end <= Date.now()) return fail("ends_at", "اختاري موعد نهاية في المستقبل.");
-  if (claim < end || claim - end > 90 * DAY) return fail("claim_until", "اختاري موعداً من نهاية النشاط وحتى ٩٠ يوماً بعدها.");
-  if (!config.capacity) return fail("capacity", `أدخلي عدداً صحيحاً من ١ إلى ${N(LIMITS.capacity)}.`);
-  if (!config.reward_label) return fail("reward_label", "اكتبي اسم جائزة الإكمال.");
+  if (end <= start || end - start > 62 * DAY) return fail("ends_at", "يلزم اختيار نهاية بعد البداية ضمن 62 يومًا.");
+  if (end <= Date.now()) return fail("ends_at", "يلزم اختيار موعد نهاية في المستقبل.");
+  if (claim < end || claim - end > 90 * DAY) return fail("claim_until", "يلزم اختيار موعد من نهاية النشاط وحتى 90 يومًا بعدها.");
+  if (!config.capacity) return fail("capacity", `يلزم إدخال عدد صحيح من 1 إلى ${N(LIMITS.capacity)}.`);
+  if (!config.reward_label) return fail("reward_label", "يلزم كتابة اسم جائزة الإكمال.");
   if (config.reward_kind!=="points") { config.reward_points=1;config.reward_days=30; }
-  if (!config.reward_points) return fail("reward_points", `أدخلي عدداً صحيحاً من ١ إلى ${N(LIMITS.points)} نقطة.`);
-  if (!config.reward_days) return fail("reward_days", `أدخلي صلاحية من يوم إلى ${N(LIMITS.rewardDays)} يوماً.`);
+  if (!config.reward_points) return fail("reward_points", `يلزم إدخال عدد صحيح من 1 إلى ${counted(LIMITS.points, "نقطة", "", { after: true })}.`);
+  if (!config.reward_days) return fail("reward_days", `يلزم إدخال صلاحية من يوم إلى ${span(LIMITS.rewardDays, "يوم")}.`);
 
   for (const [i, row] of draft.steps.entries()) {
     const primary = preparePath(row, i, i, options);
@@ -112,7 +112,7 @@ function prepare(draft, options) {
       if (!alternate.step) return alternate;
       if (STEP_FIELDS.every((key) => step[key] === alternate.step[key]) &&
           JSON.stringify(step.offer_ids) === JSON.stringify(alternate.step.offer_ids))
-        return fail(`metric-alt-${i}`, "اختاري شرطاً مختلفاً للمسار الثاني. تغيير العنوان وحده لا يغيّر طريقة الاحتساب.", i);
+        return fail(`metric-alt-${i}`, "يلزم اختيار شرط مختلف للمسار الثاني. تغيير العنوان وحده لا يغيّر طريقة الاحتساب.", i);
       step.alternative = alternate.step;
     }
     config.steps.push(step);
@@ -179,9 +179,9 @@ export function createMonthlyActivity({
     if (publish ? row.state !== "draft" : row.state !== "active") return;
     const answer = await ask({
       title: `${publish ? "نشر" : "إيقاف"} «${row.title}»؟`,
-      text: publish ? "يظهر النشاط في Plus عند حلول موعده. بعد النشر يصبح ترتيب المهمات والجائزة ثابتاً."
+      text: publish ? "يظهر النشاط في Plus عند حلول موعده. بعد النشر يصبح ترتيب المهمات والجائزة ثابتًا."
         : "يتوقف الالتحاق الجديد وتنفيذ المهمات. تبقى الجائزة متاحة لمن أتمّت النشاط ضمن مهلة الاستلام.",
-      confirm: publish ? "تأكيد النشر" : "تأكيد الإيقاف", cancel: "رجوع", tone: publish ? "green" : "danger",
+      confirm: publish ? "تأكيد النشر" : "تأكيد الإيقاف", tone: publish ? "green" : "danger",
     });
     if (!answer || !editable()) return;
     busy(true, button);
@@ -197,7 +197,7 @@ export function createMonthlyActivity({
       } else focusList(row.id);
       toast(publish ? "نُشر النشاط الشهري." : "أُوقف النشاط الشهري.");
     } catch (error) {
-      toast(errorMessage(error, "تعذّر تحديث حالة النشاط. أعيدي المحاولة."), "error");
+      toast(errorMessage(error, "تعذّر تحديث حالة النشاط. يمكن إعادة المحاولة."), "error");
     } finally { busy(false, button); }
   }
 
@@ -237,7 +237,7 @@ export function createMonthlyActivity({
       document.getElementById("club-drawer-title")?.focus({ preventScroll: true });
       toast("حُفظ النشاط كمسودة.");
     } catch (error) {
-      formError(form, errorMessage(error, "تعذّر حفظ المسودة. أعيدي المحاولة."));
+      formError(form, errorMessage(error, "تعذّر حفظ المسودة. يمكن إعادة المحاولة."));
       form.querySelector("[data-form-error]")?.focus();
     } finally { busy(false, button); }
   }
@@ -265,9 +265,8 @@ export function createMonthlyActivity({
     const index = target.dataset.monthlyOfferSearch;
     if (index !== undefined) {
       const field = target.closest("[data-monthly-offers]");
-      const q = target.value.trim().toLocaleLowerCase("ar");
       const items = [...field.querySelectorAll(".monthly-picker-list li")];
-      for (const item of items) item.hidden = !item.textContent.toLocaleLowerCase("ar").includes(q);
+      for (const item of items) item.hidden = !matches(target.value, item.textContent);
       field.querySelector("[data-monthly-offer-empty]").hidden = items.some((item) => !item.hidden);
       return;
     }
@@ -283,7 +282,7 @@ export function createMonthlyActivity({
     if (target.name.startsWith("offer_ids-")) {
       const field = target.closest("[data-monthly-offers]");
       const count = field.querySelectorAll('input[type="checkbox"]:checked').length;
-      field.querySelector("[data-monthly-offer-count]").textContent = `${N(count)} محدّد`;
+      field.querySelector("[data-monthly-offer-count]").textContent = counted(count, "عرض", "محدد");
       if (count >= 2 && count <= LIMITS.offers) field.querySelector("[data-monthly-offer-error]").hidden = true;
     }
   }
@@ -333,10 +332,10 @@ export function createMonthlyActivity({
     if ((name === "remove" || name === "remove-route") && step?.alternative) {
       const confirm = await ask(name === "remove-route" ? {
         title: "إزالة المسار الثاني؟", text: "ستبقى المهمة بمسارها الأول فقط، ولن يتغيّر ترتيبها أو جائزتها.",
-        confirm: "إزالة المسار", cancel: "إبقاء المسارين", tone: "danger",
+        confirm: "إزالة المسار", tone: "danger",
       } : {
-        title: "إزالة المهمة بمساريها؟", text: "سيُحذف المساران معاً من هذه المسودة.",
-        confirm: "إزالة المهمة", cancel: "إبقاء المهمة", tone: "danger",
+        title: "إزالة المهمة بمساريها؟", text: "سيُحذف المساران معًا من هذه المسودة.",
+        confirm: "إزالة المهمة", tone: "danger",
       });
       if (!confirm || !editable() || mode !== "edit" || draft.steps[index] !== step) return;
     }

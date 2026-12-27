@@ -6,7 +6,7 @@ export function excelLibrary(){
   const script=document.createElement('script');
   script.src=new URL('./vendor/exceljs.min.js',import.meta.url).href;
   script.onload=()=>resolve(window.ExcelJS);
-  script.onerror=()=>{libraryPromise=null;reject(Error('تعذر تحميل أداة Excel. أعد المحاولة.'));};
+  script.onerror=()=>{libraryPromise=null;reject(Error('تعذّر تحميل أداة Excel. يمكن إعادة المحاولة.'));};
   document.head.append(script);
  });
  return libraryPromise;
@@ -34,18 +34,18 @@ export async function readInventoryCells(Excel,buffer){
  return {headers:head,rows};
 }
 export function inventoryChangesFromCells(cells,warehouseId,rows){
- if(!cells.headers||headers.some((name,i)=>cells.headers[i]!==name))throw Error('استخدم ملف الجرد المصدّر من هذه اللوحة وعدّل عمود «الكمية بعد الجرد».');
+ if(!cells.headers||headers.some((name,i)=>cells.headers[i]!==name))throw Error('يلزم استخدام ملف الجرد المصدّر من هذه اللوحة وتعديل عمود «الكمية بعد الجرد».');
  const known=new Map(rows.map(r=>[r.product_id,r])),seen=new Set(),changes=[];
  const validQty=n=>Number.isInteger(n)&&n>=0&&n<=2147483647;
  for(const [index,warehouse,id,expected,qty] of cells.rows){
   const fail=message=>{throw Error('السطر '+index+' · '+message);};
-  if(warehouse!==warehouseId)fail('الملف يخص مستودعاً آخر.');
+  if(warehouse!==warehouseId)fail('الملف يخص مستودعًا آخر.');
   const product=known.get(id);
   if(!product||seen.has(id))fail('معرّف المنتج مكرر أو غير معروف.');
   seen.add(id);
-  if(!validQty(expected)||!validQty(qty))fail('أدخل الكمية كعدد صحيح موجب أو صفر.');
+  if(!validQty(expected)||!validQty(qty))fail('يلزم إدخال الكمية كعدد صحيح موجب أو صفر.');
   if(expected===qty)continue;
-  if(expected!==product.qty)fail('تغيّر مخزون '+product.name+' منذ التصدير. صدّر ملفاً جديداً.');
+  if(expected!==product.qty)fail('تغيّر مخزون '+product.name+' منذ التصدير. يلزم تصدير ملف جديد.');
   if(qty<product.reserved)fail('الكمية أقل من المحجوز للمنتج '+product.name+'.');
   changes.push({product_id:id,expected,qty,name:product.name});
  }

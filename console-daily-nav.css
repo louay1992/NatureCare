@@ -94,3 +94,29 @@ html[data-nc-style] .sidebar .nc-faves :is([aria-pressed='true'], [aria-current=
 html[data-nc-style] .nc-faves .wk-switch [hidden] { display: none }
 html[data-nc-style] #sidebar nav:has(.wk-end) { scroll-padding-block-end: 68px }
 html[data-nc-style] #wk-editor :focus-visible { scroll-margin-block: 8px }
+
+/* The sections that share an entry of the menu, as tabs above the page. Colour and a line mark the one on screen, never
+   its weight, so that no tab moves when another is chosen. */
+.section-tabs {
+  position:relative; display:flex; gap:4px; margin-block-end:20px;
+  overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none;
+  box-shadow:inset 0 -1px var(--nc-border);
+}
+.section-tabs[hidden] { display:none }
+#main:has(>.section-tabs:not([hidden])) { padding-block-start:8px }
+.section-tab {
+  flex:none; display:flex; align-items:center; min-height:46px; padding-inline:14px;
+  color:var(--nc-muted); font-size:var(--body-size); font-weight:600; white-space:nowrap; text-decoration:none;
+  border-block-end:3px solid transparent; transition:color .18s,background .12s;
+}
+.section-tab:hover { color:var(--nc-text) }
+.section-tab:active { background:var(--nc-tint) }
+.section-tab[aria-current] { color:var(--nc-accent); border-block-end-color:var(--nc-accent) }
+.section-tab:focus-visible { outline:2px solid var(--nc-accent); outline-offset:-4px; border-radius:10px }
+@media (max-width:760px) {
+  /* To both edges of the screen, so that a tab that is cut off says there is more. */
+  .section-tabs { gap:0; margin:0 -16px 14px; padding-inline:6px }
+  .section-tab { padding-inline:11px }
+}
+@media (prefers-reduced-motion:reduce) { .section-tab { transition:none } }
+@media print { .section-tabs { display:none } }

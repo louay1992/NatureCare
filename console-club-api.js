@@ -1,12 +1,13 @@
 // Every server call the club centre makes, in one place, so RPC names and parameters can be adjusted at integration
 // without touching the screens. Writes carry an operation id (crypto.randomUUID()) that the caller keeps across retries,
 // so a retried issue, adjustment or voucher action is applied once.
+import { arabicFailure, rawText } from "./console-errors.js";
 const list = (value) => (Array.isArray(value) ? value : []);
 const count = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
 // PostgREST answers this way when a function is not deployed yet; the centre then explains instead of failing silently.
 export const missingFunction = (error) =>
-  /could not find the function|schema cache|does not exist|PGRST202|404/i.test(String(error?.message ?? error ?? ""));
+  /could not find the function|schema cache|does not exist|PGRST202|404/i.test(rawText(error));
 
 export function clubApi(backend) {
   const rpc = (name, args) => backend.rpc(name, args);
@@ -21,7 +22,7 @@ export function clubApi(backend) {
     read: (table) => backend.read(table),
     async upsert(table, row) {
       const response = await backend.client.from(table).upsert(row, { onConflict: "id" });
-      if (response?.error) throw Error(response.error.message || "تعذّر حفظ السجل.");
+      if (response?.error) throw arabicFailure(response.error, "تعذّر حفظ السجل. يمكن إعادة المحاولة.");
       return row;
     },
     decideVoucher: (id,accept,note) => rpc("admin_marketer_reward_decision", {p_claim:id,p_accept:accept,p_note:note}),
@@ -64,7 +65,7 @@ export function clubApi(backend) {
     async plusDraw(action = "view", campaign = null, data = {}) {
       const result = await rpc("admin_plus_draw", { p_action: action, p_campaign: campaign, p_data: data });
       if (!result || !Array.isArray(result.rounds) || !Array.isArray(result.result) ||
-          (result.id && !Array.isArray(result.cfg?.prizes))) throw Error("تعذّرت قراءة حالة القرعة. حدّثي البيانات.");
+          (result.id && !Array.isArray(result.cfg?.prizes))) throw Error("تعذّرت قراءة حالة القرعة. يلزم تحديث البيانات.");
       return result;
     },
     async rewardWheels() { return list(await rpc("admin_reward_wheels")); },
@@ -90,8 +91,8 @@ export function clubApi(backend) {
       const contract = choices ? 2 : prizes ? 1 : null;
       try { return await rpc("admin_monthly_activity_save", { p_config: config, ...(contract ? { p_prize_contract: contract } : {}) }); }
       catch (error) {
-        if (choices && (missingFunction(error) || /عقد جائزة النشاط غير مدعوم/.test(error?.message))) throw Error("حدّثي خادم النشاط قبل حفظ المسارين. لم تُحفظ المسودة.");
-        if (prizes && missingFunction(error)) throw Error("حدّثي خادم الجوائز قبل حفظ هذا النوع من الجائزة. لم تُحفظ المسودة.");
+        if (choices && (missingFunction(error) || /عقد جائزة النشاط غير مدعوم/.test(error?.message))) throw Error("يلزم تحديث خادم النشاط قبل حفظ المسارين. لم تُحفظ المسودة.");
+        if (prizes && missingFunction(error)) throw Error("يلزم تحديث خادم الجوائز قبل حفظ هذا النوع من الجائزة. لم تُحفظ المسودة.");
         throw error;
       }
     },

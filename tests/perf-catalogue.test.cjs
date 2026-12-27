@@ -1,7 +1,9 @@
 const fs=require('node:fs'),vm=require("node:vm"),assert=require('node:assert/strict'),test=require('node:test');
 const get=(p,a=1,b=1e7)=>fs.readFileSync(p,'utf8').split('\n').slice(a-1,b).join('\n');
 const section=(a,b)=>{const s=get('console-app.js');return s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)))};
-const noop=()=>{}, empty=async()=>[], nm=['render','loadPendingCaptainInvoices','loadOffers','loadAvailability','paintCatalogue','repaintCaptainAccount','checkUsers','loadTeams','loadTeamOptions','loadAudit','loadUsers','loadOrders','loadOrderLeaders','loadPickups','loadPaymentStats','inventoryRoute'];
+const noop=()=>{}, empty=async()=>[], nm=['render','loadPendingCaptainInvoices','loadOffers','loadAvailability','paintCatalogue','repaintCaptainAccount','checkUsers','loadTeams','loadTeamOptions','loadAudit','loadUsers','loadOrders','loadOrderLeaders','loadPickups','loadPaymentStats','inventoryRoute',
+ // The refresh ends by reading an open order whose details did not come; no order is open here (without it: arabicError is not defined).
+ 'rereadOrder'];
 const fakes=Object.fromEntries(nm.map(k=>[k,noop]));
 async function dashboard(tab) {
 let counts={};const request=async (k,r=[])=>{counts[k]=(counts[k]||0)+1;await new Promise(r=>setTimeout(r,5));return r};

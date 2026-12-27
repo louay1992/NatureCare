@@ -1,8 +1,10 @@
 // Goal creation wizard: basics, target and period, audience, reward with an optional voucher, then a review that shows
 // the server's simulation over recent history before the goal is saved as a draft or published.
 // One step is rendered at a time from the wizard state, so every value survives moving back and forth.
-import { escapeHTML as E, money, number } from "./console-model.js";
+import { escapeHTML as E, money, number, counted, span } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
+import { arabicError, arabicFailure } from "./console-errors.js";
+import { checkForm, showFieldErrors, tellForm } from "./console-feedback.js";
 
 export const GOAL_STEPS = [
   ["basics", "الأساس"],
@@ -14,7 +16,7 @@ export const GOAL_STEPS = [
 export const METRICS = {
   units: ["قطع مسلّمة", "عدد القطع المطلوبة"],
   orders: ["طلبات مسلّمة", "عدد الطلبات المطلوبة"],
-  repeat: ["عودة عميل", "عدد الطلبات من عملاء عائدين"],
+  repeat: ["عودة زبون", "عدد الطلبات من عملاء عائدين"],
   variety: ["تنوع المنتجات", "عدد المنتجات المختلفة"],
   improvement: ["طلبات إضافية مقابل الفترة السابقة", "عدد الطلبات الإضافية"],
   team_orders: ["طلبات الفريق", "عدد طلبات الفريق"],
@@ -158,18 +160,18 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
       <div class="goal-ticket wide" aria-live="polite"><span class="goal-ticket-mark" aria-hidden="true">${s.voucher_kind === "percent" ? "%" : '<svg class="icon"><use href="/console-assets/icons.svg#wallet"></use></svg>'}</span><div><strong>${E(ticketTitle())}</strong>
         <small>${E(ticketNote())}</small></div></div>` : ""}
       ${select("reward_id", "جائزة عينية من المتجر (اختياري)", [["", "دون جائزة عينية"], ...rewards.filter((r) => r.kind !== "cash").map((r) => [r.id, r.name])], s.reward_id)}
-      ${input("reward", "الجائزة وشروطها كما تراها المشاركة", s.reward, `maxlength="240" ${s.voucher_kind ? "" : "required"}`, s.voucher_kind ? "إن تُرك فارغاً يُكتب وصف القسيمة." : "")}</div>`;
+      ${input("reward", "الجائزة وشروطها كما تراها المشاركة", s.reward, `maxlength="240" ${s.voucher_kind ? "" : "required"}`, s.voucher_kind ? "إن تُرك فارغًا يُكتب وصف القسيمة." : "")}</div>`;
     }
     return review();
   }
   function ticketTitle() { return voucherLabel(goalPreview()) || "قسيمة الهدف"; }
-  function ticketNote() { return `تُصدر تلقائياً للفائزة، وتُستخدم مرة واحدة خلال ${number(Number(s.voucher_days) || 0)} يوماً من إصدارها.`; }
+  function ticketNote() { return `تُصدر تلقائيًا للفائزة، وتُستخدم مرة واحدة خلال ${span(Number(s.voucher_days) || 0, "يوم")} من إصدارها.`; }
   function goalPreview() {
     return { voucher_kind: s.voucher_kind, voucher_value: Number(s.voucher_value) || 0, voucher_cap: Number(s.voucher_cap) || 0 };
   }
   function review() {
     let row;
-    try { row = goalRow(s); } catch (error) { return `<p role="alert">${E(error.message)}</p>`; }
+    try { row = goalRow(s); } catch (error) { return `<p role="alert">${E(arabicError(error))}</p>`; }
     const team = teams.find((t) => t.id === row.team_id)?.name ?? "كل الفرق";
     const product = products.find((p) => p.id === row.product_id)?.name;
     const collection = collections.find((c) => c.id === row.collection_id)?.name;
@@ -183,7 +185,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
       ${section(0, "الأساس", [["الاسم", row.title], ["المعيار", METRICS[row.metric]?.[0]], product && ["المنتج", product], collection && ["المجموعة", collection]])}
       ${section(1, "الرقم والفترة", [["المطلوب", number(row.target)], ["من", damascusInput(row.starts_at).replace("T", " ")], ["إلى", damascusInput(row.ends_at).replace("T", " ")]])}
       ${section(2, "الجمهور", [["الفريق", team], ["المشاركات", "المسوّقات والمشرفات"], ["مبيعات المشرفة", "الشخصية فقط ضمن فريقها الأساسي"], row.max_winners && ["الحد المشترك للفائزات", number(row.max_winners)], row.metric === "team_orders" && ["حد المشاركة", number(row.minimum_contribution)]])}
-      ${section(3, "الجائزة", [["القسيمة", voucherLabel(row) || "دون قسيمة"], row.voucher_kind && ["الصلاحية", number(row.voucher_days) + " يوماً من الإصدار"], prize && ["جائزة عينية", prize], ["ما تراه المشاركة", row.reward]])}
+      ${section(3, "الجائزة", [["القسيمة", voucherLabel(row) || "دون قسيمة"], row.voucher_kind && ["الصلاحية", counted(row.voucher_days, "يوم") + " من الإصدار"], prize && ["جائزة عينية", prize], ["ما تراه المشاركة", row.reward]])}
       </div></div>`;
   }
   function simulationSection() {
@@ -197,7 +199,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
       <button type="button" class="button secondary" data-goal-simulate>إعادة المحاولة</button></div>`;
     const d = simulation.data, max = Math.max(1, ...d.distribution.map((b) => b.count));
     const voucherNote = s.voucher_kind === "percent" ? `<small>الحد الأعلى ${E(money(d.voucher_max))} إن استُخدمت كل القسائم بحدها.</small>` : "";
-    return `<p class="goal-sim-caption">لو أُطلق هذا الهدف خلال آخر ${E(number(d.window.days))} يوماً من الطلبات المسلّمة:</p>
+    return `<p class="goal-sim-caption">لو أُطلق هذا الهدف خلال آخر ${span(d.window.days, "يوم")} من الطلبات المسلّمة:</p>
       <div class="goal-sim-tiles">
         <div><small>الفائزات المتوقّعات</small><strong>${E(number(d.winners))} <span>من ${E(number(d.audience))}</span></strong>${d.capped ? `<small>بلغته ${E(number(d.reached))}، ويحدّه عدد الفائزات</small>` : ""}</div>
         <div><small>التكلفة المتوقعة للجوائز</small><strong>${E(money(d.total_cost))}</strong>${voucherNote}</div>
@@ -209,13 +211,13 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
           <span>${E(BUCKETS[b.key] ?? b.key)}</span><span class="goal-sim-bar" aria-hidden="true"><i></i></span><b>${E(number(b.count))}</b></div>`).join("")}</div>
       ${d.leaders.length ? `<details class="goal-sim-leaders"><summary>الأقرب إلى الهدف</summary><ol>${d.leaders.map((l) =>
         `<li><span>${E(participantName(l))}</span><b>${E(number(l.progress))}</b></li>`).join("")}</ol></details>` : ""}
-      <p class="goal-sim-note">المحاكاة من السجل الفعلي وليست وعداً بالنتيجة. ${d.audience ? "" : "لا توجد مشاركات مؤهّلات ضمن هذا النطاق."}</p>`;
+      <p class="goal-sim-note">المحاكاة من السجل الفعلي وليست وعدًا بالنتيجة. ${d.audience ? "" : "لا توجد مشاركات مؤهّلات ضمن هذا النطاق."}</p>`;
   }
   function footer() {
     if (saved) return "";
     const last = step === GOAL_STEPS.length - 1;
     return `<div class="goal-wizard-footer">
-      <button type="button" class="button secondary" data-goal-nav="${step ? "back" : "cancel"}">${step ? "السابق" : "إلغاء"}</button>
+      <button type="button" class="button secondary" data-goal-nav="${step ? "back" : "cancel"}">${step ? "السابق" : "رجوع"}</button>
       <span class="goal-wizard-count">الخطوة ${step + 1} من ${GOAL_STEPS.length}</span>
       ${last ? `<div class="button-row"><button type="submit" class="button secondary" value="draft"${saving ? " disabled" : ""}>حفظ كمسودة</button>
         <button type="submit" class="button primary" value="publish"${saving || simulation.state !== "ready" ? " disabled" : ""}>${saving ? "جارٍ الحفظ…" : editing && s.active ? "حفظ ونشر" : "نشر الهدف"}</button></div>`
@@ -266,7 +268,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
   }
   function fail(form, message) {
     const alert = form.querySelector("[data-goal-error]");
-    alert.hidden = false; alert.textContent = message;
+    alert.hidden = false; tellForm(alert, message);
   }
   async function simulate(force = false) {
     let row;
@@ -281,17 +283,17 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
       simulation = { key, state: "ready", data, error: "" };
     } catch (error) {
       if (simulation.key !== key) return;
-      simulation = { key, state: "error", data: null, error: error.message || "تعذّر حساب المحاكاة." };
+      simulation = { key, state: "error", data: null, error: arabicError(error, "تعذّر حساب المحاكاة.") };
     }
     if (GOAL_STEPS[step][0] === "review") paintReview();
   }
   async function submit(form, action) {
     read(form);
     if (action === "next") {
-      if (!form.reportValidity()) return;
+      if (!checkForm(form)) return;
       if (GOAL_STEPS[step][0] === "target") {
         try {
-          if (Date.parse(damascusTime(s.ends_local)) <= Date.parse(damascusTime(s.starts_local))) return fail(form, "اجعلي النهاية بعد البداية.");
+          if (Date.parse(damascusTime(s.ends_local)) <= Date.parse(damascusTime(s.starts_local))) return void showFieldErrors(form, [[form.elements.ends_local, "يلزم جعل النهاية بعد البداية."]]);
         } catch (error) { return fail(form, error.message); }
       }
       go(step + 1);
@@ -304,13 +306,13 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
     saving = true; setBusy?.(true); paintReview();
     try {
       const response = await backend.client.from("marketer_sales_goals").upsert(row, { onConflict: "id" });
-      if (response.error) throw Error(response.error.message || "تعذّر حفظ الهدف.");
+      if (response.error) throw arabicFailure(response.error, "تعذّر حفظ الهدف. يمكن إعادة المحاولة.");
       s.active = row.active; saved = action; setDirty?.(false);
       onSaved?.(row);
     } catch (error) {
       saving = false; paintReview();
       const current = host.querySelector("form");
-      if (current) fail(current, error.message || "تعذّر حفظ الهدف.");
+      if (current) fail(current, arabicError(error, "تعذّر حفظ الهدف."));
       return;
     } finally { setBusy?.(false); }
     saving = false; render();

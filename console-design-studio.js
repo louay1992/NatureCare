@@ -1,4 +1,6 @@
-import { escapeHTML as E } from "./console-model.js";
+import { arabicError } from "./console-errors.js";
+import { working } from "./console-feedback.js";
+import { escapeHTML as E,counted } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import {
   backgrounds,
@@ -42,7 +44,7 @@ const button = (act, txt, kind = "secondary") => `<button type="button" class="b
 
 // A persistent subtree preserves the editor, search and file inputs when
 // unrelated Plus counters finish loading. Only saved revisions can go live.
-export function designStudio({ backend, data, api, verifyOwner }) {
+export function designStudio({ backend, data, api, verifyOwner, ask = async () => null }) {
   const host = document.createElement("section");
   host.className = "ds";
   let model,
@@ -74,7 +76,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
     asset = { photo: s.photo || "", background: s.background || "" };
     dirty = false;
     search++;
-    host.innerHTML = `<div class="ds-bar"><div><h2>مصنع التصاميم</h2><p>حدّد الجمهور لكل إصدار. يبقى الحفظ مسوّدة حتى يعتمدها المالك.</p></div>
+    host.innerHTML = `<div class="ds-bar"><div><h2>مصنع التصاميم</h2><p>يلزم تحديد الجمهور لكل إصدار. يبقى الحفظ مسوّدة حتى يعتمدها المالك.</p></div>
    ${button("reload", "تحديث")}${model.edit ? button("new", "قالب جديد", "primary") : ""}</div>
    <div role="status" aria-live="polite"></div>
    <div class="ds-grid"><aside>
@@ -85,7 +87,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
           (row, i) => `<button type="button" data-design="open" data-index="${i}" aria-pressed="${row.id === selected?.id}">
     <b>${E(row.versions[0].spec.title)}</b><small>${row.live ? "معتمد · الإصدار " + row.live : "غير منشور"}${row.versions[0].revision !== row.live ? "  ·  مسودة " + row.versions[0].revision : ""}</small></button>`,
         )
-        .join("") || "<p>ابدأ بأول قالب للتجربة.</p>"
+        .join("") || "<p>يلزم البدء بأول قالب للتجربة.</p>"
     }
    </aside>
    <form>
@@ -113,28 +115,28 @@ export function designStudio({ backend, data, api, verifyOwner }) {
         ],
         s.collection ?? "classic",
       )}</select></label>
-      <small data-library>يتكيّف القالب مع التصنيف والعرض والباقة والهدية. تُستخدم العبوة المفرّغة المعتمدة تلقائياً، وإلا تظهر الصورة الأصلية بإطار.</small>
+      <small data-library>يتكيّف القالب مع التصنيف والعرض والباقة والهدية. تُستخدم العبوة المفرّغة المعتمدة تلقائيًا، وإلا تظهر الصورة الأصلية بإطار.</small>
       <label>اسم القالب<input required name="title" minlength="2" maxlength="50" value="${E(s.title)}" placeholder="مثال · عناية المساء"></label>
       <div class="ds-pair"><label>المنتج<select name="product">${options([["", "كل المنتجات"], ...byName(data().products)], s.product)}</select></label>
        <label>التصنيف<select name="category">${options([["", "كل التصنيفات"], ...byName(categories)], s.category)}</select></label></div>
-      <label>العرض المرتبط<select name="offer">${options([["", "حسب الكتالوج"], ...offers], s.offer)}</select></label>
+      <label>العرض المرتبط<select name="offer">${options([["", "حسب المنتج"], ...offers], s.offer)}</select></label>
       <div class="ds-pair">${["photo", "background"]
         .map(
           (k, i) => `<label>${i ? "خلفية مرخّصة" : "صورة العبوة"}<input name="${k}" type="file" accept="image/png,image/webp,image/jpeg">
       <span data-clear="${k}" ${asset[k] ? "" : "hidden"}>${button("clear-" + k, "إزالة الصورة", "text")}</span></label>`,
         )
         .join("")}</div>
-      <small>صورة العبوة تخصّ منتجاً واحداً. ارفع صورة PNG شفافة أو استخدم صورة المعرض.</small>
+      <small>صورة العبوة تخصّ منتجًا واحدًا. يلزم رفع صورة PNG شفافة أو استخدام صورة المعرض.</small>
       <div class="ds-pair" data-classic><label>التوزيع<select name="layout">${options(named(layouts), s.layout)}</select></label>
       <label>الخلفية<select name="theme">${options(named(backgrounds), s.theme)}</select></label></div>
       <label data-classic>نمط الكتابة<select name="font">${options(named(fonts), s.font)}</select></label>
       <label class="ds-check"><input type="checkbox" name="gallery" ${s.gallery ? "checked" : ""}> السماح بتغيير المظهر ضمن المجموعة</label>
       <label>شارة اختيارية<input name="badge" maxlength="24" value="${E(s.badge)}" placeholder="اختيار الأسبوع"></label>
-      <label>العناوين المعتمدة<textarea rows="3" name="phrases" placeholder="عبارة في كل سطر، أو اتركه فارغاً لمكتبة العبارات المئة">${E(s.phrases.join("\n"))}</textarea></label>
-      <small>اترك الأسعار والكميات لمحرك التسعير. راجع العبارات قبل الاعتماد.</small>
+      <label>العناوين المعتمدة<textarea rows="3" name="phrases" placeholder="عبارة في كل سطر، أو تركه فارغًا لمكتبة العبارات المئة">${E(s.phrases.join("\n"))}</textarea></label>
+      <small>يمكن ترك الأسعار والكميات لمحرك التسعير. يلزم مراجعة العبارات قبل الاعتماد.</small>
       <div class="ds-pair">${["start", "end"].map((k, i) => `<label>${i ? "نهاية" : "بداية"} الحملة بتوقيت دمشق<input type="datetime-local" name="${k}" value="${damascusInput(s[k])}"></label>`).join("")}</div>
       <label>من يشاهد الإصدار بعد اعتماده؟<select name="scope">${options(scopes, s.scope ?? "pilot")}</select></label>
-      <div data-pilot><label>المجموعة التجريبية<input name="query" type="search" placeholder="ابحث باسم المسوّقة أو الفريق"></label>
+      <div data-pilot><label>المجموعة التجريبية<input name="query" type="search" placeholder="البحث باسم المسوّقة أو الفريق"></label>
       <div data-results></div><div class="ds-tags" data-members></div></div>
       <label class="ds-check"><input type="checkbox" name="rights" required> راجعت المحتوى وحقوق استخدام الصور</label>
       ${model.edit ? `<button class="button primary" type="submit">حفظ إصدار للمراجعة</button>` : ""}
@@ -162,9 +164,9 @@ export function designStudio({ backend, data, api, verifyOwner }) {
     <p>الأمثلة والأسعار للمعاينة فقط. يتحدّد العرض الفعلي والإجمالي مع التوصيل عند التصدير.</p>
     <div data-approval>${
       v
-        ? `<strong>${s.scope && s.scope !== "pilot" ? E(audience(s)) : members.length + " مسوّقة"} · الإصدار ${version}</strong>
+        ? `<strong>${s.scope && s.scope !== "pilot" ? E(audience(s)) : counted(members.length,'مسوّقة')} · الإصدار ${version}</strong>
       ${model.approve ? (selected.live === version ? button("disable", "إيقاف النشر") : button("publish", version === selected.versions[0].revision ? (s.scope && s.scope !== "pilot" ? "مراجعة النشر العام" : "اعتماد للمجموعة") : "العودة إلى هذا الإصدار", "primary")) : "الاعتماد لمالك النظام فقط"}`
-        : "احفظ القالب أولاً لمراجعة إصداره."
+        : "يلزم حفظ القالب أولًا لمراجعة إصداره."
     }</div>
     <div data-confirm></div>
    </section>
@@ -204,7 +206,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
   function changed() {
     dirty = true;
     find("[data-confirm]").replaceChildren();
-    find("[data-approval]").textContent = "التعديلات غير منشورة. احفظ إصداراً لمراجعتها.";
+    find("[data-approval]").textContent = "التعديلات غير منشورة. يلزم حفظ إصدار لمراجعتها.";
     preview();
   }
   async function preview() {
@@ -282,7 +284,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
       if (drawing === token) {
         w.width = 1080;
         w.dataset.ready = "0";
-        message("تعذّرت معاينة الصور. راجع الملفات المرفوعة.", true);
+        message("تعذّرت معاينة الصور. يلزم مراجعة الملفات المرفوعة.", true);
       }
     }
   }
@@ -300,20 +302,34 @@ export function designStudio({ backend, data, api, verifyOwner }) {
     } catch {
       if (turn !== request) return;
       host.innerHTML =
-        '<div role="status">تعذّر فتح المصنع. تحقّق من الاتصال وصلاحيات المعرض وتحديث الخادم.</div>' + button("reload", "إعادة المحاولة");
+        '<div role="status">تعذّر فتح المصنع. يلزم التحقق من الاتصال وصلاحيات المعرض وتحديث الخادم.</div>' + button("reload", "إعادة المحاولة");
     } finally {
       if (turn === request) host.removeAttribute("aria-busy");
     }
   }
-  async function run(work) {
+  // A template with unsaved changes is left only on a yes.
+  const mayLeave = async () =>
+    !dirty ||
+    Boolean(
+      await ask({
+        title: "مغادرة التعديل؟",
+        description: `لم تُحفظ تعديلاتك على قالب «${value("title") || "بلا اسم"}». يمكنك إكمالها أو المغادرة دون حفظ.`,
+        label: "مغادرة دون حفظ",
+        back: "متابعة التعديل",
+        tone: "danger",
+      }),
+    );
+  async function run(work, control, words) {
     if (busy) return;
     busy = true;
+    const free = working(control, words);
     host.inert = true;
     try {
       await work();
     } catch (e) {
-      message(e.message || "تعذّر إتمام الإجراء.", true);
+      message(arabicError(e, "تعذّر إتمام الإجراء."), true);
     } finally {
+      free();
       busy = false;
       host.inert = false;
     }
@@ -321,11 +337,11 @@ export function designStudio({ backend, data, api, verifyOwner }) {
   async function commit(action) {
     const save = action === "save";
     if (!save && (!model.approve || dirty || !selected)) return;
-    if ((save || action === "publish") && find("canvas").dataset.ready !== "1") throw Error("انتظر اكتمال المعاينة قبل المتابعة.");
-    if (save && value("scope") === "pilot" && !members.length) throw Error("اختر مسوّقة واحدة على الأقل للمجموعة التجريبية.");
+    if ((save || action === "publish") && find("canvas").dataset.ready !== "1") throw Error("يلزم انتظار اكتمال المعاينة قبل المتابعة.");
+    if (save && value("scope") === "pilot" && !members.length) throw Error("يلزم اختيار مسوّقة واحدة على الأقل للمجموعة التجريبية.");
     const broad = action === "publish" && value("scope") !== "pilot";
     if (broad && (!find("[data-reviewed]")?.checked || find("canvas").dataset.product !== "1"))
-      throw Error("عاين عيّنة منتج وراجع الجمهور قبل اعتماد النشر العام.");
+      throw Error("يلزم معاينة عيّنة منتج ومراجعة الجمهور قبل اعتماد النشر العام.");
     if (!save && !(await verifyOwner((text) => message(text, true)))) return;
     const args = { p_action: action, p_id: selected?.id ?? null, p_serial: selected?.serial ?? 0, p_revision: version || null };
     if (save) {
@@ -344,7 +360,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
   host.onsubmit = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    void run(() => commit("save"));
+    void run(() => commit("save"), e.submitter || host.querySelector("form [type=submit]"));
   };
   let hits = [];
   host.oninput = async (e) => {
@@ -368,11 +384,11 @@ export function designStudio({ backend, data, api, verifyOwner }) {
             )
             .join("") || "لا توجد نتائج متاحة";
       } catch {
-        if (turn === search) target.textContent = "تعذّر البحث. أعد المحاولة.";
+        if (turn === search) target.textContent = "تعذّر البحث. يمكن إعادة المحاولة.";
       }
     } else if (["title", "phrases", "badge", "start", "end"].includes(e.target.name)) changed();
   };
-  host.onchange = (e) => {
+  host.onchange = async (e) => {
     e.stopPropagation();
     const k = e.target.name;
     if (e.target.hasAttribute("data-reviewed")) return;
@@ -384,11 +400,10 @@ export function designStudio({ backend, data, api, verifyOwner }) {
       find("[data-results]").replaceChildren();
     }
     if (k === "version") {
-      if (dirty && !confirm("تجاهل التعديلات غير المحفوظة؟")) {
-        field(k).value = String(version);
-        return;
-      }
-      version = +value(k);
+      const chosen = +value(k);
+      field(k).value = String(version);
+      if (!(await mayLeave())) return;
+      version = chosen;
       return frame();
     }
     if (k === "query" || k === "rights") return;
@@ -396,13 +411,13 @@ export function designStudio({ backend, data, api, verifyOwner }) {
       const file = field(k).files[0];
       if (!file) return;
       return run(async () => {
-        if (k === "photo" && !value("product")) throw Error("اختر المنتج قبل رفع صورة العبوة.");
+        if (k === "photo" && !value("product")) throw Error("يلزم اختيار المنتج قبل رفع صورة العبوة.");
         if (!/^image\/(png|webp|jpeg)$/.test(file.type) || file.size > 6 * 1024 * 1024)
-          throw Error("اختر صورة PNG أو JPEG أو WebP حتى 6 ميغابايت.");
+          throw Error("يلزم اختيار صورة PNG أو JPEG أو WebP حتى 6 ميغابايت.");
         const bitmap = await createImageBitmap(file);
         const huge = bitmap.width * bitmap.height > 16000000;
         bitmap.close();
-        if (huge) throw Error("اختر صورة لا تتجاوز 16 مليون بكسل.");
+        if (huge) throw Error("يلزم اختيار صورة لا تتجاوز 16 مليون بكسل.");
         asset[k] = await backend.uploadMedia(file, { side: 1920 });
         find('[data-clear="' + k + '"]').hidden = false;
         changed();
@@ -416,14 +431,14 @@ export function designStudio({ backend, data, api, verifyOwner }) {
     }
     changed();
   };
-  host.onclick = (e) => {
+  host.onclick = async (e) => {
     const b = e.target.closest("[data-design]");
     if (!b) return;
     e.stopPropagation();
     const act = b.dataset.design,
       i = +b.dataset.index;
     if (["new", "open", "reload"].includes(act)) {
-      if (dirty && !confirm("تجاهل التعديلات غير المحفوظة؟")) return;
+      if (!(await mayLeave())) return;
       if (act === "reload") return load(selected?.id);
       selected = model.campaigns[i] ?? null;
       version = selected?.versions[0]?.revision ?? 0;
@@ -457,14 +472,15 @@ export function designStudio({ backend, data, api, verifyOwner }) {
             "</label>"
           : "") +
         button("confirm-" + act, act === "publish" ? "تأكيد اعتماد الإصدار " + version : "تأكيد إيقاف النشر", "primary") +
-        button("cancel", "إلغاء", "text");
+        button("cancel", "رجوع", "text");
     if (act === "cancel") find("[data-confirm]").replaceChildren();
-    if (act.startsWith("confirm-")) void run(() => commit(act.slice(8)));
+    if (act.startsWith("confirm-")) void run(() => commit(act.slice(8)), b, "جارٍ التنفيذ…");
   };
   return {
-    refresh({ background = false } = {}) {
+    get dirty() { return dirty; },
+    async refresh({ background = false } = {}) {
       if (busy || host.hasAttribute("aria-busy") || !host.isConnected) return;
-      if (dirty && (background || !confirm("تجاهل التعديلات غير المحفوظة؟"))) return;
+      if ((background && dirty) || !(await mayLeave())) return;
       return load(selected?.id);
     },
     mount(target) {

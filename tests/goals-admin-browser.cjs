@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
  if(shots)await fs.mkdir(shots,{recursive:true});
  const types={js:'application/javascript',css:'text/css',svg:'image/svg+xml',ttf:'font/ttf'};
  const server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://local').pathname;
-  if(pathname==='/__goals_admin'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/console.css"></head><body><div id="main" style="padding:24px 16px;max-width:1450px;margin-inline:auto"><div id="host"></div></div></body></html>');return;}
+  if(pathname==='/__goals_admin'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/console-feedback.css"></head><body><div id="main" style="padding:24px 16px;max-width:1450px;margin-inline:auto"><div id="host"></div></div><div id="toast"></div></body></html>');return;}
   const f=path.join(root,pathname);res.setHeader('Content-Type',types[f.split('.').pop()]||'application/octet-stream');res.end(await fs.readFile(f));}catch{res.writeHead(404).end();}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
  try{
@@ -93,7 +93,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
      }
      throw Error('unexpected rpc '+name);
     }};
-    window.admin=createGoalsAdmin({backend,setDirty:v=>{ga.dirty=v;}});
+    const {createMessages}=await import('/console-feedback.js');
+    window.admin=createGoalsAdmin({backend,notify:createMessages().notify,setDirty:v=>{ga.dirty=v;}});
     window.admin.mount(document.querySelector('#host'));
    },{fixture,delay});
    return {page,errors,ws:page.locator('#host')};
@@ -102,7 +103,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const calls=(page,name)=>page.evaluate(n=>window.ga.calls.filter(x=>x[0]===n).map(x=>x[1]),name);
   const fits=page=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth);
   const number=text=>Number(String(text).replace(/[^\d.-]/g,''));
-  const toast=(page,text)=>page.locator('.club-toast').getByText(text,{exact:true}).waitFor();
+  const toast=(page,text)=>page.locator('#toast .nc-message').getByText(text,{exact:true}).waitFor();
   const tab=(ws,name)=>ws.getByRole('tab',{name});
   const dialogClosed=page=>page.waitForFunction(()=>!document.querySelector('dialog.ga-dialog')?.open);
   assert.ok(open&&shot&&calls&&fits&&number&&toast&&tab&&dialogClosed);
@@ -152,7 +153,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const save=ws.getByRole('button',{name:'حفظ الإعدادات',exact:true});
   await savebar.getByText('تغييرات غير محفوظة',{exact:true}).waitFor();
   await save.click();
-  await ws.getByText('أقصى مدة للتحدّي رقم صحيح بين 1 و92 يوماً.',{exact:true}).waitFor();
+  await ws.getByText('أقصى مدة للتحدّي رقم صحيح بين 1 و92 يومًا.',{exact:true}).waitFor();
   assert.equal((await calls(page,'admin_goal_settings_save')).length,0,'refused before reaching the server');
   await maxDays.fill('31');
   assert.equal(await funding.isDisabled(),false);
@@ -185,7 +186,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.getByRole('dialog',{name:'تفعيل حجز الجوائز؟'}).waitFor();
   for(const policy of [/عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق/,/سعر الشركة/,/في دورة المعالجة التالية، دون مهلة تثبيت/])assert.match(await dialog.innerText(),policy);
   await shot(page,'06-funding-confirm',{fullPage:false});
-  await dialog.getByRole('button',{name:'ليس الآن',exact:true}).click();
+  await dialog.getByRole('button',{name:'رجوع',exact:true}).click();
   await dialogClosed(page);
   assert.equal((await calls(page,'admin_goal_settings_save')).length,2);
   assert.equal(await funding.isChecked(),true,'the choice stays for the next save');
@@ -242,7 +243,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await search.fill('حمص');
   assert.deepEqual(await ws.locator('article[data-challenge]').evaluateAll(list=>list.map(a=>a.dataset.challenge)),['c-failed']);
   await search.fill('لا يوجد');
-  await ws.getByRole('heading',{name:'لا تحدّي يطابق البحث',exact:true}).waitFor();
+  await ws.getByRole('heading',{name:'لا نتائج مطابقة',exact:true}).waitFor();
   await search.fill('');
   assert.equal(await ws.locator('article[data-challenge]').count(),4);
   // One challenge is open at a time; its detail carries the hold, the shares, the notes and the log.
@@ -269,7 +270,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.equal(await notes.getByRole('listitem').count(),3);
   assert.match(await notes.innerText(),/400,000/);
   assert.equal(await notes.locator('button,a,input').count(),0);
-  await detail('c-settled').getByText(/دليل للمراجعة وليس حكماً/).waitFor();
+  await detail('c-settled').getByText(/دليل للمراجعة وليس حكمًا/).waitFor();
   assert.equal(await detail('c-settled').getByRole('list',{name:'سجل التحدّي'}).getByRole('listitem').count(),3);
   assert.match(await detail('c-settled').locator('[data-member="m-dana"]').innerText(),/محجوزة/);
   assert.match(await detail('c-settled').locator('[data-member="m-nour"]').innerText(),/مصروفة/);
@@ -283,10 +284,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.getByRole('dialog',{name:'صرف حصة دانة؟'}).waitFor();
   const pay=dlg.getByRole('button',{name:'صرف 60,000 ل.س',exact:true});
   await pay.click();
-  await dlg.getByText('اكتب السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
+  await dlg.getByText('يلزم كتابة السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
   await reasonBox.fill('abc');
   await pay.click();
-  await dlg.getByText('اكتب السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
+  await dlg.getByText('يلزم كتابة السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
   assert.equal((await shareCalls()).length,0,'a short reason never reaches the server');
   await reasonBox.fill('عاد حسابها إلى العمل بعد التحقق');
   await shot(page,'12-share-dialog',{fullPage:false});
@@ -326,7 +327,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const stop=detail('c-run').getByRole('button',{name:'إيقاف التحدّي',exact:true});
   await stop.focus();
   await page.keyboard.press('Enter');
-  await page.getByRole('dialog',{name:'إيقاف «تحدّي سيروم الورد» استثنائياً؟'}).waitFor();
+  await page.getByRole('dialog',{name:'إيقاف «تحدّي سيروم الورد» استثنائيًا؟'}).waitFor();
   assert.match(await dlg.innerText(),/تعود الجائزة كاملة 300,000 ل\.س إلى رصيد المشرفة هدى/);
   assert.equal(await page.evaluate(()=>document.activeElement.tagName),'TEXTAREA');
   await page.keyboard.press('Escape');
@@ -336,7 +337,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await stop.click();
   const stopReason=dlg.getByLabel('سبب الإيقاف (يُحفظ في سجل التحدّي)',{exact:true}),confirmStop=dlg.getByRole('button',{name:'إيقاف التحدّي وإعادة الجائزة',exact:true});
   await confirmStop.click();
-  await dlg.getByText('اكتب السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
+  await dlg.getByText('يلزم كتابة السبب: من 5 إلى 300 حرف.',{exact:true}).waitFor();
   assert.equal((await cancelCalls()).length,0,'no reason, no request');
   await shot(page,'13-cancel-dialog-refused',{fullPage:false});
   // The server's refusal is shown inside the dialog, word for word, and the reason stays.

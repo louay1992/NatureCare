@@ -2,8 +2,6 @@
   --ic-green: #145640;
   --ic-ink: #133f32;
   --ic-line: #d8e6de;
-  max-width: 1180px;
-  margin: auto;
   color: var(--ic-ink);
 }
 .nc-intros [hidden] {
@@ -141,6 +139,9 @@
   display: flex;
   align-items: center;
   min-height: 42px;
+}
+@media (max-width:760px) {
+  .nc-intros .ic-tools label { min-height: 44px; }
 }
 .nc-intros input[type="checkbox"] {
   accent-color: var(--ic-green);

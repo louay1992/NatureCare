@@ -1,5 +1,5 @@
 // Presentation only. Access to sections, links, actions and data still comes from the console.
-import { escapeHTML as E, number as N } from './console-model.js'
+import { SECTION_TABS, escapeHTML as E, number as N } from './console-model.js'
 
 const sets = [
   ['اليوم', 'home'],
@@ -9,10 +9,10 @@ const sets = [
   ['الكباتن', 'followups decisions rounds versions incentives incentive-settings'],
   [
     'المالية',
-    'finance financial-statements pickups rewards custody-reconciliation captain-requests peer-cash profitability',
+    'finance financial-statements tsa pickups rewards custody-reconciliation captain-requests peer-cash profitability',
   ],
   ['الخدمات والنمو', 'telecom goals my-goals points investments ad-funding'],
-  ['النظام', 'settings downloads activity diagnostics training'],
+  ['النظام', 'settings downloads intros activity diagnostics training'],
 ]
 const styles = [
   ['modern', 'عصري', 'sun'],
@@ -39,13 +39,47 @@ export function organize(routes) {
   return result
 }
 
+/** The tabs a section shares its entry with, of those the account may open: [[section, name]…]; none when it stands alone. */
+export function sectionTabs(routes, id) {
+  const tabs = SECTION_TABS.find(([, , all]) => all.some(([key]) => key === id))?.[2] || []
+  const open = tabs.filter(([key]) => routes.some(([route]) => route === key))
+  return open.length > 1 ? open : []
+}
+
+/** The entry of the menu a section stands in: where it leads, its name, its icon and the sections behind it. */
+export function menuEntry(routes, id, active) {
+  const tabs = sectionTabs(routes, id).map(([key]) => key)
+  if (!tabs.length) {
+    const [, title, icon] = routes.find(([key]) => key === id)
+    return { id, title, icon, routes: [id] }
+  }
+  const [title, icon] = SECTION_TABS.find(([, , all]) => all.some(([key]) => key === id))
+  return { id: tabs.includes(active) ? active : tabs[0], title, icon, routes: tabs }
+}
+
+/** The sections of one entry as tabs above the page: plain links, so each opens in a tab of the browser too. */
+export function sectionStrip(routes, active) {
+  const tabs = sectionTabs(routes, active)
+  return `<nav id="section-tabs" class="section-tabs" data-routes="${E(tabs.map(([id]) => id).join(' '))}" aria-label="${
+    tabs.length ? `أقسام «${E(menuEntry(routes, active).title)}»` : 'الأقسام المرتبطة'
+  }"${tabs.length ? '' : ' hidden'}>${tabs
+    .map(([id, name]) => `<a class="section-tab" href="/console#${E(id)}"${id === active ? ' aria-current="page"' : ''}>${E(name)}</a>`)
+    .join('')}</nav>`
+}
+
 export function navigation(routes, active, count, icon) {
+  // An entry stands where its first section stood.
   const rows = organize(routes)
+    .map(([title, items]) => [
+      title,
+      items.filter(([id]) => (sectionTabs(routes, id)[0]?.[0] || id) === id).map(([id]) => menuEntry(routes, id, active)),
+    ])
+    .filter(([, items]) => items.length)
   const favorites = '<div class="nc-faves" data-nc-faves hidden></div>'
   return rows
     .map(([title, items], n) => {
       const label =
-        items.length === 1 && items[0][0] === 'home'
+        items.length === 1 && items[0].id === 'home'
           ? ''
           : `<button class="nav-group nc-section" type="button" aria-controls="nc-group-${n}" aria-expanded="true" data-nc-group>${title}${icon('caret-down')}</button>`
       return (
@@ -53,8 +87,8 @@ export function navigation(routes, active, count, icon) {
         label +
         `<div id="nc-group-${n}" class="nc-links">${items
           .map(
-            ([id, text, i]) =>
-              `<a href="/console#${E(id)}" class="nav-item ${id === active ? 'selected' : ''}" data-tip="${E(text)}" ${id === active ? 'aria-current="page"' : ''}>${icon(i)}<span>${E(id === 'home' ? 'نظرة اليوم' : text)}</span>${id === 'home' && count ? `<b>${N(count)}</b>` : ''}</a>`,
+            ({ id, title: text, icon: i, routes: all }) =>
+              `<a href="/console#${E(id)}" class="nav-item ${id === active ? 'selected' : ''}" data-routes="${E(all.join(' '))}" data-tip="${E(text)}" ${id === active ? 'aria-current="page"' : ''}>${icon(i)}<span>${E(text)}</span>${id === 'home' && count ? `<b>${N(count)}</b>` : ''}</a>`,
           )
           .join('')}</div>` +
         (label ? '' : favorites)
@@ -95,7 +129,7 @@ export function presentationForm(p, icon) {
       ['compact', 'عرض مضغوط'],
     ])}</fieldset>
     <label class="nc-motion"><input type="checkbox" name="motion" value="reduce" ${p.motion === 'reduce' ? 'checked' : ''}>تقليل الحركة</label>
-    <p>يُحترم إعداد تقليل الحركة في جهازك تلقائياً.</p>
+    <p>يُحترم إعداد تقليل الحركة في جهازك تلقائيًا.</p>
     <span role="alert" data-nc-save-error></span>
   </div>`
 }
@@ -126,7 +160,7 @@ export function applyStyle(p) {
   return v
 }
 
-export { setupRail } from './console-daily-nav.js'
+export { setupRail, paintSections } from './console-daily-nav.js'
 
 // A section arriving (docs/motion-map.ar.md §6): a fade for a peer (a tab, a sidebar link, a typed address), a step for
 // a move in (an indicator, a shortcut: from the left in right-to-left) or through the history (Back from the right,
@@ -172,7 +206,7 @@ export function continueSection() {
 
 // Interpret exact phrases only. Never drop an unknown or ambiguous area from a query.
 export const searchDigits = (value) => String(value).replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) % 16))
-const plain = (v) =>
+export const plain = (v) =>
   searchDigits(v)
     .normalize('NFKC')
     .replace(/[أإآ]/g, 'ا')
@@ -181,10 +215,10 @@ const plain = (v) =>
     .replace(/\s+/g, ' ')
 export function orderShortcut(query, areas) {
   const text = plain(query)
-  if (/^(?:طلبات |الطلبات )?بانتظار الاسناد$/.test(text))
+  if (/^(?:طلبات |الطلبات )?(?:بلا كابتن|بانتظار الاسناد)$/.test(text))
     return {
-      title: 'طلبات بانتظار الإسناد',
-      subtitle: 'فتح قائمة الطلبات غير المسندة',
+      title: 'طلبات بلا كابتن',
+      subtitle: 'طلبات جديدة لم يُسنَد لها كابتن',
       filters: { statuses: ['waiting'] },
     }
   const match = /^(?:(?:ال)?طلبات )?(?:ال)?متاخر(?:ة|ه)(?: في (.+))?$/.exec(text)

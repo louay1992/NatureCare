@@ -1,4 +1,4 @@
-import {SECTION_ROUTES as ROUTES, escapeHTML as escape} from './console-model.js';
+import {SECTION_ROUTES as ROUTES, escapeHTML as escape, matches} from './console-model.js';
 
 const LEVELS = [['none', 'بلا وصول'], ['read', 'قراءة فقط'], ['write', 'قراءة وتعديل']];
 const SECTION_IDS = new Set(ROUTES.map(([id]) => id));
@@ -35,7 +35,7 @@ export function permissionsEditor(account = null) {
    <div class="permissions-toolbar">
     <label class="field"><span>بحث في القوائم</span><input type="search" data-permissions-search placeholder="مثل الطلبات أو المنتجات"></label>
     <button class="button secondary" type="button" data-permissions-all="read">قراءة لكل القوائم</button>
-    <button class="button text" type="button" data-permissions-all="none">مسح الاختيارات</button>
+    <button class="button text" type="button" data-permissions-all="none">إلغاء التحديد</button>
    </div>
    <div class="permissions-groups">
     ${groups.map(group => `<fieldset class="permissions-group" data-permissions-group>
@@ -49,7 +49,7 @@ export function permissionsEditor(account = null) {
    </div>
    <p class="muted" data-permissions-empty hidden>لا توجد قوائم مطابقة للبحث.</p>
   </div>
-  <p class="permissions-summary" data-permissions-summary role="status">${full ? 'وصول كامل إلى أقسام العمل' : permissionLabel(account?.permissions) || 'اختر قائمة واحدة على الأقل.'}</p>
+  <p class="permissions-summary" data-permissions-summary role="status">${full ? 'وصول كامل إلى أقسام العمل' : permissionLabel(account?.permissions) || 'يلزم اختيار قائمة واحدة على الأقل.'}</p>
  </fieldset>`;
 }
 
@@ -67,12 +67,12 @@ export function paintPermissions(form) {
  editor.querySelector('[data-permissions-custom]').hidden = mode === 'full';
  editor.querySelector('.permissions-full-note').hidden = mode !== 'full';
  editor.querySelector('[data-permissions-summary]').textContent = mode === 'full' ? 'وصول كامل إلى أقسام العمل'
-  : permissionLabel(permissions) || 'اختر قائمة واحدة على الأقل.';
- const query = editor.querySelector('[data-permissions-search]').value.trim();
+  : permissionLabel(permissions) || 'يلزم اختيار قائمة واحدة على الأقل.';
+ const query = editor.querySelector('[data-permissions-search]').value;
  let found = false;
  for (const group of editor.querySelectorAll('[data-permissions-group]')) {
   const rows = [...group.querySelectorAll('[data-permission-row]')];
-  for (const row of rows) row.hidden = !row.querySelector('span').textContent.includes(query);
+  for (const row of rows) row.hidden = !matches(query, row.querySelector('span').textContent);
   group.hidden = rows.every(row => row.hidden);
   found ||= !group.hidden;
  }
@@ -84,15 +84,20 @@ const READ_ACTIONS = new Set([
  'ca-refresh','ca-history-focus','ca-run','ca-person','ca-detail-close','ca-statement','ca-prev','ca-next',
  'ca-history-prev','ca-history-next','ca-issues-prev','ca-issues-next','ca-evidence','ca-evidence-close','ca-evidence-prev','ca-evidence-next',
  'ca-excel','ca-print','ca-export-cancel','ca-filter','ca-history-filter','ca-report-retry',
- 'appearance','ambience','close','search','search-close','search-result','route','refresh','logout','profile','menu','sidebar-toggle',
- 'popover-close','record-back','order','order-status','order-view','order-stale','order-filters-reset','order-filter-clear',
- 'exchanges','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-gallery-plans','cat-price-guidance','cat-launch','cat-family',
+ 'appearance','ambience','close','search','search-close','search-result','search-retry','route','refresh','logout','profile','menu','sidebar-toggle',
+ // A read that failed is asked for again.
+ 'order-reread','order-known-retry','home-retry','trends-retry','audit-retry','payment-stats-retry','coverage-retry','inventory-retry','inv-terms-retry','peer-summary-retry',
+ 'popover-close','record-back','order','order-status','order-view','order-sort','order-stale','order-filters-reset','order-filter-clear',
+ 'exchanges','exchanges-menu','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-gallery-plans','cat-price-guidance','cat-launch','cat-family',
+ // Captains' payments and expenses: reading staff page through them and open one; its decision stays a write control.
+ 'creq-tab','creq-open','creq-page','creq-refresh',
+ 'list-clear','peer-clear','inv-clear','inv-filter','ca-clear','creq-clear','incs-reset',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'team-tab','team-band','team-reset','team-turn','teams-page','teams-reload','users-marketers','user-details','directory-profile','users-role','users-page','users-reload','earn-statement',
- 'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-prev','fs-people-next',
+ 'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-clear','fs-people-prev','fs-people-next',
  'fs-export-excel','fs-export-pdf',
  'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round',
- 'ops-decision','ops-refresh','ops-page','ops-status','ops-tab','export-inventory','inventory-tab','inventory-product',
+ 'ops-decision','ops-refresh','ops-page','ops-status','ops-tab','ops-clear','export-inventory','inventory-tab','inventory-product',
  'inventory-warehouse','inventory-page','invoice-view','invoice-tab','invoice-page','transfer-view','transfer-page',
  'transfer-retry','audit-page','inv-tab','inv-open','inv-strip','inv-retry','inv-page','inv-proof','inv-qr-show',
  'inv-statement-page','ship-tab','ship-order','ship-page','ship-retry','ship-clear','ship-fees-clear',
@@ -117,6 +122,8 @@ const READ_ACTIONS = new Set([
 ]);
 
 export function isSectionWriteControl(control) {
+ // What a call to a customer ended with is drawn only for who may write the follow-ups, whichever section shows the order.
+ if (control.closest?.('[data-call-result]')) return false;
  const action = control.dataset.action;
  if (action) return !READ_ACTIONS.has(action) && !(action === 'edit' && /^product:[^:]+$/.test(control.dataset.value));
  if (control.form?.id === 'appearance-form') return false;
