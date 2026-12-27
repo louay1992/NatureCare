@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Image, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { Image, PanResponder, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Button, Txt } from "../../../design/kit";
 import { useReducedMotionSetting } from "../../../design/motion";
 import { usePalette } from "../../../design/Theme";
@@ -81,8 +81,11 @@ function Practice({rank,hidden,close}:{rank:Rank;hidden:boolean;close:()=>void})
   <View style={s.heading}><Button small title="إعادة" variant="secondary" onPress={()=>jump(0)}/><Button small title={running?"إيقاف":"تفتّح الزهرة"} onPress={()=>play(!running)}/></View>
  </Sheet>
 }
+// Bound the Android software surface to the scene's 400 × 180 viewport, including in practice.
+// Constrain the row with it so the four tap areas always line up with their flowers.
+const bounds = Platform.OS === "android" ? { width: "100%", maxWidth: 400, alignSelf: "center" } as const : {};
 const s=StyleSheet.create({wrap:{gap:10},heading:{flexDirection:"row-reverse",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:6},
- map:{borderRadius:18,overflow:"hidden"},sky:{width:"100%",aspectRatio:400/180},plots:{flexDirection:"row-reverse",alignItems:"stretch",gap:3},
+ map:{...bounds,borderRadius:18,overflow:"hidden"},sky:{...bounds,width:"100%",aspectRatio:400/180},plots:{flexDirection:"row-reverse",alignItems:"stretch",gap:3},
  plot:{flex:1,minWidth:0,paddingTop:100,marginTop:-100},name:{paddingVertical:6,alignItems:"center",flexGrow:1},
  text:{textAlign:"center"},icon:{width:41,height:41},choice:{flex:1,minHeight:52,alignItems:"center",justifyContent:"center",borderRadius:14},
  medal:{width:170,height:170,alignSelf:"center"},track:{justifyContent:"center",minHeight:50,paddingHorizontal:8},base:{height:8,alignItems:"flex-end",borderRadius:6},fill:{height:8,borderRadius:6,justifyContent:"center"},knob:{width:22,height:22,borderRadius:15,marginLeft:-10}});

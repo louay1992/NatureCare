@@ -258,7 +258,9 @@ export function ProgrammeScreen({
   // Where she is: the destination asked for, or (once read) the place she last chose on this phone. `decided`: she, a link
   // or a celebration chose the tab before the remembered place was read, which then must not take her back.
   // The place she chose earlier in this app session is known at once (no wait on the device read on a return visit).
-  const [nav, setNav] = useState<{ place: PlusPlace; decided: boolean; ready: boolean }>(() => {
+  // Only an explicit level tap opts into the interactive garden on Android. Keep this out of
+  // sessionPlaces and the vault: a notification or automatic tier-up must never restore a WebView.
+  const [nav, setNav] = useState<{ place: PlusPlace; decided: boolean; ready: boolean; gardenChosen?: boolean }>(() => {
     const known = sessionPlaces.get(owner) ?? null;
     return { place: openingPlace(focus, known), decided: !!focus, ready: !!focus || !!known };
   });
@@ -361,12 +363,15 @@ export function ProgrammeScreen({
   // ---- where she is ----
   /** A place chosen for her (a link, a celebration, a redeem): shown, never remembered. */
   const go = useCallback((tab: PlusTab, section?: RewardsSection) => {
-    setNav((n) => ({ ...n, decided: true, place: n.place.tab === tab && (!section || n.place.section === section) ? n.place : { tab, section: section ?? n.place.section } }));
+    setNav((n) => ({
+      ...n, decided: true, gardenChosen: tab === "rewards" && section === "level",
+      place: n.place.tab === tab && (!section || n.place.section === section) ? n.place : { tab, section: section ?? n.place.section },
+    }));
   }, []);
   /** A place she chose herself (a tab or a section tapped): shown and remembered for this account on this phone. */
   const choose = useCallback((tab: PlusTab, section?: RewardsSection) => {
     const next = { tab, section: section ?? place.section };
-    setNav((n) => ({ ...n, decided: true, place: next }));
+    setNav((n) => ({ ...n, decided: true, gardenChosen: tab === "rewards" && section === "level", place: next }));
     sessionPlaces.set(owner, next);
     void vault.set(placeKey, next).catch(() => {});
   }, [placeKey, owner, place.section]);
@@ -526,6 +531,8 @@ export function ProgrammeScreen({
   // take over, and the header keeps the old tier (RankStage holds it).
   const [sticky, setSticky] = useState<GardenTier | null>(null);
   const due = decision?.due ?? null;
+  // A tap while the plant is still blooming does not queue a WebView under the departing popup.
+  if (party && nav.gardenChosen) setNav((n) => ({ ...n, gardenChosen: false }));
   if (party && sticky) setSticky(null);
   else if (!party && due && sticky?.id !== due.id) setSticky(due);
   else if (!party && sticky && decision && !due && !stale && !covered) setSticky(null);
@@ -551,7 +558,7 @@ export function ProgrammeScreen({
   const [seen, setSeen] = useState<{ owed: number | null; level: boolean }>({ owed: null, level: levelShown });
   if (seen.owed !== leadId || seen.level !== levelShown) {
     setSeen({ owed: leadId, level: levelShown });
-    if (leadId != null && seen.owed !== leadId) setNav((n) => ({ ...n, decided: true, place: { tab: "rewards", section: "level" } }));
+    if (leadId != null && seen.owed !== leadId) setNav((n) => ({ ...n, decided: true, gardenChosen: false, place: { tab: "rewards", section: "level" } }));
     if (bloomed != null && (seen.owed !== leadId || !levelShown)) setBloomed(null);
   }
   const gardenShown = levelShown && hasClub && !!data?.tiers?.length && data?.preferences?.garden !== "hide";
@@ -870,6 +877,7 @@ export function ProgrammeScreen({
                 levelName={headerRank?.tier.title}
                 level={<LevelSection hidden={hidden} data={data} hasClub={hasClub} rank={rank} owner={owner}
                   gardenProgress={gardenProgress} personalTarget={!!target?.available_now} owed={owed}
+                  gardenChosen={!!nav.gardenChosen && leadId == null && !party}
                   onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}
                   onGoals={() => go("goals")} />} />
           </SectionFade>)}

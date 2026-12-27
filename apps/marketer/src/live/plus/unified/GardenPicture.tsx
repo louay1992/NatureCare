@@ -10,6 +10,6 @@ export default function GardenPicture(props:GardenFrame){
  const frame=JSON.stringify(props),web=useRef<WebView<object>>(null);
  const send=useCallback(()=>web.current?.injectJavaScript("window.update?.("+frame+");true;"),[frame]);
  useEffect(()=>{send()},[send]);
- return <WebView ref={web} source={source} scrollEnabled={false} onLoadEnd={send} style={{backgroundColor:"transparent"}}
+ return <WebView androidLayerType="software" ref={web} source={source} scrollEnabled={false} onLoadEnd={send} style={{backgroundColor:"transparent"}}
     originWhitelist={["about:blank"]} allowFileAccess={false} onShouldStartLoadWithRequest={e=>e.url==="about:blank"} domStorageEnabled={false}/>;
 }

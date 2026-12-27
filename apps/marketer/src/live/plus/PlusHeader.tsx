@@ -63,7 +63,7 @@ function OccasionTitle({ texts, year, accent, tight, onPress }: { texts: SceneTe
           </View>
           <View style={s.gift}>
             <GradientFill colors={["#edc473","#ffecb6","#edc473"]} start={{x:0,y:0}} end={{x:1,y:0.6}}/>
-            <Gift size={16} color="#493008"/><Txt kind="small" style={{color:"#493008",fontFamily:font.bold}}>التهنئة</Txt><ChevronLeft size={14} color="#493008"/>
+            <View style={s.giftContent}><Gift size={16} color="#493008"/><Txt kind="small" style={{color:"#493008",fontFamily:font.bold}}>التهنئة</Txt><ChevronLeft size={14} color="#493008"/></View>
           </View>
         </View>
       )}
@@ -232,7 +232,7 @@ const useStyles = themedStyles((c) => StyleSheet.create({
  track:{height:5,borderRadius:6,backgroundColor:"#ffffff40",alignItems:"flex-end"},
  titleSlot:{paddingVertical:7,paddingHorizontal:14,minHeight:58,borderTopWidth:1,borderColor:"#efcb7d55",backgroundColor:"#021f1c55"},
  title:{flexDirection:"row-reverse",alignItems:"center",gap:space.sm,justifyContent:"space-between"},
- titleText:{flex:1,minWidth:0},gift:{borderRadius:18,overflow:"hidden",flexDirection:"row-reverse",alignItems:"center",paddingHorizontal:10,minHeight:38,gap:5},
+ titleText:{flex:1,minWidth:0},gift:{borderRadius:18,overflow:"hidden"},giftContent:{flexDirection:"row-reverse",alignItems:"center",paddingHorizontal:10,minHeight:38,gap:5},
  band:{paddingHorizontal:15,paddingVertical:9,flexDirection:"row-reverse",flexWrap:"wrap",gap:4,alignItems:"center",justifyContent:"space-between",minHeight:48,backgroundColor:"#021f1c55"},
  dock:{flexDirection:"row-reverse",alignItems:"center",gap:3,marginTop:8,justifyContent:"space-between",flexWrap:"wrap"},
  pick:{flexDirection:"row-reverse",alignItems:"center",gap:7,paddingHorizontal:9,minHeight:44,borderRadius:15,backgroundColor:c.brandSoft},

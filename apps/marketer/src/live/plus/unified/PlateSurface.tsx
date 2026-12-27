@@ -11,7 +11,7 @@ const source={html:`<!doctype html><meta name="viewport" content="width=device-w
 <script>${script}
 window.plates=mountPlates(document.getElementById('art'),document.getElementById('field'),()=>window.ReactNativeWebView.postMessage('seen'));</script>`};
 export default function PlateSurface(props:PlateProps) {
-  if(props.options.key==="stars")return <NativeStars options={props.options}/>;
+  if(props.options.key==="stars"&&NativeStars)return <NativeStars options={props.options}/>;
   if(props.options.key==="off"&&props.options.reduce)return null;
   return <SeasonalPlate {...props}/>;
 }
