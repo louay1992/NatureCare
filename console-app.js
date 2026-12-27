@@ -39,7 +39,7 @@ import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchCutText,watchDropZones,watchDigits,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
-import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,holdList,stepRecord,openerOf,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
+import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
@@ -4050,6 +4050,7 @@ watchTabs();watchRailTips();watchCutText();watchDropZones();watchDigits();watchI
 const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;
 const redrawWidth=()=>{if(narrow.matches!==drawnNarrow){drawnNarrow=narrow.matches;render();}};
 narrow.addEventListener('change',redrawWidth);window.addEventListener('focus',redrawWidth);
+watchBars();
 client.auth.onAuthStateChange((event,session)=>{
  if(event==='SIGNED_OUT'&&state.user){clean();void backend.kept.erase();newOrders.forget();loginView();}
  else if(event==='SIGNED_IN'&&state.user&&session?.user?.id&&session.user.id!==state.user.id){clean();queueMicrotask(()=>void boot());}

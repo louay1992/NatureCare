@@ -557,8 +557,8 @@ html[data-nc-style] .tabbar .tab-item:is([aria-current='page'], .current) .tab-i
     padding: 0;
     display: grid;
     place-items: center;
-    width: 42px;
-    min-width: 42px;
+    width: 44px;
+    min-width: 44px;
     height: 44px;
     min-height: 44px;
   }
@@ -567,7 +567,8 @@ html[data-nc-style] .tabbar .tab-item:is([aria-current='page'], .current) .tab-i
     display: none;
   }
   html[data-nc-style] .topbar {
-    padding-inline: 12px;
+    /* The last icon stands on the edge of the cards: its button is wider than its mark. */
+    padding-inline: 12px 4px;
     gap: 6px;
   }
   html[data-nc-style] .topbar-actions {

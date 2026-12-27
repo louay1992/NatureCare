@@ -934,12 +934,18 @@
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .clip { max-width: 7.25rem; }
   }
   @media (max-width:760px) {
+    /* The toolbar's ground is drawn on its ::before, which leaves with its rows (console.css, .bars-away). */
+    html[data-nc-style] #main:not([data-route=home]) .orders-panel > .orders-bar { background: none; border-color: transparent; }
+    html[data-nc-style] #main:not([data-route=home]) .orders-panel > .orders-bar::before { background: var(--rec-opaque); border-color: var(--nc-border); }
     html[data-nc-style] #main .orders-bar .page-search { flex: 1 1 100%; max-inline-size: 100%; }
     html[data-nc-style] #main .catalogue-panel .page-search:has([data-cat-filter=offerSearch]) { flex: 1 1 9rem; }
     /* A click during entry must restore the exact same scroll position. Use the
        list's existing opacity transition without moving the card's hit area. */
     html[data-nc-style] #main .offer-list.entering .offer-card:not([data-saved]) { animation-name: offer-row-in; }
     html[data-nc-style] #main .orders-bar-end { margin-inline-start: auto; }
+    html[data-nc-style] #main :is(.filter-control select,.creq-filter select) { font-size: max(16px,1rem); }
+    html[data-nc-style] #main .catalogue-table .row-actions .button { min-height: 44px; }
+    html[data-nc-style] #main .catalogue-table :is(th,td).select-cell { padding-inline: 12px; }
     html[data-nc-style] #main :is(.orders-bar .button:not([data-action=order-new],[data-action=offer-new]),.popover > summary,.facet-row,.menu-item,.filter-control select,.segmented .button,.view-toggle .button),
     html[data-nc-style] #sheet :is(.sheet-footer .button,.creq-reasons .chip) { min-height: 48px; }
     html[data-nc-style] #main :is(.list-row,.toolbar,.panel-head) > .button { max-width: 100%; white-space: normal; }
@@ -1014,9 +1020,6 @@
       opacity: 1;
     }
   }
-  @media (max-width:760px) and (max-height:740px) {
-    html[data-nc-style] #main .catalogue-panel > .orders-bar { position: relative; top: auto; }
-  }
   @media (max-width:760px) and (min-height:741px) {
     html[data-nc-style] #main .catalogue-panel :is(.offer-card,.offer-card-link) {
       scroll-margin-block: calc(80px + var(--safe-t)) calc(88px + var(--tabbar-h) + var(--safe-b));
@@ -1033,7 +1036,12 @@
       padding: 8px 12px;
       border-block-start: 1px solid var(--nc-border);
       box-shadow: 0 -3px 12px rgb(15 31 50 / 5%);
+      transition: translate .2s var(--ease-out);
     }
+    /* While the list is read the shelf leaves with the toolbar, by its own edge (console.css, .bars-away). */
+    html[data-nc-style].bars-away:not(.kb-open) #main[data-route=orders] .orders-bar-end { translate: 0 calc(100% + var(--tabbar-h) + var(--safe-b)); }
+    html[data-nc-style].bars-away:not(.kb-open) #main[data-route=orders] .orders-bar-end > * { translate: none; }
+    html[data-nc-style].bars-still #main[data-route=orders] .orders-bar-end { transition: none; }
     html[data-nc-style] #main[data-route=orders] :is(.order-card,.pager) {
       scroll-margin-block-end: calc(var(--tabbar-h) + var(--safe-b) + 88px);
     }

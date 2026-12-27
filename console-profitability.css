@@ -7,3 +7,4 @@
 
 .profit-products>.button{margin:0 20px 14px}.profit-products .profit-table-scroll td:nth-child(3){font-weight:700}
 @media(max-width:600px){.profit-products:not(.profit-all-columns) th:nth-child(n+4),.profit-products:not(.profit-all-columns) td:nth-child(n+4){display:none}.profit-products:not(.profit-all-columns) .profit-table-scroll table{width:100%}.profit-products:not(.profit-all-columns) td:nth-child(2){min-width:100px;max-width:145px}.profit-products:not(.profit-all-columns) td:nth-child(3){white-space:normal;overflow-wrap:anywhere;min-width:90px}}
+@media(max-width:760px){.profit-product{min-width:44px}}
