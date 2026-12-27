@@ -1,5 +1,5 @@
 // The follow-up of a postponed order is a call: the console shows the customer's phone to the accounts that may see it, and
-// writes what she said on the follow-up itself (20261230033000_followup_result.sql): the appointment is confirmed, a new
+// writes what she said on the follow-up itself (20261231033000_followup_result.sql): the appointment is confirmed, a new
 // one is agreed, or she did not answer. The rules are the ones of the captain's own functions.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');

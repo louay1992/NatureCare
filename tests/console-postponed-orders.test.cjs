@@ -1,5 +1,5 @@
 // A postponed order carries its new appointment wherever the console reads the order: the list, the full order and the
-// export (20261230031000_console_order_appointment.sql), so the console can say «مؤجل إلى الغد، من 2 إلى 5».
+// export (20261231031000_console_order_appointment.sql), so the console can say «مؤجل إلى الغد، من 2 إلى 5».
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
