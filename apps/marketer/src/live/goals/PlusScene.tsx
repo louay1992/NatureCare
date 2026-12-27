@@ -8,16 +8,23 @@ import { useFeedback } from "../../design/Feedback";
 import { formatAmount } from "../../design/format";
 import { Txt } from "../../design/kit";
 import { useReducedMotionSetting } from "../../design/motion";
-import { usePalette, useTextScale } from "../../design/Theme";
+import { usePalette, useTextScale, useThemeName } from "../../design/Theme";
 import { font, shadow, touch } from "../../design/tokens";
 import type { TabItem } from "../plus/PlusTabs";
 
 // The original unified artwork is a square 2×2 sheet. Render one quadrant at device resolution,
-// never a stretched crop. The soft edge and the ink belong to the artwork, including in dark mode.
+// never a stretched crop. Keep the illustration intact and let the surrounding ink follow the app.
 const atlas = require("../../../assets/plus/unified.webp");
 const quadrants = { goals: [-100, 0], ads: [-100, -100], invest: [0, -100] } as const;
 type Scene = keyof typeof quadrants;
-const ink = { start: "#001b12", middle: "#003427", end: "#075441", edge: "#184731", line: "#efcb7d66", gold: "#ffdc93", glint: "#fff1b7" };
+const naturalInk = { start: "#001b12", middle: "#003427", end: "#075441", edge: "#184731", line: "#efcb7d66", gold: "#ffdc93", glint: "#fff1b7" };
+function useSceneInk() {
+  const c = usePalette();
+  return useThemeName() === "nature" ? naturalInk : {
+    start: c.heroFrom, middle: c.heroFrom, end: c.heroTo, edge: c.heroFrom,
+    line: c.heroAccent + "66", gold: c.heroAccent, glint: c.onHero,
+  };
+}
 const twinkle = {
   animationName: {
     from: { transform: [{ scale: 0.1 }], opacity: 0.1 },
@@ -38,6 +45,7 @@ const glints = Array.from({ length: 8 }, (_, i) => ({
 }));
 
 const Illustration = React.memo(function Illustration({ scene, active }: { scene: Scene; active: boolean }) {
+  const ink = useSceneInk();
   const id = "unified" + useId().replace(/\W/g, "");
   const reduced = useReducedMotionSetting();
   const [x, y] = quadrants[scene];
@@ -69,20 +77,21 @@ export function PlusScene({ scene, title, children, extra, overlay, active = tru
   scene: Scene; title: string; children: ReactNode; extra?: ReactNode; overlay?: ReactNode; active?: boolean; testID?: string;
 }) {
   const { width, fontScale } = useWindowDimensions();
+  const ink = useSceneInk();
   const narrow = width < 370;
   const goal = scene === "goals";
   const large = fontScale * useTextScale() > 1.2;
   const radius = goal ? 17 : 24;
   return <LinearGradient testID={testID} colors={[ink.start, ink.middle, ink.end]} locations={[0.16, 0.52, 1]}
     start={{ x: 0, y: 0.27 }} end={{ x: 1, y: 0.73 }}
-    style={[s.scene, { borderRadius: radius, padding: goal || narrow ? 15 : 19 }, !goal && s.raised]}>
+    style={[s.scene, { borderColor: ink.edge, backgroundColor: ink.middle, borderRadius: radius, padding: goal || narrow ? 15 : 19 }, !goal && s.raised]}>
     <Illustration scene={scene} active={active} />
     <View style={[s.copy, { width: large ? "71%" : narrow ? "64%" : "61%", minHeight: goal ? 108 : 118 }]}>
-      <Txt kind="caption" accessibilityRole={goal ? undefined : "header"} style={s.kicker}>{title}</Txt>
+      <Txt kind="caption" accessibilityRole={goal ? undefined : "header"} style={[s.kicker, { color: ink.gold }]}>{title}</Txt>
       {children}
     </View>
     {extra && <View style={s.extra}>{extra}</View>}
-    <View pointerEvents="none" style={[s.edge, { borderRadius: radius - 1 }]} />
+    <View pointerEvents="none" style={[s.edge, { borderColor: ink.line, borderRadius: radius - 1 }]} />
     {overlay}
   </LinearGradient>;
 }
@@ -93,6 +102,7 @@ export function SceneAmount({ value, currency, hidden, testID, label, size }: {
   value: number; currency: string; hidden: boolean; testID: string; label: string; size: number;
 }) {
   const [available, setAvailable] = useState(0);
+  const c = usePalette();
   const textScale = useTextScale();
   const { width } = useWindowDimensions();
   const readable = hidden ? "••••" : formatAmount(value);
@@ -101,7 +111,7 @@ export function SceneAmount({ value, currency, hidden, testID, label, size }: {
   return <View onLayout={(e) => setAvailable(e.nativeEvent.layout.width)} style={s.amount}>
     {cap < 14 || !Number.isFinite(value)
       ? <Txt numeric tone="onHero" style={s.long} accessibilityLabel={label} testID={testID}>{readable} {currency}</Txt>
-      : <PumpCounter testID={testID} value={value} color="white" size={Math.min(cap, size)} currency={currency} hidden={hidden} accessibilityLabel={label} />}
+      : <PumpCounter testID={testID} value={value} color={c.onHero} size={Math.min(cap, size)} currency={currency} hidden={hidden} accessibilityLabel={label} />}
   </View>;
 }
 
@@ -134,13 +144,13 @@ export function SceneTabs<K extends string>({ items, value, onChange, label, dis
 }
 
 const s = StyleSheet.create({
-  scene: { borderWidth: 1, borderColor: ink.edge, overflow: "hidden", borderCurve: "continuous", backgroundColor: ink.middle },
+  scene: { borderWidth: 1, overflow: "hidden", borderCurve: "continuous" },
   raised: { boxShadow: "0 6px 15px rgba(21,63,52,0.13)" },
-  edge: { ...StyleSheet.absoluteFill, borderColor: ink.line, borderWidth: 1, borderCurve: "continuous" },
+  edge: { ...StyleSheet.absoluteFill, borderWidth: 1, borderCurve: "continuous" },
   copy: { gap: 6, alignSelf: "flex-end", justifyContent: "center" },
   amount: { alignItems: "flex-end" },
   long: { fontFamily: font.bold, fontSize: 16 },
-  kicker: { fontSize: 12, lineHeight: 20, fontFamily: font.bold, color: ink.gold },
+  kicker: { fontSize: 12, lineHeight: 20, fontFamily: font.bold },
   extra: { marginTop: 5 },
   art: { position: "absolute", width: "44%", left: "-1%", top: "50%", aspectRatio: 1, transform: [{ translateY: "-50%" }] },
   spark: { position: "absolute", width: 9, height: 9 },

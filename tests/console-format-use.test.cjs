@@ -95,6 +95,7 @@ test('a message is written in neutral words, with its shadda and its tanwin',()=
   ['console-ad-partner-calculator.js','أدخل مرجع فاتورة Meta','the start of a message of the server, which names the field to mark'],
   ['console-club-views.js','اختاري هديتكِ','the name of the prize as the marketer app shows it'],
   ['console-monthly-activity-views.js','اختاري مساركِ','the preview of the marketer app'],
+  ['console-express-settings.js','راجع صور المنتجات والكميات','a sample of the message that the server sends to the customer'],
  ]),[],'verbal nouns: «إعادة المحاولة»، «يلزم اختيار المحافظة»');
 });
 test('every section of the menu has its name in the glossary',async()=>{

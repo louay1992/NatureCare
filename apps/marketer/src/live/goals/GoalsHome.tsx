@@ -26,7 +26,7 @@ const writes = new Map<string, Promise<unknown>>();
 const keyFor = (owner: string) => "plus.goals.browse." + owner;
 
 // The outer Plus tab owns the first entrance. Only changes among these three peer destinations fade here.
-const sourceIn = { animationName: { from: { opacity: 0.4 }, to: { opacity: 1 } }, animationDuration: PLUS_MOTION.sectionContent, animationTimingFunction: "ease-out" } as const;
+const sourceIn = { animationName: { from: { opacity: 0.88 }, to: { opacity: 1 } }, animationDuration: PLUS_MOTION.sectionContent, animationTimingFunction: "ease-out" } as const;
 function GoalSourcePane({ source, children }: { source: GoalSource; children: React.ReactNode }) {
   const [first] = useState(source);
   const [changed, setChanged] = useState(false);
@@ -54,11 +54,13 @@ export function GoalsHome({ owner, target, render }: {
     if (copies.has(owner)) return;
     let active = true;
     void vault.get<Saved>(keyFor(owner)).then((raw) => {
-      if (!active) return;
+      if (!active || copies.has(owner)) return;
       const next = raw && goalSources.includes(raw.source) && (raw.layout === "cards" || raw.layout === "list") && raw.focus &&
         typeof raw.focus === "object" ? raw : initial;
+      // Reopening this tab must not briefly show the default tab and the loading panel.
+      copies.set(owner, next);
       setSaved(next);
-    }, () => { if (active) setSaved(initial); });
+    }, () => { if (active && !copies.has(owner)) setSaved(initial); });
     return () => { active = false; };
   }, [owner]);
 

@@ -112,7 +112,7 @@ export function RewardsTab(p: RewardsTabProps) {
       <RewardsShortcuts state={draw} hidden={p.hidden} onMonthly={monthly} onDraw={openDraw} available={p.data.available} levelName={p.levelName} levelSelected={section === "level"}
         wheelSpins={p.wheel?.spins} wheelActive={!!p.wheel?.campaign}
         onLevel={p.onLevel} onWheel={openWheel} onPoints={() => setDetail("points")} />
-      {section==="store"&&<ActivityStrip state={draw} wheel={p.wheel} hidden={p.hidden}
+      {section !== "level" && <ActivityStrip state={draw} wheel={p.wheel} hidden={p.hidden}
         onOpen={k=>k==="wheel"?openWheel():k==="draw"?openDraw():monthly?.()}/>}
       {failed&&<Button small variant="secondary" title="إعادة تحميل الأنشطة" onPress={refresh}/>}
       {p.onStudio&&<Button title="تصاميمي" variant="secondary" testID="plus-nav-studio" onPress={p.onStudio}/>}
@@ -141,6 +141,7 @@ export function RewardsTab(p: RewardsTabProps) {
             onNavigate={(destination) => {
               if (destination === "wallet") { p.onWallet?.(); return; }
               if (destination === "points") { setDetail("points"); return; }
+              setDetail(null);
               p.onSection(destination);
             }} />
         : <Sheet title="قرص الجوائز" onClose={() => setDetail(null)} holdClose={dismissWheelPlaceholder}>
