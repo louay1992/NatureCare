@@ -154,6 +154,23 @@ test('notifications open their records, count the unread and put the waiting wor
    assert.deepEqual((await centre()).rows.find(x=>x.id===N.payment).target,{route:'captain-requests',id:R.payment});
   });
 
+  await t.test('a fast delivery waits for a full administrator, while its case is open, and only its own notices say so',async()=>{
+   const state=async set=>raw(`update naturecare_private.express_contract set ${set} where id='${O(9)}'`);
+   const top=async who=>{await as(who,'admin_notifications');const r=await centre();return [r.action.map(x=>x.id).filter(x=>[N.express,news].includes(x)),r.rows.find(x=>x.id===N.express).needs_action,r.rows.find(x=>x.id===news).needs_action];};
+   // The trigger of the order writes its own news about it with the same kind and level.
+   const [news]=await notice('status','الزبون لم يرد — طلب #9','',O(9),'warn');
+   assert.deepEqual(await top(admin),[[N.express],true,false]);
+   // An account of the orders reads both, and settles neither: the monitor is not open to it.
+   assert.deepEqual(await top(ordersDesk),[[],false,false]);
+   const desk=await centre('action');assert.deepEqual([desk.action_count,desk.rows.map(x=>x.id)],[2,[N.fresh,N.exchange]]);
+   // An order that ended has nothing to settle, except a delivery the customer denies.
+   for(const phase of ['cancelled','completed','returned']){await state(`phase='${phase}'`);assert.deepEqual(await top(admin),[[],false,false],phase);}
+   await state("phase='completed',receipt='missing'");assert.deepEqual(await top(admin),[[N.express],true,false]);
+   await state("phase='completed',receipt='missing',reviewed=now()");assert.deepEqual(await top(admin),[[],false,false]);
+   await state("phase='regular',receipt=null,reviewed=null");assert.deepEqual(await top(admin),[[N.express],true,false]);
+   await raw('delete from notifications where id=$1',[news]);
+  });
+
   // Red step, run against 9bf7526c before the fix: the orders account was given the notice, because it names an order.
   await t.test('a kind nobody mapped is for full administrators only, even when it names an order',async()=>{
    const [stray]=await notice('something_new','نوع لا نعرفه','مبلغ',O(1));
@@ -204,6 +221,10 @@ test('notifications open their records, count the unread and put the waiting wor
    assert.ok(src('exchange_api').includes("'تبديل #'||x.request_no"));
    assert.ok(src('invest_shamcash_submit').includes("'NC-DEP-' || d.deposit_no"));
    assert.ok(src('ledger_add').includes("'رصيد سالب: ' || naturecare_private.person_name(p_user)"));
+   // The fast deliveries' own notices are told from the order's news by the words they begin with.
+   const express=[...new Set(bodies.flatMap(b=>[...b.src.matchAll(/notify\(\s*'admin'\s*,\s*null\s*,\s*'status'\s*,\s*'warn'\s*,\s*'([^']+?) ?#?'/g)].map(m=>m[1])))].sort();
+   assert.deepEqual(express,['اعتراض زبون','تحقق من التسليم','تصعيد اعتراض','متابعة تأكيد المنتجات والمبلغ','متابعة رسالة طلب','مراجعة Express','مراجعة التسليم'].sort());
+   for(const title of express)assert.equal(await one(`select count(*)::int from naturecare_private.notice_record(jsonb_populate_record(null::notifications,$1))`,[JSON.stringify({kind:'status',level:'warn',title:title+' #9',order_id:O(9)})]),1,title);
   });
  }finally{await db.close();}
 });

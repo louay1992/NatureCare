@@ -13,8 +13,9 @@
 --
 -- To go back (no other function and no data changes):
 --   drop function public.admin_notifications_read(uuid[], timestamptz), public.admin_notifications(text, integer, integer),
---     naturecare_private.notice_json(public.notifications, text, text[]), naturecare_private.notice_record(public.notifications),
---     naturecare_private.notices_to_check(), naturecare_private.exchange_step(naturecare_private.exchanges), naturecare_private.notice_kinds();
+--     naturecare_private.notice_json(public.notifications, text, text[], text[]), naturecare_private.notice_record(public.notifications),
+--     naturecare_private.notices_to_check(), naturecare_private.express_waits(naturecare_private.express_contract),
+--     naturecare_private.exchange_step(naturecare_private.exchanges), naturecare_private.notice_kinds();
 --   drop index public.notifications_admin_kind;
 
 -- One line for each kind sent to the administration: the section that owns it, the page of that section, whether its
@@ -41,6 +42,14 @@ returns boolean language sql immutable set search_path = '' as $$
   select x.status in ('review', 'ready', 'failed', 'returning', 'completed') or (x.status = 'assigned' and x.shipping)
 $$;
 
+-- What a fast delivery waits for from the administration, as the monitor's open queue counts it (admin_waiting_work): an objection
+-- or a review while the order is open, or a report about the delivery, which comes when it has ended.
+create function naturecare_private.express_waits(x naturecare_private.express_contract)
+returns boolean language sql immutable set search_path = '' as $$
+  select (x.phase not in ('completed', 'cancelled', 'returned') and (x.approval in ('dispute', 'unknown') or x.phase = 'review'))
+    or (x.receipt in ('missing', 'different') and x.reviewed is null)
+$$;
+
 -- The record behind a notice and whether it still waits. No row when there is none, or it is gone.
 create function naturecare_private.notice_record(n public.notifications)
 returns table(record_id uuid, waiting boolean) language plpgsql stable security definer set search_path = '' as $$
@@ -48,9 +57,12 @@ declare no text := substring(n.title from '#([0-9]{1,18})');
 begin
   case n.kind
   when 'status' then
-    -- Only the Express cases the monitor lists: an objection, a review, or a delivery report nobody reviewed.
-    return query select x.id, x.approval in ('dispute', 'unknown') or x.phase = 'review' or (x.receipt in ('missing', 'different') and x.reviewed is null)
-      from naturecare_private.express_contract x where x.id = n.order_id and n.level = 'warn';
+    -- Only the Express cases the monitor lists: an objection or a review of an order that is still open, or a delivery report
+    -- nobody reviewed. The order's own news has the same kind and level («الزبون لم يرد»), so the Express notices are told by
+    -- the words they begin with; a test reads them from the functions that send them.
+    return query select x.id, coalesce(naturecare_private.express_waits(x), false)
+      from naturecare_private.express_contract x where x.id = n.order_id and n.level = 'warn'
+        and n.title ~ '^(اعتراض زبون|تصعيد اعتراض|تحقق من التسليم|مراجعة التسليم|مراجعة Express|متابعة تأكيد المنتجات والمبلغ|متابعة رسالة طلب)';
   when 'staff_order', 'new_order' then
     return query select o.id, o.status = 'new' and o.captain_id is null from public.orders o where o.id = n.order_id;
   when 'order_edit' then
@@ -116,8 +128,7 @@ returns setof uuid language sql stable security definer set search_path = '' as 
       union select f.order_id from naturecare_private.order_followups f where f.status = 'open'
       union select e.order_id from naturecare_private.supervisor_escalations e where e.closed_at is null
       union select o.id from public.orders o where o.status = 'new' and o.captain_id is null
-      union select x.id from naturecare_private.express_contract x where x.approval in ('dispute', 'unknown') or x.phase = 'review'
-        or (x.receipt in ('missing', 'different') and x.reviewed is null)) w
+      union select x.id from naturecare_private.express_contract x where naturecare_private.express_waits(x)) w
     join public.notifications n on n.order_id = w.order_id where n.audience = 'admin'
   union all
   select n.id from (
@@ -144,8 +155,9 @@ $$;
 
 create index notifications_admin_kind on public.notifications (kind, created_at desc) where audience = 'admin';
 
--- A notice as the console draws it. The target is given only for a section the account may open.
-create function naturecare_private.notice_json(n public.notifications, p_reader text, p_sections text[])
+-- A notice as the console draws it. The target is given only for a section the account may open; p_waits: the kinds that can
+-- wait for this account.
+create function naturecare_private.notice_json(n public.notifications, p_reader text, p_sections text[], p_waits text[])
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare k record; r record; place text; look text;
 begin
@@ -157,7 +169,7 @@ begin
   look := case n.kind when 'withdrawal' then substring(n.title from '#([0-9]{1,18})') when 'negative_balance' then substring(n.title from '^رصيد سالب: (.+)$')
     when 'availability_inquiry' then split_part(n.body, ' · ', 1) when 'availability_suggestion' then split_part(n.body, ': تغيّرت', 1) end;
   return jsonb_build_object('id', n.id, 'kind', n.kind, 'level', case when n.level = 'warning' then 'warn' else n.level end, 'title', n.title, 'body', n.body,
-    'created_at', n.created_at, 'read', p_reader = any(n.read_by), 'needs_action', coalesce(r.waiting, false),
+    'created_at', n.created_at, 'read', p_reader = any(n.read_by), 'needs_action', coalesce(r.waiting, false) and n.kind = any(p_waits),
     'target', case when place = any(p_sections) then jsonb_strip_nulls(jsonb_build_object('route', place, 'page', k.page,
       'id', case when place = 'orders' and n.kind <> 'order_exchange' then n.order_id else r.record_id end,
       'record', case when place = 'orders' and n.kind <> 'order_exchange' and r.record_id <> n.order_id then r.record_id end,
@@ -174,7 +186,8 @@ begin
   if p_filter is null or p_filter not in ('all', 'unread', 'action') then raise sqlstate 'PT400' using message = 'تصنيف الإشعارات غير معروف'; end if;
   mine := array(select s from unnest(naturecare_private.console_sections()) s where public.console_can_access(s, false));
   kinds := array(select k.kind from naturecare_private.notice_kinds() k where k.section = any(mine) or k.also = any(mine));
-  can_wait := array(select k.kind from naturecare_private.notice_kinds() k where k.waits);
+  -- «status» waits when it is about a fast delivery, which only a full administrator can settle: news for everybody else.
+  can_wait := array(select k.kind from naturecare_private.notice_kinds() k where k.waits and (full_admin or k.kind <> 'status'));
   with visible as not materialized (
     select n.* from public.notifications n where n.audience = 'admin' and (full_admin or n.kind = any(kinds)
       or (n.kind = 'peer_transfer' and exists (select from naturecare_private.peer_transfers t where t.id = n.peer_transfer_id and 'peer-' || t.kind = any(mine))))
@@ -190,9 +203,9 @@ begin
   select jsonb_build_object('at', now(), 'filter', p_filter, 'total', (select count(*) from listed),
     'unread', (select count(*) from visible v where not em = any(v.read_by)),
     'action_count', (select count(*) from waiting),
-    'action', case when p_filter = 'all' and skip = 0 and page_size > 0 then coalesce((select jsonb_agg(naturecare_private.notice_json(n, em, mine) order by g.created_at desc, g.id)
+    'action', case when p_filter = 'all' and skip = 0 and page_size > 0 then coalesce((select jsonb_agg(naturecare_private.notice_json(n, em, mine, can_wait) order by g.created_at desc, g.id)
       from (select * from waiting order by created_at desc, id limit 20) g join public.notifications n on n.id = g.id), '[]'::jsonb) else '[]'::jsonb end,
-    'rows', coalesce((select jsonb_agg(naturecare_private.notice_json(n, em, mine) order by g.created_at desc, g.id)
+    'rows', coalesce((select jsonb_agg(naturecare_private.notice_json(n, em, mine, can_wait) order by g.created_at desc, g.id)
       from (select * from listed order by created_at desc, id offset skip limit page_size) g join public.notifications n on n.id = g.id), '[]'::jsonb)) into result;
   return result;
 end $$;
@@ -221,7 +234,8 @@ begin
 end $$;
 
 revoke all on function naturecare_private.notice_kinds(), naturecare_private.exchange_step(naturecare_private.exchanges),
-  naturecare_private.notice_record(public.notifications), naturecare_private.notices_to_check(), naturecare_private.notice_json(public.notifications, text, text[])
+  naturecare_private.express_waits(naturecare_private.express_contract), naturecare_private.notice_record(public.notifications),
+  naturecare_private.notices_to_check(), naturecare_private.notice_json(public.notifications, text, text[], text[])
   from public, anon, authenticated;
 revoke all on function public.admin_notifications(text, integer, integer), public.admin_notifications_read(uuid[], timestamptz) from public, anon;
 grant execute on function public.admin_notifications(text, integer, integer), public.admin_notifications_read(uuid[], timestamptz) to authenticated;
