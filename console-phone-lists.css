@@ -213,11 +213,12 @@
  .incs-card .incs-cycle.none .icon{display:none}
 
  /* Investment: the state of the section and its refresh slide on one row, then the destinations. */
- .inv-gates{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
- .inv-gates::-webkit-scrollbar{display:none}
+ /* The two switches with the refresh, and the time of the figures whole on its own line. */
+ .inv-gates{gap:4px 8px}
  .inv-gates>.inv-gate{flex:none}
  .inv-gates-end{display:contents}
- .inv-gates-end>.icon-button{position:sticky;inset-inline-end:0;flex:none;margin-inline-start:auto;background:var(--nc-bg)}
+ .inv-gates-end>small{order:1;flex:1 1 100%}
+ .inv-gates-end>.icon-button{flex:none;margin-inline-start:auto}
  .inv-panel.is-phone>.pl-note{margin:0 14px 10px}
  .is-phone .pl-tools:has(.inv-seg) .page-search{flex-basis:96px;min-width:0}
  html[data-nc-style] #main .pl-tools .inv-seg button{padding-inline:10px}
