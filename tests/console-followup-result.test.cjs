@@ -65,7 +65,8 @@ test('the result of a call on a follow-up',async t=>{
   await t.test('a new appointment moves the postponement as the captain’s own function does',async()=>{
    const {o,no,f}=await postponed(20,{p_reason:'no_answer',p_note:'خلف الصيدلية',p_shared_note:'مسافر اليوم'});
    const from=at(44),to=at(47),row=await result(f,'rescheduled',{p_deliver_from:from,p_deliver_to:to});
-   assert.deepEqual([row.id,row.status,row.confirmed,row.outcome,row.reason,row.postpone_count,row.version,row.note,row.shared_note],[f.id,'open',true,'agreed','customer_request',2,2,'خلف الصيدلية',null]);
+   assert.deepEqual([row.id,row.status,row.confirmed,row.outcome,row.reason,row.postpone_count,row.version,row.note,row.shared_note],[f.id,'open',true,'agreed','no_answer',2,2,'خلف الصيدلية',null]);
+   assert.equal((await raw('select naturecare_private.incentive_saved_reason($1,$2,now()) r',[o,id(21)]))[0].r,'postponed_no_answer','the captain’s reason stays, and with it his recognition for saving the order');
    assert.ok(same(row.deliver_from,from)&&same(row.deliver_to,to)&&same(row.due_at,at(43)),'the captain is reminded an hour before');
    assert.ok(same(row.first_due_at,f.first_due_at));
    const last=(await events(f)).at(-1);

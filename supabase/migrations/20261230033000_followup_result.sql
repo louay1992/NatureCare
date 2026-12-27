@@ -157,8 +157,9 @@ begin
       'confirmed', true, 'reason', 'customer_request');
     select * into p from naturecare_private.order_followups where order_id = o.id and kind = 'postpone' and status = 'open' for update;
     if found then
+      -- Why he postponed it stays: an order he then delivers is counted as saved by that reason (incentive_saved_reason).
       update naturecare_private.order_followups set due_at = remind, deliver_from = p_deliver_from, deliver_to = p_deliver_to,
-          confirmed = true, outcome = 'agreed', reason = 'customer_request', shared_note = null, postpone_count = postpone_count + 1,
+          confirmed = true, outcome = 'agreed', shared_note = null, postpone_count = postpone_count + 1,
           notified_at = null, notify_count = 0, updated_at = now(), version = version + 1
         where id = p.id returning * into p;
       perform naturecare_private.followup_event(p.id, o.id, 'changed', story);
