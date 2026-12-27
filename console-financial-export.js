@@ -1,11 +1,11 @@
-import {escapeHTML as E, number as N, longDateTime, sheetStamp, counted} from './console-model.js';
+import {escapeHTML as E, number as N, dayRange, longDate, longDateTime, sheetStamp, counted} from './console-model.js';
 
 const numeric = value => {
  if (value == null || value === '' || !Number.isFinite(Number(value))) throw Error('توجد قيمة مالية غير صالحة في الكشف. يلزم تحديث الكشف ثم إعادة المحاولة.');
  return Number(value);
 };
 const label = (map,key) => Object.hasOwn(map,key) ? map[key] : key || '—';
-const period = f => `${f.from || 'بداية السجل'} — ${f.to || 'حتى وقت الإصدار'}`;
+const period = f => f.from && f.to ? dayRange(f.from, f.to) : `${f.from ? longDate(f.from) : 'بداية السجل'} – ${f.to ? longDate(f.to) : 'حتى وقت الإصدار'}`;
 const flow = f => ({in:'داخل',out:'خارج',reservation:'حجز اتصالات أو فكّه',event:'بلا أثر على الرصيد'}[f.flow] || 'كل الحركات');
 const scope = (f,l) => `${label(l.books,f.book || '') === '—' ? 'كل الحسابات' : label(l.books,f.book)} · ${flow(f)} · ${f.kind ? label(l.kinds,f.kind) : 'كل الأنواع'}`;
 export const FINANCIAL_SUMMARY_NOTE = 'ملخص الأرصدة لكل حساب في الفترة المحددة، قبل فلتر الاتجاه ونوع الحركة. الأرصدة قبل وبعد هي الأرصدة التاريخية الفعلية؛ لا تُجمع الحسابات أو العملات المختلفة. حجوزات الاتصالات وفكّها تؤثر على المتاح فقط.';

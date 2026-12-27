@@ -138,5 +138,5 @@ html[data-nc-style] #main .wt-table tbody tr[data-wt-last]:not([data-current]) >
   @keyframes wt-rise { from { opacity:.3; transform:translateY(8px); } }
 }
 #main .wt-table.orders-table .wt-identity .record-link { min-inline-size:7rem; }
-#main .wt-table.orders-table .wt-identity .order-date { white-space:nowrap; }
+#main .wt-table.orders-table :is(.wt-identity .order-date,.amount) { white-space:nowrap; }
 #main .wt-table.users-table td { color:var(--nc-text); }

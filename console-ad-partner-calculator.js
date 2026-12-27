@@ -1,7 +1,7 @@
 // «التمويل الإعلاني ← التقارير والتسوية ← حاسبة تمويل الوسيط» for the owner and the authorised accountant. The server computes
 // every amount (ads_partner_calculate) and owns every record (ads_partner_settlement); this screen gathers the terms in three
 // groups, shows the result before anything is saved, and keeps estimates apart from the statements that create a debt.
-import { date, escapeHTML as E, dayKey, sheetStamp, counted } from './console-model.js';
+import { date, longDate, escapeHTML as E, dayKey, sheetStamp, counted } from './console-model.js';
 import { icon, noRows } from './console-views.js';
 import { createLeaveGuard } from './console-feedback.js';
 import { actions, amount, createSheet, digits, list, request, sheetError, tag } from './console-ad-partner-kit.js';
@@ -191,7 +191,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
     const planned = String(view.values.expected_paid || view.values.expected_refunded || '').trim();
     const differs = campaign?.report_spend != null && differsBy(Number(r.spend_before_tax) - Number(campaign.report_spend), r.meta_currency);
     const fx = r.fx ? `<p class="ap-fx-line">${icon('arrows-clockwise')} صرف الوسيط ${E(r.fx.rate)} · ${E(r.fx.direction === 'meta_to_settlement' ? `${r.meta_currency}→${r.currency}` : `${r.currency}→${r.meta_currency}`)}
-      · ${E(r.fx.date)} · ${E(r.fx.reference)}</p>` : '';
+      · ${E(longDate(r.fx.date))} · ${E(r.fx.reference)}</p>` : '';
     return `<div class="ap-total-main${view.computing ? ' is-computing' : ''}" aria-busy="${view.computing}">
         <h3 id="ap-total-title" class="ap-total-label">مستحق الوسيط</h3>
         <strong class="ap-total-amount" data-ap-amount>${amount(r.due, r.currency)}</strong>
@@ -415,7 +415,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
         ${s.meta_invoice_ref ? `<div><dt>فاتورة Meta</dt><dd><bdi dir="ltr">${E(s.meta_invoice_ref)}</bdi></dd></div>` : ''}
         ${s.partner_invoice_ref ? `<div><dt>فاتورة الوسيط</dt><dd><bdi dir="ltr">${E(s.partner_invoice_ref)}</bdi></dd></div>` : ''}
         ${s.evidence ? `<div class="ap-wide"><dt>الدليل</dt><dd dir="auto">${E(s.evidence)}</dd></div>` : ''}</dl>
-      <details class="ads-fold"><summary>تفصيل البنود</summary><p class="ap-net">صافي الإعلان بعملة Meta: ${amount(r.net, r.meta_currency)}${r.fx ? ` · صرف ${E(r.fx.rate)} (${E(r.fx.date)}، ${E(r.fx.reference)})` : ' · عامل التحويل 1'}</p>
+      <details class="ads-fold"><summary>تفصيل البنود</summary><p class="ap-net">صافي الإعلان بعملة Meta: ${amount(r.net, r.meta_currency)}${r.fx ? ` · صرف ${E(r.fx.rate)} (${E(longDate(r.fx.date))}، ${E(r.fx.reference)})` : ' · عامل التحويل 1'}</p>
         <ol class="ap-lines">${list(r.lines).map((line) => `<li class="${line.effect === 'subtract' ? 'is-minus' : ''}"><span>${E(LINES[line.key] || line.key)}</span>
           <span class="ap-sign">${line.effect === 'subtract' ? '−' : '+'}</span>${amount(line.amount, s.currency)}</li>`).join('')}
           <li class="ap-line-total"><span>المستحق</span><span class="ap-sign">=</span>${amount(s.due, s.currency)}</li></ol></details>

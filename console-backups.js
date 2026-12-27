@@ -1,5 +1,5 @@
 // Owner-only lazy route. Catalog, job responses and recovery credentials live in memory only.
-import { escapeHTML as E,number,clock,longDateTime,span } from './console-model.js'
+import { escapeHTML as E,number,clock,longDate,longDateTime,span } from './console-model.js'
 import { searchDigits } from './console-presentation.js'
 import { noRows } from './console-views.js'
 import { arabicError, createLeaveGuard, tellForm, working } from './console-feedback.js'
@@ -132,7 +132,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
     if(s.missing)alerts.push(button('missing','غائبة عن الحاوية · '+known(s.missing)))
     if(s.unverified)alerts.push(button('unverified','غير موثّقة · '+known(s.unverified)))
     find('.bc-status').innerHTML=`<div class="bc-stats">
-      ${metric('آخر نسخة موثّقة',s.latest?'<bdi>'+format(s.latest).slice(0,10)+'</bdi>':'—',s.latest?'الساعة '+format(s.latest).slice(-5):'بانتظار نسخة','calendar-blank')}
+      ${metric('آخر نسخة موثّقة',s.latest?longDate(s.latest):'—',s.latest?'الساعة '+clock(s.latest):'بانتظار نسخة','calendar-blank')}
       ${metric('النسخ الموثّقة',known(s.verified),'حسب آخر جرد للحاوية','shield-check')}
       ${metric('حجم النسخ الموثّقة',size(s.bytes),s.previous_bytes!=null?'إصدارات سابقة إضافية · '+size(s.previous_bytes):'دون الإصدارات السابقة','stack')}
       ${metric('طلبات نشطة',known(data.pending),button('jobs','عرض السجل'),'clock-counter-clockwise')}
