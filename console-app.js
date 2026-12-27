@@ -36,7 +36,7 @@ import {createPartnerSpace} from './console-ad-partner-space.js';
 import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request as partnerRequest} from './console-ad-partner-kit.js';
 import {manageAppLogos} from './console-branding.js';
 import {manageAmbience} from './console-ambience.js';
-import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
+import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
@@ -188,18 +188,44 @@ function mountBackups(page){
   if(backupLoad===loading){backupLoad=null;page.innerHTML=pageFailure(new Error('تعذّر تحميل مركز النسخ.'));}
  });
 }
+// A section only the owner opens asks for the identity when its button is pressed, never by itself: a card says what the
+// section holds and why it asks. A confirmed session goes straight in. What the server requires stays as it was.
+const OWNER_SECTIONS={
+ tsa:['حوالات شام كاش','الحوالات الواردة إلى محفظة الشركة، والقرار في كل واحدة منها، وحدّ الاعتماد التلقائي.','اعتماد الحوالة يغيّر رصيد صاحبها، لذلك يُطلب رمز تطبيق المصادقة قبل فتح القسم.'],
+ telecom:['خدمات الاتصالات','طلبات شحن الهاتف، وحسابات المزوّدين ودفعاتهم، وأسعار الخدمات.','القسم يسجّل دفعات ويكشف أرقام هواتف، لذلك يُطلب رمز تطبيق المصادقة قبل فتحه.']
+};
+let identity={};
+function ownerKnown(page){
+ if(identity.route!==state.route){identity={route:state.route};void askIdentity(()=>OwnerMfa.confirmed());}
+ if(identity.known)return true;
+ const [title,holds,why]=OWNER_SECTIONS[state.route];
+ if(!identity.asked)page.innerHTML='<p class="owner-card-wait" role="status">جارٍ فتح القسم…</p>';
+ else if(identity.failed)page.innerHTML=readError(identity.failed,'owner-check');
+ else if(!page.querySelector('.owner-card'))page.innerHTML=`<section class="panel owner-card" aria-labelledby="owner-card-title"><span class="empty-icon">${icon('shield-check')}</span>
+  <h2 id="owner-card-title">يلزم تأكيد الهوية لفتح «${E(title)}»</h2><p>${E(holds)}</p><p>${E(why)} يكفي التأكيد مرة واحدة حتى تسجيل الخروج.</p>
+  <p class="form-error" role="alert" data-owner-card-error></p><button type="button" class="button primary" data-action="owner-identity">${icon('shield-check')}<span>تأكيد الهوية</span></button></section>`;
+ return false;
+}
+async function askIdentity(ask){
+ const mine=identity;let problem='';
+ try{mine.known=await ask(text=>{problem=text;})===true;}catch(e){mine.failed=arabicError(e,'تعذّر التحقق من الهوية. أعد المحاولة.');}
+ if(mine!==identity||state.route!==mine.route)return;
+ const box=document.querySelector('[data-owner-card-error]');if(box)box.textContent=problem;
+ if(mine.known||!mine.asked){mine.asked=true;render();}
+}
 let treasury=null;
-function leaveTsa(){treasury?.destroy();treasury=null;}
+function leaveTsa(){treasury?.destroy();treasury=null;identity={};}
 function mountTsa(page){
+ if(!ownerKnown(page))return;
  const init=!treasury;
  treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{})});
  if(treasury.root.parentElement!==page)page.replaceChildren(treasury.root);
  if(init)void treasury.reload();
 }
 let telecom=null;
-function leaveTelecom(){telecom?.destroy();telecom=null;}
+function leaveTelecom(){telecom?.destroy();telecom=null;identity={};}
 function mountTelecom(page){
- if(!state.isOwner||state.route!=='telecom')return;
+ if(!state.isOwner||state.route!=='telecom'||!ownerKnown(page))return;
  const init=!telecom;
  telecom??=createTelecom({backend,broker:false,verifyOwner:()=>OwnerMfa.ensure(()=>{})});
  if(telecom.root.parentElement!==page)page.replaceChildren(telecom.root);
@@ -804,6 +830,7 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
  if(prev==='points'&&route!==prev)club?.leave();
  if(prev==='backups')leaveBackups();
  if(prev==='nature-ai')leaveNatureLab();
+ if(prev!==route)OwnerMfa.cancel();
  if(prev==='tsa')leaveTsa();
  if(prev==='telecom')leaveTelecom();
  if(prev==='settings'){transition.reset();otpWindow.reset();}
@@ -3240,6 +3267,8 @@ document.addEventListener('click',async e=>{
  if(a.startsWith('fam-')||a.startsWith('plink-'))return studioSide.click(a,v);
  if(a==='cat-family'){const c=state.catalogue;c.folded=c.folded.includes(v)?c.folded.filter(x=>x!==v):[...c.folded,v];paintCatalogue();return;}
  if(a.startsWith('ops-'))return captainWork.click(a,v);
+ if(a==='owner-check'){identity={};render();return;}
+ if(a==='owner-identity'){void withBusy(b,()=>askIdentity(report=>OwnerMfa.ensure(report)),'جارٍ التحقق…');return;}
  if(a==='creq-home'){const {summary,pendingBy}=state.captainRequests;state.captainRequests={...blankCaptainRequests(),summary,pendingBy};navigate(REQUESTS_ROUTE);return;}
  if(a.startsWith('creq-'))return requestsWork.click(a,v);
  if(a.startsWith('inc-'))return incentivesWork.click(a,v,b);

@@ -75,6 +75,10 @@
  global.OwnerMfa={
   activate(nextClient,valid,onFailure=defaultFailure){client=nextClient;current=valid;reportFailure=onFailure;},
   ensure(onFailure=reportFailure){if(!pending){const request=needVerification(onFailure);pending=request;void request.finally(()=>{if(pending===request)pending=null;});}return pending;},
+  // Whether this session is confirmed already. It never opens the window.
+  async confirmed(){if(!client||!current())return false;const {data,error}=await client.rpc('owner_has_strong_session');if(error)throw error;return data===true;},
+  // The section that asked is left: its window goes with it, also one that was about to open.
+  cancel(){if(pending)complete(false);},
   reset(){complete(false);pending=null;current=()=>false;client=null;reportFailure=defaultFailure;},
  };
 })(globalThis);

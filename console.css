@@ -2552,6 +2552,12 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .console-owner-mfa p { margin-block: 8px 12px; overflow-wrap: anywhere; }
 .console-owner-mfa img { display: block; margin-inline: auto; max-inline-size: 100%; }
 .console-owner-mfa [hidden] { display: none; }
+.owner-card { max-inline-size: 560px; margin: 24px auto; padding: 32px 24px; text-align: center; }
+.owner-card h2 { font-size: 18px; line-height: 1.6; }
+.owner-card p { max-inline-size: 46ch; margin: 10px auto 0; color: var(--muted); font-size: 14px; line-height: 1.9; }
+.owner-card .form-error:empty { display: none; }
+.owner-card .button { min-block-size: 48px; min-inline-size: 200px; margin-block-start: 24px; }
+.owner-card-wait { padding: 40px 24px; color: var(--muted); text-align: center; }
 [data-invite-keyboard] .console-owner-mfa[open] { inset-block-start: var(--invite-visible-top); inset-block-end: auto; margin-block: 0; }
 @media (max-width: 760px) {
   .admin-account-list { padding-inline: 16px; }

@@ -111,6 +111,7 @@ jobs:
               node tests/console-profit-loss-browser.cjs
               node tests/console-money-columns-browser.cjs
               node tests/console-home-numbers-browser.cjs
+              node tests/console-owner-identity-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs
