@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ChevronLeft, ChevronRight, Play, Pause, Sprout, Star, LayoutGrid, RotateCcw, Gift } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Play, Pause, Sprout, Star, LayoutGrid, RotateCcw, Gift, Pointer } from "lucide-react-native";
 import { SkeletonBlock } from "@naturecare/ui";
 import { MembershipArt } from "./unified/MembershipArt";
 import { all as scenes, sceneFor, title as sceneName } from "./unified/scenePicker";
@@ -62,7 +62,9 @@ function OccasionTitle({ texts, year, accent, tight, onPress }: { texts: SceneTe
             <Txt kind="small" tone="onHero" numberOfLines={1} style={{ color: accent, fontFamily: font.bold }}>{texts.title}</Txt>
             {!!texts.subtitle && !tight && <Txt kind="small" tone="onHero" numberOfLines={1} style={{ opacity: 0.82 }}>{texts.subtitle}</Txt>}
           </View>
-          <View style={s.gift}><Gift size={16} color="#493008"/><Txt kind="small" style={{color:"#493008"}}>التهنئة</Txt><ChevronLeft size={14} color="#493008"/></View>
+          <LinearGradient colors={["#edc473","#ffecb6","#edc473"]} start={{x:0,y:0}} end={{x:1,y:0.6}} style={s.gift}>
+            <Gift size={16} color="#493008"/><Txt kind="small" style={{color:"#493008",fontFamily:font.bold}}>التهنئة</Txt><ChevronLeft size={14} color="#493008"/>
+          </LinearGradient>
         </View>
       )}
     </Pressable>
@@ -152,7 +154,7 @@ const Card = React.memo(function Card({ owner, revised, name, rank, hidden, supe
         the element would remount the badge and the weather): with nothing to replay only onPress goes, never `disabled`,
         which the web passes down to the badge and the chips as aria-disabled. Not a focus stop (focusable, tabIndex) and
         not an accessibility element (iOS): TalkBack, VoiceOver and the keyboard have the replay in the window. */}
-    <Pressable accessible={false} focusable={false} tabIndex={-1} style={!replayable && s.inert} onPress={replayable ? replayOnce : undefined} testID="plus-card">
+    <Pressable accessible={false} focusable={false} tabIndex={-1} style={[s.cardFrame,!replayable && s.inert]} onPress={replayable ? replayOnce : undefined} testID="plus-card">
     <LinearGradient
       onTouchStart={e=>{drag.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY}}}
       onTouchEnd={e=>{
@@ -165,17 +167,19 @@ const Card = React.memo(function Card({ owner, revised, name, rank, hidden, supe
         {(ready||!!picked) && <MembershipArt key={ambience?.cycle??key} ambience={ambience} seen={picked?null:seen} markSeen={markSeen} preview={!!picked}
 
            still={still || open || tour || !watching || away || covered} replay={replay} quiet={key==="off"}/>}
+        {!reduced&&key!=="off"&&<View aria-hidden pointerEvents="none" style={s.hint}><Pointer size={14} color="#ffe7ad" /></View>}
         <View style={[s.info,tight&&{width:"59%"}]} pointerEvents="box-none">
           <View style={s.identity}>
             {(rank || loading || failed) && <View style={s.rankSlot}>
               <RankBadge rank={rank} loading={!rank && loading} failed={!rank && failed} tone="hero" slot="hero" priority={1} bench={bench} testID="rank-badge-hero" />
             </View>}
-            <Txt kind="caption" tone="onHero" style={{color:"#ffdf95"}}>{supervisor?"مشرفة فريق":"مسوّقة"}</Txt>
+            <Txt kind="caption" tone="onHero" style={{color:"#ffdf95",fontFamily:font.bold}}>{supervisor?"مشرفة فريق":"مسوّقة"}</Txt>
           </View>
-          <Txt kind="heading" tone="onHero" numberOfLines={2}>{name.trim() || (supervisor?"مشرفة NatureCare":"مسوّقة NatureCare")}</Txt>
+          <Txt kind="heading" tone="onHero" numberOfLines={2} style={!tight&&{fontSize:23}}>{name.trim() || (supervisor?"مشرفة NatureCare":"مسوّقة NatureCare")}</Txt>
           {data !== null && <View style={[s.chips,textScale>1.3&&{flexDirection:"column",alignItems:"stretch"}]}>
             <Chip loading={waiting} onPress={onLevel} hint="يفتح مستواي" icon={<Sprout size={13} color={accent} aria-hidden/>}
               text={level==null?null:hidden?"••••":formatQty(level)} spoken={hidden?"نقاط الإنجاز مخفية":level==null?"نقاط الإنجاز غير متاحة الآن":`نقاط الإنجاز ${pointsCount(level)}${days ? ` خلال آخر ${days} يوماً` : ""}`} />
+            {textScale<=1.3&&<View aria-hidden style={s.divider}/>}
             <Chip loading={waiting} onPress={onPoints} hint="يفتح مكافآتي" icon={<Star size={13} color={accent} aria-hidden/>}
               text={points==null?null:hidden?"••••":formatQty(points)} spoken={hidden?"رصيدكِ مخفي":points==null?"رصيد النقاط غير متاح الآن":`رصيدكِ ${pointsCount(points)} متاحة`} />
           </View>}
@@ -210,9 +214,12 @@ const Card = React.memo(function Card({ owner, revised, name, rank, hidden, supe
 
 const useStyles = themedStyles((c) => StyleSheet.create({
  inert:{cursor:"auto"},
+ cardFrame:{borderRadius:25,boxShadow:"0 6px 15px rgba(21,63,52,0.15)"},
+ hint:{position:"absolute",bottom:6,left:8,width:25,height:25,alignItems:"center",justifyContent:"center",borderRadius:13,borderWidth:1,borderColor:"#ebcc7f66",backgroundColor:"#00281eb3"},
+ divider:{width:1,marginVertical:6,backgroundColor:"#efcb7d44"},
  card:{borderRadius:25,borderWidth:1,borderColor:"#be9f5e",overflow:"hidden"},
- upper:{minHeight:180,justifyContent:"center",paddingVertical:10,paddingHorizontal:13},
- info:{alignSelf:"flex-end",width:"53%",gap:4},
+ upper:{minHeight:180,justifyContent:"center",paddingVertical:8,paddingHorizontal:14},
+ info:{alignSelf:"flex-end",width:"53%",gap:3},
  identity:{flexDirection:"row-reverse",alignItems:"center",justifyContent:"center",gap:4,flexWrap:"wrap",borderColor:"#efcb7d66",borderWidth:1,borderRadius:20,paddingHorizontal:5},
  rankSlot:{flexShrink:1},
  chips:{flexDirection:"row-reverse",gap:4},
@@ -221,9 +228,9 @@ const useStyles = themedStyles((c) => StyleSheet.create({
  unit:{flexDirection:"row-reverse",alignItems:"center",gap:2},
  advance:{minHeight:39,justifyContent:"center",gap:5},
  track:{height:5,borderRadius:6,backgroundColor:"#ffffff40",alignItems:"flex-end"},
- titleSlot:{paddingVertical:9,paddingHorizontal:14,minHeight:58,borderTopWidth:1,borderColor:"#efcb7d55",backgroundColor:"#021f1c55"},
+ titleSlot:{paddingVertical:7,paddingHorizontal:14,minHeight:58,borderTopWidth:1,borderColor:"#efcb7d55",backgroundColor:"#021f1c55"},
  title:{flexDirection:"row-reverse",alignItems:"center",gap:space.sm,justifyContent:"space-between"},
- titleText:{flex:1,minWidth:0},gift:{borderRadius:18,backgroundColor:"#ffe4a8",flexDirection:"row-reverse",alignItems:"center",paddingHorizontal:10,minHeight:38,gap:5},
+ titleText:{flex:1,minWidth:0},gift:{borderRadius:18,flexDirection:"row-reverse",alignItems:"center",paddingHorizontal:10,minHeight:38,gap:5},
  band:{paddingHorizontal:15,paddingVertical:9,flexDirection:"row-reverse",flexWrap:"wrap",gap:4,alignItems:"center",justifyContent:"space-between",minHeight:48,backgroundColor:"#021f1c55"},
  dock:{flexDirection:"row-reverse",alignItems:"center",gap:3,marginTop:8,justifyContent:"space-between",flexWrap:"wrap"},
  pick:{flexDirection:"row-reverse",alignItems:"center",gap:7,paddingHorizontal:9,minHeight:44,borderRadius:15,backgroundColor:c.brandSoft},

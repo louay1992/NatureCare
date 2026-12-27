@@ -55,7 +55,7 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       style={[{ flexDirection: "row-reverse", padding: PAD, borderRadius: dock?24:corners.md + PAD, borderCurve: "continuous", backgroundColor: c.surface, opacity: disabled ? 0.6 : 1,
-        borderWidth: 1, borderColor: c.line }, wrap && { flexWrap: "wrap" }]}>
+        borderWidth: 1, borderColor: c.line }, dock&&{borderBottomLeftRadius:0,borderBottomRightRadius:0,boxShadow:"0 -4px 22px rgba(29,70,55,0.04)"}, wrap && { flexWrap: "wrap" }]}>
       {!wrap && segment > 0 && <Animated.View pointerEvents="none" style={[{ position: "absolute", top: PAD, bottom: PAD, right: PAD, width: segment,
         borderRadius: dock?17:corners.md, borderCurve: "continuous", backgroundColor: c.brandSoft }, pill]} />}
       {items.map((item) => {
@@ -73,7 +73,7 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
               <Animated.View style={{ flexDirection: stacked ? "column" : "row-reverse", alignItems: "center", justifyContent: "center", gap: stacked ? space.xs : 6, maxWidth: "100%",
                 opacity: pressed && !active ? 0.7 : 1, transform: [{ scale: pressed && !reduced ? 0.97 : 1 }],
                 transitionProperty: "transform", transitionDuration: PLUS_MOTION.press, transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1) }}>
-                {item.flower&&<View style={{marginTop:-18,width:43,height:43,borderRadius:24,backgroundColor:c.heroFrom,alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:c.surface}}><LiveBrandMark size={34} animated={false}/></View>}
+                {item.flower&&<View style={{marginTop:-19,width:49,height:49,borderRadius:25,backgroundColor:c.heroFrom,alignItems:"center",justifyContent:"center",borderWidth:2,borderColor:"#fff9dc",boxShadow:"0 4px 10px rgba(22,76,50,0.16)"}}><LiveBrandMark size={36} animated={false}/></View>}
                 {Icon && <Icon size={dock?22:19} color={ink} strokeWidth={active ? 2.1 : 1.7} aria-hidden />}
                 <Txt kind="small" numberOfLines={fourTabs || multiline ? undefined : 1} maxFontSizeMultiplier={fourTabs || multiline ? 1.6 : 1.15}
                   style={[{ flexShrink: 1, fontFamily: active ? "ArabicBold" : "Arabic", fontSize: size, lineHeight: Math.round(size * 1.6), color: ink },

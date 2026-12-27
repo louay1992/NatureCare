@@ -1,6 +1,6 @@
 -- Plus sales draw. Publishing a round is an explicit owner action. No existing
 -- campaign is activated, paid out or announced by installing this migration.
-begin;
+-- The migration runner owns the transaction, including journal registration.
 set local lock_timeout = '5s';
 
 create table naturecare_private.plus_draws (
@@ -814,4 +814,3 @@ begin
   end if;
 end $$;
 notify pgrst,'reload schema';
-commit;

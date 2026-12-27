@@ -1,5 +1,5 @@
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { formatQty, pointsCount } from "../../design/format";
 import { Txt } from "../../design/kit";
 import { themedStyles } from "../../design/Theme";
@@ -34,15 +34,16 @@ function ShortcutButton({kind,title,detail,hint,label=`${title}، ${detail}`,sel
  kind:Shortcut;title:string;detail:string;hint?:string;label?:string;selected?:boolean;onPress:()=>void;
 }){
  const s=useStyles();
+ const {width}=useWindowDimensions();
  return <Pressable testID={kind==="month"?"monthly-activity-entry":`rewards-shortcut-${kind}`} accessibilityRole={kind==="level"?"tab":"button"}
    accessibilityLabel={label} accessibilityHint={hint} accessibilityState={selected===undefined?undefined:{selected}} aria-selected={selected}
    onPress={onPress} style={({pressed})=>[s.button,kind==="month"&&{flex:1.21},selected&&s.selected,pressed&&s.pressed]}>
-    <Mark kind={kind}/><Txt kind="caption" style={s.label}>{title}</Txt><Txt kind="caption" tone="soft" style={s.detail}>{detail}</Txt>
+    <Mark kind={kind} size={Math.min(65,Math.max(50,Math.round(width*.16)))}/><Txt kind="caption" style={s.label}>{title}</Txt><Txt kind="caption" tone="soft" style={s.detail}>{detail}</Txt>
  </Pressable>
 }
 const useStyles=themedStyles((c,corners)=>StyleSheet.create({
- row:{...rtlRow,alignItems:"stretch",gap:2},levelTab:{flex:1,minWidth:touch},
- button:{flex:1,minWidth:touch,minHeight:touch,alignItems:"center",borderRadius:corners.md,gap:3,paddingVertical:4},
+ row:{...rtlRow,alignItems:"stretch",gap:2,marginHorizontal:-3,marginTop:-8},levelTab:{flex:1,minWidth:touch},
+ button:{flex:1,minWidth:touch,minHeight:touch,alignItems:"center",borderRadius:corners.md,gap:2,paddingVertical:1},
  selected:{backgroundColor:c.brandSoft},pressed:{backgroundColor:c.brandSoft,opacity:.83},
  label:{fontFamily:font.bold,textAlign:"center",fontSize:11,maxWidth:"100%"},detail:{textAlign:"center",fontSize:11}
 }));

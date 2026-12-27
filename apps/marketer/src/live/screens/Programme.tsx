@@ -923,7 +923,7 @@ export function ProgrammeScreen({
 
 const useStyles = themedStyles(() =>
   StyleSheet.create({
-    page: { padding: space.lg, paddingTop: space.md, gap: space.md, paddingBottom: space.xxl },
+    page: { padding: space.lg, paddingTop: 6, gap: 9, paddingBottom: space.xxl },
     section: { gap: space.md },
   }),
 );
