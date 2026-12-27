@@ -781,7 +781,7 @@
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > :is(b,strong,span):has(+ :is(small,.ops-confirm)) { white-space: nowrap; }
     /* The first column has a width of its own: a name longer than it takes a second line, never the next column. */
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td.wt-identity > :is(b,strong,span):has(+ :is(small,.ops-confirm)) { white-space: normal; }
-    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll .wt-identity { min-inline-size: 9.5em; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll .wt-identity { min-inline-size: max(9rem,9.5em); }
     /* A column is never narrower than its longest word: numbers and names do not break inside. */
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td,
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td :is(.button,.button > span,.record-link,b,strong,small) { overflow-wrap: break-word; }
@@ -940,6 +940,8 @@
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .clip { max-width: 6.25rem; }
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table :is(th,tbody td) { padding-inline: 4px; }
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table td.status-cell { min-width: 7rem; }
+    /* The month is written as a word: its hour goes under it where the line has no room, beside a customer of three lines. */
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .wt-identity .order-date { white-space: normal; }
   }
   /* Beside an open order the quick views wait in the menu too, and leave their room to whole labels. */
   @media (min-width:1100px) {

@@ -30,6 +30,8 @@
  html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet>summary>span{white-space:nowrap}
  html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet .filters-panel{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
  .pl-sheet form{display:contents}
+ /* A date and its button take some 175px, more than half of the sheet: each has a line of its own (console.css). */
+ @media(max-width:429px){.pl-sheet .filters-panel :has(>input[type=date]){grid-column:1/-1}}
  .pl-sheet .popover-panel :is(label,.field,.filter-control){min-width:0;margin:0}
  .pl-sheet .filters-panel :is(label,.field):not(.filter-control){display:grid;gap:4px;align-content:start;font-size:13px;font-weight:600;color:var(--nc-text)}
  html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet .filters-panel :is(input:not([type=checkbox],[type=radio]),select){width:100%;min-width:0;min-height:48px;padding-block:8px;padding-inline:10px;font:inherit;font-size:16px;font-weight:400;color:var(--nc-text);background-color:var(--nc-surface);border:1px solid var(--nc-border);border-radius:10px}
