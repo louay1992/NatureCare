@@ -141,6 +141,55 @@ test('notifications open their records, count the unread and put the waiting wor
    await db.exec('reset role;set role anon');await assert.rejects(centre(),/permission denied/);await assert.rejects(read(),/permission denied/);
   });
 
+  // Red step, run against 9bf7526c before the fix: no rows and an unread of 0, because the kind belonged to one section only.
+  await t.test('an account with the finance section gets the payment requests it may decide',async()=>{
+   const finance='notice-finance@test';await db.exec('reset role');await seedAccount(db,finance);
+   await db.exec(`insert into admins(email,auth_user_id,perms) values('${finance}','${userId(finance)}',array['console:finance:read'])`);
+   await as(finance,'admin_notifications');
+   const r=await centre();
+   assert.deepEqual([r.rows.map(x=>x.id),r.unread,r.action.map(x=>x.id)],[[N.payment],1,[N.payment]]);
+   assert.deepEqual(r.rows[0].target,{route:'finance',id:R.payment},'the section it may open');
+   await as(finance,'admin_notifications_read');assert.deepEqual(await read(),{unread:0,marked:1});
+   await as(admin);
+   assert.deepEqual((await centre()).rows.find(x=>x.id===N.payment).target,{route:'captain-requests',id:R.payment});
+  });
+
+  // Red step, run against 9bf7526c before the fix: the orders account was given the notice, because it names an order.
+  await t.test('a kind nobody mapped is for full administrators only, even when it names an order',async()=>{
+   const [stray]=await notice('something_new','نوع لا نعرفه','مبلغ',O(1));
+   await as(ordersDesk,'admin_notifications');assert.ok(!(await centre()).rows.some(x=>x.id===stray));
+   await as(ordersDesk,'admin_notifications_read');assert.deepEqual(await read([stray]),{unread:0,marked:0});
+   await as(admin);
+   assert.deepEqual((await centre()).rows.find(x=>x.id===stray).target,{route:'orders',id:O(1),order_id:O(1)});
+  });
+
+  // Red step, run against 9bf7526c before the fix: action_count 0 instead of 17, because the waiting records were looked for
+  // among the newest 400 notices only.
+  await t.test('waiting work stays on top however many notices came after it, and no kind of it is missed',async()=>{
+   // The kinds the first fixture has no waiting record of; then 401 newer notices of an order that is with a captain.
+   await raw(`update price_requests set status='pending' where id='${R.price}'`);
+   await raw(`update naturecare_private.supervisor_escalations set closed_at=null,close_note=null where id='${R.escalation}'`);
+   await raw(`insert into naturecare_private.order_edit_requests(id,order_id,captain_id,membership_id,items,created_at) values('${id(221)}','${O(1)}','${C}','${id(220)}','[{}]',now()-interval '1 day')`);
+   await notice('order_edit','منتجات بانتظار تسعير المسوّقة','',O(1),'warn');await notice('followup_cancel_request','طلب إلغاء من الزبون','',O(5),'warning');await notice('new_order','طلب شخصي من الرصيد','',O(8));
+   [,at]=await notice('supervisor_application','طلب مشرفة جديد: هبة');
+   await raw(`insert into naturecare_private.supervisor_applications(id,user_id,name,phone,assignment_id,pinned,team_name,team_code,created_at) values('${id(222)}','${userId(second)}','هبة','0933000902','${id(6)}','{}','الورد','123456',$1)`,[at]);
+   [,at]=await notice('team_request','طلب فريق إضافي: الندى');
+   await raw(`insert into naturecare_private.team_requests(id,supervisor_auth_id,base_team_id,name,join_code,default_margin,pinned,created_at) values('${id(223)}','${userId(second)}','${id(6)}','الندى','123457',5,'{}',$1)`,[at]);
+   await raw(`insert into naturecare_private.invest_deposits(id,user_id,role,channel,status,amount,currency,dest_code,dest_name) values('${id(224)}','${userId(second)}','marketer','shamcash','pending_review',50,'ل.س','c','n')`);
+   await notice('invest_deposit','إيداع شام كاش بانتظار التحقق','NC-DEP-'+await one(`select deposit_no from naturecare_private.invest_deposits where id='${id(224)}'`)+' · رنا');
+   [,at]=await notice('availability_inquiry','استعلام توفّر','بلسم · حلب · 2 قطعة');
+   await raw(`insert into products(id,name,price) values('${id(225)}','بلسم',1)`);
+   await raw(`insert into availability_inquiries(id,product_id,province_id,member_id,created_at) values('${id(226)}','${id(225)}','${id(227)}','${id(220)}',$1)`,[at]);
+   await raw(`insert into notifications(audience,kind,level,title,body,order_id,created_at) select 'admin','staff_order','info','طلب جديد','','${O(1)}',now()-make_interval(secs=>g) from generate_series(1,401) g`);
+   await db.exec('reset role');
+   assert.deepEqual((await db.query(`select k.kind from naturecare_private.notice_kinds() k where k.waits and not exists(
+     select from notifications n cross join lateral naturecare_private.notice_record(n) r where n.audience='admin' and n.kind=k.kind and r.waiting)`)).rows,[],'the check covers every kind that can wait');
+   const every=(await db.query(`select id from (select distinct on (r.record_id) n.id,n.created_at from notifications n cross join lateral naturecare_private.notice_record(n) r
+     where n.audience='admin' and r.waiting order by r.record_id,n.created_at desc) x order by created_at desc`)).rows.map(x=>x.id);
+   await as(admin);const r=await centre('action',0,100);
+   assert.deepEqual([r.action_count,r.rows.map(x=>x.id)],[every.length,every],'as if every notice had been asked');
+  });
+
   await t.test('every kind the server sends to the administration is mapped, and the texts it is found by are still written',async()=>{
    await db.exec('reset role');
    const bodies=(await db.query("select p.proname name,p.prosrc src from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','naturecare_private')")).rows;

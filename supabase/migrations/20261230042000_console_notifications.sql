@@ -8,21 +8,22 @@
 -- them read for this account only. mark_notifications_read, which the captain app calls, is not touched.
 --
 -- Most notices carry no record id, so the record is found by what the sending function writes: the request number in the
--- title, or the time of the same transaction. A kind that is not in notice_kinds() is shown to full administrators
+-- title, or the time of the same transaction. A kind that is not in notice_kinds() is shown to full administrators only,
 -- without a link (an unknown kind with an order opens the order).
 --
 -- To go back (no other function and no data changes):
 --   drop function public.admin_notifications_read(uuid[], timestamptz), public.admin_notifications(text, integer, integer),
 --     naturecare_private.notice_json(public.notifications, text, text[]), naturecare_private.notice_record(public.notifications),
---     naturecare_private.exchange_step(naturecare_private.exchanges), naturecare_private.notice_kinds();
+--     naturecare_private.notices_to_check(), naturecare_private.exchange_step(naturecare_private.exchanges), naturecare_private.notice_kinds();
 --   drop index public.notifications_admin_kind;
 
--- One line for each kind sent to the administration: the section that owns it, the page of that section, and whether its
--- record can wait for a decision. peer_transfer has two sections (cash and stock), decided by the transfer itself.
+-- One line for each kind sent to the administration: the section that owns it, the page of that section, whether its
+-- record can wait for a decision, and a second section that reads and decides the same records (finance and the captains'
+-- payment requests, captain_requests_access). peer_transfer has two sections (cash and stock), decided by the transfer itself.
 create function naturecare_private.notice_kinds()
-returns table(kind text, section text, page text, waits boolean)
+returns table(kind text, section text, page text, waits boolean, also text)
 language sql immutable set search_path = '' as $$
-  values ('status', 'orders', null::text, true), ('staff_order', 'orders', null, true), ('new_order', 'orders', null, true),
+  select v.*, case v.kind when 'payment_request' then 'finance' end from (values ('status', 'orders', null::text, true), ('staff_order', 'orders', null, true), ('new_order', 'orders', null, true),
     ('order_edit', 'orders', null, true), ('order_return', 'orders', null, false), ('captain_note', 'orders', null, false),
     ('payment_method', 'orders', null, false), ('price_request', 'orders', 'pricing', true), ('order_exchange', 'orders', 'exchanges', true),
     ('decision_request', 'decisions', null, true), ('followup_escalated', 'followups', null, true), ('followup_cancel_request', 'followups', null, true),
@@ -30,7 +31,7 @@ language sql immutable set search_path = '' as $$
     ('supply_request', 'stock', 'supply', true), ('supervisor_application', 'leadership', null, true), ('supervisor_escalation', 'leadership', null, true),
     ('team_request', 'teams', null, true), ('invest_deposit', 'investments', null, true), ('peer_transfer', null, null, true),
     ('availability_inquiry', 'catalogue', 'availability', true), ('availability_suggestion', 'catalogue', 'availability', false),
-    ('negative_balance', 'rewards', null, false), ('info', 'points', 'rewards', false)
+    ('negative_balance', 'rewards', null, false), ('info', 'points', 'rewards', false)) v(kind, section, page, waits)
 $$;
 
 -- What an exchange waits for from the administration: a review or a step (the desk's pending and action modes, without
@@ -102,6 +103,42 @@ begin
   end case;
 end $$;
 
+-- The notices whose record may still wait, reached from the records that wait and not from the newest notices, so an old
+-- request stays on top however many notices came after it. This only narrows the search, by the order, the time or the
+-- number notice_record finds each record by; notice_record decides, and a test holds the two together.
+create function naturecare_private.notices_to_check()
+returns setof uuid language sql stable security definer set search_path = '' as $$
+  select n.id from (
+      select r.order_id from public.price_requests r where r.status = 'pending'
+      union select r.order_id from naturecare_private.order_edit_requests r where r.status = 'pending'
+      union select d.order_id from naturecare_private.order_decisions d where d.status = 'open'
+      union select f.order_id from naturecare_private.order_followups f where f.status = 'open'
+      union select e.order_id from naturecare_private.supervisor_escalations e where e.closed_at is null
+      union select o.id from public.orders o where o.status = 'new' and o.captain_id is null
+      union select x.id from naturecare_private.express_contract x where x.approval in ('dispute', 'unknown') or x.phase = 'review'
+        or (x.receipt in ('missing', 'different') and x.reviewed is null)) w
+    join public.notifications n on n.order_id = w.order_id where n.audience = 'admin'
+  union all
+  select n.id from (
+      select 'round_closed' kind, r.created_at from naturecare_private.captain_rounds r where r.status = 'submitted'
+      union all select 'payment_request', r.created_at from naturecare_private.captain_payment_requests r where r.status = 'pending'
+      union all select 'supervisor_application', a.created_at from naturecare_private.supervisor_applications a where a.status = 'pending'
+      union all select 'team_request', r.created_at from naturecare_private.team_requests r where r.status = 'pending'
+      union all select 'availability_inquiry', i.created_at from public.availability_inquiries i where i.status = 'open') w
+    join public.notifications n on n.kind = w.kind and n.created_at between w.created_at - interval '10 seconds' and w.created_at where n.audience = 'admin'
+  union all
+  select n.id from (
+      select 'order_exchange' kind, x.request_no no from naturecare_private.exchanges x where naturecare_private.exchange_step(x)
+      union all select 'withdrawal', w.request_no from naturecare_private.withdrawals w where w.status = 'pending' and w.captain_id is null
+      union all select 'supply_request', s.request_no from public.supply_requests s where s.status in ('open', 'seen')
+      union all select 'invest_deposit', d.deposit_no from naturecare_private.invest_deposits d where d.status = 'pending_review') w
+    join public.notifications n on n.kind = w.kind and w.no = case n.kind when 'invest_deposit' then substring(n.body from 'NC-DEP-([0-9]{1,18})')
+      else substring(n.title from '#([0-9]{1,18})') end::bigint where n.audience = 'admin'
+  union all
+  select n.id from naturecare_private.peer_transfers t join public.notifications n on n.peer_transfer_id = t.id
+    where t.status in ('pending', 'disputed') and n.audience = 'admin'
+$$;
+
 create index notifications_admin_kind on public.notifications (kind, created_at desc) where audience = 'admin';
 
 -- A notice as the console draws it. The target is given only for a section the account may open.
@@ -112,7 +149,8 @@ begin
   select * into k from naturecare_private.notice_kinds() x where x.kind = n.kind;
   select * into r from naturecare_private.notice_record(n) limit 1;
   place := case when n.kind = 'peer_transfer' then (select 'peer-' || t.kind from naturecare_private.peer_transfers t where t.id = n.peer_transfer_id)
-    when k.kind is null and n.order_id is not null then 'orders' else k.section end;
+    when k.kind is null and n.order_id is not null then 'orders'
+    when k.section = any(p_sections) then k.section else coalesce(k.also, k.section) end;
   look := case n.kind when 'withdrawal' then substring(n.title from '#([0-9]{1,18})') when 'negative_balance' then substring(n.title from '^رصيد سالب: (.+)$')
     when 'availability_inquiry' then split_part(n.body, ' · ', 1) when 'availability_suggestion' then split_part(n.body, ': تغيّرت', 1) end;
   return jsonb_build_object('id', n.id, 'kind', n.kind, 'level', case when n.level = 'warning' then 'warn' else n.level end, 'title', n.title, 'body', n.body,
@@ -132,18 +170,15 @@ begin
   if em is null or (full_admin or naturecare_private.console_scoped()) is not true then raise sqlstate 'PT403' using message = 'يلزم حساب إدارة'; end if;
   if p_filter is null or p_filter not in ('all', 'unread', 'action') then raise sqlstate 'PT400' using message = 'تصنيف الإشعارات غير معروف'; end if;
   mine := array(select s from unnest(naturecare_private.console_sections()) s where public.console_can_access(s, false));
-  kinds := array(select k.kind from naturecare_private.notice_kinds() k where k.section = any(mine));
+  kinds := array(select k.kind from naturecare_private.notice_kinds() k where k.section = any(mine) or k.also = any(mine));
   can_wait := array(select k.kind from naturecare_private.notice_kinds() k where k.waits);
   with visible as not materialized (
     select n.* from public.notifications n where n.audience = 'admin' and (full_admin or n.kind = any(kinds)
-      or (n.kind = 'peer_transfer' and exists (select from naturecare_private.peer_transfers t where t.id = n.peer_transfer_id and 'peer-' || t.kind = any(mine)))
-      or (n.order_id is not null and 'orders' = any(mine) and not exists (select from naturecare_private.notice_kinds() k where k.kind = n.kind)))
+      or (n.kind = 'peer_transfer' and exists (select from naturecare_private.peer_transfers t where t.id = n.peer_transfer_id and 'peer-' || t.kind = any(mine))))
   ), waiting as materialized (
-    -- The newest notice of each record that still waits, among the last 400 notices whose kind can wait.
+    -- The newest notice of each record that still waits.
     select distinct on (r.record_id) c.id, c.created_at from (
-        select v.id, v.created_at from visible v where v.kind = any(can_wait)
-          and (v.kind <> 'status' or (v.level = 'warn' and exists (select from naturecare_private.express_contract x where x.id = v.order_id)))
-        order by v.created_at desc limit 400) c
+        select v.id, v.created_at from visible v where v.kind = any(can_wait) and v.id in (select naturecare_private.notices_to_check())) c
       join public.notifications n on n.id = c.id cross join lateral naturecare_private.notice_record(n) r where r.waiting order by r.record_id, c.created_at desc, c.id
   ), listed as (
     select v.id, v.created_at from visible v where p_filter = 'all' or (p_filter = 'unread' and not em = any(v.read_by))
@@ -168,12 +203,11 @@ declare full_admin boolean := coalesce(naturecare_private.console_full_admin(), 
 begin
   if em is null or (full_admin or naturecare_private.console_scoped()) is not true then raise sqlstate 'PT403' using message = 'يلزم حساب إدارة'; end if;
   mine := array(select s from unnest(naturecare_private.console_sections()) s where public.console_can_access(s, false));
-  kinds := array(select k.kind from naturecare_private.notice_kinds() k where k.section = any(mine));
+  kinds := array(select k.kind from naturecare_private.notice_kinds() k where k.section = any(mine) or k.also = any(mine));
   -- Two administrators marking everything at once take the rows in the same order.
   with visible as not materialized (
     select n.* from public.notifications n where n.audience = 'admin' and (full_admin or n.kind = any(kinds)
-      or (n.kind = 'peer_transfer' and exists (select from naturecare_private.peer_transfers t where t.id = n.peer_transfer_id and 'peer-' || t.kind = any(mine)))
-      or (n.order_id is not null and 'orders' = any(mine) and not exists (select from naturecare_private.notice_kinds() k where k.kind = n.kind)))
+      or (n.kind = 'peer_transfer' and exists (select from naturecare_private.peer_transfers t where t.id = n.peer_transfer_id and 'peer-' || t.kind = any(mine))))
   ), picked as materialized (
     select n.id from public.notifications n where n.id in (select v.id from visible v where not em = any(v.read_by)
       and (p_ids is null or v.id = any(p_ids)) and (p_until is null or v.created_at <= p_until)) order by n.id for no key update
@@ -184,7 +218,8 @@ begin
 end $$;
 
 revoke all on function naturecare_private.notice_kinds(), naturecare_private.exchange_step(naturecare_private.exchanges),
-  naturecare_private.notice_record(public.notifications), naturecare_private.notice_json(public.notifications, text, text[]) from public, anon, authenticated;
+  naturecare_private.notice_record(public.notifications), naturecare_private.notices_to_check(), naturecare_private.notice_json(public.notifications, text, text[])
+  from public, anon, authenticated;
 revoke all on function public.admin_notifications(text, integer, integer), public.admin_notifications_read(uuid[], timestamptz) from public, anon;
 grant execute on function public.admin_notifications(text, integer, integer), public.admin_notifications_read(uuid[], timestamptz) to authenticated;
 -- Both check each section themselves, so neither is registered under one.
