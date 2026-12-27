@@ -78,7 +78,7 @@ test('the details of an order come in below what is already being read',async t=
    window.was=read.map(n=>[n.textContent.trim(),n.getBoundingClientRect().x,n.getBoundingClientRect().y]);
    return was.map(w=>w[0]);
   });
-  for(const text of ['السابق','التالي','3 من 60','ملف الكابتن','ملف المسوّقة','زبون 158','0933000158','المزة، شارع 158'])assert.ok(shown.includes(text),`${text} is there before the details: ${shown}`);
+  for(const text of ['السابق','التالي','الطلب #158، 3 من 60','ملف الكابتن','ملف المسوّقة','زبون 158','0933000158','المزة، شارع 158'])assert.ok(shown.includes(text),`${text} is there before the details: ${shown}`);
   await page.evaluate(()=>answerDetails());
   await page.locator('#sheet').getByText('صافي الشركة من المنتجات').waitFor();
   const moved=await page.evaluate(()=>read.map((n,i)=>{const r=n.getBoundingClientRect();return [was[i][0],n.isConnected?Math.hypot(r.x-was[i][1],r.y-was[i][2]):'gone'];}).filter(m=>m[1]!==0));
@@ -104,7 +104,7 @@ test('five quick presses move five orders, and a late answer never replaces a ne
   }
   await title(109);
   await sheet.getByText('صافي الشركة من المنتجات').waitFor();
-  assert.equal(await sheet.locator('.nc-sequence b').textContent(),'52 من 60');
+  assert.equal(await sheet.locator('.nc-sequence b').textContent(),'الطلب #109، 52 من 60');
   assert.equal(await sheet.getByText('زبون 109',{exact:true}).count(),1);
   // Back one: its answer is slow; forward again: that one is quick. The slow answer arrives last and is dropped.
   await sheet.locator('.nc-sequence button').first().click();
@@ -161,5 +161,65 @@ test('the chosen states show as a chip with its own clearing, and stay after a r
  await chip.waitFor({state:'detached'});
  await page.waitForFunction(()=>!window.calls.filter(c=>c[0]==='admin_order_directory').at(-1)[1].p_filters.statuses?.length);
  assert.equal(await page.locator('.filter-chips').count(),0);
+});
+
+test('from the keyboard, an open order gives way to the next one at once',async t=>{
+ const page=await open(t,'orders'),title=page.locator('#sheet-title'),at=n=>page.waitForFunction(n=>document.querySelector('#sheet-title')?.textContent==='الطلب #'+n,n);
+ // A press on a keyboard that writes Arabic.
+ const press=(key,code,more={})=>page.evaluate(init=>{const e=new KeyboardEvent('keydown',{bubbles:true,cancelable:true,...init});document.activeElement.dispatchEvent(e);return e.defaultPrevented;},{key,code,...more});
+ await page.locator('.orders-table tbody tr').nth(2).locator('td').nth(1).click();
+ await at(158);
+ assert.equal(await title.evaluate(h=>h===document.activeElement),true,'a screen reader is taken to the order');
+ await page.keyboard.press('ArrowDown');await at(157);
+ assert.match(await page.locator('#sheet .nc-sequence [role=status]').textContent(),/^الطلب #157، 4 من 60$/,'and hears each next one');
+ await press('ت','KeyJ');await at(156);
+ await press('ن','KeyK');await at(157);
+ await page.keyboard.press('k');await at(158);
+ await page.keyboard.press('ArrowUp');await at(159);
+ assert.equal(await page.locator('.orders-table tr[data-current]').getAttribute('data-row-order'),await page.evaluate(()=>uuid(159)));
+ // Closed, the focus is on the order that was open; Enter opens it again and the arrows go on from it.
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ await page.waitForFunction(()=>document.activeElement.dataset.value===uuid(159));
+ await page.keyboard.press('Enter');await at(159);
+ await page.keyboard.press('ArrowDown');await at(158);
+ // After «التالي» too.
+ await page.locator('#sheet .nc-sequence button').last().click();await at(157);
+ assert.equal(await page.evaluate(()=>document.activeElement.textContent),'التالي','the focus stays on the pressed button');
+ await page.keyboard.press('ArrowDown');await at(156);
+ // Fields and menus keep the keys.
+ await page.locator('.orders-bar input[type=search]').focus();
+ await page.keyboard.press('ArrowDown');await press('ت','KeyJ');
+ await page.locator('[data-popover="status"] > summary').click();
+ await page.keyboard.press('ArrowDown');
+ await page.keyboard.press('Escape');
+ await page.waitForTimeout(200);
+ assert.equal(await title.textContent(),'الطلب #156');
+ assert.equal(await page.locator('[data-popover="status"][open]').count(),0,'Escape closed the menu alone');
+ // Arrows scroll inside the order; the letters still move on.
+ await page.locator('#sheet').getByRole('button',{name:'تعديل الطلب'}).focus();
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await title.textContent(),'الطلب #156');
+ await page.keyboard.press('j');await at(155);
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>document.activeElement.dataset.value===uuid(155));
+ assert.equal(await press('ن','KeyK',{ctrlKey:true}),true);
+ await page.locator('#command[open]').waitFor();
+});
+
+test('the arrows go on from an open record in the other lists beside their records too',async t=>{
+ for(const [hash,row] of [['transfers','data-transfer-row'],['finance','data-finance-row']]){
+  const page=await open(t,hash,{setup:balances});
+  await page.locator(`#page tbody tr[${row}]`).nth(1).waitFor();
+  const ids=await page.locator(`#page tbody tr[${row}]`).evaluateAll((rows,row)=>rows.map(r=>r.getAttribute(row)),row);
+  const at=id=>page.waitForFunction(([row,id])=>document.querySelector('#page tr[data-current]')?.getAttribute(row)===id,[row,id]);
+  await page.locator(`#page tbody tr[${row}]`).first().locator('[data-action]').first().click();await at(ids[0]);
+  await page.locator('#sheet').getByRole('heading').first().waitFor();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('ArrowDown');await at(ids[1]);
+  await page.keyboard.press('ArrowUp');await at(ids[0]);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ }
 });
 });

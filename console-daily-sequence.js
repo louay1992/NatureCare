@@ -1,4 +1,4 @@
-import {number as N} from './console-model.js';
+import {number as N,escapeHTML as E} from './console-model.js';
 
 const sequences={
  orders:['orders','order'],teams:['teams','team-details'],staff:['users','user-details']
@@ -31,10 +31,12 @@ export function showSequence(sheet,state,route,id,api){
   '<button type="button" class="button secondary">التالي</button>';
  const [back,count,on]=bar.children;
  // goal: the position the presses ask for, null at rest. Presses made while a page of the list is read add up to it.
- let at=id,goal=null,last=0;
+ let at=id,goal=null,last=0,said='';
  function show(next){
   at=next;const {position,total}=cursor(state,route,at);
-  count.textContent=N(position+1)+' من '+N(total);
+  // Said whole after each step: which record this is now, and its place.
+  const text='<span class="sr-only">'+E(sheet.querySelector('#sheet-title')?.textContent||'')+'، </span>'+N(position+1)+' من '+N(total);
+  if(text!==said)count.innerHTML=said=text;
   back.disabled=!position;on.disabled=position+1>=total;
  }
  const here=()=>bar.isConnected&&sheet.open&&state.route===route;
@@ -45,14 +47,14 @@ export function showSequence(sheet,state,route,id,api){
    if(offset!==read){
     read=dir.offset=offset;
     bar.setAttribute('aria-busy','true');
-    count.textContent='جارٍ التحميل…';
+    count.textContent='جارٍ التحميل…';said='';
     await api.load[route]();
     bar.removeAttribute('aria-busy');
     if(!here())return;
     if(!dir.error&&!dir.pageError&&dir.result){result=dir.result;continue;}
     if(dir.error)dir.offset=before;
    }
-   count.textContent=dir.error||dir.pageError?'تعذّر التحميل':'تغيّرت النتائج';
+   count.textContent=dir.error||dir.pageError?'تعذّر التحميل':'تغيّرت النتائج';said='';
    return;
   }
   if(!api.blocked()&&row().id!==at)await api.open(route,row().id,action,goal>position?1:-1);

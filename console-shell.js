@@ -133,6 +133,11 @@ export function holdList(record,change,narrow=false){
  scroller.scrollTop+=place(row).top-top;
  const left=place(row).top-top;if(Math.abs(left)>=1)window.scrollBy({top:left,behavior:'instant'});
 }
+/** A letter shortcut on any keyboard: by its letter, or by its place where the key writes another alphabet (Arabic has «ن»
+    on K). A layout that keeps the Latin letter elsewhere is followed by the letter. */
+export const pressed=(e,letter)=>e.key?.toLowerCase()===letter||(e.code==='Key'+letter.toUpperCase()&&!/^[a-z]$/i.test(e.key||''));
+/** What opens this record in the list on screen. */
+export function openerOf(record){const rows=recordRows(record);return recordOpeners().find(el=>rows.some(r=>r.contains(el)))||null;}
 // Arrow keys (and j/k) move between records; the caller opens the record when the detail is beside the list.
 export function stepRecord(from,delta){
  const list=recordOpeners(),i=list.findIndex(el=>el===from||el.contains(from)||from.contains?.(el));

@@ -3950,7 +3950,8 @@ small.offer-was{display:block;font-size:11px}
 #sheet:has(#offer-form)[open],#sheet[open]>#offer-form{display:flex;flex-direction:column}
 #offer-form{flex:1 0 auto}
 #offer-form [hidden]{display:none!important}
-#sheet:has(#offer-form) #sheet-title:focus{outline:none}
+/* A title takes the focus so that a screen reader says what opened. It is no control, so it draws no ring. */
+#sheet #sheet-title:focus{outline:none}
 .offer-head-note{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
 .offer-layout{display:grid;gap:16px;padding:20px 24px;align-items:start}
 .offer-fields{display:grid;gap:14px;min-width:0;margin:0;padding:0;border:0}

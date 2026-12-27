@@ -39,7 +39,7 @@ import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
-import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,holdList,stepRecord,focusKey,findByKey} from './console-shell.js';
+import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,holdList,stepRecord,openerOf,pressed,focusKey,findByKey} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
@@ -223,7 +223,7 @@ function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{re
 // sheetOpens counts only openSheet calls: closeSheet's exit uses it to tell a sheet opened during its 200ms wait from
 // the other moves that bump modalGeneration (a record stepping back, a confirm).
 let sheetOpens=0;
-let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
+let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,sheetOrigin=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
 const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route,{},{motion:'fade'});}});let sheetDepth=0,sheetStack=[],clickInSheet=false,returnKey=null,listScroll=0,currentRecord=null;
@@ -883,7 +883,7 @@ document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-report-offer]');if(!row||e.target.closest('button,a,input,select,summary,label,details'))return;if(getSelection()?.toString())return;row.querySelector('[data-action="offer-open"]')?.focus({preventScroll:true});void openOffer(row.dataset.reportOffer);});
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-offer-row]');if(!row||e.target.closest('button,a,input,select,summary,label,details'))return;if(getSelection()?.toString())return;void openOffer(row.dataset.offerRow);});
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-order]');if(!row||e.target.closest('button,a,input,select,summary,label'))return;if(getSelection()?.toString())return;void showOrder(row.dataset.rowOrder);});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('details.popover[open]');if(d){d.open=false;state.orders.popover=null;state.catalogue.popover=null;d.querySelector('summary')?.focus();}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('details.popover[open]'),over=document.querySelector('dialog:modal');if(d){if(!over||over.contains(d))e.preventDefault();d.open=false;state.orders.popover=null;state.catalogue.popover=null;d.querySelector('summary')?.focus();}});
 async function searchMembers(q,box){
  if(!box)return;const read=++memberRead;
  if(q.length<2){box.innerHTML='<p class="muted">اكتب حرفين على الأقل.</p>';return;}
@@ -1670,13 +1670,15 @@ function attachSequence(route,id){
   blocked:()=>busy||dirty||!state.user||!canRead(route)||editor!==null,
   notify,load:{orders:loadOrders,staff:loadUsers,teams:loadTeams},
   open:(target,next,action,delta)=>{
-   const session=generation;
+   const session=generation,held=sheet.querySelector('.nc-sequence button:focus');
    const place=()=>{
     if(session!==generation||!sheet.open||state.route!==target||!sheet.querySelector('.nc-sequence'))return;
     returnKey={action,value:next};returnFocus=findByKey(returnKey);
     markWorkRecord(returnFocus);
     returnFocus?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
     listScroll=window.scrollY;
+    // The pressed button keeps the focus; the keyboard's steps (below) leave it on the record's title.
+    if(!held||(held.isConnected&&!held.disabled))return;
     const control=sheet.querySelector(delta===1?'.nc-sequence button:last-child':'.nc-sequence button:first-child');
     (control?.disabled?sheet.querySelector('.nc-sequence button:enabled'):control)?.focus({preventScroll:true});
    };
@@ -1959,7 +1961,7 @@ function swapBelowBar(html){
  return true;
 }
 function openSheet(content,{record=null}={}){
- ++modalGeneration;++sheetOpens;
+ ++modalGeneration;++sheetOpens;let kept=false;
  // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
  // state goes, and that closeSheet sees the new generation and no longer closes it.
  if(/^leave/.test(sheet.dataset.motion||''))delete sheet.dataset.motion;
@@ -1967,7 +1969,7 @@ function openSheet(content,{record=null}={}){
   // Closed and reopened in one turn (a list reopened in place): the dialog's close event comes after this open, so the
   // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
   if(sheetDepth>0){nav.rewind(sheetDepth);sheetDepth=0;}
-  returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];sheetInner=null;
+  sheetOrigin=returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];sheetInner=null;
   const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability');
   sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);holdList(record,()=>document.querySelector('.workspace')?.classList.toggle('has-record',dock),dock);
   currentRecord=record;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=1;nav.push({ncSheet:1});
@@ -1975,13 +1977,18 @@ function openSheet(content,{record=null}={}){
   // A record opened from inside another (a follow-up's order) is one level deeper; back returns to it.
   sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord});currentRecord=record;sheet.innerHTML=content;nav.push({ncSheet:++sheetDepth});settle('forward');
  }else{
-  const kept=record?.kind==='order'&&currentRecord?.kind==='order'&&swapBelowBar(content);
+  kept=record?.kind==='order'&&currentRecord?.kind==='order'&&swapBelowBar(content);
   if(record){if(!kept&&!sameRecord(record,currentRecord))settle('swap');currentRecord=record;sheet.classList.add('record');}
   if(!kept)sheet.innerHTML=content;
  }
  sheet.scrollTop=0;markCurrent(currentRecord);
- if(record)(phone()&&sheet.querySelector('.record-back')||sheet.querySelector('#sheet-title'))?.focus({preventScroll:true});
- else sheet.querySelector('input,select,textarea,button')?.focus({preventScroll:true});
+ // The title takes the focus, so that a screen reader says which record opened. A step from inside the record leaves the
+ // focus where it is: the bar says the next one (console-daily-sequence.js).
+ const title=sheet.querySelector('#sheet-title');if(title)title.tabIndex=-1;
+ if(record){
+  if(!kept||!sheet.contains(document.activeElement))(phone()&&sheet.querySelector('.record-back')||title)?.focus({preventScroll:true});
+ }
+ else (sheet.classList.contains('docked')&&title||sheet.querySelector('input,select,textarea,button'))?.focus({preventScroll:true});
 }
 // The record as text, without the messages that may be lying over it (console-feedback.js).
 const sheetHTML=()=>{const copy=sheet.cloneNode(true);copy.querySelector('#toast')?.remove();return copy.innerHTML;};
@@ -3712,13 +3719,14 @@ sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
 sheet.addEventListener('close',()=>{
  // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
  if(sheet.open)return;
- const depth=sheetDepth;sheetDepth=0;sheetStack=[];sheetInner=null;delete sheet.dataset.motion;
+ const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;delete sheet.dataset.motion;
  holdList(currentRecord,()=>document.querySelector('.workspace')?.classList.remove('has-record'));currentRecord=null;
  sheet.classList.remove('record','docked','nested');markCurrent(null);live.closed();
  if(depth>0)nav.rewind(depth);
  if(phone()&&Math.abs(scrollY-listScroll)>2)window.scrollTo({top:listScroll,behavior:'instant'});
- const target=returnFocus?.isConnected?returnFocus:findByKey(returnKey),active=document.activeElement;
- if(target&&(!active||active===document.body||active===sheet||sheet.contains(active)))target.focus({preventScroll:true});
+ const target=opener||(returnFocus?.isConnected?returnFocus:findByKey(returnKey)),active=document.activeElement;
+ // The browser gives the focus back to where it was at the first opening (sheetOrigin): after steps, the open row is another.
+ if(target&&(!active||active===document.body||active===sheetOrigin||active===sheet||sheet.contains(active)))target.focus({preventScroll:true});
 });
 // Every record header gets a back control (the phone's way out, and the way up from a nested record).
 new MutationObserver(()=>{if(!sheet.classList.contains('record'))return;const head=sheet.querySelector('.sheet-head');if(head&&!head.querySelector('.record-back'))head.insertAdjacentHTML('afterbegin',`<button type="button" class="record-back icon-button" data-action="record-back" aria-label="رجوع">${icon('arrow-right')}</button>`);sheet.classList.toggle('nested',sheetDepth>1);}).observe(sheet,{childList:true});
@@ -3729,8 +3737,18 @@ document.addEventListener('keydown',e=>{
  const t=e.target,typing=t.matches?.('input,select,textarea,[contenteditable="true"]');
  if(e.key==='Escape'&&sheet.open&&sheet.classList.contains('docked')&&!document.querySelector('details.popover[open]')&&!$('confirm').open){e.preventDefault();void closeSheet();return;}
  if(typing||!SPLIT_ROUTES.has(state.route)||(sheet.open&&!sheet.classList.contains('docked')))return;
- const delta={ArrowDown:1,ArrowUp:-1,j:1,k:-1}[e.key];if(!delta||!t.closest?.('#page'))return;
- const next=stepRecord(t,delta);if(!next)return;e.preventDefault();
+ const arrow={ArrowDown:1,ArrowUp:-1}[e.key],delta=arrow||(pressed(e,'j')?1:pressed(e,'k')?-1:0);if(!delta)return;
+ // From the record itself too: right after it opened, on its title or its bar. Elsewhere in it the arrows scroll, as ever,
+ // and the letters still move on. A menu, a tab strip and a form being filled keep their keys.
+ let from=t;
+ if(!t.closest?.('#page')){
+  if(!sheet.open||busy||dirty||editor!==null||document.querySelector('details.popover[open]')||t.closest?.('[role=tablist],[role=menu],[role=listbox]'))return;
+  if(t!==document.body&&(!sheet.contains(t)||(arrow&&t!==sheet&&!t.closest('#sheet-title,.nc-sequence'))))return;
+  const bar=sheet.querySelector('.nc-sequence');
+  if(bar){e.preventDefault();bar.querySelector(delta>0?'button:last-child':'button:first-child').click();return;}
+  from=openerOf(currentRecord);if(!from)return;
+ }
+ const next=stepRecord(from,delta);if(!next)return;e.preventDefault();
  if(sheet.open&&sheet.classList.contains('docked')){clickInSheet=false;next.click();setTimeout(()=>next.isConnected&&next.focus({preventScroll:true}),0);}
 });
 
@@ -3756,7 +3774,7 @@ sheet.addEventListener('change',e=>{
   }
   if(before)orderInvalidate();
 });
-document.addEventListener('keydown',e=>{if(e.key==='Tab'&&document.querySelector('.workspace.menu-open')&&!sheet.open&&!command.open){const items=[...document.querySelectorAll('.sidebar a[href],.sidebar button')].filter(el=>el.getClientRects().length);if(items.length&&((e.shiftKey&&document.activeElement===items[0])||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!sheet.open&&!command.open)openSearch();}if(e.key==='Escape'&&document.querySelector('.workspace.menu-open')){document.querySelector('.workspace').classList.remove('menu-open');setMenuExpanded(false);[...document.querySelectorAll('[data-action="menu"][aria-controls]')].find(x=>x.getClientRects().length)?.focus();}if(command.open&&e.target.id==='global-search'&&e.key==='ArrowDown'){e.preventDefault();$('search-results').querySelector('button')?.focus();}});
+document.addEventListener('keydown',e=>{if(e.key==='Tab'&&document.querySelector('.workspace.menu-open')&&!sheet.open&&!command.open){const items=[...document.querySelectorAll('.sidebar a[href],.sidebar button')].filter(el=>el.getClientRects().length);if(items.length&&((e.shiftKey&&document.activeElement===items[0])||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}}if((e.ctrlKey||e.metaKey)&&pressed(e,'k')){e.preventDefault();if(!sheet.open&&!command.open)openSearch();}if(e.key==='Escape'&&document.querySelector('.workspace.menu-open')){document.querySelector('.workspace').classList.remove('menu-open');setMenuExpanded(false);[...document.querySelectorAll('[data-action="menu"][aria-controls]')].find(x=>x.getClientRects().length)?.focus();}if(command.open&&e.target.id==='global-search'&&e.key==='ArrowDown'){e.preventDefault();$('search-results').querySelector('button')?.focus();}});
 // The event's own address, not the current one: a record's back step can land between the navigation and its event.
 window.addEventListener('hashchange',e=>{
  if(state.brokerGrants&&location.hash!=='#telecom')history.replaceState(null,'','#telecom');
