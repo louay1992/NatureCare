@@ -23,7 +23,7 @@ import { WheelChance, WheelCutoff, WheelSchedule, WheelTabs, WheelTurn, type Whe
 import { guaranteedGift, wheelPercent } from "./wheelSectors";
 import { WheelPrizeArt } from "./WheelPrizeArt";
 import { wheelOdds } from "./wheelJourney";
-import { WheelAction, WheelRules, WheelProgress, WheelStage, gold, pearl, s, useWheelTheme } from "./WheelStage";
+import { WheelAction, WheelRules, WheelProgress, WheelStage, useWheelColors, useWheelTheme } from "./WheelStage";
 import { programmeDate } from "../storefront/pointsHistory";
 import { rewardTermsText } from "./rewardVoucherModel";
 import { RewardWheelDial } from "./RewardWheelDial";
@@ -42,6 +42,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
 }) {
 
   const c = usePalette();
+  const { s, gold, pearl, onGold } = useWheelColors();
   const reduced = useReducedMotionSetting();
   const active = useAppActive();
   const sound = useSound();
@@ -252,7 +253,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
         return false;
       }}
       footer={pane!=="wheel"?<ActionPressable accessibilityRole="button" disabled={locked} onPress={()=>visit("wheel")}
-        style={({pressed})=>[s.action,{backgroundColor:gold,opacity:pressed?.74:1}]}><Txt style={[s.bold,{color:"#15352E"}]}>الرجوع إلى القرص</Txt><ChevronLeft color="#15352E" size={18}/></ActionPressable>:showChoice ? <WheelAction choosing title={selected?"تأكيد هديتي":"اختاري هدية واحدة"} loading={busy} disabled={!selected||busy||!!error||loading}
+        style={({pressed})=>[s.action,{backgroundColor:gold,opacity:pressed?.74:1}]}><Txt style={[s.bold,{color:onGold}]}>الرجوع إلى القرص</Txt><ChevronLeft color={onGold} size={18}/></ActionPressable>:showChoice ? <WheelAction choosing title={selected?"تأكيد هديتي":"اختاري هدية واحدة"} loading={busy} disabled={!selected||busy||!!error||loading}
         count={0} animating={false} onPress={()=>void choose()} /> :
         pending || wheel?.campaign ? <>
           {!compact&&cutoff}
@@ -281,7 +282,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
           accessibilityLabel={maskMoney(p.label,hidden)+" · "+awardValue(p.kind,p.value,hidden)} accessibilityState={{checked:p.id===selection}}
           disabled={busy||!!error} testID={"wheel-option-"+p.id}
           onPress={()=>{setSelection(p.id);if(audio)sound("toggle_on");}}
-          style={({pressed})=>[s.panel,{opacity:pressed?0.78:1},p.id===selection&&{borderColor:gold,backgroundColor:"#FFFFFF24"}]}>
+          style={({pressed})=>[s.panel,{opacity:pressed?0.78:1},p.id===selection&&{borderColor:gold,backgroundColor:gold+"14"}]}>
           <View style={s.row}><WheelPrizeArt prize={p} size={48}/><View style={s.flex}>
             <Txt style={[s.white,s.bold]}>{maskMoney(p.label,hidden)}</Txt>
             <Txt kind="small" style={s.gold}>{awardValue(p.kind,p.value,hidden)}</Txt>
@@ -351,7 +352,7 @@ export function RewardWheelSheet({ owner, hidden, snapshot, onState, onAward, on
     </Sheet>
     {confirmedDraw && !confirmedDraw.choice_pending && <NatureCareUIProvider reduceMotion={reduced} theme={{
       ...receiptTheme,surface:theme.sky,surfaceAlt:"#FFFFFF1F",ink:pearl,inkSoft:pearl,brand:gold,brandFill:gold,
-      onBrand:"#10382D",gold,goldSoft:"#FFFFFF13",goldInk:gold,brandSoft:theme.halo,
+      onBrand:onGold,gold,goldSoft:"#FFFFFF13",goldInk:gold,brandSoft:theme.halo,
     }}><Celebration visible={celebrating && active} testID="reward-wheel-celebration"
       eyebrow="جائزة مؤكدة" title="مبروك، وصلت جائزتكِ!"
       body={`${maskMoney(confirmedDraw.label, hidden)}\n${awardValue(confirmedDraw.kind, confirmedDraw.value, hidden)}`}
@@ -388,6 +389,7 @@ function receiptState(p:WheelDraw) {
 }
 
 function PrizeOdds({ prizes, hidden }: Pick<WheelState, "prizes"> & { hidden: boolean }) {
+  const { s, gold } = useWheelColors();
   const chances=wheelOdds(prizes);
   return <View style={[s.panel,{gap:12}]}>
     <Txt style={s.gold} kind="heading">فرص الجوائز الحالية</Txt>

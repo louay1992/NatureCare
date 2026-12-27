@@ -9,9 +9,11 @@ async function runUnified({page,fixture,openFromAccount,snap,button,tab,noHorizo
   fixture.wheelActive = true;
   const previous = fixture.route;
   const tickets = Array.from({length:5}, (_,i)=>({uid:id(i+1),code:"NC-00"+(i+1),amount:600,deposited:false}));
-  let deposits=0;
+  let deposits=0, activityReads=0, wheelReads=0;
   fixture.route = (r,u,j)=>{
     const name=u.pathname.split("/").pop();
+    if(name==="marketer_wheel_summary") wheelReads++;
+    if(name==="marketer_plus_draw") activityReads++;
     if(name==="marketer_ambience"){
       j({v:1,scene:"liberation_day",now:at(0),layer:"occasion",cycle:"liberation_day@review",until:at(60),
         reason:"occasion",next_check:null,title:null,subtitle:null,greeting:null,intensity:null,first_name:"ليلى"});
@@ -41,10 +43,36 @@ async function runUnified({page,fixture,openFromAccount,snap,button,tab,noHorizo
   assert.equal(await page.getByTestId("rewards-shortcuts").locator('[role=button],[role=tab]').count(),5);
   await noHorizontalOverflow("active activities");
   await snap("unified");
-  await button("الجو التالي").click();
-  await page.getByText("9 / 17",{exact:true}).waitFor();
-  await button("الجو السابق").click();
-  await page.getByText("8 / 17",{exact:true}).waitFor();
+  // A member can replay the card's assigned artwork but cannot pick another campaign.
+  const scene=page.getByTestId("ambience-art-liberation_day");
+  await scene.waitFor();
+  for(const name of ["أجواء العضوية","الجو التالي","الجو السابق","جولة تلقائية","عرض على بطاقتي"])
+    assert.equal(await button(name).count(),0,name);
+  assert.equal(await page.getByText(/^\d+\s*\/\s*17$/).count(),0);
+  await page.getByTestId("plus-card").click({position:{x:55,y:70}});
+  await scene.waitFor();
+  const stable=await page.getByTestId("rewards-shortcuts").elementHandle();
+  const ribbon=page.getByRole("tablist",{name:"أقسام مكافآتي",exact:true});
+  const mounted=await ribbon.elementHandle();
+  await ribbon.scrollIntoViewIfNeeded();
+  await snap("sections");
+  const before=[activityReads,wheelReads];
+  assert.ok(activityReads>0);
+  for(const name of ["خطوتكِ الأقرب","قسائمي","استبدالاتي","السجل","المتجر"]){
+    const target=ribbon.getByRole("tab",{name,exact:true});
+    await target.click();
+    await page.waitForFunction(el=>el.getAttribute("aria-selected")==="true",await target.elementHandle());
+    assert.equal(await mounted.evaluate(el=>el.isConnected),true,"the section controls did not remount");
+    assert.equal(await stable.evaluate(el=>el.isConnected),true,"shortcuts did not remount");
+    assert.equal(await target.evaluate(el=>el.textContent.replace(/\s+/g," ").trim()),name);
+    assert.equal(await target.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,name+" fits");
+    await noHorizontalOverflow(name);
+  }
+  for(const name of ["الأهداف","مكافآتي","الأهداف","مكافآتي"]) await tab(name).click();
+  await draw.waitFor();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  assert.deepEqual([activityReads,wheelReads],before,"internal tab changes did not fetch the same activity summaries again");
+  if(await page.getByTestId("nature-ai-open").count()) await page.getByTestId("plus-assistant-flower").waitFor();
   await draw.click();
   const inside = page.locator("#inside");
   await inside.waitFor();

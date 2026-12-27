@@ -49,7 +49,7 @@ export function WalletCard({ home, hidden, hideForced, onToggleHide, sync, onPen
       if (hideForced) toast.show({ title: "المبالغ مخفية من إعدادات «حسابي»", message: "أظهريها من هناك لتظهر هنا أيضاً.", meaning: "info" });
       else onToggleHide();
     }}>
-    <Visibility size={19} color="white" aria-hidden />
+    <Visibility size={19} color={color.onHero} aria-hidden />
   </Pressable>;
   return <PlusScene scene="invest" testID="invest-wallet-card" title={WALLET_NAME} overlay={toggle}
     extra={pending || sync !== "fresh" ? <>
@@ -61,7 +61,7 @@ export function WalletCard({ home, hidden, hideForced, onToggleHide, sync, onPen
           <Pressable testID="invest-pending" accessibilityRole="button" onPress={onPending} style={({ pressed }) => [styles.pending, pressed && { opacity: 0.8 }]}
             accessibilityLabel={`بانتظار التحقق: ${spokenMoney(wallet.pending_deposits, home.currency, hidden)} في ${requestsCount(wallet.pending_deposit_count)}. لا تدخل في رصيدكِ المتاح قبل تأكيدها.`}
             accessibilityHint="يفتح طلبات الإيداع">
-            <View style={styles.pendingIcon}><Hourglass size={16} color={color.gold} strokeWidth={2} aria-hidden /></View>
+            <View style={styles.pendingIcon}><Hourglass size={16} color={color.heroAccent} strokeWidth={2} aria-hidden /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Txt kind="small" tone="onHero" style={{ fontFamily: "ArabicBold" }}>بانتظار التحقق · {money(wallet.pending_deposits, home.currency, hidden)}</Txt>
               <Txt kind="caption" tone="onHero" style={{ opacity: 0.78 }}>{requestsCount(wallet.pending_deposit_count)} · خارج الرصيد المتاح حتى التأكيد</Txt>
@@ -294,7 +294,7 @@ export function LeaderInvestEntry({ owner, hidden, onOpen }: { owner: string; hi
 const useStyles = themedStyles((color, corners) => StyleSheet.create({
   cardShell: { borderRadius: corners.xl, overflow: "hidden", borderWidth: 1, borderColor: color.heroTo },
   cardFace: { padding: space.lg, minHeight: 158 },
-  eye: { position: "absolute", left: 10, top: 10, backgroundColor: "rgba(8,47,40,0.68)", borderWidth: 1, borderColor: "rgba(255,255,255,0.36)",
+  eye: { position: "absolute", left: 10, top: 10, backgroundColor: color.heroFrom + "C0", borderWidth: 1, borderColor: color.onHero + "5C",
     width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
   item: { flex: 1, minWidth: 0, alignItems: "center", gap: 6 },
   glyph: { width: 49, height: 49, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.surface,
@@ -307,8 +307,8 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
     borderWidth: 1, borderColor: color.line, backgroundColor: color.line },
   stat: { flexBasis: "47%", minWidth: 123, flexGrow: 1, gap: 4, backgroundColor: color.surface, paddingVertical: 13, paddingHorizontal: 15 },
   pending: { flexDirection: "row-reverse", alignItems: "center", gap: space.sm, marginTop: space.md, paddingTop: space.md, minHeight: touch,
-    borderTopWidth: 1, borderStyle: "dashed", borderColor: "rgba(255,255,255,0.28)" },
-  pendingIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" },
+    borderTopWidth: 1, borderStyle: "dashed", borderColor: color.onHero + "47" },
+  pendingIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: color.onHero + "1F" },
   skeletonCard: { backgroundColor: color.surfaceAlt, borderColor: color.line },
   skeletonTile: { flexBasis: "47%", flexGrow: 1, minWidth: 140, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, padding: space.md, gap: 10 },
 }));

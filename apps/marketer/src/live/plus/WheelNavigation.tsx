@@ -5,7 +5,7 @@ import { ActionPressable } from "../../design/ActionPressable";
 import { Txt } from "../../design/kit";
 import { formatQty } from "../../design/format";
 import { programmeDate } from "../storefront/pointsHistory";
-import { gold, pearl, s } from "./WheelStage";
+import { useWheelColors } from "./WheelStage";
 import { wheelPercent } from "./wheelSectors";
 import { turnShares, wheelChanceStep, wheelOdds } from "./wheelJourney";
 import type { WheelState } from "./rewardWheel";
@@ -20,6 +20,7 @@ export type WheelPage=typeof tabs[number]["key"] | "rules" | "odds";
 export function WheelTabs({page,disabled,leaders,change}:{
   page:WheelPage;disabled:boolean;leaders:boolean;change:(page:WheelPage)=>void;
 }){
+  const { s, gold, pearl } = useWheelColors();
   return <View style={[s.row,{gap:2,marginHorizontal:12,borderBottomWidth:1,borderBottomColor:"#FFFFFF21"}]}>
     {tabs.map(({key,title,icon:Icon,id})=>{
       if (!leaders&&key==="leaders")return null;
@@ -36,6 +37,7 @@ export function WheelTabs({page,disabled,leaders,change}:{
 }
 
 export function WheelCutoff({at,onPress,disabled}:{at:string;onPress:()=>void;disabled:boolean}){
+  const { s, gold } = useWheelColors();
   return <ActionPressable testID="wheel-rules" accessibilityRole="button" accessibilityHint="عرض شروط احتساب الطلبات"
     onPress={onPress} disabled={disabled} style={({pressed})=>[s.row,{minHeight:48,opacity:pressed?.7:1,justifyContent:"center"}]}>
     <Info color={gold} size={16} aria-hidden/>
@@ -44,6 +46,7 @@ export function WheelCutoff({at,onPress,disabled}:{at:string;onPress:()=>void;di
 }
 
 export function WheelChance({wheel:w}:{wheel:WheelState}){
+  const { s, gold } = useWheelColors();
   const used=w.used??0;
   const step=wheelChanceStep(w.bloom?.turn_odds,used);
   if(!step || (w.sold_out && w.spins<2))return null;
@@ -58,6 +61,7 @@ export function WheelChance({wheel:w}:{wheel:WheelState}){
 }
 
 export function WheelTurn({wheel:w}:{wheel:WheelState}){
+  const { s } = useWheelColors();
   if(!w.bloom||!w.spins||!w.next_request)return null;
   const used=w.used??0;
   const rates=w.bloom.turn_odds?.[used];
@@ -77,6 +81,7 @@ export function WheelTurn({wheel:w}:{wheel:WheelState}){
 }
 
 export function WheelSchedule({wheel:w}:{wheel:WheelState}){
+  const { s } = useWheelColors();
   const rates=w.bloom?.turn_odds;
   if(!rates?.length)return null;
   return <View style={s.panel} testID="wheel-schedule">

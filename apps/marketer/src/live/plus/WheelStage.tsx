@@ -5,7 +5,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Stop } from "react-native-svg";
 import { Check, Crown, Flower2, Gift, MoonStar, RotateCw, Snowflake, Sparkles, Ticket } from "lucide-react-native";
 import { PumpCounter } from "@naturecare/ui";
-import { usePalette } from "../../design/Theme";
+import { themedStyles, usePalette, useThemeName } from "../../design/Theme";
+import { schemes } from "../../design/palettes";
 import { ActionPressable } from "../../design/ActionPressable";
 import { Txt } from "../../design/kit";
 import { formatMoney, formatQty } from "../../design/format";
@@ -25,16 +26,16 @@ const seasons = {
   eid: { sky: "#511737", halo: "#EE6290", icon: Sparkles, tag: "فرحة العيد" },
   winter: { sky: night, halo: "#4DBDE6", icon: Snowflake, tag: "موسم الشتاء" },
 };
-export const pearl = "#FFF9EA", gold = "#FFDC87", soft = "#FFFFFFCC", glass = "#FFFFFF11";
 export function useWheelTheme(season: Season = "classic") {
   const palette = usePalette();
   const kit = seasons[season] ?? seasons.classic;
-  return { ...kit, sky: season === "classic" && palette.heroFrom !== "#08341d" ? palette.heroFrom : kit.sky };
+  return useThemeName() === "nature" ? kit : { ...kit, sky: palette.heroFrom, halo: palette.heroTo };
 }
 
 // The ornaments intentionally leave the crop centre clear for the moving dial and its pointer.
 export function WheelStage({ season = "classic", title, children }: {season?: Season; title: string; children: ReactNode}) {
   const { halo, icon: Emblem, tag } = useWheelTheme(season);
+  const { s, gold, pearl } = useWheelColors();
   const glow = useId().replace(/[^a-z0-9]/gi, "") + "light";
   return <View style={s.stage}>
     <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 380 438" style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
@@ -67,15 +68,16 @@ export function WheelStage({ season = "classic", title, children }: {season?: Se
 export function WheelAction({ title, loading, disabled, count, animating, onPress, choosing, gift }: {
   title: string; loading: boolean; disabled: boolean; count:number; animating:boolean; onPress:()=>void; choosing?: boolean; gift?:boolean;
 }) {
+  const { s, gold, pearl, natural, onGold } = useWheelColors();
   const reduced = useReducedMotionSetting();
   const Icon = animating ? Sparkles : choosing || gift ? Gift : RotateCw;
   return <ActionPressable testID="reward-wheel-spin" accessibilityRole="button" accessibilityLabel={title}
     accessibilityState={{busy:loading,disabled}} disabled={disabled} onPress={onPress}
-    style={({pressed})=>({ borderRadius:30, backgroundColor:disabled?"#FFFFFF18":"#AD691F",
+    style={({pressed})=>({ borderRadius:30, backgroundColor:disabled?"#FFFFFF18":natural?"#AD691F":gold+"88",
       paddingBottom:pressed?1:4,marginTop:pressed?3:0,transform:[{scale:pressed&&!reduced?0.985:1}] })}>
-    <LinearGradient colors={disabled?["#FFFFFF19","#FFFFFF0F"]:["#FFF3AD","#FFD16D","#F8AD3C"]} style={s.action}>
-      {loading ? <ActivityIndicator color={pearl} /> : <Icon color={disabled?pearl:night} size={22} strokeWidth={2.6} />}
-      <Txt kind="heading" style={{color:disabled?pearl:night,textAlign:"center",flexShrink:1}}>{title}</Txt>
+    <LinearGradient colors={disabled?["#FFFFFF19","#FFFFFF0F"]:natural?["#FFF3AD","#FFD16D","#F8AD3C"]:[pearl,gold]} style={s.action}>
+      {loading ? <ActivityIndicator color={pearl} /> : <Icon color={disabled?pearl:onGold} size={22} strokeWidth={2.6} />}
+      <Txt kind="heading" style={{color:disabled?pearl:onGold,textAlign:"center",flexShrink:1}}>{title}</Txt>
       {!choosing && <View style={s.count}>
         <PumpCounter value={count} currency={false} still={reduced} color={pearl} size={19} accessibilityLabel={`الدورات المتاحة ${formatQty(count)}`}/>
         {animating && !reduced && <Animated.View entering={FadeIn.duration(120)} exiting={FadeOutUp.duration(180)}>
@@ -88,6 +90,7 @@ export function WheelAction({ title, loading, disabled, count, animating, onPres
 
 const units = { orders:"طلبات مسلّمة", sales:"مبيعات مسلّمة", product:"قطع مبيعة", goal:"تحقيق الهدف" };
 export function WheelRules({wheel:w}:{wheel:WheelState}){
+  const { s } = useWheelColors();
   return <View testID="wheel-eligibility" style={s.panel}>
     <Txt kind="heading" style={s.gold}>أي طلب يُحتسب؟</Txt>
     {!!w.eligible_from&&<Txt style={[s.gold,s.bold]}>فقط الطلبات المُنشأة من {programmeDate(w.eligible_from)} بتوقيت دمشق</Txt>}
@@ -97,6 +100,7 @@ export function WheelRules({wheel:w}:{wheel:WheelState}){
 }
 
 export function WheelProgress({ wheel:w, hidden }: {wheel:WheelState;hidden:boolean}) {
+  const { s, pearl, gold, glass, onGold, soft, natural } = useWheelColors();
   const j=wheelJourney(w);
   const reduced=useReducedMotionSetting();
   const format=(n:number)=> w.condition==="sales" ? hidden ? "•••" : formatMoney(n) : formatQty(n);
@@ -119,12 +123,12 @@ export function WheelProgress({ wheel:w, hidden }: {wheel:WheelState;hidden:bool
         const rates=w.bloom?.turn_odds?.[i];
         const specialTurn=(rates?turnShares(rates).guaranteed:i+1===j.guarantee)&&(!w.sold_out||w.guarantee_reserved);
         const current=i===j.used&&w.spins>0;
-        const color=used?"#A2F3D6":current||specialTurn?gold:glass;
+        const color=used?(natural?"#A2F3D6":soft):current||specialTurn?gold:glass;
         return <React.Fragment key={i}>
           {i>0&&j.max<=5&&<View style={{flex:1,height:3,backgroundColor:i<=j.used?gold:"#FFFFFF30"}}/>}
           <View style={[s.bud,{backgroundColor:color,borderColor:current?pearl:"#FFFFFF50",borderWidth:current?2:1}]}>
-            {used?<Check size={18} color={night}/>:specialTurn?<WheelPrizeArt prize={{kind:"gift_min",role:"choice"}} size={25}/>:
-              <Txt kind="small" style={{color:current?night:pearl,fontFamily:font.bold}}>{i+1}</Txt>}
+            {used?<Check size={18} color={onGold}/>:specialTurn?<WheelPrizeArt prize={{kind:"gift_min",role:"choice"}} size={25}/>:
+              <Txt kind="small" style={{color:current?onGold:pearl,fontFamily:font.bold}}>{i+1}</Txt>}
           </View>
         </React.Fragment>;
       })}
@@ -146,13 +150,24 @@ export function WheelProgress({ wheel:w, hidden }: {wheel:WheelState;hidden:bool
   </View>;
 }
 
-export const s=StyleSheet.create({
-  white:{color:pearl},gold:{color:gold},soft:{color:soft},bold:{fontFamily:font.bold},flex:{flex:1},center:{textAlign:"center"},
-  panel:{padding:14,backgroundColor:glass,borderRadius:22,borderWidth:1,borderColor:"#FFFFFF28",gap:8},
-  stage:{ marginHorizontal:-16, paddingBottom:4, paddingTop:2 },
-  row:{flexDirection:"row-reverse",alignItems:"center",gap:8},
-  track:{flexDirection:"row-reverse",gap:4,flexWrap:"wrap",justifyContent:"center",alignItems:"center"},
-  bud:{flexDirection:"row-reverse",minWidth:36,minHeight:36,paddingHorizontal:3,borderWidth:1,borderRadius:22,alignItems:"center",justifyContent:"center"},
-  action:{minHeight:55,paddingVertical:8,paddingHorizontal:16,flexDirection:"row-reverse",alignItems:"center",justifyContent:"center",gap:10,borderRadius:30,borderWidth:1,borderColor:"#FFFFFF66"},
-  count:{flexDirection:"row-reverse",alignItems:"center",justifyContent:"center",gap:5,borderRadius:24,backgroundColor:emerald,minWidth:34,minHeight:34,paddingHorizontal:7},
+// Preserve the seasonal skies in the original appearance. Custom palettes keep
+// the season's artwork and use their own hero band, controls and readable ink.
+export const useWheelColors = themedStyles((c) => {
+  const natural = c === schemes.nature.palette;
+  const pearl = natural ? "#FFF9EA" : c.onHero;
+  const gold = natural ? "#FFDC87" : c.heroAccent;
+  const onGold = natural ? night : c.heroFrom;
+  const soft = natural ? "#FFFFFFCC" : c.heroMuted;
+  const glass = natural ? "#FFFFFF11" : c.onHero + "0D";
+  const s=StyleSheet.create({
+    white:{color:pearl},gold:{color:gold},soft:{color:soft},bold:{fontFamily:font.bold},flex:{flex:1},center:{textAlign:"center"},
+    panel:{padding:14,backgroundColor:glass,borderRadius:22,borderWidth:1,borderColor:"#FFFFFF28",gap:8},
+    stage:{ marginHorizontal:-16, paddingBottom:4, paddingTop:2 },
+    row:{flexDirection:"row-reverse",alignItems:"center",gap:8},
+    track:{flexDirection:"row-reverse",gap:4,flexWrap:"wrap",justifyContent:"center",alignItems:"center"},
+    bud:{flexDirection:"row-reverse",minWidth:36,minHeight:36,paddingHorizontal:3,borderWidth:1,borderRadius:22,alignItems:"center",justifyContent:"center"},
+    action:{minHeight:55,paddingVertical:8,paddingHorizontal:16,flexDirection:"row-reverse",alignItems:"center",justifyContent:"center",gap:10,borderRadius:30,borderWidth:1,borderColor:"#FFFFFF66"},
+    count:{flexDirection:"row-reverse",alignItems:"center",justifyContent:"center",gap:5,borderRadius:24,backgroundColor:natural?emerald:c.heroFrom,minWidth:34,minHeight:34,paddingHorizontal:7},
+  });
+  return { s, gold, pearl, onGold, soft, glass, natural };
 });
