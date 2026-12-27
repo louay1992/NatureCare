@@ -1,4 +1,4 @@
-import { escapeHTML as E, number as N, date, counted, change } from './console-model.js';
+import { escapeHTML as E, number as N, date, shortDate, counted, change } from './console-model.js';
 import { badge, button, empty, icon, panelHead, listHead, noRows, clearButton } from './console-views.js';
 import { transferWorkspace } from './console-transfers.js';
 import { supplyPanel } from './console-supply.js';
@@ -174,9 +174,9 @@ export function invoiceWorkspace(s, scoped=false) {
     ${inv.error?inventoryError(inv.error,'inventory-retry'):inv.loading&&!inv.page?'<p class="padded" role="status">جارٍ تحميل الفواتير…</p>':
       inv.page?.rows.length?phone?`${paged(inv,phoneCards(inv.page.rows.map(row=>phoneCard({action:'invoice-view',value:row.id,attrs:`data-invoice-row="${E(row.id)}"`,
         title:row.invoice_no?'فاتورة #'+row.invoice_no:row.reference,tag:`<span data-live-state>${badge(...invoiceStates[row.status])}</span>`,
-        lines:[`${row.warehouse_name} · ${row.submitter_name}${selfInvoice(row)?' · فاتورة ذاتية':''}`,{html:`<bdi>${E(row.received_on)}</bdi> · ${counted(row.lines,'صنف')}${row.invoice_no&&row.reference?` · <bdi>${E(row.reference)}</bdi>`:''}${invoiceSource(row)?' · '+E(invoiceSource(row)):''}`}]})),'فواتير المنتجات'))}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:`${paged(inv,`<div class="table-scroll stock-data"><table><thead><tr><th>رقم الفاتورة والمرجع</th><th>المستودع</th><th>المُرسل</th><th>تاريخ الاستلام</th><th>الأصناف</th><th>الحالة</th><th></th></tr></thead><tbody>
+        lines:[`${row.warehouse_name} · ${row.submitter_name}${selfInvoice(row)?' · فاتورة ذاتية':''}`,{html:`${shortDate(row.received_on)} · ${counted(row.lines,'صنف')}${row.invoice_no&&row.reference?` · <bdi>${E(row.reference)}</bdi>`:''}${invoiceSource(row)?' · '+E(invoiceSource(row)):''}`}]})),'فواتير المنتجات'))}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:`${paged(inv,`<div class="table-scroll stock-data"><table><thead><tr><th>رقم الفاتورة والمرجع</th><th>المستودع</th><th>المُرسل</th><th>تاريخ الاستلام</th><th>الأصناف</th><th>الحالة</th><th></th></tr></thead><tbody>
       ${inv.page.rows.map(row=>`<tr data-invoice-row="${E(row.id)}"${selfInvoice(row)?' class="self-invoice"':''}><td><strong>${E(row.invoice_no?'#'+row.invoice_no:row.reference)}</strong><small class="inventory-note">${E([row.invoice_no?row.reference:'',invoiceSource(row)].filter(Boolean).join(' · '))}</small></td>
-        <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)} ${invoiceOrigin(row)}</td><td><b dir="ltr">${E(row.received_on)}</b></td><td>${N(row.lines)}</td>
+        <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)} ${invoiceOrigin(row)}</td><td><b class="nowrap">${shortDate(row.received_on)}</b></td><td>${N(row.lines)}</td>
         <td data-live-state>${badge(...invoiceStates[row.status])}</td><td>${button('عرض الفاتورة','invoice-view',row.id,'text','arrow-left')}</td></tr>`).join('')}
       </tbody></table></div>`)}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:noRows({filtered:!!(inv.search?.trim()||!scoped&&inv.warehouse||inv.status&&inv.status!=='all'),clear:clearButton('list-clear','invoices'),title:'لا فواتير بعد',text:'تدخل البضاعة إلى المستودع بفاتورة، وتظهر الفواتير هنا.',icon:'list'})}</section>`;
 }

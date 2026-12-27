@@ -4,7 +4,7 @@ import {onPhone,phoneCard,phoneCards} from './console-phone-lists.js';
 import {autoPrice,priceRule,previewPrice} from './console-telecom-pricing.js';
 export {previewPrice};
 // Presentation-only. The masked number is the only phone data allowed in a row or workbook.
-import {escapeHTML as E, money, number, longDate, longDateTime, sheetStamp, counted} from './console-model.js';
+import {escapeHTML as E, money, number, longDate, dateTime, longDateTime, sheetStamp, counted} from './console-model.js';
 
 export const services = {syriatel:'رصيد سيريتل',mtn:'رصيد MTN',syriatel_bill:'فاتورة سيرياتيل',mtn_bill:'فاتورة MTN',syriatel_cash:'سيريتل كاش',mtn_cash:'MTN Cash'};
 const statuses = {wait:'معلّقة',accept:'ناجحة',reject:'مرفوضة',refunded:'مستردّة'};
@@ -115,13 +115,13 @@ function orderWarnings(d,t,b){
 }
 // One movement on a phone: whose it is and its state, the service or the reference, the amount and what it cost.
 function movementCard(d,t,b,r,i){
- const time=E(sheetStamp(t==='orders'?r.updated_at:r.created_at));
+ const time=dateTime(t==='orders'?r.updated_at:r.created_at);
  if(t==='entries')return phoneCard({title:label(kinds,r.kind),tag:`<b class="amount">${amt(r.amount)}</b>`,
-  lines:[{html:`${r.kind.startsWith('payment')?(b?'':`<bdi dir="ltr">${E(r.id)}</bdi> · `):orderRef(r)+' · '}<bdi dir="ltr">${time}</bdi>`},!b&&r.note&&{short:r.note}],
+  lines:[{html:`${r.kind.startsWith('payment')?(b?'':`<bdi dir="ltr">${E(r.id)}</bdi> · `):orderRef(r)+' · '}${time}`},!b&&r.note&&{short:r.note}],
   side:'المستحق بعدها '+amt(r.balance_after),flags:!b&&r.kind==='payment'&&!r.reversed&&!d.entries.some(x=>x.reverses===r.id)?btn('reverse_payment','عكس الدفعة','','tc-link',i):''});
  const why=!b&&problem(r);
  return phoneCard({open:`data-tc="view" data-i="${i}"`,title:b?label(services,r.service):(r.role==='captain'?'كابتن · ':'')+(r.full_name||'—'),tag:tag(r.status,label(statuses,r.status)),
-  lines:[{html:`${b?'':E(label(services,r.service))+' · '}<bdi dir="ltr">${E(phone(r))}</bdi> · ${orderRef(r)}`},why?{short:why}:{html:`<bdi dir="ltr">${time}</bdi>`}],
+  lines:[{html:`${b?'':E(label(services,r.service))+' · '}<bdi dir="ltr">${E(phone(r))}</bdi> · ${orderRef(r)}`},why?{short:why}:{html:time}],
   amount:amt(r.amount),side:`${r.status==='reject'?'بلا كلفة':'الكلفة '+amt(r.cost)}${b||r.status==='reject'?'':' · الفرق '+amt(profit(r))}`,flags:!b&&r.cost_changed?tag('variance','اختلاف الكلفة'):''});
 }
 function table(d,t,b,f={}){
@@ -134,7 +134,8 @@ function table(d,t,b,f={}){
    if(title==='الحالة')val=tag(r.status,v)+(!b&&r.cost_changed?tag('variance','اختلاف الكلفة'):'');
    if(title==='الخدمة')val=service(r.service);
    if(title==='مرجع المزوّد')val=orderRef(r);
-   if(['رقم الموبايل','آخر تحديث','التوقيت'].includes(title))val='<bdi dir="ltr">'+val+'</bdi>';
+   if(title==='رقم الموبايل')val='<bdi dir="ltr">'+val+'</bdi>';
+   if(['آخر تحديث','التوقيت'].includes(title))val='<span class="nowrap">'+dateTime(order?r.updated_at:r.created_at)+'</span>';
    if(order&&j===0)val=btn('view',String(v),'eye','tc-link',i);
    if(!order&&j===1&&!b&&r.kind==='payment'&&!r.reversed&&!d.entries.some(x=>x.reverses===r.id))val+=btn('reverse_payment','عكس الدفعة','','tc-link',i);
    return `<td data-label="${title}">${val}</td>`;

@@ -178,7 +178,7 @@ warehouses:{route:'stock',answers:STOCK,record:'[data-warehouse-row]',count:6},
  'warehouse-movements':{route:'stock',answers:STOCK,open:inWarehouse('movements'),record:'[data-movement-row]',count:30},
  invoices:{answers:STOCK,record:'[data-invoice-row]',count:14,filters:'invoice-filters',fields:2,async more(page,settle){
   const text=await page.locator('[data-invoice-row]').first().innerText();
-  for(const fact of ['#101','مستودع المزة','2026-11-28','4 أصناف','CAP-100'])assert.ok(text.includes(fact),'an invoice says '+fact+': '+text);
+  for(const fact of ['#101','مستودع المزة','28 تشرين الثاني','4 أصناف','CAP-100'])assert.ok(text.includes(fact),'an invoice says '+fact+': '+text);
   assert.ok(await page.locator('.pl-tools [data-action="invoice-new"]').isVisible());}},
  transfers:{answers:STOCK,record:'[data-transfer-row]',count:14,filters:'transfer-filters',fields:2,async more(page,settle){
   const text=await page.locator('[data-transfer-row]').first().innerText();
@@ -290,6 +290,8 @@ withConsole(async open=>{
    assert.ok(seen.tallest<=(viewport.width<360&&s.narrow||s.tallest||(viewport.width<360?180:160)),'a record takes '+seen.tallest+' px');
    assert.deepEqual(seen.out,[],'nothing of a record leaves the screen');
    assert.equal(seen.sideways,0,'the page does not scroll sideways');
+   // One way to write a day everywhere (console-format.js); the machine's own form is for exported files.
+   assert.deepEqual((await page.locator('#page').innerText()).match(/\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2})?/g)||[],[],'a date in the form of a machine');
    if(s.filters){
     const fold=page.locator(`details[data-popover="${s.filters}"]`),panel=fold.locator('.popover-panel'),button=fold.locator('summary');
     assert.equal(await fold.count(),1,'one filters button');
