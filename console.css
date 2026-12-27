@@ -169,6 +169,7 @@ html{overflow-x:clip}.order-cards{display:none}
 .media-thumb{width:88px;height:88px;border-radius:10px;object-fit:cover;background:#f0f2ec;display:grid;place-items:center}.media-thumb .icon{width:24px;height:24px;color:#9aa592}
 .studio-media .field.wide{grid-column:2/-1}.studio-media .media-row-actions{grid-column:2/-1}
 .readiness-box{padding:14px;border-radius:12px;background:#fafbf7;border:1px solid var(--line)}.readiness-box h3{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:6px}
+#product-sale{display:grid;gap:10px}#product-sale p{margin:0}
 .issue-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}.issue-list li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#fff}.issue-list .icon{width:14px;height:14px;color:#b45309}
 .studio-preview{position:sticky;top:8px;display:flex;flex-direction:column;gap:8px;align-items:center}
 .preview-switch{display:flex;gap:4px}.preview-switch .button{min-height:30px;font-size:11px}

@@ -50,7 +50,7 @@ import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE,OPEN,HOME_ORDERS,homeOrders,setHomeOrders} from './console-home.js';
 import {paintHomeLive} from './console-home-live.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
- offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey} from './console-catalogue.js';
+ offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey,saleState} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
 import {consoleLive} from './console-live-view.js';
 import {blankOrders,blankOrderFilters,serverFilters,activeFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,importTemplateData,parseImportCells,importSignature,importRequestId,importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE} from './console-orders.js';
@@ -1608,6 +1608,50 @@ async function bulkProducts(action,value){
   if(r.skipped?.length){editor=null;dirty=false;openSheet(sheetHead('منتجات لم تُنشر')+`<div class="sheet-body"><ul class="issue-list">${r.skipped.map(x=>`<li><span><b>${E(x.name)}</b> — ${E(x.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}</span>${button('فتح','edit','product:'+x.id,'text')}</li>`).join('')}</ul></div>`);}
   c.selected=[];await refreshAfterWrite('catalogue');
  }catch(e){failed(e,'تعذّر تعديل المنتجات المحددة. حدّث القائمة وتحقق منها.');}finally{busy=false;}
+}
+// One product's sale, stopped or resumed by one press. The server changes «active» and nothing else, so the opposite press
+// gives the exact former state back; the message offers it while this press is still the last change of the sale. The
+// product's history tells: a press that changed nothing leaves no line with «active», and a newer one is never undone.
+const saleHistory=async id=>{const rows=(await backend.productHistory(id)).filter(h=>h.kind==='products');return {last:rows[0],change:rows.find(h=>h.fields?.includes('active'))};};
+async function switchSale(action,id,control){
+ if(busy)return;
+ const stop=action==='stop',snapshot=generation,key='sale:'+id,name=state.catalogue.data?.products.find(x=>x.id===id)?.name||'المنتج';
+ await withBusy(control,async()=>{
+  let mine='',same=false;busy=true;
+  try{
+   await backend.productsBulk([id],action,null);
+   // Without its history there is no safe way back from the message; the button of the editor still is one.
+   const h=await saleHistory(id).catch(()=>null);if(h){same=h.last!==h.change;mine=same?'':h.change?.at||'';}
+  }catch(e){if(snapshot===generation)failed(e,'تعذّر تعديل المنتج. أعد المحاولة.');return;}
+  finally{busy=false;}
+  if(snapshot!==generation)return;
+  if(same)notify(`بيع «${name}» ${stop?'موقوف':'مستأنف'} من قبل.`,{kind:'info',key});
+  else notify((stop?'أُوقف':'استؤنف')+` بيع «${name}».`,{key,action:mine?{label:'تراجع',run:()=>undoSale(action,id,name,mine)}:null});
+  await refreshAfterWrite('catalogue');
+ },stop?'جارٍ الإيقاف…':'جارٍ الاستئناف…');
+ paintSale(id);
+}
+async function undoSale(action,id,name,mine){
+ const back=action==='stop'?'resume':'stop',snapshot=generation,key='sale:'+id;
+ notify('جارٍ التراجع…',{kind:'info',key,stay:Infinity});
+ try{
+  if((await saleHistory(id)).change?.at!==mine)throw Error(`تغيّرت حالة بيع «${name}» بعد ذلك، فبقيت كما هي الآن.`);
+  await backend.productsBulk([id],back,null);
+  if(snapshot===generation)notify(back==='resume'?`عاد بيع «${name}» كما كان.`:`عاد بيع «${name}» موقوفاً كما كان.`,{key});
+ }catch(e){if(snapshot===generation)notify(arabicError(e,'تعذّر التراجع. افتح المنتج وغيّر حالة البيع منه.',{write:true}),{kind:'error',key});}
+ if(snapshot!==generation)return;
+ await refreshAfterWrite('catalogue');paintSale(id);
+}
+// The open editor of that product says the new state; everything typed in it stays.
+function paintSale(id){
+ const p=state.catalogue.data?.products.find(x=>x.id===id),form=studioForm(),box=$('product-sale');
+ if(!p||!box||form?.dataset.id!==id)return;
+ const focused=box.contains(document.activeElement);
+ box.innerHTML=saleState(p);
+ const pill=sheet.querySelector('.sheet-head .status-pill');if(pill)pill.outerHTML=box.querySelector('.status-pill').outerHTML;
+ if(form.dataset.saleStopped)form.dataset.saleStopped=String(p.active===false);
+ delete form.dataset.historyLoaded;studioRefresh();
+ if(focused)box.querySelector('button')?.focus({preventScroll:true});
 }
 // ---- Teams: one page at a time, searched and filtered on the server ----
 let teamsRead=0,teamsTimer,pageSearchTimer;
@@ -3426,7 +3470,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='cat-select-none'){state.catalogue.selected=[];paintCatalogueSelection();}
  if(a==='cat-bulk')await bulkProducts(v);
- if(a==='cat-one'){const [action,pid]=v.split(':');if(!busy){busy=true;try{await backend.productsBulk([pid],action,null);notify(action==='stop'?'أُوقف بيع المنتج.':'استؤنف بيع المنتج.');dirty=false;editor=null;sheet.close();await refreshAfterWrite('catalogue');}catch(e){failed(e,'تعذّر تعديل المنتج. أعد المحاولة.');}finally{busy=false;}}}
+ if(a==='cat-one'){const [action,pid]=v.split(':');await switchSale(action,pid,b);return;}
  if(a==='collection-delete'){const x=state.catalogue.data?.collections.find(y=>y.id===v);if(x&&!busy&&await confirmAction('حذف المجموعة «'+x.name+'»؟','تختفي من تطبيق المسوّقة. المنتجات نفسها لا تتأثر.','حذف المجموعة','danger')){busy=true;try{await backend.rpc('admin_delete_collection',{p_id:v});notify('حُذفت المجموعة.');await loadCatalogue();}catch(e){failed(e,'تعذّر حذف المجموعة. أعد المحاولة.');}finally{busy=false;}}}
  if(a==='col-up'){const li=b.closest('.col-item');if(li?.previousElementSibling){li.parentElement.insertBefore(li,li.previousElementSibling);dirty=true;}}
  if(a==='col-down'){const li=b.closest('.col-item');if(li?.nextElementSibling){li.parentElement.insertBefore(li.nextElementSibling,li);dirty=true;}}

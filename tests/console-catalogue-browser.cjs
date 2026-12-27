@@ -23,6 +23,10 @@ const catalogue={products:[p(1,'ورد',{collections:[PICKS]}),p(2,'زيت',{sum
  tags:['ترطيب','تنظيف']};
 window.homeCards=[{id:uuid(900),name:'عرض الصيف',description:'',image_url:'https://assets.example/summer.jpg',target_type:'none',target_value:'',position:0,published:true}];window.upserts=[];
 window.programmeInstalled=false;
+// What the audit log keeps of a product's sale: a press that changes nothing leaves a line without «active».
+let saleLines=0;const saleLog=[{at:'2026-11-29T09:00:00Z',kind:'products',action:'UPDATE',actor:'admin@example.test',fields:['price','summary'],collection:null}];
+window.switchSale=(id,active)=>{const x=catalogue.products.find(p=>p.id===id),was=x.active;x.active=active;x.status=active?'published':'stopped';
+ saleLog.unshift({at:'2026-11-29T10:00:'+String(++saleLines).padStart(2,'0')+'Z',kind:'products',action:'UPDATE',actor:'admin@example.test',fields:was===active?[]:['active'],collection:null});};
 window.appLogos=[{id:uuid(950),app:'marketer',name:'الشعار الدائم',image_url:'https://cdn.example/logo.png',starts_at:null,ends_at:null,published:true,created_at:'2026-11-01T00:00:00Z'}];
 window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
@@ -43,9 +47,10 @@ window.supabase={createClient:()=>({
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_catalogue')return answer(JSON.parse(JSON.stringify(catalogue)));
   if(name==='admin_marketer_programme')return answer({claims:[],cards:[{card_id:uuid(900),opens:10,clicks:3}],devices:[]});
+  if(name==='admin_products_bulk'&&/^(stop|resume)$/.test(args.p_action)){for(const id of args.p_ids)window.switchSale(id,args.p_action==='resume');return answer({done:args.p_ids,skipped:[]});}
   if(name==='admin_products_bulk'){const skipped=args.p_action==='publish'?catalogue.products.filter(x=>args.p_ids.includes(x.id)&&x.issues.length).map(x=>({id:x.id,name:x.name,issues:x.issues})):[];
     return answer({done:args.p_ids.filter(id=>!skipped.some(s=>s.id===id)),skipped});}
-  if(name==='admin_product_history')return answer([{at:'2026-11-29T09:00:00Z',kind:'products',action:'UPDATE',actor:'admin@example.test',fields:['price','summary'],collection:null},{at:'2026-11-28T09:00:00Z',kind:'product_collection_items',action:'INSERT',actor:'admin@example.test',fields:[],collection:'اختيارات الإدارة'}]);
+  if(name==='admin_product_history')return answer([...saleLog,{at:'2026-11-28T09:00:00Z',kind:'product_collection_items',action:'INSERT',actor:'admin@example.test',fields:[],collection:'اختيارات الإدارة'}]);
   if(name==='commerce_save_product'){window.saved=args;return answer(args.p_id);}
   if(name==='admin_save_collection'){window.savedCollection=args;return answer(args.p_id);}
   if(name==='admin_delete_collection')return answer(null);
@@ -210,6 +215,40 @@ window.supabase={createClient:()=>({
   assert.deepEqual(d.media.map(m=>[m.role,m.mime,m.width]),[['card','image/png',1],['','image/png',1]]);
   assert.ok(d.media.every(m=>/^https:\/\/assets\.example\//.test(m.url)&&/^https:\/\/assets\.example\//.test(m.thumb_url)),'each image and its thumbnail are uploaded');
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='commerce_save_product').length),1);
+
+  // 3b) Stopping the sale answers in the editor, which stays open, and the message takes it back. The undo returns the
+  // sale only while this press is still its last change.
+  const sale=async()=>(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_products_bulk'&&/^(stop|resume)$/.test(c[1].p_action)).map(c=>c[1].p_action)));
+  const said=text=>page.locator('#toast .nc-message',{hasText:text});
+  await rows.filter({hasText:'ورد'}).locator('td').nth(3).click();await form.waitFor();
+  await form.getByRole('tab',{name:'الأساسيات'}).click();await form.locator('[name=summary]').evaluate(el=>{el.value='ملخص لم يُحفظ';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  await form.getByRole('tab',{name:/العرض والنشر/}).click();
+  await form.getByRole('button',{name:'إيقاف البيع مؤقتاً'}).click();
+  await said('أُوقف بيع «ورد»').waitFor();
+  assert.equal(await sheet.evaluate(d=>d.open),true,'the editor stays open');
+  assert.equal(await form.locator('[name=summary]').inputValue(),'ملخص لم يُحفظ','what was typed stays');
+  await form.getByRole('button',{name:'استئناف البيع'}).waitFor();
+  assert.match(await form.locator('#product-sale').textContent(),/موقوف/);
+  await said('أُوقف بيع «ورد»').getByRole('button',{name:'تراجع'}).click();
+  await said('عاد بيع «ورد»').waitFor();await form.getByRole('button',{name:'إيقاف البيع مؤقتاً'}).waitFor();
+  assert.deepEqual(await sale(),['stop','resume']);
+  // Someone else resumed and stopped it again after this press: the undo leaves that decision alone and says so.
+  await form.getByRole('button',{name:'إيقاف البيع مؤقتاً'}).click();await said('أُوقف بيع «ورد»').waitFor();
+  await page.evaluate(id=>{window.switchSale(id,true);window.switchSale(id,false);},'00000000-0000-4000-8000-000000000001');
+  await said('أُوقف بيع «ورد»').getByRole('button',{name:'تراجع'}).click();
+  await page.locator('#toast .nc-message[data-kind=error]',{hasText:'تغيّرت حالة بيع «ورد» بعد ذلك'}).waitFor();
+  assert.deepEqual(await sale(),['stop','resume','stop'],'the newer decision is not touched');
+  await page.locator('#toast .nc-message-close').click();
+  // Resuming has the same way back; a press that changes nothing (it was resumed elsewhere) has nothing to take back.
+  await form.getByRole('button',{name:'استئناف البيع'}).click();
+  await said('استؤنف بيع «ورد»').getByRole('button',{name:'تراجع'}).waitFor();
+  await form.getByRole('button',{name:'إيقاف البيع مؤقتاً'}).waitFor();
+  await page.evaluate(id=>window.switchSale(id,false),'00000000-0000-4000-8000-000000000001');
+  await form.getByRole('button',{name:'إيقاف البيع مؤقتاً'}).click();
+  await said('بيع «ورد» موقوف من قبل').waitFor();
+  assert.equal(await page.locator('#toast .nc-message-action').count(),0);
+  await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await confirm.getByRole('button',{name:'مغادرة'}).click();await sheet.waitFor({state:'hidden'});
 
   // 4) Collections: status, a new campaign with ordered products, delete.
   await page.getByRole('tab',{name:/المجموعات التسويقية/}).click();

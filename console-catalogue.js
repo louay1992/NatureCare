@@ -22,6 +22,8 @@ let easeOutCurve='';
 const easeOut=()=>easeOutCurve||(easeOutCurve=getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim())||'cubic-bezier(.16,1,.3,1)';
 
 export const PRODUCT_STATUS={published:['منشور','delivered'],published_issues:['منشور مع نواقص','noanswer'],draft:['مسودة','closed'],stopped:['موقوف البيع','cancelled'],archived:['مؤرشف','returned']};
+/** Whether the product is on sale and the button that changes it: drawn again in the open editor after a press. */
+export const saleState=p=>`<p>الحالة الحالية: ${pill(PRODUCT_STATUS,p.status||'draft')} ${p.active===false&&p.status!=='stopped'?'· موقوف البيع':''}</p><div class="button-row wrap">${p.active===false?button('استئناف البيع','cat-one','resume:'+p.id,'secondary'):button('إيقاف البيع مؤقتاً','cat-one','stop:'+p.id,'secondary')}</div>`;
 export const COLLECTION_STATUS={draft:['مسودة','closed'],scheduled:['مجدولة','assigned'],active:['نشطة','delivered'],ended:['منتهية','cancelled']};
 export const ISSUES={archived:['المنتج مؤرشف','publish','archived'],name:['اسم المنتج','basics','name'],category:['صنف فعال','basics','category_id'],price:['سعر البيع','pricing','price'],
  cost:['تكلفة الشركة','pricing','cost'],limit:['الحد الأعلى للقطع في الطلب','pricing','max_order_qty'],profit_cap:['سقف إضافة المسوّقة','pricing','profit_cap'],
@@ -1464,7 +1466,7 @@ export function productStudio(kind,id,d,c){
   publish:`<div class="wide readiness-box" id="readiness"></div>`+(id?availabilityStudioEntry(id,c?.availability?.[id]):'')+rankFacts(p,c?.rankings,id)
    +lockNote('النشر في تطبيق المسوّقة')+inert(check('published','نشر المنتج في تطبيق المسوّقة',p.app_published,member?'يتبع المنتج الرئيسي: تظهر الخيارات معاً في بطاقة واحدة.':'يمكن الحفظ كمسودة مع نواقص. المنتج المنشور مع نواقص يظهر هنا بحالة «منشور مع نواقص».'))
    +check('archived',member?'أرشفة هذا الخيار':'أرشفة المنتج',!!p.archived_at,root?'تُؤرشف معه خياراته كلها، وتبقى في سجل الطلبات ولا تُنشر.':'يبقى المنتج في سجل الطلبات ولا يُنشر. الأرشفة تلغي النشر.')
-   +(id?`<p class="wide">الحالة الحالية: ${pill(PRODUCT_STATUS,p.status||'draft')} ${p.active===false?'· موقوف البيع':''}</p><div class="button-row wrap">${p.active===false?button('استئناف البيع','cat-one','resume:'+id,'secondary'):button('إيقاف البيع مؤقتاً','cat-one','stop:'+id,'secondary')}</div>`:''),
+   +(id?`<div class="wide" id="product-sale">${saleState(p)}</div>`:''),
   relations:multi('complement_ids','منتجات مكملة (تُقترح مع هذا المنتج)',p.complements)+multi('alternative_ids','منتجات بديلة (عند عدم توفره)',p.alternatives),
   // «الاستثمار بهذا المنتج»: read and saved on its own calls (console-invest-product.js); none of its fields has a name.
   invest:investStudioPanel(id),
