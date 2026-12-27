@@ -109,7 +109,7 @@ function planPanel(st,plan){
   ${inside}</section>`;
 }
 const cycleLine=c=>{
- if(!c.cycle)return `<span class="incs-cycle none">${icon('pause-circle')}<span>لم تُفعَّل بعد</span></span>`;
+ if(!c.cycle)return `<span class="incs-cycle none">${icon('pause')}<span>لم تُفعَّل بعد</span></span>`;
  const [label,tone]=CYCLE_STATES[c.cycle.state]||['—','gray'];
  return `<span class="incs-cycle ${E(c.cycle.state)}">${badge(label,tone)}<small>${c.cycle.state==='open'?'حتى '+E(dayText(c.cycle.ends_at)):'انتهت '+E(dayText(c.cycle.ends_at))}</small></span>`;
 };
@@ -135,8 +135,8 @@ function captainList(st,plan){
 function selectionBar(st,plan){
  if(!plan.can_edit)return '';
  const n=st.selected.length,ready=plan.captains.filter(c=>c.can_activate).length;
- return `<div class="incs-dock${n?' on':''}" role="region" aria-label="تفعيل الحوافز">${n?`<b>${counted(n,'كابتن','محدد')}</b>${button('إلغاء التحديد','incs-clear','','text','x')}<button type="button" class="button primary" data-action="incs-activate-step">${icon('play')}<span>تفعيل الحوافز (${N(n)})</span></button>`
-  :ready?`<span class="muted">يلزم اختيار الكباتن لتفعيل حوافزهم.</span>${button('تحديد كل الجاهزين ('+N(ready)+')','incs-pick-ready','','secondary','check-square')}`
+ return `<div class="incs-dock${n?' on':''}" role="region" aria-label="تفعيل الحوافز">${n?`<b>${counted(n,'كابتن','محدد')}</b>${button('إلغاء التحديد','incs-clear','','text','x')}<button type="button" class="button primary" data-action="incs-activate-step">${icon('check-circle')}<span>تفعيل الحوافز (${N(n)})</span></button>`
+  :ready?`<span class="muted">يلزم اختيار الكباتن لتفعيل حوافزهم.</span>${button('تحديد كل الجاهزين ('+N(ready)+')','incs-pick-ready','','secondary','check-circle')}`
   :'<span class="muted">لا كابتن جاهز للتفعيل الآن: كل كابتن فعّال دورته جارية.</span>'}</div>`;
 }
 function history(plan){
@@ -166,7 +166,7 @@ function captainSheet(c,plan,st){
    <div><dt>بدأت</dt><dd>${E(dayText(c.cycle.starts_at))}</dd></div><div><dt>${c.cycle.state==='open'?'تنتهي':'انتهت'}</dt><dd>${E(dayText(c.cycle.ends_at))}</dd></div><div><dt>خطتها</dt><dd>${c.cycle.plan_source==='captain'?'خطة خاصة':'الخطة العامة'}</dd></div></dl>
    ${c.cycle.state==='open'?'<p class="muted inc-hint">الدورة الجارية تبقى على خطتها. أي تعديل هنا يسري على الدورة التالية.</p>':''}</section>`
   :`<section class="detail-block"><h3>الدورة</h3><p class="muted">لم تُفعَّل حوافز هذا الكابتن بعد.</p></section>`;
- const activate=can&&c.can_activate?`<section class="detail-block incs-activate-one"><h3>التفعيل</h3><p>تبدأ دورة جديدة الآن وتنتهي نحو ${E(dayText(monthLater()))}، بال${own?'خطة الخاصة':'خطة العامة'} كما هي الآن، ويصل الكابتن إشعار.</p>${button('تفعيل حوافز هذا الكابتن','incs-activate-one',c.captain_id,'primary','play')}</section>`:'';
+ const activate=can&&c.can_activate?`<section class="detail-block incs-activate-one"><h3>التفعيل</h3><p>تبدأ دورة جديدة الآن وتنتهي نحو ${E(dayText(monthLater()))}، بال${own?'خطة الخاصة':'خطة العامة'} كما هي الآن، ويصل الكابتن إشعار.</p>${button('تفعيل حوافز هذا الكابتن','incs-activate-one',c.captain_id,'primary','check-circle')}</section>`:'';
  let body;
  if(st.step==='captain-edit'){
   const mode=st.mode||(own?'own':'global');
@@ -203,7 +203,7 @@ function activateSheet(st,plan){
   <ul class="incs-chosen">${chosen.map(c=>`<li><span>${E(c.name)}</span>${planBadge(c)}</li>`).join('')}</ul>
   <label class="field wide"><span>ملاحظة (اختيارية، تُحفظ مع الدورة)</span><input name="note" maxlength="300"></label>
   <div id="incs-error" class="form-error" role="alert" tabindex="-1"></div></form></div>
-  <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" form="incs-activate-form" class="button primary">${icon('play')}<span>بدء الدورة الآن</span></button></footer>`;
+  <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" form="incs-activate-form" class="button primary">${icon('check-circle')}<span>بدء الدورة الآن</span></button></footer>`;
 }
 
 // ---- Controller ----

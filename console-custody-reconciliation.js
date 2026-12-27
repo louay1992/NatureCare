@@ -8,7 +8,7 @@ import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDat
 export const CUSTODY_AUDIT_ROUTE='custody-reconciliation';
 const money=v=>`<bdi class="nc-amount ca-money">${E(auditMoney(v))}</bdi>`;
 const LABELS={completed:'مكتمل',failed:'فشل التشغيل',queued:'بانتظار التنفيذ',...AUDIT_STATES};
-function status(state){return `<span class="ca-state ca-state-${E(state)}">${icon(state==='matched'?'check-circle':state==='queued'?'clock':'warning')}${E(LABELS[state]||'غير متاح')}</span>`;}
+function status(state){return `<span class="ca-state ca-state-${E(state)}">${icon(state==='matched'?'check-circle':state==='queued'?'clock-counter-clockwise':'warning-circle')}${E(LABELS[state]||'غير متاح')}</span>`;}
 const option=(v,label,selected)=>`<option value="${E(v)}"${v===selected?' selected':''}>${E(label)}</option>`;
 const record=r=>`<bdi dir="ltr">${E(auditNumber(r.report_no))}</bdi>`;
 const fresh=()=>({loaded:false,schedule:null,archive:null,archiveOffset:0,archiveBusy:false,archiveError:'',from:'',to:'',
@@ -19,7 +19,7 @@ function scheduleView(s){
  const bad=!s.configured||s.delayed||s.daily?.late||s.daily?.status==='failed';
  // Nothing asks for attention: a phone keeps it to one line that unfolds.
  if(onPhone()&&!bad)return `<details class="page-about ca-schedule-line"><summary><span>يوميًا الساعة 04:00 بتوقيت دمشق · الموعد القادم ${E(auditDate(s.next_at))}</span>${icon('caret-down')}</summary>${s.daily?`<p>تقرير ${E(auditDate(s.daily.scheduled_for))}: ${s.daily.status==='completed'?'اكتمل وحُفظ':'بانتظار التنفيذ'}</p>`:''}${s.last_tick_at?`<p>آخر نبض ${E(auditDate(s.last_tick_at))}</p>`:'<p>بانتظار أول نبض</p>'}</details>`;
- return `<div class="ca-schedule${bad?' ca-schedule-warning':''}">${icon('clock')}<div>
+ return `<div class="ca-schedule${bad?' ca-schedule-warning':''}">${icon('clock-counter-clockwise')}<div>
  <strong>يوميًا الساعة 04:00 بتوقيت دمشق</strong><span>${!s.configured?'الجدولة غير متاحة. يلزم مراجعة إعداد مهمة الخادم.':s.delayed?'المهمة مفعّلة، ولم يصل نبض حديث. يلزم مراجعة التشغيل.':s.last_tick_at?'المهمة مفعّلة':'المهمة مفعّلة، بانتظار أول نبض'} · الموعد القادم ${E(auditDate(s.next_at))}</span>
  ${s.daily?`<small role="${s.daily.late||s.daily.status==='failed'?'alert':'status'}">تقرير ${E(auditDate(s.daily.scheduled_for))}: ${s.daily.status==='completed'?'اكتمل وحُفظ':s.daily.status==='failed'?(s.daily.attempt<3?'فشلت المحاولة '+E(s.daily.attempt)+'؛ ستُعاد تلقائيًا':'فشلت المحاولات الثلاث؛ يلزم فحص التشغيل'):s.daily.late?'تأخر إنجاز التقرير؛ يلزم مراجعة تشغيل الخادم':s.daily.status==='queued'?'بانتظار التنفيذ':'بانتظار بدء التنفيذ'}</small>`:'<small>أول تقرير دوري في الموعد القادم.</small>'}
  ${s.last_tick_at?`<small>آخر نبض ${E(auditDate(s.last_tick_at))}</small>`:''}</div></div>`;
@@ -37,8 +37,8 @@ function historyView(m){
 }
 function figuresView(m){
  const r=m.report?.run;if(!r)return '';
- if(r.status==='queued')return `<div class="ca-message" role="status">${icon('clock')}<h2>التقرير في طابور التنفيذ</h2><p>تحفظ مهمة الخادم اللقطة عند بدء المطابقة. ستظهر النتيجة هنا تلقائيًا.</p></div>`;
- if(r.status==='failed')return `<div class="ca-message ca-failed" role="alert">${icon('warning')}<h2>لم تكتمل المطابقة</h2><p>لم تُحفظ أرقام جزئية كتقرير مطابق. يلزم مراجعة تشغيل الخادم ثم طلب تقرير جديد.</p><small>رمز المتابعة <bdi dir="ltr">${E(r.error_code)}</bdi> · ${E(auditDate(r.completed_at))}</small></div>`;
+ if(r.status==='queued')return `<div class="ca-message" role="status">${icon('clock-counter-clockwise')}<h2>التقرير في طابور التنفيذ</h2><p>تحفظ مهمة الخادم اللقطة عند بدء المطابقة. ستظهر النتيجة هنا تلقائيًا.</p></div>`;
+ if(r.status==='failed')return `<div class="ca-message ca-failed" role="alert">${icon('warning-circle')}<h2>لم تكتمل المطابقة</h2><p>لم تُحفظ أرقام جزئية كتقرير مطابق. يلزم مراجعة تشغيل الخادم ثم طلب تقرير جديد.</p><small>رمز المتابعة <bdi dir="ltr">${E(r.error_code)}</bdi> · ${E(auditDate(r.completed_at))}</small></div>`;
  const head=onPhone()?phoneFigures(m,r):`<div class="ca-report-top"><div><h2>${record(r)}</h2><p>لقطة حتى <time datetime="${E(r.as_of)}">${E(auditDate(r.as_of))}</time> بتوقيت دمشق</p></div>
  <dl class="ca-summary"><div><dt>كباتن مطابقون</dt><dd>${E(r.summary.matched)}</dd></div><div><dt>لديهم فروق</dt><dd>${E(r.summary.difference)}</dd></div><div><dt>بحاجة مراجعة</dt><dd>${E(r.summary.review)}</dd></div></dl></div>
  <p class="ca-definition">${DEFINITION}</p>
@@ -96,7 +96,9 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   const focusAction=focused?.dataset.action,focusIndex=focused?.dataset.index,focusValue=focused?.dataset.value;
   const field=focused?.name&&focused.closest('[data-ca-form]')?{form:focused.closest('[data-ca-form]').dataset.caForm,name:focused.name,value:focused.value,start:focused.selectionStart,end:focused.selectionEnd}:null;
   const complete=m.report?.run.status==='completed';
-  const exportBar=`<div class="ca-export-bar"><span>نتائج اللقطة المحفوظة</span><div>${button('Excel','ca-excel','','secondary','download-simple')}${button('طباعة / PDF','ca-print','','secondary','printer')}</div></div>`;
+  // Without the archive nothing is known, not even that there is no report: the page says so once, where the report would be.
+  const failed=!!m.archiveError&&!m.archive&&!m.selected;
+  const exportBar=`<div class="ca-export-bar"><span>نتائج اللقطة المحفوظة</span><div>${button('Excel','ca-excel','','secondary','download-simple')}${button('طباعة / PDF','ca-print','','secondary','file-text')}</div></div>`;
   host.innerHTML=`<div class="ca-workspace"><header class="ca-heading"><div><h1>مطابقة العهدة</h1>${onPhone()?'':'<p>مصادر المستحق، دفتر العهدة، والرصيد المعروض — في لقطة قابلة للتتبع.</p>'}</div><div class="ca-actions">
    ${button('تحديث','ca-refresh','',onPhone()?'icon-button':'secondary','arrows-clockwise')}${button('التقارير','ca-history-focus','','text','list')}${button('متابعة الفروق','ca-cases','','secondary','list')}
    ${canWrite()?`<button class="button primary" type="button" data-action="ca-new"${m.requestBusy||!m.schedule?.configured?' disabled':''}>${icon('plus')}${m.requestBusy?'جارٍ طلب التقرير…':m.requestId?'متابعة طلب التقرير':'طلب تقرير الآن'}</button>`:''}</div></header>
