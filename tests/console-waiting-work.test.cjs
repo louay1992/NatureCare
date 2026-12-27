@@ -16,7 +16,8 @@ test('the home counts the work that waits, and each number opens exactly its lis
  };
  const one=async(q,a)=>Object.values((await db.query(q,a)).rows[0])[0];
  const waiting=async()=>Object.fromEntries((await one('select admin_waiting_work()')).items.map(x=>[x.id,x]));
- const queue=(mode,rest={})=>one('select admin_exchange_queue($1,$2,$3,$4)',[mode,rest.search||'',rest.offset||0,rest.limit||50]);
+ const queue=(mode,rest={})=>{const args={p_mode:mode,...Object.fromEntries(Object.entries(rest).map(([k,v])=>['p_'+k,v]))};
+  return one(`select admin_exchange_queue(${Object.keys(args).map((k,i)=>k+'=>$'+(i+1))})`,Object.values(args));};
  try{
   const definitions=async()=>(await db.query(`select p.oid::regprocedure::text name,pg_get_functiondef(p.oid) body,p.proacl::text acl
     from pg_proc p where p.proname in ('admin_shipping_orders','telecom_panel','admin_incentive_board') order by 1`)).rows;
@@ -74,6 +75,10 @@ test('the home counts the work that waits, and each number opens exactly its lis
    insert into naturecare_private.tsa_links(captain,actor,sender) values('${C[0]}','${userId(captain)}','${'ab'.repeat(16)}');
    ${c1[1]}${c2[1]}${c3[1]}${c4[1]}${s2[1]}${s3[1]}
    insert into naturecare_private.captain_incentive_ledger(id,captain_id,month,statement_id,kind,amount,currency,dedupe_key) values('${next()}','${C[2]}','2026-11-01','${s3[0]}','accrual',500,'ل.س','k1');
+   insert into marketer_memberships(id,auth_user_id,team_id,province_id,name,phone,status) values('${id(40)}','${userId(stranger)}','${id(41)}','${id(42)}','رنا علي','0933111222','approved');
+   update admins set name='محمد المدير' where auth_user_id='${userId(admin)}';
+   update orders set membership_id='${id(40)}',customer_name='هالة',customer_phone='0944555666' where id=(select order_id from naturecare_private.exchanges where id='${exchanges[4]}');
+   update naturecare_private.exchanges set owner_id='${userId(admin)}',lot='LOT-77',carrier_name='القدموس',tracking='TRK-9',reason='defect',photos='{p}' where id='${exchanges[4]}';
    set session_replication_role=origin;`);
 
   await t.test('exchanges: what is due, what needs a step and what is under review, equal to the desk',async()=>{
@@ -93,8 +98,18 @@ test('the home counts the work that waits, and each number opens exactly its lis
    assert.deepEqual((await queue('urgent')).rows.map(x=>x.id),exchanges.slice(0,2),'the nearest deadline first');
    const second=await queue('pending',{offset:1,limit:1});
    assert.deepEqual([second.total,second.rows.length],[3,1]);
-   const found=(await queue('all',{search:'EX-'+desk[0].request_no})).rows;
-   assert.deepEqual(found.map(x=>x.id),[desk[0].id]);
+   // Every word the desk already finds a case by: its number, order, customer, seller, follow-up owner, product, lot, carrier, waybill.
+   const ids=rows=>rows.map(x=>x.id).sort(),marked=desk.find(x=>x.id===exchanges[4]);
+   for(const search of ['EX-'+marked.request_no,'#'+marked.order_no,'هالة','0944555666','رنا','محمد المدير','زيت','lot-77','القدموس','TRK-9','لا أحد'])
+    assert.deepEqual(ids((await queue('all',{search})).rows),ids(filtered(desk,{search})),search);
+   // Its three selects, over every case and not only the loaded ones; an empty choice is no filter.
+   for(const [mode,choice,count] of [['all',{status:'review'},2],['all',{transport:'shipping'},1],['pending',{transport:'delivery'},3],['all',{reason:'preference'},6],
+     ['action',{status:'assigned',transport:'shipping',reason:'defect',search:'رنا'},1],['all',{status:'',transport:'',reason:''},7]]){
+    const list=await queue(mode,choice);
+    assert.deepEqual(ids(list.rows),ids(filtered(desk,{search:'',mode:mode==='all'?'':mode,...choice})),JSON.stringify(choice));
+    assert.deepEqual([list.total,list.counts.all],[count,7],'the buttons keep counting every case');
+   }
+   await assert.rejects(queue('all',{transport:'air'}),/طريقة التنفيذ غير معروفة/);
    await assert.rejects(queue('nothing'),/حالة التبديل غير معروفة/);
   });
 

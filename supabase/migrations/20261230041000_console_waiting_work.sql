@@ -9,7 +9,7 @@
 -- Every number uses the rule of the list it opens. Where the list had no such filter it gets one, and nothing else:
 -- admin_shipping_orders {waiting: payment|due}, telecom_panel {waiting: review|credit}, admin_incentive_board status
 -- objections. The exchange desk filtered 100 loaded cases on the page, so an older late case could be missed:
--- admin_exchange_queue applies the same three modes on the server.
+-- admin_exchange_queue applies the same modes, search and filters on the server, over every case.
 --
 -- To go back: docs/verification/console-waiting-work-rollback.sql.
 
@@ -43,6 +43,7 @@ $$;
 revoke all on function naturecare_private.exchange_waits(text, text, boolean, timestamptz), naturecare_private.shipping_waits(public.orders),
   naturecare_private.telecom_waits(naturecare_private.telecom_transfers) from public, anon, authenticated;
 
+-- A closed order waits for nothing, so the list sets it aside before asking the rule: closed ones are all the history.
 CREATE OR REPLACE FUNCTION public.admin_shipping_orders(p_filters jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -58,7 +59,7 @@ begin
      and (nullif(f->>'company', '') is null or o.shipping_company_id = (f->>'company')::uuid)
      and (nullif(f->>'stage', '') is null or o.shipping_stage = f->>'stage')
      and (nullif(f->>'cod', '') is null or o.cod_state = f->>'cod')
-     and (nullif(f->>'waiting', '') is null or naturecare_private.shipping_waits(o) = f->>'waiting')
+     and (nullif(f->>'waiting', '') is null or (o.status not in ('delivered', 'cancelled', 'returned') and naturecare_private.shipping_waits(o) = f->>'waiting'))
      and (q is null or o.order_no::text = q or o.customer_name ilike '%' || q || '%' or o.customer_phone like '%' || q || '%'
           or lower(o.waybill_no) = lower(q));
   select coalesce(jsonb_agg(x order by x.created_at desc, x.order_no desc), '[]'::jsonb) into rows from (
@@ -74,7 +75,7 @@ begin
       and (nullif(f->>'company', '') is null or o.shipping_company_id = (f->>'company')::uuid)
       and (nullif(f->>'stage', '') is null or o.shipping_stage = f->>'stage')
       and (nullif(f->>'cod', '') is null or o.cod_state = f->>'cod')
-      and (nullif(f->>'waiting', '') is null or naturecare_private.shipping_waits(o) = f->>'waiting')
+      and (nullif(f->>'waiting', '') is null or (o.status not in ('delivered', 'cancelled', 'returned') and naturecare_private.shipping_waits(o) = f->>'waiting'))
       and (q is null or o.order_no::text = q or o.customer_name ilike '%' || q || '%' or o.customer_phone like '%' || q || '%'
            or lower(o.waybill_no) = lower(q))
     order by o.created_at desc, o.order_no desc limit 50 offset off) x;
@@ -112,7 +113,7 @@ begin
       and (day_start is null or t.created_at>=day_start) and (day_end is null or t.created_at<day_end)
       and (nullif(p_filters->>'service','') is null or t.service=p_filters->>'service')
       and (nullif(p_filters->>'status','') is null or t.status=p_filters->>'status')
-      and (nullif(p_filters->>'waiting','') is null or (owner_mode and naturecare_private.telecom_waits(t)=p_filters->>'waiting'))
+      and (nullif(p_filters->>'waiting','') is null or (owner_mode and t.status in ('wait','refunded') and naturecare_private.telecom_waits(t)=p_filters->>'waiting'))
       and (q is null or right(t.phone,4)=q or t.transfer_ref=q or t.provider_order_id=q
         or (owner_mode and (strpos(t.full_name,q)>0 or t.transfer_no::text=q)))
   ), page as (
@@ -243,18 +244,26 @@ begin
       'objections', (select coalesce(sum((r->>'objections')::int), 0) from jsonb_array_elements(filtered) r)));
 end $function$;
 
--- The exchange desk's cases of one mode, paged and searched on the server.
-create function public.admin_exchange_queue(p_mode text default 'urgent', p_search text default '', p_offset integer default 0, p_limit integer default 50)
+-- The exchange desk's cases of one mode, with its own search and filters, paged on the server. The counts are the four
+-- buttons above the list: every case, whatever is searched, as the desk counts them.
+create function public.admin_exchange_queue(p_mode text default 'urgent', p_search text default '', p_offset integer default 0, p_limit integer default 50,
+  p_status text default null, p_transport text default null, p_reason text default null)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare q text := lower(left(btrim(coalesce(p_search, '')), 120)); result jsonb;
 begin
   if not public.console_can_access('orders', false) then raise sqlstate 'PT403' using message = 'لا صلاحية لقراءة الطلبات'; end if;
   if p_mode is null or p_mode not in ('all', 'pending', 'urgent', 'action') then raise sqlstate 'PT400' using message = 'حالة التبديل غير معروفة'; end if;
+  if nullif(p_transport, '') not in ('shipping', 'delivery') then raise sqlstate 'PT400' using message = 'طريقة التنفيذ غير معروفة'; end if;
   with listed as (
     select x.id, row_number() over (order by case when p_mode = 'urgent' then x.due_at end, x.updated_at desc, x.id) rn
-    from naturecare_private.exchanges x join public.orders o on o.id = x.order_id left join public.products p on p.id = x.product_id
+    from naturecare_private.exchanges x join public.orders o on o.id = x.order_id
     where naturecare_private.exchange_waits(p_mode, x.status, x.shipping, x.due_at)
-      and (q = '' or strpos(lower(concat_ws(' ', 'ex-' || x.request_no, '#' || o.order_no, o.customer_name, o.customer_phone, p.name, x.tracking)), q) > 0)
+      and x.status = coalesce(nullif(p_status, ''), x.status) and x.reason = coalesce(nullif(p_reason, ''), x.reason)
+      and x.shipping = coalesce(nullif(p_transport, '') = 'shipping', x.shipping)
+      -- The words the desk finds a case by (console-exchange-views.js, filtered), as exchange_view names them.
+      and (q = '' or strpos(lower(concat_ws(' ', 'ex-' || x.request_no, '#' || o.order_no, o.customer_name, o.customer_phone,
+        (select m.name from public.marketer_memberships m where m.id = o.membership_id), (select coalesce(a.name, a.email) from public.admins a where a.auth_user_id = x.owner_id),
+        (select p.name from public.products p where p.id = x.product_id), x.lot, x.carrier_name, x.tracking)), q) > 0)
   )
   select jsonb_build_object('mode', p_mode, 'total', (select count(*) from listed),
     'counts', (select jsonb_build_object('all', count(*), 'pending', count(*) filter (where naturecare_private.exchange_waits('pending', status, shipping, due_at)),
@@ -285,7 +294,8 @@ begin
       'count', r.urgent, 'late', r.late, 'due', r.due, 'route', 'orders', 'filter', jsonb_build_object('page', 'exchanges', 'mode', 'urgent')); end if;
     if r.act > 0 then items := items || jsonb_build_object('id', 'exchanges_action', 'tone', 'amber', 'count', r.act, 'oldest', r.act_oldest,
       'route', 'orders', 'filter', jsonb_build_object('page', 'exchanges', 'mode', 'action')); end if;
-    -- Cases under review that still have time. When every one of them is urgent, the line above already says it.
+    -- Every case under review, the urgent ones included, as the list it opens. Left out when all of them are urgent: the
+    -- first line already says it.
     if r.pending > r.urgent then items := items || jsonb_build_object('id', 'exchanges_review', 'tone', 'blue', 'count', r.pending, 'oldest', r.pending_oldest,
       'route', 'orders', 'filter', jsonb_build_object('page', 'exchanges', 'mode', 'pending')); end if;
   end if;
@@ -380,7 +390,7 @@ begin
     from jsonb_array_elements(items) with ordinality x(e, n)), '[]'::jsonb), 'at', now());
 end $$;
 
-revoke all on function public.admin_exchange_queue(text, text, integer, integer), public.admin_waiting_work() from public, anon;
-grant execute on function public.admin_exchange_queue(text, text, integer, integer), public.admin_waiting_work() to authenticated;
+revoke all on function public.admin_exchange_queue(text, text, integer, integer, text, text, text), public.admin_waiting_work() from public, anon;
+grant execute on function public.admin_exchange_queue(text, text, integer, integer, text, text, text), public.admin_waiting_work() to authenticated;
 -- admin_waiting_work checks each section itself, so it is not registered under one.
 insert into naturecare_private.console_rpc_access(rpc, section, write_required) values ('admin_exchange_queue', 'orders', false);

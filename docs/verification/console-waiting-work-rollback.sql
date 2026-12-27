@@ -199,7 +199,7 @@ begin
 end $function$;
 
 drop function if exists public.admin_waiting_work();
-drop function if exists public.admin_exchange_queue(text, text, integer, integer);
+drop function if exists public.admin_exchange_queue(text, text, integer, integer, text, text, text);
 drop function if exists naturecare_private.exchange_waits(text, text, boolean, timestamptz);
 drop function if exists naturecare_private.shipping_waits(public.orders);
 drop function if exists naturecare_private.telecom_waits(naturecare_private.telecom_transfers);
