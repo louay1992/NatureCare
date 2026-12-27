@@ -334,6 +334,10 @@ laterConsoleFiles.push('20261227233000_tsa_live_verification.sql');
 laterConsoleFiles.push('20261227234000_customer_address_book.sql');
 laterConsoleFiles.push('20261228010000_item_profit_choices.sql');
 laterConsoleFiles.push('20261228020000_review_plan_pins.sql');
+// The console's «ما ينتظرك»: the low-stock rule, the waiting work, the notification centre, what changed in the activity
+// log, and the captain's cash before a pickup.
+laterConsoleFiles.push('20261230040000_stock_low_rule.sql', '20261230041000_console_waiting_work.sql',
+  '20261230042000_console_notifications.sql', '20261230043000_audit_log_changes.sql', '20261230044000_pickup_captain_cash.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
