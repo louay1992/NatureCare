@@ -16,9 +16,10 @@ function read(value){
 const digits=shown=>`<bdi class="contact-number" dir="ltr">${E(shown)}</bdi>`;
 // «اتصال بالكابتن سامي»; a name written in Latin letters stands apart from its ب.
 const by=who=>/^\p{Script=Arabic}/u.test(who)?'ب'+who:'بـ '+who;
-function ways({shown,full,dial},who,cls,word=()=>''){
- const whom=who||'الرقم '+shown;
- return `<a class="${cls}" href="tel:${E(dial)}" data-contact-way="call" aria-label="${E('اتصال '+by(whom))}">${icon('phone')}${word('اتصال')}</a>`
+const call=({shown,dial},who,cls,word=()=>'')=>`<a class="${cls}" href="tel:${E(dial)}" data-contact-way="call" aria-label="${E('اتصال '+by(who||'الرقم '+shown))}">${icon('phone')}${word('اتصال')}</a>`;
+function ways(number,who,cls,word=()=>''){
+ const {shown,full}=number,whom=who||'الرقم '+shown;
+ return call(number,who,cls,word)
   +(full?`<a class="${cls}" href="https://wa.me/${E(full)}" target="_blank" rel="noopener noreferrer" data-contact-way="whatsapp" aria-label="${E('مراسلة '+whom+' على واتساب')}">${icon('whatsapp-logo')}${word('واتساب')}</a>`:'')
   +`<button type="button" class="${cls}" data-contact-way="copy" data-contact-number="${E(shown)}" data-contact-who="${E(who)}" aria-label="${E(who?'نسخ رقم '+who:'نسخ '+whom)}">${icon('copy')}${word('نسخ الرقم')}</button>`;
 }
@@ -33,6 +34,10 @@ export function contact(phone,who='',{tab=true}={}){
  const number=read(phone),whom=who.trim();
  return !number.shown?'':!number.dial?digits(number.shown):`<button type="button" class="contact-open"${tab?'':' tabindex="-1"'} data-contact="${E(phone)}" data-contact-who="${E(whom)}" aria-haspopup="dialog" aria-label="${E(number.shown+'، التواصل'+(whom?' مع '+whom:''))}" title="اتصال، واتساب، نسخ">${digits(number.shown)}</button>`;
 }
+/** The call alone, beside a line that is itself one button (a result of the quick search). '' without a number to dial. */
+export function callLink(phone,who=''){const number=read(phone);return number.dial?call(number,who.trim(),'contact-way'):'';}
+/** The number as text, for a place that is already a button. */
+export const numberText=phone=>{const {shown}=read(phone);return shown?digits(shown):'';};
 /** «سامي» and his number beside it, in a record. role: «الكابتن». '' when there is neither. */
 export const person=(role,name,phone)=>name||phone?`<span class="contact-person">${name?`<span>${E(name)}</span>`:''}${name&&phone?'<span class="sr-only"> · </span>':''}${contactLine(phone,[role,name].filter(Boolean).join(' '))}</span>`:'';
 

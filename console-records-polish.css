@@ -503,7 +503,7 @@
   }
 
   /* Status text is always present. Pair semantic hues with the active surface. */
-  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge,.status-pill) {
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm,#command) :is(.badge,.status-pill) {
     --rec-status: var(--nc-muted);
     font-family: inherit;
     font-size: var(--rec-caption);
@@ -516,11 +516,11 @@
     line-height: 1.5;
     gap: 6px;
   }
-  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge.green,.status-pill.s-delivered,.status-pill.s-delivery) { --rec-status: var(--nc-positive); }
-  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge.blue,.status-pill.s-assigned,.status-pill.s-new) { --rec-status: var(--nc-info); }
-  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge.amber,.status-pill.s-waiting,.status-pill.s-noanswer) { --rec-status: var(--nc-warning); }
-  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm) :is(.badge.red,.status-pill.s-cancelled,.status-pill.s-returned) { --rec-status: var(--nc-negative); }
-  html[data-nc-style] :is(#main,#sheet,#confirm) :is(.badge,.status-pill) i { width: 6px; height: 6px; flex-shrink: 0; }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm,#command) :is(.badge.green,.status-pill.s-delivered,.status-pill.s-delivery) { --rec-status: var(--nc-positive); }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm,#command) :is(.badge.blue,.status-pill.s-assigned,.status-pill.s-new) { --rec-status: var(--nc-info); }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm,#command) :is(.badge.amber,.status-pill.s-waiting,.status-pill.s-noanswer) { --rec-status: var(--nc-warning); }
+  html[data-nc-style] :is(#main:not([data-route=home]),#sheet,#confirm,#command) :is(.badge.red,.status-pill.s-cancelled,.status-pill.s-returned) { --rec-status: var(--nc-negative); }
+  html[data-nc-style] :is(#main,#sheet,#confirm,#command) :is(.badge,.status-pill) i { width: 6px; height: 6px; flex-shrink: 0; }
   html[data-nc-style] #main :is(.list-row,.record-card-top,.order-card,.record-card) :is(.badge,.status-pill) {
     white-space: normal;
     overflow-wrap: anywhere;

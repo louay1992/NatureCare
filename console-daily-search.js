@@ -1,12 +1,15 @@
-import {escapeHTML as E,matches,ROUTES} from './console-model.js';
+import {escapeHTML as E,matches,ROUTES,amount,shortDate,longDate} from './console-model.js';
 import {menuEntry,plain,sectionTabs} from './console-presentation.js';
-import {fold} from './console-search.js';
+import {fold,searchNumber} from './console-search.js';
+import {statusKey,statusPill} from './console-orders.js';
+import {postponedFlag} from './console-postponed.js';
+import {callLink,numberText} from './console-contact.js';
 
 const labels={
- 'filtered-orders':'اختصارات البحث',person:'الحسابات',order:'الطلبات',
+ 'filtered-orders':'اختصارات البحث',person:'الحسابات',order:'الطلبات','order-all':'الطلبات',
  team:'الفرق','team-row':'الفرق',statement:'السجلات المالية',product:'المنتجات',route:'الأقسام',command:'إجراءات سريعة'
 };
-const scope={person:'staff',order:'orders',team:'teams','team-row':'teams',statement:'financial-statements',product:'catalogue','filtered-orders':'orders'};
+const scope={person:'staff',order:'orders','order-all':'orders',team:'teams','team-row':'teams',statement:'financial-statements',product:'catalogue','filtered-orders':'orders'};
 export function groupSearch(local,remote,canRead,quick){
  const groups=new Map(),seen=new Set();
  const all=[...(quick?[{...quick,type:'filtered-orders',id:'quick',icon:'faders'}]:[]),...remote,...local];
@@ -79,10 +82,28 @@ export function rankNumber(items,q){
  const begins=item=>String(item.title).startsWith('#'+number),is=item=>begins(item)&&!/\d/.test(item.title.charAt(number.length+1));
  return [...items.filter(is),...items.filter(i=>!is(i)&&begins(i)),...asked?[]:items.filter(i=>!begins(i))];
 }
-export function searchMarkup(groups,icon){
- return groups.map(([label,rows])=>'<section class="nc-result-group" aria-label="'+label+'"><h3>'+label+' <b>'+rows.length+'</b></h3>'+
-  rows.map(r=>'<button type="button" class="search-result" data-action="search-result" data-value="'+E(r.type+':'+r.id)+'">'+
-    '<span class="round-icon green">'+icon(r.icon)+'</span><span><b>'+E(r.title)+'</b><small>'+E(r.subtitle)+'</small></span>'+icon('arrow-left')+'</button>').join('')+'</section>').join('');
+/** An order as a result: what the server says of it over what this page knew (searchResults). A server without
+    20261231032000_quick_search_answer.sql says less, and the line then shows what there is. */
+export const orderResult=(o,known)=>({type:'order',id:o.id,title:'#'+o.order_no+' · '+o.customer,icon:'package',phone:o.phone,who:'الزبون '+(o.customer||''),order:{...known,...o}});
+/** The orders that were found, and after a full answer the way to the rest of them. */
+export const orderResults=(found,more)=>[...found,...more?[{type:'order-all',id:'all',title:'كل الطلبات المطابقة',subtitle:'فتح قسم الطلبات بهذا البحث',icon:'faders'}]:[]];
+// The search reaches every order there ever was: one of last year says its year.
+const placed=v=>(Date.now()-Date.parse(v)>300*864e5?longDate:shortDate)(v);
+// «وين طلبي؟»: the state of the order with its appointment, who carries it, its amount and the day it was placed; the number of
+// the customer unless it is the very one that was asked for.
+function orderLine(o,title,typed){
+ const state={...o,captain_id:o.captain===undefined||o.captain},number=searchNumber(typed);
+ const facts=[o.captain?E(o.captain):o.captain===null&&statusKey(state)!=='waiting'?'بلا كابتن':'',o.total==null?'':amount(o.total,o.currency||undefined),
+  o.created_at?`<time datetime="${E(o.created_at)}">${placed(o.created_at)}</time>`:'',number!==null&&number===searchNumber(o.phone)?'':numberText(o.phone)].filter(Boolean);
+ return `<span class="order-found"><span class="order-found-who"><b>${E(title)}</b>${o.status?statusPill(state):''}</span>${postponedFlag(o.postponed)}<small>${facts.map(f=>`<span>${f}</span>`).join(' ')}</small></span>`;
+}
+export function searchMarkup(groups,icon,typed=''){
+ return groups.map(([label,rows])=>'<section class="nc-result-group" aria-label="'+label+'"><h3>'+label+' <b>'+rows.filter(r=>r.type!=='order-all').length+'</b></h3>'+
+  rows.map(r=>{
+   const call=callLink(r.phone,r.who),line='<button type="button" class="search-result" data-action="search-result" data-value="'+E(r.type+':'+r.id)+'">'+
+    '<span class="round-icon green">'+icon(r.icon)+'</span>'+(r.order?orderLine(r.order,r.title,typed):'<span><b>'+E(r.title)+'</b><small>'+E(r.subtitle)+'</small></span>')+(call?'':icon('arrow-left'))+'</button>';
+   return call?'<div class="search-row">'+line+call+'</div>':line;
+  }).join('')+'</section>').join('');
 }
 // Query by phone only after a deliberate, sufficiently specific input. One matching
 // account can have several memberships. Never associate a balance by name.
@@ -99,7 +120,8 @@ export async function relatedSearch(backend,q,canRead,orders=null){
  }
  if(orders&&canRead('orders')){
   jobs.push(backend.orders({...orders,search:q},0,8).then(result=>{
-   more.orders=(result?.rows||[]).map(o=>({id:o.id,order_no:o.order_no,customer:o.customer_name,phone:o.customer_phone}));
+   more.orders=(result?.rows||[]).map(o=>({...o,customer:o.customer_name,phone:o.customer_phone}));
+   more.ordersLeft=result?.total>more.orders.length;
   }));
  }
  if(phone&&canRead('staff')){
@@ -116,8 +138,10 @@ export async function relatedSearch(backend,q,canRead,orders=null){
 export function wireSearchKeys(command){
  command.addEventListener('keydown',e=>{
   if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
-  const rows=[...command.querySelectorAll('.search-result')],i=rows.indexOf(e.target);
+  // A result and the call beside it are one line.
+  const rows=[...command.querySelectorAll('.search-result')],line=e.target.closest('.search-row'),i=rows.indexOf(line?.querySelector('.search-result')||e.target);
   if(!rows.length)return;
+  if(line&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();line.querySelector(e.key==='ArrowLeft'?'a':'.search-result').focus();return;}
   // Enter in an empty search starts nothing by itself.
   if(e.target.id==='global-search'&&e.key==='Enter'){e.preventDefault();if(e.target.value.trim())rows[0].click();return;}
   if(i<0||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
