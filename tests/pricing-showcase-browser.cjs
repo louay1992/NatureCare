@@ -38,7 +38,9 @@ const parts={
   const [lina,rose]=await Promise.all([visit(browser,s.urls.marketer,{login:'0911000080'}),visit(browser,s.urls.customer)]);
   const [,oil,serum]=s.fixture.products;
   // The customer fills her cart before anything moves.
-  for(const product of [oil,serum]){await rose.id('tile-'+product).click();await rose.id('product-add').click();await rose.id('product-back').click();await rose.id('tile-'+product).waitFor();}
+  // On a 320px viewport the centre of a tall offer card can land on the currency.
+  // Open the product's actual link, keeping the cart and publishing assertions unchanged.
+  for(const product of [oil,serum]){await rose.id('tile-'+product).getByRole('link').click();await rose.id('product-add').click();await rose.id('product-back').click();await rose.id('tile-'+product).waitFor();}
   await rose.id('tab-cart').click();await rose.id('cart-sheet').waitFor();
   const before=await rose.text('cart-line-'+serum+':');assert.equal(await rose.id('cart-changes').count(),0);
   await rose.shot('store-1-cart');
@@ -105,7 +107,7 @@ const parts={
   await lina.published();
 
   const rose=await visit(browser,s.urls.customer);
-  await rose.id('tile-'+serum).click();await rose.id('product-add').click();await rose.id('product-back').click();await rose.id('tab-cart').click();await rose.id('cart-sheet').waitFor();await rose.shot('offers-3-cart');
+  await rose.id('tile-'+serum).getByRole('link').click();await rose.id('product-add').click();await rose.id('product-back').click();await rose.id('tab-cart').click();await rose.id('cart-sheet').waitFor();await rose.shot('offers-3-cart');
 
   await lina.tab('المنتجات');await lina.id('customer-help').click();await lina.id('pricing-desk').waitFor();
   await lina.page.getByRole('radio',{name:'بيع سريع',exact:true}).click();
