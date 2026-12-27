@@ -93,5 +93,14 @@ test('the proposed transfer says how many days each product lasts, and why it is
     assert.ok(lasts(qty)>=cover&&lasts(qty-1)<cover,`${i.name} ${cover}`);
    }
   });
+
+  await t.test('who may ask, and the words of each refusal',async()=>{
+   for(const email of [stock,transfers]){await as(email);assert.equal((await draft(W1)).total,LOW.length,email);}
+   for(const email of [orders,stranger]){await as(email);await assert.rejects(draft(W1),refused('PT403','غير مسموح'));}
+   await as(admin);
+   await assert.rejects(draft(id(99)),refused('PT400','المستودع غير موجود'));await assert.rejects(draft(null),refused('PT400','المستودع غير موجود'));
+   await assert.rejects(draft(main),refused('PT400','المستودع الرئيسي هو مصدر المناقلات؛ اختر مستودع كابتن'));
+   await db.exec('reset role;set role anon');await assert.rejects(draft(W1),/permission denied/);
+  });
  }finally{await db.close();}
 });
