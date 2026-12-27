@@ -1,6 +1,6 @@
 import {cursor,showSequence} from './console-daily-sequence.js';
 import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,commandResults,askedNumber,rankNumber,orderResult,orderResults} from './console-daily-search.js';
-import {askAsTyped,plainTyped,searchNumber} from './console-search.js';
+import {askAsTyped,askPeople,plainTyped,searchNumber} from './console-search.js';
 import {freshenPostponed} from './console-postponed.js';
 import {contactLine,watchContacts} from './console-contact.js';
 import {mountWorkHome} from './console-daily-home.js';
@@ -1907,7 +1907,7 @@ async function loadUsers(){
  if(role==='admin'&&!state.isOwner)return;
  u.loading=true;u.error='';paintUsers();
  try{
-  const result=await (role==='admin'?backend.adminInvites():askAsTyped(u.query,text=>role==='marketer'&&u.withoutTeam
+  const result=await (role==='admin'?backend.adminInvites():askPeople(u.query,text=>role==='marketer'&&u.withoutTeam
    ?backend.rpc('admin_marketers_without_team',{p_search:text.trim()||null,p_limit:PAGE_SIZE,p_offset:u.offset})
    :backend.users(role,text,u.offset,PAGE_SIZE)));
   if(read===usersRead&&snapshot===generation){if(role==='admin')u.admins=result;else u.result=result;}

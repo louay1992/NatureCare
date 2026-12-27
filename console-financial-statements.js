@@ -1,5 +1,5 @@
 import {arabicError} from './console-errors.js';
-import {askAsTyped} from './console-search.js';
+import {askPeople} from './console-search.js';
 import {escapeHTML as E, number as N, amount, change, longDate, clock, clockSeconds, counted} from './console-model.js';
 import {button, empty, icon, panelHead, noRows, clearButton} from './console-views.js';
 import {onPhone, phoneTools, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSheet} from './console-phone-lists.js';
@@ -352,7 +352,7 @@ export function financialStatementsController({backend}) {
   model.peopleError = '';
   paint();
   try {
-   const people = await askAsTyped(model.search,text => backend.rpc('admin_financial_people',{
+   const people = await askPeople(model.search,text => backend.rpc('admin_financial_people',{
     p_search:text, p_role:model.role || null, p_offset:model.peopleOffset,
    }));
    if (!Array.isArray(people?.rows)) throw Error('تعذّر قراءة قائمة المستخدمين.');

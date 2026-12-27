@@ -52,3 +52,5 @@ export async function askAsTyped(typed,ask,found=r=>r?.total>0||r?.rows?.length>
  const plain=plainTyped(typed),answer=await ask(typed);
  return found(answer)||plain===String(typed??'').trim()?answer:ask(plain);
 }
+/** The same in a list of people: nobody goes by a number, so «#5» is not asked again as the 5 that many phones hold. */
+export const askPeople=(typed,ask)=>fold(typed).startsWith('#')?ask(typed):askAsTyped(typed,ask);

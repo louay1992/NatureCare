@@ -1,5 +1,5 @@
-// The searches of the console: a result of the quick search answers «وين طلبي؟» in its own line:
-// node tests/console-search-browser.cjs
+// The searches of the console: a result of the quick search answers «وين طلبي؟» in its own line, and what is pasted in any
+// search box is asked for as it was pasted: node tests/console-search-browser.cjs
 const {describe,test}=require('node:test'),assert=require('node:assert/strict');
 const {open,weakText,DESK,PHONE,uuid}=require('./console-live-harness.cjs');
 const NOON={time:'2026-12-27T09:00:00Z'}; // a Sunday, noon in Damascus
@@ -140,5 +140,58 @@ test('the words of a result are read in every style',async t=>{
  const page=await open(t,'home',server(ORDERS));await ask(page,'هبه');await line(page,905).waitFor();
  assert.equal(await page.locator('#command .search-row').count(),ORDERS.length);
  assert.deepEqual(await weakText(page,'#command .search-row'),[]);
+});
+
+/** One record in each list, found by `finds` alone, and the number of times it was asked. */
+const searched=(rpc,answer)=>({setup:([rpc,answer])=>{
+ window.finds=[];
+ const typed=a=>a.p_filters?.search??a.p_search??'';
+ window.replies={[rpc]:a=>finds.includes(typed(a))||!typed(a)?answer:{...answer,rows:[],total:0},
+  admin_products:()=>[],admin_inventory_warehouses:()=>[{id:uuid(3),name:'مستودع المزة',province:'دمشق',captains:'سامي',main:true,products:1,low:0}]};
+ window.sent=()=>calls.filter(c=>c[0]===rpc).map(c=>typed(c[1]));
+},arg:[rpc,answer]});
+const one=row=>({total:1,offset:0,limit:50,rows:[row]});
+const PHONES=['+963 933 000 005','\u202a+963 933 000 005\u202c','٠٩٣٣٠٠٠٠٠٥','0933-000-005'];
+const customer={id:uuid(5),order_no:5,customer_name:'هبة قاسم',customer_phone:'0933000005',status:'in_delivery',created_at:'2026-12-26T09:00:00Z',captain_id:uuid(1),captain:'سامي',total:105};
+const LISTS=[
+ {name:'orders',field:'[data-order-filter="search"]',row:'#page [data-row-order]',typed:[...PHONES,'#5','٥','هبه'],rpc:'admin_order_directory',answer:{...one(customer),amount:105,facets:{all:1}}},
+ {name:'teams',field:'[data-teams-search]',row:'#page .teams-table tbody tr',typed:['#5','هبه'],rpc:'admin_team_directory',
+  answer:{...one({id:uuid(5),team_no:5,name:'فريق هبة',code:'TEAM0005',active:true,margin:10,capacity:100,marketers:3,pending:0}),summary:{teams:1,active:1,approved:3,pending:0,capacity:100}}},
+ {name:'staff',field:'[data-users-search]',row:'#page .users-table tbody tr',typed:[...PHONES,'هبه'],rpc:'admin_user_directory',older:true,
+  answer:{...one({id:uuid(5),name:'هبة قاسم',phone:'0933000005',active:true,linked:true,warehouse:'مستودع المزة',areas:2,delivered:5,due:0}),role:'captain',counts:{captain:1}}},
+ {name:'stock',field:'[data-stock-search]',row:'#page .panel tbody tr',typed:['زيت الارغان','#5','كريم ٥٠'],rpc:'admin_inventory_page',start:page=>page.locator('[data-action="inventory-warehouse"]').first().click(),
+  answer:one({product_id:uuid(5),name:'زيت الأرغان',code:'SKU5',category:'عناية',qty:50,reserved:2,available:48,stock_state:'ok',last_movement:null})},
+ {name:'shipping',field:'[data-ship-filter="search"]',row:'#page tbody tr',typed:[...PHONES,'#5','٥','هبه'],rpc:'admin_shipping_orders',
+  answer:one({...customer,stage:'in_transit',waybill_no:'ZJ-1',cod_state:'not_due',cod_amount:1,owed_amount:1,items_total:1,delivery_fee:1,collection_fee:1,company_id:'c',company_name:'زاجل',officer_name:'سامي',province:'حلب',area:'الشهباء'})},
+];
+for(const {name,field,row,typed,rpc,answer,start,older} of LISTS)test('what is pasted in the search of «'+name+'» is sent as it stands, stays in the field and brings its record',async t=>{
+ const page=await open(t,name,searched(rpc,answer)),box=page.locator(field),found=page.locator(row).filter({hasText:/هبة|الأرغان/}).first();
+ await start?.(page);await box.waitFor();
+ for(const text of typed)for(const plain of older&&text!=='هبه'?[text,'0933000005']:[text]){
+  // The list is emptied first, so that the record seen next is the answer to this text.
+  await page.evaluate(()=>{finds=[];});await box.fill('لا أحد');await found.waitFor({state:'detached'});
+  await page.evaluate(plain=>{finds=[plain];calls.length=0;},plain);await box.fill(text);await found.waitFor();
+  assert.deepEqual(await page.evaluate(()=>sent()),plain===text?[text]:[text,plain],text);
+  assert.equal(await box.inputValue(),text,'the field keeps it');
+ }
+});
+
+test('«#5» in a list of people is nobody, not everyone whose phone holds a 5',async t=>{
+ const {rpc,answer,field,row}=LISTS[2],page=await open(t,'staff',searched(rpc,answer)),box=page.locator(field);await page.locator(row).first().waitFor();
+ await page.evaluate(()=>{finds=['5'];calls.length=0;});await box.fill('#5');
+ await page.waitForFunction(()=>sent().includes('#5'));await page.locator(row).filter({hasText:'هبة'}).waitFor({state:'detached'});
+ assert.deepEqual(await page.evaluate(()=>sent()),['#5']);
+});
+
+test('the products are searched on the page by the same rule',async t=>{
+ const page=await open(t,'catalogue',{setup:()=>{const product=(n,name)=>({id:uuid(n),name,category_id:uuid(900),category:'عناية',price:100,price_usd:1,cost:40,sales_unit:'قطعة',active:true,app_published:true,archived_at:null,tags:[],media:[],collections:[],complements:[],alternatives:[],issues:[],status:'published',stock:{on_hand:12,reserved:2},sold_30d:7,updated_at:'2026-11-29T08:00:00Z',created_at:'2026-09-01T08:00:00Z'});
+  window.replies={admin_catalogue:()=>({rankings:null,tags:[],collections:[],products:[product(1,'زيت الأرغان 50 مل'),product(2,'مجموعة هِبَة'),product(3,'كريم الورد')]})};}});
+ const box=page.locator('[data-cat-filter="search"]'),names=()=>page.locator('#page [data-cat-row],#page tbody tr').evaluateAll(rows=>rows.map(r=>/زيت|هِبَة|الورد/.exec(r.textContent)?.[0]).filter(Boolean));
+ await box.waitFor();
+ for(const [typed,shown] of [['زيت الارغان',['زيت']],['٥٠',['زيت']],['مجموعه هبه',['هِبَة']],['كريم  الورد',['الورد']]]){
+  await box.fill('');await page.waitForFunction(()=>document.querySelector('#page').textContent.includes('كريم الورد')&&document.querySelector('#page').textContent.includes('الأرغان'));
+  await box.fill(typed);await page.waitForFunction(n=>document.querySelectorAll('#page tbody tr').length===n,shown.length);
+  assert.deepEqual(await names(),shown,typed);assert.equal(await box.inputValue(),typed);
+ }
 });
 });
