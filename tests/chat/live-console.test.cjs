@@ -102,7 +102,7 @@ test('a price request signals the orders section with the order, when it is made
  assert.deepEqual(heard(decided,'orders'),[o]);
 });
 
-test('a postponed order signals the deferred section with the follow-up, and so does its end',async()=>{
+test('a postponed order signals the deferred section with the follow-up and the orders section with the order, and so does its end',async()=>{
  const c=await live();
  const o=await order(c);
  await c.call('cap1','select set_order_status($1,$2,null)',[o,'in_delivery']);
@@ -111,8 +111,13 @@ test('a postponed order signals the deferred section with the follow-up, and so 
  const f=(await c.raw("select id from naturecare_private.order_followups where order_id=$1 and status='open'",[o]))[0].id;
  assert.deepEqual(heard(sent,'followups'),[f]);
  assert.doesNotMatch(JSON.stringify(sent),/Adel|0933|customer_request/);
+ // The order shows its new appointment (20261230031000), so the orders section hears it too, with the order's id.
+ assert.deepEqual(heard(sent,'orders'),[o]);
+ // A reminder sent to the captain changes nothing the order shows.
+ const reminded=await signals(c,()=>c.raw('update naturecare_private.order_followups set notified_at=now(),notify_count=notify_count+1 where id=$1',[f]));
+ assert.deepEqual(heard(reminded,'orders'),[]);
  const ended=await signals(c,()=>c.call('cap1','select captain_resume_order($1)',[o]));
- assert.deepEqual(heard(ended,'followups'),[f]);
+ assert.deepEqual(heard(ended,'followups'),[f]);assert.deepEqual(heard(ended,'orders'),[o]);
 });
 
 test('a decision request and its answer signal the decisions section only',async()=>{
