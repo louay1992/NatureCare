@@ -424,7 +424,7 @@ test('the notice over an edited record and the Express button are readable in th
  await dialog.locator('details',{hasText:'#220'}).evaluate(row=>row.scrollIntoView({block:'center'}));
  await other.evaluate(()=>{server.express.unshift({...server.express[0],id:uuid(110),order_no:110});signal('express','express',uuid(110));});
  await dialog.getByRole('button',{name:'وصل طلب جديد'}).waitFor();
- await other.waitForTimeout(300);
+ await dialog.locator('.live-new').evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));
  const read=await contrast(other,'.ex-dialog .live-new-text');
  assert.equal(read.length,1);assert.deepEqual(read.filter(x=>x[1]<4.5),[]);
 });
