@@ -39,6 +39,9 @@ import { useShowcasePhoto } from "./ShowcasePhotos";
 import { ShowcaseShare } from "./ShowcaseShare";
 import { lineFor, showcaseGallery, type ShowcaseMode } from "./showcaseGalleryModel";
 import { customerPreview } from "./customerPreview";
+import { Studio } from "./Studio";
+import type { StudioProps } from "./studioModel";
+import { bannerLinks } from "./studioController";
 import { CustomerWindow, embeddedShop } from "./CustomerWindow";
 import { StoreArrange } from "./StoreArrange";
 import type { Say, StoreDesk } from "./storeDesk";
@@ -253,10 +256,18 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
   const coverPhoto = useShowcasePhoto(draft?.identity.cover_photo);
   const ownPhoto = useShowcasePhoto(draft?.identity.photo);
 
+  const [images, setImages] = useState<Record<string,string|undefined>>({});
+  const [focus, setFocus] = useState<{target:string; stamp:number}>();
+  useEffect(()=>{
+    if(!draft?.studio?.ads.length)return;
+    let active=true;
+    void bannerLinks(draft).then(links=>{if(active)setImages(links)}).catch(()=>{});
+    return ()=>{active=false};
+  },[draft]);
   const direct = embeddedShop && !hideAmounts && !offline;
   const editing = mode === "edit" && !viewer;
-  const buildPreview = useCallback(() => customerPreview(catalog, state!, editing, ownPhoto, coverPhoto),
-    [catalog, state, editing, ownPhoto, coverPhoto]);
+  const buildPreview = useCallback(() => customerPreview(catalog, state!, editing, ownPhoto, coverPhoto, images, focus),
+    [catalog, state, editing, ownPhoto, coverPhoto, images, focus]);
 
   const heading = (
     <View accessible accessibilityRole="header" accessibilityLabel={`معرض الزبائن، ${draft?.identity.display_name ?? ""}`}
@@ -310,6 +321,21 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
     queue.current = run.catch(() => {});
     return run;
   };
+  const writeStudio = (next:ShowcaseDraft|null,id?:string) => {
+    if(viewer||offline||hideAmounts||!editing||saving)return Promise.reject(Error("التعديل غير متاح حالياً."));
+    setSaving(true);
+    const run=queue.current.then(async ()=>{
+      if(revision.current!==state.draft_revision)throw Error("تغيّر المتجر. أعيدي فتح المحرّر.");
+      const fresh=next?await saveShowcase(next,revision.current):await offerAction(id!,"pause",revision.current);
+      latest.current=null;
+      accept(fresh);
+      return fresh;
+    });
+    queue.current=run.then(()=>{},()=>{});
+    return run.finally(()=>{if(mounted.current)setSaving(false)});
+  };
+  const studio:StudioProps={desk,state,save:next=>writeStudio(next),pause:id=>writeStudio(null,id),
+    preview:target=>{setFocus({target,stamp:Date.now()});switchMode("customer")}};
   const changes = state.changes.count;
   const toggleStatus = async () => {
     if (statusBusy) return;
@@ -342,7 +368,8 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
       {!viewer && <Segmented label="طريقة عرض المتجر" value={mode} onChange={(m) => switchMode(m)} testID="showcase-mode"
         options={[{ key: "customer", label: "كما يراه الزبون", testID: "showcase-mode-customer" }, { key: "edit", label: "تحرير المتجر", testID: "showcase-mode-edit" }]} />}
       {direct && <Button title="العودة إلى المعرض" onPress={() => setManage(false)} />}
-      {!embeddedShop && Platform.OS !== "web" && !hideAmounts && !offline && <CustomerWindow edit={editing} build={buildPreview}
+      {editing && !hideAmounts && !offline && !embeddedShop && <Studio {...studio}/>}
+      {!embeddedShop && Platform.OS !== "web" && !hideAmounts && !offline && <CustomerWindow request={focus?.stamp} edit={editing} build={buildPreview}
         action={key => {
           if (viewer || !editing) return;
           setOpen(key === "arrange" ? { k: "arrange" } : { k: "desk", desk: key, origin: null });
@@ -417,12 +444,13 @@ export function ShowcaseScreen({ catalog, profits, hideAmounts, offline, onBack,
     <View style={styles.flex} testID="showcase-gallery">
       {direct && !manage ? <CustomerWindow edit={editing} build={buildPreview}
         controls={{
+          studio: editing ? studio : undefined,
           close: onBack, suspended: !!open,
           notice: saving ? "يُحفظ التعديل…" : changes ? "مسوّدة غير منشورة" : store.status !== "active" ? storeStatus(store).label : "",
           switchEdit: viewer ? undefined : on => switchMode(on ? "edit" : "customer"),
           manage: editing ? () => setManage(true) : undefined,
           share: published && !viewer ? () => setOpen({ k: "share" }) : undefined,
-          review: changes > 0 && !viewer ? () => setOpen({ k: "review" }) : undefined,
+          review: changes > 0 && !viewer && !saving ? () => setOpen({ k: "review" }) : undefined,
         }}
         action={key => {
           if (editing) setOpen(key === "arrange" ? { k: "arrange" } : { k: "desk", desk: key, origin: null });

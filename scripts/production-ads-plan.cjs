@@ -327,6 +327,8 @@ laterConsoleFiles.push('20261227000000_published_price_follow.sql', '20261227001
 laterConsoleFiles.push('20261227100000_customer_chat.sql', '20261227101000_customer_guest_places.sql',
   '20261227102000_customer_store_light.sql', '20261227103000_customer_chat_notify.sql', '20261227104000_customer_cart_revision.sql',
   '20261227105000_customer_notices.sql', '20261227110000_customer_order_card_images.sql');
+// The storefront studio depends on the later showcase tables, absent from the pre-Ads snapshot.
+laterConsoleFiles.push('20261230030000_storefront_studio.sql');
 // Owner-managed launch films follow the customer store rollout.
 laterConsoleFiles.push('20261227120000_managed_intros.sql');
 laterConsoleFiles.push('20261227233000_tsa_live_verification.sql');
@@ -334,7 +336,7 @@ laterConsoleFiles.push('20261227233000_tsa_live_verification.sql');
 laterConsoleFiles.push('20261227234000_customer_address_book.sql');
 laterConsoleFiles.push('20261228010000_item_profit_choices.sql');
 laterConsoleFiles.push('20261228020000_review_plan_pins.sql');
-laterConsoleFiles.push('20261230010000_captain_sale_directory.sql', '20261230020000_captain_quick_count.sql');
+laterConsoleFiles.push('20261230050000_captain_sale_directory.sql', '20261230060000_captain_quick_count.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 

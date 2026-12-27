@@ -109,6 +109,17 @@ const parts={
   const rose=await visit(browser,s.urls.customer);
   await rose.id('tile-'+serum).getByRole('link').click();await rose.id('product-add').click();await rose.id('product-back').click();await rose.id('tab-cart').click();await rose.id('cart-sheet').waitFor();await rose.shot('offers-3-cart');
 
+  // A re-render or the celebration must never leave a second copy of the gift next to its quantity.
+  const gifts=rose.id('cart-sheet').getByTestId('cart-gift');
+  const oneGift=async count=>{
+   await gifts.filter({hasText:count+' ×'}).first().waitFor();
+   assert.equal(await gifts.count(),1,'one free line for all qualifying pieces');
+   assert.match(plain(await gifts.first().innerText()),/[0٠] +ل[.]س/,'no price added for the free piece');
+  };
+  await oneGift('١');
+  await rose.id('cart-qty-'+serum+':-plus').click();await oneGift('٢');
+  await rose.id('cart-qty-'+serum+':-minus').click();await oneGift('١');
+
   await lina.tab('المنتجات');await lina.id('customer-help').click();await lina.id('pricing-desk').waitFor();
   await lina.page.getByRole('radio',{name:'بيع سريع',exact:true}).click();
   await lina.id('pricing-apply').click();await lina.id('customer-undo').waitFor();await lina.shot('offers-4-applied');
