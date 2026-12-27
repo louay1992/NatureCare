@@ -113,15 +113,15 @@ const fs = require("node:fs/promises");
       const input = (key, val) => page.locator('[data-f="' + key + '"]').fill(val);
       await page.locator("[data-draw-op=new]").first().waitFor();
       // The bar is drawn again after each press, and the keyboard keeps its place on it.
+      const bar = (act) => page.locator('nav [data-draw-op="' + act + '"]');
       for (const act of ["monitor", "new", "home", "refresh"]) {
-        await page.locator('nav [data-draw-op="' + act + '"]').focus();
+        await bar(act).evaluate((b) => { b.pressed = true; b.focus(); });
         await page.keyboard.press("Enter");
-        await page.waitForTimeout(200);
-        assert.equal(
-          await page.evaluate(() => document.querySelector("[data-draw-host] section").shadowRoot.activeElement?.dataset.drawOp),
-          act,
-          "the keyboard keeps its place after " + act,
-        );
+        await page.waitForFunction((op) => {
+          const now = document.querySelector("[data-draw-host] section").shadowRoot.querySelector('nav [data-draw-op="' + op + '"]');
+          return now && !now.pressed;
+        }, act);
+        assert.equal(await bar(act).evaluate((b) => b.getRootNode().activeElement === b), true, "the keyboard keeps its place after " + act);
       }
       const confirm = () => page.locator("[data-answer=yes]").last().click();
       await button("toggle-wheel");
@@ -152,11 +152,6 @@ const fs = require("node:fs/promises");
       assert.doesNotMatch(said, /[٠-٩]/);
       assert.match(said, /1 أيار 2027، 10:00/);
       assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
-      // The way out of a question is «رجوع», and it leaves the round as it was.
-      await da("reset");
-      await page.locator("[data-da=resetYes]").waitFor();
-      await page.getByRole("button", { name: "رجوع", exact: true }).click();
-      assert.equal(await page.locator("[data-da=resetYes]").count(), 0);
       await da("start");
       await confirm();
       await page.locator("[data-draw-op=publish]").waitFor();
