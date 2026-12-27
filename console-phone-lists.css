@@ -234,6 +234,7 @@
     filter of a list stands beside its search. */
  html[data-nc-style] #main .club-hero>.grow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  html[data-nc-style] #main .club-hero{padding-block:0}
+ .ga-hero>.ga-mark{display:none}
  .club-mini-kpis{display:flex;overflow-x:auto;scrollbar-width:none;gap:1px}
  .club-mini-kpis::-webkit-scrollbar{display:none}
  .club-row h3{display:flex;align-items:center;min-width:0}
@@ -359,6 +360,10 @@
  html[data-nc-style] #main .catalogue-panel.is-phone .orders-bar-end>.popover>summary{min-width:44px;justify-content:center;padding-inline:8px}
  html[data-nc-style] #main .catalogue-panel.is-phone .orders-bar-end>[data-action=edit]{position:fixed;inset-inline-end:16px;inset-block-end:calc(var(--tabbar-h) + var(--safe-b) + 16px);z-index:21;min-height:52px;padding:0 18px;border-radius:18px;font-size:15px;box-shadow:0 12px 24px -10px #183c3299,0 2px 0 #102c24}
  .kb-open .catalogue-panel.is-phone .orders-bar-end>[data-action=edit]{display:none}
+ /* While the list is read it is its icon alone, like «عرض جديد», and leaves the rows under it. */
+ .catalogue-panel.is-phone .orders-bar-end>[data-action=edit] span{display:inline-block;max-width:10em;overflow:hidden;clip-path:inset(0);transition:opacity .18s var(--ease-out),clip-path .18s var(--ease-out)}
+ html[data-nc-style].scrolling-down #main .catalogue-panel.is-phone .orders-bar-end>[data-action=edit]{padding:0 16px;gap:0}
+ .scrolling-down .catalogue-panel.is-phone .orders-bar-end>[data-action=edit] span{max-width:0;opacity:0;clip-path:inset(0 0 0 100%)}
  .pl-more{display:grid;gap:4px;margin-top:8px}
  .pl-more .heading-actions{display:contents}
  html[data-nc-style] #main .pl-more .button{width:100%;min-height:48px;justify-content:flex-start;font-size:15px;border-color:transparent;background:transparent}

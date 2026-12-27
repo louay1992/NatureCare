@@ -355,6 +355,40 @@ withConsole(async open=>{
   }catch(error){error.message='reading '+name+': '+error.message;wrong.push(error);}
   finally{await context.close();}
  }
+ // The small things of a phone: an amount keeps its currency on its line, the time of the figures is read whole, the button
+ // of a new record leaves the rows under it while the list is read, no icon stands alone on a row, and a low window (a page
+ // read at twice its size) keeps its room for the list.
+ const report=PROFIT.admin_profitability_report,SMALL={
+  profitability:[{...PROFIT,admin_profitability_report:{...report,unallocated:16000000}}],
+  rewards:[PEOPLE],
+  investments:[INVEST,async page=>{
+   const time=page.locator('.inv-gates-end>small');assert.match(await time.innerText(),/حتى .*\d\d:\d\d/);
+   assert.ok(await time.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.closest('.inv-gates').getBoundingClientRect(),c=e.parentElement.querySelector('button').getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&(a.right<=c.left||a.left>=c.right||a.top>=c.bottom||a.bottom<=c.top);}),'the time of the figures is whole');}],
+  'my-goals':[{},async page=>assert.equal(await page.locator('.ga-mark').isVisible(),false,'a lone icon')],
+  catalogue:[SECTIONS.catalogue.answers,async(page,settle)=>{
+   const add=page.getByRole('button',{name:'منتج جديد'}),wide=(await add.boundingBox()).width;assert.ok(wide>100);
+   await page.mouse.wheel(0,600);await settle();assert.ok((await add.boundingBox()).width<=64,'it shortens to its icon');
+   await page.mouse.wheel(0,-500);await settle();assert.equal((await add.boundingBox()).width,wide,'and says its name again on the way up');}],
+  'incentive-settings':[PLAN,async(page,settle)=>{
+   await page.setViewportSize({width:720,height:450});await settle();
+   assert.ok(await page.locator('.incs-dock').evaluate(e=>e.getBoundingClientRect().top>=[...document.querySelectorAll('[data-incs-captain]')].at(-1).getBoundingClientRect().bottom-1),'the bar stands under the list, not over it');
+   await page.mouse.wheel(0,20000);await settle();
+   assert.ok(await page.locator('.incs-dock').evaluate(e=>{const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2,hit=document.elementFromPoint(x,y);return b.bottom<=innerHeight&&e.contains(hit);}),'and is reached at its end');}],
+ };
+ for(const viewport of PHONES)for(const [name,[answers,check]] of Object.entries(SMALL)){
+  if(only&&!only.includes(name))continue;ran++;
+  const {page,mode,settle,context}=await open({viewport});page.setDefaultTimeout(9000);
+  try{
+   Object.assign(mode.answers,answers);await reread(page,settle);await page.evaluate(to=>{location.hash=to;},name);await settle();
+   assert.deepEqual(await page.evaluate(()=>{const out=[],walk=document.createTreeWalker(document.querySelector('#page'),NodeFilter.SHOW_TEXT);
+    for(let n;(n=walk.nextNode());)for(const m of n.data.matchAll(/\d[\d,.]*\s*ل\.س/g)){const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);
+     const lines=[...r.getClientRects()].filter(b=>b.width>1);if(lines.length&&(new Set(lines.map(b=>Math.round(b.top/8))).size>1||lines.some(b=>b.left<0||b.right>innerWidth)))out.push(m[0]);}
+    return out;}),[],'an amount and its currency on two lines');
+   for(const p of await page.locator('#page .panel p').filter({visible:true}).all())assert.ok(await p.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.closest('.panel').getBoundingClientRect(),s=getComputedStyle(e);return b.right-a.right+parseFloat(s.paddingRight)>=8;}),'a text touches the edge of its card');
+   await check?.(page,settle);
+  }catch(error){error.message=name+' at '+viewport.width+': '+error.message;wrong.push(error);}
+  finally{await context.close();}
+ }
  // A reading that failed says so alone, with its way to try again: «nothing yet» and a zero are facts nobody has read.
  for(const [name,rpc] of [['pickups','earnings_admin_pickups'],['custody-reconciliation','admin_custody_audit_runs'],['stock','admin_inventory_warehouses']]){
   if(only&&!only.includes(name))continue;ran++;
