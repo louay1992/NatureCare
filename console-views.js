@@ -128,7 +128,6 @@ export function coverage(s) {
         ${button(gaps ? 'إظهار كل الحالات' : 'تحتاج إعدادًا', 'gaps-toggle', '', gaps ? 'selected' : 'secondary')}
         ${areas.length ? button('تعديل مجموعة مناطق', 'coverage-bulk', '', 'secondary', 'sliders-horizontal') : ''}
       </div>
-      ${company ? `<div class="coverage-company-filter">${badge(lookup(config?.companies ?? [], company, 'مناطق الشركة'), 'blue')}${button('إزالة فلتر الشركة','coverage-company','','text','x')}</div>` : ''}
       <div class="area-list">${cards || noRows({filtered:!!(province||coverageType||company||gaps||s.query?.trim()),clear:clearButton('list-clear','page'),title:'لا مناطق بعد',text:'المنطقة تحدد الكابتن وأجرة التوصيل لطلباتها.',icon:'map-pin'})}</div>
     </section></div>`;
 }
@@ -273,7 +272,6 @@ export function pickupPage(state) {
   : `<div class="pickup-filters">${tabs}<div class="toolbar pickup-toolbar">
   ${search(state.query, 'البحث برقم القبض أو المستلم أو الموبايل…')}
   ${choices}
-  ${active ? button('مسح الفلاتر', 'pickups-clear', '', 'text', 'x') : ''}
  </div></div>`;
  const error = pickup.error ? readError(pickup.error, 'pickups-refresh') : '';
  // Before the first answer the figures are unknown, not zero.

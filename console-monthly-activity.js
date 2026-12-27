@@ -122,9 +122,9 @@ function prepare(draft, options) {
 
 export function createMonthlyActivity({
   api, data, editable, verifyOwner, active, paintList, paintDrawer, openDrawer, currentForm,
-  ask, toast, busy, dirty, fieldError, formError, focusList, settle, settled,
+  ask, toast, busy, dirty, fieldError, formError, focusList, settle, settled, kept = {},
 }) {
-  const list = { state: "idle", rows: [], filter: "all", error: "" };
+  const list = { state: "idle", rows: [], filter: "all", ...kept, error: "" };
   const offerData = { state: "idle", offers: [] };
   let draft = null, selected = null, review = null, mode = null, pendingSave = null, listRequest = null;
   const byName = (a, b) => a[1].localeCompare(b[1], "ar");
@@ -363,7 +363,7 @@ export function createMonthlyActivity({
   }
 
   return {
-    load, action, input, change, submit,
+    load, action, input, change, submit, picked: list,
     list: () => monthlyList({ ...list, editable: editable(), settled: settled() }),
     view: () => mode === "edit" ? monthlyForm(draft, options(), LIMITS)
       : monthlyDetails(mode === "review" ? review : selected, options(), editable(), Date.now(), mode === "review"),

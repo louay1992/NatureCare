@@ -26,6 +26,7 @@ files.push('console-format.js','console-search.js','console-postponed.js','conso
 files.push('console-list-work.js','console-shortcuts.js','console-list-work.css');
 files.push('console-sort.js','console-sort.css','console-list-steps.js');
 files.push('console-order-steps.js','console-captain-choice.js','console-step-window.js','console-order-steps.css');
+files.push('console-links.js','console-filters.js');
 files.push('console-launch.js','console-kept.js','catalogue-planning.js','console-launch.css');
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
