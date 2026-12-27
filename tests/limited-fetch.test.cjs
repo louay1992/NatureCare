@@ -76,3 +76,13 @@ test('on a phone too, an answer that stops halfway ends as a lost connection',{t
  const answer=await onPhone(t,()=>new Promise((_done,fail)=>setTimeout(()=>fail(Error('never limited')),1000).unref()));
  await assert.rejects(answer.json(),{name:'TypeError',message:'Network request failed',code:'ABORT_ERR'});
 });
+
+test('an answer without a body, as a function that returns nothing gives, comes back as it is',async()=>{
+ const {limitedFetch}=await load();
+ // Chromium gives a 204 an empty stream for a body, and refuses to build a Response of that status around one: an order
+ // that was cancelled or delivered read as a lost connection.
+ for(const status of [204,205,304]){
+  const given={status,ok:status<300,body:new ReadableStream({start:out=>out.close()}),text:async()=>''};
+  assert.equal(await limitedFetch(async()=>given,30)('https://project.supabase.co/rest/v1/rpc/cancel_order'),given);
+ }
+});
