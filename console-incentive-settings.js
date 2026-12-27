@@ -189,7 +189,7 @@ function captainSheet(c,plan,st){
 const monthLater=()=>{const d=new Date();d.setMonth(d.getMonth()+1);return d.toISOString();};
 function resultBlock(r){
  const started=r.started||[],skipped=r.skipped||[];
- return `<div class="incs-result" role="status">${started.length?`<div class="creq-done approved"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>بدأت دورة ${N(started.length)} ${started.length===1?'كابتن':'كباتن'}</b><small>تنتهي ${E(dayText(started[0].ends_at))}. وصلهم إشعار.</small></div></div>`:''}
+ return `<div class="incs-result" role="status">${started.length?`<div class="creq-done approved"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>بدأت دورة ${counted(started.length,'كابتن','',{after:true})}</b><small>تنتهي ${E(dayText(started[0].ends_at))}. وصلهم إشعار.</small></div></div>`:''}
   ${skipped.length?`<div class="incs-skipped"><b>${icon('warning-circle')} لم يُفعَّل ${N(skipped.length)}</b><ul>${skipped.map(x=>`<li><span>${E(x.name||'—')}</span><small>${E(SKIP[x.reason]||x.message||'')}${x.reason==='running'&&x.ends_at?' · تنتهي '+E(dayText(x.ends_at)):''}</small></li>`).join('')}</ul></div>`:''}</div>`;
 }
 function activateSheet(st,plan){
