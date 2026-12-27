@@ -329,6 +329,29 @@ test('a note that was typed is not lost to another follow-up without a question'
  await page.waitForFunction(id=>document.querySelector('#sheet [data-call-result]')?.dataset.callResult===id,F(2));
 });
 
+test('nor by a press on the row of another one, by «التالي» and «السابق», or by the letters that move through the list',async t=>{
+ const typed='تفضّل العصر',note=page=>form(page).getByLabel('ملاحظة للكابتن'),stay=page=>page.locator('#confirm').getByRole('button',{name:'متابعة التعديل'}).click(),leave=page=>page.locator('#confirm').getByRole('button',{name:'مغادرة دون حفظ'}).click();
+ const page=await visit(t);await row(page,1).waitFor();await show(page,1);await note(page).fill(typed);
+ const cell=row(page,2).locator('td').nth(1);await cell.click({position:{x:4,y:4}});await stay(page);
+ assert.equal(await note(page).inputValue(),typed);assert.equal(await form(page).getAttribute('data-call-result'),F(1));
+ await cell.click({position:{x:4,y:4}});await leave(page);await page.waitForFunction(id=>document.querySelector('#sheet [data-call-result]')?.dataset.callResult===id,F(2));
+ // The orders have the two buttons in the record itself, and j and k do the same on the desk.
+ for(const [name,size] of SIZES){
+  const page=await visit(t,{size,hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,3);await form(page).waitFor();
+  const title=()=>said(sheet(page).locator('#sheet-title')),bar=sheet(page).locator('.nc-sequence button'),at=()=>page.waitForFunction(()=>!document.querySelector('#confirm').open);
+  await note(page).fill(typed);
+  for(const [step,next] of [[()=>bar.last().click(),'الطلب #102'],[()=>bar.first().click(),'الطلب #103'],...name==='desk'?[[()=>page.keyboard.press('j'),'الطلب #102'],[()=>page.keyboard.press('k'),'الطلب #103']]:[]]){
+   if(await note(page).count()===0||await note(page).inputValue()!==typed){await form(page).waitFor();await note(page).fill(typed);}
+   if(name==='desk')await sheet(page).locator('#sheet-title').focus();
+   const here=await title();await step();await stay(page);await at();
+   assert.equal(await title(),here,name);assert.equal(await note(page).inputValue(),typed);
+   if(name==='desk')await sheet(page).locator('#sheet-title').focus();
+   await step();await leave(page);await page.waitForFunction(next=>document.querySelector('#sheet-title').textContent.trim()===next,next);
+  }
+  assert.deepEqual(await sent(page),[]);
+ }
+});
+
 test('who may only read sees the number and no result; who may not read orders records without the number',async t=>{
  for(const [,size] of SIZES){
   const reader=await visit(t,{size,access:READER});await row(reader,1).waitFor();await opener(reader,1).click();

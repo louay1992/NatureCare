@@ -991,6 +991,10 @@ function held(data=true){
  }}});
  return true;
 }
+// The rows of tables that open their record wherever they are pressed: the action and the value of the button in each.
+const ROW_OPENS=[['rowOrder','order'],['rowProduct','edit','product:'],['opsFollowup','ops-followup'],['creqRow','creq-open'],['incRow','inc-open'],['incsCaptain','incs-open']];
+const OPEN_ROWS=ROW_OPENS.map(([key])=>'tr[data-'+key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']').join(',');
+const rowKey=row=>{const [key,action,before='']=ROW_OPENS.find(([key])=>row.dataset[key]!=null);return {action,value:before+row.dataset[key]};};
 // A form on the page itself (data-unsaved) goes when its tab changes or the page is read again.
 const PAGE_AWAY=/^(refresh|[a-z-]+-(tab|refresh|reload))$/;
 document.addEventListener('click',e=>{
@@ -1001,10 +1005,10 @@ document.addEventListener('click',e=>{
  if(!sheet.open||busy||!leaveGuard.dirty('sheet'))return;
  const inside=sheet.contains(e.target);
  if(inside?!STEP_AWAY.has(b?.dataset.action):!sheet.classList.contains('docked')||e.target.closest('dialog:not(#command)'))return;
- const row=!b&&!e.target.closest('button,a,input,select,summary,label')&&!getSelection()?.toString()&&e.target.closest('tr[data-row-order],tr[data-row-product]');
+ const row=!b&&!e.target.closest('button,a,input,select,summary,label')&&!getSelection()?.toString()&&e.target.closest(OPEN_ROWS);
  if(!b&&!row||b&&(LIST_ONLY.test(b.dataset.action)||/^(route|filtered-orders):/.test(b.dataset.value||'')))return;
  e.preventDefault();e.stopImmediatePropagation();
- const hit=b||row,key=b?focusKey(b):{action:row.dataset.rowOrder?'order':'edit',value:row.dataset.rowOrder||'product:'+row.dataset.rowProduct};
+ const hit=b||row,key=b?focusKey(b):rowKey(row);
  void leaveGuard.ask('sheet').then(yes=>{if(yes){clickInSheet=inside;(hit.isConnected?hit:findByKey(key))?.click();}});
 },true);
 // A click anywhere on an order row opens it (the order number stays the keyboard entry point).
@@ -1863,6 +1867,8 @@ function attachSequence(route,id){
  showSequence(sheet,state,route,id,{
   sizes:{orders:state.orders.pageSize||ORDER_PAGE,staff:PAGE_SIZE,teams:TEAM_PAGE},
   blocked:()=>busy||dirty||!state.user||!canRead(route)||editor!==null,
+  // What was typed in the record (the note of a call) goes with it, by its buttons and by the letters alike.
+  leave:()=>leaveGuard.dirty('sheet')?leaveGuard.ask('sheet'):true,
   notify,load:{orders:loadOrders,staff:loadUsers,teams:loadTeams},
   open:(target,next,action,delta)=>{
    const session=generation,held=sheet.querySelector('.nc-sequence button:focus');
