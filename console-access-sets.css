@@ -167,7 +167,7 @@ html[data-nc-style] #sheet .admin-invite-error:empty { display: none; }
   .admin-invite-form .invite-kind-option:has(input:checked) { background: var(--nc-surface); box-shadow: 0 0 0 1px var(--nc-border), 0 1px 2px rgb(15 31 50 / 12%); color: var(--nc-accent); }
 }
 @media (max-width: 760px) {
-  html[data-nc-style] #sheet .admin-invite-form .sheet-footer .button { padding-inline: 10px; }
+  html[data-nc-style] #sheet .admin-invite-form .sheet-footer .button { padding-inline: 6px; gap: 6px; }
 }
 /* The next step comes from the left, where the reading goes; Back brings the choice from the right. */
 @keyframes access-in { from { opacity: 0; transform: translateX(-24px); } }
