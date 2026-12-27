@@ -112,7 +112,7 @@ export function transferDetails(transfer) {
     ${linesTable(transfer,Boolean(transfer.shipping_reference))}<h3>سجل المناقلة</h3><ul class="transfer-events">${events}</ul></div>`;
 }
 /** Answers with what the open transfer needs while it changes by itself: follow(next), the copy its buttons act on. */
-export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,openDetails,onForm=()=>{},isCurrent},transfer=null,warehouse='',prefill=null) {
+export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,openDetails,onForm=()=>{},leave=async()=>true,isCurrent},transfer=null,warehouse='',prefill=null) {
   const id = transfer?.id || crypto.randomUUID();
   let lastPayload, lastRequest;
 
@@ -157,7 +157,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
     const submit = form.querySelector('[type=submit]');
     const readDraft = isDraft ? wireDraft(form,transfer,rpc,dirty,action==='create'?prefill:null) : null;
     if(action==='settle')setupSettlement(form,line);
-    form.querySelector('[data-transfer-back]')?.addEventListener('click',()=>openDetails(id));
+    form.querySelector('[data-transfer-back]')?.addEventListener('click',async()=>{if(await leave())openDetails(id);});
     if(transfer)onForm(id);
     form.addEventListener('input',()=>dirty(true));
     form.addEventListener('submit',async event=>{

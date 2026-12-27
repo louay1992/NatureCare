@@ -184,7 +184,7 @@ function mountBackups(page){
  const loading=backupLoad=import('./console-backups.js');
  loading.then(({createBackupCenter})=>{
   if(backupLoad!==loading||!state.isOwner||state.route!=='backups')return;
-  backupCenter=createBackupCenter({backend,icon,verifyAccess,verifyOwner:report=>OwnerMfa.ensure(report)});
+  backupCenter=createBackupCenter({backend,icon,verifyAccess,verifyOwner:report=>OwnerMfa.ensure(report),leaveGuard});
   page.replaceChildren(backupCenter.root);
   void backupCenter.reload();
  }).catch(()=>{
@@ -195,7 +195,7 @@ let treasury=null;
 function leaveTsa(){treasury?.destroy();treasury=null;}
 function mountTsa(page){
  const init=!treasury;
- treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{}),refused:(form,field,text)=>showFieldErrors(form,[[field,text]])});
+ treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{}),refused:(form,field,text)=>showFieldErrors(form,[[field,text]]),leaveGuard});
  if(treasury.root.parentElement!==page)page.replaceChildren(treasury.root);
  if(init)void treasury.reload();
 }
@@ -204,7 +204,7 @@ function leaveTelecom(){telecom?.destroy();telecom=null;}
 function mountTelecom(page){
  if(!state.isOwner||state.route!=='telecom')return;
  const init=!telecom;
- telecom??=createTelecom({backend,broker:false,verifyOwner:()=>OwnerMfa.ensure(()=>{})});
+ telecom??=createTelecom({backend,broker:false,verifyOwner:()=>OwnerMfa.ensure(()=>{}),leaveGuard});
  if(telecom.root.parentElement!==page)page.replaceChildren(telecom.root);
  if(init)void telecom.reload();
 }
@@ -388,7 +388,7 @@ const teamRequestsPage=()=>teamRequests??=teamRequestsController({backend,...fee
 async function refreshLeadershipSummary(){const data=state.data,session=generation;try{const summary=await backend.rpc('admin_leadership_summary');if(session===generation&&state.data===data)data.leadership=summary;}catch{}}
 const goalsAdminPage=()=>goalsAdmin??=createGoalsAdmin({backend,...feedback,setBusy:v=>{busy=v;}});
 let adFunding=null,partnerSpace=null;
-const adFundingPage=()=>adFunding??=createAdFunding({backend,setBusy:v=>{busy=v;}});
+const adFundingPage=()=>adFunding??=createAdFunding({backend,setBusy:v=>{busy=v;},leaveGuard});
 const diagnosticWork=diagnosticsController({
  model:state.diagnostics,rpc:(name,args)=>backend.rpc(name,args),render:()=>render(),
  active:()=>!!state.user&&state.route==='diagnostics'&&!authGate.blocked,
@@ -557,7 +557,7 @@ async function boot(){
     if(state.brokerGrants){
      state.route='telecom';history.replaceState(null,'','#telecom');
      document.title='حساب وسيط الاتصالات · NatureCare';
-     partnerSpace=createTelecom({backend,broker:true,onLogout:()=>void logout()});
+     partnerSpace=createTelecom({backend,broker:true,onLogout:()=>void logout(),leaveGuard});
      root.replaceChildren(partnerSpace.root);await partnerSpace.reload();return;
     }
     state.route='ad-partner';if(location.hash!=='#ad-partner')history.replaceState(null,'','#ad-partner');
@@ -574,7 +574,7 @@ async function boot(){
    state.route=routeFromHash(location.hash||('#'+preferredRoute(preferenceKey,state.routes||ROUTES)));if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
  }catch(e){if(snapshot===generation){clean();loginView(arabicError(e,'تعذر التحقق من الدخول. تحقق من الإنترنت وحاول مجدداً.'));if(noAnswer(e)){unopened=true;access.lost();}else newOrders.forget();}}
 }
-function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
+function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon,leaveGuard});document.querySelectorAll('.nav-item').forEach(a=>{const selected=a.hash==='#'+state.route;a.classList.toggle('selected',selected);selected?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');});document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>{newOrders.forget();return backend.kept.erase();},lock:()=>{clean();loginView();},reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
@@ -819,6 +819,8 @@ function stay(){
  if(history.state===null)history.back();else nav.commit(state.route);
 }
 function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return;const prev=state.route;
+ // A section's own window goes with it, unless it is still saving.
+ if(route!==prev)for(const d of document.querySelectorAll('.ads-dialog[open],.ex-dialog[open],#exchange-desk[open],.nc-view-dialog[open]'))if(!d.matches('[aria-busy=true],:has(form[aria-busy=true])'))d.close();
  if(prev==='downloads'&&route!==prev){
   if(downloadStudio?.dirty)notify('تعديلات صفحة التحميل محفوظة مؤقتاً في هذه الجلسة. عُد للمحرّر لحفظ المسودة.',{kind:'info'});
   else clearDownloads();
@@ -904,12 +906,32 @@ document.addEventListener('click',e=>{for(const d of document.querySelectorAll('
 // Before anything inside an open popover changes the list, record it as open from the page itself (the toggle event
 // is asynchronous and may arrive after the list has already been redrawn).
 for(const type of ['click','change','input'])document.addEventListener(type,e=>{const open=document.querySelector('#page details.popover[open]');if(open&&open.contains(e.target)){state.orders.popover=open.dataset.popover;state.catalogue.popover=open.dataset.popover;}},true);
+// Beside its list on a desktop, or in a step of a record, a form with typed text is replaced by the next press: that press
+// waits for the leave question, and goes on after a yes. What only changes the list (LIST_ONLY) leaves the form alone.
+const LIST_ONLY=/^(popover-close|refresh|menu|sidebar-toggle|search|search-close|route|exchanges|express-panel|order-(status|stale|view|filter-clear|filters-reset)|orders-(page|reload|export)|cat-(status|view|one|select-none|products-page|filters-reset)|inc-group|[a-z-]+-(tab|page|refresh|reload|clear|retry))$/;
+const STEP_AWAY=new Set(['order','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
+// A form on the page itself (data-unsaved) goes when its tab changes or the page is read again.
+const PAGE_AWAY=/^(refresh|[a-z-]+-(tab|refresh|reload))$/;
+document.addEventListener('click',e=>{
+ const b=e.target.closest?.('[data-action]');
+ if(b&&!busy&&PAGE_AWAY.test(b.dataset.action)&&!b.closest('dialog,form[data-unsaved]')&&leaveGuard.dirty($('page'))){
+  e.preventDefault();e.stopImmediatePropagation();void leaveGuard.ask($('page')).then(yes=>{if(yes)(b.isConnected?b:findByKey(focusKey(b)))?.click();});return;
+ }
+ if(!sheet.open||busy||!leaveGuard.dirty('sheet'))return;
+ const inside=sheet.contains(e.target);
+ if(inside?!STEP_AWAY.has(b?.dataset.action):!sheet.classList.contains('docked')||e.target.closest('dialog:not(#command)'))return;
+ const row=!b&&!e.target.closest('button,a,input,select,summary,label')&&!getSelection()?.toString()&&e.target.closest('tr[data-row-order],tr[data-row-product]');
+ if(!b&&!row||b&&(LIST_ONLY.test(b.dataset.action)||/^(route|filtered-orders):/.test(b.dataset.value||'')))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ const hit=b||row,key=b?focusKey(b):{action:row.dataset.rowOrder?'order':'edit',value:row.dataset.rowOrder||'product:'+row.dataset.rowProduct};
+ void leaveGuard.ask('sheet').then(yes=>{if(yes){clickInSheet=inside;(hit.isConnected?hit:findByKey(key))?.click();}});
+},true);
 // A click anywhere on an order row opens it (the order number stays the keyboard entry point).
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-product]');if(!row||e.target.closest('button,a,input,select,summary,label'))return;void edit('product:'+row.dataset.rowProduct);});
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-report-offer]');if(!row||e.target.closest('button,a,input,select,summary,label,details'))return;if(getSelection()?.toString())return;row.querySelector('[data-action="offer-open"]')?.focus({preventScroll:true});void openOffer(row.dataset.reportOffer);});
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-offer-row]');if(!row||e.target.closest('button,a,input,select,summary,label,details'))return;if(getSelection()?.toString())return;void openOffer(row.dataset.offerRow);});
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-order]');if(!row||e.target.closest('button,a,input,select,summary,label'))return;if(getSelection()?.toString())return;void showOrder(row.dataset.rowOrder);});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('details.popover[open]');if(d){d.open=false;state.orders.popover=null;state.catalogue.popover=null;d.querySelector('summary')?.focus();}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('details.popover[open]');if(d){e.preventDefault();d.open=false;state.orders.popover=null;state.catalogue.popover=null;d.querySelector('summary')?.focus();}});
 async function searchMembers(q,box){
  if(!box)return;const read=++memberRead;
  if(q.length<2){box.innerHTML='<p class="muted">اكتب حرفين على الأقل.</p>';return;}
@@ -2210,7 +2232,7 @@ async function submitOrder(){
   }finally{busy=false;}
 }
 // The record window's own unsaved work. A section adds its own with leaveGuard.add(name,{dirty,discard}).
-leaveGuard.add('sheet',{scope:'sheet',dirty:()=>dirty||investWork.terms.dirty()||studioSide.dirty(),discard(){if(orderForm())newOrders.forget();dirty=false;editor=null;investWork.terms.dismiss();studioSide.dismiss();}});
+leaveGuard.add('sheet',{scope:'sheet',dirty:()=>dirty||investWork.terms.dirty()||studioSide.dirty()||leaveGuard.dirty(sheet),discard(){sheet.querySelectorAll('form[data-unsaved]').forEach(leaveGuard.saved);if(orderForm())newOrders.forget();dirty=false;editor=null;investWork.terms.dismiss();studioSide.dismiss();}});
 async function closeSheet(){if(busy)return;if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet'))return;++modalGeneration;peerWork.dismiss();investWork.terms.dismiss();studioSide.dismiss();dirty=false;editor=null;const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':''):sheet.classList.contains('docked')?'leave-dock':'';if(leave){const leaving=sheetOpens;sheet.dataset.motion=leave;await new Promise(r=>setTimeout(r,200));if(leaving!==sheetOpens)return;delete sheet.dataset.motion;}sheet.close();}
 async function managePractice(){
  const snapshot=generation;
@@ -2952,7 +2974,7 @@ function transferModal(record=null,warehouse='',prefill=null) {
   show:html=>{openSheet(html);modal=modalGeneration;},verify:verifyAccess,
   dirty:value=>{if(session===generation)dirty=value;},lock:value=>{if(session===generation)busy=value;},
   isCurrent:()=>session===generation&&modal===modalGeneration&&sheet.open,
-  openDetails:showStockTransfer,onForm:id=>live.resume('transfer',id),
+  openDetails:showStockTransfer,onForm:id=>live.resume('transfer',id),leave:()=>leaveGuard.ask('sheet'),
   onSaved:async id=>{
    notify('حُفظت المناقلة على الخادم.');
    await Promise.all([showStockTransfer(id),loadInventory({overview:true})]);
@@ -3237,7 +3259,7 @@ document.addEventListener('click',async e=>{
   try{
    const {expressPanel}=await import('./console-express.js');
    if(session===generation&&b.isConnected&&!state.scoped&&!document.querySelector('.ex-dialog'))
-    expressPanel(backend,{areas:state.coverageOptions?.areas??state.data.areas,captains:state.data.captains,provinces:state.data.provinces},{confirm:confirmAction,live});
+    expressPanel(backend,{areas:state.coverageOptions?.areas??state.data.areas,captains:state.data.captains,provinces:state.data.provinces},{confirm:confirmAction,live,leaveGuard});
   }catch{if(session===generation)notify('تعذّر فتح إعدادات التوصيل السريع. أعد المحاولة.',{kind:'error'});}
   finally{b.disabled=false;}
   return;
@@ -3484,12 +3506,12 @@ document.addEventListener('click',async e=>{
  if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
  if(a==='exchanges'&&canRead('orders')&&!busy){
   const current=generation;
-  const result=await exchangeDesk({backend,order:v,actor:state.user.id,
+  const result=await exchangeDesk({backend,order:v,actor:state.user.id,leaveGuard,
    active:()=>current===generation&&canRead('orders'),writable:()=>canEdit('orders')});
   if(current!==generation)return;
   if(result.changed)await refreshAfterWrite('orders');
   if(current!==generation)return;
-  if(result.order)await showOrder(result.order);
+  if(result.order){if(await leaveGuard.ask('sheet'))await showOrder(result.order);}
   else if(result.changed&&v&&sheet.open&&currentRecord?.id===v)await showOrder(v);
   return;
  }
@@ -3559,7 +3581,7 @@ document.addEventListener('click',e=>{
   for(const select of form.querySelectorAll('[data-section]'))select.value=bulk.dataset.permissionsAll;
   dirty=true;showInviteError(form,'');paintPermissions(form);return;
  }
- if(e.target.closest('#admin-invite-form [data-ap-close]')&&!busy)sheet.close();
+ if(e.target.closest('#admin-invite-form [data-ap-close]')&&!busy)void closeSheet();
 });
 document.addEventListener('input',e=>{
  const invite=e.target.closest('#admin-invite-form');
@@ -3713,7 +3735,7 @@ document.addEventListener('submit',async e=>{
  if(e.target.id==='practice-account'){e.preventDefault();await changePractice({action:'create',...Object.fromEntries(new FormData(e.target))});return;}
  if(e.target.id==='login-form'){e.preventDefault();const f=e.target,values=new FormData(f),b=f.querySelector('button');b.disabled=true;$('login-error').textContent='';try{if(authGate.blocked)authGate.beginLogin();const r=await client.auth.signInWithPassword({email:values.get('email').trim(),password:values.get('password')});if(r.error)throw arabicFailure(r.error,'تعذّر الدخول. تحقق من البريد وكلمة المرور.');f.elements.password.value='';authGate.completeLogin();await boot();}catch(error){if($('login-error'))$('login-error').textContent=arabicError(error,'تعذّر الدخول. أعد المحاولة.');}finally{if(b.isConnected)b.disabled=false;}}
 });
-sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
+leaveGuard.window(sheet,{scope:'sheet',busy:()=>busy,away:closeSheet});
 // However the sheet closes (its button, Escape, after saving): drop its history steps, unmark the record, and return
 // focus and the list position to where the record was opened from, even if the list redrew meanwhile.
 sheet.addEventListener('close',()=>{

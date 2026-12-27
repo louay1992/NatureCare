@@ -45,7 +45,7 @@ export function labPatch(values) {
 
 function setup(c){
   const openai=c.provider==='openai'
-  return `<form class="panel" autocomplete="off">
+  return `<form class="panel" autocomplete="off" data-unsaved>
     <h2>إعداد التجربة</h2>
     ${toggle('enabled','تفعيل المختبر للمالك وعينة الاختبار المحددة على الخادم',c.enabled)}
     <label>المزوّد<select name="provider"><option value="simulation">محاكاة محلية</option><option value="openai"${openai?' selected':''}>OpenAI</option></select></label>
@@ -152,7 +152,7 @@ export function editorView(data){
    const health=r.task==='provider.check'
    const options=health?(model?['openai','manual']:['manual']):['local','manual']
    return `<article><h3>${pick(taskNames,r.task,'مهمة')} · نسخة ${number(r.version)}</h3>
-   <p>${routeText(r.policy)}</p><form class="nal-stack" data-route="${i}">
+   <p>${routeText(r.policy)}</p><form class="nal-stack" data-route="${i}" data-unsaved>
     <label>المسار<select name="provider">${options.map(v=>`<option value="${v}" ${r.policy.provider===v?'selected':''}>${v==='openai'?'OpenAI · '+E(model):v==='manual'?'يدوي فقط':'محلي · rules-v1'}</option>`).join('')}</select></label>
     <div class="nal-row"><label>حد النتائج<input name="limit" type="number" min="1" max="${health?1:3}" required value="${numberValue(r.policy.limit)}"></label>
     <label>المهلة بالثواني<input name="timeout" required type="number" min="2" max="${health?5:30}" value="${numberValue(r.policy.timeout)}"></label></div>
@@ -292,7 +292,7 @@ export function webSettings({config:c,units,paused}){
   return `<header><div><h1>إعدادات زَهرة ووَردة</h1>
     <p>مساعدتا البيع والمتابعة على الويب · نسخة ${number(c.revision)}</p></div>
     <strong class="nal-state">${active?'المساعدة مفعّلة':'المساعدة متوقّفة'}</strong></header>
-    <form class="panel" data-web-settings>
+    <form class="panel" data-web-settings data-unsaved>
     <fieldset><legend>مين فيهن يستخدمن المساعدة؟</legend>
       ${toggle('marketer','زَهرة للمسوّقات · '+number(units.marketer)+' وحدة يوميًا',on('marketer'))}
       ${toggle('supervisor','وَردة للمشرفات · '+number(units.supervisor)+' وحدة شهريًا',on('supervisor'))}

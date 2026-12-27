@@ -1,4 +1,5 @@
 import { arabicError } from "./console-errors.js";
+import { createLeaveGuard } from "./console-feedback.js";
 import { renderSettings } from "./console-express-settings.js";
 import { escapeHTML as E, money as M } from "./console-model.js";
 
@@ -106,12 +107,17 @@ const option = (id, label, selected) =>
 /** `confirm` is the console's own dialog (console-app.js confirmAction): it answers later, so every call is awaited before
     anything is sent. The browser's is only a fallback.
     `live` are the console's live sections (console-live-view.js): while the orders are in view they change by themselves. */
-export function expressPanel(backend, data, { confirm = async (title, text) => window.confirm(title + "\n" + text), live = null } = {}) {
+export function expressPanel(backend, data, { confirm = async (title, text) => window.confirm(title + "\n" + text), live = null, leaveGuard = createLeaveGuard(confirm) } = {}) {
   const dialog = document.createElement("dialog");
   dialog.className = "ex-dialog";
   dialog.setAttribute("aria-label", "التوصيل السريع وتأكيد الطلبات");
   document.body.append(dialog);
-  dialog.addEventListener("close", () => { dialog.remove(); live?.express(null); }, { once: true });
+  let dirty = false,
+    writing = false;
+  const unguard = leaveGuard.add("express", { scope: "express", dirty: () => dirty, discard() { dirty = false; } });
+  const canLeave = () => leaveGuard.ask("express");
+  const leave = leaveGuard.window(dialog, { scope: "express", busy: () => writing });
+  dialog.addEventListener("close", () => { unguard(); dialog.remove(); live?.express(null); }, { once: true });
   const areas = data.areas.filter(
     (a) => a.active !== false && a.fulfillment_mode !== "shipping",
   );
@@ -252,16 +258,6 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     }
   }
 
-  let dirty = false;
-  const canLeave = () =>
-    !dirty ||
-    window.confirm(
-      "لديك تغييرات غير محفوظة في " + names.get(area) + ". هل تريد تجاهلها؟",
-    );
-  let writing = false;
-  dialog.oncancel = (e) => {
-    if (writing || !canLeave()) e.preventDefault();
-  };
   function shell() {
     dirty = false;
     const editing = tab === "settings";
@@ -298,11 +294,9 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       const first = up && !up.hidden && find("#ex-body summary");
       if (first && first.getBoundingClientRect().top >= dialog.getBoundingClientRect().top) up.hidden = true;
     };
-    find("#ex-close").onclick = () => {
-      if (!writing && canLeave()) dialog.close();
-    };
-    const openTab = (next) => {
-      if (busy || tab === next || !canLeave()) return;
+    find("#ex-close").onclick = () => void leave();
+    const openTab = async (next) => {
+      if (busy || tab === next || !(await canLeave())) return;
       if (!snapshot || next === "monitor" || next === "queue") {
         void request("read", {}, next);
       } else {
@@ -314,13 +308,13 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     find("#ex-follow").onclick = () => openTab("queue");
     find("#ex-report").onclick = () => openTab("report");
     find("#ex-edit").onclick = () => openTab("settings");
-    find("#ex-update").onclick = () => {
-      if (!busy && canLeave()) void request();
+    find("#ex-update").onclick = async () => {
+      if (!busy && (await canLeave())) void request();
     };
-    find("#ex-area").onchange = (e) => {
+    find("#ex-area").onchange = async (e) => {
       const selected = e.target.value;
       e.target.value = area;
-      if (busy || !canLeave()) return;
+      if (busy || !(await canLeave())) return;
       // The admin snapshot already includes every area's policy.
       if (editing && snapshot) {
         area = selected;
@@ -339,17 +333,15 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     }
     const pause = find("#ex-pause");
     if (pause)
-      pause.onclick = () => {
+      pause.onclick = async () => {
+        if (busy || !(await canLeave())) return;
+        const resume = snapshot.paused;
         if (
-          !busy &&
-          canLeave() &&
-          window.confirm(
-            snapshot.paused
-              ? "استئناف استقبال السريع في المناطق المفعّلة حسب أوقاتها؟"
-              : "إيقاف استقبال السريع في كل المناطق؟ تستمر متابعة الطلبات الحالية.",
-          )
+          await (resume
+            ? confirm("استئناف استقبال السريع؟", "تعود المناطق المفعّلة إلى استقبال الطلبات السريعة حسب أوقاتها.", "استئناف الاستقبال")
+            : confirm("إيقاف السريع في كل المناطق؟", "لا يُستقبل طلب سريع جديد في أي منطقة. تستمر متابعة الطلبات الحالية.", "إيقاف السريع", "danger"))
         )
-          void request(snapshot.paused ? "resume" : "pause");
+          void request(resume ? "resume" : "pause");
       };
     if (tab === "report") void report(body);
     else if (!editing) monitor(body);

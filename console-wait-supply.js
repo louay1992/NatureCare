@@ -49,7 +49,7 @@ function settingsPanel(st,canEdit){
  if(st.settingsError&&!x)return `<div class="inventory-status" role="alert"><p>${E(st.settingsError)}</p>${button('إعادة المحاولة','wsup-refresh','settings')}</div>`;
  if(!x)return '<p class="padded" role="status">جارٍ قراءة إعدادات الانتظار…</p>';
  const chosen=new Set((x.direct_supply_provinces||[]).map(p=>p.id));
- return `<form id="wsup-settings-form" class="wsup-settings" novalidate><fieldset ${canEdit?'':'disabled'}>
+ return `<form id="wsup-settings-form" data-unsaved class="wsup-settings" novalidate><fieldset ${canEdit?'':'disabled'}>
   <div class="wsup-set-grid">
    <label class="wsup-set-field"><span class="wsup-set-label"><b>ما تراه المسوّقة عند اختيار الانتظار (أيام)</b><small>«يتوفر خلال [N] أيام» عند تأكيد طلب بانتظار التوريد في المحافظات.</small></span><input type="number" name="stock_lead_days" min="1" max="60" step="1" inputmode="numeric" required value="${E(x.stock_lead_days)}"></label>
    <label class="wsup-set-field"><span class="wsup-set-label"><b>استلام الكابتن بعد تأكيد مسؤول الشحن (ساعات)</b><small>بعد إرسال المناقلة تتغير حالة الطلب إلى «في الطريق، خلال [H] ساعة» ويصل المسوّقة إشعار.</small></span><input type="number" name="stock_transit_hours" min="1" max="720" step="1" inputmode="numeric" required value="${E(x.stock_transit_hours)}"></label>

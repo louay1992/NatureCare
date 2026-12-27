@@ -164,6 +164,23 @@ const harness=`
    await page.evaluate(()=>{window.answer=fb.guard.ask();});await page.locator('#confirm').getByRole('button',{name:'مغادرة',exact:true}).click();
    assert.deepEqual(await page.evaluate(async()=>[await window.answer,window.draft,await fb.guard.ask()]),[true,false,true]);
 
+   // ---- a window with a form of its own (data-unsaved) ----
+   await page.evaluate(()=>{const d=document.createElement('dialog');d.id='own';document.body.append(d);window.shut=0;window.own=fb.guard.window(d,{close(){window.shut++;d.close();}});
+    window.show=()=>{d.innerHTML='<form data-unsaved><input type="search" aria-label="بحث"><textarea aria-label="السبب"></textarea><button type="button" aria-label="إغلاق">×</button></form>';d.querySelector('button').onclick=()=>void own();d.showModal();};show();});
+   const own=page.locator('#own'),isOpen=()=>own.evaluate(d=>d.open),reason=own.getByLabel('السبب'),question=page.locator('#confirm').getByText('مغادرة التعديل؟'),says=async text=>{await question.waitFor();await page.locator('#confirm').getByRole('button',{name:text,exact:true}).click();await page.waitForTimeout(60);};
+   await own.getByLabel('بحث').fill('كريم');await own.getByLabel('إغلاق').click();await page.waitForTimeout(60);assert.equal(await isOpen(),false,'a search is not unsaved work');
+   await page.evaluate(()=>show());await reason.fill('سعر قديم');assert.deepEqual(await page.evaluate(()=>[fb.guard.dirty(),fb.guard.dirty(document.getElementById('own')),fb.guard.dirty(document.getElementById('sheet'))]),[true,true,false]);
+   await own.getByLabel('إغلاق').click();await says('رجوع');assert.equal(await isOpen(),true);assert.equal(await reason.inputValue(),'سعر قديم');
+   // Escape again and again: the browser listens to a page that refuses only once between two presses.
+   for(let i=0;i<9;i++){await page.keyboard.press('Escape');await page.waitForTimeout(80);}
+   assert.equal(await isOpen(),true,'the window with the text is still there');assert.equal(await reason.inputValue(),'سعر قديم');
+   if(await page.locator('#confirm').evaluate(d=>d.open))await page.locator('#confirm').getByRole('button',{name:'رجوع',exact:true}).click();
+   await own.getByLabel('إغلاق').click();await says('مغادرة');assert.equal(await isOpen(),false);assert.equal(await page.evaluate(()=>fb.guard.dirty()),false);
+   // Saved without drawing the form again, and drawn again: neither is unsaved work.
+   await page.evaluate(()=>show());await reason.fill('سعر جديد');await page.evaluate(()=>fb.guard.saved(document.querySelector('#own form')));assert.equal(await page.evaluate(()=>fb.guard.dirty()),false);
+   await reason.fill('سعر أجدد');await page.evaluate(()=>{document.querySelector('#own form').outerHTML='<p>حُفظ</p>';});assert.equal(await page.evaluate(()=>fb.guard.dirty()),false);
+   await page.evaluate(()=>{document.getElementById('own').close();document.getElementById('own').remove();});
+
    // ---- the strip ----
    const strip=page.locator('.nc-offline:not([data-state=leaving])');assert.equal(await strip.count(),0);
    await page.evaluate(()=>{window.online=false;dispatchEvent(new Event('offline'));});await strip.getByText('لا يوجد اتصال. تعود اللوحة وحدها عند رجوعه').waitFor();

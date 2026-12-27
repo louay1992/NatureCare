@@ -328,18 +328,47 @@ export function watchInvalid(){
  * add(name, {dirty, discard, scope}) registers whoever may hold unsaved work, and returns its remover. ask() asks the one
  * question when any of them is dirty, and on a yes lets each drop its work → true to go on. `scope:'sheet'` belongs to the
  * record window: ask('sheet'), as it closes, leaves the section behind it alone.
+ *
+ * A form with data-unsaved needs no more than that: what is typed in it (a search aside) is unsaved while it stands on the
+ * page. A save that closes its window or draws it again takes the mark away; one that keeps it calls saved(form). dirty()
+ * and ask() also take an element, for what is typed inside it only. The console has one guard, with its own question; a
+ * section opened without it (a test of its own) has one that asks nothing.
+ *
+ * window(dialog, {close, busy, scope}) → leave(): closes a window with a form of its own, after the question when something
+ * is typed; Escape does the same. `away` is the window's own way out, when Escape is more than closing.
  */
-export function createLeaveGuard(confirm){
- const parts=new Map();let asking=null;
- const open=scope=>[...parts.values()].filter(p=>{if(scope&&p.scope!==scope)return false;try{return Boolean(p.dirty());}catch{return false;}});
- return {
+export function createLeaveGuard(confirm=async()=>true){
+ const parts=new Map(),typed=new WeakSet();let asking=null;
+ const mark=e=>{const form=e.target.closest?.('form[data-unsaved]');if(form&&e.target.type!=='search')typed.add(form);};
+ for(const type of ['input','change'])globalThis.document?.addEventListener?.(type,mark,true);
+ const forms=root=>[...root?.querySelectorAll?.('form[data-unsaved]')||[]].filter(f=>typed.has(f)).map(f=>({discard:()=>typed.delete(f)}));
+ const held=scope=>[...parts.values()].filter(p=>{if(scope&&p.scope!==scope)return false;try{return Boolean(p.dirty());}catch{return false;}});
+ const open=scope=>scope&&typeof scope!=='string'?forms(scope):[...held(scope),...scope&&scope!=='page'?[]:forms(globalThis.document)];
+ const guard={
   add(name,{dirty,discard,scope='page'}){const part={dirty,discard,scope};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
   dirty:scope=>open(scope).length>0,
+  saved(form){typed.delete(form);},
   ask(scope){
    if(!open(scope).length)return Promise.resolve(true);
    // Two that ask at the same moment share one question, and each lets go of its own.
    asking??=confirm('مغادرة التعديل؟','لديك تعديلات لم تُحفظ. يمكنك إكمالها أو المغادرة دون حفظ.','مغادرة').finally(()=>{asking=null;});
    return asking.then(yes=>{if(yes)for(const p of open(scope))p.discard?.();return yes;});
   },
+  window(dialog,{close=()=>dialog.close(),busy=()=>false,scope=dialog,away}={}){
+   const shut=dialog.close;let own=false;
+   dialog.close=value=>{own=dialog.open;shut.call(dialog,value);};
+   const leave=away||(async()=>{if(busy()||!await guard.ask(scope))return false;close();return true;});
+   dialog.addEventListener('cancel',e=>{if(e.target!==dialog)return;e.preventDefault();if(!busy())void leave();});
+   // The browser lets a page refuse Escape (or Back on a phone) only once between two presses, then closes the window
+   // whatever the page says. With typed text, or while it saves, the window comes back as it was.
+   dialog.addEventListener('close',e=>{
+    const mine=own;own=false;if(e.target!==dialog||mine||dialog.open||!busy()&&!guard.dirty(scope))return;
+    e.stopImmediatePropagation();dialog.showModal();
+    // A question that was open over it is answered «no», so it is not left behind the window.
+    document.querySelector('#confirm[open]')?.close();
+   });
+   return leave;
+  },
  };
+ return guard;
 }

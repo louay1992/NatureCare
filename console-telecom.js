@@ -1,7 +1,8 @@
 import {escapeHTML as E} from './console-model.js';
 import {autoPrice,priceRule} from './console-telecom-pricing.js';
 import {services,btn,columns,cells,detail,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
-import {rawText,serviceError} from './console-errors.js';
+import {noAnswer,rawText,serviceError} from './console-errors.js';
+import {createLeaveGuard} from './console-feedback.js';
 
 const limit=30;
 const offsets={orders:'offset',entries:'entries_offset',audit:'audit_offset'};
@@ -67,7 +68,7 @@ export function command(a,f,r,d,id){
  }
 }
 
-export function createTelecom({backend,broker,onLogout,verifyOwner}){
+export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=createLeaveGuard()}){
  const root=document.createElement(broker?'main':'section');
  root.className='tc-portal';
  if(broker){root.id='main';root.tabIndex=-1;root.classList.add('tc-isolated');}
@@ -124,20 +125,22 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
    if(n!==revision||!active())return;
    const changed=soft&&(!d||d.provider_id!==data.provider_id||d.allow_phone!==data.allow_phone||
     d.allow_payments!==data.allow_payments||JSON.stringify(d.providers)!==JSON.stringify(data.providers));
-   if(changed)close();
+   // What is being typed stays open; the server still decides when it is saved.
+   if(changed&&!leaveGuard.dirty(modal))close();
    d=data;provider=data.provider_id;
    paint(soft&&!changed);
-  }catch(e){if(n===revision&&active())deny(e);}
+  // A quiet read that found no connection is tried again; it does not take a half-written form away.
+  }catch(e){if(n===revision&&active()&&!(soft&&noAnswer(e)&&leaveGuard.dirty(modal)))deny(e);}
   finally{if(n===revision&&d)schedule();}
  }
  const reload=()=>load(false);
  function open(title,body,submit){
   modal.innerHTML=`<div class="tc-line tc-modal-title"><h2 id="tc-title">${E(title)}</h2>${btn('close','إغلاق','x')}</div>
-   <form class="tc-editor"><div class="tc-fields">${body}<div tabindex="-1" role="alert"></div></div>${submit?`<button class="tc-btn tc-primary" type="submit">${E(submit)}</button>`:''}</form>`;
+   <form class="tc-editor" data-unsaved><div class="tc-fields">${body}<div tabindex="-1" role="alert"></div></div>${submit?`<button class="tc-btn tc-primary" type="submit">${E(submit)}</button>`:''}</form>`;
   if(!modal.open)modal.showModal();
   modal.scrollTop=0;
  }
- modal.oncancel=e=>{if(busy)e.preventDefault();};
+ const leave=leaveGuard.window(modal,{close,busy:()=>busy});
  modal.addEventListener('close',()=>{if(!modal.open)close();});
  async function fundsAction(subscribe){
   if(broker||!d?.pricing?.funds||busy||exporting)return;
@@ -302,7 +305,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
   const a=b.dataset.tc,i=b.dataset.i;
   if(a==='logout')return onLogout?.();
   if(busy||exporting||!b.isConnected)return;
-  if(a==='close')return close();
+  if(a==='close')return void leave();
   if(a==='reload')return void reload();
   if(!d||modal.contains(b))return;
   notice.textContent='';
@@ -347,7 +350,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner}){
   filters=Object.fromEntries(Object.entries(f).filter(([,v])=>v));offset=0;notice.textContent='';void reload();
  };
  function visible(){
-  if(document.hidden){if(modal.querySelector('[data-phone]')||broker&&!busy)close();return;}
+  if(document.hidden){if(modal.querySelector('[data-phone]')||broker&&!busy&&!leaveGuard.dirty(modal))close();return;}
   void load(true);
  }
  document.addEventListener('visibilitychange',visible);

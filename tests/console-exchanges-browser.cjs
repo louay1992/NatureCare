@@ -79,7 +79,10 @@ window.supabase={createClient:()=>({
     await page.screenshot({animations:"disabled",path:path.join(process.env.EXCHANGE_SHOTS,name+'.png')});
    }
   };
-  page.on('dialog',async dialog=>dialog.accept());
+  // Leaving a half-written form asks in the console's own window, not the browser's.
+  page.on('dialog',async dialog=>{if(dialog.type()!=='beforeunload')errors.push('a browser dialog: '+dialog.message());await dialog.accept();});
+  const question=page.locator('#confirm');
+  await page.addLocatorHandler(question.getByText('مغادرة التعديل؟'),()=>question.getByRole('button',{name:'مغادرة',exact:true}).click());
   await page.locator('[data-action=exchanges]').first().click();
   await button('view','e1').waitFor();
   await checkLayout('list');

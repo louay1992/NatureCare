@@ -162,7 +162,7 @@ export function invoiceDetails(invoice) {
     <tbody>${invoice.items.map(item=>`<tr><td>${E(item.name)}</td><td><b dir="ltr">${item.qty>0?'+':''}${N(item.qty)}</b></td>
       <td>${count(item.qty_before)}</td><td>${count(item.qty_after)}</td>${pending?`<td>${count(item.reserved)}</td>`:''}</tr>`).join('')}</tbody></table></div>
     ${pending?`<p class="caption">${warning?'يوجد بند لا يمكن اعتماده بالكميات المعروضة. راجع المحجوز والموجود.':'راجعت الأرقام؟ الاعتماد يضيف الحركة إلى المخزون.'}</p>
-    <details class="invoice-reject"><summary>رفض الفاتورة</summary><form data-invoice-reject>
+    <details class="invoice-reject"><summary>رفض الفاتورة</summary><form data-invoice-reject data-unsaved>
       <label class="field"><span>سبب الرفض</span><textarea name="reason" maxlength="500" required></textarea></label>
       <button type="submit" class="button danger">تأكيد الرفض</button></form></details>`:''}
     <p class="form-error" data-invoice-error role="alert"></p>

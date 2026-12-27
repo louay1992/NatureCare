@@ -107,8 +107,12 @@ jobs:
               node tests/console-leave-browser.cjs
               node tests/console-connection-browser.cjs
               node tests/console-digits-browser.cjs
+          - group: typed
+            commands: |
               node tests/console-order-draft-browser.cjs
               node tests/console-form-errors-browser.cjs
+              node tests/console-leave-record-browser.cjs
+              node tests/console-leave-windows-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

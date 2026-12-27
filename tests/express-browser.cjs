@@ -133,7 +133,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
           });
         const file = url.pathname === "/" ? "/order/index.html" : url.pathname;
         if (
-          !/^\/(order\/(index.html|flower.svg|(review|page).(js|css))|console-(express.(js|css)|express-settings.js|model.js))$/.test(
+          !/^\/(order\/(index.html|flower.svg|(review|page).(js|css))|console-express.css|[a-z-]+.js)$/.test(
             file,
           )
         ) {

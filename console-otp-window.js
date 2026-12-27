@@ -54,7 +54,7 @@ export function otpWindowCard(s,icon){
   ${!data?'<button type="button" class="button secondary" data-action="otp-window-refresh" '+(error?'':'disabled')+'>تحديث الحالة</button>':
    active?`<div class="otp-live"><span>الوقت المتبقي</span><strong dir="ltr" data-otp-left role="timer">…</strong>
     <button type="button" class="button primary" data-action="otp-window-stop">${icon('shield-check')}إيقاف الاختبار الآن</button></div>`:
-   `<form id="owner-otp-window" autocomplete="off" novalidate>
+   `<form id="owner-otp-window" data-unsaved autocomplete="off" novalidate>
     <label class="field"><span>معرّف جهاز الاختبار</span><input name="device" dir="ltr" required maxlength="32" autocapitalize="off" spellcheck="false" autocomplete="off" aria-describedby="otp-note"></label>
     <label class="field"><span>الرمز الثابت</span><input name="code" dir="ltr" type="password" inputmode="numeric" placeholder="6 أرقام" autocomplete="new-password" required></label>
     <label class="field"><span>المدة</span><select name="minutes"><option value="5">5 دقائق</option><option value="15" selected>15 دقيقة</option><option value="30">30 دقيقة</option></select></label>

@@ -11,6 +11,7 @@
 // Phone: a list, details full screen with a short slide, the primary action at the bottom within thumb reach, and back
 // returns to the same item. Desktop: list and details side by side, arrow keys move between items.
 import {arabicError} from './console-errors.js';
+import {createLeaveGuard} from './console-feedback.js';
 import {escapeHTML as E,number as N,date} from './console-model.js';
 import {icon,badge,empty} from './console-views.js';
 
@@ -236,7 +237,7 @@ function assignmentDetail(x,st,canWrite){
 const blank=()=>({rows:null,busy:false,error:''});
 // pushEntry/popEntry: on the phone the full-screen details take one history entry, so the system back gesture closes
 // them and returns to the same item; the app calls popped() when that entry is left.
-export function leadershipController({backend,notify=()=>{},canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{}}){
+export function leadershipController({backend,notify=()=>{},leaveGuard=createLeaveGuard(),canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{}}){
  const api=leadershipApi(backend);
  const st={tab:'applications',summary:null,apps:{...blank(),status:'pending'},esc:{...blank(),status:'open'},asg:{data:null,busy:false,error:''},
   open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,key:null,entering:false,relinkChanged:false,relinkShown:null};
@@ -248,6 +249,11 @@ export function leadershipController({backend,notify=()=>{},canWrite=()=>false,c
  const rows=()=>st.tab==='assignments'?list(st.asg.data?.assignments):list(view().rows);
  const idOf=x=>st.tab==='assignments'?x.assignment_id:x.id;
  const current=()=>st.open?rows().find(x=>idOf(x)===st.open):null;
+ // The draft of the open details: what differs from how it was opened is unsaved, whatever draws the page again.
+ let untouched='{}';
+ const fresh=x=>{const d=draftFor(x);untouched=JSON.stringify(d);return d;};
+ const unguard=leaveGuard.add('leadership',{scope:'leadership',dirty:()=>Boolean((st.open||st.creating)&&!st.saving&&JSON.stringify(st.draft)!==untouched),discard(){st.draft=JSON.parse(untouched);}});
+ const leaving=go=>void leaveGuard.ask('leadership').then(yes=>{if(yes)go();});
 
  function draftFor(x){
   if(st.tab==='applications')return {decision:x.assignment_changed?'reject':'approve',team_name:x.team_name||'',team_code:x.team_code||'',margin:'',reason:'',relink:'',confirm_relink:false,relink_parties:null,allow_dual_role:false};
@@ -331,7 +337,7 @@ export function leadershipController({backend,notify=()=>{},canWrite=()=>false,c
  }
  function open(id,trigger){
   const x=rows().find(r=>idOf(r)===id);if(!x)return;
-  returnFocus=id;st.open=id;st.creating=false;st.draft=draftFor(x);st.formError='';st.confirmStop=false;st.relinkChanged=false;st.key=crypto.randomUUID();
+  returnFocus=id;st.open=id;st.creating=false;st.draft=fresh(x);st.formError='';st.confirmStop=false;st.relinkChanged=false;st.key=crypto.randomUUID();
   enter();st.entering=true;paint();
   const pane=host.querySelector('.ld-detail');
   if(phone()){pane?.focus({preventScroll:true});}
@@ -345,7 +351,7 @@ export function leadershipController({backend,notify=()=>{},canWrite=()=>false,c
   const done=()=>{paint();if(back)host?.querySelector(`[data-ld="open"][data-id="${CSS.escape(back)}"]`)?.focus({preventScroll:true});};
   if(pane&&phone()&&!reduced()){pane.classList.replace('is-entering','is-leaving')||pane.classList.add('is-leaving');setTimeout(done,180);}else done();
  }
- function newAssignment(){st.open=null;st.creating=true;st.draft=draftFor(null);st.formError='';st.key=crypto.randomUUID();enter();st.entering=true;paint();host.querySelector('.ld-detail [name=manager_auth_id]')?.focus({preventScroll:true});}
+ function newAssignment(){st.open=null;st.creating=true;st.draft=fresh(null);st.formError='';st.key=crypto.randomUUID();enter();st.entering=true;paint();host.querySelector('.ld-detail [name=manager_auth_id]')?.focus({preventScroll:true});}
 
  // A code is checked as it is typed, after a short pause; a free code is offered when it cannot be used.
  function scheduleCheck(kind,value,ref){
@@ -400,7 +406,7 @@ export function leadershipController({backend,notify=()=>{},canWrite=()=>false,c
     const id=st.creating?st.key:x.assignment_id;
     st.saving=true;paint();
     const saved=await api.saveAssignment(id,{manager_auth_id:f.manager_auth_id,deputy_auth_id:f.deputy_auth_id||null,holder:f.holder,code:f.code.trim(),label:f.label.trim()});
-    st.saving=false;st.creating=false;await reload();st.open=saved?.assignment_id||id;st.draft=draftFor(assignmentFor(st.open)||null);paint();
+    st.saving=false;st.creating=false;await reload();st.open=saved?.assignment_id||id;st.draft=fresh(assignmentFor(st.open)||null);paint();
     notify(x?'حُفظ التعيين.':`أُنشئ التعيين بكود ${saved?.code||''}.`);
    }
   }catch(e){st.saving=false;st.formError=arabicError(e,'تعذّر الحفظ.');paint();host?.querySelector('[data-ld-error]')?.focus?.();}
@@ -414,12 +420,12 @@ export function leadershipController({backend,notify=()=>{},canWrite=()=>false,c
  function click(e){
   const c=e.target.closest('[data-ld]');if(!c||!host?.contains(c)||c.disabled)return;
   const a=c.dataset.ld,id=c.dataset.id;
-  if(a==='tab')setTab(id);
-  else if(a==='app-filter'||a==='esc-filter'){const v=a==='app-filter'?st.apps:st.esc;if(v.status!==id){v.status=id;v.rows=null;st.open=null;void loadTab();}}
-  else if(a==='open')open(id,e.detail===0?'key':'pointer');
-  else if(a==='close')close();
+  if(a==='tab')leaving(()=>setTab(id));
+  else if(a==='app-filter'||a==='esc-filter')leaving(()=>{const v=a==='app-filter'?st.apps:st.esc;if(v.status!==id){v.status=id;v.rows=null;st.open=null;void loadTab();}});
+  else if(a==='open')leaving(()=>open(id,e.detail===0?'key':'pointer'));
+  else if(a==='close')leaving(close);
   else if(a==='reload')void reload();
-  else if(a==='new')newAssignment();
+  else if(a==='new')leaving(newAssignment);
   else if(a==='copy'){navigator.clipboard?.writeText(id).then(()=>notify(`نُسخ الكود ${id}.`),()=>notify('انسخ الكود يدوياً.',{kind:'info'}));}
   else if(a==='suggest'){const input=host.querySelector(`.ld-detail [name="${c.dataset.field}"]`);if(input){input.value=id;st.draft[c.dataset.field]=id;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}}
   else if(a==='stop'){st.confirmStop=true;paint();host.querySelector('[data-ld="stop-yes"]')?.focus();}
@@ -446,12 +452,12 @@ export function leadershipController({backend,notify=()=>{},canWrite=()=>false,c
  }
  function submitEvent(e){const form=e.target.closest?.('[data-ld-form]');if(!form||!host.contains(form))return;e.preventDefault();void submit(form);}
  function keydown(e){
-  if(e.key==='Escape'&&(st.open||st.creating)&&!e.target.closest('[data-ld-form]')){e.preventDefault();close();return;}
+  if(e.key==='Escape'&&(st.open||st.creating)&&!e.target.closest('[data-ld-form]')){e.preventDefault();leaving(close);return;}
   const tab=e.target.closest('[role=tab]');
   if(tab&&(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='Home'||e.key==='End')){
    e.preventDefault();const ids=LEADERSHIP_TABS.map(([id])=>id),i=ids.indexOf(st.tab);
    // RTL: the arrow to the left moves to the next tab.
-   const next=e.key==='Home'?0:e.key==='End'?ids.length-1:(i+(e.key==='ArrowLeft'?1:-1)+ids.length)%ids.length;setTab(ids[next]);return;
+   const next=e.key==='Home'?0:e.key==='End'?ids.length-1:(i+(e.key==='ArrowLeft'?1:-1)+ids.length)%ids.length;leaving(()=>setTab(ids[next]));return;
   }
   const item=e.target.closest('[data-ld="open"]');
   if(item&&(e.key==='ArrowDown'||e.key==='ArrowUp')){
@@ -479,18 +485,20 @@ export function leadershipController({backend,notify=()=>{},canWrite=()=>false,c
   },
   reload,
   // The phone's back gesture left the details' history entry.
-  popped(){entry=false;if(st.open||st.creating)close(true);},
+  // Back on the phone: on a «no» the details take their history entry again. Without one (a desktop) no step was theirs.
+  popped(){if(!entry)return;entry=false;if(st.open||st.creating)void leaveGuard.ask('leadership').then(yes=>{if(yes)close(true);else enter();});},
   get open(){return Boolean(st.open||st.creating);},
   get state(){return st;},
-  destroy(){detach();host=null;clearTimeout(checkTimer);},
+  destroy(){unguard();detach();host=null;clearTimeout(checkTimer);},
  };
 }
 
 // «فرق قيد المراجعة» on the teams page: additional teams a supervisor asked for, decided with a note (decision 12).
 // The leadership is copied from her primary team and checked again by the server at the decision.
-export function teamRequestsController({backend,notify=()=>{},canWrite=()=>false,onDecided=()=>{}}){
+export function teamRequestsController({backend,notify=()=>{},leaveGuard=createLeaveGuard(),canWrite=()=>false,onDecided=()=>{}}){
  const api=leadershipApi(backend);
  const st={rows:null,error:'',open:null,decision:'approve',note:'',formError:'',saving:false,key:null};
+ const unguard=leaveGuard.add('team-requests',{scope:'team-requests',dirty:()=>Boolean(st.open&&!st.saving&&st.note.trim()),discard(){st.note='';}});
  const pageSize=25;
  let host=null,lastFocus=null,offset=0;
  function itemView(q){
@@ -536,8 +544,8 @@ export function teamRequestsController({backend,notify=()=>{},canWrite=()=>false
    offset=Math.max(0,offset+(c.dataset.tr==='next'?pageSize:-pageSize));paint();
    const title=host.querySelector('#tr-title');title?.setAttribute('tabindex','-1');title?.focus();
   }
-  if(c.dataset.tr==='open'){const id=c.dataset.id;st.open=st.open===id?null:id;st.decision='approve';st.note='';st.formError='';st.key=crypto.randomUUID();paint();
-   if(st.open)host.querySelector('.tr-form [name=decision]')?.focus();else host.querySelector(`[data-tr="open"][data-id="${CSS.escape(id)}"]`)?.focus();}}
+  if(c.dataset.tr==='open')void leaveGuard.ask('team-requests').then(yes=>{if(!yes)return;const id=c.dataset.id;st.open=st.open===id?null:id;st.decision='approve';st.note='';st.formError='';st.key=crypto.randomUUID();paint();
+   if(st.open)host.querySelector('.tr-form [name=decision]')?.focus();else host.querySelector(`[data-tr="open"][data-id="${CSS.escape(id)}"]`)?.focus();});}
  function input(e){const t=e.target;if(!t.closest('[data-tr-form]'))return;if(t.name==='decision'&&t.checked){st.decision=t.value;st.formError='';paint();host.querySelector(`[name=decision][value="${t.value}"]`)?.focus();}if(t.name==='note')st.note=t.value;}
  function submitEvent(e){if(!e.target.closest?.('[data-tr-form]'))return;e.preventDefault();void submit();}
  function focusin(e){const t=e.target;lastFocus={tr:t.dataset?.tr,id:t.dataset?.id||'',name:t.name,value:t.type==='radio'?t.value:null};}
@@ -552,6 +560,6 @@ export function teamRequestsController({backend,notify=()=>{},canWrite=()=>false
    else if(focus)host.querySelector('#team-requests')?.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});
   },
   reload:load,
-  destroy(){if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=null;},
+  destroy(){unguard();if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=null;},
  };
 }
