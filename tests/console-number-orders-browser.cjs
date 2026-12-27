@@ -228,14 +228,15 @@ test('«طلب جديد بالرقم» opens the form with the phone and what is
  assert.match(await said(form.locator('#order-known')),/^7 طلبات أخرى بهذا الرقم، آخرها أمس/,'the same words as in the order');
  // It is kept on the device: from the order of another number she is asked before it goes.
  await form.locator('[name=address]').fill('المزة، بناء 12');
- await page.locator('#sheet .sheet-head [data-action=close]').click();await page.locator('#confirm').getByRole('button',{name:'مغادرة'}).click();await sheet(page).waitFor({state:'hidden'});
+ await page.locator('#sheet .sheet-head [data-action=close]').click();await page.locator('#confirm').getByRole('button',{name:'مغادرة'}).click();await title(page,160);
+ await sheet(page).locator('.sheet-head [data-action=close]').click();await sheet(page).waitFor({state:'hidden'});
  await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();await form.waitFor();await form.locator('[name=phone]').fill('0933000222');await form.locator('[name=name]').fill('هدى');
  await page.reload();await page.locator('[data-row-order]').first().waitFor();await page.evaluate(([hers,HER])=>{for(const [n,status] of hers)Object.assign(server.order(n),{status,customer_phone:HER});signal('orders','order',server.order(160).id);},[HERS,HER]);
  await page.locator('.nav-item[href$="#home"]').click();await page.locator('.nav-item[href$="#orders"]').click();await page.locator('[data-row-order]').first().waitFor();
  await show(page,160);await line(page).click();const fresh=body(page).getByRole('button',{name:'طلب جديد بالرقم'});await fresh.click();
  const question=page.locator('#confirm');await question.getByText('طلب لم يُرسل').first().waitFor();
  await question.getByRole('button',{name:'رجوع'}).click();await title(page,160);
- await fresh.click();await question.getByRole('button',{name:'بدء طلب جديد'}).click();await form.waitFor();assert.equal(await value('phone'),HER);
+ await fresh.click();await question.getByRole('button',{name:'حذف المسودة وبدء طلب جديد'}).click();await form.waitFor();assert.equal(await value('phone'),HER);
 });
 
 test('an account that has some of the sections writes the new order in «الطلبات», where its provinces and products are',async t=>{
@@ -329,6 +330,38 @@ test('«عرضه» beside the alert opens what has not arrived, and «كل طل�
  await list.goBack();await title(list,151);assert.match(await chips(list),/تم التسليم/);
  // Nothing filtered: the list is there already.
  await list.goBack();await list.waitForFunction(()=>!document.querySelector('#sheet').open);
+});
+
+test('«طلب جديد بالرقم» that is left as it came is not a change, and leads back to the order',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await console_(t,{size}),form=page.locator('#order-create');await show(page,160);await line(page).click();await body(page).waitFor();
+  await pressedAt(page);await body(page).getByRole('button',{name:'طلب جديد بالرقم'}).click();const top=await page.evaluate(()=>pressedAt);await form.waitFor();
+  await page.waitForFunction(()=>document.querySelector('#order-create [name=name]').value==='سمر الحلبي');await page.waitForTimeout(100);
+  assert.doesNotMatch(JSON.stringify(await kept(page)),/سمر/,'nothing of it is kept on the device');
+  await (size===PHONE?page.goBack():sheet(page).locator('.sheet-head [data-action=close]').click());
+  await title(page,160);await body(page).waitFor();assert.equal(await page.locator('#confirm').isVisible(),false,'and nothing is asked');
+  await page.waitForFunction(top=>Math.abs(document.querySelector('#sheet').scrollTop-top)<3,top);
+  // What she writes is hers: it is kept, and she is asked. Left all the same, the order is there again.
+  await body(page).getByRole('button',{name:'طلب جديد بالرقم'}).click();await form.waitFor();await page.waitForFunction(()=>document.querySelector('#order-create [name=name]').value==='سمر الحلبي');
+  await form.locator('[name=address]').fill('المزة، بناء 12');assert.match(JSON.stringify(await kept(page)),/بناء 12/);
+  await sheet(page).locator('.sheet-head [data-action=close]').click();await page.locator('#confirm').getByRole('button',{name:'مغادرة'}).click();await title(page,160);
+ }
+});
+
+test('the question before an order that waits on the device is deleted says what it is, in red',async t=>{
+ for(const sent of [false,true]){
+  const page=await console_(t,{size:PHONE});
+  await page.getByRole('button',{name:'طلب جديد'}).locator('visible=true').first().click();const form=page.locator('#order-create');await form.waitFor();await form.locator('[name=phone]').fill('0933000222');await form.locator('[name=name]').fill('هدى');
+  // Written as the page comes back: the form that is left writes its own words last.
+  await page.addInitScript(sent=>{for(const [k,v] of Object.entries(localStorage))if(/هدى/.test(v)){const x=JSON.parse(v);x.draft.sent=sent;localStorage.setItem(k,JSON.stringify(x));}},sent);
+  await page.reload();await page.locator('[data-row-order]').first().waitFor();await page.evaluate(([hers,HER])=>{for(const [n,status] of hers)Object.assign(server.order(n),{status,customer_phone:HER});},[HERS,HER]);
+  await page.locator('.tab-item[href$="#home"]').click();await page.locator('.tab-item[href$="#orders"]').click();await page.waitForFunction(()=>calls.filter(c=>c[0]==='admin_order_directory').length>1&&!document.querySelector('#page .is-loading'));
+  await show(page,160);await line(page).click();await body(page).getByRole('button',{name:'طلب جديد بالرقم'}).click();
+  const question=page.locator('#confirm');await question.waitFor();const words=await said(question);
+  if(sent){assert.match(words,/لم يصل رد الخادم/);assert.match(words,/قد يكون موجودًا في القائمة/);assert.doesNotMatch(words,/لم يُرسل/);}else assert.match(words,/طلب لم يُرسل باسم «هدى»/);
+  const yes=question.getByRole('button',{name:'حذف المسودة وبدء طلب جديد'});assert.match(await yes.getAttribute('class'),/danger/);
+  await yes.click();await form.waitFor();assert.equal(await form.locator('[name=phone]').inputValue(),HER);
+ }
 });
 
 test('the note about a returning customer stays while the reading of the number fails',async t=>{

@@ -2195,7 +2195,7 @@ function swapBelowBar(html){
  return true;
 }
 function openSheet(content,{record=null}={}){
- ++modalGeneration;++sheetOpens;let kept=false;
+ ++modalGeneration;++sheetOpens;let kept=false;orderFrom=null;
  // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
  // state goes, and that closeSheet sees the new generation and no longer closes it.
  if(/^leave/.test(sheet.dataset.motion||''))delete sheet.dataset.motion;
@@ -2372,12 +2372,14 @@ const orderWrong=payload=>{orderError('');if(!showFieldErrors(orderForm(),payloa
 function orderSync(){const form=orderForm();if(form&&orderDraft)orderDraft=readOrderDraft(form,orderDraft);}
 // Whatever was written: it is kept on the device, an order that was sent and then changed is a new request, and the summary
 // is computed again only if the change has a price.
-function orderChanged({now=false}={}){
+// `byHand`: false for what the console filled in itself, which is no work to lose until she writes something.
+function orderChanged({now=false,byHand=true}={}){
   // A field that loses the focus because the window closes has nothing new to keep.
   if(!orderDraft||!sheet.open)return;
-  dirty=true;orderSync();orderOldPaint();if(withoutTotal())orderError('');
+  dirty=dirty||byHand;orderSync();orderOldPaint();if(withoutTotal())orderError('');
   if(orderDraft.sent)orderDraft={...orderDraft,sent:false,request:crypto.randomUUID()};
-  orderKeep();orderPrice({now});
+  if(dirty)orderKeep();
+  orderPrice({now});
 }
 function orderPaint(){
   const form=orderForm();if(!form||!orderDraft)return;
@@ -2436,7 +2438,7 @@ async function orderAsk(phone){
   // Only what it filled is a change: a draft that was sent without a reply keeps its request, so it is never made twice.
   const filled=['name','province','area','address'].some(k=>orderDraft[k]!==was[k]);
   if(known.state==='known'&&mayBePostponed(known.answer))known.due='asking';
-  orderDraft={...orderDraft,known};orderWrite();orderKnownPaint();if(filled)orderChanged();
+  orderDraft={...orderDraft,known};orderWrite();orderKnownPaint();if(filled)orderChanged({byHand:false});
   if(known.due)void orderDue(known);
 }
 // When her running orders go out: the answer about the number does not say that one is postponed, and the orders' list does.
@@ -2597,11 +2599,17 @@ async function reopenOrder({id,order,route,top,line,under}){
   if(!shown&&here()&&!sheet.open)notify('تعذّر فتح الطلب. يمكن إعادة المحاولة.',{kind:'error'});
   else if(at()&&!moved)sheet.scrollTop=top;
 }
+// The order that a new one was begun from (orderForNumber): it is there again when the form is left.
+let orderFrom=null;
 /** «طلب جديد بالرقم»: the form with the number in it. An order that waits on the device for another number is asked about first. */
 async function orderForNumber(number){
   if(!canEdit('orders'))return;
-  const left=newOrders.of(state.user.id),other=left&&callerPhone(left)!==number;
-  if(other&&!await confirmAction('بدء طلب جديد بهذا الرقم؟',`على هذا الجهاز طلب لم يُرسل${left.name.trim()?' باسم «'+left.name.trim()+'»':''}. بدء طلب جديد يحذفه.`,'بدء طلب جديد'))return;
+  const from=leftOrder(),left=newOrders.of(state.user.id),other=left&&callerPhone(left)!==number;
+  if(other){
+    const whose=left.name.trim()?` باسم «${left.name.trim()}»`:'';
+    if(!await confirmAction('بدء طلب جديد بهذا الرقم؟',left.sent?`لم يصل رد الخادم عند إنشاء طلب${whose} من هذا الجهاز، فقد يكون موجودًا في القائمة. يلزم التحقق منها قبل حذف مسودته.`
+      :`على هذا الجهاز طلب لم يُرسل${whose}. بدء طلب جديد يحذفه.`,'حذف المسودة وبدء طلب جديد','danger'))return;
+  }
   if(!await clearWay())return;
   if(sheet.open)await closeSheet();
   if(sheet.open)return;
@@ -2612,6 +2620,7 @@ async function orderForNumber(number){
   }
   if(other)newOrders.forget();
   startOrder({number});
+  if(from&&orderForm())orderFrom={...from,still:standing()};
 }
 
 // ---- The summary computes itself ----
@@ -2694,7 +2703,7 @@ async function submitOrder(){
     orderKeep();
     const id=await backend.submitAdminOrder(draft.request,draft.quote.revision,payload);
     if(snapshot!==generation)return;
-    newOrders.forget();orderDraft=null;dirty=false;notify('أُنشئ الطلب.');
+    newOrders.forget();orderDraft=null;orderFrom=null;dirty=false;notify('أُنشئ الطلب.');
     await refreshAfterWrite('orders');
     if(snapshot===generation){if(state.data.orders.some(o=>o.id===id))await showOrder(id);else sheet.close();}
   }catch(e){
@@ -3231,7 +3240,7 @@ const mayStart=(route,action)=>route===null?!(action==='notifications'&&state.sc
     The record beside its list stays: its section decides what becomes of it. */
 async function clearWay(){
  if(busy)return false;
- if(sheet.open&&!sheet.classList.contains('docked')){await closeSheet();return !sheet.open;}
+ if(sheet.open&&!sheet.classList.contains('docked')){await closeSheet();if(!sheet.open)orderFrom=null;return !sheet.open;}
  return leaveGuard.ask('sheet');
 }
 /** Goes to the command's section and presses what its own button does there. */
@@ -4403,6 +4412,7 @@ sheet.addEventListener('close',()=>{
  const target=opener||(returnFocus?.isConnected?returnFocus:findByKey(returnKey)),active=document.activeElement;
  // The browser gives the focus back to where it was at the first opening (sheetOrigin): after steps, the open row is another.
  if(target&&(!active||active===document.body||active===sheetOrigin||active===sheet||sheet.contains(active)))target.focus({preventScroll:true});
+ const from=orderFrom;orderFrom=null;if(from?.still())void reopenOrder(from);
 });
 // Back in an order from one of the other orders of its number: the keyboard is on the one she came from.
 function returnToLine(left){
