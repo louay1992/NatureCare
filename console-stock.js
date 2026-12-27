@@ -3,7 +3,7 @@ import { badge, button, empty, icon, panelHead, listHead, noRows, clearButton } 
 import { transferWorkspace } from './console-transfers.js';
 import { supplyPanel } from './console-supply.js';
 import { pager, PAGE_SIZES } from './console-pager.js';
-import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead,foldHead} from './console-phone-lists.js';
 
 export const STOCK_PAGE_SIZE = 50;
 export const blankStock = () => ({
@@ -48,7 +48,8 @@ export const paged = (model,table) => `<div class="paged${model.loading?' is-loa
 // A captain warehouse with low or empty products offers a transfer draft from the main warehouse for exactly those.
 const lowTransfer = (w,style='secondary') => !w.main&&Number(w.low)>0?button('مناقلة للمنخفض','transfer-low',w.id,style,'truck'):'';
 
-// A second, explicit action only for turning off an in-progress count.
+// A second, explicit action only for turning off an in-progress count. On a phone its explanation unfolds, and what turning
+// it off does is always read whole.
 // Never show a guessed setting to an older server or expose a write to readers.
 export function quickCountPanel(s) {
   const q = s.data?.stockAttention?.quick_count, st = s.stock;
@@ -61,12 +62,12 @@ export function quickCountPanel(s) {
   const state = badge(q.enabled ? 'متاح للكباتن' : 'مخفي عن الكباتن', q.enabled ? 'green' : 'gray');
   const controls = !writable ? '' : st.savingQuick
     ? '<span role="status">جارٍ حفظ الإعداد…</span>'
-    : ask ? button('تأكيد الإيقاف','inventory-quick-save',q.revision,'primary','pause') + button('تراجع','inventory-quick-cancel','','text')
+    : ask ? button('تأكيد الإيقاف','inventory-quick-save',q.revision,'primary','pause') + button('رجوع','inventory-quick-cancel','','text')
     : q.enabled ? button('إيقاف وإخفاء','inventory-quick-ask',q.revision,'secondary','pause')
       : button('تفعيل وإظهار','inventory-quick-save',q.revision,'primary','eye');
   return `<section class="panel" aria-label="العدّ السريع" aria-busy="${!!st.savingQuick}">
-    ${panelHead('العدّ السريع للكباتن',caption,`<div class="button-row wrap">${state}${controls}</div>`)}
-    ${st.quickError ? `<p class="info-note" role="alert">${E(st.quickError)}</p>` : ''}</section>`;
+    ${(ask?panelHead:foldHead)('العدّ السريع للكباتن',caption,`<div class="button-row wrap">${state}${controls}</div>`)}
+    ${st.quickError ? `<p class="form-error padded" role="alert">${E(st.quickError)}</p>` : ''}</section>`;
 }
 
 function warehouseDirectory(s) {

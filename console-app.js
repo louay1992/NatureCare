@@ -3379,9 +3379,11 @@ async function quickCountAction(action,value) {
  if(state.route!=='stock'||stock.warehouse||stock.savingQuick||!canEdit('stock')||!q)return;
  const current=()=>session===generation&&stock===state.stock;
  stock.quickError='';
- if(action==='inventory-quick-cancel'){stock.confirmQuick=null;paintInventory();return;}
+ // Each press draws other buttons: the keyboard goes on from the one that took its place.
+ const next=()=>document.activeElement===document.body&&document.querySelector('#page :is([data-action=inventory-quick-cancel],[data-action=inventory-quick-ask],[data-action=inventory-quick-save])')?.focus({preventScroll:true});
+ if(action==='inventory-quick-cancel'){stock.confirmQuick=null;paintInventory();next();return;}
  if(Number(value)!==q.revision){stock.confirmQuick=null;paintInventory();return;}
- if(action==='inventory-quick-ask'){stock.confirmQuick=q.revision;paintInventory();return;}
+ if(action==='inventory-quick-ask'){stock.confirmQuick=q.revision;paintInventory();$('page')?.querySelector('[data-action=inventory-quick-cancel]')?.focus({preventScroll:true});return;}
  if(action!=='inventory-quick-save'||(q.enabled&&stock.confirmQuick!==q.revision))return;
  stock.savingQuick=true;stock.confirmQuick=null;paintInventory();
  try{
@@ -3397,7 +3399,7 @@ async function quickCountAction(action,value) {
   const fresh=await backend.stockAttention().catch(()=>null);
   if(current()&&fresh)state.data.stockAttention=fresh;
  }finally{
-  if(current()){stock.savingQuick=false;if(state.route==='stock'&&!stock.warehouse)paintInventory();}
+  if(current()){stock.savingQuick=false;if(state.route==='stock'&&!stock.warehouse){paintInventory();next();}}
  }
 }
 

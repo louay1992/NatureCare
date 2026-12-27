@@ -110,6 +110,8 @@
 
  html[data-nc-style] #main#main .panel-head.pl-head{padding-block:10px 0}
  .pl-head>div{min-width:0;flex:1 1 auto}
+ /* A card that is only its head: its buttons keep off the edge. */
+ html[data-nc-style] #main#main .panel-head.pl-head:last-child{padding-block-end:12px}
 
  /* A warehouse: its name and its two counts on one line, then its tabs. */
  html[data-nc-style] #main .warehouse-profile{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 12px;margin-bottom:8px}
