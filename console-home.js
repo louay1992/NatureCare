@@ -4,7 +4,7 @@
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
 import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady} from './console-model.js';
-import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
+import {icon,button,badge,empty,readError,panelHead,attentionRow} from './console-views.js';
 import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
 import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
@@ -227,12 +227,12 @@ export function auditPage(s){
   <label class="field compact"><span>من</span><input type="date" data-audit-filter="from" value="${E(f.from)}"></label><label class="field compact"><span>إلى</span><input type="date" data-audit-filter="to" value="${E(f.to)}"></label>
   ${a.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}</div></div>`;
  let body;
- if(a.error&&!res)body=`<p class="form-error padded" role="alert">${E(a.error)}</p>`;
+ if(a.error&&!res)body=readError(a.error,'audit-retry');
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل السجل…</p>';
  else if(!res.rows.length)body=empty('لا توجد حركات مطابقة','غيّر الفلاتر.','','','clock-counter-clockwise');
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${E(new Date(r.at).toLocaleString('ar',{timeZone:'Asia/Damascus'}))}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>
+  body=`${a.error?readError(a.error,'audit-retry'):''}<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${E(new Date(r.at).toLocaleString('ar',{timeZone:'Asia/Damascus'}))}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
  }
  return `<section class="panel orders-panel">${panelHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وما الحقول التي تغيرت. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;

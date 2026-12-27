@@ -165,7 +165,7 @@ const settled=page=>page.evaluate(()=>Promise.all(document.getAnimations().map(a
   await page.screenshot({path:path.resolve('test-results/incentives/desktop-activate.png')});
   await sheet.getByRole('button',{name:'ابدأ الدورة الآن'}).click();
   await called(page,'admin_incentive_activate',a=>a.p_captains.length===2&&a.p_captains.includes('c3')&&a.p_captains.includes('c4'));
-  await sheet.getByText('بدأت دورة 2 كباتن').waitFor();
+  await sheet.getByText('بدأت دورة 2 كباتن',{exact:true}).waitFor();
   await sheet.getByRole('button',{name:'تم'}).click();
   await main.locator('tr[data-incs-captain="c3"] .badge',{hasText:'دورة جارية'}).waitFor();
   await main.getByText('لا كابتن جاهز للتفعيل الآن').waitFor();

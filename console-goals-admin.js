@@ -5,6 +5,7 @@
 // the three policies are the owner's decisions: nothing here preselects one.
 // The page owns its state and DOM and survives the console's repaints (mount() re-attaches the same element), like
 // the NatureCare Plus centre next to it, whose surfaces, tokens and motion it shares (.club in console.css).
+import { arabicError } from "./console-errors.js";
 import { escapeHTML as E, number as N } from "./console-model.js";
 import { icon } from "./console-views.js";
 import * as V from "./console-goals-admin-views.js";
@@ -29,7 +30,7 @@ export function goalsAdminApi(backend) {
   };
 }
 
-export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBusy = () => {} }) {
+export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirty = () => {}, setBusy = () => {} }) {
   const api = goalsAdminApi(backend);
   const TAB_IDS = V.TABS.map((t) => t[0]);
   const st = {
@@ -40,7 +41,6 @@ export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBu
     refreshing: false, refreshError: "", synced: null,
   };
   let mounted = false, saving = false, asking = false, pointerAt = 0, loading = null;
-  const timers = {};
 
   const root = document.createElement("div");
   root.className = "club goals-admin";
@@ -51,18 +51,11 @@ export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBu
     <div class="club-body ga-body" role="tabpanel" id="ga-panel" tabindex="-1" data-ga-body></div>`;
   const overlay = document.createElement("div");
   overlay.className = "club-overlays ga-overlays";
-  overlay.innerHTML = `<dialog class="club-confirm ga-dialog" aria-labelledby="ga-dialog-title"></dialog><div class="club-toast" role="status" aria-live="polite" popover="manual"></div>`;
+  overlay.innerHTML = `<dialog class="club-confirm ga-dialog" aria-labelledby="ga-dialog-title"></dialog>`;
   const $ = (sel) => root.querySelector(sel);
-  const body = $("[data-ga-body]"), tablist = $("[data-ga-tabs]"), dialog = overlay.querySelector("dialog"), toastBox = overlay.querySelector(".club-toast");
+  const body = $("[data-ga-body]"), tablist = $("[data-ga-tabs]"), dialog = overlay.querySelector("dialog");
 
   // ---------- Feedback ----------
-  function toast(message, tone = "success") {
-    toastBox.innerHTML = `<span class="club-toast-mark ${tone}" aria-hidden="true">${tone === "success" ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></svg>' : icon("warning-circle")}</span><span>${E(message)}</span>`;
-    // A manual popover sits in the top layer, so the toast stays readable above an open dialog.
-    if (toastBox.showPopover) try { toastBox.hidePopover(); toastBox.showPopover(); } catch { /* not connected yet */ }
-    toastBox.classList.remove("visible"); void toastBox.offsetWidth; toastBox.classList.add("visible");
-    clearTimeout(timers.toast); timers.toast = setTimeout(() => toastBox.classList.remove("visible"), 4500);
-  }
   function busy(on, button) {
     saving = on; setBusy(on);
     if (button) { button.disabled = on; button.classList.toggle("is-loading", on); button.setAttribute("aria-busy", String(on)); }
@@ -73,7 +66,7 @@ export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBu
   // requires one (5 to 300 characters, checked here first), and with `run` stays open while the request is in flight:
   // a server refusal is shown inside it, word for word, with the reason kept. Resolves true after success, null when
   // dismissed. Focus goes back to the opener, or to `fallback()` when the opener is gone after a repaint.
-  function ask({ title, text, facts = "", confirm, cancel = "تراجع", tone = "danger", ic = "warning-circle", reason = null, run = null, fallback = () => body }) {
+  function ask({ title, text, facts = "", confirm, cancel = "رجوع", tone = "danger", ic = "warning-circle", reason = null, run = null, fallback = () => body }) {
     return new Promise((resolve) => {
       const opener = document.activeElement, key = focusKey(opener);
       asking = true;
@@ -110,7 +103,7 @@ export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBu
         try { await run(written); busy(false, submit); done(true); }
         catch (error) {
           working = false; busy(false, submit); form.querySelector('[data-answer="no"]').disabled = false;
-          serverError.textContent = error.message || "تعذّر تنفيذ العملية. لم يتغير شيء."; serverError.hidden = false; (field ?? submit).focus();
+          serverError.textContent = arabicError(error, "تعذّر تنفيذ العملية. لم يتغير شيء."); serverError.hidden = false; (field ?? submit).focus();
         }
       });
       form.querySelector('[data-answer="no"]').addEventListener("click", () => { if (!working) done(null); });
@@ -262,7 +255,7 @@ export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBu
       if (st.list.settings) st.list.settings = { ...st.list.settings, ...saved };
       st.draft = V.draftOf(st.settings.saved); setDirty(false);
     };
-    const after = () => { paintChrome(); paint(); body.focus({ preventScroll: true }); toast("حُفظت الإعدادات."); };
+    const after = () => { paintChrome(); paint(); body.focus({ preventScroll: true }); notify("حُفظت الإعدادات."); };
     // Turning the money on is confirmed first, with the terms every new challenge will carry.
     if (changes.challenge_funding_enabled === true) {
       const ok = await ask({ title: "تفعيل حجز الجوائز؟", text: "من لحظة الحفظ، كل تحدٍّ تعلنه مشرفة يحجز جائزته كاملة من رصيدها المتاح، ويحمل هذه الشروط حتى نهايته:", facts: V.fundingFacts(st.draft),
@@ -272,7 +265,7 @@ export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBu
     }
     busy(true, button);
     try { await send(); busy(false, button); after(); }
-    catch (error) { busy(false, button); box.textContent = error.message || "تعذّر حفظ الإعدادات. لم يتغير شيء."; box.hidden = false; }
+    catch (error) { busy(false, button); box.textContent = arabicError(error, "تعذّر حفظ الإعدادات. لم يتغير شيء."); box.hidden = false; }
   }
   body.addEventListener("input", (event) => {
     if (event.target.matches("[data-ga-search]")) { st.query = event.target.value; return paintList(); }
@@ -314,10 +307,10 @@ export function createGoalsAdmin({ backend, tab = "", setDirty = () => {}, setBu
     const before = kpis();
     const answered = await ask({ ...d, run: async (reason) => { changed = (await send(reason)) === true; await fresh(); } });
     if (!answered) return;
-    if (!changed) return toast(gone, "info");
+    if (!changed) return notify(gone, { kind: "info" });
     countUp(before);
     if (!reduced()) glow()?.classList.add("is-settled");
-    toast(done);
+    notify(done);
   }
   function decideShare(id, who, pay) {
     const c = challenge(id), row = list(c?.rows).find((r) => r.member_id === who);

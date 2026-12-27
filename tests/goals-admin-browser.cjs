@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
  if(shots)await fs.mkdir(shots,{recursive:true});
  const types={js:'application/javascript',css:'text/css',svg:'image/svg+xml',ttf:'font/ttf'};
  const server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://local').pathname;
-  if(pathname==='/__goals_admin'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/console.css"></head><body><div id="main" style="padding:24px 16px;max-width:1450px;margin-inline:auto"><div id="host"></div></div></body></html>');return;}
+  if(pathname==='/__goals_admin'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/console-feedback.css"></head><body><div id="main" style="padding:24px 16px;max-width:1450px;margin-inline:auto"><div id="host"></div></div><div id="toast"></div></body></html>');return;}
   const f=path.join(root,pathname);res.setHeader('Content-Type',types[f.split('.').pop()]||'application/octet-stream');res.end(await fs.readFile(f));}catch{res.writeHead(404).end();}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
  try{
@@ -93,7 +93,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
      }
      throw Error('unexpected rpc '+name);
     }};
-    window.admin=createGoalsAdmin({backend,setDirty:v=>{ga.dirty=v;}});
+    const {createMessages}=await import('/console-feedback.js');
+    window.admin=createGoalsAdmin({backend,notify:createMessages().notify,setDirty:v=>{ga.dirty=v;}});
     window.admin.mount(document.querySelector('#host'));
    },{fixture,delay});
    return {page,errors,ws:page.locator('#host')};
@@ -102,7 +103,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   const calls=(page,name)=>page.evaluate(n=>window.ga.calls.filter(x=>x[0]===n).map(x=>x[1]),name);
   const fits=page=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth);
   const number=text=>Number(String(text).replace(/[^\d.-]/g,''));
-  const toast=(page,text)=>page.locator('.club-toast').getByText(text,{exact:true}).waitFor();
+  const toast=(page,text)=>page.locator('#toast .nc-message').getByText(text,{exact:true}).waitFor();
   const tab=(ws,name)=>ws.getByRole('tab',{name});
   const dialogClosed=page=>page.waitForFunction(()=>!document.querySelector('dialog.ga-dialog')?.open);
   assert.ok(open&&shot&&calls&&fits&&number&&toast&&tab&&dialogClosed);

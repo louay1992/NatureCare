@@ -166,7 +166,7 @@ window.supabase={createClient:()=>({
    const confirm=page.locator('#confirm');
    await confirm.getByRole('heading',{name:'إلغاء تفعيل عضوية «رنا حداد»؟'}).waitFor();
    assert.match(await confirm.textContent(),/طلبات.*أرصدتها/,'the consequence and preserved history are explained');
-   await confirm.getByRole('button',{name:'إلغاء',exact:true}).click();
+   await confirm.getByRole('button',{name:'رجوع',exact:true}).click();
    assert.equal((await memberCalls()).length,before.length,'cancel does not call the server');
    if(viewport.width===1280){
     await deactivate.click();await page.keyboard.press('Escape');

@@ -86,6 +86,13 @@ window.supabase={createClient:()=>({
   assert.deepEqual((await calls()).pop(),['set_order_status',{p_order:'o1',p_status:'other',p_note:'الزبون طلب الاتصال لاحقاً'}]);
 
   // 3) Delivery and cancellation, with the dialog text escaped as plain text.
+  // Cancelling cannot be undone: its button is red, and the way out beside it never says «إلغاء» too.
+  const untouched=(await calls()).length;
+  await sheet.getByRole('button',{name:'إلغاء الطلب'}).click();
+  assert.deepEqual(await confirm.locator('.button-row .button').allInnerTexts(),['رجوع','إلغاء الطلب']);
+  assert.match(await confirm.locator('[data-action="confirm-yes"]').getAttribute('class'),/\bdanger\b/);
+  await confirm.getByRole('button',{name:'رجوع',exact:true}).click();
+  assert.equal((await calls()).length,untouched,'going back sends nothing');
   await sheet.getByRole('button',{name:'تأكيد التسليم'}).click();
   await confirm.locator('[data-action="confirm-yes"]').click();
   await sheet.locator('.detail-status').getByText('تم التسليم').waitFor();

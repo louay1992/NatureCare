@@ -140,6 +140,8 @@ window.supabase={createClient:()=>({
 
   // ---------- Desktop ----------
   let {context,page}=await open({viewport:{width:1366,height:900}});
+  // What a decision says goes to the console's one message place.
+  const said=page.locator('#toast .nc-message:not([data-state=leaving])');
   const slot=page.locator('[data-leadership-slot]'),detail=slot.locator('.ld-detail'),items=slot.locator('[data-ld="open"]');
 
   // 1) Home: the four rows; the escalation row opens the escalations tab.
@@ -166,7 +168,7 @@ window.supabase={createClient:()=>({
   await detail.locator('[name=note]').fill('تواصلنا مع الكابتن، والتسليم اليوم قبل السادسة.');
   assert.match(await detail.locator('[data-ld-counter="note"]').textContent(),/\d+ \/ 300/);
   await detail.locator('button[type=submit]').click();
-  await slot.locator('.ld-toast.is-shown').getByText('وصل ردّك').waitFor();
+  await said.getByText('وصل ردّك').waitFor();
   assert.equal((await lastCall(page,'admin_supervisor_escalation_close')).p_note,'تواصلنا مع الكابتن، والتسليم اليوم قبل السادسة.');
   await slot.getByText('لا تصعيدات بانتظار الرد').waitFor();
   await slot.locator('[data-ld="esc-filter"][data-id="closed"]').click();
@@ -265,12 +267,12 @@ window.supabase={createClient:()=>({
   // under the same key. The console reports the decision saved, never the edit (review NC355-80).
   await page.evaluate(()=>{window.fixture.loseNextReply=true;});
   await detail.locator('button[type=submit]').click();
-  await detail.getByText('Failed to fetch').waitFor();
+  await detail.getByText('لم يصل جواب الخادم').waitFor();
   await detail.locator('[name=team_name]').fill('فريق الأمل');
   await detail.locator('[name=relink]').selectOption({label:'مديرة المبيعات لينا · خط لينا · NCMIX004'});
   await detail.locator('[name=confirm_relink]').check();
   await detail.locator('button[type=submit]').click();
-  const keptToast=slot.locator('.ld-toast.is-shown.is-warning');
+  const keptToast=page.locator('#toast .nc-message[data-kind=info]');
   await keptToast.getByText('سبق حفظ قرار هذا الطلب').waitFor();
   assert.match(await keptToast.textContent(),/فريق الشهباء.*654321.*رنا.*NCDEP002/s,'the name, code and line saved');
   assert.doesNotMatch(await keptToast.textContent(),/فريق الأمل|NCMIX004/,'never the edited draft');
@@ -290,7 +292,7 @@ window.supabase={createClient:()=>({
   await detail.getByText('اكتب سبب الرفض').waitFor();
   await detail.locator('[name=reason]').fill('الحساب لا يطابق بيانات صاحبة الكود.');
   await detail.locator('button[type=submit]').click();
-  await slot.locator('.ld-toast.is-shown').getByText('رُفض طلب').waitFor();
+  await said.getByText('رُفض طلب').waitFor();
   const rejected=await lastCall(page,'admin_supervisor_application_decide');
   assert.deepEqual([rejected.p_approve,rejected.p_data],[false,{reason:'الحساب لا يطابق بيانات صاحبة الكود.'}]);
   await slot.getByText('لا طلبات بانتظار القرار').waitFor();
@@ -316,17 +318,17 @@ window.supabase={createClient:()=>({
   await form.locator('[name=label]').fill('خط حلب');
   await shot(page,'04-assignment-new-desktop');
   await form.locator('button[type=submit]').click();
-  await slot.locator('.ld-toast.is-shown').getByText('أُنشئ التعيين بكود NCFREE07').waitFor();
+  await said.getByText('أُنشئ التعيين بكود NCFREE07').waitFor();
   const saved=await lastCall(page,'admin_leader_assignment_save');
   assert.deepEqual([saved.p_data.manager_auth_id,saved.p_data.deputy_auth_id,saved.p_data.holder,saved.p_data.code,saved.p_data.label],
    ['00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003','deputy','NCFREE07','خط حلب']);
   await detail.locator('#ld-detail-title').getByText('NCFREE07').waitFor();
   await detail.locator('[data-ld="copy"]').click();
-  await slot.locator('.ld-toast.is-shown').getByText('نُسخ الكود NCFREE07').waitFor();
+  await said.getByText('نُسخ الكود NCFREE07').waitFor();
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'NCFREE07');
   await detail.locator('[data-ld="stop"]').click();
   await detail.locator('[data-ld="stop-yes"]').click();
-  await slot.locator('.ld-toast.is-shown').getByText('أُوقف التعيين').waitFor();
+  await said.getByText('أُوقف التعيين').waitFor();
   await detail.getByText('التعيين موقوف منذ').waitFor();
   assert.equal((await lastCall(page,'admin_leader_assignment_stop')).p_id,saved.p_id);
   // A line whose manager is a deputy account and whose deputy is a manager account opens with exactly those accounts.
@@ -336,7 +338,7 @@ window.supabase={createClient:()=>({
   assert.equal(await mixed.locator('[name=deputy_auth_id] option:checked').textContent(),'هدى الشامية');
   await mixed.locator('[name=label]').fill('أدوار معكوسة عمداً');
   await mixed.locator('button[type=submit]').click();
-  await slot.locator('.ld-toast.is-shown').getByText('حُفظ التعيين').waitFor();
+  await said.getByText('حُفظ التعيين').waitFor();
   const kept=await lastCall(page,'admin_leader_assignment_save');
   assert.deepEqual([kept.p_data.manager_auth_id,kept.p_data.deputy_auth_id,kept.p_data.holder],[D1,M1,'manager'],'what is shown is what is saved');
 
@@ -364,7 +366,7 @@ window.supabase={createClient:()=>({
   await panel.locator('[name=decision][value=approve]').check();
   await panel.locator('[name=note]').fill('بالتوفيق للفريق الجديد');
   await panel.locator('button[type=submit]').click();
-  await panel.locator('.ld-toast.is-shown').getByText('كوده 864209 يعمل الآن').waitFor();
+  await said.getByText('كوده 864209 يعمل الآن').waitFor();
   const team=await lastCall(page,'admin_team_request_decide');
   assert.deepEqual([team.p_id,team.p_approve,team.p_note],['00000000-0000-4000-8000-000000000050',true,'بالتوفيق للفريق الجديد']);
   await panel.getByText('لا فرق إضافية بانتظار القرار').waitFor();

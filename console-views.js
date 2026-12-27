@@ -21,6 +21,8 @@ export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/co
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
 export const badge = (label,tone='gray')=>`<span class="badge ${tone}"><i></i>${E(label)}</span>`;
 export const empty = (title,description,action='',label='',i='leaf')=>`<div class="empty"><span class="empty-icon">${icon(i)}</span><h3>${E(title)}</h3><p>${E(description)}</p>${action?button(label,action,'','primary','plus'):''}</div>`;
+// A list or a panel that could not be read: why, in Arabic, and the button that reads it again.
+export const readError=(message,action)=>`<div class="read-error"><p class="form-error" role="alert">${E(message)}</p>${button('إعادة المحاولة',action,'','secondary','arrows-clockwise')}</div>`;
 export const panelHead=(title,caption='',action='')=>`<div class="panel-head"><div><h2>${E(title)}</h2>${caption?`<p>${E(caption)}</p>`:''}</div>${action}</div>`;
 // One row of «يحتاج تدخلك»: what, how many or how much, who acts and since when. A row with one action is one target:
 // its button stretches over the whole row (and names it for screen readers); a row with several actions keeps them.
@@ -88,7 +90,7 @@ export function coverage(s) {
     <div><h2>تغطية المناطق</h2><p>اضبط الإسناد والأجور لكل منطقة.</p></div>
     ${badge(N(listed.filter(x => x.area.active && !x.issue).length) + ' منطقة جاهزة', 'green')}
     </section>
-    ${s.coverageError ? `<p class="form-error" role="alert">${E(s.coverageError)} أعد تحديث الخريطة.</p>` : ''}
+    ${s.coverageError ? readError(s.coverageError,'coverage-retry') : ''}
     <div class="coverage-layout"><aside class="panel province-list">
       ${panelHead('المحافظات', N(d.provinces.length) + ' محافظة')}${button('كل المحافظات','province-filter','','plain')}${provinces}
       ${!d.provinces.length ? empty('أضف أول محافظة', 'ابدأ بتغطية الشركة.', 'edit', 'إضافة محافظة', 'map-pin') : ''}
@@ -106,7 +108,7 @@ export function coverage(s) {
 // included) and what customers paid in cash or Sham Cash. The accounting rules do not change with the method.
 function paymentStatsPanel(p){
  const r=p?.result&&Array.isArray(p.result.methods)&&p.result.totals?p.result:null;
- if(p?.error)return `<section class="panel payment-stats" data-testid="payment-stats"><p class="form-error" role="alert">${E(p.error)}</p></section>`;
+ if(p?.error)return `<section class="panel payment-stats" data-testid="payment-stats">${readError(p.error,'payment-stats-retry')}</section>`;
  if(!r)return p?.loading&&!p?.result?'<section class="panel payment-stats" aria-busy="true"><div class="skeleton-card"><span></span><span></span></div></section>':'';
  const methods=r.methods.map(m=>`<tr data-method="${E(m.method)}"><td><b>${E(m.label)}</b></td><td>${N(m.orders)}</td><td>${M(m.company)}</td><td>${M(m.wages)}${numeric(m.door_fees)?`<small>منها لباب المنزل ${M(m.door_fees)}</small>`:''}</td><td>${M(m.received)}</td><td>${M(m.received_admin||0)}</td></tr>`).join('');
  const captains=(r.captains||[]).map(c=>`<tr><td><b>${E(c.name)}</b></td><td>${N(c.totals.orders)}</td><td>${M(c.totals.cash)}</td><td>${M(c.totals.shamcash)}</td><td>${M(c.totals.wages)}</td><td>${c.awaiting?badge(N(c.awaiting)+' بانتظار الدفع','amber'):'—'}</td></tr>`).join('');

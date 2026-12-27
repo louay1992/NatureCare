@@ -552,7 +552,7 @@ test('Express asks before it revokes a code, sets the reward policy or records a
  const sent=action=>page.evaluate(action=>calls.filter(([name,args])=>/^express_/.test(name)&&args.p_action===action).map(([,args])=>args.p_data),action);
  /** Pressed three times: refused with the button, refused with Escape, then agreed to. */
  const asked=async(action,press,said)=>{
-  for(const refuse of [()=>ask.getByRole('button',{name:'إلغاء'}).click(),()=>page.keyboard.press('Escape')]){
+  for(const refuse of [()=>ask.getByRole('button',{name:'رجوع'}).click(),()=>page.keyboard.press('Escape')]){
    await press();
    await ask.locator('h2').waitFor();
    assert.deepEqual(await sent(action),[],action+' waits for the answer');

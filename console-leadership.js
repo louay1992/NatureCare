@@ -10,6 +10,7 @@
 // «فرق قيد المراجعة» (additional teams) lives on the teams page: teamRequestsController below.
 // Phone: a list, details full screen with a short slide, the primary action at the bottom within thumb reach, and back
 // returns to the same item. Desktop: list and details side by side, arrow keys move between items.
+import {arabicError} from './console-errors.js';
 import {escapeHTML as E,number as N,date} from './console-model.js';
 import {icon,badge,empty} from './console-views.js';
 
@@ -44,11 +45,11 @@ export function decisionOutcome(name,approve,data,saved){
   const same=approve&&fold(r.team_name)===fold(sent.team_name)&&fold(r.team_code)===fold(sent.team_code)
    &&(!sent.relink_assignment_id||r.assignment_id===sent.relink_assignment_id)&&(sent.margin==null||Number(r.margin)===Number(sent.margin));
   return same?{tone:'success',message:`قُبلت ${name} وأُنشئ فريق «${r.team_name}».`}
-   :{tone:'warning',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: قُبلت ${name} وأُنشئ فريق «${r.team_name}» بكود ${r.team_code}${line}.`};
+   :{tone:'info',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: قُبلت ${name} وأُنشئ فريق «${r.team_name}» بكود ${r.team_code}${line}.`};
  }
  if(r.status==='rejected'){
   return !approve&&fold(r.reason)===fold(sent.reason)?{tone:'success',message:`رُفض طلب ${name}، ووصلها السبب.`}
-   :{tone:'warning',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: رُفض طلب ${name} بسبب «${r.reason||''}».`};
+   :{tone:'info',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: رُفض طلب ${name} بسبب «${r.reason||''}».`};
  }
  return {tone:'success',message:approve?`قُبلت ${name} وأُنشئ فريق «${fold(sent.team_name)}».`:`رُفض طلب ${name}، ووصلها السبب.`};
 }
@@ -235,11 +236,11 @@ function assignmentDetail(x,st,canWrite){
 const blank=()=>({rows:null,busy:false,error:''});
 // pushEntry/popEntry: on the phone the full-screen details take one history entry, so the system back gesture closes
 // them and returns to the same item; the app calls popped() when that entry is left.
-export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{}}){
+export function leadershipController({backend,notify=()=>{},canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{}}){
  const api=leadershipApi(backend);
  const st={tab:'applications',summary:null,apps:{...blank(),status:'pending'},esc:{...blank(),status:'open'},asg:{data:null,busy:false,error:''},
-  open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,toast:'',toastTone:'success',key:null,entering:false,relinkChanged:false,relinkShown:null};
- let host=null,epoch=0,toastTimer=0,checkTimer=0,checkRead=0,returnFocus=null,entry=false,lastFocus=null;
+  open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,key:null,entering:false,relinkChanged:false,relinkShown:null};
+ let host=null,epoch=0,checkTimer=0,checkRead=0,returnFocus=null,entry=false,lastFocus=null;
  const enter=()=>{if(phone()&&!entry){entry=true;pushEntry();}};
  const leaveEntry=()=>{if(entry){entry=false;popEntry();}};
  const active=()=>host?.isConnected;
@@ -291,17 +292,16 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   const focused=host.contains(document.activeElement)?document.activeElement:null;
   const focusKey=focused?.dataset.ld?[focused.dataset.ld,focused.dataset.id]:null,focusName=focused?.name;
   const opened=Boolean(current()||(st.tab==='assignments'&&st.creating));
-  // The details slide in once, when they open; a repaint (a check, an error, a toast) never replays it.
+  // The details slide in once, when they open; a repaint (a check, an error) never replays it.
   const entering=opened&&st.entering;st.entering=false;
   host.innerHTML=`<div class="ld${opened?' has-detail':''}">${tabsView(st,st.summary)}
    <div class="ld-split" id="ld-panel" role="tabpanel" aria-labelledby="ld-tab-${st.tab}">
     <div class="ld-list-pane">${listView()}</div>
     <section class="ld-detail${opened?' is-open':''}${entering?' is-entering':''}" aria-labelledby="ld-detail-title" tabindex="-1">${detailView()}</section>
-   </div><p class="ld-toast${st.toast?' is-shown':''}${st.toastTone==='warning'?' is-warning':''}" role="status" aria-live="polite">${st.toast?icon(st.toastTone==='warning'?'warning-circle':'check-circle')+'<span>'+E(st.toast)+'</span>':''}</p></div>`;
+   </div></div>`;
   if(focusKey){const el=[...host.querySelectorAll('[data-ld]')].find(b=>b.dataset.ld===focusKey[0]&&(b.dataset.id||'')===(focusKey[1]||''));el?.focus({preventScroll:true});}
   else if(focusName){host.querySelector(`[name="${focusName}"]`)?.focus({preventScroll:true});}
  }
- function toast(message,tone='success'){st.toast=message;st.toastTone=tone;paint();clearTimeout(toastTimer);toastTimer=setTimeout(()=>{st.toast='';host?.querySelector('.ld-toast')?.classList.remove('is-shown');},tone==='warning'?9000:3200);}
 
  async function loadSummary(){try{st.summary=await api.summary();}catch{st.summary=st.summary||null;}}
  async function loadTab(tab=st.tab){
@@ -309,13 +309,13 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   if(tab==='assignments'){
    st.asg.busy=true;paint();
    try{const data=await api.assignments();if(mine!==epoch&&tab!==st.tab)return;st.asg.data=data;st.asg.error='';}
-   catch(e){st.asg.error=e.message||'تعذّر تحميل التعيينات.';}
+   catch(e){st.asg.error=arabicError(e,'تعذّر تحميل التعيينات.');}
    finally{st.asg.busy=false;}
   }else{
    const v=tab==='applications'?st.apps:st.esc,status=v.status;
    v.busy=true;paint();
    try{const data=list(await (tab==='applications'?api.applications(status):api.escalations(status)));if(v.status!==status)return;v.rows=data;v.error='';}
-   catch(e){v.error=e.message||'تعذّر تحميل القائمة.';}
+   catch(e){v.error=arabicError(e,'تعذّر تحميل القائمة.');}
    finally{v.busy=false;}
    // The relink choice needs the active assignments, read again with the list so a line stopped since is dropped.
    if(tab==='applications'&&v.rows?.some(a=>a.status==='pending'&&a.assignment_changed))try{st.asg.data=await api.assignments();}catch{}
@@ -390,10 +390,10 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
      throw e;
     }
     const outcome=decisionOutcome(x.name,approve,data,r);
-    st.saving=false;st.open=null;leaveEntry();await reload();toast(outcome.message,outcome.tone);
+    st.saving=false;st.open=null;leaveEntry();await reload();notify(outcome.message,{kind:outcome.tone,stay:outcome.tone==='info'?9000:undefined});
    }else if(kind==='reply'){
     const note=(st.draft.note||'').trim();if(note.length<3)throw Error('اكتب ردّ الإدارة (3 أحرف على الأقل).');
-    st.saving=true;paint();await api.reply(x.id,note);st.saving=false;st.open=null;leaveEntry();await reload();toast('وصل ردّك إلى المشرفة على البند نفسه.');
+    st.saving=true;paint();await api.reply(x.id,note);st.saving=false;st.open=null;leaveEntry();await reload();notify('وصل ردّك إلى المشرفة على البند نفسه.');
    }else if(kind==='assignment'){
     const f=st.draft;if(!f.manager_auth_id)throw Error('اختر مديرة المبيعات.');
     if(f.holder==='deputy'&&!f.deputy_auth_id)throw Error('كود النائبة يحتاج نائبة مديرة المبيعات.');
@@ -401,15 +401,15 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
     st.saving=true;paint();
     const saved=await api.saveAssignment(id,{manager_auth_id:f.manager_auth_id,deputy_auth_id:f.deputy_auth_id||null,holder:f.holder,code:f.code.trim(),label:f.label.trim()});
     st.saving=false;st.creating=false;await reload();st.open=saved?.assignment_id||id;st.draft=draftFor(assignmentFor(st.open)||null);paint();
-    toast(x?'حُفظ التعيين.':`أُنشئ التعيين بكود ${saved?.code||''}.`);
+    notify(x?'حُفظ التعيين.':`أُنشئ التعيين بكود ${saved?.code||''}.`);
    }
-  }catch(e){st.saving=false;st.formError=e.message||'تعذّر الحفظ.';paint();host?.querySelector('[data-ld-error]')?.focus?.();}
+  }catch(e){st.saving=false;st.formError=arabicError(e,'تعذّر الحفظ.');paint();host?.querySelector('[data-ld-error]')?.focus?.();}
  }
  async function stop(){
   const x=current();if(!x||st.saving)return;
   st.saving=true;paint();
-  try{await api.stopAssignment(x.assignment_id);st.saving=false;st.confirmStop=false;await reload();st.open=x.assignment_id;paint();toast('أُوقف التعيين: لا تسجيلات جديدة بكوده.');}
-  catch(e){st.saving=false;st.formError=e.message||'تعذّر الإيقاف.';paint();}
+  try{await api.stopAssignment(x.assignment_id);st.saving=false;st.confirmStop=false;await reload();st.open=x.assignment_id;paint();notify('أُوقف التعيين: لا تسجيلات جديدة بكوده.');}
+  catch(e){st.saving=false;st.formError=arabicError(e,'تعذّر الإيقاف.');paint();}
  }
  function click(e){
   const c=e.target.closest('[data-ld]');if(!c||!host?.contains(c)||c.disabled)return;
@@ -420,7 +420,7 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   else if(a==='close')close();
   else if(a==='reload')void reload();
   else if(a==='new')newAssignment();
-  else if(a==='copy'){navigator.clipboard?.writeText(id).then(()=>toast(`نُسخ الكود ${id}.`),()=>toast('انسخ الكود يدوياً.'));}
+  else if(a==='copy'){navigator.clipboard?.writeText(id).then(()=>notify(`نُسخ الكود ${id}.`),()=>notify('انسخ الكود يدوياً.',{kind:'info'}));}
   else if(a==='suggest'){const input=host.querySelector(`.ld-detail [name="${c.dataset.field}"]`);if(input){input.value=id;st.draft[c.dataset.field]=id;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}}
   else if(a==='stop'){st.confirmStop=true;paint();host.querySelector('[data-ld="stop-yes"]')?.focus();}
   else if(a==='stop-no'){st.confirmStop=false;paint();host.querySelector('[data-ld="stop"]')?.focus();}
@@ -482,17 +482,17 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   popped(){entry=false;if(st.open||st.creating)close(true);},
   get open(){return Boolean(st.open||st.creating);},
   get state(){return st;},
-  destroy(){detach();host=null;clearTimeout(toastTimer);clearTimeout(checkTimer);},
+  destroy(){detach();host=null;clearTimeout(checkTimer);},
  };
 }
 
 // «فرق قيد المراجعة» on the teams page: additional teams a supervisor asked for, decided with a note (decision 12).
 // The leadership is copied from her primary team and checked again by the server at the decision.
-export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=>{}}){
+export function teamRequestsController({backend,notify=()=>{},canWrite=()=>false,onDecided=()=>{}}){
  const api=leadershipApi(backend);
- const st={rows:null,error:'',open:null,decision:'approve',note:'',formError:'',saving:false,key:null,toast:''};
+ const st={rows:null,error:'',open:null,decision:'approve',note:'',formError:'',saving:false,key:null};
  const pageSize=25;
- let host=null,toastTimer=0,lastFocus=null,offset=0;
+ let host=null,lastFocus=null,offset=0;
  function itemView(q){
   const open=st.open===q.id,p=q.pinned||{},busy=st.saving?' disabled aria-busy="true"':'';
   return `<li class="tr-item${open?' is-open':''}"><div class="tr-row"><div class="tr-main"><b>«${E(q.name)}»</b> ${code(q.join_code)}<small>${E(q.supervisor)} · فريقها الأساسي «${E(q.base_team||'')}» · لديها ${N(q.teams||0)} فريق</small></div>
@@ -517,19 +517,18 @@ export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=
    ${st.error&&!rows?`<p class="form-error" role="alert">${E(st.error)} <button type="button" class="button text" data-tr="reload">إعادة المحاولة</button></p>`
     :!rows?'<p class="padded" role="status">جارٍ تحميل الطلبات…</p>'
     :!rows.length?'<p class="padded muted">لا فرق إضافية بانتظار القرار.</p>'
-    :`<ol class="tr-list" start="${offset+1}">${rows.slice(offset,offset+pageSize).map(itemView).join('')}</ol>${pager}`}
-   <p class="ld-toast${st.toast?' is-shown':''}" role="status" aria-live="polite">${st.toast?icon('check-circle')+'<span>'+E(st.toast)+'</span>':''}</p></section>`;
+    :`<ol class="tr-list" start="${offset+1}">${rows.slice(offset,offset+pageSize).map(itemView).join('')}</ol>${pager}`}</section>`;
  }
- async function load(){try{st.rows=list(await api.teamRequests('pending'));st.error='';}catch(e){st.error=e.message||'تعذّر تحميل الطلبات.';}paint();}
+ async function load(){try{st.rows=list(await api.teamRequests('pending'));st.error='';}catch(e){st.error=arabicError(e,'تعذّر تحميل الطلبات.');}paint();}
  async function submit(){
   const q=st.rows?.find(r=>r.id===st.open);if(!q||st.saving||!canWrite())return;
   const approve=st.decision!=='reject',note=st.note.trim();
   if(!approve&&note.length<1){st.formError='اكتب ملاحظة الرفض.';paint();return;}
   st.saving=true;st.formError='';paint();
   try{await api.decideTeam(q.id,st.key,approve,note);st.saving=false;st.open=null;st.note='';await load();
-   st.toast=approve?`قُبل فريق «${q.name}» وكوده ${q.join_code} يعمل الآن.`:`رُفض طلب فريق «${q.name}» ووصلت الملاحظة.`;paint();
-   clearTimeout(toastTimer);toastTimer=setTimeout(()=>{st.toast='';host?.querySelector('.tr-panel .ld-toast')?.classList.remove('is-shown');},3200);onDecided();}
-  catch(e){st.saving=false;st.formError=e.message||'تعذّر الحفظ.';paint();}
+   notify(approve?`قُبل فريق «${q.name}» وكوده ${q.join_code} يعمل الآن.`:`رُفض طلب فريق «${q.name}» ووصلت الملاحظة.`);
+   onDecided();}
+  catch(e){st.saving=false;st.formError=arabicError(e,'تعذّر الحفظ.');paint();}
  }
  function click(e){const c=e.target.closest('[data-tr]');if(!c||!host?.contains(c))return;
   if(c.dataset.tr==='reload')void load();
@@ -553,6 +552,6 @@ export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=
    else if(focus)host.querySelector('#team-requests')?.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});
   },
   reload:load,
-  destroy(){if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=null;clearTimeout(toastTimer);},
+  destroy(){if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=null;},
  };
 }

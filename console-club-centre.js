@@ -11,6 +11,7 @@ import { clubApi, missingFunction } from "./console-club-api.js";
 import { createMonthlyActivity } from "./console-monthly-activity.js";
 import { pageTarget, pagerFocus, restorePagerFocus, pagerSpots, settlePagers, revealPaged } from "./console-pager.js";
 import * as V from "./console-club-views.js";
+import { arabicError, rawText } from "./console-errors.js";
 
 const DAY = 864e5, SECTION_KEY = "naturecare-club-section";
 const uuid = () => crypto.randomUUID();
@@ -23,7 +24,7 @@ const emptyWheelPrize = (role = "regular") => ({ kind: "points", label: "", valu
 
 function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY); return SECTION_IDS.includes(s) ? s : "overview"; } catch { return "overview"; } }
 
-export function createClubCentre({ backend, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {} }) {
+export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {} }) {
   const api = clubApi(backend);
   const studio = designStudio({ backend, api, data, verifyOwner });
   const st = {
@@ -51,19 +52,13 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     <div class="club-body" data-club-body tabindex="-1"></div>`;
   const overlay = document.createElement("div");
   overlay.className = "club-overlays";
-  overlay.innerHTML = `<dialog class="club-drawer" data-club-drawer aria-labelledby="club-drawer-title"></dialog><dialog class="club-confirm" data-club-confirm aria-labelledby="club-confirm-title"></dialog><div class="club-toast" data-club-toast role="status" aria-live="polite" popover="manual"></div>`;
+  overlay.innerHTML = `<dialog class="club-drawer" data-club-drawer aria-labelledby="club-drawer-title"></dialog><dialog class="club-confirm" data-club-confirm aria-labelledby="club-confirm-title"></dialog>`;
   const $ = (sel) => root.querySelector(sel);
   const body = $("[data-club-body]"), navTrack = $("[data-club-nav]");
-  const drawer = overlay.querySelector("[data-club-drawer]"), confirmBox = overlay.querySelector("[data-club-confirm]"), toastBox = overlay.querySelector("[data-club-toast]");
+  const drawer = overlay.querySelector("[data-club-drawer]"), confirmBox = overlay.querySelector("[data-club-confirm]");
 
   // ---------- Feedback ----------
-  function toast(message, tone = "success") {
-    toastBox.innerHTML = `<span class="club-toast-mark ${tone}" aria-hidden="true">${tone === "success" ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></svg>' : icon("warning-circle")}</span><span>${E(message)}</span>`;
-    // A manual popover sits in the top layer, so the toast stays readable above an open side panel or confirmation.
-    if (toastBox.showPopover) try { toastBox.hidePopover(); toastBox.showPopover(); } catch { /* not connected yet */ }
-    toastBox.classList.remove("visible"); void toastBox.offsetWidth; toastBox.classList.add("visible");
-    clearTimeout(timers.toast); timers.toast = setTimeout(() => toastBox.classList.remove("visible"), 4500);
-  }
+  const toast = (message, kind = "success") => notify(message, { kind });
   function settle(id) { st.settled = id; clearTimeout(settleTimer); settleTimer = setTimeout(() => { st.settled = null; root.querySelectorAll(".is-settled").forEach((el) => el.classList.remove("is-settled")); }, 1800); }
   function busy(on, button) {
     saving = on; setBusy(on);
@@ -160,7 +155,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   drawer.addEventListener("click", (e) => { if (e.target === drawer) void closeDrawer(); });
 
   // A confirmation that names the object and the effect; resolves with the typed reason (and date) or null.
-  function ask({ title, text, confirm, cancel = "تراجع", tone = "danger", reason = null, date = null }) {
+  function ask({ title, text, confirm, cancel = "رجوع", tone = "danger", reason = null, date = null }) {
     return new Promise((resolve) => {
       const opener = document.activeElement;
       confirmBox.innerHTML = `<form method="dialog" class="club-confirm-body" novalidate><span class="round-icon ${tone === "danger" ? "red" : tone}" aria-hidden="true">${icon(tone === "danger" ? "warning-circle" : tone === "amber" ? "note-pencil" : "calendar-blank")}</span><h2 id="club-confirm-title">${E(title)}</h2><p>${E(text)}</p>
@@ -218,7 +213,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     paintSection("reward-wheels");
     try { st.wheels = { status: "ready", rows: await api.rewardWheels(), error: "" }; }
     catch (error) {
-      st.wheels = { status: "error", rows: [], error: missingFunction(error) ? "خدمة حملات الجوائز غير متاحة حالياً." : error.message || "تعذّر تحميل حملات الجوائز." };
+      st.wheels = { status: "error", rows: [], error: missingFunction(error) ? "خدمة حملات الجوائز غير متاحة حالياً." : arabicError(error, "تعذّر تحميل حملات الجوائز.") };
     }
     paintSection("reward-wheels");
   }
@@ -237,10 +232,10 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     } catch (error) {
       if (first) {
         st.core = "error";
-        st.coreError = error?.code === "57014" || /statement timeout/i.test(error?.message)
+        st.coreError = error?.code === "57014" || /statement timeout/i.test(rawText(error))
           ? "استغرق تحميل ملخّص Plus وقتاً طويلاً." : error?.message || "تعذّر تحميل بيانات NatureCare Plus.";
       }
-      else st.refreshError = error.message || "تعذّر التحديث.";
+      else st.refreshError = arabicError(error, "تعذّر التحديث.");
     } finally {
       st.refreshing = false; paintChrome();
       // An unrelated response must not detach a focused input or close the editor.
@@ -278,7 +273,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
         const q = v.query.trim().toLocaleLowerCase("ar");
         const rows = (st.programme.vouchers ?? []).map((x) => ({ ...x, source: "goal", locked: true })).filter((x) => (!v.status || x.status === v.status) && (!v.source || v.source === "goal") && (!q || `${x.code} ${x.marketer}`.toLocaleLowerCase("ar").includes(q)));
         Object.assign(v, { rows, total: rows.length, metrics: st.programme.voucher_metrics ?? {}, state: "ready", fallback: true });
-      } else Object.assign(v, { state: "error", error: error.message || "تعذّر تحميل القسائم." });
+      } else Object.assign(v, { state: "error", error: arabicError(error, "تعذّر تحميل القسائم.") });
     }
     paintSection("vouchers");
   }
@@ -291,7 +286,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       Object.assign(v, { total: result.total, rows: append ? [...v.rows, ...result.rows] : result.rows, state: "ready" });
     } catch (error) {
       if (request !== memberRequest) return;
-      Object.assign(v, { state: "error", error: missingFunction(error) ? "قائمة المسوّقات تحتاج تحديث الخادم." : error.message || "تعذّر تحميل المسوّقات." });
+      Object.assign(v, { state: "error", error: missingFunction(error) ? "قائمة المسوّقات تحتاج تحديث الخادم." : arabicError(error, "تعذّر تحميل المسوّقات.") });
     }
     paintSection("members");
   }
@@ -439,7 +434,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
   const reward = (id) => st.rewards.find((r) => r.id === id);
   async function saveReward(row, message, revert) {
     try { await api.upsert("marketer_rewards", row); Object.assign(reward(row.id) ?? {}, row); settle(row.id); toast(message); }
-    catch (error) { revert?.(); toast(error.message || "تعذّر حفظ العرض.", "error"); }
+    catch (error) { revert?.(); toast(arabicError(error, "تعذّر حفظ العرض."), "error"); }
     paintSection("store"); if (st.section === "overview") paint();
   }
   async function reorder(ids) {
@@ -447,7 +442,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     ids.forEach((id, i) => { const r = reward(id); if (r) r.sort_order = i + 1; });
     st.rewards.sort(byOrder); paint();
     try { for (const x of await api.reorderRewards(ids)) { const r = reward(x.id); if (r) r.sort_order = x.sort_order; } st.rewards.sort(byOrder); paintSection("store"); toast("حُفظ ترتيب المتجر."); }
-    catch (error) { for (const [id, order] of before) { const r = reward(id); if (r) r.sort_order = order; } st.rewards.sort(byOrder); paint(); toast(missingFunction(error) ? "ترتيب العروض يحتاج تحديث الخادم." : error.message || "تعذّر حفظ الترتيب.", "error"); }
+    catch (error) { for (const [id, order] of before) { const r = reward(id); if (r) r.sort_order = order; } st.rewards.sort(byOrder); paint(); toast(missingFunction(error) ? "ترتيب العروض يحتاج تحديث الخادم." : arabicError(error, "تعذّر حفظ الترتيب."), "error"); }
   }
   async function archive(r, archived, button) {
     busy(true, button);
@@ -457,7 +452,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       if (!archived) r.archived_at = null;
       busy(false, button); settle(r.id); paint();
       toast(archived ? `أُرشف «${r.name}» واختفى من متجر المسوّقات.` : `استُعيد «${r.name}» كمسودة.`);
-    } catch (error) { busy(false, button); toast(error.message || "تعذّر تنفيذ العملية على العرض.", "error"); }
+    } catch (error) { busy(false, button); toast(arabicError(error, "تعذّر تنفيذ العملية على العرض."), "error"); }
   }
   const visibleOrder = () => st.rewards.filter((r) => !r.archived_at).map((r) => r.id);
 
@@ -525,7 +520,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       case "go-goal-vouchers": Object.assign(st.vouchersView, { source: "goal", status: "", query: "", state: "idle" }); return show("vouchers", { focus: true });
       case "copy-code": {
         try { await navigator.clipboard.writeText(id); toast(`نُسخ الرمز ${id}.`); }
-        catch { const r = document.createRange(); r.selectNodeContents(button.querySelector(".club-code") ?? button); getSelection().removeAllRanges(); getSelection().addRange(r); toast(`حُدّد الرمز ${id}؛ انسخيه بـ Ctrl+C.`, "error"); }
+        catch { const r = document.createRange(); r.selectNodeContents(button.querySelector(".club-code") ?? button); getSelection().removeAllRanges(); getSelection().addRange(r); toast(`حُدّد الرمز ${id}؛ انسخيه بـ Ctrl+C.`, "info"); }
         button.classList.remove("is-copied"); void button.offsetWidth; button.classList.add("is-copied");
         return;
       }
@@ -553,7 +548,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
           busy(false, button); delete button.dataset.operation;
           await reload({ quiet: true }); if (copy?.id) settle(copy.id); paintSection("store");
           toast(`نُسخ «${r.name}» كمسودة بعده مباشرة.`);
-        } catch (error) { busy(false, button); toast(error.message || "تعذّر نسخ العرض.", "error"); }
+        } catch (error) { busy(false, button); toast(arabicError(error, "تعذّر نسخ العرض."), "error"); }
         return;
       }
       case "move-offer": { const ids = visibleOrder(), i = ids.indexOf(id), j = i + Number(button.dataset.dir); if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; return reorder(ids); }
@@ -628,7 +623,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       Object.assign(v, row ?? (kind === "cancel" ? { status: "cancelled", cancel_reason: answer.reason } : { expires_at: answer.date, status: "active" }));
       settle(id); toast(kind === "cancel" ? `أُلغيت القسيمة ${v.code}.` : `مُدّدت القسيمة ${v.code} حتى ${V.fullDate(answer.date)}.`);
       busy(false, button); st.goalVouchers = null; if (st.section === "vouchers") void loadVouchers(); else st.vouchersView.state = "idle"; void loadOverviewVouchers();
-    } catch (error) { busy(false, button); toast(error.message || "تعذّر تنفيذ العملية على القسيمة.", "error"); }
+    } catch (error) { busy(false, button); toast(arabicError(error, "تعذّر تنفيذ العملية على القسيمة."), "error"); }
   }
 
   async function openMember(id, button) {
@@ -808,7 +803,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       await api.setRewardWheelState(id, state);
       toast(activate ? "فُعّلت الحملة." : "أُغلقت الحملة.");
       await loadRewardWheels();
-    } catch (error) { toast(error.message || "تعذّر تغيير حالة الحملة.", "error"); }
+    } catch (error) { toast(arabicError(error, "تعذّر تغيير حالة الحملة."), "error"); }
     finally { busy(false, button); }
   }
   async function saveRewardWheel(form, submit) {
@@ -992,8 +987,8 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
       await reload({ quiet: true });
     } catch (error) {
       busy(false, submit);
-      if (form.isConnected) formError(form, error.message || "تعذّر حفظ العملية.");
-      else toast(error.message || "تعذّر حفظ العملية.", "error");
+      if (form.isConnected) formError(form, arabicError(error, "تعذّر حفظ العملية."));
+      else toast(arabicError(error, "تعذّر حفظ العملية."), "error");
     }
   };
   root.addEventListener("submit", onSubmit); overlay.addEventListener("submit", onSubmit);
@@ -1024,7 +1019,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
         toast(`صدرت ${V.arCount(result.count, "voucher")}.`);
         st.vouchersView.state = "idle"; st.goalVouchers = null; if (st.section === "vouchers") void loadVouchers(); void loadOverviewVouchers();
         if (st.member) void loadMember();
-      } catch (error) { busy(false, submit); formError(form, missingFunction(error) ? "إصدار القسائم يحتاج تحديث الخادم. لم تصدر أي قسيمة." : error.message || "تعذّر إصدار القسائم. لم تصدر أي قسيمة؛ يمكنك إعادة المحاولة بأمان."); }
+      } catch (error) { busy(false, submit); formError(form, missingFunction(error) ? "إصدار القسائم يحتاج تحديث الخادم. لم تصدر أي قسيمة." : arabicError(error, "تعذّر إصدار القسائم. لم تصدر أي قسيمة؛ يمكنك إعادة المحاولة بأمان.")); }
       return;
     }
     if (flow === "adjust") {
@@ -1055,7 +1050,7 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
         m.adjust = { ...a, operation: uuid() };
         toast(a.points > 0 ? `أُضيفت ${V.arCount(a.points, "point")} إلى رصيد ${m.row.name}.` : `خُصمت ${V.arCount(-a.points, "point")} من رصيد ${m.row.name}.`);
         settle(m.row.id); paintSection("members");
-      } catch (error) { busy(false, submit); formError(form, missingFunction(error) ? "تعديل النقاط يحتاج تحديث الخادم. لم يتغير الرصيد." : error.message || "تعذّر تعديل النقاط. لم يتغير الرصيد؛ يمكنك إعادة المحاولة بأمان."); }
+      } catch (error) { busy(false, submit); formError(form, missingFunction(error) ? "تعديل النقاط يحتاج تحديث الخادم. لم يتغير الرصيد." : arabicError(error, "تعذّر تعديل النقاط. لم يتغير الرصيد؛ يمكنك إعادة المحاولة بأمان.")); }
     }
   }
   // The balance counts to its new value once, after the server confirms.
@@ -1094,6 +1089,8 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     reload: () => st.section === "design-studio" ? studio.refresh({ background: true }) : reload(),
     get section() { return st.section; },
     get busy() { return saving; },
+    // The person went to another section: whatever was open here closes, already asked about.
+    leave() { if (st.wizard) { closeWizard(); setDirty(false); paint(); } if (confirmBox.open) confirmBox.querySelector("[data-answer=no]")?.click(); void closeDrawer(true); },
     destroy() { st.wizard?.destroy(); if (drawer.open) drawer.close(); if (confirmBox.open) confirmBox.close(); overlay.remove(); root.remove(); },
   };
 }
