@@ -413,7 +413,8 @@ const LOCAL_STAMP=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{weekday:'long',day:
 const stamp=v=>{const t=Date.parse(v);return Number.isFinite(t)?`${STAMP_DAY.format(new Date(t))}، ${STAMP_TIME.format(new Date(t))}`:'';};
 const localStamp=t=>Number.isFinite(t)?LOCAL_STAMP.format(new Date(t)):'';
 // Arabic counting with Latin digits: [one, two, 3–10, 11–99, hundreds].
-const count=(n,[one,two,few,many,unit])=>{const r=n%100;return n===1?one:n===2?two:r>=3&&r<=10?`${N(n)} ${few}`:r>=11?`${N(n)} ${many}`:`${N(n)} ${unit}`;};
+export const counted=(n,[one,two,few,many,unit])=>{const r=n%100;return n===1?one:n===2?two:r>=3&&r<=10?`${N(n)} ${few}`:r>=11?`${N(n)} ${many}`:`${N(n)} ${unit}`;};
+const count=counted;
 const DAYS=['يوم','يومين','أيام','يوماً','يوم'],HOURS=['ساعة','ساعتين','ساعات','ساعة','ساعة'];
 const ORDERS=['طلب واحد','طلبان','طلبات','طلباً','طلب'],PIECES=['قطعة واحدة','قطعتان','قطع','قطعة','قطعة'];
 // The same count as an object or after a preposition («تجلب قطعتين»، «حتى قطعتين»), and after «كل» («كل قطعة»، «كل قطعتين»).

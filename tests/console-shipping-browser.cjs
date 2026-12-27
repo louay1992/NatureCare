@@ -52,7 +52,7 @@ window.supabase={createClient:()=>({
   }
   if(name==='admin_shipping_settlements')data={rows:[{id:'s-1',settlement_no:7,company_name:'زاجل',received_on:'2026-11-28',orders:3,gross_amount:450000,fees_total:10000,expected_net:440000,received_amount:430000,difference:-10000,created_by:'admin@example.test'}]};
   if(name==='admin_shipping_fees')data=fees;
-  if(['admin_save_shipping_company','receive_captain_payment','shipping_deliver','admin_save_shipping_fees','captain_confirm_payment'].includes(name)){window.shipCalls.push({name,args});data=name==='admin_save_shipping_fees'?fees:'x';}
+  if(['admin_save_shipping_company','receive_captain_payment','shipping_deliver','admin_save_shipping_fees','captain_confirm_payment','admin_pay_officer_fees'].includes(name)){window.shipCalls.push({name,args});data=name==='admin_save_shipping_fees'?fees:args.p_orders?args.p_orders.length:'x';}
   return {data,error:null};
  },channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
 })};`;
@@ -157,6 +157,11 @@ window.supabase={createClient:()=>({
   assert.ok(await page.getByText('تعويض المرتجعات على الشركة').isVisible());
   await page.getByText('كشوف التسوية السابقة').waitFor();
   assert.equal(await page.getByRole('button',{name:'تسجيل تحويل من شركة'}).count(),0,'the administration records no company settlement');
+  assert.equal(await page.locator('[data-action=ship-pay-fees]').innerText(),'تسليم 6,000 ل.س','the payout button says what it does and how much');
+  await page.locator('[data-action=ship-pay-fees]').click();
+  assert.match(await page.locator('#confirm').innerText(),/تسليم أجرة الشحن للكابتن سامي؟[\s\S]*6,000 ل\.س عن طلبين/,'a payout is asked first, with the captain, the amount and the orders');
+  await page.locator('#confirm [data-action=confirm-yes]').click();await page.locator('#confirm[open]').waitFor({state:'detached'});
+  assert.deepEqual((await calls()).filter(c=>c.name==='admin_pay_officer_fees').map(c=>c.args.p_orders),[['o-3','o-4']],'the payout is recorded once, after the answer');
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-settlements.png',fullPage:true});
   await page.locator('tr',{hasText:'سامي'}).first().getByRole('button',{name:'كشف الحساب والاستلام'}).click();
   assert.match(await sheet.locator('.transfer-facts').innerText(),/رصيد الشحن\s*280,000 ل\.س/);

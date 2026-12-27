@@ -12,6 +12,7 @@ import {escapeHTML as E, number as N, date} from './console-model.js';
 import {badge, button, empty, icon, panelHead} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {arabicError, missingFunction} from './console-errors.js';
+import {counted} from './console-catalogue.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
 const STAGES = {
@@ -25,6 +26,8 @@ const BEARERS = {naturecare:'الشركة (NatureCare)', captain:'الكابتن
 const pill = (map, key) => badge(...(map[key] || ['—', 'gray']));
 const option = (value, label, selected) => `<option value="${E(value)}"${String(value) === String(selected) ? ' selected' : ''}>${E(label)}</option>`;
 const money = v => `${N(v)} ل.س`;
+// After «عن»: [one, two, 3–10, 11–99, hundreds].
+const ORDERS_OF = ['طلب واحد','طلبين','طلبات','طلباً','طلب'], RETURNS_OF = ['مرتجع واحد','مرتجعين','مرتجعات','مرتجعاً','مرتجع'];
 const field = (label, input, hint = '') => `<label class="field"><span>${E(label)}</span>${input}${hint ? `<small>${E(hint)}</small>` : ''}</label>`;
 
 export const blankShipping = () => ({tab:'orders', overview:null, fees:null, loading:false, error:'',
@@ -102,8 +105,9 @@ function ordersTab(s) {
     </div>${rows}</section>`;
 }
 
-const payable = (title, caption, rows, action, doneLabel, emptyText) => `<section class="panel">${panelHead(title, caption)}
-  ${!rows.length ? `<p class="padded">${emptyText}</p>` : table(['الكابتن', 'الطلبات', 'المبلغ', ''], rows.map(x => [E(x.name), N(x.orders), money(x.total), button(doneLabel, action, x.captain_id, 'text', 'check')]))}</section>`;
+// The button says what it does and how much: a payout is money handed over, not a status to tick.
+const payable = (title, caption, rows, action, verb, emptyText) => `<section class="panel">${panelHead(title, caption)}
+  ${!rows.length ? `<p class="padded">${emptyText}</p>` : table(['الكابتن', 'الطلبات', 'المبلغ', ''], rows.map(x => [E(x.name), N(x.orders), money(x.total), button(`${verb} ${money(x.total)}`, action, x.captain_id, 'text', 'wallet')]))}</section>`;
 
 function settlementsTab(s) {
   const ov = s.overview, h = s.settlements.rows, officers = ov?.officers || [];
@@ -112,8 +116,8 @@ function settlementsTab(s) {
     ${!ov ? skeleton(3) : !officers.length ? empty('لا كباتن مسؤولون عن مناطق شحن', 'اربط منطقة شحن بكابتن وشركة من «المناطق».', '', '', 'truck')
       : table(['الكابتن', 'رصيد الشحن', 'سُلّم للزبون', 'عند الشركة', 'آخر تسليم', ''], officers.map(x => [`<strong>${E(x.name)}</strong>`, `<strong>${money(x.shipping_balance)}</strong>`,
           N(x.delivered), N(x.in_flight), x.last_delivered ? date(x.last_delivered) : '—', Number(x.shipping_balance) > 0 ? button('كشف الحساب والاستلام', 'finance-captain', x.captain_id, 'text', 'wallet') : '']))}</section>
-  ${payable('أجرة شحن الطلبات المدفوعة مسبقاً', 'أجرة الشحن وأجر المسؤول على الزبون. في الطلب النقدي يأخذهما الكابتن مما تدفعه الشركة، فلا تدفع الإدارة شيئاً. وفي الطلب المدفوع مسبقاً بشام كاش وصلت أجرة الشحن كلها إلى الإدارة مع ثمن الطلب، فتسلّمها للمسؤول بعد التسليم.', fees, 'ship-pay-fees', 'تم التسليم', 'لا أجرة شحن لتسليمها.')}
-  ${payable('تعويض المرتجعات على الشركة', 'دفع الكابتن ثمن المرتجع من جيبه والخسارة على NatureCare، فتعوّضه.', back, 'ship-pay-back', 'تم التعويض', 'لا تعويضات مستحقة.')}
+  ${payable('أجرة شحن الطلبات المدفوعة مسبقاً', 'أجرة الشحن وأجر المسؤول على الزبون. في الطلب النقدي يأخذهما الكابتن مما تدفعه الشركة، فلا تدفع الإدارة شيئاً. وفي الطلب المدفوع مسبقاً بشام كاش وصلت أجرة الشحن كلها إلى الإدارة مع ثمن الطلب، فتسلّمها للمسؤول بعد التسليم.', fees, 'ship-pay-fees', 'تسليم', 'لا أجرة شحن لتسليمها.')}
+  ${payable('تعويض المرتجعات على الشركة', 'دفع الكابتن ثمن المرتجع من جيبه والخسارة على NatureCare، فتعوّضه.', back, 'ship-pay-back', 'تعويض', 'لا تعويضات مستحقة.')}
   <section class="panel">${panelHead('خسائر المرتجعات على الكباتن', 'يدفعها الكابتن من جيبه عند استلام المرتجع، فلا تُقيَّد على عهدته ولا يُطالَب بها. للعلم فقط.')}
     ${!losses.length ? '<p class="padded">لا خسائر على الكباتن.</p>' : table(['الكابتن', 'الطلبات', 'المبلغ الذي تحمّله'], losses.map(x => [E(x.name), N(x.orders), money(x.total)]))}</section>
   ${ov && Number(ov.legacy_settlements) ? `<section class="panel">${panelHead('كشوف التسوية السابقة', 'تحويلات سجّلتها الإدارة من الشركات قبل 5 كانون الأول 2026. للعلم فقط؛ لم تعد الإدارة تسجّل تسويات الشركات.')}
@@ -369,12 +373,20 @@ export function shippingController(ctx) {
       case 'ship-op': { const [op, id] = value.split('|'); return opClick(op, id); }
       case 'ship-pay-fees': case 'ship-pay-back': {
         const group = (action === 'ship-pay-fees' ? st.overview.officer_fees : st.overview.reimbursements).find(x => x.captain_id === value); if (!group) return;
-        if (ctx.isBusy()) return; ctx.setBusy(true);
-        try {
-          if (!await ctx.verifyAccess()) return;
-          const n = await call(action === 'ship-pay-fees' ? 'admin_pay_officer_fees' : 'admin_pay_return_reimbursements', {p_orders: group.order_ids});
-          ctx.notify(action === 'ship-pay-fees' ? `سُجّل تسليم أجرة شحن ${N(n)} طلب.` : `سُجّل تعويض ${N(n)} مرتجع.`);
-        } catch (e) { ctx.notify(arabicError(e, 'تعذّر تسجيل العملية. حدّث القسم وتحقق منها.', {write: true}), {kind: 'error'}); } finally { ctx.setBusy(false); }
+        if (ctx.isBusy()) return;
+        const fees = action === 'ship-pay-fees', sum = money(group.total), label = `${fees ? 'تسليم' : 'تعويض'} ${sum}`;
+        // The server has no way back from a payout recorded by mistake, so the question names everything it is for.
+        const done = await ctx.ask({title: `${fees ? 'تسليم أجرة الشحن للكابتن' : 'تعويض الكابتن'} ${group.name}؟`,
+          description: `${sum} عن ${counted(Number(group.orders), fees ? ORDERS_OF : RETURNS_OF)}. يُسجَّل الدفع فور التأكيد، ولا يمكن التراجع عنه من اللوحة.`, label, icon: 'wallet',
+          failure: 'تعذّر تسجيل العملية. حدّث القسم وتحقق منها.', run: async () => {
+            ctx.setBusy(true);
+            try { return await ctx.verifyAccess() ? await call(fees ? 'admin_pay_officer_fees' : 'admin_pay_return_reimbursements', {p_orders: group.order_ids}) : null; }
+            finally { ctx.setBusy(false); }
+          }});
+        if (!done || done.result === null) return;
+        // The server counts what it recorded now: orders already paid from another window are not paid twice.
+        const n = Number(done.result), all = n >= group.order_ids.length;
+        ctx.notify(all ? `سُجّل ${label} للكابتن ${group.name}.` : n ? `سُجّل ${N(n)} من ${N(group.order_ids.length)}، وما بقي مسجّل من قبل.` : 'هذه الدفعة مسجّلة من قبل، ولم يُسجّل شيء جديد.', all ? {} : {kind: 'info'});
         return load();
       }
     }
