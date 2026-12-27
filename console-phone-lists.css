@@ -192,6 +192,23 @@
  html[data-nc-style] #main .incs-card .incs-cycle{flex-direction:row;align-items:center;gap:6px;padding:0;margin:0}
  .incs-card .incs-cycle.none .icon{display:none}
 
+ /* Investment: the state of the section and its refresh slide on one row, then the destinations. */
+ .inv-gates{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+ .inv-gates::-webkit-scrollbar{display:none}
+ .inv-gates>.inv-gate{flex:none}
+ .inv-gates-end{display:contents}
+ .inv-gates-end>.icon-button{position:sticky;inset-inline-end:0;flex:none;margin-inline-start:auto;background:var(--nc-bg)}
+ .inv-panel.is-phone>.pl-note{margin:0 14px 10px}
+ .is-phone .pl-tools:has(.inv-seg) .page-search{flex-basis:96px;min-width:0}
+ html[data-nc-style] #main .pl-tools .inv-seg button{padding-inline:10px}
+ .inv-list .pl-cards,.inv-preview .pl-cards{padding-block-end:10px}
+ .pl-card .inv-flag{margin-top:0}
+ .pl-card .inv-code{font-size:inherit}
+ .pl-tools .inv-seg{flex:none}
+ .popover-panel :is(.inv-seg,.inv-select){grid-column:1/-1}
+ .popover-panel .inv-seg{justify-self:start}
+ .inv-panel.is-phone>.inv-panel-head{padding-block:14px 0}
+ .popover-panel .inv-select select{width:100%;min-height:48px;font-size:16px}
  /* Telecom: the account on one row, its balance as a line that unfolds, the figures and the tabs as rows that slide. */
  html[data-nc-style] #main .tc-head.is-phone{flex-wrap:nowrap;gap:8px;padding:0 0 8px}
  html[data-nc-style] #main .tc-head.is-phone label{flex:1;font-size:0;gap:0}
@@ -334,4 +351,5 @@
  .cat-bulk-actions .filter-control{grid-column:1/-1}
  html[data-nc-style] #main .cat-bulk-actions .filter-control select{width:100%;min-height:48px;font-size:16px}
 }
+@media(max-width:760px) and (prefers-reduced-motion:no-preference){.inv-list .pl-card.is-changed{animation:inv-wash 1.6s ease-out both}}
 @media(max-width:760px) and (prefers-reduced-motion:reduce){.page-about>summary>.icon,.pl-card-more .icon,details.finance-book>summary>.icon,.cat-line-open,.cat-line-more .icon,.tc-funds>summary>.icon{transition:none}}
