@@ -844,22 +844,26 @@ function applyDirectoryView(route,filters){
   Object.assign(state[route],filters,{offset:0,page:null});void loadInventory();
  }
 }
-function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);navigate('orders');}
+// The filters change only once the way is clear: a no to the leave question leaves the list as it was.
+function openOrders(filter){return navigate('orders',{},{ready(){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}});}
 // The other numbers of the home page do the same: a clean search, and that number's own filter alone.
-function openCatalogue({tab='products',...filter}={}){Object.assign(state.catalogue,{tab,selected:[],filters:{...blankCatalogue().filters,...filter}});navigate('catalogue');}
-function openTeams({tab='live',...filter}={}){const blank=blankTeams();Object.assign(state.teams,{tab,offset:0,memberships:blank.memberships,filters:{...blank.filters,...filter}});navigate('teams');}
+function openCatalogue({tab='products',...filter}={}){return navigate('catalogue',{},{ready(){Object.assign(state.catalogue,{tab,selected:[],filters:{...blankCatalogue().filters,...filter}});}});}
+function openTeams({tab='live',...filter}={}){return navigate('teams',{},{ready(){const blank=blankTeams();Object.assign(state.teams,{tab,offset:0,memberships:blank.memberships,filters:{...blank.filters,...filter}});}});}
 // Whoever leaves a section with unsaved work is asked first, once for one step (Back and its hash change both arrive here).
-let leaving=false;
-function navigate(route,filters={},opts={}){
- if(route===state.route||!leaveGuard.dirty())return goTo(route,filters,opts);
- if(leaving)return;leaving=true;
- void leaveGuard.ask().then(yes=>{
+// → whether the section was entered: await it before opening anything in it. `ready` runs just before, after a yes.
+let leaving=false,entering=null;
+function navigate(route,filters={},{ready,...opts}={}){
+ const enter=more=>{ready?.();goTo(route,filters,{...opts,...more});return state.route===route;};
+ if(route===state.route||!leaveGuard.dirty())return enter();
+ if(leaving)return false;leaving=true;
+ return leaveGuard.ask().then(yes=>{
   leaving=false;
-  if(!yes)return stay();
+  if(!yes){stay();return false;}
   // The record window belongs to the section that is left.
   if(sheet.open)sheet.close();
-  goTo(route,filters,{...opts,fromHistory:!!opts.fromHistory&&routeFromHash()===route});
+  const entered=enter({fromHistory:!!opts.fromHistory&&routeFromHash()===route});
   if(history.state===null)nav.stamp(state.route);
+  return entered;
  });
 }
 // The address may already be the new one. A fresh link is stepped out of; a step back or forward is taken again.
@@ -891,7 +895,7 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
   if(sheet.open)sheet.close();
   nav.leave(prev);state.route=route;state.query='';state.filters=filters;state.loaded=false;state.data=blankData();
   document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);
-  nav.commit(route,opts);void refreshScoped();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
+  nav.commit(route,opts);entering=refreshScoped();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
   return;
  }
  if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
@@ -2327,7 +2331,9 @@ function startOrder(){
 function orderFresh(){
   orderSync();const left=orderDraft,put=draft=>{orderDraft=draft;dirty=draft===left;clearFieldErrors(orderForm());orderPaint();orderForm().querySelector('[name=mode]:checked')?.focus({preventScroll:true});};
   newOrders.forget();put(newOrderDraft());
-  notify('أُفرغ النموذج.',{kind:'info',action:{label:'تراجع',run(){
+  notify('أُفرغ النموذج.',{kind:'info',action:{label:'تراجع',async run(){
+    // The form was closed since: the draft opens it again, unless another one was begun meanwhile.
+    if(!sheet.open||!orderForm()){if(!newOrders.of(state.user?.id))newOrders.keep(state.user?.id,left);if(await clearWay())startOrder();return;}
     if(!orderForm()||dirty){notify('كُتب في النموذج بعد إفراغه، فلا تعود المسودة السابقة.',{kind:'info'});return;}
     put(left);orderKeep();
   }}});
@@ -2904,9 +2910,11 @@ async function clearWay(){
  return leaveGuard.ask('sheet');
 }
 /** Goes to the command's section and presses what its own button does there. */
-function startCommand(id){
- const c=commandResults('',mayStart).find(c=>c.id===id);if(!c)return;
- if(c.route&&state.route!==c.route){navigate(c.route);if(state.route!==c.route)return;}
+async function startCommand(id){
+ const c=commandResults('',mayStart).find(c=>c.id===id),session=generation;if(!c)return;
+ if(c.route&&state.route!==c.route&&!await navigate(c.route))return;
+ // An account with some sections reads each one as it enters it: its form is drawn from what was read.
+ if(c.route&&state.scoped&&!state.loaded){await entering;if(session!==generation||state.route!==c.route||!state.loaded||sheet.open)return;}
  const b=document.createElement('button');b.type='button';b.hidden=true;b.dataset.action=c.action;b.dataset.value=c.value;
  $('page').append(b);b.click();b.remove();
 }
@@ -2922,12 +2930,8 @@ function renderSearch(){
 async function openDirectoryProfile(role,id,query=''){
  if(!canRead('staff')||!USER_KINDS.some(([key])=>key===role&&key!=='training')||!id||busy||dirty)return;
  clearTimeout(usersTimer);
- const u=state.users;
- Object.assign(u,{role,query,offset:0,withoutTeam:false,details:null,result:null});
  if(sheet.open)sheet.close();
- navigate('staff');
- if(state.route!=='staff')return;
- await showUser(id,'',role);
+ if(await navigate('staff',{},{ready(){Object.assign(state.users,{role,query,offset:0,withoutTeam:false,details:null,result:null});}}))await showUser(id,'',role);
 }
 function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="رقم طلب أو موبايل، اسم، قسم، إجراء…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
 function appearance(){
@@ -3792,14 +3796,13 @@ document.addEventListener('click',async e=>{
   if(quick){command.close();if(await clearWay())openOrders(quick.filters);}
   return;
  }
- if(a==='search-result'){const hits=searchServer;command.close();if(!await clearWay())return;clickInSheet=false;const [type,id]=v.split(':');if(type==='command')return startCommand(id);if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team'&&canRead('teams')){navigate('teams');await showTeam(id);}if(type==='team-row'&&canRead('teams')){
+ if(a==='search-result'){const hits=searchServer;command.close();if(!await clearWay())return;clickInSheet=false;const [type,id]=v.split(':');if(type==='command')return startCommand(id);if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team'&&canRead('teams')&&await navigate('teams'))await showTeam(id);if(type==='team-row'&&canRead('teams')){
    const row=[...(hits?.teams||[]),...(hits?.linkedTeams||[])].find(t=>t.code===id);
-   state.teams.tab='live';state.teams.filters={...blankTeams().filters,search:id};state.teams.offset=0;navigate('teams');
-   if(row?.id)await showTeam(row.id);
+   if(await navigate('teams',{},{ready(){state.teams.tab='live';state.teams.filters={...blankTeams().filters,search:id};state.teams.offset=0;}})&&row?.id)await showTeam(row.id);
   }
   if(type==='statement'&&canRead(FINANCIAL_STATEMENTS_ROUTE)){
    const person=hits?.statements?.find(p=>p.person_type+'~'+p.id===id);
-   if(person){void financialStatements.select(id,person.name);navigate(FINANCIAL_STATEMENTS_ROUTE);}
+   if(person)await navigate(FINANCIAL_STATEMENTS_ROUTE,{},{ready:()=>void financialStatements.select(id,person.name)});
   }
   if(type==='person'&&canRead('staff')){
    const [role,pid]=id.split('~');
