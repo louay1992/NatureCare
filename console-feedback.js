@@ -102,7 +102,11 @@ export function createMessages({host=document.getElementById('toast')}={}){
      floor-=floor<edge?8:10;
     }
    }
-   else if(head?.height&&head.top<tall+16&&head.bottom<innerHeight/2)top=head.bottom+8;
+   else if(head?.height&&head.top<tall+16&&head.bottom<innerHeight/2){
+    // The tabs that stick under the head stay free as well.
+    const tabs=rest(host.parentNode.querySelector('[role=tablist]'));
+    top=(tabs?.height&&tabs.top<head.bottom+tall&&tabs.bottom<innerHeight/2?Math.max(tabs.bottom,head.bottom):head.bottom)+8;
+   }
   }
   const width=Math.min(420,column.width-24),left=column.left+(column.width-width)/2;
   stack.style.width=width+'px';stack.style.left=left+'px';stack.style.setProperty('--nc-messages-top',Math.round(top)+'px');

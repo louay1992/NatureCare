@@ -1769,6 +1769,7 @@ function paintSale(id){
  box.innerHTML=saleState(p);
  const pill=sheet.querySelector('.sheet-head .status-pill');if(pill)pill.outerHTML=box.querySelector('.status-pill').outerHTML;
  if(form.dataset.saleStopped)form.dataset.saleStopped=String(p.active===false);
+ if(p.active!==false)clearFieldErrors(form.elements.published.closest('label'));
  delete form.dataset.historyLoaded;studioRefresh();
  if(focused)box.querySelector('button')?.focus({preventScroll:true});
 }
@@ -2674,6 +2675,13 @@ async function saveEditor(form,submitter){
  if(product){
    data.published=form.elements.published.checked;
    data.fx=form.elements.fx?.checked??false;
+   // The server keeps no published product whose sale is stopped: said beside the two switches, not after a refusal.
+   data.active=!(editor.id&&state.catalogue.data?.products.find(x=>x.id===editor.id)?.active===false);
+   if(data.published&&!data.active){
+     const text='البيع موقوف، ولا يُحفظ منتج موقوف وهو منشور. يلزم استئناف البيع أو إلغاء النشر، ثم الحفظ.';
+     if(!showFieldErrors(form,[[form.elements.published,text]]))tellForm($('form-error'),text);
+     return;
+   }
  }
  if(editor.kind==='captain-areas'){
   const selected=new Set(new FormData(form).getAll('area_ids'));
