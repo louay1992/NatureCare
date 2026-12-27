@@ -2922,6 +2922,17 @@ function paintInventory({top:resetTop=false}={}) {
 
 // paging: the page number a pager press asked for. The table on screen stays (dimmed) until that page arrives; a failed
 // page keeps it and offers a retry of that page (pageError, failed), as the orders do.
+// «مسح الفلاتر» of a list whose search and filters hide every row (noRows, console-views.js): the section's own fields go
+// back to their first values and the list is read again.
+function clearList(which){
+ const models={stock:[state.stock,{search:'',category:'',availability:'all'}],invoices:[state.invoices,{search:'',warehouse:'',status:'all'}],transfers:[state.transfers,{warehouse:'',status:'all'}]};
+ if(models[which]){const [model,blank]=models[which];clearTimeout(stockTimer);Object.assign(model,blank,{offset:0});void loadInventory();}
+ else if(which==='products'){state.catalogue.filters={...state.catalogue.filters,search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',availability:''};paintCatalogue();}
+ else if(which==='teams'){const page=state.teams[state.teams.tab];if(page){page.query='';page.offset=0;paintTeams();}}
+ else if(which==='users'){const u=state.users;clearTimeout(usersTimer);u.query=u.adminQuery='';u.offset=0;if(u.role==='training'||u.role==='admin')paintUsers();else void loadUsers();}
+ else if(which==='audit'){clearTimeout(auditTimer);state.audit.filters=blankAudit().filters;state.audit.offset=0;void loadAudit();}
+ else if(which==='page'){clearTimeout(pageSearchTimer);state.query='';state.filters={};render();}
+}
 async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  if(!state.user||!inventoryRoute())return;
  const revision=++stockRevision,session=generation,route=state.route;
@@ -3619,6 +3630,7 @@ document.addEventListener('click',async e=>{
  }
  if(a==='cat-status'){state.catalogue.filters.status=v;paintCatalogue();}
  if(a==='cat-view'){state.catalogue.view=v;paintCatalogue();}
+ if(a==='list-clear'){clearList(v);return;}
  if(a==='cat-filters-reset'){state.catalogue.filters={...state.catalogue.filters,category:'',collection:'',issue:'',tag:'',rank:''};paintCatalogue();}
  if(a==='cat-launch'&&!busy&&state.route==='catalogue'&&canRead('catalogue')){
   const session=generation;editor=null;dirty=false;
@@ -3725,7 +3737,7 @@ document.addEventListener('click',async e=>{
  if(a==='media-up'||a==='media-down'){dirty=true;const row=b.closest('.media-editor-row');if(a==='media-up'&&row.previousElementSibling)row.parentElement.insertBefore(row,row.previousElementSibling);if(a==='media-down'&&row.nextElementSibling)row.parentElement.insertBefore(row.nextElementSibling,row);b.focus();}
  if(a==='profile'){editor=null;dirty=false;openSheet(sheetHead('حساب الإدارة')+`<div class="sheet-body"><p dir="ltr">${E(state.user?.email)}</p>${button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')}${button('تسجيل الخروج','logout','','secondary','sign-out')}</div>`);}
  if(a==='logout'){await logout();}
- if(a==='notifications'){editor=null;dirty=false;openSheet(sheetHead('مركز الإشعارات','آخر 100 إشعار مسموح للحساب.')+`<div class="sheet-body notification-list">${state.data.notifications.map(n=>`<article><span class="round-icon blue">${icon('bell')}</span><div><h3>${E(n.title||'إشعار')}</h3><p>${E(n.body||n.message||'')}</p><small>${date(n.created_at)}</small>${n.kind==='peer_transfer'&&n.peer_transfer_id?button('عرض العملية','peer-notification',n.peer_transfer_id,'text','arrow-left'):''}</div></article>`).join('')||empty('لا توجد إشعارات','تظهر تحديثات العمل هنا بعد وصولها.','','','bell')}</div>`);}
+ if(a==='notifications'){editor=null;dirty=false;openSheet(sheetHead('مركز الإشعارات','آخر 100 إشعار مسموح للحساب.')+`<div class="sheet-body notification-list">${state.data.notifications.map(n=>`<article><span class="round-icon blue">${icon('bell')}</span><div><h3>${E(n.title||'إشعار')}</h3><p>${E(n.body||n.message||'')}</p><small>${date(n.created_at)}</small>${n.kind==='peer_transfer'&&n.peer_transfer_id?button('عرض العملية','peer-notification',n.peer_transfer_id,'text','arrow-left'):''}</div></article>`).join('')||empty('لا إشعارات بعد','تظهر تحديثات العمل هنا بعد وصولها.','','','bell')}</div>`);}
  if(a==='search-result'&&v==='filtered-orders:quick'){
   const quick=orderIntent();
   if(quick){command.close();if(await clearWay())openOrders(quick.filters);}

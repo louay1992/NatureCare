@@ -1,6 +1,6 @@
 import {arabicError,createLeaveGuard,tellForm,withBusy} from './console-feedback.js';
 import {escapeHTML as E, number as N, resultTone, amount, share, longDate, dayKey, counted} from './console-model.js';
-import {button,empty,icon,panelHead} from './console-views.js';
+import {button,empty,icon,panelHead,noRows,clearButton} from './console-views.js';
 import {excelReport} from './console-excel.js';
 
 const ROUTE='profitability', PAGE=40;
@@ -41,7 +41,7 @@ function filters(m){
 }
 function productTable(m){
  const r=m.result,c=r.currency;
- return `<section class="panel profit-products${m.showColumns?' profit-all-columns':''}">${panelHead('ربحية المنتجات',`${counted(r.total,'منتج')} · المجاميع تشمل جميع النتائج المطابقة`)}${button(m.showColumns?'إخفاء التفاصيل المالية':'عرض التفاصيل المالية','pf-columns','','secondary')}${r.rows.length?table(['#','المنتج','النتيجة','الهامش','صافي القطع','مجاني','مرتجع','إيراد الشركة','تكلفة البضاعة','غير مستردة','حصص القيادة','دعم التوصيل','الاستثمار','مصاريف منسوبة'],r.rows.map((v,i)=>row([N(m.offset+i+1),`<button class="profit-product" type="button" data-pf="product" data-id="${E(v.id)}">${E(v.name)}</button>${v.missing?'<small class="profit-warning">بيانات تاريخية ناقصة</small>':''}`,result(v.profit,c),margin(v),N(v.qty),N(v.free_qty),N(v.returned_qty),cash(v.revenue,c),cash(v.cost,c),cash(v.unrecovered_cost,c),cash(v.leadership,c),cash(v.delivery_support,c),cash(v.investment,c),cash(v.expenses,c)]))):empty('لا توجد نتائج مطابقة','يلزم تغيير الفترة أو أحد الفلاتر.')}
+ return `<section class="panel profit-products${m.showColumns?' profit-all-columns':''}">${panelHead('ربحية المنتجات',`${counted(r.total,'منتج')} · المجاميع تشمل جميع النتائج المطابقة`)}${button(m.showColumns?'إخفاء التفاصيل المالية':'عرض التفاصيل المالية','pf-columns','','secondary')}${r.rows.length?table(['#','المنتج','النتيجة','الهامش','صافي القطع','مجاني','مرتجع','إيراد الشركة','تكلفة البضاعة','غير مستردة','حصص القيادة','دعم التوصيل','الاستثمار','مصاريف منسوبة'],r.rows.map((v,i)=>row([N(m.offset+i+1),`<button class="profit-product" type="button" data-pf="product" data-id="${E(v.id)}">${E(v.name)}</button>${v.missing?'<small class="profit-warning">بيانات تاريخية ناقصة</small>':''}`,result(v.profit,c),margin(v),N(v.qty),N(v.free_qty),N(v.returned_qty),cash(v.revenue,c),cash(v.cost,c),cash(v.unrecovered_cost,c),cash(v.leadership,c),cash(v.delivery_support,c),cash(v.investment,c),cash(v.expenses,c)]))):noRows({filtered:true,clear:clearButton('pf-clear'),hint:'تُحسب الربحية من الطلبات المسلّمة في الفترة.'})}
  <nav class="profit-pager" aria-label="صفحات المنتجات">${button('السابقة','pf-prev','','secondary')}<span>صفحة ${N(m.offset/PAGE+1)}</span>${button('التالية','pf-next','','secondary')}</nav></section>`;
 }
 function overview(m){

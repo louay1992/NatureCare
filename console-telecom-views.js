@@ -1,4 +1,5 @@
 import {arabicError} from './console-errors.js';
+import {noRows} from './console-views.js';
 import {autoPrice,priceRule,previewPrice} from './console-telecom-pricing.js';
 export {previewPrice};
 // Presentation-only. The masked number is the only phone data allowed in a row or workbook.
@@ -89,7 +90,7 @@ export function cells(r,t,b){
 function orderWarnings(d,t,b){
  return !b&&t==='orders'?d.orders.filter(r=>r.cost_changed).length:0;
 }
-function table(d,t,b){
+function table(d,t,b,f={}){
  const labels=columns(t,b);
  const rows=d[t].map((r,i)=>{
   const order=t==='orders';
@@ -108,7 +109,7 @@ function table(d,t,b){
  });
  const count=orderWarnings(d,t,b);
  const notice=count?'<p role="status">'+tag('variance','اختلاف الكلفة')+' تغيّرت كلفة المزوّد في '+number(count)+' من عمليات هذه الصفحة. يلزم فتح تفاصيل العملية لمراجعة الفرق.</p>':'';
- return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:nothing('لا توجد حركات مطابقة.');
+ return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:noRows({filtered:!!Object.values(f).some(Boolean),clear:btn('clear','مسح الفلاتر','x'),title:'لا حركات بعد',text:'يظهر هنا كل طلب ودفعة لهذا الوسيط.',icon:'device-mobile'});
 }
 const unitValue=({product,currency})=>'<bdi dir="ltr">'+E(product.price)+(currency==='SYP'?' SYP':currency==='USD'?' USD':'')+'</bdi>';
 const verified=r=>['USD','SYP'].includes(r.currency)&&r.face>0;
@@ -204,7 +205,7 @@ function pricingPreview(fields,r){
    rows.map(v=>'<span>'+number(v.quantity)+(verified(r)?'<small>شحن '+number(v.amount)+'</small>':'')+'</span><span>'+number(v.cost)+'</span><strong>'+number(v.price)+'</strong><span>'+number(v.profit)+'</span>').join('')+'</div>';
  }catch(e){return '<span class="tc-failed">'+E(arabicError(e))+'</span>';}
 }
-export function results(d,t,b,offset,limit){
+export function results(d,t,b,offset,limit,f={}){
  if(b&&!['orders','entries'].includes(t))return '';
  if(!d.provider_id)return nothing('يلزم البدء بإضافة وسيط وتحديد أسلوب السداد.');
  if(t==='members')return btn('invite','دعوة مستخدم','user-plus','tc-primary')+d.members.map((r,i)=>
@@ -216,7 +217,7 @@ export function results(d,t,b,offset,limit){
  <div class="tc-actions">${tag(r.ready&&r.enabled&&Date.parse(r.expires_at)>Date.now()?'active':'disabled',!r.enabled?'موقوفة':Date.parse(r.expires_at)<=Date.now()?'منتهية':r.ready?'مفعّلة':'غير مربوطة بالخادم')}${r.auto?tag('refunded','تلقائية'):btn('tariff','تعديل','pencil-simple','',i)}</div></div>`).join('');
  const total=d[t+'_total']||0;
  const auditNames={funds:'حدود رصيد المزوّد',pricing:'التسعير التلقائي',payment:'تسجيل دفعة',permissions:'تعديل الصلاحيات',disable:'إيقاف الوصول',refund:'ردّ للمستخدم',match_credit:'مطابقة الكلفة',reverse_payment:'عكس دفعة',provider:'إعداد الوسيط',tariff:'تسعير',units:'إثبات الوحدة',live:'تشغيل الشحن أو إيقافه',reveal:'كشف الرقم',invite:'دعوة',invited:'إرسال دعوة',failed:'تعذّر إرسال الدعوة',activated:'تفعيل الحساب'};
- const content=t==='audit'?d.audit.map(r=>line(label(auditNames,r.event)==='—'?E(r.event):label(auditNames,r.event),longDateTime(r.created_at)+'<small>المنفّذ '+E(r.actor_id)+' · السجل '+E(r.target_id)+'</small>')).join('')||nothing('لا توجد أحداث في الفترة.'):table(d,t,b);
+ const content=t==='audit'?d.audit.map(r=>line(label(auditNames,r.event)==='—'?E(r.event):label(auditNames,r.event),longDateTime(r.created_at)+'<small>المنفّذ '+E(r.actor_id)+' · السجل '+E(r.target_id)+'</small>')).join('')||nothing('لا توجد أحداث في الفترة.'):table(d,t,b,f);
  return content+`<div class="tc-line"><small>${counted(total,'سجل')} · صفحة ${Math.floor(offset/limit)+1}</small><div class="tc-actions">${offset?btn('prev','السابق','arrow-right'):''}${offset+limit<total?btn('next','التالي','arrow-left'):''}</div></div>`;
 }
 

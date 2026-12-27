@@ -6,7 +6,7 @@
 // filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES). Receiving a payment from a captain with
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
 import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
-import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
+import {icon,button,badge,panelHead,attentionRow,noRows,clearButton} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
 
@@ -78,8 +78,8 @@ export function captainRequestsPage(s){
   :st.loading&&!res?`<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ تحميل الطلبات…</span></div>`:'';
  const filtered=st.kind||st.method||st.captain||st.q;
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
-  :res&&!st.error?empty(st.status==='pending'&&!filtered?'لا شيء ينتظر التأكيد':'لا توجد طلبات مطابقة',
-   st.status==='pending'&&!filtered?'يسجّل كابتن التوصيل من تطبيقه ما دفعه للشركة أو ما صرفه للعمل، فيصل هنا لتعتمده أو ترفضه.':'يمكن تجربة حالة أو فلاتر أخرى.','','','check-circle'):'';
+  :res&&!st.error?noRows({filtered:!!filtered,clear:clearButton('creq-clear'),title:st.status==='pending'?'لا شيء ينتظر التأكيد':'لا طلبات في هذه الحالة بعد',
+   text:'يسجّل الكابتن من تطبيقه ما دفعه للشركة أو ما صرفه للعمل، فيصل هنا للاعتماد أو الرفض.',icon:'check-circle'}):'';
  return `${hero}<section class="panel ops-panel creq-panel" aria-busy="${!!st.loading}">${panelHead('طلبات الكباتن','الأقدم أولًا. الاعتماد يخصم المبلغ من رصيد الكابتن، والرفض يصله مع السبب.',button('تحديث','creq-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar creq-toolbar">${tabs(st,res?.counts)}<div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-creq-search aria-label="البحث باسم الكابتن أو رقم الطلب أو الملاحظة" placeholder="الكابتن، رقم الطلب، الملاحظة…" value="${E(st.q)}"></label>${filters(st,res?.captains)}</div></div>
   ${status}${list}</section>`;
@@ -261,7 +261,7 @@ export function captainRequestsController(ctx){
   if(a==='creq-refresh'){void load();return;}
   if(a==='creq-tab'){s.status=v;s.offset=0;s.result=null;void load();return;}
   if(a==='creq-page'){s.offset=Math.max(0,s.offset+(v==='next'?REQUEST_PAGE:-REQUEST_PAGE));void load();return;}
-  if(a==='creq-clear'){s.kind=s.method=s.captain='';s.offset=0;void load();return;}
+  if(a==='creq-clear'){s.kind=s.method=s.captain=s.q='';s.offset=0;void load();return;}
   if(a==='creq-open'){void open(v);return;}
   if(a==='creq-confirm'){s.confirming=v;s.rejecting=null;repaint();document.querySelector('#sheet .creq-confirm')?.focus();return;}
   if(a==='creq-reject'){s.rejecting=v;s.confirming=null;repaint();document.querySelector('#creq-reject-form textarea')?.focus();return;}

@@ -1,6 +1,6 @@
 import {arabicError} from './console-errors.js';
 import {escapeHTML as E, number as N, amount, longDate, clockSeconds, counted} from './console-model.js';
-import {button, empty, icon, panelHead} from './console-views.js';
+import {button, empty, icon, panelHead, noRows, clearButton} from './console-views.js';
 
 export const FINANCIAL_STATEMENTS_ROUTE = 'financial-statements';
 const PEOPLE_PAGE = 20;
@@ -187,7 +187,7 @@ function statementPanel(model) {
     ${statement.summaries.some(s => s.book === 'legacy') && (!filters.book || filters.book === 'legacy') ?
        '<p class="info-note">أرباح النظام القديم مُعاد بناؤها من الطلبات المحفوظة. الدفعات تظهر من سجلها الأصلي.</p>' : ''}
     ${statement.rows.length ? movementTable(statement.rows, model.rowOffsets.at(-1)) :
-      empty('لا توجد حركات مطابقة','يلزم تغيير الفترة أو الفلاتر لعرض حركات أخرى.','','','wallet')}
+      noRows({filtered:Object.values(filters).some(Boolean),clear:clearButton('fs-clear'),title:'لا حركات بعد',text:'تظهر هنا كل حركة مالية لهذا الحساب.',icon:'wallet'})}
     ${cursors.length > 1 || statement.has_more ? pager('fs-prev','fs-next',cursors.length - 1,statement.has_more,'صفحات الحركات') : ''}
    ` : ''}
  </section>`;

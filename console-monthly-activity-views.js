@@ -2,7 +2,7 @@ import { prizeFields, PRIZE_TYPES, prizeDescription } from "./console-prize-conf
 // The monthly activity follows the same drawer, feedback and keyboard patterns as the Plus centre.
 import { escapeHTML as E, number as N, money, longDateTime, shortDate, counted } from "./console-model.js";
 import { latinDigits } from "./console-catalogue.js";
-import { icon } from "./console-views.js";
+import { icon,noRows } from "./console-views.js";
 import { datePreview, drawerFoot, drawerHead, emptyState, errorState, skeleton } from "./console-club-views.js";
 
 export const MONTHLY_METRICS = {
@@ -68,7 +68,8 @@ export function monthlyList({ rows, state, error, filter, editable, settled }, n
     <header class="monthly-heading"><div><h2 id="monthly-heading">النشاط الشهري</h2><p>مهمات متتابعة تُختتم بنقاط أو رصيد مالي أو منتج أو قسيمة.</p></div>${editable ? action("نشاط جديد", "new", "", "primary", "plus") : ""}</header>
     <div class="club-chips" role="group" aria-label="فلاتر الأنشطة">${FILTERS.map(([key, label]) => `<button type="button" class="club-chip" data-club-act="monthly-filter" data-id="${key}" aria-pressed="${filter === key}">${label}</button>`).join("")}</div>
     ${results.length ? `<div class="monthly-card-grid">${results.map((row) => campaignCard(row, editable, now, settled)).join("")}</div>`
-      : emptyState(rows.length ? "لا توجد أنشطة بهذه الحالة" : "لا توجد أنشطة شهرية", rows.length ? "يمكن عرض كل الحالات من الفلتر." : editable ? "يلزم البدء بمسودة وتحديد فترة النشاط وجائزته وترتيب مهماته." : "تظهر الأنشطة الشهرية هنا بعد إعدادها.", "", "calendar-blank")}
+      : noRows({ filtered: !!rows.length, clear: action("مسح الفلاتر", "filter", "all", "secondary", "x"), title: "لا أنشطة بعد",
+        text: editable ? "يلزم البدء بمسودة وتحديد فترة النشاط وجائزته وترتيب مهماته." : "تظهر الأنشطة الشهرية هنا بعد إعدادها.", icon: "calendar-blank", draw: emptyState })}
   </section>`;
 }
 

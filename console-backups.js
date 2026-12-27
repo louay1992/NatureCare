@@ -1,6 +1,7 @@
 // Owner-only lazy route. Catalog, job responses and recovery credentials live in memory only.
 import { escapeHTML as E,number,clock,longDateTime,span } from './console-model.js'
 import { searchDigits } from './console-presentation.js'
+import { noRows } from './console-views.js'
 import { arabicError, createLeaveGuard, tellForm, working } from './console-feedback.js'
 
 const states = {
@@ -151,7 +152,8 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
     const rows=data.rows.map((r,i)=>`<tr>${cells(r).map((value,k)=>`<td data-label="${headings[k]}">${value}</td>`).join('')}
       <td><div class="bc-tools">${files?'':downloadLink(r)}${button('detail',files?'معاينة':'التفاصيل','','secondary',`data-index="${i}"`)}</div></td></tr>`).join('')
     find('.bc-results').innerHTML=rows?`<table><thead><tr>${[...headings,'الإجراء'].map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`:
-      `<div class="empty">${query||filter?'لا توجد نتائج مطابقة.':files?'لم تُفهرس نسخ بعد. يلزم طلب مزامنة الفهرس.':file?'لا يوجد طلب مرتبط بهذه النسخة. قد تكون أقدم من بدء تسجيل العمليات.':'لا توجد عمليات مسجّلة بعد.'}</div>`
+      noRows({filtered:!!(query||filter),clear:button('clear','مسح الفلاتر','x'),title:files?'لا نسخ مفهرسة بعد':file?'لا طلب لهذه النسخة':'لا عمليات بعد',icon:'archive',
+        text:files?'يلزم طلب مزامنة الفهرس.':file?'قد تكون أقدم من بدء تسجيل العمليات.':'تظهر هنا كل عملية نسخ أو تنزيل.'})
     const n=data.page_size
     find('.bc-pager').innerHTML=`<span>${data.total?`${page*n+1} – ${page*n+data.rows.length} من ${known(data.total)} · `:''}قراءة اللوحة ${time(data.checked_at)}</span>
       <div class="bc-tools">${button('prev','السابق','','secondary',page?'':'data-block')}${button('next','التالي','','secondary',(page+1)*n<data.total?'':'data-block')}</div>`

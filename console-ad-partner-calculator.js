@@ -2,7 +2,7 @@
 // every amount (ads_partner_calculate) and owns every record (ads_partner_settlement); this screen gathers the terms in three
 // groups, shows the result before anything is saved, and keeps estimates apart from the statements that create a debt.
 import { date, escapeHTML as E, dayKey, sheetStamp, counted } from './console-model.js';
-import { icon } from './console-views.js';
+import { icon, noRows } from './console-views.js';
 import { createLeaveGuard } from './console-feedback.js';
 import { actions, amount, createSheet, digits, list, request, sheetError, tag } from './console-ad-partner-kit.js';
 
@@ -334,8 +334,8 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
           <td data-label="المستحق">${amount(s.due, s.currency)}</td>
           <td data-label="المتبقي">${s.remaining == null ? '<span class="muted">—</span>' : `${amount(s.remaining, s.currency)}<small>${E(BALANCE[s.balance_state]?.[0] || '')}</small>`}</td>
           <td data-label="التاريخ"><time>${E(date(s.created_at))}</time></td></tr>`).join('')}</tbody></table></div>`
-        : `<div class="ap-empty">${icon('file-text')}<p>${count ? 'لا نتائج لهذه الفلاتر.' : 'لا توجد تقديرات أو كشوف بعد. يلزم البدء من الحاسبة.'}</p>
-          ${count ? '<button type="button" class="button secondary" data-ap-act="clear-filters">مسح الفلاتر</button>' : '<button type="button" class="button secondary" data-ap-view="calc">فتح الحاسبة</button>'}</div>`}`;
+        : noRows({ filtered: count > 0, clear: `<button type="button" class="button secondary" data-ap-act="clear-filters">${icon('x')}<span>مسح الفلاتر</span></button>`, title: 'لا كشوف بعد',
+          text: 'يبدأ كل كشف من الحاسبة.', add: '<button type="button" class="button secondary" data-ap-view="calc">فتح الحاسبة</button>', icon: 'file-text' })}`;
   }
   function balances() {
     const rows = list(doc.balances);

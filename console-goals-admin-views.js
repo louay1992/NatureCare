@@ -1,7 +1,7 @@
 // «أهدافي وتحدّي الفريق»: the workspace's markup, as pure functions from its state to HTML. Behaviour lives in
 // console-goals-admin.js. Money is whole Syrian pounds; dates read in Damascus time with the club's formats.
 import { escapeHTML as E, number as N, matches, money, shortDate, longDateTime, counted, span } from "./console-model.js";
-import { icon } from "./console-views.js";
+import { icon,noRows } from "./console-views.js";
 import { until } from "./console-club-views.js";
 
 export const TABS = [
@@ -233,10 +233,9 @@ function challengeRow(c, open) {
 export function challengeList(st) {
   const all = st.list.challenges, shown = visible(all, st.filter, st.query);
   if (shown.length) return shown.map((c) => challengeRow(c, c.id === st.open)).join("");
-  const clear = act("مسح البحث والفلاتر", "clear-filters", { ic: "x" });
-  if (String(st.query ?? "").trim()) return emptyState("لا تحدّي يطابق البحث", "يمكن تجربة اسم التحدّي أو الفريق أو المشرفة أو إحدى المسوّقات.", clear, "magnifying-glass");
-  if (st.filter === "decide") return emptyState("لا حصة تنتظر قرارك", "كل الحصص صُرفت أو أُعيدت.", clear, "check-circle");
-  return emptyState("لا تحدّيات في هذه الحالة", "يلزم اختيار حالة أخرى أو عرض الكل.", clear, "target");
+  const clear = act("مسح الفلاتر", "clear-filters", { ic: "x" }), typed = String(st.query ?? "").trim();
+  if (!typed && st.filter === "decide") return emptyState("لا حصة تنتظر قرارك", "كل الحصص صُرفت أو أُعيدت.", clear, "check-circle");
+  return noRows({ filtered: true, clear, hint: typed ? "يمكن تجربة اسم التحدّي أو الفريق أو المشرفة أو إحدى المسوّقات." : "", draw: emptyState });
 }
 
 // ---------- Switches and policies ----------

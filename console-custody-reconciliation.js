@@ -1,7 +1,7 @@
 import {arabicError} from './console-errors.js';
 import {custodyFollowupsController} from './console-custody-followups.js';
 import {escapeHTML as E,counted} from './console-model.js';
-import {button,empty,icon} from './console-views.js';
+import {button,empty,icon,noRows,clearButton} from './console-views.js';
 import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDate,auditMoney,auditNumber,auditReference,downloadCustodyExcel,custodyPrintHTML} from './console-custody-export.js';
 
 export const CUSTODY_AUDIT_ROUTE='custody-reconciliation';
@@ -41,7 +41,7 @@ function figuresView(m){
  <form class="ca-filters" data-ca-form="accounts"><label>البحث عن كابتن<input type="search" name="search" maxlength="120" value="${E(m.search)}" placeholder="اسم الكابتن"></label>
  <label>حالة الحساب<select name="state">${option('','كل الحالات',m.state)}${Object.entries(AUDIT_STATES).map(([v,l])=>option(v,l,m.state)).join('')}</select></label>${button('تطبيق','ca-filter','','secondary')}</form>
  ${m.report.rows.length?`<div class="table-scroll ca-table-scroll" role="region" aria-label="نتائج مطابقة العهدة" tabindex="0"><table class="ca-table"><caption class="sr-only">نتيجة مستقلة لكل كابتن وعملة</caption><thead><tr>${['م','الكابتن / العملة','الحالة','من المصدر','دفتر العهدة','الرصيد المعروض','فرق الدفتر','فرق العرض','الفروق'].map(l=>`<th scope="col">${l}</th>`).join('')}</tr></thead>
- <tbody>${m.report.rows.map((c,i)=>`<tr data-ca-result="${E(c.state)}"><td>${m.offset+i+1}</td><th scope="row"><button class="ca-person" type="button" data-action="ca-person" data-index="${i}">${E(c.name)}<small>${E(c.currency)}${c.active?'':' · غير فعّال'}</small></button></th><td>${status(c.state)}</td>${[c.source_total,c.ledger_total,c.operational_total,c.ledger_gap,c.operational_gap].map(v=>`<td class="ca-amount">${money(v)}</td>`).join('')}<td>${E(c.issue_count)}</td></tr>`).join('')}</tbody></table></div>`:empty('لا حسابات مطابقة','يلزم تغيير اسم الكابتن أو فلتر الحالة.','','','wallet')}
+ <tbody>${m.report.rows.map((c,i)=>`<tr data-ca-result="${E(c.state)}"><td>${m.offset+i+1}</td><th scope="row"><button class="ca-person" type="button" data-action="ca-person" data-index="${i}">${E(c.name)}<small>${E(c.currency)}${c.active?'':' · غير فعّال'}</small></button></th><td>${status(c.state)}</td>${[c.source_total,c.ledger_total,c.operational_total,c.ledger_gap,c.operational_gap].map(v=>`<td class="ca-amount">${money(v)}</td>`).join('')}<td>${E(c.issue_count)}</td></tr>`).join('')}</tbody></table></div>`:noRows({filtered:!!(m.search||m.state),clear:clearButton('ca-clear'),title:'لا حسابات في هذا التقرير',text:'يضم التقرير حساب كل كابتن له حركة عهدة.',icon:'wallet'})}
  ${m.offset||m.report.has_more?`<nav class="ca-pager" aria-label="صفحات حسابات المطابقة">${button('السابق','ca-prev','','secondary')}<span>${m.offset+1}–${m.offset+m.report.rows.length} من ${m.report.total}</span>${button('التالي','ca-next','','secondary')}</nav>`:''}
  <p class="ca-provenance">${counted(r.summary.accounts,'حساب')} / عملة · إصدار المطابقة ${E(r.version)} · ${r.trigger==='scheduled'?'موعد التشغيل '+E(auditDate(r.scheduled_for)):'طلب يدوي'} · اللقطة محفوظة ولا تعدّل المال.</p>`;
 }
@@ -86,7 +86,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
    <div class="ca-export-bar"><span>نتائج اللقطة المحفوظة</span><div>${button('Excel','ca-excel','','secondary','download-simple')}${button('طباعة / PDF','ca-print','','secondary','printer')}</div></div>
    ${m.exportBusy?`<p class="ca-export-status" role="status">${E(m.exportProgress||'جارٍ تحضير الملف…')} ${button('إيقاف التصدير','ca-export-cancel','','text')}</p>`:''}
    ${m.exportError?`<p class="ca-error" role="alert">${E(m.exportError)}</p>`:''}
-   ${m.reportBusy?'<p class="padded" role="status">جارٍ تحميل نتيجة المطابقة…</p>':m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):empty('لا تقرير محدد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet')}
+   ${m.reportBusy?'<p class="padded" role="status">جارٍ تحميل نتيجة المطابقة…</p>':m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):empty('لا تقرير بعد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet')}
    </section>${detailView(m,canReadStatements())}<div data-ca-followup-slot></div></div>${historyView(m)}</div></div>`;
   followups.mount(host.querySelector('[data-ca-followup-slot]'));
   for(const a of['ca-excel','ca-print'])host.querySelector(`[data-action="${a}"]`).disabled=!complete||m.reportBusy||m.exportBusy;
@@ -230,6 +230,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   else if(a==='ca-evidence-prev'||a==='ca-evidence-next'){if(m.evidence)void evidence(m.evidence.issue,m.evidenceOffset+(a==='ca-evidence-prev'?-40:40));}
   else if(a==='ca-evidence-close'){++evidenceRead;m.evidence=null;m.evidenceBusy=false;m.evidenceError='';paint();}
   else if(a==='ca-excel'||a==='ca-print')void exportData(a==='ca-excel'?'excel':'print');
+  else if(a==='ca-clear'){m.search=m.state='';m.offset=0;clearDetails();void loadReport();}
   else if(a==='ca-export-cancel'){for(const f of frames)f.remove();frames.clear();++exportRead;m.exportBusy=false;m.exportProgress='';paint();}
   else if(a==='ca-history-focus'){host.querySelector('.ca-history')?.focus();host.querySelector('.ca-history')?.scrollIntoView({block:'nearest'});}
   else if(a==='ca-filter'||a==='ca-history-filter')c.closest('form')?.requestSubmit();

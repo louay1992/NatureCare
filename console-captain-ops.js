@@ -93,7 +93,7 @@ export function followupsPage(s){
    <td>${f.kind==='postpone'?`<span>${E(deliveryWindow(f.deliver_from,f.deliver_to))}</span><div class="ops-confirm">${confirmedBadge(f)}</div>`:'—'}</td>
    <td>${E(date(f.due_at))}</td>
    <td>${f.kind==='postpone'?`<b>${N(f.postpone_count||0)}</b>`:'—'}</td><td>${followupFlags(f)}</td></tr>`).join('')}</tbody></table></div>`}${pager(st,'ops-page')}`
-  :res&&!st.loading&&!st.error?empty('لا توجد متابعات في هذا القسم','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','','calendar-blank'):'';
+  :res&&!st.loading&&!st.error?empty('لا متابعات هنا','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','','calendar-blank'):'';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||null,'ops-tab')}</div>
   ${status(st,'المتابعات')}${table}</section>`;
@@ -140,7 +140,7 @@ export function decisionsPage(s){
    ${d.note?`<p class="ops-note">${E(d.note)}</p>`:''}
    ${d.answer?`<p class="ops-answer"><b>رد الإدارة:</b> ${E(d.answer)}${d.answered_by?' · '+E(d.answered_by):''}${d.answered_at?' · '+E(date(d.answered_at)):''}</p>`:''}</div>
   ${button(d.status==='closed'?'التفاصيل':d.status==='answered'?'رد جديد':'الرد على الطلب','ops-decision',d.id,d.status==='open'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
-  :res&&!st.loading&&!st.error?empty('لا توجد طلبات في هذا القسم','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','','note-pencil'):'';
+  :res&&!st.loading&&!st.error?empty('لا طلبات قرار هنا','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','','note-pencil'):'';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:null,'ops-tab')}</div>
   ${status(st,'الطلبات')}${list}</section>`;
@@ -174,7 +174,7 @@ export function roundsPage(s){
    <p>${E(deliveryWindow(r.period_from,r.period_to))} · المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}</p></div>
   <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
   ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
-  :res&&!st.loading&&!st.error?empty('لا توجد جولات في هذا القسم','يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.','','','check-circle'):'';
+  :res&&!st.loading&&!st.error?empty('لا جولات هنا','يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.','','','check-circle'):'';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab')}
    <label class="filter-control"><span class="sr-only">الكابتن</span><select data-ops-field="captain" aria-label="الكابتن"><option value="">كل الكباتن</option>${captains.map(c=>`<option value="${E(c.id)}"${c.id===st.captain?' selected':''}>${E(c.name)}</option>`).join('')}</select>${icon('caret-down')}</label></div>
@@ -204,7 +204,7 @@ export function versionsPage(s){
    <span class="round-icon ${tone}">${icon(state==='current'?'check-circle':state==='behind'?'download-simple':'circle')}</span>
    <div class="grow"><h3>${E(c.name)} ${badge(label,tone)}${c.active?'':' '+badge('موقوف','gray')}</h3>
     ${c.devices.length?`<ul class="ops-devices">${c.devices.map(device).join('')}</ul>`:'<p>لم يفتح الكابتن إصدارًا يُبلّغ عن نفسه بعد (3.7.0 أو أحدث).</p>'}</div></article>`;}).join('')}</div>`
-  :st.result&&!st.loading&&!st.error?empty(st.filter==='all'?'لا يوجد كباتن بعد':'لا يوجد كباتن في هذا القسم','يظهر كل كابتن مع أجهزته وإصدار التطبيق على كل جهاز.','','','download-simple'):'';
+  :st.result&&!st.loading&&!st.error?empty(st.filter==='all'?'لا كباتن بعد':'لا كباتن هنا','يظهر كل كابتن مع أجهزته وإصدار التطبيق على كل جهاز.','','','download-simple'):'';
  const head=latest?`آخر إصدار منشور: ${st.latest.versionName}. يُعدّ الجهاز متأخرًا إذا كان إصداره الرسمي أقدم منه.`:'يُبلّغ التطبيق عن إصداره عند فتحه وعند العودة إليه.';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('إصدارات تطبيق الكابتن',head,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('أقسام الإصدارات',VERSION_TABS,st.filter,counts,'ops-tab')}</div>

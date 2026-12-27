@@ -4,7 +4,7 @@
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
 import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago} from './console-model.js';
-import {icon,button,badge,empty,readError,panelHead,attentionRow} from './console-views.js';
+import {icon,button,badge,empty,readError,panelHead,attentionRow,noRows,clearButton} from './console-views.js';
 import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
 import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
@@ -228,7 +228,7 @@ export function auditPage(s){
  let body;
  if(a.error&&!res)body=readError(a.error,'audit-retry');
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل السجل…</p>';
- else if(!res.rows.length)body=empty('لا توجد حركات مطابقة','يلزم تغيير الفلاتر.','','','clock-counter-clockwise');
+ else if(!res.rows.length)body=noRows({filtered:Object.values(f).some(Boolean),clear:clearButton('list-clear','audit'),title:'لا سجلات بعد',text:'تظهر التغييرات بعد أول عملية محفوظة.',icon:'clock-counter-clockwise'});
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
   body=`${a.error?readError(a.error,'audit-retry'):''}<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>

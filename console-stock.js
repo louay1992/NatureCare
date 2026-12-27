@@ -1,5 +1,5 @@
 import { escapeHTML as E, number as N, date, counted, change } from './console-model.js';
-import { badge, button, empty, icon, panelHead } from './console-views.js';
+import { badge, button, empty, icon, panelHead, noRows, clearButton } from './console-views.js';
 import { transferWorkspace } from './console-transfers.js';
 import { supplyPanel } from './console-supply.js';
 import { pager, PAGE_SIZES } from './console-pager.js';
@@ -51,7 +51,7 @@ function warehouseDirectory(s) {
   const stock = s.stock;
   if (stock.error) return inventoryError(stock.error,'inventory-retry');
   if (!stock.warehouses) return '<p class="padded" role="status">جارٍ تحميل المستودعات…</p>';
-  if (!stock.warehouses.length) return empty('لا توجد مستودعات','يلزم إضافة مستودع وربطه بالكابتن.','','','warehouse');
+  if (!stock.warehouses.length) return noRows({title:'لا مستودعات بعد',text:'لكل كابتن مستودع يخرج منه طلبه.',add:button('مستودع جديد','edit','warehouse','primary','plus'),icon:'warehouse'});
   return `<section class="panel">${panelHead('دليل المستودعات')}
     <div class="table-scroll stock-data"><table><thead><tr><th>المستودع</th><th>المحافظة</th><th>الكابتن</th><th>أصناف موجودة</th><th>منخفض أو نافد</th><th></th></tr></thead>
     <tbody>${stock.warehouses.map(w=>`<tr data-warehouse-row="${E(w.id)}"><td><strong>${E(w.name)}</strong>${w.main?badge('رئيسي','green'):''}</td>
@@ -65,7 +65,7 @@ function inventoryError(message, action) {
 }
 
 export function movementTable(data,offset,action='inventory-move-page',model={}) {
-  if (!data?.rows.length) return empty('لا حركات مسجّلة','ستظهر حركة هذا المخزون هنا.');
+  if (!data?.rows.length) return empty('لا حركات بعد','تظهر هنا كل كمية تدخل إلى هذا المخزون أو تخرج منه.','','','clock-counter-clockwise');
   return `${paged(model,`<div class="table-scroll stock-data"><table><thead><tr><th>المنتج</th><th>الحركة</th><th>الكمية</th><th>قبل</th><th>بعد</th><th>المصدر والتوقيت</th></tr></thead>
   <tbody>${data.rows.map(m=>`<tr data-movement-row="${E(m.id)}"><td>${E(m.name)}</td><td>${E(movementKinds[m.kind]||m.kind)}</td>
     <td><b>${change(m.qty)}</b></td><td>${m.qty_before==null?'—':N(m.qty_before)}</td>
@@ -109,7 +109,7 @@ function stockResults(st) {
   const packed=st.packed&&performance.now()-st.packed.at<PACKED_MS?st.packed:null;
   if (st.error) return inventoryError(st.error,'inventory-retry');
   if (st.loading&&!st.page) return '<p class="padded" role="status">جارٍ البحث في المخزون…</p>';
-  if (!st.page?.rows.length) return empty('لا توجد منتجات مطابقة','يلزم مراجعة فلاتر الصنف والتوفر أو البحث باسم آخر.');
+  if (!st.page?.rows.length) return noRows({filtered:!!(st.search?.trim()||st.category||st.availability&&st.availability!=='all'),clear:clearButton('list-clear','stock'),title:'لا أصناف في هذا المستودع بعد',text:'تدخل الكميات بفاتورة منتجات أو بمناقلة من مستودع آخر.',icon:'package'});
   return `${paged(st,`<div class="table-scroll stock-data"><table><thead><tr><th>المنتج</th><th>الصنف</th><th>الموجود</th><th>المحجوز</th><th>المتاح</th><th>آخر حركة</th><th></th></tr></thead>
   <tbody>${st.page.rows.map(row=>`<tr data-stock-row="${E(row.product_id)}"${packed?.id===row.product_id||packed?.pair===row.product_id?` data-packed style="--since:${Math.round(packed.at-performance.now())}ms"`:''}><td><strong>${E(row.name)}</strong><small class="inventory-code" dir="ltr">${E(row.code)}</small>${packStrip(row)}</td>
     <td>${E(row.category||'—')}</td><td>${N(row.qty)}</td><td>${N(row.reserved)}</td>
@@ -130,7 +130,7 @@ export function invoiceWorkspace(s, scoped=false) {
       ${inv.page.rows.map(row=>`<tr data-invoice-row="${E(row.id)}"${selfInvoice(row)?' class="self-invoice"':''}><td><strong>${E(row.invoice_no?'#'+row.invoice_no:row.reference)}</strong><small class="inventory-note">${E([row.invoice_no?row.reference:'',invoiceSource(row)].filter(Boolean).join(' · '))}</small></td>
         <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)} ${invoiceOrigin(row)}</td><td><b dir="ltr">${E(row.received_on)}</b></td><td>${N(row.lines)}</td>
         <td data-live-state>${badge(...invoiceStates[row.status])}</td><td>${button('عرض الفاتورة','invoice-view',row.id,'text','arrow-left')}</td></tr>`).join('')}
-      </tbody></table></div>`)}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:empty('لا توجد فواتير مطابقة','يلزم إضافة فاتورة أو تغيير الفلاتر.')}</section>`;
+      </tbody></table></div>`)}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:noRows({filtered:!!(inv.search?.trim()||!scoped&&inv.warehouse||inv.status&&inv.status!=='all'),clear:clearButton('list-clear','invoices'),title:'لا فواتير بعد',text:'تدخل البضاعة إلى المستودع بفاتورة، وتظهر الفواتير هنا.',add:button('فاتورة جديدة','invoice-new',warehouse,'primary','plus'),icon:'list'})}</section>`;
 }
 
 // ---- Boxes that open into sachets (docs/packs.ar.md) ----

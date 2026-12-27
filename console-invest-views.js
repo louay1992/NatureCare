@@ -3,7 +3,7 @@
 // this file adds nothing up and decides nothing. The five wallet figures stay separate on every screen, and an amount
 // that contains principal is never called «ربح».
 import {escapeHTML as E, number as N, date, counted} from './console-model.js';
-import {badge, button, empty, icon} from './console-views.js';
+import {badge, button, empty, icon, noRows, clearButton} from './console-views.js';
 
 export const INVEST_TABS = [
   ['overview', 'نظرة عامة', 'squares-four'], ['deposits', 'الإيداعات', 'download-simple'], ['wallets', 'المحافظ والكشوف', 'wallet'],
@@ -85,10 +85,12 @@ function pager(key, l) {
    <button type="button" class="button secondary" data-action="inv-page" data-value="${key}:next"${to < l.total ? '' : ' disabled'}><span>التالي</span>${icon('arrow-left')}</button></div></footer>`;
 }
 // One list in every state: first load (skeleton), refresh (content stays), empty, error with retry.
+const FIRST_VIEW = {deposits: {status: 'open'}};
 function frame(key, l, heads, row, blank) {
   if (l.error && !l.loaded) return errorBlock(l.error, 'inv-retry', l.arrive);
   if (!l.loaded) return skeleton(6);
-  const body = l.rows.length ? table(heads, l.rows.map(row)) : empty(blank[0], blank[1], '', '', blank[2] || 'leaf');
+  const [title, text, icon] = blank, filtered = Object.entries(l.filters).some(([k, v]) => v && v !== FIRST_VIEW[key]?.[k]);
+  const body = l.rows.length ? table(heads, l.rows.map(row)) : noRows({filtered, clear: clearButton('inv-clear', key), title, text, icon});
   return `${l.error ? note('تعذّر التحديث: ' + l.error + ' المعروض آخر ما وصل من الخادم.', 'warn') : ''}<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}" aria-busy="${Boolean(l.loading)}">${body}</div>${pager(key, l)}`;
 }
 const panel = (title, caption, tools, body, extra = '') => `<section class="panel inv-panel"><header class="inv-panel-head"><div><h2>${E(title)}</h2>${caption ? `<p>${E(caption)}</p>` : ''}</div>${extra}</header>${tools ? `<div class="inv-tools">${tools}</div>` : ''}${body}</section>`;
@@ -162,7 +164,7 @@ function deposits(st) {
      ${cell('', act(review ? 'مراجعة' : 'التفاصيل', 'inv-deposit', d.id, review ? 'secondary' : 'text'))}</tr>`;
   };
   return panel('طلبات الإيداع', 'لا يُضاف مبلغ إلى أي محفظة قبل تأكيد الكابتن أو اعتماد الإدارة.', tools,
-    frame('deposits', l, ['الطلب', 'صاحبة الطلب', 'القناة', 'المبلغ', 'الحالة', ''], row, ['لا طلبات مطابقة', f.q || f.channel || f.status !== 'open' ? 'يلزم تغيير الفلاتر أو مسح البحث.' : 'تظهر هنا طلبات الإيداع فور إنشائها من التطبيق.', 'download-simple']));
+    frame('deposits', l, ['الطلب', 'صاحبة الطلب', 'القناة', 'المبلغ', 'الحالة', ''], row, ['لا طلبات إيداع مفتوحة', 'تظهر هنا طلبات الإيداع فور إنشائها من التطبيق.', 'download-simple']));
 }
 function wallets(st) {
   const view = st.walletView === 'transfers' ? 'transfers' : 'wallets', l = st[view], f = l.filters;
@@ -174,7 +176,7 @@ function wallets(st) {
       ${cell('إيداعات معلّقة', Number(b.pending_deposit_count) ? `${amount(b.pending_deposits, cur)}<small>${counted(b.pending_deposit_count, 'طلب')}</small>` : '<span class="inv-none">—</span>', 'inv-end')}
       ${cell('', act('الكشف', 'inv-statement', w.user_id, 'secondary'))}</tr>`; };
     return panel('أرصدة محافظ الاستثمار', 'خمسة أرقام منفصلة لكل محفظة. المتاح وحده يموّل مشاركة أو يُحوَّل.', switcher + search('wallets', f.q, 'البحث بالاسم أو الموبايل…'),
-      frame('wallets', l, ['صاحبة المحفظة', 'متاح', 'محجوز', 'أصل نشط', 'أصل مسترد', 'ربح محقق', 'إيداعات معلّقة', ''], row, ['لا محافظ مطابقة', f.q ? 'يمكن تجربة اسم أو رقم آخر.' : 'تظهر المحفظة عند أول حركة لصاحبتها.', 'wallet']));
+      frame('wallets', l, ['صاحبة المحفظة', 'متاح', 'محجوز', 'أصل نشط', 'أصل مسترد', 'ربح محقق', 'إيداعات معلّقة', ''], row, ['لا محافظ بعد', 'تظهر المحفظة عند أول حركة لصاحبتها.', 'wallet']));
   }
   const way = {to_invest: ['إلى محفظة الاستثمار', 'green'], to_wallet: ['إلى الرصيد المالي', 'blue']};
   const move = m => m ? `<span class="inv-move"><bdi>${N(m.before)}</bdi>${icon('arrow-left')}<bdi>${N(m.after)}</bdi></span>` : '<span class="inv-none">—</span>';
@@ -182,7 +184,7 @@ function wallets(st) {
     ${cell('الرصيد المالي', move(t.financial), 'inv-end')}${cell('محفظة الاستثمار', move(t.investment), 'inv-end')}</tr>`;
   return panel('التحويلات الداخلية', 'قيدان مرتبطان في عملية واحدة: لا يُنشأ مال ولا يختفي.', switcher
     + select('transfers', 'direction', 'اتجاه التحويل', [['', 'كل الاتجاهات'], ['to_invest', 'إلى محفظة الاستثمار'], ['to_wallet', 'إلى الرصيد المالي']], f.direction) + search('transfers', f.q, 'البحث بالمرجع أو الاسم…'),
-    frame('transfers', l, ['التحويل', 'صاحبة الحساب', 'الاتجاه', 'المبلغ', 'الرصيد المالي', 'محفظة الاستثمار'], row, ['لا تحويلات مطابقة', 'يظهر هنا كل تحويل بين الرصيد المالي ومحفظة الاستثمار.', 'arrows-clockwise']));
+    frame('transfers', l, ['التحويل', 'صاحبة الحساب', 'الاتجاه', 'المبلغ', 'الرصيد المالي', 'محفظة الاستثمار'], row, ['لا تحويلات بعد', 'يظهر هنا كل تحويل بين الرصيد المالي ومحفظة الاستثمار.', 'arrows-clockwise']));
 }
 // `brief` (lists): the bar and one line; the four counts are read out and shown in full in the details sheet.
 export function progress(p = {}, brief = false) {
@@ -202,7 +204,7 @@ function positions(st) {
     ${cell('المبالغ', `<dl class="inv-lines"><div><dt>الأصل</dt><dd>${amount(p.principal, p.currency)}</dd></div><div><dt>أصل مسترد</dt><dd>${amount(p.recovered_principal, p.currency)}</dd></div><div><dt>ربح محقق</dt><dd>${amount(p.realized_profit, p.currency)}</dd></div></dl>`)}
     ${cell('الحالة', pill(POSITION_STATES, p.status, p.status_label))}${cell('', act('التفاصيل', 'inv-position', p.id))}</tr>`;
   return panel('المشاركات', 'كل مشاركة تحتفظ بشروطها التي تأكدت بها، ولا تغيّرها نسخة لاحقة.', tools,
-    frame('positions', l, ['المشاركة', 'المستثمِرة', 'المنتج', 'التقدم', 'المبالغ', 'الحالة', ''], row, ['لا مشاركات مطابقة', 'تظهر المشاركة هنا عند تأكيدها من التطبيق.', 'plant']));
+    frame('positions', l, ['المشاركة', 'المستثمِرة', 'المنتج', 'التقدم', 'المبالغ', 'الحالة', ''], row, ['لا مشاركات بعد', 'تظهر المشاركة هنا عند تأكيدها من التطبيق.', 'plant']));
 }
 export const share = (done, total) => { const r = Number(total) > 0 ? Math.max(0, Math.min(1, Number(done) / Number(total))) : 0; return `<div class="inv-share"><div class="inv-share-bar"><i style="transform:scaleX(${r})"></i></div><small><bdi>${N(done)}</bdi> من <bdi>${N(total)}</bdi></small></div>`; };
 function campaigns(st) {
@@ -224,7 +226,7 @@ function baskets(st) {
     <dl class="inv-facts compact"><div><dt>أصل السلة</dt><dd>${amount(b.principal, cur(b))}</dd></div><div><dt>الربح الثابت عند اكتمال البيع</dt><dd>${amount(b.profit_at_completion, cur(b))}</dd></div></dl>
     ${b.available === false && b.reason ? note(b.reason, 'warn') : ''}<footer>${act('تحرير السلة', 'inv-basket', b.id, 'secondary')}</footer></article>`;
   const body = l.error && !l.loaded ? errorBlock(l.error) : !l.loaded ? skeleton(3)
-    : l.rows.length ? `<div class="inv-basket-grid${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.map(card).join('')}</div>` : empty('لا سلال بعد', 'السلة مجموعة من منتجين أو ثلاثة بقطع كاملة، تُموَّل كلها أو لا شيء.', '', '', 'stack');
+    : l.rows.length ? `<div class="inv-basket-grid${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.map(card).join('')}</div>` : noRows({off: on ? '' : 'لا تظهر السلال في التطبيق قبل تفعيلها من إعدادات الاستثمار.', on: act('الإعدادات', 'inv-tab', 'settings', 'primary', 'sliders-horizontal'), title: 'لا سلال بعد', text: 'السلة مجموعة من منتجين أو ثلاثة بقطع كاملة، تُموَّل كلها أو لا شيء.', icon: 'stack'});
   return panel('السلال', 'امتداد اختياري، مغلق افتراضيًا. لا يظهر في التطبيق إلا بعد تفعيله من الإعدادات.', '',
     note(on ? 'ميزة السلال مفعّلة: السلال «المفعّلة» فقط تُعرض للتمويل، و«المعاينة» تُعرض بلا تمويل.' : 'ميزة السلال مغلقة الآن. يمكنك تجهيز السلال هنا، ولن تظهر لأحد قبل تفعيل الميزة.', on ? '' : 'calm', on ? 'check-circle' : 'shield-check') + body,
     button('سلة جديدة', 'inv-basket-new', '', 'primary', 'plus'));
@@ -238,7 +240,7 @@ function sales(st) {
     ${cell('النسبة', pill(ATTRIBUTIONS, s.attribution) + (s.team_at_correction ? '<small>بفريق اليوم لا وقت الطلب</small>' : ''))}${cell('الحالة', pill(SALE_STATES, s.state) + (s.void_reason ? `<small>${E(VOID_REASONS[s.void_reason] || s.void_reason)}</small>` : ''))}${cell('الربط', `مربوط <bdi>${N(s.linked)}</bdi> · غير مربوط <bdi>${N(s.unlinked)}</bdi>${(s.skipped || []).length ? `<small>تجاوز ${counted(s.skipped.length, 'مشاركة', '', { after: true })}</small>` : ''}`)}
     ${cell('', act(s.attribution === 'review' ? 'مراجعة النسبة' : 'التفاصيل', 'inv-sale', s.order_item_id, s.attribution === 'review' ? 'secondary' : 'text'))}</tr>`;
   return panel('المبيعات كما يراها محرك الاستثمار', 'لكل بند: لمن نُسب، وبأي مشاركة رُبط، ولماذا تجاوز غيرها.', tools,
-    frame('sales', l, ['الطلب', 'المنتج', 'البائعة', 'النسبة', 'الحالة', 'الربط', ''], row, ['لا مبيعات مطابقة', 'تظهر هنا بنود الطلبات لمنتجات عليها مشاركات.', 'package']));
+    frame('sales', l, ['الطلب', 'المنتج', 'البائعة', 'النسبة', 'الحالة', 'الربط', ''], row, ['لا مبيعات بعد', 'تظهر هنا بنود الطلبات لمنتجات عليها مشاركات.', 'package']));
 }
 function coverage(st) {
   const l = st.coverage;
@@ -278,7 +280,7 @@ function log(st) {
   const row = e => `<tr>${cell('الوقت', date(e.at))}${cell('بواسطة', `<b>${E(e.actor_name || ACTORS[e.actor_kind] || '—')}</b>${e.actor_name && ACTORS[e.actor_kind] ? `<small>${E(ACTORS[e.actor_kind])}</small>` : ''}`)}${cell('النوع', E(LOG_ENTITIES[e.entity] || e.entity || '—'))}
     ${cell('الإجراء', `<b>${E(e.label || e.action || '—')}</b>`)}${cell('المرجع', code(e.reference))}${cell('ملاحظة', e.note ? `<span class="inv-wrap">${E(e.note)}</span>` : '<span class="inv-none">—</span>')}</tr>`;
   return panel('سجل التغييرات والإجراءات', 'مَن فعل ماذا ومتى، على الإعدادات والإيداعات والمشاركات والتسويات.', tools,
-    frame('log', l, ['الوقت', 'بواسطة', 'النوع', 'الإجراء', 'المرجع', 'ملاحظة'], row, ['لا سجلات مطابقة', 'يُكتب هنا كل تغيير وكل إجراء إداري.', 'clock-counter-clockwise']));
+    frame('log', l, ['الوقت', 'بواسطة', 'النوع', 'الإجراء', 'المرجع', 'ملاحظة'], row, ['لا سجلات بعد', 'يُكتب هنا كل تغيير وكل إجراء إداري.', 'clock-counter-clockwise']));
 }
 
 // ---- settings --------------------------------------------------------------------------------------------------

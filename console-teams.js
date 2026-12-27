@@ -1,5 +1,5 @@
 import {escapeHTML as E,number as N,MEMBER_STATES,date,counted} from './console-model.js';
-import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {TEAM_PAGE,blankTeams,teamTerm,capacityBand,capacityTotals} from './console-team-work.js';
 export {readTeamDirectory,teamWorkAction,teamWorkInput,TEAM_PAGE,blankTeams} from './console-team-work.js';
 export {inviteSheet} from './marketer-app-links.js';
@@ -38,7 +38,7 @@ function localPanel(t,rows,title,caption,action,placeholder,headers,render){
  const slice=rows.slice(offset,offset+TEAM_PAGE);
  return `<section class="panel">${panelHead(title,caption,action)}
  <div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-team-query aria-label="${E(placeholder)}" placeholder="${E(placeholder)}" value="${E(page.query)}"></label></div>
- ${rows.length?table(headers,slice.map(render).join(''),'team-aux')+pagination(offset,slice.length,rows.length,'team-turn'):empty(page.query?'لا نتائج مطابقة':'القائمة فارغة',page.query?'يلزم تغيير عبارة البحث.':'لا توجد سجلات لعرضها حاليًا.','','','users-three')}</section>`;
+ ${rows.length?table(headers,slice.map(render).join(''),'team-aux')+pagination(offset,slice.length,rows.length,'team-turn'):noRows({filtered:!!page.query?.trim(),clear:clearButton('list-clear','teams'),title:'لا سجلات بعد',text:'تظهر السجلات هنا عند إنشائها.',icon:'users-three'})}</section>`;
 }
 function practiceTeams(d,t){
  const dir=d.teamDirectories?.practice;
@@ -66,7 +66,7 @@ function liveTeams(s,t,sum){
  let body;
  if(t.error)body=`<p class="form-error" role="alert">${E(t.error)} ${button('إعادة المحاولة','teams-reload','','text')}</p>`;
  else if(!res||t.loading)body='<p class="padded" role="status">جارٍ تحميل الفرق…</p>';
- else if(!res.rows.length)body=empty('لا توجد فرق مطابقة','يلزم تغيير البحث أو الفلاتر.','','','users-three');
+ else if(!res.rows.length)body=noRows({filtered:Object.values(f).some(v=>v&&v!=='all'),clear:clearButton('team-reset'),title:'لا فرق بعد',text:'يجمع الفريق المشرفة ومسوّقاتها تحت كود واحد.',icon:'users-three'});
  else body=table(['الفريق والكود','المفعّلات / '+N(sum.capacity??100),'المشرفة والإدارة','طلبات الانضمام','الإجراءات'],res.rows.map(teamRow).join(''),'teams-table')+pagination(res.offset,res.rows.length,Number(res.total),'teams-page');
  return `${metrics}<section class="panel">${panelHead('فرق التشغيل',counted(sum.active,'فريق','فعّال')+' · '+counted(sum.approved,'عضوية','معتمد')+' · سعة الفريق '+count(sum.capacity??100))}${toolbar}${body}</section>`;
 }

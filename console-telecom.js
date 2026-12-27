@@ -101,7 +101,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   if(!soft||!$('.tc-results'))content.innerHTML=frame(d,tab,filters,broker);
   $('[data-summary]').innerHTML=summary(d,broker);
   const area=$('.tc-results');
-  const html=results(d,tab,broker,offset,limit);
+  const html=results(d,tab,broker,offset,limit,filters);
   if(!soft||!area.firstChild||visibleRows!==html){
    const x=area.querySelector('.tc-scroll')?.scrollLeft;
    area.innerHTML=html;

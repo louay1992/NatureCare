@@ -1,5 +1,5 @@
 import { date, escapeHTML as E, matches, money as M, number as N, counted } from './console-model.js';
-import { icon } from './console-views.js';
+import { icon,noRows } from './console-views.js';
 import { signAdsCreative } from './console-ad-creative.js';
 import { createPartnerAccounts } from './console-ad-partner-accounts.js';
 import { createPartnerCalculator } from './console-ad-partner-calculator.js';
@@ -202,8 +202,8 @@ function queue(data, tab, query, currentFilter, pageLimit = 40) {
   const states = isPages ? { review: ['بحاجة لتدخّل الفريق'], company: ['مشكلة في إعدادات الشركة'], ...PAGE_STATES } : CAMPAIGN_STATES;
   const blocked = isPages ? data.pages.filter(companyBlocked).length : 0;
   const title = { campaigns: 'طلبات الحملات', pages: 'الصفحات الإعلانية', settlement: 'تقارير الحملات والمطابقة', support: 'متابعة الاستفسارات' }[tab];
-  const emptyLabel = { campaigns: 'لا توجد حملات إعلانية', pages: 'لا توجد طلبات تفويض', settlement: 'لا توجد مبالغ قيد المطابقة',
-    support: 'لا توجد استفسارات مرتبطة بالحملات' }[tab];
+  const emptyLabel = { campaigns: 'لا حملات بعد', pages: 'لا طلبات تفويض بعد', settlement: 'لا مبالغ قيد المطابقة',
+    support: 'لا استفسارات بعد' }[tab];
   const cue = { campaigns: 'ستظهر هنا طلبات المسوّقات والمشرفات للمراجعة والتشغيل.',
     pages: 'عند طلب تفويض صفحة من Plus، يمكن التحقق من هويتها من هنا.',
     settlement: 'يظهر المصروف الموثق وحالة الحجز بعد قبول عرض الحملة.',
@@ -221,7 +221,7 @@ function queue(data, tab, query, currentFilter, pageLimit = 40) {
       ${Object.entries(isPages ? states : { ...states, hold_pending: ['بانتظار التفويض'] }).map(([v, [name]]) => `<option value="${v}"${v === currentFilter ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
       <button type="submit" class="button secondary">${icon('magnifying-glass')} تطبيق الفلاتر</button></form></div>
     <div class="ads-rows">${rows.length ? shown.map((row) => isPages ? pageRow(row) : campaignRow(row, data)).join('')
-      : empty(filtering ? 'لا نتائج مطابقة' : emptyLabel, filtering ? 'يلزم تبديل البحث أو عرض كل الحالات.' : cue)}</div>
+      : noRows({ filtered: Boolean(filtering), clear: act('مسح الفلاتر', 'clear-filters'), off: !data.enabled && tab === 'campaigns' ? 'استقبال طلبات الحملات متوقف. تظهر الطلبات هنا بعد تفعيله.' : '', title: emptyLabel, text: cue, icon: 'target' })}</div>
     ${shown.length < rows.length ? act('عرض المزيد', 'more-pages') : ''}
     </section>`;
 }
@@ -1037,6 +1037,12 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
       pageLimit += 40;
       paint();
       root.querySelectorAll('[data-ads-action="page"]')[pageLimit - 40]?.focus();
+      return;
+    }
+    if (action === 'clear-filters') {
+      pageLimit = 40; query = ''; filterValue = '';
+      paint();
+      root.querySelector('[data-ads-filter] input')?.focus({ preventScroll: true });
       return;
     }
     if (action === 'company-pages' && tab === 'pages') {

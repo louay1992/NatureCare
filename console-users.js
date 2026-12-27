@@ -1,7 +1,7 @@
 // User management: one compact, server-paginated list per kind of user, and a details sheet with everything about a
 // person. Built for tens of thousands of marketers: the console holds one page of rows at a time, never everyone.
 import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted} from './console-model.js';
-import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {permissionLabel,permissionsEditor} from './console-permissions.js';
 import {profileShell,profileFinancialIdentity,salesTeamPosition} from './console-daily-profile.js';
 import {signinInvitable} from './marketer-app-links.js';
@@ -46,7 +46,7 @@ function trainingList(u){
  if(u.trainingError)return `<p class="form-error" role="alert">${E(u.trainingError)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
  if(!u.training)return '<p class="padded" role="status">جارٍ تحميل حسابات التدريب…</p>';
  const q=u.query.trim().toLowerCase(),rows=u.training.filter(a=>!q||(a.name+' '+(a.phone||'')).toLowerCase().includes(q));
- if(!rows.length)return empty('لا توجد حسابات تدريب','يلزم إنشاء حساب واختيار فريق تدريب.','','','users-three');
+ if(!rows.length)return noRows({filtered:!!q,clear:clearButton('list-clear','users'),title:'لا حسابات تدريب بعد',text:'يلزم إنشاء حساب واختيار فريق تدريب.',icon:'users-three'});
  return `<div class="table-scroll"><table><thead><tr><th>الاسم</th><th>الدور</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.map(a=>`<tr class="training-row"><td><b>${E(a.name)}</b><small>${phone(a.phone)}</small></td><td>${E(ROLE_ONE[a.role]||a.role)}</td><td>${a.role==='marketer'?badge(a.approved?'عضوية فعّالة':'بانتظار المشرفة',a.approved?'green':'amber'):badge('فعّال','green')}</td><td class="row-actions"><a class="button text" target="_blank" rel="noopener" href="/console/practice">دخول الحساب</a></td></tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -55,7 +55,7 @@ function adminAccounts(u){
  if(!u.admins)return '<p class="padded" role="status">جارٍ تحميل حسابات اللوحة…</p>';
  const query=u.adminQuery.trim().toLowerCase();
  const rows=u.admins.filter(a=>`${a.name||''} ${a.email||''}`.toLowerCase().includes(query));
- if(!rows.length)return empty(query?'لا توجد حسابات مطابقة':'لا توجد حسابات للوحة',query?'يمكن تجربة اسم أو بريد آخر.':'يلزم إرسال دعوة لإضافة أول مستخدم.', '', '', 'shield-check');
+ if(!rows.length)return noRows({filtered:!!query,clear:clearButton('list-clear','users'),title:'لا حسابات للوحة بعد',text:'يلزم إرسال دعوة لإضافة أول مستخدم.',icon:'shield-check'});
  return `<div class="admin-account-list">${rows.map(a=>{
   const permissions=ADMIN_SCOPES.filter(([id])=>a.permissions?.includes(id)).map(([,label])=>label);
   const status=ADMIN_STATUSES[a.status]||ADMIN_STATUSES.pending;
@@ -102,7 +102,7 @@ export function usersPage(s){
  else if(u.role==='training')body=trainingList(u);
  else if(u.error&&!res)body=`<p class="form-error" role="alert">${E(u.error)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل المستخدمين…</p>';
- else if(!res.rows.length)body=empty('لا يوجد مستخدمون مطابقون',u.query?'يمكن تجربة اسم أو رقم آخر.':'يلزم إنشاء حساب من زر «حساب جديد».','','','users-three');
+ else if(!res.rows.length)body=noRows({filtered:!!u.query.trim(),clear:clearButton('list-clear','users'),title:'لا مستخدمين بعد',text:'تظهر الحسابات هنا عند إنشائها.',icon:'users-three'});
  else{
   const kind=u.role==='captain'?'captain':u.role==='marketer'?'marketer':'leader',row={captain:captainRow,marketer:marketerRow,leader:leaderRow}[kind];
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);

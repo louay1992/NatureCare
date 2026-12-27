@@ -87,6 +87,7 @@ const READ_ACTIONS = new Set([
  'appearance','ambience','close','search','search-close','search-result','route','refresh','logout','profile','menu','sidebar-toggle',
  'popover-close','record-back','order','order-status','order-view','order-sort','order-stale','order-filters-reset','order-filter-clear',
  'exchanges','exchanges-menu','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-gallery-plans','cat-price-guidance','cat-launch','cat-family',
+ 'list-clear','peer-clear','inv-clear','inv-filter','ca-clear','creq-clear','incs-reset',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'team-tab','team-band','team-reset','team-turn','teams-page','teams-reload','users-marketers','user-details','directory-profile','users-role','users-page','users-reload','earn-statement',
  'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-prev','fs-people-next',

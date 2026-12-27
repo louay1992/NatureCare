@@ -7,8 +7,8 @@
 // The server owns every rule (supabase/migrations/20261213150000_incentive_cycles.sql); these screens read it and
 // record decisions. Phones: a filter sheet, cards and the record full screen with its main action under the thumb.
 // Desktop: visible filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES).
-import {escapeHTML as E,number as N,money as M,date,counted} from './console-model.js';
-import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {escapeHTML as E,number as N,money as M,date,counted,percent} from './console-model.js';
+import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {dayText} from './console-incentive-settings.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
@@ -27,7 +27,6 @@ const GROUPS=[['affecting','المؤثرة'],['needs_review','تحتاج تصن�
 const REASONS=['ألغاه الزبون قبل الخروج للتوصيل','موعد متفق عليه مع الزبون','خطأ في الطلب من المسوّقة','تأخر بسبب الكابتن','عنوان غير صحيح'];
 const UNCLASSIFIED='غير مصنف';
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
-export const percent=v=>v==null||!Number.isFinite(Number(v))?'—':(Number.isInteger(Number(v))?String(Number(v)):Number(v).toFixed(1))+'%';
 const tierName=t=>t?.name||(t?.key?TIERS.find(x=>x[0]===t.key)?.[1]:'')||'';
 const tierBadge=r=>r.tier?badge('الباقة '+tierName(r.tier),TIER_TONE[r.tier.key]||'gray'):badge(r.state_reason==='no_orders'?'لا طلبات محتسبة':UNCLASSIFIED,'gray');
 const stateBadge=s=>{const [l,t]=STATES[s]||['—','gray'];return badge(l,t);};
@@ -85,7 +84,7 @@ export function incentivesPage(s){
  const status=st.error?`<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','inc-refresh')}</div>`
   :st.loading&&!res?`<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ حساب حوافز الكباتن…</span></div>`:'';
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
-  :res&&!st.error?empty(st.q||st.status||st.province?'لا كباتن مطابقون':'لا دورات حوافز بعد','تبدأ الدورة حين تفعّل حوافز الكابتن من «إعدادات حوافز التوصيل»، وتمتد شهرًا من لحظة التفعيل.','route:incentive-settings','إعدادات حوافز التوصيل','percent'):'';
+  :res&&!st.error?noRows({filtered:!!(st.q||st.status||st.province),clear:clearButton('inc-clear'),off:'تبدأ دورة الكابتن عند تفعيل حوافزه، وتمتد شهرًا من لحظة التفعيل.',on:button('إعدادات حوافز التوصيل','route','incentive-settings','primary','sliders-horizontal')}):'';
  return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${panelHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن خارج الحساب.',`<div class="button-row">${button('الإعدادات والتفعيل','route','incentive-settings','secondary','sliders-horizontal')}${button('تحديث','inc-refresh','','secondary','arrows-clockwise')}</div>`)}
   <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>
   ${status}${list}</section>`;
@@ -208,7 +207,7 @@ export function incentivesController(ctx){
   const s=st();
   if(a==='inc-refresh'){void load();return;}
   if(a==='inc-page'){s.offset=Math.max(0,s.offset+(v==='next'?INCENTIVE_PAGE:-INCENTIVE_PAGE));void load();return;}
-  if(a==='inc-clear'){s.status=s.province='';s.offset=0;void load();return;}
+  if(a==='inc-clear'){s.status=s.province=s.q='';s.offset=0;void load();return;}
   if(a==='inc-open'){void open(v);return;}
   if(!current)return;
   if(a==='inc-group'){s.group=v;s.orders=null;s.reviewing=null;show();void loadOrders();return;}

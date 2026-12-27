@@ -1,7 +1,7 @@
 import {peerAnalyticsBody,peerRequestRows,peerRequestDetails,peerRequestStates,peerPdfHtml,printPeerReport} from './console-peer-reports.js';
 // The two ends of one peer operation. All balances, permissions and final effects come from the server.
 import {escapeHTML as E,number as N,money as M,date,counted} from './console-model.js';
-import {icon,button,empty,attentionRow} from './console-views.js';
+import {icon,button,empty,attentionRow,noRows,clearButton} from './console-views.js';
 import {excelReport} from './console-excel.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {showFieldErrors,working} from './console-feedback.js';
@@ -22,6 +22,8 @@ const adminActions={
 };
 const UNAVAILABLE='العمليات بين الكباتن غير مفعّلة على الخادم بعد.';
 const routeKind=route=>route==='peer-cash'?'cash':'stock';
+// The view of every captain and state is no filter; anything else narrows the list.
+const filteredBy=f=>Object.entries(f).some(([key,value])=>key!=='kind'&&value&&value!=='all');
 const initial=()=>({filters:{status:'all',captain_id:'',province_id:'',currency:'',search:'',from:'',to:''},offset:0,result:null,loading:false,error:''});
 export const blankPeerTransfers=()=>({view:'operations',stock:initial(),cash:initial(),requests:initial(),analytics:{...initial(),filters:{...initial().filters,kind:'all'}},settings:null,policies:null,summary:{status:'idle',counts:null}});
 const ref=t=>t.reference||`${t.kind==='cash'?'NC-CASH':'NC-STOCK'}-${t.transfer_no}`;
@@ -29,6 +31,8 @@ const stateBadge=t=>{const [label,tone,i]=PEER_STATES[t.status]||['غير متا
 const kindLabel=kind=>kind==='cash'?'التحويلات المالية بين الكباتن':'المناقلات بين الكباتن';
 const amount=t=>t.kind==='cash'?M(t.amount,t.currency):counted(t.units??t.items?.reduce((n,i)=>n+Number(i.qty),0)??0,'قطعة');
 const smallStatus=st=>st.error?`<div class="peer-error" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','peer-retry','','secondary','arrows-clockwise')}</div>`:'';
+// What an empty list says while the captains cannot send, and the button that opens the switch.
+const OFF='لا يرسل الكباتن عمليات من تطبيقهم قبل تفعيلها من الإعدادات.',SWITCH=()=>button('الإعدادات','peer-settings','','primary','sliders-horizontal');
 const settingsKnown=s=>s.peerTransfers?.settings;
 const validSettings=x=>x&&typeof x.stock_enabled==='boolean'&&typeof x.cash_enabled==='boolean'&&['max_amount','daily_limit','reminder_hours','escalation_hours'].every(k=>x[k]==null||Number.isFinite(x[k]));
 const options=(items,current)=>items.map(([v,l])=>`<option value="${E(v)}"${v===current?' selected':''}>${E(l)}</option>`).join('');
@@ -60,8 +64,9 @@ function sharedFilters(s,f,{requests=false,analytics=false}={}){
  ${analytics?filter('نوع العملية','kind',key=>`<select data-peer-filter="${key}">${options([['all','البضاعة والعهدة'],['stock','البضاعة'],['cash','العهدة']],f.kind)}</select>`):''}`;
 }
 function auxiliaryPage(s,mode){
- const st=s.peerTransfers[mode],f=st.filters,requests=mode==='requests';
- return `<section class="panel peer-panel peer-auxiliary" aria-busy="${st.loading}"><div class="panel-head"><div><h2>${requests?'طلبات التعاون بالبضاعة':'تقارير التعاون بين الكباتن'}</h2><p>${requests?'تراقب الإدارة الطلب دون الحجز أو الموافقة نيابة عن الكابتن المزوّد.':'المناقلات والتحويلات المالية بحسب الفترة والمحافظة، دون زيادة التحصيل.'}</p></div>${button('تحديث','peer-retry','','secondary','arrows-clockwise')}</div><form class="peer-filters peer-extended-filters" id="peer-filters">${requests?`${filter('بحث بالرقم أو الكابتن','search',key=>`<input type="search" data-peer-filter="${key}" value="${E(f.search)}" placeholder="رقم الطلب أو الكابتن…">`)}${filter('الحالة','status',key=>`<select data-peer-filter="${key}">${options([['all','كل الحالات'],...Object.entries(peerRequestStates).map(([key,[label]])=>[key,label])],f.status)}</select>`)}${filter('الكابتن','captain_id',key=>`<select data-peer-filter="${key}">${options([['','كل الكباتن'],...s.data.captains.map(c=>[c.id,c.name])],f.captain_id)}</select>`)}`:''}${sharedFilters(s,f,{requests,analytics:!requests})}</form>${smallStatus(st)}${st.loading&&!st.result?'<div class="peer-loading" role="status">جارٍ تحميل بيانات التعاون…</div>':''}${requests?peerRequestRows(st.result,st.offset,st.loading):`<div class="peer-analytics-body">${peerAnalyticsBody(st.result)}</div>`}</section>`;
+ const st=s.peerTransfers[mode],f=st.filters,requests=mode==='requests',set=settingsKnown(s);
+ const blank={filtered:filteredBy(f),clear:clearButton('peer-clear'),off:set&&(requests?!set.stock_enabled:!set.stock_enabled&&!set.cash_enabled)?OFF:'',on:SWITCH()};
+ return `<section class="panel peer-panel peer-auxiliary" aria-busy="${st.loading}"><div class="panel-head"><div><h2>${requests?'طلبات التعاون بالبضاعة':'تقارير التعاون بين الكباتن'}</h2><p>${requests?'تراقب الإدارة الطلب دون الحجز أو الموافقة نيابة عن الكابتن المزوّد.':'المناقلات والتحويلات المالية بحسب الفترة والمحافظة، دون زيادة التحصيل.'}</p></div>${button('تحديث','peer-retry','','secondary','arrows-clockwise')}</div><form class="peer-filters peer-extended-filters" id="peer-filters">${requests?`${filter('بحث بالرقم أو الكابتن','search',key=>`<input type="search" data-peer-filter="${key}" value="${E(f.search)}" placeholder="رقم الطلب أو الكابتن…">`)}${filter('الحالة','status',key=>`<select data-peer-filter="${key}">${options([['all','كل الحالات'],...Object.entries(peerRequestStates).map(([key,[label]])=>[key,label])],f.status)}</select>`)}${filter('الكابتن','captain_id',key=>`<select data-peer-filter="${key}">${options([['','كل الكباتن'],...s.data.captains.map(c=>[c.id,c.name])],f.captain_id)}</select>`)}`:''}${sharedFilters(s,f,{requests,analytics:!requests})}</form>${smallStatus(st)}${st.loading&&!st.result?'<div class="peer-loading" role="status">جارٍ تحميل بيانات التعاون…</div>':''}${requests?peerRequestRows(st.result,st.offset,st.loading,blank):`<div class="peer-analytics-body">${peerAnalyticsBody(st.result,blank)}</div>`}</section>`;
 }
 
 export function peerTransferPage(s){
@@ -70,7 +75,7 @@ export function peerTransferPage(s){
  const metric=(key,label,i,caption)=>`<button type="button" class="peer-metric${f.status===key?' selected':''}" data-action="peer-status" data-value="${key}" aria-pressed="${f.status===key}"><span>${icon(i)}${E(label)}</span><strong>${N(stats[key]||0)}</strong><small>${E(caption)}</small></button>`;
  const tab=(k,label,i)=>`<button type="button" role="tab" aria-selected="${kind===k}" data-action="peer-route" data-value="peer-${k}" class="peer-tab${kind===k?' selected':''}">${icon(i)}<span>${label}</span></button>`;
  if(mode!=='operations')return `<section class="peer-workspace" aria-label="عمليات بين الكباتن"><div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','المناقلات','package')}${tab('cash','التحويلات المالية','wallet')}</div>${modeTabs(mode)}${auxiliaryPage(s,mode)}</section>`;
- const visible=p?`${counted(p.total,'عملية','مطابق')} · ${rows.length?N(st.offset+1)+'–'+N(st.offset+rows.length):'0'}`:'';
+ const visible=p?`${counted(p.total,'عملية',filteredBy(f)?'مطابق':'')}${rows.length?` · ${N(st.offset+1)}–${N(st.offset+rows.length)}`:''}`:'';
  return `<section class="peer-workspace" aria-label="عمليات بين الكباتن">
   <div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','المناقلات','package')}${tab('cash','التحويلات المالية','wallet')}${kind==='all'?'<button type="button" role="tab" aria-selected="true" class="peer-tab selected" data-action="peer-scope-all">كل العمليات</button>':''}</div>${modeTabs(mode)}
   <div class="peer-intro"><div class="peer-emblem" aria-hidden="true">${icon(kind==='cash'?'wallet':kind==='all'?'arrows-clockwise':'package')}</div><div><h2>${kind==='all'?'كل العمليات بين الكباتن':kind==='cash'?'العهدة تنتقل. إجمالي الشركة ثابت.':'حجز واضح. استلام موثّق.'}</h2><p>${kind==='all'?'البضاعة والعهدة ضمن حالة المتابعة المختارة من الرئيسية.':kind==='cash'?'تنتقل مسؤولية النقد بعد الاستلام؛ التحويل ليس تحصيلًا جديدًا أو تسديدًا للشركة.':'لا تُتاح القطع للمستلم قبل التأكيد، وتبقى الفروقات محجوزة حتى المطابقة.'}</p></div>
@@ -84,7 +89,8 @@ export function peerTransferPage(s){
     ${sharedFilters(s,f)}
    </form>${smallStatus(st)}
    ${st.loading&&!p?`<div class="peer-loading" role="status"><span class="peer-load-mark" aria-hidden="true">${icon('leaf')}</span><div><b>جارٍ مطابقة السجل…</b><small>نحمّل الأرقام وحالة الطرفين.</small></div></div><div class="peer-skeleton" aria-hidden="true"></div>`:''}
-   ${rows.length?`<div class="peer-rows">${rows.map(t=>`<article class="peer-row" data-peer-row="${E(t.id)}"><div class="peer-row-icon" aria-hidden="true">${icon(t.kind==='cash'?'wallet':'package')}</div><div class="peer-row-main"><button class="peer-reference" type="button" data-action="peer-details" data-value="${E(t.id)}"><bdi>${E(ref(t))}</bdi></button><p><b>${E(t.sender_name)}</b><span aria-label="إلى"> ← </span><b>${E(t.receiver_name)}</b></p><small>${E(date(t.created_at))}${t.handed_over?' · سُلّمت ماديًا':''}</small></div><div class="peer-row-value"><strong><bdi>${E(amount(t))}</bdi></strong>${stateBadge(t)}${t.overdue?'<small class="peer-late">تجاوزت مهلة المتابعة</small>':''}</div><button type="button" class="peer-open" data-action="peer-details" data-value="${E(t.id)}" aria-label="تفاصيل ${E(ref(t))}">${icon('caret-left')}</button></article>`).join('')}</div>`:p&&!st.loading&&!st.error?empty('لا عمليات مطابقة','يلزم تغيير الفلاتر أو انتظار إرسال عملية من تطبيق أحد الكباتن.','','',kind==='cash'?'wallet':'package'):''}
+   ${rows.length?`<div class="peer-rows">${rows.map(t=>`<article class="peer-row" data-peer-row="${E(t.id)}"><div class="peer-row-icon" aria-hidden="true">${icon(t.kind==='cash'?'wallet':'package')}</div><div class="peer-row-main"><button class="peer-reference" type="button" data-action="peer-details" data-value="${E(t.id)}"><bdi>${E(ref(t))}</bdi></button><p><b>${E(t.sender_name)}</b><span aria-label="إلى"> ← </span><b>${E(t.receiver_name)}</b></p><small>${E(date(t.created_at))}${t.handed_over?' · سُلّمت ماديًا':''}</small></div><div class="peer-row-value"><strong><bdi>${E(amount(t))}</bdi></strong>${stateBadge(t)}${t.overdue?'<small class="peer-late">تجاوزت مهلة المتابعة</small>':''}</div><button type="button" class="peer-open" data-action="peer-details" data-value="${E(t.id)}" aria-label="تفاصيل ${E(ref(t))}">${icon('caret-left')}</button></article>`).join('')}</div>`:p&&!st.loading&&!st.error?noRows({filtered:filteredBy(f),clear:clearButton('peer-clear'),off:settings&&(kind==='all'?!settings.stock_enabled&&!settings.cash_enabled:!settings[kind+'_enabled'])?OFF:'',on:SWITCH(),
+    title:'لا عمليات بعد',text:'تظهر العملية هنا حين يرسلها كابتن من تطبيقه إلى كابتن آخر.',icon:kind==='cash'?'wallet':'package'}):''}
    ${p?`<div class="peer-pager"><span>${E(visible)}</span><div>${button('السابق','peer-page','prev','secondary').replace('<button ',st.loading||st.offset<=0?'<button disabled ':'<button ')}${button('التالي','peer-page','next','secondary').replace('<button ',st.loading||st.offset+PEER_PAGE>=p.total?'<button disabled ':'<button ')}</div></div>`:''}
    <div class="peer-export-error" role="alert"></div>
   </section><div class="info-note">${icon('shield-check')} لا يعتمد إقفال الجولة أو انتهاء المهلة عمليةً معلّقة، ولا يفك حجزها تلقائيًا.</div>
@@ -343,6 +349,7 @@ export function peerTransfersController(ctx){
   if(a==='peer-mode'){if(!['operations','requests','analytics'].includes(v))return;clearTimeout(timer);state.peerTransfers.view=v;if(v==='requests'&&state.route!=='peer-stock')ctx.navigate('peer-stock');else{ctx.render();await load();}return;}
   if(a==='peer-retry'){await load();return;}
   if(a==='peer-status'){const st=current();st.filters.status=st.filters.status===v?'all':v;st.offset=0;await load();return;}
+  if(a==='peer-clear'){clearTimeout(timer);const st=current(),kind=st.filters.kind;st.filters={...initial().filters,...(kind&&{kind})};st.offset=0;await load();return;}
   if(a==='peer-page'){const st=current();if(st.loading)return;const next=Math.max(0,st.offset+(v==='next'?PEER_PAGE:-PEER_PAGE));if(v==='next'&&next>=st.result?.total)return;st.offset=next;await load();return;}
   if(a==='peer-notification'){state.peerTransfers.view='operations';operation=null;await open(v,'',true);return;}
   if(a==='peer-request-details'){await openRequest(v);return;}

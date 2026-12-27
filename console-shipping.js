@@ -9,7 +9,7 @@
 // received from «المالية»), and what a shipping company owes him is between them. The console records no company
 // settlement and writes nothing off; the earlier statements stay readable as history.
 import {escapeHTML as E, number as N, date, money, counted, change, span} from './console-model.js';
-import {badge, button, empty, icon, panelHead} from './console-views.js';
+import {badge, button, empty, icon, panelHead, noRows, clearButton} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {arabicError, missingFunction} from './console-errors.js';
 import {showFieldErrors, tellForm} from './console-feedback.js';
@@ -83,7 +83,7 @@ function summaryCards(o) {
 function ordersTab(s) {
   const o = s.orders, r = o.result, f = o.filters, ov = s.overview;
   const rows = !r ? skeleton(5) : !r.rows.length
-    ? empty('لا توجد طلبات شحن مطابقة', Object.values(f).some(Boolean) ? 'يلزم تغيير الفلاتر أو مسحها.' : 'تظهر هنا الطلبات التي تقع في مناطق الشحن بعد إنشائها.', '', '', 'package')
+    ? noRows({filtered: Object.values(f).some(Boolean), clear: clearButton('ship-clear'), title: 'لا طلبات شحن بعد', text: 'تظهر هنا الطلبات التي تقع في مناطق الشحن بعد إنشائها.', icon: 'package'})
     : table(['الطلب', 'الزبون', 'المنطقة', 'الشركة والبوليصة', 'المرحلة', 'المبلغ', 'المال', 'مسؤول الشحن', ''], r.rows.map(x => [
         `<strong>#${N(x.order_no)}</strong><small class="inventory-note">${date(x.created_at)}</small>`,
         `${E(x.customer_name)}<small class="inventory-note">${phone(x.customer_phone)}</small>`,
@@ -214,7 +214,7 @@ function feesSheet(x, area) {
 
 function setupTab(s) {
   const ov = s.overview;
-  const companies = !ov ? skeleton(2) : !ov.companies.length ? empty('لا توجد شركات شحن', 'يلزم إضافة شركة لاختيارها عند إعداد منطقة شحن.', '', '', 'truck')
+  const companies = !ov ? skeleton(2) : !ov.companies.length ? empty('لا شركات شحن بعد', 'يلزم إضافة شركة لاختيارها عند إعداد منطقة شحن.', '', '', 'truck')
     : table(['الشركة', 'رابط التتبع', 'مهلة التحويل', 'رسوم التحصيل', 'خسارة المرتجع الافتراضية', 'المناطق', ''], ov.companies.map(c => [
         `<strong>${E(c.name)}</strong>${c.active ? '' : ' ' + badge('موقوفة', 'gray')}`, c.tracking_url ? '<bdi>' + E(c.tracking_url) + '</bdi>' : '—', counted(c.remit_days, 'يوم'),
         feeState(s, c), E(BEARERS[c.return_loss_bearer]), button('مناطق الشركة (' + N(c.areas) + ')','coverage-company',c.id,'text','map-pin'),

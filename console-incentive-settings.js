@@ -8,7 +8,7 @@
 // Phones: the plan as a ladder of cards, captains as cards with a selection bar under the thumb, a captain's plan full
 // screen. Desktop: the plan as a table, captains as a table, and the same selection bar.
 import {escapeHTML as E,number as N,money as M,date,percent,longDate,counted,span} from './console-model.js';
-import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
 
@@ -115,7 +115,7 @@ function visible(st,plan){
 function captainList(st,plan){
  const rows=visible(st,plan),picked=new Set(st.selected),can=!!plan.can_edit;
  const pick=c=>can&&c.can_activate?`<input type="checkbox" class="incs-pick" data-incs-pick="${E(c.captain_id)}"${picked.has(c.captain_id)?' checked':''} aria-label="اختيار ${E(c.name)} للتفعيل">`:`<span class="incs-pick-off" aria-hidden="true"></span>`;
- if(!rows.length)return empty(st.q||st.filter?'لا كباتن مطابقون':'لا كباتن بعد','يظهر هنا كل كابتن فعّال، لتخصيص خطته وتفعيل حوافزه.','','','users-three');
+ if(!rows.length)return noRows({filtered:!!(st.q||st.filter),clear:clearButton('incs-reset'),title:'لا كباتن بعد',text:'يظهر هنا كل كابتن فعّال، لتخصيص خطته وتفعيل حوافزه.',icon:'users-three'});
  if(compact())return `<div class="record-cards incs-cards" role="list">${rows.map((c,i)=>`<div role="listitem" class="record-card incs-card${picked.has(c.captain_id)?' picked':''}" style="--i:${Math.min(i,8)}" data-incs-captain="${E(c.captain_id)}">
    <label class="incs-card-pick">${pick(c)}<span class="record-card-title">${E(c.name||'—')}</span></label>
    <span class="record-card-meta">${planBadge(c)}${c.province?' · '+E(c.province):''}</span>${cycleLine(c)}
@@ -240,6 +240,7 @@ export function incentiveSettingsController(ctx){
  async function click(a,v,el){
   const s=st();
   if(a==='incs-refresh'){void load();return;}
+  if(a==='incs-reset'){s.q='';s.filter='';paint();return;}
   if(a==='incs-filter'){s.filter=v;paint();return;}
   if(a==='incs-edit'){s.editing=true;s.draft=null;s.notice='';paint();document.querySelector('#incs-plan-form [name=bronze-min]')?.focus();return;}
   if(a==='incs-edit-cancel'){s.editing=false;s.draft=null;ctx.setDirty(false);paint();document.querySelector('[data-action="incs-edit"]')?.focus();return;}

@@ -1,5 +1,6 @@
 import {arabicError,createLeaveGuard,tellForm,working} from './console-feedback.js';
 import {escapeHTML as E,date,number as N} from './console-model.js';
+import {icon,noRows} from './console-views.js';
 const states={new:'جديد',reviewing:'قيد المراجعة',fixing:'قيد الإصلاح',resolved:'تم الإصلاح'};
 const apps={marketer:'المسوّقة',captain:'الكابتن',console:'الإدارة',owner:'المالك',staff:'دخول الموظفات',diagnostics:'مركز الأخطاء',server:'الخادم'};
 export const blankDiagnostics=()=>({
@@ -42,7 +43,8 @@ export function diagnosticsPanel(m=blankDiagnostics()){
  <div class="panel diagnostic-filters"><label>بحث تقني<input data-diagnostic-search value="${E(f.search||'')}" placeholder="الخطأ أو الرمز أو الإصدار"></label>${select('app','التطبيق',apps,f.app)}${select('state','الحالة',states,f.state)}${select('severity','الخطورة',{fatal:'انهيار حرج',error:'خطأ تقني'},f.severity)}${select('environment','البيئة',{production:'التشغيل',preview:'معاينة',acceptance:'قبول'},f.environment)}${select('days','الفترة',{1:'آخر يوم',7:'آخر أسبوع',30:'آخر شهر',90:'آخر 90 يومًا'},f.days)}</div>
  ${error}
  <div class="diagnostic-layout"><section class="panel diagnostic-list" aria-label="المشكلات"><div class="diagnostic-list-head"><h2>المشكلات</h2><small>${N(r.total)}</small></div>
- ${r.rows.map(i=>`<button class="diagnostic-row ${m.selected===i.id?'active':''}" data-diagnostic-action="open" data-id="${E(i.id)}" aria-pressed="${m.selected===i.id}" ${m.loading?'disabled':''}><span class="badge ${tone(i)}">${i.severity==='fatal'?'حرج':'خطأ'}</span><span class="grow"><b><bdi>${E(i.error_type)}</bdi></b><small>${E(apps[i.app]||i.app)} · ${E(i.latest_version)} · ${E(states[i.state])}</small><small><bdi>${E(i.operation)}</bdi> · ${date(i.last_at)}</small></span><strong>${N(i.occurrences)}<small>واقعة</small></strong></button>`).join('')||(!m.loading?'<div class="diagnostic-empty"><h3>لا توجد مشكلات مطابقة</h3><p>يمكن تجربة فترة أو فلاتر أخرى.</p></div>':'')}
+ ${r.rows.map(i=>`<button class="diagnostic-row ${m.selected===i.id?'active':''}" data-diagnostic-action="open" data-id="${E(i.id)}" aria-pressed="${m.selected===i.id}" ${m.loading?'disabled':''}><span class="badge ${tone(i)}">${i.severity==='fatal'?'حرج':'خطأ'}</span><span class="grow"><b><bdi>${E(i.error_type)}</bdi></b><small>${E(apps[i.app]||i.app)} · ${E(i.latest_version)} · ${E(states[i.state])}</small><small><bdi>${E(i.operation)}</bdi> · ${date(i.last_at)}</small></span><strong>${N(i.occurrences)}<small>واقعة</small></strong></button>`).join('')||(!m.loading?noRows({filtered:Object.entries(f).some(([key,value])=>key!=='days'&&value),title:'لا مشكلات في هذه الفترة',text:'يصل هنا كل خطأ تقني تسجّله التطبيقات.',icon:'check-circle',
+  clear:`<button type="button" class="button secondary" data-diagnostic-action="clear">${icon('x')}<span>مسح الفلاتر</span></button>`}):'')}
  ${r.total>30||m.offset>0?`<div class="diagnostic-pagination"><button class="button secondary" data-diagnostic-action="previous" ${m.offset===0||m.loading?'disabled':''}>السابق</button>${r.rows.length?`<span>${N(m.offset+1)}–${N(m.offset+r.rows.length)}</span>`:''}<button class="button secondary" data-diagnostic-action="next" ${m.offset+30>=r.total||m.loading?'disabled':''}>التالي</button></div>`:''}</section>
  <section class="panel diagnostic-detail" aria-label="تفاصيل المشكلة">${details(m.details,r.can_write)}</section></div><p class="muted">تُحفظ تفاصيل الوقائع 30 يومًا وملخصات المشكلات 90 يومًا. الأعداد لا تشمل ما تعذّر التقاطه أو رُفض بحدود الخدمة.</p></section>`;
 }
@@ -131,6 +133,7 @@ export function diagnosticsController({model:m,rpc,render,active,isOwner,verifyO
   void leaveGuard.ask(document.getElementById('diagnostics-center')).then(yes=>{
    if(!yes||!active())return;
    if(action==='open'){void open(button.dataset.id);return;}
+   if(action==='clear'){m.filters={days:m.filters.days};m.offset=0;}
    if(action==='previous')m.offset=Math.max(0,m.offset-30);
    if(action==='next')m.offset+=30;
    void load();

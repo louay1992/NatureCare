@@ -559,6 +559,7 @@ export function investController(ctx) {
         return openTab(tab, status ? {status} : null);
       }
       case 'inv-filter': { const [key, name, v = ''] = value.split(':'); st[key].filters[name] = v; st[key].offset = 0; return loadList(key); }
+      case 'inv-clear': { const l = st[value]; if (!l?.filters) return; l.filters = {...blankInvest()[value].filters}; l.offset = 0; return loadList(value); }
       case 'inv-page': { const [key, way] = value.split(':'), l = st[key]; l.offset = Math.max(0, l.offset + (way === 'next' ? 50 : -50)); return loadList(key); }
       case 'inv-wallet-view': st.walletView = value === 'transfers' ? 'transfers' : 'wallets'; paint(); return loadList(st.walletView);
       case 'inv-statement': return openStatement(value);
