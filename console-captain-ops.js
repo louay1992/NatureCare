@@ -2,7 +2,7 @@
 // round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
 // its lists and record the administration's answers.
 import {escapeHTML as E,number as N,money as M,date,clock,dayKey,ago,change,counted} from './console-model.js';
-import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
+import {icon,button,badge,empty,noRows,clearButton,listHead,attentionRow} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
 
@@ -94,7 +94,7 @@ export function followupsPage(s){
    <td>${E(date(f.due_at))}</td>
    <td>${f.kind==='postpone'?`<b>${N(f.postpone_count||0)}</b>`:'—'}</td><td>${followupFlags(f)}</td></tr>`).join('')}</tbody></table></div>`}${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا متابعات هنا','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','','calendar-blank'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${listHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||null,'ops-tab')}</div>
   ${status(st,'المتابعات')}${table}</section>`;
 }
@@ -141,7 +141,7 @@ export function decisionsPage(s){
    ${d.answer?`<p class="ops-answer"><b>رد الإدارة:</b> ${E(d.answer)}${d.answered_by?' · '+E(d.answered_by):''}${d.answered_at?' · '+E(date(d.answered_at)):''}</p>`:''}</div>
   ${button(d.status==='closed'?'التفاصيل':d.status==='answered'?'رد جديد':'الرد على الطلب','ops-decision',d.id,d.status==='open'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا طلبات قرار هنا','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','','note-pencil'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${listHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:null,'ops-tab')}</div>
   ${status(st,'الطلبات')}${list}</section>`;
 }
@@ -174,8 +174,8 @@ export function roundsPage(s){
    <p>${E(deliveryWindow(r.period_from,r.period_to))} · المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}</p></div>
   <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
   ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
-  :res&&!st.loading&&!st.error?empty('لا جولات هنا','يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.','','','check-circle'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+  :res&&!st.loading&&!st.error?noRows({filtered:!!st.captain,clear:clearButton('ops-clear'),title:'لا جولات هنا',text:'يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.',icon:'check-circle'}):'';
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${listHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab')}
    <label class="filter-control"><span class="sr-only">الكابتن</span><select data-ops-field="captain" aria-label="الكابتن"><option value="">كل الكباتن</option>${captains.map(c=>`<option value="${E(c.id)}"${c.id===st.captain?' selected':''}>${E(c.name)}</option>`).join('')}</select>${icon('caret-down')}</label></div>
   <p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
@@ -206,7 +206,7 @@ export function versionsPage(s){
     ${c.devices.length?`<ul class="ops-devices">${c.devices.map(device).join('')}</ul>`:'<p>لم يفتح الكابتن إصدارًا يُبلّغ عن نفسه بعد (3.7.0 أو أحدث).</p>'}</div></article>`;}).join('')}</div>`
   :st.result&&!st.loading&&!st.error?empty(st.filter==='all'?'لا كباتن بعد':'لا كباتن هنا','يظهر كل كابتن مع أجهزته وإصدار التطبيق على كل جهاز.','','','download-simple'):'';
  const head=latest?`آخر إصدار منشور: ${st.latest.versionName}. يُعدّ الجهاز متأخرًا إذا كان إصداره الرسمي أقدم منه.`:'يُبلّغ التطبيق عن إصداره عند فتحه وعند العودة إليه.';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${panelHead('إصدارات تطبيق الكابتن',head,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${listHead('إصدارات تطبيق الكابتن',head,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabs('أقسام الإصدارات',VERSION_TABS,st.filter,counts,'ops-tab')}</div>
   ${status(st,'الإصدارات')}${list}</section>`;
 }
@@ -361,6 +361,7 @@ export function captainOps(ctx){
   if(a==='ops-refresh'){void load(route);return;}
   if(a==='ops-tab'&&route==='versions'){slice(route).filter=v;paint(route);return;}
   if(a==='ops-tab'){setFilter(route,v);return;}
+  if(a==='ops-clear'){const st=slice('rounds');st.captain='';st.offset=0;st.result=null;void load('rounds');return;}
   if(a==='ops-page'){const st=slice(route);st.offset=Math.max(0,st.offset+(v==='next'?OPS_PAGE:-OPS_PAGE));void load(route);return;}
   if(a==='ops-followup'){openFollowup(v);return;}
   if(a==='ops-decision'){const d=row('decisions',v);if(d){ctx.openSheet(decisionSheet(d));follow('decision','decisions',d,decisionSheet);}return;}

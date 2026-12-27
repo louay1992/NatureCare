@@ -6,7 +6,7 @@
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
 import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago} from './console-model.js';
-import {icon,button,badge,empty,readError,panelHead,attentionRow,noRows,clearButton} from './console-views.js';
+import {icon,button,badge,empty,readError,panelHead,listHead,attentionRow,noRows,clearButton} from './console-views.js';
 import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
 import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
@@ -244,5 +244,5 @@ export function auditPage(s){
   body=`${a.error?readError(a.error,'audit-retry'):''}<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
  }
- return `<section class="panel orders-panel">${panelHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وما الحقول التي تغيرت. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
+ return `<section class="panel orders-panel">${listHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وما الحقول التي تغيرت. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
 }

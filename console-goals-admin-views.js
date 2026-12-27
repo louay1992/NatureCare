@@ -233,7 +233,7 @@ function challengeRow(c, open) {
 export function challengeList(st) {
   const all = st.list.challenges, shown = visible(all, st.filter, st.query);
   if (shown.length) return shown.map((c) => challengeRow(c, c.id === st.open)).join("");
-  const clear = act("مسح الفلاتر", "clear-filters", { ic: "x" }), typed = String(st.query ?? "").trim();
+  const clear = act("مسح البحث والفلاتر", "clear-filters", { ic: "x" }), typed = String(st.query ?? "").trim();
   if (!typed && st.filter === "decide") return emptyState("لا حصة تنتظر قرارك", "كل الحصص صُرفت أو أُعيدت.", clear, "check-circle");
   return noRows({ filtered: true, clear, hint: typed ? "يمكن تجربة اسم التحدّي أو الفريق أو المشرفة أو إحدى المسوّقات." : "", draw: emptyState });
 }

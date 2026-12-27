@@ -1,5 +1,5 @@
 import { escapeHTML as E, number as N, date, counted, change } from './console-model.js';
-import { badge, button, empty, icon, panelHead, noRows, clearButton } from './console-views.js';
+import { badge, button, empty, icon, panelHead, listHead, noRows, clearButton } from './console-views.js';
 import { transferWorkspace } from './console-transfers.js';
 import { supplyPanel } from './console-supply.js';
 import { pager, PAGE_SIZES } from './console-pager.js';
@@ -121,7 +121,7 @@ function stockResults(st) {
 export function invoiceWorkspace(s, scoped=false) {
   const inv = s.invoices;
   const warehouse = scoped?s.stock.warehouse:inv.warehouse;
-  return `<section class="panel">${panelHead('فواتير المنتجات','تدخل البنود إلى المخزون عند اعتماد الفاتورة.',button('فاتورة جديدة','invoice-new',warehouse,'primary','plus'))}
+  return `<section class="panel">${(scoped?panelHead:listHead)('فواتير المنتجات','تدخل البنود إلى المخزون عند اعتماد الفاتورة.',button('فاتورة جديدة','invoice-new',warehouse,'primary','plus'))}
     <div class="inventory-toolbar">${search('البحث برقم الفاتورة أو المرجع أو المصدر',inv.search,'invoice')}
     ${scoped?'':select('المستودع','warehouse',[['','كل المستودعات'],...s.data.warehouses.map(w=>[w.id,w.name])],inv.warehouse,'invoice')}
     ${select('الحالة','status',[['all','كل الحالات'],...Object.entries(invoiceStates).map(([key,labels])=>[key,labels[0]])],inv.status,'invoice')}</div>

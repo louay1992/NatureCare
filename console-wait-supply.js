@@ -12,7 +12,7 @@
 import {arabicError} from './console-errors.js';
 import {showFieldErrors,tellForm,working} from './console-feedback.js';
 import {escapeHTML as E,number as N,longDate,longDateTime,span,counted} from './console-model.js';
-import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {icon,button,badge,empty,listHead} from './console-views.js';
 import {localPhone} from './mobile-number.js';
 
 export const WAIT_ROUTE='wait-supply';
@@ -78,7 +78,7 @@ export function waitSupplyPage(s){
  }
  const caption=tab==='shipping'?'مسودة مناقلة جاهزة لكل كابتن وجهة، من طلبات المسوّقات التي تنتظر التوريد. تختلف عن «طلبات التوريد» التي يرسلها الكابتن بنفسه.'
   :tab==='direct'?'ما يستلمه كل كابتن في دمشق وريفها: من المستودع الرئيسي، أو من كابتن آخر لديه المنتج.':'المدد التي تراها المسوّقة والكابتن، ومحافظات التوريد المباشر، ومفتاح التحقق عند الإرسال.';
- return `<section class="panel ops-panel wsup-panel" aria-busy="${!!st.loading}">${panelHead('طلبات انتظار المنتجات',caption,tab==='settings'?'':button('تحديث','wsup-refresh','','secondary','arrows-clockwise'))}
+ return `<section class="panel ops-panel wsup-panel" aria-busy="${!!st.loading}">${listHead('طلبات انتظار المنتجات',caption,tab==='settings'?'':button('تحديث','wsup-refresh','','secondary','arrows-clockwise'))}
   <div class="wsup-distinct">${sourceTag()}<span class="muted">طلبات الكباتن أنفسهم في «المستودعات والمخزون ← التوريد».</span>${button('طلبات الكباتن','supply-open','requests','text','arrow-left')}</div>
   ${tabs}<div class="wsup-body">${body}</div></section>`;
 }

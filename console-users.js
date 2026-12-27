@@ -1,7 +1,7 @@
 // User management: one compact, server-paginated list per kind of user, and a details sheet with everything about a
 // person. Built for tens of thousands of marketers: the console holds one page of rows at a time, never everyone.
 import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted} from './console-model.js';
-import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
+import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {permissionLabel,permissionsEditor} from './console-permissions.js';
 import {profileShell,profileFinancialIdentity,salesTeamPosition} from './console-daily-profile.js';
 import {signinInvitable} from './marketer-app-links.js';
@@ -112,7 +112,7 @@ export function usersPage(s){
  const status=u.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':'';
  const action=administrative?button('دعوة مستخدم','users-invite-admin','','primary','plus'):button('حساب جديد','edit','staff','primary','plus');
  const caption=administrative?'يلزم دعوة مستخدم وتحديد وصوله إلى لوحة الإدارة.':'كل نوع في قائمة مستقلة تُحمَّل صفحة صفحة من الخادم.';
- return `<section class="panel">${panelHead('المستخدمون',caption,action)}<div class="toolbar">${tabs}</div><div class="toolbar">${searchBox}${status}</div>${body}</section>`;
+ return `<section class="panel">${listHead('المستخدمون',caption,action)}<div class="toolbar">${tabs}</div><div class="toolbar">${searchBox}${status}</div>${body}</section>`;
 }
 
 export {salesTeamPosition};

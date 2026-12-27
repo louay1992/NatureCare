@@ -124,6 +124,45 @@ export function watchRailTips(){
 }
 export const hideRailTip=()=>hideTip(true);
 
+// ---- The full text of what a table had to cut ----
+// A name or a product too long for its column ends in «…». The mouse on it, or the keyboard on its row, reads it whole:
+// after a short rest for the mouse, so that crossing a list opens nothing, and at once for the keyboard. The text is in
+// the page already, so the bubble is for the eyes alone. A text with a title of its own keeps the browser's for the mouse.
+let whole,restTimer;
+const isCut=el=>el.clientWidth>2&&getComputedStyle(el).overflowX!=='visible'&&(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+3);
+const cutIn=row=>[...row.querySelectorAll('td :is(.clip,.product-first,.note-pill>span)')].filter(el=>el.getClientRects().length&&isCut(el));
+function showWhole(at,texts,instant){
+ if(!whole){whole=document.createElement('div');whole.className='cut-tip';whole.setAttribute('aria-hidden','true');document.body.append(whole);}
+ whole.classList.toggle('instant',instant);
+ whole.replaceChildren(...texts.map(text=>Object.assign(document.createElement('span'),{textContent:text})));
+ // An open record is a modal layer of its own on a phone only; beside the list the bubble stays above both.
+ const r=at.getBoundingClientRect(),w=whole.offsetWidth,h=whole.offsetHeight,below=r.bottom+6+h<=innerHeight-8;
+ whole.style.left=Math.round(Math.min(Math.max(8,r.right-w),innerWidth-w-8))+'px';
+ whole.style.top=Math.round(below?r.bottom+6:Math.max(8,r.top-6-h))+'px';
+ whole.classList.add('visible');
+}
+export const hideWhole=()=>{clearTimeout(restTimer);whole?.classList.remove('visible','instant');};
+export function watchCutText(){
+ const text=el=>el.textContent.replace(/\s+/g,' ').trim();
+ document.addEventListener('pointerover',e=>{
+  if(e.pointerType==='touch')return;
+  const el=e.target.closest?.('#page td :is(.clip,.product-first,.note-pill>span)');
+  if(!el){if(whole?.classList.contains('visible')||restTimer)hideWhole();return;}
+  if(el.closest('[title]')||!isCut(el))return;
+  const moving=whole?.classList.contains('visible');clearTimeout(restTimer);
+  restTimer=setTimeout(()=>{if(el.isConnected)showWhole(el,[text(el)],moving);},moving?0:300);
+ });
+ document.addEventListener('focusin',e=>{
+  hideWhole();
+  const row=e.target.closest?.('#page tbody tr');if(!row||!e.target.matches(':focus-visible'))return;
+  const cut=cutIn(row);if(cut.length)showWhole(cut[0],[...new Set(cut.map(text))],true);
+ });
+ document.addEventListener('focusout',hideWhole);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')hideWhole();});
+ document.addEventListener('pointerdown',hideWhole,true);
+ document.addEventListener('scroll',hideWhole,true);
+}
+
 // ---- File drop zone ----
 // One component for every upload: drag a file onto it or click (or press Enter or Space on it) to choose. The real
 // file input stays inside, keeps its name or id, and receives dropped files, so each screen's existing change and

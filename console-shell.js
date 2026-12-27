@@ -166,7 +166,7 @@ export function keepFocus(root,place){
   const others=like.filter(n=>n.dataset.action===el.dataset.action);return others.length===1?others[0]:null;
  };
  // On a phone only for a keyboard: a field that kept the focus after a tap would hold the bottom bar away (kb-open).
- document.addEventListener('focusin',({target:el})=>{held=el.closest('#page')&&(!phone()||keys&&!el.matches('input,textarea'))&&(el.id||el.getAttribute('name')||Object.keys(el.dataset).length)?{el,name:own(el),place:place()}:null;});
+ document.addEventListener('focusin',({target:el})=>{held=el.closest('#page')&&(!phone()||keys&&!el.matches('input,textarea'))&&(el.id||el.getAttribute('name')||Object.keys(el.dataset).length)?{el,name:own(el),place:place(),cleared:!!el.closest('.empty')}:null;});
  // Left on purpose, the control is still on the page; removed or switched off while it loads, it is waited for.
  document.addEventListener('focusout',({target:el})=>queueMicrotask(()=>{if(held?.el===el&&el.isConnected&&!off(el)&&document.activeElement!==el)held=null;}));
  document.addEventListener('keydown',()=>{keys=true;},true);
@@ -175,7 +175,8 @@ export function keepFocus(root,place){
   const at=document.activeElement;
   if(!held||at===held.el)return;
   if(held.place!==place()||(at&&at!==document.body)){held=null;return;}
-  const {el}=held,next=el.isConnected?!off(el)&&el:find(held);if(!next)return;
+  // The button inside «لا نتائج مطابقة» leaves with its message: the search that it emptied takes the focus.
+  const {el}=held,next=el.isConnected?!off(el)&&el:find(held)||held.cleared&&document.querySelector('#page :is(.page-search input,input[type="search"],[data-diagnostic-search])');if(!next)return;
   next.focus({preventScroll:true});
   if(next!==el&&el.selectionStart!=null&&next.value===el.value)next.setSelectionRange(el.selectionStart,el.selectionEnd);
  }).observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','inert']});

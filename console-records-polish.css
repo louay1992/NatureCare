@@ -732,6 +732,169 @@
     }
   }
 
+  @media (min-width:761px) {
+    html[data-nc-style] #main .page-heading.is-list { margin-block: 0 12px; align-items: center; }
+    html[data-nc-style] #main .page-heading.is-list h1 { font-size: 1.625rem; line-height: 1.35; margin: 0; }
+    html[data-nc-style] #main .page-heading.is-list p { margin: 0; line-height: 1.6; }
+    html[data-nc-style] #main .page-heading.is-list > div:first-child { min-inline-size: 0; }
+    html[data-nc-style] #main .page-heading.is-list > .heading-actions { flex: none; flex-wrap: nowrap; inline-size: auto; }
+    html[data-nc-style] #main .page-heading.is-list > .heading-actions .button { white-space: nowrap; }
+    /* The card whose head went up beside the title: its tools share one row while they fit, and the list follows. */
+    html[data-nc-style] #main .panel:has(> .list-head) { display: flex; flex-wrap: wrap; align-items: stretch; }
+    html[data-nc-style] #main .panel:has(> .list-head) > * { flex: 0 0 100%; min-inline-size: 0; }
+    html[data-nc-style] #main .panel:has(> .list-head) > .toolbar { flex: 1 1 auto; }
+    html[data-nc-style] #main .panel:has(> .list-head) > .toolbar:has(> .page-search:first-child) { flex: 1 1 20rem; }
+    html[data-nc-style] #main .panel:has(> .list-head) > .toolbar > .segmented { flex-wrap: wrap; margin: 0; padding: 0; }
+    /* The total of the page stands at the end of the search row. */
+    html[data-nc-style] #main .panel:has(> .list-head) > .wt-bar { flex: 0 1 auto; border-block-start: 0; border-block-end: 1px solid var(--nc-border); }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) > :is(.toolbar,.inventory-toolbar),
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .pickup-toolbar { padding-block: 8px; align-items: center; }
+    html[data-nc-style] #main .pickup-filters { display: flex; flex-wrap: wrap; align-items: center; }
+    html[data-nc-style] #main .pickup-filters > .pickup-status-tabs { flex: 0 1 auto; padding-block: 8px; }
+    html[data-nc-style] #main .pickup-filters > .pickup-toolbar { flex: 1 1 30rem; }
+    html[data-nc-style] #main .creq-toolbar .creq-tabs { flex: 0 1 auto; }
+    html[data-nc-style] #main .creq-tools { flex: 1 1 20rem; align-items: center; }
+    html[data-nc-style] #main .creq-tools .page-search { flex: 1 1 12rem; min-inline-size: 10rem; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) > .inventory-toolbar > .field:has([type=search]) { flex: 1 1 16rem; }
+    /* The name of a filter stands beside it, not over it. */
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) :is(.toolbar,.inventory-toolbar) > .field.compact,
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .toolbar-end > .field.compact,
+    html[data-nc-style] #main .creq-filters-inline > .creq-filter {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+    }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) :is(.toolbar,.inventory-toolbar,.toolbar-end,.creq-filters-inline) > label > span:first-child { white-space: nowrap; font-size: var(--rec-caption); }
+    /* Short rows: a second line of a cell stands beside the first while there is room, and goes under it otherwise. */
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll { --rec-row: 4px; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll > table > tbody > tr > td { height: 46px; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll > table > thead > tr > th { padding-block: 8px; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > small:not(:first-child) { display: inline-block; margin-block: 0; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > .ops-confirm { display: inline-block; margin-block: 0; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td:has(> small:not(:first-child),> .ops-confirm) { white-space: normal; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > :is(b,strong,span):has(+ :is(small,.ops-confirm)) { white-space: nowrap; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll .wt-identity { min-inline-size: 9.5em; }
+    /* A column is never narrower than its longest word: numbers and names do not break inside. */
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td,
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td :is(.button,.button > span,.record-link,b,strong,small) { overflow-wrap: break-word; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > :has(+ :is(small,.ops-confirm)) { margin-inline-end: 8px; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > .button { min-block-size: 36px; padding-block: 4px; }
+  }
+
+  /* A card with a title of its own: the title and its line share a row, and the tools follow on it or right under it. */
+  @media (min-width:761px) {
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel,.peer-workspace > .panel) > .panel-head { padding-block: 10px; align-items: center; flex-direction: row; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel,.peer-workspace > .panel) > .panel-head > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-inline-size: 0; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel,.peer-workspace > .panel) > .panel-head :is(h2,p) { margin: 0; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel):has(> .panel-head + .toolbar) { display: flex; flex-wrap: wrap; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel):has(> .panel-head + .toolbar) > * { flex: 0 0 100%; min-inline-size: 0; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel):has(> .panel-head + .toolbar) > .panel-head { flex: 0 1 auto; border-block-end: 1px solid var(--nc-border); }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel):has(> .panel-head + .toolbar) > .toolbar { flex: 1 1 24rem; }
+    html[data-nc-style] #main .peer-workspace { gap: 12px 20px; grid-template-columns: max-content minmax(0,1fr); align-items: center; }
+    html[data-nc-style] #main .peer-workspace > * { grid-column: 1 / -1; }
+    html[data-nc-style] #main .peer-workspace > .peer-switch { grid-column: 1; }
+    html[data-nc-style] #main .peer-workspace > .peer-switch + .peer-modes { grid-column: 2; margin: 0; padding: 0; border: 0; }
+    html[data-nc-style] #main .peer-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 8px; }
+    html[data-nc-style] #main .peer-filters > .peer-filter { display: flex; flex-direction: row; align-items: center; gap: 6px; flex: 0 1 auto; min-inline-size: 0; }
+    html[data-nc-style] #main .peer-filters > .peer-filter > span { white-space: nowrap; margin: 0; }
+    html[data-nc-style] #main .peer-filters > .peer-filter:has([type=search]:not([list])) { flex: 1 1 16rem; }
+    html[data-nc-style] #main .peer-filters > .peer-filter:has([list]) { flex-basis: 11rem; }
+    html[data-nc-style] #main .coverage-intro { padding-block: 12px; }
+    html[data-nc-style] #main .coverage-layout .area-row { padding-block: 6px; min-block-size: 52px; }
+    html[data-nc-style] #main .coverage-layout .area-row > .grow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
+    html[data-nc-style] #main .coverage-layout .area-row > .grow > * { margin: 0; }
+    html[data-nc-style] #main .coverage-layout .area-row > .grow > h3 { flex: 0 1 16rem; }
+    html[data-nc-style] #main .coverage-layout .area-row > .grow > p { flex: 0 1 14rem; }
+    html[data-nc-style] #main .coverage-layout .area-row > .round-icon { inline-size: 36px; block-size: 36px; }
+  }
+
+  /* A tall screen shows more orders, not wider gutters. */
+  @media (min-width:761px) and (min-height:901px) {
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table thead th { padding-block: 8px; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table tbody td { padding-block: 3px; height: 44px; line-height: 1.25; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .record-link { justify-content: center; min-height: 36px; gap: 1px; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table td :is(small:not(.bad,.form-error),small b) { margin-block: 0; line-height: 1.3; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .notes-cell .note-pill { margin-block: 0; }
+  }
+
+  /* A desk: the list starts near the top and its rows are short. A second line of a cell stands beside the first while
+     there is room, and goes under it where there is none, so nothing is cut to save the height. */
+  @media (min-width:761px) {
+    html[data-nc-style] #main .cell-pair {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 8px;
+    }
+    html[data-nc-style] #main .cell-pair > * { margin: 0; max-width: 100%; }
+    html[data-nc-style] #main .cell-pair .clip { max-width: none; white-space: normal; }
+    html[data-nc-style] #main .cell-pair > small { white-space: nowrap; }
+    html[data-nc-style] #main .quiet-tools .button {
+      min-height: 34px;
+      padding: 4px 9px;
+      gap: 6px;
+      font-size: var(--rec-caption);
+      font-weight: 500;
+      color: var(--nc-muted);
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    html[data-nc-style] #main .quiet-tools .button .icon { width: 16px; height: 16px; }
+    html[data-nc-style] #main .quiet-tools .button:is(:hover,:focus-visible) { color: var(--nc-accent); background: var(--nc-tint); }
+    html[data-nc-style] #main .cat-tools { position: relative; padding: 5px 14px; gap: 4px 12px; background: var(--nc-surface); }
+    html[data-nc-style] #main .cat-tools .rank-label { color: var(--nc-muted); }
+    html[data-nc-style] #main .cat-tools .rank-options { background: var(--nc-soft); border-color: var(--nc-border); }
+    html[data-nc-style] #main .cat-tools .rank-option { min-height: 28px; color: var(--nc-muted); }
+    html[data-nc-style] #main .cat-tools .rank-option b { color: var(--nc-muted); background: var(--nc-surface); }
+    html[data-nc-style] #main .cat-tools .rank-option:has(input:checked) { color: var(--nc-accent); background: var(--nc-surface); }
+    html[data-nc-style] #main .cat-tools .rank-option:has(input:checked) b { color: var(--nc-accent); background: var(--nc-tint); }
+    html[data-nc-style] #main[data-route=catalogue] .catalogue-panel { container: catalogue / inline-size; }
+    html[data-nc-style] #main[data-route=catalogue] .catalogue-panel > .orders-bar { padding: 8px 14px; gap: 8px; }
+    html[data-nc-style] #main[data-route=catalogue] .catalogue-panel > .orders-bar > .page-search { flex-basis: 10rem; }
+    html[data-nc-style] #main[data-route=catalogue] .table-scroll > .catalogue-table > tbody > tr:is(.product-row,.family-row) > td { padding-block: 4px; height: 48px; }
+    html[data-nc-style] #main[data-route=catalogue] .table-scroll > .catalogue-table > thead > tr > th { padding-block: 8px; }
+    html[data-nc-style] #main .catalogue-table .wt-identity { max-inline-size: 30em; }
+    html[data-nc-style] #main .catalogue-table .wt-identity .cell-pair > .record-link { inline-size: max-content; max-inline-size: 17rem; }
+    html[data-nc-style] #main .catalogue-table .fam-head-text { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+    html[data-nc-style] #main .catalogue-table .fam-head-text > * { margin: 0; }
+    html[data-nc-style] #main .catalogue-table .thumb-cell { width: 44px; }
+    html[data-nc-style] #main .catalogue-table :is(.thumb-cell img,.thumb-empty) { width: 40px; height: 40px; }
+    html[data-nc-style] #main .catalogue-table .readiness {
+      display: inline-flex;
+      margin: 0;
+      padding: 3px 9px;
+      border: 0;
+      border-radius: 8px;
+      font-size: .8125rem;
+      line-height: 1.5;
+    }
+  }
+
+  @container catalogue (min-width:1650px) {
+    html[data-nc-style] #main .catalogue-table td:not(.wt-identity,[data-wt-col="3"]) > .cell-pair { flex-wrap: nowrap; }
+    html[data-nc-style] #main .catalogue-table .wt-identity .cell-pair > .record-link { max-inline-size: 22rem; }
+  }
+  /* The words stay while the room shrinks: the icons go first, then the label that repeats the choice. */
+  @container catalogue (max-width:1420px) {
+    html[data-nc-style] #main .catalogue-table :is(th,td) { padding-inline: 8px; }
+  }
+  @container catalogue (max-width:1240px) {
+    html[data-nc-style] #main .cat-tools :is(.quiet-tools .icon,.rank-label) { display: none; }
+  }
+  @container catalogue (max-width:1040px) {
+    html[data-nc-style] #main .cat-tools .rank-option .icon { display: none; }
+    html[data-nc-style] #main .cat-tools .quiet-tools .button { padding-inline: 7px; }
+  }
+  /* The bar above the page names the section too. */
+  @media (min-width:761px) {
+    @container catalogue (max-width:860px) {
+      html[data-nc-style] #main .catalogue-panel > .orders-bar > .orders-title { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    }
+  }
+
   /* One line at every desktop width, with or without an order open beside the list: a toolbar that wrapped pushed the
      order that was just pressed away from under the pointer. The room comes from words first, then from the sort and
      «طلبات التبديل», which wait in the menu at the end. */

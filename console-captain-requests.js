@@ -6,7 +6,7 @@
 // filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES). Receiving a payment from a captain with
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
 import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
-import {icon,button,badge,panelHead,attentionRow,noRows,clearButton} from './console-views.js';
+import {icon,button,badge,listHead,attentionRow,noRows,clearButton} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
 
@@ -80,7 +80,7 @@ export function captainRequestsPage(s){
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!filtered,clear:clearButton('creq-clear'),title:st.status==='pending'?'لا شيء ينتظر التأكيد':'لا طلبات في هذه الحالة بعد',
    text:'يسجّل الكابتن من تطبيقه ما دفعه للشركة أو ما صرفه للعمل، فيصل هنا للاعتماد أو الرفض.',icon:'check-circle'}):'';
- return `${hero}<section class="panel ops-panel creq-panel" aria-busy="${!!st.loading}">${panelHead('طلبات الكباتن','الأقدم أولًا. الاعتماد يخصم المبلغ من رصيد الكابتن، والرفض يصله مع السبب.',button('تحديث','creq-refresh','','secondary','arrows-clockwise'))}
+ return `${hero}<section class="panel ops-panel creq-panel" aria-busy="${!!st.loading}">${listHead('طلبات الكباتن','الأقدم أولًا. الاعتماد يخصم المبلغ من رصيد الكابتن، والرفض يصله مع السبب.',button('تحديث','creq-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar creq-toolbar">${tabs(st,res?.counts)}<div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-creq-search aria-label="البحث باسم الكابتن أو رقم الطلب أو الملاحظة" placeholder="الكابتن، رقم الطلب، الملاحظة…" value="${E(st.q)}"></label>${filters(st,res?.captains)}</div></div>
   ${status}${list}</section>`;
 }

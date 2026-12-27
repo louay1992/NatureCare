@@ -1,7 +1,7 @@
 import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
 import {escapeHTML as E, number as N, date, counted} from './console-model.js';
-import {badge, button, panelHead, noRows, clearButton} from './console-views.js';
+import {badge, button, panelHead, listHead, noRows, clearButton} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {stockPager,paged} from './console-stock.js';
 import {tellForm} from './console-feedback.js';
@@ -44,7 +44,7 @@ export function transferWorkspace(s,inside=false) {
           <td>${E(r.captain_name)}</td><td>${status(r.status)}</td><td>${N(r.remaining)}</td><td>${N(r.differences)}</td>
           <td>${E(r.dispatched_by||'—')}<small class="inventory-note">${E(r.last_received_by||'—')}</small></td></tr>`).join('')}</tbody></table></div>`)}
         ${stockPager(t.page,'transfer-page',t,{noun:'مناقلة'})}`;
-  return `<section class="panel">${panelHead('مناقلات المستودعات','',button('مناقلة جديدة','transfer-new',warehouse,'primary','plus'))}
+  return `<section class="panel">${(inside?panelHead:listHead)('مناقلات المستودعات','',button('مناقلة جديدة','transfer-new',warehouse,'primary','plus'))}
     <div class="inventory-toolbar">${inside?'':picker('المستودع','warehouse',option('','كل المستودعات',t.warehouse)+
       s.data.warehouses.map(w=>option(w.id,w.name,t.warehouse)).join(''))}
       ${picker('الحالة','status',option('all','كل الحالات',t.status)+Object.entries(states).map(([key,[label]])=>option(key,label,t.status)).join(''))}</div>
