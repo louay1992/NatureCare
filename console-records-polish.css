@@ -1069,9 +1069,10 @@
     }
   }
   @media (max-width:760px) and (min-height:500px) {
-    /* A continuous, opaque action shelf replaces the floating button over the
-       order amount. When typing or in landscape, the shelf rejoins the toolbar. */
-    html[data-nc-style]:not(.kb-open) #main[data-route=orders] .orders-bar-end {
+    /* A continuous, opaque action shelf replaces the floating button over the order amount. While typing it steps out of
+       sight with the bottom bar and leaves the toolbar as it is, so nothing moves under a finger that leaves the field.
+       In landscape it is a row of the toolbar. */
+    html[data-nc-style] #main[data-route=orders] .orders-bar-end {
       position: fixed;
       inset-inline: 0;
       inset-block-end: calc(var(--tabbar-h) + var(--safe-b));
@@ -1087,6 +1088,7 @@
     html[data-nc-style].bars-away:not(.kb-open) #main[data-route=orders] .orders-bar-end { translate: 0 calc(100% + var(--tabbar-h) + var(--safe-b)); }
     html[data-nc-style].bars-away:not(.kb-open) #main[data-route=orders] .orders-bar-end > * { translate: none; }
     html[data-nc-style].bars-still #main[data-route=orders] .orders-bar-end { transition: none; }
+    html[data-nc-style].kb-open #main[data-route=orders] .orders-bar-end { visibility: hidden; }
     html[data-nc-style] #main[data-route=orders] :is(.order-card,.pager) {
       scroll-margin-block-end: calc(var(--tabbar-h) + var(--safe-b) + 88px);
     }
