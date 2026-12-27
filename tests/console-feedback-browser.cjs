@@ -80,6 +80,11 @@ const harness=`
    assert.equal(await page.evaluate(()=>document.getElementById('toast').classList.contains('visible')),false);
    // A technical text that reaches it anyway is never shown.
    await page.evaluate(()=>{fb.notify('TypeError: Failed to fetch',{kind:'error'});});assert.match((await texts())[0],/^لم يصل جواب الخادم|^تعذّر الاتصال بالخادم/);await page.locator(SHOWN+' .nc-message-close').click();
+   // Failures are never dropped for a newer one: three show, and the rest wait and are counted.
+   await page.evaluate(()=>{for(const n of [1,2,3,4,5])fb.notify('تعذّر حفظ البند '+n+'.',{kind:'error'});});
+   assert.deepEqual((await texts()).filter(Boolean),['تعذّر حفظ البند 5.','تعذّر حفظ البند 4.','تعذّر حفظ البند 3.']);assert.equal(await page.locator('.nc-messages-more').innerText(),'رسالتان أخريان بعدها');
+   await page.locator(SHOWN+' .nc-message-close').first().click();assert.deepEqual((await texts()).filter(Boolean),['تعذّر حفظ البند 4.','تعذّر حفظ البند 3.','تعذّر حفظ البند 2.']);assert.equal(await page.locator('.nc-messages-more').innerText(),'رسالة أخرى بعدها');
+   for(let i=0;i<4;i++)await page.locator(SHOWN+' .nc-message-close').first().click();assert.deepEqual(await texts(),[]);assert.equal(await page.locator('.nc-messages-more').count(),0);
    // A plain message in the way of the next press leaves at once; a failure is not lost that way.
    await page.evaluate(()=>{fb.notify('حُفظت الملاحظة.');});await page.locator(SHOWN+' p').click();assert.deepEqual(await texts(),[]);
    await page.evaluate(()=>{fb.notify('تعذّر الحفظ. أعد المحاولة.',{kind:'error'});});await page.locator(SHOWN+' p').click();assert.equal((await texts()).length,1);await page.locator(SHOWN+' .nc-message-close').click();

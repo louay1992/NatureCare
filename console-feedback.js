@@ -9,7 +9,7 @@ import {arabicError,ARABIC} from './console-errors.js';
 import {escapeHTML as E,number as N} from './console-model.js';
 import {icon,button} from './console-views.js';
 import {calm,phone} from './console-shell.js';
-import {latinDigits} from './console-catalogue.js';
+import {latinDigits,counted} from './console-catalogue.js';
 export * from './console-errors.js';
 
 // ---- a button at work -----------------------------------------------------------------------------------------------
@@ -56,7 +56,7 @@ const mark=kind=>`<svg viewBox="0 0 24 24" aria-hidden="true">${MARKS[kind].repl
 const NO_WIFI='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M5 12.5a10 10 0 0 1 4.2-2.5M2.5 9a14 14 0 0 1 4-2.7M10.8 6A14 14 0 0 1 21.5 9M14.6 10.6a10 10 0 0 1 4.4 1.9M8.5 16a5 5 0 0 1 5.6-1M12 19.5v.1"/></svg>';
 
 export function createMessages({host=document.getElementById('toast')}={}){
- const list=[],opened=[];let ticking=0,back=null,strip=null,reached=true;
+ const list=[],waiting=[],opened=[];let ticking=0,back=null,strip=null,reached=true;
  host.setAttribute('popover','manual');host.dataset.live='';host.setAttribute('role','status');host.setAttribute('aria-live','polite');host.setAttribute('aria-atomic','false');host.classList.add('nc-messages');
 
  // Everything outside an open modal window is dead to the pointer and the keyboard, so the messages live inside the
@@ -74,24 +74,39 @@ export function createMessages({host=document.getElementById('toast')}={}){
   const moved=host.parentNode!==to;
   if(moved)to.append(host);
   if(!host.matches(':popover-open')){host.showPopover();if(focus?.isConnected)focus.focus({preventScroll:true});}
-  if(moved){aim();setTimeout(aim,360);}
+  if(moved||records){aim();setTimeout(aim,360);}
  }
  // Under the header of the page (phone) or of the window it would cover, and in the middle of the free column: beside a
- // record on a wide screen, so that nothing of it is covered.
+ // record on a wide screen, so that nothing of it is covered. Over a window that fills a phone it stands at the bottom, above
+ // the window's own bar and the keyboard: the title, the steps to the next record, the tabs and a search field stay free.
+ const beside=typeof ResizeObserver==='function'?new ResizeObserver(()=>aim()):null;let watched=null;
  function aim(){
+  const page=document.querySelector('.topbar'),wide=document.documentElement.clientWidth;
+  if(page!==watched){beside?.disconnect();watched=page;if(page)beside?.observe(page);}
+  if(strip){const over=!phone()&&page?.getBoundingClientRect();strip.style.left=over?.width?over.left+'px':'';strip.style.right=over?.width?wide-over.right+'px':'';}
   if(!list.length)return;
-  const inside=host.parentNode!==document.body,wide=document.documentElement.clientWidth,tall=stack.offsetHeight||64;
-  const bar=inside?null:document.querySelector('.topbar')?.getBoundingClientRect();
-  let column=!phone()&&bar?.width>=360?bar:{left:0,width:wide},top=phone()&&bar?.bottom>0?bar.bottom+8:0;
+  const inside=host.parentNode!==document.body,tall=stack.offsetHeight||64;
+  const bar=inside?null:page?.getBoundingClientRect();
+  let column=!phone()&&bar?.width>=360?bar:{left:0,width:wide},top=phone()&&bar?.bottom>0?bar.bottom+8:0,floor=0;
   if(inside){
    // A window that is still sliding in is measured where it comes to rest.
    const by=new DOMMatrixReadOnly(getComputedStyle(host.parentNode).transform),rest=el=>{const r=el?.getBoundingClientRect();return r&&{left:r.left-by.m41,right:r.right-by.m41,top:r.top-by.m42,bottom:r.bottom-by.m42,height:r.height};};
    const box=rest(host.parentNode),head=rest(host.parentNode.querySelector('.sheet-head,.command-header,header')),before=box.left,after=wide-box.right;
    if(box.top<tall+16&&Math.max(before,after)>=360)column=before>after?{left:0,width:before}:{left:box.right,width:after};
+   else if(phone()&&box.top<tall+16){
+    const view=window.visualViewport;floor=view?view.offsetTop+view.height:innerHeight;
+    if(floor-box.bottom>=tall+16)floor-=10;
+    else{
+     floor=Math.min(floor,box.bottom);const edge=floor;
+     for(const el of [...host.parentNode.querySelectorAll(':scope>footer,:scope>form>footer,.sheet-footer,.confirm-body>.button-row,.live-notice')].reverse()){const r=rest(el);if(r.height&&r.top<floor&&r.bottom>floor/2)floor=r.top;}
+     floor-=floor<edge?8:10;
+    }
+   }
    else if(head?.height&&head.top<tall+16&&head.bottom<innerHeight/2)top=head.bottom+8;
   }
   const width=Math.min(420,column.width-24),left=column.left+(column.width-width)/2;
   stack.style.width=width+'px';stack.style.left=left+'px';stack.style.setProperty('--nc-messages-top',Math.round(top)+'px');
+  stack.dataset.edge=floor?'bottom':'top';stack.style.setProperty('--nc-messages-floor',Math.round(floor)+'px');
  }
  const stack=document.createElement('div');stack.className='nc-messages-stack';host.replaceChildren(stack);
 
@@ -114,14 +129,23 @@ export function createMessages({host=document.getElementById('toast')}={}){
   if(!held())for(const m of [...list])if(m.left!==Infinity&&(m.left-=STEP)<=0)dismiss(m);
   if(!list.some(m=>m.left!==Infinity)){clearInterval(ticking);ticking=0;}
  }
- function dismiss(m){
+ // Three show at most. A failure that has no room waits, is counted under the others, and comes back once there is room.
+ const more=document.createElement('p');more.className='nc-messages-more';
+ function wait(m){waiting.push(m);reflow(()=>{list.splice(list.indexOf(m),1);m.el.remove();});}
+ function refill(){
+  if(waiting.length&&list.length<MOST){const m=waiting.pop();list.push(m);stack.append(m.el);}
+  if(!waiting.length){more.remove();return;}
+  more.textContent=counted(waiting.length,['رسالة أخرى بعدها','رسالتان أخريان بعدها','رسائل أخرى بعدها','رسالة أخرى بعدها','رسالة أخرى بعدها']);stack.append(more);
+ }
+ function dismiss(m,{room=false}={}){
   const at=list.indexOf(m);if(at<0)return;
   if(m.el.contains(document.activeElement)){
    const next=back?.isConnected&&back.getClientRects().length?back:host.parentNode===document.body?document.getElementById('main'):host.parentNode.querySelector('h2[tabindex],button,input');
    next?.focus({preventScroll:true});
   }
-  const top=m.el.offsetTop;
-  reflow(()=>{list.splice(at,1);m.el.style.top=top+'px';m.el.dataset.state='leaving';m.el.inert=true;});
+  // It leaves from where it stands while the others close up, whichever edge they are held to.
+  const top=m.el.offsetTop,below=stack.offsetHeight-top-m.el.offsetHeight,low=stack.dataset.edge==='bottom';
+  reflow(()=>{list.splice(at,1);m.el.style[low?'bottom':'top']=(low?below:top)+'px';m.el.dataset.state='leaving';m.el.inert=true;if(!room)refill();});
   host.classList.toggle('visible',list.length>0);
   setTimeout(()=>m.el.remove(),calm()?0:LEAVE);
  }
@@ -136,7 +160,8 @@ export function createMessages({host=document.getElementById('toast')}={}){
   if(!MARKS[kind])kind='info';
   place();
   const time=stay??(kind==='error'?Infinity:action?STAY_ACTION:STAY);
-  let m=list.find(x=>x.text===text||key&&x.key===key);
+  const same=x=>x.text===text||key&&x.key===key,waits=waiting.findIndex(same);if(waits>=0)waiting.splice(waits,1);
+  let m=list.find(same);
   const fresh=!m;
   if(fresh){m={el:document.createElement('div')};m.el.className='nc-message';m.el.dataset.state='entering';}
   Object.assign(m,{text,kind,key,left:time,action});
@@ -150,9 +175,10 @@ export function createMessages({host=document.getElementById('toast')}={}){
   // It covers what lies under it: a press on a plain message takes it away. A failure and an action wait for their button.
   m.el.onclick=kind==='error'||action?null:()=>dismiss(m);
   if(fresh){
-   while(list.length>=MOST)dismiss(list.findLast(x=>x.kind!=='error')||list.at(-1));
+   while(list.length>=MOST){const plain=list.findLast(x=>x.kind!=='error');if(plain)dismiss(plain,{room:true});else wait(list.at(-1));}
    reflow(()=>{stack.prepend(m.el);});list.unshift(m);
   }else{m.el.dataset.state='again';}
+  refill();
   host.classList.add('visible');aim();
   void m.el.offsetHeight;m.el.dataset.state='shown';
   if(time!==Infinity&&!ticking)ticking=setInterval(tick,STEP);
@@ -162,7 +188,7 @@ export function createMessages({host=document.getElementById('toast')}={}){
  host.addEventListener('keydown',e=>{const m=e.key==='Escape'&&list.find(x=>x.el.contains(e.target));if(m){e.preventDefault();e.stopPropagation();dismiss(m);}});
  // A press on a message is not a press beside the window it lies over.
  host.addEventListener('click',e=>e.stopPropagation());
- addEventListener('resize',aim);
+ addEventListener('resize',aim);window.visualViewport?.addEventListener('resize',aim);
  new MutationObserver(records=>{if(!host.isConnected||records.some(r=>r.type==='attributes'?r.target.nodeName==='DIALOG':opened.some(d=>!d.isConnected)||[...r.addedNodes].some(n=>n.nodeType===1&&(n.id===host.id||n.querySelector?.('#'+host.id)&&!n.contains(host)))))place(records);})
   .observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['open'],attributeOldValue:true});
  place();
@@ -183,7 +209,7 @@ export function createMessages({host=document.getElementById('toast')}={}){
  function setOnline(value){reached=Boolean(value);paintStrip();}
  for(const type of ['online','offline'])addEventListener(type,paintStrip);
  paintStrip();
- return {notify,setOnline,clear(){for(const m of [...list])dismiss(m);}};
+ return {notify,setOnline,clear(){waiting.length=0;for(const m of [...list])dismiss(m);}};
 }
 
 // ---- the confirmation window ----------------------------------------------------------------------------------------

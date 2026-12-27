@@ -24,6 +24,12 @@
   display: grid;
   gap: 8px;
 }
+/* Held to the bottom, over a window that fills a phone: the newest is still the nearest to the edge. */
+.nc-messages-stack[data-edge=bottom] {
+  inset-block: auto calc(1px - min(var(--nc-messages-floor), 100dvh - var(--safe-b, 0px) - 10px));
+  display: flex;
+  flex-direction: column-reverse;
+}
 .nc-message {
   display: flex;
   align-items: center;
@@ -57,6 +63,8 @@
   pointer-events: none;
   transition-duration: .2s;
 }
+[data-edge=bottom] > .nc-message[data-state=entering] { transform: translateY(14px) scale(.98); }
+[data-edge=bottom] > .nc-message[data-state=leaving] { transform: translateY(8px) scale(.98); }
 .nc-message p { flex: 1; min-width: 0; margin: 6px 0; overflow-wrap: anywhere; }
 .nc-message-mark {
   flex: none;
@@ -80,6 +88,18 @@
 .nc-message-mark svg * { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset .28s var(--ease-out, ease-out) .06s; }
 .nc-message-mark svg :nth-child(2) { transition-delay: .18s; }
 .nc-message[data-state=entering] .nc-message-mark svg * { stroke-dashoffset: 1; }
+.nc-messages-more {
+  justify-self: center;
+  align-self: center;
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--nc-text, var(--ink));
+  color: var(--nc-bg, var(--paper));
+  font-family: var(--nc-face, inherit);
+  font-size: 13px;
+  font-weight: 600;
+}
 .nc-message button {
   flex: none;
   min-height: 44px;
@@ -132,7 +152,13 @@
 .nc-offline:is([data-state=entering], [data-state=leaving]) { opacity: 0; transform: translateY(-100%); }
 .nc-offline[data-state=leaving] { transition-duration: .2s; }
 .nc-offline svg { width: 17px; height: 17px; flex: none; }
-@media (min-width: 761px) { html[data-nc-offline] .nc-messages-stack { inset-block-start: max(var(--nc-messages-top, 0px), 40px); } }
+/* Beside the menu and an open record it has a line of its own too: the page makes room for it, and what sticks to the top of
+   the page stops under it. console-feedback.js keeps it over the page's own column. */
+@media (min-width: 761px) {
+  html[data-nc-offline] .nc-messages-stack { inset-block-start: max(var(--nc-messages-top, 0px), 40px); }
+  html[data-nc-offline] .workspace { padding-block-start: 30px; }
+  html[data-nc-offline][data-nc-offline] :is(.orders-bar, .club-nav, .inv-nav) { top: 30px; }
+}
 /* On the phone it is a line of its own above the bar: the page and every full-screen window make room for it. */
 @media (max-width: 760px) {
   html[data-nc-offline] { --safe-t: calc(env(safe-area-inset-top, 0px) + 28px); }
