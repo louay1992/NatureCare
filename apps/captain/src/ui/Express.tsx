@@ -7,12 +7,12 @@ import {
   type OrderReply,
 } from "@naturecare/ui/src/orderConfirmation";
 import React, { useEffect, useRef, useState } from "react";
-import { AppState, Linking, Modal, TextInput, View } from "react-native";
+import { AppState, Pressable, useWindowDimensions, Linking, Modal, TextInput, View } from "react-native";
 import { api } from "../services/api";
 import { config } from "../services/config";
 import { money } from "../domain/model";
 import {
-  Button,
+  Button, Icon, UiContext,
   Card,
   FlexSwitch,
   SegmentTabs,
@@ -54,6 +54,7 @@ type Job = {
   paid: boolean;
   prepaid: boolean;
 };
+export type RapidOrders = ReadonlyMap<string,"offered"|"rapid">;
 export type ExpressSnapshot = {
   areas: { id: string; name: string; close: number }[];
   now: string;
@@ -403,7 +404,7 @@ function JobCard({
 
 export function Express({
   orders,
-  listedReplies,
+  onRapidChange,
   routeOpen, onReadyChange, onRouteClose,
   omitReply,
   mode,
@@ -416,7 +417,7 @@ export function Express({
 }: {
   mode: "home" | "jobs" | "detail";
   orders?:Order[];
-  listedReplies?:ReadonlySet<string>;
+  onRapidChange?:(rows:RapidOrders)=>void;
   routeOpen?:boolean;
   onReadyChange?:(ready:boolean)=>void;
   onRouteClose?:()=>void;
@@ -439,7 +440,7 @@ export function Express({
   const [message,setMessage] = useState("");
   const version = useRef(0);
   const lock = useRef(false);
-  const { s } = useTheme();
+  const { s,colors } = useTheme();
   async function run(name = "read", data: Record<string, unknown> = {}) {
     if (config.quickPreview || disabled || lock.current) return;
     const n = ++version.current;
@@ -461,12 +462,17 @@ export function Express({
       }
       setError("");
       if (name === "shift") {
-        setMessage(next.shift?.areas.length ? "تم حفظ الجاهزية" : "تم إيقاف استقبال العروض");
+        setMessage(next.shift?.areas.length ? "تم تفعيل استقبال العروض الجديدة" : "تم إيقاف استقبال العروض");
         setSelected(undefined);
         setExpanded(false);
         // The live controller re-reads its digest: an Express shift shortens its safety check to the offer window.
         liveBus.emit("shift", null);
-      } else if (name !== "read") refresh?.();
+      } else if (name !== "read") {
+        // The list behind the detail sheet also needs the accepted/declined phase
+        // when the private channel is reconnecting.
+        if (orderId) liveBus.emit("express", orderId);
+        refresh?.();
+      }
     } catch (e) {
       if (version.current === n) setError((e as Error).message);
     } finally {
@@ -509,178 +515,119 @@ export function Express({
   }, [disabled, orderId]);
   const ready = !!snapshot?.shift?.areas.length && !disabled;
   useEffect(() => { onReadyChange?.(!!ready); }, [ready,onReadyChange]);
-  const close = () => {
-    if (lock.current) return;
-    setMessage(""); setFilter(undefined); setSelected(undefined); setExpanded(false);
-    onRouteClose?.();
+  const {width,fontScale}=useWindowDimensions();
+  const large=React.useContext(UiContext).prefs.font==="large";
+  const tight=width<365||fontScale>1.16||large;
+  const [pane,showPane]=useState<"settings"|"responses"|"offers"|null>(null);
+  useEffect(()=>{
+    if (!snapshot || !onRapidChange) return;
+    const active = new Map<string,"offered"|"rapid">();
+    for (const job of snapshot.jobs) {
+      if (job.phase === "offered") active.set(job.id, "offered");
+      else if (job.phase === "accepted" || job.phase === "moving") active.set(job.id, "rapid");
+    }
+    onRapidChange(active);
+  },[snapshot,onRapidChange]);
+  useEffect(()=>{
+    const until=snapshot?.shift?.until_at;
+    if(!until)return;
+    const t=setTimeout(()=>read(),Math.max(1200,Date.parse(until)-offset-Date.now()+200));
+    return ()=>clearTimeout(t);
+  },[snapshot,offset]);
+  const close=()=>{
+    if(lock.current)return;
+    setSelected(undefined); setExpanded(false); setMessage("");setFilter(undefined);
+    showPane(null);onRouteClose?.();
   };
-  const display = (content: React.ReactNode) => routeOpen && onRouteClose ? (
-    <Modal visible transparent onRequestClose={close}>
-      <Sheet edge title="جاهزية Express" onClose={close} closeDisabled={busy}>
-        {content}
-      </Sheet>
-    </Modal>
-  ) : content;
-  if (!snapshot || disabled) return routeOpen ? display(<>
-    <Text style={s.muted}>{disabled || config.quickPreview
-      ? "التوصيل السريع غير متاح في هذا الوضع" : error || "جارٍ التحقق من التوصيل السريع…"}</Text>
-    {!!error&&!disabled&&<Button outline label="إعادة المحاولة" onPress={()=>void run()}/>}
-  </>) : null;
-  const jobs = snapshot.jobs.filter((j) => !orderId || orderId === j.id);
-  const visibleJobs =
-    filter && (routeOpen ?? expanded)
-      ? jobs.filter((j) => followTasks(j.response).includes(filter))
-      : jobs;
-  const chosen = selected ?? snapshot.shift?.areas ?? [];
-  const home = mode === "home";
-  if (!jobs.length && (!home || !snapshot.areas.length))
-    return routeOpen ? display(<Text style={s.muted}>لا توجد مناطق متاحة للتوصيل السريع حالياً</Text>) : null;
-  const active = snapshot.shift?.areas.length ?? 0;
-  // Plain follow-ups are already in the route. Keep offers and disputes actionable even when folded.
-  const urgent = jobs.filter(j => ["offered","moving","accepted"].includes(j.phase) || ["dispute","unknown"].includes(j.approval));
-  // Keep urgent work available even outside the current filter. A regular
-  // disputed order visible below already carries the same controls and stop.
-  // Keep the live subscription and urgent offers active when the route tool is folded.
-  const showControls = routeOpen ?? expanded;
-  const shown = showControls || mode === "detail" ? (routeOpen
-    ? [...urgent, ...visibleJobs.filter(j=>!urgent.includes(j))] : visibleJobs) :
-    urgent.filter(j=>!listedReplies?.has(j.id)||["offered","moving","accepted"].includes(j.phase));
-  if (routeOpen === false && !shown.length) return null;
-  const pending = jobs.filter(j => followTasks(j.response).some(k => k !== "unopened" && k !== "opened")).length;
-  const change = (name: string, order: string) =>
-    void run(name, {
-      order,
-      note: name === "arrive" ? "وصلت ولم يرد الزبون" : undefined,
-    });
-  return display(
-    <Card style={{ gap: 7, ...(routeOpen?{borderWidth:0,padding:0,shadowOpacity:0,elevation:0}:!showControls && !shown.length ? { padding: 0, borderWidth: 0 } : {padding: 10}) }} testID="express-captain">
-      {mode !== "detail" && routeOpen === undefined && (
-        <Button
-          outline={!urgent.length}
-          accent={!!urgent.length}
-          label={
-            home
-              ? active
-                ? "Express · جاهز في " + active + " من " + snapshot.areas.length
-                : "جاهز لاستقبال Express"
-              : (expanded ? "طيّ المتابعة" : "Express والمتابعة") + " · " + jobs.length + (pending ? " · بانتظارك " + pending : "")
-          }
-          onPress={() => setExpanded(!expanded)}
-        />
-      )}
-      {home && showControls && (
-        <>
-          {!!message&&<Text accessibilityLiveRegion="polite" style={{fontWeight:"700"}}>{message}</Text>}
-          {routeOpen&&<View style={s.notice}>
-            <Text style={{fontWeight:"700"}}>{ready&&snapshot.shift
-              ? "جاهز في "+snapshot.areas.filter(a=>snapshot.shift?.areas.includes(a.id)).map(a=>a.name).join("، ")+" حتى "+clock(snapshot.shift.until_at)
-              : "استقبال عروض Express متوقّف"}</Text>
-            <Text style={s.muted}>الجاهزية لاستقبال عروض جديدة ضمن أوقات الخدمة. تختار قبول كل عرض على حدة.</Text>
-          </View>}
-          {!routeOpen&&!!active&&snapshot.shift&&<Text style={s.muted}>متاح حتى {clock(snapshot.shift.until_at)} ضمن أوقات كل منطقة</Text>}
-          {!hideBalance && (
-            <Text>زيادة أجرتك اليوم · {money(snapshot.earned)}</Text>
-          )}
-          {!!routeOpen&&!!active&&<Button label={expanded?"إخفاء المناطق":"تعديل المناطق والمدة"} outline disabled={busy} onPress={()=>setExpanded(!expanded)}/>}
-          {(!routeOpen || !active || expanded) && (
-            <>
-              <Button
-                outline
-                label="تحديد جميع مناطقي"
-                onPress={() => setSelected(snapshot.areas.map((a) => a.id))}
-              />
-              {snapshot.areas.map((a) => (
-                <View
-                  key={a.id}
-                  style={[s.row, { justifyContent: "space-between", gap: 12 }]}
-                >
-                  <Text style={{ flex: 1 }}>{a.name}</Text>
-                  <FlexSwitch
-                    value={chosen.includes(a.id)}
-                    label={a.name}
-                    onChange={(v) =>
-                      setSelected(
-                        v
-                          ? [...chosen, a.id]
-                          : chosen.filter((id) => id !== a.id),
-                      )
-                    }
-                  />
-                </View>
-              ))}
-              <SegmentTabs
-                items={[
-                  { key: "60", label: "ساعة" },
-                  { key: "120", label: "ساعتان" },
-                  { key: "240", label: "٤ ساعات" },
-                  { key: "1440", label: "لنهاية اليوم" },
-                ]}
-                value={minutes}
-                onChange={setMinutes}
-              />
-              <Button
-                label={busy?"جارٍ الحفظ…":"حفظ الجاهزية"}
-                disabled={busy || !chosen.length}
-                onPress={() =>
-                  void run("shift", { areas: chosen, minutes: Number(minutes) })
-                }
-              />
-            </>
-          )}
-          {!!active&&<Button outline label="إيقاف الاستقبال بالكامل" disabled={busy}
-            onPress={() => void run("shift", { areas: [], minutes: 1 })}/>}
-        </>
-      )}
-      {!!error && <Text accessibilityRole="alert">{error}</Text>}
-      {showControls && mode !== "detail" && (!routeOpen||!!pending||!!filter) && (
-        <View style={{ gap: 6 }}>
-          <Text style={{ fontWeight: "700" }}>
-            طلبات بحاجة متابعة ·{" "}
-            {pending}
-          </Text>
-          <View
-            style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}
-          >
-            {(Object.keys(followLabels) as FollowKey[]).map((k) => {
-              const count = jobs.filter((j) =>
-                followTasks(j.response).includes(k),
-              ).length;
-              return count || filter === k ? (
-                <Button
-                  key={k}
-                  label={followLabels[k] + " · " + count}
-                  outline={filter !== k}
-                  onPress={() => setFilter(filter === k ? undefined : k)}
-                />
-              ) : null;
+  const errorNote=!!error&&<View style={s.notice}>
+    <Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>
+    <Button label="إعادة المحاولة" outline disabled={busy||disabled} onPress={()=>void run()}/>
+  </View>;
+  const jobs=snapshot?.jobs.filter(j=>!orderId||orderId===j.id)??[];
+  const card=(j:Job,i:number)=><Stagger key={j.id} index={i} group={j.phase}><JobCard
+    job={j} order={orders?.find(o=>o.id===j.id)} omitReply={omitReply} busy={busy} offset={offset}
+    act={(name,order)=>void run(name,{order,note:name==="arrive"?"وصلت ولم يرد الزبون":undefined})}
+    refresh={()=>void run()} detail={mode==="detail"}
+    open={open&&!busy?()=>{close();open(j.id)}:undefined}/></Stagger>;
+  if(mode==="detail")return disabled||(!jobs.length&&!error)?null:
+    <Card testID="express-captain">{errorNote}{jobs.map(card)}</Card>;
+  const responses=jobs.filter(j=>followTasks(j.response).some(k=>k!=="risk"));
+  const actionable=responses.filter(j=>followTasks(j.response).some(k=>!["unopened","opened","risk"].includes(k)));
+  const offers=jobs.filter(j=>j.phase==="offered"&&!orders?.some(o=>o.id===j.id));
+  const shown=filter?responses.filter(j=>followTasks(j.response).includes(filter)):actionable;
+  const panel=routeOpen?"settings":pane;
+  const chosen=selected??snapshot?.shift?.areas??[];
+  const editing=!ready||expanded;
+  const areas=snapshot?.areas??[];
+  const label=disabled?"غير متاح":!snapshot?error?"تعذّر التحديث":"جارٍ التحقّق":ready?"مفعّل":"متوقف";
+  return <>
+    {routeOpen===undefined&&<View style={[s.row,{gap:7}]} testID="express-captain">
+      <Pressable testID="express-settings" accessibilityRole="button" accessibilityLabel={"استقبال التوصيل السريع · "+label}
+        onPress={()=>showPane("settings")} style={({pressed})=>[s.row,{minHeight:48,gap:6,flex:tight?1.18:1.55,borderRadius:15,paddingHorizontal:7,justifyContent:"center",backgroundColor:ready||pressed?colors.soft:colors.card,borderWidth:1,borderColor:ready?colors.green:colors.border}]}>
+        <Icon name="motorcycle" size={18} color={colors.primary}/>
+        <View style={[tight?{alignItems:"center",paddingVertical:3}:s.row,{gap:tight?0:6,flexShrink:1}]}>
+          <Text style={{fontWeight:"700",fontSize:13,flexShrink:1,color:colors.primary}}>استقبال السريع</Text>
+          <Text style={{fontWeight:"700",fontSize:12,color:ready?colors.green:colors.muted}}>{label}</Text>
+        </View>
+      </Pressable>
+      <Pressable testID="customer-followup" accessibilityRole="button" accessibilityLabel={"متابعة الزبائن · "+actionable.length} onPress={()=>showPane("responses")}
+        style={({pressed})=>[s.row,{flex:1,borderRadius:15,paddingHorizontal:6,gap:6,minHeight:48,alignSelf:"stretch",justifyContent:"center",backgroundColor:pressed?colors.soft:colors.card,borderWidth:1,borderColor:colors.border}]}>
+        <Text style={{fontWeight:"700",fontSize:tight?12:13,color:colors.primary,flexShrink:1}}>متابعة الزبائن</Text>
+        <Text style={{fontWeight:"700",fontSize:13,color:actionable.length?colors.onAccent:colors.primary,paddingHorizontal:6,borderRadius:9,backgroundColor:actionable.length?colors.accent:colors.soft}}>{actionable.length}</Text>
+      </Pressable>
+    </View>}
+    {!!offers.length&&<Button label={"عروض بانتظار قبولك · "+offers.length} accent onPress={()=>showPane("offers")}/>}
+    {panel&&<Modal visible transparent onRequestClose={close}>
+      <Sheet edge testID={"rapid-"+panel} title={panel==="responses"?"متابعة الزبائن":panel==="offers"?"عروض بانتظار قبولك":"استقبال التوصيل السريع"} onClose={close} closeDisabled={busy}>
+        {errorNote}
+        {disabled||!snapshot?<Text style={s.muted}>{disabled?"الاتصال مطلوب لتحديث هذه الإعدادات.":error?"":"جارٍ التحقق من الإعدادات…"}</Text>:
+          panel==="settings"?<>
+          <View style={[s.notice,{gap:5,padding:14,borderRadius:17,backgroundColor:ready?colors.successFill:colors.soft}]}>
+            <View style={[s.row,{gap:9}]}><Icon name="motorcycle" size={24} color={colors.primary}/>
+              <Text style={{fontWeight:"700",fontSize:17,flex:1,color:colors.primary}}>{ready?"الاستقبال مفعّل حتى "+clock(snapshot.shift!.until_at):"استقبال العروض متوقف"}</Text>
+            </View>
+            {ready&&<Text style={{fontWeight:"700"}}>{areas.filter(a=>snapshot.shift!.areas.includes(a.id)).map(a=>a.name).join("، ")}</Text>}
+            <Text style={s.muted}>هذا الخيار للعروض الجديدة فقط. تقبل كل عرض على حدة، وتبقى طلباتك الحالية ومتابعاتك كما هي.</Text>
+          </View>
+          {!!message&&<Text accessibilityLiveRegion="polite" style={{color:colors.green,fontWeight:"700"}}>{message}</Text>}
+          {editing&&!!areas.length&&<>
+            <View style={[s.row,{justifyContent:"space-between",gap:6}]}>
+              <Text style={{fontWeight:"700"}}>مناطق الاستقبال · {chosen.length}</Text>
+              <Button outline compact label={chosen.length===areas.length?"إلغاء التحديد":"تحديد مناطقي"} disabled={busy}
+                onPress={()=>setSelected(chosen.length===areas.length?[]:areas.map(a=>a.id))}/>
+            </View>
+            {areas.map(a=><View key={a.id} style={[s.row,{minHeight:48,justifyContent:"space-between",gap:12,borderBottomWidth:1,borderColor:colors.border}]}>
+              <Text style={{flex:1}}>{a.name}</Text>
+              <FlexSwitch testID={"shift-area-"+a.id} value={chosen.includes(a.id)} label={a.name}
+                onChange={v=>{if(!busy)setSelected(v?[...chosen,a.id]:chosen.filter(id=>id!==a.id))}}/>
+            </View>)}
+            <Text style={{fontWeight:"700"}}>لمدّة تبدأ من الآن</Text>
+            <SegmentTabs items={[{key:"60",label:"ساعة"},{key:"120",label:"ساعتان"},{key:"240",label:"٤ ساعات"},{key:"1440",label:"لنهاية اليوم"}]} value={minutes} onChange={setMinutes}/>
+            <Text style={s.muted}>{chosen.length?"تصل العروض ضمن أوقات الخدمة في المناطق المحددة.":"اختر منطقة واحدة على الأقل لتفعيل الاستقبال."}</Text>
+            <Button testID="shift-save" label={busy?"جارٍ الحفظ…":ready?"حفظ المناطق والمدة":"تفعيل الاستقبال"} disabled={busy||!chosen.length} onPress={()=>void run("shift",{areas:chosen,minutes:Number(minutes)})}/>
+          </>}
+          {!areas.length&&<Text style={s.muted}>لا توجد مناطق متاحة حالياً.</Text>}
+          {ready&&<>
+            <Button testID="shift-edit" outline label={expanded?"إلغاء التعديل":"تعديل المناطق والمدة"} disabled={busy} onPress={()=>{setMessage("");setSelected(undefined);setExpanded(!expanded)}}/>
+            {!expanded&&<Button testID="shift-stop" label={busy?"جارٍ الإيقاف…":"إيقاف استقبال العروض الجديدة"} disabled={busy} onPress={()=>void run("shift",{areas:[],minutes:1})}/>}
+          </>}
+          {!hideBalance&&<Text style={s.muted}>زيادة أجرتك اليوم · {money(snapshot.earned)}</Text>}
+        </>:panel==="offers"?(offers.length?offers.map(card):<Text style={s.muted}>لا توجد عروض بانتظار قبولك.</Text>):<>
+          <Text style={s.muted}>اختر نوع الرد لفتح الطلب ومتابعته.</Text>
+          <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
+            {(Object.keys(followLabels) as FollowKey[]).filter(k=>k!=="risk").map(k=>{
+              const n=responses.filter(j=>followTasks(j.response).includes(k)).length;
+              return n||filter===k?<Button compact key={k} label={followLabels[k]+" · "+n} outline={filter!==k} onPress={()=>setFilter(filter===k?undefined:k)}/>:null;
             })}
           </View>
-          {filter && (
-            <Button
-              label="عرض الكل"
-              outline
-              onPress={() => setFilter(undefined)}
-            />
-          )}
-        </View>
-      )}
-      {shown.map(
-        (j, i) => (
-          <Stagger key={j.id} index={i} group={j.phase}>
-            <JobCard
-              job={j}
-              order={orders?.find(o=>o.id===j.id)}
-              omitReply={omitReply||(!showControls&&listedReplies?.has(j.id))}
-              busy={busy}
-              offset={offset}
-              act={change}
-              refresh={() => void run()}
-              detail={mode === "detail"}
-              open={open && !busy ? () => { if (routeOpen) close(); open(j.id); } : undefined}
-            />
-          </Stagger>
-        ),
-      )}
-    </Card>
-  );
+          {!shown.length&&<Text style={s.muted}>لا يوجد رد يحتاج إجراءً حالياً.</Text>}
+          {shown.map(j=><Pressable key={j.id} accessibilityRole="button" onPress={()=>{close();open?.(j.id)}} style={[s.row,{gap:10,padding:12,borderRadius:15,backgroundColor:colors.soft}]}>
+            <Text style={{fontSize:17,fontWeight:"700",color:colors.primary}}>{"#"+j.number}</Text>
+            <View style={{flex:1}}><Text style={{fontWeight:"700"}}>{orders?.find(o=>o.id===j.id)?.customer_name||j.area}</Text><Text style={s.muted}>{followTasks(j.response).filter(k=>k!=="risk").map(k=>followLabels[k]).join(" · ")}</Text></View>
+            <Text style={{fontWeight:"700",color:colors.primary}}>فتح الطلب</Text>
+          </Pressable>)}
+        </>}
+      </Sheet>
+    </Modal>}
+  </>;
 }

@@ -33,6 +33,7 @@ const reviewed: Reviewed[] = [
   [captain + "Supply.tsx", "Check", "v", 1, "a mark that follows a state: the row's tick"],
   [captain + "motion.tsx", "PullRefresh", "pull", 2, "a drag: the refresh mark follows the finger"],
   [captain + "motion.tsx", "UpdateBanner", "pulse", 1, "decoration: a halo in a loop behind the banner"],
+  [captain + "primitives.tsx", "SavingMark", "phase", 1, "decoration: three dots bob beside the visible busy label, never below .56 opacity"],
   [captain + "primitives.tsx", "Motion", "a", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
 ];
 const folders = ["apps/captain/src"];

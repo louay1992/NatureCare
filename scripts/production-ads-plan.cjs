@@ -336,6 +336,7 @@ laterConsoleFiles.push('20261227233000_tsa_live_verification.sql');
 laterConsoleFiles.push('20261227234000_customer_address_book.sql');
 laterConsoleFiles.push('20261228010000_item_profit_choices.sql');
 laterConsoleFiles.push('20261228020000_review_plan_pins.sql');
+laterConsoleFiles.push('20261230050000_captain_sale_directory.sql', '20261230060000_captain_quick_count.sql');
 // The console's searches, the postponed appointment on the order, the result of a follow-up call and the known customer
 // change functions of the whole chain above.
 laterConsoleFiles.push('20261231030000_console_search.sql', '20261231031000_console_order_appointment.sql',

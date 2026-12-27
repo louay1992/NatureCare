@@ -333,7 +333,7 @@ export function SupplyScreen({ captain,warehouse,readonly, onBack, onTransfer }:
             </View>:picker||readonly?<View style={{gap:10}}>
               <Text style={s.muted}>{report.warehouse} · المنخفض {report.low} قطع أو أقل</Text>
               <View style={[s.row,{gap:6}]}>
-                <TextInput value={search} onChangeText={text=>{setSearch(text);extend(30)}} accessibilityLabel="بحث في النواقص" placeholder="الصنف أو الباركود" placeholderTextColor={colors.muted} style={[s.input,{flex:1,minWidth:0}]}/>
+                <TextInput value={search} onChangeText={text=>{setSearch(text);extend(30)}} accessibilityLabel="بحث في النواقص" placeholder="الصنف أو الباركود" placeholderTextColor={colors.muted} style={[s.input,{flex:1,minWidth:0,width:0}]}/>
                 {!readonly&&<Button label="باركود" icon="scan" outline onPress={()=>scan(true)}/>}
               </View>
             <View style={[s.row, { gap: 5 }]}>
@@ -377,9 +377,14 @@ export function SupplyScreen({ captain,warehouse,readonly, onBack, onTransfer }:
               </View>
             )}
             </View>:<View style={{gap:10}}>
-              <View style={[s.row,{gap:8,padding:10,borderRadius:12,backgroundColor:colors.soft}]}>
-                <Icon name="info" size={16} color={colors.muted}/>
-                <Text style={[s.muted,{flex:1}]}>راجع الكمية في الطريق والطلبات المفتوحة لتجنّب تكرار التوريد.</Text>
+              <View style={{gap:7,padding:12,borderRadius:15,backgroundColor:colors.soft}}>
+                <View style={[s.row,{gap:7}]}>
+                  <Icon name="truck" size={18} color={colors.primary}/>
+                  <Text style={{flex:1,fontSize:14,fontWeight:"700",color:colors.primary}}>من الشركة · نافد {report.counts.out} · منخفض {report.counts.low}</Text>
+                </View>
+                <Text style={s.muted}>المنخفض حتى {report.low} قطع. راجع الوارد والطلبات المفتوحة قبل الإرسال.</Text>
+                <Button field testID="supply-open-picker" label={"النافد والمنخفض · "+(report.counts.out+report.counts.low)+" أصناف"} icon="box"
+                  onPress={()=>{setFilter("all");setSearch("");extend(30);openPicker(true)}}/>
               </View>
               {stale&&<Text accessibilityRole="alert" style={{color:colors.warning}}>تغيّر المخزون. أعد الاقتراح لمراجعة الكميات.</Text>}
               <StateButton label="اقتراح نواقص لا يغطّيها الوارد" icon="sparkle" outline savingLabel="مراجعة الاستهلاك والوارد…" doneLabel="تمت المراجعة" onPress={suggest}/>
@@ -402,10 +407,7 @@ export function SupplyScreen({ captain,warehouse,readonly, onBack, onTransfer }:
                   :<Text>لا نقص إضافي متوقع في أصناف التقرير. لم نغيّر اختيارك.</Text>}
                 <Button outline label="إبقاء اختياري" onPress={()=>showSuggestions(undefined)}/>
               </View>}
-              <View style={[s.row,{gap:8}]}>
-                <Button style={{flex:1}} outline testID="supply-open-picker" label="اختيار أصناف" icon="plus" onPress={()=>openPicker(true)}/>
-                <Button style={{flex:1}} outline label="باركود" icon="scan" onPress={()=>scan(true)}/>
-              </View>
+              <Button outline label="إضافة بالباركود" icon="scan" onPress={()=>scan(true)}/>
             </View>}
             {!review&&!readonly&&<>
               <Text style={s.muted}>ملاحظة اختيارية</Text>
