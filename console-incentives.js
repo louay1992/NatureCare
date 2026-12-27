@@ -83,7 +83,7 @@ export function incentivesPage(s){
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!(st.q||st.status||st.province),clear:clearButton('inc-clear'),off:'تبدأ دورة الكابتن عند تفعيل حوافزه، وتمتد شهرًا من لحظة التفعيل.',on:button('إعدادات حوافز التوصيل','route','incentive-settings','primary','sliders-horizontal')}):'';
  return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">دورات الحوافز</h2>${phoneTools(phoneSearch('data-inc-search',st.q,'البحث باسم الكابتن أو رقمه'),filters(st,res))}`
-  :`${listHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن خارج الحساب.',button('تحديث','inc-refresh','','secondary','arrows-clockwise'))}
+  :`${listHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة).',button('تحديث','inc-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>`}
   ${status}${list}</section>`;
 }
@@ -121,7 +121,7 @@ function statementBlock(d,st){
   <div class="button-row">${s.status==='review'&&can?button('إعادة المعاينة','inc-prepare',c.id,'secondary','arrows-clockwise')+(st.step==='approve'?`<button type="button" class="button primary inc-confirm" data-action="inc-approve" data-value="${E(s.id)}" data-fingerprint="${E(s.fingerprint)}">${icon('check')}<span>تأكيد اعتماد ${E(M(s.amount,s.currency))}</span></button>`:button('اعتماد الكشف','inc-approve-step',s.id,'primary','check')):''}
   ${s.status==='approved'&&canPay&&st.step!=='pay'&&Number(s.remaining)>0?button('صرف الحافز من العهدة','inc-pay-step',s.id,'primary','wallet'):''}
   ${s.status==='approved'&&!canPay?'<small class="muted">الصرف يحتاج صلاحية الحوافز والتحصيل معًا.</small>':''}
-  ${paid&&d.can_edit?button('إعادة التفعيل من الإعدادات','route','incentive-settings','secondary','play'):''}</div></section>`;
+  ${paid&&d.can_edit?button('إعادة التفعيل من الإعدادات','route','incentive-settings','secondary','check-circle'):''}</div></section>`;
 }
 function ordersBlock(d,st){
  const page=st.orders,items=page?.items||[],can=!!d.can_edit&&d.state!=='approved'&&d.state!=='paid';

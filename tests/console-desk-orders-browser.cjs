@@ -32,6 +32,11 @@ const directory={total:orders.length,amount:1,offset:0,limit:50,rows:orders,face
   const heights=await page.locator('.order-row').evaluateAll(rows=>rows.map(r=>r.offsetHeight));
   assert.ok(Math.min(...heights)>=40&&heights[0]<=46,'an ordinary row stays on two lines: '+heights.slice(0,5));
 
+  // The dots under the last letter of «الحلبي» reach out of the short line, and the hour stands beside the number.
+  assert.equal(await page.locator('.order-row .clip').first().evaluate(e=>getComputedStyle(e).overflowY),'visible','a name keeps the dots of its last letter');
+  const stamp=await page.locator('.order-row .record-link').first().evaluate(b=>{const at=t=>{const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());)if(t.test(n.data)){const r=document.createRange();r.selectNodeContents(n);return [...new Set([...r.getClientRects()].map(x=>Math.round(x.top)))];}return [];};return {number:at(/1200/),day:at(/كانون/),hour:at(/:\d\d/)};});
+  assert.ok(stamp.day.length===1&&stamp.hour.length===1&&stamp.day[0]>stamp.number[0]+8&&Math.abs(stamp.hour[0]-stamp.number[0])<8,'the number with its hour, then the day: '+JSON.stringify(stamp));
+
   // The long name is shown whole under the mouse, and to a keyboard that stands on the order.
   const tip=page.locator('.cut-tip.visible');
   await page.locator('.order-row').nth(4).locator('td').nth(1).locator('.clip').first().hover();
@@ -42,9 +47,25 @@ const directory={total:orders.length,amount:1,offset:0,limit:50,rows:orders,face
   await tip.waitFor();assert.equal(await tip.textContent(),LONG);
   assert.equal(await page.evaluate(()=>document.activeElement.closest('tr').dataset.rowOrder),'o4');
   await page.keyboard.press('Escape');await tip.waitFor({state:'hidden'});
+  // Its ring is drawn over the next row, not under it.
+  assert.deepEqual(await page.locator('.order-row .wt-identity').evaluateAll(l=>{const z=i=>Number(getComputedStyle(l[i]).zIndex);return [z(4)>z(5),z(3)===z(5)];}),[true,true],'the lower edge of the ring is covered');
   // A row that is whole says nothing twice.
   await page.keyboard.press('Tab');await page.clock.fastForward(600);assert.equal(await tip.count(),0);
+  // Whoever leaves the console takes the names along: the bubble stands outside the page that is emptied.
+  await page.locator('.order-row').nth(4).locator('td').nth(1).locator('.clip').first().hover();await page.clock.fastForward(600);await tip.waitFor();
+  c.mode.answers.my_access={role:'none',perms:[]};await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.locator('.login-page').waitFor();
+  assert.equal(await page.evaluate(name=>document.body.textContent.includes(name),LONG),false,'the login page still holds the name of a customer');
   assert.deepEqual(c.faults,[]);await c.context.close();
+  // Laptops: the state of every order is in sight, nothing scrolls sideways at 1366, and rows keep two lines, beside an
+  // open order as well (they keep the height they had, so that the list does not move).
+  for(const viewport of [{width:1280,height:800},{width:1366,height:768}]){
+   const lap=await at(viewport),{page:p}=lap,look=()=>p.evaluate(()=>{const s=document.querySelector('.orders-table').closest('.wt-scroll,.table-scroll'),b=s.getBoundingClientRect(),rows=[...document.querySelectorAll('.order-row')];
+    return {over:s.scrollWidth-s.clientWidth,tall:rows.map(r=>r.offsetHeight).filter(h=>h>46),hidden:rows.filter(r=>r.querySelector('.status-cell .status-line').getBoundingClientRect().left<b.left-1).length};});
+   let now=await look();assert.deepEqual([now.tall,now.hidden],[[],0],viewport.width+': '+JSON.stringify(now));if(viewport.width===1366)assert.equal(now.over,0,'the table fits a laptop');
+   assert.ok(await p.locator('.product-first').evaluateAll(l=>l.every(e=>{const q=e.querySelector('b').getBoundingClientRect(),c=e.closest('td').getBoundingClientRect();return q.left>=c.left&&q.right<=c.right;})),'a cut product keeps its quantity');
+   await p.locator('.order-row .record-link').nth(1).click();await p.locator('.workspace.has-record').waitFor();await lap.settle();
+   now=await look();assert.deepEqual(now,{over:0,tall:[],hidden:0},viewport.width+' beside an order');await lap.context.close();
+  }
   // A tall screen has the same short rows, not wider gutters.
   const tall=await at({width:2048,height:1050}),t=await tall.page.locator('.order-row').evaluateAll(rows=>rows.map(r=>r.getBoundingClientRect()).map(b=>[b.height,b.bottom<=innerHeight]));
   assert.ok(t.every(([h])=>h>=40&&h<=52),'rows at 2048: '+t.slice(0,6).map(x=>x[0]));

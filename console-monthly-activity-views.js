@@ -69,7 +69,7 @@ export function monthlyList({ rows, state, error, filter, editable, settled }, n
     <div class="club-chips" role="group" aria-label="فلاتر الأنشطة">${FILTERS.map(([key, label]) => `<button type="button" class="club-chip" data-club-act="monthly-filter" data-id="${key}" aria-pressed="${filter === key}">${label}</button>`).join("")}</div>
     ${results.length ? `<div class="monthly-card-grid">${results.map((row) => campaignCard(row, editable, now, settled)).join("")}</div>`
       : noRows({ filtered: !!rows.length, clear: action("مسح البحث والفلاتر", "filter", "all", "secondary", "x"), title: "لا أنشطة بعد",
-        text: editable ? "يلزم البدء بمسودة وتحديد فترة النشاط وجائزته وترتيب مهماته." : "تظهر الأنشطة الشهرية هنا بعد إعدادها.", icon: "calendar-blank", draw: emptyState })}
+        text: editable ? "يبدأ النشاط بمسودة فيها فترته وجائزته وترتيب مهماته." : "تظهر الأنشطة الشهرية هنا بعد إعدادها.", icon: "calendar-blank", draw: emptyState })}
   </section>`;
 }
 

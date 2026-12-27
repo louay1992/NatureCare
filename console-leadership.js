@@ -276,7 +276,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
   if(st.tab==='assignments'){
    const s=st.asg;
    const head=`<div class="ld-list-head"><p>${E('لكل تعيين كوده، وتسجّل به المشرفة الجديدة. صاحبة الكود ترى الطلبات المسجّلة بكودها فقط.')}</p>${canW?`<button type="button" class="button primary" data-ld="new">${icon('plus')}<span>تعيين جديد</span></button>`:''}</div>`;
-   const body=state({rows:s.data?s.data.assignments:null,error:s.error},'لا تعيينات بعد','يلزم إنشاء تعيين لمديرة مبيعات لتحصل على كود تسجّل به المشرفات.','user-plus');
+   const body=state({rows:s.data?s.data.assignments:null,error:s.error},'لا تعيينات بعد','تعيين مديرة مبيعات يعطيها كودًا تسجّل به المشرفات.','user-plus');
    return head+(body||`<ol class="ld-list" aria-label="التعيينات">${list(s.data.assignments).map(x=>assignmentItem(x,st.open===x.assignment_id)).join('')}</ol>`);
   }
   const apps=st.tab==='applications',v=view();
@@ -288,7 +288,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
  function detailView(){
   const x=current();
   if(st.tab==='assignments'&&st.creating)return assignmentDetail(null,st,canWrite());
-  if(!x)return `<div class="ld-detail-empty">${icon(st.tab==='escalations'?'chat-circle':'user-plus')}<p>${st.tab==='applications'?'يلزم اختيار طلب لمعرفة ما ثُبّت عند التسجيل مقابل الحالي، ثم القرار.':st.tab==='escalations'?'يلزم اختيار تصعيد لقراءة ملاحظة المشرفة والرد عليها.':'يلزم اختيار تعيين لعرضه أو تعديله، أو إنشاء تعيين جديد.'}</p></div>`;
+  if(!x)return `<div class="ld-detail-empty">${icon(st.tab==='escalations'?'chat-circle':'user-plus')}<p>${st.tab==='applications'?'اختيار طلب من القائمة يعرض ما ثُبّت عند التسجيل مقابل الحالي، والقرار.':st.tab==='escalations'?'اختيار تصعيد من القائمة يعرض ملاحظة المشرفة والرد عليها.':'يمكن اختيار تعيين لعرضه أو تعديله، أو إنشاء تعيين جديد.'}</p></div>`;
   if(st.tab==='applications')return applicationDetail(x,st,canWrite());
   if(st.tab==='escalations')return escalationDetail(x,st,canWrite(),canOpenOrder());
   return assignmentDetail(x,st,canWrite());

@@ -1,4 +1,4 @@
-import { escapeHTML as E, number as N, dayKey, change } from './console-model.js';
+import { escapeHTML as E, number as N, dayKey, longDate, change } from './console-model.js';
 import {dropZone} from './console-ui.js';
 import { button, badge } from './console-views.js';
 import { sheetHead } from './console-forms.js';
@@ -152,7 +152,7 @@ export function invoiceDetails(invoice) {
   const invoiceSubtitle = invoice.invoice_no?invoice.warehouse_name+' · المرجع '+invoice.reference:invoice.warehouse_name;
   return sheetHead(invoiceHeading,invoiceSubtitle)+`<div class="sheet-body">
     <div class="invoice-detail-head" data-invoice-open="${E(invoice.id)}">${badge(...invoiceStates[invoice.status])}
-      ${invoiceOrigin(invoice)}<span>${E([invoiceSource(invoice),invoice.submitter_name].filter(Boolean).join(' · '))}</span><b dir="ltr">${E(invoice.received_on)}</b></div>
+      ${invoiceOrigin(invoice)}<span>${E([invoiceSource(invoice),invoice.submitter_name].filter(Boolean).join(' · '))}</span><b>${longDate(invoice.received_on)}</b></div>
     ${invoice.corrects_reference?`<p>تصحيح الفاتورة ${E(invoice.corrects_reference)}</p>`:''}
     ${invoice.note?`<p class="invoice-memo">${E(invoice.note)}</p>`:''}
     ${invoice.decision_note?`<p class="invoice-memo">سبب الرفض: ${E(invoice.decision_note)}</p>`:''}

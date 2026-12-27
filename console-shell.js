@@ -89,12 +89,20 @@ export function createNavigator({resume}={}){
 export function watchViewport(){
  const root=document.documentElement,vv=window.visualViewport;
  const typing=()=>{const a=document.activeElement;return !!a&&a.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select,[contenteditable="true"]');};
+ let pressed=false,after;
  const paint=()=>{
   const covered=vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;
   root.style.setProperty('--kb',covered+'px');
   root.style.setProperty('--vvh',(vv?Math.round(vv.height):innerHeight)+'px');
-  root.classList.toggle('kb-open',phone()&&(typing()||covered>80));
+  const open=phone()&&(typing()||covered>80);
+  // A press moves the focus out of the field before it is a click. The bars come back after it, never under the finger.
+  if(open||!pressed)root.classList.toggle('kb-open',open);
  };
+ const released=()=>{if(!pressed)return;pressed=false;setTimeout(paint);};
+ document.addEventListener('pointerdown',()=>{clearTimeout(after);pressed=true;},true);
+ document.addEventListener('click',released,true);document.addEventListener('pointercancel',released,true);
+ // On a touch screen the focus moves after the finger has left, just before the click.
+ document.addEventListener('pointerup',()=>{clearTimeout(after);after=setTimeout(released,400);},true);
  // Bring the field into view after the focus, and again once the space settles when the keyboard opens after it (the usual
  // order). One timer and one behaviour for both: an instant scroll over a smooth one under way was added to it on a busy
  // page and left the field above the screen, while a second smooth one only changes where the first is going.

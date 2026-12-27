@@ -86,7 +86,7 @@ function proofBlock(r){
  if(!r.proof)return '';
  return `<section class="detail-block creq-proof"><h3>${r.method==='shamcash'?'إشعار التحويل':r.method==='postal'?'إيصال الحوالة':'الصورة المرفقة'}</h3>
   <a class="creq-proof-frame" data-creq-proof="${E(r.proof.path)}" data-bucket="${E(r.proof.bucket)}" target="_blank" rel="noopener" aria-label="فتح الصورة بالحجم الكامل" aria-busy="true"><span class="creq-proof-wait"></span></a>
-  <small class="muted">رابط خاص يعمل دقائق قليلة. يلزم الضغط على الصورة لفتحها كاملة.</small></section>`;
+  <small class="muted">رابط خاص يعمل دقائق قليلة. الضغط على الصورة يفتحها كاملة.</small></section>`;
 }
 function others(list,title){
  if(!list?.length)return '';
@@ -104,7 +104,7 @@ export function requestSheet(r,st={}){
   ${after<0?`<p class="form-error creq-over" role="alert">${icon('warning-circle')} المبلغ أكبر من رصيد الكابتن الحالي؛ سيرفض الخادم الاعتماد. يلزم رفض الطلب مع السبب أو تحديث الكشف.</p>`:''}`:'';
  const facts=`<dl class="transfer-facts">${fact('الكابتن',E(r.captain))}${fact('النوع',E(KINDS[r.kind]))}${r.kind==='transfer'?fact('طريقة الدفع',E(METHODS[r.method])):''}
   ${r.scope==='shipping'?fact('يُخصم من',E(SCOPES.shipping)):''}${fact('وقت التسجيل',E(date(r.created_at)))}${r.balance_at_submit!=null?fact('رصيده عند التسجيل',E(M(r.balance_at_submit))):''}
-  ${r.decided_at&&!pending?fact(r.status==='cancelled'?'وقت الإلغاء':'وقت القرار',E(date(r.decided_at))):''}${r.decided_by_name?fact('اتخاذ القراره',E(r.decided_by_name)):''}</dl>
+  ${r.decided_at&&!pending?fact(r.status==='cancelled'?'وقت الإلغاء':'وقت القرار',E(date(r.decided_at))):''}${r.decided_by_name?fact('صاحب القرار',E(r.decided_by_name)):''}</dl>
   ${r.note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>${r.kind==='expense'?'تفاصيل المصروف':'ملاحظة الكابتن'}:</b> ${E(r.note)}</span></p>`:''}
   ${r.reason?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>${r.status==='rejected'?'سبب الرفض':'ملاحظة الإدارة'}:</b> ${E(r.reason)}</span></p>`:''}`;
  const reject=rejecting?`<form id="creq-reject-form" class="creq-reject" data-id="${E(r.id)}" novalidate><label class="field wide"><span>سبب الرفض (يصل للكابتن)</span><textarea name="reason" rows="3" minlength="3" maxlength="500" required aria-describedby="creq-error"></textarea></label>

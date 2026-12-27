@@ -243,7 +243,7 @@ function campaigns(st) {
     ${cell('الحصص المكتتبة', share(c.subscribed_shares, c.shares_total))}${cell('سعر الحصة', amount(c.share_price, c.currency), 'inv-end')}${cell('الدفعة', counted(c.batch_qty, 'قطعة'))}
     ${cell('يغلق الاكتتاب', date(c.closes_at))}${cell('', act(c.status === 'draft' ? 'تحرير' : 'فتح', 'inv-campaign', c.id, 'secondary'))}</tr>`;
   return panel('الفرص الجماعية', 'دفعة واحدة تُقسَّم حصصًا. لا تُفعَّل قبل اكتمال كل الحصص.', tools,
-    frame('campaigns', l, ['الفرصة', 'الحالة', 'الحصص المكتتبة', 'سعر الحصة', 'الدفعة', 'يغلق الاكتتاب', ''], row, ['لا فرص بعد', 'يلزم إنشاء مسودة، مراجعة أرقامها، ثم فتح الاكتتاب حين تجهز.', 'users-three'], card),
+    frame('campaigns', l, ['الفرصة', 'الحالة', 'الحصص المكتتبة', 'سعر الحصة', 'الدفعة', 'يغلق الاكتتاب', ''], row, ['لا فرص بعد', 'تبدأ الفرصة مسودة، وتُراجع أرقامها، ثم يُفتح الاكتتاب حين تجهز.', 'users-three'], card),
     button('فرصة جديدة', 'inv-campaign-new', '', 'primary', 'plus'));
 }
 function baskets(st) {
@@ -382,7 +382,7 @@ export function investPage(state) {
   const marks = {deposits: (Number(a.shamcash_review) || 0) + (Number(a.cash_pending) || 0), sales: Number(a.sales_review) || 0, coverage: Number(a.uncovered_products) || 0};
   return `<div class="inv" data-inv-tab="${tab}">
    <header class="inv-gates" aria-label="حالة التشغيل">${set ? gate(set.enabled, ...(onPhone() ? ['القسم مفتوح', 'القسم مغلق'] : ['القسم مفتوح للمستثمِرات', 'القسم مغلق أمام المستثمِرات'])) + gate(set.settlement_enabled, ...(onPhone() ? ['الصرف مفعّل', 'الصرف موقوف'] : ['صرف التسويات مفعّل', 'صرف التسويات موقوف'])) : '<span class="inv-gate off is-skeleton"><i></i>جارٍ قراءة حالة التشغيل…</span>'}
-    <span class="inv-gates-end">${st.overview?.as_of ? `<small>حتى ${date(st.overview.as_of)}</small>` : ''}<button type="button" class="button icon-button${st.loading ? ' is-reading' : ''}" data-action="inv-retry" aria-label="تحديث بيانات الاستثمار" title="تحديث">${icon('arrows-clockwise')}</button></span></header>
+    <span class="inv-gates-end">${st.overview?.as_of && (!onPhone() || tab === 'overview') ? `<small>حتى ${date(st.overview.as_of)}</small>` : ''}<button type="button" class="button icon-button${st.loading ? ' is-reading' : ''}" data-action="inv-retry" aria-label="تحديث بيانات الاستثمار" title="تحديث">${icon('arrows-clockwise')}</button></span></header>
    <nav class="inv-nav" aria-label="أقسام مركز الاستثمار"><button type="button" class="inv-nav-arrow start" data-action="inv-strip" data-value="prev" tabindex="-1" aria-hidden="true">${icon('arrow-right')}</button>
     <div class="inv-nav-track" role="tablist" aria-orientation="horizontal">${INVEST_TABS.map(([id, label, i]) => `<button type="button" role="tab" class="inv-tab" id="inv-tab-${id}" aria-selected="${id === tab}" aria-controls="inv-panel" tabindex="${id === tab ? 0 : -1}" data-action="inv-tab" data-value="${id}">${icon(i)}<span>${label}</span>${marks[id] ? `<b class="inv-tab-mark" aria-label="${N(marks[id])} بانتظار إجراء">${N(marks[id])}</b>` : ''}</button>`).join('')}</div>
     <button type="button" class="inv-nav-arrow end" data-action="inv-strip" data-value="next" tabindex="-1" aria-hidden="true">${icon('arrow-left')}</button></nav>

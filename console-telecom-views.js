@@ -4,7 +4,7 @@ import {onPhone,phoneCard,phoneCards} from './console-phone-lists.js';
 import {autoPrice,priceRule,previewPrice} from './console-telecom-pricing.js';
 export {previewPrice};
 // Presentation-only. The masked number is the only phone data allowed in a row or workbook.
-import {escapeHTML as E, money, number, longDate, longDateTime, sheetStamp, counted} from './console-model.js';
+import {escapeHTML as E, money, number, longDate, dateTime, longDateTime, sheetStamp, counted} from './console-model.js';
 
 export const services = {syriatel:'رصيد سيريتل',mtn:'رصيد MTN',syriatel_bill:'فاتورة سيرياتيل',mtn_bill:'فاتورة MTN',syriatel_cash:'سيريتل كاش',mtn_cash:'MTN Cash'};
 const statuses = {wait:'معلّقة',accept:'ناجحة',reject:'مرفوضة',refunded:'مستردّة'};
@@ -106,6 +106,7 @@ function problem(r){
  if(r.service.endsWith('_cash'))return 'تعذّرت تعبئة المحفظة';
  return r.service.endsWith('_bill')?'تعذّر تسديد الفاتورة. يلزم التحقق من أن الخط لاحق الدفع.':'تعذّر شحن الرصيد. يلزم التحقق من أن الخط مسبق الدفع.';
 }
+// The cells of the exported sheet, whose times sort as text; on the screen table() writes them as everywhere else.
 export function cells(r,t,b){
  if(t==='entries')return [label(kinds,r.kind),r.kind.startsWith('payment')?(b?'—':r.id):reference(r),r.amount,r.balance_before,r.balance_after,sheetStamp(r.created_at),...b?[]:[r.note||'']];
  return [...b?[]:[r.transfer_no,r.role==='captain'?'كابتن · '+r.full_name:r.full_name],reference(r),label(services,r.service),phone(r),r.amount,!b&&problem(r)?label(statuses,r.status)+' · '+problem(r):label(statuses,r.status),r.status==='reject'?0:r.cost,...b?[]:[r.status==='accept'?r.price:0,r.balance_before,r.balance_after,profit(r)],sheetStamp(r.updated_at)];
@@ -115,13 +116,13 @@ function orderWarnings(d,t,b){
 }
 // One movement on a phone: whose it is and its state, the service or the reference, the amount and what it cost.
 function movementCard(d,t,b,r,i){
- const time=E(sheetStamp(t==='orders'?r.updated_at:r.created_at));
+ const time=dateTime(t==='orders'?r.updated_at:r.created_at);
  if(t==='entries')return phoneCard({title:label(kinds,r.kind),tag:`<b class="amount">${amt(r.amount)}</b>`,
-  lines:[{html:`${r.kind.startsWith('payment')?(b?'':`<bdi dir="ltr">${E(r.id)}</bdi> · `):orderRef(r)+' · '}<bdi dir="ltr">${time}</bdi>`},!b&&r.note&&{short:r.note}],
+  lines:[{html:`${r.kind.startsWith('payment')?(b?'':`<bdi dir="ltr">${E(r.id)}</bdi> · `):orderRef(r)+' · '}${time}`},!b&&r.note&&{short:r.note}],
   side:'المستحق بعدها '+amt(r.balance_after),flags:!b&&r.kind==='payment'&&!r.reversed&&!d.entries.some(x=>x.reverses===r.id)?btn('reverse_payment','عكس الدفعة','','tc-link',i):''});
  const why=!b&&problem(r);
  return phoneCard({open:`data-tc="view" data-i="${i}"`,title:b?label(services,r.service):(r.role==='captain'?'كابتن · ':'')+(r.full_name||'—'),tag:tag(r.status,label(statuses,r.status)),
-  lines:[{html:`${b?'':E(label(services,r.service))+' · '}<bdi dir="ltr">${E(phone(r))}</bdi> · ${orderRef(r)}`},why?{short:why}:{html:`<bdi dir="ltr">${time}</bdi>`}],
+  lines:[{html:`${b?'':E(label(services,r.service))+' · '}<bdi dir="ltr">${E(phone(r))}</bdi> · ${orderRef(r)}`},why?{short:why}:{html:time}],
   amount:amt(r.amount),side:`${r.status==='reject'?'بلا كلفة':'الكلفة '+amt(r.cost)}${b||r.status==='reject'?'':' · الفرق '+amt(profit(r))}`,flags:!b&&r.cost_changed?tag('variance','اختلاف الكلفة'):''});
 }
 function table(d,t,b,f={}){
@@ -134,7 +135,8 @@ function table(d,t,b,f={}){
    if(title==='الحالة')val=tag(r.status,v)+(!b&&r.cost_changed?tag('variance','اختلاف الكلفة'):'');
    if(title==='الخدمة')val=service(r.service);
    if(title==='مرجع المزوّد')val=orderRef(r);
-   if(['رقم الموبايل','آخر تحديث','التوقيت'].includes(title))val='<bdi dir="ltr">'+val+'</bdi>';
+   if(title==='رقم الموبايل')val='<bdi dir="ltr">'+val+'</bdi>';
+   if(['آخر تحديث','التوقيت'].includes(title))val='<span class="nowrap">'+dateTime(order?r.updated_at:r.created_at)+'</span>';
    if(order&&j===0)val=btn('view',String(v),'eye','tc-link',i);
    if(!order&&j===1&&!b&&r.kind==='payment'&&!r.reversed&&!d.entries.some(x=>x.reverses===r.id))val+=btn('reverse_payment','عكس الدفعة','','tc-link',i);
    return `<td data-label="${title}">${val}</td>`;
@@ -142,7 +144,7 @@ function table(d,t,b,f={}){
   return '<tr>'+cols.join('')+'</tr>';
  });
  const count=orderWarnings(d,t,b);
- const notice=count?'<p role="status">'+tag('variance','اختلاف الكلفة')+' تغيّرت كلفة المزوّد في '+number(count)+' من عمليات هذه الصفحة. يلزم فتح تفاصيل العملية لمراجعة الفرق.</p>':'';
+ const notice=count?'<p role="status">'+tag('variance','اختلاف الكلفة')+' تغيّرت كلفة المزوّد في '+number(count)+' من عمليات هذه الصفحة. الفرق في تفاصيل كل عملية.</p>':'';
  if(rows.length&&onPhone())return (count?`<p role="status">${tag('variance','اختلاف الكلفة')} في ${number(count)} من عمليات هذه الصفحة.</p>`:'')+phoneCards(d[t].map((r,i)=>movementCard(d,t,b,r,i)),tabs[t][0]);
  return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:noRows({filtered:!!Object.values(f).some(Boolean),clear:btn('clear','مسح البحث والفلاتر','x'),title:'لا حركات بعد',text:'يظهر هنا كل طلب ودفعة لهذا الوسيط.',icon:'device-mobile'});
 }
@@ -228,7 +230,7 @@ function pricingForm(r,p){
   '<div class="tc-fx-pair">'+inp('الربح على الكلفة %','rate',rule?rule.bps/100:'',decimal+' maxlength="7"')+
   inp(r.service.endsWith('_bill')?'التقريب للأعلى بالليرة أو مضاعفاتها':'التقريب لأقرب ليرة أو مضاعفاتها','step',rule?.step??1,'required inputmode="numeric" maxlength="6" dir="ltr"')+'</div>'+
   inp('كميات الطلب لدى المزوّد · من '+number(product.min)+' إلى '+number(product.max),'quantities',(rule?.quantities??samples).join(', '),'required maxlength="200" dir="ltr" aria-describedby="tc-qty"')+
-  '<small id="tc-qty">يلزم الفصل الكميات بفاصلة أو مسافة. لكل خدمة حتى 30 كمية مختلفة.</small>'+
+  '<small id="tc-qty">يلزم فصل الكميات بفاصلة أو مسافة. لكل خدمة حتى 30 كمية مختلفة.</small>'+
   '<output aria-live="polite"></output><small>'+(verified(r)?'يسري التسعير على الطلبات الجديدة فقط عند تفعيل الشحن.':'يبقى الشحن متوقفًا. لن تُنشر أسعار المعاينة في التطبيقات.')+'</small>',verified(r)?'اعتماد التسعير التلقائي':'حفظ الإعدادات للمعاينة'];
 }
 function pricingPreview(fields,r){
@@ -318,7 +320,7 @@ export function formBody(a,d,r){
  if(a==='disable')return [reasons.disable,line(E(r.name),E(r.email))+'سيُمنع الدخول بهذا الحساب وتُلغى دعوته الحالية.','تأكيد الإيقاف'];
  return [reasons[a],a==='reverse_payment'?line('مرجع الدفعة',E(r.id))+line('المبلغ',money(r.amount))+inp('سبب العكس','note','','required maxlength="300"'):
  line('مرجع العملية',E(r.transfer_no))+line('المبلغ',money(a==='refund'?r.price:r.cost))+
- '<p>'+(a==='refund'?'سيعاد المبلغ كاملًا إلى حساب المستخدمة. تبقى كلفة الوسيط حتى مطابقة ردّه.':'يلزم التأكيد فقط بعد مطابقة ردّ الكلفة في حساب المزوّد.')+'</p>'+inp('السبب أو مرجع الإثبات','note','','required maxlength="300"'),'تأكيد'];
+ '<p>'+(a==='refund'?'سيعاد المبلغ كاملًا إلى حساب المستخدمة. تبقى كلفة الوسيط حتى مطابقة ردّه.':'التأكيد فقط بعد مطابقة ردّ الكلفة في حساب المزوّد.')+'</p>'+inp('السبب أو مرجع الإثبات','note','','required maxlength="300"'),'تأكيد'];
 }
 export function preview(a,fields,d,r){
  if(a==='pricing')return pricingPreview(fields,r);

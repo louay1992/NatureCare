@@ -775,7 +775,7 @@
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll { --rec-row: 4px; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll > table > tbody > tr > td { height: 46px; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll > table > thead > tr > th { padding-block: 8px; }
-    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > small:not(:first-child) { display: inline-block; margin-block: 0; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > small:not(:first-child,.creq-kind-line) { display: inline-block; margin-block: 0; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > .ops-confirm { display: inline-block; margin-block: 0; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td:has(> small:not(:first-child),> .ops-confirm) { white-space: normal; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > :is(b,strong,span):has(+ :is(small,.ops-confirm)) { white-space: nowrap; }
@@ -877,12 +877,16 @@
       font-size: .8125rem;
       line-height: 1.5;
     }
+    /* What a product lacks takes two lines: its row has two already, and the column stays narrow. */
+    html[data-nc-style] #main .catalogue-table td > .readiness.bad { inline-size: min-content; line-height: 1.25; text-align: center; white-space: normal; }
   }
 
   /* A desk of 1440px with the menu open: every column up to the state is seen without scrolling. */
   @container catalogue (max-width:1240px) {
     html[data-nc-style] #main[data-route=catalogue] .table-scroll > .catalogue-table > * > tr > :is(th,td):not(.select-cell) { padding-inline: 5px; }
     html[data-nc-style] #main .catalogue-table .avail-cell { min-width: 0; }
+    /* A long name over a column of short figures takes a second line. */
+    html[data-nc-style] #main[data-route=catalogue] .table-scroll > .catalogue-table > thead > tr > th:not(.wt-identity) { padding-block: 4px; line-height: 1.25; white-space: normal; }
   }
   /* Large prices and long badges need more: only the names give it, by a second line. The other cells already stack
      their two values; laid out as stacks they ask for no more room than that. A narrower table scrolls either way. */
@@ -945,14 +949,42 @@
   @container orders (max-width:680px) {
     html[data-nc-style] #main[data-route=orders] .orders-bar-end > [data-action=order-new] > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   }
+  @media (min-width:761px) {
+    /* The hour beside the number and the day under them: two lines at any width, in the room of the day alone. */
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .record-link { display: grid; grid-template-columns: auto 1fr; justify-content: start; justify-items: start; align-content: center; align-items: baseline; gap: 1px 8px; min-inline-size: 0; }
+    html[data-nc-style] #main[data-route=orders] .orders-table .order-date { display: contents; }
+    html[data-nc-style] #main[data-route=orders] .orders-table .order-date > :nth-child(1) { grid-area: 2 / 1 / auto / -1; }
+    html[data-nc-style] #main[data-route=orders] .orders-table .order-date > :nth-child(2) { display: none; }
+    html[data-nc-style] #main[data-route=orders] .orders-table .order-date > :nth-child(3) { grid-area: 1 / 2; justify-self: end; }
+    /* A text is cut at its side alone: the dots under a last letter reach out of the short line. */
+    html[data-nc-style] #main .orders-table :is(.clip,.product-name) { overflow: clip visible; }
+  }
+  /* On a laptop, on a tablet and beside an open order every row has two lines: the name, then the phone and as much of the
+     area as fits (whole in the bubble). The customer asks for no width; in a narrow list it takes what the other columns
+     leave. Narrower gutters and a shorter product keep the state of every order in sight. */
+  @container orders (max-width:1100px) {
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table :is(thead th,tbody td) { padding-inline: 4px; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .products-cell { max-width: 7.25rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .order-customer { min-inline-size: 11rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-cell { display: grid; grid-template-columns: auto minmax(0,1fr); column-gap: 8px; inline-size: 0; min-inline-size: 100%; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-line { display: contents; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-cell .clip { max-width: none; min-inline-size: 0; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-line .clip { grid-column: 1 / -1; }
+  }
+  @container orders (max-width:760px) {
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .order-customer { inline-size: 100%; min-inline-size: 8.75rem; }
+  }
   @container orders (max-width:600px) {
     html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=filters] > summary > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=status] > summary > .icon:first-child { display: none; }
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .clip { max-width: 6.25rem; }
-    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table :is(th,tbody td) { padding-inline: 4px; }
     html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table td.status-cell { min-width: 7rem; }
-    /* The month is written as a word: its hour goes under it where the line has no room, beside a customer of three lines. */
-    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .wt-identity .order-date { white-space: normal; }
+    /* The phone fills its line here: the area follows the name instead. */
+    html[data-nc-style] .has-record #main[data-route=orders] .orders-panel .orders-table .order-customer { min-inline-size: 6.5rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-cell { grid-template-columns: fit-content(100%) minmax(0,1fr); column-gap: 6px; align-items: baseline; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-line .clip { grid-area: 1 / 1; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-cell > .clip { grid-area: 1 / 2; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .customer-line > small { grid-area: 2 / 1 / auto / -1; }
   }
   /* Beside an open order the quick views wait in the menu too, and leave their room to whole labels. */
   @media (min-width:1100px) {
@@ -1065,9 +1097,10 @@
     }
   }
   @media (max-width:760px) and (min-height:500px) {
-    /* A continuous, opaque action shelf replaces the floating button over the
-       order amount. When typing or in landscape, the shelf rejoins the toolbar. */
-    html[data-nc-style]:not(.kb-open) #main[data-route=orders] .orders-bar-end {
+    /* A continuous, opaque action shelf replaces the floating button over the order amount. While typing it steps out of
+       sight with the bottom bar and leaves the toolbar as it is, so nothing moves under a finger that leaves the field.
+       In landscape it is a row of the toolbar. */
+    html[data-nc-style] #main[data-route=orders] .orders-bar-end {
       position: fixed;
       inset-inline: 0;
       inset-block-end: calc(var(--tabbar-h) + var(--safe-b));
@@ -1083,6 +1116,7 @@
     html[data-nc-style].bars-away:not(.kb-open) #main[data-route=orders] .orders-bar-end { translate: 0 calc(100% + var(--tabbar-h) + var(--safe-b)); }
     html[data-nc-style].bars-away:not(.kb-open) #main[data-route=orders] .orders-bar-end > * { translate: none; }
     html[data-nc-style].bars-still #main[data-route=orders] .orders-bar-end { transition: none; }
+    html[data-nc-style].kb-open #main[data-route=orders] .orders-bar-end { visibility: hidden; }
     html[data-nc-style] #main[data-route=orders] :is(.order-card,.pager) {
       scroll-margin-block-end: calc(var(--tabbar-h) + var(--safe-b) + 88px);
     }

@@ -202,8 +202,8 @@ export function todayPanels(model,{open=null,waiting=null,icon=()=>'',synced=nul
  };
  const status=failed&&t?'<span class="today-status" role="status">آخر بيانات متاحة</span>':model?.loading&&t?'<span class="today-status" role="status">جارٍ التحديث…</span>':'';
  const date=validDay(t?.to)?dayLabel(t.to):'';
- const panel=`<section class="panel today-panel" aria-labelledby="today-title">
-  <div class="panel-head"><div><h2 id="today-title">أرقام اليوم</h2>
+ const panel=`<section class="panel today-panel" aria-label="أرقام اليوم">
+  <div class="panel-head"><div><h2 id="today-title">الرئيسية</h2>
   <p>${icon('calendar-blank')}${E(date||'بتوقيت دمشق')}${synced&&Number.isFinite(Date.parse(synced))?' · آخر مزامنة '+clock(synced):''}</p></div>
   ${status}<button type="button" class="nc-home-jump" data-value="attention" data-overview-jump>${icon('bell')}المهام <bdi data-overview-count>…</bdi>${icon('arrow-left')}</button></div>
   <div class="today-grid">

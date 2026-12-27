@@ -58,6 +58,14 @@ const QUIET=['إعداد التصنيفات','خطط ساعدني','تنبيها
   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#page tbody tr')].filter(r=>r.offsetHeight>(r.textContent.includes('الأكثر طلبًا')?99:78)).map(r=>r.offsetHeight+' '+r.querySelector('.wt-identity').textContent)),[]);
   await c.context.close();
 
+  // At 1280 what a product lacks is read whole beside the pinned column, with badges and amounts of a usual length.
+  const usual=catalogue.products.map(p=>({...p,price:31500,issues:['image','summary'],status:'published_issues'}));
+  c=await at({width:1280,height:800},{...catalogue,products:usual},Object.fromEntries(usual.map(p=>[p.id,{state:'out',mode:'auto',visibility:'show',provinces:[],demand:{watchers:0}}])));({page}=c);
+  await page.locator('#page tbody .avail-cell .badge,#page tbody .avail-cell button').first().waitFor();
+  const lacks=await page.locator('#page tbody tr').first().evaluate(r=>{const badge=r.querySelector('.readiness').getBoundingClientRect(),pin=r.querySelector('.wt-actions').getBoundingClientRect();return {text:r.querySelector('.readiness').innerText.replace(/\s+/g,' '),hidden:Math.max(0,Math.round(pin.right-badge.left))};});
+  assert.deepEqual(lacks,{text:'بيانان ناقصان',hidden:0});
+  await c.context.close();
+
   // A phone keeps the same tools in one sheet beside its filters, and no quiet row over the list.
   c=await at({width:390,height:844});({page}=c);
   assert.equal(await page.locator('.rank-bar').isVisible(),false);

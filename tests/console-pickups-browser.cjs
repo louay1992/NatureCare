@@ -122,7 +122,7 @@ window.supabase={createClient:()=>({
   if(process.env.PICKUP_SHOTS){await page.setViewportSize({width:390,height:840});await page.screenshot({path:'/tmp/nc-console-pickups-mobile.png',fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
   await page.evaluate(()=>window.pickupMode='offline');await page.getByRole('button',{name:'تحديث القبض',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'تعذر الوصول لخدمة القبض'}).waitFor();assert.equal(await rows.count(),4);
-  await page.evaluate(()=>window.pickupMode='legacy');await page.getByRole('button',{name:'إعادة تحميل القبض'}).click();
+  await page.evaluate(()=>window.pickupMode='legacy');await page.getByRole('button',{name:'إعادة المحاولة'}).click();
   await page.getByText(/يحتاج سجل الطلبات السابقة إلى تحديث خدمة القبض/).waitFor();
   await page.setViewportSize({width:390,height:840});
   await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();

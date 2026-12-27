@@ -353,7 +353,16 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   e.preventDefault();e.stopPropagation();
   if(!e.target.matches('.tc-filters')||busy||exporting)return;
   const f=readForm(e.target);
-  if(f.from&&f.to&&f.from>f.to){notice.textContent='تاريخ البداية بعد النهاية.';return;}
+  if(f.from&&f.to&&f.from>f.to){
+   const wrong='تاريخ البداية بعد النهاية.';
+   // On a phone the filters are a window over the page: the message stands in it, beside the dates.
+   if(modal.contains(e.target)){
+    let line=e.target.querySelector('.tc-filters-error');
+    if(!line){line=Object.assign(document.createElement('p'),{className:'tc-message tc-filters-error'});line.setAttribute('role','alert');e.target.querySelector('.tc-actions').before(line);}
+    line.textContent=wrong;e.target.elements.from.focus();
+   }else notice.textContent=wrong;
+   return;
+  }
   filters=Object.fromEntries(Object.entries(f).filter(([,v])=>v));offset=0;notice.textContent='';void reload();
  };
  function visible(){

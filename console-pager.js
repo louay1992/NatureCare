@@ -1,10 +1,10 @@
 // The console's shared pager for long server-side lists (orders and inventory; docs/console-pagination.ar.md).
-// Numbered pages in softly rounded pills with «السابق» and «التالي», the results range («26–50 من 128 طلب»), a page-size
+// Numbered pages in softly rounded pills with «السابق» and «التالي», the results range («26–50 من 128 طلبًا»), a page-size
 // choice, and a shorter window of numbers on narrow screens. The window keeps one length wherever the current page is,
 // so a number never slides away from under the pointer. The markup reads the confirmed page (the one whose rows are on
 // screen); a requested page that is still loading is only marked busy, and a page that failed offers its own retry.
 // Stateless HTML: console-app keeps the offsets, fetches the pages and moves the current pill (settlePagers below).
-import {escapeHTML as E,number as N} from './console-model.js';
+import {escapeHTML as E,number as N,counted} from './console-model.js';
 import {icon} from './console-views.js';
 
 export const PAGE_SIZES=[25,50,100];
@@ -37,7 +37,7 @@ export function pager({total,offset,size,action,noun='',extra='',pending=null,er
  total=Math.max(0,Number(total)||0);
  const pages=pageCount(total,size),page=pageOf(offset,size);
  const from=total?offset+1:0,to=Math.min(offset+size,total);
- const range=`<p class="pager-range">${total?`<bdi>${N(from)}–${N(to)}</bdi> من <bdi>${N(total)}</bdi>`:'<bdi>0</bdi>'}${noun?' '+E(noun):''}${extra}</p>`;
+ const range=`<p class="pager-range">${noun&&total<3?counted(total,noun):`${total?`<bdi>${N(from)}–${N(to)}</bdi> من `:''}${noun?counted(total,noun,'',{after:true,mark:v=>`<bdi>${v}</bdi>`}):`<bdi>${N(total)}</bdi>`}`}${extra}</p>`;
  const retry=error?`<p class="pager-error" role="alert">${icon('warning-circle')}<span>${failed?`تعذّر تحميل الصفحة ${N(failed)}. `:''}${E(error)}</span><button type="button" class="button text" data-action="${E(failed?action:reload)}" data-value="${failed||page}">إعادة المحاولة</button></p>`:'';
  const choose=sizes&&total>Math.min(...sizes)?`<label class="pager-size"><span>لكل صفحة</span><select data-page-size="${E(action)}" aria-label="عدد الصفوف في الصفحة">${sizes.map(n=>`<option value="${n}"${n===size?' selected':''}>${n}</option>`).join('')}</select>${icon('caret-down')}</label>`:'';
  if(pages<=1)return `<nav class="pager pages-nav" data-pager="${E(action)}" aria-label="${E(label)}">${range}${retry}${choose}</nav>`;

@@ -54,7 +54,7 @@ const ACTION_ICONS = {
   'add-account': 'plus', 'primary-account': 'check-circle', 'partner-calc': 'sliders-horizontal',
 };
 const CONFIRMATIONS = {
-  automate: 'اعتمدت الحملة للتجهيز. يلزم متابعة حالة العرض هنا.', automation_stop: 'سُجّل طلب الإيقاف. ننتظر تأكيد Meta.',
+  automate: 'اعتمدت الحملة للتجهيز. تظهر حالة العرض هنا.', automation_stop: 'سُجّل طلب الإيقاف. ننتظر تأكيد Meta.',
   page_awaiting_meta: 'تم تسجيل طلب التفويض.', page_verify: 'أصبحت الصفحة جاهزة للإعلان.',
   page_reject: 'ثُبّت رفض التفويض.', page_revoke: 'عُطّلت الصفحة في NatureCare.',
   request_changes: 'أُرسل طلب التعديل.', reject: 'ثُبّت رفض الحملة.', quote: 'أُرسل عرض السعر لصاحبة الحملة.',
@@ -264,7 +264,7 @@ function accountsPanel({ registered, failure, waiting, verifying }) {
     ${waiting && !registered ? '<div class="ads-settings-content muted" role="status" aria-busy="true">جارٍ تحميل الحسابات الإعلانية…</div>' : ''}
     ${registered?.accounts.length ? `<div class="ads-rows">${registered.accounts.map((account) =>
       accountCard(account, registered.primary_account_id, account.account_id === verifying)).join('')}</div>` :
-      ready && !failure ? empty('لا حسابات مضافة', 'يلزم إضافة حساب Meta متاحًا لـ NatureCare للتحقق من جاهزيته.', 'target') : ''}
+      ready && !failure ? empty('لا حسابات مضافة', 'يلزم إضافة حساب Meta متاح لـ NatureCare للتحقق من جاهزيته.', 'target') : ''}
     ${registered ? accountHistory(registered) : ''}</section>`;
 }
 function settingsPanel(data, accounts) {

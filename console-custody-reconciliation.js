@@ -1,14 +1,14 @@
 import {arabicError} from './console-errors.js';
 import {custodyFollowupsController} from './console-custody-followups.js';
 import {escapeHTML as E,counted} from './console-model.js';
-import {button,empty,icon,noRows,clearButton} from './console-views.js';
-import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneStrip,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
+import {button,empty,icon,noRows,clearButton,readError} from './console-views.js';
+import {onPhone,phoneTools,phoneSheet,phoneSearch,phoneFilters,clearFilters,phoneStrip,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDate,auditMoney,auditNumber,auditReference,downloadCustodyExcel,custodyPrintHTML} from './console-custody-export.js';
 
 export const CUSTODY_AUDIT_ROUTE='custody-reconciliation';
 const money=v=>`<bdi class="nc-amount ca-money">${E(auditMoney(v))}</bdi>`;
 const LABELS={completed:'مكتمل',failed:'فشل التشغيل',queued:'بانتظار التنفيذ',...AUDIT_STATES};
-function status(state){return `<span class="ca-state ca-state-${E(state)}">${icon(state==='matched'?'check-circle':state==='queued'?'clock':'warning')}${E(LABELS[state]||'غير متاح')}</span>`;}
+function status(state){return `<span class="ca-state ca-state-${E(state)}">${icon(state==='matched'?'check-circle':state==='queued'?'clock-counter-clockwise':'warning-circle')}${E(LABELS[state]||'غير متاح')}</span>`;}
 const option=(v,label,selected)=>`<option value="${E(v)}"${v===selected?' selected':''}>${E(label)}</option>`;
 const record=r=>`<bdi dir="ltr">${E(auditNumber(r.report_no))}</bdi>`;
 const fresh=()=>({loaded:false,schedule:null,archive:null,archiveOffset:0,archiveBusy:false,archiveError:'',from:'',to:'',
@@ -19,16 +19,16 @@ function scheduleView(s){
  const bad=!s.configured||s.delayed||s.daily?.late||s.daily?.status==='failed';
  // Nothing asks for attention: a phone keeps it to one line that unfolds.
  if(onPhone()&&!bad)return `<details class="page-about ca-schedule-line"><summary><span>يوميًا الساعة 04:00 بتوقيت دمشق · الموعد القادم ${E(auditDate(s.next_at))}</span>${icon('caret-down')}</summary>${s.daily?`<p>تقرير ${E(auditDate(s.daily.scheduled_for))}: ${s.daily.status==='completed'?'اكتمل وحُفظ':'بانتظار التنفيذ'}</p>`:''}${s.last_tick_at?`<p>آخر نبض ${E(auditDate(s.last_tick_at))}</p>`:'<p>بانتظار أول نبض</p>'}</details>`;
- return `<div class="ca-schedule${bad?' ca-schedule-warning':''}">${icon('clock')}<div>
+ return `<div class="ca-schedule${bad?' ca-schedule-warning':''}">${icon('clock-counter-clockwise')}<div>
  <strong>يوميًا الساعة 04:00 بتوقيت دمشق</strong><span>${!s.configured?'الجدولة غير متاحة. يلزم مراجعة إعداد مهمة الخادم.':s.delayed?'المهمة مفعّلة، ولم يصل نبض حديث. يلزم مراجعة التشغيل.':s.last_tick_at?'المهمة مفعّلة':'المهمة مفعّلة، بانتظار أول نبض'} · الموعد القادم ${E(auditDate(s.next_at))}</span>
  ${s.daily?`<small role="${s.daily.late||s.daily.status==='failed'?'alert':'status'}">تقرير ${E(auditDate(s.daily.scheduled_for))}: ${s.daily.status==='completed'?'اكتمل وحُفظ':s.daily.status==='failed'?(s.daily.attempt<3?'فشلت المحاولة '+E(s.daily.attempt)+'؛ ستُعاد تلقائيًا':'فشلت المحاولات الثلاث؛ يلزم فحص التشغيل'):s.daily.late?'تأخر إنجاز التقرير؛ يلزم مراجعة تشغيل الخادم':s.daily.status==='queued'?'بانتظار التنفيذ':'بانتظار بدء التنفيذ'}</small>`:'<small>أول تقرير دوري في الموعد القادم.</small>'}
  ${s.last_tick_at?`<small>آخر نبض ${E(auditDate(s.last_tick_at))}</small>`:''}</div></div>`;
 }
-function historyView(m){
+function historyView(m,failed){
  return `<aside class="panel ca-history" id="custody-audit-history" tabindex="-1"><div class="panel-head"><h2>التقارير المحفوظة</h2></div>
  <form class="ca-history-filter" data-ca-form="archive"><label>من تاريخ<input type="date" name="from" value="${E(m.from)}"></label><label>إلى تاريخ<input type="date" name="to" value="${E(m.to)}"></label>${button('عرض الفترة','ca-history-filter','','secondary')}</form>
  <div aria-busy="${m.archiveBusy}">${m.archiveBusy&&!m.archive?'<p class="padded" role="status">جارٍ تحميل الأرشيف…</p>':''}
- ${m.archiveError?`<p class="padded" role="alert">${E(m.archiveError)} ${button('إعادة المحاولة','ca-refresh','','text')}</p>`:''}
+ ${failed?'<p class="padded">لم تُقرأ التقارير المحفوظة.</p>':m.archiveError?`<p class="padded" role="alert">${E(m.archiveError)} ${button('إعادة المحاولة','ca-refresh','','text')}</p>`:''}
  ${m.archive?.rows?.length?`<ol class="ca-run-list">${m.archive.rows.map(r=>`<li><button type="button" data-action="ca-run" data-value="${E(r.id)}" aria-pressed="${m.selected===r.id}">
   <span>${record(r)} ${status(r.status==='completed'?(r.summary?.difference?'difference':r.summary?.review?'review':'completed'):r.status)}</span>
   <time datetime="${E(r.requested_at)}">${E(auditDate(r.as_of||r.requested_at))}</time><small>${r.trigger==='scheduled'?'دوري · المحاولة '+E(r.attempt):'طلب يدوي'}${r.summary?' · '+counted(r.summary.captains,'كابتن'):''}</small>
@@ -37,8 +37,8 @@ function historyView(m){
 }
 function figuresView(m){
  const r=m.report?.run;if(!r)return '';
- if(r.status==='queued')return `<div class="ca-message" role="status">${icon('clock')}<h2>التقرير في طابور التنفيذ</h2><p>تحفظ مهمة الخادم اللقطة عند بدء المطابقة. ستظهر النتيجة هنا تلقائيًا.</p></div>`;
- if(r.status==='failed')return `<div class="ca-message ca-failed" role="alert">${icon('warning')}<h2>لم تكتمل المطابقة</h2><p>لم تُحفظ أرقام جزئية كتقرير مطابق. يلزم مراجعة تشغيل الخادم ثم طلب تقرير جديد.</p><small>رمز المتابعة <bdi dir="ltr">${E(r.error_code)}</bdi> · ${E(auditDate(r.completed_at))}</small></div>`;
+ if(r.status==='queued')return `<div class="ca-message" role="status">${icon('clock-counter-clockwise')}<h2>التقرير في طابور التنفيذ</h2><p>تحفظ مهمة الخادم اللقطة عند بدء المطابقة. ستظهر النتيجة هنا تلقائيًا.</p></div>`;
+ if(r.status==='failed')return `<div class="ca-message ca-failed" role="alert">${icon('warning-circle')}<h2>لم تكتمل المطابقة</h2><p>لم تُحفظ أرقام جزئية كتقرير مطابق. يلزم مراجعة تشغيل الخادم ثم طلب تقرير جديد.</p><small>رمز المتابعة <bdi dir="ltr">${E(r.error_code)}</bdi> · ${E(auditDate(r.completed_at))}</small></div>`;
  const head=onPhone()?phoneFigures(m,r):`<div class="ca-report-top"><div><h2>${record(r)}</h2><p>لقطة حتى <time datetime="${E(r.as_of)}">${E(auditDate(r.as_of))}</time> بتوقيت دمشق</p></div>
  <dl class="ca-summary"><div><dt>كباتن مطابقون</dt><dd>${E(r.summary.matched)}</dd></div><div><dt>لديهم فروق</dt><dd>${E(r.summary.difference)}</dd></div><div><dt>بحاجة مراجعة</dt><dd>${E(r.summary.review)}</dd></div></dl></div>
  <p class="ca-definition">${DEFINITION}</p>
@@ -96,17 +96,19 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   const focusAction=focused?.dataset.action,focusIndex=focused?.dataset.index,focusValue=focused?.dataset.value;
   const field=focused?.name&&focused.closest('[data-ca-form]')?{form:focused.closest('[data-ca-form]').dataset.caForm,name:focused.name,value:focused.value,start:focused.selectionStart,end:focused.selectionEnd}:null;
   const complete=m.report?.run.status==='completed';
-  const exportBar=`<div class="ca-export-bar"><span>نتائج اللقطة المحفوظة</span><div>${button('Excel','ca-excel','','secondary','download-simple')}${button('طباعة / PDF','ca-print','','secondary','printer')}</div></div>`;
+  // Without the archive nothing is known, not even that there is no report: the page says so once, where the report would be.
+  const failed=!!m.archiveError&&!m.archive&&!m.selected;
+  const exportBar=`<div class="ca-export-bar"><span>نتائج اللقطة المحفوظة</span><div>${button('Excel','ca-excel','','secondary','download-simple')}${button('طباعة / PDF','ca-print','','secondary','file-text')}</div></div>`;
   host.innerHTML=`<div class="ca-workspace"><header class="ca-heading"><div><h1>مطابقة العهدة</h1>${onPhone()?'':'<p>مصادر المستحق، دفتر العهدة، والرصيد المعروض — في لقطة قابلة للتتبع.</p>'}</div><div class="ca-actions">
-   ${button('تحديث','ca-refresh','',onPhone()?'icon-button':'secondary','arrows-clockwise')}${button('التقارير','ca-history-focus','','text','list')}${button('متابعة الفروق','ca-cases','','secondary','list')}
-   ${canWrite()?`<button class="button primary" type="button" data-action="ca-new"${m.requestBusy||!m.schedule?.configured?' disabled':''}>${icon('plus')}${m.requestBusy?'جارٍ طلب التقرير…':m.requestId?'متابعة طلب التقرير':'طلب تقرير الآن'}</button>`:''}</div></header>
+   ${onPhone()?'':button('تحديث','ca-refresh','','secondary','arrows-clockwise')+button('التقارير','ca-history-focus','','text','list')}${button('متابعة الفروق','ca-cases','','secondary','list')}
+   ${canWrite()?`<button class="button primary" type="button" data-action="ca-new"${m.requestBusy||!m.schedule?.configured?' disabled':''}>${icon('plus')}${m.requestBusy?'جارٍ طلب التقرير…':m.requestId?'متابعة طلب التقرير':'طلب تقرير الآن'}</button>`:''}${onPhone()?phoneSheet('custody-tools','أدوات المطابقة',`${icon('dots-three')}<span class="sr-only">أدوات المطابقة</span>`,`<div class="pl-menu">${button('التقارير المحفوظة','ca-history-focus','','secondary','list')}${button('تحديث','ca-refresh','','secondary','arrows-clockwise')}</div>`):''}</div></header>
   ${scheduleView(m.schedule)}${m.requestError?`<p class="ca-error" role="alert">${E(m.requestError)}</p>`:''}
   <div class="ca-layout"><div class="ca-report-column"><section class="panel ca-report" aria-busy="${m.reportBusy}">
    ${onPhone()?'':exportBar}
    ${m.exportBusy?`<p class="ca-export-status" role="status">${E(m.exportProgress||'جارٍ تحضير الملف…')} ${button('إيقاف التصدير','ca-export-cancel','','text')}</p>`:''}
    ${m.exportError?`<p class="ca-error" role="alert">${E(m.exportError)}</p>`:''}
-   ${m.reportBusy?'<p class="padded" role="status">جارٍ تحميل نتيجة المطابقة…</p>':m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):empty('لا تقرير بعد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet')}
-   ${onPhone()?exportBar:''}</section>${detailView(m,canReadStatements())}<div data-ca-followup-slot></div></div>${historyView(m)}</div></div>`;
+   ${m.reportBusy?'<p class="padded" role="status">جارٍ تحميل نتيجة المطابقة…</p>':m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):failed?readError(m.archiveError,'ca-refresh'):!m.loaded?'<p class="padded" role="status">جارٍ تحميل أحدث تقرير…</p>':empty('لا تقرير بعد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet')}
+   ${onPhone()?exportBar:''}</section>${detailView(m,canReadStatements())}<div data-ca-followup-slot></div></div>${historyView(m,failed)}</div></div>`;
   followups.mount(host.querySelector('[data-ca-followup-slot]'));
   for(const a of['ca-excel','ca-print'])host.querySelector(`[data-action="${a}"]`).disabled=!complete||m.reportBusy||m.exportBusy;
   const disable=(a,test)=>{const b=host.querySelector(`[data-action="${a}"]`);if(b)b.disabled=!!test;};
@@ -231,11 +233,14 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   }catch(e){if(current())m.exportError=arabicError(e,'تعذّر تصدير التقرير. يمكن إعادة المحاولة.');}
   finally{if(current()){m.exportBusy=false;m.exportProgress='';paint();}}
  }
+ // Other rows are asked for: a file of the earlier ones is no longer wanted.
+ function filterReport(search,state){m.search=search;m.state=state;m.offset=0;++exportRead;m.exportBusy=false;m.exportProgress='';clearDetails();void loadReport();}
  function submit(event){const form=event.target.closest('[data-ca-form]');if(!form)return;event.preventDefault();const v=Object.fromEntries(new FormData(form));
   if(form.dataset.caForm==='archive'){if(v.from&&v.to&&v.from>v.to){m.archiveError='تاريخ النهاية يجب أن يلي البداية.';paint();return;}m.from=v.from;m.to=v.to;m.archiveOffset=0;void loadArchive();}
-  else{const box=name=>host.querySelector(`[data-ca-form="accounts"] [name="${name}"]`)?.value;m.search=(box('search')||'').trim();m.state=box('state')||'';m.offset=0;++exportRead;m.exportBusy=false;clearDetails();void loadReport();}
+  else{const box=name=>host.querySelector(`[data-ca-form="accounts"] [name="${name}"]`)?.value;filterReport((box('search')||'').trim(),box('state')||'');}
  }
  function click(event){const c=event.target.closest('[data-action]');if(!c||!host?.contains(c)||c.disabled)return;const a=c.dataset.action;
+  if(c.closest('.pl-menu'))c.closest('details').open=false;
   if(a==='ca-cases')followups.showList();else if(a==='ca-case'){const i=m.detail?.rows[Number(c.dataset.index)];if(i)followups.open({report:m.selected,captain:m.detail.person.captain_id,currency:m.detail.person.currency,key:i.key});}
   else if(a==='ca-view-case'&&m.detail)followups.open({report:m.selected,captain:m.detail.person.captain_id,currency:m.detail.person.currency,key:'@operational'});
   else if(a==='ca-new')void create();else if(a==='ca-refresh')void refresh();else if(a==='ca-report-retry')void loadReport();
@@ -249,7 +254,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   else if(a==='ca-evidence-prev'||a==='ca-evidence-next'){if(m.evidence)void evidence(m.evidence.issue,m.evidenceOffset+(a==='ca-evidence-prev'?-40:40));}
   else if(a==='ca-evidence-close'){++evidenceRead;m.evidence=null;m.evidenceBusy=false;m.evidenceError='';paint();}
   else if(a==='ca-excel'||a==='ca-print')void exportData(a==='ca-excel'?'excel':'print');
-  else if(a==='ca-clear'){m.search=m.state='';m.offset=0;clearDetails();void loadReport();}
+  else if(a==='ca-clear')filterReport('','');
   else if(a==='ca-export-cancel'){for(const f of frames)f.remove();frames.clear();++exportRead;m.exportBusy=false;m.exportProgress='';paint();}
   else if(a==='ca-history-focus'){host.querySelector('.ca-history')?.focus();host.querySelector('.ca-history')?.scrollIntoView({block:'nearest'});}
   else if(a==='ca-filter'||a==='ca-history-filter')c.closest('form')?.requestSubmit();

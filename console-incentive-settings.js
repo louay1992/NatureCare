@@ -7,7 +7,7 @@
 // (supabase/migrations/20261213150000_incentive_cycles.sql); this page reads it and records decisions.
 // Phones: the plan as a ladder of cards, captains as cards with a selection bar under the thumb, a captain's plan full
 // screen. Desktop: the plan as a table, captains as a table, and the same selection bar.
-import {escapeHTML as E,number as N,money as M,date,percent,longDate,counted,span} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,amount,date,percent,longDate,counted,span} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
@@ -92,7 +92,7 @@ export function readTiers(form){
 }
 
 // ---- The page ----
-const planLine=plan=>{const t=formTiers(plan.tiers);return `من ${pct(t[0].min)} تسليم · ${N(num(t[0].per_order))} إلى ${M(t[3].per_order,plan.currency)} للطلب`;};
+const planLine=plan=>{const t=formTiers(plan.tiers);return `من ${pct(t[0].min)} تسليم · ${N(num(t[0].per_order))} إلى ${amount(t[3].per_order,plan.currency)} للطلب`;};
 function planPanel(st,plan){
  const cur=plan.currency,can=!!plan.can_edit;
  if(st.editing)return `<section class="panel incs-plan editing" aria-labelledby="incs-plan-title"><div class="panel-head"><div><h2 id="incs-plan-title">تعديل الخطة العامة</h2><p>لكل باقة: النسبة التي تبدأ عندها، وحافز كل طلب مسلَّم، وحافز إضافي يُدفع مرة واحدة عند بلوغها.</p></div></div>
@@ -104,12 +104,12 @@ function planPanel(st,plan){
  // A phone keeps the plan to one line above the captains; it unfolds with its tiers, and stays so while the list under it
  // is drawn again: the page on screen says so.
  const opened=globalThis.document?.querySelector('.incs-plan-fold[open]')?' open':'';
- if(compact())return `<section class="panel incs-plan" aria-labelledby="incs-plan-title"><details class="incs-plan-fold"${opened}><summary><span><b id="incs-plan-title">الخطة العامة</b><small>${plan.pays?E(planLine(plan)):'بلا مبالغ بعد. يلزم ضبطها قبل التفعيل.'}</small></span>${icon('caret-down')}</summary>${inside}</details>${can?button('تعديل الخطة','incs-edit','','secondary icon-button','pencil-simple'):''}</section>`;
+ if(compact())return `<section class="panel incs-plan" aria-labelledby="incs-plan-title"><details class="incs-plan-fold"${opened}><summary><span><b id="incs-plan-title">الخطة العامة</b><small>${plan.pays?planLine(plan):'بلا مبالغ بعد. يلزم ضبطها قبل التفعيل.'}</small></span>${icon('caret-down')}</summary>${inside}</details>${can?button('تعديل الخطة','incs-edit','','secondary icon-button','pencil-simple'):''}</section>`;
  return `<section class="panel incs-plan" aria-labelledby="incs-plan-title">${panelHead('الخطة العامة','تسري على كل كابتن ليست له خطة خاصة. الحافز = حافز الباقة النهائية × الطلبات المسلَّمة في الدورة + حافزها الإضافي مرة واحدة.',can?button('تعديل الخطة','incs-edit','','primary','pencil-simple'):'')}
   ${inside}</section>`;
 }
 const cycleLine=c=>{
- if(!c.cycle)return `<span class="incs-cycle none">${icon('pause-circle')}<span>لم تُفعَّل بعد</span></span>`;
+ if(!c.cycle)return `<span class="incs-cycle none">${icon('pause')}<span>لم تُفعَّل بعد</span></span>`;
  const [label,tone]=CYCLE_STATES[c.cycle.state]||['—','gray'];
  return `<span class="incs-cycle ${E(c.cycle.state)}">${badge(label,tone)}<small>${c.cycle.state==='open'?'حتى '+E(dayText(c.cycle.ends_at)):'انتهت '+E(dayText(c.cycle.ends_at))}</small></span>`;
 };
@@ -135,8 +135,8 @@ function captainList(st,plan){
 function selectionBar(st,plan){
  if(!plan.can_edit)return '';
  const n=st.selected.length,ready=plan.captains.filter(c=>c.can_activate).length;
- return `<div class="incs-dock${n?' on':''}" role="region" aria-label="تفعيل الحوافز">${n?`<b>${counted(n,'كابتن','محدد')}</b>${button('إلغاء التحديد','incs-clear','','text','x')}<button type="button" class="button primary" data-action="incs-activate-step">${icon('play')}<span>تفعيل الحوافز (${N(n)})</span></button>`
-  :ready?`<span class="muted">يلزم اختيار الكباتن لتفعيل حوافزهم.</span>${button('تحديد كل الجاهزين ('+N(ready)+')','incs-pick-ready','','secondary','check-square')}`
+ return `<div class="incs-dock${n?' on':''}" role="region" aria-label="تفعيل الحوافز">${n?`<b>${counted(n,'كابتن','محدد')}</b>${button('إلغاء التحديد','incs-clear','','text','x')}<button type="button" class="button primary" data-action="incs-activate-step">${icon('check-circle')}<span>تفعيل الحوافز (${N(n)})</span></button>`
+  :ready?`<span class="muted">يلزم اختيار الكباتن لتفعيل حوافزهم.</span>${button('تحديد كل الجاهزين ('+N(ready)+')','incs-pick-ready','','secondary','check-circle')}`
   :'<span class="muted">لا كابتن جاهز للتفعيل الآن: كل كابتن فعّال دورته جارية.</span>'}</div>`;
 }
 function history(plan){
@@ -153,7 +153,7 @@ export function incentiveSettingsPage(s){
  const tabs=`<div class="segmented ops-tabs incs-filters" role="tablist" aria-label="فلاتر الكباتن">${FILTERS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===st.filter}" class="button secondary ${k===st.filter?'selected':''}" data-action="incs-filter" data-value="${k}"><span>${E(l)}</span>${k?`<b class="ops-count">${N(counts[k])}</b>`:''}</button>`).join('')}</div>`;
  return `${notice}${planPanel(st,plan)}
   <section class="panel ops-panel incs-captains" aria-labelledby="incs-captains-title">${compact()?`<h2 class="sr-only" id="incs-captains-title">الكباتن والتفعيل</h2>${phoneTools(tabs)}${phoneTools(phoneSearch('data-incs-search',st.q,'البحث باسم الكابتن أو رقمه'))}`
-   :`<div class="panel-head"><div><h2 id="incs-captains-title">الكباتن والتفعيل</h2><p>يلزم تفعيل الحوافز لكابتن أو أكثر: تبدأ دورته الآن وتمتد شهرًا بالخطة السارية لحظتها، ثم تنتظر المراجعة والصرف في «حوافز التوصيل».</p></div></div>
+   :`<div class="panel-head"><div><h2 id="incs-captains-title">الكباتن والتفعيل</h2><p>تفعيل الحوافز لكابتن أو أكثر: تبدأ دورته الآن وتمتد شهرًا بالخطة السارية لحظتها، ثم تنتظر المراجعة والصرف في «حوافز التوصيل».</p></div></div>
    <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-incs-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label></div>${tabs}</div>`}
    ${captainList(st,plan)}${selectionBar(st,plan)}</section>${history(plan)}`;
 }
@@ -166,7 +166,7 @@ function captainSheet(c,plan,st){
    <div><dt>بدأت</dt><dd>${E(dayText(c.cycle.starts_at))}</dd></div><div><dt>${c.cycle.state==='open'?'تنتهي':'انتهت'}</dt><dd>${E(dayText(c.cycle.ends_at))}</dd></div><div><dt>خطتها</dt><dd>${c.cycle.plan_source==='captain'?'خطة خاصة':'الخطة العامة'}</dd></div></dl>
    ${c.cycle.state==='open'?'<p class="muted inc-hint">الدورة الجارية تبقى على خطتها. أي تعديل هنا يسري على الدورة التالية.</p>':''}</section>`
   :`<section class="detail-block"><h3>الدورة</h3><p class="muted">لم تُفعَّل حوافز هذا الكابتن بعد.</p></section>`;
- const activate=can&&c.can_activate?`<section class="detail-block incs-activate-one"><h3>التفعيل</h3><p>تبدأ دورة جديدة الآن وتنتهي نحو ${E(dayText(monthLater()))}، بال${own?'خطة الخاصة':'خطة العامة'} كما هي الآن، ويصل الكابتن إشعار.</p>${button('تفعيل حوافز هذا الكابتن','incs-activate-one',c.captain_id,'primary','play')}</section>`:'';
+ const activate=can&&c.can_activate?`<section class="detail-block incs-activate-one"><h3>التفعيل</h3><p>تبدأ دورة جديدة الآن وتنتهي نحو ${E(dayText(monthLater()))}، بال${own?'خطة الخاصة':'خطة العامة'} كما هي الآن، ويصل الكابتن إشعار.</p>${button('تفعيل حوافز هذا الكابتن','incs-activate-one',c.captain_id,'primary','check-circle')}</section>`:'';
  let body;
  if(st.step==='captain-edit'){
   const mode=st.mode||(own?'own':'global');
@@ -189,7 +189,7 @@ function captainSheet(c,plan,st){
 const monthLater=()=>{const d=new Date();d.setMonth(d.getMonth()+1);return d.toISOString();};
 function resultBlock(r){
  const started=r.started||[],skipped=r.skipped||[];
- return `<div class="incs-result" role="status">${started.length?`<div class="creq-done approved"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>بدأت دورة ${N(started.length)} ${started.length===1?'كابتن':'كباتن'}</b><small>تنتهي ${E(dayText(started[0].ends_at))}. وصلهم إشعار.</small></div></div>`:''}
+ return `<div class="incs-result" role="status">${started.length?`<div class="creq-done approved"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>بدأت دورة ${counted(started.length,'كابتن','',{after:true})}</b><small>تنتهي ${E(dayText(started[0].ends_at))}. وصلهم إشعار.</small></div></div>`:''}
   ${skipped.length?`<div class="incs-skipped"><b>${icon('warning-circle')} لم يُفعَّل ${N(skipped.length)}</b><ul>${skipped.map(x=>`<li><span>${E(x.name||'—')}</span><small>${E(SKIP[x.reason]||x.message||'')}${x.reason==='running'&&x.ends_at?' · تنتهي '+E(dayText(x.ends_at)):''}</small></li>`).join('')}</ul></div>`:''}</div>`;
 }
 function activateSheet(st,plan){
@@ -203,7 +203,7 @@ function activateSheet(st,plan){
   <ul class="incs-chosen">${chosen.map(c=>`<li><span>${E(c.name)}</span>${planBadge(c)}</li>`).join('')}</ul>
   <label class="field wide"><span>ملاحظة (اختيارية، تُحفظ مع الدورة)</span><input name="note" maxlength="300"></label>
   <div id="incs-error" class="form-error" role="alert" tabindex="-1"></div></form></div>
-  <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" form="incs-activate-form" class="button primary">${icon('play')}<span>بدء الدورة الآن</span></button></footer>`;
+  <footer class="sheet-footer">${button('رجوع','close','','secondary')}<button type="submit" form="incs-activate-form" class="button primary">${icon('check-circle')}<span>بدء الدورة الآن</span></button></footer>`;
 }
 
 // ---- Controller ----

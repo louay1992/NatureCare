@@ -212,7 +212,7 @@ export function refreshGallery(form,pending,refresh,onPreview,rpc){
  s.key=key;s.file=manual;s.previousRow=row;
  const ticket=++s.ticket;
  if(keep){
-  s.job=null;s.show(old?.url||row.dataset.thumb||url,old?(mode==='ai'?'بانتظار العزل أو مراجعة النتيجة.':messages[old.state]):'الصورة الحالية محفوظة. يلزم الضغط على إعادة الضبط لتجربة العزل.');return;
+  s.job=null;s.show(old?.url||row.dataset.thumb||url,old?(mode==='ai'?'بانتظار العزل أو مراجعة النتيجة.':messages[old.state]):'الصورة الحالية محفوظة. يمكن الضغط على «إعادة الضبط» لتجربة العزل.');return;
  }
  s.job=render(s,row,url,options,manual,ticket);
  s.job.then(()=>{if(s.ticket===ticket&&form.isConnected)onPreview();});
