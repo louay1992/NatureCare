@@ -42,7 +42,7 @@ export function investController(ctx) {
     const code = String(r.error.code || ''), raw = rawText(r.error), missing = ['PGRST202', '42883'].includes(code) || /could not find the function/i.test(raw);
     // A refusal by the server always carries an SQLSTATE; an error without one never reached a decision.
     const unknown = !missing && (!code || /failed to fetch|networkerror|load failed|timed? ?out|abort/i.test(raw));
-    const e = Error(missing ? 'قسم الاستثمار غير مثبّت على هذا الخادم بعد.' : unknown ? OFFLINE : arabicError(r.error, 'تعذّر تنفيذ العملية. حدّث القسم وأعد المحاولة.'));
+    const e = Error(missing ? 'قسم الاستثمار غير مثبّت على هذا الخادم بعد.' : unknown ? OFFLINE : arabicError(r.error, 'تعذّر تنفيذ العملية. يلزم تحديث القسم ثم إعادة المحاولة.'));
     e.code = code; e.missing = missing; e.stale = code === 'NC409'; e.unknown = unknown;
     throw e;
   }

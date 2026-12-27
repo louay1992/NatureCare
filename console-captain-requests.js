@@ -224,7 +224,7 @@ export function captainRequestsController(ctx){
    if(session!==ctx.session())return;
    if(s.gate&&s.gate.captain===r.captain_id)s.gate.remaining=(r.others||[]).length+(r.status==='pending'?1:0);
    show(r);
-  }catch(e){if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el)el.textContent=arabicError(e,'تعذر قراءة الطلب.');else ctx.notify(arabicError(e,'تعذّرت قراءة الطلب. أعد المحاولة.'),{kind:'error'});}}
+  }catch(e){if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el)el.textContent=arabicError(e,'تعذر قراءة الطلب.');else ctx.notify(arabicError(e,'تعذّرت قراءة الطلب. يمكن إعادة المحاولة.'),{kind:'error'});}}
  }
  async function decide(id,approve,reason,control){
   if(ctx.isBusy())return;

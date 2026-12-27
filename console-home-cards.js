@@ -186,7 +186,7 @@ export function manageMarketerHomeCards({ sheet, backend, data, show, setDirty, 
         } : {}),
       };
       const { error: writeError } = await backend.client.from(table).upsert(row, { onConflict: "id" });
-      if (writeError) throw arabicFailure(writeError, "تعذّر حفظ البطاقة. تحقق من الرابط والوجهة ثم أعد المحاولة.");
+      if (writeError) throw arabicFailure(writeError, "تعذّر حفظ البطاقة. يلزم التحقق من الرابط والوجهة ثم إعادة المحاولة.");
       if (!current()) return;
       cards = [...cards.filter((card) => card.id !== row.id), row].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
       selected = row;

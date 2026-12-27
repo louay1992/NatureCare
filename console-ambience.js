@@ -127,7 +127,7 @@ export function problemOf(id, c, action, foundedOn) {
 
 const call = async (request) => {
   const { data, error } = await request;
-  if (error) { throw arabicFailure(error, 'تعذّر تنفيذ العملية. حدّث الصفحة وتحقق منها.'); }
+  if (error) { throw arabicFailure(error, 'تعذّر تنفيذ العملية. يلزم تحديث الصفحة والتحقق منها.'); }
   return data;
 };
 const counter = (value, max) => `<small class="amb-count" aria-hidden="true">${[...value].length}/${max}</small>`;

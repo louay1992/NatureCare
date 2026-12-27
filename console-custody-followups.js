@@ -20,7 +20,7 @@ export function custodyFollowupsController({backend,canWrite=()=>false,openRepor
  const active=()=>host?.isConnected;
  async function rpc(name,args){
   if(!backend.client)return backend.rpc(name,args);
-  const r=await backend.client.rpc(name,args);if(r.error)throw arabicFailure(r.error,'تعذّر تنفيذ العملية. أعد المحاولة.');return r.data;
+  const r=await backend.client.rpc(name,args);if(r.error)throw arabicFailure(r.error,'تعذّر تنفيذ العملية. يمكن إعادة المحاولة.');return r.data;
  }
  const pending=()=>m.busy||!!m.pending;
  function listView(){

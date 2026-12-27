@@ -62,7 +62,11 @@ export class ConsoleBackend {
     const send=()=>this.client.rpc(name,args);
     return DASHBOARD_READS.has(name)?this.pool.run(send):send();
   }
-  async rpc(name,args){const r=await this.request(name,args);if(r.error)throw arabicFailure(r.error,'تعذّر تنفيذ العملية. أعد المحاولة.',{write:writes('/rpc/'+name,{method:'POST',body:JSON.stringify(args??{})})});return r.data;}
+  async rpc(name,args){
+    const r=await this.request(name,args);if(!r.error)return r.data;
+    const write=writes('/rpc/'+name,{method:'POST',body:JSON.stringify(args??{})});
+    throw arabicFailure(r.error,(write?'تعذّر تنفيذ العملية.':'تعذّرت قراءة البيانات.')+' يمكن إعادة المحاولة.',{write});
+  }
   // One of the large lists as the server has it now. While the console keeps lists (a full administrator, console-kept.js)
   // only what changed is downloaded; otherwise, and on a server without the companion, the whole list, as before.
   async list(name){
@@ -74,7 +78,7 @@ export class ConsoleBackend {
       // less work. Until the page is opened again, so the limit is not waited out before each later read.
       if(r.error?.code==='PGRST202'){for(const list of Object.keys(LISTS))this.wholeLists.add(list);return null;}
       if(r.error?.code==='57014'){this.wholeLists.add(name);return null;}
-      if(r.error)throw arabicFailure(r.error,'تعذّرت قراءة البيانات. أعد المحاولة.');
+      if(r.error)throw arabicFailure(r.error,'تعذّرت قراءة البيانات. يمكن إعادة المحاولة.');
       return r.data??{};
     },async()=>{const rows=await this.rpc(whole);return bare?{products:rows}:rows;});
     return bare?answer.products:answer;
@@ -90,7 +94,7 @@ export class ConsoleBackend {
         return q.range(start,start+999);
       });
       if(pool!==this.pool)throw Error('تغيّرت جلسة الإدارة.');
-      if(r.error)throw arabicFailure(r.error,'تعذّرت قراءة البيانات. أعد المحاولة.');
+      if(r.error)throw arabicFailure(r.error,'تعذّرت قراءة البيانات. يمكن إعادة المحاولة.');
       all.push(...r.data);
       if(r.data.length<1000)return all;
     }
@@ -113,7 +117,7 @@ export class ConsoleBackend {
       // give (a database before that migration) hides those rows and nothing else.
       this.rpc('admin_leadership_summary').catch(()=>null)
     ]);
-    for(const r of [...results.slice(7,9),results[10]])if(r.error)throw arabicFailure(r.error,'تعذّر تحميل السجلات. أعد المحاولة.');
+    for(const r of [...results.slice(7,9),results[10]])if(r.error)throw arabicFailure(r.error,'تعذّر تحميل السجلات. يمكن إعادة المحاولة.');
     const [commerce,operations,products,orders,captains,warehouses,balances,payments,notifications,salesResults,priceRequests,earnings,leadership]=results;
     return {...blankData(),...commerce,operations,products,orders,priceRequests:priceRequests.data||[],captains,warehouses,balances,salesResults,payments:payments.data||[],notifications:notifications.data||[],earnings:earnings||blankData().earnings,leadership};
   }
@@ -124,7 +128,7 @@ export class ConsoleBackend {
       this.read('captain_balances',FIELDS.captain_balances,'captain_id'),
       this.recentPayments()
     ]);
-    if(payments.error)throw arabicFailure(payments.error,'تعذّر تحميل الدفعات. أعد المحاولة.');
+    if(payments.error)throw arabicFailure(payments.error,'تعذّر تحميل الدفعات. يمكن إعادة المحاولة.');
     return {balances,payments:payments.data||[]};
   }
   // The parts of load() an order or money write can change (refreshAfterWrite in console-app.js), read and checked as
@@ -141,14 +145,14 @@ export class ConsoleBackend {
       this.rpc('admin_leadership_summary').catch(()=>null)
     ]);
     const [operations,orders,balances,payments,salesResults,priceRequests,earnings,leadership]=results;
-    for(const r of [payments,priceRequests])if(r.error)throw arabicFailure(r.error,'تعذّر تحميل السجلات. أعد المحاولة.');
+    for(const r of [payments,priceRequests])if(r.error)throw arabicFailure(r.error,'تعذّر تحميل السجلات. يمكن إعادة المحاولة.');
     return {operations,orders,priceRequests:priceRequests.data||[],balances,salesResults,payments:payments.data||[],earnings:earnings||blankData().earnings,leadership};
   }
   async inventory(warehouse){
     const rows=[];
     for(let start=0;;start+=1000){
       const {data,error}=await this.client.rpc('warehouse_inventory',{p_warehouse:warehouse}).order('product_id').range(start,start+999);
-      if(error)throw arabicFailure(error,'تعذّر تحميل رصيد المستودع. أعد المحاولة.');
+      if(error)throw arabicFailure(error,'تعذّر تحميل رصيد المستودع. يمكن إعادة المحاولة.');
       rows.push(...data);
       if(data.length<1000)return rows;
     }
@@ -329,7 +333,7 @@ export class ConsoleBackend {
   // A wait-supply shipping group becomes a real transfer draft (the same call and request id rule as console-transfers.js).
   waitSupplyTransfer(id,request,payload){return this.rpc('stock_transfer_action',{p_id:id,p_request:request,p_revision:0,p_action:'create',p_payload:payload});}
   // Stock holds and supply requests; null on a server without them.
-  async stockAttention(){const r=await this.request('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw arabicFailure(r.error,'تعذّر تحميل التوريد. أعد المحاولة.');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
+  async stockAttention(){const r=await this.request('admin_stock_attention');if(r.error){if(r.error.code==='PGRST202'||r.status===404)return null;throw arabicFailure(r.error,'تعذّر تحميل التوريد. يمكن إعادة المحاولة.');}return r.data&&typeof r.data==='object'&&!Array.isArray(r.data)&&Array.isArray(r.data.requests)?r.data:null;}
   supplyAction(id,action,note){return this.rpc('admin_supply_request_action',{p_id:id,p_action:action,p_note:note||null});}
   stockHoldSettings(lead,transit){return this.rpc('admin_save_stock_hold_settings',{p_lead_days:lead,p_transit_hours:transit});}
   homeTrends(days=14){return this.rpc('admin_home_trends',{p_days:days});}
@@ -437,7 +441,7 @@ export class ConsoleBackend {
       const pending=await this.rpc('earnings_admin_overview');
       return {requests:(pending?.withdrawals||[]).map(w=>({...w,status:'pending'})),captains:pending?.captains||[],provinces:[],settings:pending?.settings,history_unavailable:true};
     }
-    if(r.error)throw arabicFailure(r.error,'تعذّر تحميل طلبات القبض. أعد المحاولة.');
+    if(r.error)throw arabicFailure(r.error,'تعذّر تحميل طلبات القبض. يمكن إعادة المحاولة.');
     return r.data;
   }
   earningsStatement(user){return this.rpc('earnings_admin_statement',{p_user:user});}
@@ -493,12 +497,12 @@ export class ConsoleBackend {
   orderReturnPreview(order,items){return this.rpc('order_return_preview',{p_order:order,p_items:items});}
   async orderReturnSubmit(packet){
     const r=await this.client.rpc('order_return_submit',packet);
-    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. أعد فتح الطلب وتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
+    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يلزم فتح الطلب من جديد والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
     return r.data;
   }
   async personalReturnSubmit(packet){
     const r=await this.client.rpc('personal_return_submit',packet);
-    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. أعد فتح الطلب وتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
+    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يلزم فتح الطلب من جديد والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
     return r.data;
   }
   async orderDetails(id){const [items,events]=await Promise.all([

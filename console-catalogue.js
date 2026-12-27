@@ -92,7 +92,7 @@ const DAY_FORMAT=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damas
 const day=v=>{const t=typeof v==='number'?v:Date.parse(v);return Number.isFinite(t)?DAY_FORMAT.format(new Date(t)):'';};
 const DAY_MS=864e5;
 // Arabic counting: «منتج واحد»، «منتجان» (or «منتجين» after a word that governs it)، «5 منتجات»، «12 منتجاً».
-const productCount=(n,dual='منتجان')=>{const r=n%100;return n===1?'منتج واحد':n===2?dual:r>=3&&r<=10?N(n)+' منتجات':r>=11?N(n)+' منتجاً':N(n)+' منتج';};
+export const productCount=(n,dual='منتجان')=>{const r=n%100;return n===1?'منتج واحد':n===2?dual:r>=3&&r<=10?N(n)+' منتجات':r>=11?N(n)+' منتجاً':N(n)+' منتج';};
 const lastDays=n=>{const r=n%100;return n===1?'آخر يوم':n===2?'آخر يومين':r>=3&&r<=10?`آخر ${N(n)} أيام`:r>=11?`آخر ${N(n)} يوماً`:`آخر ${N(n)} يوم`;};
 const names=(list,max=4)=>list.slice(0,max).map(p=>p.name).join('، ')+(list.length>max?` و${productCount(list.length-max)} غيرها`:'');
 // The tags a row or card carries: the best seller in gold first, then «جديد», as the marketer app orders them.

@@ -128,7 +128,7 @@ export function setupRail(key, notify, icon) {
     }
     for (const row of [prefs, next]) layouts[row.profile] = { pins: row.pins, start: row.start }
     if (!store(prefsKey(key), { ...next, layouts })) {
-      notify('تعذّر حفظ اختياراتك على هذا الجهاز. راجع إعدادات التخزين وأعد المحاولة.',{kind:'error'})
+      notify('تعذّر حفظ الاختيارات على هذا الجهاز. يلزم التحقق من إعدادات التخزين ثم إعادة المحاولة.',{kind:'error'})
       return false
     }
     saved = { ...next, layouts }

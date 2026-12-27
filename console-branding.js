@@ -184,7 +184,7 @@ export function manageAppLogos({ sheet, backend, show, setDirty, setBusy }) {
       }
       const row = { id: selected.id, app: selected.app || app, name, image_url: image || null, launcher_icon: launcherIcon, starts_at: starts, ends_at: ends, published: fields.has("published") };
       const { error: writeError } = await backend.client.from(table).upsert(row, { onConflict: "id" });
-      if (writeError) throw arabicFailure(writeError, "تعذّر حفظ الشعار. تحقق من الرابط والتواريخ ثم أعد المحاولة.");
+      if (writeError) throw arabicFailure(writeError, "تعذّر حفظ الشعار. يلزم التحقق من الرابط والتواريخ ثم إعادة المحاولة.");
       if (!current()) return;
       const saved = { created_at: selected.created_at || new Date().toISOString(), ...row };
       logos = [...logos.filter((logo) => logo.id !== row.id), saved];

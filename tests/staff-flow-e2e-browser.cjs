@@ -306,7 +306,7 @@ window.supabase={createClient:()=>({
   await row.waitFor();await row.locator('[data-action="user-details"]').first().click();
   await sheet.locator('[data-action="staff-recover"]').click();
   await page.locator('#confirm [data-action="confirm-yes"]').click();
-  await page.locator('#prompt-error').getByText('اكتب سبب الاستعادة').waitFor();
+  await page.locator('#prompt-error').getByText('المطلوب سبب الاستعادة').waitFor();
   await page.locator('#prompt-note').fill('فقدت الهاتف، طلب عبر المشرفة');
   await page.locator('#confirm [data-action="confirm-yes"]').click();
   const shown=(await sheet.locator('.temp-password').innerText()).trim();

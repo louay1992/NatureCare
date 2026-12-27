@@ -6,6 +6,12 @@ import {icon,button} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {normalizeSyrianMobileInput,validateSyrianMobile} from './syrian-mobile.js';
 
+// The number's rule is shared with the marketers' apps, whose words address a woman; the console words it for whoever works in it.
+// The mark keeps the plus on the left of its number inside an Arabic sentence.
+const TEN='المطلوب 10 أرقام تبدأ بـ 09، أو 9 أرقام بعد \u200e+963.';
+const PHONE_PROBLEMS={required:'رقم الموبايل مطلوب.',characters:'رقم الموبايل يحتوي أحرفاً أو رموزاً غير مسموحة؛ المطلوب أرقام فقط.',direction:'ترتيب الرقم غير صحيح؛ مكان علامة + في البداية.',
+  too_short:'رقم الموبايل ناقص؛ '+TEN,too_long:'رقم الموبايل يحتوي أرقاماً زائدة؛ '+TEN};
+export const phoneProblem=({error,normalized})=>PHONE_PROBLEMS[error]||(/^(09|\+9639)/.test(normalized)?'بادئة الموبايل غير معتمدة حالياً؛ المعتمد 090 و093 و094 و095 و096 و098 و099.':'المطلوب رقم موبايل سوري يبدأ بـ 09 أو \u200e+9639.');
 export const newLine=()=>({product:'',qty:'1',profit:'0'});
 export const newOrderDraft=(request=globalThis.crypto?.randomUUID?.()||'')=>({
   mode:'direct',member:'',province:'',area:'',name:'',phone:'',address:'',note:'',
@@ -71,7 +77,7 @@ export function draftPayload(draft,d){
   else if(!draft.area)bad('area','اختر المنطقة.');
   if(!customer.name||customer.name.length>120)bad('name','اكتب اسم الزبون (حتى 120 حرفًا).');
   const parsedPhone=validateSyrianMobile(customer.phone);
-  if(!parsedPhone.valid)bad('phone',customer.phone?parsedPhone.message:'اكتب رقم موبايل الزبون.');
+  if(!parsedPhone.valid)bad('phone',customer.phone?phoneProblem(parsedPhone):'اكتب رقم موبايل الزبون.');
   customer.phone=parsedPhone.local;
   if(customer.address.length<3||customer.address.length>1000)bad('address','اكتب عنوان الزبون.');
   const seen=new Set(),items=[];
@@ -199,7 +205,7 @@ export function syncOrderPhone(form,{force=false}={}){
     input.value=cleaned;
     if(start!=null&&end!=null)input.setSelectionRange(normalizeSyrianMobileInput(original.slice(0,start)).length,normalizeSyrianMobileInput(original.slice(0,end)).length);
   }
-  const result=validateSyrianMobile(cleaned),message=(force||cleaned)?result.message||'':'';
+  const result=validateSyrianMobile(cleaned),message=(force||cleaned)&&!result.valid?phoneProblem(result):'';
   input.setAttribute('aria-invalid',message?'true':'false');
   box.textContent=message;
   return result.valid;

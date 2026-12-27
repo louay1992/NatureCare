@@ -235,7 +235,7 @@ function feeState(s, c) {
 
 export function shippingPage(st) {
   const s = st.shipping;
-  const body = s.error ? `<section class="error-panel" role="alert"><h2>تعذر تحميل الشحن</h2><p>${E(s.error)}</p>${button('إعادة المحاولة', 'ship-retry', '', 'primary', 'arrows-clockwise')}</section>`
+  const body = s.error ? `<section class="error-panel" role="alert"><h2>تعذّر تحميل الشحن</h2><p>${E(s.error)}</p>${button('إعادة المحاولة', 'ship-retry', '', 'primary', 'arrows-clockwise')}</section>`
     : s.tab === 'settlements' ? settlementsTab(s) : s.tab === 'setup' ? setupTab(s) : summaryCards(s.overview) + ordersTab(s);
   return `<div class="ship-tabs" role="tablist" aria-label="أقسام الشحن">${TABS.map(([k, l, i]) => `<button type="button" role="tab" class="button ${s.tab === k ? 'primary' : 'secondary'}" aria-selected="${s.tab === k}" data-action="ship-tab" data-value="${k}">${icon(i)}<span>${l}</span></button>`).join('')}</div><div class="ship-body" data-tab="${s.tab}">${body}</div>`;
 }
@@ -322,7 +322,7 @@ export function shippingController(ctx) {
   let reads = 0, current = null, ordersById = new Map();
   async function call(name, args) {
     const r = await backend.client.rpc(name, args);
-    if (r.error) throw Error(missingFunction(r.error) ? 'قسم الشحن غير مثبّت على هذا الخادم بعد.' : arabicError(r.error, 'تعذّر تنفيذ العملية. حدّث القسم وأعد المحاولة.'));
+    if (r.error) throw Error(missingFunction(r.error) ? 'قسم الشحن غير مثبّت على هذا الخادم بعد.' : arabicError(r.error, 'تعذّر تنفيذ العملية. يلزم تحديث القسم ثم إعادة المحاولة.'));
     return r.data;
   }
   async function loadOrders(read, session) {
@@ -381,7 +381,7 @@ export function shippingController(ctx) {
         // The server has no way back from a payout recorded by mistake, so the question names everything it is for.
         const done = await ctx.ask({title: `${fees ? 'تسليم أجرة الشحن للكابتن' : 'تعويض الكابتن'} ${group.name}؟`,
           description: `${sum} عن ${counted(Number(group.orders), fees ? ORDERS_OF : RETURNS_OF)}. يُسجَّل الدفع فور التأكيد، ولا يمكن التراجع عنه من اللوحة.`, label, icon: 'wallet',
-          failure: 'تعذّر تسجيل العملية. حدّث القسم وتحقق منها.', run: async () => {
+          failure: 'تعذّر تسجيل العملية. يلزم تحديث القسم والتحقق منها.', run: async () => {
             ctx.setBusy(true);
             try { return await ctx.verifyAccess() ? await call(fees ? 'admin_pay_officer_fees' : 'admin_pay_return_reimbursements', {p_orders: group.order_ids}) : null; }
             finally { ctx.setBusy(false); }

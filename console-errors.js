@@ -4,15 +4,15 @@ export const ARABIC=/[\u0600-\u06FF]/;
 const PAGE=/^\s*<(?:!doctype|html|head|title|\?xml)/i;
 // Each failure as what happened and what to do: [for a read, for a write]. A write that got no answer may have been saved,
 // so it never says that it failed.
-const UNKNOWN=['لم يصل جواب الخادم','لا يُعرف إن نُفّذ الإجراء. حدّث القسم وتحقق منه قبل إعادة المحاولة.'];
+const UNKNOWN=['لم يصل جواب الخادم','لا يُعرف إن نُفّذ الإجراء. يلزم تحديث القسم والتحقق منه قبل إعادة المحاولة.'];
 const WORDS={
- offline:[['لا يوجد اتصال بالإنترنت','أعد المحاولة بعد رجوعه.'],['لا يوجد اتصال بالإنترنت','لم يُرسل الإجراء. أعد المحاولة بعد رجوع الاتصال.']],
- lost:[['تعذّر الاتصال بالخادم','تحقق من الشبكة ثم أعد المحاولة.'],UNKNOWN],
- late:[['تأخر جواب الخادم','أعد المحاولة بعد قليل.'],UNKNOWN],
- unavailable:[['الخادم لا يستجيب الآن','أعد المحاولة بعد قليل.'],UNKNOWN],
- slow:[['استغرقت القراءة وقتاً أطول من المسموح','أعد المحاولة بعد قليل.'],['لم يُنفَّذ الإجراء','استغرق وقتاً أطول من المسموح. أعد المحاولة بعد قليل.']],
- session:[['انتهت جلسة الدخول','حدّث الصفحة وسجّل الدخول من جديد.']],
- permission:[['لا يملك حسابك صلاحية هذه العملية','اطلبها من مالك النظام.']],
+ offline:[['لا يوجد اتصال بالإنترنت','يمكن إعادة المحاولة بعد رجوعه.'],['لا يوجد اتصال بالإنترنت','لم يُرسل الإجراء. يمكن إعادة المحاولة بعد رجوع الاتصال.']],
+ lost:[['تعذّر الاتصال بالخادم','يلزم التحقق من الشبكة ثم إعادة المحاولة.'],UNKNOWN],
+ late:[['تأخر جواب الخادم','يمكن إعادة المحاولة بعد قليل.'],UNKNOWN],
+ unavailable:[['الخادم لا يستجيب الآن','يمكن إعادة المحاولة بعد قليل.'],UNKNOWN],
+ slow:[['استغرقت القراءة وقتاً أطول من المسموح','يمكن إعادة المحاولة بعد قليل.'],['لم يُنفَّذ الإجراء','استغرق وقتاً أطول من المسموح. يمكن إعادة المحاولة بعد قليل.']],
+ session:[['انتهت جلسة الدخول','يلزم تحديث الصفحة وتسجيل الدخول من جديد.']],
+ permission:[['لا يملك حسابك صلاحية هذه العملية','يمكن طلبها من مالك النظام.']],
  many:[['طلبات كثيرة في وقت قصير','انتظر دقيقة ثم أعد المحاولة.']],
 };
 const words=(kind,write)=>WORDS[kind][write?1:0]||WORDS[kind][0];
@@ -54,7 +54,7 @@ export const unknownOutcome=error=>String(error?.message??'').startsWith(UNKNOWN
  * limit, gateway, session, permission, too many requests) is named; anything else gives the caller's `fallback`.
  * `write:true` when the failed call may have changed something.
  */
-export function arabicError(error,fallback='تعذّر تنفيذ العملية. أعد المحاولة.',{write=false}={}){
+export function arabicError(error,fallback='تعذّر تنفيذ العملية. يمكن إعادة المحاولة.',{write=false}={}){
  const said=String(error?.message??(typeof error==='string'?error:'')??'').trim();
  if(ARABIC.test(said))return said;
  const kind=kindOf(error);

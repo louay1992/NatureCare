@@ -146,7 +146,7 @@ export function peerTransfersController(ctx){
  async function call(name,args){
   // Keep the raw error code for older installations, but share the home read budget.
   const r=await backend.request(name,args);
-  if(r.error){if(missingFunction(r.error)){state.peerTransfers.available=false;hideRoutes();throw Error(UNAVAILABLE);}throw Error(arabicError(r.error,'تعذّر تنفيذ العملية. حدّث القسم وأعد المحاولة.'));}
+  if(r.error){if(missingFunction(r.error)){state.peerTransfers.available=false;hideRoutes();throw Error(UNAVAILABLE);}throw Error(arabicError(r.error,'تعذّر تنفيذ العملية. يلزم تحديث القسم ثم إعادة المحاولة.'));}
   state.peerTransfers.available=true;return r.data;
  }
  const current=()=>state.peerTransfers[readKey()];

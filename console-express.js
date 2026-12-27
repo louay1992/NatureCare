@@ -247,8 +247,8 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
                   required: true,
                   maxlength: 100,
                   hint: "رقم الإيصال أو الحوالة. لا يتكرر المرجع بين صرفين.",
-                  problem: "اكتب مرجع الصرف أولاً.",
-                  check: (v) => (v.length < 4 ? "اكتب 4 أحرف أو أكثر." : ""),
+                  problem: "المطلوب مرجع الصرف أولاً.",
+                  check: (v) => (v.length < 4 ? "المطلوب 4 أحرف أو أكثر." : ""),
                 }],
                 busy: "جارٍ التوثيق…",
                 failure: "تعذّر توثيق الصرف. قد يكون المرجع مستعملاً في صرف آخر.",
@@ -630,10 +630,10 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
             label: "نتيجة المراجعة",
             required: true,
             maxlength: 240,
-            problem: "اكتب نتيجة المراجعة أولاً.",
-            check: (v) => (v.length < 4 ? "اكتب 4 أحرف أو أكثر." : ""),
+            problem: "المطلوب نتيجة المراجعة أولاً.",
+            check: (v) => (v.length < 4 ? "المطلوب 4 أحرف أو أكثر." : ""),
           }],
-          failure: "تعذّر توثيق النتيجة. أعد المحاولة.",
+          failure: "تعذّر توثيق النتيجة. يمكن إعادة المحاولة.",
           run: ({ note }) => request("resolve", { order: row.id, note }, tab, area, true),
         });
         if (done) dialog.querySelector("[role=alert]").scrollIntoView({ block: "nearest" });
@@ -723,7 +723,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
     asked = false,
   ) {
     if (busy) {
-      if (asked) throw Error("انتظر اكتمال العملية الجارية ثم أعد المحاولة.");
+      if (asked) throw Error("يمكن إعادة المحاولة بعد اكتمال العملية الجارية.");
       return;
     }
     busy = true;

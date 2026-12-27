@@ -22,7 +22,7 @@ export function clubApi(backend) {
     read: (table) => backend.read(table),
     async upsert(table, row) {
       const response = await backend.client.from(table).upsert(row, { onConflict: "id" });
-      if (response?.error) throw arabicFailure(response.error, "تعذّر حفظ السجل. أعد المحاولة.");
+      if (response?.error) throw arabicFailure(response.error, "تعذّر حفظ السجل. يمكن إعادة المحاولة.");
       return row;
     },
     decideVoucher: (id,accept,note) => rpc("admin_marketer_reward_decision", {p_claim:id,p_accept:accept,p_note:note}),

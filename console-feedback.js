@@ -231,10 +231,10 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
  let settle=null,working=null;
  const problem=(f,value,values)=>{
   if(f.type==='check')return '';
-  if(value===''||value===null)return f.required?f.problem||(f.type==='number'?'اكتب الرقم أولاً.':'اكتب المطلوب أولاً.'):'';
+  if(value===''||value===null)return f.required?f.problem||(f.type==='number'?'المطلوب رقم.':'هذا الحقل مطلوب.'):'';
   if(f.type==='number'){
-   if(!Number.isFinite(value))return 'اكتب رقماً صحيحاً.';
-   if(!f.decimals&&!Number.isInteger(value))return 'اكتب رقماً بلا كسور.';
+   if(!Number.isFinite(value))return 'المطلوب رقم صحيح.';
+   if(!f.decimals&&!Number.isInteger(value))return 'المطلوب رقم بلا كسور.';
    if(f.min!==undefined&&value<f.min)return `أقل رقم مسموح ${N(f.min)}.`;
    if(f.max!==undefined&&value>f.max)return `أعلى رقم مسموح ${N(f.max)}.`;
   }
@@ -348,18 +348,18 @@ export function showFieldErrors(form,problems,{go=true}={}){
 /** A problem of the whole form, in its own line: brought clear of the bar with the buttons. */
 export function tellForm(box,message=''){if(!box)return;box.textContent=message;if(message)box.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});}
 
-const LETTERS=n=>n===1?'حرفاً واحداً':n===2?'حرفين':n<=10?N(n)+' أحرف':N(n)+' حرفاً';
+const LETTERS=n=>n===1?'حرف واحد':n===2?'حرفان':n<=10?N(n)+' أحرف':N(n)+' حرفاً';
 function refused(el){
  const v=el.validity,time=/^(date|month|week|time|datetime-local)$/.test(el.type);
  if(v.customError)return el.validationMessage;
- if(v.badInput)return time?'اختر التاريخ كاملاً.':'اكتب رقماً.';
- if(v.valueMissing)return el.matches('select')?'اختر من القائمة.':el.type==='file'?'اختر ملفاً.':/^(checkbox|radio)$/.test(el.type)?'هذا الاختيار مطلوب.':'هذا الحقل مطلوب.';
- if(v.typeMismatch)return el.type==='email'?'اكتب بريداً إلكترونياً صحيحاً.':'اكتب رابطاً كاملاً يبدأ بـ https://';
- if(v.rangeUnderflow)return time?'اختر وقتاً أحدث.':`أقل رقم مسموح ${N(el.min)}.`;
- if(v.rangeOverflow)return time?'اختر وقتاً أقدم.':`أعلى رقم مسموح ${N(el.max)}.`;
- if(v.stepMismatch)return Number(el.step||1)===1?'اكتب رقماً بلا كسور.':`اكتب رقماً بخطوات ${N(el.step)}.`;
- if(v.tooShort)return `اكتب ${LETTERS(el.minLength)} على الأقل.`;
- if(v.tooLong)return `اكتب ${LETTERS(el.maxLength)} على الأكثر.`;
+ if(v.badInput)return time?'المطلوب تاريخ كامل.':'المطلوب رقم.';
+ if(v.valueMissing)return el.matches('select')?'المطلوب اختيار من القائمة.':el.type==='file'?'المطلوب ملف.':/^(checkbox|radio)$/.test(el.type)?'هذا الاختيار مطلوب.':'هذا الحقل مطلوب.';
+ if(v.typeMismatch)return el.type==='email'?'المطلوب بريد إلكتروني صحيح.':'المطلوب رابط كامل يبدأ بـ https://';
+ if(v.rangeUnderflow)return time?'المطلوب وقت أحدث.':`أقل رقم مسموح ${N(el.min)}.`;
+ if(v.rangeOverflow)return time?'المطلوب وقت أقدم.':`أعلى رقم مسموح ${N(el.max)}.`;
+ if(v.stepMismatch)return Number(el.step||1)===1?'المطلوب رقم بلا كسور.':`المطلوب رقم بخطوات ${N(el.step)}.`;
+ if(v.tooShort)return `أقل طول مسموح ${LETTERS(el.minLength)}.`;
+ if(v.tooLong)return `أكثر طول مسموح ${LETTERS(el.maxLength)}.`;
  return el.title||'الصيغة غير صحيحة.';
 }
 /** The check of a form marked novalidate, by the rules its fields carry: says what is wrong under each → true when nothing is. */

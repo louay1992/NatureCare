@@ -306,7 +306,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
     saving = true; setBusy?.(true); paintReview();
     try {
       const response = await backend.client.from("marketer_sales_goals").upsert(row, { onConflict: "id" });
-      if (response.error) throw arabicFailure(response.error, "تعذّر حفظ الهدف. أعد المحاولة.");
+      if (response.error) throw arabicFailure(response.error, "تعذّر حفظ الهدف. يمكن إعادة المحاولة.");
       s.active = row.active; saved = action; setDirty?.(false);
       onSaved?.(row);
     } catch (error) {

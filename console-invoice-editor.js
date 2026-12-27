@@ -133,7 +133,7 @@ export function editStockInvoice({sheet, show, client, backend, verify, dirty, l
       if(!await verify()||!form.isConnected)return;
       if(file&&!uploadedFile){
         const upload=await client.storage.from(bucket).upload(owner+'/'+id+'/document',file,{contentType:file.type,upsert:false});
-        if(upload.error&&!/already exists|duplicate/i.test(rawText(upload.error)))throw arabicFailure(upload.error,'تعذّر رفع المستند. أعد المحاولة.');
+        if(upload.error&&!/already exists|duplicate/i.test(rawText(upload.error)))throw arabicFailure(upload.error,'تعذّر رفع المستند. يمكن إعادة المحاولة.');
         uploadedFile=file;
       }
       if(!form.isConnected)return;
@@ -201,7 +201,7 @@ export function drawInvoiceDetails({sheet, invoice, client, backend, verify, loc
     download.disabled=true;
     try {
       const {data,error:failure}=await client.storage.from(bucket).download(invoice.attachment_path);
-      if(failure||!data)throw arabicFailure(failure,'تعذّر تنزيل المستند. أعد المحاولة.');
+      if(failure||!data)throw arabicFailure(failure,'تعذّر تنزيل المستند. يمكن إعادة المحاولة.');
       if(!download.isConnected)return;
       const url=URL.createObjectURL(data),link=document.createElement('a');
       link.href=url;link.download=invoice.attachment_name;link.click();

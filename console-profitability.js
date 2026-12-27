@@ -138,7 +138,7 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
     const r=await withBusy(e.target.querySelector('[type=submit]'),()=>backend.rpc('admin_profitability_expense',{p_id:id,p:{action:'reverse',reason:values.reason.trim()}}),'جارٍ العكس…');
     if(seq!==request)return;if(r?.id!==id||r.reversed!==true)throw Error('تعذر تأكيد عكس المصروف');
     host.querySelector(`[data-profit-reverse][data-id="${CSS.escape(id)}"]`)?.remove();model.reversal=null;return load();
-   }catch(err){reversed.reversing=null;if(seq===request)refusedReversal(id,values.reason,arabicError(err,'تعذّر عكس المصروف. أعد المحاولة.',{write:true}));}
+   }catch(err){reversed.reversing=null;if(seq===request)refusedReversal(id,values.reason,arabicError(err,'تعذّر عكس المصروف. يمكن إعادة المحاولة.',{write:true}));}
    finally{reversed.reversing=null;}
    return;
   }
@@ -146,7 +146,7 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
   const payload=JSON.stringify(values);if(payload!==expensePayload){expenseRequestId=crypto.randomUUID();expensePayload=payload;}
   model.saving=true;model.expenseOpen=true;model.error=model.expenseError='';const seq=request,expenseModel=model;paint();
   try{const r=await backend.rpc('admin_profitability_expense',{p_id:expenseRequestId,p:values});if(seq!==request)return;if(r?.id!==expenseRequestId)throw Error('تعذر تأكيد حفظ المصروف');if(r.reversed)throw Error('المصروف معكوس سابقاً؛ استخدم مرجعاً جديداً لمستند جديد فقط.');model.expenseDraft=null;model.expenseOpen=false;expenseRequestId=null;expensePayload=null;host.querySelector('[data-profit-expense]')?.remove();await load();}
-  catch(err){if(seq===request)model.expenseError=arabicError(err,'تعذّر توثيق المصروف. أعد المحاولة.',{write:true});}
+  catch(err){if(seq===request)model.expenseError=arabicError(err,'تعذّر توثيق المصروف. يمكن إعادة المحاولة.',{write:true});}
   finally{if(model===expenseModel){model.saving=false;paint();if(model.expenseError)tellForm(host.querySelector('[data-profit-expense] [role=alert]'),model.expenseError);}}
  }
  async function click(e){
