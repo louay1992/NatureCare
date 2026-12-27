@@ -3242,7 +3242,8 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',async e=>{
  if(e.target.closest('.skip-link')){e.preventDefault();$('main')?.focus();return;}
- const link=e.target.closest('.nav-item,a.tab-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1),{},{motion:'fade'});return;}
+ // With Ctrl, Cmd or Shift the link is the browser's: a new tab or window.
+ const link=e.target.closest('.nav-item,a.tab-item');if(link){if(!link.hash||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();navigate(link.hash.slice(1),{},{motion:'fade'});return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;

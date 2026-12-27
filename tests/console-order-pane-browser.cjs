@@ -272,4 +272,24 @@ test('the quick search lists only what the account may open and start',async t=>
  await field.fill('المالية');
  await page.locator('#search-results').getByText('لا نتائج مطابقة').waitFor();
 });
+
+test('a section opens in a new tab from the sidebar with Ctrl, Cmd, Shift or the middle button',async t=>{
+ const page=await open(t,'orders'),link=page.locator('.nav-item[href$="#stock"]').last();
+ await link.waitFor();
+ // The browser opens the tab by itself, as long as the console leaves the click alone.
+ const left=init=>link.evaluate((a,init)=>new Promise(done=>{
+  addEventListener(init.button===1?'auxclick':'click',e=>{done(!e.defaultPrevented);e.preventDefault();},{once:true});
+  a.dispatchEvent(new MouseEvent(init.button===1?'auxclick':'click',{bubbles:true,cancelable:true,...init}));
+ }),init);
+ for(const init of [{ctrlKey:true},{metaKey:true},{shiftKey:true},{button:1}])assert.equal(await left(init),true,JSON.stringify(init));
+ assert.equal(await page.evaluate(()=>location.hash),'#orders');
+ const [tab]=await Promise.all([page.context().waitForEvent('page'),link.click({modifiers:['ControlOrMeta']})]);
+ await tab.waitForLoadState();
+ assert.equal(new URL(tab.url()).hash,'#stock');
+ assert.equal(await page.evaluate(()=>location.hash),'#orders','this tab stays where it was');
+ await tab.close();
+ // A plain click still changes the section here.
+ await link.click();
+ await page.waitForFunction(()=>location.hash==='#stock');
+});
 });
