@@ -301,7 +301,7 @@ export function createDrawEditor() {
                 ${sq("delete", "حذف " + label, "del", c.prizes.length === 1)}
               </div>
             </div>
-            ${pending === "delete" + i ? '<div class="da-note da-between da-flow"><b>حذف هذه الجائزة؟</b><span>' + btn("deleteYes", "حذف", "da-caution da-sec") + btn("cancel", "إلغاء") + "</span></div>" : ""}
+            ${pending === "delete" + i ? '<div class="da-note da-between da-flow"><b>حذف هذه الجائزة؟</b><span>' + btn("deleteYes", "حذف", "da-caution da-sec") + btn("cancel", "رجوع") + "</span></div>" : ""}
             ${on ? prizeEdit(p, i) : ""}
           </article>`;
           })
@@ -374,7 +374,7 @@ export function createDrawEditor() {
           <div class="da-area ${animate ? "da-fade" : ""}">
             ${[settings, prizeList, review][stage]()}
             <div class="da-foot">${foot}</div>
-            <div class="da-center">${pending === "reset" ? '<div class="da-note da-between da-flow"><span>استعادة الإعدادات الافتراضية وإلغاء تعديلات المسوّدة؟</span><span>' + btn("resetYes", "استعادة", "da-caution da-sec") + btn("cancel", "إلغاء") + "</span></div>" : btn("reset", ic("reset") + "استعادة الإعدادات الافتراضية", "da-link")}</div>
+            <div class="da-center">${pending === "reset" ? '<div class="da-note da-between da-flow"><span>استعادة الإعدادات الافتراضية وإلغاء تعديلات المسوّدة؟</span><span>' + btn("resetYes", "استعادة", "da-caution da-sec") + btn("cancel", "رجوع") + "</span></div>" : btn("reset", ic("reset") + "استعادة الإعدادات الافتراضية", "da-link")}</div>
           </div>
           <aside class="da-left" id="daSummary" aria-label="ملخّص مباشر"></aside>
         </div>
