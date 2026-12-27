@@ -8,7 +8,7 @@ import {dropZone} from './console-ui.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {holdFlag,heldOrders} from './console-supply.js';
 import {pager,PAGE_SIZES} from './console-pager.js';
-import {postponedFlag,postponedCells} from './console-postponed.js';
+import {postponedFlag,postponedCells,appointmentMissed} from './console-postponed.js';
 import {contact,person} from './console-contact.js';
 import {owed,sharesOpen} from './console-order-page.js';
 
@@ -187,10 +187,12 @@ function statusCell(o,hold){
  if(o.status==='cancelled'&&o.cancelled_by&&o.cancelled_by!=='admin')flags.push(`<span class="flag">${E(CANCELLED_BY[o.cancelled_by])}</span>`);
  if(o.status==='cancelled'&&o.cancelled_by==='admin')flags.push('<span class="flag admin-cancel sr-only">ألغته الإدارة</span>');
  if(o.pricing)flags.push('<span class="flag pricing" title="طلب تعديل سعر بانتظار القرار">سعر</span>');
- if(o.stale)flags.push('<span class="flag stale">متأخر</span>');
+ if(late(o))flags.push('<span class="flag stale">متأخر</span>');
  flags.push(channelFlag(o),duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
  return `<span class="status-line" title="${E('آخر تغيير: '+date(o.status_at||o.created_at))}">${statusPill(o)}${flags.join('')}</span>`;
 }
+// Old, but not late before the appointment that was agreed.
+const late=o=>o.stale&&!(o.postponed&&!appointmentMissed(o.postponed));
 // Its three pieces: in the table the hour stands beside the number and the day under them (console-records-polish.css).
 const orderDate=o=>`<time class="order-date" datetime="${E(o.created_at||'')}">${dateTime(o.created_at).replace(/^(.+)(، )(.+)$/,'<span>$1</span><span>$2</span><span>$3</span>')}</time>`;
 const orderParty=o=>`${o.marketer||o.buyer_name?`<b class="clip">${E(o.marketer||o.buyer_name)}</b>`:''}${o.team?`<small class="clip">${o.team_no?`<bdi dir="ltr">#${E(o.team_no)}</bdi> · `:''}${E(o.team)}</small>`:''}`;
@@ -214,7 +216,7 @@ export function orderRow(o,hold){
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 export function orderCards(rows,held=new Map()){
  return `<div class="order-cards-list" role="list" aria-label="الطلبات">${rows.map(o=>{const flags=[postponedFlag(o.postponed)].filter(Boolean);const hold=held.get(o.id);
-  if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));if(o.stale)flags.push('<span class="flag stale">متأخر</span>');if(o.pricing)flags.push('<span class="flag pricing">سعر</span>');flags.push(duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
+  if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));if(late(o))flags.push('<span class="flag stale">متأخر</span>');if(o.pricing)flags.push('<span class="flag pricing">سعر</span>');flags.push(duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
   return `<button type="button" role="listitem" class="order-card s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-action="order" data-value="${E(o.id)}" data-row-order="${E(o.id)}" aria-label="${E('الطلب #'+o.order_no+' · '+(o.customer_name||''))}">
    <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${statusPill(o)}</span>
    <span class="record-card-title">${E(o.customer_name||'—')}</span>

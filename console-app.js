@@ -1,7 +1,7 @@
 import {cursor,showSequence} from './console-daily-sequence.js';
 import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,commandResults,askedNumber,rankNumber,orderResult,orderResults,heldOrders,settled} from './console-daily-search.js';
 import {askAsTyped,askPeople,plainTyped,searchNumber} from './console-search.js';
-import {freshenPostponed} from './console-postponed.js';
+import {freshenPostponed,postponedSaid} from './console-postponed.js';
 import {closeContacts,contactLine,watchContacts} from './console-contact.js';
 import {watchOrderPage} from './console-order-page.js';
 import {mountWorkHome} from './console-daily-home.js';
@@ -2201,8 +2201,8 @@ function settle(kind){if(calm())return;sheet.dataset.motion=kind;clearTimeout(se
 
 function orderActionText(o,act){
  const app=o.order_source==='marketer_app';
- if(act.kind==='status')return ['تغيير حالة الطلب #'+o.order_no,'ستُسجَّل الحالة «'+(ORDER_STATES[act.param]?.[0]||act.param)+'» في سجل الطلب.'+(app&&act.param==='in_delivery'?' يحجز النظام كمية الطلب من مستودع الكابتن.':''),'حفظ الحالة'];
- if(act.kind==='deliver')return ['تأكيد تسليم الطلب #'+o.order_no,app?'يُسجَّل التسليم ويتحوّل حجز المخزون إلى خروج بيع، ويُثبَّت المبلغ المستحق على الكابتن، وتُضاف حصص الأرباح إلى أرصدة فريق المبيعات.':'يُسجَّل التسليم ويُخصم المخزون من مستودع الكابتن.','تأكيد التسليم'];
+ if(act.kind==='status')return ['تغيير حالة الطلب #'+o.order_no,'ستُسجَّل الحالة «'+(ORDER_STATES[act.param]?.[0]||act.param)+'» في سجل الطلب.'+(act.param==='no_answer'&&sheet.querySelector('[data-call-result]')?' نتيجة الاتصال بالزبون لها أزرارها بجانب الموعد.':'')+(app&&act.param==='in_delivery'?' يحجز النظام كمية الطلب من مستودع الكابتن.':''),'حفظ الحالة'];
+ if(act.kind==='deliver')return ['تأكيد تسليم الطلب #'+o.order_no,postponedSaid(o.postponed)+(app?'يُسجَّل التسليم ويتحوّل حجز المخزون إلى خروج بيع، ويُثبَّت المبلغ المستحق على الكابتن، وتُضاف حصص الأرباح إلى أرصدة فريق المبيعات.':'يُسجَّل التسليم ويُخصم المخزون من مستودع الكابتن.'),'تأكيد التسليم'];
  if(act.kind==='cancel')return ['إلغاء الطلب #'+o.order_no,app?'يُلغى الطلب ويُحرَّر مخزونه المحجوز. طلب المسوّقة الملغى لا يُسترجع من هنا.':'يُلغى الطلب، ويمكن استرجاعه لاحقًا.','إلغاء الطلب'];
  if(act.kind==='restore')return ['استرجاع الطلب #'+o.order_no,'يعود الطلب إلى حالة «'+(o.captain_id?'مسند':'جديد')+'».','استرجاع'];
  if(act.kind==='return')return ['تسجيل مرتجع للطلب #'+o.order_no,app?'يُسجَّل الطلب مرتجعًا، وتُعكس كامل حصص أرباحه للمسوّقة والمشرفة ومديرة المبيعات والنائبة في كشوف حساباتهن، حتى لو صار الرصيد سالبًا. يلزم كتابة سبب المرتجع، وتحديد إن كانت البضاعة تعود إلى جرد المستودع.':'يُسجَّل الطلب مرتجعًا. يلزم تحديد إن كانت البضاعة تعود إلى جرد المستودع.','تسجيل المرتجع'];

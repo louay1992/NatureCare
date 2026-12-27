@@ -76,9 +76,10 @@ export const dayWord=(v,now=Date.now())=>{
  return !day?NONE:gap===0?'اليوم':gap===1?'الغد':gap===-1?'أمس':Math.abs(gap)<7?weekDay(v):shortDate(v);
 };
 // An hour as people say it: «2», «2:30», «9 مساءً». From eight in the morning to eight in the evening the figure is enough.
-const hourOf=v=>{const [h,m]=clock(v).split(':').map(Number);return {h,said:(h%12||12)+(m?':'+String(m).padStart(2,'0'):''),part:h<5?'ليلًا':h<8?'صباحًا':h<20?'':'مساءً'};};
+const hourOf=(v,evening=20)=>{const [h,m]=clock(v).split(':').map(Number);return {h,said:(h%12||12)+(m?':'+String(m).padStart(2,'0'):''),part:h<5?'ليلًا':h<8?'صباحًا':h<evening?'':'مساءً'};};
 const spoken=({said,part})=>said+(part&&' '+part);
-export const hourWord=v=>'الساعة '+spoken(hourOf(v));
+/** alone: a moment with no other hour beside it to read it by, so its evening is said from six. */
+export const hourWord=(v,{alone=false}={})=>'الساعة '+spoken(hourOf(v,alone?18:20));
 export const hours=(from,to)=>{
  const a=hourOf(from),b=hourOf(to);
  if(spoken(a)===spoken(b))return 'الساعة '+spoken(a);

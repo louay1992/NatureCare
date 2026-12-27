@@ -6,6 +6,7 @@ import {orderSections,statusPill,CANCELLED_BY,duplicateBlock,duplicateFlag,chann
 import {revisionsBlock} from './console-captain-ops.js';
 import {holdBlock,heldOrders} from './console-supply.js';
 import {answerBlock} from './console-order-page.js';
+import {appointmentOpen} from './console-postponed.js';
 const field=(name,label,value='',type='text',attrs='')=>`<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${E(value??'')}" ${attrs}></label>`;
 const choice=(name,label,rows,value='',hint='الاختيار')=>`<label class="field"><span>${label}</span><select name="${name}"><option value="">${hint}</option>${rows.map(r=>`<option value="${E(r.id)}" ${r.id===value?'selected':''}>${E(r.name)}</option>`).join('')}</select></label>`;
 const check=(name,label,value=false)=>`<label class="check-field"><input type="checkbox" name="${name}" ${value?'checked':''}><span>${label}</span></label>`;
@@ -279,12 +280,14 @@ function priceRequestBlock(o,d){
 // The order's own actions. The one that comes next stands in the record's footer, at hand while the page is read; the others are
 // a block of the page beside a list, and on a phone they open from «إجراءات أخرى» in the footer (console-order-page.js).
 function orderActionButtons(o,area,d,{adminAi,exchanges}){
+ // An order that waits for its appointment, or missed it, is led by the call (console-followup-result.js): one leading button.
+ const lead=o.postponed&&!appointmentOpen(o.postponed)?'secondary':'primary';
  const {run,blocked}=orderActions(o),open=!['delivered','cancelled','returned'].includes(o.status),taken=!!o.captain_id;
  const act=(a,style=a.style)=>button(a.label,'order-act:'+o.id+':'+a.kind+':'+a.param,'',style,a.icon),editor=(label,value,style,i)=>button(label,'edit',value+':'+o.id,style,i);
  const again=o.can_restore_reassign?editor('استرجاع وإسناد لكابتن آخر','order-restore-captain','secondary','truck'):'',move=(label,style)=>editor(label,'order-captain',style,'truck');
  const canAssign=['marketer_app','personal_wallet'].includes(o.order_source)&&o.status==='new'&&!taken&&area&&areaReady(area,d);
- const step=nextAction(o),first=canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',o.id,'primary','truck'):open&&!step?move(taken?'إسناد لكابتن آخر':'إسناد لكابتن','primary'):step?.kind==='note'&&again?again:act(step,open?'primary':step.style);
- const rest=run.filter(a=>a.kind!==step?.kind||a.param!==step.param||(step.kind==='note'&&again)).map(a=>act(a)).join('')+(first===again?'':again)
+ const step=nextAction(o),first=canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',o.id,'primary','truck'):open&&!step?move(taken?'إسناد لكابتن آخر':'إسناد لكابتن','primary'):step?.kind==='note'&&again?again:act(step,open?lead:step.style);
+ const rest=run.filter(a=>a.kind!==step?.kind||a.param!==step.param||(step.kind==='note'&&again)).map(a=>act(a,a.style==='primary'?'secondary':a.style)).join('')+(first===again?'':again)
   +(open&&o.order_source==='marketer_app'?editor('تغيير المسوّقة','order-marketer','secondary','users-three'):'')
   +(exchanges?button('طلبات التبديل','exchanges',o.id,'secondary','arrows-clockwise'):'')+(adminAi?button('سؤال الوكيل عن هذا الطلب','admin-ai-open',o.id,'secondary','leaf'):'');
  // Beside a list these two stay in the footer as well; on a phone they are among the others.

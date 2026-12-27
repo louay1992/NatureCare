@@ -387,6 +387,31 @@ for(const [name,size] of SIZES)test(`on the ${name} the order’s page takes the
  assert.equal(await page.evaluate(()=>server.order(106).postponed),null);
 });
 
+test('an order that waits for its appointment has one leading button, and delivering it now says the appointment first',async t=>{
+ for(const [name,size] of SIZES){
+  const page=await visit(t,{size,hash:'home'});await page.waitForFunction(()=>window.calling);
+  await page.evaluate(()=>{for(const n of [101,102,103,107])server.order(n).status='in_delivery';location.hash='orders';});await page.locator('#page .postponed').first().waitFor();
+  const lead=()=>sheet(page).locator('.button.primary').locator('visible=true').allInnerTexts(),deliver=sheet(page).locator('.order-manage').getByRole('button',{name:'تأكيد التسليم'});
+  await openOrder(page,1);await form(page).waitFor();assert.deepEqual((await lead()).map(x=>x.trim()),['تأكد الموعد'],name);
+  await deliver.click();const ask=page.locator('#confirm');await ask.getByText('الطلب مؤجل إلى الغد، من 2 إلى 5 · مقترح.').waitFor();await ask.getByRole('button',{name:'رجوع'}).click();
+  const back=async()=>{if(name==='phone'){await sheet(page).getByRole('button',{name:'رجوع'}).first().click();await sheet(page).waitFor({state:'hidden'});}};
+  // It was missed: the new appointment leads.
+  await back();await openOrder(page,2);await form(page).waitFor();assert.deepEqual((await lead()).map(x=>x.trim()),['موعد جديد'],name);
+  // Its hours have come: that is the next step again.
+  await back();await openOrder(page,3);await form(page).waitFor();assert.ok(await deliver.evaluate(b=>b.classList.contains('primary')),name);
+  // One that is not postponed has nothing to say about it.
+  await back();await page.locator(`#page [data-action="order"][data-value="${uuid(107)}"]`).locator('visible=true').first().click();await page.waitForFunction(()=>/#107/.test(document.querySelector('#sheet-title').textContent));
+  await sheet(page).locator('.order-answer').waitFor();assert.ok(await deliver.evaluate(b=>b.classList.contains('primary')),name);
+  await deliver.click();await ask.getByRole('button',{name:'رجوع'}).waitFor();assert.doesNotMatch(await said(ask),/مؤجل|موعد/);await ask.getByRole('button',{name:'رجوع'}).click();
+ }
+});
+
+test('the call’s «لم يرد» and the one that changes the status are told apart in the question',async t=>{
+ const page=await visit(t,{hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);await form(page).waitFor();
+ const other=sheet(page).getByRole('button',{name:'سجّل: لم يرد'}),ask=page.locator('#confirm');
+ await other.click();await ask.getByText('نتيجة الاتصال بالزبون لها أزرارها بجانب الموعد',{exact:false}).waitFor();await ask.getByRole('button',{name:'رجوع'}).click();
+});
+
 test('on the order’s page too what was typed goes on over a change made elsewhere, and over the order read again',async t=>{
  const page=await visit(t,{hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);
  const note=form(page).getByLabel('ملاحظة للكابتن');await note.fill('تفضّل العصر');await press(page,'موعد جديد').click();await form(page).getByLabel('من الساعة').fill('17:00');
