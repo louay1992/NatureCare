@@ -2,6 +2,7 @@ import { lineFor, type Item, type Product } from "../model.ts";
 import { expiredDiscount } from "../storefront/offers.ts";
 import { keepOfferChoice } from "../storefront/freeOffers.ts";
 import { familyOptions } from "../storefront/options.ts";
+import type { CatalogueDisplay } from "../storefront/catalogue.ts";
 import type { AvailabilityCatalogue } from "../storefront/availability.ts";
 
 // Fast sale is a shortcut for the same paid line. An option, a different
@@ -20,4 +21,10 @@ export function changePaid(p: Product, profit: number, previous: Item | undefine
   if (previous && qty === 0) return null;
   const line = lineFor(p, String(qty), String(profit), now);
   return previous ? keepOfferChoice(previous, line) : line;
+}
+
+// Fast sale borrows the list for its quantity controls. Applying a sort while
+// there must not turn that temporary layout into a saved gallery preference.
+export function cataloguePreference(fast: boolean, saved: CatalogueDisplay, next: CatalogueDisplay): CatalogueDisplay {
+  return fast && next.view === "list" ? { ...next, view: saved.view } : next;
 }

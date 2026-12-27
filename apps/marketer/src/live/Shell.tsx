@@ -1,4 +1,4 @@
-import { directSale } from "./collection/selling";
+import { cataloguePreference, directSale } from "./collection/selling";
 import { prepareProduct } from "./screens/ProductRoute";
 import { catalogueDesktop } from "./collection/campaigns";
 import { DesktopMenu } from "./collection/DesktopMenu";
@@ -1757,7 +1757,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             quickAdd={quickFromCatalog} profits={profits} category={category} setCategory={setCategory} openCategories={() => setProductsView("directory")} hideAmounts={prefs.hideAmounts}
             priceDisplay={prefs.storefront.priceDisplay} display={collection.fast ? {...(prefs.catalogue ?? defaultDisplay),view:"list"} : prefs.catalogue ?? defaultDisplay}
             initialCollection={catalogStart.collection} initialQuery={catalogStart.query} initialFavorites={catalogStart.favorites} initialSort={catalogStart.sort}
-            setDisplay={(value) => { if (collection.fast && value.view === "grid") collection.setFast(false); savePrefs({ ...prefs, catalogue: value }); }} onRetry={parts.catalog.error ? retryParts : () => void run(refresh)}
+            setDisplay={(value) => {
+              if (collection.fast && value.view === "grid") collection.setFast(false);
+              savePrefs({ ...prefs, catalogue: cataloguePreference(collection.fast, prefs.catalogue ?? defaultDisplay, value) });
+            }} onRetry={parts.catalog.error ? retryParts : () => void run(refresh)}
             loading={catalogWaiting} problem={parts.catalog.error} />
         </TabPane>
         <TabPane shown={tab === "orders" && !top} enter={paneEnter} delay={paneDelay}>

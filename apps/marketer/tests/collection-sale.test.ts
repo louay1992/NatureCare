@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { campaigns, catalogueDesktop, collectionLayout } from "../src/live/collection/campaigns.ts";
-import { changePaid, directSale } from "../src/live/collection/selling.ts";
+import { cataloguePreference, changePaid, directSale } from "../src/live/collection/selling.ts";
 import { catalogueResults, priceBound } from "../src/live/storefront/catalogue.ts";
 import { needRequest, needResults } from "../src/live/storefront/needs.ts";
 import type { Product, Catalog } from "../src/live/model.ts";
@@ -66,4 +66,13 @@ test("approved small phone, regular phone and desktop keep the required space fo
   assert.equal(desktop.grid,926);
   assert.equal(collectionLayout(desktop.grid,920,1,true).columns,4);
   assert.equal(collectionLayout(320,640,1.3).columns,1);
+});
+
+test("fast sale filters retain the saved gallery view while saving sort and explicit layout changes", () => {
+  const grid = { view: "grid", sort: "default" } as const;
+  const list = { view: "list", sort: "low" } as const;
+  assert.deepEqual(cataloguePreference(true, grid, list), { view: "grid", sort: "low" });
+  assert.deepEqual(cataloguePreference(true, list, grid), grid);
+  assert.deepEqual(cataloguePreference(false, grid, list), list);
+  assert.deepEqual(cataloguePreference(true, list, list), list);
 });

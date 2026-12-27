@@ -112,7 +112,18 @@ export function confirmedAvailability(province: string, area: string, changed: I
   return latest.items.every(line => {
     if (line.state === "no_coverage") return false;
     const before = reviewed.items.find(item => item.product_id === line.product_id);
-    return before?.state === line.state && before.short === line.short && before.eta === line.eta;
+    if (!before || before.state !== line.state || before.short !== line.short) return false;
+    if (line.state !== "on_request") return true;
+    // The server adds the promised duration to now() on each read. Compare the
+    // terms the seller reviewed, not a moving wall-clock arrival timestamp.
+    if (before.route !== line.route || before.eta_basis !== line.eta_basis || !!before.in_transit !== !!line.in_transit) return false;
+    if (line.eta_basis === "direct" && line.direct_hours != null) return before.direct_hours === line.direct_hours;
+    if (line.eta_basis === "lead" && (line.lead_days ?? latest.lead_days) != null)
+      return (before.lead_days ?? reviewed.lead_days) === (line.lead_days ?? latest.lead_days);
+    if (line.eta_basis === "transit" && (line.transit_hours ?? latest.transit_hours) != null)
+      return (before.transit_hours ?? reviewed.transit_hours) === (line.transit_hours ?? latest.transit_hours);
+    return before.eta === line.eta && before.lead_days === line.lead_days &&
+      before.direct_hours === line.direct_hours && before.transit_hours === line.transit_hours;
   });
 }
 

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { CheckLine } from "../src/live/storefront/availability.ts";
 import type { Catalog, Item, Product } from "../src/live/model.ts";
 import { availability, choices, comparison, pairFor, type Labels } from "../src/live/collection/choices.ts";
 import { confirmedAvailability, messageSearch, parseLine, prepareMessage, readMessage, type Draft } from "../src/live/collection/messageOrder.ts";
@@ -179,4 +180,27 @@ test("immediate stock and province filters honour actual options, including hidd
   assert.deepEqual(inStock(catalog.products, false, region("red"), live), []);
   assert.deepEqual(inStock(catalog.products, false, region("black"), live), [family]);
   assert.equal(inStock(catalog.products, false, null, live), catalog.products);
+});
+
+test("a fresh supply estimate does not trap a message order, but changed wait terms still require review", () => {
+  const sold = [{ product_id: "oil", qty: 3, profit: 10 }];
+  const first: CheckLine = { product_id: "oil", qty: 3, state: "on_request", short: 1, eta: "2026-12-29T09:00:00Z" };
+  const reviewed = (line: CheckLine) => ({ province_id: "pr", area_id: "ar", items: [line] });
+  const compare = (terms: Partial<CheckLine>, change: Partial<CheckLine>) => {
+    const item = { ...first, ...terms };
+    return confirmedAvailability("pr", "ar", sold, reviewed(item),
+      reviewed({ ...item, eta: "2026-12-29T09:00:02Z", ...change }));
+  };
+  const direct = { route: "direct_main", eta_basis: "direct", direct_hours: 24 } as const;
+  const supply = { route: "shipping", eta_basis: "lead", lead_days: 2 } as const;
+  const transit = { route: "shipping", in_transit: true, eta_basis: "transit", transit_hours: 4 } as const;
+  for (const terms of [direct, supply, transit]) {
+    assert.equal(compare(terms, {}), true);
+    assert.equal(compare(terms, { short: 2 }), false);
+  }
+  assert.equal(compare(direct, { direct_hours: 48 }), false);
+  assert.equal(compare(supply, { lead_days: 3 }), false);
+  assert.equal(compare(transit, { transit_hours: 8 }), false);
+  assert.equal(compare(supply, transit), false);
+  assert.equal(compare({}, {}), false);
 });
