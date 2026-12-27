@@ -1,7 +1,5 @@
-// The NatureCare Plus mark (owner, 3 December 2026: «لوغو الشركة + PLUS، بدون اضافات»): the company's flower exactly as
-// its logo draws it (eight connected leaves, without the circle; @naturecare/ui NatureCareFlower) and the word «PLUS» in
-// the wordmark's face beside it. Nothing else: no bag, no ring, no crown, and «PLUS» is never a «+» sign. It is the title
-// of the Plus screen (one header for screen readers: «NatureCare Plus»).
+// The approved Plus header pairs the company lotus with a two-line wordmark. Keep one spoken title and
+// measure only the four capitals as the landing point for the matching letters in the floating portal.
 //
 // Motion (plus/motion.ts, row 1): on the first Plus visit of the app session the word «PLUS» fades in (300 ms, ease-out,
 // from 120 ms, so it lands as the screen slide settles). It is decoration: it fades only, and the flower stays still. A
@@ -17,13 +15,21 @@ import { View } from "react-native";
 import Animated, { FadeIn, ReduceMotion, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { NatureCareFlower, PlusWord, type Rect } from "@naturecare/ui";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
-import { space } from "../../design/tokens";
+import { Txt } from "../../design/kit";
+import { usePalette, useThemeName } from "../../design/Theme";
+import { font } from "../../design/tokens";
 import { PLUS_MOTION } from "./motion";
 import { usePlusRelief } from "./portal/usePlusRelief";
 
 /** The entrance has played in this app session (the process): it is never stored, so a new launch greets her again. */
 let playedThisSession = false;
 const wordEntrance = FadeIn.delay(PLUS_MOTION.markDelay).duration(PLUS_MOTION.mark).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+
+// Shared with Shell’s first-flight estimate, before the measured rectangles are available.
+export const plusMarkMetrics = (compact: boolean) => ({
+  cap: compact ? 7.5 : 8.5, logoSize: compact ? 36 : 37, gap: compact ? 5 : 8, nameWidth: compact ? 92 : 108,
+  nameSize: compact ? 18 : 21, lineHeight: compact ? 22 : 26, top: 8,
+});
 
 export function PlusMark({ compact = false, veiled = false, onPlaced }: {
   compact?: boolean;
@@ -37,7 +43,7 @@ export function PlusMark({ compact = false, veiled = false, onPlaced }: {
   const [play] = useState(() => !reduced && !playedThisSession && !veiled);
   useEffect(() => { if (play || veiled) playedThisSession = true; }, [play]); // eslint-disable-line react-hooks/exhaustive-deps
   const logoRef = useRef<React.ComponentRef<typeof View>>(null);
-  const wordRef = useRef<React.ComponentRef<typeof Animated.View>>(null);
+  const wordRef = useRef<React.ComponentRef<typeof View>>(null);
   const word = useSharedValue(veiled ? 0 : 1);
   useEffect(() => { word.set(veiled ? 0 : 1); }, [veiled, word]);
   const wordStyle = useAnimatedStyle(() => ({ opacity: word.get() }));
@@ -47,18 +53,26 @@ export function PlusMark({ compact = false, veiled = false, onPlaced }: {
       wordRef.current?.measureInWindow((wx, wy, ww, wh) => onPlaced({ x, y, width, height }, { x: wx, y: wy, width: ww, height: wh }));
     });
   };
-  // The same «PLUS» the floating mark carries (Cinzel capitals in relief), straight here and at the header's size; it never
-  // scales with the text size, like the flower beside it.
-  const cap = compact ? 13 : 14;
+  const { cap, logoSize, gap, nameWidth, nameSize, lineHeight, top } = plusMarkMetrics(compact);
   const relief = usePlusRelief();
+  const palette = usePalette();
+  const standard = useThemeName() === "nature";
+  const gold = standard ? "#976b2f" : palette.goldInk;
+  const accent = { crest: palette.gold, body: gold, edge: gold, side: gold, rim: gold };
   return (
     <View accessible accessibilityRole="header" accessibilityLabel="NatureCare Plus" testID="plus-mark"
-      style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, flexShrink: 1, minWidth: 0 }}>
+      style={{ flexDirection: "row-reverse", alignItems: "center", gap, flexShrink: 1, minWidth: 0 }}>
       <View ref={logoRef} collapsable={false} onLayout={measure} style={{ opacity: veiled ? 0 : 1 }}>
-        <NatureCareFlower size={compact ? 36 : 40} backing={null} relief={relief.flower} />
+        <NatureCareFlower size={logoSize} backing={null} relief={relief.flower} />
       </View>
-      <Animated.View ref={wordRef} collapsable={false} entering={play ? wordEntrance : undefined} testID="plus-word" style={[{ flexShrink: 1, minWidth: 0 }, wordStyle]}>
-        <PlusWord cap={cap} halo={null} relief={relief.word} />
+      <Animated.View entering={play ? wordEntrance : undefined} testID="plus-word"
+        style={[{ alignItems: "center", paddingTop: top, width: nameWidth, flexShrink: 1, minWidth: 0 }, wordStyle]}>
+        <View ref={wordRef} collapsable={false} onLayout={measure} testID="plus-capitals">
+          <PlusWord cap={cap} halo={null} relief={accent} />
+        </View>
+        <Txt allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} accessible={false}
+          style={{ fontFamily: font.wordmark, fontSize: nameSize, lineHeight, letterSpacing: -0.7, includeFontPadding: false,
+            textAlign: "center", writingDirection: "ltr", color: standard ? "#073f32" : palette.brand }}>NatureCare</Txt>
       </Animated.View>
     </View>
   );

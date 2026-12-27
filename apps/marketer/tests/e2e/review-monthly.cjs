@@ -210,6 +210,10 @@ async function run() {
     if (url.pathname.endsWith("/auth/v1/user")) return json({ ...user, identities: [] });
     if (url.pathname.endsWith("/auth/v1/logout")) return json(null, 204);
     if (url.pathname.endsWith("/functions/v1/app-diagnostics")) return json({ accepted: true }, 202);
+    if (name === "marketer_plus_draw") return json({
+      id:null, active:false, phase:null, cfg:null, rounds:[], tickets:[], result:[], count:0, waiting:0, now:new Date().toISOString(),
+      activities:{wheel:null,month:campaignId,monthTitle:campaign.title,monthDone:1,monthTotal:5}
+    });
     if (name === "marketer_monthly_activity" || name === "marketer_monthly_activity_prizes") {
       if(variant === "fallback" && name === "marketer_monthly_activity_prizes")return json({code:"PGRST202",message:"Legacy points server"},404);
       const action = body.p_action || "view";

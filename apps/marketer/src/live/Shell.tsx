@@ -104,7 +104,7 @@ import { MonthlyActivityRoute } from "./plus/monthly/MonthlyActivityRoute";
 import { ActionPressScope } from "../design/ActionPressable";
 import { repeatDraft, type Activity, type Followup, type Notice } from "./storefront/activity";
 import { noticePlace } from "./plus/place";
-import { PlusMark } from "./plus/PlusMark";
+import { PlusMark, plusMarkMetrics } from "./plus/PlusMark";
 import type { PlusTarget } from "./plus/place";
 import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from "./plus/portal/PortalHost";
 import type { PortalWord } from "./plus/portal/PlusPortal";
@@ -1526,10 +1526,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
-      {!homeShown && <View testID="shell-header" style={[styles.header, !top && tab === "home" && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "telecom" || top?.k === "invest" || top?.k === "showcase" || top?.k === "chats") && { display: "none" }]}
+      {!homeShown && <View testID="shell-header" style={[styles.header, ((!top && tab === "home") || top?.k === "programme") && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "telecom" || top?.k === "invest" || top?.k === "showcase" || top?.k === "chats") && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
-          {(top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
+          {top?.k !== "programme" && (top || productsSub) && <IconButton icon={ChevronRight} label="رجوع" onPress={top ? pop : () => setProductsView("home")} />}
           {!top && tab === "home" ? (
             <HeaderFade style={styles.headerTitle}>
               <LiveBrandMark size={narrowHeader ? 40 : 46} />
@@ -1540,7 +1540,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               </View>
             </HeaderFade>
           ) : top?.k === "programme" ? (
-            // NatureCare Plus: its mark (Plus above the original logo) is the screen's title.
+            // NatureCare Plus: its lotus and stacked wordmark are the screen's one title.
             <View style={styles.flex}><PlusMark compact={viewportWidth < 380} veiled={plusFlying} onPlaced={placePlusMark} /></View>
           ) : top?.k === "product" ? (
             // The name, once it has scrolled away from the page (one line; the page keeps it whole), faded in over
@@ -1566,8 +1566,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           accessibilityLabel={`السلة، ${cartCount} قطعة`} style={[styles.cartState, { backgroundColor: color.brandSoft }]}>
           <CartStateMark icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length} visit={cartVisit ? `cart:${cartVisit}` : undefined} /><Txt kind="small" tone="brand" numeric>{cartCount}</Txt>
         </View>}
-        {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "telecom" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={(!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+        {top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "telecom" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={top?.k === "programme" || (!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
+        {top?.k === "programme" && viewportWidth >= 340 && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0}
+          expanded={notificationVisible} open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity(true).catch(() => {}); }} />}
+        {top?.k === "programme" && <IconButton icon={ChevronRight} label="رجوع" onPress={pop} />}
       </View>}
       <WebColumn>
       {!top && tab === "home" && <UpdateNotice />}
@@ -1675,7 +1678,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={touchLanes} />}
             {top.k === "settings" && <AccountSettings key={top.view ?? "profile"} view={top.view} protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void syncLight().catch(() => {}); }} />}
-            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} revised={lanes.clubAt} assistant={ask({})} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void syncLight().catch(() => {}); }} onNewOrder={newOrder}
+            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} revised={lanes.clubAt} assistant={personalLab?()=>setAssistant({scope:scopeKey,context:{}}):undefined} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void syncLight().catch(() => {}); }} onNewOrder={newOrder}
               onWallet={() => { void openWallet("statement"); }} onMonthly={() => push({ k: "monthly" })}
               onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute} onStudio={templates.length ? () => setStudio({ from: studioOrigin }) : undefined}
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
@@ -1768,7 +1771,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
         </Landing>
       )}
-      {!(top?.k === "chats" && talking) && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
+      {top?.k!=="programme" && !(top?.k === "chats" && talking) && top?.k !== "product" && top?.k !== "checkout" && top?.k !== "invest" && top?.k !== "telecom" && top?.k !== "ads" && !(top?.k === "wallet" && walletComposing) && (
         <BottomNav homeTap={flip ? tapHome : undefined} mode={prefs.storefront.tabMode} swipeEnabled={prefs.storefront.navSwipe} selected={top ? null : tab} disabled={busy} orderDisabled={busy || !sales.ready}
           attention={orders.some((item) => needsFollowUp(item.status))} select={go} newOrder={newOrder} />
       )}
@@ -1968,11 +1971,16 @@ function BrandCart(props: Omit<React.ComponentProps<typeof CartButton>, "beat" |
 function plusMarkEstimate(width: number) {
   // On a wide web window the Plus header sits in the centred reading column: estimate inside it, then move it across.
   const inner = columnWidth(width, Platform.OS);
-  const cap = inner < 380 ? 13 : 14;
+  const { cap, gap, nameWidth, logoSize, top, lineHeight } = plusMarkMetrics(inner < 380);
   const mark = markEstimate(inner, { width: plusWordWidth(cap), height: plusWordHeight(cap) });
   const left = columnSpan(width, Platform.OS).left;
-  if (!left) return mark;
-  return { width, logo: { ...mark.logo, x: mark.logo.x + left }, word: { ...mark.word, x: mark.word.x + left } };
+  // Back now sits with the cart. Aim at the right edge, with the capitals centred above the company name.
+  const inset = shellHeader(inner, Platform.OS).narrow ? space.md : space.lg;
+  const x = left + inner - inset - logoSize;
+  return { width,
+    logo: { x, y: mark.logo.y + (mark.logo.height - logoSize) / 2, width: logoSize, height: logoSize },
+    word: { ...mark.word, x: x - gap - (nameWidth + mark.word.width) / 2, y: mark.word.y + (top - lineHeight) / 2 },
+  };
 }
 /** The portal's word «Plus» above a logo rectangle. */
 const wordAbove = (logo: Rect): Rect => ({

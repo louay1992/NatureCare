@@ -90,6 +90,7 @@ export function companyPreview(goal: Goal, voucher: GoalVoucher | undefined, now
 
   return {
     id: goal.id, title: maskMoney(goal.title, hidden), art: metric?.art ?? "orders" as const, state,
+    coverLine: known && goal.metric === "orders" ? `سلّمي ${ordersCount(goal.target, true)} خلال الفترة` : undefined,
     meaning: voucher ? voucherBadges[voucherStatus(voucher, now)].meaning
       : goal.winner_available === false && action !== "track" ? "info" as const
       : completed && goal.eligible !== false ? "done" as const : "info" as const,

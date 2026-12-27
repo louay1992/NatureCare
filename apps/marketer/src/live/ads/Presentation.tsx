@@ -1,14 +1,14 @@
 import React, { useEffect, useState, type ComponentProps } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { Archive, ChevronLeft, CircleAlert, CircleCheck, CircleX, ClipboardCheck, Clock3, Eye, FilePenLine, Link2, LockKeyhole, MailCheck, PauseCircle, PlayCircle, ReceiptText, ShieldCheck, Wallet, type LucideIcon } from "lucide-react-native";
-import { Landing, PumpCounter } from "@naturecare/ui";
+import { PlusScene, SceneAmount } from "../goals/PlusScene";
+import { Archive, ChevronLeft, CircleAlert, CircleCheck, CircleX, ClipboardCheck, Clock3, Eye, EyeOff, FilePenLine, Link2, MailCheck, PauseCircle, PlayCircle, ReceiptText, ShieldCheck, Wallet, type LucideIcon } from "lucide-react-native";
+import { Landing } from "@naturecare/ui";
 import { Badge, Card, Txt } from "../../design/kit";
 import { useFeedback } from "../../design/Feedback";
 import { formatAmount } from "../../design/format";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
-import { font, motion, scale, space, touch } from "../../design/tokens";
+import { font, motion, space, touch } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
 import { readAdsWorkspace } from "./api";
 import { campaignState, campaignTracks, pageState, type AdCampaign, type AdPage, type AdsWorkspace, type CampaignStatus, type PageStatus } from "./model";
@@ -51,34 +51,30 @@ export function AdsEntry({ owner, open, turn }: { owner: string; open: () => voi
   </Landing>;
 }
 
-export function AdsHero({ wallet, hidden, currency }: { wallet: AdsWorkspace["wallet"]; hidden: boolean; currency: string }) {
-  const color = usePalette();
+export function AdsHero({ wallet, hidden, currency, onToggle }: {
+  wallet: AdsWorkspace["wallet"]; hidden: boolean; currency: string; onToggle: () => void;
+}) {
   const s = useStyles();
   const spokenAmount = (value: number) => hidden ? "المبلغ مخفي" : `${formatAmount(value)} ${currency}`;
-  return <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={s.hero}>
-    <View style={s.heroHeader}>
-      <View style={s.heroGlyph}><AdsMark size={23} inverse /></View>
-      <View style={s.flex}>
-        <Txt tone="onHero" style={s.bold} accessibilityRole="header">تمويل الإعلانات</Txt>
-        <Txt kind="caption" tone="onHero" style={s.heroSecondary}>فيسبوك وإنستغرام</Txt>
-      </View>
+  const Icon = hidden ? Eye : EyeOff;
+  const toggle = hidden ? "عرض الرصيد" : "إخفاء الرصيد";
+  return <PlusScene scene="ads" title="تمويل الإعلانات" testID="ads-funding-card" extra={
+    <View style={s.wallet}>
+      {wallet && <Pressable testID="ads-toggle-funds" accessibilityLabel={toggle} accessibilityRole="button"
+        onPress={onToggle} style={({ pressed }) => [s.toggle, pressed && s.held]}>
+        <Icon size={16} color="white" aria-hidden />
+        <Txt tone="onHero" kind="caption" style={s.bold}>{toggle}</Txt>
+      </Pressable>}
+      <Txt kind="caption" tone="onHero" style={s.network}>فيسبوك وإنستغرام</Txt>
     </View>
-    {wallet && <>
-      <View>
-        <Txt kind="small" tone="onHero" style={s.heroSecondary}>الرصيد المالي المتاح</Txt>
-        <PumpCounter value={Number(wallet.available)} color={color.onHero} size={scale.display.size} hidden={hidden} currency={currency}
-          accessibilityLabel={`الرصيد المالي المتاح: ${spokenAmount(wallet.available)}`} testID="ads-available" />
-      </View>
-      <View style={s.wallet}>
-        <View style={s.heldLabel}>
-          <LockKeyhole size={15} color={color.gold} strokeWidth={1.8} aria-hidden />
-          <Txt kind="caption" tone="onHero" style={s.heroSecondary}>المحجوز للإعلانات</Txt>
-        </View>
-        <PumpCounter value={Number(wallet.reserved)} color={color.onHero} size={scale.body.size} hidden={hidden} currency={currency}
-          accessibilityLabel={`المحجوز للإعلانات: ${spokenAmount(wallet.reserved)}`} testID="ads-reserved" />
-      </View>
-    </>}
-  </LinearGradient>;
+  }>
+    {wallet ? <>
+      <Txt kind="caption" tone="onHero">الرصيد المالي المتاح</Txt>
+      <SceneAmount value={Number(wallet.available)} size={22} hidden={hidden} currency={currency}
+        label={`الرصيد المالي المتاح: ${spokenAmount(wallet.available)}`} testID="ads-available" />
+      <Txt kind="caption" tone="onHero" testID="ads-reserved" numeric>المحجوز للإعلانات · {spokenAmount(wallet.reserved)}</Txt>
+    </> : <Txt tone="onHero" kind="small">تعذّر عرض الرصيد حالياً</Txt>}
+  </PlusScene>;
 }
 
 const campaignGlyph: Record<CampaignStatus, LucideIcon> = {
@@ -108,10 +104,9 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   pressed: { backgroundColor: color.surfaceAlt },
   entry: { ...rtlRow, gap: space.sm, paddingVertical: space.md, minHeight: touch },
   entryGlyph: { width: 44, height: 44, borderRadius: corners.md, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: color.brandSoft },
-  hero: { borderRadius: corners.xl, borderCurve: "continuous", overflow: "hidden", padding: space.lg, gap: space.md, backgroundColor: color.heroFrom },
-  heroHeader: { ...rtlRow, gap: space.sm },
-  heroGlyph: { width: 38, height: 38, borderRadius: corners.sm, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" },
-  heroSecondary: { opacity: 0.82 },
-  wallet: { ...rtlRow, flexWrap: "wrap", justifyContent: "space-between", gap: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.heroMuted },
-  heldLabel: { ...rtlRow, gap: space.xs },
+  wallet: { ...rtlRow, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: space.xs },
+  network: { fontSize: 11, color: color.heroAccent, textShadowColor: color.heroFrom, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  toggle: { ...rtlRow, minHeight: touch, gap: 6, paddingHorizontal: space.md, borderRadius: touch / 2, alignItems: "center",
+    borderWidth: 1, borderColor: "rgba(255,255,255,0.42)", backgroundColor: "rgba(255,255,255,0.06)" },
+  held: { backgroundColor: "rgba(255,255,255,0.18)" },
 }));

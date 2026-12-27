@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { Calculator, CloudOff, TicketPercent, Trophy } from "lucide-react-native";
+import { Calculator, CloudOff, Gift, TicketPercent, Trophy } from "lucide-react-native";
 import { Celebration, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Card, Field, Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
@@ -20,7 +20,7 @@ import { GoalGalleryWaiting } from "./GoalGalleryWaiting";
 import type { GoalBrowse } from "./GoalsHome";
 import { companyPreview } from "./goalViews";
 import { daysCount } from "./model";
-import { GoalArrivalArt } from "./parts";
+import { GoalArrivalArt, ToolRow } from "./parts";
 
 type Props = {
   owner: string; data?: Programme | null; now: number; hidden: boolean; busy: boolean; quiet: boolean; stale: boolean;
@@ -106,6 +106,8 @@ export function CompanyGoals(p: Props) {
       {p.error && <Banner tone="warning" message="تعذّر التحديث. نعرض آخر قراءة لأهداف الشركة." action={{ title: "إعادة المحاولة", onPress: p.onRetry }} />}
       <GoalDeck items={goals.map((goal) => companyPreview(goal, voucherFor(goal.id), p.now, p.hidden))}
         {...p.browse} onOpen={(id) => setDetail({ id, request: p.requested })} testID="company-goals-gallery" dialogOpen={!!selected} />
+      <ToolRow standalone icon={TicketPercent} title="قسائمي" detail="راجعي قسائم الأهداف وصلاحيتها" testID="company-goal-vouchers" onPress={p.onVouchers} />
+      <ToolRow standalone icon={Gift} title="جوائز الأهداف" detail="تابعي طلبات استلام الجوائز" testID="company-goal-claims" onPress={p.onTrack} />
       {selected && <Sheet title={companyPreview(selected, voucherFor(selected.id), p.now, p.hidden).title} onClose={closed} closeRef={closeRef} opensItself={selected.id === p.requested} expanded>
         <CompanyDetails goal={selected} issued={voucherFor(selected.id)} now={p.now} hidden={p.hidden} busy={p.busy || p.stale || !!p.error}
           onClaim={p.onClaim} onTrack={p.onTrack} onVouchers={p.onVouchers} afterClose={afterClose} />

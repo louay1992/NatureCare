@@ -3,6 +3,7 @@
 // instant request journey against the simulated provider: connection outcomes,
 // the post list, the live money card and one submit that holds the cap.
 const assert = require("node:assert/strict");
+const { checkPlusDock } = require("./plus-dock.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
@@ -192,8 +193,10 @@ async function runAdReview({ page, shot, fixture, out }) {
   for (const [label, key] of [["الأهداف", "goals"], ["استثماري", "invest"], ["مكافآتي", "rewards"]]) {
     await tab(label).click();
     await page.getByTestId(`plus-tab-${key}`).waitFor();
+    await checkPlusDock(page, label);
     assert.equal(await ui("entry").count(), 0, `the ads entry stays out of ${label}`);
   }
+  await insideViewport(adsTab, page, "direct Ads tab");
   await shot("00-plus-with-direct-ads-tab");
   await tab("الأهداف").click();
   await page.getByTestId("plus-tab-goals").waitFor();

@@ -14,10 +14,10 @@ import type { GoalPreview } from "./GoalDeck";
 import { goalDialLayout } from "./GoalGalleryWaiting";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const dialRadius = 38;
-const dialLength = (4 * Math.PI / 3) * dialRadius;
-const dialPath = "M86.909 66 A38 38 0 1 0 21.091 66";
-const progressDuration = 360;
+const dialRadius = 41;
+const dialLength = (2 * Math.PI - 2 * Math.asin(35 / dialRadius)) * dialRadius;
+const dialPath = "M83 68 A41 41 0 1 0 13 68";
+const progressDuration = 700;
 
 function ratioFor(value: number | null) {
   return value == null || !Number.isFinite(value) ? null : Math.max(0, Math.min(1, value));
@@ -60,9 +60,8 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
   const { stacked: narrow, dialWidth: dialSize, dialHeight } = goalDialLayout(width, scale);
   const detail = item.progressDetail;
   const numbers = item.meter;
-  const showRemaining = numbers?.remaining != null && numbers.remainingUnit && numbers.remaining < 100000000;
   const showDelivered = numbers && Math.max(numbers.current, numbers.target) < 100000000;
-  const deliveredSize = numbers?.currency || (numbers && Math.max(numbers.current, numbers.target) >= 10000) ? 12 : 14;
+  const deliveredSize = numbers?.currency || (numbers && Math.max(numbers.current, numbers.target) >= 10000) ? 12 : 16;
   const percent = confirmed == null ? null : goalPercent(confirmed);
   const percentage = (face: boolean) => percent == null ? null : (
     <View style={s.percentLine} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -80,23 +79,9 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
           <GoalDial fraction={fraction} instantValue={instantValue} testID={testID && `${testID}-dial`} />
           <View style={s.dialCopy}>{percentage(true)}</View>
         </View>
-        <Txt kind="caption" tone="soft" style={s.dialCaption}>إنجاز مؤكّد</Txt>
       </View>}
       <View style={s.facts}>
         {compact && <View style={s.compactPercent}>{percentage(false)}</View>}
-        {!compact && !!item.remaining && <View testID={testID && `${testID}-remaining`} accessibilityLabel={item.remaining}>
-          {showRemaining && numbers?.remaining != null ? <>
-            <Txt kind="caption" tone="soft">المتبقي لتحقيق الهدف</Txt>
-            <View style={s.numberLine}>
-              <PumpCounter value={shown(numbers.remaining)} color={c.ink}
-                size={numbers.remaining >= 1000000 ? 15 : numbers.currency ? 19 : 22}
-                currency={false} accessible={false} still={!rolling} pace="brisk" />
-              <Txt kind="small" style={s.bold}>{numbers.remainingUnit}</Txt>
-            </View>
-          </> : <Txt kind="small" style={s.bold}>{keepUnit(item.remaining)}</Txt>}
-        </View>}
-        {percent != null && <Progress value={percent / 100} animatedValue={fraction}
-          instantValue={instantValue} label={item.progressLabel ?? item.progress ?? item.title} track={c.fieldLine} height={5} testID={testID && `${testID}-progress`} />}
         {showDelivered && numbers ? <View>
           <View style={s.numberLine}>
             <PumpCounter value={shown(numbers.current)} color={c.brand} size={deliveredSize} currency={false} accessible={false} still={!rolling} pace="brisk" />
@@ -111,7 +96,10 @@ export function GoalMeter({ item, width, animate, onEntry, reduced, compact = fa
           <Txt kind="small" tone="brand" numeric style={s.bold}>{keepUnit(detail?.value ?? item.progress ?? "التقدّم غير متاح")}</Txt>
           {!!detail?.unit && <Txt kind="caption" tone="soft">{detail.unit}</Txt>}
         </View>}
-        {compact && !!item.remaining && <Txt kind="caption" style={s.bold}>{keepUnit(item.remaining)}</Txt>}
+        {percent != null && <Progress value={percent / 100} animatedValue={fraction}
+          instantValue={instantValue} label={item.progressLabel ?? item.progress ?? item.title} track={c.surfaceAlt} height={compact ? 5 : 7} testID={testID && `${testID}-progress`} />}
+        {!!item.remaining && <Txt kind="caption" tone="soft" accessibilityLabel={item.remaining}
+          testID={testID && `${testID}-remaining`}>{keepUnit(item.remaining)}</Txt>}
       </View>
     </View>
   );
@@ -125,18 +113,18 @@ function GoalDial({ fraction, instantValue, testID }: { fraction: SharedValue<nu
     opacity: fraction.get() > 0 ? 1 : 0,
   }));
   const fill = {
-    d: dialPath, fill: "none", stroke: `url(#${gold})`, strokeWidth: 5, strokeLinecap: "round" as const,
+    d: dialPath, fill: "none", stroke: `url(#${gold})`, strokeWidth: 6, strokeLinecap: "round" as const,
     strokeDasharray: [dialLength, dialLength], testID,
   };
   return (
-    <Svg viewBox="0 0 108 72" width="100%" height="100%" accessible={false}>
+    <Svg viewBox="0 0 96 81" width="100%" height="100%" accessible={false}>
       <Defs>
         <LinearGradient id={gold} x1={0} y1={0} x2={108} y2={72} gradientUnits="userSpaceOnUse">
           <Stop offset={0} stopColor={interpolateColor(0.10, [0, 1], [c.goldInk, c.gold])} />
           <Stop offset={1} stopColor={c.goldInk} />
         </LinearGradient>
       </Defs>
-      <Path d={dialPath} fill="none" stroke={c.fieldLine} strokeWidth={4} strokeLinecap="round" />
+      <Path d={dialPath} fill="none" stroke={c.line} strokeWidth={6} strokeLinecap="round" />
       {instantValue == null
         ? <AnimatedPath {...fill} animatedProps={stroke} />
         : <Path {...fill} strokeDashoffset={dialLength * (1 - instantValue)} opacity={instantValue > 0 ? 1 : 0} />}
@@ -145,12 +133,11 @@ function GoalDial({ fraction, instantValue, testID }: { fraction: SharedValue<nu
 }
 
 const s = StyleSheet.create({
-  row: { ...rtlRow, alignItems: "center", gap: space.sm },
+  row: { ...rtlRow, alignItems: "center", gap: space.lg, paddingVertical: 6, paddingHorizontal: 5 },
   stack: { gap: space.xs },
   dial: { alignItems: "center" },
   dialWide: { alignSelf: "stretch" },
   dialCopy: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", paddingTop: space.sm },
-  dialCaption: { textAlign: "center" },
   percentLine: { flexDirection: "row", direction: "ltr", alignItems: "baseline" },
   compactPercent: { alignSelf: "flex-end" },
   numberLine: { ...rtlRow, alignItems: "baseline", gap: space.xs, flexWrap: "wrap" },
