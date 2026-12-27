@@ -206,6 +206,16 @@ test('«#5» in a list of people is nobody, not everyone whose phone holds a 5',
  assert.deepEqual(await page.evaluate(()=>sent()),['#5']);
 });
 
+test('nor in the search of the financial statements, which asks for a pasted number again as an older server knows it',async t=>{
+ const page=await open(t,'financial-statements',searched('admin_financial_people',{rows:[{id:'one',person_type:'user',name:'هبة قاسم',phone:'0933000005',role:'marketer',team:'الورد'}],has_more:false}));
+ const box=page.locator('[data-finance-search] [name="search"]'),found=page.locator('.finance-person');await box.waitFor();
+ for(const [typed,plain,sent,people] of [['+963 933 000 005','0933000005',['+963 933 000 005','0933000005'],1],['#5','5',['#5'],0]]){
+  await page.evaluate(plain=>{finds=[plain];calls.length=0;},plain);await box.fill(typed);await box.press('Enter');
+  await page.waitForFunction(([typed,people])=>sent().includes(typed)&&document.querySelector('[data-finance-people]').getAttribute('aria-busy')==='false'&&document.querySelectorAll('.finance-person').length===people,[typed,people]).catch(()=>{});
+  assert.deepEqual([await page.evaluate(()=>sent()),await found.count()],[sent,people],typed);
+ }
+});
+
 test('the products are searched on the page by the same rule',async t=>{
  const page=await open(t,'catalogue',{setup:()=>{const product=(n,name)=>({id:uuid(n),name,category_id:uuid(900),category:'عناية',price:100,price_usd:1,cost:40,sales_unit:'قطعة',active:true,app_published:true,archived_at:null,tags:[],media:[],collections:[],complements:[],alternatives:[],issues:[],status:'published',stock:{on_hand:12,reserved:2},sold_30d:7,updated_at:'2026-11-29T08:00:00Z',created_at:'2026-09-01T08:00:00Z'});
   window.replies={admin_catalogue:()=>({rankings:null,tags:[],collections:[],products:[product(1,'زيت الأرغان 50 مل'),product(2,'مجموعة هِبَة'),product(3,'كريم الورد')]})};}});
