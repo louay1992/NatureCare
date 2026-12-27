@@ -74,18 +74,16 @@ export function paintSections(routes, route) {
   if (!strip) return
   const next = document.createElement('div')
   next.innerHTML = sectionStrip(routes, route)
-  // The same tabs stay where they are, with the place they were scrolled to.
   if (strip.dataset.routes !== next.firstChild.dataset.routes) {
     strip.replaceWith(next.firstChild)
     strip = document.getElementById('section-tabs')
   }
-  for (const tab of strip.children) {
-    const here = tab.hash === '#' + route
-    if (here && tab.getAttribute('aria-current')) continue
-    put(tab, 'aria-current', here ? 'page' : null)
-  }
+  // The same section drawn again leaves its tabs where they were scrolled.
+  if (strip.dataset.at === route) return
+  strip.dataset.at = route
+  for (const tab of strip.children) put(tab, 'aria-current', tab.hash === '#' + route ? 'page' : null)
   const tab = strip.querySelector('[aria-current]')
-  if (tab && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2
+  if (tab) strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2
 }
 /** Marks the bar's own tab of the section on screen, or the one it shares an entry of the menu with. */
 export function markTabbar(route) {

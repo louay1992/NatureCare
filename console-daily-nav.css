@@ -106,10 +106,11 @@ html[data-nc-style] #wk-editor :focus-visible { scroll-margin-block: 8px }
 #main:has(>.section-tabs:not([hidden])) { padding-block-start:8px }
 .section-tab {
   flex:none; display:flex; align-items:center; min-height:46px; padding-inline:14px;
-  color:var(--nc-muted); font-size:15px; font-weight:600; white-space:nowrap; text-decoration:none;
-  border-block-end:3px solid transparent; transition:color .18s;
+  color:var(--nc-muted); font-size:var(--body-size); font-weight:600; white-space:nowrap; text-decoration:none;
+  border-block-end:3px solid transparent; transition:color .18s,background .12s;
 }
 .section-tab:hover { color:var(--nc-text) }
+.section-tab:active { background:var(--nc-tint) }
 .section-tab[aria-current] { color:var(--nc-accent); border-block-end-color:var(--nc-accent) }
 .section-tab:focus-visible { outline:2px solid var(--nc-accent); outline-offset:-4px; border-radius:10px }
 @media (max-width:760px) {

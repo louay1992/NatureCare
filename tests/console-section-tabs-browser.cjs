@@ -115,3 +115,15 @@ test('the phone follows the same entries: «المزيد», the tabs above the p
   }
  });
 });
+
+test('the tabs show the section an address opens, and stay where they were scrolled while its page is drawn again',async()=>{
+ await withConsole(async open=>{
+  const {page,settle}=await open({viewport:{width:320,height:640}}),tabs=page.locator('#section-tabs');
+  await page.evaluate(()=>{location.hash='#custody-reconciliation';});await page.reload();await settle();
+  const seen=()=>tabs.locator('[aria-current]').evaluate(a=>{const r=a.getBoundingClientRect();return a.hash+' '+(r.left>=0&&r.right<=innerWidth);});
+  assert.equal(await seen(),'#custody-reconciliation true');
+  await tabs.evaluate(nav=>{nav.scrollLeft=0;});
+  await page.getByRole('button',{name:'تحديث البيانات',exact:true}).click();await settle();
+  assert.equal(Math.round(await tabs.evaluate(nav=>nav.scrollLeft)),0,'a new drawing of the page does not move them');
+ });
+});
