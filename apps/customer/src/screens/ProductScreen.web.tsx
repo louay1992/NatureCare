@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
-import { OfferNudgeLine, OfferSavingsMeter, OfferTerms } from "@naturecare/ui/src/OfferPitch";
-import { useReduceMotion, useUITheme } from "@naturecare/ui/src/theme";
+import { Benefit,OfferBadge } from "../v3/Benefits";
+import { OfferSavingsMeter } from "@naturecare/ui/src/OfferPitch";
+import { useReduceMotion } from "@naturecare/ui/src/theme";
 import { feeText } from "../AreaSheet";
 import { lineKey, maxQty } from "../cart";
 import { catalogOf, shipsTo, titleOf, type Entry } from "../catalog";
-import { arDigits, damascusDate, damascusTime, piecesText, storeTitle } from "../format";
+import { arDigits, piecesText, storeTitle } from "../format";
 import { cardPrice, offerProgress, optionPrice, productOffers } from "../model";
-import { NudgeMarks, OfferMark } from "../offerView";
+
 import { leavePicture } from "../sharedPicture";
 import { useDetails } from "../useDetails";
 import { useShelfActions } from "../useShelfActions";
@@ -31,7 +31,7 @@ export function ProductScreen(props: ProductScreenProps) {
 }
 
 function Detail({ store, id, entry, option: requested, back, cart, moves, area, openArea, openCart, openProduct, openList, ask, restore, marks }: ProductScreenProps & { entry: Entry }) {
-  const theme = useUITheme(), reduced = useReduceMotion();
+  const reduced = useReduceMotion();
   const { product, phase, retry } = useDetails(store.store.code, entry.product);
   const { parts, brand, brandKey } = entry;
   const frame = useRef<HTMLDivElement>(null), choices = useRef<HTMLDivElement>(null);
@@ -58,7 +58,7 @@ function Detail({ store, id, entry, option: requested, back, cart, moves, area, 
   const others = mine.filter((l) => l !== line).reduce((sum, l) => sum + l.qty, 0);
   const count = mine.filter((l) => !cart.soldOut.includes(lineKey(l))).reduce((sum, l) => sum + l.qty, 0);
   const progress = offerProgress(store, product, line ? count : count + wanted);
-  const icons = NudgeMarks({ color: theme.goldInk, done: theme.success });
+
   const offers = productOffers(store, product);
   const { now, chosen } = area;
   const far = !shipsTo(product, chosen?.provinceName);
@@ -111,16 +111,13 @@ function Detail({ store, id, entry, option: requested, back, cart, moves, area, 
         <div className="split priceTitle">
           <Price test="product-price" value={price} from={chooses} was={before} />
           {parts.size && <span className="sizeLabel">{arDigits(parts.size)}</span>}
-          {!!offers[0] && <b className="sale" data-testid="product-offer-badge">{offers[0].label}</b>}
+          {!!offers[0] && <OfferBadge offer={offers[0]} test="product-offer-badge"/>}
         </div>
         {available && offers.length > 0 && <OfferSavingsMeter amount={progress.saving} numerals="arabic" label="توفيرك مع العرض" reserve testID="product-offer-saving" />}
-        {offers.length > 0 && <View style={{ gap: 8 }} testID="product-offers">
-          {offers.map((o, i) => <OfferTerms key={o.key} tone={o.tone} lines={0} saving={[o.saving, o.ends_at ? "حتى " + damascusDate(o.ends_at) + "، " + damascusTime(o.ends_at) : o.source === "own" ? "بلا تاريخ انتهاء" : undefined].filter(Boolean).join(" · ") || undefined}
-            text={(i === 0 && o === offers[0]) || !o.terms ? o.terms || o.label : o.terms.startsWith(o.label) ? o.terms : o.label + " · " + o.terms}
-            icon={<OfferMark icon={o.icon} size={14} color={o.tone === "brand" ? theme.brand : theme.goldInk} />}
-            testID={o.source === "own" || o.source === "company" ? "product-offer-" + o.source : "product-deal-" + o.source} />)}
-        </View>}
-        {available && !!progress.nudge && <OfferNudgeLine text={progress.nudge.text} reached={progress.nudge.reached} icon={icons.icon} doneIcon={icons.doneIcon} testID="product-offer-nudge" />}
+        {!!offers.length&&<div className="studioBenefits" data-testid="product-offers">
+          {offers.map(o=><Benefit key={o.key} o={o} p={product} qty={count} detail
+            test={o.source==="own"||o.source==="company"?"product-offer-"+o.source:"product-deal-"+o.source}/>)}
+        </div>}
         {parts.place && <p className="small" style={{ color: far ? "#913e26" : undefined }}>{far ? "لا يصل إلى " + chosen?.provinceName + " · " : ""}{parts.place}</p>}
         {!!product.options.length && <div ref={choices} data-testid="product-options">
           <Variants product={product} store={store} selected={option?.id} pick={pick} />

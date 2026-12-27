@@ -1,3 +1,5 @@
+import { Benefit } from "./v3/Benefits";
+import { freePieces } from "../../../packages/naturecare-ui/src/freeOffer";
 // The same cart, offers, availability and checkout as native. Web renders the V3 structure and motion.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cartCount, changeText, lineKey, maxQty, type CartLine } from "./cart";
@@ -9,7 +11,7 @@ import { config } from "./config";
 import { arDigits, money, piecesText } from "./format";
 import { sectionEntries } from "./home";
 import type { ViewNode } from "./identity";
-import { offerProgress, pictureOf, productOffers, type StoreProduct } from "./model";
+import { pictureOf, productOffers, type StoreProduct } from "./model";
 import { Picture, ProductCard } from "./v3/Catalog";
 import { thresholdProgress } from "./threshold";
 import { ThresholdBar } from "./ThresholdBar";
@@ -40,6 +42,11 @@ function Basket(props: CartSheetProps) {
   const province = area?.chosen?.provinceName;
   const summary = useMemo(() => cartSummary(cart.cart, cart.soldOut, store, province), [cart.cart, cart.soldOut, store, province]);
   const { blocked, free, total, excluded } = summary;
+  let giftValue=0;
+  for(const [id,qty] of summary.count)for(const o of productOffers(store,summary.products.get(id)!)){
+    if(o.nudge&&o.nudge.kind!=="half")giftValue+=freePieces(o.nudge,qty)*(o.perFree??0);
+  }
+  giftValue=Math.round(giftValue);
   const unserved = !!area?.gone || area?.now?.served === false;
   const fee = unserved ? null : free ? 0 : area?.now?.served ? area.now.fee : null;
   const surcharge = door?.enabled && !unserved ? door.fee : 0;
@@ -93,7 +100,8 @@ function Basket(props: CartSheetProps) {
             <h2>ملخّص الطلب</h2>
             <div className="invoice">
               <div className="split">{blocked.size ? "المنتجات المتاحة" : "قيمة المنتجات"} <Money value={total} testID={fee != null ? "cart-total" : undefined} /></div>
-              {summary.saved > 0 && <div className="split offer" data-testid="cart-offer-saving">توفيرك التقديري مع العروض <Money value={summary.saved} /></div>}
+              {summary.saved > giftValue && <div className="split offer" data-testid="cart-offer-saving">توفيرك التقديري مع العروض <Money value={summary.saved-giftValue} /></div>}
+              {giftValue>0&&<div className="split offer" data-testid="cart-gift-value">قيمة الهدايا التقديرية <Money value={giftValue}/></div>}
               <div className="split">{area?.now?.fulfillment === "shipping" ? "أجرة الشحن" : "أجرة التوصيل"}
                 {fee == null ? <small>{unserved ? "المنطقة غير مخدّمة" : "حسب المنطقة"}</small> : fee ? <Money value={fee} /> : <b>مجاني</b>}
               </div>
@@ -204,7 +212,7 @@ function Line({ line, index, props, catalog, summary, pick, remove }: {
   const shade = ["#f5f6ef", "#fbf3ef", "#eff6f6"][index % 3];
   const meta = parts.size || entry?.brand || entry?.type || product?.unit;
   // Offers count all the product's variants, but are announced just once after the last orderable line.
-  const offer = product && summary.last.get(id) === key ? offerText(store, product, summary.count.get(id) ?? 0) : "";
+  const offers = product && summary.last.get(id)===key ? productOffers(store,product) : [];
   return <article ref={row} data-key={key} className="bagLine nc-line" data-testid={"cart-line-" + key}
     style={{ "--delay": Math.min(4, index) * 52 + "ms" } as React.CSSProperties}>
     <div className="nc-visual">
@@ -243,17 +251,12 @@ function Line({ line, index, props, catalog, summary, pick, remove }: {
           <strong className="price" data-testid={"cart-sum-" + key}><Money value={line.price * qty} /></strong>
         </div>
         {qty >= max && <small>هذا أقصى عدد في الطلب الواحد.</small>}
-        {offer && <span className="nc-offer" role="status" data-testid={"cart-offer-" + key}>{offer}</span>}
+        {!!offers.length&&product&&<span className="studioBenefits" role="status" data-testid={"cart-offer-"+key}>
+           {offers.map(o=><Benefit key={o.key} o={o} qty={summary.count.get(id)??0} p={product} cart/>)}
+        </span>}
       </>}
     </div>
   </article>;
-}
-
-function offerText(store: CartSheetProps["store"], product: StoreProduct, qty: number) {
-  const { nudge } = offerProgress(store, product, qty);
-  const kept = productOffers(store, product).filter((o) => !o.nudge).map((o) => o.perPiece ? o.label + " على كل قطعة"
-    : o.terms && !o.terms.startsWith(o.label) ? o.label + " · " + o.terms : o.terms || o.label);
-  return [nudge?.text, nudge?.reached && "يُثبَّت عند تأكيد الطلب", ...kept].filter(Boolean).join(" · ");
 }
 
 function Options({ props, line, product, apply, close }: {
