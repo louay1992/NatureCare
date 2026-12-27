@@ -32,6 +32,7 @@ const peer=(kind,i)=>({id:kind+'-'+i,reference:'NC-'+kind.toUpperCase()+'-'+(81+
 const PEER=kind=>({peer_transfer_settings:{stock_enabled:true,cash_enabled:true,max_amount:null,daily_limit:null,reminder_hours:null,escalation_hours:null},peer_transfer_page:{rows:many(12,i=>peer(kind,i)),total:12,stats:{pending:3,disputed:1,overdue:2},attention:1,incoming_count:0},
  peer_transfer_attention:{pending:3,disputed:1,overdue:2},peer_stock_request_page:{rows:many(9,i=>({id:'req-'+i,request_no:90+i,reference:'NC-REQ-'+(90+i),requester_name:LONG,provider_name:'كابتن كفرسوسة',status:'requested',revision:1,created_at:'2026-12-01T06:00:00Z',units:4,items:[],events:[],actions:[]})),total:9,incoming_count:0}});
 const STOCK={admin_inventory_warehouses:many(6,i=>({id:'w'+i,name:i?'مستودع '+LONG:'المستودع الرئيسي',main:!i,province:'دمشق',captains:i?'سامي':'',products:21,low:i%2?4:0})),
+ admin_stock_attention:{requests:[],holds:[],counts:{open_requests:0,urgent_requests:0,held_orders:0},settings:{lead_days:3,transit_hours:24},quick_count:{enabled:true,revision:1}},
  admin_inventory_page:{total:120,offset:0,rows:many(50,i=>({product_id:'p'+i,name:i?LONG+' كريم '+i:'زيت الأرغان',code:'NC-000'+i,category:'العناية بالبشرة',qty:40-i,reserved:3,available:Math.max(0,37-i),stock_state:i%3===0?'ok':i%3===1?'low':'out',last_movement:'2026-11-29T08:00:00Z'}))},
  admin_inventory_movements:{total:30,offset:0,rows:many(30,i=>({id:'m'+i,name:i?LONG:'زيت الأرغان',product_id:'p'+i,kind:['invoice','sale','transfer_in'][i%3],qty:i%3===1?-2:5,qty_before:516,qty_after:521,inventory_invoice_id:i%3?null:'cap1',reference:'CAP-101',order_no:i%3===1?1204:null,created_at:'2026-11-29T08:00:00Z',note:i?LONG:null}))},
  inventory_invoice_page:{total:14,offset:0,rows:many(14,i=>({id:'inv'+i,invoice_no:101+i,warehouse_id:'w1',warehouse_name:i?LONG:'مستودع المزة',reference:'CAP-10'+i,source:'المورد',received_on:'2026-11-28',submitter_name:'كابتن المزة',submitted_by_admin:false,status:['pending','approved','rejected'][i%3],lines:4,created_at:'2026-11-29T08:00:00Z',items:[]}))},
@@ -170,7 +171,12 @@ pickups:{answers:{earnings_admin_pickups:{requests:many(12,pickup),captains:[{id
   const tools=page.locator('[data-popover="peer-tools"]');await tools.locator('summary').click();assert.equal(await tools.locator('.pl-menu button:visible').count(),3);}},
  'peer-stock':{answers:PEER('stock'),record:'[data-peer-row]',count:12,filters:'peer-filters',fields:6},
  'peer-requests':{route:'peer-stock',answers:PEER('stock'),async open(page,settle){await page.getByRole('tab',{name:'طلبات التعاون'}).click();await settle();},record:'[data-peer-request]',count:9,filters:'peer-filters',fields:5},
-warehouses:{route:'stock',answers:STOCK,record:'[data-warehouse-row]',count:6},
+warehouses:{route:'stock',answers:STOCK,open:reread,record:'[data-warehouse-row]',count:6,async more(page){
+  // What is about every warehouse waits in two lines above them, and opens in place.
+  const count=page.locator('details[data-fold="quick-count"]'),supply=page.locator('details[data-fold="supply"]');
+  assert.deepEqual([await count.getAttribute('open'),await supply.getAttribute('open')],[null,null]);assert.match(await supply.locator('summary').innerText(),/لا طلبات مفتوحة/);
+  await count.locator('summary').click();assert.ok(await count.getByRole('button',{name:'إيقاف وإخفاء'}).isVisible());
+  await supply.locator('summary').click();await supply.getByRole('button',{name:'تقدير التوفر'}).click();assert.ok(await supply.getByRole('button',{name:'تعديل التقدير'}).isVisible(),'it stays open while its tabs are read');}},
  'warehouse-stock':{route:'stock',answers:STOCK,open:inWarehouse(),record:'[data-stock-row]',count:50,filters:'stock-filters',fields:3,async more(page){
   const text=await page.locator('[data-stock-row]').first().innerText();
   for(const fact of ['زيت الأرغان','37','متوفر','NC-0000','الموجود 40','المحجوز 3'])assert.ok(text.includes(fact),'a product says '+fact+': '+text);
@@ -189,16 +195,16 @@ telecom:{answers:TELECOM,record:'.tc-results .record-card',count:50,async more(p
   const button=page.locator('[data-tc="filters"]');assert.equal((await button.innerText()).trim(),'فلاتر');await button.click();
   const form=page.locator('.tc-portal dialog[open] .tc-filters');await form.waitFor();
   assert.equal(await form.locator('input:visible,select:visible').count(),5);
+  // A wrong range is answered in the window that hides the page, and the keyboard stands on the date.
+  await form.locator('[name="from"]').fill('2026-12-20');await form.locator('[name="to"]').fill('2026-12-01');await form.locator('.tc-primary').click();
+  const wrong=form.getByRole('alert');assert.ok(await wrong.count()&&await wrong.isVisible(),'the message is not behind the filters');assert.equal(await wrong.innerText(),'تاريخ البداية بعد النهاية.');
+  assert.equal(await page.evaluate(()=>document.activeElement.name),'from');for(const name of ['from','to'])await form.locator(`[name="${name}"]`).fill('');
   await form.locator('[name="status"]').selectOption('accept');await form.locator('.tc-primary').click();await settle();
   assert.equal((await button.innerText()).trim(),'فلاتر (1)');
   await page.locator('.tc-results .record-card').first().click();await page.locator('.tc-portal dialog[open]').getByText('تفاصيل التحويل').waitFor();}},
  'telecom-entries':{route:'telecom',answers:TELECOM,async open(page,settle){await page.locator('[data-tc="tab"][data-i="entries"]').click();await settle();},record:'.tc-results .record-card',count:50},
  exchanges:{route:'orders',answers:EXCHANGES,async open(page,settle){await page.locator('[data-action="exchanges"]').first().evaluate(b=>b.click());await page.locator('#exchange-desk .ex-case').first().waitFor();await settle();},
   record:'#exchange-desk .ex-case',count:40,filters:'exchange-filters',fields:3,bar:false,async more(page){
-  // A wrong range is answered in the window that hides the page, and the keyboard stands on the date.
-  await form.locator('[name="from"]').fill('2026-12-20');await form.locator('[name="to"]').fill('2026-12-01');await form.locator('.tc-primary').click();
-  const wrong=form.getByRole('alert');assert.ok(await wrong.count()&&await wrong.isVisible(),'the message is not behind the filters');assert.equal(await wrong.innerText(),'تاريخ البداية بعد النهاية.');
-  assert.equal(await page.evaluate(()=>document.activeElement.name),'from');for(const name of ['from','to'])await form.locator(`[name="${name}"]`).fill('');
   const text=await page.locator('#exchange-desk .ex-case').first().innerText();
   for(const fact of ['EX-77','#41','ريم أحمد','كريم الترطيب × 2','شحن','وصول منتج خاطئ','المهلة','المتابعة'])assert.ok(text.includes(fact),'a case says '+fact+': '+text);}},
 followups:{answers:OPS,record:'[data-ops-followup]',count:20},

@@ -1,9 +1,9 @@
 import { escapeHTML as E, number as N, date, shortDate, counted, change } from './console-model.js';
 import { badge, button, empty, icon, panelHead, listHead, noRows, clearButton } from './console-views.js';
 import { transferWorkspace } from './console-transfers.js';
-import { supplyPanel } from './console-supply.js';
+import { hasSupply, supplyPanel } from './console-supply.js';
 import { pager, PAGE_SIZES } from './console-pager.js';
-import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead,foldHead} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead,foldPanel} from './console-phone-lists.js';
 
 export const STOCK_PAGE_SIZE = 50;
 export const blankStock = () => ({
@@ -65,9 +65,10 @@ export function quickCountPanel(s) {
     : ask ? button('تأكيد الإيقاف','inventory-quick-save',q.revision,'primary','pause') + button('رجوع','inventory-quick-cancel','','text')
     : q.enabled ? button('إيقاف وإخفاء','inventory-quick-ask',q.revision,'secondary','pause')
       : button('تفعيل وإظهار','inventory-quick-save',q.revision,'primary','eye');
+  const error = st.quickError ? `<p class="form-error padded" role="alert">${E(st.quickError)}</p>` : '';
   return `<section class="panel" aria-label="العدّ السريع" aria-busy="${!!st.savingQuick}">
-    ${(ask?panelHead:foldHead)('العدّ السريع للكباتن',caption,`<div class="button-row wrap">${state}${controls}</div>`)}
-    ${st.quickError ? `<p class="form-error padded" role="alert">${E(st.quickError)}</p>` : ''}</section>`;
+    ${onPhone() ? foldPanel('quick-count','العدّ السريع للكباتن',state,`<p class="pl-fold-text">${E(caption)}</p>${controls?`<div class="button-row wrap">${controls}</div>`:''}${error}`,!!(ask||error))
+      : panelHead('العدّ السريع للكباتن',caption,`<div class="button-row wrap">${state}${controls}</div>`)+error}</section>`;
 }
 
 function warehouseDirectory(s) {
@@ -106,7 +107,8 @@ export function movementTable(data,offset,action='inventory-move-page',model={})
 
 export function warehouseWorkspace(s) {
   const st = s.stock;
-  if (!st.warehouse) return quickCountPanel(s)+supplyPanel(s)+warehouseDirectory(s);
+  // A failed reading says so alone: an empty panel beside it would claim that nothing was asked for.
+  if (!st.warehouse) return quickCountPanel(s)+(st.error&&!hasSupply(s)?'':supplyPanel(s))+warehouseDirectory(s);
   const w = st.warehouses?.find(row=>row.id===st.warehouse) || s.data.warehouses.find(row=>row.id===st.warehouse);
   if (!w) return st.error?inventoryError(st.error,'inventory-retry'):'<p role="status">جارٍ تحميل المستودع…</p>';
   const header = `<section class="panel warehouse-profile"><div>

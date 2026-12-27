@@ -129,6 +129,14 @@
  .pl-tools+.pl-tools{padding-top:0}
  .pl-tools>.icon-button~.icon-button{margin-inline-start:0}
  .pl-note{padding-inline:14px}
+ .pl-fold>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 14px;cursor:pointer}
+ .pl-fold>summary::-webkit-details-marker{display:none}
+ html[data-nc-style] #main .pl-fold>summary h2{flex:1;min-width:0;margin:0;font-size:16px;line-height:1.5}
+ .pl-fold>summary>:is(.badge,small){flex:none;color:var(--nc-muted)}
+ .pl-fold>summary>.icon{flex:none;width:16px;height:16px;transition:transform .18s var(--ease-out)}
+ .pl-fold[open]>summary>.icon{transform:rotate(180deg)}
+ .pl-fold>.pl-fold-text{margin:0 14px 10px;color:var(--nc-muted);font-size:14px;line-height:1.7}
+ .pl-fold>.button-row{padding:0 14px 14px}
  .pl-card-go{margin-inline-start:auto;color:var(--nc-accent);font-weight:600}
  .pl-card .record-card-flags{width:auto}
  /* The figures of captain requests and incentives, as the strip of every list. */
@@ -391,4 +399,11 @@
  html[data-nc-style] #main .cat-bulk-actions .filter-control select{width:100%;min-height:48px;font-size:16px}
 }
 @media(max-width:760px) and (prefers-reduced-motion:no-preference){.inv-list .pl-card.is-changed{animation:inv-wash 1.6s ease-out both}}
-@media(max-width:760px) and (prefers-reduced-motion:reduce){.page-about>summary>.icon,.pl-card-more .icon,details.finance-book>summary>.icon,.cat-line-open,.cat-line-more .icon,.tc-funds>summary>.icon{transition:none}}
+@media(max-width:760px) and (prefers-reduced-motion:reduce){:is(.page-about,.pl-fold)>summary>.icon,.pl-card-more .icon,details.finance-book>summary>.icon,.cat-line-open,.cat-line-more .icon,.tc-funds>summary>.icon{transition:none}}
+@media(max-width:359px){
+ html[data-nc-style] #main .ca-actions>.button>.icon{display:none}
+ html[data-nc-style] #main .pl-tools:has(>.ops-tabs){gap:6px;padding-inline:10px}
+ html[data-nc-style] #main .pl-tools>.ops-tabs{gap:4px}
+ html[data-nc-style] #main .pl-tools>.ops-tabs>.button{padding-inline:8px}
+ html[data-nc-style] #main .pl-tools>.ops-tabs~.pl-sheet>summary{padding-inline:6px}
+}
