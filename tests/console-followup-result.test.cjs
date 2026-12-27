@@ -5,6 +5,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {consolePeople,at,same,id}=require('./support/console-people.cjs');
+const {shop}=require('./customer-fixture.cjs');
 
 test('the result of a call on a follow-up',async t=>{
  const {db,raw,call,order,postpone}=await consolePeople();
@@ -168,4 +169,29 @@ test('the result of a call on a follow-up',async t=>{
    assert.deepEqual(grants,[{proname:'admin_followup_result',anon:false,signed:true},{proname:'followup_admin_row',anon:false,signed:false},{proname:'followup_window_text',anon:false,signed:false}]);
   });
  }finally{await db.close();}
+});
+
+test('what the customer and the marketer see of the administration’s call on an order of the store',async t=>{
+ const {c,codes,customer,call}=await shop(t);
+ const buyer=await customer('0944300103','أحمد');await call(buyer,'select customer_link($1,false)',[codes.sara]);
+ let key=9980;
+ const order=async()=>{
+  const q=await call(buyer,'select customer_quote_order($1,$2,$3,$4::jsonb,$5::jsonb)',[codes.sara,c.province,c.area,JSON.stringify([{product_id:id(1),qty:1}]),'{}']);
+  return (await call(buyer,'select customer_submit_order($1,$2,$3::jsonb)',[id(++key),q.quote.id,JSON.stringify({recipient:{name:'أحمد',phone:'0944300103'},address:'المزة'})])).order.id;
+ };
+ const attempt=(o,kind)=>c.call('cap1','select captain_record_attempt($1,$2,null,$3)',[o,'no_answer',kind]);
+ const result=(f,kind,from=null,to=null)=>c.call('admin','select admin_followup_result($1,$2,null,$3,$4,null,$5,$6)',[f.id,kind,from,to,f.version,randomUUID()]);
+ const seen=async o=>(await call(buyer,'select customer_order_view($1)',[o])).order;
+ const steps=async o=>(await seen(o)).timeline.map(x=>x.stage);
+ const marketer=async o=>(await c.call('Sara','select commerce_my_order_events($1)',[o])).map(e=>[e.kind,e.status]);
+
+ await t.test('a call is not a new failed attempt',async()=>{
+  const o=await order();await attempt(o,'address_closed');
+  const reminder=await c.call('cap1','select captain_set_call_reminder($1,$2,$3)',[o,at(1),randomUUID()]),before=[await steps(o),await marketer(o)];
+  assert.equal(before[0].at(-1),'address_closed');
+  const missed=await result(reminder,'no_answer'),agreed=await result(missed,'rescheduled',at(24),at(27));
+  await result(agreed,'confirmed');
+  assert.deepEqual(await steps(o),before[0],'the customer’s steps');
+  assert.deepEqual(await marketer(o),before[1],'the marketer’s steps: her application names a step by the order’s status alone');
+ });
 });

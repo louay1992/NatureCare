@@ -19,13 +19,15 @@
 --    not a result here (the console has its own action for it).
 --    It writes one line in the order's history, with the status the order has, one event in the follow-up's own story,
 --    and tells the captain once in his app: the order number, the appointment and the note, never a name or a phone.
---    The marketer and the customer hear a new or a confirmed appointment from the triggers they already have.
+--    The marketer and the customer hear a new or a confirmed appointment from the triggers they already have. The line in
+--    the history is no step of the order: neither of them is shown it as one more failed attempt.
 --
 -- Locks: the order, then its follow-ups, as captain_postpone_order takes them. The order's lock lets a row that names the
 -- order be written: captain_followup_outcome and followups_tick hold the follow-up and then write a notice, and waiting
 -- for each other both ways was a deadlock (tests/followup-result-concurrency.cjs).
 --
--- To go back: run admin_followups again as 20261201000000 leaves it, then
+-- To go back: run admin_followups again as 20261201000000 leaves it, and the last block below with «old» and «new»
+-- exchanged, then
 --   delete from naturecare_private.console_rpc_access where rpc = 'admin_followup_result';
 --   drop function public.admin_followup_result(uuid, text, text, timestamptz, timestamptz, timestamptz, integer, uuid);
 --   drop function naturecare_private.followup_admin_row(naturecare_private.order_followups, boolean);
@@ -203,13 +205,26 @@ begin
     line := 'لم يرد الزبون'; title := 'لم يرد زبون الطلب #'; body := 'اتصلت الإدارة بالزبون ولم يرد.';
   end if;
 
-  insert into public.order_events(order_id, status, note)
-    values (o.id, o.status, 'اتصال من الإدارة: ' || line || coalesce(' · ' || n, ''));
+  -- With what the last attempt found: the customer reads her order's steps from it, and this is not another attempt.
+  insert into public.order_events(order_id, status, attempt_result, note)
+    values (o.id, o.status, o.attempt_result, 'اتصال من الإدارة: ' || line || coalesce(' · ' || n, ''));
   perform public.notify('captain', o.captain_id, 'order', 'info', title || o.order_no, body || coalesce(' ' || left(n, 160), ''), o.id);
   return naturecare_private.followup_admin_row(f, phone);
 end $$;
 revoke all on function public.admin_followup_result(uuid, text, text, timestamptz, timestamptz, timestamptz, integer, uuid) from public, anon;
 grant execute on function public.admin_followup_result(uuid, text, text, timestamptz, timestamptz, timestamptz, integer, uuid) to authenticated;
 insert into naturecare_private.console_rpc_access(rpc, section, write_required) values ('admin_followup_result', 'followups', true);
+
+-- The marketer's steps leave the administration's calls out: her application names a step by the order's status, so each
+-- call on an order nobody answered would read «لم يردّ الزبون» once more, a call the customer agreed on included.
+do $migration$
+declare src text := pg_get_functiondef('public.commerce_my_order_events(uuid)'::regprocedure);
+  old text := $q$from public.order_events x where x.order_id = p_order) e)$q$;
+  new text := $q$from public.order_events x where x.order_id = p_order) e where coalesce(e.note, '') not like 'اتصال من الإدارة:%')$q$;
+begin
+  if length(src) - length(replace(src, old, '')) <> length(old) then
+    raise exception 'unexpected definition of commerce_my_order_events'; end if;
+  execute replace(src, old, new);
+end $migration$;
 
 notify pgrst, 'reload schema';
