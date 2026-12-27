@@ -153,7 +153,7 @@ export function incentiveSettingsPage(s){
  const tabs=`<div class="segmented ops-tabs incs-filters" role="tablist" aria-label="فلاتر الكباتن">${FILTERS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===st.filter}" class="button secondary ${k===st.filter?'selected':''}" data-action="incs-filter" data-value="${k}"><span>${E(l)}</span>${k?`<b class="ops-count">${N(counts[k])}</b>`:''}</button>`).join('')}</div>`;
  return `${notice}${planPanel(st,plan)}
   <section class="panel ops-panel incs-captains" aria-labelledby="incs-captains-title">${compact()?`<h2 class="sr-only" id="incs-captains-title">الكباتن والتفعيل</h2>${phoneTools(tabs)}${phoneTools(phoneSearch('data-incs-search',st.q,'البحث باسم الكابتن أو رقمه'))}`
-   :`<div class="panel-head"><div><h2 id="incs-captains-title">الكباتن والتفعيل</h2><p>يلزم تفعيل الحوافز لكابتن أو أكثر: تبدأ دورته الآن وتمتد شهرًا بالخطة السارية لحظتها، ثم تنتظر المراجعة والصرف في «حوافز التوصيل».</p></div></div>
+   :`<div class="panel-head"><div><h2 id="incs-captains-title">الكباتن والتفعيل</h2><p>تفعيل الحوافز لكابتن أو أكثر: تبدأ دورته الآن وتمتد شهرًا بالخطة السارية لحظتها، ثم تنتظر المراجعة والصرف في «حوافز التوصيل».</p></div></div>
    <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-incs-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label></div>${tabs}</div>`}
    ${captainList(st,plan)}${selectionBar(st,plan)}</section>${history(plan)}`;
 }

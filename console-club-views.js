@@ -260,9 +260,9 @@ export function store(st) {
   const toolbar = `<div class="club-toolbar">${resultsHead("عروض المتجر", rows.length, act("عرض جديد", "new-offer", "", "primary", "plus"))}
     <div class="club-toolbar-row">${search("store", f.query, "البحث باسم العرض أو وصفه", "بحث في العروض")}${chips("store", [["all", "الكل", counts.all], ["live", "معروضة", counts.live], ["draft", "مسودات", counts.draft], ["low", "تقارب النفاد", counts.low], ["archived", "مؤرشفة", counts.archived]], f.filter, "فلاتر العروض")}</div></div>`;
   let results;
-  if (!all.length) results = emptyState("المتجر فارغ", "يلزم إنشاء أول عرض تستبدل به المسوّقات نقاطهن: منتج، أو رصيد مالي، أو هدية.", act("إنشاء أول عرض", "new-offer", "", "primary", "plus"), "star-four");
+  if (!all.length) results = emptyState("المتجر فارغ", "يبدأ المتجر بأول عرض تستبدل به المسوّقات نقاطهن: منتج، أو رصيد مالي، أو هدية.", act("إنشاء أول عرض", "new-offer", "", "primary", "plus"), "star-four");
   else if (!rows.length) results = noRows({ filtered: true, clear: act("مسح البحث والفلاتر", "clear-filters", "store", "secondary", "x"), draw: emptyState });
-  else results = `${reorder ? '<p class="club-hint club-drag-hint">يلزم سحب البطاقة لترتيب ظهورها في متجر المسوّقة، أو استعمال «نقل للأمام/للخلف» من قائمة البطاقة.</p>' : ""}<div class="club-offer-grid${st.store.animate ? " is-entering" : ""}" data-club-results="store">${rows.map((r, i) => offerCard(r, i, rows.length, reorder, st.settled)).join("")}</div>`;
+  else results = `${reorder ? '<p class="club-hint club-drag-hint">يمكن سحب البطاقة لترتيب ظهورها في متجر المسوّقة، أو استعمال «نقل للأمام/للخلف» من قائمة البطاقة.</p>' : ""}<div class="club-offer-grid${st.store.animate ? " is-entering" : ""}" data-club-results="store">${rows.map((r, i) => offerCard(r, i, rows.length, reorder, st.settled)).join("")}</div>`;
   return `${validity}${toolbar}${results}`;
 }
 
@@ -404,7 +404,7 @@ export function issueForm(st, teams) {
     <fieldset class="club-fieldset"><legend>1. لمن؟</legend>
       <div class="club-segmented" role="radiogroup" aria-label="المستلمات">${[["one", "مسوّقة واحدة"], ["many", "عدة مسوّقات"], ["team", "فريق كامل"]].map(([v, t]) => `<label><input type="radio" name="mode" value="${v}"${mode === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
       ${mode === "team" ? `${select("team", "الفريق", [["", "اختيار الفريق"], ...teams], d.team, 'data-club-select="issue-team"')}<p class="club-hint" data-team-count>${d.teamState === "loading" ? "جارٍ عدّ مسوّقات الفريق…" : d.teamState === "error" ? "تعذّر جلب مسوّقات الفريق. يمكن إعادة اختيار الفريق." : d.team ? `مسوّقات الفريق المفعّلات: ${N(d.teamCount)}` : ""}</p>`
-        : `${search("issue", d.query, "اسم المسوّقة أو رقم موبايلها", "بحث عن مسوّقة")}<div class="club-picks" data-issue-results>${d.searchState === "loading" ? '<p class="club-hint">جارٍ البحث…</p>' : d.searchState === "error" ? `<p class="club-hint">تعذّر البحث. ${act("إعادة المحاولة", "issue-search", "", "text")}</p>` : memberList || `<p class="club-hint">${d.query ? "لا مسوّقات بهذا الاسم أو الرقم. يمكن تجربة رقم الموبايل." : "يلزم البدء بكتابة الاسم أو الرقم."}</p>`}</div>
+        : `${search("issue", d.query, "اسم المسوّقة أو رقم موبايلها", "بحث عن مسوّقة")}<div class="club-picks" data-issue-results>${d.searchState === "loading" ? '<p class="club-hint">جارٍ البحث…</p>' : d.searchState === "error" ? `<p class="club-hint">تعذّر البحث. ${act("إعادة المحاولة", "issue-search", "", "text")}</p>` : memberList || `<p class="club-hint">${d.query ? "لا مسوّقات بهذا الاسم أو الرقم. يمكن تجربة رقم الموبايل." : "تظهر النتائج مع كتابة الاسم أو الرقم."}</p>`}</div>
         ${picked.size ? `<p class="club-picked">${icon("check-circle")}<span>${mode === "one" ? "المختارة" : `المختارات (${N(picked.size)})`}: ${E([...picked.keys()].slice(0, 3).map((id) => d.names[id]).join("، "))}${picked.size > 3 ? "…" : ""}</span></p>` : ""}`}
     </fieldset>
     <fieldset class="club-fieldset"><legend>2. القيمة</legend>
@@ -569,8 +569,8 @@ export function rateRows(d) {
   }).join("");
 }
 function rateTable(d) {
-  return `<div class="wheel-rates"><p>الدورة الأولى عادية دائمًا. يلزم تعديل النسب المئوية من الدورة الثانية. إذا بلغ المجموع 100% تصبح إحدى الجائزتين مضمونة.</p>
-    <table><thead><tr><th>الدورة</th><th>الكبرى %</th><th>اختيار هديتكِ %</th><th>العادية تلقائيًا</th></tr></thead>
+  return `<div class="wheel-rates"><p>الدورة الأولى عادية دائمًا. يمكن تعديل النسب المئوية من الدورة الثانية. إذا بلغ المجموع 100% تصبح إحدى الجائزتين مضمونة.</p>
+    <table><thead><tr><th>الدورة</th><th>الكبرى %</th><th>اختاري هديتكِ %</th><th>العادية تلقائيًا</th></tr></thead>
     <tbody data-rate-rows>${rateRows(d)}</tbody></table>
     <div role="status" data-rate-error></div>
     <p>يُحجز من كل فئة لها احتمال موجب عند كسب الدورة وفتح القرص، ويُحرّر غير الفائز عند السحب. عند وجود ضمان يُحجز المسار حتى آخر ضمان من أول استحقاق.</p>
@@ -872,7 +872,7 @@ export function goals(st) {
   const winners = (g) => winnerCounts[g.id] == null ? "" : `<small>الفائزات ${E(N(winnerCounts[g.id]))}${g.max_winners ? ` من ${E(N(g.max_winners))}` : ""}</small>`;
   const gv = st.goalVouchers ?? { rows: [], metrics: {}, state: "idle" }, vm = gv.metrics ?? {}, issued = Number(vm.issued ?? gv.rows.length ?? 0);
   const rows = (list, row, none) => (list.length ? list.map(row).join("") : none ? `<p class="club-quiet">${E(none)}</p>` : "");
-  const none = !st.goals.length && !issued ? "لا أهداف بعد. يلزم إنشاء هدف بقسيمة أو جائزة وتظهر تكلفته قبل نشره." : !st.goals.length ? "لا أهداف حالية؛ القسائم أدناه من أهداف سابقة." : "";
+  const none = !st.goals.length && !issued ? "لا أهداف بعد. يمكن إنشاء هدف بقسيمة أو جائزة، وتظهر تكلفته قبل نشره." : !st.goals.length ? "لا أهداف حالية؛ القسائم أدناه من أهداف سابقة." : "";
   const tiles = [["issued", "صدرت"], ["active", "فعّالة"], ["used", "استُخدمت"], ["expired", "انتهت"]];
   return `<section class="panel club-panel goal-rows"><div class="club-panel-head"><div><h2>أهداف المبيعات</h2><p>تتنافس المسوّقات والمشرفات على الجوائز نفسها. تُحسب للمشرفة مبيعاتها الشخصية فقط ضمن فريقها الأساسي.</p></div><button type="button" class="button primary" data-new-programme="goal">${icon("target")}<span>هدف جديد</span></button></div>
     ${rows(st.goals, (g) => `<div class="list-row"><div class="grow"><strong>${E(g.title)}</strong><small>${E(N(g.target))} · ${E(METRICS[g.metric ?? "units"]?.[0] ?? "")} · حتى ${E(longDateTime(g.ends_at))}</small>${winners(g)}${g.voucher_kind ? `<small class="goal-voucher-note">${E(voucherLabel(g))}</small>` : ""}</div>${badge(g.active ? "منشور" : "مسودة", g.active ? "green" : "gray")}<button class="button secondary" type="button" data-goal-edit="${E(g.id)}">تعديل</button></div>`, none)}</section>

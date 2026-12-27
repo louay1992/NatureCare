@@ -862,7 +862,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         const needed=rates.filter(r=>Number(r[role])>0).length;
         const assigned=funding.items.filter(p=>p.role===role).length;
         const qty=Number(draft[role+"_qty"]);
-        if(!needed && (assigned||qty))return fieldError(form,role+"_qty","هذه الفئة غير مستخدمة. يلزم تخصيص نسبة لها أو يلزم إزالة جوائزها وكميتها.");
+        if(!needed && (assigned||qty))return fieldError(form,role+"_qty","هذه الفئة غير مستخدمة. يلزم تخصيص نسبة لها أو إزالة جوائزها وكميتها.");
         if(needed && (role==="grand"?assigned!==1:assigned<2))return fieldError(form,"prize_role-0",role==="grand"?"يلزم تعيين جائزة كبرى واحدة.":"يلزم تعيين بديلين على الأقل لاختيار الهدية.");
         if(needed && (!Number.isInteger(qty)||qty<needed||qty>1000000))return fieldError(form,role+"_qty","لتغطية مسار كامل يلزم إدخال كمية من "+needed+" حتى مليون.");
       }

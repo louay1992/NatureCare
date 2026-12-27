@@ -68,9 +68,9 @@ function peoplePanel(model) {
    <label>الدور<select name="role">${option('', 'كل الأدوار', selectedRole)}${Object.entries(ROLES).map(([id,label]) => option(id,label,selectedRole)).join('')}</select></label>
    <button class="button secondary" type="submit" data-action="fs-submit">${icon('magnifying-glass')} بحث</button>
   </form>
-  <p id="finance-search-hint" class="finance-search-hint">يلزم كتابة الاسم أو رقم الموبايل أو الفريق ثم الضغط على بحث. لا تظهر الحسابات قبل البحث.</p>
+  <p id="finance-search-hint" class="finance-search-hint">تظهر الحسابات بعد البحث بالاسم أو رقم الموبايل أو الفريق.</p>
   <div data-finance-people aria-busy="${peopleBusy}" aria-live="polite">
-   ${!search || (!people && !peopleBusy && !peopleError) ? '<p class="padded" role="status">يمكن البحث لاختيار المستخدم المطلوب.</p>' : peopleBusy ? '<p class="padded" role="status">جارٍ جلب الحسابات…</p>' :
+   ${!search || (!people && !peopleBusy && !peopleError) ? '' : peopleBusy ? '<p class="padded" role="status">جارٍ جلب الحسابات…</p>' :
     peopleError ? `<p class="padded" role="alert">${E(peopleError)} ${button('إعادة المحاولة','fs-people-retry')}</p>` :
     people?.rows.length ? `<div class="finance-people-list">${people.rows.map(p => `<button class="finance-person" type="button"
      data-action="fs-select" data-value="${E(personKey(p))}" aria-pressed="${selected === personKey(p)}">
@@ -196,7 +196,7 @@ function movementTable(rows, offset) {
 
 function statementPanel(model) {
  const {selected, statement, statementBusy, statementError, filters, cursors} = model;
- if (!selected) return `<section class="panel">${empty('اختيار مستخدم','يظهر كشف الحساب بمجرد اختيار المستخدم.','','','wallet')}</section>`;
+ if (!selected) return `<section class="panel">${empty('كشف الحساب','يظهر هنا بعد اختيار المستخدم.','','','wallet')}</section>`;
  const phone = onPhone();
  const refresh = button('تحديث الكشف','fs-refresh','',phone ? 'icon-button' : 'secondary','arrows-clockwise');
  const exports = `<div class="finance-export" aria-busy="${model.exportBusy}">

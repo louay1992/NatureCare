@@ -54,7 +54,7 @@ const ACTION_ICONS = {
   'add-account': 'plus', 'primary-account': 'check-circle', 'partner-calc': 'sliders-horizontal',
 };
 const CONFIRMATIONS = {
-  automate: 'اعتمدت الحملة للتجهيز. يلزم متابعة حالة العرض هنا.', automation_stop: 'سُجّل طلب الإيقاف. ننتظر تأكيد Meta.',
+  automate: 'اعتمدت الحملة للتجهيز. تظهر حالة العرض هنا.', automation_stop: 'سُجّل طلب الإيقاف. ننتظر تأكيد Meta.',
   page_awaiting_meta: 'تم تسجيل طلب التفويض.', page_verify: 'أصبحت الصفحة جاهزة للإعلان.',
   page_reject: 'ثُبّت رفض التفويض.', page_revoke: 'عُطّلت الصفحة في NatureCare.',
   request_changes: 'أُرسل طلب التعديل.', reject: 'ثُبّت رفض الحملة.', quote: 'أُرسل عرض السعر لصاحبة الحملة.',

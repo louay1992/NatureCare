@@ -52,7 +52,7 @@ function stagePreview(card) {
     <div class="stage-frame"${card.image_url ? ` style="--stage-image:url('${E(card.image_url)}')"` : ""}>
       <div class="stage-shade"></div>
       <div class="stage-copy"><small>من NatureCare</small><b data-stage-title>${E(card.name || "عنوان البطاقة")}</b>
-        <p data-stage-description>${E(card.description || "")}</p><i>يلزم الفتحالإعلان</i></div>
+        <p data-stage-description>${E(card.description || "")}</p><i>افتحي الإعلان</i></div>
       <div class="stage-footer" aria-hidden="true"><em></em><em class="on"></em><em></em><em></em></div>
     </div>
     <figcaption><small>المقاس المثالي 1200×630 (نحو 1.9:1). يُعرض النص فوق يمين الصورة، فيلزم أن يكون موضوعها في الجهة اليسرى العليا ودون نص داخل الصورة.</small>

@@ -10,7 +10,7 @@ export const blankDiagnostics=()=>({
 const select=(key,label,values,current)=>`<label>${label}<select data-diagnostic-filter="${key}"><option value="">الكل</option>${Object.entries(values).map(([v,t])=>`<option value="${E(v)}" ${current===v?'selected':''}>${E(t)}</option>`).join('')}</select></label>`;
 const tone=i=>i.severity==='fatal'?'red':'amber';
 function details(d,write){
- if(!d?.issue)return '<div class="diagnostic-placeholder"><span class="round-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M3 12h4l3-7 4 14 3-7h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><h2>يلزم فتح مشكلة لعرض تفاصيلها</h2><p>التتبّع التقني وسياق العملية والجهاز وسجل المعالجة في مكان واحد.</p></div>';
+ if(!d?.issue)return '<div class="diagnostic-placeholder"><span class="round-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M3 12h4l3-7 4 14 3-7h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><h2>تفاصيل المشكلة المختارة</h2><p>التتبّع التقني وسياق العملية والجهاز وسجل المعالجة في مكان واحد.</p></div>';
  const i=d.issue,e=d.events||[];
  return `<header class="diagnostic-detail-head"><div><small>${E(apps[i.app]||i.app)} · ${E(i.latest_version)}</small><h2>${E(i.error_type)}</h2><p>${E(i.error_code)} · ${E(i.operation)}</p></div><span class="badge ${tone(i)}">${i.severity==='fatal'?'انهيار حرج':'خطأ تقني'}</span></header>
  <div class="diagnostic-facts"><span>الوقائع <b>${N(i.occurrences)}</b></span><span>الأجهزة المحتفظ بها <b>${N(d.devices)}</b></span><span>الحسابات الموثّقة <b>${N(d.accounts)}</b></span></div>

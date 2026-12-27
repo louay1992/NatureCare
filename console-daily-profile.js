@@ -195,7 +195,7 @@ export function bindUserProfile(sheet,d,{backend,canRead,openOrders,openOrder,op
     try {
      if (!await openOrder(attrs.profileOrder)) throw Error();
     } catch {
-     if (owns(root)) b.textContent='تعذّر الفتح، إعادة المحاولة';
+     if (owns(root)) b.textContent='إعادة المحاولة';
     } finally {b.disabled=false;}
    }
   }

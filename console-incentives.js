@@ -83,7 +83,7 @@ export function incentivesPage(s){
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!(st.q||st.status||st.province),clear:clearButton('inc-clear'),off:'تبدأ دورة الكابتن عند تفعيل حوافزه، وتمتد شهرًا من لحظة التفعيل.',on:button('إعدادات حوافز التوصيل','route','incentive-settings','primary','sliders-horizontal')}):'';
  return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">دورات الحوافز</h2>${phoneTools(phoneSearch('data-inc-search',st.q,'البحث باسم الكابتن أو رقمه'),filters(st,res))}`
-  :`${listHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن خارج الحساب.',button('تحديث','inc-refresh','','secondary','arrows-clockwise'))}
+  :`${listHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة).',button('تحديث','inc-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>`}
   ${status}${list}</section>`;
 }

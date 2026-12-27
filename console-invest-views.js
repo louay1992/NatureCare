@@ -243,7 +243,7 @@ function campaigns(st) {
     ${cell('الحصص المكتتبة', share(c.subscribed_shares, c.shares_total))}${cell('سعر الحصة', amount(c.share_price, c.currency), 'inv-end')}${cell('الدفعة', counted(c.batch_qty, 'قطعة'))}
     ${cell('يغلق الاكتتاب', date(c.closes_at))}${cell('', act(c.status === 'draft' ? 'تحرير' : 'فتح', 'inv-campaign', c.id, 'secondary'))}</tr>`;
   return panel('الفرص الجماعية', 'دفعة واحدة تُقسَّم حصصًا. لا تُفعَّل قبل اكتمال كل الحصص.', tools,
-    frame('campaigns', l, ['الفرصة', 'الحالة', 'الحصص المكتتبة', 'سعر الحصة', 'الدفعة', 'يغلق الاكتتاب', ''], row, ['لا فرص بعد', 'يلزم إنشاء مسودة، مراجعة أرقامها، ثم فتح الاكتتاب حين تجهز.', 'users-three'], card),
+    frame('campaigns', l, ['الفرصة', 'الحالة', 'الحصص المكتتبة', 'سعر الحصة', 'الدفعة', 'يغلق الاكتتاب', ''], row, ['لا فرص بعد', 'تبدأ الفرصة مسودة، وتُراجع أرقامها، ثم يُفتح الاكتتاب حين تجهز.', 'users-three'], card),
     button('فرصة جديدة', 'inv-campaign-new', '', 'primary', 'plus'));
 }
 function baskets(st) {

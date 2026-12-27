@@ -120,7 +120,7 @@ export function warehouseWorkspace(s) {
     </nav>`;
   if (st.tab==='invoices') return header+invoiceWorkspace(s,true);
   if (st.tab==='transfers') return header+transferWorkspace(s,true);
-  if (st.tab==='movements') return header+`<section class="panel">${quietHead('سجل الحركات','يلزم اختيار منتج من جدول المخزون للاطلاع على حركاته وحده.')}
+  if (st.tab==='movements') return header+`<section class="panel">${quietHead('سجل الحركات','يمكن اختيار منتج من جدول المخزون للاطلاع على حركاته وحده.')}
     ${st.error?inventoryError(st.error,'inventory-retry'):st.loading&&!st.movements?'<p class="padded" role="status">جارٍ تحميل الحركات…</p>':movementTable(st.movements,st.movementOffset,'inventory-move-page',st)}</section>`;
   const action = `<div class="inventory-actions">${button('تصدير النتائج Excel','export-inventory',w.id)}${button('استيراد جرد','select-inventory',w.id)}
     <input hidden id="inventory-file" type="file" accept=".xlsx"></div>`;

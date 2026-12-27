@@ -243,7 +243,7 @@ export function renderSettings(
             .map(([k, l]) => check("events", l, p.events?.includes(k), k))
             .join("")}</div>
           <div id="ex-reminder">${number("reminder")}</div>
-          <p class="ex-hint">مثال للرسالة · سجّلنا طلبك رقم 1258. المبلغ عند الاستلام 5٬400 ل.س شامل التوصيل. يلزم مراجعة المنتجات والكميات وتأكيد الإجمالي من الرابط.</p>
+          <p class="ex-hint">مثال للرسالة · سجّلنا طلبك رقم 1258. المبلغ عند الاستلام 5٬400 ل.س شامل التوصيل. راجع صور المنتجات والكميات وأكّد الإجمالي، أو أخبرنا بأي اختلاف عبر الرابط الخاص بطلبك.</p>
         </div>
         <div class="ex-grid"><label>التواصل في صفحة الزبون<select name="contact">${Object.entries(
           contacts,

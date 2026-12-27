@@ -32,7 +32,7 @@ const fixture=`
    if(name==='admin_captain_payment_request'){const r=requests.find(x=>x.id===args.p_id);
     return answer({...r,captain_balance:r.captain_id==='c1'?100000:20000,captain_delivery:0,captain_shipping:0,can_decide:true,others:[],recent:[]});}
    if(name==='admin_decide_captain_payment_request'){const r=requests.find(x=>x.id===args.p_id);
-    Object.assign(r,{status:args.p_approve?'approved':'rejected',reason:args.p_reason,decided_at:new Date().toISOString()});return answer(r);}
+    Object.assign(r,{status:args.p_approve?'approved':'rejected',reason:args.p_reason,decided_at:new Date().toISOString(),decided_by_name:'هدى'});return answer(r);}
    if(name==='admin_captain_payment_requests'&&window.withoutRequests)
     return Promise.resolve({data:null,error:{code:'PGRST202',message:'Could not find the function public.admin_captain_payment_requests in the schema cache'}});
    if(name==='admin_captain_payment_requests'){
@@ -98,6 +98,7 @@ const fixture=`
   await sheet.getByText('رُفض الطلب',{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.calls.filter(([n])=>n==='admin_decide_captain_payment_request').map(c=>c[1])),
    [{p_id:'r1',p_approve:true,p_reason:null},{p_id:'r2',p_approve:false,p_reason:'لم يصل المبلغ'}]);
+  assert.equal(await sheet.locator('dl > div',{hasText:'هدى'}).locator('dt').textContent(),'صاحب القرار');
   const settled=p=>p.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))));
   await settled(page);
   await page.screenshot({path:path.resolve('test-results/captain-requests/desktop-decided.png')});
@@ -105,7 +106,7 @@ const fixture=`
   // opens only once they are decided.
   await page.evaluate(()=>{location.hash='finance';});
   const row=main.locator('tr',{hasText:'سامي الخطيب'});
-  await row.getByText('دفعة واحدة قيد التأكيد · 15,000 ل.س').waitFor();
+  await row.getByText('طلب واحد قيد التأكيد · 15,000 ل.س').waitFor();
   await row.getByRole('button',{name:'استلام دفعة'}).click();
   await sheet.getByRole('heading',{name:'قبل استلام دفعة من سامي الخطيب'}).waitFor();
   await sheet.getByRole('button',{name:'مراجعة الأول'}).click();

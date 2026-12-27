@@ -210,7 +210,7 @@ export function setupRail(key, notify, icon, routes = ROUTES) {
       }
       if (!items.length) {
         const tip = document.createElement('p')
-        tip.textContent = recentMode ? 'ستظهر هنا آخر الأقسام التي زرتها.' : 'يلزم فتح قسم واختيار «تثبيت القسم».'
+        tip.textContent = recentMode ? 'ستظهر هنا آخر الأقسام التي زرتها.' : 'يمكن تثبيت أي قسم من صفحته بزر «تثبيت القسم».'
         slot.append(tip)
       }
     }
@@ -231,7 +231,7 @@ export function setupRail(key, notify, icon, routes = ROUTES) {
       <label>صفحة البداية<select data-wk-start>${Array.from(allowed).filter(startable)
         .map(id => option(id, title(id), draft.start)).join('')}</select></label>
       <label class="wk-single"><input type="checkbox" data-wk-single ${draft.single ? 'checked' : ''}>فتح مجموعة واحدة</label>
-      <small>يغيّر الملف ترتيب الاختصارات دون تعديل صلاحياتك. يلزم سحب المقبض أو استخدام السهمين لترتيب المثبّتة.</small>
+      <small>يغيّر الملف ترتيب الاختصارات دون تعديل صلاحياتك. يمكن سحب المقبض أو استخدام السهمين لترتيب المثبّتة.</small>
       <div data-wk-pins></div>
       <div class="wk-end"><button type="button" data-wk-save>حفظ</button><button type="button" data-wk-cancel>رجوع</button></div>`
     paintOrder()

@@ -121,7 +121,7 @@ function editColumns({spec,labels}, saved, commit, onClose) {
   dialog.setAttribute('aria-labelledby','wt-title');
   dialog.innerHTML = `<header><h2 id="wt-title">أعمدة ${E(spec.title)}</h2>
     <button type="button" class="button text" data-cancel aria-label="إلغاء وإغلاق">${glyph('x')}</button></header>
-    <p>يلزم اختيار ما يظهر وترتيب الحقول من اليمين إلى اليسار. تبقى هوية السجل والإجراءات في مكانها.</p>
+    <p>يمكن اختيار ما يظهر وترتيب الحقول من اليمين إلى اليسار. تبقى هوية السجل والإجراءات في مكانها.</p>
     <div class="wt-editor"></div>
     <footer><button type="button" class="button text" data-reset>الوضع الافتراضي</button>
     <button type="button" class="button primary" data-save>تطبيق</button></footer>`;

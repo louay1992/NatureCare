@@ -211,7 +211,7 @@ export function caseView(order,revisions,renderChanges){
 }
 // The lab is restricted to the verified owner. Every source still needs its console route.
 const sections = {
- shift:["تسليم النوبة","orders","أول خمس مراجع لكل مسؤول. يلزم مراجعة الإسناد والنوبة والمهلة بالسجل قبل التحويل."],
+ shift:["تسليم النوبة","orders","أول خمسة مراجع لكل مسؤول. يلزم مراجعة الإسناد والنوبة والمهلة بالسجل قبل التحويل."],
  supply:["النواقص والمناقلة","stock","النقص المسجّل محسوب بعد الحجز. الوارد معروض وحده، ولا نضيفه للمخزون المتاح."],
  custody:["الشحن والعهدة","custody-reconciliation","وجود تقرير لاحق لا يثبت تسوية الحركة. يلزم مطابقة رقم التقرير وإيصال التحصيل في المصدر."],
  returns:["القبض والمرتجعات","financial-statements","التزامن مع حجز القبض للمراجعة فقط. أي تصحيح يحتاج مستندًا وموافقة مستقلة."],

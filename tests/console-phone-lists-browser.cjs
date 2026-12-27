@@ -312,7 +312,6 @@ withConsole(async open=>{
   }catch(error){error.message=at+': '+error.message;wrong.push(error);}
   finally{await context?.close();}
  }
- for(const error of wrong)console.error(error.message);
  // A record that opens a form is still a record: who may only read loses the way to the form, not the record.
  const READING=[['categories','catalogue','category:g1'],['captain-requests','captain-requests',null]];
  for(const [name,section,edits] of only?READING.filter(([n])=>only.includes(n)):READING){
@@ -328,6 +327,7 @@ withConsole(async open=>{
   }catch(error){error.message='reading '+name+': '+error.message;wrong.push(error);}
   finally{await context.close();}
  }
+ for(const error of wrong)console.error(error.message);
  if(wrong.length)throw wrong[0];
  assert.ok(ran,'no section was tried');
  console.log('console phone lists browser: '+Object.keys(SECTIONS).length+' sections at 390 and 320');

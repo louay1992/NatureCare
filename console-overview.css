@@ -141,7 +141,9 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
  .home-workspace .today-kpi{padding:11px;gap:6px}
  .home-workspace .today-panel .panel-head{display:grid;grid-template-columns:1fr auto;gap:4px 8px}
  .home-workspace .today-panel .panel-head>div{display:contents}
- .home-workspace .today-panel .panel-head p{grid-column:1/-1;font-size:.78rem;margin:0}
+ /* The bar above already names the section. */
+ .home-workspace .today-panel .panel-head h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .home-workspace .today-panel .panel-head p{grid-column:1;grid-row:1;align-self:center;font-size:.84rem;margin:0}
  .home-workspace .today-status{grid-column:1/-1}
  .home-workspace .nc-home-jump{grid-column:2;grid-row:1}
  .home-workspace .nc-home-jump{font-size:.84rem;gap:6px;padding:8px 10px}
