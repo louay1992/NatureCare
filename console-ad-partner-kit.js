@@ -1,6 +1,7 @@
 // Shared pieces of the ads funding agency screens: badges, money in each currency's own decimals, one dialog that becomes
 // a bottom sheet on phones and keeps its fields above the keyboard, and the owner's strong-session check.
-import { escapeHTML as E } from './console-model.js';
+import { createLeaveGuard } from './console-feedback.js';
+import { escapeHTML as E,number,longDateTime } from './console-model.js';
 import { icon } from './console-views.js';
 
 const THREE = new Set(['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']);
@@ -12,8 +13,7 @@ export function amount(value, currency) {
   if (value == null || value === '') return '—';
   const n = Number(value), places = digits(currency);
   if (!Number.isFinite(n)) return '—';
-  const text = new Intl.NumberFormat('en-US', { minimumFractionDigits: places, maximumFractionDigits: places }).format(n);
-  return `<bdi class="ap-money" dir="ltr">${E(text)} ${E(currency || '')}</bdi>`;
+  return `<bdi class="nc-amount ap-money" dir="rtl">${E(number(n, { min: places }))} ${E(currency || '')}</bdi>`;
 }
 export const tag = (label, tone = 'gray', symbol) =>
   `<span class="badge ads-badge ${E(tone)}">${symbol ? icon(symbol) : ''}<span>${E(label)}</span></span>`;
@@ -24,11 +24,11 @@ export async function ownerReady() {
   return mfa?.ensure ? await mfa.ensure() !== false : true;
 }
 
-export function createSheet(className = '') {
+export function createSheet(className = '', leaveGuard = createLeaveGuard()) {
   const dialog = document.createElement('dialog');
   dialog.className = `ads-dialog ap-sheet ${className}`;
   dialog.setAttribute('aria-labelledby', 'ap-sheet-title');
-  let back = null, submit = null, busy = false, forced = false;
+  let back = null, submit = null, busy = false;
   // One message strip that lives as long as the sheet, pinned under its title: a success stays in sight while the body
   // scrolls, and screen readers hear it even though the modal makes the rest of the page inert. A new body never
   // recreates it, so each message is announced once.
@@ -57,14 +57,12 @@ export function createSheet(className = '') {
   // A person cannot dismiss the sheet while it saves; the screen closes it itself once the save succeeded.
   function close({ force = false } = {}) {
     if (busy && !force) return;
-    if (dialog.open) { forced = force; dialog.close(); }
+    if (dialog.open) dialog.close();
   }
-  // Chrome lets a page refuse Escape or the back gesture only once per click: a sheet that is still saving opens again
-  // with its content, so the result of the save (such as a one-time invite link) is never lost.
-  dialog.addEventListener('close', (event) => {
-    const wasForced = forced;
-    forced = false;
-    if (busy && !wasForced) { event.stopImmediatePropagation(); dialog.showModal(); fit(); return; }
+  // A sheet that is still saving, or that holds typed text, comes back when the browser closes it by force: the result of
+  // the save (such as a one-time invite link) and what was typed are never lost.
+  const leave = leaveGuard.window(dialog, { close, busy: () => busy });
+  dialog.addEventListener('close', () => {
     submit = null; speak(''); dialog.innerHTML = '';
     // A paint may have replaced the button that opened the sheet: return focus to its successor with the same action.
     const { apAct: act, apId: id } = back?.dataset || {};
@@ -73,9 +71,8 @@ export function createSheet(className = '') {
     (back?.isConnected ? back : successor)?.focus?.({ preventScroll: true });
     back = null;
   });
-  dialog.addEventListener('cancel', (event) => { if (busy) event.preventDefault(); });
   dialog.addEventListener('click', (event) => {
-    if (event.target === dialog || event.target.closest('[data-ap-close]')) close();
+    if (event.target === dialog || event.target.closest('[data-ap-close]')) void leave();
   });
   dialog.addEventListener('submit', async (event) => {
     const form = event.target.closest('form');
@@ -92,7 +89,7 @@ export function createSheet(className = '') {
     try {
       await submit(form, (text) => { if (label) label.textContent = text; });
     } catch (failure) {
-      if (error) { error.textContent = failure?.message || 'تعذّر إكمال العملية. أعد المحاولة.'; error.hidden = false; error.focus?.(); }
+      if (error) { error.textContent = failure?.message || 'تعذّر إكمال العملية. يمكن إعادة المحاولة.'; error.hidden = false; error.focus?.(); }
     } finally {
       busy = false;
       if (form.isConnected) {
@@ -112,6 +109,7 @@ export function createSheet(className = '') {
         <button type="button" class="button icon-only text" data-ap-close aria-label="إغلاق">${icon('x')}</button></header>
         <div class="ads-dialog-body">${body}</div>`;
       dialog.querySelector('.ads-dialog-body').before(live);
+      dialog.querySelector('form:not(.ap-filter-sheet)')?.setAttribute('data-unsaved', '');
       speak('');
       if (!dialog.isConnected) document.body.append(dialog);
       if (!dialog.open) dialog.showModal();
@@ -139,8 +137,8 @@ export function createSheet(className = '') {
 }
 
 export const sheetError = '<p class="form-error ads-inline-error" data-ap-sheet-error role="alert" tabindex="-1" hidden></p>';
-export const actions = (submitLabel, symbol = 'check', busyLabel = 'جارٍ الحفظ…', danger = false) =>
-  `<div class="ads-command-actions"><button type="button" class="button secondary" data-ap-close>إلغاء</button>
+export const actions = (submitLabel, symbol = 'check', busyLabel = 'جارٍ الحفظ…', danger = false, close = 'رجوع') =>
+  `<div class="ads-command-actions"><button type="button" class="button secondary" data-ap-close>${E(close)}</button>
     <button type="submit" class="button ${danger ? 'danger' : 'primary'}" data-busy="${E(busyLabel)}">${icon(symbol)}<span>${E(submitLabel)}</span></button></div>`;
 
 export function inviteLink(token) {
@@ -171,18 +169,18 @@ export function invitePayload(form) {
   const email = String(fields.get('email') || '').trim().toLowerCase();
   const partner = String(fields.get('partner_id') || '');
   const name = String(fields.get('partner_name') || '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('أدخل بريدًا صحيحًا لممثل الجهة.');
-  if (!partner && name.length < 2) throw new Error('اكتب اسم الجهة الجديدة أو اختر جهة موجودة.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('يلزم إدخال بريد صحيح لممثل الجهة.');
+  if (!partner && name.length < 2) throw new Error('يلزم كتابة اسم الجهة الجديدة أو اختيار جهة موجودة.');
   return partner ? { partner_id: partner, email } : { partner_name: name, email };
 }
 export function inviteResult(invite) {
   const link = inviteLink(invite.token);
   return `<div class="ap-invite-result"><span class="round-icon ap-success-mark" aria-hidden="true">${icon('check')}</span>
-    <h3>جهّزنا رابط الدعوة</h3>
-    <p>أرسله بنفسك إلى <bdi dir="ltr">${E(invite.email)}</bdi> ممثلًا عن <strong>${E(invite.partner_name)}</strong>.
-      يظهر الرابط الآن فقط؛ إن فقدته أعد إصدار الدعوة.</p>
+    <h3>رابط الدعوة جاهز</h3>
+    <p>يُرسل يدويًا إلى <bdi dir="ltr">${E(invite.email)}</bdi> ممثلًا عن <strong>${E(invite.partner_name)}</strong>.
+      يظهر الرابط الآن فقط؛ وعند فقدانه يلزم إصدار دعوة جديدة.</p>
     <label class="field"><span>رابط الدعوة</span><input data-ap-link readonly dir="ltr" value="${E(link)}"></label>
-    <p class="muted">تنتهي الصلاحية ${E(new Intl.DateTimeFormat('ar-SY', { timeZone: 'Asia/Damascus', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(invite.expires_at)))}.</p>
+    <p class="muted">تنتهي الصلاحية ${longDateTime(invite.expires_at)}.</p>
     <div class="ads-command-actions"><button type="button" class="button secondary" data-ap-close>تم</button>
       <button type="button" class="button primary" data-ap-copy data-ap-focus>${icon('copy')}<span>نسخ الرابط</span></button></div></div>`;
 }

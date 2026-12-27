@@ -100,6 +100,8 @@ window.supabase={createClient:()=>({
   assert.match(await row.textContent(),/01:42|٠١:٤٢/);
   assert.match(await row.textContent(),/6,000.*11,000.*5,000/s);
   assert.equal(await row.locator('.finance-row-number').textContent(),'1');
+  // What comes in and what goes out have the colours of the palette, not the colour of the text.
+  assert.equal(new Set(await row.locator('.finance-in,.finance-out,.finance-row-number').evaluateAll(cells=>cells.map(c=>getComputedStyle(c).color))).size,3);
   assert.match(await row.locator('.finance-description').textContent(),/السبب: <b>طلب قبض<\/b>.*المنفّذ: موظفة الحسابات/s);
   assert.equal(await row.locator('.finance-description b').count(),0);
   assert.equal(await row.locator('.finance-reference').textContent(),'طلب قبض #27');
@@ -127,7 +129,7 @@ window.supabase={createClient:()=>({
   assert.equal(await popup.locator('table.movements b').count(),0);
   assert.match(await popup.locator('body').textContent(),/حركة اختبار 122/);
   assert.equal(await popup.evaluate(()=>window.opener),null);
-  await workspace.locator('.finance-export [role="status"]').filter({hasText:'اختر'}).waitFor({timeout:10000}).catch(async e=>{throw Error(e.message+' EXPORT: '+await workspace.locator('.finance-export').innerText()+' FONTS: '+JSON.stringify(await popup.evaluate(()=>({status:document.fonts.status,base:document.baseURI,fonts:[...document.fonts].map(f=>({status:f.status,family:f.family}))})))+' ERRORS: '+JSON.stringify(errors));});
+  await workspace.locator('.finance-export [role="status"]').filter({hasText:'يلزم اختيار'}).waitFor({timeout:10000}).catch(async e=>{throw Error(e.message+' EXPORT: '+await workspace.locator('.finance-export').innerText()+' FONTS: '+JSON.stringify(await popup.evaluate(()=>({status:document.fonts.status,base:document.baseURI,fonts:[...document.fonts].map(f=>({status:f.status,family:f.family}))})))+' ERRORS: '+JSON.stringify(errors));});
   await popup.emulateMedia({media:'print'});
   assert.equal(await popup.locator('.toolbar').isVisible(),false);
   const pdf=await popup.pdf({preferCSSPageSize:true,printBackground:true});
@@ -156,7 +158,7 @@ window.supabase={createClient:()=>({
   assert.equal((await request('admin_financial_statement')).p_cursor_key,'l0001');
   assert.equal(await row.locator('.finance-row-number').textContent(),'2');
   await workspace.getByRole('navigation',{name:'صفحات الحركات'}).getByRole('button',{name:'السابقة'}).click();
-  await row.getByText('حجز طلب قبض أو سحب',{exact:false}).waitFor();
+  await row.getByText('حجز طلب قبض',{exact:false}).waitFor();
 
   const filters=workspace.locator('[data-finance-filters]');
   await filters.locator('[name=kind]').selectOption({label:'خدمات الاتصالات'});
@@ -183,17 +185,17 @@ window.supabase={createClient:()=>({
   assert.equal(args.p_cursor_key,null);
 
   await page.setViewportSize({width:375,height:812});
-  assert.ok(await workspace.getByRole('columnheader',{name:'الرصيد قبل',exact:true}).isVisible());
-  await waitForTableRow();
-  assert.equal(await workspace.locator('.finance-movement-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
+  // On a phone a movement is a card with its balance: there is no wide table to swipe (finding 13).
+  await workspace.locator('details[data-finance-row]').waitFor();
+  assert.equal(await workspace.locator('.finance-movement-scroll').count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
   for(const viewport of [{width:375,height:812},{width:740,height:410},{width:1280,height:900}]){
    await page.setViewportSize(viewport);
    await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
    await page.evaluate(()=>document.documentElement.dataset.type='large');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   await waitForTableRow();
-   assert.equal(await row.locator('.finance-row-number').textContent(),'1');
+   if(viewport.width>760){await waitForTableRow();assert.equal(await row.locator('.finance-row-number').textContent(),'1');}
+   else await workspace.locator('details[data-finance-row]').waitFor();
   }
   if(process.env.FINANCIAL_SCREENSHOT) await page.screenshot({path:process.env.FINANCIAL_SCREENSHOT,fullPage:true});
   await search.getByRole('searchbox').fill('ة');
@@ -204,7 +206,7 @@ window.supabase={createClient:()=>({
   await workspace.getByRole('button',{name:/المشرفة الثانية/}).click();
   await workspace.getByRole('heading',{name:'المشرفة الثانية'}).waitFor();
   await page.evaluate(()=>window.releaseOne());
-  await workspace.getByRole('heading',{name:'لا توجد حركات مطابقة'}).waitFor();
+  await workspace.getByRole('heading',{name:'لا حركات بعد'}).waitFor();
   assert.equal(await row.count(),0);
 
   await page.evaluate(()=>{window.malformedPeople=true;});

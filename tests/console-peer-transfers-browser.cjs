@@ -30,7 +30,7 @@ const fixture=require('./console-peer-browser-fixture.cjs');
   const calls=name=>page.evaluate(key=>window.calls.filter(c=>c[0]===key).map(c=>c[1]),name);
   await page.goto(origin+'/console#peer-cash');
   await main.locator('[data-peer-row="cash-81"]').waitFor();
-  assert.equal(await main.getByRole('tab',{name:'تحويلات العهدة'}).getAttribute('aria-selected'),'true');
+  assert.equal(await page.locator('#section-tabs').getByRole('link',{name:'أموال بين الكباتن'}).getAttribute('aria-current'),'page');
   await capture('console-peer-cash');
   await main.getByText('500,000 ل.س',{exact:true}).waitFor();
   await main.getByRole('button',{name:'بانتظار الاستلام 2 الحجز قائم حتى حسم العملية',exact:false}).waitFor();
@@ -55,7 +55,7 @@ const fixture=require('./console-peer-browser-fixture.cjs');
   assert.deepEqual((await calls('peer_transfer_settings')).at(-1).p_settings,{stock_enabled:false,cash_enabled:true,max_amount:null,daily_limit:null,reminder_hours:null,escalation_hours:null});
 
   // A peer notification opens the authorized operation and keeps its proper console destination.
-  await main.getByRole('tab',{name:'مناقلات البضاعة',exact:true}).click();
+  await page.locator('#section-tabs').getByRole('link',{name:'بضاعة بين الكباتن',exact:true}).click();
   await main.locator('[data-peer-row="stock-82"]').waitFor();
   await page.getByRole('button',{name:'الإشعارات',exact:true}).click();
   await sheet.getByRole('button',{name:'عرض العملية',exact:true}).click();
@@ -109,7 +109,7 @@ const fixture=require('./console-peer-browser-fixture.cjs');
   await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
 
   // The stock route renders product and before/after details as text (including untrusted notes).
-  await main.getByRole('tab',{name:'مناقلات البضاعة',exact:true}).click();
+  await page.locator('#section-tabs').getByRole('link',{name:'بضاعة بين الكباتن',exact:true}).click();
   await main.locator('[data-peer-row="stock-82"]').waitFor();
   await main.getByRole('button',{name:'تفاصيل NC-STOCK-82',exact:true}).click();
   await sheet.getByText('زيت الأرغان للعناية اليومية مع اسم طويل للاختبار',{exact:true}).waitFor();
@@ -140,9 +140,10 @@ const fixture=require('./console-peer-browser-fixture.cjs');
   for(const accent of ['forest','olive','slate']){
    await page.evaluate(accent=>{document.documentElement.dataset.accent=accent;document.documentElement.dataset.type='large';},accent);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'no horizontal overflow '+accent);
-   assert.equal(await page.evaluate(()=>{const row=document.querySelector('#main .peer-row');return row?getComputedStyle(row).animationName:'missing';}),'none');
+   assert.equal(await page.evaluate(()=>{const row=document.querySelector('#main .peer-row,#main [data-peer-row]');return row?getComputedStyle(row).animationName:'missing';}),'none');
   }
   await capture('console-peer-375');
+  await main.locator('[data-popover="peer-tools"] > summary').click();
   await main.getByRole('button',{name:'الإعدادات',exact:true}).click();await sheet.locator('#peer-settings-form').waitFor();
   await sheet.locator('[name="max_amount"]').focus();await page.keyboard.type('750000');
   await sheet.getByRole('button',{name:'حفظ القواعد',exact:true}).scrollIntoViewIfNeeded();

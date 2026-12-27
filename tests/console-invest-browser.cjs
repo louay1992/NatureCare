@@ -186,8 +186,12 @@ test('settings: a save sends only the changed keys with the revision read; a sta
  await form.locator('[name=team_sales_policy][value=count]').check();
  await form.locator('[name=cash_deposit_max]').fill('5000000');
  await shot('10-settings');
+ // The draft waits in the page, so another section asks nothing; closing the page would lose it, and warns.
+ const warns=()=>page.evaluate(()=>!dispatchEvent(new Event('beforeunload',{cancelable:true})));
+ assert.equal(await warns(),true,'closing the page with changed settings warns');
  await save.click();
  await page.locator('#toast.visible').waitFor();
+ assert.equal(await warns(),false,'and not once they are saved');
  assert.deepEqual((await calls('invest_admin_settings')).at(-1),{p_settings:{team_sales_policy:'count',cash_deposit_max:5000000,revision:4}});
  assert.equal(await form.getAttribute('data-revision'),'5','the form now holds the revision the server returned');
  await page.evaluate(()=>{window.invFail.invest_admin_settings={code:'NC409',message:'تغيّرت الإعدادات منذ قراءتها.'};});
@@ -211,12 +215,12 @@ test('Sham Cash review: snapshot, private proof and duplicate warning, then conf
  assert.deepEqual(await page.evaluate(()=>window.invSigned.at(-1)),{bucket:'invest-deposit-proofs',file:'u-31/d-1/proof.jpg',seconds:60},'a private link for one minute');
  await shot('03-shamcash-review');
  await sheet.getByRole('button',{name:'اعتماد',exact:true}).click();
- assert.ok(await sheet.getByText('الصورة وحدها ليست دليلاً على وصول المبلغ').isVisible());
+ assert.ok(await sheet.getByText('الصورة وحدها ليست دليلًا على وصول المبلغ').isVisible());
  assert.equal(await form.locator('[name=amount]').inputValue(),'','the verified amount is typed by the reviewer, never prefilled');
  await form.locator('[name=amount]').fill('200000');await form.locator('[name=reference]').fill('TX-90031');
  await form.getByRole('button',{name:'اعتماد الإيداع',exact:true}).click();
  // The second step restates what will be written, and a duplicated reference must be acknowledged first.
- const step=form.locator('.inv-confirm'),go=step.getByRole('button',{name:'نعم، اعتمد الإيداع'});
+ const step=form.locator('.inv-confirm'),go=step.getByRole('button',{name:'نعم، اعتماد الإيداع'});
  assert.ok(await arrived(step),'the approval asks for a confirmation that restates it');
  assert.equal((await decide()).length,0,'nothing is sent before the confirmation');
  assert.ok(await step.getByText('200,000').isVisible()&&await step.getByText('TX-90031').isVisible()&&await step.getByText('0933000031').isVisible(),'amount, reference and person are restated');
@@ -319,7 +323,7 @@ test('campaigns: a draft with a live share-price preview is created, then opened
  assert.ok(await action.getByText('يُردّ كل اكتتاب إلى محفظة صاحبته مرة واحدة').isVisible(),'the consequence of cancelling is stated');
  await action.locator('[name=reason]').fill('تأجّل توريد الدفعة');
  await action.getByRole('button',{name:'تأكيد إلغاء الفرصة'}).click();
- await action.getByRole('button',{name:'نعم، ألغِ الفرصة'}).click();
+ await action.getByRole('button',{name:'نعم، إلغاء الفرصة'}).click();
  assert.ok(await arrived(sheet.locator('.inv-sheet-state .badge',{hasText:'أُلغيت'})),'cancelled on the server');
  assert.deepEqual(await last(),{p_id:saved.p_id,p_request:'',p_revision:5,p_action:'cancel',p_payload:{reason:'تأجّل توريد الدفعة'}});
  await close();
@@ -369,6 +373,7 @@ test('wallet statement: a correction entry is signed, needs a reason, and the st
  await shot('11-wallets');
  await body.locator('tr',{hasText:'0933000031'}).getByRole('button',{name:'الكشف'}).click();
  assert.ok(await arrived(sheet.getByText('تحويل من الرصيد المالي')),'the statement opens');
+ assert.equal(await sheet.getByRole('link',{name:'اتصال بـ <b>ريم</b>',exact:true}).getAttribute('href'),'tel:+963933000031','her number is one press away');
  const reads=(await calls('invest_admin_statement')).length;
  await sheet.getByRole('button',{name:'قيد تصحيح'}).click();
  await adjust.locator('[name=direction][value=debit]').check();
@@ -406,7 +411,7 @@ test('sales: exclusion reasons are written in plain Arabic, and an item under re
  const fix=sheet.locator('#inv-attribution-form');
  await tab('المبيعات والاستبعاد').click();
  await body.locator('tr',{hasText:'#120'}).getByRole('button',{name:'التفاصيل'}).click();
- assert.ok(await arrived(sheet.getByText('البيع من المستثمِرة نفسها، ومبيعاتها مستبعدة دائماً.')),'self-exclusion is explained');
+ assert.ok(await arrived(sheet.getByText('البيع من المستثمِرة نفسها، ومبيعاتها مستبعدة دائمًا.')),'self-exclusion is explained');
  assert.ok(await sheet.getByText('البيع من فريقها، وسياسة مشاركتها تستبعد مبيعات الفريق.').isVisible(),'team exclusion is explained');
  assert.equal(await sheet.locator('b b').count(),0,'names are text, never markup');
  assert.equal(await fix.count(),0,'no correction on an item that is not under review');
@@ -499,7 +504,7 @@ test('Sham Cash: the verified reference is checked before sending, and a confirm
  // Test fix (the run failed here on a locator timeout, not on the behaviour): an earlier scenario left the channel filter on cash, so the Sham Cash row was not listed.
  await body.getByRole('button',{name:'كل القنوات',exact:true}).click();
  await page.locator('[data-inv-filter="deposits:status"]').selectOption('');
- await body.locator('tr',{hasText:'NC-DEP-32'}).getByRole('button').click();
+ await body.locator('tr',{hasText:'NC-DEP-32'}).locator('.inv-act').getByRole('button').click();
  await sheet.getByRole('button',{name:'اعتماد',exact:true}).click();
  await form.locator('[name=amount]').fill('200000');await form.locator('[name=reference]').fill('TX 90032!');
  await form.getByRole('button',{name:'اعتماد الإيداع',exact:true}).click();
@@ -507,19 +512,19 @@ test('Sham Cash: the verified reference is checked before sending, and a confirm
  const before=(await calls('invest_admin_shamcash_decide')).length;
  await form.locator('[name=reference]').fill('tx-٩٠٠٣٢');
  await form.getByRole('button',{name:'اعتماد الإيداع',exact:true}).click();
- const go=form.locator('.inv-confirm').getByRole('button',{name:'نعم، اعتمد الإيداع'});
+ const go=form.locator('.inv-confirm').getByRole('button',{name:'نعم، اعتماد الإيداع'});
  assert.ok(await arrived(go)&&await go.isEnabled(),'with no duplicated reference the confirmation needs no acknowledgement');
  await go.click();
  assert.ok(await arrived(sheet.locator('.inv-receipt')));
  const sent=await calls('invest_admin_shamcash_decide');
  assert.equal(sent.length,before+1);assert.equal(sent.at(-1).p_reference,'tx-90032','Arabic digits are sent as Latin digits');
  await sheet.getByRole('button',{name:'تم'}).click();
- await body.locator('tr',{hasText:'NC-DEP-32'}).getByRole('button').click();
+ await body.locator('tr',{hasText:'NC-DEP-32'}).locator('.inv-act').getByRole('button').click();
  await sheet.locator('.inv-actions').getByRole('button',{name:'تصحيح الإيداع',exact:true}).click();
- assert.ok(await fix.getByText('قيد تصحيح واحداً في المحفظة').isVisible()&&!await fix.getByText('عهدة الكابتن').count(),'a Sham Cash correction touches the wallet only');
+ assert.ok(await fix.getByText('قيد تصحيح واحدًا في المحفظة').isVisible()&&!await fix.getByText('عهدة الكابتن').count(),'a Sham Cash correction touches the wallet only');
  await fix.locator('[name=reason]').fill('اعتُمد على الطلب الخطأ');
  await fix.getByRole('button',{name:'تصحيح الإيداع',exact:true}).click();
- await fix.getByRole('button',{name:'نعم، صحّح الإيداع'}).click();
+ await fix.getByRole('button',{name:'نعم، تصحيح الإيداع'}).click();
  assert.ok(await arrived(sheet.locator('.inv-receipt')));
  assert.deepEqual({...(await calls('invest_admin_cash_deposit')).at(-1),p_request:''},{p_id:'d-2',p_request:'',p_revision:4,p_action:'reverse',p_payload:{reason:'اعتُمد على الطلب الخطأ'}});
  assert.deepEqual(errors,[]);
@@ -541,7 +546,7 @@ test('phone width (390 px): every destination and the review sheet fit without s
   await shot('phone-'+file);
  }
  await tab('الإيداعات').click();
- await body.locator('tr',{hasText:'NC-DEP-31'}).getByRole('button').click();
+ await body.locator('[data-inv-row]',{hasText:'NC-DEP-31'}).click();
  assert.ok(await arrived(sheet.getByText('وجهة التحويل وقت بدء الطلب')));
  assert.deepEqual(await spill(),{wide:false,bad:[]},'the review sheet fits the phone');
  await shot('phone-deposit-sheet');
@@ -592,7 +597,7 @@ test('money safety: a failed access check is stated, a double press sends once, 
  await adjust.locator('[name=amount]').fill('10000');
  await adjust.locator('[name=reason]').fill('فرق تسوية يدوية');
  await adjust.getByRole('button',{name:'تسجيل القيد'}).click();
- const go=adjust.getByRole('button',{name:'نعم، أضف المبلغ'});
+ const go=adjust.getByRole('button',{name:'نعم، إضافة المبلغ'});
  assert.ok(await arrived(go),'the entry is restated before it is sent');
  const before=(await sentAll()).length;
  // The access check fails: the administrator is told why, nothing is sent and the form can be used again.

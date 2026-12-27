@@ -46,13 +46,13 @@ window.supabase={createClient:()=>({
     {captain_id:'cap-1',company_id:'co-1',area_id:'a-1',tiers:fees[0].exceptions[0].tiers}]};
   if(name==='admin_save_area_coverage') {
    window.shipCalls.push({name,args});
-   if(window.failCoverageOnce){window.failCoverageOnce=false;return {data:null,error:{message:'تعذر الاتصال'}};}
+   if(window.failCoverageOnce){window.failCoverageOnce=false;return {data:null,error:{message:'تعذّر الاتصال'}};}
    for(const area of args.p_areas) areas=[...areas.filter(x=>x.id!==area.id),{...area,revision:'new'}];
    data=args.p_areas.length;
   }
   if(name==='admin_shipping_settlements')data={rows:[{id:'s-1',settlement_no:7,company_name:'زاجل',received_on:'2026-11-28',orders:3,gross_amount:450000,fees_total:10000,expected_net:440000,received_amount:430000,difference:-10000,created_by:'admin@example.test'}]};
   if(name==='admin_shipping_fees')data=fees;
-  if(['admin_save_shipping_company','receive_captain_payment','shipping_deliver','admin_save_shipping_fees','captain_confirm_payment'].includes(name)){window.shipCalls.push({name,args});data=name==='admin_save_shipping_fees'?fees:'x';}
+  if(['admin_save_shipping_company','receive_captain_payment','shipping_deliver','admin_save_shipping_fees','captain_confirm_payment','admin_pay_officer_fees'].includes(name)){window.shipCalls.push({name,args});data=name==='admin_save_shipping_fees'?fees:args.p_orders?args.p_orders.length:'x';}
   return {data,error:null};
  },channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
 })};`;
@@ -87,10 +87,10 @@ window.supabase={createClient:()=>({
   assert.match(await sheet.locator('.ship-facts').innerText(),/على رصيد الشحن لدى الكابتن\s*140,000 ل\.س/,'the delivered price is on the captain');
   assert.equal(await sheet.locator('textarea[name=note]').count(),0,'no write-off: the console records nothing against the company');
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-sheet.png'});
-  await sheet.getByRole('button',{name:'إلغاء'}).or(sheet.getByRole('button',{name:'إغلاق'})).first().click();
+  await sheet.getByRole('button',{name:'رجوع'}).or(sheet.getByRole('button',{name:'إغلاق'})).first().click();
   await page.setViewportSize({width:390,height:840});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'no sideways scroll on a phone');
-  assert.ok(await page.locator('#page td[data-label="الزبون"]').first().isVisible(),'cells carry their labels as cards');
+  await page.locator('#page [data-ship-row]').first().waitFor();assert.equal(await page.locator('#page [data-ship-row]').count(),6,'every order is a compact card');
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-mobile.png',fullPage:true});
   await page.setViewportSize({width:1280,height:840});
   // The search waits 350 ms after typing, then loads and redraws: wait for the redrawn list, not a fixed time, which a
@@ -119,8 +119,8 @@ window.supabase={createClient:()=>({
   assert.equal(await sheet.locator('input[name=waybill]').count(),0);
   // every amount: products, shipping, the collection fee on both, the total the company collects in cash
   const facts=await sheet.locator('.ship-facts').innerText();
-  assert.match(facts,/رسوم التحصيل على الزبون\s*3,500 ل\.س/);assert.match(facts,/على المنتجات والشحن معاً \(150,000 ل\.س\)/);
-  assert.match(facts,/إجمالي الطلب\s*153,500 ل\.س/);assert.match(facts,/نقداً لشركة الشحن عند الاستلام/);assert.match(facts,/تحصّله الشركة من الزبون\s*153,500 ل\.س/);
+  assert.match(facts,/رسوم التحصيل على الزبون\s*3,500 ل\.س/);assert.match(facts,/على المنتجات والشحن معًا \(150,000 ل\.س\)/);
+  assert.match(facts,/إجمالي الطلب\s*153,500 ل\.س/);assert.match(facts,/نقدًا لشركة الشحن عند الاستلام/);assert.match(facts,/تحصّله الشركة من الزبون\s*153,500 ل\.س/);
   assert.doesNotMatch(facts,/رسوم التحصيل المتوقعة/,'the stored fee replaces the expected one');
   await sheet.getByRole('button',{name:'إغلاق'}).first().click();
 
@@ -136,7 +136,7 @@ window.supabase={createClient:()=>({
   await page.locator('tr',{hasText:'#105'}).getByRole('button',{name:'إجراء'}).click();
   await sheet.getByTestId('ship-confirm-payment').waitFor();
   const prepaidFacts=await sheet.locator('.ship-facts').innerText();
-  assert.match(prepaidFacts,/رسوم التحصيل على الزبون\s*0 ل\.س\s*لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقداً لشركة الشحن/);assert.match(prepaidFacts,/تحصّله الشركة من الزبون\s*لا شيء · مدفوع مسبقاً/);
+  assert.match(prepaidFacts,/رسوم التحصيل على الزبون\s*0 ل\.س\s*لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقدًا لشركة الشحن/);assert.match(prepaidFacts,/تحصّله الشركة من الزبون\s*لا شيء · مدفوع مسبقًا/);
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-prepaid.png'});
   await sheet.getByRole('button',{name:'تأكيد استلام الدفع'}).click();
   await page.waitForFunction(()=>window.shipCalls.some(c=>c.name==='captain_confirm_payment'));
@@ -153,10 +153,15 @@ window.supabase={createClient:()=>({
   await page.getByRole('tab',{name:/أرصدة الشحن/}).click();
   await page.getByText('أرصدة الشحن لدى الكباتن').waitFor();
   // The shipping fee (the area's fee and the officer's wage) of prepaid orders, which the administration hands to the officer.
-  assert.ok(await page.getByText('أجرة شحن الطلبات المدفوعة مسبقاً').isVisible());
+  assert.ok(await page.getByText('أجرة شحن الطلبات المدفوعة مسبقًا').isVisible());
   assert.ok(await page.getByText('تعويض المرتجعات على الشركة').isVisible());
   await page.getByText('كشوف التسوية السابقة').waitFor();
   assert.equal(await page.getByRole('button',{name:'تسجيل تحويل من شركة'}).count(),0,'the administration records no company settlement');
+  assert.equal(await page.locator('[data-action=ship-pay-fees]').innerText(),'تسليم 6,000 ل.س','the payout button says what it does and how much');
+  await page.locator('[data-action=ship-pay-fees]').click();
+  assert.match(await page.locator('#confirm').innerText(),/تسليم أجرة الشحن للكابتن سامي؟[\s\S]*6,000 ل\.س عن طلبين/,'a payout is asked first, with the captain, the amount and the orders');
+  await page.locator('#confirm [data-action=confirm-yes]').click();await page.locator('#confirm[open]').waitFor({state:'detached'});
+  assert.deepEqual((await calls()).filter(c=>c.name==='admin_pay_officer_fees').map(c=>c.args.p_orders),[['o-3','o-4']],'the payout is recorded once, after the answer');
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-settlements.png',fullPage:true});
   await page.locator('tr',{hasText:'سامي'}).first().getByRole('button',{name:'كشف الحساب والاستلام'}).click();
   assert.match(await sheet.locator('.transfer-facts').innerText(),/رصيد الشحن\s*280,000 ل\.س/);
@@ -191,6 +196,18 @@ window.supabase={createClient:()=>({
   const saved=(await calls()).find(c=>c.name==='admin_save_shipping_fees').args;
   assert.deepEqual(saved,{p_captain:'cap-1',p_company:'co-1',p_area:null,p_tiers:[{from:0,to:100000,fee:1500},{from:100001,to:250000,fee:3500},{from:250001,to:null,fee:5000}]});
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-fees.png',fullPage:true});
+  // Removing an exception is asked with the area and the company, in the console's own window.
+  await page.locator('[data-action="ship-fees"][data-value$="|a-1"]').click();
+  await sheet.getByRole('button',{name:'إزالة الاستثناء'}).click();
+  const ask=page.locator('#confirm');
+  assert.match(await ask.textContent(),/إزالة استثناء .+؟[\s\S]*زاجل/);
+  await ask.getByRole('button',{name:'رجوع'}).click();
+  assert.equal((await calls()).filter(c=>c.name==='admin_save_shipping_fees').length,1);
+  await sheet.getByRole('button',{name:'إزالة الاستثناء'}).click();
+  await ask.getByRole('button',{name:'إزالة الاستثناء'}).click();
+  await page.waitForFunction(()=>window.shipCalls.filter(c=>c.name==='admin_save_shipping_fees').length===2);
+  assert.deepEqual((await calls()).findLast(c=>c.name==='admin_save_shipping_fees').args,{p_captain:'cap-1',p_company:'co-1',p_area:'a-1',p_tiers:[]});
+  await sheet.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'شركة جديدة'}).click();
   assert.equal(await sheet.locator('input[name=cod_fee_percent]').count(),0,'no percentage: the fee is by band');
   await sheet.locator('input[name=name]').fill('أرامكس');
@@ -223,7 +240,8 @@ window.supabase={createClient:()=>({
   const saveExpress=express.locator('button[type=submit]');
   await saveExpress.click();
   await express.getByText('تعذّر حفظ المنطقة التجريبية').waitFor();
-  assert.equal(await express.locator('[name=duration]').inputValue(),'١٢٠');
+  // Written in Latin digits as it is typed, like every field for numbers (console-digits-browser.cjs).
+  assert.equal(await express.locator('[name=duration]').inputValue(),'120');
   await saveExpress.click();
   await express.getByText('حُفظت إعدادات الفرقان').waitFor();
   const saves=(await calls()).filter(c=>c.name==='express_admin'&&c.args.p_action==='save');
@@ -240,7 +258,7 @@ window.supabase={createClient:()=>({
   await express.locator('#ex-close').click();
 
   await page.getByRole('button',{name:'حلب',exact:true}).click();
-  await page.getByRole('button',{name:'إضافة منطقة',exact:true}).click();
+  await page.getByRole('button',{name:'منطقة جديدة',exact:true}).click();
   await sheet.getByRole('radio',{name:'شحن عبر شركة'}).waitFor();
   assert.equal(await sheet.locator('select[name=province_id]').inputValue(),'p-1','the current province is preselected');
   assert.equal(await sheet.locator('select[name=shipping_company_id]').isVisible(),false);
@@ -255,7 +273,7 @@ window.supabase={createClient:()=>({
   await sheet.locator('[data-coverage-bands] [data-band]').first().locator('[name=fee]').fill('2000');
   await page.evaluate(()=>{window.failCoverageOnce=true;});
   await sheet.getByRole('button',{name:'حفظ المنطقة'}).click();
-  await sheet.getByRole('alert').getByText('تعذر الاتصال').waitFor();
+  await sheet.getByRole('alert').getByText('تعذّر الاتصال').waitFor();
   assert.equal(await sheet.locator('[name=shipping_fee]').inputValue(),'12000');
   assert.equal(await sheet.getByLabel('اسم المنطقة',{exact:true}).inputValue(),'بستان الزهرة');
   await sheet.getByRole('button',{name:'حفظ المنطقة'}).click();
@@ -269,7 +287,7 @@ window.supabase={createClient:()=>({
 
   await page.setViewportSize({width:375,height:720});
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.getByRole('button',{name:'إضافة منطقة',exact:true}).click();
+  await page.getByRole('button',{name:'منطقة جديدة',exact:true}).click();
   await sheet.getByRole('radio',{name:'توصيل بكابتن'}).check();
   await sheet.getByLabel('اسم المنطقة',{exact:true}).fill('منطقة توصيل جديدة');
   await sheet.locator('select[name=captain_id]').selectOption('cap-1');

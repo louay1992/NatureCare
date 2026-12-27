@@ -5,7 +5,8 @@
 // for the server, which checks the revision (a newer decision → «حُفظ قرار أحدث…» with a reload).
 // Phones: a full-screen sheet rising from the bottom; desktop: a panel beside the catalogue list.
 // The sheet repaints by slot, so a choice never replays the motion of the parts it did not change.
-import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
+import {arabicError} from './console-errors.js';
+import {escapeHTML as E,number as N,money as M,date,shortDate,ago,counted,matches} from './console-model.js';
 import {icon,button,badge} from './console-views.js';
 
 export const STATES=[
@@ -18,8 +19,6 @@ export const STATES=[
 const STATE=Object.fromEntries(STATES.map(s=>[s[0],s]));
 const BLOCKED=new Set(['out','unavailable']);
 export const stateName=k=>STATE[k]?.[1]||'—';
-const etaDay=v=>{if(!v)return '';const d=new Date(String(v).slice(0,10)+'T12:00:00Z');return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('ar-SY',{day:'numeric',month:'long',timeZone:'UTC'}).format(d):'';};
-const ago=v=>{if(!v)return '';const m=Math.max(0,(Date.now()-new Date(v).getTime())/6e4);return m<1?'الآن':m<60?'منذ '+N(Math.floor(m))+' دقيقة':m<1440?'منذ '+N(Math.floor(m/60))+' ساعة':'منذ '+N(Math.floor(m/1440))+' يوم';};
 
 /** The marketer's wording of a label (the server's shape: docs/product-availability-api.md). */
 export function labelText(l){
@@ -47,7 +46,7 @@ export function availabilityMatches(entry,filter){
 export function availabilityBadge(id,entry,{loading=false,compact=false}={}){
  if(!entry)return loading?`<span class="av-cell-skeleton" aria-hidden="true"></span>`:`<button type="button" class="av-chip gray" data-action="avail-open" data-value="${E(id)}"><i></i><span>إدارة التوفّر</span></button>`;
  const w=Number(entry.demand?.watchers)||0,text=entry.state==='provinces'&&compact?'محافظات محددة':labelText({...entry,label:compact?null:entry.label});
- return `<button type="button" class="av-chip ${toneOf(entry)}${entry.visibility==='hide'?' hidden-card':''}" data-action="avail-open" data-value="${E(id)}" title="${E(labelText(entry))}"><i></i><span class="av-chip-text">${E(text)}</span>${entry.mode==='manual'?'<b class="av-manual">يدوي</b>':''}${w?`<b class="av-watch" title="${E(N(w)+' مسوّقة بانتظار التنبيه')}">${icon('bell')}${N(w)}</b>`:''}</button>`;
+ return `<button type="button" class="av-chip ${toneOf(entry)}${entry.visibility==='hide'?' hidden-card':''}" data-action="avail-open" data-value="${E(id)}" title="${E(labelText(entry))}"><i></i><span class="av-chip-text">${E(text)}</span>${entry.mode==='manual'?'<b class="av-manual">يدوي</b>':''}${w?`<b class="av-watch" title="${E(counted(w,'مسوّقة')+' بانتظار التنبيه')}">${icon('bell')}${N(w)}</b>`:''}</button>`;
 }
 /** The studio's «العرض والنشر» tab: the current label and the way in. */
 export function availabilityStudioEntry(id,entry){
@@ -88,9 +87,9 @@ export function draftPayload(m){
 }
 export function draftProblem(m){
  const d=m.draft;
- if(d.mode==='manual'&&d.state==='provinces'&&!d.provinces.length)return ['prov','اختاري محافظة واحدة على الأقل.'];
+ if(d.mode==='manual'&&d.state==='provinces'&&!d.provinces.length)return ['prov','يلزم اختيار محافظة واحدة على الأقل.'];
  const multi=multiSet(m);
- for(const p of d.state==='provinces'?d.provinces:[])if(multi.has(p)&&d.scope[p]==='areas'&&!d.areas.some(a=>areaProvince(m,a)===p))return ['prov','اختاري منطقة واحدة على الأقل في كل محافظة «مناطق محددة»، أو اختاري «كل المحافظة».'];
+ for(const p of d.state==='provinces'?d.provinces:[])if(multi.has(p)&&d.scope[p]==='areas'&&!d.areas.some(a=>areaProvince(m,a)===p))return ['prov','يلزم اختيار منطقة واحدة على الأقل في كل محافظة «مناطق محددة»، أو اختيار «كل المحافظة».'];
  if(d.eta_date&&!d.eta_source.trim())return ['eta_source','اذكري مصدر الموعد المتوقع.'];
  return null;
 }
@@ -128,17 +127,17 @@ function scanBlock(m,ro){
  const unlinked=s.warehouses.filter(w=>!w.linked&&!w.is_main);
  const acc=(p,i)=>{
   const full=p.areas_covered>=p.areas_total&&p.areas_total>0,noneCovered=!p.areas_covered;
-  const cov=noneCovered?badge('لا تغطية','red'):full?badge('تغطية كاملة','green'):badge('جزئية · '+N(p.areas_covered)+' من '+N(p.areas_total)+' منطقة','amber');
-  return `<details class="av-acc" style="--i:${Math.min(i,10)}"${i<2?' open':''}><summary><span class="av-acc-title"><b>${E(p.name)}</b>${p.multi?`<small>${icon('users-three')} يخدمها ${N((p.warehouses||[]).length)} مستودعات</small>`:''}</span><span class="av-acc-meta">${s.figures?`<span class="av-units"><b>${N(p.units)}</b> قطعة</span>`:''}${cov}</span>${icon('caret-down')}</summary>
+  const cov=noneCovered?badge('لا تغطية','red'):full?badge('تغطية كاملة','green'):badge('جزئية · '+N(p.areas_covered)+' من '+counted(p.areas_total,'منطقة','',{after:true}),'amber');
+  return `<details class="av-acc" style="--i:${Math.min(i,10)}"${i<2?' open':''}><summary><span class="av-acc-title"><b>${E(p.name)}</b>${p.multi?`<small>${icon('users-three')} يخدمها ${counted((p.warehouses||[]).length,'مستودع')}</small>`:''}</span><span class="av-acc-meta">${s.figures?`<span class="av-units">${counted(p.units,'قطعة','',{mark:v=>`<b>${v}</b>`})}</span>`:''}${cov}</span>${icon('caret-down')}</summary>
    <div class="table-scroll"><table class="av-wh-table">${tableHead}<tbody>${(p.warehouses||[]).map(w=>warehouseRow(w,byId.get(w.id),s.figures,s.main_id)).join('')}</tbody></table></div>
    ${p.multi?`<p class="av-note">${icon('info')} أكثر من مستودع يخدم ${E(p.name)}: يظهر التوفّر للمسوّقة حسب المنطقة.</p>`:''}</details>`;
  };
  return `<section class="av-block av-scan">${head(`<span class="av-checked">${icon('clock-counter-clockwise')}<span>فُحص ${E(ago(s.checked_at))} · ${E(date(s.checked_at))}</span></span>${button('إعادة الفحص','avail-scan','','text','arrows-clockwise')}`)}
   ${s.figures?'':`<p class="info-note">${icon('shield-check')} الكميات مخفية: حسابك لا يملك قراءة المخزون. تظهر التغطية والاقتراح فقط.</p>`}
   ${main?`<div class="av-main-row"><table class="av-wh-table">${tableHead}<tbody>${warehouseRow(main,main,s.figures,s.main_id)}</tbody></table></div>`:''}
-  <div class="av-accs">${s.provinces.length?s.provinces.map(acc).join(''):'<p class="muted">لا محافظات مخدومة بعد: لا كابتن ومستودع مربوطان بمنطقة فعالة.</p>'}</div>
+  <div class="av-accs">${s.provinces.length?s.provinces.map(acc).join(''):'<p class="muted">لا محافظات مخدومة بعد: لا كابتن ومستودع مربوطان بمنطقة فعّالة.</p>'}</div>
   ${unlinked.length?`<div class="av-unlinked"><h4>${icon('link-break')} مستودعات غير مربوطة بمنطقة</h4><ul>${unlinked.map(w=>`<li><b>${E(w.name)}</b>${badge('غير مربوط بمنطقة','gray')}${s.figures&&w.record!=='none'?`<small>صافي ${N(w.net)}</small>`:w.record==='none'?'<small>لا رصيد مسجّل</small>':''}</li>`).join('')}</ul><p class="av-note">رصيدها لا يدخل في الاقتراح لأنها لا تخدم أي منطقة.</p></div>`:''}
-  <div class="av-transit"><h4>${icon('truck')} بالطريق</h4>${s.transit.length?`<ul>${s.transit.map(t=>`<li><b>مناقلة #${N(t.transfer_no)}</b> إلى ${E(t.destination||'')}${t.captain?' · الكابتن '+E(t.captain):''}${s.figures&&t.remaining!=null?` · <b>${N(t.remaining)}</b> قطعة`:''}<small>تصل نحو ${E(date(t.eta))}</small></li>`).join('')}</ul>`:'<p class="muted">لا مناقلات في الطريق لهذا المنتج.</p>'}</div></section>`;
+  <div class="av-transit"><h4>${icon('truck')} بالطريق</h4>${s.transit.length?`<ul>${s.transit.map(t=>`<li><b>مناقلة #${N(t.transfer_no)}</b> إلى ${E(t.destination||'')}${t.captain?' · الكابتن '+E(t.captain):''}${s.figures&&t.remaining!=null?` · ${counted(t.remaining,'قطعة','',{mark:v=>`<b>${v}</b>`})}`:''}<small>تصل نحو ${E(date(t.eta))}</small></li>`).join('')}</ul>`:'<p class="muted">لا مناقلات في الطريق لهذا المنتج.</p>'}</div></section>`;
 }
 function suggestionBlock(m,ro){
  const s=m.scan?.suggestion;if(!s||m.scanState!=='ready')return '';
@@ -155,7 +154,7 @@ function editorBlock(m,ro,provinces){
  const scope=id=>{
   if(!multi.has(id))return '';
   const sp=m.scan?.provinces?.find(p=>p.id===id),mode=d.scope[id]==='areas'?'areas':'all';
-  const groups=mode!=='areas'?'':!sp?`<p class="av-note">${icon('info')} افحصي المستودعات لعرض المناطق حسب الكابتن.${button('فحص المستودعات','avail-scan','','text','magnifying-glass')}</p>`
+  const groups=mode!=='areas'?'':!sp?`<p class="av-note">${icon('info')} يلزم فحص المستودعات لعرض المناطق حسب الكابتن.${button('فحص المستودعات','avail-scan','','text','magnifying-glass')}</p>`
    :sp.warehouses.map(w=>{const ids=(w.areas||[]).map(a=>a.id),all=ids.length&&ids.every(a=>d.areas.includes(a));
     return `<fieldset class="av-group"><legend><span><b>${E((w.captains||[]).join('، ')||'بلا كابتن')}</b><small>${E(w.name)}${m.scan.figures&&w.net!=null?' · صافي '+N(w.net):''}</small></span>${ro?'':`<button type="button" class="button text av-group-all" data-action="avail-group" data-value="${E(id+':'+w.id)}" aria-pressed="${all}">${all?'إلغاء المجموعة':'اختيار المجموعة'}</button>`}</legend>
      <div class="av-areas">${(w.areas||[]).map(a=>`<label class="av-area"><input type="checkbox" name="av_area" value="${E(a.id)}"${d.areas.includes(a.id)?' checked':''}${ro?' disabled':''}><span>${E(a.name)}</span></label>`).join('')}</div></fieldset>`;}).join('');
@@ -167,7 +166,7 @@ function editorBlock(m,ro,provinces){
  return `<section class="av-block av-editor" id="av-editor">
   ${showProv?`<div class="av-block-head"><h3>${icon('map-pin')} المحافظات والمناطق</h3></div>
   <div class="av-prov-field"><div class="av-prov-chips" data-av-chips>${chips||'<span class="muted av-chips-empty">لم تُختر محافظة بعد</span>'}</div>
-   ${ro?'':`<div class="av-typeahead"><label class="field"><span>إضافة محافظة</span><input type="search" data-av-typeahead autocomplete="off" role="combobox" aria-expanded="false" aria-controls="av-prov-list" aria-autocomplete="list" placeholder="اكتبي اسم المحافظة…" data-av-key="typeahead"></label><div class="av-prov-list" id="av-prov-list" role="listbox" hidden></div></div>`}
+   ${ro?'':`<div class="av-typeahead"><label class="field"><span>إضافة محافظة</span><input type="search" data-av-typeahead autocomplete="off" role="combobox" aria-expanded="false" aria-controls="av-prov-list" aria-autocomplete="list" placeholder="اسم المحافظة…" data-av-key="typeahead"></label><div class="av-prov-list" id="av-prov-list" role="listbox" hidden></div></div>`}
    <p class="form-error" data-av-error="prov" role="alert"></p></div>
   ${d.provinces.map(scope).join('')}`:''}
   <div class="av-block-head"><h3>${icon('note-pencil')} نص الوسم والملاحظة</h3></div>
@@ -189,7 +188,7 @@ function previewBlock(m,product,provinces){
    <div class="av-card-body"><b class="av-card-name">${E(product?.name||m.name||'')}</b>${product?.price!=null?`<span class="av-card-price">${E(M(product.price))}</span>`:''}
     <span class="av-label ${toneOf(l)}" data-av-label="${E(l.state+'|'+labelText(l))}"><i></i><span>${E(labelText(l))}</span></span>
     ${l.soon&&l.state!=='soon'?`<span class="av-card-line">${icon('clock-counter-clockwise')}سيتوفر قريبًا</span>`:''}
-    ${l.eta_date?`<span class="av-card-line">${icon('calendar-blank')}متوقع ${E(etaDay(l.eta_date))}</span>`:''}
+    ${l.eta_date?`<span class="av-card-line">${icon('calendar-blank')}متوقع ${shortDate(String(l.eta_date).slice(0,10))}</span>`:''}
     <span class="av-card-action ${blocked?'muted':''}">${blocked?icon('bell')+'نبّهيني عند التوفّر':icon('plus')+'إضافة إلى السلة'}</span></div>
    ${hidden?`<span class="av-card-hidden">${icon('eye')}مخفية من كتالوج المسوّقة</span>`:''}</article></div>
   <p class="av-note">${icon('info')} المعاينة من المسودة. لا يُنشر شيء قبل «حفظ».</p></section>`;
@@ -198,7 +197,7 @@ function demandBlock(m){
  const d=m.info?.demand;if(!d)return '';
  const max=Math.max(1,...(d.watchers_by_province||[]).map(x=>Number(x.marketers)||0));
  return `<section class="av-block av-demand"><div class="av-block-head"><h3>${icon('users-three')} الطلب على المنتج</h3></div>
-  <div class="av-demand-stats"><span><b>${N(d.watchers)}</b><small>مسوّقة تنتظر التنبيه</small></span><span><b>${N(d.waiting_orders)}</b><small>طلب بانتظار التوريد${d.waiting_units?' · '+N(d.waiting_units)+' قطعة':''}</small></span><span><b>${N(d.open_inquiries)}</b><small>استعلام مفتوح</small></span></div>
+  <div class="av-demand-stats"><span><b>${N(d.watchers)}</b><small>مسوّقة تنتظر التنبيه</small></span><span><b>${N(d.waiting_orders)}</b><small>طلب بانتظار التوريد${d.waiting_units?' · '+counted(d.waiting_units,'قطعة'):''}</small></span><span><b>${N(d.open_inquiries)}</b><small>استعلام مفتوح</small></span></div>
   ${(d.watchers_by_province||[]).length?`<ul class="av-demand-bars">${d.watchers_by_province.map(x=>`<li><span>${E(x.name)}</span><span class="av-bar"><i style="transform:scaleX(${(Number(x.marketers)||0)/max})"></i></span><b>${N(x.marketers)}</b></li>`).join('')}</ul>`:''}
   ${Number(d.open_inquiries)?button('الرد على الاستعلامات','avail-inquiries','','secondary','chat-circle'):''}</section>`;
 }
@@ -214,7 +213,7 @@ function statusBlock(m){
 }
 function footer(m,ro){
  if(ro)return `<footer class="sheet-footer av-footer"><p class="av-ro">${icon('eye')} قراءة فقط: لا يمكن حفظ قرار التوفّر من هذا الحساب.</p></footer>`;
- if(m.conflict)return `<footer class="sheet-footer av-footer"><div class="av-conflict" role="alert">${icon('warning-circle')}<span>حُفظ قرار أحدث لهذا المنتج من حساب آخر. حمّلي أحدث نسخة ثم أعيدي تعديلك.</span></div>${button('تحميل أحدث نسخة','avail-reload','','primary','arrows-clockwise')}</footer>`;
+ if(m.conflict)return `<footer class="sheet-footer av-footer"><div class="av-conflict" role="alert">${icon('warning-circle')}<span>حُفظ قرار أحدث لهذا المنتج من حساب آخر. يلزم تحميل أحدث نسخة ثم إعادة تعديلك.</span></div>${button('تحميل أحدث نسخة','avail-reload','','primary','arrows-clockwise')}</footer>`;
  return `<footer class="sheet-footer av-footer"><p class="av-save-state" role="status" aria-live="polite">${m.saved?`<span class="av-saved">${icon('check-circle')}حُفظ ونُشر للمسوّقات</span>`:m.error?`<span class="av-save-error">${E(m.error)}</span>`:m.changed?'تعديلات غير محفوظة':''}</p>
   <button type="submit" class="button primary av-save" ${m.saving?'disabled aria-busy="true"':''}>${m.saving?`<svg class="av-draw" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Zm0 0 7-7"/></svg><span>جارٍ الحفظ…</span>`:`${icon('check')}<span>حفظ ونشر</span>`}</button></footer>`;
 }
@@ -268,7 +267,7 @@ export function availabilityController(host){
    const info=await backend.productAvailability(id);
    if(session!==host.session()||m?.id!==id)return;
    m.info=info;m.draft=draftOf(info.decision);
-  }catch(e){if(m?.id===id)m.loadError=e.message||'تعذّر الاتصال.';}
+  }catch(e){if(m?.id===id)m.loadError=arabicError(e,'تعذّر الاتصال.');}
   if(!live())return;sheet.innerHTML=availabilitySheet(m,ctx());
   // A decision already «نفد المخزون» shows its warehouses straight away.
   if(m.info&&m.draft.mode==='manual'&&m.draft.state==='out')void scan();
@@ -288,7 +287,7 @@ export function availabilityController(host){
  function typeahead(input){
   const list=sheet.querySelector('#av-prov-list');if(!list)return;
   const q=input.value.trim(),chosen=new Set(m.draft.provinces),all=[...provinceNames(m,host.provinces()).entries()].filter(([id])=>!chosen.has(id));
-  const hits=all.filter(([,n])=>!q||n.includes(q)).slice(0,8);
+  const hits=all.filter(([,n])=>matches(q,n)).slice(0,8);
   list.innerHTML=hits.length?hits.map(([id,n],i)=>`<button type="button" role="option" class="av-prov-option" data-action="avail-prov-add" data-value="${E(id)}" aria-selected="${i===0}" id="av-opt-${E(id)}">${icon('map-pin')}<span>${E(n)}</span></button>`).join(''):`<p class="muted">${q?'لا محافظة بهذا الاسم.':'كل المحافظات مختارة.'}</p>`;
   list.hidden=false;input.setAttribute('aria-expanded','true');
  }
@@ -333,7 +332,7 @@ export function availabilityController(host){
    paint('now','choose','suggest','editor','preview','demand','history');
   }catch(e){
    if(m?.id!==id)return;
-   if(/قرار أحدث/.test(e.message||''))m.conflict=true;else m.error=e.message||'تعذّر حفظ القرار.';
+   if(/قرار أحدث/.test(e.message||''))m.conflict=true;else m.error=arabicError(e,'تعذّر حفظ القرار.');
   }finally{host.setBusy(false);if(m?.id===id){m.saving=false;paint('footer');}}
  }
  // Inputs inside the sheet: every change updates the draft and only the slots it affects.
@@ -408,18 +407,20 @@ export function inquiriesWorkspace(iq,canEdit){
     ${d.kind!=='available'?`<label class="field compact inq-period"><span>المدة</span><input data-inq-period value="${E(d.period)}" placeholder="مثل: أسبوعين" maxlength="40"></label>`:''}
     <label class="field wide"><span>نص الرد (يصل للمسوّقة إشعارًا)</span><textarea data-inq-text rows="2" maxlength="300">${E(d.text)}</textarea></label>
     <p class="form-error" data-inq-error role="alert"></p>
-    <div class="inq-send"><small>${N(d.ids.length)} من ${N(g.items.length)} سيصلهن الرد</small><button type="button" class="button primary" data-action="inq-send" data-value="${E(g.key)}"${busy||!d.ids.length?' disabled':''}${busy?' aria-busy="true"':''}>${icon('check')}<span>${busy?'جارٍ الإرسال…':d.ids.length>1?'إرسال الرد للجميع':'إرسال الرد'}</span></button></div></div>`:''}</article>`;}).join('')}</div>`;
+    <div class="inq-send"><small>يصل الرد إلى ${N(d.ids.length)} من ${counted(g.items.length,'مسوّقة','',{after:true})}</small><button type="button" class="button primary" data-action="inq-send" data-value="${E(g.key)}"${busy||!d.ids.length?' disabled':''}${busy?' aria-busy="true"':''}>${icon('check')}<span>${busy?'جارٍ الإرسال…':d.ids.length>1?'إرسال الرد للجميع':'إرسال الرد'}</span></button></div></div>`:''}</article>`;}).join('')}</div>`;
 }
 
 /** host: {state, backend, render(), notify(), verifyAccess(), setBusy(v), homeChanged()}; state.inquiries holds the list. */
 export function inquiriesController(host){
  const {state,backend}=host;let read=0;
  const iq=()=>state.inquiries;
+ // Replies that were written and not sent wait in the page: only closing the page loses them.
+ const written=()=>Object.values(iq().drafts).some(d=>d.edited||d.period);
  const draft=key=>{const q=iq(),g=inquiryGroups(q.list).find(x=>x.key===key);if(!g)return null;return q.drafts[key]||(q.drafts[key]={kind:'within',period:'',text:replyText('within',''),ids:g.items.map(x=>x.id),edited:false});};
  async function load(shared){
   const q=iq(),r=++read;q.loading=true;q.error='';
   try{const list=await (shared??backend.availabilityInquiries('open'));if(r!==read)return;q.list=list;state.data.inquiriesOpen=list.length;}
-  catch(e){if(r===read)q.error=e.message||'تعذّر التحميل.';}
+  catch(e){if(r===read)q.error=arabicError(e,'تعذّر التحميل.');}
   finally{if(r===read){q.loading=false;host.render();host.homeChanged();}}
  }
  function event(t){
@@ -435,13 +436,13 @@ export function inquiriesController(host){
   const q=iq(),d=draft(key);if(!d||q.sending)return;
   const box=document.querySelector(`[data-inq-group="${CSS.escape(key)}"]`),error=box?.querySelector('[data-inq-error]');
   const text=d.text.trim();
-  if(text.includes('[مدة]')){if(error)error.textContent='اكتبي المدة بدل [مدة] قبل الإرسال.';return;}
-  if(text.length<2){if(error)error.textContent='اكتبي نص الرد.';return;}
+  if(text.includes('[مدة]')){if(error)error.textContent='يلزم كتابة المدة بدل [مدة] قبل الإرسال.';return;}
+  if(text.length<2){if(error)error.textContent='يلزم كتابة نص الرد.';return;}
   q.sending=key;host.setBusy(true);host.render();
-  try{if(!await host.verifyAccess())return;const n=await backend.answerAvailabilityInquiry(d.ids,d.kind,text);delete q.drafts[key];host.notify(n>1?`أُرسل الرد إلى ${n} مسوّقات.`:'أُرسل الرد إلى المسوّقة.');}
-  catch(e){q.sending=null;host.render();const el=document.querySelector(`[data-inq-group="${CSS.escape(key)}"] [data-inq-error]`);if(el)el.textContent=e.message||'تعذّر الإرسال.';return;}
+  try{if(!await host.verifyAccess())return;const n=await backend.answerAvailabilityInquiry(d.ids,d.kind,text);delete q.drafts[key];host.notify(n>1?`أُرسل الرد إلى ${counted(n,'مسوّقة','',{after:true})}.`:'أُرسل الرد إلى المسوّقة.');}
+  catch(e){q.sending=null;host.render();const el=document.querySelector(`[data-inq-group="${CSS.escape(key)}"] [data-inq-error]`);if(el)el.textContent=arabicError(e,'تعذّر الإرسال.');return;}
   finally{host.setBusy(false);}
   q.sending=null;await load();
  }
- return {load,event,send,reset(){read++;}};
+ return {load,event,send,draft:written,reset(){read++;}};
 }

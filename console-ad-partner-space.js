@@ -3,6 +3,7 @@
 // server; this page only draws what the agency's own workspace returns.
 import { date, escapeHTML as E } from './console-model.js';
 import { icon } from './console-views.js';
+import { arabicError, serviceError } from './console-errors.js';
 
 const STATES = {
   pending_review: ['بانتظار مراجعة NatureCare', 'amber', 'clock-counter-clockwise'],
@@ -19,9 +20,9 @@ const META_STATUS = { 1: 'نشط', 2: 'معطّل', 3: 'مبالغ غير مسد
 const OUTCOMES = {
   cancelled: 'ألغيت الموافقة في Meta. لم يتغيّر أي حساب.',
   denied: 'رفضت Meta الموافقة. لم يتغيّر أي حساب.',
-  missing_permission: 'لم تُمنح صلاحية إدارة الإعلانات وقراءة حافظة الأعمال معًا. أعد الربط ووافق على الصلاحيتين.',
-  disabled: 'تعذّر إكمال الربط لأن حساب Meta غير متاح. راجع حالة حسابك في Meta ثم أعد المحاولة.',
-  exchange_failed: 'تعذّر تأكيد الموافقة مع Meta. أعد المحاولة بعد قليل.',
+  missing_permission: 'لم تُمنح صلاحية إدارة الإعلانات وقراءة حافظة الأعمال معًا. يلزم إعادة الربط والموافقة على الصلاحيتين.',
+  disabled: 'تعذّر إكمال الربط لأن حساب Meta غير متاح. يلزم مراجعة حالة حسابك في Meta ثم إعادة المحاولة.',
+  exchange_failed: 'تعذّر تأكيد الموافقة مع Meta. يمكن إعادة المحاولة بعد قليل.',
 };
 const SIMULATIONS = [['ready', 'موافقة'], ['denied', 'رفض'], ['missing_permission', 'صلاحية ناقصة'], ['no_assets', 'بلا حسابات'], ['disabled', 'حساب معطّل']];
 const list = (value) => Array.isArray(value) ? value : [];
@@ -30,10 +31,7 @@ const request = () => crypto.randomUUID();
 
 async function invoke(backend, body) {
   const { data, error } = await backend.client.functions.invoke('ads-meta-connect', { body });
-  if (error) {
-    const detail = await error.context?.json?.().catch(() => null);
-    throw new Error(detail?.error || detail?.message || 'تعذّر الاتصال بخدمة Meta. أعد المحاولة.');
-  }
+  if (error) throw new Error(await serviceError(error, 'تعذّر الاتصال بخدمة Meta. يمكن إعادة المحاولة.'));
   return data;
 }
 
@@ -53,12 +51,12 @@ function proved(attempt, linked, choosing, picked) {
   const accounts = list(assets.accounts);
   if (!accounts.length) {
     return `<div class="ap-stage" data-stage="empty">${steps(1)}<div class="ap-note warning">${icon('warning-circle')}<p>لم تُظهر Meta أي حساب إعلاني تابع لحافظة أعمال في هذه الموافقة.
-      أضف الحساب إلى حافظة الأعمال أو اطلب من مسؤولها منحك صلاحية عليه، ثم أعد الربط.</p></div>
+      يلزم إضافة الحساب إلى حافظة الأعمال أو طلب الصلاحية من مسؤولها عليه، ثم إعادة الربط.</p></div>
       <div class="ap-actions"><button type="button" class="button primary" data-ap-action="start">${icon('arrow-up-right')}<span>إعادة الربط عبر Meta</span></button></div></div>`;
   }
   const groups = list(assets.businesses).map((business) => [business, accounts.filter((a) => a.business_id === business.id)]);
   return `<form class="ap-stage" data-stage="choose" data-ap-choose>${steps(1)}
-    <div><h3>الحسابات التي أثبتتها Meta</h3><p class="muted">اختر حسابًا واحدًا. يُحفظ بانتظار مراجعة NatureCare ولا يُستخدم قبل اعتماده.</p></div>
+    <div><h3>الحسابات التي أثبتتها Meta</h3><p class="muted">يلزم اختيار حساب واحد. يُحفظ بانتظار مراجعة NatureCare ولا يُستخدم قبل اعتماده.</p></div>
     ${groups.map(([business, rows]) => `<fieldset class="ap-business"><legend>${icon('users-three')}<span>${E(business.name)}</span>
       <bdi class="muted" dir="ltr">${E(business.id)}</bdi></legend>
       ${rows.map((a) => {
@@ -90,7 +88,7 @@ function connectPanel(doc, view) {
     const expired = attempt?.status === 'expired';
     body = `<div class="ap-stage" data-stage="start">${steps(linked.size ? 2 : 0)}
       ${outcome ? `<div class="ap-note warning" role="status">${icon('warning-circle')}<p>${E(outcome)}</p></div>` : ''}
-      ${expired ? `<div class="ap-note" role="status">${icon('clock-counter-clockwise')}<p>انتهت صلاحية نتيجة الربط السابقة. ابدأ ربطًا جديدًا.</p></div>` : ''}
+      ${expired ? `<div class="ap-note" role="status">${icon('clock-counter-clockwise')}<p>انتهت صلاحية نتيجة الربط السابقة. يلزم بدء ربط جديد.</p></div>` : ''}
       <div class="ap-explain"><h3>ما الذي تطلبه NatureCare من Meta؟</h3>
         <ul><li>${icon('target')}<span><strong>إدارة الإعلانات</strong> على الحساب الذي تختاره فقط، لتشغيل الحملات الممولة عبر جهتك بعد اعتمادها.</span></li>
         <li>${icon('users-three')}<span><strong>قراءة حافظة الأعمال</strong> لمعرفة الجهة المالكة للحساب وحالته ووسيلة الدفع.</span></li></ul>
@@ -124,7 +122,7 @@ function linkedPanel(doc, view) {
         ${['revoked', 'rejected'].includes(a.status) ? '' : `<button type="button" class="button secondary" data-ap-action="check" data-ap-value="${E(a.id)}"
           ${checking ? 'disabled aria-busy="true"' : ''}>${icon('arrows-clockwise')}<span>${checking ? 'جارٍ التحقق…' : 'إعادة التحقق'}</span></button>`}
       </article>`;
-    }).join('')}</div>` : `<div class="ap-empty">${icon('target')}<p>لم تربط أي حساب بعد. ابدأ من «المتابعة إلى Meta».</p></div>`}</section>`;
+    }).join('')}</div>` : `<div class="ap-empty">${icon('target')}<p>لم تربط أي حساب بعد. يلزم البدء من «المتابعة إلى Meta».</p></div>`}</section>`;
 }
 
 export function createPartnerSpace({ backend, onLogout }) {
@@ -148,7 +146,7 @@ export function createPartnerSpace({ backend, onLogout }) {
       <div data-ap-live-slot></div>`;
     if (!doc) {
       root.innerHTML = head + (failure
-        ? `<section class="panel ap-blocked" role="alert">${icon('warning-circle')}<h2>تعذّر فتح مساحة الوسيط</h2><p>${E(failure.message || 'أعد المحاولة.')}</p>
+        ? `<section class="panel ap-blocked" role="alert">${icon('warning-circle')}<h2>تعذّر فتح مساحة الوسيط</h2><p>${E(failure.message || 'يمكن إعادة المحاولة.')}</p>
           <button type="button" class="button primary" data-ap-action="reload">${icon('arrows-clockwise')}<span>إعادة المحاولة</span></button></section>`
         : `<section class="panel ap-skeleton" aria-busy="true" aria-label="جارٍ تحميل مساحة الوسيط"><i></i><i></i><i></i></section>`);
     } else {
@@ -176,11 +174,11 @@ export function createPartnerSpace({ backend, onLogout }) {
     try {
       const result = await invoke(backend, { action: 'partner_start' });
       if (typeof result?.authorizationUrl !== 'string' || !/^https:\/\/www\.facebook\.com\//.test(result.authorizationUrl)) {
-        throw new Error('تعذّر فتح صفحة Meta الآن. أعد المحاولة.');
+        throw new Error('تعذّر فتح صفحة Meta الآن. يمكن إعادة المحاولة.');
       }
       location.assign(result.authorizationUrl);
     } catch (error) {
-      view.starting = false; view.error = error.message; paint();
+      view.starting = false; view.error = arabicError(error); paint();
       root.querySelector('[data-ap-action="start"]')?.focus();
     }
   }
@@ -188,13 +186,13 @@ export function createPartnerSpace({ backend, onLogout }) {
     try {
       doc = await backend.rpc('ads_partner_action', { p_action: 'simulate_connect', p_payload: { scenario }, p_request_id: request() });
       paint();
-    } catch (error) { view.error = error.message; paint(); }
+    } catch (error) { view.error = arabicError(error); paint(); }
   }
   // The choice stays on screen while it saves and after a refusal: the form is locked in place, never redrawn empty.
   async function choose(form) {
     const picked = form.querySelector('input[name="account"]:checked');
     const error = form.querySelector('[data-ap-error]');
-    if (!picked) { error.textContent = 'اختر حسابًا من القائمة.'; error.hidden = false; return; }
+    if (!picked) { error.textContent = 'يلزم اختيار حساب من القائمة.'; error.hidden = false; return; }
     if (view.choosing) return;
     view.choosing = true; view.picked = picked.value;
     const submit = form.querySelector('button[type="submit"]'), label = submit?.querySelector('span'), before = label?.textContent;
@@ -228,7 +226,7 @@ export function createPartnerSpace({ backend, onLogout }) {
       await invoke(backend, { action: 'partner_check', account: id });
       await reload();
     } catch (error) {
-      message = error.message || 'تعذّر التحقق من Meta. أعد المحاولة.';
+      message = arabicError(error,'تعذّر التحقق من Meta. يمكن إعادة المحاولة.');
       view.checkError = { id, message };
     }
     view.checking = null;

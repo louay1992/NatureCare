@@ -1,8 +1,8 @@
 // «أهدافي وتحدّي الفريق»: the workspace's markup, as pure functions from its state to HTML. Behaviour lives in
 // console-goals-admin.js. Money is whole Syrian pounds; dates read in Damascus time with the club's formats.
-import { escapeHTML as E, number as N, matches } from "./console-model.js";
-import { icon } from "./console-views.js";
-import { arCount, fullDate, shortDate, until } from "./console-club-views.js";
+import { escapeHTML as E, number as N, matches, money, shortDate, longDateTime, counted, span } from "./console-model.js";
+import { icon,noRows } from "./console-views.js";
+import { until } from "./console-club-views.js";
 
 export const TABS = [
   ["challenges", "المتابعة", "eye"],
@@ -14,29 +14,13 @@ export const FLAGS = [
   ["challenge_funding_enabled", "حجز الجوائز"],
 ];
 export const NO_MONEY = "لا شيء مالي يعمل قبل تفعيل حجز الجوائز.";
-export const money = (v) => `${N(v)} ل.س`;
-export { fullDate, shortDate, arCount };
 
-// Arabic number agreement for the nouns this page counts (same rule as the club's arCount).
-const FORMS = {
-  share: ["حصة", "حصتان", "حصص", "حصة", "حصة"],
-  challenge: ["تحدٍّ", "تحدّيان", "تحدّيات", "تحدّياً", "تحدٍّ"],
-  order: ["طلب", "طلبان", "طلبات", "طلباً", "طلب"],
-  unit: ["قطعة", "قطعتان", "قطع", "قطعة", "قطعة"],
-  note: ["ملاحظة", "ملاحظتان", "ملاحظات", "ملاحظة", "ملاحظة"],
-};
-export function counted(n, noun) {
-  const f = FORMS[noun], v = Math.abs(Math.trunc(Number(n) || 0)), r = v % 100;
-  if (v === 1) return f[0];
-  if (v === 2) return f[1];
-  return `${N(v)} ${r >= 3 && r <= 10 ? f[2] : r >= 11 || v === 0 ? f[3] : f[4]}`;
-}
 
 export const act = (label, name, { id = "", style = "secondary", ic = "", attrs = "" } = {}) =>
   `<button type="button" class="button ${style}" data-ga-act="${name}"${id !== "" ? ` data-id="${E(id)}"` : ""} ${attrs}>${ic ? icon(ic) : ""}<span>${E(label)}</span></button>`;
 export const emptyState = (title, text, action = "", ic = "leaf") =>
   `<div class="club-empty"><span class="club-empty-icon" aria-hidden="true">${icon(ic)}</span><h3>${E(title)}</h3><p>${E(text)}</p>${action}</div>`;
-export const errorState = (message, retry, detail = "لم يتغير شيء. تحقق من الاتصال ثم أعد المحاولة.") =>
+export const errorState = (message, retry, detail = "لم يتغير شيء. يلزم التحقق من الاتصال ثم إعادة المحاولة.") =>
   `<div class="club-error" role="alert"><span class="round-icon red" aria-hidden="true">${icon("warning-circle")}</span><div class="grow"><h3>${E(message)}</h3><p>${E(detail)}</p></div>${act("إعادة المحاولة", retry, { ic: "arrows-clockwise" })}</div>`;
 
 // ---------- Chrome: the three switches at a glance, and the two tabs ----------
@@ -74,26 +58,26 @@ export function challenges(st) {
       `${unfunded ? `<p class="ga-money-note">${icon("shield-check")}<span>${E(NO_MONEY)}</span></p>` : ""}${off || unfunded ? act("فتح التفعيل والسياسات", "tab", { id: "settings", style: "primary", ic: "sliders-horizontal" }) : ""}`, "target")}</section>`;
   }
   return `${where(list)}
-    <section class="panel club-panel ga-list-panel" aria-labelledby="ga-list-title"><div class="club-panel-head"><div><h2 id="ga-list-title">التحدّيات المعلنة</h2><p>الأحدث أولاً، والجارية قبل المنتهية.</p></div></div>
+    <section class="panel club-panel ga-list-panel" aria-labelledby="ga-list-title"><div class="club-panel-head"><div><h2 id="ga-list-title">التحدّيات المعلنة</h2><p>الأحدث أولًا، والجارية قبل المنتهية.</p></div></div>
       <div class="ga-toolbar"><label class="club-search">${icon("magnifying-glass")}<input type="search" data-ga-search="1" aria-label="بحث في التحدّيات" placeholder="تحدٍّ، فريق، مشرفة أو مسوّقة" value="${E(st.query)}" autocomplete="off"></label>
-        <div class="club-chips" role="group" aria-label="تصفية التحدّيات" data-ga-chips>${chips(list.challenges, st.filter)}</div></div>
+        <div class="club-chips" role="group" aria-label="فلاتر التحدّيات" data-ga-chips>${chips(list.challenges, st.filter)}</div></div>
       <div class="ga-list" data-ga-list>${challengeList(st)}</div></section>`;
 }
 
 // The questions this tab answers: where is every challenge's prize, and does anything wait for the administration?
 // Money that is still held is the one gold accent; paid is forest; returned is grey.
-const METRIC = { orders: "order", sales_value: null, product_orders: "order", product_units: "unit" };
+const METRIC = { orders: "طلب", sales_value: null, product_orders: "طلب", product_units: "قطعة" };
 const rowsOf = (c) => (Array.isArray(c.rows) ? c.rows : []);
 export const heldShares = (c) => rowsOf(c).filter((r) => r.share_state === "held");
-export const amount = (c, v) => (c.metric === "sales_value" ? money(v) : counted(v, METRIC[c.metric] ?? "order"));
+export const amount = (c, v) => (c.metric === "sales_value" ? money(v) : counted(v, METRIC[c.metric] ?? "طلب"));
 export function targetText(c) {
   const product = c.product?.name ? `«${c.product.name}»` : "المنتج";
   if (c.metric === "sales_value") return `مبيعات بقيمة ${money(c.target)}`;
-  if (c.metric === "product_units") return `${counted(c.target, "unit")} من ${product}`;
-  if (c.metric === "product_orders") return `${counted(c.target, "order")} من ${product}${Number(c.min_qty) > 1 ? ` (${counted(c.min_qty, "unit")} على الأقل في الطلب)` : ""}`;
-  return counted(c.target, "order");
+  if (c.metric === "product_units") return `${counted(c.target, "قطعة")} من ${product}`;
+  if (c.metric === "product_orders") return `${counted(c.target, "طلب")} من ${product}${Number(c.min_qty) > 1 ? ` (${counted(c.min_qty, "قطعة")} على الأقل في الطلب)` : ""}`;
+  return counted(c.target, "طلب");
 }
-const progressText = (c) => (c.metric === "sales_value" ? `${N(c.total)} من ${money(c.target)}` : `${N(c.total)} من ${counted(c.target, METRIC[c.metric] ?? "order")}`);
+const progressText = (c) => (c.metric === "sales_value" ? `${N(c.total)} من ${money(c.target)}` : `${N(c.total)} من ${counted(c.target, METRIC[c.metric] ?? "طلب")}`);
 // The ledger's three numbers for one challenge. `held` is what was held at publication, so what is still held is
 // what neither reached a marketer nor went back: prize = still held + paid + returned.
 export function holdOf(c) {
@@ -112,7 +96,7 @@ const timeText = (c) => c.state === "reached" ? `تُصرف الحصص ${shortDa
     : c.phase === "joining" ? `يُغلق الانضمام ${shortDate(c.join_closes_at)}`
       : c.phase === "waiting" ? `يبدأ ${shortDate(c.starts_at)}`
         : c.phase === "running" ? until(c.ends_at) : `انتهت ${shortDate(c.ends_at)}`;
-const waitingText = (n) => (n === 2 ? "حصتان تنتظران قرارك" : `${counted(n, "share")} تنتظر قرارك`);
+const waitingText = (n) => (n === 2 ? "حصتان تنتظران قرارك" : `${counted(n, "حصة")} تنتظر قرارك`);
 // Where the prize is, as a shape: held, paid, returned, in that order.
 const split = (still, paid, released, label) => {
   const total = Math.max(1, still + paid + released), part = (name, v) => (v > 0 ? `<i data-part="${name}" style="flex-grow:${v / total}"></i>` : "");
@@ -135,8 +119,8 @@ export const FILTERS = [
   ["done", "منتهية", (c) => !["open", "reached"].includes(c.state)],
 ];
 export function visible(challenges, filter, query) {
-  const test = FILTERS.find((f) => f[0] === filter)?.[2] ?? FILTERS[0][2], q = String(query ?? "").trim();
-  return challenges.filter((c) => test(c) && (!q || matches(q, c.title, c.team, c.sponsor, c.product?.name ?? "", ...rowsOf(c).map((r) => r.name))));
+  const test = FILTERS.find((f) => f[0] === filter)?.[2] ?? FILTERS[0][2];
+  return challenges.filter((c) => test(c) && matches(query, c.title, c.team, c.sponsor, c.product?.name, ...rowsOf(c).map((r) => r.name)));
 }
 // The page's known totals. Held comes from the ledger (the server's held_total); paid and returned are added over the
 // challenges shown, so the three must add up to their prizes: when they do not, the strip says so instead of hiding it.
@@ -154,7 +138,7 @@ function where(list) {
   const tile = (key, label, ic, value, base, cls = "") => `<div class="ga-kpi ${cls}" data-kpi="${key}"><span class="ga-kpi-top">${E(label)}<span class="ga-kpi-icon" aria-hidden="true">${icon(ic)}</span></span><strong class="club-num" data-value="${E(value)}">${E(N(value))}</strong><small>${base}</small></div>`;
   return `<section class="ga-where" aria-label="أين جوائز التحدّيات">
     <div class="ga-kpis">
-      ${tile("held", "محجوزة الآن", "wallet", t.held, `ل.س${t.holding ? ` · في ${E(t.holding === 1 ? "تحدٍّ واحد" : counted(t.holding, "challenge"))}` : ""}`, "is-held")}
+      ${tile("held", "محجوزة الآن", "wallet", t.held, `ل.س${t.holding ? ` · في ${E(t.holding === 1 ? "تحدٍّ واحد" : counted(t.holding, "تحدٍّ"))}` : ""}`, "is-held")}
       ${tile("paid", "صُرفت للمسوّقات", "check-circle", t.paid, "ل.س")}
       ${tile("released", "عادت للمشرفات", "clock-counter-clockwise", t.released, "ل.س")}
       ${tile("decisions", "حصص تنتظر قرارك", "warning-circle", t.shares, t.shares ? `بقيمة ${E(money(t.sharesValue))}` : "لا شيء ينتظر", t.shares ? "is-waiting" : "")}
@@ -162,7 +146,7 @@ function where(list) {
     <div class="ga-total" data-balanced="${t.balanced}"><span class="ga-total-label">كل الجوائز المعلنة <b class="club-num" data-kpi-total>${E(N(t.prizes))}</b> ل.س</span>
       ${split(t.held, t.paid, t.released, splitLabel(t.held, t.paid, t.released))}
       <ul class="ga-legend" aria-hidden="true"><li data-part="held">محجوزة</li><li data-part="paid">مصروفة</li><li data-part="released">عائدة</li></ul>
-      ${t.balanced ? "" : `<p class="ga-total-off">${icon("warning-circle")}<span>مجموع المحجوز والمصروف والعائد لا يساوي الجوائز المعروضة. راجع سجل كل تحدٍّ.</span></p>`}</div>
+      ${t.balanced ? "" : `<p class="ga-total-off">${icon("warning-circle")}<span>مجموع المحجوز والمصروف والعائد لا يساوي الجوائز المعروضة. يلزم مراجعة سجل كل تحدٍّ.</span></p>`}</div>
   </section>`;
 }
 const chips = (challenges, filter) => FILTERS.map(([id, label, test]) =>
@@ -171,7 +155,7 @@ const chips = (challenges, filter) => FILTERS.map(([id, label, test]) =>
 // ----- One challenge -----
 const SHARE = { paid: ["مصروفة", "green"], held: ["محجوزة", "amber"], released: ["أُعيدت", "gray"], none: ["لا حصة", "gray"] };
 const CLOSE = { at_target: "إغلاق عند بلوغ الهدف", at_end: "احتساب حتى نهاية المدة" };
-const BASIS = { company_price: "سعر الشركة", marketer_price: "سعر المسوّقة", customer_invoice: "فاتورة العميل" };
+const BASIS = { company_price: "سعر الشركة", marketer_price: "سعر المسوّقة", customer_invoice: "فاتورة الزبون" };
 function shares(c) {
   const rows = rowsOf(c), live = ["open", "reached"].includes(c.state);
   if (!rows.length) return `<p class="club-hint ga-d-empty">لم تنضم أي مسوّقة.</p>`;
@@ -217,7 +201,7 @@ export function detail(c) {
       <section class="ga-d-block" aria-label="المساهمات والحصص"><h4>المساهمات والحصص</h4>${shares(c)}
         ${live && rowsOf(c).length ? `<p class="club-hint">الحصص تقديرية حتى تثبيت النتائج: تُوزَّع الجائزة بنسبة مساهمة كل مسوّقة.</p>` : ""}</section>
       <section class="ga-d-block"><h4>سجل التحدّي</h4><ol class="ga-events" aria-label="سجل التحدّي">${events.map((e) => { const [title, fact, reason] = eventText(c, e);
-        return `<li data-event="${E(e.kind)}"><span class="ga-event-dot" aria-hidden="true"></span><div><b>${E(title)}</b>${fact ? ` <span class="club-num">${E(fact)}</span>` : ""}${reason ? `<q>${E(reason)}</q>` : ""}<small>${E(fullDate(e.at))} · ${E(e.actor ? e.actor : "تلقائياً")}</small></div></li>`; }).join("")}</ol></section>
+        return `<li data-event="${E(e.kind)}"><span class="ga-event-dot" aria-hidden="true"></span><div><b>${E(title)}</b>${fact ? ` <span class="club-num">${E(fact)}</span>` : ""}${reason ? `<q>${E(reason)}</q>` : ""}<small>${E(longDateTime(e.at))} · ${E(e.actor ? e.actor : "تلقائيًا")}</small></div></li>`; }).join("")}</ol></section>
     </div>
     <div class="ga-d-side">
       <section class="ga-d-block ga-d-hold" aria-label="أين جائزة هذا التحدّي"><h4>أين الجائزة</h4>
@@ -225,10 +209,10 @@ export function detail(c) {
         ${split(Math.max(0, h.still), h.paid, h.released, splitLabel(h.still, h.paid, h.released))}
         <p class="ga-conservation" data-conservation data-balanced="${h.balanced}">${h.balanced ? `<svg class="ga-check" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M5 8.3l2.1 2.1L11.2 6"/></svg>` : icon("warning-circle")}<span>${h.balanced
           ? `الجائزة <b class="club-num">${E(money(h.prize))}</b> = محجوزة + مصروفة + عائدة`
-          : `الجائزة <b class="club-num">${E(money(h.prize))}</b> لا تساوي مجموع المحجوز والمصروف والعائد. راجع السجل.`}</span></p></section>
+          : `الجائزة <b class="club-num">${E(money(h.prize))}</b> لا تساوي مجموع المحجوز والمصروف والعائد. يلزم مراجعة السجل.`}</span></p></section>
       ${signals.length ? `<section class="ga-d-block ga-d-notes"><h4>ملاحظات للمراجعة</h4><ul class="ga-notes" aria-label="ملاحظات للمراجعة">${signals.map((s) => `<li data-signal="${E(s.code)}">${E(signalText(c, s))}</li>`).join("")}</ul>
-        <p class="club-hint">دليل للمراجعة وليس حكماً: لا شيء هنا يوقف صرفاً أو يسترد مالاً من مسوّقة.</p></section>` : ""}
-      <section class="ga-d-block"><h4>شروط الإعلان</h4><dl class="ga-terms">${term("الهدف", targetText(c))}${t.version === 2 ? term("إغلاق التحدّي", SETTLED.close) : term("إغلاق التحدّي", CLOSE[t.close_policy])}${c.metric === "sales_value" ? term("قيمة المبيعات", BASIS[t.value_basis]) : ""}${t.version === 2 ? term("صرف الحصص", SETTLED.pay) : term("مهلة التثبيت", t.settle_hours === null || t.settle_hours === undefined ? "" : arCount(t.settle_hours, "hour", { bare: true }))}${term("أُعلن", fullDate(c.published_at))}${term("الانضمام حتى", fullDate(c.join_closes_at))}${term("المدة", `${shortDate(c.starts_at)} – ${shortDate(c.ends_at)}`)}${c.reached_at ? term("اكتمل الهدف", fullDate(c.reached_at)) : ""}${c.state === "reached" ? term("تُصرف الحصص", fullDate(c.settle_due_at)) : ""}${c.closed_at ? term("أُغلق", fullDate(c.closed_at)) : ""}</dl></section>
+        <p class="club-hint">دليل للمراجعة وليس حكمًا: لا شيء هنا يوقف صرفًا أو يسترد مالًا من مسوّقة.</p></section>` : ""}
+      <section class="ga-d-block"><h4>شروط الإعلان</h4><dl class="ga-terms">${term("الهدف", targetText(c))}${t.version === 2 ? term("إغلاق التحدّي", SETTLED.close) : term("إغلاق التحدّي", CLOSE[t.close_policy])}${c.metric === "sales_value" ? term("قيمة المبيعات", BASIS[t.value_basis]) : ""}${t.version === 2 ? term("صرف الحصص", SETTLED.pay) : term("مهلة التثبيت", t.settle_hours === null || t.settle_hours === undefined ? "" : span(t.settle_hours, "ساعة"))}${term("أُعلن", longDateTime(c.published_at))}${term("الانضمام حتى", longDateTime(c.join_closes_at))}${term("المدة", `${shortDate(c.starts_at)} – ${shortDate(c.ends_at)}`)}${c.reached_at ? term("اكتمل الهدف", longDateTime(c.reached_at)) : ""}${c.state === "reached" ? term("تُصرف الحصص", longDateTime(c.settle_due_at)) : ""}${c.closed_at ? term("أُغلق", longDateTime(c.closed_at)) : ""}</dl></section>
       ${live ? `<section class="ga-d-block ga-d-stop"><h4>إيقاف استثنائي</h4><p class="club-hint">يُغلق التحدّي الآن وتعود الجائزة كاملة إلى ${E(c.sponsor ?? "المشرفة")}. يُسجَّل السبب في السجل.</p>${act("إيقاف التحدّي", "cancel", { id: c.id, style: "danger-quiet", ic: "x" })}</section>` : ""}
     </div>
   </div>`;
@@ -238,7 +222,7 @@ function challengeRow(c, open) {
   return `<article class="ga-ch" data-challenge="${E(c.id)}" data-open="${open}" data-state="${E(c.state)}">
     <div class="ga-ch-row">
       <div class="ga-ch-main"><h3>${E(c.title)}</h3><p class="ga-ch-meta">${E(c.team ?? "—")} · المشرفة ${E(c.sponsor ?? "—")}</p>
-        <div class="ga-ch-flags"><span class="club-status ${tone}"><i></i>${E(word)}</span>${waiting ? `<span class="club-flag">${icon("warning-circle")}${E(waitingText(waiting))}</span>` : ""}${notes ? `<span class="ga-note-count">${E(counted(notes, "note"))}</span>` : ""}</div></div>
+        <div class="ga-ch-flags"><span class="club-status ${tone}"><i></i>${E(word)}</span>${waiting ? `<span class="club-flag">${icon("warning-circle")}${E(waitingText(waiting))}</span>` : ""}${notes ? `<span class="ga-note-count">${E(counted(notes, "ملاحظة"))}</span>` : ""}</div></div>
       <div class="ga-ch-progress"><div class="ga-ch-progress-top"><span>${E(progressText(c))}</span><b class="club-num">${E(N(p))}%</b></div>
         <div class="club-bar${c.state === "failed" || c.state === "cancelled" ? " is-off" : ""}" role="img" aria-label="التقدّم ${E(N(p))}%"><i style="--p:${p / 100}"></i></div><small>${E(timeText(c))}</small></div>
       <div class="ga-ch-prize"><span class="ga-ch-prize-top">الجائزة</span><strong class="club-num">${E(N(c.prize))} <small>ل.س</small></strong>
@@ -249,10 +233,9 @@ function challengeRow(c, open) {
 export function challengeList(st) {
   const all = st.list.challenges, shown = visible(all, st.filter, st.query);
   if (shown.length) return shown.map((c) => challengeRow(c, c.id === st.open)).join("");
-  const clear = act("مسح البحث والتصفية", "clear-filters", { ic: "x" });
-  if (String(st.query ?? "").trim()) return emptyState("لا تحدّي يطابق البحث", "جرّب اسم التحدّي أو الفريق أو المشرفة أو إحدى المسوّقات.", clear, "magnifying-glass");
-  if (st.filter === "decide") return emptyState("لا حصة تنتظر قرارك", "كل الحصص صُرفت أو أُعيدت.", clear, "check-circle");
-  return emptyState("لا تحدّيات في هذه الحالة", "اختر حالة أخرى أو اعرض الكل.", clear, "target");
+  const clear = act("مسح البحث والفلاتر", "clear-filters", { ic: "x" }), typed = String(st.query ?? "").trim();
+  if (!typed && st.filter === "decide") return emptyState("لا حصة تنتظر قرارك", "كل الحصص صُرفت أو أُعيدت.", clear, "check-circle");
+  return noRows({ filtered: true, clear, hint: typed ? "يمكن تجربة اسم التحدّي أو الفريق أو المشرفة أو إحدى المسوّقات." : "", draw: emptyState });
 }
 
 // ---------- Switches and policies ----------
@@ -265,7 +248,7 @@ export const POLICIES = [
   { key: "challenge_value_basis", legend: "كيف تُحسب قيمة المبيعات؟", hint: "يخص التحدّيات التي معيارها قيمة المبيعات. أجرة التوصيل لا تدخل في الحالتين.", options: [
     ["company_price", "سعر الشركة", "قيمة المنتجات في الطلب بسعر الشركة المعتمد لكل منتج."],
     ["marketer_price", "سعر المسوّقة", "قيمة المنتجات بسعر المسوّقة، دون الربح الذي تضيفه هي."],
-    ["customer_invoice", "فاتورة العميل", "ما يدفعه العميل ثمناً للمنتجات: سعر المسوّقة مع ربحها. رفع المسوّقة لربحها يرفع مساهمتها."],
+    ["customer_invoice", "فاتورة الزبون", "ما يدفعه الزبون ثمنًا للمنتجات: سعر المسوّقة مع ربحها. رفع المسوّقة لربحها يرفع مساهمتها."],
   ] },
 ];
 export const policyLabel = (key, value) => POLICIES.find((p) => p.key === key)?.options.find((o) => o[0] === value)?.[1] ?? "لم تُحسم بعد";
@@ -294,8 +277,8 @@ export const requirements = (d) => ({ challenges: !!d.team_challenges_enabled, v
 export const fundable = (d) => Object.values(requirements(d)).every(Boolean);
 export function draftErrors(d) {
   const errors = {}, days = whole(d.challenge_max_days, 1, 92), prize = whole(d.challenge_max_prize, 1, 999999999999);
-  if (days.empty || !days.valid) errors.challenge_max_days = "أقصى مدة للتحدّي رقم صحيح بين 1 و92 يوماً.";
-  if (!prize.valid) errors.challenge_max_prize = "سقف الجائزة رقم صحيح أكبر من صفر، أو يُترك فارغاً بلا سقف.";
+  if (days.empty || !days.valid) errors.challenge_max_days = "أقصى مدة للتحدّي رقم صحيح بين 1 و92 يومًا.";
+  if (!prize.valid) errors.challenge_max_prize = "سقف الجائزة رقم صحيح أكبر من صفر، أو يُترك فارغًا بلا سقف.";
   return errors;
 }
 // What the draft would store, in the server's own shape (call only when draftErrors() is empty). The stored closing
@@ -352,23 +335,23 @@ export function settings(st) {
     <p class="ga-money-note ga-settings-note${saved.challenge_funding_enabled ? " is-on" : ""}" data-ga-funding-note>${icon(saved.challenge_funding_enabled ? "check-circle" : "shield-check")}<span>${E(saved.challenge_funding_enabled ? FUNDING_ON : NO_MONEY)}</span></p>
     <div class="ga-settings-col">
       <section class="panel club-panel ga-switches" aria-labelledby="ga-switches-title"><div class="club-panel-head"><div><h2 id="ga-switches-title">مفاتيح التشغيل</h2><p>كل مفتاح متوقف حتى تفعّله الإدارة، ولا يعمل شيء في التطبيقات قبل ذلك.</p></div></div>
-        ${switchRow("personal_goals_enabled", "أهدافي", "هدف شخصي يكتبه صاحب الحساب لنفسه ويُحسب تقدّمه من أرباحه وطلباته المسجّلة. لا يحجز مالاً ولا يغيّر رصيداً.", personal)}
-        ${switchRow("team_challenges_enabled", "تحدّي الفريق", "تجهّز المشرفة تحدّياً لمسوّقات فريقها وتموّل جائزته من رصيدها. لا يُعلن تحدٍّ قبل تفعيل حجز الجوائز.")}
-        ${switchRow("challenge_funding_enabled", "حجز الجوائز", "عند إعلان التحدّي تُحجز جائزته كاملة من رصيد المشرفة، ثم تُصرف حصصاً للمسوّقات عند النجاح أو تعود إليها كاملة.", why, `aria-describedby="ga-funding-why"${ready ? "" : " disabled"}`)}
+        ${switchRow("personal_goals_enabled", "أهدافي", "هدف شخصي يكتبه صاحب الحساب لنفسه ويُحسب تقدّمه من أرباحه وطلباته المسجّلة. لا يحجز مالًا ولا يغيّر رصيدًا.", personal)}
+        ${switchRow("team_challenges_enabled", "تحدّي الفريق", "تجهّز المشرفة تحدّيًا لمسوّقات فريقها وتموّل جائزته من رصيدها. لا يُعلن تحدٍّ قبل تفعيل حجز الجوائز.")}
+        ${switchRow("challenge_funding_enabled", "حجز الجوائز", "عند إعلان التحدّي تُحجز جائزته كاملة من رصيد المشرفة، ثم تُصرف حصصًا للمسوّقات عند النجاح أو تعود إليها كاملة.", why, `aria-describedby="ga-funding-why"${ready ? "" : " disabled"}`)}
       </section>
       <section class="panel club-panel ga-limits" aria-labelledby="ga-limits-title"><div class="club-panel-head"><div><h2 id="ga-limits-title">حدود التحدّي</h2><p>تُطبَّق على كل تحدٍّ قبل إعلانه.</p></div></div>
-        <div class="ga-limit-grid">${number("challenge_max_days", "أقصى مدة للتحدّي بالأيام", "أقصى مدة للتحدّي بالأيام", "من يوم إلى 92 يوماً.", "")}
+        <div class="ga-limit-grid">${number("challenge_max_days", "أقصى مدة للتحدّي بالأيام", "أقصى مدة للتحدّي بالأيام", "من يوم إلى 92 يومًا.", "")}
         ${number("challenge_max_prize", "سقف الجائزة (ل.س)", "سقف الجائزة بالليرة السورية", "أعلى جائزة تحجزها مشرفة لتحدٍّ واحد.", prizePreview(d.challenge_max_prize), 'placeholder="بلا سقف"')}</div>
       </section>
     </div>
-    <section class="panel club-panel ga-decisions" aria-labelledby="ga-decisions-title"><div class="club-panel-head"><div><h2 id="ga-decisions-title">قرار تحدّي الفريق</h2><p>قرار واحد ينتظر الإدارة. لا خيار محدد مسبقاً، وحجز الجوائز لا يُفعَّل قبل حسمه.</p></div></div>
+    <section class="panel club-panel ga-decisions" aria-labelledby="ga-decisions-title"><div class="club-panel-head"><div><h2 id="ga-decisions-title">قرار تحدّي الفريق</h2><p>قرار واحد ينتظر الإدارة. لا خيار محدد مسبقًا، وحجز الجوائز لا يُفعَّل قبل حسمه.</p></div></div>
       ${POLICIES.map(policy).join("")}
       <section class="ga-decision ga-settled" aria-labelledby="ga-settled-title"><div class="ga-decision-head"><h3 id="ga-settled-title">محسومة في شروط كل تحدٍّ</h3><span class="ga-settled-tag">${mark}<span>حسمها المرجع</span></span></div>
         <dl class="ga-facts">${fact("إغلاق التحدّي", SETTLED.close)}${fact("صرف الحصص", SETTLED.pay)}</dl>
-        <p class="club-hint">يُعاد التحقق من الطلبات عند بلوغ الهدف ثم تُوزَّع الجائزة حسب المساهمة. المرتجع بعد الصرف لا يسترد شيئاً من الجائزة، ويُعكس ربحه المعتاد ويُبلَّغ به هنا.</p></section>
-      <p class="ga-terms-note">${icon("file-text")}<span>تغيير القرارات لا يمسّ تحدّياً أُعلن: كل تحدٍّ يحمل الشروط التي أُعلن بها حتى نهايته.</span></p>
+        <p class="club-hint">يُعاد التحقق من الطلبات عند بلوغ الهدف ثم تُوزَّع الجائزة حسب المساهمة. المرتجع بعد الصرف لا يسترد شيئًا من الجائزة، ويُعكس ربحه المعتاد ويُبلَّغ به هنا.</p></section>
+      <p class="ga-terms-note">${icon("file-text")}<span>تغيير القرارات لا يمسّ تحدّيًا أُعلن: كل تحدٍّ يحمل الشروط التي أُعلن بها حتى نهايته.</span></p>
     </section>
-    <p class="club-hint ga-saved-at">آخر حفظ للإعدادات: ${E(fullDate(saved.updated_at))}</p>
+    <p class="club-hint ga-saved-at">آخر حفظ للإعدادات: ${E(longDateTime(saved.updated_at))}</p>
     <div class="ga-savebar" data-ga-savebar data-dirty="${dirty}"><p class="club-form-error" role="alert" data-ga-form-error hidden></p>
       <div class="ga-savebar-row"><span class="ga-savebar-note"><i aria-hidden="true"></i>تغييرات غير محفوظة</span><button type="button" class="button secondary" data-ga-act="undo">تراجع</button><button type="submit" class="button primary">${icon("check")}<span>حفظ الإعدادات</span></button></div></div>
   </form>`;
@@ -377,5 +360,5 @@ export function settings(st) {
 export function fundingFacts(d) {
   const row = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value)}</dd></div>`;
   const prize = whole(d.challenge_max_prize, 1, 999999999999);
-  return `<dl class="ga-facts">${row("إغلاق التحدّي", SETTLED.close)}${row("صرف الحصص", SETTLED.pay)}${row("قيمة المبيعات", policyLabel("challenge_value_basis", d.challenge_value_basis))}${row("أقصى مدة", arCount(whole(d.challenge_max_days, 1, 92).value, "day", { bare: true }))}${row("سقف الجائزة", prize.empty ? "بلا سقف" : money(prize.value))}</dl>`;
+  return `<dl class="ga-facts">${row("إغلاق التحدّي", SETTLED.close)}${row("صرف الحصص", SETTLED.pay)}${row("قيمة المبيعات", policyLabel("challenge_value_basis", d.challenge_value_basis))}${row("أقصى مدة", span(whole(d.challenge_max_days, 1, 92).value, "يوم"))}${row("سقف الجائزة", prize.empty ? "بلا سقف" : money(prize.value))}</dl>`;
 }

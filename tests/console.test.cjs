@@ -11,25 +11,25 @@ test('membership controls require full administration and respect approved, susp
  const disabledTeam={...member,team:{...member.team,active:false}};
  assert.match(userSheet(disabledTeam,allowed),/data-action="user-suspend-membership"/,'suspension is still available for an inactive team');
  assert.doesNotMatch(userSheet({...disabledTeam,status:'suspended'},allowed),/data-action="user-reactivate-membership"/);
- assert.match(userSheet({...disabledTeam,status:'suspended'},allowed),/فعّل الفريق أولاً/);
+ assert.match(userSheet({...disabledTeam,status:'suspended'},allowed),/يلزم تفعيل الفريق أولًا/);
  for(const status of ['pending','rejected','no_team'])assert.doesNotMatch(userSheet({...member,status},allowed),/data-action="user-(?:suspend|reactivate)-membership"/);
 });
 test('new console explains incomplete coverage and does not infer cash or membership approval',async()=>{
  const {blankData,attention,areaReady,orderState,searchResults}=await import('../console-model.js');
  const d=blankData();Object.assign(d,{settings:{supervisor_min:5,supervisor_max:15},provinces:[{id:'p',active:true,name:'محافظة اختبار'}],areas:[{id:'a',province_id:'p',captain_id:'c',active:true}],captains:[{id:'c',active:true,warehouse_id:'w'}],warehouses:[{id:'w',name:'مصدر'}],memberships:[{id:'m',name:'عضوية اختبار',status:'pending'}],operations:{waiting:[],waiting_count:201,reservations:[]}});
  assert.equal(areaReady(d.areas[0],d),true);
- assert.equal(attention(d).find(x=>x.id==='waiting').title,'201 طلب بانتظار الإسناد','full waiting count, not truncated waiting rows');
+ assert.equal(attention(d).find(x=>x.id==='waiting').title,'201 طلب بلا كابتن','full waiting count, not truncated waiting rows');
  assert.equal(attention(d).find(x=>x.id==='pending').route,'teams');
  d.captains[0].active=false;
  assert.equal(areaReady(d.areas[0],d),false);assert.ok(attention(d).some(x=>x.id==='gaps'));
- assert.deepEqual(orderState({status:'new',order_source:'marketer_app'}),['بانتظار الإسناد','amber']);
+ assert.deepEqual(orderState({status:'new',order_source:'marketer_app'}),['بلا كابتن','amber']);
  assert.deepEqual(orderState({status:'delivered'}),['تم التسليم','green']);
  assert.equal(searchResults(d,'منتج غير موجود').length,0);
 });
 test('read errors fail the complete load; a missing finance response never becomes a zero ledger',async()=>{
  const {ConsoleBackend}=await import('../console-data.js');
  const client={rpc:async name=>({data:name==='commerce_admin_data'?{}:[],error:null}),from:table=>{const q={select:()=>q,eq:()=>q,order:()=>q,range:async()=>({data:[],error:table==='captain_balances'?{message:'finance unavailable'}:null}),limit:async()=>({data:[],error:null})};return q;}};
- await assert.rejects(new ConsoleBackend(client).load(),/finance unavailable/);
+ await assert.rejects(new ConsoleBackend(client).load(),{message:'تعذّرت قراءة البيانات. يمكن إعادة المحاولة.',original:'finance unavailable'});
 });
 test('captain payment summaries ignore late reads from replaced sessions and older refreshes',async t=>{
  const {blankCaptainRequests,captainRequestsController}=await import('../console-captain-requests.js');
@@ -92,17 +92,19 @@ test('standalone menu has one internal destination per section', async () => {
   const ids = ROUTES.map(([id]) => id);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(new Set(ROUTES.map(r => r[1])).size, ids.length);
-  // Check the complete permission catalogue and the dashboard's visible reading order separately.
-  const links = [...nav.matchAll(/href="\/console#([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual([...links].sort(), [...ids].sort());
-  assert.deepEqual(links, [
+  // Check the complete permission catalogue and the dashboard's visible reading order separately. Close sections share one
+  // entry, which names them all: «orders» alone, «finance captain-requests custody-reconciliation» as tabs of one page.
+  const entries = [...nav.matchAll(/href="\/console#([^"]+)" class="nav-item [^"]*" data-routes="([^"]+)"/g)].map(m => [m[1], m[2].split(' ')]);
+  assert.deepEqual(entries.flatMap(([, behind]) => behind).sort(), [...ids].sort());
+  assert.ok(entries.every(([first, behind]) => first === behind[0]), 'an entry leads to the first of its sections');
+  assert.deepEqual(entries.map(([, behind]) => behind.join(' ')), [
     'home',
     'orders', 'coverage', 'shipping',
-    'catalogue', 'stock', 'wait-supply', 'invoices', 'transfers', 'peer-stock',
-    'teams', 'leadership', 'staff', 'followups', 'decisions', 'rounds', 'versions', 'incentives', 'incentive-settings',
-    'finance', 'financial-statements', 'pickups', 'rewards', 'custody-reconciliation', 'captain-requests', 'peer-cash', 'profitability',
-    'goals', 'my-goals', 'points', 'investments', 'ad-funding',
-    'settings', 'activity', 'diagnostics', 'training'
+    'catalogue', 'stock', 'wait-supply', 'invoices', 'transfers peer-stock peer-cash',
+    'teams leadership', 'staff training', 'followups decisions rounds versions', 'incentives incentive-settings',
+    'finance captain-requests custody-reconciliation', 'financial-statements', 'rewards pickups', 'profitability',
+    'goals my-goals', 'points', 'investments', 'ad-funding',
+    'settings', 'activity', 'diagnostics'
   ]);
   const restricted = shell({...state,route:'orders',routes:ROUTES.filter(([id])=>['orders','shipping'].includes(id))});
   const allowed = restricted.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];
@@ -162,6 +164,13 @@ test('order actions follow the server transition rules and keep blocked settleme
  assert.deepEqual(walletCancelled.run.map(a=>a.kind),['note']);assert.match(walletCancelled.blocked[0].reason,/الرصيد/);
  assert.ok(kinds(wallet('delivered')).includes('return'));
 });
+test('a button that changes the state of an order says that it records it, and only one button writes a note',async()=>{
+ const {orderActions}=await import('../console-model.js');
+ const run=orderActions({order_source:'marketer_app',status:'assigned'}).run,states=run.filter(a=>a.kind==='status');
+ assert.deepEqual(states.map(a=>a.label),['سجّل: قيد التوصيل','سجّل: لم يرد','سجّل: مغلق','سجّل: ملاحظة أخرى']);
+ assert.equal(run.find(a=>a.kind==='note').label,'كتابة ملاحظة');
+ assert.equal(new Set(run.map(a=>a.icon)).size,run.length,'no two actions of one order share an icon');
+});
 test('order actions call the matching server function and never invent a transition',async()=>{
  const {ConsoleBackend}=await import('../console-data.js');
  const calls=[];const backend=new ConsoleBackend({rpc:async(name,args)=>{calls.push([name,args]);return {data:null,error:null};}});
@@ -214,7 +223,7 @@ test('order drafts validate early, send exactly what was quoted and never trust 
  const reject=(change,pattern)=>assert.match(draftPayload({...base(),...change},d).error,pattern);
  reject({mode:'member'},/المسوّقة/);reject({province:''},/المحافظة/);reject({area:''},/المنطقة/);reject({name:' '},/اسم الزبون/);
  reject({phone:'123'},/موبايل/);reject({phone:'0911111111'},/بادئة/);reject({address:'ab'},/عنوان/);
- reject({lines:[{product:'',qty:'1',profit:'0'}]},/اختر المنتج/);
+ reject({lines:[{product:'',qty:'1',profit:'0'}]},/اختيار المنتج/);
  reject({lines:[{product:'x1',qty:'1.5',profit:'0'}]},/عدد صحيح/);reject({lines:[{product:'x1',qty:'0',profit:'0'}]},/عدد صحيح/);
  reject({lines:[{product:'x1',qty:'1',profit:'0'},{product:'x1',qty:'2',profit:'0'}]},/مكرر/);
  reject({mode:'member',member:'m1',lines:[{product:'x1',qty:'4',profit:'0'}]},/الحد الأعلى/);
@@ -228,7 +237,7 @@ test('order drafts validate early, send exactly what was quoted and never trust 
  assert.ok(!direct.includes('name="profit"')&&direct.includes('type="submit"')&&/type="submit"[^>]*disabled/.test(direct),'no create button before a quote');
  // The quote view says whether a captain is ready.
  const quote={items:[{name:'وردة',qty:2,unit_price:100}],delivery_fee:7,total:207,revision:'r'};
- assert.match(quoteView(quote,d,'a1'),/بانتظار الإسناد/);
+ assert.match(quoteView(quote,d,'a1'),/بلا كابتن/);
  d.captains=[{id:'c1',active:true,warehouse_id:'w1'}];d.warehouses=[{id:'w1'}];d.areas[0].captain_id='c1';
  assert.match(quoteView(quote,d,'a1'),/كابتن المنطقة/);
  // The basket gift (owner, 7 December 2026): a suggestion once the basket reaches a tier, added only when picked, as one
@@ -247,6 +256,29 @@ test('order drafts validate early, send exactly what was quoted and never trust 
  assert.match(picked,/هدية<\/b>/,'the gift line carries «هدية» and 0');
  const dropped=quoteView({...quote,basket:{counted_total:300,reached:{id:'t1'},next:null,gifts,chosen:null,dropped:true}},d,'a1');
  assert.match(dropped,/لم تعد الهدية المختارة ضمن هدايا هذه السلة/);
+});
+test('a new order is kept on the device for the person who wrote it, for half a day, and never for another account',async()=>{
+ const {newOrderDraft,orderDrafts}=await import('../console-order-create.js'),HOUR=36e5;
+ const box=new Map(),store=()=>({getItem:k=>box.get(k)??null,setItem:(k,v)=>box.set(k,v),removeItem:k=>box.delete(k)});let time=1e12;
+ const drafts=orderDrafts({store,now:()=>time});
+ const written={...newOrderDraft('r1'),province:'p1',name:'سمر',phone:'0944',lines:[{product:'x1',qty:'3',profit:'0'}],quote:{total:5},quoted:'q',error:'خطأ'};
+ drafts.keep('u1',newOrderDraft('r0'));assert.equal(box.size,0,'an empty form is no draft');
+ drafts.keep('u1',written);time+=HOUR;
+ const back=drafts.of('u1');
+ assert.deepEqual([back.province,back.name,back.phone,back.lines],['p1','سمر','0944',[{product:'x1',qty:'3',profit:'0'}]]);
+ assert.equal(back.quote,null,'the price is asked again');assert.equal(back.error,'');assert.equal(back.kept,1e12,'the form says since when');
+ assert.ok(back.request&&back.request!=='r1','a draft that was never sent is a new request');
+ // A lost reply: the same request id asks the server again, so the order is not made twice.
+ drafts.keep('u1',{...written,sent:true});assert.deepEqual([drafts.of('u1').request,drafts.of('u1').sent],['r1',true]);
+ // Emptied again, too old, damaged, or read by another account: nothing stays on the device.
+ drafts.keep('u1',newOrderDraft('r1'));assert.equal(box.size,0,'a form emptied by hand');
+ drafts.keep('u1',written);time+=13*HOUR;assert.equal(drafts.of('u1'),null);assert.equal(box.size,0,'half a day later');
+ drafts.keep('u1',written);assert.equal(drafts.of('u2'),null);assert.equal(box.size,0,'another account erases it');
+ drafts.keep('u1',written);drafts.sweep();assert.equal(box.size,1,'before anyone signs in only the age counts');time+=13*HOUR;drafts.sweep();assert.equal(box.size,0);
+ for(const raw of ['{','null','{"user":"u1","at":'+time+'}','{"user":"u1","at":'+time+',"draft":{"lines":"x"}}']){for(const k of ['naturecare-new-order'])box.set(k,raw);assert.equal(drafts.of('u1'),null,raw);assert.equal(box.size,0);}
+ drafts.keep('u1',written);drafts.forget();assert.equal(box.size,0);
+ // A browser that keeps nothing (private mode, full storage) never breaks the form.
+ const none=orderDrafts({store:()=>{throw Error('denied');}});none.keep('u1',written);none.sweep();none.forget();assert.equal(none.of('u1'),null);
 });
 test('administrator order creation calls the matching server function with the stored request id',async()=>{
  const {ConsoleBackend}=await import('../console-data.js');
@@ -268,7 +300,7 @@ test('pending price requests load with everything else, or the load fails; decis
    then:(ok,err)=>Promise.resolve(table==='price_requests'?(failure?{data:null,error:{message:'requests unavailable'}}:{data:[{id:'r1',order_id:'o1',status:'pending'}],error:null}):{data:[],error:null}).then(ok,err)};
   return q;}});
  assert.deepEqual((await new ConsoleBackend(make(false)).load()).priceRequests,[{id:'r1',order_id:'o1',status:'pending'}]);
- await assert.rejects(new ConsoleBackend(make(true)).load(),/requests unavailable/,'a failed read never looks like no requests');
+ await assert.rejects(new ConsoleBackend(make(true)).load(),{message:'تعذّر تحميل السجلات. يمكن إعادة المحاولة.',original:'requests unavailable'},'a failed read never looks like no requests');
  const pending={status:'pending',old_total:100,new_total:80};
  assert.deepEqual(priceDecision({order_source:'operations'},pending),{approve:true,reject:true,reason:''});
  assert.deepEqual(priceDecision({order_source:'operations'},{...pending,new_total:120}),{approve:true,reject:true,reason:''});
@@ -278,7 +310,7 @@ test('pending price requests load with everything else, or the load fails; decis
  assert.equal(higher.approve,false);assert.equal(higher.reject,true);assert.match(higher.reason,/زيادة السعر/);
  assert.equal(priceDecision({order_source:'operations'},{status:'approved'}),null);assert.equal(priceDecision({order_source:'operations'},undefined),null);
  const d=blankData();d.settings={};d.provinces=[{}];d.priceRequests=[{order_id:'o1'},{order_id:'o2'}];
- const item=attention(d).find(x=>x.id==='pricing');assert.match(item.title,/2/);assert.equal(item.filter,'pricing');
+ const item=attention(d).find(x=>x.id==='pricing');assert.equal(item.title,'طلبا تعديل سعر بانتظار القرار');assert.equal(item.filter,'pricing');
 });
 test('the order sheet shows a captain price request with decisions that match the order source',async()=>{
  const {orderSheet}=await import('../console-forms.js'),{blankData}=await import('../console-model.js');

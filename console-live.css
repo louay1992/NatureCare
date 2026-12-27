@@ -195,7 +195,14 @@ html[data-nc-style] #sheet:has(.live-notice) { scroll-padding-block-end: var(--l
   /* The state is a second line under the title, in words. Its place is kept while the connection is being opened. */
   .live-slot { position: absolute; inset-inline-start: 12px; inset-block-end: 7px; }
   .live-state { font-size: 12px; line-height: 16px; }
-  .topbar:has(.live-slot[data-on]) .breadcrumbs { translate: 0 -9px; }
+  .topbar:has(.live-slot[data-on]) .breadcrumbs { translate: 0 -.5625rem; }
+}
+@media (max-width: 259px) {
+  /* Text made larger in the browser: the words would run under the buttons, so the mark speaks for them; a screen reader
+     and its title still say them. */
+  .live-state > span:not(.sr-only) { display: none; }
+}
+@media (max-width: 760px) {
   /* Within thumb reach: a strip that slides from behind the shelf of the section's actions, or the tab bar. */
   .live-strip {
     position: fixed;
@@ -209,8 +216,10 @@ html[data-nc-style] #sheet:has(.live-notice) { scroll-padding-block-end: var(--l
   .live-strip.is-on {
     visibility: visible;
     transform: none;
-    transition: transform .22s var(--ease-out, ease-out), visibility 0s;
+    transition: transform .22s var(--ease-out, ease-out), translate .2s var(--ease-out, ease-out), visibility 0s;
   }
+  /* The shelf it stands on leaves while the list is read (console.css, .bars-away). */
+  .bars-away .live-strip { translate: 0 var(--live-shelf, 0px); }
   .live-strip .live-new,
   .live-strip .live-new[hidden] {
     display: flex;

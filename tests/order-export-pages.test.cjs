@@ -9,6 +9,8 @@ test('the pages of the export together are the one file it gave before',async()=
   const whole=await one("select admin_order_export('{}',5000)");
   assert.equal(whole.orders.length,150);
   await apply();
+  // Since 20261231031000 an order says when its new appointment is; none of these is postponed. Every other field is as it was.
+  for(const o of whole.orders){assert.ok(!('postponed' in o));o.postponed=null;}
   assert.deepEqual(await one("select admin_order_export('{}',5000)"),whole,'a console open since before asks as it did');
   const page=(filters,last)=>one('select admin_order_export($1,60,$2,$3)',[filters,last?.created_at??null,last?.id??null]);
   const pages=[];for(let i=0;i<3;i++)pages.push(await page('{}',pages.at(-1)?.orders.at(-1)));

@@ -43,7 +43,10 @@ window.supabase={createClient:()=>({
   return answer([]);
  },
  channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeAllChannels:async()=>{}
-})};`;
+})};
+// window.hold='name' keeps the next call of that function waiting until window.release().
+const make=window.supabase.createClient;
+window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{if(window.hold!==name)return rpc(name,args);window.hold='';window.held=name;return new Promise(go=>{window.release=()=>{window.held='';go();};}).then(()=>rpc(name,args));};return c;};`;
 (async()=>{
  const root=path.resolve('dist');
  const server=http.createServer(async(req,res)=>{
@@ -62,7 +65,9 @@ window.supabase={createClient:()=>({
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/console#orders');
   const sheet=page.locator('#sheet'),confirm=page.locator('#confirm');
-  const open=async id=>{await page.locator('[data-action="order"][data-value="'+id+'"]').first().click();await sheet.locator('.order-actions').waitFor();};
+  const open=async id=>{await page.locator('[data-action="order"][data-value="'+id+'"]').first().click();await sheet.locator('.order-manage').waitFor();};
+  // On a phone the other actions of the order stand behind one button.
+  const more=async name=>{await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();await page.locator('#order-more').getByRole('button',{name}).click();};
   const calls=()=>page.evaluate(()=>window.calls.filter(c=>/order/.test(c[0])&&!/^(working_orders|admin_order_directory|admin_order_details|admin_order_trace|admin_order_revisions)$/.test(c[0])).map(c=>[c[0],c[1]]));
 
   // 1) Status change records the chosen status and refreshes the visible state.
@@ -76,9 +81,9 @@ window.supabase={createClient:()=>({
 
   // 2) The "other" status needs a note: the dialog blocks an empty submit and never calls the server.
   const before=(await calls()).length;
-  await sheet.getByRole('button',{name:'ملاحظة أخرى'}).click();
+  await sheet.getByRole('button',{name:'سجّل: ملاحظة أخرى'}).click();
   await confirm.locator('[data-action="confirm-yes"]').click();
-  assert.match(await confirm.locator('#prompt-error').textContent(),/اكتب الملاحظة/);
+  assert.match(await confirm.locator('#prompt-error').textContent(),/يلزم كتابة الملاحظة/);
   assert.equal((await calls()).length,before);
   await confirm.locator('#prompt-note').fill('الزبون طلب الاتصال لاحقاً');
   await confirm.locator('[data-action="confirm-yes"]').click();
@@ -86,6 +91,13 @@ window.supabase={createClient:()=>({
   assert.deepEqual((await calls()).pop(),['set_order_status',{p_order:'o1',p_status:'other',p_note:'الزبون طلب الاتصال لاحقاً'}]);
 
   // 3) Delivery and cancellation, with the dialog text escaped as plain text.
+  // Cancelling cannot be undone: its button is red, and the way out beside it never says «إلغاء» too.
+  const untouched=(await calls()).length;
+  await sheet.getByRole('button',{name:'إلغاء الطلب'}).click();
+  assert.deepEqual(await confirm.locator('.button-row .button').allInnerTexts(),['رجوع','إلغاء الطلب']);
+  assert.match(await confirm.locator('[data-action="confirm-yes"]').getAttribute('class'),/\bdanger\b/);
+  await confirm.getByRole('button',{name:'رجوع',exact:true}).click();
+  assert.equal((await calls()).length,untouched,'going back sends nothing');
   await sheet.getByRole('button',{name:'تأكيد التسليم'}).click();
   await confirm.locator('[data-action="confirm-yes"]').click();
   await sheet.locator('.detail-status').getByText('تم التسليم').waitFor();
@@ -98,27 +110,34 @@ window.supabase={createClient:()=>({
   assert.ok(await confirm.locator('[data-action="or-review"]').isDisabled(),'nothing to review before a piece is chosen');
   await confirm.locator('[data-action="or-all"]').click();
   await confirm.locator('[data-action="or-review"]').click();
-  await confirm.locator('#or-error').getByText('اكتب سبب المرتجع من 3 أحرف على الأقل.').waitFor();
+  await confirm.locator('#or-error').getByText('يلزم كتابة سبب المرتجع من 3 أحرف على الأقل.').waitFor();
   await confirm.locator('#or-reason').fill('الزبون رفض المنتج');
+  // Closing the window keeps what was chosen and typed for this order until it is sent.
+  await page.keyboard.press('Escape');await confirm.waitFor({state:'hidden'});
+  await sheet.getByRole('button',{name:'تسجيل مرتجع (جزئي أو كامل)'}).click();await confirm.locator('#or-reason').waitFor();
+  assert.deepEqual([await confirm.locator('#or-reason').inputValue(),await confirm.locator('[data-or-item]').first().inputValue()],['الزبون رفض المنتج','2']);
   await confirm.locator('[data-action="or-review"]').click();
   await confirm.getByText('هذه آخر قطع الطلب').waitFor();
   assert.match(await confirm.textContent(),/ميرا/);
   await confirm.locator('[data-action="or-send"]').click();
-  await confirm.getByText('أُغلق الطلب مرتجعاً كاملاً.').waitFor();
+  await confirm.getByText('أُغلق الطلب مرتجعًا كاملًا.').waitFor();
   assert.deepEqual((await calls()).filter(c=>c[0]==='order_return_submit').map(c=>({...c[1],p_request:typeof c[1].p_request})),
    [{p_request:'string',p_order:'o1',p_revision:'r1',p_items:[{item_id:'i1',qty:2}],p_note:'الزبون رفض المنتج',p_restock:true}]);
   await confirm.locator('[data-action="or-done"]').click();
+  assert.deepEqual(await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('naturecare-order-return'))),[],'nothing of a sent receipt stays behind');
   await sheet.locator('.detail-status').getByText('مرتجع').waitFor();
   assert.equal(await sheet.locator('.order-actions i').count(),0,'customer text is never markup');
 
-  // 4) A server refusal is shown inside the open sheet, not behind the modal, and leaves the order unchanged.
+  // 4) A server refusal is written in the window that asked, with the reason still in its field, and leaves the order
+  // unchanged behind it.
   await sheet.getByRole('button',{name:'إغلاق'}).click();
   await open('o2');
   await sheet.getByRole('button',{name:'إلغاء الطلب'}).click();
   await confirm.locator('#prompt-note').fill('الزبون ألغى');
   await confirm.locator('[data-action="confirm-yes"]').click();
-  await sheet.locator('#order-action-error').waitFor();
-  assert.match(await sheet.locator('#order-action-error').textContent(),/لا يمكن إلغاء هذا الطلب/);
+  await confirm.locator('#confirm-problem').getByText('لا يمكن إلغاء هذا الطلب').waitFor();
+  assert.equal(await confirm.locator('#prompt-note').inputValue(),'الزبون ألغى','the reason is still there');
+  await confirm.locator('[data-action="confirm-no"]').click();
   assert.ok(await sheet.getByRole('button',{name:'تأكيد التسليم'}).count(),'order o2 is still assigned');
 
   // 5) Cancelling the dialog never reaches the server.
@@ -131,6 +150,38 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('button',{name:'إغلاق'}).click();
   await open('o3');
   assert.equal(await sheet.getByRole('button',{name:'تسجيل مرتجع (جزئي أو كامل)'}).count(),1);
+
+  // 7) On a phone, on a slow line: the pressed button says that it works, a second press and the way out do nothing until
+  // the server answers, and the message then lies over the order, not behind it.
+  await page.setViewportSize({width:390,height:844});await page.goto(origin+'/console#orders');await page.reload();
+  await open('o2');
+  await more('كتابة ملاحظة');
+  await confirm.locator('#prompt-note').fill('يتصل قبل الوصول');
+  await page.evaluate(()=>{window.hold='set_order_note';});
+  const yes=confirm.locator('[data-action="confirm-yes"]');
+  await yes.click();await page.waitForFunction(()=>window.held==='set_order_note');
+  assert.equal((await yes.innerText()).trim(),'جارٍ الحفظ…');
+  assert.equal(await yes.isDisabled(),true);assert.equal(await yes.getAttribute('aria-busy'),'true');
+  await yes.click({force:true});await page.keyboard.press('Escape');
+  assert.equal(await confirm.evaluate(d=>d.open),true,'the window waits for the answer');
+  await page.evaluate(()=>window.release());
+  const said=page.locator('#toast .nc-message',{hasText:'حُفظت الملاحظة.'});await said.waitFor();
+  assert.equal(await confirm.evaluate(d=>d.open),false);
+  assert.equal((await calls()).filter(c=>c[0]==='set_order_note').length,1,'saved once');
+  await page.waitForTimeout(400);
+  assert.equal(await said.evaluate(m=>{const r=m.getBoundingClientRect();return m.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true,'nothing covers the message');
+  assert.equal(await sheet.evaluate(d=>d.open),true);
+
+  // 8) The way back works as soon as it is saved, even while the lists are still being read again, and the order does not
+  // come back by itself.
+  await more('كتابة ملاحظة');
+  await page.evaluate(()=>{window.hold='working_orders';});
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await page.waitForFunction(()=>window.held==='working_orders');
+  await sheet.locator('.record-back').click();
+  await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+  await page.evaluate(()=>window.release());await page.waitForTimeout(500);
+  assert.equal(await sheet.evaluate(d=>d.open),false,'she left the order: it stays closed');
   assert.equal(errors.length,0,'no page errors: '+errors.join('; '));
   console.log('Console order actions passed: status, note requirement, delivery, refusal handling and returns with profit reversal.');
  }finally{await browser?.close();server.close();}

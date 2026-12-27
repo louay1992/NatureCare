@@ -22,6 +22,7 @@
 .ld-list-head>p{margin:0;color:var(--muted);font-size:12px;flex:1 1 220px}
 .ld-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:100%}
 .ld-chip{min-height:36px;padding:4px 12px;border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink);font-size:13px;white-space:nowrap;cursor:pointer;transition:background-color .2s var(--ease-enter),border-color .2s var(--ease-enter)}
+@media(max-width:760px){.ld-chip{flex:none;min-height:44px;min-width:44px;border-radius:22px}}
 .ld-chip[aria-pressed=true]{background:var(--mint);border-color:var(--brand);color:var(--forest);font-weight:700}
 .ld-busy{font-size:12px;color:var(--muted)}
 
@@ -126,10 +127,6 @@
 .ld-history small{display:block;color:var(--muted);font-size:12px}
 .ld-copy{min-height:36px;font-size:12px}
 
-.ld-toast{position:fixed;inset-inline:16px;bottom:calc(var(--tabbar-h,64px) + 16px + var(--safe-b,0px));z-index:50;display:flex;align-items:center;gap:8px;margin:0;padding:12px 16px;border-radius:12px;background:var(--forest);color:#fff;box-shadow:0 12px 32px #15362b33;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s var(--ease-enter),transform .2s var(--ease-enter)}
-.ld-toast.is-shown{opacity:1;transform:none}
-.ld-toast.is-warning{background:var(--ld-amber-soft);color:var(--ld-amber);box-shadow:0 12px 32px #6b4a0033;border:1px solid currentColor}
-.ld-toast .icon{width:18px;height:18px;flex:none}
 
 /* Desktop: list and details side by side; rows read like a table; the details stay in view while the list scrolls. */
 @media(min-width:761px){
@@ -147,29 +144,30 @@
  .ld-detail-empty .icon{width:36px;height:36px;color:var(--brand)}
  .ld-actions{margin:0 -20px -20px;padding:12px 20px 16px;background:linear-gradient(to top,var(--surface) 75%,transparent)}
  .ld-actions .button{flex:0 1 auto}
- .ld-toast{inset-inline:auto 24px;bottom:24px;max-width:420px}
 }
 @media(max-width:360px){.ld-facts{grid-template-columns:1fr}.ld-segment span{font-size:13px}}
 :root[data-type=large] .ld-item-main b{font-size:17px}
 :root[data-type=large] :is(.ld-item small,.ld-fact dt,.ld-hint,.ld-field small){font-size:13px}
 :root[data-motion=reduced] :is(.ld-detail.is-entering,.ld-detail.is-leaving,.ld-skeleton li){animation:none!important}
-:root[data-motion=reduced] :is(.ld-item,.ld-toast,.ld-chip,.ld-tabs [role=tab]){transition:none}
-@media(prefers-reduced-motion:reduce){.ld-item:active{transform:none}.ld-detail:is(.is-entering,.is-leaving),.ld-skeleton li{animation:none!important}.ld-toast{transition:none}}
+:root[data-motion=reduced] :is(.ld-item,.ld-chip,.ld-tabs [role=tab]){transition:none}
+@media(prefers-reduced-motion:reduce){.ld-item:active{transform:none}.ld-detail:is(.is-entering,.is-leaving),.ld-skeleton li{animation:none!important}}
 
 /* «فرق قيد المراجعة» on the teams page. */
 .tr-slot:empty{display:none}
 .tr-panel{position:relative}
-.tr-list{list-style:none;margin:0;padding:8px 16px 16px;display:grid;gap:8px}
-.tr-item{border:1px solid var(--line);border-radius:12px;background:#fff}
-.tr-item.is-open{border-color:var(--brand)}
-.tr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px;align-items:center}
-.tr-main{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}.tr-main b{overflow-wrap:anywhere}
-.tr-main small,.tr-col small{color:var(--muted);font-size:12px}
-.tr-col{display:none}
-.tr-row>.button,.tr-row>.badge{grid-row:1;grid-column:2}
-.tr-form{margin:0;padding:0 14px 14px}
-.tr-form .ld-actions{position:static;margin:0;padding:0;background:none}
-@media(min-width:761px){.tr-row{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr) auto}.tr-col{display:flex;flex-direction:column;font-size:13px}.tr-row>.button,.tr-row>.badge{grid-row:auto;grid-column:auto}}
+/* «حوالات شام كاش» (console-tsa.css) has rows and forms of the same names: each section keeps to its own root. */
+:where(.tr-panel) .tr-list{list-style:none;margin:0;padding:8px 16px 16px;display:grid;gap:8px}
+:where(.tr-panel) .tr-item{border:1px solid var(--line);border-radius:12px;background:#fff}
+:where(.tr-panel) .tr-item.is-open{border-color:var(--brand)}
+:where(.tr-panel) .tr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px;align-items:center}
+:where(.tr-panel) .tr-main{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}:where(.tr-panel) .tr-main b{overflow-wrap:anywhere}
+:where(.tr-panel) .tr-main small,:where(.tr-panel) .tr-col small{color:var(--muted);font-size:12px}
+:where(.tr-panel) .tr-col{display:none}
+:where(.tr-panel) .tr-row>.button,:where(.tr-panel) .tr-row>.badge{grid-row:1;grid-column:2}
+:where(.tr-panel) .tr-form{margin:0;padding:0 14px 14px}
+:where(.tr-panel) .tr-form .ld-actions{position:static;margin:0;padding:0;background:none}
+@media(min-width:761px){:where(.tr-panel) .tr-row{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr) auto}:where(.tr-panel) .tr-col{display:flex;flex-direction:column;font-size:13px}:where(.tr-panel) .tr-row>.button,:where(.tr-panel) .tr-row>.badge{grid-row:auto;grid-column:auto}
+ :where(.tr-panel) .tr-form{grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end}:where(.tr-panel) .tr-form .ld-error{grid-column:1/-1;order:1}}
 
 /* Active marketers against the capacity in the teams directory. */
 .team-capacity{display:inline-grid;gap:3px;min-width:92px}

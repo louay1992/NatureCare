@@ -10,8 +10,12 @@
 // «فرق قيد المراجعة» (additional teams) lives on the teams page: teamRequestsController below.
 // Phone: a list, details full screen with a short slide, the primary action at the bottom within thumb reach, and back
 // returns to the same item. Desktop: list and details side by side, arrow keys move between items.
-import {escapeHTML as E,number as N,date} from './console-model.js';
+import {arabicError} from './console-errors.js';
+import {createLeaveGuard} from './console-feedback.js';
+import {escapeHTML as E,number as N,date,ago,counted} from './console-model.js';
 import {icon,badge,empty} from './console-views.js';
+import {phoneCard} from './console-phone-lists.js';
+import {contactLine} from './console-contact.js';
 
 export const LEADERSHIP_ROUTE='leadership';
 export const LEADERSHIP_TABS=[['applications','طلبات المشرفات'],['escalations','تصعيدات المشرفات'],['assignments','التعيينات والأكواد']];
@@ -24,9 +28,7 @@ const HISTORY={submitted:'سُجّل الطلب',relinked:'رُبط صراحة �
 const list=v=>Array.isArray(v)?v:[];
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.motion==='reduced';
 const phone=()=>matchMedia('(max-width: 760px)').matches;
-const ago=h=>{const n=Math.max(0,Number(h)||0);return n<1?'منذ أقل من ساعة':n<48?`منذ ${N(Math.round(n))} ساعة`:`منذ ${N(Math.floor(n/24))} يوم`;};
 const hoursSince=v=>v?(Date.now()-Date.parse(v))/36e5:0;
-const tel=p=>p?`<a href="tel:${E(p)}" dir="ltr">${E(p)}</a>`:'';
 const field=(label,value)=>`<div class="ld-fact"><dt>${E(label)}</dt><dd>${value||'<span class="muted">—</span>'}</dd></div>`;
 const code=v=>`<bdi class="ld-code" dir="ltr">${E(v)}</bdi>`;
 // A line's parties as the server compares them: manager, deputy and the code holder (the code alone is not a change).
@@ -44,11 +46,11 @@ export function decisionOutcome(name,approve,data,saved){
   const same=approve&&fold(r.team_name)===fold(sent.team_name)&&fold(r.team_code)===fold(sent.team_code)
    &&(!sent.relink_assignment_id||r.assignment_id===sent.relink_assignment_id)&&(sent.margin==null||Number(r.margin)===Number(sent.margin));
   return same?{tone:'success',message:`قُبلت ${name} وأُنشئ فريق «${r.team_name}».`}
-   :{tone:'warning',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: قُبلت ${name} وأُنشئ فريق «${r.team_name}» بكود ${r.team_code}${line}.`};
+   :{tone:'info',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: قُبلت ${name} وأُنشئ فريق «${r.team_name}» بكود ${r.team_code}${line}.`};
  }
  if(r.status==='rejected'){
   return !approve&&fold(r.reason)===fold(sent.reason)?{tone:'success',message:`رُفض طلب ${name}، ووصلها السبب.`}
-   :{tone:'warning',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: رُفض طلب ${name} بسبب «${r.reason||''}».`};
+   :{tone:'info',message:`سبق حفظ قرار هذا الطلب قبل تعديلك، ولم يُحفظ التعديل: رُفض طلب ${name} بسبب «${r.reason||''}».`};
  }
  return {tone:'success',message:approve?`قُبلت ${name} وأُنشئ فريق «${fold(sent.team_name)}».`:`رُفض طلب ${name}، ووصلها السبب.`};
 }
@@ -93,7 +95,7 @@ function tabsView(st,summary){
    <span>${E(label)}</span>${n?`<span class="ld-count${alert?' is-alert':''}">${N(n)}</span>`:''}</button>`;}).join('')}</div>`;
 }
 function chips(name,options,value){
- return `<div class="ld-chips" role="group" aria-label="تصفية">${options.map(([v,l])=>`<button type="button" class="ld-chip" data-ld="${name}" data-id="${v}" aria-pressed="${v===value}">${E(l)}</button>`).join('')}</div>`;
+ return `<div class="ld-chips" role="group" aria-label="فلاتر">${options.map(([v,l])=>`<button type="button" class="ld-chip" data-ld="${name}" data-id="${v}" aria-pressed="${v===value}">${E(l)}</button>`).join('')}</div>`;
 }
 function state(view,emptyTitle,emptyText,emptyIcon){
  if(view.error&&!view.rows)return `<div class="ld-state" role="alert">${icon('warning-circle')}<p>${E(view.error)}</p><button type="button" class="button secondary" data-ld="reload">${icon('arrows-clockwise')}<span>إعادة المحاولة</span></button></div>`;
@@ -102,21 +104,27 @@ function state(view,emptyTitle,emptyText,emptyIcon){
  return '';
 }
 
+// On a phone an item is the compact card of every list; its details open full screen from the whole of it.
+const itemCard=(id,open,card)=>`<li>${phoneCard({cls:'ld-item ld-card'+(open?' is-open':''),open:`data-ld="open" data-id="${E(id)}" aria-current="${open?'true':'false'}"`,...card})}</li>`;
+
 // ---------- Applications ----------
 function applicationItem(a,open){
  const [label,tone]=APP_STATES[a.status]||[a.status,'gray'];
  const flags=[a.status==='pending'&&a.assignment_changed?badge('تغيّر التعيين','red'):'',a.status==='pending'&&a.dual_role?badge('دور مزدوج','amber'):''].join('');
+ if(phone())return itemCard(a.id,open,{title:a.name,tag:flags||badge(label,tone),
+  lines:[{html:`<bdi dir="ltr">${E(a.phone||'')}</bdi> · ${E(a.status==='pending'?(flags?'بانتظار القرار ':'')+ago(a.created_at):date(a.decided_at||a.created_at))}`},{html:`${code(a.team_code)} · فريق «${E(a.team_name)}»`,short:true},
+   {short:[a.pinned?.holder_label,a.pinned?.holder_name].filter(Boolean).join(' ')+(a.pinned?.holder_name===a.pinned?.manager_name?'':' · خط '+(a.pinned?.manager_name||''))}]});
  return `<li><button type="button" class="ld-item${open?' is-open':''}" data-ld="open" data-id="${E(a.id)}" aria-current="${open?'true':'false'}">
   <span class="ld-item-main"><b>${E(a.name)}</b><small dir="ltr">${E(a.phone||'')}</small></span>
   <span class="ld-item-col"><span>فريق «${E(a.team_name)}»</span><small>${code(a.team_code)}</small></span>
   <span class="ld-item-col"><span>${E(a.pinned?.holder_label||'')} ${E(a.pinned?.holder_name||'')}</span><small>خط ${E(a.pinned?.manager_name||'')}</small></span>
-  <span class="ld-item-col"><span>${E(date(a.created_at))}</span><small>${a.status==='pending'?E(ago(hoursSince(a.created_at))):a.decided_at?'القرار '+E(date(a.decided_at)):''}</small></span>
+  <span class="ld-item-col"><span>${E(date(a.created_at))}</span><small>${a.status==='pending'?E(ago(a.created_at)):a.decided_at?'القرار '+E(date(a.decided_at)):''}</small></span>
   <span class="ld-item-end">${badge(label,tone)}${flags}</span></button></li>`;
 }
 function compareView(a){
  const rows=compareParties(a.pinned,a.current);
  return `<section class="ld-compare" aria-labelledby="ld-compare-title"><h3 id="ld-compare-title">قيادة الخط</h3>
-  ${a.assignment_changed&&a.status==='pending'?`<p class="ld-alert tone-red" role="note">${icon('warning-circle')}<span>تغيّر تعيين القيادة منذ التسجيل. لا تُقبل الموافقة الصامتة: ارفض الطلب بسبب، أو اربطه صراحة بتعيين فعّال.</span></p>`:''}
+  ${a.assignment_changed&&a.status==='pending'?`<p class="ld-alert tone-red" role="note">${icon('warning-circle')}<span>تغيّر تعيين القيادة منذ التسجيل. لا تُقبل الموافقة الصامتة: يلزم رفض الطلب بسبب، أو ربطه صراحة بتعيين فعّال.</span></p>`:''}
   <table class="ld-compare-table"><thead><tr><th scope="col"><span class="sr-only">البند</span></th><th scope="col">ما ثُبّت عند التسجيل</th><th scope="col">الحالي</th></tr></thead>
   <tbody>${rows.map(r=>`<tr class="${r.changed?'is-changed':''}"><th scope="row">${E(r.label)}</th><td>${r.label==='كود التعيين'?code(r.before):E(r.before||'—')}</td><td>${r.changed?`<span class="ld-diff">${icon('warning-circle')}<span class="sr-only">تغيّر: </span>`:''}${r.label==='كود التعيين'?code(r.now):E(r.now||'—')}${r.changed?'</span>':''}</td></tr>`).join('')}</tbody></table>
   <p class="ld-hint">تغيير الكود وحده لا يمس الطلب. ما يُقارن: المديرة والنائبة وصاحبة الكود وفعالية التعيين.</p></section>`;
@@ -141,12 +149,12 @@ function decisionForm(a,st,canWrite){
   <div class="ld-fields" ${approve?'':'hidden'} data-ld-part="approve">
    <label class="ld-field"><span>اسم الفريق</span><input name="team_name" maxlength="120" autocomplete="off" value="${E(f.team_name)}"></label>
    <label class="ld-field"><span>كود الانضمام (6 أرقام)</span><input name="team_code" inputmode="numeric" maxlength="6" dir="ltr" autocomplete="off" value="${E(f.team_code)}" aria-describedby="ld-team-code-msg"><small id="ld-team-code-msg" class="ld-code-msg" data-ld-code-msg="team_code" aria-live="polite"></small></label>
-   <label class="ld-field"><span>هامش المشرفة الافتراضي ٪</span><input name="margin" type="number" inputmode="decimal" step="0.5" ${st.summary?.margin_min!=null?`min="${E(st.summary.margin_min)}" max="${E(st.summary.margin_max)}" placeholder="${E(st.summary.margin_min)}–${E(st.summary.margin_max)}"`:''} dir="ltr" value="${E(f.margin)}"><small>فارغ = الحد الأدنى المعتمد.</small></label>
-   ${a.assignment_changed?`<div class="ld-relink"><label class="ld-field"><span>ربط صريح بتعيين فعّال</span><select name="relink">${[['','اختر التعيين'],...assignments.map(x=>[x.assignment_id,`${x.holder_label} ${x.holder_name} · خط ${x.manager_name} · ${x.code}`])].map(([v,l])=>`<option value="${E(v)}" ${v===f.relink?'selected':''}>${E(l)}</option>`).join('')}</select></label>
-    ${st.relinkChanged?`<p class="ld-alert tone-amber" role="note">${icon('warning-circle')}<span>${st.relinkChanged==='stopped'?'أُوقف التعيين المختار منذ اختيارك. اختر تعييناً فعّالاً ثم أكّد الربط.':'تغيّرت أطراف هذا التعيين منذ تأكيدك. راجعها أدناه ثم أكّد الربط من جديد.'}</span></p>`:''}
+   <label class="ld-field"><span>هامش المشرفة الافتراضي %</span><input name="margin" type="number" inputmode="decimal" step="0.5" ${st.summary?.margin_min!=null?`min="${E(st.summary.margin_min)}" max="${E(st.summary.margin_max)}" placeholder="${E(st.summary.margin_min)}–${E(st.summary.margin_max)}"`:''} dir="ltr" value="${E(f.margin)}"><small>فارغ = الحد الأدنى المعتمد.</small></label>
+   ${a.assignment_changed?`<div class="ld-relink"><label class="ld-field"><span>ربط صريح بتعيين فعّال</span><select name="relink">${[['','اختيار التعيين'],...assignments.map(x=>[x.assignment_id,`${x.holder_label} ${x.holder_name} · خط ${x.manager_name} · ${x.code}`])].map(([v,l])=>`<option value="${E(v)}" ${v===f.relink?'selected':''}>${E(l)}</option>`).join('')}</select></label>
+    ${st.relinkChanged?`<p class="ld-alert tone-amber" role="note">${icon('warning-circle')}<span>${st.relinkChanged==='stopped'?'أُوقف التعيين المختار منذ اختيارك. يلزم اختيار تعيين فعّال ثم تأكيد الربط.':'تغيّرت أطراف هذا التعيين منذ تأكيدك. يلزم مراجعتها أدناه ثم تأكيد الربط من جديد.'}</span></p>`:''}
     ${target?`<dl class="ld-facts ld-relink-parties${reveal?' is-new':''}" aria-label="أطراف التعيين المختار">${field('مديرة المبيعات',E(target.manager_name))}${field('النائبة',E(target.deputy_name||''))}${field('صاحبة الكود',`${E(target.holder_name)} · ${E(target.holder_label)}`)}${field('كود التعيين',code(target.code))}</dl>`:''}
     <label class="ld-check"><input type="checkbox" name="confirm_relink" ${f.confirm_relink?'checked':''} ${target?'':'disabled'}><span>أؤكد ربط الطلب بهذا التعيين بأطرافه المعروضة. يُسجَّل الربط في سجل الطلب، وتُنشأ قيادة الفريق منه.</span></label></div>`:''}
-   ${dual?`<label class="ld-check"><input type="checkbox" name="allow_dual_role" ${f.allow_dual_role?'checked':''}><span>صاحبة الطلب نفسها في قيادة ${a.assignment_changed?'التعيين المختار':'هذا الخط'}. أعتمد تعييناً إدارياً صريحاً تأخذ فيه الحصتين.</span></label>`:''}
+   ${dual?`<label class="ld-check"><input type="checkbox" name="allow_dual_role" ${f.allow_dual_role?'checked':''}><span>صاحبة الطلب نفسها في قيادة ${a.assignment_changed?'التعيين المختار':'هذا الخط'}. أعتمد تعيينًا إداريًا صريحًا تأخذ فيه الحصتين.</span></label>`:''}
   </div>
   <div class="ld-fields" ${approve?'hidden':''} data-ld-part="reject">
    <label class="ld-field"><span>سبب الرفض</span><textarea name="reason" rows="3" maxlength="300" placeholder="يصل السبب إلى صاحبة الطلب وصاحبة الكود.">${E(f.reason)}</textarea><small class="ld-counter" data-ld-counter="reason">${N((f.reason||'').length)} / 300</small></label>
@@ -159,24 +167,26 @@ function applicationDetail(a,st,canWrite){
  const [label,tone]=APP_STATES[a.status]||[a.status,'gray'];
  return `<header class="ld-detail-head"><button type="button" class="button text ld-back" data-ld="close" aria-label="رجوع إلى القائمة">${icon('arrow-right')}<span>القائمة</span></button>
   <div><h2 id="ld-detail-title">${E(a.name)}</h2><p>${badge(label,tone)} ${a.dual_role?badge('دور مزدوج','amber'):''}</p></div></header>
- <dl class="ld-facts">${field('الموبايل',tel(a.phone))}${field('المحافظة',E(a.province||''))}${field('تاريخ التسجيل',E(date(a.created_at)))}${field('الفريق المقترح',`«${E(a.team_name)}» ${code(a.team_code)}`)}</dl>
+ <dl class="ld-facts">${field('الموبايل',contactLine(a.phone,a.name))}${field('المحافظة',E(a.province||''))}${field('تاريخ التسجيل',E(date(a.created_at)))}${field('الفريق المقترح',`«${E(a.team_name)}» ${code(a.team_code)}`)}</dl>
  ${compareView(a)}${decisionForm(a,st,canWrite)}${historyView(a)}`;
 }
 
 // ---------- Escalations ----------
 function escalationItem(x,open){
  const closed=Boolean(x.closed_at);
+ if(phone())return itemCard(x.id,open,{title:(ESCALATION_KINDS[x.kind]||x.kind)+' #'+(x.order_no??''),tag:closed?badge('تم الرد','green'):badge('بانتظار الرد','red'),
+  lines:[{short:x.supervisor+' · فريق «'+x.team+'»'},{short:x.note}],side:E(closed?'الرد '+date(x.closed_at):date(x.created_at)+' · '+ago(Date.now()-(Number(x.age_hours)||0)*36e5)),flags:!closed&&!x.still_waiting?badge('لم يعد البند ينتظر','gray'):''});
  return `<li><button type="button" class="ld-item${open?' is-open':''}" data-ld="open" data-id="${E(x.id)}" aria-current="${open?'true':'false'}">
   <span class="ld-item-main"><b>${E(ESCALATION_KINDS[x.kind]||x.kind)} <bdi dir="ltr">#${E(x.order_no??'')}</bdi></b><small>${E(x.supervisor)} · فريق «${E(x.team)}»</small></span>
   <span class="ld-item-col ld-note"><span>${E(x.note)}</span></span>
-  <span class="ld-item-col"><span>${E(date(x.created_at))}</span><small>${closed?'الرد '+E(date(x.closed_at)):E(ago(x.age_hours))}</small></span>
+  <span class="ld-item-col"><span>${E(date(x.created_at))}</span><small>${closed?'الرد '+E(date(x.closed_at)):E(ago(Date.now()-(Number(x.age_hours)||0)*36e5))}</small></span>
   <span class="ld-item-end">${closed?badge('تم الرد','green'):badge('بانتظار الرد','red')}${!closed&&!x.still_waiting?badge('لم يعد البند ينتظر','gray'):''}</span></button></li>`;
 }
 function escalationDetail(x,st,canWrite,canOpenOrder){
  const closed=Boolean(x.closed_at),busy=st.saving?' disabled aria-busy="true"':'';
  return `<header class="ld-detail-head"><button type="button" class="button text ld-back" data-ld="close" aria-label="رجوع إلى القائمة">${icon('arrow-right')}<span>القائمة</span></button>
   <div><h2 id="ld-detail-title">${E(ESCALATION_KINDS[x.kind]||x.kind)} <bdi dir="ltr">#${E(x.order_no??'')}</bdi></h2><p>${closed?badge('تم الرد','green'):badge('بانتظار الرد','red')}</p></div></header>
- <blockquote class="ld-quote"><p>${E(x.note)}</p><footer>${E(x.supervisor)} ${tel(x.supervisor_phone)} · ${E(date(x.created_at))}</footer></blockquote>
+ <blockquote class="ld-quote"><p>${E(x.note)}</p><footer>${E(x.supervisor)} ${contactLine(x.supervisor_phone,'المشرفة '+x.supervisor)} · ${E(date(x.created_at))}</footer></blockquote>
  <dl class="ld-facts">${field('الفريق',`«${E(x.team)}» ${code(x.team_code||'')}`)}${field('المسوّقة',E(x.marketer||''))}${field('حالة الطلب',E(x.order_status||''))}${field('البند الآن',x.still_waiting?'ما زال ينتظر':'لم يعد ينتظر')}</dl>
  <p class="ld-alert tone-blue">${icon('info')}<span>${E(ESCALATION_OWNERS[x.kind]||'')}. التصعيد ملاحظة لا تنقل القرار؛ يُتخذ الإجراء من الطلب نفسه، ويصل ردّك إلى المشرفة على البند.</span></p>
  ${canOpenOrder&&x.order_id?`<p><button type="button" class="button secondary" data-action="order" data-value="${E(x.order_id)}">${icon('package')}<span>فتح الطلب <bdi dir="ltr">#${E(x.order_no??'')}</bdi></span></button></p>`:''}
@@ -188,10 +198,12 @@ function escalationDetail(x,st,canWrite,canOpenOrder){
 
 // ---------- Assignments ----------
 function assignmentItem(x,open){
+ if(phone())return itemCard(x.assignment_id,open,{title:x.holder_label+' '+x.holder_name,tag:x.active?badge('فعّال','green'):badge('موقوف','gray'),
+  lines:[{html:`${code(x.code)}${x.label?` · ${E(x.label)}`:''}`,short:x.label},{short:(x.holder_name===x.manager_name?'':'خط '+x.manager_name+' · ')+(x.deputy_name?'النائبة '+x.deputy_name+' · ':'')+counted(x.teams||0,'فريق')+(Number(x.pending)?' · '+counted(x.pending,'طلب')+' بانتظار القرار':'')}]});
  return `<li><button type="button" class="ld-item${open?' is-open':''}" data-ld="open" data-id="${E(x.assignment_id)}" aria-current="${open?'true':'false'}">
   <span class="ld-item-main"><b>${code(x.code)}</b><small>${E(x.label||'')}</small></span>
   <span class="ld-item-col"><span>${E(x.holder_label)} ${E(x.holder_name)}</span><small>خط ${E(x.manager_name)}${x.deputy_name?' · النائبة '+E(x.deputy_name):''}</small></span>
-  <span class="ld-item-col"><span>${N(x.teams||0)} فريق</span><small>${Number(x.pending)?N(x.pending)+' طلب بانتظار القرار':'لا طلبات معلّقة'}</small></span>
+  <span class="ld-item-col"><span>${counted(x.teams||0,'فريق')}</span><small>${Number(x.pending)?counted(x.pending,'طلب')+' بانتظار القرار':'لا طلبات معلّقة'}</small></span>
   <span class="ld-item-end">${x.active?badge('فعّال','green'):badge('موقوف','gray')}</span></button></li>`;
 }
 // Decision 18: an account takes its role per assignment, so either position offers every eligible account (grouped by
@@ -201,12 +213,12 @@ function leaderOptions(leaders,value,{other,none,name}={}){
  const opt=(v,l)=>`<option value="${E(v)}" ${v===(value||'')?'selected':''}>${E(l)}</option>`;
  const pool=leaders.filter(l=>l.id!==other),known=!value||pool.some(l=>l.id===value);
  const group=(role,label)=>{const g=pool.filter(l=>l.role===role);return g.length?`<optgroup label="${E(label)}">${g.map(l=>opt(l.id,l.name)).join('')}</optgroup>`:'';};
- return opt('',none||'اختر الحساب')+(known?'':opt(value,`${name||'حساب'} (غير متاح الآن)`))
+ return opt('',none||'اختيار الحساب')+(known?'':opt(value,`${name||'حساب'} (غير متاح الآن)`))
   +group('manager','حسابات مديرات المبيعات')+group('deputy','حسابات نائبات المديرات');
 }
 function assignmentForm(x,st,canWrite){
  const f=st.draft,leaders=list(st.asg.data?.leaders),fresh=!x,busy=st.saving?' disabled aria-busy="true"':'';
- if(x&&!x.active)return `<p class="ld-alert tone-blue">${icon('info')}<span>التعيين موقوف منذ ${E(date(x.stopped_at))}: لا يقبل تسجيلات جديدة، وتبقى الفرق التي يقودها بقيادتها حتى تعديلها فريقاً فريقاً.</span></p>`;
+ if(x&&!x.active)return `<p class="ld-alert tone-blue">${icon('info')}<span>التعيين موقوف منذ ${E(date(x.stopped_at))}: لا يقبل تسجيلات جديدة، وتبقى الفرق التي يقودها بقيادتها حتى تعديلها فريقًا فريقًا.</span></p>`;
  if(!canWrite)return '';
  return `<form class="ld-form" data-ld-form="assignment" novalidate>
   <label class="ld-field"><span>مديرة المبيعات</span><select name="manager_auth_id" required>${leaderOptions(leaders,f.manager_auth_id,{other:f.deputy_auth_id,name:f.manager_auth_id===x?.manager_auth_id?x?.manager_name:''})}</select></label>
@@ -220,7 +232,7 @@ function assignmentForm(x,st,canWrite){
   <label class="ld-field"><span>وصف داخلي (اختياري)</span><input name="label" maxlength="120" autocomplete="off" value="${E(f.label)}"></label>
   <p class="ld-error" role="alert" data-ld-error>${E(st.formError)}</p>
   <div class="ld-actions"><button type="submit" class="button primary"${busy}>${icon('check-circle')}<span>${st.saving?'جارٍ الحفظ…':fresh?'إنشاء التعيين':'حفظ التعديل'}</span></button>
-   ${fresh?'':st.confirmStop?`<span class="ld-confirm" role="group" aria-label="تأكيد الإيقاف"><span>يوقف التسجيل الجديد بالكود فقط.</span><button type="button" class="button danger" data-ld="stop-yes"${busy}>تأكيد الإيقاف</button><button type="button" class="button text" data-ld="stop-no">تراجع</button></span>`
+   ${fresh?'':st.confirmStop?`<span class="ld-confirm" role="group" aria-label="تأكيد الإيقاف"><span>يوقف التسجيل الجديد بالكود فقط.</span><button type="button" class="button danger" data-ld="stop-yes"${busy}>تأكيد الإيقاف</button><button type="button" class="button text" data-ld="stop-no">رجوع</button></span>`
     :`<button type="button" class="button danger" data-ld="stop">${icon('pause')}<span>إيقاف التعيين</span></button>`}</div>
  </form>`;
 }
@@ -235,11 +247,11 @@ function assignmentDetail(x,st,canWrite){
 const blank=()=>({rows:null,busy:false,error:''});
 // pushEntry/popEntry: on the phone the full-screen details take one history entry, so the system back gesture closes
 // them and returns to the same item; the app calls popped() when that entry is left.
-export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{}}){
+export function leadershipController({backend,notify=()=>{},leaveGuard=createLeaveGuard(),canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{}}){
  const api=leadershipApi(backend);
  const st={tab:'applications',summary:null,apps:{...blank(),status:'pending'},esc:{...blank(),status:'open'},asg:{data:null,busy:false,error:''},
-  open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,toast:'',toastTone:'success',key:null,entering:false,relinkChanged:false,relinkShown:null};
- let host=null,epoch=0,toastTimer=0,checkTimer=0,checkRead=0,returnFocus=null,entry=false,lastFocus=null;
+  open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,key:null,entering:false,relinkChanged:false,relinkShown:null};
+ let host=null,epoch=0,checkTimer=0,checkRead=0,returnFocus=null,entry=false,lastFocus=null;
  const enter=()=>{if(phone()&&!entry){entry=true;pushEntry();}};
  const leaveEntry=()=>{if(entry){entry=false;popEntry();}};
  const active=()=>host?.isConnected;
@@ -247,6 +259,11 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
  const rows=()=>st.tab==='assignments'?list(st.asg.data?.assignments):list(view().rows);
  const idOf=x=>st.tab==='assignments'?x.assignment_id:x.id;
  const current=()=>st.open?rows().find(x=>idOf(x)===st.open):null;
+ // The draft of the open details: what differs from how it was opened is unsaved, whatever draws the page again.
+ let untouched='{}';
+ const fresh=x=>{const d=draftFor(x);untouched=JSON.stringify(d);return d;};
+ const unguard=leaveGuard.add('leadership',{scope:'leadership',dirty:()=>Boolean((st.open||st.creating)&&!st.saving&&JSON.stringify(st.draft)!==untouched),discard(){st.draft=JSON.parse(untouched);}});
+ const leaving=go=>void leaveGuard.ask('leadership').then(yes=>{if(yes)go();});
 
  function draftFor(x){
   if(st.tab==='applications')return {decision:x.assignment_changed?'reject':'approve',team_name:x.team_name||'',team_code:x.team_code||'',margin:'',reason:'',relink:'',confirm_relink:false,relink_parties:null,allow_dual_role:false};
@@ -259,7 +276,7 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   if(st.tab==='assignments'){
    const s=st.asg;
    const head=`<div class="ld-list-head"><p>${E('لكل تعيين كوده، وتسجّل به المشرفة الجديدة. صاحبة الكود ترى الطلبات المسجّلة بكودها فقط.')}</p>${canW?`<button type="button" class="button primary" data-ld="new">${icon('plus')}<span>تعيين جديد</span></button>`:''}</div>`;
-   const body=state({rows:s.data?s.data.assignments:null,error:s.error},'لا تعيينات بعد','أنشئ تعييناً لمديرة مبيعات لتحصل على كود تسجّل به المشرفات.','user-plus');
+   const body=state({rows:s.data?s.data.assignments:null,error:s.error},'لا تعيينات بعد','تعيين مديرة مبيعات يعطيها كودًا تسجّل به المشرفات.','user-plus');
    return head+(body||`<ol class="ld-list" aria-label="التعيينات">${list(s.data.assignments).map(x=>assignmentItem(x,st.open===x.assignment_id)).join('')}</ol>`);
   }
   const apps=st.tab==='applications',v=view();
@@ -271,7 +288,7 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
  function detailView(){
   const x=current();
   if(st.tab==='assignments'&&st.creating)return assignmentDetail(null,st,canWrite());
-  if(!x)return `<div class="ld-detail-empty">${icon(st.tab==='escalations'?'chat-circle':'user-plus')}<p>${st.tab==='applications'?'اختر طلباً لترى ما ثُبّت عند التسجيل مقابل الحالي، ثم القرار.':st.tab==='escalations'?'اختر تصعيداً لقراءة ملاحظة المشرفة والرد عليها.':'اختر تعييناً لعرضه أو تعديله، أو أنشئ تعييناً جديداً.'}</p></div>`;
+  if(!x)return `<div class="ld-detail-empty">${icon(st.tab==='escalations'?'chat-circle':'user-plus')}<p>${st.tab==='applications'?'اختيار طلب من القائمة يعرض ما ثُبّت عند التسجيل مقابل الحالي، والقرار.':st.tab==='escalations'?'اختيار تصعيد من القائمة يعرض ملاحظة المشرفة والرد عليها.':'يمكن اختيار تعيين لعرضه أو تعديله، أو إنشاء تعيين جديد.'}</p></div>`;
   if(st.tab==='applications')return applicationDetail(x,st,canWrite());
   if(st.tab==='escalations')return escalationDetail(x,st,canWrite(),canOpenOrder());
   return assignmentDetail(x,st,canWrite());
@@ -291,17 +308,19 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   const focused=host.contains(document.activeElement)?document.activeElement:null;
   const focusKey=focused?.dataset.ld?[focused.dataset.ld,focused.dataset.id]:null,focusName=focused?.name;
   const opened=Boolean(current()||(st.tab==='assignments'&&st.creating));
-  // The details slide in once, when they open; a repaint (a check, an error, a toast) never replays it.
+  // The details slide in once, when they open; a repaint (a check, an error) never replays it.
   const entering=opened&&st.entering;st.entering=false;
   host.innerHTML=`<div class="ld${opened?' has-detail':''}">${tabsView(st,st.summary)}
    <div class="ld-split" id="ld-panel" role="tabpanel" aria-labelledby="ld-tab-${st.tab}">
     <div class="ld-list-pane">${listView()}</div>
     <section class="ld-detail${opened?' is-open':''}${entering?' is-entering':''}" aria-labelledby="ld-detail-title" tabindex="-1">${detailView()}</section>
-   </div><p class="ld-toast${st.toast?' is-shown':''}${st.toastTone==='warning'?' is-warning':''}" role="status" aria-live="polite">${st.toast?icon(st.toastTone==='warning'?'warning-circle':'check-circle')+'<span>'+E(st.toast)+'</span>':''}</p></div>`;
+   </div></div>`;
+  // The row of tabs slides on a phone: the open one stays in sight.
+  const strip=host.querySelector('.ld-tabs'),on=strip.querySelector('[aria-selected=true]');
+  if(strip.scrollWidth>strip.clientWidth)strip.scrollLeft+=on.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-on.offsetWidth)/2;
   if(focusKey){const el=[...host.querySelectorAll('[data-ld]')].find(b=>b.dataset.ld===focusKey[0]&&(b.dataset.id||'')===(focusKey[1]||''));el?.focus({preventScroll:true});}
   else if(focusName){host.querySelector(`[name="${focusName}"]`)?.focus({preventScroll:true});}
  }
- function toast(message,tone='success'){st.toast=message;st.toastTone=tone;paint();clearTimeout(toastTimer);toastTimer=setTimeout(()=>{st.toast='';host?.querySelector('.ld-toast')?.classList.remove('is-shown');},tone==='warning'?9000:3200);}
 
  async function loadSummary(){try{st.summary=await api.summary();}catch{st.summary=st.summary||null;}}
  async function loadTab(tab=st.tab){
@@ -309,13 +328,13 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   if(tab==='assignments'){
    st.asg.busy=true;paint();
    try{const data=await api.assignments();if(mine!==epoch&&tab!==st.tab)return;st.asg.data=data;st.asg.error='';}
-   catch(e){st.asg.error=e.message||'تعذّر تحميل التعيينات.';}
+   catch(e){st.asg.error=arabicError(e,'تعذّر تحميل التعيينات.');}
    finally{st.asg.busy=false;}
   }else{
    const v=tab==='applications'?st.apps:st.esc,status=v.status;
    v.busy=true;paint();
    try{const data=list(await (tab==='applications'?api.applications(status):api.escalations(status)));if(v.status!==status)return;v.rows=data;v.error='';}
-   catch(e){v.error=e.message||'تعذّر تحميل القائمة.';}
+   catch(e){v.error=arabicError(e,'تعذّر تحميل القائمة.');}
    finally{v.busy=false;}
    // The relink choice needs the active assignments, read again with the list so a line stopped since is dropped.
    if(tab==='applications'&&v.rows?.some(a=>a.status==='pending'&&a.assignment_changed))try{st.asg.data=await api.assignments();}catch{}
@@ -331,7 +350,7 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
  }
  function open(id,trigger){
   const x=rows().find(r=>idOf(r)===id);if(!x)return;
-  returnFocus=id;st.open=id;st.creating=false;st.draft=draftFor(x);st.formError='';st.confirmStop=false;st.relinkChanged=false;st.key=crypto.randomUUID();
+  returnFocus=id;st.open=id;st.creating=false;st.draft=fresh(x);st.formError='';st.confirmStop=false;st.relinkChanged=false;st.key=crypto.randomUUID();
   enter();st.entering=true;paint();
   const pane=host.querySelector('.ld-detail');
   if(phone()){pane?.focus({preventScroll:true});}
@@ -345,7 +364,7 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   const done=()=>{paint();if(back)host?.querySelector(`[data-ld="open"][data-id="${CSS.escape(back)}"]`)?.focus({preventScroll:true});};
   if(pane&&phone()&&!reduced()){pane.classList.replace('is-entering','is-leaving')||pane.classList.add('is-leaving');setTimeout(done,180);}else done();
  }
- function newAssignment(){st.open=null;st.creating=true;st.draft=draftFor(null);st.formError='';st.key=crypto.randomUUID();enter();st.entering=true;paint();host.querySelector('.ld-detail [name=manager_auth_id]')?.focus({preventScroll:true});}
+ function newAssignment(){st.open=null;st.creating=true;st.draft=fresh(null);st.formError='';st.key=crypto.randomUUID();enter();st.entering=true;paint();host.querySelector('.ld-detail [name=manager_auth_id]')?.focus({preventScroll:true});}
 
  // A code is checked as it is typed, after a short pause; a free code is offered when it cannot be used.
  function scheduleCheck(kind,value,ref){
@@ -371,10 +390,10 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
     const f=st.draft,approve=f.decision!=='reject';
     // The dual role and the parties confirmed follow the line the team would be created on.
     const line=x.assignment_changed&&f.relink?assignmentFor(f.relink):null,dual=dualFor(x,x.assignment_changed?line:null);
-    if(!approve&&(f.reason||'').trim().length<3)throw Error('اكتب سبب الرفض (3 أحرف على الأقل).');
-    if(approve&&x.assignment_changed&&!f.relink)throw Error('تغيّر التعيين: اختر تعييناً فعّالاً للربط الصريح، أو ارفض الطلب بسبب.');
-    if(approve&&x.assignment_changed&&(!f.confirm_relink||!f.relink_parties))throw Error('أكّد الربط الصريح بالتعيين الجديد.');
-    if(approve&&dual&&!f.allow_dual_role)throw Error('صاحبة الطلب في قيادة هذا الخط: أكّد التعيين الإداري الصريح بالحصتين.');
+    if(!approve&&(f.reason||'').trim().length<3)throw Error('يلزم كتابة سبب الرفض (3 أحرف على الأقل).');
+    if(approve&&x.assignment_changed&&!f.relink)throw Error('تغيّر التعيين: يلزم اختيار تعيين فعّال للربط الصريح، أو رفض الطلب بسبب.');
+    if(approve&&x.assignment_changed&&(!f.confirm_relink||!f.relink_parties))throw Error('يلزم تأكيد الربط الصريح بالتعيين الجديد.');
+    if(approve&&dual&&!f.allow_dual_role)throw Error('صاحبة الطلب في قيادة هذا الخط: يلزم تأكيد التعيين الإداري الصريح بالحصتين.');
     const data=approve?{team_name:f.team_name.trim(),team_code:f.team_code.trim(),...(String(f.margin).trim()?{margin:Number(f.margin)}:{}),
      ...(x.assignment_changed?{relink_assignment_id:f.relink,confirm_relink:true,relink_parties:f.relink_parties}:{}),...(dual?{allow_dual_role:true}:{})}:{reason:f.reason.trim()};
     st.saving=true;paint();
@@ -390,37 +409,37 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
      throw e;
     }
     const outcome=decisionOutcome(x.name,approve,data,r);
-    st.saving=false;st.open=null;leaveEntry();await reload();toast(outcome.message,outcome.tone);
+    st.saving=false;st.open=null;leaveEntry();await reload();notify(outcome.message,{kind:outcome.tone,stay:outcome.tone==='info'?9000:undefined});
    }else if(kind==='reply'){
-    const note=(st.draft.note||'').trim();if(note.length<3)throw Error('اكتب ردّ الإدارة (3 أحرف على الأقل).');
-    st.saving=true;paint();await api.reply(x.id,note);st.saving=false;st.open=null;leaveEntry();await reload();toast('وصل ردّك إلى المشرفة على البند نفسه.');
+    const note=(st.draft.note||'').trim();if(note.length<3)throw Error('يلزم كتابة ردّ الإدارة (3 أحرف على الأقل).');
+    st.saving=true;paint();await api.reply(x.id,note);st.saving=false;st.open=null;leaveEntry();await reload();notify('وصل ردّك إلى المشرفة على البند نفسه.');
    }else if(kind==='assignment'){
-    const f=st.draft;if(!f.manager_auth_id)throw Error('اختر مديرة المبيعات.');
+    const f=st.draft;if(!f.manager_auth_id)throw Error('يلزم اختيار مديرة المبيعات.');
     if(f.holder==='deputy'&&!f.deputy_auth_id)throw Error('كود النائبة يحتاج نائبة مديرة المبيعات.');
     const id=st.creating?st.key:x.assignment_id;
     st.saving=true;paint();
     const saved=await api.saveAssignment(id,{manager_auth_id:f.manager_auth_id,deputy_auth_id:f.deputy_auth_id||null,holder:f.holder,code:f.code.trim(),label:f.label.trim()});
-    st.saving=false;st.creating=false;await reload();st.open=saved?.assignment_id||id;st.draft=draftFor(assignmentFor(st.open)||null);paint();
-    toast(x?'حُفظ التعيين.':`أُنشئ التعيين بكود ${saved?.code||''}.`);
+    st.saving=false;st.creating=false;await reload();st.open=saved?.assignment_id||id;st.draft=fresh(assignmentFor(st.open)||null);paint();
+    notify(x?'حُفظ التعيين.':`أُنشئ التعيين بكود ${saved?.code||''}.`);
    }
-  }catch(e){st.saving=false;st.formError=e.message||'تعذّر الحفظ.';paint();host?.querySelector('[data-ld-error]')?.focus?.();}
+  }catch(e){st.saving=false;st.formError=arabicError(e,'تعذّر الحفظ.');paint();host?.querySelector('[data-ld-error]')?.focus?.();}
  }
  async function stop(){
   const x=current();if(!x||st.saving)return;
   st.saving=true;paint();
-  try{await api.stopAssignment(x.assignment_id);st.saving=false;st.confirmStop=false;await reload();st.open=x.assignment_id;paint();toast('أُوقف التعيين: لا تسجيلات جديدة بكوده.');}
-  catch(e){st.saving=false;st.formError=e.message||'تعذّر الإيقاف.';paint();}
+  try{await api.stopAssignment(x.assignment_id);st.saving=false;st.confirmStop=false;await reload();st.open=x.assignment_id;paint();notify('أُوقف التعيين: لا تسجيلات جديدة بكوده.');}
+  catch(e){st.saving=false;st.formError=arabicError(e,'تعذّر الإيقاف.');paint();}
  }
  function click(e){
   const c=e.target.closest('[data-ld]');if(!c||!host?.contains(c)||c.disabled)return;
   const a=c.dataset.ld,id=c.dataset.id;
-  if(a==='tab')setTab(id);
-  else if(a==='app-filter'||a==='esc-filter'){const v=a==='app-filter'?st.apps:st.esc;if(v.status!==id){v.status=id;v.rows=null;st.open=null;void loadTab();}}
-  else if(a==='open')open(id,e.detail===0?'key':'pointer');
-  else if(a==='close')close();
+  if(a==='tab')leaving(()=>setTab(id));
+  else if(a==='app-filter'||a==='esc-filter')leaving(()=>{const v=a==='app-filter'?st.apps:st.esc;if(v.status!==id){v.status=id;v.rows=null;st.open=null;void loadTab();}});
+  else if(a==='open')leaving(()=>open(id,e.detail===0?'key':'pointer'));
+  else if(a==='close')leaving(close);
   else if(a==='reload')void reload();
-  else if(a==='new')newAssignment();
-  else if(a==='copy'){navigator.clipboard?.writeText(id).then(()=>toast(`نُسخ الكود ${id}.`),()=>toast('انسخ الكود يدوياً.'));}
+  else if(a==='new')leaving(newAssignment);
+  else if(a==='copy'){navigator.clipboard?.writeText(id).then(()=>notify(`نُسخ الكود ${id}.`),()=>notify('يلزم نسخ الكود يدويًا.',{kind:'info'}));}
   else if(a==='suggest'){const input=host.querySelector(`.ld-detail [name="${c.dataset.field}"]`);if(input){input.value=id;st.draft[c.dataset.field]=id;input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}}
   else if(a==='stop'){st.confirmStop=true;paint();host.querySelector('[data-ld="stop-yes"]')?.focus();}
   else if(a==='stop-no'){st.confirmStop=false;paint();host.querySelector('[data-ld="stop"]')?.focus();}
@@ -446,12 +465,12 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
  }
  function submitEvent(e){const form=e.target.closest?.('[data-ld-form]');if(!form||!host.contains(form))return;e.preventDefault();void submit(form);}
  function keydown(e){
-  if(e.key==='Escape'&&(st.open||st.creating)&&!e.target.closest('[data-ld-form]')){e.preventDefault();close();return;}
+  if(e.key==='Escape'&&(st.open||st.creating)&&!e.target.closest('[data-ld-form]')){e.preventDefault();leaving(close);return;}
   const tab=e.target.closest('[role=tab]');
   if(tab&&(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='Home'||e.key==='End')){
    e.preventDefault();const ids=LEADERSHIP_TABS.map(([id])=>id),i=ids.indexOf(st.tab);
    // RTL: the arrow to the left moves to the next tab.
-   const next=e.key==='Home'?0:e.key==='End'?ids.length-1:(i+(e.key==='ArrowLeft'?1:-1)+ids.length)%ids.length;setTab(ids[next]);return;
+   const next=e.key==='Home'?0:e.key==='End'?ids.length-1:(i+(e.key==='ArrowLeft'?1:-1)+ids.length)%ids.length;leaving(()=>setTab(ids[next]));return;
   }
   const item=e.target.closest('[data-ld="open"]');
   if(item&&(e.key==='ArrowDown'||e.key==='ArrowUp')){
@@ -479,25 +498,27 @@ export function leadershipController({backend,canWrite=()=>false,canOpenOrder=()
   },
   reload,
   // The phone's back gesture left the details' history entry.
-  popped(){entry=false;if(st.open||st.creating)close(true);},
+  // Back on the phone: on a «no» the details take their history entry again. Without one (a desktop) no step was theirs.
+  popped(){if(!entry)return;entry=false;if(st.open||st.creating)void leaveGuard.ask('leadership').then(yes=>{if(yes)close(true);else enter();});},
   get open(){return Boolean(st.open||st.creating);},
   get state(){return st;},
-  destroy(){detach();host=null;clearTimeout(toastTimer);clearTimeout(checkTimer);},
+  destroy(){unguard();detach();host=null;clearTimeout(checkTimer);},
  };
 }
 
 // «فرق قيد المراجعة» on the teams page: additional teams a supervisor asked for, decided with a note (decision 12).
 // The leadership is copied from her primary team and checked again by the server at the decision.
-export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=>{}}){
+export function teamRequestsController({backend,notify=()=>{},leaveGuard=createLeaveGuard(),canWrite=()=>false,onDecided=()=>{}}){
  const api=leadershipApi(backend);
- const st={rows:null,error:'',open:null,decision:'approve',note:'',formError:'',saving:false,key:null,toast:''};
+ const st={rows:null,error:'',open:null,decision:'approve',note:'',formError:'',saving:false,key:null};
+ const unguard=leaveGuard.add('team-requests',{scope:'team-requests',dirty:()=>Boolean(st.open&&!st.saving&&st.note.trim()),discard(){st.note='';}});
  const pageSize=25;
- let host=null,toastTimer=0,lastFocus=null,offset=0;
+ let host=null,lastFocus=null,offset=0;
  function itemView(q){
   const open=st.open===q.id,p=q.pinned||{},busy=st.saving?' disabled aria-busy="true"':'';
-  return `<li class="tr-item${open?' is-open':''}"><div class="tr-row"><div class="tr-main"><b>«${E(q.name)}»</b> ${code(q.join_code)}<small>${E(q.supervisor)} · فريقها الأساسي «${E(q.base_team||'')}» · لديها ${N(q.teams||0)} فريق</small></div>
-   <div class="tr-col"><span>الهامش ${E(q.margin)}٪</span><small>خط ${E(p.manager_name||'—')}${p.swapped?' · تبادل الحصتين':''}</small></div>
-   <div class="tr-col"><span>${E(date(q.created_at))}</span><small>${E(ago(hoursSince(q.created_at)))}</small></div>
+  return `<li class="tr-item${open?' is-open':''}"><div class="tr-row"><div class="tr-main"><b>«${E(q.name)}»</b> ${code(q.join_code)}<small>${E(q.supervisor)} · فريقها الأساسي «${E(q.base_team||'')}» · لديها ${counted(q.teams||0,'فريق')}</small></div>
+   <div class="tr-col"><span>الهامش ${E(q.margin)}%</span><small>خط ${E(p.manager_name||'—')}${p.swapped?' · تبادل الحصتين':''}</small></div>
+   <div class="tr-col"><span>${E(date(q.created_at))}</span><small>${E(ago(q.created_at))}</small></div>
    ${canWrite()?`<button type="button" class="button secondary" data-tr="open" data-id="${E(q.id)}" aria-expanded="${open}">${open?'إغلاق':'القرار'}</button>`:badge('بانتظار الإدارة','amber')}</div>
    ${open?`<form class="ld-form tr-form" data-tr-form novalidate><fieldset class="ld-segment"><legend>القرار</legend>
     <label><input type="radio" name="decision" value="approve" ${st.decision==='approve'?'checked':''}><span>${icon('check')}قبول</span></label>
@@ -517,19 +538,18 @@ export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=
    ${st.error&&!rows?`<p class="form-error" role="alert">${E(st.error)} <button type="button" class="button text" data-tr="reload">إعادة المحاولة</button></p>`
     :!rows?'<p class="padded" role="status">جارٍ تحميل الطلبات…</p>'
     :!rows.length?'<p class="padded muted">لا فرق إضافية بانتظار القرار.</p>'
-    :`<ol class="tr-list" start="${offset+1}">${rows.slice(offset,offset+pageSize).map(itemView).join('')}</ol>${pager}`}
-   <p class="ld-toast${st.toast?' is-shown':''}" role="status" aria-live="polite">${st.toast?icon('check-circle')+'<span>'+E(st.toast)+'</span>':''}</p></section>`;
+    :`<ol class="tr-list" start="${offset+1}">${rows.slice(offset,offset+pageSize).map(itemView).join('')}</ol>${pager}`}</section>`;
  }
- async function load(){try{st.rows=list(await api.teamRequests('pending'));st.error='';}catch(e){st.error=e.message||'تعذّر تحميل الطلبات.';}paint();}
+ async function load(){try{st.rows=list(await api.teamRequests('pending'));st.error='';}catch(e){st.error=arabicError(e,'تعذّر تحميل الطلبات.');}paint();}
  async function submit(){
   const q=st.rows?.find(r=>r.id===st.open);if(!q||st.saving||!canWrite())return;
   const approve=st.decision!=='reject',note=st.note.trim();
-  if(!approve&&note.length<1){st.formError='اكتب ملاحظة الرفض.';paint();return;}
+  if(!approve&&note.length<1){st.formError='يلزم كتابة ملاحظة الرفض.';paint();return;}
   st.saving=true;st.formError='';paint();
   try{await api.decideTeam(q.id,st.key,approve,note);st.saving=false;st.open=null;st.note='';await load();
-   st.toast=approve?`قُبل فريق «${q.name}» وكوده ${q.join_code} يعمل الآن.`:`رُفض طلب فريق «${q.name}» ووصلت الملاحظة.`;paint();
-   clearTimeout(toastTimer);toastTimer=setTimeout(()=>{st.toast='';host?.querySelector('.tr-panel .ld-toast')?.classList.remove('is-shown');},3200);onDecided();}
-  catch(e){st.saving=false;st.formError=e.message||'تعذّر الحفظ.';paint();}
+   notify(approve?`قُبل فريق «${q.name}» وكوده ${q.join_code} يعمل الآن.`:`رُفض طلب فريق «${q.name}» ووصلت الملاحظة.`);
+   onDecided();}
+  catch(e){st.saving=false;st.formError=arabicError(e,'تعذّر الحفظ.');paint();}
  }
  function click(e){const c=e.target.closest('[data-tr]');if(!c||!host?.contains(c))return;
   if(c.dataset.tr==='reload')void load();
@@ -537,8 +557,8 @@ export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=
    offset=Math.max(0,offset+(c.dataset.tr==='next'?pageSize:-pageSize));paint();
    const title=host.querySelector('#tr-title');title?.setAttribute('tabindex','-1');title?.focus();
   }
-  if(c.dataset.tr==='open'){const id=c.dataset.id;st.open=st.open===id?null:id;st.decision='approve';st.note='';st.formError='';st.key=crypto.randomUUID();paint();
-   if(st.open)host.querySelector('.tr-form [name=decision]')?.focus();else host.querySelector(`[data-tr="open"][data-id="${CSS.escape(id)}"]`)?.focus();}}
+  if(c.dataset.tr==='open')void leaveGuard.ask('team-requests').then(yes=>{if(!yes)return;const id=c.dataset.id;st.open=st.open===id?null:id;st.decision='approve';st.note='';st.formError='';st.key=crypto.randomUUID();paint();
+   if(st.open)host.querySelector('.tr-form [name=decision]')?.focus();else host.querySelector(`[data-tr="open"][data-id="${CSS.escape(id)}"]`)?.focus();});}
  function input(e){const t=e.target;if(!t.closest('[data-tr-form]'))return;if(t.name==='decision'&&t.checked){st.decision=t.value;st.formError='';paint();host.querySelector(`[name=decision][value="${t.value}"]`)?.focus();}if(t.name==='note')st.note=t.value;}
  function submitEvent(e){if(!e.target.closest?.('[data-tr-form]'))return;e.preventDefault();void submit();}
  function focusin(e){const t=e.target;lastFocus={tr:t.dataset?.tr,id:t.dataset?.id||'',name:t.name,value:t.type==='radio'?t.value:null};}
@@ -553,6 +573,6 @@ export function teamRequestsController({backend,canWrite=()=>false,onDecided=()=
    else if(focus)host.querySelector('#team-requests')?.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});
   },
   reload:load,
-  destroy(){if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=null;clearTimeout(toastTimer);},
+  destroy(){unguard();if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=null;},
  };
 }

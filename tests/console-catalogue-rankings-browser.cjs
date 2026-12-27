@@ -95,20 +95,20 @@ async function catalogue(viewport={width:1440,height:900},large=false,viewPlans=
  if(large)await page.addInitScript(()=>{window.largeCatalogue=true;});
  await page.clock.setFixedTime(new Date('2026-11-29T12:00:00Z'));
  await page.goto(origin+'/console#catalogue');
- const rows=page.locator('#page .catalogue-table tbody tr');
+ const rows=page.locator('#page .catalogue-table tbody tr,#page .cat-lines>.cat-line');
  await rows.filter({hasText:'ورد'}).waitFor();
  return {page,rows,errors,close:()=>context.close()};
 }
 
-test('rows carry «الأكثر طلباً» with its place and «جديد», and recent sales read as net of returns',async()=>{
+test('rows carry «الأكثر طلبًا» with its place and «جديد», and recent sales read as net of returns',async()=>{
  const {rows,errors,close}=await catalogue();
  try{
   const tags=name=>rows.filter({hasText:name}).locator('.rank-tag').allTextContents().then(t=>t.map(s=>s.trim()));
-  assert.deepEqual(await tags('ورد'),['الأكثر طلباً المرتبة 2','جديد'],'the best seller first (gold), then «جديد», as in the marketer app');
-  assert.deepEqual(await tags('زيت'),['الأكثر طلباً المرتبة 1']);
+  assert.deepEqual(await tags('ورد'),['الأكثر طلبًا المرتبة 2','جديد'],'the best seller first (gold), then «جديد», as in the marketer app');
+  assert.deepEqual(await tags('زيت'),['الأكثر طلبًا المرتبة 1']);
   assert.deepEqual(await tags('قديم'),[],'an archived product is neither new nor ranked');
   assert.deepEqual(await tags('صابون'),[]);
-  assert.match(await rows.filter({hasText:'زيت'}).innerText(),/صافي بيع 30 يوماً: 15/);
+  assert.match(await rows.filter({hasText:'زيت'}).innerText(),/صافي بيع 30 يومًا: 15/);
   assert.match(await rows.filter({hasText:'زيت'}).locator('[title*="بعد خصم المرتجع"]').innerText(),/15/,'the label explains the figure is net of returns');
   assert.deepEqual(errors,[]);
  }finally{await close();}
@@ -120,21 +120,21 @@ test('desktop: the «تصنيف تلقائي» filter is visible, sorts best sel
   const bar=page.locator('#page .rank-bar'),choice=label=>bar.locator('label',{hasText:label});
   assert.equal(await bar.isVisible(),true);
   assert.equal(await bar.getByRole('radio',{name:/الكل/}).isChecked(),true);
-  assert.match(await choice('وصل حديثاً').innerText(),/1/);
-  assert.match(await choice('الأكثر طلباً').innerText(),/2/);
-  await choice('الأكثر طلباً').click();
+  assert.match(await choice('وصل حديثًا').innerText(),/1/);
+  assert.match(await choice('الأكثر طلبًا').innerText(),/2/);
+  await choice('الأكثر طلبًا').click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===2);
   assert.deepEqual(await rows.locator('.record-link b').allTextContents(),['زيت','ورد'],'best sellers in rank order');
   await page.getByRole('button',{name:'بطاقات'}).click();
   await page.locator('#page .product-card').first().waitFor();
   assert.deepEqual(await page.locator('#page .product-card h2').allTextContents(),['زيت','ورد']);
-  assert.deepEqual((await page.locator('#page .product-card',{hasText:'ورد'}).locator('.rank-tag').allTextContents()).map(s=>s.trim()),['الأكثر طلباً المرتبة 2','جديد']);
+  assert.deepEqual((await page.locator('#page .product-card',{hasText:'ورد'}).locator('.rank-tag').allTextContents()).map(s=>s.trim()),['الأكثر طلبًا المرتبة 2','جديد']);
   await page.getByRole('button',{name:'جدول'}).click();
   await page.getByRole('tab',{name:/الأصناف/}).click();
   await page.getByRole('tab',{name:/المنتجات/}).click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===2);
-  assert.equal(await bar.getByRole('radio',{name:/الأكثر طلباً/}).isChecked(),true,'the choice is kept like the other filters');
-  await choice('وصل حديثاً').click();
+  assert.equal(await bar.getByRole('radio',{name:/الأكثر طلبًا/}).isChecked(),true,'the choice is kept like the other filters');
+  await choice('وصل حديثًا').click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
   assert.deepEqual(await rows.locator('.record-link b').allTextContents(),['ورد']);
   assert.equal(await page.evaluate(()=>document.activeElement?.matches?.('.rank-bar input[type=radio]:checked')),true,'focus stays on the chosen option for the keyboard');
@@ -151,15 +151,15 @@ test('phone: the ranking choice lives in the filters sheet, counts as a filter a
   const filters=page.locator('[data-popover="cat-filters"]');
   await filters.locator('> summary').click();
   const sheet=filters.locator('.popover-panel');
-  await sheet.getByText('تصفية المنتجات').waitFor();
-  await sheet.locator('.rank-switch label',{hasText:'وصل حديثاً'}).click();
-  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===1);
+  await sheet.getByText('فلاتر المنتجات').waitFor();
+  await sheet.locator('.rank-switch label',{hasText:'وصل حديثًا'}).click();
+  await page.waitForFunction(()=>document.querySelectorAll('#page .cat-lines>.cat-line').length===1);
   assert.equal(await filters.isVisible(),true);
   assert.match(await filters.locator('> summary').innerText(),/فلاتر \(1\)/);
   assert.match(await sheet.locator('.popover-done').innerText(),/عرض النتائج \(1\)/);
   assert.equal(await sheet.getByRole('button',{name:'إعداد التصنيفات'}).isVisible(),true);
   await sheet.getByRole('button',{name:'مسح الفلاتر'}).click();
-  await page.waitForFunction(()=>document.querySelectorAll('#page .catalogue-table tbody tr').length===4);
+  await page.waitForFunction(()=>document.querySelectorAll('#page .cat-lines>.cat-line').length===4);
   assert.match(await filters.locator('> summary').innerText(),/^\s*فلاتر\s*$/);
   assert.deepEqual(errors,[]);
  }finally{await close();}
@@ -174,9 +174,9 @@ test('settings: a live preview, Arabic errors that keep the draft, a waiting sta
   const value=name=>form.locator(`[name=${name}]`).inputValue();
   assert.deepEqual([await value('new_days'),await value('popular_days'),await value('popular_count')],['30','30','12']);
   const fresh=form.locator('[data-rank-preview="fresh"]'),popular=form.locator('[data-rank-preview="popular"]');
-  assert.match(await fresh.innerText(),/سيظهر الآن: منتج واحد في «وصل حديثاً»/);
+  assert.match(await fresh.innerText(),/سيظهر الآن: منتج واحد في «وصل حديثًا»/);
   assert.match(await fresh.innerText(),/ورد/);
-  assert.match(await popular.innerText(),/أعلى 12 منتجاً في «الأكثر طلباً»/);
+  assert.match(await popular.innerText(),/أعلى 12 منتجًا في «الأكثر طلبًا»/);
   assert.match(await popular.innerText(),/زيت، ورد/,'by net sales in the last 30 days');
   assert.equal(await value('new_count'),'20');
   await form.locator('[name=new_count]').fill('101');
@@ -184,14 +184,14 @@ test('settings: a live preview, Arabic errors that keep the draft, a waiting sta
   await form.getByText('عدد المنتجات الجديدة بين 1 و100',{exact:true}).waitFor();
   await form.locator('[name=new_count]').fill('7');
   await form.locator('[name=new_days]').fill('60');
-  await page.waitForFunction(()=>/منتجان في «وصل حديثاً»/.test(document.querySelector('[data-rank-preview="fresh"]')?.innerText||''));
+  await page.waitForFunction(()=>/منتجان في «وصل حديثًا»/.test(document.querySelector('[data-rank-preview="fresh"]')?.innerText||''));
   await form.locator('[name=popular_days]').fill('14');
-  await page.waitForFunction(()=>/آخر 14 يوماً/.test(document.querySelector('[data-rank-preview="popular"]')?.innerText||''));
+  await page.waitForFunction(()=>/آخر 14 يومًا/.test(document.querySelector('[data-rank-preview="popular"]')?.innerText||''));
   await form.locator('[name=popular_days]').fill('30');
   // Out of range: an Arabic message under the field, nothing sent.
   await form.locator('[name=popular_count]').fill('1');
   await form.locator('button[type=submit]').click();
-  await form.getByText('عدد منتجات «الأكثر طلباً» بين 2 و50').waitFor();
+  await form.getByText('عدد منتجات «الأكثر طلبًا» بين 2 و50').waitFor();
   assert.equal(await form.locator('[name=popular_count]').getAttribute('aria-invalid'),'true');
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_save_catalogue_rankings').length),0);
   // The server refuses: its message stays beside the field and the draft is kept. Enter submits on desktop.
@@ -215,9 +215,9 @@ test('settings: a live preview, Arabic errors that keep the draft, a waiting sta
   assert.equal(saves.length,2,'one call per press');
   await page.locator('#toast').getByText(/حُفظ إعداد التصنيفات/).waitFor();
   // The result: the catalogue reads the rankings again.
-  await page.waitForFunction(()=>/آخر 60 يوماً/.test(document.querySelector('#page .rank-bar')?.innerText||''));
-  assert.match(await bar.locator('label',{hasText:'وصل حديثاً'}).innerText(),/2/);
-  assert.deepEqual((await rows.filter({hasText:'زيت'}).locator('.rank-tag').allTextContents()).map(s=>s.trim()),['الأكثر طلباً المرتبة 1','جديد']);
+  await page.waitForFunction(()=>/آخر 60 يومًا/.test(document.querySelector('#page .rank-bar')?.innerText||''));
+  assert.match(await bar.locator('label',{hasText:'وصل حديثًا'}).innerText(),/2/);
+  assert.deepEqual((await rows.filter({hasText:'زيت'}).locator('.rank-tag').allTextContents()).map(s=>s.trim()),['الأكثر طلبًا المرتبة 1','جديد']);
   // Edit again: the sheet opens on the saved values.
   await bar.getByRole('button',{name:'إعداد التصنيفات'}).click();
   await form.waitFor();
@@ -260,9 +260,9 @@ test('studio: the publish tab shows the first publication and the rank; the phon
   const facts=form.locator('[data-rank-facts]');
   assert.match(await facts.innerText(),/أول نشر\s*20 تشرين الثاني 2026/);
   assert.match(await facts.innerText(),/المرتبة 2 من 12/);
-  assert.match(await facts.innerText(),/صافي بيع 30 يوماً: 7/);
+  assert.match(await facts.innerText(),/صافي بيع 30 يومًا: 7/);
   const preview=sheet.locator('#phone-preview');
-  assert.deepEqual((await preview.locator('.phone-rank').first().locator(':scope > span').allTextContents()).map(s=>s.trim()),['الأكثر طلباً المرتبة 2','جديد']);
+  assert.deepEqual((await preview.locator('.phone-rank').first().locator(':scope > span').allTextContents()).map(s=>s.trim()),['الأكثر طلبًا المرتبة 2','جديد']);
   await sheet.getByRole('button',{name:'إغلاق'}).first().click();
   await form.waitFor({state:'hidden'});
   // A draft never published: the date is set on first publication, and the preview shows «جديد» once it is ticked.
@@ -280,6 +280,7 @@ test('studio: the publish tab shows the first publication and the rank; the phon
 test('launch drilldown at narrow width isolates imports and opens the existing editor without writes',async()=>{
  const {page,errors,close}=await catalogue({width:360,height:800});
  try{
+  await page.locator('[data-popover="cat-apps"] > summary').click();
   await page.locator('#page [data-action="cat-launch"]').click({timeout:8000});
   const centre=page.locator('[data-launch]');
   await centre.locator('[data-scope]').check({timeout:8000});

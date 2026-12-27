@@ -17,7 +17,7 @@ test('real XLSX retains RTL, numeric cells, text safety, frozen headers and sepa
  assert.equal(s.getCell('G8').value,1234.5);assert.equal(s.getCell('G8').type,Excel.ValueType.Number);
  assert.equal(s.getCell('D8').value,report.rows[0].reason);assert.equal(s.getCell('D8').type,Excel.ValueType.String);
  assert.equal(s.getCell('F8').value,'0000123');assert.equal(s.getCell('F9').value,'+963000');
- assert.match(s.getCell('B8').value,/11\/12\/2026, 01:42:19/);
+ assert.match(s.getCell('B8').value,/^2026-12-11 01:42:19$/);
  assert.match(s.getCell('M8').value,/الإجمالي: 0.*مُعاد بناؤه/);
  assert.equal(s.getCell('C9').value,'unknown_kind');
  assert.equal(s.autoFilter,'A7:M9');assert.equal(s.pageSetup.orientation,'landscape');

@@ -67,7 +67,7 @@ const {bootstrap,seedAccount,userId,claims}=require('./database-fixture.cjs');
   browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
   const page=await browser.newPage({viewport:{width:375,height:432},reducedMotion:'reduce'});
   await page.goto(origin+'/diagnostics.html?owner=1');
-  const verify=page.getByRole('button',{name:'تحقّق واعرض التقارير'});
+  const verify=page.getByRole('button',{name:'التحقق وعرض التقارير'});
   await verify.waitFor({timeout:5000});
   assert.ok((await verify.boundingBox()).height>=44);
   assert.equal(await page.locator('.diagnostic-empty,.diagnostic-metrics').count(),0);

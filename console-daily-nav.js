@@ -1,6 +1,7 @@
 // A work profile changes order and shortcuts only. The existing route list is authoritative.
 // Preferences are local to the signed-in account. Never retain search terms or record identifiers.
-import { escapeHTML as E } from './console-model.js'
+import { ROUTES, escapeHTML as E } from './console-model.js'
+import { menuEntry, sectionStrip } from './console-presentation.js'
 
 const profiles = new Map([
   ['management', ['الإدارة العامة', ['home', 'orders', 'catalogue', 'teams']]],
@@ -13,7 +14,7 @@ const profiles = new Map([
 const shortLabels = new Map(Object.entries({
   home: 'الرئيسية', orders: 'الطلبات', finance: 'التحصيل', followups: 'المؤجلة',
   'financial-statements': 'الحركات', 'custody-reconciliation': 'العهدة', pickups: 'القبض',
-  rewards: 'الأرصدة', coverage: 'الخريطة', shipping: 'الشحن', teams: 'الفرق', staff: 'الحسابات',
+  rewards: 'الأرصدة', coverage: 'الخريطة', shipping: 'الشحن', teams: 'الفرق', staff: 'المستخدمون',
   leadership: 'التعيينات', stock: 'المخزون', invoices: 'الفواتير', transfers: 'المناقلات',
   'wait-supply': 'الانتظار', catalogue: 'المنتجات', rounds: 'الجولات', decisions: 'القرارات',
   incentives: 'الحوافز',
@@ -46,12 +47,63 @@ export function preferredRoute(key, routes) {
   return allowed.values().next().value || ''
 }
 
-export function setupRail(key, notify, icon) {
+// Written only when it changes: the rail below watches these attributes.
+const put = (el, name, value) => {
+  if (value === null) el.removeAttribute(name)
+  else if (el.getAttribute(name) !== value) el.setAttribute(name, value)
+}
+/** Marks the section on screen in the menu and in the tabs above the page. `routes`: what the account may open now. */
+export function paintSections(routes, route) {
+  const open = new Set(routes.map(([id]) => id))
+  for (const link of document.querySelectorAll('.sidebar .nav-item')) {
+    const ids = link.dataset.routes.split(' ').filter(id => open.has(id))
+    link.hidden = !ids.length
+    if (!ids.length) continue
+    const entry = menuEntry(routes, ids[0], route), here = ids.includes(route)
+    put(link, 'data-routes', entry.routes.join(' '))
+    put(link, 'href', '/console#' + entry.id)
+    // An entry left with one section becomes that section.
+    if (link.dataset.tip !== entry.title) {
+      link.dataset.tip = link.querySelector('span').textContent = entry.title
+      link.querySelector('use').setAttribute('href', '/console-assets/icons.svg#' + entry.icon)
+    }
+    link.classList.toggle('selected', here)
+    put(link, 'aria-current', here ? 'page' : null)
+  }
+  let strip = document.getElementById('section-tabs')
+  if (!strip) return
+  const next = document.createElement('div')
+  next.innerHTML = sectionStrip(routes, route)
+  if (strip.dataset.routes !== next.firstChild.dataset.routes) {
+    strip.replaceWith(next.firstChild)
+    strip = document.getElementById('section-tabs')
+  }
+  // The same section drawn again leaves its tabs where they were scrolled.
+  if (strip.dataset.at === route) return
+  strip.dataset.at = route
+  for (const tab of strip.children) put(tab, 'aria-current', tab.hash === '#' + route ? 'page' : null)
+  const tab = strip.querySelector('[aria-current]')
+  if (tab) strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2
+}
+/** Marks the bar's own tab of the section on screen, or the one it shares an entry of the menu with. */
+export function markTabbar(route) {
+  const tabs = Array.from(document.querySelectorAll('.tab-item[data-tab]'))
+  const near = document.querySelector('.sidebar .nav-item[aria-current="page"]')?.dataset.routes?.split(' ') || []
+  const own = tabs.find(a => a.dataset.tab === route) || tabs.find(a => near.includes(a.dataset.tab))
+  for (const a of tabs) {
+    put(a, 'aria-current', a !== own ? null : a.dataset.tab === route ? 'page' : 'true')
+    a.classList.toggle('current', a === own)
+  }
+  document.querySelector('.tab-more')?.classList.toggle('current', !own)
+}
+
+export function setupRail(key, notify, icon, routes = ROUTES) {
   const rail = document.getElementById('sidebar')
   if (!rail?.querySelector('.nav-item')) return
-  const byId = new Map(Array.from(rail.querySelectorAll('.nav-item'), a => [a.hash.slice(1), a]))
+  const names = new Map(routes.map(([id, name, symbol]) => [id, [name, symbol]]))
+  const opened = () => Array.from(rail.querySelectorAll('.nav-item')).filter(a => !a.hidden).flatMap(a => a.dataset.routes.split(' '))
   const current = () => rail.querySelector('.nav-item[aria-current="page"]')?.hash.slice(1)
-  const title = id => byId.get(id).querySelector('span').textContent
+  const title = id => names.get(id)[0], symbol = id => icon(names.get(id)[1])
   const slot = rail.querySelector('[data-nc-faves]')
   const pin = rail.querySelector('[data-nc-pin]')
   const groups = Array.from(rail.querySelectorAll('[data-nc-group]'))
@@ -62,12 +114,12 @@ export function setupRail(key, notify, icon) {
   const recentKey = key + ':recent'
   let allowed, recents = read(recentKey), active = current(), recentMode = false, draft = null
   let prefs = {
-    profile: workProfile(key), start: preferredRoute(key, Array.from(byId)),
+    profile: workProfile(key), start: preferredRoute(key, opened().map(id => [id])),
     single: saved?.single === true,
     pins: Array.isArray(saved?.pins) ? saved.pins : Array.isArray(old) ? old : ['orders', 'catalogue', 'teams'],
   }
   function restrict() {
-    allowed = new Set(Array.from(byId.keys()).filter(id => !byId.get(id).hidden))
+    allowed = new Set(opened())
     prefs.pins = pick(prefs.pins, allowed)
     if (!available(prefs.profile, allowed).length) prefs.profile = 'management'
     if (!allowed.has(prefs.start)) prefs.start = Array.from(allowed).find(startable) || ''
@@ -84,9 +136,18 @@ export function setupRail(key, notify, icon) {
   }
   function reveal(reset = false) {
     for (const button of groups) {
-      const currentGroup = button.nextElementSibling.contains(byId.get(active) || null)
+      const currentGroup = !!button.nextElementSibling.querySelector('[aria-current="page"]')
       if (prefs.single || reset || currentGroup) expand(button, !prefs.single || currentGroup)
     }
+  }
+  // The entry of the open section is in sight, wherever the section was opened from; a list that shows it already stays still.
+  function sight() {
+    const nav = rail.querySelector('nav'), scroller = [nav, rail].find(e => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== 'visible')
+    if (!scroller) return
+    const box = scroller.getBoundingClientRect(), marks = Array.from(nav.querySelectorAll('[aria-current="page"]')).filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect())
+    if (!marks.length || marks.some(at => at.top >= box.top && at.bottom <= box.bottom)) return
+    const at = marks.at(-1)
+    scroller.scrollTop += at.top - box.top - (box.height - at.height) / 2
   }
   function mobileTabs() {
     if (!tabs) return
@@ -102,22 +163,18 @@ export function setupRail(key, notify, icon) {
         if (!a) {
           a = document.createElement('a')
           a.className = 'tab-item'
-          a.href = byId.get(id).getAttribute('href')
+          a.href = '/console#' + id
           a.dataset.tab = id
           a.innerHTML = '<span class="tab-icon"><b class="tab-badge" aria-hidden="true" hidden></b></span>' +
             '<span class="tab-label"></span><span class="sr-only tab-badge-text"></span>'
-          a.firstElementChild.prepend(byId.get(id).querySelector('svg').cloneNode(true))
+          a.firstElementChild.insertAdjacentHTML('afterbegin', symbol(id))
           a.querySelector('.tab-label').textContent = shortLabels.get(id) || title(id)
           a.setAttribute('aria-label', title(id))
         }
         tabs.insertBefore(a, more)
       }
     }
-    for (const a of tabs.querySelectorAll('[data-tab]')) {
-      if (a.dataset.tab === active) a.setAttribute('aria-current', 'page')
-      else a.removeAttribute('aria-current')
-    }
-    more.classList.toggle('current', !ids.includes(active))
+    markTabbar(active)
   }
   function save(next) {
     // Keep an employee's previous pin order when switching away and back.
@@ -128,7 +185,7 @@ export function setupRail(key, notify, icon) {
     }
     for (const row of [prefs, next]) layouts[row.profile] = { pins: row.pins, start: row.start }
     if (!store(prefsKey(key), { ...next, layouts })) {
-      notify('تعذّر حفظ اختياراتك على هذا الجهاز. راجع إعدادات التخزين وحاول مجدداً.')
+      notify('تعذّر حفظ الاختيارات على هذا الجهاز. يلزم التحقق من إعدادات التخزين ثم إعادة المحاولة.',{kind:'error'})
       return false
     }
     saved = { ...next, layouts }
@@ -142,7 +199,7 @@ export function setupRail(key, notify, icon) {
     slot.innerHTML = `<div class="wk-switch">
       <button type="button" data-wk-mode="pins" aria-pressed="${!recentMode}">المثبّتة</button>
       <button type="button" data-wk-mode="recent" aria-pressed="${recentMode}">الأخيرة</button>
-      <button type="button" data-wk-edit aria-label="تخصيص مساحة العمل" aria-expanded="${!!draft}" aria-controls="wk-editor" title="تخصيص مساحة العمل">${icon('sliders-horizontal')}</button>
+      <button type="button" data-wk-edit aria-label="تخصيص القائمة" aria-expanded="${!!draft}" aria-controls="wk-editor" title="تخصيص القائمة">${icon('sliders-horizontal')}</button>
       </div><div id="wk-editor" hidden></div>`
     if (draft) {
       slot.querySelectorAll('[data-wk-mode]').forEach(button => button.hidden = true)
@@ -152,18 +209,17 @@ export function setupRail(key, notify, icon) {
       editor()
     } else {
       for (const id of items) {
-        const source = byId.get(id)
         const button = document.createElement('button')
         button.type = 'button'
         button.dataset.action = 'route'
         button.dataset.value = id
         if (id === active) button.setAttribute('aria-current', 'page')
-        button.append(source.querySelector('svg').cloneNode(true), source.querySelector('span').cloneNode(true))
+        button.innerHTML = symbol(id) + '<span>' + E(title(id)) + '</span>'
         slot.append(button)
       }
       if (!items.length) {
         const tip = document.createElement('p')
-        tip.textContent = recentMode ? 'ستظهر هنا آخر الأقسام التي زرتها.' : 'افتح قسماً واختر «تثبيت القسم».'
+        tip.textContent = recentMode ? 'ستظهر هنا آخر الأقسام التي زرتها.' : 'يمكن تثبيت أي قسم من صفحته بزر «تثبيت القسم».'
         slot.append(tip)
       }
     }
@@ -184,9 +240,9 @@ export function setupRail(key, notify, icon) {
       <label>صفحة البداية<select data-wk-start>${Array.from(allowed).filter(startable)
         .map(id => option(id, title(id), draft.start)).join('')}</select></label>
       <label class="wk-single"><input type="checkbox" data-wk-single ${draft.single ? 'checked' : ''}>فتح مجموعة واحدة</label>
-      <small>يغيّر الملف ترتيب الاختصارات دون تعديل صلاحياتك. اسحب المقبض أو استخدم السهمين لترتيب المثبّتة.</small>
+      <small>يغيّر الملف ترتيب الاختصارات دون تعديل صلاحياتك. يمكن سحب المقبض أو استخدام السهمين لترتيب المثبّتة.</small>
       <div data-wk-pins></div>
-      <div class="wk-end"><button type="button" data-wk-save>حفظ</button><button type="button" data-wk-cancel>إلغاء</button></div>`
+      <div class="wk-end"><button type="button" data-wk-save>حفظ</button><button type="button" data-wk-cancel>رجوع</button></div>`
     paintOrder()
   }
   function paintOrder() {
@@ -207,7 +263,7 @@ export function setupRail(key, notify, icon) {
     const row = slot.querySelectorAll('.wk-pin')[to]
     const button = row.querySelector(to < from ? '[data-wk-up]' : '[data-wk-down]')
     ;(button.disabled ? row.querySelector('button:enabled') : button).focus()
-    notify(`${title(id)} في الموضع ${to + 1} من ${draft.pins.length}. احفظ لاعتماد الترتيب.`)
+    notify(`${title(id)} في الموضع ${to + 1} من ${draft.pins.length}. يلزم الحفظ لاعتماد الترتيب.`,{kind:'info'})
   }
   slot.addEventListener('pointerdown', event => {
     const grip = event.target.closest('.wk-grip')
@@ -280,7 +336,7 @@ export function setupRail(key, notify, icon) {
   pin.addEventListener('click', () => {
     if (draft || !allowed.has(active) || active === 'home') return
     const has = prefs.pins.includes(active)
-    if (!has && prefs.pins.length >= 5) return notify('ثبّتّ خمسة أقسام. ألغِ تثبيت أحدها أولاً.')
+    if (!has && prefs.pins.length >= 5) return notify('ثبّتّ خمسة أقسام. يلزم إلغاء تثبيت أحدها أولًا.',{kind:'info'})
     const pins = has ? prefs.pins.filter(id => id !== active) : [...prefs.pins, active]
     if (!save({ ...prefs, pins })) return
     recentMode = false
@@ -298,10 +354,11 @@ export function setupRail(key, notify, icon) {
   reveal()
   paint()
   mobileTabs()
+  sight()
   // Keep the active group and shortcuts aligned even if a capability disappears after login.
   const watcher = new MutationObserver(changes => {
     const changed = current() !== active
-    if (!changed && !changes.some(c => c.attributeName === 'hidden' && c.target.matches('.nav-item'))) return
+    if (!changed && !changes.some(c => ['hidden', 'data-routes'].includes(c.attributeName) && c.target.matches('.nav-item'))) return
     active = current()
     draft = null
     restrict()
@@ -309,7 +366,8 @@ export function setupRail(key, notify, icon) {
     reveal()
     paint()
     mobileTabs()
+    if (changed) sight()
   })
-  watcher.observe(rail.querySelector('nav'), { subtree: true, attributes: true, attributeFilter: ['aria-current', 'hidden'] })
+  watcher.observe(rail.querySelector('nav'), { subtree: true, attributes: true, attributeFilter: ['aria-current', 'href', 'hidden', 'data-routes'] })
   return () => watcher.disconnect()
 }

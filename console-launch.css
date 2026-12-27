@@ -1,5 +1,3 @@
-.launch-entry{display:flex;justify-content:flex-start;padding:.35rem .85rem;min-width:0}
-.launch-entry .button{max-width:100%;white-space:normal}
 .launch-centre{display:block;min-width:0;overflow-wrap:anywhere;line-height:1.75;--lc-edge:color-mix(in srgb,currentColor 18%,transparent);--lc-fill:color-mix(in srgb,currentColor 4%,transparent)}
 .launch-centre :is(h3,h4){margin-block:1.15rem .45rem}
 .launch-centre :is(p,small){font-size:.9rem;display:block;margin-block:.6rem}

@@ -45,7 +45,7 @@ const fixture=`
  window.supabase={createClient:()=>({
   auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
   from:()=>{const q={then:(ok,err)=>answer([]).then(ok,err)};for(const key of ['select','order','limit','range','eq'])q[key]=()=>q;return q;},
-  rpc:(name,args={})=>{
+  rpc:async(name,args={})=>{
    if(name==='my_access')return answer({role:'full'});
    if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
    if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]});
@@ -55,7 +55,7 @@ const fixture=`
     log.unshift({id:log.length+1,captain_id:null,after:{tiers:shape(t),sla_hours:args.p_sla_hours},actor:'qa@example.test',at:iso(Date.now())});plan=t;sla=args.p_sla_hours;return answer(planJson());}
    if(name==='admin_incentive_captain_plan_set'){const c=captains[args.p_captain];c.tiers=args.p_tiers;c.sla_hours=args.p_sla_hours;
     log.unshift({id:log.length+1,captain_id:c.captain_id,captain:c.name,after:args.p_tiers||args.p_sla_hours?{tiers:args.p_tiers?shape(args.p_tiers):null,sla_hours:args.p_sla_hours}:null,actor:'qa@example.test',at:iso(Date.now())});return answer(planJson());}
-   if(name==='admin_incentive_activate'){const started=[],skipped=[];
+   if(name==='admin_incentive_activate'){if(window.holdStart)await window.holdStart;const started=[],skipped=[];
     for(const id of args.p_captains){const c=captains[id];if(c.cycle&&c.cycle.state==='open'){skipped.push({captain_id:id,name:c.name,reason:'running',ends_at:c.cycle.ends_at});continue;}
      c.cycle=cycle('n'+id,20+started.length,Date.now(),'open',c.tiers?'captain':'global');started.push({captain_id:id,name:c.name,cycle_id:c.cycle.id,starts_at:c.cycle.starts_at,ends_at:c.cycle.ends_at});}
     return answer({started,skipped});}
@@ -156,22 +156,27 @@ const settled=page=>page.evaluate(()=>Promise.all(document.getAnimations().map(a
 
   // Switching on: only the captains whose cycle has ended or never started can be chosen; one tap asks to confirm.
   assert.equal(await main.locator('tr[data-incs-captain="c1"] [data-incs-pick]').count(),0,'a running cycle cannot be switched on again');
-  await main.getByRole('button',{name:'حدّد كل الجاهزين (2)'}).click();
+  await main.getByRole('button',{name:'تحديد كل الجاهزين (2)'}).click();
   await main.getByRole('button',{name:'تفعيل الحوافز (2)'}).click();
   await sheet.getByRole('heading',{name:'تفعيل 2 كباتن'}).waitFor();
   await sheet.getByText('هالة الشامي').waitFor();
   assert.equal(await count(page,'admin_incentive_activate'),0,'the first tap only asks to confirm');
   await settled(page);
   await page.screenshot({path:path.resolve('test-results/incentives/desktop-activate.png')});
-  await sheet.getByRole('button',{name:'ابدأ الدورة الآن'}).click();
+  // Pressed twice it starts one cycle, and it says what it is doing.
+  await page.evaluate(()=>{window.holdStart=new Promise(r=>{window.releaseStart=r;});});
+  await sheet.getByRole('button',{name:'بدء الدورة الآن'}).dblclick();
+  await sheet.getByRole('button',{name:'جارٍ التفعيل…'}).waitFor();
+  assert.equal(await count(page,'admin_incentive_activate'),1);
+  await page.evaluate(()=>{window.holdStart=null;window.releaseStart();});
   await called(page,'admin_incentive_activate',a=>a.p_captains.length===2&&a.p_captains.includes('c3')&&a.p_captains.includes('c4'));
-  await sheet.getByText('بدأت دورة 2 كباتن').waitFor();
+  await sheet.getByText('بدأت دورة كابتنين',{exact:true}).waitFor();
   await sheet.getByRole('button',{name:'تم'}).click();
   await main.locator('tr[data-incs-captain="c3"] .badge',{hasText:'دورة جارية'}).waitFor();
   await main.getByText('لا كابتن جاهز للتفعيل الآن').waitFor();
 
   // Following the cycles: an ended cycle is prepared, approved with a second tap naming the amount, then paid from custody.
-  await main.getByRole('button',{name:'متابعة الحوافز'}).click();
+  await page.locator('#section-tabs').getByRole('link',{name:'الدورات'}).click();
   await page.getByRole('heading',{level:1,name:'حوافز التوصيل'}).waitFor();
   await main.locator('tr[data-inc-row]').first().waitFor();
   assert.deepEqual(await main.locator('tr[data-inc-row]').evaluateAll(r=>r.map(x=>x.dataset.incRow)),['y1','y2','nc4','y4'],

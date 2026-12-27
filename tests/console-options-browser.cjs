@@ -134,7 +134,7 @@ async function open({viewport={width:1280,height:900},readOnly=false,reducedMoti
  await page.clock.setFixedTime(new Date(NOW));
  await page.goto(origin+'/console#catalogue');
  if(large)await page.evaluate(()=>{document.documentElement.dataset.type='large';});
- await page.locator('#page .catalogue-table tbody tr, #page .product-card').first().waitFor();
+ await page.locator('#page .catalogue-table tbody tr, #page .product-card, #page .cat-line').first().waitFor();
  return {page,context,errors,close:()=>context.close()};
 }
 const shot=(page,name,opts={})=>SHOTS?page.screenshot({path:path.join(SHOTS,name+'.png'),...opts}):Promise.resolve();
@@ -170,7 +170,7 @@ const values=page=>page.locator('#family-panel [data-fam-value]').evaluateAll(l=
    try{
     const head=page.locator('#page tr.family-row',{hasText:'زيت الأرغان'});
     const text=await head.innerText();
-    assert.match(text,/3 خيارات · الحجم/);assert.match(text,/50 مل/);assert.match(text,/سعر واحد للخيارات/);assert.match(text,/1 نافد من 3/);
+    assert.match(text,/3 خيارات · الحجم/);assert.match(text,/50 مل/);assert.match(text,/سعر واحد للخيارات/);assert.match(text,/النافد 1 من 3/);
     assert.equal(await head.locator('.fam-value-chip.out').innerText(),'200 مل','the option out of stock reads struck in the header');
     const options=page.locator(`#page tr.option-row`);
     assert.deepEqual(await options.locator('.fam-option b').allInnerTexts(),['وردي','عنابي','50 مل','100 مل','200 مل'],'options under their families in order');
@@ -189,7 +189,7 @@ const values=page=>page.locator('#family-panel [data-fam-value]').evaluateAll(l=
     await page.locator(`#page tr[data-row-product="${uuid(21)}"]`).waitFor();
     // The family's box ticks every option; one option ticked reads partial.
     await page.locator(`#page [data-select-family="${uuid(2)}"]`).check();
-    await page.locator('#page .bulk-bar').getByText('3 محدد').waitFor();
+    await page.locator('#page .bulk-bar').getByText('3 منتجات محددة').waitFor();
     await page.locator(`#page [data-select-product="${uuid(22)}"]`).uncheck();
     assert.equal(await page.locator(`#page [data-select-family="${uuid(2)}"]`).evaluate(e=>e.indeterminate),true,'two of three: partial');
     // Publishing an option sends its family's first product.
@@ -201,7 +201,7 @@ const values=page=>page.locator('#family-panel [data-fam-value]').evaluateAll(l=
     // A search that matches one option keeps its family's header.
     await page.locator('[data-cat-filter="search"]').fill('100 مل');
     await page.waitForFunction(()=>document.querySelectorAll('#page tr.option-row').length===1);
-    assert.match(await page.locator('#page tr.family-row').innerText(),/1 مطابق/);
+    assert.match(await page.locator('#page tr.family-row').innerText(),/المطابق 1/);
     await page.locator('[data-cat-filter="search"]').fill('');
     // Cards: one per family, a chip per option.
     await page.getByRole('button',{name:'بطاقات'}).click();
@@ -281,7 +281,7 @@ const values=page=>page.locator('#family-panel [data-fam-value]').evaluateAll(l=
     const before=(await calls(page,'admin_save_product_options')).length;
     await famRows(page).nth(1).locator('[data-fam-value]').fill('');
     await save.click();
-    assert.equal(await error.innerText(),'قيمة كل خيار مطلوبة ولا تتجاوز 40 حرفاً');
+    assert.equal(await error.innerText(),'قيمة كل خيار مطلوبة ولا تتجاوز 40 حرفًا');
     assert.equal(await famRows(page).nth(1).locator('[data-fam-value]').getAttribute('aria-invalid'),'true');
     assert.equal(await page.evaluate(()=>document.activeElement?.matches('[data-fam-value]')),true);
     await page.keyboard.type('50 مل ');
@@ -295,11 +295,11 @@ const values=page=>page.locator('#family-panel [data-fam-value]').evaluateAll(l=
     assert.equal(await famRows(page).nth(2).locator('[data-fam-barcode]').getAttribute('aria-invalid'),'true');
     await famRows(page).nth(2).locator('[data-fam-barcode]').fill('12');
     await save.click();
-    assert.equal(await error.innerText(),'الباركود من 4 إلى 64 رمزاً: أرقام أو حروف لاتينية دون مسافات');
+    assert.equal(await error.innerText(),'الباركود من 4 إلى 64 رمزًا: أرقام أو حروف لاتينية دون مسافات');
     await famRows(page).nth(2).locator('[data-fam-barcode]').fill('');
     await page.locator('#family-panel [data-fam-name]').fill('');
     await save.click();
-    assert.equal(await error.innerText(),'اسم الخيار مطلوب (مثل اللون أو الحجم) ولا يتجاوز 30 حرفاً');
+    assert.equal(await error.innerText(),'اسم الخيار مطلوب (مثل اللون أو الحجم) ولا يتجاوز 30 حرفًا');
     await page.locator('#family-panel [data-action="fam-name"][data-value="الحجم"]').click();
     assert.equal((await calls(page,'admin_save_product_options')).length,before,'nothing was sent for what the form already knew');
     // The server's own words, on the option it names.
@@ -313,7 +313,7 @@ const values=page=>page.locator('#family-panel [data-fam-value]').evaluateAll(l=
     await page.waitForFunction(()=>document.querySelectorAll('#family-panel .fam-row').length===2);
     assert.equal(await page.evaluate(()=>document.activeElement?.matches('[data-fam-value]')),true,'the focus moves to the next option');
     await save.click();
-    assert.match(await page.locator('#confirm').innerText(),/يُؤرشف «100 مل» باسمه الكامل لأن له طلبات أو مخزوناً/);
+    assert.match(await page.locator('#confirm').innerText(),/يُؤرشف «100 مل» باسمه الكامل لأن له طلبات أو مخزونًا/);
     await page.locator('#confirm [data-action="confirm-no"]').click();
     await page.locator('#family-panel [data-action="fam-reset"]').click();
     assert.deepEqual(await values(page),['50 مل','100 مل','200 مل'],'«تراجع» brings back what the server has');
@@ -359,15 +359,15 @@ const values=page=>page.locator('#family-panel [data-fam-value]').evaluateAll(l=
     await page.locator('#family-panel [data-fam-save]').click();
     await page.locator('#family-panel .fam-notice').waitFor();
     assert.deepEqual(await lastCall(page,'admin_save_product_options'),{p_product:uuid(1),p:{option_name:'الحجم',options:[{id:uuid(1),value:'250 مل',swatch:null},{value:'500 مل',swatch:null,barcode:null,active:true}]}});
-    assert.match(await page.locator('#family-panel .fam-notice').innerText(),/صار «ماء الورد الدمشقي» منتجاً بخيارين/);
+    assert.match(await page.locator('#family-panel .fam-notice').innerText(),/صار «ماء الورد الدمشقي» منتجًا بخيارين/);
     await settle(page);await shot(page,'o06-desktop-1280-options-created');
     await page.locator('#family-panel').getByRole('button',{name:'إزالة كل الخيارات'}).click();
-    assert.match(await page.locator('#confirm').innerText(),/يعود منتجاً مستقلاً باسم «ماء الورد الدمشقي»/);
+    assert.match(await page.locator('#confirm').innerText(),/يعود منتجًا مستقلًا باسم «ماء الورد الدمشقي»/);
     assert.match(await page.locator('#confirm').innerText(),/تُحذف الخيارات الأخرى/);
     await page.locator('#confirm [data-action="confirm-yes"]').click();
     await page.locator('#family-panel .fam-empty').waitFor();
     assert.deepEqual((await lastCall(page,'admin_save_product_options')).p,{options:[]});
-    assert.match(await page.locator('#family-panel').innerText(),/عاد «ماء الورد الدمشقي» منتجاً مستقلاً/);
+    assert.match(await page.locator('#family-panel').innerText(),/عاد «ماء الورد الدمشقي» منتجًا مستقلًا/);
     assert.deepEqual(errors,[]);
    }finally{await close();}
   });
@@ -411,7 +411,7 @@ const values=page=>page.locator('#family-panel [data-fam-value]').evaluateAll(l=
     await form.getByRole('tab',{name:'الأساسيات'}).click();
     await page.locator('#sheet [type=submit]').click();
     await page.locator('#family-panel:visible').waitFor();
-    assert.equal(await page.locator('#family-panel [data-fam-error]').innerText(),'احفظ الخيارات أو تراجع عنها قبل حفظ المنتج.');
+    assert.equal(await page.locator('#family-panel [data-fam-error]').innerText(),'يلزم حفظ الخيارات أو التراجع عنها قبل حفظ المنتج.');
     assert.equal((await calls(page,'commerce_save_product')).length,0);
     await page.locator('#sheet .sheet-head [data-action="close"]').click();
     assert.match(await page.locator('#confirm').innerText(),/مغادرة التعديل؟/);
@@ -469,6 +469,10 @@ const values=page=>page.locator('#family-panel [data-fam-value]').evaluateAll(l=
    await check(`${label}: list and options fit the width; the actions stay within reach`,async()=>{
     const {page,errors,close}=await open({viewport,large});
     try{
+     await page.locator('#page .cat-line-more').first().click();
+     await page.locator('#page .cat-line-options .cat-line').first().waitFor();
+     await noOverflow(page,label+' rows');
+     await page.locator('[data-popover="cat-apps"] > summary').click();
      await page.getByRole('button',{name:'بطاقات'}).click();
      await page.locator('#page .family-card').first().waitFor();
      await noOverflow(page,label+' cards');

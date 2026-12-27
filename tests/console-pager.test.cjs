@@ -61,3 +61,16 @@ test('the pager names the confirmed page, marks the requested one as loading, an
   assert.match(sizes, /data-page-size="orders-page"/);
   assert.match(sizes, /<option value="50" selected>50<\/option>/);
 });
+
+test('the foot of a list counts its rows the way the sentence asks', async () => {
+  const {pager} = await import('../console-pager.js');
+  const foot = (total, noun) => pager({total, offset: 0, size: 50, action: 'orders-page', noun}).match(/class="pager-range">(.*?)<\/p>/)[1].replace(/<[^>]+>/g, '');
+  assert.equal(foot(83, 'طلب'), '1–50 من 83 طلبًا');
+  assert.equal(foot(6, 'طلب'), '1–6 من 6 طلبات');
+  assert.equal(foot(3, 'مناقلة'), '1–3 من 3 مناقلات');
+  // One and two say the whole of it: «1–1 من 1 فاتورة» counted the same row three times.
+  assert.equal(foot(2, 'منتج'), 'منتجان');
+  assert.equal(foot(1, 'فاتورة'), 'فاتورة واحدة');
+  assert.equal(foot(0, 'طلب'), 'لا طلبات');
+  assert.equal(foot(128), '1–50 من 128');
+});

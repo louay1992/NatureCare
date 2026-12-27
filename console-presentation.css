@@ -176,6 +176,10 @@ html[data-nc-style] :focus-visible {
   outline-offset: 3px;
   scroll-margin-block: 86px;
 }
+/* A window holds the focus only while its buttons are switched off: it is not a control, so it has no ring of its own. */
+html[data-nc-style] dialog:focus-visible {
+  outline: none;
+}
 html[data-nc-style] :is(input, textarea, select) {
   accent-color: var(--nc-primary);
 }
@@ -207,6 +211,13 @@ html[data-nc-style] .button.secondary {
 html[data-nc-style] .button.secondary:hover:not(:disabled) {
   background: var(--nc-tint);
   color: var(--nc-accent);
+}
+/* The chosen filter of a row of buttons looks chosen, everywhere and in every theme (console-ui.js puts this look on the
+   pill that slides between them). */
+html[data-nc-style] .segmented > .button.secondary.selected {
+  background: var(--nc-tint);
+  color: var(--nc-accent);
+  border-color: var(--nc-accent);
 }
 html[data-nc-style] .button.icon-button {
   color: var(--nc-muted);
@@ -284,7 +295,7 @@ html[data-nc-style] .breadcrumbs {
 }
 html[data-nc-style] .breadcrumbs b {
   color: var(--nc-text);
-  font-size: 15px;
+  font-size: var(--bar-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -557,8 +568,8 @@ html[data-nc-style] .tabbar .tab-item:is([aria-current='page'], .current) .tab-i
     padding: 0;
     display: grid;
     place-items: center;
-    width: 42px;
-    min-width: 42px;
+    width: 44px;
+    min-width: 44px;
     height: 44px;
     min-height: 44px;
   }
@@ -567,7 +578,8 @@ html[data-nc-style] .tabbar .tab-item:is([aria-current='page'], .current) .tab-i
     display: none;
   }
   html[data-nc-style] .topbar {
-    padding-inline: 12px;
+    /* The last icon stands on the edge of the cards: its button is wider than its mark. */
+    padding-inline: 12px 4px;
     gap: 6px;
   }
   html[data-nc-style] .topbar-actions {
@@ -575,6 +587,20 @@ html[data-nc-style] .tabbar .tab-item:is([aria-current='page'], .current) .tab-i
   }
   html[data-nc-style] .breadcrumbs {
     flex: 1;
+  }
+}
+@media (max-width: 380px) {
+  /* The bar holds the only title of the page: a long one takes a second line there and loses nothing. */
+  html[data-nc-style] .breadcrumbs b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  /* With the live state under it. */
+  html[data-nc-style] .topbar:has(.live-slot[data-on]) .breadcrumbs {
+    translate: 0 -.7rem;
   }
 }
 @media (max-width: 520px) {
@@ -1019,6 +1045,8 @@ html[data-nc-style='dark']
     .icon-button,
     .filter-chip,
     .summary-box,
+    .breakdown,
+    .trace-facts,
     .compact-tabs,
     .tabs,
     .popover-body,
@@ -1307,6 +1335,12 @@ html[data-nc-style='dark'] #main .tc-portal {
 html[data-nc-style='dark'] #main .tc-portal :is(.tc-tabs .tc-btn[aria-pressed='true'], .tc-primary) {
   background: var(--nc-primary);
   color: white;
+}
+html[data-nc-style='dark'] :is(.order-date, .order-company-amount > b) {
+  color: var(--nc-accent);
+}
+html[data-nc-style='dark'] .trace-list li p {
+  color: var(--nc-muted);
 }
 html[data-nc-style='dark'] #command .search-result {
   color: var(--nc-text);

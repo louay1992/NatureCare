@@ -1,0 +1,369 @@
+/* What the console tells a customer who calls: when her postponed order goes out (console-postponed.js), and the ways to reach
+   the people around it (console-contact.js), and the line of an order in the quick search (console-daily-search.js). */
+
+/* The appointment stands beside the status: quiet while it is ahead, in the warning colour with its own words once it passed. */
+.postponed .icon { flex: none; inline-size: 1.2em; block-size: 1.2em; color: var(--nc-accent); }
+.postponed[data-missed] .icon { color: inherit; }
+[data-postponed] > span { display: inline-block; }
+.flag [data-postponed] > span { white-space: nowrap; }
+html[data-nc-style] .flag.postponed {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  max-inline-size: 100%;
+  background: var(--nc-tint);
+  color: var(--nc-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+  white-space: normal;
+}
+html[data-nc-style] .flag.postponed[data-missed] {
+  background: color-mix(in srgb, var(--nc-warning) 12%, var(--nc-surface));
+  color: var(--nc-warning);
+}
+.postponed-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--nc-border);
+  border-radius: 12px;
+  background: var(--nc-tint);
+  color: var(--nc-text);
+  line-height: 1.7;
+}
+.postponed-note > .icon { inline-size: 20px; block-size: 20px; margin-block-start: 3px; }
+.postponed-note strong, .postponed-note small { display: block; }
+.postponed-note small { color: var(--nc-muted); font-size: 13px; }
+.postponed-note[data-missed] {
+  border-color: color-mix(in srgb, var(--nc-warning) 40%, transparent);
+  background: color-mix(in srgb, var(--nc-warning) 8%, var(--nc-surface));
+}
+.postponed-note[data-missed] :is(strong, .icon) { color: var(--nc-warning); }
+
+/* The order's page answers a caller from its first screen (console-order-page.js). First the status and the answer in words;
+   the appointment of a postponed order is one of its lines. */
+html[data-nc-style] #sheet .order-sheet > .detail-status { justify-content: flex-start; gap: 6px 8px; margin-block-end: 10px; }
+.order-sheet > .detail-status > .order-date { margin-inline-start: auto; }
+.order-answer {
+  display: grid;
+  gap: 8px;
+  margin-block-end: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--nc-border);
+  border-radius: 14px;
+  background: var(--nc-tint);
+  color: var(--nc-text);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.order-answer > p { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 0; border: 0; background: none; font-weight: 500; line-height: inherit; }
+.order-answer > p > .icon { flex: none; inline-size: 20px; block-size: 20px; margin-block-start: 2px; color: var(--nc-accent); }
+.order-answer > p > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.order-answer strong { font-weight: 600; }
+/* Its colour says that the appointment passed: a second tint inside this one would cut the line out of the answer. */
+.order-answer > .postponed-note[data-missed] { background: none; }
+.order-answer [data-warn], .order-answer [data-warn] > .icon { color: var(--nc-warning); }
+/* Then one card: the customer, the products, the captain and the amount. */
+html[data-nc-style] #sheet .order-first { padding-block: 0; margin-block-end: 12px; }
+.order-part { position: relative; padding-block: 10px; }
+.order-part + .order-part { border-block-start: 1px solid var(--nc-border); }
+html[data-nc-style] #sheet .order-part > h3 { margin: 0; color: var(--nc-muted); font-size: 13px; font-weight: 500; line-height: 1.5; }
+.order-part h3 small { color: inherit; font-size: inherit; }
+.order-part h3 small::before { content: '· '; }
+.order-part p { margin: 0; }
+.order-part > .contact-person { display: flex; justify-content: space-between; font-size: 16px; }
+.order-part > .contact-person > span:first-child { min-inline-size: 0; font-weight: 600; overflow-wrap: anywhere; }
+.order-address { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; line-height: 1.6; }
+.order-address > .icon { flex: none; inline-size: 18px; block-size: 18px; margin-block-start: 2px; color: var(--nc-muted); }
+.order-address small, .order-account > span:first-child { color: var(--nc-muted); font-size: 13px; }
+.order-account { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 14px; }
+/* It stands on the line of the title, so that it moves nothing when it comes with the details. */
+.order-map { position: absolute; inset-block-start: 0; inset-inline-end: 0; padding: 10px 0 10px 10px; color: var(--nc-accent); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.order-goods { margin: 0; padding: 0; list-style: none; }
+.order-goods > li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 3px; font-size: 15px; line-height: 1.55; }
+.order-good { min-inline-size: 0; overflow-wrap: anywhere; }
+.order-good > b { font-weight: 500; }
+.order-good-qty { color: var(--nc-muted); white-space: nowrap; }
+/* As wide before its amount is known as after. */
+.order-good-sum { flex: none; min-inline-size: 7em; text-align: end; font-variant-numeric: tabular-nums; }
+.order-goods-more > summary, .order-shares > summary { display: flex; align-items: center; min-block-size: 40px; color: var(--nc-accent); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+:is(.order-goods-more, .order-shares) > summary::-webkit-details-marker { display: none; }
+.order-goods-more[open] > summary { display: none; }
+:is(.order-goods-more, .order-shares) > summary:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; border-radius: 8px; }
+html[data-nc-style] #sheet .order-due .line-item { padding: 4px 0; border: 0; }
+html[data-nc-style] #sheet .order-due .line-item.total { align-items: baseline; margin: 0 0 4px; padding: 8px 12px; }
+.order-due .line-item.total strong { font-size: 20px; }
+/* Who earns what is folded at the end. */
+html[data-nc-style] #sheet .order-shares { padding-block: 4px; }
+.order-shares > summary { justify-content: space-between; min-block-size: 48px; }
+html[data-nc-style] #sheet .order-shares > summary > h3 { margin: 0; }
+.order-shares > summary > .icon { flex: none; inline-size: 18px; block-size: 18px; transition: rotate .18s var(--ease-out, ease-out); }
+.order-shares[open] > summary > .icon { rotate: 180deg; }
+html[data-nc-style] #sheet .order-shares-body > .detail-block { margin-block: 0 16px; padding: 12px 0 0; border-width: 1px 0 0; border-radius: 0; }
+
+/* A phone number (console-contact.js). In a record: the number, then a call, WhatsApp and a copy beside it; the three stay
+   together, and go under the number where the line is short. */
+.contact, .contact-person { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; max-inline-size: 100%; vertical-align: middle; }
+.contact-person { gap: 2px 10px; }
+.contact-number { unicode-bidi: isolate; white-space: nowrap; }
+/* Their own padding is the space before them, so under the number they start where it starts. */
+.contact-ways { display: inline-flex; gap: 2px; margin-inline-start: -8px; }
+.contact-way {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--nc-accent);
+  cursor: pointer;
+  transition: background-color .12s, transform .12s var(--ease-out, ease-out);
+}
+.contact-way .icon { inline-size: 18px; block-size: 18px; }
+.contact-way:active { transform: scale(.94); }
+/* In a row or a card: the number itself is the button of the three. */
+.contact-open {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+/* It takes the pointer on its figures alone: the line above them, and the rest of the row, open the record. */
+.contact-open { pointer-events: none; }
+.contact-open::after { content: ''; position: absolute; inset: 4px 0 0; pointer-events: auto; }
+.contact-open .contact-number { text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+:is(.contact-way, .contact-open, .contact-choice):focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; border-radius: 8px; }
+@media (hover: hover) {
+  .contact-way:hover, .contact-choice:hover { background: var(--nc-tint); }
+  .contact-open:hover { color: var(--nc-accent); }
+}
+.contact-menu {
+  inset: 0 auto auto 0;
+  inline-size: 236px;
+  margin: 0;
+  padding: 6px;
+  translate: var(--x, 0) var(--y, 0);
+  border: 1px solid var(--nc-border);
+  border-radius: 14px;
+  background: var(--nc-surface);
+  color: var(--nc-text);
+  box-shadow: 0 18px 44px #183c3226;
+}
+.contact-menu[open] { animation: none; }
+.contact-menu::backdrop { background: none; backdrop-filter: none; }
+.contact-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; }
+.contact-head > div { display: grid; min-inline-size: 0; }
+.contact-head b { overflow-wrap: anywhere; font-size: 15px; }
+.contact-head .contact-number { justify-self: start; color: var(--nc-muted); }
+.contact-choices { display: grid; }
+.contact-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--nc-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.contact-choice .icon { flex: none; inline-size: 20px; block-size: 20px; color: var(--nc-accent); }
+/* «إجراءات أخرى» of an order: what cannot be undone stands last, apart, in its colour. */
+.order-more { overflow: auto; overscroll-behavior: contain; }
+.order-more-of { color: var(--nc-muted); }
+.contact-choice.danger { margin-block-start: 6px; border-radius: 0 0 10px 10px; border-block-start: 1px solid var(--nc-border); color: var(--nc-negative); }
+.contact-choice.danger .icon { color: inherit; }
+@media (min-width: 761px) { .contact-menu [data-contact-close] { display: none; } }
+/* The number left the button of the name (a button holds no other): the two keep the height they had together. */
+@media (hover: hover) and (pointer: fine) { #main .wt-table.users-table td .record-link:has(+ small) { min-height: 26px; } }
+@media (pointer: coarse), (max-width: 760px) {
+  .contact-way { inline-size: 44px; block-size: 44px; }
+  .contact-way .icon { inline-size: 21px; block-size: 21px; }
+  .contact-choice { min-block-size: 52px; font-size: 16px; }
+  /* The place of the finger, without a taller row. */
+  .contact-open::after { inset: -13px -8px; }
+}
+@media (max-width: 760px) {
+  /* The whole card opens the record; the number stands above that. */
+  .pl-card-open .contact-open { z-index: 1; }
+  /* Its line is not cut, or the place of the finger would be cut with it. */
+  html[data-nc-style] #main .pl-card .record-card-meta:has(.contact-open) { display: block; overflow: visible; }
+  .contact-menu {
+    inset: auto 0 0;
+    inline-size: 100%;
+    max-inline-size: none;
+    padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+    border-width: 0;
+    border-radius: 22px 22px 0 0;
+    translate: 0 100%;
+    transition: translate .2s var(--ease-out, ease-out), display .2s allow-discrete, overlay .2s allow-discrete;
+  }
+  .contact-menu[open] { translate: none; transition-duration: .28s; }
+  @starting-style { .contact-menu[open] { translate: 0 100%; } }
+  .contact-menu::backdrop { background: #142c2480; }
+  .contact-menu [data-contact-close] { inline-size: 44px; block-size: 44px; }
+  .contact-head b { font-size: 17px; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) { .contact-menu, .contact-menu[open] { transition: none; } }
+:root[data-motion=reduced] :is(.contact-menu, .contact-way, .order-shares > summary > .icon) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .contact-way, .order-shares > summary > .icon { transition: none; } }
+
+/* A result of the quick search and the call beside it are one line. */
+.search-row { display: flex; align-items: center; border-radius: 12px; }
+html[data-nc-style] #command .search-row .search-result { flex: 1; min-inline-size: 0; background: none; }
+html[data-nc-style] #command .search-row:is(:hover, :focus-within) { background: var(--nc-soft); }
+.search-row > .contact-way { flex: none; margin-inline-end: 6px; }
+/* An order: who and in what state, its appointment beside them where there is room, and the rest under them. The name gives
+   way, the state and the appointment are always whole. */
+.order-found { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.order-found-who { display: flex; align-items: flex-start; gap: 8px; min-inline-size: 0; max-inline-size: 100%; }
+.order-found-who b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#command .order-found .status-pill { flex: none; padding: 2px 8px; }
+#command .order-found .flag { margin: 0; }
+/* The place of the appointment while it is read: a flag without its colour, so that the one that comes is as tall. */
+html[data-nc-style] #command .flag.order-due { display: inline-flex; padding-inline: 0; background: none; color: var(--nc-muted); font-size: 12px; font-weight: 600; }
+html[data-nc-style] #command .flag.order-due[data-due=kept] { display: none; }
+.nc-result-group h3:has(button) { display: flex; align-items: center; }
+/* As high as the line of the heading, and as wide for a finger as any button. */
+.nc-result-group h3 .link-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--nc-accent);
+  font: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  cursor: pointer;
+}
+.nc-result-group h3 .link-button::after { content: ''; position: absolute; inset: -10px 0; }
+.nc-result-group h3 .link-button .icon { inline-size: 16px; block-size: 16px; }
+.nc-result-group h3 .link-button:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; border-radius: 6px; }
+/* A dot between two facts; the one before the first of each row is cut off with the room it stands in. */
+#command .order-found small { flex: none; inline-size: calc(100% + 16px); margin-inline-start: -16px; clip-path: inset(0 16px 0 0); }
+.order-found small > span { display: inline-block; }
+.order-found small > span::before { content: '·'; display: inline-block; inline-size: 16px; text-align: center; }
+.search-wait { margin: 0; padding: 12px; color: var(--nc-muted); }
+/* With something found already, only a slow answer is waited for in words. */
+.nc-result-group ~ .search-wait { animation: search-wait .6s step-end backwards; }
+@keyframes search-wait { from { visibility: hidden; } }
+@media (max-width: 760px) {
+  /* Its place is worth more than the box that every order shares, and there is no keyboard to explain. */
+  html[data-nc-style] #command .search-result:has(.order-found) > .round-icon { display: none; }
+  /* The call stands beside the state, so that the row under them has the whole width. */
+  .search-row:has(.order-found) { position: relative; }
+  .search-row:has(.order-found) > .contact-way { position: absolute; inset-block-start: 3px; inset-inline-end: 4px; margin: 0; }
+  .order-found-who { inline-size: 100%; justify-content: space-between; }
+  /* An order that is not postponed after all: the lines under it stay where the finger is going. */
+  html[data-nc-style] #command .flag.order-due[data-due=kept] { display: block; order: 1; inline-size: 100%; }
+  html[data-nc-style] #command .flag.order-due[data-due=kept]::before { content: '\00a0'; }
+  .search-row .order-found-who { padding-inline-end: 42px; }
+  html[data-nc-style] #command { max-inline-size: calc(100vw - 16px); }
+}
+/* As many answers as the screen holds above its keyboard; on a very short one the whole window scrolls (console-records-polish.css). */
+@media (max-width: 760px) and (min-height: 531px) {
+  html[data-nc-style] #command #search-results { max-height: max(9rem, calc(min(84dvh, var(--vvh, 100dvh) - min(10dvh, 68px) - 16px) - 132px)); }
+}
+@media (hover: none) { #command > footer { display: none; } }
+
+/* A number pasted with its spaces, «+963 933 000 005», reads from its + to its end though the field, and the chip that repeats
+   it over the orders, are Arabic. */
+input[type=search] { unicode-bidi: plaintext; text-align: right; }
+.filter-chip:has([data-value=search]) b { unicode-bidi: plaintext; }
+
+/* What the call ended with (console-followup-result.js): a note for the captain, then the result with one press. The three stand
+   in one row, at the thumb of a phone; a new appointment opens under them, with the ready ones first. */
+.call-number { margin: 0 0 12px; font-weight: 600; }
+.call-result {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 20px;
+  padding: 14px;
+  border: 1px solid var(--nc-border);
+  border-radius: 14px;
+  background: var(--nc-surface);
+}
+.call-result h3 { margin: 0; font-size: 15px; }
+.call-result .field { margin: 0; min-inline-size: 0; }
+.call-result textarea { min-block-size: 44px; max-block-size: 40vh; resize: none; field-sizing: content; }
+.call-result :is(input, select) { inline-size: 100%; min-block-size: 44px; }
+.call-answers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.call-answers .button { justify-content: center; min-block-size: 48px; padding-inline: 8px; }
+html[data-nc-style] #sheet .call-answers .button[aria-expanded=true] { border-color: var(--nc-accent); background: var(--nc-tint); }
+.call-result .field > :is(span, small) small, .call-result .field > small { color: var(--nc-muted); }
+.call-new { display: grid; gap: 12px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.call-new[hidden], .call-result .field[hidden] { display: none; }
+.call-ready { margin: 0; }
+.call-ready .chip[aria-pressed=true] { border-color: var(--nc-accent); background: var(--nc-tint); font-weight: 700; }
+.call-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.call-when > :first-child { grid-column: 1 / -1; }
+/* «02:00 PM» and its clock need their width: on the narrowest phones the two hours stand under each other. */
+@media (max-width: 359px) { .call-when { grid-template-columns: minmax(0, 1fr); } }
+.call-said { margin: 0; color: var(--nc-text); font-weight: 600; line-height: 1.7; }
+.call-said:empty, .call-result > .form-error:empty { display: none; }
+.call-result > .form-error { margin: 0; }
+/* The next call belongs to «لم يرد»: it is out of the way while a new appointment is being chosen. */
+.call-new:not([hidden]) ~ .call-next { display: none; }
+.call-next { display: grid; gap: 12px; }
+.call-new:not([hidden]) { animation: call-open .18s var(--ease-out, ease-out); }
+@keyframes call-open { from { opacity: 0; transform: translateY(-6px); } }
+html:is([data-nc-motion=reduce], [data-motion=reduced]) .call-new:not([hidden]) { animation: none; }
+@media (max-width: 760px) {
+  .call-answers .button { flex-direction: column; gap: 4px; min-block-size: 60px; padding-block: 8px; line-height: 1.3; }
+  .call-ready .chip { min-block-size: 44px; }
+}
+/* An appointment over two days wraps between its ends, so that it does not make every row as wide as itself. */
+.ops-when > span { display: inline-block; white-space: nowrap; }
+html[data-nc-style] #main .ops-panel .table-scroll > .ops-table > tbody > tr > td > .ops-when:has(+ .ops-confirm) { white-space: normal; }
+/* Beside the record a second badge, «لم يرد», takes a second line: the rows keep its place, so none moves when it is said. */
+@media (min-width: 1100px) {
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table tr[data-ops-followup]:has([data-contact]) > td { height: 62px; }
+  /* The appointment and what the last call ended with stay in view beside the record: the word about the hours and a long name
+     take a second line, and on a narrow desk the captain is read in the record. */
+  html[data-nc-style] .workspace.has-record #main .ops-panel.panel .table-scroll .ops-table .wt-identity { min-inline-size: 7.5rem; }
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table tr[data-ops-followup] > td[data-wt-col="8"] .badge { white-space: normal; text-align: start; }
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table tr[data-ops-followup] > td[data-wt-col="1"] > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
+}
+@media (min-width: 1100px) and (max-width: 1439px) {
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table :is(th, td)[data-wt-col="2"] { display: none; }
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table td[data-wt-col="5"] { min-inline-size: 12rem; }
+  html[data-nc-style] .workspace.has-record #main .ops-panel .ops-when > span { white-space: normal; }
+}
+
+/* ---- A new order (console-order-create.js) ---- */
+.order-running-row .flag.postponed { justify-self: start; margin: 0; }
+/* Its buttons, and those of a follow-up, are read at arm's length like those of an order's page. */
+@media (max-width: 760px) {
+  html[data-nc-style] #sheet :is(#order-create, .sheet-body:has(.call-result) ~ .sheet-footer) :is(.button, .check-field) { font-size: 15px; }
+  html[data-nc-style] #sheet #order-create .button.small { font-size: 14px; }
+}
+
+/* ---- «نص كبير» ---- : what the customer is answered with grows like the rest of the page. */
+html[data-nc-style][data-type=large] #sheet :is(.order-answer, .order-goods > li, .call-result h3, .call-said) { font-size: 17px; }
+html[data-nc-style][data-type=large] #sheet .order-part > .contact-person, html[data-nc-style][data-type=large] #sheet .call-number { font-size: 18px; }
+html[data-nc-style][data-type=large] #sheet :is(.order-address, .order-account, .order-goods-more > summary, .order-shares > summary) { font-size: 16px; }
+html[data-nc-style][data-type=large] #sheet :is(.order-answer small, .order-part > h3, .order-map, .order-address small, .order-account > span:first-child) { font-size: 15px; }
+html[data-nc-style][data-type=large] #sheet .order-due .line-item.total strong { font-size: 22px; }
+html[data-nc-style][data-type=large] .flag.postponed, html[data-nc-style][data-type=large] #command .flag.order-due { font-size: 14px; }
+html[data-nc-style][data-type=large] #main[data-route=orders] .orders-table .status-line .flag.postponed { font-size: 14px; }
+@media (max-width: 760px) {
+  html[data-nc-style][data-type=large] #sheet :is(#order-create, .sheet-footer) :is(.button, .check-field):not(.small) { font-size: 17px; }
+  html[data-nc-style][data-type=large] .contact-choice { font-size: 18px; }
+}

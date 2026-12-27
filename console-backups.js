@@ -1,11 +1,13 @@
 // Owner-only lazy route. Catalog, job responses and recovery credentials live in memory only.
-import { escapeHTML as E } from './console-model.js'
-import { searchDigits } from './console-presentation.js'
+import { escapeHTML as E,number,clock,longDate,longDateTime,span } from './console-model.js'
+import { askAsTyped } from './console-search.js'
+import { noRows } from './console-views.js'
+import { arabicError, createLeaveGuard, tellForm, working } from './console-feedback.js'
 
 const states = {
   verified:'موثّقة', unverified:'غير موثّقة', missing:'غائبة عن الحاوية',
   queued:'في الانتظار', running:'قيد التنفيذ', succeeded:'نجحت',
-  failed:'فشلت', recovery_required:'تحتاج استرداداً', cancelled:'ملغاة',
+  failed:'فشلت', recovery_required:'تحتاج استردادًا', cancelled:'ملغاة',
 }
 const origins = {owner:'طلب المالك',schedule:'مجدولة',safety:'نسخة أمان',workflow:'تشغيل خارجي',deployment:'فحص النشر',historical:'سجل سابق'}
 const actions = {create:'إنشاء نسخة',verify:'فحص البصمة',catalog:'مزامنة الفهرس',schedule:'تعديل الجدول',download:'تجهيز التنزيل',restore:'استعادة',cleanup:'تنظيف مؤقت'}
@@ -16,18 +18,17 @@ const stages = {
   recovery_waiting:'بانتظار مفتاح الاسترداد', exporting:'تصدير البيانات وتشفيرها', cleaning:'تنظيف الملفات المؤقتة',
 }
 const reasons = {
-  VERSION_LIST_FAILED:'تعذّر جرد الإصدارات السابقة. تحقّق من صلاحية قراءة الإصدارات.', VERSION_UNAVAILABLE:'لا يوجد إصدار سابق بالحجم المسجّل.',
-  BACKUP_CHECKSUM:'البصمة لا تطابق الأرشيف. راجع سلامة النسخة قبل استخدامها.',
+  VERSION_LIST_FAILED:'تعذّر جرد الإصدارات السابقة. يلزم التحقق من صلاحية قراءة الإصدارات.', VERSION_UNAVAILABLE:'لا يوجد إصدار سابق بالحجم المسجّل.',
+  BACKUP_CHECKSUM:'البصمة لا تطابق الأرشيف. يلزم مراجعة سلامة النسخة قبل استخدامها.',
   OWNER_REVOKED:'تغيّرت صلاحية مقدّم الطلب.', BACKUP_UNVERIFIED:'النسخة غير موثّقة.',
   SCHEMA_INCOMPATIBLE:'بنية النسخة غير متوافقة.', RECOVERY_KEY_INVALID:'مفتاح الاستعادة غير صحيح.',
   RESTORE_ROLLED_BACK:'أُعيدت ملفات نسخة الأمان.', WORKER_INTERRUPTED:'انقطع عمل المنفّذ.',
-  EXPORT_FAILED:'تعذّر إكمال النسخة. راجع المنفّذ وأنشئ نسخة يدوية.',
+  EXPORT_FAILED:'تعذّر إكمال النسخة. يلزم مراجعة المنفّذ وإنشاء نسخة يدوية.',
 }
-const stamp = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
-const format = t=>t&&Number.isFinite(Date.parse(t))?stamp.format(new Date(t)):''
-const time = t=>format(t)?`<bdi dir="ltr">${format(t).replace(',', ' ·')}</bdi>`:'غير متاح'
-const clock = m=>[Math.floor(m/60),m%60].map(n=>String(n).padStart(2,'0')).join(':')
-const known = n=>n==null?'غير مسجّل':Number(n).toLocaleString('en-US')
+const format = t=>t&&Number.isFinite(Date.parse(t))?longDateTime(t):''
+const time = t=>format(t)||'غير متاح'
+const planned = m=>[Math.floor(m/60),m%60].map(n=>String(n).padStart(2,'0')).join(':')
+const known = n=>n==null?'غير مسجّل':number(n)
 function size(n) {
   if(n==null)return 'غير متاح'
   const unit=Math.min(4,Math.floor(Math.log10(Math.max(1,Number(n)))/3))
@@ -41,8 +42,8 @@ const duration = row=>{
 const badge = state=>`<span class="bc-badge ${E(state)}">${E(states[state]||state)}</span>`
 const list = (items,selected)=>Object.entries(items).map(([v,label])=>
   `<option value="${E(v)}" ${selected===v?'selected':''}>${E(label)}</option>`).join('')
-const planText = plan=>plan.every_hours===24?'يومياً عند '+clock(plan.at_minute):
-  'كل '+Number(plan.every_hours)+' ساعة · '+Array.from({length:24/plan.every_hours},(_,i)=>clock(plan.at_minute%(plan.every_hours*60)+i*plan.every_hours*60)).join('، ')
+const planText = plan=>plan.every_hours===24?'يوميًا عند '+planned(plan.at_minute):
+  'كل '+span(plan.every_hours,'ساعة')+' · '+Array.from({length:24/plan.every_hours},(_,i)=>planned(plan.at_minute%(plan.every_hours*60)+i*plan.every_hours*60)).join('، ')
 const fileName = key=>`<code dir="ltr">${E(key||'—')}</code>`
 const line = (title,html)=>`<div><dt>${title}</dt><dd>${html}</dd></div>`
 
@@ -68,7 +69,7 @@ async function recoveryEnvelope(file, transport) {
   } finally {bytes.fill(0)}
 }
 
-export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
+export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveGuard=createLeaveGuard()}) {
   const root=document.createElement('section')
   root.className='bc'
   root.setAttribute('aria-labelledby','backup-heading')
@@ -88,7 +89,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
     <div class="bc-bar"><div class="bc-tabs">${button('files','الأرشيف','archive')}${button('jobs','سجل العمليات','clock-counter-clockwise')}</div>
       ${button('reload','تحديث','arrows-clockwise')}</div>
     <div class="bc-filters"><input type="search" dir="rtl" maxlength="100" aria-label="البحث في السجل أو الأرشيف" placeholder="اسم الملف أو تاريخ النسخة ‎2026-12-18‎">
-      <select aria-label="تصفية النتائج"></select>${button('clear','مسح')}</div>
+      <select aria-label="فلتر النتائج"></select>${button('clear','مسح')}</div>
     <div class="bc-scope"></div>
     <div class="bc-results" aria-live="polite"></div><div class="bc-pager"></div>
   </section>
@@ -131,13 +132,13 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
     if(s.missing)alerts.push(button('missing','غائبة عن الحاوية · '+known(s.missing)))
     if(s.unverified)alerts.push(button('unverified','غير موثّقة · '+known(s.unverified)))
     find('.bc-status').innerHTML=`<div class="bc-stats">
-      ${metric('آخر نسخة موثّقة',s.latest?'<bdi>'+format(s.latest).slice(0,10)+'</bdi>':'—',s.latest?'الساعة '+format(s.latest).slice(-5):'بانتظار نسخة','calendar-blank')}
+      ${metric('آخر نسخة موثّقة',s.latest?longDate(s.latest):'—',s.latest?'الساعة '+clock(s.latest):'بانتظار نسخة','calendar-blank')}
       ${metric('النسخ الموثّقة',known(s.verified),'حسب آخر جرد للحاوية','shield-check')}
       ${metric('حجم النسخ الموثّقة',size(s.bytes),s.previous_bytes!=null?'إصدارات سابقة إضافية · '+size(s.previous_bytes):'دون الإصدارات السابقة','stack')}
       ${metric('طلبات نشطة',known(data.pending),button('jobs','عرض السجل'),'clock-counter-clockwise')}
     </div>
     <div class="panel bc-info">
-      <div><b>${paused?'الجدول متوقف مؤقتاً':planText(plan)}</b>
+      <div><b>${paused?'الجدول متوقف مؤقتًا':planText(plan)}</b>
         <span>${paused?'الاستئناف '+time(plan.paused_until)+' · ':''}الموعد التالي ${time(plan.next_due)}</span></div>
       ${button('plan','ضبط الجدول','gear-six','secondary',plan.worker_ready===false?'data-block':'')}
       <div class="bc-worker"><span>آخر اتصال بالمنفّذ ${time(w.last_seen_at)}</span><span>آخر دورة ناجحة ${time(w.last_success_at)}</span></div>
@@ -151,7 +152,8 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
     const rows=data.rows.map((r,i)=>`<tr>${cells(r).map((value,k)=>`<td data-label="${headings[k]}">${value}</td>`).join('')}
       <td><div class="bc-tools">${files?'':downloadLink(r)}${button('detail',files?'معاينة':'التفاصيل','','secondary',`data-index="${i}"`)}</div></td></tr>`).join('')
     find('.bc-results').innerHTML=rows?`<table><thead><tr>${[...headings,'الإجراء'].map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`:
-      `<div class="empty">${query||filter?'لا توجد نتائج مطابقة.':files?'لم تُفهرس نسخ بعد. اطلب مزامنة الفهرس.':file?'لا يوجد طلب مرتبط بهذه النسخة. قد تكون أقدم من بدء تسجيل العمليات.':'لا توجد عمليات مسجّلة بعد.'}</div>`
+      noRows({filtered:!!(query||filter),clear:button('clear','مسح البحث والفلاتر','x'),title:files?'لا نسخ مفهرسة بعد':file?'لا طلب لهذه النسخة':'لا عمليات بعد',icon:'archive',
+        text:files?'يلزم طلب مزامنة الفهرس.':file?'قد تكون أقدم من بدء تسجيل العمليات.':'تظهر هنا كل عملية نسخ أو تنزيل.'})
     const n=data.page_size
     find('.bc-pager').innerHTML=`<span>${data.total?`${page*n+1} – ${page*n+data.rows.length} من ${known(data.total)} · `:''}قراءة اللوحة ${time(data.checked_at)}</span>
       <div class="bc-tools">${button('prev','السابق','','secondary',page?'':'data-block')}${button('next','التالي','','secondary',(page+1)*n<data.total?'':'data-block')}</div>`
@@ -166,8 +168,9 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
       else scheduleRead()
     },data?.pending?15000:60000)
   }
-  async function reload() {
-    if(!alive||writing||dialog.open)return
+  // `behind` an open window: the page is read again under it, and a failure leaves what is there.
+  async function reload(behind=false) {
+    if(!alive||writing||dialog.open&&!behind)return
     clearTimeout(expiry)
     clearTimeout(timer);clearTimeout(delay)
     const id=++ticket
@@ -175,17 +178,17 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
     if(!data)find('.bc-results').innerHTML='<div class="empty" role="status">جارٍ قراءة فهرس النسخ…</div>'
     find('.bc-results').setAttribute('aria-busy','true')
     try {
-      const next=await backend.rpc('owner_backup_dashboard',{p_tab:tab,p_page:page,p_filter:filter,p_query:searchDigits(query),p_file:file})
+      const next=await askAsTyped(query,text=>backend.rpc('owner_backup_dashboard',{p_tab:tab,p_page:page,p_filter:filter,p_query:text,p_file:file}))
       if(!alive||id!==ticket)return
       if(!next?.summary||!Array.isArray(next.rows)||!next.plan||!next.worker)throw Error()
       data=next
-      if(page>0&&!next.rows.length){page=0;return reload()}
+      if(page>0&&!next.rows.length){page=0;return reload(behind)}
       overview();results()
     } catch {
-      if(!alive||id!==ticket)return
+      if(!alive||id!==ticket||behind)return
       data=null
       for(const el of ['.bc-status','.bc-pager'])find(el).replaceChildren()
-      find('.bc-results').innerHTML='<div class="empty" role="alert">تعذّرت قراءة فهرس النسخ. تحقّق من الاتصال وصلاحية المالك وتجهيز الخدمة، ثم اضغط تحديث.</div>'
+      find('.bc-results').innerHTML='<div class="empty" role="alert">تعذّرت قراءة فهرس النسخ. يلزم التحقق من الاتصال وصلاحية المالك وتجهيز الخدمة، ثم الضغط على تحديث.</div>'
     } finally {
       if(alive&&id===ticket){reading=false;find('.bc-results').removeAttribute('aria-busy');controls();scheduleRead()}
     }
@@ -211,7 +214,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
         ${line('الحجم المشفّر',size(row.size_bytes)+' · '+known(row.size_bytes)+' بايت')}${line('إعادة فحص البصمة',time(row.checked_at))}
         ${line('ملفات التخزين',known(row.files))}${line('حاويات التخزين',known(row.buckets))}
         ${prior?line('الإصدارات السابقة',known(row.previous_count))+line('حجم الإصدارات السابقة',size(row.previous_bytes))+line('آخر جرد للإصدارات',time(row.versions_at)):''}</dl>
-        ${prior?'<p>غابت عن آخر جرد للملفات الحالية. استخدم مزامنة الفهرس لتحديث الإصدارات السابقة المتاحة.</p>':''}
+        ${prior?'<p>غابت عن آخر جرد للملفات الحالية. يلزم استخدام مزامنة الفهرس لتحديث الإصدارات السابقة المتاحة.</p>':''}
         <p>اسم الأرشيف</p>${fileName(row.object_key)}<p>بصمة SHA-256</p>${fileName(row.sha256)}
         <p>الأرشيف مشفّر بمفتاح age. تشمل النسخة قاعدة البيانات وملفات التخزين. تعرض المعاينة بيانات الفهرس فقط.</p>
         <div class="bc-tools">${button('history','سجل هذه النسخة','clock-counter-clockwise')}
@@ -226,7 +229,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
         ${line('مدة التنفيذ',duration(row))}${line('آخر إشارة',time(row.heartbeat_at))}</dl>
         ${fileName(row.id)}${row.object_key?'<p>الأرشيف</p>'+fileName(row.object_key):''}
         ${row.safety_backup_key?'<p>نسخة الأمان</p>'+fileName(row.safety_backup_key):''}
-        ${row.error_code?`<p class="bad">${E(reasons[row.error_code]||'راجع حالة المنفّذ والنسخة قبل إعادة المحاولة.')} ${fileName(row.error_code)}</p>`:''}
+        ${row.error_code?`<p class="bad">${E(reasons[row.error_code]||'يلزم مراجعة حالة المنفّذ والنسخة قبل إعادة المحاولة.')} ${fileName(row.error_code)}</p>`:''}
         ${row.plan?`<p>الجدول السابق · ${planText(row.previous_plan)}</p><p>الجدول الجديد · ${planText(row.plan)}</p>
             <p>موعد التنفيذ ${time(row.plan.next_due)} ${row.plan.paused_until?' · استئناف '+time(row.plan.paused_until):''}</p>`:''}
         ${row.count!=null?`<p>عدد الأرشيفات في الحاوية · ${known(row.count)}</p>`:''}
@@ -237,8 +240,8 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
   }
   function planEditor() {
     const plan=data.plan
-    show('جدول النسخ بتوقيت دمشق',`<form data-do="schedule">
-      <label>التكرار<select name="hours">${list({24:'يومياً',12:'كل 12 ساعة',6:'كل 6 ساعات'},String(plan.every_hours))}</select></label>
+    show('جدول النسخ بتوقيت دمشق',`<form data-do="schedule" data-unsaved>
+      <label>التكرار<select name="hours">${list({24:'يوميًا',12:'كل 12 ساعة',6:'كل 6 ساعات'},String(plan.every_hours))}</select></label>
       <label>وقت النسخ ضمن اليوم · بفاصل 5 دقائق<input type="time" name="at" dir="ltr" step="300" required value="${clock(plan.at_minute)}"></label>
       <p data-preview></p><label>حالة النسخ التلقائي<select name="pause">
        ${list({0:Date.parse(plan.paused_until)>Date.parse(data.checked_at)?'استئناف الآن':'مفعّل',1:'توقيف ساعة',6:'توقيف 6 ساعات',24:'توقيف 24 ساعة'},'0')}</select></label>
@@ -257,25 +260,26 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
       create:['إنشاء نسخة الآن','تُصدّر البيانات والملفات وتُشفّر وتُرفع إلى Backblaze، ثم يُعاد تنزيلها للتحقّق من بصمتها.'],
       catalog:['مزامنة الفهرس','سيجرد المنفّذ الأرشيفات وملفات التحقق والإصدارات السابقة للملفات الغائبة. تبقى السجلات السابقة محفوظة.'],
       cancel:['إلغاء الطلب','سيُلغى الطلب فقط إذا كان لا يزال في الانتظار.'],
-      verify:['فحص البصمة','سيقرأ المنفّذ الأرشيف المشفّر كاملاً لمقارنة بصمته. قد تترتب كلفة نقل. لا تتغير بيانات النظام.'],
+      verify:['فحص البصمة','سيقرأ المنفّذ الأرشيف المشفّر كاملًا لمقارنة بصمته. قد تترتب كلفة نقل. لا تتغير بيانات النظام.'],
       previous:['فحص وتنزيل إصدار سابق','سيُقرأ أحدث إصدار سابق يطابق الحجم المسجّل. لن يظهر رابط التنزيل المؤقت إلا بعد مطابقة البصمة الأصلية. قد تترتب كلفة نقل.'],
       download:['تجهيز التنزيل','سيظهر رابط خاص في سجل العمليات لمدة عشر دقائق من اكتمال التجهيز. تحتاج مفتاح age لفتح الملف.'],
-      restore:['استعادة النسخة','سيُستبدل محتوى التشغيل والملفات بعد إنشاء نسخة أمان. يتوقف النظام مؤقتاً وتلزم إعادة الدخول. تبقى حسابات الدخول وصلاحيات الإدارة الحالية.'],
+      restore:['استعادة النسخة','سيُستبدل محتوى التشغيل والملفات بعد إنشاء نسخة أمان. يتوقف النظام مؤقتًا وتلزم إعادة الدخول. تبقى حسابات الدخول وصلاحيات الإدارة الحالية.'],
       resume:['إصلاح الاستعادة','سيستعيد المنفّذ الملفات من نسخة الأمان ويتحقّق منها قبل إعادة فتح التطبيق.'],
     }[action]
     show(info[0],`<p>${info[1]}</p>
       ${selected?fileName(action==='resume'?selected.safety_backup_key:action==='cancel'?selected.id:selected.object_key):''}
       ${selected?.size_bytes!=null?`<p>${time(selected.created_at)} · ${size(selected.size_bytes)}</p>`:''}
-      <form data-do="${action}" autocomplete="off">
+      <form data-do="${action}" autocomplete="off" data-unsaved>
         ${recovery?`<label>ملف مفتاح الاستعادة<input type="file" name="identity" required></label>
-          <label>اكتب «استعادة» للتأكيد<input name="word" required pattern="استعادة" autocomplete="off"></label>`:''}
+          <label>كتابة «استعادة» للتأكيد<input name="word" required pattern="استعادة" autocomplete="off"></label>`:''}
         <button class="button ${recovery||action==='cancel'?'danger':'primary'}">تأكيد · ${info[0]}</button>
       </form>`)
   }
   async function submit(form) {
     if(writing||!alive||!dialog.open||!data)return
     const action=form.dataset.do, values=new FormData(form), row=selected
-    const report=msg=>{if(alive&&dialog.open)find('.bc-error').textContent=msg}
+    const report=msg=>{if(alive&&dialog.open)tellForm(find('.bc-error'),msg)}
+    const free=working(form.querySelector('button'),action==='schedule'?'جارٍ الحفظ…':'جارٍ التسجيل…')
     writing=true;controls();report('')
     try {
       if(!await verifyAccess() || !alive || !await verifyOwner(report) || !alive || !dialog.open)return
@@ -293,7 +297,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
         const input=form.elements.identity
         try {
           args.p_encrypted_identity=await recoveryEnvelope(values.get('identity'),data.transport_key)
-        } catch {report('تحقّق من ملف مفتاح age ومن اتصال المنفّذ. الحد الأقصى 64 كيلوبايت.');return}
+        } catch {report('يلزم التحقق من ملف مفتاح age ومن اتصال المنفّذ. الحد الأقصى 64 كيلوبايت.');return}
         finally {input.value='';values.delete('identity')}
         args.p_confirmation=values.get('word');args.p_transport_key=data.transport_key.id
       }
@@ -302,29 +306,31 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner}) {
       if(!alive)return
       if(!result?.id)throw Error()
       dialog.close()
-      tell(result.existing?'الطلب موجود مسبقاً. تابع حالته في السجل.':action==='schedule'?'حُفظ جدول النسخ.':
+      tell(result.existing?'الطلب موجود مسبقًا. يلزم متابعة حالته في السجل.':action==='schedule'?'حُفظ جدول النسخ.':
         action==='cancel'?'أُلغي الطلب.':'سُجّل الطلب. يمكنك إغلاق اللوحة ومتابعة النتيجة من السجل.')
       writing=false
       switchTab(action==='schedule'?'files':'jobs')
-    } catch {
+    } catch (error) {
+      // What was typed stays, with the reason in it. An answer that was lost may have been saved: the page is read again
+      // behind the window, so the next press goes over the schedule the server has now.
       if(alive){
-        dialog.close()
-        tell('تعذّر تأكيد العملية. راجع الجدول وسجل العمليات قبل إعادة المحاولة.',true)
-        writing=false;void reload()
+        writing=false;controls()
+        report(arabicError(error,'تعذّر تأكيد العملية. يلزم مراجعة الجدول وسجل العمليات قبل إعادة المحاولة.',{write:true}))
+        void reload(true)
       }
-    } finally {writing=false;if(alive)controls()}
+    } finally {writing=false;free();if(alive)controls()}
   }
-  dialog.oncancel=e=>{if(writing)e.preventDefault()}
+  const leave=leaveGuard.window(dialog,{busy:()=>writing})
   dialog.onclose=()=>{dialog.replaceChildren();selected=null;if(opener?.isConnected)opener.focus({preventScroll:true});opener=null}
   dialog.onsubmit=e=>{e.preventDefault();void submit(e.target)}
   root.onclick=e=>{
     const a=e.target.closest('a[data-expires]')
-    if(a&&Date.now()>=Number(a.dataset.expires)){e.preventDefault();a.remove();tell('انتهت صلاحية الرابط. أعد تجهيز التنزيل.',true);return}
+    if(a&&Date.now()>=Number(a.dataset.expires)){e.preventDefault();a.remove();tell('انتهت صلاحية الرابط. يمكن إعادة تجهيز التنزيل.',true);return}
     const target=e.target.closest('button[data-bc]')
     if(!target||target.disabled||writing||!alive)return
     const action=target.dataset.bc
     tell('')
-    if(action==='close')dialog.close()
+    if(action==='close')void leave()
     else if(action==='detail')detail(data.rows[Number(target.dataset.index)])
     else if(action==='plan')planEditor()
     else if(action==='history'){const key=selected.object_key;dialog.close();switchTab('jobs','',key)}

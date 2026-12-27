@@ -15,9 +15,9 @@ const NUMBERS=['.today-kpi[data-today="created"]','.today-kpi[data-today="delive
 const PARTS=['.today-panel>.panel-head p',...NUMBERS,'.nc-open-orders','.nc-home-line','.split-panel','[data-trends-slot]'];
 // Where one that was not there yet goes.
 const PLACE={
- '.nc-open-orders':(root,node)=>root.querySelector('[data-work-graphs]')?.after(node),
+ '.nc-open-orders':(root,node)=>root.querySelector('.home-main>.journey-panel')?.before(node),
  '.nc-home-line':(root,node)=>root.querySelector('[data-work-graphs]')?.prepend(node),
- '.split-panel':(root,node)=>root.querySelector('[data-work-graphs]')?.append(node)};
+ '.split-panel':(root,node)=>root.querySelector('[data-work-split]')?.append(node)};
 
 function part(root,before,after,selector){
  const live=root.querySelector(selector),was=before.querySelector(selector),now=after.querySelector(selector);
@@ -49,9 +49,10 @@ const KEEP='.attention-subrows';
 const hold=node=>{if(node)node.style.minHeight=node.getBoundingClientRect().height+'px';};
 // As it was drawn: without the tint and the height that are put on it here.
 const unlit=node=>{const clone=node.cloneNode(true);clone.classList.remove('live-changed');for(const n of [clone,...clone.querySelectorAll('.attention-copy')])n.removeAttribute('style');return clone;};
-// What is being read, in the middle of the screen, stays where it is while a list above it grows.
+// What is being read, in the middle of the screen, stays where it is while a list above it grows: a row of it, or the
+// chart and the orders under it.
 function still(work){
- const at=document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('[data-sub-row],[data-attention-key]'),top=at?.getBoundingClientRect().top,answer=work();
+ const at=document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('[data-sub-row],[data-attention-key],.home-workspace .panel'),top=at?.getBoundingClientRect().top,answer=work();
  const moved=at?.isConnected?at.getBoundingClientRect().top-top:0;
  if(Math.abs(moved)>=1)scrollBy({top:moved,behavior:'instant'});
  return answer;

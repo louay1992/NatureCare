@@ -254,7 +254,7 @@ window.supabase={createClient:()=>({
    await nav.locator('[data-value="next"]').click();
    await main.getByText('منتج 101',{exact:true}).waitFor();
    assert.equal(await page.evaluate(()=>document.querySelector('#page .stock-data').scrollTop),0,'a new page starts at its first row');
-   await main.getByRole('searchbox',{name:'ابحث باسم المنتج أو رمزه'}).fill('منتج');
+   await main.getByRole('searchbox',{name:'البحث باسم المنتج أو رمزه'}).fill('منتج');
    await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_inventory_page').pop()[1].p_search==='منتج');
    assert.equal((await last()).p_offset,0,'search goes back to page 1');
    assert.deepEqual(errors,[]);

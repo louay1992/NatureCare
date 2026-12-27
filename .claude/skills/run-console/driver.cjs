@@ -42,6 +42,13 @@ async function dense(s){
    customer_phone:"'0933'||lpad(g::text,6,'0')",status,created_at:made,status_at:made+"+interval '3 hours'",delivered_at:`case when ${status}='delivered' then ${made}+interval '3 hours' end`},
    '(select * from orders order by order_no limit 1) o,generate_series(1,80) g');
   await copy('order_items',{id:"md5('item'||g||o.id)::uuid",order_id:"md5('order'||g)::uuid"},'order_items o,generate_series(1,80) g where o.order_id=(select id from orders order by order_no limit 1)');
+  // Postponed: tomorrow (agreed, then only proposed), missed yesterday, in three days, in ten, and over two days.
+  await db.exec(`insert into naturecare_private.order_followups(order_id,captain_id,kind,due_at,deliver_from,deliver_to,confirmed,reason,postpone_count)
+   select o.id,coalesce(o.captain_id,(select id from public.captains limit 1)),'postpone',t.f-interval '1 hour',t.f,t.u,p.ok,p.why,p.n
+   from (values(2,1,14,1,17,true,'customer_request',1),(4,1,18,1,21,false,'no_answer',2),(8,-1,14,-1,17,true,'not_available',1),(10,3,10,3,12,true,'customer_request',3),(14,10,14,10,17,false,'unreachable',1),(16,1,14,3,17,true,'other',1)) p(g,d1,h1,d2,h2,ok,why,n)
+   join public.orders o on o.id=md5('order'||p.g)::uuid
+   cross join lateral (select date_trunc('day',now() at time zone 'Asia/Damascus') as day) x
+   cross join lateral (select (x.day+make_interval(days=>p.d1,hours=>p.h1)) at time zone 'Asia/Damascus' as f,(x.day+make_interval(days=>p.d2,hours=>p.h2)) at time zone 'Asia/Damascus' as u) t`);
   await copy('products',{id:"md5('product'||g)::uuid",name:P(['كريم الورد الدمشقي','زيت الأرغان المغربي للشعر والبشرة','سيروم فيتامين سي','شامبو الغار الحلبي','غسول الشاي الأخضر','كبسولات الكولاجين 60 كبسولة'])+"[1+g%6]||' '||g",price:'g*1000+500'},
    '(select * from products order by id limit 1) o,generate_series(1,60) g');
   await copy('sales_teams',{id:"md5('team'||g)::uuid",team_no:'100+g',name:"'فريق '||"+P(['الياسمين','الورد','الغوطة','بردى','قاسيون','الميدان'])+"[1+g%6]||' '||g",join_code:"'TEAM'||lpad(g::text,4,'0')",code:"'TEAM'||lpad(g::text,4,'0')"},
@@ -163,7 +170,7 @@ class Console{
   return said.join('; ');
  });}
  alerts(){return this.page.evaluate(()=>[...document.querySelectorAll('#page :is([role=alert],.page-failure)')].filter(e=>e.getClientRects().length).map(e=>e.innerText.trim().replace(/\s+/g,' ').slice(0,90)).filter(Boolean)).catch(()=>[]);}
- routes(){return this.page.evaluate(()=>[...new Set([...document.querySelectorAll('#sidebar a.nav-item')].map(a=>a.hash.slice(1)))]);}
+ routes(){return this.page.evaluate(()=>[...new Set([...document.querySelectorAll('#sidebar a.nav-item')].filter(a=>!a.hidden).flatMap(a=>a.dataset.routes?.split(' ')||[a.hash.slice(1)]))]);}
  take(){const f=[...new Set(this.faults)];this.faults=[];return f;}
  takeMissing(){const m=[...this.missing];this.missing.clear();return m;}
  async close(){await this.browser?.close();}

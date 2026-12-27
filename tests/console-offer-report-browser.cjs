@@ -223,7 +223,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
    assert.deepEqual(calls.at(-1),{from:'2026-12-04T21:00:00.000Z',to:'2026-12-06T21:00:00.000Z',delivered_only:false},'5 to 6 December inclusive');
    assert.ok(calls.slice(before).every(c=>!(c.from==='2026-12-04T21:00:00.000Z'&&c.to==='2026-12-02T21:00:00.000Z')),'the reversed range was never sent');
    assert.match(await kpi(page,'bore'),/26,400/);
-   assert.match(await text(page,'#page .ofr-range'),/5.6 كانون الأول 2026/);
+   assert.match(await text(page,'#page .ofr-range'),/5 – 6 كانون الأول 2026/);
    assert.equal(await page.evaluate(()=>document.activeElement?.name),'ofr-to-bar','typing a day keeps the focus');
    await settle(page);await shot(page,'06-desktop-1280-custom');
    assert.deepEqual(errors,[]);
@@ -238,7 +238,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
    await page.locator('#page [name="ofr-from-bar"]').fill('2026-10-01');
    await page.locator('#page [name="ofr-to-bar"]').fill('2026-10-31');
    await page.locator('#page .ofr-empty').waitFor();
-   assert.match(await text(page,'#page .ofr-empty'),/لا عروض استُخدمت في هذه الفترة[\s\S]*اختر فترة أخرى/);
+   assert.match(await text(page,'#page .ofr-empty'),/لا عروض استُخدمت في هذه الفترة[\s\S]*اختيار فترة أخرى/);
    await settle(page);await shot(page,'07-desktop-1280-empty');
    await page.locator('#page [data-action="offer-report-period"][data-value="all"]').click();
    await page.locator('#page .ofr-kpis').waitFor();
@@ -270,7 +270,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
    await reportView(page);
    await page.locator('#page .ofr-problem').waitFor();
    const t=await text(page,'#page .ofr-problem');
-   assert.match(t,/تعذّر الوصول إلى الخادم/);assert.doesNotMatch(t,/Failed to fetch/);
+   assert.match(t,/تعذّر الاتصال بالخادم/);assert.doesNotMatch(t,/Failed to fetch/);
   }finally{await close();}
  });
 
@@ -346,7 +346,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
    await page.locator('#offer-form').waitFor();
    await page.keyboard.press('Escape');
    await page.waitForFunction(()=>!document.querySelector('#sheet').open);
-   assert.match(await text(page,'#page .ofr-table tbody tr:nth-child(4) .ofr-tags'),/−20%/,'the figure once the list is known');
+   assert.match(await text(page,'#page .ofr-table tbody tr:nth-child(4) .ofr-tags'),/-20%/,'the figure once the list is known');
    assert.equal(await page.evaluate(()=>document.activeElement?.dataset?.value?.slice(-2)),'11');
    assert.deepEqual(errors,[]);
   }finally{await close();}
@@ -400,9 +400,9 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
    await settle(page);await noOverflow(page,`${w}`);
    await shot(page,`12-phone-${w}-data`,{fullPage:true});
    await page.locator('#page [data-popover="ofr-period"] summary').click();
-   await page.locator('#page .ofr-period-panel .ofr-period',{hasText:'آخر 30 يوماً'}).waitFor();
+   await page.locator('#page .ofr-period-panel .ofr-period',{hasText:'آخر 30 يومًا'}).waitFor();
    await page.waitForTimeout(350);await shot(page,`13-phone-${w}-period-sheet`);
-   await page.locator('#page .ofr-period-panel .ofr-period',{hasText:'آخر 30 يوماً'}).click();
+   await page.locator('#page .ofr-period-panel .ofr-period',{hasText:'آخر 30 يومًا'}).click();
    await page.waitForFunction(()=>!document.querySelector('#page .ofr-body.is-stale'));
    assert.deepEqual((await reportCalls(page)).at(-1),{from:'2026-11-07T21:00:00.000Z',delivered_only:false},'the last 30 days: from 8 November in Damascus');
    assert.equal(await page.locator('#page [data-popover="ofr-period"]').evaluate(d=>d.open),true,'the sheet stays open while choosing');

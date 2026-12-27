@@ -47,3 +47,21 @@ test('console realtime rollback | the database is the one before the migration, 
   await db.exec(script('team-chat-realtime-rollback.sql'));
  }finally{await db.close();await before.close();}
 });
+
+test('console realtime rollback | after the whole chain an order can still be postponed, and no console topic hears it',async()=>{
+ const {PGlite}=await import('@electric-sql/pglite');
+ const db=new PGlite();
+ try{
+  await bootstrapRealtime(db);
+  for(const name of ['console-stock-rollback.sql','console-realtime-rollback.sql'])await db.exec(script(name));
+  const left=await state(db);
+  assert.deepEqual([...left.triggers.map(t=>t.n),...left.functions.map(f=>f.d)].filter(x=>/console_rt_/.test(x)),[]);
+  await db.exec(`insert into warehouses(id,name) values('00000000-0000-4000-8000-000000000003','W');
+   insert into captains(id,name,phone,warehouse_id) values('00000000-0000-4000-8000-000000000002','C','0944000001','00000000-0000-4000-8000-000000000003');
+   insert into orders(id,customer_name,customer_phone,captain_id) values('00000000-0000-4000-8000-000000000001','x','0999555000','00000000-0000-4000-8000-000000000002');
+   insert into naturecare_private.order_followups(order_id,captain_id,kind,due_at,deliver_from,deliver_to,first_due_at)
+    values('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','postpone',now(),now()+interval '1 hour',now()+interval '2 hours',now());
+   update naturecare_private.order_followups set version=version+1 where order_id='00000000-0000-4000-8000-000000000001';`);
+  assert.equal((await db.query("select count(*)::int n from realtime.messages where topic like 'console:%'")).rows[0].n,0);
+ }finally{await db.close();}
+});

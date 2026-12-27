@@ -140,6 +140,9 @@
   align-items: center;
   min-height: 42px;
 }
+@media (max-width:760px) {
+  .nc-intros .ic-tools label { min-height: 44px; }
+}
 .nc-intros input[type="checkbox"] {
   accent-color: var(--ic-green);
   width: 20px;

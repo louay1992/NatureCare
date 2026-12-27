@@ -204,7 +204,7 @@ test('desktop: loading skeleton while the list is read, then the table with ever
   assert.equal(titles[0],'خصم الشتاء على ماء الورد','active first');
   assert.equal(titles[1],'أسبوع الشعر','then scheduled');
   const first=page.locator('#page .offer-table tbody tr').first();
-  assert.match(await first.innerText(),/−20%/);assert.match(await first.innerText(),/فعّال/);assert.match(await first.innerText(),/ينتهي بعد 5 أيام/);
+  assert.match(await first.innerText(),/-20%/);assert.match(await first.innerText(),/فعّال/);assert.match(await first.innerText(),/ينتهي بعد 5 أيام/);
   assert.match(await first.innerText(),/3 طلبات/);assert.match(await first.innerText(),/7 قطع من 50/);
   assert.match(await page.locator('#page .offer-table tbody tr',{hasText:'أسبوع الشعر'}).innerText(),/خصم 1,500[\s\S]*يبدأ بعد يومين[\s\S]*مجدول/);
   assert.equal(await page.locator('#page .offer-cards').isVisible(),false,'cards stay for narrow screens');
@@ -232,9 +232,9 @@ test('desktop: status chips and search filter the list; filtered-empty offers a 
   await page.waitForFunction(()=>document.querySelectorAll('#page .offer-table tbody tr').length===1);
   assert.equal(await page.evaluate(()=>document.activeElement?.dataset?.catFilter),'offerSearch','typing keeps the focus in the search');
   await search.fill('غير موجود إطلاقاً');
-  await page.locator('#page .offer-empty.compact').waitFor();
+  await page.locator('#page .empty').getByRole('heading',{name:'لا نتائج مطابقة'}).waitFor();
   await shot(page,'04-desktop-1280-filtered-empty');
-  await page.getByRole('button',{name:'عرض كل العروض'}).click();
+  await page.getByRole('button',{name:'مسح البحث والفلاتر'}).click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .offer-table tbody tr').length===6);
   assert.equal(await search.inputValue(),'');
   assert.deepEqual(errors,[]);
@@ -255,6 +255,8 @@ test('desktop: row menu, end now with confirmation, duplicate, delete, a server 
   const confirm=page.locator('#confirm');
   await confirm.getByText('إنهاء العرض «خصم الشتاء على ماء الورد» الآن؟').waitFor();
   await shot(page,'06-desktop-1280-confirm-end');
+  const lost=()=>confirm.locator('[data-action="confirm-yes"].danger').count();
+  assert.equal(await lost(),1,'ending an offer cannot be undone: its button is red');
   await confirm.getByRole('button',{name:'إنهاء العرض'}).click();
   await page.locator('#toast.visible',{hasText:'انتهى العرض'}).waitFor();
   await page.waitForFunction(()=>/منتهٍ/.test(document.querySelector('#page tr[data-offer-row="00000000-0000-4000-8000-000000000001"]')?.innerText||''));
@@ -271,8 +273,11 @@ test('desktop: row menu, end now with confirmation, duplicate, delete, a server 
   await page.evaluate(()=>{window.refuseDelete=true;});
   panel=await menu('مسودة للحذف');
   await panel.getByRole('button',{name:/حذف/}).click();
+  await confirm.getByRole('button',{name:'حذف العرض'}).waitFor();assert.equal(await lost(),1,'and deleting one');
   await confirm.getByRole('button',{name:'حذف العرض'}).click();
-  await page.locator('#toast.visible',{hasText:'استُخدم العرض في طلبات؛ أنهِه بدل حذفه'}).waitFor();
+  // It is said in the question itself, which stays open until she leaves it.
+  await confirm.locator('#confirm-problem',{hasText:'استُخدم العرض في طلبات؛ أنهِه بدل حذفه'}).waitFor();
+  await confirm.getByRole('button',{name:'رجوع',exact:true}).click();await confirm.waitFor({state:'hidden'});
   assert.equal(await row('مسودة للحذف').getAttribute('aria-busy'),null,'the row is usable again');
   await page.evaluate(()=>{window.refuseDelete=false;});
   // Delete an unused draft after confirming.
@@ -283,7 +288,12 @@ test('desktop: row menu, end now with confirmation, duplicate, delete, a server 
   assert.equal(await page.locator('#page .offer-table tbody tr',{hasText:'مسودة للحذف'}).count(),0);
   // An offer whose end passed only offers a copy; a draft activates from its quick button.
   assert.match(await row('عرض قديم غير مفعّل').locator('.offer-act').innerText(),/نسخ/);
-  await row('خصم الشتاء على ماء الورد (نسخة)').locator('.offer-act').click();
+  // The quick button says that it works, and a second press sends nothing.
+  await page.evaluate(()=>{window.holdAction=new Promise(r=>{window.releaseAction=r;});});
+  const quick=row('خصم الشتاء على ماء الورد (نسخة)').locator('.offer-act');
+  await quick.dblclick();
+  await quick.filter({hasText:'جارٍ التفعيل…'}).waitFor();assert.equal(await quick.isDisabled(),true);
+  await page.evaluate(()=>{window.holdAction=null;window.releaseAction();});
   await page.locator('#toast.visible',{hasText:'فُعّل العرض'}).waitFor();
   assert.match(await row('خصم الشتاء على ماء الورد (نسخة)').innerText(),/فعّال/);
   const calls=await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_offer_action').map(c=>c[1].p_action));
@@ -412,7 +422,7 @@ test('desktop keyboard: Enter opens an offer, Escape closes it and focus returns
   await page.locator('#offer-form [name=title]').fill('أسبوع الشعر الكبير');
   await page.keyboard.press('Escape');
   await page.locator('#confirm').getByText('مغادرة التعديل؟').waitFor();
-  await page.locator('#confirm').getByRole('button',{name:'إلغاء'}).click();
+  await page.locator('#confirm').getByRole('button',{name:'متابعة التعديل'}).click();
   assert.equal(await page.locator('#sheet').evaluate(d=>d.open),true,'cancel keeps the draft');
   assert.equal(await page.locator('#offer-form [name=title]').inputValue(),'أسبوع الشعر الكبير');
   assert.deepEqual(errors,[]);
@@ -425,7 +435,7 @@ test('desktop: products tab shows the offer badge and the struck price (table an
   await page.locator('#page .catalogue-table tbody tr').first().waitFor();
   const rose=page.locator('#page .catalogue-table tbody tr',{hasText:'ماء الورد الدمشقي'});
   await rose.locator('.offer-tag').waitFor();
-  assert.match(await rose.locator('.offer-tag').innerText(),/عرض\s*−20%/);
+  assert.match(await rose.locator('.offer-tag').innerText(),/عرض\s*\u2066?-20%/);
   assert.match(await rose.innerText(),/9,600/);
   assert.equal(await rose.locator('.offer-was s').count(),1);
   await shot(page,'15-desktop-1280-products-badge');
@@ -449,9 +459,11 @@ test('desktop: products tab shows the offer badge and the struck price (table an
  try{
   await o.page.locator('[data-action="order"][data-value="o1"]').first().click();
   const line=o.page.locator('#sheet .order-lines tr.offer-line');
+  // The offers of the lines are with their prices and shares, folded at the end of the order.
+  await o.page.locator('#sheet .order-shares > summary').click();
   await line.waitFor();
   assert.match(await line.locator('.offer-tag').innerText(),/خصم الشتاء على ماء الورد/);
-  assert.match(await line.locator('.offer-tag').innerText(),/−20%/);
+  assert.match(await line.locator('.offer-tag').innerText(),/-20%/);
   assert.equal(await line.locator('.offer-was s').count(),2,'regular unit and administration prices are struck');
   assert.equal(await o.page.locator('#sheet .order-lines tr:not(.offer-line) .offer-tag').count(),0);
   await line.scrollIntoViewIfNeeded();await settle(o.page);
@@ -477,10 +489,10 @@ test('desktop: failure with retry, and the empty state with its call to action',
  const e=await open({empty:true});
  try{
   await offersTab(e.page);
-  await e.page.locator('#page .offer-empty').getByRole('button',{name:'أنشئ أول عرض'}).waitFor();
+  await e.page.locator('#page .offer-empty').getByRole('button',{name:'إنشاء أول عرض'}).waitFor();
   await settle(e.page);
   await shot(e.page,'20-desktop-1280-empty');
-  await e.page.locator('#page .offer-empty').getByRole('button',{name:'أنشئ أول عرض'}).click();
+  await e.page.locator('#page .offer-empty').getByRole('button',{name:'إنشاء أول عرض'}).click();
   await e.page.locator('#offer-form').waitFor();
   assert.deepEqual(e.errors,[]);
  }finally{await e.close();}

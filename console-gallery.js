@@ -4,7 +4,7 @@ const sessions=new WeakMap();
 const sliders=[['scale','حجم المنتج',65,115],['x','الإزاحة الأفقية',-18,18],['y','الإزاحة الرأسية',-18,18],['tolerance','حساسية العزل',6,52]];
 export const galleryPanel=`<section class="gallery-edit" aria-labelledby="gallery-title">
  <div><h4 id="gallery-title">غلاف المعرض</h4>
- <p>تظلّ الصورة الأصلية محفوظة. يُجهّز العزل نسخة شفافة وغلافاً خفيفاً للمعرض.</p>
+ <p>تظلّ الصورة الأصلية محفوظة. يُجهّز العزل نسخة شفافة وغلافًا خفيفًا للمعرض.</p>
  <div class="gallery-stage"><img alt="معاينة غلاف المعرض" referrerpolicy="no-referrer" hidden></div>
  <p role="status" aria-live="polite"></p></div>
  <div class="gallery-options">
@@ -14,7 +14,7 @@ export const galleryPanel=`<section class="gallery-edit" aria-labelledby="galler
  <option value="candidate" hidden>الغلاف المعزول بعد المراجعة</option>
  <option value="auto">عزل محلي مع ظل خفيف</option><option value="frame">ضبط الحجم دون عزل</option>
  <option value="manual">رفع غلاف شفّاف جاهز</option><option value="original">عرض الصورة الأصلية</option></select></label>
- <label data-manual class="field" hidden><span>غلاف شفّاف لنفس المنتج</span><input type="file" accept="image/png,image/webp" data-cover="manual"><small>PNG أو WebP حتى ٨ ميغابايت</small></label>
+ <label data-manual class="field" hidden><span>غلاف شفّاف لنفس المنتج</span><input type="file" accept="image/png,image/webp" data-cover="manual"><small>PNG أو WebP حتى 8 ميغابايت</small></label>
  ${sliders.map(([key,title,min,max])=>`<label class="gallery-slider"><span>${title}</span><output dir="ltr"></output><input type="range" dir="ltr" min="${min}" max="${max}" step="1" value="${defaults[key]}" data-cover="${key}"></label>`).join('')}
  <button class="button secondary" type="button" data-gallery-reset>إعادة الضبط والعزل</button>
  <button type="button" class="button secondary" data-cutout-check hidden>مراجعة العزل</button>
@@ -34,8 +34,8 @@ export const galleryPanel=`<section class="gallery-edit" aria-labelledby="galler
    </div>
  </div></section>`;
 
-const messages={ready:'الغلاف جاهز. تأكّد من سلامة الحواف والكتابة قبل الحفظ.',original:'ستظهر الصورة الأصلية في المعرض.',
- frame:'حافظنا على كامل الصورة وعدّلنا حجمها.',review:'يحتاج العزل لمراجعة. ستظهر الصورة الأصلية حتى تختار صورة أخرى أو ترفع غلافاً شفّافاً.'};
+const messages={ready:'الغلاف جاهز. يلزم التأكد من سلامة الحواف والكتابة قبل الحفظ.',original:'ستظهر الصورة الأصلية في المعرض.',
+ frame:'حافظنا على كامل الصورة وعدّلنا حجمها.',review:'يحتاج العزل لمراجعة. ستظهر الصورة الأصلية حتى تختار صورة أخرى أو ترفع غلافًا شفّافًا.'};
 const rows=form=>[...form.querySelectorAll('.studio-media')];
 const original=row=>row.querySelector('[name=media_source]').value.trim();
 const saved=row=>JSON.parse(row.dataset.gallery||'null');
@@ -69,11 +69,11 @@ function bindReview(form,s,rpc) {
   try{
    const data=await rpc({p_product:form.dataset.id,p_retry:retry});
    if(turn!==s.read||!form.isConnected)return;
-   if(!data||data.source!==src){summary.textContent='لا توجد نتيجة لهذه الصورة. اختَر العزل بالذكاء الاصطناعي واحفظ المنتج لتجهيزها.';return;}
+   if(!data||data.source!==src){summary.textContent='لا توجد نتيجة لهذه الصورة. يلزم اختيار العزل بالذكاء الاصطناعي وحفظ المنتج لتجهيزها.';return;}
    if(data.state==='failed'){
     summary.textContent='تعذّرت معالجة الصورة. لم يتغيّر الأصل.';find('retry').hidden=false;return;
    }
-   if(!['applied','review'].includes(data.state)){summary.textContent='الصورة بانتظار اكتمال المعالجة. يمكنك إغلاق المحرّر والعودة لاحقاً.';return;}
+   if(!['applied','review'].includes(data.state)){summary.textContent='الصورة بانتظار اكتمال المعالجة. يمكنك إغلاق المحرّر والعودة لاحقًا.';return;}
    const valid=url=>typeof url==='string'&&/^https:\/\/[a-z0-9]+[.]supabase[.]co\/storage\/v1\/object\/public\/catalogue-media\/[a-f0-9-]{36}[.]webp$/.test(url)&&new URL(url).origin===new URL(src).origin;
    if(!valid(data.master)||!valid(data.card))throw Error('invalid cover');
    const [before,after]=pair.querySelectorAll('img');
@@ -84,9 +84,9 @@ function bindReview(form,s,rpc) {
    if(data.state==='applied'){summary.textContent='تم ربط الغلاف بالمعرض مع حفظ الأصل.';return;}
    s.candidate=data;choice.hidden=false;
    const notes=(data.issues||[]).map(k=>reasons[k]).filter(Boolean).join('، ');
-   summary.textContent='راجع الصورة على خلفيتين قبل الحفظ. '+notes;
+   summary.textContent='يلزم مراجعة الصورة على خلفيتين قبل الحفظ. '+notes;
    find('use').hidden=false;find('keep').hidden=false;
-  }catch{if(turn===s.read)summary.textContent='تعذّر عرض النتيجة. حاول مجدداً.';}
+  }catch{if(turn===s.read)summary.textContent='تعذّر عرض النتيجة. يمكن إعادة المحاولة.';}
   finally{if(turn===s.read)check.disabled=false;}
  }
  check.onclick=()=>void load(false);find('retry').onclick=()=>void load(true);
@@ -130,14 +130,14 @@ async function render(s,row,url,settings,manual,ticket){
  const result=(state,blob)=>({meta:{v:1,...settings,state},blob});
  if(settings.mode==='ai'){
   if(!url.startsWith('blob:')&&!/^https:\/\/[a-z0-9]+[.]supabase[.]co\/storage\/v1\/object\/public\/catalogue-media\/[a-fA-F0-9-]{36}[.](png|webp|jpg|jpeg|avif)$/.test(url)){
-   preview(url,'لعزل صورة خارجية، ارفع الملف إلى مكتبة المنتج. ستبقى الصورة الأصلية.');
+   preview(url,'لعزل صورة خارجية، يلزم رفع الملف إلى مكتبة المنتج. ستبقى الصورة الأصلية.');
    return {meta:{...defaults,v:1,mode:'original',state:'original'}};
   }
   preview(url,pendingMessage);
   return {meta:{...defaults,v:1,mode:'auto',state:'review'}};
  }
  if(settings.mode==='candidate'){
-  if(!s.candidate||s.candidate.source!==url)return {error:'تغيّر مصدر الغلاف. راجع العزل مجدداً.'};
+  if(!s.candidate||s.candidate.source!==url)return {error:'تغيّر مصدر الغلاف. يلزم مراجعة العزل مجددًا.'};
   preview(s.candidate.card,'سيُستخدم الغلاف المعزول عند حفظ المنتج.');
   return {meta:{...defaults,v:1,mode:'manual',state:'ready',url:s.candidate.card}};
  }
@@ -145,8 +145,8 @@ async function render(s,row,url,settings,manual,ticket){
  preview(url,'جارٍ تجهيز المعاينة…');
  let object;
  try{
-  if(settings.mode==='manual'&&!manual)throw Error('ارفع ملفاً شفّافاً لتعديل الغلاف أو اختر أسلوباً آخر.');
-  if(manual&&(!['image/webp','image/png'].includes(manual.type)||manual.size>8*1024*1024))throw Error('اختر غلافاً شفّافاً ضمن الحجم المحدد.');
+  if(settings.mode==='manual'&&!manual)throw Error('يلزم رفع ملف شفّاف لتعديل الغلاف أو اختيار أسلوب آخر.');
+  if(manual&&(!['image/webp','image/png'].includes(manual.type)||manual.size>8*1024*1024))throw Error('يلزم اختيار غلاف شفّاف ضمن الحجم المحدد.');
   const key=manual||url;
   if(!s.cache||s.cache.key!==key){
    if(manual)object=URL.createObjectURL(manual);
@@ -157,7 +157,7 @@ async function render(s,row,url,settings,manual,ticket){
   const cache=s.cache,signature=settings.mode+':'+settings.tolerance;
   const {output,cut}=paintCover(cache.raster,settings,signature===cache.signature?cache.cut:undefined);
   cache.cut=cut;cache.signature=signature;
-  if(manual&&cut.reason!=='alpha')throw Error('تأكّد من شفافية حواف الملف ووضوح العبوة.');
+  if(manual&&cut.reason!=='alpha')throw Error('يلزم التأكد من شفافية حواف الملف ووضوح العبوة.');
   if(cut.state==='review'){preview(url,messages.review);return result('review');}
   const blob=await encodeCover(output);
   preview(output.toDataURL('image/webp',.94),messages[cut.state]);
@@ -183,7 +183,7 @@ export function refreshGallery(form,pending,refresh,onPreview,rpc){
  }
  box.querySelector('.gallery-options').hidden=!row;
  if(!row){
-  s.resetReview();s.ticket++;s.row=null;s.cache=null;s.key='';s.job=null;s.pinned=null;s.show('','أضف صورة لتجهيز الغلاف تلقائياً.');return;
+  s.resetReview();s.ticket++;s.row=null;s.cache=null;s.key='';s.job=null;s.pinned=null;s.show('','يلزم إضافة صورة لتجهيز الغلاف تلقائيًا.');return;
  }
  const url=source(row,pending),index=list.indexOf(row),old=saved(row);
  input('source').value=String(index);
@@ -212,7 +212,7 @@ export function refreshGallery(form,pending,refresh,onPreview,rpc){
  s.key=key;s.file=manual;s.previousRow=row;
  const ticket=++s.ticket;
  if(keep){
-  s.job=null;s.show(old?.url||row.dataset.thumb||url,old?(mode==='ai'?'بانتظار العزل أو مراجعة النتيجة.':messages[old.state]):'الصورة الحالية محفوظة. اضغط إعادة الضبط لتجربة العزل.');return;
+  s.job=null;s.show(old?.url||row.dataset.thumb||url,old?(mode==='ai'?'بانتظار العزل أو مراجعة النتيجة.':messages[old.state]):'الصورة الحالية محفوظة. يمكن الضغط على «إعادة الضبط» لتجربة العزل.');return;
  }
  s.job=render(s,row,url,options,manual,ticket);
  s.job.then(()=>{if(s.ticket===ticket&&form.isConnected)onPreview();});
@@ -228,14 +228,14 @@ export async function prepareGallery(form,pending,refresh){
  if(!s?.row||!s.job)return null;
  const ticket=s.ticket,row=s.row;
  const value=await s.job;
- if(!value||ticket!==s.ticket||!row.isConnected||source(row,pending)!==s.url)throw Error('تغيّرت الصورة. راجع الغلاف وأعد الحفظ.');
+ if(!value||ticket!==s.ticket||!row.isConnected||source(row,pending)!==s.url)throw Error('تغيّرت الصورة. يلزم مراجعة الغلاف وإعادة الحفظ.');
  if(value.error)throw Error(value.error);
  return {row,value};
 }
 export async function appendGallery(prepared,form,data,upload){
  if(!prepared)return;
  const {row,value}=prepared,index=rows(form).indexOf(row),target=data.media[index];
- if(!target||target.kind!=='image'||target.url!==original(row))throw Error('تغيّر ترتيب صور الغلاف. أعد الحفظ.');
+ if(!target||target.kind!=='image'||target.url!==original(row))throw Error('تغيّر ترتيب صور الغلاف. يمكن إعادة الحفظ.');
  if(value.blob&&!value.meta.url)value.meta.url=await upload(value.blob);
  target.gallery_cover=value.meta;data.gallery_v1=true;
 }
