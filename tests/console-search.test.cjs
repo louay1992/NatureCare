@@ -156,6 +156,7 @@ test('the console searches find a phone, a number or a name however it is typed'
    for(const [typed,number] of NUMBERS)assert.equal(await digits(typed),number,String(typed));
    for(const [text,form] of FORMS)assert.equal(await fold(text),form,String(text));
    for(const [typed,text,found] of TEXTS)assert.equal(await one('select $2::text ~* naturecare_private.search_text($1)',[typed,text]),found,`«${typed}» in «${text}»`);
+   for(const [typed,phone,found] of PHONES)assert.equal(await one('select $2::text like any(naturecare_private.search_phones($1))',[typed,phone]),found,`«${typed}» in ${phone}`);
    assert.equal(await one("select naturecare_private.search_text('  ')"),null);
   });
   await t.test('nobody but the server calls the helpers, and every search keeps its grants',async()=>{
