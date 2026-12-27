@@ -12,7 +12,7 @@
 .tr button:disabled{opacity:.52;cursor:default}
 .tr .tr-primary,.tr .tr-primary:hover:not(:disabled){background:var(--forest);color:#fff}
 .tr .tr-stop{color:#a03928;background:#fff2eb}
-.tr h2,.tr p{margin:0}.tr h2{font-size:clamp(20px,3vw,26px)}
+.tr h2,.tr p{margin:0}.tr .empty p{margin-inline:auto}.tr h2{font-size:clamp(20px,3vw,26px)}
 .tr small,:where(.tr) .tr-time{display:block;color:var(--dim);font-size:.88em;font-weight:400}
 .tr bdi{font-variant-numeric:tabular-nums}
 :where(.tr) .tr-head,:where(.tr) .tr-line{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
