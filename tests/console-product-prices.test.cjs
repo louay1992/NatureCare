@@ -103,6 +103,13 @@ test('the prices of several products are reviewed, then saved in one step',async
   assert.deepEqual(changes(back.results[0]).price,[900,(await now(302)).price]);
  });
 
+ await t.test('a product without a dollar price is not automatic, whatever its old mark says',async()=>{
+  await raw('update products set manual_prices=false,price_usd=null where id=$1',[id(305)]);
+  const answer=await save([{id:id(305),was:{price:(await now(305)).price,fx:false},set:{price:96}}]);
+  assert.deepEqual(answer.results.map(r=>[r.state,r.reason,r.current.fx,changes(r)]),[['done',null,false,{price:[95,96]}]]);
+  await raw('update products set price=95 where id=$1',[id(305)]);
+ });
+
  await t.test('the options of a product have one price: its own; a box and its sachets have two',async()=>{
   const answer=await save([await item(304,{price:70}),await item(303,{price:65}),await item(306,{price:11})]);
   assert.deepEqual(answer.results.map(r=>[r.state,r.reason,r.main_id,r.options]),[['refused','السعر واحد لكل خيارات المنتج؛ يُعدَّل من المنتج الأساسي',id(303),0],['done',null,null,2],['done',null,null,0]]);

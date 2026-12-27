@@ -61,9 +61,10 @@ begin
     raise exception 'للنشر: منتج وصنف فعالان وسقف ربح وحدود مشرفة محددة'; end if;
 end $$;
 
+-- A product of the first days carries the mark of an automatic price without a price in dollars: its price is typed.
 create function naturecare_private.product_prices(p public.products) returns jsonb language sql immutable set search_path = '' as $$
   select jsonb_build_object('price', p.price, 'price_usd', p.price_usd, 'cost', p.cost, 'cost_usd', p.cost_usd,
-    'fx', not p.manual_prices, 'profit_cap', p.marketer_profit_cap)
+    'fx', not p.manual_prices and p.price_usd is not null, 'profit_cap', p.marketer_profit_cap)
 $$;
 
 create function public.admin_product_prices_save(p_items jsonb, p_request uuid default null, p_preview boolean default true) returns jsonb
