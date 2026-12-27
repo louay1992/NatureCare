@@ -2135,3 +2135,15 @@ article {
     transform: translateY(8px);
   }
 }
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 18px 12px;
+  text-align: center;
+  border: 1px dashed #cbdccc;
+  border-radius: 20px;
+  background: #f7faf6;
+}
+.empty p { color: var(--muted); }
+.empty svg { color: var(--leaf); }

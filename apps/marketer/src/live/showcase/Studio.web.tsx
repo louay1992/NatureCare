@@ -1,13 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { StudioProps } from "./studioModel";
 import { callbacks, readEditor } from "./studioController";
-const mount = require("../../../studio/editor.js") as (
-  root: ShadowRoot,
-  input: Awaited<ReturnType<typeof readEditor>>,
-  actions: ReturnType<typeof callbacks>,
-  theme: unknown,
-) => { dispose: () => void };
-const theme = require("../../../node_modules/.naturecare/studio-theme.js");
+import mount from "../../../studio/editor.js";
+import theme from "../../../node_modules/.naturecare/studio-theme.js";
 
 // The editor stays in the sales document. Its shadow tree scopes the approved
 // stylesheet, and does not have access to the customer frame's document.

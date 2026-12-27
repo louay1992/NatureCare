@@ -8,8 +8,8 @@ import { callbacks, readEditor } from "./studioController";
 import type { StudioProps } from "./studioModel";
 
 // The WebView runs the packaged editor, never a remote seller document.
-const source = require("../../../node_modules/.naturecare/studio-native.js") as string;
-const theme = require("../../../node_modules/.naturecare/studio-theme.js");
+import source from "../../../node_modules/.naturecare/studio-native.js";
+import theme from "../../../node_modules/.naturecare/studio-theme.js";
 const html =
   '<!doctype html><html lang="ar" dir="rtl" style="height:100%"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https: blob: data:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; form-action \'none\'"><body class="editing"><script>const module={};' +
   source +

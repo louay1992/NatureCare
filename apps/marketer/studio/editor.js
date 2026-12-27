@@ -104,7 +104,7 @@ module.exports = function mount(root, input, actions, theme) {
   function issue(o, checkDate = true) {
     const { p, room, left } = figures(o);
     if (!p) return "اختاري المنتج أولاً.";
-    if (fixedOffers.has(o.pid)) return "عليه عرض شركة حالياً. اختاري منتجاً آخر للتجربة.";
+    if (fixedOffers.has(o.pid)) return "عليه عرض شركة حالياً. اختاري منتجاً آخر.";
     if (config.offers.some((x) => x.id !== o.id && x.pid === p.id)) return "لهذا المنتج عرض ضمن «عروضي». عدّليه أو اختاري منتجاً آخر.";
     if (o.kind === "gift" && (!driver(o) || o.gift === o.pid)) return "اختاري هدية من منتج مختلف.";
     if (o.kind === "percent" && (!/^\d+$/.test(plain(o.percent)) || amount(o) < 1 || amount(o) > 90)) return "أدخلي نسبة صحيحة بين ١ و٩٠٪.";
@@ -1131,7 +1131,7 @@ module.exports = function mount(root, input, actions, theme) {
           "</div>"
         : "") +
       '<div class="creativeList">' +
-      (xs.map(os ? offerRow : setRow).join("") || empty("ابدئي من هنا", help, "new", creation[tab])) +
+      (xs.map(os ? offerRow : setRow).join("") || empty("ابدئي من هنا", "تظهر بطاقاتكِ هنا بعد حفظها في المسوّدة.", "new", creation[tab])) +
       "</div>" +
       (os
         ? '<div class="company"><h2>عروض NatureCare</h2><small>عروض الشركة للمعاينة فقط.</small>' +
