@@ -26,6 +26,41 @@ export function readOrderDraft(form,draft){
   return next;
 }
 
+// ---- A new order kept on this device until it is created ----
+// One draft, and only for the account that wrote it, because it holds a customer's name, phone and address. It goes when
+// the order is created or left on purpose, at sign-out, when another account signs in, and by itself after half a day.
+const DRAFT_KEY='naturecare-new-order',DRAFT_LIFE=12*60*60*1000;
+const KEPT=['mode','member','province','area','name','phone','address','note','gift','lines','request'];
+const written=d=>['member','province','name','phone','address','note'].some(k=>String(d[k]??'').trim())||d.lines.length>1||Boolean(d.lines[0]?.product);
+export function orderDrafts({store=()=>localStorage,now=Date.now}={}){
+  const forget=()=>{try{store().removeItem(DRAFT_KEY);}catch{/* nothing is kept here */}};
+  // What is on the device, or null: a damaged draft or one past its age is erased on the way.
+  const read=()=>{
+    try{
+      const raw=store().getItem(DRAFT_KEY);if(!raw)return null;
+      const x=JSON.parse(raw),age=now()-Number(x?.at);
+      if(x?.user&&age>=0&&age<DRAFT_LIFE&&Array.isArray(x.draft?.lines)&&x.draft.lines.length)return x;
+    }catch{/* erased below */}
+    forget();return null;
+  };
+  return {
+    keep(user,draft){
+      if(!user)return;
+      if(!written(draft))return forget();
+      try{store().setItem(DRAFT_KEY,JSON.stringify({user,at:now(),draft:{...Object.fromEntries(KEPT.map(k=>[k,draft[k]])),sent:draft.sent===true}}));}catch{/* kept in memory only */}
+    },
+    /** What this account left, ready for the form. Its price is asked again; one that was sent without a reply keeps its request id, so the server never makes it twice. */
+    of(user){
+      const x=read();if(!x)return null;
+      if(x.user!==user){forget();return null;}
+      const fresh=newOrderDraft();
+      return {...fresh,...x.draft,request:x.draft.sent?x.draft.request:fresh.request,kept:x.at};
+    },
+    sweep(){read();},
+    forget
+  };
+}
+
 // The exact request the server will receive, or the first problem the administrator must fix.
 export function draftPayload(draft,d){
   const text=value=>String(value??'').trim();
@@ -128,6 +163,8 @@ export function quoteView(quote,d,areaId){
     +`<p class="info-note">${icon(ready?'check-circle':'warning-circle')} ${ready?'يُسند الطلب فور إنشائه'+captain+'.':'سيبقى الطلب بانتظار الإسناد حتى ربط كابتن فعّال ومستودع للمنطقة.'}</p></div>`;
 }
 
+const keptAt=new Intl.DateTimeFormat('ar-SY-u-nu-latn',{timeZone:'Asia/Damascus',weekday:'long',hour:'numeric',minute:'2-digit'});
+const keptNote=draft=>!draft.kept?'':`<div class="info-note order-kept" role="status">${icon('clock-counter-clockwise')}<div><b>أُعيدت مسودة لم يُحفظ طلبها</b><span>كُتبت على هذا الجهاز يوم ${E(keptAt.format(draft.kept))}.${draft.sent?' لم يصل رد الخادم عند إنشائها، فقد يكون الطلب موجوداً في القائمة.':''}</span>${button('بدء طلب فارغ','order-fresh','','secondary small','plus')}</div></div>`;
 export function orderCreateSheet(d,draft){
   const members=d.memberships.filter(m=>m.status==='approved').map(m=>({id:m.id,label:m.name+(m.team_id?' · '+(d.teams.find(t=>t.id===m.team_id)?.name||''):'')}));
   const provinces=d.provinces.filter(p=>p.active).map(p=>({id:p.id,label:p.name}));
@@ -135,7 +172,7 @@ export function orderCreateSheet(d,draft){
   const memberMode=draft.mode==='member';
   const mode=(value,label,disabled)=>`<label class="check-field"><input type="radio" name="mode" value="${value}" ${draft.mode===value?'checked':''} ${disabled?'disabled':''}><span>${E(label)}</span></label>`;
   return sheetHead('طلب جديد','يحدد الخادم الإسناد ويحسب الأسعار والأجور حسب المنطقة. راجع الملخص قبل الإنشاء.')
-    +`<form id="order-create" novalidate><div class="sheet-body"><section class="detail-block"><h3>نوع الطلب</h3><div class="button-row wrap">${mode('direct','طلب مباشر بسعر الإدارة')}${mode('member','باسم مسوّقة معتمدة',!members.length)}</div>`
+    +`<form id="order-create" novalidate><div class="sheet-body">${keptNote(draft)}<section class="detail-block"><h3>نوع الطلب</h3><div class="button-row wrap">${mode('direct','طلب مباشر بسعر الإدارة')}${mode('member','باسم مسوّقة معتمدة',!members.length)}</div>`
     +(memberMode?`<label class="field"><span>المسوّقة</span><select name="member">${options(members,draft.member,'اختر المسوّقة')}</select></label><p class="info-note">${icon('shield-check')} يُسعَّر الطلب بهامش فريقها وربحها المدخل لكل بند، ويُحتسب باسمها.</p>`
       :`<p class="info-note">${icon('shield-check')} بسعر الإدارة فقط، بلا هامش مشرفة ولا ربح مسوّقة.${members.length?'':' لا توجد مسوّقة معتمدة بعد.'}</p>`)
     +`</section><section class="detail-block"><h3>الزبون والمنطقة</h3><div class="form-grid"><label class="field"><span>المحافظة</span><select name="province">${options(provinces,draft.province,'اختر المحافظة')}</select></label>`
