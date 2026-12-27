@@ -3,7 +3,7 @@ import { StyleSheet } from "react-native";
 import { WebView } from "react-native-webview";
 import type { PlateProps } from "./sceneModel";
 
-const script:string = require("../../../../.expo/plus-plates.js");
+import script from "../../../../.expo/plus-plates.js";
 const source={html:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <style>body{margin:0;overflow:hidden}canvas{position:absolute;left:0;width:100%;height:100%}#art{width:48%;max-width:215px;height:auto;top:50%;transform:translateY(-50%)}</style>
 <canvas id="field" width="720" height="360"></canvas><canvas id="art" width="450" height="450"></canvas>

@@ -21,7 +21,7 @@ export function RewardsShortcuts({available,levelName,levelSelected=false,wheelS
  const n=state?.waiting??0;
  return <View style={s.row} testID="rewards-shortcuts">
   {row.draw&&onDraw&&<ShortcutButton kind="draw" title="القرعة" detail={hidden?"••••":n===0?(state?.count?"أودعتِ الكل":"تابعي القرعة"):n===2?"كوبونان":formatQty(n)+" كوبون"} onPress={onDraw}/>}
-  {(row.wheel||!state?.activities)&&<ShortcutButton kind="wheel" title="قرص الجوائز" detail={wheelDetail} onPress={onWheel}/>}
+  {(row.wheel||(!state?.activities&&wheelActive))&&<ShortcutButton kind="wheel" title="قرص الجوائز" detail={wheelDetail} onPress={onWheel}/>}
   {row.month&&onMonthly&&<ShortcutButton kind="month" title="النشاط الشهري" detail={hidden?"••••":monthProgress(state?.activities)} onPress={onMonthly}/>}
   <View accessibilityRole="tablist" accessibilityLabel="المستوى" style={s.levelTab}>
     <ShortcutButton kind="level" title="مستواي" detail={levelName||"عرض المستوى"} label="مستواي" selected={levelSelected}

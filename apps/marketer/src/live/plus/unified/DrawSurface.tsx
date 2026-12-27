@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef } from "react";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { DrawProps } from "./drawHost";
 
-const script:string=require("../../../../.expo/plus-drawDocument.js");
+import script from "../../../../.expo/plus-drawDocument.js";
 const source={html:`<!doctype html><html dir="rtl" lang="ar"><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:; font-src data:">
 <style>body{margin:0;background:#042f23}</style></head><body><main></main>

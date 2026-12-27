@@ -2,7 +2,7 @@
 export function mountPlates(art,field,onSeen){ const ART = Object.create(null);
 /* Painted for a 180-unit square. Each plate is drawn at device density, including the seal's metalwork. */
 (()=>{
- const tau=2*Math.PI, {sin,cos,pow,PI}=Math, clamp=x=>Math.min(1,Math.max(0,x)), ease=x=>1-(1-clamp(x))**3;
+ const tau=2*Math.PI, {sin,cos,PI}=Math, clamp=x=>Math.min(1,Math.max(0,x)), ease=x=>1-(1-clamp(x))**3;
  let c;
  function grad(g,colors){colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g}
  function linear(x,y,a,b,...colors){return grad(c.createLinearGradient(x,y,a,b),colors)}
@@ -175,7 +175,7 @@ const PI=Math.PI,{sin,cos}=Math,tau=2*PI,
  brass=['#744520','#e7a848','#fff6bd','#de9839','#955621','#ffe494','#9c672f'],
  wood=['#462718','#9e5e31','#683415','#a8673b','#3e2318'],
  gilt=['#fff9c9','#f5bd56','#ab652a','#eeb350','#fff6c1'],jade=['#021e23','#117862','#4ab599','#096758','#002723'],
- pale='#ffe8a6',warm='#f5b858',ink='#301a14',night='#01362f';
+ pale='#ffe8a6',warm='#f5b858',ink='#301a14';
 // Retain a single raster per stationary layer, redrawn only at a new pixel scale.
 const plates=new Map();
 function plate(target,name,render,w=180,h=180){
@@ -207,7 +207,7 @@ function tools(c){
 }
 // Project a tricolour over a gently corrugated silk surface. The stars share the same warp.
 ART.liberation=(c,s)=>{
- const {L,V,H,path,box,oval,glow,at,star,spark,dust,arch,leaf}=tools(c),{t,r}=s;
+ const {V,H,path,box,oval,glow,at,star,spark,dust,arch}=tools(c),{t,r}=s;
  const wave=pulse(r/2.39),dawn=sm(t/1.3);
  glow(89,80,85,.39+.22*dawn,'#fdd076');dust(t,r,27);
  plate(c,'street',(c,{path,oval,V,at,H,box,leaf,arch})=>{
@@ -306,7 +306,7 @@ function moon(c,q,x,y,f,a=0){
  q.at(x,y,a,()=>{q.path('M-3 -12C-25 -5 -8 22 10 8C-5 13 -11 -4 -3 -12Z',q.V(-12,11),pale,.65);q.star(2,-3,4.5,5,pale,.39)},f)
 }
 ART.ramadan=(c,s)=>{
- const q=tools(c),{L,V,H,path,box,oval,glow,at,star,spark,dust,arch}=q,{r,t}=s;
+ const q=tools(c),{V,H,path,box,oval,glow,at,star,spark,dust,arch}=q,{r,t}=s;
  const turn=(s.x>90?-1:1),sway=.29*cos(4.6*t)*(1-sm(t/2.84))+.335*sin(5*r)*(1-sm(r/2.38))*turn;
  const fire=sm((t-.2)/.88),touch=pulse(r/1.82),warmth=.76+.24*(s.night===false?0:1);
  glow(90,91,84,.58*fire,'#eb9030');dust(t,r,29);
@@ -368,7 +368,7 @@ ART.ramadan=(c,s)=>{
 };
 // The sides of the lattice unfold on two different hinges. Their pattern is projected onto the sill.
 ART.mawlid=(c,s)=>{
- const q=tools(c),{L,V,H,path,box,oval,glow,at,star,spark,dust,arch,leaf}=q,{r,t}=s;
+ const q=tools(c),{V,H,path,box,glow,at,star,spark,dust,arch,leaf}=q,{r,t}=s;
  const lit=sm(t/2.65),beam=35+lit*79,gap=sm(r/.85)*(1-sm((r-1.45)/.91));
  const shape='M36 143V73Q36 43 62 30Q81 20 90 8Q99 20 118 30Q144 43 144 73V143Z';
  glow(90,82,90,.5,'#ffcc6d');dust(t,r,27);
@@ -434,7 +434,7 @@ ART.mawlid=(c,s)=>{
 // A broad gilded stroke from the upper horn to the lower. The ornament and ink use
 // the same intersecting arcs so that both ends of the crescent taper cleanly.
 ART.hijri=(c,s)=>{
- const q=tools(c),{L,V,H,path,box,oval,glow,at,star,spark,dust,arch,leaf}=q,{r,t}=s;
+ const q=tools(c),{L,V,H,path,oval,glow,at,star,spark,dust}=q,{r,t}=s;
  const p=sm((t-.05)/1.69),lit=sm((t-1.42)/.76),impact=pulse(r/2.39),ang=-.53,R=66,d=31,inner=57,
  a=Math.acos((R**2-inner**2+d*d)/(2*R*d)),b=Math.atan2(R*sin(a),R*cos(a)-d),
  M=[85+d*cos(ang),89+d*sin(ang)],start=ang-a,stop=ang+a-tau,A=v=>start+(stop-start)*v;
@@ -548,7 +548,7 @@ ART.hijri=(c,s)=>{
  }
  ART.fitr=(c,s)=>{
   c.save();
-  const {begin,end,path,dot,oval,line,ball,gold,pearl,glow,star,dust,leaf,stem}=tools(c,s),{t,r}=s;
+  const {begin,end,path,line,pearl,glow,star,dust,leaf,stem}=tools(c,s),{t,r}=s;
   glow(90,85,83,'#b1ce684d');
   dust([[33,51,4],[114,20,3.8],[160,104,4],[28,136,2.7],[127,140,5]]);
   let breeze=pulse(r,0,2.35);
@@ -588,7 +588,7 @@ ART.hijri=(c,s)=>{
  };
  ART.mother=(c,s)=>{
   c.save();
-  const {begin,end,path,dot,oval,line,ball,gold,pearl,glow,star,dust,leaf,stem}=tools(c,s),{t,r}=s;
+  const {begin,end,path,line,pearl,glow,star,dust,leaf,stem}=tools(c,s),{t,r}=s;
   let p=ease(t,.1,1.66),wave=pulse(r,.05,1.7);
   dust([[22,67,3.7],[138,31,3],[163,102,4.8],[39,147,3.5],[121,155,2.2]]);
   glow(90,78,79,'#ffad735a');
@@ -626,7 +626,7 @@ ART.hijri=(c,s)=>{
  };
  ART.spring=(c,s)=>{
   c.save();
-  const {begin,end,path,dot,oval,line,ball,gold,pearl,glow,star,dust,leaf,stem}=tools(c,s),{t,r}=s;
+  const {begin,end,path,dot,oval,line,gold,pearl,glow,star,dust,leaf,stem}=tools(c,s),{t,r}=s;
   const wind=pulse(t,.2,2.4)*sin(t*3.2)+pulse(r,0,2.18)*sin(r*3.5);
   dust([[26,37,3.8],[111,26,4.2],[160,69,2.8],[35,103,4.6],[116,140,3.5]]);
   glow(90,81,75,'#68bf946e');
@@ -665,11 +665,10 @@ ART.hijri=(c,s)=>{
  };
  ART.founding=(c,s)=>{
   c.save();
-  const {begin,end,path,dot,oval,line,ball,gold,pearl,glow,star,dust,leaf,stem}=tools(c,s),{t,r}=s;
+  const {begin,end,path,oval,line,gold,pearl,glow,star,dust,leaf,stem}=tools(c,s),{t,r}=s;
   let pop=ease(t,0,.59),grow=ease(t,.28,1.34),wave=pulse(r,.04,2.1);
   dust([[30,51,3.5],[149,40,4],[25,116,3.2],[151,119,4]]);
   glow(90,73,80,'#c7e87143');glow(90,144,31,'#ffef8a8b');
-  let metal=gold(66,148,114,155);
   oval(90,152,55,10,'#092523b5',gold(37,149,140,152),.83);
   oval(90,151,47,6.6,null,'#d4ab57',.63);oval(90,150,33,4.5,null,'#ebc478',1.13);
   for(const side of [-1,1]){
@@ -810,7 +809,7 @@ ART.adha=(c,{t,r})=>{
 };
 ART.christmas=(c,{t,r})=>{
  c.save();
- const {scope,L,R,gold,O,D,glow,spark,jewel,shoot,halo}=brush(c),
+ const {scope,L,O,D,glow,spark,jewel,shoot,halo}=brush(c),
  flash=q(t,1.44,2.7)+q(r,.22,1.35),wave=q(r,0,2.3);
  halo(90,84,76,t,r);
  for(let [x,y] of [[36,67],[90,13],[148,57]]){
@@ -849,7 +848,7 @@ ART.christmas=(c,{t,r})=>{
 };
 ART.easter=(c,{t,r})=>{
  c.save();
- const {scope,L,R,gold,O,D,glow,spark,jewel,shoot,halo,base}=brush(c),
+ const {scope,L,R,gold,O,D,spark,jewel,shoot,halo,base}=brush(c),
  progress=ease(t,0,1.52),bloom=ease(t,1.08,2.1),ring=q(r,.1,1.7),
  turn=(progress-1)*p*.5+.121*sin(8*(t-1.52))*q(t,1.3,2.3)+.18*sin(r*7)*q(r,0,2),
  coral=['#fff5d5','#ffa793','#db4872','#952046'],
@@ -907,7 +906,7 @@ ART.easter=(c,{t,r})=>{
 };
 ART.newyear=(c,{t,r,year})=>{
  c.save();
- const {scope,L,R,gold,O,D,glow,spark,jewel,shoot,halo,base}=brush(c),
+ const {scope,L,gold,O,D,glow,spark,shoot,halo,base}=brush(c),
  turn=ease(t,.28,1.64),cheer=q(r,0,1.74),bounce=q(r,.09,.69),swipe=ease(t,1.53,2.26),
  fireworks=(x,y,a,v,n)=>{
  if(v<=0||v>=1.32)return;

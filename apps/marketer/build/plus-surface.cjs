@@ -14,3 +14,6 @@ module.exports = function generatePlusSources(root) {
     if(!fs.existsSync(out)||fs.readFileSync(out,"utf8")!==body)fs.writeFileSync(out,body);
   }
 };
+
+// ESLint resolves native imports before Metro has run in a clean checkout.
+if (require.main === module) module.exports(path.resolve(__dirname, ".."));

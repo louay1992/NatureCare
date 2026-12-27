@@ -103,7 +103,8 @@ const { chromium } = require("playwright");
         { index: 0, code: "NC-1", uid: "t1", fullName: "<span>اسم</span>", mine: true, stage: "pending" },
       ];
       window.state.phase = "away";
-      window.draw.refresh(structuredClone(window.state));
+      window.draw.leave();
+      window.draw.open(structuredClone(window.state), true, true, true);
     });
     await click("enter");
     assert.equal(await page.locator(".draw-name").first().innerText(), "<span>اسم</span>");
@@ -124,6 +125,15 @@ const { chromium } = require("playwright");
       "replay",
       "claim",
     ]);
+    await page.evaluate(() => {
+      window.draw.leave();
+      window.state.played = false;
+      window.draw.open({ ...structuredClone(window.state), phase: "held", result: [] }, true, true, true);
+      window.draw.refresh(structuredClone(window.state));
+      window.draw.refresh(structuredClone(window.state));
+    });
+    assert.equal(await page.locator('[data-act="enter"]').count(), 0, "live reveal needs no replay tap");
+    assert.equal(await page.evaluate(() => window.calls.filter(([k]) => k === "replay").length), 2);
     await page.evaluate(() => window.draw.leave());
     assert.deepEqual(errors, []);
     console.log(

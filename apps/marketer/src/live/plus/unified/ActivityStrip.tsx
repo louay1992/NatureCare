@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle,useSharedValue,withTiming } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
@@ -31,7 +31,8 @@ export function ActivityHeading({onArchive}:{onArchive:()=>void}){
  <Txt kind="small" tone="brand">سجل الجوائز</Txt><ChevronLeft color={c.brand} size={16}/></Pressable></View>;
 }
 export function ActivityStrip({state,wheel,onOpen,hidden}:Omit<Props,"onArchive">){
- const [index,set]=useState(0),[start,touch]=useState<number|null>(null);
+ const [index,set]=useState(0);
+ const start=useRef({x:0,y:0}), moved=useRef(false);
  const c=usePalette(),sound=useSound(),large=useTextScale()>1.15;
  const row=activityRow(state);
  const entries:{k:ActivityKey;name:string;detail:string;action:string}[]=[];
@@ -41,14 +42,21 @@ export function ActivityStrip({state,wheel,onOpen,hidden}:Omit<Props,"onArchive"
  if(!entries.length)return null;
  const i=index%entries.length,{k,name,detail,action}=entries[i];
  function move(n:number){set((n+entries.length)%entries.length);sound("swipe_card")}
- return <View><Pressable accessibilityRole="button" onPress={()=>onOpen(k)}
-  onTouchStart={e=>touch(e.nativeEvent.pageX)} onTouchEnd={e=>{if(start!=null&&Math.abs(start-e.nativeEvent.pageX)>48)move(i+Math.sign(e.nativeEvent.pageX-start));touch(null)}}
+ return <View><Pressable accessibilityRole="button" onPress={()=>{if(!moved.current)onOpen(k);moved.current=false}}
+  onPressIn={()=>{moved.current=false}}
+  onTouchStart={e=>{start.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};moved.current=false}}
+  onTouchMove={e=>{if(Math.abs(e.nativeEvent.pageX-start.current.x)>12||Math.abs(e.nativeEvent.pageY-start.current.y)>12)moved.current=true}}
+  onTouchEnd={e=>{
+    const touch=e.nativeEvent.changedTouches[0]??e.nativeEvent;
+    const dx=touch.pageX-start.current.x,dy=touch.pageY-start.current.y;
+    if(entries.length>1&&Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy))move(i+Math.sign(dx));
+  }}
   style={({pressed})=>pressed&&{opacity:.9}}>
  <LinearGradient colors={k==="draw"?["#fff3dc","#fae6ca"]:["#e9f8ed","#c7e9dc"]} style={s.banner}>
    <View style={s.copy}><View style={s.line}><Sparkles size={14} color="#824709"/><Txt kind="caption" style={s.eyebrow}>نشاط متاح</Txt></View>
    <Txt kind="title" style={s.ink}>{name}</Txt><Txt kind="small" style={s.ink}>{detail}</Txt>
    <View style={s.action}><Txt kind="small" tone="onHero">{action}</Txt><ArrowLeft size={16} color="#fff"/></View></View>
-   <View style={s.art}>{k==="draw"?<Image aria-hidden source={require("../../../../assets/plus/gift.webp")} resizeMode="contain" style={{width:"100%",height:large?108:130}}/>:<Mark kind={k} size={119}/>}</View>
+   <View style={s.art}>{k==="draw"&&state?.cfg?.prizes[0]?.type==="gift"&&/هاتف|جوال|موبايل|phone|Galaxy|سامسونغ|آيفون|أيفون/i.test(state.cfg.prizes[0].name)?<Image aria-hidden source={require("../../../../assets/plus/gift.webp")} resizeMode="contain" style={{width:"100%",height:large?108:130}}/>:<Mark kind={k} size={119}/>}</View>
  </LinearGradient>
  </Pressable>
  {entries.length>1&&<View style={s.dots}>{entries.map((entry,j)=><Pressable key={entry.k} accessibilityRole="button" accessibilityLabel={entry.name} accessibilityState={{selected:i===j}} onPress={()=>move(j)} style={s.dot}><View style={{height:6,width:i===j?22:6,borderRadius:6,backgroundColor:i===j?c.brand:c.line}}/></Pressable>)}</View>}

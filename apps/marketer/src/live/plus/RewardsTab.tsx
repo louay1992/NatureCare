@@ -90,10 +90,14 @@ export function RewardsTab(p: RewardsTabProps) {
   const monthly=p.onMonthly;
   useEffect(()=>{
     if(!query||(!draw&&!failed))return;
-    if(query.activity==="month"&&draw?.activities?.month===query.campaign)monthly?.();
-    else if(query.activity==="wheel"&&draw?.activities?.wheel===query.campaign)openWheel();
-    else report("انتهت هذه الدورة أو توقّفت. يمكنكِ مراجعة سجل الجوائز.");
-    request(null);
+    // Finish switching to the rewards tab before presenting a notice's sheet.
+    const frame = requestAnimationFrame(() => {
+      if(query.activity==="month"&&draw?.activities?.month===query.campaign)monthly?.();
+      else if(query.activity==="wheel"&&draw?.activities?.wheel===query.campaign)openWheel();
+      else report("انتهت هذه الدورة أو توقّفت. يمكنكِ مراجعة سجل الجوائز.");
+      request(null);
+    });
+    return () => cancelAnimationFrame(frame);
   },[query,draw,failed,monthly,report,request]); // eslint-disable-line react-hooks/exhaustive-deps -- one launch per notice
   const sections: TabItem<RewardsSection>[] = [
     { key: "store", label: "المتجر" },
@@ -110,7 +114,7 @@ export function RewardsTab(p: RewardsTabProps) {
         onLevel={p.onLevel} onWheel={openWheel} onPoints={() => setDetail("points")} />
       {section==="store"&&<ActivityStrip state={draw} wheel={p.wheel} hidden={p.hidden}
         onOpen={k=>k==="wheel"?openWheel():k==="draw"?openDraw():monthly?.()}/>}
-      {failed&&draw&&<Button small variant="secondary" title="إعادة تحميل الأنشطة" onPress={refresh}/>}
+      {failed&&<Button small variant="secondary" title="إعادة تحميل الأنشطة" onPress={refresh}/>}
       {p.onStudio&&<Button title="تصاميمي" variant="secondary" testID="plus-nav-studio" onPress={p.onStudio}/>}
       {detail==="archive"&&<Sheet title="سجل الجوائز" onClose={()=>setDetail(null)}>
          {draw?.rounds.map(r=><Button key={r.id} title={r.name} variant="secondary" onPress={()=>{setDetail(null);launch({activity:"draw",campaign:r.id})}}/>)}

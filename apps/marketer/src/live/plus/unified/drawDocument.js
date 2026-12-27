@@ -2087,8 +2087,15 @@ export function mountDraw(window, document, parent) {
     },
     refresh(state) {
       if (!active || busy || drag || $("sheet").open || phase === "playing" || state.id !== R.id) return;
+      // The parent also refreshes at show time and can beat the clock in this
+      // view. Only a visible, already open round should start its live reveal.
+      const live =
+        state.phase === "away" &&
+        ["open", "grace", "locked", "held"].includes(phase) &&
+        !document.hidden;
       hydrate(state);
       render();
+      if (live) playDraw("live");
     },
     leave,
   };

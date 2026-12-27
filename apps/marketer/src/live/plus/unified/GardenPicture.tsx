@@ -2,7 +2,7 @@ import React, { useRef, useCallback, useEffect } from "react";
 import { WebView } from "react-native-webview";
 import type { GardenFrame } from "./gardenScene";
 
-const script:string=require("../../../../.expo/plus-gardenScene.js");
+import script from "../../../../.expo/plus-gardenScene.js";
 const source={html:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <style>html,body{height:100%;margin:0;overflow:hidden;background:transparent}</style><body><script>${script}
 window.update=mountGarden(document.body);</script></body>`};

@@ -30,7 +30,8 @@ export function PlusTabs<K extends string>({ items, value, onChange, label, disa
   const c = usePalette();
   const corners = useCorners();
   const tick = useFeedback();
-  const size = dock ? Math.min(13,Math.round(11*useTextScale())) : Math.min(15, Math.round(14 * useTextScale()));
+  const scale = useTextScale();
+  const size = dock ? Math.min(13, Math.round(11 * scale)) : Math.min(15, Math.round(14 * scale));
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const fourTabs = items.length >= 4;

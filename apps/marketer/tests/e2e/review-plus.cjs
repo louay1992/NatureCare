@@ -97,6 +97,11 @@ function createPlusFixture(statement) {
   state.route = (r, u, j) => {
     const name = u.pathname.split("/").pop();
     if (state.bloom?.(name, JSON.parse(r.request().postData() || "{}"), j)) return true;
+    if (name === "marketer_plus_draw") {
+      j({id:null,active:false,phase:null,rounds:[],tickets:[],result:[],cfg:null,waiting:0,count:0,now:new Date().toISOString(),
+        activities:{month:null,wheel:state.wheelActive || process.env.WHEEL_BLOOM === "1" ? campaign : null}});
+      return true;
+    }
     if (name === "marketer_reward_delivery_context") {
       j({ provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }] });
       return true;
@@ -381,7 +386,9 @@ async function runPlusReview({ page, shot, fixture }) {
   await page.getByTestId("rank-badge-level").waitFor();
   await snap("03-rewards-level-garden");
   for (const what of ["كيف يُحسب مستواي؟", "عرض الأهداف"]) await page.getByText(what, { exact: true }).waitFor();
-  await page.getByText("640 نقطة إنجاز", { exact: true }).waitFor(); // the second chip: never read as spendable points
+  const score = page.getByLabel(/^نقاط الإنجاز 640 نقطة/);
+  await score.getByText("640", { exact: true }).waitFor();
+  await score.getByText("نقطة إنجاز", { exact: true }).waitFor();
   await page.getByLabel("رصيدكِ 130 نقطة متاحة", { exact: true }).waitFor();
   await noHorizontalOverflow("level");
   // «أهدافي»: the introduction page only. Nothing to press, no number, and «خطوتكِ الأقرب» is not promised there (it is
@@ -510,7 +517,8 @@ async function runPlusReview({ page, shot, fixture }) {
   // 4. «مكافآتي»: the shortcuts open the wheel status and the points breakdown. The store is its own section.
   await tab("مكافآتي").click();
   await tab("المتجر").click();
-  const wheelEntry = page.getByTestId("rewards-shortcut-wheel");
+  assert.equal(await page.getByTestId("rewards-shortcut-wheel").count(), 0, "inactive campaigns stay out of the shortcuts");
+  const wheelEntry = button("جوائز القرص");
   const wheelChunk = /\/RewardWheelSheet-[\da-f]+\.js(?:\?.*)?$/;
   let releaseWheelChunk;
   const wheelChunkHeld = new Promise((resolve) => { releaseWheelChunk = resolve; });
@@ -519,6 +527,7 @@ async function runPlusReview({ page, shot, fixture }) {
     await route.continue();
   }, { times: 1 });
   try {
+    await button("سجل الجوائز").click();
     await wheelEntry.click();
     const openingWheel = page.getByText("جارٍ فتح قرص الجوائز…", { exact: true });
     await openingWheel.waitFor();
@@ -528,6 +537,7 @@ async function runPlusReview({ page, shot, fixture }) {
   await page.waitForFunction((pattern) => performance.getEntriesByType("resource").some((entry) => new RegExp(pattern).test(entry.name)), wheelChunk.source);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(await heading("قرص الجوائز").count(), 0, "finishing the import does not reopen a dismissed wheel");
+  await button("سجل الجوائز").click();
   await wheelEntry.click();
   await heading("قرص الجوائز").waitFor();
   await page.getByText("لا توجد حملة نشطة حالياً.", { exact: true }).waitFor();
@@ -851,6 +861,8 @@ async function runWheelReview({ page, fixture, snap }) {
   // 12. An active wheel: the client never chooses a prize. It verifies a lost reply using its saved draw request,
   //     even across closing the detail sheet, and displays the authoritative balance on its return.
   fixture.wheelActive = true;
+  await page.getByRole("tab", {name:"الأهداف", exact:true}).click();
+  await page.getByRole("tab", {name:"مكافآتي", exact:true}).click();
   const wheelShortcut = page.getByTestId("rewards-shortcut-wheel");
   const wheelSheet = page.getByRole("dialog", { name: "قرص الجوائز", exact: true });
   const pointsBefore = fixture.club.available;

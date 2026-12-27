@@ -166,7 +166,8 @@ function ncValley(id) {
     return '<path d="M'+xx+' '+yy+'q-'+rnd(h*.17)+' -'+rnd(.18*h)+' 0 -'+h+'q'+rnd(.2*h)+' '+rnd(.7*h)+' '+rnd(h*.05)+' '+h+'"/>';
   })+'</g>';
   const corner=(x,mir)=>`<g transform="translate(${x} 165) scale(${mir} 1)">${repeat(10,j=>{
-    const h=rnd(13+rand()*57),w=rnd(rand()*21),c=['#2d7057','#539269','#659f62','#44815a'][j%4];
+    const h=rnd(13+rand()*57); rand(); // Preserve the seeded spacing of the original illustration.
+    const c=['#2d7057','#539269','#659f62','#44815a'][j%4];
     return `<g transform="translate(${rnd(rand()*13-5)} 0) rotate(${rnd(rand()*42-3)})"><path d="M0 0q-4 -${rnd(h*.55)} 0 -${h}" stroke="${c}" stroke-width="1" fill="none"/>${repeat(6,i=>`<path d="M-1 -${rnd(h*(.28+i*.123))}q${i%2?-6:6} 0 ${i%2?-8:8} -10q${i%2?7:-7} 2 ${i%2?8:-8} 10" fill="${c}"/>`)}</g>`;
   })}</g>`;
   const field=repeat(185,j=>{

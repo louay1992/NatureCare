@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Image, PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { Button, Txt } from "../../../design/kit";
 import { useReducedMotionSetting } from "../../../design/motion";
@@ -45,32 +45,36 @@ export default function GardenReview({rank,hidden}:{rank:Rank;hidden:boolean}){
 function Practice({rank,hidden,close}:{rank:Rank;hidden:boolean;close:()=>void}){
  const reduce=useReducedMotionSetting(),c=usePalette();
  const [progress,set]=useState(rank.progress),[running,play]=useState(!reduce);
- const width=useRef(1),start=useRef(0);
+ const [width,resize]=useState(1);
  useEffect(()=>{
-   if(!running)return;
-   if(reduce){set(1);play(false);return}
+   if(!running||reduce)return;
    const at=Date.now(); let frame=0,last=0;
    const tick=()=>{
      const now=Date.now(),f=Math.max(0,Math.min(1,(now-at-130)/1540));
      if(now-last>48||f===1){set(rank.progress+(1-rank.progress)*(1-Math.cos(Math.PI*f))/2);last=now}
      if(f<1)frame=requestAnimationFrame(tick);else play(false)
    };
-   tick();return()=>cancelAnimationFrame(frame);
+   frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
  },[running,reduce,rank.progress]);
  const p=rank.progress>=1?1:(progress-rank.progress)/(1-rank.progress);
- const jump=(fraction:number)=>{play(false);set(rank.progress+(1-rank.progress)*Math.max(0,Math.min(1,fraction)))};
- const responder=PanResponder.create({
-  onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,
-  onPanResponderGrant:e=>{start.current=e.nativeEvent.locationX;jump(1-start.current/width.current)},
-  onPanResponderMove:(_,g)=>jump(1-(start.current+g.dx)/width.current)
- });
+ const jump=useCallback((fraction:number)=>{
+   play(false);
+   set(rank.progress+(1-rank.progress)*Math.max(0,Math.min(1,fraction)));
+ },[rank.progress]);
+ const responder=useMemo(()=>{
+   return PanResponder.create({
+    onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,
+    onPanResponderGrant:e=>jump(1-e.nativeEvent.locationX/width),
+    onPanResponderMove:e=>jump(1-e.nativeEvent.locationX/width)
+   });
+ },[jump,width]);
  return <Sheet title={"تجربة الترقية إلى "+rank.next!.title} onClose={close}>
   <Txt tone="soft" kind="small">معاينة فقط. تبقى نقاطكِ ورتبتكِ كما هي.</Txt>
   <View style={s.sky} pointerEvents="none"><Picture index={rank.position+Number(progress>=1)} progress={progress>=1?0:progress} badge={false} take={0} variant={0} reduce={reduce}/></View>
   <Txt kind="heading" style={s.text}>{progress>=1?rank.next!.title:rank.tier.title} {!hidden&&formatQty(rank.points+Math.round(rank.remaining*p))}</Txt>
   <View accessible accessibilityRole="adjustable" accessibilityLabel="تقدّم الترقية التوضيحي" accessibilityValue={{min:0,max:100,now:Math.round(p*100)}}
     accessibilityActions={[{name:"increment"},{name:"decrement"}]} onAccessibilityAction={e=>jump(p+(e.nativeEvent.actionName==="increment"?.1:-.1))}
-    onLayout={e=>{width.current=Math.max(1,e.nativeEvent.layout.width)}} style={s.track} {...responder.panHandlers}>
+    onLayout={e=>{resize(Math.max(1,e.nativeEvent.layout.width))}} style={s.track} {...responder.panHandlers}>
     <View style={[s.base,{backgroundColor:c.brandSoft}]} pointerEvents="none"><View style={[s.fill,{backgroundColor:c.brand,width:`${progress*100}%`}]}>
       <View style={[s.knob,{backgroundColor:c.gold}]}/></View></View>
   </View>
