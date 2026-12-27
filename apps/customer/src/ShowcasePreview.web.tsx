@@ -17,7 +17,7 @@ import { BottomBar } from "./StoreBar";
 import { useCartMoves, useShelfActions } from "./useShelfActions";
 import { isList } from "./route";
 
-type Preview = { store: OpenStore; edit: boolean; avatar?: string; coverPhoto?: string };
+type Preview = { focus?:{target:string;stamp:number}; store: OpenStore; edit: boolean; avatar?: string; coverPhoto?: string };
 type Bridge = { postMessage: (message: string) => void };
 const native = (window as Window & { ReactNativeWebView?: Bridge }).ReactNativeWebView;
 const host = config.env === "production" ? "https://web.nature-care.net" : location.origin;
@@ -48,10 +48,20 @@ export function ShowcasePreview() {
   </div>;
 }
 
-function Show({ data: { store, edit, avatar, coverPhoto } }: { data: Preview }) {
+function Show({ data: { store, edit, avatar, coverPhoto, focus } }: { data: Preview }) {
   const [tab, select] = useState<Tab | "saved">("home");
   const [view, setView] = useState<StoreView>({});
   const [id, product] = useState("");
+  const target=focus?.target, stamp=focus?.stamp;
+  useEffect(()=>{
+    if(!target)return;
+    const [where,key]=target.split(":");
+    const frame=requestAnimationFrame(()=>{
+    product(where==="product"?key:"");
+    select(where==="cats"?"sections":"home");
+    setView(where==="cat"?{cat:key}:where==="collections"?{sec:"c-"+key}:where==="routines"?{sec:"r-"+key}:where==="group"?{sec:"b-"+key}:{});
+    });return ()=>cancelAnimationFrame(frame);
+  },[target,stamp]);
   const [saved, save] = useState<string[]>([]);
   const [basket, dispatch] = useReducer((c: Cart, a: CartAction) => cartReducer(c, a), "PREVIEW", code => emptyCart(code));
   const area = useArea("PREVIEW");

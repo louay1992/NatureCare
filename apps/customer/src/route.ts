@@ -55,7 +55,7 @@ export type Route =
 
 const CODE = /^[A-Za-z0-9]{5,12}$/;
 const ID = /^[A-Za-z0-9-]{1,64}$/;
-const SECTION = /^(?:picks|offers|popular|fresh|recent|all|c-[A-Za-z0-9-]{1,64})$/;
+const SECTION = /^(?:picks|offers|popular|fresh|recent|all|[crb]-[A-Za-z0-9-]{1,64})$/;
 const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
