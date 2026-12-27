@@ -71,11 +71,13 @@ begin
   if r.n > 0 then items := items || jsonb_build_object('id', 'withdrawals', 'tone', 'amber', 'count', r.n, 'amount', r.amount, 'oldest', r.oldest, 'route', 'rewards'); end if;
   select count(*) n, sum(t) amount into r from (select sum(amount) t from naturecare_private.ledger_entries group by user_id having sum(amount) < 0) x;
   if r.n > 0 then items := items || jsonb_build_object('id', 'negative', 'tone', 'red', 'count', r.n, 'amount', r.amount, 'route', 'rewards'); end if;
-  -- The one low-stock rule: products some warehouse holds at or under the limit, the same number «ينفد قريبًا» opens on.
+  -- The one low-stock rule: products some warehouse holds at or under the limit, the same number «ينفد قريبًا» opens on;
+  -- out: of them, those no warehouse has a piece of.
   -- A product no warehouse ever received is counted apart (never) and raises nothing by itself.
-  select count(*) filter (where short > 0) n, count(*) filter (where short > 0 and available <= 0) nowhere, count(*) filter (where cells = 0) never,
+  select count(*) filter (where short > 0) n, count(*) filter (where short > 0 and free = 0) nowhere, count(*) filter (where cells = 0) never,
       string_agg(name, '، ' order by available, name) filter (where short > 0) names into r
-    from (select p.name, count(s.product_id) cells, count(*) filter (where s.state in ('out', 'low')) short, coalesce(sum(s.available), 0) available
+    from (select p.name, count(s.product_id) cells, count(*) filter (where s.state in ('out', 'low')) short, coalesce(sum(s.available), 0) available,
+        coalesce(sum(greatest(s.available, 0)), 0) free
       from public.products p left join naturecare_private.stock_positions s on s.product_id = p.id
       where p.active and p.archived_at is null group by p.id) x;
   if r.n > 0 then items := items || jsonb_build_object('id', 'low_stock', 'tone', 'red', 'count', r.n, 'out', r.nowhere, 'never', r.never,
@@ -169,8 +171,9 @@ begin
 end $function$;
 
 -- «ينفد قريبًا»: every product short somewhere, across all warehouses (p_warehouse null) or in one.
--- short = out + low, the home alert's number; out: available nowhere in the scope; low: some warehouse of the scope is
--- out or low; none: never received there. days_left is the scope's own, nearest_days the soonest of its short warehouses.
+-- short = out + low, the home alert's number; out: available nowhere in the scope; low: short in some warehouse of the
+-- scope while another still has pieces (out_in says in how many it is at 0); none: never received there. days_left is the
+-- scope's own, nearest_days the soonest of its warehouses, and a list by urgency reads whichever of the two comes first.
 -- A plan for one warehouse and one for all of them differ too much to share: the plan follows the arguments.
 create function public.admin_stock_runout(p_warehouse uuid default null, p_search text default '', p_category uuid default null,
   p_state text default 'short', p_sort text default 'urgent', p_offset integer default 0, p_limit integer default 50)
@@ -204,13 +207,13 @@ begin
     where p_warehouse is null or s.warehouse_id = p_warehouse
   ), positions as (
     select product_id, sum(available) available, sum(greatest(available, 0))::bigint free, sum(reserved) reserved, sum(openable) openable,
-      count(*) filter (where state = 'out') out_in, count(*) filter (where state = 'low') low_in, min(days_left) filter (where state <> 'ok') nearest_days,
+      count(*) filter (where state = 'out') out_in, count(*) filter (where state = 'low') low_in, min(days_left) nearest_days,
       jsonb_agg(jsonb_build_object('id', warehouse_id, 'available', available, 'reserved', reserved, 'state', state, 'incoming', incoming,
         'openable', openable, 'sold_28', sold_28, 'days_left', days_left) order by is_main desc, name, warehouse_id) warehouses
     from cells group by product_id
   ), matching as (
     select p.id product_id, p.name, left(p.id::text, 8) code, cat.name category, p.app_published published,
-      case when c.product_id is null then 'none' when c.available <= 0 then 'out' when c.out_in + c.low_in > 0 then 'low' else 'ok' end state,
+      case when c.product_id is null then 'none' when c.free = 0 then 'out' when c.out_in + c.low_in > 0 then 'low' else 'ok' end state,
       coalesce(c.available, 0) available, coalesce(c.reserved, 0) reserved, coalesce(a.qty, 0) incoming, coalesce(c.openable, 0) openable,
       coalesce(s.sold_7, 0) sold_7, coalesce(s.sold_28, 0) sold_28,
       naturecare_private.stock_days_left(coalesce(c.free, 0), s.units, s.orders, s.first_sale, today) days_left, c.nearest_days,
@@ -223,7 +226,7 @@ begin
   ), listed as (
     select m.*, row_number() over (order by
       case when p_sort = 'name' then name end, case when p_sort = 'sold' then sold_28 end desc nulls last,
-      array_position(array['out', 'low', 'ok', 'none'], state), nearest_days nulls last, sold_28 desc, available, name, product_id) rn
+      array_position(array['out', 'low', 'ok', 'none'], state), least(nearest_days, days_left) nulls last, sold_28 desc, available, name, product_id) rn
     from matching m where wanted in ('all', state) or (wanted = 'short' and state in ('out', 'low'))
   )
   select jsonb_build_object('today', today, 'threshold', naturecare_private.inventory_threshold(), 'total', (select count(*) from listed),

@@ -155,6 +155,24 @@ test('one low-stock rule for the home, the warehouse header, the list and the ru
    await db.exec('reset role;set role anon');await assert.rejects(runout(),/permission denied/);
   });
 
+  // Red step, run against 9bf7526c before the fix: nearest_days was [null, 1, 12] instead of [1, 1, 12], because only the
+  // short warehouses were read, and «بطيء» (12 days) stood before «سريع» (1 day).
+  await t.test('the product that runs out first comes first, whichever warehouse sells it',async()=>{
+   // «سريع» sells five a day from a warehouse still above the limit; its short warehouse sells nothing. «معلّق» has nothing
+   // free in one warehouse (more held than it has) and one piece in another.
+   await db.exec(`reset role;set session_replication_role=replica;
+    insert into products(id,name,price,active,app_published) values('${P(11)}','سريع',1,true,true),('${P(12)}','بطيء',1,true,true),('${P(13)}','معلّق',1,true,true);
+    insert into stock(warehouse_id,product_id,qty) values('${W1}','${P(11)}',2),('${W2}','${P(11)}',5),('${W1}','${P(12)}',2),('${main}','${P(12)}',50),('${W1}','${P(13)}',1),('${W2}','${P(13)}',1);
+    insert into stock_reservations(order_id,warehouse_id,product_id,qty) values('${held}','${W1}','${P(13)}',4);
+    ${[30,20,10].map(d=>sale(P(11),W2,50,d)).join('')}${[[30,2],[20,2],[10,1]].map(([d,q])=>sale(P(12),W1,q,d)).join('')}
+    set session_replication_role=origin;`);
+   await as(admin);
+   const r=await runout(),by=Object.fromEntries(r.rows.map(x=>[x.name,x]));
+   assert.deepEqual([by['سريع'].nearest_days,by['سريع'].days_left,by['بطيء'].nearest_days],[1,1,12],'the soonest of all its warehouses');
+   assert.deepEqual(names(r).slice(0,4),['نافد','سريع','صابون','بطيء']);
+   assert.deepEqual([by['معلّق'].state,by['معلّق'].out_in],['low',1],'one warehouse still has a piece to give');
+  });
+
   await t.test('the way back restores the three functions as they were',async()=>{
    await db.exec('reset role');
    await db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification/stock-low-rule-rollback.sql'),'utf8'));
