@@ -284,7 +284,8 @@
 | لوحة المالك | `owner.html` و`owner-*.js` | ويب |
 | دخول الموظفات | `staff-access.html` | ويب |
 | الكابتن (أصلي) | `apps/captain/` | `net.naturecare.delivery.captain`، [4.0.0](https://github.com/louay1992/NatureCare/releases/tag/captain-v4.0.0) (بناء 40000) |
-| الكابتن (ويب) | `captain.html` و`captain-app.js` | ويب على المسار `/captain` في أصل النشر فقط، بلا نطاق خاص. جسر التطبيق القديم (`native-push.js` و`app-updates.js`) باقٍ لتثبيتات 1.x إن وُجدت |
+| الكابتن (ويب التطبيق) | `apps/captain/` | [تطبيق الكابتن](https://naturecare-operations.netlify.app/captain-app/) من نسخة Expo في الإنتاج. تُقرأ نسخة المصدر في `/captain-app/build.json`. يبقى المسار نفسه على معاينات Netlify مخصّصاً لمحاكاة الدفع المعزولة. |
+| الكابتن (الويب القديم) | `captain.html` و`captain-app.js` | يبقى المسار `/captain` في أصل النشر، ومعه جسر التطبيق القديم (`native-push.js` و`app-updates.js`) لتثبيتات 1.x إن وُجدت. |
 | المسوّقة | `apps/marketer/` | `net.naturecare.marketer`، [الإصدار المنشور 1.8.1](https://github.com/louay1992/NatureCare/releases/tag/marketer-v1.8.1) (بناء 10801) |
 
 ## الخادم

@@ -54,7 +54,7 @@ export function WithdrawalsScreen({
 }) {
   const { colors, s } = useTheme();
   const motion = useMotion();
-  const [filter, setFilter] = useState<PickupState | "all">("all"),
+  const [filter, setFilter] = useState<PickupState>(()=>book?.open.find(w=>!w.stage)?"new":book?.open[0]?.stage||"new"),
     [page, setPage] = useState<PickupPage | null | undefined>(undefined),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
@@ -69,7 +69,7 @@ export function WithdrawalsScreen({
   const fly = useAnimatedValue(0);
   const read = useRef(0);
   // Every state in one screen (3.4): the server pages by state with counts; an older server falls back to the book.
-  const load = useCallback(async (state: PickupState | "all") => {
+  const load = useCallback(async (state: PickupState) => {
     const n = ++read.current;
     setLoading(true);
     setError("");
@@ -131,7 +131,7 @@ export function WithdrawalsScreen({
     const all = [...open, ...done] as PickupRow[];
     const counts: Partial<Record<PickupState, number>> = {};
     for (const r of all) counts[r.state] = (counts[r.state] || 0) + 1;
-    const rows = all.filter((r) => filter === "all" || r.state === filter);
+    const rows = all.filter((r) => r.state === filter);
     return { custody: book.custody, currency, counts, total: rows.length, rows };
   }, [book, filter, currency]);
   const view = page || fallback;
@@ -170,7 +170,7 @@ export function WithdrawalsScreen({
       </ScrollView></Pull>
     );
   const counts = view?.counts || {};
-  const all = Object.values(counts).reduce((n, c) => n + Number(c || 0), 0);
+  const anyVisible = Object.values(counts).some(c => Number(c)>0);
   return (
     <View style={{ flex: 1 }}>
     <Pull refresh={refresh ? { ...refresh, onRefresh: () => { refresh.onRefresh(); void load(filter); } } : undefined}>
@@ -181,12 +181,13 @@ export function WithdrawalsScreen({
       </View>
       {/* Every state in one place; the chosen one fills, each with its count. */}
       <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { paddingVertical: 3 }]}>
-        {pickupStates.filter(([k]) => k === "all" || k === filter || Number(counts[k as PickupState] || 0) > 0 || ["new", "in_progress", "no_answer", "delivered"].includes(k)).map(([k, label]) => {
-          const n = k === "all" ? all : Number(counts[k as PickupState] || 0), on = filter === k;
+        {pickupStates.filter((entry):entry is [PickupState,string] => entry[0]!=="all")
+          .filter(([k]) => k === filter || Number(counts[k] || 0) > 0 || ["new", "in_progress", "no_answer", "delivered"].includes(k)).map(([k, label]) => {
+          const n = Number(counts[k] || 0), on = filter === k;
           return (
             <Pressable key={k} testID={"pickup-filter-" + k} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${label} ${n}`}
-              onPress={() => setFilter(k)}
-              style={[s.chip, { backgroundColor: on ? colors.navy : colors.card, borderWidth: 1, borderColor: on ? colors.navy : colors.border }]}>
+              onPress={() => {if(on)return;read.current++;setPage(undefined);setError("");setLoading(!readonly);setFilter(k);}}
+              style={[s.chip, { minHeight:48,backgroundColor: on ? colors.action : colors.card, borderWidth: 1, borderColor: on ? colors.navy : colors.border }]}>
               <Text style={{ fontWeight: "700", fontSize: 14, color: on ? "#fff" : colors.text }}>{label}</Text>
               <Text style={{ backgroundColor: on ? "rgba(255,255,255,.25)" : colors.soft, color: on ? "#fff" : colors.text, borderRadius: 10, paddingHorizontal: 7, fontSize: 13 }}>{n}</Text>
             </Pressable>
@@ -203,7 +204,7 @@ export function WithdrawalsScreen({
       {!view || (loading && !view.rows.length && page === undefined) ? (
         <ListLoading label="جارٍ تحميل طلبات القبض" count={2} lines={3} />
       ) : !view.rows.length ? (
-        <Empty title={filter === "all" ? "لا طلبات قبض معك الآن" : "لا طلبات في هذه الحالة"} detail={filter === "all" ? "عندما تطلب مسوّقة من منطقتك مبلغًا يصلك هنا مع إشعار." : "اختر حالة أخرى أو «الكل»."} />
+        <Empty title={anyVisible?"لا طلبات في هذه الحالة":"لا طلبات قبض معك الآن"} detail={anyVisible?"اختر حالة أخرى من الشريط أعلاه.":"تظهر طلبات منطقتك هنا عند إسنادها إليك."} />
       ) : (
         view.rows.map((w) => ["delivered", "cancelled"].includes(w.state) ? (
           <Card key={w.id} style={{ gap: 4 }} testID={"pickup-done-" + w.request_no}>

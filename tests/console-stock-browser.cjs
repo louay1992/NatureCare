@@ -14,6 +14,7 @@ const fixture=`
  const warehouse={id:'w1',name:'مستودع المزة',province:'دمشق',captains:'كابتن المزة',main:false,products:521,low:2};
  const mainWarehouse={id:'main',name:'المستودع الرئيسي',is_main:true};
  const transfers=[];
+ const quick_count={enabled:true,revision:1};
  const invoices=[{id:'cap1',invoice_no:101,warehouse_id:'w1',warehouse_name:warehouse.name,reference:'CAP-101',source:'المورد',received_on:'2026-11-28',
    submitter_name:'كابتن المزة',submitted_by_admin:false,status:'pending',created_at:'2026-11-29T08:00:00Z',lines:1,items:[{product_id:'p521',name:'منتج 521',qty:5}]}];
  window.showCaptainInvoice=false;
@@ -33,6 +34,14 @@ const fixture=`
    if(name==='admin_pending_inventory_invoices'){
     const pending=window.showCaptainInvoice?invoices.filter(i=>i.status==='pending'&&!i.submitted_by_admin):[];
     return answer({total:pending.length,rows:pending.slice(args.p_offset,args.p_offset+3)});
+   }
+   if(name==='admin_stock_attention')return answer({quick_count:{...quick_count},settings:{},holds:[],requests:[],counts:{}});
+   if(name==='admin_set_captain_quick_count'){
+    if(args.p_revision!==quick_count.revision)return Promise.resolve({error:{message:'تغيّر الإعداد'}});
+    if(window.rejectCount){window.rejectCount=false;return Promise.resolve({error:{message:'لم يُحفظ التعديل'}});}
+    quick_count.enabled=args.p_enabled;
+    quick_count.revision++;
+    return answer({...quick_count});
    }
    if(name==='admin_inventory_warehouses')return answer([warehouse]);
    if(name==='admin_low_stock_draft')return answer({threshold:3,warehouse_id:'w1',warehouse:warehouse.name,source_id:'main',source:mainWarehouse.name,total:2,
@@ -137,6 +146,21 @@ const fixture=`
   const sheet=page.locator('#sheet'),main=page.locator('#main');
   const last=name=>page.evaluate(key=>window.calls.filter(c=>c[0]===key).at(-1)?.[1],name);
   await page.goto(origin+'/console#stock');
+  const count=main.getByRole('region',{name:'العدّ السريع'});
+  await count.getByText('متاح للكباتن').waitFor();
+  await count.getByText('إيقاف وإخفاء').click();
+  await count.getByText('تراجع').click();
+  assert.equal(await last('admin_set_captain_quick_count'),undefined);
+  await count.getByText('إيقاف وإخفاء').click();
+  await count.getByText('تأكيد الإيقاف').click();
+  await count.getByText('مخفي عن الكباتن').waitFor();
+  assert.deepEqual(await last('admin_set_captain_quick_count'),{p_enabled:false,p_revision:1});
+  await page.evaluate(()=>{window.rejectCount=true;});
+  await count.getByText('تفعيل وإظهار').click();
+  await count.getByText('لم يُحفظ التعديل').waitFor();
+  await count.getByText('تفعيل وإظهار').click();
+  await count.getByText('متاح للكباتن').waitFor();
+  assert.deepEqual(await last('admin_set_captain_quick_count'),{p_enabled:true,p_revision:2});
   await main.getByRole('button',{name:'عرض المخزون'}).click();
   await main.getByText('منتج 050',{exact:true}).waitFor();
   assert.equal(await main.locator('tbody tr').count(),50);
