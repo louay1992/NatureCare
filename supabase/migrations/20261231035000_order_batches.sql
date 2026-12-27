@@ -17,9 +17,9 @@
 --    does nothing. console_order_photos keeps each order as it was before, for «تراجع» (20261231035200): the way back is
 --    decided here, when it is known what the step did. Both are private and emptied after two days.
 -- 5. The administration's postponement is a line of the order's history with the status the order has, as its calls are
---    (20261231033000), and no step of the order: console_only_step knows these lines. The seller's own list of steps leaves
---    them out (she is told by a notice), and so does the clock of the captain's reward (incentive_classify): a line
---    «assigned» read as a new assignment, and a late order became one on time.
+--    (20261231033000), and no step of the order: console_only_step knows both, and takes the place of console_call_line
+--    wherever that one was asked: the seller's and the customer's steps (they are told by a notice), the captain's attempt sent
+--    twice, and the clock of his reward, where a line «assigned» read as a new assignment and a late order became one on time.
 -- 6. Three indexes by order, for what a step reads of each order. Without them a step reads the whole tables, once per order.
 --
 -- Locks: order_step_lock takes everything a step needs before its first change: the orders, their follow-ups, the captains
@@ -34,7 +34,7 @@
 -- 1. captain_postpone_order: run its definition of 20261201000000 (line 553) as «create or replace», then the block of
 --    20261223235500, which adds the check of a receipt that is asked for again. That block also wants captain_set_call_reminder
 --    as it was before it, so leave only the row of captain_postpone_order in its list.
--- 2. Run the last two blocks of this file with the values of «old» and «new» exchanged.
+-- 2. Run the last block of this file with the values of «old» and «new» exchanged.
 -- 3. Then
 --   delete from naturecare_private.console_rpc_access where rpc in ('admin_orders_assign', 'admin_orders_postpone');
 --   drop function public.admin_orders_assign(jsonb, uuid, text),
@@ -49,7 +49,8 @@
 --     naturecare_private.console_only_step(text);
 --   drop table naturecare_private.console_order_photos, naturecare_private.console_order_steps;
 --   drop index naturecare_private.marketer_followups_order, naturecare_private.order_handoffs_order, naturecare_private.order_edit_requests_order;
--- The orders keep what was done: it is what the single actions write.
+-- The orders keep what was done: it is what the single actions write. Their lines of 5 stay in the history and count again: a
+-- late order still «assigned» reads as one on time from its last line, and the seller and the customer see one more step.
 
 create table naturecare_private.console_order_steps (
   id uuid primary key default gen_random_uuid(),
@@ -441,30 +442,24 @@ insert into naturecare_private.console_rpc_access(rpc, section, write_required)
   values ('admin_orders_assign', 'orders', true), ('admin_orders_postpone', 'orders', true);
 
 -- The lines of an order's history that are the administration's own notes and no step of the order.
-create function naturecare_private.console_only_step(p_note text) returns boolean language sql immutable set search_path = '' as $$
-  select coalesce(p_note, '') like 'اتصال من الإدارة:%' or coalesce(p_note, '') like 'أجّلت الإدارة التوصيل%'
+create function naturecare_private.console_only_step(p_note text, p_by text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (coalesce(p_note, '') like 'اتصال من الإدارة:%' or coalesce(p_note, '') like 'أجّلت الإدارة التوصيل%')
+    and naturecare_private.console_wrote(p_by)
 $$;
-revoke all on function naturecare_private.console_only_step(text) from public, anon, authenticated;
+revoke all on function naturecare_private.console_only_step(text, text) from public, anon, authenticated;
 
 do $migration$
-declare src text := pg_get_functiondef('public.commerce_my_order_events(uuid)'::regprocedure);
-  old text := $q$where coalesce(e.note, '') not like 'اتصال من الإدارة:%'$q$;
-  new text := $q$where not naturecare_private.console_only_step(e.note)$q$;
+declare src text; place text;
+  old text := 'naturecare_private.console_call_line(';
+  new text := 'naturecare_private.console_only_step(';
 begin
-  if length(src) - length(replace(src, old, '')) <> length(old) then
-    raise exception 'unexpected definition of commerce_my_order_events'; end if;
-  execute replace(src, old, new);
-end $migration$;
-
-do $migration$
-declare src text := pg_get_functiondef('naturecare_private.incentive_classify(uuid,timestamptz)'::regprocedure);
-  old text := $q$where ev.order_id = x.id and ev.status = 'assigned' and ev.created_at < x.t)$q$;
-  new text := $q$where ev.order_id = x.id and ev.status = 'assigned' and ev.created_at < x.t
-        and not naturecare_private.console_only_step(ev.note))$q$;
-begin
-  if length(src) - length(replace(src, old, '')) <> length(old) then
-    raise exception 'unexpected definition of incentive_classify'; end if;
-  execute replace(src, old, new);
+  foreach place in array array['public.commerce_my_order_events(uuid)', 'public.customer_order_view(uuid)',
+      'public.captain_record_attempt(uuid,text,text,text)', 'naturecare_private.incentive_classify(uuid,timestamptz)'] loop
+    src := pg_get_functiondef(place::regprocedure);
+    if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of %', place; end if;
+    execute replace(src, old, new);
+  end loop;
 end $migration$;
 
 notify pgrst, 'reload schema';

@@ -36,7 +36,8 @@
 --   delete from naturecare_private.console_rpc_access where rpc in ('admin_orders_status', 'admin_orders_undo');
 --   drop function public.admin_orders_status(uuid[], text, uuid, text), public.admin_orders_undo(uuid),
 --     naturecare_private.order_step_restore(naturecare_private.console_order_steps, public.orders, jsonb);
--- What was taken back stays so: the rows are ordinary ones.
+-- What was taken back stays so: the rows are ordinary ones. Their two lines stay in the history and count again as steps with
+-- the status the order had: a late order still «assigned» reads as one on time from the moment it was taken back.
 
 create index leader_notices_order on naturecare_private.leader_notices (order_id) where order_id is not null;
 
@@ -257,9 +258,11 @@ revoke all on function public.admin_orders_status(uuid[], text, uuid, text), pub
 grant execute on function public.admin_orders_status(uuid[], text, uuid, text), public.admin_orders_undo(uuid) to authenticated;
 insert into naturecare_private.console_rpc_access(rpc, section, write_required) values ('admin_orders_status', 'orders', true), ('admin_orders_undo', 'orders', true);
 
-create or replace function naturecare_private.console_only_step(p_note text) returns boolean language sql immutable set search_path = '' as $$
-  select coalesce(p_note, '') like 'اتصال من الإدارة:%' or coalesce(p_note, '') like 'أجّلت الإدارة التوصيل%'
-    or coalesce(p_note, '') like 'خطوة تراجعت عنها الإدارة:%' or coalesce(p_note, '') like 'تراجعت الإدارة عن %'
+create or replace function naturecare_private.console_only_step(p_note text, p_by text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (coalesce(p_note, '') like 'اتصال من الإدارة:%' or coalesce(p_note, '') like 'أجّلت الإدارة التوصيل%'
+      or coalesce(p_note, '') like 'خطوة تراجعت عنها الإدارة:%' or coalesce(p_note, '') like 'تراجعت الإدارة عن %')
+    and naturecare_private.console_wrote(p_by)
 $$;
 
 do $migration$
