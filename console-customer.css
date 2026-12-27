@@ -1,5 +1,5 @@
 /* What the console tells a customer who calls: when her postponed order goes out (console-postponed.js), and the ways to reach
-   the people around it (console-contact.js). */
+   the people around it (console-contact.js), and the line of an order in the quick search (console-daily-search.js). */
 
 /* The appointment stands beside the status: quiet while it is ahead, in the warning colour with its own words once it passed. */
 .postponed .icon { flex: none; inline-size: 1.2em; block-size: 1.2em; color: var(--nc-accent); }
@@ -153,3 +153,39 @@ html[data-nc-style] .flag.postponed[data-missed] {
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) { .contact-menu, .contact-menu[open] { transition: none; } }
 :root[data-motion=reduced] :is(.contact-menu, .contact-way) { transition: none; }
 @media (prefers-reduced-motion: reduce) { .contact-way { transition: none; } }
+
+/* A result of the quick search and the call beside it are one line. */
+.search-row { display: flex; align-items: center; border-radius: 12px; }
+html[data-nc-style] #command .search-row .search-result { flex: 1; min-inline-size: 0; background: none; }
+html[data-nc-style] #command .search-row:is(:hover, :focus-within) { background: var(--nc-soft); }
+.search-row > .contact-way { flex: none; margin-inline-end: 6px; }
+/* An order: who and in what state, its appointment beside them where there is room, and the rest under them. The name gives
+   way, the state and the appointment are always whole. */
+.order-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.order-answer-who { display: flex; align-items: flex-start; gap: 8px; min-inline-size: 0; max-inline-size: 100%; }
+.order-answer-who b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#command .order-answer .status-pill { flex: none; padding: 2px 8px; }
+#command .order-answer .flag { margin: 0; }
+/* A dot between two facts; the one before the first of each row is cut off with the room it stands in. */
+#command .order-answer small { flex: none; inline-size: calc(100% + 16px); margin-inline-start: -16px; clip-path: inset(0 16px 0 0); }
+.order-answer small > span { display: inline-block; }
+.order-answer small > span::before { content: '·'; display: inline-block; inline-size: 16px; text-align: center; }
+.search-wait { margin: 0; padding: 12px; color: var(--nc-muted); }
+/* With something found already, only a slow answer is waited for in words. */
+.nc-result-group ~ .search-wait { animation: search-wait .6s step-end backwards; }
+@keyframes search-wait { from { visibility: hidden; } }
+@media (max-width: 760px) {
+  /* Its place is worth more than the box that every order shares, and there is no keyboard to explain. */
+  html[data-nc-style] #command .search-result:has(.order-answer) > .round-icon { display: none; }
+  /* The call stands beside the state, so that the row under them has the whole width. */
+  .search-row:has(.order-answer) { position: relative; }
+  .search-row:has(.order-answer) > .contact-way { position: absolute; inset-block-start: 3px; inset-inline-end: 4px; margin: 0; }
+  .order-answer-who { inline-size: 100%; justify-content: space-between; }
+  .search-row .order-answer-who { padding-inline-end: 42px; }
+  html[data-nc-style] #command { max-inline-size: calc(100vw - 16px); }
+}
+/* As many answers as the screen holds above its keyboard; on a very short one the whole window scrolls (console-records-polish.css). */
+@media (max-width: 760px) and (min-height: 531px) {
+  html[data-nc-style] #command #search-results { max-height: max(9rem, calc(min(84dvh, var(--vvh, 100dvh) - min(10dvh, 68px) - 16px) - 132px)); }
+}
+@media (hover: none) { #command > footer { display: none; } }

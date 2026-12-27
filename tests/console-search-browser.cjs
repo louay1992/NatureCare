@@ -1,0 +1,144 @@
+// The searches of the console: a result of the quick search answers «وين طلبي؟» in its own line:
+// node tests/console-search-browser.cjs
+const {describe,test}=require('node:test'),assert=require('node:assert/strict');
+const {open,weakText,DESK,PHONE,uuid}=require('./console-live-harness.cjs');
+const NOON={time:'2026-12-27T09:00:00Z'}; // a Sunday, noon in Damascus
+const postponed=(day,confirmed)=>({id:uuid(400),deliver_from:day+'T11:00:00Z',deliver_to:day+'T14:00:00Z',remind_at:day+'T10:00:00Z',confirmed,reason:'no_answer',outcome:null,postpone_count:1,version:1});
+const LONG='مؤسسة الياسمين الدمشقي للعناية الطبيعية ومستحضرات البشرة والشعر';
+/** The orders of one customer as admin_search answers them since 20261231032000_quick_search_answer.sql. */
+const ORDERS=[
+ {order_no:905,customer:'هبة قاسم',status:'in_delivery',captain:'سامي',total:1250000,created_at:'2026-12-26T09:00:00Z',postponed:postponed('2026-12-28',true)},
+ {order_no:904,customer:'هبة قاسم',status:'no_answer',captain:'عبد الرحمن الأحمد المصطفى',total:300,created_at:'2026-12-24T09:00:00Z',postponed:postponed('2026-12-26',false)},
+ {order_no:903,customer:LONG,status:'in_delivery',captain:'نور',total:105,created_at:'2026-12-20T09:00:00Z',postponed:null},
+ {order_no:902,customer:'هبة قاسم',status:'new',captain:null,total:200,created_at:'2026-12-19T09:00:00Z',postponed:null},
+ {order_no:901,customer:'هبة قاسم',status:'delivered',captain:'سامي',total:99,created_at:'2025-12-26T09:00:00Z',postponed:null},
+].map(o=>({id:uuid(o.order_no),phone:'0933000001',currency:'ل.س',...o}));
+/** A server that finds `orders` for whatever is asked. */
+const server=orders=>({setup:orders=>{window.replies={admin_search:()=>({orders,products:[],people:[],teams:[]})};},arg:orders,clock:NOON});
+const said=place=>place.evaluate(el=>el.innerText.replace(/\s+/g,' ').trim());
+const line=(page,n)=>page.locator(`#search-results [data-value="order:${uuid(n)}"]`);
+const orders=page=>page.locator('#search-results [data-value^="order:"]').evaluateAll(rows=>rows.map(r=>/#(\d+)/.exec(r.textContent)[1]));
+async function ask(page,typed){
+ const field=page.locator('#global-search');
+ if(!await field.isVisible()){await page.locator('.topbar [data-action="search"]').first().waitFor({state:'attached'});await page.keyboard.press('Control+k');}
+ await field.fill('');await field.fill(typed);
+}
+
+describe('what a search finds',{concurrency:2},()=>{
+test('the line of an order says where it is: its state and appointment, its captain, its amount and its day',async t=>{
+ for(const size of [DESK,PHONE,{width:320,height:640}]){
+  const page=await open(t,'home',{size,...server(ORDERS)});await ask(page,'هبه');await line(page,905).waitFor();
+  assert.deepEqual(await orders(page),['905','904','903','902','901'],'newest first');
+  const has=async(n,...parts)=>{const text=await said(line(page,n));for(const part of parts)assert.ok(text.includes(part),`#${n} at ${size.width}: «${part}» in «${text}»`);return text;};
+  await has(905,'#905 · هبة قاسم','قيد التوصيل','مؤجل إلى الغد، من 2 إلى 5','سامي','1,250,000 ل.س','26 كانون الأول','0933000001');
+  await has(904,'لم يرد','فات موعد التأجيل: أمس من 2 إلى 5','عبد الرحمن الأحمد المصطفى','300 ل.س');
+  assert.doesNotMatch(await has(903,'قيد التوصيل','نور'),/مؤجل|موعد/);
+  // Nobody carries it: said once, whether by its state or beside it.
+  assert.equal((await has(902)).match(/بلا كابتن/g).length,1);
+  // An order of last year does not look like yesterday's.
+  await has(901,'تم التسليم','26 كانون الأول 2025');
+  const cut=await page.evaluate(()=>[...document.querySelectorAll('#command .search-row :is(.status-pill,.flag,.nc-amount,time)')].filter(el=>{const b=el.getBoundingClientRect(),r=el.closest('button').getBoundingClientRect();return el.scrollWidth>el.clientWidth+1&&el.clientWidth||b.left<r.left-1||b.right>r.right+1;}).map(el=>el.textContent));
+  assert.deepEqual(cut,[],'nothing of the answer is cut at '+size.width);
+  assert.equal(await page.locator('#command').evaluate(d=>d.scrollWidth-d.clientWidth),0);
+  // Two rows on a phone: who and in what state, then the rest. An appointment has a row of its own.
+  if(size===PHONE){
+   await ask(page,'+963 933 000 001');await line(page,905).waitFor();
+   const heights=await page.evaluate(()=>[...document.querySelectorAll('.order-answer')].map(a=>[...new Set([a.querySelector('b'),a.querySelector('.flag'),...a.querySelectorAll('small>span')].filter(Boolean).map(el=>Math.round(el.getBoundingClientRect().top)))].length));
+   assert.deepEqual(heights,[3,3,2,2,2]);
+  }
+ }
+});
+
+test('an older server says less, and the line shows what there is',async t=>{
+ // The six fields before that migration, of an order this page holds as well and of one it does not.
+ const page=await open(t,'home',{setup:()=>{
+  window.replies={admin_search:()=>({orders:[
+   {id:'00000000-0000-4000-8000-000000000160',order_no:160,customer:'زبون 160',phone:'0933000160',status:'assigned',total:265},
+   {id:'00000000-0000-4000-8000-000000000007',order_no:7,customer:'زبون قديم',phone:'0933000007',status:'delivered',total:90}],products:[],people:[],teams:[]})};
+ },clock:NOON});
+ await ask(page,'زبون');await line(page,7).waitFor();
+ assert.equal(await said(line(page,7)),'#7 · زبون قديم تم التسليم 90 ل.س 0933000007');
+ const known=await said(line(page,160));for(const part of ['مسند','سامي','265 ل.س','29 تشرين الثاني'])assert.ok(known.includes(part),part+' in '+known);
+ assert.deepEqual(await orders(page),['160','7']);
+ assert.doesNotMatch(await page.locator('#search-results').innerText(),/undefined|null|NaN|بلا كابتن|Invalid/);
+});
+
+test('the number of the customer stands in the line unless it is the one that was asked for',async t=>{
+ const page=await open(t,'home',server(ORDERS)),number=line(page,905).locator('.contact-number');
+ for(const [typed,shown] of [['+963 933 000 001',0],['٠٩٣٣٠٠٠٠٠١',0],['0933-000-001',0],['\u202a+963933000001\u202c',0],['هبه',1],['#905',1],['0933',1]]){
+  await ask(page,typed);await line(page,905).waitFor();
+  assert.equal(await number.count(),shown,typed);assert.equal(await page.locator('#global-search').inputValue(),typed);
+ }
+ // The number that was asked for comes first whatever is newer.
+ await ask(page,'903');await line(page,903).waitFor();assert.deepEqual(await orders(page),['903','905','904','902','901']);
+});
+
+test('with the keyboard alone an order is found, called about and opened',async t=>{
+ const page=await open(t,'home',server(ORDERS)),at=()=>page.evaluate(()=>{const a=document.activeElement;return a.id||a.dataset.value||a.getAttribute('href');});
+ const row=n=>'order:'+uuid(n),press=async(key,where)=>{await page.keyboard.press(key);assert.equal(await at(),where,key);};
+ await ask(page,'هبه');await line(page,905).waitFor();
+ await press('ArrowDown',row(905));await press('ArrowDown',row(904));
+ // The call is beside the line: on the left, and with Tab.
+ await press('ArrowLeft','tel:+963933000001');await press('ArrowRight',row(904));
+ await press('Tab','tel:+963933000001');
+ assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'اتصال بالزبون هبة قاسم');
+ await press('ArrowDown',row(903));await press('ArrowUp',row(904));await press('Home',row(905));await press('End',row(901));await press('Home',row(905));
+ await press('ArrowUp','global-search');
+ await press('ArrowDown',row(905));await page.keyboard.press('Enter');await page.locator('#command').waitFor({state:'hidden'});
+ await page.waitForFunction(id=>calls.some(c=>c[0]==='admin_order_details'&&c[1].p_order===id),uuid(905));
+});
+
+test('until the server answers nothing is «not found», and when it cannot the search is asked again',async t=>{
+ const page=await open(t,'home',{setup:()=>{window.replies={admin_search:()=>new Promise((yes,no)=>{window.found=yes;window.failed=no;})};}});
+ const box=page.locator('#search-results'),none=box.getByText('لا نتائج مطابقة'),asked=n=>page.waitForFunction(n=>calls.filter(c=>c[0]==='admin_search').length===n,n);
+ await ask(page,'كلمة نادرة');await asked(1);
+ await box.getByText('جارٍ البحث…').waitFor();assert.equal(await none.count(),0);
+ await page.evaluate(()=>found({orders:[],products:[],people:[],teams:[]}));await none.waitFor();
+ assert.equal(await box.getByText('جارٍ البحث…').count(),0);
+ await ask(page,'كلمة أخرى');await asked(2);await page.evaluate(()=>failed(Error('x')));
+ await box.getByRole('alert').getByText('تعذّر إكمال البحث.').waitFor();assert.equal(await none.count(),0);
+ await box.getByRole('button',{name:'إعادة المحاولة'}).click();await asked(3);
+ assert.equal(await page.locator('#global-search').inputValue(),'كلمة أخرى');
+ await page.evaluate(order=>found({orders:[order],products:[],people:[],teams:[]}),ORDERS[0]);await line(page,905).waitFor();
+ // What this page found is there at once, and the answer does not take the focus from the line or from its call.
+ const at=()=>page.evaluate(()=>document.activeElement.closest('.search-row')?.querySelector('button').dataset.value+' '+document.activeElement.localName);
+ for(const [i,key] of ['ArrowRight','ArrowLeft'].entries()){
+  await ask(page,'زبون 15'+i);await asked(4+i);await line(page,150+i).waitFor();
+  await page.keyboard.press('ArrowDown');await page.keyboard.press(key);const held=await at();assert.match(held,i?/ a$/:/ button$/);
+  await page.evaluate(order=>found({orders:[order],products:[],people:[],teams:[]}),{...ORDERS[0],id:uuid(150+i),order_no:150+i});
+  await line(page,150+i).getByText('هبة قاسم').waitFor();assert.equal(await at(),held);
+ }
+ // With something found on this page already, a failure is said under it.
+ await ask(page,'زبون 160');await asked(6);await page.evaluate(()=>failed(Error('x')));
+ await box.getByText('بعض مصادر البحث غير متاحة حاليًا.').waitFor();assert.ok(await line(page,160).isVisible());
+});
+
+test('six orders are the most it shows, and the rest are one press away in the orders',async t=>{
+ const six=[...ORDERS,{...ORDERS[4],id:uuid(900),order_no:900}],page=await open(t,'home',server(six));
+ await ask(page,'هبه');const all=page.getByRole('button',{name:/كل الطلبات المطابقة/});await all.waitFor();
+ assert.equal(await said(page.locator('.nc-result-group').filter({has:all}).locator('h3')),'الطلبات 6');
+ await all.click();await page.locator('#command').waitFor({state:'hidden'});
+ assert.equal(await page.locator('[data-order-filter="search"]').inputValue(),'هبه');
+ await page.waitForFunction(()=>calls.some(c=>c[0]==='admin_order_directory'&&c[1].p_filters.search==='هبه'));
+ await page.evaluate(five=>{replies.admin_search=()=>({orders:five,products:[],people:[],teams:[]});},ORDERS);
+ await ask(page,'قاسم');await line(page,905).waitFor();assert.equal(await all.count(),0);
+});
+
+test('an account of some sections gets the same line from the orders it may read',async t=>{
+ const rows=ORDERS.map(({customer,phone,captain,...o})=>({...o,customer_name:customer,customer_phone:phone,captain,captain_id:captain&&uuid(1)}));
+ const page=await open(t,'orders',{setup:rows=>{
+  window.access={role:'staff',perms:['console:orders:read']};
+  window.replies={admin_order_directory:()=>({total:40,amount:0,offset:0,limit:8,rows,facets:{}})};
+ },arg:rows,clock:NOON});
+ await page.locator('#page [data-row-order]').first().waitFor();await ask(page,'هبه');await line(page,905).waitFor();
+ const text=await said(line(page,905));for(const part of ['قيد التوصيل','مؤجل إلى الغد، من 2 إلى 5','سامي','1,250,000 ل.س'])assert.ok(text.includes(part),part+' in '+text);
+ assert.ok(await page.getByRole('button',{name:/كل الطلبات المطابقة/}).isVisible());
+ assert.equal(await page.evaluate(()=>calls.filter(c=>c[0]==='admin_search').length),0,'only the full administration may ask that');
+});
+
+test('the words of a result are read in every style',async t=>{
+ const page=await open(t,'home',server(ORDERS));await ask(page,'هبه');await line(page,905).waitFor();
+ assert.equal(await page.locator('#command .search-row').count(),ORDERS.length);
+ assert.deepEqual(await weakText(page,'#command .search-row'),[]);
+});
+});

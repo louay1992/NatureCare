@@ -125,12 +125,15 @@ export function attention(d){
   if(!d.provinces.length)items.push({id:'coverage',icon:'map-pin',tone:'blue',title:'البداية من خريطة التوصيل',description:'يلزم إضافة المحافظات والمناطق وأجرة التوصيل والكابتن.',route:'coverage',label:'إعداد التغطية'});
   return items;
 }
+/** What this page knows of an order, in the fields that admin_search gives (20261231032000_quick_search_answer.sql). */
+const knownOrder=(o,captains)=>({id:o.id,order_no:o.order_no,customer:o.customer_name,phone:o.customer_phone,status:o.status,cancelled_by:o.cancelled_by,total:o.total,created_at:o.created_at,
+ captain:o.captain_id?captains?.find(c=>c.id===o.captain_id)?.name:null});
 export function searchResults(d,q){
   if(!q.trim())return ROUTES.map(([id,title,icon])=>({type:'route',id,title,subtitle:'الانتقال إلى القسم',icon}));
   return [
     ...ROUTES.filter(r=>matches(q,r[1])).map(([id,title,icon])=>({type:'route',id,title,subtitle:'قسم الإدارة',icon})),
     ...d.products.filter(p=>matches(q,p.name)).map(p=>({type:'product',id:p.id,title:p.name,subtitle:'منتج · '+money(p.price),icon:'leaf'})),
-    ...d.orders.filter(o=>matches(q,o.order_no,o.customer_name,o.customer_phone)).map(o=>({type:'order',id:o.id,title:'#'+o.order_no+' · '+o.customer_name,subtitle:orderState(o)[0],icon:'package'})),
+    ...d.orders.filter(o=>matches(q,o.order_no,o.customer_name,o.customer_phone)).map(o=>({type:'order',id:o.id,title:'#'+o.order_no+' · '+o.customer_name,subtitle:orderState(o)[0],icon:'package',order:knownOrder(o,d.captains)})),
     ...d.teams.filter(t=>matches(q,t.name,t.join_code)).map(t=>({type:'team',id:t.id,title:t.name,subtitle:'فريق · '+t.join_code,icon:'users-three'}))
   ].slice(0,30);
 }

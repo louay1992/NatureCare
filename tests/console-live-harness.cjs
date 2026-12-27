@@ -49,8 +49,9 @@ window.supabase={createClient:()=>({
  removeChannel:async room=>{window.rooms[room.topic]=(window.rooms[room.topic]||[]).filter(r=>r!==room);},removeAllChannels:async()=>{window.rooms={};},
  rpc:(name,args)=>{
   window.calls.push([name,args]);
-  // A test's own answer, set before the page starts: window.replies={admin_search:args=>({…})}.
-  if(window.replies?.[name])return answer(window.replies[name](args));
+  // A test's own answer, set before the page starts: window.replies={admin_search:args=>({…})}. A promise holds it back, and
+  // one that is rejected is a call that failed.
+  if(window.replies?.[name])return Promise.resolve(window.replies[name](args)).then(answer,error=>({data:null,error:{code:'P0001',message:error.message}}));
   if(name==='my_access')return answer(window.access||{role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:P,name:'دمشق',active:true}],areas:[{id:A,name:'المزة',province_id:P,captain_id:C1,delivery_fee:5,active:true}],audit:[],teams:[],memberships:[],media:[],settings:{}});
