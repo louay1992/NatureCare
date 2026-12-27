@@ -127,8 +127,11 @@ html[data-nc-style] #main .nc-pickbar-more .menu-item { min-block-size: 44px; fo
   .nc-picking .live-strip { margin-block-end: max(0px, calc(var(--pick-bar, 0px) + 8px - var(--live-shelf, 0px))); }
   html[data-nc-style].nc-picking #main :is(.order-card, .nc-tick-line, .pager) { scroll-margin-block-end: calc(var(--tabbar-h) + var(--safe-b, 0px) + var(--pick-bar, 0px) + 20px); }
 }
+@media (max-width: 440px) {
+  /* Three in a line on the follow-ups: the words of an action come before its picture. */
+  #main[data-route=followups] .nc-pickbar-actions > .button > .icon { display: none; }
+}
 @media (max-width: 379px) {
-  /* The words of an action come before its picture. */
   .nc-pickbar-actions > .button > .icon { display: none; }
   html[data-nc-style] #main .nc-pickbar-actions .button { padding-inline: 4px; font-size: 14px; }
 }

@@ -128,7 +128,7 @@ export function heads(s,list){
 export function sortField(s,list){
  const sorts=s?.sorts;if(!sorts||!Object.keys(SORTS[list].columns).some(key=>sorts.ready(list,key)))return '';
  const value=sorts.of(list);
- return `<label class="field compact nc-sort-field"><span>الترتيب</span><select data-sort-list="${E(list)}" aria-label="الترتيب">${sortOptions(list,value,{server:sorts.known!==false}).map(([v,label])=>`<option value="${E(v)}"${v===value?' selected':''}>${E(label)}</option>`).join('')}</select></label>`;
+ return `<label class="field compact nc-sort-field"><span>الترتيب</span><select data-sort-list="${E(list)}" aria-label="الترتيب">${sortOptions(list,value,{server:sorts.known!==false}).map(([v,label])=>`<option value="${E(v)}"${v===value?' selected':''}>${E(label)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
 }
 
 // ---- what is chosen ---------------------------------------------------------------------------------------------------

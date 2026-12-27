@@ -26,3 +26,10 @@ button.nc-sort:focus-visible::after { outline: 2px solid var(--nc-accent); outli
   th:has(> button.nc-sort) { block-size: 44px; }
   .nc-tick-cell > button.nc-sort::after { inset-inline-start: 46px; }
 }
+
+/* «الترتيب» in a phone's filters. Beside filters that draw their own arrow it has the same one, on a line of its own. */
+.nc-sort-field { position: relative; }
+.nc-sort-field > .icon { display: none; }
+.filter-control ~ .nc-sort-field { grid-column: 1 / -1; }
+.filter-control ~ .nc-sort-field > select { appearance: none; }
+.filter-control ~ .nc-sort-field > .icon { display: block; position: absolute; inset-block-end: 18px; inset-inline-end: 12px; inline-size: 12px; block-size: 12px; pointer-events: none; }
