@@ -4449,10 +4449,14 @@ window.addEventListener('popstate',async e=>{
   // On a no the record stays: navigate(), which the same step reached through its hash change, puts the address back.
   if(sheet.open&&sheetDepth>0){const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;return;}}
   if(route!==state.route)navigate(route,{},{fromHistory:true,motion:'fade'});if(!leaving)nav.stamp(state.route);return;}
- const way=nav.step(st),list=listOf(route,st),from=orderLists.get(state.orders.list||null)?.from;
- if(route===state.route&&list===(state.orders.list||null))return;
- const entered=await navigate(route,{},{fromHistory:true,restore:true,motion:way,list});
- if(entered&&from&&from.at===st.at)void reopenOrder(from);
+ // To or from the list of a number (openNumberList): back at the step it was opened from, its order opens again.
+ const list=listOf(route,st),on=state.orders.list||null;
+ if(list||on){
+  const {from}=orderLists.get(on)||{},motion=nav.step(st);if(route===state.route&&list===on)return;
+  if(await navigate(route,{},{fromHistory:true,restore:true,motion,list})&&from?.at===st.at)void reopenOrder(from);
+  return;
+ }
+ const way=nav.step(st);if(route!==state.route)navigate(route,{},{fromHistory:true,restore:true,motion:way});
 });
 
 window.addEventListener('beforeunload',e=>{if(leaveGuard.dirty()||busy||goalsAdmin?.dirty||downloadStudio?.dirty||club?.draft||investWork.draft()||custodyAudit.draft()||inquiriesWork.draft()){e.preventDefault();e.returnValue='';}});
