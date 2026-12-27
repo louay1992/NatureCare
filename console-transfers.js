@@ -5,6 +5,7 @@ import {badge, button, panelHead, noRows, clearButton} from './console-views.js'
 import {sheetHead} from './console-forms.js';
 import {stockPager,paged} from './console-stock.js';
 import {tellForm} from './console-feedback.js';
+import {onPhone,phoneTools,phoneFilters,phoneCard,phoneCards,listHead} from './console-phone-lists.js';
 
 export const blankTransfers = () => ({warehouse:'',status:'all',offset:0,page:null,loading:false,error:''});
 const states = {
@@ -33,10 +34,14 @@ const note = (label,required=false,value='') => `<label class="field wide"><span
 export function transferWorkspace(s,inside=false) {
   const t = s.transfers;
   const warehouse = inside ? s.stock.warehouse : t.warehouse;
+  const phone = onPhone();
   const body = t.error ? `<div class="inventory-status" role="alert"><p>${E(t.error)}</p>${button('إعادة المحاولة','transfer-retry')}</div>` :
     !t.page ? '<p class="padded" role="status">جارٍ تحميل المناقلات…</p>' : !t.page.rows.length ?
       noRows({filtered:!!(!inside&&t.warehouse||t.status&&t.status!=='all'),clear:clearButton('list-clear','transfers'),title:'لا مناقلات بعد',
-        text:'المناقلة تنقل كمية من مستودع إلى آخر، وتظهر هنا حتى استلامها.',icon:'truck'}) : `${paged(t,`<div class="table-scroll stock-data"><table>
+        text:'المناقلة تنقل كمية من مستودع إلى آخر، وتظهر هنا حتى استلامها.',icon:'truck'}) : phone ? `${paged(t,phoneCards(t.page.rows.map(r=>phoneCard({action:'transfer-view',value:r.id,attrs:`data-transfer-row="${E(r.id)}"`,title:`${r.source_name} ← ${r.destination_name}`,tag:status(r.status),
+          lines:[{html:`مناقلة ${N(r.transfer_no)}${r.shipping_reference?` · <bdi>${E(r.shipping_reference)}</bdi>`:''} · ${E(r.captain_name||'بلا كابتن')}`},
+            `في الطريق ${N(r.remaining)}${Number(r.differences)?' · فروقات مفتوحة '+N(r.differences):' · بلا فروقات'}`]})),'مناقلات المستودعات'))}
+        ${stockPager(t.page,'transfer-page',t,{noun:'مناقلة'})}` : `${paged(t,`<div class="table-scroll stock-data"><table>
         <thead><tr><th>المناقلة</th><th>المصدر والوجهة</th><th>الكابتن المسند</th><th>الحالة</th><th>في الطريق</th><th>الفروقات المفتوحة</th><th>أرسَل / استلم</th></tr></thead>
         <tbody>${t.page.rows.map(r=>`<tr data-transfer-row="${E(r.id)}"><td>${button('مناقلة '+N(r.transfer_no),'transfer-view',r.id,'text')}
           <small class="inventory-code"><bdi>${E(r.shipping_reference||'')}</bdi></small></td>
@@ -44,10 +49,15 @@ export function transferWorkspace(s,inside=false) {
           <td>${E(r.captain_name)}</td><td>${status(r.status)}</td><td>${N(r.remaining)}</td><td>${N(r.differences)}</td>
           <td>${E(r.dispatched_by||'—')}<small class="inventory-note">${E(r.last_received_by||'—')}</small></td></tr>`).join('')}</tbody></table></div>`)}
         ${stockPager(t.page,'transfer-page',t,{noun:'مناقلة'})}`;
-  return `<section class="panel">${panelHead('مناقلات المستودعات','',button('مناقلة جديدة','transfer-new',warehouse,'primary','plus'))}
-    <div class="inventory-toolbar">${inside?'':picker('المستودع','warehouse',option('','كل المستودعات',t.warehouse)+
+  const add = button('مناقلة جديدة','transfer-new',warehouse,phone?'primary icon-button':'primary','plus');
+  const choices = `${inside?'':picker('المستودع','warehouse',option('','كل المستودعات',t.warehouse)+
       s.data.warehouses.map(w=>option(w.id,w.name,t.warehouse)).join(''))}
-      ${picker('الحالة','status',option('all','كل الحالات',t.status)+Object.entries(states).map(([key,[label]])=>option(key,label,t.status)).join(''))}</div>
+      ${picker('الحالة','status',option('all','كل الحالات',t.status)+Object.entries(states).map(([key,[label]])=>option(key,label,t.status)).join(''))}`;
+  if (phone) return `<section class="panel">${listHead('مناقلات المستودعات')}${phoneTools(
+      phoneFilters('transfer-filters',choices,{active:[!inside&&t.warehouse,t.status&&t.status!=='all'].filter(Boolean).length,clear:clearButton('list-clear','transfers'),count:t.page?counted(t.page.total,'مناقلة'):''}),add)}
+    ${body}</section>`;
+  return `<section class="panel">${panelHead('مناقلات المستودعات','',add)}
+    <div class="inventory-toolbar">${choices}</div>
     ${body}</section>`;
 }
 

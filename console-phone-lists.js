@@ -27,15 +27,18 @@ export const phoneSearch=(attrs,value,label,hint='اسم أو رقم')=>`<label 
 // The row above a list: the search takes the width that the filters button and the section's own actions leave.
 export const phoneTools=(...parts)=>`<div class="pl-tools">${parts.join('')}</div>`;
 
-// One record. The whole card opens it (`action`), or unfolds the rest of it (`more`), or only says it. `title` and `lines`
-// are plain text; `tag`, `amount`, `side` and `flags` are HTML of the section.
+// One record. The whole card opens it (`action`), or unfolds the rest of it (`more`), or only says it; `foot` holds the
+// buttons it keeps beside that. `title` and `lines` are plain text, and a line may be {html} or {short}, which stays on
+// one line; `tag`, `amount`, `side` and `flags` are HTML of the section.
 export function phoneCard({action='',value='',attrs='',label='',title='',tag='',lines=[],amount='',side='',flags='',more='',foot=''}){
  const inside=`<span class="record-card-top"><span class="record-card-title">${E(title)}</span>${tag}</span>
-  ${lines.filter(Boolean).map(line=>`<span class="record-card-meta">${line.html??E(line)}</span>`).join('')}
+  ${lines.filter(Boolean).map(line=>`<span class="record-card-meta${line.short?' is-short':''}">${line.html??E(line.short??line)}</span>`).join('')}
   ${amount||side||flags||more?`<span class="record-card-foot">${amount?`<b class="amount">${amount}</b>`:''}${side?`<small>${side}</small>`:''}${flags}${more?`<span class="pl-card-more">التفاصيل${icon('caret-down')}</span>`:''}</span>`:''}`;
  if(more)return `<details class="record-card pl-card" ${attrs}><summary>${inside}</summary><div class="pl-card-body">${more}</div></details>`;
+ const actions=foot?`<span class="pl-card-actions">${foot}</span>`:'';
+ if(action&&foot)return `<article class="record-card pl-card pl-card-open" ${attrs}><button type="button" class="pl-card-hit" data-action="${E(action)}" data-value="${E(value)}" aria-label="${E(label||title)}"></button>${inside}${actions}</article>`;
  if(action)return `<button type="button" class="record-card pl-card" data-action="${E(action)}" data-value="${E(value)}"${label?` aria-label="${E(label)}"`:''} ${attrs}>${inside}</button>`;
- return `<article class="record-card pl-card" ${attrs}>${inside}${foot?`<span class="pl-card-actions">${foot}</span>`:''}</article>`;
+ return `<article class="record-card pl-card" ${attrs}>${inside}${actions}</article>`;
 }
 // The figures above a list, as one row that slides: [label, value, detail].
 export const phoneStrip=items=>`<section class="pl-strip">${items.map(([label,value,detail=''])=>`<article class="panel"><small>${E(label)}</small><strong>${E(value)}</strong>${detail?`<small>${E(detail)}</small>`:''}</article>`).join('')}</section>`;

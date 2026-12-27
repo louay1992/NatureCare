@@ -4,12 +4,12 @@
  /* The top bar already names the section. Without a bottom bar (a limited account) it does not, and the heading stays. */
  html[data-nc-style] .workspace:has(.tabbar) #main .page-heading.is-phone h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  html[data-nc-style] #main .page-heading.is-phone{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:8px}
- html[data-nc-style] #main .page-heading.is-phone>div:first-child{flex:1 1 9rem;min-width:0}
- html[data-nc-style] #main .page-heading.is-phone .heading-actions{flex:0 1 auto;width:auto;margin:0;display:flex;flex-wrap:wrap;gap:8px}
+ html[data-nc-style] #main .page-heading.is-phone>div:first-child{flex:1 1 5rem;min-width:0}
+ html[data-nc-style] #main .page-heading.is-phone .heading-actions{flex:none;max-width:100%;width:auto;margin:0;display:flex;flex-wrap:wrap;gap:8px}
  html[data-nc-style] #main .page-heading.is-phone .heading-actions:empty{display:none}
  html[data-nc-style] #main .page-heading.is-phone .heading-actions .button{width:auto;flex:none;min-height:44px}
  /* Saving a view is a tool of the list: its icon says it here, its name stays for a reader. */
- html[data-nc-style] #main .page-heading.is-phone .nc-save-view{width:44px;padding:0;justify-content:center}
+ html[data-nc-style] #main .page-heading.is-phone .nc-save-view{flex:none;width:44px;min-width:44px;padding:0;justify-content:center}
  html[data-nc-style] #main .page-heading.is-phone .nc-save-view span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  /* What the section is for: one line, and a press shows the rest. */
  .page-about>summary{list-style:none;display:flex;align-items:center;gap:6px;min-height:44px;color:var(--nc-muted);font-size:14px;line-height:1.7;cursor:pointer}
@@ -24,6 +24,7 @@
  html[data-nc-style] #main .pl-tools>:is(.page-search,.inventory-search,form:has(input[type=search])){flex:1 1 7.5rem;min-width:0;margin:0}
  .pl-tools>.button{min-height:44px;flex:none}
  .pl-tools>.icon-button{width:44px;margin-inline-start:auto}
+ html[data-nc-style] #main .pl-tools>.button.primary.icon-button{width:48px;height:46px;background:var(--nc-primary);color:white}
  html[data-nc-style] #main .pl-sheet{position:static;flex:none}
  html[data-nc-style] #main .pl-sheet>summary{min-height:44px;padding-inline:12px;font-weight:600;white-space:nowrap}
  html[data-nc-style] #main .pl-sheet>summary>span{white-space:nowrap}
@@ -55,6 +56,13 @@
  .pl-card[open] .pl-card-more .icon{transform:rotate(180deg)}
  .pl-card-body{margin-top:8px;padding-top:8px;border-top:1px solid var(--nc-border);font-size:14px}
  html[data-nc-style] #main .pl-card[open] :is(.record-card-title,.record-card-meta){-webkit-line-clamp:none}
+ html[data-nc-style] #main .pl-card .record-card-meta.is-short{-webkit-line-clamp:1}
+ /* A card with its own buttons opens from anywhere else on it. */
+ .pl-card-open{position:relative}
+ .pl-card-hit{position:absolute;inset:0;border:0;border-radius:inherit;background:none;cursor:pointer}
+ .pl-card-hit:focus-visible{outline:3px solid var(--nc-accent);outline-offset:-3px}
+ .pl-card-open :is(.pl-card-actions,.record-card-foot) .button{position:relative}
+ html[data-nc-style] #main .pl-card .record-card-foot .button{min-height:44px;margin-block:-9px;padding-inline:6px}
  .pl-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
  .pl-card-actions .button{min-height:44px;flex:1 1 auto}
 
@@ -100,6 +108,15 @@
 
  html[data-nc-style] #main#main .panel-head.pl-head{padding-block:10px 0}
  .pl-head>div{min-width:0;flex:1 1 auto}
+
+ /* A warehouse: its name and its two counts on one line, then its tabs. */
+ html[data-nc-style] #main .warehouse-profile{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 12px;margin-bottom:8px}
+ html[data-nc-style] #main .warehouse-profile>div:first-child{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}
+ html[data-nc-style] #main .warehouse-profile h2{font-size:16px;margin:0}
+ html[data-nc-style] #main .warehouse-profile p{margin:0;font-size:13px}
+ html[data-nc-style] #main .warehouse-counts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:13px}
+ html[data-nc-style] #main .warehouse-counts>span{display:inline-flex;align-items:baseline;gap:6px;padding:0;border:0;background:none}
+ html[data-nc-style] #main .inventory-tabs{margin-bottom:8px}
 
  /* A panel's head keeps its action beside the title. */
  html[data-nc-style] #main .panel-head:has(>.icon-button){flex-wrap:nowrap;align-items:center;padding-block:8px 2px}

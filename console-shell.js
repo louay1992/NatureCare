@@ -109,7 +109,7 @@ export function watchViewport(){
 }
 
 // Records in a list: the row or card that opens each one, in order.
-const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-transfer-row] [data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"],#page [data-creq-row] [data-action="creq-open"],#page .record-card[data-action="creq-open"],#page [data-inc-row] [data-action="inc-open"],#page .record-card[data-action="inc-open"],#page [data-wsup-row] [data-action="wsup-open"],#page .record-card[data-action="wsup-open"]';
+const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-transfer-row] [data-action="transfer-view"],#page .record-card[data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"],#page [data-creq-row] [data-action="creq-open"],#page .record-card[data-action="creq-open"],#page [data-inc-row] [data-action="inc-open"],#page .record-card[data-action="inc-open"],#page [data-wsup-row] [data-action="wsup-open"],#page .record-card[data-action="wsup-open"]';
 export function recordOpeners(){return [...document.querySelectorAll(RECORD_OPENERS)].filter(el=>el.getClientRects().length);}
 // Marks the open record in its list (aria-current for assistive technology, data-current for the style).
 export function markCurrent(record){
