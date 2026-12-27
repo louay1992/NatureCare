@@ -7,10 +7,12 @@ import { Button } from "../../design/kit";
 import { isTool, type PreviewProps } from "./customerPreview";
 
 const uri = "https://shop.nature-care.net/s/preview/draft";
-export function CustomerWindow({ build, edit, action }: PreviewProps) {
+export function CustomerWindow({ build, edit, action, request }: PreviewProps) {
   const web = useRef<WebView<object>>(null);
-  const [open, set] = useState(false);
-  const close = () => set(false);
+  const [manual, set] = useState(false);
+  const [closed, dismiss] = useState<number>();
+  const open=manual || (!edit && request!==undefined && request!==closed);
+  const close = () => { dismiss(request); set(false); };
   if (process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1" || process.env.EXPO_PUBLIC_MARKETER_PREVIEW === "1" ||
       process.env.EXPO_PUBLIC_SUPERVISOR_CHANNEL === "supervisor-preview") return null;
   return <>
