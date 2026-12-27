@@ -1,7 +1,7 @@
 // Every server call the club centre makes, in one place, so RPC names and parameters can be adjusted at integration
 // without touching the screens. Writes carry an operation id (crypto.randomUUID()) that the caller keeps across retries,
 // so a retried issue, adjustment or voucher action is applied once.
-import { rawText } from "./console-errors.js";
+import { arabicFailure, rawText } from "./console-errors.js";
 const list = (value) => (Array.isArray(value) ? value : []);
 const count = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 

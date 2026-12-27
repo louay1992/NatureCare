@@ -23,7 +23,7 @@ import {blankShipping,shippingController} from './console-shipping.js';
 import {coverageEditor, coverageMode, editCoverageBands, readCoverageEditor, updateCoverageEditor} from './console-coverage.js';
 import {blankInvest,investController} from './console-invest.js';
 import {practice,accountForm} from './console-practice.js';
-import {ROUTES,sectionOf,ORDER_STATES,blankData,narrowBoot,catchUpOnArrival,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision} from './console-model.js';
+import {ROUTES,sectionOf,ORDER_STATES,blankData,narrowBoot,catchUpOnArrival,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision,lookup} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
 import {thresholdForm,thresholdValues,thresholdProblem,showThresholdProblem,thresholdSync} from './console-customer-thresholds.js';
 import {manageMarketerHomeCards} from './console-home-cards.js';

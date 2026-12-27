@@ -162,6 +162,14 @@ window.supabase={createClient:()=>({
   await confirm.locator('[data-action="confirm-yes"]').click();
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_products_bulk').length===2);
   assert.deepEqual((await lastCall('admin_products_bulk')).p_value,'00000000-0000-4000-8000-000000000062');
+  // Moving to a category names the category in the question. The press used to do nothing at all.
+  await page.locator('[data-select-product="00000000-0000-4000-8000-000000000001"]').check();
+  const category=await page.locator('[data-cat-bulk="set_category"] option').nth(1).evaluate(o=>({name:o.textContent.trim(),id:o.value}));
+  await page.locator('[data-cat-bulk="set_category"]').selectOption(category.id);
+  await confirm.getByText('نقل إلى صنف 1 منتج · '+category.name).waitFor({timeout:5000});
+  await confirm.locator('[data-action="confirm-yes"]').click();
+  await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_products_bulk').length===3);
+  assert.deepEqual({action:(await lastCall('admin_products_bulk')).p_action,value:(await lastCall('admin_products_bulk')).p_value},{action:'set_category',value:category.id});
 
   // 3) Studio: readiness with fix links, live phone preview, content, media library, relations; one save.
   await rows.filter({hasText:'زيت'}).locator('td').nth(3).click();

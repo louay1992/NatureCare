@@ -8,6 +8,7 @@
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
+import {working} from './console-feedback.js';
 
 export const REQUESTS_ROUTE='captain-requests';
 export const REQUEST_PAGE=50;
@@ -117,8 +118,8 @@ export function requestSheet(r,st={}){
  const back=gate?button(st.gate.remaining?'رجوع إلى طلباته المعلقة':'متابعة استلام الدفعة',st.gate.remaining?'creq-gate':'edit',st.gate.remaining?r.captain_id:'payment:'+r.captain_id,st.gate.remaining||!decided?'secondary':'primary',st.gate.remaining?'arrow-right':'credit-card'):'';
  let foot;
  if(!can)foot=`${back}${decided&&st.next?button('الطلب التالي','creq-open',st.next,'primary','arrow-left'):''}${button(decided||!pending?'تم':'إغلاق','close','',gate||(decided&&st.next)?'secondary':'primary')}`;
- else if(rejecting)foot=`${button('تراجع','creq-cancel-step',r.id,'secondary')}<button type="submit" form="creq-reject-form" class="button danger">${icon('x')}<span>إرسال الرفض</span></button>`;
- else if(confirming)foot=`${button('تراجع','creq-cancel-step',r.id,'secondary')}<button type="button" class="button primary creq-confirm" data-action="creq-approve" data-value="${E(r.id)}">${icon('check')}<span>تأكيد خصم ${E(M(r.amount))}</span></button>`;
+ else if(rejecting)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="submit" form="creq-reject-form" class="button danger">${icon('x')}<span>إرسال الرفض</span></button>`;
+ else if(confirming)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="button" class="button primary creq-confirm" data-action="creq-approve" data-value="${E(r.id)}">${icon('check')}<span>تأكيد خصم ${E(M(r.amount))}</span></button>`;
  else foot=`${back}${button('رفض','creq-reject',r.id,'secondary','x')}${button('اعتماد','creq-confirm',r.id,'primary','check')}`;
  return head+body+`<footer class="sheet-footer creq-footer${confirming?' confirming':''}">${foot}</footer>`;
 }
@@ -135,7 +136,7 @@ export function gateSheet(name,rows,canDecide){
 // ---- Home: a row in «يحتاج تدخلك» ----
 export function requestsHomeItem(summary){
  if(!summary?.count)return null;
- return {tone:'amber',icon:'wallet',title:N(summary.count)+' دفعة أو مصروف من الكباتن بانتظار التأكيد',text:'بقيمة '+M(summary.total)+'. لا يُستلم من الكابتن دفعة جديدة قبل البت فيها.',meta:'المسؤول: التحصيل',label:'تأكيد الدفعات',action:'route',value:REQUESTS_ROUTE};
+ return {tone:'amber',icon:'wallet',title:N(summary.count)+' دفعة أو مصروف من الكباتن بانتظار التأكيد',text:'بقيمة '+M(summary.total)+'. لا يُستلم من الكابتن دفعة جديدة قبل البت فيها.',meta:'المسؤول: التحصيل',label:'تأكيد الدفعات',action:'creq-home',value:''};
 }
 
 export function requestsHomePanel(summary){const item=requestsHomeItem(summary);return item?attentionRow(item):'';}
@@ -225,9 +226,10 @@ export function captainRequestsController(ctx){
    show(r);
   }catch(e){if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el)el.textContent=arabicError(e,'تعذر قراءة الطلب.');else ctx.notify(arabicError(e,'تعذّرت قراءة الطلب. أعد المحاولة.'),{kind:'error'});}}
  }
- async function decide(id,approve,reason){
+ async function decide(id,approve,reason,control){
   if(ctx.isBusy())return;
   const session=ctx.session(),s=st(),error=document.querySelector('#creq-error'),buttons=[...document.querySelectorAll('#sheet .sheet-footer button')];
+  const free=working(control,approve?'جارٍ الاعتماد…':'جارٍ الرفض…');
   ctx.setBusy(true);buttons.forEach(b=>b.disabled=true);document.querySelector('#sheet .sheet-footer')?.setAttribute('aria-busy','true');if(error)error.textContent='';
   try{
    if(!await ctx.verifyAccess()||session!==ctx.session())return;
@@ -241,7 +243,7 @@ export function captainRequestsController(ctx){
    void load();void ctx.afterDecision?.();
   }catch(e){
    if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=arabicError(e,'تعذر الحفظ. أعد المحاولة.');el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');}
-  }finally{ctx.setBusy(false);}
+  }finally{ctx.setBusy(false);free();}
  }
  const repaint=()=>{if(current&&document.querySelector('#sheet .creq-sheet')){show(current);}};
  // Receiving a payment: returns true when the captain still has pending requests (the gate sheet is then open).
@@ -253,7 +255,7 @@ export function captainRequestsController(ctx){
    st().gate={captain:captainId,name,remaining:rows.length};current=null;
    ctx.openSheet(gateSheet(name,rows,!!r.can_decide));
    return true;
-  }catch(e){if(missing(e))return false;throw e;}
+  }catch(e){if(missingFunction(e))return false;throw e;}
  }
  async function click(a,v){
   const s=st();
@@ -265,7 +267,7 @@ export function captainRequestsController(ctx){
   if(a==='creq-confirm'){s.confirming=v;s.rejecting=null;repaint();document.querySelector('#sheet .creq-confirm')?.focus();return;}
   if(a==='creq-reject'){s.rejecting=v;s.confirming=null;repaint();document.querySelector('#creq-reject-form textarea')?.focus();return;}
   if(a==='creq-cancel-step'){s.confirming=null;s.rejecting=null;ctx.setDirty(false);repaint();return;}
-  if(a==='creq-approve'){void decide(v,true,null);return;}
+  if(a==='creq-approve'){void decide(v,true,null,document.querySelector('#sheet [data-action="creq-approve"]'));return;}
   if(a==='creq-reason'){const t=document.querySelector('#creq-reject-form textarea');if(t){t.value=v;t.focus();ctx.setDirty(true);}return;}
   if(a==='creq-gate'){const g=s.gate;if(g&&!await gate(g.captain,g.name))ctx.edit?.('payment:'+g.captain);}
  }
@@ -273,7 +275,7 @@ export function captainRequestsController(ctx){
   if(form.id!=='creq-reject-form')return false;
   const reason=form.elements.reason.value.trim();
   if(reason.length<3){const el=document.querySelector('#creq-error');if(el)el.textContent='اكتب سبب الرفض ليصل للكابتن.';form.elements.reason.focus();return true;}
-  await decide(form.dataset.id,false,reason);return true;
+  await decide(form.dataset.id,false,reason,document.querySelector('#sheet [form="creq-reject-form"]'));return true;
  }
  document.addEventListener('change',e=>{const f=e.target.closest?.('[data-creq-field]');if(!f||state.route!==REQUESTS_ROUTE)return;const s=st();s[f.dataset.creqField]=f.value;s.offset=0;void load();});
  document.addEventListener('input',e=>{

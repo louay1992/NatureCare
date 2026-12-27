@@ -33,6 +33,8 @@ const fixture=`
     return answer({...r,captain_balance:r.captain_id==='c1'?100000:20000,captain_delivery:0,captain_shipping:0,can_decide:true,others:[],recent:[]});}
    if(name==='admin_decide_captain_payment_request'){const r=requests.find(x=>x.id===args.p_id);
     Object.assign(r,{status:args.p_approve?'approved':'rejected',reason:args.p_reason,decided_at:new Date().toISOString()});return answer(r);}
+   if(name==='admin_captain_payment_requests'&&window.withoutRequests)
+    return Promise.resolve({data:null,error:{code:'PGRST202',message:'Could not find the function public.admin_captain_payment_requests in the schema cache'}});
    if(name==='admin_captain_payment_requests'){
     const f=args.p_filter||{},rows=requests.filter(r=>(!f.captain||r.captain_id===f.captain)&&(!f.kind||r.kind===f.kind)&&(f.status==='all'||r.status===(f.status||'pending')));
     const pending=requests.filter(r=>r.status==='pending'),by={};
@@ -109,6 +111,11 @@ const fixture=`
   await sheet.getByRole('button',{name:'تأكيد خصم 15,000 ل.س'}).click();
   await sheet.getByRole('button',{name:'متابعة استلام الدفعة'}).click();
   await sheet.getByRole('heading',{name:/استلام دفعة من سامي الخطيب/}).waitFor();
+  // A server without the requests yet has none to decide first: the payment opens as before.
+  await sheet.getByRole('button',{name:'إغلاق'}).first().click();await sheet.waitFor({state:'hidden'});
+  await page.evaluate(()=>{window.withoutRequests=true;});
+  await row.getByRole('button',{name:'استلام دفعة'}).click();
+  await sheet.getByRole('heading',{name:/استلام دفعة من سامي الخطيب/}).waitFor({timeout:5000});
   await context.close();
 
   // Phone: cards, and every state under «الكل».
