@@ -111,6 +111,17 @@ const fs = require("node:fs/promises");
           .click();
       const input = (key, val) => page.locator('[data-f="' + key + '"]').fill(val);
       await page.locator("[data-draw-op=new]").first().waitFor();
+      // The bar is drawn again after each press, and the keyboard keeps its place on it.
+      for (const act of ["monitor", "new", "home", "refresh"]) {
+        await page.locator('nav [data-draw-op="' + act + '"]').focus();
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(200);
+        assert.equal(
+          await page.evaluate(() => document.querySelector("[data-draw-host] section").shadowRoot.activeElement?.dataset.drawOp),
+          act,
+          "the keyboard keeps its place after " + act,
+        );
+      }
       const confirm = () => page.locator("[data-answer=yes]").last().click();
       await button("toggle-wheel");
       await confirm();

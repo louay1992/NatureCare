@@ -243,7 +243,13 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
   function change() {
     request = crypto.randomUUID();
   }
+  // What was pressed is drawn again with the rest: the keyboard goes back to it.
   function paint() {
+    const held = shadow.activeElement?.dataset.drawOp;
+    redraw();
+    if (held && !shadow.activeElement) shadow.querySelector('[data-draw-op="' + held + '"]')?.focus({ preventScroll: true });
+  }
+  function redraw() {
     if (!canManage()) {
       main.innerHTML = '<p role="alert">تحتاج إدارة أنشطة Plus إلى حساب المالك.</p>';
       nav.innerHTML = "";
