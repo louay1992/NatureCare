@@ -50,9 +50,10 @@ export function watchPickers(root,kinds){
   mark(p,typed?(was&&p.list.querySelector(`[data-id="${CSS.escape(was)}"]`))||p.list.firstElementChild:null);
  }
  function show(p){
-  draw(p);p.pop.hidden=false;p.input.setAttribute('aria-expanded','true');
+  draw(p);p.pop.hidden=false;
   // The whole list, then at least its field: a phone's keyboard may have come up since the last letter.
   for(const el of [p.pop,p.input])el.scrollIntoView({block:'nearest',behavior:'instant'});
+  p.input.setAttribute('aria-expanded','true');
  }
  function hide(p){if(p.pop.hidden)return;p.pop.hidden=true;p.input.setAttribute('aria-expanded','false');mark(p,null);}
  function take(p,row){

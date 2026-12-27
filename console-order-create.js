@@ -172,7 +172,9 @@ export function knownView(draft){
   const her=k.answer,names=Object.keys(FILLED).filter(f=>draft.filled?.[f]!==undefined&&draft[f]===draft.filled[f]).map(f=>FILLED[f]);
   const running=(her.orders||[]).filter(o=>!CLOSED.has(o.status)),n=Number(her.open)||0;
   return {line:knownLine(her),more:(names.length?`<small>من آخر طلب لها: ${listed(names)}.</small>`:'')
-    +(n?`<div class="order-running"><b>${icon('truck')}<span>لها ${counted(n,'طلب','جارٍ')}</span></b>${running.map(o=>`<button type="button" class="order-running-row" data-action="order-known-open" data-value="${E(o.id)}" aria-label="فتح الطلب #${N(o.order_no)}"><span><b><bdi>#${E(o.order_no)}</bdi> · ${E(STATUS_META[o.status]?.[0]||'قيد المتابعة')} · ${dayWord(o.created_at)}</b><small>${goods(o)}${o.total==null?'':' · '+M(o.total)}</small></span>${icon('caret-left')}</button>`).join('')}</div>`:'')};
+    +(n?`<div class="order-running"><b>${icon('truck')}<span>لها ${counted(n,'طلب','جارٍ')}</span></b>${running.map(o=>`<button type="button" class="order-running-row" data-action="order-known-open" data-value="${E(o.id)}" aria-label="فتح الطلب #${N(o.order_no)}"><span><b><bdi>#${E(o.order_no)}</bdi> · ${E(STATUS_META[o.status]?.[0]||'قيد المتابعة')} · ${dayWord(o.created_at)}</b><small>${[goods(o),o.total==null?'':`<span>${M(o.total)}</span>`].filter(Boolean).join(' · ')}</small></span>${icon('caret-left')}</button>`).join('')}${
+      // Only her last five orders come with the answer.
+      n>running.length?`<small>${running.length?'تُعرض بقيتها':'تُعرض'} في قائمة الطلبات عند البحث برقمها.</small>`:''}</div>`:'')};
 }
 /** Her note on the last order: offered, never filled in, because it may have been about that order alone. */
 export function oldNoteView(draft){
@@ -295,8 +297,8 @@ const keptNote=draft=>!draft.kept?'':`<div class="info-note order-kept" role="st
 /** The summary, which computes itself: it stays dimmed while the order changes, and says what it waits for or why it failed. */
 export function summaryView(draft,d){
   const state=summaryState(draft,d);
-  if(state==='failed')return readError(draft.failed.message,'order-quote');
-  return draft.quote?quoteView(draft.quote,d,draft.area):`<p class="order-summary-hint">${state==='wait'?'جارٍ احتساب الملخص…':'يظهر الملخص هنا بعد اختيار المنطقة والمنتجات.'}</p>`;
+  if(state==='failed')return '<h3>ملخص الطلب</h3>'+readError(draft.failed.message,'order-quote');
+  return draft.quote?quoteView(draft.quote,d,draft.area):`<h3>ملخص الطلب</h3><p class="order-summary-hint">${state==='wait'?'جارٍ احتساب الملخص…':'يظهر الملخص هنا بعد اختيار المنطقة والمنتجات.'}</p>`;
 }
 /** The total beside the button that creates the order; '' before the first one. */
 export const totalView=draft=>draft.quote?`<span>المبلغ الإجمالي</span><strong>${M(draft.quote.total)}</strong>`:'';

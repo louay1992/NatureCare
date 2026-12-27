@@ -4416,7 +4416,7 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .order-running>b{display:flex;align-items:center;gap:8px;font-size:.875rem}.order-running>b .icon{width:18px;height:18px;flex:none}
 .order-running-row,.order-old-note{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;text-align:start;cursor:pointer;transition:background-color .15s,transform .12s var(--ease-out)}
 .order-running-row>span,.order-old-note>span{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
-.order-running-row b,.order-old-note b{font-size:.8125rem;font-weight:600;line-height:1.6}
+.order-running-row b,.order-old-note b{font-size:.8125rem;font-weight:600;line-height:1.6}.order-running-row small span{white-space:nowrap}
 .order-running-row>.icon,.order-old-note>.icon{width:16px;height:16px;flex:none;color:var(--brand)}
 .order-old-note{border-style:dashed}.order-old-note small{font-size:.8125rem;line-height:1.6;color:var(--muted);white-space:pre-line}
 .order-note{display:grid;gap:8px;min-width:0}#order-old-note:empty,#order-area-hint:empty{display:none}
@@ -4427,7 +4427,10 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .pick{min-width:0}
 .pick-box{position:relative;display:block}.pick-box>.icon{position:absolute;inset-inline-start:12px;inset-block-start:50%;width:18px;height:18px;margin-block-start:-9px;color:var(--muted);pointer-events:none}
 .field .pick-box input{padding-inline-start:40px;text-overflow:ellipsis}
-.pick-pop{display:flex;flex-direction:column;margin-block-start:6px;max-height:clamp(170px,calc(var(--vvh,100dvh) - 360px),380px);border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.pick{--pick-h:clamp(170px,calc(var(--vvh,100dvh) - 360px),380px)}
+/* What brings the field into view (watchViewport) brings its open list with it. */
+#sheet .pick .pick-box input[aria-expanded=true]{scroll-margin-block-end:calc(var(--pick-h) + 6px)}
+.pick-pop{display:flex;flex-direction:column;margin-block-start:6px;max-height:var(--pick-h);border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
 .pick-pop[hidden]{display:none}
 .pick-list{flex:1;min-height:0;padding:6px;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:6px}.pick-list:empty{display:none}
 .pick-note{flex:none;margin:0;padding:8px 14px;border-block-start:1px solid var(--line);font-size:.8125rem;line-height:1.6;color:var(--muted)}.pick-list:empty+.pick-note{border:0;padding-block:16px}
