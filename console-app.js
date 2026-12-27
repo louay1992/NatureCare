@@ -376,7 +376,7 @@ const incentiveSettingsWork=incentiveSettingsController({state,backend,render:()
 // «حوافز التوصيل» (console-incentives.js): the cycles board, review, approval and payouts.
 const incentivesWork=incentivesController({state,backend,sheet,render:()=>render(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
-const peerWork=peerTransfersController({state,backend,sheet,routesChanged:()=>paintSections(openRoutes(),state.route),render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
+const peerWork=peerTransfersController({state,backend,sheet,routesChanged:()=>paintSections(openRoutes(),state.route),render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:(r,ready)=>navigate(r,{},{ready}),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
 const shippingWork=shippingController({state,backend,sheet,render:()=>render(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
