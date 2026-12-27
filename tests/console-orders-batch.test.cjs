@@ -161,6 +161,41 @@ test('several orders are postponed in one step',async t=>{
    assert.equal((await raw("select count(*)::int n from notifications where kind='followup_escalated' and order_id=$1",[o]))[0].n,1,'the third postponement alerts the administration once');
   });
 
+  await t.test('the same appointment, agreed on with the customer now, is confirmed and is no second postponement',async()=>{
+   const o=await fresh({status:'assigned',captain_id:id(21)}),f=await postpone(o,24,{p_deliver_to:at(30),p_reason:'no_answer',p_note:'خلف الصيدلية'});
+   const said=await later([o],{p_note:'اتصل قبلها'});
+   assert.deepEqual([said.results[0].state,said.results[0].reason],['already','الطلب مؤجل إلى الموعد نفسه؛ لم تُسجَّل الملاحظة أو موعد التذكير'],'what was not written is said');
+   assert.deepEqual(states(await later([o],{p_confirmed:true,p_note:'اتصل قبلها'})),['done']);
+   const [now]=await open(o);
+   assert.deepEqual([now.id,now.confirmed,now.outcome,now.postpone_count,now.reason,now.note],[f.id,true,'agreed',1,'no_answer','خلف الصيدلية']);assert.ok(same(now.due_at,f.due_at),'the captain’s own reminder');
+   assert.match((await history(o)).at(-1).note,/^اتصال من الإدارة: تأكد الموعد .+ · اتصل قبلها$/);assert.match((await told(o)).at(-1).title,/^تأكد موعد الطلب #\d+$/);
+   const again=await later([o],{p_confirmed:true});assert.deepEqual([again.results[0].state,again.results[0].reason],['already',null]);
+   assert.deepEqual(states(await later([o])),['already']);assert.equal((await open(o))[0].confirmed,true,'what was agreed is not taken away by the same appointment');
+  });
+
+  await t.test('an appointment the administration set is not moved by what the captain had sent before it',async()=>{
+   const his=(p_order,p_request,values={})=>call('captain','captain_postpone_order',{p_order,p_reason:'no_answer',p_note:null,p_shared_note:null,p_deliver_from:at(5),p_deliver_to:at(8),p_remind_at:at(4),p_confirmed:false,p_request,...values});
+   const window=async o=>{const [f]=await open(o);return [f.deliver_from,f.version].map(String);};
+   // His answer was lost and he sends the same request again; or presses again: his application makes a new request and knows of no postponement.
+   const o=await fresh({status:'no_answer',captain_id:id(21)}),request=randomUUID();await his(o,request);await later([o]);const ours=await window(o);
+   assert.ok(same((await his(o,request)).deliver_from,at(24)));assert.deepEqual(await window(o),ours);
+   await assert.rejects(his(o,randomUUID()),/تغيّر التأجيل على جهاز آخر؛ حدّث الطلب/);assert.deepEqual(await window(o),ours);
+   // Once he has read it, he may move it as before, and then again as his own.
+   assert.equal((await his(o,randomUUID(),{p_expected_version:(await open(o))[0].version})).postpone_count,3);
+   assert.equal((await his(o,randomUUID(),{p_deliver_from:at(6)})).postpone_count,4);
+  });
+
+  await t.test('an order the administration postponed is not one its captain saved, until he follows it up himself',async()=>{
+   const saved=async o=>(await raw('select naturecare_private.incentive_saved_reason($1,$2,now()) r',[o,id(21)]))[0].r;
+   const missed=async()=>{const o=await fresh({status:'no_answer',captain_id:id(21)});await raw("insert into order_events(order_id,status) values($1,'no_answer')",[o]);return o;};
+   const [agreed,resumed,reminded,his]=[await missed(),await missed(),await missed(),await missed()];
+   await later([agreed],{p_confirmed:true});
+   await later([resumed]);await call('captain','captain_resume_order',{p_order:resumed});
+   await call('captain','captain_set_call_reminder',{p_order:reminded,p_due:at(1),p_request:randomUUID()});await later([reminded]); // closes his reminder
+   for(const o of [agreed,resumed,reminded])assert.equal(await saved(o),null);
+   await later([his]);await call('captain','captain_followup_outcome',{p_id:(await open(his))[0].id,p_outcome:'agreed'});assert.equal(await saved(his),'no_answer');
+  });
+
   await t.test('what cannot be postponed is refused alone',async()=>{
    const [good,nobody,done]=[await fresh({status:'assigned',captain_id:id(21)}),await fresh(),await fresh({status:'delivered',captain_id:id(21)})];
    const answer=await later([nobody,done,id(999),good]);

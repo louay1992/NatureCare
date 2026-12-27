@@ -66,7 +66,7 @@ test('the result of a call on a follow-up',async t=>{
    const {o,no,f}=await postponed(20,{p_reason:'no_answer',p_note:'خلف الصيدلية',p_shared_note:'مسافر اليوم'});
    const from=at(44),to=at(47),row=await result(f,'rescheduled',{p_deliver_from:from,p_deliver_to:to});
    assert.deepEqual([row.id,row.status,row.confirmed,row.outcome,row.reason,row.postpone_count,row.version,row.note,row.shared_note],[f.id,'open',true,'agreed','no_answer',2,2,'خلف الصيدلية',null]);
-   assert.equal((await raw('select naturecare_private.incentive_saved_reason($1,$2,now()) r',[o,id(21)]))[0].r,'postponed_no_answer','the captain’s reason stays, and with it his recognition for saving the order');
+   assert.equal((await raw('select naturecare_private.incentive_saved_reason($1,$2,now()) r',[o,id(21)]))[0].r,null,'what the administration agreed is not an order he saved');
    assert.ok(same(row.deliver_from,from)&&same(row.deliver_to,to)&&same(row.due_at,at(43)),'the captain is reminded an hour before');
    assert.ok(same(row.first_due_at,f.first_due_at));
    const last=(await events(f)).at(-1);
@@ -172,6 +172,36 @@ test('the result of a call on a follow-up',async t=>{
    const grants=await raw("select p.proname,has_function_privilege('anon',p.oid,'execute') anon,has_function_privilege('authenticated',p.oid,'execute') signed from pg_proc p where p.proname in ('admin_followup_result','followup_admin_row','followup_window_text') order by 1");
    assert.deepEqual(grants,[{proname:'admin_followup_result',anon:false,signed:true},{proname:'followup_admin_row',anon:false,signed:false},{proname:'followup_window_text',anon:false,signed:false}]);
   });
+
+  await t.test('a late order stays late in the captain’s reward whatever the call says',async()=>{
+   const [cycle]=await raw(`insert into naturecare_private.captain_incentive_cycles(captain_id,starts_at,ends_at,tiers,plan_source,sla_hours,currency) values($1,now()-interval '10 days',now()+interval '20 days',
+    naturecare_private.incentive_cap_plan(2500),'captain',48,naturecare_private.currency_label()) returning id`,[id(21)]);
+   const reads=async o=>(await raw('select class from naturecare_private.incentive_classify($1,now()) where order_id=$2',[cycle.id,o]))[0].class;
+   const ago=days=>new Date(Date.now()-days*864e5).toISOString();
+   for(const [kind,args] of [['no_answer'],['confirmed'],['rescheduled',{p_deliver_from:at(44),p_deliver_to:at(47)}]]){
+    const o=await order(++next,{status:'assigned',created_at:ago(5),fulfillment_type:'delivery'});
+    await raw("insert into order_events(order_id,status,created_at) values($1,'assigned',$2)",[o,ago(4)]);
+    assert.equal(await reads(o),'late');
+    await result(await postpone(o,20),kind,args);
+    await call('captain','captain_resume_order',{p_order:o}); // what was agreed no longer speaks for it
+    assert.equal(await reads(o),'late',kind);
+   }
+  });
+
+  await t.test('«طلب أنقذته» counts what the captain did on a follow-up, and nothing the administration did on it',async()=>{
+   const saved=async o=>(await raw('select naturecare_private.incentive_saved_reason($1,$2,now()) r',[o,id(21)]))[0].r;
+   const proposal=()=>postponed(20,{p_reason:'no_answer'}),mine=(f,outcome,due=null)=>call('captain','captain_followup_outcome',{p_id:f.id,p_outcome:outcome,p_next_due:due});
+   const reminder=async()=>{const o=await order(++next,{status:'no_answer'});await raw("insert into order_events(order_id,status) values($1,'no_answer')",[o]);
+    return {o,f:await call('captain','captain_set_call_reminder',{p_order:o,p_due:at(1),p_request:randomUUID()})};};
+   for(const kind of ['no_answer','confirmed']){const {o,f}=await proposal();await result(f,kind);assert.equal(await saved(o),null,kind);}
+   for(const [kind,args] of [['confirmed'],['rescheduled',{p_deliver_from:at(20),p_deliver_to:at(22)}]]){const {o,f}=await reminder();await result(f,kind,args);assert.equal(await saved(o),null,'a call reminder: '+kind);}
+   // His own call, before or after hers, his own appointment, and the postponement he opened and ended.
+   const before=await proposal();await result(await mine(before.f,'no_answer',at(2)),'confirmed');assert.equal(await saved(before.o),'postponed_no_answer');
+   const after=await proposal();await result(after.f,'no_answer');await mine(after.f,'agreed');assert.equal(await saved(after.o),'postponed_no_answer');
+   const agreed=await postponed(20,{p_reason:'no_answer',p_confirmed:true});await result(agreed.f,'no_answer');assert.equal(await saved(agreed.o),'postponed_no_answer');
+   const ended=await proposal();await result(ended.f,'no_answer');assert.equal(await saved(ended.o),null);
+   await call('captain','captain_resume_order',{p_order:ended.o});assert.equal(await saved(ended.o),'postponed_no_answer');
+  });
  }finally{await db.close();}
 });
 
@@ -197,6 +227,22 @@ test('what the customer and the marketer see of the administration’s call on a
   await result(agreed,'confirmed');
   assert.deepEqual(await steps(o),before[0],'the customer’s steps');
   assert.deepEqual(await marketer(o),before[1],'the marketer’s steps: her application names a step by the order’s status alone');
+ });
+
+ await t.test('nor after another line of the order, for the customer or for the attempt the captain sends again',async()=>{
+  const o=await order();await attempt(o,'address_closed');
+  const reminder=await c.call('cap1','select captain_set_call_reminder($1,$2,$3)',[o,at(1),randomUUID()]),lines=async()=>(await c.raw('select count(*)::int n from order_events where order_id=$1',[o]))[0].n;
+  await result(reminder,'no_answer');const count=await lines();
+  await attempt(o,'address_closed');assert.equal(await lines(),count,'his answer was lost and he sent it again: one attempt, with the call in between');
+  await c.call('admin','select set_order_note($1,$2)',[o,'اتصل قبل الوصول']);const before=await steps(o);
+  await result((await c.call('admin',"select admin_followups('calls')")).rows.find(r=>r.order_id===o),'rescheduled',at(24),at(27));
+  assert.deepEqual(await steps(o),before);
+ });
+
+ await t.test('a captain who types the administration’s words has written an attempt, and everybody sees it',async()=>{
+  const o=await order(),before=[await steps(o),await marketer(o)];
+  await c.call('cap1','select captain_record_attempt($1,$2,$3)',[o,'closed','اتصال من الإدارة: لم يرد الزبون']);
+  assert.deepEqual([await steps(o),await marketer(o)],[[...before[0],'phone_off'],[...before[1],['status','closed']]]);
  });
 
  await t.test('an appointment confirmed after a newer failed attempt is the one she reads on her order',async()=>{

@@ -15,26 +15,37 @@
 --    availability, revisions) run inside it, so their refusal is that order's too.
 -- 4. console_order_steps keeps the answer under the account and the request id it sent: the same call again reads it and
 --    does nothing. console_order_photos keeps each order as it was before, for «تراجع» (20261231035200): the way back is
---    decided here, when it is known what the step did. Both are private and emptied after two days.
+--    decided here, when it is known what the step did. Both are private. A step deletes those older than two days before it
+--    begins, so the last ones stay until somebody makes the next step.
 -- 5. The administration's postponement is a line of the order's history with the status the order has, as its calls are
---    (20261231033000), and no step of the order: console_only_step knows these lines. The seller's own list of steps leaves
---    them out (she is told by a notice), and so does the clock of the captain's reward (incentive_classify): a line
---    «assigned» read as a new assignment, and a late order became one on time.
+--    (20261231033000), and no step of the order: console_only_step knows both, and takes the place of console_call_line
+--    wherever that one was asked: the seller's and the customer's steps (they are told by a notice), the captain's attempt sent
+--    twice, and the clock of his reward, where a line «assigned» read as a new assignment and a late order became one on time.
 -- 6. Three indexes by order, for what a step reads of each order. Without them a step reads the whole tables, once per order.
 --
--- Locks: order_step_lock takes everything a step needs before its first change: the orders, their follow-ups, the captains
--- they have and go to, and the stock they touch, each by id. The rest of the system takes these in more than one order (a
--- captain's sale: himself, then the stock, or the stock first when the availability gate is on; the reminders' job: a
--- follow-up, then its order), and a step holds up to 50 orders, so no order of its own is safe with all of them. It never
--- waits long with something in its hands: after a fifth of a second it lets go of all it took and starts again. So nobody is
--- stopped by a deadlock because of a step (tests/order-batches-concurrency.cjs), and what a step reads after its locks stays
--- true until it ends.
+-- 7. The captain's application makes a new request id after an error, and sends no version when it knows of no postponement: his
+--    second press moved an appointment the administration had set in between, which he had not seen. That is refused now with
+--    the words he gets for an old version. His own request, once written, is known as his after the administration moved the
+--    appointment, so sending it again changes nothing.
+--
+-- Locks: order_step_lock takes what a step needs before its first change: the orders, what hangs on them and a step changes
+-- (follow-ups, a pending handoff, the supervisors' reminders, the fast delivery), the captains they have and go to, and the
+-- stock they touch, each by id. The rest of the system takes these in more than one order (a captain's sale: himself, then
+-- the stock, or the stock first when the availability gate is on; the reminders' jobs, a withdrawn handoff and the fast
+-- deliveries' job: their own row, then its order), and a step holds up to 50 orders, so no order of its own is safe with all of
+-- them. It never waits long with something in its hands: after a fifth of a second it lets go of all it took and starts again. So
+-- none of these is stopped by a deadlock because of a step (tests/order-batches-concurrency.cjs).
+--
+-- Time: every order that takes or leaves stock makes the system look again at all the orders waiting for the same products
+-- (refresh_stock_holds), and the step holds that stock until it ends: a captain who starts a delivery of the same product
+-- waits as long. order_step_weight counts this work first, and a step of more than about two seconds is refused before it
+-- does anything, with the number of orders that can go at once.
 --
 -- To go back:
 -- 1. captain_postpone_order: run its definition of 20261201000000 (line 553) as «create or replace», then the block of
 --    20261223235500, which adds the check of a receipt that is asked for again. That block also wants captain_set_call_reminder
 --    as it was before it, so leave only the row of captain_postpone_order in its list.
--- 2. Run the last two blocks of this file with the values of «old» and «new» exchanged.
+-- 2. Run the last block of this file with the values of «old» and «new» exchanged.
 -- 3. Then
 --   delete from naturecare_private.console_rpc_access where rpc in ('admin_orders_assign', 'admin_orders_postpone');
 --   drop function public.admin_orders_assign(jsonb, uuid, text),
@@ -46,10 +57,11 @@
 --     naturecare_private.order_step_result(uuid, text, text, text), naturecare_private.order_step_refusal(text, text),
 --     naturecare_private.order_step_photo(public.orders), naturecare_private.order_step_mark(uuid),
 --     naturecare_private.order_step_block(public.orders, jsonb), naturecare_private.order_undo_window(),
---     naturecare_private.console_only_step(text);
+--     naturecare_private.order_step_weight(uuid[], uuid[], integer), naturecare_private.console_only_step(text, text);
 --   drop table naturecare_private.console_order_photos, naturecare_private.console_order_steps;
 --   drop index naturecare_private.marketer_followups_order, naturecare_private.order_handoffs_order, naturecare_private.order_edit_requests_order;
--- The orders keep what was done: it is what the single actions write.
+-- The orders keep what was done: it is what the single actions write. Their lines of 5 stay in the history and count again: a
+-- late order still «assigned» reads as one on time from its last line, and the seller and the customer see one more step.
 
 create table naturecare_private.console_order_steps (
   id uuid primary key default gen_random_uuid(),
@@ -108,7 +120,8 @@ begin
   return s;
 end $$;
 
--- Every lock of a step, before it reads or changes anything: the orders, their follow-ups, the captains they have or go to
+-- Every lock of a step, before it reads or changes anything: the orders, their follow-ups, the handoff that waits, the
+-- supervisors' reminders about them with their notices, their fast delivery, the captains they have or go to
 -- (p_captains: the captain each order goes to, in the same place of the list), and with p_stock the stock they hold, left or
 -- go to. Whoever waits a fifth of a second lets go of everything and starts again, so a step is never one side of a deadlock:
 -- the server looks for one after a second, and stops a captain's sale or the reminders' job as readily as the step.
@@ -121,6 +134,12 @@ begin
       perform set_config('lock_timeout', '200ms', true);
       perform 1 from public.orders where id = any(p_orders) order by id for update;
       perform 1 from naturecare_private.order_followups where order_id = any(p_orders) order by id for update;
+      perform 1 from naturecare_private.order_handoffs where order_id = any(p_orders) and status = 'pending' order by id for update;
+      perform 1 from naturecare_private.supervisor_follow_ups where kind = 'late_order' and ref_id = any(p_orders) and cancelled_at is null
+        order by id for update;
+      perform 1 from naturecare_private.marketer_notices where read_at is null and id in (select x.notice_id
+        from naturecare_private.supervisor_reminders x where x.kind = 'late_order' and x.ref_id = any(p_orders)) order by id for update;
+      perform 1 from naturecare_private.express_contract where id = any(p_orders) order by id for update;
       perform 1 from public.captains where id = any(p_captains) or id in (select o.captain_id from public.orders o where o.id = any(p_orders))
         order by id for share;
       if p_stock then
@@ -142,6 +161,32 @@ begin
     end;
     perform pg_sleep(0.02 + 0.03 * random());
   end loop;
+end $$;
+
+-- What a step makes the system look at again: for each of its orders and each of their products, in the warehouse it leaves and
+-- the one it goes to, the orders that wait for that product there (refresh_stock_holds), when it is short or will be. Looking at
+-- them takes about a microsecond for each pair of them, once for an order that is given and four times (p_times) for one whose
+-- status changes, as its stock is reserved too. 1.5 million are about two seconds; the server stops a call after eight.
+create function naturecare_private.order_step_weight(p_orders uuid[], p_captains uuid[], p_times integer) returns void
+language plpgsql stable security definer set search_path = '' as $$
+declare steps integer := cardinality(p_orders); weight numeric;
+begin
+  if steps = 1 then return; end if;
+  with lines as (
+    select w.id warehouse, i.product_id product, count(*) orders, count(*) filter (where was.warehouse_id is distinct from w.id) comes, sum(i.qty) units
+    from unnest(p_orders, p_captains) x(order_id, captain_id) join public.orders o on o.id = x.order_id join public.order_items i on i.order_id = o.id
+      left join public.captains was on was.id = o.captain_id left join public.captains goes on goes.id = x.captain_id
+      cross join lateral (select was.warehouse_id id union select goes.warehouse_id) w
+    where w.id is not null and o.status not in ('delivered', 'cancelled', 'returned')
+      and (goes.id is null or goes.id is distinct from was.id or o.status = 'new') group by 1, 2
+  )
+  select coalesce(sum(p_times * l.orders * (l.comes + (z.at ->> 'pending_orders')::numeric) ^ 2), 0) into weight
+  from lines l cross join lateral (select naturecare_private.stock_position(l.warehouse, l.product) at) z
+  where exists (select 1 from public.order_stock_holds h where h.product_id = l.product and h.resolved_at is null)
+    or l.units + (z.at ->> 'pending')::bigint > (z.at ->> 'on_hand')::bigint - (z.at ->> 'reserved')::bigint;
+  if weight > 1500000 then
+    raise sqlstate 'PT409' using message = format('طلبات كثيرة تنتظر المنتجات نفسها؛ الحد الآن في المرة الواحدة: %s', greatest(1, floor(steps * 1500000 / weight)));
+  end if;
 end $$;
 
 -- An order as it stands, with what hangs on it and a step can move or push aside: a new notice or push to the customer takes
@@ -275,6 +320,7 @@ begin
   select array_agg(coalesce(x.captain, (select c.id from public.orders q join public.delivery_areas a on a.id = q.area_id
       join public.captains c on c.id = a.captain_id and c.active and c.warehouse_id is not null where q.id = x.id)) order by x.n)
     into goes from unnest(ids, wanted) with ordinality x(id, captain, n);
+  perform naturecare_private.order_step_weight(ids, goes, 1);
   perform naturecare_private.order_step_lock(ids, goes, true);
 
   for r in select x.id, x.captain, x.goes, x.n from unnest(ids, wanted, goes) with ordinality x(id, captain, goes, n) order by x.id loop
@@ -334,7 +380,7 @@ begin
     update naturecare_private.order_followups set due_at = p_remind_at, deliver_from = p_deliver_from, deliver_to = p_deliver_to,
       confirmed = coalesce(p_confirmed, false), reason = p_reason, note = n, shared_note = nullif(btrim(p_shared_note), ''),
       postpone_count = postpone_count + 1, notified_at = null, notify_count = 0, updated_at = now(), version = version + 1,
-      request_id = p_request where id = f.id returning * into f;
+      request_id = coalesce(p_request, request_id) where id = f.id returning * into f;
     perform naturecare_private.followup_event(f.id, o.id, 'changed', jsonb_build_object('deliver_from', p_deliver_from,
       'deliver_to', p_deliver_to, 'remind_at', p_remind_at, 'confirmed', coalesce(p_confirmed, false), 'reason', p_reason));
   else
@@ -375,6 +421,10 @@ begin
     return naturecare_private.followup_json(f);
   end if;
   o := naturecare_private.my_open_order(p_order);
+  -- He knows of no postponement, and the administration has set one, moved his or agreed on it with the customer.
+  if p_expected_version is null and (select e.actor_kind from naturecare_private.order_followups x join naturecare_private.order_followup_events e
+      on e.followup_id = x.id and e.kind in ('created', 'changed', 'outcome') where x.order_id = p_order and x.kind = 'postpone' and x.status = 'open'
+      order by e.id desc limit 1) = 'admin' then raise exception 'تغيّر التأجيل على جهاز آخر؛ حدّث الطلب'; end if;
   return naturecare_private.followup_json(naturecare_private.postpone_order(o, p_reason, p_note, p_shared_note, p_deliver_from, p_deliver_to,
     p_remind_at, p_confirmed, p_request, p_expected_version));
 end $$;
@@ -383,7 +433,7 @@ create function public.admin_orders_postpone(p_orders uuid[], p_deliver_from tim
   p_reason text default 'other', p_note text default null, p_remind_at timestamptz default null, p_confirmed boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare s naturecare_private.console_order_steps; f naturecare_private.order_followups; results jsonb[] := '{}'; r record;
-  o public.orders; photo jsonb; state text; why text; block text; said text := nullif(btrim(p_note), '');
+  o public.orders; photo jsonb; state text; why text; block text; same boolean; line text; said text := nullif(btrim(p_note), '');
   -- The captain is reminded an hour before, or at the start of an appointment nearer than that, as for one agreed by phone.
   remind timestamptz := coalesce(p_remind_at, case when p_deliver_from - interval '1 hour' > now() then p_deliver_from - interval '1 hour' else p_deliver_from end);
 begin
@@ -401,24 +451,45 @@ begin
     elsif o.status = 'new' or (o.captain_id is null and o.status not in ('delivered', 'cancelled', 'returned')) then
       why := 'الطلب بلا كابتن؛ يلزم إسناده قبل التأجيل';
     elsif o.status not in ('assigned', 'in_delivery', 'no_answer', 'closed', 'other') then why := 'حالة الطلب لا تسمح بهذا الإجراء';
-    elsif exists (select 1 from naturecare_private.order_followups x where x.order_id = o.id and x.kind = 'postpone' and x.status = 'open'
-      and x.deliver_from = p_deliver_from and x.deliver_to = p_deliver_to) then state := 'already';
     else
-      begin
+      select * into f from naturecare_private.order_followups x where x.order_id = o.id and x.kind = 'postpone' and x.status = 'open'
+        and x.deliver_from = p_deliver_from and x.deliver_to = p_deliver_to;
+      same := f.id is not null;
+      if same and (f.confirmed is true or p_confirmed is not true) then
+        state := 'already';
+        if said is not null or p_remind_at is not null then why := 'الطلب مؤجل إلى الموعد نفسه؛ لم تُسجَّل الملاحظة أو موعد التذكير'; end if;
+      else begin
         photo := naturecare_private.order_step_photo(o);
-        f := naturecare_private.postpone_order(o, p_reason, case when p_reason = 'other' then coalesce(said, 'تأجيل من الإدارة') else said end, null,
-          p_deliver_from, p_deliver_to, remind, p_confirmed, null, null);
-        -- With what the last attempt found, as for a call (20261231033000): this is no new attempt.
-        insert into public.order_events(order_id, status, attempt_result, note) values (o.id, o.status, o.attempt_result,
-          'أجّلت الإدارة التوصيل إلى ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || coalesce(' · ' || f.note, ''));
-        perform public.notify('captain', o.captain_id, 'order', 'info', 'أجّلت الإدارة الطلب #' || o.order_no,
-          'موعد التوصيل: ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || '.' || coalesce(' ' || left(said, 160), ''), o.id);
+        if same then
+          -- The same appointment, and the customer has agreed on it now: it is confirmed as by a call (20261231033000), and is no
+          -- second postponement.
+          if f.deliver_to <= now() then raise exception 'انتهت فترة التوصيل؛ حدد موعدًا جديدًا'; end if;
+          if p_remind_at <= now() then raise exception 'اختر موعد تذكير لاحقاً'; end if;
+          if p_remind_at > f.deliver_from then raise exception 'التذكير يجب أن يسبق بداية فترة التوصيل'; end if;
+          update naturecare_private.order_followups set outcome = 'agreed', confirmed = true, notified_at = null, notify_count = 0,
+              due_at = coalesce(p_remind_at, case when f.due_at <= now() and f.deliver_from > now() then f.deliver_from else f.due_at end),
+              version = version + 1, updated_at = now() where id = f.id returning * into f;
+          perform naturecare_private.followup_event(f.id, o.id, 'outcome', jsonb_strip_nulls(jsonb_build_object('outcome', 'agreed', 'note', said)));
+          line := naturecare_private.followup_window_text(f.deliver_from, f.deliver_to);
+          insert into public.order_events(order_id, status, attempt_result, note) values (o.id, o.status, o.attempt_result,
+            'اتصال من الإدارة: تأكد الموعد ' || line || coalesce(' · ' || said, ''));
+          perform public.notify('captain', o.captain_id, 'order', 'info', 'تأكد موعد الطلب #' || o.order_no,
+            'اتفقت الإدارة مع الزبون على الموعد: ' || line || '.' || coalesce(' ' || left(said, 160), ''), o.id);
+        else
+          f := naturecare_private.postpone_order(o, p_reason, case when p_reason = 'other' then coalesce(said, 'تأجيل من الإدارة') else said end, null,
+            p_deliver_from, p_deliver_to, remind, p_confirmed, null, null);
+          -- With what the last attempt found, as for a call (20261231033000): this is no new attempt.
+          insert into public.order_events(order_id, status, attempt_result, note) values (o.id, o.status, o.attempt_result,
+            'أجّلت الإدارة التوصيل إلى ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || coalesce(' · ' || f.note, ''));
+          perform public.notify('captain', o.captain_id, 'order', 'info', 'أجّلت الإدارة الطلب #' || o.order_no,
+            'موعد التوصيل: ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || '.' || coalesce(' ' || left(said, 160), ''), o.id);
+        end if;
         block := naturecare_private.order_step_keep(s, o, photo);
         state := 'done';
       exception when others then
         if sqlstate ~ '^(40|53|55|57)' then raise; end if;
         why := naturecare_private.order_step_refusal(sqlstate, sqlerrm);
-      end;
+      end; end if;
     end if;
     results[r.n] := naturecare_private.order_step_result(r.id, state, why, block);
   end loop;
@@ -426,7 +497,8 @@ begin
 end $$;
 
 revoke all on function naturecare_private.order_undo_window(), naturecare_private.order_step_begin(text, uuid, uuid[], jsonb),
-  naturecare_private.order_step_lock(uuid[], uuid[], boolean), naturecare_private.order_step_photo(public.orders), naturecare_private.order_step_mark(uuid),
+  naturecare_private.order_step_lock(uuid[], uuid[], boolean), naturecare_private.order_step_weight(uuid[], uuid[], integer),
+  naturecare_private.order_step_photo(public.orders), naturecare_private.order_step_mark(uuid),
   naturecare_private.order_step_block(public.orders, jsonb), naturecare_private.order_step_refusal(text, text),
   naturecare_private.order_step_result(uuid, text, text, text),
   naturecare_private.order_step_keep(naturecare_private.console_order_steps, public.orders, jsonb),
@@ -441,30 +513,24 @@ insert into naturecare_private.console_rpc_access(rpc, section, write_required)
   values ('admin_orders_assign', 'orders', true), ('admin_orders_postpone', 'orders', true);
 
 -- The lines of an order's history that are the administration's own notes and no step of the order.
-create function naturecare_private.console_only_step(p_note text) returns boolean language sql immutable set search_path = '' as $$
-  select coalesce(p_note, '') like 'اتصال من الإدارة:%' or coalesce(p_note, '') like 'أجّلت الإدارة التوصيل%'
+create function naturecare_private.console_only_step(p_note text, p_by text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (coalesce(p_note, '') like 'اتصال من الإدارة:%' or coalesce(p_note, '') like 'أجّلت الإدارة التوصيل%')
+    and naturecare_private.console_wrote(p_by)
 $$;
-revoke all on function naturecare_private.console_only_step(text) from public, anon, authenticated;
+revoke all on function naturecare_private.console_only_step(text, text) from public, anon, authenticated;
 
 do $migration$
-declare src text := pg_get_functiondef('public.commerce_my_order_events(uuid)'::regprocedure);
-  old text := $q$where coalesce(e.note, '') not like 'اتصال من الإدارة:%'$q$;
-  new text := $q$where not naturecare_private.console_only_step(e.note)$q$;
+declare src text; place text;
+  old text := 'naturecare_private.console_call_line(';
+  new text := 'naturecare_private.console_only_step(';
 begin
-  if length(src) - length(replace(src, old, '')) <> length(old) then
-    raise exception 'unexpected definition of commerce_my_order_events'; end if;
-  execute replace(src, old, new);
-end $migration$;
-
-do $migration$
-declare src text := pg_get_functiondef('naturecare_private.incentive_classify(uuid,timestamptz)'::regprocedure);
-  old text := $q$where ev.order_id = x.id and ev.status = 'assigned' and ev.created_at < x.t)$q$;
-  new text := $q$where ev.order_id = x.id and ev.status = 'assigned' and ev.created_at < x.t
-        and not naturecare_private.console_only_step(ev.note))$q$;
-begin
-  if length(src) - length(replace(src, old, '')) <> length(old) then
-    raise exception 'unexpected definition of incentive_classify'; end if;
-  execute replace(src, old, new);
+  foreach place in array array['public.commerce_my_order_events(uuid)', 'public.customer_order_view(uuid)',
+      'public.captain_record_attempt(uuid,text,text,text)', 'naturecare_private.incentive_classify(uuid,timestamptz)'] loop
+    src := pg_get_functiondef(place::regprocedure);
+    if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of %', place; end if;
+    execute replace(src, old, new);
+  end loop;
 end $migration$;
 
 notify pgrst, 'reload schema';

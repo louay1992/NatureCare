@@ -30,13 +30,17 @@
 --    is asked for by order_step_restore itself.
 -- 6. One index by order, for the notices a step wrote to a supervisor who sold the order herself.
 --
+-- 7. A status sent again within two minutes writes nothing (captain_record_attempt): it is said to be so («already») and offers
+--    no «تراجع», which would have taken back nothing and closed the way to the step that did it.
+--
 -- To go back: run console_only_step as 20261231035000 leaves it («create or replace»), the last two blocks with the values of
 -- «old» and «new» exchanged, then
 --   drop index naturecare_private.leader_notices_order;
 --   delete from naturecare_private.console_rpc_access where rpc in ('admin_orders_status', 'admin_orders_undo');
 --   drop function public.admin_orders_status(uuid[], text, uuid, text), public.admin_orders_undo(uuid),
 --     naturecare_private.order_step_restore(naturecare_private.console_order_steps, public.orders, jsonb);
--- What was taken back stays so: the rows are ordinary ones.
+-- What was taken back stays so: the rows are ordinary ones. Their two lines stay in the history and count again as steps with
+-- the status the order had: a late order still «assigned» reads as one on time from the moment it was taken back.
 
 create index leader_notices_order on naturecare_private.leader_notices (order_id) where order_id is not null;
 
@@ -48,6 +52,7 @@ begin
   if not public.is_admin() then raise sqlstate 'PT403' using message = 'غير مسموح'; end if;
   s := naturecare_private.order_step_begin('status', p_request, p_orders, jsonb_build_object('orders', p_orders, 'status', p_status, 'note', said));
   if s.answer is not null then return s.answer; end if;
+  perform naturecare_private.order_step_weight(p_orders, null, 4);
   perform naturecare_private.order_step_lock(p_orders, null, true);
 
   for r in select x.id, x.n from unnest(p_orders) with ordinality x(id, n) order by x.id loop
@@ -61,8 +66,12 @@ begin
       begin
         photo := naturecare_private.order_step_photo(o);
         perform public.set_order_status(o.id, p_status, said);
-        block := naturecare_private.order_step_keep(s, o, photo);
-        state := 'done';
+        if o.status = p_status and not exists (select 1 from public.order_events e where e.order_id = o.id and e.created_at = now()) then
+          state := 'already';
+        else
+          block := naturecare_private.order_step_keep(s, o, photo);
+          state := 'done';
+        end if;
       exception when others then
         if sqlstate ~ '^(40|53|55|57)' then raise; end if;
         why := naturecare_private.order_step_refusal(sqlstate, sqlerrm);
@@ -79,6 +88,8 @@ language plpgsql security definer set search_path = '' as $$
 declare began timestamptz := clock_timestamp(); was public.orders := jsonb_populate_record(o, p_before -> 'order'); held jsonb := p_before -> 'reservations';
   open_ids uuid[] := array(select (x ->> 'id')::uuid from jsonb_array_elements(p_before -> 'followups') x);
   call_ids uuid[] := array(select x::uuid from jsonb_array_elements_text(p_before -> 'calls') x);
+  agreed boolean := s.action = 'postpone' and exists (select 1 from naturecare_private.order_followup_events e where e.order_id = o.id
+    and e.at = s.created_at and e.kind = 'outcome'); -- the step confirmed the appointment the order had, and moved nothing
   what text; seller_read boolean; customer_read boolean; pushed boolean; captain_told boolean; f naturecare_private.order_followups; r record;
   his public.captains;
 begin
@@ -89,7 +100,7 @@ begin
       raise exception 'تغيّر مستودع الكابتن % بعد هذا الإجراء؛ لا يمكن التراجع عنه', his.name; end if;
   end if;
   what := case s.action when 'assign' then 'إسناد الطلب إلى ' || (select c.name from public.captains c where c.id = o.captain_id) || '، وعاد كما كان'
-    when 'postpone' then 'تأجيل التوصيل، وعاد الطلب كما كان' else 'الحالة «' || public.status_ar(o.status) || '»، وعاد الطلب كما كان' end;
+    when 'postpone' then case when agreed then 'تأكيد الموعد، وعاد كما كان' else 'تأجيل التوصيل، وعاد الطلب كما كان' end else 'الحالة «' || public.status_ar(o.status) || '»، وعاد الطلب كما كان' end;
 
   -- What the step told, and who has seen it. The notices and pushes nobody has seen go with it.
   captain_told := exists (select 1 from public.notifications n where n.audience = 'captain' and n.captain_id = o.captain_id
@@ -107,7 +118,8 @@ begin
 
   if s.action <> 'postpone' then
     -- The stock it held: still free, or held by the order itself. Taking it back never opens a box.
-    for r in select x.warehouse_id, x.product_id, x.qty from jsonb_populate_recordset(null::public.stock_reservations, held) x loop
+    -- What a prize of the order holds (reward_order_id) was never let go, and is no part of what must be free.
+    for r in select x.warehouse_id, x.product_id, x.qty from jsonb_populate_recordset(null::public.stock_reservations, held) x where x.order_id = o.id loop
       if naturecare_private.free_units(r.warehouse_id, r.product_id, o.id) < r.qty then
         raise exception 'المخزون الذي كان محجوزًا للطلب لم يعد متاحًا'; end if;
     end loop;
@@ -124,7 +136,9 @@ begin
     perform set_config('naturecare.order_override', '', true);
     perform set_config('naturecare.order_undo', '', true);
     perform set_config('naturecare.shipping_op', '', true);
-    insert into public.stock_reservations select x.* from jsonb_populate_recordset(null::public.stock_reservations, held) x on conflict do nothing;
+    insert into public.stock_reservations select x.* from jsonb_populate_recordset(null::public.stock_reservations, held) x
+      where not exists (select 1 from public.stock_reservations v where v.product_id = x.product_id and (v.order_id = x.order_id or v.reward_order_id = x.reward_order_id))
+      on conflict do nothing;
     if exists (select x.warehouse_id, x.product_id, x.qty from jsonb_populate_recordset(null::public.stock_reservations, held) x
         except select v.warehouse_id, v.product_id, v.qty from public.stock_reservations v where v.order_id = o.id or v.reward_order_id = o.id) then
       raise exception 'المخزون الذي كان محجوزًا للطلب لم يعد متاحًا'; end if;
@@ -161,7 +175,7 @@ begin
   end loop;
   -- In their own story it is one line that says it was taken back; the customer reads her appointment's time from the others.
   update naturecare_private.order_followup_events set kind = 'undone' where order_id = o.id and at in (s.created_at, now())
-    and kind in ('created', 'changed', 'transferred');
+    and kind in ('created', 'changed', 'outcome', 'transferred');
 
   update public.order_events set status = was.status, attempt_result = was.attempt_result, note = 'خطوة تراجعت عنها الإدارة: '
       || case when s.action = 'status' then public.status_ar(status) || coalesce(' · ' || note, '') else coalesce(note, '') end
@@ -177,13 +191,13 @@ begin
   if not seller_read then
     delete from naturecare_private.marketer_notices where order_id = o.id and created_at = now() and read_at is null;
     delete from naturecare_private.leader_notices where order_id = o.id and kind = 'order' and created_at >= began;
-  elsif s.action = 'postpone' or was.status = 'new' then
+  elsif (s.action = 'postpone' and not agreed) or was.status = 'new' then
     if o.membership_id is not null then
       insert into naturecare_private.marketer_notices(member_id, kind, order_id, title, body)
         values (o.membership_id, 'order', o.id, 'طلب ' || o.order_no, 'تراجعت الإدارة عن ' || what);
     end if;
   end if;
-  if s.action = 'postpone' or was.status = 'new' then perform naturecare_private.seller_order_update(o.id, 'تراجعت الإدارة عن ' || what); end if;
+  if (s.action = 'postpone' and not agreed) or was.status = 'new' then perform naturecare_private.seller_order_update(o.id, 'تراجعت الإدارة عن ' || what); end if;
   if not customer_read then delete from naturecare_private.customer_notices where order_id = o.id and created_at >= began; end if;
   -- What she had not read yet when the step took its place is there again, when nothing newer of its kind is.
   insert into naturecare_private.customer_notices select x.* from jsonb_populate_recordset(null::naturecare_private.customer_notices, p_before -> 'news') x
@@ -199,8 +213,10 @@ begin
       and n.order_id = o.id and n.created_at = now()) then
     if s.action = 'postpone' then
       select * into f from naturecare_private.order_followups x where x.order_id = o.id and x.kind = 'postpone' and x.status = 'open';
-      perform public.notify('captain', o.captain_id, 'order', 'info', 'تراجعت الإدارة عن تأجيل الطلب #' || o.order_no,
+      perform public.notify('captain', o.captain_id, 'order', 'info', case when agreed then 'تراجعت الإدارة عن تأكيد موعد الطلب #'
+          else 'تراجعت الإدارة عن تأجيل الطلب #' end || o.order_no,
         case when f.id is null then 'الطلب غير مؤجل. يمكن متابعة التوصيل.'
+          when agreed then 'الموعد غير مؤكد مع الزبون: ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || '.'
           else 'موعده كما كان: ' || naturecare_private.followup_window_text(f.deliver_from, f.deliver_to) || '.' end, o.id);
     else
       perform public.notify('captain', o.captain_id, case when was.captain_id is distinct from o.captain_id then 'order_removed' else 'status' end, 'warn',
@@ -257,9 +273,11 @@ revoke all on function public.admin_orders_status(uuid[], text, uuid, text), pub
 grant execute on function public.admin_orders_status(uuid[], text, uuid, text), public.admin_orders_undo(uuid) to authenticated;
 insert into naturecare_private.console_rpc_access(rpc, section, write_required) values ('admin_orders_status', 'orders', true), ('admin_orders_undo', 'orders', true);
 
-create or replace function naturecare_private.console_only_step(p_note text) returns boolean language sql immutable set search_path = '' as $$
-  select coalesce(p_note, '') like 'اتصال من الإدارة:%' or coalesce(p_note, '') like 'أجّلت الإدارة التوصيل%'
-    or coalesce(p_note, '') like 'خطوة تراجعت عنها الإدارة:%' or coalesce(p_note, '') like 'تراجعت الإدارة عن %'
+create or replace function naturecare_private.console_only_step(p_note text, p_by text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (coalesce(p_note, '') like 'اتصال من الإدارة:%' or coalesce(p_note, '') like 'أجّلت الإدارة التوصيل%'
+      or coalesce(p_note, '') like 'خطوة تراجعت عنها الإدارة:%' or coalesce(p_note, '') like 'تراجعت الإدارة عن %')
+    and naturecare_private.console_wrote(p_by)
 $$;
 
 do $migration$

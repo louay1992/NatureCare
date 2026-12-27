@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {at,same,id}=require('./support/console-people.cjs');
 const {orderWorld,states}=require('./support/console-order-world.cjs');
+const {company}=require('./goals-fixture.cjs');
 
 // What must be the same after an undo: the order without the counters that only grow, its stock and its open follow-ups.
 const scene=({raw,row,reserved})=>async o=>{
@@ -35,6 +36,14 @@ test('a status changed in the row is done as in the order itself',async t=>{
    assert.deepEqual([(await row(a)).status,(await row(a)).fulfillment_warehouse_id,await reserved(a)],['in_delivery',id(11),await reserved(alone)]);
    assert.deepEqual(await history(a),await history(alone));
    assert.deepEqual(states(await move([a],'in_delivery')),['already']);
+  });
+  await t.test('the same status again in two minutes writes nothing: it says so, and the way back is the first one’s',async()=>{
+   const o=await fresh({status:'in_delivery',captain_id:id(21)}),first=await move([o],'no_answer'),lines=(await history(o)).length;
+   const again=await move([o],'no_answer');
+   assert.deepEqual([states(again),again.undo_until,again.results[0].undo],[['already'],null,false]);assert.equal((await history(o)).length,lines);
+   const back=await call('ordersWrite','admin_orders_undo',{p_request:first.request});
+   assert.deepEqual(back.results.map(r=>[r.state,r.status]),[['done','in_delivery']]);
+   assert.deepEqual(states(await move([o],'no_answer')),['done'],'taken back, it is a new attempt');
   });
   await t.test('a note is asked for where the order asks for it, and the steps that need a question are not here',async()=>{
    const o=await fresh({status:'in_delivery',captain_id:id(21)});
@@ -234,4 +243,44 @@ test('«تراجع» leaves alone what it cannot put back',async t=>{
    assert.deepEqual(states(await undo(answer)),['refused']);assert.equal((await row(o)).status,'in_delivery');
   });
  }finally{await db.close();}
+});
+
+test('a step that would hold the captains up for seconds is refused before it begins, with how many can go at once',async t=>{
+ const {db,call,fresh,assign,row,history,move}=await setup();t.after(()=>db.close());
+ // Ninety orders wait for a product with twenty pieces: each order that changes makes the system look again at all of them.
+ const waiting=[];for(let i=0;i<90;i++)waiting.push(await fresh({status:'assigned',captain_id:id(21)}));
+ const refused=/^طلبات كثيرة تنتظر المنتجات نفسها؛ الحد الآن في المرة الواحدة: (\d+)$/;let most;
+ await assert.rejects(move(waiting.slice(0,50),'no_answer'),e=>{assert.equal(e.code,'PT409');[,most]=e.message.match(refused);return true;});
+ assert.equal((await row(waiting[0])).status,'assigned');assert.equal((await history(waiting[0])).length,0);
+ const answer=await move(waiting.slice(0,+most),'no_answer');
+ assert.ok(+most>=40&&+most<50,most);assert.deepEqual([answer.done,answer.refused],[+most,0],'the number it gives goes through');
+ // The same orders of a product there is enough of, and one order alone, always go.
+ const plenty=[];await db.query('update stock set qty=5000 where product_id=$1',[id(72)]);
+ for(let i=0;i<50;i++)plenty.push(await fresh({status:'assigned',captain_id:id(21)},[[72,2]]));
+ assert.equal((await move(plenty,'no_answer')).done,50);
+ // Given to a captain it is less work, until many more wait.
+ assert.equal((await assign(waiting.slice(50,60).map(order_id=>({order_id,captain_id:id(22)})),{p_reason:'تجربة'})).done,10);
+ for(let i=0;i<90;i++)waiting.push(await fresh({status:'assigned',captain_id:id(21)}));
+ const news=[];for(let i=0;i<50;i++)news.push(await fresh());
+ await assert.rejects(assign(news),{code:'PT409',message:refused});assert.equal((await row(news[0])).status,'new');
+ assert.equal((await call('ordersWrite','admin_orders_assign',{p_items:JSON.stringify([{order_id:news[0]}]),p_request:randomUUID()})).done,1);
+});
+
+test('an order with a prize goes back when only its own prize holds the rest of the stock',async t=>{
+ const c=await company('up',null,{availability:true}),{raw,call}=c;t.after(()=>c.db.close());let key=2000;const next=()=>id(++key);
+ await c.marketer('Mira',next(),next(),'Mira','0900000301',c.teams.A,'sup');await raw('insert into subscription_owners(user_id) values($1)',[c.who('admin').uid]);
+ const wheel=await call('admin','select admin_reward_wheel_create($1)',[JSON.stringify({operation:next(),title:'هدية',starts_at:at(-1),ends_at:at(24),condition:'orders',threshold:1,spins_per_member:1,
+  prizes:[{kind:'gift_min',label:'هدية',value:1,quantity:10,terms:{valid_days:30,channels:['personal','customer'],min_products:100,product_id:id(1),units:1}}]})]);
+ await call('admin','select admin_reward_wheel_set_state($1,$2)',[wheel,'active']);
+ await c.deliver(await c.place('Mira',next(),[{product_id:id(4),qty:1,profit:0}]));
+ const {next_request}=await call('Mira','select marketer_reward_wheel()'),prize=(await call('Mira','select marketer_spin_reward_wheel($1,$2)',[wheel,next_request])).draw.id;
+ const o=await c.place('Mira',next(),[{product_id:id(1),qty:1,profit:2},{reward_voucher:prize}]);
+ const held=()=>raw('select order_id,reward_order_id,qty from stock_reservations where product_id=$1 order by order_id',[id(1)]),before=await held();
+ assert.deepEqual(before,[{order_id:null,reward_order_id:o,qty:2}]);await raw('update stock set qty=2 where product_id=$1',[id(1)]); // the two pieces of the order, and nothing more
+ for(const status of ['no_answer','in_delivery']){
+  const step=await call('admin','select admin_orders_status($1,$2,$3)',[[o],status,randomUUID()]);
+  assert.deepEqual(step.results.map(r=>[r.state,r.undo]),[['done',true]]);
+  assert.deepEqual((await call('admin','select admin_orders_undo($1)',[step.request])).results.map(r=>[r.state,r.reason,r.status]),[['done',null,'assigned']],status);
+  assert.deepEqual(await held(),before);
+ }
 });
