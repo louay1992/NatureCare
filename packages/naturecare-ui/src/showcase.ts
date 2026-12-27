@@ -54,6 +54,7 @@ export type ShowcaseCompanyOffer = {
   gift_name?: string | null; ends_at?: string | null;
 };
 export type ShowcaseArrangement = {
+  studio?: import("./studio").Storefront;
   picks: string[]; hidden: string[]; collections: ShowcaseCollection[]; category_order: string[]; sections: ShowcaseSectionKey[];
   /** Absent only in a state from before 20261215210000. */
   pins?: ShowcasePin[];

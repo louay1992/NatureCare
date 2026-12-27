@@ -1,3 +1,4 @@
+import { StudioHome, SetDetail, SetList } from "../v3/StudioHome";
 import React, { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { CollectionCover, ShowcaseRoutine } from "@naturecare/ui/src/Showcase";
@@ -36,7 +37,7 @@ export function StoreScreen(props: StoreScreenProps) {
   };
   const place = store.store.code + "|" + JSON.stringify({ ...view, cart: undefined });
   const title = view.q ? "نتائج البحث" : view.cat ? store.categories.find((c) => c.id === view.cat)?.name :
-    view.sec?.startsWith("c-") ? store.collections.find((c) => c.id === view.sec?.slice(2))?.name : SEC_TITLES[view.sec ?? "all"];
+    view.sec && /^(r|b)-/.test(view.sec) ? sectionEntries(store,catalogOf(store.products),view.sec)?.title : view.sec?.startsWith("c-") ? store.collections.find((c) => c.id === view.sec?.slice(2))?.name : SEC_TITLES[view.sec ?? "all"];
   const empty = view.sec === "recent" && props.marks.ready && !props.marks.recent.some((id) => catalogOf(store.products).byId.has(id));
   return <Page name={list ? "listing" : "home"} testID="store" page={page} scrollKey={place} restore={restore}>
     {!list && <Brand {...props} />}
@@ -46,8 +47,10 @@ export function StoreScreen(props: StoreScreenProps) {
         count={filterTotal(view)} filter={list ? filter : undefined} />}
     </div>
     {empty ? <EmptyCollection shop={props} go={() => setView({ sec: "all" })} />
+      : !view.q && (view.sec==="b-collections"||view.sec==="b-routines") ? <SetList props={props} kind={view.sec.slice(2)} full/>
+      : !view.q && view.sec && /^(r|c)-/.test(view.sec) && store.studio ? <SetDetail {...props}/>
       : list ? <Listing {...props} filterOpen={filtering} filter={filter} close={() => setFiltering(false)} province={area.chosen?.provinceName} categories={tiles.full} />
-      : <Home {...props} />}
+      : store.studio ? <StudioHome {...props}/> : <Home {...props} />}
   </Page>;
 }
 

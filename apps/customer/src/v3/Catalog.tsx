@@ -1,10 +1,11 @@
+import { Benefit, OfferBadge } from "./Benefits";
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReduceMotion } from "@naturecare/ui/src/theme";
 import { useToast } from "@naturecare/ui/src/Toast";
 import { useArea } from "../area";
 import { cartCount, maxQty } from "../cart";
 import { reaches, type Entry } from "../catalog";
-import { arDigits, damascusDate, damascusTime, piecesText } from "../format";
+import { arDigits, piecesText } from "../format";
 import type { ViewNode } from "../identity";
 import { logoArt } from "../logoArt";
 import type { MarksApi } from "../marks";
@@ -101,13 +102,7 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
   const ask = actions.ask && <button className="askProduct" data-testid={"ask-" + id} onClick={() => actions.ask?.(id, option?.id)}
     aria-label={"اسأل عن " + name}><I name="chat" size={19} />اسأل</button>;
   const terms = offers.length > 0 && <span className="offerTerms" data-testid={"terms-" + id}>
-    {offers.map((o, index) => <span key={o.key}>
-      {(single || index > 0) && <b data-testid={index ? undefined : "offer-of-tile-" + id}>{o.label} · </b>}
-      {o.terms || o.label}
-      {o.saving && <small>{o.saving}</small>}
-      {o.source === "own" && !o.ends_at && <small>بلا تاريخ انتهاء</small>}
-      {o.ends_at && <time dateTime={o.ends_at}>حتى {damascusDate(o.ends_at)}، {damascusTime(o.ends_at)}</time>}
-    </span>)}
+    {offers.map((o,index)=><Benefit key={o.key} o={o} p={p} qty={qty} test={single&&!index?"offer-of-tile-"+id:undefined}/>)}
   </span>;
   const action = single && qty && openCart ? <button className="subtle" aria-label="السلة" onClick={openCart}><I name="bag" />{n(qty)}</button>
     : !mix && qty ? <Qty name={name} test={"card-qty-" + id} value={qty} max={available ? maxQty(p) : qty} remove set={(q) => actions.set(id, q)} />
@@ -127,7 +122,7 @@ export const ProductCard = memo(function ProductCard({ store, entry, width, qty,
   return <article className="card" data-id={id} data-testid={"tile-" + id} style={width ? { width } : undefined}>
     <div className="photoWrap" data-testid={"card-" + id}>
       <div ref={ref} className="photo" style={{ "--tint": tints[(position ?? entry.index) % tints.length], opacity: available ? 1 : 0.6 } as React.CSSProperties}><Picture uri={uri} eager={first} /></div>
-      {controls}{offer && <span className="flag" style={{ maxWidth: "calc(100% - 50px)" }} data-testid={"offer-of-tile-" + id}>{offer.label}</span>}
+      {controls}{offer && <OfferBadge offer={offer} test={"offer-of-tile-"+id}/>}
     </div>
     <div className="meta"><bdi>{entry.brand ?? entry.type ?? store.categories.find((c) => c.id === p.category_id)?.name}</bdi>
       <bdi>{parts.size && arDigits(parts.size)}</bdi></div>

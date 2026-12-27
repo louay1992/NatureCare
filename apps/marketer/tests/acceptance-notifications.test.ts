@@ -10,6 +10,7 @@ function config(env:Record<string,string>) {
   runInNewContext(source,{module,__dirname:"/isolated/marketer",process:{env},require:(name:string)=>{
     if(name==="./build/plus-surface.cjs") return (root:string)=>assert.equal(root,"/isolated/marketer");
     if(name==="node:path") return path;
+    if(name==="./build/studio.cjs") return ()=>{};
     if(name==="expo/metro-config") return {getDefaultConfig:()=>({resolver:{}})};
     throw Error(name);
   }});

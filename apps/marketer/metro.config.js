@@ -2,6 +2,7 @@ require("./build/plus-surface.cjs")(__dirname);
 const { getDefaultConfig } = require("expo/metro-config");
 const path = require("node:path");
 const config = getDefaultConfig(__dirname);
+require("./build/studio.cjs")(__dirname);
 config.watchFolders=[...(config.watchFolders||[]),path.resolve(__dirname,"../..")];
 // The shared NatureCare design kit (packages/naturecare-ui) is imported as "@naturecare/ui". Its own imports
 // (react, react-native, react-native-svg, expo-linear-gradient, react-native-reanimated) resolve from this app, so there
