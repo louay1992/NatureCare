@@ -91,6 +91,12 @@ const harness=`
    await page.evaluate(()=>document.activeElement.blur());
    if(!phone){await page.locator('.nc-message').hover();await pass(30000);assert.equal((await texts()).length,1,'a hovered message waits');}
    await page.locator(SHOWN+' .nc-message-action').click();assert.equal(await page.evaluate(()=>window.undone),1);assert.deepEqual(await texts(),[]);
+   // The pointer rests where the last press was: a message that comes under it is not being read, and leaves in its time.
+   if(!phone){
+    await page.waitForTimeout(400);await page.evaluate(()=>{fb.notify('حُفظت الصلاحيات.');});await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(()=>document.querySelector('#toast').matches(':hover')),true,'the message lies under the pointer');
+    await pass(5000);assert.deepEqual(await texts(),[],'a pointer that rests holds no message');
+   }
    await page.evaluate(()=>{fb.notify('أُلغي الطلب 1042.',{action:{label:'تراجع',run:async()=>{throw new TypeError('Failed to fetch');}}});});
    await page.locator(SHOWN+' .nc-message-action').click();await page.locator('.nc-message[data-kind=error]').waitFor();
    assert.match((await texts())[0],/لم يصل جواب الخادم: لا يُعرف إن نُفّذ الإجراء/);await page.locator(SHOWN+' .nc-message-close').click();

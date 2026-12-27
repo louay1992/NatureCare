@@ -96,7 +96,11 @@ export function createMessages({host=document.getElementById('toast')}={}){
    el.style.transition='none';el.style.transform=`translateY(${by}px)`;void el.offsetHeight;el.style.transition='';el.style.transform='';
   }
  }
- const held=()=>document.hidden||host.contains(document.activeElement)||matchMedia('(hover:hover)').matches&&host.matches(':hover');
+ // Read with the pointer: it moved over the messages. One that rests where the last press was only finds them under it.
+ let over=false;
+ host.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&(e.movementX||e.movementY))over=true;});
+ host.addEventListener('pointerleave',()=>{over=false;});
+ const held=()=>document.hidden||host.contains(document.activeElement)||over&&host.matches(':hover');
  function tick(){
   if(!held())for(const m of [...list])if(m.left!==Infinity&&(m.left-=STEP)<=0)dismiss(m);
   if(!list.some(m=>m.left!==Infinity)){clearInterval(ticking);ticking=0;}
