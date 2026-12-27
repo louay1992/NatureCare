@@ -1837,7 +1837,7 @@ export function studioSideController(ctx){
   let body;
   if(clear){
    const others=(f.data?.options||[]).filter(o=>o.id!==f.data.id),kept=others.filter(o=>o.used||Number(o.stock)!==0);
-   if(!await ctx.confirm(`إزالة خيارات «${root?.family_name||f.data?.family_name||''}»؟`,`يعود منتجاً مستقلاً باسم «${f.data?.family_name||''}».${others.length?` ${kept.length?`يُؤرشف ${kept.map(o=>'«'+o.value+'»').join('، ')} لأن له طلبات أو مخزوناً، ويُحذف الباقي.`:'تُحذف الخيارات الأخرى.'}`:''}`,'إزالة الخيارات'))return;
+   if(!await ctx.confirm(`إزالة خيارات «${root?.family_name||f.data?.family_name||''}»؟`,`يعود منتجاً مستقلاً باسم «${f.data?.family_name||''}».${others.length?` ${kept.length?`يُؤرشف ${kept.map(o=>'«'+o.value+'»').join('، ')} لأن له طلبات أو مخزوناً، ويُحذف الباقي.`:'تُحذف الخيارات الأخرى.'}`:''}`,'إزالة الخيارات','danger'))return;
    body={options:[]};
   }else{
    const wrong=familyProblem(f.name,f.rows,products(),family);if(wrong){f.problem=wrong;mark(wrong);return;}

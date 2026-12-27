@@ -1508,8 +1508,8 @@ async function offerAct(action,id){
  const menu=document.querySelector(`#page details.popover[open][data-popover$="-${CSS.escape(id)}"] summary`);
  closePopovers();
  const freeOffer=offer.kind==='bundle'||offer.kind==='gift'||offer.kind==='basket',gifts=offerGiven(offer),where=offerWhere(offer);
- if(action==='end'&&!await confirmAction(`إنهاء العرض «${offer.title}» الآن؟`,`${freeOffer?`تتوقف ${gifts}`:'تعود الأسعار العادية'} فوراً ${where}. يبقى أثره في الطلبات والتقارير، ويمكن نسخه لاحقاً.`,'إنهاء العرض'))return menu?.focus({preventScroll:true});
- if(action==='delete'&&!await confirmAction(`حذف العرض «${offer.title}»؟`,'لم يُستخدم في أي طلب، فيُحذف نهائياً ولا يمكن استرجاعه.','حذف العرض'))return menu?.focus({preventScroll:true});
+ if(action==='end'&&!await confirmAction(`إنهاء العرض «${offer.title}» الآن؟`,`${freeOffer?`تتوقف ${gifts}`:'تعود الأسعار العادية'} فوراً ${where}. يبقى أثره في الطلبات والتقارير، ويمكن نسخه لاحقاً.`,'إنهاء العرض','danger'))return menu?.focus({preventScroll:true});
+ if(action==='delete'&&!await confirmAction(`حذف العرض «${offer.title}»؟`,'لم يُستخدم في أي طلب، فيُحذف نهائياً ولا يمكن استرجاعه.','حذف العرض','danger'))return menu?.focus({preventScroll:true});
  const snapshot=generation;busy=true;
  for(const row of document.querySelectorAll(`#page [data-offer-row="${CSS.escape(id)}"]`))row.setAttribute('aria-busy','true');
  try{
@@ -2024,7 +2024,7 @@ async function orderEditDecide(value){
  if(!r||busy||state.error)return;
  const answer=await promptAction({title:(approve?'اعتماد المنتجات المضافة دون ربح — طلب #':'رفض المنتجات المضافة — طلب #')+r.order_no,
   description:approve?'تُضاف المنتجات بسعر المسوّقة دون ربح لها، ويُحدَّث الإجمالي والحجز. يصل إشعار للكابتن والمسوّقة.':'يبقى الطلب كما كان. يصل إشعار للكابتن والمسوّقة.',
-  label:approve?'اعتماد دون ربح':'رفض',note:'optional'});
+  label:approve?'اعتماد دون ربح':'رفض',tone:approve?'primary':'danger',note:'optional'});
  if(!answer)return;
  busy=true;try{await backend.adminDecideOrderEdit(id,approve,answer.note);notify(approve?'اعتُمدت المنتجات المضافة.':'رُفضت المنتجات المضافة.');await refreshAfterWrite('orders');}catch(e){failed(e,'تعذّر تسجيل القرار. حدّث القائمة وتحقق منه.');}finally{busy=false;}
 }
@@ -2032,7 +2032,7 @@ async function earningsWithdrawal(value){
  const [id,verdict]=value.split(':'),w=state.pickups.result?.requests.find(x=>x.id===id)||state.data.earnings.withdrawals.find(x=>x.id===id),paid=verdict==='paid';
  if(!w||w.status&&w.status!=='pending'||busy||state.error||state.route==='pickups'&&(state.pickups.loading||state.pickups.error))return;
  const answer=await promptAction({title:(paid?'تأكيد صرف ':'رفض طلب سحب ')+money(w.amount)+' — '+w.name,
-  description:paid?'يُسجَّل الطلب مصروفاً. المبلغ مخصوم من رصيدها منذ تقديم الطلب.':'يُرفض الطلب ويعود المبلغ إلى رصيدها، ويظهر السبب في كشف حسابها.',label:paid?'تأكيد الصرف':'رفض الطلب',note:paid?'optional':'required'});
+  description:paid?'يُسجَّل الطلب مصروفاً. المبلغ مخصوم من رصيدها منذ تقديم الطلب.':'يُرفض الطلب ويعود المبلغ إلى رصيدها، ويظهر السبب في كشف حسابها.',label:paid?'تأكيد الصرف':'رفض الطلب',tone:paid?'primary':'danger',note:paid?'optional':'required'});
  if(!answer)return;
  busy=true;try{await backend.earningsWithdrawal(id,paid,answer.note);sheet.close();notify(paid?'سُجّل صرف المبلغ.':'رُفض طلب السحب وأُعيد المبلغ.');await refreshAfterWrite('orders');}catch(e){failed(e,'تعذّر تسجيل القرار. حدّث السجل وتحقق منه.');}finally{busy=false;}
 }
@@ -2043,7 +2043,7 @@ async function priceDecide(value){
  if(!decision||busy||state.error||(approve?!decision.approve:!decision.reject))return;
  const answer=await promptAction({title:(approve?'الموافقة على تعديل سعر الطلب #':'رفض تعديل سعر الطلب #')+o.order_no,
   description:approve?(o.order_source==='marketer_app'?'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، ويُخصم '+money(Number(r.old_total)-Number(r.new_total))+' من ربح المسوّقة دون تغيير سعر المنتج، ويُسجَّل القرار في سجل الطلب.':'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، وتُوزَّع الفروق على بنودها، ويُسجَّل القرار في سجل الطلب.'):'يبقى الإجمالي '+money(r.old_total)+' ويُسجَّل الرفض في سجل الطلب.',
-  label:approve?'موافقة':'رفض',note:'optional'});
+  label:approve?'موافقة':'رفض',tone:approve?'primary':'danger',note:'optional'});
  if(!answer)return;
  const snapshot=generation,modalSnapshot=modalGeneration;busy=true;
  const fail=message=>{const box=sheet.open&&modalSnapshot===modalGeneration?sheet.querySelector('.price-request'):null;if(!box){notify(message,{kind:'error'});return;}let e=box.querySelector('#price-decision-error');if(!e){box.insertAdjacentHTML('beforeend','<div id="price-decision-error" class="form-error" role="alert"></div>');e=box.querySelector('#price-decision-error');}e.textContent=message;};
@@ -3429,7 +3429,7 @@ document.addEventListener('click',async e=>{
  if(a==='cat-select-none'){state.catalogue.selected=[];paintCatalogueSelection();}
  if(a==='cat-bulk')await bulkProducts(v);
  if(a==='cat-one'){const [action,pid]=v.split(':');if(!busy){busy=true;try{await backend.productsBulk([pid],action,null);notify(action==='stop'?'أُوقف بيع المنتج.':'استؤنف بيع المنتج.');dirty=false;editor=null;sheet.close();await refreshAfterWrite('catalogue');}catch(e){failed(e,'تعذّر تعديل المنتج. أعد المحاولة.');}finally{busy=false;}}}
- if(a==='collection-delete'){const x=state.catalogue.data?.collections.find(y=>y.id===v);if(x&&!busy&&await confirmAction('حذف المجموعة «'+x.name+'»؟','تختفي من تطبيق المسوّقة. المنتجات نفسها لا تتأثر.','حذف المجموعة')){busy=true;try{await backend.rpc('admin_delete_collection',{p_id:v});notify('حُذفت المجموعة.');await loadCatalogue();}catch(e){failed(e,'تعذّر حذف المجموعة. أعد المحاولة.');}finally{busy=false;}}}
+ if(a==='collection-delete'){const x=state.catalogue.data?.collections.find(y=>y.id===v);if(x&&!busy&&await confirmAction('حذف المجموعة «'+x.name+'»؟','تختفي من تطبيق المسوّقة. المنتجات نفسها لا تتأثر.','حذف المجموعة','danger')){busy=true;try{await backend.rpc('admin_delete_collection',{p_id:v});notify('حُذفت المجموعة.');await loadCatalogue();}catch(e){failed(e,'تعذّر حذف المجموعة. أعد المحاولة.');}finally{busy=false;}}}
  if(a==='col-up'){const li=b.closest('.col-item');if(li?.previousElementSibling){li.parentElement.insertBefore(li,li.previousElementSibling);dirty=true;}}
  if(a==='col-down'){const li=b.closest('.col-item');if(li?.nextElementSibling){li.parentElement.insertBefore(li.nextElementSibling,li);dirty=true;}}
  if(a==='col-remove'){b.closest('.col-item')?.remove();dirty=true;}

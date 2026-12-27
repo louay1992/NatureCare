@@ -106,6 +106,7 @@ window.supabase={createClient:()=>({
   assert.match(await sheet.locator('.price-request').textContent(),/زيادة السعر/);
   await sheet.getByRole('button',{name:'رفض الطلب'}).click();
   await confirm.locator('#prompt-note').fill('الزيادة غير معتمدة');
+  assert.match(await confirm.locator('[data-action="confirm-yes"]').getAttribute('class'),/\bdanger\b/,'a refusal is final: red');
   await confirm.locator('[data-action="confirm-yes"]').click();
   await sheet.locator('.price-request').waitFor({state:'detached'});
   assert.deepEqual((await decisions()).pop(),{p_id:'r4',p_approve:false,p_note:'الزيادة غير معتمدة'});

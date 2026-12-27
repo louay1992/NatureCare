@@ -226,6 +226,7 @@ window.supabase={createClient:()=>({
   assert.deepEqual([col.name,col.kind,col.active,col.product_ids],['عروض العيد','campaign',true,['00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001']]);
   assert.ok(col.starts_at.endsWith('Z')&&new Date(col.ends_at)>new Date(col.starts_at));
   await rows.filter({hasText:'حملة الشتاء'}).getByRole('button',{name:'حذف'}).click();
+  assert.match(await confirm.locator('[data-action="confirm-yes"]').getAttribute('class'),/\bdanger\b/,'a deletion is red');
   await confirm.locator('[data-action="confirm-yes"]').click();
   await page.waitForFunction(()=>window.calls.some(c=>c[0]==='admin_delete_collection'));
   await page.getByRole('tab',{name:/الأصناف/}).click();

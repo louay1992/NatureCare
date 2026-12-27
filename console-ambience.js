@@ -728,7 +728,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
       if (until > now() + 30 * 864e5) { note = { tone: 'error', text: 'التفعيل اليدوي 30 يوماً على الأكثر. للمدد الأطول استعملي الجدولة' }; paintNote(); return; }
     }
     if (action === 'stop' && !await confirm(`إيقاف «${sceneById[id].name}»؟`, 'يتوقف المشهد ويُلغى تفعيله اليدوي إن وُجد. تبقى نصوصه ومواعيده محفوظة للمرة القادمة.', 'إيقاف')) return;
-    if (action === 'discard' && !await confirm('تجاهل المسودة؟', 'تُحذف المسودة المحفوظة وتعود الصفحة إلى الإعدادات المنشورة.', 'تجاهل')) return;
+    if (action === 'discard' && !await confirm('تجاهل المسودة؟', 'تُحذف المسودة المحفوظة وتعود الصفحة إلى الإعدادات المنشورة.', 'تجاهل', 'danger')) return;
     if (!live()) return;
     const args = { p_scene: id, p_action: action, p_version: s.version };
     if (action === 'draft' || action === 'schedule' || action === 'activate') args.p_config = config;

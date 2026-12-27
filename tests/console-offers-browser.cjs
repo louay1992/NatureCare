@@ -255,6 +255,8 @@ test('desktop: row menu, end now with confirmation, duplicate, delete, a server 
   const confirm=page.locator('#confirm');
   await confirm.getByText('إنهاء العرض «خصم الشتاء على ماء الورد» الآن؟').waitFor();
   await shot(page,'06-desktop-1280-confirm-end');
+  const lost=()=>confirm.locator('[data-action="confirm-yes"].danger').count();
+  assert.equal(await lost(),1,'ending an offer cannot be undone: its button is red');
   await confirm.getByRole('button',{name:'إنهاء العرض'}).click();
   await page.locator('#toast.visible',{hasText:'انتهى العرض'}).waitFor();
   await page.waitForFunction(()=>/منتهٍ/.test(document.querySelector('#page tr[data-offer-row="00000000-0000-4000-8000-000000000001"]')?.innerText||''));
@@ -271,6 +273,7 @@ test('desktop: row menu, end now with confirmation, duplicate, delete, a server 
   await page.evaluate(()=>{window.refuseDelete=true;});
   panel=await menu('مسودة للحذف');
   await panel.getByRole('button',{name:/حذف/}).click();
+  await confirm.getByRole('button',{name:'حذف العرض'}).waitFor();assert.equal(await lost(),1,'and deleting one');
   await confirm.getByRole('button',{name:'حذف العرض'}).click();
   await page.locator('#toast.visible',{hasText:'استُخدم العرض في طلبات؛ أنهِه بدل حذفه'}).waitFor();
   assert.equal(await row('مسودة للحذف').getAttribute('aria-busy'),null,'the row is usable again');

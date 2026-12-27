@@ -77,7 +77,7 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon}){
   dialog.querySelector('button.secondary').onclick=()=>dialog.close();
   dialog.querySelector('[data-remove]')?.addEventListener('click',async()=>{
    dialog.close();
-   if(await confirmAction('حذف العرض؟','سيُحذف الاختصار فقط، وتبقى السجلات كما هي.','حذف')&&live()){
+   if(await confirmAction('حذف العرض؟','سيُحذف الاختصار فقط، وتبقى السجلات كما هي.','حذف','danger')&&live()){
     if(write(entries.filter(x=>x!==current))){entries.splice(index,1);paint();create.focus();}
    }
   });

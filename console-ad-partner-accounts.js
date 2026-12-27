@@ -184,7 +184,7 @@ export function createPartnerAccounts({ backend }) {
   function reason(title, note, action, id, submitLabel) {
     sheet.show(title, `<form class="ads-command-form" novalidate><p class="ads-command-note">${E(note)}</p>
       <label class="field"><span>السبب</span><textarea name="reason" rows="3" maxlength="300" aria-required="true"></textarea></label>
-      ${sheetError}${actions(submitLabel, 'check', 'جارٍ الحفظ…', true)}</form>`, async (form) => {
+      ${sheetError}${actions(submitLabel, 'check', 'جارٍ الحفظ…', true, 'رجوع')}</form>`, async (form) => {
       const text = String(new FormData(form).get('reason') || '').trim();
       if (text.length < 3) throw new Error('اكتب سببًا واضحًا من 3 أحرف على الأقل.');
       const refocus = keepFocus(id);
@@ -194,7 +194,7 @@ export function createPartnerAccounts({ backend }) {
   }
   // Only a step that takes something away is red; approving or restoring is the screen's ordinary primary action.
   function confirm(title, note, submitLabel, run, { danger = false, id = '' } = {}) {
-    sheet.show(title, `<form class="ads-command-form"><p class="ads-command-note">${E(note)}</p>${sheetError}${actions(submitLabel, 'check', 'جارٍ التنفيذ…', danger)}</form>`,
+    sheet.show(title, `<form class="ads-command-form"><p class="ads-command-note">${E(note)}</p>${sheetError}${actions(submitLabel, 'check', 'جارٍ التنفيذ…', danger, 'رجوع')}</form>`,
       async () => { const refocus = id ? keepFocus(id) : null; await run(); sheet.close(); refocus?.(); });
   }
   function switchExecution() {
