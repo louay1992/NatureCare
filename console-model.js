@@ -72,7 +72,7 @@ export function areaReady(area,d){const p=d.provinces.find(p=>p.id===area.provin
 const LIVE_STATES=['assigned','in_delivery','no_answer','closed','other'];
 // A button that changes the state says that it records it, and which: «سجّل: لم يرد». Only «كتابة ملاحظة» writes a note, and
 // no two of these buttons share an icon.
-const STATUS_ACTIONS=[['in_delivery','truck'],['no_answer','warning-circle'],['closed','stack'],['other','chat-circle']];
+const STATUS_ACTIONS=[['in_delivery','truck'],['no_answer','warning-circle'],['closed','stack'],['other','file-text']];
 export function orderActions(o){
   const wallet=o.order_source==='personal_wallet',s=o.status,run=[],blocked=[];
   if(LIVE_STATES.includes(s)){

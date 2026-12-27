@@ -1,8 +1,8 @@
 import {cursor,showSequence} from './console-daily-sequence.js';
-import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,commandResults,filterResults,stepResults,askedNumber,rankNumber,orderResult,orderResults} from './console-daily-search.js';
+import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,commandResults,filterResults,stepResults,askedNumber,rankNumber,orderResult,orderResults,heldOrders,settled} from './console-daily-search.js';
 import {askAsTyped,askPeople,plainTyped,searchNumber} from './console-search.js';
-import {freshenPostponed} from './console-postponed.js';
-import {contactLine,watchContacts} from './console-contact.js';
+import {freshenPostponed,postponedSaid} from './console-postponed.js';
+import {closeContacts,contactLine,watchContacts} from './console-contact.js';
 import {watchOrderPage} from './console-order-page.js';
 import {mountWorkHome} from './console-daily-home.js';
 import {preferredRoute} from './console-daily-nav.js';
@@ -64,7 +64,7 @@ import {revisionsBlock,blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES,OPS_P
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE,REQUEST_PAGE} from './console-captain-requests.js';
 import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-incentives.js';
 import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_ROUTE} from './console-incentive-settings.js';
-import {phoneProblem,newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,syncOrderPhone,priceRequest,summaryState,summaryView,totalView,createLabel,CALL,callerPhone,fillFromCustomer,withdrawFilled,knownView,oldNoteView,areaHint,areaOptions,whoView,linesView,lineStock,pickSource} from './console-order-create.js';
+import {phoneProblem,newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,syncOrderPhone,priceRequest,summaryState,summaryView,totalView,createLabel,CALL,callerPhone,mayBePostponed,fillFromCustomer,withdrawFilled,knownView,oldNoteView,areaHint,areaOptions,whoView,linesView,lineStock,pickSource} from './console-order-create.js';
 import {watchPickers} from './console-picker.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
@@ -280,11 +280,12 @@ let sheetInner=null;
 const sheetLevel={push(back){sheetInner=back;nav.push({ncSheet:++sheetDepth});},pop(){if(sheetInner&&sheetDepth>1)history.back();}};
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
 const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
- openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
+ openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,held:()=>held(false),setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
  // What a call to a customer ended with: who may record it, and where it goes on from (the record in place of another, the
  // row a phone goes back to, the page of the order).
  canEdit:route=>canEdit(route),leaveGuard,replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
- async readOrder(id,{saved=false}={}){const session=generation,shown=modalGeneration;if(saved)await refreshAfterWrite('orders');if(session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});}});
+ // open: the order is still what is open; the lists are read again either way.
+ async readOrder(id,{saved=false,open=true}={}){const session=generation,shown=modalGeneration;if(saved)await refreshAfterWrite('orders');if(open&&session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});}});
 // «تأكيد الدفعات والمصاريف» (console-captain-requests.js): what captains declared, decided here; also the gate before a receipt.
 const requestsWork=captainRequestsController({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
@@ -524,7 +525,7 @@ function clean(){
  messages.clear();
  work.reset();orderWork.reset();orderSteps=null;
  access.reset();
- orderDraft=null;
+ orderDraft=null;captainWork.reset();closeContacts();
  live.stop();
  forgetWhole();
  disposeTables?.();disposeTables=null;disposeRail?.();disposeRail=null;applyPreferences({});
@@ -1030,6 +1031,10 @@ function held(data=true){
  }}});
  return true;
 }
+// The rows of tables that open their record wherever they are pressed: the action and the value of the button in each.
+const ROW_OPENS=[['rowOrder','order'],['rowProduct','edit','product:'],['opsFollowup','ops-followup'],['creqRow','creq-open'],['incRow','inc-open'],['incsCaptain','incs-open']];
+const OPEN_ROWS=ROW_OPENS.map(([key])=>'tr[data-'+key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']').join(',');
+const rowKey=row=>{const [key,action,before='']=ROW_OPENS.find(([key])=>row.dataset[key]!=null);return {action,value:before+row.dataset[key]};};
 // A form on the page itself (data-unsaved) goes when its tab changes or the page is read again.
 const PAGE_AWAY=/^(refresh|[a-z-]+-(tab|refresh|reload))$/;
 document.addEventListener('click',e=>{
@@ -1040,10 +1045,10 @@ document.addEventListener('click',e=>{
  if(!sheet.open||busy||!leaveGuard.dirty('sheet'))return;
  const inside=sheet.contains(e.target);
  if(inside?!STEP_AWAY.has(b?.dataset.action):!sheet.classList.contains('docked')||e.target.closest('dialog:not(#command)'))return;
- const row=!b&&!e.target.closest('button,a,input,select,summary,label')&&!getSelection()?.toString()&&e.target.closest('tr[data-row-order],tr[data-row-product]');
+ const row=!b&&!e.target.closest('button,a,input,select,summary,label')&&!getSelection()?.toString()&&e.target.closest(OPEN_ROWS);
  if(!b&&!row||b&&(LIST_ONLY.test(b.dataset.action)||/^(route|filtered-orders):/.test(b.dataset.value||'')))return;
  e.preventDefault();e.stopImmediatePropagation();
- const hit=b||row,key=b?focusKey(b):{action:row.dataset.rowOrder?'order':'edit',value:row.dataset.rowOrder||'product:'+row.dataset.rowProduct};
+ const hit=b||row,key=b?focusKey(b):rowKey(row);
  void leaveGuard.ask('sheet').then(yes=>{if(yes){clickInSheet=inside;(hit.isConnected?hit:findByKey(key))?.click();}});
 },true);
 // A click anywhere on an order row opens it (the order number stays the keyboard entry point).
@@ -1904,6 +1909,8 @@ function attachSequence(route,id){
  showSequence(sheet,state,route,id,{
   sizes:{orders:state.orders.pageSize||ORDER_PAGE,staff:PAGE_SIZE,teams:TEAM_PAGE},
   blocked:()=>busy||dirty||!state.user||!canRead(route)||editor!==null,
+  // What was typed in the record (the note of a call) goes with it, by its buttons and by the letters alike.
+  leave:()=>leaveGuard.dirty('sheet')?leaveGuard.ask('sheet'):true,
   notify,load:{orders:loadOrders,staff:loadUsers,teams:loadTeams},
   open:(target,next,action,delta)=>{
    const session=generation,held=sheet.querySelector('.nc-sequence button:focus');
@@ -2236,8 +2243,8 @@ function settle(kind){if(calm())return;sheet.dataset.motion=kind;clearTimeout(se
 
 function orderActionText(o,act){
  const app=o.order_source==='marketer_app';
- if(act.kind==='status')return ['تغيير حالة الطلب #'+o.order_no,'ستُسجَّل الحالة «'+(ORDER_STATES[act.param]?.[0]||act.param)+'» في سجل الطلب.'+(app&&act.param==='in_delivery'?' يحجز النظام كمية الطلب من مستودع الكابتن.':''),'حفظ الحالة'];
- if(act.kind==='deliver')return ['تأكيد تسليم الطلب #'+o.order_no,app?'يُسجَّل التسليم ويتحوّل حجز المخزون إلى خروج بيع، ويُثبَّت المبلغ المستحق على الكابتن، وتُضاف حصص الأرباح إلى أرصدة فريق المبيعات.':'يُسجَّل التسليم ويُخصم المخزون من مستودع الكابتن.','تأكيد التسليم'];
+ if(act.kind==='status')return ['تغيير حالة الطلب #'+o.order_no,'ستُسجَّل الحالة «'+(ORDER_STATES[act.param]?.[0]||act.param)+'» في سجل الطلب.'+(act.param==='no_answer'&&sheet.querySelector('[data-call-result]')?' نتيجة الاتصال بالزبون لها أزرارها بجانب الموعد.':'')+(app&&act.param==='in_delivery'?' يحجز النظام كمية الطلب من مستودع الكابتن.':''),'حفظ الحالة'];
+ if(act.kind==='deliver')return ['تأكيد تسليم الطلب #'+o.order_no,postponedSaid(o.postponed)+(app?'يُسجَّل التسليم ويتحوّل حجز المخزون إلى خروج بيع، ويُثبَّت المبلغ المستحق على الكابتن، وتُضاف حصص الأرباح إلى أرصدة فريق المبيعات.':'يُسجَّل التسليم ويُخصم المخزون من مستودع الكابتن.'),'تأكيد التسليم'];
  if(act.kind==='cancel')return ['إلغاء الطلب #'+o.order_no,app?'يُلغى الطلب ويُحرَّر مخزونه المحجوز. طلب المسوّقة الملغى لا يُسترجع من هنا.':'يُلغى الطلب، ويمكن استرجاعه لاحقًا.','إلغاء الطلب'];
  if(act.kind==='restore')return ['استرجاع الطلب #'+o.order_no,'يعود الطلب إلى حالة «'+(o.captain_id?'مسند':'جديد')+'».','استرجاع'];
  if(act.kind==='return')return ['تسجيل مرتجع للطلب #'+o.order_no,app?'يُسجَّل الطلب مرتجعًا، وتُعكس كامل حصص أرباحه للمسوّقة والمشرفة ومديرة المبيعات والنائبة في كشوف حساباتهن، حتى لو صار الرصيد سالبًا. يلزم كتابة سبب المرتجع، وتحديد إن كانت البضاعة تعود إلى جرد المستودع.':'يُسجَّل الطلب مرتجعًا. يلزم تحديد إن كانت البضاعة تعود إلى جرد المستودع.','تسجيل المرتجع'];
@@ -2378,7 +2385,7 @@ function orderSync(){const form=orderForm();if(form&&orderDraft)orderDraft=readO
 function orderChanged({now=false}={}){
   // A field that loses the focus because the window closes has nothing new to keep.
   if(!orderDraft||!sheet.open)return;
-  dirty=true;orderSync();
+  dirty=true;orderSync();orderOldPaint();if(withoutTotal())orderError('');
   if(orderDraft.sent)orderDraft={...orderDraft,sent:false,request:crypto.randomUUID()};
   orderKeep();orderPrice({now});
 }
@@ -2392,7 +2399,7 @@ function orderPaint(){
 }
 
 // ---- The number brings what is known of her ----
-// A server without the lookup (20261231031100) says so once, and is not asked again until the page is read anew.
+// A server without the lookup (20261231034000) says so once, and is not asked again until the page is read anew.
 let orderLookup=Promise.resolve(),orderLookupKnown=true,orderBack=()=>{};
 // Writes the draft into the fields, for what the form itself changed. The field being typed in keeps its caret; one that was
 // empty and is filled under her hands is selected, so that typing goes over it.
@@ -2407,9 +2414,14 @@ function orderKnownPaint(){
   const {line,more}=knownView(orderDraft),[said,rest]=box.children;
   if(said.textContent!==line)said.textContent=line;
   box.dataset.state=orderDraft.known?.state||'';
-  if(rest.innerHTML!==more)rest.innerHTML=more;
-  $('order-old-note').innerHTML=oldNoteView(orderDraft);$('order-area-hint').innerHTML=areaHint(orderDraft,state.data);
+  if(rest.innerHTML!==more){
+    const at=rest.contains(document.activeElement)&&document.activeElement.dataset.value;
+    rest.innerHTML=more;if(at)rest.querySelector(`[data-value="${CSS.escape(at)}"]`)?.focus({preventScroll:true});
+  }
+  orderOldPaint();$('order-area-hint').innerHTML=areaHint(orderDraft,state.data);
 }
+// Offered while it is not written: typed by hand it is there as well.
+function orderOldPaint(){const box=$('order-old-note'),html=oldNoteView(orderDraft);if(box&&orderDrawn.get(box)!==html){box.innerHTML=html;orderDrawn.set(box,html);}}
 /** Follows the number: a new one takes away what came with the last, and a complete one is looked up. */
 function orderCaller({again=false}={}){
   const phone=callerPhone(orderDraft);
@@ -2433,7 +2445,18 @@ async function orderAsk(phone){
   }
   // Only what it filled is a change: a draft that was sent without a reply keeps its request, so it is never made twice.
   const filled=['name','province','area','address'].some(k=>orderDraft[k]!==was[k]);
+  if(known.state==='known'&&mayBePostponed(known.answer))known.due='asking';
   orderDraft={...orderDraft,known};orderWrite();orderKnownPaint();if(filled)orderChanged();
+  if(known.due)void orderDue(known);
+}
+// When her running orders go out: the answer about the number does not say that one is postponed, and the orders' list does.
+async function orderDue(known){
+  const session=generation,modal=modalGeneration,current=()=>session===generation&&modal===modalGeneration&&orderForm()&&orderDraft?.known===known;
+  let due='failed';
+  try{const page=await backend.orders({...blankOrderFilters(),search:known.phone},0);if(Array.isArray(page?.rows))due=new Map(page.rows.map(o=>[o.id,o.postponed]));}catch{/* said under the orders */}
+  if(!current())return;
+  // The draft itself is not touched: it may be on its way to the server.
+  known.due=due;orderKnownPaint();
 }
 
 // ---- What the captain of the area has on the shelf ----
@@ -2533,6 +2556,8 @@ async function orderKnownOpen(id){
 // work of the console, and «إنشاء الطلب» says that it waits for it.
 const PRICE_WAIT=400,orderDrawn=new WeakMap();
 let orderWanted=null,orderPriceTurn=0,orderPriceTimer;
+// A press on «إنشاء الطلب» that found no total: said until there is one, or until the order changes.
+const NO_TOTAL='لم يُنشأ الطلب، لأن المبلغ الإجمالي لم يُحتسب بعد.',withoutTotal=()=>$('order-form-error')?.textContent===NO_TOTAL;
 function orderPrice({now=false}={}){
   const ask=priceRequest(orderDraft,state.data),key=ask?JSON.stringify(ask):'';
   if(key===orderWanted&&!now)return;
@@ -2555,6 +2580,7 @@ function orderSummary(){
   for(const el of [box,total])el.classList.toggle('is-loading',stale);
   at==='wait'?box.setAttribute('aria-busy','true'):box.removeAttribute('aria-busy');
   if(total.innerHTML!==totalView(orderDraft))total.innerHTML=totalView(orderDraft);
+  if(at==='ready'&&withoutTotal())orderError('');
   if(submit.getAttribute('aria-busy')==='true')return;
   submit.classList.toggle('is-busy',at==='wait');at==='wait'?submit.setAttribute('aria-disabled','true'):submit.removeAttribute('aria-disabled');
   if(submit.dataset.at!==at){submit.dataset.at=at;submit.innerHTML=createLabel(at);}
@@ -2575,26 +2601,34 @@ async function quoteOrder(){
     orderWanted=JSON.stringify(ask);orderDraft={...orderDraft,quote,quoted:orderWanted,failed:null};
   }catch(e){if(!current())return;orderDraft={...orderDraft,quote:null,quoted:'',failed:{key:JSON.stringify(ask),message:arabicError(e,'تعذّر احتساب الملخص.')}};}
   orderSummary();
+  // The summary that failed again is taller than the one that waited: the words go back into sight above the button.
+  if(withoutTotal())orderError(NO_TOTAL);
 }
 async function submitOrder(){
   if(busy||state.error||!orderDraft)return;
+  // A tap on a phone leaves the focus in the last field. It is left here, before anything is read: a field that loses it while
+  // the form waits for the answer would speak of a change to an order that is already on its way.
+  const field=document.activeElement;if(orderForm().contains(field)&&field.matches('input,textarea,select'))orderForm().querySelector('[type=submit]').focus({preventScroll:true});
   syncOrderPhone(orderForm());
   orderSync();const payload=draftPayload(orderDraft,state.data),typed=orderSearch().value.trim();
   if(payload.error){orderWrong(payload);return;}
   // Words left in the search are a product she asked for and nobody chose.
   if(typed){orderWrong({problems:[{field:'product',error:`لم يُختر منتج لكلمة «${typed}». يلزم اختياره أو مسح الكلمة.`}]});return;}
-  // The button says that the summary is on its way; after a failure the press asks for it again.
+  // The button says that the summary is on its way; after a failure the press asks for it again, and says that nothing was created.
   const at=summaryState(orderDraft,state.data);
-  if(at!=='ready'){if(at==='failed')orderPrice({now:true});return;}
+  if(at!=='ready'){if(at==='failed'){orderPrice({now:true});orderError(NO_TOTAL);}return;}
   // An answer about the number that comes now is too late to change what is being sent.
   if(orderDraft.known?.state==='asking'){orderDraft={...orderDraft,known:null};orderKnownPaint();}
   const snapshot=generation,modalSnapshot=modalGeneration,draft=orderDraft;busy=true;orderError('');
+  // The same order in the same form, whatever else the draft learned meanwhile.
+  const mine=()=>snapshot===generation&&modalSnapshot===modalGeneration&&orderDraft?.request===draft.request;
   const submit=orderForm().querySelector('[type="submit"]'),free=working(submit,'جارٍ الإنشاء…'),fields=orderForm().querySelector('.sheet-body');
   fields.inert=true;
   try{
     if(!await verifyAccess()||snapshot!==generation)return;
     // Kept as sent: if the page goes before the reply, the draft comes back with the same request id and says so.
-    draft.sent=true;orderKeep();
+    if(mine())orderDraft.sent=true;
+    orderKeep();
     const id=await backend.submitAdminOrder(draft.request,draft.quote.revision,payload);
     if(snapshot!==generation)return;
     newOrders.forget();orderDraft=null;dirty=false;notify('أُنشئ الطلب.');
@@ -2602,8 +2636,8 @@ async function submitOrder(){
     if(snapshot===generation){if(state.data.orders.some(o=>o.id===id))await showOrder(id);else sheet.close();}
   }catch(e){
     free();
-    if(snapshot===generation&&modalSnapshot===modalGeneration&&orderDraft===draft){
-      if(!noAnswer(e)){draft.sent=false;orderKeep();}
+    if(mine()){
+      if(!noAnswer(e)){orderDraft.sent=false;orderKeep();}
       if(/تغيّر السعر/.test(e.message||'')){
         // The summary is computed again by itself; the order waits for her to look at it.
         orderDraft={...orderDraft,quoted:'',request:crypto.randomUUID()};orderPrice({now:true});
@@ -3081,6 +3115,7 @@ async function saveEditor(form,submitter){
 }
 wireSearchKeys(command);
 let searchServer=null,searchTimer,searchRead=0,searchWaits=false;
+const searchDrawn={q:null,ids:[],due:new Set()}; // the orders that stood before the answer (heldOrders)
 const ROLE_LABEL={captain:'كابتن',marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة'};
 const ROLE_CALLED={captain:'الكابتن',marketer:'المسوّقة',supervisor:'المشرفة',manager:'مديرة المبيعات',deputy:'النائبة'};
 const SEARCH_ORDERS=6; // the most that admin_search answers with
@@ -3171,14 +3206,15 @@ function renderSearch(){
   // What the words themselves already ask for (console-presentation.js) is not offered a second time.
   commands=[...commandResults(searchQuery,mayStart),...filterResults(searchQuery,canRead).filter(f=>f.title!==asks?.title)],steps=stepResults(searchQuery,stepsNow()),bare=!searchQuery.trim();
  const known=searchResults(state.data,asked??searchQuery),found=serverResults(known),answered=found.some(r=>r.type==='order');
- // Only the server knows whether an order is postponed: its orders take the place of what this page knew, once they are here.
+ // Only the server knows whether an order is postponed: its orders take the place of what this page knew, once they are here,
+ // and until then each line says that its appointment is not known yet.
  // Until then no more of them are shown than it can bring, so that no line goes away under the finger. «#15» is one order: here
  // it lists the numbers that begin so, all of them, because the orders themselves would open on the 15 alone.
- const near=rankNumber(known.map(r=>r.order?orderResult(r.order):r),searchQuery),held=answered?[]:near.filter(r=>r.type==='order'),shown=asked?held:held.slice(0,SEARCH_ORDERS);
+ const near=rankNumber(known.map(r=>r.order?orderResult(r.order):r),searchQuery),held=answered?[]:near.filter(r=>r.type==='order'),shown=answered?[]:heldOrders(asked?held:held.slice(0,SEARCH_ORDERS),searchQuery,searchDrawn,searchWaits,searchServer?.incomplete);
  // Before a word is typed the first steps of what is open or ticked stand on top. Then a section comes before them, so that
  // Enter after «طلب» goes to the orders and changes none.
- const local=[...(bare?steps.slice(0,4):[]),...sections,...(bare?[]:steps),...commands,...near.filter(r=>r.type!=='order'||shown.includes(r)),...orderResults([],held.length>shown.length)];
- const groups=groupSearch(local,rankNumber(found,searchQuery),canRead,asks);
+ const local=[...(bare?steps.slice(0,4):[]),...sections,...(bare?[]:steps),...commands,...near.filter(r=>r.type!=='order'),...orderResults(shown,held.length>shown.length)];
+ const groups=groupSearch(local,rankNumber(settled(found,searchQuery,searchDrawn),searchQuery),canRead,asks);
  const box=$('search-results'),at=box.contains(document.activeElement)?document.activeElement:null,active=at&&(at.dataset.value||at.closest('.search-row')?.querySelector('button').dataset.value),call=at?.matches('a');
  // Nothing is «not found» before the server has answered, nor when it could not.
  box.innerHTML=searchMarkup(groups,icon,searchQuery)||(searchWaits?'':searchServer?.incomplete?readError('تعذّر إكمال البحث. يمكن إعادة المحاولة.','search-retry'):empty('لا نتائج مطابقة','يمكن البحث برقم الطلب أو الموبايل أو اسم الفريق أو القسم.'));
@@ -3993,7 +4029,8 @@ document.addEventListener('click',async e=>{
  if(a==='order-note-old'){
   // Her old note joins what is written; it is not offered twice.
   const note=orderForm().elements.note,old=String(orderDraft.known?.answer?.note||'').trim();
-  note.value=[note.value.trim(),old].filter(Boolean).join('\n').slice(0,500);orderChanged();$('order-old-note').innerHTML=oldNoteView(orderDraft);note.focus({preventScroll:true});return;
+  if(!note.value.includes(old))note.value=[note.value.trim(),old].filter(Boolean).join('\n').slice(0,500);
+  orderChanged();note.focus({preventScroll:true});return;
  }
  if(a==='order-member-change'){orderSync();orderDraft={...orderDraft,member:''};$('order-who').innerHTML=whoView(state.data,orderDraft);orderChanged();$('order-who').querySelector('input[role=combobox]').focus({preventScroll:true});return;}
  if(a==='order-line-step'){

@@ -951,7 +951,7 @@
   }
   @media (min-width:761px) {
     /* The hour beside the number and the day under them: two lines at any width, in the room of the day alone. */
-    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .record-link { display: grid; grid-template-columns: auto 1fr; justify-content: start; justify-items: start; align-content: center; align-items: baseline; gap: 1px 8px; min-inline-size: 0; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .record-link { display: grid; grid-template-columns: auto minmax(min-content, 1fr); justify-content: start; justify-items: start; align-content: center; align-items: baseline; gap: 1px 8px; min-inline-size: 0; }
     html[data-nc-style] #main[data-route=orders] .orders-table .order-date { display: contents; }
     html[data-nc-style] #main[data-route=orders] .orders-table .order-date > :nth-child(1) { grid-area: 2 / 1 / auto / -1; }
     html[data-nc-style] #main[data-route=orders] .orders-table .order-date > :nth-child(2) { display: none; }

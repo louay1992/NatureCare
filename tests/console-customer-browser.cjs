@@ -11,6 +11,7 @@ const postponed=page=>page.evaluate(()=>{
  server.order(160).postponed=p('2026-12-28',true);
  server.order(159).postponed=p('2026-12-26',false);
  server.order(158).postponed=p('2026-12-30',false,{postpone_count:3});
+ for(const n of [160,159,158,157])server.order(n).stale=true;
 });
 /** Three captains with their numbers. */
 const people=()=>{window.replies={admin_user_directory:()=>({role:'captain',total:3,offset:0,counts:{captain:3},rows:[1,2,3].map(n=>({id:'00000000-0000-4000-8000-00000000000'+n,name:'كابتن '+n,phone:'094400000'+n,active:true,linked:true,warehouse:'مستودع المزة',areas:2,delivered:5,due:0}))})};};
@@ -26,11 +27,13 @@ test('a postponed order says when it goes out beside its status, on the desk and
   assert.equal(await said(row(160).locator('.flag.postponed')),'مؤجل إلى الغد، من 2 إلى 5');
   assert.equal(await said(row(159).locator('.flag.postponed')),'فات موعد التأجيل: أمس من 2 إلى 5');
   assert.equal(await said(row(158).locator('.flag.postponed')),'مؤجل إلى الأربعاء، من 2 إلى 5 · مقترح');
+  // Old, and still not late before the appointment that was agreed.
+  assert.deepEqual(await Promise.all([160,159,157].map(n=>row(n).locator('.flag.stale').count())),[0,1,1]);
   // The status itself stays, and an order that is not postponed says nothing.
   assert.match(await said(row(160)),/مسند/);assert.equal(await row(157).locator('.postponed').count(),0);
   await page.locator(size===DESK?'[data-row-order] [data-action="order"]':'#page .order-card').nth(2).click();
   const note=page.getByTestId('order-postponed');await note.waitFor();
-  for(const part of ['مؤجل إلى الأربعاء، من 2 إلى 5 · مقترح','30 كانون الأول','لم يؤكّده الزبون بعد','السبب: لم يرد','أُجّل 3 مرات'])assert.ok((await said(note)).includes(part),part);
+  for(const part of ['مؤجل إلى الأربعاء، من 2 إلى 5 · مقترح','30 كانون الأول','لم يؤكّده الزبون بعد','سبب التأجيل: لم يرد','أُجّل 3 مرات'])assert.ok((await said(note)).includes(part),part);
   assert.equal(await page.locator('#sheet').evaluate(s=>s.scrollWidth-s.clientWidth),0,'nothing sticks out');
   // The console stays open over midnight; then the appointment passes.
   await page.clock.fastForward('13:00:00');
@@ -38,6 +41,24 @@ test('a postponed order says when it goes out beside its status, on the desk and
   await page.clock.fastForward('17:00:00');
   await page.waitForFunction(()=>document.querySelector('#page .flag.postponed').hasAttribute('data-missed'));
   assert.equal(await said(row(160).locator('.flag.postponed')),'فات موعد التأجيل: اليوم من 2 إلى 5');
+ }
+});
+
+test('in a narrow table an appointment takes two lines at most, broken between its day and its hours, and the day of an order stays in its column',async t=>{
+ const late=()=>page.evaluate(()=>{const p=(from,to,confirmed)=>({id:uuid(400),deliver_from:from,deliver_to:to,remind_at:from,confirmed,reason:'no_answer',outcome:null,postpone_count:1,version:1});
+  for(const o of server.orders)Object.assign(o,{postponed:null,created_at:'2026-11-27T07:29:00Z'});
+  Object.assign(server.order(160),{postponed:p('2026-12-28T15:00:00Z','2026-12-28T18:00:00Z',false),order_no:5});server.order(159).postponed=p('2027-01-06T11:00:00Z','2027-01-06T14:00:00Z',false);server.order(158).postponed=p('2026-12-26T11:00:00Z','2026-12-26T14:00:00Z',true);
+ });let page;
+ for(const [width,record] of [[768,false],[1024,false],[1280,true],[1440,true]]){
+  page=await open(t,'home',{size:{width,height:900},clock:NOON});await page.locator('.nav-item,.tab-item').first().waitFor({state:'attached'});await late();await nav(page,'orders');
+  await page.locator('#page .flag.postponed').first().waitFor();
+  if(record){await page.locator('[data-row-order] [data-action="order"]').first().click();await page.locator('#sheet .order-manage').waitFor();}
+  const flags=await page.locator('#page .status-cell .flag.postponed').evaluateAll(all=>all.map(f=>[...new Set([...f.querySelectorAll('[data-postponed]>span')].map(s=>Math.round(s.getBoundingClientRect().top)))].length+' '+[...f.querySelectorAll('[data-postponed]>span')].every(s=>s.getBoundingClientRect().height<1.6*parseFloat(getComputedStyle(s).fontSize))));
+  assert.deepEqual(flags,['2 true','2 true','2 true'],width+' px');
+  const out=()=>page.locator('#page tr[data-row-order]').evaluateAll(all=>all.filter(r=>r.querySelector('.order-date>span').getBoundingClientRect().left<r.cells[0].getBoundingClientRect().left).length);
+  assert.equal(await out(),0,width+' px');
+  // Alone in the list, a short number leaves its column nothing else to be as wide as.
+  if(record){await page.locator('[data-order-filter="search"]').fill('زبون 160');await page.waitForFunction(()=>document.querySelectorAll('#page tr[data-row-order]').length===1);assert.equal(await out(),0,width+' px, alone');}
  }
 });
 

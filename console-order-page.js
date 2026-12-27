@@ -9,7 +9,7 @@ import {etaWords} from './console-supply.js';
 // ---- The answer, in words ----
 const valid=v=>v!=null&&v!==''&&Number.isFinite(Date.parse(v));
 // «أمس الساعة 3», «في 20 كانون الأول الساعة 3».
-const moment=(v,now)=>{const day=dayWord(v,now);return `${/^\d/.test(day)?'في ':''}${day} ${hourWord(v)}`;};
+const moment=(v,now)=>{const day=dayWord(v,now);return `${/^\d/.test(day)?'في ':''}${day} ${hourWord(v,{alone:true})}`;};
 const planned=(v,now)=>`${Date.parse(v)<now?'فات الوقت الذي حدّده الكابتن':'الوقت الذي حدّده الكابتن'}: ${moment(v,now)}.`;
 const CANCELLED={admin:'ألغته الإدارة',captain:'ألغاه الكابتن',marketer:'ألغته المسوّقة',system:'أُلغي تلقائيًا'};
 const shipped=o=>o.fulfillment_type==='shipping'||o.payment?.fulfillment==='shipping';

@@ -73,6 +73,8 @@ const calls=({older=false,phones=true,access=null}={})=>{
   S.orders();const make=value.createClient;
   real={...value,createClient(...options){
    const client=make(...options),rpc=client.rpc;
+   // The account that signs in after the first one, in the same page.
+   client.auth.signInWithPassword=async()=>{const {data}=await client.auth.getSession();data.session.user={id:'f0000000-0000-4000-8000-123456789013',email:'second@example.test'};return {data,error:null};};
    client.rpc=(name,args)=>{
     if(!answers[name])return rpc(name,args);
     window.calls.push([name,args]);
@@ -152,7 +154,7 @@ test('the counts of the tabs follow a result, and a row that left says so where 
  await page.waitForFunction(()=>document.querySelector('[role=tab][data-value=overdue] .ops-count').textContent==='1');
  assert.deepEqual([await count(page,'المستحقة'),await count(page,'متكررة التأجيل')],['4','2']);
  assert.equal(await order(page),'23');assert.equal(await row(page,2).evaluate(x=>x.classList.contains('live-gone')),true);
- assert.match(await said(row(page,2)),/28 كانون الأول، 10:00 – 13:00/);
+ assert.match(await said(row(page,2)),/28 كانون الأول، من 10 إلى 1/);
  await focused(page,`[data-value="${F(3)}"]`);
  // The last one of the list has no next: the focus stays with it.
  await show(page,3);await press(page,'لم يرد').click();await page.getByText('سُجّل «لم يرد» للطلب #103.').waitFor();
@@ -161,7 +163,7 @@ test('the counts of the tabs follow a result, and a row that left says so where 
 
 test('a new appointment opens on tomorrow, takes a ready choice or the hours themselves, and says what is wrong under its field',async t=>{
  const page=await visit(t);await row(page,1).waitFor();await show(page,1);
- const toggle=press(page,'موعد جديد'),day=form(page).getByLabel('اليوم',{exact:true}),from=form(page).getByLabel('من الساعة'),to=form(page).getByLabel('إلى الساعة');
+ const toggle=press(page,'موعد جديد'),day=form(page).getByLabel('يوم التوصيل',{exact:true}),from=form(page).getByLabel('من الساعة'),to=form(page).getByLabel('إلى الساعة');
  assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await day.isVisible(),false);
  await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'true');
  const values=async()=>[await day.inputValue(),await from.inputValue(),await to.inputValue()],chosen=()=>form(page).locator('[aria-pressed=true]').allTextContents();
@@ -178,7 +180,7 @@ test('a new appointment opens on tomorrow, takes a ready choice or the hours the
  await page.keyboard.press('Enter');await focused(page,`[data-value="${F(2)}"]`);
  const [one]=await sent(page);
  assert.deepEqual({...one,p_request:0},{p_id:F(1),p_result:'rescheduled',p_expected_version:1,p_request:0,p_note:null,p_deliver_from:'2026-12-29T14:00:00.000Z',p_deliver_to:'2026-12-29T15:30:00.000Z'});
- await page.getByText('موعد الطلب #101 الجديد: الثلاثاء من 5 إلى 6:30.').waitFor();assert.match(await said(row(page,1)),/29 كانون الأول، 17:00 – 18:30.*مؤكد/);
+ await page.getByText('موعد الطلب #101 الجديد: الثلاثاء من 5 إلى 6:30.').waitFor();assert.match(await said(row(page,1)),/29 كانون الأول، من 5 إلى 6:30.*مؤكد/);
 });
 
 test('no answer is one press; the next call is chosen only where the server takes one',async t=>{
@@ -208,7 +210,7 @@ test('an appointment that has passed is not confirmed: a new one leads, also whe
  await show(page,3);await form(page).getByLabel('ملاحظة للكابتن').fill('تنتظره عند الباب');await press(page,'تأكد الموعد').waitFor();
  await page.clock.fastForward('04:00:00');await press(page,'تأكد الموعد').click();
  await form(page).getByText('انتهت فترة التوصيل: يلزم موعد جديد.').waitFor();
- assert.equal(await press(page,'تأكد الموعد').count(),0);assert.equal(await form(page).getByLabel('اليوم',{exact:true}).isVisible(),true);
+ assert.equal(await press(page,'تأكد الموعد').count(),0);assert.equal(await form(page).getByLabel('يوم التوصيل',{exact:true}).isVisible(),true);
  assert.equal(await form(page).getByLabel('ملاحظة للكابتن').inputValue(),'تنتظره عند الباب');
  await press(page,'حفظ الموعد الجديد').click();await focused(page,`[data-value="${F(4)}"]`);
  const last=(await sent(page)).at(-1);assert.deepEqual([last.p_result,last.p_note],['rescheduled','تنتظره عند الباب']);
@@ -296,6 +298,8 @@ test('long names, a long note and a narrow phone keep everything inside, and the
   if(size.width<760)for(const field of await form(page).locator('input:visible,textarea,select:visible').all()){
    const [font,height]=await field.evaluate(x=>[parseFloat(getComputedStyle(x).fontSize),x.offsetHeight]);assert.ok(font>=16&&height>=44,`${font}px, ${height}px`);
   }
+  // «02:00 PM» with the sign of its clock is some 125 pixels wide: a phone that writes it so shows all of it.
+  for(const name of ['من الساعة','إلى الساعة']){const width=await form(page).getByLabel(name).evaluate(x=>x.clientWidth-parseFloat(getComputedStyle(x).paddingInlineStart)-parseFloat(getComputedStyle(x).paddingInlineEnd));assert.ok(width>=125,`${name}: ${width}px at ${size.width}`);}
  }
 });
 
@@ -307,6 +311,17 @@ test('on the desk a result is said in the part of the table that stays in view b
  assert.equal(await row(page,1).evaluate(x=>{const b=[...x.querySelectorAll('.badge')].find(e=>e.textContent.includes('لم يرد')).getBoundingClientRect(),box=x.closest('.table-scroll').getBoundingClientRect();
   return b.left>=box.left&&b.right<=box.right;}),true,'the badge is in view');
  assert.equal(await top(),before);
+});
+
+test('beside the record the whole appointment and its state are in view, whatever the name and the hours',async t=>{
+ for(const size of [{width:1280,height:800},DESK]){
+  const page=await visit(t,{size,hash:'home'});await page.waitForFunction(()=>window.calling);
+  await page.evaluate(()=>{const [a,b,c]=calling.rows;calling.change(a.id,{customer:'مؤسسة الياسمين الدمشقي للعناية الطبيعية ومستلزماتها',outcome:'no_answer'});calling.change(b.id,{delivery_due:true,outcome:'no_answer'});calling.change(c.id,{deliver_to:'2026-12-30T14:00:00Z',outcome:'no_answer'});location.hash='followups';});
+  await row(page,1).waitFor();await show(page,1);
+  const cut=await page.evaluate(()=>{const box=document.querySelector('#page .table-scroll'),b=box.getBoundingClientRect();return [box.scrollWidth-box.clientWidth,...[...box.querySelectorAll('.ops-when,.ops-confirm .badge')].filter(x=>{const r=x.getBoundingClientRect();return r.left<b.left||r.right>b.right;}).map(x=>x.textContent)];});
+  assert.deepEqual(cut,[0],size.width+' px');
+  assert.ok(await row(page,1).locator('td b').first().evaluate(x=>x.getBoundingClientRect().height<=2.1*parseFloat(getComputedStyle(x).lineHeight)),'the name takes two lines at most');
+ }
 });
 
 test('while it is sent the button says so, nothing is sent twice, and the record waits',async t=>{
@@ -327,6 +342,29 @@ test('a note that was typed is not lost to another follow-up without a question'
  await page.waitForFunction(id=>document.querySelector('#sheet [data-call-result]')?.dataset.callResult===id,F(2));
 });
 
+test('nor by a press on the row of another one, by «التالي» and «السابق», or by the letters that move through the list',async t=>{
+ const typed='تفضّل العصر',note=page=>form(page).getByLabel('ملاحظة للكابتن'),stay=page=>page.locator('#confirm').getByRole('button',{name:'متابعة التعديل'}).click(),leave=page=>page.locator('#confirm').getByRole('button',{name:'مغادرة دون حفظ'}).click();
+ const page=await visit(t);await row(page,1).waitFor();await show(page,1);await note(page).fill(typed);
+ const cell=row(page,2).locator('td').nth(1);await cell.click({position:{x:4,y:4}});await stay(page);
+ assert.equal(await note(page).inputValue(),typed);assert.equal(await form(page).getAttribute('data-call-result'),F(1));
+ await cell.click({position:{x:4,y:4}});await leave(page);await page.waitForFunction(id=>document.querySelector('#sheet [data-call-result]')?.dataset.callResult===id,F(2));
+ // The orders have the two buttons in the record itself, and j and k do the same on the desk.
+ for(const [name,size] of SIZES){
+  const page=await visit(t,{size,hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,3);await form(page).waitFor();
+  const title=()=>said(sheet(page).locator('#sheet-title')),bar=sheet(page).locator('.nc-sequence button'),at=()=>page.waitForFunction(()=>!document.querySelector('#confirm').open);
+  await note(page).fill(typed);
+  for(const [step,next] of [[()=>bar.last().click(),'الطلب #102'],[()=>bar.first().click(),'الطلب #103'],...name==='desk'?[[()=>page.keyboard.press('j'),'الطلب #102'],[()=>page.keyboard.press('k'),'الطلب #103']]:[]]){
+   if(await note(page).count()===0||await note(page).inputValue()!==typed){await form(page).waitFor();await note(page).fill(typed);}
+   if(name==='desk')await sheet(page).locator('#sheet-title').focus();
+   const here=await title();await step();await stay(page);await at();
+   assert.equal(await title(),here,name);assert.equal(await note(page).inputValue(),typed);
+   if(name==='desk')await sheet(page).locator('#sheet-title').focus();
+   await step();await leave(page);await page.waitForFunction(next=>document.querySelector('#sheet-title').textContent.trim()===next,next);
+  }
+  assert.deepEqual(await sent(page),[]);
+ }
+});
+
 test('who may only read sees the number and no result; who may not read orders records without the number',async t=>{
  for(const [,size] of SIZES){
   const reader=await visit(t,{size,access:READER});await row(reader,1).waitFor();await opener(reader,1).click();
@@ -343,7 +381,7 @@ test('with the functions before it the section is as it was: no number, no resul
   const page=await visit(t,{size,older:true});await row(page,1).waitFor();assert.equal(await page.locator('#page [data-contact]').count(),0);
   await opener(page,1).click();await sheet(page).getByRole('button',{name:'عرض الطلب'}).waitFor();
   assert.equal(await form(page).count(),0);assert.equal(await sheet(page).locator('.contact,.postponed-note,.call-number').count(),0);
-  assert.match(await said(sheet(page).locator('.transfer-facts')),/السبب ?طلب الزبون ?فترة التوصيل ?28 كانون الأول، 14:00 – 17:00 ?مرات التأجيل ?1/);
+  assert.match(await said(sheet(page).locator('.transfer-facts')),/السبب ?طلب الزبون ?فترة التوصيل ?28 كانون الأول، من 2 إلى 5 ?مرات التأجيل ?1/);
  }
 });
 
@@ -360,6 +398,43 @@ for(const [name,size] of SIZES)test(`on the ${name} the order’s page takes the
  await page.waitForFunction(id=>![...document.querySelectorAll('#page .postponed')].some(x=>x.closest(`[data-row-order="${id}"],[data-value="${id}"]`)?.textContent.includes('مقترح')),uuid(101));
  // An order that is not postponed has none.
  assert.equal(await page.evaluate(()=>server.order(106).postponed),null);
+});
+
+test('an order that waits for its appointment has one leading button, and delivering it now says the appointment first',async t=>{
+ for(const [name,size] of SIZES){
+  const page=await visit(t,{size,hash:'home'});await page.waitForFunction(()=>window.calling);
+  await page.evaluate(()=>{for(const n of [101,102,103,107])server.order(n).status='in_delivery';location.hash='orders';});await page.locator('#page .postponed').first().waitFor();
+  const lead=()=>sheet(page).locator('.button.primary').locator('visible=true').allInnerTexts(),deliver=sheet(page).locator('.order-manage').getByRole('button',{name:'تأكيد التسليم'});
+  await openOrder(page,1);await form(page).waitFor();assert.deepEqual((await lead()).map(x=>x.trim()),['تأكد الموعد'],name);
+  await deliver.click();const ask=page.locator('#confirm');await ask.getByText('الطلب مؤجل إلى الغد، من 2 إلى 5 · مقترح.').waitFor();await ask.getByRole('button',{name:'رجوع'}).click();
+  const back=async()=>{if(name==='phone'){await sheet(page).getByRole('button',{name:'رجوع'}).first().click();await sheet(page).waitFor({state:'hidden'});}};
+  // It was missed: the new appointment leads.
+  await back();await openOrder(page,2);await form(page).waitFor();assert.deepEqual((await lead()).map(x=>x.trim()),['موعد جديد'],name);
+  // Its hours have come: that is the next step again.
+  await back();await openOrder(page,3);await form(page).waitFor();assert.ok(await deliver.evaluate(b=>b.classList.contains('primary')),name);
+  // One that is not postponed has nothing to say about it.
+  await back();await page.locator(`#page [data-action="order"][data-value="${uuid(107)}"]`).locator('visible=true').first().click();await page.waitForFunction(()=>/#107/.test(document.querySelector('#sheet-title').textContent));
+  await sheet(page).locator('.order-answer').waitFor();assert.ok(await deliver.evaluate(b=>b.classList.contains('primary')),name);
+  await deliver.click();await ask.getByRole('button',{name:'رجوع'}).waitFor();assert.doesNotMatch(await said(ask),/مؤجل|موعد/);await ask.getByRole('button',{name:'رجوع'}).click();
+ }
+});
+
+test('the large text reaches what the page of an order answers with, and nothing leaves its place',async t=>{
+ for(const size of [{width:320,height:640},PHONE,DESK]){
+  const page=await visit(t,{size,hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);await form(page).waitFor();
+  const sizes=()=>page.evaluate(()=>Object.fromEntries(['.order-answer>p','.order-answer strong','.order-answer small','.contact-person b','.contact-number','.order-address','.order-goods>li','.order-part>:is(h3,h4,dt,small,.muted):first-child','.call-result h3','.call-result .field>span','.order-due b','.order-manage .button','.detail-block h3'].map(at=>['#sheet '+at,document.querySelector('#sheet '+at)]).concat([['the badge of the list',[...document.querySelectorAll('#page .flag.postponed')].find(x=>x.getClientRects().length)]]).filter(([,el])=>el).map(([at,el])=>[at,parseFloat(getComputedStyle(el).fontSize)])));
+  const before=await sizes();await page.evaluate(()=>{document.documentElement.dataset.type='large';});const after=await sizes();
+  assert.ok(Object.keys(before).length>=11,Object.keys(before).join());
+  assert.deepEqual(Object.keys(before).filter(at=>!(after[at]>=before[at]+1)).map(at=>at+' '+before[at]+' → '+after[at]),[],size.width+' px');
+  assert.equal(await sheet(page).evaluate(s=>s.scrollWidth-s.clientWidth),0,size.width+' px');
+  assert.deepEqual(await sheet(page).locator('.button:visible,.contact-number:visible').evaluateAll(all=>all.filter(b=>b.scrollWidth>b.clientWidth+1&&b.clientWidth).map(b=>b.textContent)),[],'no word is cut at '+size.width);
+ }
+});
+
+test('the call’s «لم يرد» and the one that changes the status are told apart in the question',async t=>{
+ const page=await visit(t,{hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);await form(page).waitFor();
+ const other=sheet(page).getByRole('button',{name:'سجّل: لم يرد'}),ask=page.locator('#confirm');
+ await other.click();await ask.getByText('نتيجة الاتصال بالزبون لها أزرارها بجانب الموعد',{exact:false}).waitFor();await ask.getByRole('button',{name:'رجوع'}).click();
 });
 
 test('on the order’s page too what was typed goes on over a change made elsewhere, and over the order read again',async t=>{
@@ -397,5 +472,103 @@ test('the order’s page shows the results by the account and the server: who ma
   assert.equal(await form(page).count(),0);
   assert.ok((await page.evaluate(()=>calls.filter(c=>c[0]==='admin_followups'&&c[1].p_filter==='postponed').length))<=1,'asked once at most');
  }
+});
+
+// ---- An answer that comes while something else is open ----
+const heading=page=>said(sheet(page).locator('#sheet-title'));
+const hold=page=>page.evaluate(()=>{calling.release=null;calling.hold=true;});
+const release=async page=>{await page.waitForFunction(()=>calling.release);await page.evaluate(()=>calling.release());};
+
+test('an answer that comes late writes nothing into the record opened meanwhile: another follow-up, or an order',async t=>{
+ const page=await visit(t);await row(page,1).waitFor();await show(page,1);
+ await hold(page);await press(page,'لم يرد').click();await page.waitForFunction(()=>calling.release);
+ await show(page,4);await form(page).getByLabel('ملاحظة للكابتن').fill('تخصّ الطلب الرابع');
+ await release(page);await page.getByText('سُجّل «لم يرد» للطلب #101. الاتصال التالي: اليوم الساعة 1.').waitFor();
+ await page.waitForFunction(id=>/لم يرد/.test(document.querySelector(`#page [data-ops-followup="${id}"]`).textContent),F(1));
+ assert.equal(await heading(page),'متابعة الطلب #104');assert.match(await said(sheet(page).locator('.call-number')),/زبون 4/);
+ assert.equal(await form(page).getAttribute('data-call-result'),F(4));assert.equal(await form(page).getByLabel('ملاحظة للكابتن').inputValue(),'تخصّ الطلب الرابع');
+ // And the results of the one that is open are its own.
+ await press(page,'تأكد الموعد').click();await page.getByText('تأكد موعد الطلب #104',{exact:false}).waitFor();
+ assert.deepEqual((await sent(page)).map(x=>[x.p_id,x.p_note]),[[F(1),null],[F(4),'تخصّ الطلب الرابع']]);
+ // An order opened from its own section, while the follow-up is still being saved.
+ await show(page,5);await hold(page);await press(page,'لم يرد').click();await page.waitForFunction(()=>calling.release);
+ await page.evaluate(()=>{location.hash='orders';});await openOrder(page,3);await form(page).waitFor();
+ await release(page);await page.getByText('سُجّل «لم يرد» للطلب #105',{exact:false}).waitFor();
+ assert.equal(await heading(page),'الطلب #103');assert.match(await said(sheet(page).locator(NOTE)),/اليوم، من 11 إلى 3/);
+ assert.equal(await form(page).getAttribute('data-call-result'),F(3));
+});
+
+test('on the orders’ list too an answer that comes late leaves the order opened meanwhile, and its results work',async t=>{
+ const page=await visit(t,{hash:'orders'});await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);await form(page).waitFor();
+ await hold(page);await press(page,'لم يرد').click();await page.waitForFunction(()=>calling.release);
+ await openOrder(page,4);await page.waitForFunction(id=>document.querySelector('#sheet [data-call-result]')?.dataset.callResult===id,F(4));
+ await sheet(page).locator('.order-manage').waitFor();
+ const reads=await page.evaluate(()=>calls.filter(c=>c[0]==='admin_order_directory').length);
+ await release(page);await page.getByText('سُجّل «لم يرد» للطلب #101',{exact:false}).waitFor();
+ await page.waitForFunction(n=>calls.filter(c=>c[0]==='admin_order_directory').length>n,reads);
+ assert.equal(await heading(page),'الطلب #104');assert.match(await said(sheet(page).locator(NOTE)),/من 6 إلى 9/);
+ await press(page,'تأكد الموعد').click();await page.getByText('تأكد موعد الطلب #104',{exact:false}).waitFor();await focused(page,NOTE);
+ assert.deepEqual((await sent(page)).map(x=>[x.p_id,x.p_result]),[[F(1),'no_answer'],[F(4),'confirmed']]);
+});
+
+test('a result that failed after another record was opened says which order it was, and nothing in the open one',async t=>{
+ const page=await visit(t);await row(page,1).waitFor();await show(page,1);
+ await page.evaluate(()=>{calling.fail=[{code:'PT403',message:'غير مسموح'}];});
+ await hold(page);await press(page,'لم يرد').click();await page.waitForFunction(()=>calling.release);await show(page,4);await release(page);
+ await page.getByText('نتيجة الطلب #101: غير مسموح').waitFor();
+ assert.equal(await heading(page),'متابعة الطلب #104');assert.equal(await form(page).locator('.form-error').textContent(),'');
+});
+
+test('the results of an open follow-up work on after the list beside it changed',async t=>{
+ for(const [name,after] of [['تأكد الموعد','confirmed'],['لم يرد','no_answer'],['موعد جديد','rescheduled']]){
+  const page=await visit(t);await row(page,5).waitFor();await show(page,5);
+  await page.getByRole('tab',{name:/^المتأخرة/}).click();await page.waitForFunction(()=>document.querySelectorAll('#page [data-ops-followup]').length===2);
+  await press(page,name).click();if(after==='rescheduled')await press(page,'حفظ الموعد الجديد').click();
+  await page.waitForFunction(()=>calling.sent.length===1);
+  const [one]=await sent(page);assert.deepEqual([one.p_id,one.p_result,one.p_expected_version],[F(5),after,1]);
+  await page.waitForFunction(()=>document.querySelector('#sheet [data-call-result]')?.dataset.version==='2');assert.equal(await heading(page),'متابعة الطلب #105');
+  // It is no row of this list, so there is no next one: the keyboard stays with the record.
+  await focused(page,'#sheet-title');
+ }
+});
+
+test('a press whose answer was lost is behind the record once that shows a newer one: the next press is written',async t=>{
+ const page=await visit(t);await row(page,1).waitFor();await show(page,1);
+ await page.evaluate(()=>{calling.fail=['lost'];});await press(page,'لم يرد').click();
+ const lost=form(page).getByText('لم يصل جواب الخادم.',{exact:false});await lost.waitFor();
+ // The follow-ups are read again by themselves, and the open record follows its row.
+ await page.locator('.live-state[data-state=live]').first().waitFor();
+ await page.evaluate(id=>signal('followups','followup',id),F(1));await page.waitForFunction(()=>document.querySelector('#sheet [data-call-result]')?.dataset.version==='2');
+ await lost.waitFor({state:'hidden'});
+ await press(page,'لم يرد').click();await page.waitForFunction(()=>document.querySelector('#sheet [data-call-result]')?.dataset.version==='3');
+ const [a,b]=await sent(page);assert.notEqual(a.p_request,b.p_request);assert.deepEqual([a.p_expected_version,b.p_expected_version],[1,2]);
+});
+
+test('a result pressed while another save is on its way says that it waits',async t=>{
+ const page=await visit(t,{hash:'orders'});await page.waitForFunction(()=>window.calling);
+ await page.evaluate(()=>{window.replies={admin_order_export:()=>new Promise(ok=>{window.exported=()=>ok({total:0,rows:[]});})};});
+ await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);await form(page).waitFor();
+ await page.evaluate(()=>document.querySelector('[data-action="orders-export"]').click());await page.waitForFunction(()=>window.exported);
+ await press(page,'لم يرد').click();await page.getByText('تجري عملية أخرى الآن. يمكن إعادة المحاولة بعد اكتمالها.').waitFor();
+ assert.equal((await sent(page)).length,0);
+});
+
+test('what was typed about a customer, and her number, are not left for the next account',async t=>{
+ const page=await visit(t,{hash:'orders'});await page.locator('#page .postponed').first().waitFor();
+ await openOrder(page,1);await form(page).getByLabel('ملاحظة للكابتن').fill('خاصة بالحساب الأول');
+ await page.locator('#page [data-contact]').first().click();const menu=page.locator('#contact-menu');await menu.waitFor();
+ // The session ends by itself while the number is open.
+ await page.evaluate(()=>{window.replies={subscription_access:()=>({schema:1,allowed:false})};window.dispatchEvent(new Event('focus'));});
+ await page.locator('#login-form').waitFor();
+ await page.waitForFunction(()=>!document.querySelector('#contact-menu').open);await page.waitForFunction(()=>document.querySelector('#contact-menu').textContent==='');
+ await page.evaluate(()=>{window.replies={};});
+ await page.locator('#login-form [name=email]').fill('second@example.test');await page.locator('#login-form [name=password]').fill('preview-fixture');await page.locator('#login-form button[type=submit]').click();
+ await page.locator('#page .postponed').first().waitFor();await openOrder(page,1);await form(page).waitFor();
+ assert.equal(await form(page).getByLabel('ملاحظة للكابتن').inputValue(),'');
+ // With no record open there is nothing else that would take the menu away with it.
+ await sheet(page).getByRole('button',{name:'إغلاق'}).click();await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ await page.locator('#page [data-contact]').first().click();await menu.waitFor();
+ await page.evaluate(()=>{window.replies={subscription_access:()=>({schema:1,allowed:false})};window.dispatchEvent(new Event('focus'));});
+ await page.locator('#login-form').waitFor();await page.waitForFunction(()=>{const m=document.querySelector('#contact-menu');return !m.open&&m.textContent==='';});
 });
 });

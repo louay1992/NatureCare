@@ -94,7 +94,7 @@ export function resultForm(f,{place='list',over=f.kind!=='call'&&appointmentMiss
   <div class="call-answers">${over?'':press('confirmed','تأكد الموعد','check','primary')}${press('rescheduled','موعد جديد','calendar-blank',over?'primary':'secondary',' aria-expanded="false" aria-controls="call-new"')}${press('no_answer','لم يرد','clock-counter-clockwise','secondary')}</div>
   <fieldset class="call-new" id="call-new" hidden><legend class="sr-only">الموعد الجديد</legend>
    <div class="creq-reasons call-ready" role="group" aria-label="مواعيد جاهزة"></div>
-   <div class="call-when"><label class="field"><span>اليوم</span><input type="date" name="day" dir="ltr"></label>${time('from','من الساعة')}${time('to','إلى الساعة')}</div>
+   <div class="call-when"><label class="field"><span>يوم التوصيل</span><input type="date" name="day" dir="ltr"></label>${time('from','من الساعة')}${time('to','إلى الساعة')}</div>
    <p class="call-said" aria-live="polite"></p>
    <button type="submit" class="button primary">${icon('check')}<span>حفظ الموعد الجديد</span></button>
   </fieldset>`}

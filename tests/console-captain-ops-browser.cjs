@@ -122,8 +122,8 @@ const fixture=`
   await first.getByText('مُصعّد للإدارة',{exact:true}).waitFor();
   await first.getByText('طلب الزبون',{exact:true}).waitFor();
   await main.locator('tr[data-ops-followup="f2"]').getByText('مؤكد',{exact:true}).waitFor();
-  // The delivery window is shown in Damascus time (UTC+3): 07:00Z–10:00Z is 10:00–13:00 on the same day.
-  await first.getByText('2 كانون الأول، 10:00 – 13:00',{exact:true}).waitFor();
+  // The delivery window is shown in Damascus time (UTC+3), as the customer hears it: 07:00Z–10:00Z is from 10 to 1.
+  await first.getByText('2 كانون الأول، من 10 إلى 1',{exact:true}).waitFor();
   // The province appears because the list spans two provinces.
   await first.getByText('دمشق',{exact:true}).waitFor();
   await tab('مواعيد الاتصال').click();

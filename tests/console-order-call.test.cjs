@@ -43,3 +43,8 @@ test('a search for a product puts the one whose code or name it is first',async(
  const {pickRows}=await import('../console-picker.js'),items=[{id:1,name:'ماسك كريم الورد'},{id:2,name:'كريم الورد الدمشقي'},{id:3,name:'كريم الورد',barcode:'621001'},{id:4,name:'زيت'}],ids=typed=>pickRows(items,p=>[p.name,p.barcode],typed).map(p=>p.id);
  assert.deepEqual(ids('كريم الورد'),[3,2,1]);assert.deepEqual(ids('٦٢١٠٠١'),[3]);assert.deepEqual(ids(''),[1,2,3,4]);assert.deepEqual(ids('صابون'),[]);
 });
+
+test('an order that is still running is not called a past one',async()=>{
+ const {knownLine}=await load(),line=(delivered,open)=>knownLine({known:true,open,past:{delivered,returned:0,cancelled:0},last_order_at:new Date(Date.now()-864e5).toISOString()});
+ assert.equal(line(0,1),'لهذا الرقم طلب واحد، أمس');assert.equal(line(0,2),'لهذا الرقم طلبان، آخرهما أمس');assert.equal(line(1,1),'لهذا الرقم طلبان سابقان، آخرهما أمس');
+});

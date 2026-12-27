@@ -116,10 +116,37 @@ test('until the server answers nothing is «not found», and when it cannot the 
  assert.deepEqual(await orders(page),['160','159','158','157','156','155']);assert.ok(await box.getByRole('button',{name:/كل الطلبات المطابقة/}).isVisible());
 });
 
+test('until the server says when an order goes out its line says that this is being read, and the answer moves nothing',async t=>{
+ for(const size of [PHONE,{width:320,height:640},DESK]){
+  const page=await open(t,'home',{size,clock:NOON,setup:()=>{window.replies={admin_search:()=>new Promise((yes,no)=>{window.found=yes;window.failed=no;}),
+   admin_financial_people:()=>({rows:[{id:'s1',person_type:'captain',role:'captain',name:'زبون سامي'}]})};}});
+  const asked=n=>page.waitForFunction(n=>calls.filter(c=>c[0]==='admin_search').length===n,n),box=page.locator('#search-results');
+  await ask(page,'زبون');await asked(1);await line(page,159).waitFor();
+  // What another question brings first stands under them.
+  await box.getByText('كشف الحركات · كابتن').waitFor();
+  await page.locator('#command').evaluate(d=>Promise.allSettled(d.getAnimations().map(x=>x.finished)));
+  const places=()=>page.locator('#search-results [data-value^="order:"]').evaluateAll(all=>all.map(x=>x.dataset.value+' '+Math.round(x.getBoundingClientRect().top))),before=await places();
+  assert.equal(before.length,6);
+  const states=await page.locator('#search-results .order-found').evaluateAll(all=>all.map(x=>[x.querySelector('.status-pill').textContent.trim(),x.querySelector('.order-due')?.textContent??'']));
+  assert.ok(states.some(([,due])=>due));for(const [state,due] of states)assert.equal(due,/بلا كابتن|جديد|تم التسليم|ملغى|مرتجع/.test(state)?'':'جارٍ قراءة الموعد…',state);
+  // The answer has them in another order, with one appointment among them, and brings an account and a product too.
+  await page.evaluate(([ids,at])=>found({orders:ids.map((id,i)=>({id,order_no:Number(id.slice(-3)),customer:'زبون '+Number(id.slice(-3)),phone:'0933000001',status:server.order(Number(id.slice(-3))).status,captain:'سامي',total:200,created_at:'2026-12-20T09:00:00Z',postponed:i===2?at:null})).reverse(),
+   products:[{id:'p1',name:'زبون الورد'}],people:[{id:'u1',role:'captain',name:'زبون سامي',phone:'0933000009'}],teams:[]}),[before.map(v=>v.slice(6,42)),postponed('2026-12-28',true)]);
+  await box.getByText('مؤجل إلى الغد، من 2 إلى 5').waitFor();assert.deepEqual(await places(),before,'no line moved at '+size.width);
+  assert.equal(await box.getByText('جارٍ قراءة الموعد…').count(),0);
+  assert.deepEqual((await box.locator('h3').allTextContents()).map(x=>x.split(' ')[0]),['الطلبات','المنتجات','الحسابات','السجلات']);
+  // The answer does not come: each line says so, with another try beside the name of the group.
+  await ask(page,'زبون 14');await asked(2);await line(page,149).waitFor();const held=await places();await page.evaluate(()=>failed(Error('x')));
+  await line(page,149).getByText('تعذّرت قراءة الموعد').waitFor();assert.deepEqual(await places(),held,'the failure moves nothing at '+size.width);
+  const retry=box.locator('h3').getByRole('button',{name:'إعادة المحاولة'});await retry.click();await asked(3);
+  await line(page,149).getByText('جارٍ قراءة الموعد…').waitFor();assert.equal(await retry.count(),0);
+ }
+});
+
 test('six orders are the most it shows, and the rest are one press away in the orders',async t=>{
  const six=[...ORDERS,{...ORDERS[4],id:uuid(900),order_no:900}],page=await open(t,'home',server(six));
  await ask(page,'هبه');const all=page.getByRole('button',{name:/كل الطلبات المطابقة/});await all.waitFor();
- assert.equal(await said(page.locator('.nc-result-group').filter({has:all}).locator('h3')),'الطلبات 6');
+ assert.equal(await said(page.locator('.nc-result-group').filter({has:all}).locator('h3')),'الطلبات أول 6','more of them than it shows');
  await all.click();await page.locator('#command').waitFor({state:'hidden'});
  assert.equal(await page.locator('[data-order-filter="search"]').inputValue(),'هبه');
  await page.waitForFunction(()=>calls.some(c=>c[0]==='admin_order_directory'&&c[1].p_filters.search==='هبه'));

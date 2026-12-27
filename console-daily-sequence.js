@@ -61,6 +61,8 @@ export function showSequence(sheet,state,route,id,api){
  }
  async function step(delta){
   if(api.blocked()||!here())return;
+  if(goal===null&&!await api.leave())return;
+  if(api.blocked()||!here())return;
   if(goal!==null){goal=Math.min(last,Math.max(0,goal+delta));return;}
   const item=cursor(state,route,at);
   if(!item)return api.notify('تغيّرت القائمة. يلزم فتح السجل من النتائج الحالية.',{kind:'info'});

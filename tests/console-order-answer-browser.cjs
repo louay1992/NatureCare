@@ -55,6 +55,7 @@ test('where it is, who has it, when it comes and how much she pays are said in w
   set(158,{status:'new',captain_id:null,captain:null,captain_phone:null});
   set(157,{status:'no_answer',captain_eta:at(-2*hour),payment:{method:'shamcash_cod',status:'due',delivery_mode:'street'}});
   set(156,{status:'delivered',status_at:at(-20*hour),delivered_at:at(-21*hour)});
+  set(152,{status:'delivered',status_at:at(-17*hour),delivered_at:at(-17*hour)});
   set(155,{status:'cancelled',cancelled_by:'captain',status_at:at(-hour)});
   set(154,{status:'in_delivery',payment:{method:'shamcash_prepaid',status:'paid',delivery_mode:'street'},postponed:{id:uuid(400),deliver_from:at(26*hour),deliver_to:at(29*hour),confirmed:true,reason:'customer_request',postpone_count:1}});
   set(153,{status:'in_delivery',payment:undefined,postponed:undefined,customer_name:null,customer_phone:null,captain:null,products:[]});
@@ -65,8 +66,10 @@ test('where it is, who has it, when it comes and how much she pays are said in w
   158:'لم يُسند لكابتن بعد، فلا موعد للتوصيل. يدفع الزبون 265 ل.س نقدًا عند الاستلام.',
   157:'مع الكابتن سامي، ولم يرد الزبون في آخر محاولة. فات الوقت الذي حدّده الكابتن: اليوم الساعة 10. يدفع الزبون 265 ل.س بشام كاش عند الاستلام.',
   156:'سلّمه الكابتن سامي أمس الساعة 3. المبلغ عند التسليم 265 ل.س نقدًا.',
+  // An evening says that it is one: «الساعة 7» alone could be the morning.
+  152:'سلّمه الكابتن سامي أمس الساعة 7 مساءً. المبلغ عند التسليم 265 ل.س نقدًا.',
   155:'ألغاه الكابتن اليوم الساعة 11، ولن يُوصَّل.',
-  154:'مع الكابتن سامي. مؤجل إلى الغد، من 2 إلى 5 الاثنين، 28 كانون الأول · مؤكد مع الزبون · السبب: طلب الزبون دفع الزبون 265 ل.س مسبقًا، ولا يدفع شيئًا عند الاستلام.',
+  154:'مع الكابتن سامي. مؤجل إلى الغد، من 2 إلى 5 الاثنين، 28 كانون الأول · مؤكد مع الزبون · سبب التأجيل: طلب الزبون دفع الزبون 265 ل.س مسبقًا، ولا يدفع شيئًا عند الاستلام.',
   // An older server, and an order with holes: still a sentence, and never an empty line.
   153:'خرج للتوصيل مع الكابتن سامي. لم يُحدَّد وقت الوصول بعد. يدفع الزبون 265 ل.س عند الاستلام.'};
  for(const [n,words] of Object.entries(says)){
