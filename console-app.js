@@ -62,7 +62,7 @@ import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_RO
 import {newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
-import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,unknownOutcome,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,working,showFieldErrors,tellForm,watchInvalid} from './console-feedback.js';
+import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,unknownOutcome,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,working,showFieldErrors,clearFieldErrors,fieldErrors,tellForm,watchInvalid,watchProblems,watchDoublePress} from './console-feedback.js';
 import {createAccessWatch} from './console-access.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {exchangeDesk} from './console-exchanges.js';
@@ -86,6 +86,7 @@ const authGate=new DeliverySession(consoleSessionKey);
 const backend=new ConsoleBackend(client);
 // Messages, questions and the leave question of the whole console (console-feedback.js). Every section is given `feedback`
 // and takes what it needs of it.
+watchDoublePress();
 const messages=createMessages(),{notify,setOnline}=messages,dialogs=createDialogs(),{ask,confirmAction,promptAction}=dialogs,leaveGuard=createLeaveGuard(confirmAction);
 const feedback={notify,ask,leaveGuard};
 /** A failed action, said once: its reason in Arabic, or the caller's own words. */
@@ -2308,7 +2309,14 @@ function orderInvalidate({keep=false}={}){
   const submit=orderForm()?.querySelector('[type="submit"]');if(submit)submit.disabled=true;
 }
 function orderQuoteSettle(){const box=$('order-quote');if(!box?.classList.contains('is-loading'))return;box.classList.remove('is-loading');box.removeAttribute('aria-busy');if(!orderDraft?.quote)box.innerHTML='';}
-function orderPaint(){const form=orderForm();if(!form||!orderDraft)return;const scroll=sheet.scrollTop;sheet.innerHTML=orderCreateSheet(state.data,orderDraft);sheet.scrollTop=scroll;}
+function orderPaint(){
+  const form=orderForm();if(!form||!orderDraft)return;
+  // What is still wrong keeps its words; the lines of the products only while there are as many.
+  const scroll=sheet.scrollTop,rows=[...form.querySelectorAll('.order-line')],said=fieldErrors(form).map(([el,text])=>[rows.indexOf(el.closest('.order-line')),el.name,text]);
+  sheet.innerHTML=orderCreateSheet(state.data,orderDraft);sheet.scrollTop=scroll;
+  const next=orderForm(),lines=next.querySelectorAll('.order-line');
+  showFieldErrors(next,said.filter(([line])=>line<0||lines.length===rows.length).map(([line,name,text])=>[(line<0?next:lines[line]).querySelector(`[name="${name}"]`),text]),{go:false});
+}
 function startOrder(){
   if(busy||state.error||!state.loaded)return;
   const kept=newOrders.of(state.user.id);
@@ -2316,7 +2324,7 @@ function startOrder(){
 }
 // The draft that came back is not the order wanted now: an empty form, and the draft one press away until something is written.
 function orderFresh(){
-  orderSync();const left=orderDraft,put=draft=>{orderDraft=draft;dirty=draft===left;orderPaint();orderForm().querySelector('[name=mode]:checked')?.focus({preventScroll:true});};
+  orderSync();const left=orderDraft,put=draft=>{orderDraft=draft;dirty=draft===left;clearFieldErrors(orderForm());orderPaint();orderForm().querySelector('[name=mode]:checked')?.focus({preventScroll:true});};
   newOrders.forget();put(newOrderDraft());
   notify('أُفرغ النموذج.',{kind:'info',action:{label:'تراجع',run(){
     if(!orderForm()||dirty){notify('كُتب في النموذج بعد إفراغه، فلا تعود المسودة السابقة.',{kind:'info'});return;}
@@ -4075,7 +4083,7 @@ window.addEventListener('focus',()=>void access.again());
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
 setInterval(()=>{newOrders.sweep();if(!document.hidden&&!busy)void access.again();},60000);
-watchTabs();watchRailTips();watchDropZones();watchDigits();watchInvalid();watchViewport();keepFocus(root,()=>state.route);
+watchTabs();watchRailTips();watchDropZones();watchDigits();watchInvalid();watchProblems();watchViewport();keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 // The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.
 const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;

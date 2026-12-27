@@ -177,6 +177,8 @@ html .button.is-working { justify-content: center; padding-inline: 4px; opacity:
 /* What is wrong is said under its field (showFieldErrors in console-feedback.js). */
 html :is(input, select, textarea)[data-wrong] { border-color: var(--nc-negative, #9b2c2c) !important; }
 .field > .field-error, .field-error[id^=wrong-], .field > #order-phone-error { display: block; margin: 0; color: var(--nc-negative, #9b2c2c); font-size: 13px; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
+/* The styles of the console colour small print by themselves: this one is not small print. */
+html[data-nc-style] :is(.field > .field-error, .field-error[id^=wrong-], .field > #order-phone-error) { color: var(--nc-negative, #9b2c2c); }
 .field > .field-error:empty { display: none; }
 .field > #order-phone-error { min-height: 0; }
 

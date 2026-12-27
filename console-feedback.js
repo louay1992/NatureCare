@@ -304,13 +304,15 @@ function reveal(el){
  if(!el.getClientRects().length)el.dispatchEvent(new CustomEvent('field-hidden',{bubbles:true}));
  return el.getClientRects().length>0;
 }
+/** What is said now: [[field, message], …]. A form that is drawn again gives it to showFieldErrors with `go:false`, for the same fields. */
+export const fieldErrors=form=>[...form.querySelectorAll('[data-wrong]')].map(el=>[el,(el.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)).find(x=>x?.matches('.form-error,.field-error'))?.textContent||'']);
 export function clearFieldErrors(form){for(const el of form.querySelectorAll('[data-wrong]'))wrong.get(el)?.();}
 /**
  * problems: [[field, message], …] in the order of the form. Each message is written under its own field and leaves when the
  * field changes; the first one comes clear of whatever sticks over the form and takes the focus → false when none is drawn,
  * so the caller says it for the whole form (tellForm).
  */
-export function showFieldErrors(form,problems){
+export function showFieldErrors(form,problems,{go=true}={}){
  clearFieldErrors(form);
  const drawn=problems.filter(([el])=>el?.isConnected&&form.contains(el)&&!wrong.get(el));
  for(const [el,message] of drawn){
@@ -333,6 +335,7 @@ export function showFieldErrors(form,problems){
   wrong.set(el,over);el.addEventListener('input',over);el.addEventListener('change',over);
  }
  const first=drawn[0]?.[0];if(!first)return false;
+ if(!go)return true;
  reveal(first);
  first.focus({preventScroll:true});first.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});
  return true;
@@ -354,6 +357,13 @@ function refused(el){
  if(v.tooLong)return `اكتب ${LETTERS(el.maxLength)} على الأكثر.`;
  return el.title||'الصيغة غير صحيحة.';
 }
+/** The check of a form marked novalidate, by the rules its fields carry: says what is wrong under each → true when nothing is. */
+export function checkForm(form){
+ const fields=[...form.elements].filter(el=>el.willValidate&&!el.validity.valid);
+ if(!fields.length)return true;
+ if(!showFieldErrors(form,fields.map(el=>[el,refused(el)])))form.reportValidity();
+ return false;
+}
 /**
  * The browser says what it refuses in a bubble of its own, in its own language, one field at a time and often under the bar.
  * Every form that leaves the check to the browser says it here instead; a form marked novalidate has its own words.
@@ -366,6 +376,35 @@ export function watchInvalid(){
   const first=fields.findIndex(reveal);if(first<0)return;
   e.preventDefault();
   if(e.target===fields[0])showFieldErrors(form,fields.slice(first).map(el=>[el,refused(el)]));
+ },true);
+}
+
+/**
+ * A failure is often written in a line the window already has, at the end of its text: under the bar with the buttons, or far
+ * below the button that was pressed. Written there, it is brought in view; one that can be read already moves nothing. What
+ * is said under a field is showFieldErrors' own, and a page moves for nobody: only an open window does.
+ */
+export function watchProblems(){
+ new MutationObserver(records=>{
+  for(const {target:box} of records){
+   if(!box.matches?.('.form-error,[role=alert]')||!box.textContent.trim()||box.closest('.field,#toast')||!box.closest('dialog[open]')||!box.getClientRects().length)continue;
+   const r=box.getBoundingClientRect(),at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+   if(!at||!box.contains(at)){box.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});return;}
+  }
+ }).observe(document.body,{subtree:true,childList:true});
+}
+/**
+ * A double press counts once. The first press may draw the next step under the same finger («اعتماد», then «تأكيد خصم …»), and
+ * the second would confirm what nobody has read. The same button pressed again («التالي») is not held back.
+ */
+export function watchDoublePress(){
+ let last=null;
+ document.addEventListener('click',e=>{
+  if(!e.detail)return;
+  const button=e.target.closest?.('button,a,summary,label'),now=performance.now(),was=last,own=b=>b?.dataset.action||b;
+  const again=was&&(e.detail>1||e.pointerType!=='mouse'&&now-was.at<350&&Math.hypot(e.clientX-was.x,e.clientY-was.y)<24);
+  if(again&&button&&was.button&&own(button)!==own(was.button)){e.preventDefault();e.stopImmediatePropagation();return;}
+  last={button,at:now,x:e.clientX,y:e.clientY};
  },true);
 }
 
