@@ -32,6 +32,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
+const { checkPlusDock } = require("./plus-dock.cjs");
 const { createGoalsFixture } = require("./review-goals.cjs");
 
 const root = path.resolve(process.argv[2] || "../../dist/marketer");
@@ -254,6 +255,7 @@ const server = http.createServer((q, r) => {
     const sections = page.getByRole("tablist", { name: "أقسام مكافآتي", exact: true });
     await sections.waitFor({ timeout: 20000 });
     await page.waitForTimeout(400);
+    report.dock = await checkPlusDock(page, "مكافآتي");
     const labels = await sections.evaluate((list) => [...list.querySelectorAll('[role="tab"]')].map((t) => {
       const text = [...t.querySelectorAll("div,span")].filter((e) => !e.children.length && e.textContent.trim()).pop();
       const box = t.getBoundingClientRect();
@@ -375,6 +377,7 @@ const server = http.createServer((q, r) => {
     await page.waitForTimeout(200);
     const reducedPoses = await pillFrames("الأهداف");
     report.pillPosesReduced = reducedPoses;
+    report.goalsDock = await checkPlusDock(page, "الأهداف");
     assert.ok(reducedPoses <= 2, `with reduced motion turned on mid-session the pill jumps (${reducedPoses} poses)`);
     await page.emulateMedia({ reducedMotion: reducedAtStart ? "reduce" : "no-preference" });
     await tap(tab("أهدافي الخاصة"));

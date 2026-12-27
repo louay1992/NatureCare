@@ -78,7 +78,7 @@ export const chooseWheelGift = (p_draw: string, p_prize: string) =>
 export const spinWheel = ({ campaign, request }: WheelAttempt) =>
   rpc<WheelState>("marketer_spin_reward_wheel", { p_campaign: campaign, p_request: request });
 
-export function useWheelState(enabled: boolean, owner: string) {
+export function useWheelState(enabled: boolean, owner: string, revision?: number, turn?: number) {
   const [snapshot, setSnapshot] = useState<{ owner: string; wheel: WheelState }>();
   const generation = useRef(0);
   useEffect(() => {
@@ -91,7 +91,7 @@ export function useWheelState(enabled: boolean, owner: string) {
       if (current && request === generation.current) setSnapshot(undefined);
     });
     return () => { current = false; };
-  }, [enabled, owner]);
+  }, [enabled, owner, revision, turn]);
   const update = useCallback((wheel: WheelState) => {
     generation.current++;
     setSnapshot({ owner, wheel });

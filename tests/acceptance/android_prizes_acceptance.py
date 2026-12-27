@@ -23,6 +23,7 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
             if entry is not None:
                 x,y=self.ui.center(entry)
                 self.ui.adb('shell','input tap %d %d' % (x,y))
+                self.find_id('monthly-activity-heading')
                 self.ui.find('قبول النشاط الشهري',exact=True)
                 return
             self.ui.adb('shell','input swipe 95 600 95 1450 300',check=False)
@@ -134,7 +135,8 @@ class AndroidPrizesAcceptance(AndroidMonthlyAcceptance):
             assert self.ui.psql("select count(*) from naturecare_private.reward_vouchers where store_claim_id='%s'" % str(UUID(claim)))=='0'
             self.rpc(self.owner_token,'admin_marketer_reward_decision',{'p_claim':claim,'p_accept':True,'p_note':'قبول معزول'})
             self.use_coupon(claim)
-            self.restart();self.ui.open_store();self.ui.scroll_to('قسائمي');self.ui.tap('قسائمي',exact=True)
+            # The voucher tab is above the gallery. Do not scroll past it to the last reward.
+            self.restart();self.ui.open_store(scroll_gallery=False);self.ui.tap_clickable('قسائمي')
             self.ui.scroll_to('من متجر النقاط');self.ui.find('من متجر النقاط',exact=True);self.ui.shot('33-store-used');self.ui.save_native_state('33-store-used')
             return {'monthly_kinds':[r['kind'] for r in receipts],'native_parallel_claims_single_award':True,'native_store_redemption':True,'coupon_checkout':'native cart, selector, recipient, review and send; database verifies one order','production_touched':False}
         finally:

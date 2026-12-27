@@ -1,3 +1,4 @@
+require("./build/plus-surface.cjs")(__dirname);
 const { getDefaultConfig } = require("expo/metro-config");
 const path = require("node:path");
 const config = getDefaultConfig(__dirname);
