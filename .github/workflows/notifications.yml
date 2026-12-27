@@ -152,6 +152,8 @@ jobs:
               node tests/console-search-browser.cjs
           - group: list-work
             commands: node tests/console-list-work-browser.cjs
+          - group: links
+            commands: node tests/console-links-browser.cjs
           - group: customer
             commands: |
               node tests/console-customer-browser.cjs

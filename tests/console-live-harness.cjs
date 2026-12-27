@@ -39,7 +39,8 @@ Object.assign(S,{invoice,transfer,goods,
 window.signal=(section,kind,id)=>window.rooms['console:'+section]?.forEach(r=>r.heard?.({event:'changed',payload:{kind,id:id??null,revision:1}}));
 window.dropLive=()=>{window.joinAnswer='CHANNEL_ERROR';for(const list of Object.values(window.rooms))for(const r of [...list])r.status?.('CHANNEL_ERROR');};
 window.supabase={createClient:()=>({
- auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
+ // window.signedOut: nobody has signed in yet, and the login form lets anyone in.
+ auth:{getSession:async()=>({data:{session:window.signedOut?null:session}}),signInWithPassword:async()=>{window.signedOut=false;return {data:{session},error:null};},onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
  from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[]}[table]||[];
   const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},

@@ -382,6 +382,19 @@ export function captainOps(ctx){
   attempt=null;(ctx.openRecord||ctx.openSheet)(callSheet(f),{kind:'followup',id:f.id});follow('followup','followups',f,callSheet);
  }
 
+ // A follow-up by its id, from a link or after a reload. The server lists them by filter only, and these two hold every open one:
+ // the list turns to the page it stands on.
+ async function openById(id){
+  const st=slice('followups'),session=ctx.session();
+  if(!row('followups',id))search:for(const filter of ['postponed','calls'])for(let offset=0;;offset+=OPS_PAGE){
+   const result=await backend.followups(filter,offset),rows=result?.rows||[];if(session!==ctx.session())return true;
+   if(rows.some(x=>x.id===id)){++reads.followups;Object.assign(st,{filter,offset,result,loading:false,error:''});learn(result);paint('followups');break search;}
+   if(rows.length<OPS_PAGE)break;
+  }
+  if(!row('followups',id))return false;
+  openFollowup(id);return true;
+ }
+
  // ---- What a call to the customer ended with: from the record of a follow-up, or beside the appointment on the order's page ----
  // attempt: a press whose answer was lost. The same press is the same request, so the server writes it once.
  // called: the follow-up behind each form, and the form of the order's page, which this file puts there itself.
@@ -583,5 +596,5 @@ export function captainOps(ctx){
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,loadSummary,quietSummary,click,submit,orderResult};
+ return {load,loadSummary,quietSummary,click,submit,orderResult,openById};
 }

@@ -62,11 +62,15 @@ export function createNavigator({resume}={}){
    window.scrollTo({top:Math.min(pending.y,max),behavior:'instant'});
    if(max>=pending.y)pending=null;
   },
-  push(state){run(()=>history.pushState(state,'',location.hash));},
+  // A step over the section on screen, under the address of what opened or the one that is there. A state that names its section
+  // (`on`) keeps the section's place in the history too: after a reload the step itself is all that is known of it.
+  push(state,hash){run(()=>history.pushState(state.on?{...state,at}:state,'',hash||location.hash));},
+  /** Another record took the place of the open one: the same step, under its address. */
+  mark(hash){run(()=>{if(history.state?.ncSheet&&location.hash!==hash)history.replaceState(history.state,'',hash);});},
   rewind(steps){
    if(steps<=0)return;
-   // The rewind lands on the section's entry, whose address is the one on screen (record steps keep the hash).
-   ignore++;waiters=waiters||[];landing=location.hash;history.go(-steps);
+   // The rewind lands on the section's entry. A record's step names its section, any other has the section's own address.
+   ignore++;waiters=waiters||[];landing=history.state?.on?'#'+history.state.on:location.hash;history.go(-steps);
    setTimeout(()=>{if(waiters){ignore=Math.max(0,ignore-1);flush();}},500);
   },
   // A hash typed or linked while a rewind is landing waits for it, or the rewind would carry the page back.

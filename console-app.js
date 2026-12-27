@@ -43,6 +43,7 @@ import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchCutText,watchDropZones,watchDigits,hideRailTip,forgetWhole} from './console-ui.js';
 import {onPhone,watchPhoneSheets} from './console-phone-lists.js';
+import {recordKind,recordHash,readAddress} from './console-links.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
@@ -276,7 +277,12 @@ const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(rout
 // A tool with its own levels inside the sheet («الأجواء الموسمية»: a scene full screen on a phone) adds a history step;
 // the phone's back then returns to its list through `sheetInner` instead of closing the sheet.
 let sheetInner=null;
-const sheetLevel={push(back){sheetInner=back;nav.push({ncSheet:++sheetDepth});},pop(){if(sheetInner&&sheetDepth>1)history.back();}};
+const sheetLevel={push(back){sheetInner=back;stepIn(++sheetDepth);},pop(){if(sheetInner&&sheetDepth>1)history.back();}};
+// The open record when it has an address (console-links.js), and the address of the step it stands on. A form opened from inside
+// a record is none itself, and leaves the step its address: a reload opens the record.
+let linked=null,stepHash='';
+const addressOf=record=>{const of=recordKind(record);return of&&canRead(of.section)?recordHash(record):'';};
+const stepIn=depth=>nav.push({ncSheet:depth,on:state.route},stepHash||'#'+state.route);
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
 const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
@@ -482,9 +488,12 @@ function toggleRail(){
 // The sections in the menu: a server without the captains' transfers has no such sections (console-peer-transfers.js).
 const openRoutes=()=>(state.routes||ROUTES).filter(([id])=>state.peerTransfers.available!==false||!PEER_ROUTES.includes(id));
 function canRead(route){return (state.routes||ROUTES).some(([id])=>id===route);}
+const sectionTitle=route=>fullRoutes.find(([id])=>id===route)?.[1]||'';
 function canEdit(route=state.route){return !state.scoped||state.permissions.get(sectionOf(route))==='write';}
 function canApproveMembership(){return !!state.user&&state.route==='staff'&&!state.scoped&&!state.adsOnly;}
-function routeFromHash(hash=location.hash){const id=hash.slice(1);return canRead(id)?id:(state.routes||ROUTES)[0]?.[0]||'home';}
+// The section of an address, or of this step in the history: a record may stand over another section than its own (an order opened
+// from the home page), and its step says which.
+function routeFromHash(hash){const on=hash===undefined?history.state?.on:null,{route}=readAddress(hash??location.hash);return on&&canRead(on)?on:canRead(route)?route:(state.routes||ROUTES)[0]?.[0]||'home';}
 function paintSectionControls(){
  const readOnly=!canEdit();
  for(const area of [$('page'),sheet]){
@@ -653,7 +662,9 @@ async function boot(){
       message=>showInviteError($('admin-invite-form'),message));
    }
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
-   state.route=routeFromHash(location.hash||('#'+preferredRoute(preferenceKey,state.routes||ROUTES)));if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon,state.routes||ROUTES);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
+   // An address of a record opens its section first. After a reload the record keeps the step it stood on; a link gets the list under it.
+   const came=readAddress(location.hash),kept=came.record&&canRead(recordKind(came.record).section)&&history.state?.ncSheet||0;
+   state.route=location.hash?routeFromHash():routeFromHash('#'+preferredRoute(preferenceKey,state.routes||ROUTES));if(!kept&&state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon,state.routes||ROUTES);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);if(!kept)nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));listOf(came.record);const read=refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});entering=read;void follow(came,{entry:kept});await read;
  }catch(e){
   if(snapshot!==generation)return;
   const said=arabicError(e,'تعذّر التحقق من الدخول. يلزم التحقق من الإنترنت ثم إعادة المحاولة.');
@@ -887,6 +898,56 @@ function applyDirectoryView(route,filters){
   Object.assign(state[route],filters,{offset:0,page:null});void loadInventory();
  }
 }
+// How each kind of record is opened from its address (console-links.js). `read` starts at once, beside the section's own reads, and
+// tells whether the record is there; `open` answers false when it is not.
+const LINKED={
+ order:{read:r=>backend.orderFull(r.id),open:(r,read)=>read?.id?showOrder(r.id,{read}):false},
+ product:{async open(r){if(!state.catalogue.data)await loadCatalogue();const c=state.catalogue;if(!c.data)throw Error(c.error);return c.data.products.some(p=>p.id===r.id)&&edit('product:'+r.id);}},
+ team:{read:r=>backend.teamDetails(r.id),open:(r,read)=>read?.id?showTeam(r.id,{read}):false},
+ person:{read:r=>backend.userDetails(r.role,r.id),open:(r,read)=>read?.id?showUser(r.id,'',r.role,{read}):false},
+ followup:{open:r=>captainWork.openById(r.id)},
+ transfer:{read:r=>backend.rpc('stock_transfer_details',{p_id:r.id}),open:(r,read)=>read?.id?showStockTransfer(r.id,{read}):false},
+};
+// The people are listed by role: the list under a person is hers.
+function listOf(record){
+ if(record?.kind!=='person'||state.users.role===record.role||!USER_KINDS.some(([role])=>role===record.role&&role!=='training'))return false;
+ Object.assign(state.users,{role:record.role,offset:0,withoutTeam:false,result:null,details:null});return true;
+}
+let followed=0;
+/**
+ * The record an address names, over the section on screen: from a link, after a reload or one step forward (`entry`: the step of
+ * the history it stands on already). `section`: the read of that section, which may still be on its way.
+ */
+async function follow({record,cut},{entry=0,section=entering}={}){
+ if(!record){if(cut)notify('الرابط غير مكتمل، ففُتح القسم وحده.',{kind:'info',key:'link'});return;}
+ const of=recordKind(record),turn=++followed,session=generation;
+ if(!canRead(of.section)){notify(`لا يفتح هذا الحساب قسم «${sectionTitle(of.section)}»، فلم يُفتح الرابط.`,{kind:'info',key:'link'});return;}
+ if(listOf(record)&&state.route==='staff')void loadUsers();
+ const read=LINKED[record.kind].read?.(record);read?.catch(()=>{});
+ editor=null;dirty=false;clickInSheet=false;
+ openSheet(sheetHead(of.name)+'<p class="padded" role="status">جارٍ التحميل…</p>',{record:['order','followup','transfer'].includes(record.kind)?record:null,at:record,entry});
+ const modal=modalGeneration,current=()=>turn===followed&&session===generation&&sheet.open&&modal===modalGeneration;
+ try{
+  await section;if(!current())return;
+  if(!state.loaded)throw Error(state.error);
+  const row=await read;if(!current())return;
+  if(await LINKED[record.kind].open(record,row)===false)throw Error(of.name+(of.name.endsWith('ة')?' غير موجودة':' غير موجود'));
+  // The row it was opened over: marked, in sight, and where the focus goes back to.
+  const opener=turn===followed&&sheet.open&&(openerOf(record)||[['edit','product:'],['team-details',''],['user-details','']].map(([action,of])=>findByKey({action,value:of+record.id})).find(Boolean));
+  if(opener){opener.scrollIntoView({block:'nearest',behavior:'instant'});returnFocus=opener;returnKey=focusKey(opener);listScroll=scrollY;}
+ }catch(e){
+  if(!current())return;
+  const said=arabicError(e,'تعذّر التحميل. يمكن إعادة المحاولة.');
+  if(state.loaded&&said&&!noAnswer(e)){await closeSheet();notify('تعذّر فتح الرابط: '+said,{kind:'error',key:'link'});return;}
+  sheet.innerHTML=sheetHead(of.name)+`<div class="sheet-body">${readError(said||'تعذّر التحميل. يمكن إعادة المحاولة.','link-retry')}</div>`;
+ }
+}
+async function copyRecordLink(){
+ if(!linked)return;
+ const {section,name}=recordKind(linked),url=location.origin+location.pathname+recordHash(linked);
+ try{await navigator.clipboard.writeText(url);}catch{notify('تعذّر النسخ. الرابط: '+url,{kind:'error',key:'link'});return;}
+ notify(`نُسخ رابط ${name}. يفتحه من له صلاحية قسم «${sectionTitle(section)}».`,{key:'link'});
+}
 // The filters change only once the way is clear: a no to the leave question leaves the list as it was.
 function openOrders(filter){return navigate('orders',{},{ready(){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}});}
 // The other numbers of the home page do the same: a clean search, and that number's own filter alone.
@@ -894,12 +955,12 @@ function openCatalogue({tab='products',...filter}={}){return navigate('catalogue
 function openTeams({tab='live',...filter}={}){return navigate('teams',{},{ready(){const blank=blankTeams();Object.assign(state.teams,{tab,offset:0,memberships:blank.memberships,filters:{...blank.filters,...filter}});}});}
 // Whoever leaves a section with unsaved work is asked first, once for one step (Back and its hash change both arrive here).
 // → whether the section was entered: await it before opening anything in it. `ready` runs just before, after a yes.
-let leaving=false,entering=null;
+let leaving=false,entering=null,asked=null;
 function navigate(route,filters={},{ready,...opts}={}){
- const enter=more=>{ready?.();goTo(route,filters,{...opts,...more});return state.route===route;};
+ asked=null;const enter=more=>{ready?.();goTo(route,filters,{...opts,...more});return state.route===route;};
  if(route===state.route||!leaveGuard.dirty())return enter();
  if(leaving)return false;leaving=true;
- return leaveGuard.ask().then(yes=>{
+ return asked=leaveGuard.ask().then(yes=>{
   leaving=false;
   if(!yes){stay();return false;}
   // The record window belongs to the section that is left.
@@ -1865,8 +1926,8 @@ function showInvite(options,{deeper=false}={}){
  editor=null;dirty=false;
  if(!nested){openSheet(content);return;}
  ++modalGeneration;
- sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord});
- sheet.innerHTML=content;sheet.scrollTop=0;nav.push({ncSheet:++sheetDepth});settle('forward');
+ sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord,linked,stepHash});linked=null;
+ sheet.innerHTML=content;sheet.scrollTop=0;stepIn(++sheetDepth);settle('forward');
  sheet.querySelector('.mk-invite-head .record-back')?.focus({preventScroll:true});
 }
 function inviteToTeam(id){
@@ -1926,11 +1987,11 @@ function linkOrderProfiles(o){
  if(drawn?.isEqualNode(next))return;
  drawn?.remove();if(people.length)(sheet.querySelector('.order-sheet>[data-call-result]')||sheet.querySelector('.order-sheet>.order-first'))?.after(next);
 }
-async function showTeam(id){
+async function showTeam(id,{read=null}={}){
  const row=state.teams.result?.rows.find(r=>r.id===id);
- editor=null;dirty=false;openSheet(sheetHead(row?.name||'تفاصيل الفريق')+teamSheet(null,{loading:true}));
+ editor=null;dirty=false;openSheet(sheetHead(row?.name||'تفاصيل الفريق')+teamSheet(null,{loading:true}),{at:{kind:'team',id}});
  const modal=modalGeneration,snapshot=generation;
- try{const d=await backend.teamDetails(id);shownTeam=d;if(modal===modalGeneration&&snapshot===generation&&sheet.open){sheet.innerHTML=sheetHead(d.name)+teamSheet(d,{capacity:row?.capacity,staff:canRead('staff')});attachSequence('teams',id);}}
+ try{const d=read||await backend.teamDetails(id);shownTeam=d;if(modal===modalGeneration&&snapshot===generation&&sheet.open){sheet.innerHTML=sheetHead(d.name)+teamSheet(d,{capacity:row?.capacity,staff:canRead('staff')});attachSequence('teams',id);}}
  catch(e){if(modal===modalGeneration&&sheet.open)sheet.innerHTML=sheetHead('تفاصيل الفريق')+teamSheet(null,{error:arabicError(e,'تعذّر تحميل تفاصيل الفريق.')});}
 }
 function showMarketers(search){if(!canRead('staff'))return;state.users.withoutTeam=false;state.users.result=null;const u=state.users;u.role='marketer';u.query=search||'';u.offset=0;u.details=null;if(sheet.open)sheet.close();navigate('staff');}
@@ -2077,13 +2138,13 @@ function findPerson(userId){
  const r=u.result?.rows.find(r=>r.user_id===userId);
  return r&&u.result.role!=='captain'?{id:userId,name:r.name,phone:r.phone}:null;
 }
-async function showUser(id,notice='',selectedRole){
+async function showUser(id,notice='',selectedRole,{read=null}={}){
  const role=selectedRole||state.users.result?.role||state.users.role,row=state.users.result?.rows.find(r=>r.id===id);
- editor=null;dirty=false;openSheet(sheetHead(row?.name||'تفاصيل المستخدم')+userSheet(null,{loading:true}));
+ editor=null;dirty=false;openSheet(sheetHead(row?.name||'تفاصيل المستخدم')+userSheet(null,{loading:true}),{at:{kind:'person',role,id}});
  const modal=modalGeneration,snapshot=generation;
  try{
   const withCodes=['manager','deputy'].includes(role)&&canRead(LEADERSHIP_ROUTE);
-  const [d,codes]=await Promise.all([backend.userDetails(role,id),withCodes?
+  const [d,codes]=await Promise.all([read||backend.userDetails(role,id),withCodes?
    backend.rpc('admin_user_referrals',{p_user:id}).then(referrals=>({referrals})).catch(()=>({referralError:true})):null]);
   if(codes)Object.assign(d,codes);
   if(role==='manager'&&withCodes){
@@ -2188,7 +2249,10 @@ function swapBelowBar(html){
  body.after(...next.content.querySelectorAll('.sheet-footer'));
  return true;
 }
-function openSheet(content,{record=null}={}){
+// at: the record whose address this is, when it does not open as one (a product, a team, a person). entry: the step it stands on
+// already (a reload, one step forward). passing: one of several gone through quickly; the one she stops at takes the address.
+function openSheet(content,{record=null,at=record,entry=0,passing=false}={}){
+ const hash=addressOf(at);
  ++modalGeneration;++sheetOpens;let kept=false;
  // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
  // state goes, and that closeSheet sees the new generation and no longer closes it.
@@ -2200,11 +2264,12 @@ function openSheet(content,{record=null}={}){
   sheetOrigin=returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];sheetInner=null;
   const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability');
   sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);holdList(record,()=>document.querySelector('.workspace')?.classList.toggle('has-record',dock),dock);
-  currentRecord=record;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=1;nav.push({ncSheet:1});
+  currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=entry||1;if(!entry)stepIn(1);
  }else if(record&&sheet.classList.contains('record')&&clickInSheet&&!sameRecord(record,currentRecord)){
   // A record opened from inside another (a follow-up's order) is one level deeper; back returns to it.
-  sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord});currentRecord=record;sheet.innerHTML=content;nav.push({ncSheet:++sheetDepth});settle('forward');
+  sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord,linked,stepHash});currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;stepIn(++sheetDepth);settle('forward');
  }else{
+  linked=hash?at:null;if(hash||!clickInSheet){stepHash=hash;if(!passing)nav.mark(hash||'#'+state.route);}
   kept=record?.kind==='order'&&currentRecord?.kind==='order'&&swapBelowBar(content);
   if(record){if(!kept&&!sameRecord(record,currentRecord))settle('swap');currentRecord=record;sheet.classList.add('record');}
   if(!kept)sheet.innerHTML=content;
@@ -2647,7 +2712,7 @@ async function edit(value){
  if(!canEdit()){
   if(kind==='product'&&id&&canRead('catalogue')){
    const product=state.catalogue.data?.products.find(item=>item.id===id);
-   if(product){editor=null;openSheet(productSheet(product,state.data));}
+   if(product){editor=null;openSheet(productSheet(product,state.data),{at:{kind:'product',id}});}
   }
   return;
  }
@@ -2717,7 +2782,7 @@ async function edit(value){
  }
  if(kind==='user-edit'){const [role,uid]=id.split('~'),d=state.users.details;state.data.userEdit=d&&d.role===role&&d.id===uid?d:{role,...state.users.result?.rows.find(r=>r.id===uid)};}
  if(kind==='captain-areas')editor.originalAreas=state.data.areas.filter(a=>a.captain_id===id&&coverageMode(a)==='delivery').map(a=>a.id);
- if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data));studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();return;}
+ if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data),{at:kind==='product'?{kind,id}:null});studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();return;}
  if(kind==='collection'){openSheet(collectionForm(id,state.data,state.catalogue.data));return;}
  if(kind==='earn-assign'&&state.route==='pickups'&&(state.pickups.error||state.pickups.loading))return notify('يلزم تحديث سجل القبض قبل إعادة الإسناد.',{kind:'info'});
  const html=editForm(kind,id,{...state.data,userEdit:editor.account||state.data.userEdit,referral:editor.referral,pickupDirectory:state.pickups.result});
@@ -2773,23 +2838,23 @@ function liveOrder(id,html=null,data=null){
 let orderShown=0,orderReads=0;
 // `again`: the order that is already open, after a decision or once it can be read. It changes where it stands, and the place
 // being read stays under the eye.
-async function showOrder(id,{again=false}={}){
+async function showOrder(id,{again=false,read:known=null}={}){
  if(!canRead('orders'))return false;
  const snapshot=generation, opening=modalGeneration,turn=++orderReads;
  if(editor||!sheet.open||!sameRecord(currentRecord,{kind:'order',id})||!sheet.querySelector('.order-sheet'))again=false;
- let o=findOrder(id);
+ let o=known||findOrder(id);
  if(!o){try{o=await backend.orderFull(id);}catch{ return false; }}
  if(!o?.id||snapshot!==generation||opening!==modalGeneration)return false;
  // What the list knows and the details never move comes first; they fill in below it.
- const first=orderSheet(o,state.data,null,state.adminAi,canRead('orders'),{opening:true});
+ const first=orderSheet(o,state.data,null,state.adminAi,canRead('orders'),{opening:true}),passing=!again&&performance.now()-orderShown<400;
  if(!again){
   editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
-  openSheet(first,{record:{kind:'order',id}});linkOrderProfiles(o);attachSequence('orders',id);
+  openSheet(first,{record:{kind:'order',id},passing});linkOrderProfiles(o);attachSequence('orders',id);
  }
- const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration,passing=!again&&performance.now()-orderShown<400;
+ const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration;
  orderShown=performance.now();
  // Quick steps from order to order read the one she stops at, not those she passes.
- if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;}
+ if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;if(stepHash)nav.mark(stepHash);}
  const draw=html=>{
   if(!again){if(!patchHTML(sheet,first,html))sheet.innerHTML=html;return;}
   const top=sheet.scrollTop,at=document.activeElement,stood=sheet.contains(at),key=focusKey(at?.closest('[data-action]'));
@@ -3466,7 +3531,7 @@ function transferModal(record=null,warehouse='',prefill=null) {
  const session=generation;
  let modal;
  const drawn=drawTransfer({sheet,data:state.data,rpc:(name,args)=>backend.rpc(name,args),
-  show:html=>{openSheet(html);modal=modalGeneration;},verify:verifyAccess,
+  show:html=>{openSheet(html,{at:record?{kind:'transfer',id:record.id}:null});modal=modalGeneration;},verify:verifyAccess,
   dirty:value=>{if(session===generation)dirty=value;},lock:value=>{if(session===generation)busy=value;},
   isCurrent:()=>session===generation&&modal===modalGeneration&&sheet.open,
   openDetails:showStockTransfer,onForm:id=>live.resume('transfer',id),leave:()=>leaveGuard.ask('sheet'),
@@ -3593,13 +3658,13 @@ async function openAdminAiSource(link,response,view){
  }
 }
 
-async function showStockTransfer(id) {
+async function showStockTransfer(id,{read=null}={}) {
  const session=generation;
  editor=null;dirty=false;live.record('transfer',id,null);
  openSheet(sheetHead('تفاصيل المناقلة')+'<p class="padded" role="status">جارٍ تحميل المناقلة…</p>',{record:{kind:'transfer',id}});
  const modal=modalGeneration;
  try{
-  const record=await backend.rpc('stock_transfer_details',{p_id:id});
+  const record=read||await backend.rpc('stock_transfer_details',{p_id:id});
   if(session===generation&&modal===modalGeneration&&sheet.open)transferModal(record);
  }catch(e){
   if(session===generation&&modal===modalGeneration&&sheet.open){
@@ -3907,7 +3972,7 @@ document.addEventListener('click',async e=>{
  // Today's numbers and the period bar open the orders list on the rule they count.
  if(a==='home-today'){if(v==='collected'){navigate('finance');return;}const day=state.trends.result?.to||dayKey();
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
- if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
+ if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='link-copy'){await copyRecordLink();return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();if(a==='keys-help')openShortcuts(shortcutRows(shortcutsHere()));
  if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
@@ -4300,7 +4365,7 @@ leaveGuard.window(sheet,{scope:'sheet',busy:()=>busy,away:closeSheet});
 sheet.addEventListener('close',()=>{
  // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
  if(sheet.open)return;
- const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;delete sheet.dataset.motion;
+ const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;stepHash='';delete sheet.dataset.motion;
  holdList(currentRecord,()=>document.querySelector('.workspace')?.classList.remove('has-record'));currentRecord=null;
  sheet.classList.remove('record','docked','nested');markCurrent(null);live.closed();
  if(depth>0)nav.rewind(depth);
@@ -4309,6 +4374,12 @@ sheet.addEventListener('close',()=>{
  // The browser gives the focus back to where it was at the first opening (sheetOrigin): after steps, the open row is another.
  if(target&&(!active||active===document.body||active===sheetOrigin||active===sheet||sheet.contains(active)))target.focus({preventScroll:true});
 });
+// Whatever has an address offers it in its head, before the way out.
+new MutationObserver(()=>{
+ const head=linked&&sheet.querySelector('.sheet-head');if(!head||head.querySelector('.link-copy'))return;
+ const copy=document.createElement('template');copy.innerHTML=button('نسخ الرابط','link-copy','','icon-button link-copy','link-simple');
+ head.insertBefore(copy.content.firstElementChild,head.querySelector(':scope>[data-action="close"]'));
+}).observe(sheet,{childList:true});
 // Every record header gets a back control (the phone's way out, and the way up from a nested record).
 new MutationObserver(()=>{if(!sheet.classList.contains('record'))return;const head=sheet.querySelector('.sheet-head');if(head&&!head.querySelector('.record-back'))head.insertAdjacentHTML('afterbegin',`<button type="button" class="record-back icon-button" data-action="record-back" aria-label="رجوع">${icon('arrow-right')}</button>`);sheet.classList.toggle('nested',sheetDepth>1);}).observe(sheet,{childList:true});
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{if(type==='pointerdown'||e.key==='Enter'||e.key===' '){clickInSheet=sheet.contains(e.target);stepped=false;}},true);
@@ -4378,21 +4449,34 @@ window.addEventListener('hashchange',e=>{
  if(state.brokerGrants&&location.hash!=='#telecom')history.replaceState(null,'','#telecom');
  if(!state.user||state.partnerOnly)return;const hash=new URL(e.newURL).hash,route=routeFromHash(hash);
  if(nav.rewinding()){nav.settled(()=>{if(route!==state.route)navigate(route,{},{motion:'fade'});});return;}
- if(state.routes&&!canRead(location.hash.slice(1)))history.replaceState(null,'','#'+route);
+ if(state.routes&&!canRead(readAddress(location.hash).route))history.replaceState(null,'','#'+route);
  const now=routeFromHash();if(now!==state.route)navigate(now,{},{fromHistory:true,motion:'fade'});});
 // Back and forward. A step out of a record level returns to the previous level or closes the record; a step between
 // sections returns to that section at its list position; a fresh hash link (no state) is a new section from the top.
 window.addEventListener('popstate',async e=>{
- if(state.partnerOnly||nav.popped(e.state)||!state.user)return;
+ if(state.partnerOnly)return;
+ if(nav.popped(e.state)){
+  // A record's address that a rewind carried back: its section comes back with `resume` (createNavigator), and the record after it.
+  const held=location.hash,came=readAddress(held);
+  if(came.record&&nav.rewinding())nav.settled(()=>setTimeout(async()=>{if(routeFromHash(held)===state.route||await asked)void follow(came);}));
+  return;
+ }
+ if(!state.user)return;
  if(adminAi.isOpen())adminAi.close(false);
- const st=e.state,target=st&&typeof st.ncSheet==='number'?st.ncSheet:0;
+ const st=e.state,target=st&&typeof st.ncSheet==='number'?st.ncSheet:0,came=readAddress(location.hash);
  if(sheet.open&&sheetDepth>0&&st&&target<sheetDepth){
   if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
-   if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){nav.push({ncSheet:sheetDepth});return;}
-   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
+   if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){stepIn(sheetDepth);return;}
+   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;({linked,stepHash}=prev);sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
   }
-  const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;stay();nav.push({ncSheet:depth});return;}
+  // After a reload the level below is known by its address alone. The same record again was under one of its own windows: that is
+  // one step for her, not two.
+  if(target>0&&came.record&&linked){
+   if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){stepIn(sheetDepth);return;}
+   sheetDepth=target;if(addressOf(came.record)===stepHash)history.back();else void follow(came,{entry:target});return;
+  }
+  const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;stay();stepIn(depth);return;}
   if(routeFromHash()===state.route)return;
  }
  const route=routeFromHash();
@@ -4400,9 +4484,11 @@ window.addEventListener('popstate',async e=>{
  if(leadership?.open&&state.route===LEADERSHIP_ROUTE&&route===LEADERSHIP_ROUTE&&!st?.ncLeadership){leadership.popped();return;}
  if(!st){
   // On a no the record stays: navigate(), which the same step reached through its hash change, puts the address back.
-  if(sheet.open&&sheetDepth>0){const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;return;}}
-  if(route!==state.route)navigate(route,{},{fromHistory:true,motion:'fade'});if(!leaving)nav.stamp(state.route);return;}
+  if(sheet.open&&sheetDepth>0){const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;if(route===state.route&&history.state===null)history.back();return;}}
+  const entered=route===state.route||navigate(route,{},{fromHistory:true,motion:'fade'});if(!leaving)nav.stamp(state.route);
+  if(await entered)void follow(came);return;}
  const way=nav.step(st);if(route!==state.route)navigate(route,{},{fromHistory:true,restore:true,motion:way});
+ if(target>0&&came.record&&!sheet.open&&(route===state.route||await asked))void follow(came,{entry:target});
 });
 
 window.addEventListener('beforeunload',e=>{if(leaveGuard.dirty()||busy||goalsAdmin?.dirty||downloadStudio?.dirty||club?.draft||investWork.draft()||custodyAudit.draft()||inquiriesWork.draft()){e.preventDefault();e.returnValue='';}});
