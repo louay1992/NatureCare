@@ -180,7 +180,7 @@
  .profit-filter-panel.is-phone .profit-context{padding:10px 14px 6px;gap:8px;border:0}
  .profit-filter-panel.is-phone .profit-context>.button-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
  html[data-nc-style] #main .profit-filter-panel.is-phone .button-row .button{flex:0 0 auto;min-height:44px}
- html[data-nc-style] #main .profit-filter-panel.is-phone .popover-panel .profit-fields{grid-column:1/-1;padding:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+ html[data-nc-style] #main .profit-filter-panel.is-phone .popover-panel .profit-fields{grid-column:1/-1;padding:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
  html[data-nc-style] #main .profit-filter-panel.is-phone .popover-foot{flex-wrap:wrap}
  html[data-nc-style] #main .profit-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
  html[data-nc-style] #main .profit-tabs>.button{flex:0 0 auto;min-height:44px}
