@@ -2341,8 +2341,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .tab-icon::before{content:'';position:absolute;inset:0;border-radius:inherit;background:var(--mint);transform:scaleX(.2);opacity:0;transition:transform .26s var(--ease-out),opacity .18s}
  .tab-icon>.icon{position:relative;width:22px;height:22px}
  .tab-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .tab-item[aria-current=page],.tab-more.current{color:var(--forest)}
- .tab-item[aria-current=page] .tab-icon::before,.tab-more.current .tab-icon::before{transform:none;opacity:1}
+ .tab-item:is([aria-current=page],.current){color:var(--forest)}
+ .tab-item:is([aria-current=page],.current) .tab-icon::before{transform:none;opacity:1}
  .tab-item:active .tab-icon{transform:scale(.92)}
  .tab-item:focus-visible{outline:3px solid #3b7a5c;outline-offset:-3px}
  .tab-badge{--badge-text:min(.6875rem,15px);--badge:min(1.125rem,24px);position:absolute;inset-block-start:-3px;inset-inline-end:4px;min-width:var(--badge);height:var(--badge);padding:0 5px;border-radius:12px;background:#b3412f;color:#fff;font:700 var(--badge-text)/var(--badge) NCArabic,Arial,sans-serif;text-align:center;box-shadow:0 0 0 2px #fcfcf9}
@@ -2605,8 +2605,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  :root[data-type=large] #sheet .sheet-footer.order-manage>.button{font-size:13px}
 }
 
-/* ---- Home workspace (owner's decision, 4 December 2026): «يحتاج تدخلك» first, today beside it on wide screens,
-   the period bar under today, charts full width, the journey and readiness last. Phone: one column, KPIs 2×2. ---- */
+/* ---- Home workspace (owner's decision, December 2026): today's cards first, then the chart with «يحتاج تدخلك» beside
+   it, the rest under them (console-overview.css). Phone: one column, KPIs 2×2, «يحتاج تدخلك» before the chart. ---- */
 .home-workspace{display:flex;flex-direction:column}
 .home-grid,.home-lower{display:grid;grid-template-columns:minmax(0,1fr);gap:0 24px;align-items:start}
 .home-today{min-width:0}
@@ -2665,12 +2665,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .today-base{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 6px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .today-delta{font-weight:500;color:#52615a}
 .today-base.tone-down .today-delta{color:#a5563f;font-weight:600}
-/* The period bar: four parts by where each order stands; each legend entry opens its orders. */
+/* The period's orders by where each stands; each legend entry opens its orders. */
 .split-total{font:400 20px Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink)}
-.split-bar{display:flex;gap:2px;height:12px;margin:0 24px;border-radius:6px;overflow:hidden;background:#eef1ea}
-.split-seg{display:block;flex-basis:0;min-width:4px}
-.split-bar.grow{animation:split-grow .7s var(--curve) both}
-@keyframes split-grow{from{clip-path:inset(0 0 0 100%)}to{clip-path:inset(0 0 0 0)}}
 .split-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;margin:0;padding:10px 16px 14px;list-style:none}
 .split-legend button{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 8px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;transition:background-color .16s ease}
 .split-legend button:active{background:var(--mint)}
@@ -2712,7 +2708,6 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  [data-route=home] .page-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;margin:0}
  .attention-panel .panel-head,.today-panel .panel-head,.split-panel .panel-head{padding:16px 16px 10px}
  .attention-row{padding:14px 16px;align-items:flex-start}
- .attention-row .attention-copy p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .row-action{width:40px;padding:0;align-self:center}
  .row-action .row-action-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
  .attention-actions{width:100%}
@@ -2720,15 +2715,14 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .attention-skeleton span{margin-inline:16px}
  .today-kpi{min-height:96px;padding:12px 16px 14px}
  .today-value strong,.count-ghost,.today-none{font-size:24px}
- .split-bar{margin-inline:16px}
  .split-legend{padding:8px 8px 12px}
  .home-faults{gap:8px;padding:8px 8px 8px 12px;font-size:12px}
  .home-faults .round-icon{display:none}
  .home-faults .button{min-height:36px;padding-inline:10px;font-size:12px}
 }
 @media(max-width:380px){.split-legend{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:reduce){.split-bar.grow,.home-faults,.info-tip>p{animation:none}.today-status::before,.attention-skeleton span,.today-skel{animation:none}.attention-row.is-link,.today-kpi,.split-legend button{transition:none}}
-:root[data-motion=reduced] :is(.split-bar.grow,.home-faults,.info-tip>p,.attention-skeleton span,.today-skel),:root[data-motion=reduced] .today-status::before{animation:none}
+@media(prefers-reduced-motion:reduce){.home-faults,.info-tip>p{animation:none}.today-status::before,.attention-skeleton span,.today-skel{animation:none}.attention-row.is-link,.today-kpi,.split-legend button{transition:none}}
+:root[data-motion=reduced] :is(.home-faults,.info-tip>p,.attention-skeleton span,.today-skel),:root[data-motion=reduced] .today-status::before{animation:none}
 
 /* ===== Ads funding agencies (owner's spec, 5 December 2026): the agency space, «حسابات الوسطاء», the settlement
    calculator and the invite. Phone first, then the desktop side by side; short functional motion only. ===== */

@@ -2,11 +2,11 @@
    The server counts per Damascus day (admin_home_trends). Time runs right to left like the rest of the RTL console:
    the oldest day sits at the right edge and today at the left. Every value shown in a tooltip is also in the table
    view, two series always carry a legend, and the bars grow once from the baseline unless motion is reduced.
-   The line and bar charts count events. The ring counts orders created during the reporting period, by state. */
+   The line counts the events of the orders and the bars the captains' cash. The ring counts orders created during the
+   reporting period, by state. Each question has one chart (finding 52); the table holds the numbers of all of them. */
 import {escapeHTML as E,number as N,money as M,clock,weekDate,change,percent,counted,span,dayRange} from './console-model.js';
 
-// Use the same hues in both activity charts, always paired with text and a table.
-const CREATED='var(--nc-series-a,#087e64)',DELIVERED='var(--nc-series-b,#506dcc)',COLLECTED='var(--nc-series-b,#506dcc)';
+const COLLECTED='var(--nc-series-b,#506dcc)';
 const SVG='http://www.w3.org/2000/svg';
 const dayLabel=weekDate;
 // Under a chart each day is its number; the months are said once, in the range beside the legend.
@@ -23,23 +23,19 @@ const resized=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
 
 export function trendsPanel(model){
  const t=model?.result;
- const frame=(body,extra='')=>`<section class="panel trends-panel" aria-label="اتجاه الطلبات والتحصيل"${extra}>${body}</section>`;
+ const frame=(body,extra='')=>`<section class="panel trends-panel" aria-label="التحصيل من الكباتن"${extra}>${body}</section>`;
  // A failed read is named once at the top of the page (console-home.js); no card repeats it.
  if(model?.error&&!t)return '';
- if(!t)return frame(`<div class="trends-grid" aria-busy="true"><div class="chart-skeleton"></div><div class="chart-skeleton"></div></div>`);
+ if(!t)return frame(`<div class="trends-grid" aria-busy="true"><div class="chart-skeleton"></div></div>`);
  const totals=t.totals||{};
  if(!completeTrends(t)){
   return frame('<div class="trends-status" role="status"><p>البيانات اليومية غير مكتملة. تعذّر عرض التفاصيل.</p><button class="button secondary" type="button" data-action="trends-retry">إعادة المحاولة</button></div>');
  }
- const created=Number(totals.created);
- if(!created&&!Number(totals.delivered)&&!Number(totals.collected))return frame(`<div class="trends-status"><p><b>لا طلبات ولا تحصيل في آخر ${span(t.days,'يوم')}.</b> تظهر الرسوم عند إنشاء أول طلب أو تسجيل أول دفعة.</p></div>`);
+ if(!Number(totals.created)&&!Number(totals.delivered)&&!Number(totals.collected))return frame(`<div class="trends-status"><p><b>لا طلبات ولا تحصيل في آخر ${span(t.days,'يوم')}.</b> تظهر الرسوم عند إنشاء أول طلب أو تسجيل أول دفعة.</p></div>`);
  const rows=(t.series||[]).map(r=>`<tr><th scope="row">${E(dayLabel(r.day))}</th><td>${N(r.created)}</td><td>${N(r.delivered)}</td><td>${E(M(r.collected,t.currency||'ل.س'))}</td></tr>`).join('');
  return frame(`<div class="trends-grid${model.loading?' refreshing':''}">
-  <article class="chart-card" data-chart="orders"><header><div><h2>الطلبات خلال ${span(t.days,'يوم')}</h2><p>${counted(created,'طلب','جديد')} · ${counted(totals.delivered,'تسليم')} · ${dayRange(t.from,t.to)}</p></div>
-   <ul class="chart-legend"><li><i style="background:${CREATED}"></i>أُنشئ</li><li><i style="background:${DELIVERED}"></i>سُلّم</li></ul></header>
-   <div class="chart-plot" data-chart-plot="orders"></div></article>
-  <article class="chart-card" data-chart="cash"><header><div><h2>التحصيل من الكباتن</h2><p>${E(M(totals.collected,t.currency||'ل.س'))} في ${counted(totals.payments,'دفعة','',{after:true})}</p></div></header>
-   <div class="chart-plot" data-chart-plot="cash"></div></article>
+  <article class="chart-card" data-chart="cash"><header><div><h2>التحصيل من الكباتن</h2>${Number(totals.collected)?`<p>${E(M(totals.collected,t.currency||'ل.س'))} في ${counted(totals.payments,'دفعة','',{after:true})}</p>`:''}</div></header>
+   ${Number(totals.collected)?'<div class="chart-plot" data-chart-plot="cash"></div>':`<p class="trends-status">لا دفعات من الكباتن في آخر ${span(t.days,'يوم')}.</p>`}</article>
  </div>
  <details class="chart-table"><summary>عرض الأرقام كجدول</summary><div class="table-scroll"><table><thead><tr><th>اليوم</th><th>أُنشئ</th><th>سُلّم</th><th>التحصيل</th></tr></thead><tbody>${rows}</tbody></table></div></details>`,
  ` data-trend-from="${E(t.from)}"`);
@@ -224,7 +220,6 @@ function splitPanel(t){
  const parts=SPLIT.map(([k,label,color])=>[k,label,color,Number(sp[k])]),total=parts.reduce((a,p)=>a+p[3],0);
  if(!total)return '';
  const share=n=>n&&n/total<.01?'<1%':percent(n/total*100,{max:0});
- const aria=`طلبات آخر ${span(t.days,'يوم')} (${N(total)}): `+parts.map(([,l,,n])=>`${l} ${N(n)}`).join('، ');
  const active=parts.filter(p=>p[3]);
  let offset=0;
  const arcs=active.map(([key,,color,value])=>{
@@ -239,19 +234,15 @@ function splitPanel(t){
    <div class="nc-order-ring" aria-hidden="true"><svg viewBox="0 0 124 124"><g fill="none" stroke-width="17" transform="rotate(-90 62 62)">${arcs}</g></svg><b class="split-total">${N(total)}</b><span>طلب</span></div>
    <ul class="split-legend">${parts.map(([k,l,c,n])=>`<li><button type="button" data-action="home-split" data-value="${k}" aria-label="${E(`${l}: ${N(n)} من ${N(total)}، فتح الطلبات`)}"><i style="background:${c}"></i><span>${E(l)}</span><b>${N(n)}</b><small>${E(share(n))}</small></button></li>`).join('')}</ul>
   </div>
-  <div class="nc-ratio"><span>نسبة التسليم من طلبات الفترة</span><bdi>${E(share(parts[0][3]))}</bdi></div>
-  <div class="split-bar" role="img" aria-label="${E(aria)}">${active.map(([k,,c,n])=>`<i class="split-seg" data-part="${k}" style="flex-grow:${n};background:${c}"></i>`).join('')}</div>
  </section>`;
 }
-// Numbers count up once per visit and the bar grows from the right; a copy carries the moving digits so the real
+// Numbers count up once per visit; a copy carries the moving digits so the real
 // number never changes under a reader or an assistive technology. Nothing moves when motion is reduced.
 let rolled=false;
 export function paintToday(scope){
  if(!scope)return;
  bindOverview(scope);
  if(reduced())return;
- const bar=scope.querySelector('.split-bar');
- if(bar&&!bar.dataset.grown){bar.dataset.grown='1';if(!paintToday.barGrown){paintToday.barGrown=true;bar.classList.add('grow');}}
  const nums=[...scope.querySelectorAll('.today-kpi strong[data-count]')];
  if(rolled||nums.length<4)return;
  rolled=true;
@@ -272,10 +263,7 @@ export function paintTrends(scope,model){
   const width=Math.round(plot.clientWidth);
   if(!width||plot.dataset.width===String(width)&&plot.firstChild)continue;
   plot.dataset.width=String(width);
-  const kind=plot.dataset.chartPlot;
-  const keys=kind==='orders'?[['created',CREATED,'أُنشئ'],['delivered',DELIVERED,'سُلّم']]:[['collected',COLLECTED,'التحصيل']];
-  drawBars(plot,series,keys,{width,money:kind==='cash',currency:t.currency||'ل.س',animate,
-   label:kind==='orders'?'الطلبات المنشأة والمسلّمة يوميًا':'المبالغ المحصّلة من الكباتن يوميًا'});
+  drawBars(plot,series,[['collected',COLLECTED,'التحصيل']],{width,money:true,currency:t.currency||'ل.س',animate,label:'المبالغ المحصّلة من الكباتن يوميًا'});
  }
  grown=true;
 }

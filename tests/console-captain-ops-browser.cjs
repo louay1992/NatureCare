@@ -209,7 +209,7 @@ const fixture=`
   assert.equal((await last('admin_decisions')).p_status,'closed');
 
   // 5) Rounds: the details sheet, the "review only" note, and the acknowledgement payload.
-  await page.locator('.sidebar .nav-item[href="/console#rounds"]').click();
+  await page.locator('#section-tabs a[href="/console#rounds"]').click();
   const round=main.locator('.ops-round').first();
   await round.waitFor();
   assert.equal((await last('admin_rounds')).p_status,'submitted');
@@ -245,7 +245,7 @@ const fixture=`
   assert.equal((await last('admin_rounds')).p_captain,'c2');
 
   // App versions: each captain with the build on each device, compared with the published release.
-  await page.locator('.sidebar .nav-item[href="/console#versions"]').click();
+  await page.locator('#section-tabs a[href="/console#versions"]').click();
   await page.getByRole('heading',{level:1,name:'إصدارات تطبيق الكابتن'}).waitFor();
   await main.getByText('آخر إصدار منشور: 3.7.0',{exact:false}).waitFor();
   for(const [name,count] of [['كل الكباتن','3'],['يحتاج تحديثاً','1'],['لم يُبلّغ بعد','1']])
@@ -264,7 +264,8 @@ const fixture=`
   await page.setViewportSize({width:375,height:800});
   // Phones reach the other sections through «المزيد» in the bottom bar, and follow-ups are cards there.
   await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
-  await page.locator('.sidebar .nav-item[href="/console#followups"]').click();
+  await page.locator('.sidebar .nav-item[data-routes~="followups"]').click();
+  await page.locator('#section-tabs a[href="/console#followups"]').click();
   await main.locator('.record-card[data-ops-followup]').first().waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'no horizontal page scroll at 375px');
   assert.deepEqual(errors,[]);

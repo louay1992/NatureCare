@@ -84,9 +84,9 @@ if(new URL(location.href).searchParams.has('budget')){
   assert.equal(await main.locator('[data-peer-filter="status"]').inputValue(),'disputed');
   await main.getByRole('button',{name:'تفاصيل NC-CASH-81',exact:true}).click();await sheet.locator('[data-peer-detail="cash-81"]').waitFor();
   await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
-  // The normal type tabs restore their usual scope.
-  await main.getByRole('tab',{name:'تحويلات العهدة',exact:true}).click();await main.locator('[data-peer-row="cash-81"]').waitFor();
-  assert.equal(await main.getByRole('tab',{name:'تحويلات العهدة',exact:true}).getAttribute('aria-selected'),'true');
+  // One kind alone restores its usual scope, and is a tab above the page then (finding 72).
+  await main.getByRole('tab',{name:'التحويلات المالية',exact:true}).click();await main.locator('[data-peer-row="cash-81"]').waitFor();
+  assert.equal(await page.locator('#section-tabs').getByRole('link',{name:'أموال بين الكباتن',exact:true}).getAttribute('aria-current'),'page');
 
   // An optional-read failure leaves the rest of home usable and shows unknown, not zero: one note at the top of the
   // page names what could not be read, and its retry reads it again.
@@ -103,7 +103,7 @@ if(new URL(location.href).searchParams.has('budget')){
   // A server without the peer migrations hides the feature: no panel, no raw PostgREST text, no peer routes.
   await page.goto(origin+'/console?summary=missing#home');
   await page.waitForFunction(()=>window.calls.some(c=>c[0]==='peer_transfer_attention'));
-  await page.waitForFunction(()=>document.querySelector('.nav-item[href="/console#peer-cash"]')?.hidden===true&&document.querySelector('.nav-item[href="/console#peer-stock"]')?.hidden===true);
+  await page.waitForFunction(()=>[...document.querySelectorAll('.nav-item')].filter(a=>!a.hidden).every(a=>!/\bpeer-/.test(a.dataset.routes)));
   assert.equal(await panel.textContent(),'');
   assert.doesNotMatch(await page.locator('#main').textContent(),/Could not find|schema cache/);
   await main.getByRole('heading',{name:'يحتاج تدخلك',exact:true}).waitFor();

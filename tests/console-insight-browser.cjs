@@ -87,9 +87,10 @@ window.supabase={createClient:()=>({
   const [listBox,todayBox]=[await panel.boundingBox(),await today.boundingBox()];
   const split=page.locator('.split-panel'),line=page.locator('.nc-home-line');
   const [lineBox,splitBox]=await Promise.all([line.boundingBox(),split.boundingBox()]);
-  assert.ok(lineBox.x>splitBox.x&&Math.abs(lineBox.y-splitBox.y)<4,'the time series precedes the distribution in RTL');
-  assert.ok(lineBox.y>=todayBox.y+todayBox.height-1&&listBox.y>=splitBox.y+splitBox.height-1,'today, charts, then actions in reading order');
-  assert.match(await split.locator('.split-bar').getAttribute('aria-label'),/مسلَّم 42، جارية 30، مؤجل 18، أُغلق دون تسليم 15/);
+  // Finding 48: the actions stand beside the chart on the first screen; the distribution comes after both.
+  assert.ok(lineBox.x>=listBox.x+listBox.width&&Math.abs(lineBox.y-listBox.y)<4,'the chart and the actions stand side by side');
+  assert.ok(lineBox.y>=todayBox.y+todayBox.height-1&&splitBox.y>=Math.max(lineBox.y+lineBox.height,listBox.y+listBox.height)-1,'today, the chart with the actions, then the distribution');
+  assert.deepEqual(await split.locator('.split-legend button').evaluateAll(all=>all.map(b=>b.getAttribute('aria-label').split('،')[0])),['مسلَّم: 42 من 105','جارية: 30 من 105','مؤجل: 18 من 105','أُغلق دون تسليم: 15 من 105']);
   assert.equal(await split.locator('.nc-order-ring .nc-fraction').count(),4,'all four order states shown');
   assert.equal(await split.locator('.split-total').textContent(),'105');
   assert.equal(await line.locator('[data-overview-days="7"]:visible .nc-line-day').count(),7);
@@ -102,17 +103,17 @@ window.supabase={createClient:()=>({
   await line.locator('[data-range-days="7"]').click();
   await line.locator('.nc-line-table').click();
   await page.locator('.chart-table[open] summary:focus').waitFor();
-  // Trends: two bar charts from the server's daily counts, readable without hovering.
+  // Trends: the captains' cash day by day, readable without hovering. The orders have their own chart, the line (finding 52).
   const trends=page.locator('.trends-panel');
-  await trends.locator('.bar-chart').nth(1).waitFor();
-  assert.equal(await trends.locator('[data-chart-plot="orders"] .bar').count(),27,'14 created bars and 13 non-zero delivered bars');
+  await trends.locator('.bar-chart').waitFor();
+  assert.equal(await trends.locator('[data-chart-plot="cash"] .bar').count(),13,'13 days with cash');
   assert.equal(await trends.locator('.chart-table tbody tr').count(),14);
-  await trends.locator('[data-chart-plot="orders"] .bar-chart').focus();
-  const tip=trends.locator('[data-chart-plot="orders"] .chart-tip');
+  await trends.locator('[data-chart-plot="cash"] .bar-chart').focus();
+  const tip=trends.locator('[data-chart-plot="cash"] .chart-tip');
   await tip.locator('strong').first().waitFor();
-  assert.equal(await tip.locator('strong').first().textContent(),'14','focus shows the newest day: created');
+  assert.equal(await tip.locator('strong').first().textContent(),'13,000 ل.س','focus shows the newest day');
   await page.keyboard.press('ArrowRight');
-  assert.equal(await tip.locator('strong').first().textContent(),'13','the right arrow moves to the older day in RTL');
+  assert.equal(await tip.locator('strong').first().textContent(),'12,000 ل.س','the right arrow moves to the older day in RTL');
   // Each part of the bar opens the orders list on the same rule and period.
   await split.locator('[data-action="home-split"][data-value="postponed"]').click();
   await page.locator('.nav-item[aria-current="page"][href="/console#orders"]').waitFor();

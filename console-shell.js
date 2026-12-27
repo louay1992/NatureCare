@@ -4,6 +4,7 @@
 // through record lists. console-app.js wires it to the sheet and the routes.
 import {escapeHTML as E,number as N,counted} from './console-model.js';
 import {icon} from './console-views.js';
+import {markTabbar} from './console-daily-nav.js';
 
 // The phone's main destinations; everything else is under «المزيد» (the sidebar, raised as a bottom sheet).
 export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','الطلبات','package'],['followups','المؤجلة','calendar-blank'],['finance','التحصيل','wallet']];
@@ -22,12 +23,11 @@ export function tabbar(route,routes){
 const BADGE_TEXT={home:n=>`${counted(n,'بند')} بحاجة لتدخلك`,followups:n=>counted(n,'متابعة','متأخر')};
 export function paintTabbar(route,badges={}){
  for(const a of document.querySelectorAll('.tab-item[data-tab]')){
-  const here=a.dataset.tab===route,n=Number(badges[a.dataset.tab]||0),b=a.querySelector('.tab-badge');
-  here?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+  const n=Number(badges[a.dataset.tab]||0),b=a.querySelector('.tab-badge');
   if(b){const text=n>99?'99+':N(n);if(b.textContent!==text&&n)b.classList.remove('pulse'),void b.offsetWidth,b.classList.add('pulse');b.hidden=!n;b.textContent=n?text:'';}
   const said=a.querySelector('.tab-badge-text');if(said)said.textContent=n?'، '+(BADGE_TEXT[a.dataset.tab]||(x=>N(x)))(n):'';
  }
- document.querySelector('.tab-more')?.classList.toggle('current',!document.querySelector('.tab-item[data-tab][aria-current="page"]'));
+ markTabbar(route);
 }
 export function setMenuExpanded(open){for(const b of document.querySelectorAll('[data-action="menu"][aria-controls="sidebar"]'))b.setAttribute('aria-expanded',String(open));}
 

@@ -12,6 +12,21 @@ export const ROUTES = [
   ['diagnostics','أخطاء التطبيقات','warning-circle','النظام'], ['activity','سجل العمليات','clock-counter-clockwise','النظام'], ['settings','قواعد النظام والمظهر','sliders-horizontal','النظام'],
   ['staff','المستخدمون','users-three','النظام'], ['training','حسابات التدريب','shield-check','النظام'],
 ];
+// Close sections share one entry of the menu and stand as tabs above their pages (owner's decision, December 2026: 41
+// entries were hard to tell apart). Only the way to a section is shared: each keeps its address, its grants, its title
+// and its live updates. [name of the entry, icon, [section, name of its tab]…]; an account that may open only one of
+// them sees that section by itself.
+export const SECTION_TABS = [
+  ['المناقلات والتحويلات','box-arrow-up',[['transfers','بين المستودعات'],['peer-stock','بضاعة بين الكباتن'],['peer-cash','أموال بين الكباتن']]],
+  ['الفرق والمسوّقات','users-three',[['teams','الفرق'],['leadership','المشرفات والتعيينات']]],
+  ['المستخدمون','users-three',[['staff','المستخدمون'],['training','حسابات التدريب']]],
+  ['متابعة الكباتن','calendar-blank',[['followups','المتابعات'],['decisions','القرارات'],['rounds','إقفال الجولات'],['versions','إصدارات التطبيق']]],
+  ['حوافز التوصيل','percent',[['incentives','الدورات'],['incentive-settings','الإعدادات']]],
+  ['التحصيل والحسابات','wallet',[['finance','أرصدة الكباتن'],['captain-requests','الدفعات والمصاريف'],['custody-reconciliation','مطابقة العهدة']]],
+  ['الأرصدة والقبض','star-four',[['rewards','الأرصدة'],['pickups','طلبات القبض']]],
+  ['الأهداف','target',[['goals','الأهداف'],['my-goals','أهدافي وتحدّي الفريق']]],
+  ['التطبيقات','device-mobile',[['downloads','صفحة التحميل'],['intros','المقدّمات'],['diagnostics','الأخطاء']]],
+];
 // A page that reads a server section it does not own: «طلبات انتظار المنتجات» uses the stock section's grants
 // (admin_wait_supply_drafts and the wait settings are 'stock' RPCs), so it has no grant of its own. «إعدادات حوافز
 // التوصيل» uses the incentives section's grants: reading needs it, saving and switching on need it for writing.

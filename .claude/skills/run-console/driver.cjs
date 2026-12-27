@@ -163,7 +163,7 @@ class Console{
   return said.join('; ');
  });}
  alerts(){return this.page.evaluate(()=>[...document.querySelectorAll('#page :is([role=alert],.page-failure)')].filter(e=>e.getClientRects().length).map(e=>e.innerText.trim().replace(/\s+/g,' ').slice(0,90)).filter(Boolean)).catch(()=>[]);}
- routes(){return this.page.evaluate(()=>[...new Set([...document.querySelectorAll('#sidebar a.nav-item')].map(a=>a.hash.slice(1)))]);}
+ routes(){return this.page.evaluate(()=>[...new Set([...document.querySelectorAll('#sidebar a.nav-item')].filter(a=>!a.hidden).flatMap(a=>a.dataset.routes?.split(' ')||[a.hash.slice(1)]))]);}
  take(){const f=[...new Set(this.faults)];this.faults=[];return f;}
  takeMissing(){const m=[...this.missing];this.missing.clear();return m;}
  async close(){await this.browser?.close();}
