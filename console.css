@@ -98,7 +98,7 @@ html{overflow-x:clip}.order-cards{display:none}
 .popover-panel{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:40;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 44px #183c3226;padding:10px;min-width:230px}
 .popover.end .popover-panel{inset-inline-start:auto;inset-inline-end:0}
 .filters-panel{width:min(780px,calc(100vw - 32px));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;padding:14px}
-.popover-foot{grid-column:1/-1;display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:8px}.popover-done{display:none}
+.popover-foot .button[hidden]{display:none}.popover-foot{grid-column:1/-1;display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:8px}.popover-done{display:none}
 .popover-hint{margin:6px 4px 0;font-size:10px;color:var(--muted)}
 .attn{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#fff1d6;color:#9a5b00;font:700 10px Arial,NCArabic,sans-serif}.attn.stale{background:#fdeedf;color:#b45309}
 .status-panel .order-facets{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;overflow:visible}

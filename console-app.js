@@ -1218,6 +1218,7 @@ function paintCatalogueResults(){
  for(const shown of page.querySelectorAll('[data-cat-shown]'))shown.textContent=showResults(res.shown);
  const counts=filterCounts(c.filters,c.data.rankings);
  for(const label of page.querySelectorAll('[data-cat-count]'))label.textContent=counts[label.dataset.catCount];
+ for(const clear of page.querySelectorAll('[data-cat-clear]'))clear.hidden=!(onPhone()?counts.narrow:counts.wide);
  // The ranking choice is drawn twice (the bar and the filters sheet): both groups show the chosen one.
  for(const radio of page.querySelectorAll('input[type=radio][data-cat-filter="rank"]'))radio.checked=radio.value===(c.filters.rank||'');
  syncViews(page);

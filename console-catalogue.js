@@ -402,13 +402,13 @@ export function cataloguePage(s){
   // has the same tools in the filters sheet and above the list.
   if(!onPhone())rankBar=`<div class="rank-bar cat-tools">${r?rankChoice('bar')+rankNote('cat-rank-note'):''}<div class="quiet-tools" role="group" aria-label="أدوات القائمة" data-view-tools>${rankSettings}${button('جاهزية الإطلاق','cat-launch','','text','shield-check')}${st.view==='table'?columnsButton():''}</div></div>`;
   const statusFilter=onPhone()?select('status','حالة المنتج',[['','كل المنتجات ('+N(products.length)+')'],...[...Object.entries(HOME_SETS),...Object.entries(PRODUCT_STATUS)].map(([k,[l]])=>[k,l+' ('+N(HOME_SETS[k]?products.filter(HOME_SETS[k][1]).length:counts[k])+')'])],f.status):'';
+  // The count on the filters button: on phones the ranking choice is one of the sheet's filters.
+  const {wide,narrow}=filterCounts(f,r);
   const filtersPanel=`<div class="popover-sheet-head"><b>فلاتر المنتجات</b>${button('تم','popover-close','','text')}</div>
    ${r?`<section class="rank-in-sheet">${rankChoice('sheet')}<div class="rank-sheet-foot">${rankNote()}${rankSettings}</div></section>`:''}
    ${statusFilter}${select('category','الصنف',[['','كل الأصناف'],...d.categories.map(x=>[x.id,x.name])],f.category)}${select('collection','المجموعة التسويقية',[['','كل المجموعات'],...collections.map(x=>[x.id,x.name])],f.collection)}
    ${select('issue','الجاهزية',[['','الكل'],['any','فيها نواقص'],...Object.entries(ISSUES).map(([k,[l]])=>[k,'ينقصها: '+l])],f.issue)}${select('tag','الوسم',[['','كل الوسوم'],...(c.tags||[]).map(t=>[t,t])],f.tag)}${select('availability','التوفّر',AVAIL_FILTERS,f.availability)}
-   <div class="popover-foot">${button('مسح الفلاتر','cat-filters-reset','','text')}<button type="button" class="button primary popover-done" data-action="popover-close" data-cat-shown>${showResults(res.shown)}</button></div>`;
-  // The count on the filters button: on phones the ranking choice is one of the sheet's filters.
-  const {wide,narrow}=filterCounts(f,r);
+   <div class="popover-foot">${button('مسح الفلاتر','cat-filters-reset','','text').replace('<button ',`<button data-cat-clear ${(onPhone()?narrow:wide)?'':'hidden '}`)}<button type="button" class="button primary popover-done" data-action="popover-close" data-cat-shown>${showResults(res.shown)}</button></div>`;
   const views=onPhone()?[['قائمة','rows',st.phoneView!=='cards','list'],['بطاقات','cards',st.phoneView==='cards','squares-four']]:[['جدول','table',st.view==='table','list'],['بطاقات','cards',st.view==='cards','squares-four']];
   viewSwitch=`<span class="view-toggle" role="group" aria-label="طريقة العرض">${views.map(([label,value,on,image])=>button(label,'cat-view',value,on?'selected':'plain',image)).join('')}</span>`;
   tools=`<label class="page-search">${icon('magnifying-glass')}<input type="search" data-cat-filter="search" aria-label="البحث باسم المنتج أو وسمه" placeholder="اسم، وسم، صنف…" value="${E(f.search)}"></label>

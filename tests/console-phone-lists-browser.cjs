@@ -298,6 +298,7 @@ withConsole(async open=>{
     assert.equal((await button.innerText()).trim(),'فلاتر');
     await button.click();
     assert.equal(await panel.locator('select:visible,input:visible').count(),s.fields,'every filter is in the sheet');
+    assert.equal(await panel.getByRole('button',{name:'مسح الفلاتر'}).filter({visible:true}).count(),0,'nothing to clear before a filter is on');
     assert.ok(await panel.evaluate(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth;}),'the sheet fits the screen');
     const pick=panel.locator('select:has(option:nth-child(2))').first();
     await pick.selectOption({index:1});await settle();
