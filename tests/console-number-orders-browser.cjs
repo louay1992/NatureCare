@@ -16,7 +16,7 @@ function lookup(){
  // Held until the test lets it go, or failed, by the test itself.
  window.replies={admin_customer_by_phone:({p_phone})=>window.answerNumber?window.answerNumber(p_phone):byPhone(p_phone),
   admin_order_directory({p_filters:f={},p_offset:from,p_limit:size}){
-   const rows=server.orders.filter(o=>(!f.statuses?.length||f.statuses.includes(o.status))&&(!f.search||(o.customer_name+o.order_no+o.customer_phone).includes(f.search)));
+   const rows=server.orders.filter(o=>(!f.statuses?.length||f.statuses.includes(o.status)||f.statuses.includes('followup')&&['no_answer','closed','other'].includes(o.status))&&(!f.search||(o.customer_name+o.order_no+o.customer_phone).includes(f.search)));
    return {total:rows.length,amount:0,offset:from,limit:size,rows:rows.slice(from,from+size),facets:{all:server.orders.length}};
   }};
 }
@@ -45,6 +45,27 @@ const kept=page=>page.evaluate(()=>Object.fromEntries(Object.entries(localStorag
 const pressedAt=page=>page.evaluate(()=>addEventListener('click',()=>{window.pressedAt=document.querySelector('#sheet').scrollTop;},{capture:true,once:true}));
 /** The answer about a number waits for release(value) or refuse(code). */
 const hold=page=>page.evaluate(()=>{window.waiting=[];window.answerNumber=phone=>new Promise((done,no)=>waiting.push({phone,done,no}));});
+/** The details of `n` wait for letGo(page): an order that is not in the loaded list is read before it opens. */
+const holdOrder=(page,n)=>page.evaluate(id=>{const answer=window.replies.admin_order_details;window.held=[];window.replies.admin_order_details=function mine(args){
+ // The fixture's own answer, for any order.
+ const read=()=>{delete replies.admin_order_details;const said=supabase.createClient().rpc('admin_order_details',args).then(x=>x.data);replies.admin_order_details=mine;return said;};
+ return args.p_order===id&&window.held?new Promise(done=>held.push(()=>done(read()))):answer?answer(args):read();};},uuid(n));
+const letGo=page=>page.evaluate(()=>{const all=held;window.held=null;all.forEach(f=>f());});
+/** An order made after the page was read: the console knows it from the answer about the number alone. */
+const later=(page,n,more={})=>page.evaluate(([n,more,HER])=>server.add(n,{status:'delivered',customer_phone:HER,created_at:'2026-12-20T08:00:00Z',...more}),[n,more,HER]);
+const chips=page=>page.locator('.filter-chips').innerText({timeout:3000}).then(tidy).catch(()=>'');
+const chip=(page,text)=>page.waitForFunction(text=>(document.querySelector('.filter-chips')?.innerText||'').replace(/\s+/g,' ').includes(text),text);
+/** From the open line to the list of the number, once its rows are there. */
+async function toList(page,n=7,name='كل طلبات الرقم'){
+ await body(page).getByRole('button',{name}).click();
+ await page.waitForFunction(n=>!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===n&&!document.querySelector('#page .is-loading'),n);
+}
+/** Her own list on one status. */
+async function own(page,status='assigned',label='مسند'){
+ await page.locator('[data-popover="status"]>summary').click();await page.locator(`[data-action="order-status"][data-value="${status}"]`).click();await chip(page,'الحالة: '+label);await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>!document.querySelector('#page .is-loading'));
+}
+const back=page=>page.getByRole('button',{name:'العودة إلى الطلب #160'});
 const release=page=>page.evaluate(()=>{window.answerNumber=null;for(const w of waiting.splice(0))w.done(byPhone(w.phone));});
 
 describe('the other orders of a number, in its order',{concurrency:2},()=>{
@@ -243,6 +264,76 @@ test('the order changes while it is open: its own part of the numbers follows, a
  await page.evaluate(()=>{window.replies.admin_order_details=()=>Promise.reject(Error('boom'));});
  await body(page).locator('.number-order',{hasText:'#170'}).click();
  await page.getByText('تعذّر فتح الطلب #170',{exact:false}).first().waitFor();await title(page,160);
+});
+
+test('the note about a returning customer stays while the reading of the number fails',async t=>{
+ const page=await console_(t,{size:PHONE,change:()=>{server.order(160).trusted_customer=true;window.answerNumber=()=>Promise.reject(Error('boom'));}});
+ await show(page,160);await slot(page).getByRole('button',{name:'إعادة المحاولة'}).waitFor();await page.getByTestId('order-trusted').waitFor();
+ // Asked again, nothing moves until the line can say it.
+ await hold(page);const y=()=>page.locator('#sheet .order-address').evaluate(n=>Math.round(n.getBoundingClientRect().y)),before=await y();await slot(page).getByRole('button',{name:'إعادة المحاولة'}).click();
+ await page.waitForFunction(()=>waiting.length);assert.equal(await page.getByTestId('order-trusted').isVisible(),true);assert.equal(await y(),before);
+ await release(page);await line(page).waitFor();assert.equal(await page.getByTestId('order-trusted').isVisible(),false);
+});
+
+test('an order that is still being read says so in its row, and another press takes its place',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await console_(t,{size});await later(page,170);await show(page,160);await line(page).click();await body(page).waitFor();await holdOrder(page,170);
+  const row=body(page).locator('.number-order',{hasText:'#170'}),high=(await row.boundingBox()).height;await row.click();
+  assert.match(await said(row),/جارٍ فتح الطلب…/);assert.equal(await row.getAttribute('aria-busy'),'true');assert.equal((await row.boundingBox()).height,high);assert.equal(await row.evaluate(b=>getComputedStyle(b).opacity),'1');
+  await page.locator('.live-said',{hasText:'جارٍ فتح الطلب #170'}).first().waitFor({state:'attached'});
+  await body(page).locator('.number-order',{hasText:'#151'}).click();await title(page,151);
+  await letGo(page);await page.waitForTimeout(150);await title(page,151);assert.equal(await sheet(page).locator('.toast:visible').count(),0);
+  await page.goBack();await title(page,160);await body(page).waitFor();assert.equal(await body(page).locator('[aria-busy]').count(),0);
+ }
+});
+
+test('an order that comes after she went on to another section stays closed',async t=>{
+ const page=await console_(t);await later(page,170);await show(page,160);await line(page).click();await body(page).waitFor();await holdOrder(page,170);
+ await body(page).locator('.number-order',{hasText:'#170'}).click();await page.waitForFunction(()=>held.length);
+ await page.locator('.nav-item[href$="#finance"]').click();await page.waitForFunction(()=>location.hash==='#finance'&&!document.querySelector('#sheet').open);const steps=await page.evaluate(()=>history.length);
+ await letGo(page);await page.waitForTimeout(250);assert.deepEqual(await page.evaluate(()=>[document.querySelector('#sheet').open,history.length]),[false,steps]);
+ // Back from the number's list to an order that is not in the loaded one: it is there at once, as it was left.
+ for(const size of [PHONE,DESK]){
+  const page=await console_(t,{size});await later(page,170);await show(page,160);await line(page).click();await body(page).locator('.number-order',{hasText:'#170'}).click();await title(page,170);await page.locator('#sheet .order-shares').waitFor();
+  await line(page).click();await toList(page,8);await show(page,151);if(size===PHONE){await sheet(page).locator('[data-action=record-back]').click();await sheet(page).waitFor({state:'hidden'});}
+  else{await sheet(page).locator('.sheet-head [data-action=close]').click();await page.waitForFunction(()=>!document.querySelector('#sheet').open);}
+  await holdOrder(page,170);await page.goBack();await title(page,170);await letGo(page);await page.locator('#sheet .order-shares').waitFor();
+ }
+});
+
+test('another order of the number changes while this one is open: the line follows, quietly and in its place',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await console_(t,{size});await show(page,160);await line(page).click();await body(page).waitFor();const n=()=>asked(page).then(a=>a.length),once=await n();
+  const numbers=()=>body(page).locator('.number-order bdi').allInnerTexts(),order=await numbers();
+  await page.evaluate(()=>{const o=server.order(158);o.status='delivered';o.delivered_at=new Date().toISOString();signal('orders','order',o.id);});
+  await page.waitForFunction(()=>!/لم يصل/.test(document.querySelector('.number-orders-line').innerText));
+  assert.equal(await said(line(page)),'6 طلبات أخرى بهذا الرقم سُلّم 5 · أُرجع 1');assert.deepEqual(await numbers(),order,'no row moves under her finger');
+  await page.waitForTimeout(1200);const after=await n();assert.ok(after-once<=2,'asked '+(after-once)+' times for one change');
+  // Another number's order is no reason to ask.
+  await page.evaluate(()=>signal('orders','order',server.order(155).id));await page.waitForTimeout(700);assert.equal(await n(),after);
+ }
+ // The refresh asks, whatever the console heard; a failure then leaves what was read.
+ const page=await console_(t);await show(page,160);await line(page).waitFor();await page.evaluate(()=>{server.order(151).status='cancelled';});
+ await page.locator('.topbar [data-action="refresh"]').click();await page.waitForFunction(()=>/أُلغي 1/.test(document.querySelector('.number-orders-line').innerText));
+ await page.evaluate(()=>{window.answerNumber=()=>Promise.reject(Error('boom'));});const was=(await asked(page)).length;await page.locator('.topbar [data-action="refresh"]').click();await page.waitForFunction(n=>calls.filter(c=>c[0]==='admin_customer_by_phone').length>n,was);
+ assert.match(await said(line(page)),/أُلغي 1/);
+});
+
+test('quick steps from order to order ask only about the number she stops at',async t=>{
+ const page=await console_(t,{change:()=>{for(let n=150;n<=160;n++)server.order(n).customer_phone='0955000'+n;}});
+ await show(page,160);await page.waitForFunction(()=>calls.some(c=>c[0]==='admin_customer_by_phone'));await page.waitForTimeout(450);await page.evaluate(()=>{calls.length=0;});
+ await page.evaluate(async()=>{for(let i=0;i<6;i++){document.querySelector('.nc-sequence button:last-child').click();await new Promise(done=>setTimeout(done,60));}});
+ await title(page,154);await page.getByText('أول طلب بهذا الرقم',{exact:true}).waitFor();assert.ok((await asked(page)).length<=2,JSON.stringify(await asked(page)));assert.equal((await asked(page)).at(-1),'0955000154');
+});
+
+test('a note saved in the order leaves the page where it stood, with the line open',async t=>{
+ // Safari does not hold the place by itself (overflow-anchor), so neither does this page.
+ const page=await console_(t);await page.addStyleTag({content:'*{overflow-anchor:none!important}'});await show(page,160);await line(page).click();await body(page).waitFor();await still(page);
+ const act=page.locator('#sheet [data-action="order-act"]').locator('visible=true').first();await act.scrollIntoViewIfNeeded();await sheet(page).evaluate(s=>{s.scrollTop=s.scrollHeight;});
+ const marks=()=>sheet(page).evaluate(s=>[s.scrollTop,Math.round(s.querySelector('.order-shares').getBoundingClientRect().y)]);const before=await marks();assert.ok(before[0]>300,String(before));
+ await page.evaluate(id=>{const b=document.createElement('button');b.hidden=true;b.dataset.action='order-reread';b.dataset.value=id;document.querySelector('#sheet .order-sheet').append(b);window.reading=calls.filter(c=>c[0]==='admin_order_details').length;},uuid(160));
+ await page.locator('.topbar [data-action="refresh"]').click();await page.waitForFunction(()=>calls.filter(c=>c[0]==='admin_order_details').length>reading&&!document.querySelector('#sheet [data-action="order-reread"]'));await page.waitForTimeout(150);
+ assert.equal(await body(page).isVisible(),true);assert.deepEqual(await marks(),before);
 });
 
 test('from 320 to 1920 with long names and large letters nothing sticks out, every text is readable, and reduced motion moves nothing',async t=>{

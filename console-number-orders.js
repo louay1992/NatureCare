@@ -31,13 +31,15 @@ export function otherOrders(her,here=null){
 const quiet=(sign,body,says=true)=>`<div class="number-orders is-quiet"${says?' data-says':''}>${icon(sign)}${body}</div>`;
 const all=phone=>button('كل طلبات الرقم','number-orders-all',phone,'secondary','list');
 // The answer names no captain, so a new order is «جديد» here and never «بلا كابتن».
-function orderRow(o){
- const [first,...more]=o.products||[];
- return `<button type="button" class="number-order" data-action="number-order" data-value="${E(o.id)}"><span class="number-order-top"><bdi dir="ltr">#${E(o.order_no)}</bdi><small>${E(longDate(o.created_at))}</small>${statusPill({captain_id:true,...o})}</span>
-  <span class="number-order-what">${first?`<span class="number-order-goods"><span>${E(first.name)}</span><small>× ${N(first.qty)}${more.length?' و'+E(counted(more.length,'منتج','آخر',{bare:true})):''}</small></span>`:'<small>لا منتجات مسجلة</small>'}<b>${o.total==null?'':M(o.total)}</b></span></button>`;
+function orderRow(o,opening){
+ const [first,...more]=o.products||[],wait=o.id===opening;
+ return `<button type="button" class="number-order" data-action="number-order" data-value="${E(o.id)}"${wait?' aria-busy="true"':''}><span class="number-order-top"><bdi dir="ltr">#${E(o.order_no)}</bdi><small>${E(longDate(o.created_at))}</small>${statusPill({captain_id:true,...o})}</span>
+  <span class="number-order-what">${wait?`<span class="number-order-wait">${icon('arrows-clockwise')}جارٍ فتح الطلب…</span>`:first?`<span class="number-order-goods"><span>${E(first.name)}</span><small>× ${N(first.qty)}${more.length?' و'+E(counted(more.length,'منتج','آخر',{bare:true})):''}</small></span>`:'<small>لا منتجات مسجلة</small>'}<b>${o.total==null?'':M(o.total)}</b></span></button>`;
 }
-function record(her,here,phone,open){
- const n=otherOrders(her,here);
+// `order`: the rows as they stood while they were open, by id. An answer that comes then moves none of them.
+function record(her,here,phone,{open,order,opening}){
+ const n=otherOrders(her,here),at=o=>{const i=order.indexOf(o.id);return i<0?order.length:i;};
+ if(order)n.rows.sort((a,b)=>at(a)-at(b));
  if(!n.total)return quiet('star-four',`<span>${NUMBER_SAYS.first}</span>`);
  const shown=n.rows.filter(o=>!CLOSED.has(o.status)).length,ended=[['delivered','سُلّم'],['returned','أُرجع'],['cancelled','أُلغي']].filter(([k])=>n[k]).map(([k,word])=>`<span>${word} ${N(n[k])}</span>`).join(' · ');
  const coming=alone=>`<span class="number-orders-coming">${icon('warning-circle')}${notArrived(n.coming,{alone})}</span>`;
@@ -53,7 +55,7 @@ function record(her,here,phone,open){
     may(): the account may ask about a number. offered(): the server knows the question. ask(phone) → its answer. */
 export function numberOrders(sheet,{may,offered,ask}){
  // What was answered, by number, while the window is open; the orders whose line is open; and the order that was asked for last.
- const heard=new Map(),opened=new Set(),drawn=new WeakMap();let asked='';
+ const heard=new Map(),opened=new Set(),drawn=new WeakMap();let asked='',opening='',timer=null;
  const place=()=>sheet.querySelector('[data-number-orders]');
  const here=at=>({id:at.dataset.numberOrders,status:at.dataset.status});
  function view(at,phone){
@@ -61,9 +63,10 @@ export function numberOrders(sheet,{may,offered,ask}){
   const entry=heard.get(phone),order=here(at);
   if(!may()||entry?.state==='refused')return quiet('list',button('كل طلبات الرقم','number-orders-all',phone,'text'),false);
   // By its state when it was asked about: the numbers are of that moment, until the next answer comes.
-  if(entry?.answer)return entry.answer.known===true?record(entry.answer,entry.of?.id===order.id?entry.of:order,phone,opened.has(order.id)):entry.answer.known===false?quiet('star-four',`<span>${NUMBER_SAYS.first}</span>`):'';
-  if(entry?.state==='failed')return quiet('warning-circle',`<span role="status">${NUMBER_SAYS.failed}</span>${button('إعادة المحاولة','number-orders-retry',phone,'text')}`);
-  return `<div class="number-orders is-asking" data-says aria-busy="true"><span class="sr-only">${NUMBER_SAYS.asking}</span>${icon('clock-counter-clockwise')}<span aria-hidden="true"><i></i><i></i></span></div>`;
+  if(entry?.answer)return entry.answer.known===true?record(entry.answer,entry.of?.id===order.id?entry.of:order,phone,{open:opened.has(order.id),order:entry.order?.of===order.id&&entry.order.rows,opening}):entry.answer.known===false?quiet('star-four',`<span>${NUMBER_SAYS.first}</span>`):'';
+  // The note about a returning customer (.trusted-note) stands in for the line that has nothing to say, also while it is asked again.
+  if(entry?.state==='failed')return quiet('warning-circle',`<span role="status">${NUMBER_SAYS.failed}</span>${button('إعادة المحاولة','number-orders-retry',phone,'text')}`,false);
+  return `<div class="number-orders is-asking"${entry?.failed?'':' data-says'} aria-busy="true"><span class="sr-only">${NUMBER_SAYS.asking}</span>${icon('clock-counter-clockwise')}<span aria-hidden="true"><i></i><i></i></span></div>`;
  }
  function paint(){
   const at=place();if(!at)return;
@@ -77,24 +80,54 @@ export function numberOrders(sheet,{may,offered,ask}){
  async function read(phone,of){
   const entry=heard.get(phone)||{},turn=entry.turn=(entry.turn||0)+1,current=()=>heard.get(phone)===entry&&entry.turn===turn;
   heard.set(phone,entry);if(entry.state!=='known')entry.state='asking';paint();
-  try{const answer=await ask(phone);if(current())Object.assign(entry,{state:'known',answer,of});}
+  try{
+   const answer=await ask(phone);if(!current())return;
+   const at=place();
+   entry.order=entry.answer&&at&&opened.has(here(at).id)?{of:here(at).id,rows:[...at.querySelectorAll('.number-order')].map(b=>b.dataset.value)}:null;
+   Object.assign(entry,{state:'known',answer,of});
+  }
   // What was read a moment ago stays when it could not be read again.
-  catch(e){if(current())entry.state=e?.code==='PT403'?'refused':entry.answer?'known':'failed';}
+  catch(e){if(current()){entry.state=e?.code==='PT403'?'refused':entry.answer?'known':'failed';entry.failed=entry.state==='failed';}}
   paint();
  }
+ const known=()=>{const at=place(),phone=at&&searchable(at.dataset.phone),entry=heard.get(phone);return entry?.answer?{at,phone,entry}:null;};
+ function again(){
+  clearTimeout(timer);timer=null;
+  const at=place(),phone=at&&searchable(at.dataset.phone);if(phone&&may()&&offered()&&heard.get(phone)?.state!=='refused')void read(phone,here(at));
+ }
+ // A signal and the list that is read for it come together, and one question answers both.
+ const soon=()=>{timer??=setTimeout(again,400);};
  return {
-  /** After every drawing of the order: the line as it is known. It is asked for again once the order, its state or its number is another. */
-  sync(){
+  /** After every drawing of the order: the line as it is known. It is asked for again once the order, its state or its number is
+      another. passing: she may be on her way to the next order, so nothing is asked yet. */
+  sync({passing=false}={}){
    const at=place();if(!at)return;
    const phone=searchable(at.dataset.phone),of=here(at),key=[of.id,of.status,phone].join(' ');
-   paint();if(!phone||!offered()||!may()||key===asked)return;
+   paint();if(passing||!phone||!offered()||!may()||key===asked)return;
    asked=key;void read(phone,of);
   },
-  retry(){const at=place(),phone=at&&searchable(at.dataset.phone);if(phone)void read(phone,here(at));},
+  /** «تحديث» and «إعادة المحاولة»: the number is asked about again. What was read stays until the answer comes. */
+  again,
+  /** An order changed, or something the server did not name (id null). */
+  changed(id){const now=known();if(now&&id!==here(now.at).id&&(id==null||now.entry.answer.orders?.some(o=>o.id===id)))soon();},
+  /** A list was read: it may know a newer state of these orders, or an order of the number that came after them. Each is a
+      reason once, as the list may be the older of the two. */
+  listed(rows){
+   const now=known();if(!now||!rows)return;
+   const {entry,phone}=now,news=rows.filter(o=>o.id!==here(now.at).id&&(entry.answer.orders?.some(x=>x.id===o.id&&x.status!==o.status)
+    ||searchable(o.customer_phone)===phone&&new Date(o.created_at)>new Date(entry.answer.last_order_at))).map(o=>o.id+o.status).join();
+   if(news&&news!==entry.news){entry.news=news;soon();}
+  },
+  /** The order whose row was pressed is being read ('' when it came): its row says so. */
+  opening(id){opening=id;paint();},
   /** moves: pressed with a finger or a pointer, and motion is wanted. */
   toggle({moves=false}={}){
-   const at=place(),box=at?.querySelector('.number-orders'),line=box?.querySelector('.number-orders-line');if(!line)return;
-   const {id}=here(at),open=!opened.has(id);opened[open?'add':'delete'](id);
+   const at=place();if(!at?.querySelector('.number-orders-line'))return;
+   const {id}=here(at),open=!opened.has(id),entry=heard.get(searchable(at.dataset.phone));
+   // Opened anew, the ones that have not arrived are first again.
+   if(open&&entry?.order){entry.order=null;paint();}
+   opened[open?'add':'delete'](id);
+   const box=at.querySelector('.number-orders'),line=box.querySelector('.number-orders-line');
    box.classList.toggle('is-moving',moves);line.setAttribute('aria-expanded',String(open));box.querySelector('.number-orders-body').hidden=!open;
    drawn.set(at,view(at,searchable(at.dataset.phone)));
   },
@@ -102,6 +135,6 @@ export function numberOrders(sheet,{may,offered,ask}){
   left(){const at=place(),phone=at&&searchable(at.dataset.phone);return at?{id:here(at).id,open:opened.has(here(at).id),phone,entry:heard.get(phone)}:null;},
   back(was){if(!was)return;if(was.open)opened.add(was.id);if(was.phone&&was.entry)heard.set(was.phone,was.entry);},
   /** The window closed, or the session ended: nothing of a customer waits here for the next order. */
-  forget(){heard.clear();opened.clear();asked='';}
+  forget(){heard.clear();opened.clear();asked=opening='';clearTimeout(timer);timer=null;}
  };
 }

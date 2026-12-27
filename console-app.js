@@ -354,6 +354,7 @@ const homeSection={route:'home',attr:'data-home-order',active:()=>state.route===
    home:{peer:['peer'],rounds:['captains'],inquiries:['inquiries'],attention:['attention'],leadership:['leadership']}}},
  paint(put){const said=paintHomeLive(state,put);homeChanged({still:true});return said;}};
 const live=consoleLive({state,canRead,html:()=>renderPage(state),render:()=>render(),busy:()=>busy,drawing:()=>modalGeneration,
+ heard(topic,id){if(topic==='orders')numberLine.changed(id);},listed(name,rows){if(name==='orders')numberLine.listed(rows);},
  // An invoice waiting for its approval is being reviewed by its numbers: they never change under the reader.
  held:()=>!!editor||dirty||busy||$('confirm').open||typing()||!!(state.captainRequests.confirming||state.captainRequests.rejecting)||!!sheet.querySelector('[data-transfer-form],[data-invoice-approve]'),
  current:()=>{if(!sheet.open)return null;const decision=sheet.querySelector('#ops-decision-form')?.dataset.id,invoice=sheet.querySelector('[data-invoice-open]')?.dataset.invoiceOpen;
@@ -1063,7 +1064,7 @@ async function loadOrders({paging=null}={}){
  try{
   let result=await backend.orders(serverFilters(o.filters),o.offset,size);
   if(current()&&Array.isArray(result?.rows)&&!result.rows.length&&o.offset>0&&Number(result.total)>0){o.offset=lastOffset(result.total,size);result=await backend.orders(serverFilters(o.filters),o.offset,size);}
-  if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;}
+  if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;numberLine.listed(o.result.rows);}
  }catch(e){if(current()){const message=arabicError(e,'تعذّر تحميل الطلبات. يمكن إعادة المحاولة.');if(o.result){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else o.error=message;}}
  finally{if(current()){const moved=paging&&!o.failed;o.loading=false;o.paging=null;paintOrders();if(moved)revealPaged($('page')?.querySelector('.orders-panel .paged'));}}
 }
@@ -1907,8 +1908,8 @@ function attachSequence(route,id){
  });
 }
 // The way from an order to its people. The live view keeps it (console-live-view.js), so it is drawn again only for others.
-function linkOrderProfiles(o){
- captainWork.orderResult(o);numberLine.sync();
+function linkOrderProfiles(o,{passing=false}={}){
+ captainWork.orderResult(o);numberLine.sync({passing});
  const people=canRead('staff')?[['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']].filter(([,id])=>id):[];
  const next=document.createElement('div');next.className='nc-profile-shortcuts';
  next.innerHTML=people.map(([role,id,phone,label])=>button(label,'directory-profile',[role,id,phone||''].join('~'))).join('');
@@ -2529,13 +2530,28 @@ async function orderKnownOpen(id){
 
 // ---- The other orders of the number, under the phone of an open order (console-number-orders.js) ----
 const numberLine=numberOrders(sheet,{may:()=>canEdit('orders'),offered:()=>orderLookupKnown,ask:askNumber});
-/** One of them opens over the order it is listed in, and back returns to its place. */
+/** Where she stands: () → whether she is still there, for an answer that may come after she went on. */
+function standing(){
+  const at=()=>JSON.stringify([generation,state.route,state.orders.list||null,nav.position()]),was=at();
+  return ()=>at()===was;
+}
+/** One of them opens over the order it is listed in, and back returns to its place. The newest press wins. */
+let numberOrderPress=0;
 async function openNumberOrder(b,id){
-  if(sheet.querySelector('.number-order[aria-busy]'))return;
-  const session=generation,modal=modalGeneration,name=b.querySelector('bdi').textContent;b.setAttribute('aria-busy','true');
-  const shown=await showOrder(id);b.removeAttribute('aria-busy');
-  // It went, or could not be read: what is on the screen stays, unless she has left it.
-  if(!shown&&session===generation&&modal===modalGeneration)notify(`تعذّر فتح الطلب ${name}. يمكن إعادة المحاولة.`,{kind:'error'});
+  if(b.getAttribute('aria-busy')==='true')return;
+  const press=++numberOrderPress,here=standing(),modal=modalGeneration,name=b.querySelector('bdi').textContent,mine=()=>press===numberOrderPress&&here();
+  if(!findOrder(id)){numberLine.opening(id);live.say('جارٍ فتح الطلب '+name);}
+  const quiet=()=>{numberLine.opening('');live.say('');};
+  const shown=await showOrder(id,{still:mine,ready:quiet});
+  if(!shown&&press===numberOrderPress)quiet();
+  // It went, or could not be read: what is on the screen stays.
+  if(!shown&&mine()&&modal===modalGeneration)notify(`تعذّر فتح الطلب ${name}. يمكن إعادة المحاولة.`,{kind:'error'});
+}
+/** The open order as she leaves it for a step that leads back to it: itself, where it stood, and what is open under it. */
+function leftOrder(){
+  if(!sheet.open||currentRecord?.kind!=='order')return null;
+  const {id}=currentRecord,order=findOrder(id);
+  return {id,order,no:order?.order_no||'',route:state.route,top:sheet.scrollTop,line:numberLine.left(),under:sheetStack.filter(x=>x.record)};
 }
 /** «كل طلبات الرقم»: a list over hers, with its own entry in the history. Her filters are neither changed nor written over, and
     back returns to where she was with the same order open. */
@@ -2841,30 +2857,34 @@ function liveOrder(id,html=null,data=null){
 }
 let orderShown=0,orderReads=0;
 // `again`: the order that is already open, after a decision or once it can be read. It changes where it stands, and the place
-// being read stays under the eye.
-async function showOrder(id,{again=false}={}){
+// being read stays under the eye. An order that must be read before it opens: `known`, the order as it was last seen, opens at
+// once instead; `still`, whether it is still wanted when it comes; `ready`, just before it opens.
+async function showOrder(id,{again=false,known:seen=null,still=()=>true,ready}={}){
  if(!canRead('orders'))return false;
  const snapshot=generation, opening=modalGeneration,turn=++orderReads;
  if(editor||!sheet.open||!sameRecord(currentRecord,{kind:'order',id})||!sheet.querySelector('.order-sheet'))again=false;
- let o=findOrder(id);
+ let o=findOrder(id)||seen;
  if(!o){try{o=await backend.orderFull(id);}catch{ return false; }}
- if(!o?.id||snapshot!==generation||opening!==modalGeneration)return false;
+ if(!o?.id||snapshot!==generation||opening!==modalGeneration||!still())return false;
+ ready?.();
+ const passing=!again&&performance.now()-orderShown<400;
  // What the list knows and the details never move comes first; they fill in below it.
  const first=orderSheet(o,state.data,null,state.adminAi,canRead('orders'),{opening:true});
  if(!again){
   editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
-  openSheet(first,{record:{kind:'order',id}});linkOrderProfiles(o);attachSequence('orders',id);
+  openSheet(first,{record:{kind:'order',id}});linkOrderProfiles(o,{passing});attachSequence('orders',id);
  }
- const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration,passing=!again&&performance.now()-orderShown<400;
+ const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration;
  orderShown=performance.now();
  // Quick steps from order to order read the one she stops at, not those she passes.
- if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;}
- const draw=html=>{
-  if(!again){if(!patchHTML(sheet,first,html))sheet.innerHTML=html;return;}
+ if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;numberLine.sync();}
+ const draw=(html,o)=>{
+  if(!again){if(!patchHTML(sheet,first,html))sheet.innerHTML=html;linkOrderProfiles(o);return;}
   const top=sheet.scrollTop,at=document.activeElement,stood=sheet.contains(at),key=focusKey(at?.closest('[data-action]'));
   const from=at?.getBoundingClientRect().top;
   if(!swapBelowBar(html))sheet.innerHTML=html;
-  sheet.scrollTop=top;
+  // What stands above the eye has its height again before the place is found.
+  linkOrderProfiles(o);sheet.scrollTop=top;
   // The pressed action takes the focus again, under the finger or the pointer that pressed it; when it is gone, the order's
   // new state takes it.
   if(!stood||sheet.contains(document.activeElement))return;
@@ -2879,13 +2899,13 @@ async function showOrder(id,{again=false}={}){
   if(!current()||editor)return true;
   if(known)state.orders.details=detail;
   const html=orderSheet(o,state.data,detail,state.adminAi,canRead('orders'));
-  draw(html);linkOrderProfiles({...o,...detail});attachSequence('orders',id);
+  draw(html,{...o,...detail});attachSequence('orders',id);
   if(known)live.record('order',id,liveOrder(id,html,read));
  }catch(e){
   if(!current()||editor)return true;
   state.orders.details=null;live.record('order',id,null);
-  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders'),{unread:arabicError(e,'يمكن إعادة المحاولة بعد قليل.')}));
-  linkOrderProfiles(o);attachSequence('orders',id);
+  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders'),{unread:arabicError(e,'يمكن إعادة المحاولة بعد قليل.')}),o);
+  attachSequence('orders',id);
  }
  return true;
 }
@@ -3955,7 +3975,7 @@ document.addEventListener('click',async e=>{
  // Today's numbers and the period bar open the orders list on the rule they count.
  if(a==='home-today'){if(v==='collected'){navigate('finance');return;}const day=state.trends.result?.to||dayKey();
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
- if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
+ if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh'){numberLine.again();await refresh();}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
  if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
@@ -4019,7 +4039,7 @@ document.addEventListener('click',async e=>{
  if(a==='order-known-retry'){orderCaller({again:true});orderForm()?.elements.phone.focus({preventScroll:true});return;}
  if(a==='order-known-open'){await orderKnownOpen(v);return;}
  if(a==='number-orders-toggle'){numberLine.toggle({moves:e.detail>0&&!calm()});return;}
- if(a==='number-orders-retry'){numberLine.retry();return;}
+ if(a==='number-orders-retry'){numberLine.again();return;}
  if(a==='number-order'){await openNumberOrder(b,v);return;}
  if(a==='number-orders-all'){await openNumberList(v);return;}
  if(a==='number-orders-new'){await orderForNumber(v);return;}
