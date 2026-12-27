@@ -61,6 +61,7 @@ that fails, saves `failed.png` and exits 1.
 | `desktop [w h]` · `phone [w h]` | 1440 × 900 · 390 × 844 with touch (try `phone 320 700` too) |
 | `as owner` · `as admin` | The system's owner (default) · another administrator, without the owner-only sections |
 | `reduced on` · `slow 4` | Reduced motion · a processor four times slower |
+| `without <function…>` · `without none` | The server without these functions, as before their migration · with all of them again |
 | `click` `hover` `wait` `count` `text` | On the first visible match; Playwright selectors, `text=…` and `>> nth=n` work |
 | `fill <selector> => <text>` · `type` · `press` | Fields and keys (`press Control+k`) |
 | `settle` | Wait until requests and skeletons are done; use it after a click that loads |

@@ -29,7 +29,8 @@ const stale=()=>{
 };
 const build=()=>{const r=spawnSync(process.execPath,[path.join(root,'scripts/build-web.cjs')],{cwd:root,encoding:'utf8'});if(r.status!==0)throw Error('build failed:\n'+r.stdout+r.stderr);};
 
-// 80 orders with their lines, 60 products and 40 teams beside the seeded ones, so lists scroll, page and wrap.
+// 80 orders with their lines, 60 products and 40 teams beside the seeded ones, so lists scroll, page and wrap. Of every ten
+// orders two wait for a captain and one is with the captain of the other area, so assigning them does, refuses and asks.
 async function dense(s){
  const {db}=s,P=n=>`(array[${n.map(x=>`'${x}'`).join(',')}])`;
  const columns=async t=>(await db.query("select column_name c from information_schema.columns where table_schema='public' and table_name=$1 and is_generated='NEVER' and is_identity='NO' order by ordinal_position",[t])).rows.map(r=>r.c);
@@ -37,9 +38,10 @@ async function dense(s){
  // Rows are copies written past the triggers; order numbers are an identity column and count on by themselves.
  await db.exec('begin;set local session_replication_role=replica');
  try{
-  const status=`${P(['new','assigned','in_delivery','delivered','no_answer','delivered'])}[1+g%6]`,made="now()-g*interval '5 hours'";
+  const captain=n=>`(select id from public.captains order by phone offset ${n} limit 1)`,mine=(waits,other)=>`case when g%10 in(3,9) then ${waits} when g%10=7 then ${other} else `;
+  const status=mine("'new'","'assigned'")+`${P(['new','assigned','in_delivery','delivered','no_answer','delivered'])}[1+g%6] end`,made="now()-g*interval '5 hours'";
   await copy('orders',{id:"md5('order'||g)::uuid",customer_name:P(['سمر الحلبي','مؤسسة الياسمين الدمشقي للعناية الطبيعية','نور الخطيب','هبة قاسم','رنا عيسى','لينا مراد'])+'[1+g%6]',
-   customer_phone:"'0933'||lpad(g::text,6,'0')",status,created_at:made,status_at:made+"+interval '3 hours'",delivered_at:`case when ${status}='delivered' then ${made}+interval '3 hours' end`},
+   customer_phone:"'0933'||lpad(g::text,6,'0')",status,captain_id:mine('null',captain(1))+captain(0)+' end',created_at:made,status_at:made+"+interval '3 hours'",delivered_at:`case when ${status}='delivered' then ${made}+interval '3 hours' end`},
    '(select * from orders order by order_no limit 1) o,generate_series(1,80) g');
   await copy('order_items',{id:"md5('item'||g||o.id)::uuid",order_id:"md5('order'||g)::uuid"},'order_items o,generate_series(1,80) g where o.order_id=(select id from orders order by order_no limit 1)');
   // Postponed: tomorrow (agreed, then only proposed), missed yesterday, in three days, in ten, and over two days.
@@ -91,7 +93,7 @@ async function down(){
 // The one console error the local server always causes: it has no Realtime socket, and the console falls back to timers.
 const NOISE=/WebSocket connection to 'ws:\/\/127\.0\.0\.1:54321\/realtime/;
 class Console{
- constructor(from){if(from)Object.assign(this,{browser:from.browser,session:from.session});this.role='owner';this.view={w:1440,h:900,phone:false};this.reduced=false;this.cpu=1;this.faults=[];this.missing=new Set();this.shots=0;}
+ constructor(from){if(from)Object.assign(this,{browser:from.browser,session:from.session});this.role='owner';this.view={w:1440,h:900,phone:false};this.reduced=false;this.cpu=1;this.faults=[];this.missing=new Set();this.absent=new Set();this.shots=0;}
  async context(){
   await this.ctx?.close();this.page=null;
   if(!this.browser){
@@ -109,6 +111,8 @@ class Console{
    },{capture:true});
   });
   const page=this.page=await this.ctx.newPage();page.setDefaultTimeout(10000);
+  // `without`: what the database answers for a function whose migration it does not have.
+  if(this.absent.size)await page.route(url=>this.absent.has(url.pathname.split('/rpc/')[1]),r=>r.fulfill({status:404,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({code:'PGRST202',message:'Could not find the function in the schema cache'})}));
   const flying=this.flying=new Set();this.quiet=Date.now();
   // A new document drops the old one's requests. The report a page sends as it closes (keepalive, to a function the local
   // server does not have) never reports its end, so Edge Functions are not counted.
@@ -118,7 +122,7 @@ class Console{
   page.on('response',r=>{const {pathname}=new URL(r.url());
    // The local server has no Edge Functions, and an /api route gets the site's HTML with a 200, so the screens that need
    // one show their own failure state. That is this server's limit, not the console's fault.
-   if(pathname.startsWith('/functions/v1/')||pathname.startsWith('/api/')&&/html/.test(r.headers()['content-type']))this.missing.add(pathname.replace('/functions/v1/',''));else if(r.status()>=400)this.faults.push(`HTTP ${r.status()} ${pathname}`);});
+   if(pathname.startsWith('/functions/v1/')||pathname.startsWith('/api/')&&/html/.test(r.headers()['content-type']))this.missing.add(pathname.replace('/functions/v1/',''));else if(r.status()>=400&&!this.absent.has(pathname.split('/rpc/')[1]))this.faults.push(`HTTP ${r.status()} ${pathname}`);});
   if(this.cpu>1){const c=await this.ctx.newCDPSession(page);await c.send('Emulation.setCPUThrottlingRate',{rate:this.cpu});}
  }
  async open(route='home',{reload=true}={}){
@@ -187,6 +191,7 @@ const COMMANDS={
  phone:['[w] [h]','touch phone view, 390 × 844 by default',async a=>{const [w,h]=a.split(/\s+/).map(Number);c.view={w:w||390,h:h||844,phone:true};await again();}],
  as:['owner|admin','who signs in: the system owner (default) or another administrator',async a=>{if(!['owner','admin'].includes(a))throw Error('owner or admin');c.role=a;c.session=undefined;await again();}],
  reduced:['on|off','the system\'s reduced-motion setting',async a=>{c.reduced=a==='on';await again();}],
+ without:['<function…>|none','the server without these functions, as before their migration',async a=>{c.absent=new Set(a==='none'?[]:a.split(/\s+/).filter(Boolean));await again();}],
  slow:['<n>','slow the processor n times, 1 = normal',async a=>{c.cpu=Number(a)||1;await again();}],
  click:['<selector>','first visible match; Playwright selectors, so text=طلب جديد works',async a=>{need();await c.at(a).click();await sleep(300);}],
  hover:['<selector>','move the pointer over it',async a=>{need();await c.at(a).hover();await sleep(300);}],
