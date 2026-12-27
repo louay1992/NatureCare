@@ -437,7 +437,7 @@ state.picks=name=>work.picks(name);
 // Sorting from the headings (console-sort.js): how each list is read, or drawn, again from its first page. A list that is whole in
 // the browser asks the server nothing.
 const SORTED={
- orders(sort){const o=state.orders;clearTimeout(ordersTimer);o.filters={...o.filters,sort};o.offset=0;rememberOrderFilters(o.filters,preferenceKey);return loadOrders({paging:1});},
+ orders(sort){const o=state.orders;clearTimeout(ordersTimer);o.filters={...o.filters,sort};o.offset=0;keepOrderFilters();return loadOrders({paging:1});},
  teams(){state.teams.offset=0;return loadTeams({stay:true});},
  users(){clearTimeout(usersTimer);state.users.offset=0;return loadUsers();},
  transfers(){state.transfers.offset=0;return loadInventory({paging:1});},
@@ -1221,7 +1221,7 @@ async function loadOrders({paging=null}={}){
   if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;o.listed=JSON.stringify(asked);}
  }catch(e){
   // A choice kept from a newer server: dropped, and the list as it always was.
-  if(current()&&sorts.refused(e,'orders')){o.filters={...o.filters,sort:sorts.of('orders')};rememberOrderFilters(o.filters,preferenceKey);return loadOrders({paging});}
+  if(current()&&sorts.refused(e,'orders')){o.filters={...o.filters,sort:sorts.of('orders')};keepOrderFilters();return loadOrders({paging});}
   if(current()){const message=arabicError(e,'تعذّر تحميل الطلبات. يمكن إعادة المحاولة.');if(o.result){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else o.error=message;}}
  finally{if(current()){const moved=paging&&!o.failed;o.loading=false;o.paging=null;paintOrders();if(moved)revealPaged($('page')?.querySelector('.orders-panel .paged'));}}
 }
