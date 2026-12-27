@@ -18,11 +18,11 @@ test('new console explains incomplete coverage and does not infer cash or member
  const {blankData,attention,areaReady,orderState,searchResults}=await import('../console-model.js');
  const d=blankData();Object.assign(d,{settings:{supervisor_min:5,supervisor_max:15},provinces:[{id:'p',active:true,name:'محافظة اختبار'}],areas:[{id:'a',province_id:'p',captain_id:'c',active:true}],captains:[{id:'c',active:true,warehouse_id:'w'}],warehouses:[{id:'w',name:'مصدر'}],memberships:[{id:'m',name:'عضوية اختبار',status:'pending'}],operations:{waiting:[],waiting_count:201,reservations:[]}});
  assert.equal(areaReady(d.areas[0],d),true);
- assert.equal(attention(d).find(x=>x.id==='waiting').title,'201 طلب بانتظار الإسناد','full waiting count, not truncated waiting rows');
+ assert.equal(attention(d).find(x=>x.id==='waiting').title,'201 طلب بلا كابتن','full waiting count, not truncated waiting rows');
  assert.equal(attention(d).find(x=>x.id==='pending').route,'teams');
  d.captains[0].active=false;
  assert.equal(areaReady(d.areas[0],d),false);assert.ok(attention(d).some(x=>x.id==='gaps'));
- assert.deepEqual(orderState({status:'new',order_source:'marketer_app'}),['بانتظار الإسناد','amber']);
+ assert.deepEqual(orderState({status:'new',order_source:'marketer_app'}),['بلا كابتن','amber']);
  assert.deepEqual(orderState({status:'delivered'}),['تم التسليم','green']);
  assert.equal(searchResults(d,'منتج غير موجود').length,0);
 });
@@ -228,7 +228,7 @@ test('order drafts validate early, send exactly what was quoted and never trust 
  assert.ok(!direct.includes('name="profit"')&&direct.includes('type="submit"')&&/type="submit"[^>]*disabled/.test(direct),'no create button before a quote');
  // The quote view says whether a captain is ready.
  const quote={items:[{name:'وردة',qty:2,unit_price:100}],delivery_fee:7,total:207,revision:'r'};
- assert.match(quoteView(quote,d,'a1'),/بانتظار الإسناد/);
+ assert.match(quoteView(quote,d,'a1'),/بلا كابتن/);
  d.captains=[{id:'c1',active:true,warehouse_id:'w1'}];d.warehouses=[{id:'w1'}];d.areas[0].captain_id='c1';
  assert.match(quoteView(quote,d,'a1'),/كابتن المنطقة/);
  // The basket gift (owner, 7 December 2026): a suggestion once the basket reaches a tier, added only when picked, as one
