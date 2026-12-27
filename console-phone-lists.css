@@ -81,5 +81,62 @@
  html[data-nc-style] #main .pl-card .amount.finance-in{color:var(--nc-positive)}
  html[data-nc-style] #main .pl-card .amount.finance-out{color:var(--nc-negative)}
  .pl-card .finance-movement-detail{min-width:0;max-width:none}
+
+ /* The catalogue: the tabs, then the search beside its filters and tools; the new record floats like a new order. */
+ html[data-nc-style] #main .catalogue-panel.is-phone>.orders-bar{padding:10px;gap:8px}
+ html[data-nc-style] #main .catalogue-panel.is-phone .orders-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ html[data-nc-style] #main .catalogue-panel.is-phone .orders-bar .page-search{order:2;flex:1 1 8rem;max-inline-size:none}
+ html[data-nc-style] #main .catalogue-panel.is-phone .orders-bar>.popover{order:3;flex:none;position:static}
+ html[data-nc-style] #main .catalogue-panel.is-phone .orders-bar-end{order:4;margin:0;flex:none}
+ html[data-nc-style] #main .catalogue-panel.is-phone .orders-bar-end>.popover{position:static}
+ html[data-nc-style] #main .catalogue-panel.is-phone .orders-bar-end>.popover>summary{min-width:44px;justify-content:center;padding-inline:8px}
+ html[data-nc-style] #main .catalogue-panel.is-phone .orders-bar-end>[data-action=edit]{position:fixed;inset-inline-end:16px;inset-block-end:calc(var(--tabbar-h) + var(--safe-b) + 16px);z-index:21;min-height:52px;padding:0 18px;border-radius:18px;font-size:15px;box-shadow:0 12px 24px -10px #183c3299,0 2px 0 #102c24}
+ .kb-open .catalogue-panel.is-phone .orders-bar-end>[data-action=edit]{display:none}
+ .cat-tools{display:grid;gap:4px;margin-top:8px}
+ .cat-tools .heading-actions{display:contents}
+ html[data-nc-style] #main .cat-tools .button{width:100%;min-height:48px;justify-content:flex-start;font-size:15px;border-color:transparent;background:transparent}
+ .cat-apps-panel .view-toggle{display:flex;gap:8px}
+ html[data-nc-style] #main .cat-apps-panel .view-toggle .button{flex:1;min-height:48px;justify-content:center;font-size:15px}
+
+ .cat-lines-all{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin-inline-start:6px;padding-inline-end:12px;color:var(--nc-muted);font-size:14px;cursor:pointer}
+ .cat-lines-all input,.cat-line-pick input{width:20px;height:20px;margin:0;accent-color:var(--nc-accent)}
+ .cat-lines-all input{margin:12px}
+ .cat-lines{border-top:1px solid var(--nc-border);padding-bottom:4px}
+ .cat-line{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:stretch;border-bottom:1px solid var(--nc-border);padding-inline-start:6px;scroll-margin-block:calc(80px + var(--safe-t,0px)) calc(var(--tabbar-h) + 24px)}
+ .cat-line-pick{display:grid;place-items:center;min-height:44px;cursor:pointer}
+ .cat-line-open{display:grid;grid-template-columns:56px minmax(0,1fr) 20px;align-items:center;gap:10px;min-height:76px;padding:8px 14px 8px 12px;padding-inline:4px 14px;border:0;background:none;color:var(--nc-text);font:inherit;text-align:start;cursor:pointer;transition:background-color .18s}
+ .cat-line-open:active{background:var(--nc-tint)}
+ .cat-line-open:focus-visible{outline:3px solid var(--nc-accent);outline-offset:-3px}
+ .cat-line-open>.icon{width:20px;height:20px;color:var(--nc-accent)}
+ .cat-line-thumb{display:grid;place-items:center;width:56px;height:56px;border-radius:12px;overflow:hidden;background:var(--nc-soft);color:var(--nc-muted)}
+ .cat-line-thumb img{width:100%;height:100%;object-fit:cover}
+ .cat-line-text{display:grid;gap:1px;min-width:0}
+ .cat-line-text>b{font-size:15px;font-weight:700;line-height:1.55;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+ .cat-line-text>small{display:flex;align-items:center;gap:4px;font-size:13px;line-height:1.5;color:var(--nc-muted);overflow-wrap:anywhere}
+ .cat-line-facts{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:13px}
+ .cat-line-facts .amount{font-size:15px;white-space:nowrap}
+ .cat-line-stock{color:var(--nc-muted);font-variant-numeric:tabular-nums}
+ .cat-line-stock.stock-low{color:var(--nc-warning);font-weight:600}
+ .cat-line-stock.stock-out{color:var(--nc-negative);font-weight:600}
+ .cat-line-more{grid-column:2;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;border:0;background:none;color:var(--nc-accent);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+ .cat-line-more .icon{width:16px;height:16px;transition:transform .18s var(--ease-out)}
+ .cat-line-more[aria-expanded=true] .icon{transform:rotate(180deg)}
+ .cat-line-options{grid-column:1/-1;background:var(--nc-bg);border-top:1px solid var(--nc-border)}
+ .cat-line-options .cat-line{padding-inline-start:14px}
+ .cat-line-options .cat-line:last-child{border-bottom:0}
+ .cat-line-options .cat-line-open{min-height:60px;grid-template-columns:44px minmax(0,1fr) 20px}
+ .cat-line-options .cat-line-thumb{width:44px;height:44px;border-radius:10px}
+ .is-phone .cat-results{padding-bottom:84px}
+ /* What is chosen, and what to do with it: above the bottom bar, in the place of the new record. */
+ .is-phone .cat-bulk-slot:not(:empty){position:fixed;inset-inline:0;inset-block-end:calc(var(--tabbar-h) + var(--safe-b));z-index:21;background:var(--nc-surface);border-top:1px solid var(--nc-border);box-shadow:0 -10px 24px -18px #183c3299}
+ .is-phone .cat-bulk-slot:has(details[open]){z-index:80}
+ .is-phone .bulk-bar{flex-wrap:nowrap;gap:8px;padding:8px 16px;background:var(--nc-tint);border:0}
+ .is-phone .bulk-bar>b{flex:1 1 auto;min-width:0;font-size:15px;color:var(--nc-text)}
+ html[data-nc-style] #main .is-phone .bulk-bar>.button{order:-1;min-height:44px;font-size:14px;padding-inline:6px}
+ html[data-nc-style] #main .is-phone:has(.bulk-bar) .orders-bar-end>[data-action=edit]{display:none}
+ .cat-bulk-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:8px;padding-block:8px}
+ html[data-nc-style] #main .cat-bulk-actions .button{min-height:48px;font-size:15px;justify-content:center}
+ .cat-bulk-actions .filter-control{grid-column:1/-1}
+ html[data-nc-style] #main .cat-bulk-actions .filter-control select{width:100%;min-height:48px;font-size:16px}
 }
-@media(max-width:760px) and (prefers-reduced-motion:reduce){.page-about>summary>.icon,.pl-card-more .icon,details.finance-book>summary>.icon{transition:none}}
+@media(max-width:760px) and (prefers-reduced-motion:reduce){.page-about>summary>.icon,.pl-card-more .icon,details.finance-book>summary>.icon,.cat-line-open,.cat-line-more .icon{transition:none}}

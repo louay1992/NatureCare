@@ -20,7 +20,7 @@ export function phoneFilters(name,fields,{active=0,clear='',count='',form='',sub
  const label=count?'عرض '+E(count):'عرض النتائج';
  const done=form?`<button type="submit" class="button primary popover-done"${submit?` data-action="${submit}"`:''}>${label}</button>`:`<button type="button" class="button primary popover-done" data-action="popover-close">${label}</button>`;
  const inside=`${fields}<div class="popover-foot">${active?clear:''}${done}</div>`;
- return phoneSheet(name,'الفلاتر',`${icon('sliders-horizontal')}<span>الفلاتر${active?' ('+N(active)+')':''}</span>`,form?`<form ${form}>${inside}</form>`:inside,'filters-panel');
+ return phoneSheet(name,'الفلاتر',`${icon('sliders-horizontal')}<span>فلاتر${active?' ('+N(active)+')':''}</span>`,form?`<form ${form}>${inside}</form>`:inside,'filters-panel');
 }
 // The row above a list: the search takes the width that the filters button and the section's own actions leave.
 export const phoneTools=(...parts)=>`<div class="pl-tools">${parts.join('')}</div>`;

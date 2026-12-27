@@ -38,7 +38,7 @@ import {manageAppLogos} from './console-branding.js';
 import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,watchDigits,hideRailTip} from './console-ui.js';
-import {watchPhoneSheets} from './console-phone-lists.js';
+import {onPhone,watchPhoneSheets} from './console-phone-lists.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,holdList,stepRecord,openerOf,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
@@ -3630,9 +3630,9 @@ document.addEventListener('click',async e=>{
   (form.querySelector('[data-gift-chosen] .offer-chip-x')||form.querySelector('[data-offer-gift-search]'))?.focus({preventScroll:true});return;
  }
  if(a==='cat-status'){state.catalogue.filters.status=v;paintCatalogue();}
- if(a==='cat-view'){state.catalogue.view=v;paintCatalogue();}
+ if(a==='cat-view'){if(onPhone()){state.catalogue.phoneView=v;closePopovers();}else state.catalogue.view=v;paintCatalogue();}
  if(a==='list-clear'){clearList(v);return;}
- if(a==='cat-filters-reset'){state.catalogue.filters={...state.catalogue.filters,category:'',collection:'',issue:'',tag:'',rank:''};paintCatalogue();}
+ if(a==='cat-filters-reset'){state.catalogue.filters={...state.catalogue.filters,category:'',collection:'',issue:'',tag:'',rank:'',availability:'',...onPhone()?{status:''}:{}};paintCatalogue();}
  if(a==='cat-launch'&&!busy&&state.route==='catalogue'&&canRead('catalogue')){
   const session=generation;editor=null;dirty=false;
   openSheet(sheetHead('مركز جاهزية الإطلاق')+'<section class="sheet-body launch-centre" data-launch><p role="status">جارٍ التحميل…</p></section>');
