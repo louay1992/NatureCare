@@ -30,7 +30,7 @@ test('the translator names the known failures, keeps the server’s Arabic and g
   assert.match(reads(arabicError(error,'بديل')),/الخادم لا يستجيب/);
  for(const error of [{code:'PGRST301',message:'JWT expired'},{code:'PGRST303',message:'JWT expired'},{status:401,message:'Invalid API key'}])assert.match(reads(arabicError(error)),/انتهت جلسة الدخول/);
  for(const error of [{code:'42501',message:'permission denied for table orders'},{message:'new row violates row-level security policy'}])assert.match(reads(arabicError(error)),/صلاحية/);
- assert.match(reads(arabicError({status:429,message:'Too Many Requests'})),/انتظر دقيقة/);
+ assert.match(reads(arabicError({status:429,message:'Too Many Requests'})),/يلزم انتظار دقيقة/);
  assert.match(reads(arabicError({code:'23505',message:'duplicate key value violates unique constraint'},'تعذّر حفظ العرض.')),/مسجّلة من قبل/);
  for(const error of [new TypeError("Cannot read properties of undefined (reading 'id')"),'boom',null,undefined])
   assert.equal(arabicError(error,'تعذّر حفظ العرض.'),'تعذّر حفظ العرض.');
@@ -117,7 +117,7 @@ test('a service that failed says its own Arabic, a refusal it can name, or the w
  assert.equal(await serviceError(answered(400,{error:'هذا البريد مستخدم.'}),words),'هذا البريد مستخدم.');
  assert.equal(await serviceError(answered(400,{error:'ADS_META',message:'لم تكتمل صلاحيات Meta.'}),words),'لم تكتمل صلاحيات Meta.');
  assert.equal(await serviceError(answered(401,{code:401,message:'Invalid JWT'}),words),'انتهت جلسة الدخول: يلزم تحديث الصفحة وتسجيل الدخول من جديد.');
- assert.equal(await serviceError(answered(429,{message:'Too many requests'}),words),'طلبات كثيرة في وقت قصير: انتظر دقيقة ثم أعد المحاولة.');
+ assert.equal(await serviceError(answered(429,{message:'Too many requests'}),words),'طلبات كثيرة في وقت قصير: يلزم انتظار دقيقة ثم إعادة المحاولة.');
  // No answer, or an answer nobody can read: only the section knows what to check before a second try.
  for(const error of [answered(502,html(502)),answered(504,{code:'TIMEOUT',message:'upstream request timeout'}),answered(500,{error:'internal error'}),Object.assign(new Error('Failed to send a request to the Edge Function'),{name:'FunctionsFetchError',context:new TypeError('Failed to fetch')}),undefined])
   assert.equal(await serviceError(error,words),words);

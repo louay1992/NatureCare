@@ -10,7 +10,7 @@ test('home preserves unknown amounts and distinguishes a zero result from missin
   assert.match(strip({}), /<bdi>0 ل\.س<\/bdi>/);
   assert.match(strip({profit:null}), /بيانات ناقصة/);
   assert.match(strip({missing:1}), /بيانات ناقصة/);
-  assert.match(strip({profit:-333}), /<bdi>-333 ل\.س<\/bdi>/);
+  assert.match(strip({profit:-333}), /<bdi>\u2066-333\u2069 ل\.س<\/bdi>/);
   assert.doesNotMatch(strip({},'<img>'), /<img>/);
 });
 

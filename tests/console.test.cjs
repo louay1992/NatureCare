@@ -92,17 +92,19 @@ test('standalone menu has one internal destination per section', async () => {
   const ids = ROUTES.map(([id]) => id);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(new Set(ROUTES.map(r => r[1])).size, ids.length);
-  // Check the complete permission catalogue and the dashboard's visible reading order separately.
-  const links = [...nav.matchAll(/href="\/console#([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual([...links].sort(), [...ids].sort());
-  assert.deepEqual(links, [
+  // Check the complete permission catalogue and the dashboard's visible reading order separately. Close sections share one
+  // entry, which names them all: «orders» alone, «finance captain-requests custody-reconciliation» as tabs of one page.
+  const entries = [...nav.matchAll(/href="\/console#([^"]+)" class="nav-item [^"]*" data-routes="([^"]+)"/g)].map(m => [m[1], m[2].split(' ')]);
+  assert.deepEqual(entries.flatMap(([, behind]) => behind).sort(), [...ids].sort());
+  assert.ok(entries.every(([first, behind]) => first === behind[0]), 'an entry leads to the first of its sections');
+  assert.deepEqual(entries.map(([, behind]) => behind.join(' ')), [
     'home',
     'orders', 'coverage', 'shipping',
-    'catalogue', 'stock', 'wait-supply', 'invoices', 'transfers', 'peer-stock',
-    'teams', 'leadership', 'staff', 'followups', 'decisions', 'rounds', 'versions', 'incentives', 'incentive-settings',
-    'finance', 'financial-statements', 'pickups', 'rewards', 'custody-reconciliation', 'captain-requests', 'peer-cash', 'profitability',
-    'goals', 'my-goals', 'points', 'investments', 'ad-funding',
-    'settings', 'activity', 'diagnostics', 'training'
+    'catalogue', 'stock', 'wait-supply', 'invoices', 'transfers peer-stock peer-cash',
+    'teams leadership', 'staff training', 'followups decisions rounds versions', 'incentives incentive-settings',
+    'finance captain-requests custody-reconciliation', 'financial-statements', 'rewards pickups', 'profitability',
+    'goals my-goals', 'points', 'investments', 'ad-funding',
+    'settings', 'activity', 'diagnostics'
   ]);
   const restricted = shell({...state,route:'orders',routes:ROUTES.filter(([id])=>['orders','shipping'].includes(id))});
   const allowed = restricted.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];
@@ -161,6 +163,13 @@ test('order actions follow the server transition rules and keep blocked settleme
  const wallet=s=>({order_source:'personal_wallet',status:s}),walletCancelled=orderActions(wallet('cancelled'));
  assert.deepEqual(walletCancelled.run.map(a=>a.kind),['note']);assert.match(walletCancelled.blocked[0].reason,/الرصيد/);
  assert.ok(kinds(wallet('delivered')).includes('return'));
+});
+test('a button that changes the state of an order says that it records it, and only one button writes a note',async()=>{
+ const {orderActions}=await import('../console-model.js');
+ const run=orderActions({order_source:'marketer_app',status:'assigned'}).run,states=run.filter(a=>a.kind==='status');
+ assert.deepEqual(states.map(a=>a.label),['سجّل: قيد التوصيل','سجّل: لم يرد','سجّل: مغلق','سجّل: ملاحظة أخرى']);
+ assert.equal(run.find(a=>a.kind==='note').label,'كتابة ملاحظة');
+ assert.equal(new Set(run.map(a=>a.icon)).size,run.length,'no two actions of one order share an icon');
 });
 test('order actions call the matching server function and never invent a transition',async()=>{
  const {ConsoleBackend}=await import('../console-data.js');
@@ -301,7 +310,7 @@ test('pending price requests load with everything else, or the load fails; decis
  assert.equal(higher.approve,false);assert.equal(higher.reject,true);assert.match(higher.reason,/زيادة السعر/);
  assert.equal(priceDecision({order_source:'operations'},{status:'approved'}),null);assert.equal(priceDecision({order_source:'operations'},undefined),null);
  const d=blankData();d.settings={};d.provinces=[{}];d.priceRequests=[{order_id:'o1'},{order_id:'o2'}];
- const item=attention(d).find(x=>x.id==='pricing');assert.match(item.title,/2/);assert.equal(item.filter,'pricing');
+ const item=attention(d).find(x=>x.id==='pricing');assert.equal(item.title,'طلبا تعديل سعر بانتظار القرار');assert.equal(item.filter,'pricing');
 });
 test('the order sheet shows a captain price request with decisions that match the order source',async()=>{
  const {orderSheet}=await import('../console-forms.js'),{blankData}=await import('../console-model.js');

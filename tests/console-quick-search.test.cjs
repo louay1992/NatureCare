@@ -49,7 +49,7 @@ test('a command is found by its words, only where the account may write',async()
  const first=q=>commandResults(q,all)[0]?.title;
  assert.equal(first('طلب جديد'),'طلب جديد');
  assert.equal(first('إضافة منتج'),'منتج جديد');
- assert.equal(first('فاتورة'),'إضافة فاتورة');
+ assert.equal(first('فاتورة'),'فاتورة جديدة');
  assert.ok(commandResults('جديد',all).length>5);
  assert.deepEqual(commandResults('طلب جديد',route=>route!=='orders'),[]);
  // What belongs to no section is there for every account.
