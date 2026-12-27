@@ -8,7 +8,7 @@ import {dropZone} from './console-ui.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {holdFlag,heldOrders} from './console-supply.js';
 import {pager,PAGE_SIZES} from './console-pager.js';
-import {postponedFlag,postponedCells} from './console-postponed.js';
+import {postponedFlag,postponedCells,appointmentMissed} from './console-postponed.js';
 import {contact,person} from './console-contact.js';
 import {owed,sharesOpen} from './console-order-page.js';
 import {tick,tickAll,tickLine,tickMode} from './console-list-work.js';
@@ -182,7 +182,12 @@ export function channelFlag(o){
 export function trustedNote(o){
  return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> استلم ${received(o)} من قبل.</span></p>`:'';
 }
-function statusCell(o,hold){
+// The state, which opens those it can become where the account may change it (console-order-steps.js). In the table it is a button
+// of its row; a phone's card is one button already, so there its state is a place in it.
+const statusOpen=(o,picks)=>!picks?.ready||picks.choosing||!Object.hasOwn(STATUS_META,statusKey(o))||['returned','rejected'].includes(o.status)?statusPill(o)
+ :compact()?`<span class="status-open" data-status-menu="${E(o.id)}">${statusPill(o)}${icon('caret-down')}</span>`
+ :`<button type="button" class="status-open" tabindex="-1" data-status-menu="${E(o.id)}" aria-haspopup="dialog" aria-label="${E((STATUS_META[statusKey(o)][0])+'، تغيير حالة '+orderItem(o).title)}">${statusPill(o)}${icon('caret-down')}</button>`;
+function statusCell(o,hold,picks){
  const flags=[postponedFlag(o.postponed)];
  if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));
  if(o.status==='cancelled'&&o.cancelled_by&&o.cancelled_by!=='admin')flags.push(`<span class="flag">${E(CANCELLED_BY[o.cancelled_by])}</span>`);
@@ -190,7 +195,7 @@ function statusCell(o,hold){
  if(o.pricing)flags.push('<span class="flag pricing" title="طلب تعديل سعر بانتظار القرار">سعر</span>');
  if(o.stale)flags.push('<span class="flag stale">متأخر</span>');
  flags.push(channelFlag(o),duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
- return `<span class="status-line" title="${E('آخر تغيير: '+date(o.status_at||o.created_at))}">${statusPill(o)}${flags.join('')}</span>`;
+ return `<span class="status-line" title="${E('آخر تغيير: '+date(o.status_at||o.created_at))}">${statusOpen(o,picks)}${flags.join('')}</span>`;
 }
 // Its three pieces: in the table the hour stands beside the number and the day under them (console-records-polish.css).
 const orderDate=o=>`<time class="order-date" datetime="${E(o.created_at||'')}">${dateTime(o.created_at).replace(/^(.+)(، )(.+)$/,'<span>$1</span><span>$2</span><span>$3</span>')}</time>`;
@@ -198,7 +203,9 @@ const orderParty=o=>`${o.marketer||o.buyer_name?`<b class="clip">${E(o.marketer|
 const moneyOrDash=value=>value==null?'—':M(value);
 const orderAmounts=o=>`<small>الشركة <b>${moneyOrDash(o.company_amount)}</b></small>${o.marketer_profit!=null?`<small>ربح المسوّقة <b>${M(o.marketer_profit)}</b></small>`:''}`;
 // What an order is called where it stands alone: beside its box, in the bar of what is ticked, in the message of a step.
-export const orderItem=o=>({id:o.id,title:'الطلب #'+o.order_no,who:o.customer_name||''});
+// captain, source, area and agreed (the appointment her customer agreed to) say what a step on it needs (console-order-steps.js).
+export const orderItem=o=>({id:o.id,title:'الطلب #'+o.order_no,who:o.customer_name||'',captain:o.captain_id||'',captainName:o.captain||'',source:o.order_source||'',area:o.area_id||'',
+ agreed:o.postponed?.confirmed&&!appointmentMissed(o.postponed)?{deliver_from:o.postponed.deliver_from,deliver_to:o.postponed.deliver_to||o.postponed.deliver_from}:null});
 const cellOf=picks=>picks?' class="nc-tick-cell"':'';
 export function orderRow(o,hold,picks=null){
  return `<tr class="order-row s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-row-order="${E(o.id)}"${picks?.has(o.id)?' data-picked':''}>
@@ -209,7 +216,7 @@ export function orderRow(o,hold,picks=null){
   <td class="order-party-cell">${orderParty(o)||`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
   <td><b class="amount" title="${E('منها توصيل '+M(o.delivery_fee||0))}">${M(o.total)}</b></td>
   <td class="order-amounts-cell">${orderAmounts(o)}</td>
-  <td class="status-cell">${statusCell(o,hold)}</td>
+  <td class="status-cell">${statusCell(o,hold,picks)}</td>
   <td class="notes-cell">${notesCell(o)}</td></tr>`;
 }
 
@@ -220,7 +227,7 @@ export function orderCards(rows,held=new Map(),picks=null){
  return `<div class="order-cards-list" role="list" aria-label="الطلبات">${rows.map(o=>{const flags=[postponedFlag(o.postponed)].filter(Boolean);const hold=held.get(o.id);
   if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));if(o.stale)flags.push('<span class="flag stale">متأخر</span>');if(o.pricing)flags.push('<span class="flag pricing">سعر</span>');flags.push(duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
   return tickLine(picks,o.id,orderItem(o).title,`<button type="button"${picks?.ready&&picks.choosing?'':' role="listitem"'} class="order-card s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-action="order" data-value="${E(o.id)}" data-row-order="${E(o.id)}" aria-label="${E('الطلب #'+o.order_no+' · '+(o.customer_name||''))}">
-   <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${statusPill(o)}</span>
+   <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${statusOpen(o,picks)}</span>
    <span class="record-card-title">${E(o.customer_name||'—')}</span>
    <span class="record-card-meta">${E([o.area,o.province].filter(Boolean).join('، ')||'—')} · ${o.captain?E(o.captain):'بانتظار كابتن'}</span>
    <span class="order-card-party">${orderParty(o)}</span>

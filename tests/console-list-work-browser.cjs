@@ -133,7 +133,7 @@ test('the keyboard walks, opens, ticks, assigns and takes back, on an Arabic lay
  assert.equal(await at(page),'#128');const row=await line(page,128).boundingBox(),over=await page.locator('.nc-pickbar').boundingBox();
  assert.ok(row.y+row.height<=over.y+1,JSON.stringify([row,over]));
  // Escape closes one thing at a time.
- await page.keyboard.press('?');const keys=page.getByRole('dialog',{name:'اختصارات لوحة المفاتيح'});await keys.waitFor();assert.match(tidy(await keys.innerText()),/X تحديد الطلب A إسناد لكابتن المنطقة Z تراجع/);
+ await page.keyboard.press('?');const keys=page.getByRole('dialog',{name:'اختصارات لوحة المفاتيح'});await keys.waitFor();assert.match(tidy(await keys.innerText()),/X تحديد الطلب A إسناد لكابتن المنطقة C إسناد لكابتن… P تأجيل S تغيير حالة الطلب Z تراجع/);
  await page.keyboard.press('x');assert.equal(await picked(page),1,'nothing works behind an open window');
  await page.keyboard.press('Escape');await keys.waitFor({state:'detached'});assert.equal(await picked(page),1);
  await page.keyboard.press('Escape');assert.equal(await picked(page),0);
