@@ -32,6 +32,23 @@ test("the card colours its title and chip icons with the hero accent", () => {
   assert.doesNotMatch(header, /c\.goldSoft/);
 });
 
+test("the server selects the membership scene and a tap can only replay its art", () => {
+  const header = source("plus/PlusHeader.tsx");
+  assert.match(header, /const \{ ambience, seen, ready, markSeen \} = useAmbience\(owner, watching, revised\)/);
+  assert.match(header, /<MembershipArt\b[^>]*\bambience=\{ambience\}[^>]*\breplay=\{replay\}/);
+  assert.doesNotMatch(header, /MembershipTour|scenePicker|onTouchStart|onTouchEnd|الجو التالي|الجو السابق|جولة تلقائية/);
+  assert.doesNotMatch(source("plus/unified/MembershipArt.tsx"), /\bpreview\b/);
+});
+
+test("the membership card, greeting and shared card use the selected appearance", () => {
+  const header = source("plus/PlusHeader.tsx");
+  const sheet = source("plus/ambience/AmbienceSheet.tsx");
+  assert.match(header, /colors=\{\[c\.heroFrom, c\.heroTo\]\}/);
+  assert.doesNotMatch(sheet, /schemes\.nature\.palette|palette\.goldSoft/);
+  assert.match(sheet, /palette\.heroAccent/);
+  assert.match(sheet, /const cardKey = .\$\{theme\}/, "the prepared image must change with the theme");
+});
+
 test("the card's replay touch area is never a focus stop and never passes a disabled state to the badge and chips", () => {
   const header = source("plus/PlusHeader.tsx");
   const root = header.match(/<Pressable accessible=\{false\}[^>]*testID="plus-card">/)?.[0] ?? "";

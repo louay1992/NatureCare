@@ -15,9 +15,8 @@ import { BookOpen, ChevronLeft, ChevronRight, RotateCcw, Share2 } from "lucide-r
 import { cancelAnimation, Easing, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { ENTRANCE_MS, GRID_H, GRID_W, type OccasionId } from "@naturecare/ui/src/ambience";
 import { Button, Chip, Field, Txt } from "../../../design/kit";
-import { schemes } from "../../../design/palettes";
-import { usePalette, useThemeName } from "../../../design/Theme";
-import { font, radius, space } from "../../../design/tokens";
+import { useCorners, usePalette, useThemeName } from "../../../design/Theme";
+import { font, space } from "../../../design/tokens";
 import { useReducedMotionSetting } from "../../../design/motion";
 import { Sheet } from "../../storefront/controls";
 import { sceneEntry, type SceneTexts } from "./catalog";
@@ -59,12 +58,13 @@ const BAND_INSET = space.lg;
 function Stage({ ambience, p, night }: { ambience: Ambience; p: ReturnType<typeof useEntrance>["p"]; night: boolean }) {
   const evening = useEvening();
   const screen = useWindowDimensions();
-  const palette = night ? schemes.night.palette : schemes.nature.palette;
+  const palette = usePalette();
+  const corners = useCorners();
   const height = Math.round(Math.max(80, Math.min(176, screen.height * 0.26)));
   const width = Math.min(screen.width, 580) - 2 * BAND_INSET;
   const u = Math.min(2.2, (height - 16) / 60);
   return (
-    <LinearGradient colors={[palette.heroFrom, palette.heroTo]} style={[styles.stage, { height }]}>
+    <LinearGradient colors={[palette.heroFrom, palette.heroTo]} style={[styles.stage, { height, borderRadius: corners.lg }]}>
       <View pointerEvents="none" testID="ambience-stage-grid"
         style={{ position: "absolute", left: width / 2 - SETTLED.x * u, top: height / 2 - SETTLED.y * u, width: GRID_W * u, height: GRID_H * u }}>
         <SceneArt scene={ambience.scene as OccasionId} u={u} p={p} night={night} evening={evening} year={ambience.year} years={ambience.years} />
@@ -91,23 +91,24 @@ function useKeyboardOpen() {
 const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, { ambience: Ambience; copy: ShareCopy; scale?: number }>(
   function ShareCard({ ambience, copy, scale = 1 }, ref) {
     const p = useSharedValue(1);
-    const palette = schemes.nature.palette;
+    const palette = usePalette();
+    const night = useThemeName() === "night";
     const u = 3.3;
     return (
       <View ref={ref} collapsable={false} style={[styles.shareCard, scale !== 1 && { transform: [{ scale }], transformOrigin: "left top" }]}>
         <LinearGradient colors={[palette.heroFrom, palette.heroTo]} style={StyleSheet.absoluteFill} />
-        {!!copy.to && <Text allowFontScaling={false} style={[styles.shareTo, { color: palette.goldSoft }]}>{copy.to}</Text>}
+        {!!copy.to && <Text allowFontScaling={false} style={[styles.shareTo, { color: palette.heroAccent }]}>{copy.to}</Text>}
         {/* The art's settled corner (grid x 0–64, y 40–100), centred. */}
         <View style={{ width: 64 * u, height: 60 * u, overflow: "hidden", alignSelf: "center", marginTop: copy.to ? 6 : 26 }}>
-          <SceneArt scene={ambience.scene as OccasionId} u={u} p={p} night={false} evening={false} year={ambience.year} years={ambience.years} />
+          <SceneArt scene={ambience.scene as OccasionId} u={u} p={p} night={night} evening={false} year={ambience.year} years={ambience.years} />
         </View>
         <View style={styles.shareCopy}>
-          <Text allowFontScaling={false} style={[styles.shareTitle, { color: palette.goldSoft }]} numberOfLines={2}>{copy.title}</Text>
+          <Text allowFontScaling={false} style={[styles.shareTitle, { color: palette.heroAccent }]} numberOfLines={2}>{copy.title}</Text>
           {!!copy.subtitle && <Text allowFontScaling={false} style={[styles.shareSubtitle, { color: palette.onHero }]} numberOfLines={1}>{copy.subtitle}</Text>}
           {!!copy.greeting && <Text allowFontScaling={false} style={[styles.shareGreeting, { color: palette.onHero }]} numberOfLines={3}>{copy.greeting}</Text>}
-          {!!copy.dedication && <Text allowFontScaling={false} style={[styles.shareDedication, { color: palette.goldSoft }]} numberOfLines={2}>{copy.dedication}</Text>}
+          {!!copy.dedication && <Text allowFontScaling={false} style={[styles.shareDedication, { color: palette.heroAccent }]} numberOfLines={2}>{copy.dedication}</Text>}
         </View>
-        {!!copy.signature && <Text allowFontScaling={false} style={[styles.shareSign, { color: palette.goldSoft }]} numberOfLines={1}>— {copy.signature}</Text>}
+        {!!copy.signature && <Text allowFontScaling={false} style={[styles.shareSign, { color: palette.heroAccent }]} numberOfLines={1}>— {copy.signature}</Text>}
       </View>
     );
   },
@@ -115,7 +116,9 @@ const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, { ambience: 
 
 export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambience; texts: SceneTexts; me: string; onClose: () => void }) {
   const c = usePalette();
-  const night = useThemeName() === "night";
+  const corners = useCorners();
+  const theme = useThemeName();
+  const night = theme === "night";
   const reduced = useReducedMotionSetting();
   const entry = sceneEntry(ambience.scene);
   const [step, setStep] = useState<Step>("greeting");
@@ -152,7 +155,7 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
   const sharing = usePendingShare();
   const [tapAgainFor, setTapAgainFor] = useState("");
   const [save, setSave] = useState<{ file: globalThis.File; reason: string } | null>(null);
-  const cardKey = `${copy.filename}|${copy.message}`;
+  const cardKey = `${theme}|${copy.filename}|${copy.message}`;
   const card = useCardPreparation({ key: cardKey, settled: step === "share" && shareReady(problems), settleMs: 650, render: () => {
     if (!shot.current) return Promise.reject(Error("card not ready"));
     return captureFile(shot.current, copy.filename, { width: SHARE.width * SHARE.scale, height: SHARE.height * SHARE.scale });
@@ -267,7 +270,7 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
           <Txt kind="small" tone="soft">{`المحطة ${station + 1} من ${story.length}`}</Txt>
           {story[station].image && (
             <Image source={{ uri: story[station].image! }} contentFit="cover" transition={reduced ? 0 : 180} accessibilityIgnoresInvertColors
-              style={[styles.stationImage, { backgroundColor: c.surfaceAlt }]} accessible={false} />
+              style={[styles.stationImage, { backgroundColor: c.surfaceAlt, borderRadius: corners.lg }]} accessible={false} />
           )}
           {!!story[station].title && <Txt kind="heading" accessibilityRole="header">{story[station].title}</Txt>}
           {!!story[station].body && <Txt kind="body">{story[station].body}</Txt>}
@@ -308,7 +311,7 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
           </View>
           <Txt kind="small" tone="soft">هكذا تصل التهنئة</Txt>
           {/* The preview is the card itself, scaled down: what she sees is what is sent. */}
-          <View style={[styles.previewBox, { width: SHARE.width * previewScale, height: SHARE.height * previewScale }]} accessible
+          <View style={[styles.previewBox, { borderRadius: corners.md, width: SHARE.width * previewScale, height: SHARE.height * previewScale }]} accessible
             accessibilityLabel={`معاينة التهنئة: ${copy.message.replace(/\n/g, "، ")}`} testID="ambience-preview">
             <ShareCard ambience={ambience} copy={copy} scale={previewScale} />
           </View>
@@ -329,14 +332,14 @@ export function AmbienceSheet({ ambience, texts, me, onClose }: { ambience: Ambi
 }
 
 const styles = StyleSheet.create({
-  stage: { borderRadius: radius.lg, overflow: "hidden", borderCurve: "continuous" },
+  stage: { overflow: "hidden", borderCurve: "continuous" },
   footer: { gap: space.sm },
   pager: { flexDirection: "row-reverse", gap: space.sm, justifyContent: "space-between" },
   choices: { flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm },
-  stationImage: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.lg },
+  stationImage: { width: "100%", aspectRatio: 16 / 9 },
   dots: { flexDirection: "row-reverse", gap: 6, alignSelf: "center" },
   dot: { height: 6, borderRadius: 3 },
-  previewBox: { alignSelf: "center", borderRadius: 14, overflow: "hidden" },
+  previewBox: { alignSelf: "center", overflow: "hidden" },
   offscreen: { position: "absolute", top: 0, left: -10000, width: SHARE.width, height: SHARE.height },
   shareCard: { width: SHARE.width, height: SHARE.height, overflow: "hidden", paddingHorizontal: 28, paddingBottom: 24 },
   shareTo: { fontFamily: font.bold, fontSize: 16, lineHeight: 26, textAlign: "center", marginTop: 22 },

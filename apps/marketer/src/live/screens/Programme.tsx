@@ -94,9 +94,11 @@ import { VEIL } from "../plus/portal/PortalFlight";
 import { useAdsAvailability } from "../ads/Presentation";
 
 type Claim = Programme["claims"][number];
-/** Tab and section content: from 40% to full opacity on mount (a Reanimated CSS animation, painted from the first frame
- * on every platform). */
-const softIn = (ms: number) => ({ animationName: { from: { opacity: 0.4 }, to: { opacity: 1 } }, animationDuration: ms, animationTimingFunction: "ease-out" }) as const;
+// Keep one animation definition across data arrivals. Only a new top-level tab enters.
+const tabArrival = {
+  animationName: { from: { opacity: 0.88 }, to: { opacity: 1 } },
+  animationDuration: PLUS_MOTION.content, animationTimingFunction: "ease-out",
+} as const;
 /** Plus arriving from the floating portal: the membership card, the tabs and the content rise into place one after the
  * other (50 ms apart, 200 ms each, 10 dp) as the portal's surface melts away over them. They mount under the surface,
  * so they wait a moment of its melt (40 ms): they rise in sight, not under it. */
@@ -106,19 +108,6 @@ const portalArrival = (step: number) => ({ from: { y: 10 }, ms: 200, delay: VEIL
 const glide = LinearTransition.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 /** The screen's own push (Shell's screenTransition, 190 ms) has ended: the card's scene may start. */
 const ARRIVED_MS = 220;
-/** «مكافآتي»'s section, keyed by section: it fades in only once she changed section inside this tab (the tab's own fade
- * already carries the first one). */
-function SectionFade({ section, reduced, children }: { section: string; reduced: boolean; children: React.ReactNode }) {
-  const [first] = useState(section);
-  const [changed, setChanged] = useState(false);
-  if (!changed && section !== first) setChanged(true);
-  const fade = changed && !reduced;
-  return (
-    <Animated.View key={section} style={[{ gap: space.md }, fade && softIn(PLUS_MOTION.sectionContent)]} testID={`plus-section-${section}`}>
-      {children}
-    </Animated.View>
-  );
-}
 /** The place each account chose in this app session (the process), so a return visit knows it at once. */
 const sessionPlaces = new Map<string, PlusPlace>();
 /** The programme Plus last read for each account in this app session: a return visit shows it at once (marked as not
@@ -330,8 +319,15 @@ export function ProgrammeScreen({
     target = data?.target;
   // The living rank (level points over the rolling window, never the balance), in the membership card and the level card.
   const rank = useMemo(() => (hasClub ? rankOf(data) : null), [data, hasClub]);
-  const rewardWheel = useWheelState(tab === "rewards" && hasClub, owner,revised,sectionTurn);
-  const activities=useActivities(owner,tab==="rewards"&&placeReady,revised,sectionTurn);
+  // Start only once she reaches rewards. Keep these subscriptions for this Plus visit
+  // (Shell keys it by owner). Changing tabs must not abort and restart the same reads.
+  // Refreshes, server revisions, foreground events and campaign boundaries still apply.
+  const visitingRewards = tab === "rewards" && placeReady;
+  const [visitedRewards, setVisitedRewards] = useState(visitingRewards);
+  if (visitingRewards && !visitedRewards) setVisitedRewards(true);
+  const watchRewards = visitingRewards || visitedRewards;
+  const rewardWheel = useWheelState(watchRewards && hasClub, owner, revised, sectionTurn);
+  const activities = useActivities(owner, watchRewards, revised, sectionTurn);
   const {launch}=activities;
   const notified=useRef<number|null>(null);
   useEffect(()=>{
@@ -848,18 +844,16 @@ export function ProgrammeScreen({
           action={{ title: "التحقق من الاستبدال السابق", onPress: () => void redeem() }} />
       )}
       {placeReady && (
-        // The arriving tab starts at 40% and settles in 160 ms (a CSS animation on mount: no layout animation, so nothing is
-        // lifted or offset while the page scrolls): never an empty frame, and no leaving copy that could still take a tap.
-        <Animated.View key={tab} layout={reduced ? undefined : glide} ref={webUnpin}
-          style={!reduced && (!byPortal || tabChanged) && softIn(PLUS_MOTION.content)} testID={`plus-tab-${tab}`}
+        // Async data can resize the panel several times. Do not animate its height.
+        <Animated.View key={tab} ref={webUnpin}
+          style={!reduced && (!byPortal || tabChanged) && tabArrival} testID={`plus-tab-${tab}`}
           onLayout={(e) => { layout.current.section = e.nativeEvent.layout.y; revealGarden(); }}><Landing {...enter(2)} play={arriving && byPortal && !tabChanged} style={s.section}>
           {/* «استثماري»: the introduction exactly as before while the server has no section or keeps it off; the wallet
               and its entries once the server opens it for this account. */}
           {tab === "invest" && (onInvest ? <InvestTab owner={owner} hidden={hidden} turn={sectionTurn} onOpen={onInvest} /> : <InvestIntro />)}
-          {/* One entrance per container: a new tab fades in once with its section inside it, and a section's own fade
-              plays only when the section changes inside «مكافآتي». */}
+          {/* Keep the shortcuts, gallery and measured navigation mounted across point sections. */}
           {tab === "rewards" && place.section === "store" && onMonthly && ((!data && !waiting && !!activities.state?.activities?.month) || (!!activities.state && !activities.state.activities)) && <MonthlyActivityEntry onPress={onMonthly} />}
-          {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <SectionFade section={place.section} reduced={reduced}>
+          {tab === "rewards" && (waiting ? <ClubSkeleton layout={rewardsLayout ?? "cards"} /> : firstFailed ? failedPanel : data === null ? offPanel : data && <View style={s.section} testID={`plus-section-${place.section}`}>
               <RewardsTab activities={activities} onMonthly={onMonthly} onStudio={onStudio} data={data} hasClub={hasClub} now={now} hidden={hidden} busy={busy} owner={owner}
                 wheel={rewardWheel.snapshot} onWheelState={rewardWheel.update} onWheelAward={() => void refresh()}
                 onWallet={onWallet}
@@ -880,7 +874,7 @@ export function ProgrammeScreen({
                   gardenChosen={!!nav.gardenChosen && leadId == null && !party}
                   onCelebrate={onCelebrate} onCardLayout={onCardLayout} onSettings={() => setSettings(true)} onNewOrder={onNewOrder}
                   onGoals={() => go("goals")} />} />
-          </SectionFade>)}
+          </View>)}
           {tab === "goals" && <GoalsHome owner={owner}
             target={focus?.tab === "goals" && focus.source ? { source: focus.source, goalId: focus.goalId, at: focus.at } : undefined}
             render={(source, browse, id) => {
