@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from "react";
 import { drawMarkup, mountDraw } from "./drawDocument";
+import { useDrawTheme } from "./useDrawTheme";
 import type { DrawProps } from "./drawHost";
 
 export default function DrawSurface({state,mute,reduce,hidden,endDraw,sound,drawRequest}:DrawProps) {
+  const { background, css } = useDrawTheme();
   const view=useRef<HTMLDivElement>(null);
   const api=useRef<ReturnType<typeof mountDraw>|null>(null);
   const initial=useRef(state);
@@ -26,6 +28,14 @@ export default function DrawSurface({state,mute,reduce,hidden,endDraw,sound,draw
     api.current=game;
     return ()=>{game.leave();api.current=null;root.replaceChildren()};
   },[mute,reduce,hidden,endDraw,sound,drawRequest]);
+  useEffect(()=>{
+    const root=view.current?.shadowRoot;
+    if(!root || !css)return;
+    const style=document.createElement("style");
+    style.textContent=css;
+    root.appendChild(style);
+    return ()=>style.remove();
+  },[css,mute,reduce,hidden,endDraw,sound,drawRequest]);
   useEffect(()=>{if(initial.current!==state){initial.current=state;api.current?.refresh(state)}},[state]);
-  return <div dir="rtl" ref={view} style={{width:"100%",height:"100%",overflow:"auto",background:"#042f23",overscrollBehavior:"contain"}}/>;
+  return <div dir="rtl" ref={view} style={{width:"100%",height:"100%",overflow:"auto",background,overscrollBehavior:"contain"}}/>;
 }

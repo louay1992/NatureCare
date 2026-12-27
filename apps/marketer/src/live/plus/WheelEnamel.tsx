@@ -3,7 +3,8 @@ import { StyleSheet, Text } from "react-native";
 import Svg, { Circle, Defs, G, Path, RadialGradient, Stop } from "react-native-svg";
 import { formatQty } from "../../design/format";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
-import { usePalette } from "../../design/Theme";
+import { usePalette, useThemeName } from "../../design/Theme";
+import type { Palette } from "../../design/palettes";
 import { Enamel, metals as m, WheelPrizeArt } from "./WheelPrizeArt";
 import type { WheelPrize, Season } from "./rewardWheel";
 import type { wheelSectors } from "./wheelSectors";
@@ -37,7 +38,14 @@ function polar(radius: number, degrees: number) {
   const radians = degrees * Math.PI / 180;
   return { x: 180 + radius * Math.sin(radians), y: 180 - radius * Math.cos(radians) };
 }
-function tone(s: Wedge, season: WheelSeason) {
+function tone(s: Wedge, season: WheelSeason, c?: Palette) {
+  // Alternate a dark and a light enamel even in night mode. The centre
+  // medallion and prize icons retain their original materials.
+  if (c) {
+    if (s.prize.role === "grand") return [c.onHero, c.heroAccent, c.heroFrom];
+    if (s.prize.role === "choice") return [c.heroFrom, c.heroTo, c.heroAccent];
+    return s.rank % 2 ? [c.onHero, c.heroMuted, c.heroFrom] : [c.heroTo, c.heroFrom, c.onHero];
+  }
   const list = seasonTones[season];
   return colors[s.prize.role === "grand" ? "trophy" : s.prize.role === "choice" ? "iris" : list[s.rank % list.length]];
 }
@@ -47,6 +55,7 @@ function usePaintId() {
 
 export const WheelRim = React.memo(function WheelRim() {
   const c = usePalette();
+  const natural = useThemeName() === "nature";
   const id = usePaintId();
   const metal = `url(#${id}foil)`;
   return <Svg {...frame}>
@@ -68,7 +77,7 @@ export const WheelRim = React.memo(function WheelRim() {
       const q = polar(160, index * 11.25 + 5.625);
       return <G key={index}>
         <Circle cx={p.x} cy={p.y} r={4} fill={`url(#${id}pearl)`} />
-        <Circle cx={q.x} cy={q.y} r={1.65} fill={m.gold} />
+        <Circle cx={q.x} cy={q.y} r={1.65} fill={natural ? m.gold : c.heroAccent} />
       </G>;
     })}
   </Svg>;
@@ -82,6 +91,7 @@ export const WheelFace = React.memo(function WheelFace({ slices, season, hidden,
 }) {
   const id = usePaintId();
   const c = usePalette();
+  const natural = useThemeName() === "nature";
   // An inscribed disc keeps the drawings upright rather than making her turn her
   // phone for the bottom labels. At narrow angles the full legend carries the text.
   const tiles = slices.map(s => {
@@ -98,7 +108,7 @@ export const WheelFace = React.memo(function WheelFace({ slices, season, hidden,
     const a = polar(FACE, start);
     const b = polar(FACE, end);
     const d = `M180 180 L${a.x} ${a.y} A150 150 0 ${s.sweep > 180 ? 1 : 0} 1 ${b.x} ${b.y}Z`;
-    return { ...s, name: prize.kind==="invoice_percent" && !short && !full ? value : name, d, pos, size, labeled, value: showValue ? value : "", tones: tone(s, season) };
+    return { ...s, name: prize.kind==="invoice_percent" && !short && !full ? value : name, d, pos, size, labeled, value: showValue ? value : "", tones: tone(s, season, natural ? undefined : c) };
   });
 
   return <>
@@ -124,7 +134,7 @@ export const WheelFace = React.memo(function WheelFace({ slices, season, hidden,
       {tiles.map(({ prize, rank, d, sweep }) => {
         const fill = `url(#${id}s${rank})`;
         return tiles.length === 1 ? <Circle key={prize.id} cx="180" cy="180" r={FACE} fill={fill} /> :
-          <Path key={prize.id} d={d} fill={fill} stroke={m.light} strokeWidth={Math.min(1.1, sweep * .18)} />;
+          <Path key={prize.id} d={d} fill={fill} stroke={natural ? m.light : c.heroAccent} strokeWidth={Math.min(1.1, sweep * .18)} />;
       })}
       <Circle cx="180" cy="180" r="149" fill="none" stroke={m.edge} opacity={.35} strokeWidth={2} />
       <Circle cx="180" cy="180" r="145" fill="none" stroke={m.glint} opacity={.52} strokeWidth={1.1} />
@@ -180,12 +190,19 @@ export const WheelGlint = React.memo(function WheelGlint({ sweep }: { sweep: num
 
 export const WheelPin = React.memo(function WheelPin() {
   const id = usePaintId();
+  const c = usePalette();
+  const natural = useThemeName() === "nature";
   return <Svg width="100%" height="100%" viewBox="0 0 44 48">
     <Enamel id={id} />
+    {!natural && <Defs>
+      <RadialGradient id={id + "pin"} cx="40%" cy="28%" rx="62%" ry="62%">
+        <Stop offset="0" stopColor={c.heroTo} /><Stop offset="1" stopColor={c.heroFrom} />
+      </RadialGradient>
+    </Defs>}
     <Path d="M4 21A18 18 0 1 1 40 21Q39 27 22 47Q5 27 4 21Z" fill={m.shadow} opacity={.26} />
     <Path d="M5 18A17 17 0 1 1 39 18Q39 25 22 44Q5 25 5 18Z" fill={`url(#${id}foil)`} stroke={m.edge} strokeWidth={1.5} />
-    <Path d="M9 18A13 13 0 1 1 35 18Q35 23 22 38Q9 23 9 18Z" fill={`url(#${id}berry)`} stroke={m.glint} strokeWidth={1.3} />
-    <Path d="M22 8 24.5 15.5 32 18 24.5 20.5 22 29 19.5 20.5 12 18 19.5 15.5Z" fill={m.glint} />
+    <Path d="M9 18A13 13 0 1 1 35 18Q35 23 22 38Q9 23 9 18Z" fill={`url(#${id}${natural ? "berry" : "pin"})`} stroke={m.glint} strokeWidth={1.3} />
+    <Path d="M22 8 24.5 15.5 32 18 24.5 20.5 22 29 19.5 20.5 12 18 19.5 15.5Z" fill={natural ? m.glint : c.heroAccent} />
   </Svg>;
 });
 

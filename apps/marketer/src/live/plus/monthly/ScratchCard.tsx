@@ -157,7 +157,7 @@ export function ScratchCard({ memory,children, disabled, onPercent, onStart, onE
               <SvgText x={0} y={26} textAnchor="middle" fontFamily={font.bold} fontSize={16} fill={color.goldInk} stroke="none">امسحي هنا</SvgText>
             </G>
           </G>
-          {!reduced&&<Flecks animatedProps={flecks} fill="#ffda76" stroke="#996004" strokeWidth={0.45}>
+          {!reduced&&<Flecks animatedProps={flecks} fill={color.heroAccent} stroke={color.goldInk} strokeWidth={0.45}>
             {Array.from({length:13},(_,i)=><Circle key={i} cx={Math.cos(2.4*i)*(22+i%5*2)} cy={Math.sin(2.4*i)*(23+i%4*3)} r={.7+(i%3)*.52}/>)}
           </Flecks>}
           {!reduced && <TouchRing animatedProps={touchProps} r={SCRATCH_RADIUS + 3} fill="none" stroke={color.goldInk} strokeWidth={1.2} strokeDasharray="2 5" />}

@@ -55,6 +55,7 @@ export function AdsHero({ wallet, hidden, currency, onToggle }: {
   wallet: AdsWorkspace["wallet"]; hidden: boolean; currency: string; onToggle: () => void;
 }) {
   const s = useStyles();
+  const color = usePalette();
   const spokenAmount = (value: number) => hidden ? "المبلغ مخفي" : `${formatAmount(value)} ${currency}`;
   const Icon = hidden ? Eye : EyeOff;
   const toggle = hidden ? "عرض الرصيد" : "إخفاء الرصيد";
@@ -62,7 +63,7 @@ export function AdsHero({ wallet, hidden, currency, onToggle }: {
     <View style={s.wallet}>
       {wallet && <Pressable testID="ads-toggle-funds" accessibilityLabel={toggle} accessibilityRole="button"
         onPress={onToggle} style={({ pressed }) => [s.toggle, pressed && s.held]}>
-        <Icon size={16} color="white" aria-hidden />
+        <Icon size={16} color={color.onHero} aria-hidden />
         <Txt tone="onHero" kind="caption" style={s.bold}>{toggle}</Txt>
       </Pressable>}
       <Txt kind="caption" tone="onHero" style={s.network}>فيسبوك وإنستغرام</Txt>
@@ -107,6 +108,6 @@ const useStyles = themedStyles((color, corners) => StyleSheet.create({
   wallet: { ...rtlRow, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: space.xs },
   network: { fontSize: 11, color: color.heroAccent, textShadowColor: color.heroFrom, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   toggle: { ...rtlRow, minHeight: touch, gap: 6, paddingHorizontal: space.md, borderRadius: touch / 2, alignItems: "center",
-    borderWidth: 1, borderColor: "rgba(255,255,255,0.42)", backgroundColor: "rgba(255,255,255,0.06)" },
-  held: { backgroundColor: "rgba(255,255,255,0.18)" },
+    borderWidth: 1, borderColor: color.onHero + "6B", backgroundColor: color.onHero + "0F" },
+  held: { backgroundColor: color.onHero + "2E" },
 }));
