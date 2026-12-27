@@ -336,7 +336,7 @@ export function peerTransfersController(ctx){
   finally{exporting=false;free();}
  }
  async function click(a,v){
-  if(a==='peer-route'){clearTimeout(timer);state.peerTransfers.view='operations';delete state.peerTransfers[routeKind(v)].filters.kind;ctx.navigate(v);return;}
+  if(a==='peer-route'){clearTimeout(timer);state.peerTransfers.view='operations';delete state.peerTransfers[routeKind(v)].filters.kind;ctx.navigate(v);if(state.route===v)document.querySelector(`#page [data-action="peer-route"][data-value="${CSS.escape(v)}"]`)?.focus({preventScroll:true});return;}
   if(a==='peer-scope-all'){await load();return;}
   if(a==='peer-summary-retry'){await loadSummary();return;}
   if(a==='peer-home-open'){if(!['open','pending','disputed','overdue'].includes(v))return;state.peerTransfers.view='operations';state.peerTransfers.stock={...initial(),filters:{...initial().filters,status:v,kind:'all'}};ctx.navigate('peer-stock');return;}

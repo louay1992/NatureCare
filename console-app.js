@@ -1,5 +1,5 @@
 import {cursor,showSequence} from './console-daily-sequence.js';
-import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys} from './console-daily-search.js';
+import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,commandResults,askedNumber,rankNumber} from './console-daily-search.js';
 import {mountWorkHome} from './console-daily-home.js';
 import {preferredRoute} from './console-daily-nav.js';
 import {bindUserProfile} from './console-daily-profile.js';
@@ -39,7 +39,7 @@ import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
-import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,stepRecord,focusKey,findByKey} from './console-shell.js';
+import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,holdList,stepRecord,openerOf,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
@@ -52,7 +52,7 @@ import {paintHomeLive} from './console-home-live.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dayKey,saleState} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
-import {consoleLive} from './console-live-view.js';
+import {consoleLive,patchHTML} from './console-live-view.js';
 import {blankOrders,blankOrderFilters,serverFilters,activeFilters,rememberOrderFilters,rememberOrderPageSize,QUICK_VIEWS,ORDER_PAGE,importTemplateData,parseImportCells,importSignature,importRequestId,importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE} from './console-orders.js';
 import {createAdminAi} from './console-admin-ai.js';
 import {revisionsBlock,blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES,OPS_PAGE} from './console-captain-ops.js';
@@ -226,7 +226,7 @@ function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{re
 // sheetOpens counts only openSheet calls: closeSheet's exit uses it to tell a sheet opened during its 200ms wait from
 // the other moves that bump modalGeneration (a record stepping back, a confirm).
 let sheetOpens=0;
-let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,preferenceKey='';
+let generation=0,modalGeneration=0,accessTimer,checking=false,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,sheetOrigin=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
 const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route,{},{motion:'fade'});}});let sheetDepth=0,sheetStack=[],clickInSheet=false,returnKey=null,listScroll=0,currentRecord=null;
@@ -886,7 +886,7 @@ document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-report-offer]');if(!row||e.target.closest('button,a,input,select,summary,label,details'))return;if(getSelection()?.toString())return;row.querySelector('[data-action="offer-open"]')?.focus({preventScroll:true});void openOffer(row.dataset.reportOffer);});
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-offer-row]');if(!row||e.target.closest('button,a,input,select,summary,label,details'))return;if(getSelection()?.toString())return;void openOffer(row.dataset.offerRow);});
 document.addEventListener('click',e=>{const row=e.target.closest?.('tr[data-row-order]');if(!row||e.target.closest('button,a,input,select,summary,label'))return;if(getSelection()?.toString())return;void showOrder(row.dataset.rowOrder);});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('details.popover[open]');if(d){d.open=false;state.orders.popover=null;state.catalogue.popover=null;d.querySelector('summary')?.focus();}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.querySelector('details.popover[open]'),over=[...document.querySelectorAll('dialog:modal')].at(-1);if(d){if(!over||over.contains(d))e.preventDefault();d.open=false;state.orders.popover=null;state.catalogue.popover=null;d.querySelector('summary')?.focus();}});
 async function searchMembers(q,box){
  if(!box)return;const read=++memberRead;
  if(q.length<2){box.innerHTML='<p class="muted">اكتب حرفين على الأقل.</p>';return;}
@@ -1725,29 +1725,34 @@ function attachSequence(route,id){
   sizes:{orders:state.orders.pageSize||ORDER_PAGE,staff:PAGE_SIZE,teams:TEAM_PAGE},
   blocked:()=>busy||dirty||!state.user||!canRead(route)||editor!==null,
   notify,load:{orders:loadOrders,staff:loadUsers,teams:loadTeams},
-  open:async (target,next,action,delta)=>{
-   const session=generation;
+  open:(target,next,action,delta)=>{
+   const session=generation,held=sheet.querySelector('.nc-sequence button:focus');
+   const place=()=>{
+    if(session!==generation||!sheet.open||state.route!==target||!sheet.querySelector('.nc-sequence'))return;
+    returnKey={action,value:next};returnFocus=findByKey(returnKey);
+    markWorkRecord(returnFocus);
+    returnFocus?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    listScroll=window.scrollY;
+    // The pressed button keeps the focus; the keyboard's steps (below) leave it on the record's title.
+    if(!held||(held.isConnected&&!held.disabled))return;
+    const control=sheet.querySelector(delta===1?'.nc-sequence button:last-child':'.nc-sequence button:first-child');
+    (control?.disabled?sheet.querySelector('.nc-sequence button:enabled'):control)?.focus({preventScroll:true});
+   };
    clickInSheet=false;
-   await ({orders:showOrder,staff:showUser,teams:showTeam})[target](next);
-   if(session!==generation||!sheet.open||state.route!==target||!sheet.querySelector('.nc-sequence'))return;
-   returnKey={action,value:next};returnFocus=findByKey(returnKey);
-   markWorkRecord(returnFocus);
-   returnFocus?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-   listScroll=window.scrollY;settle('swap');sheet.scrollTop=0;
-   const control=sheet.querySelector(delta===1?'.nc-sequence button:last-child':'.nc-sequence button:first-child');
-   (control?.disabled?sheet.querySelector('.nc-sequence button:enabled'):control)?.focus({preventScroll:true});
+   // An order takes the place of the last one at once and its details follow; a person or a team is drawn once read.
+   if(target==='orders'){const at=sheet.scrollTop;void showOrder(next);sheet.scrollTop=at;return place();}
+   return ({staff:showUser,teams:showTeam})[target](next).then(()=>{place();if(session===generation&&sheet.open){settle('swap');sheet.scrollTop=0;}});
   }
  });
 }
+// The way from an order to its people. The live view keeps it (console-live-view.js), so it is drawn again only for others.
 function linkOrderProfiles(o){
- if(!canRead('staff'))return;
- const box=document.createElement('div');box.className='nc-profile-shortcuts';
- for(const [role,id,phone,label] of [['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']]){
-  if(!id)continue;
-  const b=document.createElement('button');b.type='button';b.className='button secondary';b.textContent=label;
-  b.onclick=()=>openDirectoryProfile(role,id,phone||'');box.append(b);
- }
- sheet.querySelector('.order-sheet .detail-status')?.after(box);
+ const people=canRead('staff')?[['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']].filter(([,id])=>id):[];
+ const next=document.createElement('div');next.className='nc-profile-shortcuts';
+ next.innerHTML=people.map(([role,id,phone,label])=>button(label,'directory-profile',[role,id,phone||''].join('~'))).join('');
+ const drawn=sheet.querySelector('.nc-profile-shortcuts');
+ if(drawn?.isEqualNode(next))return;
+ drawn?.remove();if(people.length)sheet.querySelector('.order-sheet .detail-status')?.after(next);
 }
 async function showTeam(id){
  const row=state.teams.result?.rows.find(r=>r.id===id);
@@ -1999,8 +2004,20 @@ function swapBelowHead(html){
  while(head.nextSibling)head.nextSibling.remove();
  sheet.append(next.content);
 }
+// The next order takes this one's place: the header and the bar with «السابق» and «التالي» stay as they are, under the
+// finger or the pointer, and nothing moves on the way. False when there is no bar to keep.
+function swapBelowBar(html){
+ const body=sheet.querySelector(':scope>.sheet-body'),bar=body?.querySelector(':scope>.nc-sequence'),next=document.createElement('template');next.innerHTML=html;
+ if(!bar)return false;
+ sheet.querySelector('#sheet-title').textContent=next.content.querySelector('#sheet-title').textContent;
+ for(const node of [...sheet.children])if(node!==body&&!node.matches('.sheet-head,#toast'))node.remove();
+ while(bar.nextSibling)bar.nextSibling.remove();
+ bar.after(...next.content.querySelector('.sheet-body').childNodes);
+ body.after(...next.content.querySelectorAll('.sheet-footer'));
+ return true;
+}
 function openSheet(content,{record=null}={}){
- ++modalGeneration;++sheetOpens;
+ ++modalGeneration;++sheetOpens;let kept=false;
  // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
  // state goes, and that closeSheet sees the new generation and no longer closes it.
  if(/^leave/.test(sheet.dataset.motion||''))delete sheet.dataset.motion;
@@ -2008,20 +2025,26 @@ function openSheet(content,{record=null}={}){
   // Closed and reopened in one turn (a list reopened in place): the dialog's close event comes after this open, so the
   // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
   if(sheetDepth>0){nav.rewind(sheetDepth);sheetDepth=0;}
-  returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];sheetInner=null;
+  sheetOrigin=returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];sheetInner=null;
   const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability');
-  sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);document.querySelector('.workspace')?.classList.toggle('has-record',dock);
+  sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);holdList(record,()=>document.querySelector('.workspace')?.classList.toggle('has-record',dock),dock);
   currentRecord=record;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=1;nav.push({ncSheet:1});
  }else if(record&&sheet.classList.contains('record')&&clickInSheet&&!sameRecord(record,currentRecord)){
   // A record opened from inside another (a follow-up's order) is one level deeper; back returns to it.
   sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord});currentRecord=record;sheet.innerHTML=content;nav.push({ncSheet:++sheetDepth});settle('forward');
  }else{
-  if(record){if(!sameRecord(record,currentRecord))settle('swap');currentRecord=record;sheet.classList.add('record');}
-  sheet.innerHTML=content;
+  kept=record?.kind==='order'&&currentRecord?.kind==='order'&&swapBelowBar(content);
+  if(record){if(!kept&&!sameRecord(record,currentRecord))settle('swap');currentRecord=record;sheet.classList.add('record');}
+  if(!kept)sheet.innerHTML=content;
  }
  sheet.scrollTop=0;markCurrent(currentRecord);
- if(record)(phone()&&sheet.querySelector('.record-back')||sheet.querySelector('#sheet-title'))?.focus({preventScroll:true});
- else sheet.querySelector('input,select,textarea,button')?.focus({preventScroll:true});
+ // The title takes the focus, so that a screen reader says which record opened. A step from inside the record leaves the
+ // focus where it is: the bar says the next one (console-daily-sequence.js).
+ const title=sheet.querySelector('#sheet-title');if(title)title.tabIndex=-1;
+ if(record){
+  if(!kept||!sheet.contains(document.activeElement))(phone()&&sheet.querySelector('.record-back')||title)?.focus({preventScroll:true});
+ }
+ else (sheet.classList.contains('docked')&&title||sheet.querySelector('input,select,textarea,button'))?.focus({preventScroll:true});
 }
 // The record as text, without the messages that may be lying over it (console-feedback.js).
 const sheetHTML=()=>{const copy=sheet.cloneNode(true);copy.querySelector('#toast')?.remove();return copy.innerHTML;};
@@ -2306,6 +2329,15 @@ async function edit(value){
   }
  }
  if((kind==='product'||kind==='new-product'||kind==='collection')&&!state.catalogue.data){editor=null;openSheet(sheetHead('الكتالوج')+'<p class="padded" role="status">جارٍ تحميل الكتالوج…</p>');const modal=modalGeneration;await loadCatalogue();if(!sheet.open||modal!==modalGeneration)return;}
+ // The products of an order come with its details: a form opened before them would list none.
+ if(kind==='order-edit'&&state.orders.details?.id!==id&&!findOrder(id)?.order_items){
+  const modal=modalGeneration;
+  try{
+   const read=await backend.orderFull(id);
+   if(modal!==modalGeneration||!sheet.open||editor)return;
+   if(!state.orders.details&&wholeOrder(read))state.orders.details=read;
+  }catch(e){return failed(e,'تعذّر تحميل منتجات الطلب. أعد المحاولة.');}
+ }
  editor={kind,id:id||null,createId:kind==='payment'||kind==='earn-adjust'||(!id&&['staff','new-product','team','warehouse','collection'].includes(kind))?crypto.randomUUID():null};
  if(['order-edit','order-captain','order-restore-captain','order-marketer'].includes(kind)){const o=findOrder(id),d=state.orders.details;state.data.orderEdit=d&&d.id===id?{...o,...d}:{...o,items:(o?.order_items||[])};if(!o)return;}
  if(kind==='sales-code'){
@@ -2369,10 +2401,11 @@ function liveOrder(id,html=null,data=null){
     Number(before.total)!==Number(now.total)&&'الإجمالي الآن: '+money(now.total)].filter(Boolean).join(' · '),
    painted(){
     state.orders.details=detail;
-    if(before&&(before.captain_id!==now.captain_id||before.member_id!==now.member_id)){sheet.querySelector('.nc-profile-shortcuts')?.remove();linkOrderProfiles(row);}
+    linkOrderProfiles(row);
    }};
  }};
 }
+let orderShown=0;
 async function showOrder(id){
  if(!canRead('orders'))return false;
  const snapshot=generation, opening=modalGeneration;
@@ -2380,20 +2413,28 @@ async function showOrder(id){
  if(!o){try{o=await backend.orderFull(id);}catch{ return false; }}
  if(!o?.id||snapshot!==generation||opening!==modalGeneration)return false;
  editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
- openSheet(orderSheet(o,state.data,null,state.adminAi,canRead('orders')),{record:{kind:'order',id}});
- const modalSnapshot=modalGeneration;
+ // What the list knows and the details never move comes first; they fill in below it.
+ const first=orderSheet(o,state.data,null,state.adminAi,canRead('orders'),{opening:true});
+ openSheet(first,{record:{kind:'order',id}});linkOrderProfiles(o);attachSequence('orders',id);
+ const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration,passing=performance.now()-orderShown<400;
+ orderShown=performance.now();
+ // Quick steps from order to order read the one she stops at, not those she passes.
+ if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;}
+ const draw=html=>{if(!patchHTML(sheet,first,html))sheet.innerHTML=html;};
  try{
   const parts=orderParts(id);
   let [read,trace,revisions]=await Promise.all([backend.orderFull(id).catch(()=>null),...parts]);
   const known=wholeOrder(read),detail=known?withParts(read,trace,revisions):{...await backend.orderDetails(id),...withParts({},null,revisions)};
+  if(!current()||editor)return true;
   if(known)state.orders.details=detail;
-  if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration&&!editor){
-   const html=orderSheet(o,state.data,detail,state.adminAi,canRead('orders'));
-   sheet.innerHTML=html;
-   linkOrderProfiles({...o,...detail});attachSequence('orders',id);
-   if(known)live.record('order',id,liveOrder(id,html,read));
-  }
- }catch(e){if(snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration){sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(arabicError(e))}</div>`);}}
+  const html=orderSheet(o,state.data,detail,state.adminAi,canRead('orders'));
+  draw(html);linkOrderProfiles({...o,...detail});attachSequence('orders',id);
+  if(known)live.record('order',id,liveOrder(id,html,read));
+ }catch(e){
+  if(!current()||editor)return true;
+  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders')));
+  sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(arabicError(e))}</div>`);
+ }
  return true;
 }
 // Keep only the response for the current field, including when a team or account type changes.
@@ -2663,7 +2704,7 @@ function queueSearch(){
     searchServer={...searchServer,...part,query:raw};
     renderSearch();
    };
-   const term=(/^[+٠-٩0-9() -]+$/.test(q)?q.replace(/[() -]/g,''):q).replace(/^(?:\+|00)?963(?=9\d{8}$)/,'0');
+   const term=askedNumber(q)??(/^[+٠-٩0-9() -]+$/.test(q)?q.replace(/[() -]/g,''):q).replace(/^(?:\+|00)?963(?=9\d{8}$)/,'0');
    await Promise.all([
     (state.scoped?Promise.resolve(null):backend.search(term)).then(r=>{if(r&&!Array.isArray(r))update(r);}).catch(()=>update({incomplete:true})),
     relatedSearch(backend,term,canRead).then(update)
@@ -2675,10 +2716,28 @@ function orderIntent(){
  return state.user&&!state.scoped&&!state.adsOnly&&!state.partnerOnly&&canRead('orders')
   ? orderShortcut(searchQuery,state.data.areas||[]) : null;
 }
+// A command belongs to a section the account may write in, or to none.
+const mayStart=route=>route===null||canRead(route)&&canEdit(route);
+/** The way to a result or a command, over whatever is open: unsaved work is asked about, and a window over the page closes.
+    The record beside its list stays: its section decides what becomes of it. */
+async function clearWay(){
+ if(busy)return false;
+ if(sheet.open&&!sheet.classList.contains('docked')){await closeSheet();return !sheet.open;}
+ return leaveGuard.ask('sheet');
+}
+/** Goes to the command's section and presses what its own button does there. */
+function startCommand(id){
+ const c=commandResults('',mayStart).find(c=>c.id===id);if(!c)return;
+ if(c.route&&state.route!==c.route){navigate(c.route);if(state.route!==c.route)return;}
+ const b=document.createElement('button');b.type='button';b.hidden=true;b.dataset.action=c.action;b.dataset.value=c.value;
+ $('page').append(b);b.click();b.remove();
+}
 function renderSearch(){
- const groups=groupSearch(searchResults(state.data,searchQuery),serverResults(),canRead,orderIntent());
+ const asked=askedNumber(searchQuery),sections=sectionResults(searchQuery,state.routes||ROUTES),commands=commandResults(searchQuery,mayStart);
+ const local=[...searchQuery.trim()?[...sections,...commands]:[...commands,...sections],...rankNumber(searchResults(state.data,asked??searchQuery),searchQuery)];
+ const groups=groupSearch(local,rankNumber(serverResults(),searchQuery),canRead,orderIntent());
  const box=$('search-results'),active=box.contains(document.activeElement)?document.activeElement.dataset.value:null;
- box.innerHTML=searchMarkup(groups,icon)||empty('لا نتائج مطابقة','جرّب رقم الطلب أو الهاتف أو اسم الفريق.');
+ box.innerHTML=searchMarkup(groups,icon)||empty('لا نتائج مطابقة','جرّب رقم الطلب أو الهاتف أو اسم الفريق أو القسم.');
  if(searchServer?.incomplete)box.insertAdjacentHTML('beforeend','<p class="padded" role="status">بعض مصادر البحث غير متاحة حالياً.</p>');
  if(active)[...box.querySelectorAll('button')].find(b=>b.dataset.value===active)?.focus({preventScroll:true});
 }
@@ -2692,7 +2751,7 @@ async function openDirectoryProfile(role,id,query=''){
  if(state.route!=='staff')return;
  await showUser(id,'',role);
 }
-function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="رقم طلب أو موبايل، حساب، فريق، منتج…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
+function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="رقم طلب أو موبايل، اسم، قسم، إجراء…" aria-label="البحث في مساحة العمل"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
 function appearance(){
  if(sheet.open&&dirty)return;
  editor=null;dirty=false;
@@ -3240,7 +3299,8 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',async e=>{
  if(e.target.closest('.skip-link')){e.preventDefault();$('main')?.focus();return;}
- const link=e.target.closest('.nav-item,a.tab-item');if(link){if(!link.hash)return;e.preventDefault();navigate(link.hash.slice(1),{},{motion:'fade'});return;}
+ // With Ctrl, Cmd or Shift the link is the browser's: a new tab or window.
+ const link=e.target.closest('.nav-item,a.tab-item');if(link){if(!link.hash||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();navigate(link.hash.slice(1),{},{motion:'fade'});return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'},toggle);return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;
@@ -3255,7 +3315,7 @@ document.addEventListener('click',async e=>{
   finally{b.disabled=false;}
   return;
  }
- if(a==='directory-profile'&&canRead('staff')){const [role,id]=v.split('~');return openDirectoryProfile(role,id);}
+ if(a==='directory-profile'&&canRead('staff')){const [role,id,phone]=v.split('~');return openDirectoryProfile(role,id,phone||'');}
  if(a==='manage-referrals'&&canRead(LEADERSHIP_ROUTE)){sheet.close();navigate(LEADERSHIP_ROUTE,{tab:'assignments'});return;}
  if(a==='copy-referral'){
   const status=b.closest('section')?.querySelector('[data-copy-result]');
@@ -3491,11 +3551,14 @@ document.addEventListener('click',async e=>{
  if(a==='col-down'){const li=b.closest('.col-item');if(li?.nextElementSibling){li.parentElement.insertBefore(li.nextElementSibling,li);dirty=true;}}
  if(a==='col-remove'){b.closest('.col-item')?.remove();dirty=true;}
  if(a==='order-status'){const cur=new Set(state.orders.filters.statuses);if(v==='all')cur.clear();else cur.has(v)?cur.delete(v):cur.add(v);setOrderFilters({statuses:[...cur]});}
+ if(a==='order-sort')setOrderFilters({sort:v});
  if(a==='order-stale')setOrderFilters({stale:!state.orders.filters.stale});
  if(a==='order-view'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
  if(a==='order-filter-clear'){const blank=blankOrderFilters();setOrderFilters(v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
  if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
- if(a==='exchanges'&&canRead('orders')&&!busy){
+ // From the toolbar's menu: the menu closes, and the focus returns to it when the desk does.
+ if(a==='exchanges-menu'){b.closest('details').querySelector('summary').focus();closePopovers();}
+ if((a==='exchanges'||a==='exchanges-menu')&&canRead('orders')&&!busy){
   const current=generation;
   const result=await exchangeDesk({backend,ask,order:v,actor:state.user.id,
    active:()=>current===generation&&canRead('orders'),writable:()=>canEdit('orders')});
@@ -3539,10 +3602,10 @@ document.addEventListener('click',async e=>{
  if(a==='notifications'){editor=null;dirty=false;openSheet(sheetHead('مركز الإشعارات','آخر 100 إشعار مسموح للحساب.')+`<div class="sheet-body notification-list">${state.data.notifications.map(n=>`<article><span class="round-icon blue">${icon('bell')}</span><div><h3>${E(n.title||'إشعار')}</h3><p>${E(n.body||n.message||'')}</p><small>${date(n.created_at)}</small>${n.kind==='peer_transfer'&&n.peer_transfer_id?button('عرض العملية','peer-notification',n.peer_transfer_id,'text','arrow-left'):''}</div></article>`).join('')||empty('لا توجد إشعارات','تظهر تحديثات العمل هنا بعد وصولها.','','','bell')}</div>`);}
  if(a==='search-result'&&v==='filtered-orders:quick'){
   const quick=orderIntent();
-  if(quick){command.close();openOrders(quick.filters);}
+  if(quick){command.close();if(await clearWay())openOrders(quick.filters);}
   return;
  }
- if(a==='search-result'){const hits=searchServer;command.close();const [type,id]=v.split(':');if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team'&&canRead('teams')){navigate('teams');await showTeam(id);}if(type==='team-row'&&canRead('teams')){
+ if(a==='search-result'){const hits=searchServer;command.close();if(!await clearWay())return;clickInSheet=false;const [type,id]=v.split(':');if(type==='command')return startCommand(id);if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team'&&canRead('teams')){navigate('teams');await showTeam(id);}if(type==='team-row'&&canRead('teams')){
    const row=[...(hits?.teams||[]),...(hits?.linkedTeams||[])].find(t=>t.code===id);
    state.teams.tab='live';state.teams.filters={...blankTeams().filters,search:id};state.teams.offset=0;navigate('teams');
    if(row?.id)await showTeam(row.id);
@@ -3732,12 +3795,14 @@ sheet.addEventListener('cancel',e=>{e.preventDefault();void closeSheet();});
 sheet.addEventListener('close',()=>{
  // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
  if(sheet.open)return;
- const depth=sheetDepth;sheetDepth=0;sheetStack=[];sheetInner=null;currentRecord=null;delete sheet.dataset.motion;
- sheet.classList.remove('record','docked','nested');document.querySelector('.workspace')?.classList.remove('has-record');markCurrent(null);live.closed();
+ const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;delete sheet.dataset.motion;
+ holdList(currentRecord,()=>document.querySelector('.workspace')?.classList.remove('has-record'));currentRecord=null;
+ sheet.classList.remove('record','docked','nested');markCurrent(null);live.closed();
  if(depth>0)nav.rewind(depth);
  if(phone()&&Math.abs(scrollY-listScroll)>2)window.scrollTo({top:listScroll,behavior:'instant'});
- const target=returnFocus?.isConnected?returnFocus:findByKey(returnKey),active=document.activeElement;
- if(target&&(!active||active===document.body||active===sheet||sheet.contains(active)))target.focus({preventScroll:true});
+ const target=opener||(returnFocus?.isConnected?returnFocus:findByKey(returnKey)),active=document.activeElement;
+ // The browser gives the focus back to where it was at the first opening (sheetOrigin): after steps, the open row is another.
+ if(target&&(!active||active===document.body||active===sheetOrigin||active===sheet||sheet.contains(active)))target.focus({preventScroll:true});
 });
 // Every record header gets a back control (the phone's way out, and the way up from a nested record).
 new MutationObserver(()=>{if(!sheet.classList.contains('record'))return;const head=sheet.querySelector('.sheet-head');if(head&&!head.querySelector('.record-back'))head.insertAdjacentHTML('afterbegin',`<button type="button" class="record-back icon-button" data-action="record-back" aria-label="رجوع">${icon('arrow-right')}</button>`);sheet.classList.toggle('nested',sheetDepth>1);}).observe(sheet,{childList:true});
@@ -3748,8 +3813,18 @@ document.addEventListener('keydown',e=>{
  const t=e.target,typing=t.matches?.('input,select,textarea,[contenteditable="true"]');
  if(e.key==='Escape'&&sheet.open&&sheet.classList.contains('docked')&&!document.querySelector('details.popover[open]')&&!$('confirm').open){e.preventDefault();void closeSheet();return;}
  if(typing||!SPLIT_ROUTES.has(state.route)||(sheet.open&&!sheet.classList.contains('docked')))return;
- const delta={ArrowDown:1,ArrowUp:-1,j:1,k:-1}[e.key];if(!delta||!t.closest?.('#page'))return;
- const next=stepRecord(t,delta);if(!next)return;e.preventDefault();
+ const arrow={ArrowDown:1,ArrowUp:-1}[e.key],delta=arrow||(pressed(e,'j')?1:pressed(e,'k')?-1:0);if(!delta)return;
+ // From the record itself too: right after it opened, on its title or its bar. Elsewhere in it the arrows scroll, as ever,
+ // and the letters still move on. A menu, a tab strip and a form being filled keep their keys.
+ let from=t;
+ if(!t.closest?.('#page')){
+  if(!sheet.open||busy||dirty||editor!==null||document.querySelector('details.popover[open]')||t.closest?.('[role=tablist],[role=menu],[role=listbox]'))return;
+  if(t!==document.body&&(!sheet.contains(t)||(arrow&&t!==sheet&&!t.closest('#sheet-title,.nc-sequence'))))return;
+  const bar=sheet.querySelector('.nc-sequence');
+  if(bar){e.preventDefault();bar.querySelector(delta>0?'button:last-child':'button:first-child').click();return;}
+  from=openerOf(currentRecord);if(!from)return;
+ }
+ const next=stepRecord(from,delta);if(!next)return;e.preventDefault();
  if(sheet.open&&sheet.classList.contains('docked')){clickInSheet=false;next.click();setTimeout(()=>next.isConnected&&next.focus({preventScroll:true}),0);}
 });
 
@@ -3775,7 +3850,7 @@ sheet.addEventListener('change',e=>{
   }
   if(before)orderInvalidate();
 });
-document.addEventListener('keydown',e=>{if(e.key==='Tab'&&document.querySelector('.workspace.menu-open')&&!sheet.open&&!command.open){const items=[...document.querySelectorAll('.sidebar a[href],.sidebar button')].filter(el=>el.getClientRects().length);if(items.length&&((e.shiftKey&&document.activeElement===items[0])||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!sheet.open&&!command.open)openSearch();}if(e.key==='Escape'&&document.querySelector('.workspace.menu-open')){document.querySelector('.workspace').classList.remove('menu-open');setMenuExpanded(false);[...document.querySelectorAll('[data-action="menu"][aria-controls]')].find(x=>x.getClientRects().length)?.focus();}if(command.open&&e.target.id==='global-search'&&e.key==='ArrowDown'){e.preventDefault();$('search-results').querySelector('button')?.focus();}});
+document.addEventListener('keydown',e=>{if(e.key==='Tab'&&document.querySelector('.workspace.menu-open')&&!sheet.open&&!command.open){const items=[...document.querySelectorAll('.sidebar a[href],.sidebar button')].filter(el=>el.getClientRects().length);if(items.length&&((e.shiftKey&&document.activeElement===items[0])||(!e.shiftKey&&document.activeElement===items.at(-1)))){e.preventDefault();(e.shiftKey?items.at(-1):items[0]).focus();}}if((e.ctrlKey||e.metaKey)&&pressed(e,'k')){e.preventDefault();if(!document.querySelector('dialog:modal:not(#sheet)'))openSearch();}if(e.key==='Escape'&&document.querySelector('.workspace.menu-open')){document.querySelector('.workspace').classList.remove('menu-open');setMenuExpanded(false);[...document.querySelectorAll('[data-action="menu"][aria-controls]')].find(x=>x.getClientRects().length)?.focus();}if(command.open&&e.target.id==='global-search'&&e.key==='ArrowDown'){e.preventDefault();$('search-results').querySelector('button')?.focus();}});
 // The event's own address, not the current one: a record's back step can land between the navigation and its event.
 window.addEventListener('hashchange',e=>{
  if(state.brokerGrants&&location.hash!=='#telecom')history.replaceState(null,'','#telecom');
@@ -3793,7 +3868,7 @@ window.addEventListener('popstate',async e=>{
   if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
    if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){nav.push({ncSheet:sheetDepth});return;}
-   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
+   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
   }
   const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;stay();nav.push({ncSheet:depth});return;}
   if(routeFromHash()===state.route)return;
@@ -3818,7 +3893,7 @@ async function recheckAccess(){
 }
 window.addEventListener('focus',recheckAccess);
 setInterval(()=>{if(!document.hidden&&!busy)void recheckAccess();},60000);
-watchTabs();watchRailTips();watchDropZones();watchViewport();
+watchTabs();watchRailTips();watchDropZones();watchViewport();keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 matchMedia('(max-width:760px)').addEventListener('change',()=>render());
 client.auth.onAuthStateChange((event,session)=>{

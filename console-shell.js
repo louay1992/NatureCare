@@ -115,10 +115,29 @@ export function recordOpeners(){return [...document.querySelectorAll(RECORD_OPEN
 export function markCurrent(record){
  for(const el of document.querySelectorAll('#page [data-current]')){el.removeAttribute('data-current');el.removeAttribute('aria-current');}
  if(!record)return;
- const attr={order:'data-row-order',followup:'data-ops-followup',transfer:'data-transfer-row',captain:'data-finance-row',creq:'data-creq-row',incentive:'data-inc-row',wsup:'data-wsup-row',availability:'data-row-product'}[record.kind];if(!attr)return;
- const sel=`[${attr}="${CSS.escape(record.id)}"]`;
- for(const el of document.querySelectorAll('#page '+sel)){el.setAttribute('data-current','');el.setAttribute('aria-current','true');}
+ for(const el of recordRows(record)){el.setAttribute('data-current','');el.setAttribute('aria-current','true');}
 }
+const RECORD_ROW={order:'data-row-order',followup:'data-ops-followup',transfer:'data-transfer-row',captain:'data-finance-row',creq:'data-creq-row',incentive:'data-inc-row',wsup:'data-wsup-row',availability:'data-row-product'};
+const recordRows=record=>RECORD_ROW[record?.kind]?[...document.querySelectorAll(`#page [${RECORD_ROW[record.kind]}="${CSS.escape(record.id)}"]`)]:[];
+/** Runs `change`, which opens a record beside its list or closes it, and keeps the record's row where it is on screen: the
+    narrower list drops columns, so its rows would get shorter or taller and slide from under the pointer. They keep their
+    height while the record is open, and what still grew above the row is scrolled away. */
+export function holdList(record,change,narrow=false){
+ const scroller=document.querySelector('#page .wt-scroll'),rows=scroller?[...scroller.querySelectorAll('tbody tr')]:[],view=scroller?.getBoundingClientRect();
+ const place=row=>row.getBoundingClientRect(),seen=row=>{const r=place(row);return r.bottom>Math.max(0,view.top)&&r.top<Math.min(innerHeight,view.bottom);};
+ const row=rows.length?[...recordRows(record).filter(r=>rows.includes(r)),...rows].find(seen):null;
+ if(!row)return change();
+ const top=place(row).top,heights=narrow?rows.map(r=>place(r).height):null;
+ rows.forEach((r,i)=>{r.style.height=heights?heights[i]+'px':'';});
+ change();
+ scroller.scrollTop+=place(row).top-top;
+ const left=place(row).top-top;if(Math.abs(left)>=1)window.scrollBy({top:left,behavior:'instant'});
+}
+/** A letter shortcut on any keyboard: by its letter, or by its place where the key writes another alphabet (Arabic has «ن»
+    on K). A layout that keeps the Latin letter elsewhere is followed by the letter. */
+export const pressed=(e,letter)=>e.key?.toLowerCase()===letter||(e.code==='Key'+letter.toUpperCase()&&!/^[a-z]$/i.test(e.key||''));
+/** What opens this record in the list on screen. */
+export function openerOf(record){const rows=recordRows(record);return recordOpeners().find(el=>rows.some(r=>r.contains(el)))||null;}
 // Arrow keys (and j/k) move between records; the caller opens the record when the detail is beside the list.
 export function stepRecord(from,delta){
  const list=recordOpeners(),i=list.findIndex(el=>el===from||el.contains(from)||from.contains?.(el));
@@ -133,4 +152,31 @@ export const focusKey=el=>el?.dataset?.action&&el.dataset.value!=null?{action:el
 export function findByKey(key){
  if(!key)return null;
  return [...document.querySelectorAll(`#page [data-action="${CSS.escape(key.action)}"][data-value="${CSS.escape(key.value)}"]`)].find(el=>el.getClientRects().length)||null;
+}
+/** Keeps the keyboard's place when a section draws itself again. A filter, a tab or a refresh replaces the control that was
+    just used, and the browser would drop the focus to the top of the page: the same control in the new drawing takes it, as
+    soon as it is there. Never once the user has gone elsewhere, nor in another section (`place()` names the current one). */
+export function keepFocus(root,place){
+ let held=null,keys=false;const off=el=>el.matches(':disabled,[inert] *');
+ const own=el=>[el.nodeName,el.id,el.getAttribute('name')||'',/^(radio|checkbox)$/.test(el.type)?el.value:'',...Object.entries(el.dataset).sort().map(e=>e.join('='))].join('|');
+ const find=({el,name})=>{
+  const like=[...document.querySelectorAll('#page '+el.nodeName)].filter(n=>!off(n)&&n.getClientRects().length),same=like.find(n=>own(n)===name);
+  if(same||!el.dataset.action)return same;
+  // A switch carries its next state as its value.
+  const others=like.filter(n=>n.dataset.action===el.dataset.action);return others.length===1?others[0]:null;
+ };
+ // On a phone only for a keyboard: a field that kept the focus after a tap would hold the bottom bar away (kb-open).
+ document.addEventListener('focusin',({target:el})=>{held=el.closest('#page')&&(!phone()||keys&&!el.matches('input,textarea'))&&(el.id||el.getAttribute('name')||Object.keys(el.dataset).length)?{el,name:own(el),place:place()}:null;});
+ // Left on purpose, the control is still on the page; removed or switched off while it loads, it is waited for.
+ document.addEventListener('focusout',({target:el})=>queueMicrotask(()=>{if(held?.el===el&&el.isConnected&&!off(el)&&document.activeElement!==el)held=null;}));
+ document.addEventListener('keydown',()=>{keys=true;},true);
+ document.addEventListener('pointerdown',e=>{keys=false;if(held&&!held.el.contains(e.target))held=null;},true);
+ new MutationObserver(()=>{
+  const at=document.activeElement;
+  if(!held||at===held.el)return;
+  if(held.place!==place()||(at&&at!==document.body)){held=null;return;}
+  const {el}=held,next=el.isConnected?!off(el)&&el:find(held);if(!next)return;
+  next.focus({preventScroll:true});
+  if(next!==el&&el.selectionStart!=null&&next.value===el.value)next.setSelectionRange(el.selectionStart,el.selectionEnd);
+ }).observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','inert']});
 }

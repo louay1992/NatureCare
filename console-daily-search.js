@@ -1,8 +1,9 @@
-import {escapeHTML as E} from './console-model.js';
+import {escapeHTML as E,matches,ROUTES} from './console-model.js';
+import {plain} from './console-presentation.js';
 
 const labels={
  'filtered-orders':'اختصارات البحث',person:'الحسابات',order:'الطلبات',
- team:'الفرق','team-row':'الفرق',statement:'السجلات المالية',product:'المنتجات',route:'الأقسام'
+ team:'الفرق','team-row':'الفرق',statement:'السجلات المالية',product:'المنتجات',route:'الأقسام',command:'إجراءات سريعة'
 };
 const scope={person:'staff',order:'orders',team:'teams','team-row':'teams',statement:'financial-statements',product:'catalogue','filtered-orders':'orders'};
 export function groupSearch(local,remote,canRead,quick){
@@ -10,7 +11,7 @@ export function groupSearch(local,remote,canRead,quick){
  const all=[...(quick?[{...quick,type:'filtered-orders',id:'quick',icon:'faders'}]:[]),...remote,...local];
  for(const item of all){
   const {type,id}=item;
-  if(!id||!Object.hasOwn(labels,type)||!canRead(type==='route'?id:scope[type]))continue;
+  if(!id||!Object.hasOwn(labels,type)||(type!=='command'&&!canRead(type==='route'?id:scope[type])))continue;
   const label=labels[type],key=label+'~'+(item.teamId||id);
   if(seen.has(key))continue;
   seen.add(key);
@@ -18,6 +19,56 @@ export function groupSearch(local,remote,canRead,quick){
   groups.get(label).push(item);
  }
  return [...groups];
+}
+// Other names a section goes by, beside its own.
+const ALSO={
+ home:'الرئيسية نظرة اليوم لوحة التحكم',orders:'طلبيات طلبية أوردرات',catalogue:'الكتالوج بضاعة الأسعار العروض المجموعات',teams:'فريق المشرفات',
+ leadership:'القيادة أكواد تعيين',coverage:'المناطق المحافظات أجور التوصيل تغطية',stock:'مخزن مخازن الجرد الكميات بضاعة',
+ 'wait-supply':'النواقص توريد',invoices:'فاتورة المشتريات إدخال',transfers:'مناقلة نقل بضاعة',shipping:'شركات النقل شحنات','peer-stock':'مناقلة تبادل بضاعة',
+ finance:'المالية الديون الذمم الدفعات أرصدة الكباتن','financial-statements':'كشف حساب كشوف رصيد','custody-reconciliation':'العهد',
+ 'captain-requests':'دفعة مصروف',incentives:'المكافآت حافز بونص','incentive-settings':'المكافآت حافز بونص','peer-cash':'حوالات تحويل',pickups:'سحب الأرباح',
+ followups:'المؤجلة المؤجلات تأجيل مواعيد',decisions:'قرار',rounds:'جولة',versions:'تحديثات إصدار',rewards:'أرباح المحفظة رصيد سحوبات',profitability:'ربح الأرباح الخسارة',
+ goals:'هدف',points:'نادي النقاط الولاء بلس متجر',investments:'المستثمرون مستثمر','ad-funding':'إعلانات حملات',diagnostics:'الأعطال المشاكل',activity:'النشاط التدقيق',
+ settings:'الإعدادات ضبط',staff:'الحسابات الموظفون الصلاحيات الكباتن',training:'حساب تجريبي',downloads:'تنزيل التطبيقات روابط',intros:'مقدمة شاشات البداية',
+ backups:'نسخة نسخ احتياطية استعادة backup',tsa:'شام كاش حوالة',telecom:'رصيد وحدات باقات اتصال','nature-ai':'الذكاء الاصطناعي زهرة وردة الوكيل'
+};
+// What can be started from the search: the section it belongs to (null for none), its action and value, its name as its button
+// has it, other words for it, and its icon.
+const COMMANDS=[
+ ['orders','order-new','','طلب جديد','إضافة إنشاء طلبية','plus'],
+ ['catalogue','edit','new-product','منتج جديد','إضافة إنشاء','plus'],
+ ['catalogue','edit','category','صنف جديد','إضافة إنشاء تصنيف','plus'],
+ ['teams','edit','team','فريق جديد','إضافة إنشاء','plus'],
+ ['staff','edit','staff','إنشاء حساب','إضافة جديد مستخدم مسوقة مشرفة','plus'],
+ ['invoices','invoice-new','','إضافة فاتورة','إنشاء جديدة إدخال','plus'],
+ ['transfers','transfer-new','','مناقلة جديدة','إضافة إنشاء نقل','plus'],
+ ['stock','edit','warehouse','مستودع جديد','إضافة إنشاء مخزن','plus'],
+ ['coverage','new-area','','إضافة منطقة','إنشاء جديدة','plus'],
+ ['coverage','edit','province','محافظة جديدة','إضافة إنشاء','plus'],
+ [null,'appearance','','تخصيص المظهر','الألوان الخط الثيم','sliders-horizontal'],
+ [null,'refresh','','تحديث البيانات','','arrows-clockwise']
+].map(([route,action,value,title,also,icon])=>({route,action,value,title,also,icon,id:value?action+'~'+value:action}));
+// Words compared without «ال», the marks and the final «ة»: «النسخ الاحتياطية» finds «النسخ الاحتياطي».
+const words=v=>plain(v).toLocaleLowerCase('ar').replace(/ى/g,'ي').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+ .map(w=>w.replace(/^و?ال(?=..)/,'').replace(/(..)[هة]$/,'$1'));
+const holds=(asked,names)=>asked.every(w=>names.some(n=>n.startsWith(w)));
+// The rows whose name answers come before those that answer by another name.
+function named(q,rows){
+ const asked=words(q);if(!asked.length)return q.trim()?[]:rows;
+ const own=rows.filter(r=>matches(q,r.title)||holds(asked,words(r.title)));
+ return [...own,...rows.filter(r=>!own.includes(r)&&holds(asked,words(r.title+' '+r.also)))];
+}
+export const sectionResults=(q,routes)=>named(q,routes.map(([id,title,icon])=>({type:'route',id,title,icon,also:ALSO[id]||'',subtitle:q.trim()?'قسم الإدارة':'الانتقال إلى القسم'})));
+/** `may(route)`: whether the account may write in that section; it is asked for null too. */
+export const commandResults=(q,may)=>named(q,COMMANDS.filter(c=>may(c.route)).map(c=>({...c,type:'command',subtitle:ROUTES.find(r=>r[0]===c.route)?.[1]||'اللوحة'})));
+/** The number in «#5», «طلب 5» or «رقم 5»; null for anything else, a bare number included: that may be a phone or a code. */
+export const askedNumber=q=>/^(?=\D)(?:(?:ال)?طلب\s*)?(?:رقم\s*)?(?:#\s*)?(\d+)$/.exec(plain(q))?.[1]??null;
+/** The records of that very number first; for «#5» only the numbers that begin so. */
+export function rankNumber(items,q){
+ const asked=askedNumber(q),number=asked??(/^\d+$/.test(plain(q))?plain(q):null);
+ if(!number)return items;
+ const begins=item=>String(item.title).startsWith('#'+number),is=item=>begins(item)&&!/\d/.test(item.title.charAt(number.length+1));
+ return [...items.filter(is),...items.filter(i=>!is(i)&&begins(i)),...asked?[]:items.filter(i=>!begins(i))];
 }
 export function searchMarkup(groups,icon){
  return groups.map(([label,rows])=>'<section class="nc-result-group" aria-label="'+label+'"><h3>'+label+' <b>'+rows.length+'</b></h3>'+
@@ -52,7 +103,8 @@ export function wireSearchKeys(command){
   if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
   const rows=[...command.querySelectorAll('.search-result')],i=rows.indexOf(e.target);
   if(!rows.length)return;
-  if(e.target.id==='global-search'&&e.key==='Enter'){e.preventDefault();rows[0].click();return;}
+  // Enter in an empty search starts nothing by itself.
+  if(e.target.id==='global-search'&&e.key==='Enter'){e.preventDefault();if(e.target.value.trim())rows[0].click();return;}
   if(i<0||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
   e.preventDefault();
   const next=e.key==='Home'?0:e.key==='End'?rows.length-1:e.key==='ArrowDown'?Math.min(i+1,rows.length-1):i-1;

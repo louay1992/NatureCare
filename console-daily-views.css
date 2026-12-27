@@ -20,7 +20,6 @@
 .nc-result-group h3 b{margin-inline-start:6px;color:var(--nc-primary)}
 .nc-result-group button.search-result{width:100%}
 .nc-sequence{display:flex;justify-content:space-between;align-items:center;padding:6px;border-radius:12px;background:var(--nc-soft);margin-block:0 12px;color:var(--nc-text);gap:5px;flex-wrap:wrap;font-size:14px}
-.nc-sequence[aria-busy=true] button{pointer-events:none;opacity:.55}
 .nc-sequence button.button{padding-inline:12px;min-height:40px}
 .nc-sequence button:disabled{opacity:.55}
 .nc-profile-shortcuts{display:flex;gap:8px;flex-wrap:wrap;margin-block:6px 12px}
@@ -33,6 +32,6 @@
  #editor .sheet-footer:has([data-save-next]) button{flex:1 1 auto;padding:8px}
 }
 @media(prefers-reduced-motion:no-preference){
- .nc-view-dialog[open],.nc-view-chip,.nc-sequence{animation:nc-arrive .18s ease-out both}
+ .nc-view-dialog[open],.nc-view-chip{animation:nc-arrive .18s ease-out both}
  @keyframes nc-arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 }

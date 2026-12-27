@@ -731,6 +731,45 @@
       margin-block: 1px 0;
     }
   }
+
+  /* One line at every desktop width, with or without an order open beside the list: a toolbar that wrapped pushed the
+     order that was just pressed away from under the pointer. The room comes from words first, then from the sort and
+     «طلبات التبديل», which wait in the menu at the end. */
+  .bar-folded { display: none; }
+  html[data-nc-style] #main .bar-folded [aria-pressed=true] { background: var(--nc-tint); color: var(--nc-accent); font-weight: 700; }
+  @media (min-width:761px) {
+    html[data-nc-style] #main .orders-panel { container: orders / inline-size; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel > .orders-bar,
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar-end { flex-wrap: nowrap; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar > .page-search { flex-basis: 6.5rem; min-width: 6.5rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar > :is([data-popover=status],.filter-control) { flex-shrink: 1; min-width: 4.5rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar > [data-popover=status] > summary { max-width: 100%; flex-wrap: nowrap; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar > [data-popover=status] > summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar > :is([data-popover=filters],[data-popover=views],.stock-hold-chip),
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar-end { flex: none; }
+    /* The filters in use stay on one line too, and scroll sideways past its end; clearing them all stays in reach. */
+    html[data-nc-style] #main[data-route=orders] .orders-panel > .filter-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel > .filter-chips > * { flex: none; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel > .filter-chips > .button { position: sticky; inset-inline-end: -14px; padding-inline-end: 14px; background: var(--rec-opaque); }
+  }
+  @container orders (max-width:1040px) {
+    html[data-nc-style] #main[data-route=orders] .orders-bar :is(.count-label,.stock-hold-chip > span) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  @container orders (max-width:899px) {
+    html[data-nc-style] #main[data-route=orders] .orders-bar > .orders-title { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .bar-fold { display: none; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .bar-folded { display: block; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > .popover.wide { position: static; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > .popover.wide > .filters-panel { inset-inline: 8px; inline-size: auto; grid-template-columns: repeat(auto-fit,minmax(11rem,1fr)); }
+  }
+  @container orders (max-width:680px) {
+    html[data-nc-style] #main[data-route=orders] .orders-bar-end > [data-action=order-new] > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  @container orders (max-width:600px) {
+    html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=filters] > summary > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=status] > summary > .icon:first-child { display: none; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .clip { max-width: 7.25rem; }
+  }
   @media (max-width:760px) {
     html[data-nc-style] #main .orders-bar .page-search { flex: 1 1 100%; max-inline-size: 100%; }
     html[data-nc-style] #main .catalogue-panel .page-search:has([data-cat-filter=offerSearch]) { flex: 1 1 9rem; }

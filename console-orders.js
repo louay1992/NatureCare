@@ -199,7 +199,7 @@ export function orderRow(o,hold){
  return `<tr class="order-row s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-row-order="${E(o.id)}">
   <td><button type="button" class="record-link" data-action="order" data-value="${E(o.id)}" title="${E(date(o.created_at))}"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${orderDate(o)}</button></td>
   <td><b class="clip">${E(o.customer_name)}</b><small class="clip"><bdi>${E(o.customer_phone||'')}</bdi>${o.area||o.province?' · '+E([o.area,o.province].filter(Boolean).join('، ')):''}</small></td>
-  <td>${productsCell(o)}</td>
+  <td class="order-products-cell">${productsCell(o)}</td>
   <td>${o.captain?`<b class="clip">${E(o.captain)}</b><small><bdi>${E(o.captain_phone||'')}</bdi></small>`:'<span class="flag stale">بانتظار كابتن</span>'}</td>
   <td class="order-party-cell">${orderParty(o)||`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>
   <td><b class="amount" title="${E('منها توصيل '+M(o.delivery_fee||0))}">${M(o.total)}</b></td>
@@ -223,7 +223,7 @@ export function orderCards(rows,held=new Map()){
    <span class="order-card-amounts">${orderAmounts(o)}</span>
   </button>`;}).join('')}</div>`;
 }
-const inline=(key,label,options,value)=>`<label class="filter-control"><span class="sr-only">${E(label)}</span><select data-order-filter="${key}" aria-label="${E(label)}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
+const inline=(key,label,options,value,cls='')=>`<label class="filter-control${cls}"><span class="sr-only">${E(label)}</span><select data-order-filter="${key}" aria-label="${E(label)}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
 // On phones each popover rises as a bottom sheet with its own title and a «تم» action (console.css).
 const SHEET_TITLES={status:'حالة الطلب',filters:'الفلاتر',views:'عروض سريعة',more:'تصدير واستيراد'};
 const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?'open':''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel"><div class="popover-sheet-head"><b>${E(SHEET_TITLES[name]||title)}</b><button type="button" class="button text" data-action="popover-close">تم</button></div>${panel}</div></details>`;
@@ -250,26 +250,30 @@ export function ordersPage(s){
   ${select('payment_method','طريقة الدفع',OPTIONS.payment_method,f.payment_method)}${select('payment_status','حالة الدفع',OPTIONS.payment_status,f.payment_status)}${select('delivery_mode','طريقة التوصيل',OPTIONS.delivery_mode,f.delivery_mode)}
   ${input('from','أُنشئ من',f.date==='custom'?f.from:'','date')}${input('to','أُنشئ حتى',f.date==='custom'?f.to:'','date')}
   ${input('delivered_from','سُلّم من',f.delivered_from,'date')}${input('delivered_to','سُلّم حتى',f.delivered_to,'date')}
-  <div class="popover-foot">${active.length?button('مسح كل الفلاتر','order-filters-reset','','text'):'<span class="popover-hint">تُطبَّق الفلاتر فور اختيارها.</span>'}<button type="button" class="button primary popover-done" data-action="popover-close">${res?`عرض ${N(res.total)} طلب`:'عرض الطلبات'}</button></div>`;
+  <div class="popover-foot">${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','text'):'<span class="popover-hint">تُطبَّق الفلاتر فور اختيارها.</span>'}<button type="button" class="button primary popover-done" data-action="popover-close">${res?`عرض ${N(res.total)} طلب`:'عرض الطلبات'}</button></div>`;
  const viewsPanel=QUICK_VIEWS.map(([k,l])=>`<button type="button" class="menu-item" data-action="order-view" data-value="${k}">${E(l)}</button>`).join('');
- const morePanel=`${!compact()&&res?.rows?.length?'<button type="button" class="menu-item" data-work-columns aria-haspopup="dialog">'+icon('faders')+'<span>ترتيب الأعمدة وإظهارها</span></button>':''}<button type="button" class="menu-item" data-action="orders-export">${icon('download-simple')}<span>تصدير Excel بالفلاتر الحالية</span></button><button type="button" class="menu-item" data-action="orders-import">${icon('arrow-up-right')}<span>استيراد Excel</span></button>`;
+ // What the toolbar has no room for beside an open order (console-records-polish.css) waits here instead.
+ const folded=`<div class="bar-folded"><p class="popover-title">الترتيب</p>${OPTIONS.sort.map(([k,l])=>`<button type="button" class="menu-item${f.sort===k?' selected':''}" data-action="order-sort" data-value="${k}" aria-pressed="${f.sort===k}">${E(l)}</button>`).join('')}<button type="button" class="menu-item" data-action="exchanges-menu">${icon('arrows-clockwise')}<span>طلبات التبديل</span></button></div>`;
+ const morePanel=`${folded}${!compact()&&res?.rows?.length?'<button type="button" class="menu-item" data-work-columns aria-haspopup="dialog">'+icon('faders')+'<span>ترتيب الأعمدة وإظهارها</span></button>':''}<button type="button" class="menu-item" data-action="orders-export">${icon('download-simple')}<span>تصدير Excel بالفلاتر الحالية</span></button><button type="button" class="menu-item" data-action="orders-import">${icon('arrow-up-right')}<span>استيراد Excel</span></button>`;
  const bar=`<div class="orders-bar"><h1 class="orders-title" title="${E(res?N(res.total)+' طلب':'')}">الطلبات</h1>
   <label class="page-search">${icon('magnifying-glass')}<input type="search" data-order-filter="search" aria-label="رقم الطلب أو الزبون أو الهاتف أو العنوان" placeholder="بحث: رقم، زبون، هاتف…" value="${E(f.search)}"></label>
   ${popover('status',st,`${icon('stack')}<span>${E(statusLabel)}</span>${f.stale?'<b class="attn stale">متأخرة</b>':''}${attention}${icon('caret-down')}`,facetsPanel)}
   ${held.size?`<button type="button" class="button text stock-hold-chip" data-action="supply-open" data-value="holds" title="الطلبات التي ينقصها مخزون مستودع الكابتن">${icon('package')}<span>بانتظار المخزون</span><b class="attn">${N(held.size)}</b></button>`:''}
   ${inline('date','التاريخ',DATE_PRESETS,f.date)}
   ${popover('filters',st,`${icon('sliders-horizontal')}<span>فلاتر${active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length?' ('+N(active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length)+')':''}</span>`,filtersPanel,'wide')}
-  ${inline('sort','الترتيب',OPTIONS.sort,f.sort)}
+  ${inline('sort','الترتيب',OPTIONS.sort,f.sort,' bar-fold')}
   ${popover('views',st,`${icon('star-four')}<span class="sr-only">عروض سريعة</span>`,`<p class="popover-title">عروض سريعة</p>${viewsPanel}`,'','عروض سريعة')}
-  <span class="orders-bar-end">${st.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('more',st,`${icon('dots-three')}<span class="sr-only">تصدير واستيراد</span>`,morePanel,'end','تصدير واستيراد Excel')}${button('طلبات التبديل','exchanges','','secondary','arrows-clockwise')}${button('طلب جديد','order-new','','primary','plus')}</span></div>`;
- const chipRow=active.length?`<div class="filter-chips" aria-label="الفلاتر المطبّقة">${active.map(k=>`<span class="filter-chip"><span>${E(LABELS[k])}: <b>${E(valueLabel(k,k==='date'?(f.date==='custom'?[f.from,f.to].filter(Boolean).join(' – '):f.date):f[k],d,leaders))}</b></span><button type="button" data-action="order-filter-clear" data-value="${k}" aria-label="إزالة فلتر ${E(LABELS[k])}">${icon('x')}</button></span>`).join('')}${button('مسح كل الفلاتر','order-filters-reset','','text')}</div>`:'';
+  <span class="orders-bar-end">${st.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('more',st,`${icon('dots-three')}<span class="sr-only">تصدير واستيراد</span>`,morePanel,'end','تصدير واستيراد Excel')}${button('طلبات التبديل','exchanges','','secondary bar-fold','arrows-clockwise')}${button('طلب جديد','order-new','','primary','plus')}</span></div>`;
+ const chip=(k,label,value)=>`<span class="filter-chip"><span>${E(label)}: <b>${E(value)}</b></span><button type="button" data-action="order-filter-clear" data-value="${k}" aria-label="إزالة فلتر ${E(label)}">${icon('x')}</button></span>`;
+ const chips=(names.length?[chip('statuses','الحالة',names.join('، '))]:[]).concat(active.map(k=>chip(k,LABELS[k],valueLabel(k,k==='date'?(f.date==='custom'?[f.from,f.to].filter(Boolean).join(' – '):f.date):f[k],d,leaders))));
+ const chipRow=chips.length?`<div class="filter-chips" aria-label="الفلاتر المطبّقة">${chips.join('')}${button('مسح كل الفلاتر','order-filters-reset','','text')}</div>`:'';
  let body;
  if(st.error&&!res)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','orders-reload','','text')}</p>`;
  else if(!res)body='<p class="padded" role="status">جارٍ تحميل الطلبات…</p>';
  else if(!res.rows.length)body=`<div class="empty"><span class="empty-icon">${icon('package')}</span><h3>لا توجد طلبات مطابقة</h3><p>${active.length||chosen.size?'غيّر الفلاتر أو امسحها.':'تظهر الطلبات هنا عند إنشائها.'}</p>${active.length||chosen.size?button('مسح كل الفلاتر','order-filters-reset','','secondary'):''}</div>`;
  else{
   const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';
-  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th class="products-cell">المنتجات</th><th>الكابتن</th><th class="order-party-cell">الفريق · المسوّقة</th><th>المبلغ</th><th class="order-amounts-cell">الشركة والربح</th><th>الحالة</th><th class="notes-cell">الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
+  body=`<div class="paged${st.loading?' is-loading':''}"${busy}>${compact()?orderCards(res.rows,held):`<div class="table-scroll"><table class="orders-table"><thead><tr><th>الطلب</th><th>الزبون</th><th class="order-products-cell">المنتجات</th><th>الكابتن</th><th class="order-party-cell">الفريق · المسوّقة</th><th>المبلغ</th><th class="order-amounts-cell">الشركة والربح</th><th>الحالة</th><th class="notes-cell">الملاحظات</th></tr></thead><tbody>${res.rows.map(o=>orderRow(o,held.get(o.id))).join('')}</tbody></table></div>`}</div>
    ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ لكل النتائج <b class="amount">${st.loading||st.pageError||res.amount==null||!Number.isFinite(Number(res.amount))?'—':M(res.amount)}</b>`,
     pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }
@@ -311,15 +315,18 @@ const lineOffer=i=>!i.offer?'':i.offer.gift_removed?`<span class="offer-tag line
  :i.offer.role==='free'?`<span class="offer-tag line free" title="${E((i.offer.kind==='basket'?'هدية السلة «':'هدية مجانية بعرض «')+i.offer.title+'»')}">${icon('gift')}<b data-free-tag>هدية</b> <span class="clip">${E(i.offer.title)}</span> ${i.offer.kind==='bundle'&&String(i.offer.title).includes(i.offer.buy_qty+'+'+i.offer.get_qty)?'':lineDeal(i.offer)}</span>`
  :`<span class="offer-tag line" title="${E((i.offer.kind==='basket'?'هدية السلة «':'بيع بعرض «')+i.offer.title+'»')}">${icon(i.offer.kind==='basket'?'gift':'ticket')}<span class="clip">${E(i.offer.title)}</span> ${lineDeal(i.offer)}</span>`;
 const struck=(regular,now)=>regular!=null&&Number(regular)!==Number(now)?`<small class="offer-was"><s>${M(regular)}</s><span class="sr-only"> قبل العرض</span></small>`:'';
-export function orderSections(o,d,x){
+// opening: a value the list does not hold keeps its one line until the details bring it.
+const LATE='<i class="late-value"></i>';
+export function orderSections(o,d,x,opening=false){
  const full=x&&!Array.isArray(x)&&x.breakdown?x:null;
  const items=full?full.items:(x?.items||o.order_items||[]);
  const customer=`<section class="detail-block"><h3>الزبون والتوصيل</h3>${dl([['الزبون',E((full||o).customer_name)],['الهاتف',`<a dir="ltr" href="tel:${E((full||o).customer_phone||'')}">${E((full||o).customer_phone||'')}</a>`],
-  ['المحافظة والمنطقة',E([full?.area||lookup(d.areas,o.area_id,''),full?.province||o.province||o.governorate].filter(Boolean).join(' · ')||'غير محددة')],['أجرة المنطقة',full?.area_fee!=null?M(full.area_fee):'—'],
-  ['العنوان',E((full||o).customer_address||o.address||'لم يُسجل عنوان تفصيلي'),true],full?.map_url?['الموقع',`<a href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`]:null,
+  ['المحافظة والمنطقة',E([full?.area||o.area||lookup(d.areas,o.area_id,''),full?.province||o.province||o.governorate].filter(Boolean).join(' · ')||'غير محددة')],['أجرة المنطقة',full?.area_fee!=null?M(full.area_fee):opening?LATE:'—'],
+  ['العنوان',opening&&o.customer_address===undefined&&o.address===undefined?LATE:E((full||o).customer_address||o.address||'لم يُسجل عنوان تفصيلي'),true],
   // The customer's own account when she confirmed the order in the store; the recipient above may be someone else.
   (full||o).entry_channel==='customer'?['القناة',channelFlag(full||o)]:null,
-  (full||o).customer_account?['حساب الزبون',`${E((full||o).customer_account.name)} · <bdi dir="ltr">${E((full||o).customer_account.phone||'')}</bdi>`]:null])}</section>`;
+  (full||o).customer_account?['حساب الزبون',`${E((full||o).customer_account.name)} · <bdi dir="ltr">${E((full||o).customer_account.phone||'')}</bdi>`]:null,
+  full?.map_url?['الموقع',`<a href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`]:null])}</section>`;
  const exec=`<section class="detail-block"><h3>التنفيذ</h3>${dl([['الكابتن',full?.captain?`${E(full.captain)} · <bdi>${E(full.captain_phone||'')}</bdi>`:E(lookup(d.captains,o.captain_id,'بانتظار الإسناد'))],
   ['المستودع',E(full?.warehouse||'—')],['المخزون',full?(full.reserved?'محجوز من المستودع':'غير محجوز بعد'):'—'],['كابتن المنطقة',E(full?.area_captain||'—')],
   full?.assignment_reason?['سبب الإسناد',E(full.assignment_reason),true]:null])}</section>`;

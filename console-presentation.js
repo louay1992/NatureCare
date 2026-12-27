@@ -172,7 +172,7 @@ export function continueSection() {
 
 // Interpret exact phrases only. Never drop an unknown or ambiguous area from a query.
 export const searchDigits = (value) => String(value).replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) % 16))
-const plain = (v) =>
+export const plain = (v) =>
   searchDigits(v)
     .normalize('NFKC')
     .replace(/[أإآ]/g, 'ا')

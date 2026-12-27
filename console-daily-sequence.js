@@ -1,4 +1,4 @@
-import {number as N} from './console-model.js';
+import {number as N,escapeHTML as E} from './console-model.js';
 
 const sequences={
  orders:['orders','order'],teams:['teams','team-details'],staff:['users','user-details']
@@ -14,43 +14,61 @@ export function cursor(state,route,id){
  if(index<0||!Number.isInteger(total)||position>=total||total<2)return null;
  return {action,index,total,position,dir,result};
 }
+// The move of each bar on screen. A bar that came back as plain markup (a record kept while another was open over it)
+// has none, and is drawn again.
+const bars=new WeakMap();
 // No automatic mutation or implicit acceptance. Previous/next are read-only and
 // get their destination from the same directory and filtering state as the list.
+// One bar serves every record it steps to: it stays where it is, under the finger, and only its numbers change.
 export function showSequence(sheet,state,route,id,api){
- const item=cursor(state,route,id),body=sheet.querySelector('.sheet-body');
- if(!item||!body||body.querySelector('.nc-sequence'))return;
- const {position,total,result,dir,index,action}=item;
+ const body=sheet.querySelector('.sheet-body'),drawn=body?.querySelector('.nc-sequence');
+ if(!cursor(state,route,id)||!body){drawn?.remove();return;}
+ if(bars.has(drawn))return bars.get(drawn)(id);
+ drawn?.remove();
  const bar=document.createElement('nav');
  bar.className='nc-sequence';bar.setAttribute('aria-label','التنقل بين نتائج القائمة');
- bar.innerHTML='<button type="button" class="button secondary" '+(position?'':'disabled')+'>السابق</button>'+
-  '<b role="status">'+N(position+1)+' من '+N(total)+'</b>'+
-  '<button type="button" class="button secondary" '+(position+1<total?'':'disabled')+'>التالي</button>';
- body.prepend(bar);
- async function step(delta){
-  if(api.blocked()||!bar.isConnected||!sheet.open||state.route!==route||dir.loading)return;
-  if(dir.result!==result){api.notify('تغيّرت القائمة. افتح السجل من النتائج الحالية.',{kind:'info'});return;}
-  const wanted=position+delta;
-  if(wanted<0||wanted>=total)return;
-  const previous=dir.offset;
-  let next=result.rows[index+delta];
-  if(!next){
-   const size=api.sizes[route];
-   dir.offset=Math.floor(wanted/size)*size;
-   bar.setAttribute('aria-busy','true');
-   bar.querySelector('b').textContent='جارٍ التحميل…';
-   await api.load[route]();
-   if(!bar.isConnected||state.route!==route||!sheet.open)return;
-   bar.removeAttribute('aria-busy');
-   if(!dir.error&&!dir.pageError)next=dir.result?.rows?.[wanted-Number(dir.result.offset||0)];
-   if(!next?.id||next.id===id){
-    if(dir.error)dir.offset=previous;
-    bar.querySelector('b').textContent=dir.error||dir.pageError?'تعذّر التحميل':'تغيّرت النتائج';
-    return;
-   }
-  }
-  if(api.blocked()||dir.loading)return;
-  await api.open(route,next.id,action,delta);
+ bar.innerHTML='<button type="button" class="button secondary">السابق</button><b role="status"></b>'+
+  '<button type="button" class="button secondary">التالي</button>';
+ const [back,count,on]=bar.children;
+ // goal: the position the presses ask for, null at rest. Presses made while a page of the list is read add up to it.
+ let at=id,goal=null,last=0,said='';
+ function show(next){
+  at=next;const {position,total}=cursor(state,route,at);
+  // Said whole after each step: which record this is now, and its place.
+  const text='<span class="sr-only">'+E(sheet.querySelector('#sheet-title')?.textContent||'')+'، </span>'+N(position+1)+' من '+N(total);
+  if(text!==said)count.innerHTML=said=text;
+  back.disabled=!position;on.disabled=position+1>=total;
  }
- bar.firstChild.onclick=()=>step(-1);
- bar.lastChild.onclick=()=>step(1);
+ const here=()=>bar.isConnected&&sheet.open&&state.route===route;
+ async function run({position,result,dir,action}){
+  const size=api.sizes[route],row=()=>result.rows[goal-Number(result.offset||0)];
+  for(let read=null;!row();){
+   const offset=Math.floor(goal/size)*size,before=dir.offset;
+   if(offset!==read){
+    read=dir.offset=offset;
+    bar.setAttribute('aria-busy','true');
+    count.textContent='جارٍ التحميل…';said='';
+    await api.load[route]();
+    bar.removeAttribute('aria-busy');
+    if(!here())return;
+    if(!dir.error&&!dir.pageError&&dir.result){result=dir.result;continue;}
+    if(dir.error)dir.offset=before;
+   }
+   count.textContent=dir.error||dir.pageError?'تعذّر التحميل':'تغيّرت النتائج';said='';
+   return;
+  }
+  if(!api.blocked()&&row().id!==at)await api.open(route,row().id,action,goal>position?1:-1);
+ }
+ async function step(delta){
+  if(api.blocked()||!here())return;
+  if(goal!==null){goal=Math.min(last,Math.max(0,goal+delta));return;}
+  const item=cursor(state,route,at);
+  if(!item)return api.notify('تغيّرت القائمة. افتح السجل من النتائج الحالية.',{kind:'info'});
+  last=item.total-1;goal=Math.min(last,Math.max(0,item.position+delta));
+  try{if(goal!==item.position)await run(item);}finally{goal=null;}
+ }
+ back.onclick=()=>step(-1);
+ on.onclick=()=>step(1);
+ bars.set(bar,show);show(id);
+ body.prepend(bar);
 }
