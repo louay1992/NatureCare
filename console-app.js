@@ -3379,7 +3379,7 @@ async function quickCountAction(action,value) {
   notify(result.enabled?'فُعّل العدّ السريع للكباتن.':'أُوقف العدّ السريع وأُخفي عن الكباتن.');
  }catch(e){
   if(!current())return;
-  stock.quickError=e.message||'تعذّر حفظ إعداد العدّ السريع. حاول مجدداً.';
+  stock.quickError=arabicError(e,'تعذّر حفظ إعداد العدّ السريع. يمكن إعادة المحاولة.',{write:true});
   const fresh=await backend.stockAttention().catch(()=>null);
   if(current()&&fresh)state.data.stockAttention=fresh;
  }finally{
