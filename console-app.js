@@ -147,8 +147,10 @@ function leaveIntros(){
  introLoad=null;
  introCenter?.destroy();
  introCenter=null;
+ identity={};
 }
 function mountIntros(page){
+ if(!ownerKnown(page))return;
  if(introCenter){
   if(introCenter.root.parentElement!==page)page.replaceChildren(introCenter.root);
   return;
@@ -192,7 +194,8 @@ function mountBackups(page){
 // section holds and why it asks. A confirmed session goes straight in. What the server requires stays as it was.
 const OWNER_SECTIONS={
  tsa:['حوالات شام كاش','الحوالات الواردة إلى محفظة الشركة، والقرار في كل واحدة منها، وحدّ الاعتماد التلقائي.','اعتماد الحوالة يغيّر رصيد صاحبها، لذلك يُطلب رمز تطبيق المصادقة قبل فتح القسم.'],
- telecom:['خدمات الاتصالات','طلبات شحن الهاتف، وحسابات المزوّدين ودفعاتهم، وأسعار الخدمات.','القسم يسجّل دفعات ويكشف أرقام هواتف، لذلك يُطلب رمز تطبيق المصادقة قبل فتحه.']
+ telecom:['خدمات الاتصالات','طلبات شحن الهاتف، وحسابات المزوّدين ودفعاتهم، وأسعار الخدمات.','القسم يسجّل دفعات ويكشف أرقام هواتف، لذلك يُطلب رمز تطبيق المصادقة قبل فتحه.'],
+ intros:['مقدّمات التطبيقات','أفلام المقدّمة ومكتبتها، والتطبيق الذي تظهر فيه وموعدها.','المقدّمة تظهر لكل من يفتح التطبيق، لذلك يُطلب رمز تطبيق المصادقة قبل فتح القسم.']
 };
 let identity={};
 function ownerKnown(page){

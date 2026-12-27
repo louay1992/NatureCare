@@ -12,7 +12,7 @@ withConsole(async open=>{
   return route.fulfill(json(200,/\/auth\/v1\/user$/.test(pathname)?user:pathname.endsWith('/owner_has_strong_session')?false:[]));};
  const window=()=>page.locator('#owner-mfa-dialog').evaluate(d=>d.open);
  const seen={};
- for(const section of ['tsa','telecom']){
+ for(const section of ['tsa','telecom','intros']){
   await page.evaluate(()=>{location.hash='settings';});await settle();
   await page.evaluate(to=>{location.hash=to;},section);await settle();
   const button=page.locator('#page').getByRole('button',{name:'تأكيد الهوية',exact:true}),steps=[await window()?'window':'no window',await button.count()?'button':'no button'];
@@ -22,8 +22,8 @@ withConsole(async open=>{
   steps.push(await window()?'window':'no window');
   seen[section]=steps.join(', ');
  }
- seen.read=asked.filter(name=>/^(owner_tsa|telecom_panel)$/.test(name)).length;
+ seen.read=asked.filter(name=>/^(owner_tsa|telecom_panel|owner_intros)$/.test(name)).length;
  const right='no window, button, window, no window';
- assert.deepEqual(seen,{tsa:right,telecom:right,read:0},'on arrival, the button, after a press, after Back; nothing is read before the owner is known');
+ assert.deepEqual(seen,{tsa:right,telecom:right,intros:right,read:0},'on arrival, the button, after a press, after Back; nothing is read before the owner is known');
  console.log('console owner identity browser: the section explains itself, the window opens on a press and leaves with the section');
 }).catch(error=>{console.error(error);process.exit(1);});
