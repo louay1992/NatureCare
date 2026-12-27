@@ -1386,7 +1386,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
    tiers filling the row. */
 .club .button,.club-overlays .button,.club-attention li>.button,.club-banner.warn .button{min-height:44px}
 .club-code-chip{position:relative}
-.club-code-chip::before{content:"";position:absolute;inset:-6px}
+.club-code-chip::before{content:"";position:absolute;inset:-7px}
 .club-phone-button{min-height:44px}
 .club-offer h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .club-panel-head .button{white-space:nowrap;flex:none}
@@ -2372,7 +2372,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
   :is(.segmented,.compact-tabs,.view-toggle,.bulk-bar,.preview-switch,.gallery-selector,.category-chip,.attention-row,.row-actions,.quick-views,.welcome-copy,.home-faults,.rank-bar,.popover-sheet-head) .button,
   :is(.club-attention,.club-banner,.club-flag-row,.goal-summary,.peer-proofs,.peer-proof-link,.ga-share-actions,.ld-code-msg,.nc-sequence) .button,
   :is(.offer-menu-list,.pack-actions,.fam-code-fixed,.fam-lock-note,.ofr-head,.ofr-alert,.amb-window-head,.amb-actions-more,.ca-filters,.ca-pager) .button,
-  :is(.amb-seg,.inv-seg,.nc-view-chip) button,:is(.creq-reasons .chip,.amb-play,.row-action,.readiness-item,.goal-chip,.club-chip,.club-code-chip,.offer-chip-btn,.fam-chip),
+  :is(.amb-seg,.inv-seg,.nc-view-chip) button,:is(.creq-reasons .chip,.amb-play,.row-action,.readiness-item,.goal-chip,.club-chip,.offer-chip-btn,.fam-chip),
   :is(.preference-option,.rank-option,.offer-seg-opt,.offer-view-opt,.offer-chip-check,.inq-preset),:is(.inv-pick label,.club-segmented span,.av-area span,.wsup-prov span,.amb-durations span),
   :is(.page-failure,.sp-summary,.popover,.offer-menu,.av-history,.goal-sim-leaders,.wsup-orders,.peer-events,.payment-captains,.ca-issues) summary,
   :is(.bulk-bar,.creq-filter,.ca-filters,.field.compact) select,:is(.field.compact,.page-search,.offer-pick-search,.offer-combo-qty,.fam-code,.ca-filters,.ca-history-filter) input){min-height:44px}
