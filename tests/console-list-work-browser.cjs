@@ -208,4 +208,27 @@ test('without the functions, or for an account that only reads, the list is as b
  await half.getByRole('button',{name:'تراجع'}).click();await said(half,'التراجع غير متاح على الخادم حاليًا، وبقي الإجراء كما هو.').waitFor();
  await box(half,159).check();await act(half).click();await said(half,'أُسند الطلب #159 إلى سامي.').waitFor();assert.equal(await half.getByRole('button',{name:'تراجع'}).count(),0);
 });
+
+for(const size of [DESK,PHONE])test(`more than three actions stand in «المزيد», which opens upwards and closes by itself, at ${size.width} px`,async t=>{
+ const page=await open(t,'followups',{size});await page.locator('[data-ops-followup]').first().waitFor();await still(page);
+ // Another list than the orders, with five actions of its own.
+ await page.evaluate(async()=>{
+  const {createListWork}=await import('/console-list-work.js'),nothing=()=>{},id=document.querySelector('[data-ops-followup]').dataset.opsFollowup;window.sent=[];
+  const item={id,title:'المتابعة 1'},spec=n=>({id:'a'+n,label:'إجراء '+n,icon:'truck',words:{did:['عُدّل','عُدّلت'],not:'لم يُعدَّل',was:'التعديل قائم من قبل'},
+   send:async(ids,request)=>{window.sent.push([n,ids,request]);return {done:1,already:0,refused:0,undo_until:null,results:ids.map(order_id=>({order_id,state:'done'}))};}});
+  window.work=createListWork({notify:text=>{window.told=text;},ask:nothing,working:()=>nothing,held:()=>false,setBusy:nothing,session:()=>1,verifyAccess:async()=>true,here:()=>'x',repaint:nothing,record:()=>null,open:nothing,after:nothing,undo:nothing,
+   lists:{x:{noun:'طلب',many:'الطلبات',kind:'followup',row:'data-ops-followup',open:'followup',ready:()=>true,key:()=>'',rows:()=>[item],item:r=>r,find:()=>item,actions:()=>[1,2,3,4,5].map(spec)}}});
+  window.work.toggle(item);
+ });
+ const actions=bar(page).locator('.nc-pickbar-actions>.button').locator('visible=true'),more=bar(page).locator('.nc-pickbar-more');await bar(page).waitFor();
+ assert.equal(await actions.count(),size===DESK?3:2);
+ await more.locator('summary').click();const panel=more.locator('.popover-panel');await panel.waitFor();await still(page);
+ assert.equal(await panel.getByRole('button').count(),size===DESK?2:3);
+ const menu=await panel.boundingBox(),from=await more.boundingBox();assert.ok(menu.y>=0&&menu.y+menu.height<=from.y+1&&menu.x>=0&&menu.x+menu.width<=size.width,JSON.stringify([menu,from]));
+ for(const b of await panel.getByRole('button').all())assert.ok((await b.boundingBox()).height>=(size===DESK?36:44));
+ // Escape closes the menu and not what is ticked; an action closes it and is sent once.
+ await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});assert.equal(tidy(await count(page)),'طلب محدد واحد');
+ await more.locator('summary').click();await panel.getByRole('button',{name:'إجراء 5'}).click();
+ await page.waitForFunction(()=>window.told);assert.deepEqual(await page.evaluate(()=>[window.told,window.sent.length,window.sent[0][0]]),['عُدّل المتابعة 1.',1,5]);
+});
 });
