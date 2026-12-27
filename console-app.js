@@ -3197,7 +3197,7 @@ async function inventoryFile(id,file){
    button('رجوع','close','','secondary')+'<button type="button" class="button primary" id="apply-stock">اعتماد الجرد</button></footer>');
   $('apply-stock').onclick=async event=>{
    if(busy||!valid())return;
-   const free=working(event.currentTarget,'جارٍ الاعتماد…');busy=true;
+   const free=working(event.currentTarget,'جارٍ الاعتماد…');busy=true;$('stock-import-error').textContent='';
    try{
     if(!await verifyAccess()||!valid())return;
     await backend.rpc('import_warehouse_stock',{p_warehouse:id,p_rows:changes.map(({product_id,qty,expected})=>({product_id,qty,expected}))});

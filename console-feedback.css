@@ -135,7 +135,7 @@
 
 /* A button at work keeps its width and says so. */
 html .button.is-working { justify-content: center; padding-inline: 4px; opacity: 1; cursor: progress; }
-.nc-busy-text { white-space: nowrap; }
+.nc-busy-text { white-space: nowrap; user-select: none; -webkit-user-select: none; }
 
 /* A list or a panel that could not be read, with the button that reads it again. */
 .read-error { display: grid; justify-items: start; gap: 12px; padding: 24px; }
