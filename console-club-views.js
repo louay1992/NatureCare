@@ -284,7 +284,7 @@ export function store(st) {
   const counts = { all: all.filter((r) => !r.archived_at).length, live: all.filter((r) => offerState(r)[2] === "live").length, draft: all.filter((r) => offerState(r)[2] === "draft").length,
     low: all.filter((r) => !r.archived_at && r.active && Number(r.quantity) <= LOW_STOCK).length, archived: all.filter((r) => r.archived_at).length };
   const days = st.settings?.validity_days;
-  const validity = `<form class="club-validity" data-programme-form="settings"><span class="round-icon" aria-hidden="true">${icon("clock-counter-clockwise")}</span><div class="grow"><h3>صلاحية النقاط الجديدة</h3><p>${days ? `تنتهي كل دفعة نقاط بعد ${N(days)} يوماً من اكتسابها.` : "لا تنتهي النقاط الجديدة حالياً."} لا يتغير ما اكتُسب سابقاً.</p></div>
+  const validity = `<form class="club-validity" data-programme-form="settings" data-unsaved><span class="round-icon" aria-hidden="true">${icon("clock-counter-clockwise")}</span><div class="grow"><h3>صلاحية النقاط الجديدة</h3><p>${days ? `تنتهي كل دفعة نقاط بعد ${N(days)} يوماً من اكتسابها.` : "لا تنتهي النقاط الجديدة حالياً."} لا يتغير ما اكتُسب سابقاً.</p></div>
     <label class="field compact"><span>عدد أيام الصلاحية</span><input name="days" type="number" min="1" max="1825" value="${E(days ?? "")}" placeholder="دون انتهاء"></label><button class="button secondary" type="submit">حفظ الصلاحية</button></form>`;
   const reorder = f.filter === "all" && !f.query.trim();
   const toolbar = `<div class="club-toolbar">${resultsHead("عروض المتجر", rows.length, act("عرض جديد", "new-offer", "", "primary", "plus"))}
@@ -350,7 +350,7 @@ function claimCard(c, captains, settled, now, open) {
   const late = stage === "pending" && valid(c.created_at) && now - Date.parse(c.created_at) > 3 * DAY;
   const needsAddress = stage === "pending" && !String(c.address ?? "").trim() && !["cash","voucher"].includes(c.kind);
   const panelId = `claim-panel-${c.id}`, primary = c.state === "pending" && stage === "pending";
-  const form = c.state === "pending" ? `<form data-programme-form="club_claim" data-claim="${E(c.id)}" data-revision="${E(c.revision ?? 0)}" class="club-claim-form">
+  const form = c.state === "pending" ? `<form data-programme-form="club_claim" data-claim="${E(c.id)}" data-revision="${E(c.revision ?? 0)}" class="club-claim-form" data-unsaved>
     ${stage === "pending" ? select("captain", "كابتن ومستودع التجهيز", captains, "", 'aria-label="كابتن ومستودع التجهيز"') : ""}
     ${needsAddress ? `<p class="wide club-note">${icon("warning-circle")}<span>لا يوجد عنوان استلام لهذا الطلب. أدخلي بيانات المستلمة قبل التجهيز.</span></p>${field("recipient_name", "اسم المستلمة", c.recipient_name ?? "", 'maxlength="120"')}${field("recipient_phone", "رقم المستلمة", c.phone ?? "", 'inputmode="tel" maxlength="20"')}${field("recipient_address", "عنوان الاستلام", "", 'maxlength="500"')}` : ""}
     ${field("note", "ملاحظة أو إثبات استلام الهدية المرتجعة", "", 'maxlength="300"')}
@@ -543,8 +543,8 @@ function adjustForm(st, head) {
 // ---------- Setup sections ----------
 export function tiers(st) {
   return `<section class="panel club-panel"><div class="club-panel-head"><div><h2>مستويات التقدير</h2><p>الاستبدال لا يخفض المستوى. المعيار صافي الاكتساب والمرتجعات ضمن الفترة، والمستوى لا يمنح صلاحية إدارية.</p></div></div>
-    <form data-programme-form="level_settings" class="club-inline-form">${field("level_days", "فترة احتساب الإنجاز بالأيام", st.settings?.level_days ?? 30, 'required type="number" min="7" max="366"')}<button type="submit" class="button secondary">حفظ فترة المستوى</button></form></section>
-    ${st.tiers.length ? `<div class="club-tier-grid">${st.tiers.map((t, i) => `<form data-programme-form="tier" data-tier="${E(t.id)}" class="panel club-tier-card" style="--i:${i}"><div class="club-tier-step"><span>${E(N(i + 1))}</span><small>${i === 0 ? "مستوى البداية" : `من ${E(N(t.threshold))} نقطة`}</small></div>
+    <form data-programme-form="level_settings" class="club-inline-form" data-unsaved>${field("level_days", "فترة احتساب الإنجاز بالأيام", st.settings?.level_days ?? 30, 'required type="number" min="7" max="366"')}<button type="submit" class="button secondary">حفظ فترة المستوى</button></form></section>
+    ${st.tiers.length ? `<div class="club-tier-grid">${st.tiers.map((t, i) => `<form data-programme-form="tier" data-tier="${E(t.id)}" class="panel club-tier-card" data-unsaved style="--i:${i}"><div class="club-tier-step"><span>${E(N(i + 1))}</span><small>${i === 0 ? "مستوى البداية" : `من ${E(N(t.threshold))} نقطة`}</small></div>
       ${field("title", "اسم المستوى", t.title, "required")}${field("threshold", "صافي النقاط المطلوبة", t.threshold, `required type="number" min="0" ${t.id === 1 ? "readonly" : ""}`)}${area("benefits", "مزايا المستوى المعلنة", t.benefits, 'maxlength="600"')}
       <p class="club-form-error" data-form-error role="alert" hidden></p><button type="submit" class="button secondary">حفظ المستوى</button></form>`).join("")}</div>`
       : emptyState("لا مستويات معرّفة", "تُعرّف المستويات من الخادم عند تفعيل NatureCare Plus.", "", "stack")}`;

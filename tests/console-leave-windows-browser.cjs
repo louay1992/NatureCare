@@ -26,6 +26,7 @@ const answers={
  express_admin:{orders:[],policies:{},transport:true,paused:false},admin_leader_assignments:{assignments:[],leaders:[{id:id(6),name:'هدى الشامية',role:'manager'}]},
  commerce_admin_data:{categories:[],provinces:[{id:'p1',name:'دمشق',active:true}],areas:[area],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}},
 };
+const inquiries=[{id:id(9),status:'open',product_id:id(8),product_name:'سيروم الورد',province_id:'p1',province_name:'دمشق',area_name:'المزة',marketer:'سارة',qty:2,created_at:at}];
 const exchangeAnswer=route=>{const a=(route.request().postDataJSON()||{}).p_action;return a==='list'?[exchange]:a==='options'?{captains:[],warehouses:[]}:exchange;};
 
 withConsole(async open=>{
@@ -84,6 +85,19 @@ withConsole(async open=>{
 
   await guarded('leadership','a new assignment',{show:async()=>{if(!await page.locator('#ld-tab-assignments[aria-selected=true]').count())await press('#ld-tab-assignments');await press('[data-ld=new]');},
    field:'.ld-form [name=label]',leave:()=>press(viewport.width>760?'#ld-tab-applications':'.ld-detail [data-ld=close]')});
+
+  // The media of the download page: a video's title and text, or a chosen file, until «تطبيق على المسوّدة».
+  mode.answers['']={revision:1,draft:{},live:{}};
+  const story=async()=>{if(!await page.locator('[data-ncdm=new]').count())await press('[data-dl-tab=media]');await press('[data-ncdm=new]');};
+  await guarded('downloads','a story of the download page',{show:story,
+   field:'.ncdm-editor[open] textarea',leave:()=>press('.ncdm-editor[open] [data-ncdm=close]')});
+  await go('downloads');await story();await seen('.ncdm-editor[open] textarea').waitFor();await go('finance');assert.equal(await page.locator('dialog[open]').count(),0);
+  await go('downloads');await story();assert.equal(await page.locator('.ncdm-editor[open]').count(),1,name+'the editor opens again after its section was left');await press('.ncdm-editor[open] [data-ncdm=close]');
+
+  // The replies to «نبّهيني عند التوفّر» wait in the page: another section asks nothing, closing the page warns.
+  mode.answers.admin_availability_inquiries=inquiries;await go('catalogue');await press('[data-action=cat-tab][data-value=inquiries]');await settle();
+  assert.equal(await closes(),true);await seen('[data-inq-text]').fill('يصل المنتج بعد العيد');assert.equal(await closes(),false,name+'a written reply');
+  await go('finance');assert.equal(await quiet(),false);await go('catalogue');assert.equal(await seen('[data-inq-text]').inputValue(),'يصل المنتج بعد العيد',name+'the reply is still there');
   assert.deepEqual(faults,[]);await context.close();
  }
  console.log('console leave windows browser: passed');

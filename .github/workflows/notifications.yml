@@ -113,6 +113,7 @@ jobs:
               node tests/console-form-errors-browser.cjs
               node tests/console-leave-record-browser.cjs
               node tests/console-leave-windows-browser.cjs
+              node tests/console-leave-club-browser.cjs
               node tests/console-refused-browser.cjs
               node tests/console-held-browser.cjs
           - group: operations

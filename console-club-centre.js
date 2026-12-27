@@ -12,6 +12,7 @@ import { createMonthlyActivity } from "./console-monthly-activity.js";
 import { pageTarget, pagerFocus, restorePagerFocus, pagerSpots, settlePagers, revealPaged } from "./console-pager.js";
 import * as V from "./console-club-views.js";
 import { arabicError, rawText } from "./console-errors.js";
+import { createLeaveGuard } from "./console-feedback.js";
 
 const DAY = 864e5, SECTION_KEY = "naturecare-club-section";
 const uuid = () => crypto.randomUUID();
@@ -24,7 +25,7 @@ const emptyWheelPrize = (role = "regular") => ({ kind: "points", label: "", valu
 
 function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY); return SECTION_IDS.includes(s) ? s : "overview"; } catch { return "overview"; } }
 
-export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {} }) {
+export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {}, leaveGuard = createLeaveGuard() }) {
   const api = clubApi(backend);
   const studio = designStudio({ backend, api, data, verifyOwner });
   const st = {
@@ -150,7 +151,8 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     if (key) { const el = drawer.querySelector(key); if (el) { el.focus({ preventScroll: true }); if (pos && el.setSelectionRange) try { el.setSelectionRange(...pos); } catch { /* not a text field */ } } }
   }
   const focusKey = (el) => el.dataset.clubAct ? `[data-club-act="${el.dataset.clubAct}"]${el.dataset.id ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ""}` : el.dataset.clubSection ? `[data-club-section="${el.dataset.clubSection}"]` : el.dataset.clubFilter ? `[data-club-filter="${el.dataset.clubFilter}"][data-value="${CSS.escape(el.dataset.value ?? "")}"]` : el.dataset.clubSearch ? `[data-club-search="${el.dataset.clubSearch}"]` : el.name ? (el.type === "radio" || el.type === "checkbox" ? `[name="${el.name}"][value="${CSS.escape(el.value)}"]` : `[name="${el.name}"]`) : null;
-  drawer.addEventListener("cancel", (e) => { e.preventDefault(); void closeDrawer(); });
+  const unguard = leaveGuard.add("club-panel", { scope: "club-panel", dirty: () => drawerDirty, discard() { drawerDirty = false; } });
+  leaveGuard.window(drawer, { scope: "club-panel", busy: () => saving, away: () => closeDrawer() });
   drawer.addEventListener("keydown", (e) => trap(drawer, e));
   drawer.addEventListener("click", (e) => { if (e.target === drawer) void closeDrawer(); });
 
@@ -335,11 +337,22 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       default: return V.devices(st);
     }
   }
+  // What is typed in a form of the page outlives a repaint: another form was saved, a filter changed, the page was read again.
+  const formKey = (f) => ["programmeForm", "tier", "claim"].map((k) => f.dataset[k]).join("|");
+  const pageForms = () => [...body.querySelectorAll("form[data-unsaved]")];
+  const typedForms = () => new Map(pageForms().filter((f) => leaveGuard.dirty(f)).map((f) => [formKey(f), [...new FormData(f)]]));
+  function restoreForms(typed) {
+    for (const form of pageForms()) for (const [name, value] of typed.get(formKey(form)) ?? []) {
+      const field = form.elements.namedItem(name);
+      if (field) { field.value = value; leaveGuard.typed(form); }
+    }
+  }
   function paint({ enter = false, dir = "fwd" } = {}) {
-    const active = document.activeElement, key = body.contains(active) ? focusKey(active) : null;
+    const typed = typedForms(), active = document.activeElement, key = body.contains(active) ? focusKey(active) : null;
     const pos = key && active && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
     body.dataset.section = st.section;
     body.innerHTML = (st.section !== "design-studio" && st.refreshError && st.core === "ready" ? `<p class="club-banner warn" role="alert">${icon("warning-circle")}<span class="grow">تعذّر التحديث · هذه آخر أرقام محمّلة</span><button type="button" class="button text" data-club-act="refresh">إعادة المحاولة</button></p>` : "") + sectionHTML();
+    restoreForms(typed);
     if (enter && !reduced()) { body.classList.remove("is-entering"); body.dataset.dir = dir; void body.offsetWidth; body.classList.add("is-entering"); }
     st.store.animate = false;
     const studioHost = body.querySelector("[data-studio-host]");
@@ -465,7 +478,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
       return;
     }
     const tab = event.target.closest("[data-club-section]");
-    if (tab) { if (!saving) show(tab.dataset.clubSection); return; }
+    if (tab) { if (!saving && await leaveGuard.ask(body)) show(tab.dataset.clubSection); return; }
     const chip = event.target.closest("[data-club-filter]");
     if (chip) {
       const group = chip.dataset.clubFilter, value = chip.dataset.value;
@@ -982,7 +995,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
         if (row.id !== true) settle(row.id);
         if (form.closest("[data-club-drawer]")) { busy(false, submit); drawerDirty = false; setDirty(false); await closeDrawer(true); }
       }
-      busy(false, submit);
+      busy(false, submit); leaveGuard.saved(form);
       toast(message);
       await reload({ quiet: true });
     } catch (error) {
@@ -1089,8 +1102,10 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     reload: () => st.section === "design-studio" ? studio.refresh({ background: true }) : reload(),
     get section() { return st.section; },
     get busy() { return saving; },
+    // A design that waits in the page: another section keeps it, only closing the page loses it.
+    get draft() { return studio.dirty; },
     // The person went to another section: whatever was open here closes, already asked about.
     leave() { if (st.wizard) { closeWizard(); setDirty(false); paint(); } if (confirmBox.open) confirmBox.querySelector("[data-answer=no]")?.click(); void closeDrawer(true); },
-    destroy() { st.wizard?.destroy(); if (drawer.open) drawer.close(); if (confirmBox.open) confirmBox.close(); overlay.remove(); root.remove(); },
+    destroy() { unguard(); st.wizard?.destroy(); if (drawer.open) drawer.close(); if (confirmBox.open) confirmBox.close(); overlay.remove(); root.remove(); },
   };
 }

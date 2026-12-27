@@ -416,6 +416,8 @@ export function inquiriesWorkspace(iq,canEdit){
 export function inquiriesController(host){
  const {state,backend}=host;let read=0;
  const iq=()=>state.inquiries;
+ // Replies that were written and not sent wait in the page: only closing the page loses them.
+ const written=()=>Object.values(iq().drafts).some(d=>d.edited||d.period);
  const draft=key=>{const q=iq(),g=inquiryGroups(q.list).find(x=>x.key===key);if(!g)return null;return q.drafts[key]||(q.drafts[key]={kind:'within',period:'',text:replyText('within',''),ids:g.items.map(x=>x.id),edited:false});};
  async function load(shared){
   const q=iq(),r=++read;q.loading=true;q.error='';
@@ -444,5 +446,5 @@ export function inquiriesController(host){
   finally{host.setBusy(false);}
   q.sending=null;await load();
  }
- return {load,event,send,reset(){read++;}};
+ return {load,event,send,draft:written,reset(){read++;}};
 }

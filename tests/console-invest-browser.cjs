@@ -186,8 +186,12 @@ test('settings: a save sends only the changed keys with the revision read; a sta
  await form.locator('[name=team_sales_policy][value=count]').check();
  await form.locator('[name=cash_deposit_max]').fill('5000000');
  await shot('10-settings');
+ // The draft waits in the page, so another section asks nothing; closing the page would lose it, and warns.
+ const warns=()=>page.evaluate(()=>!dispatchEvent(new Event('beforeunload',{cancelable:true})));
+ assert.equal(await warns(),true,'closing the page with changed settings warns');
  await save.click();
  await page.locator('#toast.visible').waitFor();
+ assert.equal(await warns(),false,'and not once they are saved');
  assert.deepEqual((await calls('invest_admin_settings')).at(-1),{p_settings:{team_sales_policy:'count',cash_deposit_max:5000000,revision:4}});
  assert.equal(await form.getAttribute('data-revision'),'5','the form now holds the revision the server returned');
  await page.evaluate(()=>{window.invFail.invest_admin_settings={code:'NC409',message:'تغيّرت الإعدادات منذ قراءتها.'};});

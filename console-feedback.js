@@ -348,13 +348,15 @@ export function createLeaveGuard(confirm=async()=>true){
  const parts=new Map(),typed=new WeakSet();let asking=null;
  const mark=e=>{const form=e.target.closest?.('form[data-unsaved]');if(form&&e.target.type!=='search')typed.add(form);};
  for(const type of ['input','change'])globalThis.document?.addEventListener?.(type,mark,true);
- const forms=root=>[...root?.querySelectorAll?.('form[data-unsaved]')||[]].filter(f=>typed.has(f)).map(f=>({discard:()=>typed.delete(f)}));
+ const forms=root=>[root,...root?.querySelectorAll?.('form[data-unsaved]')||[]].filter(f=>typed.has(f)).map(f=>({discard:()=>typed.delete(f)}));
  const held=scope=>[...parts.values()].filter(p=>{if(scope&&p.scope!==scope)return false;try{return Boolean(p.dirty());}catch{return false;}});
  const open=scope=>scope&&typeof scope!=='string'?forms(scope):[...held(scope),...scope&&scope!=='page'?[]:forms(globalThis.document)];
  const guard={
   add(name,{dirty,discard,scope='page'}){const part={dirty,discard,scope};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
   dirty:scope=>open(scope).length>0,
   saved(form){typed.delete(form);},
+  /** A form drawn again with the text that was typed in it. */
+  typed(form){typed.add(form);},
   ask(scope){
    if(!open(scope).length)return Promise.resolve(true);
    // Two that ask at the same moment share one question, and each lets go of its own.
@@ -365,7 +367,11 @@ export function createLeaveGuard(confirm=async()=>true){
    const shut=dialog.close;let own=false;
    dialog.close=value=>{own=dialog.open;shut.call(dialog,value);};
    const leave=away||(async()=>{if(busy()||!await guard.ask(scope))return false;close();return true;});
-   dialog.addEventListener('cancel',e=>{if(e.target!==dialog)return;e.preventDefault();if(!busy())void leave();});
+   dialog.addEventListener('cancel',e=>{
+   if(e.target!==dialog)return;e.preventDefault();
+   // One that cannot be refused closes the window now: with typed text it comes back (below), and a question would open behind it.
+   if(!busy()&&(e.cancelable||!guard.dirty(scope)))void leave();
+  });
    // The browser lets a page refuse Escape (or Back on a phone) only once between two presses, then closes the window
    // whatever the page says. With typed text, or while it saves, the window comes back as it was.
    dialog.addEventListener('close',e=>{

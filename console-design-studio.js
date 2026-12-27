@@ -463,6 +463,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
     if (act.startsWith("confirm-")) void run(() => commit(act.slice(8)));
   };
   return {
+    get dirty() { return dirty; },
     refresh({ background = false } = {}) {
       if (busy || host.hasAttribute("aria-busy") || !host.isConnected) return;
       if (dirty && (background || !confirm("تجاهل التعديلات غير المحفوظة؟"))) return;

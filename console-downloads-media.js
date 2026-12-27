@@ -1,5 +1,6 @@
 import { downloadMediaURL, downloadUpload } from './console-downloads-feed.js';
 import { escapeHTML as E } from './console-model.js';
+import { createLeaveGuard } from './console-feedback.js';
 
 const groups = [
   ['المسوّقة', {browse:'المعرض', catalog:'المنتجات', price:'التسعير', review:'مراجعة الأسعار',
@@ -32,7 +33,7 @@ export async function checkDownloadMedia(file, video) {
   return video ? 'mp4' : imageTypes[file.type];
 }
 
-export function mountDownloadMedia({host, content, changed, busy, notify}) {
+export function mountDownloadMedia({host, content, changed, busy, notify, leaveGuard = createLeaveGuard()}) {
   const {screens, stories} = content;
   let key = 'browse', closeEditor, disposed = false;
   const find = selector => host.querySelector(selector);
@@ -119,13 +120,18 @@ export function mountDownloadMedia({host, content, changed, busy, notify}) {
     const stage = d('.ncdm-stage'), picker = d('[type=file]'), save = d('[data-ncdm=save]');
     const message = d('.ncdm-message'), consent = d('[type=checkbox]'), title = d('[type=text]');
     const meter = d('.ncdm-meter'), meta = d('.ncdm-meta');
-    let file, extension, localURL, upload, removing = false, generation = 0;
+    let file, extension, localURL, upload, removing = false, generation = 0, typed = false;
+    // What is typed here, or a chosen file, reaches the draft only with «تطبيق على المسوّدة».
+    const unguard = leaveGuard.add('download-media', {scope:'download-media', dirty:() => typed || Boolean(file), discard() { typed = false; file = null; }});
     const viewport = window.visualViewport;
     function fit() {
       dialog.style.setProperty('--ncdm-height', (viewport?.height || innerHeight) + 'px');
       dialog.style.top = (viewport?.offsetTop || 0) + 'px';
     }
     function close() {
+      if (closeEditor !== close) return;
+      closeEditor = null;
+      unguard();
       generation++;
       if (upload) { upload.abort(); busy(false); upload = null; }
       viewport?.removeEventListener('resize',fit);
@@ -134,8 +140,10 @@ export function mountDownloadMedia({host, content, changed, busy, notify}) {
       if (localURL) URL.revokeObjectURL(localURL);
       dialog.close();
       dialog.remove();
-      closeEditor = null;
     }
+    const leave = leaveGuard.window(dialog, {scope:'download-media', close, away:async () => { if (await leaveGuard.ask('download-media')) close(); }});
+    // Its section was left.
+    dialog.addEventListener('close', close);
     function error(text, field) {
       message.textContent = text;
       message.hidden = false;
@@ -262,12 +270,12 @@ export function mountDownloadMedia({host, content, changed, busy, notify}) {
     }
     dialog.onclick = e => {
       const name = e.target.closest('[data-ncdm]')?.dataset.ncdm;
-      if (name === 'cancel' || name === 'close') close();
+      if (name === 'cancel' || name === 'close') void leave();
       if (name === 'save') void commit();
       if (name === 'pick') picker.click();
       if (name === 'remove') confirmRemove();
     };
-    dialog.oncancel = e => { e.preventDefault(); close(); };
+    dialog.oninput = () => { typed = true; };
     dialog.onkeydown = e => e.stopPropagation();
     picker.onchange = () => { if (picker.files[0]) void choose(picker.files[0]); picker.value = ''; };
     closeEditor = close;

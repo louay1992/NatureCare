@@ -106,6 +106,8 @@ export function custodyFollowupsController({backend,canWrite=()=>false,openRepor
  }
  function detach(){if(host){host.removeEventListener('click',click);host.removeEventListener('submit',submit);host.removeEventListener('input',input);}}
  return{mount(slot){if(host!==slot){detach();host=slot;host.addEventListener('click',click);host.addEventListener('submit',submit);host.addEventListener('input',input);}paint();if(needsRefresh&&m.mode){needsRefresh=false;if(m.mode==='list')void loadList();else void loadCase();}},open,showList,
+  // Notes that were typed and not sent, of every case opened in this visit.
+  dirty:()=>m.dirty||[...drafts.values()].some(d=>d.dirty),
   isEditing:()=>m.dirty||pending()||!!(host&&host.contains(document.activeElement)),
   leave(){keepDraft();detach();++epoch;++read;++listRead;++peopleRead;m.loading=false;m.listLoading=false;m.peopleLoading=false;m.busy=false;needsRefresh=true;},
   reset(){detach();++epoch;++read;++listRead;++peopleRead;m=initial();drafts.clear();host=null;needsRefresh=false;}
