@@ -107,6 +107,10 @@ window.supabase={createClient:()=>({
   await confirm.locator('[data-action="or-review"]').click();
   await confirm.locator('#or-error').getByText('اكتب سبب المرتجع من 3 أحرف على الأقل.').waitFor();
   await confirm.locator('#or-reason').fill('الزبون رفض المنتج');
+  // Closing the window keeps what was chosen and typed for this order until it is sent.
+  await page.keyboard.press('Escape');await confirm.waitFor({state:'hidden'});
+  await sheet.getByRole('button',{name:'تسجيل مرتجع (جزئي أو كامل)'}).click();await confirm.locator('#or-reason').waitFor();
+  assert.deepEqual([await confirm.locator('#or-reason').inputValue(),await confirm.locator('[data-or-item]').first().inputValue()],['الزبون رفض المنتج','2']);
   await confirm.locator('[data-action="or-review"]').click();
   await confirm.getByText('هذه آخر قطع الطلب').waitFor();
   assert.match(await confirm.textContent(),/ميرا/);
@@ -115,6 +119,7 @@ window.supabase={createClient:()=>({
   assert.deepEqual((await calls()).filter(c=>c[0]==='order_return_submit').map(c=>({...c[1],p_request:typeof c[1].p_request})),
    [{p_request:'string',p_order:'o1',p_revision:'r1',p_items:[{item_id:'i1',qty:2}],p_note:'الزبون رفض المنتج',p_restock:true}]);
   await confirm.locator('[data-action="or-done"]').click();
+  assert.deepEqual(await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('naturecare-order-return'))),[],'nothing of a sent receipt stays behind');
   await sheet.locator('.detail-status').getByText('مرتجع').waitFor();
   assert.equal(await sheet.locator('.order-actions i').count(),0,'customer text is never markup');
 

@@ -61,7 +61,13 @@ window.supabase={createClient:()=>({
    }else await open();
    await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).fill('1');await dialog.getByLabel('كمية إرجاع Second',{exact:true}).fill('1');
    await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();assert.match(await dialog.locator('#return-error').textContent(),/سبب/);
-   await dialog.locator('#return-reason').fill('قطعتان مرتجعتان <img src=x>');await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();
+   await dialog.locator('#return-reason').fill('قطعتان مرتجعتان <img src=x>');
+   // Closing the window, or the page, keeps what was chosen and typed for this order until it is sent.
+   for(const again of [async()=>{await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();},async()=>{await page.reload();await open();}]){
+    await again();await dialog.locator('#return-reason').waitFor();
+    assert.deepEqual([await dialog.locator('#return-reason').inputValue(),await dialog.getByLabel('كمية إرجاع Second',{exact:true}).inputValue()],['قطعتان مرتجعتان <img src=x>','1']);
+   }
+   await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();
    await dialog.getByText('راجِع أثر المرتجع',{exact:true}).waitFor();assert.equal(await dialog.locator('img').count(),0);await page.screenshot({path:path.join(out,viewport.width+'-review.png')});
    await dialog.getByRole('button',{name:'تأكيد المرتجع وإعادة المبلغ',exact:true}).click();await dialog.getByRole('button',{name:'التحقق من المحاولة السابقة',exact:true}).waitFor();
    assert.match(await dialog.textContent(),/انقطع الرد/);await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();
@@ -73,6 +79,7 @@ window.supabase={createClient:()=>({
    await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).fill('2');await dialog.locator('#return-reason').fill('زيادة غير مسموحة');await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();assert.match(await dialog.locator('#return-error').textContent(),/الكميات/);
    await dialog.getByRole('button',{name:'إرجاع كل المتبقي',exact:true}).click();await dialog.locator('#return-restock').uncheck();await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();await dialog.getByRole('button',{name:'تأكيد المرتجع وإعادة المبلغ',exact:true}).click();await dialog.getByText('سُجّل المرتجع',{exact:true}).waitFor();
    serverState=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('qa.return-server')));assert.equal(serverState.refund,385);assert.equal(serverState.receipts.length,2);assert.equal(serverState.receipts[1].packet.p_restock,false);
+   assert.deepEqual(await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('naturecare-personal-return'))),[]);
    await page.screenshot({path:path.join(out,viewport.width+'-receipt.png')});assert.deepEqual(errors,[]);await context.close();console.log(viewport.width+': '+(viewport.width===1280?'ignored corrupt saved attempt, ':'')+'partial selection, reason, review, lost reply/reload/exact retry, history and full remaining return passed');
   }
  }finally{await browser?.close();await new Promise(r=>server.close(r));}

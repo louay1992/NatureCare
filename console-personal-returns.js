@@ -12,6 +12,9 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
   // The quantities shown next are read from the server and include every receipt already recorded.
   try{const raw=sessionStorage.getItem(key);if(raw){const x=JSON.parse(raw);if(!x||x.p_order!==order.id||typeof x.p_request!=='string'||!Array.isArray(x.p_items))throw Error('invalid receipt');pending=x;}}
   catch{damaged=true;}
+  // What was chosen and typed for this order stays in this tab until it is sent: closing the window or the page keeps it.
+  const typed=key+':typed',keep=()=>{try{if(pending||step==='success'||!selection().length&&!reason.trim())sessionStorage.removeItem(typed);else sessionStorage.setItem(typed,JSON.stringify({quantities,reason,restock}));}catch{/* kept in this window */}};
+  try{const x=JSON.parse(sessionStorage.getItem(typed));if(x){quantities={...x.quantities};reason=String(x.reason||'');restock=x.restock!==false;}}catch{/* starts empty */}
   const items=()=>ctx?.items||[],selection=()=>items().filter(i=>Number(quantities[i.item_id])>0).map(i=>({item_id:i.item_id,qty:Number(quantities[i.item_id])}));
   const amount=()=>selection().reduce((n,x)=>n+Math.round(Number(items().find(i=>i.item_id===x.item_id).unit_price)*100)*x.qty,0)/100;
   // Without browser storage the exact retry packet still lives for this dialog.
@@ -26,6 +29,7 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
   const controls=()=>`<div class="button-row return-controls">${button('إغلاق','return-close','','secondary')}${button(pending?'التحقق من المحاولة السابقة':step==='review'?'تأكيد المرتجع وإعادة المبلغ':'مراجعة المرتجع','return-next','','primary')}</div>`;
   const paint=()=>{
    if(!active()||ended)return finish(null);
+   if(ctx)keep();
    const headline=step==='success'?'سُجّل المرتجع':step==='review'?'راجِع أثر المرتجع':'المنتجات المرتجعة';
    d.innerHTML=`<div class="confirm-body return-body"><header class="return-heading"><span class="round-icon ${step==='success'?'green':'amber'}">${icon(step==='success'?'check-circle':'package')}</span><div><small>طلب شخصي #${E(order.order_no)}</small><h2 id="confirm-title">${headline}</h2></div></header>
     ${!ctx?`<p role="status">جارٍ قراءة المنتجات والكميات المتبقية…</p>${error?`<div class="form-error" role="alert">${E(error)}</div>${button('إعادة المحاولة','return-load','','secondary')}`:''}${button('إغلاق','return-close','','secondary')}`:
@@ -44,7 +48,7 @@ export function personalReturnDialog({backend,order,actor,active=()=>true}){
   const input=()=>{
    if(sending||pending)return;
    for(const el of d.querySelectorAll('[data-return-item]'))quantities[el.dataset.returnItem]=el.value;
-   reason=d.querySelector('#return-reason')?.value??reason;restock=d.querySelector('#return-restock')?.checked??restock;
+   reason=d.querySelector('#return-reason')?.value??reason;restock=d.querySelector('#return-restock')?.checked??restock;keep();
    const total=d.querySelector('#return-amount');if(total)total.textContent=money(amount());syncButtons();
   };
   const load=async()=>{try{ctx=await backend.personalReturnContext(order.id);if(!ctx||!Array.isArray(ctx.items))throw Error('تعذر قراءة تفاصيل المرتجع.');error='';}catch(e){error=e.message;}paint();if(ctx&&!pending)d.querySelector('input:not([disabled])')?.focus();};

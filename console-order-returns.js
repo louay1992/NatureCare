@@ -19,6 +19,9 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
   let ctx,step='select',quantities={},reason='',restock=true,preview,pending,receipt,error='',busy='',ended=false,damaged=false,direction=1;
   try{const raw=sessionStorage.getItem(key);if(raw){const x=JSON.parse(raw);if(!x||x.p_order!==order.id||typeof x.p_request!=='string'||!Array.isArray(x.p_items))throw Error('invalid');pending=x;}}
   catch{damaged=true;}
+  // What was chosen and typed for this order stays in this tab until it is sent: closing the window or the page keeps it.
+  const typed=key+':typed',keep=()=>{try{if(pending||step==='success'||!selection().length&&!reason.trim())sessionStorage.removeItem(typed);else sessionStorage.setItem(typed,JSON.stringify({quantities,reason,restock}));}catch{/* kept in this window */}};
+  try{const x=JSON.parse(sessionStorage.getItem(typed));if(x){quantities={...x.quantities};reason=String(x.reason||'');restock=x.restock!==false;}}catch{/* starts empty */}
   const items=()=>ctx?.items||[];
   const selection=()=>items().filter(i=>Number(quantities[i.item_id])>0).map(i=>({item_id:i.item_id,qty:Number(quantities[i.item_id])}));
   const pieces=()=>selection().reduce((n,x)=>n+x.qty,0);
@@ -83,7 +86,7 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
   };
   const paint=(focus)=>{
    if(!active()||ended)return finish(null);
-   d.dataset.step=step;
+   d.dataset.step=step;if(ctx)keep();
    d.innerHTML=`<div class="or-shell">${head()}<div class="or-body" data-direction="${direction>0?'forward':'back'}">${content()}<div id="or-error" class="form-error" role="alert">${E(error)}</div></div>${foot()}</div>`;
    sync();
    if(focus==='heading')d.querySelector('#confirm-title')?.focus();
@@ -103,7 +106,7 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
   };
   const input=e=>{
    if(busy||pending||step!=='select')return;
-   readForm();
+   readForm();keep();
    if(e.target.dataset?.orItem){const card=e.target.closest('.or-line');card?.classList.toggle('picked',quantities[e.target.dataset.orItem]>0);
     const row=card?.querySelector('.or-stepper');if(row){row.querySelector('[data-action="or-dec"]').disabled=quantities[e.target.dataset.orItem]<=0;row.querySelector('[data-action="or-inc"]').disabled=quantities[e.target.dataset.orItem]>=Number(e.target.max);}}
    const sum=d.querySelector('.or-sum span'),total=d.querySelector('#or-estimate');
@@ -111,7 +114,7 @@ export function orderReturnDialog({backend,order,actor,active=()=>true}){
    sync();
   };
   const settle=e=>{if(e.target.dataset?.orItem){e.target.value=quantities[e.target.dataset.orItem]??0;}};
-  const load=async()=>{try{const next=await backend.orderReturnContext(order.id);if(!next||!Array.isArray(next.items))throw Error('تعذّرت قراءة تفاصيل المرتجع.');ctx=next;error='';}catch(e){ctx=undefined;error=e.message;}paint(ctx&&!pending&&!damaged?'[data-or-item]:not([disabled])':null);};
+  const load=async()=>{try{const next=await backend.orderReturnContext(order.id);if(!next||!Array.isArray(next.items))throw Error('تعذّرت قراءة تفاصيل المرتجع.');ctx=next;error='';for(const [i,q] of Object.entries(quantities))quantities[i]=clamp(i,q);}catch(e){ctx=undefined;error=e.message;}paint(ctx&&!pending&&!damaged?'[data-or-item]:not([disabled])':null);};
   const review=async()=>{
    readForm();error='';
    if(!selection().length)error='اختر قطعة واحدة على الأقل.';
