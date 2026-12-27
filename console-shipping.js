@@ -362,7 +362,9 @@ export function shippingController(ctx) {
         return;
       }
       case 'ship-fees-clear': {
-        const form = sheet.querySelector('#ship-fees-form'); if (!form || !confirm('إزالة هذا الاستثناء؟ تعود المنطقة إلى شرائح الشركة للطلبات الجديدة.')) return;
+        const form = sheet.querySelector('#ship-fees-form'); if (!form) return;
+        const x = st.fees?.find(x => x.captain_id === form.dataset.captain && x.company_id === form.dataset.company), area = x?.exceptions.find(e => e.area_id === form.dataset.area);
+        if (!await ctx.ask({title: `إزالة استثناء ${area?.name || 'المنطقة'}؟`, description: `تعود المنطقة إلى شرائح ${x?.company || 'الشركة'} العامة في الطلبات الجديدة.`, label: 'إزالة الاستثناء', tone: 'danger'}) || !form.isConnected) return;
         form.dataset.clear = '1'; return submit(form);
       }
       case 'ship-order': { const x = find(value); if (x) { current = x; ctx.openSheet(orderSheet(x, st.overview)); } return; }

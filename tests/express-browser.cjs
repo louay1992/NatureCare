@@ -124,7 +124,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
         if (url.pathname === "/admin")
           return route.fulfill({
             contentType: "text/html",
-            body: '<html dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="/console-express.css"><body></body></html>',
+            body: '<html dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="/console-express.css"><body><dialog id="confirm"></dialog></body></html>',
           });
         if (url.pathname === "/order/config.js")
           return route.fulfill({
@@ -133,7 +133,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
           });
         const file = url.pathname === "/" ? "/order/index.html" : url.pathname;
         if (
-          !/^\/(order\/(index.html|flower.svg|(review|page).(js|css))|console-(express.(js|css)|express-settings.js|model.js))$/.test(
+          !/^\/(order\/(index.html|flower.svg|(review|page).(js|css))|(console-[\w-]+|catalogue-cover|mobile-number|staff-fields|marketer-app-links)\.(js|css)|console-assets\/icons.svg)$/.test(
             file,
           )
         ) {
@@ -308,6 +308,8 @@ const token = "12341234-abcd-4321-9988-111111111111";
       await page.goto("https://test.local/admin");
       await page.evaluate(async (claim) => {
         const m = await import("/console-express.js");
+        const { createDialogs } = await import("/console-feedback.js");
+        const { ask, confirmAction } = createDialogs();
         m.expressPanel(
           {
             rpc: async (_, x) => {
@@ -382,6 +384,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
               { id: "c", name: "سامي", warehouse_id: "wh", active: true },
             ],
           },
+          { ask, confirm: confirmAction },
         );
       }, complaint);
       await page.waitForSelector("#ex-search");
@@ -430,11 +433,20 @@ const token = "12341234-abcd-4321-9988-111111111111";
       assert.ok(await page.isDisabled("button[type=submit]"));
       await page.uncheck("[name=blocked]");
       await page.click("#ex-crew summary");
-      page.once("dialog", (d) => d.dismiss());
+      page.on("dialog", (d) => {
+        errors.push("a window of the browser: " + d.message());
+        void d.dismiss();
+      });
+      const stay = async () => {
+        assert.match(await page.textContent("#confirm"), /المزة/);
+        await page.click("#confirm [data-action=confirm-no]");
+        await page.waitForSelector("#confirm", { state: "hidden" });
+      };
       await page.selectOption("#ex-area", "b");
+      await stay();
       assert.equal(await page.inputValue("#ex-area"), "a");
-      page.once("dialog", (d) => d.dismiss());
       await page.keyboard.press("Escape");
+      await stay();
       assert.ok(await page.isVisible(".ex-settings"));
       await page.click("#ex-communication summary");
       await page.check("input[name=messages]");

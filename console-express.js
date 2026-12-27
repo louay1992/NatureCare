@@ -103,10 +103,10 @@ const toggle = (name, label, on, value = "on") =>
   `<label class="ex-option"><input type="checkbox" name="${name}" value="${E(value)}" ${on ? "checked" : ""}>${E(label)}</label>`;
 const option = (id, label, selected) =>
   `<option value="${E(id)}" ${selected ? "selected" : ""}>${E(label)}</option>`;
-/** `confirm` is the console's own dialog (console-app.js confirmAction): it answers later, so every call is awaited before
-    anything is sent. The browser's is only a fallback.
+/** `confirm` and `ask` are the console's own window (console-feedback.js): they answer later, so every call is awaited
+    before anything is sent.
     `live` are the console's live sections (console-live-view.js): while the orders are in view they change by themselves. */
-export function expressPanel(backend, data, { confirm = async (title, text) => window.confirm(title + "\n" + text), live = null } = {}) {
+export function expressPanel(backend, data, { confirm, ask, live = null }) {
   const dialog = document.createElement("dialog");
   dialog.className = "ex-dialog";
   dialog.setAttribute("aria-label", "التوصيل السريع وتأكيد الطلبات");
@@ -125,7 +125,8 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     day = "";
   let params = {},
     reportVersion = 0;
-  async function report(body, action = "read", extra = {}) {
+  /** `asked`: the action comes from an open question, which writes the failure inside and keeps what was typed. */
+  async function report(body, action = "read", extra = {}, asked = false) {
     const version = ++reportVersion;
     body.setAttribute("aria-busy", "true");
     const error = dialog.querySelector("[role=alert]");
@@ -227,25 +228,32 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
             const r = data.rewards.find(
               (row) => row.captain === b.dataset.award,
             );
-            const reference = r.approved
-              ? prompt("أدخل مرجع الصرف الفعلي الفريد")?.trim()
-              : null;
-            if (r.approved && !reference) return;
             const what = M(r.score.amount) + " للكابتن " + r.name + " عن يوم " + data.day;
-            if (
-              await (r.approved
-                ? confirm("توثيق صرف الحافز؟", "يُسجَّل صرف " + what + " بالمرجع \u2068" + reference + "\u2069.", "توثيق الصرف")
-                : confirm("اعتماد الحافز؟", "يُعتمد " + what + ".", "اعتماد"))
-            )
-              void report(body, r.approved ? "paid" : "approve", {
-                reference,
-                amount: r.score.amount,
-                captain: r.captain,
+            const award = { reference: null, amount: r.score.amount, captain: r.captain };
+            if (r.approved)
+              void ask({
+                title: "توثيق صرف الحافز؟",
+                description: "يُسجَّل صرف " + what + ".",
+                label: "توثيق الصرف",
+                fields: [{
+                  name: "reference",
+                  label: "مرجع الصرف",
+                  required: true,
+                  maxlength: 100,
+                  hint: "رقم الإيصال أو الحوالة. لا يتكرر المرجع بين صرفين.",
+                  problem: "اكتب مرجع الصرف أولاً.",
+                  check: (v) => (v.length < 4 ? "اكتب 4 أحرف أو أكثر." : ""),
+                }],
+                busy: "جارٍ التوثيق…",
+                failure: "تعذّر توثيق الصرف. قد يكون المرجع مستعملاً في صرف آخر.",
+                run: ({ reference }) => report(body, "paid", { ...award, reference }, true),
               });
+            else if (await confirm("اعتماد الحافز؟", "يُعتمد " + what + ".", "اعتماد")) void report(body, "approve", award);
           }),
       );
       if (action !== "read") error.textContent = "تم الحفظ";
     } catch (e) {
+      if (asked) throw e;
       error.textContent = arabicError(e, "تعذّر تحميل التقرير");
     } finally {
       if (version === reportVersion) body.removeAttribute("aria-busy");
@@ -253,14 +261,21 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
   }
 
   let dirty = false;
-  const canLeave = () =>
+  const canLeave = async () =>
     !dirty ||
-    window.confirm(
-      "لديك تغييرات غير محفوظة في " + names.get(area) + ". هل تريد تجاهلها؟",
+    confirm(
+      "مغادرة التعديل؟",
+      "لديك تعديلات لم تُحفظ في منطقة «" + names.get(area) + "». يمكنك إكمالها أو المغادرة دون حفظ.",
+      "مغادرة",
     );
   let writing = false;
+  const leave = async () => {
+    if (!writing && (await canLeave())) dialog.close();
+  };
   dialog.oncancel = (e) => {
-    if (writing || !canLeave()) e.preventDefault();
+    if (!writing && !dirty) return;
+    e.preventDefault();
+    void leave();
   };
   function shell() {
     dirty = false;
@@ -298,11 +313,9 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
       const first = up && !up.hidden && find("#ex-body summary");
       if (first && first.getBoundingClientRect().top >= dialog.getBoundingClientRect().top) up.hidden = true;
     };
-    find("#ex-close").onclick = () => {
-      if (!writing && canLeave()) dialog.close();
-    };
-    const openTab = (next) => {
-      if (busy || tab === next || !canLeave()) return;
+    find("#ex-close").onclick = () => void leave();
+    const openTab = async (next) => {
+      if (busy || tab === next || !(await canLeave())) return;
       if (!snapshot || next === "monitor" || next === "queue") {
         void request("read", {}, next);
       } else {
@@ -314,13 +327,13 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     find("#ex-follow").onclick = () => openTab("queue");
     find("#ex-report").onclick = () => openTab("report");
     find("#ex-edit").onclick = () => openTab("settings");
-    find("#ex-update").onclick = () => {
-      if (!busy && canLeave()) void request();
+    find("#ex-update").onclick = async () => {
+      if (!busy && (await canLeave())) void request();
     };
-    find("#ex-area").onchange = (e) => {
+    find("#ex-area").onchange = async (e) => {
       const selected = e.target.value;
       e.target.value = area;
-      if (busy || !canLeave()) return;
+      if (busy || !(await canLeave())) return;
       // The admin snapshot already includes every area's policy.
       if (editing && snapshot) {
         area = selected;
@@ -339,17 +352,15 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     }
     const pause = find("#ex-pause");
     if (pause)
-      pause.onclick = () => {
+      pause.onclick = async () => {
+        if (busy || !(await canLeave())) return;
+        const resume = snapshot.paused;
         if (
-          !busy &&
-          canLeave() &&
-          window.confirm(
-            snapshot.paused
-              ? "استئناف استقبال السريع في المناطق المفعّلة حسب أوقاتها؟"
-              : "إيقاف استقبال السريع في كل المناطق؟ تستمر متابعة الطلبات الحالية.",
-          )
+          await (resume
+            ? confirm("استئناف استقبال السريع؟", "تعود المناطق المفعّلة إلى استقبال الطلبات السريعة حسب أوقاتها.", "استئناف الاستقبال")
+            : confirm("إيقاف السريع في كل المناطق؟", "لا يُستقبل طلب سريع جديد في أي منطقة. تستمر متابعة الطلبات الحالية.", "إيقاف السريع", "danger"))
         )
-          void request(snapshot.paused ? "resume" : "pause");
+          void request(resume ? "resume" : "pause");
       };
     if (tab === "report") void report(body);
     else if (!editing) monitor(body);
@@ -618,8 +629,25 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
           "إبطال الرمز", "danger"))
           request("rotate", { order: d.rotate });
       } else if (d.resolve) {
-        const note = prompt("نتيجة مراجعة البلاغ دون أي حسم تلقائي");
-        if (note) request("resolve", { order: d.resolve, note });
+        const row = list.find((o) => o.id === d.resolve);
+        if (!row) return;
+        const done = await ask({
+          title: "توثيق نتيجة المراجعة؟",
+          description: "بلاغ الاستلام على الطلب #" + row.order_no + "، إجماليه " + M(row.total) + (row.reported != null ? "، والمبلغ المبلّغ عنه " + M(row.reported) : "") + ". لا يُحسم أي مبلغ تلقائياً.",
+          label: "توثيق النتيجة",
+          fields: [{
+            name: "note",
+            type: "textarea",
+            label: "نتيجة المراجعة",
+            required: true,
+            maxlength: 240,
+            problem: "اكتب نتيجة المراجعة أولاً.",
+            check: (v) => (v.length < 4 ? "اكتب 4 أحرف أو أكثر." : ""),
+          }],
+          failure: "تعذّر توثيق النتيجة. أعد المحاولة.",
+          run: ({ note }) => request("resolve", { order: row.id, note }, tab, area, true),
+        });
+        if (done) dialog.querySelector("[role=alert]").scrollIntoView({ block: "nearest" });
       } else if (d.settle) {
         const row = list.find((o) => o.id === d.settle);
         const box = e.target.closest(".ex-settle"), select = box.querySelector("select"), error = box.querySelector(".ex-settle-error");
@@ -640,11 +668,11 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
         const row = list.find((o) => o.id === d.phone);
         if (
           row &&
-          window.confirm(
-            "هل راجعت المنتجات والكميات مع الزبون هاتفياً وأكّد مطابقتها ومبلغ " +
-              M(row.total) +
-              " شاملاً التوصيل؟ سيُسجّل اسم صاحب الإجراء.",
-          )
+          (await confirm(
+            "توثيق تأكيد الزبون هاتفياً؟",
+            "أكّد زبون الطلب #" + row.order_no + " المنتجات والكميات والإجمالي " + M(row.total) + " شاملاً التوصيل. يُسجَّل التأكيد باسمك.",
+            "توثيق التأكيد",
+          ))
         )
           request("phone", {
             order: row.id,
@@ -701,8 +729,12 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
     payload = {},
     nextTab = tab,
     nextArea = area,
+    asked = false,
   ) {
-    if (busy) return;
+    if (busy) {
+      if (asked) throw Error("انتظر اكتمال العملية الجارية ثم أعد المحاولة.");
+      return;
+    }
     busy = true;
     writing = action !== "read";
     dialog.setAttribute("aria-busy", "true");
@@ -756,6 +788,7 @@ export function expressPanel(backend, data, { confirm = async (title, text) => w
         }
       }
     } catch (e) {
+      if (asked) throw e;
       if (!snapshot) body.textContent = "اضغط تحديث لإعادة المحاولة.";
       error.textContent =
         e.message ||

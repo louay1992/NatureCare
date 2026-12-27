@@ -24,9 +24,9 @@ const emptyWheelPrize = (role = "regular") => ({ kind: "points", label: "", valu
 
 function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY); return SECTION_IDS.includes(s) ? s : "overview"; } catch { return "overview"; } }
 
-export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {} }) {
+export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {}, ask: question }) {
   const api = clubApi(backend);
-  const studio = designStudio({ backend, api, data, verifyOwner });
+  const studio = designStudio({ backend, api, data, verifyOwner, ask: question });
   const st = {
     section: SECTION_IDS.includes(section) ? section : section === "goal-wizard" ? "goals" : rememberedSection(),
     programme: null, settings: null, rewards: [], goals: [], cards: [], tiers: [], campaigns: [], leaders: [],

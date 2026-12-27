@@ -191,6 +191,18 @@ window.supabase={createClient:()=>({
   const saved=(await calls()).find(c=>c.name==='admin_save_shipping_fees').args;
   assert.deepEqual(saved,{p_captain:'cap-1',p_company:'co-1',p_area:null,p_tiers:[{from:0,to:100000,fee:1500},{from:100001,to:250000,fee:3500},{from:250001,to:null,fee:5000}]});
   if(process.env.SHIP_SHOTS)await page.screenshot({path:'/tmp/nc-shipping-fees.png',fullPage:true});
+  // Removing an exception is asked with the area and the company, in the console's own window.
+  await page.locator('[data-action="ship-fees"][data-value$="|a-1"]').click();
+  await sheet.getByRole('button',{name:'إزالة الاستثناء'}).click();
+  const ask=page.locator('#confirm');
+  assert.match(await ask.textContent(),/إزالة استثناء .+؟[\s\S]*زاجل/);
+  await ask.getByRole('button',{name:'رجوع'}).click();
+  assert.equal((await calls()).filter(c=>c.name==='admin_save_shipping_fees').length,1);
+  await sheet.getByRole('button',{name:'إزالة الاستثناء'}).click();
+  await ask.getByRole('button',{name:'إزالة الاستثناء'}).click();
+  await page.waitForFunction(()=>window.shipCalls.filter(c=>c.name==='admin_save_shipping_fees').length===2);
+  assert.deepEqual((await calls()).findLast(c=>c.name==='admin_save_shipping_fees').args,{p_captain:'cap-1',p_company:'co-1',p_area:'a-1',p_tiers:[]});
+  await sheet.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'شركة جديدة'}).click();
   assert.equal(await sheet.locator('input[name=cod_fee_percent]').count(),0,'no percentage: the fee is by band');
   await sheet.locator('input[name=name]').fill('أرامكس');

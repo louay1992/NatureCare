@@ -546,7 +546,9 @@ test('an open Express order that leaves the list stays and says so, and nothing 
 
 test('Express asks before it revokes a code, sets the reward policy or records a reward, and sends nothing when refused',async t=>{
  const page=await open(t,'coverage');
- await page.evaluate(()=>{Object.assign(server.express[0],{phase:'moving',response:{door:true}});});
+ await page.evaluate(()=>{Object.assign(server.express[0],{phase:'moving',response:{door:true}});
+  Object.assign(server.express[1],{phase:'regular',approval:'pending',required:true,messaging:false});
+  Object.assign(server.express[2],{phase:'completed',receipt:'different',reported:5300,reviewed:null});});
  await page.locator('[data-action="express-panel"]').first().click();
  const dialog=page.locator('.ex-dialog'),ask=page.locator('#confirm');
  const sent=action=>page.evaluate(action=>calls.filter(([name,args])=>/^express_/.test(name)&&args.p_action===action).map(([,args])=>args.p_data),action);
@@ -574,12 +576,38 @@ test('Express asks before it revokes a code, sets the reward policy or records a
  const first=dialog.locator('details[data-ex-order]').first();
  const revoke=async()=>{if(!await first.evaluate(d=>d.open))await first.locator('summary').click();await first.locator('[data-rotate]').click();};
  assert.equal((await asked('rotate',revoke,[/#101/])).order,'00000000-0000-4000-8000-000000000101');
+ // The agreement taken by phone and the review of a report: the order and the amount are in the question.
+ const order=n=>dialog.locator('details[data-ex-order]',{hasText:'#'+n}).first();
+ const press=(n,name)=>async()=>{if(!await order(n).evaluate(d=>d.open))await order(n).locator('summary').click();await order(n).locator('['+name+']').click();};
+ const phoned=await asked('phone',press(102,'data-phone'),[/#102/,/شاملاً التوصيل/]);
+ assert.equal(phoned.products_confirmed&&phoned.amount_confirmed,true);
+ const result=ask.getByLabel('نتيجة المراجعة');
+ await press(103,'data-resolve')();await ask.locator('[data-action="confirm-yes"]').click();
+ assert.equal(await result.getAttribute('aria-invalid'),'true','an empty review is refused under its field');
+ await ask.getByRole('button',{name:'رجوع'}).click();
+ const review=await asked('resolve',async()=>{await press(103,'data-resolve')();await result.fill('أكّد الزبون المبلغ هاتفياً');},[/#103/,/5,300/]);
+ assert.equal(review.note,'أكّد الزبون المبلغ هاتفياً');
+ await ask.waitFor({state:'hidden'});
+ await asked('pause',()=>dialog.locator('#ex-pause').click(),[/كل المناطق/,/الطلبات الحالية/]);
  await dialog.getByRole('button',{name:'المؤشرات والحوافز'}).click();
  const award=n=>()=>dialog.locator('[data-award]').nth(n).click();
  const approved=await asked('approve',award(0),[/150/,/سامي/,/2026-12-19/]);
  assert.deepEqual([approved.amount,approved.captain,approved.day],[150,'00000000-0000-4000-8000-000000000001','2026-12-19']);
- page.on('dialog',d=>d.accept('TR-2026-77'));
- const paid=await asked('paid',award(1),[/300/,/نور/,/2026-12-19/,/TR-2026-77/]);
+ page.on('dialog',d=>{assert.fail('a window of the browser: '+d.message());});
+ // The reference is typed in the same question, which names the amount and the captain. A short one is refused under the
+ // field, and a refusal of the server keeps what was typed.
+ const reference=ask.getByLabel('مرجع الصرف');
+ await award(1)();await ask.locator('[data-action="confirm-yes"]').click();
+ assert.equal(await reference.getAttribute('aria-invalid'),'true');
+ await reference.fill('TR');await ask.locator('[data-action="confirm-yes"]').click();
+ assert.match(await ask.textContent(),/4 أحرف/);
+ await page.evaluate(()=>{window.expressFails='تغيّر الاستحقاق أو سُجّل الصرف مسبقاً';});
+ await reference.fill('TR-2026-77');await ask.locator('[data-action="confirm-yes"]').click();
+ await ask.getByText('تغيّر الاستحقاق أو سُجّل الصرف مسبقاً').waitFor();
+ assert.equal(await reference.inputValue(),'TR-2026-77');
+ await ask.getByRole('button',{name:'رجوع'}).click();await ask.waitFor({state:'hidden'});
+ await page.evaluate(()=>{calls.length=0;});
+ const paid=await asked('paid',async()=>{await award(1)();await reference.fill('TR-2026-77');},[/300/,/نور/,/2026-12-19/]);
  assert.deepEqual([paid.amount,paid.captain,paid.reference],[300,'00000000-0000-4000-8000-000000000002','TR-2026-77']);
  const policy=on=>async()=>{const form=dialog.locator('#ex-plan');if(!await form.isVisible())await dialog.locator('summary',{hasText:'شرائح المكافأة'}).click();
   await form.locator('[name="enabled"]').setChecked(on);await form.locator('[type="submit"],button').last().click();};

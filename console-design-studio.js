@@ -43,7 +43,7 @@ const button = (act, txt, kind = "secondary") => `<button type="button" class="b
 
 // A persistent subtree preserves the editor, search and file inputs when
 // unrelated Plus counters finish loading. Only saved revisions can go live.
-export function designStudio({ backend, data, api, verifyOwner }) {
+export function designStudio({ backend, data, api, verifyOwner, ask = async () => null }) {
   const host = document.createElement("section");
   host.className = "ds";
   let model,
@@ -306,6 +306,16 @@ export function designStudio({ backend, data, api, verifyOwner }) {
       if (turn === request) host.removeAttribute("aria-busy");
     }
   }
+  // A template with unsaved changes is left only on a yes.
+  const mayLeave = async () =>
+    !dirty ||
+    Boolean(
+      await ask({
+        title: "مغادرة التعديل؟",
+        description: `لم تُحفظ تعديلاتك على قالب «${value("title") || "بلا اسم"}». يمكنك إكمالها أو المغادرة دون حفظ.`,
+        label: "مغادرة",
+      }),
+    );
   async function run(work) {
     if (busy) return;
     busy = true;
@@ -373,7 +383,7 @@ export function designStudio({ backend, data, api, verifyOwner }) {
       }
     } else if (["title", "phrases", "badge", "start", "end"].includes(e.target.name)) changed();
   };
-  host.onchange = (e) => {
+  host.onchange = async (e) => {
     e.stopPropagation();
     const k = e.target.name;
     if (e.target.hasAttribute("data-reviewed")) return;
@@ -385,11 +395,10 @@ export function designStudio({ backend, data, api, verifyOwner }) {
       find("[data-results]").replaceChildren();
     }
     if (k === "version") {
-      if (dirty && !confirm("تجاهل التعديلات غير المحفوظة؟")) {
-        field(k).value = String(version);
-        return;
-      }
-      version = +value(k);
+      const chosen = +value(k);
+      field(k).value = String(version);
+      if (!(await mayLeave())) return;
+      version = chosen;
       return frame();
     }
     if (k === "query" || k === "rights") return;
@@ -417,14 +426,14 @@ export function designStudio({ backend, data, api, verifyOwner }) {
     }
     changed();
   };
-  host.onclick = (e) => {
+  host.onclick = async (e) => {
     const b = e.target.closest("[data-design]");
     if (!b) return;
     e.stopPropagation();
     const act = b.dataset.design,
       i = +b.dataset.index;
     if (["new", "open", "reload"].includes(act)) {
-      if (dirty && !confirm("تجاهل التعديلات غير المحفوظة؟")) return;
+      if (!(await mayLeave())) return;
       if (act === "reload") return load(selected?.id);
       selected = model.campaigns[i] ?? null;
       version = selected?.versions[0]?.revision ?? 0;
@@ -463,9 +472,9 @@ export function designStudio({ backend, data, api, verifyOwner }) {
     if (act.startsWith("confirm-")) void run(() => commit(act.slice(8)));
   };
   return {
-    refresh({ background = false } = {}) {
+    async refresh({ background = false } = {}) {
       if (busy || host.hasAttribute("aria-busy") || !host.isConnected) return;
-      if (dirty && (background || !confirm("تجاهل التعديلات غير المحفوظة؟"))) return;
+      if ((background && dirty) || !(await mayLeave())) return;
       return load(selected?.id);
     },
     mount(target) {

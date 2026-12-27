@@ -90,7 +90,7 @@ function fileList(f){
 }
 
 // One dialog owns its form, pending mutation and storage URLs. Nothing persists across staff sessions.
-export function exchangeDesk({backend,order,actor,active,writable}) {
+export function exchangeDesk({backend,order,actor,active,writable,ask}) {
  return new Promise(resolve=>{
   const d=document.createElement('dialog');
   d.id='exchange-desk';
@@ -177,13 +177,15 @@ export function exchangeDesk({backend,order,actor,active,writable}) {
    form=$('form.ex-form');
    updateFields(form,x);
   }
-  function back(){
+  // What was typed is dropped only on a yes; the desk may have closed while the question stood.
+  const mayLeave=async()=>!dirty||Boolean(await ask({title:'مغادرة التعديل؟',description:(caseFile?.customer_name?`لم تُحفظ تعديلاتك على طلب تبديل «${caseFile.customer_name}».`:'لم تُحفظ تعديلاتك على طلب التبديل.')+' يمكنك إكمالها أو المغادرة دون حفظ.',label:'مغادرة'}))&&d.open;
+  async function back(){
    if(mode==='confirm'){
     preview=null;
     render('action',view.actions[command],'',backButton());
     $('.ex-page').appendChild(form);return;
    }
-   if(dirty&&!window.confirm('تجاهل التعديلات غير المحفوظة؟'))return;
+   if(!await mayLeave())return;
    if(mode==='action'&&command!=='submit')detail(caseFile);
    else if(mode==='action'&&caseFile.parent_id)detail(rows.find(x=>x.id===caseFile.parent_id));
    else resetList();
@@ -290,15 +292,15 @@ export function exchangeDesk({backend,order,actor,active,writable}) {
     try{await image.decode();}catch{throw Error('تعذّر فتح الصورة المرفقة. اطلب صورة جديدة من المسوّقة.');}
    }catch(e){if(valid()&&read===proofRead)slot.textContent=message(e);}
   }
-  function exit(){
-   if(!locked&&(!dirty||window.confirm('إغلاق دون حفظ التعديلات؟')))d.close();
+  async function exit(){
+   if(!locked&&await mayLeave())d.close();
   }
   d.addEventListener('click',e=>{
    const b=e.target.closest('[data-ex]');
    if(!b||locked)return;
    const op=b.dataset.ex,id=b.dataset.id;
-   if(op==='exit')exit();
-   if(op==='back')back();
+   if(op==='exit')void exit();
+   if(op==='back')void back();
    if(op==='all')void run(()=>load(null));
    if(op==='reload')void run(()=>load());
    if(op==='more')void run(()=>load(null,true));
@@ -377,7 +379,7 @@ export function exchangeDesk({backend,order,actor,active,writable}) {
    }
   });
   d.addEventListener('keydown',e=>e.stopPropagation());
-  d.addEventListener('cancel',e=>{e.preventDefault();if(!locked){if(mode==='list')exit();else back();}});
+  d.addEventListener('cancel',e=>{e.preventDefault();if(!locked){if(mode==='list')void exit();else void back();}});
   d.addEventListener('close',()=>{resetForm();d.remove();resolve({changed,order:invoice});},{once:true});
   d.showModal();
   render('list','طلبات التبديل','',view.btn('تحديث','reload','','arrows-clockwise'));

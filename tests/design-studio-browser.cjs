@@ -16,7 +16,7 @@ const assert = require("node:assert/strict"),
       if (url.pathname === "/") {
         res.setHeader("Content-Type", "text/html");
         res.end(
-          '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/console-design-studio.css"><main id="club" style="padding:20px"></main></html>',
+          '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="/console.css"><link rel="stylesheet" href="/console-design-studio.css"><main id="club" style="padding:20px"></main><dialog id="confirm"></dialog></html>',
         );
         return;
       }
@@ -36,6 +36,7 @@ const assert = require("node:assert/strict"),
     const page = await browser.newPage({ viewport: { width: 1360, height: 960 }, locale: "ar" });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    page.on("dialog", (d) => { errors.push("a window of the browser: " + d.message()); void d.dismiss(); });
     page.setDefaultTimeout(7500);
     const calls = [];
     await page.exposeFunction("rpc", async (name, args) => {
@@ -69,7 +70,9 @@ const assert = require("node:assert/strict"),
     await page.goto("http://127.0.0.1:" + server.address().port);
     await page.evaluate(async () => {
       const { createClubCentre } = await import("/console-club-centre.js");
+      const { createDialogs } = await import("/console-feedback.js");
       const centre = createClubCentre({
+        ask: createDialogs().ask,
         backend: { rpc: window.rpc, read: async () => [] },
         section: "design-studio",
         verifyOwner: async () => true,
@@ -129,7 +132,15 @@ const assert = require("node:assert/strict"),
     await button("تأكيد إيقاف النشر").click();
     await button("اعتماد للمجموعة").waitFor();
     assert.deepEqual(await view(), []);
+    // A template with unsaved changes is left only after the console's own question.
+    await title.fill("عنوان لم يُحفظ");
+    await page.locator('.ds [name="version"]').selectOption("1");
+    const ask = page.locator("#confirm");
+    await ask.getByRole("button", { name: "رجوع" }).click();
+    assert.equal(await page.locator('.ds [name="version"]').inputValue(), "2");
+    assert.equal(await title.inputValue(), "عنوان لم يُحفظ");
     await button("قالب جديد").click();
+    await ask.getByRole("button", { name: "مغادرة" }).click();
     await title.fill("مكتبة جميع التصنيفات");
     const studio = page.locator(".ds");
     await studio.locator("[data-sample]").selectOption(id(991));

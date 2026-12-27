@@ -1355,10 +1355,14 @@ async function saveThreshold(form){
 }
 async function thresholdAction(id,action){
  if(busy||!canEdit())return;
- if(action==='delete'&&!confirm('حذف هذه العتبة؟ الطلبات التي أخذتها تبقى كما هي.'))return;
- const t=state.catalogue.thresholds,snapshot=generation;busy=true;
+ const t=state.catalogue.thresholds,snapshot=generation,gone=action==='delete',x=gone&&t.list?.find(x=>x.id===id);
+ let r;
+ // A refused delete stays in its question.
+ if(gone&&!(r=await ask({title:`حذف عتبة «${x?.title||'بلا اسم'}»؟`,description:`لا تُطبَّق على الطلبات الجديدة${x?` من ${money(x.min_total)} فما فوق`:''}. الطلبات التي أخذتها تبقى كما هي.`,label:'حذف العتبة',tone:'danger',busy:'جارٍ الحذف…',
+  failure:'تعذّر حذف العتبة. أعد المحاولة.',run:holding(()=>backend.customerThresholdAction(id,action))})))return;
+ busy=true;
  try{
-  const r=await backend.customerThresholdAction(id,action);
+  r=gone?r.result:await backend.customerThresholdAction(id,action);
   if(snapshot!==generation)return;
   t.list=action==='delete'?(t.list||[]).filter(x=>x.id!==id):(t.list||[]).map(x=>x.id===id?r:x);t.saved=action==='delete'?null:{id,at:performance.now()};
   paintCatalogue();
@@ -3235,7 +3239,7 @@ document.addEventListener('click',async e=>{
   try{
    const {expressPanel}=await import('./console-express.js');
    if(session===generation&&b.isConnected&&!state.scoped&&!document.querySelector('.ex-dialog'))
-    expressPanel(backend,{areas:state.coverageOptions?.areas??state.data.areas,captains:state.data.captains,provinces:state.data.provinces},{confirm:confirmAction,live});
+    expressPanel(backend,{areas:state.coverageOptions?.areas??state.data.areas,captains:state.data.captains,provinces:state.data.provinces},{confirm:confirmAction,ask,live});
   }catch{if(session===generation)notify('تعذّر فتح إعدادات التوصيل السريع. أعد المحاولة.',{kind:'error'});}
   finally{b.disabled=false;}
   return;
@@ -3482,7 +3486,7 @@ document.addEventListener('click',async e=>{
  if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
  if(a==='exchanges'&&canRead('orders')&&!busy){
   const current=generation;
-  const result=await exchangeDesk({backend,order:v,actor:state.user.id,
+  const result=await exchangeDesk({backend,ask,order:v,actor:state.user.id,
    active:()=>current===generation&&canRead('orders'),writable:()=>canEdit('orders')});
   if(current!==generation)return;
   if(result.changed)await refreshAfterWrite('orders');
