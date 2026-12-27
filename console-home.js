@@ -196,7 +196,7 @@ export function homePage(s){
   ${s.loaded?[...supply.map(attentionRow),...items.map(row)].map(r=>group(r)).join(''):skeletonRows()}
   <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
  const stages=[['جديد / بانتظار الإسناد',stage.new,'new'],['مسند للكابتن',stage.assigned,'assigned'],['قيد التوصيل',stage.in_delivery,'in_delivery'],['متابعة أخرى',Math.max(0,open.total-stage.new-stage.assigned-stage.in_delivery),'followup']];
- const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active).length),'catalogue','leaf'],['فرق فعالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
+ const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active&&!p.archived_at).length),'catalogue','leaf'],['فرق فعالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
  return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>
  <div class="home-grid">
   <div class="home-today" data-today-slot>${todaySlot(s)}</div>
@@ -208,7 +208,7 @@ export function homePage(s){
  <div class="home-lower">
   <section class="panel journey-panel"><div class="panel-head"><h2>الطلب في طريقه</h2><details class="info-tip"><summary aria-label="عن مراحل الطلب">${icon('info')}</summary><p>الطلبات المفتوحة حسب المرحلة؛ كل مرحلة تفتح طلباتها. الإسناد والحجز والتسليم والتحصيل مراحل مستقلة، وأثر كل إجراء في «تتبع الأثر» داخل الطلب.</p></details></div>
    ${stages.map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.total?n/open.total:0})"></i></span></button>`).join('')}</section>
-  <section class="readiness" aria-label="الجاهزية"><h2>الجاهزية</h2>${readiness.map(([l,v,r,i])=>`<button type="button" class="readiness-item" data-action="route" data-value="${r}">${icon(i)}<span>${E(l)}</span><b>${E(v)}</b></button>`).join('')}</section>
+  <section class="readiness" aria-label="الجاهزية"><h2>الجاهزية</h2>${readiness.map(([l,v,r,i])=>`<button type="button" class="readiness-item" data-action="home-ready" data-value="${r}">${icon(i)}<span>${E(l)}</span><b>${E(v)}</b></button>`).join('')}</section>
  </div>
  ${recentActivity(s)}</div>`;
 }

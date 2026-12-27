@@ -358,7 +358,7 @@ export function captainOps(ctx){
  }
  async function click(a,v){
   const route=state.route;
-  if(a==='ops-open'){const [target,filter]=v.split(':');const st=slice(target);if(target==='followups')st.filter=filter;else st.status=filter;st.offset=0;st.result=null;ctx.navigate(target);return;}
+  if(a==='ops-open'){const [target,filter]=v.split(':');const st=slice(target);if(target==='followups')st.filter=filter;else st.status=filter;if('captain' in st)st.captain='';st.offset=0;st.result=null;ctx.navigate(target);return;}
   if(a==='ops-refresh'){void load(route);return;}
   if(a==='ops-tab'&&route==='versions'){slice(route).filter=v;paint(route);return;}
   if(a==='ops-tab'){setFilter(route,v);return;}

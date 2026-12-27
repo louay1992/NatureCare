@@ -135,7 +135,7 @@ export function gateSheet(name,rows,canDecide){
 // ---- Home: a row in «يحتاج تدخلك» ----
 export function requestsHomeItem(summary){
  if(!summary?.count)return null;
- return {tone:'amber',icon:'wallet',title:N(summary.count)+' دفعة أو مصروف من الكباتن بانتظار التأكيد',text:'بقيمة '+M(summary.total)+'. لا يُستلم من الكابتن دفعة جديدة قبل البت فيها.',meta:'المسؤول: التحصيل',label:'تأكيد الدفعات',action:'route',value:REQUESTS_ROUTE};
+ return {tone:'amber',icon:'wallet',title:N(summary.count)+' دفعة أو مصروف من الكباتن بانتظار التأكيد',text:'بقيمة '+M(summary.total)+'. لا يُستلم من الكابتن دفعة جديدة قبل البت فيها.',meta:'المسؤول: التحصيل',label:'تأكيد الدفعات',action:'creq-home',value:''};
 }
 
 export function requestsHomePanel(summary){const item=requestsHomeItem(summary);return item?attentionRow(item):'';}
