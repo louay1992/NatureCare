@@ -98,6 +98,12 @@
 .nc-message button:active { transform: scale(.97); }
 .nc-message button:focus-visible { outline: 2px solid var(--nc-accent, var(--brand)); outline-offset: 2px; }
 @media (hover: hover) { .nc-message-close:hover { background: var(--nc-soft, var(--paper)); } }
+/* A failure with a way on, on a phone: the text beside its mark and its close button, and the way on under them. */
+@media (max-width: 480px) {
+  .nc-message:has(.nc-message-action):has(.nc-message-close) { flex-wrap: wrap; row-gap: 6px; padding-block-end: 12px; }
+  .nc-message:has(.nc-message-close) > .nc-message-action { order: 1; flex: 1 0 100%; }
+  .nc-message:has(.nc-message-action) > p { flex-basis: 0; }
+}
 
 /* The connection strip hangs from the top edge and lets every press through. */
 .nc-offline {

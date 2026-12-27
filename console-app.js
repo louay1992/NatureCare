@@ -890,7 +890,7 @@ async function loadPickups(){
 function showPickup(id){
  const row=state.pickups.result?.requests.find(w=>w.id===id);
  if(!row)return;
- editor=null;dirty=false;openSheet(pickupSheet(row,{disabled:!!state.pickups.error||state.pickups.loading||!!state.error}));
+ editor=null;dirty=false;openSheet(pickupSheet(row,{disabled:!!state.pickups.error||state.pickups.loading}));
 }
 // ---- Orders: one page at a time with integrated filters, all on the server ----
 let ordersRead=0,ordersTimer,importer=null,memberTimer,memberRead=0;
@@ -910,6 +910,19 @@ for(const type of ['click','change','input'])document.addEventListener(type,e=>{
 // waits for the leave question, and goes on after a yes. What only changes the list (LIST_ONLY) leaves the form alone.
 const LIST_ONLY=/^(popover-close|refresh|menu|sidebar-toggle|search|search-close|route|exchanges|express-panel|order-(status|stale|view|filter-clear|filters-reset)|orders-(page|reload|export)|cat-(status|view|one|select-none|products-page|filters-reset)|inc-group|[a-z-]+-(tab|page|refresh|reload|clear|retry))$/;
 const STEP_AWAY=new Set(['order','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
+// A press that must wait: another save is on its way, or the last refresh failed and the screen may show what has changed
+// since. It says which, with the refresh beside it, and answers true; the silent return looked like a broken button.
+const NEEDS_DATA=new Set(['assign','order-act','price-decide','order-edit-decide','earn-wd','order-new','order-quote','order-gift','transfer-new','transfer-low','export-inventory','replace-editor']);
+const NEEDS_TURN=new Set([...NEEDS_DATA,'close','directory-profile','transfer-view','invoice-view','admin-ai-open','app-logos','ambience','sales-programme','goal-wizard','marketer-home-cards','supply-action','orders-export','exchanges','offer-new','offer-open','cth-new','cth-open','collection-delete','cat-one','cat-launch','cat-gallery-plans','cat-price-guidance','cat-marketer-tiers','cat-rankings']);
+function held(data=true){
+ if(busy){notify('تجري عملية أخرى الآن. أعد المحاولة بعد اكتمالها.',{kind:'info',key:'held'});return true;}
+ if(!data||!state.error)return false;
+ notify('لم يكتمل آخر تحديث. يلزم تحديث البيانات أولاً.',{kind:'error',key:'held',action:{label:'إعادة المحاولة',async run(){
+  const session=generation;await refresh();
+  if(session===generation&&!state.loading&&!held())notify('حُدّثت البيانات. يمكن المتابعة.',{key:'held'});
+ }}});
+ return true;
+}
 // A form on the page itself (data-unsaved) goes when its tab changes or the page is read again.
 const PAGE_AWAY=/^(refresh|[a-z-]+-(tab|refresh|reload))$/;
 document.addEventListener('click',e=>{
@@ -2268,7 +2281,8 @@ async function openFamilyProduct(value){
  if(tab&&studioForm()?.dataset.id===id)studioTab(tab);
 }
 async function edit(value){
- if(!state.user||!state.loaded||state.error)return notify('حدّث البيانات بنجاح قبل التعديل.',{kind:'error'});
+ if(!state.user||state.error&&held())return;
+ if(!state.loaded)return notify('حدّث البيانات بنجاح قبل التعديل.',{kind:'error'});
  const [kind,id]=value.split(':');dirty=false;
  if(kind==='limits'&&(!canRead('settings')||!canEdit('settings')))return;
  if(!canEdit()){
@@ -2439,7 +2453,7 @@ async function saveEditor(form,submitter){
  const sequence=submitter?.hasAttribute('data-save-next')&&editor?.kind==='team'?cursor(state,'teams',editor.id):null;
  const nextTeam=sequence?.result.rows[sequence.index+1]?.id;
  if(busy||!editor||!form.reportValidity()||!state.user||!canEdit())return;
- if(state.error)return notify('تعذّر تحديث البيانات. أعد التحديث قبل الحفظ.',{kind:'error'});
+ if(held())return;
  const data=Object.fromEntries(new FormData(form));data.active=form.elements.active?.checked??true;
  if(editor.kind==='staff-phone'){
   const next=validateSyrianMobile(data.phone),confirm=validateSyrianMobile(data.confirm);
@@ -3253,6 +3267,7 @@ document.addEventListener('click',async e=>{
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'});return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
  if(!canEdit()&&isSectionWriteControl(b))return;
+ if(NEEDS_TURN.has(a)&&held(NEEDS_DATA.has(a)))return;
  if(a==='express-panel'&&!state.scoped){
   const session=generation;
   b.disabled=true;
@@ -3724,7 +3739,7 @@ document.addEventListener('submit',async e=>{
  if(['incs-plan-form','incs-captain-form','incs-activate-form'].includes(e.target.id)){e.preventDefault();await incentiveSettingsWork.submit(e.target);return;}
  if(e.target.id==='wsup-settings-form'){e.preventDefault();await waitWork.submitSettings(e.target);return;}
  if(e.target.matches?.('[data-av-form]')){e.preventDefault();return;}
- if(e.target.id==='order-create'){e.preventDefault();await submitOrder();return;}
+ if(e.target.id==='order-create'){e.preventDefault();if(!held())await submitOrder();return;}
  if(e.target.id==='appearance-form'){
   e.preventDefault();
   const p=readStyle(Object.fromEntries(new FormData(e.target)));
