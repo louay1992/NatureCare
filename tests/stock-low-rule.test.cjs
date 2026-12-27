@@ -133,6 +133,17 @@ test('one low-stock rule for the home, the warehouse header, the list and the ru
    await assert.rejects(runout({warehouse:id(99)}),/المستودع غير موجود/);
   });
 
+  // Red step, run in a scratch copy against 243f9ebb, before both compared names with the helpers of
+  // 20261230030500_console_search.sql: «مسوده» found nothing.
+  await t.test('the run-out page and the warehouse list find a product however its name is typed',async()=>{
+   await as(admin);
+   for(const [typed,found] of [['مسوده','مسودة'],['مُسْوَدَّة','مسودة'],['صـابون','صابون'],['\u200fزيت ','زيت'],[P(2),'صابون']]){
+    assert.deepEqual(names(await runout({search:typed})),[found],typed);
+    assert.deepEqual(names(await page(W1,'short',{search:typed})),[found],typed);
+   }
+   for(const signs of ['%','_','.*','(','لا شيء'])assert.deepEqual([(await runout({search:signs,state:'all'})).total,(await page(W1,'all',{search:signs})).total],[0,0],signs);
+  });
+
   await t.test('the home alert is the number the page opens on, and follows the setting',async()=>{
    const low=async()=>{await as(admin);return (await one('select admin_attention()')).items.find(x=>x.id==='low_stock');};
    let item=await low();
@@ -171,6 +182,17 @@ test('one low-stock rule for the home, the warehouse header, the list and the ru
    assert.deepEqual([by['سريع'].nearest_days,by['سريع'].days_left,by['بطيء'].nearest_days],[1,1,12],'the soonest of all its warehouses');
    assert.deepEqual(names(r).slice(0,4),['نافد','سريع','صابون','بطيء']);
    assert.deepEqual([by['معلّق'].state,by['معلّق'].out_in],['low',1],'one warehouse still has a piece to give');
+  });
+
+  // Characterization: both count the free pieces of each warehouse and never the sum. With the sum in attention_base (tried
+  // in a scratch copy) the alert said 2 out and the page 1.
+  await t.test('the home alert and the run-out page agree when one warehouse holds more pieces than it has',async()=>{
+   // «معلّق» above: -3 in one warehouse, 1 in another. The sum is below zero, but one warehouse still has a piece to give.
+   await as(admin);
+   const r=await runout(),home=(await one('select admin_attention()')).items.find(x=>x.id==='low_stock'),held=r.rows.find(x=>x.name==='معلّق');
+   assert.deepEqual([held.available,held.warehouses.map(w=>w.available).sort((a,b)=>a-b)],[-2,[-3,1]]);
+   assert.deepEqual([home.count,home.out],[r.counts.short,r.counts.out]);
+   assert.equal(home.out,1,'only «نافد» is nowhere');
   });
 
   await t.test('the way back restores the three functions as they were',async()=>{

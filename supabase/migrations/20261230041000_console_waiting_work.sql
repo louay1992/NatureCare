@@ -11,6 +11,9 @@
 -- objections. The exchange desk filtered 100 loaded cases on the page, so an older late case could be missed:
 -- admin_exchange_queue applies the same modes, search and filters on the server, over every case.
 --
+-- The three lists are written again from their definitions after 20261230030500, and the exchange queue searches with its
+-- helpers, so this file needs that one and goes back before it.
+--
 -- To go back: docs/verification/console-waiting-work-rollback.sql.
 
 -- The exchange desk's modes (console-exchange-views.js): pending, urgent (under review and due within a day or late), action.
@@ -52,6 +55,8 @@ CREATE OR REPLACE FUNCTION public.admin_shipping_orders(p_filters jsonb DEFAULT 
 AS $function$
 declare f jsonb := coalesce(p_filters, '{}'::jsonb); q text := nullif(btrim(coalesce(f->>'search', '')), '');
   off integer := greatest(coalesce((f->>'offset')::integer, 0), 0); total bigint; rows jsonb;
+  rx text := naturecare_private.search_text(f->>'search'); ph text[] := naturecare_private.search_phones(f->>'search');
+  num text := naturecare_private.search_digits(f->>'search'); code text := naturecare_private.search_fold(f->>'search');
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   select count(*) into total from public.orders o
@@ -60,8 +65,9 @@ begin
      and (nullif(f->>'stage', '') is null or o.shipping_stage = f->>'stage')
      and (nullif(f->>'cod', '') is null or o.cod_state = f->>'cod')
      and (nullif(f->>'waiting', '') is null or (o.status not in ('delivered', 'cancelled', 'returned') and naturecare_private.shipping_waits(o) = f->>'waiting'))
-     and (q is null or o.order_no::text = q or o.customer_name ilike '%' || q || '%' or o.customer_phone like '%' || q || '%'
-          or lower(o.waybill_no) = lower(q));
+     and (q is null or o.order_no::text = num or o.customer_name ~* rx or o.customer_phone like any (ph)
+          or o.id in (select y.id from public.orders y where num ~ '^09[0-9]{8}$' and public.norm_phone(y.customer_phone) = num)
+          or lower(o.waybill_no) in (lower(q), code));
   select coalesce(jsonb_agg(x order by x.created_at desc, x.order_no desc), '[]'::jsonb) into rows from (
     select o.id, o.order_no, o.created_at, o.customer_name, o.customer_phone, o.status, o.shipping_stage stage, o.waybill_no,
       o.cod_state, o.cod_amount, o.owed_amount, o.items_total, o.delivery_fee, o.collection_fee, o.total, o.payment_method, o.payment_status, o.paid_at, o.tsa_managed, o.tsa_review, o.officer_fee, o.officer_fee_paid_at, o.shipping_handed_at, o.delivered_at,
@@ -76,8 +82,9 @@ begin
       and (nullif(f->>'stage', '') is null or o.shipping_stage = f->>'stage')
       and (nullif(f->>'cod', '') is null or o.cod_state = f->>'cod')
       and (nullif(f->>'waiting', '') is null or (o.status not in ('delivered', 'cancelled', 'returned') and naturecare_private.shipping_waits(o) = f->>'waiting'))
-      and (q is null or o.order_no::text = q or o.customer_name ilike '%' || q || '%' or o.customer_phone like '%' || q || '%'
-           or lower(o.waybill_no) = lower(q))
+      and (q is null or o.order_no::text = num or o.customer_name ~* rx or o.customer_phone like any (ph)
+          or o.id in (select y.id from public.orders y where num ~ '^09[0-9]{8}$' and public.norm_phone(y.customer_phone) = num)
+           or lower(o.waybill_no) in (lower(q), code))
     order by o.created_at desc, o.order_no desc limit 50 offset off) x;
   return jsonb_build_object('total', total, 'offset', off, 'rows', rows);
 end $function$;
@@ -92,7 +99,7 @@ declare
   owner_mode boolean:=naturecare_private.telecom_owner();
   m naturecare_private.telecom_members;
   pid uuid:=p_provider; result jsonb; day_start timestamptz; day_end timestamptz;
-  lim int; q text:=nullif(btrim(p_filters->>'q'),'');
+  lim int; q text:=nullif(btrim(p_filters->>'q'),''); rx text:=naturecare_private.search_text(p_filters->>'q'); num text:=naturecare_private.search_digits(p_filters->>'q');
 begin
   if not owner_mode then
     m:=naturecare_private.telecom_member(false);
@@ -114,8 +121,8 @@ begin
       and (nullif(p_filters->>'service','') is null or t.service=p_filters->>'service')
       and (nullif(p_filters->>'status','') is null or t.status=p_filters->>'status')
       and (nullif(p_filters->>'waiting','') is null or (owner_mode and t.status in ('wait','refunded') and naturecare_private.telecom_waits(t)=p_filters->>'waiting'))
-      and (q is null or right(t.phone,4)=q or t.transfer_ref=q or t.provider_order_id=q
-        or (owner_mode and (strpos(t.full_name,q)>0 or t.transfer_no::text=q)))
+      and (q is null or right(t.phone,4) in (q,num) or t.transfer_ref=q or t.provider_order_id=q
+        or (owner_mode and (t.full_name~*rx or t.transfer_no::text in (q,num))))
   ), page as (
     select * from filtered order by transfer_no desc limit lim offset greatest(0,(p_filters->>'offset')::int)
   ), ledger as (
@@ -200,7 +207,7 @@ CREATE OR REPLACE FUNCTION public.admin_incentive_board(p_status text DEFAULT NU
  SET search_path TO ''
 AS $function$
 declare rows jsonb; filtered jsonb; lim int := least(greatest(coalesce(p_limit, 50), 1), 200); off int := greatest(coalesce(p_offset, 0), 0);
-  q text := nullif(btrim(coalesce(p_query, '')), '');
+  q text := naturecare_private.search_text(p_query); ph text[] := naturecare_private.search_phones(p_query);
 begin
   perform naturecare_private.incentives_require(false);
   if p_status is not null and p_status not in ('open','ready','review','approved','paid','needs_review','qualified','objections') then
@@ -213,7 +220,7 @@ begin
     where (cy.id = (select x.id from naturecare_private.captain_incentive_cycles x where x.captain_id = c.id and x.starts_at <= now()
         order by x.starts_at desc limit 1)
       or naturecare_private.incentive_cycle_state(cy.id) in ('ready','review','approved'))
-      and (q is null or c.name ilike '%' || q || '%' or c.phone like '%' || q || '%')
+      and (q is null or c.name ~* q or c.phone like any (ph))
       and (p_province is null or exists (select 1 from public.warehouses w where w.id = c.warehouse_id and w.province_id = p_province));
   select coalesce(jsonb_agg(r), '[]'::jsonb) into filtered from jsonb_array_elements(rows) r
     where p_status is null or case p_status
@@ -249,7 +256,8 @@ end $function$;
 create function public.admin_exchange_queue(p_mode text default 'urgent', p_search text default '', p_offset integer default 0, p_limit integer default 50,
   p_status text default null, p_transport text default null, p_reason text default null)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare q text := lower(left(btrim(coalesce(p_search, '')), 120)); result jsonb;
+declare q text := left(btrim(coalesce(p_search, '')), 120); rx text := naturecare_private.search_text(q);
+  ph text[] := naturecare_private.search_phones(q); num text := naturecare_private.search_digits(q); result jsonb;
 begin
   if not public.console_can_access('orders', false) then raise sqlstate 'PT403' using message = 'لا صلاحية لقراءة الطلبات'; end if;
   if p_mode is null or p_mode not in ('all', 'pending', 'urgent', 'action') then raise sqlstate 'PT400' using message = 'حالة التبديل غير معروفة'; end if;
@@ -260,10 +268,12 @@ begin
     where naturecare_private.exchange_waits(p_mode, x.status, x.shipping, x.due_at)
       and x.status = coalesce(nullif(p_status, ''), x.status) and x.reason = coalesce(nullif(p_reason, ''), x.reason)
       and x.shipping = coalesce(nullif(p_transport, '') = 'shipping', x.shipping)
-      -- The words the desk finds a case by (console-exchange-views.js, filtered), as exchange_view names them.
-      and (q = '' or strpos(lower(concat_ws(' ', 'ex-' || x.request_no, '#' || o.order_no, o.customer_name, o.customer_phone,
-        (select m.name from public.marketer_memberships m where m.id = o.membership_id), (select coalesce(a.name, a.email) from public.admins a where a.auth_user_id = x.owner_id),
-        (select p.name from public.products p where p.id = x.product_id), x.lot, x.carrier_name, x.tracking)), q) > 0)
+      -- The words the desk finds a case by (console-exchange-views.js, filtered), as exchange_view names them; the typed
+      -- number, phone and name are read as in every other search (20261230030500).
+      and (q = '' or o.order_no::text = num or o.customer_phone like any (ph) or (num ~ '^09[0-9]{8}$' and public.norm_phone(o.customer_phone) = num)
+        or concat_ws(' ', 'EX-' || x.request_no, '#' || o.order_no, o.customer_name, o.customer_phone,
+          (select m.name from public.marketer_memberships m where m.id = o.membership_id), (select coalesce(a.name, a.email) from public.admins a where a.auth_user_id = x.owner_id),
+          (select p.name from public.products p where p.id = x.product_id), x.lot, x.carrier_name, x.tracking) ~* rx)
   )
   select jsonb_build_object('mode', p_mode, 'total', (select count(*) from listed),
     'counts', (select jsonb_build_object('all', count(*), 'pending', count(*) filter (where naturecare_private.exchange_waits('pending', status, shipping, due_at)),

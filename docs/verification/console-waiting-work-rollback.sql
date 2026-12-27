@@ -1,6 +1,7 @@
 -- The way back from supabase/migrations/20261230041000_console_waiting_work.sql: the shipping list, the telecom panel and
 -- the incentive board as they were before it, without the counts of waiting work and the exchange queue. It changes
--- functions only, never data. A screen that calls admin_waiting_work or admin_exchange_queue must go first.
+-- functions only, never data. A screen that calls admin_waiting_work or admin_exchange_queue must go first. The lists are
+-- the ones 20261230030500 leaves, so this runs before the way back of that migration, never after it.
 
 CREATE OR REPLACE FUNCTION public.admin_shipping_orders(p_filters jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
@@ -10,6 +11,8 @@ CREATE OR REPLACE FUNCTION public.admin_shipping_orders(p_filters jsonb DEFAULT 
 AS $function$
 declare f jsonb := coalesce(p_filters, '{}'::jsonb); q text := nullif(btrim(coalesce(f->>'search', '')), '');
   off integer := greatest(coalesce((f->>'offset')::integer, 0), 0); total bigint; rows jsonb;
+  rx text := naturecare_private.search_text(f->>'search'); ph text[] := naturecare_private.search_phones(f->>'search');
+  num text := naturecare_private.search_digits(f->>'search'); code text := naturecare_private.search_fold(f->>'search');
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   select count(*) into total from public.orders o
@@ -17,8 +20,9 @@ begin
      and (nullif(f->>'company', '') is null or o.shipping_company_id = (f->>'company')::uuid)
      and (nullif(f->>'stage', '') is null or o.shipping_stage = f->>'stage')
      and (nullif(f->>'cod', '') is null or o.cod_state = f->>'cod')
-     and (q is null or o.order_no::text = q or o.customer_name ilike '%' || q || '%' or o.customer_phone like '%' || q || '%'
-          or lower(o.waybill_no) = lower(q));
+     and (q is null or o.order_no::text = num or o.customer_name ~* rx or o.customer_phone like any (ph)
+          or o.id in (select y.id from public.orders y where num ~ '^09[0-9]{8}$' and public.norm_phone(y.customer_phone) = num)
+          or lower(o.waybill_no) in (lower(q), code));
   select coalesce(jsonb_agg(x order by x.created_at desc, x.order_no desc), '[]'::jsonb) into rows from (
     select o.id, o.order_no, o.created_at, o.customer_name, o.customer_phone, o.status, o.shipping_stage stage, o.waybill_no,
       o.cod_state, o.cod_amount, o.owed_amount, o.items_total, o.delivery_fee, o.collection_fee, o.total, o.payment_method, o.payment_status, o.paid_at, o.tsa_managed, o.tsa_review, o.officer_fee, o.officer_fee_paid_at, o.shipping_handed_at, o.delivered_at,
@@ -32,8 +36,9 @@ begin
       and (nullif(f->>'company', '') is null or o.shipping_company_id = (f->>'company')::uuid)
       and (nullif(f->>'stage', '') is null or o.shipping_stage = f->>'stage')
       and (nullif(f->>'cod', '') is null or o.cod_state = f->>'cod')
-      and (q is null or o.order_no::text = q or o.customer_name ilike '%' || q || '%' or o.customer_phone like '%' || q || '%'
-           or lower(o.waybill_no) = lower(q))
+      and (q is null or o.order_no::text = num or o.customer_name ~* rx or o.customer_phone like any (ph)
+          or o.id in (select y.id from public.orders y where num ~ '^09[0-9]{8}$' and public.norm_phone(y.customer_phone) = num)
+           or lower(o.waybill_no) in (lower(q), code))
     order by o.created_at desc, o.order_no desc limit 50 offset off) x;
   return jsonb_build_object('total', total, 'offset', off, 'rows', rows);
 end $function$;
@@ -48,7 +53,7 @@ declare
   owner_mode boolean:=naturecare_private.telecom_owner();
   m naturecare_private.telecom_members;
   pid uuid:=p_provider; result jsonb; day_start timestamptz; day_end timestamptz;
-  lim int; q text:=nullif(btrim(p_filters->>'q'),'');
+  lim int; q text:=nullif(btrim(p_filters->>'q'),''); rx text:=naturecare_private.search_text(p_filters->>'q'); num text:=naturecare_private.search_digits(p_filters->>'q');
 begin
   if not owner_mode then
     m:=naturecare_private.telecom_member(false);
@@ -69,8 +74,8 @@ begin
       and (day_start is null or t.created_at>=day_start) and (day_end is null or t.created_at<day_end)
       and (nullif(p_filters->>'service','') is null or t.service=p_filters->>'service')
       and (nullif(p_filters->>'status','') is null or t.status=p_filters->>'status')
-      and (q is null or right(t.phone,4)=q or t.transfer_ref=q or t.provider_order_id=q
-        or (owner_mode and (strpos(t.full_name,q)>0 or t.transfer_no::text=q)))
+      and (q is null or right(t.phone,4) in (q,num) or t.transfer_ref=q or t.provider_order_id=q
+        or (owner_mode and (t.full_name~*rx or t.transfer_no::text in (q,num))))
   ), page as (
     select * from filtered order by transfer_no desc limit lim offset greatest(0,(p_filters->>'offset')::int)
   ), ledger as (
@@ -155,7 +160,7 @@ CREATE OR REPLACE FUNCTION public.admin_incentive_board(p_status text DEFAULT NU
  SET search_path TO ''
 AS $function$
 declare rows jsonb; filtered jsonb; lim int := least(greatest(coalesce(p_limit, 50), 1), 200); off int := greatest(coalesce(p_offset, 0), 0);
-  q text := nullif(btrim(coalesce(p_query, '')), '');
+  q text := naturecare_private.search_text(p_query); ph text[] := naturecare_private.search_phones(p_query);
 begin
   perform naturecare_private.incentives_require(false);
   if p_status is not null and p_status not in ('open','ready','review','approved','paid','needs_review','qualified') then
@@ -168,7 +173,7 @@ begin
     where (cy.id = (select x.id from naturecare_private.captain_incentive_cycles x where x.captain_id = c.id and x.starts_at <= now()
         order by x.starts_at desc limit 1)
       or naturecare_private.incentive_cycle_state(cy.id) in ('ready','review','approved'))
-      and (q is null or c.name ilike '%' || q || '%' or c.phone like '%' || q || '%')
+      and (q is null or c.name ~* q or c.phone like any (ph))
       and (p_province is null or exists (select 1 from public.warehouses w where w.id = c.warehouse_id and w.province_id = p_province));
   select coalesce(jsonb_agg(r), '[]'::jsonb) into filtered from jsonb_array_elements(rows) r
     where p_status is null or case p_status

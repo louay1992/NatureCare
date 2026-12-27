@@ -12,6 +12,9 @@
 -- {out, none}, list rows {state} and the filters short and none. The days left repeat the catalogue forecast
 -- (catalogue-planning.js forecast over admin_catalogue_launch), and a test holds the two together.
 --
+-- The warehouse list is written again from its definition after 20261230030500, and the new page searches with its
+-- helpers, so this file needs that one and goes back before it.
+--
 -- To go back: docs/verification/stock-low-rule-rollback.sql.
 
 create view naturecare_private.stock_positions with (security_invoker = true) as
@@ -134,7 +137,7 @@ CREATE OR REPLACE FUNCTION public.admin_inventory_page_before_packs(p_warehouse 
 AS $function$
 declare result jsonb; limit_rows integer := least(200, greatest(1, coalesce(p_limit,50)));
   q text := lower(left(btrim(coalesce(p_search,'')),120));
-  low integer;
+  low integer; rx text := naturecare_private.search_text(left(p_search,120));
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   if not exists(select from public.warehouses where id = p_warehouse) then raise exception 'المستودع غير موجود'; end if;
@@ -152,7 +155,7 @@ begin
     left join lateral (select created_at from public.stock_movements where warehouse_id = p_warehouse
       and product_id = p.id order by created_at desc,id desc limit 1) m on true
     where (p_category is null or p.category_id = p_category)
-      and (q = '' or strpos(lower(p.name),q) > 0 or strpos(p.id::text,q) > 0)
+      and (q = '' or p.name ~* rx or strpos(p.id::text,q) > 0)
   ), filtered as (
     select *, case when available <= 0 then 'out' when available <= low then 'low' else 'ok' end stock_state
     from matching
@@ -179,7 +182,7 @@ create function public.admin_stock_runout(p_warehouse uuid default null, p_searc
   p_state text default 'short', p_sort text default 'urgent', p_offset integer default 0, p_limit integer default 50)
 returns jsonb language plpgsql stable security definer set search_path = '' set plan_cache_mode = 'force_custom_plan' as $$
 declare today date := (now() at time zone 'Asia/Damascus')::date; q text := lower(left(btrim(coalesce(p_search, '')), 120));
-  wanted text := coalesce(p_state, 'short'); result jsonb;
+  rx text := naturecare_private.search_text(left(p_search, 120)); wanted text := coalesce(p_state, 'short'); result jsonb;
 begin
   if not public.console_can_access('stock', false) then raise sqlstate 'PT403' using message = 'لا صلاحية لقراءة المستودعات'; end if;
   if wanted not in ('short', 'out', 'low', 'none', 'ok', 'all') then raise sqlstate 'PT400' using message = 'حالة المخزون غير معروفة'; end if;
@@ -223,7 +226,7 @@ begin
     from public.products p left join positions c on c.product_id = p.id left join sales s on s.product_id = p.id
     left join arriving a on a.product_id = p.id left join public.product_categories cat on cat.id = p.category_id
     where p.active and p.archived_at is null and (p_category is null or p.category_id = p_category)
-      and (q = '' or strpos(lower(p.name), q) > 0 or strpos(p.id::text, q) > 0)
+      and (q = '' or p.name ~* rx or strpos(p.id::text, q) > 0)
   ), listed as (
     select m.*, row_number() over (order by
       case when p_sort = 'name' then name end, case when p_sort = 'sold' then sold_28 end desc nulls last,

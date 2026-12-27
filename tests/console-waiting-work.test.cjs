@@ -198,6 +198,34 @@ test('the home counts the work that waits, and each number opens exactly its lis
    assert.ok(plain.includes('express')&&!plain.some(k=>/^(telecom|tsa)/.test(k)),'an administrator who is not the owner');
   });
 
+  // Red step, run in a scratch copy against 243f9ebb, before the queue read the typed text with the helpers of
+  // 20261230030500_console_search.sql: «هاله» did not find the case of «هالة».
+  await t.test('the desk finds a case however the number, the phone or the name is typed',async()=>{
+   await as(admin);
+   const [desk]=(await queue('all',{search:'TRK-9'})).rows,arabic=n=>String(n).replace(/\d/g,d=>String.fromCharCode(1632+ +d));
+   const found=async search=>(await queue('all',{search})).rows.map(x=>x.id);
+   for(const search of ['هاله','رنا على','محمّد المدير','القـدموس','ex-'+arabic(desk.request_no),'#'+arabic(desk.order_no),'# '+desk.order_no,'lot-٧٧',
+     '+963 944 555 666','00963944555666','0944-555-666','٠٩٤٤٥٥٥٦٦٦','944555666'])assert.ok((await found(search)).includes(desk.id),search);
+   for(const phone of ['+963944555666','0944 555 666'])assert.deepEqual(await found(phone),[desk.id],phone+' and nobody else');
+   for(const signs of ['%','.*','^','(?i)x'])assert.deepEqual(await found(signs),[],signs);
+   // The phone of an order may be stored with the country code and spaces.
+   await db.exec(`reset role;set session_replication_role=replica;update orders set customer_phone='+963 944 777 888' where id='${desk.order_id}';set session_replication_role=origin;`);
+   await as(admin);
+   for(const phone of ['0944777888','+963 944 777 888'])assert.deepEqual(await found(phone),[desk.id],phone);
+  });
+
+  // Red step, run in a scratch copy against 243f9ebb, before the three lists were written again from their definitions after
+  // 20261230030500_console_search.sql: {waiting:'due'} with «ليـان» counted 0 instead of 2.
+  await t.test('what waits and what is typed narrow the same list together',async()=>{
+   await as(admin);
+   const total=async(rpc,...args)=>{const r=await one(`select ${rpc}(${args.map((_,i)=>'$'+(i+1))})`,args);return r.total??r.orders_total;};
+   for(const [search,count] of [['ليـان',2],['+963 933 000 900',2],['هبة',0]])
+    assert.equal(await total('admin_shipping_orders',JSON.stringify({waiting:'due',search})),count,search);
+   assert.deepEqual([await total('admin_incentive_board','objections',null,'هادى'),await total('admin_incentive_board','objections',null,'نور')],[1,0]);
+   await as(owner);
+   for(const [q,count] of [['ليـان',2],['٠٩٠٠',2],['هبة',0]])assert.equal(await total('telecom_panel',provider,JSON.stringify({waiting:'review',q})),count,q);
+  });
+
   await t.test('an account gets the numbers of its own sections, urgent first, and nobody else gets any',async()=>{
    const ids=async email=>{await as(email,'admin_waiting_work');return Object.keys(await waiting()).sort();};
    assert.deepEqual(await ids(ordersDesk),['exchanges_action','exchanges_due','exchanges_review']);

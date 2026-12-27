@@ -1,6 +1,7 @@
 -- The way back from supabase/migrations/20261230040000_stock_low_rule.sql: the home alert, the warehouse header and the
 -- warehouse list as they were before it, without the run-out page. It changes functions only, never data. A screen that
--- calls admin_stock_runout must go first.
+-- calls admin_stock_runout must go first. The list is the one 20261230030500 leaves, so this runs before the way back of
+-- that migration, never after it.
 
 CREATE OR REPLACE FUNCTION naturecare_private.attention_base()
  RETURNS jsonb
@@ -77,7 +78,7 @@ CREATE OR REPLACE FUNCTION public.admin_inventory_page_before_packs(p_warehouse 
 AS $function$
 declare result jsonb; limit_rows integer := least(200, greatest(1, coalesce(p_limit,50)));
   q text := lower(left(btrim(coalesce(p_search,'')),120));
-  low integer;
+  low integer; rx text := naturecare_private.search_text(left(p_search,120));
 begin
   if not public.is_admin() then raise exception 'غير مسموح'; end if;
   if not exists(select from public.warehouses where id = p_warehouse) then raise exception 'المستودع غير موجود'; end if;
@@ -93,7 +94,7 @@ begin
     left join lateral (select created_at from public.stock_movements where warehouse_id = p_warehouse
       and product_id = p.id order by created_at desc,id desc limit 1) m on true
     where (p_category is null or p.category_id = p_category)
-      and (q = '' or strpos(lower(p.name),q) > 0 or strpos(p.id::text,q) > 0)
+      and (q = '' or p.name ~* rx or strpos(p.id::text,q) > 0)
   ), filtered as (
     select *, case when available <= 0 then 'out' when available <= low then 'low' else 'ok' end stock_state
     from matching
