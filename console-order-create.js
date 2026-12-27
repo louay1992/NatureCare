@@ -5,6 +5,7 @@ import {escapeHTML as E,money as M,number as N,areaReady,clock,weekDate,counted,
 import {icon,button,readError} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {STATUS_META} from './console-orders.js';
+import {postponedFlag} from './console-postponed.js';
 import {pickerField} from './console-picker.js';
 import {normalizeSyrianMobileInput,validateSyrianMobile} from './syrian-mobile.js';
 
@@ -63,8 +64,9 @@ export function orderDrafts({store=()=>localStorage,now=Date.now}={}){
     of(user){
       const x=read();if(!x)return null;
       if(x.user!==user){forget();return null;}
-      const fresh=newOrderDraft();
-      return {...fresh,...x.draft,request:x.draft.sent?x.draft.request:fresh.request,kept:x.at};
+      // A line without a product is not drawn (lineRow): kept, it would move the numbers of those that are.
+      const fresh=newOrderDraft(),lines=x.draft.lines.filter(l=>l?.product);
+      return {...fresh,...x.draft,lines:lines.length?lines:fresh.lines,request:x.draft.sent?x.draft.request:fresh.request,kept:x.at};
     },
     sweep(){read();},
     forget
@@ -155,13 +157,19 @@ export function withdrawFilled(draft){
 const FILLED={name:'الاسم',area:'المنطقة',address:'العنوان'};
 const listed=names=>names.length<2?names.join(''):names.slice(0,-1).join('، ')+' و'+names.at(-1);
 const orderCount=her=>['delivered','returned','cancelled'].reduce((n,k)=>n+(Number(her.past?.[k])||0),Number(her.open)||0);
-/** «لهذا الرقم 6 طلبات سابقة، آخرها أمس»; '' for a number without orders. */
+/** «لهذا الرقم 6 طلبات سابقة، آخرها أمس»; '' for a number without orders. One whose orders are all still running has no past ones. */
 export function knownLine(her){
   const n=her?.known?orderCount(her):0;if(!n)return '';
   const last=dayWord(her.last_order_at);
-  return `لهذا الرقم ${counted(n,'طلب','سابق')}، ${n===1?'':n===2?'آخرهما ':'آخرها '}${last}`;
+  return `لهذا الرقم ${counted(n,'طلب',n>(Number(her.open)||0)?'سابق':'')}، ${n===1?'':n===2?'آخرهما ':'آخرها '}${last}`;
 }
 const CLOSED=new Set(['delivered','returned','cancelled']);
+/** Whether she has a running order: it may be postponed, and the answer about the number does not say so. */
+export const mayBePostponed=her=>(her?.orders||[]).some(o=>!CLOSED.has(o.status));
+// Her running order: its number, its state, the day it was placed and, once it was read, the day it goes out (due, by order).
+const runningRow=(o,due)=>`<button type="button" class="order-running-row" data-action="order-known-open" data-value="${E(o.id)}"><span><b><bdi>#${E(o.order_no)}</bdi> · ${E(STATUS_META[o.status]?.[0]||'قيد المتابعة')} · طُلب ${dayWord(o.created_at)}</b>`
+  +(due==='asking'?'<small>جارٍ قراءة موعد التوصيل…</small>':due instanceof Map?postponedFlag(due.get(o.id)):'')
+  +`<small>${[goods(o),o.total==null?'':`<span>${M(o.total)}</span>`].filter(Boolean).join(' · ')}</small></span>${icon('caret-left')}</button>`;
 const goods=o=>(o.products||[]).map(p=>E(p.name)+(Number(p.qty)>1?' ×'+N(p.qty):'')).join('، ');
 /** Under the number: who she is, what was filled, her open orders with a way to each, or that the search failed. Nothing for an unknown number. */
 export function knownView(draft){
@@ -172,9 +180,10 @@ export function knownView(draft){
   const her=k.answer,names=Object.keys(FILLED).filter(f=>draft.filled?.[f]!==undefined&&draft[f]===draft.filled[f]).map(f=>FILLED[f]);
   const running=(her.orders||[]).filter(o=>!CLOSED.has(o.status)),n=Number(her.open)||0;
   return {line:knownLine(her),more:(names.length?`<small>من آخر طلب: ${listed(names)}.</small>`:'')
-    +(n?`<div class="order-running"><b>${icon('truck')}<span>${counted(n,'طلب','جارٍ')}</span></b>${running.map(o=>`<button type="button" class="order-running-row" data-action="order-known-open" data-value="${E(o.id)}" aria-label="فتح الطلب #${N(o.order_no)}"><span><b><bdi>#${E(o.order_no)}</bdi> · ${E(STATUS_META[o.status]?.[0]||'قيد المتابعة')} · ${dayWord(o.created_at)}</b><small>${[goods(o),o.total==null?'':`<span>${M(o.total)}</span>`].filter(Boolean).join(' · ')}</small></span>${icon('caret-left')}</button>`).join('')}${
+    +(n?`<div class="order-running"><b>${icon('truck')}<span>${counted(n,'طلب','جارٍ')}</span></b>${running.map(o=>runningRow(o,k.due)).join('')}${
+      k.due==='failed'?`<small role="status">${running.length>1?'تعذّرت قراءة مواعيد التوصيل، فقد يكون أحد الطلبات مؤجلًا.':'تعذّرت قراءة موعد التوصيل، فقد يكون الطلب مؤجلًا.'}</small>${button('إعادة المحاولة','order-known-retry','','text small','arrows-clockwise')}`:''}${
       // Only her last five orders come with the answer.
-      n>running.length?`<small>${running.length?'تُعرض بقيتها':'تُعرض'} في قائمة الطلبات عند البحث برقمها.</small>`:''}</div>`:'')};
+      n>running.length?`<small>${running.length?'تُعرض بقيتها':'تُعرض'} في قائمة الطلبات عند البحث بهذا الرقم.</small>`:''}</div>`:'')};
 }
 /** Her note on the last order: offered, never filled in, because it may have been about that order alone. */
 export function oldNoteView(draft){
@@ -182,7 +191,7 @@ export function oldNoteView(draft){
   return !note||String(draft.note||'').includes(note)?'':`<button type="button" class="order-old-note" data-action="order-note-old" aria-label="إضافة ملاحظة آخر طلب: ${E(note)}">${icon('plus')}<span><b>إضافة ملاحظة آخر طلب</b><small>${E(note)}</small></span></button>`;
 }
 /** Her area of the last order, when it cannot be chosen now. */
-export const areaHint=(draft,d)=>{const her=draft.known?.state==='known'&&draft.known.answer;return her&&her.area&&!draft.area&&!d.areas.some(a=>a.id===her.area_id&&a.active)?`منطقتها في آخر طلب «${E(her.area)}» ليست في القائمة الآن.`:'';};
+export const areaHint=(draft,d)=>{const her=draft.known?.state==='known'&&draft.known.answer;return her&&her.area&&!draft.area&&!d.areas.some(a=>a.id===her.area_id&&a.active)?`منطقة آخر طلب «${E(her.area)}» ليست في القائمة الآن.`:'';};
 
 const options=(rows,selected,hint)=>`<option value="">${E(hint)}</option>`+rows.map(r=>`<option value="${E(r.id)}" ${r.id===selected?'selected':''}>${E(r.label)}</option>`).join('');
 const offered=(p,mode)=>Boolean(p.active&&(mode!=='member'||(p.app_published&&p.marketer_profit_cap!=null)));

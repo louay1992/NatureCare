@@ -64,7 +64,7 @@ import {revisionsBlock,blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES,OPS_P
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE,REQUEST_PAGE} from './console-captain-requests.js';
 import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-incentives.js';
 import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_ROUTE} from './console-incentive-settings.js';
-import {phoneProblem,newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,syncOrderPhone,priceRequest,summaryState,summaryView,totalView,createLabel,CALL,callerPhone,fillFromCustomer,withdrawFilled,knownView,oldNoteView,areaHint,areaOptions,whoView,linesView,lineStock,pickSource} from './console-order-create.js';
+import {phoneProblem,newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,syncOrderPhone,priceRequest,summaryState,summaryView,totalView,createLabel,CALL,callerPhone,mayBePostponed,fillFromCustomer,withdrawFilled,knownView,oldNoteView,areaHint,areaOptions,whoView,linesView,lineStock,pickSource} from './console-order-create.js';
 import {watchPickers} from './console-picker.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
@@ -2337,7 +2337,7 @@ function orderSync(){const form=orderForm();if(form&&orderDraft)orderDraft=readO
 function orderChanged({now=false}={}){
   // A field that loses the focus because the window closes has nothing new to keep.
   if(!orderDraft||!sheet.open)return;
-  dirty=true;orderSync();
+  dirty=true;orderSync();orderOldPaint();if(withoutTotal())orderError('');
   if(orderDraft.sent)orderDraft={...orderDraft,sent:false,request:crypto.randomUUID()};
   orderKeep();orderPrice({now});
 }
@@ -2351,7 +2351,7 @@ function orderPaint(){
 }
 
 // ---- The number brings what is known of her ----
-// A server without the lookup (20261231031100) says so once, and is not asked again until the page is read anew.
+// A server without the lookup (20261231034000) says so once, and is not asked again until the page is read anew.
 let orderLookup=Promise.resolve(),orderLookupKnown=true,orderBack=()=>{};
 // Writes the draft into the fields, for what the form itself changed. The field being typed in keeps its caret; one that was
 // empty and is filled under her hands is selected, so that typing goes over it.
@@ -2366,9 +2366,14 @@ function orderKnownPaint(){
   const {line,more}=knownView(orderDraft),[said,rest]=box.children;
   if(said.textContent!==line)said.textContent=line;
   box.dataset.state=orderDraft.known?.state||'';
-  if(rest.innerHTML!==more)rest.innerHTML=more;
-  $('order-old-note').innerHTML=oldNoteView(orderDraft);$('order-area-hint').innerHTML=areaHint(orderDraft,state.data);
+  if(rest.innerHTML!==more){
+    const at=rest.contains(document.activeElement)&&document.activeElement.dataset.value;
+    rest.innerHTML=more;if(at)rest.querySelector(`[data-value="${CSS.escape(at)}"]`)?.focus({preventScroll:true});
+  }
+  orderOldPaint();$('order-area-hint').innerHTML=areaHint(orderDraft,state.data);
 }
+// Offered while it is not written: typed by hand it is there as well.
+function orderOldPaint(){const box=$('order-old-note'),html=oldNoteView(orderDraft);if(box&&orderDrawn.get(box)!==html){box.innerHTML=html;orderDrawn.set(box,html);}}
 /** Follows the number: a new one takes away what came with the last, and a complete one is looked up. */
 function orderCaller({again=false}={}){
   const phone=callerPhone(orderDraft);
@@ -2392,7 +2397,18 @@ async function orderAsk(phone){
   }
   // Only what it filled is a change: a draft that was sent without a reply keeps its request, so it is never made twice.
   const filled=['name','province','area','address'].some(k=>orderDraft[k]!==was[k]);
+  if(known.state==='known'&&mayBePostponed(known.answer))known.due='asking';
   orderDraft={...orderDraft,known};orderWrite();orderKnownPaint();if(filled)orderChanged();
+  if(known.due)void orderDue(known);
+}
+// When her running orders go out: the answer about the number does not say that one is postponed, and the orders' list does.
+async function orderDue(known){
+  const session=generation,modal=modalGeneration,current=()=>session===generation&&modal===modalGeneration&&orderForm()&&orderDraft?.known===known;
+  let due='failed';
+  try{const page=await backend.orders({...blankOrderFilters(),search:known.phone},0);if(Array.isArray(page?.rows))due=new Map(page.rows.map(o=>[o.id,o.postponed]));}catch{/* said under the orders */}
+  if(!current())return;
+  // The draft itself is not touched: it may be on its way to the server.
+  known.due=due;orderKnownPaint();
 }
 
 // ---- What the captain of the area has on the shelf ----
@@ -2492,6 +2508,8 @@ async function orderKnownOpen(id){
 // work of the console, and «إنشاء الطلب» says that it waits for it.
 const PRICE_WAIT=400,orderDrawn=new WeakMap();
 let orderWanted=null,orderPriceTurn=0,orderPriceTimer;
+// A press on «إنشاء الطلب» that found no total: said until there is one, or until the order changes.
+const NO_TOTAL='لم يُنشأ الطلب، لأن المبلغ الإجمالي لم يُحتسب بعد.',withoutTotal=()=>$('order-form-error')?.textContent===NO_TOTAL;
 function orderPrice({now=false}={}){
   const ask=priceRequest(orderDraft,state.data),key=ask?JSON.stringify(ask):'';
   if(key===orderWanted&&!now)return;
@@ -2514,6 +2532,7 @@ function orderSummary(){
   for(const el of [box,total])el.classList.toggle('is-loading',stale);
   at==='wait'?box.setAttribute('aria-busy','true'):box.removeAttribute('aria-busy');
   if(total.innerHTML!==totalView(orderDraft))total.innerHTML=totalView(orderDraft);
+  if(at==='ready'&&withoutTotal())orderError('');
   if(submit.getAttribute('aria-busy')==='true')return;
   submit.classList.toggle('is-busy',at==='wait');at==='wait'?submit.setAttribute('aria-disabled','true'):submit.removeAttribute('aria-disabled');
   if(submit.dataset.at!==at){submit.dataset.at=at;submit.innerHTML=createLabel(at);}
@@ -2534,26 +2553,34 @@ async function quoteOrder(){
     orderWanted=JSON.stringify(ask);orderDraft={...orderDraft,quote,quoted:orderWanted,failed:null};
   }catch(e){if(!current())return;orderDraft={...orderDraft,quote:null,quoted:'',failed:{key:JSON.stringify(ask),message:arabicError(e,'تعذّر احتساب الملخص.')}};}
   orderSummary();
+  // The summary that failed again is taller than the one that waited: the words go back into sight above the button.
+  if(withoutTotal())orderError(NO_TOTAL);
 }
 async function submitOrder(){
   if(busy||state.error||!orderDraft)return;
+  // A tap on a phone leaves the focus in the last field. It is left here, before anything is read: a field that loses it while
+  // the form waits for the answer would speak of a change to an order that is already on its way.
+  const field=document.activeElement;if(orderForm().contains(field)&&field.matches('input,textarea,select'))orderForm().querySelector('[type=submit]').focus({preventScroll:true});
   syncOrderPhone(orderForm());
   orderSync();const payload=draftPayload(orderDraft,state.data),typed=orderSearch().value.trim();
   if(payload.error){orderWrong(payload);return;}
   // Words left in the search are a product she asked for and nobody chose.
   if(typed){orderWrong({problems:[{field:'product',error:`لم يُختر منتج لكلمة «${typed}». يلزم اختياره أو مسح الكلمة.`}]});return;}
-  // The button says that the summary is on its way; after a failure the press asks for it again.
+  // The button says that the summary is on its way; after a failure the press asks for it again, and says that nothing was created.
   const at=summaryState(orderDraft,state.data);
-  if(at!=='ready'){if(at==='failed')orderPrice({now:true});return;}
+  if(at!=='ready'){if(at==='failed'){orderPrice({now:true});orderError(NO_TOTAL);}return;}
   // An answer about the number that comes now is too late to change what is being sent.
   if(orderDraft.known?.state==='asking'){orderDraft={...orderDraft,known:null};orderKnownPaint();}
   const snapshot=generation,modalSnapshot=modalGeneration,draft=orderDraft;busy=true;orderError('');
+  // The same order in the same form, whatever else the draft learned meanwhile.
+  const mine=()=>snapshot===generation&&modalSnapshot===modalGeneration&&orderDraft?.request===draft.request;
   const submit=orderForm().querySelector('[type="submit"]'),free=working(submit,'جارٍ الإنشاء…'),fields=orderForm().querySelector('.sheet-body');
   fields.inert=true;
   try{
     if(!await verifyAccess()||snapshot!==generation)return;
     // Kept as sent: if the page goes before the reply, the draft comes back with the same request id and says so.
-    draft.sent=true;orderKeep();
+    if(mine())orderDraft.sent=true;
+    orderKeep();
     const id=await backend.submitAdminOrder(draft.request,draft.quote.revision,payload);
     if(snapshot!==generation)return;
     newOrders.forget();orderDraft=null;dirty=false;notify('أُنشئ الطلب.');
@@ -2561,8 +2588,8 @@ async function submitOrder(){
     if(snapshot===generation){if(state.data.orders.some(o=>o.id===id))await showOrder(id);else sheet.close();}
   }catch(e){
     free();
-    if(snapshot===generation&&modalSnapshot===modalGeneration&&orderDraft===draft){
-      if(!noAnswer(e)){draft.sent=false;orderKeep();}
+    if(mine()){
+      if(!noAnswer(e)){orderDraft.sent=false;orderKeep();}
       if(/تغيّر السعر/.test(e.message||'')){
         // The summary is computed again by itself; the order waits for her to look at it.
         orderDraft={...orderDraft,quoted:'',request:crypto.randomUUID()};orderPrice({now:true});
@@ -3918,7 +3945,8 @@ document.addEventListener('click',async e=>{
  if(a==='order-note-old'){
   // Her old note joins what is written; it is not offered twice.
   const note=orderForm().elements.note,old=String(orderDraft.known?.answer?.note||'').trim();
-  note.value=[note.value.trim(),old].filter(Boolean).join('\n').slice(0,500);orderChanged();$('order-old-note').innerHTML=oldNoteView(orderDraft);note.focus({preventScroll:true});return;
+  if(!note.value.includes(old))note.value=[note.value.trim(),old].filter(Boolean).join('\n').slice(0,500);
+  orderChanged();note.focus({preventScroll:true});return;
  }
  if(a==='order-member-change'){orderSync();orderDraft={...orderDraft,member:''};$('order-who').innerHTML=whoView(state.data,orderDraft);orderChanged();$('order-who').querySelector('input[role=combobox]').focus({preventScroll:true});return;}
  if(a==='order-line-step'){

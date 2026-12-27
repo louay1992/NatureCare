@@ -304,3 +304,11 @@ html:is([data-nc-motion=reduce], [data-motion=reduced]) .call-new:not([hidden]) 
 @media (min-width: 1100px) {
   html[data-nc-style] .workspace.has-record #main .ops-panel .ops-table tr[data-ops-followup]:has([data-contact]) > td { height: 62px; }
 }
+
+/* ---- A new order (console-order-create.js) ---- */
+.order-running-row .flag.postponed { justify-self: start; margin: 0; }
+/* Its buttons, and those of a follow-up, are read at arm's length like those of an order's page. */
+@media (max-width: 760px) {
+  html[data-nc-style] #sheet :is(#order-create, .sheet-body:has(.call-result) ~ .sheet-footer) :is(.button, .check-field) { font-size: 15px; }
+  html[data-nc-style] #sheet #order-create .button.small { font-size: 14px; }
+}

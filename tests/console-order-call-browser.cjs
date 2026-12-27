@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict');
 const {withConsole,json}=require('./console-real-client.cjs');
 
-const HER='0944123456',OTHER='0933000222',NEW='0955000111',MOVED='0966000444',DAY=864e5;
+const HER='0944123456',OTHER='0933000222',NEW='0955000111',MOVED='0966000444',ONE='0988000555',DAY=864e5;
 const picture='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 8 8%22/%3E';
 const data={categories:[],provinces:[{id:'p1',name:'دمشق',active:true},{id:'p2',name:'حلب',active:true}],
  areas:[{id:'a1',province_id:'p1',name:'المزة',delivery_fee:7,active:true,captain_id:'c1'},{id:'a2',province_id:'p1',name:'كفرسوسة',delivery_fee:9,active:true,captain_id:null},{id:'a3',province_id:'p2',name:'العزيزية',delivery_fee:11,active:true,captain_id:null}],
@@ -21,8 +21,12 @@ withConsole(async open=>{
    first_order_at:new Date(now-90*DAY).toISOString(),last_order_at:new Date(now-DAY).toISOString(),open:1,past:{delivered:4,returned:0,cancelled:1},
    orders:[{id:'o41',order_no:41,status:'in_delivery',created_at:new Date(now-DAY).toISOString(),total:107,products:[{name:'كريم الورد',qty:1}]},{id:'o9',order_no:9,status:'delivered',created_at:new Date(now-30*DAY).toISOString(),total:60,products:[{name:'ماسك الطين',qty:1}]}]};
   const people={[HER]:known,[OTHER]:{...known,phone:OTHER,name:'هدى',area_id:'a2',area:'كفرسوسة',address:'خلف الحديقة',note:null,open:0,past:{delivered:1,returned:0,cancelled:0},orders:[]},
+   [ONE]:{...known,phone:ONE,name:'ريم',note:null,open:1,past:{delivered:0,returned:0,cancelled:0},orders:[{...known.orders[0],id:'o55',order_no:55,status:'assigned'}]},
    [MOVED]:{...known,phone:MOVED,name:'لمى',area_id:'a9',area:'الميدان',open:2,orders:[]}};
   Object.assign(mode.answers,{commerce_admin_data:data,admin_products:products,commerce_admin_submit_direct_order:'new1'});
+  // The orders of a number as the list has them, with their appointments.
+  const later={deliver_from:new Date(new Date(now+3*DAY).setUTCHours(11,0,0,0)).toISOString(),deliver_to:new Date(new Date(now+3*DAY).setUTCHours(14,0,0,0)).toISOString()};
+  const listed=phone=>{const rows=phone===HER?[{id:'o41',order_no:41,status:'in_delivery',created_at:known.last_order_at,customer_name:'سمر الحلبي',customer_phone:HER,total:107,postponed:{id:'f1',version:1,...later,confirmed:false,reason:'customer_request',postpone_count:1}}]:[];return {rows,total:rows.length,offset:0,limit:50,facets:{}};};
   const shelf=products.map(p=>({product_id:p.id,name:p.name,qty:p.id==='x1'?5:0,reserved:p.id==='x1'?2:0}));
   // Every request answered by what it asks; `slow[name]` holds the answers of one function until the test lets them go, `wrong[name]` fails it.
   const asked=[],slow={},wrong={};
@@ -30,10 +34,12 @@ withConsole(async open=>{
    const request=route.request(),call=request.url().split('/rpc/')[1]?.split('?')[0]||'',body=request.postDataJSON?.()||{};
    if(call)asked.push([call,body]);
    if(slow[call])await slow[call](body);
+   // 'lost': the request left and its answer never came.
+   if(wrong[call]==='lost')return route.abort('failed');
    if(wrong[call])return route.fulfill(json(...wrong[call]));
    const table=new URL(request.url()).pathname.split('/').pop();
    if(table==='captains'||table==='warehouses')return route.fulfill(json(200,table==='captains'?[{id:'c1',name:'سامي',active:true,warehouse_id:'w1'}]:[{id:'w1',name:'مستودع المزة',active:true}]));
-   return route.fulfill(json(200,call==='admin_customer_by_phone'?people[body.p_phone]||{known:false,phone:body.p_phone}:/quote/.test(call)?quoted(body):call==='warehouse_inventory'?shelf:mode.reply(route)));
+   return route.fulfill(json(200,call==='admin_customer_by_phone'?people[body.p_phone]||{known:false,phone:body.p_phone}:/quote/.test(call)?quoted(body):call==='warehouse_inventory'?shelf:call==='admin_order_directory'&&body.p_filters?.search?listed(body.p_filters.search):mode.reply(route)));
   };
   const calls=call=>asked.filter(x=>x[0]===call).map(x=>x[1]),quotes=()=>calls('commerce_admin_quote_direct_order');
   const form=page.locator('#order-create'),at=n=>form.locator('[name='+n+']').first(),submit=form.locator('[type=submit]'),line=form.locator('#order-known [role=status]'),box=page.locator('#order-quote .quote-box');
@@ -58,9 +64,17 @@ withConsole(async open=>{
   assert.deepEqual(await values(),{phone:HER,name:'سمر الحلبي',province:'p1',area:'a1',address:'المزة، شارع 7',note:''},name+'what is known fills the empty fields, the note does not');
   assert.deepEqual(calls('admin_customer_by_phone'),[{p_phone:HER}],name+'asked once');
   assert.match(await form.locator('#order-known').textContent(),/طلب جارٍ واحد.*#41.*قيد التوصيل.*كريم الورد/s,name+'her open order, before a second one');
-  await form.getByRole('button',{name:/إضافة ملاحظة آخر طلب/}).click();
+  // «وين طلبي؟»: the order she is waiting for says that it is postponed, and until when, and its day is the one it was placed on.
+  const running=form.locator('#order-known').getByRole('button',{name:/#41/}),spoken=async()=>(await running.textContent()).replace(/\s+/g,' ').trim();
+  await running.getByText('مؤجل إلى').waitFor();assert.match(await spoken(),/#41 · قيد التوصيل · طُلب أمس.*مؤجل إلى .*، من 2 إلى 5 · مقترح.*كريم الورد/s,name+'the appointment of her order');
+  assert.equal(await running.getAttribute('aria-label'),null,name+'what is on the button is its name');
+  // Her old note is offered while it is not written: one typed by hand takes the offer away, and it is never there twice.
+  const old=form.getByRole('button',{name:/إضافة ملاحظة آخر طلب/});
+  await at('note').fill('رجاءً الاتصال قبل الوصول');assert.equal(await old.count(),0,name+'the note is there already');await at('note').fill('');assert.equal(await old.count(),1);
+  await old.click();
   assert.equal(await at('note').inputValue(),'الاتصال قبل الوصول',name+'the old note is added when it is asked for');
   assert.equal(await page.locator('#sheet').evaluate(s=>s.scrollWidth-s.clientWidth),0,name+'nothing sticks out');
+  if(viewport.width<761)assert.deepEqual(await form.evaluate(f=>[...f.querySelectorAll('.sheet-footer .button,.check-field span')].map(x=>getComputedStyle(x).fontSize)),['15px','15px','15px','15px'],name+'the words of the buttons and of the choices');
 
   // ---- another number: what came with the first one leaves with it, what was written stays ----
   await at('address').fill('المزة، بناء 12');await at('phone').fill('09330002');
@@ -68,6 +82,8 @@ withConsole(async open=>{
   assert.equal(await line.textContent(),'');
   await at('phone').fill(OTHER);await said('لهذا الرقم طلب سابق واحد، أمس','one order');
   assert.deepEqual(await values(),{phone:OTHER,name:'هدى',province:'p1',area:'a2',address:'المزة، بناء 12',note:'الاتصال قبل الوصول'},name+'what was typed is never written over');
+  // An order that is still on its way is not one of her past ones.
+  await at('phone').fill(ONE);await said('لهذا الرقم طلب واحد، أمس','the only order, which is running');
   // An answer that comes after the number was changed is dropped.
   let release;slow.admin_customer_by_phone=body=>body.p_phone===HER?new Promise(r=>{release=r;}):null;
   await at('phone').fill(HER);await at('phone').fill(NEW);
@@ -78,11 +94,21 @@ withConsole(async open=>{
   await at('address').fill('');await at('phone').fill(MOVED);await said('لهذا الرقم 7 طلبات سابقة، آخرها أمس','an area that is closed');
   assert.match(await form.locator('#order-known').textContent(),/طلبان جاريان.*قائمة الطلبات/s,name+'open orders older than the last five are said with the place that lists them');
   assert.deepEqual([await at('province').inputValue(),await at('area').inputValue(),await at('address').inputValue()],['p1','','المزة، شارع 7']);
-  assert.match(await form.locator('#order-area-hint').textContent(),/«الميدان» ليست في القائمة/);await at('area').selectOption('a1');assert.equal(await form.locator('#order-area-hint').textContent(),'');
+  assert.match(await form.locator('#order-area-hint').textContent(),/«الميدان» ليست في القائمة/);assert.equal(await form.locator('#order-area-hint').textContent(),'منطقة آخر طلب «الميدان» ليست في القائمة الآن.');await at('area').selectOption('a1');assert.equal(await form.locator('#order-area-hint').textContent(),'');
   // The draft that comes back from the device knows what was filled: under another number it leaves as well.
   await page.reload();await page.waitForSelector('#page>*');await settle();await start();await said('لهذا الرقم 7 طلبات سابقة، آخرها أمس','the draft that came back');
   assert.equal(await at('name').inputValue(),'لمى');await at('phone').fill(NEW);assert.deepEqual([await at('name').inputValue(),await at('area').inputValue()],['','a1'],name+'only what was chosen by hand stays');
   await leave();
+
+  // ---- the appointment of her order is still being read, or could not be ----
+  slow.admin_order_directory=()=>new Promise(r=>{release=r;});
+  await start();await at('phone').fill(HER);await running.getByText('جارٍ قراءة موعد التوصيل…').waitFor();
+  release();slow.admin_order_directory=null;await running.getByText('مؤجل إلى').waitFor();await leave();
+  wrong.admin_order_directory=[400,{code:'P0001',message:'boom'}];
+  await start();await at('phone').fill(HER);await form.locator('#order-known').getByText('تعذّرت قراءة موعد التوصيل، فقد يكون الطلب مؤجلًا.').waitFor();
+  assert.doesNotMatch(await spoken(),/جارٍ/);wrong.admin_order_directory=null;
+  await form.locator('#order-known').getByRole('button',{name:'إعادة المحاولة'}).click();await running.getByText('مؤجل إلى').waitFor();
+  assert.equal(await form.locator('#order-known').getByText('تعذّرت').count(),0);await leave();
 
   // ---- the lookup fails, and a server that does not know it ----
   wrong.admin_customer_by_phone=[400,{code:'P0001',message:'boom'}];
@@ -131,10 +157,35 @@ withConsole(async open=>{
   assert.equal(await page.locator('#order-quote h3').textContent(),'ملخص الطلب',name+'under the name of what failed');
   wrong.commerce_admin_quote_direct_order=null;await page.locator('#order-quote').getByRole('button',{name:'إعادة المحاولة'}).click();
   await page.waitForFunction(()=>/207/.test(document.querySelector('#order-quote .total')?.textContent));
+  // A press on «إنشاء الطلب» without a total creates nothing, and says so beside the button; the words leave with the total.
+  wrong.commerce_admin_quote_direct_order=[400,{code:'P0001',message:'المنطقة خارج التغطية اليوم'}];
+  await at('qty').fill('3');await page.clock.fastForward(500);await page.locator('#order-quote').getByText('المنطقة خارج التغطية اليوم').waitFor();
+  const tried=quotes().length,none=form.locator('#order-form-error').getByText('لم يُنشأ الطلب، لأن المبلغ الإجمالي لم يُحتسب بعد.');
+  await submit.click();await none.waitFor();await page.clock.fastForward(50);while(quotes().length===tried)await page.waitForTimeout(20);
+  await submit.filter({hasText:'إنشاء الطلب'}).waitFor();assert.equal(await none.isVisible(),true,name+'it stays while there is no total');
+  await page.waitForFunction(()=>{const b=document.querySelector('#order-form-error').getBoundingClientRect(),foot=document.querySelector('#order-create .sheet-footer').getBoundingClientRect();return b.height>0&&b.top>=0&&b.bottom<=foot.top+1;},null,{timeout:4000}).catch(()=>assert.fail(name+'in sight above the button'));
+  wrong.commerce_admin_quote_direct_order=null;await submit.click();await page.clock.fastForward(50);
+  await page.waitForFunction(()=>/307/.test(document.querySelector('#order-quote .total')?.textContent));assert.equal(await form.locator('#order-form-error').textContent(),'');
+  assert.equal(calls('commerce_admin_submit_direct_order').length,0,name+'and nothing was created');
   // The server says that more is asked for than the captain has.
   assert.match(await form.locator('.order-line').first().textContent(),/المتاح 3/,name+'what is on the shelf of her captain');
   await at('qty').fill('4');assert.match(await form.locator('.order-line').first().textContent(),/المتاح 3 فقط/,name+'more than there is');
   await leave();
+
+  // ---- the answer to «إنشاء الطلب» while the last field still has the focus ----
+  // A tap on a phone does not take the focus: the press comes from the page itself, as it does there.
+  await start();await at('phone').fill(HER);await said('لهذا الرقم 6 طلبات سابقة، آخرها أمس','known for the press');await add('ورد','كريم الورد');await page.clock.fastForward(500);await box.waitFor();
+  const wrote=()=>calls('commerce_admin_submit_direct_order'),problem=form.locator('#order-form-error'),tap=async text=>{await at('note').click();await page.keyboard.type(text);await submit.evaluate(b=>b.click());};
+  for(const [answer,words] of [[[400,{code:'P0001',message:'المنتج لم يعد متاحًا'}],/المنتج لم يعد متاحًا/],['lost',/لم يصل|انقطع|الاتصال/]]){
+   wrong.commerce_admin_submit_direct_order=answer;await tap(' أ');
+   await page.waitForFunction(()=>document.querySelector('#order-form-error').textContent);assert.match(await problem.textContent(),words,name+'the answer is said');
+   assert.match(await submit.textContent(),/إنشاء الطلب/);assert.equal(await submit.isDisabled(),false);
+  }
+  // It may have been created: the same press again is the same order, whatever has the focus.
+  const twice=wrote().length;wrong.commerce_admin_submit_direct_order=[400,{code:'P0001',message:'تغيّر السعر أو أجرة التوصيل؛ راجع الملخص'}];
+  await submit.evaluate(b=>b.click());await problem.getByText('تغيّر السعر أو أجرة التوصيل، فأُعيد احتساب الملخص.',{exact:false}).waitFor();
+  assert.equal(wrote().length,twice+1);assert.equal(wrote().at(-1).p_request,wrote().at(-2).p_request,name+'one order, one request');
+  wrong.commerce_admin_submit_direct_order=null;await leave();
 
   // ---- products and marketers by typing ----
   await start();await at('phone').fill(HER);await said('لهذا الرقم 6 طلبات سابقة، آخرها أمس','known once more');
@@ -164,10 +215,15 @@ withConsole(async open=>{
   // ---- her open order, and back to the new one ----
   await start();await at('phone').fill(HER);await said('لهذا الرقم 6 طلبات سابقة، آخرها أمس','before opening');await add('ورد','كريم الورد');
   mode.answers.admin_order_details={id:'o41',order_no:41,status:'in_delivery',order_source:'operations',customer_name:'سمر',customer_phone:HER,total:107,delivery_fee:7,created_at:known.last_order_at,items:[]};
-  await form.locator('#order-known').getByRole('button',{name:/فتح الطلب #41/}).click();
+  await form.locator('#order-known').getByRole('button',{name:/#41/}).click();
   await page.locator('#sheet').getByRole('heading',{name:'الطلب #41'}).waitFor();assert.equal(await page.locator('#confirm').evaluate(d=>d.open),false,name+'nothing is lost, so nothing is asked');
   await page.locator('#toast').getByRole('button',{name:'العودة إلى الطلب الجديد'}).click();await form.waitFor();
   assert.deepEqual([await at('phone').inputValue(),await at('name').inputValue(),await at('product').inputValue()],[HER,'سمر الحلبي','x1'],name+'the new order is as it was left');
+  // A draft that an older copy of the page kept with an empty first line: the buttons of a product are that product's.
+  await page.evaluate(()=>{const key='naturecare-new-order',x=JSON.parse(localStorage.getItem(key));x.draft.lines.unshift({product:'',qty:'1',profit:'0'});localStorage.setItem(key,JSON.stringify(x));});
+  await page.reload();await page.waitForSelector('#page>*');await settle();await start();
+  await form.getByRole('button',{name:'كمية أكثر من كريم الورد'}).click();assert.equal(await at('qty').inputValue(),'2',name+'one more of the product');
+  await form.getByRole('button',{name:'حذف كريم الورد من الطلب'}).click();assert.equal(await form.locator('.order-line').count(),0,name+'and it leaves with one press');
   await leave();
 
   // ---- from an empty form to a created order, by the keyboard alone ----
