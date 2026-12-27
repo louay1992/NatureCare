@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { SummaryLoading } from "./Loading";
+import { Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { cooldown, readyText, type OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { useOrderLink } from "@naturecare/ui/src/useOrderConfirmation";
 import { api } from "../services/api";
@@ -385,10 +386,7 @@ function ReadOnlyPage({ order, info, reply, disabled }: Content) {
     );
   if (!page)
     return (
-      <View style={[styles.center, { minHeight: 180, gap: 12 }]}>
-        <ActivityIndicator color={c.primary} />
-        <Text style={s.muted}>جارٍ فتح نسخة القراءة…</Text>
-      </View>
+      <SummaryLoading label="جارٍ فتح صفحة الزبون للقراءة…" testID="reply-loading" />
     );
   const items = page.products;
   const orderView = info.order;

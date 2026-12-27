@@ -22,6 +22,7 @@ import * as Haptics from "expo-haptics";
 import { BlurView } from "expo-blur";
 import { Icon, Text, UiContext, useMotion, useTheme } from "./primitives";
 import { useAnimatedValue } from "./animation";
+import { touchPoint } from "./useTapGuard";
 import { Landing, landRun, ease } from "@naturecare/ui";
 
 const native = Platform.OS !== "web";
@@ -220,6 +221,7 @@ export function LongPressMenu({
   head,
   actions,
   children,
+  holdConsumed,
   testID,
 }: {
   title: string;
@@ -229,6 +231,7 @@ export function LongPressMenu({
    *  pills, then the amount and the place. Replaces title and subtitle on screen; the title stays the spoken name. */
   head?: MenuHead;
   actions: MenuAction[];
+  holdConsumed?:()=>boolean;
   children: (open: () => void) => React.ReactNode;
   testID?: string;
 }) {
@@ -239,14 +242,12 @@ export function LongPressMenu({
     lift = useAnimatedValue(0);
   const [open, setOpen] = useState(false);
   const holder = useRef<React.ElementRef<typeof View>>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null),
-    start = useRef<{ x: number; y: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const start = useRef<{ x:number; y:number; at:number; eligible:boolean } | null>(null);
   const { height } = useWindowDimensions();
   const show = () => setOpen(true);
   useEffect(() => {
     if (!open) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
     if (prefs.haptics && native) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     if (motion) {
       Animated.sequence([
@@ -262,16 +263,40 @@ export function LongPressMenu({
     return landRun(Animated.timing(lift, { toValue: 1, duration: 200, easing: ease.out, useNativeDriver: native }), () => lift.setValue(1), 200);
   }, [open, motion, prefs.haptics, press, lift, title]);
   const cancel = () => {
+    if (!start.current && !timer.current) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     start.current = null;
-    Animated.timing(press, { toValue: 1, duration: 120, useNativeDriver: native }).start();
+    if(!motion) press.setValue(1);
+    else Animated.timing(press, { toValue: 1, duration: 120, useNativeDriver: native }).start();
   };
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if(state !== "active") {
+        if(timer.current) clearTimeout(timer.current);
+        timer.current=null;start.current=null;press.setValue(1);
+      }
+    });
+    return () => { sub.remove(); if(timer.current) clearTimeout(timer.current); };
+  },[press,title]);
   const close = () => setOpen(false);
   const begin = (e: GestureResponderEvent) => {
-    start.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-    if (motion) Animated.timing(press, { toValue: 0.97, duration: 400, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
-    timer.current = setTimeout(() => setOpen(true), 400);
+    cancel();
+    const p = touchPoint(e);
+    if(!p || e.nativeEvent.touches?.length > 1) return;
+    const target=e.nativeEvent.target as unknown as Element;
+    const eligible=native||!target?.closest?.('button,[role="button"],[data-protect-hold]');
+    start.current = {...p,at:Date.now(),eligible};
+    if (motion&&eligible) Animated.timing(press, { toValue: 0.97, duration: 400, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
+  };
+  // Only release may commit a hold. A stationary pause before scrolling
+  // or swiping must never insert a live overlay underneath the finger.
+  const finish = (e:GestureResponderEvent) => {
+    const p=start.current,q=touchPoint(e);
+    cancel();
+    if(!p||!q||!p.eligible||Date.now()-p.at<400||Math.hypot(p.x-q.x,p.y-q.y)>8||holdConsumed?.())return;
+    if(!native&&e.cancelable)e.preventDefault();
+    timer.current=setTimeout(()=>{timer.current=null;if(AppState.currentState!=="background")show()},64);
   };
   return (
     <>
@@ -282,11 +307,13 @@ export function LongPressMenu({
         onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && setOpen(true)}
         onTouchStart={begin}
         onTouchMove={(e) => {
-          const p = start.current;
-          // Scrolling while holding is not a long press.
-          if (p && (Math.abs(e.nativeEvent.pageX - p.x) > 8 || Math.abs(e.nativeEvent.pageY - p.y) > 8)) cancel();
+          const p=start.current;
+          if (!p) return;
+          const q=touchPoint(e);
+          if (!q || e.nativeEvent.touches?.length > 1 || Math.hypot(q.x-p.x,q.y-p.y)>8) cancel();
         }}
-        onTouchEnd={cancel}
+        onPointerCancel={cancel}
+        onTouchEnd={finish}
         onTouchCancel={cancel}
         style={{ transform: [{ scale: press }] }}
       >
@@ -519,21 +546,51 @@ export function UpdateBanner({ label, version, active, onPress }: { label: strin
   );
 }
 
-/** Lift the active destination, then settle. Interrupted or reduced motion always leaves a still icon. */
-export function TabIcon({ on, children }: { on: boolean; children: React.ReactNode }) {
-  const motion = useMotion();
-  const phase = useAnimatedValue(1);
-  useEffect(() => {
-    if (!on || !motion) { phase.setValue(1); return; }
+/** Once per selection. Never keep a destination active just to finish a motion. */
+function useIconArrival(on:boolean, ms:number) {
+  const phase=useAnimatedValue(1);
+  const motion=useMotion();
+  const last=useRef(false);
+  useEffect(()=>{
+    const entered=on&&!last.current;
+    last.current=on;
+    if(!entered||!motion||AppState.currentState==="background"){phase.setValue(1);return;}
     phase.setValue(0);
-    const run = Animated.timing(phase, { toValue:1, duration:260, useNativeDriver:native, isInteraction:false, easing:ease.out });
-    run.start();
-    return ()=>run.stop();
-  }, [on, motion, phase]);
+    const run=Animated.timing(phase,{toValue:1,duration:ms,useNativeDriver:native,isInteraction:false,easing:Easing.out(Easing.quad)});
+    const stop=landRun(run,()=>phase.setValue(1),ms);
+    const settle=()=>{stop();phase.setValue(1);};
+    const sub=AppState.addEventListener("change",settle);
+    return ()=>{sub.remove();settle();};
+  },[on,motion,ms,phase]);
+  return phase;
+}
+
+export function TabIcon({ on, destination, children }: { on:boolean; destination?:string; children:React.ReactNode }) {
+  const motion=useMotion();
+  const phase=useIconArrival(on,280);
+  const tab=destination||(React.isValidElement<{name?:string}>(children)?children.props.name:"");
+  const order=tab==="orders"||tab==="truck"||tab==="box", stock=tab==="stock"||tab==="boxes";
+  const account=tab==="account"||tab==="wallet", sale=tab==="sale"||tab==="plus";
+  const inputRange=[0,.44,.72,1];
   return <Animated.View style={motion&&on?{transform:[
-    {scale:phase.interpolate({inputRange:[0,.52,1],outputRange:[.91,1.08,1]})},
-    {translateY:phase.interpolate({inputRange:[0,.52,1],outputRange:[1,-2,0]})}
+    {translateX:phase.interpolate({inputRange,outputRange:order?[4,-1.6,.6,0]:[0,0,0,0]})},
+    {translateY:phase.interpolate({inputRange,outputRange:stock?[-3,1,-.6,0]:account?[2,0,0,0]:[1,-2,.5,0]})},
+    {rotate:phase.interpolate({inputRange,outputRange:account?["-10deg","5deg","-2deg","0deg"]:sale?["-45deg","6deg","0deg","0deg"]:["0deg","0deg","0deg","0deg"]})},
+    {scale:phase.interpolate({inputRange,outputRange:stock?[.93,1.04,.98,1]:[.91,1.09,1.02,1]})}
   ]}:undefined}>{children}</Animated.View>;
+}
+
+/** Trigger on a new message only. Informational notices must never imply a payment was made. */
+export function ResultIcon({error,success=false,color="#fff",size=21}:{error:boolean;success?:boolean;color?:string;size?:number}) {
+  const phase=useIconArrival(true,error?240:320);
+  const motion=useMotion();
+  return <Animated.View accessible={false} pointerEvents="none" style={motion?{transform:[
+    {translateX:phase.interpolate({inputRange:[0,.25,.5,.75,1],outputRange:error?[0,3,-2,1,0]:[0,0,0,0,0]})},
+    {scale:phase.interpolate({inputRange:[0,.55,1],outputRange:error?[1,1,1]:[.8,1.11,1]})},
+    {rotate:phase.interpolate({inputRange:[0,1],outputRange:error?["180deg","180deg"]:["-8deg","0deg"]})},
+  ]}:error?{transform:[{rotate:"180deg"}]}:undefined}>
+    <Icon name={success&&!error?"checkc":"info"} size={size} color={color}/>
+  </Animated.View>;
 }
 
 /** A short highlight for the card the captain was taken to (a new order, a due follow-up); nothing when motion is off. */
@@ -542,9 +599,11 @@ export function FlashFrame({ on, children }: { on: boolean; children: React.Reac
   const motion = useMotion();
   const v = useAnimatedValue(0);
   useEffect(() => {
-    if (!on || !motion) return;
+    if (!on || !motion) {v.setValue(0);return;}
     v.setValue(1);
-    Animated.timing(v, { toValue: 0, duration: 1400, delay: 250, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
+    const run=Animated.timing(v, { toValue: 0, duration: 1400, delay: 250, easing: Easing.out(Easing.quad), useNativeDriver: native, isInteraction:false });
+    const stop=landRun(run,()=>v.setValue(0),1650);
+    return ()=>{stop();v.setValue(0);};
   }, [on, motion, v]);
   // The accent sits on its own layer behind the card and only its opacity fades, so the native driver runs the fade on
   // the UI thread: the highlight starts right after a navigation, when JavaScript is busiest.
@@ -565,14 +624,15 @@ export function Bump({ value, children }: { value: number; children: React.React
   const scale = useAnimatedValue(1);
   const seen = useRef(value);
   useEffect(() => {
+    if (!motion) {seen.current=value;scale.setValue(1);return;}
     if (seen.current === value) return;
     seen.current = value;
-    if (!motion) return;
     scale.setValue(1);
-    Animated.sequence([
+    const run=Animated.sequence([
       Animated.timing(scale, { toValue: 1.22, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
       Animated.spring(scale, { toValue: 1, speed: 22, bounciness: 10, useNativeDriver: Platform.OS !== "web" }),
-    ]).start();
+    ]);
+    return landRun(run,()=>scale.setValue(1),400);
   }, [value, motion, scale]);
   return <Animated.View style={{ transform: [{ scale }] }}>{children}</Animated.View>;
 }

@@ -8,6 +8,7 @@
  * a side's card with the movements «تفكيك» → the private sale's «يُفتح من علبة».
  * Usage: npm run export:web && node tests/packs-shots.cjs [out-dir] [variant ...]
  * Variants (all when none is named): 320 390 820 night large reduced. Not part of CI. */
+const { saleFixture, openCategory } = require("./sale-fixture.cjs");
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -137,7 +138,7 @@ function warehouse() {
         if (!raced && body.p_action === "open") { raced = true; wh.products["box-tea"].reserved = 2; }
         try { result = wh.act(body.p_product, body.p_action, body.p_boxes); }
         catch (e) { return json(400, { code: "P0001", message: e.message, details: null, hint: null }); }
-      } else if (fn === "captain_catalog") {
+      } else if (["captain_catalog", "captain_sale_directory", "captain_sale_selection"].includes(fn)) {
         const free = (id) => Math.max(0, wh.products[id].qty - wh.products[id].reserved);
         result = { schema: 1, products: [
           { id: "box-tea", name: wh.products["box-tea"].name, category: "المتممات الغذائية", admin_price: 90000, profit_cap: 18000, available: free("box-tea") },
@@ -147,6 +148,7 @@ function warehouse() {
           { id: "sachet-coffee2", name: "القهوة الخضراء للتنحيف · ظرف", category: "التنحيف", admin_price: 8000, profit_cap: 1600, available: 40, pack: { box_id: "box-coffee2", size: 20 } },
           { id: "p-argan", name: "زيت الأرغان المغربي النقي", category: "العناية بالشعر", admin_price: 45000, profit_cap: 9000, available: 9 },
         ] };
+        if (fn !== "captain_catalog") result = saleFixture(fn, body, result.products);
       } else if (fn === "order_history") result = [];
       else if (fn === "order_marks") result = [];
       else if (p.includes("/rpc/") && fn !== "mark_notifications_read") return json(404, { code: "PGRST202", message: "Could not find the function" });
@@ -250,9 +252,12 @@ function warehouse() {
 
       // 7. The private sale: a sachet whose next piece opens a box says so, quietly.
       await page.getByTestId("tab-sale").click();
+      await openCategory(page, "المتممات الغذائية");
+      await page.getByTestId("sale-product-sachet-tea").waitFor();
+      assert.equal(await page.getByTestId("sale-opens-box-sachet-tea").count(), 0, "13 open sachets cover the next piece");
+      await openCategory(page, "التنحيف");
       await page.getByTestId("sale-product-sachet-coffee2").waitFor({ timeout: 20000 });
       await page.getByTestId("sale-opens-box-sachet-coffee2").waitFor();
-      assert.equal(await page.getByTestId("sale-opens-box-sachet-tea").count(), 0, "13 open sachets cover the next piece");
       await page.getByTestId("sale-product-sachet-coffee2").scrollIntoViewIfNeeded();
       await shot("08-sale-opens-box", 900); await fits("sale");
       if (errors.length) failures.push(`${name}: page errors: ${errors.join(" | ")}`);

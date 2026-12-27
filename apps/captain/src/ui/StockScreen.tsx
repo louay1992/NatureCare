@@ -1,5 +1,7 @@
+import { AnimatedLogo as SmallLogo } from "./AnimatedLogo";
 import { sortStock, stockOrder, collectPages, type ExtraFilters, finerHistory, localHistory, type StockOrder } from "../domain/stockTools";
 import { FamilyArt } from "./FieldKit";
+import { useAuditEnabled, mayCount, verifyCount, savedCount, rememberCount, countScope } from "../services/quickCount";
 import { useLiveRevision } from "../services/liveBus";
 // Captain stock (hundreds of products): one screen for finding a product and seeing what is free to sell.
 // Journey: entry (content-shaped rows) → search by name or code / scan a barcode / state filter / category → the list
@@ -114,8 +116,8 @@ function Count({ value, style }: { value: number; style: React.ComponentProps<ty
 
 /** Freeze a read-only count at the start of the session. No quantities are written to inventory. */
 const AuditContext=React.createContext<{start:()=>void;compact:boolean}|null>(null);
-function AuditSheet({initial,load,total,close,chooseCategory}:{
-  initial?:StockRow;load?:(active:()=>boolean)=>Promise<StockRow[]>;total:number;close:()=>void;chooseCategory?:()=>void;
+function AuditSheet({initial,load,total,close,chooseCategory,scope}:{
+  initial?:StockRow;load?:(active:()=>boolean)=>Promise<StockRow[]>;total:number;close:()=>void;chooseCategory?:()=>void;scope:string;
 }){
   const {s,colors}=useTheme();
   const tick=useHaptic();
@@ -125,41 +127,76 @@ function AuditSheet({initial,load,total,close,chooseCategory}:{
   const [values,setValues]=useState<Record<number,number>>({});
   const [limit,extend]=useState(30);
   const [busy,wait]=useState(false),[error,fail]=useState("");
-  const version=useRef(0);
+  const [tab,pick]=useState<"all"|"gap"|"pending">("all");
+  const [starting,ask]=useState(false);
+  const ref=useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const top=()=>requestAnimationFrame(()=>ref.current?.scrollTo({y:0,animated:false}));
+  const version=useRef(0), flight=useRef(false);
+  const saved=savedCount(scope);
+  const allowed=useAuditEnabled();
   useEffect(()=>{const seq=version;return ()=>{seq.current++}},[]);
-  const start=async()=>{
-    if(!load||busy)return;
+  useEffect(()=>{
+    if(!allowed||!mayCount()||initial||!list.length)return;
+    rememberCount(scope,{rows:list,counts:values,at:index,entry});
+  },[allowed,list,initial,scope,values,index,entry]);
+  const checked=async(work:(active:()=>boolean)=>void|Promise<void>)=>{
+    if(flight.current||!mayCount())return;
     const seq=++version.current;
-    const active=()=>version.current===seq;
+    const active=()=>version.current===seq&&mayCount();
+    flight.current=true;
     wait(true);fail("");
     try{
-      const rows=await load(active);
-      if(!active())return;
-      if(rows.length)setList(rows);
-      else fail("لا أصناف متاحة للعدّ. حدّث نتائج الجرد.");
+      if(await verifyCount()&&active())await work(active);
     }catch(e){if(active())fail(message(e))}
-    finally{if(active())wait(false)}
+    finally{flight.current=false;if(active()){wait(false);ask(false)}}
   };
+  const start=()=>checked(async active=>{
+    if(!load)return;
+    const rows=await load(active);
+    if(!active())return;
+    if(rows.length){setList(rows);focus(0);setValues({});setEntry("");top()}
+    else fail("لا أصناف متاحة للعدّ. حدّث نتائج الجرد.");
+  });
   const counted=Object.keys(values).length;
   const item=list[index];
   const move=(next:number)=>{
-    tick();focus(next);setEntry(values[next]==null?"":String(values[next]));fail("");search("");
+    tick();focus(next);setEntry(values[next]==null?"":String(values[next]));fail("");search("");pick("all");top();
   };
   const save=()=>{
-    if(!entry){fail("أدخل العدد الفعلي أو اختر تخطّي.");return}
-    setValues(prev=>({...prev,[index]:Number(entry)}));
-    move(index+1);
+    if(!mayCount()||!allowed||busy||!item)return;
+    if(!entry||!/^\d{1,8}$/.test(entry)){fail("أدخل العدد الفعلي أو اختر تخطّي.");return}
+    void checked(()=>{
+      const wasCounted=values[index]!==undefined;
+      setValues(prev=>({...prev,[index]:Number(entry)}));
+      const next=list.findIndex((_,i)=>i>index&&values[i]==null);
+      move(wasCounted||next<0?list.length:next);
+    });
   };
   const note=(label:string)=><View style={[s.row,{gap:6,padding:10,borderRadius:12,backgroundColor:colors.soft,alignItems:"flex-start"}]}>
     <Icon name="info" size={16}/><Text style={{flex:1,fontSize:13,lineHeight:21,color:colors.muted}}>{label}</Text>
   </View>;
   const notice=error?<Text accessibilityRole="alert" style={{color:colors.red,fontSize:14}}>{error}</Text>:null;
+  if(!allowed)return null;
   if(!list.length)return <Sheet title="العدّ السريع" edge onClose={close}>
-    {note("عدّ الكمية الموجودة فعلياً بما فيها المحجوز. أدخل ما تراه أولاً، ثم راجع الفروق دون تعديل الرصيد.")}
+    <View style={{backgroundColor:colors.navy,gap:5,padding:15,borderRadius:17}}>
+      <Text style={{color:colors.accent,fontWeight:"700"}}>جرد البداية · {total} صنف</Text>
+      <Text style={{fontWeight:"700",fontSize:18,color:"#fff"}}>عدّ الموجود فعلاً على الرفّ</Text>
+      <Text style={{color:colors.headerText,fontSize:14}}>احسب المحجوز واستبعد ما في الطريق. راجع الفروق دون تغيير رصيد المخزون.</Text>
+    </View>
     {notice}
-    {busy?<StockSkeleton density="dense" count={1} label="جارٍ تجهيز الأصناف للعدّ"/>:
-      <Button testID="audit-start" field icon="note" disabled={!total} label={"بدء عدّ النتائج · "+total} onPress={()=>void start()}/>}
-    {chooseCategory&&<Pressable accessibilityRole="button" disabled={busy} onPress={chooseCategory} style={[s.row,{minHeight:48,gap:8}]}>
+    {busy?<StockSkeleton density="dense" count={1} label="جارٍ تجهيز الأصناف للعدّ"/>:<>
+      {saved&&!starting&&<>
+        <Button testID="audit-resume" field icon="note" label={(saved.at>=saved.rows.length?"مراجعة العدّ":"متابعة العدّ")+" · "+Object.keys(saved.counts).length+" من "+saved.rows.length} onPress={()=>void checked(()=>{
+          setList(saved.rows);setValues(saved.counts);focus(saved.at);setEntry(saved.entry);top()
+        })}/>
+        <Text style={s.muted}>محفوظ مؤقتاً في جلسة التطبيق الحالية. إذا تغيّر المخزون، ابدأ عدّاً جديداً.</Text>
+      </>}
+      {starting&&note("بدء جرد جديد يستبدل العدّ السابق لنفس المجموعة.")}
+      <Button testID="audit-start" field icon="note" outline={!!saved&&!starting} disabled={!total}
+        label={starting?"استبدال العدّ السابق":saved?"بدء عدّ جديد":"بدء عدّ النتائج · "+total} onPress={()=>saved&&!starting?ask(true):void start()}/>
+      {starting&&<Button outline field label="رجوع" onPress={()=>ask(false)}/>}
+    </>}
+    {chooseCategory&&!starting&&<Pressable accessibilityRole="button" disabled={busy} onPress={chooseCategory} style={[s.row,{minHeight:48,gap:8}]}>
       <Icon name="grid" size={18}/><Text style={{flex:1,fontWeight:"700",fontSize:15}}>اختيار تصنيف أولاً</Text><Icon name="leftArrow" size={15}/>
     </Pressable>}
   </Sheet>;
@@ -167,17 +204,25 @@ function AuditSheet({initial,load,total,close,chooseCategory}:{
     const changes=list.filter((r,i)=>values[i]!=null&&values[i]!==r.on_hand);
     const pending=list.findIndex((_,i)=>values[i]==null);
     const q=digits(query).trim().toLowerCase();
-    const matches=list.map((r,i)=>({r,i})).filter(({r})=>!q||r.name.toLowerCase().includes(q)||r.barcode?.toLowerCase().includes(q));
-    return <Sheet title="نتيجة العدّ" edge onClose={close}>
+    const matches=list.map((r,i)=>({r,i})).filter(({r,i})=>(tab==="all"||(tab==="gap"?values[i]!=null&&values[i]!==r.on_hand:values[i]==null))&&(!q||r.name.toLowerCase().includes(q)||r.barcode?.toLowerCase().includes(q)));
+    return <Sheet title="نتيجة العدّ" edge="details" onClose={close} scrollRef={ref} footer={
+      pending>=0?<Button field testID="audit-pending" label={"متابعة العدّ · "+(list.length-counted)} icon="note" onPress={()=>move(pending)}/>:
+      <Button field label="تمّت المراجعة" testID="audit-finish" icon="check" onPress={close}/>}>
       <View style={s.row}><Text style={{flex:1,fontWeight:"700"}}>المعدود {counted} من {list.length}</Text>
         <Text style={{color:changes.length?colors.warning:colors.green,fontWeight:"700"}}>فروقات {changes.length}</Text></View>
-      {note("العدّ للمقارنة فقط مع رصيد بداية العدّ. أعد عدّ أي صنف تغيّر رصيده خلال المراجعة.")}
-      {pending>=0&&<Button field label={"متابعة العدّ · "+(list.length-counted)} icon="note" onPress={()=>move(pending)}/>}
-      {list.length>1&&<TextInput value={query} onChangeText={search} style={s.input} placeholder="الصنف أو الباركود" accessibilityLabel="بحث للعدّ" placeholderTextColor={colors.muted}/>}
-      {!matches.length&&<Text style={s.muted}>لا يوجد صنف مطابق</Text>}
+      <Fill ratio={counted/list.length} color={colors.action} height={7} track={colors.border}/>
+      {note("الفروقات مقارنة برصيد بداية العدّ. لم يتغيّر رصيد المخزون. اضغط على الصنف لتعديل عدده.")}
+      {list.length>1&&<>
+      <View style={[s.row,{gap:4}]}>{([["all","الأصناف"],["gap","الفروقات"],["pending","المتبقي"]] as const).map(([k,label])=>
+        <Pressable key={k} testID={"audit-filter-"+k} accessibilityRole="button" accessibilityState={{selected:tab===k}} onPress={()=>pick(k)}
+          style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",backgroundColor:k===tab?colors.soft:colors.card,borderRadius:11}}>
+          <Text style={{fontWeight:"700",fontSize:14,color:tab===k?colors.primary:colors.muted}}>{label}</Text>
+        </Pressable>)}</View>
+      <TextInput value={query} onChangeText={search} style={s.input} placeholder="الصنف أو الباركود" accessibilityLabel="بحث للعدّ" placeholderTextColor={colors.muted}/></>}
+      {!matches.length&&<Text style={s.muted}>{q?"لا يوجد صنف مطابق":tab==="gap"?"لا فروقات مسجّلة":"اكتمل العدّ"}</Text>}
       {matches.slice(0,limit).map(({r,i})=>{
         const diff=values[i]-r.on_hand;
-        return <Pressable key={r.product_id} accessibilityRole="button" onPress={()=>move(i)} style={[s.row,{borderBottomWidth:1,borderColor:colors.border,minHeight:52}]}>
+        return <Pressable key={r.product_id} testID={"audit-edit-"+i} accessibilityRole="button" onPress={()=>move(i)} style={[s.row,{borderBottomWidth:1,borderColor:colors.border,minHeight:52}]}>
           <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14}}>{r.name}</Text>
             {values[i]!=null&&<Text style={[s.muted,{fontSize:13}]}>الموجود {r.on_hand} · المعدود {values[i]}</Text>}</View>
           <Text style={{fontSize:13,color:values[i]==null?colors.muted:diff?colors.warning:colors.green}}>{values[i]==null?"لم يُعدّ":diff===0?"مطابق":(diff>0?"زيادة ":"نقص ")+Math.abs(diff)}</Text>
@@ -187,48 +232,51 @@ function AuditSheet({initial,load,total,close,chooseCategory}:{
       {matches.length>limit&&<Button field outline label="المزيد من الأصناف" onPress={()=>extend(limit+30)}/>}
     </Sheet>
   }
-  return <Sheet title="العدّ السريع" edge onClose={close}
-    footer={<View style={{gap:8}}>
-      <View style={[s.row,{gap:7}]}>
-        <Button testID="audit-next" compact={width/fontScale<375} field style={{flex:1.13}} icon="check" label="تسجيل ومتابعة" onPress={save}/>
-        <Button compact={width/fontScale<375} field style={{flex:1}} outline icon="leftArrow" label="تخطّي" onPress={()=>move(index+1)}/>
-      </View>
-      <Pressable accessibilityRole="button" onPress={()=>move(list.length)} style={{alignItems:"center",justifyContent:"center",minHeight:44}}>
-        <Text style={{fontWeight:"700",color:colors.primary,fontSize:14}}>مراجعة ما عددته</Text>
-      </Pressable>
+  return <Sheet title="العدّ السريع" edge onClose={close} scrollRef={ref}
+    footer={<View style={[s.row,{gap:7}]}>
+        <Button testID="audit-next" disabled={busy} compact={width/fontScale<375} field style={{flex:1.55}} icon="check" label={busy?"جارٍ التحقق…":values[index]!=null?"تعديل ومراجعة":index+1===list.length?"تسجيل ومراجعة":"تسجيل ومتابعة"} onPress={save}/>
+        {list.length>1&&<Button compact field style={{flex:1}} outline disabled={busy} label="تخطّي" onPress={()=>move(index+1)}/>}
     </View>}>
     <View style={[s.row,{gap:6}]}>
-      {index>0&&<Pressable accessibilityRole="button" accessibilityLabel="الصنف السابق" onPress={()=>move(index-1)} style={s.iconButton}><Icon name="back" size={16}/></Pressable>}
+      {index>0&&<Pressable accessibilityRole="button" accessibilityLabel="الصنف السابق" disabled={busy} onPress={()=>move(index-1)} style={s.iconButton}><Icon name="back" size={16}/></Pressable>}
       <Text accessibilityLiveRegion="polite" style={{flex:1,color:colors.muted,fontSize:14}}>الصنف {index+1} من {list.length}</Text>
       <Text style={{fontWeight:"700",fontSize:15}}>المعدود {counted}</Text>
     </View>
     <Fill key={counted} ratio={counted/list.length} color={colors.action} height={7} track={colors.border}/>
-    <View style={[s.row,{gap:10}]}>
+    <Stagger key={item.product_id} index={0} group="stock-count"><View style={[s.row,{gap:10}]}>
       {item.image?<Image source={{uri:item.image}} style={{width:60,height:60,borderRadius:14}} resizeMode="contain"/>:<FamilyArt name={item.category||item.name}/>}
       <View style={{flex:1}}>
         <Text style={{fontWeight:"700",fontSize:17}}>{item.name}</Text>
         <Text style={{fontSize:13,color:colors.muted}}>{[item.category,item.barcode].filter(Boolean).join(" · ")}</Text>
       </View>
-    </View>
-    {note("عدّ الموجود فعلياً مع المحجوز، واستثنِ ما في الطريق.")}
-    <View style={{gap:6}}>
-      <Text style={{fontSize:13,color:colors.muted}}>العدد الفعلي · قطعة</Text>
-      <TextInput value={entry} onChangeText={v=>{
+    </View></Stagger>
+    <Text style={{fontSize:13,color:colors.muted}}>العدد الفعلي مع المحجوز · قطعة</Text>
+    <View style={[s.row,{gap:7}]}>
+      <Button testID="audit-plus" disabled={busy} compact field style={{width:50,minWidth:50}} label="+" onPress={()=>{fail("");setEntry(String(Math.min(99999999,Number(entry)+1)))}}/>
+      <TextInput testID="audit-qty" editable={!busy} value={entry} onChangeText={v=>{
         const text=digits(v).trim();
         if(!/^\d{0,8}$/.test(text)){fail("أدخل عدداً صحيحاً من ثمانية أرقام أو أقل.");setEntry("");return}
         setEntry(text);fail("");
-      }}
-        accessibilityLabel="عدد القطع الفعلي" style={s.input} placeholder="أدخل العدد" placeholderTextColor={colors.muted} keyboardType="number-pad"/>
-      {notice}
+      }} onSubmitEditing={save} returnKeyType="next" blurOnSubmit={false}
+        accessibilityLabel="عدد القطع الفعلي" style={[s.input,{flex:1,minWidth:0,width:0,fontSize:20,textAlign:"center",fontWeight:"700",minHeight:53}]} placeholder="العدد" placeholderTextColor={colors.muted} keyboardType="number-pad"/>
+      <Button testID="audit-minus" compact field style={{width:50,minWidth:50}} label="−" disabled={busy||!Number(entry)} onPress={()=>setEntry(String(Math.max(0,Number(entry)-1)))}/>
     </View>
+    {notice}
+    <View style={[s.row,{gap:5}]}>
+      <Button testID="audit-zero" disabled={busy} style={{minWidth:58}} compact field outline label="صفر" onPress={()=>{setEntry("0");fail("")}}/>
+      <Pressable testID="audit-results" disabled={busy} accessibilityRole="button" onPress={()=>move(list.length)} style={{alignItems:"center",justifyContent:"center",minHeight:48,flex:1}}>
+        <Text style={{fontWeight:"700",color:colors.primary,fontSize:14}}>مراجعة ما عددته</Text>
+      </Pressable>
+    </View>
+    {!initial&&<Text style={[s.muted,{fontSize:12}]}>يمكنك إغلاق النافذة والمتابعة قبل إغلاق التطبيق أو تسجيل الخروج.</Text>}
   </Sheet>
 }
-
 export function StockCount({data}:{data:Snapshot}){
   const {s,colors}=useTheme();
   const [open,show]=useState(false);
   const audit=React.useContext(AuditContext);
-  if(audit?.compact)return null;
+  const enabled=useAuditEnabled(show);
+  if(!enabled||audit?.compact)return null;
   const close=()=>show(false);
   return <>
     <Pressable testID="stock-audit" accessibilityRole="button" onPress={()=>audit?audit.start():show(true)}
@@ -236,7 +284,7 @@ export function StockCount({data}:{data:Snapshot}){
       <Icon name="note" size={16} color={colors.accent}/><Text style={{fontWeight:"700",color:"#fff",fontSize:14}}>عدّ سريع</Text>
     </Pressable>
     {open&&<Modal visible transparent onRequestClose={close}>
-      <AuditSheet total={data.stock.length} close={close} load={async()=>data.stock.map(r=>rowFromStock(r,Number(data.settings.low_stock||3)))}/>
+      <AuditSheet scope={countScope(data)} total={data.stock.length} close={close} load={async()=>data.stock.map(r=>rowFromStock(r,Number(data.settings.low_stock||3)))}/>
     </Modal>}
   </>;
 }
@@ -288,7 +336,7 @@ function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: s
       </Animated.View>
       <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
       <Tap accessibilityRole="button" accessibilityLabel="مسح باركود" testID="stock-scan" depth={0.92} onPress={onScan}
-        style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+        style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
         <Icon name="scan" size={22} color={colors.action} />
       </Tap>
     </Animated.View>
@@ -315,12 +363,12 @@ function StateTabs({ value, onChange, counts, reserved }: { value: StockFilter; 
     else pos.setValue(to);
   }, [slot, index, items.length, motion, pos]);
   return (
-    <View accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row-reverse", marginVertical: -4 }}>
+    <View accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row-reverse", marginVertical: -2 }}>
       {width > 0 && <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: Math.max(0,slot-8), borderRadius: 11, backgroundColor: colors.action, transform: [{ translateX: pos }] }} />}
       {items.map((i) => {
         const on = i.key === value;
         return (
-          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", flexWrap:"wrap", alignContent:"center", paddingVertical:6, paddingHorizontal:2, gap: 3 }]}>
+          <Pressable key={i.key} accessibilityRole="radio" accessibilityLabel={`${i.label} ${counts[i.key]}`} accessibilityState={{ checked: on }} onPress={() => onChange(i.key)} style={[s.row, { flex: 1, minHeight: 48, justifyContent: "center", flexWrap:"wrap", alignContent:"center", paddingVertical:6, paddingHorizontal:2, gap: 3 }]}>
             <Text style={{ fontSize: 13, lineHeight: 21, fontWeight: "700", color: on ? "#fff" : i.dot||colors.text }}>{i.label}</Text>
             <Text style={{ fontSize: 12, lineHeight: 23, paddingHorizontal:5, borderRadius:6, fontWeight:"700",
               backgroundColor:on?"#ffffff33":i.key==="out"?colors.dangerFill:i.key==="low"?colors.warningFill:colors.soft,
@@ -784,7 +832,7 @@ function Movements({ productId, live, readonly, query, latest }: { latest?:()=>v
   );
 }
 
-function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock }: {
+function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock, onSupply }: {
   cache:HistoryCache;
   item: StockRow;
   low: number;
@@ -793,22 +841,26 @@ function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock }
   readonly: boolean;
   onClose: () => void;
   onRestock?: () => void;
+  onSupply?: () => void;
 }) {
   const { colors, s } = useTheme();
   const { state, available: free, reserved: held, on_hand: onHand } = item;
   const c = stateColor(colors, state);
   const [counting,setCounting]=useState(false);
+  const enabled=useAuditEnabled(setCounting);
   const tiles: [string, number, string][] = levels
     ? [["الموجود", onHand, colors.text], ["المحجوز", held, colors.warning], ["المتاح", free, c]]
     : [["الموجود", onHand, colors.text]];
-  if(counting)return <AuditSheet initial={item} total={1} close={()=>setCounting(false)}/>;
+  if(counting&&enabled)return <AuditSheet scope={"single:"+item.product_id} initial={item} total={1} close={()=>setCounting(false)}/>;
   return (
     <Sheet
       title="بطاقة الصنف" edge
       onClose={onClose}
       footer={
         onRestock && state !== "ok" ? (
-          <Button label="إضافة فاتورة منتجات" icon="plus" accent onPress={() => { onClose(); onRestock(); }} />
+          <View style={[s.row,{gap:8}]}>
+            {onSupply&&!readonly&&<Button testID="stock-item-supply" field style={{flex:1}} label="طلب توريد" icon="truck" onPress={()=>{onClose();onSupply()}}/>}
+            <Button field style={{flex:1}} label="إضافة فاتورة منتجات" icon="plus" outline onPress={() => { onClose(); onRestock(); }} /></View>
         ) : undefined
       }
     >
@@ -836,13 +888,13 @@ function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock }
           </View>
         <Text style={{ color: colors.muted, textAlign: "center",fontSize:13 }}>{levels ? `الموجود ${onHand} = المتاح ${free} + المحجوز ${held}` : `الموجود ${onHand}`}</Text>
         </>}/>
-        <Pressable accessibilityRole="button" accessibilityLabel="عدّ هذا الصنف" onPress={()=>setCounting(true)}
+        {enabled&&<Pressable accessibilityRole="button" accessibilityLabel="عدّ هذا الصنف" onPress={()=>setCounting(true)}
           style={[s.row,{minHeight:54,gap:8,borderTopWidth:1,borderColor:colors.border}]}>
           <Icon name="note" size={18}/><View style={{flex:1}}>
             <Text style={{fontWeight:"700",fontSize:15}}>عدّ هذا الصنف</Text>
             <Text style={{fontSize:12,color:colors.muted}}>مقارنة بالموجود الفعلي</Text>
           </View><Icon name="leftArrow" size={16}/>
-        </Pressable>
+        </Pressable>}
         {!!item.barcode&&<View style={[s.row,{minHeight:46,borderTopWidth:1,borderColor:colors.border,gap:6}]}>
           <Icon name="scan" size={15} color={colors.muted}/>
           <Text style={{color:colors.muted,fontSize:13}}>الباركود</Text>
@@ -952,20 +1004,20 @@ function useStock(data: Snapshot, readonly: boolean, filters: StockFilters, show
   if (local) {
     return {
       source: effective, page: local, rows: sortStock(local.rows,sort).slice(0,shown), low, levels: data.stock.some((i) => i.reserved !== undefined),
-      loading: false, refreshing: false, more: false, error: "", fallback, readonly,
+      matching:true,loading: false, refreshing: false, more: false, error: "", fallback, readonly,
       loadMore: () => {}, retry, reload, stamp: pages, hasMore: local.total > shown,
     };
   }
   return {
     source: effective, page: loaded?.page, rows: !loaded ? [] : loaded.key === key ? (sort==="priority"?loaded.rows:loaded.rows.slice(0,shown)) : narrowRows(loaded.rows, filters),
     low: loaded?.page.low ?? low, levels: true,
-    loading: !loaded, refreshing: !!loaded && (busy === "first" || loaded.key !== key), more: busy === "more", error, fallback, readonly,
+    matching: loaded?.key===key,loading: !loaded, refreshing: !!loaded && (busy === "first" || loaded.key !== key), more: busy === "more", error, fallback, readonly,
     loadMore: () => { if (!busy && loaded) void fetchPage(loaded.rows.length); },
     retry, reload, stamp: pages, hasMore: !!loaded && loaded.page.total > (sort==="priority"?loaded.rows.length:shown),
   };
 }
 
-export function StockScreen({ data, header, actions, refresh, readonly = false, initialFilter = "all", onRestock }: {
+export function StockScreen({ data, header, actions, refresh, readonly = false, initialFilter = "all", onRestock, onSupply }: {
   data: Snapshot;
   header?: React.ReactNode;
   actions?: React.ReactNode;
@@ -976,6 +1028,7 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
   initialFilter?: StockFilter;
   /** Takes the captain to the product invoices, where he adds what he received. */
   onRestock?: () => void;
+  onSupply?: () => void;
 }) {
   const { colors, s } = useTheme();
   const { prefs } = React.useContext(UiContext);
@@ -999,6 +1052,7 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
   const {width,fontScale}=useWindowDimensions();
   const [sort,setSort]=useState<StockOrder>("priority");
   const [audit,showAudit]=useState(false);
+  const enabled=useAuditEnabled(showAudit);
   const [chooseCategory,setChooseCategory]=useState(false),[guide,setGuide]=useState(false);
   const order=grouped?"priority":sort;
   const historyCache=useMemo(()=>({owner:data.owner,...makeHistoryCache()}),[data.owner]);
@@ -1138,19 +1192,22 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
             <Text style={{flex:1,fontSize:14,fontWeight:"700",color:colors.primary}}>{currentFamily.name||NONE}</Text>
             <Icon name="chev" size={15}/>
           </Pressable>
-          <Pressable testID="stock-audit" accessibilityRole="button" accessibilityLabel="عدّ سريع" onPress={()=>showAudit(true)}
-            style={{width:48,minHeight:48,alignItems:"center",justifyContent:"center"}}><Icon name="note" size={19}/></Pressable>
+          {enabled&&<Pressable testID="stock-audit" accessibilityRole="button" accessibilityLabel="عدّ سريع" onPress={()=>showAudit(true)}
+            style={{width:48,minHeight:48,alignItems:"center",justifyContent:"center"}}><Icon name="note" size={19}/></Pressable>}
         </View>}
         <View style={[s.row,{gap:8}]}><View style={{flex:1}}><SearchBar value={q} onChange={(v) => pick(() => setQ(v))} onScan={() => { tick(); setScanning(true); }} /></View>
-          <Pressable accessibilityRole="button" accessibilityLabel="عرض الجرد" onPress={()=>showDisplay(true)}
+          <Pressable accessibilityRole="button" accessibilityLabel="عرض الجرد" accessibilityHint="حجم الصفوف وطريقة عرض التصنيفات" onPress={()=>showDisplay(true)}
             style={[s.row,{borderWidth:1,borderColor:displayActive?colors.primary:colors.border,gap:6,minHeight:50,paddingHorizontal:12,borderRadius:14,backgroundColor:displayActive?colors.soft:colors.card}]}>
-            <Icon name="sliders" size={17}/><Text style={{fontWeight:"700",color:colors.primary,fontSize:14}}>عرض</Text>
+            <Icon name="sliders" size={17}/><Text style={{fontWeight:"700",color:colors.primary,fontSize:14}}>العرض</Text>
           </Pressable>
         </View>
         <StateTabs value={filter} onChange={(f) => pick(() => setFilter(f))} counts={counts} reserved={stock.levels} />
         {directory ? <View testID="stock-categories" style={{gap:8}}>
+          {stock.refreshing&&stock.matching&&!!directoryItems.length&&<View accessibilityLiveRegion="polite" style={[s.row,{gap:6}]}>
+            <SmallLogo mode="wait" size={24} variant="fetch"/><Text style={s.muted}>نحدّث الكميات…</Text>
+          </View>}
           <View style={[s.row,{flexWrap:"wrap",gap:6}]}>
-            {stock.refreshing?<StockSkeleton density={density} count={2}/>:!directoryItems.length?<Hint kind={filter==="all"?"match":filter} onReset={reset}/>:directoryItems.map(c=>{
+            {stock.refreshing&&(!stock.matching||!directoryItems.length)?<StockSkeleton density={density} count={2}/>:!directoryItems.length?<Hint kind={filter==="all"?"match":filter} onReset={reset}/>:directoryItems.map(c=>{
               const label=c.name||NONE,k=categoryKey(c);
               return <Tap outer={{flexBasis:familyList?"100%":"47%",flexGrow:1}} key={k} accessibilityRole="radio" accessibilityLabel={label+" "+c.total} accessibilityState={{checked:false}}
                 onPress={()=>pick(()=>{memory.category=k;setCategory(k)})} style={[s.card,s.row,{flexGrow:1,paddingVertical:3,paddingHorizontal:7,minHeight:59,gap:6}]}>
@@ -1199,7 +1256,7 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
           <>
             <SwapIn identity={`${filter}|${activeCategory}|${useGroups}`}>
             {(!currentFamily||filter!=="all"||needle||total>stock.rows.length)&&<View style={[s.row, { justifyContent: "space-between", minHeight: 28 }]}>
-              <Text testID="stock-count" style={{ color: colors.muted, fontSize: 13 }}>{total > stock.rows.length ? `عرض ${stock.rows.length} من ${total} منتج` : `${total} منتج`}</Text>
+              <Text testID="stock-count" accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 13 }}>{total > stock.rows.length ? `عرض ${stock.rows.length} من ${total} منتج` : `${total} منتج`}</Text>
               {filtering ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="مسح الفلاتر" hitSlop={10} onPress={() => pick(reset)}>
                   <Text style={{ color: colors.action, fontSize: 13, fontWeight: "700" }}>مسح الفلاتر</Text>
@@ -1232,8 +1289,8 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
         </View>:undefined}
       />
     </Pull>
-      {audit&&<Modal visible transparent onRequestClose={()=>showAudit(false)}>
-        <AuditSheet close={()=>showAudit(false)} total={stock.refreshing?0:total} load={countRows}
+      {audit&&enabled&&<Modal visible transparent onRequestClose={()=>showAudit(false)}>
+        <AuditSheet scope={countScope(data,!needle&&!category&&filter==="all"?"full":JSON.stringify(filters))} close={()=>showAudit(false)} total={stock.refreshing?0:total} load={countRows}
           chooseCategory={categories.length?()=>{showAudit(false);setChooseCategory(true)}:undefined}/>
       </Modal>}
       {chooseCategory&&<Modal visible transparent onRequestClose={()=>setChooseCategory(false)}>
@@ -1312,7 +1369,7 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
           <Text style={s.muted}>الموجود يشمل المحجوز. المتاح هو ما يمكنك بيعه بعد استبعاد المحجوز.</Text>
         </Sheet>
       </Modal>}
-      {detail ? <Modal visible transparent onRequestClose={()=>setOpen(null)}><Detail cache={historyCache} item={detail} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} /></Modal> : null}
+      {detail ? <Modal visible transparent onRequestClose={()=>setOpen(null)}><Detail cache={historyCache} item={detail} low={stock.low} levels={stock.levels} live={stock.source === "server" && !readonly} readonly={readonly} onClose={() => setOpen(null)} onRestock={onRestock} onSupply={onSupply} /></Modal> : null}
       {packSheet ? <PackSheet pack={packSheet.pack} action={packSheet.action} onClose={() => setPackSheet(null)} onDone={packDoneFor(packSheet.pack, packSheet.action)} /> : null}
       {scanning ? (
         <BarcodeScanner title="البحث بالباركود" hint="امسح باركود المنتج لتفتح بطاقته وحركته." onCode={onCode} onClose={() => setScanning(false)} />

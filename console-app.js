@@ -2685,8 +2685,12 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;paintInventory();}
  try{
   if(route==='stock'&&(overview||!stock.warehouses)){
-   const list=await backend.rpc('admin_inventory_warehouses');
+   const [list,attention]=await Promise.all([
+    backend.rpc('admin_inventory_warehouses'),
+    state.scoped&&!warehouse?backend.stockAttention().catch(()=>null):null
+   ]);
    if(!current())return;
+   if(attention)state.data.stockAttention=attention;
    stock.warehouses=list;
   }
   if(transferList){
@@ -3032,7 +3036,35 @@ async function showStockTransfer(id) {
  }
 }
 
+async function quickCountAction(action,value) {
+ const stock=state.stock, q=state.data.stockAttention?.quick_count, session=generation;
+ if(state.route!=='stock'||stock.warehouse||stock.savingQuick||!canEdit('stock')||!q)return;
+ const current=()=>session===generation&&stock===state.stock;
+ stock.quickError='';
+ if(action==='inventory-quick-cancel'){stock.confirmQuick=null;paintInventory();return;}
+ if(Number(value)!==q.revision){stock.confirmQuick=null;paintInventory();return;}
+ if(action==='inventory-quick-ask'){stock.confirmQuick=q.revision;paintInventory();return;}
+ if(action!=='inventory-quick-save'||(q.enabled&&stock.confirmQuick!==q.revision))return;
+ stock.savingQuick=true;stock.confirmQuick=null;paintInventory();
+ try{
+  const result=await backend.rpc('admin_set_captain_quick_count',{p_enabled:!q.enabled,p_revision:q.revision});
+  if(!current())return;
+  if(result?.enabled!==!q.enabled||result.revision!==q.revision+1)throw Error('تعذّر تأكيد حالة العدّ السريع.');
+  const attention=state.data.stockAttention;
+  if(attention&&!(attention.quick_count?.revision>result.revision))attention.quick_count=result;
+  notify(result.enabled?'فُعّل العدّ السريع للكباتن.':'أُوقف العدّ السريع وأُخفي عن الكباتن.');
+ }catch(e){
+  if(!current())return;
+  stock.quickError=e.message||'تعذّر حفظ إعداد العدّ السريع. حاول مجدداً.';
+  const fresh=await backend.stockAttention().catch(()=>null);
+  if(current()&&fresh)state.data.stockAttention=fresh;
+ }finally{
+  if(current()){stock.savingQuick=false;if(state.route==='stock'&&!stock.warehouse)paintInventory();}
+ }
+}
+
 async function inventoryClick(action,value) {
+ if(action.startsWith('inventory-quick-'))return quickCountAction(action,value);
  const stock=state.stock,inv=state.invoices,transfers=state.transfers;
  const delta=value==='next'?STOCK_PAGE_SIZE:-STOCK_PAGE_SIZE;
  let paging=null;
