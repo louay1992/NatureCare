@@ -14,6 +14,10 @@ const bus = createLiveBus<LiveState>({ initial: "off", covered });
 // Paused and live have the same coverage. Wake dirty readers separately so a
 // resume does not re-arm every screen's safety poll.
 const activity = new Set<(next: LiveState) => void>();
+export function onLiveActivity(listener: (state: LiveState) => void) {
+  activity.add(listener);
+  return () => { activity.delete(listener); };
+}
 export const liveBus = {
   ...bus,
   setState(next: LiveState) {
@@ -88,6 +92,7 @@ export function withPaymentSignals<H>(base: Transport<H>): Transport<H> {
         signal(payload) {
           const kind: unknown = payload?.kind;
           if (kind === "tsa") liveBus.emit("tsa", null);
+          else if (kind === "quick_count") liveBus.emit("quick_count", null);
           else handlers.signal(payload);
         },
       });

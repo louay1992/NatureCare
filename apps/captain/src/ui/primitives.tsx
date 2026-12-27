@@ -1,4 +1,5 @@
 import { useAnimatedValue } from "./animation";
+import { barTabs, parseTabs } from "../domain/navigation";
 import React, {
   createContext,
   useContext,
@@ -107,14 +108,24 @@ export function useMotion() {
   return useContext(UiContext).motion;
 }
 export function useSystemReducedMotion() {
-  const [system, setSystem] = useState(false);
+  const [system, setSystem] = useState(()=>Platform.OS==="web"&&typeof window!=="undefined"
+    &&!!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
   useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setSystem);
+    if (Platform.OS==="web" && typeof window!=="undefined" && window.matchMedia) {
+      const media=window.matchMedia("(prefers-reduced-motion: reduce)");
+      const read=()=>setSystem(media.matches);
+      read();
+      if (media.addEventListener) {media.addEventListener("change",read);return ()=>media.removeEventListener("change",read);}
+      media.addListener(read);
+      return ()=>media.removeListener(read);
+    }
+    let live=true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(live)setSystem(value);}).catch(()=>{});
     const subscription = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
       setSystem,
     );
-    return () => subscription.remove();
+    return () => { live=false; subscription.remove(); };
   }, []);
   return system;
 }
@@ -208,6 +219,35 @@ export function toneColors(colors: Palette, tone: Tone) {
 }
 /** Primary button (Motion UI "button" + Dqnamo Tactile): 52 high pill, 17 label as verb + object, a darker 3px
  *  edge under the face that compresses to 1px while pressed, and a 97% press with a spring back. */
+/** A three-stop path for waiting inside a single action. It never indicates a completed transaction. */
+function SavingMark({color}:{color:string}) {
+  const phase=useAnimatedValue(0);
+  const motion=useMotion();
+  useEffect(()=>{
+    if(!motion) return;
+    const run=Animated.loop(Animated.timing(phase,{toValue:1,duration:940,easing:ease.breathe,
+      isInteraction:false,useNativeDriver:Platform.OS!=="web"}));
+    const sync=(state:string)=>{
+      run.stop();phase.setValue(0);
+      if(state==="active"){run.reset();run.start();}
+    };
+    sync(AppState.currentState||"active");
+    const sub=AppState.addEventListener("change",sync);
+    return ()=>{sub.remove();run.stop();};
+  },[motion,phase]);
+  if(!motion)return <Icon name="hourglass" color={color} size={16}/>;
+  return <View style={{width:22,height:20,flexDirection:"row-reverse",alignItems:"center",justifyContent:"space-between"}} pointerEvents="none">
+    {[0,1,2].map(n=>{
+      const inputRange=[.06+.21*n,.27+.21*n,.48+.21*n];
+      return <Animated.View key={n} style={{
+        width:5,height:5,borderRadius:3,backgroundColor:color,
+        opacity:phase.interpolate({inputRange,outputRange:[.56,1,.56],extrapolate:"clamp"}),
+        transform:[{translateY:phase.interpolate({inputRange,outputRange:[0,-4,0],extrapolate:"clamp"})}],
+      }}/>;
+    })}
+  </View>;
+}
+
 export function Button({
   label,
   onPress,
@@ -218,6 +258,7 @@ export function Button({
   compact = false,
   field = false,
   disabled = false,
+  busy,
   style,
   testID,
 }: {
@@ -230,19 +271,28 @@ export function Button({
   compact?:boolean;
   field?:boolean;
   disabled?: boolean;
+  busy?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
   const { colors, s } = useTheme();
+  // Existing forms already bind their progress text and disabled state to the pending request.
+  const pending=busy??(disabled&&/^جار[ٍي]?\s/.test(label));
+  const locked=disabled||pending;
   const fill =
     color ||
     (outline ? colors.primary : accent ? colors.accent : colors.action);
-  const ink = field && disabled ? colors.muted : outline ? fill : accent ? colors.onAccent : "#fff";
+  const ink = field && disabled && !pending ? colors.muted : outline ? fill : accent ? colors.onAccent : "#fff";
   const edge = outline ? "transparent" : accent ? "#A9833D" : color ? "rgba(0,0,0,0.28)" : colors.navy;
   const v = useAnimatedValue(1),
     sink = useAnimatedValue(0);
   const motion = useMotion();
   const native = Platform.OS !== "web";
+  useEffect(()=>{
+    // Release even if a pending request disables the target before its press-out.
+    if(!motion||locked) {v.stopAnimation();sink.stopAnimation();v.setValue(1);sink.setValue(0);}
+    return ()=>{v.stopAnimation();sink.stopAnimation();};
+  },[v,sink,motion,locked]);
   return (
     <Animated.View
       style={[{ minWidth: 0, flexShrink: 1, transform: [{ scale: v }] }, style]}
@@ -251,25 +301,28 @@ export function Button({
         accessibilityRole="button"
         accessibilityLabel={label}
         testID={testID}
-        disabled={disabled}
-        accessibilityState={{ disabled }}
+        disabled={locked}
+        aria-busy={pending}
+        accessibilityState={{ disabled:locked,busy:pending }}
         onPress={onPress}
         onPressIn={() => {
           if (!motion) return;
           Animated.parallel([
-            Animated.spring(v, { toValue: 0.95, useNativeDriver: native, speed: 40, bounciness: 0 }),
+            Animated.timing(v,{toValue:.973,duration:motionDuration.press,easing:ease.out,useNativeDriver:native,isInteraction:false}),
             Animated.timing(sink, { toValue: 2, duration: 90, useNativeDriver: native }),
           ]).start();
         }}
-        onPressOut={() =>
+        onPressOut={() => {
+          if (!motion||locked) return;
           Animated.parallel([
-            Animated.spring(v, { toValue: 1, useNativeDriver: native, speed: 20, bounciness: 8 }),
+            Animated.timing(v,{toValue:1,duration:motionDuration.feedback,easing:ease.out,useNativeDriver:native,isInteraction:false}),
             Animated.timing(sink, { toValue: 0, duration: 140, useNativeDriver: native }),
-          ]).start()
-        }
-        style={[
+          ]).start();
+        }}
+        style={({pressed})=>[
           { borderRadius: field ? 13 : 26, backgroundColor: outline || field ? "transparent" : edge, paddingBottom: outline || field ? 0 : 3 },
-          disabled && !field && { opacity: 0.45 },
+          disabled && !pending && !field && { opacity: 0.53 },
+          !motion && pressed && {opacity:.78},
         ]}
       >
         <Animated.View
@@ -277,7 +330,7 @@ export function Button({
             s.button,
             compact&&{minHeight:48,paddingHorizontal:3,gap:5,borderRadius:13},
             {
-              backgroundColor: field && disabled ? colors.border : field && outline && color === colors.green ? colors.successFill : outline ? colors.soft : fill,
+              backgroundColor: field && disabled && !pending ? colors.border : field && outline && color === colors.green ? colors.successFill : outline ? colors.soft : fill,
               borderColor: outline ? colors.border : fill,
               borderWidth: outline && !field ? 1 : 0,
               ...(field ? {borderRadius:13,minHeight:compact?48:52} : {}),
@@ -285,13 +338,12 @@ export function Button({
             },
           ]}
         >
-          {icon && (
+          {pending ? <SavingMark color={ink} /> : icon && (
             <View style={{ flexShrink: 0 }}>
               <Icon name={icon} color={ink} size={compact?16:20} />
             </View>
           )}
-          {/* One line: a label never breaks inside a word (roadmap ع1, ع5); long labels shrink on the phone. */}
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.buttonText,compact&&{fontSize:14}, { color: ink }]}>
+          <Text numberOfLines={Platform.OS==="web"||label.length>18?2:1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.buttonText,compact&&{fontSize:14}, { color: ink }]}>
             {label}
           </Text>
         </Animated.View>
@@ -403,9 +455,10 @@ export function SegmentTabs<K extends string>({
             key={i.key}
             accessibilityRole="tab"
             accessibilityLabel={i.label}
+            aria-selected={on}
             accessibilityState={{ selected: on }}
             onPress={() => onChange(i.key)}
-            style={[s.row, { flex: 1, minHeight: 44, justifyContent: "center", gap: compact ? 3 : 6 }]}
+            style={[s.row, { flex: 1, minHeight: 48, justifyContent: "center", gap: compact ? 3 : 6 }]}
           >
             {/* Not selectable: a quick double tap on the web would otherwise highlight the label. */}
             <Text numberOfLines={1} selectable={false} style={{ fontSize: compact ? 12 : 13, lineHeight: 21, fontWeight: "700", color: on ? colors.primary : colors.muted }}>
@@ -457,7 +510,7 @@ export function Accordion({ title, children, initiallyOpen = false, testID, tool
   }, [open, motion, turn]);
   return (
     <View style={[s.card, { padding: 0 }]} testID={testID}>
-      <View style={[s.row,{paddingHorizontal:tool?12:0,flexWrap:"wrap"}]}><Pressable accessibilityRole="button" accessibilityLabel={subtitle ? title + " " + subtitle : title} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[s.row, { minHeight: 52, flex:1, paddingHorizontal: tool?0:16, justifyContent: "space-between" }]}>
+      <View style={[s.row,{paddingHorizontal:tool?12:0,flexWrap:"wrap"}]}><Pressable accessibilityRole="button" accessibilityLabel={subtitle ? title + " " + subtitle : title} aria-expanded={open} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[s.row, { minHeight: 52, flex:1, paddingHorizontal: tool?0:16, justifyContent: "space-between" }]}>
         {subtitle?<View style={[s.row,{gap:6,flexShrink:1,flexWrap:"wrap"}]}>
           <Icon name="box" size={17}/><Text style={{fontWeight:"700"}}>{title}</Text>
           <Text style={{fontSize:13,color:colors.muted}}>{subtitle}</Text>
@@ -485,10 +538,11 @@ export function FlexSwitch({ value, onChange, label, testID }: { value: boolean;
       testID={testID}
       accessibilityRole="switch"
       accessibilityLabel={label}
+      aria-checked={value}
       accessibilityState={{ checked: value }}
       onPress={() => onChange(!value)}
       hitSlop={8}
-      style={{ minWidth: 48, minHeight: 44, justifyContent: "center" }}
+      style={{ minWidth: 48, minHeight: 48, justifyContent: "center" }}
     >
       <Animated.View
         style={{
@@ -666,16 +720,20 @@ export function Motion({
   const a = useAnimatedValue(1);
   const motion = useMotion();
   const previous = useRef(identity);
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState<number|null>(null);
+  const {prefs}=useContext(UiContext);
+  const bar=barTabs(parseTabs(prefs.navTabs,prefs.privateProfit),prefs.navPlus).map(([id])=>id).join(",");
   const { width, height } = useWindowDimensions();
   const { duration, distance, opacity } = screenMotion[kind];
   useLayoutEffect(() => {
+    const order=bar.split(",");
+    const origin=order.indexOf(previous.current),destination=order.indexOf(identity);
     const changed = previous.current !== identity;
     previous.current = identity;
     a.stopAnimation();
     if (!motion || !changed) {
       a.setValue(1);
-      setMoving(false);
+      setMoving(null);
       return;
     }
     let live = true;
@@ -683,9 +741,11 @@ export function Motion({
       if (!live) return;
       a.stopAnimation();
       a.setValue(1);
-      setMoving(false);
+      setMoving(null);
     };
-    setMoving(true);
+    // Destinations on the RTL bar follow the actual order picked by this captain.
+    const delta=kind==="fade" && origin>=0 && destination>=0 ? Math.sign(origin-destination)*18 : distance;
+    setMoving(delta);
     a.setValue(0);
     const run = Animated.timing(a, {
       toValue: 1,
@@ -705,7 +765,7 @@ export function Motion({
       run.stop();
       a.setValue(1);
     };
-  }, [identity, motion, a, duration, width, height]);
+  }, [identity, motion, a, duration, width, height, bar, kind, distance]);
   return (
     <Animated.View
       testID={testID}
@@ -713,10 +773,10 @@ export function Motion({
         flex: fill ? 1 : undefined,
         minWidth: 0,
         alignSelf: "stretch",
-        ...(motion && moving && {
+        ...(motion && moving!==null && {
           opacity: a.interpolate({ inputRange: [0, 1], outputRange: [opacity, 1] }),
-          ...(distance !== 0 && { transform: [
-            { translateX: a.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) },
+          ...(moving !== 0 && { transform: [
+            { translateX: a.interpolate({ inputRange: [0, 1], outputRange: [moving, 0] }) },
             { scale: a.interpolate({ inputRange: [0, 1], outputRange: [kind==="back"?1.009:.991, 1] }) },
           ] }),
         }),
@@ -781,7 +841,7 @@ export function Sheet({
   const { s,colors } = useTheme();
   const motion = useMotion();
   const closing = useRef(false);
-  const animateOnMount = useRef(motion);
+  const animateOnMount = useRef(!motion ? 0 : anchor ? motionDuration.feedback : edge==="details" ? motionDuration.enter : 260);
   const { height, width } = useWindowDimensions(),
     insets = useSafeAreaInsets(),
     { blurTarget } = useContext(UiContext),
@@ -792,7 +852,49 @@ export function Sheet({
   const [held, setHeld] = useState<number | null>(null);
   // The height is kept only while asked (the review step); leaving it lets the sheet size to its content again.
   if (!holdHeight && held != null) setHeld(null);
-  const frame = motion && !keyboardHold && !steady ? sheetFrame : undefined;
+  const [visibleHeight, setVisibleHeight] = useState<number | null>(null);
+  useEffect(()=>{
+    if(Platform.OS!=="web"||typeof window==="undefined")return;
+    const viewport=window.visualViewport;
+    if(!viewport)return;
+    // Keep an active input inside the scrollable body. The sheet header and submit bar stay in place.
+    let pending = 0, afterLayout=0;
+    const reveal = () => {
+      const field=document.activeElement;
+      if(!(field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement))return;
+      for(let body=field.parentElement;body;body=body.parentElement){
+        if(!/scroll|auto/.test(window.getComputedStyle(body).overflowY)||body.clientHeight>=body.scrollHeight)continue;
+        const frame=body.getBoundingClientRect(),box=field.getBoundingClientRect();
+        if(box.bottom>frame.bottom-12 || box.top<frame.top+12){
+          body.scrollTop+=box.top-frame.top-Math.max(8,(frame.height-box.height)/2);
+        }
+        break;
+      }
+    };
+    const follow=()=>{
+      window.clearTimeout(pending);
+      window.clearTimeout(afterLayout);
+      pending=window.setTimeout(reveal,90);
+      // Re-check the active control after the animated layout settles.
+      afterLayout=window.setTimeout(reveal,345);
+    };
+    const resize=()=>{setVisibleHeight(viewport.scale===1?Math.round(viewport.height+viewport.offsetTop):null);follow()};
+    resize();
+    document.addEventListener("focusin",follow);
+    window.addEventListener("resize",follow);
+    viewport.addEventListener("resize",resize);
+    viewport.addEventListener("scroll",resize);
+    return ()=>{
+      document.removeEventListener("focusin",follow);
+      window.removeEventListener("resize",follow);
+      window.clearTimeout(pending);
+      window.clearTimeout(afterLayout);
+      viewport.removeEventListener("resize",resize);
+      viewport.removeEventListener("scroll",resize);
+    };
+  },[]);
+  const keyboardInset=visibleHeight===null?0:Math.max(0,height-visibleHeight);
+  const frame = motion && !keyboardHold && !steady && !keyboardInset ? sheetFrame : undefined;
   const panelWidth = Math.min(
     width - insets.left - insets.right - (edge ? 0 : 24),
     edge ? 480 : anchor ? 480 : 760,
@@ -808,7 +910,7 @@ export function Sheet({
     120,
     Math.min(
       anchor ? 640 : edge==="details"?height:edge ? Math.min(780, height * .90) : height * 0.88,
-      edge==="details"?availableHeight-insets.top:availableHeight - top - insets.bottom - 12,
+      Math.min(availableHeight,height-keyboardInset) - (edge==="details"?insets.top:top + insets.bottom + 12),
     ),
   );
   // A sheet taken away while it closes says nothing more: its parent may already show another.
@@ -819,11 +921,11 @@ export function Sheet({
       // The sheet ends whole even if its animation never reports, unless it is already closing.
       return landRun(Animated.timing(a, {
         toValue: 1,
-        duration: 260,
+        duration: animateOnMount.current,
         easing: ease.out,
         useNativeDriver: Platform.OS !== "web",
         isInteraction: false,
-      }), () => { if (!closing.current) a.setValue(1); }, 260);
+      }), () => { if (!closing.current) a.setValue(1); }, animateOnMount.current);
     }
     return () => a.stopAnimation();
   }, [a]);
@@ -889,7 +991,7 @@ export function Sheet({
               layout={frame}
               style={{ flexGrow: edge==="details"||held != null ? 1 : 0, flexShrink: 1 }}
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
+              keyboardDismissMode={Platform.OS==="web"?"none":"on-drag"}
               contentContainerStyle={{ padding: narrowDetail?9:edge==="details"?13:16, paddingTop:narrowDetail?6:edge==="details"?10:edge?13:16, paddingBottom: edge?16+insets.bottom:30, gap: 12 }}
             >
               {children}
@@ -936,6 +1038,7 @@ export function Sheet({
         style={[
           StyleSheet.absoluteFill,
           {
+            bottom:keyboardInset,
             justifyContent: anchor ? "flex-start" : "flex-end",
             alignItems: anchor ? "flex-start" : "center",
             paddingTop: top,
@@ -980,6 +1083,7 @@ export function Sheet({
               justifyContent: "flex-end",
               opacity: motion ? a : 1,
               transform: [
+                edge==="details" ? {translateX: motion ? a.interpolate({inputRange:[0,1],outputRange:[-28,0]}):0} :
                 { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) : 0 },
               ],
             }}
@@ -992,7 +1096,7 @@ export function Sheet({
             >
               <View style={{ flexShrink: 1, flexGrow: edge==="details"||held != null ? 1 : 0, backgroundColor: edge==="details"?colors.bg:s.sheet.backgroundColor }}>
                 {/* On web a non-animated sheet must not create an invisible scroll range behind its keyboard focus. */}
-                {(!steady || Platform.OS !== "web") && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: s.sheet.backgroundColor }} />}
+                {Platform.OS !== "web" && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: s.sheet.backgroundColor }} />}
                 {body}
               </View>
             </Reanimated.View>

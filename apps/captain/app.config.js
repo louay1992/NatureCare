@@ -31,6 +31,9 @@ const google =
   process.env.GOOGLE_SERVICES_FILE ||
   path.join(__dirname, "firebase-client.public.json");
 const preview = quickPreview || sharedPreview || process.env.CAPTAIN_PREVIEW === "1";
+const productionWeb = process.env.CAPTAIN_WEB_PRODUCTION === "1";
+if (productionWeb && (preview || process.env.CONTEXT !== "production"))
+  throw Error("Captain web requires an isolated production export");
 const acceptance = process.env.EXPO_PUBLIC_ACCEPTANCE_LOCAL === "1";
 const firebaseConfigured = !preview && fs.existsSync(google);
 if (firebaseConfigured) {
@@ -49,7 +52,7 @@ module.exports = {
     name: quickPreview ? "كابتن NatureCare — معاينة" : preview ? "NatureCare Captain Preview" : "كابتن NatureCare",
     slug: quickPreview ? previewProject.slug : "naturecare-captain",
     ...(quickPreview ? {owner:previewProject.owner} : {}),
-    version: quickPreview ? previewProject.version : preview ? "4.1.96" : "4.1.7",
+    version: quickPreview ? previewProject.version : preview ? "4.1.97" : "4.1.8",
     orientation: "default",
     scheme: sharedPreview || quickPreview ? "naturecare-captain-preview" : "naturecare-captain",
     icon: "./assets/captain-512.png",
@@ -57,7 +60,7 @@ module.exports = {
     newArchEnabled: true,
     android: {
       package: "net.naturecare.delivery.captain" + (preview ? ".preview" : ""),
-      versionCode: quickPreview ? previewProject.versionCode : preview ? 40196 : 40107,
+      versionCode: quickPreview ? previewProject.versionCode : preview ? 40197 : 40108,
       allowBackup: false,
       ...(firebaseConfigured
         ? { googleServicesFile: google }
@@ -149,6 +152,7 @@ module.exports = {
     },
     web: { bundler: "metro", name: "كابتن NatureCare" },
     // tsconfig "paths" only give TypeScript the shared kit's React types; Metro resolves "@naturecare/ui" itself (metro.config.js).
-    experiments: { reactCompiler: false, tsconfigPaths: false, ...(sharedPreview ? {baseUrl:deployPreview ? "/captain-app" : "/captain"} : {}) },
+    experiments: { reactCompiler: false, tsconfigPaths: false,
+      ...(productionWeb || deployPreview ? { baseUrl: "/captain-app" } : sharedPreview ? { baseUrl: "/captain" } : {}) },
   },
 };

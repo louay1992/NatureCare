@@ -336,6 +336,7 @@ laterConsoleFiles.push('20261227233000_tsa_live_verification.sql');
 laterConsoleFiles.push('20261227234000_customer_address_book.sql');
 laterConsoleFiles.push('20261228010000_item_profit_choices.sql');
 laterConsoleFiles.push('20261228020000_review_plan_pins.sql');
+laterConsoleFiles.push('20261230050000_captain_sale_directory.sql', '20261230060000_captain_quick_count.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 

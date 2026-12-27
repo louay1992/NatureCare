@@ -17,6 +17,10 @@ module.exports = async ({ page, id, calls, base }) => {
   });
   await ui("tab-orders").click();
   const card = ui("order-" + id);
+  const follow=ui("reply-toggle-"+id);
+  await follow.waitFor();
+  assert.equal(await tool("log").count(),0,"optional actions are tucked under customer follow-up");
+  await follow.click();
   await tool("log").waitFor({ timeout: 8000 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -90,4 +94,15 @@ module.exports = async ({ page, id, calls, base }) => {
   await ui("orders-view-sheet").waitFor({ state: "detached" });
   await tool("log").click();
   await close("log");
+  for (const mode of ["single", "joined", "area"]) {
+    await ui("orders-view").click();
+    await ui("layout-" + mode).click();
+    await ui("orders-view-sheet").waitFor({ state: "detached" });
+    await card.waitFor();
+    await ui("orders-view").click();
+    assert.equal(await ui("layout-" + mode).getAttribute("aria-checked"), "true");
+    assert.equal(await ui("density-dense").getAttribute("aria-checked"), "true");
+    await ui("orders-view-sheet").getByRole("button", { name: "رجوع إلى الطلبات" }).click();
+    await ui("orders-view-sheet").waitFor({ state: "detached" });
+  }
 };

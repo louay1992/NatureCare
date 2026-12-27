@@ -257,7 +257,7 @@ export function ShippingSheet({
     <Card style={{ backgroundColor: colors.soft, gap: 10 }}>
       <View style={s.row}>
         <ShippingGlyph name={stageNow ? stageGlyph[stageNow] : "truck"} size={28} color={colors.primary} />
-        <Text accessibilityRole="header" style={{ flex: 1, fontWeight: "700" }}>{order.customer_name} · #{order.order_no}</Text>
+        <Text accessibilityRole="header" style={{ flex: 1, fontWeight: "700" }}>{order.customer_name}{!onClose && " · #" + order.order_no}</Text>
       </View>
       {/* The amount sits in the header (one card, not two), so the next step is visible without scrolling. */}
       <View accessible accessibilityLabel={`${amounts.headline} ${amountText}. ${amounts.prepaid ? "لا تحصّل الشركة شيئاً." : "لا تستلمه ولا يُسجَّل في عهدتك."}`} style={{ gap: 0 }}>
@@ -321,7 +321,7 @@ export function ShippingSheet({
       <View testID="shipping-mini-header" style={{ gap: 4, padding: 10, borderRadius: 16, backgroundColor: colors.soft }}>
         <View style={s.row}>
           <ShippingGlyph name={stageNow ? stageGlyph[stageNow] : "truck"} size={22} color={colors.primary} />
-          <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, fontWeight: "700", fontSize: 15, lineHeight: 22 }}>{order.customer_name} · #{order.order_no}</Text>
+          <Text accessibilityRole="header" style={{ flex: 1, fontWeight: "700", fontSize: 15, lineHeight: 22 }}>{order.customer_name}{!onClose && " · #" + order.order_no}</Text>
           <Text accessibilityLabel={`${amounts.headline} ${amountText}`} numberOfLines={1} style={{ fontWeight: "700", fontSize: 15, lineHeight: 22, fontVariant: ["tabular-nums"], flexShrink: 0 }}>{amountText}</Text>
         </View>
         {stage ? (
@@ -378,7 +378,7 @@ export function ShippingSheet({
   const formView = op && rule ? (
     <View style={{ gap: 12 }}>
       <StepHeader title={opTitles[op]} glyph={rule.glyph} tone={rule.tone} onBack={back} disabled={locked} />
-      <Text style={s.muted}>{rule.hint}</Text>
+      {rule.form !== "confirm" && <Text style={s.muted}>{rule.hint}</Text>}
       {op === "handoff" && prepaidWaiting ? (
         <Text accessibilityRole="alert" style={[s.muted, { color: colors.warning }]}>الزبون اختار الدفع المسبق بشام كاش ولم تؤكده الإدارة بعد؛ لا تسلّم الشحنة للشركة قبل تأكيد الدفع.</Text>
       ) : null}
@@ -513,7 +513,7 @@ function StepHeader({ title, glyph, tone, onBack, disabled }: { title: string; g
   return (
     <View style={s.row}>
       <Pressable accessibilityRole="button" accessibilityLabel="رجوع" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onBack} hitSlop={4}
-        style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft, opacity: disabled ? 0.5 : 1 }}>
+        style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft, opacity: disabled ? 0.5 : 1 }}>
         {/* the arrow points to the right, the way back in a right-to-left app */}
         <Icon name="back" size={20} />
       </Pressable>
@@ -526,8 +526,8 @@ function StepHeader({ title, glyph, tone, onBack, disabled }: { title: string; g
 }
 
 /** The order's amounts, line by line: products, shipping fee, the collection fee (on both), the total and the payment. */
-function AmountRows({ amounts, currency }: { amounts: ShippingAmounts; currency?: string }) {
-  const { s } = useTheme();
+function AmountRows({ amounts, currency, highlight = false }: { amounts: ShippingAmounts; currency?: string; highlight?: boolean }) {
+  const { s, colors } = useTheme();
   // Sham Cash prepaid carries a collection fee of 0, shown with its reason (owner, 2 December 2026).
   const fee = collectionLine({ collection_fee: amounts.collection, payment_method: amounts.prepaid ? "shamcash_prepaid" : "cash" });
   const rows: [string, string, boolean?, string?][] = [
@@ -541,9 +541,9 @@ function AmountRows({ amounts, currency }: { amounts: ShippingAmounts; currency?
     <View testID="shipping-amounts" style={{ gap: 2 }}>
       {rows.map(([label, value, strong, note]) => (
         <View key={label} accessible accessibilityLabel={`${label} ${value}${note ? "، " + note : ""}`}>
-          <View style={[s.row, { alignItems: "baseline" }]}>
-            <Text style={[s.muted, { flex: 1, fontSize: 13, lineHeight: 20 }]}>{label}</Text>
-            <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 20, fontWeight: strong ? "700" : "400", fontVariant: ["tabular-nums"], flexShrink: 1 }}>{value}</Text>
+          <View style={[s.row, { alignItems: "baseline" }, strong && highlight && { borderTopWidth: 1, borderColor: colors.border, paddingTop: 6, marginTop: 4 }]}>
+            <Text style={[s.muted, { flex: 1, minWidth: 78, fontSize: 13, lineHeight: 20 }, strong && highlight && { fontWeight: "700", color: colors.primary }]}>{label}</Text>
+            <Text style={[{ fontSize: 13, lineHeight: 20, fontWeight: strong ? "700" : "400", fontVariant: ["tabular-nums"], flexShrink: 1 }, strong && highlight && { color: colors.primary, fontSize: fitFont(value, 20), lineHeight: 30 }]}>{value}</Text>
           </View>
           {note ? <Text testID="shipping-collection-note" style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>{note}</Text> : null}
         </View>
@@ -697,18 +697,14 @@ function ConfirmFields({ order, amounts, currency, amountText, infoOk, amountOk,
   order: Order; amounts: ShippingAmounts; currency?: string; amountText: string; infoOk: boolean; amountOk: boolean; onInfo: (v: boolean) => void; onAmount: (v: boolean) => void;
   error: string; shake: Animated.Value; locked: boolean;
 }) {
-  const { colors, s } = useTheme();
+  const { colors } = useTheme();
   return (
     <View style={{ gap: 12 }}>
       <Card style={{ gap: 6, backgroundColor: colors.soft }}>
-        <Line label="الزبون" value={order.customer_name} />
         {order.customer_phone ? <Line label="الهاتف" value={order.customer_phone} ltr /> : null}
         {order.customer_address ? <Line label="العنوان" value={order.governorate && order.customer_address && !order.customer_address.includes(order.governorate) ? `${order.governorate}، ${order.customer_address}` : order.customer_address} /> : null}
-        <View style={[s.row, { alignItems: "baseline" }]}>
-          <Text style={[s.muted, { minWidth: 72 }]}>الإجمالي</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1, fontWeight: "700", fontSize: fitFont(amountText, 22), fontVariant: ["tabular-nums"] }}>{amountText}</Text>
-        </View>
-        <AmountRows amounts={amounts} currency={currency} />
+        {amountText !== money(amounts.total, currency) && <Line label={amounts.headline} value={amountText} />}
+        <AmountRows amounts={amounts} currency={currency} highlight />
       </Card>
       <Animated.View style={{ gap: 8, transform: [{ translateX: shake }] }}>
         <CheckRow testID="shipping-check-info" on={infoOk} label="المعلومات صحيحة" detail="الاسم والهاتف والعنوان كما قالها الزبون" onToggle={() => { onInfo(!infoOk); buzz("select"); }} disabled={locked} />

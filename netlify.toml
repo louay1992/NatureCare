@@ -160,6 +160,43 @@ from = "/captain"
 to = "/captain.html"
 status = 200
 
+# The live Expo app has a separate path. The earlier web and order host rules still win.
+# Serve real files first, then the Router page when reloading a nested screen.
+[[redirects]]
+from = "https://naturecare-operations.netlify.app/captain-app/*"
+to = "/captain-app/index.html"
+status = 200
+
+[[redirects]]
+from = "https://dashboard.nature-care.net/captain-app/*"
+to = "https://naturecare-operations.netlify.app/captain-app/:splat"
+status = 302
+force = true
+
+[[redirects]]
+from = "https://control.nature-care.net/captain-app/*"
+to = "https://naturecare-operations.netlify.app/captain-app/:splat"
+status = 302
+force = true
+
+[[redirects]]
+from = "https://nature-care.net/captain-app/*"
+to = "https://naturecare-operations.netlify.app/captain-app/:splat"
+status = 302
+force = true
+
+[[redirects]]
+from = "https://www.nature-care.net/captain-app/*"
+to = "https://naturecare-operations.netlify.app/captain-app/:splat"
+status = 302
+force = true
+
+[[headers]]
+for = "/captain-app/*"
+[headers.values]
+Cache-Control = "no-cache"
+X-Robots-Tag = "noindex, nofollow"
+
 # The console's fonts (0.7 MB) change once in months, so a browser keeps them a day, then shows its copy while it asks for a
 # newer one. Its scripts and styles are in the folder of their release, kept for a year: the plugin at the end of this file
 # writes a rule for each release that is there (dist/_headers), never one for them all, which would also keep a 404 for a
@@ -292,3 +329,6 @@ package = "./plugins/netlify-plugin-preview-origin"
 # The console's files in one folder per release, so a browser never runs a new file beside an old one it had kept.
 [[plugins]]
 package = "./plugins/netlify-plugin-console-release"
+
+[[plugins]]
+package = "./scripts/netlify-plugin-captain-web"
