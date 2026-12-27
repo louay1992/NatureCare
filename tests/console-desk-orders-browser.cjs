@@ -44,6 +44,10 @@ const directory={total:orders.length,amount:1,offset:0,limit:50,rows:orders,face
   await page.keyboard.press('Escape');await tip.waitFor({state:'hidden'});
   // A row that is whole says nothing twice.
   await page.keyboard.press('Tab');await page.clock.fastForward(600);assert.equal(await tip.count(),0);
+  // Whoever leaves the console takes the names along: the bubble stands outside the page that is emptied.
+  await page.locator('.order-row').nth(4).locator('td').nth(1).locator('.clip').first().hover();await page.clock.fastForward(600);await tip.waitFor();
+  c.mode.answers.my_access={role:'none',perms:[]};await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.locator('.login-page').waitFor();
+  assert.equal(await page.evaluate(name=>document.body.textContent.includes(name),LONG),false,'the login page still holds the name of a customer');
   assert.deepEqual(c.faults,[]);await c.context.close();
   // A tall screen has the same short rows, not wider gutters.
   const tall=await at({width:2048,height:1050}),t=await tall.page.locator('.order-row').evaluateAll(rows=>rows.map(r=>r.getBoundingClientRect()).map(b=>[b.height,b.bottom<=innerHeight]));

@@ -142,6 +142,8 @@ function showWhole(at,texts,instant){
  whole.classList.add('visible');
 }
 export const hideWhole=()=>{clearTimeout(restTimer);whole?.classList.remove('visible','instant');};
+// The bubble lives outside the page, so whoever signs out takes the name it said last along.
+export const forgetWhole=()=>{hideWhole();whole?.replaceChildren();};
 export function watchCutText(){
  const text=el=>el.textContent.replace(/\s+/g,' ').trim();
  document.addEventListener('pointerover',e=>{
