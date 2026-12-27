@@ -195,7 +195,7 @@ const orderAmounts=o=>`<small>الشركة <b>${moneyOrDash(o.company_amount)}</
 export function orderRow(o,hold){
  return `<tr class="order-row s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-row-order="${E(o.id)}">
   <td><button type="button" class="record-link" data-action="order" data-value="${E(o.id)}" title="${E(date(o.created_at))}"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${orderDate(o)}</button></td>
-  <td><b class="clip">${E(o.customer_name)}</b><small class="clip"><bdi>${E(o.customer_phone||'')}</bdi>${o.area||o.province?' · '+E([o.area,o.province].filter(Boolean).join('، ')):''}</small></td>
+  <td class="order-customer"><span class="customer-line"><b class="clip">${E(o.customer_name)}</b><small><bdi>${E(o.customer_phone||'')}</bdi></small></span>${o.area||o.province?`<small class="clip">${E([o.area,o.province].filter(Boolean).join('، '))}</small>`:''}</td>
   <td class="order-products-cell">${productsCell(o)}</td>
   <td>${o.captain?`<b class="clip">${E(o.captain)}</b><small><bdi>${E(o.captain_phone||'')}</bdi></small>`:'<span class="flag stale">بانتظار كابتن</span>'}</td>
   <td class="order-party-cell">${orderParty(o)||`<small>${o.order_source==='marketer_app'?'—':o.order_source==='personal_wallet'?'طلب شخصي':o.order_source==='captain_sale'?'بيع خاص للكابتن':'طلب مباشر'}</small>`}</td>

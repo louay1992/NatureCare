@@ -37,7 +37,7 @@ import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request a
 import {manageAppLogos} from './console-branding.js';
 import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
-import {watchTabs,watchRailTips,watchDropZones,watchDigits,hideRailTip} from './console-ui.js';
+import {watchTabs,watchRailTips,watchCutText,watchDropZones,watchDigits,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,holdList,stepRecord,openerOf,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
@@ -4042,7 +4042,7 @@ window.addEventListener('focus',()=>void access.again());
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
 setInterval(()=>{newOrders.sweep();if(!document.hidden&&!busy)void access.again();},60000);
-watchTabs();watchRailTips();watchDropZones();watchDigits();watchInvalid();watchViewport();keepFocus(root,()=>state.route);
+watchTabs();watchRailTips();watchCutText();watchDropZones();watchDigits();watchInvalid();watchViewport();keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 // The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.
 const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;
