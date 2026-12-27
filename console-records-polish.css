@@ -395,6 +395,7 @@
     font-family: inherit;
     font-weight: 600;
   }
+  html[data-nc-style] #main .orders-table td b.amount { white-space: nowrap; }
   html[data-nc-style] #main :is(.orders-table,.catalogue-table,.finance-table,.ops-table) td small:not(.bad,.form-error) {
     color: var(--nc-muted);
     font-size: var(--rec-caption);
@@ -738,7 +739,7 @@
   /* One line at every desktop width, with or without an order open beside the list: a toolbar that wrapped pushed the
      order that was just pressed away from under the pointer. The room comes from words first, then from the sort and
      «طلبات التبديل», which wait in the menu at the end. */
-  .bar-folded { display: none; }
+  .bar-folded, .bar-folded-views { display: none; }
   html[data-nc-style] #main .bar-folded [aria-pressed=true] { background: var(--nc-tint); color: var(--nc-accent); font-weight: 700; }
   @media (min-width:761px) {
     html[data-nc-style] #main .orders-panel { container: orders / inline-size; }
@@ -771,7 +772,27 @@
   @container orders (max-width:600px) {
     html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=filters] > summary > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=status] > summary > .icon:first-child { display: none; }
-    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .clip { max-width: 7.25rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table .clip { max-width: 6.25rem; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table :is(th,tbody td) { padding-inline: 4px; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel .orders-table td.status-cell { min-width: 7rem; }
+  }
+  /* Beside an open order the quick views wait in the menu too, and leave their room to whole labels. */
+  @media (min-width:1100px) {
+    @container orders (max-width:680px) {
+      html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=views] { display: none; }
+      html[data-nc-style] #main[data-route=orders] .orders-bar .bar-folded-views { display: block; }
+    }
+  }
+  /* On a tablet the order opens over the list, so the list keeps its width and its toolbar may take two lines. */
+  @media (min-width:761px) and (max-width:1099px) {
+    @container orders (max-width:680px) {
+      html[data-nc-style] #main[data-route=orders] .orders-panel > .orders-bar { flex-wrap: wrap; }
+      html[data-nc-style] #main[data-route=orders] .orders-panel .orders-bar > .page-search { flex: 1 1 100%; max-width: none; max-inline-size: none; }
+    }
+  }
+  /* A captain's name keeps its line where the table is wider than its place: the table scrolls in its own box. */
+  @media (min-width:761px) and (max-width:899px) {
+    html[data-nc-style] #main .finance-table [data-wt-col="0"] { min-inline-size: 9rem; }
   }
   @media (max-width:760px) {
     html[data-nc-style] #main .orders-bar .page-search { flex: 1 1 100%; max-inline-size: 100%; }
@@ -869,6 +890,8 @@
       position: fixed;
       inset-inline: 0;
       inset-block-end: calc(var(--tabbar-h) + var(--safe-b));
+      /* Taken out of the grid it would be painted under it, its open menu with it. */
+      z-index: 1;
       background: var(--rec-opaque);
       padding: 8px 12px;
       border-block-start: 1px solid var(--nc-border);
@@ -877,6 +900,19 @@
     html[data-nc-style] #main[data-route=orders] :is(.order-card,.pager) {
       scroll-margin-block-end: calc(var(--tabbar-h) + var(--safe-b) + 88px);
     }
+  }
+  @media (max-width:319px) {
+    /* Text made larger in the browser (console.css says how): the toolbar leaves with the list instead of covering half of
+       it, the bar at the top says the title already, and what the shelf has no line for waits in its menu. */
+    html[data-nc-style] #main[data-route=orders] .orders-panel > .orders-bar { position: relative; top: auto; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .orders-title { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .page-search { grid-column: 1 / -1; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > :is([data-popover=status],.filter-control:has([data-order-filter=date])) { grid-column: 1 / -1; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=filters] { grid-column: span 9; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar > [data-popover=views] { grid-column: span 3; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .bar-fold { display: none; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar .bar-folded { display: block; }
+    html[data-nc-style] #main[data-route=orders] .orders-bar-end { grid-template-columns: 46px minmax(0,1fr); }
   }
   @media (max-width:460px) {
     html[data-nc-style] #main:not([data-route=home]) .metrics { gap: 10px; }

@@ -133,6 +133,7 @@ jobs:
               node tests/express-browser.cjs
               node tests/console-quick-way-browser.cjs
               node tests/console-kept-focus-browser.cjs
+              node tests/console-narrow-lists-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

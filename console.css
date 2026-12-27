@@ -3618,6 +3618,9 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 @media(prefers-reduced-motion:reduce){.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait{animation:none}.creq-proof-frame img{transition:none}}
 :root[data-motion=reduced] :is(.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait){animation:none}
 
+/* A date and its button take some 175px, more than half of a phone's filters: each of the two has a line of its own. */
+@media(max-width:429px){#page :is(.profit-fields,.peer-filters,.ca-history-filter)>:has(>input[type=date]){grid-column:1/-1}}
+
 /* Text made larger in the browser on a phone: the build writes these widths in em (scripts/console-text-size.cjs), so
    260px of room is a 390px phone at 150% or a 320px one at 125%. No phone is this narrow at the usual size. What stands
    side by side goes one under the other, and a word or an amount keeps its line. */
