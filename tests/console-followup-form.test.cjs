@@ -62,3 +62,18 @@ test('a wrong time is said under its own field, before anything is sent',async()
  assert.deepEqual(wrong('no_answer',{next:'at',at:'2026-12-28T15:00'}),{at:'يلزم أن يسبق بداية فترة التوصيل.'});
  assert.deepEqual(wrong('no_answer',{next:'at',at:'2027-02-10T15:00'},{kind:'call',due_at:null}),{at:'أبعد موعد مسموح بعد 30 يومًا.'});
 });
+
+test('what a refusal of the server asks for',async()=>{
+ const {refusal}=await load(),said=message=>refusal({code:'PT409',message});
+ assert.deepEqual(['تغيّرت المتابعة على جهاز آخر؛ حدّث الصفحة','أُغلقت هذه المتابعة؛ حدّث الصفحة','حالة الطلب لا تسمح بهذا الإجراء','المتابعة غير موجودة','انتهت فترة التوصيل؛ حدد موعدًا جديدًا','بدأت فترة التوصيل؛ سجّل النتيجة دون موعد اتصال، أو حدد موعدًا جديدًا','غير مسموح',''].map(said),
+  ['changed','closed','closed','closed','over','begun','','']);
+});
+
+test('what is said of a result',async()=>{
+ const {resultSaid,windowWords}=await load(),was=postponed({order_no:101}),now=more=>({...was,...more});
+ assert.equal(resultSaid('confirmed',was,now(),NOON),'تأكد موعد الطلب #101: '+windowWords(was)+'.');
+ assert.equal(resultSaid('confirmed',{...was,kind:'call'},now(),NOON),'تأكد الموعد وأُغلق تذكير الاتصال للطلب #101.');
+ assert.equal(resultSaid('no_answer',was,now({due_at:'2026-12-27T10:00:00Z'}),NOON),'سُجّل «لم يرد» للطلب #101. الاتصال التالي: اليوم الساعة 1.');
+ // Once the window is open it stays due: there is no next call to say.
+ assert.equal(resultSaid('no_answer',was,now({due_at:'2026-12-27T08:00:00Z'}),NOON),'سُجّل «لم يرد» للطلب #101.');
+});
