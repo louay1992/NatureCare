@@ -147,6 +147,15 @@ const harness=`
    await yes.click();await page.evaluate(()=>window.refuse(new TypeError('Failed to fetch')));await page.locator('#confirm-problem').getByText('لم يصل جواب الخادم').waitFor();
    await yes.click();await page.evaluate(()=>window.finish('T-1'));
    assert.deepEqual(await page.evaluate(()=>window.answer),{amount:250,reason:'سلفة أسبوعية',result:'T-1'});assert.equal(await page.evaluate(()=>document.getElementById('confirm').open),false);
+   // The session ends while a question works: it closes for good, nothing of it stays on the page, and its late answer closes no other question.
+   await page.evaluate(()=>{window.answer=fb.ask({title:'إلغاء الطلب 1042',label:'إلغاء الطلب',fields:[{name:'reason',label:'السبب'}],run:()=>new Promise((ok,no)=>{window.finish=ok;window.refuse=no;})});});
+   await field('reason').fill('اتصلت سمر الحلبي');await yes.click();await page.evaluate(()=>{fb.reset();window.late=window.finish;});
+   assert.equal(await page.evaluate(()=>window.answer),null);await page.waitForTimeout(80);
+   assert.deepEqual(await page.evaluate(()=>[document.getElementById('confirm').open,document.getElementById('confirm').textContent]),[false,'']);
+   await page.evaluate(()=>{window.answer=fb.ask({title:'إسناد الطلب 1043؟',label:'إسناد',run:()=>new Promise(ok=>{window.finish=ok;})});});
+   await yes.click();await page.evaluate(()=>window.late('T-0'));await page.waitForTimeout(80);
+   assert.deepEqual([await page.evaluate(()=>document.getElementById('confirm').open),await yes.getAttribute('aria-busy')],[true,'true'],'the next question still works');
+   await page.evaluate(()=>window.finish('T-2'));assert.deepEqual(await page.evaluate(()=>window.answer),{result:'T-2'});
    // The way every order action asks today.
    await page.evaluate(()=>{window.answer=fb.promptAction({title:'إلغاء الطلب',label:'إلغاء الطلب',note:'required',restock:true});});
    await yes.click();assert.equal(await page.locator('#prompt-error').innerText(),'اكتب الملاحظة أولاً.');await page.locator('#prompt-note').fill('طلب الزبون');await page.locator('#prompt-restock').uncheck();await yes.click();

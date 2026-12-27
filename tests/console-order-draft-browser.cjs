@@ -29,6 +29,10 @@ withConsole(async open=>{
   assert.deepEqual(await values(),empty,name+'the form is empty');assert.equal(await kept(),null,name+'and nothing stays on the device');
   await page.getByRole('button',{name:'تراجع'}).click();
   assert.deepEqual(await values(),full,name+'a press by mistake is taken back');assert.ok(await kept());
+  // The empty form was closed before the undo: the draft opens the form again.
+  await again();await note.getByRole('button',{name:'بدء طلب فارغ'}).click();await page.keyboard.press('Escape');await page.locator('#sheet').waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'تراجع'}).click();await page.locator('#sheet').waitFor();
+  assert.deepEqual(await values(),full,name+'the undo opens the form with the draft');assert.ok(await kept(),name+'and it is on the device again');
 
   // ---- left on purpose ----
   await page.keyboard.press('Escape');await page.locator('#confirm').getByRole('button',{name:'مغادرة'}).click();

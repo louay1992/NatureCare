@@ -61,6 +61,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await page.evaluate(()=>{document.querySelector('.goal-stepper-wrap').dataset.probe='kept';});
   await next();
   assert.match(await current(),/الأساس/,'an empty name keeps the first step');
+  const said=label=>sheet.getByLabel(label,{exact:true}).evaluate(el=>[el.getAttribute('aria-invalid'),(el.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent||'').join(' ').trim()]);
+  assert.deepEqual(await said('اسم الهدف كما تراه المشاركة'),['true','هذا الحقل مطلوب.'],'what is wrong is said under the field, in Arabic');
   await sheet.getByLabel('اسم الهدف كما تراه المشاركة',{exact:true}).fill('تحدي سيروم الورد');
   await sheet.getByLabel('معيار الهدف',{exact:true}).selectOption('units');
   await sheet.getByLabel('منتج محدد (اختياري)',{exact:true}).selectOption('product-1');
@@ -75,6 +77,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   await sheet.getByLabel('النهاية بتوقيت دمشق',{exact:true}).fill('2026-12-04T09:00');
   await next();
   await sheet.getByText('اجعلي النهاية بعد البداية.',{exact:true}).waitFor();
+  assert.equal((await said('النهاية بتوقيت دمشق'))[0],'true');
   await sheet.getByRole('button',{name:'أسبوعان',exact:true}).click();
   assert.equal(await sheet.getByLabel('النهاية بتوقيت دمشق',{exact:true}).inputValue(),'2026-12-19T09:00');
   await shot(page,'2-target');

@@ -96,6 +96,13 @@ async function journey(browser, books, output) {
   await sheet.waitFor({ state: 'hidden' });
   const second = await invite('وكالة النور', 'rep@noor.example');
   await sheet.locator('[data-ap-close]').first().click();
+  // Beside «إلغاء الدعوة» the way out is «رجوع»: two buttons that say «إلغاء» cannot be told apart.
+  await panel.getByRole('button', { name: 'الجهات والدعوات' }).click();
+  await panel.locator('[data-ap-act="revoke_invite"]').first().click();
+  assert.deepEqual((await sheet.locator('form button').allTextContents()).map((s) => s.trim()).sort(), ['إلغاء الدعوة', 'رجوع']);
+  await sheet.getByRole('button', { name: 'رجوع', exact: true }).last().click();
+  await sheet.waitFor({ state: 'hidden' });
+  await panel.getByRole('button', { name: 'تحتاج قرارًا' }).click();
   await panel.locator('.panel-head [data-ap-act="invite"]').click();
   await sheet.locator('input[name="partner_name"]').fill('وكالة الأفق');
   await sheet.locator('input[name="email"]').fill('REP@noor.example');

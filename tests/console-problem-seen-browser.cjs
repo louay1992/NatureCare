@@ -19,6 +19,10 @@ withConsole(async open=>{
   await page.locator('#sheet [data-action=creq-confirm]').click();await page.waitForTimeout(500);await page.locator('#sheet').evaluate(s=>s.scrollTo(0,0));
   await page.locator('#sheet [data-action=creq-approve]').click();await page.waitForFunction(()=>/رصيد/.test(document.querySelector('#creq-error').textContent));await page.waitForTimeout(700);
   assert.equal(await page.locator('#creq-error').evaluate(x=>{const r=x.getBoundingClientRect(),on=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return Boolean(on&&(on===x||x.contains(on)));}),true,name+'the refusal of the server can be read');
+  // A double press on «اعتماد» is one press: it asks for the confirmation, and does not give it.
+  await page.locator('#sheet [data-action=creq-cancel-step]').click();mode.sent.length=0;
+  await page.locator('#sheet [data-action=creq-confirm]').dblclick();await page.waitForTimeout(150);await settle();
+  assert.ok(!mode.sent.includes('admin_decide_captain_payment_request'),name+'nothing was approved');
   assert.deepEqual(faults,[]);await context.close();
  }
  console.log('console problem seen browser: passed');

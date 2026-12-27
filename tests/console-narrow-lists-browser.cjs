@@ -20,6 +20,23 @@ test('the search of the orders has room to be read, on a tablet and beside an op
  }
 });
 
+test('the captain of a balance keeps a readable name on a tablet',async t=>{
+ const balances=()=>{window.balances=[1,2].map(n=>({captain_id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),name:n===1?'سامي عبد الرحمن الخطيب':'نور',balance:1000*n,shipping_balance:0,delivered_total:5000*n,paid_total:4000*n}));};
+ for(const width of [768,820]){
+  const page=await open(t,'finance',{size:{width,height:1024},setup:balances}),cell=page.locator('#page .finance-table tbody tr').first().locator('td').first();
+  await cell.waitFor();const wide=await cell.evaluate(e=>e.offsetWidth);
+  assert.ok(wide>=144,`${width}: ${wide}`);
+ }
+});
+
+test('a date of a filter is read whole on a phone',async t=>{
+ for(const width of [320,390]){
+  const page=await open(t,'profitability',{size:{width,height:844,isMobile:true,hasTouch:true}}),dates=page.locator('#page .profit-fields input[type=date]');
+  await dates.first().waitFor();
+  for(const wide of await dates.evaluateAll(l=>l.map(e=>e.offsetWidth)))assert.ok(wide>=176,`${width}: ${wide}`);
+ }
+});
+
 test('a large text leaves the list its room, and covers no control',async t=>{
  for(const [width,height,size] of [[320,640,24],[320,640,32],[390,844,32]]){
   const page=await open(t,'orders',{size:{width,height,isMobile:true,hasTouch:true}}),name=`${width} with ${size}px: `;

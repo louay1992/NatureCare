@@ -151,6 +151,9 @@ window.supabase={createClient:()=>({
   assert.equal(await page.evaluate(()=>window.pageNode.isConnected),true,'a ticked box keeps the page');
   await page.locator('.bulk-bar').getByRole('button',{name:'نشر'}).click();
   assert.match(await confirm.textContent(),/سيُنشر 0 ويُتخطى 2 لنواقص/);
+  // Two products in the dual, and a button that promises what the press gives: nothing here can be published.
+  assert.match(await confirm.textContent(),/نشر منتجين؟/);
+  assert.equal((await confirm.locator('[data-action="confirm-yes"]').innerText()).trim(),'عرض النواقص');
   await confirm.locator('[data-action="confirm-yes"]').click();
   await sheet.getByText('منتجات لم تُنشر').waitFor();
   assert.deepEqual(await lastCall('admin_products_bulk'),{p_ids:['00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003'],p_action:'publish',p_value:null});
@@ -255,6 +258,11 @@ window.supabase={createClient:()=>({
   await form.getByRole('button',{name:'إيقاف البيع مؤقتاً'}).click();
   await said('بيع «ورد» موقوف من قبل').waitFor();
   assert.equal(await page.locator('#toast .nc-message-action').count(),0);
+  // The server refuses a published product while its sale is stopped: said beside the two switches, before anything is sent.
+  const saves=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='commerce_save_product').length),sent=await saves(),why=form.locator('.field-error',{hasText:'البيع موقوف'});
+  await form.getByRole('tab',{name:'الأساسيات'}).click();await sheet.locator('button[type=submit]').locator('visible=true').first().click();await why.waitFor();
+  assert.equal(await saves(),sent,'nothing is sent');assert.equal(await form.getByRole('tab',{name:/العرض والنشر/}).getAttribute('aria-selected'),'true');
+  await form.getByRole('button',{name:'استئناف البيع'}).click();await form.getByRole('button',{name:'إيقاف البيع مؤقتاً'}).waitFor();assert.equal(await why.count(),0,'the sale goes on again: nothing is wrong');
   await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
   await confirm.getByRole('button',{name:'مغادرة'}).click();await sheet.waitFor({state:'hidden'});
 
