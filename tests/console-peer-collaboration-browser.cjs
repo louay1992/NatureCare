@@ -58,7 +58,7 @@ const fixture=require('./console-peer-browser-fixture.cjs');
   await sheet.getByText('تغيّرت قواعد الكابتن. أعد فتح أحدث نسخة.',{exact:true}).waitFor();
   assert.equal(await sheet.locator('[name="daily_limit"]').inputValue(),'700000');
   await sheet.getByRole('button',{name:'رجوع للقائمة',exact:true}).click();
-  await page.locator('#confirm').getByRole('button',{name:'مغادرة',exact:true}).click();
+  await page.locator('#confirm').getByRole('button',{name:'مغادرة دون حفظ',exact:true}).click();
   await sheet.locator('[data-action="peer-policy-person"][data-value="c1"]').click();
   await sheet.locator('[name="stock_enabled"]').selectOption('inherit');await sheet.locator('[name="cash_enabled"]').selectOption('inherit');
   await sheet.locator('[name="max_amount"]').fill('');await sheet.locator('[name="daily_limit"]').fill('');

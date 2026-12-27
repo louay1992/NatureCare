@@ -60,14 +60,14 @@ import {revisionsBlock,blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES,OPS_P
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE,REQUEST_PAGE} from './console-captain-requests.js';
 import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-incentives.js';
 import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_ROUTE} from './console-incentive-settings.js';
-import {newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
+import {phoneProblem,newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,quoteView,syncOrderPhone} from './console-order-create.js';
 import {validateSyrianMobile} from './syrian-mobile.js';
 import {limitedFetch} from './packages/naturecare-ui/src/limited-fetch.js';
-import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,working,showFieldErrors,tellForm,watchInvalid} from './console-feedback.js';
+import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,unknownOutcome,rawText,createMessages,createDialogs,createLeaveGuard,withBusy,working,showFieldErrors,clearFieldErrors,fieldErrors,tellForm,watchInvalid,watchProblems,watchDoublePress} from './console-feedback.js';
 import {createAccessWatch} from './console-access.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {exchangeDesk} from './console-exchanges.js';
-import {orderReturnDialog} from './console-order-returns.js';
+import {orderReturnDialog,forgetTypedReturns} from './console-order-returns.js';
 import {availabilityController,inquiriesController,blankInquiries} from './console-availability.js';
 import {blankWaitSupply,waitSupplyController,WAIT_ROUTE} from './console-wait-supply.js';
 
@@ -78,7 +78,7 @@ const adminAiOrigin=document.querySelector('meta[name="naturecare-admin-ai-origi
 const adminAiEnabled=DELIVERY_CONFIG.adminAi===true||adminAiOrigin===location.origin;
 const consoleSessionKey=DELIVERY_CONFIG.sessionNamespace?DELIVERY_CONFIG.sessionNamespace+'-console-auth':'naturecare-console-auth';
 // While the account cannot be checked the strip says so and every request waits for a fresh check (recheckAccess below).
-const access=createAccessWatch({recheck:()=>recheckAccess(),changed(known,back){setOnline(known);if(back&&state.user&&state.error&&!busy)void refresh();}});
+const access=createAccessWatch({recheck:()=>recheckAccess(),changed(known,back){setOnline(known);if(!back||!state.user)return;if(state.error&&!busy)void refresh();else rereadOrder();}});
 // The console's own addresses (the training accounts, the download page) take the same session, so they wait for the same check.
 const gatedFetch=access.gate((...a)=>fetch(...a));
 const client=supabase.createClient(DELIVERY_CONFIG.supabaseUrl,DELIVERY_CONFIG.supabaseAnonKey,{auth:{storageKey:consoleSessionKey},
@@ -87,7 +87,8 @@ const authGate=new DeliverySession(consoleSessionKey);
 const backend=new ConsoleBackend(client);
 // Messages, questions and the leave question of the whole console (console-feedback.js). Every section is given `feedback`
 // and takes what it needs of it.
-const messages=createMessages(),{notify,setOnline}=messages,{ask,confirmAction,promptAction}=createDialogs(),leaveGuard=createLeaveGuard(confirmAction);
+watchDoublePress();
+const messages=createMessages(),{notify,setOnline}=messages,dialogs=createDialogs(),{ask,confirmAction,promptAction}=dialogs,leaveGuard=createLeaveGuard(confirmAction);
 const feedback={notify,ask,leaveGuard};
 /** A failed action, said once: its reason in Arabic, or the caller's own words. */
 const failed=(error,fallback)=>notify(arabicError(error,fallback,{write:true}),{kind:'error'});
@@ -488,11 +489,13 @@ function clean(){
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
  state.attentionFailed=false;
- state.coverageOptions=null;state.coverageError='';adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;for(const d of document.querySelectorAll('dialog[open]'))d.close();state.loading=false;root.innerHTML='';
+ state.coverageOptions=null;state.coverageError='';adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;dialogs.reset();for(const d of document.querySelectorAll('dialog[open]'))d.close();sheet.replaceChildren();state.loading=false;root.innerHTML='';
 }
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console">${bloom()}<span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحبًا بعودتك</span><h2>دخول الإدارة</h2><p>يلزم استخدام حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
 }
+// Every way a session ends on this page comes here: what was written for a customer never stays on the device behind the login page.
+function endSession(message=''){clean();void backend.kept.erase();newOrders.forget();forgetTypedReturns();loginView(message);}
 async function readBrokerAccess(snapshot,ask=call=>call.catch(()=>null)){
  const profile=await ask(backend.rpc('telecom_access'));
  if(snapshot!==generation||authGate.blocked||profile?.active!==true||!profile.provider_id)return false;
@@ -570,7 +573,7 @@ async function readAccess(snapshot){
  state.adminAi=access?.role==='full'&&adminAiEnabled;
  state.routes=scoped?ROUTES.filter(([id])=>sections.has(sectionOf(id))):adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):isOwner?ownerRoutes:fullRoutes;
  clearTimeout(accessTimer);
- if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>{clean();loginView('انتهت مدة الوصول. يلزم الاتصال بالإنترنت وتسجيل الدخول بعد التجديد.');},Math.min(remaining,2147483647));}
+ if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>endSession('انتهت مدة الوصول. يلزم الاتصال بالإنترنت وتسجيل الدخول بعد التجديد.'),Math.min(remaining,2147483647));}
  return true;
 }
 // The login page stands there only because nobody answered: the console opens by itself once somebody does (recheckAccess).
@@ -579,13 +582,15 @@ async function boot(){
  const snapshot=++generation;unopened=false;
  resetSessionReads();
  try{
-   if(authGate.blocked){authGate.clearSession();void backend.kept.erase();newOrders.forget();return loginView();}
+   if(authGate.blocked){authGate.clearSession();return endSession();}
    const {data,error}=await client.auth.getSession();if(error)throw error;
    if(snapshot!==generation)return;
-   if(!data.session){void backend.kept.erase();newOrders.forget();return loginView();}
+   if(!data.session)return endSession();
    // Before anything is known of this account: one the server refuses every answer (a broker, a customer) still ends another's lists.
-   void backend.kept.only(data.session.user.id);newOrders.of(data.session.user.id);
+   void backend.kept.only(data.session.user.id);newOrders.of(data.session.user.id);forgetTypedReturns(data.session.user.id);
    if(!await verifyAccess()||snapshot!==generation)return;
+   // An account that may not write orders has no form to see or erase an earlier draft in.
+   if(!canRead('orders')||!canEdit('orders'))newOrders.forget();
    // A full administrator the server has just confirmed: from here the large lists are read as changes only.
    if(!state.partnerOnly&&!state.adsOnly&&!state.scoped)backend.kept.start(data.session.user.id);else void backend.kept.erase();
    state.user=data.session.user;state.name=data.session.user.email?.split('@')[0]||'إدارة NatureCare';preferenceKey='naturecare-console-appearance:'+state.user.id;state.orders=blankOrders(preferenceKey);
@@ -609,10 +614,15 @@ async function boot(){
    }
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
    state.route=routeFromHash(location.hash||('#'+preferredRoute(preferenceKey,state.routes||ROUTES)));if(state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon,state.routes||ROUTES);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));await refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});
- }catch(e){if(snapshot===generation){clean();loginView(arabicError(e,'تعذّر التحقق من الدخول. يلزم التحقق من الإنترنت ثم إعادة المحاولة.'));if(noAnswer(e)){unopened=true;access.lost();}else newOrders.forget();}}
+ }catch(e){
+  if(snapshot!==generation)return;
+  const said=arabicError(e,'تعذّر التحقق من الدخول. يلزم التحقق من الإنترنت ثم إعادة المحاولة.');
+  // No answer refuses nobody: the console opens by itself once there is one, and what waits on the device waits for it.
+  if(noAnswer(e)){clean();loginView(said);unopened=true;access.lost();}else endSession(said);
+ }
 }
 function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon,leaveGuard});paintSections(openRoutes(),state.route);document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
-async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>{newOrders.forget();return backend.kept.erase();},lock:()=>{clean();loginView();},reload:()=>location.reload()});}
+async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>backend.kept.erase(),lock:()=>endSession(),reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
 function homeChanged({still=false}={}){if(state.route==='home'){syncAttention(state,{still});paintHomeFaults(state);}paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});}
@@ -671,6 +681,7 @@ async function refreshScoped(){
    'peer-stock':()=>peerWork.load(route),'peer-cash':()=>peerWork.load(route),
   };
   await loaders[route]?.();
+  if(current())rereadOrder();
  }catch(error){if(current())state.error=arabicError(error,'تعذّر تحميل القسم.');}
  finally{if(current()){state.loading=false;render();}}
 }
@@ -773,6 +784,7 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
   if(route!=='catalogue')void checkProgramme();
   const [directoryResult]=await Promise.all([directory,readDirectory&&inventoryRoute()?loadInventory({overview:true}):null]);
   if(directoryResult&&snapshot===generation&&route===state.route)throw directoryResult.error;
+  rereadOrder();
  }
  catch(e){if(snapshot===generation)state.error=arabicError(e,'تعذّر الاتصال. يمكن إعادة المحاولة.');}
  finally{if(snapshot===generation){state.loading=false;document.querySelector('[data-action="refresh"]')?.removeAttribute('aria-busy');render();repaintCaptainAccount();}}
@@ -835,22 +847,26 @@ function applyDirectoryView(route,filters){
   Object.assign(state[route],filters,{offset:0,page:null});void loadInventory();
  }
 }
-function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);navigate('orders');}
+// The filters change only once the way is clear: a no to the leave question leaves the list as it was.
+function openOrders(filter){return navigate('orders',{},{ready(){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}});}
 // The other numbers of the home page do the same: a clean search, and that number's own filter alone.
-function openCatalogue({tab='products',...filter}={}){Object.assign(state.catalogue,{tab,selected:[],filters:{...blankCatalogue().filters,...filter}});navigate('catalogue');}
-function openTeams({tab='live',...filter}={}){const blank=blankTeams();Object.assign(state.teams,{tab,offset:0,memberships:blank.memberships,filters:{...blank.filters,...filter}});navigate('teams');}
+function openCatalogue({tab='products',...filter}={}){return navigate('catalogue',{},{ready(){Object.assign(state.catalogue,{tab,selected:[],filters:{...blankCatalogue().filters,...filter}});}});}
+function openTeams({tab='live',...filter}={}){return navigate('teams',{},{ready(){const blank=blankTeams();Object.assign(state.teams,{tab,offset:0,memberships:blank.memberships,filters:{...blank.filters,...filter}});}});}
 // Whoever leaves a section with unsaved work is asked first, once for one step (Back and its hash change both arrive here).
-let leaving=false;
-function navigate(route,filters={},opts={}){
- if(route===state.route||!leaveGuard.dirty())return goTo(route,filters,opts);
- if(leaving)return;leaving=true;
- void leaveGuard.ask().then(yes=>{
+// → whether the section was entered: await it before opening anything in it. `ready` runs just before, after a yes.
+let leaving=false,entering=null;
+function navigate(route,filters={},{ready,...opts}={}){
+ const enter=more=>{ready?.();goTo(route,filters,{...opts,...more});return state.route===route;};
+ if(route===state.route||!leaveGuard.dirty())return enter();
+ if(leaving)return false;leaving=true;
+ return leaveGuard.ask().then(yes=>{
   leaving=false;
-  if(!yes)return stay();
+  if(!yes){stay();return false;}
   // The record window belongs to the section that is left.
   if(sheet.open)sheet.close();
-  goTo(route,filters,{...opts,fromHistory:!!opts.fromHistory&&routeFromHash()===route});
+  const entered=enter({fromHistory:!!opts.fromHistory&&routeFromHash()===route});
   if(history.state===null)nav.stamp(state.route);
+  return entered;
  });
 }
 // The address may already be the new one. A fresh link is stepped out of; a step back or forward is taken again.
@@ -882,7 +898,7 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
   if(sheet.open)sheet.close();
   nav.leave(prev);state.route=route;state.query='';state.filters=filters;state.loaded=false;state.data=blankData();
   document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);
-  nav.commit(route,opts);void refreshScoped();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
+  nav.commit(route,opts);entering=refreshScoped();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
   return;
  }
  if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
@@ -949,7 +965,7 @@ document.addEventListener('click',e=>{for(const d of document.querySelectorAll('
 for(const type of ['click','change','input'])document.addEventListener(type,e=>{const open=document.querySelector('#page details.popover[open]');if(open&&open.contains(e.target)){state.orders.popover=open.dataset.popover;state.catalogue.popover=open.dataset.popover;}},true);
 // Beside its list on a desktop, or in a step of a record, a form with typed text is replaced by the next press: that press
 // waits for the leave question, and goes on after a yes. What only changes the list (LIST_ONLY) leaves the form alone.
-const LIST_ONLY=/^(popover-close|refresh|menu|sidebar-toggle|search|search-close|route|exchanges|express-panel|order-(status|stale|view|filter-clear|filters-reset)|orders-(page|reload|export)|cat-(status|view|one|select-none|products-page|filters-reset)|inc-group|[a-z-]+-(tab|page|refresh|reload|clear|retry))$/;
+const LIST_ONLY=/^(popover-close|refresh|menu|sidebar-toggle|search|search-close|route|exchanges|express-panel|order-(status|stale|view|view-menu|filter-clear|filters-reset)|orders-(page|reload|export)|cat-(status|view|one|select-none|products-page|filters-reset)|inc-group|[a-z-]+-(tab|page|refresh|reload|clear|retry))$/;
 const STEP_AWAY=new Set(['order','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
 // A press that must wait: another save is on its way, or the last refresh failed and the screen may show what has changed
 // since. It says which, with the refresh beside it, and answers true; the silent return looked like a broken button.
@@ -1035,6 +1051,13 @@ async function loadOrderLeaders(){
 function setOrderFilters(next,{debounce=false}={}){
  const o=state.orders;o.filters={...o.filters,...next};o.offset=0;rememberOrderFilters(o.filters,preferenceKey);clearTimeout(ordersTimer);
  if(debounce)ordersTimer=setTimeout(()=>void loadOrders(),350);else void loadOrders();
+}
+// What clears a filter goes away with it: the focus moves to the chip that took its place, and after the last one to the
+// button of the filters.
+function clearChip(pressed,next){
+ const chips=()=>[...document.querySelectorAll('#page .filter-chips [data-action=order-filter-clear]')],at=chips().indexOf(pressed);
+ setOrderFilters(next);
+ const left=chips();(left[at]||left.at(-1)||document.querySelector('#page [data-popover=filters]>summary'))?.focus({preventScroll:true});
 }
 const STATUS_ROUTES={all:[],waiting:['waiting'],pricing:['pricing'],followup:['followup']};
 function findOrder(id){return state.orders.result?.rows?.find(x=>x.id===id)||state.data.orders.find(x=>x.id===id)||(state.orders.details?.id===id?state.orders.details:null);}
@@ -1709,12 +1732,14 @@ async function bulkProducts(action,value){
  const labels={publish:'نشر',unpublish:'إخفاء من التطبيق',stop:'إيقاف البيع',resume:'استئناف البيع',archive:'أرشفة',unarchive:'إلغاء الأرشفة',set_category:'نقل إلى صنف',add_collection:'إضافة إلى مجموعة',remove_collection:'إزالة من مجموعة'};
  const chosen=c.data.products.filter(p=>ids.includes(p.id)),blocked=action==='publish'?chosen.filter(p=>p.issues.length):[];
  const target=action==='set_category'?lookup(state.data.categories,value,''):['add_collection','remove_collection'].includes(action)?(c.data.collections.find(x=>x.id===value)?.name||''):'';
- const said=await ask({title:labels[action]+' '+counted(ids.length,'منتج','',{after:true})+(target?' · '+target:'')+'؟',description:(blocked.length?'سيُنشر '+(ids.length-blocked.length)+' ويُتخطى '+blocked.length+' لنواقص: '+blocked.slice(0,5).map(p=>p.name).join('، ')+'. ':'')+(lifted?'الخيارات تتبع منتجها الرئيسي في النشر والصنف، فيُطبَّق على عائلتها كلها. ':'')+'يُسجَّل كل تغيير في سجل المنتج.',label:labels[action],
+ // With nothing ready the press still leads somewhere: the server answers with what each product lacks.
+ const none=blocked.length>0&&blocked.length===ids.length;
+ const said=await ask({title:labels[action]+' '+counted(ids.length,'منتج','',{after:true})+(target?' · '+target:'')+'؟',description:(blocked.length?'سيُنشر '+(ids.length-blocked.length)+' ويُتخطى '+blocked.length+' لنواقص: '+blocked.slice(0,5).map(p=>p.name).join('، ')+'. ':'')+(lifted?'الخيارات تتبع منتجها الرئيسي في النشر والصنف، فيُطبَّق على عائلتها كلها. ':'')+'يُسجَّل كل تغيير في سجل المنتج.',label:none?'عرض النواقص':labels[action],
   failure:'تعذّر تعديل المنتجات المحددة. يلزم تحديث القائمة والتحقق منها.',run:holding(()=>backend.productsBulk(ids,action,value||null))});
  if(!said)return;busy=true;
  try{
   const r=said.result;
-  notify((labels[action]+': '+(counted(r.done?.length||0,'منتج')))+(r.skipped?.length?' · تُخطي '+r.skipped.length+' لنواقص':''),{kind:r.skipped?.length?'info':'success'});
+  notify(labels[action]+': '+counted(r.done?.length||0,'منتج')+(r.skipped?.length?' · تُخطي '+r.skipped.length+' لنواقص':''),{kind:r.skipped?.length?'info':'success'});
   if(r.skipped?.length){editor=null;dirty=false;openSheet(sheetHead('منتجات لم تُنشر')+`<div class="sheet-body"><ul class="issue-list">${r.skipped.map(x=>`<li><span><b>${E(x.name)}</b> — ${E(x.issues.map(i=>(ISSUES[i]||[i])[0]).join('، '))}</span>${button('فتح','edit','product:'+x.id,'text')}</li>`).join('')}</ul></div>`);}
   c.selected=[];await refreshAfterWrite('catalogue');
  }catch(e){failed(e,'تعذّر تعديل المنتجات المحددة. يلزم تحديث القائمة والتحقق منها.');}finally{busy=false;}
@@ -1748,7 +1773,7 @@ async function undoSale(action,id,name,mine){
   if((await saleHistory(id)).change?.at!==mine)throw Error(`تغيّرت حالة بيع «${name}» بعد ذلك، فبقيت كما هي الآن.`);
   await backend.productsBulk([id],back,null);
   if(snapshot===generation)notify(back==='resume'?`عاد بيع «${name}» كما كان.`:`عاد بيع «${name}» موقوفًا كما كان.`,{key});
- }catch(e){if(snapshot===generation)notify(arabicError(e,'تعذّر التراجع. يلزم فتح المنتج وتغيير حالة البيع منه.',{write:true}),{kind:'error',key});}
+ }catch(e){if(snapshot===generation)notify(arabicError(e,'تعذّر التراجع. يمكن تغيير حالة البيع من ملف المنتج.',{write:true}),{kind:'error',key});}
  if(snapshot!==generation)return;
  await refreshAfterWrite('catalogue');paintSale(id);
 }
@@ -1760,6 +1785,7 @@ function paintSale(id){
  box.innerHTML=saleState(p);
  const pill=sheet.querySelector('.sheet-head .status-pill');if(pill)pill.outerHTML=box.querySelector('.status-pill').outerHTML;
  if(form.dataset.saleStopped)form.dataset.saleStopped=String(p.active===false);
+ if(p.active!==false)clearFieldErrors(form.elements.published.closest('label'));
  delete form.dataset.historyLoaded;studioRefresh();
  if(focused)box.querySelector('button')?.focus({preventScroll:true});
 }
@@ -2173,7 +2199,7 @@ async function recoverAccess(userId){
  const answer=await ask({title:'استعادة وصول '+a.name,
   description:'يُنشئ النظام كلمة مرور مؤقتة لمرة واحدة ويُخرج الحساب من كل الأجهزة. يلزم تسليمها للشخص مباشرة؛ سيُطلب منه اختيار كلمة جديدة عند الدخول. يُسجَّل الطلب وسببه واسمك في سجل التدقيق.',
   label:'إنشاء كلمة مؤقتة',busy:'جارٍ الإنشاء…',failure:'تعذّر إنشاء الكلمة المؤقتة. يمكن إعادة المحاولة.',
-  fields:[{name:'note',id:'prompt-note',problemId:'prompt-error',type:'textarea',label:'سبب الاستعادة (مطلوب)',required:true,problem:'يلزم كتابة سبب الاستعادة أولًا.',check:v=>v.length<5?'يلزم كتابة السبب بوضوح (5 أحرف على الأقل).':''}],
+  fields:[{name:'note',id:'prompt-note',problemId:'prompt-error',type:'textarea',label:'سبب الاستعادة (مطلوب)',required:true,problem:'المطلوب سبب الاستعادة أولًا.',check:v=>v.length<5?'المطلوب سبب واضح (5 أحرف على الأقل).':''}],
   run:holding(async v=>await verifyAccess()&&snapshot===generation&&backend.recoverAccess(crypto.randomUUID(),a.id,v.note))});
  const result=answer?.result;
  if(!result||snapshot!==generation)return;
@@ -2217,23 +2243,35 @@ async function earningsWithdrawal(value){
  if(!answer||snapshot!==generation)return;
  sheet.close();notify(paid?'سُجّل صرف المبلغ.':'رُفض طلب القبض وأُعيد المبلغ.');await refreshAfterWrite('orders');
 }
+// A decision whose answer was lost may have been taken: once its question is closed, the lists and the open order are read
+// again, and what the order is now is said.
+const doubted=(work,seen)=>async values=>{seen.lost=false;try{return await work(values);}catch(e){seen.lost=unknownOutcome(e);throw e;}};
+async function checkOrder(id,snapshot,modal){
+ await refreshAfterWrite('orders');
+ if(snapshot!==generation)return;
+ if(sheet.open&&modal===modalGeneration)await showOrder(id,{again:true});
+ if(snapshot!==generation)return;
+ const read=state.orders.details?.id===id?state.orders.details:state.error?null:findOrder(id);
+ if(read)notify(`الطلب #${read.order_no}: الحالة الآن «${ORDER_STATES[read.status]?.[0]||'—'}».`,{kind:'info',key:'order-check'});
+}
 const ORDER_DONE={status:'حُدّثت حالة الطلب.',deliver:'سُجّل تسليم الطلب.',cancel:'أُلغي الطلب.',restore:'استُرجع الطلب.',return:'سُجّل المرتجع.',note:'حُفظت الملاحظة.'};
 async function priceDecide(value){
  const [requestId,verdict]=value.split(':'),r=state.data.priceRequests.find(x=>x.id===requestId),o=r&&state.data.orders.find(x=>x.id===r.order_id),decision=o&&priceDecision(o,r);
  const approve=verdict==='approve';
  if(!decision||busy||state.error||(approve?!decision.approve:!decision.reject))return;
- const snapshot=generation;
+ const snapshot=generation,asked=modalGeneration,seen={};
  const answer=await promptAction({title:(approve?'الموافقة على تعديل سعر الطلب #':'رفض تعديل سعر الطلب #')+o.order_no,
   description:approve?(o.order_source==='marketer_app'?'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، ويُخصم '+money(Number(r.old_total)-Number(r.new_total))+' من ربح المسوّقة دون تغيير سعر المنتج، ويُسجَّل القرار في سجل الطلب.':'يصبح إجمالي الفاتورة '+money(r.new_total)+' بدل '+money(r.old_total)+'، وتُوزَّع الفروق على بنودها، ويُسجَّل القرار في سجل الطلب.'):'يبقى الإجمالي '+money(r.old_total)+' ويُسجَّل الرفض في سجل الطلب.',
   label:approve?'موافقة':'رفض',tone:approve?'primary':'danger',note:'optional',
-  failure:'تعذّر تنفيذ القرار. يلزم تحديث الطلب والتحقق منه.',run:holding(async a=>{
+  failure:'تعذّر تنفيذ القرار. يلزم تحديث الطلب والتحقق منه.',run:holding(doubted(async a=>{
    if(!await verifyAccess()||snapshot!==generation)return false;
    await backend.decidePrice(r.id,approve,a.note);return true;
-  })});
- if(!answer?.result||snapshot!==generation)return;
+  },seen))});
+ if(snapshot!==generation)return;
+ if(!answer?.result)return seen.lost?checkOrder(o.id,snapshot,asked):undefined;
  const shown=modalGeneration;notify(approve?'اعتُمد تعديل السعر.':'رُفض طلب تعديل السعر.');
  await refreshAfterWrite('orders');
- if(snapshot===generation&&sheet.open&&shown===modalGeneration&&state.data.orders.some(x=>x.id===o.id))await showOrder(o.id);
+ if(snapshot===generation&&sheet.open&&shown===modalGeneration&&state.data.orders.some(x=>x.id===o.id))await showOrder(o.id,{again:true});
 }
 async function orderAction(value){
  const [id,kind,param='']=value.split(':'),details=state.orders.details;
@@ -2243,7 +2281,7 @@ async function orderAction(value){
  if(kind==='return'&&o.order_source==='personal_wallet'){
   const snapshot=generation,modalSnapshot=modalGeneration;
   const result=await personalReturnDialog({backend,order:o,actor:state.user.id,active:()=>snapshot===generation&&modalSnapshot===modalGeneration});
-  if(result&&snapshot===generation){notify('سُجّل المرتجع وأُعيد ثمن القطع إلى الرصيد.');await refreshAfterWrite('orders');if(snapshot===generation)await showOrder(id);}
+  if(result&&snapshot===generation){notify('سُجّل المرتجع وأُعيد ثمن القطع إلى الرصيد.');await refreshAfterWrite('orders');if(snapshot===generation)await showOrder(id,{again:true});}
   return;
  }
  if(kind==='return'){
@@ -2251,21 +2289,22 @@ async function orderAction(value){
   const snapshot=generation,modalSnapshot=modalGeneration;
   if(!await verifyAccess()||snapshot!==generation)return;
   const result=await orderReturnDialog({backend,order:o,actor:state.user.id,active:()=>snapshot===generation&&modalSnapshot===modalGeneration});
-  if(result&&snapshot===generation){notify(result.all_returned?'سُجّل المرتجع وأُغلق الطلب مرتجعًا كاملًا.':'سُجّل المرتجع الجزئي وعُكست حصص القطع المرتجعة.');await refreshAfterWrite('orders');if(snapshot===generation&&findOrder(id))await showOrder(id);}
+  if(result&&snapshot===generation){notify(result.all_returned?'سُجّل المرتجع وأُغلق الطلب مرتجعًا كاملًا.':'سُجّل المرتجع الجزئي وعُكست حصص القطع المرتجعة.');await refreshAfterWrite('orders');if(snapshot===generation&&findOrder(id))await showOrder(id,{again:true});}
   return;
  }
  const [title,description,label]=orderActionText(o,act);
- const snapshot=generation;
+ const snapshot=generation,asked=modalGeneration,seen={};
  const answer=await promptAction({title,description,label,tone:act.style==='danger'?'danger':'primary',note:kind==='note'?'optional':act.note,initial:kind==='note'?(o.note||''):'',restock:kind==='return',
-  busy:{cancel:'جارٍ الإلغاء…',deliver:'جارٍ التسليم…',restore:'جارٍ الاسترجاع…'}[kind],failure:'تعذّر تنفيذ العملية. يلزم تحديث الطلب والتحقق منه.',run:holding(async a=>{
+  busy:{cancel:'جارٍ الإلغاء…',deliver:'جارٍ التسليم…',restore:'جارٍ الاسترجاع…'}[kind],failure:'تعذّر تنفيذ العملية. يلزم تحديث الطلب والتحقق منه.',run:holding(doubted(async a=>{
    if(!await verifyAccess()||snapshot!==generation)return false;
    await backend.orderAction(id,kind,param,a.note,a.restock);return true;
-  })});
- if(!answer?.result||snapshot!==generation)return;
+  },seen))});
+ if(snapshot!==generation)return;
+ if(!answer?.result)return seen.lost?checkOrder(id,snapshot,asked):undefined;
  const shown=modalGeneration;notify(ORDER_DONE[kind]);
  await refreshAfterWrite('orders');
  // It is saved: she may have left the order, or opened something else, while the lists were read again.
- if(snapshot===generation&&sheet.open&&shown===modalGeneration)await showOrder(id);
+ if(snapshot===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});
 }
 // ---- Administrator order creation (see console-order-create.js) ----
 let orderDraft=null;
@@ -2287,7 +2326,14 @@ function orderInvalidate({keep=false}={}){
   const submit=orderForm()?.querySelector('[type="submit"]');if(submit)submit.disabled=true;
 }
 function orderQuoteSettle(){const box=$('order-quote');if(!box?.classList.contains('is-loading'))return;box.classList.remove('is-loading');box.removeAttribute('aria-busy');if(!orderDraft?.quote)box.innerHTML='';}
-function orderPaint(){const form=orderForm();if(!form||!orderDraft)return;const scroll=sheet.scrollTop;sheet.innerHTML=orderCreateSheet(state.data,orderDraft);sheet.scrollTop=scroll;}
+function orderPaint(){
+  const form=orderForm();if(!form||!orderDraft)return;
+  // What is still wrong keeps its words; the lines of the products only while there are as many.
+  const scroll=sheet.scrollTop,rows=[...form.querySelectorAll('.order-line')],said=fieldErrors(form).map(([el,text])=>[rows.indexOf(el.closest('.order-line')),el.name,text]);
+  sheet.innerHTML=orderCreateSheet(state.data,orderDraft);sheet.scrollTop=scroll;
+  const next=orderForm(),lines=next.querySelectorAll('.order-line');
+  showFieldErrors(next,said.filter(([line])=>line<0||lines.length===rows.length).map(([line,name,text])=>[(line<0?next:lines[line]).querySelector(`[name="${name}"]`),text]),{go:false});
+}
 function startOrder(){
   if(busy||state.error||!state.loaded)return;
   const kept=newOrders.of(state.user.id);
@@ -2295,9 +2341,11 @@ function startOrder(){
 }
 // The draft that came back is not the order wanted now: an empty form, and the draft one press away until something is written.
 function orderFresh(){
-  orderSync();const left=orderDraft,put=draft=>{orderDraft=draft;dirty=draft===left;orderPaint();orderForm().querySelector('[name=mode]:checked')?.focus({preventScroll:true});};
+  orderSync();const left=orderDraft,put=draft=>{orderDraft=draft;dirty=draft===left;clearFieldErrors(orderForm());orderPaint();orderForm().querySelector('[name=mode]:checked')?.focus({preventScroll:true});};
   newOrders.forget();put(newOrderDraft());
-  notify('أُفرغ النموذج.',{kind:'info',action:{label:'تراجع',run(){
+  notify('أُفرغ النموذج.',{kind:'info',action:{label:'تراجع',async run(){
+    // The form was closed since: the draft opens it again, unless another one was begun meanwhile.
+    if(!sheet.open||!orderForm()){if(!newOrders.of(state.user?.id))newOrders.keep(state.user?.id,left);if(await clearWay())startOrder();return;}
     if(!orderForm()||dirty){notify('كُتب في النموذج بعد إفراغه، فلا تعود المسودة السابقة.',{kind:'info'});return;}
     put(left);orderKeep();
   }}});
@@ -2526,22 +2574,39 @@ function liveOrder(id,html=null,data=null){
    }};
  }};
 }
-let orderShown=0;
-async function showOrder(id){
+let orderShown=0,orderReads=0;
+// `again`: the order that is already open, after a decision or once it can be read. It changes where it stands, and the place
+// being read stays under the eye.
+async function showOrder(id,{again=false}={}){
  if(!canRead('orders'))return false;
- const snapshot=generation, opening=modalGeneration;
+ const snapshot=generation, opening=modalGeneration,turn=++orderReads;
+ if(editor||!sheet.open||!sameRecord(currentRecord,{kind:'order',id})||!sheet.querySelector('.order-sheet'))again=false;
  let o=findOrder(id);
  if(!o){try{o=await backend.orderFull(id);}catch{ return false; }}
  if(!o?.id||snapshot!==generation||opening!==modalGeneration)return false;
- editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
  // What the list knows and the details never move comes first; they fill in below it.
  const first=orderSheet(o,state.data,null,state.adminAi,canRead('orders'),{opening:true});
- openSheet(first,{record:{kind:'order',id}});linkOrderProfiles(o);attachSequence('orders',id);
- const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&sheet.open&&modalSnapshot===modalGeneration,passing=performance.now()-orderShown<400;
+ if(!again){
+  editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
+  openSheet(first,{record:{kind:'order',id}});linkOrderProfiles(o);attachSequence('orders',id);
+ }
+ const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration,passing=!again&&performance.now()-orderShown<400;
  orderShown=performance.now();
  // Quick steps from order to order read the one she stops at, not those she passes.
  if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;}
- const draw=html=>{if(!patchHTML(sheet,first,html))sheet.innerHTML=html;};
+ const draw=html=>{
+  if(!again){if(!patchHTML(sheet,first,html))sheet.innerHTML=html;return;}
+  const top=sheet.scrollTop,at=document.activeElement,stood=sheet.contains(at),key=focusKey(at?.closest('[data-action]'));
+  const from=at?.getBoundingClientRect().top;
+  if(!swapBelowBar(html))sheet.innerHTML=html;
+  sheet.scrollTop=top;
+  // The pressed action takes the focus again, under the finger or the pointer that pressed it; when it is gone, the order's
+  // new state takes it.
+  if(!stood||sheet.contains(document.activeElement))return;
+  const same=key&&sheet.querySelector(`[data-action="${CSS.escape(key.action)}"][data-value="${CSS.escape(key.value)}"]`),to=same||sheet.querySelector('.detail-status');
+  if(same)sheet.scrollTop+=same.getBoundingClientRect().top-from;else if(to)to.tabIndex=-1;
+  to?.focus({preventScroll:true});
+ };
  try{
   const parts=orderParts(id);
   let [read,trace,revisions]=await Promise.all([backend.orderFull(id).catch(()=>null),...parts]);
@@ -2553,11 +2618,14 @@ async function showOrder(id){
   if(known)live.record('order',id,liveOrder(id,html,read));
  }catch(e){
   if(!current()||editor)return true;
-  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders')));
-  sheet.querySelector('.sheet-body')?.insertAdjacentHTML('beforeend',`<div class="form-error" role="alert">${E(arabicError(e))}</div>`);
+  state.orders.details=null;live.record('order',id,null);
+  draw(orderSheet(o,state.data,undefined,state.adminAi,canRead('orders'),{unread:arabicError(e,'يمكن إعادة المحاولة بعد قليل.')}));
+  linkOrderProfiles(o);attachSequence('orders',id);
  }
  return true;
 }
+// An open order whose details did not come is read by itself once the lists were read again or the connection is back.
+function rereadOrder(){const id=sheet.open&&!editor&&sheet.querySelector('[data-action="order-reread"]')?.dataset.value;if(id)void showOrder(id,{again:true});}
 // Keep only the response for the current field, including when a team or account type changes.
 let referralRead=0;
 document.addEventListener('input',async e=>{
@@ -2590,8 +2658,8 @@ async function saveEditor(form,submitter){
  const data=Object.fromEntries(new FormData(form));data.active=form.elements.active?.checked??true;
  if(editor.kind==='staff-phone'){
   const next=validateSyrianMobile(data.phone),confirm=validateSyrianMobile(data.confirm);
-  const issue=!next.valid?next.message:next.local===editor.account.phone?'يلزم إدخال رقم مختلف عن الرقم الحالي.':
-    !confirm.valid?confirm.message:next.local!==confirm.local?'الرقمان غير متطابقين. يلزم التحقق من الرقم الجديد.':'';
+  const issue=!next.valid?phoneProblem(next):next.local===editor.account.phone?'المطلوب رقم مختلف عن الرقم الحالي.':
+    !confirm.valid?phoneProblem(confirm):next.local!==confirm.local?'الرقمان غير متطابقين. يلزم التحقق من الرقم الجديد.':'';
   if(issue){showFieldErrors(form,[[form.elements[!next.valid||next.local===editor.account.phone?'phone':'confirm'],issue]]);return;}
   data.phone=next.local;
  }
@@ -2625,6 +2693,13 @@ async function saveEditor(form,submitter){
  if(product){
    data.published=form.elements.published.checked;
    data.fx=form.elements.fx?.checked??false;
+   // The server keeps no published product whose sale is stopped: said beside the two switches, not after a refusal.
+   data.active=!(editor.id&&state.catalogue.data?.products.find(x=>x.id===editor.id)?.active===false);
+   if(data.published&&!data.active){
+     const text='البيع موقوف، ولا يُحفظ منتج موقوف وهو منشور. يلزم استئناف البيع أو إلغاء النشر، ثم الحفظ.';
+     if(!showFieldErrors(form,[[form.elements.published,text]]))tellForm($('form-error'),text);
+     return;
+   }
  }
  if(editor.kind==='captain-areas'){
   const selected=new Set(new FormData(form).getAll('area_ids'));
@@ -2828,7 +2903,7 @@ function queueSearch(){
    const term=askedNumber(q)??(/^[+٠-٩0-9() -]+$/.test(q)?q.replace(/[() -]/g,''):q).replace(/^(?:\+|00)?963(?=9\d{8}$)/,'0');
    await Promise.all([
     (state.scoped?Promise.resolve(null):backend.search(term)).then(r=>{if(r&&!Array.isArray(r))update(r);}).catch(()=>update({incomplete:true})),
-    relatedSearch(backend,term,canRead).then(update)
+    relatedSearch(backend,term,canRead,state.scoped?blankOrderFilters():null).then(update)
    ]);
   }catch{if(current())$('search-results').insertAdjacentHTML('beforeend','<p role="status">تعذّر تحميل بعض النتائج.</p>');}
  },250);
@@ -2838,7 +2913,7 @@ function orderIntent(){
   ? orderShortcut(searchQuery,state.data.areas||[]) : null;
 }
 // A command belongs to a section the account may write in, or to none.
-const mayStart=route=>route===null||canRead(route)&&canEdit(route);
+const mayStart=(route,action)=>route===null?!(action==='notifications'&&state.scoped):canRead(route)&&canEdit(route);
 /** The way to a result or a command, over whatever is open: unsaved work is asked about, and a window over the page closes.
     The record beside its list stays: its section decides what becomes of it. */
 async function clearWay(){
@@ -2847,30 +2922,28 @@ async function clearWay(){
  return leaveGuard.ask('sheet');
 }
 /** Goes to the command's section and presses what its own button does there. */
-function startCommand(id){
- const c=commandResults('',mayStart).find(c=>c.id===id);if(!c)return;
- if(c.route&&state.route!==c.route){navigate(c.route);if(state.route!==c.route)return;}
+async function startCommand(id){
+ const c=commandResults('',mayStart).find(c=>c.id===id),session=generation;if(!c)return;
+ if(c.route&&state.route!==c.route&&!await navigate(c.route))return;
+ // An account with some sections reads each one as it enters it: its form is drawn from what was read.
+ if(c.route&&state.scoped&&!state.loaded){await entering;if(session!==generation||state.route!==c.route||!state.loaded||sheet.open)return;}
  const b=document.createElement('button');b.type='button';b.hidden=true;b.dataset.action=c.action;b.dataset.value=c.value;
  $('page').append(b);b.click();b.remove();
 }
 function renderSearch(){
  const asked=askedNumber(searchQuery),sections=sectionResults(searchQuery,state.routes||ROUTES),commands=commandResults(searchQuery,mayStart);
- const local=[...searchQuery.trim()?[...sections,...commands]:[...commands,...sections],...rankNumber(searchResults(state.data,asked??searchQuery),searchQuery)];
+ const local=[...sections,...commands,...rankNumber(searchResults(state.data,asked??searchQuery),searchQuery)];
  const groups=groupSearch(local,rankNumber(serverResults(),searchQuery),canRead,orderIntent());
  const box=$('search-results'),active=box.contains(document.activeElement)?document.activeElement.dataset.value:null;
- box.innerHTML=searchMarkup(groups,icon)||empty('لا نتائج مطابقة','يمكن تجربة رقم الطلب أو الموبايل أو اسم الفريق أو القسم.');
+ box.innerHTML=searchMarkup(groups,icon)||empty('لا نتائج مطابقة','يمكن البحث برقم الطلب أو الموبايل أو اسم الفريق أو القسم.');
  if(searchServer?.incomplete)box.insertAdjacentHTML('beforeend','<p class="padded" role="status">بعض مصادر البحث غير متاحة حاليًا.</p>');
  if(active)[...box.querySelectorAll('button')].find(b=>b.dataset.value===active)?.focus({preventScroll:true});
 }
 async function openDirectoryProfile(role,id,query=''){
  if(!canRead('staff')||!USER_KINDS.some(([key])=>key===role&&key!=='training')||!id||busy||dirty)return;
  clearTimeout(usersTimer);
- const u=state.users;
- Object.assign(u,{role,query,offset:0,withoutTeam:false,details:null,result:null});
  if(sheet.open)sheet.close();
- navigate('staff');
- if(state.route!=='staff')return;
- await showUser(id,'',role);
+ if(await navigate('staff',{},{ready(){Object.assign(state.users,{role,query,offset:0,withoutTeam:false,details:null,result:null});}}))await showUser(id,'',role);
 }
 function openSearch(){if(!state.user||state.adsOnly||state.partnerOnly)return;invalidateSearch();searchQuery='';command.innerHTML=`<header class="command-header"><h2 id="command-title">بحث سريع</h2>${button('إغلاق البحث','search-close','','icon-button','x')}</header><label class="command-input">${icon('magnifying-glass')}<input id="global-search" type="search" autocomplete="off" placeholder="رقم طلب أو موبايل، اسم، قسم، إجراء…" aria-label="البحث في اللوحة"></label><div id="search-results"></div><footer>Enter لفتح النتيجة المحددة · Esc للإغلاق</footer>`;renderSearch();command.showModal();$('global-search').focus();}
 function appearance(){
@@ -2884,10 +2957,11 @@ function appearance(){
  sheet.addEventListener('close',()=>{if(!sheet.open||!form.isConnected)applyStyle(displayPrefs);},{once:true});
 }
 async function assign(id){const o=findOrder(id),a=state.data.areas.find(a=>a.id===o?.area_id);if(!o||!a||!areaReady(a,state.data)||busy||state.error)return;
- const snapshot=generation,captain=state.data.captains.find(c=>c.id===a.captain_id)?.name;
+ const snapshot=generation,asked=modalGeneration,seen={},captain=state.data.captains.find(c=>c.id===a.captain_id)?.name;
  const said=await ask({title:'إسناد الطلب #'+o.order_no+(captain?' إلى '+captain:'')+'؟',description:'يرتبط الطلب بكابتن المنطقة ومستودعه، مع حفظ الأسعار والأجرة. الإسناد لا يحجز مخزونًا.',label:'تأكيد الإسناد',busy:'جارٍ الإسناد…',
-  failure:'تعذّر إسناد الطلب. يلزم تحديث الطلب والتحقق منه.',run:holding(async()=>{if(!await verifyAccess()||snapshot!==generation)return false;await backend.assign(id,a.captain_id);return true;})});
- if(!said?.result||snapshot!==generation)return;
+  failure:'تعذّر إسناد الطلب. يلزم تحديث الطلب والتحقق منه.',run:holding(doubted(async()=>{if(!await verifyAccess()||snapshot!==generation)return false;await backend.assign(id,a.captain_id);return true;},seen))});
+ if(snapshot!==generation)return;
+ if(!said?.result)return seen.lost?checkOrder(id,snapshot,asked):undefined;
  sheet.close();notify('أُسند الطلب إلى كابتن المنطقة.');await refreshAfterWrite('orders');
 }
 let stockRevision=0, stockTimer, productMovements=null, shownInvoice=null, packOpen=null;
@@ -2949,8 +3023,12 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;paintInventory();}
  try{
   if(route==='stock'&&(overview||!stock.warehouses)){
-   const list=await backend.rpc('admin_inventory_warehouses');
+   const [list,attention]=await Promise.all([
+    backend.rpc('admin_inventory_warehouses'),
+    state.scoped&&!warehouse?backend.stockAttention().catch(()=>null):null
+   ]);
    if(!current())return;
+   if(attention)state.data.stockAttention=attention;
    stock.warehouses=list;
   }
   if(transferList){
@@ -3296,7 +3374,35 @@ async function showStockTransfer(id) {
  }
 }
 
+async function quickCountAction(action,value) {
+ const stock=state.stock, q=state.data.stockAttention?.quick_count, session=generation;
+ if(state.route!=='stock'||stock.warehouse||stock.savingQuick||!canEdit('stock')||!q)return;
+ const current=()=>session===generation&&stock===state.stock;
+ stock.quickError='';
+ if(action==='inventory-quick-cancel'){stock.confirmQuick=null;paintInventory();return;}
+ if(Number(value)!==q.revision){stock.confirmQuick=null;paintInventory();return;}
+ if(action==='inventory-quick-ask'){stock.confirmQuick=q.revision;paintInventory();return;}
+ if(action!=='inventory-quick-save'||(q.enabled&&stock.confirmQuick!==q.revision))return;
+ stock.savingQuick=true;stock.confirmQuick=null;paintInventory();
+ try{
+  const result=await backend.rpc('admin_set_captain_quick_count',{p_enabled:!q.enabled,p_revision:q.revision});
+  if(!current())return;
+  if(result?.enabled!==!q.enabled||result.revision!==q.revision+1)throw Error('تعذّر تأكيد حالة العدّ السريع.');
+  const attention=state.data.stockAttention;
+  if(attention&&!(attention.quick_count?.revision>result.revision))attention.quick_count=result;
+  notify(result.enabled?'فُعّل العدّ السريع للكباتن.':'أُوقف العدّ السريع وأُخفي عن الكباتن.');
+ }catch(e){
+  if(!current())return;
+  stock.quickError=arabicError(e,'تعذّر حفظ إعداد العدّ السريع. يمكن إعادة المحاولة.',{write:true});
+  const fresh=await backend.stockAttention().catch(()=>null);
+  if(current()&&fresh)state.data.stockAttention=fresh;
+ }finally{
+  if(current()){stock.savingQuick=false;if(state.route==='stock'&&!stock.warehouse)paintInventory();}
+ }
+}
+
 async function inventoryClick(action,value) {
+ if(action.startsWith('inventory-quick-'))return quickCountAction(action,value);
  const stock=state.stock,inv=state.invoices,transfers=state.transfers;
  const delta=value==='next'?STOCK_PAGE_SIZE:-STOCK_PAGE_SIZE;
  let paging=null;
@@ -3397,7 +3503,7 @@ async function inventoryFile(id,file){
    }catch(e){if($('stock-import-error'))$('stock-import-error').textContent=arabicError(e);}
    finally{busy=false;free();}
   };
- }catch(e){if(valid())failed(e,'تعذّرت قراءة ملف الجرد. يلزم التحقق من الملف وإعادة المحاولة.');}
+ }catch(e){if(valid())failed(e,'تعذّرت قراءة ملف الجرد. يلزم التحقق من الملف ثم إعادة المحاولة.');}
  finally{busy=false;}
 }
 document.addEventListener('change',e=>{
@@ -3566,7 +3672,7 @@ document.addEventListener('click',async e=>{
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
  if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();
- if(a==='order')await showOrder(v);if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
+ if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}
   if(x.route==='catalogue')return openCatalogue(x.filter);
@@ -3693,9 +3799,9 @@ document.addEventListener('click',async e=>{
  if(a==='order-status'){const cur=new Set(state.orders.filters.statuses);if(v==='all')cur.clear();else cur.has(v)?cur.delete(v):cur.add(v);setOrderFilters({statuses:[...cur]});}
  if(a==='order-sort')setOrderFilters({sort:v});
  if(a==='order-stale')setOrderFilters({stale:!state.orders.filters.stale});
- if(a==='order-view'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
- if(a==='order-filter-clear'){const blank=blankOrderFilters();setOrderFilters(v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
- if(a==='order-filters-reset'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters({});}
+ if(a==='order-view'||a==='order-view-menu'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
+ if(a==='order-filter-clear'){const blank=blankOrderFilters();clearChip(b,v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
+ if(a==='order-filters-reset')clearChip(b,{...blankOrderFilters(),sort:state.orders.filters.sort});
  // From the toolbar's menu: the menu closes, and the focus returns to it when the desk does.
  if(a==='exchanges-menu'){b.closest('details').querySelector('summary').focus();closePopovers();}
  if((a==='exchanges'||a==='exchanges-menu')&&canRead('orders')&&!busy){
@@ -3746,14 +3852,13 @@ document.addEventListener('click',async e=>{
   if(quick){command.close();if(await clearWay())openOrders(quick.filters);}
   return;
  }
- if(a==='search-result'){const hits=searchServer;command.close();if(!await clearWay())return;clickInSheet=false;const [type,id]=v.split(':');if(type==='command')return startCommand(id);if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team'&&canRead('teams')){navigate('teams');await showTeam(id);}if(type==='team-row'&&canRead('teams')){
+ if(a==='search-result'){const hits=searchServer;command.close();if(!await clearWay())return;clickInSheet=false;const [type,id]=v.split(':');if(type==='command')return startCommand(id);if(type==='route')navigate(id);if(type==='order')await showOrder(id);if(type==='product')await edit('product:'+id);if(type==='team'&&canRead('teams')&&await navigate('teams'))await showTeam(id);if(type==='team-row'&&canRead('teams')){
    const row=[...(hits?.teams||[]),...(hits?.linkedTeams||[])].find(t=>t.code===id);
-   state.teams.tab='live';state.teams.filters={...blankTeams().filters,search:id};state.teams.offset=0;navigate('teams');
-   if(row?.id)await showTeam(row.id);
+   if(await navigate('teams',{},{ready(){state.teams.tab='live';state.teams.filters={...blankTeams().filters,search:id};state.teams.offset=0;}})&&row?.id)await showTeam(row.id);
   }
   if(type==='statement'&&canRead(FINANCIAL_STATEMENTS_ROUTE)){
    const person=hits?.statements?.find(p=>p.person_type+'~'+p.id===id);
-   if(person){void financialStatements.select(id,person.name);navigate(FINANCIAL_STATEMENTS_ROUTE);}
+   if(person)await navigate(FINANCIAL_STATEMENTS_ROUTE,{},{ready:()=>void financialStatements.select(id,person.name)});
   }
   if(type==='person'&&canRead('staff')){
    const [role,pid]=id.split('~');
@@ -4037,7 +4142,7 @@ async function recheckAccess(){
  try{return await verifyAccess();}
  catch(e){
   if(noAnswer(e)&&!authGate.blocked)return false;
-  clean();newOrders.forget();loginView(arabicError(e,'تعذّر التحقق من الجلسة.'));return false;
+  endSession(arabicError(e,'تعذّر التحقق من الجلسة.'));return false;
  }
 }
 window.addEventListener('focus',()=>void access.again());
@@ -4045,7 +4150,7 @@ window.addEventListener('focus',()=>void access.again());
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
 setInterval(()=>{newOrders.sweep();if(!document.hidden&&!busy)void access.again();},60000);
-watchTabs();watchRailTips();watchCutText();watchDropZones();watchDigits();watchInvalid();watchViewport();watchPhoneSheets();keepFocus(root,()=>state.route);
+watchTabs();watchRailTips();watchCutText();watchDropZones();watchDigits();watchInvalid();watchProblems();watchViewport();watchPhoneSheets();keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 // The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.
 const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;
@@ -4053,7 +4158,7 @@ const redrawWidth=()=>{if(narrow.matches!==drawnNarrow){drawnNarrow=narrow.match
 narrow.addEventListener('change',redrawWidth);window.addEventListener('focus',redrawWidth);
 watchBars();
 client.auth.onAuthStateChange((event,session)=>{
- if(event==='SIGNED_OUT'&&state.user){clean();void backend.kept.erase();newOrders.forget();loginView();}
+ if(event==='SIGNED_OUT'&&state.user)endSession();
  else if(event==='SIGNED_IN'&&state.user&&session?.user?.id&&session.user.id!==state.user.id){clean();queueMicrotask(()=>void boot());}
 });
 if(sessionStorage.getItem('naturecare-console-account-ready')==='1'){

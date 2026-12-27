@@ -36,20 +36,20 @@ withConsole(async open=>{
    for(const [why,press] of [['another row',()=>page.locator('[data-row-order="'+id(42)+'"] td').nth(1).click()],
     ['another order’s number',()=>page.locator('[data-row-order="'+id(42)+'"] [data-action=order]').first().click()],
     ['a new order',()=>visible('#page [data-action=order-new]').click()]]){
-    await press();await asks(why);await answer('رجوع');await kept(why,'ريم الخطيب');
+    await press();await asks(why);await answer('متابعة التعديل');await kept(why,'ريم الخطيب');
    }
    // The arrows of the list: the same.
-   await page.locator('[data-row-order="'+id(41)+'"] [data-action=order]').first().focus();await page.keyboard.press('ArrowDown');await asks('the arrow keys');await answer('رجوع');await kept('the arrow keys','ريم الخطيب');
+   await page.locator('[data-row-order="'+id(41)+'"] [data-action=order]').first().focus();await page.keyboard.press('ArrowDown');await asks('the arrow keys');await answer('متابعة التعديل');await kept('the arrow keys','ريم الخطيب');
    // What only changes the list leaves the form alone.
    await visible('#page details[data-popover]:has([data-action=order-status]) > summary').click();await visible('#page [data-action=order-status][data-value=assigned]').click();await settle();await kept('a status of the list','ريم الخطيب');
    await page.keyboard.press('Escape');
    // The search opens over the form; its result takes the form's place.
    await visible('[data-action=search]').click();await page.locator('#command input').first().fill('43');await settle();
-   await page.locator('#command [data-action=search-result][data-value="order:'+id(43)+'"]').first().click();await asks('a result of the search');await answer('رجوع');
+   await page.locator('#command [data-action=search-result][data-value="order:'+id(43)+'"]').first().click();await asks('a result of the search');await answer('متابعة التعديل');
    if(await page.locator('#command').evaluate(d=>d.open))await page.locator('#command [data-action=search-close]').click();
    await kept('a result of the search','ريم الخطيب');
    // A yes goes on in the same press.
-   await page.locator('[data-row-order="'+id(42)+'"] td').nth(1).click();await asks('another row');await answer('مغادرة');await shows(42);assert.equal(await customer.count(),0);
+   await page.locator('[data-row-order="'+id(42)+'"] td').nth(1).click();await asks('another row');await answer('مغادرة دون حفظ');await shows(42);assert.equal(await customer.count(),0);
    assert.equal(await page.evaluate(()=>{const e=new Event('beforeunload',{cancelable:true});dispatchEvent(e);return !e.defaultPrevented;}),true,name+'and nothing is left unsaved');
    await sheet.locator('[data-action=close]').first().click();
   }
@@ -59,15 +59,15 @@ withConsole(async open=>{
   await visible('[data-action=transfer-view]').click();await sheet.locator('[data-transfer-operation=edit]').click();
   const back=sheet.locator('[data-transfer-back]'),note=sheet.locator('[name=note]');await back.waitFor();
   await back.click();await sheet.locator('[data-transfer-operation=edit]').click();await note.fill('تصل قبل الظهر');
-  await back.click();await asks('back to the transfer');await answer('رجوع');assert.equal(await note.inputValue(),'تصل قبل الظهر');
-  await back.click();await asks('back to the transfer');await answer('مغادرة');await sheet.locator('[data-transfer-operation=edit]').waitFor();
+  await back.click();await asks('back to the transfer');await answer('متابعة التعديل');assert.equal(await note.inputValue(),'تصل قبل الظهر');
+  await back.click();await asks('back to the transfer');await answer('مغادرة دون حفظ');await sheet.locator('[data-transfer-operation=edit]').waitFor();
   await visible('#sheet :is([data-action=close],[data-action=record-back])').click();await sheet.waitFor({state:'hidden'});
   // Escape again and again: the browser closes a window by force after the first refusal; the typed text comes back with it.
   await go('coverage');await page.locator('#page').getByRole('button',{name:'محافظة جديدة'}).first().click();
   const place=sheet.locator('form input:not([type=checkbox]):not([type=hidden])').first();await place.fill('ريف دمشق');
   for(let i=0;i<7;i++){await page.keyboard.press('Escape');await page.waitForTimeout(120);}
   assert.equal(await sheet.evaluate(d=>d.open),true,name+'Escape seven times: the window stays');assert.equal(await place.inputValue(),'ريف دمشق');
-  if(!await confirm.evaluate(d=>d.open)){await page.keyboard.press('Escape');}await asks('Escape');await answer('مغادرة');await sheet.waitFor({state:'hidden'});
+  if(!await confirm.evaluate(d=>d.open)){await page.keyboard.press('Escape');}await asks('Escape');await answer('مغادرة دون حفظ');await sheet.waitFor({state:'hidden'});
   assert.deepEqual(faults,[]);await context.close();
  }
  console.log('console leave record browser: passed');

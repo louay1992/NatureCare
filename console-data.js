@@ -62,7 +62,11 @@ export class ConsoleBackend {
     const send=()=>this.client.rpc(name,args);
     return DASHBOARD_READS.has(name)?this.pool.run(send):send();
   }
-  async rpc(name,args){const r=await this.request(name,args);if(r.error)throw arabicFailure(r.error,'تعذّر تنفيذ العملية. يمكن إعادة المحاولة.',{write:writes('/rpc/'+name,{method:'POST',body:JSON.stringify(args??{})})});return r.data;}
+  async rpc(name,args){
+    const r=await this.request(name,args);if(!r.error)return r.data;
+    const write=writes('/rpc/'+name,{method:'POST',body:JSON.stringify(args??{})});
+    throw arabicFailure(r.error,(write?'تعذّر تنفيذ العملية.':'تعذّرت قراءة البيانات.')+' يمكن إعادة المحاولة.',{write});
+  }
   // One of the large lists as the server has it now. While the console keeps lists (a full administrator, console-kept.js)
   // only what changed is downloaded; otherwise, and on a server without the companion, the whole list, as before.
   async list(name){
@@ -493,16 +497,16 @@ export class ConsoleBackend {
   orderReturnPreview(order,items){return this.rpc('order_return_preview',{p_order:order,p_items:items});}
   async orderReturnSubmit(packet){
     const r=await this.client.rpc('order_return_submit',packet);
-    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يمكن إعادة فتح الطلب والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
+    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يلزم فتح الطلب من جديد والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
     return r.data;
   }
   async personalReturnSubmit(packet){
     const r=await this.client.rpc('personal_return_submit',packet);
-    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يمكن إعادة فتح الطلب والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
+    if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يلزم فتح الطلب من جديد والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
     return r.data;
   }
   async orderDetails(id){const [items,events]=await Promise.all([
     this.client.from('order_items').select('id,product_id,qty,unit_price,list_price,wallet_returned_qty,offer').eq('order_id',id),
     this.client.from('order_events').select('status,note,created_at').eq('order_id',id).order('created_at',{ascending:false}).limit(50)
-  ]);if(items.error||events.error)throw Error('تعذّر تحميل تفاصيل الطلب. يمكن إعادة المحاولة.');return {items:items.data||[],events:events.data||[]};}
+  ]);if(items.error||events.error)throw items.error||events.error;return {items:items.data||[],events:events.data||[]};}
 }

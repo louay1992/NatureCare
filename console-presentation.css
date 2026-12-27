@@ -176,6 +176,10 @@ html[data-nc-style] :focus-visible {
   outline-offset: 3px;
   scroll-margin-block: 86px;
 }
+/* A window holds the focus only while its buttons are switched off: it is not a control, so it has no ring of its own. */
+html[data-nc-style] dialog:focus-visible {
+  outline: none;
+}
 html[data-nc-style] :is(input, textarea, select) {
   accent-color: var(--nc-primary);
 }
@@ -1020,6 +1024,8 @@ html[data-nc-style='dark']
     .icon-button,
     .filter-chip,
     .summary-box,
+    .breakdown,
+    .trace-facts,
     .compact-tabs,
     .tabs,
     .popover-body,
@@ -1308,6 +1314,12 @@ html[data-nc-style='dark'] #main .tc-portal {
 html[data-nc-style='dark'] #main .tc-portal :is(.tc-tabs .tc-btn[aria-pressed='true'], .tc-primary) {
   background: var(--nc-primary);
   color: white;
+}
+html[data-nc-style='dark'] :is(.order-date, .order-company-amount > b) {
+  color: var(--nc-accent);
+}
+html[data-nc-style='dark'] .trace-list li p {
+  color: var(--nc-muted);
 }
 html[data-nc-style='dark'] #command .search-result {
   color: var(--nc-text);

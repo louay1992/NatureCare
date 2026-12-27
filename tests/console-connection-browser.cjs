@@ -86,6 +86,16 @@ withConsole(async open=>{
   assert.equal(await it.page.locator('.login-page').count(),1,say);assert.match(await it.page.locator('.login-page').textContent(),words,say);
   assert.equal(await it.page.locator('.nc-offline').count(),0,say+': not told as a lost connection');await it.context.close();
  }
+ // A question that is saving when the account is refused closes with the console: the login page stays free, and nothing written shows on it.
+ {const it=await open(),order={id:'00000000-0000-4000-8000-000000000041',order_no:41,status:'assigned',order_source:'marketer_app',customer_name:'سمر',customer_phone:'0944000410',total:55,delivery_fee:5,created_at:'2026-12-20T10:00:00Z',changed_at:'2026-12-20T10:00:00Z',items:[],order_items:[],events:[]};
+  Object.assign(it.mode.answers,{admin_order_directory:{total:1,amount:55,offset:0,limit:50,rows:[order],facets:{all:1,assigned:1}},working_orders:[order]});
+  let sent=false;it.mode.fail=route=>/cancel_order$/.test(route.request().url())?new Promise(()=>{sent=true;}):route.fulfill(json(200,it.mode.reply(route)));
+  await it.page.evaluate(()=>{location.hash='orders';});await it.settle();await it.page.locator('.orders-table [data-action=order]').first().click();
+  await it.page.locator('#sheet [data-action=order-act][data-value*=":cancel"]').click();await it.page.locator('#prompt-note').fill('اتصلت سمر الحلبي');await it.page.locator('#confirm [data-action=confirm-yes]').click();
+  await it.page.waitForTimeout(200);assert.equal(sent,true);
+  it.mode.answers.my_access={role:'none',perms:[]};await it.page.evaluate(()=>dispatchEvent(new Event('focus')));await it.page.locator('.login-page').waitFor();await it.page.waitForTimeout(200);
+  assert.deepEqual(await it.page.evaluate(()=>[[...document.querySelectorAll('dialog[open]')].map(d=>d.id),/سمر/.test(document.body.textContent)]),[[],false]);
+  await it.page.locator('#login-form [name=email]').click({timeout:2000});await it.context.close();}
  // The session could not be renewed for want of a connection: a request would go out as a stranger's and be refused as one.
  {const it=await open();it.mode.access=false;await it.page.evaluate(expired);
   it.mode.fail=route=>/\/auth\/v1\//.test(route.request().url())?route.abort('internetdisconnected'):route.fulfill(json(401,{code:'42501',message:'permission denied for function my_access'}));

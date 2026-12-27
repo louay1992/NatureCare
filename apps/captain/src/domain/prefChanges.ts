@@ -39,7 +39,7 @@ const lensFields: Field[] = lensKeys.map((state: LensKey) => {
     show: (v: Preferences) => {
       const lens = read(v);
       const sort = sortChoices[state].find((c) => c.key === lens.sort)?.label ?? lens.sort;
-      return lens.group ? `${sort}، حسب المنطقة` : sort;
+      return lens.joined && lens.group ? `${sort}، عرض مجمّع` : lens.group ? `${sort}، حسب المنطقة` : sort;
     },
     undo: (draft: Preferences, applied: Preferences) => ({ ...draft, lenses: serializeLenses({ ...parseLenses(draft.lenses), [state]: read(applied) }) }),
   };

@@ -108,7 +108,8 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
   const urls=new Set();
   const valid=()=>active()&&d.open;
   // The form goes out of the page while its summary is read, so what is typed is kept as a flag, not as a marked form.
-  const unguard=leaveGuard.add('exchange',{scope:'exchange',dirty:()=>dirty,discard(){dirty=false;}});
+  const unguard=leaveGuard.add('exchange',{scope:'exchange',dirty:()=>dirty,discard(){dirty=false;},
+   about:()=>caseFile?.request_no?`طلب التبديل \u2068EX-${caseFile.request_no}\u2069`:caseFile?.product_name&&`طلب تبديل «${caseFile.product_name}»`});
   const rpc=(p_action,p_data={})=>backend.rpc('exchange_api',{p_action,p_data:{...p_data,role:'admin'}});
   const revoke=()=>{for(const url of urls)URL.revokeObjectURL(url);urls.clear();};
   const blobUrl=file=>{const url=URL.createObjectURL(file);urls.add(url);return url;};

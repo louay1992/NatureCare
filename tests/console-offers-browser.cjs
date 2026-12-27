@@ -422,7 +422,7 @@ test('desktop keyboard: Enter opens an offer, Escape closes it and focus returns
   await page.locator('#offer-form [name=title]').fill('أسبوع الشعر الكبير');
   await page.keyboard.press('Escape');
   await page.locator('#confirm').getByText('مغادرة التعديل؟').waitFor();
-  await page.locator('#confirm').getByRole('button',{name:'رجوع'}).click();
+  await page.locator('#confirm').getByRole('button',{name:'متابعة التعديل'}).click();
   assert.equal(await page.locator('#sheet').evaluate(d=>d.open),true,'cancel keeps the draft');
   assert.equal(await page.locator('#offer-form [name=title]').inputValue(),'أسبوع الشعر الكبير');
   assert.deepEqual(errors,[]);

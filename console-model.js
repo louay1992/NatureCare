@@ -47,7 +47,9 @@ export {number,money,change,exact,amount,percent,share,shortDate,longDate,clock,
 // The tone of a money result (a profit, a margin, what is left after costs): 'loss', 'gain' or 'even'; '' when it is not
 // known. It goes in data-tone on .money-result, so that a loss is never drawn as a profit (console.css).
 export const resultTone = v => v==null||v===''||!Number.isFinite(Number(v)) ? '' : Number(v)<0 ? 'loss' : Number(v)>0 ? 'gain' : 'even';
-export const matches = (query,...values) => values.join(' ').toLocaleLowerCase('ar').includes(String(query).trim().toLocaleLowerCase('ar'));
+// Letters that people write in more than one way are one letter to a search: «الارغان» finds «الأرغان», «هبه» finds «هبة».
+const letters = v => String(v).toLocaleLowerCase('ar').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[\u064b-\u065fـ]/g,'');
+export const matches = (query,...values) => letters(values.join(' ')).includes(letters(query).trim());
 // A narrow read after a write (refreshAfterWrite in console-app.js): the dashboard payload's own fields as the page holds
 // them now (a section's reads may have written newer balances, payments, leadership or earnings on it since the last
 // full read), with the parts the write can change read again on top. What refresh() adds beside the payload (the

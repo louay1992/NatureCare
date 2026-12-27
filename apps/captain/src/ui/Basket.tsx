@@ -1,18 +1,19 @@
+import { countAr, ORDERS, PRODUCTS, PIECES } from "../domain/arabic";
 import { useMemo, useState } from "react";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { Segmented } from "@naturecare/ui";
 import * as Haptics from "expo-haptics";
-import type { Order, Stock } from "../domain/types";
+import type { Order } from "../domain/types";
 import type { Prepared, PickingRow } from "../domain/picking";
-import { type PackingDraft,assignScan, numberBags, packingLines, setPacked, type BagLine } from "../domain/packing";
-import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
+import { type PackingDraft, numberBags, packingLines, setPacked, type BagLine } from "../domain/packing";
+
 import { Stagger } from "./motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Card, Empty, Icon, Text, useTheme } from "./primitives";
 import type { Preferences } from "../domain/preferences";
 
 export function Basket({
-  orders, stock, prepared, onSave, draft, setDraft, draftError, onApply,
+  orders, prepared, onSave, draft, setDraft, draftError, onApply,
   rows,
   ordersCount,
   remaining,
@@ -27,7 +28,6 @@ export function Basket({
   onApply:(d:PackingDraft)=>Promise<void>;
   setDraft:(d:PackingDraft)=>void;
   orders:Order[];
-  stock:Stock[];
   prepared:Prepared;
   onSave:(update:(saved:Prepared)=>Prepared)=>Promise<void>;
   rows: PickingRow[];
@@ -46,7 +46,7 @@ export function Basket({
   const [numbers,renumber]=useState(()=>numberBags(orders,new Map()));
   const assigned=useMemo(()=>numberBags(orders,numbers),[orders,numbers]);
   const {bags,products}=useMemo(()=>packingLines(orders,assigned,prepared),[orders,assigned,prepared]);
-  const [scan,scanBag]=useState<string|null>(null);
+
   const [saving,setSaving]=useState(""), [problem,setProblem]=useState("");
   if(assigned.size!==numbers.size)renumber(assigned);
   if (!rows.length) return <Empty title="لا توجد منتجات للتجهيز" />;
@@ -62,17 +62,10 @@ export function Basket({
     setSaving(line.id);setProblem("");
     try{
       await onSave(saved=>setPacked(saved,line,count));
-      if(scan===null&&prefs.haptics&&Platform.OS!=="web") void Haptics.selectionAsync().catch(()=>{});
+      if(prefs.haptics&&Platform.OS!=="web") void Haptics.selectionAsync().catch(()=>{});
     }finally{setSaving("")}
   };
   const modify=(l:BagLine,n:number)=>void update(l,n).catch(e=>setProblem(e.message));
-  const read=async(code:string):Promise<ScanOutcome>=>{
-    let line:BagLine;
-    try{line=assignScan(stock,code,products,scan||undefined)}
-    catch(e){return {kind:"missing",title:(e as Error).message,detail:"لم تتغيّر الكميات"}}
-    await update(line,line.checked+1);
-    return {kind:"added",title:"كيس "+line.bag+" · طلب #"+line.number,detail:line.name+" · "+(line.checked+1)+" من "+line.qty};
-  };
   const pending=Object.values(draft);
   const previewDraft=(line:BagLine)=>{
     const next={...draft};
@@ -125,7 +118,7 @@ export function Basket({
         </View>
         <View style={{ flex: tiles ? undefined : 1, minWidth: 0, gap: 3 }}>
           <Text style={{ fontWeight: "700" }}>{row.name}</Text>
-          <Text style={{color:colors.primary,fontSize:13}}>{products.get(row.key)?.map(l=>"كيس "+l.bag+" · #"+l.number+" ×"+l.qty).join("  /  ")}</Text>
+          <Text style={{color:colors.primary,fontSize:13}}>{products.get(row.key)?.map(l=>"كيس "+l.bag+" · \u2066#"+l.number+" ×"+l.qty+"\u2069").join("  /  ")}</Text>
           <Text style={s.muted}>
             {done
               ? "تم التجهيز"
@@ -165,8 +158,7 @@ export function Basket({
           >
             {complete
               ? "جاهز للتوصيل"
-              : remaining +
-                (prefs.basketCount === "kinds" ? " صنف متبقٍ" : " قطعة متبقية")}
+              : "المتبقي · " + countAr(remaining,prefs.basketCount === "kinds" ? PRODUCTS : PIECES)}
           </Text>
           <Text style={s.muted}>{percent}%</Text>
         </View>
@@ -185,10 +177,10 @@ export function Basket({
             }}
           />
         </View>
-        <Text style={s.muted}>{ordersCount} طلب قيد التوصيل</Text>
+        <Text style={s.muted}>{countAr(ordersCount,ORDERS)} قيد التوصيل</Text>
       </Card>
       <Segmented label="تجميع التجهيز" options={[{key:"product",label:"حسب الصنف"},{key:"order",label:"حسب الطلب"}]} value={mode} onChange={change}/>
-      <Text style={s.muted}>أرقام الأكياس مؤقتة حتى إغلاق السلّة. المطابقة لا تُسجّل تسليماً أو تحصيلاً.</Text>
+      <Text style={s.muted}>وزّع القطع يدوياً حسب الصنف أو الطلب. تبقى أرقام الأكياس حتى إغلاق السلّة.</Text>
       {draftError&&<Text accessibilityRole="alert" style={{color:colors.red}}>تعذّر تحديث المسودة على الجهاز. راجع التجهيز قبل الإغلاق.</Text>}
       {(disabled||!!pending.length)&&<Card style={{gap:6}} testID="packing-draft">
         <Text style={{fontWeight:"700"}}>مسودة تجهيز مؤقتة · {pending.length}</Text>
@@ -200,8 +192,6 @@ export function Basket({
           <Button label="تجاهل المسودة" outline disabled={!!saving} onPress={()=>{setDraft({});setProblem("")}}/>
         </View>}
       </Card>}
-      <Button outline icon="scan" label="طابق قطعة بالباركود" disabled={disabled||!!saving} onPress={()=>scanBag("")}/>
-      {scan!==null&&<BarcodeScanner title={scan?"مطابقة كيس "+assigned.get(scan):"توزيع القطع"} hint={scan?"كل قراءة تطابق قطعة من هذا الطلب فقط.":"كل قراءة تطابق قطعة واحدة وتبيّن رقم الكيس."} onCode={read} onClose={()=>scanBag(null)}/>}
       {!!problem&&<Text accessibilityRole="alert" style={{color:colors.red}}>{problem}</Text>}
       {!!error && (
         <Text accessibilityRole="alert" style={{ color: colors.red }}>
@@ -212,9 +202,7 @@ export function Basket({
         <Stagger key={id} index={index} group="bags">
           <Card style={{gap:6,padding:10}}>
             <View style={s.row}>
-              <Text style={{flex:1,fontWeight:"700"}}>كيس {lines[0].bag} · طلب #{lines[0].number}</Text>
-              <Pressable accessibilityRole="button" disabled={disabled||!!saving} accessibilityLabel={"مسح للكيس "+lines[0].bag}
-                onPress={()=>scanBag(id)} style={s.iconButton}><Icon name="scan"/></Pressable>
+              <Text style={{flex:1,fontWeight:"700"}}>كيس {lines[0].bag} · طلب <Text style={{fontWeight:"700",fontSize:18,color:colors.primary}}>{"\u2066#"+lines[0].number+"\u2069"}</Text></Text>
             </View>
             {lines.map(l=>{
               const done=l.qty===l.checked;
@@ -227,7 +215,7 @@ export function Basket({
                 {([-1,1]).map(step=>{
                   const blocked=disabled||!!saving||(step===1?done:!l.checked);
                   return <Pressable key={step} disabled={blocked} accessibilityRole="button" accessibilityState={{disabled:blocked}}
-                    accessibilityLabel={(step===1?"طابق قطعة ":"تراجع عن قطعة ")+l.name}
+                    accessibilityLabel={(step===1?"جهّز قطعة ":"تراجع عن قطعة ")+l.name}
                     onPress={()=>modify(l,l.checked+step)} style={({pressed})=>[s.iconButton,{opacity:blocked?0.35:pressed?0.7:1}]}>
                     <Icon name={step===1?"plus":"minus"} size={16}/>
                   </Pressable>

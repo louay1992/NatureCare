@@ -17,9 +17,19 @@ test("the wrapper assembles by default and passes intro and once through", () =>
 test("the splash's bike continues at the session check", () => {
   assert.match(read("app.config.js"), /backgroundColor: "#08341D",\n\s*image: "\.\/assets\/captain-192\.png",\n\s*imageWidth: 92,/);
   const app = read("src/ui/CaptainApp.tsx");
-  assert.match(app, /<AnimatedLogo size=\{92\} mode="wait" intro=\{false\} testID="animated-logo" \/>/);
-  // Centred on the window like the native splash, not on the safe-area padded root, over the splash's solid navy.
-  assert.equal((app.match(/transform: \[\{ translateX: \(insets\.right - insets\.left\) \/ 2 \}, \{ translateY: \(insets\.bottom - insets\.top\) \/ 2 \}\]/g) ?? []).length, 2);
+  assert.match(app, /<CaptainBoot\s*\/>/);
+  const boot = read("src/ui/AnimatedLogo.tsx");
+  assert.match(boot, /native \? <AnimatedLogo size=\{92\} mode="wait" intro=\{false\} testID="animated-logo" \/>/);
+  // The actual bike stays centred, then the group moves to make room for the skeleton.
+  assert.match(boot, /const dx = \(insets.right - insets.left\) \/ 2/);
+  assert.match(boot, /const dy = \(insets.bottom - insets.top\) \/ 2/);
+  assert.match(boot, /translateX:dx.*translateY:position.interpolate.*outputRange:\[dy,shift\]/);
+  assert.match(boot, /native && motion \? 0 : 1/);
+  assert.match(boot, /landRun\(Animated.timing\(position/);
+  assert.match(boot, /backgroundColor:colors.navy/);
+  assert.match(boot, /delayed&&<SkeletonRegion testID="captain-boot-cards"/);
+  assert.match(boot, /testID="session-checking" accessibilityLiveRegion="polite"/);
+  assert.match(boot, /mode="wait" once=\{identity\}/);
   assert.doesNotMatch(app, /colors=\{\[colors\.navy, colors\.primary\]\}/);
   assert.doesNotMatch(app, /ring=\{colors\.accent\}/);
   assert.equal((app.match(/once="captain-card"/g) ?? []).length, 2);

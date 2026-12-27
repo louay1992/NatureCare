@@ -32,6 +32,18 @@ test('a section is found by its name and by the other names it goes by',async()=
  assert.deepEqual(sectionResults('نسخ احتياطي',routes.slice(0,8)),[],'a section the account cannot open is not found');
 });
 
+test('a word is found in its other endings, and by what the console does for it',async()=>{
+ const {sectionResults,commandResults}=await load(),{ROUTES}=await import('../console-model.js'),found=q=>[...sectionResults(q,ROUTES),...commandResults(q,()=>true)].map(r=>r.id);
+ for(const [q,id] of [['المستخدمين','staff'],['الموظفين','staff'],['المستخدمو','staff'],['المستثمرين','investments'],['قسيمة','points'],['خصم','catalogue'],['عرض','catalogue'],['مرتجع','orders'],['تقارير','profitability'],['المدفوعات','finance'],['الإشعارات','notifications'],['تسجيل الخروج','logout']])
+  assert.ok(found(q).includes(id),q+' finds '+id+', found '+found(q));
+});
+
+test('a record is found however its letters are written',async()=>{
+ const {searchResults}=await import('../console-model.js');
+ const data={products:[{id:'p',name:'زيت الأرغان',price:1}],orders:[{id:'o',order_no:7,customer_name:'هبة قاسم',customer_phone:'0944000007',status:'new'}],teams:[{id:'t',name:'فريق ليلى',join_code:'LEI-1'}]};
+ for(const [q,id] of [['زيت الارغان','p'],['زيت الأرغان','p'],['هبه قاسم','o'],['ليلي','t'],['lei-1','t']])assert.deepEqual(searchResults(data,q).filter(r=>r.type!=='route').map(r=>r.id),[id],q);
+});
+
 test('a command is found by its words, only where the account may write',async()=>{
  const {commandResults}=await load(),all=()=>true;
  const first=q=>commandResults(q,all)[0]?.title;

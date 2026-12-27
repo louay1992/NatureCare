@@ -347,7 +347,7 @@ export function shippingController(ctx) {
   let reads = 0, current = null, ordersById = new Map();
   async function call(name, args) {
     const r = await backend.client.rpc(name, args);
-    if (r.error) throw Error(missingFunction(r.error) ? 'قسم الشحن غير مثبّت على هذا الخادم بعد.' : arabicError(r.error, 'تعذّر تنفيذ العملية. يلزم تحديث القسم وإعادة المحاولة.'));
+    if (r.error) throw Error(missingFunction(r.error) ? 'قسم الشحن غير مثبّت على هذا الخادم بعد.' : arabicError(r.error, 'تعذّر تنفيذ العملية. يلزم تحديث القسم ثم إعادة المحاولة.'));
     return r.data;
   }
   async function loadOrders(read, session) {

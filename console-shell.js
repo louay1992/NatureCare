@@ -211,8 +211,10 @@ export function findByKey(key){
     just used, and the browser would drop the focus to the top of the page: the same control in the new drawing takes it, as
     soon as it is there. Never once the user has gone elsewhere, nor in another section (`place()` names the current one). */
 export function keepFocus(root,place){
+ // The button of a menu has no name of its own, only its menu has.
+ const popoverOf=el=>el.matches('summary')&&el.parentElement?.dataset.popover||'';
  let held=null,keys=false;const off=el=>el.matches(':disabled,[inert] *');
- const own=el=>[el.nodeName,el.id,el.getAttribute('name')||'',/^(radio|checkbox)$/.test(el.type)?el.value:'',...Object.entries(el.dataset).sort().map(e=>e.join('='))].join('|');
+ const own=el=>[el.nodeName,el.id,el.getAttribute('name')||'',/^(radio|checkbox)$/.test(el.type)?el.value:'',...Object.entries(el.dataset).sort().map(e=>e.join('=')),popoverOf(el)].join('|');
  const find=({el,name})=>{
   const like=[...document.querySelectorAll('#page '+el.nodeName)].filter(n=>!off(n)&&n.getClientRects().length),same=like.find(n=>own(n)===name);
   if(same||!el.dataset.action)return same;
@@ -220,7 +222,7 @@ export function keepFocus(root,place){
   const others=like.filter(n=>n.dataset.action===el.dataset.action);return others.length===1?others[0]:null;
  };
  // On a phone only for a keyboard: a field that kept the focus after a tap would hold the bottom bar away (kb-open).
- document.addEventListener('focusin',({target:el})=>{held=el.closest('#page')&&(!phone()||keys&&!el.matches('input,textarea'))&&(el.id||el.getAttribute('name')||Object.keys(el.dataset).length)?{el,name:own(el),place:place(),cleared:!!el.closest('.empty')}:null;});
+ document.addEventListener('focusin',({target:el})=>{held=el.closest('#page')&&(!phone()||keys&&!el.matches('input,textarea'))&&(el.id||el.getAttribute('name')||Object.keys(el.dataset).length||popoverOf(el))?{el,name:own(el),place:place(),cleared:!!el.closest('.empty')}:null;});
  // Left on purpose, the control is still on the page; removed or switched off while it loads, it is waited for.
  document.addEventListener('focusout',({target:el})=>queueMicrotask(()=>{if(held?.el===el&&el.isConnected&&!off(el)&&document.activeElement!==el)held=null;}));
  document.addEventListener('keydown',()=>{keys=true;},true);

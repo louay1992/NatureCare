@@ -27,7 +27,7 @@ withConsole(async open=>{
   await title(0).fill('زهرة أولى');await title(1).fill('زهرة ثانية');
   assert.equal(await warns(),true,name+'closing the page warns');
   await section('store');await page.waitForTimeout(150);
-  assert.equal(await asked(),true,name+'another section of the club asks first');await answer('رجوع');
+  assert.equal(await asked(),true,name+'another section of the club asks first');await answer('متابعة التعديل');
   assert.deepEqual([await title(0).inputValue(),await title(1).inputValue()],['زهرة أولى','زهرة ثانية'],name+'and a no keeps the text');
 
   // One level is saved: the page is drawn again, and what is typed in the other stays.
@@ -38,7 +38,7 @@ withConsole(async open=>{
   await level(0).locator('button[type=submit]').click();await page.waitForTimeout(200);await settle();
   assert.equal(await warns(),false,name+'all saved: nothing is asked');
   await section('store');assert.equal(await asked(),false);await section('tiers');await title(0).fill('زهرة');
-  await section('campaigns');await answer('مغادرة');await title(0).waitFor({state:'detached'});assert.equal(await warns(),false,name+'a yes goes on in the same press');
+  await section('campaigns');await answer('مغادرة دون حفظ');await title(0).waitFor({state:'detached'});assert.equal(await warns(),false,name+'a yes goes on in the same press');
 
   // Its side panel: Escape again and again closes a window by force in Chrome; the typed text comes back with it.
   await section('store');const panel=page.locator('.club-drawer'),offer=panel.locator('[name=name]');
@@ -53,7 +53,7 @@ withConsole(async open=>{
   await open1(1);await address(1).fill('المزة، شارع 7');await open1(2);await address(2).waitFor();assert.equal(await address(1).count(),0);
   assert.equal(await warns(),true,name+'a closed request with typed text');
   await open1(1);assert.equal(await address(1).inputValue(),'المزة، شارع 7',name+'the text is back with its request');
-  await section('store');await answer('مغادرة');await panel.waitFor({state:'attached'});assert.equal(await warns(),false,name+'left on purpose');
+  await section('store');await answer('مغادرة دون حفظ');await panel.waitFor({state:'attached'});assert.equal(await warns(),false,name+'left on purpose');
   await section('claims');if(!await address(1).count())await open1(1);assert.equal(await address(1).inputValue(),'',name+'and gone');
 
   // The design studio keeps its draft while the page is open: another section asks nothing, closing the page warns.

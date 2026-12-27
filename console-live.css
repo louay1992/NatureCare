@@ -196,6 +196,13 @@ html[data-nc-style] #sheet:has(.live-notice) { scroll-padding-block-end: var(--l
   .live-slot { position: absolute; inset-inline-start: 12px; inset-block-end: 7px; }
   .live-state { font-size: 12px; line-height: 16px; }
   .topbar:has(.live-slot[data-on]) .breadcrumbs { translate: 0 -.5625rem; }
+}
+@media (max-width: 259px) {
+  /* Text made larger in the browser: the words would run under the buttons, so the mark speaks for them; a screen reader
+     and its title still say them. */
+  .live-state > span:not(.sr-only) { display: none; }
+}
+@media (max-width: 760px) {
   /* Within thumb reach: a strip that slides from behind the shelf of the section's actions, or the tab bar. */
   .live-strip {
     position: fixed;

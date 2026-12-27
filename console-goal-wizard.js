@@ -4,6 +4,7 @@
 import { escapeHTML as E, money, number, counted, span } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { arabicError, arabicFailure } from "./console-errors.js";
+import { checkForm, showFieldErrors, tellForm } from "./console-feedback.js";
 
 export const GOAL_STEPS = [
   ["basics", "الأساس"],
@@ -267,7 +268,7 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
   }
   function fail(form, message) {
     const alert = form.querySelector("[data-goal-error]");
-    alert.hidden = false; alert.textContent = message;
+    alert.hidden = false; tellForm(alert, message);
   }
   async function simulate(force = false) {
     let row;
@@ -289,10 +290,10 @@ export function createGoalWizard({ backend, goal, rewards = [], products = [], t
   async function submit(form, action) {
     read(form);
     if (action === "next") {
-      if (!form.reportValidity()) return;
+      if (!checkForm(form)) return;
       if (GOAL_STEPS[step][0] === "target") {
         try {
-          if (Date.parse(damascusTime(s.ends_local)) <= Date.parse(damascusTime(s.starts_local))) return fail(form, "يلزم جعل النهاية بعد البداية.");
+          if (Date.parse(damascusTime(s.ends_local)) <= Date.parse(damascusTime(s.starts_local))) return void showFieldErrors(form, [[form.elements.ends_local, "يلزم جعل النهاية بعد البداية."]]);
         } catch (error) { return fail(form, error.message); }
       }
       go(step + 1);

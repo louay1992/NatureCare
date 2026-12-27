@@ -11,7 +11,7 @@ import {escapeHTML as E,number as N,money as M,date,percent,longDate,counted,spa
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
-import {working} from './console-feedback.js';
+import {showFieldErrors,working} from './console-feedback.js';
 
 export const INCENTIVE_SETTINGS_ROUTE='incentive-settings';
 export const blankIncentiveSettings=()=>({plan:null,loading:false,error:'',editing:false,draft:null,filter:'',q:'',selected:[],step:null,result:null,notice:''});
@@ -69,7 +69,7 @@ function scale(tiers){
 
 // ---- The tier editor (shared by the plan and a captain's own plan) ----
 function tierRow(t,cur){
- const input=(field,label,value,hint,extra='')=>`<label class="field incs-cell"><span>${E(label)}</span><input name="${t.key}-${field}" data-incs-tier="${t.key}" data-incs-field="${field}" inputmode="decimal" value="${E(value)}" aria-describedby="incs-error"${extra}>${hint?`<small>${E(hint)}</small>`:''}</label>`;
+ const input=(field,label,value,hint,extra='')=>`<label class="field incs-cell"><span>${E(label)}</span><input name="${t.key}-${field}" data-incs-tier="${t.key}" data-incs-field="${field}" inputmode="decimal" value="${E(value)}"${extra}>${hint?`<small>${E(hint)}</small>`:''}</label>`;
  return `<fieldset class="incs-tier-edit ${t.key}" data-incs-row="${t.key}"><legend><span class="inc-medal ${t.key}" aria-hidden="true">${E(t.name.slice(2,3))}</span>الباقة ${E(t.name)}</legend>
   <div class="incs-cells">${input('min','نسبة التسليم المطلوبة %',t.min,'')}${input('per_order','حافز كل طلب مسلَّم',t.per_order||'','')}${input('bonus','حافز إضافي عند بلوغها',t.bonus||'','يُدفع مرة واحدة في الدورة')}</div>
   <p class="incs-sample" data-incs-sample="${t.key}">${sampleText(t,cur)}</p></fieldset>`;
@@ -227,6 +227,7 @@ export function incentiveSettingsController(ctx){
  }
  function accept(p){const s=st();s.plan=p;const ready=new Set(p.captains.filter(c=>c.can_activate).map(c=>c.captain_id));s.selected=s.selected.filter(id=>ready.has(id));}
  const error=m=>{const el=document.querySelector('#incs-error');if(el){el.textContent=m||'';if(m)el.focus?.();}else if(m)ctx.notify(m,{kind:'error'});};
+ const wrong=(form,field,message)=>{error('');if(!showFieldErrors(form,[[field,message]]))error(message);return true;};
  const captain=id=>st().plan?.captains.find(c=>c.captain_id===id);
  function showCaptain(){const c=captain(openId);if(c)ctx.openSheet(captainSheet(c,st().plan,st()));}
  async function act(name,args,done,after,control,words){
@@ -263,10 +264,10 @@ export function incentiveSettingsController(ctx){
   if(form.id==='incs-plan-form'||form.id==='incs-captain-form'){
    const f=form.elements,own=form.id==='incs-plan-form'||f.mode?.value==='own';
    let tiers=null;
-   if(own){tiers=readTiers(form);const bad=checkTiers(tiers);if(bad){error(bad.message);f[bad.key+'-'+bad.field]?.focus();return true;}}
+   if(own){tiers=readTiers(form);const bad=checkTiers(tiers);if(bad)return wrong(form,f[bad.key+'-'+bad.field],bad.message+'.');}
    const raw=String(f.sla.value).trim(),sla=raw===''?null:parse(raw);
-   if(form.id==='incs-plan-form'&&sla==null){error('يلزم كتابة مهلة التوصيل.');f.sla.focus();return true;}
-   if(sla!=null&&(!Number.isInteger(sla)||sla<1||sla>720)){error('مهلة التوصيل تكون بين ساعة واحدة و720 ساعة.');f.sla.focus();return true;}
+   if(form.id==='incs-plan-form'&&sla==null)return wrong(form,f.sla,'يلزم كتابة مهلة التوصيل.');
+   if(sla!=null&&(!Number.isInteger(sla)||sla<1||sla>720))return wrong(form,f.sla,'مهلة التوصيل تكون بين ساعة واحدة و720 ساعة.');
    const payload=tiers&&tiers.map(({key,min,per_order,bonus})=>({key,min,per_order,bonus})),note=f.note.value.trim()||null;
    if(form.id==='incs-plan-form'){
     await act('admin_incentive_plan_set',{p_tiers:payload,p_sla_hours:sla,p_note:note},'حُفظت الخطة العامة.',p=>{accept(p);s.editing=false;s.draft=null;s.notice='حُفظت الخطة العامة. تسري على الدورات التي تبدأ من الآن.';paint();document.querySelector('[data-action="incs-edit"]')?.focus();},pressed);

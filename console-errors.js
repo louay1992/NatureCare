@@ -12,8 +12,9 @@ const WORDS={
  unavailable:[['الخادم لا يستجيب الآن','يمكن إعادة المحاولة بعد قليل.'],UNKNOWN],
  slow:[['استغرقت القراءة وقتًا أطول من المسموح','يمكن إعادة المحاولة بعد قليل.'],['لم يُنفَّذ الإجراء','استغرق وقتًا أطول من المسموح. يمكن إعادة المحاولة بعد قليل.']],
  session:[['انتهت جلسة الدخول','يلزم تحديث الصفحة وتسجيل الدخول من جديد.']],
- permission:[['لا يملك حسابك صلاحية هذه العملية','يلزم طلبها من مالك النظام.']],
+ permission:[['لا يملك حسابك صلاحية هذه العملية','يمكن طلبها من مالك النظام.']],
  many:[['طلبات كثيرة في وقت قصير','يلزم انتظار دقيقة ثم إعادة المحاولة.']],
+ taken:[['هذه القيمة مسجّلة من قبل','يلزم تغيير الاسم أو الرمز ثم الحفظ من جديد.']],
 };
 const words=(kind,write)=>WORDS[kind][write?1:0]||WORDS[kind][0];
 const sentence=(kind,write)=>words(kind,write).join(': ');
@@ -30,6 +31,7 @@ function kindOf(error){
  const code=String(error?.code||''),text=rawText(error),status=Number(error?.status||error?.context?.status||0);
  if(code==='57014'||/statement timeout/i.test(text))return 'slow';
  if(code==='42501'||/permission denied|row-level security/i.test(text))return 'permission';
+ if(code==='23505')return 'taken';
  if(/^PGRST30[0-3]$/.test(code)||status===401||/\bjwt\b|invalid api key|refresh token/i.test(text))return 'session';
  if(status===429||/rate limit|too many requests/i.test(text))return 'many';
  if(/^PGRST00[0-3]$/.test(code)||PAGE.test(text)||status===408||[502,503,504].includes(status)||status>=520)return 'unavailable';
@@ -47,6 +49,8 @@ export function noAnswer(error){
  const said=String(error?.message??'');
  return SILENT.includes(kindOf(error))||/^(08|25|40|5[3-8]|XX)[0-9A-Z]{3}$/.test(String(error?.code||''))||SILENT_TITLES.some(title=>said.startsWith(title+': '));
 }
+/** True when a write was sent and its answer never came: it may have been done, so whoever asked reads the record again. */
+export const unknownOutcome=error=>String(error?.message??'').startsWith(UNKNOWN[0]+': ');
 /**
  * One sentence in Arabic for any failure. The server's own Arabic passes as it is; a known failure (connection, time
  * limit, gateway, session, permission, too many requests) is named; anything else gives the caller's `fallback`.

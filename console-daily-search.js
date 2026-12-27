@@ -22,13 +22,13 @@ export function groupSearch(local,remote,canRead,quick){
 }
 // Other names a section goes by, beside its own.
 const ALSO={
- home:'الرئيسية نظرة اليوم مساحة العمل لوحة التحكم',orders:'طلبيات طلبية أوردرات',catalogue:'الكتالوج بضاعة الأسعار العروض المجموعات',teams:'فريق المشرفات',
+ home:'الرئيسية نظرة اليوم مساحة العمل لوحة التحكم',orders:'طلبيات طلبية أوردرات مرتجع مرتجعات إرجاع',catalogue:'الكتالوج بضاعة الأسعار العروض عرض خصم خصومات تخفيض المجموعات',teams:'فريق المشرفات',
  leadership:'القيادة أكواد تعيين',coverage:'المناطق المحافظات أجور التوصيل تغطية',stock:'مخزن مخازن الجرد الكميات بضاعة',
  'wait-supply':'النواقص توريد',invoices:'فاتورة المشتريات إدخال',transfers:'مناقلة نقل بضاعة',shipping:'شركات النقل شحنات','peer-stock':'مناقلة تبادل بضاعة مناقلات البضاعة',
- finance:'المالية الديون الذمم الدفعات أرصدة الكباتن','financial-statements':'كشف حساب كشوف رصيد','custody-reconciliation':'العهد عهدة الكباتن',
+ finance:'المالية الديون الذمم الدفعات المدفوعات أرصدة الكباتن','financial-statements':'كشف حساب كشوف رصيد تقارير','custody-reconciliation':'العهد عهدة الكباتن تقارير',
  'captain-requests':'دفعة مصروف',incentives:'المكافآت حافز بونص','incentive-settings':'المكافآت حافز بونص','peer-cash':'حوالات تحويل تحويلات العهدة',pickups:'سحب الأرباح طلب سحب طلبات السحب',
- followups:'المؤجلة المؤجلات تأجيل مواعيد',decisions:'قرار',rounds:'جولة',versions:'تحديثات إصدار',rewards:'أرباح المحفظة رصيد سحب السحب سحوبات',profitability:'ربح الأرباح الخسارة',
- goals:'هدف',points:'نادي النقاط الولاء بلس متجر',investments:'المستثمرون مستثمر','ad-funding':'إعلانات حملات',diagnostics:'مركز الأعطال المشاكل',activity:'النشاط التدقيق',
+ followups:'المؤجلة المؤجلات تأجيل مواعيد',decisions:'قرار',rounds:'جولة',versions:'تحديثات إصدار',rewards:'أرباح المحفظة رصيد سحب السحب سحوبات',profitability:'ربح الأرباح الخسارة تقرير تقارير',
+ goals:'هدف',points:'نادي النقاط الولاء بلس متجر قسيمة قسائم',investments:'المستثمرون مستثمر','ad-funding':'إعلانات حملات',diagnostics:'مركز الأعطال المشاكل',activity:'النشاط التدقيق',
  settings:'الإعدادات ضبط',staff:'الحسابات الموظفون الصلاحيات الكباتن',training:'حساب تجريبي',downloads:'تنزيل التطبيقات روابط',intros:'مقدمة شاشات البداية',
  backups:'نسخة نسخ احتياطية استعادة backup',tsa:'شام كاش حوالة',telecom:'رصيد وحدات باقات اتصال','nature-ai':'الذكاء الاصطناعي زهرة وردة الوكيل'
 };
@@ -46,12 +46,16 @@ const COMMANDS=[
  ['coverage','new-area','','منطقة جديدة','إضافة إنشاء','plus'],
  ['coverage','edit','province','محافظة جديدة','إضافة إنشاء','plus'],
  [null,'appearance','','تخصيص المظهر','الألوان الخط الثيم','sliders-horizontal'],
- [null,'refresh','','تحديث البيانات','','arrows-clockwise']
+ [null,'notifications','','مركز الإشعارات','إشعار تنبيهات','bell'],
+ [null,'refresh','','تحديث البيانات','','arrows-clockwise'],
+ [null,'logout','','تسجيل الخروج','خروج مغادرة الحساب','sign-out']
 ].map(([route,action,value,title,also,icon])=>({route,action,value,title,also,icon,id:value?action+'~'+value:action}));
 // Words compared without «ال», the marks and the final «ة»: «النسخ الاحتياطية» finds «النسخ الاحتياطي».
 const words=v=>plain(v).toLocaleLowerCase('ar').replace(/ى/g,'ي').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
  .map(w=>w.replace(/^و?ال(?=..)/,'').replace(/(..)[هة]$/,'$1'));
-const holds=(asked,names)=>asked.every(w=>names.some(n=>n.startsWith(w)));
+// «المستخدمين» and «المستخدمون» are one word.
+const stem=w=>w.replace(/(...)[وي]ن$/,'$1');
+const holds=(asked,names)=>asked.every(w=>names.some(n=>n.startsWith(w)||n.startsWith(stem(w))));
 // The rows whose name answers come before those that answer by another name.
 function named(q,rows){
  const asked=words(q);if(!asked.length)return q.trim()?[]:rows;
@@ -63,8 +67,8 @@ export const sectionResults=(q,routes)=>named(q,routes.map(([id,title,icon])=>{
  const tab=sectionTabs(routes,id).find(([key])=>key===id)?.[1]||'',entry=tab&&menuEntry(routes,id).title;
  return {type:'route',id,title,icon,also:[ALSO[id],tab,entry].join(' '),subtitle:!q.trim()?'الانتقال إلى القسم':tab&&entry!==title?`ضمن «${entry}»`:'قسم الإدارة'};
 }));
-/** `may(route)`: whether the account may write in that section; it is asked for null too. */
-export const commandResults=(q,may)=>named(q,COMMANDS.filter(c=>may(c.route)).map(c=>({...c,type:'command',subtitle:ROUTES.find(r=>r[0]===c.route)?.[1]||'اللوحة'})));
+/** `may(route, action)`: whether the account may write in that section; it is asked for null too. */
+export const commandResults=(q,may)=>named(q,COMMANDS.filter(c=>may(c.route,c.action)).map(c=>({...c,type:'command',subtitle:ROUTES.find(r=>r[0]===c.route)?.[1]||'اللوحة'})));
 /** The number in «#5», «طلب 5» or «رقم 5»; null for anything else, a bare number included: that may be a phone or a code. */
 export const askedNumber=q=>/^(?=\D)(?:(?:ال)?طلب\s*)?(?:رقم\s*)?(?:#\s*)?(\d+)$/.exec(plain(q))?.[1]??null;
 /** The records of that very number first; for «#5» only the numbers that begin so. */
@@ -81,7 +85,8 @@ export function searchMarkup(groups,icon){
 }
 // Query by phone only after a deliberate, sufficiently specific input. One matching
 // account can have several memberships. Never associate a balance by name.
-export async function relatedSearch(backend,q,canRead){
+// `orders`: the filters to read the orders with, for an account that the general search does not answer.
+export async function relatedSearch(backend,q,canRead,orders=null){
  const digits=q.replace(/[\s()-]/g,'').replace(/^(?:\+|00)?963(?=9)/,'0');
  const phone=/^09\d{5,8}$/.test(digits);
  const jobs=[];
@@ -89,6 +94,11 @@ export async function relatedSearch(backend,q,canRead){
  if(canRead('financial-statements')&&(phone||(!/\d/.test(q)&&q.length>=3))){
   jobs.push(backend.rpc('admin_financial_people',{p_search:phone?digits:q,p_offset:0,p_role:null}).then(result=>{
    more.statements=(result?.rows||[]).filter(r=>r.id&&['user','captain','membership','legacy'].includes(r.person_type)).slice(0,6);
+  }));
+ }
+ if(orders&&canRead('orders')){
+  jobs.push(backend.orders({...orders,search:q},0,8).then(result=>{
+   more.orders=(result?.rows||[]).map(o=>({id:o.id,order_no:o.order_no,customer:o.customer_name,phone:o.customer_phone}));
   }));
  }
  if(phone&&canRead('staff')){

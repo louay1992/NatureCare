@@ -70,6 +70,7 @@ window.supabase={createClient:()=>({
 
   // 3) Rejecting a withdrawal needs a reason; the decision reaches the server once.
   await page.locator('[data-action="earn-wd"][data-value="w1:reject"]').click();
+  assert.match(await confirm.locator('[data-action="confirm-yes"]').getAttribute('class'),/\bdanger\b/,'a refusal is final: red');
   await confirm.locator('[data-action="confirm-yes"]').click();
   await confirm.locator('#prompt-error').getByText('اكتب الملاحظة').waitFor();
   await confirm.locator('#prompt-note').fill('بيانات ناقصة');

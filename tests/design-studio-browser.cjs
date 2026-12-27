@@ -136,7 +136,7 @@ const assert = require("node:assert/strict"),
     await title.fill("عنوان لم يُحفظ");
     await page.locator('.ds [name="version"]').selectOption("1");
     const ask = page.locator("#confirm");
-    await ask.getByRole("button", { name: "رجوع" }).click();
+    await ask.getByRole("button", { name: "متابعة التعديل" }).click();
     assert.equal(await page.locator('.ds [name="version"]').inputValue(), "2");
     assert.equal(await title.inputValue(), "عنوان لم يُحفظ");
     await button("قالب جديد").click();

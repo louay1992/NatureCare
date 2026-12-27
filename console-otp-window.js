@@ -134,7 +134,7 @@ export function otpWindowController({state,backend,render,confirm,verifyAccess,v
    if(now?.ends_at)show(now);
    else if(form?.isConnected){
     if(now)state.otpWindow.data=now;
-    form.elements.code.value=args.p_pin;problem(arabicError(error,'تعذّر تفعيل الاختبار. يلزم مراجعة البيانات ثم إعادة المحاولة.',{write:true}));
+    form.elements.code.value=args.p_pin;problem(arabicError(error,'تعذّر تفعيل الاختبار. يلزم التحقق من البيانات ثم إعادة المحاولة.',{write:true}));
    }else{
     clearInterval(timer);
     state.otpWindow={error:'تعذّر تأكيد حالة الاختبار. يلزم تحديث الحالة للتحقق من النتيجة.'};render();
