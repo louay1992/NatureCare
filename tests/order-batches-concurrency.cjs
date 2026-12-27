@@ -18,7 +18,7 @@ const {orderWorld,states}=require('./support/console-order-world.cjs');
  try{
   await main.connect();
   assert.equal((await main.query("select count(*)::int n from pg_tables where schemaname='public'")).rows[0].n,0,'Refusing a nonempty database');
-  const {raw,call,fresh,assign,row,history,reserved}=await orderWorld({db:{exec:q=>main.query(q),query:(q,args)=>main.query(q,args),close:async()=>{}}});
+  const {raw,call,fresh,assign,row,history,reserved,postpone}=await orderWorld({db:{exec:q=>main.query(q),query:(q,args)=>main.query(q,args),close:async()=>{}}});
   await raw('update stock set qty=1000');await raw('insert into stock(warehouse_id,product_id,qty) values($1,$2,1000)',[id(12),id(72)]);
   // The orders written here have their own numbers; a sale takes its number from the counter.
   await raw("select setval(pg_get_serial_sequence('orders','order_no'),100000)");
@@ -97,6 +97,31 @@ const {orderWorld,states}=require('./support/console-order-world.cjs');
    const [first,second]=await Promise.all([a,b].map(client=>ask(client,'ordersWrite','admin_orders_undo',{p_request:given.ok.request})));
    assert.equal(first.ok?.done,3,first.message);assert.deepEqual(second,first);
    assert.equal((await history(orders[0])).length,2);
+  });
+
+  await check('«تراجع» meets the captain who agrees on the appointment: what he agreed stays',async()=>{
+   const order=await fresh({status:'assigned',captain_id:id(21)}),appointment=await postpone(order,20);
+   const step=await ask(b,'ordersWrite','admin_orders_postpone',{p_orders:[order],p_deliver_from:at(24),p_deliver_to:at(30),p_request:randomUUID()});
+   await a.query('begin');
+   const agreed=await ask(a,'captain','captain_followup_outcome',{p_id:appointment.id,p_outcome:'agreed',p_note:'اتفقنا'});assert.ok(agreed.ok,agreed.message);
+   const back=ask(b,'ordersWrite','admin_orders_undo',{p_request:step.ok.request});
+   await held(b);await a.query('commit');
+   const answer=await back;
+   assert.deepEqual(answer.ok&&answer.ok.results.map(r=>r.reason),['تغيّر الطلب بعد هذا الإجراء؛ لا يمكن التراجع عنه'],answer.message);
+   assert.deepEqual((await raw('select confirmed,outcome from naturecare_private.order_followups where id=$1',[appointment.id]))[0],{confirmed:true,outcome:'agreed'});
+  });
+
+  await check('new prices meet an order of the office that is being edited: neither is stopped',async()=>{
+   const office={order_source:'operations',membership_id:null,status:'assigned',captain_id:id(21)};
+   const edit=(order,n)=>ask(a,'ordersWrite','edit_order',{p_order:order,p_info:null,p_items:JSON.stringify([{product_id:id(n),qty:1,unit_price:50}])});
+   for(const args of [{p_preview:true},{p_request:randomUUID(),p_preview:false}]){
+    const orders=[await fresh(office,[[71,1]]),await fresh(office,[[72,1]])];
+    await a.query('begin');const first=await edit(orders[0],72);assert.ok(!first.code,first.message);
+    const save=ask(b,'catalogue','admin_product_prices_save',{p_items:JSON.stringify([71,72].map(n=>({id:id(n),was:{cost:20,price:50},set:{cost:21}}))),...args});
+    await held(b);const second=await edit(orders[1],71);await a.query(second.code?'rollback':'commit');
+    const answer=await save;
+    assert.ok(!second.code,'the edit: '+second.message);assert.deepEqual(answer.ok&&states(answer.ok),Array(2).fill(args.p_preview?'ready':'done'),'the prices: '+answer.message);
+   }
   });
 
   await check('a captain’s own sale takes him, then the stock (with the availability gate the stock first): neither it nor the step is stopped',async()=>{

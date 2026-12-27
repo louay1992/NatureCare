@@ -121,3 +121,12 @@ test('with the availability gate on, an order that waited for stock goes back to
  assert.deepEqual([(await row(waiting)).captain_id,(await row(waiting)).status],[id(21),'assigned']);
  await assert.rejects(call('ordersWrite','admin_order_reassign',{p_order:other,p_captain:id(21),p_reason:'تجربة'}),/لا يغطي كامل الطلب/);
 });
+
+test('every table a step reads by order has an index that starts with it, closed rows included',async t=>{
+ const {db,raw}=await orderWorld();t.after(()=>db.close());
+ const leads=(await raw(`select x.indrelid::regclass::text||'.'||a.attname k from pg_index x join pg_attribute a on a.attrelid=x.indrelid and a.attnum=x.indkey[0]
+  where x.indpred is null or pg_get_expr(x.indpred,x.indrelid)='(order_id IS NOT NULL)'`)).map(r=>r.k);
+ const read=['order_events','stock_reservations','stock_movements','order_supply_claims','notifications',...['order_followups','order_followup_events','order_handoffs',
+  'order_edit_requests','order_decisions','marketer_followups','marketer_notices','leader_notices','customer_notices','customer_push_outbox'].map(table=>'naturecare_private.'+table)];
+ assert.deepEqual(read.filter(table=>!leads.includes(table+'.order_id')),[]);
+});
