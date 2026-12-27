@@ -36,7 +36,7 @@ function ShortcutButton({kind,title,detail,hint,label=`${title}، ${detail}`,sel
  const s=useStyles();
  return <Pressable testID={kind==="month"?"monthly-activity-entry":`rewards-shortcut-${kind}`} accessibilityRole={kind==="level"?"tab":"button"}
    accessibilityLabel={label} accessibilityHint={hint} accessibilityState={selected===undefined?undefined:{selected}} aria-selected={selected}
-   onPress={onPress} style={({pressed})=>[s.button,selected&&s.selected,pressed&&s.pressed]}>
+   onPress={onPress} style={({pressed})=>[s.button,kind==="month"&&{flex:1.21},selected&&s.selected,pressed&&s.pressed]}>
     <Mark kind={kind}/><Txt kind="caption" style={s.label}>{title}</Txt><Txt kind="caption" tone="soft" style={s.detail}>{detail}</Txt>
  </Pressable>
 }
@@ -44,5 +44,5 @@ const useStyles=themedStyles((c,corners)=>StyleSheet.create({
  row:{...rtlRow,alignItems:"stretch",gap:2},levelTab:{flex:1,minWidth:touch},
  button:{flex:1,minWidth:touch,minHeight:touch,alignItems:"center",borderRadius:corners.md,gap:3,paddingVertical:4},
  selected:{backgroundColor:c.brandSoft},pressed:{backgroundColor:c.brandSoft,opacity:.83},
- label:{fontFamily:font.bold,textAlign:"center",fontSize:12},detail:{textAlign:"center",fontSize:11}
+ label:{fontFamily:font.bold,textAlign:"center",fontSize:11,maxWidth:"100%"},detail:{textAlign:"center",fontSize:11}
 }));

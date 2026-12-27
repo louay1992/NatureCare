@@ -799,11 +799,11 @@ export function ProgrammeScreen({
     <RankStage account={owner} place="plus" active={!covered} rank={rank} trusted={!!rank && !stale} loading={firstLoad && loading} failed={firstFailed}
       retry={() => void refresh()} onGoals={() => go("rewards", "level")}>
     <View style={{flex:1,flexDirection:"column-reverse"}}>
-    {placeReady&&<Landing {...enter(1)}>
+    {placeReady&&<Animated.View ref={webUnpin} layout={reduced ? undefined : glide}><Landing {...enter(1)}>
       <PlusTabs dock label="أقسام NatureCare Plus" items={tabs} value={tab} onChange={(next)=>{
         if(next==="ads")onAds?.();else if(next==="ask")assistant?.();else choose(next);
       }}/>
-    </Landing>}
+    </Landing></Animated.View>}
     <RankScrollView
       ref={scroller}
       contentContainerStyle={s.page}

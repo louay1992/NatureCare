@@ -317,6 +317,7 @@ async function runPlusReview({ page, shot, fixture }) {
     await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
   }
 
+  if (process.env.PLUS_UNIFIED === "1") return require("./review-plus-unified.cjs").runUnified({page,fixture,openFromAccount,snap,button,tab,noHorizontalOverflow});
   if (process.env.WHEEL_ONLY === "1") {
     fixture.mode = "ok";
     await openFromAccount();

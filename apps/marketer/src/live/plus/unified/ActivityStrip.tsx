@@ -27,7 +27,7 @@ export function Mark({kind,size=55}:{kind:keyof typeof marks;size?:number}){
 type Props={state?:DrawState;wheel?:WheelState;onOpen:(key:ActivityKey)=>void;onArchive:()=>void;hidden:boolean};
 export function ActivityHeading({onArchive}:{onArchive:()=>void}){
  const c=usePalette();
- return <View style={s.heading}><Txt kind="heading">أنشطتي</Txt><Pressable accessibilityRole="button" onPress={onArchive} style={s.archive}>
+ return <View style={s.heading}><Txt kind="heading">أنشطتي</Txt><Pressable accessibilityRole="button" onPress={onArchive} style={({pressed})=>[s.archive,pressed&&{opacity:.63}]}>
  <Txt kind="small" tone="brand">سجل الجوائز</Txt><ChevronLeft color={c.brand} size={16}/></Pressable></View>;
 }
 export function ActivityStrip({state,wheel,onOpen,hidden}:Omit<Props,"onArchive">){
@@ -36,7 +36,7 @@ export function ActivityStrip({state,wheel,onOpen,hidden}:Omit<Props,"onArchive"
  const c=usePalette(),sound=useSound(),large=useTextScale()>1.15;
  const row=activityRow(state);
  const entries:{k:ActivityKey;name:string;detail:string;action:string}[]=[];
- if(row.draw&&state?.cfg)entries.push({k:"draw",name:state.cfg.name,detail:hidden?"تابعي جوائز القرعة":state.cfg.prizes[0]?.name||"صندوق الكوبونات",action:state.waiting?"أودعي كوبوناتكِ":"تابعي القرعة"});
+ if(row.draw&&state?.cfg)entries.push({k:"draw",name:state.cfg.name,detail:hidden?"تابعي جوائز القرعة":state.cfg.prizes[0]?.name?"الجائزة الكبرى · "+state.cfg.prizes[0].name:"صندوق الكوبونات",action:state.waiting?"أودعي كوبوناتكِ":"تابعي القرعة"});
  if(row.wheel)entries.push({k:"wheel",name:wheel?.title||"قرص الجوائز",detail:wheel?.spins&&!hidden?`دوراتكِ المتاحة · ${wheel.spins}`:"راجعي شرط الدورة القادمة",action:"افتحي القرص"});
  if(row.month)entries.push({k:"month",name:state?.activities?.monthTitle||"زهرة الشهر",detail:hidden?"تابعي مهمّتكِ":monthProgress(state?.activities),action:"تابعي النشاط"});
  if(!entries.length)return null;
@@ -56,10 +56,10 @@ export function ActivityStrip({state,wheel,onOpen,hidden}:Omit<Props,"onArchive"
    <View style={s.copy}><View style={s.line}><Sparkles size={14} color="#824709"/><Txt kind="caption" style={s.eyebrow}>نشاط متاح</Txt></View>
    <Txt kind="title" style={s.ink}>{name}</Txt><Txt kind="small" style={s.ink}>{detail}</Txt>
    <View style={s.action}><Txt kind="small" tone="onHero">{action}</Txt><ArrowLeft size={16} color="#fff"/></View></View>
-   <View style={s.art}>{k==="draw"&&state?.cfg?.prizes[0]?.type==="gift"&&/هاتف|جوال|موبايل|phone|Galaxy|سامسونغ|آيفون|أيفون/i.test(state.cfg.prizes[0].name)?<Image aria-hidden source={require("../../../../assets/plus/gift.webp")} resizeMode="contain" style={{width:"100%",height:large?108:130}}/>:<Mark kind={k} size={119}/>}</View>
+   <View style={s.art}>{k==="draw"&&state?.cfg?.prizes[0]?.type==="gift"&&/هاتف|جوال|موبايل|phone|Galaxy|سامسونغ|آيفون|أيفون/i.test(state.cfg.prizes[0].name)?<Image aria-hidden source={require("../../../../assets/plus/gift.webp")} resizeMode="contain" style={{width:"100%",height:large?108:122}}/>:<Mark kind={k} size={119}/>}</View>
  </LinearGradient>
  </Pressable>
- {entries.length>1&&<View style={s.dots}>{entries.map((entry,j)=><Pressable key={entry.k} accessibilityRole="button" accessibilityLabel={entry.name} accessibilityState={{selected:i===j}} onPress={()=>move(j)} style={s.dot}><View style={{height:6,width:i===j?22:6,borderRadius:6,backgroundColor:i===j?c.brand:c.line}}/></Pressable>)}</View>}
+ {entries.length>1&&<View style={s.dots}>{entries.map((entry,j)=><Pressable key={entry.k} accessibilityRole="button" accessibilityLabel={entry.name} accessibilityState={{selected:i===j}} onPress={()=>move(j)} style={({pressed})=>[s.dot,pressed&&{opacity:.63}]}><View style={{height:6,width:i===j?22:6,borderRadius:6,backgroundColor:i===j?c.brand:c.line}}/></Pressable>)}</View>}
  </View>;
 }
-const s=StyleSheet.create({heading:{flexDirection:"row-reverse",alignItems:"center",justifyContent:"space-between"},archive:{flexDirection:"row-reverse",alignItems:"center",minHeight:44,gap:5},banner:{minHeight:158,borderRadius:22,paddingHorizontal:14,paddingVertical:10,flexDirection:"row-reverse",alignItems:"center",gap:6,borderColor:"#eac89088",borderWidth:1},art:{width:"38%",alignItems:"center"},copy:{flex:1,alignItems:"flex-end",gap:5},ink:{color:"#173a30",textAlign:"right"},eyebrow:{color:"#824709"},line:{flexDirection:"row-reverse",alignItems:"center",gap:4},action:{flexDirection:"row-reverse",alignItems:"center",paddingHorizontal:13,minHeight:40,gap:6,borderRadius:22,backgroundColor:"#005040"},dots:{flexDirection:"row-reverse",alignSelf:"center"},dot:{width:44,minHeight:40,justifyContent:"center",alignItems:"center"}});
+const s=StyleSheet.create({heading:{flexDirection:"row-reverse",alignItems:"center",justifyContent:"space-between"},archive:{flexDirection:"row-reverse",alignItems:"center",minHeight:44,gap:5},banner:{minHeight:150,borderRadius:22,paddingHorizontal:14,paddingVertical:10,flexDirection:"row-reverse",alignItems:"center",gap:6,borderColor:"#eac89088",borderWidth:1},art:{width:"38%",alignItems:"center"},copy:{flex:1,alignItems:"flex-end",gap:5},ink:{color:"#173a30",textAlign:"right"},eyebrow:{color:"#824709"},line:{flexDirection:"row-reverse",alignItems:"center",gap:4},action:{flexDirection:"row-reverse",alignItems:"center",paddingHorizontal:13,minHeight:40,gap:6,borderRadius:22,backgroundColor:"#005040"},dots:{flexDirection:"row-reverse",alignSelf:"center"},dot:{width:44,minHeight:40,justifyContent:"center",alignItems:"center"}});

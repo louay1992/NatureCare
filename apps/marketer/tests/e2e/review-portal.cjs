@@ -4,7 +4,7 @@
 //  2. It is alive on its own (a scene plays and ends where it started), and quiet with reduced motion.
 //  3. A long press lifts it and it follows the pointer; the drop place is kept for the account, across a reload.
 //     A fling throws it: it bounces, falls, gets up angry, fetches «PLUS» and walks home; a touch catches it.
-//  4. A tap opens Plus: the header is the flower and «PLUS», nothing else; Back closes onto the flower.
+//  4. A tap opens Plus: the header pairs the flower with «PLUS» above NatureCare; Back closes onto the flower.
 //  5. Its two preferences in «تفضيلات NatureCare Plus» («حركة الشعار», «مكان الشعار») wait in the changes bar and apply.
 //  6. It hides under the notification centre and shows again after it.
 // REVIEW_PORTAL=1 node tests/e2e/web-journey.cjs <web export> <evidence directory>
@@ -382,7 +382,7 @@ async function runPortalReview({ page, shot, out }) {
     assert.ok(Math.hypot(dropped2.x - (tossFrom.x - 144), dropped2.y - (tossFrom.y - 78)) < 30, `reduced motion: a fling only moves it (${Math.round(dropped2.x)},${Math.round(dropped2.y)})`);
   }
 
-  // 4. A tap opens Plus: the flower and «PLUS» in the header, nothing else. Tapped in the middle of a hop, the flower
+  // 4. A tap opens Plus: the flower and stacked wordmark in the header. Tapped in the middle of a hop, the flower
   //    stays exactly where it was tapped until the flight covers it (it never jumps home first).
   if (!reduced) {
     await page.evaluate(() => window.__ncPortalScene("hop.single"));
@@ -410,7 +410,14 @@ async function runPortalReview({ page, shot, out }) {
   await page.getByTestId("plus-mark").waitFor();
   await page.waitForTimeout(900);
   assert.ok((await page.getByTestId("plus-word").locator("svg path").count()) >= 1, "the header's «PLUS» is the same drawing");
-  assert.equal(await page.getByText("NatureCare", { exact: true }).count(), 0, "no wordmark beside the flower in the Plus header");
+  const company = page.getByTestId("plus-mark").getByText("NatureCare", { exact: true });
+  assert.equal(await company.count(), 1, "one company name beside the lotus");
+  const nameBox = await company.boundingBox();
+  const plusBox = await page.getByTestId("plus-capitals").boundingBox();
+  assert.ok(nameBox && plusBox && nameBox.width > 0 && plusBox.width > 0 &&
+    plusBox.y + plusBox.height <= nameBox.y + 1 &&
+    Math.abs(plusBox.x + plusBox.width / 2 - nameBox.x - nameBox.width / 2) <= 1,
+  "the visible PLUS capitals are centred above NatureCare");
   assert.equal(await heading("NatureCare Plus").count(), 1, "the mark is the screen's one title");
   await snap("05-plus");
 

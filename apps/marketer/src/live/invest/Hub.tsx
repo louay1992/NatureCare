@@ -119,7 +119,7 @@ function InvestmentFigures({ home, hidden, onPositions }: { home: OpenHome; hidd
   const stack = scale * fontScale > 1.1 || longAmount;
   return <View style={{ gap: space.sm }}>
     <SectionTitle title="تفاصيل استثماراتي" action={
-      <Pressable testID="invest-explain" accessibilityRole="button" onPress={show} hitSlop={8}>
+      <Pressable testID="invest-explain" style={({pressed})=>pressed&&{opacity:.63}} accessibilityRole="button" onPress={show} hitSlop={8}>
         <Txt kind="small" tone="brand" style={{ fontFamily: font.bold }}>كيف تُحسب؟</Txt>
       </Pressable>} />
     <View testID="invest-details" style={styles.stats}>

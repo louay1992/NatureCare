@@ -193,7 +193,7 @@ function GoalDots({ count, index, onPick, labelOf, testID, reduced }: {
       const at = start + offset;
       const selected = at === index;
       return <Pressable key={at} accessibilityRole="button" accessibilityLabel={labelOf(at)} accessibilityState={{ selected }}
-        onPress={() => onPick(at)} testID={testID + "-" + at} style={dots.target}>
+        onPress={() => onPick(at)} testID={testID + "-" + at} style={({pressed})=>[dots.target,pressed&&{opacity:.63}]}>
         <Animated.View style={[dots.dot, { width: selected ? 24 : 6 * dotScale(at, start, end, count),
           backgroundColor: selected ? c.brand : c.lineStrong, transitionDuration: reduced ? 0 : 220, transitionProperty: "width" }]} />
       </Pressable>;

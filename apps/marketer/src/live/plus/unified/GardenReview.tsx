@@ -34,7 +34,7 @@ export default function GardenReview({rank,hidden}:{rank:Rank;hidden:boolean}){
     <Txt kind="small" tone="brand">{index===rank.position?"شارتكِ الحالية":index>rank.position?"معاينة الشارة القادمة":"شارة مرحلة مكتملة"}</Txt>
     <View pointerEvents="none" style={s.medal}><Picture badge index={index} variant={take%3} take={take} progress={0} reduce={reduce}/></View>
     <Txt kind="heading" style={s.text}>{variants[index][take%3]}</Txt>
-    <View style={s.plots}>{rank.tiers.map((t,i)=><Pressable accessibilityRole="button" accessibilityLabel={t.title} accessibilityState={{selected:i===index}} key={t.id} style={[s.choice,{backgroundColor:i===index?c.brandSoft:c.surfaceAlt}]} onPress={()=>open(i)}><Image source={badges[i]} style={s.icon} resizeMode="contain" aria-hidden/></Pressable>)}</View>
+    <View style={s.plots}>{rank.tiers.map((t,i)=><Pressable accessibilityRole="button" accessibilityLabel={t.title} accessibilityState={{selected:i===index}} key={t.id} style={({pressed})=>[s.choice,{backgroundColor:i===index?c.brandSoft:c.surfaceAlt},pressed&&{opacity:.63}]} onPress={()=>open(i)}><Image source={badges[i]} style={s.icon} resizeMode="contain" aria-hidden/></Pressable>)}</View>
     {!hidden&&<Txt kind="small">{title(index)} · {formatQty(rank.tiers[index].threshold)} نقطة إنجاز</Txt>}
     {!!rank.tiers[index].benefits&&<Txt kind="body">{rank.tiers[index].benefits}</Txt>}
     {!reduce&&<View style={s.heading}><Button small variant="secondary" title="إعادة الحركة" onPress={()=>replay(v=>v+3)}/><Button small title="الحركة التالية" onPress={()=>replay(v=>v+1)}/></View>}

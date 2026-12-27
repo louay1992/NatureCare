@@ -25,7 +25,7 @@ export function MembershipArt({ambience,seen,still,replay,quiet,markSeen,preview
     {options.key==="off"&&<View style={s.lotus}><Image source={require("../../../../assets/plus/unified.webp")} style={s.atlas}/></View>}
     <React.Suspense fallback={null}><Surface options={options} onSeen={onSeen}/></React.Suspense>
   </View>
-  <Pressable accessible={false} focusable={false} tabIndex={-1} style={s.touch} onLayout={e=>setBox(e.nativeEvent.layout)} onPress={e=>{
+  <Pressable accessible={false} focusable={false} tabIndex={-1} style={({pressed})=>[s.touch,pressed&&{backgroundColor:"#ffda8816",borderRadius:90}]} onLayout={e=>setBox(e.nativeEvent.layout)} onPress={e=>{
     if(reduce)return;
     const {locationX,locationY}=e.nativeEvent,w=Math.max(1,box.width);
     tap(t=>({tap:t.tap+1,x:locationX*180/w,y:Math.max(0,Math.min(180,(locationY-(box.height-w)/2)*180/w))}));
