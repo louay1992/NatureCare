@@ -10,7 +10,7 @@ import {holdFlag,heldOrders} from './console-supply.js';
 import {pager,PAGE_SIZES} from './console-pager.js';
 
 export const ORDER_PAGE=50;
-export const STATUS_META={waiting:['بانتظار الإسناد','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
+export const STATUS_META={waiting:['بلا كابتن','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
  no_answer:['لم يرد','noanswer'],closed:['مغلق','closed'],other:['ملاحظة أخرى','other'],postponed:['مؤجل','noanswer'],moving:['جارية','delivery'],ended:['أُغلق دون تسليم','cancelled'],delivered:['تم التسليم','delivered'],
  cancelled:['ملغى','cancelled'],returned:['مرتجع','returned'],rejected:['مرفوض','cancelled']};
 export const statusKey=o=>o.status==='new'&&!o.captain_id?'waiting':o.status;
@@ -62,9 +62,9 @@ export function serverFilters(f){
  if(f.sort&&f.sort!=='newest')out.sort=f.sort;
  return out;
 }
-export const QUICK_VIEWS=[['waiting','بانتظار الإسناد',{statuses:['waiting']}],['today','طلبات اليوم',{date:'today'}],['stale','متأخرة',{stale:true}],
+export const QUICK_VIEWS=[['waiting','بلا كابتن',{statuses:['waiting']}],['today','طلبات اليوم',{date:'today'}],['stale','متأخرة',{stale:true}],
  ['pricing','تعديل سعر',{statuses:['pricing']}],['duplicate','طلبات مكررة',{duplicate:true}],['trusted','زبائن دائمون',{trusted:true}],['admin_cancel','ألغتها الإدارة',{statuses:['cancelled'],cancelled_by:'admin'}],['delivered_month','مسلّمة هذا الشهر',{statuses:['delivered'],date:'month'}]];
-const FACETS=[['waiting','بانتظار الإسناد'],['new','جديد'],['assigned','مسند'],['in_delivery','قيد التوصيل'],['followup','متابعة'],['delivered','تم التسليم'],['cancelled','ملغى'],['returned','مرتجع'],['pricing','تعديل سعر']];
+const FACETS=[['waiting','بلا كابتن'],['new','جديد'],['assigned','مسند'],['in_delivery','قيد التوصيل'],['followup','متابعة'],['delivered','تم التسليم'],['cancelled','ملغى'],['returned','مرتجع'],['pricing','تعديل سعر']];
 // The home page also opens the list on parts the facets do not list (moving, postponed, ended); they keep their names.
 const facetLabel=k=>(FACETS.find(x=>x[0]===k)||[,STATUS_META[k]?.[0]||k])[1];
 const OPTIONS={
@@ -232,7 +232,7 @@ export function ordersPage(s){
  const chosen=new Set(f.statuses||[]),active=activeFilters(f),held=heldOrders(s);
  const names=[...chosen].map(facetLabel);
  const statusLabel=names.length?names.slice(0,2).join('، ')+(names.length>2?' +'+(names.length-2):''):'كل الحالات';
- const attention=!chosen.size&&Number(facets.waiting)>0?`<b class="attn" title="بانتظار الإسناد">${N(facets.waiting)}</b>`:'';
+ const attention=!chosen.size&&Number(facets.waiting)>0?`<b class="attn" title="بلا كابتن">${N(facets.waiting)}</b>`:'';
  const facetsPanel=`<div class="order-facets" role="group" aria-label="حالة الطلب">
    <button type="button" class="facet-row ${chosen.size?'':'selected'}" data-action="order-status" data-value="all" aria-pressed="${!chosen.size}"><span>كل الحالات</span><b>${facets.all!=null?N(facets.all):''}</b></button>
    ${FACETS.map(([k,l])=>`<button type="button" class="facet-row facet-${k} ${chosen.has(k)?'selected':''}" data-action="order-status" data-value="${k}" aria-pressed="${chosen.has(k)}"><span>${E(l)}</span><b>${facets[k]!=null?N(facets[k]):''}</b></button>`).join('')}
@@ -327,7 +327,7 @@ export function orderSections(o,d,x,opening=false){
   (full||o).entry_channel==='customer'?['القناة',channelFlag(full||o)]:null,
   (full||o).customer_account?['حساب الزبون',`${E((full||o).customer_account.name)} · <bdi dir="ltr">${E((full||o).customer_account.phone||'')}</bdi>`]:null,
   full?.map_url?['الموقع',`<a href="${E(full.map_url)}" target="_blank" rel="noopener noreferrer">فتح الخريطة</a>`]:null])}</section>`;
- const exec=`<section class="detail-block"><h3>التنفيذ</h3>${dl([['الكابتن',full?.captain?`${E(full.captain)} · <bdi>${E(full.captain_phone||'')}</bdi>`:E(lookup(d.captains,o.captain_id,'بانتظار الإسناد'))],
+ const exec=`<section class="detail-block"><h3>التنفيذ</h3>${dl([['الكابتن',full?.captain?`${E(full.captain)} · <bdi>${E(full.captain_phone||'')}</bdi>`:E(lookup(d.captains,o.captain_id,'بلا كابتن'))],
   ['المستودع',E(full?.warehouse||'—')],['المخزون',full?(full.reserved?'محجوز من المستودع':'غير محجوز بعد'):'—'],['كابتن المنطقة',E(full?.area_captain||'—')],
   full?.assignment_reason?['سبب الإسناد',E(full.assignment_reason),true]:null])}</section>`;
  const team=(full?.member_id||o.membership_id)?`<section class="detail-block"><h3>المسوّقة والفريق</h3>${dl([['المسوّقة',full?`${E(full.marketer||'—')} · <bdi>${E(full.marketer_phone||'')}</bdi>`:'—'],

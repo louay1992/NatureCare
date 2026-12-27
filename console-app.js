@@ -36,7 +36,7 @@ import {createPartnerSpace} from './console-ad-partner-space.js';
 import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request as partnerRequest} from './console-ad-partner-kit.js';
 import {manageAppLogos} from './console-branding.js';
 import {manageAmbience} from './console-ambience.js';
-import {icon,button,badge,empty,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
+import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchDropZones,hideRailTip} from './console-ui.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,markCurrent,holdList,stepRecord,openerOf,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
@@ -150,8 +150,10 @@ function leaveIntros(){
  introLoad=null;
  introCenter?.destroy();
  introCenter=null;
+ identity={};
 }
 function mountIntros(page){
+ if(!ownerKnown(page))return;
  if(introCenter){
   if(introCenter.root.parentElement!==page)page.replaceChildren(introCenter.root);
   return;
@@ -191,18 +193,45 @@ function mountBackups(page){
   if(backupLoad===loading){backupLoad=null;page.innerHTML=pageFailure(new Error('تعذّر تحميل مركز النسخ.'));}
  });
 }
+// A section only the owner opens asks for the identity when its button is pressed, never by itself: a card says what the
+// section holds and why it asks. A confirmed session goes straight in. What the server requires stays as it was.
+const OWNER_SECTIONS={
+ tsa:['حوالات شام كاش','الحوالات الواردة إلى محفظة الشركة، والقرار في كل واحدة منها، وحدّ الاعتماد التلقائي.','اعتماد الحوالة يغيّر رصيد صاحبها، لذلك يُطلب رمز تطبيق المصادقة قبل فتح القسم.'],
+ telecom:['خدمات الاتصالات','طلبات شحن الهاتف، وحسابات المزوّدين ودفعاتهم، وأسعار الخدمات.','القسم يسجّل دفعات ويكشف أرقام هواتف، لذلك يُطلب رمز تطبيق المصادقة قبل فتحه.'],
+ intros:['مقدّمات التطبيقات','أفلام المقدّمة ومكتبتها، والتطبيق الذي تظهر فيه وموعدها.','المقدّمة تظهر لكل من يفتح التطبيق، لذلك يُطلب رمز تطبيق المصادقة قبل فتح القسم.']
+};
+let identity={};
+function ownerKnown(page){
+ if(identity.route!==state.route){identity={route:state.route};void askIdentity(()=>OwnerMfa.confirmed());}
+ if(identity.known)return true;
+ const [title,holds,why]=OWNER_SECTIONS[state.route];
+ if(!identity.asked)page.innerHTML='<p class="owner-card-wait" role="status">جارٍ فتح القسم…</p>';
+ else if(identity.failed)page.innerHTML=readError(identity.failed,'owner-check');
+ else if(!page.querySelector('.owner-card'))page.innerHTML=`<section class="panel owner-card" aria-labelledby="owner-card-title"><span class="empty-icon">${icon('shield-check')}</span>
+  <h2 id="owner-card-title">يلزم تأكيد الهوية لفتح «${E(title)}»</h2><p>${E(holds)}</p><p>${E(why)} يكفي التأكيد مرة واحدة حتى تسجيل الخروج.</p>
+  <p class="form-error" role="alert" data-owner-card-error></p><button type="button" class="button primary" data-action="owner-identity">${icon('shield-check')}<span>تأكيد الهوية</span></button></section>`;
+ return false;
+}
+async function askIdentity(ask){
+ const mine=identity;let problem='';
+ try{mine.known=await ask(text=>{problem=text;})===true;}catch(e){mine.failed=arabicError(e,'تعذّر التحقق من الهوية. أعد المحاولة.');}
+ if(mine!==identity||state.route!==mine.route)return;
+ const box=document.querySelector('[data-owner-card-error]');if(box)box.textContent=problem;
+ if(mine.known||!mine.asked){mine.asked=true;render();}
+}
 let treasury=null;
-function leaveTsa(){treasury?.destroy();treasury=null;}
+function leaveTsa(){treasury?.destroy();treasury=null;identity={};}
 function mountTsa(page){
+ if(!ownerKnown(page))return;
  const init=!treasury;
  treasury??=createTsa({backend,verifyOwner:()=>OwnerMfa.ensure(()=>{})});
  if(treasury.root.parentElement!==page)page.replaceChildren(treasury.root);
  if(init)void treasury.reload();
 }
 let telecom=null;
-function leaveTelecom(){telecom?.destroy();telecom=null;}
+function leaveTelecom(){telecom?.destroy();telecom=null;identity={};}
 function mountTelecom(page){
- if(!state.isOwner||state.route!=='telecom')return;
+ if(!state.isOwner||state.route!=='telecom'||!ownerKnown(page))return;
  const init=!telecom;
  telecom??=createTelecom({backend,broker:false,verifyOwner:()=>OwnerMfa.ensure(()=>{})});
  if(telecom.root.parentElement!==page)page.replaceChildren(telecom.root);
@@ -776,6 +805,9 @@ function applyDirectoryView(route,filters){
  }
 }
 function openOrders(filter){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);navigate('orders');}
+// The other numbers of the home page do the same: a clean search, and that number's own filter alone.
+function openCatalogue({tab='products',...filter}={}){Object.assign(state.catalogue,{tab,selected:[],filters:{...blankCatalogue().filters,...filter}});navigate('catalogue');}
+function openTeams({tab='live',...filter}={}){const blank=blankTeams();Object.assign(state.teams,{tab,offset:0,memberships:blank.memberships,filters:{...blank.filters,...filter}});navigate('teams');}
 // Whoever leaves a section with unsaved work is asked first, once for one step (Back and its hash change both arrive here).
 let leaving=false;
 function navigate(route,filters={},opts={}){
@@ -804,6 +836,7 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
  if(prev==='points'&&route!==prev)club?.leave();
  if(prev==='backups')leaveBackups();
  if(prev==='nature-ai')leaveNatureLab();
+ if(prev!==route)OwnerMfa.cancel();
  if(prev==='tsa')leaveTsa();
  if(prev==='telecom')leaveTelecom();
  if(prev==='settings'){transition.reset();otpWindow.reset();}
@@ -819,7 +852,7 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
   nav.commit(route,opts);void refreshScoped();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
   return;
  }
- if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...state.teams.filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
+ if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}state.query='';state.filters=filters;if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
  // A narrow read after a write left the rest of the dashboard as it was: the new section catches up in full (its own
  // reads above stay its own).
  if(catchUpOnArrival(prev,route,{stale:bootStale,loaded:state.loaded,isOwner:state.isOwner}))void refresh({directory:false});}
@@ -3354,6 +3387,9 @@ document.addEventListener('click',async e=>{
  if(a.startsWith('fam-')||a.startsWith('plink-'))return studioSide.click(a,v);
  if(a==='cat-family'){const c=state.catalogue;c.folded=c.folded.includes(v)?c.folded.filter(x=>x!==v):[...c.folded,v];paintCatalogue();return;}
  if(a.startsWith('ops-'))return captainWork.click(a,v);
+ if(a==='owner-check'){identity={};render();return;}
+ if(a==='owner-identity'){void withBusy(b,()=>askIdentity(report=>OwnerMfa.ensure(report)),'جارٍ التحقق…');return;}
+ if(a==='creq-home'){const {summary,pendingBy}=state.captainRequests;state.captainRequests={...blankCaptainRequests(),summary,pendingBy};navigate(REQUESTS_ROUTE);return;}
  if(a.startsWith('creq-'))return requestsWork.click(a,v);
  if(a.startsWith('inc-'))return incentivesWork.click(a,v,b);
  if(a.startsWith('incs-'))return incentiveSettingsWork.click(a,v,b);
@@ -3433,8 +3469,11 @@ document.addEventListener('click',async e=>{
  if(a==='order')await showOrder(v);if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;rememberOrderFilters(state.orders.filters,preferenceKey);}
-  if(x.route==='catalogue'){if(x.filter?.status){state.catalogue.tab='products';state.catalogue.filters={...state.catalogue.filters,status:x.filter.status};}if(x.filter?.tab)state.catalogue.tab=x.filter.tab;}
-  navigate(x.id==='withdrawals'?'pickups':x.route,x.id==='withdrawals'?{status:'pending'}:{});}}
+  if(x.route==='catalogue')return openCatalogue(x.filter);
+  // The stock page lists stores, never the products this number counts.
+  if(x.id==='low_stock'&&canRead('catalogue'))return openCatalogue({status:'low'});
+  if(x.id==='memberships')return openTeams({tab:'memberships'});
+  navigate(x.id==='withdrawals'?'pickups':x.route,x.id==='withdrawals'?{status:'pending'}:x.id==='captain_due'?{due:true}:{});}}
  if(a==='supply-tab'){state.stock.supplyTab=v;render();}
  if(a==='supply-open'){state.stock.supplyTab=v;state.stock.warehouse='';navigate('stock');requestAnimationFrame(()=>document.getElementById('supply-panel')?.scrollIntoView({block:'start'}));}
  if(a==='supply-action'){const [id,act]=v.split(':');if(!busy){busy=true;try{await withBusy(b,()=>backend.supplyAction(id,act,null),'جارٍ الإرسال…');notify(act==='seen'?'سُجّل اطلاعك على طلب التوريد وأُخطر الكابتن.':'سُجّل تجهيز طلب التوريد وأُخطر الكابتن.');state.data.stockAttention=await backend.stockAttention().catch(()=>state.data.stockAttention);render();}catch(e){failed(e,'تعذّر تحديث طلب التوريد. أعد المحاولة.');}finally{busy=false;}}}
@@ -3592,6 +3631,7 @@ document.addEventListener('click',async e=>{
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:x.route===LEADERSHIP_ROUTE?{tab:x.filter}:x.id==='team-requests'?{focus:'requests'}:x.id==='full-teams'?{teamStatus:x.filter}:{});}
  if(a==='stage')navigate('orders',{status:v});
+ if(a==='home-ready'){if(v==='catalogue')openCatalogue({status:'app'});else if(v==='teams')openTeams({status:'active'});else navigate(v);return;}
  if(['order-filter','category-filter','province-filter'].includes(a)){state.filters[{ 'order-filter':'status','category-filter':'category','province-filter':'province'}[a]]=v;render();}
  if(a==='pending-toggle'){state.filters.pending=!state.filters.pending;render();}if(a==='gaps-toggle'){state.filters.gaps=!state.filters.gaps;render();}
  if(a==='media-add'){dirty=true;$('media-rows').insertAdjacentHTML('beforeend',studioForm()?studioMediaRow():mediaRow());$('media-rows').lastElementChild.querySelector('select').focus();}
@@ -3895,7 +3935,10 @@ window.addEventListener('focus',recheckAccess);
 setInterval(()=>{if(!document.hidden&&!busy)void recheckAccess();},60000);
 watchTabs();watchRailTips();watchDropZones();watchViewport();keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
-matchMedia('(max-width:760px)').addEventListener('change',()=>render());
+// The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.
+const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;
+const redrawWidth=()=>{if(narrow.matches!==drawnNarrow){drawnNarrow=narrow.matches;render();}};
+narrow.addEventListener('change',redrawWidth);window.addEventListener('focus',redrawWidth);
 client.auth.onAuthStateChange((event,session)=>{
  if(event==='SIGNED_OUT'&&state.user){clean();void backend.kept.erase();loginView();}
  else if(event==='SIGNED_IN'&&state.user&&session?.user?.id&&session.user.id!==state.user.id){clean();queueMicrotask(()=>void boot());}

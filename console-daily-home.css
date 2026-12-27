@@ -58,6 +58,8 @@
 }
 .home-workspace .work-sales > span { flex:1 1 175px; min-width:0;color:var(--nc-muted) }
 .home-workspace .work-sales bdi { display:block;text-align:right;color:var(--nc-text);font-size:1.13rem;font-weight:700 }
+.home-workspace .work-sales [data-tone=loss] bdi { color:var(--nc-negative) }
+.home-workspace .work-sales [data-tone=gain] bdi { color:var(--nc-positive) }
 .home-workspace .work-sales small { flex:1 1 100%;font-size:.8rem;color:var(--nc-muted) }
 .home-workspace .work-daily { gap:8px 12px }
 .home-workspace .work-daily h2 { font-size:1rem;margin:0;margin-inline-end:6px; }

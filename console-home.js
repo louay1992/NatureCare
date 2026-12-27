@@ -14,12 +14,12 @@ import {supplyHomeItems} from './console-supply.js';
 const ago=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'منذ أقل من ساعة':h<24?'منذ '+N(Math.floor(h))+' ساعة':'منذ '+N(Math.floor(h/24))+' يوم';};
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return h<24?'خلال '+N(Math.max(1,Math.ceil(h)))+' ساعة':'خلال '+N(Math.ceil(h/24))+' يوم';};
 export const ATTENTION={
- waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب بانتظار الإسناد`,text:()=>'لا كابتن فعال لمنطقته أو لم يُسند بعد.'},
+ waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب بلا كابتن`,text:()=>'لا كابتن فعال لمنطقته أو لم يُسند بعد.'},
  stale:{icon:'clock-counter-clockwise',owner:'التشغيل',action:'عرض الطلبات المتأخرة',title:x=>`${N(x.count)} طلب متأخر`,text:()=>'مفتوح ولم تتغير حالته منذ أكثر من 24 ساعة.'},
  pricing:{icon:'wallet',owner:'التشغيل',action:'مراجعة الطلبات',title:x=>`${N(x.count)} طلب تعديل سعر بانتظار القرار`,text:x=>x.amount?`فرق مطلوب ${M(x.amount)} من الكباتن.`:'طلبها الكابتن على فاتورة مفتوحة.'},
  withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات السحب',title:x=>`${N(x.count)} طلب سحب بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
- negative:{icon:'warning-circle',owner:'المالية',action:'عرض الأرصدة السالبة',title:x=>`${N(x.count)} رصيد سالب`,text:x=>`مجموعها ${M(x.amount||0)}؛ تغطيها الأرباح اللاحقة.`},
- low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المخزون',title:x=>`${N(x.count)} منتج منشور بمخزون منخفض`,text:x=>x.names||''},
+ negative:{icon:'warning-circle',owner:'المالية',action:'عرض الأرصدة السالبة',title:x=>`${N(x.count)} رصيد سالب`,text:x=>`مجموعها \u200e${M(x.amount||0)}؛ تغطيها الأرباح اللاحقة.`},
+ low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>`${N(x.count)} منتج منشور بمخزون منخفض`,text:x=>x.names||''},
  not_ready:{icon:'leaf',owner:'الكتالوج',action:'إصلاح المنتجات',title:x=>`${N(x.count)} منتج منشور مع نواقص`,text:x=>x.names||''},
  memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'عرض الطلبات',title:x=>`${N(x.count)} طلب انضمام بانتظار المشرفة`,text:()=>'الموافقة من حساب المشرفة؛ للمتابعة الإدارية.'},
  captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${N(x.count)} كابتن`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},
@@ -195,8 +195,8 @@ export function homePage(s){
   ${group(pendingInvoicesPanel(s.pendingInvoices),' data-pending-invoices-slot')}${group(opsHomePanel(s.captainOps?.summary),' data-captain-ops-slot')}${group(requestsHomePanel(s.captainRequests?.summary),' data-captain-requests-slot')}${group(peerHomePanel(s.peerTransfers?.summary),' data-peer-alerts-slot')}
   ${s.loaded?[...supply.map(attentionRow),...items.map(row)].map(r=>group(r)).join(''):skeletonRows()}
   <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص الكتالوج والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
- const stages=[['جديد / بانتظار الإسناد',stage.new,'new'],['مسند للكابتن',stage.assigned,'assigned'],['قيد التوصيل',stage.in_delivery,'in_delivery'],['متابعة أخرى',Math.max(0,open.total-stage.new-stage.assigned-stage.in_delivery),'followup']];
- const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active).length),'catalogue','leaf'],['فرق فعالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
+ const stages=[['جديد',stage.new,'new'],['مسند للكابتن',stage.assigned,'assigned'],['قيد التوصيل',stage.in_delivery,'in_delivery'],['متابعة أخرى',Math.max(0,open.total-stage.new-stage.assigned-stage.in_delivery),'followup']];
+ const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active&&!p.archived_at).length),'catalogue','leaf'],['فرق فعالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
  return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>
  <div class="home-grid">
   <div class="home-today" data-today-slot>${todaySlot(s)}</div>
@@ -208,7 +208,7 @@ export function homePage(s){
  <div class="home-lower">
   <section class="panel journey-panel"><div class="panel-head"><h2>الطلب في طريقه</h2><details class="info-tip"><summary aria-label="عن مراحل الطلب">${icon('info')}</summary><p>الطلبات المفتوحة حسب المرحلة؛ كل مرحلة تفتح طلباتها. الإسناد والحجز والتسليم والتحصيل مراحل مستقلة، وأثر كل إجراء في «تتبع الأثر» داخل الطلب.</p></details></div>
    ${stages.map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.total?n/open.total:0})"></i></span></button>`).join('')}</section>
-  <section class="readiness" aria-label="الجاهزية"><h2>الجاهزية</h2>${readiness.map(([l,v,r,i])=>`<button type="button" class="readiness-item" data-action="route" data-value="${r}">${icon(i)}<span>${E(l)}</span><b>${E(v)}</b></button>`).join('')}</section>
+  <section class="readiness" aria-label="الجاهزية"><h2>الجاهزية</h2>${readiness.map(([l,v,r,i])=>`<button type="button" class="readiness-item" data-action="home-ready" data-value="${r}">${icon(i)}<span>${E(l)}</span><b>${E(v)}</b></button>`).join('')}</section>
  </div>
  ${recentActivity(s)}</div>`;
 }

@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const {execFileSync}=require('node:child_process');
+const {textSizeStyles,textSizeScript}=require('./console-text-size.cjs');
 const sourceCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim();
 const sourceBuild=Number(execFileSync('git',['show','-s','--format=%ct','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim());
 const root = path.resolve(__dirname, '..');
@@ -64,7 +65,8 @@ for (const file of files) {
   const destination = path.join(output, file);
   const source = path.join(root, file === 'diagnostics-core.js' ? 'supabase/functions/_shared/diagnostics-core.js' : file);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,fs.readFileSync(source,'utf8').replaceAll('\r\n','\n'));
+  const sized=/^console[^/]*\.css$/.test(file)?textSizeStyles:/^console[^/]*\.js$/.test(file)?textSizeScript:text=>text;
+  if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,sized(fs.readFileSync(source,'utf8').replaceAll('\r\n','\n')));
   else fs.copyFileSync(source, destination);
   if(file.endsWith('.html')){
     const adminAiMeta=file==='console.html'&&productionAdminAi

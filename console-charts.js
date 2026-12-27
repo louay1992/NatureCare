@@ -211,7 +211,7 @@ export function todayPanels(model,{open=null,waiting=null,icon=()=>'',synced=nul
   <div class="today-grid">
   ${kpi('created','طلبات اليوم',today?.created,{base:(y||whole)?.created})}
   ${kpi('delivered','المسلَّم اليوم',today?.delivered,{base:(y||whole)?.delivered})}
-  ${kpi('open','طلبات مفتوحة',open,{description:waiting==null?'':'بانتظار الإسناد '+N(waiting)})}
+  ${kpi('open','طلبات مفتوحة',open,{description:waiting==null?'':'بلا كابتن '+N(waiting)})}
   ${kpi('collected','التحصيل اليوم',today?.collected,{base:(y||whole)?.collected})}
  </div></section>`;
  return panel+orderLine(t)+splitPanel(t);

@@ -125,7 +125,7 @@ export function quoteView(quote,d,areaId){
       ${shipping ? `<div class="line-item"><span>رسوم التحصيل</span><b>${quote.collection_fee==null ? 'بحاجة إلى شرائح' : M(quote.collection_fee)}</b></div>` : ''}
       ${orderOfferView(quote)}
       <div class="line-item total"><b>المبلغ الإجمالي</b><strong>${M(quote.total)}</strong></div>${orderNextView(quote.offer_next)}${basketView(quote.basket)}`
-    +`<p class="info-note">${icon(ready?'check-circle':'warning-circle')} ${ready?'يُسند الطلب فور إنشائه'+captain+'.':'سيبقى الطلب بانتظار الإسناد حتى ربط كابتن فعّال ومستودع للمنطقة.'}</p></div>`;
+    +`<p class="info-note">${icon(ready?'check-circle':'warning-circle')} ${ready?'يُسند الطلب فور إنشائه'+captain+'.':'سيبقى الطلب بلا كابتن حتى ربط كابتن فعّال ومستودع للمنطقة.'}</p></div>`;
 }
 
 export function orderCreateSheet(d,draft){

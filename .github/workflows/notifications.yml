@@ -106,6 +106,15 @@ jobs:
               node tests/console-failures-browser.cjs
               node tests/console-leave-browser.cjs
               node tests/console-order-pane-browser.cjs
+          - group: sections
+            commands: |
+              node tests/console-sections-browser.cjs
+              node tests/console-profit-loss-browser.cjs
+              node tests/console-money-columns-browser.cjs
+              node tests/console-home-numbers-browser.cjs
+              node tests/console-owner-identity-browser.cjs
+              node tests/console-text-size-browser.cjs
+              node tests/console-text-setting-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs

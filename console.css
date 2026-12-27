@@ -718,12 +718,12 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
    accents (and any later theme that redefines them) carry it; «Plus» is the deep NatureCare gold (4.9:1 on paper). It enters once per session:
    the tile settles from 92%, the wordmark rises 2px, then «Plus» rises 4px, each fading in (220-240ms, ease-out); repaints show it still. */
 .club-hero .plus-heading{font-size:inherit;line-height:1;letter-spacing:0;margin:0 0 2px}
-.plus-lockup{--plus-ink:var(--forest);--plus-gold:#8b6522;display:inline-flex;align-items:center;gap:12px;color:var(--plus-ink);vertical-align:middle}
+.plus-lockup{--plus-word:min(1.875rem,38px);--plus-small:min(.8125rem,17px);--plus-ink:var(--forest);--plus-gold:#8b6522;display:inline-flex;align-items:center;gap:12px;color:var(--plus-ink);vertical-align:middle}
 .plus-lockup .brand-mark{width:46px;height:46px;border-radius:14px}
 .plus-lockup .brand-mark>.icon{width:28px;height:28px}
 .plus-word{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
-.plus-word small{display:block;font:700 13px/1 Arial,sans-serif;letter-spacing:.3px;color:var(--plus-gold);margin:0 0 3px}
-.plus-word b{display:block;font:700 30px/1.05 Arial,sans-serif;letter-spacing:-1px;color:var(--plus-ink)}
+.plus-word small{display:block;font:700 var(--plus-small)/1 Arial,sans-serif;letter-spacing:.3px;color:var(--plus-gold);margin:0 0 3px}
+.plus-word b{display:block;font:700 var(--plus-word)/1.05 Arial,sans-serif;letter-spacing:-1px;color:var(--plus-ink)}
 .plus-lockup.is-entering .brand-mark{animation:plus-tile-in .22s var(--club-in) both}
 .plus-lockup.is-entering .plus-word b{animation:plus-word-in .22s var(--club-in) .04s both}
 .plus-lockup.is-entering .plus-word small{animation:plus-rise-in .24s var(--club-in) .12s both}
@@ -733,7 +733,7 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
 @media(prefers-reduced-motion:reduce){.plus-lockup .brand-mark,.plus-lockup .plus-word>*{animation:none!important}}
 :root[data-motion=reduced] .plus-lockup .brand-mark,:root[data-motion=reduced] .plus-lockup .plus-word>*{animation:none!important}
 @media(forced-colors:active){.plus-lockup{--plus-ink:CanvasText;--plus-gold:CanvasText}.plus-lockup .brand-mark{border:1px solid CanvasText}}
-@media(max-width:760px){.plus-lockup{gap:10px}.plus-lockup .brand-mark{width:40px;height:40px;border-radius:12px}.plus-lockup .brand-mark>.icon{width:24px;height:24px}.plus-word b{font-size:25px}.plus-word small{font-size:12px}}
+@media(max-width:760px){.plus-lockup{gap:10px}.plus-lockup .brand-mark{width:40px;height:40px;border-radius:12px}.plus-lockup .brand-mark>.icon{width:24px;height:24px}.plus-lockup{--plus-word:min(1.5625rem,34px)}.plus-word small{font-size:12px}}
 /* Section navigation: one track, a sliding ink under the current section. */
 .club-nav{position:sticky;top:0;z-index:6;background:var(--paper);margin-inline:-4px;padding:4px;border-radius:12px}
 .club-nav-track{position:relative;display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;padding:4px;background:#fff;border:1px solid var(--line);border-radius:12px}
@@ -778,7 +778,7 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
 .club-toolbar{display:grid;gap:12px}
 .club-results-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .club-results-head h2{font-size:18px;display:flex;align-items:center;gap:8px}
-.club-count{display:inline-flex;min-width:28px;height:24px;padding:0 8px;align-items:center;justify-content:center;border-radius:12px;background:var(--mint);color:var(--forest);font-size:12px;font-variant-numeric:tabular-nums}
+.club-count{display:inline-flex;min-width:28px;min-height:24px;padding:0 8px;align-items:center;justify-content:center;border-radius:12px;background:var(--mint);color:var(--forest);font-size:12px;font-variant-numeric:tabular-nums}
 .club-toolbar-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .club-search{position:relative;display:flex;align-items:center;flex:1 1 260px;max-width:420px}
 .club-search .icon{position:absolute;inset-inline-start:12px;width:18px;height:18px;color:#7d8a7e;pointer-events:none}
@@ -1178,7 +1178,7 @@ input.needs-value{border-color:#d9a441;background:#fffaf0}
 @media(max-width:1100px){.club-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.club-columns{grid-template-columns:1fr}.club-mini-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.club-offer-editor{grid-template-columns:1fr}.club-preview{position:static;max-width:280px}}
 @media(max-width:760px){
  .club{gap:16px}.club-hero h1{font-size:22px}.club-hero p{font-size:12px}.club-hero-actions{width:100%}.club-hero-actions .button.primary{flex:1}
- .club-nav{top:64px;margin-inline:0;padding:6px 0;border-radius:0}.club-nav-track{border-radius:12px}.club-tab{padding:8px 12px;font-size:13px}
+ .club-nav{top:var(--topbar-h);margin-inline:0;padding:6px 0;border-radius:0}.club-nav-track{border-radius:12px}.club-tab{padding:8px 12px;font-size:13px}
  .club-kpis{gap:10px}.club-kpi{padding:14px}.club-kpi strong{font-size:24px}.club-kpi small{font-size:11px;align-items:flex-start}
  .club-panel-head{padding:16px 16px 10px}.club-attention li,.club-leaders li{padding:12px 16px}.club-attention li{flex-wrap:wrap}.club-attention li>.button{margin-inline-start:52px}
  .club-leaders{grid-template-columns:1fr}.club-legend,.club-table-toggle{padding-inline:16px}.club-segments{margin-inline:16px}.club-quiet{padding-inline:16px}
@@ -1385,6 +1385,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .club-tier-grid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 @media(min-width:1101px){.club-overview>.club-ov-stage{position:sticky;top:84px}}
 /* Settings cards with two actions (door delivery, payment methods). */
+.settings-card .badge{white-space:normal}
 .settings-card .card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 
 /* مركز الاستثمار (console-invest*.js): the route `investments` and «الاستثمار بهذا المنتج» in the product studio.
@@ -1416,7 +1417,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .inv-tab{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:44px;padding:8px 14px;border:0;border-radius:10px;background:transparent;color:#53614f;font-size:13px;font-weight:600;white-space:nowrap;transition:color .2s var(--curve)}
 .inv-tab .icon{width:18px;height:18px;flex:none}
 .inv-tab[aria-selected=true]{background:var(--mint);box-shadow:inset 0 0 0 1px #d4dfd1;color:var(--forest)}
-.inv-tab-mark{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--inv-amber-soft);color:var(--inv-amber);font-size:11px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
+.inv-tab-mark{min-width:20px;min-height:20px;padding:0 6px;border-radius:10px;background:var(--inv-amber-soft);color:var(--inv-amber);font-size:11px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
 .inv-body{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;min-width:0}
 /* Shared pieces */
 .inv-panel{padding:0}
@@ -1507,7 +1508,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .inv-columns{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:start}
 .inv-attention-list{display:grid;padding-bottom:8px}
 .inv-attention-row{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:12px var(--inv-pad);border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);text-align:start;transition:background-color .2s var(--curve)}
-.inv-attention-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;height:32px;padding:0 8px;border-radius:10px;background:var(--paper);color:var(--muted);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.inv-attention-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:40px;min-height:32px;padding:0 8px;border-radius:10px;background:var(--paper);color:var(--muted);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .inv-attention-row.warn .inv-attention-count{background:var(--inv-amber-soft);color:var(--inv-amber-ink)}
 .inv-attention-text{display:grid;gap:2px;flex:1;min-width:0}
 .inv-attention-text b{font-size:13px}
@@ -1747,7 +1748,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 }
 @media(max-width:760px){
  .inv{--inv-pad:16px;gap:16px}
- .inv-nav{top:64px;margin-inline:0;padding:6px 0;border-radius:0}
+ .inv-nav{top:var(--topbar-h);margin-inline:0;padding:6px 0;border-radius:0}
  .inv-tab{padding:8px 12px}
  .inv-gates-end{margin-inline-start:0;flex:1 1 100%;justify-content:space-between}
  .inv-kpis{gap:10px}
@@ -2276,7 +2277,7 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 .ads-account-picker-error p { min-inline-size: 0; overflow-wrap: anywhere; }
 /* ===== App shell (owner's mobile-first brief, 4 December 2026): phone bottom bar and «المزيد», records full screen
    on phones and beside their list on desktop, cards, filter sheets, the thumb action, and their motion. ===== */
-:root{--ease-out:cubic-bezier(.16,1,.3,1);--ease-pop:cubic-bezier(.34,1.56,.64,1);--ease-drawer:cubic-bezier(.32,.72,0,1);--tabbar-h:64px;--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);--record-w:clamp(400px,36vw,560px);--scrim:#10291fb3}
+:root{--ease-out:cubic-bezier(.16,1,.3,1);--ease-pop:cubic-bezier(.34,1.56,.64,1);--ease-drawer:cubic-bezier(.32,.72,0,1);--tabbar-h:calc(56px + min(.5rem,12px));--tab-text:min(.75rem,16px);--bar-title:min(.9375rem,20px);--topbar-h:calc(40px + 1.5rem);--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);--record-w:clamp(400px,36vw,560px);--scrim:#10291fb3}
 .tabbar,.record-cards,.order-cards-list,.popover-sheet-head,.record-back{display:none}
 .orders-table tbody tr[data-current] td,.ops-table tbody tr[data-current] td,tr[data-transfer-row][data-current] td,tr[data-finance-row][data-current] td{background:var(--mint)}
 .orders-table tbody tr[data-current] td:first-child,.ops-table tbody tr[data-current] td:first-child,tr[data-transfer-row][data-current] td:first-child,tr[data-finance-row][data-current] td:first-child{box-shadow:inset -3px 0 0 var(--forest)}
@@ -2336,7 +2337,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 @media(max-width:760px){
  .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset-inline:0;inset-block-end:0;z-index:22;height:calc(var(--tabbar-h) + var(--safe-b));padding:6px 4px calc(6px + var(--safe-b));background:#fcfcf9;border-top:1px solid var(--line);transition:transform .2s var(--ease-out),visibility 0s}
  .kb-open .tabbar{transform:translateY(110%);visibility:hidden;transition:transform .16s var(--ease-out),visibility 0s .16s}
- .tab-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:52px;border:0;background:none;color:#5b675f;font-size:12px;font-weight:600;line-height:1.4;border-radius:12px;padding:0;text-decoration:none}
+ .tab-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:52px;border:0;background:none;color:#5b675f;font-size:var(--tab-text);font-weight:600;line-height:1.4;border-radius:12px;padding:0;text-decoration:none}
  .tab-icon{position:relative;display:grid;place-items:center;width:56px;height:30px;border-radius:999px;transition:transform .12s var(--ease-out)}
  .tab-icon::before{content:'';position:absolute;inset:0;border-radius:inherit;background:var(--mint);transform:scaleX(.2);opacity:0;transition:transform .26s var(--ease-out),opacity .18s}
  .tab-icon>.icon{position:relative;width:22px;height:22px}
@@ -2345,11 +2346,11 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .tab-item[aria-current=page] .tab-icon::before,.tab-more.current .tab-icon::before{transform:none;opacity:1}
  .tab-item:active .tab-icon{transform:scale(.92)}
  .tab-item:focus-visible{outline:3px solid #3b7a5c;outline-offset:-3px}
- .tab-badge{position:absolute;inset-block-start:-3px;inset-inline-end:4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b3412f;color:#fff;font:700 11px/18px NCArabic,Arial,sans-serif;text-align:center;box-shadow:0 0 0 2px #fcfcf9}
+ .tab-badge{--badge-text:min(.6875rem,15px);--badge:min(1.125rem,24px);position:absolute;inset-block-start:-3px;inset-inline-end:4px;min-width:var(--badge);height:var(--badge);padding:0 5px;border-radius:12px;background:#b3412f;color:#fff;font:700 var(--badge-text)/var(--badge) NCArabic,Arial,sans-serif;text-align:center;box-shadow:0 0 0 2px #fcfcf9}
  .tab-badge.pulse{animation:badge-pop .32s var(--ease-pop)}
  .workspace:has(.tabbar) .breadcrumbs>.button[data-action=menu]{display:none}
  .breadcrumbs>b{font-size:16px}
- .topbar{height:calc(64px + var(--safe-t));padding-top:calc(12px + var(--safe-t))}
+ .topbar{height:calc(var(--topbar-h) + var(--safe-t));padding-top:calc(12px + var(--safe-t))}
  .workspace:has(.tabbar) #main{padding-bottom:calc(var(--tabbar-h) + var(--safe-b) + 24px)}
  .workspace-footer{display:none}
  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}
@@ -2413,7 +2414,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  /* Orders: search, then a row of filter chips; the new order floats in thumb reach above the bar. */
  /* A filter's «x» is a target for a thumb. */
  .orders-panel .filter-chip{min-height:44px;padding-block:0;padding-inline-start:14px}.orders-panel .filter-chip button{width:44px;height:44px}
- .orders-bar{top:calc(64px + var(--safe-t));flex-wrap:wrap;gap:8px;padding:12px;border-radius:12px 12px 0 0}
+ .orders-bar{top:calc(var(--topbar-h) + var(--safe-t));flex-wrap:wrap;gap:8px;padding:12px;border-radius:12px 12px 0 0}
  .orders-bar:has(details[open]){z-index:45}
  .orders-bar .orders-title{font-size:20px;flex:1 1 auto}
  .orders-bar .page-search{order:2;flex:1 1 100%;max-width:none;min-height:44px}
@@ -2555,6 +2556,12 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .console-owner-mfa p { margin-block: 8px 12px; overflow-wrap: anywhere; }
 .console-owner-mfa img { display: block; margin-inline: auto; max-inline-size: 100%; }
 .console-owner-mfa [hidden] { display: none; }
+.owner-card { max-inline-size: 560px; margin: 24px auto; padding: 32px 24px; text-align: center; }
+.owner-card h2 { font-size: 18px; line-height: 1.6; }
+.owner-card p { max-inline-size: 46ch; margin: 10px auto 0; color: var(--muted); font-size: 14px; line-height: 1.9; }
+.owner-card .form-error:empty { display: none; }
+.owner-card .button { min-block-size: 48px; min-inline-size: 200px; margin-block-start: 24px; }
+.owner-card-wait { padding: 40px 24px; color: var(--muted); text-align: center; }
 [data-invite-keyboard] .console-owner-mfa[open] { inset-block-start: var(--invite-visible-top); inset-block-end: auto; margin-block: 0; }
 @media (max-width: 760px) {
   .admin-account-list { padding-inline: 16px; }
@@ -2587,7 +2594,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 :root[data-type=large] .record-card-foot small{font-size:14px}
 :root[data-type=large] #sheet.record :is(.detail-block dl,dl.transfer-facts) dt{font-size:15px}
 :root[data-type=large] #sheet.record :is(.detail-block dl,dl.transfer-facts)>div:not(.wide)>dd{font-size:17px}
-:root[data-type=large] .tab-item{font-size:13px}
+:root[data-type=large]{--tab-text:min(.8125rem,16px)}
 /* The order's own actions live in the record's footer; on a phone they are a toolbar, an icon over a short label. */
 .sheet-footer.order-manage{margin:0}
 @media(max-width:760px){
@@ -3585,7 +3592,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .creq-toolbar{padding:12px}
  .creq-tools{width:100%;flex-wrap:nowrap}
  .creq-tools .page-search{min-width:0;flex:1}
- .creq-filter-sheet>summary{min-height:44px}
+ .creq-filter-sheet{flex:none}
+ .creq-filter-sheet>summary{min-height:44px;white-space:nowrap}
  .creq-card{animation:creq-reveal .26s var(--ease-out) both;animation-delay:calc(var(--i,0) * 30ms)}
  .creq-card-main{display:flex;align-items:center;gap:10px;min-width:0}
  .creq-card-main>span:last-child{display:flex;flex-direction:column;min-width:0}
@@ -3609,6 +3617,29 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 }
 @media(prefers-reduced-motion:reduce){.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait{animation:none}.creq-proof-frame img{transition:none}}
 :root[data-motion=reduced] :is(.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait){animation:none}
+
+/* Text made larger in the browser on a phone: the build writes these widths in em (scripts/console-text-size.cjs), so
+   260px of room is a 390px phone at 150% or a 320px one at 125%. No phone is this narrow at the usual size. What stands
+   side by side goes one under the other, and a word or an amount keeps its line. */
+@media(max-width:319px){
+ .sidebar nav{grid-auto-rows:max-content}
+ #page :is(.profit-fields,.peer-filters,.ca-history-filter){grid-template-columns:minmax(0,1fr)}
+ #page .profit-fields>*{grid-column:auto}
+ #page :is(.team-work,.pickup-filters) .toolbar .filter-control,#page .pickup-toolbar .filter-control{flex-basis:100%}
+ #page .tr-search{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:260px){
+ .journey-panel,.inv-kpis,.peer-metrics,.metrics,.metrics.three,#main .profit-metrics{grid-template-columns:minmax(0,1fr)}
+ html[data-nc-style] .sidebar :is(nav,.nc-faves:not([hidden])){grid-template-columns:minmax(0,1fr)}
+ .ga-tabs,.club-panel-head,.club-hero,.profit-pager{flex-wrap:wrap}
+ .ga-tab{flex:1 1 100%;white-space:normal}
+ #main .tc-tabs{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))}
+ .segmented>.button,.peer-modes>.button{white-space:normal}
+ html[data-nc-style] #main .home-workspace .nc-open-orders tbody tr{grid-template-columns:minmax(0,1fr);grid-template-areas:'id' 'state' 'customer' 'amount' 'area' 'date'}
+ html[data-nc-style] #main .nc-open-orders tbody tr>*{text-align:start}
+ #sheet .sheet-footer.order-manage>.button>span{white-space:normal}
+ #page .teams-table :is(bdi,.button){overflow-wrap:normal;white-space:nowrap}
+}
 
 /* Marketer app invitation (marketer-app-links.js): the console's team, account and temporary-password sheets, and the
    sales sign-in page. Two large ways in, the join code or sign-in number, the ready message, and thumb-reach actions. */
@@ -4924,7 +4955,7 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .inc-tier b{font:400 17px/1.4 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;color:var(--forest)}
 .inc-tier small{font-size:11px;color:var(--muted)}
 .inc-tier.bronze,.inc-medal.bronze{--t:#b87333}.inc-tier.silver,.inc-medal.silver{--t:#a3adb7}.inc-tier.gold,.inc-medal.gold{--t:#d4a72c}.inc-tier.platinum,.inc-medal.platinum{--t:#7fb3c2}.inc-tier.none,.inc-medal.none{--t:#d9ddd5}
-.inc-medal{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8,transparent 55%),var(--t);color:#20372f;font-weight:700;font-size:17px;box-shadow:inset 0 -3px 0 #0002,0 0 0 3px var(--surface),0 0 0 4px var(--t)}
+.inc-medal{display:grid;place-items:center;flex:none;width:calc(24px + 1rem);height:calc(24px + 1rem);border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8,transparent 55%),var(--t);color:#20372f;font-weight:700;font-size:17px;box-shadow:inset 0 -3px 0 #0002,0 0 0 3px var(--surface),0 0 0 4px var(--t)}
 .inc-medal.big{width:64px;height:64px;font-size:26px}
 .inc-card-main{display:flex;align-items:center;gap:12px}
 .inc-ratio{font:400 18px/1.5 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;color:var(--forest)}
@@ -5141,7 +5172,7 @@ body:has(#sheet.av-open[open]){--record-w:clamp(440px,40vw,620px)}
 .av-wh-table{width:100%;border-collapse:collapse;font-size:12px}
 .av-wh-table th,.av-wh-table td{padding:8px 6px;border-top:1px solid var(--line);text-align:start;vertical-align:top}
 .av-wh-table thead th{font-size:11px;color:var(--muted);font-weight:400;border-top:0}
-.av-wh-table td{text-align:center;font-variant-numeric:tabular-nums}.av-wh-table td b{font-size:14px}
+.av-wh-table :is(td,thead th+th){text-align:center}.av-wh-table td{font-variant-numeric:tabular-nums}.av-wh-table td b{font-size:14px}
 .av-wh-table tbody th{font-weight:400;min-width:120px}.av-wh-table tbody th small{display:block;font-size:11px;color:var(--muted)}
 .av-wh-name{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:700;font-size:13px}
 .av-main-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--forest);color:#fff;box-shadow:inset 0 0 0 1px var(--gold)}
@@ -5349,6 +5380,11 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 .finance-book dt,.finance-movement-detail dt{color:var(--muted)}
 .finance-book dd,.finance-movement-detail dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .finance-book dl>div:last-child{border-top:1px solid var(--line);padding-top:6px;margin-top:3px;font-weight:700}
+/* resultTone() in console-model.js: red is a loss, always with its minus; zero keeps the colour around it. */
+.money-result[data-tone=loss]{color:var(--nc-negative)}
+/* «ل.س» after the number draws its minus on the wrong side; the mark keeps it on the left. */
+.money-result[data-tone=loss]::before,.work-sales [data-tone=loss] bdi::before{content:'\200e'}
+.money-result[data-tone=gain]{color:var(--nc-positive)}
 .finance-in{color:var(--status-green-ink,var(--ink))}
 .finance-out{color:var(--status-red-ink,var(--ink))}
 .finance-movement-scroll{padding:0 12px 10px}

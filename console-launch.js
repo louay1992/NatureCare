@@ -1,6 +1,6 @@
 import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
-import {escapeHTML as E,number as N,money as M} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,resultTone} from './console-model.js';
 import {reviewCatalogue,marginPlan,transfers,normalize} from './catalogue-planning.js';
 import {decodeCover,paintCover} from './catalogue-cover.js';
 
@@ -14,7 +14,7 @@ function has(x,key){
 }
 const button=(key,title,id='')=>`<button type="button" class="button secondary" data-lc="${key}" data-ref="${E(id)}">${E(title)}</button>`;
 const option=(id,title)=>`<option value="${E(id)}">${E(title)}</option>`;
-const stat=(key,value)=>`<div><dt>${E(key)}</dt><dd>${E(value)}</dd></div>`;
+const stat=(key,value,tone='')=>`<div><dt>${E(key)}</dt><dd${tone?` class="money-result" data-tone="${tone}"`:''}>${E(value)}</dd></div>`;
 const cash=n=>n==null?'غير محسوب':M(n);
 const photo=x=>x.first?`<img loading="lazy" referrerpolicy="no-referrer" alt="" width="56" height="56" src="${E(x.cover?.gallery_cover.url||x.first.thumb_url||x.first.url)}">`:'';
 const label=(s,id)=>{const w=s.warehouses.find(w=>w.id===id);return w?[w.name,w.province].filter(Boolean).join(' · '):'مبيعات بلا مستودع محدد';};
@@ -38,7 +38,7 @@ function pricing(box,x,s,c){
   const target=field('result');
   if(team)field('rate').value=r?.rate??'';
   if(!r||box.querySelector('input:invalid')){target.textContent='تحقّق من حدود السعر والنسبة وصلاحية تسعير الفريق.';return;}
-  target.innerHTML=`<dl>${stat('تكلفة الشراء',cash(+p.cost>0?p.cost:null))+stat('السعر الإداري',cash(r.base))+stat('المديرة',cash(r.manager))+stat('النائبة',cash(r.deputy))+stat('ربح المشرفة',cash(r.supervisor))+stat('سعر الفريق',cash(r.gross))+stat('سقف المسوّقة',cash(r.cap))+stat('سعر الزبون',cash(r.customer))+stat('صافي الشركة',cash(r.net))+stat('الخصم الآمن',cash(r.safe))}</dl>
+  target.innerHTML=`<dl>${stat('تكلفة الشراء',cash(+p.cost>0?p.cost:null))+stat('السعر الإداري',cash(r.base))+stat('المديرة',cash(r.manager))+stat('النائبة',cash(r.deputy))+stat('ربح المشرفة',cash(r.supervisor))+stat('سعر الفريق',cash(r.gross))+stat('سقف المسوّقة',cash(r.cap))+stat('سعر الزبون',cash(r.customer))+stat('صافي الشركة',cash(r.net),resultTone(r.net))+stat('الخصم الآمن',cash(r.safe))}</dl>
   ${r.net==null?'<p>أثبت تكلفة شراء موجبة وأدخل المصاريف أولاً.</p>':r.net<0?'<p>تنبيه · البيع بخسارة</p>':''}
   ${r.customer==null?'<p>راجع سقف الربح ومبلغ الإضافة.</p>':''}`;
  }
