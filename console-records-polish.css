@@ -878,9 +878,11 @@
     html[data-nc-style] #main .catalogue-table .wt-identity .cell-pair > .record-link { max-inline-size: 22rem; }
   }
   /* The words stay while the room shrinks: the icons go first, then the label that repeats the choice. */
+  @container catalogue (max-width:1420px) {
+    html[data-nc-style] #main .catalogue-table :is(th,td) { padding-inline: 8px; }
+  }
   @container catalogue (max-width:1240px) {
     html[data-nc-style] #main .cat-tools :is(.quiet-tools .icon,.rank-label) { display: none; }
-    html[data-nc-style] #main .catalogue-table :is(th,td) { padding-inline: 8px; }
   }
   @container catalogue (max-width:1040px) {
     html[data-nc-style] #main .cat-tools .rank-option .icon { display: none; }
