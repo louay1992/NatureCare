@@ -116,7 +116,7 @@ function usePurchase(product: Product, current: Item | undefined, remembered: nu
     });
   }
   return {
-    qty, profit, explicit: entered != null || current != null || remembered != null, preview, removed: current?.offer === false, submitError, confirm, modal: check.modal, submit: () => confirm(submit), source, saved, clampNote, touched,
+    qty, profit, explicit: entered != null || current != null || prefill.amount != null || (remembered != null && remembered <= product.max_profit), preview, removed: current?.offer === false, submitError, confirm, modal: check.modal, submit: () => confirm(submit), source, saved, clampNote, touched,
     setQty: (value: number) => { submitted.current = false; setQty(value); setTouched(true); setSubmitError(""); setSaved(""); },
     setProfit: (value: string) => { submitted.current = false; setProfit(value); setSubmitError(""); setSaved(""); },
   };
@@ -355,7 +355,7 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const lastView = useRef<ProductViewMemory>(memory ?? { expanded: false, offset: 0 });
   const restored = useRef(false);
-  const [sharing, setSharing] = useState<"assistant" | "card">();
+  const [sharing, setSharing] = useState<"assistant" | "card" | "no-price-card">();
   const shown = productMedia(product)[collection?.frame(product.id) ?? 0];
   const photo = shown?.kind === "image" ? shown.url : undefined;
   const closeSharing = () => setSharing(undefined);
@@ -607,11 +607,11 @@ export function ProductScreen({ product: card, current: cardLine, cart, save, hi
         <SellHelper key={product.id} product={product} photo={photo} category={category} related={related} now={now}
           disabled={priceExpired || pick.out} hidden={hideAmounts} amount={purchase.explicit ? purchase.preview.line?.profit : undefined}
           apply={profit => { closeSharing(); purchase.setProfit(profit); }}
-          card={() => setSharing("card")} open={item => { closeSharing(); open(item); }}
+          card={withPrice => setSharing(withPrice ? "card" : "no-price-card")} open={item => { closeSharing(); open(item); }}
           studio={onStudio ? (id, value) => { closeSharing(); onStudio(id, value); } : undefined} />
       </Sheet>}
-      {sharing === "card" && !priceExpired && !pick.out && !hideAmounts && <ProductShare key={product.id} product={product} photo={photo}
-        profit={purchase.profit} remembered={remembered} close={closeSharing} back={() => setSharing("assistant")} />}
+      {(sharing === "card" || sharing === "no-price-card") && !priceExpired && !pick.out && !hideAmounts && <ProductShare key={product.id} product={product} photo={photo}
+        profit={sharing === "card" ? purchase.profit : undefined} remembered={remembered} close={closeSharing} back={() => setSharing("assistant")} />}
       {!!purchase.submitError && <Txt accessibilityRole="alert" accessibilityLiveRegion="polite" tone="danger" kind="small" style={styles.error}>{purchase.submitError}</Txt>}
       <View style={styles.action}>
         <View style={[styles.actionRow, stackedAction && styles.stackedAction]}>

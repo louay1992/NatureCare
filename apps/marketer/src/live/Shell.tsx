@@ -1611,6 +1611,27 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
+      {/* The product sheet leaves the brand bar visible behind it. The bag
+          stays live so the photo lands on its actual drawing and the count
+          changes in place. In a short landscape window it joins the title. */}
+      {top?.k==="product" && viewportHeight>520 && <View style={{backgroundColor:collectionColor.heroFrom}}>
+        <View style={[rtlRow,web && styles.column,{height:viewportHeight<=660?44:51,paddingHorizontal:5,justifyContent:"space-between"}]}>
+          <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+            style={[rtlRow,{width:viewportWidth<360?79:94,justifyContent:"space-around",opacity:.45}]}>
+            <Menu size={21} color={collectionColor.onHero} />
+            <Txt style={{fontFamily:font.wordmark,fontSize:viewportWidth<360?13:16,color:collectionColor.heroAccent}}>Plus</Txt>
+          </View>
+          <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[rtlRow,{opacity:.45,gap:5}]}>
+            <LiveBrandMark fallback={require("../../assets/collection/sprout.webp")} size={viewportWidth<360?19:23} />
+            <Txt numberOfLines={1} maxFontSizeMultiplier={1.1} style={{color:collectionColor.onHero,fontFamily:font.wordmark,fontSize:viewportWidth<360?18:22}}>NatureCare</Txt>
+          </View>
+          <View style={[rtlRow,{width:viewportWidth<360?79:94,justifyContent:"flex-end"}]}>
+            {teamSpace && <UsersRound size={20} color={collectionColor.onHero} opacity={.45} aria-hidden />}
+            <View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+              onPress={() => push({k:"cart"})} /></View>
+          </View>
+        </View>
+      </View>}
       {!homeShown && <View testID="shell-header" style={[styles.header,top?.k==="product" && {minHeight:64,paddingVertical:2,paddingTop:10,paddingHorizontal:8,borderTopLeftRadius:25,borderTopRightRadius:25,backgroundColor:collectionColor.surface,borderBottomWidth:1,borderBottomColor:collectionColor.line}, ((!top && tab === "home") || top?.k === "programme") && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "telecom" || top?.k === "invest" || top?.k === "showcase" || top?.k === "chats") && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
@@ -1656,7 +1677,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <View style={{position:"absolute",top:6,alignSelf:"center",left:"50%",marginLeft:-20,height:4,width:40,borderRadius:2,backgroundColor:collectionColor.line}}/>
           <IconButton icon={X} slim selected label="رجوع" onPress={pop} />
         </>}
-        {top?.k !== "product" && top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "telecom" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={top?.k === "programme" || (!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+        {(top?.k !== "product" || viewportHeight<=520) && top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "telecom" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={top?.k === "product" || top?.k === "programme" || (!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
         {top?.k === "programme" && viewportWidth >= 340 && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0}
           expanded={notificationVisible} open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity(true).catch(() => {}); }} />}
@@ -1679,7 +1700,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       <View ref={contentView} style={{ flex: 1 }} onLayout={(e) => { contentView.current?.measureInWindow((x, y, width, height) => { const span = columnSpan(width, Platform.OS); contentBox.current = { x: x + span.left, y, width: span.right - span.left, height }; }); const { width, height, y } = e.nativeEvent.layout; setContentArea((a) => a && a.width === width && a.height === height && a.y === y ? a : { width, height, y }); }}>
       <PortalInset.Provider value={!top && tab==="products" ? NO_INSET : listInset}>
       {/* A wide browser window: the screens read in the centred column, like the header above and the bar below. */}
-      <View style={[{ flex: 1 }, web && styles.column, desktop && {maxWidth:desktop.span}]} onTouchStart={() => portalHost.current?.touched()}>
+      <View style={[{ flex: 1 }, web && styles.column, web && homeShown && {maxWidth:desktop?.span ?? "100%"}]} onTouchStart={() => portalHost.current?.touched()}>
         {revalidating && <RefreshStrip />}
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <TabPane shown={tab === "home" && !top} enter={paneEnter} delay={paneDelay}>

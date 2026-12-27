@@ -143,6 +143,8 @@ test("the final availability decision rejects a stale, incomplete, refused or ch
   assert.equal(check({ ...reviewed, items: [{ ...item, state: "on_request" }] }), false);
   const refused = { ...reviewed, items: [{ ...item, state: "blocked" as const }] };
   assert.equal(confirmedAvailability("pr", "ar", sold, refused, refused), false);
+  const uncovered = { ...reviewed, items: [{ ...item, state: "no_coverage" as const }] };
+  assert.equal(confirmedAvailability("pr", "ar", sold, uncovered, uncovered), false);
   assert.equal(confirmedAvailability("pr", "ar", sold, null, "legacy"), true);
   assert.equal(confirmedAvailability("", "", sold, null, null), true);
 });

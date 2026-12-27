@@ -110,6 +110,7 @@ export function confirmedAvailability(province: string, area: string, changed: I
     || !completeCheck(reviewed, province, area, changed)) return false;
   if (blockingLines(changed, latest, province, area).removal.length) return false;
   return latest.items.every(line => {
+    if (line.state === "no_coverage") return false;
     const before = reviewed.items.find(item => item.product_id === line.product_id);
     return before?.state === line.state && before.short === line.short && before.eta === line.eta;
   });

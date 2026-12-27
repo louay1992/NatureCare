@@ -119,18 +119,18 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
               <BrandIcon name="search" focus={focusCount} classic={{ draw: () => <Search size={20} color={color.brand} /> }} size={20} color={color.brand} />
             </View>
             <TextInput ref={inputRef} testID="products-search" accessibilityLabel={placeholder} placeholder={placeholder} value={query} onChangeText={setQuery}
-              returnKeyType="search" placeholderTextColor={color.inkFaint} maxLength={140} style={styles.pillInput}
+              returnKeyType="search" placeholderTextColor={color.inkFaint} maxLength={140} style={[styles.pillInput,Platform.OS==="web" && !focused && !query && {fontSize:14}]}
               onFocus={() => { setFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setFocused(false)} />
             <SearchClear query={query} clear={() => setQuery("")} />
             {filters && <Pressable accessibilityRole="button" accessibilityLabel="ترتيب وتصفية المنتجات" testID="products-filters" onPress={filters}
-              style={({pressed})=>[styles.filters,pressed&&styles.pressed]}><SlidersHorizontal size={20} color={color.ink} aria-hidden /></Pressable>}
+              style={({pressed})=>[styles.filters,{width:width<360?51:52},pressed&&styles.pressed]}><SlidersHorizontal size={20} color={color.ink} aria-hidden /></Pressable>}
           </Pressable>
         </View>);
   if(wide) return <View testID="products-band" style={{backgroundColor:color.heroFrom,alignItems:"center"}}>
     <View style={[rtlRow,{width:"100%",maxWidth:1370,paddingHorizontal:width<990?16:40,minHeight:71,gap:width<990?10:24,justifyContent:"space-between"}]}>
-      <View style={[rtlRow,{width:width<990?214:235}]}>{options}{mark}{plusLink}</View>
+      <View style={[rtlRow,{width:width<990?214:235,gap:width<990?0:4}]}>{options}{mark}{plusLink}</View>
       {search}
-      <View style={[rtlRow,{gap:width<990?0:6}]}>{teamLink}
+      <View style={[rtlRow,{gap:width<990?0:6,minWidth:width<990?0:154,justifyContent:"flex-end"}]}>{teamLink}
         {favorites&&width>=820&&<Pressable onPress={favorites} accessibilityRole="button" accessibilityLabel="المفضّلة"
           style={({pressed})=>[styles.plus,{minWidth:44},pressed&&styles.pressed]}><Heart size={21} color={color.onHero}/></Pressable>}
         {cart}
@@ -260,7 +260,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const { width: windowWidth, height, fontScale } = useWindowDimensions();
   // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
   const desktop=!!selling && Platform.OS==="web" && windowWidth>=990;
-  const width=desktop?catalogueDesktop(windowWidth).grid:columnWidth(windowWidth, Platform.OS);
+  const width=desktop?catalogueDesktop(windowWidth).grid:selling?windowWidth:columnWidth(windowWidth, Platform.OS);
   const view = useCollection(), palette = useCollectionPalette(), now=useOfferTime();
   const [filters,setFilters]=useState<CatalogueFilters>(defaultFilters);
   const [sort,setSort]=useState<Sort>("default");
@@ -290,7 +290,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const matches = useMemo(() => (entrySearch ? matchCategories(catalog, search) : []), [catalog, search, entrySearch]);
   // Each category's count and picture, for the search's results (the same rule as the circles).
   const places = useMemo(() => new Map(row.items.map((item) => [item.id, item])), [row]);
-  const columns = fast?1:layout.columns;
+  const columns = fast ? (desktop && width >= 820 && fontScale <= 1.15 ? 2 : 1) : layout.columns;
   const { rows, scope: answer, more } = useProductRows(items, columns, JSON.stringify([search, category, fast, filters, sort, provinceFilter?.province_id, need]));
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const automatic = useHomeRails(catalog);
@@ -374,7 +374,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const countLabel = search ? resultsCount(items.length) : productsCount(items.length);
   const sectionName = entrySearch ? "نتائج البحث" : fast && !category ? "المنتجات" : !category && allTitle ? allTitle : section.title;
   const pad = { paddingHorizontal: layout.gutter };
-  const railWidth = selling ? (width-2*layout.gutter-(layout.columns-1)*12)/layout.columns : railCardWidth(width, layout.columns, layout.gutter);
+  const railWidth = selling ? (width-2*layout.gutter-(layout.columns-1)*13)/layout.columns : railCardWidth(width, layout.columns, layout.gutter);
   /** A shop card in the grid or in a rail (a rail's card is narrower, with a taller picture, and leaves out its rail's tag). */
   const shopCard = (product: Product, slot: Slot) => (
     <ProductTile variant="shop" pricing={pricing?.(product)} aspect={slot === "grid" ? aspect : railAspect} product={product} compact={fast} favorite={favoriteIds.has(product.id)}
@@ -437,9 +437,9 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
         </GridRow>
       )}
       {!pricing && !search && !category && !fast && !filtered && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} design={design} refresh={onRetry} />}
-      <View style={[styles.section, pad,selling&&{minHeight:46}]}>
+      <View style={[styles.section, pad,selling&&{minHeight:chosen.short ? 40 : desktop ? 54 : 46,marginTop:fast && !filtered && !category && !search ? (chosen.short ? 1 : desktop ? 4 : width>=640 ? 3 : width<375 || width>=420 ? 5 : 6) : 2}]}>
         <View style={styles.sectionTitle}>
-          <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName,selling&&{fontSize:20,color:palette.ink}]} testID="section-title"
+          <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName,selling&&{fontSize:chosen.short?18:desktop?22:20,color:palette.ink}]} testID="section-title"
             accessibilityLabel={layout.columns > 1 ? undefined : `${sectionName}، ${countLabel}`}>{sectionName}</Txt>
           {/* One column (a narrow window or large text): the title keeps the room; the count moves into its label. */}
           {layout.columns > 1 && <Txt kind="caption" tone="soft" numberOfLines={1} accessibilityLiveRegion="polite">{countLabel}</Txt>}
@@ -482,9 +482,9 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
           : <Notice icon={Leaf} title="لا منتجات في هذا التصنيف بعد" body="اختاري تصنيفاً آخر، أو اعرضي كل المنتجات."
             primary={{ title: "عرض كل المنتجات", onPress: () => setCategory("") }} />}
         renderItem={({ item }) => renderProductRow(item, (cells) => (
-          <GridRow appear={appear} style={[styles.gridRow, desktop?{gap:12}:{paddingHorizontal:Math.max(0,layout.gutter - 6)}]}>
-            {cells.map((product, column) => <View key={column} style={[styles.cell,desktop&&{paddingHorizontal:0}]}>{shopCard(product, "grid")}</View>)}
-            {Array.from({ length: columns - cells.length }, (_, index) => <View key={index + cells.length} style={[styles.cell,desktop&&{paddingHorizontal:0}]} />)}
+          <GridRow appear={appear} style={[styles.gridRow, desktop?{gap:fast?24:13}:{paddingHorizontal:Math.max(0,layout.gutter - (selling && !fast ? 6.5 : 6))}]}>
+            {cells.map((product, column) => <View key={column} style={[styles.cell,selling && !fast && {paddingHorizontal:6.5},desktop&&{paddingHorizontal:0},fast&&{paddingBottom:chosen.short?7:12}]}>{shopCard(product, "grid")}</View>)}
+            {Array.from({ length: columns - cells.length }, (_, index) => <View key={index + cells.length} style={[styles.cell,selling && !fast && {paddingHorizontal:6.5},desktop&&{paddingHorizontal:0},fast&&{paddingBottom:chosen.short?7:12}]} />)}
           </GridRow>
         ))} />}
       </CollectionPull>

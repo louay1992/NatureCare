@@ -115,7 +115,7 @@ export function CardStepper({ product, quantity, gifts, adjust, edit, narrow, sh
 }
 
 const styles = StyleSheet.create({
-  line: { ...rtlRow, gap: 9, flexWrap: "wrap", justifyContent: "space-between", minHeight: 44 },
+  line: { ...rtlRow, gap: 9, flexWrap: "wrap", alignContent: "center", justifyContent: "space-between", minHeight: 44 },
   wide: { justifyContent: "flex-start", gap: 14 },
   wideOne: { minWidth: 102 },
   shortLine: { minHeight: 39 },

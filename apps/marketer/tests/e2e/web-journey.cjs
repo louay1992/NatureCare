@@ -1009,8 +1009,11 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "البطاقة التالية", exact: true }).click();
   await page.getByText("عناية مختارة", { exact: true }).waitFor();
   await page.getByRole("button", { name: "افتحي الإعلان", exact: true }).click();
-  await page.getByRole("heading", { name: "المنتجات", exact: true }).waitFor();
-  await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
+  await page.getByTestId("section-title").filter({ visible:true, hasText:/^المنتجات$/ }).first().waitFor();
+  if (await page.getByTestId("desktop-menu").isVisible()) {
+    await page.getByRole("button", { name: "خيارات الكتالوج", exact: true }).click();
+    await page.getByTestId("catalogue-option-home").click();
+  } else await page.getByRole("tab", { name: "الرئيسية", exact: true }).click();
   await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
   await page.getByRole("button", { name: "تخصيص بطاقات الرئيسية", exact: true }).click();
   await page.getByRole("switch", { name: "هدفي الشهري", exact: true }).click();

@@ -61,7 +61,7 @@ export function HomeRailRow({ selling, rail, order, wave, reduced, cardWidth, gu
   const deal = offerTagColors(useUITheme(), "deal");
   const hint = own ? "يفتح القائمة كاملة" : offers ? "يفتح كل المنتجات، العروض أولاً" : popular ? "يفتح كل المنتجات، الأكثر طلباً أولاً" : "يفتح كل المنتجات، الأحدث أولاً";
   return (
-    <View style={styles.rail} testID={`${testIDPrefix}rail-${name}`}>
+    <View style={[styles.rail,selling && {paddingBottom:18,marginBottom:0}]} testID={`${testIDPrefix}rail-${name}`}>
       {/* The header is decoration in the wave: it fades with the rail's first card and does not move. */}
       <Arrive wave={wave} reduced={reduced} delay={lead.delay} duration={duration.feedback} rise={0} style={[styles.section, { paddingHorizontal: gutter },selling&&{minHeight:compact?38:viewport.width>=990?54:46,marginTop:0}]}>
         <View style={styles.sectionTitle}>
@@ -89,7 +89,7 @@ export function HomeRailRow({ selling, rail, order, wave, reduced, cardWidth, gu
         const moved = Math.max(0, e.contentSize.width - e.layoutMeasurement.width - e.contentOffset.x);
         const index = Math.ceil(moved / (cardWidth + 10));
         if (index > reached) setReached(old => Math.max(old, index));
-      }} contentContainerStyle={[styles.railStrip, { paddingHorizontal: gutter }, selling && {gap:12}]}
+      }} contentContainerStyle={[styles.railStrip, { paddingHorizontal: gutter }, selling && {gap:13,flexGrow:1}]}
         accessibilityLabel={`${rail.title}، ${productsCount(rail.items.length)}`}>
         {rail.items.map((product, index) => {
           if (index >= visible + reached) return <View key={product.id} style={{ width: cardWidth }} />;
@@ -101,6 +101,7 @@ export function HomeRailRow({ selling, rail, order, wave, reduced, cardWidth, gu
           );
         })}
       </RtlRail>
+      {selling && <View style={{position:"absolute",bottom:0,left:gutter,right:gutter,height:1,backgroundColor:color.line}} />}
     </View>
   );
 }

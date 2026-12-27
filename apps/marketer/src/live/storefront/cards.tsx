@@ -212,7 +212,7 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
   const amountSize = textScale === 1 && width <= 530 && height <= 700 ? 16.64 : compact ? 18.4 : width <= 370 ? 17.92 : 20.32;
   const narrow = width <= 370 || (compact && width >= 650 && width <= 760);
   const size = compact ? narrow ? 11.52 : 12.32 : narrow ? 10.96 : width >= 990 ? 13.12 : 12.22;
-  const small = { fontSize: size * textScale, lineHeight: size * 1.7 * textScale };
+  const small = { fontSize: Math.max(13, size) * textScale, lineHeight: size * 1.7 * textScale };
   const notes = [
     "سعر الشركة " + formatMoney(product.price), profit == null ? "دون تسعير" : "ربحكِ " + formatMoney(profit),
     customer != null && "سعر الزبون " + formatMoney(customer), problem, regular && "قبل العرض " + regular,
@@ -221,10 +221,10 @@ export function ProductPrice({ product, hideAmounts, remembered, compact, displa
     <View style={styles.amount}>
       {primary == null ? <Txt style={[styles.bold, { color: color.brand }]}>حدّدي السعر</Txt> :
         <Txt numeric style={[styles.bold, { fontSize: amountSize * textScale, lineHeight: amountSize * 1.4 * textScale, color: color.brand }]}>
-          {formatAmount(primary)} <Text style={{ fontSize: 12.16 * textScale }}>ل.س</Text>
+          {formatAmount(primary)} <Text style={{ fontSize: 13 * textScale, lineHeight: 17 * textScale }}>ل.س</Text>
         </Txt>}
-      {primary != null && <Txt kind="caption" style={{ fontSize: 11.95 * textScale, lineHeight: 17 * textScale, color: color.inkSoft }}>{label}</Txt>}
-      {regular != null && <Txt kind="caption" style={[small, styles.struck]} tone="soft" testID="offer-price">{typeof regular === "number" ? formatAmount(regular) : regular}</Txt>}
+      {primary != null && <Txt kind="caption" style={{ fontSize: 13 * textScale, lineHeight: 17 * textScale, color: color.inkSoft }}>{label}</Txt>}
+      {piece && regular != null && <Txt kind="caption" style={[small, styles.struck]} tone="soft" testID="offer-price">{typeof regular === "number" ? formatAmount(regular) : regular}</Txt>}
     </View>
     <View style={[styles.margin, compact && styles.marginRow]}>
       <Txt kind="caption" style={[small, { color: color.inkSoft }]}>{secondLabel} {secondary == null ? "—" : formatAmount(secondary)}</Txt>
@@ -245,7 +245,11 @@ const mats = [
   ["#fdfbf4", "#f9f4e3", "#f2edde"], ["#f8f6fb", "#efeff5", "#eae9ed"],
   ["#f5f9fb", "#eef3f6", "#e8ecf0"], ["#fcf8f3", "#f5eee9", "#efe8e1"],
 ] as const;
-function mat(id: string) {
+function mat({ id, name }: Product) {
+  // Keep the approved families' mats independent of the catalogue's IDs.
+  if (/الملح الوردي|الهيمالايا الوردي/.test(name)) return mats[0];
+  if (/(?:شجرة|أوراق) الشاي/.test(name)) return mats[1];
+  if (/زيت السعد/.test(name)) return mats[2];
   let index = 0;
   for (let i = 0; i < id.length; i++) index = (index * 31 + id.charCodeAt(i)) % mats.length;
   return mats[index];
@@ -288,7 +292,7 @@ function CardArt({ product, here, uri: primary, fallback, visit, frame, tags, de
   });
   return (
     <View ref={frame && ((node) => frame(product.id, node))} collapsable={false} style={[styles.shopImage, compact && styles.tileImage, box]}>
-      {color === schemes.nature.palette && <LinearGradient colors={mat(product.id)} locations={[0, 0.6, 1]}
+      {color === schemes.nature.palette && <LinearGradient colors={mat(product)} locations={[0, 0.6, 1]}
         start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={StyleSheet.absoluteFill} />}
       {uri ? (
         <Animated.View style={[styles.photo, color === schemes.nature.palette && uri === fallback && styles.matte, slide]}>
@@ -408,25 +412,28 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const showBadge = !!(tags.length || deal || free || more.delivery || more.half || more.left != null);
   const { title: brief, brand, unit } = cardName(product.name);
   const hasByline = !!(brand || unit);
-  const nameSize = compact ? narrow ? 13.6 : 15.52 : narrow ? 13.76 : width >= 990 ? 16.64 : 15.2;
+  const nameSize = compact ? narrow ? 13.15 : 15 : narrow ? 13.76 : width >= 990 ? 16.64 : 15.2;
   const bySize = compact ? narrow ? 10.4 : 11.68 : narrow ? 10.88 : width >= 990 ? 13.12 : 11.52;
-  const byStyle = { color: color.inkSoft, fontSize: bySize * textScale, lineHeight: 17 * textScale, letterSpacing: 0.03 * bySize };
-  const nameHeight = nameSize * (short ? 1.43 : compact ? 1.45 : 1.55) * textScale;
+  const byStyle = { color: color.inkSoft, fontSize: Math.max(13,bySize) * textScale, lineHeight: Math.max(16.25,bySize * 1.5) * textScale, letterSpacing: 0.03 * bySize };
+  const nameHeight = nameSize * (short || compact ? 1.5 : 1.55) * textScale;
   const minTitle = compact ? nameHeight + (short ? 19 : 24) : shop ? 2 * Math.round(scale.small.line * textScale) : 2 * Math.round(scale.body.line * textScale);
   const [opened] = useState(Date.now);
   const bonus = !deal && !free && !family
     ? (product.point_campaigns ?? []).filter(item => Date.parse(item.ends_at) > (now ?? opened)).reduce((sum, item) => sum + item.extra_points, 0)
     : 0;
   const byLine = compact && showBadge;
+  const tagSpace = free?.kind === "gift" || more.half ? 90 : 70;
   const copy = <>
-    {(hasByline || byLine) && <View style={[styles.byLine, compact && styles.byLineRow, byLine && styles.byLineTagged, short && (compact ? styles.byLineShortRow : styles.byLineShort)]}>
+    {(hasByline || byLine) && <View style={[styles.byLine, compact && styles.byLineRow, byLine && { marginLeft: tagSpace }, short && (compact ? styles.byLineShortRow : styles.byLineShort)]}>
       {!!brand && <Txt kind="caption" numberOfLines={1} style={byStyle}>{brand}</Txt>}
       {!!brand && !!unit && <View style={[styles.bullet, { backgroundColor: color.inkSoft }]} />}
       {!!unit && <Txt kind="caption" style={byStyle}>{unit}</Txt>}
     </View>}
     <Txt kind="small" numberOfLines={2} style={[styles.bold, { color: color.ink, fontSize: nameSize * textScale,
       lineHeight: nameHeight,
-      minHeight: hasByline || byLine ? undefined : minTitle }, hasByline && !compact && !short && styles.brief]}>{brief}</Txt>
+      minHeight: hasByline || byLine ? undefined : minTitle }, hasByline && !compact && {
+        marginTop: short ? 0 : 1, marginBottom: short ? 6.6 : narrow ? 2 : 3.35,
+      }]}>{brief}</Txt>
     {family && <FamilyLine product={product} />}
     {bonus > 0 && <Txt kind="caption" tone="gold" numberOfLines={1}>+{bonus} نقطة إضافية</Txt>}
     {!!(deal?.offer.ends_at || free?.ends_at || pricing) && <OfferLine deal={deal} free={free} countdownOnly={!pricing || !!pricing.offer} />}
@@ -464,7 +471,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         {pricing ? <MotionIcon icon={EditIcon} size={17} color={ink} pressed={pressed} aria-hidden /> :
           <BrandIcon name="boxAdd" classic={{ draw: () => <QuickIcon size={17} color={ink} aria-hidden /> }}
             size={18} color={ink} halo={shown ? color.brandSoft : color.brand} item={product.id} inCart={inCart} here={here} pressed={pressed} onMark={onMark} />}
-        <Txt kind="small" style={[styles.bold, { color: ink, fontSize: (short ? 12.8 : 14.24) * textScale, flexShrink: 1, textAlign: "center" }]}>
+        <Txt kind="small" style={[styles.bold, { color: ink, fontSize: (short ? 13 : 14.24) * textScale, flexShrink: 1, textAlign: "center" }]}>
           {pricing ? editLabel : shown ? shop ? "تعديل في السلة" : "تعديل السلة" : family ? "اختاري الخيار" : "إضافة سريعة"}
         </Txt>
       </>}
@@ -484,7 +491,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
         <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل ${label}`} onPress={openButton.onPress}
           style={({ pressed }) => [styles.shopCopy, pressed && styles.pressed]}>
           {copy}
-          <RankingTags tags={tags} deal={deal} free={free} {...more} bare style={styles.rowTag} />
+          <RankingTags tags={tags} deal={deal} free={free} {...more} bare style={[styles.rowTag, { maxWidth: tagSpace - 2 }]} />
         </Pressable>
         {add}
       </View>
@@ -510,7 +517,6 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
 const useStyles = themedStyles((color) => StyleSheet.create({
   bold: { fontFamily: font.bold },
   pressed: { opacity: 0.75 },
-  rtlScroll: { direction: "rtl" },
   categoryStrip: { gap: space.sm, paddingHorizontal: space.lg },
   category: { minHeight: touch, maxWidth: 195, ...rtlRow, gap: space.sm, paddingHorizontal: space.md, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: radius.pill },
   categoryActive: { backgroundColor: color.brandSoft, borderColor: color.brand },
@@ -529,7 +535,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   rowThumb: { minHeight: 100, width: "30%" },
   rowPhoto: { flex: 1 },
   rowControls: { position: "absolute", top: 0, right: 0, bottom: 12, width: "30%" },
-  rowTag: { position: "absolute", top: -1, left: 0, maxWidth: 68, alignItems: "center" },
+  rowTag: { position: "absolute", top: -6, left: 0, alignItems: "center" },
   rowQuick: { borderRadius: 13, ...continuous, marginTop: 0, minHeight: 42 },
   price: { marginTop: "auto", gap: 0 },
   hiddenPrice: { ...rtlRow, gap: 6, flexWrap: "wrap" },
@@ -550,13 +556,11 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   pip: { width: 5, height: 5, borderRadius: 9, backgroundColor: color === schemes.nature.palette ? "#23423650" : color.lineStrong },
   currentPip: { backgroundColor: color === schemes.nature.palette ? "#174d39" : color.brand },
   shopCopy: { flexGrow: 1, minWidth: 0 },
-  byLine: { ...rtlRow, gap: 6, flexWrap: "wrap", minHeight: 19, paddingTop: 2 },
+  byLine: { ...rtlRow, gap: 6, flexWrap: "wrap", alignContent: "center", paddingTop: 2 },
   byLineRow: { minHeight: 24, paddingTop: 0, gap: 3 },
-  byLineTagged: { marginLeft: 70 },
-  byLineShortRow: { minHeight: 19 },
-  byLineShort: { minHeight: 17, paddingTop: 0 },
+  byLineShortRow: { minHeight: 18.7 },
+  byLineShort: { paddingTop: 0 },
   bullet: { width: 3, height: 3, borderRadius: 2 },
-  brief: { marginTop: 1, marginBottom: 2 },
   shopNote: { writingDirection: "rtl" },
   offerLine: { minHeight: 15 },
   offerTitle: { fontFamily: font.bold },

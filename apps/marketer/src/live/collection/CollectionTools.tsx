@@ -89,8 +89,11 @@ function CompareProducts({ tool, catalog, sales, index, labels, profits, now, hi
     return { ...estimate, note, ready: !problem && !check.loading && estimate.total != null };
   });
   const restore = () => setStep("seller");
-  if (items.length < 2) return <Sheet title="مقارنة منتجين" onClose={close} collectionHeader={{}}>
-    <Label>نحتاج منتجين متاحين للمقارنة. ارجعي للمعرض واختاري من جديد.</Label>
+  // A catalogue refresh can withdraw one of the two items while the phone
+  // is in the customer's hands. Keep the opaque sheet and its focus boundary.
+  if (items.length < 2) return <Sheet title={customer ? "خياراتكِ" : "مقارنة منتجين"} onClose={close}
+    collectionHeader={{ customer, back: customer ? restore : undefined }}>
+    <Label>{customer ? "لم يعد أحد الخيارين متاحاً للمقارنة." : "نحتاج منتجين متاحين للمقارنة. ارجعي للمعرض واختاري من جديد."}</Label>
   </Sheet>;
   if (typeof step === "number") return <Sheet title="اختاري للمقارنة" onClose={close} collectionHeader={{ back: restore }}>
     <Picker index={index} compare={{ category: items[step].category_id, skip: ids }} note={p => {

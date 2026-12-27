@@ -25,7 +25,7 @@ type Props = {
   amount?: number;
   apply: (amount: string) => void;
   open: (item: Product) => void;
-  card: () => void;
+  card: (withPrice: boolean) => void;
   studio?: (id: string, profit: string) => void;
 };
 
@@ -209,7 +209,7 @@ export function SellHelper({ product, photo, category, related, now, disabled, h
           </View>
           {!hidden && (
             <>
-              <Button title="بطاقة مشاركة المنتج" variant="secondary" icon={Pencil} testID="selling-card" onPress={card} />
+              <Button title="بطاقة مشاركة المنتج" variant="secondary" icon={Pencil} testID="selling-card" onPress={() => card(priced && withPrice)} />
               {studio && priced && <Button title="صمّمي إعلاناً" variant="ghost" onPress={() => studio(product.id, String(amount))} />}
             </>
           )}

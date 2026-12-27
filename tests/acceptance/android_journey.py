@@ -848,9 +848,9 @@ def _():
     type_into("ربحك لكل قطعة (ل.س)", "")
     hide_keyboard()
     assert find("أضيفي إلى السلة", exact=True).get("enabled") == "false"
-    scroll_to("ساعدني بالاختيار")
-    tap("ساعدني بالاختيار", exact=True)
-    tap("ساعدني بالاختيار", exact=True)
+    scroll_to("ساعدني باختيار الربح")
+    tap("ساعدني باختيار الربح", exact=True)
+    tap("ساعدني باختيار الربح", exact=True)
     scroll_to("بلا ربح")
     tap("بلا ربح", exact=True)
     assert find("أضيفي إلى السلة", exact=True).get("enabled") == "true"

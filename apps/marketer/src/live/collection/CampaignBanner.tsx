@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { ArrowLeft, Gift, Leaf, Package } from "lucide-react-native";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { CatalogueImage } from "../imageCache/CatalogueImage";
 import { Txt } from "../../design/kit";
 import { font } from "../../design/tokens";
@@ -45,7 +46,8 @@ export function CampaignBanner({ catalog, height, open }:{catalog:Catalog; heigh
     onPanResponderRelease:(_,g)=>release(g.dx,g.vx),
     onPanResponderTerminate:()=>move(0),
   }));
-  const short=height<95;
+  const short=height<95, wide=width>=600;
+  const metaSize=wide?Math.min(17,Math.max(14,width*.018)):width<320?11.5:12.3;
   if(!deck.length)return null;
   return <View testID="products-banner" style={[styles.banner,{height}]} onLayout={e=>setWidth(e.nativeEvent.layout.width)} {...drag.panHandlers}>
     {[-1,0,1].map(step=>{
@@ -53,20 +55,23 @@ export function CampaignBanner({ catalog, height, open }:{catalog:Catalog; heigh
       const b=deck[(current+step+deck.length)%deck.length];
       const Icon=b.art==="honey"?Gift:b.kind==="collection"||b.art==="snail"?Package:Leaf;
       const ink=b.art==="snail"?"#193817":b.art==="toner"?"#3d2850":"#472f11";
+      const back=b.art==="snail"?"#d2dabe":b.art==="toner"?"#e5d7f0":"#ffead6";
       const dx=Animated.subtract(offset,step*width);
       return <Animated.View key={step} pointerEvents={step?"none":"auto"} accessibilityElementsHidden={!!step} aria-hidden={!!step}
         importantForAccessibility={step?"no-hide-descendants":"auto"}
-        style={[StyleSheet.absoluteFill,styles.page,{transform:[{translateX:dx}]}]}>
+        style={[StyleSheet.absoluteFill,styles.page,{backgroundColor:back,transform:[{translateX:dx}]}]}>
         <Pressable onPress={()=>{if(!busy.current)open(b);}} accessibilityRole="button" accessibilityLabel={[b.eyebrow,b.title,b.action].join("، ")}
-          style={({pressed})=>[styles.cover,pressed&&{opacity:.9}]}>
+          style={({pressed})=>[styles.cover,{paddingHorizontal:wide?"6%":width<330?11:17,paddingBottom:short?5:7},pressed&&{opacity:.9}]}>
           <Animated.View style={[StyleSheet.absoluteFill,{transform:[{translateX:Animated.multiply(dx,-.18)}]}]}>
-            {b.art ? <Image source={b.art==="honey"?honey:duo} contentFit="fill" style={{width:width>=680?"68%":"100%",height:b.art==="honey"?"100%":"200%",top:b.art==="toner"?"-100%":0}}/>
+            {b.art ? <Image source={b.art==="honey"?honey:duo} contentFit="fill" style={{width:wide?height*3:"100%",height:b.art==="honey"?"100%":"200%",top:b.art==="toner"?"-100%":0}}/>
               : b.image && <CatalogueImage source={b.image} contentFit="contain" cachePolicy="memory-disk" style={styles.art} />}
+            {wide && b.art && <LinearGradient pointerEvents="none" style={StyleSheet.absoluteFill} start={{x:0,y:.5}} end={{x:1,y:.5}}
+              locations={[.5,Math.min(.86,height*3/width)]} colors={[back+"00",back]}/>}
           </Animated.View>
-          <Animated.View style={[styles.copy,{gap:short?0:4,transform:[{translateX:Animated.multiply(dx,.09)}]}]}>
-            {!short && <View style={rtlRow}><Icon size={short?12:15} color={ink} aria-hidden /><Txt numberOfLines={1} style={[styles.meta,{color:ink}]}>{b.eyebrow}</Txt></View>}
-            <Txt numberOfLines={short?1:2} style={{color:ink,fontFamily:font.bold,fontSize:short?14:Math.min(31,Math.max(15,width*.049)),lineHeight:short?20:Math.min(38,Math.max(22,width*.067))}}>{b.title}</Txt>
-            <View style={rtlRow}><Txt numberOfLines={1} style={[styles.meta,{color:ink}]}>{b.action}</Txt><ArrowLeft size={15} color={ink} aria-hidden /></View>
+          <Animated.View style={[styles.copy,{gap:short?1:wide?10:4,transform:[{translateX:Animated.multiply(dx,.09)}]}]}>
+            {!short && <View style={rtlRow}><Icon size={wide?19:15} color={ink} aria-hidden /><Txt numberOfLines={1} style={[styles.meta,{color:ink,fontSize:metaSize,lineHeight:wide?24:17}]}>{b.eyebrow}</Txt></View>}
+            <Txt numberOfLines={short?1:2} style={{color:ink,fontFamily:font.bold,fontSize:short?14.5:Math.min(33.6,Math.max(15,width*.0495)),letterSpacing:-.35,lineHeight:short?21:Math.min(44,Math.max(22,width*.067))}}>{b.title}</Txt>
+            <View style={rtlRow}><Txt numberOfLines={1} style={[styles.meta,{color:ink,fontSize:metaSize,lineHeight:wide?24:17}]}>{b.action}</Txt><ArrowLeft size={15} color={ink} aria-hidden /></View>
           </Animated.View>
         </Pressable>
       </Animated.View>;
@@ -85,6 +90,6 @@ const styles=StyleSheet.create({
   art:{width:"40%",height:"94%",marginTop:3,marginLeft:5},
   copy:{width:"58%",alignItems:"flex-end"},
   meta:{fontFamily:font.bold,fontSize:12,lineHeight:17,marginHorizontal:4,flexShrink:1},
-  dots:{...rtlRow,position:"absolute",bottom:0,alignSelf:"center"},
+  dots:{...rtlRow,position:"absolute",bottom:0,right:"47%"},
   dot:{width:24,height:26,justifyContent:"center",alignItems:"center"},
 });

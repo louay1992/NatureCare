@@ -48,7 +48,7 @@ async function runUIReview({ page, shot, out }) {
     await page.waitForTimeout(300);
   };
   await openQuick();
-  const helper = button("ساعدني بالاختيار");
+  const helper = button("ساعدني باختيار الربح");
   const arrowCosine = () => helper.evaluate((element) => {
     const arrow = element.lastElementChild;
     return new DOMMatrixReadOnly(getComputedStyle(arrow).transform).a;

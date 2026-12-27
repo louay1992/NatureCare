@@ -43,9 +43,9 @@ export function catalogueDesktop(width:number) {
 
 export function collectionLayout(width:number,height:number,scale:number, desktop = false) {
   const short = width < 500 && height <= 660 && scale <= 1;
-  const gutter = desktop?0:Math.max(13,Math.round(width*.038));
+  const gutter = desktop?0:Math.max(13,width*.038);
   const columns = width < 300 || (scale > 1.15 && width < 375) ? 1 : desktop && width >= 820 || width >= 960 ? 4 : width >= 640 ? 3 : 2;
-  const banner = desktop?Math.round(Math.min(205,width*.235)):short ? 74 : Math.min(205, Math.round(Math.min(width*.33, Math.max(110,height*.145))));
-  const circle = short ? 39 : Math.max(46,Math.min(64,Math.round(width*.128)));
+  const banner = desktop?Math.round(Math.min(205,width*.235)):short ? 74 : width >= 640 ? 176 : Math.min(205, Math.round(Math.min(width*.33, Math.max(110,height*(width>=420 ? .153 : width<375 ? .144 : .1445)))));
+  const circle = short ? 39 : Math.max(47,Math.min(64,Math.round(width*.128)));
   return {short, gutter, columns, banner, circle};
 }

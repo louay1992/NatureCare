@@ -1,9 +1,10 @@
 import { useCollectionPalette } from "../collection/collectionPalette";
 import React, { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import { swipeSurface, useWebKeyboard } from "@naturecare/ui";
 import { ClipboardList, House, Plus, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react-native";
 import Animated, { cancelAnimation, Extrapolation, interpolate, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
+import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
 import { runOnUISync } from "react-native-worklets";
 import { useFeedback } from "../../design/Feedback";
@@ -185,7 +186,10 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const palette = usePalette(), collection = useCollectionPalette();
   const gallery = selected === "products" && mode === "original";
   const color = gallery ? collection : palette;
-  const inkOnAccent = accentInk(useThemeName());
+  const theme = useThemeName();
+  const inkOnAccent = accentInk(theme);
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const short = screenWidth < 500 && screenHeight <= 660;
   const feedback = useFeedback();
   const sound = useSound();
   // A new destination, tapped or swiped to, sounds once; the tab already shown stays silent.
@@ -306,7 +310,7 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   const stepAside = useStepAside(keyboard.open);
   return (
     <Animated.View style={[styles.container, gallery && {paddingHorizontal:0,paddingBottom:0}, stepAside.motion, stepAside.collapsed && hiddenBar]} pointerEvents={stepAside.away ? "none" : "auto"}>
-      <View ref={dock} testID="bottom-navigation" style={[styles.dock, mode === "compact" && styles.compactDock, swipeSurface]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
+      <View ref={dock} testID="bottom-navigation" style={[styles.dock, gallery && {maxWidth:990}, mode === "compact" && styles.compactDock, swipeSurface]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {
         const { width, height } = nativeEvent.layout;
         setLayout((value) => value.width === width && value.height === height ? value : { width, height });
         // «متحرّك وتفاعلي»: list icons behind the bar are not seen (the catalogue's placeholders measure against it).
@@ -319,14 +323,14 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
                 {mode === "curve" ? <AnimatedPath testID="bottom-navigation-outline" animatedProps={outline} fill={color.heroFrom} /> : <Path d={gallery ? collectionOutline(layout.width, layout.height) : trayOutline(layout.width, layout.height)} fill={color.heroFrom} />}
               </Svg> }
             </View>
-            <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.marker, gallery && {backgroundColor:"rgba(255,255,255,0.10)",top:21}, mode === "curve" && styles.circleMarker, mode === "compact" && styles.shortMarker, marker]}>
+            <Animated.View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.marker, gallery && {backgroundColor:"rgba(255,255,255,0.10)",top:short?15:21}, mode === "curve" && styles.circleMarker, mode === "compact" && styles.shortMarker, marker]}>
               {mode === "curve" && <><BrandIcon name="tab" tab={markerTab} active play={tabPlay(tabMotion, markerTab)} fresh size={23} strokeWidth={2.25} color={color.heroFrom}
                 classic={{ draw: () => <ActiveIcon size={23} strokeWidth={2.25} color={color.heroFrom} /> }} />
                 {selected === "orders" && attention && <View style={styles.dot} />}</>}
             </Animated.View>
           </>
         )}
-        <View accessibilityRole="tablist" style={[styles.tabRow, gallery && {paddingBottom:2}, mode === "compact" && styles.compactRow]}>
+        <View accessibilityRole="tablist" style={[styles.tabRow, gallery && {paddingBottom:2,paddingTop:short?16:22}, mode === "compact" && styles.compactRow]}>
           {tabs.map(({ key, Icon }, index) => (
             <Fragment key={key}>
               {index === 2 && <View style={styles.gap} />}
@@ -347,10 +351,11 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
             onPressIn={() => { if (animatedIcons) orderPress.down(press); else press.set(timing(1, 100)); }}
             onPressOut={() => { if (animatedIcons) orderPress.up(press, rebound, turn); else press.set(timing(0, 210)); }}
             onPress={() => { feedback(); newOrder(); }}
-            style={[styles.action, gallery && {gap:0}, mode === "compact" && styles.compactActionBody, orderDisabled && styles.pressed]}
+            style={[styles.action, gallery && {gap:0,paddingTop:1}, mode === "compact" && styles.compactActionBody, orderDisabled && styles.pressed]}
           >
-            <Animated.View style={[styles.actionCircle, gallery && {width:55,height:55,borderRadius:28,borderWidth:4,borderColor:color.ivory,backgroundColor:color.gold}, mode === "compact" && styles.smallCircle, actionMotion]}>
-              {animatedIcons ? <OrderPlusGlyph size={28} color={inkOnAccent} turn={turn} /> : <Plus size={28} strokeWidth={2.35} color={inkOnAccent} />}
+            <Animated.View style={[styles.actionCircle, gallery && {width:56,height:56,borderRadius:28,borderWidth:4,borderColor:color.ivory,backgroundColor:color.gold}, mode === "compact" && styles.smallCircle, actionMotion]}>
+              {gallery && theme === "nature" && <LinearGradient pointerEvents="none" colors={["#ffdf95","#dfa94f"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[StyleSheet.absoluteFill,{borderRadius:24}]} />}
+              <View pointerEvents="none" style={{zIndex:1}}>{animatedIcons ? <OrderPlusGlyph size={gallery?24:28} color={inkOnAccent} turn={turn} /> : <Plus size={gallery?24:28} strokeWidth={gallery?2:2.35} color={inkOnAccent} />}</View>
             </Animated.View>
             <Txt kind="caption" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.actionLabel, gallery && {color:color.heroAccent}, { fontSize: gallery ? 12 : labelSize, lineHeight: Math.round(labelSize * 1.5) }, mode === "compact" && styles.compactActionLabel]}>طلب جديد</Txt>
           </Pressable>

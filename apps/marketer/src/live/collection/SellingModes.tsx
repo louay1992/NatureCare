@@ -26,7 +26,7 @@ export function SellingModes({ children }: { children?: React.ReactNode }) {
   }, [fast, reduced, at]);
   const slide = useAnimatedStyle(() => ({ transform:[{translateX: -at.get()*(w/2-3)}] }));
   if (!view) return children;
-  return <View style={[styles.strip,{paddingTop:width>=990?0:short?3:7.5,paddingBottom:width>=990?12:short?3:7.5, flexWrap: "wrap"}]}>
+  return <View style={[styles.strip,{paddingTop:width>=990?0:short?3:7,paddingBottom:width>=990?12:short?3:8, flexWrap: "wrap"}]}>
     <View testID="selling-modes" accessibilityRole="tablist" accessibilityLabel="عرض المنتجات" style={[rtlRow,{borderRadius:14,backgroundColor:c.brandSoft,width:w,minHeight:short?39:44}]}>
       <Animated.View pointerEvents="none" style={[styles.pill,{backgroundColor:c.surface,width:w/2-3},slide]} />
       {([false,true] as const).map(value=>{
@@ -77,11 +77,12 @@ export function Comparison({items}:{items:Product[]}) {
 }
 
 export function Shortcuts(){
-  const view=useCollection(), c=useCollectionPalette(), {width}=useWindowDimensions();
+  const view=useCollection(), c=useCollectionPalette(), {width,height}=useWindowDimensions();
+  const short=height<=660 && width<500;
   if(!view) return null;
-  return <View style={[styles.strip,{paddingVertical:3,borderColor:c.line,borderTopWidth:1,borderBottomWidth:1,flexWrap:"wrap"}]}>
+  return <View style={[styles.strip,{marginTop:short?3:width>=990?5:6,marginBottom:short?0:1,paddingVertical:short?2:3,borderColor:c.line,borderTopWidth:1,borderBottomWidth:1,flexWrap:"wrap"},width>=535 && {justifyContent:"flex-start",gap:35}]}>
     {([[ClipboardList,"طلب من رسالة",view.message],[Heart,"المفضّلة",view.favorites],[Tags,"العروض",view.offers]] as const).map(([Icon,title,act],i)=>
-      <Pressable key={title} accessibilityRole="button" onPress={act} style={({pressed})=>[rtlRow,{minHeight:42,gap:4},!i&&{borderRadius:12,paddingHorizontal:width<360?6:11,backgroundColor:c.brand},pressed&&styles.down]}>
+      <Pressable key={title} accessibilityRole="button" onPress={act} style={({pressed})=>[rtlRow,{minHeight:short?38:42,gap:5},!i&&{borderRadius:12,paddingHorizontal:width<360?8:12,backgroundColor:c.brand},pressed&&styles.down]}>
         <Icon size={width<360?15:17} color={i?c.brand:c.onBrand} aria-hidden />
         <Txt style={[styles.label,{color:i?c.brand:c.onBrand,fontSize:width<360?12:13}]}>{title}</Txt>
       </Pressable>)}

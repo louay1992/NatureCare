@@ -25,13 +25,13 @@ export const CategoryStrip = memo(function CategoryStrip({ items, selected, choo
   })), [choices,c,selling,size]);
   const onSelect = useCallback((id: string) => choose(id === selected ? "" : id), [choose, selected]);
   const index = choices.findIndex(item => item.id === selected);
-  const slot = selling ? Math.max(size+14,Math.min(96,width*.194)) : Math.max(size + 16, Math.floor((width - gutter) / Math.max(1, Math.floor((width - gutter) / (size + 16) - 0.5) + 0.5)));
+  const slot = selling ? Math.max(size+14,width>=850 ? 86 : Math.min(104,width*.194)) : Math.max(size + 16, Math.floor((width - gutter) / Math.max(1, Math.floor((width - gutter) / (size + 16) - 0.5) + 0.5)));
   const reveal = index < 0 ? undefined : { end: gutter + index * slot, width: slot };
   if (!items.length) return null;
   return <RtlRail testID="category-strip" keyboardShouldPersistTaps="handled" reveal={reveal}
     contentContainerStyle={{ paddingHorizontal: selling?Math.max(0,gutter):gutter, flexGrow: 1 }} style={{ marginTop: 3 }}>
     <CategoryCircles testID="category-circles" label="التصنيفات" items={circles} selected={selected} size={size}
-      itemWidth={slot} singleLine={selling} glow={here && !selling ? "pulse" : "still"} onSelect={onSelect} style={{ paddingVertical: selling ? (size<45?0:6) : 4 }} />
+      itemWidth={slot} singleLine={selling} glow={here && !selling ? "pulse" : "still"} onSelect={onSelect} style={{ paddingVertical: selling ? (size<45?0:width>=850?8.5:width>=640?12:width>=420?9:width<375?6.5:6) : 4 }} />
   </RtlRail>;
 });
 

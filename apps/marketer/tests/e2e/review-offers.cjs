@@ -211,7 +211,8 @@ async function runOffersReview({ page, shot, out, fixture }) {
     await text("لا توجد عروض مطابقة").waitFor();
     await button("مسح فلاتر البحث").click();
     await text("2 منتج").waitFor();
-    const cream = visible(page.getByRole("button", { name: /^كريم الترطيب العميق،/ }));
+    const creamTile = visible(testId("catalog-card-h4"));
+    const cream = creamTile.getByRole("button", { name: /^كريم الترطيب العميق،/ }).first();
     const shampoo = visible(page.getByRole("button", { name: /^شامبو الأعشاب للشعر الجاف،/ }));
     const creamBeforeShampoo = async () => cream.evaluate((node) => {
       const other = [...document.querySelectorAll('[role="button"]')].find((item) =>
@@ -225,9 +226,9 @@ async function runOffersReview({ page, shot, out, fixture }) {
       await page.clock.fastForward(150_000);
       await request;
       await cream.getByTestId("offer-price-refresh").waitFor();
-      await cream.getByTestId("free-offer-tag").waitFor();
-      assert.equal(await cream.getByTestId("discount-tag").count(), 0);
-      assert.doesNotMatch(await cream.innerText(), /41,600|49,920/);
+      await creamTile.getByTestId("free-offer-tag").waitFor();
+      assert.equal(await creamTile.getByTestId("discount-tag").count(), 0);
+      assert.doesNotMatch(await creamTile.innerText(), /41,600|49,920/);
       assert.equal(await creamBeforeShampoo(), false, "the still-valid gift ends later than the shampoo discount");
       await cream.click();
       await heading("كريم الترطيب العميق").waitFor();
@@ -237,12 +238,12 @@ async function runOffersReview({ page, shot, out, fixture }) {
     await visible(testId("product-name")).waitFor();
     await visible(page.getByText(/52,000/)).waitFor();
     await button("رجوع").first().click();
-    await cream.getByTestId("free-offer-tag").waitFor();
-    assert.match(await cream.innerText(), /52,000/);
-    assert.doesNotMatch(await cream.innerText(), /41,600|49,920/);
+    await creamTile.getByTestId("free-offer-tag").waitFor();
+    assert.match(await creamTile.innerText(), /52,000/);
+    assert.doesNotMatch(await creamTile.innerText(), /41,600|49,920/);
     await page.clock.fastForward(105_000);
     await shampoo.waitFor({ state: "hidden" });
-    await cream.getByTestId("free-offer-tag").waitFor();
+    await creamTile.getByTestId("free-offer-tag").waitFor();
     await text("1 منتج").waitFor();
     await page.clock.fastForward(120_000);
     await text("لا توجد عروض سارية حالياً").waitFor();
@@ -352,14 +353,14 @@ async function runOffersReview({ page, shot, out, fixture }) {
   await shot(name("00b-home-see-all"));
   mark("home shows the same limited offers, opens the product and returns, shares favourites and quick add with the existing cart, and «عرض الكل» shows only the five live products");
 
-  // 1. The entry: «عروض محدودة» is the first rail, the soonest ending first, each card with its tag and struck price.
+  // 1. The entry: «عروض محدودة» follows «الأكثر طلباً», the soonest ending first, each card with its tag and struck price.
   await page.getByRole("tab", { name: "المنتجات", exact: true }).click();
   await visible(testId("rail-offers")).waitFor();
   await settle();
   const railOrder = await page.locator('[data-testid="rail-offers"] [data-testid^="shop-card-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid")));
   assert.deepEqual(railOrder, ["shop-card-h5", "shop-card-h4", "shop-card-h2", "shop-card-h6", "shop-card-h3"], "the soonest ending first, the offer without an end last");
   const rails = await page.locator('[data-testid^="rail-title-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid")));
-  assert.equal(rails[0], "rail-title-offers", "the offers rail comes first");
+  assert.deepEqual(rails.slice(0, 2), ["rail-title-popular", "rail-title-offers"], "the approved gallery opens with best sellers, immediately followed by offers");
   await visible(testId("rail-offers")).scrollIntoViewIfNeeded();
   await shot(name("01-entry-rail"));
   const card = page.locator('[data-testid="rail-offers"] [data-testid="shop-card-h4"]');
@@ -368,7 +369,7 @@ async function runOffersReview({ page, shot, out, fixture }) {
   await card.getByText("−20%").first().waitFor();
   await card.getByText(/^5 س (19|20) د$/).first().waitFor();
   assert.equal(await card.getByText(/نقطة إضافية/).count(), 0, "no points on an offer card");
-  mark("the entry opens with «عروض محدودة», the soonest ending first; each card shows its discount tag and how long is left, and no points (the customer's range strikes nothing)");
+  mark("the entry shows «عروض محدودة» after best sellers, the soonest ending first; each card shows its discount tag and how long is left, and no points (the customer's range strikes nothing)");
 
   // The piece price («سعر القطعة + ربحك حتى»): the regular price struck beside every offer's price.
   await page.getByRole("tab", { name: "حسابي", exact: true }).click();
