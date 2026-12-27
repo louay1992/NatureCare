@@ -312,6 +312,14 @@ withConsole(async open=>{
    assert.equal(seen.sideways,0,'the page does not scroll sideways');
    // One way to write a day everywhere (console-format.js); the machine's own form is for exported files.
    assert.deepEqual((await page.locator('#page').innerText()).match(/\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}:\d{2})?/g)||[],[],'a date in the form of a machine');
+   // The bar holds the only title of the page, whole. The chosen tab and the green button are whole as well.
+   assert.deepEqual(await page.evaluate(()=>{
+    const title=document.querySelector('.topbar .breadcrumbs b'),out=[];
+    if(title.scrollWidth>title.clientWidth+1||title.scrollHeight>title.clientHeight+2)out.push('title: '+title.textContent);
+    const whole=e=>{const b=e.getBoundingClientRect();let l=0,r=innerWidth;for(let p=e.parentElement;p&&p.id!=='page';p=p.parentElement){if(getComputedStyle(p).overflowX!=='visible'){const o=p.getBoundingClientRect();l=Math.max(l,o.left);r=Math.min(r,o.right);}}return b.left>=l-1&&b.right<=r+1;};
+    for(const e of document.querySelectorAll('#page [role=tab][aria-selected=true],#page .button.primary'))if(e.checkVisibility()&&!e.closest('.record-cards')&&!whole(e))out.push(e.innerText.trim());
+    return out;}),[],'cut');
+   if(s.tabs===viewport.width){const seen=await page.locator('#page .pl-tools>.segmented [role=tab]').evaluateAll(l=>l.map(e=>{const b=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return b.left>=p.left-1&&b.right<=p.right+1;}));assert.ok(seen.filter(Boolean).length>=2,'two filters are whole beside each other');}
    if(s.filters){
     const fold=page.locator(`details[data-popover="${s.filters}"]`),panel=fold.locator('.popover-panel'),button=fold.locator('summary');
     assert.equal(await fold.count(),1,'one filters button');
