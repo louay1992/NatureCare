@@ -321,8 +321,8 @@ const fixture=`
    const cards=await page.locator('.today-grid [data-today]').evaluateAll(items=>items.map(el=>el.getBoundingClientRect()));
    assert.equal(cards.length,4);
    assert.ok(cards.every((r,i)=>!i||(Math.abs(r.y-cards[0].y)<2&&r.right<=cards[i-1].left)),width+': four KPI cards in RTL reading order');
-   assert.ok(line.x>split.x&&Math.abs(line.y-split.y)<4&&line.y>=homeToday.y+homeToday.height-1,width+': charts side by side below the cards');
-   assert.ok(recent.y>=line.y+line.height-1&&homeList.y>=recent.y+recent.height-1,width+': open orders then action list');
+   assert.ok(line.x>=homeList.x+homeList.width&&Math.abs(line.y-homeList.y)<4&&line.y>=homeToday.y+homeToday.height-1,width+': the chart and the action list side by side below the cards');
+   assert.ok(recent.y>=line.y+line.height-1&&split.y>=recent.y+recent.height-1,width+': the open orders under the chart, then the distribution');
    await noSideScroll(page,width+' home');await shot('14-home');
    await page.locator('[data-action="ops-open"][data-value="followups:overdue"]').click();
    await page.locator('.ops-table tbody tr').first().waitFor();

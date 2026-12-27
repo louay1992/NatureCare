@@ -1,6 +1,8 @@
 // The home page leads to action. «يحتاج تدخلك» is one list, the most urgent first: what needs the administration,
 // with the count or amount, how long it has waited and who acts; the whole row opens exactly those records with the
-// same filter. Beside it, today against yesterday at the same hour, and the period's orders by where each stands.
+// same filter. Today against yesterday at the same hour leads the page; on a wide page the list stands beside the chart
+// of the orders, on the first screen, and on a phone between the two. One chart answers one question: the line is the
+// movement of the orders, the ring their distribution, the bars the captains' cash.
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
 import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago} from './console-model.js';
@@ -160,25 +162,27 @@ function recentOpenOrders(recent){
   <table><thead><tr><th scope="col">رقم الطلب</th><th scope="col">الزبون</th><th scope="col">المنطقة</th><th scope="col">المبلغ</th><th scope="col">الحالة</th><th scope="col">وقت الإنشاء</th></tr></thead><tbody>${rows}</tbody></table>
  </section>`;
 }
-function dailyTasks(s) {
- const can = route => !s.routes || s.routes.some(([id])=>route===id);
- const low = s.attention?.items?.find(x=>x.id==='low_stock');
+function workControls() {
  return `<div class="work-controls" data-work-controls>
   <div role="group" aria-label="وضع الرئيسية">
    <button type="button" data-work-mode="management">الإدارة</button>
    <button type="button" data-work-mode="operations">التشغيل</button>
   </div>
   <button type="button" data-work-urgent hidden aria-controls="attention-title">${icon('warning-circle')} عاجل <bdi></bdi></button>
-  <button type="button" data-work-toggle aria-controls="work-graphs work-trends">${icon('caret-down')}<span>طيّ الرسوم</span></button>
+  <button type="button" data-work-toggle aria-controls="work-graphs work-split work-trends">${icon('caret-down')}<span>طيّ الرسوم</span></button>
  </div>
- <div data-work-sales role="status" hidden></div>
- <section class="work-daily" aria-labelledby="daily-title">
-  <h2 id="daily-title">مهام اليوم</h2>
+ <div data-work-sales role="status" hidden></div>`;
+}
+// The lists opened every day whatever waits in them, at the foot of what needs the administration.
+function dailyTasks(s) {
+ const can = route => !s.routes || s.routes.some(([id])=>route===id);
+ const low = s.attention?.items?.find(x=>x.id==='low_stock');
+ return `<section class="work-daily" aria-labelledby="daily-title">
+  <h3 id="daily-title">مهام اليوم</h3>
   ${can('followups')?button('الطلبات المؤجلة','ops-open','followups:postponed','text','calendar-blank'):''}
   ${can('decisions')?button('طلبات القرار','ops-open','decisions:open','text','note-pencil'):''}
   ${can('stock')?(low?button('المخزون المنخفض · '+N(low.count),'attention-open','low_stock','text','warehouse'):button('فحص المخزون','route','stock','text','warehouse')):''}
- </section>
- <div class="home-today" id="work-graphs" data-work-graphs></div>`;
+ </section>`;
 }
 
 function recentActivity(s) {
@@ -204,17 +208,18 @@ export function homePage(s){
  return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>
  <div class="home-grid">
   <div class="home-today" data-today-slot>${todaySlot(s)}</div>
-  ${dailyTasks(s)}
-  ${s.loaded?recentOpenOrders(open.rows):''}
-  <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title" tabindex="-1">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${list}</section>
+  ${workControls()}
+  <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title" tabindex="-1">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${list}${dailyTasks(s)}</section>
+  <div class="home-main"><div id="work-graphs" data-work-graphs></div>${s.loaded?recentOpenOrders(open.rows):''}
+   <section class="panel journey-panel"><div class="panel-head"><h2>الطلب في طريقه</h2><details class="info-tip"><summary aria-label="عن مراحل الطلب">${icon('info')}</summary><p>الطلبات المفتوحة حسب المرحلة؛ كل مرحلة تفتح طلباتها. الإسناد والحجز والتسليم والتحصيل مراحل مستقلة، وأثر كل إجراء في «تتبع الأثر» داخل الطلب.</p></details></div>
+   ${stages.map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.total?n/open.total:0})"></i></span></button>`).join('')}</section></div>
  </div>
- <div id="work-trends" data-trends-slot>${trendsPanel(s.trends)}</div>
  <div class="home-lower">
-  <section class="panel journey-panel"><div class="panel-head"><h2>الطلب في طريقه</h2><details class="info-tip"><summary aria-label="عن مراحل الطلب">${icon('info')}</summary><p>الطلبات المفتوحة حسب المرحلة؛ كل مرحلة تفتح طلباتها. الإسناد والحجز والتسليم والتحصيل مراحل مستقلة، وأثر كل إجراء في «تتبع الأثر» داخل الطلب.</p></details></div>
-   ${stages.map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.total?n/open.total:0})"></i></span></button>`).join('')}</section>
+  <div id="work-split" data-work-split></div>
+  <div id="work-trends" data-trends-slot>${trendsPanel(s.trends)}</div>
+  ${recentActivity(s)}
   <section class="readiness" aria-label="الجاهزية"><h2>الجاهزية</h2>${readiness.map(([l,v,r,i])=>`<button type="button" class="readiness-item" data-action="home-ready" data-value="${r}">${icon(i)}<span>${E(l)}</span><b>${E(v)}</b></button>`).join('')}</section>
- </div>
- ${recentActivity(s)}</div>`;
+ </div></div>`;
 }
 
 // ---- Audit log: filtered and paged on the server ----
