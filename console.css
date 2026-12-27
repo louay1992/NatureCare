@@ -2341,8 +2341,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .tab-icon::before{content:'';position:absolute;inset:0;border-radius:inherit;background:var(--mint);transform:scaleX(.2);opacity:0;transition:transform .26s var(--ease-out),opacity .18s}
  .tab-icon>.icon{position:relative;width:22px;height:22px}
  .tab-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .tab-item[aria-current=page],.tab-more.current{color:var(--forest)}
- .tab-item[aria-current=page] .tab-icon::before,.tab-more.current .tab-icon::before{transform:none;opacity:1}
+ .tab-item:is([aria-current=page],.current){color:var(--forest)}
+ .tab-item:is([aria-current=page],.current) .tab-icon::before{transform:none;opacity:1}
  .tab-item:active .tab-icon{transform:scale(.92)}
  .tab-item:focus-visible{outline:3px solid #3b7a5c;outline-offset:-3px}
  .tab-badge{--badge-text:min(.6875rem,15px);--badge:min(1.125rem,24px);position:absolute;inset-block-start:-3px;inset-inline-end:4px;min-width:var(--badge);height:var(--badge);padding:0 5px;border-radius:12px;background:#b3412f;color:#fff;font:700 var(--badge-text)/var(--badge) NCArabic,Arial,sans-serif;text-align:center;box-shadow:0 0 0 2px #fcfcf9}

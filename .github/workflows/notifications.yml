@@ -120,6 +120,7 @@ jobs:
           - group: home
             commands: |
               node tests/console-home-layout-browser.cjs
+              node tests/console-section-tabs-browser.cjs
           - group: typed
             commands: |
               node tests/console-order-draft-browser.cjs

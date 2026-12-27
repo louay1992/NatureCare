@@ -74,10 +74,11 @@ export function peerTransferPage(s){
  const stats=p?.stats||{};
  const metric=(key,label,i,caption)=>`<button type="button" class="peer-metric${f.status===key?' selected':''}" data-action="peer-status" data-value="${key}" aria-pressed="${f.status===key}"><span>${icon(i)}${E(label)}</span><strong>${N(stats[key]||0)}</strong><small>${E(caption)}</small></button>`;
  const tab=(k,label,i)=>`<button type="button" role="tab" aria-selected="${kind===k}" data-action="peer-route" data-value="peer-${k}" class="peer-tab${kind===k?' selected':''}">${icon(i)}<span>${label}</span></button>`;
- if(mode!=='operations')return `<section class="peer-workspace" aria-label="عمليات بين الكباتن"><div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','المناقلات','package')}${tab('cash','التحويلات المالية','wallet')}</div>${modeTabs(mode)}${auxiliaryPage(s,mode)}</section>`;
+ if(mode!=='operations')return `<section class="peer-workspace" aria-label="عمليات بين الكباتن">${modeTabs(mode)}${auxiliaryPage(s,mode)}</section>`;
  const visible=p?`${counted(p.total,'عملية',filteredBy(f)?'مطابق':'')}${rows.length?` · ${N(st.offset+1)}–${N(st.offset+rows.length)}`:''}`:'';
+ // One kind is chosen in the tabs above the page. Both together (from the home page) are a choice of their own.
  return `<section class="peer-workspace" aria-label="عمليات بين الكباتن">
-  <div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','المناقلات','package')}${tab('cash','التحويلات المالية','wallet')}${kind==='all'?'<button type="button" role="tab" aria-selected="true" class="peer-tab selected" data-action="peer-scope-all">كل العمليات</button>':''}</div>${modeTabs(mode)}
+  ${kind==='all'?`<div class="peer-switch" role="tablist" aria-label="نوع العملية">${tab('stock','المناقلات','package')}${tab('cash','التحويلات المالية','wallet')}<button type="button" role="tab" aria-selected="true" class="peer-tab selected" data-action="peer-scope-all">كل العمليات</button></div>`:''}${modeTabs(mode)}
   <div class="peer-intro"><div class="peer-emblem" aria-hidden="true">${icon(kind==='cash'?'wallet':kind==='all'?'arrows-clockwise':'package')}</div><div><h2>${kind==='all'?'كل العمليات بين الكباتن':kind==='cash'?'العهدة تنتقل. إجمالي الشركة ثابت.':'حجز واضح. استلام موثّق.'}</h2><p>${kind==='all'?'البضاعة والعهدة ضمن حالة المتابعة المختارة من الرئيسية.':kind==='cash'?'تنتقل مسؤولية النقد بعد الاستلام؛ التحويل ليس تحصيلًا جديدًا أو تسديدًا للشركة.':'لا تُتاح القطع للمستلم قبل التأكيد، وتبقى الفروقات محجوزة حتى المطابقة.'}</p></div>
    ${settings&&kind!=='all'?`<span class="peer-enabled ${settings[kind+'_enabled']?'active':''}">${settings[kind+'_enabled']?'مفعّل':'غير مفعّل'}</span>`:''}</div>
   <div class="peer-metrics" aria-label="مؤشرات المطابقة">${metric('pending','بانتظار الاستلام','clock-counter-clockwise','الحجز قائم حتى حسم العملية')}${metric('disputed','بحاجة للمطابقة','warning-circle','اختلاف موثّق يحتاج متابعة')}${metric('overdue','متأخرة','calendar-blank','حسب مهلة الإدارة المعتمدة')}</div>
@@ -148,11 +149,10 @@ export function peerTransfersController(ctx){
  const readKey=()=>state.peerTransfers.view==='operations'?routeKind(state.route):state.peerTransfers.view;
  // A server without the peer migrations answers PGRST202 (or 42883). That is "not installed", not a failure: hide the
  // two routes and the home panel instead of showing raw PostgREST text.
- function hideRoutes(){document.querySelectorAll('.nav-item').forEach(a=>{if(PEER_ROUTES.includes(a.hash?.slice(1)))a.hidden=true;});}
  async function call(name,args){
   // Keep the raw error code for older installations, but share the home read budget.
   const r=await backend.request(name,args);
-  if(r.error){if(missingFunction(r.error)){state.peerTransfers.available=false;hideRoutes();throw Error(UNAVAILABLE);}throw Error(arabicError(r.error,'تعذّر تنفيذ العملية. يلزم تحديث القسم وإعادة المحاولة.'));}
+  if(r.error){if(missingFunction(r.error)){state.peerTransfers.available=false;ctx.routesChanged();throw Error(UNAVAILABLE);}throw Error(arabicError(r.error,'تعذّر تنفيذ العملية. يلزم تحديث القسم وإعادة المحاولة.'));}
   state.peerTransfers.available=true;return r.data;
  }
  const current=()=>state.peerTransfers[readKey()];
@@ -342,7 +342,7 @@ export function peerTransfersController(ctx){
   finally{exporting=false;free();}
  }
  async function click(a,v){
-  if(a==='peer-route'){clearTimeout(timer);state.peerTransfers.view='operations';delete state.peerTransfers[routeKind(v)].filters.kind;ctx.navigate(v);if(state.route===v)document.querySelector(`#page [data-action="peer-route"][data-value="${CSS.escape(v)}"]`)?.focus({preventScroll:true});return;}
+  if(a==='peer-route'){clearTimeout(timer);state.peerTransfers.view='operations';delete state.peerTransfers[routeKind(v)].filters.kind;ctx.navigate(v);if(state.route===v)document.querySelector(`#section-tabs [href="/console#${CSS.escape(v)}"]`)?.focus({preventScroll:true});return;}
   if(a==='peer-scope-all'){await load();return;}
   if(a==='peer-summary-retry'){await loadSummary();return;}
   if(a==='peer-home-open'){if(!['open','pending','disputed','overdue'].includes(v))return;state.peerTransfers.view='operations';state.peerTransfers.stock={...initial(),filters:{...initial().filters,status:v,kind:'all'}};ctx.navigate('peer-stock');return;}

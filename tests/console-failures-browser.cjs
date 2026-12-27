@@ -24,7 +24,7 @@ withConsole(async open=>{
  const unread=rows=>rows.filter(({text,alert})=>TECHNICAL.test(text)||alert&&/[A-Za-z]{3,}/.test(text.replace(NAMES,''))).map(x=>x.text);
 
  const {page,context}=await open();
- const sections=await page.evaluate(()=>[...document.querySelectorAll('.nav-item')].map(a=>a.hash.slice(1)));
+ const sections=await page.evaluate(()=>[...document.querySelectorAll('.nav-item')].flatMap(a=>a.dataset.routes.split(' ')));
  assert.ok(sections.length>=36,'the owner has every section ('+sections.length+')');
  await context.close();
 

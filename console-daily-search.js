@@ -1,5 +1,5 @@
 import {escapeHTML as E,matches,ROUTES} from './console-model.js';
-import {plain} from './console-presentation.js';
+import {menuEntry,plain,sectionTabs} from './console-presentation.js';
 
 const labels={
  'filtered-orders':'اختصارات البحث',person:'الحسابات',order:'الطلبات',
@@ -58,7 +58,11 @@ function named(q,rows){
  const own=rows.filter(r=>matches(q,r.title)||holds(asked,words(r.title)));
  return [...own,...rows.filter(r=>!own.includes(r)&&holds(asked,words(r.title+' '+r.also)))];
 }
-export const sectionResults=(q,routes)=>named(q,routes.map(([id,title,icon])=>({type:'route',id,title,icon,also:ALSO[id]||'',subtitle:q.trim()?'قسم الإدارة':'الانتقال إلى القسم'})));
+// A section that shares an entry of the menu answers to the entry and to its tab as well, and says where it stands.
+export const sectionResults=(q,routes)=>named(q,routes.map(([id,title,icon])=>{
+ const tab=sectionTabs(routes,id).find(([key])=>key===id)?.[1]||'',entry=tab&&menuEntry(routes,id).title;
+ return {type:'route',id,title,icon,also:[ALSO[id],tab,entry].join(' '),subtitle:!q.trim()?'الانتقال إلى القسم':tab&&entry!==title?`ضمن «${entry}»`:'قسم الإدارة'};
+}));
 /** `may(route)`: whether the account may write in that section; it is asked for null too. */
 export const commandResults=(q,may)=>named(q,COMMANDS.filter(c=>may(c.route)).map(c=>({...c,type:'command',subtitle:ROUTES.find(r=>r[0]===c.route)?.[1]||'اللوحة'})));
 /** The number in «#5», «طلب 5» or «رقم 5»; null for anything else, a bare number included: that may be a phone or a code. */

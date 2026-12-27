@@ -229,7 +229,7 @@ window.supabase={createClient:()=>({
      await directory.filter({hasText:'حساب marketer'}).waitFor();
      const links=page.locator('.sidebar nav .nav-item');
      await links.first().waitFor();
-     const destinations=await links.evaluateAll(items=>items.map(item=>item.getAttribute('href')));
+     const destinations=await links.evaluateAll(items=>items.flatMap(item=>item.dataset.routes.split(' ').map(id=>'/console#'+id)));
      assert.equal(new Set(destinations).size,destinations.length);
      assert.ok(destinations.includes('/console#downloads'));
      let downloadsReads=0;
@@ -240,7 +240,9 @@ window.supabase={createClient:()=>({
      });
      for(const url of destinations){
        assert.match(url,/^\/console#[a-z]+(?:-[a-z]+)*$/);
-       await page.locator('.sidebar nav a[href="'+url+'"]').click();
+       // A section that shares an entry of the menu is opened from the tabs above the page.
+       const own=page.locator('.sidebar nav a[href="'+url+'"]');
+       await (await own.count()?own:page.locator('#section-tabs a[href="'+url+'"]')).click();
        await page.locator('.nav-item[aria-current="page"][href="'+url+'"]').waitFor();
        await page.locator('#page h1').waitFor();
        if(url==='/console#downloads'){
@@ -269,7 +271,7 @@ window.supabase={createClient:()=>({
      await page.locator('.sidebar a[href="/console#staff"]').click();
      await page.getByRole('tab',{name:/كباتن التوصيل/}).waitFor();
      assert.equal(await page.getByRole('tab',{name:/حسابات اللوحة/}).count(),0,'a company administrator does not see owner invitations');
-     await page.locator('.sidebar a[href="/console#diagnostics"]').click();
+     await page.locator('.sidebar a[data-routes~="diagnostics"]').click();await page.locator('#section-tabs a[href="/console#diagnostics"]').click();
      const reports=page.locator('#diagnostics-center');
      await reports.getByRole('alert').filter({hasText:'تفويض التشخيص التقني'}).waitFor();
      assert.equal(await reports.locator('.diagnostic-empty,[data-diagnostic-action="verify"]').count(),0);
@@ -358,7 +360,7 @@ window.supabase={createClient:()=>({
      await page.locator('#sheet').getByRole('button',{name:'إغلاق',exact:true}).click();
      await page.evaluate(()=>window.qaResetMfa());
      await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
-     await page.locator('.sidebar a[href="/console#diagnostics"]').click();
+     await page.locator('.sidebar a[data-routes~="diagnostics"]').click();await page.locator('#section-tabs a[href="/console#diagnostics"]').click();
      const reports=page.locator('#diagnostics-center');
      const verify=reports.getByRole('button',{name:'تحقّق واعرض التقارير'});
      await verify.waitFor();

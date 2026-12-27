@@ -242,7 +242,7 @@ const fixture=`
   await sheet.getByText('استلام جزئي أو به فرق',{exact:true}).waitFor();
   assert.equal((await last('stock_transfer_action')).p_payload.bucket,'received');
   await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
-  await page.getByRole('link',{name:'مناقلات المستودعات',exact:true}).click();
+  await page.getByRole('link',{name:'المناقلات والتحويلات',exact:true}).click();
   await main.getByText('SHIP-71',{exact:true}).waitFor();
   await main.getByLabel('الحالة',{exact:true}).selectOption('ready');
   await main.getByText('لا توجد مناقلات مطابقة',{exact:true}).waitFor();

@@ -1,6 +1,7 @@
 // A work profile changes order and shortcuts only. The existing route list is authoritative.
 // Preferences are local to the signed-in account. Never retain search terms or record identifiers.
-import { escapeHTML as E } from './console-model.js'
+import { ROUTES, escapeHTML as E } from './console-model.js'
+import { menuEntry, sectionStrip } from './console-presentation.js'
 
 const profiles = new Map([
   ['management', ['الإدارة العامة', ['home', 'orders', 'catalogue', 'teams']]],
@@ -46,12 +47,65 @@ export function preferredRoute(key, routes) {
   return allowed.values().next().value || ''
 }
 
-export function setupRail(key, notify, icon) {
+// Written only when it changes: the rail below watches these attributes.
+const put = (el, name, value) => {
+  if (value === null) el.removeAttribute(name)
+  else if (el.getAttribute(name) !== value) el.setAttribute(name, value)
+}
+/** Marks the section on screen in the menu and in the tabs above the page. `routes`: what the account may open now. */
+export function paintSections(routes, route) {
+  const open = new Set(routes.map(([id]) => id))
+  for (const link of document.querySelectorAll('.sidebar .nav-item')) {
+    const ids = link.dataset.routes.split(' ').filter(id => open.has(id))
+    link.hidden = !ids.length
+    if (!ids.length) continue
+    const entry = menuEntry(routes, ids[0], route), here = ids.includes(route)
+    put(link, 'data-routes', entry.routes.join(' '))
+    put(link, 'href', '/console#' + entry.id)
+    // An entry left with one section becomes that section.
+    if (link.dataset.tip !== entry.title) {
+      link.dataset.tip = link.querySelector('span').textContent = entry.title
+      link.querySelector('use').setAttribute('href', '/console-assets/icons.svg#' + entry.icon)
+    }
+    link.classList.toggle('selected', here)
+    put(link, 'aria-current', here ? 'page' : null)
+  }
+  let strip = document.getElementById('section-tabs')
+  if (!strip) return
+  const next = document.createElement('div')
+  next.innerHTML = sectionStrip(routes, route)
+  // The same tabs stay where they are, with the place they were scrolled to.
+  if (strip.dataset.routes !== next.firstChild.dataset.routes) {
+    strip.replaceWith(next.firstChild)
+    strip = document.getElementById('section-tabs')
+  }
+  for (const tab of strip.children) {
+    const here = tab.hash === '#' + route
+    if (here && tab.getAttribute('aria-current')) continue
+    put(tab, 'aria-current', here ? 'page' : null)
+  }
+  const tab = strip.querySelector('[aria-current]')
+  if (tab && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2
+}
+/** Marks the bar's own tab of the section on screen, or the one it shares an entry of the menu with. */
+export function markTabbar(route) {
+  const tabs = Array.from(document.querySelectorAll('.tab-item[data-tab]'))
+  const near = document.querySelector('.sidebar .nav-item[aria-current="page"]')?.dataset.routes?.split(' ') || []
+  const own = tabs.find(a => a.dataset.tab === route) || tabs.find(a => near.includes(a.dataset.tab))
+  for (const a of tabs) {
+    put(a, 'aria-current', a !== own ? null : a.dataset.tab === route ? 'page' : 'true')
+    a.classList.toggle('current', a === own)
+  }
+  document.querySelector('.tab-more')?.classList.toggle('current', !own)
+}
+
+export function setupRail(key, notify, icon, routes = ROUTES) {
   const rail = document.getElementById('sidebar')
   if (!rail?.querySelector('.nav-item')) return
-  const byId = new Map(Array.from(rail.querySelectorAll('.nav-item'), a => [a.hash.slice(1), a]))
+  const names = new Map(routes.map(([id, name, symbol]) => [id, [name, symbol]]))
+  const opened = () => Array.from(rail.querySelectorAll('.nav-item')).filter(a => !a.hidden).flatMap(a => a.dataset.routes.split(' '))
   const current = () => rail.querySelector('.nav-item[aria-current="page"]')?.hash.slice(1)
-  const title = id => byId.get(id).querySelector('span').textContent
+  const title = id => names.get(id)[0], symbol = id => icon(names.get(id)[1])
   const slot = rail.querySelector('[data-nc-faves]')
   const pin = rail.querySelector('[data-nc-pin]')
   const groups = Array.from(rail.querySelectorAll('[data-nc-group]'))
@@ -62,12 +116,12 @@ export function setupRail(key, notify, icon) {
   const recentKey = key + ':recent'
   let allowed, recents = read(recentKey), active = current(), recentMode = false, draft = null
   let prefs = {
-    profile: workProfile(key), start: preferredRoute(key, Array.from(byId)),
+    profile: workProfile(key), start: preferredRoute(key, opened().map(id => [id])),
     single: saved?.single === true,
     pins: Array.isArray(saved?.pins) ? saved.pins : Array.isArray(old) ? old : ['orders', 'catalogue', 'teams'],
   }
   function restrict() {
-    allowed = new Set(Array.from(byId.keys()).filter(id => !byId.get(id).hidden))
+    allowed = new Set(opened())
     prefs.pins = pick(prefs.pins, allowed)
     if (!available(prefs.profile, allowed).length) prefs.profile = 'management'
     if (!allowed.has(prefs.start)) prefs.start = Array.from(allowed).find(startable) || ''
@@ -84,7 +138,7 @@ export function setupRail(key, notify, icon) {
   }
   function reveal(reset = false) {
     for (const button of groups) {
-      const currentGroup = button.nextElementSibling.contains(byId.get(active) || null)
+      const currentGroup = !!button.nextElementSibling.querySelector('[aria-current="page"]')
       if (prefs.single || reset || currentGroup) expand(button, !prefs.single || currentGroup)
     }
   }
@@ -102,22 +156,18 @@ export function setupRail(key, notify, icon) {
         if (!a) {
           a = document.createElement('a')
           a.className = 'tab-item'
-          a.href = byId.get(id).getAttribute('href')
+          a.href = '/console#' + id
           a.dataset.tab = id
           a.innerHTML = '<span class="tab-icon"><b class="tab-badge" aria-hidden="true" hidden></b></span>' +
             '<span class="tab-label"></span><span class="sr-only tab-badge-text"></span>'
-          a.firstElementChild.prepend(byId.get(id).querySelector('svg').cloneNode(true))
+          a.firstElementChild.insertAdjacentHTML('afterbegin', symbol(id))
           a.querySelector('.tab-label').textContent = shortLabels.get(id) || title(id)
           a.setAttribute('aria-label', title(id))
         }
         tabs.insertBefore(a, more)
       }
     }
-    for (const a of tabs.querySelectorAll('[data-tab]')) {
-      if (a.dataset.tab === active) a.setAttribute('aria-current', 'page')
-      else a.removeAttribute('aria-current')
-    }
-    more.classList.toggle('current', !ids.includes(active))
+    markTabbar(active)
   }
   function save(next) {
     // Keep an employee's previous pin order when switching away and back.
@@ -152,13 +202,12 @@ export function setupRail(key, notify, icon) {
       editor()
     } else {
       for (const id of items) {
-        const source = byId.get(id)
         const button = document.createElement('button')
         button.type = 'button'
         button.dataset.action = 'route'
         button.dataset.value = id
         if (id === active) button.setAttribute('aria-current', 'page')
-        button.append(source.querySelector('svg').cloneNode(true), source.querySelector('span').cloneNode(true))
+        button.innerHTML = symbol(id) + '<span>' + E(title(id)) + '</span>'
         slot.append(button)
       }
       if (!items.length) {
@@ -301,7 +350,7 @@ export function setupRail(key, notify, icon) {
   // Keep the active group and shortcuts aligned even if a capability disappears after login.
   const watcher = new MutationObserver(changes => {
     const changed = current() !== active
-    if (!changed && !changes.some(c => c.attributeName === 'hidden' && c.target.matches('.nav-item'))) return
+    if (!changed && !changes.some(c => ['hidden', 'data-routes'].includes(c.attributeName) && c.target.matches('.nav-item'))) return
     active = current()
     draft = null
     restrict()
@@ -310,6 +359,6 @@ export function setupRail(key, notify, icon) {
     paint()
     mobileTabs()
   })
-  watcher.observe(rail.querySelector('nav'), { subtree: true, attributes: true, attributeFilter: ['aria-current', 'hidden'] })
+  watcher.observe(rail.querySelector('nav'), { subtree: true, attributes: true, attributeFilter: ['aria-current', 'href', 'hidden', 'data-routes'] })
   return () => watcher.disconnect()
 }

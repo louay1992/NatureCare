@@ -301,20 +301,21 @@ test('after a filter or a tab chosen from the keyboard, the focus stays on it',a
   stock:[on('supply-tab','holds')],
   shipping:[on('ship-tab','settlements'),on('ship-tab','orders')],
   'wait-supply':[on('wsup-tab','direct'),act('wsup-refresh')],
-  'peer-stock':[on('peer-mode','operations'),on('peer-status','overdue'),on('peer-route','peer-stock')],
+  'peer-stock':[on('peer-mode','operations'),on('peer-status','overdue'),'.section-tab[href="/console#peer-stock"]'],
   'captain-requests':[on('creq-tab','approved'),'select[data-creq-field=kind]'],
   incentives:['select[data-inc-field=status]',act('inc-refresh')],
   rounds:[on('ops-tab','all'),'select[data-ops-field=captain]']};
  for(const [route,controls] of Object.entries(places)){
   await page.evaluate(r=>{location.hash='#'+r;},route);
-  for(const control of controls){
-   const field=page.locator('#page '+control).first();
+  for(const name of controls){
+   // The tabs above the page stand beside it, not in it (finding 72).
+   const control=name.startsWith('.section-tab')?name:'#page '+name,field=page.locator(control).first();
    await field.waitFor();await page.waitForTimeout(150);
    await field.focus();
-   if(control.startsWith('select'))await field.evaluate(el=>{el.selectedIndex=el.options.length-1;for(const type of ['input','change'])el.dispatchEvent(new Event(type,{bubbles:true}));});
+   if(name.startsWith('select'))await field.evaluate(el=>{el.selectedIndex=el.options.length-1;for(const type of ['input','change'])el.dispatchEvent(new Event(type,{bubbles:true}));});
    else await page.keyboard.press('Enter');
    await page.waitForTimeout(250);
-   assert.equal(await page.evaluate(c=>!!document.activeElement?.matches('#page '+c),control),true,route+' '+control);
+   assert.equal(await page.evaluate(c=>!!document.activeElement?.matches(c),control),true,route+' '+name);
   }
  }
  // Whoever has moved on is not called back, and another section starts from its own top.
