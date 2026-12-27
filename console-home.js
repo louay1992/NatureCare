@@ -10,6 +10,7 @@ import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js'
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
+import {onPhone,phoneTools,phoneFilters,phoneSearch,phoneCard,phoneCards,listHead} from './console-phone-lists.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 export const ATTENTION={
@@ -221,9 +222,11 @@ export const blankAudit=()=>({filters:{search:'',kind:'',action:'',from:'',to:''
 export function auditPage(s){
  const a=s.audit||blankAudit(),f=a.filters,res=a.result,kinds=res?.kinds||Object.keys(AUDIT_KINDS);
  const sel=(key,label,options)=>`<label class="filter-control"><span class="sr-only">${E(label)}</span><select data-audit-filter="${key}" aria-label="${E(label)}">${options.map(([v,l])=>`<option value="${E(v)}" ${v===f[key]?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
- const bar=`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-audit-filter="search" placeholder="اسم السجل أو المنفذ…" aria-label="البحث في السجل" value="${E(f.search)}"></label><div class="toolbar-end filters">
-  ${sel('kind','النوع',[['','كل الأنواع'],...kinds.map(k=>[k,AUDIT_KINDS[k]||k])])}${sel('action','العملية',[['','كل العمليات'],['INSERT','إضافة'],['UPDATE','تعديل'],['DELETE','إزالة']])}
-  <label class="field compact"><span>من</span><input type="date" data-audit-filter="from" value="${E(f.from)}"></label><label class="field compact"><span>إلى</span><input type="date" data-audit-filter="to" value="${E(f.to)}"></label>
+ const choices=`${sel('kind','النوع',[['','كل الأنواع'],...kinds.map(k=>[k,AUDIT_KINDS[k]||k])])}${sel('action','العملية',[['','كل العمليات'],['INSERT','إضافة'],['UPDATE','تعديل'],['DELETE','إزالة']])}
+  <label class="field compact"><span>من</span><input type="date" data-audit-filter="from" value="${E(f.from)}"></label><label class="field compact"><span>إلى</span><input type="date" data-audit-filter="to" value="${E(f.to)}"></label>`;
+ const bar=onPhone()?phoneTools(phoneSearch('data-audit-filter="search"',f.search,'البحث في السجل باسم السجل أو المنفذ'),phoneFilters('audit-filters',choices,{active:['kind','action','from','to'].filter(k=>f[k]).length,clear:clearButton('list-clear','audit'),count:res?counted(res.total,'سجل'):''}))
+  :`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-audit-filter="search" placeholder="اسم السجل أو المنفذ…" aria-label="البحث في السجل" value="${E(f.search)}"></label><div class="toolbar-end filters">
+  ${choices}
   ${a.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}</div></div>`;
  let body;
  if(a.error&&!res)body=readError(a.error,'audit-retry');
@@ -231,8 +234,9 @@ export function auditPage(s){
  else if(!res.rows.length)body=noRows({filtered:Object.values(f).some(Boolean),clear:clearButton('list-clear','audit'),title:'لا سجلات بعد',text:'تظهر التغييرات بعد أول عملية محفوظة.',icon:'clock-counter-clockwise'});
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`${a.error?readError(a.error,'audit-retry'):''}<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>
+  body=`${a.error?readError(a.error,'audit-retry'):''}${onPhone()?phoneCards(res.rows.map(r=>phoneCard({attrs:`data-audit-row="${E(r.id)}"`,title:r.name||'—',tag:`<small>${dateTime(r.at)}</small>`,
+    lines:[{html:`${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)} · ${E(r.actor||'—')}`},r.fields?.length&&{short:'الحقول المتغيرة: '+r.fields.join('، ')}]})),'سجل العمليات'):`<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E((r.fields||[]).join('، ')||'—')}</small></td></tr>`).join('')}</tbody></table></div>`}
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
  }
- return `<section class="panel orders-panel">${panelHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وما الحقول التي تغيرت. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
+ return `<section class="panel orders-panel">${listHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وما الحقول التي تغيرت. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
 }
