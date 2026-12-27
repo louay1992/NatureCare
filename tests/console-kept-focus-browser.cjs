@@ -7,6 +7,8 @@ withConsole(async open=>{
  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   const {page,context,mode,faults,settle}=await open({viewport}),name=viewport.width+': ';
   mode.answers.admin_marketer_programme={club_schema:1,claims:[],tiers:[1,2].map(n=>({id:n,title:'مستوى '+n,threshold:(n-1)*100,benefits:''})),campaigns:[],collections:[],voucher_schema:1,voucher_metrics:{},vouchers:[],settings:{level_days:30,validity_days:null}};
+  mode.answers.admin_team_filters={supervisors:[{id:'s1',name:'سلمى',teams:1}],managers:[],deputies:[]};
+  mode.answers.admin_team_directory={total:1,offset:0,limit:50,summary:{teams:1,active:1,approved:3,capacity:100,team_requests:0},rows:[{id:'t1',team_no:1,name:'فريق الشام',code:'SHAM201',active:true,marketers:3,capacity:100,pending:0,supervisor_id:'s1',supervisor:'سلمى',captains:[]}]};
   const at=()=>page.evaluate(()=>{const e=document.activeElement;return e.dataset.value||e.closest('[data-popover]')?.dataset.popover||e.nodeName;});
   const chips=()=>page.locator('#page [data-action=order-filter-clear]').evaluateAll(l=>l.map(b=>b.dataset.value));
   const press=async()=>{await page.keyboard.press('Enter');await page.waitForTimeout(200);await settle();};
@@ -23,6 +25,14 @@ withConsole(async open=>{
   await page.evaluate(()=>{location.hash='finance';});await page.waitForTimeout(150);await settle();
   await page.getByRole('button',{name:'مبالغ مستحقة فقط'}).locator('visible=true').first().focus();await press();
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'مبالغ مستحقة فقط',name+'the switch keeps the focus');
+  // «مسح الفلاتر» leaves with the filters it cleared: in a phone's sheet the way on takes the focus, on a desk the search.
+  await page.evaluate(()=>{location.hash='teams';});await page.locator('#page select option[value="s1"]').first().waitFor({state:'attached'});await settle();
+  const phone=viewport.width<=760,filters=page.locator('#page [data-popover="team-filters"]');
+  if(phone){await filters.locator('summary').focus();await press();}
+  await (phone?filters:page.locator('#page')).locator('select').locator('visible=true').first().selectOption('s1');await settle();
+  await (phone?filters:page.locator('#page')).getByRole('button',{name:'مسح الفلاتر',exact:true}).focus();await press();
+  assert.equal(await page.evaluate(()=>{const e=document.activeElement;return e.matches('.popover-done')?'way on':e.matches('input[type=search]')?'search':e.nodeName;}),phone?'way on':'search',name+'the focus after the filters are cleared');
+  assert.equal(await filters.evaluateAll(l=>l.some(d=>d.open)),phone,name+'the sheet stays');await page.keyboard.press('Escape');
   // A question is read with its words: they describe its window.
   await page.evaluate(()=>{location.hash='points';});await page.waitForTimeout(150);await settle();await page.evaluate(()=>document.querySelector('[data-club-section="tiers"]').click());
   await page.locator('form[data-programme-form=tier] [name=title]').first().fill('زهرة أولى');await page.evaluate(()=>{location.hash='finance';});

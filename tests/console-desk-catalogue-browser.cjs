@@ -46,15 +46,21 @@ const QUIET=['إعداد التصنيفات','خطط ساعدني','تنبيها
    assert.ok(m.low>=40&&m.high<=76,`rows on ${width}: ${m.low}–${m.high}`);
    assert.deepEqual((await line(page,QUIET)).filter(x=>typeof x==='string'),[],'every tool is there on '+width);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,'no sideways scroll on '+width);
+   if(width===1440)assert.equal(await page.locator('#page .table-scroll').first().evaluate(e=>e.scrollWidth-e.clientWidth),0,'every column up to the state is seen at 1440');
    await c.context.close();
   }
 
-  // A phone keeps the arrangement it had: the readiness button above the list, the rest in the filters sheet.
+  // A phone keeps the same tools in one sheet beside its filters, and no quiet row over the list.
   c=await at({width:390,height:844});({page}=c);
-  assert.ok(await page.locator('.launch-entry').getByRole('button',{name:'جاهزية الإطلاق'}).isVisible());
   assert.equal(await page.locator('.rank-bar').isVisible(),false);
   await page.locator('[data-popover="cat-filters"] > summary').click();
   for(const name of QUIET.slice(0,4))assert.ok(await page.locator('.cat-filters-panel').getByRole('button',{name}).isVisible(),name);
+  await page.locator('.cat-filters-panel .popover-done').click();await page.locator('[data-popover="cat-apps"] > summary').click();
+  for(const name of ['جاهزية الإطلاق','حفظ العرض'])assert.ok(await page.locator('[data-popover="cat-apps"]').getByRole('button',{name}).isVisible(),name);
+  await page.locator('[data-popover="cat-apps"]').getByRole('button',{name:'إغلاق'}).click();
+  // The same line about «تحديد الكل» stands with the actions of the chosen products.
+  await page.locator('[data-select-product]').first().check();await page.locator('[data-popover="cat-bulk"] > summary').click();
+  assert.ok(await page.locator('.cat-bulk-actions').getByText('تحديد الكل يشمل النتائج المطابقة في كل الصفحات').isVisible());
   assert.deepEqual(c.faults,[]);await c.context.close();
  });
  console.log('✓ products on a desk: two short rows of tools, sixteen whole products at 2048×1050, every tool in reach at 1440, 1280 and 1024');

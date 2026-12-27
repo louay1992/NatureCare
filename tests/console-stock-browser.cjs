@@ -149,7 +149,11 @@ const fixture=`
   const count=main.getByRole('region',{name:'العدّ السريع'});
   await count.getByText('متاح للكباتن').waitFor();
   await count.getByText('إيقاف وإخفاء').click();
-  await count.getByText('تراجع').click();
+  // The buttons take each other's place, and the keyboard stays with them.
+  const at=()=>page.evaluate(()=>document.activeElement.textContent);
+  assert.equal(await at(),'رجوع');
+  await count.getByText('رجوع').click();
+  assert.equal(await at(),'إيقاف وإخفاء');
   assert.equal(await last('admin_set_captain_quick_count'),undefined);
   await count.getByText('إيقاف وإخفاء').click();
   await count.getByText('تأكيد الإيقاف').click();
@@ -167,7 +171,7 @@ const fixture=`
   await main.getByRole('button',{name:'التالي'}).click();
   await main.getByText('منتج 051',{exact:true}).waitFor();
   assert.equal((await last('admin_inventory_page')).p_offset,50);
-  await main.getByRole('searchbox',{name:'ابحث باسم المنتج أو رمزه'}).fill('521');
+  await main.getByRole('searchbox',{name:'البحث باسم المنتج أو رمزه'}).fill('521');
   await main.getByText('منتج 521',{exact:true}).waitFor();
   assert.equal((await last('admin_inventory_page')).p_search,'521');
   await main.getByRole('button',{name:'سجل الحركة'}).click();
@@ -205,7 +209,7 @@ const fixture=`
   const selfRow=main.locator('tr.self-invoice');
   assert.equal(await selfRow.count(),1,'only the captain invoice is marked as self');
   await selfRow.getByText('ذاتية · كابتن',{exact:true}).waitFor();
-  await main.getByRole('button',{name:'إضافة فاتورة'}).click();
+  await main.getByRole('button',{name:'فاتورة جديدة'}).click();
   const form=sheet.locator('#inventory-invoice-form');
   assert.equal(await form.locator('[name=warehouse]').inputValue(),'w1');
   await form.locator('[name=reference]').fill('ADM-102');
@@ -228,7 +232,7 @@ const fixture=`
   await sheet.getByText('528',{exact:true}).waitFor();
   await sheet.getByRole('button',{name:'إغلاق',exact:true}).last().click();
   await main.getByRole('button',{name:'المناقلات',exact:true}).click();
-  await main.getByText('لا توجد مناقلات مطابقة',{exact:true}).waitFor();
+  await main.getByText('لا مناقلات بعد',{exact:true}).waitFor();
   assert.equal((await last('stock_transfer_page')).p_warehouse,'w1');
   await main.getByRole('button',{name:'مناقلة جديدة'}).click();
   assert.equal(await sheet.getByLabel('الكابتن ومستودع الوجهة').inputValue(),'captain');
@@ -269,11 +273,12 @@ const fixture=`
   await page.getByRole('link',{name:'المناقلات والتحويلات',exact:true}).click();
   await main.getByText('SHIP-71',{exact:true}).waitFor();
   await main.getByLabel('الحالة',{exact:true}).selectOption('ready');
-  await main.getByText('لا توجد مناقلات مطابقة',{exact:true}).waitFor();
+  await main.getByText('لا نتائج مطابقة',{exact:true}).waitFor();
+  assert.equal(await main.getByRole('button',{name:'مسح البحث والفلاتر'}).count(),1,'a filter that hides every record offers its own way back');
   // A transfer draft for the low products of the warehouse, prefilled and editable before it is saved.
   await page.getByRole('link',{name:'المستودعات والمخزون',exact:true}).click();
   await main.getByRole('button',{name:'مناقلة للمنخفض'}).first().click();
-  await sheet.locator('.draft-intro',{hasText:'2 منتج'}).waitFor();
+  await sheet.locator('.draft-intro',{hasText:'منتجان'}).waitFor();
   assert.equal((await last('admin_low_stock_draft')).p_warehouse,'w1');
   assert.equal(await sheet.getByLabel('المستودع المصدر').inputValue(),'main');
   assert.equal(await sheet.getByLabel('الكابتن ومستودع الوجهة').inputValue(),'captain');

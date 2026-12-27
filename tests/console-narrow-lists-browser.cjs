@@ -32,8 +32,13 @@ test('the captain of a balance keeps a readable name on a tablet',async t=>{
 test('a date of a filter is read whole on a phone',async t=>{
  for(const width of [320,390]){
   const page=await open(t,'profitability',{size:{width,height:844,isMobile:true,hasTouch:true}}),dates=page.locator('#page .profit-fields input[type=date]');
-  await dates.first().waitFor();
+  await page.locator('#page [data-popover="profit-filters"]>summary').click();await dates.first().waitFor();
   for(const wide of await dates.evaluateAll(l=>l.map(e=>e.offsetWidth)))assert.ok(wide>=176,`${width}: ${wide}`);
+  await page.close();
+  // Every sheet of filters keeps that: the transfers between captains lay their filters two in a line.
+  const peer=await open(t,'peer-stock',{size:{width,height:844,isMobile:true,hasTouch:true}}),sheet=peer.locator('#page [data-popover="peer-filters"]');
+  await sheet.locator('summary').first().click();await sheet.locator('input[type=date]').first().waitFor();
+  for(const wide of await sheet.locator('input[type=date]').evaluateAll(l=>l.map(e=>e.offsetWidth)))assert.ok(wide>=176,`${width} between captains: ${wide}`);
  }
 });
 

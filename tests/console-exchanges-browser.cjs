@@ -184,6 +184,7 @@ window.supabase={createClient:()=>({
   await click('exit');await d.waitFor({state:'detached'});
   await page.evaluate(()=>{window.shipping=true;});
   await page.locator('[data-action="order"][data-value="o1"]').first().click();
+  assert.ok(await page.locator('#sheet [data-action="exchanges"]').evaluate(b=>b.nextElementSibling.getBoundingClientRect().top-b.getBoundingClientRect().bottom)>=8,'the button keeps off the block below it');
   await page.locator('#sheet [data-action="exchanges"]').click();await click('submit','i');
   assert.equal(await field('reason').locator('option[value=delivery_damage]').count(),0);
   await field('reason').selectOption('shipping_damage');assert.ok(await photo.isVisible());
