@@ -43,6 +43,7 @@ export type StoreIdentity = {
   chat?: boolean;
 };
 export type OpenStore = {
+  studio?: import("../../../packages/naturecare-ui/src/studio").Storefront;
   status: "open"; store: StoreIdentity; sections: ShowcaseSectionKey[]; pins: { id: string; note: string }[]; picks: string[];
   collections: { id: string; name: string; product_ids: string[]; cover?: string }[]; routines: StoreRoutine[]; category_order: string[];
   categories: { id: string; name: string; image_url?: string | null }[]; products: StoreProduct[]; offers: StoreOffer[];
