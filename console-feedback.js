@@ -258,6 +258,13 @@ export function createDialogs({dialog=document.getElementById('confirm')}={}){
 
 // ---- what is wrong in a form ----------------------------------------------------------------------------------------
 const wrong=new WeakMap();let wrongs=0;
+// Brings a field in view of the person: its closed details open, and whoever keeps it behind a tab opens that tab on
+// `field-hidden` (the file of a product) → false when it cannot be shown.
+function reveal(el){
+ for(let d=el.closest('details:not([open])');d;d=d.parentElement?.closest('details:not([open])'))d.open=true;
+ if(!el.getClientRects().length)el.dispatchEvent(new CustomEvent('field-hidden',{bubbles:true}));
+ return el.getClientRects().length>0;
+}
 export function clearFieldErrors(form){for(const el of form.querySelectorAll('[data-wrong]'))wrong.get(el)?.();}
 /**
  * problems: [[field, message], …] in the order of the form. Each message is written under its own field and leaves when the
@@ -287,7 +294,7 @@ export function showFieldErrors(form,problems){
   wrong.set(el,over);el.addEventListener('input',over);el.addEventListener('change',over);
  }
  const first=drawn[0]?.[0];if(!first)return false;
- for(let d=first.closest('details:not([open])');d;d=d.parentElement?.closest('details:not([open])'))d.open=true;
+ reveal(first);
  first.focus({preventScroll:true});first.scrollIntoView({block:'center',behavior:calm()?'instant':'smooth'});
  return true;
 }
@@ -317,9 +324,9 @@ export function watchInvalid(){
   const form=e.target.form;if(!form||form.noValidate)return;
   const fields=[...form.elements].filter(el=>el.willValidate&&!el.validity.valid);
   // One that cannot be shown stays the browser's.
-  if(!e.target.getClientRects().length&&!e.target.closest('details:not([open])'))return;
+  const first=fields.findIndex(reveal);if(first<0)return;
   e.preventDefault();
-  if(e.target===fields[0])showFieldErrors(form,fields.map(el=>[el,refused(el)]));
+  if(e.target===fields[0])showFieldErrors(form,fields.slice(first).map(el=>[el,refused(el)]));
  },true);
 }
 

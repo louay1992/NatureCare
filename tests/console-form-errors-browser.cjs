@@ -68,6 +68,16 @@ withConsole(async open=>{
   assert.deepEqual(await look('#editor [name=phone]'),shown('رقم موبايل سوري من 10 أرقام يبدأ بـ09، أو ما يعادله بالصيغة الدولية.'),name+'the phone of a new account');
   await staff('phone').fill('0944123456');await page.locator('#editor [type=submit]').first().click();
   assert.deepEqual(await look('#editor [name=areas]'),shown('اختر منطقة توصيل واحدة على الأقل.'),name+'the areas of a new captain');
+  await page.locator('#sheet [data-action=close]').first().click();await page.locator('#confirm').getByRole('button',{name:'مغادرة'}).click();await page.locator('#sheet').waitFor({state:'hidden'});
+
+  // ---- the file of a product: a wrong field behind another tab brings its tab, the button is never silent ----
+  await page.evaluate(()=>{location.hash='catalogue';});await settle();
+  await page.locator('#page [data-action=edit][data-value^="new-product"]').locator('visible=true').first().click();
+  await page.locator('#editor [name=name]').locator('visible=true').first().fill('كريم الورد');
+  const save=page.locator('#sheet button[type=submit]').locator('visible=true').first();
+  await save.click();
+  assert.equal(await page.locator('#editor .studio-tab[aria-selected=true]').getAttribute('data-value'),'pricing',name+'the tab of the first wrong field');
+  assert.deepEqual(await look('#editor [name=price]'),shown('هذا الحقل مطلوب.'),name+'the price of a new product');
   assert.deepEqual(faults,[]);await context.close();
  }
  console.log('console form errors browser: passed');

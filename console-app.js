@@ -1627,6 +1627,8 @@ function studioTab(name,focus){
  if(name==='history'&&form.dataset.id&&!form.dataset.historyLoaded){form.dataset.historyLoaded='1';const box=$('product-history');box.innerHTML='<p class="muted" role="status">جارٍ تحميل السجل…</p>';
   backend.productHistory(form.dataset.id).then(rows=>{if(box.isConnected)box.innerHTML=historyView(rows);}).catch(e=>{if(box.isConnected)box.innerHTML=`<p class="form-error">${E(arabicError(e))}</p>`;});}
 }
+// A wrong field of the product's file behind another tab (showFieldErrors).
+sheet.addEventListener('field-hidden',e=>{const panel=e.target.closest('.studio-panel[hidden]');if(panel)studioTab(panel.dataset.panel);});
 function attachPending(row,file,info){
  const old=studioFiles.get(row);if(old?.url)URL.revokeObjectURL(old.url);
  const url=info?.kind==='image'?URL.createObjectURL(file):'';studioFiles.set(row,{file,info,url});row.dataset.pending='1';
