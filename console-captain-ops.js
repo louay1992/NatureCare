@@ -52,8 +52,8 @@ const pager=(slice,action)=>{
   <button class="button secondary" type="button" data-action="${action}" data-value="prev"${slice.offset<=0?' disabled':''}>السابق</button>
   <button class="button secondary" type="button" data-action="${action}" data-value="next"${rows<OPS_PAGE?' disabled':''}>التالي</button></div></div>`;
 };
-// The head of these lists: on a phone the page's own bar says the title, and the tabs share their row with what else there is.
-const opsHead=(title,caption,tabRow,more='',extra='')=>onPhone()?`<h2 class="sr-only">${E(title)}</h2>${phoneTools(tabRow,more,button('تحديث','ops-refresh','','icon-button','arrows-clockwise'))}`
+// The head of these lists: on a phone the bar of the page says the title and holds «تحديث», so the tabs keep the row.
+const opsHead=(title,caption,tabRow,more='',extra='')=>onPhone()?`<h2 class="sr-only">${E(title)}</h2>${phoneTools(tabRow,more)}`
  :`${listHead(title,caption,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabRow}${extra}</div>`;
 const status=(slice,what)=>slice.error?`<div class="inventory-status" role="alert"><p>${E(slice.error)}</p>${button('إعادة المحاولة','ops-refresh')}</div>`

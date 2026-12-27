@@ -100,8 +100,8 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   const failed=!!m.archiveError&&!m.archive&&!m.selected;
   const exportBar=`<div class="ca-export-bar"><span>نتائج اللقطة المحفوظة</span><div>${button('Excel','ca-excel','','secondary','download-simple')}${button('طباعة / PDF','ca-print','','secondary','file-text')}</div></div>`;
   host.innerHTML=`<div class="ca-workspace"><header class="ca-heading"><div><h1>مطابقة العهدة</h1>${onPhone()?'':'<p>مصادر المستحق، دفتر العهدة، والرصيد المعروض — في لقطة قابلة للتتبع.</p>'}</div><div class="ca-actions">
-   ${button('تحديث','ca-refresh','',onPhone()?'icon-button':'secondary','arrows-clockwise')}${button('التقارير','ca-history-focus','','text','list')}${button('متابعة الفروق','ca-cases','','secondary','list')}
-   ${canWrite()?`<button class="button primary" type="button" data-action="ca-new"${m.requestBusy||!m.schedule?.configured?' disabled':''}>${icon('plus')}${m.requestBusy?'جارٍ طلب التقرير…':m.requestId?'متابعة طلب التقرير':'طلب تقرير الآن'}</button>`:''}</div></header>
+   ${onPhone()?'':button('تحديث','ca-refresh','','secondary','arrows-clockwise')+button('التقارير','ca-history-focus','','text','list')}${button('متابعة الفروق','ca-cases','','secondary','list')}
+   ${canWrite()?`<button class="button primary" type="button" data-action="ca-new"${m.requestBusy||!m.schedule?.configured?' disabled':''}>${icon('plus')}${m.requestBusy?'جارٍ طلب التقرير…':m.requestId?'متابعة طلب التقرير':'طلب تقرير الآن'}</button>`:''}${onPhone()?phoneSheet('custody-tools','أدوات المطابقة',`${icon('dots-three')}<span class="sr-only">أدوات المطابقة</span>`,`<div class="pl-menu">${button('التقارير المحفوظة','ca-history-focus','','secondary','list')}${button('تحديث','ca-refresh','','secondary','arrows-clockwise')}</div>`):''}</div></header>
   ${scheduleView(m.schedule)}${m.requestError?`<p class="ca-error" role="alert">${E(m.requestError)}</p>`:''}
   <div class="ca-layout"><div class="ca-report-column"><section class="panel ca-report" aria-busy="${m.reportBusy}">
    ${onPhone()?'':exportBar}
@@ -240,6 +240,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   else{const box=name=>host.querySelector(`[data-ca-form="accounts"] [name="${name}"]`)?.value;filterReport((box('search')||'').trim(),box('state')||'');}
  }
  function click(event){const c=event.target.closest('[data-action]');if(!c||!host?.contains(c)||c.disabled)return;const a=c.dataset.action;
+  if(c.closest('.pl-menu'))c.closest('details').open=false;
   if(a==='ca-cases')followups.showList();else if(a==='ca-case'){const i=m.detail?.rows[Number(c.dataset.index)];if(i)followups.open({report:m.selected,captain:m.detail.person.captain_id,currency:m.detail.person.currency,key:i.key});}
   else if(a==='ca-view-case'&&m.detail)followups.open({report:m.selected,captain:m.detail.person.captain_id,currency:m.detail.person.currency,key:'@operational'});
   else if(a==='ca-new')void create();else if(a==='ca-refresh')void refresh();else if(a==='ca-report-retry')void loadReport();

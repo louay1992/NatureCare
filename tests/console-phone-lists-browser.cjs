@@ -211,7 +211,7 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
  decisions:{answers:OPS,record:'[data-ops-decision]',count:20,async more(page){
   const text=await page.locator('[data-ops-decision]').first().innerText();
   for(const fact of ['#501','السعر','بانتظار الرد','كابتن المزة','زبون مؤجل','خصمًا على المنتج','الرد على الطلب'])assert.ok(text.includes(fact),'a request says '+fact+': '+text);}},
- rounds:{answers:OPS,open:reread,record:'[data-ops-round]',count:20,filters:'round-filters',fields:1,async more(page){
+ rounds:{tabs:320,answers:OPS,open:reread,record:'[data-ops-round]',count:20,filters:'round-filters',fields:1,async more(page){
   const text=await page.locator('[data-ops-round]').first().innerText();
   for(const fact of ['#12','كابتن المزة','المسلّم 1','المؤجل 1','للإرجاع 1','120,000'])assert.ok(text.includes(fact),'a round says '+fact+': '+text);}},
  versions:{answers:OPS,record:'[data-version-captain]',count:12},
@@ -255,7 +255,7 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
  'custody-reconciliation':{answers:CUSTODY,record:'[data-ca-result]',count:20,filters:'custody-filters',fields:1,async more(page){
   const text=await page.locator('[data-ca-result]').first().innerText();
   for(const fact of ['كابتن دمشق','139,290','139,190','-100'])assert.ok(text.replace(/[\u200e\u200f\u2066-\u2069]/g,'').includes(fact)||(fact==='-100'&&/100/.test(text)),'an account says '+fact+': '+text);}},
- 'wait-supply':{answers:WAITING,record:'.wsup-card',count:12,async more(page){
+ 'wait-supply':{tabs:390,answers:WAITING,record:'.wsup-card',count:12,async more(page){
   const text=await page.locator('.wsup-card').first().innerText();
   for(const fact of ['كابتن حلب','حلب','كريم الترطيب','5 منتجات'])assert.ok(text.includes(fact),'a draft says '+fact+': '+text);}},
  collections:{route:'catalogue',answers:SHELVES,open:tabOf('[aria-label="أقسام المنتجات"]','المجموعات'),record:'[data-collection-row]',count:12,async more(page){
