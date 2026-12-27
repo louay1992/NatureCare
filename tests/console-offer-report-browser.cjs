@@ -270,7 +270,7 @@ async function scenario(name,fn){try{await fn();passed.push(name);console.log('o
    await reportView(page);
    await page.locator('#page .ofr-problem').waitFor();
    const t=await text(page,'#page .ofr-problem');
-   assert.match(t,/تعذّر الوصول إلى الخادم/);assert.doesNotMatch(t,/Failed to fetch/);
+   assert.match(t,/تعذّر الاتصال بالخادم/);assert.doesNotMatch(t,/Failed to fetch/);
   }finally{await close();}
  });
 
