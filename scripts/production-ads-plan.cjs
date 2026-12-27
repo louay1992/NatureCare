@@ -347,6 +347,8 @@ laterConsoleFiles.push('20261231030000_console_search.sql', '20261231031000_cons
 // its lists call or change functions of the chain above.
 laterConsoleFiles.push('20261231035000_order_batches.sql', '20261231035200_order_undo.sql',
   '20261231035400_order_captains.sql', '20261231035600_product_prices.sql', '20261231035800_list_sorts.sql');
+// A captain's question answered with its action: it calls the steps on the orders above and changes three functions of the chain.
+laterConsoleFiles.push('20261231086000_decision_resolve.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
