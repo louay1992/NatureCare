@@ -364,6 +364,9 @@ laterConsoleFiles.push('20261231084000_pickup_captain_cash.sql');
 laterConsoleFiles.push('20261231085000_transfer_draft_days.sql');
 // A captain's question answered with its action: it calls the steps on the orders above and changes three functions of the chain.
 laterConsoleFiles.push('20261231090000_decision_resolve.sql');
+// The console's phone notices patch the withdrawal request and the browser registration of the chain above, and take the map
+// from a notice to its section from the notification centre.
+laterConsoleFiles.push('20261231091000_console_push.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

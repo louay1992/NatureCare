@@ -1,4 +1,4 @@
-// send-push's delivery of a console notice (20261231045700_console_push.sql). The database hands over the id of the notice and
+// send-push's delivery of a console notice (20261231091000_console_push.sql). The database hands over the id of the notice and
 // nothing of it; whom it may reach now, and the generic line each of them gets, are the answer of console_push_targets.
 // Separate from index.ts so the tests drive it with stubs: tests/console-push-send.test.cjs.
 import type { NativeTarget, PushPayload } from "./fcm.ts";
