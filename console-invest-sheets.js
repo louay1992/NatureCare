@@ -3,6 +3,7 @@
 import {escapeHTML as E, number as N, date, change, counted} from './console-model.js';
 import {button, icon} from './console-views.js';
 import {sheetHead} from './console-forms.js';
+import {contactLine, person as reach} from './console-contact.js';
 import {damascusInput} from './console-sales-programme.js';
 import {amount, code, count, pill, note, skeleton, errorBlock, table, cell, option, progress, share, person,
   CHANNELS, DEPOSIT_STATES, ROLES, MODELS, POSITION_STATES, CAMPAIGN_STATES, BASKET_STATES, ATTRIBUTIONS, SALE_STATES, LINK_STATES, LINK_REASONS, VOID_REASONS, SKIP_REASONS, RUN_MODES, TEAM_POLICIES} from './console-invest-views.js';
@@ -105,7 +106,7 @@ export function cashForm(d, kind, captains = []) {
 }
 export function depositSheet(d, {notice = ''} = {}) {
   const sc = d.shamcash, c = d.cash, cur = d.currency, dest = sc?.destination || {}, dups = d.duplicate_rows || [];
-  const who = facts([['صاحبة الطلب', `<b>${E(d.user_name || '—')}</b>${d.user_role ? ` <small>${E(ROLES[d.user_role] || d.user_role)}</small>` : ''}`], ['الموبايل', d.user_phone ? `<bdi>${E(d.user_phone)}</bdi>` : '—'],
+  const who = facts([['صاحبة الطلب', `<b>${E(d.user_name || '—')}</b>${d.user_role ? ` <small>${E(ROLES[d.user_role] || d.user_role)}</small>` : ''}`], ['الموبايل', contactLine(d.user_phone, d.user_name || '') || '—'],
     ['المبلغ المطلوب', amount(d.amount, cur)], ['المبلغ المعتمد', d.confirmed_amount == null ? '<span class="inv-none">لم يُعتمد بعد</span>' : amount(d.confirmed_amount, cur)], d.verified_reference ? ['المرجع المعتمد', code(d.verified_reference)] : null,
     ['أُنشئ', date(d.created_at)], ['آخر تحديث', date(d.updated_at)], d.cancel_reason ? ['سبب الإلغاء', E(d.cancel_reason)] : null]);
   const reversed = d.reversed ? `<section class="inv-block inv-reversed" role="status"><h3>${icon('arrows-clockwise')}صُحّح هذا الإيداع بقيد عكسي</h3>${facts([['وقت التصحيح', date(d.reversed.at)], ['السبب', E(d.reversed.reason || '—')]], 'compact')}<p>${sc ? 'المبلغ خرج من المحفظة بقيد تصحيح واحد، ومرجع التحويل صار متاحًا لطلبه الصحيح.' : 'المبلغ خرج من المحفظة ومن عهدة الكابتن بقيدين مقابلين.'} الطلب يبقى «معتمدًا» في السجل، ولا يُصحَّح مرة ثانية.</p></section>` : '';
@@ -115,8 +116,8 @@ export function depositSheet(d, {notice = ''} = {}) {
       sc.info_request ? ['آخر طلب توضيح', E(sc.info_request)] : null, sc.reject_reason ? ['سبب الرفض', E(sc.reject_reason)] : null], 'compact'))
     + block('إثبات التحويل', d.proof?.path ? `<div class="inv-proof"><button type="button" class="button secondary" data-action="inv-proof">${icon('eye')}<span>عرض إثبات التحويل</span></button><span data-inv-proof aria-live="polite"></span></div><p class="inv-quiet">ملف خاص: يُفتح برابط مؤقت صالح لدقيقة واحدة.</p>` : '<p class="inv-quiet">لم يُرفق إثبات مع هذا الطلب.</p>')
     + (dups.length ? `<section class="inv-block inv-dup" role="alert"><h3>${icon('warning-circle')}المرجع نفسه موجود في طلب آخر</h3><ul>${dups.map(r => `<li>${code(r.reference)}<span>${E(r.user_name || '—')}</span>${pill(DEPOSIT_STATES, r.status)}${amount(r.amount, cur)}</li>`).join('')}</ul><p>المرجع الواحد يُعتمد في طلب واحد فقط. يلزم التحقق أيّ الطلبين صاحب التحويل قبل أي قرار.</p></section>` : '') : '';
-  const cash = c ? block('الاستلام النقدي', facts([['المنطقة', E([c.area, c.province].filter(Boolean).join(' · ') || '—')], ['الكابتن', c.captain_name ? `<b>${E(c.captain_name)}</b>${c.captain_phone ? ` <bdi>${E(c.captain_phone)}</bdi>` : ''}` : '<span class="inv-none">غير مسند</span>'],
-      ['جهة التواصل', `${E(c.contact_name || '—')}${c.contact_phone ? ` <bdi>${E(c.contact_phone)}</bdi>` : ''}`], c.note ? ['ملاحظة صاحبة الطلب', E(c.note)] : null, c.confirmed_at ? ['أكّده الكابتن', date(c.confirmed_at)] : null,
+  const cash = c ? block('الاستلام النقدي', facts([['المنطقة', E([c.area, c.province].filter(Boolean).join(' · ') || '—')], ['الكابتن', c.captain_name ? `<b>${reach('الكابتن', c.captain_name, c.captain_phone)}</b>` : '<span class="inv-none">غير مسند</span>'],
+      ['جهة التواصل', reach('', c.contact_name, c.contact_phone) || '—'], c.note ? ['ملاحظة صاحبة الطلب', E(c.note)] : null, c.confirmed_at ? ['أكّده الكابتن', date(c.confirmed_at)] : null,
       c.difference_reason ? ['سبب اختلاف المبلغ', E(c.difference_reason)] : null, c.decline_reason ? ['سبب تعذّر الاستلام', E(c.decline_reason)] : null,
       d.custody_before != null || d.custody_after != null ? ['عهدة الكابتن', `<span class="inv-move">${count(d.custody_before)}${icon('arrow-left')}${count(d.custody_after)}</span> <small>${E(cur || '')}</small>`] : null], 'compact')) : '';
   const decide = sc && ['pending_review', 'needs_info'].includes(d.status) ? block('القرار', `${choices('قرار المراجعة', [['confirm', 'اعتماد'], ['need_info', 'طلب توضيح'], ['reject', 'رفض']], 'inv-decision')}<div data-inv-decision><p class="inv-quiet">يلزم اختيار القرار لتظهر حقوله. لا يتغير شيء قبل أن يؤكده الخادم.</p></div>`, 'inv-decide') : '';
@@ -226,7 +227,7 @@ export function positionSheet(p, {notice = '', settings} = {}) {
       : '<p class="inv-quiet">الخادم لا يسمح بإقفال هذه المشاركة الآن.</p>', 'inv-decide');
   return `${sheetHead('مشاركة ' + (p.reference || ''), (MODELS[p.model] || '') + (p.user_name ? ' · ' + p.user_name : ''))}<div class="sheet-body inv-sheet">${stale(notice)}
    <div class="inv-sheet-state">${pill(POSITION_STATES, p.status, p.status_label)}<span class="inv-quiet">${E(MODELS[p.model] || '')}</span></div>
-   ${facts([['المستثمِرة', `<b>${E(p.user_name || '—')}</b>${p.user_phone ? ` <bdi>${E(p.user_phone)}</bdi>` : ''}`], ['المنتج', E(p.product?.name || '—')], p.campaign ? ['الفرصة', `${E(p.campaign.title || '')} ${code(p.campaign.reference)}`] : null, p.basket ? ['السلة', E(p.basket.title || '')] : null,
+   ${facts([['المستثمِرة', `<b>${reach('', p.user_name, p.user_phone) || '—'}</b>`], ['المنتج', E(p.product?.name || '—')], p.campaign ? ['الفرصة', `${E(p.campaign.title || '')} ${code(p.campaign.reference)}`] : null, p.basket ? ['السلة', E(p.basket.title || '')] : null,
      ['الكمية', p.model === 'collective' ? `<bdi>${N(p.shares)}</bdi> من ${counted(p.shares_total, 'حصة', '', { after: true })}` : counted(p.pieces, 'قطعة')], ['كلفة القطعة', amount(p.unit_cost, cur)], ['ربح ثابت للقطعة', amount(p.unit_profit, cur)],
      ['إصدار الشروط', count(p.terms_version)], ['سياسة مبيعات الفريق', E(TEAM_POLICIES[p.team_policy] || p.team_policy || '—')], ['تأكدت', date(p.confirmed_at)]])}
    <div class="inv-figures three"><div class="inv-figure"><span>الأصل المموَّل</span><strong>${amount(p.principal, cur)}</strong><small>باقٍ منه ${p.remaining_principal == null ? '—' : N(p.remaining_principal)}</small></div>

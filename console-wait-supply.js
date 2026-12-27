@@ -15,6 +15,7 @@ import {escapeHTML as E,number as N,longDate,longDateTime,span,counted} from './
 import {icon,button,badge,empty,listHead} from './console-views.js';
 import {onPhone,phoneTools} from './console-phone-lists.js';
 import {localPhone} from './mobile-number.js';
+import {contactLine,person} from './console-contact.js';
 
 export const WAIT_ROUTE='wait-supply';
 export const blankWaitSupply=()=>({tab:'shipping',groups:null,loading:false,error:'',settings:null,settingsLoading:false,settingsError:'',
@@ -91,7 +92,7 @@ export function groupSheet(st,g,canEdit){
  const key=groupKey(g),ship=g.route==='shipping',done=st.created[key],busy=st.creating===key;
  const facts=`<dl class="transfer-facts wsup-facts">
   ${ship?`<div><dt>المصدر</dt><dd>${E(g.source_name||'المستودع الرئيسي')}</dd></div><div><dt>الوجهة</dt><dd>${E(g.warehouse_name)}</dd></div>`:`<div><dt>مستودع الكابتن</dt><dd>${E(g.warehouse_name)}</dd></div>`}
-  <div><dt>الكابتن</dt><dd>${E(g.captain_name||'—')}${g.captain_phone?` · <a href="tel:${E(localPhone(g.captain_phone))}" dir="ltr">${E(localPhone(g.captain_phone))}</a>`:''}</dd></div>
+  <div><dt>الكابتن</dt><dd>${person('الكابتن',g.captain_name,g.captain_phone)||'—'}</dd></div>
   <div><dt>المحافظة</dt><dd>${E(g.province_name||'—')}</dd></div>
   <div class="wide"><dt>المناطق</dt><dd>${E((g.areas||[]).join('، ')||'—')}</dd></div>
   <div><dt>أقدم انتظار</dt><dd>${E(ageText(g.oldest))} ${badge(ship?'شحن':'توريد مباشر',ship?'amber':'blue')}</dd></div></dl>`;
@@ -100,7 +101,7 @@ export function groupSheet(st,g,canEdit){
    <div class="wsup-line-nums"><span><small>ينتظر</small><b>${N(i.waiting)}</b></span><span><small>بالطريق</small><b>${N(i.covered)}</b></span>
    <label class="field compact"><span>للشحن</span><input type="number" min="0" max="10000" step="1" inputmode="numeric" data-wsup-qty="${E(i.product_id)}" value="${E(shipQty(st,g,i))}" ${canEdit&&!done?'':'disabled'} aria-label="${E('كمية الشحن · '+i.name)}"></label></div>${orders(i)}</article>`).join('')}</div>`
   :`<div class="wsup-lines">${g.items.map(i=>`<article class="wsup-line pickup ${i.route}"><div class="wsup-line-head"><b>${E(i.name)}</b><small dir="ltr">${E(i.barcode||'بلا باركود')}</small></div>
-   <p class="wsup-pickup">${icon(i.route==='direct_peer'?'users-three':'warehouse')}<b>${E(pickupWord(i))}</b>${i.source_captain?.phone?` · <a href="tel:${E(localPhone(i.source_captain.phone))}" dir="ltr">${E(localPhone(i.source_captain.phone))}</a>`:''}<span class="wsup-pick-qty">× ${N(i.waiting)}</span></p>
+   <p class="wsup-pickup">${icon(i.route==='direct_peer'?'users-three':'warehouse')}<b>${E(pickupWord(i))}</b>${contactLine(i.source_captain?.phone,'الكابتن '+(i.source_captain?.name||''))}<span class="wsup-pick-qty">× ${N(i.waiting)}</span></p>
    ${i.route==='direct_peer'&&i.source_captain?`<p class="wsup-reassign">${icon('info')} أو إسناد الطلب إلى الكابتن ${E(i.source_captain.name)} ليوصله من مخزونه.${canEdit?(i.orders||[]).map(o=>button('إسناد #'+o.order_no+' إلى '+i.source_captain.name,'wsup-assign',o.order_id+':'+i.source_captain.id,'text','arrow-left')).join(''):''}</p>`:''}${orders(i)}</article>`).join('')}</div>`;
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE · انتظار المنتجات</span><h2 id="sheet-title">${E(ship?'مسودة مناقلة · '+(g.captain_name||''):'قائمة استلام · '+(g.captain_name||''))}</h2><p>${E(ship?'لمسؤول الشحن':'للكابتن')} · ${counted(orderNos(g).length,'طلب')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const notice=done?`<div class="wsup-done" role="status">${icon('check-circle')}<span>أُنشئت مسودة المناقلة. يلزم تجهيزها وإرسالها من «مناقلات المستودعات».</span>${button('فتح المناقلة','transfer-view',done,'text','arrow-left')}</div>`:'';

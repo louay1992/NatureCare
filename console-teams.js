@@ -1,6 +1,7 @@
 import {escapeHTML as E,number as N,MEMBER_STATES,date,counted,matches} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
+import {contact,contactLine} from './console-contact.js';
 import {TEAM_PAGE,blankTeams,capacityBand,capacityTotals} from './console-team-work.js';
 export {readTeamDirectory,teamWorkAction,teamWorkInput,TEAM_PAGE,blankTeams} from './console-team-work.js';
 export {inviteSheet} from './marketer-app-links.js';
@@ -62,9 +63,9 @@ function practiceTeams(d,t){
 function pendingMembers(s,t,pending,staff){
  const teams=new Map(s.data.teams.map(x=>[x.id,x]));
  const rows=pending.filter(m=>matches(t.memberships.query,m.name,m.phone,teams.get(m.team_id)?.name,teams.get(m.team_id)?.join_code)).sort((a,b)=>Date.parse(a.requested_at)-Date.parse(b.requested_at));
- return localPanel(t,rows,'طلبات الانضمام','الأقدم أولًا. تعتمد المشرفة طلبات فريقها.',staff?button('كل المسوّقات','users-marketers','','secondary','users-three'):'','البحث بالاسم أو الموبايل أو الفريق',['المسوّقة','الفريق','تاريخ الطلب','الحالة'],m=>`<tr><td>${staff?button(m.name||'عرض الحساب','team-members',m.phone||m.name,'text'):'<b>'+E(m.name)+'</b>'}<small><bdi dir="ltr">${E(m.phone)}</bdi></small></td><td><span class="team-label">الفريق</span>${E(teams.get(m.team_id)?.name||'غير محدد')}</td>
+ return localPanel(t,rows,'طلبات الانضمام','الأقدم أولًا. تعتمد المشرفة طلبات فريقها.',staff?button('كل المسوّقات','users-marketers','','secondary','users-three'):'','البحث بالاسم أو الموبايل أو الفريق',['المسوّقة','الفريق','تاريخ الطلب','الحالة'],m=>`<tr><td>${staff?button(m.name||'عرض الحساب','team-members',m.phone||m.name,'text'):'<b>'+E(m.name)+'</b>'}<small>${contact(m.phone,'المسوّقة '+(m.name||''))}</small></td><td><span class="team-label">الفريق</span>${E(teams.get(m.team_id)?.name||'غير محدد')}</td>
  <td><span class="team-label">تاريخ الطلب</span>${m.requested_at?date(m.requested_at):'—'}</td><td>${badge(MEMBER_STATES[m.status],'amber')}</td></tr>`,
-  m=>phoneCard({action:staff?'team-members':'',value:m.phone||m.name,title:m.name||'عرض الحساب',tag:badge(MEMBER_STATES[m.status],'amber'),lines:[{html:`<bdi dir="ltr">${E(m.phone)}</bdi> · ${E(teams.get(m.team_id)?.name||'غير محدد')}`}],side:'تاريخ الطلب '+(m.requested_at?date(m.requested_at):'—')}));
+  m=>phoneCard({action:staff?'team-members':'',value:m.phone||m.name,title:m.name||'عرض الحساب',tag:badge(MEMBER_STATES[m.status],'amber'),foot:true,lines:[{html:[contact(m.phone,'المسوّقة '+(m.name||'')),E(teams.get(m.team_id)?.name||'غير محدد')].filter(Boolean).join(' · ')}],side:'تاريخ الطلب '+(m.requested_at?date(m.requested_at):'—')}));
 }
 function liveTeams(s,t,sum){
  const f=t.filters,res=t.result,o=t.options||{},totals=capacityTotals(s.data,sum);
@@ -99,7 +100,8 @@ export function teamsPage(s){
 }
 
 const line=(label,value)=>`<div class="detail-line"><dt>${E(label)}</dt><dd>${value}</dd></div>`;
-const leader=(p,role,staff)=>p?`${p.id&&staff?button(p.name,'directory-profile',role+'~'+p.id,'text'):E(p.name)}${p.phone?' · <bdi>'+E(p.phone)+'</bdi>':''}`:'—';
+const CALLED={supervisor:'المشرفة',manager:'مديرة المبيعات',deputy:'النائبة'};
+const leader=(p,role,staff)=>p?`${p.id&&staff?button(p.name,'directory-profile',role+'~'+p.id,'text'):E(p.name)} ${contactLine(p.phone,CALLED[role]+' '+p.name)}`:'—';
 export function teamSheet(d,{loading=false,error='',capacity,staff=true}={}){
  if(loading)return '<p class="padded" role="status">جارٍ تحميل تفاصيل الفريق…</p>';
  if(error)return `<p class="form-error" role="alert">${E(error)}</p>`;

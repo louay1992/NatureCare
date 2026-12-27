@@ -1,6 +1,7 @@
 // The Plus activity centre stays mounted across background repaints. All writes
 // use the club API and the signed-in owner's session, never a service credential.
 import { arabicError } from "./console-errors.js";
+import { contactLine } from "./console-contact.js";
 import { escapeHTML as E, longDateTime as fmt, number as N } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { createDrawEditor } from "./console-plus-draw-editor.js";
@@ -124,7 +125,7 @@ function winners(state) {
         return `<div class="da-winner da-between da-flow"><span class="da-prizeart">${art(p)}</span>
       <div class="da-grow"><b>${E(w.fullName)}</b> · <bdi dir="ltr">${E(w.code)}</bdi>
       <small>${E(p.name)} · ${E(stage[w.stage] || "متابعة")}</small>
-      ${address ? `<small>${E(address.name)} · <bdi>${E(address.phone)}</bdi> · ${E(address.address)}</small>` : ""}</div>
+      ${address ? `<small>${E(address.name)} ${contactLine(address.phone, address.name || "")} · ${E(address.address)}</small>` : ""}</div>
       ${p.type === "gift" && w.stage === "requested" ? action("ship-" + i, "تأكيد الشحن") : p.type === "gift" && w.stage === "shipped" ? action("deliver-" + i, "تأكيد التسليم") : ""}
       </div>`;
       })

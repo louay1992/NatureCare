@@ -133,7 +133,7 @@ const token = "12341234-abcd-4321-9988-111111111111";
           });
         const file = url.pathname === "/" ? "/order/index.html" : url.pathname;
         if (
-          !/^\/(order\/(index.html|flower.svg|(review|page).(js|css))|(console-[\w-]+|catalogue-cover|mobile-number|staff-fields|marketer-app-links)\.(js|css)|console-assets\/icons.svg)$/.test(
+          !/^\/(order\/(index.html|flower.svg|(review|page).(js|css))|(console-[\w-]+|catalogue-cover|mobile-number|syrian-mobile|staff-fields|marketer-app-links)\.(js|css)|console-assets\/icons.svg)$/.test(
             file,
           )
         ) {

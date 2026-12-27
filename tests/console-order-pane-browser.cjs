@@ -74,7 +74,7 @@ test('the details of an order come in below what is already being read',async t=
   await still(page);
   // Every element with words of its own, and where it stands.
   const shown=await page.evaluate(()=>{
-   window.read=[...document.querySelectorAll('#sheet :is(h2,h3,b,dt,dd,a,time,span,button)')].filter(n=>n.getClientRects().length&&[...n.childNodes].some(c=>c.nodeType===3&&c.data.trim())&&!n.closest('.sr-only'));
+   window.read=[...document.querySelectorAll('#sheet :is(h2,h3,b,dt,dd,a,time,span,button,bdi)')].filter(n=>n.getClientRects().length&&[...n.childNodes].some(c=>c.nodeType===3&&c.data.trim())&&!n.closest('.sr-only'));
    window.was=read.map(n=>[n.textContent.trim(),n.getBoundingClientRect().x,n.getBoundingClientRect().y]);
    return was.map(w=>w[0]);
   });

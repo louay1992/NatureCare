@@ -15,6 +15,7 @@ import {createLeaveGuard} from './console-feedback.js';
 import {escapeHTML as E,number as N,date,ago,counted} from './console-model.js';
 import {icon,badge,empty} from './console-views.js';
 import {phoneCard} from './console-phone-lists.js';
+import {contactLine} from './console-contact.js';
 
 export const LEADERSHIP_ROUTE='leadership';
 export const LEADERSHIP_TABS=[['applications','طلبات المشرفات'],['escalations','تصعيدات المشرفات'],['assignments','التعيينات والأكواد']];
@@ -28,7 +29,6 @@ const list=v=>Array.isArray(v)?v:[];
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.motion==='reduced';
 const phone=()=>matchMedia('(max-width: 760px)').matches;
 const hoursSince=v=>v?(Date.now()-Date.parse(v))/36e5:0;
-const tel=p=>p?`<a href="tel:${E(p)}" dir="ltr">${E(p)}</a>`:'';
 const field=(label,value)=>`<div class="ld-fact"><dt>${E(label)}</dt><dd>${value||'<span class="muted">—</span>'}</dd></div>`;
 const code=v=>`<bdi class="ld-code" dir="ltr">${E(v)}</bdi>`;
 // A line's parties as the server compares them: manager, deputy and the code holder (the code alone is not a change).
@@ -167,7 +167,7 @@ function applicationDetail(a,st,canWrite){
  const [label,tone]=APP_STATES[a.status]||[a.status,'gray'];
  return `<header class="ld-detail-head"><button type="button" class="button text ld-back" data-ld="close" aria-label="رجوع إلى القائمة">${icon('arrow-right')}<span>القائمة</span></button>
   <div><h2 id="ld-detail-title">${E(a.name)}</h2><p>${badge(label,tone)} ${a.dual_role?badge('دور مزدوج','amber'):''}</p></div></header>
- <dl class="ld-facts">${field('الموبايل',tel(a.phone))}${field('المحافظة',E(a.province||''))}${field('تاريخ التسجيل',E(date(a.created_at)))}${field('الفريق المقترح',`«${E(a.team_name)}» ${code(a.team_code)}`)}</dl>
+ <dl class="ld-facts">${field('الموبايل',contactLine(a.phone,a.name))}${field('المحافظة',E(a.province||''))}${field('تاريخ التسجيل',E(date(a.created_at)))}${field('الفريق المقترح',`«${E(a.team_name)}» ${code(a.team_code)}`)}</dl>
  ${compareView(a)}${decisionForm(a,st,canWrite)}${historyView(a)}`;
 }
 
@@ -186,7 +186,7 @@ function escalationDetail(x,st,canWrite,canOpenOrder){
  const closed=Boolean(x.closed_at),busy=st.saving?' disabled aria-busy="true"':'';
  return `<header class="ld-detail-head"><button type="button" class="button text ld-back" data-ld="close" aria-label="رجوع إلى القائمة">${icon('arrow-right')}<span>القائمة</span></button>
   <div><h2 id="ld-detail-title">${E(ESCALATION_KINDS[x.kind]||x.kind)} <bdi dir="ltr">#${E(x.order_no??'')}</bdi></h2><p>${closed?badge('تم الرد','green'):badge('بانتظار الرد','red')}</p></div></header>
- <blockquote class="ld-quote"><p>${E(x.note)}</p><footer>${E(x.supervisor)} ${tel(x.supervisor_phone)} · ${E(date(x.created_at))}</footer></blockquote>
+ <blockquote class="ld-quote"><p>${E(x.note)}</p><footer>${E(x.supervisor)} ${contactLine(x.supervisor_phone,'المشرفة '+x.supervisor)} · ${E(date(x.created_at))}</footer></blockquote>
  <dl class="ld-facts">${field('الفريق',`«${E(x.team)}» ${code(x.team_code||'')}`)}${field('المسوّقة',E(x.marketer||''))}${field('حالة الطلب',E(x.order_status||''))}${field('البند الآن',x.still_waiting?'ما زال ينتظر':'لم يعد ينتظر')}</dl>
  <p class="ld-alert tone-blue">${icon('info')}<span>${E(ESCALATION_OWNERS[x.kind]||'')}. التصعيد ملاحظة لا تنقل القرار؛ يُتخذ الإجراء من الطلب نفسه، ويصل ردّك إلى المشرفة على البند.</span></p>
  ${canOpenOrder&&x.order_id?`<p><button type="button" class="button secondary" data-action="order" data-value="${E(x.order_id)}">${icon('package')}<span>فتح الطلب <bdi dir="ltr">#${E(x.order_no??'')}</bdi></span></button></p>`:''}

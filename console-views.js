@@ -182,6 +182,7 @@ export function captainAccountSheet(s,id,{loading=false,error=''}={}){
  </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
 }
 import {financeSubtotal} from './console-daily-tables.js';
+import {contactLine} from './console-contact.js';
 import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneCard,phoneCards,phoneStrip,quietHead,foldHead} from './console-phone-lists.js';
 export function finance(s){
  const {balances,payments,captains}=s.data;
@@ -320,7 +321,7 @@ export function pickupSheet(request, {disabled = false} = {}) {
   ${badge(...pickupState(request))}
   <dl class="transfer-facts">
    ${field('المستلم', request.recipient_name || request.name)}
-   ${field('رقم التواصل', request.recipient_phone || request.phone)}
+   <div><dt>رقم التواصل</dt><dd>${contactLine(request.recipient_phone || request.phone, request.recipient_name || request.name) || '—'}</dd></div>
    ${field('المحافظة والمنطقة', [request.province, request.area].filter(Boolean).join(' · '))}
    ${field('الإسناد', pickupAssignee(request))}
    ${field('كامل المبلغ', M(request.amount))}

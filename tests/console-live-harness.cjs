@@ -49,6 +49,8 @@ window.supabase={createClient:()=>({
  removeChannel:async room=>{window.rooms[room.topic]=(window.rooms[room.topic]||[]).filter(r=>r!==room);},removeAllChannels:async()=>{window.rooms={};},
  rpc:(name,args)=>{
   window.calls.push([name,args]);
+  // A test's own answer, set before the page starts: window.replies={admin_search:args=>({…})}.
+  if(window.replies?.[name])return answer(window.replies[name](args));
   if(name==='my_access')return answer(window.access||{role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:P,name:'دمشق',active:true}],areas:[{id:A,name:'المزة',province_id:P,captain_id:C1,delivery_fee:5,active:true}],audit:[],teams:[],memberships:[],media:[],settings:{}});
@@ -117,8 +119,8 @@ async function open(t,hash,{size=DESK,setup=()=>{},arg,options={},clock=false}={
  await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
  await context.addInitScript(setup,arg);
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
- // With its own clock a test can put time behind it (page.clock.fastForward).
- if(clock)await page.clock.install();
+ // With its own clock a test can put time behind it (page.clock.fastForward); clock:{time} is where it starts.
+ if(clock)await page.clock.install(clock===true?{}:clock);
  t.after(async()=>{await context.close();assert.deepEqual(errors,[]);});
  await page.goto(origin+'/console#'+hash);
  return page;

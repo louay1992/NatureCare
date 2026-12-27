@@ -1,5 +1,6 @@
 import {escapeHTML as E} from './console-model.js';
 import {arabicError,arabicFailure} from './console-errors.js';
+import {contact} from './console-contact.js';
 export const roles={marketer:'مسوّقة',supervisor:'مشرفة فريق',manager:'مديرة مبيعات',deputy:'نائبة مديرة مبيعات',captain:'كابتن توصيل',admin:'إداري'};
 export async function practice(input,token,send=(...a)=>fetch(...a)){
  if(globalThis.DELIVERY_CONFIG?.preview){
@@ -26,5 +27,5 @@ export function accountForm(users){
  <label class="field" data-team-field>المشرفة<select name="supervisor"><option value="">اختيار مشرفة</option>${options('supervisor')}</select></label>
 </div>
  <p class="info-note">رمز التحقق لحسابات التدريب هو 246810.</p><button type="submit" class="button primary">إنشاء حساب تجريبي</button></form>
- <p id="practice-message" role="status"></p><div class="list">${users.map(u=>`<article class="list-row"><div class="grow"><b>${E(u.name)}</b><small> ${roles[u.role]} · <bdi>${E(u.phone)}</bdi> · ${!u.active?'موقوف':u.approved?'فعّال':'بانتظار المشرفة'}</small></div><button class="button secondary" data-toggle-practice="${E(u.id)}" data-active="${!u.active}">${u.active?'إيقاف':'تفعيل'}</button></article>`).join('')}</div></div>`;
+ <p id="practice-message" role="status"></p><div class="list">${users.map(u=>`<article class="list-row"><div class="grow"><b>${E(u.name)}</b><small> ${roles[u.role]} · ${contact(u.phone,u.name)} · ${!u.active?'موقوف':u.approved?'فعّال':'بانتظار المشرفة'}</small></div><button class="button secondary" data-toggle-practice="${E(u.id)}" data-active="${!u.active}">${u.active?'إيقاف':'تفعيل'}</button></article>`).join('')}</div></div>`;
 }

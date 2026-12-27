@@ -334,7 +334,7 @@ window.supabase={createClient:()=>({
   // Edit the manager from the mobile console. Only Auth and the network are simulated.
   await page.setViewportSize({width:360,height:800});
   await tabText(/مديرات المبيعات/,'مديرة مبيعات');
-  await page.locator('#page [data-user-row][data-action="user-details"]',{hasText:'0911000001'}).first().click();
+  await page.locator('#page [data-user-row]',{hasText:'0911000001'}).first().locator('[data-action="user-details"]').click();
   await sheet.getByText('TEST1234',{exact:true}).waitFor();
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}}));
   await sheet.getByRole('button',{name:'نسخ الرمز'}).click();

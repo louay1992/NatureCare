@@ -279,7 +279,7 @@ for(const width of [320,390,768,1024,1440])test('nothing overflows at '+width+' 
  await page.getByRole('button',{name:'وصل طلب جديد'}).waitFor();
  const wide=()=>page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,...[...document.querySelectorAll('.topbar,.topbar .live-slot,.live-strip,.live-notice')].map(x=>x.scrollWidth-x.clientWidth)].filter(n=>n>1));
  assert.deepEqual(await wide(),[]);
- await page.locator('#page [data-row-order]:visible').first().click();
+ await page.locator('#page [data-row-order]:visible').first().getByText('زبون 160',{exact:true}).click();
  await sheet.getByRole('button',{name:'تعديل الطلب'}).click();
  await page.evaluate(()=>{server.order(160).status='in_delivery';signal('orders','order',uuid(160));});
  await sheet.locator('.live-notice').evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));

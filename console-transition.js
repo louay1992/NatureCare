@@ -1,5 +1,6 @@
 import {escapeHTML as E,number,longDateTime,counted,fieldStamp,matches} from './console-model.js';
 import {working} from './console-feedback.js';
+import {contactLine} from './console-contact.js';
 
 const labels={web:'الويب الموحّد',marketer:'المسوّقة',supervisor:'المشرفة'};
 const roles={marketer:'المسوّقات',supervisor:'المشرفات',manager:'مديرات المبيعات',deputy:'النائبات'};
@@ -76,7 +77,7 @@ export function transitionPage(s){
   <section class="panel login-move-card"><h2>طلبات مراجعة الحسابات</h2>
    <p>مفتوحة ${number(r.outstanding)} · عولجت ${number(r.closed)} · رموز انتهت دون تحقق خلال 24 ساعة ${number(r.failures)}</p>
    ${r.requests.length?'<p>يلزم التحقق من الهوية قبل المعالجة. لا يغيّر إغلاق الطلب حسابًا أو رقم موبايل.</p>':'<p>لا توجد طلبات تنتظر المعالجة.</p>'}
-   ${r.requests.map(v=>`<div class="login-move-row"><div><bdi dir="ltr">${E(v.phone)}</bdi><p>${stamp(v.created_at)}</p></div>${button('resolve','تمت المعالجة','secondary',v.id)}</div>`).join('')}
+   ${r.requests.map(v=>`<div class="login-move-row"><div>${contactLine(v.phone)}<p>${stamp(v.created_at)}</p></div>${button('resolve','تمت المعالجة','secondary',v.id)}</div>`).join('')}
    ${r.outstanding>50?'<p>تظهر أقدم 50 حالة، تليها بقية الطلبات بعد المعالجة.</p>':''}</section></div>
    <section class="panel login-move-card"><h2>التقدّم حسب الفريق</h2><p>يشمل عضوات الفريق المنقولات ومشرفته وإدارته. قد تظهر المديرة ضمن عدة فرق وتُحسب مرة واحدة في الإجمالي.</p>
    <label class="field">رقم الفريق أو اسمه<input id="login-move-search" type="search" autocomplete="off"></label>

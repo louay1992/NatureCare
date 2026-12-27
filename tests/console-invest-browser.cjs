@@ -503,7 +503,7 @@ test('Sham Cash: the verified reference is checked before sending, and a confirm
  // Test fix (the run failed here on a locator timeout, not on the behaviour): an earlier scenario left the channel filter on cash, so the Sham Cash row was not listed.
  await body.getByRole('button',{name:'كل القنوات',exact:true}).click();
  await page.locator('[data-inv-filter="deposits:status"]').selectOption('');
- await body.locator('tr',{hasText:'NC-DEP-32'}).getByRole('button').click();
+ await body.locator('tr',{hasText:'NC-DEP-32'}).locator('.inv-act').getByRole('button').click();
  await sheet.getByRole('button',{name:'اعتماد',exact:true}).click();
  await form.locator('[name=amount]').fill('200000');await form.locator('[name=reference]').fill('TX 90032!');
  await form.getByRole('button',{name:'اعتماد الإيداع',exact:true}).click();
@@ -518,7 +518,7 @@ test('Sham Cash: the verified reference is checked before sending, and a confirm
  const sent=await calls('invest_admin_shamcash_decide');
  assert.equal(sent.length,before+1);assert.equal(sent.at(-1).p_reference,'tx-90032','Arabic digits are sent as Latin digits');
  await sheet.getByRole('button',{name:'تم'}).click();
- await body.locator('tr',{hasText:'NC-DEP-32'}).getByRole('button').click();
+ await body.locator('tr',{hasText:'NC-DEP-32'}).locator('.inv-act').getByRole('button').click();
  await sheet.locator('.inv-actions').getByRole('button',{name:'تصحيح الإيداع',exact:true}).click();
  assert.ok(await fix.getByText('قيد تصحيح واحدًا في المحفظة').isVisible()&&!await fix.getByText('عهدة الكابتن').count(),'a Sham Cash correction touches the wallet only');
  await fix.locator('[name=reason]').fill('اعتُمد على الطلب الخطأ');

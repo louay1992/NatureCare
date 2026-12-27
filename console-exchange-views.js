@@ -1,5 +1,6 @@
 import {escapeHTML as E, number as N, money, date, matches, counted} from './console-model.js';
 import {icon, badge, noRows} from './console-views.js';
+import {contactLine} from './console-contact.js';
 import {onPhone, phoneTools, phoneFilters, phoneSearch, phoneCard} from './console-phone-lists.js';
 
 export const reasons = {
@@ -38,6 +39,7 @@ const delta = x => x==null?'غير محدد':!Number(x)?'دون فرق':(x>0?'ت
 const due = x => !reviewing(x)||!x.due_at?'':Date.parse(x.due_at)<Date.now()?'متأخر':Date.parse(x.due_at)-Date.now()<86400000?'أقل من يوم':'';
 const dueText = x => reviewing(x)?'<span class="'+(due(x)?'ex-warn':'')+'">'+(due(x)?due(x)+' · ':'')+'المهلة '+date(x.due_at)+'</span>':'آخر إجراء '+date(x.updated_at);
 const line = (label,value) => '<div><dt>'+E(label)+'</dt><dd>'+E(value??'—')+'</dd></div>';
+const reach = x => '<div><dt>الموبايل</dt><dd>'+(contactLine(x.customer_phone,'الزبون '+(x.customer_name||''))||'—')+'</dd></div>';
 const title = (glyph,label) => '<h3>'+icon(glyph)+E(label)+'</h3>';
 export const btn = (label,op,value='',glyph='',variant='secondary',extra='') =>
  '<button type="button" class="button '+variant+'" data-ex="'+E(op)+'" data-id="'+E(value)+'" '+extra+'>'+(glyph?icon(glyph):'')+'<span>'+E(label)+'</span></button>';
@@ -157,7 +159,7 @@ export function details(x, write, options) {
   (x.receipt_warehouse_name?{id:x.receipt_warehouse_id,name:x.receipt_warehouse_name}:null);
  const assign=(options.captains||[]).find(c=>c.id===x.captain_id),warehouse=(options.warehouses||[]).find(w=>w.id===x.warehouse_id);
  return summary(x)+'<div class="ex-grid"><div class="ex-col"><section class="ex-block">'+title('package',reasons[x.reason]||'التبديل')+
-  '<dl>'+line('المسوّقة',x.marketer_name)+line('الزبون',x.customer_name)+line('الموبايل',x.customer_phone)+line('العنوان',x.customer_address)+
+  '<dl>'+line('المسوّقة',x.marketer_name)+line('الزبون',x.customer_name)+reach(x)+line('العنوان',x.customer_address)+
   line('الصنف بالفاتورة',x.product_name+' × '+N(x.qty))+line('الصنف المستلم فعليًا',x.actual_name||(x.reason==='wrong'?'بحاجة إلى تحقق':x.product_name))+
   (x.lot?line('رقم التشغيلة',x.lot):'')+line('الحل',solutions[x.solution])+line('البديل',x.replacement_name||(x.solution==='same'?x.product_name:'—'))+
   (x.agreed!=null?line('السعر المتفق عليه',amount(x.agreed)):'')+'</dl><p class="ex-tip">'+E(x.note)+'</p>'+
@@ -238,7 +240,7 @@ export function decision(a,x,options) {
   else body+=check('verified_customer','تحققت من بيانات الطلب وهوية صاحب الشكوى');
  }
  if(['inspect','assign','retry'].includes(a)){
-  body+='<dl>'+line('الزبون',x.customer_name)+line('الموبايل',x.customer_phone)+line('العنوان',x.customer_address)+
+  body+='<dl>'+line('الزبون',x.customer_name)+reach(x)+line('العنوان',x.customer_address)+
    line('القطعة المرتجعة', (x.actual_name||(x.reason==='wrong'?'تحديد الصنف':x.product_name))+' × '+N(x.qty))+
    (x.picked?line('الاستلام','تم استلام القطعة مسبقًا'):'')+'</dl>';
   if(a==='inspect'||a==='retry'&&x.leg==='inspection'){
@@ -263,7 +265,7 @@ export function decision(a,x,options) {
  }
  if(a==='reject')body+=check('confirmed',x.picked?'أؤكد الرفض وسأرتّب إعادة القطعة المستلمة':'أؤكد إبلاغ الزبون بالرفض');
  if(a==='pickup')body+=check('pickup_received','تأكدت من استلام الصنف والكمية بالشحنة العائدة');
- if(a==='contact')body+='<dl>'+line('الزبون',x.customer_name)+line('الموبايل',x.customer_phone)+'</dl><p class="ex-tip">يلزم تسجيل وقت التواصل الأول ومتابعة القرار خلال خمسة أيام عمل من تقديم الشكوى.</p>';
+ if(a==='contact')body+='<dl>'+line('الزبون',x.customer_name)+reach(x)+'</dl><p class="ex-tip">يلزم تسجيل وقت التواصل الأول ومتابعة القرار خلال خمسة أيام عمل من تقديم الشكوى.</p>';
  return '<form class="ex-block ex-form" data-command="'+a+'"><h3>'+E(x.product_name)+' · '+E(reasons[x.reason]||transport(x))+'</h3>'+body+
   note(noteLabel[a]+(creating?'':' · تظهر للمسوّقة'))+(creating?'':note('ملاحظة داخلية للإدارة فقط (اختياري)','internal',false))+
   foot(creating||review?'معاينة التسوية':actions[a],a==='reject'||a==='fail')+'</form>';

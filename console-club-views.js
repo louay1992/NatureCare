@@ -2,6 +2,7 @@ import { prizeFields } from "./console-prize-config.js";
 // The club centre's markup: pure functions from the centre's state to HTML. Behaviour lives in console-club-centre.js.
 import { escapeHTML as E, number as N, number, money, percent, shortDate, longDateTime, weekDate, dayKey, counted, span, ago, change, clock, matches } from "./console-model.js";
 import { icon, badge, noRows } from "./console-views.js";
+import { contact, contactLine } from "./console-contact.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { pager, pageOf } from "./console-pager.js";
 import { METRICS, participantName, voucherLabel } from "./console-goal-wizard.js";
@@ -331,7 +332,7 @@ function claimCard(c, captains, settled, now, open) {
       <span class="club-claim-chips">${dot(label, tone)}${late ? `<span class="club-flag">${icon("warning-circle")}متأخر</span>` : ""}</span>
       <b class="club-row-figure">${c.cost ? `${E(N(c.cost))}<small>نقطة</small>` : `<small>${c.goal_id ? "جائزة هدف" : "هدية تحدٍّ"}</small>`}</b>
       <button type="button" class="button ${primary ? "primary" : "secondary"} club-claim-toggle" data-club-act="toggle-claim" data-id="${E(c.id)}" aria-expanded="${open}" aria-controls="${panelId}">${E(CLAIM_ACTION[c.state === "pending" ? stage : ""] ?? "التفاصيل")}${icon("caret-down")}</button></div>
-    ${open ? `<div class="club-claim-panel" id="${panelId}"><dl class="club-claim-facts"><div><dt>المستلمة</dt><dd>${E(c.recipient_name || "—")}</dd></div><div><dt>الموبايل</dt><dd dir="ltr">${E(c.phone || "—")}</dd></div><div><dt>العنوان</dt><dd>${E(c.address || "—")}</dd></div>${c.product ? `<div><dt>المنتج</dt><dd>${E(c.product)}</dd></div>` : ""}${c.captain ? `<div><dt>الكابتن</dt><dd>${E(c.captain)}</dd></div>` : ""}</dl>${form}</div>` : ""}</article>`;
+    ${open ? `<div class="club-claim-panel" id="${panelId}"><dl class="club-claim-facts"><div><dt>المستلمة</dt><dd>${E(c.recipient_name || "—")}</dd></div><div><dt>الموبايل</dt><dd>${contactLine(c.phone, c.recipient_name || "") || "—"}</dd></div><div><dt>العنوان</dt><dd>${E(c.address || "—")}</dd></div>${c.product ? `<div><dt>المنتج</dt><dd>${E(c.product)}</dd></div>` : ""}${c.captain ? `<div><dt>الكابتن</dt><dd>${E(c.captain)}</dd></div>` : ""}</dl>${form}</div>` : ""}</article>`;
 }
 export function claims(st, captains, now = Date.now()) {
   const f = st.claimsView, all = st.programme?.claims ?? [];
@@ -430,7 +431,7 @@ export function members(st, teams) {
   else if (!v.rows.length) results = v.query || v.team ? noRows({ filtered: true, clear: act("مسح البحث والفلاتر", "clear-filters", "members", "secondary", "x"), hint: v.query ? "يمكن تجربة رقم الموبايل أو جزء من الاسم." : "", draw: emptyState })
     : emptyState("لا مسوّقات في NatureCare Plus بعد", "تنضم المسوّقة إلى NatureCare Plus تلقائيًا حين تقبل المشرفة عضويتها.", "", "users-three");
   else results = `<div class="table-scroll club-table-wrap${v.state === "loading" ? " is-refreshing" : ""}"><table class="club-table" data-club-results="members"><thead><tr><th>المسوّقة</th><th>الفريق</th><th>النقاط المتاحة</th><th>المستوى</th><th>قسائم فعّالة</th><th>آخر نشاط</th><th><span class="sr-only">الإجراء</span></th></tr></thead><tbody>
-    ${v.rows.map((m) => `<tr data-member-row="${E(m.id)}"><td data-label="المسوّقة"><b>${E(m.name)}</b>${m.status === "suspended" ? ` <span class="club-status gray"><i aria-hidden="true"></i>موقوفة</span>` : ""}<small dir="ltr">${E(m.phone ?? "")}</small></td><td data-label="الفريق">${E(m.team ?? "—")}</td><td data-label="النقاط المتاحة"><b class="club-num">${E(N(m.available ?? 0))}</b>${Number(m.debt) ? `<small class="club-debt">عجز ${E(N(m.debt))}</small>` : ""}</td><td data-label="المستوى">${tierName(m.tier) ? `<span class="club-tier">${E(tierName(m.tier))}</span>` : "—"}</td><td data-label="قسائم فعّالة">${E(N(m.active_vouchers ?? 0))}</td><td data-label="آخر نشاط">${E(m.last_activity ? ago(m.last_activity) : "—")}</td><td data-label="">${act("التفاصيل", "open-member", m.id, "secondary", "caret-left")}</td></tr>`).join("")}
+    ${v.rows.map((m) => `<tr data-member-row="${E(m.id)}"><td data-label="المسوّقة"><b>${E(m.name)}</b>${m.status === "suspended" ? ` <span class="club-status gray"><i aria-hidden="true"></i>موقوفة</span>` : ""}<small>${contact(m.phone, `المسوّقة ${m.name}`)}</small></td><td data-label="الفريق">${E(m.team ?? "—")}</td><td data-label="النقاط المتاحة"><b class="club-num">${E(N(m.available ?? 0))}</b>${Number(m.debt) ? `<small class="club-debt">عجز ${E(N(m.debt))}</small>` : ""}</td><td data-label="المستوى">${tierName(m.tier) ? `<span class="club-tier">${E(tierName(m.tier))}</span>` : "—"}</td><td data-label="قسائم فعّالة">${E(N(m.active_vouchers ?? 0))}</td><td data-label="آخر نشاط">${E(m.last_activity ? ago(m.last_activity) : "—")}</td><td data-label="">${act("التفاصيل", "open-member", m.id, "secondary", "caret-left")}</td></tr>`).join("")}
     </tbody></table></div>${v.rows.length < v.total ? `<div class="club-more">${act(`عرض المزيد (${N(v.total - v.rows.length)})`, "more-members", "", "secondary", "caret-down")}</div>` : ""}`;
   return toolbar + results;
 }

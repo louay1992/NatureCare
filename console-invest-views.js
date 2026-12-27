@@ -4,6 +4,7 @@
 // that contains principal is never called «ربح».
 import {escapeHTML as E, number as N, date, counted} from './console-model.js';
 import {badge, button, empty, icon, noRows, clearButton} from './console-views.js';
+import {contact} from './console-contact.js';
 import {foldNote, onPhone, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSearch, phoneTools} from './console-phone-lists.js';
 
 export const INVEST_TABS = [
@@ -64,7 +65,7 @@ export const amount = (v, currency) => v == null || v === '' ? '<span class="inv
   : `<span class="inv-amount"><bdi>${N(v)}</bdi> <small>${E(currency || 'ل.س')}</small></span>`;
 export const count = v => v == null || v === '' ? '<span class="inv-none">—</span>' : `<bdi class="inv-count">${N(v)}</bdi>`;
 export const code = v => v ? `<bdi class="inv-code">${E(v)}</bdi>` : '<span class="inv-none">—</span>';
-export const person = r => `<b>${E(r.user_name || '—')}</b>${r.user_phone ? `<small><bdi>${E(r.user_phone)}</bdi></small>` : ''}`;
+export const person = r => `<b>${E(r.user_name || '—')}</b>${r.user_phone ? `<small>${contact(r.user_phone, r.user_name || '')}</small>` : ''}`;
 export const option = (value, label, selected) => `<option value="${E(value)}"${String(value) === String(selected ?? '') ? ' selected' : ''}>${E(label)}</option>`;
 // The inner wrapper keeps a cell's lines together when the row becomes a labelled card on a phone.
 export const cell = (label, html, cls = label ? '' : 'inv-act') => `<td data-label="${E(label)}"${cls ? ` class="${cls}"` : ''}><div class="inv-cell">${html}</div></td>`;

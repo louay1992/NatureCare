@@ -158,8 +158,8 @@ window.supabase={createClient:()=>({
   for(const viewport of [{width:1280,height:900},{width:375,height:812},{width:812,height:375}]){
    await page.setViewportSize(viewport);
    await page.emulateMedia({reducedMotion:viewport.width===375?'reduce':'no-preference'});
-   // A row holds its button; on a phone the card is the button.
-   await page.locator('#page tbody tr [data-action="user-details"],#page [data-user-row][data-action="user-details"]').filter({hasText:'رنا حداد'}).first().click();
+   // The row and the phone card open by the person's name; the number beside it is a button of its own.
+   await page.locator('#page').getByRole('button',{name:'رنا حداد',exact:true}).first().click();
    const deactivate=sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true});
    await deactivate.waitFor({timeout:3000});
    const before=await memberCalls();

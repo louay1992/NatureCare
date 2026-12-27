@@ -30,10 +30,10 @@ withConsole(async open=>{
    const shows=n=>sheet.locator('.sheet-head h2').filter({hasText:'#'+n}).waitFor({timeout:3000});
 
    // Nothing typed: another row opens at once, as before.
-   await edit(41);await page.locator('[data-row-order="'+id(42)+'"] td').nth(1).click();await shows(42);assert.equal(await confirm.evaluate(d=>d.open),false);
+   await edit(41);await page.locator('[data-row-order="'+id(42)+'"] .order-customer b').click();await shows(42);assert.equal(await confirm.evaluate(d=>d.open),false);
    // Typed: the row itself, its number, and «طلب جديد» all ask.
    await edit(41);await customer.fill('ريم الخطيب');
-   for(const [why,press] of [['another row',()=>page.locator('[data-row-order="'+id(42)+'"] td').nth(1).click()],
+   for(const [why,press] of [['another row',()=>page.locator('[data-row-order="'+id(42)+'"] .order-customer b').click()],
     ['another order’s number',()=>page.locator('[data-row-order="'+id(42)+'"] [data-action=order]').first().click()],
     ['a new order',()=>visible('#page [data-action=order-new]').click()]]){
     await press();await asks(why);await answer('متابعة التعديل');await kept(why,'ريم الخطيب');
@@ -49,7 +49,7 @@ withConsole(async open=>{
    if(await page.locator('#command').evaluate(d=>d.open))await page.locator('#command [data-action=search-close]').click();
    await kept('a result of the search','ريم الخطيب');
    // A yes goes on in the same press.
-   await page.locator('[data-row-order="'+id(42)+'"] td').nth(1).click();await asks('another row');await answer('مغادرة دون حفظ');await shows(42);assert.equal(await customer.count(),0);
+   await page.locator('[data-row-order="'+id(42)+'"] .order-customer b').click();await asks('another row');await answer('مغادرة دون حفظ');await shows(42);assert.equal(await customer.count(),0);
    assert.equal(await page.evaluate(()=>{const e=new Event('beforeunload',{cancelable:true});dispatchEvent(e);return !e.defaultPrevented;}),true,name+'and nothing is left unsaved');
    await sheet.locator('[data-action=close]').first().click();
   }

@@ -13,6 +13,7 @@ import {badge, button, empty, icon, listHead, noRows, clearButton} from './conso
 import {sheetHead} from './console-forms.js';
 import {arabicError, missingFunction} from './console-errors.js';
 import {showFieldErrors, tellForm} from './console-feedback.js';
+import {contact, person} from './console-contact.js';
 import {onPhone, phoneTools, phoneSearch, phoneFilters, clearFilters, phoneCard, phoneCards, quietHead, foldHead, cardFacts} from './console-phone-lists.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
@@ -41,7 +42,6 @@ const DAY = 86400000;
 // A delivered order is late when the company has held its money longer than the company's agreed remittance days.
 const late = (x, ov) => x.cod_state === 'due_from_carrier' && x.delivered_at && ov
   ? Date.now() - Date.parse(x.delivered_at) > Number(ov.companies.find(c => c.id === x.company_id)?.remit_days ?? 9999) * DAY : false;
-const phone = v => `<a href="tel:${E(v)}" dir="ltr"><bdi>${E(v)}</bdi></a>`;
 const waybill = x => x.waybill_no ? (x.tracking_url ? `<a href="${E(x.tracking_url)}" target="_blank" rel="noopener noreferrer"><bdi>${E(x.waybill_no)}</bdi></a>` : `<bdi>${E(x.waybill_no)}</bdi>`) : 'بلا بوليصة';
 // A delivered order: its price on the captain's shipping balance; prepaid orders owe nothing; earlier settlements by the
 // administration (before 5 December 2026) owe nothing either. An order the customer sent back after delivery owes
@@ -97,7 +97,7 @@ function ordersTab(s) {
     ? noRows({filtered: Object.values(f).some(Boolean), clear: clearButton('ship-clear'), title: 'لا طلبات شحن بعد', text: 'تظهر هنا الطلبات التي تقع في مناطق الشحن بعد إنشائها.', icon: 'package'})
     : (phoneView ? phoneCards(r.rows.map(x => orderCard(x, ov)), 'طلبات الشحن') : table(['الطلب', 'الزبون', 'المنطقة', 'الشركة والبوليصة', 'المرحلة', 'المبلغ', 'المال', 'مسؤول الشحن', ''], r.rows.map(x => [
         `<strong>#${N(x.order_no)}</strong><small class="inventory-note">${date(x.created_at)}</small>`,
-        `${E(x.customer_name)}<small class="inventory-note">${phone(x.customer_phone)}</small>`,
+        `${E(x.customer_name)}<small class="inventory-note">${contact(x.customer_phone, 'الزبون ' + x.customer_name)}</small>`,
         `${E(x.province || '—')}<small class="inventory-note">${E(x.area || '')}</small>`,
         `${E(x.company_name)}<small class="inventory-note">${waybill(x)}</small>`,
         `${pill(STAGES, x.stage)}${x.due && x.due.state ? ' ' + badge(x.due.state === 'pickup' ? 'جاهز للاستلام' : 'حان موعد استرداده', x.due.state === 'pickup' ? 'amber' : 'red') + `<small class="inventory-note">منذ ${span(x.due.days, 'يوم')} عند الشركة</small>` : ''}${x.return_loss_bearer && Number(x.return_loss_amount) ? `<small class="inventory-note">خسارة ${money(x.return_loss_amount)} على ${E(BEARERS[x.return_loss_bearer])}</small>` : ''}`,
@@ -293,7 +293,7 @@ function journey(x) {
 function orderSummary(x, ov) {
   const row = (k, v) => `<div><dt>${E(k)}</dt><dd>${v}</dd></div>`;
   return `<div class="sheet-body ship-summary">${journey(x)}${x.stage === 'delivery_failed' ? `<p class="ship-warning" role="status">${icon('warning-circle')}<span>آخر محاولة تسليم فشلت؛ يلزم متابعة الزبون أو بدء الرجوع.</span></p>` : ''}
-    <dl class="ship-facts">${row('الزبون', `${E(x.customer_name)} · ${phone(x.customer_phone)}`)}${row('المنطقة', `${E(x.province || '—')} · ${E(x.area || '')}`)}
+    <dl class="ship-facts">${row('الزبون', person('الزبون', x.customer_name, x.customer_phone))}${row('المنطقة', `${E(x.province || '—')} · ${E(x.area || '')}`)}
       ${row('الشركة والبوليصة', `${E(x.company_name)} · ${waybill(x)}`)}${row('مسؤول الشحن', E(x.officer_name || '—'))}
       ${row('قيمة المنتجات', money(x.items_total))}${row('أجرة الشحن على الزبون', money(x.delivery_fee) + (Number(x.officer_fee) > 0 ? `<small class="inventory-note">منها أجر مسؤول الشحن ${money(x.officer_fee)}</small>` : ''))}
       ${x.collection_fee != null ? row('رسوم التحصيل على الزبون', prepaid(x) ? `${money(0)}<small class="inventory-note">لا تُحسب مع الدفع المسبق بشام كاش؛ تُضاف إذا تغيّرت طريقة الدفع إلى نقدًا لشركة الشحن</small>` : `${money(x.collection_fee)}<small class="inventory-note">على المنتجات والشحن معًا (${money(Number(x.items_total) + Number(x.delivery_fee))})</small>`) : ''}

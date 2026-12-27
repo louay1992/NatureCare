@@ -6,6 +6,7 @@ import {onPhone,phoneTools,phoneSearch,phoneCard,phoneCards} from './console-pho
 import {permissionLabel,permissionsEditor} from './console-permissions.js';
 import {profileShell,profileFinancialIdentity,salesTeamPosition} from './console-daily-profile.js';
 import {signinInvitable} from './marketer-app-links.js';
+import {contact,contactLine,person} from './console-contact.js';
 
 export const USER_KINDS=[['captain','كباتن التوصيل'],['marketer','المسوّقات'],['supervisor','المشرفات'],['manager','مديرات المبيعات'],['deputy','نائبات مديرة المبيعات'],['training','حسابات التدريب']];
 export const PAGE_SIZE=50;
@@ -17,19 +18,21 @@ const ADMIN_STATUSES={active:['مفعّل','green'],pending:['بانتظار ا�
 const STATES={...MEMBER_STATES,no_team:'بلا فريق'};
 const ROLE_ONE={captain:'كابتن توصيل',marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة مديرة المبيعات'};
 export const blankUsers=()=>({role:'captain',offset:0,query:'',result:null,loading:false,error:'',training:null,trainingError:'',admins:null,adminQuery:''});
-const phone=v=>v?`<bdi>${E(v)}</bdi>`:'—';
+// role: as the person is spoken of, «الكابتن سامي».
+const phone=(r,role='')=>contact(r.phone,(role+' '+r.name).trim())||'—';
+const mobile=(d,role='')=>line('الموبايل',contactLine(d.phone,(role+' '+d.name).trim())||'—');
 const signed=v=>amount(v||0,undefined,{kind:'amount'});
-const who=r=>`<button type="button" class="record-link" data-action="user-details" data-value="${E(r.id)}"><b>${E(r.name)}</b><small>${phone(r.phone)}</small></button>`;
+const who=(r,role)=>`<button type="button" class="record-link" data-action="user-details" data-value="${E(r.id)}"><b>${E(r.name)}</b></button><small>${phone(r,role)}</small>`;
 
 const captainState=r=>!r.active?badge('موقوف','red'):!r.linked?badge('بانتظار ربط الدخول','amber'):badge('فعّال','green');
 const marketerState=r=>r.status==='approved'?badge(STATES.approved,'green'):badge(STATES[r.status]||r.status,r.status==='no_team'||r.status==='pending'?'amber':'red');
 const leaderState=r=>r.suspended?badge('موقوف','red'):badge('فعّال','green');
 function captainRow(r){
- return `<tr><td>${who(r)}</td><td>${E(r.warehouse||'بلا مستودع')}</td><td>${E(r.province||'—')}</td><td>${N(r.areas||0)}</td><td>${signed(r.due)}</td><td><small>قريبًا</small></td><td>${N(r.delivered||0)}</td><td>${captainState(r)}</td>
+ return `<tr><td>${who(r,'الكابتن')}</td><td>${E(r.warehouse||'بلا مستودع')}</td><td>${E(r.province||'—')}</td><td>${N(r.areas||0)}</td><td>${signed(r.due)}</td><td><small>قريبًا</small></td><td>${N(r.delivered||0)}</td><td>${captainState(r)}</td>
   <td class="row-actions">${button('التفاصيل','user-details',r.id,'text')}${button('المناطق','edit','captain-areas:'+r.id,'text')}${button('كلمة المرور','edit','captain-password:'+r.id,'text')}</td></tr>`;
 }
 function marketerRow(r){
- return `<tr><td>${who(r)}</td><td>${r.team?`${E(r.team)}<small dir="ltr">${E(r.team_code)}</small>`:'—'}</td><td>${E(r.supervisor||'—')}</td><td>${E(r.province||'—')}</td><td>${marketerState(r)}</td><td>${signed(r.balance)}</td><td>${M(r.held||0)}</td>
+ return `<tr><td>${who(r,'المسوّقة')}</td><td>${r.team?`${E(r.team)}<small dir="ltr">${E(r.team_code)}</small>`:'—'}</td><td>${E(r.supervisor||'—')}</td><td>${E(r.province||'—')}</td><td>${marketerState(r)}</td><td>${signed(r.balance)}</td><td>${M(r.held||0)}</td>
   <td class="row-actions">${button('التفاصيل','user-details',r.id,'text')}${r.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+r.user_id,'secondary'):''}</td></tr>`;
 }
 // «N فرق»: a leader's active teams, from the server (admin_user_directory, 20261214022000), next to their names.
@@ -40,12 +43,12 @@ function leaderRow(r){
 }
 // On a phone a person is one card that opens the details, where the rest of the actions are.
 function personCard(kind,r){
- const card=(tag,lines,amount,side,foot='')=>phoneCard({action:'user-details',value:r.id,attrs:`data-user-row="${E(r.id)}"`,title:r.name,tag,lines,amount,side,foot});
+ const card=(tag,lines,amount,side,foot=true)=>phoneCard({action:'user-details',value:r.id,attrs:`data-user-row="${E(r.id)}"`,title:r.name,tag,lines,amount,side,foot});
  const place=[r.province].filter(Boolean).join('');
- if(kind==='captain')return card(captainState(r),[{html:[phone(r.phone),E(r.warehouse||'بلا مستودع'),E(place)].filter(Boolean).join(' · ')},`${counted(r.areas||0,'منطقة')} · ${counted(r.delivered||0,'طلب','مسلّم')}`],signed(r.due),'المستحق للإدارة');
- if(kind==='marketer')return card(marketerState(r),[{html:[phone(r.phone),E(r.team||'بلا فريق'),E(place)].filter(Boolean).join(' · ')},r.supervisor&&'المشرفة '+r.supervisor],signed(r.balance),'قيد القبض '+M(r.held||0),
-  r.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+r.user_id,'secondary'):'');
- return card(leaderState(r),[{html:[phone(r.phone),counted(r.marketers||0,'مسوّقة'),E(place)].filter(Boolean).join(' · ')},(Number.isInteger(r.team_count)||r.teams)&&{short:[Number.isInteger(r.team_count)?counted(r.team_count,'فريق',r.team_count?'':'فعّال'):'',r.teams].filter(Boolean).join(' · ')}],
+ if(kind==='captain')return card(captainState(r),[{html:[phone(r,'الكابتن'),E(r.warehouse||'بلا مستودع'),E(place)].filter(Boolean).join(' · ')},`${counted(r.areas||0,'منطقة')} · ${counted(r.delivered||0,'طلب','مسلّم')}`],signed(r.due),'المستحق للإدارة');
+ if(kind==='marketer')return card(marketerState(r),[{html:[phone(r,'المسوّقة'),E(r.team||'بلا فريق'),E(place)].filter(Boolean).join(' · ')},r.supervisor&&'المشرفة '+r.supervisor],signed(r.balance),'قيد القبض '+M(r.held||0),
+  r.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+r.user_id,'secondary'):true);
+ return card(leaderState(r),[{html:[phone(r),counted(r.marketers||0,'مسوّقة'),E(place)].filter(Boolean).join(' · ')},(Number.isInteger(r.team_count)||r.teams)&&{short:[Number.isInteger(r.team_count)?counted(r.team_count,'فريق',r.team_count?'':'فعّال'):'',r.teams].filter(Boolean).join(' · ')}],
   signed(r.balance),'قيد القبض '+M(r.held||0));
 }
 const HEADS={
@@ -60,8 +63,8 @@ function trainingList(u){
  const q=u.query.trim(),rows=u.training.filter(a=>matches(q,a.name,a.phone));
  if(!rows.length)return noRows({filtered:!!q,clear:clearButton('list-clear','users'),title:'لا حسابات تدريب بعد',text:'يلزم إنشاء حساب واختيار فريق تدريب.',icon:'users-three'});
  if(onPhone())return phoneCards(rows.map(a=>phoneCard({cls:'training-row',title:a.name,tag:a.role==='marketer'?badge(a.approved?'عضوية فعّالة':'بانتظار المشرفة',a.approved?'green':'amber'):badge('فعّال','green'),
-  lines:[{html:`${phone(a.phone)} · ${E(ROLE_ONE[a.role]||a.role)}`}],flags:'<a class="button text" target="_blank" rel="noopener" href="/console/practice">دخول الحساب</a>'})),'حسابات التدريب');
- return `<div class="table-scroll"><table><thead><tr><th>الاسم</th><th>الدور</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.map(a=>`<tr class="training-row"><td><b>${E(a.name)}</b><small>${phone(a.phone)}</small></td><td>${E(ROLE_ONE[a.role]||a.role)}</td><td>${a.role==='marketer'?badge(a.approved?'عضوية فعّالة':'بانتظار المشرفة',a.approved?'green':'amber'):badge('فعّال','green')}</td><td class="row-actions"><a class="button text" target="_blank" rel="noopener" href="/console/practice">دخول الحساب</a></td></tr>`).join('')}</tbody></table></div>`;
+  lines:[{html:`${phone(a)} · ${E(ROLE_ONE[a.role]||a.role)}`}],flags:'<a class="button text" target="_blank" rel="noopener" href="/console/practice">دخول الحساب</a>'})),'حسابات التدريب');
+ return `<div class="table-scroll"><table><thead><tr><th>الاسم</th><th>الدور</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.map(a=>`<tr class="training-row"><td><b>${E(a.name)}</b><small>${phone(a)}</small></td><td>${E(ROLE_ONE[a.role]||a.role)}</td><td>${a.role==='marketer'?badge(a.approved?'عضوية فعّالة':'بانتظار المشرفة',a.approved?'green':'amber'):badge('فعّال','green')}</td><td class="row-actions"><a class="button text" target="_blank" rel="noopener" href="/console/practice">دخول الحساب</a></td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function adminAccounts(u){
@@ -155,7 +158,7 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
  let facts='',extra='',actions='';
  if(role==='captain'){
   const a=d.account||{};
-  facts=line('الموبايل',phone(d.phone))+line('المستودع',E(d.warehouse?d.warehouse.name+(d.warehouse.main?' · الرئيسي':''):'بلا مستودع'))+line('المحافظة',E(d.warehouse?.province||'—'))
+  facts=mobile(d,'الكابتن')+line('المستودع',E(d.warehouse?d.warehouse.name+(d.warehouse.main?' · الرئيسي':''):'بلا مستودع'))+line('المحافظة',E(d.warehouse?.province||'—'))
    +line('المستحق للإدارة',signed(a.due))+line('مبيعات مسلّمة',M(a.delivered_total||0))+line('أجور التوصيل',M(a.fees_total||0))+line('دفعات مستلمة',M(a.paid_total||0))+(Number(a.wallet_fees_total)?line('أجور طلبات مدفوعة من الرصيد',M(a.wallet_fees_total)):'')
    +line('طلبات القبض','قريبًا')+line('طلبات مسلّمة',N(a.delivered||0))+line('طلبات مفتوحة',N(d.open_orders||0))
    +line('الدخول',d.linked?'مرتبط':'بانتظار ربط الدخول')+line('الحالة',d.active?'فعّال':'موقوف');
@@ -169,13 +172,13 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
      +line('حساب Google',badge(d.google_linked?'مربوط':'غير مربوط',d.google_linked?'green':'gray'))
      +(d.google_linked&&d.google_email?line('بريد Google',`<bdi dir="ltr">${E(d.google_email)}</bdi>`):'')
     :'';
-  facts=line('الموبايل',phone(d.phone))+line('الفريق',t?E(t.name)+' · <bdi>'+E(t.code)+'</bdi>':'بلا فريق')+line('المشرفة',t?E(t.supervisor)+(t.supervisor_phone?' · '+phone(t.supervisor_phone):''):'—')
+  facts=mobile(d,'المسوّقة')+line('الفريق',t?E(t.name)+' · <bdi>'+E(t.code)+'</bdi>':'بلا فريق')+line('المشرفة',t?person('المشرفة',t.supervisor,t.supervisor_phone)||'—':'—')
    +line('مديرة المبيعات',E(t?.manager||'—'))+line('النائبة',E(t?.deputy||'—'))+line('المحافظة',E(d.province||'—'))+line('العضوية',E(STATES[d.status]||d.status))
    +google
    +line('الرصيد',signed(d.balance))+line('قيد القبض',M(d.held||0))+line('الطلبات',`${N(o.total||0)} · مفتوحة ${N(o.open||0)} · مسلّمة ${N(o.delivered||0)} · مرتجعة ${N(o.returned||0)} · ملغاة ${N(o.cancelled||0)}`)
    +(d.requested_at?line('تاريخ الانضمام',date(d.requested_at)):'');
  }else{
-  facts=line('الموبايل',phone(d.phone))+line('المحافظة',E(d.province||'—'))+line('الحالة',d.suspended?'موقوف':'فعّال')+line('الرصيد',signed(d.balance))+line('قيد القبض',M(d.held||0));
+  facts=mobile(d)+line('المحافظة',E(d.province||'—'))+line('الحالة',d.suspended?'موقوف':'فعّال')+line('الرصيد',signed(d.balance))+line('قيد القبض',M(d.held||0));
   extra=canRead&&d.teams.length>4?'<p class="muted">تجد '+counted(d.teams.length,'فريق')+' في تبويب الفرق.</p>':`<h3>الفرق (${N(d.teams.length)})</h3>${d.teams.length?`<div class="table-scroll"><table><thead><tr><th>الفريق</th><th>الرمز</th><th>المشرفة</th><th>المسوّقات</th><th>بانتظار الموافقة</th></tr></thead><tbody>${d.teams.map(t=>`<tr><td>${E(t.name)}${t.active?'':' · موقوف'}${d.salesTitle?'<small>'+E(salesTeamPosition(d.salesTitle,t.id))+'</small>':''}</td><td dir="ltr">${E(t.code)}</td><td>${E(t.supervisor)}</td><td>${N(t.marketers)}</td><td>${N(t.pending)}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد فرق مرتبطة.</p>'}`;
  }
  if(sales){
