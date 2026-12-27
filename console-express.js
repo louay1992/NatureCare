@@ -632,7 +632,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
         const reason = select.value;
         // Said beside the reason, where the eye and the focus already are, not at the top of the dialog.
         if (!reason) {
-          error.textContent = "اختيار سبب الحل أولًا";
+          error.textContent = "يلزم اختيار سبب الحل أولًا";
           select.setAttribute("aria-invalid", "true");
           select.focus();
           select.addEventListener("change", () => { error.textContent = ""; select.removeAttribute("aria-invalid"); }, { once: true });

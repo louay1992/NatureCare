@@ -54,7 +54,7 @@ function preparePath(row, key, i, options) {
   const step = { title: textOf(row.title), description: textOf(row.description), metric, target: amount(row.target, max, isValue) };
   if (!step.title) return fail(`step_title-${key}`, "يلزم كتابة عنوان المهمة.");
   if (!type) return fail(`metric-${key}`, "يلزم اختيار طريقة احتساب المهمة.");
-  if (!step.target) return fail(`target-${key}`, isValue ? `إدخال مبلغ موجب حتى ${money(max)}، بمنزلتين عشريتين كحد أقصى.` : `إدخال عدد صحيح من 1 إلى ${N(max)}.`);
+  if (!step.target) return fail(`target-${key}`, isValue ? `يلزم إدخال مبلغ موجب حتى ${money(max)}، بمنزلتين عشريتين كحد أقصى.` : `يلزم إدخال عدد صحيح من 1 إلى ${N(max)}.`);
   if (type.product) {
     if (!options.products.some(([id]) => id === row.product_id)) return fail(`product_id-${key}`, "يلزم اختيار منتج من القائمة.");
     step.product_id = row.product_id;
@@ -70,7 +70,7 @@ function preparePath(row, key, i, options) {
     if (options.offerState !== "ready")
       return fail("", options.offerState === "error" ? "يمكن إعادة تحميل العروض قبل معاينة المهمة." : "يلزم انتظار اكتمال تحميل العروض قبل معاينة المهمة.");
     if (selected.some((id) => !options.offers.some((o) => o.id === id)))
-      return fail("", `مراجعة العروض المتاحة للمهمة ${N(i + 1)}.`);
+      return fail("", `يلزم مراجعة العروض المتاحة للمهمة ${N(i + 1)}.`);
     step.offer_ids = selected;
   }
   return { step };
@@ -96,11 +96,11 @@ function prepare(draft, options) {
   if (end <= start || end - start > 62 * DAY) return fail("ends_at", "يلزم اختيار نهاية بعد البداية ضمن 62 يومًا.");
   if (end <= Date.now()) return fail("ends_at", "يلزم اختيار موعد نهاية في المستقبل.");
   if (claim < end || claim - end > 90 * DAY) return fail("claim_until", "يلزم اختيار موعد من نهاية النشاط وحتى 90 يومًا بعدها.");
-  if (!config.capacity) return fail("capacity", `إدخال عدد صحيح من 1 إلى ${N(LIMITS.capacity)}.`);
+  if (!config.capacity) return fail("capacity", `يلزم إدخال عدد صحيح من 1 إلى ${N(LIMITS.capacity)}.`);
   if (!config.reward_label) return fail("reward_label", "يلزم كتابة اسم جائزة الإكمال.");
   if (config.reward_kind!=="points") { config.reward_points=1;config.reward_days=30; }
-  if (!config.reward_points) return fail("reward_points", `إدخال عدد صحيح من 1 إلى ${counted(LIMITS.points, "نقطة", "", { after: true })}.`);
-  if (!config.reward_days) return fail("reward_days", `إدخال صلاحية من يوم إلى ${span(LIMITS.rewardDays, "يوم")}.`);
+  if (!config.reward_points) return fail("reward_points", `يلزم إدخال عدد صحيح من 1 إلى ${counted(LIMITS.points, "نقطة", "", { after: true })}.`);
+  if (!config.reward_days) return fail("reward_days", `يلزم إدخال صلاحية من يوم إلى ${span(LIMITS.rewardDays, "يوم")}.`);
 
   for (const [i, row] of draft.steps.entries()) {
     const primary = preparePath(row, i, i, options);

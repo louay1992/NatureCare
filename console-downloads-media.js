@@ -21,7 +21,7 @@ const MiB = 1024 ** 2;
 // Do not trust a renamed file. Playback/decoding is checked again in the preview before upload.
 export async function checkDownloadMedia(file, video) {
   const limit = video ? 40 : 4;
-  if (file.size < 12 || file.size > limit * MiB) throw Error(`اختيار ملف غير فارغ حجمه حتى ${limit} ميغابايت.`);
+  if (file.size < 12 || file.size > limit * MiB) throw Error(`يلزم اختيار ملف غير فارغ حجمه حتى ${limit} ميغابايت.`);
   const b = new Uint8Array(await file.slice(0, 32).arrayBuffer());
   const ascii = (offset, length) => String.fromCharCode(...b.slice(offset, offset + length));
   const match = video

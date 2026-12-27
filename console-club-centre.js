@@ -76,7 +76,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     if (v.valueMissing) return "هذا الحقل مطلوب.";
     if (v.rangeUnderflow) return `الإدخال ${N(el.min)} أو أكثر.`;
     if (v.rangeOverflow) return `الإدخال ${N(el.max)} أو أقل.`;
-    if (v.typeMismatch || v.patternMismatch) return el.type === "url" ? "إدخال رابط يبدأ بـ https://" : "يلزم مراجعة صيغة هذا الحقل.";
+    if (v.typeMismatch || v.patternMismatch) return el.type === "url" ? "يلزم إدخال رابط يبدأ بـ https://" : "يلزم مراجعة صيغة هذا الحقل.";
     if (v.tooShort) return `الكتابة ${counted(el.minLength, "حرف", "", { after: true })} على الأقل.`;
     if (v.stepMismatch || v.badInput) return "يلزم إدخال رقم صالح.";
     return el.validationMessage;

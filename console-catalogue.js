@@ -325,7 +325,7 @@ export function catalogueResults(s){
  // An empty ranking says what fills it, so an empty list never reads as a fault.
  const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?empty('لا منتجات في «وصل حديثًا» الآن','يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.','','','plant')
   :empty('لا منتجات في «الأكثر طلبًا» الآن','تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.','','','chart-line-up')):'';
- let body=warning+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`+scope+(!rows.length?rankEmpty||noRows({filtered:!!products.length,clear:clearButton('list-clear','products'),title:'لا منتجات بعد',text:'لكل منتج ملف واحد: صوره وسعره ومخزونه.',add:button('منتج جديد','edit','new-product','primary','plus')})
+ let body=warning+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`+scope+(!rows.length?rankEmpty||noRows({filtered:!!products.length,clear:clearButton('list-clear','products'),title:'لا منتجات بعد',text:'لكل منتج ملف واحد: صوره وسعره ومخزونه.'})
   :st.view==='cards'?`<section class="product-grid padded-grid">${productCards(visible,products,pulse,c.availability)}</section>`
   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''} aria-label="${pages?'تحديد كل المنتجات المطابقة في جميع الصفحات':'تحديد كل المنتجات المعروضة'}"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>التوفّر</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${productRows(visible,products,d,selected,pulse,st.folded||[],c.availability,new Set(c.marketer_tiers?.enabled?c.marketer_tiers.product_ids:[]))}</tbody></table></div>
   <div class="table-caption">${N(rows.length)} من ${counted(products.length,'منتج','',{after:true})} · المنشور ${N(counts.published)} · منه بنواقص ${N(counts.published_issues)} · المسودات ${N(counts.draft)}</div>`);
@@ -1007,7 +1007,7 @@ export function offerProblem(v,{preview=false}={}){
  const whole=(n,max)=>n==null||(Number.isInteger(n)&&n>=1&&n<=max),money=n=>n!=null&&Number.isFinite(n)&&n>0&&Math.abs(n*100-Math.round(n*100))<=1e-6;
  if(v.kind==='combo'){
   const parts=v.parts||[];
-  if(parts.length<2)return {field:'parts',message:'الباقة من منتجين على الأقل: إضافة منتج آخر'};
+  if(parts.length<2)return {field:'parts',message:'الباقة من منتجين على الأقل: يلزم إضافة منتج آخر'};
   if(parts.length>12)return {field:'parts',message:'الباقة 12 منتجًا على الأكثر'};
   if(parts.some(k=>k.qty==null||!whole(k.qty,100)))return {field:'parts',message:'كمية كل منتج في الباقة من 1 إلى 100'};
   if(!money(v.bundle_price))return {field:'bundle_price',message:'سعر الباقة مبلغ موجب'};
@@ -1022,16 +1022,16 @@ export function offerProblem(v,{preview=false}={}){
   if((v.gift_product_ids||[]).length>12)return {field:'gift_product_id',message:'الاختيار من هدية إلى 12 هدية لكل حد'};
   if(v.discount_type){
    const cut=v.discount_value;
-   if(cut==null||!Number.isFinite(cut)||Math.abs(cut*100-Math.round(cut*100))>1e-6)return {field:'bk_value',message:'مراجعة قيمة خصم السلة'};
+   if(cut==null||!Number.isFinite(cut)||Math.abs(cut*100-Math.round(cut*100))>1e-6)return {field:'bk_value',message:'يلزم مراجعة قيمة خصم السلة'};
    if(v.discount_type==='percent'&&(cut<1||cut>90))return {field:'bk_value',message:'نسبة خصم السلة بين 1 و90'};
    if(v.discount_type==='amount'&&(cut<=0||cut>=t))return {field:'bk_value',message:'مبلغ خصم السلة أكبر من صفر وأقل من حد السلة'};
   }
-  if(!gift&&!v.discount_type&&!v.free_delivery)return {field:'benefits',message:'حد السلة يعطي هدية أو خصمًا أو توصيلًا مجانيًا: اختيار واحد منها على الأقل'};
+  if(!gift&&!v.discount_type&&!v.free_delivery)return {field:'benefits',message:'حد السلة يعطي هدية أو خصمًا أو توصيلًا مجانيًا: يلزم اختيار واحد منها على الأقل'};
   if(!gift&&v.total_limit!=null)return {field:'total_limit',message:'الحد الكلي يعدّ قطع الهدية؛ حد السلة بلا هدية لا يأخذ حدًا كليًا'};
  }
- else if(v.scope==='products'&&!v.product_ids.length)return {field:'products',message:'اختيار منتج واحد على الأقل من المنتجات المتاحة'};
- if(v.scope==='category'&&!v.category_id)return {field:'category_id',message:'اختيار صنف العرض'};
- if(v.scope==='collection'&&!v.collection_id)return {field:'collection_id',message:'اختيار مجموعة العرض'};
+ else if(v.scope==='products'&&!v.product_ids.length)return {field:'products',message:'يلزم اختيار منتج واحد على الأقل من المنتجات المتاحة'};
+ if(v.scope==='category'&&!v.category_id)return {field:'category_id',message:'يلزم اختيار صنف العرض'};
+ if(v.scope==='collection'&&!v.collection_id)return {field:'collection_id',message:'يلزم اختيار مجموعة العرض'};
  if(v.kind==='basket'){/* its terms are checked above */}
  else if(v.kind==='combo'||v.kind==='delivery'){/* their terms are checked above, or have none */}
  else if(v.kind==='multibuy'){
@@ -1043,18 +1043,18 @@ export function offerProblem(v,{preview=false}={}){
  else if(v.kind==='bundle'||v.kind==='gift'){
   if(v.buy_qty==null||!whole(v.buy_qty,100))return {field:'buy_qty',message:'عدد القطع المدفوعة من 1 إلى 100'};
   if(v.get_qty==null||!whole(v.get_qty,100))return {field:'get_qty',message:'عدد القطع المجانية من 1 إلى 100'};
-  if(v.kind==='gift'&&!v.gift_product_id)return {field:'gift_product_id',message:'اختيار المنتج المجاني من المنتجات المتاحة'};
+  if(v.kind==='gift'&&!v.gift_product_id)return {field:'gift_product_id',message:'يلزم اختيار المنتج المجاني من المنتجات المتاحة'};
  }else{
   const cut=v.discount_value;
-  if(cut==null||!Number.isFinite(cut)||cut<=0||Math.abs(cut*100-Math.round(cut*100))>1e-6)return {field:'discount_value',message:'مراجعة قيمة الخصم'};
+  if(cut==null||!Number.isFinite(cut)||cut<=0||Math.abs(cut*100-Math.round(cut*100))>1e-6)return {field:'discount_value',message:'يلزم مراجعة قيمة الخصم'};
   if(v.discount_type==='percent'&&(cut<1||cut>90))return {field:'discount_value',message:'النسبة بين 1 و90'};
   // A discount from a quantity (20261207140000): on chosen products, in the balance purchase alone for now.
   if(!whole(v.min_qty,10000))return {field:'min_qty',message:'الحد الأدنى للكمية من 1 إلى 10000 قطعة'};
-  if(v.min_qty>1&&v.scope!=='products')return {field:'min_qty',message:'خصم الكمية على منتجات محددة: اختيار نطاق «منتجات محددة»'};
-  if(v.min_qty>1&&!onlyPersonal(v))return {field:'channel',message:'خصم الكمية متاح الآن في الشراء من الرصيد فقط: اختيار قناة «الشراء من الرصيد» وحدها'};
+  if(v.min_qty>1&&v.scope!=='products')return {field:'min_qty',message:'خصم الكمية على منتجات محددة: يلزم اختيار نطاق «منتجات محددة»'};
+  if(v.min_qty>1&&!onlyPersonal(v))return {field:'channel',message:'خصم الكمية متاح الآن في الشراء من الرصيد فقط: يلزم اختيار قناة «الشراء من الرصيد» وحدها'};
   if(v.style==='daily'||v.style==='clearance'){
-   if(v.scope!=='products'||v.product_ids.length!==1)return {field:'products',message:'عرض اليوم والتصفية على منتج واحد: اختيار منتج واحد'};
-   if(v.style==='clearance'&&(v.total_limit==null||!whole(v.total_limit,1000000)))return {field:'clearance_qty',message:'تحديد عدد قطع التصفية: العدد المتاح بسعر التصفية'};
+   if(v.scope!=='products'||v.product_ids.length!==1)return {field:'products',message:'عرض اليوم والتصفية على منتج واحد: يلزم اختيار منتج واحد'};
+   if(v.style==='clearance'&&(v.total_limit==null||!whole(v.total_limit,1000000)))return {field:'clearance_qty',message:'يلزم تحديد عدد قطع التصفية: العدد المتاح بسعر التصفية'};
   }
  }
  const start=v.starts_at?Date.parse(v.starts_at):Date.now();
@@ -1864,7 +1864,7 @@ export function studioSideController(ctx){
    if(!sachet||!await ctx.confirm(`فك ربط «${sachet.name}» بالعلبة «${box?.name||''}»؟`,'يبقى المنتجان ومخزونهما كما هما، ولا يُفتح الظرف من العلبة تلقائيًا بعد ذلك، ولا يظهر إجراءا الفتح والتجميع في المخزون.','فك الربط'))return;
   }else if(linked){sachet=p.pack_of?p:sachetOfMine;box=p.pack_of?products().find(x=>x.id===p.pack_of):p;}
   else{
-   if(!pk.pick)return packFail(pk.mode==='sachet'?'اختيار علبة من المنتجات المتاحة':'اختيار الظرف الذي تُفتح إليه العلبة',pkEl()?.querySelector('[name=plink_pick]')||pkEl()?.querySelector('[name=plink_mode]:checked'));
+   if(!pk.pick)return packFail(pk.mode==='sachet'?'يلزم اختيار علبة من المنتجات المتاحة':'يلزم اختيار الظرف الذي تُفتح إليه العلبة',pkEl()?.querySelector('[name=plink_pick]')||pkEl()?.querySelector('[name=plink_mode]:checked'));
    const other=products().find(x=>x.id===pk.pick);sachet=pk.mode==='sachet'?p:other;box=pk.mode==='sachet'?other:p;
   }
   if(how!=='unlink'&&!(Number.isInteger(size)&&size>=2&&size<=1000))return packFail('عدد الظروف في العلبة من 2 إلى 1000',pkEl()?.querySelector('[data-plink-size]'));

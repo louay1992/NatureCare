@@ -51,7 +51,7 @@ function warehouseDirectory(s) {
   const stock = s.stock;
   if (stock.error) return inventoryError(stock.error,'inventory-retry');
   if (!stock.warehouses) return '<p class="padded" role="status">جارٍ تحميل المستودعات…</p>';
-  if (!stock.warehouses.length) return noRows({title:'لا مستودعات بعد',text:'لكل كابتن مستودع يخرج منه طلبه.',add:button('مستودع جديد','edit','warehouse','primary','plus'),icon:'warehouse'});
+  if (!stock.warehouses.length) return noRows({title:'لا مستودعات بعد',text:'لكل كابتن مستودع يخرج منه طلبه.',icon:'warehouse'});
   return `<section class="panel">${panelHead('دليل المستودعات')}
     <div class="table-scroll stock-data"><table><thead><tr><th>المستودع</th><th>المحافظة</th><th>الكابتن</th><th>أصناف موجودة</th><th>منخفض أو نافد</th><th></th></tr></thead>
     <tbody>${stock.warehouses.map(w=>`<tr data-warehouse-row="${E(w.id)}"><td><strong>${E(w.name)}</strong>${w.main?badge('رئيسي','green'):''}</td>
@@ -130,7 +130,7 @@ export function invoiceWorkspace(s, scoped=false) {
       ${inv.page.rows.map(row=>`<tr data-invoice-row="${E(row.id)}"${selfInvoice(row)?' class="self-invoice"':''}><td><strong>${E(row.invoice_no?'#'+row.invoice_no:row.reference)}</strong><small class="inventory-note">${E([row.invoice_no?row.reference:'',invoiceSource(row)].filter(Boolean).join(' · '))}</small></td>
         <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)} ${invoiceOrigin(row)}</td><td><b dir="ltr">${E(row.received_on)}</b></td><td>${N(row.lines)}</td>
         <td data-live-state>${badge(...invoiceStates[row.status])}</td><td>${button('عرض الفاتورة','invoice-view',row.id,'text','arrow-left')}</td></tr>`).join('')}
-      </tbody></table></div>`)}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:noRows({filtered:!!(inv.search?.trim()||!scoped&&inv.warehouse||inv.status&&inv.status!=='all'),clear:clearButton('list-clear','invoices'),title:'لا فواتير بعد',text:'تدخل البضاعة إلى المستودع بفاتورة، وتظهر الفواتير هنا.',add:button('فاتورة جديدة','invoice-new',warehouse,'primary','plus'),icon:'list'})}</section>`;
+      </tbody></table></div>`)}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:noRows({filtered:!!(inv.search?.trim()||!scoped&&inv.warehouse||inv.status&&inv.status!=='all'),clear:clearButton('list-clear','invoices'),title:'لا فواتير بعد',text:'تدخل البضاعة إلى المستودع بفاتورة، وتظهر الفواتير هنا.',icon:'list'})}</section>`;
 }
 
 // ---- Boxes that open into sachets (docs/packs.ar.md) ----

@@ -112,7 +112,7 @@ export function coverage(s) {
         ${areas.length ? button('تعديل مجموعة مناطق', 'coverage-bulk', '', 'secondary', 'sliders-horizontal') : ''}
       </div>
       ${company ? `<div class="coverage-company-filter">${badge(lookup(config?.companies ?? [], company, 'مناطق الشركة'), 'blue')}${button('إزالة فلتر الشركة','coverage-company','','text','x')}</div>` : ''}
-      <div class="area-list">${cards || noRows({filtered:!!(province||coverageType||company||gaps||s.query?.trim()),clear:clearButton('list-clear','page'),title:'لا مناطق بعد',text:'المنطقة تحدد الكابتن وأجرة التوصيل لطلباتها.',add:button('منطقة جديدة','new-area','','primary','plus'),icon:'map-pin'})}</div>
+      <div class="area-list">${cards || noRows({filtered:!!(province||coverageType||company||gaps||s.query?.trim()),clear:clearButton('list-clear','page'),title:'لا مناطق بعد',text:'المنطقة تحدد الكابتن وأجرة التوصيل لطلباتها.',icon:'map-pin'})}</div>
     </section></div>`;
 }
 // Delivered orders of the last 30 days by payment method: what the company is owed, the delivery wages (door fees

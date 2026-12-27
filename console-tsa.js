@@ -97,7 +97,7 @@ export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>
   busy=true;body.inert=true;root.setAttribute('aria-busy','true');
   message(action==='list'?'جارٍ تحديث الكشف…':'جارٍ التحقق من القرار…');
   try{
-   if(!await verifyOwner())throw Error('تأكيد هوية المالك للمتابعة');
+   if(!await verifyOwner())throw Error('يلزم تأكيد هوية المالك للمتابعة');
    if(!alive)return;
    const data=await backend.rpc('owner_tsa',{p_action:action,p_input:{...next,...payload}});
    if(!alive)return;

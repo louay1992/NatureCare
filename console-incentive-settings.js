@@ -43,7 +43,7 @@ export function checkTiers(tiers){
   if(t.bonus<prev.bonus)return {key:t.key,field:'bonus',message:'الباقة الأعلى لا تدفع أقل من التي قبلها'};
   prev=t;
  }
- if(!tiers.some(t=>t.per_order>0||t.bonus>0))return {key:tiers[0].key,field:'per_order',message:'كتابة مبلغ لباقة واحدة على الأقل؛ جدول بلا مبالغ لا يُفعَّل'};
+ if(!tiers.some(t=>t.per_order>0||t.bonus>0))return {key:tiers[0].key,field:'per_order',message:'يلزم كتابة مبلغ لباقة واحدة على الأقل؛ جدول بلا مبالغ لا يُفعَّل'};
  return null;
 }
 /** What a captain who delivered SAMPLE orders inside a tier receives: the amount per order for each of them, then the bonus once. */

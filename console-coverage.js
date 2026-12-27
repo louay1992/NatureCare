@@ -201,7 +201,7 @@ export function readCoverageEditor(form, context) {
     const {exception, inherited} = applicableBands(options, row.id, captain, company);
     const tiers = override ?? (bulk ? exception : []);
     if (target.active && options.cash_enabled && !completeBands(tiers.length ? tiers : inherited)) {
-      throw Error(`إكمال شرائح التحصيل لمنطقة «${target.name}». يلزم جعل الشريحة الأخيرة تمتد «وما فوق».`);
+      throw Error(`يلزم إكمال شرائح التحصيل لمنطقة «${target.name}». يلزم جعل الشريحة الأخيرة تمتد «وما فوق».`);
     }
     return {...target, shipping_company_id: company, officer_fee: Number(el.officer_fee.value),
       tiers, previous_tiers: exception, inherited_tiers: inherited};

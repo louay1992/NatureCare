@@ -36,7 +36,7 @@ export function transferWorkspace(s,inside=false) {
   const body = t.error ? `<div class="inventory-status" role="alert"><p>${E(t.error)}</p>${button('إعادة المحاولة','transfer-retry')}</div>` :
     !t.page ? '<p class="padded" role="status">جارٍ تحميل المناقلات…</p>' : !t.page.rows.length ?
       noRows({filtered:!!(!inside&&t.warehouse||t.status&&t.status!=='all'),clear:clearButton('list-clear','transfers'),title:'لا مناقلات بعد',
-        text:'المناقلة تنقل كمية من مستودع إلى آخر، وتظهر هنا حتى استلامها.',add:button('مناقلة جديدة','transfer-new',warehouse,'primary','plus'),icon:'truck'}) : `${paged(t,`<div class="table-scroll stock-data"><table>
+        text:'المناقلة تنقل كمية من مستودع إلى آخر، وتظهر هنا حتى استلامها.',icon:'truck'}) : `${paged(t,`<div class="table-scroll stock-data"><table>
         <thead><tr><th>المناقلة</th><th>المصدر والوجهة</th><th>الكابتن المسند</th><th>الحالة</th><th>في الطريق</th><th>الفروقات المفتوحة</th><th>أرسَل / استلم</th></tr></thead>
         <tbody>${t.page.rows.map(r=>`<tr data-transfer-row="${E(r.id)}"><td>${button('مناقلة '+N(r.transfer_no),'transfer-view',r.id,'text')}
           <small class="inventory-code"><bdi>${E(r.shipping_reference||'')}</bdi></small></td>

@@ -18,7 +18,7 @@ const REQUIRED = ['spend', 'meta_tax', 'commission_fixed', 'commission_rate', 'c
 const LABELS = [['رصيد Meta المطبّق', 'meta_credit'], ['ضريبة Meta', 'meta_tax'], ['مصروف Meta', 'spend'], ['العمولة الثابتة', 'commission_fixed'],
   ['نسبة العمولة', 'commission_rate'], ['ضريبة العمولة', 'commission_tax'], ['أجور الدفع', 'payment_fees'], ['رصيد الوسيط المستقل', 'partner_credit'],
   ['الحد الأدنى للعمولة', 'commission_min'], ['سعر الصرف', 'fx_rate'], ['تاريخ الصرف', 'fx_date'], ['العملتان مختلفتان', 'fx_rate'],
-  ['رمز العملة', 'settlement_currency'], ['إدخال مرجع فاتورة Meta', 'meta_invoice_ref'], ['إدخال مرجع فاتورة الوسيط', 'partner_invoice_ref'],
+  ['رمز العملة', 'settlement_currency'], ['أدخل مرجع فاتورة Meta', 'meta_invoice_ref'], ['أدخل مرجع فاتورة الوسيط', 'partner_invoice_ref'],
   ['الدليل', 'evidence'], ['المرجع', 'partner_invoice_ref']];
 const ARABIC = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9', '۰': '0', '۱': '1', '۲': '2',
   '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9', '٫': '.' };
@@ -493,7 +493,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
         <label class="field"><span>الدليل (اختياري)</span><input name="evidence" dir="auto" maxlength="500"></label>
         ${sheetError}${actions('عكس الكشف', 'clock-counter-clockwise', 'جارٍ العكس…', true)}${back}</form>`, async (form) => {
         const f = fields(form);
-        if ((f.reason || '').length < 3) throw new Error('كتابة سبب العكس');
+        if ((f.reason || '').length < 3) throw new Error('يلزم كتابة سبب العكس');
         await settle('reverse', { statement_id: id, reason: f.reason, ...(f.evidence ? { evidence: f.evidence } : {}) });
         detail(id, { keep: true, notice: 'عُكس الكشف. يمكنك الآن إنشاء الكشف المصحّح للحملة.' });
       });

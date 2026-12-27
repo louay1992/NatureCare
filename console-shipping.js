@@ -158,9 +158,9 @@ export function readShippingBands(container) {
     const end = band.querySelector('[name=to]').value.trim();
     const to = end === '' ? null : amount(end);
     const fee = amount(band.querySelector('[name=fee]').value);
-    if (to === null && i < bands.length - 1) throw Error(`كتابة نهاية الشريحة ${N(i + 1)}. الأخيرة وحدها تمتد «وما فوق».`);
+    if (to === null && i < bands.length - 1) throw Error(`يلزم كتابة نهاية الشريحة ${N(i + 1)}. الأخيرة وحدها تمتد «وما فوق».`);
     if (to !== null && (!Number.isInteger(to) || to < from)) throw Error(`نهاية الشريحة ${N(i + 1)} يجب أن تكون مبلغًا صحيحًا لا يقل عن ${money(from)}.`);
-    if (!Number.isFinite(fee)) throw Error(`كتابة رسوم تحصيل الشريحة ${N(i + 1)}.`);
+    if (!Number.isFinite(fee)) throw Error(`يلزم كتابة رسوم تحصيل الشريحة ${N(i + 1)}.`);
     const tier = {from, to, fee};
     if (to !== null) from = to + 1;
     return tier;

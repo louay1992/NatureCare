@@ -97,7 +97,7 @@ export function problemOf(id, c, action, foundedOn) {
     if (c.windows.length > 12) return 'المواعيد قائمة من 12 موعدًا على الأكثر';
     for (const w of c.windows) {
       const s = parseLocal(w.start), e = parseLocal(w.end);
-      if (!s || !e) return 'كتابة البداية والنهاية بتاريخ ووقت دمشق';
+      if (!s || !e) return 'يلزم كتابة البداية والنهاية بتاريخ ووقت دمشق';
       const sm = Date.UTC(s.y, s.m - 1, s.d, s.hh, s.mm), em = Date.UTC(e.y, e.m - 1, e.d, e.hh, e.mm);
       const real = (t, l) => { const d = new Date(t); return d.getUTCDate() === l.d && d.getUTCMonth() === l.m - 1 && l.hh < 24 && l.mm < 60; };
       if (!real(sm, s) || !real(em, e)) return 'تاريخ غير صحيح في المواعيد';
@@ -106,7 +106,7 @@ export function problemOf(id, c, action, foundedOn) {
       if (s.y < 2000 || s.y > 2200) return 'سنة الموعد خارج المدى';
       if ((w.label || '').length > 30) return 'النص «اسم الموعد» أطول من 30 حرفًا';
       if (w.year != null && (!Number.isInteger(w.year) || w.year < 1 || w.year > 9999)) return 'سنة المناسبة غير صالحة';
-      if (id === 'hijri_new_year' && w.year == null) return 'إدخال السنة الهجرية لكل موعد من مواعيد رأس السنة الهجرية';
+      if (id === 'hijri_new_year' && w.year == null) return 'يلزم إدخال السنة الهجرية لكل موعد من مواعيد رأس السنة الهجرية';
       if (id === 'hijri_new_year' && (w.year < 1400 || w.year > 1600)) return 'السنة الهجرية بين 1400 و1600';
     }
   }
@@ -116,8 +116,8 @@ export function problemOf(id, c, action, foundedOn) {
     for (const s of c.story) if (s.image_url && (s.image_url.length > 2048 || !HTTPS.test(s.image_url))) return 'رابط صورة المحطة يبدأ بـ https://';
   }
   if (action === 'schedule') {
-    if (id === 'founding' && !foundedOn && !(c.windows || []).length) return 'تحديد تاريخ التأسيس في الإعدادات العامة، أو إضافة موعد للمشهد';
-    if (kind === 'occasion' && id !== 'founding' && !(c.windows || []).length) return 'إضافة موعد واحد على الأقل قبل الجدولة';
+    if (id === 'founding' && !foundedOn && !(c.windows || []).length) return 'يلزم تحديد تاريخ التأسيس في الإعدادات العامة، أو إضافة موعد للمشهد';
+    if (kind === 'occasion' && id !== 'founding' && !(c.windows || []).length) return 'يلزم إضافة موعد واحد على الأقل قبل الجدولة';
   }
   return '';
 }
@@ -726,7 +726,7 @@ export function manageAmbience({ sheet, backend, show, setDirty, setBusy, notify
     let until = null;
     if (action === 'activate') {
       until = activateEnd();
-      if (!until || until <= now()) { note = { tone: 'error', text: 'اختيار موعد انتهاء للتفعيل بعد الآن' }; paintNote(); return; }
+      if (!until || until <= now()) { note = { tone: 'error', text: 'يلزم اختيار موعد انتهاء للتفعيل بعد الآن' }; paintNote(); return; }
       if (until > now() + 30 * 864e5) { note = { tone: 'error', text: 'التفعيل اليدوي 30 يومًا على الأكثر. للمدد الأطول استعملي الجدولة' }; paintNote(); return; }
     }
     if (action === 'stop' && !await confirm(`إيقاف «${sceneById[id].name}»؟`, 'يتوقف المشهد ويُلغى تفعيله اليدوي إن وُجد. تبقى نصوصه ومواعيده محفوظة للمرة القادمة.', 'إيقاف')) return;

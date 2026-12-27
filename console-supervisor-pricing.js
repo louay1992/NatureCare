@@ -157,7 +157,7 @@ export function tierProblem(bands){
    if(!(b.until>prev&&b.until<=9999999999.99))return ['end'+i,'يجب أن تتجاوز نهاية الشريحة '+N(i+1)+' الحد السابق. يلزم إدخال قيمة بمنزلتين عشريتين كحد أقصى.'];
    prev=b.until;
   }else if(b.until!==null)return ['end'+i,'آخر شريحة مفتوحة.'];
-  if(!(b.rate>=0&&b.rate<=1000&&Number.isFinite(b.rate)))return ['pct'+i,'إدخال نسبة الشريحة '+N(i+1)+' بين 0 و1000 بمنزلتين عشريتين كحد أقصى.'];
+  if(!(b.rate>=0&&b.rate<=1000&&Number.isFinite(b.rate)))return ['pct'+i,'يلزم إدخال نسبة الشريحة '+N(i+1)+' بين 0 و1000 بمنزلتين عشريتين كحد أقصى.'];
  }
  return null;
 }
