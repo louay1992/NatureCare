@@ -153,3 +153,30 @@ export function findByKey(key){
  if(!key)return null;
  return [...document.querySelectorAll(`#page [data-action="${CSS.escape(key.action)}"][data-value="${CSS.escape(key.value)}"]`)].find(el=>el.getClientRects().length)||null;
 }
+/** Keeps the keyboard's place when a section draws itself again. A filter, a tab or a refresh replaces the control that was
+    just used, and the browser would drop the focus to the top of the page: the same control in the new drawing takes it, as
+    soon as it is there. Never once the user has gone elsewhere, nor in another section (`place()` names the current one). */
+export function keepFocus(root,place){
+ let held=null,keys=false;const off=el=>el.matches(':disabled,[inert] *');
+ const own=el=>[el.nodeName,el.id,el.getAttribute('name')||'',/^(radio|checkbox)$/.test(el.type)?el.value:'',...Object.entries(el.dataset).sort().map(e=>e.join('='))].join('|');
+ const find=({el,name})=>{
+  const like=[...document.querySelectorAll('#page '+el.nodeName)].filter(n=>!off(n)&&n.getClientRects().length),same=like.find(n=>own(n)===name);
+  if(same||!el.dataset.action)return same;
+  // A switch carries its next state as its value.
+  const others=like.filter(n=>n.dataset.action===el.dataset.action);return others.length===1?others[0]:null;
+ };
+ // On a phone only for a keyboard: a field that kept the focus after a tap would hold the bottom bar away (kb-open).
+ document.addEventListener('focusin',({target:el})=>{held=el.closest('#page')&&(!phone()||keys&&!el.matches('input,textarea'))&&(el.id||el.getAttribute('name')||Object.keys(el.dataset).length)?{el,name:own(el),place:place()}:null;});
+ // Left on purpose, the control is still on the page; removed or switched off while it loads, it is waited for.
+ document.addEventListener('focusout',({target:el})=>queueMicrotask(()=>{if(held?.el===el&&el.isConnected&&!off(el)&&document.activeElement!==el)held=null;}));
+ document.addEventListener('keydown',()=>{keys=true;},true);
+ document.addEventListener('pointerdown',e=>{keys=false;if(held&&!held.el.contains(e.target))held=null;},true);
+ new MutationObserver(()=>{
+  const at=document.activeElement;
+  if(!held||at===held.el)return;
+  if(held.place!==place()||(at&&at!==document.body)){held=null;return;}
+  const {el}=held,next=el.isConnected?!off(el)&&el:find(held);if(!next)return;
+  next.focus({preventScroll:true});
+  if(next!==el&&el.selectionStart!=null&&next.value===el.value)next.setSelectionRange(el.selectionStart,el.selectionEnd);
+ }).observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','inert']});
+}

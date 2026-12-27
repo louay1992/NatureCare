@@ -292,4 +292,46 @@ test('a section opens in a new tab from the sidebar with Ctrl, Cmd, Shift or the
  await link.click();
  await page.waitForFunction(()=>location.hash==='#stock');
 });
+
+test('after a filter or a tab chosen from the keyboard, the focus stays on it',async t=>{
+ const page=await open(t,'home');
+ const act=action=>`[data-action="${action}"]`,on=(action,value)=>`${act(action)}[data-value="${value}"]`;
+ const places={coverage:[on('province-filter','00000000-0000-4000-8000-000000000900'),'select[name=coverageType]',act('gaps-toggle')],
+  pickups:[on('pickup-status','paid'),'select[name=captain]','select[name=province]',act('pickups-refresh')],
+  stock:[on('supply-tab','holds')],
+  shipping:[on('ship-tab','settlements'),on('ship-tab','orders')],
+  'wait-supply':[on('wsup-tab','direct'),act('wsup-refresh')],
+  'peer-stock':[on('peer-mode','operations'),on('peer-status','overdue'),on('peer-route','peer-stock')],
+  'captain-requests':[on('creq-tab','approved'),'select[data-creq-field=kind]'],
+  incentives:['select[data-inc-field=status]',act('inc-refresh')],
+  rounds:[on('ops-tab','all'),'select[data-ops-field=captain]']};
+ for(const [route,controls] of Object.entries(places)){
+  await page.evaluate(r=>{location.hash='#'+r;},route);
+  for(const control of controls){
+   const field=page.locator('#page '+control).first();
+   await field.waitFor();await page.waitForTimeout(150);
+   await field.focus();
+   if(control.startsWith('select'))await field.evaluate(el=>{el.selectedIndex=el.options.length-1;for(const type of ['input','change'])el.dispatchEvent(new Event(type,{bubbles:true}));});
+   else await page.keyboard.press('Enter');
+   await page.waitForTimeout(250);
+   assert.equal(await page.evaluate(c=>!!document.activeElement?.matches('#page '+c),control),true,route+' '+control);
+  }
+ }
+ // Whoever has moved on is not called back, and another section starts from its own top.
+ await page.locator('#page '+on('ops-tab','submitted')).focus();
+ await page.evaluate(()=>document.activeElement.blur());
+ await page.locator('#page '+on('ops-tab','all')).evaluate(b=>b.click());await page.waitForTimeout(250);
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+});
+
+test('on a phone a filter chosen by touch lets go of the focus, so the bottom bar comes back',async t=>{
+ const page=await open(t,'coverage',{size:PHONE}),filter=page.locator('#page select[name=coverageType]');
+ await filter.waitFor();
+ await filter.tap();
+ assert.equal(await filter.evaluate(el=>el===document.activeElement),true);
+ await filter.evaluate(el=>{el.selectedIndex=el.options.length-1;el.dispatchEvent(new Event('change',{bubbles:true}));});
+ await page.waitForTimeout(400);
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+ assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('kb-open')),false);
+});
 });
