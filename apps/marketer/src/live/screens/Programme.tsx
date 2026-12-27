@@ -544,6 +544,10 @@ export function ProgrammeScreen({
   }, [leadId, memory, data, rank]);
   // A tier owed switches to «مكافآتي» › «مستواي». Leaving it forgets the bloom: coming back replays it before the window.
   const levelShown = tab === "rewards" && place.section === "level";
+  // A direct rank link opens the level card, which can start below the fold on
+  // a narrow screen. Reserve this visit's entrance for its large badge even
+  // if the header lays out first while the account and card are loading.
+  const levelEntry = levelShown && focus?.tab === "rewards" && focus.section === "level" ? focus.at : null;
   const [seen, setSeen] = useState<{ owed: number | null; level: boolean }>({ owed: null, level: levelShown });
   if (seen.owed !== leadId || seen.level !== levelShown) {
     setSeen({ owed: leadId, level: levelShown });
@@ -572,10 +576,10 @@ export function ProgrammeScreen({
     if (Math.abs(y - p.y) > 1) scroller.current?.scrollTo({ y, animated: !reduced });
   }, [reduced]);
   useEffect(() => {
-    if (owedId == null) return;
+    if (owedId == null && levelEntry == null) return;
     layout.current.want = true;
     revealGarden();
-  }, [owedId, revealGarden]);
+  }, [owedId, levelEntry, revealGarden]);
   useEffect(() => { if (!levelShown) layout.current.card = -1; }, [levelShown]);
   function shown(tier: GardenTier) {
     notify(true);
@@ -816,7 +820,7 @@ export function ProgrammeScreen({
       <WebRefreshBar refreshing={loading && !firstLoad} onRefresh={() => { setSectionTurn((n) => n + 1); void refresh(); }} />
       {tab==="rewards"&&<Animated.View layout={reduced ? undefined : glide} ref={webUnpin}><Landing {...enter(0)}>
         <PlusHeader owner={owner} revised={revised} hidden={hidden} supervisor={supervisor} name={name} rank={headerRank} data={data} loading={firstLoad && loading} failed={firstFailed}
-          onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={leadId != null || !!party}
+          onPoints={() => choose("rewards", "store")} onLevel={() => choose("rewards", "level")} bench={levelEntry != null || leadId != null || !!party}
           still={!!offer || !!selected || !!voucher || !!party?.open} />
       </Landing></Animated.View>}
       {activities.loading&&<Txt kind="small" tone="soft" accessibilityLiveRegion="polite">جارٍ فتح القرعة…</Txt>}
