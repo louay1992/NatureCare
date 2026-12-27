@@ -138,6 +138,7 @@ html{overflow-x:clip}.order-cards{display:none}
 /* The customer: the name and the phone share a line, the area has its own below. A name that leaves the phone no room sends it down a line. */
 .customer-line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;column-gap:8px;min-inline-size:168px}
 .orders-table .customer-line .clip{max-width:168px}
+.workspace.has-record .customer-line{min-inline-size:0}.workspace.has-record .orders-table .customer-line .clip{max-width:150px}
 .orders-table .flag{font-size:9px;padding:1px 5px}
 .orders-table td{padding-block:4px}
 .popover.wide{position:static}
@@ -153,6 +154,7 @@ html{overflow-x:clip}.order-cards{display:none}
 .catalogue-table tr[data-row-product]{position:relative;z-index:0}
 .catalogue-table tr[data-row-product]:focus-within{z-index:1}
 .thumb-cell{width:52px}.thumb-cell img,.thumb-empty{width:40px;height:40px;border-radius:8px;object-fit:cover;background:#f0f2ec;display:grid;place-items:center}.thumb-empty .icon{width:18px;height:18px;color:#a3ad9b}
+.cell-pair{display:block}
 .readiness{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}.readiness.ok{background:#e6f2e8;color:#2f6b3f}.readiness.bad{background:#fdeedf;color:#b45309;cursor:help}
 .stock-out{color:#a63a2b}.stock-low{color:#b45309}
 .bulk-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 14px;background:#f2f6f0;border-bottom:1px solid var(--line)}.bulk-bar .button{min-height:32px;font-size:11px;padding:4px 10px}.bulk-bar .filter-control select{min-height:32px;font-size:11px}
@@ -3750,6 +3752,9 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .rank-option:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
 .rank-note{flex:1 1 280px;min-width:0;font-size:11px;line-height:1.7;color:#62705e}
 .rank-bar>[data-action=cat-rankings]{margin-inline-start:auto;min-height:34px;font-size:12px}
+/* The quiet row of a list on a desk: tools that are not used at each visit, without frames, at the row's end. */
+.quiet-tools{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-inline-start:auto;min-width:0}
+.cat-tools .rank-note{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
 .rank-in-sheet{display:none}
 .count-narrow{display:none}
 

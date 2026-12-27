@@ -234,11 +234,17 @@ export function setupWorkTables(storageKey, state) {
     if (spec.key.startsWith('staff-')) collapseActions(table);
     const menuButton = page.querySelector('[data-work-columns]');
     if (!menuButton) {
-      const bar = document.createElement('div');
-      bar.className = 'wt-bar';
-      bar.innerHTML = `${spec.key.startsWith('staff-') ? staffSubtotal(state.users) : ''}
-        <button type="button" class="button text" data-work-columns aria-haspopup="dialog">${glyph('faders')}<span>الأعمدة</span></button>`;
-      scroller.before(bar);
+      const totals = spec.key.startsWith('staff-') ? staffSubtotal(state.users) : '';
+      const opener = kind => `<button type="button" class="button ${kind}" data-work-columns aria-haspopup="dialog">${glyph('faders')}<span>الأعمدة</span></button>`;
+      // On a desk the button stands beside the title, with «حفظ العرض»; a phone keeps it in a bar above the list.
+      const title = matchMedia('(max-width:760px)').matches ? null : page.querySelector('.page-heading .heading-actions');
+      title?.insertAdjacentHTML('afterbegin',opener('secondary wt-open'));
+      if (totals || !title) {
+        const bar = document.createElement('div');
+        bar.className = 'wt-bar';
+        bar.innerHTML = totals + (title ? '' : opener('text'));
+        scroller.before(bar);
+      }
     }
     renderColumns(view,read(spec));
     // A redraw while reading a record should not reset its register. On a

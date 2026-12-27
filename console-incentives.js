@@ -8,7 +8,7 @@
 // record decisions. Phones: a filter sheet, cards and the record full screen with its main action under the thumb.
 // Desktop: visible filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES).
 import {escapeHTML as E,number as N,money as M,date,counted,percent} from './console-model.js';
-import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
+import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {dayText} from './console-incentive-settings.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
@@ -85,7 +85,7 @@ export function incentivesPage(s){
   :st.loading&&!res?`<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ حساب حوافز الكباتن…</span></div>`:'';
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!(st.q||st.status||st.province),clear:clearButton('inc-clear'),off:'تبدأ دورة الكابتن عند تفعيل حوافزه، وتمتد شهرًا من لحظة التفعيل.',on:button('إعدادات حوافز التوصيل','route','incentive-settings','primary','sliders-horizontal')}):'';
- return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${panelHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن خارج الحساب.',`<div class="button-row">${button('الإعدادات والتفعيل','route','incentive-settings','secondary','sliders-horizontal')}${button('تحديث','inc-refresh','','secondary','arrows-clockwise')}</div>`)}
+ return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${listHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة). طلبات الشحن خارج الحساب.',`<div class="button-row">${button('الإعدادات والتفعيل','route','incentive-settings','secondary','sliders-horizontal')}${button('تحديث','inc-refresh','','secondary','arrows-clockwise')}</div>`)}
   <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>
   ${status}${list}</section>`;
 }

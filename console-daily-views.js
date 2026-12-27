@@ -56,7 +56,12 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon,leaveGuar
   const menu=head.querySelector('[data-popover="views"] .popover-panel');
   if(menu){create.className='menu-item';menu.prepend(create);}
   else bar.append(create);
- }else (head.querySelector('.heading-actions')||bar).prepend(create);
+ }else{
+  // A section with a row of quiet tools takes the button there.
+  const tools=page.querySelector('[data-view-tools]');
+  if(tools){create.className='button text nc-save-view';tools.append(create);}
+  else (head.querySelector('.heading-actions')||bar).prepend(create);
+ }
  head.after(bar);
  function write(list){
   try{localStorage.setItem(storage,JSON.stringify(list));return true;}
@@ -125,6 +130,8 @@ export function mountViews(page,s,key,{apply,notify,confirmAction,icon,leaveGuar
   btn.setAttribute('aria-pressed',String(filters[field]));
   btn.textContent=finance?'مبالغ مستحقة فقط':'مسوّقات بلا فريق';
   btn.onclick=()=>apply(route,{...filters,[field]:!filters[field]});
-  bar.prepend(btn);
+  // On a desk it is one of the list's own filters.
+  const search=matchMedia('(max-width:760px)').matches?null:page.querySelector('.panel > .toolbar > .page-search');
+  search?search.after(btn):bar.prepend(btn);
  }
 }

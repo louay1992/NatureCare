@@ -21,10 +21,10 @@ function capacityCell(t){
 }
 function teamRow(t){
  const canInvite=t.active&&Number(t.marketers||0)<(Number(t.capacity)||100);
- return `<tr><td><button type="button" class="record-link" data-action="team-details" data-value="${E(t.id)}"><b>${E(t.name)}</b></button>
- <small><bdi dir="ltr">#${E(t.team_no)}</bdi> · <bdi dir="ltr">${E(t.code)}</bdi></small></td>
+ return `<tr><td><div class="cell-pair"><button type="button" class="record-link" data-action="team-details" data-value="${E(t.id)}"><b>${E(t.name)}</b></button>
+ <small><bdi dir="ltr">#${E(t.team_no)}</bdi> · <bdi dir="ltr">${E(t.code)}</bdi></small></div></td>
  <td>${capacityCell(t)}</td>
- <td><span class="team-label">المشرفة</span>${E(t.supervisor||'—')}<details><summary>إدارة الفريق</summary><small>مديرة المبيعات · ${E(t.manager||'—')}</small><small>النائبة · ${E(t.deputy||'—')}</small></details></td>
+ <td><span class="team-label">المشرفة</span><div class="cell-pair"><span>${E(t.supervisor||'—')}</span><details><summary>إدارة الفريق</summary><small>مديرة المبيعات · ${E(t.manager||'—')}</small><small>النائبة · ${E(t.deputy||'—')}</small></details></div></td>
  <td><span class="team-label">طلبات الانضمام</span>${Number(t.pending)?badge(N(t.pending),'amber'):'0'}</td>
  <td><div class="team-actions">${button('التفاصيل','team-details',t.id,'secondary')}${canInvite?button('دعوة مسوّقة','team-invite',t.id,'text'):''}</div></td></tr>`;
 }
@@ -68,8 +68,11 @@ function liveTeams(s,t,sum){
  else if(!res||t.loading)body='<p class="padded" role="status">جارٍ تحميل الفرق…</p>';
  else if(!res.rows.length)body=noRows({filtered:Object.values(f).some(v=>v&&v!=='all'),clear:clearButton('team-reset'),title:'لا فرق بعد',text:'يجمع الفريق المشرفة ومسوّقاتها تحت كود واحد.',icon:'users-three'});
  else body=table(['الفريق والكود','المفعّلات / '+N(sum.capacity??100),'المشرفة والإدارة','طلبات الانضمام','الإجراءات'],res.rows.map(teamRow).join(''),'teams-table')+pagination(res.offset,res.rows.length,Number(res.total),'teams-page');
- return `${metrics}<section class="panel">${panelHead('فرق التشغيل',counted(sum.active,'فريق','فعّال')+' · '+counted(sum.approved,'عضوية','معتمد')+' · سعة الفريق '+count(sum.capacity??100))}${toolbar}${body}</section>`;
+ return {bands:metrics,panel:`<section class="panel">${panelHead('فرق التشغيل',teamsSummary(sum)+' · سعة الفريق '+count(sum.capacity??100))}${toolbar}${body}</section>`};
 }
+const teamsSummary=sum=>counted(sum.active,'فريق','فعّال')+' · '+counted(sum.approved,'عضوية','معتمد');
+// The line under the title of the page, once the numbers are here.
+export const teamsLine=s=>s.teams?.result?.summary?.active!=null?teamsSummary(s.teams.result.summary):'';
 
 export function teamsPage(s){
  const t=s.teams||blankTeams(),sum=t.result?.summary||{},pending=s.data.memberships.filter(m=>m.status==='pending');
@@ -78,8 +81,8 @@ export function teamsPage(s){
  const tabs=[['live','فرق التشغيل',sum.teams],['memberships','طلبات الانضمام',pending.length],['requests','فرق قيد المراجعة',sum.team_requests],['practice','فرق التدريب',s.data.teamDirectories?.practice?.teams?.length]];
  const errors=Object.values(s.data.teamDirectoryErrors||{}).filter(Boolean).map(m=>`<p class="form-error" role="alert">${E(m)}</p>`).join('');
  const staff=!s.routes||s.routes.some(([id])=>id==='staff');
- const body=t.tab==='requests'?'<div class="tr-slot" data-team-requests-slot></div>':t.tab==='memberships'?pendingMembers(s,t,pending,staff):t.tab==='practice'?practiceTeams(s.data,t):liveTeams(s,t,sum);
- return `<div class="team-work"><div class="team-tabs" role="group" aria-label="قوائم الفرق">${tabs.map(([id,label,n])=>chip('team-tab',id,label,t.tab,n)).join('')}</div>${errors}${body}</div>`;
+ const body=t.tab==='requests'?'<div class="tr-slot" data-team-requests-slot></div>':t.tab==='memberships'?pendingMembers(s,t,pending,staff):t.tab==='practice'?practiceTeams(s.data,t):'',live=body?null:liveTeams(s,t,sum);
+ return `<div class="team-work">${errors}<div class="team-head"><div class="team-tabs" role="group" aria-label="قوائم الفرق">${tabs.map(([id,label,n])=>chip('team-tab',id,label,t.tab,n)).join('')}</div>${live?live.bands:''}</div>${live?live.panel:body}</div>`;
 }
 
 const line=(label,value)=>`<div class="detail-line"><dt>${E(label)}</dt><dd>${value}</dd></div>`;
