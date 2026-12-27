@@ -66,6 +66,24 @@ export const dayRange=(from,to)=>{
  return `${a.slice(0,7)===b.slice(0,7)?String(Number(a.slice(8))):a.slice(0,4)===b.slice(0,4)?shortDate(a):longDate(a)} – ${longDate(b)}`;
 };
 
+// A day as people say it: «أمس», «اليوم», «الغد», the weekday within a week, then the date. It goes stale at midnight: write it
+// again with time, and never in a file.
+export const dayWord=(v,now=Date.now())=>{
+ const day=dayKey(v),gap=Math.round((Date.parse(day)-Date.parse(dayKey(now)))/864e5);
+ return !day?NONE:gap===0?'اليوم':gap===1?'الغد':gap===-1?'أمس':Math.abs(gap)<7?weekDay(v):shortDate(v);
+};
+// An hour as people say it: «2», «2:30», «9 مساءً». From eight in the morning to eight in the evening the figure is enough.
+const hourOf=v=>{const [h,m]=clock(v).split(':').map(Number);return {h,said:(h%12||12)+(m?':'+String(m).padStart(2,'0'):''),part:h<5?'ليلًا':h<8?'صباحًا':h<20?'':'مساءً'};};
+const spoken=({said,part})=>said+(part&&' '+part);
+export const hourWord=v=>'الساعة '+spoken(hourOf(v));
+export const hours=(from,to)=>{
+ const a=hourOf(from),b=hourOf(to);
+ if(spoken(a)===spoken(b))return 'الساعة '+spoken(a);
+ // One word for both ends when they share it; «من 9 صباحًا إلى 9 مساءً» needs its two.
+ if(a.part===b.part)a.part='';else if(!a.part&&a.h<12&&b.part==='مساءً')a.part='صباحًا';
+ return `من ${spoken(a)} إلى ${spoken(b)}`;
+};
+
 // ---- counts ----
 // The singular names the noun; then its plural, its gender (a final «ة» is feminine by itself) and «people» for persons,
 // whose plural takes a plural adjective. Add a noun here when the console starts to count it.

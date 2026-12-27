@@ -1,0 +1,43 @@
+/* What the console tells a customer who calls: when her postponed order goes out (console-postponed.js), and the ways to reach
+   the people around it (console-contact.js). */
+
+/* The appointment stands beside the status: quiet while it is ahead, in the warning colour with its own words once it passed. */
+.postponed .icon { flex: none; inline-size: 1.2em; block-size: 1.2em; color: var(--nc-accent); }
+.postponed[data-missed] .icon { color: inherit; }
+[data-postponed] > span { display: inline-block; }
+html[data-nc-style] .flag.postponed {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  max-inline-size: 100%;
+  background: var(--nc-tint);
+  color: var(--nc-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+  white-space: normal;
+}
+html[data-nc-style] .flag.postponed[data-missed] {
+  background: color-mix(in srgb, var(--nc-warning) 12%, var(--nc-surface));
+  color: var(--nc-warning);
+}
+.postponed-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--nc-border);
+  border-radius: 12px;
+  background: var(--nc-tint);
+  color: var(--nc-text);
+  line-height: 1.7;
+}
+.postponed-note > .icon { inline-size: 20px; block-size: 20px; margin-block-start: 3px; }
+.postponed-note strong, .postponed-note small { display: block; }
+.postponed-note small { color: var(--nc-muted); font-size: 13px; }
+.postponed-note[data-missed] {
+  border-color: color-mix(in srgb, var(--nc-warning) 40%, transparent);
+  background: color-mix(in srgb, var(--nc-warning) 8%, var(--nc-surface));
+}
+.postponed-note[data-missed] :is(strong, .icon) { color: var(--nc-warning); }

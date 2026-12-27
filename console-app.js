@@ -1,6 +1,7 @@
 import {cursor,showSequence} from './console-daily-sequence.js';
 import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,commandResults,askedNumber,rankNumber} from './console-daily-search.js';
 import {askAsTyped,plainTyped,searchNumber} from './console-search.js';
+import {freshenPostponed} from './console-postponed.js';
 import {mountWorkHome} from './console-daily-home.js';
 import {preferredRoute} from './console-daily-nav.js';
 import {bindUserProfile} from './console-daily-profile.js';
@@ -4154,7 +4155,7 @@ window.addEventListener('focus',()=>void access.again());
 // The browser itself says the line is cut: the next request waits for a fresh check, however short the cut was.
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
-setInterval(()=>{newOrders.sweep();if(!document.hidden&&!busy)void access.again();},60000);
+setInterval(()=>{newOrders.sweep();freshenPostponed();if(!document.hidden&&!busy)void access.again();},60000);
 watchTabs();watchRailTips();watchCutText();watchDropZones();watchDigits();watchInvalid();watchProblems();watchViewport();watchPhoneSheets();keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 // The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.

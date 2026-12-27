@@ -8,6 +8,7 @@ import {dropZone} from './console-ui.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {holdFlag,heldOrders} from './console-supply.js';
 import {pager,PAGE_SIZES} from './console-pager.js';
+import {postponedFlag,postponedCells} from './console-postponed.js';
 
 export const ORDER_PAGE=50;
 export const STATUS_META={waiting:['بلا كابتن','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
@@ -179,7 +180,7 @@ export function trustedNote(o){
  return o?.trusted_customer===true?`<p class="trusted-note" data-testid="order-trusted"><span class="trusted-seal" aria-hidden="true">${trustedCheck}</span><span><strong>${TRUSTED}</strong> استلم ${received(o)} من قبل.</span></p>`:'';
 }
 function statusCell(o,hold){
- const flags=[];
+ const flags=[postponedFlag(o.postponed)];
  if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));
  if(o.status==='cancelled'&&o.cancelled_by&&o.cancelled_by!=='admin')flags.push(`<span class="flag">${E(CANCELLED_BY[o.cancelled_by])}</span>`);
  if(o.status==='cancelled'&&o.cancelled_by==='admin')flags.push('<span class="flag admin-cancel sr-only">ألغته الإدارة</span>');
@@ -209,7 +210,7 @@ export function orderRow(o,hold){
 // Phones get cards in place of the table; console-app redraws when the width crosses the breakpoint.
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 export function orderCards(rows,held=new Map()){
- return `<div class="order-cards-list" role="list" aria-label="الطلبات">${rows.map(o=>{const flags=[];const hold=held.get(o.id);
+ return `<div class="order-cards-list" role="list" aria-label="الطلبات">${rows.map(o=>{const flags=[postponedFlag(o.postponed)].filter(Boolean);const hold=held.get(o.id);
   if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));if(o.stale)flags.push('<span class="flag stale">متأخر</span>');if(o.pricing)flags.push('<span class="flag pricing">سعر</span>');flags.push(duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
   return `<button type="button" role="listitem" class="order-card s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-action="order" data-value="${E(o.id)}" data-row-order="${E(o.id)}" aria-label="${E('الطلب #'+o.order_no+' · '+(o.customer_name||''))}">
    <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${statusPill(o)}</span>
@@ -379,12 +380,14 @@ function styled(book,name,columns){
  sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF216349'}};
  return sheet;
 }
+// The appointment of a postponed order: two columns more, once the server sends it.
+const POSTPONED_COLUMNS=[['موعد التأجيل',26],['تأكيد الموعد',14]];
 export async function buildOrdersFile(Excel,data,filters,d,leaders){
- const book=new Excel.Workbook();
- const orders=styled(book,'الطلبات',ORDER_COLUMNS);
+ const book=new Excel.Workbook(),dated=data.orders.some(o=>o.postponed!==undefined);
+ const orders=styled(book,'الطلبات',dated?[...ORDER_COLUMNS,...POSTPONED_COLUMNS]:ORDER_COLUMNS);
  for(const o of data.orders)orders.addRow([Number(o.order_no),sheetStamp(o.created_at),(STATUS_META[statusKey(o)]||[o.status])[0],CANCELLED_BY[o.cancelled_by]||'',o.customer_name,o.customer_phone||'',o.customer_address||'',o.province||'',o.area||'',
   o.captain||'',o.captain_phone||'',o.warehouse||'',o.team_no?Number(o.team_no):'',o.team||'',o.team_code||'',o.marketer||'',o.marketer_phone||'',(o.products||[]).map(p=>`${p.name} × ${p.qty}`).join('، '),Number(o.items_count||0),
-  Number(o.items_total||0),Number(o.delivery_fee||0),Number(o.total||0),o.note||'',o.captain_note||'',o.order_source==='marketer_app'?'تطبيق المسوّقة':o.order_source==='personal_wallet'?'طلب شخصي من الرصيد':o.order_source==='captain_sale'?'بيع خاص للكابتن':'مباشر',sheetStamp(o.delivered_at),repeats(o).map(x=>'#'+x.order_no).join('، '),o.trusted_customer===true?'نعم':'']);
+  Number(o.items_total||0),Number(o.delivery_fee||0),Number(o.total||0),o.note||'',o.captain_note||'',o.order_source==='marketer_app'?'تطبيق المسوّقة':o.order_source==='personal_wallet'?'طلب شخصي من الرصيد':o.order_source==='captain_sale'?'بيع خاص للكابتن':'مباشر',sheetStamp(o.delivered_at),repeats(o).map(x=>'#'+x.order_no).join('، '),o.trusted_customer===true?'نعم':'',...dated?postponedCells(o.postponed):[]]);
  const items=styled(book,'البنود',ITEM_COLUMNS);
  const n=v=>v==null?'':Number(v);
  for(const i of data.items)items.addRow([Number(i.order_no),i.product,Number(i.qty),n(i.unit_price),n(i.line_total),n(i.admin_price),n(i.supervisor_share),i.team_deputy||'',Number(i.team_deputy_share)?n(i.team_deputy_rate):'',n(i.team_deputy_share),n(i.supervisor_net_share),n(i.marketer_profit),n(i.manager_share),n(i.deputy_share),n(i.cost)]);

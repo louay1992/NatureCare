@@ -6,6 +6,7 @@ import {icon,button,badge,empty,noRows,clearButton,listHead,attentionRow} from '
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
+import {FOLLOWUP_REASONS} from './console-postponed.js';
 
 export const OPS_ROUTES=['followups','decisions','rounds','versions'];
 export const OPS_PAGE=50;
@@ -22,7 +23,6 @@ const DECISION_TABS=[['open','مفتوحة'],['answered','تم الرد'],['clos
 const VERSION_TABS=[['all','كل الكباتن'],['behind','يحتاج تحديثًا'],['silent','لم يُبلّغ بعد']];
 const CHANNELS={production:'الإصدار الرسمي',preview:'معاينة',acceptance:'قبول'};
 const ROUND_TABS=[['submitted','بانتظار المراجعة'],['acknowledged','روجعت'],['all','كل الجولات']];
-const FOLLOWUP_REASONS={customer_request:'طلب الزبون',not_available:'الزبون غير متاح',no_answer:'لم يرد',unreachable:'تعذّر الوصول إليه',other:'سبب آخر'};
 const OUTCOMES={agreed:'اتفق مع الزبون',no_answer:'لم يرد',call_again:'اتصال لاحق',cancel_requested:'الزبون يطلب الإلغاء'};
 const EVENTS={created:'أُنشئت المتابعة',changed:'تغيّر الموعد',cancelled:'أُلغيت المتابعة',snoozed:'تأجيل التذكير',resumed:'استُؤنف التوصيل',outcome:'نتيجة اتصال',transferred:'انتقلت إلى كابتن آخر'};
 export const DECISION_REASONS={price:'السعر',address:'العنوان',products:'المنتجات',refused:'رفض الزبون',damaged:'تلف في البضاعة',other:'سبب آخر'};
