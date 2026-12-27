@@ -109,6 +109,7 @@ jobs:
             commands: |
               node tests/console-sections-browser.cjs
               node tests/console-profit-loss-browser.cjs
+              node tests/console-money-columns-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs
