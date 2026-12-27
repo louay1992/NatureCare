@@ -12,18 +12,23 @@ import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
+// Three names say which ones; the rest are counted, and the row opens the whole list (finding 48). One name more than
+// three is written, since a name is shorter than counting it.
+const NAMES=3;
+const someNames=x=>{const all=String(x.names||'').split('، ').filter(Boolean),shown=all.slice(0,all.length===NAMES+1?all.length:NAMES),more=Math.max(Number(x.count)||0,all.length)-shown.length;
+ return shown.join('، ')+(shown.length&&more>0?` و${N(more)} غيرها`:'');};
 export const ATTENTION={
  waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بلا كابتن`,text:()=>'لا كابتن فعّال لمنطقته أو لم يُسند بعد.'},
  stale:{icon:'clock-counter-clockwise',owner:'التشغيل',action:'عرض الطلبات المتأخرة',title:x=>counted(x.count,'طلب','متأخر'),text:()=>'مفتوح ولم تتغير حالته منذ أكثر من 24 ساعة.'},
  pricing:{icon:'wallet',owner:'التشغيل',action:'مراجعة الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'تعديل سعر'})} بانتظار القرار`,text:x=>x.amount?`فرق مطلوب ${M(x.amount)} من الكباتن.`:'طلبها الكابتن على فاتورة مفتوحة.'},
  withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات القبض',title:x=>`${counted(x.count,'طلب','',{of:'قبض'})} بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
  negative:{icon:'warning-circle',owner:'المالية',action:'عرض الأرصدة السالبة',title:x=>counted(x.count,'رصيد','سالب'),text:x=>`مجموعها ${M(x.amount||0)}؛ تغطيها الأرباح اللاحقة.`},
- low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} بمخزون منخفض`,text:x=>x.names||''},
- not_ready:{icon:'leaf',owner:'المنتجات والأصناف',action:'إصلاح المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} مع نواقص`,text:x=>x.names||''},
+ low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} بمخزون منخفض`,text:someNames},
+ not_ready:{icon:'leaf',owner:'المنتجات والأصناف',action:'إصلاح المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} مع نواقص`,text:someNames},
  memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'انضمام'})} بانتظار المشرفة`,text:()=>'الموافقة من حساب المشرفة؛ للمتابعة الإدارية.'},
  captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${counted(x.count,'كابتن','',{after:true})}`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},
  order_edits:{icon:'package',owner:'المسوّقة ومشرفتها',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بانتظار تسعير المسوّقة لمنتجات مضافة`,text:()=>'أضافها الكابتن ولا ربح محفوظًا لها. وصل إشعار للمسوّقة وتراها مشرفتها؛ يمكنك الاعتماد نيابة عنها دون ربح أو الرفض.'},
- campaigns_ending:{icon:'star-four',owner:'المنتجات والأصناف',action:'عرض المجموعات',title:x=>`${counted(x.count,'حملة')} ${x.count===2?'تنتهيان':'تنتهي'} ${until(x.oldest)}`,text:x=>x.names||''}
+ campaigns_ending:{icon:'star-four',owner:'المنتجات والأصناف',action:'عرض المجموعات',title:x=>`${counted(x.count,'حملة')} ${x.count===2?'تنتهيان':'تنتهي'} ${until(x.oldest)}`,text:someNames}
 };
 // The supervisor app's items (admin_leadership_summary) are read by the console itself, beside the server's list.
 const LOCAL_ONLY=new Set(['gaps','limits','coverage','supervisor-escalations','supervisor-applications','team-requests','full-teams']);
