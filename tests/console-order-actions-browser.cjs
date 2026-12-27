@@ -65,7 +65,9 @@ window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{i
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin+'/console#orders');
   const sheet=page.locator('#sheet'),confirm=page.locator('#confirm');
-  const open=async id=>{await page.locator('[data-action="order"][data-value="'+id+'"]').first().click();await sheet.locator('.order-actions').waitFor();};
+  const open=async id=>{await page.locator('[data-action="order"][data-value="'+id+'"]').first().click();await sheet.locator('.order-manage').waitFor();};
+  // On a phone the other actions of the order stand behind one button.
+  const more=async name=>{await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();await page.locator('#order-more').getByRole('button',{name}).click();};
   const calls=()=>page.evaluate(()=>window.calls.filter(c=>/order/.test(c[0])&&!/^(working_orders|admin_order_directory|admin_order_details|admin_order_trace|admin_order_revisions)$/.test(c[0])).map(c=>[c[0],c[1]]));
 
   // 1) Status change records the chosen status and refreshes the visible state.
@@ -153,7 +155,7 @@ window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{i
   // the server answers, and the message then lies over the order, not behind it.
   await page.setViewportSize({width:390,height:844});await page.goto(origin+'/console#orders');await page.reload();
   await open('o2');
-  await sheet.getByRole('button',{name:'كتابة ملاحظة'}).click();
+  await more('كتابة ملاحظة');
   await confirm.locator('#prompt-note').fill('يتصل قبل الوصول');
   await page.evaluate(()=>{window.hold='set_order_note';});
   const yes=confirm.locator('[data-action="confirm-yes"]');
@@ -172,7 +174,7 @@ window.supabase.createClient=()=>{const c=make(),rpc=c.rpc;c.rpc=(name,args)=>{i
 
   // 8) The way back works as soon as it is saved, even while the lists are still being read again, and the order does not
   // come back by itself.
-  await sheet.getByRole('button',{name:'كتابة ملاحظة'}).click();
+  await more('كتابة ملاحظة');
   await page.evaluate(()=>{window.hold='working_orders';});
   await confirm.locator('[data-action="confirm-yes"]').click();
   await page.waitForFunction(()=>window.held==='working_orders');

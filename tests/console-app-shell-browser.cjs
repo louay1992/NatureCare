@@ -214,9 +214,10 @@ const fixture=`
    await page.waitForFunction(()=>/#619/.test(document.querySelector('#sheet-title')?.textContent||'')&&document.querySelector('#sheet .sheet-body')&&!/متابعة الطلب/.test(document.querySelector('#sheet-title').textContent));
    await page.waitForTimeout(350);
    await shot('05-order');
-   // The order's own actions rest on the bottom edge, within thumb reach, instead of scrolling away at the top.
-   const edit=sheet.locator('.sheet-footer').getByRole('button',{name:'تعديل الطلب'}),manage=(await edit.count())?await edit.boundingBox():null;
-   assert.ok(manage&&manage.y+manage.height>=viewport.height-90&&manage.height>=48,'the order actions rest on the bottom edge');
+   // What comes next for the order rests on the bottom edge, within thumb reach, and the others are one press away beside it.
+   const ways=sheet.locator('.sheet-footer .button').locator('visible=true');
+   assert.equal(await ways.count(),2);assert.match(await ways.last().innerText(),/إجراءات أخرى/);
+   for(const at of [0,1]){const manage=await ways.nth(at).boundingBox();assert.ok(manage.y+manage.height>=viewport.height-90&&manage.height>=48,'the order actions rest on the bottom edge');}
    await page.goBack();
    await page.waitForFunction(()=>/متابعة الطلب/.test(document.querySelector('#sheet-title')?.textContent||''));
    assert.equal(await sheet.evaluate(d=>d.open),true,'back from the order returns to its postponed record');

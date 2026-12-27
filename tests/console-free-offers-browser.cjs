@@ -609,6 +609,8 @@ async function newOffer(page,kindLabel){
    try{
     await o.page.locator('[data-action="order"][data-value="o1"]').first().click();
     const counted=o.page.locator('#sheet .order-lines tr',{hasText:'شامبو الأعشاب'});
+    // The offers of the lines are with their prices and shares, folded at the end of the order.
+    await o.page.locator('#sheet .order-shares > summary').click();
     await counted.waitFor();
     assert.match(await counted.locator('.offer-tag.soft').innerText(),/محسوب في هدية السلة/);
     assert.equal(await counted.evaluate(r=>r.classList.contains('offer-line')),false,'a counted line keeps its plain row');

@@ -3,6 +3,7 @@ import {groupSearch,searchMarkup,relatedSearch,wireSearchKeys,sectionResults,com
 import {askAsTyped,plainTyped,searchNumber} from './console-search.js';
 import {freshenPostponed} from './console-postponed.js';
 import {contactLine,watchContacts} from './console-contact.js';
+import {watchOrderPage} from './console-order-page.js';
 import {mountWorkHome} from './console-daily-home.js';
 import {preferredRoute} from './console-daily-nav.js';
 import {bindUserProfile} from './console-daily-profile.js';
@@ -1882,7 +1883,7 @@ function linkOrderProfiles(o){
  next.innerHTML=people.map(([role,id,phone,label])=>button(label,'directory-profile',[role,id,phone||''].join('~'))).join('');
  const drawn=sheet.querySelector('.nc-profile-shortcuts');
  if(drawn?.isEqualNode(next))return;
- drawn?.remove();if(people.length)sheet.querySelector('.order-sheet .detail-status')?.after(next);
+ drawn?.remove();if(people.length)sheet.querySelector('.order-sheet .order-first')?.after(next);
 }
 async function showTeam(id){
  const row=state.teams.result?.rows.find(r=>r.id===id);
@@ -4157,7 +4158,7 @@ window.addEventListener('focus',()=>void access.again());
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
 setInterval(()=>{newOrders.sweep();freshenPostponed();if(!document.hidden&&!busy)void access.again();},60000);
-watchTabs();watchRailTips();watchCutText();watchDropZones();watchContacts(notify);watchDigits();watchInvalid();watchProblems();watchViewport();watchPhoneSheets();keepFocus(root,()=>state.route);
+watchTabs();watchRailTips();watchCutText();watchDropZones();watchContacts(notify);watchOrderPage(()=>state.user?.id);watchDigits();watchInvalid();watchProblems();watchViewport();watchPhoneSheets();keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 // The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.
 const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;

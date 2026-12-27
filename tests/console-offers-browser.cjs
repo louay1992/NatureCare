@@ -459,6 +459,8 @@ test('desktop: products tab shows the offer badge and the struck price (table an
  try{
   await o.page.locator('[data-action="order"][data-value="o1"]').first().click();
   const line=o.page.locator('#sheet .order-lines tr.offer-line');
+  // The offers of the lines are with their prices and shares, folded at the end of the order.
+  await o.page.locator('#sheet .order-shares > summary').click();
   await line.waitFor();
   assert.match(await line.locator('.offer-tag').innerText(),/خصم الشتاء على ماء الورد/);
   assert.match(await line.locator('.offer-tag').innerText(),/-20%/);

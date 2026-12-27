@@ -42,6 +42,65 @@ html[data-nc-style] .flag.postponed[data-missed] {
 }
 .postponed-note[data-missed] :is(strong, .icon) { color: var(--nc-warning); }
 
+/* The order's page answers a caller from its first screen (console-order-page.js). First the status and the answer in words;
+   the appointment of a postponed order is one of its lines. */
+html[data-nc-style] #sheet .order-sheet > .detail-status { justify-content: flex-start; gap: 6px 8px; margin-block-end: 10px; }
+.order-sheet > .detail-status > .order-date { margin-inline-start: auto; }
+.order-answer {
+  display: grid;
+  gap: 8px;
+  margin-block-end: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--nc-border);
+  border-radius: 14px;
+  background: var(--nc-tint);
+  color: var(--nc-text);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.order-answer > p { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 0; border: 0; background: none; font-weight: 500; line-height: inherit; }
+.order-answer > p > .icon { flex: none; inline-size: 20px; block-size: 20px; margin-block-start: 2px; color: var(--nc-accent); }
+.order-answer > p > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.order-answer strong { font-weight: 600; }
+.order-answer [data-warn], .order-answer [data-warn] > .icon { color: var(--nc-warning); }
+/* Then one card: the customer, the products, the captain and the amount. */
+html[data-nc-style] #sheet .order-first { padding-block: 0; margin-block-end: 12px; }
+.order-part { position: relative; padding-block: 10px; }
+.order-part + .order-part { border-block-start: 1px solid var(--nc-border); }
+html[data-nc-style] #sheet .order-part > h3 { margin: 0; color: var(--nc-muted); font-size: 13px; font-weight: 500; line-height: 1.5; }
+.order-part h3 small { color: inherit; font-size: inherit; }
+.order-part h3 small::before { content: '· '; }
+.order-part p { margin: 0; }
+.order-part > .contact-person { display: flex; justify-content: space-between; font-size: 16px; }
+.order-part > .contact-person > span:first-child { min-inline-size: 0; font-weight: 600; overflow-wrap: anywhere; }
+.order-address { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; line-height: 1.6; }
+.order-address > .icon { flex: none; inline-size: 18px; block-size: 18px; margin-block-start: 2px; color: var(--nc-muted); }
+.order-address small, .order-account > span:first-child { color: var(--nc-muted); font-size: 13px; }
+.order-account { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 14px; }
+/* It stands on the line of the title, so that it moves nothing when it comes with the details. */
+.order-map { position: absolute; inset-block-start: 0; inset-inline-end: 0; padding: 10px 0 10px 10px; color: var(--nc-accent); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.order-goods { margin: 0; padding: 0; list-style: none; }
+.order-goods > li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 3px; font-size: 15px; line-height: 1.55; }
+.order-good { min-inline-size: 0; overflow-wrap: anywhere; }
+.order-good > b { font-weight: 500; }
+.order-good-qty { color: var(--nc-muted); white-space: nowrap; }
+/* As wide before its amount is known as after. */
+.order-good-sum { flex: none; min-inline-size: 7em; text-align: end; font-variant-numeric: tabular-nums; }
+.order-goods-more > summary, .order-shares > summary { display: flex; align-items: center; min-block-size: 40px; color: var(--nc-accent); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+:is(.order-goods-more, .order-shares) > summary::-webkit-details-marker { display: none; }
+.order-goods-more[open] > summary { display: none; }
+:is(.order-goods-more, .order-shares) > summary:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 2px; border-radius: 8px; }
+html[data-nc-style] #sheet .order-due .line-item { padding: 4px 0; border: 0; }
+html[data-nc-style] #sheet .order-due .line-item.total { align-items: baseline; margin: 0 0 4px; padding: 8px 12px; }
+.order-due .line-item.total strong { font-size: 20px; }
+/* Who earns what is folded at the end. */
+html[data-nc-style] #sheet .order-shares { padding-block: 4px; }
+.order-shares > summary { justify-content: space-between; min-block-size: 48px; }
+html[data-nc-style] #sheet .order-shares > summary > h3 { margin: 0; }
+.order-shares > summary > .icon { flex: none; inline-size: 18px; block-size: 18px; transition: rotate .18s var(--ease-out, ease-out); }
+.order-shares[open] > summary > .icon { rotate: 180deg; }
+html[data-nc-style] #sheet .order-shares-body > .detail-block { margin-block: 0 16px; padding: 12px 0 0; border-width: 1px 0 0; border-radius: 0; }
+
 /* A phone number (console-contact.js). In a record: the number, then a call, WhatsApp and a copy beside it; the three stay
    together, and go under the number where the line is short. */
 .contact, .contact-person { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; max-inline-size: 100%; vertical-align: middle; }
@@ -119,6 +178,11 @@ html[data-nc-style] .flag.postponed[data-missed] {
   cursor: pointer;
 }
 .contact-choice .icon { flex: none; inline-size: 20px; block-size: 20px; color: var(--nc-accent); }
+/* «إجراءات أخرى» of an order: what cannot be undone stands last, apart, in its colour. */
+.order-more { overflow: auto; overscroll-behavior: contain; }
+.order-more-of { color: var(--nc-muted); }
+.contact-choice.danger { margin-block-start: 6px; border-radius: 0 0 10px 10px; border-block-start: 1px solid var(--nc-border); color: var(--nc-negative); }
+.contact-choice.danger .icon { color: inherit; }
 @media (min-width: 761px) { .contact-menu [data-contact-close] { display: none; } }
 /* The number left the button of the name (a button holds no other): the two keep the height they had together. */
 @media (hover: hover) and (pointer: fine) { #main .wt-table.users-table td .record-link:has(+ small) { min-height: 26px; } }
@@ -151,5 +215,5 @@ html[data-nc-style] .flag.postponed[data-missed] {
   .contact-head b { font-size: 17px; }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) { .contact-menu, .contact-menu[open] { transition: none; } }
-:root[data-motion=reduced] :is(.contact-menu, .contact-way) { transition: none; }
-@media (prefers-reduced-motion: reduce) { .contact-way { transition: none; } }
+:root[data-motion=reduced] :is(.contact-menu, .contact-way, .order-shares > summary > .icon) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .contact-way, .order-shares > summary > .icon { transition: none; } }

@@ -1,11 +1,11 @@
-import {escapeHTML as E,number as N,money as M,date,lookup,orderState,orderActions,priceDecision,areaReady} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,lookup,orderState,orderActions,nextAction,priceDecision,areaReady} from './console-model.js';
 import {supervisorPresetsForm} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,empty} from './console-views.js';
-import {orderSections,statusPill,CANCELLED_BY,duplicateBlock,trustedNote} from './console-orders.js';
+import {orderSections,statusPill,CANCELLED_BY,duplicateBlock,duplicateFlag,channelFlag,trustedNote} from './console-orders.js';
 import {revisionsBlock} from './console-captain-ops.js';
-import {holdBlock} from './console-supply.js';
-import {postponedNote} from './console-postponed.js';
+import {holdBlock,heldOrders} from './console-supply.js';
+import {answerBlock} from './console-order-page.js';
 const field=(name,label,value='',type='text',attrs='')=>`<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${E(value??'')}" ${attrs}></label>`;
 const choice=(name,label,rows,value='',hint='الاختيار')=>`<label class="field"><span>${label}</span><select name="${name}"><option value="">${hint}</option>${rows.map(r=>`<option value="${E(r.id)}" ${r.id===value?'selected':''}>${E(r.name)}</option>`).join('')}</select></label>`;
 const check=(name,label,value=false)=>`<label class="check-field"><input type="checkbox" name="${name}" ${value?'checked':''}><span>${label}</span></label>`;
@@ -276,22 +276,33 @@ function priceRequestBlock(o,d){
     +`<div class="button-row wrap">${decision.approve?button('موافقة على التعديل','price-decide:'+r.id+':approve','','primary','check'):''}${button('رفض الطلب','price-decide:'+r.id+':reject','','danger','x')}</div>`
     +(decision.reason?`<p class="info-note">${icon('shield-check')} ${E(decision.reason)}</p>`:'')+`</section>`;
 }
-function orderActionsBlock(o){
-  const {run,blocked}=orderActions(o);
-  return `<section class="detail-block order-actions"><h3>إجراءات الطلب</h3><div class="button-row wrap">${run.map(a=>button(a.label,'order-act:'+o.id+':'+a.kind+':'+a.param,'',a.style,a.icon)).join('')}${o.can_restore_reassign?button('استرجاع وإسناد لكابتن آخر','edit','order-restore-captain:'+o.id,'secondary','truck'):''}</div>${blocked.map(b=>`<p class="info-note">${icon('shield-check')} ${E(b.label)} غير متاح: ${E(b.reason)}</p>`).join('')}<p class="info-note">${icon('shield-check')} الخادم يتحقق من كل انتقال، ويحجز المخزون أو يحرره حسب حالة الطلب.</p></section>`;
+// The order's own actions. The one that comes next stands in the record's footer, at hand while the page is read; the others are
+// a block of the page beside a list, and on a phone they open from «إجراءات أخرى» in the footer (console-order-page.js).
+function orderActionButtons(o,area,d,{adminAi,exchanges}){
+ const {run,blocked}=orderActions(o),open=!['delivered','cancelled','returned'].includes(o.status),taken=!!o.captain_id;
+ const act=(a,style=a.style)=>button(a.label,'order-act:'+o.id+':'+a.kind+':'+a.param,'',style,a.icon),editor=(label,value,style,i)=>button(label,'edit',value+':'+o.id,style,i);
+ const again=o.can_restore_reassign?editor('استرجاع وإسناد لكابتن آخر','order-restore-captain','secondary','truck'):'',move=(label,style)=>editor(label,'order-captain',style,'truck');
+ const canAssign=['marketer_app','personal_wallet'].includes(o.order_source)&&o.status==='new'&&!taken&&area&&areaReady(area,d);
+ const step=nextAction(o),first=canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',o.id,'primary','truck'):open&&!step?move(taken?'إسناد لكابتن آخر':'إسناد لكابتن','primary'):step?.kind==='note'&&again?again:act(step,open?'primary':step.style);
+ const rest=run.filter(a=>a.kind!==step?.kind||a.param!==step.param||(step.kind==='note'&&again)).map(a=>act(a)).join('')+(first===again?'':again)
+  +(open&&o.order_source==='marketer_app'?editor('تغيير المسوّقة','order-marketer','secondary','users-three'):'')
+  +(exchanges?button('طلبات التبديل','exchanges',o.id,'secondary','arrows-clockwise'):'')+(adminAi?button('سؤال الوكيل عن هذا الطلب','admin-ai-open',o.id,'secondary','leaf'):'');
+ // Beside a list these two stay in the footer as well; on a phone they are among the others.
+ const tools=!open?'':(o.order_source==='personal_wallet'?'':editor('تعديل الطلب','order-edit','secondary order-tool','pencil-simple'))+(step||canAssign?move('إسناد لكابتن آخر','secondary order-tool'):'');
+ return {footer:`<footer class="sheet-footer order-manage">${first}${rest||tools?button('إجراءات أخرى','order-more',o.id,'secondary','dots-three'):''}${tools}</footer>`,
+  block:blocked.map(b=>`<p class="info-note">${icon('shield-check')} ${E(b.label)} غير متاح: ${E(b.reason)}</p>`).join('')
+   +(rest?`<section class="detail-block order-actions"><h3>إجراءات أخرى</h3><div class="button-row wrap">${rest}</div><p class="info-note">${icon('shield-check')} الخادم يتحقق من كل انتقال، ويحجز المخزون أو يحرره حسب حالة الطلب.</p></section>`:'')};
 }
-// opening: the first drawing, while the details are read. It holds only what they cannot move (the state, the notes over the
-// record and the customer), and a quiet space where the rest comes in.
+// The page answers a caller from its first screen: the status and the answer in words, then the customer, the products, the
+// captain and the amount. The notes, the history and the rest follow, and the profits are folded at the end.
+// opening: the first drawing, while the details are read. The list knows that whole first screen, so the details move nothing of
+// it; a quiet space stands where the rest comes in.
 // unread: why the details did not come. It stands over the record with the way to ask again, not under everything it lacks.
 export function orderSheet(o,d,detail,adminAi=false,canViewExchanges=true,{opening=false,unread=''}={}){
  const full=detail&&!Array.isArray(detail)&&detail.breakdown?detail:null,cur=full?{...o,...full}:o;
- const area=d.areas.find(a=>a.id===cur.area_id),canAssign=['marketer_app','personal_wallet'].includes(cur.order_source)&&cur.status==='new'&&!cur.captain_id&&area&&areaReady(area,d);
- const s=orderSections(cur,d,detail,opening,!!unread),open=!['delivered','cancelled','returned'].includes(cur.status);
- // The order's own actions sit in the record's footer, so on a phone they stay within thumb reach instead of scrolling
- // away with the top of the record. A phone shows them as a toolbar (icon over a short label); the name stays whole.
- const tool=(label,rest,value,i)=>`<button type="button" class="button secondary" data-action="edit" data-value="${E(value)}"${rest?` aria-label="${label}${rest}"`:''}>${icon(i)}<span>${label}${rest?`<span class="label-rest">${rest}</span>`:''}</span></button>`;
- const manage=open?`<footer class="sheet-footer order-manage">${cur.order_source==='personal_wallet'?'':tool('تعديل الطلب','','order-edit:'+cur.id,'pencil-simple')}${tool('إسناد لكابتن',' آخر','order-captain:'+cur.id,'truck')}${cur.order_source==='marketer_app'?tool('تغيير المسوّقة','','order-marketer:'+cur.id,'users-three'):''}</footer>`:'';
- return sheetHead('الطلب #'+cur.order_no,'','order-sheet-head')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}<time class="order-date" datetime="${E(cur.created_at||'')}">${E(date(cur.created_at))}</time></div>${postponedNote(cur.postponed)}${unread?`<div class="detail-block read-error order-unread"><p class="form-error" role="alert"><b>تعذّرت قراءة تفاصيل الطلب.</b> ${E(unread)}</p>${button('إعادة المحاولة','order-reread',o.id,'secondary','arrows-clockwise')}</div>`:''}${duplicateBlock(cur)}${trustedNote(cur)}${adminAi?`<div class="ai-order-entry">${button('سؤال الوكيل عن هذا الطلب','admin-ai-open',cur.id,'secondary','leaf')}</div>`:''}${canViewExchanges&&cur.status==='delivered'&&cur.order_source==='marketer_app'?button('طلبات التبديل','exchanges',cur.id,'secondary','arrows-clockwise'):''}${holdBlock(cur,d)}${s.customer}${opening?`<div class="order-late"><span class="sr-only">جارٍ تحميل تفاصيل الطلب…</span>${'<i></i>'.repeat(3)}</div>`:`${canAssign?button('إسناد إلى '+lookup(d.captains,area.captain_id),'assign',cur.id,'primary','truck'):''}${s.exec}${s.team}${s.profits}${s.money}${s.notes}${priceRequestBlock(cur,d)}${s.requests}${orderActionsBlock(cur)}${revisionsBlock(detail?.revisions)}${s.ledger}${s.log}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p>`}</div>${manage}`;
+ const area=d.areas.find(a=>a.id===cur.area_id),s=orderSections(cur,d,detail,opening,!!unread),named=cur.captain||!cur.captain_id?cur:{...cur,captain:lookup(d.captains,cur.captain_id,'')};
+ const {footer,block}=orderActionButtons(cur,area,d,{adminAi,exchanges:canViewExchanges&&cur.status==='delivered'&&cur.order_source==='marketer_app'});
+ return sheetHead('الطلب #'+cur.order_no,'','order-sheet-head')+`<div class="sheet-body order-sheet"><div class="detail-status">${statusPill(cur)}${cur.status==='cancelled'&&cur.cancelled_by?`<span class="flag ${cur.cancelled_by==='admin'?'admin-cancel':''}">${E(CANCELLED_BY[cur.cancelled_by]||'')}</span>`:''}${duplicateFlag(cur)}${channelFlag(cur)}<time class="order-date" datetime="${E(cur.created_at||'')}">${E(date(cur.created_at))}</time></div>${answerBlock(named,heldOrders({data:d}).get(cur.id))}${unread?`<div class="detail-block read-error order-unread"><p class="form-error" role="alert"><b>تعذّرت قراءة تفاصيل الطلب.</b> ${E(unread)}</p>${button('إعادة المحاولة','order-reread',o.id,'secondary','arrows-clockwise')}</div>`:''}${s.first}${duplicateBlock(cur)}${trustedNote(cur)}${holdBlock(cur,d)}${priceRequestBlock(cur,d)}${s.notes}${block}${opening?`<div class="order-late"><span class="sr-only">جارٍ تحميل تفاصيل الطلب…</span>${'<i></i>'.repeat(3)}</div>`:`${s.returns}${s.log}${revisionsBlock(detail?.revisions)}${s.delivery}${s.team}${s.requests}${s.shares}<p class="info-note">${icon('shield-check')} تفاصيل التنفيذ لا تعني دخول المال إلى صندوق الشركة. كشف التحصيل مستقل.</p>`}</div>${footer}`;
 }
 const productOptions=(d,selected)=>'<option value="">اختيار المنتج</option>'+d.products.map(p=>`<option value="${E(p.id)}" ${p.id===selected?'selected':''}>${E(p.name)}</option>`).join('');
 export function orderEditLine(d,item){
