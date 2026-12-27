@@ -4,6 +4,7 @@
 // that contains principal is never called «ربح».
 import {escapeHTML as E, number as N, date, counted} from './console-model.js';
 import {badge, button, empty, icon, noRows, clearButton} from './console-views.js';
+import {foldNote, onPhone, phoneCard, phoneCards, phoneFilters, phoneSearch, phoneTools} from './console-phone-lists.js';
 
 export const INVEST_TABS = [
   ['overview', 'نظرة عامة', 'squares-four'], ['deposits', 'الإيداعات', 'download-simple'], ['wallets', 'المحافظ والكشوف', 'wallet'],
@@ -72,7 +73,7 @@ export const skeleton = (rows = 5) => `<div class="inv-skeleton" role="status" a
 export const note = (text, tone = '', i = 'warning-circle') => `<p class="inv-note${tone ? ' ' + tone : ''}">${icon(i)}<span>${E(text)}</span></p>`;
 export const errorBlock = (message, action = 'inv-retry', arrive = false) => `<div class="inv-error${arrive ? ' is-arriving' : ''}" role="alert"><span class="inv-error-mark">${icon('warning-circle')}</span><div><h3>تعذّر تحميل البيانات</h3><p>${E(message)}</p></div>${button('إعادة المحاولة', action, '', 'secondary', 'arrows-clockwise')}</div>`;
 const act = (label, action, value, style = 'text') => `<button type="button" class="button ${style} inv-row-action" data-action="${action}" data-value="${E(value)}"><span>${E(label)}</span></button>`;
-const search = (key, value, placeholder) => `<label class="inv-search"><span class="sr-only">${E(placeholder)}</span>${icon('magnifying-glass')}<input type="search" data-inv-filter="${key}:q" value="${E(value)}" placeholder="${E(placeholder)}" autocomplete="off"></label>`;
+const search = (key, value, placeholder) => onPhone() ? phoneSearch(`data-inv-filter="${key}:q"`, value, placeholder.replace('…', ''), 'اسم أو رقم') : `<label class="inv-search"><span class="sr-only">${E(placeholder)}</span>${icon('magnifying-glass')}<input type="search" data-inv-filter="${key}:q" value="${E(value)}" placeholder="${E(placeholder)}" autocomplete="off"></label>`;
 const select = (key, name, label, options, value) => `<label class="inv-select"><span class="sr-only">${E(label)}</span><select data-inv-filter="${key}:${name}" aria-label="${E(label)}">${options.map(([v, l]) => option(v, l, value)).join('')}</select></label>`;
 const segment = (label, items, value, action, prefix) => `<div class="inv-seg" role="group" aria-label="${E(label)}">${items.map(([v, l]) => `<button type="button" aria-pressed="${String(v) === String(value)}" data-action="${action}" data-value="${E(prefix + v)}">${E(l)}</button>`).join('')}</div>`;
 const states = map => Object.entries(map).map(([k, v]) => [k, v[0]]);
@@ -86,14 +87,26 @@ function pager(key, l) {
 }
 // One list in every state: first load (skeleton), refresh (content stays), empty, error with retry.
 const FIRST_VIEW = {deposits: {status: 'open'}};
-function frame(key, l, heads, row, blank) {
+function frame(key, l, heads, row, blank, card) {
   if (l.error && !l.loaded) return errorBlock(l.error, 'inv-retry', l.arrive);
   if (!l.loaded) return skeleton(6);
   const [title, text, icon] = blank, filtered = Object.entries(l.filters).some(([k, v]) => v && v !== FIRST_VIEW[key]?.[k]);
-  const body = l.rows.length ? table(heads, l.rows.map(row)) : noRows({filtered, clear: clearButton('inv-clear', key), title, text, icon});
+  const body = l.rows.length ? onPhone() ? phoneCards(l.rows.map(card)) : table(heads, l.rows.map(row)) : noRows({filtered, clear: clearButton('inv-clear', key), title, text, icon});
   return `${l.error ? note('تعذّر التحديث: ' + l.error + ' المعروض آخر ما وصل من الخادم.', 'warn') : ''}<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}" aria-busy="${Boolean(l.loading)}">${body}</div>${pager(key, l)}`;
 }
-const panel = (title, caption, tools, body, extra = '') => `<section class="panel inv-panel"><header class="inv-panel-head"><div><h2>${E(title)}</h2>${caption ? `<p>${E(caption)}</p>` : ''}</div>${extra}</header>${tools ? `<div class="inv-tools">${tools}</div>` : ''}${body}</section>`;
+// On a phone the destination already carries the name of its list: a reader hears it, and its explanation is one line
+// that unfolds after the records. The filters stand behind one button, and the search takes the rest of the row.
+const panel = (title, caption, tools, body, extra = '', second = false) => onPhone() ? `<section class="panel inv-panel is-phone">${second ? `<header class="inv-panel-head"><h2>${E(title)}</h2></header>` : `<h2 class="sr-only">${E(title)}</h2>`}${tools || extra ? phoneTools(tools, extra) : ''}${body}${caption ? foldNote(caption) : ''}</section>` : `<section class="panel inv-panel"><header class="inv-panel-head"><div><h2>${E(title)}</h2>${caption ? `<p>${E(caption)}</p>` : ''}</div>${extra}</header>${tools ? `<div class="inv-tools">${tools}</div>` : ''}${body}</section>`;
+
+const toolbar = (key, l, find, ...choices) => {
+  if (!onPhone()) return choices.join('') + find;
+  const active = Object.entries(l.filters).filter(([k, v]) => k !== 'q' && v && v !== FIRST_VIEW[key]?.[k]).length;
+  return find + phoneFilters(`inv-${key}-filters`, choices.join(''), {active, clear: clearButton('inv-clear', key), count: l.loaded ? counted(l.total || l.rows.length, 'سجل') : ''});
+};
+// One record of a list as a phone card. It opens its own details when it has them.
+const phoneRow = (st, id, card, action = '') => phoneCard({attrs: 'data-inv-row', cls: id != null && st.changed === id ? 'is-changed' : '', action, value: action ? id : '', ...card});
+const ref = v => `<bdi class="inv-code">${E(v || '—')}</bdi>`;
+const sum = (v, currency) => v == null || v === '' ? '—' : N(v) + ' ' + (currency || 'ل.س');
 
 // ---- overview --------------------------------------------------------------------------------------------------
 const kpi = (key, label, value, currency, hint, i, open, tone = '') => `<button type="button" class="inv-kpi${tone ? ' ' + tone : ''}" data-action="inv-open" data-value="${open}">
@@ -153,38 +166,47 @@ function overview(st) {
 // ---- lists -----------------------------------------------------------------------------------------------------
 function deposits(st) {
   const l = st.deposits, f = l.filters;
-  const tools = segment('قناة الإيداع', [['', 'كل القنوات'], ...Object.entries(CHANNELS)], f.channel, 'inv-filter', 'deposits:channel:')
-    + select('deposits', 'status', 'حالة الطلب', [['open', 'المفتوحة'], ['done', 'المنتهية'], ['', 'كل الحالات'], ...states(DEPOSIT_STATES)], f.status)
-    + search('deposits', f.q, 'البحث برقم الطلب أو المرجع أو الاسم أو الموبايل…');
+  const tools = toolbar('deposits', l, search('deposits', f.q, 'البحث برقم الطلب أو المرجع أو الاسم أو الموبايل…'),
+    segment('قناة الإيداع', [['', 'كل القنوات'], ...Object.entries(CHANNELS)], f.channel, 'inv-filter', 'deposits:channel:'),
+    select('deposits', 'status', 'حالة الطلب', [['open', 'المفتوحة'], ['done', 'المنتهية'], ['', 'كل الحالات'], ...states(DEPOSIT_STATES)], f.status));
+  const flags = d => (d.reversed ? `<span class="inv-flag calm">${icon('arrows-clockwise')}صُحّح بقيد عكسي</span>` : '') + (Number(d.duplicates) ? `<span class="inv-flag">${icon('warning-circle')}مرجع مكرر في ${counted(d.duplicates, 'طلب', 'آخر', { after: true })}</span>` : '');
+  const card = d => phoneRow(st, d.id, {title: d.user_name || '—', tag: pill(DEPOSIT_STATES, d.status, d.status_label),
+    lines: [{html: `${ref(d.reference)} · ${E(CHANNELS[d.channel] || d.channel || '—')} · ${date(d.created_at)}`}], amount: amount(d.amount, d.currency),
+    side: d.confirmed_amount != null && Number(d.confirmed_amount) !== Number(d.amount) ? `المعتمد ${N(d.confirmed_amount)}` : '', flags: flags(d)}, 'inv-deposit');
   const row = d => {
     const review = d.status === 'pending_review', differs = d.confirmed_amount != null && Number(d.confirmed_amount) !== Number(d.amount);
     return `<tr${st.changed === d.id ? ' class="is-changed"' : ''}>${cell('الطلب', `${code(d.reference)}<small>${date(d.created_at)}</small>`)}${cell('صاحبة الطلب', person(d))}${cell('القناة', E(CHANNELS[d.channel] || d.channel || '—'))}
      ${cell('المبلغ', amount(d.amount, d.currency) + (differs ? `<small>المعتمد ${N(d.confirmed_amount)}</small>` : ''), 'inv-end')}
-     ${cell('الحالة', pill(DEPOSIT_STATES, d.status, d.status_label) + (d.reversed ? `<span class="inv-flag calm">${icon('arrows-clockwise')}صُحّح بقيد عكسي</span>` : '') + (Number(d.duplicates) ? `<span class="inv-flag">${icon('warning-circle')}مرجع مكرر في ${counted(d.duplicates, 'طلب', 'آخر', { after: true })}</span>` : ''))}
+     ${cell('الحالة', pill(DEPOSIT_STATES, d.status, d.status_label) + flags(d))}
      ${cell('', act(review ? 'مراجعة' : 'التفاصيل', 'inv-deposit', d.id, review ? 'secondary' : 'text'))}</tr>`;
   };
   return panel('طلبات الإيداع', 'لا يُضاف مبلغ إلى أي محفظة قبل تأكيد الكابتن أو اعتماد الإدارة.', tools,
-    frame('deposits', l, ['الطلب', 'صاحبة الطلب', 'القناة', 'المبلغ', 'الحالة', ''], row, ['لا طلبات إيداع مفتوحة', 'تظهر هنا طلبات الإيداع فور إنشائها من التطبيق.', 'download-simple']));
+    frame('deposits', l, ['الطلب', 'صاحبة الطلب', 'القناة', 'المبلغ', 'الحالة', ''], row, ['لا طلبات إيداع مفتوحة', 'تظهر هنا طلبات الإيداع فور إنشائها من التطبيق.', 'download-simple'], card));
 }
 function wallets(st) {
   const view = st.walletView === 'transfers' ? 'transfers' : 'wallets', l = st[view], f = l.filters;
-  const switcher = segment('عرض المحافظ', [['wallets', 'الأرصدة'], ['transfers', 'التحويلات الداخلية']], view, 'inv-wallet-view', '');
+  const switcher = segment('عرض المحافظ', [['wallets', 'الأرصدة'], ['transfers', onPhone() ? 'التحويلات' : 'التحويلات الداخلية']], view, 'inv-wallet-view', '');
   if (view === 'wallets') {
+    const card = w => { const b = w.wallet || {}, cur = st.wallets.currency; return phoneRow(st, w.user_id, {title: w.user_name || '—', tag: w.user_role ? `<small>${E(ROLES[w.user_role] || w.user_role)}</small>` : '',
+      lines: [`أصل نشط ${N(b.active_principal)} · أصل مسترد ${N(b.recovered_principal)}`, `ربح محقق ${N(b.realized_profit)} · محجوز ${N(b.held)}`],
+      amount: amount(b.available, cur), side: 'المتاح' + (Number(b.pending_deposit_count) ? ` · إيداع معلّق ${N(b.pending_deposits)}` : '')}, 'inv-statement'); };
     const row = w => { const b = w.wallet || {}, cur = st.wallets.currency; return `<tr${st.changed === w.user_id ? ' class="is-changed"' : ''}>${cell('صاحبة المحفظة', person(w) + (w.user_role ? `<small>${E(ROLES[w.user_role] || w.user_role)}</small>` : ''))}
       ${cell('متاح', amount(b.available, cur), 'inv-end')}${cell('محجوز', amount(b.held, cur), 'inv-end')}${cell('أصل نشط', amount(b.active_principal, cur), 'inv-end')}
       ${cell('أصل مسترد', amount(b.recovered_principal, cur), 'inv-end')}${cell('ربح محقق', amount(b.realized_profit, cur), 'inv-end')}
       ${cell('إيداعات معلّقة', Number(b.pending_deposit_count) ? `${amount(b.pending_deposits, cur)}<small>${counted(b.pending_deposit_count, 'طلب')}</small>` : '<span class="inv-none">—</span>', 'inv-end')}
       ${cell('', act('الكشف', 'inv-statement', w.user_id, 'secondary'))}</tr>`; };
-    return panel('أرصدة محافظ الاستثمار', 'خمسة أرقام منفصلة لكل محفظة. المتاح وحده يموّل مشاركة أو يُحوَّل.', switcher + search('wallets', f.q, 'البحث بالاسم أو الموبايل…'),
-      frame('wallets', l, ['صاحبة المحفظة', 'متاح', 'محجوز', 'أصل نشط', 'أصل مسترد', 'ربح محقق', 'إيداعات معلّقة', ''], row, ['لا محافظ بعد', 'تظهر المحفظة عند أول حركة لصاحبتها.', 'wallet']));
+    return panel('أرصدة محافظ الاستثمار', 'خمسة أرقام منفصلة لكل محفظة. المتاح وحده يموّل مشاركة أو يُحوَّل.', onPhone() ? search('wallets', f.q, 'البحث بالاسم أو الموبايل…') + switcher : switcher + search('wallets', f.q, 'البحث بالاسم أو الموبايل…'),
+      frame('wallets', l, ['صاحبة المحفظة', 'متاح', 'محجوز', 'أصل نشط', 'أصل مسترد', 'ربح محقق', 'إيداعات معلّقة', ''], row, ['لا محافظ بعد', 'تظهر المحفظة عند أول حركة لصاحبتها.', 'wallet'], card));
   }
   const way = {to_invest: ['إلى محفظة الاستثمار', 'green'], to_wallet: ['إلى الرصيد المالي', 'blue']};
   const move = m => m ? `<span class="inv-move"><bdi>${N(m.before)}</bdi>${icon('arrow-left')}<bdi>${N(m.after)}</bdi></span>` : '<span class="inv-none">—</span>';
   const row = t => `<tr>${cell('التحويل', `${code(t.reference)}<small>${date(t.at)}</small>`)}${cell('صاحبة الحساب', person(t))}${cell('الاتجاه', pill(way, t.direction))}${cell('المبلغ', amount(t.amount, t.currency), 'inv-end')}
     ${cell('الرصيد المالي', move(t.financial), 'inv-end')}${cell('محفظة الاستثمار', move(t.investment), 'inv-end')}</tr>`;
-  return panel('التحويلات الداخلية', 'قيدان مرتبطان في عملية واحدة: لا يُنشأ مال ولا يختفي.', switcher
-    + select('transfers', 'direction', 'اتجاه التحويل', [['', 'كل الاتجاهات'], ['to_invest', 'إلى محفظة الاستثمار'], ['to_wallet', 'إلى الرصيد المالي']], f.direction) + search('transfers', f.q, 'البحث بالمرجع أو الاسم…'),
-    frame('transfers', l, ['التحويل', 'صاحبة الحساب', 'الاتجاه', 'المبلغ', 'الرصيد المالي', 'محفظة الاستثمار'], row, ['لا تحويلات بعد', 'يظهر هنا كل تحويل بين الرصيد المالي ومحفظة الاستثمار.', 'arrows-clockwise']));
+  const line = (label, m) => m ? {html: `${label} ${move(m)}`} : null;
+  const card = t => phoneRow(st, null, {title: t.user_name || '—', tag: pill(way, t.direction), lines: [{html: `${ref(t.reference)} · ${date(t.at)}`}, line('المالي', t.financial), line('الاستثمار', t.investment)], amount: amount(t.amount, t.currency)});
+  const direction = select('transfers', 'direction', 'اتجاه التحويل', [['', 'كل الاتجاهات'], ['to_invest', 'إلى محفظة الاستثمار'], ['to_wallet', 'إلى الرصيد المالي']], f.direction), find = search('transfers', f.q, 'البحث بالمرجع أو الاسم…');
+  return panel('التحويلات الداخلية', 'قيدان مرتبطان في عملية واحدة: لا يُنشأ مال ولا يختفي.', onPhone() ? toolbar('transfers', l, find, direction) + switcher : switcher + direction + find,
+    frame('transfers', l, ['التحويل', 'صاحبة الحساب', 'الاتجاه', 'المبلغ', 'الرصيد المالي', 'محفظة الاستثمار'], row, ['لا تحويلات بعد', 'يظهر هنا كل تحويل بين الرصيد المالي ومحفظة الاستثمار.', 'arrows-clockwise'], card));
 }
 // `brief` (lists): the bar and one line; the four counts are read out and shown in full in the details sheet.
 export function progress(p = {}, brief = false) {
@@ -197,24 +219,31 @@ export function progress(p = {}, brief = false) {
 }
 function positions(st) {
   const l = st.positions, f = l.filters;
-  const tools = segment('نوع المشاركة', [['', 'كل الأنواع'], ...Object.entries(MODELS)], f.model, 'inv-filter', 'positions:model:')
-    + select('positions', 'status', 'حالة المشاركة', [['', 'كل الحالات'], ['open', 'المفتوحة'], ['done', 'المنتهية'], ...states(POSITION_STATES)], f.status) + search('positions', f.q, 'البحث بالمرجع أو الاسم أو المنتج…');
-  const row = p => `<tr${st.changed === p.id ? ' class="is-changed"' : ''}>${cell('المشاركة', `${code(p.reference)}<small>${E(MODELS[p.model] || p.model || '')}</small>`)}${cell('المستثمِرة', person(p))}${cell('المنتج', `<b class="inv-wrap">${E(p.product?.name || p.campaign?.title || '—')}</b><small>${p.model === 'collective' ? `<bdi>${N(p.shares)}</bdi> من ${counted(p.shares_total, 'حصة', '', { after: true })}` : counted(p.pieces, 'قطعة')}</small>`)}
+  const tools = toolbar('positions', l, search('positions', f.q, 'البحث بالمرجع أو الاسم أو المنتج…'),
+    segment('نوع المشاركة', [['', 'كل الأنواع'], ...Object.entries(MODELS)], f.model, 'inv-filter', 'positions:model:'),
+    select('positions', 'status', 'حالة المشاركة', [['', 'كل الحالات'], ['open', 'المفتوحة'], ['done', 'المنتهية'], ...states(POSITION_STATES)], f.status));
+  const units = p => p.model === 'collective' ? `<bdi>${N(p.shares)}</bdi> من ${counted(p.shares_total, 'حصة', '', { after: true })}` : counted(p.pieces, 'قطعة');
+  const card = p => phoneRow(st, p.id, {title: p.product?.name || p.campaign?.title || '—', tag: pill(POSITION_STATES, p.status, p.status_label),
+    lines: [{html: `${ref(p.reference)} · ${units(p)} · ${E(p.user_name || '—')}`, short: true}, `أصل مسترد ${N(p.recovered_principal)} · ربح محقق ${N(p.realized_profit)}`],
+    amount: amount(p.principal, p.currency), side: 'الأصل'}, 'inv-position');
+  const row = p => `<tr${st.changed === p.id ? ' class="is-changed"' : ''}>${cell('المشاركة', `${code(p.reference)}<small>${E(MODELS[p.model] || p.model || '')}</small>`)}${cell('المستثمِرة', person(p))}${cell('المنتج', `<b class="inv-wrap">${E(p.product?.name || p.campaign?.title || '—')}</b><small>${units(p)}</small>`)}
     ${cell('التقدم', progress(p.progress, true))}
     ${cell('المبالغ', `<dl class="inv-lines"><div><dt>الأصل</dt><dd>${amount(p.principal, p.currency)}</dd></div><div><dt>أصل مسترد</dt><dd>${amount(p.recovered_principal, p.currency)}</dd></div><div><dt>ربح محقق</dt><dd>${amount(p.realized_profit, p.currency)}</dd></div></dl>`)}
     ${cell('الحالة', pill(POSITION_STATES, p.status, p.status_label))}${cell('', act('التفاصيل', 'inv-position', p.id))}</tr>`;
   return panel('المشاركات', 'كل مشاركة تحتفظ بشروطها التي تأكدت بها، ولا تغيّرها نسخة لاحقة.', tools,
-    frame('positions', l, ['المشاركة', 'المستثمِرة', 'المنتج', 'التقدم', 'المبالغ', 'الحالة', ''], row, ['لا مشاركات بعد', 'تظهر المشاركة هنا عند تأكيدها من التطبيق.', 'plant']));
+    frame('positions', l, ['المشاركة', 'المستثمِرة', 'المنتج', 'التقدم', 'المبالغ', 'الحالة', ''], row, ['لا مشاركات بعد', 'تظهر المشاركة هنا عند تأكيدها من التطبيق.', 'plant'], card));
 }
 export const share = (done, total) => { const r = Number(total) > 0 ? Math.max(0, Math.min(1, Number(done) / Number(total))) : 0; return `<div class="inv-share"><div class="inv-share-bar"><i style="transform:scaleX(${r})"></i></div><small><bdi>${N(done)}</bdi> من <bdi>${N(total)}</bdi></small></div>`; };
 function campaigns(st) {
   const l = st.campaigns, f = l.filters;
-  const tools = select('campaigns', 'status', 'حالة الفرصة', [['', 'كل الحالات'], ...states(CAMPAIGN_STATES)], f.status) + search('campaigns', f.q, 'البحث بالعنوان أو المرجع…');
+  const tools = toolbar('campaigns', l, search('campaigns', f.q, 'البحث بالعنوان أو المرجع…'), select('campaigns', 'status', 'حالة الفرصة', [['', 'كل الحالات'], ...states(CAMPAIGN_STATES)], f.status));
+  const card = c => phoneRow(st, c.id, {title: c.title || '—', tag: pill(CAMPAIGN_STATES, c.status, c.status_label),
+    lines: [{html: `${ref(c.reference)} · ${counted(c.batch_qty, 'قطعة')}`}, {html: `الحصص المكتتبة <bdi>${N(c.subscribed_shares)}</bdi> من <bdi>${N(c.shares_total)}</bdi>${c.closes_at ? ` · يغلق ${date(c.closes_at)}` : ''}`}], amount: amount(c.share_price, c.currency), side: 'للحصة'}, 'inv-campaign');
   const row = c => `<tr${st.changed === c.id ? ' class="is-changed"' : ''}>${cell('الفرصة', `<b>${E(c.title || '—')}</b><small>${code(c.reference)} · ${E(c.product?.name || '')}</small>`)}${cell('الحالة', pill(CAMPAIGN_STATES, c.status, c.status_label))}
     ${cell('الحصص المكتتبة', share(c.subscribed_shares, c.shares_total))}${cell('سعر الحصة', amount(c.share_price, c.currency), 'inv-end')}${cell('الدفعة', counted(c.batch_qty, 'قطعة'))}
     ${cell('يغلق الاكتتاب', date(c.closes_at))}${cell('', act(c.status === 'draft' ? 'تحرير' : 'فتح', 'inv-campaign', c.id, 'secondary'))}</tr>`;
   return panel('الفرص الجماعية', 'دفعة واحدة تُقسَّم حصصًا. لا تُفعَّل قبل اكتمال كل الحصص.', tools,
-    frame('campaigns', l, ['الفرصة', 'الحالة', 'الحصص المكتتبة', 'سعر الحصة', 'الدفعة', 'يغلق الاكتتاب', ''], row, ['لا فرص بعد', 'يلزم إنشاء مسودة، مراجعة أرقامها، ثم فتح الاكتتاب حين تجهز.', 'users-three']),
+    frame('campaigns', l, ['الفرصة', 'الحالة', 'الحصص المكتتبة', 'سعر الحصة', 'الدفعة', 'يغلق الاكتتاب', ''], row, ['لا فرص بعد', 'يلزم إنشاء مسودة، مراجعة أرقامها، ثم فتح الاكتتاب حين تجهز.', 'users-three'], card),
     button('فرصة جديدة', 'inv-campaign-new', '', 'primary', 'plus'));
 }
 function baskets(st) {
@@ -233,14 +262,16 @@ function baskets(st) {
 }
 function sales(st) {
   const l = st.sales, f = l.filters;
-  const tools = select('sales', 'attribution', 'نسبة البيع', [['', 'كل النِّسب'], ...states(ATTRIBUTIONS)], f.attribution) + select('sales', 'state', 'حالة البيع', [['', 'كل الحالات'], ...states(SALE_STATES)], f.state)
-    + select('sales', 'link_status', 'حالة الربط', [['', 'كل الروابط'], ...states(LINK_STATES)], f.link_status) + search('sales', f.q, 'البحث برقم الطلب أو المنتج أو البائعة…');
+  const tools = toolbar('sales', l, search('sales', f.q, 'البحث برقم الطلب أو المنتج أو البائعة…'), select('sales', 'attribution', 'نسبة البيع', [['', 'كل النِّسب'], ...states(ATTRIBUTIONS)], f.attribution),
+    select('sales', 'state', 'حالة البيع', [['', 'كل الحالات'], ...states(SALE_STATES)], f.state), select('sales', 'link_status', 'حالة الربط', [['', 'كل الروابط'], ...states(LINK_STATES)], f.link_status));
+  const card = s => phoneRow(st, s.order_item_id, {title: s.product?.name || '—', tag: pill(SALE_STATES, s.state), lines: [{html: `<bdi class="inv-code">#${E(s.order_no)}</bdi> · ${counted(s.qty, 'قطعة')} · ${date(s.order_created_at)}`}, {short: s.seller_name || 'بلا بائعة'}],
+    side: `مربوط <bdi>${N(s.linked)}</bdi> · غير مربوط <bdi>${N(s.unlinked)}</bdi>`, flags: pill(ATTRIBUTIONS, s.attribution)}, 'inv-sale');
   const row = s => `<tr${st.changed === s.order_item_id ? ' class="is-changed"' : ''}>${cell('الطلب', `<bdi class="inv-code">#${E(s.order_no)}</bdi><small>${date(s.order_created_at)}</small>`)}${cell('المنتج', `<b>${E(s.product?.name || '—')}</b><small>${counted(s.qty, 'قطعة')}</small>`)}
     ${cell('البائعة', s.seller_name ? `<b>${E(s.seller_name)}</b><small>${E(ROLES[s.seller_role] || '')}${s.supervisor_name ? ' · مشرفتها ' + E(s.supervisor_name) : ''}</small>` : '<span class="inv-none">بلا بائعة</span>')}
     ${cell('النسبة', pill(ATTRIBUTIONS, s.attribution) + (s.team_at_correction ? '<small>بفريق اليوم لا وقت الطلب</small>' : ''))}${cell('الحالة', pill(SALE_STATES, s.state) + (s.void_reason ? `<small>${E(VOID_REASONS[s.void_reason] || s.void_reason)}</small>` : ''))}${cell('الربط', `مربوط <bdi>${N(s.linked)}</bdi> · غير مربوط <bdi>${N(s.unlinked)}</bdi>${(s.skipped || []).length ? `<small>تجاوز ${counted(s.skipped.length, 'مشاركة', '', { after: true })}</small>` : ''}`)}
     ${cell('', act(s.attribution === 'review' ? 'مراجعة النسبة' : 'التفاصيل', 'inv-sale', s.order_item_id, s.attribution === 'review' ? 'secondary' : 'text'))}</tr>`;
   return panel('المبيعات كما يراها محرك الاستثمار', 'لكل بند: لمن نُسب، وبأي مشاركة رُبط، ولماذا تجاوز غيرها.', tools,
-    frame('sales', l, ['الطلب', 'المنتج', 'البائعة', 'النسبة', 'الحالة', 'الربط', ''], row, ['لا مبيعات بعد', 'تظهر هنا بنود الطلبات لمنتجات عليها مشاركات.', 'package']));
+    frame('sales', l, ['الطلب', 'المنتج', 'البائعة', 'النسبة', 'الحالة', 'الربط', ''], row, ['لا مبيعات بعد', 'تظهر هنا بنود الطلبات لمنتجات عليها مشاركات.', 'package'], card));
 }
 function coverage(st) {
   const l = st.coverage;
@@ -249,8 +280,11 @@ function coverage(st) {
      ${cell('ممول مفتوح', count(c.funded_open), 'inv-end')}${cell('مخزون في النطاق', count(c.stock_in_scope), 'inv-end')}${cell('محجوز لطلبات', count(c.order_reserved), 'inv-end')}${cell('يقبل تمويلًا', count(c.fundable), 'inv-end')}
      ${cell('التغطية', `<div class="inv-cover${short ? ' short' : ''}"><div class="inv-share-bar"><i style="transform:scaleX(${ratio})"></i></div>${short ? `<span class="inv-flag">${icon('warning-circle')}نقص ${counted(c.uncovered, 'قطعة')}</span>` : '<small>مغطّى</small>'}</div>`)}
      ${cell('', act('شروط المنتج', 'inv-product', c.product_id))}</tr>`; };
+  const card = c => phoneRow(st, c.product_id, {title: c.name || '—', tag: Number(c.uncovered) > 0 ? `<span class="inv-flag">${icon('warning-circle')}نقص ${counted(c.uncovered, 'قطعة')}</span>` : badge('مغطّى', 'green'),
+    lines: [`ممول مفتوح ${N(c.funded_open)} · مخزون في النطاق ${N(c.stock_in_scope)}`, `محجوز لطلبات ${N(c.order_reserved)} · يقبل تمويلًا ${N(c.fundable)}`],
+    side: c.enabled === false ? 'الاستثمار غير مفعّل' : c.paused ? 'مشاركات جديدة موقوفة' : ''}, 'inv-product');
   const body = l.error && !l.loaded ? errorBlock(l.error) : !l.loaded ? skeleton(5)
-    : `<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.length ? table(['المنتج', 'ممول مفتوح', 'مخزون في النطاق', 'محجوز لطلبات', 'يقبل تمويلًا', 'التغطية', ''], l.rows.map(row)) : empty('لا منتجات مموّلة', 'يظهر المنتج هنا عند تفعيل الاستثمار به.', '', '', 'warehouse')}</div>`;
+    : `<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}">${l.rows.length ? onPhone() ? phoneCards(l.rows.map(card)) : table(['المنتج', 'ممول مفتوح', 'مخزون في النطاق', 'محجوز لطلبات', 'يقبل تمويلًا', 'التغطية', ''], l.rows.map(row)) : empty('لا منتجات مموّلة', 'يظهر المنتج هنا عند تفعيل الاستثمار به.', '', '', 'warehouse')}</div>`;
   return panel('تغطية الكميات الممولة', 'بالقطع: الممول المفتوح مقابل المخزون في نطاق المستودعات. النقص لا يُعالَج تلقائيًا، وقراره مفتوح.', '', body);
 }
 export function previewBlock(p, loading, error) {
@@ -260,27 +294,30 @@ export function previewBlock(p, loading, error) {
   return `<div class="inv-preview${loading ? ' is-refreshing' : ''}" aria-busy="${Boolean(loading)}">
    <dl class="inv-facts six"><div><dt>حتى</dt><dd>${date(p.cutoff)}</dd></div><div><dt>روابط تُسوّى</dt><dd>${count(p.links)}</dd></div><div><dt>قطع</dt><dd>${count(p.pieces)}</dd></div><div><dt>مشاركات</dt><dd>${count(p.positions)}</dd></div>
     <div><dt>أصل يُسترد</dt><dd>${amount(p.principal, cur)}</dd></div><div><dt>ربح يتحقق</dt><dd>${amount(p.profit, cur)}</dd></div></dl>
-   ${rows.length ? table(['المشاركة', 'المستثمِرة', 'قطع', 'أصل يُسترد', 'ربح يتحقق'], rows.map(r => `<tr>${cell('المشاركة', `${code(r.reference)}<small>${E(MODELS[r.model] || '')}</small>`)}${cell('المستثمِرة', `<b>${E(r.user_name || '—')}</b>`)}${cell('قطع', count(r.pieces), 'inv-end')}${cell('أصل يُسترد', amount(r.principal, cur), 'inv-end')}${cell('ربح يتحقق', amount(r.profit, cur), 'inv-end')}</tr>`), 'compact') : '<p class="inv-quiet">لا شيء يُسوّى بهذا النطاق الآن.</p>'}</div>`;
+   ${rows.length ? onPhone() ? phoneCards(rows.map(r => phoneCard({title: r.user_name || '—', lines: [{html: `${ref(r.reference)} · ${E(MODELS[r.model] || '')} · ${counted(r.pieces, 'قطعة')}`}], amount: amount(r.principal, cur), side: `أصل يُسترد · ربح ${N(r.profit)}`}))) : table(['المشاركة', 'المستثمِرة', 'قطع', 'أصل يُسترد', 'ربح يتحقق'], rows.map(r => `<tr>${cell('المشاركة', `${code(r.reference)}<small>${E(MODELS[r.model] || '')}</small>`)}${cell('المستثمِرة', `<b>${E(r.user_name || '—')}</b>`)}${cell('قطع', count(r.pieces), 'inv-end')}${cell('أصل يُسترد', amount(r.principal, cur), 'inv-end')}${cell('ربح يتحقق', amount(r.profit, cur), 'inv-end')}</tr>`), 'compact') : '<p class="inv-quiet">لا شيء يُسوّى بهذا النطاق الآن.</p>'}</div>`;
 }
 function settlements(st) {
   const l = st.settlements, on = Boolean(st.settings?.settlement_enabled), p = l.preview, nothing = p && !Number(p.links);
   const row = r => `<tr${st.changed === r.id ? ' class="is-changed"' : ''}>${cell('التشغيل', `${code(r.reference)}<small>${date(r.at)}</small>`)}${cell('النطاق', `${E(RUN_MODES[r.mode] || r.mode || '—')}<small>حتى ${date(r.cutoff)}</small>`)}${cell('بواسطة', E(r.by || 'النظام'))}
     ${cell('روابط', count(r.links), 'inv-end')}${cell('قطع', count(r.pieces), 'inv-end')}${cell('مشاركات', count(r.positions), 'inv-end')}${cell('أصل مسترد', amount(r.principal), 'inv-end')}${cell('ربح محقق', amount(r.profit), 'inv-end')}</tr>`;
+  const card = r => phoneRow(st, null, {title: r.reference || '—', cls: st.changed === r.id ? 'is-changed' : '', tag: `<small>${date(r.at)}</small>`, lines: [`${RUN_MODES[r.mode] || r.mode || '—'} · بواسطة ${r.by || 'النظام'}`, `${counted(r.positions, 'مشاركة')} · ${counted(r.pieces, 'قطعة')} · روابط ${N(r.links)}`],
+    amount: amount(r.principal), side: `أصل مسترد · ربح ${N(r.profit)}`});
   return `<section class="panel inv-panel"><header class="inv-panel-head"><div><h2>معاينة التسوية</h2><p>ما الذي سيُصرف لو شُغّلت الآن. المعاينة لا تكتب شيئًا.</p></div>${gate(on, 'صرف التسويات مفعّل', 'صرف التسويات موقوف')}</header>
     ${on ? '' : note('صرف التسويات موقوف من الإعدادات: المهمة اليومية والتشغيل اليدوي لا يكتبان أي صرف حتى يُفعَّل المفتاح. المعاينة تبقى متاحة.', 'calm', 'shield-check')}
     <div class="inv-tools">${segment('نطاق التسوية', Object.entries(RUN_MODES), l.mode, 'inv-settle-mode', '')}<span class="inv-quiet">${l.mode === 'now' ? 'كل ما سُلّم وحُصّل حتى هذه اللحظة.' : 'الأيام التي انتهت بتوقيت دمشق فقط.'}</span></div>
     ${previewBlock(p, l.previewLoading, l.previewError)}
     <footer class="inv-panel-foot"><button type="button" class="button primary" data-action="inv-settle-run"${on && p && !nothing && !l.previewLoading ? '' : ' disabled'}>${icon('check-circle')}<span>تشغيل التسوية الآن</span></button>
      <small>${!on ? 'التشغيل مقفل ما دام الصرف موقوفًا.' : nothing ? 'لا شيء يُصرف بهذا النطاق.' : 'يُطلب تأكيدك قبل الصرف، وكل ربط يُدفع مرة واحدة مهما تكرر التشغيل.'}</small></footer></section>
-   ${panel('سجل التسويات', 'كل تشغيل برقمه ومبالغه: الأصل والربح منفصلان.', '', frame('settlements', l, ['التشغيل', 'النطاق', 'بواسطة', 'روابط', 'قطع', 'مشاركات', 'أصل مسترد', 'ربح محقق'], row, ['لا تسويات بعد', 'يظهر هنا كل تشغيل يومي أو يدوي.', 'calendar-blank']))}`;
+   ${panel('سجل التسويات', 'كل تشغيل برقمه ومبالغه: الأصل والربح منفصلان.', '', frame('settlements', l, ['التشغيل', 'النطاق', 'بواسطة', 'روابط', 'قطع', 'مشاركات', 'أصل مسترد', 'ربح محقق'], row, ['لا تسويات بعد', 'يظهر هنا كل تشغيل يومي أو يدوي.', 'calendar-blank'], card), '', true)}`;
 }
 function log(st) {
   const l = st.log, f = l.filters;
-  const tools = select('log', 'entity', 'نوع السجل', [['', 'كل الأنواع'], ...Object.entries(LOG_ENTITIES)], f.entity) + search('log', f.q, 'البحث بالمرجع أو الاسم أو الملاحظة…');
+  const tools = toolbar('log', l, search('log', f.q, 'البحث بالمرجع أو الاسم أو الملاحظة…'), select('log', 'entity', 'نوع السجل', [['', 'كل الأنواع'], ...Object.entries(LOG_ENTITIES)], f.entity));
+  const card = e => phoneRow(st, null, {title: e.label || e.action || '—', tag: `<small>${date(e.at)}</small>`, lines: [{html: `${E(LOG_ENTITIES[e.entity] || e.entity || '—')} · ${ref(e.reference)} · ${E(e.actor_name || ACTORS[e.actor_kind] || '—')}`}, e.note ? {short: e.note} : null]});
   const row = e => `<tr>${cell('الوقت', date(e.at))}${cell('بواسطة', `<b>${E(e.actor_name || ACTORS[e.actor_kind] || '—')}</b>${e.actor_name && ACTORS[e.actor_kind] ? `<small>${E(ACTORS[e.actor_kind])}</small>` : ''}`)}${cell('النوع', E(LOG_ENTITIES[e.entity] || e.entity || '—'))}
     ${cell('الإجراء', `<b>${E(e.label || e.action || '—')}</b>`)}${cell('المرجع', code(e.reference))}${cell('ملاحظة', e.note ? `<span class="inv-wrap">${E(e.note)}</span>` : '<span class="inv-none">—</span>')}</tr>`;
   return panel('سجل التغييرات والإجراءات', 'مَن فعل ماذا ومتى، على الإعدادات والإيداعات والمشاركات والتسويات.', tools,
-    frame('log', l, ['الوقت', 'بواسطة', 'النوع', 'الإجراء', 'المرجع', 'ملاحظة'], row, ['لا سجلات بعد', 'يُكتب هنا كل تغيير وكل إجراء إداري.', 'clock-counter-clockwise']));
+    frame('log', l, ['الوقت', 'بواسطة', 'النوع', 'الإجراء', 'المرجع', 'ملاحظة'], row, ['لا سجلات بعد', 'يُكتب هنا كل تغيير وكل إجراء إداري.', 'clock-counter-clockwise'], card));
 }
 
 // ---- settings --------------------------------------------------------------------------------------------------
@@ -344,7 +381,7 @@ export function investPage(state) {
     <p>هذه النسخة من اللوحة أحدث من الخادم. تظهر المحافظ والإيداعات والمشاركات هنا بعد تطبيق تحديث قاعدة البيانات، ولا يُعرض أي رقم قبل ذلك.</p>${button('إعادة الفحص', 'inv-retry', '', 'secondary', 'arrows-clockwise')}</section></div>`;
   const marks = {deposits: (Number(a.shamcash_review) || 0) + (Number(a.cash_pending) || 0), sales: Number(a.sales_review) || 0, coverage: Number(a.uncovered_products) || 0};
   return `<div class="inv" data-inv-tab="${tab}">
-   <header class="inv-gates" aria-label="حالة التشغيل">${set ? gate(set.enabled, 'القسم مفتوح للمستثمِرات', 'القسم مغلق أمام المستثمِرات') + gate(set.settlement_enabled, 'صرف التسويات مفعّل', 'صرف التسويات موقوف') : '<span class="inv-gate off is-skeleton"><i></i>جارٍ قراءة حالة التشغيل…</span>'}
+   <header class="inv-gates" aria-label="حالة التشغيل">${set ? gate(set.enabled, ...(onPhone() ? ['القسم مفتوح', 'القسم مغلق'] : ['القسم مفتوح للمستثمِرات', 'القسم مغلق أمام المستثمِرات'])) + gate(set.settlement_enabled, ...(onPhone() ? ['الصرف مفعّل', 'الصرف موقوف'] : ['صرف التسويات مفعّل', 'صرف التسويات موقوف'])) : '<span class="inv-gate off is-skeleton"><i></i>جارٍ قراءة حالة التشغيل…</span>'}
     <span class="inv-gates-end">${st.overview?.as_of ? `<small>حتى ${date(st.overview.as_of)}</small>` : ''}<button type="button" class="button icon-button${st.loading ? ' is-reading' : ''}" data-action="inv-retry" aria-label="تحديث بيانات الاستثمار" title="تحديث">${icon('arrows-clockwise')}</button></span></header>
    <nav class="inv-nav" aria-label="أقسام مركز الاستثمار"><button type="button" class="inv-nav-arrow start" data-action="inv-strip" data-value="prev" tabindex="-1" aria-hidden="true">${icon('arrow-right')}</button>
     <div class="inv-nav-track" role="tablist" aria-orientation="horizontal">${INVEST_TABS.map(([id, label, i]) => `<button type="button" role="tab" class="inv-tab" id="inv-tab-${id}" aria-selected="${id === tab}" aria-controls="inv-panel" tabindex="${id === tab ? 0 : -1}" data-action="inv-tab" data-value="${id}">${icon(i)}<span>${label}</span>${marks[id] ? `<b class="inv-tab-mark" aria-label="${N(marks[id])} بانتظار إجراء">${N(marks[id])}</b>` : ''}</button>`).join('')}</div>

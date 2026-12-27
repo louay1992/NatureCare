@@ -13,6 +13,7 @@ import {arabicError} from './console-errors.js';
 import {showFieldErrors,tellForm,working} from './console-feedback.js';
 import {escapeHTML as E,number as N,longDate,longDateTime,span,counted} from './console-model.js';
 import {icon,button,badge,empty,listHead} from './console-views.js';
+import {onPhone,phoneTools} from './console-phone-lists.js';
 import {localPhone} from './mobile-number.js';
 
 export const WAIT_ROUTE='wait-supply';
@@ -32,11 +33,11 @@ export const shipQty=(st,g,i)=>{const v=st.qty[groupKey(g)]?.[i.product_id];retu
 // ---- The page ----
 function groupCard(st,g,i){
  const key=groupKey(g),done=st.created[key];
- return `<button type="button" class="record-card wsup-card" style="--i:${Math.min(i,8)}" data-action="wsup-open" data-value="${E(key)}" data-wsup-row="${E(key)}">
+ return `<button type="button" class="record-card pl-card wsup-card" style="--i:${Math.min(i,8)}" data-action="wsup-open" data-value="${E(key)}" data-wsup-row="${E(key)}">
   <span class="record-card-top"><span class="record-card-title">${E(g.captain_name||'—')}</span>${done?badge('أُنشئت مسودة مناقلة','green'):badge('منذ '+ageText(g.oldest),ageTone(g.oldest))}</span>
   <span class="record-card-meta">${E([g.province_name,g.warehouse_name].filter(Boolean).join(' · '))}</span>
-  <span class="wsup-card-items">${g.items.slice(0,3).map(x=>`<span>${E(x.name)} <b>× ${N(g.route==='shipping'?shipQty(st,g,x):x.waiting)}</b></span>`).join('')}${g.items.length>3?`<span>+${N(g.items.length-3)}</span>`:''}</span>
-  <span class="record-card-foot"><small>${counted(orderNos(g).length,'طلب')} · ${counted(g.items.length,'منتج')}</small>${sourceTag()}</span></button>`;
+  <span class="record-card-meta is-short">${g.items.slice(0,2).map(x=>`<bdi>${E(x.name)}</bdi> <b>× ${N(g.route==='shipping'?shipQty(st,g,x):x.waiting)}</b>`).join(' · ')}${g.items.length>2?` · +${N(g.items.length-2)}`:''}</span>
+  <span class="record-card-foot"><small>${counted(orderNos(g).length,'طلب')} · ${counted(g.items.length,'منتج')}</small></span></button>`;
 }
 function groupTable(st,list){
  return `<div class="table-scroll"><table class="ops-table wsup-table"><thead><tr><th>${list[0]?.route==='shipping'?'الوجهة والكابتن':'الكابتن'}</th><th>المحافظة</th><th>المنتجات</th><th>الطلبات</th><th>أقدم انتظار</th><th>الحالة</th></tr></thead><tbody>
@@ -78,9 +79,11 @@ export function waitSupplyPage(s){
  }
  const caption=tab==='shipping'?'مسودة مناقلة جاهزة لكل كابتن وجهة، من طلبات المسوّقات التي تنتظر التوريد. تختلف عن «طلبات التوريد» التي يرسلها الكابتن بنفسه.'
   :tab==='direct'?'ما يستلمه كل كابتن في دمشق وريفها: من المستودع الرئيسي، أو من كابتن آخر لديه المنتج.':'المدد التي تراها المسوّقة والكابتن، ومحافظات التوريد المباشر، ومفتاح التحقق عند الإرسال.';
- return `<section class="panel ops-panel wsup-panel" aria-busy="${!!st.loading}">${listHead('طلبات انتظار المنتجات',caption,tab==='settings'?'':button('تحديث','wsup-refresh','','secondary','arrows-clockwise'))}
+ return `<section class="panel ops-panel wsup-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">طلبات انتظار المنتجات</h2>${phoneTools(tabs,tab==='settings'?'':button('تحديث','wsup-refresh','','icon-button','arrows-clockwise'))}
+  <details class="page-about pl-note"><summary><span>${E(caption)}</span>${icon('caret-down')}</summary><div>${sourceTag()}${button('طلبات الكباتن أنفسهم','supply-open','requests','text','arrow-left')}</div></details>`
+  :`${listHead('طلبات انتظار المنتجات',caption,tab==='settings'?'':button('تحديث','wsup-refresh','','secondary','arrows-clockwise'))}
   <div class="wsup-distinct">${sourceTag()}<span class="muted">طلبات الكباتن أنفسهم في «المستودعات والمخزون ← التوريد».</span>${button('طلبات الكباتن','supply-open','requests','text','arrow-left')}</div>
-  ${tabs}<div class="wsup-body">${body}</div></section>`;
+  ${tabs}`}<div class="wsup-body">${body}</div></section>`;
 }
 
 // ---- One group, full screen on phones and beside the list on desktop ----

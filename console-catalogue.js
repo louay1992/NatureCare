@@ -12,7 +12,8 @@ import {teamPriceSpan,wholeTeamPrice,marketerCeiling} from './console-supervisor
 import {dropZone} from './console-ui.js';
 import {pager,lastOffset} from './console-pager.js';
 import {webpCopy} from './console-webp.js';
-import {icon,button,badge,empty,noRows,clearButton,columnsButton,compact} from './console-views.js';
+import {icon,button,badge,empty,noRows,clearButton,columnsButton} from './console-views.js';
+import {onPhone,phoneSheet,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {investStudioPanel} from './console-invest-product.js';
 import {blankThresholds,thresholdsWorkspace} from './console-customer-thresholds.js';
 import {availabilityBadge,availabilityMatches,AVAIL_FILTERS,availabilityStudioEntry,inquiriesWorkspace,inquiryGroups,blankInquiries} from './console-availability.js';
@@ -267,6 +268,37 @@ function productCard(p,index,pulse,av){
  return `<article class="product-card" style="--index:${Math.min(index,6)}"><button type="button" class="product-image" data-action="edit" data-value="product:${E(p.id)}" aria-label="تعديل ${E(p.name)}">${thumb?productThumb(thumb,true):`<span class="product-placeholder">${icon('leaf')}</span>`}<span class="card-status">${pill(PRODUCT_STATUS,p.status)}</span></button>
   <div class="product-content"><small>${E(p.category||'بلا صنف')}</small><h2>${E(p.name)}</h2>${rankTags(p,pulse)}<div class="avail-card">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</div><div class="product-pricing"><strong${p.offer?' class="offer-now"':''}>${M(p.offer?p.offer.admin_price:p.price)}${p.offer?`<s class="offer-was">${M(p.price)}</s>`:''}</strong><small>${p.issues.length?counted(p.issues.length,'نقص'):'جاهز للنشر'}</small></div></div></article>`;
 }
+// Phones list the products as short rows: picture, name, price and what is available; a press on the row edits, its box
+// selects. The view chosen here (st.phoneView) is the phone's own, so the desktop finds its table or cards as it left them.
+const lineThumb=(url,i)=>`<span class="cat-line-thumb">${url?productThumb(url):icon(i)}</span>`;
+const linePrice=p=>p.offer?`<b class="amount offer-now">${M(p.offer.admin_price)}</b><s class="offer-was">${M(p.price)}</s><span class="sr-only"> قبل العرض</span>`:`<b class="amount">${M(p.price)}</b>`;
+const lineState=p=>`${['published','published_issues'].includes(p.status)?'':pill(PRODUCT_STATUS,p.status)}${p.issues.length?`<span class="readiness bad">${counted(p.issues.length,'نقص')}</span>`:''}`;
+const lineStock=(n,out='نافد')=>`<span class="cat-line-stock ${n<=0?'stock-out':n<5?'stock-low':''}">${n<=0?out:'المتاح '+N(n)}</span>`;
+const lineOpen=(id,name,thumb,note,facts)=>`<button type="button" class="cat-line-open" data-action="edit" data-value="product:${E(id)}">${thumb}<span class="cat-line-text"><b><span class="sr-only">تعديل </span>${E(name)}</b><small>${note}</small><span class="cat-line-facts">${facts}</span></span>${icon('pencil-simple')}</button>`;
+function productLine(p,picked){
+ return `<article class="cat-line" data-row-product="${E(p.id)}"><label class="cat-line-pick"><input type="checkbox" data-select-product="${E(p.id)}" ${picked?'checked':''} aria-label="تحديد ${E(p.name)}"></label>
+  ${lineOpen(p.id,p.name,lineThumb(thumbOf(p),'image'),E([p.category||'بلا صنف',p.sales_unit||'قطعة'].join(' · ')),linePrice(p)+lineStock(available(p))+lineState(p))}</article>`;
+}
+// A family is one row with its options folded under it; `open:<id>` in st.folded unfolds them here (the table folds by the id).
+function familyLines(root,all,shown,selected,open){
+ const name=root.family_name||root.name,avail=all.reduce((s,m)=>s+Math.max(0,available(m)),0),out=all.filter(outOf).length,marks=familyMarks(all,root.id,selected);
+ return `<article class="cat-line cat-line-family" data-row-product="${E(root.id)}"><label class="cat-line-pick"><input type="checkbox" data-select-family="${E(root.id)}" ${marks.checked?'checked':''} ${marks.partial?'data-partial':''} aria-label="تحديد خيارات ${E(name)} كلها"></label>
+  ${lineOpen(root.id,name,lineThumb(thumbOf(root)||all.map(thumbOf).find(Boolean),'swatches'),E(root.category||'بلا صنف'),linePrice(root)+lineStock(avail)+lineState(root))}
+  <button type="button" class="cat-line-more" data-action="cat-family" data-value="open:${E(root.id)}" aria-expanded="${open}"><span>${E(counted(all.length,'خيار'))}${shown.length<all.length?' · المطابق '+N(shown.length):''}${out?' · النافد '+N(out):''}</span>${icon('caret-down')}</button>
+  ${open?`<div class="cat-line-options">${shown.map(m=>`<div class="cat-line" data-row-product="${E(m.id)}"><label class="cat-line-pick"><input type="checkbox" data-select-product="${E(m.id)}" ${selected.has(m.id)?'checked':''} aria-label="تحديد ${E(m.name)}"></label>
+   ${lineOpen(m.id,m.option_value,lineThumb(thumbOf(m),'image'),dot(m)+E(root.option_name||'الخيار')+(m.id===root.id?' · الرئيسي':''),lineStock(available(m))+lineState(m))}</div>`).join('')}</div>`:''}</article>`;
+}
+function productLines(rows,products,selected,folded){
+ const seen=new Set(),shownIds=new Set(rows.map(p=>p.id));let html='';
+ for(const p of rows){
+  const fam=famOf(p);
+  if(!fam){html+=productLine(p,selected.has(p.id));continue;}
+  if(seen.has(fam))continue;seen.add(fam);
+  const all=familyOf(products,fam);
+  html+=familyLines(productById(products,fam)||all[0],all,all.filter(m=>shownIds.has(m.id)),selected,folded.includes('open:'+fam));
+ }
+ return html;
+}
 
 // Keep a family and its visible options on one page. Search and bulk selection
 // still use every filtered SKU; only the expensive table/card markup is paged.
@@ -283,9 +315,9 @@ export function catalogueSlice(st,rows){
  return {query,offset,total,size,visible:[...groups.values()].slice(offset,offset+size).flat()};
 }
 
-// The filters button's counts: on phones the ranking choice is one of the sheet's filters.
+// The filters button's counts: on phones the ranking and the status are among the sheet's filters.
 export function filterCounts(f,r){
- const active=['category','collection','issue','tag','availability'].filter(k=>f[k]).length,inSheet=active+(r&&f.rank?1:0);
+ const active=['category','collection','issue','tag','availability'].filter(k=>f[k]).length,inSheet=active+(r&&f.rank?1:0)+(f.status?1:0);
  return {wide:active?' ('+N(active)+')':'',narrow:inSheet?' ('+N(inSheet)+')':''};
 }
 // The rows the products tab lists: the filtered products, with the open-margin mark of the pricing alerts.
@@ -304,12 +336,13 @@ export function familyMarks(products,fam,selected){
 export function catalogueBulk(s,selected=new Set(s.catalogue.selected)){
  if(!selected.size)return '';
  const d=s.data,st=s.catalogue,collections=st.data?.collections||[],rows=catalogueRows(st.data,st.filters),{total,size}=catalogueSlice(st,rows);
- return `<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${counted(selected.size,'منتج','محدد')}</b>${total>size?`<small>تحديد الكل يشمل النتائج المطابقة في كل الصفحات (${N(rows.length)} مع الخيارات).</small>`:''}
-  ${button('نشر','cat-bulk','publish','secondary')}${button('إخفاء من التطبيق','cat-bulk','unpublish','secondary')}${button('إيقاف البيع','cat-bulk','stop','secondary')}${button('استئناف البيع','cat-bulk','resume','secondary')}${button('أرشفة','cat-bulk','archive','secondary')}${button('إلغاء الأرشفة','cat-bulk','unarchive','secondary')}
+ const scope=total>size?`<small>تحديد الكل يشمل النتائج المطابقة في كل الصفحات (${N(rows.length)} مع الخيارات).</small>`:'';
+ const actions=`${button('نشر','cat-bulk','publish','secondary')}${button('إخفاء من التطبيق','cat-bulk','unpublish','secondary')}${button('إيقاف البيع','cat-bulk','stop','secondary')}${button('استئناف البيع','cat-bulk','resume','secondary')}${button('أرشفة','cat-bulk','archive','secondary')}${button('إلغاء الأرشفة','cat-bulk','unarchive','secondary')}
   <label class="filter-control"><span class="sr-only">نقل إلى صنف</span><select data-cat-bulk="set_category"><option value="">نقل إلى صنف…</option>${d.categories.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
   <label class="filter-control"><span class="sr-only">إضافة إلى مجموعة</span><select data-cat-bulk="add_collection"><option value="">إضافة إلى مجموعة…</option>${collections.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
-  <label class="filter-control"><span class="sr-only">إزالة من مجموعة</span><select data-cat-bulk="remove_collection"><option value="">إزالة من مجموعة…</option>${collections.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>
-  ${button('إلغاء التحديد','cat-select-none','','text')}</div>`;
+  <label class="filter-control"><span class="sr-only">إزالة من مجموعة</span><select data-cat-bulk="remove_collection"><option value="">إزالة من مجموعة…</option>${collections.map(x=>`<option value="${E(x.id)}">${E(x.name)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
+ return `<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${counted(selected.size,'منتج','محدد')}</b>${onPhone()?'':scope}
+  ${onPhone()?phoneSheet('cat-bulk','إجراءات '+counted(selected.size,'منتج','محدد'),`${icon('stack')}<span>الإجراءات</span>`,`<div class="cat-bulk-actions">${scope}${actions}</div>`):actions}${button('إلغاء التحديد','cat-select-none','','text')}</div>`;
 }
 // The part of the products tab that follows the filters, the page and the selection: the warning, the bulk bar, the
 // list (table or cards) with its caption and pager. cataloguePage draws it inside the page; the console draws it alone.
@@ -322,13 +355,16 @@ export function catalogueResults(s){
  const {visible,total,size,offset}=catalogueSlice(st,rows);
  const pages=total>size?pager({total,size,offset,action:'cat-products-page',noun:'منتج',label:'صفحات المنتجات'}):'';
  const warning=st.availabilityError?`<p class="form-error padded" role="alert">تعذّر تحديث التوفّر. ${st.availabilityAt?'آخر قراءة '+E(date(st.availabilityAt))+'.':'يلزم التحقق من التوفّر قبل الاعتماد عليه.'} ${button('إعادة المحاولة','cat-retry-availability','','text')}</p>`:'';
+ const phone=onPhone(),view=phone?st.phoneView||'rows':st.view;
+ const caption=`<div class="table-caption">${N(rows.length)} من ${counted(products.length,'منتج','',{after:true})} · المنشور ${N(counts.published)} · منه بنواقص ${N(counts.published_issues)} · المسودات ${N(counts.draft)}</div>`;
  // An empty ranking says what fills it, so an empty list never reads as a fault.
  const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?noRows({title:'لا منتجات في «وصل حديثًا» الآن',text:'يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.',add:clearButton('list-clear','products'),icon:'plant'})
   :noRows({title:'لا منتجات في «الأكثر طلبًا» الآن',text:'تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.',add:clearButton('list-clear','products'),icon:'chart-line-up'})):'';
  let body=warning+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`+(!rows.length?rankEmpty||noRows({filtered:!!products.length,clear:clearButton('list-clear','products'),title:'لا منتجات بعد',text:'لكل منتج ملف واحد: صوره وسعره ومخزونه.'})
-  :st.view==='cards'?`<section class="product-grid padded-grid">${productCards(visible,products,pulse,c.availability)}</section>`
+  :phone&&view==='rows'?`<label class="cat-lines-all"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''}><span>تحديد الكل</span></label><div class="cat-lines">${productLines(visible,products,selected,st.folded||[])}</div>${caption}`
+  :view==='cards'?`<section class="product-grid padded-grid">${productCards(visible,products,pulse,c.availability)}</section>`
   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''} aria-label="${pages?'تحديد كل المنتجات المطابقة في جميع الصفحات':'تحديد كل المنتجات المعروضة'}"></th><th><span class="sr-only">الصورة</span></th><th>المنتج</th><th>الصنف</th><th>السعر</th><th>التكلفة والسقف</th><th>حد الطلب</th><th>المتاح</th><th>التوفّر</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>${productRows(visible,products,d,selected,pulse,st.folded||[],c.availability,new Set(c.marketer_tiers?.enabled?c.marketer_tiers.product_ids:[]))}</tbody></table></div>
-  <div class="table-caption">${N(rows.length)} من ${counted(products.length,'منتج','',{after:true})} · المنشور ${N(counts.published)} · منه بنواقص ${N(counts.published_issues)} · المسودات ${N(counts.draft)}</div>`);
+  ${caption}`);
  body+=pages;
  return {html:body,shown:rows.length};
 }
@@ -340,7 +376,7 @@ export function cataloguePage(s){
  const offerList=st.offers?.list;
  const tabs=`<div class="segmented compact-tabs" role="tablist" aria-label="أقسام المنتجات">${[['products','المنتجات',products.length],['collections','المجموعات التسويقية',collections.length],['categories','الأصناف',d.categories.length],['offers','العروض',offerList?offerList.length:st.offers?.error?'—':null],['inquiries','استعلامات التوفّر',s.inquiries?.list?inquiryGroups(s.inquiries.list).length:s.inquiries?.error?'—':null]].map(([k,l,n])=>
   `<button type="button" role="tab" aria-selected="${st.tab===k}" class="button ${st.tab===k?'selected':'plain'}" data-action="cat-tab" data-value="${k}">${k==='offers'?icon('ticket'):k==='inquiries'?icon('chat-circle'):''}<span>${E(l)}</span> <b class="count-label">${n==null?'…':typeof n==='string'?n:N(n)}</b></button>`).join('')}</div>`;
- let body='',tools='',action='',rankBar='';
+ let body='',tools='',action='',rankBar='',viewSwitch='';
  // The offers read their own list, so they draw (and fail) on their own, whatever the catalogue's own read did.
  if(st.tab==='offers')({body,tools,action,bar:rankBar}=offersWorkspace(s,st,c,d));
  else if(st.tab==='inquiries')body=`<p class="info-note padded-note">${icon('chat-circle')} حين لا يتوفر منتج في محافظتها، تضغط المسوّقة «نبّهيني عند التوفّر» فيصل استعلامها هنا. ردّي مرة واحدة على كل من سأل عن المنتج نفسه في المحافظة نفسها.</p>`+inquiriesWorkspace(s.inquiries||blankInquiries(),!s.scoped||s.permissions?.get('catalogue')==='write');
@@ -364,32 +400,41 @@ export function cataloguePage(s){
     +(c.marketer_tiers?button(c.marketer_tiers.enabled?'شرائح الربح · '+N(c.marketer_tiers.product_ids.length):'سقف ربح المسوّقة','cat-marketer-tiers','','secondary','percent'):'');
   // The quiet row of a desk: the ranking choice, then every tool that is not used at each visit, one press away. A phone
   // has the same tools in the filters sheet and above the list.
-  if(!compact())rankBar=`<div class="rank-bar cat-tools">${r?rankChoice('bar')+rankNote('cat-rank-note'):''}<div class="quiet-tools" role="group" aria-label="أدوات القائمة" data-view-tools>${rankSettings}${button('جاهزية الإطلاق','cat-launch','','text','shield-check')}${st.view==='table'?columnsButton():''}</div></div>`;
+  if(!onPhone())rankBar=`<div class="rank-bar cat-tools">${r?rankChoice('bar')+rankNote('cat-rank-note'):''}<div class="quiet-tools" role="group" aria-label="أدوات القائمة" data-view-tools>${rankSettings}${button('جاهزية الإطلاق','cat-launch','','text','shield-check')}${st.view==='table'?columnsButton():''}</div></div>`;
+  const statusFilter=onPhone()?select('status','حالة المنتج',[['','كل المنتجات ('+N(products.length)+')'],...[...Object.entries(HOME_SETS),...Object.entries(PRODUCT_STATUS)].map(([k,[l]])=>[k,l+' ('+N(HOME_SETS[k]?products.filter(HOME_SETS[k][1]).length:counts[k])+')'])],f.status):'';
   const filtersPanel=`<div class="popover-sheet-head"><b>فلاتر المنتجات</b>${button('تم','popover-close','','text')}</div>
    ${r?`<section class="rank-in-sheet">${rankChoice('sheet')}<div class="rank-sheet-foot">${rankNote()}${rankSettings}</div></section>`:''}
-   ${select('category','الصنف',[['','كل الأصناف'],...d.categories.map(x=>[x.id,x.name])],f.category)}${select('collection','المجموعة التسويقية',[['','كل المجموعات'],...collections.map(x=>[x.id,x.name])],f.collection)}
+   ${statusFilter}${select('category','الصنف',[['','كل الأصناف'],...d.categories.map(x=>[x.id,x.name])],f.category)}${select('collection','المجموعة التسويقية',[['','كل المجموعات'],...collections.map(x=>[x.id,x.name])],f.collection)}
    ${select('issue','الجاهزية',[['','الكل'],['any','فيها نواقص'],...Object.entries(ISSUES).map(([k,[l]])=>[k,'ينقصها: '+l])],f.issue)}${select('tag','الوسم',[['','كل الوسوم'],...(c.tags||[]).map(t=>[t,t])],f.tag)}${select('availability','التوفّر',AVAIL_FILTERS,f.availability)}
    <div class="popover-foot">${button('مسح الفلاتر','cat-filters-reset','','text')}<button type="button" class="button primary popover-done" data-action="popover-close" data-cat-shown>${showResults(res.shown)}</button></div>`;
   // The count on the filters button: on phones the ranking choice is one of the sheet's filters.
   const {wide,narrow}=filterCounts(f,r);
+  const views=onPhone()?[['قائمة','rows',st.phoneView!=='cards','list'],['بطاقات','cards',st.phoneView==='cards','squares-four']]:[['جدول','table',st.view==='table','list'],['بطاقات','cards',st.view==='cards','squares-four']];
+  viewSwitch=`<span class="view-toggle" role="group" aria-label="طريقة العرض">${views.map(([label,value,on,image])=>button(label,'cat-view',value,on?'selected':'plain',image)).join('')}</span>`;
   tools=`<label class="page-search">${icon('magnifying-glass')}<input type="search" data-cat-filter="search" aria-label="البحث باسم المنتج أو وسمه" placeholder="اسم، وسم، صنف…" value="${E(f.search)}"></label>
-   ${popover('cat-status',st,`${icon('stack')}<span>${E(f.status?(HOME_SETS[f.status]||PRODUCT_STATUS[f.status])[0]:'كل الحالات')}</span>${counts.published_issues&&(!f.status||f.status==='published_issues')?`<b class="attn" title="منشور مع نواقص">${N(counts.published_issues)}</b>`:''}${icon('caret-down')}`,statusPanel)}
+   ${onPhone()?'':popover('cat-status',st,`${icon('stack')}<span>${E(f.status?(HOME_SETS[f.status]||PRODUCT_STATUS[f.status])[0]:'كل الحالات')}</span>${counts.published_issues&&(!f.status||f.status==='published_issues')?`<b class="attn" title="منشور مع نواقص">${N(counts.published_issues)}</b>`:''}${icon('caret-down')}`,statusPanel)}
    ${popover('cat-filters',st,`${icon('sliders-horizontal')}<span>فلاتر<span class="count-wide" data-cat-count="wide">${wide}</span><span class="count-narrow" data-cat-count="narrow">${narrow}</span></span>`,filtersPanel)}
-   <span class="view-toggle" role="group" aria-label="طريقة العرض">${button('جدول','cat-view','table',st.view==='table'?'selected':'plain','list')}${button('بطاقات','cat-view','cards',st.view==='cards'?'selected':'plain','squares-four')}</span>`;
+   ${onPhone()?'':viewSwitch}`;
   action=button('منتج جديد','edit','new-product','primary','plus');
   body=`<div class="cat-results" data-cat-results data-wt-slot>${res.html}</div>`;
  }else if(st.tab==='collections'){
   action=button('مجموعة جديدة','edit','collection','primary','plus');
-  body=collections.length?`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>المجموعة</th><th>النوع</th><th>الحالة</th><th>الفترة</th><th>المنتجات</th><th>الترتيب</th><th></th></tr></thead><tbody>${collections.map(x=>`<tr>
+  body=collections.length&&onPhone()?phoneCards(collections.map(x=>phoneCard({action:'edit',value:'collection:'+x.id,attrs:`data-collection-row="${E(x.id)}"`,label:'تعديل مجموعة '+x.name,title:x.name,tag:pill(COLLECTION_STATUS,x.status),
+    lines:[(x.kind==='campaign'?'حملة':'اختيارات الإدارة')+' · '+counted((x.product_ids||[]).length,'منتج'),!!(x.starts_at||x.ends_at)&&{short:[x.starts_at&&'من '+date(x.starts_at),x.ends_at&&'حتى '+date(x.ends_at)].filter(Boolean).join(' ')}],
+    side:'الترتيب '+N(x.position),flags:button('حذف','collection-delete',x.id,'text'),foot:true})),'المجموعات التسويقية')
+   :collections.length?`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>المجموعة</th><th>النوع</th><th>الحالة</th><th>الفترة</th><th>المنتجات</th><th>الترتيب</th><th></th></tr></thead><tbody>${collections.map(x=>`<tr>
    <td><button type="button" class="record-link" data-action="edit" data-value="collection:${E(x.id)}"><b>${E(x.name)}</b></button><small class="clip">${E(x.description||'')}</small></td>
    <td>${x.kind==='campaign'?badge('حملة','amber'):badge('اختيارات الإدارة','blue')}</td><td>${pill(COLLECTION_STATUS,x.status)}</td>
    <td><small>${x.starts_at?'من '+date(x.starts_at):'بلا بداية'}</small><small>${x.ends_at?'حتى '+date(x.ends_at):'بلا نهاية'}</small></td>
    <td>${N((x.product_ids||[]).length)}</td><td>${N(x.position)}</td><td class="row-actions">${button('تعديل','edit','collection:'+x.id,'text')}${button('حذف','collection-delete',x.id,'text')}</td></tr>`).join('')}</tbody></table></div>`
    :empty('لا مجموعات بعد','المجموعة تعرض منتجات معًا لسبب: اختيارات الإدارة أو حملة بفترة محددة. المنتج يبقى بهوية ومخزون واحد.','edit','مجموعة جديدة','star-four');
-  body=`<p class="info-note padded-note">${icon('shield-check')} الصنف يجيب «ما نوع المنتج؟» والمجموعة تجيب «لماذا نعرض هذه المنتجات معًا؟». تظهر المجموعة النشطة في تطبيق المسوّقة بمنتجاتها المنشورة فقط وبالترتيب المحدد.</p>`+body;
+  const about='الصنف يجيب «ما نوع المنتج؟» والمجموعة تجيب «لماذا نعرض هذه المنتجات معًا؟». تظهر المجموعة النشطة في تطبيق المسوّقة بمنتجاتها المنشورة فقط وبالترتيب المحدد.';
+  body=(onPhone()?foldNote(about):`<p class="info-note padded-note">${icon('shield-check')} ${about}</p>`)+body;
  }else{
   action=button('صنف جديد','edit','category','primary','plus');
-  body=d.categories.length?`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>الصنف</th><th>المنتجات</th><th>المنشور</th><th>الترتيب</th><th>الحالة</th><th></th></tr></thead><tbody>${d.categories.map(x=>{const ps=products.filter(p=>p.category_id===x.id);return `<tr>
+  body=d.categories.length&&onPhone()?phoneCards(d.categories.map(x=>{const ps=products.filter(p=>p.category_id===x.id);return phoneCard({action:'edit',value:'category:'+x.id,attrs:`data-category-row="${E(x.id)}"`,label:'تعديل صنف '+x.name,title:x.name,tag:x.active?badge('فعّال','green'):badge('متوقف','gray'),
+    lines:[`${counted(ps.length,'منتج')} · المنشور ${N(ps.filter(p=>p.status==='published'||p.status==='published_issues').length)} · الترتيب ${N(x.position)}`,x.description&&{short:x.description}]});}),'الأصناف')
+   :d.categories.length?`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>الصنف</th><th>المنتجات</th><th>المنشور</th><th>الترتيب</th><th>الحالة</th><th></th></tr></thead><tbody>${d.categories.map(x=>{const ps=products.filter(p=>p.category_id===x.id);return `<tr>
    <td><button type="button" class="record-link" data-action="edit" data-value="category:${E(x.id)}"><b>${E(x.name)}</b></button><small class="clip">${E(x.description||'')}</small></td><td>${N(ps.length)}</td><td>${N(ps.filter(p=>p.status==='published'||p.status==='published_issues').length)}</td><td>${N(x.position)}</td>
    <td>${x.active?badge('فعّال','green'):badge('متوقف','gray')}</td><td class="row-actions">${button('تعديل','edit','category:'+x.id,'text')}</td></tr>`;}).join('')}</tbody></table></div>`
    :empty('لا أصناف بعد','الصنف نوع المنتج الدائم، مثل العناية بالبشرة أو الشعر.','edit','صنف جديد','leaf');
@@ -397,8 +442,15 @@ export function cataloguePage(s){
  const programme=st.programme?button('NatureCare Plus','sales-programme','','plain','gift'):'';
  // The cost report says it is loading in its own head line, next to the period it reads.
  const busy=st.tab==='offers'?st.offerView!=='report'&&st.offers?.loading&&st.offers.list:st.loading;
+ // On a phone the bar is the tabs, then the search with its filters; the other tools wait in one sheet (saving a view joins
+ // them there, console-daily-views.js), and the new record floats within reach of the thumb.
+ if(onPhone()){
+  const extra=`${button('جاهزية الإطلاق','cat-launch','','plain','shield-check')}${programme}${button('إعلانات التطبيقات','marketer-home-cards','','plain','image')}${button('شعارات التطبيقات','app-logos','','plain','star-four')}${button('الأجواء الموسمية','ambience','','plain','sun')}`;
+  const more=popover('cat-apps',st,`${icon('dots-three')}<span class="sr-only">أدوات المنتجات</span>`,`<div class="popover-sheet-head"><b>أدوات المنتجات</b>${button('إغلاق','popover-close','','text')}</div>${viewSwitch}<div class="pl-more"><div class="heading-actions"></div>${extra}</div>`,'end','أدوات المنتجات');
+  return `<section class="panel orders-panel catalogue-panel is-phone"><div class="orders-bar"><h1 class="orders-title">المنتجات والأصناف</h1>${tabs}${tools}<span class="orders-bar-end">${busy?'<span class="count-label sr-only" role="status">جارٍ التحديث…</span>':''}${more}${action}</span></div>${rankBar}${body}</section>`;
+ }
  const bar=`<div class="orders-bar"><h1 class="orders-title">المنتجات والأصناف</h1>${tabs}${tools}<span class="orders-bar-end">${busy?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('cat-apps',st,`${icon('image')}<span>واجهة التطبيقات</span>${icon('caret-down')}`,`<div style="display:grid;gap:4px">${programme}${button('إعلانات التطبيقات','marketer-home-cards','','plain','image')}${button('شعارات التطبيقات','app-logos','','plain','star-four')}${button('الأجواء الموسمية','ambience','','plain','sun')}</div>`,'end')}${action}</span></div>`;
- return `<section class="panel orders-panel catalogue-panel">${bar}${st.tab==='products'&&compact()?'<div class="launch-entry">'+button('جاهزية الإطلاق','cat-launch','','secondary','shield-check')+'</div>':''}${rankBar}${body}</section>`;
+ return `<section class="panel orders-panel catalogue-panel">${bar}${rankBar}${body}</section>`;
 }
 
 // ---- Offers: time-limited discounts (docs/offers-engine.ar.md; migration 20261207020000, section 12) ----

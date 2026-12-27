@@ -1,6 +1,7 @@
 import {arabicError} from './console-errors.js';
-import {escapeHTML as E, number as N, amount, longDate, clockSeconds, counted} from './console-model.js';
+import {escapeHTML as E, number as N, amount, change, longDate, clock, clockSeconds, counted} from './console-model.js';
 import {button, empty, icon, panelHead, noRows, clearButton} from './console-views.js';
+import {onPhone, phoneTools, phoneCard, phoneCards, phoneFilters, phoneSheet} from './console-phone-lists.js';
 
 export const FINANCIAL_STATEMENTS_ROUTE = 'financial-statements';
 const PEOPLE_PAGE = 20;
@@ -54,10 +55,14 @@ function pager(previous, next, page, hasMore, label) {
  </nav>`;
 }
 
+const about = statement => [statement?.person.role ? role(statement.person.role) : '', statement?.person.team, 'بتوقيت دمشق'].filter(Boolean).join(' · ');
+
 function peoplePanel(model) {
- const {search, role: selectedRole, people, peopleBusy, peopleError, peopleOffset, selected} = model;
- return `<section class="panel finance-picker">
-  ${panelHead('اختيار المستخدم')}
+ const {search, role: selectedRole, people, peopleBusy, peopleError, peopleOffset, selected, statement} = model;
+ // On a phone the search folds under the name of the chosen account: its movements come first.
+ const fold = onPhone() && selected;
+ return `${fold ? `<details class="panel finance-picker"${model.picking ? ' open' : ''}><summary><h2>${E(statement?.person.name || model.personName || 'كشف الحساب')}<small>${E(about(statement))}</small></h2><span class="pl-card-more">تغيير<span class="sr-only"> المستخدم</span>${icon('caret-down')}</span></summary>` : `<section class="panel finance-picker">
+  ${panelHead('اختيار المستخدم')}`}
   <form class="finance-fields" data-finance-search>
    <label>البحث<input type="search" name="search" maxlength="120" aria-describedby="finance-search-hint" value="${E(search)}" placeholder="الاسم، الموبايل أو الفريق"></label>
    <label>الدور<select name="role">${option('', 'كل الأدوار', selectedRole)}${Object.entries(ROLES).map(([id,label]) => option(id,label,selectedRole)).join('')}</select></label>
@@ -75,13 +80,14 @@ function peoplePanel(model) {
      ${peopleOffset || people.has_more ? pager('fs-people-prev','fs-people-next',peopleOffset / PEOPLE_PAGE,people.has_more,'صفحات المستخدمين') : ''}` :
     noRows({filtered:true,clear:clearButton('fs-people-clear')})}
   </div>
- </section>`;
+ </${fold ? 'details' : 'section'}>`;
 }
 
 function accountSummary(summary, filteredByDate) {
  const currency = summary.mixed_labels ? '' : summary.currency;
- return `<article class="finance-book">
-  <h3>${E(BOOKS[summary.book])}</h3>
+ const phone = onPhone();
+ return `<${phone ? 'details' : 'article'} class="finance-book">
+  ${phone ? `<summary><h3>${E(BOOKS[summary.book])}</h3>${money(summary.closing,currency)}${icon('caret-down')}</summary>` : `<h3>${E(BOOKS[summary.book])}</h3>`}
   <dl>
    <div><dt>الرصيد الافتتاحي</dt><dd>${money(summary.opening, currency)}</dd></div>
    <div><dt>إجمالي الداخل</dt><dd class="finance-in">${money(summary.total_in, currency)}</dd></div>
@@ -90,26 +96,30 @@ function accountSummary(summary, filteredByDate) {
    <div><dt>${filteredByDate ? 'الرصيد في نهاية الفترة' : 'الرصيد الحالي'}</dt><dd>${money(summary.closing, currency)}</dd></div>
   </dl>
   ${summary.mixed_labels ? '<small>تغيّرت تسمية العملة في هذا الدفتر. العملة المسجّلة مبيّنة في كل حركة.</small>' : ''}
- </article>`;
+ </${phone ? 'details' : 'article'}>`;
 }
 
 function filterPanel(model) {
  const {filters, statement} = model;
- return `<form class="finance-fields finance-filters" data-finance-filters>
-  <label>الحساب<select name="book">${option('', 'كل الحسابات', filters.book)}
+ const active = Object.values(filters).filter(Boolean).length;
+ const clear = button('مسح الفلاتر','fs-clear','','text');
+ const fields = `<label>الحساب<select name="book">${option('', 'كل الحسابات', filters.book)}
     ${(statement?.summaries || model.summaries).map(s => option(s.book,BOOKS[s.book],filters.book)).join('')}</select></label>
   <label>من تاريخ<input type="date" name="from" value="${E(filters.from)}"></label>
   <label>إلى تاريخ<input type="date" name="to" value="${E(filters.to)}"></label>
   <label>الاتجاه<select name="flow">${[['','كل الحركات'],['in','داخل'],['out','خارج'],['reservation','حجز اتصالات أو فكّه'],['event','بلا أثر على الرصيد']]
     .map(([id,label]) => option(id,label,filters.flow)).join('')}</select></label>
   <label>نوع الحركة<select name="kind">${option('', 'كل الأنواع', filters.kind)}
-    ${model.kinds.map(kind => option(kind,title(kind),filters.kind)).join('')}</select></label>
+    ${model.kinds.map(kind => option(kind,title(kind),filters.kind)).join('')}</select></label>`;
+ if (onPhone()) return phoneFilters('statement',fields,{active,clear,form:'data-finance-filters',submit:'fs-submit'});
+ return `<form class="finance-fields finance-filters" data-finance-filters>
+  ${fields}
   <button class="button primary" type="submit" data-action="fs-submit">عرض</button>
-  ${Object.values(filters).some(Boolean) ? button('مسح الفلاتر','fs-clear','','text') : ''}
+  ${active ? clear : ''}
  </form>`;
 }
 
-function rowDetails(row) {
+function rowDetails(row, first = '') {
  const d = row.detail || {};
  const facts = [
   ['رقم الطلب',row.order_no ? '#' + row.order_no : null],
@@ -120,12 +130,32 @@ function rowDetails(row) {
   ['الحالة الحالية',d.state || (d.status ? (STATUSES[d.status] || d.status) : null)],
   ['الوقت المسجّل بالثانية',clockSeconds(row.at)],
  ];
- return `<dl>${facts.filter(([,value]) => value != null && value !== '').map(([label,value]) =>
+ return `<dl>${first}${facts.filter(([,value]) => value != null && value !== '').map(([label,value]) =>
   `<div><dt>${E(label)}</dt><dd><bdi>${E(value)}</bdi></dd></div>`).join('')}
   ${[['قيمة الباقة',d.face],['سعر الباقة',d.price],['الأثر على المتاح',row.flow === 'reservation' ? row.amount : null],['الإجمالي',d.gross],['الأجرة',d.fee],['الصافي',d.net]].filter(([,v]) => v != null).map(([label,value]) =>
    `<div><dt>${label}</dt><dd>${money(value,row.currency)}</dd></div>`).join('')}
   ${row.reason ? `<div><dt>السبب</dt><dd>${E(row.reason)}</dd></div>` : ''}
  </dl>`;
+}
+
+const referenceOf = row => row.order_no ? 'طلب #' + row.order_no : row.detail?.request_no ? 'طلب قبض #' + row.detail.request_no : row.detail?.ref || row.ref_id;
+
+// On a phone a movement is a card: what it was and when, the amount with its sign, and the balance after it. The rest of
+// it unfolds in place. A reservation changes what is available and not the balance, so its amount takes neither colour.
+function movementCards(rows, offset) {
+ return phoneCards(rows.map((row,index) => {
+  const telecom = row.kind === 'telecom' ? row.detail : null, held = row.flow === 'reservation', value = Number(row.amount);
+  const tone = held || !value ? '' : value > 0 ? ' finance-in' : ' finance-out';
+  const fact = (label,html) => `<div><dt>${label}</dt><dd>${html}</dd></div>`;
+  const first = fact('الرصيد قبلها',money(row.before,row.currency)) + fact('الحساب',E(BOOKS[row.book] || row.book))
+   + (row.detail?.source && ['backfill','reconstructed'].includes(row.detail.source) ? fact('السجل','مُعاد بناؤه') : '');
+  const reference = referenceOf(row);
+  return phoneCard({attrs:'data-finance-row',title:telecom?.title || title(row.kind),
+   tag:value ? `<b class="amount${tone}">${E(change(value,row.currency))}</b>` : '<small>بلا أثر على الرصيد</small>',
+   lines:[`${longDate(row.at)} · ${clock(row.at)}${row.order_no || row.detail?.request_no ? ' · ' + reference.replace(/ #/,'\u00a0#') : ''}`,
+    telecom ? [telecom.movement,telecom.state,'يغيّر المتاح فقط'].filter(Boolean).join(' · ') : row.reason],
+   side:`الرصيد بعدها ${money(row.balance_after,row.currency)}`,more:`<div class="finance-movement-detail">${rowDetails(row,first)}</div>`});
+ }),`الحركات ${N(offset + 1)}–${N(offset + rows.length)}`);
 }
 
 function movementTable(rows, offset) {
@@ -140,7 +170,7 @@ function movementTable(rows, offset) {
     const date = new Date(row.at);
     const telecom = row.kind === 'telecom' ? row.detail : null;
     const posted = row.flow === 'reservation' ? 0 : Number(row.amount);
-    const reference = row.order_no ? 'طلب #' + row.order_no : row.detail?.request_no ? 'طلب قبض #' + row.detail.request_no : row.detail?.ref || row.ref_id;
+    const reference = referenceOf(row);
     const source = ['backfill','reconstructed'].includes(row.detail?.source) ? 'سجل مُعاد بناؤه' : '';
     return `<tr data-finance-row role="row">
      <td class="finance-row-number" role="cell">${N(offset + index + 1)}</td>
@@ -168,17 +198,17 @@ function movementTable(rows, offset) {
 function statementPanel(model) {
  const {selected, statement, statementBusy, statementError, filters, cursors} = model;
  if (!selected) return `<section class="panel">${empty('اختيار مستخدم','يظهر كشف الحساب بمجرد اختيار المستخدم.','','','wallet')}</section>`;
- return `<section class="panel finance-statement" aria-busy="${statementBusy}">
-  ${panelHead(statement?.person.name || model.personName || 'كشف الحساب',
-   [statement?.person.role ? role(statement.person.role) : '', statement?.person.team, 'بتوقيت دمشق'].filter(Boolean).join(' · '),
-   button('تحديث الكشف','fs-refresh','','secondary','arrows-clockwise'))}
-  ${filterPanel(model)}
-  <div class="finance-export" aria-busy="${model.exportBusy}">
+ const phone = onPhone();
+ const refresh = button('تحديث الكشف','fs-refresh','',phone ? 'icon-button' : 'secondary','arrows-clockwise');
+ const exports = `<div class="finance-export" aria-busy="${model.exportBusy}">
    <div class="finance-export-actions">${[['excel','تصدير Excel','download-simple'],['pdf','تصدير PDF / طباعة','file-text']].map(([format,text,image]) =>
     button(text,'fs-export-'+format,'','secondary',image).replace('<button ',model.exportBusy || statementBusy || statementError || !statement ? '<button disabled ' : '<button ')).join('')}</div>
    <p class="finance-export-hint">كل الحركات المطابقة للفلاتر المعروضة، حتى 5000 حركة. لتصدير أكثر يلزم تحديد فترة أقصر. PDF يُحفظ من نافذة الطباعة.</p>
    <p role="${model.exportError ? 'alert' : 'status'}" aria-live="polite">${E(model.exportError || (model.exportBusy ? 'جارٍ تجهيز الكشف الكامل…' : model.exportMessage))}</p>
-  </div>
+  </div>`;
+ return `<section class="panel finance-statement" aria-busy="${statementBusy}">
+  ${phone ? '' : panelHead(statement?.person.name || model.personName || 'كشف الحساب',about(statement),refresh)}
+  ${phone ? phoneTools(filterPanel(model),phoneSheet('statement-export','تصدير الكشف',`${icon('download-simple')}<span>تصدير</span>`,exports),refresh) : filterPanel(model) + exports}
   ${statementBusy ? '<p class="padded" role="status">جارٍ تحميل الحركات…</p>' :
    statementError ? `<p class="padded" role="alert">${E(statementError)}</p>` :
    statement ? `
@@ -186,7 +216,7 @@ function statementPanel(model) {
       .map(s => accountSummary(s, !!(filters.from || filters.to))).join('')}</div>
     ${statement.summaries.some(s => s.book === 'legacy') && (!filters.book || filters.book === 'legacy') ?
        '<p class="info-note">أرباح النظام القديم مُعاد بناؤها من الطلبات المحفوظة. الدفعات تظهر من سجلها الأصلي.</p>' : ''}
-    ${statement.rows.length ? movementTable(statement.rows, model.rowOffsets.at(-1)) :
+    ${statement.rows.length ? (phone ? movementCards : movementTable)(statement.rows, model.rowOffsets.at(-1)) :
       noRows({filtered:Object.values(filters).some(Boolean),clear:clearButton('fs-clear'),title:'لا حركات بعد',text:'تظهر هنا كل حركة مالية لهذا الحساب.',icon:'wallet'})}
     ${cursors.length > 1 || statement.has_more ? pager('fs-prev','fs-next',cursors.length - 1,statement.has_more,'صفحات الحركات') : ''}
    ` : ''}
@@ -284,6 +314,9 @@ export function financialStatementsController({backend}) {
 
  function paint() {
   if (!host?.isConnected) return;
+  // The picker a person opened stays open while it searches, and folds on the choice.
+  model.picking = model.drawn === model.selected && !!host.querySelector('details.finance-picker[open]');
+  model.drawn = model.selected;
   const active = host.contains(document.activeElement) ? document.activeElement : null;
   const focused = active?.dataset.action;
   const value = active?.dataset.value;

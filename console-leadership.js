@@ -14,6 +14,7 @@ import {arabicError} from './console-errors.js';
 import {createLeaveGuard} from './console-feedback.js';
 import {escapeHTML as E,number as N,date,ago,counted} from './console-model.js';
 import {icon,badge,empty} from './console-views.js';
+import {phoneCard} from './console-phone-lists.js';
 
 export const LEADERSHIP_ROUTE='leadership';
 export const LEADERSHIP_TABS=[['applications','طلبات المشرفات'],['escalations','تصعيدات المشرفات'],['assignments','التعيينات والأكواد']];
@@ -103,10 +104,16 @@ function state(view,emptyTitle,emptyText,emptyIcon){
  return '';
 }
 
+// On a phone an item is the compact card of every list; its details open full screen from the whole of it.
+const itemCard=(id,open,card)=>`<li>${phoneCard({cls:'ld-item ld-card'+(open?' is-open':''),open:`data-ld="open" data-id="${E(id)}" aria-current="${open?'true':'false'}"`,...card})}</li>`;
+
 // ---------- Applications ----------
 function applicationItem(a,open){
  const [label,tone]=APP_STATES[a.status]||[a.status,'gray'];
  const flags=[a.status==='pending'&&a.assignment_changed?badge('تغيّر التعيين','red'):'',a.status==='pending'&&a.dual_role?badge('دور مزدوج','amber'):''].join('');
+ if(phone())return itemCard(a.id,open,{title:a.name,tag:flags||badge(label,tone),
+  lines:[{html:`<bdi dir="ltr">${E(a.phone||'')}</bdi> · ${E(a.status==='pending'?(flags?'بانتظار القرار ':'')+ago(a.created_at):date(a.decided_at||a.created_at))}`},{html:`${code(a.team_code)} · فريق «${E(a.team_name)}»`,short:true},
+   {short:[a.pinned?.holder_label,a.pinned?.holder_name].filter(Boolean).join(' ')+(a.pinned?.holder_name===a.pinned?.manager_name?'':' · خط '+(a.pinned?.manager_name||''))}]});
  return `<li><button type="button" class="ld-item${open?' is-open':''}" data-ld="open" data-id="${E(a.id)}" aria-current="${open?'true':'false'}">
   <span class="ld-item-main"><b>${E(a.name)}</b><small dir="ltr">${E(a.phone||'')}</small></span>
   <span class="ld-item-col"><span>فريق «${E(a.team_name)}»</span><small>${code(a.team_code)}</small></span>
@@ -167,6 +174,8 @@ function applicationDetail(a,st,canWrite){
 // ---------- Escalations ----------
 function escalationItem(x,open){
  const closed=Boolean(x.closed_at);
+ if(phone())return itemCard(x.id,open,{title:(ESCALATION_KINDS[x.kind]||x.kind)+' #'+(x.order_no??''),tag:closed?badge('تم الرد','green'):badge('بانتظار الرد','red'),
+  lines:[{short:x.supervisor+' · فريق «'+x.team+'»'},{short:x.note}],side:E(closed?'الرد '+date(x.closed_at):date(x.created_at)+' · '+ago(Date.now()-(Number(x.age_hours)||0)*36e5)),flags:!closed&&!x.still_waiting?badge('لم يعد البند ينتظر','gray'):''});
  return `<li><button type="button" class="ld-item${open?' is-open':''}" data-ld="open" data-id="${E(x.id)}" aria-current="${open?'true':'false'}">
   <span class="ld-item-main"><b>${E(ESCALATION_KINDS[x.kind]||x.kind)} <bdi dir="ltr">#${E(x.order_no??'')}</bdi></b><small>${E(x.supervisor)} · فريق «${E(x.team)}»</small></span>
   <span class="ld-item-col ld-note"><span>${E(x.note)}</span></span>
@@ -189,6 +198,8 @@ function escalationDetail(x,st,canWrite,canOpenOrder){
 
 // ---------- Assignments ----------
 function assignmentItem(x,open){
+ if(phone())return itemCard(x.assignment_id,open,{title:x.holder_label+' '+x.holder_name,tag:x.active?badge('فعّال','green'):badge('موقوف','gray'),
+  lines:[{html:`${code(x.code)}${x.label?` · ${E(x.label)}`:''}`,short:x.label},{short:(x.holder_name===x.manager_name?'':'خط '+x.manager_name+' · ')+(x.deputy_name?'النائبة '+x.deputy_name+' · ':'')+counted(x.teams||0,'فريق')+(Number(x.pending)?' · '+counted(x.pending,'طلب')+' بانتظار القرار':'')}]});
  return `<li><button type="button" class="ld-item${open?' is-open':''}" data-ld="open" data-id="${E(x.assignment_id)}" aria-current="${open?'true':'false'}">
   <span class="ld-item-main"><b>${code(x.code)}</b><small>${E(x.label||'')}</small></span>
   <span class="ld-item-col"><span>${E(x.holder_label)} ${E(x.holder_name)}</span><small>خط ${E(x.manager_name)}${x.deputy_name?' · النائبة '+E(x.deputy_name):''}</small></span>
@@ -304,6 +315,9 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
     <div class="ld-list-pane">${listView()}</div>
     <section class="ld-detail${opened?' is-open':''}${entering?' is-entering':''}" aria-labelledby="ld-detail-title" tabindex="-1">${detailView()}</section>
    </div></div>`;
+  // The row of tabs slides on a phone: the open one stays in sight.
+  const strip=host.querySelector('.ld-tabs'),on=strip.querySelector('[aria-selected=true]');
+  if(strip.scrollWidth>strip.clientWidth)strip.scrollLeft+=on.getBoundingClientRect().left-strip.getBoundingClientRect().left-(strip.clientWidth-on.offsetWidth)/2;
   if(focusKey){const el=[...host.querySelectorAll('[data-ld]')].find(b=>b.dataset.ld===focusKey[0]&&(b.dataset.id||'')===(focusKey[1]||''));el?.focus({preventScroll:true});}
   else if(focusName){host.querySelector(`[name="${focusName}"]`)?.focus({preventScroll:true});}
  }

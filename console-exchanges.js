@@ -149,6 +149,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
   function displayResults(){
    for(const el of d.querySelectorAll('[data-ex="mode"]'))el.setAttribute('aria-pressed',String(el.dataset.id===filters.mode));
    $('.ex-results').innerHTML=view.results(rows,filters,more);
+   const sheet=$('.pl-sheet');if(sheet)view.filterCount(sheet,rows,filters);
   }
   async function load(id=sourceOrder,append=false){
    const next=append?offset:0;

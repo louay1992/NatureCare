@@ -77,6 +77,9 @@ jobs:
               node tests/console-exchanges-browser.cjs
               node tests/console-kept-lists-browser.cjs
               node tests/console-release-browser.cjs
+          # Every list of the console at 390 and 320 px: a group of its own, because it opens each section twice.
+          - group: phone-lists
+            commands: node tests/console-phone-lists-browser.cjs
           - group: orders
             commands: |
               node tests/standalone-console-browser.cjs

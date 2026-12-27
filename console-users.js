@@ -2,6 +2,7 @@
 // person. Built for tens of thousands of marketers: the console holds one page of rows at a time, never everyone.
 import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
+import {onPhone,phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {permissionLabel,permissionsEditor} from './console-permissions.js';
 import {profileShell,profileFinancialIdentity,salesTeamPosition} from './console-daily-profile.js';
 import {signinInvitable} from './marketer-app-links.js';
@@ -20,21 +21,32 @@ const phone=v=>v?`<bdi>${E(v)}</bdi>`:'—';
 const signed=v=>amount(v||0,undefined,{kind:'amount'});
 const who=r=>`<button type="button" class="record-link" data-action="user-details" data-value="${E(r.id)}"><b>${E(r.name)}</b><small>${phone(r.phone)}</small></button>`;
 
+const captainState=r=>!r.active?badge('موقوف','red'):!r.linked?badge('بانتظار ربط الدخول','amber'):badge('فعّال','green');
+const marketerState=r=>r.status==='approved'?badge(STATES.approved,'green'):badge(STATES[r.status]||r.status,r.status==='no_team'||r.status==='pending'?'amber':'red');
+const leaderState=r=>r.suspended?badge('موقوف','red'):badge('فعّال','green');
 function captainRow(r){
- const state=!r.active?badge('موقوف','red'):!r.linked?badge('بانتظار ربط الدخول','amber'):badge('فعّال','green');
- return `<tr><td>${who(r)}</td><td>${E(r.warehouse||'بلا مستودع')}</td><td>${E(r.province||'—')}</td><td>${N(r.areas||0)}</td><td>${signed(r.due)}</td><td><small>قريبًا</small></td><td>${N(r.delivered||0)}</td><td>${state}</td>
+ return `<tr><td>${who(r)}</td><td>${E(r.warehouse||'بلا مستودع')}</td><td>${E(r.province||'—')}</td><td>${N(r.areas||0)}</td><td>${signed(r.due)}</td><td><small>قريبًا</small></td><td>${N(r.delivered||0)}</td><td>${captainState(r)}</td>
   <td class="row-actions">${button('التفاصيل','user-details',r.id,'text')}${button('المناطق','edit','captain-areas:'+r.id,'text')}${button('كلمة المرور','edit','captain-password:'+r.id,'text')}</td></tr>`;
 }
 function marketerRow(r){
- const state=r.status==='approved'?badge(STATES.approved,'green'):badge(STATES[r.status]||r.status,r.status==='no_team'||r.status==='pending'?'amber':'red');
- return `<tr><td>${who(r)}</td><td>${r.team?`${E(r.team)}<small dir="ltr">${E(r.team_code)}</small>`:'—'}</td><td>${E(r.supervisor||'—')}</td><td>${E(r.province||'—')}</td><td>${state}</td><td>${signed(r.balance)}</td><td>${M(r.held||0)}</td>
+ return `<tr><td>${who(r)}</td><td>${r.team?`${E(r.team)}<small dir="ltr">${E(r.team_code)}</small>`:'—'}</td><td>${E(r.supervisor||'—')}</td><td>${E(r.province||'—')}</td><td>${marketerState(r)}</td><td>${signed(r.balance)}</td><td>${M(r.held||0)}</td>
   <td class="row-actions">${button('التفاصيل','user-details',r.id,'text')}${r.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+r.user_id,'secondary'):''}</td></tr>`;
 }
 // «N فرق»: a leader's active teams, from the server (admin_user_directory, 20261214022000), next to their names.
 function leaderRow(r){
  const count=Number.isInteger(r.team_count)?`<span class="team-count">${badge(counted(r.team_count,'فريق',r.team_count?'':'فعّال'),r.team_count>1?'blue':'gray')}</span>`:'';
- return `<tr><td>${who(r)}</td><td>${count}${r.teams?`<small>${E(r.teams)}</small>`:count?'':'—'}</td><td>${N(r.marketers||0)}</td><td>${E(r.province||'—')}</td><td>${r.suspended?badge('موقوف','red'):badge('فعّال','green')}</td><td>${signed(r.balance)}</td><td>${M(r.held||0)}</td>
+ return `<tr><td>${who(r)}</td><td>${count}${r.teams?`<small>${E(r.teams)}</small>`:count?'':'—'}</td><td>${N(r.marketers||0)}</td><td>${E(r.province||'—')}</td><td>${leaderState(r)}</td><td>${signed(r.balance)}</td><td>${M(r.held||0)}</td>
   <td class="row-actions">${button('التفاصيل','user-details',r.id,'text')}</td></tr>`;
+}
+// On a phone a person is one card that opens the details, where the rest of the actions are.
+function personCard(kind,r){
+ const card=(tag,lines,amount,side,foot='')=>phoneCard({action:'user-details',value:r.id,attrs:`data-user-row="${E(r.id)}"`,title:r.name,tag,lines,amount,side,foot});
+ const place=[r.province].filter(Boolean).join('');
+ if(kind==='captain')return card(captainState(r),[{html:[phone(r.phone),E(r.warehouse||'بلا مستودع'),E(place)].filter(Boolean).join(' · ')},`${counted(r.areas||0,'منطقة')} · ${counted(r.delivered||0,'طلب','مسلّم')}`],signed(r.due),'المستحق للإدارة');
+ if(kind==='marketer')return card(marketerState(r),[{html:[phone(r.phone),E(r.team||'بلا فريق'),E(place)].filter(Boolean).join(' · ')},r.supervisor&&'المشرفة '+r.supervisor],signed(r.balance),'قيد القبض '+M(r.held||0),
+  r.status==='no_team'?button('تحديد الفريق','edit','staff-team:'+r.user_id,'secondary'):'');
+ return card(leaderState(r),[{html:[phone(r.phone),counted(r.marketers||0,'مسوّقة'),E(place)].filter(Boolean).join(' · ')},(Number.isInteger(r.team_count)||r.teams)&&{short:[Number.isInteger(r.team_count)?counted(r.team_count,'فريق',r.team_count?'':'فعّال'):'',r.teams].filter(Boolean).join(' · ')}],
+  signed(r.balance),'قيد القبض '+M(r.held||0));
 }
 const HEADS={
  captain:['الكابتن','المستودع','المحافظة','المناطق','المستحق للإدارة','طلبات القبض','طلبات مسلّمة','الحالة',''],
@@ -47,6 +59,8 @@ function trainingList(u){
  if(!u.training)return '<p class="padded" role="status">جارٍ تحميل حسابات التدريب…</p>';
  const q=u.query.trim().toLowerCase(),rows=u.training.filter(a=>!q||(a.name+' '+(a.phone||'')).toLowerCase().includes(q));
  if(!rows.length)return noRows({filtered:!!q,clear:clearButton('list-clear','users'),title:'لا حسابات تدريب بعد',text:'يلزم إنشاء حساب واختيار فريق تدريب.',icon:'users-three'});
+ if(onPhone())return phoneCards(rows.map(a=>phoneCard({cls:'training-row',title:a.name,tag:a.role==='marketer'?badge(a.approved?'عضوية فعّالة':'بانتظار المشرفة',a.approved?'green':'amber'):badge('فعّال','green'),
+  lines:[{html:`${phone(a.phone)} · ${E(ROLE_ONE[a.role]||a.role)}`}],flags:'<a class="button text" target="_blank" rel="noopener" href="/console/practice">دخول الحساب</a>'})),'حسابات التدريب');
  return `<div class="table-scroll"><table><thead><tr><th>الاسم</th><th>الدور</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.map(a=>`<tr class="training-row"><td><b>${E(a.name)}</b><small>${phone(a.phone)}</small></td><td>${E(ROLE_ONE[a.role]||a.role)}</td><td>${a.role==='marketer'?badge(a.approved?'عضوية فعّالة':'بانتظار المشرفة',a.approved?'green':'amber'):badge('فعّال','green')}</td><td class="row-actions"><a class="button text" target="_blank" rel="noopener" href="/console/practice">دخول الحساب</a></td></tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -56,10 +70,11 @@ function adminAccounts(u){
  const query=u.adminQuery.trim().toLowerCase();
  const rows=u.admins.filter(a=>`${a.name||''} ${a.email||''}`.toLowerCase().includes(query));
  if(!rows.length)return noRows({filtered:!!query,clear:clearButton('list-clear','users'),title:'لا حسابات للوحة بعد',text:'يلزم إرسال دعوة لإضافة أول مستخدم.',icon:'shield-check'});
- return `<div class="admin-account-list">${rows.map(a=>{
+ return `<div class="${onPhone()?'record-cards pl-cards':'admin-account-list'}">${rows.map(a=>{
   const permissions=ADMIN_SCOPES.filter(([id])=>a.permissions?.includes(id)).map(([,label])=>label);
   const status=ADMIN_STATUSES[a.status]||ADMIN_STATUSES.pending;
   const access=a.role==='full'?'قراءة وتعديل لكل القوائم':permissionLabel(a.permissions)||permissions.join(' · ')||'صلاحيات مخصّصة';
+  if(onPhone())return phoneCard({cls:'admin-account-card',action:a.status!=='deleting'?'users-edit-access':'',value:a.email,label:'تعديل صلاحيات '+(a.name||a.email),title:a.name||'حساب إداري',tag:badge(...status),lines:[{html:`<bdi>${E(a.email)}</bdi>`},{short:access}]});
   return `<article class="list-row admin-account-row"><div><h3>${E(a.name||'حساب إداري')}</h3><bdi>${E(a.email)}</bdi><p>${E(access)}</p></div><div class="admin-account-actions">${badge(...status)}${a.status!=='deleting'?button('تعديل الصلاحيات','users-edit-access',a.email,'secondary','pencil-simple'):''}</div></article>`;
  }).join('')}</div>`;
 }
@@ -106,12 +121,14 @@ export function usersPage(s){
  else{
   const kind=u.role==='captain'?'captain':u.role==='marketer'?'marketer':'leader',row={captain:captainRow,marketer:marketerRow,leader:leaderRow}[kind];
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`<div class="table-scroll"><table class="users-table"><thead><tr>${HEADS[kind].map(h=>`<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${res.rows.map(row).join('')}</tbody></table></div>
+  body=`${onPhone()?phoneCards(res.rows.map(r=>personCard(kind,r)),'المستخدمون'):`<div class="table-scroll"><table class="users-table"><thead><tr>${HEADS[kind].map(h=>`<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${res.rows.map(row).join('')}</tbody></table></div>`}
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','users-page','prev','secondary'):''}${to<total?button('التالي','users-page','next','secondary'):''}</span></div>`;
  }
  const status=u.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':'';
  const action=administrative?button('دعوة مستخدم','users-invite-admin','','primary','plus'):button('حساب جديد','edit','staff','primary','plus');
  const caption=administrative?'يلزم دعوة مستخدم وتحديد وصوله إلى لوحة الإدارة.':'كل نوع في قائمة مستقلة تُحمَّل صفحة صفحة من الخادم.';
+ if(onPhone())return `<section class="panel"><h2 class="sr-only">المستخدمون</h2>${phoneTools(tabs)}
+  ${phoneTools(phoneSearch(administrative?'data-admin-users-search':'data-page-search data-users-search',administrative?u.adminQuery:u.query,searchLabel),administrative?button('دعوة مستخدم','users-invite-admin','','primary icon-button','plus'):button('حساب جديد','edit','staff','primary icon-button','plus'))}${status}${body}</section>`;
  return `<section class="panel">${listHead('المستخدمون',caption,action)}<div class="toolbar">${tabs}</div><div class="toolbar">${searchBox}${status}</div>${body}</section>`;
 }
 

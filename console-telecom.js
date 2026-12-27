@@ -1,8 +1,9 @@
 import {escapeHTML as E} from './console-model.js';
 import {autoPrice,priceRule} from './console-telecom-pricing.js';
-import {services,btn,columns,cells,detail,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
+import {services,btn,columns,cells,detail,filterForm,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
 import {noAnswer,rawText,serviceError} from './console-errors.js';
 import {createLeaveGuard,working} from './console-feedback.js';
+import {onPhone} from './console-phone-lists.js';
 
 const limit=30;
 const offsets={orders:'offset',entries:'entries_offset',audit:'audit_offset'};
@@ -99,7 +100,8 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
  }
  function paint(soft){
   if(!soft||!$('.tc-results'))content.innerHTML=frame(d,tab,filters,broker);
-  $('[data-summary]').innerHTML=summary(d,broker);
+  const sums=$('[data-summary]'),slid=sums.querySelector('.tc-summary')?.scrollLeft;
+  sums.innerHTML=summary(d,broker);if(slid)sums.querySelector('.tc-summary').scrollLeft=slid;
   const area=$('.tc-results');
   const html=results(d,tab,broker,offset,limit,filters);
   if(!soft||!area.firstChild||visibleRows!==html){
@@ -307,8 +309,13 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   if(busy||exporting||!b.isConnected)return;
   if(a==='close')return void leave();
   if(a==='reload')return void reload();
-  if(!d||modal.contains(b))return;
+  if(!d||modal.contains(b)&&!modal.querySelector('.tc-filters'))return;
   notice.textContent='';
+  if(a==='filters'&&onPhone()){
+   modal.innerHTML='<div class="tc-line tc-modal-title"><h2 id="tc-title">الفلاتر</h2>'+btn('close','إغلاق','x')+'</div>'+filterForm(filters,tab,broker);
+   modal.showModal();return;
+  }
+  if(a==='export')close();
   if(a==='filters')return b.setAttribute('aria-expanded',String(b.getAttribute('aria-expanded')!=='true'));
   if(a==='tab'){
    if(!Object.hasOwn(tabs,i)||broker&&!['orders','entries'].includes(i))return;
@@ -354,5 +361,8 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   void load(true);
  }
  document.addEventListener('visibilitychange',visible);
- return {root,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);close();d=null;root.replaceChildren();}};
+ // The records are cards on a phone and a table on a desktop: what is read already is drawn again as the width crosses.
+ const narrow=typeof matchMedia==='function'?matchMedia('(max-width:760px)'):null,redraw=()=>{if(d&&active())paint();};
+ narrow?.addEventListener('change',redraw);
+ return {root,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);narrow?.removeEventListener('change',redraw);close();d=null;root.replaceChildren();}};
 }
