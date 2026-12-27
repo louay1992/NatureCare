@@ -315,6 +315,7 @@ export function designStudio({ backend, data, api, verifyOwner, ask = async () =
         title: "مغادرة التعديل؟",
         description: `لم تُحفظ تعديلاتك على قالب «${value("title") || "بلا اسم"}». يمكنك إكمالها أو المغادرة دون حفظ.`,
         label: "مغادرة دون حفظ",
+        back: "متابعة التعديل",
         tone: "danger",
       }),
     );
