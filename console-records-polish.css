@@ -881,11 +881,8 @@
 
   /* A desk of 1440px with the menu open: every column up to the state is seen without scrolling. */
   @container catalogue (max-width:1240px) {
-    html[data-nc-style] #main[data-route=catalogue] .table-scroll > .catalogue-table > * > tr > :is(th,td):not(.select-cell) { padding-inline: 6px; }
-    html[data-nc-style] #main .catalogue-table .wt-identity .cell-pair > .record-link { max-inline-size: 13rem; }
-  }
-  @container catalogue (max-width:1080px) {
-    html[data-nc-style] #main .catalogue-table .wt-identity .cell-pair > .record-link { max-inline-size: 11rem; }
+    html[data-nc-style] #main[data-route=catalogue] .table-scroll > .catalogue-table > * > tr > :is(th,td):not(.select-cell) { padding-inline: 5px; }
+    html[data-nc-style] #main .catalogue-table .avail-cell { min-width: 0; }
   }
   @container catalogue (min-width:1650px) {
     html[data-nc-style] #main .catalogue-table td:not(.wt-identity,[data-wt-col="3"]) > .cell-pair { flex-wrap: nowrap; }
