@@ -100,6 +100,11 @@ jobs:
               node tests/console-catalogue-browser.cjs
           - group: leadership
             commands: node tests/console-leadership-browser.cjs
+          - group: feedback
+            commands: |
+              node tests/console-feedback-browser.cjs
+              node tests/console-failures-browser.cjs
+              node tests/console-leave-browser.cjs
           - group: operations
             commands: |
               node tests/console-invest-browser.cjs
