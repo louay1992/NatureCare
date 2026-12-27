@@ -63,7 +63,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_user_directory')return answer({role:'marketer',total:2,offset:0,limit:10,rows:[{id:uuid(30),name:'ميرا',phone:'0900000201',status:'approved',team:'فريق الشام',team_code:'SHAM2026'},{id:MEM2,name:'رنا',phone:'0900000202',status:'approved',team:'فريق حلب',team_code:'HALAB2026',supervisor:'ريم'}],counts:{}});
   if(name==='admin_order_change_marketer'){Object.assign(orders[0],{marketer:'رنا',member_id:MEM2});Object.assign(details,{marketer:'رنا',member_id:MEM2});return answer(null);}
   if(name==='cancel_order'){const o=orders.find(x=>x.id===args.p_order);o.status='cancelled';o.cancelled_by='admin';if(o.id==='o1')Object.assign(details,{status:'cancelled',cancelled_by:'admin'});return answer(null);}
-  if(name==='admin_order_export')return answer({total:3,truncated:false,orders:orders.map(o=>({...o,warehouse:'مستودع المزة'})),items:[{order_no:101,product:'زيت',qty:3,unit_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_profit:5,cost:20,manager_share:1,deputy_share:0}]});
+  if(name==='admin_order_export')return answer({total:3,truncated:false,orders:orders.map((o,i)=>({...o,warehouse:'مستودع المزة',...window.appointments?{postponed:window.appointments[i]??null}:{}})),items:[{order_no:101,product:'زيت',qty:3,unit_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_profit:5,cost:20,manager_share:1,deputy_share:0}]});
   if(name==='commerce_admin_quote_direct_order')return answer({revision:'rev-direct',items:args.p_items});
   if(name==='commerce_admin_quote_order')return answer({revision:'rev-member',items:args.p_items});
   if(name==='commerce_admin_submit_direct_order'||name==='commerce_admin_submit_order')return answer(uuid(777));
@@ -265,6 +265,16 @@ window.supabase={createClient:()=>({
   assert.ok(String(sheet1.getRow(2).values.join('|')).includes('زيت × 3، ورد × 2، صابون × 1'));
   assert.equal(book.getWorksheet('البنود').getCell(2,2).value,'زيت');
   assert.ok(book.getWorksheet('الفلاتر').getColumn(2).values.includes('ملغى'),'the file says which filters produced it');
+  // The appointments of postponed orders are two columns more at the end, once the server sends them.
+  const heads=w=>w.getRow(1).values.slice(1);
+  assert.ok(!heads(sheet1).includes('موعد التأجيل'),'an older server');
+  await page.evaluate(()=>{window.appointments=[{id:'f1',deliver_from:'2026-12-28T11:00:00Z',deliver_to:'2026-12-28T14:00:00Z',remind_at:'2026-12-28T10:00:00Z',confirmed:false,reason:'no_answer',outcome:null,postpone_count:1,version:1}];});
+  await openPopover('more');
+  const [dated]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:/تصدير Excel/}).click()]);
+  const later=path.join(tmp,'appointments.xlsx');await dated.saveAs(later);
+  const next=new ExcelJS.Workbook();await next.xlsx.readFile(later);const sheet2=next.getWorksheet('الطلبات'),last=heads(sheet2).length;
+  assert.deepEqual(heads(sheet2),[...heads(sheet1),'موعد التأجيل','تأكيد الموعد']);
+  assert.deepEqual([2,3].map(row=>[last-1,last].map(at=>sheet2.getCell(row,at).value||'')),[['2026-12-28 14:00 – 17:00','مقترح'],['','']]);
   await openPopover('status');
   await page.locator('.order-facets [data-value="all"]').click();
   await page.keyboard.press('Escape');
