@@ -103,6 +103,7 @@ export function adminInviteForm(account=null){
    ${account?'':'</fieldset>'}
   </div>
   <section class="access-side" aria-labelledby="access-side-title" tabindex="0"><h3 id="access-side-title" tabindex="-1">${icon('eye')}ما سيراه في اللوحة</h3><div data-access-preview></div></section></div>
+  <p class="sr-only" role="status" data-access-said></p>
   <div class="form-error admin-invite-error" role="alert" tabindex="-1"></div>
   <div class="sheet-footer">${button('رجوع','close','','secondary access-back')}<button class="button secondary access-edit" type="button" data-access-step="choose">${icon('arrow-right')}<span>تعديل الاختيار</span></button><button class="button primary access-next" type="button" data-access-step="preview">${icon('eye')}<span>معاينة ما سيراه</span></button><button class="button primary access-send" type="submit">${icon(account?'check':'plus')}<span>${account?'حفظ الصلاحيات':'إرسال الدعوة'}</span></button></div>
  </form>`;

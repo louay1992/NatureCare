@@ -58,9 +58,11 @@ html[data-nc-style] #sheet .admin-invite-form .sheet-footer .button { font-size:
 .access-list[open] > summary > .icon:last-child { transform: rotate(180deg); }
 .access-list .permissions-toolbar { margin: 0; padding: 4px 14px 16px; }
 .access-list .permissions-toolbar .button.text { color: var(--nc-accent); }
+.access-list [data-permissions-back] { padding-inline: 4px; }
 .access-list .permissions-groups { padding: 0 14px 14px; }
 .access-list > .muted { margin: 0; padding: 0 14px 16px; }
 .access-list .permission-row { padding-block: 8px; }
+.access-list .permission-row small { display: block; color: var(--nc-muted); font-size: var(--rec-caption); font-weight: 400; line-height: 1.5; }
 .access-list .permission-row select {
   min-block-size: 44px;
   padding-inline: 12px;

@@ -27,7 +27,8 @@ const same=(a,b)=>a.size===b.size&&[...a].every(([id,level])=>b.get(id)===level)
 export const setOf=levels=>SETS.find(([id,,,,grants])=>grants&&id!=='full'&&same(setLevels(id),levels))?.[0]||'';
 /** How many sections differ between two choices. */
 export const edits=(a,b)=>SECTION_ROUTES.filter(([id])=>a.get(id)!==b.get(id)).length;
-/** The pages an account with these sections may open: its own, and those that read one of them. */
+/** The pages an account with these sections may open: its own, and those that read one of them. This is what every count and
+    every change below is counted in, as the menu shows it: taking the stock away takes «طلبات انتظار المنتجات» with it. */
 export const grantedRoutes=levels=>ROUTES.filter(([id])=>levels.has(sectionOf(id)));
 
 // The sections whose answers carry the cost of the products and the profit of the company. The server decides: when it stops
@@ -40,6 +41,8 @@ const MONEY=[
  ['peer-cash','التحويلات بين الكباتن'],['investments','إيداعات المستثمرين وأرصدتهم'],['profitability','مصاريف الشركة'],
  ['points','النقاط والقسائم'],['my-goals','مكافآت تحدّي الفريق'],['ad-funding','تسويات الإعلانات'],
 ];
+// What only an account with full access has, beside the sections: every section for writing does not open these.
+const FULL_ONLY=['مؤشرات الرئيسية ومخططاتها','الموافقة على المسوّقات وإيقافهن','إعدادات التوصيل السريع'];
 function customers(levels){
  const has=id=>levels.has(id);
  if(has('orders'))return [true,'يرى أسماء الزبائن وأرقامهم وعناوينهم'];
@@ -57,22 +60,46 @@ function money(levels){
  return [['wallet',said],...(may('finance')||may('captain-requests')?[]:[[false,'لا يستلم دفعات الكباتن']])];
 }
 /** What an account with these sections sees of the customers and the cost, and records in the money: [is it so, sentence]… */
-export const facts=levels=>[customers(levels),COST_SECTIONS.some(id=>levels.has(id))?[true,'يرى تكلفة المنتجات وربح الشركة']:[false,'لا يرى التكلفة ولا الربح'],...money(levels)];
+export const facts=levels=>[customers(levels),COST_SECTIONS.some(id=>levels.has(id))?[true,'يرى تكلفة المنتجات وربح الشركة']:[false,'لا يرى التكلفة ولا الربح'],...money(levels),
+ // «المستخدمون» for writing is not the accounts of the console: those stay with the owner.
+ ...(levels.get('staff')==='write'?[[false,'لا يدعو مستخدمين للوحة ولا يغيّر صلاحياتهم']]:[])];
 
-/** What a new choice takes from an account, what it leaves for reading only and what it gives, by section. */
+/** What a new choice takes from an account, what it leaves for reading only and what it gives: a level for each key. */
 export function changes(before,after){
- const by=test=>SECTION_ROUTES.filter(([id])=>test(before.get(id),after.get(id))).map(([id])=>id);
+ const keys=[...new Set([...before.keys(),...after.keys()])],by=test=>keys.filter(id=>test(before.get(id),after.get(id)));
  return {lost:by((a,b)=>a&&!b),less:by((a,b)=>a==='write'&&b==='read'),gained:by((a,b)=>b&&(!a||a==='read'&&b==='write'))};
 }
-const nameOf=id=>ROUTES.find(([key])=>key===id)[1];
+// The pages with the level of each. A page of full access alone has no section of its own.
+const pages=(routes,levels)=>new Map(routes.map(([id])=>[id,levels.get(sectionOf(id))||'write']));
+// The same comparison for the eye and for the ear: what an account had, and what is chosen for it.
+function compare({levels,routes,full,before,beforeRoutes,beforeFull,scopes}){
+ const had=pages(beforeRoutes,before),all=changes(had,pages(routes,levels)),raised=all.gained.filter(id=>had.has(id));
+ const found={...all,raised,gained:all.gained.filter(id=>!had.has(id)),turned:full===beforeFull?'':full?'full':'limited'};
+ return {...found,same:!found.turned&&!scopes.length&&!found.lost.length&&!found.less.length&&!all.gained.length};
+}
 const MANY=9;
-function changeList(before,after,scopes){
- const {lost,less,gained}=changes(before,after);
- const row=(tone,mark,head,names,rest)=>names.length?`<p class="access-change is-${tone}">${icon(mark)}<span><b>${head}</b> ${E(names.length>MANY?rest:names.join('، '))}</span></p>`:'';
- if(!scopes.length&&!lost.length&&!less.length&&!gained.length)return `<p class="access-same">${icon('check')}<span>لا تغيير عن صلاحياته الحالية.</span></p>`;
- return row('lost','minus','سيفقد الوصول إلى:',[...scopes,...lost.map(nameOf)],`كل ما ليس في قائمته أدناه، ${counted(lost.length+scopes.length,'قسم')}`)
-  +row('lost','eye','سيصبح للقراءة فقط:',less.map(nameOf),`${counted(less.length,'قسم')} في قائمته أدناه`)
-  +row('gained','plus','سيُضاف:',gained.map(id=>(before.has(id)?'تعديل ':'')+nameOf(id)),`${counted(gained.length,'قسم')} في قائمته أدناه`);
+function changeList(x){
+ const {lost,less,gained,raised,turned,same}=compare(x),names=new Map([...x.beforeRoutes,...x.routes]);
+ if(same)return `<p class="access-same">${icon('check')}<span>لا تغيير عن صلاحياته الحالية.</span></p>`;
+ const say=(ids,rest,mark='')=>ids.length>MANY?[rest]:ids.map(id=>mark+names.get(id));
+ const row=(tone,mark,head,said)=>said.length?`<p class="access-change is-${tone}">${icon(mark)}<span><b>${head}</b> ${E(said.join('، '))}</span></p>`:'';
+ const count=ids=>counted(ids.length,'قسم'),here='في قائمته أدناه';
+ // Every section for writing is not full access, so a change between the two is said even when no section differs.
+ return (turned?row(turned==='full'?'gained':'lost','shield-check',turned==='full'?'سيصبح حسابًا كامل الصلاحيات، ومما يُضاف له:':'لن يبقى حسابًا كامل الصلاحيات، ومما يغيب عنه:',FULL_ONLY):'')
+  +row('lost','minus','سيفقد الوصول إلى:',[...x.scopes,...say(lost,`كل ما ليس في قائمته أدناه، ${count(lost)}`)])
+  +row('lost','eye','سيصبح للقراءة فقط:',say(less,`${count(less)} ${here}`))
+  +row('gained','plus','سيُضاف:',[...say(raised,'التعديل في '+counted(raised.length,'قسم','',{after:true})+' من أقسامه الآن','تعديل '),...say(gained,`${count(gained)} ${here}`)]);
+}
+/** The same in one short sentence, for whoever hears the choice instead of seeing the preview beside it. */
+export function accessSaid(choice){
+ const x=whole(choice);
+ if(!x.routes.length)return 'لن يرى شيئًا بعد.';
+ const head=counted(x.routes.length,'قسم')+' في قائمته.';
+ if(!x.before)return head;
+ const {lost,less,gained,raised,turned,same}=compare(x);
+ if(same)return head+' لا تغيير عن صلاحياته الحالية.';
+ return [head,turned&&(turned==='full'?'سيصبح حسابًا كامل الصلاحيات.':'لن يبقى حسابًا كامل الصلاحيات.'),
+  ...[['المفقود',lost.length+x.scopes.length],['للقراءة فقط',less.length],['المضاف',gained.length],['التعديل المضاف',raised.length]].map(([name,n])=>n&&`${name}: ${counted(n,'قسم')}.`)].filter(Boolean).join(' ');
 }
 
 const LEVEL={write:'تعديل',read:'قراءة فقط'};
@@ -95,16 +122,18 @@ function bar(routes){
  const tab=([id,label,symbol])=>`<span class="access-bar-tab${id===first?' is-first':''}"><i>${icon(symbol)}</i>${E(label)}</span>`;
  return `<div class="access-phone"><p>${icon('device-mobile')}شريط هاتفه</p><div class="access-bar">${tabs.map(tab).join('')}${tab(['','المزيد','dots-three'])}</div></div>`;
 }
+const whole=x=>({full:false,before:null,beforeFull:false,scopes:[],name:'',...x,beforeRoutes:x.beforeRoutes||(x.before?grantedRoutes(x.before):[])});
 /**
  * What the person will see. `levels`: the sections chosen; `routes`: the pages they open, of those the console has now;
- * `full`: every section for writing; `before`: what the account has today, none for an invitation; `scopes`: the names of
- * the older permissions it would lose.
+ * `full`: full access, not every section one by one; `before`, `beforeRoutes`, `beforeFull`: the same of what the account
+ * has today, none for an invitation; `scopes`: the names of the older permissions it would lose.
  */
-export function accessPreview({levels,routes,full=false,before=null,scopes=[],name=''}){
- if(!routes.length)return `<div class="access-none">${icon('eye')}<b>${scopes.length?'لا أقسام بعد':'لن يرى شيئًا بعد'}</b><span>${scopes.length?'صلاحياته الآن: '+E(scopes.join('، '))+'. ':''}اختيار قسم واحد على الأقل يكفي ${before?'لحفظ الصلاحيات':'لإرسال الدعوة'}.</span></div>`;
+export function accessPreview(choice){
+ const x=whole(choice),{levels,routes,full,before,scopes,name}=x;
+ if(!routes.length)return `<div class="access-none">${icon('eye')}<b>${scopes.length?'لا أقسام بعد':'لن يرى شيئًا بعد'}</b><span>${scopes.length?'صلاحياته الآن: '+E(scopes.join('، '))+'. ':''}يلزم اختيار قسم واحد على الأقل ${before?'لحفظ الصلاحيات':'لإرسال الدعوة'}.</span></div>`;
  // A section the console does not have now is in no menu, and nothing is said of it.
  const here=new Map([...levels].filter(([section])=>routes.some(([id])=>sectionOf(id)===section)));
- return `${before?changeList(before,levels,scopes):''}${menu(routes,levels,full,name)}${bar(routes)}<ul class="access-facts">${
+ return `${before?changeList(x):''}${menu(routes,levels,full,name)}${bar(routes)}<ul class="access-facts">${
   facts(here).map(([yes,said])=>`<li${yes?'':' class="is-no"'}>${icon(yes===true?'eye':yes||'x')}<span>${said}</span></li>`).join('')}</ul>`;
 }
 

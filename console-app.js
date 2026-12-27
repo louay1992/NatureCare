@@ -48,8 +48,8 @@ import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNaviga
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,ADMIN_SCOPES,adminInviteForm} from './console-users.js';
-import {sectionPermissions,readPermissions,paintPermissions,chooseSet,chosenLevels,accountLevels,isSectionWriteControl} from './console-permissions.js';
-import {accessPreview,grantedRoutes} from './console-access-sets.js';
+import {sectionPermissions,readPermissions,paintPermissions,chooseSet,restoreLevels,chosenLevels,accountLevels,isSectionWriteControl} from './console-permissions.js';
+import {accessPreview,accessSaid,grantedRoutes} from './console-access-sets.js';
 import {teamSheet,blankTeams,TEAM_PAGE,readTeamDirectory,teamWorkAction,teamWorkInput} from './console-teams.js';
 import {leadershipController,teamRequestsController,LEADERSHIP_ROUTE} from './console-leadership.js';
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
@@ -1946,15 +1946,20 @@ function openAdminInvite(email=''){
 }
 function paintAccess(form){
  paintPermissions(form,accessAccount);
- const levels=chosenLevels(form),full=readPermissions(form).mode==='full';
- form.querySelector('[data-access-preview]').innerHTML=accessPreview({levels,full,routes:openRoutes(full?fullRoutes:grantedRoutes(levels)),
-  before:accessAccount&&accountLevels(accessAccount),scopes:ADMIN_SCOPES.filter(([id])=>accessAccount?.permissions?.includes(id)).map(([,label])=>label),
-  name:accessAccount?accessAccount.name:form.elements.name.value.trim()});
+ const levels=chosenLevels(form),full=readPermissions(form).mode==='full',before=accessAccount&&accountLevels(accessAccount),beforeFull=accessAccount?.role==='full';
+ const open=(sections,all)=>openRoutes(all?fullRoutes:grantedRoutes(sections));
+ const choice={levels,full,routes:open(levels,full),before,beforeFull,beforeRoutes:before&&open(before,beforeFull),
+  scopes:ADMIN_SCOPES.filter(([id])=>accessAccount?.permissions?.includes(id)).map(([,label])=>label),
+  name:accessAccount?accessAccount.name:form.elements.name.value.trim()};
+ form.querySelector('[data-access-preview]').innerHTML=accessPreview(choice);
+ // Beside the choice on a computer nothing moves the focus to the preview, so what it means is said.
+ const said=form.querySelector('[data-access-said]'),text=accessSaid(choice);if(said.textContent!==text)said.textContent=text;
 }
 // On a phone and a small tablet the preview is a step of its own: Back returns to the choice, where it was left.
 const previewIsStep=form=>form.dataset.kind==='admin'&&matchMedia('(max-width:899px)').matches;
 function accessStep(form,step,still){
- const body=form.querySelector('.sheet-body');
+ // On a very low screen the whole form scrolls (console-access-sets.css).
+ const body=getComputedStyle(form).overflowY==='auto'?form:form.querySelector('.sheet-body');
  if(step==='preview')form.dataset.at=body.scrollTop;
  form.dataset.step=step;delete form.dataset.move;
  body.scrollTop=step==='preview'?0:Number(form.dataset.at||0);
@@ -4165,7 +4170,7 @@ document.addEventListener('change',e=>{
  if(e.target.name==='invite_kind'){void chooseInviteKind(invite,e.target.value);return;}
  if(e.target.matches('[data-ap-partner-choice]'))choosePartner(e.target);
  if(e.target.name==='access_set'){
-  chooseSet(invite,e.target.value);paintAccess(invite);
+  chooseSet(invite,e.target.value,accessAccount);paintAccess(invite);
   // The list opens under the last choice, below what is on the screen.
   if(e.target.value==='custom')e.target.closest('.access-set').scrollIntoView({block:'start',behavior:calm()?'instant':'smooth'});
  }else if(e.target.matches('[data-section]'))paintAccess(invite);
@@ -4177,6 +4182,12 @@ document.addEventListener('click',e=>{
   const form=bulk.form;
   for(const select of form.querySelectorAll('[data-section]'))select.value=bulk.dataset.permissionsAll;
   dirty=true;showInviteError(form,'');paintAccess(form);return;
+ }
+ const again=e.target.closest('#admin-invite-form [data-permissions-back]');
+ if(again&&!busy){
+  dirty=true;showInviteError(again.form,'');restoreLevels(again.form,again.dataset.permissionsBack,accessAccount);paintAccess(again.form);
+  // The button leaves with what it restored: the focus stays on the choice it belongs to.
+  again.form.querySelector('[name="access_set"]:checked').focus({preventScroll:true});return;
  }
  const step=e.target.closest('#admin-invite-form [data-access-step]');
  if(step&&!busy){if(step.dataset.accessStep==='preview')showAccess(step.form,!e.detail);else sheetLevel.pop();return;}

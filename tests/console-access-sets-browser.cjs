@@ -40,6 +40,7 @@ const send=form=>form.getByRole('button',{name:'إرسال الدعوة',exact:t
 const view=form=>form.getByRole('region',{name:'ما سيراه في اللوحة'});
 /** What the preview says: the entries of the menu, its bar and its statements. */
 const preview=async form=>({count:await said(form.locator('.access-menu-head small')),menu:await all(form.locator('.access-entry b')),bar:await all(form.locator('.access-bar-tab')),facts:await all(form.locator('.access-facts li'))});
+const sections=async()=>(await import('../console-model.js')).SECTION_ROUTES.map(([id])=>id).filter(id=>id!=='home');
 const sent=(page,name)=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).map(c=>c[1]),name);
 
 describe('ready access sets',{concurrency:2},()=>{
@@ -95,7 +96,7 @@ test('a bar of few sections fills the phone, and no two of its icons are the sam
 
 test('on a computer the choice and what will be seen stand side by side, and a set can be changed section by section',async t=>{
  const page=await open(t,'staff',{setup:owner}),form=await invite(page);
- await view(form).getByText('لن يرى شيئًا بعد').waitFor();assert.equal(await next(form).isVisible(),false);
+ await view(form).getByText('يلزم اختيار قسم واحد على الأقل لإرسال الدعوة.').waitFor();assert.equal(await next(form).isVisible(),false);
  await form.getByLabel('البريد الإلكتروني').fill('layla@example.test');
  await send(form).click();await form.getByRole('alert').filter({hasText:'يلزم اختيار قسم واحد على الأقل'}).waitFor();
  await pick(form,'الطلبات');
@@ -110,7 +111,8 @@ test('on a computer the choice and what will be seen stand side by side, and a s
  assert.equal(await form.getByLabel('الشحن',{exact:true}).inputValue(),'write');assert.equal(await said(custom.locator('small')),'بدأت من «الطلبات»');
  await form.getByLabel('الشحن',{exact:true}).selectOption('read');await form.getByLabel('المنتجات والأصناف',{exact:true}).selectOption('read');
  assert.equal(await said(custom.locator('small')),'بدأت من «الطلبات» مع تعديلين');
- assert.equal(await said(form.locator('.access-list summary small')),'4 قراءة فقط · 3 قراءة وتعديل');
+ assert.equal(await said(form.locator('.access-list summary small')),'5 قراءة فقط · 3 قراءة وتعديل');
+ assert.equal((await preview(form)).count,'8 أقسام','the list and the menu count the same sections');
  assert.deepEqual((await preview(form)).facts.slice(2),['يسجّل في المال: تأكيد التسليم','لا يستلم دفعات الكباتن']);
  // A search that finds nothing says so and changes nothing.
  await form.getByLabel('بحث في الأقسام').fill('لا شيء كهذا');await form.getByText('لا أقسام مطابقة للبحث.').waitFor();
@@ -124,6 +126,65 @@ test('on a computer the choice and what will be seen stand side by side, and a s
  assert.deepEqual(await sent(page,'owner-invite-admin'),[{console_email:'layla@example.test',name:'',mode:'full',permissions:[]}]);
 });
 
+test('leaving full access for every section one by one is a change, and so is the way back',async t=>{
+ const every=['home'].concat(await sections());
+ const page=await open(t,'staff',{setup:owner,arg:{accounts:[account('نور',[],{role:'full'}),account('سامر ديب',every.map(id=>`console:${id}:write`),{email:'all@example.test'}),account('ليلى',read('orders'),{email:'layla@example.test'})]}});
+ let form=await edit(page,'نور');const changes=()=>all(form.locator('.access-change,.access-same'));
+ assert.deepEqual(await changes(),['لا تغيير عن صلاحياته الحالية.']);
+ await pick(form,'اختيار قسم بقسم');
+ const ONLY='مؤشرات الرئيسية ومخططاتها، الموافقة على المسوّقات وإيقافهن، إعدادات التوصيل السريع';
+ assert.deepEqual(await changes(),['لن يبقى حسابًا كامل الصلاحيات، ومما يغيب عنه: '+ONLY,'سيفقد الوصول إلى: إدارة صفحة تحميل التطبيقات']);
+ assert.equal(await form.getByRole('button',{name:'استعادة صلاحياته الحالية'}).isVisible(),false,'its present access is the set «كل الأقسام»');
+ await pick(form,'كل الأقسام');assert.deepEqual(await changes(),['لا تغيير عن صلاحياته الحالية.']);
+ assert.equal((await preview(form)).facts.at(-1),'لا يدعو مستخدمين للوحة ولا يغيّر صلاحياتهم');
+ await form.getByRole('button',{name:'رجوع',exact:true}).click();await page.getByRole('button',{name:'مغادرة دون حفظ'}).click();await form.waitFor({state:'hidden'});
+ form=await edit(page,'سامر ديب');assert.deepEqual(await changes(),['لا تغيير عن صلاحياته الحالية.']);
+ await pick(form,'كل الأقسام');
+ assert.deepEqual(await changes(),['سيصبح حسابًا كامل الصلاحيات، ومما يُضاف له: '+ONLY,'سيُضاف: إدارة صفحة تحميل التطبيقات']);
+ await form.getByRole('button',{name:'حفظ الصلاحيات',exact:true}).click();await form.waitFor({state:'hidden'});
+ assert.deepEqual((await sent(page,'owner_save_console_permissions')).map(x=>x.p_mode),['full']);
+ // One section it reads today becomes one it changes: it is not counted among the new ones.
+ form=await edit(page,'ليلى');await pick(form,'كل الأقسام');
+ const {count}=await preview(form),n=parseInt(count);
+ assert.equal((await changes())[1],`سيُضاف: تعديل الطلبات، ${n-1} قسمًا في قائمته أدناه`);
+});
+
+test('a look at a ready set takes nothing: what the account has now, and what was chosen by hand, are one press away',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await open(t,'staff',{size,setup:owner,arg:{accounts:[account('سامر ديب',[...write('orders catalogue'),...read('teams')])]}});
+  let form=await edit(page,'سامر ديب');const own=form.getByRole('button',{name:'استعادة صلاحياته الحالية',exact:true}),mine=form.getByRole('button',{name:'استعادة اختيارك السابق',exact:true});
+  const level=name=>form.getByLabel(name,{exact:true}).inputValue(),note=()=>said(form.locator('.access-set').last().locator('small'));
+  assert.deepEqual([await own.isVisible(),await mine.isVisible()],[false,false],'nothing to restore yet');
+  // By keyboard one arrow is enough to choose the set beside it, and one more to come back.
+  await form.locator('[name=access_set]:checked').focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowUp');
+  assert.equal(await note(),'بدأت من «الطلبات»');assert.equal(await mine.isVisible(),false);
+  await own.click();assert.equal(await note(),'بدأت من صلاحياته الحالية');
+  assert.deepEqual([await level('الطلبات'),await level('المنتجات والأصناف'),await level('الفرق والمسوّقات'),await level('الشحن')],['write','write','read','none']);
+  assert.equal(await form.locator('.access-same').count(),1);assert.equal(await own.isVisible(),false);
+  assert.equal(await page.evaluate(()=>document.activeElement.name),'access_set','the focus is not lost with the button');
+  // A list changed by hand waits too, and the present access beside it.
+  await form.getByLabel('الشحن',{exact:true}).selectOption('write');await pick(form,'المستودع');await pick(form,'المالية');await pick(form,'اختيار قسم بقسم');
+  assert.equal(await level('الشحن'),'none');assert.deepEqual([await own.isVisible(),await mine.isVisible()],[true,true]);
+  await mine.click();assert.equal(await note(),'بدأت من صلاحياته الحالية مع تعديل واحد');assert.equal(await level('الشحن'),'write');
+  assert.deepEqual([await own.isVisible(),await mine.isVisible()],[true,false]);
+  await own.click();assert.equal(await level('الشحن'),'none');
+  // An invitation has no present access: only what was chosen by hand comes back.
+  await form.locator('.access-back').click();await page.getByRole('button',{name:'مغادرة دون حفظ'}).click();await form.waitFor({state:'hidden'});
+  form=await invite(page);await pick(form,'اختيار قسم بقسم');await form.getByLabel('الشحن',{exact:true}).selectOption('read');await pick(form,'الطلبات');await pick(form,'اختيار قسم بقسم');
+  assert.equal(await own.isVisible(),false);await mine.click();assert.equal(await level('الشحن'),'read');assert.equal(await level('الطلبات'),'none');
+ }
+});
+
+test('what a choice changes is said to a screen reader in one short sentence',async t=>{
+ const page=await open(t,'staff',{setup:owner,arg:{accounts:[account('سامر ديب',[...read('orders stock'),...write('finance peer-stock')])]}});
+ let form=await invite(page);const status=form.getByRole('status');
+ await pick(form,'المستودع');assert.equal(await said(status),'5 أقسام في قائمته.');
+ await form.getByRole('button',{name:'رجوع',exact:true}).click();await page.getByRole('button',{name:'مغادرة دون حفظ'}).click();await form.waitFor({state:'hidden'});
+ form=await edit(page,'سامر ديب');
+ await pick(form,'المستودع');assert.equal(await said(status),'5 أقسام في قائمته. المفقود: قسمان. المضاف: قسمان. التعديل المضاف: قسمان.');
+ await pick(form,'اختيار قسم بقسم');await form.getByRole('button',{name:'استعادة صلاحياته الحالية'}).click();assert.equal(await said(status),'5 أقسام في قائمته. لا تغيير عن صلاحياته الحالية.');
+});
+
 test('changing an account says first what it loses, what becomes reading only and what is added',async t=>{
  const before=[...write('orders finance peer-stock'),...read('stock')];
  for(const size of [PHONE,DESK]){
@@ -132,7 +193,7 @@ test('changing an account says first what it loses, what becomes reading only an
   // Its sections are no ready set: it opens section by section, as it is.
   assert.equal(await form.getByRole('radio',{name:/^اختيار قسم بقسم/}).isChecked(),true);assert.equal(await form.getByLabel('المستودعات والمخزون',{exact:true}).inputValue(),'read');
   await pick(form,'المستودع');if(size===PHONE)await next(form).click();
-  assert.deepEqual(await all(form.locator('.access-change')),['سيفقد الوصول إلى: الطلبات، التحصيل والحسابات','سيُضاف: تعديل المستودعات والمخزون، فواتير المنتجات، مناقلات المستودعات']);
+  assert.deepEqual(await all(form.locator('.access-change')),['سيفقد الوصول إلى: الطلبات، التحصيل والحسابات','سيُضاف: تعديل المستودعات والمخزون، تعديل طلبات انتظار المنتجات، فواتير المنتجات، مناقلات المستودعات']);
   if(size===PHONE)await back(form).click();
   await pick(form,'اختيار قسم بقسم');await form.getByLabel('المناقلات بين الكباتن',{exact:true}).selectOption('read');if(size===PHONE)await next(form).click();
   assert.equal((await all(form.locator('.access-change'))).includes('سيصبح للقراءة فقط: المناقلات بين الكباتن'),true);
