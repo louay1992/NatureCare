@@ -667,8 +667,7 @@ function ProductGallery({ product, height, originRef }: GalleryProps) {
         else if (originRef) (originRef as React.RefObject<React.ComponentRef<typeof View> | null>).current = node;
       }} collapsable={false} style={{height, overflow: "hidden", borderRadius: 18}}>
         <NatureCareUIProvider theme={{...theme, surfaceAlt: color.surface, line: color.line, radius: {...theme.radius, xl: 18}}} reduceMotion={reduced}>
-        <View style={{marginHorizontal:-10}}>
-        <SwipeDeck testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height + 14} reduced={reduced} nudge={nudge}
+        <SwipeDeck flush testID="product-deck" count={media.length} index={index} onIndex={setSelected} height={height} reduced={reduced} nudge={nudge}
           onStep={(at) => sound("swipe_photo", { index: at })} onEdge={() => sound("swipe_edge")}
           renderItem={(at, active) => <DeckFace active={active && (!viewer || viewer.index === at)} item={media[at]} cover={cover} label={product.name} />}
           onOpen={open} labelOf={counter} hint="اضغطي مرتين لفتح المعاينة، واسحبي للتنقل بين الصور"
@@ -695,7 +694,6 @@ function ProductGallery({ product, height, originRef }: GalleryProps) {
               </View>
             )}
           </>} />
-        </View>
         </NatureCareUIProvider>
       </View>
       {thumbs && <View style={[rtlRow,{justifyContent:"space-between"}]} testID="gallery-thumbnails">
@@ -750,6 +748,9 @@ function MediaViewer({ sound, media, start, from, cover, title, reduced, saves, 
   const color = usePalette();
   const styles = useStyles();
   const screen = useWindowDimensions();
+  // Header, media tabs and footer have different heights. Measure the untransformed
+  // slot so both directions of the zoom use the visible picture as their anchor.
+  const slot = useSharedValue<Rect | null>(null);
   const [index, setIndex] = useState(start);
   const progress = useSharedValue(0);
   const lift = useSharedValue(0), page = useSharedValue(0), shown = useSharedValue(1);
@@ -788,10 +789,11 @@ function MediaViewer({ sound, media, start, from, cover, title, reduced, saves, 
     const p = progress.get();
     const l = lift.get();
     const shrink = 1 - Math.min(0.15, Math.abs(l) / Math.max(1, screen.height) * 0.5);
-    if (reduced || !from) return { opacity: p * shown.get(), transform: [{ translateX: page.get() }, { translateY: l }, { scale: (0.97 + 0.03 * p) * shrink }] };
-    const scale = from.width / Math.max(1, screen.width);
-    const dx = from.x + from.width / 2 - screen.width / 2;
-    const dy = from.y + from.height / 2 - screen.height / 2;
+    if (reduced || !from) return { opacity: p * shown.get(), transform: [{ translateX: page.get() }, { translateY: l }, { scale: reduced ? 1 : (0.97 + 0.03 * p) * shrink }] };
+    const frame = slot.get() ?? { x: 0, y: 0, width: screen.width, height: screen.height };
+    const scale = from.width / Math.max(1, frame.width);
+    const dx = from.x + from.width / 2 - (frame.x + frame.width / 2);
+    const dy = from.y + from.height / 2 - (frame.y + frame.height / 2);
     return { opacity: shown.get(), transform: [{ translateX: dx * (1 - p) + page.get() }, { translateY: dy * (1 - p) + l }, { scale: (scale + (1 - scale) * p) * shrink }] };
   });
   // A turn (plan 007): the media slides out the way it goes (180 ms), the next one comes in from the other side (220 ms).
@@ -865,10 +867,14 @@ function MediaViewer({ sound, media, start, from, cover, title, reduced, saves, 
             })}
           </Animated.View>
         )}
-        <Animated.View style={[styles.fill, body]}>
-          <Viewing key={entry.kind === "spin360" ? entry.frames.join("|") : entry.url} media={entry} cover={cover} label={title} motion={motion}
-            toPictures={kinds.includes("image") ? () => jump(firstOfKind(media, "image")) : undefined} />
-        </Animated.View>
+        <View style={styles.fill} onLayout={({ nativeEvent: { layout: { x, y, width, height } } }) => {
+          if (width > 0 && height > 0) slot.set({ x, y, width, height });
+        }}>
+          <Animated.View style={[styles.fill, body]}>
+            <Viewing key={entry.kind === "spin360" ? entry.frames.join("|") : entry.url} media={entry} cover={cover} label={title} motion={motion}
+              toPictures={kinds.includes("image") ? () => jump(firstOfKind(media, "image")) : undefined} />
+          </Animated.View>
+        </View>
         {media.length > 1 && <Animated.View style={[styles.navigation, chrome]}>
           <IconButton dark icon={ChevronRight} label="الوسيط السابق" disabled={index === 0} onPress={() => turn(-1)} />
           <Txt kind="caption" tone="onHero">{index + 1} من {media.length}</Txt>
