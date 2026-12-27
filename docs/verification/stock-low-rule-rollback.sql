@@ -1,7 +1,14 @@
 -- The way back from supabase/migrations/20261231040000_stock_low_rule.sql: the home alert, the warehouse header and the
 -- warehouse list as they were before it, without the run-out page. It changes functions only, never data. A screen that
 -- calls admin_stock_runout must go first. The list is the one 20261231030000 leaves, so this runs before the way back of
--- that migration, never after it.
+-- that migration, never after it. 20261231045600_transfer_draft_days.sql reads the helpers dropped at the end, and Postgres
+-- does not say so: its own way back, transfer-draft-days-rollback.sql, goes first, and this stops until it has.
+do $$
+begin
+  if (select md5(prosrc) from pg_proc where oid = 'public.admin_low_stock_draft(uuid)'::regprocedure) <> 'af64da89341cbe397fe136a9c6eb7dcc' then
+    raise exception 'admin_low_stock_draft still reads the low-stock rule: run docs/verification/transfer-draft-days-rollback.sql first';
+  end if;
+end $$;
 
 CREATE OR REPLACE FUNCTION naturecare_private.attention_base()
  RETURNS jsonb
