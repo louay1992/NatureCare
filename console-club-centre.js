@@ -25,18 +25,6 @@ function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY)
 
 export function createClubCentre({ backend, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {} }) {
   const api = clubApi(backend);
-  let drawCentre;
-  async function mountDrawCentre(target) {
-    try {
-      const { createPlusDraw } = await import("./console-plus-draw.js");
-      if (!root.contains(target)) return;
-      drawCentre ??= createPlusDraw({ api, canManage: canManageRewardWheels, verifyOwner, ask, busy, toast, show, data,
-        upload: (file) => backend.uploadMedia(file, { side: 640 }) });
-      drawCentre.mount(target);
-    } catch {
-      if (root.contains(target)) target.innerHTML = V.errorState("تعذّر فتح أنشطة Plus.", "retry");
-    }
-  }
   const studio = designStudio({ backend, api, data, verifyOwner });
   const st = {
     section: SECTION_IDS.includes(section) ? section : section === "goal-wizard" ? "goals" : rememberedSection(),
@@ -329,6 +317,18 @@ export function createClubCentre({ backend, data = () => ({}), canManageRewardWh
     if (!ink || !tab || !tab.offsetWidth) return;
     ink.style.transition = animate && !reduced() ? "" : "none";
     ink.style.width = tab.offsetWidth + "px"; ink.style.transform = `translateX(${tab.offsetLeft}px)`;
+  }
+  let drawCentre;
+  async function mountDrawCentre(target) {
+    try {
+      const { createPlusDraw } = await import("./console-plus-draw.js");
+      if (!root.contains(target)) return;
+      drawCentre ??= createPlusDraw({ api, canManage: canManageRewardWheels, verifyOwner, ask, busy, toast, show, data,
+        upload: (file) => backend.uploadMedia(file, { side: 640 }) });
+      drawCentre.mount(target);
+    } catch {
+      if (root.contains(target)) target.innerHTML = V.errorState("تعذّر فتح أنشطة Plus.", "retry");
+    }
   }
   function sectionHTML() {
     const s = st.section, now = Date.now();
