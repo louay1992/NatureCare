@@ -15,3 +15,10 @@ test('nothing but an id goes into an address',async()=>{
  for(const record of [null,{kind:'offer',id:ID},{kind:'order'},{kind:'order',id:null},{kind:'order',id:'زبونة الشام'},{kind:'order',id:'0933 111 222'},{kind:'person',id:ID},{kind:'person',role:'',id:ID}])
   assert.equal(recordHash(record),'',JSON.stringify(record));
 });
+
+test('an address of a section alone, an old one, or one that was cut names no record',async()=>{
+ const {readAddress}=await links;
+ for(const [hash,route,cut] of [['',"",false],['#orders','orders',false],['#nothing','nothing',false],['#orders/','orders',true],['#orders/a b','orders',true],
+  ['#orders/'+ID+'/more','orders',true],['#staff/'+ID,'staff',true],['#finance/'+ID,'finance',true]])
+  assert.deepEqual(readAddress(hash),{route,record:null,cut},hash);
+});
