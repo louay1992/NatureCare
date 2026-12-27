@@ -231,9 +231,11 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   }catch(e){if(current())m.exportError=arabicError(e,'تعذّر تصدير التقرير. يمكن إعادة المحاولة.');}
   finally{if(current()){m.exportBusy=false;m.exportProgress='';paint();}}
  }
+ // Other rows are asked for: a file of the earlier ones is no longer wanted.
+ function filterReport(search,state){m.search=search;m.state=state;m.offset=0;++exportRead;m.exportBusy=false;m.exportProgress='';clearDetails();void loadReport();}
  function submit(event){const form=event.target.closest('[data-ca-form]');if(!form)return;event.preventDefault();const v=Object.fromEntries(new FormData(form));
   if(form.dataset.caForm==='archive'){if(v.from&&v.to&&v.from>v.to){m.archiveError='تاريخ النهاية يجب أن يلي البداية.';paint();return;}m.from=v.from;m.to=v.to;m.archiveOffset=0;void loadArchive();}
-  else{const box=name=>host.querySelector(`[data-ca-form="accounts"] [name="${name}"]`)?.value;m.search=(box('search')||'').trim();m.state=box('state')||'';m.offset=0;++exportRead;m.exportBusy=false;clearDetails();void loadReport();}
+  else{const box=name=>host.querySelector(`[data-ca-form="accounts"] [name="${name}"]`)?.value;filterReport((box('search')||'').trim(),box('state')||'');}
  }
  function click(event){const c=event.target.closest('[data-action]');if(!c||!host?.contains(c)||c.disabled)return;const a=c.dataset.action;
   if(a==='ca-cases')followups.showList();else if(a==='ca-case'){const i=m.detail?.rows[Number(c.dataset.index)];if(i)followups.open({report:m.selected,captain:m.detail.person.captain_id,currency:m.detail.person.currency,key:i.key});}
@@ -249,7 +251,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   else if(a==='ca-evidence-prev'||a==='ca-evidence-next'){if(m.evidence)void evidence(m.evidence.issue,m.evidenceOffset+(a==='ca-evidence-prev'?-40:40));}
   else if(a==='ca-evidence-close'){++evidenceRead;m.evidence=null;m.evidenceBusy=false;m.evidenceError='';paint();}
   else if(a==='ca-excel'||a==='ca-print')void exportData(a==='ca-excel'?'excel':'print');
-  else if(a==='ca-clear'){m.search=m.state='';m.offset=0;clearDetails();void loadReport();}
+  else if(a==='ca-clear')filterReport('','');
   else if(a==='ca-export-cancel'){for(const f of frames)f.remove();frames.clear();++exportRead;m.exportBusy=false;m.exportProgress='';paint();}
   else if(a==='ca-history-focus'){host.querySelector('.ca-history')?.focus();host.querySelector('.ca-history')?.scrollIntoView({block:'nearest'});}
   else if(a==='ca-filter'||a==='ca-history-filter')c.closest('form')?.requestSubmit();

@@ -23,7 +23,7 @@ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{u
  if(name==='admin_custody_audit_report'){
   const shown=window.viewOnly?{...row,source_total:'139190',ledger_gap:'0',issue_count:0}:row;
   const r={...run,id:args.p_report,status:window.queued&&args.p_report!=='saved'?'queued':'completed'};
-  data={run:r,rows:r.status==='queued'?[]:args.p_state==='matched'?[{...row,captain_id:'captain-two',name:'كابتن ثانٍ',state:'matched',issue_count:0}]:[shown],total:1,has_more:false};
+  data={run:r,rows:r.status==='queued'||args.p_search==='زز'?[]:args.p_state==='matched'?[{...row,captain_id:'captain-two',name:'كابتن ثانٍ',state:'matched',issue_count:0}]:[shown],total:1,has_more:false};
   if(window.holdReport)return new Promise(resolve=>window.releaseReport=()=>resolve({data,error:null}));
  }
  if(name==='admin_custody_audit_issues')data={person:window.viewOnly?{...row,source_total:'139190',ledger_gap:'0',operational_total:window.noOperational?null:'139290',operational_gap:window.noOperational?null:'100',state:window.noOperational?'review':'difference',issue_count:0}:row,rows:window.viewOnly?[]:[issue],has_more:false};
@@ -68,6 +68,12 @@ window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{u
   const download=page.waitForEvent('download');await area.locator('[data-action=ca-excel]').click();const file=await download;assert.match(file.suggestedFilename(),/NC-REC-000032.xlsx/);
   assert.deepEqual(await page.evaluate(n=>window.calls.slice(n).map(([k])=>k).filter(k=>k.startsWith('admin_custody_')),callsBefore),['admin_custody_export_page']);
   const Excel=require('exceljs'),book=new Excel.Workbook();await book.xlsx.readFile(await file.path());assert.equal(book.worksheets.length,5);assert.equal(book.getWorksheet('الفروق').getCell('E5').value,'طلب #34');assert.equal(book.getWorksheet('أدلة القيود').getCell('G5').value,'تحصيل طلب');
+  // Rows that are asked for again end the file of the earlier ones, by the button of the empty list as well.
+  await area.locator('[name=search]').fill('زز');await area.locator('[data-action=ca-filter]').click();await area.locator('[data-action=ca-clear]').waitFor();
+  await page.evaluate(()=>{window.holdReport=true;});await area.locator('[data-action=ca-excel]').click();await area.locator('.ca-export-status').waitFor();
+  await page.evaluate(()=>{window.holdReport=false;});await area.locator('[data-action=ca-clear]').click();await area.locator('[data-action=ca-person]').waitFor();
+  await page.evaluate(()=>window.releaseReport());await page.waitForTimeout(150);
+  assert.deepEqual([await area.locator('.ca-export-status').count(),await area.locator('[data-action=ca-excel]').isDisabled()],[0,false],'clearing the filters ends the export');
   await area.locator('[name=state]').selectOption('matched');await area.locator('[data-action=ca-filter]').click();await area.getByRole('button',{name:/كابتن ثانٍ/}).waitFor();assert.equal(await area.locator('.ca-detail').count(),0);
   await page.evaluate(()=>{window.configured=false;});await area.locator('[data-action=ca-refresh]').click();await area.getByText(/الجدولة غير متاحة/).waitFor();
   // New session with write permission: lost acknowledgement must reuse the same idempotency key.
