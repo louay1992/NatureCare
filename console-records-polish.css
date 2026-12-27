@@ -775,7 +775,7 @@
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll { --rec-row: 4px; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll > table > tbody > tr > td { height: 46px; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll > table > thead > tr > th { padding-block: 8px; }
-    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > small:not(:first-child) { display: inline-block; margin-block: 0; }
+    html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > small:not(:first-child,.creq-kind-line) { display: inline-block; margin-block: 0; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > .ops-confirm { display: inline-block; margin-block: 0; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td:has(> small:not(:first-child),> .ops-confirm) { white-space: normal; }
     html[data-nc-style] #main :is(.page-heading.is-list ~ .panel,.ship-body > .panel) .table-scroll td > :is(b,strong,span):has(+ :is(small,.ops-confirm)) { white-space: nowrap; }

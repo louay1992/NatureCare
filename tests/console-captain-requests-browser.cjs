@@ -76,8 +76,11 @@ const fixture=`
   assert.deepEqual(await main.locator('tr[data-creq-row]').evaluateAll(rows=>rows.map(r=>r.dataset.creqRow)),['r1','r2','r3']);
   // The record docks beside the list; approving takes a second, explicit tap that names the amount.
   const sheet=page.locator('#sheet');
+  const shown=selector=>main.locator('tr[data-creq-row="r1"] '+selector).isVisible();
+  assert.deepEqual([await shown('.creq-kind-line'),await shown('.creq-type')],[false,true],'the type is said once');
   await main.locator('tr[data-creq-row="r1"]').click();
   await sheet.getByRole('heading',{name:/طلب #1/}).waitFor();
+  assert.deepEqual([await shown('.creq-kind-line'),await shown('.creq-type'),await shown('strong.amount'),await shown('.badge')],[true,false,true,true],'beside a record the row keeps its amount and its state');
   await sheet.getByRole('button',{name:'اعتماد'}).click();
   assert.ok(!(await page.evaluate(()=>window.calls.some(([n])=>n==='admin_decide_captain_payment_request'))),'the first tap only asks to confirm');
   await sheet.getByRole('button',{name:'تأكيد خصم 20,000 ل.س'}).click();

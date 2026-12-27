@@ -98,6 +98,9 @@ html[data-nc-style] #main .wt-table tbody tr[data-wt-last]:not([data-current]) >
   .workspace.has-record #main .wt-table:is(.finance-table,.ops-table) :is(td,th):not([hidden]) { display:table-cell; }
   .workspace.has-record #main .wt-table.finance-table :is(th,td):is([data-wt-col="2"],[data-wt-col="4"]),
   .workspace.has-record #main .wt-table.ops-table :is(th,td):is([data-wt-col="3"],[data-wt-col="4"],[data-wt-col="6"],[data-wt-col="7"]) { display:none; }
+  /* Payments beside a record keep the amount and the state; the type stands under the captain (.creq-kind-line). */
+  .workspace.has-record #main .wt-table.creq-table :is(th,td):is([data-wt-col="3"],[data-wt-col="6"]):not([hidden]) { display:table-cell; }
+  .workspace.has-record #main .wt-table.creq-table :is(th,td):is([data-wt-col="2"],[data-wt-col="5"]) { display:none; }
 }
 @media(max-width:760px) {
   #main .wt-scroll:has(.wt-card-table) { overflow:visible; max-height:none; scrollbar-gutter:auto; }
