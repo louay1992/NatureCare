@@ -3617,7 +3617,13 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 /* Text made larger in the browser on a phone: the build writes these widths in em (scripts/console-text-size.cjs), so
    260px of room is a 390px phone at 150% or a 320px one at 125%. No phone is this narrow at the usual size. What stands
    side by side goes one under the other, and a word or an amount keeps its line. */
-@media(max-width:319px){.sidebar nav{grid-auto-rows:max-content}}
+@media(max-width:319px){
+ .sidebar nav{grid-auto-rows:max-content}
+ #page :is(.profit-fields,.peer-filters,.ca-history-filter){grid-template-columns:minmax(0,1fr)}
+ #page .profit-fields>*{grid-column:auto}
+ #page :is(.team-work,.pickup-filters) .toolbar .filter-control,#page .pickup-toolbar .filter-control{flex-basis:100%}
+ #page .tr-search{grid-template-columns:minmax(0,1fr)}
+}
 @media(max-width:260px){
  .journey-panel,.inv-kpis,.peer-metrics,.metrics,.metrics.three,#main .profit-metrics{grid-template-columns:minmax(0,1fr)}
  html[data-nc-style] .sidebar :is(nav,.nc-faves:not([hidden])){grid-template-columns:minmax(0,1fr)}
