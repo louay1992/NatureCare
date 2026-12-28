@@ -260,15 +260,18 @@ test('an account that only reads the warehouses reads the page and is offered no
  assert.ok(await page.locator('#page [data-action=runout-state] >> visible=true').count()>3);
  assert.ok(await page.locator('#page [data-action=runout-warehouse] >> visible=true').count());
  assert.equal(await page.locator('#page [data-action=way]').count(),0,'the products are not hers to open');
+ // The name is still the name of the line, and not a remark.
+ assert.deepEqual(await page.locator('#page .ro-name .way-text').first().evaluate(e=>{const c=getComputedStyle(e);return [Number(c.fontWeight)>=600,c.color===getComputedStyle(document.querySelector('#page h2')).color,parseFloat(c.fontSize)>=14];}),[true,true,true]);
 });
 
 test('a phone: cards with the same facts and actions, and nothing wider than the screen',async t=>{
  for(const size of [{width:320,height:700},PHONE]){
   const page=await start(t,'stock',{size});await view(page).click();await rows(page).first().waitFor();
   assert.equal(await rows(page).count(),4);assert.equal(await wide(page),0,size.width+': no sideways page');
-  const card=page.locator(`#page [data-runout-row="${P(2)}"]`);assert.match(await said(card),/ناقص في مستودعين.*نحو 26 يومًا/);
+  const card=page.locator(`#page [data-runout-row="${P(2)}"]`);assert.match(await said(card),/ناقص في مستودعين.*بيع 45 في 28 يومًا.*نحو 26 يومًا/);
   await card.locator('summary').click();
   assert.equal(await card.locator('[data-runout-at]').count(),3);
+  assert.ok(await card.locator('[data-runout-at] .badge').evaluateAll(all=>all.every(b=>b.getBoundingClientRect().height<32)),size.width+': the state of a warehouse stands on one line');
   for(const b of await card.locator('button >> visible=true').all()){const box=await b.boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=size.width,await b.innerText()+' '+JSON.stringify(box));}
   await card.locator('[data-action=runout-transfer]').first().click();await page.locator('#sheet .low-stock-choice').first().waitFor();
   await page.locator('#sheet [data-action=close]').first().click();await page.waitForFunction(()=>!document.querySelector('#sheet').open);
@@ -277,6 +280,13 @@ test('a phone: cards with the same facts and actions, and nothing wider than the
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_stock_runout').at(-1)[1].p_warehouse);
   assert.equal(await wide(page),0);
  }
+});
+
+test('the header of a warehouse without a province starts with its captain',async t=>{
+ const page=await start(t,'stock');await page.locator('#page [data-warehouse-row]').first().waitFor();
+ await page.evaluate(()=>{const all=window.replies.admin_inventory_warehouses;window.replies.admin_inventory_warehouses=()=>all().map(w=>({...w,province:''}));});
+ await page.locator('[data-action="refresh"]').first().click();await page.locator(`#page [data-action=inventory-warehouse][data-value="${W1}"]`).click();
+ await page.locator('#page [data-stock-row]').first().waitFor();assert.equal(await said(page.locator('#page .warehouse-profile p')),'سامي');
 });
 
 test('the quick search opens it, and its words can be read in every style',async t=>{

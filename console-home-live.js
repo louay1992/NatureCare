@@ -2,7 +2,7 @@
 // date where they stand. The page is drawn from its state, so the same drawing before and after a change says what to
 // touch. In «يحتاج تدخلك» no row moves: one that no longer waits stays in its place and says so, a new one comes last, and
 // the order by urgency returns with the next draw of the page.
-import {homePage,todaySlot} from './console-home.js';
+import {homePage,todaySlot,foldAttention} from './console-home.js';
 import {icon} from './console-views.js';
 import {needLabel} from './console-live.js';
 import {patch,tint} from './console-live-view.js';
@@ -48,7 +48,7 @@ const KEEP='.attention-subrows';
 // Its height, to the part of a pixel: a rounded one moves what is under it.
 const hold=node=>{if(node)node.style.minHeight=node.getBoundingClientRect().height+'px';};
 // As it was drawn: without the tint and the height that are put on it here.
-const unlit=node=>{const clone=node.cloneNode(true);clone.classList.remove('live-changed');for(const n of [clone,...clone.querySelectorAll('.attention-copy')])n.removeAttribute('style');return clone;};
+const unlit=node=>{const clone=node.cloneNode(true);clone.classList.remove('live-changed');clone.removeAttribute('data-rest');for(const n of [clone,...clone.querySelectorAll('.attention-copy')])n.removeAttribute('style');return clone;};
 // What is being read, in the middle of the screen, stays where it is while a list above it grows: a row of it, or the
 // chart and the orders under it.
 function still(work){
@@ -152,7 +152,7 @@ export function paintHomeLive(state,put){
  // What each slot was last drawn from (paintTrendsSlot in console-app.js).
  if(slot)slot.dataset.drawn=trendsPanel(state.trends);
  if(today)today.dataset.drawn=todaySlot(state);
- const fresh=still(()=>attention(root,after));
+ const fresh=still(()=>{const rows=attention(root,after);foldAttention(root.querySelector('[data-attention-list]'));return rows;});
  tint(fresh);
  // Their count lights up too: it stands beside the title, where the row itself may be out of sight.
  if(fresh.length)tint([...root.querySelectorAll('[data-attention-count]')]);

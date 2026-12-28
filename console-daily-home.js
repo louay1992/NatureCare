@@ -72,7 +72,7 @@ export function mountWorkHome(state,backend,canRead) {
   // A long list leaves room beside it, and so does a page with neither a chart nor an order: the rest of the page stands
   // there. The list is measured as the page is drawn, never while it is read.
   const main = root.querySelector('.home-main'), lower = root.querySelector('.home-lower');
-  root.dataset.workLong ??= String(root.querySelectorAll('.attention-group>:is(.attention-row,.attention-wait)').length > 6);
+  root.dataset.workLong ??= String(root.querySelectorAll('.attention-group>:is(.attention-row,.attention-wait):not([data-rest])').length > 6);
   const bare = state.trends.result && !pair.childElementCount && !main.querySelector('.nc-open-orders');
   const place = root.dataset.workLong === 'true' || bare ? main : root;
   if (lower.parentElement !== place) place.append(lower);

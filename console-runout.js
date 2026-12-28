@@ -99,7 +99,7 @@ function line(s,row,names,one,open){
 function card(s,row,names,one){
  const pic=thumb(pictures(s.data.media).get(row.product_id)?.url),never=!row.warehouses.length,near=nearest(row,names),todo=actions(s,row),read=canRead(s)('catalogue');
  return phoneCard({attrs:`data-runout-row="${E(row.product_id)}"`,cls:'ro-card',title:row.name,tag:pic,
-  lines:[{html:badgeOf(row,one)},one?'':[empties(row),places(row,names)].filter(Boolean).join(' · '),{html:[never?'':'المتاح <bdi dir="ltr">'+N(row.available)+'</bdi>',row.incoming?'في الطريق '+N(row.incoming):'','مبيع 28 يومًا '+N(row.sold_28)].filter(Boolean).join(' · ')}],
+  lines:[{html:badgeOf(row,one)},one?'':[empties(row),places(row,names)].filter(Boolean).join(' · '),{html:[never?'':'المتاح <bdi dir="ltr">'+N(row.available)+'</bdi>',row.incoming?'في الطريق '+N(row.incoming):'',row.sold_28?'بيع '+N(row.sold_28)+' في 28 يومًا':'لا مبيع في 28 يومًا'].filter(Boolean).join(' · ')}],
   side:E([row.state==='out'?'':row.days_left!=null&&row.available>0?'يكفي '+lasts(row):lasts(row),near].filter(Boolean).join(' · ')),
   more:`${todo||read?`<div class="pl-card-actions">${todo}${read?wayLink({route:'catalogue',page:'products',id:row.product_id},'المنتج',{canRead:canRead(s),icon:'leaf'}):''}</div>`:''}
    ${cardFacts([['مبيع 7 أيام',N(row.sold_7)],['المحجوز',row.reserved?N(row.reserved):''],['داخل العلب',row.openable?N(row.openable):''],['الرمز',row.code?`<bdi dir="ltr">${E(row.code)}</bdi>`:''],['الصنف',E(row.category||'')]])}${shelfCards(s,row,names)}`});

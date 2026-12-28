@@ -45,6 +45,23 @@ test('on a desktop what needs the administration stands beside the chart on the 
  });
 });
 
+test('the names of a line take two lines at most, and its number stays',async()=>{
+ await withConsole(async open=>{
+  const long=['زيت الأرغان المغربي للشعر والبشرة والأظافر بتركيبة مركّزة من الدرجة الأولى','صابون الغار الحلبي التقليدي بزيت الزيتون البكر الممتاز','كريم الورد الدمشقي للعناية الليلية المكثّفة بالبشرة الجافة والحساسة','سيروم فيتامين سي'].join('، ');
+  for(const width of [320,390,1440]){
+   const it=await home(open,{width,height:800},[{...three[0],names:long,out:12},{...three[1],names:long}]);
+   for(const id of ['low_stock','not_ready']){
+    const row=it.page.locator(`[data-attention-key="attention-open:${id}"]`),lines=await row.locator('.attention-names').evaluate(p=>p.getBoundingClientRect().height/parseFloat(getComputedStyle(p).lineHeight));
+    assert.ok(lines<2.1,`${id} at ${width}: ${lines}`);assert.match(await row.innerText(),/زيت الأرغان المغربي/);
+   }
+   assert.match(await it.page.locator('[data-attention-key="attention-open:low_stock"]').innerText(),/نفد 12 منتجًا منها من كل المستودعات/);
+   // «المهام» has a mark of its own: the bell above is the notices, with another number.
+   const mark=at=>it.page.locator(at).first().getAttribute('href');
+   assert.notEqual(await mark('.nc-home-jump use'),await mark('.topbar [data-action="notifications"] use'));
+  }
+ });
+});
+
 test('on a phone the numbers lead, then what needs the administration, then the chart',async()=>{
  await withConsole(async open=>{
   for(const viewport of [{width:390,height:844},{width:320,height:640}]){

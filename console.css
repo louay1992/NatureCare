@@ -5903,6 +5903,9 @@ html[data-nc-style] .runout-panel>.ro-states{background:none}
 .ro-row td:nth-child(2){min-width:12rem;max-width:20rem;white-space:normal}.ro-row td:nth-child(6){min-width:8rem;white-space:normal}.ro-row td:is(:nth-child(3),:nth-child(5)) small{white-space:nowrap}
 .ro-under>td{padding-block:4px 14px!important;background:var(--nc-soft,var(--paper))}
 .ro-under table{min-width:0!important;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+/* A name that opens nothing for this account is a name all the same. */
+.ro-name .way-text{color:var(--ink);font-size:.9375rem;font-weight:600;overflow-wrap:anywhere}
+.ro-shelves strong{min-width:0;overflow-wrap:anywhere}.ro-shelves .badge{flex:none;white-space:nowrap}
 .ro-under th{color:var(--nc-muted,var(--muted));font-size:12px;font-weight:600}
 .ro-shelves{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
 .ro-shelves li{padding-top:10px;border-top:1px solid var(--line)}.ro-shelves li>div:first-child{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.ro-shelves p{margin:2px 0 0;color:var(--muted);font-size:.8125rem}

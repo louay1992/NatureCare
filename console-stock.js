@@ -121,7 +121,7 @@ export function warehouseWorkspace(s) {
   if (!w) return st.error?inventoryError(st.error,'inventory-retry'):'<p role="status">جارٍ تحميل المستودع…</p>';
   const header = `<section class="panel warehouse-profile"><div>
     ${button(st.view==='runout'?'ينفد قريبًا':'كل المستودعات','inventory-warehouse','','text','caret-left')}
-    <h2>${E(w.name)}</h2><p>${E(w.province||'')}${w.captains?' · '+E(w.captains):''}</p></div>
+    <h2>${E(w.name)}</h2><p>${E([w.province,w.captains].filter(Boolean).join(' · '))}</p></div>
     <div class="warehouse-counts"><span><b>${w.products==null?'—':N(w.products)}</b>أصناف موجودة</span>
       ${w.out!=null&&w.low>0?`<button type="button" class="count-open" data-action="stock-short" data-value="${E(w.id)}"><b>${N(w.low)}</b>${lowWords(w)}</button>`:`<span><b>${w.low==null?'—':N(w.low)}</b>${lowWords(w)}</span>`}${lowTransfer(w)}</div>
   </section><nav class="segmented compact-tabs inventory-tabs" aria-label="أقسام المستودع">

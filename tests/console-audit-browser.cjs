@@ -48,6 +48,11 @@ for(const size of [DESK,PHONE,{width:320,height:640}])test(`an entry says who di
  }
  assert.deepEqual(await weakText(page,'[data-audit-row]:nth-child(-n+4)'),[]);
 });
+test('what the log holds is said once',async t=>{
+ const page=await open(t,'activity',{setup,arg:{long:LONG}});await page.locator('.audit-changes').first().waitFor();
+ assert.equal((await page.locator('.page-heading').innerText()).match(/ومتى/g).length,1);
+});
+
 test('the name of the record opens it over the log, and Back returns to the same row',async t=>{
  const page=await open(t,'activity',{setup,arg:{long:LONG}});const link=page.locator('[data-audit-row="999"] [data-action=way]');await link.waitFor();await link.click();
  await page.locator('#sheet[open]').getByText('الورد').first().waitFor();assert.equal(await page.evaluate(()=>location.hash),'#teams/'+uuid(1001));

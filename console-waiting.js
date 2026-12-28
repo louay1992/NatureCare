@@ -17,18 +17,18 @@ export const WAITING={
  exchanges_action:{icon:'arrows-clockwise',owner:'التشغيل',action:'عرض ما يحتاج إجراء',title:x=>requests(x,'تبديل')+' بانتظار إجراء',text:()=>'إسناد أو إعادة إسناد أو مطابقة في المستودع.'},
  exchanges_review:{icon:'arrows-clockwise',owner:'التشغيل',action:'عرض قيد المراجعة',title:x=>requests(x,'تبديل')+' قيد المراجعة',text:()=>'بانتظار قرار الإدارة أو معلومات من المسوّقة.'},
  express:{icon:'clock-counter-clockwise',owner:'التشغيل',action:'متابعة التوصيل السريع',title:x=>requests(x,'توصيل سريع')+' بحاجة لمتابعة',text:x=>said(...PARTS.map(([key,words])=>Number(x.parts?.[key])>0&&`${words}: ${N(x.parts[key])}`))},
- incentives_ready:{icon:'percent',owner:'المالية',action:'إعداد الكشوف',title:x=>counted(x.count,'دورة','',{of:'حوافز'})+' بانتظار الكشف',text:people},
- incentives_review:{icon:'percent',owner:'المالية',action:'مراجعة الكشوف',title:x=>counted(x.count,'كشف','',{of:'حوافز'})+' بانتظار الاعتماد',text:people},
- incentives_approved:{icon:'percent',owner:'المالية',action:'صرف الحوافز',title:x=>counted(x.count,'كشف','',{of:'حوافز'})+' بانتظار الصرف',text:x=>said(amount(x)&&'بقيمة '+amount(x),people(x))},
- incentives_objections:{icon:'percent',owner:'المالية',action:'عرض الاعتراضات',title:x=>counted(x.count,'دورة','',{of:'حوافز'})+' باعتراض مفتوح',text:people},
+ incentives_ready:{icon:'percent',owner:'المالية',action:'إعداد الكشوف',title:x=>counted(x.count,'دورة','',{of:'حوافز'})+' بانتظار الكشف',names:people},
+ incentives_review:{icon:'percent',owner:'المالية',action:'مراجعة الكشوف',title:x=>counted(x.count,'كشف','',{of:'حوافز'})+' بانتظار الاعتماد',names:people},
+ incentives_approved:{icon:'percent',owner:'المالية',action:'صرف الحوافز',title:x=>counted(x.count,'كشف','',{of:'حوافز'})+' بانتظار الصرف',text:x=>amount(x)&&'بقيمة '+amount(x),names:people},
+ incentives_objections:{icon:'percent',owner:'المالية',action:'عرض الاعتراضات',title:x=>counted(x.count,'دورة','',{of:'حوافز'})+' باعتراض مفتوح',names:people},
  shipping_due:{icon:'truck',owner:'الشحن',action:'عرض الشحنات',title:x=>requests(x,'شحن')+' عند الشركة بعد المهلة',text:x=>late('حان استردادها',x)||'بانتظار استلام الزبون لها.'},
  shipping_payments:{icon:'wallet',owner:'المالية',action:'عرض الطلبات',title:x=>requests(x,'شحن')+' بانتظار تأكيد الدفع المسبق',text:x=>amount(x)&&'بقيمة '+amount(x)},
- shipping_fees:{icon:'wallet',owner:'المالية',action:'عرض الأجور',title:x=>requests(x,'شحن')+' بأجرة مستحقة للكابتن',text:x=>said(amount(x)&&'بقيمة '+amount(x),people(x))},
- shipping_losses:{icon:'wallet',owner:'المالية',action:'عرض التعويضات',title:x=>counted(x.count,'مرتجع','',{of:'شحن'})+' بتعويض مستحق للكابتن',text:x=>said(amount(x)&&'بقيمة '+amount(x),people(x))},
+ shipping_fees:{icon:'wallet',owner:'المالية',action:'عرض الأجور',title:x=>requests(x,'شحن')+' بأجرة مستحقة للكابتن',text:x=>amount(x)&&'بقيمة '+amount(x),names:people},
+ shipping_losses:{icon:'wallet',owner:'المالية',action:'عرض التعويضات',title:x=>counted(x.count,'مرتجع','',{of:'شحن'})+' بتعويض مستحق للكابتن',text:x=>amount(x)&&'بقيمة '+amount(x),names:people},
  telecom_review:{icon:'device-mobile',owner:'المالك',action:'مراجعة العمليات',title:x=>counted(x.count,'عملية','',{of:'اتصالات'})+' بانتظار التحقق',text:x=>said(x.names,amount(x)&&'بكلفة '+amount(x))},
  telecom_credit:{icon:'device-mobile',owner:'المالك',action:'عرض ردود الكلفة',title:x=>counted(x.count,'عملية','',{of:'اتصالات'})+' بانتظار ردّ الكلفة',text:x=>said(x.names,amount(x)&&'بكلفة '+amount(x))},
  tsa_review:{icon:'wallet',owner:'المالك',action:'مراجعة الحوالات',title:x=>counted(x.count,'عملية','',{of:'شام كاش'})+' للمراجعة',text:x=>amount(x)&&'بقيمة '+amount(x)},
- tsa_links:{icon:'link-simple',owner:'المالك',action:'مراجعة طلبات الربط',title:x=>counted(x.count,'طلب','',{of:'ربط محفظة'})+' بانتظار الموافقة',text:people},
+ tsa_links:{icon:'link-simple',owner:'المالك',action:'مراجعة طلبات الربط',title:x=>counted(x.count,'طلب','',{of:'ربط محفظة'})+' بانتظار الموافقة',names:people},
 };
 /** What names an item among the others: a provider of telecom has a line of its own. */
 export const waitingKey=x=>x.id+(x.filter?.provider?':'+x.filter.provider:'');
@@ -37,7 +37,7 @@ export const waitingItems=s=>(s.waitingWork?.items||[]).filter(x=>Object.hasOwn(
 /** The item as a row of the list (attentionRow of console-views.js). */
 export function waitingRow(x){
  const m=WAITING[x.id];
- return {key:'waiting-open:'+waitingKey(x),tone:x.tone,icon:m.icon,title:m.title(x),text:m.text(x)||'',meta:['المسؤول: '+m.owner,x.oldest?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · '),
+ return {key:'waiting-open:'+waitingKey(x),tone:x.tone,icon:m.icon,title:m.title(x),text:m.text?.(x)||'',names:m.names?.(x)||'',meta:['المسؤول: '+m.owner,x.oldest?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · '),
   action:'waiting-open',value:waitingKey(x),label:m.action};
 }
 

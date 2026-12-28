@@ -297,5 +297,5 @@ export function auditPage(s){
   body=`${a.error?readError(a.error,'audit-retry'):res.values==='failed'?readError('تعذّر تحميل القيم القديمة والجديدة. تظهر أسماء الحقول وحدها.','audit-retry'):''}${list}
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
  }
- return `<section class="panel orders-panel">${listHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وعلى أي سجل، والقيمة قبل التعديل وبعده. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
+ return `<section class="panel orders-panel">${listHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية، والقيمة قبل التعديل وبعده. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
 }

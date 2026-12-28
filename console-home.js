@@ -19,21 +19,23 @@ import {AUDIT_KINDS,VERBS} from './console-audit.js';
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 // Three names say which ones; the rest are counted, and the row opens the whole list (finding 48). One name more than
 // three is written, since a name is shorter than counting it.
-const NAMES=3;
+const NAMES=3,LETTERS=30;
+// A long name is cut after a word: the line takes two lines at most.
+const short=name=>{if(name.length<=LETTERS)return name;const cut=name.slice(0,LETTERS-1);return cut.slice(0,cut.lastIndexOf(' ')>LETTERS/2?cut.lastIndexOf(' '):undefined).trim()+'…';};
 const someNames=x=>{const all=String(x.names||'').split('، ').filter(Boolean),shown=all.slice(0,all.length===NAMES+1?all.length:NAMES),more=Math.max(Number(x.count)||0,all.length)-shown.length;
- return shown.join('، ')+(shown.length&&more>0?` و${N(more)} غيرها`:'');};
+ return shown.map(short).join('، ')+(shown.length&&more>0?` و${N(more)} غيرها`:'');};
 export const ATTENTION={
  waiting:{icon:'package',owner:'التشغيل',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بلا كابتن`,text:()=>'لا كابتن فعّال لمنطقته أو لم يُسند بعد.'},
  stale:{icon:'clock-counter-clockwise',owner:'التشغيل',action:'عرض الطلبات المتأخرة',title:x=>counted(x.count,'طلب','متأخر'),text:()=>'مفتوح ولم تتغير حالته منذ أكثر من 24 ساعة.'},
  pricing:{icon:'wallet',owner:'التشغيل',action:'مراجعة الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'تعديل سعر'})} بانتظار القرار`,text:x=>x.amount?`فرق مطلوب ${M(x.amount)} من الكباتن.`:'طلبها الكابتن على فاتورة مفتوحة.'},
  withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات القبض',title:x=>`${counted(x.count,'طلب','',{of:'قبض'})} بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
  negative:{icon:'warning-circle',owner:'المالية',action:'عرض الأرصدة السالبة',title:x=>counted(x.count,'رصيد','سالب'),text:x=>`مجموعها ${M(x.amount||0)}؛ تغطيها الأرباح اللاحقة.`},
- low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>counted(x.count,'منتج')+' بمخزون منخفض',text:x=>someNames(x)+(x.out>0?`. نفد ${counted(x.out,'منتج')} منها من كل المستودعات`:'')},
- not_ready:{icon:'leaf',owner:'المنتجات والأصناف',action:'إصلاح المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} مع نواقص`,text:someNames},
+ low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>counted(x.count,'منتج')+' بمخزون منخفض',text:x=>x.out>0?`نفد ${counted(x.out,'منتج')} منها من كل المستودعات.`:'',names:someNames},
+ not_ready:{icon:'leaf',owner:'المنتجات والأصناف',action:'إصلاح المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} مع نواقص`,names:someNames},
  memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'مراجعة الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'انضمام'})} بانتظار المشرفة`,text:()=>'توافق عليها مشرفة الفريق من تطبيقها، ويمكن تفعيلها من هنا.'},
  captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${counted(x.count,'كابتن','',{after:true})}`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},
  order_edits:{icon:'package',owner:'المسوّقة ومشرفتها',action:'عرض الطلبات',title:x=>`${counted(x.count,'طلب')} بانتظار تسعير المسوّقة لمنتجات مضافة`,text:()=>'أضافها الكابتن ولا ربح محفوظًا لها. وصل إشعار للمسوّقة وتراها مشرفتها؛ يمكنك الاعتماد نيابة عنها دون ربح أو الرفض.'},
- campaigns_ending:{icon:'star-four',owner:'المنتجات والأصناف',action:'عرض المجموعات',title:x=>`${counted(x.count,'حملة')} ${x.count===2?'تنتهيان':'تنتهي'} ${until(x.oldest)}`,text:someNames}
+ campaigns_ending:{icon:'star-four',owner:'المنتجات والأصناف',action:'عرض المجموعات',title:x=>`${counted(x.count,'حملة')} ${x.count===2?'تنتهيان':'تنتهي'} ${until(x.oldest)}`,names:someNames}
 };
 // The supervisor app's items (admin_leadership_summary) are read by the console itself, beside the server's list.
 const LOCAL_ONLY=new Set(['gaps','limits','coverage','supervisor-escalations','supervisor-applications','team-requests','full-teams']);
@@ -62,7 +64,7 @@ function row(x){
  if(x.waits)return attentionRow(waitingRow(x));
  if(x.local)return attentionRow({tone:x.tone,icon:x.icon,title:x.title,text:x.description,action:'attention',value:x.id,label:x.label});
  const m=ATTENTION[x.id],key='attention-open:'+x.id,meta=['المسؤول: '+m.owner,x.oldest&&x.id!=='campaigns_ending'?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · ');
- const base={key,tone:x.tone,icon:m.icon,title:m.title(x),text:m.text(x),meta};
+ const base={key,tone:x.tone,icon:m.icon,title:m.title(x),text:m.text?.(x),names:m.names?.(x),meta};
  // Rows with their own decisions keep them; the row itself is then not a link.
  if(x.id==='order_edits')return attentionRow({...base,extra:editRows(x)});
  if(x.id==='low_stock')return attentionRow({...base,actions:`<span class="attention-actions">${button('مناقلة للمنخفض','transfer-low','','secondary','truck')}${button(m.action,'attention-open',x.id,'secondary','arrow-left')}</span>`});
@@ -95,6 +97,32 @@ export function paintPendingInvoices(pending){
 // focus is inside the list, so a keyboard user never loses their place, nor by a change that came by itself (still). A
 // row that no longer waits is not counted while it stays (console-home-live.js).
 export const WAITING_ROWS='.attention-group>.attention-row:not(.live-gone)';
+// The seven most urgent lead, and the rest wait behind «عرض البقية»: the page beside a long list is not left empty. A single row
+// more stands with them. What is on the screen stays on it while she reads (kept), and nothing urgent is put behind the button.
+const LEADING=7,onScreen=new WeakSet();
+function fold(list,kept){
+ const button=list.parentElement.querySelector('[data-attention-more]');if(!button)return;
+ const all=[...list.querySelectorAll('.attention-group>.attention-row')],rows=all.filter(r=>!r.classList.contains('live-gone')),open=list.dataset.open==='true';
+ const long=list.dataset.loaded==='true'&&rows.length>LEADING+1,tone=r=>rank((r.className.match(/tone-(\w+)/)||[])[1]);
+ const shown=new Set(!long||open?all:all.filter(r=>r.classList.contains('live-gone')?onScreen.has(r):kept&&(onScreen.has(r)||tone(r)===0)));
+ let room=LEADING-rows.filter(r=>shown.has(r)).length;
+ for(const [r] of rows.map((r,i)=>[r,tone(r),i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]))if(room>0&&!shown.has(r)){shown.add(r);room--;}
+ for(const r of all){const on=shown.has(r);r.toggleAttribute('data-rest',!on);on?onScreen.add(r):onScreen.delete(r);}
+ // Places kept for rows on the way are not more than what will be shown of them.
+ [...list.querySelectorAll('.attention-wait')].forEach((w,i)=>w.toggleAttribute('data-rest',!open&&i>=Math.max(0,LEADING-rows.length)));
+ button.hidden=!long;button.setAttribute('aria-expanded',String(open));
+ button.querySelector('span').textContent=open?'عرض أقل':`عرض البقية (${N(rows.length-rows.filter(r=>shown.has(r)).length)})`;
+}
+/** After rows came or went by themselves, before the page is measured again. */
+export const foldAttention=list=>{if(list)fold(list,true);};
+/** «عرض البقية»: the first row of the rest is next for the keyboard; folded again, the button stays in sight. */
+export function unfoldAttention(s){
+ const list=document.querySelector('[data-attention-list]'),button=document.querySelector('[data-attention-more]');if(!list||!button)return;
+ const rest=[...list.querySelectorAll('.attention-row[data-rest]')];
+ list.dataset.open=String(s.attentionOpen=!s.attentionOpen);fold(list,false);
+ const first=s.attentionOpen&&rest[0]?.querySelector('button');
+ (first||button).focus({preventScroll:true});if(!first)button.scrollIntoView({block:'nearest',behavior:'instant'});
+}
 export function syncAttention(s,{still=false}={}){
  const list=document.querySelector('[data-attention-list]');if(!list)return;
  const rows=list.querySelectorAll(WAITING_ROWS),loaded=list.dataset.loaded==='true'||Boolean(s?.loaded);
@@ -109,12 +137,14 @@ export function syncAttention(s,{still=false}={}){
   urgent.hidden=!loaded||!high;
   urgent.querySelector('bdi').textContent=N(high);
  }
- if(still||list.contains(document.activeElement))return;
+ const kept=still||list.contains(document.activeElement);
+ if(kept)return fold(list,true);
  const groups=[...list.querySelectorAll(':scope>.attention-group')];
  // What came after the list was drawn stays last until the next drawing.
  const score=g=>g.matches('[data-waiting-slot]')?4:Math.min(3,...[...g.querySelectorAll(':scope>.attention-row')].map(r=>rank((r.className.match(/tone-(\w+)/)||[])[1])));
  const sorted=groups.map((g,i)=>[g,score(g),Number(g.dataset.order??i)]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(([g])=>g);
  if(sorted.some((g,i)=>g!==groups[i])){const end=list.querySelector('.attention-empty');for(const g of sorted)list.insertBefore(g,end);}
+ fold(list,false);
 }
 // The sources the page could not read, named once with one retry for all of them. Old numbers stay on screen. The
 // note slides in only when it first appears, not on every redraw of the page.
@@ -212,11 +242,12 @@ export function homePage(s){
  const d=s.data,items=byUrgency([...attentionItems(s),...s.waitingWork?.late?[]:waitingItems(s).map(x=>({...x,waits:true}))]),supply=byUrgency(supplyHomeItems(s)),ready=d.areas.filter(a=>areaReady(a,d)).length;
  const open=homeOrders(s),stage=open.facets;
  let order=0;const group=(html,attrs='')=>`<div class="attention-group" data-order="${order++}"${attrs}>${html}</div>`;
- const list=`<div class="attention-list" data-attention-list data-loaded="${s.loaded}" aria-busy="${!s.loaded}">
+ const list=`<div class="attention-list" data-attention-list id="attention-list" data-loaded="${s.loaded}" data-open="${!!s.attentionOpen}" aria-busy="${!s.loaded}">
   ${group(pendingInvoicesPanel(s.pendingInvoices),' data-pending-invoices-slot')}${group(opsHomePanel(s.captainOps?.summary),' data-captain-ops-slot')}${group(requestsHomePanel(s.captainRequests?.summary),' data-captain-requests-slot')}${group(peerHomePanel(s.peerTransfers?.summary),' data-peer-alerts-slot')}
   ${s.loaded?[...supply.map(attentionRow),...items.map(row)].map(r=>group(r)).join(''):skeletonRows()}
   ${group(waitingSlot(s),' data-waiting-slot')}
-  <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص المنتجات والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
+  <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص المنتجات والمخزون عند حدوثها.','','','check-circle')}</div></div>
+  <button type="button" class="attention-more" data-action="attention-more" data-attention-more aria-controls="attention-list" aria-expanded="${!!s.attentionOpen}" hidden><span></span>${icon('caret-down')}</button>`;
  const stages=[['جديد',stage.new,'new'],['مسند للكابتن',stage.assigned,'assigned'],['قيد التوصيل',stage.in_delivery,'in_delivery'],['متابعة أخرى',Math.max(0,open.total-stage.new-stage.assigned-stage.in_delivery),'followup']];
  const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active&&!p.archived_at).length),'catalogue','leaf'],['فرق فعّالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];
  return `<div class="home-workspace"><div data-home-faults data-key="${E(faultList(s).join('|'))}">${homeFaults(s)}</div>

@@ -60,8 +60,53 @@ for(const [name,size] of [['a desktop',DESK],['a phone',PHONE]])test('what comes
  assert.equal(await counted(page),names.length+ITEMS.length);
 });
 
+// The rows on the screen, and the button that shows the rest of them in their place.
+const seen=page=>page.locator('.attention-group>.attention-row >> visible=true').evaluateAll(all=>all.map(r=>r.dataset.attentionKey));
+const more=page=>page.locator('[data-action="attention-more"]');
+const whole=async page=>{await row(page,'exchanges_due').waitFor();if(await more(page).getAttribute('aria-expanded')==='false')await more(page).click();};
+for(const [name,size] of [['a desktop',DESK],['a phone',PHONE]])test('the seven most urgent lead, and the rest open in their place and stay open after Back, on '+name,async t=>{
+ const page=await home(t,size);await row(page,'exchanges_due').waitFor();
+ const total=await counted(page),all=await rows(page),button=more(page);
+ assert.equal(total,all.length);assert.ok(total>=16);
+ assert.equal((await seen(page)).length,7);assert.equal((await button.innerText()).trim(),`عرض البقية (${total-7})`);
+ assert.equal(await page.locator('.attention-row.tone-red').count(),await page.locator('.attention-row.tone-red >> visible=true').count(),'nothing urgent is behind the button');
+ assert.ok((await button.boundingBox()).height>=44);
+ // Drawn anew by urgency: the seven are still the most urgent, and no other source changes that.
+ await page.evaluate(()=>{location.hash='stock';});await page.locator('[data-attention-list]').waitFor({state:'detached'});
+ await page.evaluate(()=>{location.hash='home';});await row(page,'exchanges_due').waitFor();
+ assert.deepEqual(await seen(page),(await rows(page)).slice(0,7));
+ const first=(await rows(page))[7],top=await page.locator(`[data-attention-key="${(await seen(page))[6]}"]`).evaluate(r=>{r.scrollIntoView({block:'center',behavior:'instant'});return r.getBoundingClientRect().top;});
+ await button.click();
+ assert.equal((await seen(page)).length,total);assert.equal(await button.getAttribute('aria-expanded'),'true');assert.equal(await counted(page),total,'the number is the same');
+ assert.equal(await page.evaluate(()=>document.activeElement.closest('.attention-row')?.dataset.attentionKey),first,'the first of them is next');
+ assert.ok(Math.abs(await page.locator(`[data-attention-key="${(await rows(page))[6]}"]`).evaluate(r=>r.getBoundingClientRect().top)-top)<2,'what she reads stands still');
+ // One of the rest opens its list; Back finds it.
+ await row(page,'exchanges_review').locator('button').first().scrollIntoViewIfNeeded();await page.evaluate(()=>{location.hash='stock';});await page.locator('[data-attention-list]').waitFor({state:'detached'});
+ await page.goBack();await page.locator('[data-attention-list]').waitFor();
+ assert.equal((await seen(page)).length,total);
+ await page.waitForFunction(()=>{const b=document.querySelector('[data-attention-key="waiting-open:exchanges_review"]').getBoundingClientRect();return b.top<innerHeight&&b.bottom>0;});
+ await button.click();assert.equal((await seen(page)).length,7);assert.equal(await page.evaluate(()=>document.activeElement.dataset.action),'attention-more');
+ const at=await button.boundingBox();assert.ok(at.y>=0&&at.y+at.height<=size.height,'the button stays in sight '+JSON.stringify(at));
+});
+
+test('what is read under the list stands still while the rows arrive and the rest folds',async t=>{
+ const page=await home(t,PHONE,{hold:true}),top=()=>page.locator('.journey-panel').evaluate(e=>e.getBoundingClientRect().top);
+ // Safari has no scroll anchoring to put it right.
+ await page.evaluate(()=>{document.documentElement.style.overflowAnchor=document.body.style.overflowAnchor='none';});
+ await page.locator('.journey-panel').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));const before=await top();
+ await page.evaluate(()=>window.go());await more(page).waitFor({state:'attached'});await page.waitForFunction(()=>!document.querySelector('[data-attention-more]').hidden);
+ assert.ok(Math.abs(await top()-before)<2,`${before} → ${await top()}`);
+});
+
+test('a list of eight stands whole: the button would hide a single row',async t=>{
+ const page=await home(t,DESK);await row(page,'exchanges_due').waitFor();const base=await counted(page)-ITEMS.length;
+ await page.evaluate(n=>{window.waiting=window.replies.admin_waiting_work&&n;},ITEMS.slice(0,8-base));
+ await page.locator('[data-action="refresh"]').first().click();await row(page,'tsa_links').waitFor({state:'detached'});
+ assert.equal(await counted(page),8);assert.equal((await seen(page)).length,8);assert.equal(await more(page).isVisible(),false);
+});
+
 test('each row says what waits, how late, and who acts',async t=>{
- const page=await home(t,DESK);await row(page,'exchanges_due').waitFor();
+ const page=await home(t,DESK);await whole(page);
  const text=async key=>(await row(page,key).innerText()).replace(/\s+/g,' ');
  assert.match(await text('exchanges_due'),/3 طلبات تبديل بمهلة قريبة أو منتهية.*انتهت مهلتها: 2/);
  assert.match(await text('express'),/3 طلبات توصيل سريع بحاجة لمتابعة.*مهلة تكاد تنتهي: 1.*اعتراض أو مراجعة: 1.*طلب اتصال: 1/);
@@ -110,7 +155,7 @@ test('a decision taken on the home page reads them again, once',async t=>{
   window.waiting=arg.items;window.replies={admin_waiting_work:()=>({items:window.waiting}),admin_decide_order_edit:()=>true,
    admin_attention:()=>({items:[{id:'order_edits',tone:'amber',count:1,rows:[{id:'e1',order_id:'o1',order_no:88,items:'كريم',captain:'علي',marketer:'ريم',created_at:arg.at}]}]})};
  },arg:{items:ITEMS,at:ago(2)}});
- await row(page,'exchanges_due').waitFor();const before=await reads(page,'admin_waiting_work');
+ await whole(page);const before=await reads(page,'admin_waiting_work');
  await page.evaluate(()=>{window.waiting=window.waiting.slice(1);});
  await page.locator('[data-sub-row="e1"]').getByRole('button',{name:'رفض'}).click();
  await page.locator('dialog[open]').getByRole('button',{name:'رفض',exact:true}).click();
@@ -132,7 +177,7 @@ test('the incentives page counts the cycles that wait for a decision',async t=>{
 // Each row, the list it opens and what that list is asked for.
 const opens=(key,{answers={},see})=>test(`«${key.split(':')[0]}» opens its list with its filter`,async t=>{
  const page=await home(t,DESK,{answers:{owner_has_strong_session:true,...answers},access:{role:'full',perms:[],is_owner:true}});
- await row(page,key).locator('button').first().click();await see(page);
+ await whole(page);await row(page,key).locator('button').first().click();await see(page);
 });
 const asked=(page,name,match)=>page.waitForFunction(([name,match])=>window.calls.some(([n,args])=>n===name&&JSON.stringify(args).includes(match)),[name,match]);
 const SHIP={admin_shipping_orders:{total:4,rows:[],offset:0,limit:50},admin_shipping_overview:{companies:[],officers:[],officer_fees:[{captain_id:'c1',name:'سامي',orders:2,total:90000}],return_losses:[],reimbursements:[]},admin_shipping_settlements:{rows:[]}};
