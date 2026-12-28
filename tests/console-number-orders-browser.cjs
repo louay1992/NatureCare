@@ -205,8 +205,8 @@ test('«كل طلبات الرقم» leaves her own filters as they were, and «
   await sheet(page).locator(size===PHONE?'[data-action=record-back]':'.sheet-head [data-action=close]').click();await page.waitForFunction(()=>!document.querySelector('#sheet').open);
   await page.waitForFunction(place=>Math.abs(scrollY-place)<3,place);assert.ok(place>0);
   assert.equal(await page.evaluate(()=>[...document.querySelectorAll('[data-row-order]')].length>8),true,'her list, not the number\'s');
-  // Read anew, the page has her own filters.
-  await page.reload();await page.waitForFunction(()=>/الحالة: مسند/.test(document.querySelector('.filter-chips')?.innerText.replace(/\s+/g,' ')));
+  // Read anew, the page has her own filters. The step back of the closed order, late here, is over first.
+  await page.waitForFunction(()=>location.hash==='#orders');await page.reload();await page.waitForFunction(()=>/الحالة: مسند/.test(document.querySelector('.filter-chips')?.innerText.replace(/\s+/g,' ')));
  }
 });
 
@@ -470,6 +470,13 @@ test('an order that comes after she went on to another section stays closed',asy
   else{await sheet(page).locator('.sheet-head [data-action=close]').click();await page.waitForFunction(()=>!document.querySelector('#sheet').open);}
   await holdOrder(page,170);await page.goBack();await title(page,170);await letGo(page);await page.locator('#sheet .order-shares').waitFor();
  }
+});
+
+test('Back in the same breath as the closing of an order is not lost',async t=>{
+ const page=await console_(t);await show(page,160);await line(page).click();await toList(page);await show(page,151);
+ // Before the page has heard that the order is closed, which is where a busy device takes the press.
+ await page.evaluate(async()=>{document.querySelector('#sheet .sheet-head [data-action=close]').click();for(let i=0;i<99&&document.querySelector('#sheet').open;i++)await Promise.resolve();history.back();});
+ await title(page,160);assert.match(await page.evaluate(()=>location.hash),/160$/);
 });
 
 test('another order of the number changes while this one is open: the line follows, quietly and in its place',async t=>{

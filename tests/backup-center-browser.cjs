@@ -83,7 +83,8 @@ function setup(jwk){
   await act('clear')
   await act('detail');await act('history')
   await p.waitForFunction(()=>window.calls.some(c=>c.args?.p_file?.startsWith('naturecare-production')))
-  assert.equal(await p.locator('.bc a').count(),0)
+  // The way to the health of the system is the only link: a file is given by its own button, never by an address on the page.
+  assert.deepEqual(await p.locator('.bc a').evaluateAll(all=>all.map(a=>a.getAttribute('href'))),['/owner#owner-health'])
   await act('detail',1);await act('cancel');await submit();await waitWrite('cancel')
   await p.evaluate(()=>window.strong=false)
   await act('create');await submit();await p.locator('#owner-mfa-dialog').waitFor()

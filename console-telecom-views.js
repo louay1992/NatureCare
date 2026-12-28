@@ -6,11 +6,10 @@ import {autoPrice,priceRule,previewPrice} from './console-telecom-pricing.js';
 export {previewPrice};
 // Presentation-only. The masked number is the only phone data allowed in a row or workbook.
 import {escapeHTML as E, money, number, longDate, dateTime, longDateTime, sheetStamp, counted} from './console-model.js';
+import {services,statuses,kinds,waits} from './console-state.js';
+export {services,statuses,kinds,waits} from './console-state.js';
+import {resultOf} from './console-results.js';
 
-export const services = {syriatel:'رصيد سيريتل',mtn:'رصيد MTN',syriatel_bill:'فاتورة سيرياتيل',mtn_bill:'فاتورة MTN',syriatel_cash:'سيريتل كاش',mtn_cash:'MTN Cash'};
-export const statuses = {wait:'معلّقة',accept:'ناجحة',reject:'مرفوضة',refunded:'مستردّة'};
-export const waits = {review:'بانتظار التحقق',credit:'بانتظار ردّ الكلفة'};
-export const kinds = {charge:'كلفة تحويل',credit:'ردّ الكلفة',payment:'دفعة',payment_reversal:'عكس دفعة'};
 const membership = {active:'نشط',invited:'بانتظار التفعيل',sending:'قيد الإرسال',disabled:'موقوف',failed:'تعذّر الإرسال',expired:'منتهية'};
 const svg = name => '<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#'+name+'"></use></svg>';
 const label = (map,key) => Object.hasOwn(map,key)?map[key]:'—';
@@ -80,7 +79,7 @@ export function summary(d,broker){
  const {due,charges,credits,payments,pending_credit}=d.summary;
  const metric=(title,v,desc)=>`<article><span>${title}</span><strong>${money(v)}</strong><small>${desc}</small></article>`;
  const small=onPhone();
- return `${broker?"":small?fundsFold(d.pricing?.funds,p):fundsCard(d.pricing?.funds)}<div class="tc-summary">${metric(balance(due),Math.abs(due),p.mode==='credit'?'حساب آجل':'دفع مسبق')}
+ return `${broker?"":small?fundsFold(d.pricing?.funds,p):fundsCard(d.pricing?.funds)}<div class="tc-summary" role="region" aria-label="ملخص الحساب" tabindex="0">${metric(balance(due),Math.abs(due),p.mode==='credit'?'حساب آجل':'دفع مسبق')}
  ${metric('صافي المسحوبات',charges-credits,'ردود مؤكدة '+money(credits))}
  ${metric('الدفعات',payments,'صافي الدفعات المثبتة')}${metric('بانتظار المطابقة',pending_credit,'ردود كلفة الوسيط')}</div>${small?'':`
  <div class="tc-line"><small>إجماليات الحساب لكل الفترات · ${longDateTime(new Date())}</small>${broker?'':btn('editProvider',p.enabled?'إعدادات الوسيط':'الشحن متوقف · الإعدادات','gear-six')}</div>`}`;
@@ -148,7 +147,7 @@ function table(d,t,b,f={}){
  const count=orderWarnings(d,t,b);
  const notice=count?'<p role="status">'+tag('variance','اختلاف الكلفة')+' تغيّرت كلفة المزوّد في '+number(count)+' من عمليات هذه الصفحة. الفرق في تفاصيل كل عملية.</p>':'';
  if(rows.length&&onPhone())return (count?`<p role="status">${tag('variance','اختلاف الكلفة')} في ${number(count)} من عمليات هذه الصفحة.</p>`:'')+phoneCards(d[t].map((r,i)=>movementCard(d,t,b,r,i)),tabs[t][0]);
- return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:noRows({filtered:!!Object.values(f).some(Boolean),clear:btn('clear','مسح البحث والفلاتر','x'),title:'لا حركات بعد',text:'يظهر هنا كل طلب ودفعة لهذا الوسيط.',icon:'device-mobile'});
+ return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:noRows({level:2,filtered:!!Object.values(f).some(Boolean),clear:btn('clear','مسح البحث والفلاتر','x'),title:'لا حركات بعد',text:'يظهر هنا كل طلب ودفعة لهذا الوسيط.',icon:'device-mobile'});
 }
 const unitValue=({product,currency})=>'<bdi dir="ltr">'+E(product.price)+(currency==='SYP'?' SYP':currency==='USD'?' USD':'')+'</bdi>';
 const verified=r=>['USD','SYP'].includes(r.currency)&&r.face>0;
@@ -257,7 +256,7 @@ export function results(d,t,b,offset,limit,f={}){
  const total=d[t+'_total']||0;
  const auditNames={funds:'حدود رصيد المزوّد',pricing:'التسعير التلقائي',payment:'تسجيل دفعة',permissions:'تعديل الصلاحيات',disable:'إيقاف الوصول',refund:'ردّ للمستخدم',match_credit:'مطابقة الكلفة',reverse_payment:'عكس دفعة',provider:'إعداد الوسيط',tariff:'تسعير',units:'إثبات الوحدة',live:'تشغيل الشحن أو إيقافه',reveal:'كشف الرقم',invite:'دعوة',invited:'إرسال دعوة',failed:'تعذّر إرسال الدعوة',activated:'تفعيل الحساب'};
  const content=t==='audit'?d.audit.map(r=>line(label(auditNames,r.event)==='—'?E(r.event):label(auditNames,r.event),longDateTime(r.created_at)+'<small>المنفّذ '+E(r.actor_id)+' · السجل '+E(r.target_id)+'</small>')).join('')||nothing('لا توجد أحداث في الفترة.'):table(d,t,b,f);
- return content+`<div class="tc-line"><small>${counted(total,'سجل')} · صفحة ${Math.floor(offset/limit)+1}</small><div class="tc-actions">${offset?btn('prev','السابق','arrow-right'):''}${offset+limit<total?btn('next','التالي','arrow-left'):''}</div></div>`;
+ return content+`<div class="tc-line"${total?resultOf(total,'سجل'):''}><small>${counted(total,'سجل')} · صفحة ${Math.floor(offset/limit)+1}</small><div class="tc-actions">${offset?btn('prev','السابق','arrow-right'):''}${offset+limit<total?btn('next','التالي','arrow-left'):''}</div></div>`;
 }
 
 const reasons={refund:'استرداد كامل للمستخدمة',match_credit:'مطابقة ردّ كلفة الوسيط',reverse_payment:'عكس الدفعة',disable:'إيقاف الوصول'};

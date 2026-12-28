@@ -5,7 +5,8 @@ import {escapeHTML as E,number as N,money as M,date,ago,counted,priceDecision,OR
 import {icon,button,badge,pickupFacts,pickupWaits} from './console-views.js';
 import {contact,contactLine} from './console-contact.js';
 import {wayLink} from './console-way.js';
-import {leadershipApi} from './console-leadership.js';
+import {leadershipApi} from './console-leadership-api.js';
+import {DECISION_SECTIONS} from './console-state.js';
 
 const fact=(label,value,wide=false)=>value?`<div${wide?' class="wide"':''}><dt>${E(label)}</dt><dd>${value}</dd></div>`:'';
 const facts=(rows,extra='')=>`<div class="decision-facts">${extra}<dl class="transfer-facts">${rows.join('')}</dl></div>`;
@@ -32,7 +33,7 @@ export function createDecisions(ctx){
  // Her profit of this order, when the account may see it: what is taken off beyond it the server refuses.
  const profit=x=>{const b=x.order.breakdown;return b?.marketer==null||Number.isNaN(Number(b.marketer))?null:Number(b.marketer);};
  const beyond=x=>byMarketer(x)&&less(x)>0&&profit(x)!=null&&less(x)>profit(x);
- const price={section:'orders',name:'طلبات تعديل السعر',noun:'طلب',
+ const price={section:DECISION_SECTIONS.price,name:'طلبات تعديل السعر',noun:'طلب',
   async waiting(){
    const rows=state.scoped?(await backend.loadSection('orders')).priceRequests:await backend.priceRequests();
    return oldest('created_at',(rows||[]).filter(r=>r.status==='pending'));
@@ -62,13 +63,15 @@ export function createDecisions(ctx){
  };
 
  // The captains that may be given a request, from the same answer as the requests; and how many are with one now.
- let carriers=[],away=0;
- const pickup={section:'pickups',name:'طلبات القبض',noun:'طلب',
+ let carriers=[],away=0,cut=false;
+ const pickup={section:DECISION_SECTIONS.pickup,name:'طلبات القبض',noun:'طلب',
   async waiting(){
    const book=await backend.pickups({status:'pending'});if(!Array.isArray(book?.requests))throw Error('تعذّر قراءة طلبات القبض.');
    const open=book.requests.filter(w=>w.status==='pending'),wait=open.filter(pickupWaits);
-   carriers=book.captains||[];away=open.length-wait.length;return oldest('requested_at',wait);
+   carriers=book.captains||[];cut=Number(book.counts?.pending)>open.length;away=open.length-wait.length;return oldest('requested_at',wait);
   },
+  // The server gives the newest three hundred: whether older ones wait beyond them.
+  cut:()=>cut,
   read:async x=>(await pickup.waiting()).find(w=>w.id===x.id)||null,
   aside:()=>away?`${counted(away,'طلب','آخر')} مع الكباتن الآن، ${away===1?'لا ينتظر':away===2?'لا ينتظران':'لا تنتظر'} قرارًا.`:'',
   record:x=>({kind:'pickup',id:x.id}),
@@ -86,7 +89,7 @@ export function createDecisions(ctx){
   run:(x,decision,values)=>decision==='assign'?backend.earningsAssign(x.id,values.captain_id):backend.earningsWithdrawal(x.id,decision==='paid',values.note),
  };
 
- const membership={section:'teams',allowed:()=>ctx.full(),name:'طلبات الانضمام',noun:'طلب',
+ const membership={section:DECISION_SECTIONS.membership,allowed:()=>ctx.full(),name:'طلبات الانضمام',noun:'طلب',
   waiting:async()=>oldest('requested_at',((await backend.commerce()).memberships||[]).filter(m=>m.status==='pending')),
   // Her team as it is now goes with the decision: the server refuses it if she was moved meanwhile.
   async read(x){const d=await backend.userDetails('marketer',x.id);return d?.status==='pending'?{...x,...d}:null;},
@@ -102,7 +105,7 @@ export function createDecisions(ctx){
   run:x=>backend.rpc('admin_approve_marketer_membership',{p_member:x.id,p_expected_team:x.team.id}),
  };
 
- const team={section:'teams',name:'فرق قيد المراجعة',noun:'طلب',
+ const team={section:DECISION_SECTIONS.team,name:'فرق قيد المراجعة',noun:'طلب',
   waiting:async()=>oldest('created_at',await teams.teamRequests('pending')||[]),
   read:async x=>(await team.waiting()).find(q=>q.id===x.id)||null,
   title:x=>`«${x.name}»`,subtitle:x=>[x.supervisor,'طُلب '+ago(x.created_at)].filter(Boolean).join(' · '),
@@ -125,7 +128,10 @@ export function createDecisions(ctx){
   reading=true;try{while(due.size){const [next]=due;due.delete(next);await ctx.changed(next);}}finally{reading=false;}
  }
  let opening=0;
- return {can,reset(){opening++;due.clear();carriers=[];away=0;},
+ return {can,
+  /** What is decided under `kind` and how, for the pass over all of them (console-pass-page.js). */
+  def:kind=>({...KINDS[kind],after:()=>after(kind)}),
+  reset(){opening++;due.clear();carriers=[];away=0;},
   /**
    * The queue of `kind` at its first, or at the record `id`. True once it is open; false when this account decides none of them,
    * when nothing waits, or when that record waits no more, which is told.

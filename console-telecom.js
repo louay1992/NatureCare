@@ -69,6 +69,8 @@ export function command(a,f,r,d,id){
  }
 }
 
+// While the account is read, and when it could not be, the section still says what it is.
+const NAME='<h1 class="sr-only">خدمات الاتصالات</h1>';
 // `place`: {provider, waiting} of what the home page counted; it takes the place of the kept filters, once.
 // `waits`: whether this server can narrow the list to what waits.
 export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=createLeaveGuard(),kept=()=>({}),place=null,waits=()=>false}){
@@ -96,7 +98,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
  }
  function deny(error){
   close();d=null;notice.textContent='';
-  content.innerHTML='<p class="tc-empty" role="alert">'+E(failure(error))+'</p>'+btn('reload','إعادة المحاولة','arrows-clockwise');
+  content.innerHTML=NAME+'<p class="tc-empty" role="alert">'+E(failure(error))+'</p>'+btn('reload','إعادة المحاولة','arrows-clockwise');
  }
  function schedule(){
   clearTimeout(timer);
@@ -120,7 +122,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   if(soft&&document.hidden)return;
   const n=++revision;
   clearTimeout(timer);
-  if(!soft){close();content.innerHTML=spinner();}
+  if(!soft){close();content.innerHTML=NAME+spinner();}
   try{
    if(!broker&&!soft){
     const ok=await verifyOwner();
@@ -379,5 +381,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
  narrow?.addEventListener('change',redraw);
  // The filters of its list, for the keeper of every list's filters (console-filters.js).
  const listFilters={name:()=>tab,get:()=>filters,put:next=>{filters=Object.fromEntries(Object.entries({...filters,...next}).filter(([,v])=>v));},show(){offset=0;return reload();}};
- return {root,listFilters,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);narrow?.removeEventListener('change',redraw);close();d=null;root.replaceChildren();}};
+ // The account and the page, for the update of the console (console-version.js).
+ const spot={at:()=>({provider:provider||'',offset}),go(at){if(!d||!$('.tc-results')||busy)return false;if(at.provider===provider&&at.offset===offset)return true;provider=at.provider||provider;offset=at.offset;void reload();return true;}};
+ return {root,listFilters,spot,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);narrow?.removeEventListener('change',redraw);close();d=null;root.replaceChildren();}};
 }

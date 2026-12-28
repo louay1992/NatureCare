@@ -425,7 +425,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   assert.deepEqual(routes[at]?.slice(0,2),['my-goals','أهدافي وتحدّي الفريق']);
   assert.deepEqual([routes[at-1][0],routes[at+1][0],routes[at][3]],['goals','points','النمو']);
   const pages=await page.evaluate(async()=>{
-   const {blankData}=await import('/console-model.js');const {renderPage}=await import('/console-views.js');
+   const {blankData}=await import('/console-model.js');const {renderPage}=await import('/console-views.js');await (await import('/console-parts.js')).bringAll();
    const state={data:blankData(),route:'my-goals',loaded:true,filters:{},query:'',error:''};
    return {own:renderPage(state),goals:renderPage({...state,route:'goals',catalogue:{programme:{}}}),goalsOff:renderPage({...state,route:'goals'})};
   });

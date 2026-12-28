@@ -1,10 +1,9 @@
 import {arabicError} from './console-errors.js';
 import {askPeople} from './console-search.js';
-import {escapeHTML as E, number as N, amount, change, longDate, clock, clockSeconds, counted} from './console-model.js';
+import {escapeHTML as E, number as N, amount, change, longDate, clock, clockSeconds, counted, waiting} from './console-model.js';
 import {button, empty, icon, panelHead, noRows, clearButton} from './console-views.js';
 import {onPhone, phoneTools, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSheet} from './console-phone-lists.js';
 
-export const FINANCIAL_STATEMENTS_ROUTE = 'financial-statements';
 const PEOPLE_PAGE = 20;
 const STATEMENT_PAGE = 40;
 const ROLES = {
@@ -70,7 +69,7 @@ function peoplePanel(model) {
   </form>
   <p id="finance-search-hint" class="finance-search-hint">تظهر الحسابات بعد البحث بالاسم أو رقم الموبايل أو الفريق.</p>
   <div data-finance-people aria-busy="${peopleBusy}" aria-live="polite">
-   ${!search || (!people && !peopleBusy && !peopleError) ? '' : peopleBusy ? '<p class="padded" role="status">جارٍ جلب الحسابات…</p>' :
+   ${!search || (!people && !peopleBusy && !peopleError) ? '' : peopleBusy ? waiting('جارٍ جلب الحسابات',{row:56,head:0,card:64,rows:4}) :
     peopleError ? `<p class="padded" role="alert">${E(peopleError)} ${button('إعادة المحاولة','fs-people-retry')}</p>` :
     people?.rows.length ? `<div class="finance-people-list">${people.rows.map(p => `<button class="finance-person" type="button"
      data-action="fs-select" data-value="${E(personKey(p))}" aria-pressed="${selected === personKey(p)}">
@@ -208,7 +207,7 @@ function statementPanel(model) {
  return `<section class="panel finance-statement" aria-busy="${statementBusy}">
   ${phone ? '' : panelHead(statement?.person.name || model.personName || 'كشف الحساب',about(statement),refresh)}
   ${phone ? phoneTools(filterPanel(model),phoneSheet('statement-export','تصدير الكشف',`${icon('download-simple')}<span>تصدير</span>`,exports),refresh) : filterPanel(model) + exports}
-  ${statementBusy ? '<p class="padded" role="status">جارٍ تحميل الحركات…</p>' :
+  ${statementBusy ? waiting('جارٍ تحميل الحركات',{card:112}) :
    statementError ? `<p class="padded" role="alert">${E(statementError)}</p>` :
    statement ? `
     <div class="finance-books">${statement.summaries.filter(s => !filters.book || s.book === filters.book)
@@ -401,13 +400,13 @@ export function financialStatementsController({backend}) {
   }
  }
 
- function select(key, name) {
+ function select(key, name, filters = {}) {
   model.selected = key;
   model.personName = name;
   model.statement = null;
   model.summaries = [];
   model.kinds = [];
-  model.filters = {...DEFAULT_FILTERS};
+  model.filters = {...DEFAULT_FILTERS, ...filters};
   model.cursors = [null];
   model.rowOffsets = [0];
   return loadStatement();
@@ -486,7 +485,19 @@ export function financialStatementsController({backend}) {
   return loadStatement();
  }
 
+ // The account and what its statement is narrowed to, for the update of the console (console-version.js). The statement says
+ // the name itself, so none is written down; a later page of it has no number to come back to, so it opens at its first.
+ const spot = {
+  at: () => model.selected ? {who:model.selected, ...model.filters} : null,
+  go({who, ...filters}) {
+   if (/^[a-z_]+~[0-9a-f-]{36}$/.test(who) && model.selected !== who)
+    void select(who,'',Object.fromEntries(Object.entries(filters).filter(([name]) => Object.hasOwn(DEFAULT_FILTERS,name))));
+   return true;
+  },
+ };
+
  return {
+  spot,
   mount(slot) {
    if (host === slot) return;
    host = slot;

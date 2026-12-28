@@ -352,10 +352,14 @@ const journalIdentity = journal => journal.map(({ version, name }) => ({ version
 
 // Owner monitoring is independent of the historical rollout and requires the newer service tables.
 laterConsoleFiles.push('20261231051000_owner_system_health.sql', '20261231051100_owner_app_timing.sql');
+// The cost and the company's profit of an order, for the accounts that may read them: over the functions of the orders above.
+laterConsoleFiles.push('20261231075800_order_cost_access.sql');
 // The console's «ما ينتظرك»: the low-stock rule, the waiting work, the notification centre and what changed in the activity
 // log. The first two write again functions that 20261231030000 changed, and search with its helpers.
 laterConsoleFiles.push('20261231080000_stock_low_rule.sql', '20261231081000_console_waiting_work.sql',
   '20261231082000_console_notifications.sql', '20261231083000_audit_log_changes.sql');
+// A captain's cash beside a pickup reads the custody, the pickups and the transfers of the chain above.
+laterConsoleFiles.push('20261231084000_pickup_captain_cash.sql');
 // The days in the proposed transfer: it replaces a console function and reads the helpers of 20261231080000.
 laterConsoleFiles.push('20261231085000_transfer_draft_days.sql');
 

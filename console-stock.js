@@ -1,4 +1,4 @@
-import { escapeHTML as E, number as N, date, shortDate, counted, change } from './console-model.js';
+import { escapeHTML as E, number as N, date, shortDate, counted, change, waiting } from './console-model.js';
 import { badge, button, empty, icon, panelHead, listHead, noRows, clearButton } from './console-views.js';
 import { transferWorkspace } from './console-transfers.js';
 import { hasSupply, supplyPanel } from './console-supply.js';
@@ -6,35 +6,12 @@ import { pager, PAGE_SIZES } from './console-pager.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead,foldPanel} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
 import {runoutWorkspace,stockViews,shelfState,daysOf,whyNoDays} from './console-runout.js';
+import {STOCK_PAGE_SIZE,stockQuery,lasting,inDays} from './console-state.js';
+export {stockQuery};
+export {blankStock,blankInvoices} from './console-state.js';
+import {resultOf} from './console-results.js';
 
-export const STOCK_PAGE_SIZE = 50;
-export const blankStock = () => ({
-  view:'', warehouse:'', warehouses:null, tab:'inventory', search:'', category:'', availability:'all', sort:'urgent',
-  offset:0, movementOffset:0, pageSize:STOCK_PAGE_SIZE, page:null, movements:null, loading:false, error:'', packed:null,
-  paging:null, pageError:'', failed:null,
-  // days: what the proposed transfer of this warehouse is counted from; plain: the server does not know it (console-stock-days.js).
-  days:null, plain:false
-});
-export const blankInvoices = () => ({
-  warehouse:'', status:'all', search:'', offset:0, page:null, loading:false, error:'', paging:null, pageError:'', failed:null
-});
 
-export function stockQuery(state, offset=state.offset, limit=state.pageSize||STOCK_PAGE_SIZE) {
-  return {p_warehouse:state.warehouse,p_search:state.search,p_category:state.category||null,
-    p_state:state.availability,p_sort:state.sort==='urgent'?'name':state.sort,p_offset:offset,p_limit:limit};
-}
-
-/** A captain's warehouse on a server that says how long its products last. */
-const lasting = (s,w=s.stock.warehouses?.find(x=>x.id===s.stock.warehouse)) => !!w&&!w.main&&w.out!=null&&!s.runout?.missing&&!s.stock.plain;
-const inDays = s => lasting(s)&&s.stock.sort==='urgent'&&['all','short','out','low'].includes(s.stock.availability);
-/** What the list on screen is read with: [function, arguments]. What runs out first comes from the server in its order, with its
-    days; the other orders, and the states it does not know, are the list as it always was. */
-export const stockRead = s => inDays(s)?['admin_stock_runout',{...stockQuery(s.stock),p_sort:'urgent'}]:['admin_inventory_page',stockQuery(s.stock)];
-/** A page of that list. What was never stocked here stands after everything else: it is left out, and out of the total. */
-export const stockPage = page => page?.counts ? {...page,total:page.total-(page.total===page.counts.all?page.counts.none:0),
-  rows:page.rows.filter(r=>r.state!=='none').map(r=>({...r,qty:Number(r.available)+Number(r.reserved)}))} : page;
-/** The warehouse whose proposed transfer stands on this page, or ''. */
-export const fillTarget = s => {const w=s.stock.warehouses?.find(x=>x.id===(s.stock.warehouse||(s.stock.view==='runout'?s.runout.warehouse:'')));return lasting(s,w)?w.id:'';};
 
 // What a row says of its product here. A server with one rule for what is low (console-runout.js) says it itself.
 const rowState = row => row.state ? shelfState(row.state) : stockStates[row.stock_state];
@@ -105,15 +82,15 @@ export function quickCountPanel(s) {
 function warehouseDirectory(s) {
   const stock = s.stock;
   if (stock.error) return inventoryError(stock.error,'inventory-retry');
-  if (!stock.warehouses) return '<p class="padded" role="status">جارٍ تحميل المستودعات…</p>';
+  if (!stock.warehouses) return `<section class="panel">${onPhone()?listHead('دليل المستودعات'):panelHead('دليل المستودعات')}${waiting('جارٍ تحميل المستودعات',{row:52,card:72})}</section>`;
   if (!stock.warehouses.length) return noRows({title:'لا مستودعات بعد',text:'لكل كابتن مستودع يخرج منه طلبه.',icon:'warehouse'});
-  if (onPhone()) return `<section class="panel">${listHead('دليل المستودعات')}${phoneCards(stock.warehouses.map(w=>phoneCard({attrs:`data-warehouse-row="${E(w.id)}"`,title:w.name,
+  if (onPhone()) return `<section class="panel"${resultOf(stock.warehouses.length,'مستودع')}>${listHead('دليل المستودعات')}${phoneCards(stock.warehouses.map(w=>phoneCard({attrs:`data-warehouse-row="${E(w.id)}"`,title:w.name,
     tag:`<span data-live-state>${w.low?badge('منخفض أو نافد '+N(w.low),'amber'):w.main?badge('رئيسي','green'):''}</span>`,lines:[[w.main&&w.low?'رئيسي':'',w.province,w.captains,counted(w.products,'صنف','موجود')].filter(Boolean).join(' · ')],
     action:'inventory-warehouse',value:w.id,label:'عرض مخزون '+w.name,foot:lowTransfer(w)})),'المستودعات')}</section>`;
   // The list is whole here, and read again while it is on screen: it keeps the order of the press.
   const th=heads(s,'warehouses'),rows=s.sorts?.arrange('warehouses',stock.warehouses,{name:w=>w.name,province:w=>w.province,captain:w=>w.captains,products:w=>Number(w.products),low:w=>Number(w.low)||null})||stock.warehouses;
-  return `<section class="panel">${panelHead('دليل المستودعات')}
-    <div class="table-scroll stock-data"><table><thead><tr>${th('name','المستودع')}${th('province','المحافظة')}${th('captain','الكابتن')}${th('products','أصناف موجودة')}${th('low',lowWords(rows[0]))}<th></th></tr></thead>
+  return `<section class="panel"${resultOf(rows.length,'مستودع')}>${panelHead('دليل المستودعات')}
+    <div class="table-scroll stock-data"><table><thead><tr>${th('name','المستودع')}${th('province','المحافظة')}${th('captain','الكابتن')}${th('products','أصناف موجودة')}${th('low',lowWords(rows[0]))}<th><span class="sr-only">الإجراءات</span></th></tr></thead>
     <tbody>${rows.map(w=>`<tr data-warehouse-row="${E(w.id)}"><td><strong>${E(w.name)}</strong>${w.main?badge('رئيسي','green'):''}</td>
       <td>${E(w.province||'—')}</td><td>${E(w.captains||'—')}</td><td>${N(w.products)}</td>
       <td data-live-state>${w.low?badge(N(w.low),'amber'):'—'}</td>
@@ -144,7 +121,7 @@ export function warehouseWorkspace(s) {
   if (!st.warehouse&&st.view==='runout') return stockViews(s)+runoutWorkspace(s);
   if (!st.warehouse) return stockViews(s)+quickCountPanel(s)+(st.error&&!hasSupply(s)?'':supplyPanel(s))+warehouseDirectory(s);
   const w = st.warehouses?.find(row=>row.id===st.warehouse) || s.data.warehouses.find(row=>row.id===st.warehouse);
-  if (!w) return st.error?inventoryError(st.error,'inventory-retry'):'<p role="status">جارٍ تحميل المستودع…</p>';
+  if (!w) return st.error?inventoryError(st.error,'inventory-retry'):`<section class="panel">${waiting('جارٍ تحميل المستودع')}</section>`;
   const header = `<section class="panel warehouse-profile"><div>
     ${button(st.view==='runout'?'ينفد قريبًا':'كل المستودعات','inventory-warehouse','','text','caret-left')}
     <h2>${E(w.name)}</h2><p>${E([w.province,w.captains].filter(Boolean).join(' · '))}</p></div>
@@ -158,7 +135,7 @@ export function warehouseWorkspace(s) {
   if (st.tab==='invoices') return header+invoiceWorkspace(s,true)+shelf;
   if (st.tab==='transfers') return header+transferWorkspace(s,true)+shelf;
   if (st.tab==='movements') return header+`<section class="panel">${quietHead('سجل الحركات','يمكن اختيار منتج من جدول المخزون للاطلاع على حركاته وحده.')}
-    ${st.error?inventoryError(st.error,'inventory-retry'):st.loading&&!st.movements?'<p class="padded" role="status">جارٍ تحميل الحركات…</p>':movementTable(st.movements,st.movementOffset,'inventory-move-page',st)}</section>`+shelf;
+    ${st.error?inventoryError(st.error,'inventory-retry'):st.loading&&!st.movements?waiting('جارٍ تحميل الحركات'):movementTable(st.movements,st.movementOffset,'inventory-move-page',st)}</section>`+shelf;
   const action = `<div class="inventory-actions">${button('تصدير النتائج Excel','export-inventory',w.id)}${button('استيراد جرد','select-inventory',w.id)}
     <input hidden id="inventory-file" type="file" accept=".xlsx"></div>`;
   const choices=`${select('الصنف','category',[['','كل الأصناف'],...s.data.categories.map(p=>[p.id,p.name])],st.category)}
@@ -204,7 +181,7 @@ function stockResults(s) {
   const st=s.stock,th=heads(s,lasting(s)?'stock:days':'stock');
   const packed=st.packed&&performance.now()-st.packed.at<PACKED_MS?st.packed:null;
   if (st.error) return inventoryError(st.error,'inventory-retry');
-  if (st.loading&&!st.page) return inDays(s)?daysWait(6):'<p class="padded" role="status">جارٍ البحث في المخزون…</p>';
+  if (st.loading&&!st.page) return inDays(s)?daysWait(6):waiting('جارٍ البحث في المخزون',{row:52,head:38,card:98});
   if (!st.page?.rows.length) return noRows({filtered:!!(st.search?.trim()||st.category||st.availability&&st.availability!=='all'),clear:clearButton('list-clear','stock'),title:'لا أصناف في هذا المستودع بعد',text:'تدخل الكميات بفاتورة منتجات أو بمناقلة من مستودع آخر.',icon:'package'});
   if (st.page.counts) return daysResults(s,packed);
   if (onPhone()) return `${paged(st,phoneCards(st.page.rows.map(row=>phoneCard({attrs:`data-stock-row="${E(row.product_id)}"${packed?.id===row.product_id||packed?.pair===row.product_id?` data-packed style="--since:${Math.round(packed.at-performance.now())}ms"`:''}`,
@@ -212,7 +189,7 @@ function stockResults(s) {
     lines:[{html:[row.code?`<bdi>${E(row.code)}</bdi>`:'',E(row.category||'')].filter(Boolean).join(' · ')},`الموجود ${N(row.qty)} · المحجوز ${N(row.reserved)}${row.last_movement?' · آخر حركة '+date(row.last_movement):''}`],
     action:'inventory-product',value:row.product_id,label:'سجل حركة '+row.name,foot:packStrip(row)})),'أصناف المستودع'))}
     ${stockPager(st.page,'inventory-page',st,{size:st.pageSize||STOCK_PAGE_SIZE,sizes:PAGE_SIZES,noun:'صنف'})}`;
-  return `${paged(st,`<div class="table-scroll stock-data"><table><thead><tr>${th('name','المنتج')}<th>الصنف</th><th>الموجود</th><th>المحجوز</th>${th('quantity','المتاح')}${th('recent','آخر حركة')}<th></th></tr></thead>
+  return `${paged(st,`<div class="table-scroll stock-data"><table><thead><tr>${th('name','المنتج')}<th>الصنف</th><th>الموجود</th><th>المحجوز</th>${th('quantity','المتاح')}${th('recent','آخر حركة')}<th><span class="sr-only">الإجراءات</span></th></tr></thead>
   <tbody>${st.page.rows.map(row=>`<tr data-stock-row="${E(row.product_id)}"${packed?.id===row.product_id||packed?.pair===row.product_id?` data-packed style="--since:${Math.round(packed.at-performance.now())}ms"`:''}><td><strong>${E(row.name)}</strong><small class="inventory-code" dir="ltr">${E(row.code)}</small>${packStrip(row)}</td>
     <td>${E(row.category||'—')}</td><td>${N(row.qty)}</td><td>${N(row.reserved)}</td>
     <td>${badge(N(row.available)+' · '+rowState(row)[0],rowState(row)[1])}</td>
@@ -231,10 +208,10 @@ export function invoiceWorkspace(s, scoped=false) {
     :`${(scoped?panelHead:listHead)('فواتير المنتجات','تدخل البنود إلى المخزون عند اعتماد الفاتورة.',add)}
     <div class="inventory-toolbar">${search('البحث برقم الفاتورة أو المرجع أو المصدر',inv.search,'invoice')}
     ${choices}</div>`}
-    ${inv.error?inventoryError(inv.error,'inventory-retry'):inv.loading&&!inv.page?'<p class="padded" role="status">جارٍ تحميل الفواتير…</p>':
+    ${inv.error?inventoryError(inv.error,'inventory-retry'):inv.loading&&!inv.page?waiting('جارٍ تحميل الفواتير',{card:94}):
       inv.page?.rows.length?phone?`${paged(inv,phoneCards(inv.page.rows.map(row=>phoneCard({action:'invoice-view',value:row.id,attrs:`data-invoice-row="${E(row.id)}"`,
         title:row.invoice_no?'فاتورة #'+row.invoice_no:row.reference,tag:`<span data-live-state>${badge(...invoiceStates[row.status])}</span>`,
-        lines:[`${row.warehouse_name} · ${row.submitter_name}${selfInvoice(row)?' · فاتورة ذاتية':''}`,{html:`${shortDate(row.received_on)} · ${counted(row.lines,'صنف')}${row.invoice_no&&row.reference?` · <bdi>${E(row.reference)}</bdi>`:''}${invoiceSource(row)?' · '+E(invoiceSource(row)):''}`}]})),'فواتير المنتجات'))}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:`${paged(inv,`<div class="table-scroll stock-data"><table><thead><tr>${th('number','رقم الفاتورة والمرجع')}${th('warehouse','المستودع')}${th('sender','المُرسل')}${th('received','تاريخ الاستلام')}${th('lines','الأصناف')}${th('status','الحالة')}<th></th></tr></thead><tbody>
+        lines:[`${row.warehouse_name} · ${row.submitter_name}${selfInvoice(row)?' · فاتورة ذاتية':''}`,{html:`${shortDate(row.received_on)} · ${counted(row.lines,'صنف')}${row.invoice_no&&row.reference?` · <bdi>${E(row.reference)}</bdi>`:''}${invoiceSource(row)?' · '+E(invoiceSource(row)):''}`}]})),'فواتير المنتجات'))}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:`${paged(inv,`<div class="table-scroll stock-data"><table><thead><tr>${th('number','رقم الفاتورة والمرجع')}${th('warehouse','المستودع')}${th('sender','المُرسل')}${th('received','تاريخ الاستلام')}${th('lines','الأصناف')}${th('status','الحالة')}<th><span class="sr-only">الإجراءات</span></th></tr></thead><tbody>
       ${inv.page.rows.map(row=>`<tr data-invoice-row="${E(row.id)}"${selfInvoice(row)?' class="self-invoice"':''}><td><strong>${E(row.invoice_no?'#'+row.invoice_no:row.reference)}</strong><small class="inventory-note">${E([row.invoice_no?row.reference:'',invoiceSource(row)].filter(Boolean).join(' · '))}</small></td>
         <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)} ${invoiceOrigin(row)}</td><td><b class="nowrap">${shortDate(row.received_on)}</b></td><td>${N(row.lines)}</td>
         <td data-live-state>${badge(...invoiceStates[row.status])}</td><td>${button('عرض الفاتورة','invoice-view',row.id,'text','arrow-left')}</td></tr>`).join('')}

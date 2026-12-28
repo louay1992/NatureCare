@@ -4,26 +4,19 @@
 // Here are the words and the drawing; console-app.js reads it, and opens the transfer, the invoice and the product.
 import {escapeHTML as E, number as N, counted} from './console-model.js';
 import {span} from './console-format.js';
-import {badge,button,icon,panelHead,listHead,noRows,clearButton} from './console-views.js';
+import {badge,button,icon,panelHead,listHead,noRows,clearButton,pictures,thumb} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards,cardFacts} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
 import {stockPager,paged,fillWarehouse,inventoryError} from './console-stock.js';
-import {pictures,thumb} from './console-order-create.js';
 import {wayLink} from './console-way.js';
-
-export const RUNOUT_SIZE=50;
-// open: the products whose warehouses are unfolded; missing: the server said it has no such function.
-export const blankRunout=()=>({state:'short',warehouse:'',category:'',search:'',sort:'urgent',offset:0,page:null,open:new Set(),missing:false,loading:false,error:'',paging:null,pageError:'',failed:null});
-export const runoutQuery=r=>({p_warehouse:r.warehouse||null,p_search:r.search,p_category:r.category||null,p_state:r.state,p_sort:r.sort,p_offset:r.offset,p_limit:RUNOUT_SIZE});
-/** Whether this server has the page, by what it already said: no request is made to find out. */
-export const hasRunout=s=>!s.runout?.missing&&!!(s.stock?.warehouses?.some(w=>w.out!=null)||s.attention?.items?.some(x=>x.filter?.page==='runout'));
+import {RUNOUT_SIZE,RUNOUT_STATES,hasRunout} from './console-state.js';
+export {blankRunout,runoutQuery,hasRunout,RUNOUT_STATES,RUNOUT_SIZE} from './console-state.js';
 
 // ---- the words ----
 // The state of a product belongs to all the warehouses together, that of one warehouse to its own shelf (the contract's words).
 const ALL={short:'منخفض أو نافد',out:'نفد من كل المستودعات',low:'ناقص في مستودع أو أكثر',none:'لم يُخزَّن',ok:'متوفر',all:'الكل'};
 const ONE={...ALL,out:'نافد',low:'منخفض'};
 const TONE={out:'red',low:'amber',none:'gray',ok:'green',off:'gray'};
-export const RUNOUT_STATES=Object.keys(ALL);
 /** The badge of one warehouse; `off` is a product that is not on sale. */
 export const shelfState=state=>[state==='off'?'البيع متوقف':ONE[state]||ONE.ok,TONE[state]||TONE.ok];
 const inside=n=>counted(n,'مستودع','',{after:true});

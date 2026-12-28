@@ -30,6 +30,8 @@ export const settled=e=>SETTLED.test(plain(rawText(e)||e?.message||''));
  *              `note` ('required' or 'optional', at most `max` letters), `fields(x)`, HTML of its own fields, and `check(values, x)`, what is wrong with them
  *  run(x, decision, values, request)  sends it. `request` is the same id when an answer was lost and the decision goes again
  *  after(x)    optional: reads again what the decision changed
+ *  pass        optional: the item is one of a pass over several lists (console-pass-page.js), which stands here alone and knows what is
+ *              next: decided(x, decision, words), settled(x, whether it may have been her own press), failed(x, error)
  */
 export function createQueue(ctx){
  const {sheet}=ctx,values=form=>ctx.valuesOf?ctx.valuesOf(form):form?Object.fromEntries(new FormData(form)):{};
@@ -41,6 +43,8 @@ export function createQueue(ctx){
  function draw(html,record,first){
   (first?ctx.openRecord:ctx.replaceRecord)(html,record);
   if(!q.error&&!q.step)return;
+  // What was chosen in the fields of its own stays after a refusal, as the note does.
+  const form=sheet.querySelector('#queue-form');for(const [name,value] of Object.entries(form&&q.values||{}))if(form.elements[name])form.elements[name].value=value;
   // What was just asked or refused is what she reads next. Only a field that must be filled opens the keyboard of a phone: the
   // words of any other step come into sight, and its button is next.
   sheet.querySelector('#queue-form')?.scrollIntoView({block:'nearest',behavior:'instant'});
@@ -55,7 +59,7 @@ export function createQueue(ctx){
   return `<form id="queue-form" class="queue-step" novalidate>${words?`<p id="queue-words">${E(words)}</p>`:''}${d.fields?.(q.x)||''}${d.note?`<label class="field wide"><span>${E(d.noteLabel||(must?'السبب (مطلوب)':'ملاحظة (اختيارية)'))}</span><textarea name="note" rows="3" maxlength="${d.max||500}"${must?' required':''} aria-describedby="queue-error">${E(q.values?.note||'')}</textarea></label>`:''}</form>`;
  }
  function paint(first=false){
-  const {def,x}=q,at=`${N(q.at+1)} من ${N(q.items.length)}`,open=item(),record=def.record?.(open)||{kind:'queue',id:open.id};
+  const {def,x}=q,at=def.pass?'':`${N(q.at+1)} من ${N(q.items.length)}`,open=item(),record=def.record?.(open)||{kind:'queue',id:open.id};
   const skip=q.items.length>1&&!q.done?button('التالي دون قرار','queue-skip','','secondary'):'',d=q.step&&decision();
   let next='',others=[],close,body='';
   if(q.loading)body='<p class="padded" role="status">جارٍ التحميل…</p>';
@@ -111,16 +115,17 @@ export function createQueue(ctx){
   if(failed&&!settled(failed)){
    if(silent(failed)){q.lost={id,given,request};q.step='';q.error=LOST('القرار');void q.def.after?.(x,id);}
    else{q.values=given;q.error=arabicError(failed,'تعذّر الحفظ. يمكن إعادة المحاولة.');}
-   return paint();
+   paint();q.def.pass?.failed(x,failed);return;
   }
   ctx.setDirty(false);q.gone.add(x.id);void q.def.after?.(x,id);
+  if(failed&&q.def.pass)return q.def.pass.settled(x,retry);
   if(failed){
    // Settled already. After a lost answer that may have been her own press: only what is known is said.
    pass(retry?'القرار مسجّل على الخادم.':'بُتّ فيه من حساب آخر.');q[retry?'decided':'elsewhere']++;return go();
   }
   q.decided++;Object.assign(q,{lost:null,step:'',error:'',passed:[],last:d.done?.(x,given)||'سُجّل القرار.',refused:!!d.refuses});
-  if(q.at+1>=q.items.length)return go();
-  q.done=q.last;q.taken={id,values:given};q.x=x;paint();
+  if(q.at+1>=q.items.length&&!q.def.pass)return go();
+  q.done=q.last;q.taken={id,values:given};q.x=x;paint();q.def.pass?.decided(x,id,q.last);
  }
  const click={
   do(id){const d=q.def.decisions(q.x).find(c=>c.id===id);if(!d)return;q.error='';

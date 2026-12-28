@@ -2,8 +2,7 @@
 // pace it really sells, and what must be bought instead. Loaded when such a warehouse is opened. The facts are the server's
 // (admin_low_stock_draft, 20261231085000_transfer_draft_days.sql); the quantities are counted here, so another cover asks it nothing.
 import {escapeHTML as E, number as N, counted} from './console-model.js';
-import {button,icon,empty} from './console-views.js';
-import {sheetHead} from './console-forms.js';
+import {button,icon,empty,sheetHead} from './console-views.js';
 import {arabicError} from './console-errors.js';
 import {working,tellForm} from './console-feedback.js';
 import {perDay} from './console-stock.js';

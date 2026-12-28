@@ -6,8 +6,11 @@
 // Phones: a full-screen sheet rising from the bottom; desktop: a panel beside the catalogue list.
 // The sheet repaints by slot, so a choice never replays the motion of the parts it did not change.
 import {arabicError} from './console-errors.js';
-import {escapeHTML as E,number as N,money as M,date,shortDate,ago,counted,matches} from './console-model.js';
-import {icon,button,badge} from './console-views.js';
+import {escapeHTML as E,number as N,money as M,date,shortDate,ago,counted,matches,waiting} from './console-model.js';
+import {icon,button,badge,emptyMark} from './console-views.js';
+export {blankInquiries} from './console-state.js';
+import {tasksLeft,queueMark} from './console-presentation.js';
+import {resultOf} from './console-results.js';
 
 export const STATES=[
  ['available','متاح للطلب','check-circle','green','يُطلب في كل المحافظات المخدومة.'],
@@ -221,10 +224,10 @@ function footer(m,ro){
 /** The whole sheet (first paint); later changes repaint one slot at a time. */
 export function availabilitySheet(m,ctx){
  const ro=!ctx.canEdit||m.info?.can_edit===false;
- if(m.loadError)return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">إدارة توفّر المنتج</h2><p>${E(m.name||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ if(m.loadError)return `<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">إدارة توفّر المنتج</h2><p>${E(m.name||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
   <div class="sheet-body"><div class="av-scan-failed" role="alert"><span class="round-icon red">${icon('warning-circle')}</span><div><b>تعذّرت قراءة قرار التوفّر</b><p>${E(m.loadError)}</p></div>${button('إعادة المحاولة','avail-reload','','secondary','arrows-clockwise')}</div></div>`;
- if(!m.info)return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">إدارة توفّر المنتج</h2><p>${E(m.name||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header><div class="sheet-body av-body">${skeleton()}</div>`;
- return `<form class="av-sheet" data-av-form novalidate><header class="sheet-head"><div><span class="eyebrow">NATURECARE · التوفّر</span><h2 id="sheet-title">${E(m.info.name||m.name||'')}</h2><p>إدارة توفّر المنتج</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ if(!m.info)return `<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">إدارة توفّر المنتج</h2><p>${E(m.name||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header><div class="sheet-body av-body">${skeleton()}</div>`;
+ return `<form class="av-sheet" data-av-form novalidate><header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE · التوفّر</span><h2 id="sheet-title">${E(m.info.name||m.name||'')}</h2><p>إدارة توفّر المنتج</p></div>${button('إغلاق','close','','icon-button','x')}</header>
   <div class="sheet-body av-body">
    <div data-av-slot="now">${statusBlock(m)}</div>
    <div data-av-slot="choose">${stateCards(m,ro)}</div>
@@ -363,7 +366,7 @@ export function availabilityController(host){
  });
  sheet.addEventListener('focusout',e=>{if(!e.target.matches?.('[data-av-typeahead]'))return;setTimeout(()=>{const list=sheet.querySelector('#av-prov-list');if(list&&!list.contains(document.activeElement)&&document.activeElement!==e.target){list.hidden=true;e.target.setAttribute('aria-expanded','false');}},120);});
  sheet.addEventListener('submit',e=>{if(!e.target.matches?.('[data-av-form]'))return;e.preventDefault();void save();});
- sheet.addEventListener('close',()=>{delete sheet.dataset.avProduct;sheet.classList.remove('av-open');scanRead++;m=null;});
+ sheet.addEventListener('close',()=>{delete sheet.dataset.avProduct;scanRead++;m=null;});
  return {
   open:(id,name)=>load(id,name),
   click(a,v){
@@ -385,7 +388,6 @@ export function availabilityController(host){
 // Grouped by product and governorate, so one reply answers every marketer who asked the same thing. Three ready replies,
 // editable before sending; «متوفر، أرسلي طلبك» opens the product for her and checks it again.
 export const REPLIES=[['not_before','لن يتاح قبل…','للأسف لن يتاح قبل [مدة]','clock-counter-clockwise'],['within','سيتوفر خلال…','سيتوفر خلال [مدة]','calendar-blank'],['available','متوفر الآن','متوفر، أرسلي طلبك','check-circle']];
-export const blankInquiries=()=>({list:null,loading:false,error:'',product:'',drafts:{},sending:null,sent:{}});
 const inqKey=q=>q.product_id+':'+q.province_id;
 export function inquiryGroups(list,product=''){
  const map=new Map();
@@ -395,11 +397,11 @@ export function inquiryGroups(list,product=''){
 export const replyText=(kind,period)=>{const t=REPLIES.find(r=>r[0]===kind)?.[2]||'';return t.replace('[مدة]',period?.trim()||'[مدة]');};
 export function inquiriesWorkspace(iq,canEdit){
  if(iq.error&&!iq.list)return `<p class="form-error padded" role="alert">${E(iq.error)} ${button('إعادة المحاولة','inq-refresh','','text')}</p>`;
- if(!iq.list)return `<div class="wsup-skeleton" role="status" aria-label="جارٍ تحميل الاستعلامات">${'<span></span>'.repeat(3)}</div>`;
- const groups=inquiryGroups(iq.list,iq.product);
+ if(!iq.list)return waiting('جارٍ تحميل الاستعلامات',{row:180,head:0,card:220,rows:3});
+ const groups=inquiryGroups(iq.list,iq.product);tasksLeft('inquiries',iq.product?null:groups.length);
  const filter=iq.product?`<p class="inq-filter">${icon('leaf')} استعلامات منتج واحد ${button('عرض كل الاستعلامات','inq-all','','text','x')}</p>`:'';
- if(!groups.length)return filter+`<div class="empty"><span class="empty-icon">${icon('chat-circle')}</span><h3>لا استعلامات مفتوحة</h3><p>حين تضغط مسوّقة «نبّهيني عند التوفّر» على منتج غير متاح، يصل استعلامها هنا لتردي عليه.</p></div>`;
- return filter+`<div class="inq-list">${groups.map((g,gi)=>{
+ if(!groups.length)return filter+`<div class="empty"><span class="empty-icon">${iq.product?icon('chat-circle'):emptyMark(queueMark('inquiries','chat-circle'))}</span><h2>لا استعلامات مفتوحة</h2><p>حين تضغط مسوّقة «نبّهيني عند التوفّر» على منتج غير متاح، يصل استعلامها هنا لتردي عليه.</p></div>`;
+ return filter+`<div class="inq-list"${resultOf(groups.reduce((n,g)=>n+g.items.length,0),'استعلام')}>${groups.map((g,gi)=>{
   const d=iq.drafts[g.key]||{kind:'within',period:'',text:replyText('within',''),ids:g.items.map(q=>q.id)},busy=iq.sending===g.key;
   return `<article class="inq-group" style="--i:${Math.min(gi,8)}" data-inq-group="${E(g.key)}"><header class="inq-head"><span class="round-icon amber">${icon('chat-circle')}</span><div class="grow"><h3>${E(g.product_name)} · ${E(g.province_name)}</h3><p>${N(g.items.length)} ${g.items.length===1?'مسوّقة تسأل':'مسوّقات يسألن'} · الأقدم ${E(date(g.items[0].created_at))}</p></div>${button('إدارة التوفّر','avail-open',g.product_id,'text','sliders-horizontal')}</header>
    <ul class="inq-people">${g.items.map(q=>`<li><label><input type="checkbox" data-inq-pick="${E(q.id)}"${d.ids.includes(q.id)?' checked':''}${canEdit?'':' disabled'}><span><b>${E(q.marketer||'—')}</b><small>${E([q.area_name,'× '+N(q.qty),date(q.created_at)].filter(Boolean).join(' · '))}</small></span></label></li>`).join('')}</ul>

@@ -12,7 +12,7 @@
 .launch-centre .lc-product small{margin:0}
 .launch-centre .lc-product img,.launch-centre [data-pics] img{object-fit:contain;display:block;border-radius:8px}
 .launch-centre [data-pics] button{background:transparent}
-.launch-centre [aria-pressed=true],.launch-centre button.lc-product:hover{background:#e2f6eb;color:#113e30;border-color:#207558}
+.launch-centre [aria-pressed=true],.launch-centre button.lc-product:hover{background:var(--nc-tint,#e2f6eb);color:var(--nc-accent,#113e30);border-color:#207558}
 .launch-centre :focus-visible{outline:3px solid #309472;outline-offset:2px}
 .launch-centre .lc-inline input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--brand)}
 .launch-centre .lc-grid label{min-width:0;display:grid;align-content:end;gap:.3rem}
