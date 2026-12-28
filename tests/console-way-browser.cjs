@@ -17,8 +17,9 @@ const setup=()=>{
   admin_stock_attention:()=>({requests:supply,holds:[],counts:{open_requests:12,urgent_requests:0,held_orders:0},settings:{}}),
  };
 };
-const link=(page,target,kind='',into='#page')=>page.evaluate(async([target,kind,into])=>{
- const {wayLink}=await import('/console-way.js');document.querySelector(into).insertAdjacentHTML('afterbegin',`<p id="the-way">${wayLink(target,'فتح السجل',{kind})}</p>`);
+// Beside the section and not in it: a section that is drawn again between the two would take the button with it.
+const link=(page,target,kind='',into='#main')=>page.evaluate(async([target,kind,into])=>{
+ const {wayLink}=await import('/console-way.js');document.querySelector('#the-way')?.remove();document.querySelector(into).insertAdjacentHTML('afterbegin',`<p id="the-way">${wayLink(target,'فتح السجل',{kind})}</p>`);
 },[target,kind,into]);
 const follow=page=>page.locator('#the-way [data-action=way]').click();
 const title=page=>page.locator('#sheet[open] #sheet-title'),hash=page=>page.evaluate(()=>location.hash.slice(1));
