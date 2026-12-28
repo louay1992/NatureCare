@@ -10,7 +10,7 @@ export const resultOf=(n,noun)=>n==null||!Number.isFinite(Number(n))?'':` data-r
 /** The same for a list whose box stays while its rows change: a mark among them, seen by nobody. */
 export const resultMark=(n,noun)=>n?`<span class="sr-only"${resultOf(n,noun)}></span>`:'';
 
-const QUIET=700,LOOK=250,GIVE_UP=20000;
+const QUIET=700,LOOK=250,GIVE_UP=60000;
 const BUSY='[aria-busy=true],.is-loading,.is-refreshing,[role=status]';
 const seen=n=>n.getClientRects().length>0;
 /** Is something in `scope` still being read? A word of waiting counts, whatever draws it. */
