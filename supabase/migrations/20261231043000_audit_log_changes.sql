@@ -152,7 +152,9 @@ end $$;
 
 create function public.admin_audit_changes(p_ids bigint[])
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare scoped boolean := naturecare_private.console_scoped(); mine text[];
+-- Everybody but a full administrator reads only the entries of the sections they have. console_scoped() would not do: it is
+-- false for a permission list that still names a section which was removed, and that account would then read everything.
+declare scoped boolean := naturecare_private.console_full_admin() is not true; mine text[];
 begin
   if not public.is_admin() then raise sqlstate 'PT403' using message = 'لا صلاحية لقراءة سجل العمليات'; end if;
   if coalesce(cardinality(p_ids), 0) > 100 then raise sqlstate 'PT400' using message = 'اختر حتى 100 سجل في المرة'; end if;
