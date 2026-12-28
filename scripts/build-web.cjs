@@ -34,7 +34,7 @@ files.push('console-gallery-plans.js','console-gallery-plans.css');
 files.push('console-customer-thresholds.js');
 files.push('console-order-page.js');
 files.push('console-record-bar.js','console-way.js','console-queue.js','console-audit.js','console-decisions.js');
-files.push('console-waiting.js');
+files.push('console-waiting.js','console-notices.js','console-notices.css');
 files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
 files.push('console-feedback.js','console-errors.js','console-access.js','console-feedback.css');
 files.push('console-phone-lists.js','console-phone-lists.css');

@@ -49,6 +49,7 @@ import {recordKind,recordHash,readAddress} from './console-links.js';
 import {wayTo} from './console-way.js';
 import {createQueue} from './console-queue.js';
 import {createDecisions} from './console-decisions.js';
+import {createNotices} from './console-notices.js';
 import {blankWaitingWork,waitingItems,waitingKey,waitingReader} from './console-waiting.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
@@ -652,7 +653,7 @@ function clean(){
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
  state.attentionFailed=false;
- waitingWork.reset();state.waitingWork=blankWaitingWork();telecomPlace=tsaPlace=null;
+ waitingWork.reset();notices.reset();state.waitingWork=blankWaitingWork();telecomPlace=tsaPlace=null;
  state.coverageOptions=null;state.coverageError='';adminAi.reset();queueWork.reset();decisions.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;dialogs.reset();for(const d of document.querySelectorAll('dialog[open]'))d.close();sheet.replaceChildren();state.loading=false;root.innerHTML='';
 }
 function loginView(message=''){
@@ -779,7 +780,7 @@ async function boot(){
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
    // An address of a record opens its section first. After a reload the record keeps the step it stood on; a link gets the list under it.
    const came=readAddress(location.hash),kept=came.record&&canRead(recordKind(came.record).section)&&history.state?.ncSheet||0;
-   state.route=location.hash?routeFromHash():routeFromHash('#'+preferredRoute(preferenceKey,state.routes||ROUTES));if(!kept&&state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon,state.routes||ROUTES);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);if(!kept)nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));listOf(came.record);Object.assign(state,keptFilters.arrive(state.route));const read=refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});entering=read;void follow(came,{entry:kept});await read;
+   state.route=location.hash?routeFromHash():routeFromHash('#'+preferredRoute(preferenceKey,state.routes||ROUTES));if(!kept&&state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon,state.routes||ROUTES);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);if(!kept)nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));if(told())void notices.bell();listOf(came.record);Object.assign(state,keptFilters.arrive(state.route));const read=refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});entering=read;void follow(came,{entry:kept});await read;
  }catch(e){
   if(snapshot!==generation)return;
   const said=arabicError(e,'تعذّر التحقق من الدخول. يلزم التحقق من الإنترنت ثم إعادة المحاولة.');
@@ -860,9 +861,11 @@ const waitingWork=waitingReader({state,read:()=>backend.waitingWork(),missing:mi
   // The lists that can be narrowed to what waits offer it once the server is known to.
   const known=state.waitingWork.known;put();if(!state.scoped)homeChanged({still:true});
   if(known!==state.waitingWork.known&&['shipping','incentives'].includes(state.route)&&!state.loading)render();}});
-backend.wrote=()=>{if(!state.user||state.partnerOnly||state.adsOnly)return;if(!state.scoped)waitingWork.soon();};
+// Who has the bell: every account of the console's own sections.
+const told=()=>!!state.user&&!state.partnerOnly&&!state.adsOnly;
+backend.wrote=name=>{if(!told()||name==='admin_notifications_read')return;notices.soon();if(!state.scoped)waitingWork.soon();};
 // «تحديث», the arrival and every full reading of the page.
-backend.refreshed=()=>{state.waitingWork.late=false;void waitingWork.load();};
+backend.refreshed=()=>{state.waitingWork.late=false;void waitingWork.load();notices.again(2000);};
 function refreshDirectory(route,inquiries){
  const loaders={
   settings:()=>{void transition.load();return otpWindow.load();},
@@ -1106,7 +1109,8 @@ async function openTarget(target,{kind='',inside=clickInSheet&&sheet.open}={}){
   if(state.scoped&&away){if(!await navigate(way.section))return false;inside=false;}
   void follow({record:way.record},{inside,allowed:true,section:state.scoped?entering:null});return true;
  }
- const {place}=way,ready=()=>PLACES[way.section]?.(place);
+ // The window she followed it from belongs to the place she leaves.
+ const {place}=way,ready=()=>{if(away&&sheet.open)sheet.close();PLACES[way.section]?.(place);};
  if(!away&&sheet.open){await closeSheet();if(sheet.open)return false;}
  if(!await navigate(way.section,PLACE_FILTERS[way.section]?.(place)||{},{ready})||session!==generation)return false;
  if(!place.id){
@@ -1202,6 +1206,11 @@ async function openExpress(task='',wanted=()=>true){
   return true;
  }catch{if(session===generation)notify('تعذّر فتح إعدادات التوصيل السريع. يمكن إعادة المحاولة.',{kind:'error'});return false;}
 }
+// The window of a server without the notification centre (console-notices.js): the last hundred notices, as they were.
+const oldNotices=()=>openSheet(sheetHead('مركز الإشعارات','آخر 100 إشعار مسموح للحساب.')+`<div class="sheet-body notification-list">${state.data.notifications.map(n=>`<article><span class="round-icon blue">${icon('bell')}</span><div><h3>${E(n.title||'إشعار')}</h3><p>${E(n.body||n.message||'')}</p><small>${date(n.created_at)}</small>${n.kind==='peer_transfer'&&n.peer_transfer_id?button('عرض العملية','peer-notification',n.peer_transfer_id,'text','arrow-left'):''}</div></article>`).join('')||empty('لا إشعارات بعد','تظهر تحديثات العمل هنا بعد وصولها.','','','bell')}</div>`);
+const notices=createNotices({sheet,read:(...at)=>backend.notifications(...at),mark:args=>backend.markNotifications(args),canRead,notify,failure:arabicError,session:()=>generation,route:()=>state.route,
+ allowed:()=>!state.scoped,open:(target,of)=>openTarget(target,{...of,inside:true}),openSheet:html=>{editor=null;dirty=false;openSheet(html);},old:()=>{editor=null;dirty=false;oldNotices();}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&told())notices.again();});
 // The filters change only once the way is clear: a no to the leave question leaves the list as it was.
 function openOrders(filter){return navigate('orders',{},{ready(){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;keepOrderFilters();}});}
 // The other numbers of the home page do the same: a clean search, and that number's own filter alone.
@@ -1211,7 +1220,7 @@ function openTeams({tab='live',...filter}={}){return navigate('teams',{},{ready(
 // → whether the section was entered: await it before opening anything in it. `ready` runs just before, after a yes.
 let leaving=false,entering=null,asked=null;
 function navigate(route,filters={},{ready,...opts}={}){
- asked=null;const enter=more=>{ready?.();goTo(route,filters,{...opts,...more});return state.route===route;};
+ asked=null;const enter=more=>{const from=state.route,at={...opts,...more};ready?.();goTo(route,filters,at);notices.moved(from,state.route,!!at.fromHistory);return state.route===route;};
  if(route===state.route||!leaveGuard.dirty())return enter();
  if(leaving)return false;leaving=true;
  return asked=leaveGuard.ask().then(yes=>{
@@ -3560,7 +3569,7 @@ function orderIntent(){
   ? orderShortcut(searchQuery,state.data.areas||[]) : null;
 }
 // A command belongs to a section the account may write in, or to none.
-const mayStart=(route,action)=>route===null?!(action==='notifications'&&state.scoped||action==='keys-help'&&phone()):canRead(route)&&canEdit(route);
+const mayStart=(route,action)=>route===null?!(action==='notifications'&&state.scoped&&!notices.served()||action==='keys-help'&&phone()):canRead(route)&&canEdit(route);
 /** The way to a result or a command, over whatever is open: unsaved work is asked about, and a window over the page closes.
     The record beside its list stays: its section decides what becomes of it. */
 async function clearWay(){
@@ -4544,7 +4553,8 @@ document.addEventListener('click',async e=>{
  if(a==='media-up'||a==='media-down'){dirty=true;const row=b.closest('.media-editor-row');if(a==='media-up'&&row.previousElementSibling)row.parentElement.insertBefore(row,row.previousElementSibling);if(a==='media-down'&&row.nextElementSibling)row.parentElement.insertBefore(row.nextElementSibling,row);b.focus();}
  if(a==='profile'){editor=null;dirty=false;openSheet(sheetHead('حساب الإدارة')+`<div class="sheet-body"><p dir="ltr">${E(state.user?.email)}</p>${button('تخصيص المظهر','appearance','','secondary','sliders-horizontal')}${button('تسجيل الخروج','logout','','secondary','sign-out')}</div>`);}
  if(a==='logout'){await logout();}
- if(a==='notifications'){editor=null;dirty=false;openSheet(sheetHead('مركز الإشعارات','آخر 100 إشعار مسموح للحساب.')+`<div class="sheet-body notification-list">${state.data.notifications.map(n=>`<article><span class="round-icon blue">${icon('bell')}</span><div><h3>${E(n.title||'إشعار')}</h3><p>${E(n.body||n.message||'')}</p><small>${date(n.created_at)}</small>${n.kind==='peer_transfer'&&n.peer_transfer_id?button('عرض العملية','peer-notification',n.peer_transfer_id,'text','arrow-left'):''}</div></article>`).join('')||empty('لا إشعارات بعد','تظهر تحديثات العمل هنا بعد وصولها.','','','bell')}</div>`);}
+ if(a==='notifications'){notices.show();return;}
+ if(/^notices?-/.test(a)){void notices.press(a,v,b);return;}
  if(a==='search-result'&&v==='order-all:all'){
   const search=plainTyped(searchQuery);command.close();if(await clearWay())openOrders({search});
   return;
@@ -4854,7 +4864,7 @@ window.addEventListener('popstate',async e=>{
   if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
    if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){stepIn(sheetDepth);return;}
-   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;({linked,stepHash}=prev);if(prev.plain)sheet.classList.remove('record');sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
+   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;({linked,stepHash}=prev);if(prev.plain)sheet.classList.remove('record');sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);notices.restored();return;
   }
   // After a reload the level below is known by its address alone. The same record again was under one of its own windows: that is
   // one step for her, not two.

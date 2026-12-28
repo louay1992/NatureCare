@@ -14,6 +14,7 @@ const answers=items=>({
   audit:Array.from({length:8},(_,i)=>({entity_kind:'products',entity_name:'منتج '+i,action:'UPDATE',created_at:new Date().toISOString()}))},
  working_orders:orders,
  admin_attention:{at:new Date().toISOString(),items},
+ admin_waiting_work:{at:new Date().toISOString(),items:[]},
  admin_home_trends:{days:14,from:day(13),to:day(0),currency:'ل.س',series,totals:{created:total('created'),created_delivered:60,delivered:total('delivered'),collected:total('collected'),payments:9},
   split:{delivered:42,moving:30,postponed:18,ended:15},yesterday:{created:9,delivered:7,collected:8500}},
  admin_pending_inventory_invoices:{total:0,offset:0,limit:3,rows:[]},

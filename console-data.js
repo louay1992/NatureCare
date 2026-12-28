@@ -7,7 +7,7 @@ import {arabicError,arabicFailure,serviceError,writes} from './console-errors.js
 const DASHBOARD_READS=new Set([
   'commerce_admin_data','commerce_admin_data_sync','commerce_operations_summary','admin_products','admin_products_sync','working_orders',
   'commerce_sales_results','earnings_admin_overview','admin_leadership_summary',
-  'admin_attention','admin_waiting_work','admin_stock_attention','admin_wait_supply_drafts','admin_open_inquiry_count',
+  'admin_attention','admin_waiting_work','admin_notifications','admin_stock_attention','admin_wait_supply_drafts','admin_open_inquiry_count',
   'admin_profitability_report','admin_home_trends','admin_pending_inventory_invoices','admin_decisions','admin_rounds',
   'admin_followups','peer_transfer_attention','admin_captain_payment_requests'
 ]);
@@ -284,6 +284,8 @@ export class ConsoleBackend {
   packAction(warehouse,product,action,boxes){return this.rpc('admin_pack_action',{p_warehouse:warehouse,p_product:product,p_action:action,p_boxes:boxes});}
   attention(){return this.rpc('admin_attention');}
   waitingWork(){return this.rpc('admin_waiting_work');}
+  notifications(filter,offset,limit){return this.rpc('admin_notifications',{p_filter:filter,p_offset:offset,p_limit:limit});}
+  markNotifications(args){return this.rpc('admin_notifications_read',args);}
   // Product availability (docs/product-availability-api.md, 20261213100000). The server decides every label and every
   // quantity; these read its answers and record the console's decisions. Shapes are checked so a partial answer is
   // reported, never drawn as zero.

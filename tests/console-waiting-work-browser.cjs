@@ -195,6 +195,19 @@ test('the exchange desk finds the old late case, counts every case, and searches
  assert.equal(await d.locator('.ex-filters [name="search"]').evaluate(e=>e===document.activeElement),true,'the field keeps the focus');
  assert.ok((await calls(page,'admin_exchange_queue')).filter(a=>a.p_search).length<4,'a word is asked for once it is typed');
 });
+test('a decision of the desk moves the case and the counts of the four lists with it',async t=>{
+ const page=await desk(t,DESK);await row(page,'exchanges_due').locator('button').first().click();
+ const d=page.locator('#exchange-desk');await d.getByText('EX-'+LATE.request_no).first().waitFor();
+ await page.evaluate(id=>{const was=window.replies.exchange_api;window.replies.exchange_api=a=>{
+  if(a.p_action==='options')return {captains:[{id:'c1',name:'علي'}],warehouses:[]};
+  if(a.p_action!=='assign')return was(a);const x=window.cases.find(x=>x.id===id);Object.assign(x,{status:'assigned',due_at:null,revision:2});return {...x};};},LATE.id);
+ await d.locator(`[data-ex="view"][data-id="${LATE.id}"]`).first().click();await d.locator('[data-ex="action"][data-id="assign"]').click();
+ await page.evaluate(()=>{const s=document.querySelector('#exchange-desk [name=captain_id]');if(![...s.options].some(o=>o.value==='c1'))s.add(new Option('علي','c1'));s.value='c1';});
+ await d.locator('[name="note"]').fill('إسناد بعد الاتصال بالزبونة');await d.locator('button[type=submit]').click();
+ await d.locator('[data-ex="back"]').first().click();
+ await page.waitForFunction(()=>/\b0\b/.test(document.querySelector('#exchange-desk [data-ex="mode"][data-id="urgent"]')?.innerText));
+ assert.equal(await d.getByText('EX-'+LATE.request_no).count(),0,'it is not late any more');
+});
 test('a slow answer to an earlier filter never covers a later one',async t=>{
  const page=await desk(t,PHONE);await row(page,'exchanges_due').locator('button').first().click();
  const d=page.locator('#exchange-desk');await d.getByText('EX-'+LATE.request_no).first().waitFor();

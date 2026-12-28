@@ -172,7 +172,9 @@ jobs:
               node tests/console-decisions-browser.cjs
               node tests/console-round-payment-browser.cjs
           - group: waiting
-            commands: node tests/console-waiting-work-browser.cjs
+            commands: |
+              node tests/console-waiting-work-browser.cjs
+              node tests/console-notices-browser.cjs
           - group: prices
             commands: node tests/console-price-table-browser.cjs
           - group: filters
