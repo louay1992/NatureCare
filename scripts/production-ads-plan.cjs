@@ -218,6 +218,8 @@ laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 laterConsoleFiles.push('20261222100000_catalogue_rank_snapshot.sql');
 // The price helpers replace offer_map (20261219140000) and the pricing book's helpers (20261214120000, 20261214122000).
 laterConsoleFiles.push('20261222100500_catalogue_price_helpers.sql');
+// Launch query plans depend on later offer and pickup definitions.
+laterConsoleFiles.push('20261231062000_launch_query_plans.sql');
 // The subset core replaces the seller catalogue layers of 20261219011000, 20261219140000 and 20261222100000.
 laterConsoleFiles.push('20261222101000_catalogue_subset_core.sql');
 // The change log adds columns to the change table of 20261222100000 and reads offer_cover_fams (20261222101000).
