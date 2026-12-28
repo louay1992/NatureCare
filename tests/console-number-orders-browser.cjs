@@ -205,8 +205,8 @@ test('«كل طلبات الرقم» leaves her own filters as they were, and «
   await sheet(page).locator(size===PHONE?'[data-action=record-back]':'.sheet-head [data-action=close]').click();await page.waitForFunction(()=>!document.querySelector('#sheet').open);
   await page.waitForFunction(place=>Math.abs(scrollY-place)<3,place);assert.ok(place>0);
   assert.equal(await page.evaluate(()=>[...document.querySelectorAll('[data-row-order]')].length>8),true,'her list, not the number\'s');
-  // Read anew, the page has her own filters.
-  await page.reload();await page.waitForFunction(()=>/الحالة: مسند/.test(document.querySelector('.filter-chips')?.innerText.replace(/\s+/g,' ')));
+  // Read anew, the page has her own filters. The step back of the closed order, late here, is over first.
+  await page.waitForFunction(()=>location.hash==='#orders');await page.reload();await page.waitForFunction(()=>/الحالة: مسند/.test(document.querySelector('.filter-chips')?.innerText.replace(/\s+/g,' ')));
  }
 });
 

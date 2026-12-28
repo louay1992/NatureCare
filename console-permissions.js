@@ -1,19 +1,10 @@
 import {ROUTES as PAGES, ROUTE_SECTION, SECTION_ROUTES as ROUTES, escapeHTML as escape, matches} from './console-model.js';
 import {icon} from './console-views.js';
-import {customNote, edits, grantedRoutes, setLevels, setOf, setsPicker} from './console-access-sets.js';
+import {sectionPermissions, grantedRoutes} from './console-grants.js';
+import {customNote, edits, setLevels, setOf, setsPicker} from './console-access-sets.js';
+export {sectionPermissions, isSectionWriteControl} from './console-grants.js';
 
 const LEVELS = [['none', 'بلا وصول'], ['read', 'قراءة فقط'], ['write', 'قراءة وتعديل']];
-const SECTION_IDS = new Set(ROUTES.map(([id]) => id));
-const GRANT = /^console:([a-z-]+):(read|write)$/;
-
-export function sectionPermissions(permissions = []) {
- const sections = new Map();
- for (const permission of permissions || []) {
-  const match = GRANT.exec(permission);
-  if (match && SECTION_IDS.has(match[1])) sections.set(match[1], match[2]);
- }
- return sections;
-}
 
 // Counted as the menu counts them (grantedRoutes): the pages that read a section are open with it.
 const counts = chosen => {
@@ -117,58 +108,4 @@ export function paintPermissions(form, account = null) {
   found ||= !group.hidden;
  }
  editor.querySelector('[data-permissions-empty]').hidden = found;
-}
-
-const READ_ACTIONS = new Set([
- 'ca-cases','ca-case','ca-view-case','cf-close','cf-list','cf-refresh','cf-filter','cf-prev','cf-next','cf-case','cf-latest','cf-people','cf-person','cf-history-prev','cf-history-next',
- 'ca-refresh','ca-history-focus','ca-run','ca-person','ca-detail-close','ca-statement','ca-prev','ca-next',
- 'ca-history-prev','ca-history-next','ca-issues-prev','ca-issues-next','ca-evidence','ca-evidence-close','ca-evidence-prev','ca-evidence-next',
- 'ca-excel','ca-print','ca-export-cancel','ca-filter','ca-history-filter','ca-report-retry',
- 'appearance','ambience','keys-help','keys-close','close','search','search-close','search-result','search-retry','route','refresh','logout','profile','menu','sidebar-toggle',
- // A read that failed is asked for again.
- 'order-reread','order-known-retry','home-retry','trends-retry','audit-retry','payment-stats-retry','coverage-retry','inventory-retry','inv-terms-retry','peer-summary-retry',
- 'popover-close','record-back','link-copy','link-retry','filter-off','filters-off','order','order-status','order-view','order-sort','order-stale','order-filters-reset','order-filter-clear',
- 'exchanges','exchanges-menu','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-gallery-plans','cat-price-guidance','cat-launch','cat-family',
- // Captains' payments and expenses: reading staff page through them and open one; its decision stays a write control.
- 'creq-tab','creq-open','creq-page','creq-refresh',
- 'list-clear','peer-clear','inv-clear','inv-filter','ca-clear','creq-clear','incs-reset',
- 'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
- 'team-tab','team-band','team-reset','team-turn','teams-page','teams-reload','users-marketers','user-details','directory-profile','users-role','users-page','users-reload','earn-statement',
- 'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-clear','fs-people-prev','fs-people-next',
- 'fs-export-excel','fs-export-pdf',
- 'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round',
- 'ops-decision','ops-refresh','ops-page','ops-status','ops-tab','ops-clear','export-inventory','inventory-tab','inventory-product',
- 'inventory-warehouse','inventory-page','invoice-view','invoice-tab','invoice-page','transfer-view','transfer-page',
- 'transfer-retry','part-retry','part-renew','audit-page','inv-tab','inv-open','inv-strip','inv-retry','inv-page','inv-proof','inv-qr-show',
- 'inv-statement-page','ship-tab','ship-order','ship-page','ship-retry','ship-clear','ship-fees-clear',
- 'peer-details','peer-request-details','peer-page','peer-status','peer-mode','peer-route','peer-scope-all',
- 'peer-detail-back','peer-detail-refresh','peer-proof-open','peer-proofs','peer-retry','peer-export','peer-export-format',
- 'supply-tab','supply-open',
- // Offers: reading staff open an offer and its preview, filter and reload the list; creating, saving and the actions stay
- // write controls.
- 'offer-open','offer-status','offer-reload','offer-filters-reset',
- // The offers cost report reads only: its reload and the empty period's «كل الفترة». The view switch, the period, the
- // delivered switch and the custom days are form inputs (data-ofr), which never count as write controls.
- 'offer-report-reload','offer-report-period',
- // «حوافز التوصيل»: reading staff open a captain, page, filter and switch the order groups; settings, review, prepare,
- // approve and pay stay write controls (the server checks the section and, for payouts, finance too).
- 'inc-refresh','inc-page','inc-clear','inc-open','inc-group','inc-orders-more','inc-step-cancel','inc-review-cancel',
- // Product availability: reading staff open the manager, scan the warehouses, open accordions and the history, filter the
- // catalogue by availability; «طلبات انتظار المنتجات»: tabs, a group, its PDF and WhatsApp text. Saving a decision,
- // answering an inquiry, creating a transfer and saving the wait settings stay write controls.
- 'avail-open','avail-scan','avail-retry','avail-reload','avail-close','avail-filter','wsup-tab','wsup-open','wsup-refresh','wsup-pdf','wsup-share',
- 'inq-refresh','inq-open-product','copy-referral',
- // The orders of a number in an order: what is asked and written there is open to whoever may write the orders, whichever section
- // shows the order (console-number-orders.js).
- 'number-orders-toggle','number-orders-retry','number-orders-all','number-orders-coming','number-orders-new','number-orders-back','number-order',
- 'pf-compare','pf-columns','pf-apply','pf-refresh','pf-clear','pf-period','pf-save-view','pf-restore','pf-tab','pf-prev','pf-next','pf-excel','pf-print',
-]);
-
-export function isSectionWriteControl(control) {
- // What a call to a customer ended with is drawn only for who may write the follow-ups, whichever section shows the order.
- if (control.closest?.('[data-call-result]')) return false;
- const action = control.dataset.action;
- if (action) return !READ_ACTIONS.has(action) && !(action === 'edit' && /^product:[^:]+$/.test(control.dataset.value));
- if (control.form?.id === 'appearance-form') return false;
- return control.matches('button[type="submit"], [data-cat-bulk], [data-select-all], [data-select-product], [data-select-family], [data-toggle-practice]');
 }
