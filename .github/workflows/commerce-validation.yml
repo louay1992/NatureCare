@@ -11,7 +11,7 @@ permissions:
 concurrency:
   group: commerce-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-# Split into independent jobs (owner's decision, 6 December 2026): the project check and build, the Node tests in four
+# Split into independent jobs (owner's decision, 6 December 2026): the project check and build, the Node tests in twelve
 # shards, the console browser checks, the ad funding journey and the concurrency suites run in parallel, so
 # «Re-run failed jobs» repeats only the part that failed. fail-fast is off so one shard never cancels the others.
 jobs:
@@ -26,23 +26,39 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check && npm run build
       - run: node --test supabase/functions/ads-meta-connect/handler.test.ts supabase/functions/ads-meta-connect/partner.test.ts supabase/functions/ads-partner-invite/handler.test.ts supabase/functions/marketer-otp/handler.test.ts supabase/functions/marketer-otp/rasel.test.ts supabase/functions/customer-auth/handler.test.ts
-  tests:
-    name: tests (${{ matrix.shard }}/4)
+  test-shards:
+    name: test shard (${{ matrix.shard }}/12)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: '24', cache: npm}
       - run: npm ci --ignore-scripts
-      # The same files and order as `npm test`, one quarter per job; each job still runs its files one at a time. The
-      # catalogue suites run in the `catalogue` job below.
-      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')
+      # The same files and order as `npm test`, one twelfth per job; each job still runs its files one at a time. As quarters
+      # they took 17 to 30 minutes and met their limit. The catalogue suites run in the `catalogue` job below.
+      - run: node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/12 $(ls tests/*.test.cjs | grep -v '^tests/catalogue-')
+  # The rules of `main` require four checks named «tests (n/4)», the quarters these twelve replaced: each passes only when all
+  # twelve did, so the protection asks for the same tests as before.
+  tests:
+    name: tests (${{ matrix.quarter }}/4)
+    needs: test-shards
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        quarter: [1, 2, 3, 4]
+    steps:
+      - env:
+          RESULT: ${{ needs.test-shards.result }}
+        run: test "$RESULT" = success
   # The catalogue suites (the change-only sync adds about 23 minutes of PGlite on one core): short groups of their own,
   # so that no shard of this check or of «Check notification flow» nears its limit; the seeded random suite runs as two
   # seeds of 100 changes, and `labels` holds the labels and the night. `rest` takes every other tests/catalogue-*.test.cjs,
