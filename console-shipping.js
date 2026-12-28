@@ -104,7 +104,6 @@ function ordersTab(s) {
         prepaid(x) ? `${money(orderTotal(x))}<small class="inventory-note">${payPill(x)}</small>` : money(companyAmount(x)) + (Number(x.collection_fee) > 0 ? `<small class="inventory-note">منها رسوم التحصيل ${money(x.collection_fee)}</small>` : ''),
         codPill(x, ov), E(x.officer_name || '—'), button('إجراء', 'ship-order', x.id, 'text')])))
       + `<div class="pager"><span>${counted(r.total, 'طلب')}</span><span class="button-row">${button('السابق', 'ship-page', 'prev', 'secondary', 'arrow-right')}${button('التالي', 'ship-page', 'next', 'secondary', 'arrow-left')}</span></div>`;
-  const reset = Object.values(f).some(Boolean) ? button('مسح الفلاتر', 'ship-clear', '', 'text', 'x') : '';
   const fields = `<label class="field compact"><span>الشركة</span><select data-ship-filter="company">${option('', 'كل الشركات', f.company)}${(ov?.companies || []).map(c => option(c.id, c.name, f.company)).join('')}</select></label>
       <label class="field compact"><span>المرحلة</span><select data-ship-filter="stage">${option('', 'كل المراحل', f.stage)}${Object.entries(STAGES).map(([k, [l]]) => option(k, l, f.stage)).join('')}</select></label>
       <label class="field compact"><span>المال</span><select data-ship-filter="cod">${option('', 'الكل', f.cod)}${[['not_due', 'لم يُسلَّم بعد'], ['settled', 'سُلّم للزبون']].map(([k, l]) => option(k, l, f.cod)).join('')}</select></label>`;
@@ -114,7 +113,7 @@ function ordersTab(s) {
   return `<section class="panel" aria-busy="${s.loading}">${listHead('طلبات الشحن', 'كل طلب في منطقة شحن، بمرحلته وما تحصّله الشركة من الزبون. عند التسليم يقع ثمنه على رصيد الشحن لدى الكابتن.')}
     <div class="inventory-toolbar">
       ${fields}
-      <label class="field compact"><span>بحث</span><input type="search" data-ship-filter="search" value="${E(f.search)}" placeholder="رقم الطلب، الزبون، الموبايل، البوليصة"></label>${reset}
+      <label class="field compact"><span>بحث</span><input type="search" data-ship-filter="search" value="${E(f.search)}" placeholder="رقم الطلب، الزبون، الموبايل، البوليصة"></label>
     </div>${rows}</section>`;
 }
 

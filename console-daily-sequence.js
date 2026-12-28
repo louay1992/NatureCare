@@ -1,12 +1,18 @@
 import {number as N,escapeHTML as E} from './console-model.js';
+import {catalogueLines,famOf} from './console-catalogue.js';
 
 const sequences={
- orders:['orders','order'],teams:['teams','team-details'],staff:['users','user-details']
+ orders:['orders','order'],teams:['teams','team-details'],staff:['users','user-details'],catalogue:['catalogue','edit']
 };
 export function cursor(state,route,id){
  const source=sequences[route];
  if(!source||state.route!==route||!id)return null;
- const [key,action]=source,dir=state[key],result=dir.result;
+ const [key,action]=source,dir=state[key];let {result}=dir;
+ if(route==='catalogue'){
+  // The products are read all at once: their pages are cut from the list as it is filtered and sorted now, an option by its product.
+  const p=dir.tab==='products'&&dir.data?.products.find(p=>p.id===id),lines=p?catalogueLines(state):[];
+  id=famOf(p)||id;result={rows:lines.map(id=>({id})),offset:0,total:lines.length};
+ }
  if(dir.error||dir.pageError||!result?.rows?.length||(route==='teams'&&dir.tab!=='live')||
     (route==='staff'&&result.role!==dir.role))return null;
  const index=result.rows.findIndex(row=>row.id===id);
@@ -21,7 +27,7 @@ const bars=new WeakMap();
 // get their destination from the same directory and filtering state as the list.
 // One bar serves every record it steps to: it stays where it is, under the finger, and only its numbers change.
 export function showSequence(sheet,state,route,id,api){
- const body=sheet.querySelector('.sheet-body'),drawn=body?.querySelector('.nc-sequence');
+ const body=api.host||sheet.querySelector('.sheet-body'),drawn=body?.querySelector('.nc-sequence');
  if(!cursor(state,route,id)||!body){drawn?.remove();return;}
  if(bars.has(drawn))return bars.get(drawn)(id);
  drawn?.remove();

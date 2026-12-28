@@ -28,6 +28,7 @@ const {keepsSnapshot}=require('../../apps/marketer/src/live/authStatus.ts');
 const {supervisorWorkspace}=require('../../apps/marketer/src/live/web/salesAccess.ts');
 const {activeSupervisor,sellerWorkspace}=require('../../apps/marketer/src/live/supervisor/storefront.ts');
 const {createSyncScheduler}=require('../../packages/naturecare-ui/src/syncScheduler.ts');
+const {createAppTiming}=require('../../packages/naturecare-ui/src/app-timing.js');
 
 const LATENCY=200;
 const SOCKET_LIFE=30_000;
@@ -212,6 +213,8 @@ function launch({user,supervisor=false,clock,net,vault,storage,server,random,wat
  const shown={catalog:null};
  const scope={
   unknown,AppState,Date:PhoneDate,Math:phoneMath,setTimeout:setTimer,clearTimeout:clearTimer,
+  // Run the actual timing wrapper. This virtual phone has no Supabase client to bind, so no real timers or uploads.
+  appTiming:createAppTiming('sales','android'),
   useCallback:f=>f,useEffect:f=>f(),ServerError,
   ...load,...sync,supervisorWorkspace,activeSupervisor,sellerWorkspace,keepsSnapshot,
   nextChangeTimer:(at,now,fired)=>sync.nextChangeTimer(at,now,fired,random),

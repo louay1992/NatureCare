@@ -57,3 +57,15 @@ test('sequential review uses absolute server offsets, excludes stale roles and s
  s.teams.tab='live';assert.equal(cursor(s,'teams','a').total,125);
  s.teams.error='failed';assert.equal(cursor(s,'teams','a'),null);
 });
+
+test('the products are walked as they are listed: filtered, an option by its product, and only from their own tab',async()=>{
+ const {cursor}=await import('../console-daily-sequence.js'),{blankCatalogue}=await import('../console-catalogue.js');
+ const product=(id,extra)=>({id,name:'منتج '+id,status:'published',active:true,category:'صنف',tags:[],collections:[],issues:[],...extra});
+ const catalogue={...blankCatalogue(),data:{products:[product('a'),product('b'),product('b2',{family_id:'b',option_value:'كبير'}),product('c')],collections:[],tags:[]}};
+ const s={route:'catalogue',catalogue};
+ const at=id=>{const c=cursor(s,'catalogue',id);return c&&[c.position,c.total,c.action];};
+ assert.deepEqual(['a','b','b2','c'].map(at),[[0,3,'edit'],[1,3,'edit'],[1,3,'edit'],[2,3,'edit']]);
+ catalogue.filters.search='منتج c';assert.deepEqual([at('c'),at('a')],[null,null],'one product has no next, and one outside the list no place');
+ catalogue.filters.search='';catalogue.tab='categories';assert.equal(at('a'),null);
+ catalogue.tab='products';catalogue.data=null;assert.equal(at('a'),null);
+});

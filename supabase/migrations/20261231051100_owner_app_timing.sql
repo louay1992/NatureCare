@@ -1,7 +1,6 @@
 -- Client-reported (untrusted) durations only. No URLs, user IDs, tokens, order data or device IDs.
 -- Keep counters by reception minute and duration, separate from the owner's server measurements.
-begin;
-set local lock_timeout='5s';
+-- The migration runner owns the transaction and its lock timeout.
 
 create table naturecare_private.app_timing_bins (
   bucket timestamptz not null,
@@ -127,4 +126,5 @@ revoke all on function public.record_app_timings(text,text,text,jsonb),public.cu
   public.owner_app_timings() from public,anon,authenticated;
 grant execute on function public.record_app_timings(text,text,text,jsonb),public.customer_record_app_timings(text,text,jsonb),
   public.owner_app_timings() to authenticated;
-commit;
+
+notify pgrst, 'reload schema';

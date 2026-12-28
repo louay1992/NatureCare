@@ -1,6 +1,5 @@
 -- Passive owner snapshot. Never execute jobs, probe providers or return their payloads.
-begin;
-set local lock_timeout='5s';
+-- The migration runner owns the transaction and its lock timeout.
 
 -- Only interpret the schedules used here. Calendar slots are in the scheduler's timezone.
 -- Wait a complete minute before declaring a missed slot. Seconds schedules have no
@@ -240,4 +239,5 @@ begin
 end $$;
 revoke all on function public.owner_system_health() from public,anon,authenticated,service_role;
 grant execute on function public.owner_system_health() to authenticated;
-commit;
+
+notify pgrst, 'reload schema';

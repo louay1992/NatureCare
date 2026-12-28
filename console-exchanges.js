@@ -91,7 +91,7 @@ function fileList(f){
 }
 
 // One dialog owns its form, pending mutation and storage URLs. Nothing persists across staff sessions.
-export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=createLeaveGuard()}) {
+export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=createLeaveGuard(),kept=()=>({}),drawn=()=>{}}) {
  return new Promise(resolve=>{
   const d=document.createElement('dialog');
   d.id='exchange-desk';
@@ -103,9 +103,13 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
   const $=sel=>d.querySelector(sel);
   const main=$('.ex-main'),heading=$('#ex-title'),alert=$('.ex-alert'),progress=$('.ex-progress');
   let rows=[],options={captains:[],warehouses:[]},ctx,caseFile,sourceOrder=order||null;
-  let mode='list',filters=blankFilters(),more=false,changed=false,invoice,locked=false,dirty=false;
+  let mode='list',filters=keptOf(order),more=false,changed=false,invoice,locked=false,dirty=false;
   let form,preview,command,request,pending,proofRead=0,offset=0,notice='';
   const urls=new Set();
+  // The cases of one order are looked at without the filters of the whole list.
+  function keptOf(id){return {...blankFilters(),...!id&&kept()};}
+  // The filters of its list, for the keeper of every list's filters (console-filters.js).
+  const listFilters={name:()=>mode==='list'&&!sourceOrder?'list':'',get:()=>filters,put:next=>Object.assign(filters,next),show:()=>resetList()};
   const valid=()=>active()&&d.open;
   // The form goes out of the page while its summary is read, so what is typed is kept as a flag, not as a marked form.
   const unguard=leaveGuard.add('exchange',{scope:'exchange',dirty:()=>dirty,discard(){dirty=false;},
@@ -151,6 +155,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
    for(const el of d.querySelectorAll('[data-ex="mode"]'))el.setAttribute('aria-pressed',String(el.dataset.id===filters.mode));
    $('.ex-results').innerHTML=view.results(rows,filters,more);
    const sheet=$('.pl-sheet');if(sheet)view.filterCount(sheet,rows,filters);
+   drawn(listFilters);
   }
   async function load(id=sourceOrder,append=false){
    const next=append?offset:0;
@@ -161,7 +166,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
    if(!valid())return;
    const batch=id?list.cases:list;
    if(!Array.isArray(batch))throw Error('تعذّرت قراءة طلبات التبديل.');
-   if(id!==sourceOrder){filters=blankFilters();sourceOrder=id;}
+   if(id!==sourceOrder){filters=keptOf(id);sourceOrder=id;}
    options=opt||options;ctx=id?list:null;
    if(append){
     const unique=new Map([...rows,...batch].map(x=>[x.id,x]));
@@ -386,7 +391,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
   });
   d.addEventListener('keydown',e=>e.stopPropagation());
   leaveGuard.window(d,{scope:'exchange',busy:()=>locked,away:()=>mode==='list'?exit():back()});
-  d.addEventListener('close',()=>{unguard();resetForm();d.remove();resolve({changed,order:invoice});},{once:true});
+  d.addEventListener('close',()=>{unguard();drawn(null);resetForm();d.remove();resolve({changed,order:invoice});},{once:true});
   d.showModal();
   render('list','طلبات التبديل','',view.btn('تحديث','reload','','arrows-clockwise'));
   void run(()=>load());

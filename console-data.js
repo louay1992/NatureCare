@@ -164,7 +164,15 @@ export class ConsoleBackend {
     }
   }
   // User management at scale: one page of one kind of user at a time, searched on the server.
-  users(role,search,offset,limit=50){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset});}
+  users(role,search,offset,limit=50,sort=null){return this.rpc('admin_user_directory',{p_role:role,p_search:search?.trim()||null,p_limit:limit,p_offset:offset,...(sort?{p_sort:sort}:{})});}
+  // Whether the server sorts the lists by their columns (20261231035800_list_sorts.sql, one migration for all of them): asked with one
+  // row of a list. A refusal of this account is an answer too, as only a function that is there refuses; no answer throws.
+  async listsSort(){
+    const {error}=await this.client.rpc('admin_user_directory',{p_role:'captain',p_search:null,p_limit:1,p_offset:0,p_sort:'name_asc'});
+    if(!error||['P0001','PT403','42501'].includes(error.code))return true;
+    if(error.code==='PGRST202')return false;
+    throw error;
+  }
   async adminInvites(){
     const records=await this.rpc('owner_admin_invites');
     if(!Array.isArray(records))throw Error('تعذّر قراءة حسابات اللوحة.');
@@ -369,6 +377,9 @@ export class ConsoleBackend {
   orderTrace(id){return this.rpc('admin_order_trace',{p_order:id});}
   productHistory(id){return this.rpc('admin_product_history',{p_product:id});}
   productsBulk(ids,action,value){return this.rpc('admin_products_bulk',{p_ids:ids,p_action:action,p_value:value});}
+  // The prices of several products (20261231035600): a review makes the same writes and takes them back. items: {id, was, set}.
+  // `request` is made once for a press of «حفظ» and kept for every retry of it.
+  productPrices(items,{request=null,preview=true}={}){return this.rpc('admin_product_prices_save',{p_items:items,p_request:request,p_preview:preview});}
   orders(filters,offset,limit=50){return this.rpc('admin_order_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
   orderFull(id){return this.rpc('admin_order_details',{p_order:id});}
   // The newest 5,000 orders with their items, 500 at a time: one call for all of them outlives the server's 8 seconds.
@@ -479,6 +490,14 @@ export class ConsoleBackend {
     return {url:bucket.getPublicUrl(path).data.publicUrl,mime,bytes:screen?.blob.size??file.size,width:screen?.width,height:screen?.height};
   }
   assign(order,captain){return this.rpc('assign_order',{p_order:order,p_captain:captain});}
+  // Several orders in one step, and the way back (20261231035000, 20261231035200). items: {order_id, captain_id?}; without a
+  // captain an order goes to its area's. `request` is made once for a press and kept for every retry of it.
+  assignOrders(items,request,reason=null){return this.rpc('admin_orders_assign',{p_items:items,p_request:request,p_reason:reason});}
+  postponeOrders(orders,{from,to,reason,note,confirmed},request){return this.rpc('admin_orders_postpone',{p_orders:orders,p_deliver_from:from,p_deliver_to:to,p_request:request,p_reason:reason,p_note:note,p_confirmed:confirmed});}
+  statusOrders(orders,status,request,note=null){return this.rpc('admin_orders_status',{p_orders:orders,p_status:status,p_request:request,p_note:note});}
+  undoOrders(request){return this.rpc('admin_orders_undo',{p_request:request});}
+  // The captains with what each one can take of these orders (20261231035400); without orders, as they are.
+  orderCaptains(orders=null){return this.rpc('admin_order_captains',{p_orders:orders});}
   // Administrator-created area orders. The server prices, assigns and checks the quote revision again on submit.
   async quoteAdminOrder(o){
     if(o.mode==='member')return this.rpc('commerce_admin_quote_order',{p_member:o.member,p_province:o.province,p_area:o.area,p_items:o.items});

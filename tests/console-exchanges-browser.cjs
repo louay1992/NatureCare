@@ -93,7 +93,7 @@ window.supabase={createClient:()=>({
   await checkLayout('list');
   await field('transport').selectOption('shipping');
   assert.equal(await d.locator('.ex-case').count(),3);
-  await click('reset');
+  await d.getByRole('group',{name:'الفلاتر المطبّقة'}).getByRole('button',{name:'مسح الفلاتر'}).click();
   await click('view','e5');
   assert.ok(await button('action','reject').isVisible());
   await action('retry');
