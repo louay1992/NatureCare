@@ -434,7 +434,7 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
               {!draft.privateProfit&&<Text style={{fontSize:13,color:colors.muted}}>يُنشأ البيع بسعر الإدارة. لا يُضاف ربح تلقائي.</Text>}
               {draft.privateProfit && choice("saleMargin","اقتراح لكل قطعة","tag",[
                 {key:"manual",label:"يدوي"},{key:"5",label:"5%"},{key:"10",label:"10%"}],
-                "من سعر الإدارة. نحترم سقف المنتج ونحافظ على ما عدّلته بيدك.")}
+                "من سعر الإدارة. نحافظ على ما عدّلته بيدك.")}
               {impact}
               </View>
             </View>:<PrefGroup order={1} title="المنتجات والسلة">
@@ -453,7 +453,7 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
             <PrefAction icon={icon("shield")} title="الأمان والتحديثات" detail="البصمة والإشعارات وتحديث التطبيق" onPress={security}/>
             <PrefGroup order={1} title="البيع الخاص">
               <PrefAction icon={icon("cart")} title="السعر والربح" detail={draft.privateProfit
-                ? "الربح مفعّل · راجع الاقتراح والسقف لكل صنف" : "الربح متوقف · راجع أثره قبل تفعيله"} onPress={()=>pick("sale")} />
+                ? "الربح مفعّل · راجع الاقتراح لكل صنف" : "الربح متوقف · راجع أثره قبل تفعيله"} onPress={()=>pick("sale")} />
             </PrefGroup>
           </>}
         </PrefSectionBody></>}
@@ -592,7 +592,6 @@ function SaleExamples({draft,currency}:{draft:Preferences;currency:string}) {
   ];
   const p=samples[sample];
   const profit=suggestion(p,draft);
-  const capped=draft.privateProfit && draft.saleMargin!=="manual" && profit<Math.floor(p.admin_price*Number(draft.saleMargin)/100);
   return <View style={{gap:8,paddingHorizontal:12,paddingVertical:10,borderWidth:1,borderColor:colors.border,borderRadius:17,backgroundColor:colors.soft}}>
     <View style={[s.row,{gap:6}]}>
       <Icon name="eye" size={17}/>
@@ -619,6 +618,5 @@ function SaleExamples({draft,currency}:{draft:Preferences;currency:string}) {
           <Text style={{fontWeight:"700",fontSize:16,fontVariant:["tabular-nums"],color:i?colors.text:colors.green}}>{price}</Text>
         </View>)}
     </View>
-    {capped && <Text style={s.muted}>{p.profit_cap?"وصلت لسقف ربح الصنف":"هذا الصنف بلا ربح مسموح"}</Text>}
   </View>;
 }

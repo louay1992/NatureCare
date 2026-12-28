@@ -43,7 +43,7 @@ test("the cart refuses more than an offer allows, in the server's words, and cap
   const scarce = product({ offer: offer({ remaining: 1 }) as CatalogProduct["offer"] });
   assert.equal(cartProblem([{ product: scarce, qty: 2, profit: 0 }], true, NOW), "بقي من العرض «عرض الشتاء» 1 قطع فقط");
   // trunc(80000 × 20 / 100, 2) = 16000 at the offer's price.
-  assert.match(cartProblem([{ product: product(), qty: 1, profit: 16000.01 }], true, NOW) ?? "", /ربحك يتجاوز سقف كريم بسعر العرض \(16,000\)/);
+  assert.equal(cartProblem([{ product: product(), qty: 1, profit: 16000.01 }], true, NOW), null);
   assert.equal(cartProblem([{ product: product(), qty: 1, profit: 16000 }], true, NOW), null);
 });
 

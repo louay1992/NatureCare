@@ -14,7 +14,6 @@ import {
   editChangeList,
   undoEditLine,
   isRestored,
-  privateMaxProfit,
   privateOpen,
   withdrawalCheck,
 } from "../src/domain/operations.ts";
@@ -62,8 +61,6 @@ test("restored, private and allowed actions", () => {
 });
 
 test("private cart: ceiling like a marketer without margin, totals, payload", () => {
-  assert.equal(privateMaxProfit(product()), 10);
-  assert.equal(privateMaxProfit(product({ profit_cap: null })), 0);
   const lines = [
     { product: product(), qty: 2, profit: 10 },
     { product: product({ id: "rose", name: "Rose", admin_price: 100, profit_cap: null }), qty: 1, profit: 0 },
@@ -73,7 +70,10 @@ test("private cart: ceiling like a marketer without margin, totals, payload", ()
   assert.deepEqual(cartTotals(lines, false), { total: 200, owed: 200, profit: 0, pieces: 3 }, "without the preference no profit is added");
   assert.deepEqual(cartPayload(lines, false).map((l) => l.profit), [0, 0]);
   assert.match(cartProblem([{ product: product(), qty: 5, profit: 0 }], true) || "", /المتاح/);
-  assert.match(cartProblem([{ product: product(), qty: 1, profit: 11 }], true) || "", /يتجاوز سقف/);
+  for (const profit_cap of [null,0,20]) {
+    assert.equal(cartProblem([{ product: product({profit_cap}), qty: 1, profit: 211.29 }], true), null);
+    assert.ok(cartProblem([{ product: product({profit_cap}), qty: 1, profit: 0.001 }], true));
+  }
   assert.equal(cartProblem([{ product: product(), qty: 1, profit: 11 }], false), null, "profit is ignored when the preference is off");
   assert.match(cartProblem([], true) || "", /أضف/);
 });

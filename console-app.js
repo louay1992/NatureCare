@@ -1576,7 +1576,7 @@ function openMarketerTiers(trigger){
  if(popover){closePopovers();popover.querySelector('summary')?.focus({preventScroll:true});}
  const snapshot=generation,write=canEdit('catalogue');
  editor=null;dirty=false;
- openSheet(tiersSheet(rule,write,state.catalogue.data.products));
+ openSheet(tiersSheet(rule,write));
  const form=$('tiers-form');
  bindTiers(form,rule,write,()=>{dirty=true;},async payload=>{
   if(busy||!canEdit('catalogue')||snapshot!==generation||state.route!=='catalogue')throw Error('يلزم التحقق من صلاحية تعديل المنتجات والأصناف.');
@@ -1587,7 +1587,7 @@ function openMarketerTiers(trigger){
    if(saved?.revision!==payload.revision+1)throw Error('يلزم تحديث القسم للتحقق من النسخة المحفوظة.');
    if(state.catalogue.data)state.catalogue.data.marketer_tiers=saved;
    if(form.isConnected&&sheet.open){dirty=false;sheet.close();}
-   notify(saved.enabled?'حُفظت الشرائح للتسعير الجديد.':'حُفظت نسب المنتجات كطريقة للتسعير.');
+   notify('حُفظت الشرائح لجميع المنتجات الحالية والجديدة.');
    if(state.route==='catalogue')void loadCatalogue();
   }finally{if(snapshot===generation)busy=false;}
  });

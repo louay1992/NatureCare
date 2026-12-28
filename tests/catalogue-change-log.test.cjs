@@ -147,12 +147,12 @@ test('catalogue change log | offers, campaigns, margins, tiers, guidance and set
   await q(`insert into naturecare_private.marketer_tier_versions(revision,enabled,bands)
    select revision+1,enabled,bands from naturecare_private.marketer_tier_versions where revision=$1`,[latest]);
   await q('insert into naturecare_private.marketer_tier_products(revision,product_id) values($1,$2)',[latest,c.box]);
- },tiered.map(x=>row('p',x,BASE,{patch:true})));
- await expectLog(c,'a new tier revision: the products of the old and new lists',()=>q(`insert into naturecare_private.marketer_tier_versions(revision,enabled,bands)
-  select revision+1,enabled,bands from naturecare_private.marketer_tier_versions where revision=$1`,[latest]),tiered.map(x=>row('p',x,BASE,{patch:true})));
+ },[row('g',null,BASE,{patch:true})]);
+ await expectLog(c,'a new tier revision: all products regardless of lists',()=>q(`insert into naturecare_private.marketer_tier_versions(revision,enabled,bands)
+  select revision+1,enabled,bands from naturecare_private.marketer_tier_versions where revision=$1`,[latest]),[row('g',null,BASE,{patch:true})]);
  await expectLog(c,'tiers on every product: a complete set of patches',()=>q(`insert into naturecare_private.marketer_tier_products(revision,product_id)
   select $1,id from products on conflict do nothing`,[latest]),[row('g',null,BASE,{patch:true})]);
- await expectLog(c,'tier bands edited',()=>q('update naturecare_private.marketer_tier_versions set enabled=not enabled where revision=$1',[latest]),tiered.map(x=>row('p',x,BASE,{patch:true})));
+ await expectLog(c,'tier bands edited',()=>q('update naturecare_private.marketer_tier_versions set enabled=not enabled where revision=$1',[latest]),[row('g',null,BASE,{patch:true})]);
  await expectLog(c,'seller guidance',()=>q(`insert into naturecare_private.seller_guidance(revision,settings) select revision+1,settings from naturecare_private.seller_guidance order by revision desc limit 1`),[row('o')]);
 
  // The settings range: exactly the (team, product) pairs whose team price flips, computed here from the before and

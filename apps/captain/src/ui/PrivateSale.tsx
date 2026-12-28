@@ -31,7 +31,7 @@ import Reanimated, { FadeOut, LayoutAnimationConfig, ReduceMotion } from "react-
 import { KIT_EASE_OUT } from "./easing";
 import { Stepper } from "./EditItems";
 import { money, ascii, date, amount } from "../domain/model";
-import { cartProblem, cartTotals, privateMaxProfit, type CartLine } from "../domain/operations";
+import { cartProblem, cartTotals, type CartLine } from "../domain/operations";
 import { cartSavings, isFreeItem, privateQtyMax, productClearance, productOffer, saleBasket, saleFree, saleLine, saleOrderNext, saleOrderOffer } from "../domain/offers";
 import { sachetMark, saleOpensBox } from "../domain/packs";
 import { landRun, Landing, BasketBar, BasketGiftList, BasketGiftOffer, ClearanceNote, DailyDealCard, DiscountTag, readDailyDeals, FreeHint, FreeLine, FreeOfferTag, OfferCountdown, OfferPrice, OfferSavings, basketGiftImage, basketOfferCopy, discountSpoken, ease,
@@ -355,7 +355,7 @@ export function SaleGallery({
     {focus && <Sheet title={focus.name} onClose={()=>inspect("")}>
       <Text>المتاح {focus.available} · في السلة {inCart(focus.id)}</Text>
       <Text>سعر الإدارة {money(focus.admin_price,currency)}</Text>
-      {withProfit && <Text>سقف الربح {money(privateMaxProfit(focus),currency)} · المقترح {money(suggestion(focus,prefs),currency)}</Text>}
+      {withProfit && <Text>المقترح {money(suggestion(focus,prefs),currency)}</Text>}
       <Button label="أضف قطعة" disabled={inCart(focus.id)>=privateQtyMax(focus)} onPress={()=>{inspect("");onAdd(focus,null);}}/>
     </Sheet>}
     </>
@@ -397,7 +397,6 @@ function GalleryCard({
   const out = max - count <= 0;
   const press = useAnimatedValue(1);
   const motion = useMotion();
-  const cap = privateMaxProfit(p);
   return (
     <Animated.View style={{ width: list?"100%":size,flexGrow:1,transform: [{ scale: press }] }}>
       <Pressable
@@ -454,7 +453,6 @@ function GalleryCard({
         ) : null}
         <View style={[s.row, { justifyContent: "space-between", marginTop: "auto" }]}>
           {(!list||out||!!deal)&&<Text style={[s.muted, { fontSize: 12 }]}>{out ? (p.available && max < p.available ? "بلغت حد العرض" : p.available ? "كلها في السلة" : "نفد") : "المتاح " + (max - count)}</Text>}
-          {withProfit && cap > 0 && <Text style={[s.muted, { fontSize: 12 }]}>{deal ? "سقف العرض " : "ربح حتى "}{money(cap, "")}</Text>}
         </View>
         </View>
       </Pressable>
@@ -689,11 +687,9 @@ export function CartForm({
       {lines.map((l) => {
         const most = privateQtyMax(l.product);
         // A free-piece offer: the free pieces the line brings now, the hint below the condition, and at a bundle's
-        // condition the paid pieces sell normally: the regular console price (no discount) with his profit, within the
-        // cap of that price (the server's rule, owner 7 December 2026).
+        // condition the paid pieces sell normally: the regular console price (no discount) with his profit.
         const sale = saleLine(l.product, l.qty, l.profit);
         const deal = sale.bundle ? undefined : productOffer(l.product);
-        const max = privateMaxProfit(sale.bundle ? { admin_price: sale.unit, profit_cap: l.product.profit_cap } : l.product);
         const gain = withProfit && Number.isFinite(l.profit) ? l.profit : 0;
         // The offer's own limits, said under the stepper when they are what stops it.
         const limit = deal ? offerQtyLimit({ max_order_qty: l.product.max_order_qty || null, offer: deal.offer }) : null;
@@ -731,9 +727,9 @@ export function CartForm({
             {withProfit && sale.bundle && (
               <Text style={s.muted} testID={"cart-free-profit-" + l.product.id}>قطع عرض {l.product.name.length > 24 ? "المنتج" : `«${l.product.name}»`} المدفوعة بسعر الإدارة العادي مع ربحك، والمجانية بلا مقابل ولا ربح.</Text>
             )}
-            {withProfit && max > 0 && (
+            {withProfit && (
               <View style={{ gap: 4 }}>
-                <Text style={s.muted}>{deal ? `ربحك للقطعة (سقف ربحك بسعر العرض ${money(max, currency)})` : `ربحك للقطعة (حتى ${money(max, currency)})`}</Text>
+                <Text style={s.muted}>ربحك للقطعة</Text>
                 <TextInput
                   value={texts[l.product.id] ?? (l.profit ? String(l.profit) : "")}
                   onChangeText={(v) => {

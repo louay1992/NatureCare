@@ -141,7 +141,7 @@ for(const count of [150,400])test(`catalogue wait cards | ${count} products show
  const {c,db,run,fresh,start,answers,asked,emptyState,hold,free,settle}=await event(t,roles);
  const ids=(await c.raw(`insert into products(id,name,price,cost,category_id,marketer_profit_cap,app_published,published_at,description)
   select ('00000000-0000-4000-9100-'||lpad(n::text,12,'0'))::uuid,'Again '||lpad(n::text,3,'0'),20+n,5,$2,20,true,now()-interval '9 days','e' from generate_series(1,$1::integer) n returning id`,[count,c.care])).map(r=>r.id);
- // Hidden by a price rule from the team (its margin) and from her supervisor (no profit cap yet); twenty by hand, the only
+ // Hidden by a price rule from the team (its margin) and shown to her supervisor even without a legacy cap; twenty by hand, the only
  // ones the log names as new content.
  await c.raw('insert into team_product_margins(team_id,product_id,margin,pin_blocked) select $1,x,10,true from unnest($2::uuid[]) x',[c.teams.A,ids]);
  const some=ids.slice(0,count-20),content=ids.slice(count-20);
@@ -150,7 +150,7 @@ for(const count of [150,400])test(`catalogue wait cards | ${count} products show
  const held={};
  for(const role of roles){held[role]=(await run(role,emptyState())).state;held['old '+role]=held[role];}
  const lacks=(state,list)=>list.filter(id=>!state.order.includes('s:'+id)).length;
- for(const role of roles)assert.equal(lacks(held[role],ids),count,role+': hidden');
+ for(const role of roles)assert.equal(lacks(held[role],ids),role==='sup'?content.length:count,role+': only team restrictions and unpublished products are hidden');
  await hold();await start(740);
  for(const role of roles)held[role]=(await run(role,held[role])).state;
  await c.raw('update team_product_margins set pin_blocked=false where team_id=$1 and product_id=any($2::uuid[])',[c.teams.A,ids]);

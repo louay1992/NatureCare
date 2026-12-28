@@ -130,7 +130,7 @@ test('an unpriced product under a company offer is priced on the offer price',as
 test('a profit saved before the company offer stays as it is, and counts nowhere',async t=>{
  const c=await seller(t,'spo');
  await c.call('m1','select marketer_save_profit($1,$2)',[id(4),5]);
- await c.raw('update products set marketer_profit_cap=10 where id=$1',[id(1)]);
+ await c.raw(`update naturecare_private.marketer_tier_versions set bands='[{"until":60,"rate":20},{"until":null,"rate":10}]' where revision=1`);
  await c.offer([id(4)]);
  const done=await c.apply(rates(10,9,8,7,6,5),{expect:{count:1,products:1,after:11,before:0,high:0}});
  assert.deepEqual([done.status,done.count,done.prefs[id(4)][0],done.prefs[id(4)][3]],['ok',1,5,55]);

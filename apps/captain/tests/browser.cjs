@@ -2312,7 +2312,7 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("sale-product-p1").click();
     await page.getByTestId("sale-cart").click();
     await page.getByTestId("cart-profit-p1").fill("6000");
-    await page.getByText("ربحك يتجاوز سقف مجموعة العناية اليومية", { exact: true }).waitFor();
+    await page.getByTestId("cart-total").getByText("62,000 ل.س").waitFor();
     await page.getByTestId("cart-profit-p1").fill("2500");
     await page.getByTestId("cart-total").getByText("55,000 ل.س").waitFor();
     const cartViewport = page.viewportSize();

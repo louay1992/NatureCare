@@ -1,14 +1,13 @@
 import type { CatalogProduct, Order } from "./types.ts";
 import type { Preferences } from "./preferences.ts";
-import { cartProblem, isPrivate, privateMaxProfit, type CartLine } from "./operations.ts";
+import { cartProblem, isPrivate, type CartLine } from "./operations.ts";
 import { isFreeItem } from "./offers.ts";
 
 type Rule = Pick<Preferences, "privateProfit"|"saleMargin">;
 export function suggestion(p: Pick<CatalogProduct,"profit_cap"|"admin_price">, rule: Rule) {
   if (!rule.privateProfit || rule.saleMargin==="manual") return 0;
   const amount=Math.floor(Number(p.admin_price)*Number(rule.saleMargin)/100);
-  const ceiling=Math.floor(privateMaxProfit(p));
-  return Number.isFinite(amount+ceiling) ? Math.max(0, Math.min(ceiling,amount)) : 0;
+  return Number.isFinite(amount) ? Math.max(0, amount) : 0;
 }
 
 // A saved preference may seed new lines. A manually edited price always wins.

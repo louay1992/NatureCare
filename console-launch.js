@@ -34,13 +34,13 @@ function pricing(box,x,s,c){
  function calculate(){
   const team=s.teams.find(t=>t.id===field('team').value);
   field('rate').disabled=!!team;
-  const r=marginPlan(p,s,team,field('rate').value,field('expense').value,field('profit').value,x.flags.has('tiers')?c.marketer_tiers:null);
+  const r=marginPlan(p,s,team,field('rate').value,field('expense').value,field('profit').value,c.marketer_tiers);
   const target=field('result');
   if(team)field('rate').value=r?.rate??'';
   if(!r||box.querySelector('input:invalid')){target.textContent='يلزم التحقق من حدود السعر والنسبة وصلاحية تسعير الفريق.';return;}
-  target.innerHTML=`<dl>${stat('تكلفة الشراء',cash(+p.cost>0?p.cost:null))+stat('السعر الإداري',cash(r.base))+stat('المديرة',cash(r.manager))+stat('النائبة',cash(r.deputy))+stat('ربح المشرفة',cash(r.supervisor))+stat('سعر الفريق',cash(r.gross))+stat('سقف المسوّقة',cash(r.cap))+stat('سعر الزبون',cash(r.customer))+stat('صافي الشركة',cash(r.net),resultTone(r.net))+stat('الخصم الآمن',cash(r.safe))}</dl>
+  target.innerHTML=`<dl>${stat('تكلفة الشراء',cash(+p.cost>0?p.cost:null))+stat('السعر الإداري',cash(r.base))+stat('المديرة',cash(r.manager))+stat('النائبة',cash(r.deputy))+stat('ربح المشرفة',cash(r.supervisor))+stat('سعر الفريق',cash(r.gross))+stat('سقف المسوّقة',r.cap===Infinity?'مفتوح':cash(r.cap))+stat('سعر الزبون',cash(r.customer))+stat('صافي الشركة',cash(r.net),resultTone(r.net))+stat('الخصم الآمن',cash(r.safe))}</dl>
   ${r.net==null?'<p>يلزم إثبات تكلفة شراء موجبة وإدخال المصاريف أولًا.</p>':r.net<0?'<p>تنبيه · البيع بخسارة</p>':''}
-  ${r.customer==null?'<p>يلزم مراجعة سقف الربح ومبلغ الإضافة.</p>':''}`;
+  ${r.customer==null?'<p>أدخل مبلغ الربح ضمن شريحة السعر.</p>':''}`;
  }
  box.oninput=calculate;calculate();
 }
@@ -175,7 +175,7 @@ export async function launchCentre({root,read,save,edit,inspect,valid,write}){
   current=x;
   root.innerHTML=`<div class="lc-actions">${button('back','كل النتائج')}${write?button('edit','تعديل المنتج','basics'):''}</div>
   <h3 tabindex="-1">${E(x.p.name)} · ${N(x.score)} من 100</h3>
-  <p>${x.p.app_published?'منشور':'مسودة'} · ${x.flags.has('tiers')?'ضمن الشرائح':'السقف العادي'} · ${counted(x.free,'قطعة','حرّ')}</p>
+  <p>${x.p.app_published?'منشور':'مسودة'} · ${x.flags.has('tiers')?'ضمن الشرائح':'بانتظار إعداد الشرائح'} · ${counted(x.free,'قطعة','حرّ')}</p>
   ${x.issues.map(i=>`<article>${E(i.label)} · خصم ${N(i.weight)} ${write&&i.code!=='stock'?button('edit','مراجعة',i.tab):''}</article>`).join('')||'<p>اجتاز الفحص الآلي. يلزم التحقق من مطابقة الصورة والمعلومات قبل النشر.</p>'}
   ${x.note?`<p>${E(x.note)}</p>`:''}${x.dupes.slice(0,6).map(d=>button('detail',d.name,d.id)).join('')}
   <div class="lc-actions">${x.first?button('inspect','مطابقة الصورة والمواصفات بالذكاء الاصطناعي')+button('studio','استوديو الصور'):''}</div>

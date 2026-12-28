@@ -9,7 +9,6 @@ import {arabicError,missingFunction,noAnswer} from './console-errors.js';
 import {button,icon} from './console-views.js';
 import {sheetHead} from './console-forms.js';
 import {famOf,latinDigits,productThumb,thumbOf} from './console-catalogue.js';
-import {marketerCeiling,wholeTeamPrice} from './console-supervisor-pricing.js';
 import {working} from './console-feedback.js';
 import {desktop} from './console-shell.js';
 import {ended} from './console-list-work.js';
@@ -23,9 +22,8 @@ export const PRICE_FIELDS=[
  {key:'price_usd',label:'سعر البيع ($)',name:'سعر البيع بالدولار',unit:'$',max:TOP},
  {key:'cost',label:'التكلفة (ل.س)',name:'التكلفة',unit:'ل.س',max:TOP,required:true},
  {key:'cost_usd',label:'التكلفة ($)',name:'التكلفة بالدولار',unit:'$',max:TOP},
- {key:'profit_cap',label:'سقف المسوّقة (%)',name:'سقف المسوّقة',unit:'%',max:1000},
 ];
-const FIELD=Object.fromEntries(PRICE_FIELDS.map(f=>[f.key,f])),KEYS=['price','price_usd','fx','cost','cost_usd','profit_cap'];
+const FIELD=Object.fromEntries(PRICE_FIELDS.map(f=>[f.key,f])),KEYS=['price','price_usd','fx','cost','cost_usd'];
 const cents=v=>Math.round((v+Number.EPSILON)*100)/100,num=v=>v==null||v===''?null:Number(v);
 
 // ---- a line -----------------------------------------------------------------------------------------------------------
@@ -43,7 +41,7 @@ export function readPrice(text,key){
 }
 const priceText=v=>v==null?'':N(v);
 /** A price for a sentence, with its unit. */
-const said=(v,key)=>v==null?'بلا قيمة':key==='profit_cap'?N(v)+'%':money(v,FIELD[key].unit);
+const said=(v,key)=>v==null?'بلا قيمة':money(v,FIELD[key].unit);
 
 /** The ticked products as lines, one for each price: an option has its product's price, so it opens its product's line. */
 export function priceLines(products,ids,{most=MOST}={}){
@@ -55,7 +53,7 @@ export function priceLines(products,ids,{most=MOST}={}){
  }
  const all=[...chosen.values()],lines=all.slice(0,most).map(p=>({id:p.id,name:p.family_name||p.name,thumb:thumbOf(p)||'',unit:p.sales_unit||'',options:sizes.get(famOf(p))||0,
   pack:p.pack_of?p.pack_size:null,boxed:boxes.get(p.id)??null,offer:p.offer||null,published:Boolean(p.app_published),
-  base:{price:num(p.price),price_usd:num(p.price_usd),cost:num(p.cost),cost_usd:num(p.cost_usd),fx:!p.manual_prices&&p.price_usd!=null,profit_cap:num(p.marketer_profit_cap)},
+  base:{price:num(p.price),price_usd:num(p.price_usd),cost:num(p.cost),cost_usd:num(p.cost_usd),fx:!p.manual_prices&&p.price_usd!=null},
   // What was typed, by column; a column nobody touched is not in it.
   text:{},fx:undefined,moved:null,refused:null}));
  return {lines,rest:all.slice(most).map(p=>p.id)};
@@ -70,7 +68,6 @@ export function settle(line,rate){
   if(read.problem)problems[key]=read.problem;else now[key]=read.value;
  }
  if(now.fx&&now.price_usd==null&&!problems.price_usd)problems.price_usd='الحساب الآلي يحتاج سعر الدولار.';
- if(line.published&&now.profit_cap==null&&base.profit_cap!=null&&!problems.profit_cap)problems.profit_cap='المنتج المنشور يحتاج سقفًا.';
  for(const key of KEYS)if(now[key]!==base[key]&&!problems[key])set[key]=now[key];
  // An automatic pound price is counted by the server from the dollar price; it is shown here and never sent.
  if(now.fx&&Object.keys(set).length&&rate!=null&&now.price_usd!=null)now.price=cents(now.price_usd*rate);
@@ -91,11 +88,6 @@ export function cautions(line,{now,changed},{tiers,settings}={}){
   if(under>0)out[seat]=seat==='price'?`أقل من التكلفة بـ ${money(under)}.`:`التكلفة أعلى من السعر بـ ${money(under)}.`;
   else if(offer&&cut==null)out[seat]=`خصم «${offer.title}» يساوي السعر أو يزيد عليه، فيتوقف العرض.`;
   else if(offer&&cut<now.cost)out[seat]=`بعرض «${offer.title}» يصبح السعر ${money(cut)}، أقل من التكلفة.`;
- }
- if(did('profit_cap')&&now.profit_cap!=null&&tiers?.enabled&&tiers.product_ids?.includes(line.id)){
-  const ends=[settings?.supervisor_min,settings?.supervisor_max].map(m=>wholeTeamPrice(now.price,Number(m)||0));
-  const top=ends.map(price=>marketerCeiling(price,now.profit_cap,tiers)),own=ends.map(price=>marketerCeiling(price,now.profit_cap));
-  if(!top.includes(null)&&top.some((v,i)=>v<own[i]))out.profit_cap=`شرائح الربح أقل، فتسري هي: ${top[0]===top[1]?'حتى '+money(top[0]):`حتى ${N(top[0])} – ${money(top[1])}`}.`;
  }
  return out;
 }
@@ -144,8 +136,7 @@ function rebase(line,current){
 }
 const SINCE=/^تغيّر سعر المنتج/;
 function seatOf(line,reason){
- if(/^للنشر/.test(reason))return settle(line).now.profit_cap==null?'profit_cap':null;
- return /^سقف/.test(reason)?'profit_cap':/^سعر الليرة/.test(reason)?'price':/^يلزم سعر الدولار/.test(reason)?'price_usd':null;
+ return /^سعر الليرة/.test(reason)?'price':/^يلزم سعر الدولار/.test(reason)?'price_usd':null;
 }
 /** Puts the answer of a review or a save on the lines → {good, refused, same}. A refusal knows its column when it has one. */
 export function takeAnswer(lines,answer){
@@ -321,7 +312,7 @@ export function createPriceTable({sheet,backend,notify,verifyAccess,openSheet,cl
   apply.disabled=!p.cells?.length;
   if(p.problem){box.innerHTML=wrong(p.problem);return;}
   if(!p.cells){box.textContent='يُحسب من الأسعار الحالية. لا يُحفظ شيء قبل المراجعة.';return;}
-  const byId=new Map(view.lines.map(l=>[l.id,l])),show=v=>E(last.key==='profit_cap'?N(v)+'%':N(v));
+  const byId=new Map(view.lines.map(l=>[l.id,l])),show=v=>E(N(v));
   const under=last.key==='price'||last.key==='cost'?p.cells.filter(c=>{const {now}=settle(byId.get(c.id),rate);return last.key==='price'?c.value<now.cost:c.value>now.price;}).length:0;
   const over=p.cells.filter(c=>byId.get(c.id).text[last.key]!==undefined).length;
   const left=[p.auto&&`سعر آلي من الدولار: ${N(p.auto)}`,p.none&&`بلا سعر: ${N(p.none)}`,p.same&&`السعر نفسه: ${N(p.same)}`,p.low&&`خارج المسموح: ${N(p.low)}`].filter(Boolean).join(' · ');

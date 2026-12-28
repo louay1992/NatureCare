@@ -1,5 +1,5 @@
 // Captain private sales on the real migration chain: created in the captain's name from his free stock, priced at
-// the administration price plus his own profit within the ceiling (or none), owed at the administration price,
+// the administration price plus his own profit without a percentage limit (or none), owed at the administration price,
 // delivered or cancelled with its reservation, never handed over or restored, and summarised as his profits.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -25,17 +25,17 @@ test('captain private sales: submit, reserve, deliver, cancel, profits',async t=
    insert into stock(warehouse_id,product_id,qty) values('${id(3)}','${id(1)}',5),('${id(3)}','${id(4)}',5);`);
   let first;
 
-  await t.test('submit: the captain name and number, his profit within the ceiling, reserved at once, repeat-safe',async()=>{
+  await t.test('submit: the captain name and number, his profit without a percentage limit, reserved at once, repeat-safe',async()=>{
    await as('cap1');
-   await assert.rejects(submit(id(70),[{product_id:id(1),qty:1,profit:25}]),/يتجاوز السقف/);
-   await assert.rejects(submit(id(71),[{product_id:id(4),qty:1,profit:1}]),/يتجاوز السقف/,'a product without a ceiling takes no profit');
+   await assert.rejects(submit(id(70),[{product_id:id(1),qty:1,profit:-1}]),/راجع مبلغ الربح/);
+   await assert.rejects(submit(id(71),[{product_id:id(4),qty:1,profit:1.001}]),/راجع مبلغ الربح/);
    await assert.rejects(submit(id(72),[{product_id:id(1),qty:6,profit:0}]),/المتاح من Rose في مستودعك 5 فقط/);
-   first=await submit(id(73),[{product_id:id(1),qty:2,profit:15},{product_id:id(4),qty:1,profit:0}],'بيع مباشر');
-   assert.deepEqual([Number(first.total),Number(first.owed),Number(first.profit)],[2*115+50,250,30]);
+   first=await submit(id(73),[{product_id:id(1),qty:2,profit:215},{product_id:id(4),qty:1,profit:70}],'بيع مباشر');
+   assert.deepEqual([Number(first.total),Number(first.owed),Number(first.profit)],[2*315+120,250,500]);
    const o=(await raw('select * from orders where id=$1',[first.order_id]))[0];
    assert.deepEqual([o.customer_name,o.customer_phone,o.status,o.order_source,o.captain_id,Number(o.delivery_fee)],['Sami','0944000001','in_delivery','captain_sale',id(2),0]);
    assert.deepEqual(await held(first.order_id),[[id(1),2],[id(4),1]]);
-   assert.equal((await submit(id(73),[{product_id:id(1),qty:2,profit:15},{product_id:id(4),qty:1,profit:0}],'بيع مباشر')).order_id,first.order_id,'a lost reply returns the same order');
+   assert.equal((await submit(id(73),[{product_id:id(1),qty:2,profit:215},{product_id:id(4),qty:1,profit:70}],'بيع مباشر')).order_id,first.order_id,'a lost reply returns the same order');
    await assert.rejects(submit(id(73),[{product_id:id(1),qty:1,profit:0}]),/لبيانات مختلفة/);
    assert.equal((await raw("select count(*)::int n from customers where phone='0944000001'"))[0].n,0,'the captain is not added to customers');
    const second=await submit(id(74),[{product_id:id(1),qty:1,profit:0}]);
@@ -58,8 +58,8 @@ test('captain private sales: submit, reserve, deliver, cancel, profits',async t=
    assert.deepEqual([o.status,Number(o.owed_amount)],['delivered',250]);
    assert.equal(Number((await raw(`select balance from captain_balances where captain_id='${id(2)}'`))[0].balance),250);
    const s=await one('select captain_sales_summary(30)');
-   assert.deepEqual([Number(s.orders),Number(s.pieces),Number(s.revenue),Number(s.owed),Number(s.profit),Number(s.open)],[1,3,280,250,30,1]);
-   assert.deepEqual(s.products.map(p=>[p.name,Number(p.qty),Number(p.profit)]),[['Rose',2,30],['Oil',1,0]]);
+   assert.deepEqual([Number(s.orders),Number(s.pieces),Number(s.revenue),Number(s.owed),Number(s.profit),Number(s.open)],[1,3,750,250,500,1]);
+   assert.deepEqual(s.products.map(p=>[p.name,Number(p.qty),Number(p.profit)]),[['Rose',2,430],['Oil',1,70]]);
    assert.equal(s.by_day.length,1);
   });
 

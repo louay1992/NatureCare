@@ -125,7 +125,7 @@ test('customer showcase | draft, pricing, publishing and access',async t=>{
 
   await t.test('a lower ceiling withdraws the product until she reprices it',async()=>{
    await c.as('admin');
-   await c.save('product',ROSE,{category_id:c.category,profit_cap:5,published:true,...card('rose')});
+   await c.raw(`update naturecare_private.marketer_tier_versions set bands='[{"until":null,"rate":5}]' where revision=1`);
    const state=await c.open('Mira');
    const rose=c.line(state,ROSE);
    assert.deepEqual([rose.status,rose.live,rose.max_profit,rose.live_price],['over_ceiling',false,5.5,null]);
@@ -135,7 +135,7 @@ test('customer showcase | draft, pricing, publishing and access',async t=>{
 
   await t.test('hiding a priced product keeps it from customers',async()=>{
    await c.as('admin');
-   await c.save('product',ROSE,{category_id:c.category,profit_cap:20,published:true,...card('rose')});
+   await c.raw(`update naturecare_private.marketer_tier_versions set bands='[{"until":null,"rate":20}]' where revision=1`);
    await c.profit('Mira',OIL,5);
    let state=await c.open('Mira');
    state=await c.saveDraft('Mira',{...state.draft,hidden:[OIL]},state.draft_revision);

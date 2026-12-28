@@ -71,7 +71,7 @@ test("the private sale reads the free offer when the catalogue sends it, and sel
   assert.deepEqual(cartTotals([{ product: cream(), qty: 5, profit: 5 }], true), { total: 525, owed: 500, profit: 25, pieces: 5 });
   assert.equal(cartProblem([{ product: cream(), qty: 5, profit: 5 }], true, NOW), null, "the discount's per-order limit does not bind a bundle");
   assert.equal(cartProblem([{ product: cream(), qty: 5, profit: 18 }], true, NOW), null, "his cap is the regular price's (20), not the discount's (16)");
-  assert.equal(cartProblem([{ product: cream(), qty: 5, profit: 21 }], true, NOW), "ربحك يتجاوز سقف ماء الورد");
+  assert.equal(cartProblem([{ product: cream(), qty: 5, profit: 21 }], true, NOW), null);
   assert.equal(cartSavings([{ product: cream(), qty: 5 }], NOW), 0, "no discount on a bundle");
   assert.equal(cartSavings([{ product: cream(), qty: 1 }], NOW), 20);
   const gift = saleLine(cream({ offer: null, admin_price: 100, free_offer: { ...terms, kind: "gift", gift_product_id: "oil", gift_name: "زيت الأرغان", description: "", max_per_order: null, remaining: null, unit_price: null } as never }), 2, 5, NOW);

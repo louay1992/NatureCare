@@ -1,7 +1,7 @@
 // Pure rules for the captain 3.x operations: restored orders, private sales, line edits and cash withdrawals.
 // The server stays the authority; these helpers only shape what the screens show before a request is sent.
 import type { CatalogProduct, Order, Withdrawal } from "./types";
-import { money, orderActionAllowed } from "./model.ts";
+import { orderActionAllowed } from "./model.ts";
 import { editMin, followItems, isFreeItem, productOffer, saleLine } from "./offers.ts";
 
 export const PRIVATE_SOURCE = "captain_sale";
@@ -29,12 +29,6 @@ export function canRestore(order: Order) {
   return order.status === "cancelled" && orderActionAllowed(order, "assigned");
 }
 
-/** Ceiling of the captain's own profit on one unit: like a marketer without a team margin. */
-export function privateMaxProfit(p: Pick<CatalogProduct, "admin_price" | "profit_cap">) {
-  if (p.profit_cap == null) return 0;
-  return Math.trunc(Number(p.admin_price) * Number(p.profit_cap)) / 100;
-}
-
 export interface CartLine {
   manual?: boolean;
   product: CatalogProduct;
@@ -43,24 +37,23 @@ export interface CartLine {
 }
 export function cartProblem(lines: CartLine[], withProfit: boolean, now = Date.now()): string | null {
   if (!lines.length) return "أضف منتجًا واحدًا على الأقل";
+  let total = 0;
   for (const l of lines) {
     if (!Number.isInteger(l.qty) || l.qty < 1) return `راجع كمية ${l.product.name}`;
     if (l.qty > l.product.available) return `المتاح من ${l.product.name} ${l.product.available} فقط`;
     if (l.product.max_order_qty && l.qty > l.product.max_order_qty)
       return `الحد الأعلى لـ ${l.product.name} في الطلب ${l.product.max_order_qty}`;
-    // A bundle at its condition (phase 5) takes no discount: the discount's limits skip it, and his profit's cap is the
-    // regular console price's (captain_sale_submit).
+    // A qualifying bundle skips the discount and its quantity limits.
     const sale = saleLine(l.product, l.qty, 0, now);
     // A time-limited discount's limits, in the server's words (offer_check_qty).
     const deal = sale.bundle ? undefined : productOffer(l.product, now)?.offer;
     if (deal?.max_per_order != null && l.qty > deal.max_per_order) return `حد العرض «${deal.title}» ${deal.max_per_order} قطع في الطلب الواحد`;
     if (deal?.remaining != null && l.qty > deal.remaining) return `بقي من العرض «${deal.title}» ${deal.remaining} قطع فقط`;
     const profit = withProfit ? l.profit : 0;
-    if (!Number.isFinite(profit) || profit < 0 || Math.round(profit * 100) !== profit * 100)
+    if (!Number.isFinite(profit) || profit < 0 || Math.round(profit * 100) / 100 !== profit)
       return `راجع ربح ${l.product.name}`;
-    const max = privateMaxProfit(sale.bundle ? { admin_price: sale.unit, profit_cap: l.product.profit_cap } : l.product);
-    if (profit > max)
-      return deal ? `ربحك يتجاوز سقف ${l.product.name} بسعر العرض (${money(max, "")})` : `ربحك يتجاوز سقف ${l.product.name}`;
+    total += (Math.round(sale.unit * 100) + Math.round(profit * 100)) * l.qty;
+    if (total > 999999999999) return "راجع إجمالي مبلغ البيع";
   }
   return null;
 }

@@ -92,7 +92,7 @@ const refusals={
  'its category was closed':{change:c=>c.raw('update product_categories set active=false'),back:c=>c.raw('update product_categories set active=true')},
  'the area stopped being served':{change:c=>c.raw('update delivery_areas set active=false where id=$1',[c.area]),back:c=>c.raw('update delivery_areas set active=true where id=$1',[c.area])},
  'the per-order limit fell below her quantity':{change:c=>c.raw('update products set max_order_qty=1 where id=$1',[id(1)]),back:c=>c.raw('update products set max_order_qty=null where id=$1',[id(1)])},
- 'the profit ceiling fell below her profit':{change:c=>c.raw('update products set marketer_profit_cap=1 where id=$1',[id(1)]),back:c=>c.raw('update products set marketer_profit_cap=20 where id=$1',[id(1)]),not:['wallet']},
+ 'the profit ceiling fell below her profit':{change:c=>c.raw(`update naturecare_private.marketer_tier_versions set bands='[{"until":null,"rate":1}]' where revision=1`),back:c=>c.raw(`update naturecare_private.marketer_tier_versions set bands='[{"until":null,"rate":20}]' where revision=1`),not:['wallet']},
  'the stock ran out':{before:c=>c.raw('update commerce_settings set availability_gate=true'),change:c=>c.raw('update stock set qty=1 where product_id=$1',[id(1)]),
   back:c=>c.raw('update stock set qty=2000 where product_id=$1',[id(1)])},
 };
