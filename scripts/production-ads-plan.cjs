@@ -352,6 +352,8 @@ const journalIdentity = journal => journal.map(({ version, name }) => ({ version
 
 // Owner monitoring is independent of the historical rollout and requires the newer service tables.
 laterConsoleFiles.push('20261231051000_owner_system_health.sql', '20261231051100_owner_app_timing.sql');
+// The cost and the company's profit of an order, for the accounts that may read them: over the functions of the orders above.
+laterConsoleFiles.push('20261231075800_order_cost_access.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

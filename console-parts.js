@@ -276,7 +276,7 @@ export const bringAll=()=>Promise.all(Object.keys(PARTS).map(bring));
 // A controller of a part, made when the part arrives. Before that nothing of it is open, so there is nothing to put away and
 // nothing unsaved (`still` holds what else it answers, and what the page reads without the section). Anything else asked of it
 // waits for the files, and is dropped when they do not come: the section or the window that asked says so itself.
-const STILL={reset(){},leave(){},close(){},dismiss(){},draft:()=>false,dirty:()=>false,blocking:()=>false,listFilters:null,actions:[]};
+const STILL={reset(){},leave(){},close(){},dismiss(){},draft:()=>false,dirty:()=>false,uploading:()=>false,held:false,spot:null,blocking:()=>false,listFilters:null,actions:[]};
 export function later(part,make,still={}){
  let real=null;arrived(part,()=>{real=make();});
  return new Proxy({},{get(_,key){

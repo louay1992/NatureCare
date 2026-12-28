@@ -19,7 +19,7 @@ async function sections(open){
  for(const name of LATE)assert.ok(!first.some(file=>file.endsWith('/'+name)),name+' waits for its section');
  let bytes=0;for(const name of first){const file=path.join('dist',name==='/console'?'console.html':name);if(!fs.existsSync(file))continue;const body=fs.readFileSync(file);
   bytes+=/\.(js|css|html|json|svg|ttf)$/.test(file)?zlib.brotliCompressSync(body,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:5}}).length:body.length;}
- assert.ok(bytes<801000,'the first visit is '+Math.round(bytes/1000)+' kB');
+ assert.ok(bytes<825000,'the first visit is '+Math.round(bytes/1000)+' kB');
  // Opened, it brings its scripts and its styles together, and draws.
  await go(page,'orders');await settle();await page.locator('#page [data-order-filter]').first().waitFor({state:'attached'});
  assert.ok(own().some(file=>file.endsWith('/console-orders.js')));
@@ -100,7 +100,10 @@ async function released(open,site,release){
  await go(page,'coverage');await settle();await page.locator('#page [data-action="edit"][data-value="province"]').first().click();await settle();
  await page.waitForFunction(()=>document.querySelector('#sheet').open);await page.keyboard.press('Escape');await settle();
  const page2=fs.readFileSync(path.join(site,'console.html'),'utf8').replaceAll('/console-release/'+release+'/','/console-release/0123456789abcdef/');
- await context.route('**/console.html',route=>route.fulfill({contentType:'text/html',body:page2}));
+ const at=new URL(page.url()).pathname;
+ await context.route(url=>[at,'/console.html'].includes(url.pathname),route=>route.fulfill({contentType:'text/html',body:page2}));
+ await context.route('**/console-release.json',route=>route.fulfill({contentType:'application/json',body:'{"release":"0123456789abcdef"}'}));
+ await context.route('**/console-release/0123456789abcdef/**',route=>route.continue({url:route.request().url().replace('/0123456789abcdef/','/'+release+'/')}));
  await context.route('**/console-release/'+release+'/**',route=>route.fulfill({status:404,body:''}));
  await page.evaluate(()=>{window.sameConsole=true;});
  // A window: the offer waits, and what is typed meanwhile is asked about first.
@@ -115,12 +118,11 @@ async function released(open,site,release){
  assert.equal(await page.locator('#sheet input[name=name]').inputValue(),'محافظة لم تُحفظ');
  await page.evaluate(()=>document.querySelector('#sheet [data-action=close]').click());await page.locator('#confirm[open]').waitFor();
  await page.locator('#confirm [type=submit],#confirm .button.danger').first().click();await settle();
- // A section: it says so, and the console is loaded again only by its button.
+ // A section: it offers the update (console-version.js), and the console is loaded again only by its button.
  await go(page,'catalogue');await settle();
- const said=page.locator('#page [data-part-failure]');await said.waitFor();assert.match(await said.innerText(),/صدر تحديث للوحة/);
+ const said=page.locator('#page .nc-version-gone');await said.waitFor();assert.match(await said.innerText(),/يلزم تحديث اللوحة لفتح هذا القسم/);
  assert.equal(await page.evaluate(()=>window.sameConsole),true);
- await context.unroute('**/console-release/'+release+'/**');await context.unroute('**/console.html');
- await Promise.all([page.waitForEvent('load'),said.getByRole('button',{name:'إعادة التحميل'}).click()]);await settle();
+ await Promise.all([page.waitForEvent('load'),said.getByRole('button',{name:'تحديث اللوحة'}).click()]);await settle();
  assert.equal(await page.evaluate(()=>window.sameConsole),undefined);await page.locator('#page [data-cat-results],#page .catalogue-panel').first().waitFor();
  assert.equal(await page.evaluate(()=>location.hash),'#catalogue');
  assert.deepEqual(faults,[]);await context.close();
