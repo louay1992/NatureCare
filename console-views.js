@@ -128,7 +128,6 @@ export function coverage(s) {
         ${button(gaps ? 'إظهار كل الحالات' : 'تحتاج إعدادًا', 'gaps-toggle', '', gaps ? 'selected' : 'secondary')}
         ${areas.length ? button('تعديل مجموعة مناطق', 'coverage-bulk', '', 'secondary', 'sliders-horizontal') : ''}
       </div>
-      ${company ? `<div class="coverage-company-filter">${badge(lookup(config?.companies ?? [], company, 'مناطق الشركة'), 'blue')}${button('إزالة فلتر الشركة','coverage-company','','text','x')}</div>` : ''}
       <div class="area-list">${cards || noRows({filtered:!!(province||coverageType||company||gaps||s.query?.trim()),clear:clearButton('list-clear','page'),title:'لا مناطق بعد',text:'المنطقة تحدد الكابتن وأجرة التوصيل لطلباتها.',icon:'map-pin'})}</div>
     </section></div>`;
 }
@@ -182,6 +181,7 @@ export function captainAccountSheet(s,id,{loading=false,error=''}={}){
  </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
 }
 import {financeSubtotal} from './console-daily-tables.js';
+import {heads} from './console-sort.js';
 import {contactLine} from './console-contact.js';
 import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneCard,phoneCards,phoneStrip,quietHead,foldHead} from './console-phone-lists.js';
 export function finance(s){
@@ -189,7 +189,8 @@ export function finance(s){
  const due=balances.reduce((sum,b)=>sum+Math.max(0,numeric(b.balance)),0);
  const paid=balances.reduce((sum,b)=>sum+numeric(b.paid_total),0);
  const name=b=>b.name||lookup(captains,b.captain_id);
- const rows=balances.filter(b=>(!s.filters?.due||numeric(b.balance)>0)&&matches(s.query,name(b))).sort((a,b)=>numeric(b.balance)-numeric(a.balance)||name(a).localeCompare(name(b),'ar'));
+ const found=balances.filter(b=>(!s.filters?.due||numeric(b.balance)>0)&&matches(s.query,name(b))).sort((a,b)=>numeric(b.balance)-numeric(a.balance)||name(a).localeCompare(name(b),'ar'));
+ const rows=s.sorts?.arrange('finance',found,{name,due:b=>numeric(b.balance),delivered:b=>numeric(b.delivered_total),paid:b=>numeric(b.paid_total)},b=>b.captain_id)||found,th=heads(s,'finance');
  const statement=rows.map(b=>{
   const balance=numeric(b.balance);
   const action=balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+b.captain_id,'secondary','credit-card'):'';
@@ -205,7 +206,7 @@ export function finance(s){
  return `${onPhone()?phoneStrip([['المطلوب من الكباتن',M(due)],['الدفعات المستلمة',M(paid)],['عدد الكباتن',N(balances.length)]]):`<section class="metrics three">${metric('إجمالي المطلوب من الكباتن',M(due),'مجموع المبالغ المتبقية على الكباتن','wallet')}${metric('إجمالي الدفعات المستلمة',M(paid),'من كامل كشف الحسابات','credit-card')}${metric('عدد الكباتن',N(balances.length),'بما فيهم أصحاب الأرصدة الصفرية','truck')}</section>`}
  <section class="panel">${quietHead('كشف أرصدة الكباتن')}<div class="toolbar">${search(s.query,'البحث باسم الكابتن…')}</div>
  ${(s.filters?.due || s.query?.trim())&&rows.length?financeSubtotal(rows):''}
- ${rows.length?(compact()?financeCards(rows,name,s):`<div class="table-scroll"><table class="finance-table"><thead><tr><th>الكابتن</th><th>المبلغ المطلوب منه</th><th>المستحق عن الطلبات المسلّمة</th><th>الدفعات المستلمة</th><th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`):noRows({filtered:!!(s.query?.trim()||s.filters?.due),clear:clearButton('list-clear','page'),title:'لا أرصدة بعد',text:'يظهر هنا حساب كل كابتن توصيل.',icon:'wallet'})}</section>
+ ${rows.length?(compact()?financeCards(rows,name,s):`<div class="table-scroll"><table class="finance-table"><thead><tr>${th('name','الكابتن')}${th('due','المبلغ المطلوب منه')}${th('delivered','المستحق عن الطلبات المسلّمة')}${th('paid','الدفعات المستلمة')}<th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`):noRows({filtered:!!(s.query?.trim()||s.filters?.due),clear:clearButton('list-clear','page'),title:'لا أرصدة بعد',text:'يظهر هنا حساب كل كابتن توصيل.',icon:'wallet'})}</section>
  ${paymentStatsPanel(s.paymentStats)}
  <section class="panel">${panelHead('آخر الدفعات المستلمة','آخر 100 دفعة بحسب تاريخ الاستلام.')}<div class="list">${payments.map(p=>p.kind==='wallet_fee'?`<article class="list-row"><span class="round-icon blue">${icon('truck')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))} · أجرة طلب مدفوع من الرصيد</h3><p>${date(p.created_at)} · خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية</p></div><b class="amount">${M(p.amount)}</b></article>`:`<article class="list-row"><span class="round-icon green">${icon('credit-card')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات مستلمة بعد','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>`;
 }
@@ -271,7 +272,6 @@ export function pickupPage(state) {
   : `<div class="pickup-filters">${tabs}<div class="toolbar pickup-toolbar">
   ${search(state.query, 'البحث برقم القبض أو المستلم أو الموبايل…')}
   ${choices}
-  ${active ? button('مسح الفلاتر', 'pickups-clear', '', 'text', 'x') : ''}
  </div></div>`;
  const error = pickup.error ? readError(pickup.error, 'pickups-refresh') : '';
  // Before the first answer the figures are unknown, not zero.

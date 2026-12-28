@@ -2,7 +2,8 @@
 // person. Built for tens of thousands of marketers: the console holds one page of rows at a time, never everyone.
 import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted,matches} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
-import {onPhone,phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
+import {onPhone,phoneTools,phoneSearch,phoneSheet,phoneCard,phoneCards} from './console-phone-lists.js';
+import {heads,sortField} from './console-sort.js';
 import {permissionLabel,permissionsEditor} from './console-permissions.js';
 import {profileShell,profileFinancialIdentity,salesTeamPosition} from './console-daily-profile.js';
 import {signinInvitable} from './marketer-app-links.js';
@@ -51,10 +52,11 @@ function personCard(kind,r){
  return card(leaderState(r),[{html:[phone(r),counted(r.marketers||0,'مسوّقة'),E(place)].filter(Boolean).join(' · ')},(Number.isInteger(r.team_count)||r.teams)&&{short:[Number.isInteger(r.team_count)?counted(r.team_count,'فريق',r.team_count?'':'فعّال'):'',r.teams].filter(Boolean).join(' · ')}],
   signed(r.balance),'قيد القبض '+M(r.held||0));
 }
+// [the column it sorts by, or nothing, and its words] (console-sort.js).
 const HEADS={
- captain:['الكابتن','المستودع','المحافظة','المناطق','المستحق للإدارة','طلبات القبض','طلبات مسلّمة','الحالة',''],
- marketer:['المسوّقة','الفريق','المشرفة','المحافظة','العضوية','الرصيد','قيد القبض',''],
- leader:['الاسم','الفرق','المسوّقات','المحافظة','الحالة','الرصيد','قيد القبض','']
+ captain:[['name','الكابتن'],['warehouse','المستودع'],['province','المحافظة'],['areas','المناطق'],['due','المستحق للإدارة'],['','طلبات القبض'],['delivered','طلبات مسلّمة'],['status','الحالة'],['','']],
+ marketer:[['name','المسوّقة'],['team','الفريق'],['supervisor','المشرفة'],['province','المحافظة'],['status','العضوية'],['balance','الرصيد'],['held','قيد القبض'],['','']],
+ leader:[['name','الاسم'],['teams','الفرق'],['marketers','المسوّقات'],['province','المحافظة'],['status','الحالة'],['balance','الرصيد'],['held','قيد القبض'],['','']]
 };
 
 function trainingList(u){
@@ -119,6 +121,8 @@ export function usersPage(s){
  }).join('')}</div>`;
  const searchLabel=administrative?'البحث بالاسم أو البريد الإلكتروني':'البحث بالاسم أو الموبايل أو رمز الفريق';
  const searchBox=`<label class="page-search">${icon('magnifying-glass')}<input type="search" ${administrative?'data-admin-users-search':'data-page-search data-users-search'} aria-label="${searchLabel}" placeholder="${searchLabel}…" value="${E(administrative?u.adminQuery:u.query)}"></label>`;
+ // The marketers without a team are a list of their own, which the server does not sort.
+ const list=administrative||u.role==='training'||u.role==='marketer'&&u.withoutTeam?'':'users:'+u.role;
  let body;
  if(administrative)body=adminAccounts(u);
  else if(u.role==='training')body=trainingList(u);
@@ -127,15 +131,16 @@ export function usersPage(s){
  else if(!res.rows.length)body=noRows({filtered:!!(u.query.trim()||u.role==='marketer'&&u.withoutTeam),clear:clearButton('list-clear','users'),title:'لا مستخدمين بعد',text:'تظهر الحسابات هنا عند إنشائها.',icon:'users-three'});
  else{
   const kind=u.role==='captain'?'captain':u.role==='marketer'?'marketer':'leader',row={captain:captainRow,marketer:marketerRow,leader:leaderRow}[kind];
-  const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`${onPhone()?phoneCards(res.rows.map(r=>personCard(kind,r)),'المستخدمون'):`<div class="table-scroll"><table class="users-table"><thead><tr>${HEADS[kind].map(h=>`<th>${E(h)}</th>`).join('')}</tr></thead><tbody>${res.rows.map(row).join('')}</tbody></table></div>`}
+  const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total),th=heads(s,list);
+  body=`${onPhone()?phoneCards(res.rows.map(r=>personCard(kind,r)),'المستخدمون'):`<div class="table-scroll"><table class="users-table"><thead><tr>${HEADS[kind].map(([by,label])=>th(by,label)).join('')}</tr></thead><tbody>${res.rows.map(row).join('')}</tbody></table></div>`}
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','users-page','prev','secondary'):''}${to<total?button('التالي','users-page','next','secondary'):''}</span></div>`;
  }
  const status=u.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':'';
  const action=administrative?button('دعوة مستخدم','users-invite-admin','','primary','plus'):button('حساب جديد','edit','staff','primary','plus');
  const caption=administrative?'من يدخل لوحة الإدارة وما يصل إليه. يمكن دعوة مستخدم جديد وتحديد وصوله.':'كل نوع في قائمة مستقلة تُحمَّل صفحة صفحة من الخادم.';
+ const order=onPhone()&&list?sortField(s,list):'';
  if(onPhone())return `<section class="panel"><h2 class="sr-only">المستخدمون</h2>${phoneTools(tabs)}
-  ${phoneTools(phoneSearch(administrative?'data-admin-users-search':'data-page-search data-users-search',administrative?u.adminQuery:u.query,searchLabel),administrative?button('دعوة مستخدم','users-invite-admin','','primary icon-button','plus'):button('حساب جديد','edit','staff','primary icon-button','plus'))}${status}${body}</section>`;
+  ${phoneTools(phoneSearch(administrative?'data-admin-users-search':'data-page-search data-users-search',administrative?u.adminQuery:u.query,searchLabel),order?phoneSheet('users-sort','الترتيب',`${icon('sliders-horizontal')}<span class="sr-only">الترتيب</span>`,order):'',administrative?button('دعوة مستخدم','users-invite-admin','','primary icon-button','plus'):button('حساب جديد','edit','staff','primary icon-button','plus'))}${status}${body}</section>`;
  return `<section class="panel">${listHead('المستخدمون',caption,action)}<div class="toolbar">${tabs}</div><div class="toolbar">${searchBox}${status}</div>${body}</section>`;
 }
 

@@ -118,10 +118,10 @@ test('the profits are folded, open again for whoever opened them, and are not th
 
 test('on a phone the other actions open behind one button, each with its question, and what cannot be undone stands last',async t=>{
  const page=await orders(t,()=>Object.assign(server.order(160),{status:'in_delivery'}),{size:PHONE}),sheet=page.locator('#sheet'),more=page.locator('#order-more');
- await show(page,160);await still(page);
+ await show(page,160);await sheet.locator('[data-action=order-postpone]').waitFor({state:'attached'});await still(page);
  const opener=sheet.getByRole('button',{name:'إجراءات أخرى'}),opened=async()=>{await opener.click();await more.waitFor();await more.evaluate(m=>Promise.all(m.getAnimations().map(a=>a.finished)));};
  await opened();
- assert.deepEqual((await more.locator('.contact-choice').allInnerTexts()).map(tidy),['سجّل: لم يرد','سجّل: مغلق','سجّل: ملاحظة أخرى','كتابة ملاحظة','تغيير المسوّقة','تعديل الطلب','إسناد لكابتن آخر','إلغاء الطلب']);
+ assert.deepEqual((await more.locator('.contact-choice').allInnerTexts()).map(tidy),['سجّل: لم يرد','سجّل: مغلق','سجّل: ملاحظة أخرى','كتابة ملاحظة','تغيير المسوّقة','تأجيل','تعديل الطلب','إسناد لكابتن آخر','إلغاء الطلب']);
  for(const h of await more.locator('.contact-choice').evaluateAll(all=>all.map(el=>el.offsetHeight)))assert.ok(h>=48,h+' px');
  const box=await more.boundingBox();assert.deepEqual([box.x,box.width,Math.round(box.y+box.height)],[0,PHONE.width,PHONE.height]);
  // A press beside it only closes it.
@@ -140,8 +140,9 @@ test('on a phone the other actions open behind one button, each with its questio
 test('beside the list every action is in the page, the next one in its bar, and none is offered twice',async t=>{
  const page=await orders(t,()=>{Object.assign(server.order(160),{status:'assigned'});Object.assign(server.order(159),{status:'cancelled'});Object.assign(server.order(158),{status:'returned'});for(const n of [157,156])Object.assign(server.order(n),{status:'new',captain_id:null,captain:null});server.order(156).area_id=null;}),sheet=page.locator('#sheet');
  const bar=async()=>(await sheet.locator('.order-manage .button').locator('visible=true').allInnerTexts()).map(tidy),rest=async()=>(await sheet.locator('.order-actions .button').locator('visible=true').allInnerTexts()).map(tidy);
- await show(page,160);
- assert.deepEqual(await bar(),['سجّل: قيد التوصيل','تعديل الطلب','إسناد لكابتن آخر']);
+ // «تأجيل» comes once the server said that it has the step.
+ await show(page,160);await sheet.locator('[data-action=order-postpone]').waitFor();
+ assert.deepEqual(await bar(),['سجّل: قيد التوصيل','تأجيل','تعديل الطلب','إسناد لكابتن آخر']);
  assert.deepEqual(await rest(),['سجّل: لم يرد','سجّل: مغلق','سجّل: ملاحظة أخرى','تأكيد التسليم','إلغاء الطلب','كتابة ملاحظة','تغيير المسوّقة']);
  await show(page,159);assert.deepEqual([await bar(),await rest()],[['استرجاع الطلب'],['كتابة ملاحظة']]);
  await show(page,158);assert.deepEqual([await bar(),await rest()],[['كتابة ملاحظة'],[]]);

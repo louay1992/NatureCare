@@ -74,6 +74,9 @@ html{overflow-x:clip}.order-cards{display:none}
 .filter-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 24px;border-bottom:1px solid var(--line)}
 .filter-chip{display:inline-flex;align-items:center;gap:4px;padding-block:3px;padding-inline:10px 4px;border-radius:999px;background:#eef3ec;border:1px solid #d7e2d4;font-size:11px}
 .filter-chip button{border:0;background:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;cursor:pointer;color:inherit}.filter-chip button:hover{background:#dce7d8}.filter-chip .icon{width:12px;height:12px}
+@media(pointer:coarse){.filter-chip{min-height:44px;padding-block:0;padding-inline-start:14px}.filter-chip button{width:44px;height:44px}}
+/* The same row over every other list (console-filters.js): one chosen value a chip, on one line however long it is. */
+.filter-bar .filter-chip{min-width:0}.tr .filter-bar .filter-chip>button{display:grid;border:0;background:none;color:inherit;min-height:0;padding:0}.filter-bar .filter-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filter-bar .filter-chip>button{flex:none}
 .order-lines td,.order-lines th{padding:8px 10px;font-size:11px}
 .breakdown{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 16px;margin-top:12px;padding:12px;border-radius:10px;background:#f7f8f3}
 .breakdown div{display:flex;justify-content:space-between;gap:8px;font-size:12px}.breakdown b{font-family:Arial,NCArabic,sans-serif}
@@ -2324,6 +2327,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .page-failure summary{cursor:pointer;min-height:32px}
 .page-failure code{display:block;margin-top:8px;padding:12px;background:var(--paper);border-radius:8px;overflow-wrap:anywhere;text-align:left;font-size:12px}
 
+/* «نسخ الرابط» stands with the way out of the window, not in the middle of its head. */
+#sheet .sheet-head>.link-copy{flex:none;margin-inline-start:auto}
 /* Desktop: the record sits beside its list; the list keeps the important columns and stays usable. */
 @media(min-width:1100px){
  #sheet.docked{position:fixed;inset-block:0;inset-inline-end:0;inset-inline-start:auto;margin:0;width:var(--record-w);max-width:none;height:100dvh;max-height:none;border:0;border-inline-start:1px solid var(--line);border-radius:0;box-shadow:24px 0 48px -36px #183c3240;z-index:28;padding:0;overflow:auto;background:var(--surface);color:var(--ink)}
@@ -2440,7 +2445,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 
  /* Orders: search, then a row of filter chips; the new order floats in thumb reach above the bar. */
  /* A filter's «x» is a target for a thumb. */
- .orders-panel .filter-chip{min-height:44px;padding-block:0;padding-inline-start:14px}.orders-panel .filter-chip button{width:44px;height:44px}
+ .filter-chip{min-height:44px;padding-block:0;padding-inline-start:14px}.filter-chip button{width:44px;height:44px}
+ .filter-bar{padding:4px 12px 8px}.filter-bar .button{min-height:44px}
  .orders-bar{top:calc(var(--topbar-h) + var(--safe-t) - var(--bar-lead,0px));flex-wrap:wrap;gap:8px;padding:12px;border-radius:12px 12px 0 0}
  /* The bars leave the screen while a list is read and come back on the way up (console-shell.js, watchBars). The toolbar
     keeps its box and what is in it moves, its ground included (::before): moving the toolbar itself would take the shelf
@@ -2639,6 +2645,9 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .sheet-footer.order-manage{margin:0;gap:8px}
 @media(min-width:761px){.sheet-footer.order-manage{justify-content:flex-start}.order-manage>[data-action=order-more]{display:none}}
 @media(max-width:340px){.order-manage>[data-action=order-more]>.icon{display:none}}
+/* Beside a list the four steps of an order stand on one line: the one that comes next keeps its sign, the others are words. */
+@media(min-width:761px){#sheet.docked .order-manage>.order-tool{padding-inline:10px;min-width:0}#sheet.docked .order-manage>.order-tool>.icon{display:none}}
+@media(min-width:761px) and (max-width:1439px){html[data-nc-style] #sheet.docked .sheet-footer.order-manage{gap:6px;padding-inline:16px}html[data-nc-style] #sheet.docked .sheet-footer.order-manage>.button{font-size:14px}#sheet.docked .order-manage>.order-tool{padding-inline:8px}}
 @media(max-width:760px){
  #sheet .sheet-footer.order-manage{flex-wrap:nowrap}
  #sheet .sheet-footer.order-manage>.button{flex:1 1 0;min-width:0;justify-content:center;min-height:52px;padding:6px 10px;font-size:15px;line-height:1.35}
@@ -2884,6 +2893,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 /* Settlement calculator */
 .ap-settlement-switch { margin: 0; }
 .ap-calc { display: grid; gap: 14px; min-inline-size: 0; }
+.ap-calc > [data-ap-pane] { min-inline-size: 0; }
 .ap-calc-head { padding: 0; }
 .ap-calc-head h2 { font-size: 20px; }
 .ap-calc-views { margin: 0; }
@@ -3161,8 +3171,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 @media (prefers-reduced-motion:reduce){:is(.or-body,.or-success .or-mark,#confirm.order-return-dialog){animation:none!important}}
 /* Coverage settings use the existing NatureCare fields, controls and shipping bands. */
 .coverage-toolbar { flex-wrap: wrap; }
-.coverage-badges, .coverage-company-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.coverage-company-filter { padding: 8px 16px; }
+.coverage-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .coverage-layout .area-row h3, .coverage-layout .area-row p { overflow-wrap: anywhere; }
 .coverage-editor .sheet-body { display: grid; gap: 16px; padding-block-end: 20px; }
 .coverage-editor fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }

@@ -122,7 +122,7 @@ catalogue:{
   // Finding 39: picture, name, price, what is available and the edit within reach; the boxes still select.
   answers:{admin_catalogue:{rankings:null,collections:[],tags:[],products:[product(1,{name:LONG+' كريم ليلي'}),product(2,{stock:{on_hand:3,reserved:0}}),
    ...['أحمر','أخضر','أزرق'].map((v,i)=>product(10+i,{name:'منشفة '+v,family_id:id(10),family_name:'منشفة',option_name:'اللون',option_value:v,option_position:i,stock:{on_hand:i*4,reserved:0}})),...many(20,i=>product(20+i))]},admin_availability_overview:{}},
-  record:'.cat-lines>.cat-line',count:23,filters:'cat-filters',fields:6,
+  record:'.cat-lines>.cat-line',count:23,filters:'cat-filters',fields:7,
   async more(page,settle){
    const reset=page.locator('[data-popover="cat-filters"]');await reset.locator('summary').click();await reset.getByRole('button',{name:'مسح الفلاتر'}).click();await reset.locator('.popover-done').click();await settle();
    const row=page.locator('.cat-lines>.cat-line'),text=await row.nth(1).innerText();
@@ -182,11 +182,11 @@ warehouses:{route:'stock',answers:STOCK,open:reread,record:'[data-warehouse-row]
   for(const fact of ['زيت الأرغان','37','متوفر','NC-0000','الموجود 40','المحجوز 3'])assert.ok(text.includes(fact),'a product says '+fact+': '+text);
   const tools=page.locator('[data-popover="stock-tools"]');await tools.locator('summary').click();assert.equal(await tools.locator('.pl-menu button:visible').count(),2);}},
  'warehouse-movements':{route:'stock',answers:STOCK,open:inWarehouse('movements'),record:'[data-movement-row]',count:30},
- invoices:{answers:STOCK,record:'[data-invoice-row]',count:14,filters:'invoice-filters',fields:2,async more(page,settle){
+ invoices:{answers:STOCK,record:'[data-invoice-row]',count:14,filters:'invoice-filters',fields:3,async more(page,settle){
   const text=await page.locator('[data-invoice-row]').first().innerText();
   for(const fact of ['#101','مستودع المزة','28 تشرين الثاني','4 أصناف','CAP-100'])assert.ok(text.includes(fact),'an invoice says '+fact+': '+text);
   assert.ok(await page.locator('.pl-tools [data-action="invoice-new"]').isVisible());}},
- transfers:{answers:STOCK,record:'[data-transfer-row]',count:14,filters:'transfer-filters',fields:2,async more(page,settle){
+ transfers:{answers:STOCK,record:'[data-transfer-row]',count:14,filters:'transfer-filters',fields:3,async more(page,settle){
   const text=await page.locator('[data-transfer-row]').first().innerText();
   for(const fact of ['مستودع المزة','مناقلة 71','في الطريق 4'])assert.ok(text.includes(fact),'a transfer says '+fact+': '+text);}},
 telecom:{answers:TELECOM,record:'.tc-results .record-card',count:50,async more(page,settle){
@@ -234,7 +234,7 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
    assert.ok(await clear.count(),'nobody matches'+(word?' with a search':''));await clear.click();await settle();
    assert.deepEqual([await alone.getAttribute('aria-pressed'),await search.inputValue(),await page.locator('[data-user-row]').count()],['false','',2],'the filter is off'+(word?' with its search':''));
   }}},
- teams:{answers:PEOPLE,record:'[data-team-row]',count:50,filters:'team-filters',fields:4,async more(page){
+ teams:{answers:PEOPLE,record:'[data-team-row]',count:50,filters:'team-filters',fields:5,async more(page){
   const text=await page.locator('[data-team-row]').first().innerText();
   for(const fact of ['فريق الشام','#1','SHAM200','20 / 100','سلمى'])assert.ok(text.includes(fact),'a team says '+fact+': '+text);}},
  activity:{answers:PEOPLE,record:'[data-audit-row]',count:50,filters:'audit-filters',fields:4,async more(page){
@@ -290,8 +290,10 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
   assert.ok(await page.locator('dialog.club-drawer').isVisible(),'the whole card opens the details of the member');}},
  'club-vouchers':{route:'points',answers:CLUB,open:clubTab('القسائم'),record:'[data-voucher]',count:25,narrow:210},
 };
+// The journeys of the same lists (console-filters-browser.cjs) take the answers from here.
+module.exports={SECTIONS};
 
-withConsole(async open=>{
+if(require.main===module)withConsole(async open=>{
  const only=process.env.PHONE_LISTS_ONLY?.split(','),wrong=[];let ran=0;
  for(const viewport of PHONES)for(const [name,s] of Object.entries(SECTIONS)){
   if(only&&!only.includes(name))continue;

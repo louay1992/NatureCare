@@ -76,11 +76,15 @@ export function createNavigator({resume}={}){
    window.scrollTo({top:Math.min(pending.y,max),behavior:'instant'});
    if(max>=pending.y)pending=null;
   },
-  push(state){run(()=>history.pushState(state,'',location.hash));},
+  // A step over the section on screen, under the address of what opened or the one that is there. A state that names its section
+  // (`on`) keeps the section's place in the history too: after a reload the step itself is all that is known of it.
+  push(state,hash){run(()=>history.pushState(state.on?{...state,at}:state,'',hash||location.hash));},
+  /** Another record took the place of the open one: the same step, under its address. */
+  mark(hash){run(()=>{if(history.state?.ncSheet&&location.hash!==hash)history.replaceState(history.state,'',hash);});},
   rewind(steps){
    if(steps<=0)return;
-   // The rewind lands on the section's entry, whose address is the one on screen (record steps keep the hash).
-   ignore++;waiters=waiters||[];landing=location.hash;history.go(-steps);
+   // The rewind lands on the section's entry. A record's step names its section, any other has the section's own address.
+   ignore++;waiters=waiters||[];landing=history.state?.on?'#'+history.state.on:location.hash;history.go(-steps);
    setTimeout(()=>{if(waiters){ignore=Math.max(0,ignore-1);flush();}},500);
   },
   // A hash typed or linked while a rewind is landing waits for it, or the rewind would carry the page back.
@@ -185,7 +189,7 @@ export function watchBars(){
 }
 
 // Records in a list: the row or card that opens each one, in order.
-const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-transfer-row] [data-action="transfer-view"],#page .record-card[data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"],#page [data-creq-row] [data-action="creq-open"],#page .record-card[data-action="creq-open"],#page [data-inc-row] [data-action="inc-open"],#page .record-card[data-action="inc-open"],#page [data-wsup-row] [data-action="wsup-open"],#page .record-card[data-action="wsup-open"]';
+const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-team-row] .record-link[data-action="team-details"],#page [data-transfer-row] [data-action="transfer-view"],#page .record-card[data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"],#page [data-creq-row] [data-action="creq-open"],#page .record-card[data-action="creq-open"],#page [data-inc-row] [data-action="inc-open"],#page .record-card[data-action="inc-open"],#page [data-wsup-row] [data-action="wsup-open"],#page .record-card[data-action="wsup-open"]';
 export function recordOpeners(){return [...document.querySelectorAll(RECORD_OPENERS)].filter(el=>el.getClientRects().length);}
 // Marks the open record in its list (aria-current for assistive technology, data-current for the style).
 export function markCurrent(record){
@@ -193,7 +197,7 @@ export function markCurrent(record){
  if(!record)return;
  for(const el of recordRows(record)){el.setAttribute('data-current','');el.setAttribute('aria-current','true');}
 }
-const RECORD_ROW={order:'data-row-order',followup:'data-ops-followup',transfer:'data-transfer-row',captain:'data-finance-row',creq:'data-creq-row',incentive:'data-inc-row',wsup:'data-wsup-row',availability:'data-row-product'};
+const RECORD_ROW={order:'data-row-order',followup:'data-ops-followup',team:'data-team-row',transfer:'data-transfer-row',captain:'data-finance-row',creq:'data-creq-row',incentive:'data-inc-row',wsup:'data-wsup-row',availability:'data-row-product'};
 const recordRows=record=>RECORD_ROW[record?.kind]?[...document.querySelectorAll(`#page [${RECORD_ROW[record.kind]}="${CSS.escape(record.id)}"]`)]:[];
 /** Runs `change`, which opens a record beside its list or closes it, and keeps the record's row where it is on screen: the
     narrower list drops columns, so its rows would get shorter or taller and slide from under the pointer. They keep their

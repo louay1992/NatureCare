@@ -76,6 +76,9 @@ html[data-nc-style=dark] .team-work{--team-over:#d6b7ff}
  .team-work tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:10px;padding:12px;border:1px solid var(--line);border-radius:var(--nc-radius,12px);margin-block-end:10px}
  .team-work tbody tr td{display:block;border:0;padding:0;min-inline-size:0;overflow-wrap:anywhere}
  .team-work tbody td:last-child{grid-column:1/-1}
+ /* A ticked card is one surface, not its cells. */
+ #main #page .team-work tr[data-picked]:not([data-current]){background:var(--nc-tint)}
+ #main #page .team-work tr[data-picked]:not([data-current])>td{background:none}
  .team-work .team-label{display:block;color:var(--muted);font-size:12px}
  .team-work .team-capacity{min-inline-size:0;inline-size:100%;max-inline-size:150px}
  .team-work .team-actions{justify-content:space-between}
