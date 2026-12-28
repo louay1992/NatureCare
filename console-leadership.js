@@ -247,9 +247,9 @@ function assignmentDetail(x,st,canWrite){
 const blank=()=>({rows:null,busy:false,error:''});
 // pushEntry/popEntry: on the phone the full-screen details take one history entry, so the system back gesture closes
 // them and returns to the same item; the app calls popped() when that entry is left.
-export function leadershipController({backend,notify=()=>{},leaveGuard=createLeaveGuard(),canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{}}){
+export function leadershipController({backend,notify=()=>{},leaveGuard=createLeaveGuard(),canWrite=()=>false,canOpenOrder=()=>false,pushEntry=()=>{},popEntry=()=>{},kept=()=>({})}){
  const api=leadershipApi(backend);
- const st={tab:'applications',summary:null,apps:{...blank(),status:'pending'},esc:{...blank(),status:'open'},asg:{data:null,busy:false,error:''},
+ const st={tab:'applications',summary:null,apps:{...blank(),status:'pending',...kept('applications')},esc:{...blank(),status:'open',...kept('escalations')},asg:{data:null,busy:false,error:''},
   open:null,creating:false,draft:{},formError:'',saving:false,confirmStop:false,key:null,entering:false,relinkChanged:false,relinkShown:null};
  let host=null,epoch=0,checkTimer=0,checkRead=0,returnFocus=null,entry=false,lastFocus=null;
  const enter=()=>{if(phone()&&!entry){entry=true;pushEntry();}};
@@ -434,7 +434,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
   const c=e.target.closest('[data-ld]');if(!c||!host?.contains(c)||c.disabled)return;
   const a=c.dataset.ld,id=c.dataset.id;
   if(a==='tab')leaving(()=>setTab(id));
-  else if(a==='app-filter'||a==='esc-filter')leaving(()=>{const v=a==='app-filter'?st.apps:st.esc;if(v.status!==id){v.status=id;v.rows=null;st.open=null;void loadTab();}});
+  else if(a==='app-filter'||a==='esc-filter')leaving(()=>{const v=a==='app-filter'?st.apps:st.esc;if(v.status!==id){v.status=id;reread();}});
   else if(a==='open')leaving(()=>open(id,e.detail===0?'key':'pointer'));
   else if(a==='close')leaving(close);
   else if(a==='reload')void reload();
@@ -486,9 +486,13 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
    :f.name?host.querySelector(`[name="${f.name}"]${f.value!=null?`[value="${CSS.escape(f.value)}"]`:''}`):null;
   el?.focus({preventScroll:true});
  }
+ function reread(){view().rows=null;st.open=null;void loadTab();}
+ // The filters of its list, for the keeper of every list's filters (console-filters.js).
+ const listFilters={name:()=>st.tab,get:()=>({status:view().status}),put:next=>Object.assign(view(),next),show:reread,ask:()=>leaveGuard.ask('leadership')};
  const events={click,input,change:input,submit:submitEvent,keydown,focusin};
  function detach(){if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);}
  return {
+  listFilters,
   mount(slot,tab){
    const lost=host!==slot&&(!document.activeElement||document.activeElement===document.body);
    if(host!==slot){detach();host=slot;for(const [k,f] of Object.entries(events))host.addEventListener(k,f);}

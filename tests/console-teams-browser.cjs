@@ -118,7 +118,7 @@ window.supabase={createClient:()=>({
   await page.locator('.nc-view-open').click();
   await page.waitForFunction(()=>document.querySelectorAll('#page .teams-table tbody tr').length===4);
   assert.equal(await page.locator('.nc-view-open b').count(),0);
-  await page.locator('[data-action="team-reset"]').click();
+  await page.locator('.filter-chips').getByRole('button',{name:'مسح الفلاتر'}).click();
   await page.locator('[data-teams-search]').fill('TEAM0107');
   await page.waitForFunction(()=>document.querySelectorAll('#page .teams-table tbody tr').length===1);
   // 3) Details, then edit with the team form.

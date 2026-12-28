@@ -56,8 +56,10 @@ function open(from){
  }
  menu.innerHTML=`<header class="contact-head"><div><b id="contact-title">${E(who||'رقم الموبايل')}</b>${digits(number.shown)}</div><button type="button" class="button icon-button" data-contact-close aria-label="إغلاق">${icon('x')}</button></header>
   <div class="contact-choices">${ways(number,who,'contact-choice',word=>`<span>${word}</span>`)}</div>`;
- document.body.append(menu);menu.showModal();
- // Under the number, or above it at the foot of the page. On a phone it is a sheet (console-customer.css).
+ document.body.append(menu);menu.showModal();placeMenu(menu,from);
+}
+/** Under what opened it, or above it at the foot of the page. On a phone it is a sheet (console-customer.css). */
+export function placeMenu(menu,from){
  const at=from.getBoundingClientRect(),box=menu.getBoundingClientRect(),below=at.bottom+6;
  menu.style.setProperty('--x',Math.min(Math.max(8,at.right-box.width),innerWidth-box.width-8)+'px');
  menu.style.setProperty('--y',Math.max(8,below+box.height+8>innerHeight?at.top-box.height-6:below)+'px');

@@ -59,15 +59,16 @@ function group(key, title, symbol, body, note = '') {
     ${note ? `<p class="ap-group-note">${note}</p>` : ''}<div class="ap-group-grid">${body}</div></fieldset>`;
 }
 
-export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard() }) {
+export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard(), kept = {} }) {
   const root = document.createElement('section');
   root.className = 'ap-calc';
   root.setAttribute('aria-labelledby', 'ap-calc-title');
   const sheet = createSheet('ap-calc-sheet', leaveGuard);
   let alive = true, doc = null, failure = null, loading = null, timer = 0, sequence = 0;
   const known = { accounts: new Map(), campaigns: new Map() };
+  const filled = (values) => Object.fromEntries(Object.entries(values).filter(([, value]) => value));
   const view = { tab: 'calc', mode: 'estimate', campaign: '', values: {}, result: null, error: null, field: '', computing: false,
-    filters: {}, saveError: '', detail: null, breakdownOpen: null };
+    filters: filled(kept), saveError: '', detail: null, breakdownOpen: null };
 
   root.innerHTML = `<div class="panel-head ap-calc-head"><div><h2 id="ap-calc-title" tabindex="-1">حاسبة تمويل الوسيط</h2>
       <p>تقدير التكلفة قبل التشغيل، ومطابقة فاتورة الوسيط بعد انتهاء الحملة، ثم الاعتماد والدفعات والمبالغ المردودة.</p></div></div>
@@ -323,8 +324,7 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
         <div class="ap-tools"><button type="button" class="button secondary ap-filter-open" data-ap-act="filters" aria-haspopup="dialog">${icon('sliders-horizontal')}<span>الفلاتر${count ? ` (${count})` : ''}</span></button>
         <button type="button" class="button secondary" data-ap-act="export"${rows.length ? '' : ' disabled'}>${icon('download-simple')}<span>تصدير الكشوف CSV</span></button>
         <button type="button" class="button text" data-ap-act="export-ledger"${rows.some((s) => list(s.entries).length) ? '' : ' disabled'}>${icon('download-simple')}<span>تصدير الحركات</span></button></div></div>
-      <form class="ap-filters" data-ap-filters>${filterFields(view.filters)}<div class="ap-filter-actions"><button type="submit" class="button primary">${icon('magnifying-glass')}<span>تطبيق</span></button>
-        ${count ? `<button type="button" class="button text" data-ap-act="clear-filters">مسح الفلاتر</button>` : ''}</div></form>
+      <form class="ap-filters" data-ap-filters>${filterFields(view.filters)}<div class="ap-filter-actions"><button type="submit" class="button primary">${icon('magnifying-glass')}<span>تطبيق</span></button></div></form>
       ${rows.length ? `<div class="ap-table-wrap"><table class="ap-table"><caption class="sr-only">التقديرات وكشوف المطابقة</caption><thead><tr><th scope="col">الكشف</th><th scope="col">الجهة والحساب</th>
         <th scope="col">الحالة</th><th scope="col">المستحق</th><th scope="col">المتبقي</th><th scope="col">التاريخ</th></tr></thead><tbody>
         ${rows.map((s) => `<tr data-ap-row="${E(s.id)}"><th scope="row"><button type="button" class="ap-row-open" data-ap-act="open" data-ap-id="${E(s.id)}">${E(statementTitle(s))}</button>
@@ -642,8 +642,11 @@ export function createPartnerCalculator({ backend, leaveGuard = createLeaveGuard
   });
   sheet.dialog.addEventListener('close', () => { view.detail = null; });
 
+  // The filters of its list, for the keeper of every list's filters (console-filters.js).
+  const listFilters = { name: () => view.tab, get: () => view.filters, put(next) { view.filters = filled({ ...view.filters, ...next }); }, show: () => loading ? loading.then(() => reload()) : reload() };
   return {
     root,
+    listFilters,
     reload,
     // The campaign screen's entry: open the reconciliation of this agency-funded campaign directly.
     async openCampaign(campaignId) {

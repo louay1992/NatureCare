@@ -50,7 +50,7 @@ function filters(m){
  <form data-profit-filters><div class="profit-fields"><label class="profit-search">بحث المنتج أو رقم الطلب<input type="search" name="search" maxlength="120" value="${E(f.search)}" placeholder="كتابة اسم المنتج أو رقم الطلب…"></label>${dates}</div>
  <details class="profit-filter-details"${m.filtersOpen?' open':''}><summary>فلاتر متقدمة ${active.length?`<span class="badge green">${counted(active.length,'فلتر','مفعّل')}</span>`:''}</summary><div class="profit-fields">
  ${choices}
- </div></details><div class="profit-filter-actions"><button class="button primary" type="submit" data-action="pf-apply">${icon('sliders-horizontal')} تطبيق الفلاتر</button>${button('مسح الفلاتر','pf-clear','','text')}${button('حفظ الفلاتر','pf-save-view','','secondary')}${m.saved?button('استعادة فلاتري','pf-restore','','secondary'):''}${sort}</div></form>
+ </div></details><div class="profit-filter-actions"><button class="button primary" type="submit" data-action="pf-apply">${icon('sliders-horizontal')} تطبيق الفلاتر</button>${button('حفظ الفلاتر','pf-save-view','','secondary')}${m.saved?button('استعادة فلاتري','pf-restore','','secondary'):''}${sort}</div></form>
  ${draftError}</section>`;
 }
 function productTable(m){
@@ -179,14 +179,20 @@ export function profitabilityController({backend,openOrder=()=>{},canOpenOrder=(
   if(a==='pf-refresh')return load();if(a==='pf-clear'){model.pending=null;return apply(profitabilityDefaults());}
   if(a==='pf-period'){const n=b.dataset.value;const d=new Date(dayKey()+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-29);return apply({from:n==='all'?'':n==='30'?d.toISOString().slice(0,10):dayKey().slice(0,7)+'-01',to:n==='all'?'':dayKey()});}
   if(a==='pf-prev'||a==='pf-next'){model.offset+=a==='pf-prev'?-PAGE:PAGE;return load();}
-  if(a==='pf-save-view'){model.saved={...model.filters};try{localStorage.setItem('nc-profit-filters-v1',JSON.stringify(model.saved));}catch{/* optional preferences */}paint();return;}
+  if(a==='pf-save-view'){model.saved={...model.filters,search:''};try{localStorage.setItem('nc-profit-filters-v1',JSON.stringify(model.saved));}catch{/* optional preferences */}paint();return;}
   if(a==='pf-restore'&&model.saved)return apply(model.saved);
   if(a==='pf-excel'||a==='pf-print')return exportReport(a==='pf-print');
   if(b.dataset.pf==='product'){model.tab='products';return apply({product:b.dataset.id});}
   if(b.dataset.pf==='order'){if(canOpenOrder())return openOrder(b.dataset.id);model.error='عرض تفاصيل الطلب يحتاج صلاحية قراءة الطلبات.';paint();return;}
 
  }
- return {mount(slot){if(host===slot)return;host=slot;host.addEventListener('click',click);host.addEventListener('submit',submit);host.addEventListener('toggle',e=>{if(e.target.matches('.profit-filter-details'))model.filtersOpen=e.target.open;},true);host.addEventListener('input',e=>{if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});host.addEventListener('change',e=>{if(e.target.name==='province'){const area=host.querySelector('[name=area]');if(area){area.innerHTML=option('','الكل','')+(model.options?.areas||[]).filter(a=>!e.target.value||a.province_id===e.target.value).map(a=>option(a.id,a.name,'')).join('');area.value='';}}if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});if(!model.saved)try{const saved=JSON.parse(localStorage.getItem('nc-profit-filters-v1'));if(saved&&typeof saved==='object')model.saved=Object.fromEntries(Object.keys(profitabilityDefaults()).filter(k=>typeof saved[k]==='string'&&saved[k].length<=120).map(k=>[k,saved[k]]));}catch{/* preferences are optional */}paint();if(!model.result&&!model.loading&&!model.error)void load();},reload:load,
+ // The filters of its list, for the keeper of every list's filters (console-filters.js).
+ const listFilters={name:()=>'report',get:()=>model.filters,show:()=>apply({}),first:profitabilityDefaults,put(next){
+  const f=Object.assign(model.filters,next);
+  // One end of the period taken off may leave it upside down: then both go.
+  if(f.from&&f.to&&f.from>f.to){const {from,to}=profitabilityDefaults();Object.assign(f,{from,to});}
+ }};
+ return {listFilters,mount(slot){if(host===slot)return;host=slot;host.addEventListener('click',click);host.addEventListener('submit',submit);host.addEventListener('toggle',e=>{if(e.target.matches('.profit-filter-details'))model.filtersOpen=e.target.open;},true);host.addEventListener('input',e=>{if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});host.addEventListener('change',e=>{if(e.target.name==='province'){const area=host.querySelector('[name=area]');if(area){area.innerHTML=option('','الكل','')+(model.options?.areas||[]).filter(a=>!e.target.value||a.province_id===e.target.value).map(a=>option(a.id,a.name,'')).join('');area.value='';}}if(e.target.closest('[data-profit-filters]'))model.pending=Object.fromEntries(new FormData(e.target.form));});if(!model.saved)try{const saved=JSON.parse(localStorage.getItem('nc-profit-filters-v1'));if(saved&&typeof saved==='object')model.saved=Object.fromEntries(Object.keys(profitabilityDefaults()).filter(k=>typeof saved[k]==='string'&&saved[k].length<=120).map(k=>[k,saved[k]]));}catch{/* preferences are optional */}paint();if(!model.result&&!model.loading&&!model.error)void load();},reload:load,
  reset(){++request;host=null;expenseRequestId=null;expensePayload=null;model={filters:profitabilityDefaults(),offset:0,tab:'overview',options:null,result:null,loading:false,error:'',saved:null};}};
 }
 

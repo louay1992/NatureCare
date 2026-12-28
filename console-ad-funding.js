@@ -657,7 +657,7 @@ const showError = (element, error) => {
   element.textContent = arabicError(error, 'تعذّر إكمال العملية. يمكن إعادة المحاولة.');
   element.hidden = false;
 };
-export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = createLeaveGuard() }) {
+export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = createLeaveGuard(), kept = () => ({}) }) {
   const root = document.createElement('div');
   root.className = 'ads-workspace';
   root.innerHTML = `<header class="club-hero ads-hero"><div class="ads-hero-main"><span class="round-icon ads-hero-icon">${FLOWER}</span>
@@ -683,7 +683,10 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
   viewport?.addEventListener('scroll', fitDialogViewport);
   let alive = true, data = null, error = null, loading = null, working = false, focusBack = null;
   let pageLimit = 40;
-  let tab = 'campaigns', query = '', filterValue = '', selected = null, command = null;
+  let tab = 'campaigns', selected = null, command = null;
+  // The pages open at those that wait for the team.
+  const firstView = (name) => name === 'pages' && data?.pages?.some(needsOperator) ? 'review' : '';
+  let { query, filterValue } = { query: '', filterValue: '', ...kept(tab) };
   let partnerAccounts = null, partnerCalculator = null, settlementView = 'campaigns';
   const partnerFinance = () => data?.can_finance === true || data?.can_settings === true;
   function settlementSwitch() {
@@ -703,7 +706,7 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
     const calculatorSlot = content.querySelector('[data-ap-slot="calculator"]');
     if (calculatorSlot) {
       const fresh = !partnerCalculator;
-      partnerCalculator ||= createPartnerCalculator({ backend, leaveGuard });
+      partnerCalculator ||= createPartnerCalculator({ backend, leaveGuard, kept: kept('statements') });
       calculatorSlot.append(partnerCalculator.root);
       if (fresh) void partnerCalculator.reload();
     }
@@ -1054,7 +1057,7 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
     if (action === 'tab') {
       tab = id;
       pageLimit = 40;
-      query = ''; filterValue = tab === 'pages' && data.pages.some(needsOperator) ? 'review' : '';
+      ({ query, filterValue } = { query: '', filterValue: firstView(tab), ...kept(tab) });
       paint();
       root.querySelector(`[data-ads-tab="${CSS.escape(tab)}"]`)?.focus({ preventScroll: true });
       if (tab === 'settings' && (data.can_settings === true || data.can_configure === true)) void loadAccounts();
@@ -1194,7 +1197,13 @@ export function createAdFunding({ backend, setBusy = () => {}, leaveGuard = crea
     const accountAction = prior?.dataset.adsId && root.querySelector(`[data-ads-account-id="${CSS.escape(prior.dataset.adsId)}"] button`);
     (original || accountAction || root.querySelector(`[data-ads-tab="${CSS.escape(tab)}"]`) || root.querySelector('button'))?.focus({ preventScroll: true });
   });
+  // The filters of its list, for the keeper of every list's filters (console-filters.js).
+  const partnerFilters = () => tab === 'settlement' && partnerFinance() && settlementView === 'partner' ? partnerCalculator?.listFilters : null;
+  const listFilters = { name: () => partnerFilters()?.name() ?? tab, get: () => partnerFilters()?.get() ?? { query, filterValue },
+    first: () => ({ filterValue: firstView(tab) }), show() { if (partnerFilters()) return partnerFilters().show(); pageLimit = 40; paint(); },
+    put(next) { if (partnerFilters()) partnerFilters().put(next); else ({ query, filterValue } = { query, filterValue, ...next }); } };
   return {
+    listFilters,
     mount(slot) {
       if (root.parentNode !== slot) slot.replaceChildren(root);
       if (!dialog.isConnected) document.body.append(dialog);

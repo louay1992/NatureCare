@@ -260,7 +260,9 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
   else if(a==='ca-filter'||a==='ca-history-filter')c.closest('form')?.requestSubmit();
  }
  function detach(){if(host){host.removeEventListener('click',click);host.removeEventListener('submit',submit);}document.removeEventListener('visibilitychange',visibility);stop();}
- return {mount(slot){if(host!==slot){detach();host=slot;host.addEventListener('click',click);host.addEventListener('submit',submit);document.addEventListener('visibilitychange',visibility);}paint();if(needsRefresh||!m.loaded)void refresh();else poll();},refresh,
+ // The filters of its list, for the keeper of every list's filters (console-filters.js).
+ const listFilters={name:()=>'accounts',get:()=>({search:m.search,state:m.state}),put:next=>Object.assign(m,next),show:()=>filterReport(m.search,m.state)};
+ return {listFilters,mount(slot){if(host!==slot){detach();host=slot;host.addEventListener('click',click);host.addEventListener('submit',submit);document.addEventListener('visibilitychange',visibility);}paint();if(needsRefresh||!m.loaded)void refresh();else poll();},refresh,
   draft:followups.dirty,
   leave(){followups.leave();detach();for(const f of frames)f.remove();frames.clear();++epoch;++archiveRead;++reportRead;++detailRead;++evidenceRead;++exportRead;m.archiveBusy=false;m.reportBusy=false;m.detailBusy=false;m.evidenceBusy=false;m.exportBusy=false;m.requestBusy=false;needsRefresh=true;},
   reset(){followups.reset();detach();for(const f of frames)f.remove();frames.clear();++epoch;++archiveRead;++reportRead;++detailRead;++evidenceRead;++exportRead;m=fresh();host=null;needsRefresh=true;}

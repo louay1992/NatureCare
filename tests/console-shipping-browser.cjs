@@ -219,7 +219,8 @@ window.supabase={createClient:()=>({
   await page.getByRole('heading',{name:'خريطة التوصيل'}).waitFor();
   await page.locator('.area-row').filter({hasText:'الشهباء'}).waitFor();
   assert.equal(await page.locator('.area-row').count(),1);
-  await page.getByRole('button',{name:'إزالة فلتر الشركة'}).click();
+  assert.deepEqual(await page.locator('.filter-chips .filter-chip b').allInnerTexts(),['شحن','زاجل'],'the filters are chips over the list');
+  await page.getByRole('button',{name:'مسح الفلاتر'}).click();
   await page.locator('.area-row').filter({hasText:'الفرقان'}).waitFor();
   // The same full-admin coverage route opens Express settings. Simulate a disabled
   // transport and a failed save, without leaking unrelated changes into a retry.
