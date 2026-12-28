@@ -7,9 +7,9 @@
 // own threshold (حد السلة) never reaches the customer app.
 import {escapeHTML as E,number as N,money as M,date} from './console-model.js';
 import {icon,button} from './console-views.js';
-import {sheetHead} from './console-forms.js';
+import {sheetHead} from './console-views.js';
+export {blankThresholds} from './console-state.js';
 
-export const blankThresholds=()=>({list:null,loading:false,error:'',saved:null});
 
 export const THRESHOLD_RULE='تُحسب العتبة على ما يدفعه الزبون لمنتجات لا يحمل أيٌّ منها عرضًا من NatureCare أو من بائعته، دون أجرة التوصيل. ولا تجتمع مع أي عرض آخر، وحدّ السلة الخاص بطلبات الفريق لا يصل إلى تطبيق الزبون.';
 

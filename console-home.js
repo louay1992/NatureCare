@@ -6,16 +6,15 @@
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
 import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,counted,span,ago} from './console-model.js';
-import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
-import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
-import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
+import {icon,button,badge,empty,emptyMark,panelHead,attentionRow} from './console-views.js';
+import {opsHomePanel,opsHomeItems,requestsHomeItem,requestsHomePanel,peerHomePanel,peerHomeItems} from './console-home-work.js';
 import {eveningCount,eveningLine} from './console-evening.js';
-import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
+import {tasksLeft,queueMark} from './console-presentation.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
 import {waitingItems,waitingRow} from './console-waiting.js';
 import {contact} from './console-contact.js';
-import {AUDIT_KINDS,VERBS} from './console-audit.js';
+import {AUDIT_KINDS,VERBS} from './console-state.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 // Three names say which ones; the rest are counted, and the row opens the whole list (finding 48). One name more than
@@ -132,8 +131,12 @@ export function syncAttention(s,{still=false}={}){
  if(count){count.textContent=loaded?counted(total,'بند'):'…';count.className='badge '+(!loaded?'gray':total?'amber':'green');}
  const shortcut=document.querySelector('[data-overview-count]');
  if(shortcut)shortcut.textContent=loaded?N(total):'…';
+ const over=list.querySelector('.attention-empty'),any=missing||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*'),mark=over?.querySelector('.empty-icon');
  // Nor does it say that nothing needs her while the line above names captains whose round did not arrive.
- list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*')||missing);
+ over?.toggleAttribute('hidden',!loaded||any);
+ // The last of them is done: the flower opens once (queueMark). What is recounted meanwhile does not start it again.
+ if(loaded){tasksLeft('home',any?1:0);if(any)list.dataset.result=counted(total,'بند');else delete list.dataset.result;}
+ if(loaded&&!any&&mark&&!mark.querySelector('.nc-ended'))mark.innerHTML=emptyMark(queueMark('home','check-circle'));
  const urgent=document.querySelector('[data-work-urgent]');
  if(urgent){
   const high=list.querySelectorAll(WAITING_ROWS+'.tone-red').length;

@@ -47,7 +47,7 @@
   line-height: 1.6;
   text-align: start;
   pointer-events: auto;
-  transition: opacity .28s var(--ease-out, ease-out), transform .28s var(--ease-out, ease-out);
+  transition: opacity .24s var(--ease-out, ease-out), transform .24s var(--ease-out, ease-out);
 }
 .nc-message[data-kind=success] { --nc-message-tone: var(--nc-positive, var(--brand)); }
 .nc-message[data-kind=error] { --nc-message-tone: var(--nc-negative, #9b2c2c); }
@@ -63,8 +63,11 @@
   pointer-events: none;
   transition-duration: .2s;
 }
+/* «تراجع»: out by the way it came, in the same time. */
+.nc-message[data-asks][data-state=leaving] { transform: translateY(-14px) scale(.98); transition-duration: .24s; }
 [data-edge=bottom] > .nc-message[data-state=entering] { transform: translateY(14px) scale(.98); }
 [data-edge=bottom] > .nc-message[data-state=leaving] { transform: translateY(8px) scale(.98); }
+[data-edge=bottom] > .nc-message[data-asks][data-state=leaving] { transform: translateY(14px) scale(.98); }
 .nc-message p { flex: 1; min-width: 0; margin: 6px 0; overflow-wrap: anywhere; }
 .nc-message-mark {
   flex: none;
@@ -110,7 +113,7 @@
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color .18s, transform .12s;
+  transition: background-color .18s, transform .16s var(--ease-out, ease-out);
 }
 .nc-message-action { padding: 0 14px; background: var(--nc-tint, var(--mint)) !important; }
 .nc-message-close { width: 44px; margin-inline-end: -8px; color: var(--nc-muted, var(--muted)) !important; display: grid; place-items: center; }

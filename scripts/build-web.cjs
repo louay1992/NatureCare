@@ -3,6 +3,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const {execFileSync}=require('node:child_process');
 const {textSizeStyles,textSizeScript}=require('./console-text-size.cjs');
+const {withoutNotes}=require('./console-notes.cjs');
 const sourceCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim();
 const sourceBuild=Number(execFileSync('git',['show','-s','--format=%ct','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim());
 const root = path.resolve(__dirname, '..');
@@ -23,26 +24,28 @@ const files = ['order/index.html','order/review.css','order/review.js','order/pa
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
 files.push('console-format.js','console-search.js','console-postponed.js','console-contact.js','console-followup-result.js','console-customer.css');
+files.push('console-parts.js','console-state.js','console-home-work.js','console-drafts.js');
 files.push('console-list-work.js','console-shortcuts.js','console-list-work.css');
 files.push('console-sort.js','console-sort.css','console-list-steps.js');
 files.push('console-order-steps.js','console-captain-choice.js','console-step-window.js','console-order-steps.css');
 files.push('console-product-prices.js','console-product-prices.css');
-files.push('console-pickup-cash.js','console-pickup-cash.css');
+files.push('console-pickup-cash.js','console-pickup-choice.js','console-pickup-cash.css');
 files.push('console-links.js','console-filters.js');
 files.push('console-version.js','console-version.css');
 files.push('console-launch.js','console-kept.js','catalogue-planning.js','console-launch.css');
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
 files.push('console-customer-thresholds.js');
-files.push('console-access-sets.js','console-access-sets.css');
-files.push('console-order-page.js','console-number-orders.js');
+files.push('console-grants.js','console-access-sets.js','console-access-sets.css');
+files.push('console-order-page.js','console-number-orders.js','console-number-orders.css');
+files.push('console-speed.js','vendor/web-vitals.js','vendor/WEB-VITALS-LICENSE.txt','vendor/web-vitals-version.json');
 files.push('console-record-bar.js','console-way.js','console-queue.js','console-audit.js','console-decisions.js');
 files.push('console-waiting.js','console-notices.js','console-notices.css');
 files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
 files.push('console-feedback.js','console-errors.js','console-access.js','console-feedback.css');
-files.push('console-runout.js');
+files.push('console-runout.js','console-leadership-api.js');
 files.push('console-evening.js','console-evening-page.js','console-evening.css');
-files.push('console-phone-lists.js','console-phone-lists.css');
+files.push('console-sheets.js','console-results.js','console-phone-lists.js','console-phone-lists.css');
 files.push('console-daily-search.js','console-picker.js','console-daily-sequence.js','console-team-work.js','console-team-work.css','console-daily-home.js','console-daily-home.css','console-daily-nav.js','console-daily-nav.css','console-daily-profile.js','console-daily-profile.css','console-daily-tables.js','console-daily-tables.css','console-daily-views.js','console-daily-views.css');
 files.push('console-presentation.js','console-presentation.css','console-records-polish.css','console-overview.css');
 files.push('console-coverage.js','console-shipping.js','console-invest.js','console-invest-views.js','console-invest-sheets.js','console-invest-product.js','console-peer-reports.js','console-peer-transfers.js','console-diagnostics.js','diagnostics.html','diagnostics-page.js','console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console-supply.js','console-availability.js','console-wait-supply.js','console.html', 'console.css', 'console-admin-ai.css', 'console-admin-ai.js', 'console-admin-ai-settings.js', 'console-app.js', 'console-model.js', 'console-data.js', 'console-permissions.js',
@@ -78,11 +81,15 @@ for (const name of fs.readdirSync(path.join(root, 'icons'))) if (name.endsWith('
 if (path.relative(root, output) !== 'dist' || (fs.existsSync(output) && fs.lstatSync(output).isSymbolicLink())) throw new Error('Unsafe web output path');
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
+// The notes of the console's styles are for whoever edits them: a fifth of what the first visit would carry.
+const withoutStyleNotes=text=>text.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/\n?/g,part=>part.startsWith('/*')?'':part);
+const sourceOf=file=>fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r\n','\n');
+const scripts=withoutNotes(Object.fromEntries(files.filter(file=>/^console[^/]*\.js$/.test(file)).map(file=>[file,sourceOf(file)])));
 for (const file of files) {
   const destination = path.join(output, file);
   const source = path.join(root, file === 'diagnostics-core.js' ? 'supabase/functions/_shared/diagnostics-core.js' : file);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  const sized=/^console[^/]*\.css$/.test(file)?textSizeStyles:/^console[^/]*\.js$/.test(file)?textSizeScript:text=>text;
+  const sized=/^console[^/]*\.css$/.test(file)?text=>textSizeStyles(withoutStyleNotes(text)):file in scripts?()=>textSizeScript(scripts[file]):text=>text;
   if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,sized(fs.readFileSync(source,'utf8').replaceAll('\r\n','\n')));
   else fs.copyFileSync(source, destination);
   if(file.endsWith('.html')){

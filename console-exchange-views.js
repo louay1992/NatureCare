@@ -3,6 +3,7 @@ import {icon, badge, noRows} from './console-views.js';
 import {recordBar} from './console-record-bar.js';
 import {contactLine} from './console-contact.js';
 import {onPhone, phoneTools, phoneFilters, phoneSearch, phoneCard} from './console-phone-lists.js';
+import {resultOf} from './console-results.js';
 
 export const reasons = {
  defect:'عيب مصنعي', shipping_damage:'تلف أثناء الشحن', delivery_damage:'المنتج وصل تالف',
@@ -99,7 +100,7 @@ export function results(rows, f, more, queue=null) {
   '<span><b>'+E(x.customer_name)+'</b><small>المسوّقة '+E(x.marketer_name||'—')+'</small><small>المتابعة '+E(x.owner_name||'لم تُسند')+'</small></span>'+
   '<span><b>'+E(x.product_name)+' × '+N(x.qty)+'</b><small>'+E(reasons[x.reason])+'</small></span>'+
   '<span>'+stateBadge(x)+'<small>'+dueText(x)+'</small></span>'+icon('caret-left')+'</button>').join('');
- return '<div class="ex-actions"><span role="status">'+(queue?counted(queue.total,'حالة')+(more?' · المعروض '+N(rows.length):''):counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':''))+'</span>'+
+ return '<div class="ex-actions"><span'+(matching.length?resultOf(matching.length,'حالة'):'')+'>'+(queue?counted(queue.total,'حالة')+(more?' · المعروض '+N(rows.length):''):counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':''))+'</span>'+
   (phone?'':btn('تقرير الحالات','report','','chart-line-up'))+'</div>'+
   (cards||noRows({filtered:Object.values(f).some(Boolean),clear:btn('مسح البحث والفلاتر','reset','','x'),title:'لا طلبات تبديل بعد',text:'تظهر هنا طلبات التبديل حين يرسلها فريق المبيعات أو تُسجَّل من اللوحة.',icon:'package'}))+
   (more?btn('عرض المزيد','more','','caret-down'):'');

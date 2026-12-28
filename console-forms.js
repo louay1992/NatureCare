@@ -2,11 +2,10 @@ import {numberTag} from './console-format.js';
 import {escapeHTML as E,number as N,money as M,date,lookup,orderState,orderActions,nextAction,priceDecision,areaReady} from './console-model.js';
 import {supervisorPresetsForm} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
-import {icon,button,badge,empty} from './console-views.js';
+import {icon,button,badge,empty,sheetHead} from './console-views.js';
 import {orderSections,statusPill,CANCELLED_BY,duplicateBlock,duplicateFlag,channelFlag,trustedNote} from './console-orders.js';
-import {revisionsBlock} from './console-captain-ops.js';
 import {holdBlock,heldOrders} from './console-supply.js';
-import {answerBlock} from './console-order-page.js';
+import {answerBlock,revisionsBlock} from './console-order-page.js';
 import {recordBar} from './console-record-bar.js';
 import {appointmentOpen} from './console-postponed.js';
 const field=(name,label,value='',type='text',attrs='')=>`<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${E(value??'')}" ${attrs}></label>`;
@@ -34,7 +33,6 @@ export function syncPaymentCap(form){
 }
 // «كامل المبلغ»: the most this payment may be.
 export function payAll(form){const amount=form.elements.amount;amount.value=amount.max;amount.dispatchEvent(new Event('input',{bubbles:true}));amount.focus({preventScroll:true});}
-export const sheetHead=(title,subtitle='',className='')=>`<header class="sheet-head${className?' '+E(className):''}"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(title)}</h2>${subtitle?`<p>${E(subtitle)}</p>`:''}</div>${button('إغلاق','close','','icon-button','x')}</header>`;
 const chooseFile=(name,label,accept)=>`<div class="field"><span>${label}</span>${dropZone({name,label,accept,title:'سحب الملف',compact:true})}</div>`;
 const imageTypes='image/jpeg,image/png,image/webp,image/avif';
 export function mediaRow(m={}){return `<fieldset class="media-editor-row"><legend>وسيط المنتج</legend><label class="field"><span>النوع</span><select name="media_kind">${[['image','صورة'],['video','فيديو'],['spin360','360° بإطارات'],['panorama','بانوراما كروية']].map(([k,l])=>`<option value="${k}" ${m.kind===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="field wide"><span>رابط الملف، أو روابط إطارات 360° كل رابط بسطر</span><textarea name="media_source" dir="ltr" rows="2" placeholder="https://…">${E(m.kind==='spin360'?(m.frames||[]).join('\n'):m.url||'')}</textarea></label>${chooseFile('media_file','اختيار ملف من الجهاز',imageTypes+',video/mp4,video/webm')}${field('media_alt','وصف الوسيط',m.alt||'')}<div class="media-row-actions">${button('تقديم','media-up','','icon-button','arrow-up-right')}${button('تأخير','media-down','','icon-button','arrow-left')}${button('إزالة الوسيط','media-remove','','text','x')}</div></fieldset>`;}
@@ -304,7 +302,7 @@ function orderActionButtons(o,area,d,{adminAi,exchanges,next,postpone}){
   +(exchanges?button('طلبات التبديل','exchanges',o.id,'secondary','arrows-clockwise'):'')+(adminAi?button('سؤال الوكيل عن هذا الطلب','admin-ai-open',o.id,'secondary','leaf'):'');
  // Beside a list these two stay in the footer as well; on a phone they are among the others.
  const tools=!open?'':(next==='lead'&&step?act(step,'secondary order-tool'):'')+(postpone?button('تأجيل','order-postpone',o.id,'secondary order-tool','calendar-blank'):'')+(o.order_source==='personal_wallet'?'':editor('تعديل الطلب','order-edit','secondary order-tool','pencil-simple'))+(step||canAssign||next==='lead'?move('إسناد لكابتن آخر','secondary order-tool'):'');
- return {footer:`<footer class="sheet-footer order-manage">${first}${rest||tools?button('إجراءات أخرى','order-more',o.id,'secondary','dots-three'):''}${tools}</footer>`,
+ return {footer:`<footer role="presentation" class="sheet-footer order-manage">${first}${rest||tools?button('إجراءات أخرى','order-more',o.id,'secondary','dots-three'):''}${tools}</footer>`,
   block:blocked.map(b=>`<p class="info-note">${icon('shield-check')} ${E(b.label)} غير متاح: ${E(b.reason)}</p>`).join('')
    +(rest?`<section class="detail-block order-actions"><h3>إجراءات أخرى</h3><div class="button-row wrap">${rest}</div><p class="info-note">${icon('shield-check')} الخادم يتحقق من كل انتقال، ويحجز المخزون أو يحرره حسب حالة الطلب.</p></section>`:'')};
 }

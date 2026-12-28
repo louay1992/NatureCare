@@ -4,9 +4,10 @@
 //  · postponeForm(), statusChoices(), waitingWalk(): what they ask, offer and remember, without the page;
 //  · createOrderSteps(): console-app.js makes it once and gives it what it needs of the page.
 // The functions: 20261231035000_order_batches.sql, 20261231035200_order_undo.sql, 20261231035400_order_captains.sql.
-import {escapeHTML as E,ORDER_STATES,orderActions,counted,weekDate,hours,dayKey} from './console-model.js';
+import {escapeHTML as E,ORDER_STATES,STATUS_META,statusKey,canPostpone,orderActions,counted,weekDate,hours,dayKey} from './console-model.js';
+export {canPostpone};
 import {icon} from './console-views.js';
-import {STATUS_META,statusKey,orderItem} from './console-orders.js';
+import {orderItem} from './console-list-work.js';
 import {FOLLOWUP_REASONS} from './console-postponed.js';
 import {readyAppointments,resultArgs,windowWords} from './console-followup-result.js';
 import {arabicError,missingFunction} from './console-errors.js';
@@ -67,8 +68,6 @@ export function askPostpone(orders,{still=false}={}){
 }
 
 // ---- the state in the row ----
-/** Whether this order can be given a later appointment: a captain has it, and it has not come to its end. */
-export const canPostpone=o=>statusKey(o)!=='waiting'&&!!o.captain_id&&!!ORDER_STATES[o.status]&&!['new','delivered','cancelled','returned','rejected'].includes(o.status);
 /**
  * What the state of this order can become: [{act, label, tone, icon, asks, last}, …]. asks: it opens its question first, because it
  * moves money or stock for good, or needs words; the others are done at once and can be taken back.
