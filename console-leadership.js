@@ -262,7 +262,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
  // The draft of the open details: what differs from how it was opened is unsaved, whatever draws the page again.
  let untouched='{}';
  const fresh=x=>{const d=draftFor(x);untouched=JSON.stringify(d);return d;};
- const unguard=leaveGuard.add('leadership',{scope:'leadership',dirty:()=>Boolean((st.open||st.creating)&&!st.saving&&JSON.stringify(st.draft)!==untouched),discard(){st.draft=JSON.parse(untouched);}});
+ const unguard=leaveGuard.add('leadership',{scope:'leadership',dirty:()=>Boolean((st.open||st.creating)&&!st.saving&&JSON.stringify(st.draft)!==untouched),discard(){st.draft=JSON.parse(untouched);},saving:()=>st.saving});
  const leaving=go=>void leaveGuard.ask('leadership').then(yes=>{if(yes)go();});
 
  function draftFor(x){
