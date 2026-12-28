@@ -1,5 +1,5 @@
 // «ينفد قريبًا» (console-runout.js): the products that run out, across all warehouses, from the number on the home page to the
-// transfer, the invoice and the product. Synthetic data; the figures are the server's own (20261231070000_stock_low_rule.sql).
+// transfer, the invoice and the product. Synthetic data; the figures are the server's own (20261231080000_stock_low_rule.sql).
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {open,reads,weakText,PHONE,uuid}=require('./console-live-harness.cjs');
 
