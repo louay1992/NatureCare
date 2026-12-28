@@ -9,7 +9,7 @@ import {markTabbar,shortLabel} from './console-daily-nav.js';
 // The phone's main destinations; everything else is under «المزيد» (the sidebar, raised as a bottom sheet).
 export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','الطلبات','package'],['followups','المؤجلة','calendar-blank'],['finance','التحصيل','wallet']];
 // Routes whose records open beside the list on desktop.
-export const SPLIT_ROUTES=new Set(['orders','followups','transfers','finance','captain-requests','incentives','wait-supply','evening','pickups','rewards']);
+export const SPLIT_ROUTES=new Set(['orders','followups','transfers','finance','captain-requests','incentives','wait-supply','evening','pickups','rewards','decisions']);
 export const desktop=()=>matchMedia('(min-width:1100px)').matches;
 export const phone=()=>matchMedia('(max-width:760px)').matches;
 /** Was the last thing pressed the screen or the pointer? What the keyboard asked for is there at once. */
@@ -216,7 +216,7 @@ export function watchBars(){
 }
 
 // Records in a list: the row or card that opens each one, in order.
-const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-team-row] .record-link[data-action="team-details"],#page [data-transfer-row] [data-action="transfer-view"],#page .record-card[data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"],#page [data-creq-row] [data-action="creq-open"],#page .record-card[data-action="creq-open"],#page [data-inc-row] [data-action="inc-open"],#page .record-card[data-action="inc-open"],#page [data-wsup-row] [data-action="wsup-open"],#page .record-card[data-action="wsup-open"],#page .evening-open,#page [data-pickup-row] [data-action="pickup-details"],#page .record-card[data-pickup-row]';
+const RECORD_OPENERS='#page [data-row-order] [data-action="order"],#page .order-card[data-action="order"],#page [data-ops-followup] [data-action="ops-followup"],#page .record-card[data-action="ops-followup"],#page [data-ops-decision] [data-action="ops-decision"],#page .record-card[data-action="ops-decision"],#page [data-team-row] .record-link[data-action="team-details"],#page [data-transfer-row] [data-action="transfer-view"],#page .record-card[data-action="transfer-view"],#page [data-finance-row] [data-action="finance-captain"],#page .record-card[data-action="finance-captain"],#page [data-creq-row] [data-action="creq-open"],#page .record-card[data-action="creq-open"],#page [data-inc-row] [data-action="inc-open"],#page .record-card[data-action="inc-open"],#page [data-wsup-row] [data-action="wsup-open"],#page .record-card[data-action="wsup-open"],#page .evening-open,#page [data-pickup-row] [data-action="pickup-details"],#page .record-card[data-pickup-row]';
 export function recordOpeners(){return [...document.querySelectorAll(RECORD_OPENERS)].filter(el=>el.getClientRects().length);}
 // Marks the open record in its list (aria-current for assistive technology, data-current for the style).
 export function markCurrent(record){

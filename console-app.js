@@ -47,7 +47,7 @@ import {have,bring,arrived,later,partOf,faultOf,bringQuietly,
  catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,catalogueLines,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,offerForm,
  offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,sortOffers,offerWhere,offerEffect,offerGiven,
  studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dateKey,saleState,importTemplateData,parseImportCells,importSignature,importRequestId,
- importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE,createAdminAi,revisionsBlock,captainOps,decisionSheet,captainRequestsController,incentivesController,incentiveSettingsController,
+ importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE,createAdminAi,revisionsBlock,captainOps,captainRequestsController,incentivesController,incentiveSettingsController,
  phoneProblem,readOrderDraft,draftPayload,orderCreateSheet,syncOrderPhone,priceRequest,summaryState,summaryView,totalView,createLabel,CALL,callerPhone,mayBePostponed,fillFromCustomer,withdrawFilled,knownView,
  oldNoteView,areaHint,areaOptions,whoView,linesView,lineStock,pickSource,watchPickers,createListSteps,createOrderSteps,createPriceTable,personalReturnDialog,exchangeDesk,orderReturnDialog,
  availabilityController,inquiriesController,waitSupplyController,localPhone,staffRoleFields,areaFields,syncStaffTeam,
@@ -427,7 +427,7 @@ const live=consoleLive({state,canRead,html:()=>renderPage(state),render:()=>rend
    plain:()=>!activeFilters(state.orders.filters).length&&!state.orders.filters.statuses?.length,
    read:()=>backend.orders(serverFilters(state.orders.filters),state.orders.offset,state.orders.pageSize||ORDER_PAGE),first(){state.orders.offset=0;void loadOrders({paging:1});}},
   followups:opsSection('followups','data-ops-followup','filter','postponed',s=>backend.followups(s.filter,s.offset)),
-  decisions:opsSection('decisions','data-ops-decision','status','open',s=>backend.decisions(s.status,s.offset)),
+  decisions:opsSection('decisions','data-ops-decision','status','open',s=>captainWork.decisionPage(s)),
   [REQUESTS_ROUTE]:{route:REQUESTS_ROUTE,attr:'data-creq-row',slice:()=>state.captainRequests,size:()=>REQUEST_PAGE,offset:()=>state.captainRequests.offset,
    key:()=>{const s=state.captainRequests;return JSON.stringify([s.status,s.kind,s.method,s.captain,s.q,s.offset]);},
    total:r=>{const s=state.captainRequests;return s.kind||s.method||s.captain||s.q?0:Number(r.counts?.[s.status])||0;},
@@ -4721,10 +4721,7 @@ async function openAdminAiSource(link,response,view){
    }
    if(!decision||decision.id!==link.id)throw Error('طلب القرار غير موجود');
    if(!have('captains')){await bring('captains');if(!view.current())return;}
-   if(await leave(true)){
-    editor=null;dirty=false;
-    openSheet(decisionSheet(decision));
-   }
+   if(await leave(true))captainWork.showDecision(decision);
    return;
   }
   case 'transfer-picker':
@@ -5466,7 +5463,7 @@ document.addEventListener('submit',async e=>{
  if(e.target.id==='offer-form'){e.preventDefault();await saveOffer(e.target);return;}
  if(e.target.id==='cth-form'){e.preventDefault();await saveThreshold(e.target);return;}
  if(e.target.id==='pack-form'){e.preventDefault();await savePack(e.target);return;}
- if(e.target.id==='ops-decision-form'||e.target.id==='ops-round-form'){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
+ if(['ops-decision-form','ops-round-form','decision-reply','decision-again'].includes(e.target.id)){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
  if(e.target.id==='creq-reject-form'){e.preventDefault();await requestsWork.submit(e.target);return;}
  if(['inc-pay-form','inc-review-form'].includes(e.target.id)){e.preventDefault();await incentivesWork.submit(e.target);return;}
  if(['incs-plan-form','incs-captain-form','incs-activate-form'].includes(e.target.id)){e.preventDefault();await incentiveSettingsWork.submit(e.target);return;}
