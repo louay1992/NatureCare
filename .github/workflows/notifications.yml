@@ -171,6 +171,9 @@ jobs:
               node tests/console-customer-browser.cjs
               node tests/console-order-answer-browser.cjs
               node tests/console-followups-browser.cjs
+          # The access sets open the console again as each account, so they have a group of their own.
+          - group: access-sets
+            commands: node tests/console-access-sets-browser.cjs
           - group: typed
             commands: |
               node tests/console-order-draft-browser.cjs
