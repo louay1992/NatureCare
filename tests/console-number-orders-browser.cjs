@@ -376,8 +376,8 @@ test('the note about a returning customer stays while the reading of the number 
 test('an order that is still being read says so in its row, and another press takes its place',async t=>{
  for(const size of [PHONE,DESK]){
   const page=await console_(t,{size});await later(page,170);await show(page,160);await line(page).click();await body(page).waitFor();await holdOrder(page,170);
-  const row=body(page).locator('.number-order',{hasText:'#170'}),high=(await row.boundingBox()).height;await row.click();
-  assert.match(await said(row),/جارٍ فتح الطلب…/);assert.equal(await row.getAttribute('aria-busy'),'true');assert.equal((await row.boundingBox()).height,high);assert.equal(await row.evaluate(b=>getComputedStyle(b).opacity),'1');
+  const row=body(page).locator('.number-order',{hasText:'#170'}),height=async()=>Math.round((await row.boundingBox()).height*100),high=await height();await row.click();
+  assert.match(await said(row),/جارٍ فتح الطلب…/);assert.equal(await row.getAttribute('aria-busy'),'true');assert.equal(await height(),high);assert.equal(await row.evaluate(b=>getComputedStyle(b).opacity),'1');
   await page.locator('.live-said',{hasText:'جارٍ فتح الطلب #170'}).first().waitFor({state:'attached'});
   await body(page).locator('.number-order',{hasText:'#151'}).click();await title(page,151);
   await letGo(page);await page.waitForTimeout(150);await title(page,151);assert.equal(await sheet(page).locator('.toast:visible').count(),0);
