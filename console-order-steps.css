@@ -121,7 +121,7 @@ html[data-nc-style] .nc-step .chip[aria-pressed=true] { border-color: var(--nc-a
   .status-open:hover > .status-pill { box-shadow: 0 0 0 1px currentColor; }
 }
 .status-open:active > .status-pill { transform: scale(.97); }
-.status-open > .status-pill { transition: transform .12s var(--ease-out, ease-out); }
+.status-open > .status-pill { transition: transform .16s var(--ease-out,ease-out); }
 /* The place of the finger, without a taller row or card. */
 @media (pointer: coarse), (max-width: 760px) {
   .status-open::after { inset: -10px -8px; }

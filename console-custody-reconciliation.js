@@ -4,6 +4,7 @@ import {escapeHTML as E,counted,waiting} from './console-model.js';
 import {button,empty,icon,noRows,clearButton,readError} from './console-views.js';
 import {onPhone,phoneTools,phoneSheet,phoneSearch,phoneFilters,clearFilters,phoneStrip,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDate,auditMoney,auditNumber,auditReference,downloadCustodyExcel,custodyPrintHTML} from './console-custody-export.js';
+import {resultOf,resultMark} from './console-results.js';
 
 const money=v=>`<bdi class="nc-amount ca-money">${E(auditMoney(v))}</bdi>`;
 const LABELS={completed:'مكتمل',failed:'فشل التشغيل',queued:'بانتظار التنفيذ',...AUDIT_STATES};
@@ -43,7 +44,7 @@ function figuresView(m){
  <p class="ca-definition">${DEFINITION}</p>
  <form class="ca-filters" data-ca-form="accounts"><label>البحث عن كابتن<input type="search" name="search" maxlength="120" value="${E(m.search)}" placeholder="اسم الكابتن"></label>
  <label>حالة الحساب<select name="state">${option('','كل الحالات',m.state)}${Object.entries(AUDIT_STATES).map(([v,l])=>option(v,l,m.state)).join('')}</select></label>${button('تطبيق','ca-filter','','secondary')}</form>
- ${m.report.rows.length?`<div class="table-scroll ca-table-scroll" role="region" aria-label="نتائج مطابقة العهدة" tabindex="0"><table class="ca-table"><caption class="sr-only">نتيجة مستقلة لكل كابتن وعملة</caption><thead><tr>${['م','الكابتن / العملة','الحالة','من المصدر','دفتر العهدة','الرصيد المعروض','فرق الدفتر','فرق العرض','الفروق'].map(l=>`<th scope="col">${l}</th>`).join('')}</tr></thead>
+ ${m.report.rows.length?`<div${resultOf(m.report.total,'حساب')} class="table-scroll ca-table-scroll" role="region" aria-label="نتائج مطابقة العهدة" tabindex="0"><table class="ca-table"><caption class="sr-only">نتيجة مستقلة لكل كابتن وعملة</caption><thead><tr>${['م','الكابتن / العملة','الحالة','من المصدر','دفتر العهدة','الرصيد المعروض','فرق الدفتر','فرق العرض','الفروق'].map(l=>`<th scope="col">${l}</th>`).join('')}</tr></thead>
  <tbody>${m.report.rows.map((c,i)=>`<tr data-ca-result="${E(c.state)}"><td>${m.offset+i+1}</td><th scope="row"><button class="ca-person" type="button" data-action="ca-person" data-index="${i}">${E(c.name)}<small>${E(c.currency)}${c.active?'':' · غير فعّال'}</small></button></th><td>${status(c.state)}</td>${[c.source_total,c.ledger_total,c.operational_total,c.ledger_gap,c.operational_gap].map(v=>`<td class="ca-amount">${money(v)}</td>`).join('')}<td>${E(c.issue_count)}</td></tr>`).join('')}</tbody></table></div>`:noRows({level:2,filtered:!!(m.search||m.state),clear:clearButton('ca-clear'),title:'لا حسابات في هذا التقرير',text:'يضم التقرير حساب كل كابتن له حركة عهدة.',icon:'wallet'})}`;
  return `${head}
  ${m.offset||m.report.has_more?`<nav class="ca-pager" aria-label="صفحات حسابات المطابقة">${button('السابق','ca-prev','','secondary')}<span>${m.offset+1}–${m.offset+m.report.rows.length} من ${m.report.total}</span>${button('التالي','ca-next','','secondary')}</nav>`:''}
@@ -57,7 +58,7 @@ function phoneFigures(m,r){
  ${phoneStrip([['كباتن مطابقون',String(r.summary.matched)],['لديهم فروق',String(r.summary.difference)],['بحاجة مراجعة',String(r.summary.review)]])}
  ${phoneTools(`<form class="ca-search" data-ca-form="accounts">${phoneSearch('name="search" maxlength="120"',m.search,'البحث عن كابتن','اسم الكابتن')}</form>`,
   phoneFilters('custody-filters',states,{form:'data-ca-form="accounts"',active:m.state?1:0,clear:clearFilters('ca-clear'),count:counted(m.report.total,'حساب')}))}
- ${m.report.rows.length?phoneCards(m.report.rows.map((c,i)=>phoneCard({cls:'ca-person',open:`data-action="ca-person" data-index="${i}" data-ca-result="${E(c.state)}"`,title:c.name,tag:status(c.state),
+ ${resultMark(m.report.rows.length&&m.report.total,'حساب')}${m.report.rows.length?phoneCards(m.report.rows.map((c,i)=>phoneCard({cls:'ca-person',open:`data-action="ca-person" data-index="${i}" data-ca-result="${E(c.state)}"`,title:c.name,tag:status(c.state),
    lines:[{html:`من المصدر ${money(c.source_total)} · الدفتر ${money(c.ledger_total)}`},{html:`المعروض ${money(c.operational_total)} ${E(c.currency)}${c.operational_gap==null||Number(c.operational_gap)?` · فرق العرض ${money(c.operational_gap)}`:''}`}],
    amount:c.ledger_gap==null||Number(c.ledger_gap)?money(c.ledger_gap):'',side:[c.ledger_gap==null||Number(c.ledger_gap)?'فرق الدفتر':'',c.active?'':'غير فعّال',Number(c.issue_count)?(Number(c.issue_count)===1?'فرق واحد':'عدد الفروق '+E(c.issue_count)):''].filter(Boolean).join(' · ')})),'نتائج مطابقة العهدة')
   :noRows({level:2,filtered:!!(m.search||m.state),clear:clearButton('ca-clear'),title:'لا حسابات في هذا التقرير',text:'يضم التقرير حساب كل كابتن له حركة عهدة.',icon:'wallet'})}`;

@@ -3,6 +3,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const {execFileSync}=require('node:child_process');
 const {textSizeStyles,textSizeScript}=require('./console-text-size.cjs');
+const {withoutNotes}=require('./console-notes.cjs');
 const sourceCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim();
 const sourceBuild=Number(execFileSync('git',['show','-s','--format=%ct','HEAD'],{cwd:__dirname,encoding:'utf8'}).trim());
 const root = path.resolve(__dirname, '..');
@@ -37,7 +38,7 @@ files.push('console-order-page.js');
 files.push('console-speed.js','vendor/web-vitals.js','vendor/WEB-VITALS-LICENSE.txt','vendor/web-vitals-version.json');
 files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
 files.push('console-feedback.js','console-errors.js','console-access.js','console-feedback.css');
-files.push('console-phone-lists.js','console-phone-lists.css');
+files.push('console-sheets.js','console-results.js','console-phone-lists.js','console-phone-lists.css');
 files.push('console-daily-search.js','console-picker.js','console-daily-sequence.js','console-team-work.js','console-team-work.css','console-daily-home.js','console-daily-home.css','console-daily-nav.js','console-daily-nav.css','console-daily-profile.js','console-daily-profile.css','console-daily-tables.js','console-daily-tables.css','console-daily-views.js','console-daily-views.css');
 files.push('console-presentation.js','console-presentation.css','console-records-polish.css','console-overview.css');
 files.push('console-coverage.js','console-shipping.js','console-invest.js','console-invest-views.js','console-invest-sheets.js','console-invest-product.js','console-peer-reports.js','console-peer-transfers.js','console-diagnostics.js','diagnostics.html','diagnostics-page.js','console-inventory.js','console-stock.js','console-invoice-editor.js','console-transfers.js','console-supply.js','console-availability.js','console-wait-supply.js','console.html', 'console.css', 'console-admin-ai.css', 'console-admin-ai.js', 'console-admin-ai-settings.js', 'console-app.js', 'console-model.js', 'console-data.js', 'console-permissions.js',
@@ -73,15 +74,14 @@ if (path.relative(root, output) !== 'dist' || (fs.existsSync(output) && fs.lstat
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
 // The notes of the console's styles are for whoever edits them: a fifth of what the first visit would carry.
-const withoutNotes=text=>text.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/\n?/g,part=>part.startsWith('/*')?'':part);
-// Its scripts go out without their whole-line notes, a tenth of the first visit. The lines stay, empty, so an error still
-// names the line of the source.
-const withoutLines=text=>text.replace(/^[ \t]*\/\/.*$/gm,'');
+const withoutStyleNotes=text=>text.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/\n?/g,part=>part.startsWith('/*')?'':part);
+const sourceOf=file=>fs.readFileSync(path.join(root,file),'utf8').replaceAll('\r\n','\n');
+const scripts=withoutNotes(Object.fromEntries(files.filter(file=>/^console[^/]*\.js$/.test(file)).map(file=>[file,sourceOf(file)])));
 for (const file of files) {
   const destination = path.join(output, file);
   const source = path.join(root, file === 'diagnostics-core.js' ? 'supabase/functions/_shared/diagnostics-core.js' : file);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  const sized=/^console[^/]*\.css$/.test(file)?text=>textSizeStyles(withoutNotes(text)):/^console[^/]*\.js$/.test(file)?text=>textSizeScript(withoutLines(text)):text=>text;
+  const sized=/^console[^/]*\.css$/.test(file)?text=>textSizeStyles(withoutStyleNotes(text)):file in scripts?()=>textSizeScript(scripts[file]):text=>text;
   if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,sized(fs.readFileSync(source,'utf8').replaceAll('\r\n','\n')));
   else fs.copyFileSync(source, destination);
   if(file.endsWith('.html')){

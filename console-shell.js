@@ -12,6 +12,13 @@ export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','�
 export const SPLIT_ROUTES=new Set(['orders','followups','transfers','finance','captain-requests','incentives','wait-supply']);
 export const desktop=()=>matchMedia('(min-width:1100px)').matches;
 export const phone=()=>matchMedia('(max-width:760px)').matches;
+/** Was the last thing pressed the screen or the pointer? What the keyboard asked for is there at once. */
+let hand=false;
+globalThis.document?.addEventListener?.('pointerdown',()=>{hand=true;},true);
+globalThis.document?.addEventListener?.('keydown',()=>{hand=false;},true);
+export const byHand=()=>hand;
+/** Details that are opened with the keyboard open at once (console.css, ::details-content). */
+export const watchFolds=()=>document.addEventListener('click',e=>{const d=e.target.closest?.('summary')?.parentElement;if(d?.nodeName==='DETAILS')d.toggleAttribute('data-still',!e.detail);},true);
 export const calm=()=>document.documentElement.dataset.ncMotion==='reduce'||matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 export function tabbar(route,routes){
@@ -29,7 +36,13 @@ export function paintTabbar(route,badges={}){
  }
  markTabbar(route);
 }
-export function setMenuExpanded(open){for(const b of document.querySelectorAll('[data-action="menu"][aria-controls="sidebar"]'))b.setAttribute('aria-expanded',String(open));}
+/** The Back gesture of a phone closes what stands over the page before it leaves the section, where the browser lends it (CloseWatcher). */
+const backs=new Map();
+export function backCloses(name,open,close){
+ backs.get(name)?.destroy();backs.delete(name);if(!open||!phone()||typeof CloseWatcher!=='function')return;
+ try{const w=new CloseWatcher();w.onclose=()=>{if(backs.get(name)===w){backs.delete(name);close();}};backs.set(name,w);}catch{/* the browser gives one to a press alone */}
+}
+export function setMenuExpanded(open){for(const b of document.querySelectorAll('[data-action="menu"][aria-controls="sidebar"]'))b.setAttribute('aria-expanded',String(open));backCloses('menu',open,()=>{if(document.querySelector('.workspace.menu-open'))document.querySelector('.mobile-shade')?.click();});}
 
 // History: each section is a step, and so is each record level. Back returns to the previous step and its list position.
 // A programmatic rewind (closing a record with its own button) is asynchronous, so pushes wait for it to land.

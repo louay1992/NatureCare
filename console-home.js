@@ -6,12 +6,14 @@
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
 import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago,PRODUCT_FIELDS,waiting} from './console-model.js';
-import {icon,button,badge,empty,readError,panelHead,listHead,attentionRow,noRows,clearButton} from './console-views.js';
+import {icon,button,badge,empty,emptyMark,readError,panelHead,listHead,attentionRow,noRows,clearButton} from './console-views.js';
 import {opsHomePanel,opsHomeItems,requestsHomeItem,requestsHomePanel,peerHomePanel,peerHomeItems} from './console-home-work.js';
+import {tasksLeft,queueMark} from './console-presentation.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
 import {contact} from './console-contact.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
+import {resultOf} from './console-results.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 // Three names say which ones; the rest are counted, and the row opens the whole list (finding 48). One name more than
@@ -98,7 +100,11 @@ export function syncAttention(s,{still=false}={}){
  if(count){count.textContent=loaded?counted(rows.length,'بند'):'…';count.className='badge '+(!loaded?'gray':rows.length?'amber':'green');}
  const shortcut=document.querySelector('[data-overview-count]');
  if(shortcut)shortcut.textContent=loaded?N(rows.length):'…';
- list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row'));
+ const over=list.querySelector('.attention-empty'),any=!!list.querySelector('.attention-group>.attention-row'),mark=over?.querySelector('.empty-icon');
+ over?.toggleAttribute('hidden',!loaded||any);
+ // The last of them is done: the flower opens once (queueMark). What is recounted meanwhile does not start it again.
+ if(loaded){tasksLeft('home',any?1:0);if(any)list.dataset.result=counted(rows.length,'بند');else delete list.dataset.result;}
+ if(loaded&&!any&&mark&&!mark.querySelector('.nc-ended'))mark.innerHTML=emptyMark(queueMark('home','check-circle'));
  const urgent=document.querySelector('[data-work-urgent]');
  if(urgent){
   const high=list.querySelectorAll(WAITING_ROWS+'.tone-red').length;
@@ -258,7 +264,7 @@ export function auditPage(s){
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
   body=`${a.error?readError(a.error,'audit-retry'):''}${onPhone()?phoneCards(res.rows.map(r=>phoneCard({attrs:`data-audit-row="${E(r.id)}"`,title:r.name||'—',tag:`<small>${dateTime(r.at)}</small>`,
     lines:[{html:`${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)} · ${E(r.actor||'—')}`},r.fields?.length&&{short:'الحقول المتغيرة: '+auditFields(r.kind,r.fields)}]})),'سجل العمليات'):`<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E(auditFields(r.kind,r.fields)||'—')}</small></td></tr>`).join('')}</tbody></table></div>`}
-   <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
+   <div class="table-caption pager"${resultOf(total,'عملية')}><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
  }
  return `<section class="panel orders-panel">${listHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وما الحقول التي تغيرت. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
 }

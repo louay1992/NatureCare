@@ -240,7 +240,7 @@ const REVIEW_PART=25;
  * saved(ids, tabled) after a save. ready(): the server has the function and the account may change prices.
  */
 export function createPriceTable({sheet,backend,notify,verifyAccess,openSheet,closeSheet,level,setDirty,setBusy,held,session,canEdit,catalogue,order,settings,painted,saved}){
- let known=null,asked=0,rate=null,view=null,pointer=true,pressed=null;
+ let known=null,asked=0,tried=null,rate=null,view=null,pointer=true,pressed=null;
  let last={key:'price',down:false,percent:true,by:'',step:0};
  const form=()=>view&&sheet.open?sheet.querySelector('#price-table'):null,part=name=>form().querySelector(`[data-part=${name}]`);
  const rowOf=i=>form().querySelector(`[data-line="${i}"]`),input=(i,key)=>rowOf(i)?.querySelector(`[data-price="${key}"]`);
@@ -493,16 +493,17 @@ export function createPriceTable({sheet,backend,notify,verifyAccess,openSheet,cl
  }
  return {
   ready:()=>Boolean(known)&&canEdit(),open,
-  /** Whether the server has the function: asked once a session, with a review of nothing. */
+  /** Whether the server has the function: asked once a session, with a review of nothing, and once for each read of the catalogue until it answers. */
   async learn(){
-   const p=catalogue()?.products?.find(p=>!p.family_id);if(known!==null||!canEdit()||!p)return;
+   const data=catalogue(),p=data?.products?.find(p=>!p.family_id);if(known!==null||tried===data||!canEdit()||!p)return;
+   tried=data;
    const read=++asked,at=session(),current=()=>read===asked&&at===session();
    try{const answer=await backend.productPrices([{id:p.id,was:{price:num(p.price)},set:{}}]);if(!current())return;known=Array.isArray(answer?.results);if(known)rate=num(answer.rate);}
    // Any other failure is asked again with the next read of the catalogue.
    catch(e){if(current()&&(missingFunction(e)||e.code==='PT403'))known=false;}
    if(known&&current())painted();
   },
-  reset(){known=null;asked++;view=null;},
+  reset(){known=null;asked++;tried=null;view=null;},
   click(action,value,press){
    if(!form())return;
    if(action==='prices-tool')return tool(press.getAttribute('aria-expanded')!=='true');

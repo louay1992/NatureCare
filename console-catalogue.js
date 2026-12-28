@@ -14,7 +14,7 @@ import {dropZone} from './console-ui.js';
 import {pager,lastOffset} from './console-pager.js';
 import {webpCopy} from './console-webp.js';
 import {icon,button,badge,empty,noRows,clearButton,columnsButton} from './console-views.js';
-import {onPhone,phoneSheet,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
+import {openAgain,onPhone,phoneSheet,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
 import {investStudioPanel} from './console-invest-product.js';
 import {blankThresholds,thresholdsWorkspace} from './console-customer-thresholds.js';
@@ -23,6 +23,7 @@ import {blankOffers,blankCatalogue,blankOfferReport} from './console-state.js';
 export {blankCatalogue} from './console-state.js';
 import {latinDigits,PRODUCT_FIELDS} from './console-model.js';
 export {latinDigits,PRODUCT_FIELDS} from './console-model.js';
+import {resultOf} from './console-results.js';
 
 // The console's one ease-out curve (console.css :root --ease-out), read from the page so the rows that move here keep the
 // CSS's clock; the literal is the fallback while no style sheet is there. Read lazily: this module also loads in Node tests.
@@ -168,7 +169,7 @@ function rankFacts(p,r,id){
   <div><dt>${icon('chart-line-up')} «الأكثر طلبًا»</dt><dd>${place}<small title="القطع المسلّمة في آخر 30 يومًا بعد خصم المرتجع">صافي بيع 30 يومًا: ${N(p.sold_30d||0)}</small></dd></div></dl></section>`;
 }
 const select=(key,label,options,value)=>`<label class="field compact"><span>${E(label)}</span><select data-cat-filter="${key}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select></label>`;
-const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?'open':''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel">${panel}</div></details>`;
+const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?openAgain(name):''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel">${panel}</div></details>`;
 
 const availCell=(p,av)=>`<td class="avail-cell">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</td>`;
 // Rows reserve the same space as the empty tile. Cards keep their responsive aspect ratio.
@@ -362,6 +363,9 @@ export function catalogueBulk(s,selected=new Set(s.catalogue.selected)){
  return `<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${counted(selected.size,'منتج','محدد')}</b>${onPhone()?'':scope}
   ${prices}${onPhone()?phoneSheet('cat-bulk','إجراءات '+counted(selected.size,'منتج','محدد'),`${icon('stack')}<span>الإجراءات</span>`,`<div class="cat-bulk-actions">${scope}${actions}</div>`):actions}${button('إلغاء التحديد','cat-select-none','','text')}</div>`;
 }
+// The cards arrive once, when the list first opens. A redraw during it goes on from where they are; later ones change at once.
+const ARRIVAL=800;
+const arriving=st=>{const past=st.cardsAt?Math.round(performance.now()-st.cardsAt):0;return past>ARRIVAL?' data-still':past?` style="--past:-${past}ms"`:'';};
 // The part of the products tab that follows the filters, the page and the selection: the warning, the bulk bar, the
 // list (table or cards) with its caption and pager. cataloguePage draws it inside the page; the console draws it alone.
 // The filters sheet's button; the list's partial repaint (paintCatalogueResults) writes it again.
@@ -374,16 +378,17 @@ export function catalogueResults(s){
  const pages=total>size?pager({total,size,offset,action:'cat-products-page',noun:'منتج',label:'صفحات المنتجات'}):'';
  const warning=st.availabilityError?`<p class="form-error padded" role="alert">تعذّر تحديث التوفّر. ${st.availabilityAt?'آخر قراءة '+E(date(st.availabilityAt))+'.':'يلزم التحقق من التوفّر قبل الاعتماد عليه.'} ${button('إعادة المحاولة','cat-retry-availability','','text')}</p>`:'';
  const phone=onPhone(),view=phone?st.phoneView||'rows':st.view;
- const caption=`<div class="table-caption">${N(rows.length)} من ${counted(products.length,'منتج','',{after:true})} · المنشور ${N(counts.published)} · منه بنواقص ${N(counts.published_issues)} · المسودات ${N(counts.draft)}</div>`;
+ const caption=`<div class="table-caption"${resultOf(rows.length,'منتج')}>${N(rows.length)} من ${counted(products.length,'منتج','',{after:true})} · المنشور ${N(counts.published)} · منه بنواقص ${N(counts.published_issues)} · المسودات ${N(counts.draft)}</div>`;
  // An empty ranking says what fills it, so an empty list never reads as a fault.
  const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?noRows({level:2,title:'لا منتجات في «وصل حديثًا» الآن',text:'يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.',add:clearButton('list-clear','products'),icon:'plant'})
   :noRows({level:2,title:'لا منتجات في «الأكثر طلبًا» الآن',text:'تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.',add:clearButton('list-clear','products'),icon:'chart-line-up'})):'';
- let body=warning+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`+(!rows.length?rankEmpty||noRows({level:2,filtered:!!products.length,clear:clearButton('list-clear','products'),title:'لا منتجات بعد',text:'لكل منتج ملف واحد: صوره وسعره ومخزونه.'})
+ let body=warning+(!rows.length?rankEmpty||noRows({level:2,filtered:!!products.length,clear:clearButton('list-clear','products'),title:'لا منتجات بعد',text:'لكل منتج ملف واحد: صوره وسعره ومخزونه.'})
   :phone&&view==='rows'?`<label class="cat-lines-all"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''}><span>تحديد الكل</span></label><div class="cat-lines">${productLines(visible,products,selected,st.folded||[])}</div>${caption}`
-  :view==='cards'?`<section class="product-grid padded-grid">${productCards(visible,products,pulse,c.availability)}</section>`
+  :view==='cards'?`<section class="product-grid padded-grid"${arriving(st)}>${productCards(visible,products,pulse,c.availability)}</section>`
   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''} aria-label="${pages?'تحديد كل المنتجات المطابقة في جميع الصفحات':'تحديد كل المنتجات المعروضة'}"></th><th><span class="sr-only">الصورة</span></th>${th('name','المنتج')}${th('category','الصنف')}${th('price','السعر')}${th('cost','التكلفة والسقف')}${th('limit','حد الطلب')}${th('stock','المتاح')}${th('availability','التوفّر')}${th('issues','الجاهزية')}${th('status','الحالة')}<th><span class="sr-only">الإجراءات</span></th></tr></thead><tbody>${productRows(visible,products,d,selected,pulse,st.folded||[],c.availability,new Set(c.marketer_tiers?.enabled?c.marketer_tiers.product_ids:[]))}</tbody></table></div>
   ${caption}`);
- body+=pages;
+ // Last, over the bottom of the list: it covers what comes there and never moves a row (moveBulk in console-app.js).
+ body+=pages+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`;
  return {html:body,shown:rows.length};
 }
 
@@ -690,7 +695,7 @@ function offersWorkspace(s,st,c,d){
   body=!rows.length?noRows({level:2,filtered:true,clear:clearButton('offer-filters-reset')})
    :`<div class="offer-list${o.enter?' entering':''}"><div class="table-scroll offer-table-wrap"><table class="catalogue-table offer-table"><thead><tr><th>العرض</th><th>الخصم</th><th>الفترة</th><th>الحالة</th><th>الاستخدام</th><th><span class="sr-only">إجراءات</span></th></tr></thead><tbody>${rows.map((x,i)=>offerRow(x,i,ctx)).join('')}</tbody></table></div>
     <div class="offer-cards">${rows.map((x,i)=>offerCard(x,i,ctx)).join('')}</div>
-    <div class="table-caption">${N(rows.length)} من ${counted(all,'عرض','',{after:true})} · الاستخدام بالقطع الصافية بعد الملغى والمرتجع، والخصم كلفة على الإدارة</div></div>`;
+    <div class="table-caption"${resultOf(rows.length,'عرض')}>${N(rows.length)} من ${counted(all,'عرض','',{after:true})} · الاستخدام بالقطع الصافية بعد الملغى والمرتجع، والخصم كلفة على الإدارة</div></div>`;
  }
  return {body:readNote+panel(body),tools:offerViewSwitch(view)+tools,action,bar};
 }

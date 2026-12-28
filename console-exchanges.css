@@ -130,11 +130,10 @@
 }
 @media(prefers-reduced-motion:no-preference) {
  :root:not([data-motion=reduced]) #exchange-desk .ex-page {animation:ex-arrive .25s var(--curve) both}
- :root:not([data-motion=reduced]) #exchange-desk button {transition:background .18s,border-color .18s,transform .18s var(--curve)}
- :root:not([data-motion=reduced]) #exchange-desk button:active {transform:scale(.98)}
- :root:not([data-motion=reduced]) #exchange-desk[aria-busy=true] .ex-medallion .icon {animation:ex-rotate .8s linear infinite}
+ :root:not([data-motion=reduced]) #exchange-desk button {transition:background .18s,border-color .18s,transform .16s var(--ease-out,ease-out)}
+ :root:not([data-motion=reduced]) #exchange-desk button:active {transform:scale(.97)}
+ :root:not([data-motion=reduced]) #exchange-desk[aria-busy=true] .ex-medallion .icon {animation:nc-spin .9s linear infinite}
  :root:not([data-motion=reduced]) #exchange-desk .ex-quote strong {display:block;animation:ex-arrive .28s var(--curve) both}
 }
 @keyframes ex-arrive {from{opacity:0;transform:translateY(9px)} to{opacity:1;transform:translateY(0)}}
-@keyframes ex-rotate {to{transform:rotate(-360deg)}}
 .ex-quote summary {cursor:pointer;padding-block:12px;color:var(--brand);font-weight:600}

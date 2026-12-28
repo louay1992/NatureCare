@@ -67,6 +67,27 @@ test('an answer that comes quickly shows no grey rows at all, and a repaint whil
  assert.ok(least.draws>0,'the section was drawn again');assert.equal(least.least,1);
 });
 
+test('a refresh that finds grey rows says no number until the rows are there, and then says it once',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await visit(t,size),wrong=[];
+  await page.evaluate(()=>{window.said=[];new MutationObserver(l=>{for(const r of l){const p=(r.target.nodeType===1?r.target:r.target.parentElement)?.closest?.('[data-result-said]');if(p?.textContent)window.said.push(p.textContent);}}).observe(document.body,{subtree:true,childList:true,characterData:true});});
+  for(const [route,call] of LISTS){
+   // Every reading of this list waits, not the first alone.
+   await page.evaluate(call=>{window.said=[];const gate=new Promise(go=>{window.go=go;});window.held=new Proxy({},{get:(_,name)=>name===call?gate:undefined,deleteProperty:()=>true});},call);
+   await page.evaluate(to=>{location.hash='home';location.hash=to;},route);
+   await page.locator('#page .wait-rows').first().waitFor();
+   await page.evaluate(()=>document.querySelector('.topbar [data-action=refresh]').click());await page.waitForTimeout(1400);
+   const early=await page.evaluate(()=>[document.querySelectorAll('#page .wait-rows').length,window.said,[...document.querySelectorAll('#page [data-result]')].filter(e=>e.getClientRects().length).map(e=>e.dataset.result)]);
+   if(!early[0]||early[1].length||early[2].length)wrong.push(route+' while it waits: '+JSON.stringify(early));
+   await page.evaluate(()=>{window.held={};window.go();});
+   await page.waitForFunction(()=>window.said.length,null,{timeout:5000}).catch(()=>{});await page.waitForTimeout(600);
+   const said=await page.evaluate(()=>window.said);
+   if(said.length!==1)wrong.push(route+': '+JSON.stringify(said));
+  }
+  assert.deepEqual(wrong,[]);
+ }
+});
+
 test('a list that could not be read says so in the place of its grey rows, with a way to read it again',async t=>{
  for(const size of [PHONE,DESK]){
   const page=await visit(t,size);

@@ -14,6 +14,8 @@ export function phoneSheet(name,title,summary,inside,cls=''){
  return `<details class="popover wide pl-sheet" data-popover="${name}"${old?' open data-kept':''}><summary>${summary}</summary>
   <div class="popover-panel ${cls}"><div class="popover-sheet-head"><b>${E(title)}</b><button type="button" class="button text" data-action="popover-close">إغلاق</button></div>${inside}</div></details>`;
 }
+// A menu that stays open while its bar is drawn again was seen to come already: it stands in its place and does not rise again.
+export const openAgain=name=>globalThis.document?.querySelector(`details.popover[open][data-popover="${name}"]`)?'open data-kept':'open';
 // The filters of a list. `active` counts the ones that narrow it, `clear` is the button that takes them away, `count` says
 // what the list holds now. A form (`form`: its attributes) applies on «عرض النتائج»; other filters apply as they change.
 export function phoneFilters(name,fields,{active=0,clear='',count='',form='',submit=''}={}){

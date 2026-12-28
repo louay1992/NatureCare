@@ -36,7 +36,7 @@
  .pl-sheet .filters-panel :is(label,.field):not(.filter-control){display:grid;gap:4px;align-content:start;font-size:13px;font-weight:600;color:var(--nc-text)}
  html[data-nc-style] :is(#main,#exchange-desk) .pl-sheet .filters-panel :is(input:not([type=checkbox],[type=radio]),select){width:100%;min-width:0;min-height:48px;padding-block:8px;padding-inline:10px;font:inherit;font-size:16px;font-weight:400;color:var(--nc-text);background-color:var(--nc-surface);border:1px solid var(--nc-border);border-radius:10px}
  /* The list behind it was drawn again: the sheet is still the one that rose before. */
- .pl-sheet[data-kept][open]>.popover-panel,.pl-sheet[data-kept][open]>summary::before{animation:none}
+ .popover[data-kept][open]>.popover-panel,.popover[data-kept][open]>summary::before{transition:none}
 
  /* The card: a title with its state, one or two lines of facts, and the figure that decides. */
  html[data-nc-style] :is(#main,#exchange-desk) .pl-cards{padding:8px 10px 12px;gap:8px}
@@ -403,7 +403,9 @@
  /* What is chosen, and what to do with it: above the bottom bar, in the place of the new record. */
  .is-phone .cat-bulk-slot:not(:empty){position:fixed;inset-inline:0;inset-block-end:calc(var(--tabbar-h) + var(--safe-b));z-index:21;background:var(--nc-surface);border-top:1px solid var(--nc-border);box-shadow:0 -10px 24px -18px #183c3299}
  .is-phone .cat-bulk-slot:has(details[open]){z-index:80}
+ .is-phone .cat-bulk-slot[data-out]{transform:translateY(100%);opacity:1}
  .is-phone .bulk-bar{flex-wrap:nowrap;gap:8px;padding:8px 16px;background:var(--nc-tint);border:0}
+ .is-phone .cat-bulk-slot>.bulk-bar{justify-self:stretch;max-width:none;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--nc-tint)}
  .is-phone .bulk-bar>b{flex:1 1 auto;min-width:0;font-size:15px;color:var(--nc-text)}
  html[data-nc-style] #main .is-phone .bulk-bar>.button{order:-1;min-height:44px;font-size:14px;padding-inline:6px}
  html[data-nc-style] #main .is-phone:has(.bulk-bar) .orders-bar-end>[data-action=edit]{display:none}

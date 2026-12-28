@@ -477,7 +477,7 @@
   html[data-nc-style] #main :is(.record-card-foot,.record-card-top,.order-card-amounts,.order-card-party) > * { min-width: 0; max-width: 100%; }
 
   /* A uniform photo stage and a stable disclosure area, preserving overlays and badges. */
-  html[data-nc-style] #main .product-card { animation-delay: min(280ms,calc(var(--index,0)*35ms)); }
+  html[data-nc-style] #main .product-card { animation-delay: calc(min(280ms,var(--index,0)*35ms) + var(--past,0ms)); }
   html[data-nc-style] #main .product-image { background-color: var(--nc-soft); border-color: var(--nc-border); }
   html[data-nc-style=dark] #main .product-image > img { mix-blend-mode: normal; }
   html[data-nc-style] #main .product-content {
@@ -907,6 +907,8 @@
   @container catalogue (min-width:1650px) {
     html[data-nc-style] #main .catalogue-table td:not(.wt-identity,[data-wt-col="3"]) > .cell-pair { flex-wrap: nowrap; }
     html[data-nc-style] #main .catalogue-table .wt-identity .cell-pair > .record-link { max-inline-size: 22rem; }
+    /* The arrows of the headings took their room from the names, and the longest was three pixels from a second line. */
+    html[data-nc-style] #main .catalogue-table :is(th,td) { padding-inline: 8px; }
   }
   /* The words stay while the room shrinks: the icons go first, then the label that repeats the choice. */
   @container catalogue (max-width:1420px) {

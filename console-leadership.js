@@ -16,6 +16,7 @@ import {escapeHTML as E,number as N,date,ago,counted,waiting} from './console-mo
 import {icon,badge,empty} from './console-views.js';
 import {phoneCard} from './console-phone-lists.js';
 import {contactLine} from './console-contact.js';
+import {resultOf} from './console-results.js';
 
 export const LEADERSHIP_TABS=[['applications','طلبات المشرفات'],['escalations','تصعيدات المشرفات'],['assignments','التعيينات والأكواد']];
 const APP_STATES={pending:['بانتظار القرار','amber'],approved:['مقبول','green'],rejected:['مرفوض','red']};
@@ -282,7 +283,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
   const head=`<div class="ld-list-head">${chips(apps?'app-filter':'esc-filter',apps?APP_FILTERS:ESC_FILTERS,v.status)}${v.busy&&v.rows?'<span class="ld-busy" role="status">جارٍ التحديث…</span>':''}</div>`;
   const body=apps?state(v,v.status==='pending'?'لا طلبات بانتظار القرار':'لا طلبات هنا','تصل هنا طلبات من تسجّل بكود مديرة المبيعات أو نائبتها.','user-plus')
    :state(v,v.status==='open'?'لا تصعيدات بانتظار الرد':'لا تصعيدات هنا','تصل هنا ملاحظات المشرفات على بنود ليست قرارهن.','check-circle');
-  return head+(body||`<ol class="ld-list" aria-label="${apps?'طلبات المشرفات':'تصعيدات المشرفات'}">${v.rows.map(x=>apps?applicationItem(x,st.open===x.id):escalationItem(x,st.open===x.id)).join('')}</ol>`);
+  return head+(body||`<ol class="ld-list" aria-label="${apps?'طلبات المشرفات':'تصعيدات المشرفات'}"${resultOf(v.rows.length,apps?'طلب':'تصعيد')}>${v.rows.map(x=>apps?applicationItem(x,st.open===x.id):escalationItem(x,st.open===x.id)).join('')}</ol>`);
  }
  function detailView(){
   const x=current();

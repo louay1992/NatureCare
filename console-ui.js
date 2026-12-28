@@ -212,7 +212,7 @@ export function watchWaits(){
   const watch=new MutationObserver(()=>{
    if(page.querySelector(GREY))return;
    watch.disconnect();delete page.dataset.waited;
-   if(!reduced()&&document.documentElement.dataset.motion!=='reduced')for(const list of lists())if(!here.has(list))list.animate([{opacity:0},{opacity:1}],{duration:180,easing:'linear'});
+   if(!reduced()&&document.documentElement.dataset.motion!=='reduced')for(const list of lists())if(!here.has(list)&&!list.matches('.product-grid:not([data-still])'))list.animate([{opacity:0},{opacity:1}],{duration:180,easing:'linear'});
   });
   watch.observe(page,{childList:true,subtree:true});
  });

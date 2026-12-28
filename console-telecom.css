@@ -14,7 +14,7 @@
 .tc-head>div:first-child{margin-inline-end:auto}
 .tc-head label{max-width:240px}
 .tc-actions{gap:6px}
-.tc-portal .tc-btn{font-size:13px;min-height:44px;max-width:100%;padding:7px 14px;border:1px solid var(--line);background:var(--surface);border-radius:13px;justify-content:center;color:var(--brand);font-weight:700;transition:background .18s,transform .17s,box-shadow .18s;gap:6px}
+.tc-portal .tc-btn{font-size:13px;min-height:44px;max-width:100%;padding:7px 14px;border:1px solid var(--line);background:var(--surface);border-radius:13px;justify-content:center;color:var(--brand);font-weight:700;transition:background .18s,transform .16s var(--ease-out,ease-out),box-shadow .18s;gap:6px}
 .tc-portal .tc-btn:hover{background:var(--mint)}
 .tc-portal .tc-btn.tc-primary{background:var(--brand);color:#fff;border-color:transparent}
 .tc-portal .tc-btn.tc-primary:hover{background:var(--forest)}
@@ -22,7 +22,7 @@
 .tc-btn .icon,.tc-service img{transition:transform .24s var(--curve)}
 .tc-btn:hover .icon{transform:translateY(-2px) rotate(-8deg)}
 .tc-portal tr:hover .tc-service img{transform:scale(1.09)}
-.tc-portal .tc-btn:active{transform:scale(.965)}
+.tc-portal .tc-btn:active{transform:scale(.97)}
 .tc-portal :focus-visible{outline:3px solid var(--brand);outline-offset:3px}
 .tc-portal label:not(.tc-toggle){display:grid;gap:4px;min-width:0;font-size:12px;font-weight:700;color:var(--tc-muted)}
 .tc-portal :is(input:not([type=checkbox]),select){width:100%;min-height:44px;min-width:0;max-width:100%;font-weight:400;color:var(--ink);font-size:14px;border:1px solid color-mix(in srgb,var(--forest) 23%,var(--line));background:var(--surface);border-radius:12px;padding:8px 11px}

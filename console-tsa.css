@@ -4,7 +4,7 @@
 .tr :is(button,input,select){border:var(--tr-edge);color:var(--ink);background:var(--surface);border-radius:11px;min-height:44px;padding:8px 13px;font:inherit;min-width:0;max-width:100%}
 .tr :is(input:not([type=checkbox]),select){width:100%}
 .tr input[type=checkbox]{accent-color:var(--brand);min-height:0;width:19px;height:19px;margin:0}
-.tr button,.tr summary{cursor:pointer;transition:background .16s,transform .16s}
+.tr button,.tr summary{cursor:pointer;transition:background .16s,transform .16s var(--ease-out,ease-out)}
 .tr button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:700}
 .tr button:hover:not(:disabled),:where(.tr) .tr-row>summary:hover{background:var(--mint)}
 .tr button:active{transform:scale(.97)}
@@ -34,7 +34,7 @@
 :where(.tr) .tr-search{display:grid;grid-template-columns:minmax(150px,2fr) 1fr 1fr auto;gap:8px;margin-block:16px 10px}
 .tr summary{font-weight:600;list-style-position:inside}
 .tr details:not(.tr-row)>summary{padding-block:10px}
-.tr details[open]>.tr-expanded,:where(.tr) .tr-box:not([hidden]),:where(.tr) .tr-body{animation:tsaEnter .26s ease-out}
+:where(.tr) section.tr-box:not([hidden]),:where(.tr) .tr-body{animation:tsaEnter .26s ease-out}
 :where(.tr) .tr-row+.tr-row{border-top:var(--tr-edge)}
 :where(.tr) .tr-row>summary{list-style:none;padding:var(--pad);display:grid;grid-template-columns:auto minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:12px;border-radius:16px}
 :where(.tr) .tr-row>summary::-webkit-details-marker{display:none}

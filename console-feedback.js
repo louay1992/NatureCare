@@ -44,7 +44,8 @@ export async function withBusy(target,work,label='جارٍ الحفظ…'){
 }
 
 // ---- messages and the connection strip ------------------------------------------------------------------------------
-const STAY=4500,STAY_ACTION=8000,STEP=250,MOST=3,LEAVE=200;
+// Its times are of console-feedback.css: a message with a button («تراجع») goes back as slowly as it came, a plain one faster.
+const STAY=4500,STAY_ACTION=7000,STEP=250,MOST=3,LEAVE=200,LEAVE_ACTION=240;
 // Drawn in front of the person: a tick, a triangle with its mark, an i. The shape tells the kind before the colour does.
 const MARKS={
  success:'<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16 9.6"/>',
@@ -150,7 +151,7 @@ export function createMessages({host=document.getElementById('toast')}={}){
   const top=m.el.offsetTop,below=stack.offsetHeight-top-m.el.offsetHeight,low=stack.dataset.edge==='bottom';
   reflow(()=>{list.splice(at,1);m.el.style[low?'bottom':'top']=(low?below:top)+'px';m.el.dataset.state='leaving';m.el.inert=true;if(!room)refill();});
   host.classList.toggle('visible',list.length>0);
-  setTimeout(()=>m.el.remove(),calm()?0:LEAVE);
+  setTimeout(()=>m.el.remove(),calm()?0:m.action?LEAVE_ACTION:LEAVE);
  }
  /**
   * notify(message, {kind:'success'|'error'|'info', action:{label, run, keys}, key, stay}) → a function that takes it away.
@@ -169,7 +170,7 @@ export function createMessages({host=document.getElementById('toast')}={}){
   const fresh=!m;
   if(fresh){m={el:document.createElement('div')};m.el.className='nc-message';m.el.dataset.state='entering';}
   Object.assign(m,{text,kind,key,left:time,action});
-  m.el.dataset.kind=kind;if(kind==='error')m.el.setAttribute('role','alert');else m.el.removeAttribute('role');
+  m.el.dataset.kind=kind;m.el.toggleAttribute('data-asks',!!action);if(kind==='error')m.el.setAttribute('role','alert');else m.el.removeAttribute('role');
   m.el.innerHTML=`<span class="nc-message-mark">${mark(kind)}</span><p>${E(text)}</p>${action?`<button type="button" class="nc-message-action"${action.keys?` aria-keyshortcuts="${E(action.keys)}"`:''}>${E(action.label)}</button>`:''}${kind==='error'?`<button type="button" class="nc-message-close" aria-label="إغلاق الرسالة">${icon('x')}</button>`:''}`;
   m.el.querySelector('.nc-message-action')?.addEventListener('click',()=>{
    const run=m.action?.run;dismiss(m);

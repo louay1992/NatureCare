@@ -122,10 +122,10 @@ html[data-nc-style] #sheet .order-shares-body > .detail-block { margin-block: 0 
   background: none;
   color: var(--nc-accent);
   cursor: pointer;
-  transition: background-color .12s, transform .12s var(--ease-out, ease-out);
+  transition: background-color .12s, transform .16s var(--ease-out, ease-out);
 }
 .contact-way .icon { inline-size: 18px; block-size: 18px; }
-.contact-way:active { transform: scale(.94); }
+.contact-way:active { transform: scale(.97); }
 /* In a row or a card: the number itself is the button of the three. */
 .contact-open {
   position: relative;
@@ -211,7 +211,7 @@ html[data-nc-style] #sheet .order-shares-body > .detail-block { margin-block: 0 
     translate: 0 100%;
     transition: translate .2s var(--ease-out, ease-out), display .2s allow-discrete, overlay .2s allow-discrete;
   }
-  .contact-menu[open] { translate: none; transition-duration: .28s; }
+  .contact-menu[open] { translate: none; transition: translate var(--sheet-in, .28s ease-out), display .2s allow-discrete, overlay .2s allow-discrete; }
   @starting-style { .contact-menu[open] { translate: 0 100%; } }
   .contact-menu::backdrop { background: #142c2480; }
   .contact-menu [data-contact-close] { inline-size: 44px; block-size: 44px; }

@@ -150,7 +150,8 @@ test('the quick search asks with what was pasted, and an older server is asked o
    window.replies={admin_search:({p_query:q})=>({orders:(newer?['+963 933 000 260','#260','٢٦٠']:['0933000260','260']).includes(q)?[order]:[],products:[],people:[],teams:[]})};
   },arg:[order,newer]});
   const queries=()=>page.evaluate(()=>calls.filter(c=>c[0]==='admin_search').map(c=>c[1].p_query));
-  await page.keyboard.press('Control+k');const box=page.locator('#global-search');await box.waitFor();
+  // The search opens once the account is known, which may be after the page has loaded.
+  await page.locator('.topbar').waitFor();await page.keyboard.press('Control+k');const box=page.locator('#global-search');await box.waitFor();
   for(const [typed,plain] of [['+963 933 000 260','0933000260'],['#260','260'],['٢٦٠','260']]){
    await page.evaluate(()=>{calls.length=0;});await box.fill('');await box.fill(typed);
    await page.locator('#command').getByText('هبة قاسم').waitFor();

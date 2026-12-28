@@ -6,6 +6,7 @@
 // Stateless HTML: console-app keeps the offsets, fetches the pages and moves the current pill (settlePagers below).
 import {escapeHTML as E,number as N,counted} from './console-model.js';
 import {icon} from './console-views.js';
+import {resultOf} from './console-results.js';
 
 export const PAGE_SIZES=[25,50,100];
 export const pageCount=(total,size)=>Math.max(1,Math.ceil(Math.max(0,Number(total)||0)/size));
@@ -40,11 +41,11 @@ export function pager({total,offset,size,action,noun='',extra='',pending=null,er
  const range=`<p class="pager-range">${noun&&total<3?counted(total,noun):`${total?`<bdi>${N(from)}–${N(to)}</bdi> من `:''}${noun?counted(total,noun,'',{after:true,mark:v=>`<bdi>${v}</bdi>`}):`<bdi>${N(total)}</bdi>`}`}${extra}</p>`;
  const retry=error?`<p class="pager-error" role="alert">${icon('warning-circle')}<span>${failed?`تعذّر تحميل الصفحة ${N(failed)}. `:''}${E(error)}</span><button type="button" class="button text" data-action="${E(failed?action:reload)}" data-value="${failed||page}">إعادة المحاولة</button></p>`:'';
  const choose=sizes&&total>Math.min(...sizes)?`<label class="pager-size"><span>لكل صفحة</span><select data-page-size="${E(action)}" aria-label="عدد الصفوف في الصفحة">${sizes.map(n=>`<option value="${n}"${n===size?' selected':''}>${n}</option>`).join('')}</select>${icon('caret-down')}</label>`:'';
- if(pages<=1)return `<nav class="pager pages-nav" data-pager="${E(action)}" aria-label="${E(label)}">${range}${retry}${choose}</nav>`;
+ if(pages<=1)return `<nav class="pager pages-nav" data-pager="${E(action)}"${noun?resultOf(total,noun):''} aria-label="${E(label)}">${range}${retry}${choose}</nav>`;
  const step=(value,text,glyph,off)=>`<button type="button" class="pager-step" data-action="${E(action)}" data-value="${value}"${off?' aria-disabled="true" tabindex="-1"':''}${pending===(value==='prev'?page-1:page+1)?' aria-busy="true"':''}>${value==='prev'?icon(glyph):''}<span>${text}</span>${value==='next'?icon(glyph):''}</button>`;
  const numbers=pageWindow(page,pages,compact?0:1).map(n=>n==='gap'?'<li class="pager-gap" aria-hidden="true">…</li>':
   `<li><button type="button" class="pager-page${n===page?' current':''}" data-action="${E(action)}" data-value="${n}"${n===page?' aria-current="page"':''}${pending===n?' aria-busy="true"':''} aria-label="الصفحة ${n} من ${pages}${n===page?'، الحالية':pending===n?'، جارٍ التحميل':''}"><bdi>${N(n)}</bdi></button></li>`).join('');
- return `<nav class="pager pages-nav" data-pager="${E(action)}" data-page="${page}" aria-label="${E(label)}"${pending?' aria-busy="true"':''}>${range}
+ return `<nav class="pager pages-nav" data-pager="${E(action)}" data-page="${page}"${noun?resultOf(total,noun):''} aria-label="${E(label)}"${pending?' aria-busy="true"':''}>${range}
   <div class="pager-pages">${step('prev','السابق','caret-left',page<=1)}<ol class="pager-list">${numbers}</ol>${step('next','التالي','caret-left',page>=pages)}</div>${choose}${retry}</nav>`;
 }
 

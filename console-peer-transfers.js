@@ -9,6 +9,7 @@ import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneSheet,phon
 import {PEER_ROUTES,PEER_PAGE,peerList} from './console-state.js';
 export {blankPeerTransfers} from './console-state.js';
 import {peerSummary} from './console-home-work.js';
+import {resultOf} from './console-results.js';
 
 export const PEER_STATES={
  pending:['بانتظار الاستلام','amber','clock-counter-clockwise'],disputed:['بحاجة للمطابقة','red','warning-circle'],
@@ -88,7 +89,7 @@ export function peerTransferPage(s){
      lines:[`${t.sender_name} ← ${t.receiver_name}`,{html:`<bdi>${E(ref(t))}</bdi> · ${E(date(t.created_at))}${t.handed_over?' · سُلّمت ماديًا':''}`}],flags:t.overdue?'<small class="peer-late">تجاوزت مهلة المتابعة</small>':''})),kindLabel(kind))
     :rows.length?`<div class="peer-rows">${rows.map(t=>`<article class="peer-row" data-peer-row="${E(t.id)}"><div class="peer-row-icon" aria-hidden="true">${icon(t.kind==='cash'?'wallet':'package')}</div><div class="peer-row-main"><button class="peer-reference" type="button" data-action="peer-details" data-value="${E(t.id)}"><bdi>${E(ref(t))}</bdi></button><p><b>${E(t.sender_name)}</b><span aria-label="إلى"> ← </span><b>${E(t.receiver_name)}</b></p><small>${E(date(t.created_at))}${t.handed_over?' · سُلّمت ماديًا':''}</small></div><div class="peer-row-value"><strong><bdi>${E(amount(t))}</bdi></strong>${stateBadge(t)}${t.overdue?'<small class="peer-late">تجاوزت مهلة المتابعة</small>':''}</div><button type="button" class="peer-open" data-action="peer-details" data-value="${E(t.id)}" aria-label="تفاصيل ${E(ref(t))}">${icon('caret-left')}</button></article>`).join('')}</div>`:p&&!st.loading&&!st.error?noRows({filtered:filteredBy(f),clear:clearButton('peer-clear'),off:settings&&(kind==='all'?!settings.stock_enabled&&!settings.cash_enabled:!settings[kind+'_enabled'])?OFF:'',on:SWITCH(),
     title:'لا عمليات بعد',text:'تظهر العملية هنا حين يرسلها كابتن من تطبيقه إلى كابتن آخر.',icon:kind==='cash'?'wallet':'package'}):''}
-   ${p?`<div class="peer-pager"><span>${E(visible)}</span><div>${button('السابق','peer-page','prev','secondary').replace('<button ',st.loading||st.offset<=0?'<button disabled ':'<button ')}${button('التالي','peer-page','next','secondary').replace('<button ',st.loading||st.offset+PEER_PAGE>=p.total?'<button disabled ':'<button ')}</div></div>`:''}
+   ${p?`<div class="peer-pager"${rows.length&&!st.loading?resultOf(p.total,'عملية'):''}><span>${E(visible)}</span><div>${button('السابق','peer-page','prev','secondary').replace('<button ',st.loading||st.offset<=0?'<button disabled ':'<button ')}${button('التالي','peer-page','next','secondary').replace('<button ',st.loading||st.offset+PEER_PAGE>=p.total?'<button disabled ':'<button ')}</div></div>`:''}
    <div class="peer-export-error" role="alert"></div>
   </section><div class="info-note">${icon('shield-check')} لا يعتمد إقفال الجولة أو انتهاء المهلة عمليةً معلّقة، ولا يفك حجزها تلقائيًا.</div>
  </section>`;
