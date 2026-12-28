@@ -48,7 +48,7 @@ import {onPhone,watchPhoneSheets} from './console-phone-lists.js';
 import {watchSheets} from './console-sheets.js';
 import {recordKind,recordHash,readAddress} from './console-links.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
-import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
+import {SPLIT_ROUTES,desktop,phone,calm,byHand,watchFolds,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
@@ -1449,6 +1449,23 @@ const cardsArrived=()=>{const c=state.catalogue;if(!c.cardsAt&&document.querySel
  else if(box)slot.querySelector(box)?.focus({preventScroll:true});
 }
 // A ticked box: the boxes on screen, the bulk bar and the header box follow the selection; nothing else is drawn.
+// The bulk bar rises from the edge with the first tick and sinks behind it with the last one, for a finger or the pointer; the
+// keyboard is not kept waiting. While it leaves the page keeps the height it stands on, so the list does not jump.
+const BULK_LEAVE=200;let bulkLeaving=0;
+function moveBulk(bulk,html){
+ const shown=bulk.childElementCount>0&&!bulk.hasAttribute('data-out'),still=!byHand()||calm();
+ bulk.toggleAttribute('data-still',still);
+ if(html){
+  clearTimeout(bulkLeaving);bulk.style.minHeight='';bulk.inert=false;
+  if(!bulk.childElementCount){bulk.setAttribute('data-still','');bulk.setAttribute('data-out','');void bulk.offsetHeight;bulk.innerHTML=html;void bulk.offsetHeight;bulk.toggleAttribute('data-still',still);}else bulk.innerHTML=html;
+  bulk.removeAttribute('data-out');return;
+ }
+ if(!shown)return;
+ const doc=document.documentElement,spare=Math.max(0,Math.ceil(bulk.offsetHeight-(doc.scrollHeight-innerHeight-scrollY)));
+ const end=()=>{bulk.innerHTML='';bulk.style.minHeight=phone()?'':spare+'px';bulk.removeAttribute('data-out');};
+ if(still)return end();
+ bulk.inert=true;bulk.setAttribute('data-out','');bulkLeaving=setTimeout(end,BULK_LEAVE);
+}
 function paintCatalogueSelection(){
  const c=state.catalogue,page=$('page'),slot=page?.querySelector('[data-cat-results]'),bulk=slot?.querySelector('[data-cat-bulk-slot]');
  if(state.route!=='catalogue'||c.tab!=='products'||!c.data||!bulk)return paintCatalogueResults();
@@ -1462,7 +1479,7 @@ function paintCatalogueSelection(){
  if(all)all.checked=allSelected(catalogueRows(c.data,c.filters),selected);
  const focused=bulk.contains(document.activeElement)?document.activeElement.closest('[data-action],[data-cat-bulk]'):null;
  const key=focused?.matches('[data-action]')?focusKey(focused):null,select=focused?.dataset.catBulk;
- bulk.innerHTML=catalogueBulk(state,selected);
+ moveBulk(bulk,catalogueBulk(state,selected));
  if(key)findByKey(key)?.focus({preventScroll:true});
  else if(select)bulk.querySelector('[data-cat-bulk="'+CSS.escape(select)+'"]')?.focus({preventScroll:true});
 }

@@ -160,7 +160,14 @@ html{overflow-x:clip}.order-cards{display:none}
 .cell-pair{display:block}
 .readiness{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}.readiness.ok{background:#e6f2e8;color:#2f6b3f}.readiness.bad{background:#fdeedf;color:#b45309;cursor:help}
 .stock-out{color:#a63a2b}.stock-low{color:#b45309}
-.bulk-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 14px;background:#f2f6f0;border-bottom:1px solid var(--line)}.bulk-bar .button{min-height:32px;font-size:11px;padding:4px 10px}.bulk-bar .filter-control select{min-height:32px;font-size:11px}
+.bulk-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 14px;background:#f2f6f0;}.bulk-bar .button{min-height:32px;font-size:11px;padding:4px 10px}.bulk-bar .filter-control select{min-height:32px;font-size:11px}
+/* It floats over the bottom of the list, so no row ever moves for it, and comes and goes by the edge (moveBulk in
+   console-app.js). What is stepped to stops above it. */
+.cat-bulk-slot{position:sticky;inset-block-end:12px;z-index:5;display:grid;justify-items:center;pointer-events:none;transition:transform .22s var(--ease-out),opacity .22s var(--ease-out)}
+.cat-bulk-slot[data-out]{transform:translateY(calc(100% + 16px));opacity:0;transition-duration:.2s}
+.cat-bulk-slot[data-still]{transition:none}
+.cat-bulk-slot>.bulk-bar{pointer-events:auto;max-width:calc(100% - 24px);margin-block-start:12px;border:1px solid var(--nc-border);border-radius:14px;background:var(--rec-opaque,var(--nc-surface));color:var(--nc-text);box-shadow:0 10px 30px rgb(15 31 50 / 18%)}
+.cat-results:has(.bulk-bar) :is(input,button,a,summary){scroll-margin-block-end:120px}
 .padded-grid{padding:16px}.padded-note{margin:12px 14px}
 .product-card .card-status{position:absolute;inset-block-start:10px;inset-inline-start:10px}
 #sheet:has(.product-studio){width:min(1240px,97vw);max-width:none}

@@ -12,6 +12,13 @@ export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','�
 export const SPLIT_ROUTES=new Set(['orders','followups','transfers','finance','captain-requests','incentives','wait-supply']);
 export const desktop=()=>matchMedia('(min-width:1100px)').matches;
 export const phone=()=>matchMedia('(max-width:760px)').matches;
+/** Was the last thing pressed the screen or the pointer? What the keyboard asked for is there at once. */
+let hand=false;
+globalThis.document?.addEventListener?.('pointerdown',()=>{hand=true;},true);
+globalThis.document?.addEventListener?.('keydown',()=>{hand=false;},true);
+export const byHand=()=>hand;
+/** Details that are opened with the keyboard open at once (console.css, ::details-content). */
+export const watchFolds=()=>document.addEventListener('click',e=>{const d=e.target.closest?.('summary')?.parentElement;if(d?.nodeName==='DETAILS')d.toggleAttribute('data-still',!e.detail);},true);
 export const calm=()=>document.documentElement.dataset.ncMotion==='reduce'||matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 export function tabbar(route,routes){

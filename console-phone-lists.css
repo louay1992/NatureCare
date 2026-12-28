@@ -403,7 +403,9 @@
  /* What is chosen, and what to do with it: above the bottom bar, in the place of the new record. */
  .is-phone .cat-bulk-slot:not(:empty){position:fixed;inset-inline:0;inset-block-end:calc(var(--tabbar-h) + var(--safe-b));z-index:21;background:var(--nc-surface);border-top:1px solid var(--nc-border);box-shadow:0 -10px 24px -18px #183c3299}
  .is-phone .cat-bulk-slot:has(details[open]){z-index:80}
+ .is-phone .cat-bulk-slot[data-out]{transform:translateY(100%);opacity:1}
  .is-phone .bulk-bar{flex-wrap:nowrap;gap:8px;padding:8px 16px;background:var(--nc-tint);border:0}
+ .is-phone .cat-bulk-slot>.bulk-bar{justify-self:stretch;max-width:none;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--nc-tint)}
  .is-phone .bulk-bar>b{flex:1 1 auto;min-width:0;font-size:15px;color:var(--nc-text)}
  html[data-nc-style] #main .is-phone .bulk-bar>.button{order:-1;min-height:44px;font-size:14px;padding-inline:6px}
  html[data-nc-style] #main .is-phone:has(.bulk-bar) .orders-bar-end>[data-action=edit]{display:none}

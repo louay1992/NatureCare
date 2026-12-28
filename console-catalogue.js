@@ -362,11 +362,11 @@ export function catalogueBulk(s,selected=new Set(s.catalogue.selected)){
  return `<div class="bulk-bar" role="region" aria-label="إجراءات جماعية"><b>${counted(selected.size,'منتج','محدد')}</b>${onPhone()?'':scope}
   ${prices}${onPhone()?phoneSheet('cat-bulk','إجراءات '+counted(selected.size,'منتج','محدد'),`${icon('stack')}<span>الإجراءات</span>`,`<div class="cat-bulk-actions">${scope}${actions}</div>`):actions}${button('إلغاء التحديد','cat-select-none','','text')}</div>`;
 }
-// The part of the products tab that follows the filters, the page and the selection: the warning, the bulk bar, the
 // The cards arrive once, when the list first opens. A redraw during it goes on from where they are; later ones change at once.
 const ARRIVAL=800;
 const arriving=st=>{const past=st.cardsAt?Math.round(performance.now()-st.cardsAt):0;return past>ARRIVAL?' data-still':past?` style="--past:-${past}ms"`:'';};
 // list (table or cards) with its caption and pager. cataloguePage draws it inside the page; the console draws it alone.
+// The part of the products tab that follows the filters, the page and the selection: the warning, the bulk bar, the
 // The filters sheet's button; the list's partial repaint (paintCatalogueResults) writes it again.
 export const showResults=n=>'عرض النتائج ('+N(n)+')';
 export function catalogueResults(s){
@@ -381,12 +381,13 @@ export function catalogueResults(s){
  // An empty ranking says what fills it, so an empty list never reads as a fault.
  const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?noRows({level:2,title:'لا منتجات في «وصل حديثًا» الآن',text:'يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.',add:clearButton('list-clear','products'),icon:'plant'})
   :noRows({level:2,title:'لا منتجات في «الأكثر طلبًا» الآن',text:'تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.',add:clearButton('list-clear','products'),icon:'chart-line-up'})):'';
- let body=warning+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`+(!rows.length?rankEmpty||noRows({level:2,filtered:!!products.length,clear:clearButton('list-clear','products'),title:'لا منتجات بعد',text:'لكل منتج ملف واحد: صوره وسعره ومخزونه.'})
+ let body=warning+(!rows.length?rankEmpty||noRows({level:2,filtered:!!products.length,clear:clearButton('list-clear','products'),title:'لا منتجات بعد',text:'لكل منتج ملف واحد: صوره وسعره ومخزونه.'})
   :phone&&view==='rows'?`<label class="cat-lines-all"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''}><span>تحديد الكل</span></label><div class="cat-lines">${productLines(visible,products,selected,st.folded||[])}</div>${caption}`
   :view==='cards'?`<section class="product-grid padded-grid"${arriving(st)}>${productCards(visible,products,pulse,c.availability)}</section>`
   :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''} aria-label="${pages?'تحديد كل المنتجات المطابقة في جميع الصفحات':'تحديد كل المنتجات المعروضة'}"></th><th><span class="sr-only">الصورة</span></th>${th('name','المنتج')}${th('category','الصنف')}${th('price','السعر')}${th('cost','التكلفة والسقف')}${th('limit','حد الطلب')}${th('stock','المتاح')}${th('availability','التوفّر')}${th('issues','الجاهزية')}${th('status','الحالة')}<th><span class="sr-only">الإجراءات</span></th></tr></thead><tbody>${productRows(visible,products,d,selected,pulse,st.folded||[],c.availability,new Set(c.marketer_tiers?.enabled?c.marketer_tiers.product_ids:[]))}</tbody></table></div>
   ${caption}`);
- body+=pages;
+ // Last, over the bottom of the list: it covers what comes there and never moves a row (moveBulk in console-app.js).
+ body+=pages+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`;
  return {html:body,shown:rows.length};
 }
 
