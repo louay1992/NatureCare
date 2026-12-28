@@ -1,6 +1,6 @@
 import {arabicError} from './console-errors.js';
 import {custodyFollowupsController} from './console-custody-followups.js';
-import {escapeHTML as E,counted} from './console-model.js';
+import {escapeHTML as E,counted,waiting} from './console-model.js';
 import {button,empty,icon,noRows,clearButton,readError} from './console-views.js';
 import {onPhone,phoneTools,phoneSheet,phoneSearch,phoneFilters,clearFilters,phoneStrip,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDate,auditMoney,auditNumber,auditReference,downloadCustodyExcel,custodyPrintHTML} from './console-custody-export.js';
@@ -26,7 +26,7 @@ function scheduleView(s){
 function historyView(m,failed){
  return `<aside class="panel ca-history" id="custody-audit-history" tabindex="-1" aria-labelledby="custody-audit-history-title"><div class="panel-head"><h2 id="custody-audit-history-title">التقارير المحفوظة</h2></div>
  <form class="ca-history-filter" data-ca-form="archive"><label>من تاريخ<input type="date" name="from" value="${E(m.from)}"></label><label>إلى تاريخ<input type="date" name="to" value="${E(m.to)}"></label>${button('عرض الفترة','ca-history-filter','','secondary')}</form>
- <div aria-busy="${m.archiveBusy}">${m.archiveBusy&&!m.archive?'<p class="padded" role="status">جارٍ تحميل الأرشيف…</p>':''}
+ <div aria-busy="${m.archiveBusy}">${m.archiveBusy&&!m.archive?waiting('جارٍ تحميل الأرشيف',{row:64,head:0,card:64,rows:5}):''}
  ${failed?'<p class="padded">لم تُقرأ التقارير المحفوظة.</p>':m.archiveError?`<p class="padded" role="alert">${E(m.archiveError)} ${button('إعادة المحاولة','ca-refresh','','text')}</p>`:''}
  ${m.archive?.rows?.length?`<ol class="ca-run-list">${m.archive.rows.map(r=>`<li><button type="button" data-action="ca-run" data-value="${E(r.id)}" aria-pressed="${m.selected===r.id}">
   <span>${record(r)} ${status(r.status==='completed'?(r.summary?.difference?'difference':r.summary?.review?'review':'completed'):r.status)}</span>
@@ -106,7 +106,7 @@ export function custodyReconciliationController({backend,canWrite=()=>false,canR
    ${onPhone()?'':exportBar}
    ${m.exportBusy?`<p class="ca-export-status" role="status">${E(m.exportProgress||'جارٍ تحضير الملف…')} ${button('إيقاف التصدير','ca-export-cancel','','text')}</p>`:''}
    ${m.exportError?`<p class="ca-error" role="alert">${E(m.exportError)}</p>`:''}
-   ${m.reportBusy?'<p class="padded" role="status">جارٍ تحميل نتيجة المطابقة…</p>':m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):failed?readError(m.archiveError,'ca-refresh'):!m.loaded?'<p class="padded" role="status">جارٍ تحميل أحدث تقرير…</p>':empty('لا تقرير بعد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet',2)}
+   ${m.reportBusy?waiting('جارٍ تحميل نتيجة المطابقة'):m.reportError?`<p class="padded" role="alert">${E(m.reportError)} ${button('إعادة المحاولة','ca-report-retry','','text')}</p>`:m.report?figuresView(m):failed?readError(m.archiveError,'ca-refresh'):!m.loaded?waiting('جارٍ تحميل أحدث تقرير'):empty('لا تقرير بعد','يظهر أحدث تقرير محفوظ هنا. ويمكن طلب لقطة جديدة عند تفعيل مهمة الخادم.','','','wallet',2)}
    ${onPhone()?exportBar:''}</section>${detailView(m,canReadStatements())}<div data-ca-followup-slot></div></div>${historyView(m,failed)}</div></div>`;
   followups.mount(host.querySelector('[data-ca-followup-slot]'));
   for(const a of['ca-excel','ca-print'])host.querySelector(`[data-action="${a}"]`).disabled=!complete||m.reportBusy||m.exportBusy;

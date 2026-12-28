@@ -1,4 +1,4 @@
-import {escapeHTML as E,number as N,MEMBER_STATES,date,counted,matches} from './console-model.js';
+import {escapeHTML as E,number as N,MEMBER_STATES,date,counted,matches,waiting} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
 import {contact,contactLine} from './console-contact.js';
@@ -12,7 +12,7 @@ export {inviteSheet} from './marketer-app-links.js';
 const count=n=>n==null?'—':N(n);
 const labels={available:'متاح',near:'قارب الاكتمال',exact:'مكتمل',over:'فوق السعة',inactive:'موقوف'};
 const statuses=[['all','كل الحالات'],['active','فعّالة'],['inactive','موقوفة'],['available','متاحة'],['near','قاربت الاكتمال'],['exact','مكتملة بالضبط'],['over','فوق السعة'],['full','بلغت السعة أو تجاوزتها']];
-const chip=(action,value,label,selected,n)=>`<button class="team-chip" type="button" data-action="${action}" data-value="${value}" aria-pressed="${value===selected}">${E(label)}${n!=null?`<b>${N(n)}</b>`:''}</button>`;
+const chip=(action,value,label,selected,n)=>`<button class="team-chip" type="button" data-action="${action}" data-value="${value}" aria-pressed="${value===selected}">${E(label)}${n!=null?`<b>${n==='…'?n:N(n)}</b>`:''}</button>`;
 function leaderFilter(name,label,all,none,rows,value){
  const opts=[['',all],...(none?[['none',none]]:[]),...(rows||[]).map(r=>[r.id,`${r.name} (${N(r.teams)})`])];
  return select(name,label,opts,value);
@@ -57,7 +57,7 @@ function localPanel(s,list,columns,t,found,title,caption,action,placeholder,head
 }
 function practiceTeams(s,d,t){
  const dir=d.teamDirectories?.practice;
- if(!dir)return `<p role="status" class="padded">${d.teamDirectoryErrors?.practice?'تعذّر تحميل فرق التدريب.':'جارٍ تحميل فرق التدريب…'}</p>`;
+ if(!dir)return d.teamDirectoryErrors?.practice?'<p role="status" class="padded">تعذّر تحميل فرق التدريب.</p>':waiting('جارٍ تحميل فرق التدريب',{row:50,card:92});
  const people=new Map(dir.accounts.map(a=>[a.id,a.name]));
  const name=(r,role)=>people.get(r[role+'_id'])||(r[role+'_id']?'حساب غير متاح':'—');
  const rows=dir.teams.filter(x=>matches(t.practice.query,x.name,x.join_code));
@@ -75,16 +75,17 @@ function pendingMembers(s,t,pending,staff){
 }
 function liveTeams(s,t,sum){
  const picks=s.picks?.('teams')||null,f=t.filters,res=t.result,o=t.options||{},totals=capacityTotals(s.data,sum);
+ const known=n=>res||t.error?n:'…';
  const metrics=`<div class="team-bands" role="group" aria-label="فلتر الفرق حسب السعة">
- ${[['all','كل الفرق',sum.teams],['available','متاحة',totals.available],['near','قاربت الاكتمال',totals.near],['exact','مكتملة',totals.exact],['over','فوق السعة',totals.over]].map(([k,l,n])=>chip('team-band',k,l,f.status,n)).join('')}</div>`;
+ ${[['all','كل الفرق',sum.teams],['available','متاحة',totals.available],['near','قاربت الاكتمال',totals.near],['exact','مكتملة',totals.exact],['over','فوق السعة',totals.over]].map(([k,l,n])=>chip('team-band',k,l,f.status,known(n))).join('')}</div>`;
  const choices=`${leaderFilter('supervisor','المشرفة','كل المشرفات','',o.supervisors,f.supervisor)}${leaderFilter('manager','مديرة المبيعات','كل مديرات المبيعات','بلا مديرة',o.managers,f.manager)}${leaderFilter('deputy','النائبة','كل النائبات','بلا نائبة',o.deputies,f.deputy)}
  ${select('status','الحالة',statuses,f.status)}${onPhone()?sortField(s,'teams'):''}`;
  const phone=onPhone(),active=['supervisor','manager','deputy'].filter(k=>f[k]).length+(f.status&&f.status!=='all'?1:0);
- const toolbar=phone?phoneTools(phoneSearch('data-teams-search',f.search,'البحث باسم الفريق أو رقمه أو كوده'),phoneFilters('team-filters',choices,{active,clear:clearFilters('team-reset'),count:res?counted(res.total,'فريق'):''}),res?.rows.length?tickMode(picks):''):`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-teams-search aria-label="البحث باسم الفريق أو رقمه أو كوده" placeholder="اسم الفريق أو رقمه أو كوده…" value="${E(f.search)}"></label>
+ const toolbar=phone?phoneTools(phoneSearch('data-teams-search',f.search,'البحث باسم الفريق أو رقمه أو كوده'),phoneFilters('team-filters',choices,{active,clear:clearFilters('team-reset'),count:res?counted(res.total,'فريق'):''}),(res?res.rows.length:!t.error)?tickMode(picks):''):`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-teams-search aria-label="البحث باسم الفريق أو رقمه أو كوده" placeholder="اسم الفريق أو رقمه أو كوده…" value="${E(f.search)}"></label>
  ${choices}</div>`;
  let body;
  if(t.error)body=`<p class="form-error" role="alert">${E(t.error)} ${button('إعادة المحاولة','teams-reload','','text')}</p>`;
- else if(!res||t.loading&&!t.stay)body='<p class="padded" role="status">جارٍ تحميل الفرق…</p>';
+ else if(!res||t.loading&&!t.stay)body=waiting('جارٍ تحميل الفرق',{row:50,head:42,card:92});
  else if(!res.rows.length)body=noRows({filtered:Object.values(f).some(v=>v&&v!=='all'),clear:clearButton('team-reset'),title:'لا فرق بعد',text:'يجمع الفريق المشرفة ومسوّقاتها تحت كود واحد.',icon:'users-three'});
  else body=`<div class="paged${t.loading?' is-loading':''}"${t.loading?' aria-busy="true"':''}>${phone?phoneCards(res.rows.map(x=>teamCard(x,picks)),'فرق التشغيل',picks):table(heads(s,'teams'),[['name','الفريق والكود',{attrs:tickCell(picks),before:tickAll(picks)}],['marketers','المفعّلات / '+N(sum.capacity??100)],['supervisor','المشرفة والإدارة'],['pending','طلبات الانضمام'],['','الإجراءات']],res.rows.map(x=>teamRow(x,picks)).join(''),'teams-table')}</div>`+pagination(res.offset,res.rows.length,Number(res.total),'teams-page');
  return {bands:phone?'':metrics,panel:`<section class="panel">${quietHead('فرق التشغيل',teamsSummary(sum)+' · سعة الفريق '+count(sum.capacity??100))}${toolbar}${body}</section>`};
@@ -97,7 +98,9 @@ export function teamsPage(s){
  const t=s.teams||blankTeams(),sum=t.result?.summary||{},pending=s.data.memberships.filter(m=>m.status==='pending');
  if(s.filters?.focus==='requests')t.tab='requests';
  if(s.filters?.pending){t.tab='memberships';s.filters={...s.filters,pending:false};}
- const tabs=[['live','فرق التشغيل',sum.teams],['memberships','طلبات الانضمام',pending.length],['requests','فرق قيد المراجعة',sum.team_requests],['practice','فرق التدريب',s.data.teamDirectories?.practice?.teams?.length]];
+ // Not known yet is «…», not nothing: the tabs keep their places when the numbers come.
+ const known=n=>n??(t.result||t.error?null:'…');
+ const tabs=[['live','فرق التشغيل',known(sum.teams)],['memberships','طلبات الانضمام',pending.length],['requests','فرق قيد المراجعة',known(sum.team_requests)],['practice','فرق التدريب',s.data.teamDirectories?.practice?.teams?.length]];
  const errors=Object.values(s.data.teamDirectoryErrors||{}).filter(Boolean).map(m=>`<p class="form-error" role="alert">${E(m)}</p>`).join('');
  const staff=!s.routes||s.routes.some(([id])=>id==='staff');
  const body=t.tab==='requests'?'<div class="tr-slot" data-team-requests-slot></div>':t.tab==='memberships'?pendingMembers(s,t,pending,staff):t.tab==='practice'?practiceTeams(s,s.data,t):'',live=body?null:liveTeams(s,t,sum);

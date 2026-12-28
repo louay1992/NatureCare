@@ -1,7 +1,7 @@
 // Captain operations for the administration: follow-ups (postponed orders and call times), decision requests,
 // round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
 // its lists and record the administration's answers.
-import {escapeHTML as E,number as N,money as M,date,shortDate,hourWord,hours,clock,dayKey,change,counted} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,shortDate,hourWord,hours,clock,dayKey,change,counted,waiting} from './console-model.js';
 import {icon,button,badge,empty,noRows,clearButton,listHead} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {arabicError,missingFunction,unknownOutcome} from './console-errors.js';
@@ -39,9 +39,11 @@ export function deliveryWindow(from,to){
  return date(from)+' – '+(dayKey(from)===dayKey(to)?clock(to):date(to));
 }
 const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value==null||value===''?'—':value}</dd></div>`;
+// Counts that are on their way are «…»; those that could not be read, or that the server does not give, are not there.
+const unread=slice=>slice.result||slice.error?null:undefined;
 const tabs=(label,list,current,counts,action)=>`<div class="segmented ops-tabs" role="tablist" aria-label="${E(label)}">${list.map(([k,l])=>{
- const n=counts&&counts[k]!=null?Number(counts[k]):null;
- return `<button type="button" role="tab" aria-selected="${k===current}" class="button secondary ${k===current?'selected':''}" data-action="${action}" data-value="${k}"><span>${E(l)}</span>${n==null?'':`<b class="ops-count">${N(n)}</b>`}</button>`;
+ const n=counts&&counts[k]!=null?N(Number(counts[k])):counts===undefined?'…':null;
+ return `<button type="button" role="tab" aria-selected="${k===current}" class="button secondary ${k===current?'selected':''}" data-action="${action}" data-value="${k}"><span>${E(l)}</span>${n==null?'':`<b class="ops-count">${n}</b>`}</button>`;
 }).join('')}</div>`;
 const pager=(slice,action)=>{
  const rows=slice.result?.rows?.length||0;
@@ -54,8 +56,8 @@ const pager=(slice,action)=>{
 const opsHead=(title,caption,tabRow,more='',extra='')=>onPhone()?`<h2 class="sr-only">${E(title)}</h2>${phoneTools(tabRow,more)}`
  :`${listHead(title,caption,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabRow}${extra}</div>`;
-const status=(slice,what)=>slice.error?`<div class="inventory-status" role="alert"><p>${E(slice.error)}</p>${button('إعادة المحاولة','ops-refresh')}</div>`
- :slice.loading?`<p class="padded" role="status" aria-live="polite">جارٍ تحميل ${E(what)}…</p>`:'';
+const status=(slice,what,sizes)=>slice.error?`<div class="inventory-status" role="alert"><p>${E(slice.error)}</p>${button('إعادة المحاولة','ops-refresh')}</div>`
+ :slice.loading&&!slice.result?waiting('جارٍ تحميل '+E(what),sizes):'';
 const ops=s=>s.captainOps||blankCaptainOps();
 
 // ---- Follow-ups ----
@@ -100,8 +102,8 @@ export function followupsPage(s){
    <td>${E(called(f.due_at))}</td>
    <td>${f.kind==='postpone'?`<b>${N(f.postpone_count||0)}</b>`:'—'}</td><td>${followupFlags(f)}</td></tr>`).join('')}</tbody></table></div>`}${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا متابعات هنا','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','','calendar-blank'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||null,'ops-tab'),rows.length&&compact()?tickMode(picks):'')}
-  ${status(st,'المتابعات')}${table}</section>`;
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||unread(st),'ops-tab'),(res?rows.length:!st.error)&&compact()?tickMode(picks):'')}
+  ${status(st,'المتابعات',{row:46,card:92})}${table}</section>`;
 }
 function eventText(v){
  const d=v.data||{},parts=[];
@@ -153,8 +155,8 @@ export function decisionsPage(s){
    ${d.answer?`<p class="ops-answer"><b>رد الإدارة:</b> ${E(d.answer)}${d.answered_by?' · '+E(d.answered_by):''}${d.answered_at?' · '+E(date(d.answered_at)):''}</p>`:''}</div>
   ${button(reply(d),'ops-decision',d.id,d.status==='open'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا طلبات قرار هنا','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','','note-pencil'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:null,'ops-tab'))}
-  ${status(st,'الطلبات')}${list}</section>`;
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:unread(st),'ops-tab'))}
+  ${status(st,'الطلبات',{row:116,head:0,card:118})}${list}</section>`;
 }
 export function decisionSheet(d){
  const [label,tone]=DECISION_STATES[d.status]||['—','gray'],open=d.status!=='closed';
@@ -179,7 +181,7 @@ const ROUND_NOTE='تأكيد المراجعة يسجّل أن الإدارة ر�
 export function roundsPage(s){
  const st=ops(s).rounds,res=st.result,rows=res?.rows||[],captains=s.data?.captains||[];
  const captain=`<label class="filter-control"><span class="sr-only">الكابتن</span><select data-ops-field="captain" aria-label="الكابتن"><option value="">كل الكباتن</option>${captains.map(c=>`<option value="${E(c.id)}"${c.id===st.captain?' selected':''}>${E(c.name)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
- const counts=res&&Number.isFinite(Number(res.open))?{submitted:res.open}:null;
+ const counts=res&&Number.isFinite(Number(res.open))?{submitted:res.open}:unread(st);
  const list=rows.length&&onPhone()?phoneCards(rows.map(r=>{const sn=r.snapshot||{},m=sn.money||{};return phoneCard({action:'ops-round',value:r.id,attrs:`data-ops-round="${E(r.id)}"`,title:`الجولة #${r.round_no} · ${r.captain||'—'}`,
    tag:badge(...(ROUND_STATES[r.status]||['—','gray'])),lines:[deliveryWindow(r.period_from,r.period_to),`المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}`],
    amount:E(M(m.closing??0,sn.currency||'ل.س')),side:'العهدة عند الإقفال'});}),'جولات الكباتن')+pager(st,'ops-page')
@@ -206,7 +208,7 @@ export function versionState(captain,latest){
 }
 export function versionsPage(s){
  const st=ops(s).versions,rows=st.result?.rows||[],latest=officialLatest(st);
- const counts=rows.length?{all:rows.length,behind:rows.filter(c=>versionState(c,latest)==='behind').length,silent:rows.filter(c=>versionState(c,latest)==='silent').length}:null;
+ const counts=rows.length?{all:rows.length,behind:rows.filter(c=>versionState(c,latest)==='behind').length,silent:rows.filter(c=>versionState(c,latest)==='silent').length}:unread(st);
  const shown=st.filter==='all'?rows:rows.filter(c=>versionState(c,latest)===st.filter);
  const device=d=>{const old=d.channel==='production'&&latest&&Number(d.version_code)<latest;
   return `<li class="ops-device"><b><bdi dir="ltr">${E(d.app_version)}</bdi></b> ${badge(CHANNELS[d.channel]||d.channel,d.channel==='production'?(old?'amber':'green'):'blue')}
@@ -226,7 +228,7 @@ export function versionsPage(s){
   :st.result&&!st.loading&&!st.error?empty(st.filter==='all'?'لا كباتن بعد':'لا كباتن هنا','يظهر كل كابتن مع أجهزته وإصدار التطبيق على كل جهاز.','','','download-simple'):'';
  const head=latest?`آخر إصدار منشور: ${st.latest.versionName}. يُعدّ الجهاز متأخرًا إذا كان إصداره الرسمي أقدم منه.`:'يُبلّغ التطبيق عن إصداره عند فتحه وعند العودة إليه.';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('إصدارات تطبيق الكابتن',head,tabs('أقسام الإصدارات',VERSION_TABS,st.filter,counts,'ops-tab'))}${onPhone()&&latest?foldNote(head):''}
-  ${status(st,'الإصدارات')}${list}</section>`;
+  ${status(st,'الإصدارات',{row:84,head:0,card:69})}${list}</section>`;
 }
 
 export function roundSheet(r){

@@ -7,7 +7,7 @@
 // (supabase/migrations/20261213150000_incentive_cycles.sql); this page reads it and records decisions.
 // Phones: the plan as a ladder of cards, captains as cards with a selection bar under the thumb, a captain's plan full
 // screen. Desktop: the plan as a table, captains as a table, and the same selection bar.
-import {escapeHTML as E,number as N,money as M,amount,date,percent,longDate,counted,span,matches} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,amount,date,percent,longDate,counted,span,matches,waiting} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
@@ -145,7 +145,7 @@ function history(plan){
 export function incentiveSettingsPage(s){
  const st=s.incentiveSettings||blankIncentiveSettings(),plan=st.plan;
  if(st.error&&!plan)return `<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','incs-refresh')}</div>`;
- if(!plan)return `<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ قراءة خطة الحوافز…</span></div>`;
+ if(!plan)return waiting('جارٍ قراءة خطة الحوافز',{row:72,head:0,card:150,rows:5});
  const counts={ready:plan.captains.filter(c=>c.can_activate).length,running:plan.captains.filter(c=>c.cycle?.state==='open').length,custom:plan.captains.filter(c=>c.custom).length};
  const notice=st.notice?`<div class="creq-done approved incs-notice" role="status"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>${E(st.notice)}</b></div></div>`:'';
  const tabs=`<div class="segmented ops-tabs incs-filters" role="tablist" aria-label="فلاتر الكباتن">${FILTERS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===st.filter}" class="button secondary ${k===st.filter?'selected':''}" data-action="incs-filter" data-value="${k}"><span>${E(l)}</span>${k?`<b class="ops-count">${N(counts[k])}</b>`:''}</button>`).join('')}</div>`;

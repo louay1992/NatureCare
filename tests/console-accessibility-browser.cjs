@@ -67,7 +67,7 @@ const TABS='#page :is([role=tab],.club-tab,[data-action=supply-tab],[data-action
    page.on('request',q=>{if(counted(q))flying++;});for(const end of ['requestfinished','requestfailed'])page.on(end,q=>{if(counted(q)){flying--;quiet=Date.now();}});
    await page.route('**/rest/v1/**',async route=>{if(hold)await hold;await route.continue().catch(()=>{});});
    const settle=async()=>{
-    const waits=()=>page.evaluate(()=>[...document.querySelectorAll('#page [class*=skeleton],#page [aria-busy=true],dialog[open] [class*=skeleton],dialog[open] [aria-busy=true]')].some(e=>e.getClientRects().length));
+    const waits=()=>page.evaluate(()=>[...document.querySelectorAll('#page [class*=skeleton],#page .wait-rows,#page [aria-busy=true],dialog[open] [class*=skeleton],dialog[open] [aria-busy=true]')].some(e=>e.getClientRects().length));
     for(const until=Date.now()+15000;Date.now()<until&&(flying>0||Date.now()-quiet<300||await waits());)await page.waitForTimeout(50);
     await page.waitForTimeout(150);
    };

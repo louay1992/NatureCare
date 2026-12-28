@@ -3,7 +3,7 @@ import {practiceIntro} from './console-practice.js';
 import {tabbar} from './console-shell.js';
 import {have,partOf,faultOf,transitionLink,transitionPage,otpWindowCard,supervisorPresetsSummary,peerTransferPage,diagnosticsPanel,warehouseWorkspace,invoiceWorkspace,transferWorkspace,coverageIssue,coverageMode,shippingPage,
  investPage,followupsPage,decisionsPage,roundsPage,versionsPage,captainRequestsPage,incentivesPage,incentiveSettingsPage,waitSupplyPage,usersPage,teamsPage,teamsLine,ordersPage,cataloguePage} from './console-parts.js';
-import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted,amount,fitted} from './console-model.js';
+import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted,amount,fitted,waiting} from './console-model.js';
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
 export const badge = (label,tone='gray')=>`<span class="badge ${tone}"><i></i>${E(label)}</span>`;
@@ -238,9 +238,9 @@ export function pickupPage(state) {
   && matches(state.query, request.request_no, request.name, request.recipient_name,
    request.recipient_phone, request.phone, request.area, request.captain));
  const counts = result?.counts;
- const waiting = all.filter(request => request.status === 'pending' && pickupMatches(request, {...filters, status: ''}));
- const sum = key => waiting.reduce((total, request) => total + numeric(request[key]), 0);
- const pendingCount = counts ? counts.pending : waiting.length, held = counts ? counts.pending_amount : sum('amount');
+ const unpaid = all.filter(request => request.status === 'pending' && pickupMatches(request, {...filters, status: ''}));
+ const sum = key => unpaid.reduce((total, request) => total + numeric(request[key]), 0);
+ const pendingCount = counts ? counts.pending : unpaid.length, held = counts ? counts.pending_amount : sum('amount');
  const net = counts ? counts.pending_net : sum('net');
  const captains = result?.filter_captains || result?.captains || [], provinces = result?.provinces || [];
  const scope = [filters.captain && 'الكابتن ' + (captains.find(c => c.id === filters.captain)?.name || ''),
@@ -261,10 +261,10 @@ export function pickupPage(state) {
  </div></div>`;
  const error = pickup.error ? readError(pickup.error, 'pickups-refresh') : '';
  // Before the first answer the figures are unknown, not zero.
- const known = value => result ? value : '—';
+ const known = value => result ? value : pickup.error ? '—' : '…';
  const legacy = result?.history_unavailable ? `<p class="info-note" role="status">
   تظهر الطلبات المعلّقة المتاحة. يحتاج سجل الطلبات السابقة إلى تحديث خدمة القبض.</p>` : '';
- const loading = pickup.loading ? '<p class="pickup-loading" role="status" aria-live="polite">جارٍ تحديث طلبات القبض…</p>' : '';
+ const loading = pickup.loading ? result ? '<p class="pickup-loading" role="status" aria-live="polite">جارٍ تحديث طلبات القبض…</p>' : waiting('جارٍ تحميل طلبات القبض', {row: 92, head: 0, card: 118}) : '';
  // The server total counts only when the answer was filtered the way the page is now (an older database ignores them).
  const echo = result?.filters, sameFilters = echo && (echo.captain || '') === (filters.captain || '')
   && (echo.province || '') === (filters.province || '') && (echo.status || '') === (filters.status || '');

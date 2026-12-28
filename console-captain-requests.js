@@ -5,7 +5,7 @@
 // Phones: status tabs, a filter sheet, cards, the record full screen with the decision under the thumb. Desktop: visible
 // filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES). Receiving a payment from a captain with
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
-import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,ago,counted,waiting} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
@@ -29,8 +29,8 @@ const select=(field,label,options,value)=>`<label class="creq-filter"><span>${E(
 
 // ---- The page ----
 function tabs(st,counts){
- return `<div class="segmented ops-tabs creq-tabs" role="tablist" aria-label="حالة الطلبات">${TABS.map(([k,l])=>{const n=counts?.[k];
-  return `<button type="button" role="tab" aria-selected="${k===st.status}" class="button secondary ${k===st.status?'selected':''}" data-action="creq-tab" data-value="${k}"><span>${E(l)}</span>${n==null?'':`<b class="ops-count">${N(n)}</b>`}</button>`;}).join('')}</div>`;
+ return `<div class="segmented ops-tabs creq-tabs" role="tablist" aria-label="حالة الطلبات">${TABS.map(([k,l])=>{const n=counts?counts[k]==null?null:N(counts[k]):st.error?null:'…';
+  return `<button type="button" role="tab" aria-selected="${k===st.status}" class="button secondary ${k===st.status?'selected':''}" data-action="creq-tab" data-value="${k}"><span>${E(l)}</span>${n==null?'':`<b class="ops-count">${n}</b>`}</button>`;}).join('')}</div>`;
 }
 function filters(st,captains){
  const active=[st.kind,st.method,st.captain].filter(Boolean).length;
@@ -64,12 +64,13 @@ export function captainRequestsPage(s){
  const pending=res?.counts?.pending??null,total=res?Number(res.pending_total)||0:null;
  // While new requests wait behind the live button, the sums are of the list as it stands on the server (console-live.js).
  const byKind=k=>(res?.fresh?.rows||rows).filter(r=>r.status==='pending'&&r.kind===k).reduce((a,r)=>a+Number(r.amount),0);
+ const unknown=st.error?'—':'…';
  const hero=`<section class="creq-hero">
-  <article class="creq-stat main${pending?' waiting':''}"><span>${icon('wallet')}قيد التأكيد</span><strong>${pending==null?'—':N(pending)}</strong><small>${total==null?'جارٍ التحميل…':pending?'بقيمة '+E(M(total)):'لا شيء ينتظر قرارك'}</small></article>
-  <article class="creq-stat"><span>${icon('credit-card')}تحويلات للشركة</span><strong class="amount">${st.status==='pending'&&res?E(M(byKind('transfer'))):'—'}</strong><small>نقدي وحوالة بريدية وشام كاش</small></article>
-  <article class="creq-stat"><span>${icon('file-text')}مصاريف عمل</span><strong class="amount">${st.status==='pending'&&res?E(M(byKind('expense'))):'—'}</strong><small>تُخصم من رصيد الكابتن عند الاعتماد</small></article></section>`;
+  <article class="creq-stat main${pending?' waiting':''}"><span>${icon('wallet')}قيد التأكيد</span><strong>${pending==null?unknown:N(pending)}</strong><small>${total==null?st.error?'لم تُقرأ الطلبات.':'جارٍ التحميل…':pending?'بقيمة '+E(M(total)):'لا شيء ينتظر قرارك'}</small></article>
+  <article class="creq-stat"><span>${icon('credit-card')}تحويلات للشركة</span><strong class="amount">${st.status==='pending'&&res?E(M(byKind('transfer'))):res?'—':unknown}</strong><small>نقدي وحوالة بريدية وشام كاش</small></article>
+  <article class="creq-stat"><span>${icon('file-text')}مصاريف عمل</span><strong class="amount">${st.status==='pending'&&res?E(M(byKind('expense'))):res?'—':unknown}</strong><small>تُخصم من رصيد الكابتن عند الاعتماد</small></article></section>`;
  const status=st.error?`<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','creq-refresh')}</div>`
-  :st.loading&&!res?`<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ تحميل الطلبات…</span></div>`:'';
+  :st.loading&&!res?waiting('جارٍ تحميل الطلبات',{card:122}):'';
  const filtered=st.kind||st.method||st.captain||st.q;
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!filtered,clear:clearButton('creq-clear'),title:st.status==='pending'?'لا شيء ينتظر التأكيد':'لا طلبات في هذه الحالة بعد',

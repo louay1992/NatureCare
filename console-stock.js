@@ -1,4 +1,4 @@
-import { escapeHTML as E, number as N, date, shortDate, counted, change } from './console-model.js';
+import { escapeHTML as E, number as N, date, shortDate, counted, change, waiting } from './console-model.js';
 import { badge, button, empty, icon, panelHead, listHead, noRows, clearButton } from './console-views.js';
 import { transferWorkspace } from './console-transfers.js';
 import { hasSupply, supplyPanel } from './console-supply.js';
@@ -65,7 +65,7 @@ export function quickCountPanel(s) {
 function warehouseDirectory(s) {
   const stock = s.stock;
   if (stock.error) return inventoryError(stock.error,'inventory-retry');
-  if (!stock.warehouses) return '<p class="padded" role="status">جارٍ تحميل المستودعات…</p>';
+  if (!stock.warehouses) return `<section class="panel">${onPhone()?listHead('دليل المستودعات'):panelHead('دليل المستودعات')}${waiting('جارٍ تحميل المستودعات',{row:52,card:72})}</section>`;
   if (!stock.warehouses.length) return noRows({title:'لا مستودعات بعد',text:'لكل كابتن مستودع يخرج منه طلبه.',icon:'warehouse'});
   if (onPhone()) return `<section class="panel">${listHead('دليل المستودعات')}${phoneCards(stock.warehouses.map(w=>phoneCard({attrs:`data-warehouse-row="${E(w.id)}"`,title:w.name,
     tag:`<span data-live-state>${w.low?badge('منخفض أو نافد '+N(w.low),'amber'):w.main?badge('رئيسي','green'):''}</span>`,lines:[[w.main&&w.low?'رئيسي':'',w.province,w.captains,counted(w.products,'صنف','موجود')].filter(Boolean).join(' · ')],
@@ -103,7 +103,7 @@ export function warehouseWorkspace(s) {
   // A failed reading says so alone: an empty panel beside it would claim that nothing was asked for.
   if (!st.warehouse) return quickCountPanel(s)+(st.error&&!hasSupply(s)?'':supplyPanel(s))+warehouseDirectory(s);
   const w = st.warehouses?.find(row=>row.id===st.warehouse) || s.data.warehouses.find(row=>row.id===st.warehouse);
-  if (!w) return st.error?inventoryError(st.error,'inventory-retry'):'<p role="status">جارٍ تحميل المستودع…</p>';
+  if (!w) return st.error?inventoryError(st.error,'inventory-retry'):`<section class="panel">${waiting('جارٍ تحميل المستودع')}</section>`;
   const header = `<section class="panel warehouse-profile"><div>
     ${button('كل المستودعات','inventory-warehouse','','text','caret-left')}
     <h2>${E(w.name)}</h2><p>${E(w.province||'')}${w.captains?' · '+E(w.captains):''}</p></div>
@@ -116,7 +116,7 @@ export function warehouseWorkspace(s) {
   if (st.tab==='invoices') return header+invoiceWorkspace(s,true);
   if (st.tab==='transfers') return header+transferWorkspace(s,true);
   if (st.tab==='movements') return header+`<section class="panel">${quietHead('سجل الحركات','يمكن اختيار منتج من جدول المخزون للاطلاع على حركاته وحده.')}
-    ${st.error?inventoryError(st.error,'inventory-retry'):st.loading&&!st.movements?'<p class="padded" role="status">جارٍ تحميل الحركات…</p>':movementTable(st.movements,st.movementOffset,'inventory-move-page',st)}</section>`;
+    ${st.error?inventoryError(st.error,'inventory-retry'):st.loading&&!st.movements?waiting('جارٍ تحميل الحركات'):movementTable(st.movements,st.movementOffset,'inventory-move-page',st)}</section>`;
   const action = `<div class="inventory-actions">${button('تصدير النتائج Excel','export-inventory',w.id)}${button('استيراد جرد','select-inventory',w.id)}
     <input hidden id="inventory-file" type="file" accept=".xlsx"></div>`;
   const choices=`${select('الصنف','category',[['','كل الأصناف'],...s.data.categories.map(p=>[p.id,p.name])],st.category)}
@@ -141,7 +141,7 @@ function stockResults(s) {
   const st=s.stock,th=heads(s,'stock');
   const packed=st.packed&&performance.now()-st.packed.at<PACKED_MS?st.packed:null;
   if (st.error) return inventoryError(st.error,'inventory-retry');
-  if (st.loading&&!st.page) return '<p class="padded" role="status">جارٍ البحث في المخزون…</p>';
+  if (st.loading&&!st.page) return waiting('جارٍ البحث في المخزون',{row:52,head:38,card:98});
   if (!st.page?.rows.length) return noRows({filtered:!!(st.search?.trim()||st.category||st.availability&&st.availability!=='all'),clear:clearButton('list-clear','stock'),title:'لا أصناف في هذا المستودع بعد',text:'تدخل الكميات بفاتورة منتجات أو بمناقلة من مستودع آخر.',icon:'package'});
   if (onPhone()) return `${paged(st,phoneCards(st.page.rows.map(row=>phoneCard({attrs:`data-stock-row="${E(row.product_id)}"${packed?.id===row.product_id||packed?.pair===row.product_id?` data-packed style="--since:${Math.round(packed.at-performance.now())}ms"`:''}`,
     title:row.name,tag:badge(N(row.available)+' · '+stockStates[row.stock_state][0],stockStates[row.stock_state][1]),
@@ -167,7 +167,7 @@ export function invoiceWorkspace(s, scoped=false) {
     :`${(scoped?panelHead:listHead)('فواتير المنتجات','تدخل البنود إلى المخزون عند اعتماد الفاتورة.',add)}
     <div class="inventory-toolbar">${search('البحث برقم الفاتورة أو المرجع أو المصدر',inv.search,'invoice')}
     ${choices}</div>`}
-    ${inv.error?inventoryError(inv.error,'inventory-retry'):inv.loading&&!inv.page?'<p class="padded" role="status">جارٍ تحميل الفواتير…</p>':
+    ${inv.error?inventoryError(inv.error,'inventory-retry'):inv.loading&&!inv.page?waiting('جارٍ تحميل الفواتير',{card:94}):
       inv.page?.rows.length?phone?`${paged(inv,phoneCards(inv.page.rows.map(row=>phoneCard({action:'invoice-view',value:row.id,attrs:`data-invoice-row="${E(row.id)}"`,
         title:row.invoice_no?'فاتورة #'+row.invoice_no:row.reference,tag:`<span data-live-state>${badge(...invoiceStates[row.status])}</span>`,
         lines:[`${row.warehouse_name} · ${row.submitter_name}${selfInvoice(row)?' · فاتورة ذاتية':''}`,{html:`${shortDate(row.received_on)} · ${counted(row.lines,'صنف')}${row.invoice_no&&row.reference?` · <bdi>${E(row.reference)}</bdi>`:''}${invoiceSource(row)?' · '+E(invoiceSource(row)):''}`}]})),'فواتير المنتجات'))}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:`${paged(inv,`<div class="table-scroll stock-data"><table><thead><tr>${th('number','رقم الفاتورة والمرجع')}${th('warehouse','المستودع')}${th('sender','المُرسل')}${th('received','تاريخ الاستلام')}${th('lines','الأصناف')}${th('status','الحالة')}<th><span class="sr-only">الإجراءات</span></th></tr></thead><tbody>

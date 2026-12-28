@@ -3,7 +3,7 @@ import {orderReturnHistory} from './console-order-returns.js';
 // Orders: one server-side list with integrated filters, status counts, quick views and visible filter chips; rich
 // compact rows (number, customer and phone, captain, team, amount, products summarised, status and notes in colour);
 // the full view of one order; and the spreadsheet export and import of orders.
-import {escapeHTML as E,number as N,money as M,date,lookup,amount,percent,clock,dateTime,dayKey,sheetStamp,counted} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,lookup,amount,percent,clock,dateTime,dayKey,sheetStamp,counted,waiting} from './console-model.js';
 import {dropZone} from './console-ui.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {holdFlag,heldOrders} from './console-supply.js';
@@ -222,20 +222,20 @@ export function ordersPage(s){
  const folded=`<div class="bar-folded"><p class="popover-title">الترتيب</p>${arrangements.map(([k,l])=>`<button type="button" class="menu-item${sort===k?' selected':''}" data-action="order-sort" data-value="${k}" aria-pressed="${sort===k}">${E(l)}</button>`).join('')}<button type="button" class="menu-item" data-action="exchanges-menu">${icon('arrows-clockwise')}<span>طلبات التبديل</span></button></div><div class="bar-folded-views"><p class="popover-title">عروض سريعة</p>${viewsPanel.replaceAll('"order-view"','"order-view-menu"')}</div>`;
  const morePanel=`${folded}${!compact()&&res?.rows?.length?'<button type="button" class="menu-item" data-work-columns aria-haspopup="dialog">'+icon('faders')+'<span>ترتيب الأعمدة وإظهارها</span></button>':''}<button type="button" class="menu-item" data-action="orders-export">${icon('download-simple')}<span>تصدير Excel بالفلاتر الحالية</span></button><button type="button" class="menu-item" data-action="orders-import">${icon('arrow-up-right')}<span>استيراد Excel</span></button>`;
  const bar=`<div class="orders-bar"><h1 class="orders-title" title="${E(res?counted(res.total,'طلب'):'')}">الطلبات</h1>
-  ${compact()&&res?.rows?.length?tickMode(picks):''}<label class="page-search">${icon('magnifying-glass')}<input type="search" data-order-filter="search" aria-label="رقم الطلب أو الزبون أو الموبايل أو العنوان" placeholder="بحث: رقم، زبون، موبايل…" value="${E(f.search)}"></label>
+  ${compact()&&(res?res.rows?.length:!st.error)?tickMode(picks):''}<label class="page-search">${icon('magnifying-glass')}<input type="search" data-order-filter="search" aria-label="رقم الطلب أو الزبون أو الموبايل أو العنوان" placeholder="بحث: رقم، زبون، موبايل…" value="${E(f.search)}"></label>
   ${popover('status',st,`${icon('stack')}<span>${E(statusLabel)}</span>${f.stale?'<b class="attn stale">متأخرة</b>':''}${attention}${icon('caret-down')}`,facetsPanel)}
   ${held.size?`<button type="button" class="button text stock-hold-chip" data-action="supply-open" data-value="holds" title="الطلبات التي ينقصها مخزون مستودع الكابتن">${icon('package')}<span>بانتظار المخزون</span><b class="attn">${N(held.size)}</b></button>`:''}
   ${inline('date','التاريخ',DATE_PRESETS,f.date)}
   ${popover('filters',st,`${icon('sliders-horizontal')}<span>فلاتر${active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length?' ('+N(active.filter(k=>k!=='search'&&k!=='date'&&k!=='stale').length)+')':''}</span>`,filtersPanel,'wide')}
   ${inline('sort','الترتيب',arrangements,sort,' bar-fold')}
   ${popover('views',st,`${icon('star-four')}<span class="sr-only">عروض سريعة</span>`,`<p class="popover-title">عروض سريعة</p>${viewsPanel}`,'','عروض سريعة')}
-  <span class="orders-bar-end">${st.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}${popover('more',st,`${icon('dots-three')}<span class="sr-only">تصدير واستيراد</span>`,morePanel,'end','تصدير واستيراد Excel')}${button('طلبات التبديل','exchanges','','secondary bar-fold','arrows-clockwise')}${button('طلب جديد','order-new','','primary','plus')}</span></div>`;
+  <span class="orders-bar-end">${st.loading&&res?`<span class="count-label${compact()?' sr-only':''}" role="status">جارٍ التحديث…</span>`:''}${popover('more',st,`${icon('dots-three')}<span class="sr-only">تصدير واستيراد</span>`,morePanel,'end','تصدير واستيراد Excel')}${button('طلبات التبديل','exchanges','','secondary bar-fold','arrows-clockwise')}${button('طلب جديد','order-new','','primary','plus')}</span></div>`;
  const chip=(k,label,value)=>`<span class="filter-chip"><span>${E(label)}: <b>${E(value)}</b></span><button type="button" data-action="order-filter-clear" data-value="${k}" aria-label="إزالة فلتر ${E(label)}">${icon('x')}</button></span>`;
  const chips=(names.length?[chip('statuses','الحالة',names.join('، '))]:[]).concat(active.map(k=>chip(k,LABELS[k],valueLabel(k,k==='date'?(f.date==='custom'?[f.from,f.to].filter(Boolean).join(' – '):f.date):f[k],d,leaders))));
  const chipRow=chips.length?`<div class="filter-chips" aria-label="الفلاتر المطبّقة">${chips.join('')}${button('مسح الفلاتر','order-filters-reset','','text')}</div>`:'';
  let body;
  if(st.error&&!res)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','orders-reload','','text')}</p>`;
- else if(!res)body='<p class="padded" role="status">جارٍ تحميل الطلبات…</p>';
+ else if(!res)body=waiting('جارٍ تحميل الطلبات',{row:41,head:31,card:232});
  else if(!res.rows.length)body=noRows({filtered:!!(active.length||chosen.size),clear:clearButton('order-filters-reset'),title:'لا طلبات بعد',text:'تظهر الطلبات هنا عند إنشائها.',icon:'package'});
  else{
   const size=st.pageSize||ORDER_PAGE,busy=st.loading?' aria-busy="true"':'';

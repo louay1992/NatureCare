@@ -317,6 +317,7 @@ jobs:
           - { name: orders, file: tests/console-live-browser.cjs }
           - { name: inventory, file: tests/console-live-stock-browser.cjs }
           - { name: home, file: tests/console-live-home-browser.cjs }
+          - { name: waiting, file: tests/console-waiting-browser.cjs }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

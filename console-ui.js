@@ -200,6 +200,23 @@ function status(zone,text,state){
  if(state)zone.dataset.state=state;else delete zone.dataset.state;
 }
 const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+// Grey rows that a slow answer has brought on (.wait-rows and its like in console.css): they stay while the section is drawn
+// again, and what takes their place fades in. A quick answer never shows them, so nothing fades either.
+const GREY=':is(.wait-rows,.skeleton-grid,.ld-skeleton,.ship-skeleton,.inv-skeleton,.offer-skeleton,.ofr-skeleton,.wsup-skeleton,.club-skeleton,.ads-skeleton-wrap,.ap-skeleton)';
+export function watchWaits(){
+ document.addEventListener('animationstart',e=>{
+  const page=e.animationName==='wait-in'?e.target.closest?.('#page'):null;
+  if(!page||'waited' in page.dataset)return;
+  page.dataset.waited='';
+  const lists=()=>[...page.querySelectorAll('.table-scroll,.record-cards,.order-cards-list,.product-grid')].filter(list=>list.getClientRects().length),here=new Set(lists());
+  const watch=new MutationObserver(()=>{
+   if(page.querySelector(GREY))return;
+   watch.disconnect();delete page.dataset.waited;
+   if(!reduced()&&document.documentElement.dataset.motion!=='reduced')for(const list of lists())if(!here.has(list))list.animate([{opacity:0},{opacity:1}],{duration:180,easing:'linear'});
+  });
+  watch.observe(page,{childList:true,subtree:true});
+ });
+}
 export function watchDropZones(){
  let refuseTimer;
  document.addEventListener('dragover',e=>{

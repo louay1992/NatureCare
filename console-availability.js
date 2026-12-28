@@ -6,7 +6,7 @@
 // Phones: a full-screen sheet rising from the bottom; desktop: a panel beside the catalogue list.
 // The sheet repaints by slot, so a choice never replays the motion of the parts it did not change.
 import {arabicError} from './console-errors.js';
-import {escapeHTML as E,number as N,money as M,date,shortDate,ago,counted,matches} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,shortDate,ago,counted,matches,waiting} from './console-model.js';
 import {icon,button,badge} from './console-views.js';
 export {blankInquiries} from './console-state.js';
 
@@ -395,7 +395,7 @@ export function inquiryGroups(list,product=''){
 export const replyText=(kind,period)=>{const t=REPLIES.find(r=>r[0]===kind)?.[2]||'';return t.replace('[مدة]',period?.trim()||'[مدة]');};
 export function inquiriesWorkspace(iq,canEdit){
  if(iq.error&&!iq.list)return `<p class="form-error padded" role="alert">${E(iq.error)} ${button('إعادة المحاولة','inq-refresh','','text')}</p>`;
- if(!iq.list)return `<div class="wsup-skeleton" role="status" aria-label="جارٍ تحميل الاستعلامات">${'<span></span>'.repeat(3)}</div>`;
+ if(!iq.list)return waiting('جارٍ تحميل الاستعلامات',{row:180,head:0,card:220,rows:3});
  const groups=inquiryGroups(iq.list,iq.product);
  const filter=iq.product?`<p class="inq-filter">${icon('leaf')} استعلامات منتج واحد ${button('عرض كل الاستعلامات','inq-all','','text','x')}</p>`:'';
  if(!groups.length)return filter+`<div class="empty"><span class="empty-icon">${icon('chat-circle')}</span><h2>لا استعلامات مفتوحة</h2><p>حين تضغط مسوّقة «نبّهيني عند التوفّر» على منتج غير متاح، يصل استعلامها هنا لتردي عليه.</p></div>`;

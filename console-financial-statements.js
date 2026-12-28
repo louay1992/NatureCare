@@ -1,6 +1,6 @@
 import {arabicError} from './console-errors.js';
 import {askPeople} from './console-search.js';
-import {escapeHTML as E, number as N, amount, change, longDate, clock, clockSeconds, counted} from './console-model.js';
+import {escapeHTML as E, number as N, amount, change, longDate, clock, clockSeconds, counted, waiting} from './console-model.js';
 import {button, empty, icon, panelHead, noRows, clearButton} from './console-views.js';
 import {onPhone, phoneTools, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSheet} from './console-phone-lists.js';
 
@@ -69,7 +69,7 @@ function peoplePanel(model) {
   </form>
   <p id="finance-search-hint" class="finance-search-hint">تظهر الحسابات بعد البحث بالاسم أو رقم الموبايل أو الفريق.</p>
   <div data-finance-people aria-busy="${peopleBusy}" aria-live="polite">
-   ${!search || (!people && !peopleBusy && !peopleError) ? '' : peopleBusy ? '<p class="padded" role="status">جارٍ جلب الحسابات…</p>' :
+   ${!search || (!people && !peopleBusy && !peopleError) ? '' : peopleBusy ? waiting('جارٍ جلب الحسابات',{row:56,head:0,card:64,rows:4}) :
     peopleError ? `<p class="padded" role="alert">${E(peopleError)} ${button('إعادة المحاولة','fs-people-retry')}</p>` :
     people?.rows.length ? `<div class="finance-people-list">${people.rows.map(p => `<button class="finance-person" type="button"
      data-action="fs-select" data-value="${E(personKey(p))}" aria-pressed="${selected === personKey(p)}">
@@ -207,7 +207,7 @@ function statementPanel(model) {
  return `<section class="panel finance-statement" aria-busy="${statementBusy}">
   ${phone ? '' : panelHead(statement?.person.name || model.personName || 'كشف الحساب',about(statement),refresh)}
   ${phone ? phoneTools(filterPanel(model),phoneSheet('statement-export','تصدير الكشف',`${icon('download-simple')}<span>تصدير</span>`,exports),refresh) : filterPanel(model) + exports}
-  ${statementBusy ? '<p class="padded" role="status">جارٍ تحميل الحركات…</p>' :
+  ${statementBusy ? waiting('جارٍ تحميل الحركات',{card:112}) :
    statementError ? `<p class="padded" role="alert">${E(statementError)}</p>` :
    statement ? `
     <div class="finance-books">${statement.summaries.filter(s => !filters.book || s.book === filters.book)

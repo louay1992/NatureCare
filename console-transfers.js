@@ -1,6 +1,6 @@
 import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
-import {escapeHTML as E, number as N, date, counted} from './console-model.js';
+import {escapeHTML as E, number as N, date, counted, waiting} from './console-model.js';
 import {badge, button, panelHead, listHead, noRows, clearButton} from './console-views.js';
 import {sheetHead} from './console-views.js';
 import {stockPager,paged} from './console-stock.js';
@@ -37,7 +37,7 @@ export function transferWorkspace(s,inside=false) {
   const warehouse = inside ? s.stock.warehouse : t.warehouse;
   const phone = onPhone(), th = heads(s,'transfers');
   const body = t.error ? `<div class="inventory-status" role="alert"><p>${E(t.error)}</p>${button('إعادة المحاولة','transfer-retry')}</div>` :
-    !t.page ? '<p class="padded" role="status">جارٍ تحميل المناقلات…</p>' : !t.page.rows.length ?
+    !t.page ? waiting('جارٍ تحميل المناقلات',{row:48,card:116}) : !t.page.rows.length ?
       noRows({filtered:!!(!inside&&t.warehouse||t.status&&t.status!=='all'),clear:clearButton('list-clear','transfers'),title:'لا مناقلات بعد',
         text:'المناقلة تنقل كمية من مستودع إلى آخر، وتظهر هنا حتى استلامها.',icon:'truck'}) : phone ? `${paged(t,phoneCards(t.page.rows.map(r=>phoneCard({action:'transfer-view',value:r.id,attrs:`data-transfer-row="${E(r.id)}"`,title:`${r.source_name} ← ${r.destination_name}`,tag:status(r.status),
           lines:[{html:`مناقلة ${N(r.transfer_no)}${r.shipping_reference?` · <bdi>${E(r.shipping_reference)}</bdi>`:''} · ${E(r.captain_name||'بلا كابتن')}`},

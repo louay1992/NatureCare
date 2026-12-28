@@ -161,11 +161,9 @@ export const PRODUCT_FIELDS={name:'الاسم',price:'السعر',price_usd:'ا�
 export const canPostpone=o=>statusKey(o)!=='waiting'&&!!o.captain_id&&!!ORDER_STATES[o.status]&&!['new','delivered','cancelled','returned','rejected'].includes(o.status);
 
 // ---- What stands in the place of a list until its first answer ----
-/** Grey rows as tall as the list's own: `row` and `head` in a table, `card` on a phone, in pixels at the usual size of text. They are seen only when the answer
-    takes longer than 150 ms (.wait-rows in console.css), and drawn again while they wait they go on from where they were. */
-export function waitRows({row=46,head=37,card=96,rows=7}={}){
- const standing=globalThis.document?.querySelector?.('#page .wait-rows')?.getAnimations?.()[0]?.currentTime;
- return `<div class="wait-rows" aria-hidden="true" style="--row:${row/16}rem;--head:${head/16}rem;--card:${card/16}rem${standing>0?`;--since:-${Math.round(standing)}ms`:''}">${'<i></i>'.repeat(rows)}</div>`;
-}
+/** Grey rows as tall as the list's own: `row` and `head` in a table, `card` on a phone, in pixels at the usual size of text.
+    `flat` is a phone's list without cards, and its number is the height of what stands over its rows.
+    They are seen only when the answer takes longer than 150 ms (.wait-rows in console.css, watchWaits in console-ui.js). */
+export const waitRows=({row=46,head=37,card=96,flat,rows=7}={})=>`<div class="wait-rows${flat==null?'':' flat'}" aria-hidden="true" style="--row:${row/16}rem;--head:${head/16}rem;--card:${card/16}rem${flat==null?'':`;--over:${flat/16}rem`}">${'<i></i>'.repeat(rows)}</div>`;
 /** The same with its words, which only a screen reader is told. */
 export const waiting=(words,sizes)=>`<p class="sr-only" role="status">${words}…</p>${waitRows(sizes)}`;

@@ -1,6 +1,6 @@
 // User management: one compact, server-paginated list per kind of user, and a details sheet with everything about a
 // person. Built for tens of thousands of marketers: the console holds one page of rows at a time, never everyone.
-import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted,matches} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted,matches,waiting} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneSearch,phoneSheet,phoneCard,phoneCards} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
@@ -59,7 +59,7 @@ const HEADS={
 
 function trainingList(u){
  if(u.trainingError)return `<p class="form-error" role="alert">${E(u.trainingError)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
- if(!u.training)return '<p class="padded" role="status">جارٍ تحميل حسابات التدريب…</p>';
+ if(!u.training)return waiting('جارٍ تحميل حسابات التدريب',{row:55,card:92});
  const q=u.query.trim(),rows=u.training.filter(a=>matches(q,a.name,a.phone));
  if(!rows.length)return noRows({filtered:!!q,clear:clearButton('list-clear','users'),title:'لا حسابات تدريب بعد',text:'يظهر الحساب هنا عند إنشائه في فريق تدريب.',icon:'users-three'});
  if(onPhone())return phoneCards(rows.map(a=>phoneCard({cls:'training-row',title:a.name,tag:a.role==='marketer'?badge(a.approved?'عضوية فعّالة':'بانتظار المشرفة',a.approved?'green':'amber'):badge('فعّال','green'),
@@ -69,7 +69,7 @@ function trainingList(u){
 
 function adminAccounts(u){
  if(u.error)return `<p class="padded form-error" role="alert">${E(u.error)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
- if(!u.admins)return '<p class="padded" role="status">جارٍ تحميل حسابات اللوحة…</p>';
+ if(!u.admins)return waiting('جارٍ تحميل حسابات اللوحة',{row:72,head:0,card:120});
  const query=u.adminQuery.trim();
  const rows=u.admins.filter(a=>matches(query,a.name,a.email));
  if(!rows.length)return noRows({filtered:!!query,clear:clearButton('list-clear','users'),title:'لا حسابات للوحة بعد',text:'يُضاف المستخدم بدعوة تصله بالبريد.',icon:'shield-check'});
@@ -111,7 +111,7 @@ export function usersPage(s){
  const kinds=s.isOwner?[['admin','حسابات اللوحة'],...USER_KINDS]:USER_KINDS;
  const tabs=`<div class="segmented" role="tablist" aria-label="نوع المستخدم">${kinds.map(([k,l])=>{
   const n=k==='admin'?u.admins?.length:k==='training'?u.training?.length:counts[k];
-  return `<button type="button" role="tab" aria-selected="${k===u.role}" class="button secondary ${k===u.role?'selected':''}" data-action="users-role" data-value="${k}"><span>${E(l)}</span>${n==null?'':` <b class="count-label">${N(n)}</b>`}</button>`;
+  return `<button type="button" role="tab" aria-selected="${k===u.role}" class="button secondary ${k===u.role?'selected':''}" data-action="users-role" data-value="${k}"><span>${E(l)}</span>${n==null&&u.error?'':` <b class="count-label">${n==null?'…':N(n)}</b>`}</button>`;
  }).join('')}</div>`;
  const searchLabel=administrative?'البحث بالاسم أو البريد الإلكتروني':'البحث بالاسم أو الموبايل أو رمز الفريق';
  const searchBox=`<label class="page-search">${icon('magnifying-glass')}<input type="search" ${administrative?'data-admin-users-search':'data-page-search data-users-search'} aria-label="${searchLabel}" placeholder="${searchLabel}…" value="${E(administrative?u.adminQuery:u.query)}"></label>`;
@@ -121,7 +121,7 @@ export function usersPage(s){
  if(administrative)body=adminAccounts(u);
  else if(u.role==='training')body=trainingList(u);
  else if(u.error&&!res)body=`<p class="form-error" role="alert">${E(u.error)} ${button('إعادة المحاولة','users-reload','','text')}</p>`;
- else if(!res)body='<p class="padded" role="status">جارٍ تحميل المستخدمين…</p>';
+ else if(!res)body=waiting('جارٍ تحميل المستخدمين',{row:55,card:122});
  else if(!res.rows.length)body=noRows({filtered:!!(u.query.trim()||u.role==='marketer'&&u.withoutTeam),clear:clearButton('list-clear','users'),title:'لا مستخدمين بعد',text:'تظهر الحسابات هنا عند إنشائها.',icon:'users-three'});
  else{
   const kind=u.role==='captain'?'captain':u.role==='marketer'?'marketer':'leader',row={captain:captainRow,marketer:marketerRow,leader:leaderRow}[kind];
@@ -129,12 +129,12 @@ export function usersPage(s){
   body=`${onPhone()?phoneCards(res.rows.map(r=>personCard(kind,r)),'المستخدمون'):`<div class="table-scroll"><table class="users-table"><thead><tr>${HEADS[kind].map(([by,label])=>th(by,label)).join('')}</tr></thead><tbody>${res.rows.map(row).join('')}</tbody></table></div>`}
    <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','users-page','prev','secondary'):''}${to<total?button('التالي','users-page','next','secondary'):''}</span></div>`;
  }
- const status=u.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':'';
+ const waits=!res&&!u.error&&!!list,status=u.loading&&!waits?'<span class="count-label" role="status">جارٍ التحديث…</span>':'';
  const action=administrative?button('دعوة مستخدم','users-invite-admin','','primary','plus'):button('حساب جديد','edit','staff','primary','plus');
  const caption=administrative?'من يدخل لوحة الإدارة وما يصل إليه. يمكن دعوة مستخدم جديد وتحديد وصوله.':'كل نوع في قائمة مستقلة تُحمَّل صفحة صفحة من الخادم.';
  const order=onPhone()&&list?sortField(s,list):'';
  if(onPhone())return `<section class="panel"><h2 class="sr-only">المستخدمون</h2>${phoneTools(tabs)}
-  ${phoneTools(phoneSearch(administrative?'data-admin-users-search':'data-page-search data-users-search',administrative?u.adminQuery:u.query,searchLabel),order?phoneSheet('users-sort','الترتيب',`${icon('sliders-horizontal')}<span class="sr-only">الترتيب</span>`,order):'',administrative?button('دعوة مستخدم','users-invite-admin','','primary icon-button','plus'):button('حساب جديد','edit','staff','primary icon-button','plus'))}${status}${body}</section>`;
+  ${phoneTools(phoneSearch(administrative?'data-admin-users-search':'data-page-search data-users-search',administrative?u.adminQuery:u.query,searchLabel),order?phoneSheet('users-sort','الترتيب',`${icon('sliders-horizontal')}<span class="sr-only">الترتيب</span>`,order):waits?`<button type="button" class="button secondary icon-button" disabled>${icon('sliders-horizontal')}<span class="sr-only">الترتيب</span></button>`:'',administrative?button('دعوة مستخدم','users-invite-admin','','primary icon-button','plus'):button('حساب جديد','edit','staff','primary icon-button','plus'))}${status}${body}</section>`;
  return `<section class="panel">${listHead('المستخدمون',caption,action)}<div class="toolbar">${tabs}</div><div class="toolbar">${searchBox}${status}</div>${body}</section>`;
 }
 

@@ -5063,20 +5063,25 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .pager-size .icon{position:absolute;inset-inline-end:8px;width:14px;height:14px;pointer-events:none}
 .pager-error{flex-basis:100%;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:#f7eae5;color:#8a3f31;font-size:13px}.pager-error .icon{width:18px;height:18px}.pager-error span{flex:1}
 /* What stands for the rows of a list until its first answer (waiting() in console-model.js): as tall as they are, so nothing moves
-   when they come, and seen only when the answer takes longer than 150 ms. */
-.wait-rows{overflow:hidden;padding-block-start:var(--head);animation:wait-in .18s linear calc(.15s + var(--since,0ms)) backwards,wait-breathe 1.2s ease-in-out calc(.8s + var(--since,0ms)) infinite alternate}
+   when they come. It is seen only when the answer takes longer than 150 ms, and then stays when the section is drawn again while it
+   waits (data-waited, watchWaits in console-ui.js). The older grey shapes keep the same rule. */
+.wait-rows{overflow:hidden;padding-block-start:var(--head)}
 .wait-rows i{display:flex;align-items:center;block-size:var(--row);padding-inline:14px;border-block-start:1px solid var(--line)}
 .wait-rows i::before{content:"";flex:1;block-size:11px;background:linear-gradient(var(--line) 0 0) 100% 0/20% 100%,linear-gradient(var(--line) 0 0) 68% 0/15% 100%,linear-gradient(var(--line) 0 0) 36% 0/18% 100%,linear-gradient(var(--line) 0 0) 0 0/9% 100%;background-repeat:no-repeat}
 @media(max-width:760px){
- .wait-rows{display:grid;gap:8px;padding:0 10px 10px}
+ .wait-rows{display:grid;gap:8px;padding:8px 10px 10px}
  .wait-rows i{align-items:flex-start;block-size:var(--card);padding:16px 14px;border:1px solid var(--line);border-radius:14px}
- .wait-rows i::before{block-size:36px;background:linear-gradient(var(--line) 0 0) 100% 0/42% 12px,linear-gradient(var(--line) 0 0) 0 0/20% 12px,linear-gradient(var(--line) 0 0) 100% 100%/64% 11px;background-repeat:no-repeat}
+ .wait-rows i::before{block-size:100%;background:linear-gradient(var(--line) 0 0) 100% 0/42% 12px,linear-gradient(var(--line) 0 0) 0 0/20% 12px,linear-gradient(var(--line) 0 0) 100% 26px/64% 11px,linear-gradient(var(--line) 0 0) 100% 100%/30% clamp(0px,(100% - 56px)*9,12px);background-repeat:no-repeat}
+ .wait-rows.flat{gap:0;padding:var(--over) 0 0}
+ .wait-rows.flat i{border:0;border-block-start:1px solid var(--line);border-radius:0}
 }
+#page:not([data-waited]) :is(.wait-rows,.ship-skeleton,.inv-skeleton,.inv-kpi.is-skeleton,.offer-skeleton,.ofr-skeleton,.wsup-skeleton,.club-skeleton,.ads-skeleton-wrap,.ap-skeleton,.ld-skeleton,.attention-skeleton,.skeleton-grid){animation:wait-in .18s linear .15s backwards}
 @keyframes wait-in{from{opacity:0}}
-@keyframes wait-breathe{to{opacity:.55}}
-:root[data-motion=reduced] .wait-rows{animation:wait-in 1ms linear calc(.15s + var(--since,0ms)) backwards!important}
-@media(prefers-reduced-motion:reduce){.wait-rows{animation:wait-in 1ms linear calc(.15s + var(--since,0ms)) backwards!important}}
+:root[data-motion=reduced] #page:not([data-waited]) .wait-rows{animation:wait-in 1ms linear .15s backwards!important}
+@media(prefers-reduced-motion:reduce){#page:not([data-waited]) .wait-rows{animation:wait-in 1ms linear .15s backwards!important}}
 .partner-files{display:grid;place-items:center;min-block-size:100dvh;padding:16px}
+.ops-panel[aria-busy=true]>:is(.table-scroll,.record-cards){animation:list-busy .16s linear .15s forwards}
+@keyframes list-busy{to{opacity:.55}}
 .paged{position:relative}.paged>*{transition:opacity .16s var(--curve)}.paged.is-loading>*{opacity:.55}
 .paged.is-loading::before{content:"";position:absolute;z-index:3;inset-inline:0;top:0;height:2px;background:linear-gradient(90deg,transparent,var(--brand),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:paged-bar 1s var(--curve) infinite}
 @keyframes paged-bar{from{background-position:-40% 0}to{background-position:140% 0}}

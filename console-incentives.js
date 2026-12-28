@@ -7,7 +7,7 @@
 // The server owns every rule (supabase/migrations/20261213150000_incentive_cycles.sql); these screens read it and
 // record decisions. Phones: a filter sheet, cards and the record full screen with its main action under the thumb.
 // Desktop: visible filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES).
-import {escapeHTML as E,number as N,money as M,date,counted,percent} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,counted,percent,waiting} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {dayText} from './console-incentive-settings.js';
@@ -35,13 +35,13 @@ const amountOf=r=>r.state==='open'||r.state==='ready'||r.state==='review'||!r.en
 const payLine=r=>r.per_order>0||r.bonus>0?E(M(r.per_order,r.currency))+' للطلب'+(r.bonus>0?' + '+E(M(r.bonus,r.currency)):''):r.tier?'':UNCLASSIFIED;
 
 // ---- The page ----
-function hero(res){
- const t=res?.totals,tiers=t?.tiers||{},states=t?.states||{};
- const expected=t?Object.entries(t.expected||{}).map(([c,a])=>M(a,c)).join(' + ')||M(0):'—';
+function hero(res,failed){
+ const t=res?.totals,unknown=failed?'—':'…',wait=failed?'لم تُقرأ الدورات.':'جارٍ التحميل…',tiers=t?.tiers||{},states=t?.states||{};
+ const expected=t?Object.entries(t.expected||{}).map(([c,a])=>M(a,c)).join(' + ')||M(0):unknown;
  return `<section class="inc-hero" aria-label="ملخص الحوافز" aria-live="polite" tabindex="0">
-  <article class="creq-stat main"><span>${icon('percent')}المتوقع للدورات الحالية</span><strong class="amount">${E(expected)}</strong><small>${t?`${counted(states.open||0,'دورة','جارٍ')} · ${N((states.ready||0)+(states.review||0))} بانتظار الكشف · المدفوع ${E(M(t.paid||0))}`:'جارٍ التحميل…'}</small></article>
-  <article class="creq-stat"><span>${icon('star-four')}توزيع الباقات</span><div class="inc-tier-strip" role="list">${TIERS.map(([k,n])=>`<span role="listitem" class="inc-tier ${k}" title="${E(n)}"><i aria-hidden="true"></i><b>${N(tiers[k]||0)}</b><small>${E(n.replace(/^ال/,''))}</small></span>`).join('')}<span role="listitem" class="inc-tier none"><i aria-hidden="true"></i><b>${N(tiers.none||0)}</b><small>${UNCLASSIFIED}</small></span></div></article>
-  <article class="creq-stat${t&&(t.needs_review||t.objections)?' main waiting':''}"><span>${icon('warning-circle')}تحتاج قرارك</span><strong>${t?N((t.needs_review||0)+(t.objections||0)):'—'}</strong><small>${t?`${counted(t.needs_review||0,'طلب')} بلا تصنيف · ${counted(t.objections||0,'اعتراض')} · ${counted(t.near_threshold||0,'كابتن')} قرب الباقة التالية`:'جارٍ التحميل…'}</small></article></section>`;
+  <article class="creq-stat main"><span>${icon('percent')}المتوقع للدورات الحالية</span><strong class="amount">${E(expected)}</strong><small>${t?`${counted(states.open||0,'دورة','جارٍ')} · ${N((states.ready||0)+(states.review||0))} بانتظار الكشف · المدفوع ${E(M(t.paid||0))}`:wait}</small></article>
+  <article class="creq-stat"><span>${icon('star-four')}توزيع الباقات</span><div class="inc-tier-strip" role="list">${TIERS.map(([k,n])=>`<span role="listitem" class="inc-tier ${k}" title="${E(n)}"><i aria-hidden="true"></i><b>${t?N(tiers[k]||0):unknown}</b><small>${E(n.replace(/^ال/,''))}</small></span>`).join('')}<span role="listitem" class="inc-tier none"><i aria-hidden="true"></i><b>${t?N(tiers.none||0):unknown}</b><small>${UNCLASSIFIED}</small></span></div></article>
+  <article class="creq-stat${t&&(t.needs_review||t.objections)?' main waiting':''}"><span>${icon('warning-circle')}تحتاج قرارك</span><strong>${t?N((t.needs_review||0)+(t.objections||0)):unknown}</strong><small>${t?`${counted(t.needs_review||0,'طلب')} بلا تصنيف · ${counted(t.objections||0,'اعتراض')} · ${counted(t.near_threshold||0,'كابتن')} قرب الباقة التالية`:wait}</small></article></section>`;
 }
 function filters(st,res){
  const provinces=[...new Map((res?.rows||[]).filter(r=>r.province_id).map(r=>[r.province_id,r.province])).entries()];
@@ -76,10 +76,10 @@ const pager=st=>{const res=st.result,rows=res?.rows?.length||0;if(!res||res.tota
 export function incentivesPage(s){
  const st=s.incentives||blankIncentives(),res=st.result,rows=res?.rows||[];
  const status=st.error?`<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','inc-refresh')}</div>`
-  :st.loading&&!res?`<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ حساب حوافز الكباتن…</span></div>`:'';
+  :st.loading&&!res?waiting('جارٍ حساب حوافز الكباتن',{row:52,card:132}):'';
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!(st.q||st.status||st.province),clear:clearButton('inc-clear'),off:'تبدأ دورة الكابتن عند تفعيل حوافزه، وتمتد شهرًا من لحظة التفعيل.',on:button('إعدادات حوافز التوصيل','route','incentive-settings','primary','sliders-horizontal')}):'';
- return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">دورات الحوافز</h2>${phoneTools(phoneSearch('data-inc-search',st.q,'البحث باسم الكابتن أو رقمه'),filters(st,res))}`
+ return `${hero(res,!!st.error)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">دورات الحوافز</h2>${phoneTools(phoneSearch('data-inc-search',st.q,'البحث باسم الكابتن أو رقمه'),filters(st,res))}`
   :`${listHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة).',button('تحديث','inc-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>`}
   ${status}${list}</section>`;

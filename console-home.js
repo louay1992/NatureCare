@@ -5,7 +5,7 @@
 // movement of the orders, the ring their distribution, the bars the captains' cash.
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
-import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago,PRODUCT_FIELDS} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago,PRODUCT_FIELDS,waiting} from './console-model.js';
 import {icon,button,badge,empty,readError,panelHead,listHead,attentionRow,noRows,clearButton} from './console-views.js';
 import {opsHomePanel,opsHomeItems,requestsHomeItem,requestsHomePanel,peerHomePanel,peerHomeItems} from './console-home-work.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
@@ -252,7 +252,7 @@ export function auditPage(s){
   ${a.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}</div></div>`;
  let body;
  if(a.error&&!res)body=readError(a.error,'audit-retry');
- else if(!res)body='<p class="padded" role="status">جارٍ تحميل السجل…</p>';
+ else if(!res)body=waiting('جارٍ تحميل السجل',{card:92});
  else if(!res.rows.length)body=noRows({filtered:Object.values(f).some(Boolean),clear:clearButton('list-clear','audit'),title:'لا سجلات بعد',text:'تظهر التغييرات بعد أول عملية محفوظة.',icon:'clock-counter-clockwise'});
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);

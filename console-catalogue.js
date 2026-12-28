@@ -7,7 +7,7 @@ import {galleryPanel,galleryPreview} from './console-gallery.js';
 // Automatic rankings (docs/offers-variants-plan.ar.md, phase 1; admin_catalogue since 20261207010000): «وصل حديثاً» and
 // «الأكثر طلباً» as tags, a filter (visible on desktop, in the filters sheet on phones) and a settings sheet whose live
 // preview reads the products already loaded. The server stays the only judge of the ranks it sends.
-import {escapeHTML as E,number as N,money as M,date,lookup,amount,percent,longDate,dateTime,monthName,dayRange,counted,span,localStamp,matches} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,lookup,amount,percent,longDate,dateTime,monthName,dayRange,counted,span,localStamp,matches,waiting} from './console-model.js';
 import {searchable,searcher} from './console-search.js';
 import {teamPriceSpan,wholeTeamPrice,marketerCeiling} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
@@ -365,7 +365,7 @@ export function catalogueBulk(s,selected=new Set(s.catalogue.selected)){
 // The part of the products tab that follows the filters, the page and the selection: the warning, the bulk bar, the
 // list (table or cards) with its caption and pager. cataloguePage draws it inside the page; the console draws it alone.
 // The filters sheet's button; the list's partial repaint (paintCatalogueResults) writes it again.
-export const showResults=n=>'عرض النتائج ('+N(n)+')';
+export const showResults=n=>'عرض النتائج ('+(n==null?'…':N(n))+')';
 export function catalogueResults(s){
  const d=s.data,st=s.catalogue,c=st.data,f=st.filters,products=c?.products||[];
  const index=catalogueIndex(c),counts=Object.fromEntries(Object.keys(PRODUCT_STATUS).map(k=>[k,index.status[k]||0]));
@@ -387,31 +387,35 @@ export function catalogueResults(s){
  return {html:body,shown:rows.length};
 }
 
+// The usual height of a product in the table and in the phone's list, for the rows that stand for them.
+const ROW={row:53,head:40,card:88,flat:45};
 export function cataloguePage(s){
- const d=s.data,st=s.catalogue||blankCatalogue(),c=st.data,f=st.filters;
+ const d=s.data,st=s.catalogue||blankCatalogue(),here=!!st.data,f=st.filters;
+ // Until the first answer the products have their bar and tools, so the list comes in its own place; every count is «…».
+ const c=st.data||(!st.error&&st.tab==='products'?{products:[],collections:[],rankings:{}}:null),count=n=>here?N(n):'…';
  const products=c?.products||[],collections=c?.collections||[];
  const index=catalogueIndex(c),counts=Object.fromEntries(Object.keys(PRODUCT_STATUS).map(k=>[k,index.status[k]||0]));
  const offerList=st.offers?.list;
- const tabs=`<div class="segmented compact-tabs" role="tablist" aria-label="أقسام المنتجات">${[['products','المنتجات',products.length],['collections','المجموعات التسويقية',collections.length],['categories','الأصناف',d.categories.length],['offers','العروض',offerList?offerList.length:st.offers?.error?'—':null],['inquiries','استعلامات التوفّر',s.inquiries?.list?inquiryGroups(s.inquiries.list).length:s.inquiries?.error?'—':null]].map(([k,l,n])=>
-  `<button type="button" role="tab" aria-selected="${st.tab===k}" class="button ${st.tab===k?'selected':'plain'}" data-action="cat-tab" data-value="${k}">${k==='offers'?icon('ticket'):k==='inquiries'?icon('chat-circle'):''}<span>${E(l)}</span> <b class="count-label">${n==null?'…':typeof n==='string'?n:N(n)}</b></button>`).join('')}</div>`;
+ const tabs=`<div class="segmented compact-tabs" role="tablist" aria-label="أقسام المنتجات">${[['products','المنتجات',here?products.length:st.error?'—':null],['collections','المجموعات التسويقية',here?collections.length:st.error?'—':null],['categories','الأصناف',d.categories.length],['offers','العروض',offerList?offerList.length:st.offers?.error?'—':null],['inquiries','استعلامات التوفّر',s.inquiries?.list?inquiryGroups(s.inquiries.list).length:s.inquiries?.error?'—':s.inquiries?.loading?null:'']].map(([k,l,n])=>
+  `<button type="button" role="tab" aria-selected="${st.tab===k}" class="button ${st.tab===k?'selected':'plain'}" data-action="cat-tab" data-value="${k}">${k==='offers'?icon('ticket'):k==='inquiries'?icon('chat-circle'):''}<span>${E(l)}</span> ${n===''?'':`<b class="count-label">${n==null?'…':typeof n==='string'?n:N(n)}</b>`}</button>`).join('')}</div>`;
  let body='',tools='',action='',rankBar='',viewSwitch='';
  // The offers read their own list, so they draw (and fail) on their own, whatever the catalogue's own read did.
  if(st.tab==='offers')({body,tools,action,bar:rankBar}=offersWorkspace(s,st,c,d));
  else if(st.tab==='inquiries')body=`<p class="info-note padded-note">${icon('chat-circle')} حين لا يتوفر منتج في محافظتها، تضغط المسوّقة «نبّهيني عند التوفّر» فيصل استعلامها هنا. ردّي مرة واحدة على كل من سأل عن المنتج نفسه في المحافظة نفسها.</p>`+inquiriesWorkspace(s.inquiries||blankInquiries(),!s.scoped||s.permissions?.get('catalogue')==='write');
  else if(!c&&st.error)body=`<p class="form-error padded" role="alert">${E(st.error)} ${button('إعادة المحاولة','cat-reload','','text')}</p>`;
- else if(!c)body='<p class="padded" role="status">جارٍ تحميل المنتجات والأصناف…</p>';
+ else if(!c)body=waiting('جارٍ تحميل المنتجات والأصناف',{row:53,card:88});
  else if(st.tab==='products'){
   // The list, its pager and caption and the bulk bar sit in their own slot: a keystroke, a filter, a page or a ticked box
   // redraws that slot alone (paintCatalogueResults in console-app.js), never the bar, the tabs or the search field.
-  const res=catalogueResults(s);
-  const statusPanel=`<div class="popover-sheet-head"><b>حالة المنتج</b>${button('تم','popover-close','','text')}</div><div class="order-facets" role="group" aria-label="حالة المنتج"><button type="button" class="facet-row ${f.status?'':'selected'}" data-action="cat-status" data-value=""><span>كل المنتجات</span><b>${N(products.length)}</b></button>${[...Object.entries(HOME_SETS),...Object.entries(PRODUCT_STATUS)].map(([k,[l]])=>`<button type="button" class="facet-row ${f.status===k?'selected':''}" data-action="cat-status" data-value="${k}"><span>${E(l)}</span><b>${N(HOME_SETS[k]?products.filter(HOME_SETS[k][1]).length:counts[k])}</b></button>`).join('')}</div>`;
+  const res=here?catalogueResults(s):{shown:null,html:waiting('جارٍ تحميل المنتجات والأصناف',ROW)};
+  const statusPanel=`<div class="popover-sheet-head"><b>حالة المنتج</b>${button('تم','popover-close','','text')}</div><div class="order-facets" role="group" aria-label="حالة المنتج"><button type="button" class="facet-row ${f.status?'':'selected'}" data-action="cat-status" data-value=""><span>كل المنتجات</span><b>${count(products.length)}</b></button>${[...Object.entries(HOME_SETS),...Object.entries(PRODUCT_STATUS)].map(([k,[l]])=>`<button type="button" class="facet-row ${f.status===k?'selected':''}" data-action="cat-status" data-value="${k}"><span>${E(l)}</span><b>${count(HOME_SETS[k]?products.filter(HOME_SETS[k][1]).length:counts[k])}</b></button>`).join('')}</div>`;
   // «تصنيف تلقائي»: one choice drawn twice, a segmented row under the bar on desktop and rows in the filters sheet on
   // phones (CSS shows one); each is its own radio group, so the visible one keeps the arrow keys.
   const r=c.rankings;
-  const rule={fresh:r&&`حتى ${N(r.new_count??20)} من الإضافات الجديدة في ${lastDays(r.new_days)}`,popular:r&&`أعلى ${N(r.popular_count)} بالقطع المسلّمة في ${lastDays(r.popular_days)} بعد المرتجع`};
+  const rule=!here?{}:{fresh:r&&`حتى ${N(r.new_count??20)} من الإضافات الجديدة في ${lastDays(r.new_days)}`,popular:r&&`أعلى ${N(r.popular_count)} بالقطع المسلّمة في ${lastDays(r.popular_days)} بعد المرتجع`};
   const rankChoice=where=>`<fieldset class="rank-switch"${where==='bar'?' aria-describedby="cat-rank-note"':''}><legend class="sr-only">تصنيف تلقائي</legend><span class="rank-label" aria-hidden="true">تصنيف تلقائي</span><div class="rank-options">${[['','الكل',products.length,'squares-four'],['fresh','وصل حديثًا',index.fresh,'plant'],['popular','الأكثر طلبًا',index.popular,'chart-line-up']]
-   .map(([v,l,n,i])=>`<label class="rank-option ${v||'all'}"${where==='bar'&&rule[v]?` title="${E(rule[v])}"`:''}><input type="radio" name="cat-rank-${where}" value="${v}" data-cat-filter="rank" ${(f.rank||'')===v?'checked':''}>${icon(i)}<span>${E(l)}</span><b>${N(n)}</b></label>`).join('')}</div></fieldset>`;
-  const rankNote=id=>r?`<p class="rank-note"${id?` id="${id}"`:''}>«وصل حديثًا»: ${E(rule.fresh)} · «الأكثر طلبًا»: ${E(rule.popular)}</p>`:'';
+   .map(([v,l,n,i])=>`<label class="rank-option ${v||'all'}"${where==='bar'&&rule[v]?` title="${E(rule[v])}"`:''}><input type="radio" name="cat-rank-${where}" value="${v}" data-cat-filter="rank" ${(f.rank||'')===v?'checked':''}>${icon(i)}<span>${E(l)}</span><b>${count(n)}</b></label>`).join('')}</div></fieldset>`;
+  const rankNote=id=>r&&here?`<p class="rank-note"${id?` id="${id}"`:''}>«وصل حديثًا»: ${E(rule.fresh)} · «الأكثر طلبًا»: ${E(rule.popular)}</p>`:'';
   const rankSettings=(r?button('إعداد التصنيفات','cat-rankings','','text','faders'):'')
     +button('خطط ساعدني','cat-gallery-plans','','secondary','faders')
     +(c.price_guidance?button('تنبيهات التسعير','cat-price-guidance','','secondary','faders'):'')
@@ -419,7 +423,7 @@ export function cataloguePage(s){
   // The quiet row of a desk: the ranking choice, then every tool that is not used at each visit, one press away. A phone
   // has the same tools in the filters sheet and above the list.
   if(!onPhone())rankBar=`<div class="rank-bar cat-tools">${r?rankChoice('bar')+rankNote('cat-rank-note'):''}<div class="quiet-tools" role="group" aria-label="أدوات القائمة" data-view-tools>${rankSettings}${button('جاهزية الإطلاق','cat-launch','','text','shield-check')}${st.view==='table'?columnsButton():''}</div></div>`;
-  const statusFilter=onPhone()?select('status','حالة المنتج',[['','كل المنتجات ('+N(products.length)+')'],...[...Object.entries(HOME_SETS),...Object.entries(PRODUCT_STATUS)].map(([k,[l]])=>[k,l+' ('+N(HOME_SETS[k]?products.filter(HOME_SETS[k][1]).length:counts[k])+')'])],f.status):'';
+  const statusFilter=onPhone()?select('status','حالة المنتج',[['','كل المنتجات ('+count(products.length)+')'],...[...Object.entries(HOME_SETS),...Object.entries(PRODUCT_STATUS)].map(([k,[l]])=>[k,l+' ('+count(HOME_SETS[k]?products.filter(HOME_SETS[k][1]).length:counts[k])+')'])],f.status):'';
   // The count on the filters button: on phones the ranking choice is one of the sheet's filters.
   const {wide,narrow}=filterCounts(f,r);
   const filtersPanel=`<div class="popover-sheet-head"><b>فلاتر المنتجات</b>${button('تم','popover-close','','text')}</div>

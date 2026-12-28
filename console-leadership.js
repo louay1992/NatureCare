@@ -12,7 +12,7 @@
 // returns to the same item. Desktop: list and details side by side, arrow keys move between items.
 import {arabicError} from './console-errors.js';
 import {createLeaveGuard} from './console-feedback.js';
-import {escapeHTML as E,number as N,date,ago,counted} from './console-model.js';
+import {escapeHTML as E,number as N,date,ago,counted,waiting} from './console-model.js';
 import {icon,badge,empty} from './console-views.js';
 import {phoneCard} from './console-phone-lists.js';
 import {contactLine} from './console-contact.js';
@@ -89,9 +89,9 @@ export function compareParties(pinned,current){
 function tabsView(st,summary){
  const counts={applications:summary?.applications,escalations:summary?.escalations,assignments:summary?.assignments};
  return `<div class="ld-tabs" role="tablist" aria-label="أقسام طلبات المشرفات والتعيينات">${LEADERSHIP_TABS.map(([id,label])=>{
-  const n=Number(counts[id])||0,alert=(id==='applications'&&Number(summary?.applications_changed))||(id==='escalations'&&n);
+  const n=Number(counts[id])||0,unknown=!summary&&id in counts,alert=(id==='applications'&&Number(summary?.applications_changed))||(id==='escalations'&&n);
   return `<button type="button" role="tab" id="ld-tab-${id}" aria-controls="ld-panel" aria-selected="${st.tab===id}" tabindex="${st.tab===id?0:-1}" data-ld="tab" data-id="${id}">
-   <span>${E(label)}</span>${n?`<span class="ld-count${alert?' is-alert':''}">${N(n)}</span>`:''}</button>`;}).join('')}</div>`;
+   <span>${E(label)}</span>${n||unknown?`<span class="ld-count${alert?' is-alert':''}">${unknown?'…':N(n)}</span>`:''}</button>`;}).join('')}</div>`;
 }
 function chips(name,options,value){
  return `<div class="ld-chips" role="group" aria-label="فلاتر">${options.map(([v,l])=>`<button type="button" class="ld-chip" data-ld="${name}" data-id="${v}" aria-pressed="${v===value}">${E(l)}</button>`).join('')}</div>`;
@@ -539,7 +539,7 @@ export function teamRequestsController({backend,notify=()=>{},leaveGuard=createL
    ${offset+pageSize<rows.length?'<button type="button" class="button secondary" data-tr="next">التالي</button>':''}</div></div>`:'';
   host.innerHTML=`<section class="panel tr-panel" id="team-requests" aria-labelledby="tr-title"><div class="panel-head"><div><h2 id="tr-title">فرق قيد المراجعة${rows?.length?` <span class="ld-count">${N(rows.length)}</span>`:''}</h2><p>فرق إضافية طلبتها مشرفات بقيادة فريقهن الأساسي. لا يُستعمل كود الفريق قبل القبول.</p></div></div>
    ${st.error&&!rows?`<p class="form-error" role="alert">${E(st.error)} <button type="button" class="button text" data-tr="reload">إعادة المحاولة</button></p>`
-    :!rows?'<p class="padded" role="status">جارٍ تحميل الطلبات…</p>'
+    :!rows?waiting('جارٍ تحميل الطلبات',{row:84,head:0,card:110,rows:4})
     :!rows.length?'<p class="padded muted">لا فرق إضافية بانتظار القرار.</p>'
     :`<ol class="tr-list" start="${offset+1}">${rows.slice(offset,offset+pageSize).map(itemView).join('')}</ol>${pager}`}</section>`;
  }

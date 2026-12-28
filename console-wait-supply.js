@@ -11,7 +11,7 @@
 // Kept visibly apart from the captains' own supply requests (console-supply.js): another badge and source label.
 import {arabicError} from './console-errors.js';
 import {showFieldErrors,tellForm,working} from './console-feedback.js';
-import {escapeHTML as E,number as N,longDate,longDateTime,span,counted} from './console-model.js';
+import {escapeHTML as E,number as N,longDate,longDateTime,span,counted,waiting} from './console-model.js';
 import {icon,button,badge,empty,listHead} from './console-views.js';
 import {onPhone,phoneTools} from './console-phone-lists.js';
 import {localPhone} from './mobile-number.js';
@@ -46,7 +46,7 @@ function groupTable(st,list){
 function settingsPanel(st,canEdit){
  const x=st.settings;
  if(st.settingsError&&!x)return `<div class="inventory-status" role="alert"><p>${E(st.settingsError)}</p>${button('إعادة المحاولة','wsup-refresh','settings')}</div>`;
- if(!x)return '<p class="padded" role="status">جارٍ قراءة إعدادات الانتظار…</p>';
+ if(!x)return waiting('جارٍ قراءة إعدادات الانتظار',{row:64,head:0,card:64,rows:4});
  const chosen=new Set((x.direct_supply_provinces||[]).map(p=>p.id));
  return `<form id="wsup-settings-form" data-unsaved class="wsup-settings" novalidate><fieldset ${canEdit?'':'disabled'}>
   <div class="wsup-set-grid">
@@ -64,12 +64,12 @@ function settingsPanel(st,canEdit){
 export function waitSupplyPage(s){
  const st=s.waitSupply||blankWaitSupply(),groups=st.groups,tab=st.tab;
  const counts={shipping:groups?groups.filter(g=>g.route==='shipping').length:null,direct:groups?groups.filter(g=>g.route==='direct').length:null};
- const tabs=`<nav class="segmented compact-tabs wsup-tabs" role="tablist" aria-label="طلبات انتظار المنتجات">${TABS.map(([k,l,i])=>`<button type="button" role="tab" aria-selected="${tab===k}" class="button ${tab===k?'selected':'plain'}" data-action="wsup-tab" data-value="${k}">${icon(i)}<span>${E(l)}</span>${counts[k]!=null?` <b class="tab-count">${N(counts[k])}</b>`:''}</button>`).join('')}</nav>`;
+ const tabs=`<nav class="segmented compact-tabs wsup-tabs" role="tablist" aria-label="طلبات انتظار المنتجات">${TABS.map(([k,l,i])=>`<button type="button" role="tab" aria-selected="${tab===k}" class="button ${tab===k?'selected':'plain'}" data-action="wsup-tab" data-value="${k}">${icon(i)}<span>${E(l)}</span>${counts[k]!=null?` <b class="tab-count">${N(counts[k])}</b>`:k in counts&&!st.error?' <b class="tab-count">…</b>':''}</button>`).join('')}</nav>`;
  const canEdit=!s.scoped||s.permissions?.get('stock')==='write';
  let body;
  if(tab==='settings')body=settingsPanel(st,canEdit);
  else if(st.error&&!groups)body=`<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','wsup-refresh')}</div>`;
- else if(!groups)body=`<div class="wsup-skeleton" role="status" aria-label="جارٍ تجميع طلبات الانتظار">${'<span></span>'.repeat(4)}</div>`;
+ else if(!groups)body=waiting('جارٍ تجميع طلبات الانتظار',{row:112,head:0,card:150,rows:4});
  else{
   const list=groups.filter(g=>g.route===tab);
   body=!list.length?empty(tab==='shipping'?'لا طلبات انتظار للشحن':'لا قوائم استلام في دمشق وريفها',tab==='shipping'?'حين تؤكد مسوّقة طلبًا بانتظار التوريد في محافظة، يظهر هنا في مسودة مناقلة لكابتن الوجهة.':'حين ينقص منتج عند كابتن في دمشق أو ريفها، يظهر هنا ما يستلمه من الرئيسي أو من كابتن آخر.','','','check-circle')

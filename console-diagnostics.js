@@ -1,5 +1,5 @@
 import {arabicError,createLeaveGuard,tellForm,working} from './console-feedback.js';
-import {ROUTES,counted,escapeHTML as E,date,number as N,weekDate} from './console-model.js';
+import {ROUTES,counted,escapeHTML as E,date,number as N,weekDate,waiting} from './console-model.js';
 import {slowest} from './console-speed.js';
 import {icon,noRows} from './console-views.js';
 import {blankDiagnostics} from './console-state.js';
@@ -40,7 +40,7 @@ export function diagnosticsPanel(m=blankDiagnostics()){
  </div></section>`;
  if(!r)return `${header}${m.error
   ? `<div class="panel diagnostic-message"><h2>تعذّر تحميل التقارير</h2>${error}</div>${speed()}`
-  : '<div class="diagnostic-skeleton" role="status">جارٍ تحميل التقارير…</div>'}</section>`;
+  : waiting('جارٍ تحميل التقارير',{row:84,head:0,card:110})}</section>`;
  return `${header}
  <div class="diagnostic-metrics">${[['new','مشكلات جديدة'],['critical','حرجة مفتوحة'],['issues','مشكلات مطابقة'],['events','وقائع مسجّلة']].map(([key,title])=>`<article><span>${title}</span><strong>${s?N(s[key]):'—'}</strong></article>`).join('')}</div>
  <div class="panel diagnostic-filters"><label>بحث تقني<input data-diagnostic-search value="${E(f.search||'')}" placeholder="الخطأ أو الرمز أو الإصدار"></label>${select('app','التطبيق',apps,f.app)}${select('state','الحالة',states,f.state)}${select('severity','الخطورة',{fatal:'انهيار حرج',error:'خطأ تقني'},f.severity)}${select('environment','البيئة',{production:'التشغيل',preview:'معاينة',acceptance:'قبول'},f.environment)}${select('days','الفترة',{1:'آخر يوم',7:'آخر أسبوع',30:'آخر شهر',90:'آخر 90 يومًا'},f.days)}</div>

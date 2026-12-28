@@ -1,5 +1,5 @@
 // Owner-only lazy route. Catalog, job responses and recovery credentials live in memory only.
-import { escapeHTML as E,number,clock,longDate,longDateTime,span } from './console-model.js'
+import { escapeHTML as E,number,clock,longDate,longDateTime,span,waiting } from './console-model.js'
 import { askAsTyped } from './console-search.js'
 import { noRows } from './console-views.js'
 import { arabicError, createLeaveGuard, tellForm, working } from './console-feedback.js'
@@ -118,11 +118,18 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
     search.value=query
     find('.bc-scope').innerHTML=file?`سجل النسخة ${fileName(file)} ${button('files','العودة للأرشيف')}`:''
   }
+  const metric=(title,value,note,glyph)=>`<article class="panel"><div>${icon(glyph)}${title}</div><strong>${value}</strong><small>${note}</small></article>`
+  // The place of the figures and of the schedule, before the first answer.
+  function awaiting() {
+    find('.bc-status').innerHTML=`<div class="bc-stats">${[['آخر نسخة موثّقة','calendar-blank'],['النسخ الموثّقة','shield-check'],['حجم النسخ الموثّقة','stack'],['طلبات نشطة','clock-counter-clockwise']]
+      .map(([title,glyph])=>metric(title,'…',title==='طلبات نشطة'?button('jobs','عرض السجل'):'&nbsp;',glyph)).join('')}</div>
+    <div class="panel bc-info"><div><b>…</b><span>&nbsp;</span></div>${button('plan','ضبط الجدول','gear-six','secondary',`data-block`)}<div class="bc-worker"><span>&nbsp;</span><span>&nbsp;</span></div></div>`
+    find('.bc-results').innerHTML=waiting('جارٍ قراءة فهرس النسخ',{row:66,head:46,card:222})
+  }
   function overview() {
     const {summary:s,plan,worker:w,checked_at:now}=data
     const age=t=>t?(Date.parse(now)-Date.parse(t))/3600000:Infinity
     const paused=Date.parse(plan.paused_until)>Date.parse(now)
-    const metric=(title,value,note,glyph)=>`<article class="panel"><div>${icon(glyph)}${title}</div><strong>${value}</strong><small>${note}</small></article>`
     const alerts=[]
     if(plan.worker_ready===false)alerts.push('بانتظار أول اتصال للمنفّذ المحدّث قبل ضبط الجدول وفحص الإصدارات.')
     if(w.maintenance)alerts.push('النظام في وضع الصيانة.')
@@ -174,8 +181,8 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
     clearTimeout(expiry)
     clearTimeout(timer);clearTimeout(delay)
     const id=++ticket
-    reading=true; controls()
-    if(!data)find('.bc-results').innerHTML='<div class="empty" role="status">جارٍ قراءة فهرس النسخ…</div>'
+    reading=true; if(!data)awaiting()
+    controls()
     find('.bc-results').setAttribute('aria-busy','true')
     try {
       const next=await askAsTyped(query,text=>backend.rpc('owner_backup_dashboard',{p_tab:tab,p_page:page,p_filter:filter,p_query:text,p_file:file}))

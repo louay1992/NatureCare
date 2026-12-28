@@ -169,6 +169,7 @@ const MINT='rgb(232, 238, 231)',FOREST='rgb(23, 63, 54)';
    await page.goto(origin+'/console#points');
    const club=page.locator('#page');
    const section=club.locator('[data-club-section="devices"]').filter({visible:true}).first();
+   await club.locator('[data-club-section],.club-nav-menu summary').filter({visible:true}).first().waitFor();
    if(!await section.count())await club.locator('.club-nav-menu summary').click();
    await club.locator('[data-club-section="devices"]').filter({visible:true}).first().click();
    const panel=club.locator('.club-panel').filter({hasText:'آخر بلاغ لكل جهاز'});await panel.waitFor();
