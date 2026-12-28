@@ -57,10 +57,10 @@ import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteContro
 import {teamSheet,blankTeams,TEAM_PAGE,readTeamDirectory,teamWorkAction,teamWorkInput} from './console-teams.js';
 import {leadershipController,teamRequestsController,LEADERSHIP_ROUTE} from './console-leadership.js';
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
-import {blankAudit,readAudit} from './console-audit.js';
+import {blankAudit,readAudit,productHistory,historyView} from './console-audit.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE,OPEN,HOME_ORDERS,homeOrders,setHomeOrders} from './console-home.js';
 import {paintHomeLive} from './console-home-live.js';
-import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,catalogueLines,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
+import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,catalogueLines,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dateKey,saleState} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
 import {consoleLive,patchHTML} from './console-live-view.js';
@@ -2022,7 +2022,7 @@ function studioTab(name,focus){
  if(name==='invest')void investWork.terms.open(form,editor?.createId);
  if(name==='options')void studioSide.open(form);
  if(name==='history'&&form.dataset.id&&!form.dataset.historyLoaded){form.dataset.historyLoaded='1';const box=$('product-history');box.innerHTML='<p class="muted" role="status">جارٍ تحميل السجل…</p>';
-  backend.productHistory(form.dataset.id).then(rows=>{if(box.isConnected)box.innerHTML=historyView(rows);}).catch(e=>{if(box.isConnected)box.innerHTML=`<p class="form-error">${E(arabicError(e))}</p>`;});}
+  productHistory(backend,form.dataset.id,form.elements.name?.defaultValue||'',{log:canRead('activity')}).then(rows=>{if(box.isConnected)box.innerHTML=historyView(rows);}).catch(e=>{if(box.isConnected)box.innerHTML=`<p class="form-error">${E(arabicError(e))}</p>`;});}
 }
 // A wrong field of the product's file behind another tab (showFieldErrors).
 sheet.addEventListener('field-hidden',e=>{const panel=e.target.closest('.studio-panel[hidden]');if(panel)studioTab(panel.dataset.panel);});

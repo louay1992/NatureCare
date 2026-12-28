@@ -1,11 +1,12 @@
 // The activity log in the words of a person (finding 50): who did what to which record, and each change with its old and new
 // value. admin_audit lists the entries and the names of their fields; admin_audit_changes brings the values of the page shown.
+// The history of one product (console-catalogue.js) is written by the same functions.
 //  · KINDS: what each logged table is called and what is said of it;
 //  · FIELDS: the Arabic name of every column of those tables, in the order of its form and in its words. A column added by a
 //    migration needs its line here; until then the reader sees «حقل آخر», never a name in English;
 //  · CODES: the words of the choices a column keeps as a code.
 // Nothing here is live: the log is read when it is opened, filtered or turned (owner's decision).
-import {escapeHTML as E,number as N,amount,percent,dateTime,longDate,longDateTime,counted,ORDER_STATES,MEMBER_STATES,ROUTES} from './console-model.js';
+import {escapeHTML as E,number as N,amount,percent,dateTime,longDate,longDateTime,dayKey,counted,ORDER_STATES,MEMBER_STATES,ROUTES} from './console-model.js';
 import {icon,button,readError,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCards} from './console-phone-lists.js';
 import {missingFunction} from './console-errors.js';
@@ -240,6 +241,36 @@ export async function readAudit(backend,filters,offset,draw,{model={},wait=700}=
  await Promise.race([values,new Promise(r=>{timer=setTimeout(r,wait);})]);
  if(!done)draw({...page,values:'loading'});
  draw(await values);
+}
+// The names of one product that are followed back.
+const RENAMES=5;
+/**
+ * The history of a product, with the values of its own changes. admin_product_history gives no id of an entry, so they are
+ * found in the log by their moment and their fields; what is not found keeps the names of its fields. `log`: the account may
+ * read the activity log.
+ */
+export async function productHistory(backend,id,name,{log=true}={}){
+ const rows=await backend.productHistory(id)||[],own=rows.filter(r=>r.kind==='products'),key=r=>[r.at,r.action,[...(r.fields||[])].sort()].join('|');
+ if(!log||!own.length)return rows;
+ const from=dayKey(own.reduce((a,r)=>r.at<a?r.at:a,own[0].at)),left=[],names=[name];
+ try{
+  // The log keeps the name an entry had then, so what came before a rename is looked for under the older name.
+  for(let n=0;n<names.length&&n<RENAMES&&left.length<own.length;n++){
+   const found=(await backend.rpc('admin_audit',{p_filters:{kind:'products',search:names[n],from},p_limit:100,p_offset:0}))?.rows?.filter(r=>!left.some(x=>x.id===r.id))||[];
+   if(!found.length)continue;
+   const values=new Map(((await backend.rpc('admin_audit_changes',{p_ids:found.map(r=>r.id)}))?.rows||[]).filter(r=>r.entity_id===id).map(r=>[r.id,r]));
+   for(const r of found)if(values.has(r.id))left.push({...r,...values.get(r.id),key:key(r)});
+   for(const r of values.values())for(const c of r.changes||[])if(c.field==='name'&&c.before&&!names.includes(c.before))names.push(c.before);
+  }
+ }catch{/* What was found keeps its values; the others show the names of their fields. */}
+ return rows.map(r=>{
+  const i=r.kind==='products'?left.findIndex(x=>x.key===key(r)):-1;if(i<0)return r;
+  const {changes,no_before,reason}=left.splice(i,1)[0];return {...r,changes,no_before,reason};
+ });
+}
+export function historyView(rows){
+ if(!rows?.length)return '<p class="muted">لا توجد تغييرات مسجلة.</p>';
+ return `<ol class="audit-history">${rows.map(r=>`<li><p class="audit-said">${auditSentence({...r,name:r.collection||''})}</p><small>${E(longDateTime(r.at))}</small>${entryChanges(r)}</li>`).join('')}</ol>`;
 }
 
 // ---- the page: filtered and paged on the server ----
