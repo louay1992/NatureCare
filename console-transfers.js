@@ -6,6 +6,7 @@ import {sheetHead} from './console-forms.js';
 import {stockPager,paged} from './console-stock.js';
 import {tellForm} from './console-feedback.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards} from './console-phone-lists.js';
+import {heads,sortField} from './console-sort.js';
 
 export const blankTransfers = () => ({warehouse:'',status:'all',offset:0,page:null,loading:false,error:''});
 const states = {
@@ -34,7 +35,7 @@ const note = (label,required=false,value='') => `<label class="field wide"><span
 export function transferWorkspace(s,inside=false) {
   const t = s.transfers;
   const warehouse = inside ? s.stock.warehouse : t.warehouse;
-  const phone = onPhone();
+  const phone = onPhone(), th = heads(s,'transfers');
   const body = t.error ? `<div class="inventory-status" role="alert"><p>${E(t.error)}</p>${button('إعادة المحاولة','transfer-retry')}</div>` :
     !t.page ? '<p class="padded" role="status">جارٍ تحميل المناقلات…</p>' : !t.page.rows.length ?
       noRows({filtered:!!(!inside&&t.warehouse||t.status&&t.status!=='all'),clear:clearButton('list-clear','transfers'),title:'لا مناقلات بعد',
@@ -42,7 +43,7 @@ export function transferWorkspace(s,inside=false) {
           lines:[{html:`مناقلة ${N(r.transfer_no)}${r.shipping_reference?` · <bdi>${E(r.shipping_reference)}</bdi>`:''} · ${E(r.captain_name||'بلا كابتن')}`},
             `في الطريق ${N(r.remaining)}${Number(r.differences)?' · فروقات مفتوحة '+N(r.differences):' · بلا فروقات'}`]})),'مناقلات المستودعات'))}
         ${stockPager(t.page,'transfer-page',t,{noun:'مناقلة'})}` : `${paged(t,`<div class="table-scroll stock-data"><table>
-        <thead><tr><th>المناقلة</th><th>المصدر والوجهة</th><th>الكابتن المسند</th><th>الحالة</th><th>في الطريق</th><th>الفروقات المفتوحة</th><th>أرسَل / استلم</th></tr></thead>
+        <thead><tr>${th('number','المناقلة')}${th('source','المصدر والوجهة')}${th('captain','الكابتن المسند')}${th('status','الحالة')}${th('remaining','في الطريق')}${th('differences','الفروقات المفتوحة')}<th>أرسَل / استلم</th></tr></thead>
         <tbody>${t.page.rows.map(r=>`<tr data-transfer-row="${E(r.id)}"><td>${button('مناقلة '+N(r.transfer_no),'transfer-view',r.id,'text')}
           <small class="inventory-code"><bdi>${E(r.shipping_reference||'')}</bdi></small></td>
           <td><strong>${E(r.source_name)}</strong><small class="inventory-note">إلى ${E(r.destination_name)}</small></td>
@@ -52,7 +53,7 @@ export function transferWorkspace(s,inside=false) {
   const add = button('مناقلة جديدة','transfer-new',warehouse,phone?'primary icon-button':'primary','plus');
   const choices = `${inside?'':picker('المستودع','warehouse',option('','كل المستودعات',t.warehouse)+
       s.data.warehouses.map(w=>option(w.id,w.name,t.warehouse)).join(''))}
-      ${picker('الحالة','status',option('all','كل الحالات',t.status)+Object.entries(states).map(([key,[label]])=>option(key,label,t.status)).join(''))}`;
+      ${picker('الحالة','status',option('all','كل الحالات',t.status)+Object.entries(states).map(([key,[label]])=>option(key,label,t.status)).join(''))}${phone?sortField(s,'transfers'):''}`;
   if (phone) return `<section class="panel">${listHead('مناقلات المستودعات')}${phoneTools(
       phoneFilters('transfer-filters',choices,{active:[!inside&&t.warehouse,t.status&&t.status!=='all'].filter(Boolean).length,clear:clearFilters('list-clear','transfers'),count:t.page?counted(t.page.total,'مناقلة'):''}),add)}
     ${body}</section>`;

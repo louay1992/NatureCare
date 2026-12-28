@@ -69,15 +69,17 @@ export function command(a,f,r,d,id){
  }
 }
 
-export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=createLeaveGuard()}){
+export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=createLeaveGuard(),kept=()=>({})}){
  const root=document.createElement(broker?'main':'section');
  root.className='tc-portal';
  if(broker){root.id='main';root.tabIndex=-1;root.classList.add('tc-isolated');}
  root.innerHTML=(broker?'<div class="tc-line"><b class="tc-brand" dir="ltr"><img src="/icons/admin-192.png" width="36" height="36" alt=""> NatureCare</b>'+btn('logout','تسجيل الخروج','sign-out')+'</div>':'')+
   '<div class="tc-message" role="status"></div><div data-content></div><dialog aria-labelledby="tc-title"></dialog>';
  const $=s=>root.querySelector(s), content=$('[data-content]'),modal=$('dialog'),notice=$('.tc-message');
- let visibleRows='',dead=false,d=null,provider=null,tab='orders',offset=0,filters={},revision=0,timer,busy=false,exporting=false;
+ let visibleRows='',dead=false,d=null,provider=null,tab='orders',offset=0,filters=keptOf(),revision=0,timer,busy=false,exporting=false;
  const active=()=>!dead&&root.isConnected;
+ // Every tab has its own filters: they are there again on the way back to it.
+ function keptOf(){return Object.fromEntries(Object.entries(kept(tab)).filter(([,v])=>v));}
  const query=(start=offset,count=limit)=>({p_provider:broker?null:provider,p_filters:{...filters,[offsets[tab]||'offset']:start,limit:count}});
  async function read(args){
   const data=await backend.rpc('telecom_panel',args);
@@ -319,7 +321,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   if(a==='filters')return b.setAttribute('aria-expanded',String(b.getAttribute('aria-expanded')!=='true'));
   if(a==='tab'){
    if(!Object.hasOwn(tabs,i)||broker&&!['orders','entries'].includes(i))return;
-   tab=i;filters={};offset=0;return void reload();
+   tab=i;filters=keptOf();offset=0;return void reload();
   }
   if(a==='export')return void download();
   if(a==='clear'){filters={};offset=0;return void reload();}
@@ -347,7 +349,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
  };
  root.onchange=e=>{
   if(e.target.name!=='provider'||broker||busy||exporting)return;
-  provider=e.target.value;filters={};offset=0;notice.textContent='';void reload();
+  provider=e.target.value;offset=0;notice.textContent='';void reload();
  };
  root.onsubmit=e=>{
   e.preventDefault();e.stopPropagation();
@@ -373,5 +375,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
  // The records are cards on a phone and a table on a desktop: what is read already is drawn again as the width crosses.
  const narrow=typeof matchMedia==='function'?matchMedia('(max-width:760px)'):null,redraw=()=>{if(d&&active())paint();};
  narrow?.addEventListener('change',redraw);
- return {root,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);narrow?.removeEventListener('change',redraw);close();d=null;root.replaceChildren();}};
+ // The filters of its list, for the keeper of every list's filters (console-filters.js).
+ const listFilters={name:()=>tab,get:()=>filters,put:next=>{filters=Object.fromEntries(Object.entries({...filters,...next}).filter(([,v])=>v));},show(){offset=0;return reload();}};
+ return {root,listFilters,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);narrow?.removeEventListener('change',redraw);close();d=null;root.replaceChildren();}};
 }

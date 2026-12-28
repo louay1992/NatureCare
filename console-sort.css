@@ -1,0 +1,35 @@
+/* Sorting from the headings of a table (console-sort.js). The whole heading is the button; its two arrows are faint until the list
+   is sorted by it, then the one of its direction stands alone. Colour and opacity only: a press moves nothing. Part of their room is
+   the empty edge of the cell, so that the columns stay as wide as they were. */
+.nc-sort { display: inline-block; margin: 0; margin-inline-end: -5px; padding: 0; padding-inline-end: 13px; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: start; }
+button.nc-sort { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* A heading that sticks keeps its place: this counts for the others only. */
+:where(th:has(> .nc-sort)) { position: relative; }
+button.nc-sort::after { content: ''; position: absolute; inset: 0; }
+/* The box of the page has the start of the first heading. */
+.nc-tick-cell > button.nc-sort::after { inset-inline-start: 32px; }
+button.nc-sort:focus-visible { outline: none; }
+button.nc-sort:focus-visible::after { outline: 2px solid var(--nc-accent); outline-offset: -3px; border-radius: 8px; }
+/* Out of the line, where the last word ends: a label that wraps keeps its arrows beside it. */
+.nc-sort-arrows { position: absolute; inline-size: 10px; block-size: 14px; margin-inline-start: 3px; margin-block-start: calc((1lh - 14px) / 2); }
+.nc-sort-arrows .icon { position: absolute; inset-inline-start: 0; inline-size: 10px; block-size: 10px; opacity: .45; transition: none; }
+.nc-sort-arrows .icon:first-child { inset-block-start: -1px; }
+.nc-sort-arrows .icon:last-child { inset-block-end: -1px; }
+.nc-sort[data-way] { color: var(--nc-text); }
+.nc-sort[data-way] .icon { inline-size: 12px; block-size: 12px; inset-inline-start: -1px; opacity: 0; color: var(--nc-accent); }
+.nc-sort[data-way=asc] .icon:first-child, .nc-sort[data-way=desc] .icon:last-child { inset-block: 1px auto; opacity: 1; stroke: currentColor; stroke-width: 14; }
+@media (hover: hover) {
+  button.nc-sort:hover { color: var(--nc-text); }
+  button.nc-sort:not([data-way]):hover .icon { opacity: .9; }
+}
+@media (min-width: 761px) and (pointer: coarse) {
+  th:has(> button.nc-sort) { block-size: 44px; }
+  .nc-tick-cell > button.nc-sort::after { inset-inline-start: 46px; }
+}
+
+/* «الترتيب» in a phone's filters. Beside filters that draw their own arrow it has the same one, on a line of its own. */
+.nc-sort-field { position: relative; }
+.nc-sort-field > .icon { display: none; }
+.filter-control ~ .nc-sort-field { grid-column: 1 / -1; }
+.filter-control ~ .nc-sort-field > select { appearance: none; }
+.filter-control ~ .nc-sort-field > .icon { display: block; position: absolute; inset-block-end: 18px; inset-inline-end: 12px; inline-size: 12px; block-size: 12px; pointer-events: none; }

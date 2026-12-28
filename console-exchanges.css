@@ -16,6 +16,7 @@
 #exchange-desk .button {min-height:44px; min-width:44px; padding:8px 14px; white-space:normal; font-size:inherit; height:auto}
 #exchange-desk small, #exchange-desk time {display:block; color:var(--ex-dim); font-size:max(12px,.9em)}
 #exchange-desk .icon {flex:none; width:20px; height:20px}
+#exchange-desk .filter-chip .icon {width:12px; height:12px}
 #exchange-desk button:disabled {cursor:not-allowed}
 #exchange-desk :is(button,select,input,textarea):focus-visible {outline:3px solid var(--brand); outline-offset:2px}
 #exchange-desk .ex-header :focus-visible {outline-color:var(--gold)}

@@ -4,7 +4,7 @@
 .tc-isolated{width:min(1240px,94%);margin:auto;padding:16px 0 calc(30px + env(safe-area-inset-bottom))}
 .tc-portal small{display:block;color:var(--tc-muted);font-size:12px}
 .tc-portal h1{font-size:clamp(21px,2vw,29px);letter-spacing:normal}
-.tc-portal .icon{height:19px;width:19px;flex:none}
+.tc-portal .icon{height:19px;width:19px;flex:none}.tc-portal .filter-chip .icon{height:12px;width:12px}
 .tc-portal .tc-head,.tc-line,.tc-tabs,.tc-actions,.tc-filters,.tc-brand,.tc-service,.tc-toggle,.tc-btn{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .tc-brand img,.tc-service img{object-fit:contain;border-radius:8px;flex:none}
 .tc-service{display:inline-flex;gap:7px;font-weight:700}

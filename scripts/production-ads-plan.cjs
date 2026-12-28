@@ -343,6 +343,10 @@ laterConsoleFiles.push('20261230050000_captain_sale_directory.sql', '20261230060
 // change functions of the whole chain above.
 laterConsoleFiles.push('20261231030000_console_search.sql', '20261231031000_console_order_appointment.sql',
   '20261231032000_quick_search_answer.sql', '20261231033000_followup_result.sql', '20261231034000_known_customer.sql');
+// The console's steps on several orders at once, their «تراجع», the choice of a captain, the table of prices and the sorts of
+// its lists call or change functions of the chain above.
+laterConsoleFiles.push('20261231035000_order_batches.sql', '20261231035200_order_undo.sql',
+  '20261231035400_order_captains.sql', '20261231035600_product_prices.sql', '20261231035800_list_sorts.sql');
 // The cost and the company's profit of an order, for the accounts that may read them: over the functions of the orders above.
 laterConsoleFiles.push('20261231045800_order_cost_access.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });

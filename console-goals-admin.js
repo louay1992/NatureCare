@@ -31,14 +31,14 @@ export function goalsAdminApi(backend) {
   };
 }
 
-export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirty = () => {}, setBusy = () => {} }) {
+export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirty = () => {}, setBusy = () => {}, kept = {} }) {
   const api = goalsAdminApi(backend);
   const TAB_IDS = V.TABS.map((t) => t[0]);
   const st = {
     tab: TAB_IDS.includes(tab) ? tab : "challenges",
     settings: { state: "idle", saved: null, usage: null, error: "" }, draft: null,
     list: { state: "idle", settings: null, challenges: [], heldTotal: 0, error: "" },
-    filter: "all", query: "", open: null,
+    filter: "all", query: "", ...kept, open: null,
     refreshing: false, refreshError: "", synced: null,
   };
   let mounted = false, saving = false, asking = false, pointerAt = 0, loading = null;
@@ -382,8 +382,10 @@ export function createGoalsAdmin({ backend, notify = () => {}, tab = "", setDirt
     }
   }
 
+  // The filters of its list, for the keeper of every list's filters (console-filters.js).
+  const listFilters = { name: () => st.tab, get: () => ({ filter: st.filter, query: st.query }), put: (next) => Object.assign(st, next), show: () => paint() };
   return {
-    element: root,
+    element: root, listFilters,
     mount(host) {
       // The mark's entrance plays once per session; later repaints show it settled.
       if (mounted) $("[data-ga-mark]")?.classList.remove("is-entering");
