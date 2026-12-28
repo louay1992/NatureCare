@@ -81,7 +81,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
   root.innerHTML=`<div class="page-heading">
     <div><div class="eyebrow" dir="ltr">BACKBLAZE B2</div><h1 id="backup-heading">النسخ الاحتياطي</h1>
     <p>قاعدة البيانات وملفات التخزين · التوقيت في دمشق</p></div>
-    <div class="bc-tools">${button('catalog','مزامنة الفهرس','arrows-clockwise')}${button('create','نسخة الآن','plus','primary')}</div>
+    <div class="bc-tools"><a class="button secondary" href="/owner#owner-health" target="_blank" rel="noopener">صحة النظام والأداء</a>${button('catalog','مزامنة الفهرس','arrows-clockwise')}${button('create','نسخة الآن','plus','primary')}</div>
   </div>
   <div class="bc-message" role="status" tabindex="-1"></div>
   <div class="bc-status"></div>

@@ -28,7 +28,13 @@ export function createAccessWatch({recheck,changed=()=>{},timers={set:(run,ms)=>
   reset(){heard(false);},
   /** Around the console's fetch, outside its translation of failures. */
   gate:send=>async(input,init)=>{
-   if(ITS_OWN.test(String(input?.url??input)))return send(input,init);
+   const url=String(input?.url??input);
+   if(ITS_OWN.test(url))return send(input,init);
+   // An optional sample cannot trigger another access check. Drop it while access is unknown.
+   if(/\/rest\/v1\/rpc\/record_app_timings(\?|$)/.test(url)){
+    if(!known)throw unsent(input,init);
+    return send(input,init);
+   }
    if(!known&&!await again())throw unsent(input,init);
    try{return await send(input,init);}
    catch(error){if(error?.name!=='AbortError')void again();throw error;}
