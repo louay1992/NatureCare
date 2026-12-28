@@ -1,3 +1,4 @@
+import {createAppTiming} from './packages/naturecare-ui/src/app-timing.js';
 import {KeptLists} from './console-kept.js';
 import {blankData} from './console-model.js';
 import {forScreens} from './console-webp.js';
@@ -56,7 +57,11 @@ class ReadPool {
   }
 }
 export class ConsoleBackend {
-  constructor(client,kept=new KeptLists()){this.client=client;this.pool=new ReadPool();this.kept=kept;this.wholeLists=new Set();}
+  constructor(client,kept=new KeptLists()){
+    this.client=client;this.pool=new ReadPool();this.kept=kept;this.wholeLists=new Set();
+    this.timing=createAppTiming('console','web');
+    this.timing.bind(client);
+  }
   cancelReads(){this.pool.clear();this.pool=new ReadPool();}
   request(name,args){
     const send=()=>this.client.rpc(name,args);
@@ -102,7 +107,8 @@ export class ConsoleBackend {
   recentPayments(){
     return this.pool.run(()=>this.client.from('captain_payments').select(FIELDS.captain_payments).order('created_at',{ascending:false}).limit(100));
   }
-  async load(){
+  load(){return this.timing.measure('open',()=>this.loadDashboard());}
+  async loadDashboard(){
     // Each promise must succeed: partial loads must never appear as zero balances.
     const results=await Promise.all([
       this.commerce(),this.rpc('commerce_operations_summary'),this.list('products'),
@@ -189,7 +195,7 @@ export class ConsoleBackend {
     const data=await this.rpc('console_section_data',{p_section:section});
     return {...blankData(),...data};
   }
-  catalogue(){return this.list('catalogue');}
+  catalogue(){return this.timing.measure('catalogue',()=>this.list('catalogue'));}
   // The «وصل حديثاً» and «الأكثر طلباً» windows (20261207010000). The server checks the ranges again and answers with
   // what it saved; anything else is reported, never taken as saved.
   async saveRankings(r){
@@ -480,9 +486,11 @@ export class ConsoleBackend {
   }
   // Who a complete number belongs to, for a new order (20261231034000): her details and her last orders.
   customerByPhone(phone){return this.rpc('admin_customer_by_phone',{p_phone:phone});}
-  async submitAdminOrder(request,revision,o){
-    if(o.mode==='member')return this.rpc('commerce_admin_submit_order',{p_request:request,p_revision:revision,p_member:o.member,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
-    return this.rpc('commerce_admin_submit_direct_order',{p_request:request,p_revision:revision,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
+  submitAdminOrder(request,revision,o){
+    return this.timing.measure('submit',()=>{
+      if(o.mode==='member')return this.rpc('commerce_admin_submit_order',{p_request:request,p_revision:revision,p_member:o.member,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
+      return this.rpc('commerce_admin_submit_direct_order',{p_request:request,p_revision:revision,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
+    });
   }
   decidePrice(request,approve,note){return this.rpc('decide_price_request',{p_id:request,p_approve:!!approve,p_note:note?.trim()||null});}
   // One entry point for administrator order actions; the server validates every transition.

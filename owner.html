@@ -4,9 +4,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0f766e">
 <title>إدارة الاشتراك — لوحة المالك</title><link rel="icon" href="/icons/admin-192.png">
-<link rel="stylesheet" href="/admin-subscription.css"><link rel="stylesheet" href="/owner.css">
+<link rel="stylesheet" href="/admin-subscription.css"><link rel="stylesheet" href="/owner.css"><link rel="stylesheet" href="/owner-health.css">
 <script src="/app-config.js" defer></script><script src="/vendor/supabase.js" defer></script><script src="/diagnostics-bootstrap.js" defer></script><script src="/auth-session.js" defer></script><script src="/subscription-utils.js" defer></script><script src="/owner-invitations.js" defer></script><script src="/owner-dashboard.js" defer></script><script src="/owner-operations.js" defer></script>
-<script src="/owner-mfa.js" defer></script><script src="/owner-app.js" defer></script>
+<script src="/owner-mfa.js" defer></script><script src="/owner-health.js" defer></script><script src="/owner-app.js" defer></script>
 </head>
 <body>
 <nav class="owner-projects" aria-label="مشاريع لوحة المالك"><strong>مشروع NatureCare الجديد</strong><a class="b secondary" href="https://owner.nature-care.net/" rel="noreferrer">الانتقال إلى المشروع الأصلي</a></nav>
@@ -20,7 +20,7 @@
 </section>
 <section id="owner-dashboard" class="owner-dashboard" hidden><a class="owner-button" href="/diagnostics.html?owner=1">مركز أخطاء التطبيقات</a>
  <header class="owner-header"><div><span class="subscription-kicker">لوحة المالك · نظام إدارة التوصيل والمستودعات</span><h1>إدارة المشروع والاشتراك</h1><p>تابع الاشتراك والحسابات والنسخ الاحتياطية وموارد المشروع.</p></div><button id="owner-logout" class="b secondary" type="button">تسجيل الخروج</button></header>
- <nav class="owner-nav" aria-label="أقسام لوحة المالك"><a href="#owner-overview">نظرة عامة</a><a href="#owner-terms">بيانات الاشتراك</a><a href="#owner-accounts">حسابات الإداريين</a><a href="#owner-operations">النسخ والموارد</a><a href="#owner-activity">سجل التعديلات</a></nav>
+ <nav class="owner-nav" aria-label="أقسام لوحة المالك"><a href="#owner-overview">نظرة عامة</a><a href="#owner-health">صحة النظام والأداء</a><a href="#owner-terms">بيانات الاشتراك</a><a href="#owner-accounts">حسابات الإداريين</a><a href="#owner-operations">النسخ والموارد</a><a href="#owner-activity">سجل التعديلات</a></nav>
  <div class="owner-actions"><span id="owner-updated" class="owner-muted">جارٍ تحميل البيانات…</span><button id="owner-refresh" class="b secondary" type="button">تحديث البيانات</button></div>
  <section id="owner-overview" class="owner-section"><div class="owner-section-head"><div><span class="subscription-kicker">نظرة عامة</span><h2>الاشتراك في لمحة</h2></div><button id="owner-renew-top" class="b" type="button">تمديد سنة</button></div>
  <div class="owner-metrics"><article><span>حالة الاشتراك</span><strong id="owner-state-value">—</strong><small>حسب تاريخ دمشق</small></article><article><span>المدة المتبقية</span><strong id="owner-days-value">—</strong><small>صالح حتى نهاية اليوم المحدد</small></article><article><span>قيمة التجديد</span><strong id="owner-amount-value" dir="ltr">—</strong><small>تظهر للإداري داخل التطبيق</small></article><article><span>الحسابات المضافة</span><strong id="owner-admins-value">—</strong><small id="owner-admins-note">جارٍ تحميل الحالة…</small></article></div>
@@ -32,6 +32,14 @@
   <section class="owner-section owner-preview-section"><div class="owner-panel-heading"><span class="subscription-kicker">معاينة بيانات الشركة</span><h2>ما يظهر للإداري حاليًا</h2><p>البيانات المحفوظة. التعديلات الجديدة تظهر بعد اعتمادها.</p></div><div id="owner-preview"></div></section>
  </div>
  <section id="owner-accounts" class="owner-panel owner-history owner-section"><div class="owner-section-head"><div><span class="subscription-kicker">حسابات الشركة المشتركة</span><h2>الحسابات الإدارية للمشترك</h2></div><button id="owner-invites-refresh" class="b secondary" type="button">تحديث حالات الدعوات</button></div><p class="owner-muted">أضف البريد ليختار الإداري كلمة مروره من رسالة التحقق. تظهر جميع الحسابات الإدارية للشركة، باستثناء حسابات المالك المحمية.</p><form id="owner-invite-form"><fieldset id="owner-invite-fields" disabled><div class="owner-date-fields"><label>البريد الإلكتروني للمشترك<input id="owner-invite-email" type="email" dir="ltr" inputmode="email" autocomplete="off" maxlength="254" required></label><label>اسم الإداري (اختياري)<input id="owner-invite-name" maxlength="100" autocomplete="off"></label></div><button class="b" type="submit">إضافة البريد وإرسال الدعوة</button></fieldset></form><p id="owner-invite-message" class="owner-muted" role="status" aria-live="polite"></p><div class="owner-list-tools"><label>بحث في الحسابات<input id="owner-invite-search" type="search" placeholder="الاسم أو البريد الإلكتروني" autocomplete="off"></label><label>حالة الدعوة<select id="owner-invite-filter"><option value="all">كل الحالات</option><option value="active">حساب مفعّل</option><option value="pending">بانتظار التفعيل</option><option value="failed">تعذّر الإرسال</option><option value="sending">جارٍ تجهيز الدعوة</option><option value="deleting">بانتظار إكمال الحذف</option></select></label></div><div id="owner-invites-list"></div></section>
+ <section id="owner-health" class="owner-section" aria-labelledby="oh-title">
+  <div class="oh-hero">
+   <svg viewBox="0 0 44 44" width="48" height="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" aria-hidden="true"><path d="M6 16C6 9 15 4 22 12C29 4 38 9 38 16M8 27Q13 33 22 39Q31 33 36 27"/><path d="M3 22H14L18 15L24 29L28 22H41"/></svg>
+   <div><h2 id="oh-title">صحة النظام والأداء</h2><p id="oh-status" role="status">متابعة الخدمات والمهام وأداء التطبيقات · للمالك فقط</p></div>
+   <button id="oh-refresh" type="button" disabled aria-controls="oh-content">عرض المؤشرات</button>
+  </div>
+  <div id="oh-content" hidden></div>
+ </section>
  <section id="owner-operations" class="owner-section">
  <div class="owner-section-head"><div><span class="subscription-kicker">تشغيل المشروع</span><h2>النسخ الاحتياطية والموارد</h2></div><button id="owner-operations-refresh" class="b secondary" type="button">تحديث الحالة والقياسات</button></div>
  <p class="owner-muted"><a href="/health">حالة الخدمة الآن</a>: هل تعمل قاعدة البيانات والدخول والصور والإشعارات؟</p>

@@ -35,6 +35,8 @@ export class DiagnosticBoundary extends React.Component<React.PropsWithChildren,
 export async function diagnosticFetch(input: RequestInfo|URL,init?:RequestInit):Promise<Response>{
  const url=typeof input==="string"?input:input instanceof URL?input.href:input.url;
  let operation="backend.request";try{const pathname=new URL(url).pathname;if(pathname.includes("/rpc/"))operation=pathname.split("/rpc/")[1];}catch{}
+ // A failed, optional timing batch must not replace the current operation or generate a diagnostic.
+ if(operation==="record_app_timings")return fetch(input,init);
  diagnosticContext(undefined,operation);
  try{const response=await fetch(input,init);if(response.status>=500||response.status===408)diagnostics.capture({name:"ServerError",code:"HTTP_"+response.status},{category:"api_failure",operation});return response;}
  catch(error){diagnostics.capture(error,{category:"api_failure",operation});throw error;}

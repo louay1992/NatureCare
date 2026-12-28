@@ -21,6 +21,8 @@ import { withBasketGift } from "../../../../packages/naturecare-ui/src/basket.ts
 import { withoutConsent } from "./storefront/availability";
 import { orderInstant } from "./workspaceSync";
 import { liveRealtimeOptions } from "../../../../packages/naturecare-ui/src/live/core";
+import Constants from "expo-constants";
+import { createAppTiming } from "../../../../packages/naturecare-ui/src/app-timing";
 import { limitedFetch } from "../../../../packages/naturecare-ui/src/limited-fetch";
 // Expo inlines EXPO_PUBLIC_* values only when they are read by these exact names.
 export const server = resolveServer({
@@ -51,6 +53,8 @@ export const client = createClient(server.url, server.key, {
   },
 });
 attachDiagnosticClient(client);
+export const appTiming = createAppTiming("sales", Platform.OS, Constants.expoConfig?.version);
+appTiming.bind(client);
 export class ServerError extends Error {
   /** PostgREST's hint and details (the availability gate's refusal: hint 'availability', details = JSON lines). */
   hint?: string;
@@ -223,7 +227,8 @@ export const service = {
   catalog: (signal?: AbortSignal, supervisorSale = supervisorApp) => rpc<Catalog>(supervisorSale ? "supervisor_storefront_catalog" : "commerce_catalog", {}, signal).then(flagOpenPrices),
   /** The change-only catalogue sync (catalogueSync/sync.ts): what changed since her cursor, merged into what she holds;
    *  the old full read above on a server without it. */
-  catalogueSync: (state: CatalogueState, options: { supervisorSale: boolean; signal?: AbortSignal; light?: boolean }) => catalogueSync.run(state, options),
+  catalogueSync: (state: CatalogueState, options: { supervisorSale: boolean; signal?: AbortSignal; light?: boolean }) =>
+    appTiming.measure("catalogue", () => catalogueSync.run(state, options), options.signal),
   orders: orderHistory,
   orderPage: firstOrderPage,
   orderEvents: (order: string) => rpc<OrderEvent[]>("commerce_my_order_events", { p_order: order }),
@@ -274,7 +279,7 @@ export const service = {
     rpc<OrderChangeResult>("marketer_edit_order", { p_request: request, p_order: order, p_expected_status: expected, p_items: items, p_customer: customer }),
   cancelOrder: (request: string, order: string, expected: string, reason: string) =>
     rpc<OrderChangeResult>("marketer_cancel_order", { p_request: request, p_order: order, p_expected_status: expected, p_reason: reason }),
-  submit: async (payload: Submission, supervisorSale = supervisorApp) => {
+  submit: (payload: Submission, supervisorSale = supervisorApp) => appTiming.measure("submit", async () => {
     const name = saleRpc(supervisorSale, !!payload.p_options).submit;
     // The basket gift travels inside the items, as in the quote: the same packet always sends the same items.
     const { basket_gift: gift, reward_voucher: voucher, ...args } = payload;
@@ -287,7 +292,7 @@ export const service = {
       if (payload.p_service) return rpc<string>("express_submit", { ...body, p_supervisor: supervisorSale });
       return rpc<string>(name, body);
     }
-  },
+  }),
 };
 
 const catalogueSync = createCatalogueSync({

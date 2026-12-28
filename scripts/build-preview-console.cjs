@@ -22,6 +22,8 @@ for(const dir of ['ambience','studio']){
   const subdir=path.join('packages','naturecare-ui','src',dir);
   fs.cpSync(path.join(dist,subdir),path.join(output,subdir),{recursive:true});
 }
+// Shared, non-blocking timing for authenticated console operations.
+fs.cpSync(path.join(dist,'packages/naturecare-ui/src/app-timing.js'),path.join(output,'packages/naturecare-ui/src/app-timing.js'));
 // The time limit of the console's requests, shared with the apps.
 fs.cpSync(path.join(dist,'packages/naturecare-ui/src/limited-fetch.js'),path.join(output,'packages/naturecare-ui/src/limited-fetch.js'));
 fs.writeFileSync(path.join(output,'app-config.js'),'var DELIVERY_CONFIG = Object.freeze('+JSON.stringify(config)+');\n');

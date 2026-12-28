@@ -31,7 +31,7 @@ import { KitBridge } from "../design/KitBridge";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { createClient, type Session } from "@supabase/supabase-js";
-import { client, server, service, ServerError, rpc } from "./api";
+import { appTiming, client, server, service, ServerError, rpc } from "./api";
 import { type Catalog, type Profile, type Order } from "./model";
 import { Banner, Button, Txt } from "../design/kit";
 import { ChevronRight, ShoppingBag } from "lucide-react-native";
@@ -598,7 +598,7 @@ function Home() {
     throw problem;
   }, []);
   const reload = useCallback((options?: WorkspaceReloadOptions) =>
-    workspaceRequests.run((signal) => loadWorkspace(signal, options), options?.background), [loadWorkspace, workspaceRequests]);
+    workspaceRequests.run((signal) => appTiming.measure("open", () => loadWorkspace(signal, options), signal), options?.background), [loadWorkspace, workspaceRequests]);
   // The catalogue's next boundary she can see (an offer, a campaign or a collection starting or ending): one light sync
   // then, plus a random 0–5 minutes, only in the foreground; due in the background, it fires on the return. A boundary
   // fires once (workspaceSync.ts nextChangeTimer): a sync that answers the same one (a wide event's wait, a failure)

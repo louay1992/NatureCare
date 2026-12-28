@@ -177,6 +177,10 @@ test("the real connection adapter reports 5xx once, ignores 408/abort and keeps 
     app.attach();
     await app.settle();
     app.diagnosticContext("screen_order", "load");
+    app.setResponse(new Response("{}", { status: 503 }));
+    await app.diagnosticFetch("https://backend.test/rest/v1/rpc/record_app_timings");
+    await app.settle();
+    assert.equal(app.requests.length, 0, "optional timing failures never create diagnostic traffic");
     for (const status of [401, 403, 408]) {
       app.setResponse(new Response("{}", { status }));
       await app.diagnosticFetch("https://backend.test/rest/v1/rpc/marketer_order_followup");

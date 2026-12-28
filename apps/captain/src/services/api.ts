@@ -45,6 +45,8 @@ import { Buffer } from "buffer";
 import { randomUUID } from "expo-crypto";
 import { Platform } from "react-native";
 import type { ConfirmResult, StockHold, SupplyReport, SupplyRequestRecord } from "../domain/supply";
+import Constants from "expo-constants";
+import { createAppTiming } from "@naturecare/ui/src/app-timing";
 import { limitedFetch } from "@naturecare/ui/src/limited-fetch";
 import { validWaitGroups } from "../domain/wait-supply";
 import type {
@@ -80,6 +82,8 @@ export const client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
   },
 });
 attachDiagnosticClient(client);
+const appTiming = createAppTiming("captain", Platform.OS, Constants.expoConfig?.version);
+appTiming.bind(client);
 export class AccessError extends Error {}
 export class NetworkError extends Error {}
 /** A refusal the investment section tells by its SQLSTATE (server contract, section 1): NC409, the record changed since
@@ -711,11 +715,11 @@ const methods = {
     }
     return { ...c, email: session.user.email || c.email, province: province || undefined };
   },
-  async load(
+  load: (
     session: Session,
     captain: Captain,
     subscription: Subscription,
-  ): Promise<Snapshot> {
+  ): Promise<Snapshot> => appTiming.measure("open", async () => {
     const rows = await Promise.all([
       client.rpc("working_orders", {
         p_history_limit: 200,
@@ -778,7 +782,7 @@ const methods = {
       savedAt: Date.now(),
       tokenUntil: Number(session.expires_at || 0) * 1000,
     };
-  },
+  }),
   /** Captain live channel (20261220090000): ~300 B fingerprint of every lane. Throws LiveMissing on an older server. */
   async liveDigest(): Promise<Digest> {
     const result = await client.rpc("captain_live_digest");
@@ -948,13 +952,13 @@ const methods = {
   async withdrawHandoff(id: string) {
     return unwrap(await client.rpc("captain_handoff_withdraw", { p_handoff: id }));
   },
-  async catalog(order?: string) {
+  catalog: (order?: string) => appTiming.measure("catalogue", async () => {
     const r = unwrap<{ schema: number; products: CatalogProduct[] }>(await client.rpc("captain_catalog", { p_order: order || null }));
     if (r?.schema !== 1 || !Array.isArray(r.products)) throw Error("تعذّر تحميل المنتجات");
     return r.products;
-  },
+  }),
   /** Restore cart prices, the live daily deal and gift tiers without fetching the product list. */
-  async saleCatalog(cart: string[]) {
+  saleCatalog: (cart: string[]) => appTiming.measure("catalogue", async () => {
     const r = unwrap<{
       schema: number;
       categories: { name: string; total: number; available: number }[];
@@ -966,7 +970,7 @@ const methods = {
     if (r?.schema !== 1 || !Array.isArray(r.products) || !Array.isArray(r.categories))
       throw Error("تعذّر تحميل التصنيفات");
     return r;
-  },
+  }),
   async saleSelection(where: { category?: string; search?: string; ids?: string[]; barcode?: string; available?: boolean }, offset = 0) {
     if (!where.category && !where.search?.trim() && !where.barcode?.trim() && !where.ids?.length)
       return { products: [] as CatalogProduct[], boxes: [] as CatalogProduct[], total: 0 };
@@ -1023,13 +1027,13 @@ const methods = {
     if (posted) return posted;
     throw Error("تعذّر التحقق من تسجيل الصرف. لا تدفع مجدداً. حدّث السجل وراجع الإدارة.");
   },
-  async submitSale(request: string, items: { product_id: string; qty: number; profit: number }[], note: string, gift?: string | null) {
+  submitSale: (request: string, items: { product_id: string; qty: number; profit: number }[], note: string, gift?: string | null) => appTiming.measure("submit", async () => {
     // basket: where the sale stood toward a basket gift tier (phase 6), only while a tier is live. The basket gift he
     // picked joins the items as {"basket_gift": product id}, as on every channel; without one no gift is added.
     return unwrap<{ order_id: string; order_no: number; total: number; owed: number; profit: number; basket?: unknown }>(
       await client.rpc("captain_sale_submit", { p_request: request, p_items: withBasketGift(items, gift), p_note: note.trim() || null }),
     );
-  },
+  }),
   async salesSummary(days: number) {
     return unwrap<SalesSummary>(await client.rpc("captain_sales_summary", { p_days: days }));
   },

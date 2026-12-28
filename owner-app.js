@@ -11,7 +11,7 @@
  let epoch=0,user=null,snapshot=null,saving=false,dirty=false;
  const message=(text,kind='')=>{$('owner-message').textContent=text;$('owner-message').className='owner-message '+kind;};
  async function request(query){const controller=new AbortController();let timer;try{if(query.abortSignal)query=query.abortSignal(controller.signal);return await Promise.race([Promise.resolve(query),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('انتهت مهلة الاتصال'));},15000);})]);}catch(error){return {data:null,error};}finally{clearTimeout(timer);}}
- function lock(){++epoch;user=null;snapshot=null;dirty=false;saving=false;recovering=false;OwnerMfa.reset();globalThis.OwnerInvitations?.reset();globalThis.OwnerOperations?.reset();globalThis.OwnerDashboard?.reset();sessionStorage.removeItem('delivery-owner-recovery');$('owner-dashboard').hidden=true;$('owner-recovery').hidden=true;$('owner-recovery-fields').disabled=true;$('owner-recovery-form').reset();$('owner-login').hidden=false;$('owner-preview').replaceChildren();$('owner-history').replaceChildren();$('owner-subscription-form').reset();$('owner-password').value='';}
+ function lock(){++epoch;user=null;snapshot=null;dirty=false;saving=false;recovering=false;OwnerMfa.reset();globalThis.OwnerInvitations?.reset();globalThis.OwnerOperations?.reset();globalThis.OwnerHealth?.reset();globalThis.OwnerDashboard?.reset();sessionStorage.removeItem('delivery-owner-recovery');$('owner-dashboard').hidden=true;$('owner-recovery').hidden=true;$('owner-recovery-fields').disabled=true;$('owner-recovery-form').reset();$('owner-login').hidden=false;$('owner-preview').replaceChildren();$('owner-history').replaceChildren();$('owner-subscription-form').reset();$('owner-password').value='';}
  function draw(payload){
   snapshot=payload;const s=payload.subscription,form=$('owner-subscription-form');
   $('owner-preview').innerHTML=ui.card(s);for(const k of ['starts_on','valid_until','renewal_amount','currency'])form.elements[k].value=s.configured?s[k]:'';
@@ -26,6 +26,7 @@
   $('owner-refresh').disabled=false;
   if(error){message('تعذّر تحميل بيانات الاشتراك. حاول مجددًا.','error');return;}
   draw(data);message('');globalThis.OwnerInvitations?.activate(client,who,()=>user?.id===who&&!gate.blocked);globalThis.OwnerOperations?.activate(client,who,()=>user?.id===who&&!gate.blocked);
+  globalThis.OwnerHealth?.activate(client,who,()=>user?.id===who&&!gate.blocked&&!recovering);
  }
  async function boot(){
   const seq=++epoch;if(gate.blocked&&!recovering){gate.clearSession();lock();if(callbackError)message('رابط البريد غير صالح أو انتهت صلاحيته. أدخل بريدك واطلب رابطًا جديدًا.','error');return;}
@@ -43,7 +44,10 @@
   $('owner-recovery').hidden=true;$('owner-dashboard').hidden=false;$('owner-fields').disabled=true;await load();
  }
  // Do not await SDK calls inside this callback: Supabase holds its auth lock while notifying listeners.
- client.auth.onAuthStateChange?.(event=>{if(event==='PASSWORD_RECOVERY'){recovering=true;setTimeout(()=>{void boot();},0);}});
+ client.auth.onAuthStateChange?.((event,session)=>{
+  if(event==='SIGNED_OUT'||event==='PASSWORD_RECOVERY'||(session?.user&&user&&session.user.id!==user.id))globalThis.OwnerHealth?.reset();
+  if(event==='PASSWORD_RECOVERY'){recovering=true;setTimeout(()=>{void boot();},0);}
+ });
  $('owner-reset-request').onclick=async()=>{
   const email=$('owner-email');if(!email.reportValidity())return;
   const seq=epoch,button=$('owner-reset-request');button.disabled=true;message('جارٍ إرسال رابط تعيين كلمة المرور…');
