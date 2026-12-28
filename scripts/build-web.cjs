@@ -32,7 +32,8 @@ files.push('console-launch.js','console-kept.js','catalogue-planning.js','consol
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
 files.push('console-customer-thresholds.js');
-files.push('console-order-page.js');
+files.push('console-access-sets.js','console-access-sets.css');
+files.push('console-order-page.js','console-number-orders.js');
 files.push('console-record-bar.js','console-way.js','console-queue.js','console-audit.js','console-decisions.js');
 files.push('console-waiting.js','console-notices.js','console-notices.css');
 files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
