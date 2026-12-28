@@ -113,7 +113,7 @@ for(const [name,size] of [['phone',PHONE],['desktop',DESK]])test(`${name}: each 
  assert.match(await plain(end),/لا قرار ينتظر الآن .* ما أُنجز رد على كابتن 1 دفعة أو مصروف اعتُمد 1 دفعة أو مصروف رُفض 1 تعديل سعر اعتُمد 1 طلب قبض أُسند إلى كابتن 1 طلب أُسند إلى كابتن 1 عضوية فُعّلت 1 يحتاج متابعة لا قرارًا منتجات منخفضة المخزون 4 كباتن عليهم مستحقات 3$/);
  // The flower opens once: none of its parts repeats.
  assert.equal(await end.locator('.nc-bloom').evaluate(e=>[...e.children].every(i=>getComputedStyle(i).animationIterationCount==='1')&&!e.matches('.nc-wait')),true);
- assert.equal((await written(page)).length,7);await p.press('العودة إلى الرئيسية');await sheetIsShut(page);assert.equal(await plain(p.line),'لا قرارات تنتظر الآن');assert.equal(await focused(page),'line');assert.equal(await p.start.count(),0);
+ assert.equal((await written(page)).length,7);await p.press('العودة إلى الرئيسية');await sheetIsShut(page);await p.line.getByText('المرور مفتوح').waitFor({state:'detached'});assert.equal(await plain(p.line),'لا قرارات تنتظر الآن');assert.equal(await focused(page),'line');assert.equal(await p.start.count(),0);
 });
 
 test('a press that comes twice decides nothing more',async t=>{
