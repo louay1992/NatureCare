@@ -2,6 +2,7 @@ import {resultOf} from './console-results.js';
 import { bloom, navigation, sectionStrip, tasksLeft, queueMark } from './console-presentation.js';
 import {practiceIntro} from './console-practice.js';
 import {tabbar} from './console-shell.js';
+import {cashAwaited,cashShown,cashLine,cashNote,shortCount,shortMark,shortState} from './console-pickup-cash.js';
 import {have,partOf,faultOf,transitionLink,transitionPage,otpWindowCard,supervisorPresetsSummary,peerTransferPage,diagnosticsPanel,warehouseWorkspace,invoiceWorkspace,transferWorkspace,coverageIssue,coverageMode,shippingPage,
  investPage,followupsPage,decisionsPage,roundsPage,versionsPage,captainRequestsPage,incentivesPage,incentiveSettingsPage,waitSupplyPage,usersPage,teamsPage,teamsLine,ordersPage,cataloguePage,auditPage} from './console-parts.js';
 import {sectionGone} from './console-version.js';
@@ -239,19 +240,21 @@ function pickupAssignee(request) {
 export const pickupWaits = request => !(request.captain || request.captain_id) || ['no_answer', 'closed', 'other'].includes(request.stage);
 // What the request waits for from the administration: a captain, or another one when hers could not hand it over. While he is on
 // his way it waits for him: only his own delivery lowers his custody, so handing it over is no green step of the administration.
-function pickupBar(request, disabled) {
+// lead: his cash is short, so another captain is what it asks for (console-pickup-cash.js).
+function pickupBar(request, disabled, lead) {
  if (disabled || request.status !== 'pending') return recordBar();
- const waits = pickupWaits(request);
+ const waits = lead || pickupWaits(request);
  const assign = button(request.captain ? 'إعادة الإسناد' : 'إسناد لكابتن', 'edit', 'earn-assign:' + request.id, waits ? 'primary' : 'secondary', 'truck');
  return recordBar({ next: waits ? assign : '', others: [waits ? '' : assign,
   button('صرف من المكتب', 'earn-wd', request.id + ':paid'), button('رفض الطلب', 'earn-wd', request.id + ':reject')] });
 }
-const PICKUP_FILTERS = [['', 'الكل'], ['pending', 'قيد المتابعة'], ['unassigned', 'بانتظار الإسناد'],
+const PICKUP_FILTERS = [['', 'الكل'], ['pending', 'قيد المتابعة'], ['unassigned', 'بانتظار الإسناد'], ['short', 'نقد لا يكفي'],
  ['paid', 'المصروفة'], ['rejected', 'المرفوضة'], ['cancelled', 'الملغاة']];
-function pickupMatches(request, filters) {
+function pickupMatches(request, filters, cash) {
  let statusMatches = !filters.status || request.status === filters.status && !request.cancelled_by_owner;
  if (filters.status === 'unassigned') statusMatches = request.status === 'pending' && !request.captain_id;
  if (filters.status === 'cancelled') statusMatches = request.cancelled_by_owner;
+ if (filters.status === 'short') statusMatches = !!shortState(cash, request);
  return statusMatches && (!filters.captain || request.captain_id === filters.captain)
   && (!filters.province || request.province_id === filters.province);
 }
@@ -260,7 +263,8 @@ export function pickupPage(state) {
  const filters = state.filters || {};
  // The server filters by captain, province and status; the same rule runs here so an older database (without the
  // filtered function) and a list still loading after a filter change show only what matches.
- const rows = all.filter(request => pickupMatches(request, filters)
+ const cash = state.pickupCash, withCash = cashAwaited(cash), blind = filters.status === 'short' && !cash?.result;
+ const rows = all.filter(request => pickupMatches(request, filters, cash)
   && matches(state.query, request.request_no, request.name, request.recipient_name,
    request.recipient_phone, request.phone, request.area, request.captain));
  const counts = result?.counts;
@@ -271,9 +275,14 @@ export function pickupPage(state) {
  const captains = result?.filter_captains || result?.captains || [], provinces = result?.provinces || [];
  const scope = [filters.captain && 'الكابتن ' + (captains.find(c => c.id === filters.captain)?.name || ''),
   filters.province && 'محافظة ' + (provinces.find(p => p.id === filters.province)?.name || '')].filter(Boolean).join(' · ');
- const tabs = `<div class="segmented pickup-status-tabs" role="tablist" aria-label="حالة طلب القبض">${PICKUP_FILTERS.map(([key, label]) => {
-  const n = counts ? counts[key || 'all'] : null, on = (filters.status || '') === key;
-  return `<button type="button" role="tab" aria-selected="${on}" class="button secondary ${on ? 'selected' : ''}" data-action="pickup-status" data-value="${key}"><span>${E(label)}</span>${n == null ? '' : `<b class="count-label">${N(n)}</b>`}</button>`;
+ // The filter of the short ones holds every one of the server's answer; a count that is not known is never a zero.
+ const echo = result?.filters;
+ const whole = !!result && !pickup.loading && !pickup.error && !(Number(result.total) > all.length)
+  && (!echo || ['', 'pending'].includes(echo.status || '') && (!echo.province || echo.province === filters.province) && (!echo.captain || echo.captain === filters.captain));
+ const shorts = withCash ? shortCount(cash, filters, all, whole) ?? '—' : null;
+ const tabs = `<div class="segmented pickup-status-tabs" role="tablist" aria-label="حالة طلب القبض">${PICKUP_FILTERS.filter(([key]) => key !== 'short' || withCash).map(([key, label]) => {
+  const n = key === 'short' ? shorts : counts ? counts[key || 'all'] : null, on = (filters.status || '') === key;
+  return `<button type="button" role="tab" aria-selected="${on}" class="button secondary ${on ? 'selected' : ''}" data-action="pickup-status" data-value="${key}"><span>${E(label)}</span>${n == null ? '' : `<b class="count-label">${n === '—' ? n : N(n)}</b>`}</button>`;
  }).join('')}</div>`;
  const active = filters.status || filters.captain || filters.province || state.query;
  // The queue itself, with nothing else that narrows it: when it is empty its tasks are done, not hidden.
@@ -295,36 +304,42 @@ export function pickupPage(state) {
   تظهر الطلبات المعلّقة المتاحة. يحتاج سجل الطلبات السابقة إلى تحديث خدمة القبض.</p>` : '';
  const loading = pickup.loading ? result ? '<p class="pickup-loading" role="status" aria-live="polite">جارٍ تحديث طلبات القبض…</p>' : waiting('جارٍ تحميل طلبات القبض', {row: 92, head: 0, card: 118}) : '';
  // The server total counts only when the answer was filtered the way the page is now (an older database ignores them).
- const echo = result?.filters, sameFilters = echo && (echo.captain || '') === (filters.captain || '')
+ const sameFilters = echo && (echo.captain || '') === (filters.captain || '')
   && (echo.province || '') === (filters.province || '') && (echo.status || '') === (filters.status || '');
- const total = sameFilters ? Number(result.total) : NaN;
- const shown = result && !pickup.loading ? `<p class="pickup-count"${rows.length ? resultOf(Number.isFinite(total) && !state.query ? total : rows.length, 'طلب') : ''}>${Number.isFinite(total) && total > rows.length && !state.query
+ const total = filters.status === 'short' ? Number(shorts) : sameFilters ? Number(result.total) : NaN;
+ const shown = result && !pickup.loading && !blind ? `<p class="pickup-count"${rows.length ? resultOf(Number.isFinite(total) && !state.query ? total : rows.length, 'طلب') : ''}>${Number.isFinite(total) && total > rows.length && !state.query
   ? `يعرض أحدث ${N(rows.length)} من ${counted(total,'طلب','مطابق',{after:true})}`
   : counted(rows.length,'طلب',active ? 'مطابق' : '')}${scope ? ' · ' + E(scope) : ''}</p>` : '';
- const list = rows.length ? phone ? phoneCards(rows.map(request => phoneCard({action: 'pickup-details', value: request.id, attrs: 'data-pickup-row',
+ const marked = request => shortMark(cash, request), no = request => request.request_no ? `<bdi dir="ltr">#${E(request.request_no)}</bdi>` : '—';
+ // The dot goes to the next line with what follows it.
+ const dot = ' ·\u00a0';
+ const list = rows.length ? phone ? phoneCards(rows.map(request => phoneCard({action: 'pickup-details', value: request.id, attrs: `data-pickup-row="${E(request.id)}"`,
    title: request.recipient_name || request.name, tag: badge(...pickupState(request)),
-   lines: [`#${request.request_no ? N(request.request_no) : '—'} · ${date(request.requested_at)}`, [[request.province, request.area].filter(Boolean).join('، ') || 'بلا منطقة', pickupAssignee(request)].join(' · ')],
-   amount: E(M(request.amount)), side: `الصافي ${E(M(request.net ?? request.amount))}`})), 'طلبات القبض')
+   lines: [{html: no(request) + dot + date(request.requested_at)}, [[request.province, request.area].filter(Boolean).join('، ') || 'بلا منطقة', pickupAssignee(request)].join(dot)],
+   amount: E(M(request.amount)), side: `الصافي ${E(M(request.net ?? request.amount))}`, flags: marked(request)})), 'طلبات القبض')
   : `<div class="list">${rows.map(request => `
-  <article class="list-row pickup-row">
+  <article class="list-row pickup-row"${withCash ? ` data-pickup-row="${E(request.id)}"` : ''}>
    <span class="round-icon ${pickupState(request)[1]}">${icon('wallet')}</span>
    <div class="grow">
-    <h3>طلب قبض ${request.request_no ? '#' + N(request.request_no) : '—'} · ${E(request.recipient_name || request.name)}</h3>
-    <p>${badge(...pickupState(request))} · ${date(request.requested_at)} · ${E([request.province, request.area].filter(Boolean).join(' · ') || 'بلا منطقة')}</p>
+    <h3>طلب قبض ${no(request)} · ${E(request.recipient_name || request.name)}</h3>
+    <p>${badge(...pickupState(request))}${dot}${date(request.requested_at)}${dot}${E([request.province, request.area].filter(Boolean).join(dot) || 'بلا منطقة')} ${marked(request)}</p>
     <p>${E(pickupAssignee(request))} · الصافي ${M(request.net ?? request.amount)} · الأجرة ${M(request.fee || 0)}</p>
    </div>
    <strong class="amount">${M(request.amount)}</strong>
    ${button('تفاصيل طلب القبض', 'pickup-details', request.id, 'secondary', 'arrow-left')}
-  </article>`).join('')}</div>` : result && !pickup.loading && !pickup.error
+  </article>`).join('')}</div>` : result && !pickup.loading && !pickup.error && !blind
    ? ending ? empty('لا طلبات قبض قيد المتابعة', 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', '', '', queueMark('pickups', 'wallet'))
    : noRows({filtered: !!active, clear: clearButton('pickups-clear'), title: 'لا طلبات قبض بعد', text: 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', icon: 'wallet'}) : '';
+ // What is said about the cash stands beside the count, where nothing has to move for it.
+ const told = !withCash ? '' : cash.error ? cashLine(cash) : blind && !pickup.loading && !pickup.error ? '<p class="pc-wait" role="status">جارٍ قراءة النقد…</p>' : '';
+ const line = told && shown ? `<div class="pc-count">${shown}${told}</div>` : shown + told;
  return `${phone ? phoneStrip([['قيد المتابعة', known(counted(pendingCount, 'طلب')), scope], ['المبلغ المحجوز', known(M(held))], ['صافي التسليم', known(M(net))]]) : `<section class="metrics three">
   ${metric('طلبات قيد المتابعة', known(N(pendingCount)), scope || 'كل الكباتن والمحافظات', 'wallet')}
   ${metric('كامل المبلغ المحجوز', known(M(held)), 'للطلبات قيد المتابعة', 'wallet')}
   ${metric('صافي التسليم', known(M(net)), 'بعد أجرة القبض المحفوظة', 'credit-card')}
  </section>`}<section class="panel" aria-busy="${!!pickup.loading}">
   ${listHead('سجل طلبات القبض', 'الفلاتر تبحث في كامل السجل على الخادم، ويُعرض أحدث 300 طلب مطابق مع إيصالات الصرف.', phone ? '' : button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
-  ${controls}${error}${legacy}${loading}${all.some(request => request.status === 'pending' && pickupWaits(request)) ? decideRow('pickup', shown || undefined) : shown}${list}
+  ${controls}${error}${legacy}${loading}${all.some(request => request.status === 'pending' && pickupWaits(request)) ? decideRow('pickup', line || undefined) : line}${list}
  </section>`;
 }
 // The facts of a request, in its own window and in the queue of decisions (console-decisions.js).
@@ -348,19 +363,22 @@ export function pickupFacts(request) {
    ${complete && request.custody_before != null ? field('عهدة الكابتن قبل الصرف', M(request.custody_before)) + field('عهدة الكابتن بعد الصرف', M(request.custody_after)) : ''}
   </dl>`;
 }
-export function pickupSheet(request, {disabled = false} = {}) {
+// cash: what is known of the captain's cash; write: the account may assign; gone: a list that was read since does not have
+// it, so what it says may be old and nothing is decided from it.
+export function pickupSheet(request, {disabled = false, cash = null, write = true, gone = false} = {}) {
  const events = Array.isArray(request.events) ? request.events : [];
- const complete = request.status === 'paid';
+ const complete = request.status === 'paid', lead = !gone && cashShown(cash) && !!shortState(cash, request) && write && !disabled;
+ const note = gone ? `<p class="pc-note is-gone" role="status">${icon('info')}<span>تغيّر هذا الطلب أو لم يعد ضمن القائمة.</span></p>` : cashShown(cash) ? cashNote(cash, request) : '';
  return `<header class="sheet-head">
-  <div><h2 id="sheet-title">${complete ? 'إيصال طلب القبض' : 'طلب القبض'} ${request.request_no ? '#' + N(request.request_no) : ''}</h2><p>${E(request.name)}</p></div>
+  <div><h2 id="sheet-title">${complete ? 'إيصال طلب القبض' : 'طلب القبض'} ${request.request_no ? `<bdi dir="ltr">#${E(request.request_no)}</bdi>` : ''}</h2><p>${E(request.name)}</p></div>
   ${button('إغلاق', 'close', '', 'icon-button', 'x')}
  </header><div class="sheet-body">
-  ${badge(...pickupState(request))}
+  ${gone ? '' : badge(...pickupState(request))}${note}
   ${pickupFacts(request)}
   ${events.length ? `<section><h3>متابعة الطلب</h3>${events.map(event => `
    <p>${date(event.at || event.created_at)} · ${E(event.label || event.kind || event.event || 'تحديث الطلب')}${event.note ? ' · ' + E(event.note) : ''}</p>`).join('')}
   </section>` : ''}
- </div>${pickupBar(request, disabled).footer}`;
+ </div>${gone ? recordBar().footer : pickupBar(request, disabled, lead).footer}`;
 }
 
 // Balance-purchase offers live in the offers engine since 20261207140000 (docs/offers-basket.ar.md): this panel only
@@ -378,9 +396,9 @@ function rewards(s){
  const negative=(e.negative||[]).length?`<section class="panel">${foldHead('أرصدة سالبة','تغطيها الأرباح اللاحقة؛ لا يُسمح بالقبض حتى يصبح الرصيد موجبًا.')}${phone?phoneCards(e.negative.map(n=>phoneCard({attrs:`data-earn-row="${E(n.id)}"`,title:n.name+' · '+(ROLE_NAMES[n.role]||n.role||''),tag:`<b class="amount">${amount(n.balance,undefined,{kind:'amount'})}</b>`,
    lines:[n.cause&&{short:(n.cause.reason||'')+' · '+date(n.cause.at)}],flags:button('الكشف','earn-statement',n.id,'text')+(s.error?'':button('حسم أو مكافأة','edit','earn-adjust:'+n.id,'text'))})),'أرصدة سالبة'):`<div class="list">${e.negative.map(n=>`<article class="list-row"><span class="round-icon red">${icon('warning-circle')}</span><div class="grow"><h3>${E(n.name)} · ${E(ROLE_NAMES[n.role]||n.role||'')}</h3><p>${n.cause?E(n.cause.reason||'')+' · '+date(n.cause.at):''}</p></div><b class="amount">${M(n.balance)}</b>${button('الكشف','earn-statement',n.id,'text')}${s.error?'':button('حسم أو مكافأة','edit','earn-adjust:'+n.id,'text')}</article>`).join('')}</div>`}</section>`:'';
  const STAGES={in_progress:'الكابتن في الطريق',no_answer:'لم تردّ على الكابتن',closed:'هاتفها مغلق',other:'ملاحظة من الكابتن'};
- const requests=(e.withdrawals||[]).length?`<section class="panel">${foldHead('طلبات القبض','المبلغ الكامل محجوز من الرصيد حتى التسليم أو الرفض. يسلّمه كابتن المنطقة بعد خصم أجرته، أو يُصرف من المكتب.',phone?button('فتح طلبات القبض','route','pickups','icon-button','arrow-left'):'')}${phone?phoneCards(e.withdrawals.map(w=>phoneCard({attrs:`data-earn-row="${E(w.id)}"`,title:w.name,tag:w.captain?badge('مع الكابتن '+w.captain,'blue'):badge('بانتظار الإسناد','amber'),
-   lines:[{html:`${w.request_no?`<bdi dir="ltr">#${N(w.request_no)}</bdi> · `:''}${date(w.requested_at)}${w.area?' · '+E(w.area):''}`},(w.stage||w.stage_note)&&{short:[w.stage&&(STAGES[w.stage]||w.stage),w.stage_note&&'«'+w.stage_note+'»'].filter(Boolean).join(' · ')}],
-   amount:M(w.amount),side:`يُدفع ${M(w.net??w.amount)}`,foot:s.error?'':button('تم الصرف','earn-wd',w.id+':paid','primary')+button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('رفض','earn-wd',w.id+':reject','secondary')})),'طلبات القبض'):`<div class="list">${e.withdrawals.map(w=>`<article class="list-row"><span class="round-icon amber">${icon('wallet')}</span><div class="grow"><h3>${w.request_no?'#'+N(w.request_no)+' · ':''}${E(w.name)}</h3><p>${date(w.requested_at)}${w.area?' · '+E(w.area):''} · ${w.captain?'مع الكابتن '+E(w.captain):badge('بانتظار الإسناد','amber')}${w.stage?' · '+E(STAGES[w.stage]||w.stage):''}${w.stage_note?' · «'+E(w.stage_note)+'»':''}</p><p>المستحق للدفع ${M(w.net??w.amount)} · أجرة الكابتن ${M(w.fee||0)} · الرصيد بعد الحجز ${M(w.balance)}</p></div><b class="amount">${M(w.amount)}</b>${s.error?'':button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('تم الصرف','earn-wd',w.id+':paid','primary')+button('رفض','earn-wd',w.id+':reject','secondary')}</article>`).join('')}</div>`}</section>`:'';
+ const requests=(e.withdrawals||[]).length?`<section class="panel">${foldHead('طلبات القبض','المبلغ الكامل محجوز من الرصيد حتى التسليم أو الرفض. يسلّمه كابتن المنطقة بعد خصم أجرته، أو يُصرف من المكتب.',phone?button('فتح طلبات القبض','route','pickups','icon-button','arrow-left'):'')}${phone?phoneCards(e.withdrawals.map(w=>phoneCard({attrs:`data-earn-row="${E(w.id)}" data-pickup-row="${E(w.id)}"`,title:w.name,tag:w.captain?badge('مع الكابتن '+w.captain,'blue'):badge('بانتظار الإسناد','amber'),
+   lines:[{html:`${w.request_no?`<bdi dir="ltr">#${E(w.request_no)}</bdi> · `:''}${date(w.requested_at)}${w.area?' · '+E(w.area):''}`},(w.stage||w.stage_note)&&{short:[w.stage&&(STAGES[w.stage]||w.stage),w.stage_note&&'«'+w.stage_note+'»'].filter(Boolean).join(' · ')}],
+   amount:M(w.amount),side:`يُدفع ${M(w.net??w.amount)}`,foot:s.error?'':button('تم الصرف','earn-wd',w.id+':paid','primary')+button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('رفض','earn-wd',w.id+':reject','secondary')})),'طلبات القبض'):`<div class="list">${e.withdrawals.map(w=>`<article class="list-row" data-pickup-row="${E(w.id)}"><span class="round-icon amber">${icon('wallet')}</span><div class="grow"><h3>${w.request_no?`<bdi dir="ltr">#${E(w.request_no)}</bdi> · `:''}${E(w.name)}</h3><p>${date(w.requested_at)}${w.area?' · '+E(w.area):''} · ${w.captain?'مع الكابتن '+E(w.captain):badge('بانتظار الإسناد','amber')}${w.stage?' · '+E(STAGES[w.stage]||w.stage):''}${w.stage_note?' · «'+E(w.stage_note)+'»':''}</p><p>المستحق للدفع ${M(w.net??w.amount)} · أجرة الكابتن ${M(w.fee||0)} · الرصيد بعد الحجز ${M(w.balance)}</p></div><b class="amount">${M(w.amount)}</b>${s.error?'':button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('تم الصرف','earn-wd',w.id+':paid','primary')+button('رفض','earn-wd',w.id+':reject','secondary')}</article>`).join('')}</div>`}</section>`:'';
  const people=`<section class="panel">${panelHead('أرصدة الأشخاص','رصيد كل شخص وكشفه والحسم والمكافأة من صفحة المستخدمين.',button('فتح المستخدمين','route','staff','secondary','users-three'))}</section>`;
  const strip=phone?phoneStrip([['الأرصدة الموجبة',M(totals.positive||0),''],['قيد القبض',M(totals.held||0),''],['أرصدة سالبة',N((e.negative||[]).length),'']]):'';
  return `${strip||`<section class="metrics three">${metric('مجموع الأرصدة الموجبة',M(totals.positive||0),'عدد الحسابات: '+N(totals.people||0),'wallet')}${metric('قيد القبض',M(totals.held||0),'طلبات بانتظار الصرف','credit-card')}${metric('أرصدة سالبة',N((e.negative||[]).length),'تحتاج متابعة','warning-circle')}</section>`}${negative}${phone&&requests?'':`<section class="panel">${panelHead('طلبات القبض','السجل والحالات والإيصالات في صفحة مستقلة.',button('فتح طلبات القبض','route','pickups','secondary','arrow-left'))}</section>`}${requests}${settings}${offersPanel(s)}${people}`;

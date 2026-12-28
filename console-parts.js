@@ -19,6 +19,8 @@ const orderNumbers=()=>import('./console-number-orders.js').then(m=>{({COMING,nu
 export let ordersPage,importTemplateData,parseImportCells,importSignature,importRequestId,importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE;
 const orders=()=>import('./console-orders.js').then(m=>{({ordersPage,importTemplateData,parseImportCells,importSignature,importRequestId,importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE}=m);});
 export let editForm,leaderOptions,syncSalesParent,mediaRow,orderSheet,productSheet,orderEditLine,syncPaymentCap,payAll;
+export let pickupChoice,assignedWords;
+const pickupChoiceFile=()=>import('./console-pickup-choice.js').then(m=>{({pickupChoice,assignedWords}=m);});
 const forms=()=>import('./console-forms.js').then(m=>{({editForm,leaderOptions,syncSalesParent,mediaRow,orderSheet,productSheet,orderEditLine,syncPaymentCap,payAll}=m);});
 export let localPhone,staffRoleFields,areaFields,syncStaffTeam;
 const staffFields=()=>import('./staff-fields.js').then(m=>{({localPhone,staffRoleFields,areaFields,syncStaffTeam}=m);});
@@ -161,7 +163,7 @@ const galleryPlans=()=>import('./console-gallery-plans.js').then(m=>{({pricingSh
 // name:{files, styles, needs: the parts it stands on}
 const PARTS={
  // An order, a product, a team or a setting under edit, and the list of orders.
- forms:{files:[forms,orders,orderPage,orderNumbers,orderReturns,personalReturns,supervisorPricing,staffFields,appLinks,()=>import('./mobile-number.js')],styles:['console-number-orders.css']},
+ forms:{files:[forms,pickupChoiceFile,orders,orderPage,orderNumbers,orderReturns,personalReturns,supervisorPricing,staffFields,appLinks,()=>import('./mobile-number.js')],styles:['console-number-orders.css']},
  // A receipt asks first about what the captain declared, and the areas of a captain are chosen by how they are served.
  receipt:{needs:['forms','requests'],files:[]},
  areas:{needs:['forms','delivery'],files:[]},

@@ -465,6 +465,8 @@ export class ConsoleBackend {
   ackRound(id,note){return this.rpc('admin_ack_round',{p_id:id,p_note:note?.trim()||null});}
   orderRevisions(id){return this.rpc('admin_order_revisions',{p_order:id});}
   earningsAssign(id,captain){return this.rpc('earnings_admin_assign_withdrawal',{p_id:id,p_captain:captain});}
+  // The captains with their cash for this pickup, or for all of them (20261231084000).
+  pickupCash(request=null){return this.rpc('admin_pickup_cash',{p_request:request});}
   // Filters run on the server. A database without the filtered signature (code PGRST202) still answers the call
   // without arguments; the console then filters what it loaded. Without either, only pending requests are shown.
   async pickups(filters={}){

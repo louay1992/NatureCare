@@ -358,6 +358,8 @@ laterConsoleFiles.push('20261231075800_order_cost_access.sql');
 // log. The first two write again functions that 20261231030000 changed, and search with its helpers.
 laterConsoleFiles.push('20261231080000_stock_low_rule.sql', '20261231081000_console_waiting_work.sql',
   '20261231082000_console_notifications.sql', '20261231083000_audit_log_changes.sql');
+// A captain's cash beside a pickup reads the custody, the pickups and the transfers of the chain above.
+laterConsoleFiles.push('20261231084000_pickup_captain_cash.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

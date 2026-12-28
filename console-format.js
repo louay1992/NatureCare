@@ -23,6 +23,8 @@ export const change=(v,unit='')=>{
 export const amount=(v,currency='ل.س',{kind='',tone}={})=>v==null||v===''?NONE:`<bdi class="nc-amount${kind&&' '+kind}"${tone==null?'':` data-tone="${tone}"`} dir="rtl">${E(money(v,currency))}</bdi>`;
 // The figure of a card: a long one shrinks to the card (console.css, .nc-fit) instead of leaving its currency on a second
 // line. It takes HTML, as amount() gives it, or an escaped text.
+/** The number of a record as «#1041»: its own left-to-right run, so the sign never changes sides in an Arabic sentence. */
+export const numberTag=no=>`\u2066#${no}\u2069`;
 export const fitted=html=>`<strong class="nc-fit" style="--len:${String(html).replace(/<[^>]*>|[\u2066-\u2069]/g,'').length}">${/^</.test(html)?html:`<span>${html}</span>`}</strong>`;
 // A decimal kept as text because it may be longer than a JavaScript number holds: grouped, nothing rounded.
 export const exact=text=>{

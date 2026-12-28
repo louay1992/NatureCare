@@ -1,3 +1,4 @@
+import {numberTag} from './console-format.js';
 import {escapeHTML as E,number as N,money as M,date,lookup,orderState,orderActions,nextAction,priceDecision,areaReady} from './console-model.js';
 import {supervisorPresetsForm} from './console-supervisor-pricing.js';
 import {dropZone} from './console-ui.js';
@@ -208,7 +209,7 @@ export function editForm(kind,id,d){
  }
  if(kind==='earn-assign'){
   const w=d.pickupDirectory?.requests.find(x=>x.id===id)||(d.earnings?.withdrawals||[]).find(x=>x.id===id)||{};
-  title='إسناد طلب القبض '+(w.request_no?'#'+w.request_no:'')+' — '+(w.name||'');
+  title='إسناد طلب القبض '+(w.request_no?numberTag(w.request_no):'')+' — '+(w.name||'');
   body=`<label class="field"><span>الكابتن</span><select name="captain_id" aria-label="الكابتن"><option value="">بدون كابتن (يُصرف من المكتب)</option>${(d.pickupDirectory?.captains||d.earnings?.captains||[]).map(c=>`<option value="${E(c.id)}" ${c.id===w.captain_id?'selected':''}>${E(c.name)}</option>`).join('')}</select></label>`;
   note='يصل إشعار للكابتن. يسلّم المبلغ فقط إن غطّت عهدته المبلغ الكامل، وتنقص عهدته بالمبلغ الكامل (المدفوع وأجرته).';
  }
