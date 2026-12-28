@@ -209,11 +209,11 @@ async function runOptionsReview({ page, shot, out }) {
   assert.equal(await visible(testId("product-options-chosen")).textContent(), "250 مل", "the sheet opens on the size in the cart");
   await radio("100 مل").click();
   // Another size is a new line: the sheet says so.
-  await heading("إضافة سريعة").waitFor();
+  await heading("الكمية والربح").waitFor();
   await page.waitForTimeout(400);
   await shot(name("08-quick-sheet"));
   await visible(button("إغلاق")).click();
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await heading("الكمية والربح").waitFor({ state: "hidden" });
   mark("the quick sheet from a family's card opens on the option already in the cart and offers the others");
 
   // 7. A family with every option out of stock: the page says so and sells nothing.

@@ -3,7 +3,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { ChevronLeft, Pin, PinOff, RotateCcw } from "lucide-react-native";
+import { PricingEntry } from "../collection/SellingModes";
+import { Tool } from "../storefront/PricingTool";
+import { BookMarked, Sparkles, ChevronLeft, Pin, PinOff, RotateCcw } from "lucide-react-native";
 import { Landing, useToast } from "@naturecare/ui";
 import { duration } from "@naturecare/ui/src/motion";
 import { ActionPressable } from "../../design/ActionPressable";
@@ -53,7 +55,7 @@ function useUndoLeft(undo: { ticket: string; seconds: number } | null | undefine
   return Math.max(0, left);
 }
 
-export function CustomerStatus({ owner, catalog, offline, onOpen, onProfits }: { owner: string; catalog: Catalog; offline: boolean; onOpen: OpenPricing; onProfits: Profits }) {
+export function CustomerStatus({ owner, catalog, offline, onOpen, onProfits, supervisor }: { supervisor?: boolean; owner: string; catalog: Catalog; offline: boolean; onOpen: OpenPricing; onProfits: Profits }) {
   const c = usePalette(), seller = sellerOf(owner);
   const view = useSeller(seller), { data, busy } = view;
   useProfits(seller, onProfits);
@@ -62,8 +64,13 @@ export function CustomerStatus({ owner, catalog, offline, onOpen, onProfits }: {
   const left = useUndoLeft(data?.undo, view.at), undo = useUndoPricing(seller);
   const waiting = groups?.waiting.length ?? 0, high = groups?.high.length ?? 0, pinned = groups?.pinned.length ?? 0;
   const line = !groups ? "" : waiting ? `${productsText(waiting)} بحاجة لتسعير` : high ? `${productsText(high)} بسعر مرتفع` : `${productsText(groups.priced.length)} بسعر محفوظ`;
-  const show = (e: GestureResponderEvent) => onOpen(waiting || !high ? waiting || !pinned ? "waiting" : "pinned" : "high", { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
-  return data?.undo && left > 0 ? <Landing key={data.undo.ticket} from="fade" ms={duration.feedback}>
+  return <PricingEntry waiting={waiting}>{afterClose => {
+  const open: OpenPricing = (start, origin) => afterClose(() => onOpen(start, origin));
+  const show = (e: GestureResponderEvent) => open(waiting || !high ? waiting || !pinned ? "waiting" : "pinned" : "high", { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
+  return <View style={{gap:space.sm}}>
+    <Tool testID="customer-help" icon={Sparkles} title="ساعدني بالتسعير" label="ساعدني بتسعير منتجات زبائني" tone="solid" onPress={at => open("desk", at)} />
+    <Tool testID="customer-templates" icon={BookMarked} title="قوالبي" label="قوالبي، قوالب أسعار زبائني" onPress={at => open("library", at)} />
+    {data?.undo && left > 0 ? <Landing key={data.undo.ticket} from="fade" ms={duration.feedback}>
     <View style={styles.line} testID="customer-undo">
       <Txt kind="small" style={styles.grow} numeric>تغيّر سعر {ofProducts(data.undo.count)}. باقي للتراجع {minutesLeft(left)}.</Txt>
       <ActionPressable testID="customer-undo-prices" accessibilityRole="button" accessibilityLabel="عرض أسعاري" onPress={show} style={({ pressed }) => [styles.show, pressed && { opacity: 0.7 }]}>
@@ -82,7 +89,11 @@ export function CustomerStatus({ owner, catalog, offline, onOpen, onProfits }: {
     </ActionPressable> : view.error ? <View style={styles.line}>
     <Txt kind="small" tone="soft" style={styles.grow}>تعذّر تحميل حالة أسعاركِ.</Txt>
     <Button small variant="ghost" title="إعادة المحاولة" onPress={() => { void seller.store.read(); }} />
-    </View> : <View style={styles.line} />;
+    </View> : <View style={styles.line} />}
+    {supervisor && <Txt kind="caption" tone="soft">لزبائنكِ الشخصيين فقط. أسعار المسوّقات من «فريقي».</Txt>}
+    <Txt kind="caption" tone="soft">الذهبي حصّتك من السعر، والأخضر سعر الشركة.</Txt>
+  </View>;
+  }}</PricingEntry>;
 }
 
 /** Her saved profit for this piece, read-only: the amount, its pin, and the way to change it. */
