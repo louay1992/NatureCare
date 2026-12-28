@@ -17,8 +17,10 @@ const shortLabels = new Map(Object.entries({
   rewards: 'الأرصدة', coverage: 'الخريطة', shipping: 'الشحن', teams: 'الفرق', staff: 'المستخدمون',
   leadership: 'التعيينات', stock: 'المخزون', invoices: 'الفواتير', transfers: 'المناقلات',
   'wait-supply': 'الانتظار', catalogue: 'المنتجات', rounds: 'الجولات', decisions: 'القرارات',
-  incentives: 'الحوافز',
+  incentives: 'الحوافز', 'peer-stock': 'بين الكباتن', 'captain-requests': 'الدفعات',
 }))
+/** What a section is called where there is room for one word (docs/console-names.ar.md); '' when it has no short name. */
+export const shortLabel = id => shortLabels.get(id) || ''
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)) } catch { return null }
 }
@@ -35,6 +37,8 @@ const pick = (list, allowed) => [...new Set((Array.isArray(list) ? list : [])
   .filter(id => id !== 'home' && allowed.has(id)))].slice(0, 5)
 // Peer transfer routes are also gated by a runtime capability, after the initial page load.
 const startable = id => id !== 'peer-stock' && id !== 'peer-cash'
+/** The section the console opens on for whoever chose none. */
+export const firstRoute = routes => routes.find(([id]) => startable(id))?.[0] || ''
 
 export function preferredRoute(key, routes) {
   const allowed = new Set(routes.map(([id]) => id).filter(startable))
@@ -44,7 +48,7 @@ export function preferredRoute(key, routes) {
     const first = available(workProfile(key), allowed)[0]
     if (first) return first
   }
-  return allowed.values().next().value || ''
+  return firstRoute(routes)
 }
 
 // Written only when it changes: the rail below watches these attributes.
