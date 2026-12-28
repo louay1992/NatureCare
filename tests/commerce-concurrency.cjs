@@ -80,6 +80,8 @@ const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs')
   assert.match(race.find(r=>r.status==='rejected').reason.message,/تغيّرت/);
   assert.equal(Number(await one(main,'select qty from stock where warehouse_id=$1 and product_id=$2',[destination,id(1)])),5);
   assert.equal(Number(await one(main,'select count(*) from stock_movements where stock_transfer_id=$1',[transfer])),3);
+  assert.deepEqual(await tx(a,transferSql,first),received[0],'retry after another receipt returns the original revision');
+  await assert.rejects(tx(a,transferSql,args(43,3,'receive',counted(1))),/مفتاح الإرسال/);
   assert.equal(Number(await one(main,'select remaining from stock_transfer_items where transfer_id=$1',[transfer])),2);
   console.log('Real PostgreSQL verified: transfers share the sales stock lock; concurrent shipment and receipt retries post once; stale receipts cannot overwrite the count.');
 
@@ -223,5 +225,6 @@ const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs')
   await tx(a,memberStateSQL,[id(9),true,id(7),await memberToken()]);
   assert.equal(await one(main,'select status from marketer_memberships where id=$1',[id(9)]),'approved');
   console.log('Real PostgreSQL verified: v1, v2 and wallet checkout cannot cross membership suspension, earlier orders survive, and busy profile/team edits give a retry without changing the decision.');
+  await require('./support/dispatch-replays.cjs')({main,a,b,as,one,tx,customer});
  }finally{await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

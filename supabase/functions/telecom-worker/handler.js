@@ -104,6 +104,19 @@ export function check(job, body) {
   // Don't display unstructured messages, OTPs or card codes as references.
   return [r.status,order,transferReference(reply,job.phone),String(r.price),r.currency ?? null];
 }
+// A lost newOrder response can leave a shortened status without a saved order number.
+// Require the provider's explicit UUID AND product identity, plus the usual checks,
+// and only pin the order number here. A separate read must confirm it before posting.
+function recoverOrder(job,body) {
+  if (!job.sent || job.order) return null;
+  const row = body?.data?.[0];
+  if (row?.order_uuid !== job.id || row.product_id == null || row.status !== "accept") return null;
+  const candidate = validRef(row.order_id,job.phone);
+  if (!candidate) return null;
+  const [event,order,reference] = check({...job,order:candidate},body);
+  return event === "accept" && reference && reference !== order ? order : null;
+}
+
 async function get(request, key, path, query = {}) {
   const url = new URL("https://api.mahataplus.com/client/api/"+path);
   url.search = new URLSearchParams(query).toString();
@@ -251,7 +264,11 @@ export function handler({env, rpc, catalogTarget, request = fetch, pause = ms =>
           return finish([106,112,113].includes(Number(body.code)) ? "reject_amount"
             : [109,110].includes(Number(body.code)) ? "reject_unavailable" : "reject");
         const order = validRef(body?.data?.order_id,job.phone);
-        if (body?.status !== "OK" || !order || body.data.data?.playerId !== job.phone) return finish("uncertain");
+        const data = body?.data;
+        if (body?.status !== "OK" || !order || data.data?.playerId !== job.phone ||
+            (data.order_uuid != null && data.order_uuid !== job.id) ||
+            (data.product_id != null && data.product_id !== products[job.service] && data.product_id !== String(products[job.service])) ||
+            (data.quantity != null && data.quantity !== job.quantity && data.quantity !== String(job.quantity))) return finish("uncertain");
         // A provisional response is never proof of payment. Keep the same
         // lease and persist the external order before asking for the status.
         if (await rpc("telecom_record_order",{...args,p_order:order}) !== true) return;
@@ -267,6 +284,10 @@ export function handler({env, rpc, catalogTarget, request = fetch, pause = ms =>
         try { body = await get(request,key,"check",{orders:"["+job.id+"]",uuid:"1"}); }
         catch { return finish("uncertain"); }
         const [event,order,ref,total,currency] = check(job,body);
+        if (event === "mismatch") {
+          const recovered = recoverOrder(job,body);
+          if (recovered) return finish("wait",recovered);
+        }
         if (event === "accept") {
           await rpc("telecom_confirm_cost",{...args,p_order:order,p_ref:ref,p_total:total,p_currency:currency});
           // Already committed. Monitoring must never alter reconciliation.

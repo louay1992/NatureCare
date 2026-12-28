@@ -1,6 +1,6 @@
 export type RewardVoucherKind = "delivery_min" | "gift_min" | "product_delivery" | "invoice_percent" | "product_amount" | "product_credit";
 export type RewardTerms = { version: number; channels: ("customer" | "personal")[]; valid_days: number; min_products?: number; max_invoice?: number; min_unit?: number; product_id?: string; units?: number; provinces?: string[]; products?: string[] };
-export type RewardVoucher = { source?:"wheel"|"monthly"|"store"; id: string; kind: RewardVoucherKind; title: string; value: number; terms: RewardTerms; product_name?: string | null; expires_at: string; issued_at: string; state: "active" | "used" | "expired"; order_id?: string | null; claim_id?: string | null };
+export type RewardVoucher = { source?:"wheel"|"monthly"|"store"; id: string; kind: RewardVoucherKind; title: string; value: number; terms: RewardTerms; product_name?: string | null; expires_at: string; issued_at: string; state: "active" | "used" | "expired"; order_id?: string | null; claim_id?: string | null; claim_turn?: string };
 export type RewardVoucherReceipt = { id: string; title: string; kind: RewardVoucherKind | "supervisor"; discount: number; delivery_discount: number; basis: number; terms: RewardTerms;
  /** «supervisor» for a voucher her supervisor funded from her own balance (owner's brief, section 7.2). */
  source?: string; supervisor?: string | null; message?: string | null };

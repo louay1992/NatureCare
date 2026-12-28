@@ -806,9 +806,13 @@ async function runPlusReview({ page, shot, fixture }) {
   await snap("19-redeem-lost");
   fixture.redeemMode = "ok";
   await button("التحقق من الاستبدال السابق").click();
+  await button("تأكيد إعادة إرسال الاستبدال").waitFor();
+  assert.equal(fixture.redeems.length, 1, "a status check did not send a second redemption");
+  assert.equal(fixture.club.available, before);
+  await button("تأكيد إعادة إرسال الاستبدال").click();
   await page.getByText("رحلة جائزتكِ #44", { exact: true }).waitFor({ timeout: 10000 });
   assert.equal(fixture.redeems.length, 2);
-  assert.equal(fixture.redeems[0].p_claim, fixture.redeems[1].p_claim, "the check asks about the same redeem id");
+  assert.equal(fixture.redeems[0].p_claim, fixture.redeems[1].p_claim, "an explicitly confirmed retry keeps the same redeem id");
   assert.equal(fixture.club.available, before - 120, "charged once");
   await snap("20-redeem-confirmed");
   await button("تم").click();

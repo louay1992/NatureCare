@@ -12,14 +12,16 @@ import { CashEditor } from "../../invest/CashEditor";
 import { Page } from "../../invest/parts";
 import { parseAmount } from "../../invest/rules";
 import { IconButton, rtlRow } from "../../storefront/controls";
+import type { courierRecovery } from "../../invest/courierRecovery";
 import type { Deposit, DepositOptions } from "../../invest/types";
 import { localPhone } from "../../model";
 
 type Fields = { raw: string; area: string; name: string; phone: string; note: string };
 type Draft = Fields & { id: string; revision?: number };
 const drafts = new Map<string, Draft>();
-type Order = Pick<Deposit, "id" | "financial" | "reference" | "revision" | "amount" | "cash" | "status" | "can" | "confirmed_amount">;
+type Order = Pick<Deposit, "id" | "financial" | "reference" | "revision" | "amount" | "cash" | "status" | "can" | "confirmed_amount" | "reversed">;
 export type CourierService = {
+  recovery?: ReturnType<typeof courierRecovery<Order>>;
   read: () => Promise<{ cash: DepositOptions["cash"]; pending?: Order }>;
   save: (id: string, amount: number, area: string, name: string, phone: string, note: string | null, revision?: number) => Promise<Order>;
   cancel: (id: string, reason: string) => Promise<Order>;
@@ -32,6 +34,8 @@ export function CourierDeposit({ service, owner, hidden, registerClose, close, c
 }) {
   const color = usePalette();
   const lock = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<"edit" | "status" | "cancel">("edit");
   const [order, setOrder] = useState<Order>();
@@ -45,13 +49,15 @@ export function CourierDeposit({ service, owner, hidden, registerClose, close, c
     phone: data.contact?.phone ?? "", note: "", area: data.last_area_id ?? "" });
   useEffect(() => {
     let alive = true;
-    service.read().then(({ cash: data, pending }) => {
+    Promise.all([service.read(), service.recovery?.restore(owner)]).then(([{ cash: data, pending }, attempt]) => {
       if (!alive) return;
       const previous = drafts.get(owner);
-      setCash(data); setOrder(pending);
-      if (pending) { setAction("status"); drafts.delete(owner); }
-      const fields = previous && !pending && !previous.revision ? previous : fresh(data);
-      setDraft(fields); resume(fields === previous);
+      const current = attempt?.order ?? pending;
+      setCash(data); setOrder(current);
+      if (current) { setAction("status"); drafts.delete(owner); }
+      if (attempt?.order) void service.recovery?.clear(owner, attempt.id).catch(() => {});
+      const fields = previous && !current && !previous.revision ? previous : fresh(data);
+      setDraft(attempt && !current ? { ...fields, id: attempt.id } : fields); resume(fields === previous);
     }).catch(() => { if (alive) fail("تعذّر تحميل طلبات الإيداع. أعيدي المحاولة."); });
     return () => { alive = false; };
   }, [owner, retry, service]);
@@ -76,9 +82,17 @@ export function CourierDeposit({ service, owner, hidden, registerClose, close, c
     if (!draft || lock.current || (operation === "save" && !amount)) return;
     lock.current = true; setBusy(true); fail("");
     try {
+      const recovery = operation === "save" && !draft.revision ? service.recovery : undefined;
+      const attempt = await recovery?.restore(owner);
+      const request = attempt?.id ?? draft.id;
+      if (!mounted.current) return;
+      if (recovery && !attempt) await recovery.remember(owner, request);
+      if (!mounted.current) return;
       const result = operation === "save"
-        ? await service.save(draft.id, amount!, draft.area, draft.name.trim(), localPhone(draft.phone), draft.note.trim() || null, draft.revision)
+        ? attempt?.order ?? await service.save(request, amount!, draft.area, draft.name.trim(), localPhone(draft.phone), draft.note.trim() || null, draft.revision)
         : operation === "cancel" ? await service.cancel(order!.id, "ألغت صاحبة الطلب الإيداع قبل التسليم") : await service.simulateReceipt!(order!.id);
+      if (!mounted.current) return;
+      if (recovery) await recovery.clear(owner, request).catch(() => {});
       setOrder(result); setReview(false); setAction("status"); drafts.delete(owner); changed();
     } catch (e) {
       fail(e instanceof Error && e.message ? e.message : "تعذّر التحقق من حالة الطلب، أعيدي فتح الإيداع قبل تسليم النقد.");
@@ -108,7 +122,7 @@ export function CourierDeposit({ service, owner, hidden, registerClose, close, c
           {!cash && !!error && <Button title="إعادة المحاولة" onPress={() => { fail(""); refresh(n => n + 1); }} />}
           {!cash || !draft ? !error && <AnimatedLogo variant="fetch" size={60} label="استعادة الطلب" />
           : action !== "edit" && order ? <Card>
-            <Txt kind="heading">{action === "cancel" ? "إلغاء طلب الإيداع؟" : order.status === "pending" ? "بانتظار المندوب" : order.status === "confirmed" ? "تم استلام الإيداع" : "أُلغي الطلب"}</Txt>
+            <Txt kind="heading">{action === "cancel" ? "إلغاء طلب الإيداع؟" : order.status === "pending" ? "بانتظار المندوب" : order.reversed ? "صُحّح الإيداع" : order.status === "confirmed" ? "تم استلام الإيداع" : order.status === "declined" ? "تعذّر الاستلام" : "أُلغي الطلب"}</Txt>
             <Row label="المرجع" value={order.reference} />
             <Row label="المبلغ" value={money(order.confirmed_amount ?? order.amount)} strong />
             <Row label="الوجهة" value={order.financial ? "الرصيد المالي" : "محفظة الاستثمار · طلب سابق"} />

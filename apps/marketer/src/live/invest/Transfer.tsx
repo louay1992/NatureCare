@@ -54,17 +54,23 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   const [error, setError] = useState("");
   const [pending, setPendingDraft] = useState<Draft | null | undefined>(undefined);
   // What is known of the pending transfer: the read-only check answered «not on the server», and it is older than a day.
+  const [readFailed, setReadFailed] = useState(false);
   const [absent, setAbsent] = useState(false);
   const [old, setOld] = useState(false);
   const setPending = useCallback((draft: Draft | null) => { setPendingDraft(draft); setAbsent(false); setOld(!!draft && draftIsOld(draft, Date.now())); }, []);
   const alive = useRef(true);
+  const transferring = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const key = draftKey(owner, "transfer");
   // A transfer whose answer never arrived (this visit or an earlier one) comes first: it is settled before a new one.
   useEffect(() => {
     let current = true;
-    void vault.get<unknown>(key).then((stored) => { if (current) setPending(readDraft<{ direction: Direction; amount: number }>(stored, validDraft)); })
-      .catch(() => { if (current) setPending(null); });
+    void vault.get<unknown>(key).then((stored) => {
+      if (!current) return;
+      const draft = readDraft<{ direction: Direction; amount: number }>(stored, validDraft);
+      if (stored != null && !draft) setReadFailed(true);
+      else setPending(draft);
+    }).catch(() => { if (current) setReadFailed(true); });
     return () => { current = false; };
   }, [key, setPending]);
 
@@ -97,20 +103,24 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   };
   /** `existing`: the pending transfer, sent again under its own UUID: only ever on her explicit «نفّذيها الآن». */
   async function send(existing?: Draft) {
-    if (busy || done) return;
+    if (transferring.current || busy || done || readFailed || (!existing && pending !== null)) return;
     const draft: Draft | null = existing ?? (amount != null && allowed ? { id: randomUUID(), at: Date.now(), direction, amount } : null);
     if (!draft) return;
     Keyboard.dismiss();
     setError("");
-    if (!existing && requireVerification && !await confirmOnDevice("تأكيد التحويل الداخلي").catch(() => false)) { setError("أُلغي التحقق؛ لم يُرسل التحويل."); return; }
+    transferring.current = true;
     setBusy(true);
     try {
+      if (requireVerification && !await confirmOnDevice("تأكيد التحويل الداخلي").catch(() => false)) { setError("أُلغي التحقق؛ لم يُرسل التحويل."); return; }
+      if (!alive.current) return;
       // The draft is on the phone before the request leaves. If the phone cannot keep it, nothing is sent.
       if (!existing) {
         try { await vault.set(key, draft); }
         catch { if (alive.current) setError(localSaveNote); return; }
       }
+      if (!alive.current) return;
       const receipt = await investApi.transfer(draft.id, draft.direction, draft.amount);
+      if (receipt?.id !== draft.id || receipt.direction !== draft.direction || receipt.amount !== draft.amount) throw Error(checkFailedNote);
       await vault.remove(key).catch(() => {});
       notify(true);
       finish(receipt, true);
@@ -125,7 +135,7 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
       setPending(null);
       setError(outcome === "moved" ? movedNote : outcome === "off" ? (known.message || offNote) : known.message || "تعذّر تنفيذ التحويل.");
       if (outcome === "moved" || outcome === "off") { setStep("amount"); changed(); asked.again(); }
-    } finally { if (alive.current) setBusy(false); }
+    } finally { transferring.current = false; if (alive.current) setBusy(false); }
   }
   /** The read-only check of a pending transfer: its receipt by the same UUID. Nothing is sent. */
   async function check(draft: Draft) {
@@ -133,6 +143,7 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
     setBusy(true); setError("");
     try {
       const receipt = await investApi.transferReceipt(draft.id);
+      if (receipt?.id !== draft.id || receipt.direction !== draft.direction || receipt.amount !== draft.amount) throw Error(checkFailedNote);
       await vault.remove(key).catch(() => {});
       finish(receipt, false);
     } catch (failure) {
@@ -151,6 +162,7 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
     { key: "investment", title: WALLET_NAME, caption: "المتاح للمشاركة والتحويل", value: `المتاح ${money(home.wallet.available, currency, hidden)}`, icon: (ink) => <Sprout size={20} color={ink} strokeWidth={1.8} /> },
   ];
 
+  if (readFailed) return <Page><Banner tone="danger" message="تعذّرت قراءة التحويل السابق. أعيدي فتح الصفحة للتحقق قبل إجراء تحويل جديد." /></Page>;
   if (pending === undefined) return <Page><DetailSkeleton rows={3} /></Page>;
   if (!home.features.transfers && !pending) return (
     <Page><StatePanel testID="invest-transfer-off" icon={<ArrowLeftRight size={28} color={color.brand} strokeWidth={1.8} />} title="التحويل الداخلي غير متاح الآن"

@@ -104,8 +104,9 @@ test('the captain cancels a pending request and sees only his own list; the admi
   await as('cap');
   await submit(id(100),'transfer','cash',30000,'سلّمتها لليلى في المكتب');
   await submit(id(105),'expense',null,1000,'مياه للجولة');
-  assert.equal((await one('select captain_payment_request_cancel($1)',[id(105)])).status,'cancelled');
-  await assert.rejects(one('select captain_payment_request_cancel($1)',[id(105)]),/قيد التأكيد/);
+  const cancelled=await one('select captain_payment_request_cancel($1)',[id(105)]);
+  assert.equal(cancelled.status,'cancelled');
+  assert.deepEqual(await one('select captain_payment_request_cancel($1)',[id(105)]),cancelled,'the same actor can recover the original cancellation');
   const mine=await one('select captain_payment_requests(null)');
   assert.equal(mine.rows.length,2);assert.equal(Number(mine.balance.pending),30000);assert.equal(Number(mine.balance.total),100000);
   await as('cap2');

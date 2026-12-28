@@ -142,6 +142,34 @@ test('Plus sales draw on the shared seller and supervisor backend',async t=>{
     assert.equal((await actor('sup','view',d)).result[0].receipt,undefined);
     assert.equal((await admin('view',d)).events.filter(e=>e.action==='deposit').length,3);
   });
+  await t.test('a saved batch cannot include later coupons, even after a second device opens the draw',async()=>{
+    const d=await begin({},{rule:'sum',min:50});
+    await c.sell('Mira',key());
+    const page=await actor();
+    const batch={all:true,uids:page.tickets.map(t=>t.uid)};
+    assert.equal(batch.uids.length,2);
+    await c.sell('Mira',key());
+    const deposited=await actor('Mira','deposit',d,batch);
+    assert.deepEqual([deposited.count,deposited.waiting],[2,2]);
+    await actor('Mira','view',d); // Reopen before replaying a lost response.
+    const again=await actor('Mira','deposit',d,batch);
+    assert.deepEqual(again.tickets,deposited.tickets);
+    assert.equal((await admin('view',d)).events.filter(e=>e.action==='deposit').length,2);
+    const another=again.tickets.find(t=>!t.deposited).uid;
+    for(const uids of [[],null,'*',[another,another],[another,key()],[another,null]])
+      await assert.rejects(actor('Mira','deposit',d,{all:true,uids}));
+    await assert.rejects(actor('sup','deposit',d,batch));
+    await assert.rejects(actor('Mira','deposit',d,{uid:another,uids:batch.uids}));
+    assert.equal((await actor()).count,2,'invalid batches roll back completely');
+    assert.equal((await actor('Mira','deposit',d,{all:true})).count,4);
+    await c.sell('Mira',key());
+    const old=await actor('Mira','deposit',d,{all:true});
+    assert.deepEqual([old.count,old.waiting],[4,2],'legacy retry must not consume a new ticket');
+    await actor('Mira','view',d);
+    assert.equal((await actor('Mira','deposit',d,{all:true})).count,6);
+    await close(d);
+    assert.equal((await actor('Mira','deposit',d,batch)).count,6);
+  });
   await t.test('aggregate thresholds, personal supervisor sales, one prize per person and point credits',async()=>{
     const d=await begin({type:'points',name:'نقاط',count:3,grand:false,amount:37},{rule:'sum',min:75});
     await c.sell('Mira',key());
@@ -173,6 +201,7 @@ test('Plus sales draw on the shared seller and supervisor backend',async t=>{
     await actor('Mira','deposit',d,{all:true});await close(d);
     await assert.rejects(actor('Mira','claim',d,{}));
     const {uid}= (await actor('Mira','claim',d,buyer)).result[0];
+    await assert.rejects(actor('Mira','claim',d,{...buyer,phone:'0933111119'}),{code:'22023'});
     assert.deepEqual((await admin('view',d)).result[0].address,buyer);
     assert.equal((await actor('sup','view',d)).result[0].address,undefined);
     await assert.rejects(admin('deliver',d,{uid}));
@@ -221,7 +250,21 @@ test('Plus sales draw on the shared seller and supervisor backend',async t=>{
     assert.equal(v.kind,'product_delivery');assert.equal(v.terms.product_id,id(4));
     assert.equal(v.terms.units,1);
     const claim=()=>call('sup','select marketer_reward_product_claim($1,$2)',[uid,{...buyer,province_id:c.province,area_id:c.area}]);
-    assert.deepEqual(await claim(),await claim());
+    const accepted=await claim();
+    assert.deepEqual(accepted,await claim());
+    const request={...buyer,province_id:c.province,area_id:c.area,claim_turn:v.claim_turn};
+    assert.equal(v.claim_turn,uid);
+    for(const changed of [{name:'مستلمة أخرى'},{phone:'0933111114'},{address:'عنوان مختلف'},
+      {area_id:key()},{province_id:key()},{note:'ملاحظة'},{claim_turn:key()}])
+      await assert.rejects(call('sup','select marketer_reward_product_claim($1,$2)',[uid,{...request,...changed}]),{code:'22023'});
+    await call('admin',"select club_reward_action($1,$2,'returned',null,'أعيد المنتج')",[accepted.claim_id,accepted.revision]);
+    await assert.rejects(call('sup','select marketer_reward_product_claim($1,$2)',[uid,request]),{code:'22023'});
+    const fresh=(await call('sup','select marketer_reward_vouchers()')).find(x=>x.id===uid);
+    assert.notEqual(fresh.claim_turn,v.claim_turn);
+    const renewed=await call('sup','select marketer_reward_product_claim($1,$2)',[uid,{...request,claim_turn:fresh.claim_turn}]);
+    assert.notEqual(renewed.claim_id,accepted.claim_id);
+    await assert.rejects(call('sup','select marketer_reward_product_claim($1,$2)',[uid,request]),{code:'22023'});
+    assert.equal(await count('select count(*) n from stock_reservations where club_claim_id in ($1,$2)',[accepted.claim_id,renewed.claim_id]),1);
   });
 
   await t.test('activity starts, independent shortcuts and non-mutating monthly preview',async()=>{
@@ -272,7 +315,8 @@ test('Plus sales draw on the shared seller and supervisor backend',async t=>{
         await a.query("select set_config('request.jwt.claims',$1,false)",[claims(email,uid)]);
       }));
       const base=(client,action,data={})=>client.query('select marketer_plus_draw($1,$2,$3) result',[action,d,JSON.stringify(data)]).then(x=>x.rows[0].result);
-      const deposits=await Promise.all(clients.map(a=>base(a,'deposit',{all:true})));
+      const snapshot={all:true,uids:(await actor()).tickets.map(t=>t.uid)};
+      const deposits=await Promise.all(clients.map(a=>base(a,'deposit',snapshot)));
       assert.ok(deposits.every(x=>x.count===6));
       const events=await admin('view',d);assert.equal(events.events.filter(e=>e.action==='deposit').length,6);
       await freeze(d);
@@ -288,6 +332,32 @@ test('Plus sales draw on the shared seller and supervisor backend',async t=>{
       const viewed=await actor();assert.equal(viewed.watchAt,200);assert.equal(viewed.played,true);
       const log=await admin('view',d);
       for(const action of ['freeze','announce','claim'])assert.equal(log.events.filter(e=>e.action===action).length,1);
+      for(const type of ['points','voucher','gift','product']){
+        const campaign=await begin({type,productId:type==='product'?id(4):undefined});
+        await c.sell('Mira',key());
+        await actor('Mira','deposit',campaign,{all:true});
+        await close(campaign);
+        const data=type==='gift'?buyer:{};
+        const awards=await Promise.all(clients.map(a=>a.query(
+          "select marketer_plus_draw('claim',$1,$2) page",[campaign,data]).then(x=>x.rows[0].page.result[0])));
+        const original=(await actor('Mira','view',campaign)).result[0];
+        for(const award of awards)assert.deepEqual(award,original);
+        assert.equal(original.receipt.type,type);
+        assert.equal((await admin('view',campaign)).events.filter(e=>e.action==='claim').length,1);
+        if(type==='points')assert.equal(await count(
+          'select count(*) n from naturecare_private.marketer_point_adjustments where operation_id=$1',[original.uid]),1);
+        if(type==='gift')assert.deepEqual((await admin('view',campaign)).result[0].address,buyer);
+        if(type==='product'||type==='voucher')assert.equal(await count(
+          'select count(*) n from naturecare_private.reward_vouchers where sales_draw_ticket=$1',[original.uid]),1);
+        if(type==='product'){
+          const recipient={...buyer,province_id:c.province,area_id:c.area,claim_turn:original.uid};
+          const deliveries=await Promise.all(clients.map(a=>a.query(
+            'select marketer_reward_product_claim($1,$2) receipt',[original.uid,recipient]).then(x=>x.rows[0].receipt)));
+          const recovered=await call('Mira','select marketer_reward_product_claim($1,$2)',[original.uid,{}]);
+          for(const delivery of deliveries)assert.deepEqual(delivery,recovered);
+          assert.equal(await count('select count(*) n from stock_reservations where club_claim_id=$1',[recovered.claim_id]),1);
+        }
+      }
     }finally{
       await Promise.all(clients.map(a=>a.end()));
     }

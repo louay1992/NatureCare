@@ -79,7 +79,7 @@ function ProductClaim({ voucher, onClose, onDone }: { voucher: RewardVoucher; on
   if (busy) return;
   if (!complete) { setError("أكملي اسم المستلمة والموبايل الصحيح والمحافظة والمنطقة والعنوان."); return; }
   setBusy(true);setError("");
-  try { await rpc("marketer_reward_product_claim", { p_voucher: voucher.id, p_recipient: recipient }); onDone(); }
+  try { await rpc("marketer_reward_product_claim", { p_voucher: voucher.id, p_recipient: { ...recipient, claim_turn: voucher.claim_turn } }); onDone(); }
   catch (e) { setError(e instanceof Error ? e.message : "تعذّر تأكيد الاستلام. أعيدي المحاولة؛ لن تنشأ جائزة ثانية."); }
   finally { setBusy(false); }
  }

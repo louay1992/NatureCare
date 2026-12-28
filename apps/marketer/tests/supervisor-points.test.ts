@@ -108,11 +108,13 @@ test("the client reads her points page after page on (time, id)", async () => {
   await client.points({ created_at: "2026-12-01T10:00:00Z", order_id: "o-9" });
   const recipient = { name: "هدى", phone: "0911000081", address: "Mazza 4" };
   await client.redeem("c-1", "r-1", 300, recipient);
+  await client.redemptionResult("c-1", "r-1", 300, recipient);
   await client.rewardPlaces();
   assert.deepEqual(calls, [
     ["supervisor_points", { p_before: null, p_before_id: null, p_limit: 30 }],
     ["supervisor_points", { p_before: "2026-12-01T10:00:00Z", p_before_id: "o-9", p_limit: 30 }],
     ["supervisor_club_redeem", { p_claim: "c-1", p_reward: "r-1", p_expected: 300, p_recipient: recipient }],
+    ["supervisor_redemption_result", { p_claim: "c-1", p_reward: "r-1", p_expected: 300, p_recipient: recipient }],
     ["supervisor_reward_delivery_context", undefined],
   ]);
 });
@@ -127,11 +129,14 @@ test("«حسابي» opens «نقاطي ومستواي»: she redeems with the c
   assert.match(screen, /<RewardSheet [^>]*deliveryContext=\{supervisor\.rewardPlaces\}/, "the club sheet, with the places a supervisor may use");
   assert.match(screen, /canTarget=\{false\}/, "no «مكافأتي القادمة»: that preference belongs to the marketer club");
   assert.match(screen, /supervisor\.redeem\(c\.id, c\.reward, c\.cost, c\.recipient as RewardRecipient\)/);
-  assert.match(screen, /reconcile\(store, send, final, claim\.id\)/, "a request still waiting is asked again before a new one leaves (NC355-120)");
+  assert.doesNotMatch(screen, /reconcile\(store, send/);
+  assert.match(screen, /supervisor\.redemptionResult\(c\.id, c\.reward, c\.cost, c\.recipient as RewardRecipient\)/);
+  assert.match(screen, /reconcile\(store, lookup\)/);
+  assert.match(screen, /reconcile\(store, lookup, claim\.id\)/, "a request still waiting is asked again before a new one leaves (NC355-120)");
   assert.match(screen, /submit\(store, send, final, claim\)/, "each request is kept on the phone until the server answered for it");
   assert.match(screen, /useEffect\(\(\) => \{ void check\(\); \}, \[check\]\)/, "and asked again when the screen opens, after a restart too");
   assert.match(screen, /const p = shown\(first\.data, recovered\)/, "the answer of a replayed request stays shown until a newer read (NC355-120)");
-  assert.equal((screen.match(/setRecovered\(/g) ?? []).length, 3, "from «تحقّقي الآن», from the replay before a new request, and from the request itself");
+  assert.equal((screen.match(/setRecovered\(/g) ?? []).length, 4, "receipt lookup, lookup before a new request, explicit legacy resubmission and new submission");
   assert.match(screen, /expected_revision: offer\.revision/, "the confirmation carries the offer she reviewed (NC355-122)");
   assert.match(screen, /locked=\{!p\.redeem\}/, "no new request without an active team (NC355-123)");
   assert.match(screen, /phone: recipientPhone\(recipient\.phone\)/, "her number in Latin digits (NC355-124)");

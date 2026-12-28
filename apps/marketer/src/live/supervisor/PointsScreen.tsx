@@ -84,6 +84,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
     write: (list) => (list.length ? vault.set(key, list) : vault.remove(key)),
   }), [key]);
   const send = useCallback((c: PendingClaim) => supervisor.redeem(c.id, c.reward, c.cost, c.recipient as RewardRecipient), []);
+  const lookup = useCallback((c: PendingClaim) => supervisor.redemptionResult(c.id, c.reward, c.cost, c.recipient as RewardRecipient), []);
   const [chosen, setOffer] = useState<PointsReward>();
   // The offer on the sheet is the server's as it is now: a changed offer is shown changed, and her confirmation carries
   // the revision she sees (review NC355-122); one no longer listed stays as she opened it, and the server refuses it.
@@ -109,7 +110,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
     running.current = true;
     setChecking(true);
     try {
-      const r = await reconcile(store, send, final);
+      const r = await reconcile(store, lookup);
       if (r.answer) { const answer = r.answer; setRecovered({ over: data.current, data: answer }); }
       if (r.settled) reload();
     } catch { /* the phone store is unreadable now: the list below stays as it was */ } finally {
@@ -117,8 +118,8 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
       running.current = false;
       setChecking(false);
     }
-  }, [store, send, reload]);
-  // A request whose answer was lost is asked again when the screen opens, even after a restart.
+  }, [store, lookup, reload]);
+  // Opening the screen and checking a pending receipt are read-only, including after a restart.
   useEffect(() => { void check(); }, [check]);
   async function redeem(offer: PointsReward) {
     if (!recipientPhone || running.current) return;
@@ -131,7 +132,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
         recipient: { ...recipient, phone: recipientPhone(recipient.phone), expected_cash: offer.cash, expected_terms: offer.terms ?? "",
           expected_delivery: offer.delivery_method ?? "", expected_revision: offer.revision ?? "" },
       }));
-      const before = await reconcile(store, send, final, claim.id);
+      const before = await reconcile(store, lookup, claim.id);
       if (before.answer) { const answer = before.answer; setRecovered({ over: data.current, data: answer }); }
       if (before.settled) first.reload();
       if (before.blocked) {
@@ -160,6 +161,26 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
     }
   }
 
+  // Legacy requests saved before the shared store. Only this explicit action
+  // can send a missing request. The automatic lookup never calls submit.
+  async function retryOriginal(claim: PendingClaim) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const answer = await submit(store, send, final, claim);
+      setRecovered({ over: data.current, data: answer });
+      reload();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setPending(await store.read().catch(() => [claim]));
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
   const rewards = p?.rewards ?? [], claims = p?.claims ?? [];
   const debt = p ? pointsDebt(p) : "";
   return (
@@ -173,6 +194,13 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
             <Banner tone="warning" message="لم يصل بعد ردّ على استبدال سابق. نتحقق منه بالمعرّف نفسه، فلا تُخصم نقاطه مرتين."
               action={checking ? undefined : { title: "تحقّقي الآن", onPress: () => void check() }} />
           )}
+          {!!error && !offer && <Banner tone="warning" message={error} />}
+          {openRewards && !checking && pending.map((claim) => {
+            const reward = rewards.find((item) => item.id === claim.reward);
+            const label = reward ? rewardLabel(reward.name, reward.kind, hidden) : "الجائزة السابقة";
+            return <Button key={claim.id} title={`تأكيد إعادة إرسال استبدال ${label} · ${pointsCount(claim.cost)} نقطة`}
+              variant="secondary" disabled={busy} onPress={() => void retryOriginal(claim)} />;
+          })}
           <ListCard testID="points-level">
             {level ? (
               <RankBadge rank={level} size="large" tone="surface" onPress={null} playToken={1}
@@ -259,7 +287,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
       )}
       {offer && p && RewardSheet && (
         <RewardSheet offer={offer} data={p} deliveryContext={supervisor.rewardPlaces} canTarget={false} hasClub goal={false}
-          pending={pending.some((c) => c.reward === offer.id)} busy={busy} redeeming={busy} targeting={false} error={error} hidden={hidden}
+          pending={pending.some((c) => c.reward === offer.id)} retry busy={busy} redeeming={busy} targeting={false} error={error} hidden={hidden}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText}
           onClose={() => { if (!busy) { setOffer(undefined); setError(""); } }} onRedeem={() => void redeem(offer)} onTarget={() => {}} />
       )}

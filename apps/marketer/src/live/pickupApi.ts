@@ -14,3 +14,16 @@ export function submitPickup(draft: PickupSubmission) {
 }
 export const cancelPickup = (id: string, operation: string, revision: number) =>
   rpc<WalletStatement>("marketer_cancel_pickup", { p_id: id, p_operation: operation, p_revision: revision });
+
+// A failed read is never a definitive refusal of an earlier debit. Keep the saved
+// packet until a receipt, or an explicit retry using that exact packet, resolves it.
+export async function pickupResult(draft: PickupSubmission) {
+  try {
+    const statement = await rpc<WalletStatement | null>("pickup_submission_result", { p_packet: draft });
+    if (statement === null) return null;
+    if (!Array.isArray(statement.withdrawals) || !Number.isFinite(statement.balance)) throw Error();
+    return statement;
+  } catch {
+    throw Error("تعذّر التحقق من طلب القبض السابق. بقي طلبك محفوظاً.");
+  }
+}

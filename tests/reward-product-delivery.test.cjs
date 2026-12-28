@@ -14,6 +14,7 @@ test('physical reward delivery routes, reserves stock and settles its company-fu
   await t.test('private helpers, fee rows and routing data reject unauthorised callers',async()=>{
    const grants=(await raw("select has_function_privilege('anon','public.marketer_reward_delivery_context()','execute') anon_context,has_function_privilege('authenticated','naturecare_private.route_reward_delivery(uuid,jsonb)','execute') route,has_function_privilege('authenticated','naturecare_private.marketer_redeem_before_delivery(uuid,uuid,integer)','execute') legacy"))[0];assert.deepEqual(grants,{anon_context:false,route:false,legacy:false});
    await assert.rejects(call('Mira','select count(*) from naturecare_private.reward_delivery_payments'),/permission denied/);
+   await assert.rejects(call('Mira',"select naturecare_private.plus_check_claim($1,5,'{}')",[id(402)]),{code:'42501'});
    await assert.rejects(call('cap1','select public.marketer_reward_delivery_context()'),/عضوية/);
   });
   await t.test('requires the delivery destination and refuses unrelated areas without spending points',async()=>{
@@ -31,7 +32,10 @@ test('physical reward delivery routes, reserves stock and settles its company-fu
    assert.equal(claim.recipient_note,recipient.note);assert.equal(Number(claim.delivery_fee),7);
    assert.equal('captain_id' in claim,false);assert.equal('warehouse_id' in claim,false);
    assert.equal(await count('select count(*) n from public.stock_reservations where club_claim_id=$1',[id(402)]),1);
-   await redeem(id(402),{...recipient,note:'changed on retry'});
+   assert.deepEqual((await redeem(id(402))).claims.find(x=>x.id===id(402)),claim);
+   await assert.rejects(redeem(id(402),{...recipient,note:'changed on retry'}),{code:'22023'});
+   await assert.rejects(redeem(id(402),{...recipient,name:'أخرى'}),{code:'22023'});
+   await assert.rejects(call('Mira','select marketer_club_redeem($1,$2,6,$3)',[id(402),id(400),recipient]),{code:'22023'});
    assert.equal(await count('select count(*) n from public.stock_reservations where club_claim_id=$1',[id(402)]),1);
    assert.equal(await count('select count(*) n from naturecare_private.reward_delivery_payments'),0);
    const tasks=await call('cap1','select public.captain_club_rewards()');assert.equal(tasks.find(x=>x.claim_id===id(402)).stage,'with_captain');
@@ -92,6 +96,7 @@ test('physical reward delivery routes, reserves stock and settles its company-fu
    await raw("insert into naturecare_private.marketer_reward_claims(id,member_id,reward_id,reward_name,kind,cost,state) values($1,$2,$3,'Legacy pending','product',0,'pending')",[id(420),c.members.Rana,id(400)]);
    await raw("insert into public.marketer_sales_goals(id,title,reward,target,starts_at,ends_at,active,metric,reward_id) values($1,'Four deliveries','Rose',1,now()-interval '1 day',now()+interval '1 day',true,'orders',$2)",[id(421),id(400)]);
    const awarded=await call('Mira','select public.marketer_claim_goal($1,$2,$3::jsonb)',[id(422),id(421),JSON.stringify(recipient)]);
+   await assert.rejects(call('Mira','select marketer_club_redeem($1,$2,0,$3)',[id(422),id(400),recipient]),/مرجع استبدال/);
    const goalPrize=awarded.claims.find(x=>x.id===id(422));assert.equal(goalPrize.stage,'with_captain');assert.equal(Number(goalPrize.cost),0);assert.equal(Number(goalPrize.delivery_fee),99);
    assert.equal(await count('select count(*) n from public.stock_reservations where club_claim_id=$1',[id(422)]),1);
    await assert.rejects(call('Mira','select public.marketer_claim_goal($1,$2,$3::jsonb)',[id(420),id(421),JSON.stringify(recipient)]),/مرجع استبدال/);

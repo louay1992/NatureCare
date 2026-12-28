@@ -27,7 +27,11 @@ function server(points: number) {
     if (loseNext) { loseNext = false; throw new Error("network"); }
     return { balance };
   };
-  return { send, claims, balance: () => balance, credited: () => credited, lose: () => { loseNext = true; }, close: (r: string) => unavailable.add(r) };
+  const lookup = async (c: PendingClaim) => {
+    if (loseNext) { loseNext = false; throw new Error("network"); }
+    return claims.has(c.id) ? { balance } : null;
+  };
+  return { send, lookup, claims, balance: () => balance, credited: () => credited, lose: () => { loseNext = true; }, close: (r: string) => unavailable.add(r) };
 }
 
 const claim = (id: string, reward: string, cost: number): PendingClaim => ({ id, reward, cost, recipient: {} });
@@ -41,7 +45,7 @@ test("A's answer is lost, B is refused, she reopens A after a restart: one debit
   assert.deepEqual((await store.read()).map((c) => c.id), ["A"], "A waits on the phone");
   s.close("gift-b");
   const b = claim("B", "gift-b", 50);
-  const before = await reconcile(store, s.send, final, b.id);
+  const before = await reconcile(store, s.lookup, b.id);
   assert.deepEqual(before, { blocked: false, settled: 1, answer: { balance: 100 } }, "A is asked again, with its own id, before B leaves");
   await assert.rejects(submit(store, s.send, final, b), Refused);
   assert.deepEqual(await store.read(), [], "B's refusal dropped B only; A had its answer");
@@ -59,7 +63,7 @@ test("a refusal of B keeps A while A has no answer yet, and A survives a restart
   await assert.rejects(submit(store, s.send, final, claim("A", "cash-100", 200)), /network/);
   s.close("gift-b");
   s.lose();
-  const r = await reconcile(store, s.send, final, "B");
+  const r = await reconcile(store, s.lookup, "B");
   assert.equal(r.blocked, true, "A still has no answer: B must wait");
   await assert.rejects(submit(store, s.send, final, claim("B", "gift-b", 50)), Refused);
   const restarted = p.open();
@@ -76,16 +80,30 @@ test("B succeeds while A waits: both are charged once, and a for-good refusal of
   const store = p.open();
   s.lose();
   await assert.rejects(submit(store, s.send, final, claim("A", "cash-100", 200)), /network/);
-  await reconcile(store, s.send, final, "B");
+  await reconcile(store, s.lookup, "B");
   await submit(store, s.send, final, claim("B", "gift-b", 50));
   assert.deepEqual([s.claims.size, s.balance()], [2, 750]);
   const other = phone(), t = server(100);
   const st = other.open();
   await st.write([claim("X", "gone", 50), claim("Y", "cash", 500)]);
   t.close("gone");
-  const r = await reconcile(st, t.send, final);
-  assert.deepEqual(r, { blocked: false, settled: 2, answer: undefined }, "both refused for good: nothing left to ask");
+  const r = await reconcile(st, t.lookup);
+  assert.deepEqual(r, { blocked: true, settled: 0, answer: undefined });
+  for (const saved of await st.read()) await assert.rejects(submit(st, t.send, final, saved), Refused);
+  assert.equal(t.claims.size, 0, "only explicit re-submission can give a definitive refusal");
   assert.deepEqual(await st.read(), []);
+});
+
+test("an interrupted first send is never created on reopen, and an unavailable lookup does not erase it", async () => {
+  const p = phone(), s = server(300), a = claim("A", "cash", 200);
+  await assert.rejects(submit(p.open(), async () => { throw new Error("offline"); }, final, a), /offline/);
+  for (const read of [s.lookup, async () => { throw new Refused("endpoint unavailable"); }]) {
+    assert.equal((await reconcile(p.open(), read)).blocked, true);
+    assert.deepEqual(await p.open().read(), [a]);
+    assert.deepEqual([s.claims.size, s.balance(), s.credited()], [0, 300, 0]);
+  }
+  await submit(p.open(), s.send, final, a);
+  assert.deepEqual([s.claims.size, s.balance(), s.credited()], [1, 100, 100]);
 });
 
 test("what an earlier version saved (one claim) is read as a list", () => {
@@ -99,7 +117,7 @@ test("a replayed request's answer stays on screen when the read after it fails o
   const store = p.open();
   s.lose();
   await assert.rejects(submit(store, s.send, final, claim("A", "cash-100", 100)), /network/);
-  const r = await reconcile(store, s.send, final);
+  const r = await reconcile(store, s.lookup);
   assert.deepEqual(r, { blocked: false, settled: 1, answer: { balance: 1600 } }, "«تحقّقي الآن» replays A and keeps the server's answer");
   const stale = { balance: 1700 };
   const recovered = { over: stale, data: r.answer! };

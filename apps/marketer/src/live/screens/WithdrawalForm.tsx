@@ -11,7 +11,7 @@ import { askForWithdrawal, loadWallet } from "../account";
 import { ServerError } from "../api";
 import { localPhone, type Catalog } from "../model";
 import { confirmOnDevice } from "../authProtection";
-import { submitPickup, type PickupSubmission } from "../pickupApi";
+import { pickupResult, submitPickup, type PickupSubmission } from "../pickupApi";
 import { vault } from "../vault";
 import { rtlRow } from "../storefront/controls";
 import { LinearGradient } from "expo-linear-gradient";
@@ -147,6 +147,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const [busy, setBusy] = useState(false);
   // The checks before sending (the device check, the current fee): the button waits, the slide shows its own launch.
   const [checking, setChecking] = useState(false);
+  const [missing, setMissing] = useState<PendingPickup | null>(null);
   const [retryAtOpen] = useState(!!existing);
   const [error, setError] = useState("");
   const running = useRef(false);
@@ -222,7 +223,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   // The checks that can stop a request (the device check, the fee changed, pickups switched off) run before sending
   // starts: they say why in the form, and the slide goes home quietly instead of reporting a failed send.
   async function send() {
-    if (running.current || !canSend || amount == null) return;
+    if (running.current || sent.current || !canSend || amount == null) return;
     Keyboard.dismiss();
     running.current = true;
     setChecking(true);
@@ -254,7 +255,14 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
         await vault.set(storageKey, draft);
         onPending(draft);
       }
-      const next = draft.recipient ? await submitPickup(draft) : await askForWithdrawal(draft.id, draft.amount, draft.area, draft.fee);
+      const receipt = existing ? await pickupResult(existing) : null;
+      if (existing && !receipt && missing !== existing) {
+        setMissing(existing);
+        setError("لم نجد تأكيداً. يمكنك إعادة إرسال الطلب نفسه، وسنتحقق منه مجدداً قبل الإرسال.");
+        return;
+      }
+      setMissing(null);
+      const next = receipt ?? (draft.recipient ? await submitPickup(draft) : await askForWithdrawal(draft.id, draft.amount, draft.area, draft.fee));
       sent.current = true;
       forgetDraft(draftKey);
       await vault.remove(storageKey).catch(() => {});
@@ -368,7 +376,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
       setError(""); toAmount();
     }} />
     : step === "amount" ? <Button title="مراجعة وتأكيد" disabled={amount == null} onPress={() => { Keyboard.dismiss(); setError(""); setStep("confirm"); }} />
-    : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy || checking}
+    : <Button send title={retry ? (missing === existing ? "إعادة إرسال الطلب نفسه" : "التحقق من الطلب السابق") : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy || checking}
       disabled={!canSend} onPress={() => void send()} />;
   // One row that never wraps: the quarter, the half and all of it, in equal parts.
   const all = rawAmountText(String(editableBalance));

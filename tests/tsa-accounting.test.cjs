@@ -77,6 +77,8 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.deepEqual(await create('Mira', 'deposit', 210, 247), request);
     assert.equal(await pay('Huda', 'get', { id: request.id }), null);
     assert.equal(await c.balance('Mira'), 0);
+    // Device B's create coalesces with A's in-flight deposit. B loses this reply.
+    assert.deepEqual(await create('Mira', 'deposit', 2210, 247), request);
     const row = transfer(request, 300);
     assert.equal(await observe(row), 'paid');
     assert.equal(await observe(row), 'paid');
@@ -84,6 +86,13 @@ test('incoming transfer accounting on the full migration chain', async t => {
     const receipt = await pay('Mira', 'get', { id: request.id });
     assert.equal(receipt.receipt.balance, 247);
     assert.deepEqual(await create('Mira', 'deposit', 210, 247), receipt);
+    assert.deepEqual(await pay('Mira','get',{id:id(2210)}),{...receipt,request_id:id(2210)});
+    assert.equal(await pay('Huda','get',{id:id(2210)}),null);
+    await assert.rejects(create('Huda','deposit',2210,247),/السابق/);
+    await assert.rejects(create('Mira','deposit',2210,248),/السابق/);
+    assert.deepEqual(await create('Mira','deposit',2210,247),receipt);
+    assert.equal(await count("select count(*) n from naturecare_private.tsa_intents where id=$1",[id(2210)]),0);
+    await assert.rejects(call('Mira','select * from naturecare_private.tsa_request_aliases'),/permission denied/);
     assert.equal(await c.balance('Mira'), 247);
     assert.equal(await c.balance('Huda'), 0);
     assert.equal(await count("select count(*) n from naturecare_private.ledger_entries where kind='shamcash_deposit' and ref_id=$1", [request.id]), 1);
@@ -116,6 +125,7 @@ test('incoming transfer accounting on the full migration chain', async t => {
     const request = await create('cap1', 'captain', 223, 120);
     assert.equal(request.code,'');
     assert.equal(request.source,'personal');
+    assert.deepEqual(await create('cap1','captain',2223,120),request);
     await assert.rejects(pay('cap1','forgot',{id:request.id,tx:'302'}),/تلقائياً/);
     const row = transfer(request, 302, { amount: 100 });
     await raw("update naturecare_private.tsa_settings set lease=$1,lease_until=clock_timestamp()+interval '1 minute' where id",[id(2701)]);
@@ -128,6 +138,9 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await ledger(c, cap), 140);
     const receipt = await pay('cap1', 'get', { id: request.id });
     assert.equal(receipt.receipt.scope_balance, 140);
+    assert.deepEqual(await create('cap1','captain',2223,120),receipt);
+    await assert.rejects(create('cap1','captain',2223,120,{source:'other'}),/السابق/);
+    await assert.rejects(create('cap1','captain',2223,120,{scope:'shipping'}),/السابق/);
     assert.deepEqual([receipt.amount, receipt.receipt.requested_amount, receipt.receipt.amount], [120,120,100]);
     const posted = await call('cap1', 'select captain_payment_requests()');
     assert.equal(posted.balance.pending, 0);
@@ -173,6 +186,9 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(await observe(row), 'paid');
     assert.equal(await observe(row), 'paid');
     const o = await order(oid);
+    const recovered = await pay('cap1','get',{id:id(233)});
+    assert.deepEqual([recovered.request_id,recovered.id,recovered.receipt.tx],[id(233),request.id,'303']);
+    assert.equal(await pay('Mira','get',{id:id(233)}),null,'only the submitter may follow this alternate ID');
     assert.deepEqual([o.status, o.payment_status, o.paid_by], ['assigned', 'paid', 'tsa']);
     assert.equal(await balance(c, cap), due);
     assert.equal(await c.balance('Mira'), earnings);
@@ -408,6 +424,24 @@ test('incoming transfer accounting on the full migration chain', async t => {
     await assert.rejects(accept(d.revision),/تغيّر/);
     const receipt = await accept(edited.revision);
     assert.deepEqual(await accept(edited.revision),receipt);
+    await assert.rejects(accept(d.revision),/تغيّر/);
+    for (const [amount,reason] of [[10000,'استلام جزئي'],[15000,'تغيير السبب']]) {
+      await assert.rejects(call('cap1',"select captain_confirm_invest_deposit($1,$2,$3,$4)",
+        [d.id,edited.revision,amount,reason]),/تغيّر/);
+    }
+    // Retrying either entry after a later edit and confirmation must not dispatch a new courier.
+    for (const n of [787,788]) {
+      const same = await submitCash(n,20000);
+      assert.deepEqual([same.id,same.status,same.confirmed_amount],[d.id,'confirmed',15000]);
+      await assert.rejects(submitCash(n,16000),/تغيّر/);
+    }
+    assert.equal((await submitCash(787,16000,d.revision)).status,'confirmed');
+    const reopened = await call('Mira','select invest_deposit($1)',[id(788)]);
+    assert.deepEqual([reopened.id,reopened.status,reopened.confirmed_amount],[d.id,'confirmed',15000]);
+    await assert.rejects(call('Huda','select invest_deposit($1)',[id(788)]),/غير موجود/);
+    await assert.rejects(call('Mira',"select invest_cash_deposit_submit($1,20000,$2,'Mira','0900000201',null)",
+      [id(788),c.area]),/مكرر/);
+    await assert.rejects(call('Mira',"select * from naturecare_private.financial_cash_attempts"),/permission denied/);
     assert.equal((await pay('Mira','list',{})).courier_open,false);
     assert.equal(await c.balance('Mira'),before+15000);
     // The security-invoker balance intentionally hides courier cash from a marketer (even after reset role).
@@ -439,48 +473,95 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal(d.id,two.rows[0].d.id);
     const cancelled = await call('Mira',"select invest_deposit_cancel($1,'إلغاء طلب الاختبار')",[d.id]);
     assert.equal(cancelled.status,'cancelled');
+    const reopened = await Promise.all(jobs.map(run => run()));
+    for (const response of reopened) assert.deepEqual(response.rows[0].d, cancelled);
     await assert.rejects(call('cap1',"select captain_confirm_invest_deposit($1,1,18000,null)",[d.id]),/تغيّر/);
   });
 
-  await t.test('one operation number claimed across all three paths pays only the coded sale', async t => {
-    const oid = await submit(96, 'shamcash_prepaid');
-    await c.sell('Mira', id(97), 3);
-    const remittance = await create('cap1', 'captain', 270, 247, {source:'other'});
-    const deposit = await create('Mira', 'deposit', 271, 247);
-    const sale = await create('Mira', 'sale', 272, 247, { order_id: oid });
-    const earnings = await c.balance('Mira');
-    const due = await balance(c, cap);
-    const row = transfer(sale, 308);
-    const claimsToFile = [['Mira', { id: deposit.id, tx: '٣٠٨' }], ['cap1', { id: remittance.id, tx: '308' }]];
-    if (existing) {
-      const { Client } = require('pg');
-      const submit = await Promise.all(claimsToFile.map(async ([role, input]) => {
-        const client = new Client({ connectionString: process.env.PG_TEST_URL });
-        await client.connect();
-        t.after(() => client.end());
-        const actor = c.who(role);
-        await client.query("set statement_timeout='10s'; set role authenticated");
-        await client.query("select set_config('request.jwt.claims',$1,false)", [claims(actor.email, actor.uid)]);
-        return () => client.query("select tsa_payment('forgot',$1::jsonb)", [JSON.stringify(input)]);
-      }));
-      const [result] = await Promise.all([observe(row), ...submit.map(file => file())]);
-      assert.equal(result, 'paid');
-    } else {
-      for (const [role, input] of claimsToFile) await pay(role, 'forgot', input);
-      assert.equal(await observe(row), 'paid');
+  if (existing) await t.test('reopening waits for a concurrent alias binding and reads the original deposit', async t => {
+    const { Client } = require('pg');
+    const a = c.who('Mira');
+    const [writer,reader] = await Promise.all([1,2].map(async () => {
+      const client = new Client({ connectionString: process.env.PG_TEST_URL });
+      await client.connect(); t.after(() => client.end());
+      await client.query("set statement_timeout='15s'; set role authenticated");
+      await client.query("select set_config('request.jwt.claims',$1,false)", [claims(a.email, a.uid)]);
+      return client;
+    }));
+    const first = await create('Mira','deposit',2230,247);
+    const alt = {id:id(2231),kind:'deposit',amount:247};
+    await writer.query('begin');
+    try {
+      await writer.query("select tsa_payment('create',$1::jsonb)",[JSON.stringify(alt)]);
+      const pending = reader.query("select tsa_payment('get',$1::jsonb) payment",[JSON.stringify({id:alt.id})]);
+      const deadline = Date.now()+5000;
+      while (!await c.one('select $1=any(pg_blocking_pids($2))',[writer.processID,reader.processID])) {
+        assert.ok(Date.now()<deadline,'the lookup did not wait for the alias writer');
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+      await writer.query('commit');
+      assert.deepEqual((await pending).rows[0].payment,{...first,request_id:alt.id});
+    } catch (error) {
+      await writer.query('rollback');
+      throw error;
     }
-    assert.equal(await observe(row), 'paid');
-    assert.equal((await pay('Mira', 'get', { id: sale.id })).status, 'paid');
-    assert.notEqual((await pay('Mira', 'get', { id: deposit.id })).status, 'paid');
-    assert.notEqual((await pay('cap1', 'get', { id: remittance.id })).status, 'paid');
-    assert.equal(await c.balance('Mira'), earnings);
-    assert.equal(await balance(c, cap), due);
-    assert.equal(await count("select count(*) n from naturecare_private.tsa_intents where tx='308'"), 1);
-    for (const intent of [deposit, remittance]) {
-      await assert.rejects(raw("select naturecare_private.tsa_match($1,'308',$2,'دليل تجريبي مستقل')",
-        [wallet, intent.id]), /لطلب آخر/);
-    }
+    const cancelled = await pay('Mira','cancel',{id:first.id});
+    assert.deepEqual(await create('Mira','deposit',2231,247),cancelled);
   });
+
+  for (const [winner,n] of [['deposit',3100],['captain',3200],['sale',3300]]) {
+    await t.test('one reference across three paths pays only the coded '+winner, async t => {
+      const oid = await submit(n, 'shamcash_prepaid');
+      await c.sell('Mira',id(n+1),3);
+      const intents = [
+        ['cap1',await create('cap1','captain',n+2,247,{source:'other'})],
+        ['Mira',await create('Mira','deposit',n+3,247)],
+        ['Mira',await create('Mira','sale',n+4,247,{order_id:oid})],
+      ];
+      const target = intents.find(([,intent])=>intent.kind===winner)[1];
+      const earnings = await c.balance('Mira');
+      const due = await balance(c,cap);
+      const row = transfer(target,n+5);
+      const claimsToFile = intents.filter(([,intent])=>intent!==target).map(([role,intent],index)=>
+        [role, {id:intent.id,tx:index ? row.tx : row.tx.replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d])}]);
+      if (existing) {
+        const { Client } = require('pg');
+        const submitClaim = await Promise.all(claimsToFile.map(async ([role,input]) => {
+          const client = new Client({ connectionString: process.env.PG_TEST_URL });
+          await client.connect(); t.after(() => client.end());
+          const actor = c.who(role);
+          await client.query("set statement_timeout='10s'; set role authenticated");
+          await client.query("select set_config('request.jwt.claims',$1,false)",[claims(actor.email,actor.uid)]);
+          return () => client.query("select tsa_payment('forgot',$1::jsonb)",[JSON.stringify(input)]);
+        }));
+        const [result] = await Promise.all([observe(row), ...submitClaim.map(file=>file())]);
+        assert.equal(result,'paid');
+      } else {
+        for (const [role,input] of claimsToFile) await pay(role,'forgot',input);
+        assert.equal(await observe(row),'paid');
+      }
+      assert.equal(await observe(row),'paid');
+      assert.equal(await c.balance('Mira'),earnings+(winner==='deposit'?247:0));
+      assert.equal(await balance(c,cap),due-(winner==='captain'?247:0));
+      assert.equal(await ledger(c,cap),await balance(c,cap));
+      assert.equal((await order(oid)).payment_status==='paid',winner==='sale');
+      assert.equal(await count("select count(*) n from naturecare_private.tsa_intents where wallet=$1 and tx=$2",[wallet,row.tx]),1);
+      assert.equal(await count("select count(*) n from naturecare_private.tsa_audit where details->>'tx'=$1 and action in ('approve','match')",[row.tx]),1);
+      for (const [role,intent] of intents) {
+        const opened = await pay(role,'get',{id:intent.id});
+        if (intent===target) {
+          assert.equal(opened.status,'paid');
+          assert.deepEqual([opened.receipt.id,opened.receipt.tx],[target.id,row.tx]);
+        } else {
+          assert.notEqual(opened.status,'paid');
+          assert.equal(opened.receipt,null);
+          await assert.rejects(raw("select naturecare_private.tsa_match($1,$2,$3,'دليل تجريبي مستقل')",
+            [wallet,row.tx,intent.id]), /لطلب آخر/);
+          await reject(intent);
+        }
+      }
+    });
+  }
 
   if (existing) await t.test('real PostgreSQL row locks serialize duplicate observations and an owner approval racing a poll', async t => {
     const { Client } = require('pg');

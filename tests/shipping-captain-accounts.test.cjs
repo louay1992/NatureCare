@@ -248,6 +248,9 @@ test('shipping: the captain owes the order price, two balances, his own settleme
    assert.deepEqual([Number(pay.gross_amount),Number(pay.fees_total),Number(pay.expected_net),Number(pay.received_amount),Number(pay.difference),pay.items.length],
     [t1+t2,12,t1+t2-12,t1+t2-20,-8,2]);
    assert.equal((await rec(id(301),zajil,t1+t2-20,[{order_id:z1},{order_id:z2,fee:7}],'حوالة الأسبوع')).id,pay.id,'a repeat after a lost reply');
+   assert.equal((await rec(id(301),zajil,t1+t2-20,[{order_id:z2,fee:7},{order_id:z1}],'حوالة الأسبوع')).id,pay.id);
+   for(const [received,fee,note] of [[t1+t2-21,7,'حوالة الأسبوع'],[t1+t2-20,8,'حوالة الأسبوع'],[t1+t2-20,7,'حوالة أخرى']])
+    await assert.rejects(rec(id(301),zajil,received,[{order_id:z1},{order_id:z2,fee}],note),/بيانات مختلفة/);
    await assert.rejects(rec(id(302),zajil,1,[{order_id:z1}]),/مقبوض/,'an order is paid once');
    const found=await one('select captain_carrier_orders($1::jsonb)',[JSON.stringify({search:'ZJ-0031'})]);
    assert.deepEqual([found.rows[0].state,found.rows[0].payment.payment_no,found.rows[0].payment.received_on],['received',pay.payment_no,'2026-12-05']);

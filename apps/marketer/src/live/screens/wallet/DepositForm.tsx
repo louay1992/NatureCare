@@ -3,6 +3,7 @@ import { Keyboard, View, type TextInput } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { AnimatedLogo, PumpCounter, SlideToConfirm, useToast } from "@naturecare/ui";
 import { ShamCashPayment, type TsaIntent } from "@naturecare/ui/src/ShamCashPayment";
+import { matchesDeposit } from "@naturecare/ui/src/shamCash";
 import { TransferBand } from "@naturecare/ui/src/TransferSurface";
 import { Banner, Button, Card, Row, Txt } from "../../../design/kit";
 import { shadow, space } from "../../../design/tokens";
@@ -65,12 +66,12 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
       if (!id || !active) return;
       const saved = await payments.request("get", { id });
       if (!active) return;
-      if (saved && saved.kind === "deposit" && saved.id === id) {
+      if (saved && matchesDeposit(saved, id, previous?.id === id ? previous.amount : undefined)) {
         if (previous?.id === id) void vault.remove(key).catch(() => {});
         drafts.delete(key);
         setIntent(saved);
         changed.current(saved);
-      } else if (previous && !existingId) {
+      } else if (!saved && previous && !existingId) {
         setSubmitted(previous);
         setValue(String(previous.amount));
         setReview(true);
@@ -103,26 +104,30 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
     if (!valid || lock.current || intent || reading || readFailed) return;
     lock.current = true;
     setBusy(true); fail("");
-    let sent = false;
+    let mayHaveSubmitted = !!submitted, creating = false;
     try {
       const input = submitted ?? { id: randomUUID(), amount };
       await vault.set(key, input);
       setSubmitted(input);
-      sent = true;
-      const created = await payments.create({ ...input, kind: "deposit" });
-      if (!created?.id || created.kind !== "deposit") throw Error();
+      // Recheck the original key on an explicit retry, even without a remount.
+      const previous = submitted ? await payments.request("get", { id: input.id }) : null;
+      if (previous && !matchesDeposit(previous, input.id, input.amount)) throw Error();
+      creating = !previous;
+      mayHaveSubmitted = true;
+      const created = previous ?? await payments.create({ ...input, kind: "deposit" });
+      if (!created?.id || created.kind !== "deposit" || created.amount !== input.amount) throw Error();
       setIntent(created); onChange(created);
       drafts.delete(key);
       void vault.remove(key).catch(() => {});
     } catch (e) {
-      if (e instanceof Error && "definitive" in e && e.definitive) {
+      if (creating && e instanceof Error && "definitive" in e && e.definitive) {
         setSubmitted(undefined);
         await vault.remove(key).catch(() => {});
         fail(e.message.includes("الإيداع متاح لحساب") ? "الإيداع متاح للمسوّقات والمشرفات الفعّالات. راجعي حالة حسابك مع الإدارة."
           : e.message.includes("استقبال حوالات") ? "استقبال حوالات شام كاش متوقف مؤقتاً. حاولي لاحقاً."
           : e.message.includes("الطلب السابق") ? "لديك طلب إيداع مفتوح. عودي إلى الرصيد لمتابعته."
           : "لم يُقبل طلب الإيداع. راجعي المبلغ وتوفّر الخدمة.");
-      } else fail(sent ? "تعذّر تأكيد الاستلام. أعيدي التحقّق من الطلب نفسه." : "تعذّر حفظ الطلب على الجهاز. لم يُرسل أي طلب.");
+      } else fail(mayHaveSubmitted ? "تعذّر تأكيد الاستلام. أعيدي التحقّق من الطلب نفسه." : "تعذّر حفظ الطلب على الجهاز. لم يُرسل أي طلب.");
     } finally { lock.current = false; setBusy(false); }
   };
   const footer = intent || reading || readFailed ? null : <>

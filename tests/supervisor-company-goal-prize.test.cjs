@@ -71,7 +71,9 @@ test('Company goal prizes on the shared supervisor and marketer fulfilment path'
   const admin=(await call('admin','select admin_marketer_programme()')).claims.find(x=>x.id===key);
   assert.equal(admin.leader,true);
   assert.match(admin.marketer,/هدى/);
-  await claim('sup',key,first,{...recipient,address:'لن تتغير الوجهة'});
+  await assert.rejects(claim('sup',key,first,{...recipient,address:'لن تتغير الوجهة'}),{code:'22023'});
+  await assert.rejects(claim('sup',id(302),first,{...recipient,phone:'0933333333'}),{code:'22023'});
+  await claim('sup',key,first,{...recipient,phone:'0933111111'});
   await claim('sup',id(302),first);
   assert.equal(await held(key),1);
   assert.equal(await remaining(product),9);

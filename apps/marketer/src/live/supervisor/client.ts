@@ -77,6 +77,8 @@ export function supervisorClient(rpc: Rpc) {
     /** Redeems a club reward with an id made on the phone: sending the same id again changes nothing. Answers her points. */
     redeem: (claim: string, reward: string, expected: number, recipient: RewardRecipient) =>
       rpc<SupervisorPoints>("supervisor_club_redeem", { p_claim: claim, p_reward: reward, p_expected: expected, p_recipient: recipient }),
+    redemptionResult: (claim: string, reward: string, expected: number, recipient: RewardRecipient) =>
+      rpc<SupervisorPoints | null>("supervisor_redemption_result", { p_claim: claim, p_reward: reward, p_expected: expected, p_recipient: recipient }),
     rewardPlaces: () => rpc<RewardDeliveryContext>("supervisor_reward_delivery_context"),
     voucherLog: (team?: string, after?: Pick<VoucherReceipt, "at" | "id">) =>
       rpc<VoucherLog>("supervisor_voucher_log", { p_team: team ?? null, p_before: after?.at ?? null, p_before_id: after?.id ?? null, p_limit: PAGE }),
