@@ -262,6 +262,23 @@ async function unfoldQuick(page, id) {
     const p = u.pathname,
       body = req.postDataJSON?.() || {};
     calls.push({ path: p, body });
+    if (p === "/rest/v1/rpc/record_app_timings") {
+      // The delayed batch can arrive during any journey. Only timing metadata
+      // may leave the app, even while the captain views a receipt or a payment.
+      assert.equal(req.method(), "POST");
+      assert.deepEqual(Object.keys(body).sort(), ["p_platform", "p_samples", "p_surface", "p_version"]);
+      assert.equal(body.p_surface, "captain");
+      assert.equal(body.p_platform, "web");
+      assert.match(body.p_version, /^(unknown|\d{1,3}\.\d{1,3}\.\d{1,4})$/);
+      assert.ok(Array.isArray(body.p_samples) && body.p_samples.length > 0 && body.p_samples.length <= 12);
+      for (const sample of body.p_samples) {
+        assert.deepEqual(Object.keys(sample).sort(), ["failed", "ms", "operation"]);
+        assert.ok(["open", "catalogue", "submit"].includes(sample.operation));
+        assert.ok(Number.isInteger(sample.ms) && sample.ms >= 0 && sample.ms <= 120000);
+        assert.equal(typeof sample.failed, "boolean");
+      }
+      return route.fulfill({ json: true, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } });
+    }
     if (p === '/functions/v1/app-diagnostics') {
       assert.equal(body.app, 'captain');
       assert.ok(body.event_id && body.operation);

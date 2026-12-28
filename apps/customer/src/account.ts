@@ -12,6 +12,7 @@ import type { OrdersPage, OrderView } from "./orders";
 import { liveRealtimeOptions } from "@naturecare/ui/src/live/core";
 import type { ReorderAnswer } from "./reorder";
 import type { OrdersTab } from "./route";
+import { appTiming } from "./timings";
 import { forgetAccounts } from "./storage";
 
 const SESSION = "naturecare.customer.auth";
@@ -24,6 +25,7 @@ export function supabase(): SupabaseClient | null {
     auth: { storage: AsyncStorage, storageKey: SESSION, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
     realtime: liveRealtimeOptions(),
   });
+  appTiming.bind(client);
   return client;
 }
 
@@ -137,9 +139,9 @@ export type Session = {
   cart: { items: ServerItem[]; revision: number };
   points: { balance: number; entries: { kind: string; points: number; test: boolean; created_at: string }[] };
 };
-export const readSession = (code: string) => rpc<Session>("customer_session", { p_code: code });
+export const readSession = (code: string) => appTiming.measure("open", () => rpc<Session>("customer_session", { p_code: code }));
 /** Her account outside any store (her orders): who she is and the store she follows. */
-export const readMe = () => rpc<Session>("customer_session", { p_code: null });
+export const readMe = () => appTiming.measure("open", () => rpc<Session>("customer_session", { p_code: null }));
 
 /** «طلباتي», one tab and one page at a time (20261222120000): `before` is the previous page's `next`. */
 export const myOrders = (tab: OrdersTab, before: string | null, limit: number) =>
@@ -201,7 +203,7 @@ export type SubmitReply =
   | { status: "needs_order_profit"; shortage: number }
   | { status: "conflict" | "intake_paused" | "paused" | "closed" };
 export const submitOrder = (request: string, quote: string, contact: Record<string, unknown>) =>
-  rpc<SubmitReply>("customer_submit_order", { p_request: request, p_quote: quote, p_contact: contact });
+  appTiming.measure("submit", () => rpc<SubmitReply>("customer_submit_order", { p_request: request, p_quote: quote, p_contact: contact }));
 
 /** Whether an attempt whose answer was lost gave an order. It only asks; `close` also closes an attempt that never
  *  arrived, so a send still on its way cannot become an order after she starts another. */
