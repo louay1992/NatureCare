@@ -2312,8 +2312,8 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 @keyframes record-swap{from{opacity:.3}to{opacity:1}}
 @keyframes record-forward{from{opacity:0;transform:translateX(-24%)}to{opacity:1;transform:none}}
 @keyframes record-back{from{opacity:0;transform:translateX(24%)}to{opacity:1;transform:none}}
-@keyframes record-dock{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
-@keyframes record-in{from{transform:translateX(-100%)}to{transform:none}}
+@keyframes record-dock{from{opacity:var(--from-seen,0);transform:var(--from,translateX(-16px))}to{opacity:1;transform:none}}
+@keyframes record-in{from{transform:var(--from,translateX(-100%))}to{transform:none}}
 @keyframes record-out{from{transform:none}to{transform:translateX(-100%)}}
 /* Folded details open with their height and a fade, by the browser's own feature: where it is missing they open at once, as
    they do for the keyboard (watchFolds in console-shell.js). A list that floats over the page is no fold. */
@@ -2329,10 +2329,13 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 @keyframes nc-spin{to{transform:rotate(360deg)}}
 @keyframes sheet-rise{from{transform:translateY(100%)}to{transform:none}}
 @keyframes scrim-in{from{opacity:0}to{opacity:1}}
-/* Leaving (console-app.js closeSheet), on the exit token: the docked record (a non-modal dialog) first, then the list
-   takes its width back once; and the phone record's backdrop with it. A modal sheet closes at once: while it played an
-   exit, the page behind it stayed inert and lost a click or a keystroke. The [open] beats the arrival rules. */
-#sheet.docked[open][data-motion=leave-dock]{animation:record-undock .2s var(--ease-out) both}
+/* Leaving (console-app.js shutSheet), on the exit token: the record is closed already, so the page has the next press; what is
+   still seen to go takes none. It stays over the page where the browser keeps a closed window there (overlay), and by its
+   z-index elsewhere. Any other window closes at once. */
+#sheet[data-motion^=leave]:not([open]){display:flex;flex-direction:column;pointer-events:none;transition:overlay .2s allow-discrete}
+#sheet[data-motion=leave]:not([open]){z-index:60}
+#sheet[data-motion^=leave]:not([open])::backdrop{pointer-events:none;transition:overlay .2s allow-discrete}
+#sheet.docked[data-motion=leave-dock]{animation:record-undock .2s var(--ease-out) both}
 #sheet.record[data-motion=leave]::backdrop{animation:scrim-out .2s var(--ease-out) both}
 @keyframes record-undock{to{opacity:0;transform:translateX(-16px)}}
 @keyframes scrim-out{to{opacity:0}}
@@ -2360,8 +2363,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .workspace.has-record .orders-bar{flex-wrap:wrap}
  .workspace.has-record :is(.ops-table,.orders-table,.finance-table) td{white-space:normal}
  /* The record beside the list keeps its footer on the bottom edge, like the full-screen record on phones. */
- #sheet.docked[open],#sheet.docked[open]>form{display:flex;flex-direction:column}
- #sheet.docked[open]>form{flex:1 0 auto}
+ #sheet.docked:is([open],[data-motion^=leave]),#sheet.docked:is([open],[data-motion^=leave])>form{display:flex;flex-direction:column}
+ #sheet.docked:is([open],[data-motion^=leave])>form{flex:1 0 auto}
  #sheet.docked .sheet-footer{margin-top:auto}
  .workspace.has-record .orders-table :is(.order-products-cell,.order-party-cell,.order-amounts-cell,.notes-cell),
  .workspace.has-record .ops-table :is(th,td):is(:nth-child(4),:nth-child(5),:nth-child(7),:nth-child(8)),
@@ -2444,8 +2447,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  #sheet.record .sheet-footer{padding-bottom:calc(12px + var(--safe-b))}
  /* Full screen: the footer rests on the bottom edge even when the record is short, and its buttons share the width so the
     primary action sits under the thumb. */
- #sheet.record[open],#sheet.record[open]>form{display:flex;flex-direction:column}
- #sheet.record[open]>form{flex:1 0 auto}
+ #sheet.record:is([open],[data-motion^=leave]),#sheet.record:is([open],[data-motion^=leave])>form{display:flex;flex-direction:column}
+ #sheet.record:is([open],[data-motion^=leave])>form{flex:1 0 auto}
  #sheet.record .sheet-footer{margin-top:auto}
  #sheet.record .sheet-footer>.button{flex:1 1 0;min-height:48px;justify-content:center}
  /* Facts read as label and value on one line; wide values (addresses, notes) keep their own line. */
@@ -2660,8 +2663,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .sidebar nav{flex:none;overflow:visible}
 }
 /* Every record, at every size: the footer rests on the bottom edge even when the record is short. */
-#sheet.record[open],#sheet.record[open]>form{display:flex;flex-direction:column}
-#sheet.record[open]>form{flex:1 0 auto}
+#sheet.record:is([open],[data-motion^=leave]),#sheet.record:is([open],[data-motion^=leave])>form{display:flex;flex-direction:column}
+#sheet.record:is([open],[data-motion^=leave])>form{flex:1 0 auto}
 #sheet.record .sheet-footer{margin-top:auto}
 @media(max-height:520px){
  /* Short screens: a compact record header leaves the height to the record itself. */
@@ -5276,7 +5279,7 @@ small.offer-free-terms{display:block;font-size:11px;line-height:1.6;color:#5f461
 .av-studio-entry h3{font-size:14px}.av-studio-entry p{font-size:12px;color:var(--muted);margin-top:2px}
 
 /* The sheet. Desktop: a wider panel beside the list; phones: full screen rising from the bottom. */
-body:has(#sheet.av-open[open]){--record-w:clamp(440px,40vw,620px)}
+body:has(#sheet.av-open:is([open],[data-motion^=leave])){--record-w:clamp(440px,40vw,620px)}
 .workspace.has-record .catalogue-table :is(th,td):is(:nth-child(2),:nth-child(6),:nth-child(7),:nth-child(10)){display:none}
 @media(max-width:760px){#sheet.record.av-open[open]{animation:av-rise .32s var(--ease-out) both}}
 @keyframes av-rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}

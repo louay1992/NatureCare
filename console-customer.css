@@ -213,6 +213,7 @@ html[data-nc-style] #sheet .order-shares-body > .detail-block { margin-block: 0 
   }
   .contact-menu[open] { translate: none; transition: translate var(--sheet-in, .28s ease-out), display .2s allow-discrete, overlay .2s allow-discrete; }
   @starting-style { .contact-menu[open] { translate: 0 100%; } }
+  .contact-menu:not([open]), .contact-menu:not([open])::backdrop { pointer-events: none; }
   .contact-menu::backdrop { background: #142c2480; }
   .contact-menu [data-contact-close] { inline-size: 44px; block-size: 44px; }
   .contact-head b { font-size: 17px; }

@@ -17,12 +17,12 @@
   overflow: hidden;
   transition: opacity .2s var(--ease-out, ease-out), transform .2s var(--ease-out, ease-out), display .2s allow-discrete, overlay .2s allow-discrete;
 }
-.nc-step:not([open]) { opacity: 0; transform: translateY(8px); }
+.nc-step:not([open]) { opacity: 0; transform: translateY(8px); pointer-events: none; }
 .nc-step[open] { display: grid; animation: none; }
 .nc-step.nc-postpone { inline-size: min(34rem, calc(100vw - 32px)); }
 @starting-style { .nc-step[open] { opacity: 0; transform: translateY(8px); } }
 .nc-step::backdrop { background: #142c2480; backdrop-filter: none; transition: opacity .2s; }
-.nc-step:not([open])::backdrop { opacity: 0; }
+.nc-step:not([open])::backdrop { opacity: 0; pointer-events: none; }
 .nc-step > form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-block-size: 0; max-block-size: inherit; }
 .nc-step-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px 12px; padding-inline-end: 12px; }
 .nc-step-head > div { display: grid; gap: 2px; min-inline-size: 0; }

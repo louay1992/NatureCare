@@ -83,6 +83,63 @@ for(const [name,size,bar] of [['phone',PHONE,'.tabbar'],['desk',DESK,'.sidebar']
   await page.goBack();await far.waitFor({state:'attached'});await page.waitForTimeout(700);
   assert.ok(Math.abs(await top()-was)<=2,`${await top()} for ${was}`);
  });
+
+ // A few frames after `press`, the window is on its way out: what a finger would touch where its middle was.
+ const under=(page,press,el)=>page.evaluate(async([press,el])=>{
+  const at=document.querySelector('dialog[open]').getBoundingClientRect(),x=at.x+at.width/2,y=at.y+at.height/2,there=()=>document.elementFromPoint(x,y)?.closest(el);
+  const before=!!there();if(press)document.querySelector(press).click();for(let i=0;i<8&&(i<2||document.querySelector('dialog[open]'));i++)await new Promise(requestAnimationFrame);
+  const leaving=[...document.querySelectorAll('dialog')].filter(d=>d.getClientRects().length&&d.id!=='command');
+  return {before,after:!!there(),seen:leaving.length>0,silent:leaving.every(d=>d.inert||!d.contains(document.activeElement))};
+ },[press,el]);
+ test('a record that leaves the phone lets the next press through, and the next one takes its place',async t=>{
+  const page=await open(t,'orders',{size:PHONE}),sheet=page.locator('#sheet');await page.locator('.order-card').nth(3).waitFor();
+  const name=n=>page.locator('.order-card').nth(n).evaluate(e=>/#\d+/.exec(e.textContent)[0]),[first,second]=[await name(0),await name(1)];
+  await page.locator('.order-card').first().click();await sheet.locator('.sheet-head',{hasText:first}).waitFor();await page.waitForTimeout(500);
+  const depth=await page.evaluate(()=>history.length);
+  assert.deepEqual(await under(page,'#sheet .record-back','.order-card'),{before:false,after:true,seen:true,silent:true});
+  // Pressed while the first is still on its way.
+  await page.evaluate(()=>{window.open2=0;document.querySelector('#sheet').addEventListener('close',()=>window.open2++);});
+  await page.locator('.order-card').nth(1).click({force:true});
+  await sheet.locator('.sheet-head',{hasText:second}).waitFor();await page.waitForTimeout(500);
+  assert.equal(await sheet.evaluate(d=>d.open&&d.classList.contains('record')&&!d.dataset.motion&&!d.inert),true);
+  await page.goBack();await page.waitForFunction(()=>!document.querySelector('#sheet').getClientRects().length);await page.waitForTimeout(200);
+  assert.deepEqual(await page.evaluate(()=>[location.hash,document.querySelector('#sheet').className.trim(),document.activeElement.closest('.order-card')===document.querySelectorAll('.order-card')[1]]),['#orders','',true]);
+  assert.ok(await page.evaluate(()=>history.length)<=depth+1,'one step for one record');
+ });
+ test('the record beside the list goes at once, and a press meanwhile opens the next beside it',async t=>{
+  const page=await open(t,'orders',{size:DESK}),sheet=page.locator('#sheet');await page.locator('.order-row').nth(3).waitFor();
+  const press=n=>page.locator('.order-row').nth(n).locator('.record-link').click({force:true});
+  await press(0);await page.locator('#sheet.docked[open]').waitFor();await page.waitForTimeout(500);
+  await page.evaluate(()=>{window.wide=0;new MutationObserver(()=>{if(!document.querySelector('.workspace').classList.contains('has-record'))window.wide++;}).observe(document.querySelector('.workspace'),{attributes:true,attributeFilter:['class']});});
+  const now=await page.evaluate(async()=>{document.querySelector('#sheet [data-action=close]').click();await new Promise(requestAnimationFrame);const d=document.querySelector('#sheet');return [d.open,d.getClientRects().length>0,d.inert];});
+  assert.deepEqual(now,[false,true,true],'closed already, and still seen to go');
+  await press(1);await page.locator('#sheet.docked[open]').waitFor();await page.waitForTimeout(500);
+  assert.equal(await sheet.evaluate(d=>d.inert||!!d.dataset.motion),false);assert.equal(await page.evaluate(()=>window.wide),0,'the list stays as it is');
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').getClientRects().length);
+  assert.deepEqual(await page.evaluate(()=>[document.querySelector('.workspace').classList.contains('has-record'),document.querySelector('#sheet').className.trim(),location.hash]),[false,'','#orders']);
+ });
+ for(const [name,size] of [['phone',PHONE],['desk',DESK]])test('a menu of a number and the window of a step let the next press through: '+name,async t=>{
+  const page=await open(t,'orders',{size});await page.locator('.order-card,.order-row').nth(3).waitFor();
+  await page.evaluate(async()=>{await (await import('/console-parts.js')).bring('steps');
+   document.body.insertAdjacentHTML('beforeend','<div id="behind" style="position:fixed;inset:0;z-index:2147483647"><button data-contact="0944000001" data-contact-who="سامي">رقم</button></div>');});
+  await page.locator('#behind button').click();await page.locator('#contact-menu[open]').waitFor();await page.waitForTimeout(400);
+  const menu=await under(page,'#contact-menu [data-contact-close]','#behind');assert.deepEqual([menu.before,menu.after],[false,true]);
+  await page.waitForTimeout(300);
+  await page.evaluate(()=>{void import('/console-step-window.js').then(m=>m.stepWindow({title:'موعد',body:'<p>نص</p>',label:'حفظ',check:()=>({wait:true})}));});
+  await page.locator('.nc-step[open]').waitFor();await page.waitForTimeout(400);
+  assert.deepEqual(await under(page,'.nc-step [data-step-close]','#behind'),{before:false,after:true,seen:true,silent:true});
+ });
+ test('a sheet that was pulled down lets the next press through as soon as the finger leaves it',async t=>{
+  const page=await open(t,'orders',{size:{...PHONE}});await page.locator('.order-card').nth(3).waitFor();
+  await page.evaluate(()=>document.querySelector('[data-action=appearance]').click());await page.locator('#sheet[open] #appearance-form').waitFor();await page.waitForTimeout(500);
+  const head=await page.locator('#sheet .sheet-head').boundingBox(),x=head.x+head.width/2,y=head.y+12;
+  await page.mouse.move(x,y);await page.mouse.down();for(let i=1;i<=6;i++)await page.mouse.move(x,y+i*50);
+  await page.mouse.up();
+  const seen=await page.evaluate(async()=>{await new Promise(requestAnimationFrame);const d=document.querySelector('#sheet');return {open:d.open,seen:d.getClientRects().length>0,card:!!document.elementFromPoint(195,innerHeight/2)?.closest('#page')};});
+  assert.deepEqual(seen,{open:false,seen:true,card:true});
+  await page.waitForFunction(()=>!document.querySelector('#sheet').getClientRects().length);
+  assert.equal(await page.evaluate(()=>document.querySelector('#sheet').getAttribute('style')||''),'');
+ });
 });
 
 const products=()=>{const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');

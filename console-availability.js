@@ -366,7 +366,7 @@ export function availabilityController(host){
  });
  sheet.addEventListener('focusout',e=>{if(!e.target.matches?.('[data-av-typeahead]'))return;setTimeout(()=>{const list=sheet.querySelector('#av-prov-list');if(list&&!list.contains(document.activeElement)&&document.activeElement!==e.target){list.hidden=true;e.target.setAttribute('aria-expanded','false');}},120);});
  sheet.addEventListener('submit',e=>{if(!e.target.matches?.('[data-av-form]'))return;e.preventDefault();void save();});
- sheet.addEventListener('close',()=>{delete sheet.dataset.avProduct;sheet.classList.remove('av-open');scanRead++;m=null;});
+ sheet.addEventListener('close',()=>{delete sheet.dataset.avProduct;scanRead++;m=null;});
  return {
   open:(id,name)=>load(id,name),
   click(a,v){

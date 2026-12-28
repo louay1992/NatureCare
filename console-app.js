@@ -237,9 +237,6 @@ const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'
 const transition=later('settings',()=>transitionController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)}));
 const otpWindow=later('settings',()=>otpWindowController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)}));
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
-// sheetOpens counts only openSheet calls: closeSheet's exit uses it to tell a sheet opened during its 200ms wait from
-// the other moves that bump modalGeneration (a record stepping back, a confirm).
-let sheetOpens=0;
 let generation=0,modalGeneration=0,accessTimer,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,sheetOrigin=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
@@ -1153,6 +1150,7 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
  if(!canRead(route)){route=routeFromHash('');if(route===prev&&state.routes){history.replaceState(null,'','#'+route);return;}}
  // A record's history steps are dropped before the new section is added (the dialog's close event comes too late, after the push).
  if(sheetDepth>0){if(!opts.fromHistory)nav.rewind(sheetDepth);sheetDepth=0;sheetStack=[];}
+ if(sheetGoing())sheetGone(goneRecord);
  returning=!!opts.restore;down=0;
  if(state.scoped){
   if(sheet.open)sheet.close();
@@ -1901,8 +1899,7 @@ async function saveOffer(form){
   offerChanged(result);
   saved=true;dirty=false;busy=false;returnFocus=null;returnKey={action:'offer-open',value:result.id};
   paintCatalogue();
-  if(phone()&&!calm()){sheet.dataset.motion='leave';await new Promise(r=>setTimeout(r,200));delete sheet.dataset.motion;}
-  sheet.close();
+  shutSheet();
   notify((OFFER_SAVED[result.status]||OFFER_SAVED.draft)(result.title,result));
   revealOffer(result.id);
   void loadCatalogue();
@@ -2494,10 +2491,13 @@ function swapBelowBar(html){
 // already (a reload, one step forward). passing: one of several gone through quickly; the one she stops at takes the address.
 function openSheet(content,{record=null,at=record,entry=0,passing=false}={}){
  const hash=addressOf(at);
- ++modalGeneration;++sheetOpens;let kept=false;
- // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
- // state goes, and that closeSheet sees the new generation and no longer closes it.
- if(/^leave/.test(sheet.dataset.motion||''))delete sheet.dataset.motion;
+ ++modalGeneration;let kept=false;
+ // One opened while the last was still seen to go (shutSheet) takes its place, and comes from where that one had got to.
+ if(sheetGoing()){
+  const {transform,opacity}=getComputedStyle(sheet),own=sheet.style;clearTimeout(goingTimer);clearTimeout(openSheet.from);
+  own.setProperty('--from',transform);own.setProperty('--from-seen',opacity);openSheet.from=setTimeout(()=>{own.removeProperty('--from');own.removeProperty('--from-seen');if(!own.length)sheet.removeAttribute('style');},300);
+  delete sheet.dataset.motion;sheet.inert=false;goneRecord=null;sheet.classList.remove('nested','av-open');
+ }
  if(!sheet.open){
   // Closed and reopened in one turn (a list reopened in place): the dialog's close event comes after this open, so the
   // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
@@ -2940,7 +2940,24 @@ async function submitOrder(){
 }
 // The record window's own unsaved work. A section adds its own with leaveGuard.add(name,{dirty,discard}).
 leaveGuard.add('sheet',{scope:'sheet',dirty:()=>dirty||investWork.terms.dirty()||studioSide.dirty()||leaveGuard.dirty(sheet),discard(){sheet.querySelectorAll('form[data-unsaved]').forEach(leaveGuard.saved);if(orderForm())newOrders.forget();dirty=false;editor=null;investWork.terms.dismiss();studioSide.dismiss();}});
-async function closeSheet(){if(busy)return;if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet'))return;++modalGeneration;peerWork.dismiss();investWork.terms.dismiss();studioSide.dismiss();dirty=false;editor=null;const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':''):sheet.classList.contains('docked')?'leave-dock':'';if(leave){const leaving=sheetOpens;sheet.dataset.motion=leave;await new Promise(r=>setTimeout(r,200));if(leaving!==sheetOpens)return;delete sheet.dataset.motion;}sheet.close();}
+async function closeSheet(){if(busy)return;if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet'))return;++modalGeneration;peerWork.dismiss();investWork.terms.dismiss();studioSide.dismiss();dirty=false;editor=null;shutSheet();}
+// A record is closed first and then seen to go (console.css, data-motion=leave): the list behind it has the next press, the focus
+// and the address back at once. The place it stood in goes with it at the end, or stays for the record that is opened meanwhile.
+let goingTimer=0;
+const sheetGoing=()=>!sheet.open&&/^leave/.test(sheet.dataset.motion||'');
+function shutSheet(){
+ const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':''):sheet.classList.contains('docked')?'leave-dock':'';
+ if(leave&&sheet.open){sheet.dataset.motion=leave;clearTimeout(settle.timer);clearTimeout(goingTimer);goingTimer=setTimeout(()=>sheetGone(goneRecord),200);}
+ sheet.close();if(leave)sheet.inert=true;
+}
+let goneRecord=null;
+function sheetGone(record){
+ clearTimeout(goingTimer);if(sheet.open)return;
+ if(sheetGoing())sheet.inert=false;
+ delete sheet.dataset.motion;goneRecord=null;
+ holdList(record,()=>document.querySelector('.workspace')?.classList.remove('has-record'));
+ sheet.classList.remove('record','docked','nested','av-open');
+}
 async function managePractice(){
  const snapshot=generation;
  editor=null;dirty=false;openSheet(sheetHead('حسابات التدريب')+'<p class="padded">جارٍ قراءة الحسابات…</p>');
@@ -4471,7 +4488,7 @@ document.addEventListener('click',async e=>{
   note.textContent=off?(kind==='half'?'تُزال القطع المخفضة عند حفظ التعديل، وتبقى القطع بالسعر الكامل.':kind==='combo'?'يُزال هذا المنتج من الباقة عند الحفظ: يلزم إزالة منتجات الباقة كلها معًا، فالباقة تبقى كاملة أو تُزال كلها.':'تُزال القطعة المجانية عند حفظ التعديل، وتبقى المنتجات المدفوعة بسعرها، ويعود المجاني إلى المخزون.'):note.dataset.keep;
   const words=kind==='half'?['إعادة القطع المخفضة','إزالة القطع المخفضة']:kind==='combo'?['إعادته إلى الباقة','إزالته من الباقة']:['إعادة الهدية','إزالة الهدية'];
   b.innerHTML=icon(off?(kind==='combo'?'package':kind==='half'?'tag':'gift'):'x')+`<span>${off?words[0]:words[1]}</span>`;}
- if(state.route==='teams'&&teamWorkAction(a,v,state.teams,paintTeams,loadTeams))return;
+ if(state.route==='teams'&&have(partOf('teams'))&&teamWorkAction(a,v,state.teams,paintTeams,loadTeams))return;
  if(a==='team-details'&&canRead('teams'))await showTeam(v);if(a==='team-invite')inviteToTeam(v);if(a==='mk-copy'||a==='mk-share')await inviteAction(a,e.target.closest('[data-action]'));if(a==='mk-invite-password'&&recovered?.id===v)showInvite({kind:'password',...recovered},{deeper:true});if(a==='mk-invite-user')inviteUser(v);if(a==='teams-reload')await loadTeams();if(a==='teams-page'){state.teams.offset=Math.max(0,state.teams.offset+(v==='next'?TEAM_PAGE:-TEAM_PAGE));await loadTeams();}if(a==='team-members')showMarketers(v);if(a==='users-marketers')showMarketers('');if(a==='user-details'&&canRead('staff'))await showUser(v);if(a==='users-reload')await loadUsers();if(a==='users-page'){state.users.offset=Math.max(0,state.users.offset+(v==='next'?PAGE_SIZE:-PAGE_SIZE));await loadUsers();}if(a==='copy-temp'){try{await navigator.clipboard.writeText(v);notify('نُسخت الكلمة المؤقتة.');}catch{notify('يلزم نسخ الكلمة يدويًا.',{kind:'info'});}}if(a==='order-new')startOrder();if(a==='order-fresh')orderFresh();if(a==='product'){const p=state.data.products.find(p=>p.id===v);if(p){editor=null;dirty=false;openSheet(productSheet(p,state.data));}}
  if(a==='replace-editor'){sheet.close();edit(v);}if(a==='gallery'){const [id,i]=v.split(':');const p=state.data.products.find(p=>p.id===id);if(p)sheet.innerHTML=productSheet(p,state.data,Number(i));}
  if(a==='attention'){const x=attention(state.data).find(x=>x.id===v);if(x)navigate(x.route,x.route==='pickups'?{status:'pending'}:x.filter==='waiting'?{status:'waiting'}:x.filter==='pricing'?{status:'pricing'}:x.filter==='gaps'?{gaps:true}:x.filter==='pending'?{pending:true}:x.route===LEADERSHIP_ROUTE?{tab:x.filter}:x.id==='team-requests'?{focus:'requests'}:x.id==='full-teams'?{teamStatus:x.filter}:{});}
@@ -4685,9 +4702,9 @@ leaveGuard.window(sheet,{scope:'sheet',busy:()=>busy,away:closeSheet});
 sheet.addEventListener('close',()=>{
  // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
  if(sheet.open)return;
- const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;stepHash='';delete sheet.dataset.motion;
- holdList(currentRecord,()=>document.querySelector('.workspace')?.classList.remove('has-record'));currentRecord=null;
- sheet.classList.remove('record','docked','nested');markCurrent(null);live.closed();
+ const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;stepHash='';
+ goneRecord=currentRecord;if(!sheetGoing())sheetGone(goneRecord);
+ currentRecord=null;markCurrent(null);live.closed();
  if(depth>0)nav.rewind(depth);
  if(phone()&&Math.abs(scrollY-listScroll)>2)window.scrollTo({top:listScroll,behavior:'instant'});
  const target=opener||(returnFocus?.isConnected?returnFocus:findByKey(returnKey)),active=document.activeElement;

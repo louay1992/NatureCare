@@ -26,12 +26,13 @@ export function speed(points,now){
 export const leaves=(y,v,height)=>y+v*.099>height*.45;
 
 // ---- which sheets, by what and with which way out ----
+// stays: a window that keeps its element and its words when it is closed, so it can be closed first and then seen to go.
 const SHEETS=[
  {sheet:'.workspace.menu-open>.sidebar',grip:'.sheet-grip,.brand',out:()=>document.querySelector('.mobile-shade'),shade:()=>document.querySelector('.mobile-shade')},
  {sheet:'details.popover[open]>.popover-panel',grip:'.popover-sheet-head',shade:s=>s.closest('details').querySelector(':scope>summary')},
- {sheet:'#sheet[open]:not(.record)',grip:'.sheet-head,.mk-invite-head'},
+ {sheet:'#sheet[open]:not(.record)',grip:'.sheet-head,.mk-invite-head',stays:true},
  {sheet:'#confirm.order-return-dialog[open]',grip:'.or-head'},
- {sheet:'.contact-menu[open]',grip:'.contact-head'},
+ {sheet:'.contact-menu[open]',grip:'.contact-head',stays:true},
  {sheet:'.club-drawer[open]',grip:'.club-drawer-head'},
  {sheet:'.ap-sheet[open]',grip:'.ads-dialog-head'},
  {sheet:'.tc-portal dialog[open]:has(>.tc-filters)',grip:'.tc-modal-title'},
@@ -47,7 +48,7 @@ export function watchSheets({held=()=>false}={}){
   at.sheet.style.transform=`translateY(${at.y}px)`;
   at.shade.style.setProperty('--sheet-shade',Math.max(0,Math.min(1,1-at.y/at.height)).toFixed(3));
  };
- const alive=()=>at.sheet.isConnected&&at.sheet.matches(at.kind.sheet);
+ const alive=()=>at.sheet.isConnected&&(at.shut?!at.sheet.open:at.sheet.matches(at.kind.sheet));
  // From the hand of the style sheet into this one: its place at this moment, whatever was moving it.
  function take({sheet,kind,grip}){
   if(at?.sheet===sheet){cancelAnimationFrame(at.frame);at.frame=0;at.to=null;return;}
@@ -63,23 +64,36 @@ export function watchSheets({held=()=>false}={}){
  // Back to the style sheet, in the same place: open at rest, or gone.
  function drop(){
   if(!at)return;
-  const {sheet,shade,kind,to}=at,own=sheet.style,open=alive();cancelAnimationFrame(at.frame);at=null;
+  const {sheet,shade,kind,to,shut}=at,own=sheet.style,open=!shut&&alive();cancelAnimationFrame(at.frame);at=null;
+  if(shut){own.display=own.zIndex='';sheet.inert=false;}
   // Closed by something else on its way: it goes on from here by the style sheet.
   if(!open&&!to){own.transition=shade.style.transition='';void sheet.offsetHeight;}
   own.transform='';own.translate='';own.userSelect='';shade.style.removeProperty('--sheet-shade');shade.style.pointerEvents='';void sheet.offsetHeight;
   own.transition='';shade.style.transition='';
   if(!open)own.animation='';
+  if(!own.length)sheet.removeAttribute('style');
  }
  const way=()=>at.kind.out?.()||at.grip.querySelector(OUT)||at.sheet.querySelector(OUT);
  async function arrived(){
-  if(!at.to)return drop();
+  if(!at.to||at.shut)return drop();
   const mine=at;way()?.click();
   // The way out may take a moment of its own, or refuse: then the sheet comes back.
   for(let i=0;i<20&&at===mine&&alive();i++)await new Promise(r=>setTimeout(r,16));
   if(at!==mine)return;
   if(alive())go(0,0);else drop();
  }
+ // Its way out is pressed as the finger lets go, and the closed window is held on the screen until it is out: what is behind it
+ // answers the next press. One that asks first, or takes a moment, stays open and is closed when it is out (arrived).
+ function shut(){
+  const {sheet}=at,own=sheet.style,shown=getComputedStyle(sheet).display;
+  own.transition='overlay .6s allow-discrete';way()?.click();
+  if(at?.sheet!==sheet)return;
+  if(sheet.open||!sheet.isConnected){own.transition='none';return;}
+  own.display=shown;own.zIndex=60;sheet.inert=true;at.shut=true;
+ }
  function go(to,v){
+  if(to&&at.kind.stays&&!at.shut)shut();
+  if(!at)return;
   at.to=to;at.v=v;cancelAnimationFrame(at.frame);
   // What is behind answers again as soon as it leaves; a window (its own shade) must first be closed for that.
   if(at.shade!==at.sheet)at.shade.style.pointerEvents=to?'none':'';
@@ -88,7 +102,8 @@ export function watchSheets({held=()=>false}={}){
   const step=now=>{
    if(!at)return;
    if(!alive())return drop();
-   const done=springStep(at,to,Math.max(.001,(now-last)/1000));last=now;put();
+   // A window that is closed only when it is out does not hold the page for its last few pixels.
+   const done=springStep(at,to,Math.max(.001,(now-last)/1000))||to&&at.shade===at.sheet&&!at.shut&&at.y>at.height*.92;last=now;put();
    if(done)void arrived();else at.frame=requestAnimationFrame(step);
   };
   at.frame=requestAnimationFrame(step);
