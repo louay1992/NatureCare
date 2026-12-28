@@ -1,4 +1,4 @@
-// The proposed transfer of a captain's warehouse, by days (20261231045600_transfer_draft_days.sql), on the real migration
+// The proposed transfer of a captain's warehouse, by days (20261231085000_transfer_draft_days.sql), on the real migration
 // chain: the numbers come from the rule of «ينفد قريبًا» and of no other, the products above the low limit that run out
 // within a month come after the low ones, and a console released before it still gets the draft it knows.
 const {test}=require('node:test');
@@ -7,7 +7,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs');
 
-const MIGRATION='20261231045600_transfer_draft_days.sql',migrations=path.join(__dirname,'../supabase/migrations');
+const MIGRATION='20261231085000_transfer_draft_days.sql',migrations=path.join(__dirname,'../supabase/migrations');
 // The function as it was, from the migration that made it: the way back, and what an older console still expects.
 const was=fs.readFileSync(path.join(migrations,'20261202030100_console_home_insights.sql'),'utf8').match(/create function public\.admin_low_stock_draft\([\s\S]*?end \$\$;/)[0];
 // What the console does with the answer, as the contract says it: the cover in whole pieces, less what is there, on its way or in
