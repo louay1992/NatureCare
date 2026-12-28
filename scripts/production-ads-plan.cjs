@@ -347,8 +347,6 @@ laterConsoleFiles.push('20261231030000_console_search.sql', '20261231031000_cons
 // its lists call or change functions of the chain above.
 laterConsoleFiles.push('20261231035000_order_batches.sql', '20261231035200_order_undo.sql',
   '20261231035400_order_captains.sql', '20261231035600_product_prices.sql', '20261231035800_list_sorts.sql');
-// A captain's question answered with its action: it calls the steps on the orders above and changes three functions of the chain.
-laterConsoleFiles.push('20261231086000_decision_resolve.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
@@ -364,6 +362,8 @@ laterConsoleFiles.push('20261231080000_stock_low_rule.sql', '20261231081000_cons
 laterConsoleFiles.push('20261231084000_pickup_captain_cash.sql');
 // The days in the proposed transfer: it replaces a console function and reads the helpers of 20261231080000.
 laterConsoleFiles.push('20261231085000_transfer_draft_days.sql');
+// A captain's question answered with its action: it calls the steps on the orders above and changes three functions of the chain.
+laterConsoleFiles.push('20261231090000_decision_resolve.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
