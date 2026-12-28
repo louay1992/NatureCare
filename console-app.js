@@ -1028,6 +1028,7 @@ const keptFilters=filterKeeper({state,page:()=>$('page'),load:{
  diagnostics:fromFirst(()=>state.diagnostics,()=>diagnosticWork.load()),
 },boxes:{custody:[CUSTODY_AUDIT_ROUTE,()=>custodyAudit],profitability:['profitability',()=>profitability],leadership:[LEADERSHIP_ROUTE,()=>leadership],tsa:['tsa',()=>treasury],telecom:['telecom',()=>telecom],
  ads:['ad-funding',()=>adFunding],club:['points',()=>club],goals:['my-goals',()=>goalsAdmin],exchanges:[undefined,()=>exchanges]}});
+for(const name of ['custody','profitability'])arrived(name,()=>keptFilters.came(name));
 new MutationObserver(()=>keptFilters.sync()).observe(root,{childList:true,subtree:true,attributeFilter:['hidden']});
 for(const type of ['focusin','pointerdown'])document.addEventListener(type,()=>keptFilters.moved(),true);
 // The filters change only once the way is clear: a no to the leave question leaves the list as it was.

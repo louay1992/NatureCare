@@ -196,6 +196,8 @@ export function filterKeeper({state,page,load,boxes}){
    account=id||'';kept=account?read(account):{};held={};
    for(const d of SECTIONS)if(d.box?box(d):!d.shared&&d.of(state))put(d,known(d));
   },
+  /** A section that keeps its filters to itself has come since (console-parts.js): it starts with its own. */
+  came(name){if(account)for(const d of SECTIONS)if(d.box===name&&box(d))put(d,known(d));},
   stop(){account='';kept={};held={};stood=null;},
   /** The page's own search and filters on the way into a section: what the way brings wins, else what was left there. */
   arrive(route,given={}){

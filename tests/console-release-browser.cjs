@@ -115,13 +115,13 @@ const FAILED='تعذّر تحميل اللوحة. يلزم التحقق من ا�
   // asked for once more in its place.
   {
    const {context,page}=await open();
-   missing.add('/diagnostics-bootstrap.js');missing.add('/console-telecom.css');
+   missing.add('/diagnostics-bootstrap.js');missing.add('/console-customer.css');
    await page.addInitScript(()=>new MutationObserver(()=>{if(document.querySelector('[data-ask-again]'))window.covered=true;}).observe(document,{childList:true,subtree:true}));
    await page.goto(base+'/console');
    await page.getByRole('heading',{name:'دخول الإدارة'}).waitFor();
    await page.waitForTimeout(300);
    assert.equal(pages(),1);
-   assert.equal(asked.filter(name=>name.endsWith('/console-telecom.css')).length,2);
+   assert.equal(asked.filter(name=>name.endsWith('/console-customer.css')).length,2);
    assert.equal(await page.evaluate(()=>window.covered),undefined,'not even while it was opening');
    missing.clear();await context.close();
   }
