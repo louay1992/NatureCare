@@ -140,9 +140,8 @@ test('every channel prices the offer: administration for a marketer, direct orde
   assert.equal(Number(personal.items[0].unit_price),88,'the marketer buys for herself at the supervisor price of the discounted product');
   assert.equal(personal.items[0].offer.role,'discount');
   assert.ok(!('regular_admin_price' in personal.items[0].offer));
-  const sale=await c.call('cap1','select captain_sale_submit($1,$2::jsonb,null)',[id(90),JSON.stringify([{product_id:ROSE,qty:1,profit:4}])]);
-  assert.deepEqual([Number(sale.total),Number(sale.owed),Number(sale.profit)],[84,80,4],'the captain owes the discounted price and adds his profit');
-  await assert.rejects(c.call('cap1','select captain_sale_submit($1,$2::jsonb,null)',[id(91),JSON.stringify([{product_id:ROSE,qty:1,profit:17}])]),/16/,'his cap follows the discounted price');
+  const sale=await c.call('cap1','select captain_sale_submit($1,$2::jsonb,null)',[id(90),JSON.stringify([{product_id:ROSE,qty:1,profit:117}])]);
+  assert.deepEqual([Number(sale.total),Number(sale.owed),Number(sale.profit)],[197,80,117],'the captain owes the discounted price and adds his full private profit above the old cap');
   const line=(await c.raw('select offer from order_items where order_id=$1',[sale.order_id]))[0];
   assert.equal(line.offer.role,'discount');
  }finally{await c.db.close();}
