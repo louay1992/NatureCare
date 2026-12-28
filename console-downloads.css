@@ -40,9 +40,9 @@
   border-radius:12px;
   padding:8px 14px;
   text-decoration:none;
-  transition:background .18s,color .18s,transform .18s,border-color .18s;
+  transition:background .18s,color .18s,transform .16s var(--ease-out,ease-out),border-color .18s;
 }
-#nc-downloads :is(.ndl-btn,.ndl-tabs button):active:not(:disabled) {transform:scale(.975)}
+#nc-downloads :is(.ndl-btn,.ndl-tabs button):active:not(:disabled) {transform:scale(.97)}
 #nc-downloads :is(.ndl-btn,.ndl-tabs button):hover:not(:disabled) {background:var(--nc-tint);border-color:var(--nc-accent);color:var(--nc-accent)}
 #nc-downloads button:disabled {opacity:.5;cursor:not-allowed}
 #nc-downloads .ndl-btn.ndl-primary {background:var(--nc-primary);color:white;border-color:transparent}

@@ -97,8 +97,7 @@ dialog.ex-dialog {
   border-radius: 8px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ex-dialog[open],
-  .ex-dialog details[open] > *:not(summary) {
+  .ex-dialog[open] {
     animation: ex-rise 0.22s ease-out;
   }
   @keyframes ex-rise {

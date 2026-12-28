@@ -85,11 +85,11 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
 }
 .home-workspace .today-label .icon{width:21px;height:21px}
 .home-workspace .today-kpi .today-value{gap:0 6px;min-width:0;align-items:baseline}
-.home-workspace .today-kpi :is(.today-value strong,.count-ghost,.today-none){
+.home-workspace .today-kpi :is(.today-value strong,.today-none){
  font-family:inherit;color:var(--nc-text);font-weight:700;font-size:clamp(1.5rem,16cqi,2rem);line-height:1.22;
  letter-spacing:-.03em;max-width:100%;overflow-wrap:anywhere;white-space:normal;
 }
-.home-workspace .today-kpi[data-today=collected] :is(.today-value strong,.count-ghost){font-size:clamp(1rem,12.5cqi,1.8rem)}
+.home-workspace .today-kpi[data-today=collected] .today-value strong{font-size:clamp(1rem,12.5cqi,1.8rem)}
 .home-workspace .today-kpi .today-unit{font-size:.8rem;color:var(--nc-muted)}
 .home-workspace .today-kpi .today-base{
  display:flex;width:100%;min-height:23px;line-height:1.45;gap:2px 6px;
@@ -325,9 +325,9 @@ html[data-nc-style] .home-workspace .nc-open-orders tbody tr:is(:hover,:focus-wi
 @keyframes nc-area-enter{from{opacity:0}}
 @keyframes nc-split-enter{from{opacity:0;transform:rotate(-18deg) scale(.93)}}
 @media (prefers-reduced-motion:no-preference){
- html:not([data-nc-motion=reduce]):not([data-motion=reduced]) .nc-trace{stroke-dasharray:1;animation:nc-plot-draw .7s ease-out both}
- html:not([data-nc-motion=reduce]):not([data-motion=reduced]) .nc-overview-area{animation:nc-area-enter .4s ease-out .24s both}
- html:not([data-nc-motion=reduce]):not([data-motion=reduced]) .nc-order-ring svg{animation:nc-split-enter .6s cubic-bezier(.22,.6,.34,1) both}
+ html:not([data-nc-motion=reduce]):not([data-motion=reduced]):not([data-nc-drawn]) .nc-trace{stroke-dasharray:1;animation:nc-plot-draw .7s ease-out var(--past,0ms) both}
+ html:not([data-nc-motion=reduce]):not([data-motion=reduced]):not([data-nc-drawn]) .nc-overview-area{animation:nc-area-enter .4s ease-out calc(.24s + var(--past,0ms)) both}
+ html:not([data-nc-motion=reduce]):not([data-motion=reduced]):not([data-nc-drawn]) .nc-order-ring svg{animation:nc-split-enter .6s cubic-bezier(.22,.6,.34,1) var(--past,0ms) both}
 }
 html:is([data-nc-motion=reduce],[data-motion=reduced]) .home-workspace *,
 html:is([data-nc-motion=reduce],[data-motion=reduced]) .home-workspace *::before{transition:none!important;animation:none!important}

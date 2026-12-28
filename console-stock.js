@@ -5,6 +5,7 @@ import { hasSupply, supplyPanel } from './console-supply.js';
 import { pager, PAGE_SIZES } from './console-pager.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead,foldPanel} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
+import {resultOf} from './console-results.js';
 
 export const STOCK_PAGE_SIZE = 50;
 export const blankStock = () => ({
@@ -77,12 +78,12 @@ function warehouseDirectory(s) {
   if (stock.error) return inventoryError(stock.error,'inventory-retry');
   if (!stock.warehouses) return '<p class="padded" role="status">جارٍ تحميل المستودعات…</p>';
   if (!stock.warehouses.length) return noRows({title:'لا مستودعات بعد',text:'لكل كابتن مستودع يخرج منه طلبه.',icon:'warehouse'});
-  if (onPhone()) return `<section class="panel">${listHead('دليل المستودعات')}${phoneCards(stock.warehouses.map(w=>phoneCard({attrs:`data-warehouse-row="${E(w.id)}"`,title:w.name,
+  if (onPhone()) return `<section class="panel"${resultOf(stock.warehouses.length,'مستودع')}>${listHead('دليل المستودعات')}${phoneCards(stock.warehouses.map(w=>phoneCard({attrs:`data-warehouse-row="${E(w.id)}"`,title:w.name,
     tag:`<span data-live-state>${w.low?badge('منخفض أو نافد '+N(w.low),'amber'):w.main?badge('رئيسي','green'):''}</span>`,lines:[[w.main&&w.low?'رئيسي':'',w.province,w.captains,counted(w.products,'صنف','موجود')].filter(Boolean).join(' · ')],
     action:'inventory-warehouse',value:w.id,label:'عرض مخزون '+w.name,foot:lowTransfer(w)})),'المستودعات')}</section>`;
   // The list is whole here, and read again while it is on screen: it keeps the order of the press.
   const th=heads(s,'warehouses'),rows=s.sorts?.arrange('warehouses',stock.warehouses,{name:w=>w.name,province:w=>w.province,captain:w=>w.captains,products:w=>Number(w.products),low:w=>Number(w.low)||null})||stock.warehouses;
-  return `<section class="panel">${panelHead('دليل المستودعات')}
+  return `<section class="panel"${resultOf(rows.length,'مستودع')}>${panelHead('دليل المستودعات')}
     <div class="table-scroll stock-data"><table><thead><tr>${th('name','المستودع')}${th('province','المحافظة')}${th('captain','الكابتن')}${th('products','أصناف موجودة')}${th('low','منخفض أو نافد')}<th><span class="sr-only">الإجراءات</span></th></tr></thead>
     <tbody>${rows.map(w=>`<tr data-warehouse-row="${E(w.id)}"><td><strong>${E(w.name)}</strong>${w.main?badge('رئيسي','green'):''}</td>
       <td>${E(w.province||'—')}</td><td>${E(w.captains||'—')}</td><td>${N(w.products)}</td>

@@ -4,6 +4,7 @@ import { escapeHTML as E, number as N, money, longDateTime, shortDate, counted }
 import { latinDigits } from "./console-catalogue.js";
 import { icon,noRows } from "./console-views.js";
 import { datePreview, drawerFoot, drawerHead, emptyState, errorState, skeleton } from "./console-club-views.js";
+import { resultOf } from "./console-results.js";
 
 export const MONTHLY_METRICS = {
   orders: { label: "عدد الطلبات المسلّمة", unit: "طلب" },
@@ -67,7 +68,7 @@ export function monthlyList({ rows, state, error, filter, editable, settled }, n
   return `<section class="monthly-workspace" aria-labelledby="monthly-heading">
     <header class="monthly-heading"><div><h2 id="monthly-heading">النشاط الشهري</h2><p>مهمات متتابعة تُختتم بنقاط أو رصيد مالي أو منتج أو قسيمة.</p></div>${editable ? action("نشاط جديد", "new", "", "primary", "plus") : ""}</header>
     <div class="club-chips" role="group" aria-label="فلاتر الأنشطة">${FILTERS.map(([key, label]) => `<button type="button" class="club-chip" data-club-act="monthly-filter" data-id="${key}" aria-pressed="${filter === key}">${label}</button>`).join("")}</div>
-    ${results.length ? `<div class="monthly-card-grid">${results.map((row) => campaignCard(row, editable, now, settled)).join("")}</div>`
+    ${results.length ? `<div class="monthly-card-grid"${resultOf(results.length, "نشاط")}>${results.map((row) => campaignCard(row, editable, now, settled)).join("")}</div>`
       : noRows({ filtered: !!rows.length, clear: action("مسح البحث والفلاتر", "filter", "all", "secondary", "x"), title: "لا أنشطة بعد",
         text: editable ? "يبدأ النشاط بمسودة فيها فترته وجائزته وترتيب مهماته." : "تظهر الأنشطة الشهرية هنا بعد إعدادها.", icon: "calendar-blank", draw: emptyState })}
   </section>`;

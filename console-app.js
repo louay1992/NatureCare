@@ -10,7 +10,7 @@ import {bindUserProfile} from './console-daily-profile.js';
 import {setupWorkTables,markWorkRecord} from './console-daily-tables.js';
 import {mountViews,syncViews} from './console-daily-views.js';
 import {filterKeeper,forgetFilters} from './console-filters.js';
-import { applyStyle, readStyle, presentationForm, setupRail, paintSections, enterSection, continueSection, orderShortcut, bloom } from './console-presentation.js';
+import { applyStyle, readStyle, presentationForm, setupRail, paintSections, enterSection, continueSection, orderShortcut, bloom, forgetQueues } from './console-presentation.js';
 import {refreshGallery,prepareGallery,appendGallery} from './console-gallery.js';
 import {transitionController} from './console-transition.js';
 import {otpWindowController} from './console-otp-window.js';
@@ -45,9 +45,11 @@ import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
 import {watchTabs,watchRailTips,watchCutText,watchDropZones,watchDigits,hideRailTip,forgetWhole} from './console-ui.js';
 import {onPhone,watchPhoneSheets} from './console-phone-lists.js';
+import {watchSheets} from './console-sheets.js';
+import {watchResults} from './console-results.js';
 import {recordKind,recordHash,readAddress} from './console-links.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
-import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
+import {SPLIT_ROUTES,desktop,phone,calm,byHand,watchFolds,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
@@ -608,7 +610,7 @@ function clean(){
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
  state.attentionFailed=false;
- state.coverageOptions=null;state.coverageError='';adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;dialogs.reset();for(const d of document.querySelectorAll('dialog[open]'))d.close();sheet.replaceChildren();state.loading=false;root.innerHTML='';
+ state.coverageOptions=null;state.coverageError='';lastNotice=null;forgetQueues();adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;dialogs.reset();for(const d of document.querySelectorAll('dialog[open]'))d.close();sheet.replaceChildren();state.loading=false;root.innerHTML='';
 }
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console">${bloom()}<span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحبًا بعودتك</span><h2>دخول الإدارة</h2><p>يلزم استخدام حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
@@ -742,7 +744,7 @@ async function boot(){
   if(noAnswer(e)){clean();loginView(said);unopened=true;access.lost();}else endSession(said);
  }
 }
-function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon,leaveGuard});keptFilters.sync();paintSections(openRoutes(),state.route);document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);work.painted();const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
+function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon,leaveGuard});keptFilters.sync();paintSections(openRoutes(),state.route);document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);work.painted();const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();ringBell();}
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>backend.kept.erase(),lock:()=>endSession(),reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
@@ -757,6 +759,14 @@ function paintHomeBadge(){
  if(!state.loaded||!count){marker?.remove();return;}
  if(marker)marker.textContent=String(count);
  else homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');
+}
+// The bell rings once when a notice newer than the newest one known has come, never for those of the first reading.
+let lastNotice=null;
+function ringBell(){
+ if(!state.loaded)return;
+ const newest=(state.data?.notifications||[]).reduce((a,n)=>n.created_at>a?n.created_at:a,''),bell=document.querySelector('[data-action=notifications]');
+ if(lastNotice!==null&&newest>lastNotice&&bell){bell.classList.remove('is-ringing');void bell.offsetWidth;bell.classList.add('is-ringing');bell.addEventListener('animationend',()=>bell.classList.remove('is-ringing'),{once:true});}
+ lastNotice=newest||lastNotice||'';
 }
 let pendingInvoiceRequest=0;
 async function readPendingInvoices(offset){
@@ -1401,7 +1411,7 @@ function paintCatalogue(){
  // so the redraw never forces a layout on a desktop, where the tabs never scroll.
  const tabs=document.querySelector('#page .compact-tabs'),scrolled=tabs?.scrollLeft||0,tabChanged=paintedTab!==state.catalogue.tab;
  clearTimeout(catalogueSearchTimer);catalogueSearchTimer=0;
- render();
+ render();cardsArrived();
  paintedTab=state.catalogue.tab;
  if(held)findByKey(held)?.focus({preventScroll:true});
  if(box)document.querySelector('#page '+box)?.focus({preventScroll:true});
@@ -1420,6 +1430,7 @@ function paintCatalogue(){
 // The products list alone (catalogueResults draws it): a keystroke in the search, a filter, a page or a ticked box redraws
 // the list slot and the few counts outside it, never the bar, the tabs, the search field or the rest of the console.
 let paintedTab=null,catalogueSearchTimer=0;
+const cardsArrived=()=>{const c=state.catalogue;if(!c.cardsAt&&document.querySelector('#page [data-cat-results] .product-card'))c.cardsAt=performance.now();};
 function paintCatalogueResults(){
  clearTimeout(catalogueSearchTimer);catalogueSearchTimer=0;
  const c=state.catalogue,page=$('page'),slot=page?.querySelector('[data-cat-results]');
@@ -1429,7 +1440,7 @@ function paintCatalogueResults(){
  const box=inside&&active.matches('[data-select-all],[data-select-product],[data-select-family]')?(active.matches('[data-select-all]')?'[data-select-all]':active.dataset.selectFamily?'[data-select-family="'+CSS.escape(active.dataset.selectFamily)+'"]':'[data-select-product="'+CSS.escape(active.dataset.selectProduct)+'"]'):'';
  let res;
  try{res=catalogueResults(state);}catch(e){console.error(e);return paintCatalogue();}
- slot.innerHTML=res.html;
+ slot.innerHTML=res.html;cardsArrived();
  for(const partial of slot.querySelectorAll('[data-select-family][data-partial]'))partial.indeterminate=true;
  for(const shown of page.querySelectorAll('[data-cat-shown]'))shown.textContent=showResults(res.shown);
  const counts=filterCounts(c.filters,c.data.rankings);
@@ -1440,6 +1451,23 @@ function paintCatalogueResults(){
  syncViews(page);
  if(held)findByKey(held)?.focus({preventScroll:true});
  else if(box)slot.querySelector(box)?.focus({preventScroll:true});
+}
+// The bulk bar rises from the edge with the first tick and sinks behind it with the last one, for a finger or the pointer; the
+// keyboard is not kept waiting. While it leaves the page keeps the height it stands on, so the list does not jump.
+const BULK_LEAVE=200;let bulkLeaving=0;
+function moveBulk(bulk,html){
+ const shown=bulk.childElementCount>0&&!bulk.hasAttribute('data-out'),still=!byHand()||calm();
+ bulk.toggleAttribute('data-still',still);
+ if(html){
+  clearTimeout(bulkLeaving);bulk.style.minHeight='';bulk.removeAttribute('inert');
+  if(!bulk.childElementCount){bulk.setAttribute('data-still','');bulk.setAttribute('data-out','');void bulk.offsetHeight;bulk.innerHTML=html;void bulk.offsetHeight;bulk.toggleAttribute('data-still',still);}else bulk.innerHTML=html;
+  bulk.removeAttribute('data-out');return;
+ }
+ if(!shown)return;
+ const doc=document.documentElement,spare=Math.max(0,Math.ceil(bulk.offsetHeight-(doc.scrollHeight-innerHeight-scrollY)));
+ const end=()=>{bulk.innerHTML='';bulk.style.minHeight=phone()?'':spare+'px';bulk.removeAttribute('data-out');};
+ if(still)return end();
+ bulk.setAttribute('inert','');bulk.setAttribute('data-out','');bulkLeaving=setTimeout(end,BULK_LEAVE);
 }
 // A ticked box: the boxes on screen, the bulk bar and the header box follow the selection; nothing else is drawn.
 function paintCatalogueSelection(){
@@ -1455,7 +1483,7 @@ function paintCatalogueSelection(){
  if(all)all.checked=allSelected(catalogueRows(c.data,c.filters),selected);
  const focused=bulk.contains(document.activeElement)?document.activeElement.closest('[data-action],[data-cat-bulk]'):null;
  const key=focused?.matches('[data-action]')?focusKey(focused):null,select=focused?.dataset.catBulk;
- bulk.innerHTML=catalogueBulk(state,selected);
+ moveBulk(bulk,catalogueBulk(state,selected));
  if(key)findByKey(key)?.focus({preventScroll:true});
  else if(select)bulk.querySelector('[data-cat-bulk="'+CSS.escape(select)+'"]')?.focus({preventScroll:true});
 }
@@ -3432,6 +3460,7 @@ function renderSearch(){
  const box=$('search-results'),at=box.contains(document.activeElement)?document.activeElement:null,active=at&&(at.dataset.value||at.closest('.search-row')?.querySelector('button').dataset.value),call=at?.matches('a');
  // Nothing is «not found» before the server has answered, nor when it could not.
  box.innerHTML=searchMarkup(groups,icon,searchQuery)||(searchWaits?'':searchServer?.incomplete?readError('تعذّر إكمال البحث. يمكن إعادة المحاولة.','search-retry'):empty('لا نتائج مطابقة','يمكن البحث برقم الطلب أو الموبايل أو اسم الفريق أو القسم.'));
+ box.dataset.result=bare||!groups.length?'':counted(box.querySelectorAll('.search-result').length,'نتيجة');
  if(searchWaits)box.insertAdjacentHTML('beforeend','<p class="search-wait" role="status">جارٍ البحث…</p>');
  else if(searchServer?.incomplete&&groups.length)box.insertAdjacentHTML('beforeend','<p class="padded" role="status">بعض مصادر البحث غير متاحة حاليًا.</p>');
  if(active){
@@ -4730,7 +4759,7 @@ window.addEventListener('focus',()=>void access.again());
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
 setInterval(()=>{newOrders.sweep();freshenPostponed();if(!document.hidden&&!busy)void access.again();},60000);
-watchTabs();watchRailTips();watchCutText();watchDropZones();watchContacts(notify);watchOrderPage(()=>state.user?.id);watchDigits();watchInvalid();watchProblems();watchViewport();watchPhoneSheets();keepFocus(root,()=>state.route);
+watchTabs();watchFolds();watchResults();watchRailTips();watchCutText();watchDropZones();watchContacts(notify);watchOrderPage(()=>state.user?.id);watchDigits();watchInvalid();watchProblems();watchViewport();watchPhoneSheets();watchSheets({held:d=>d===sheet?busy||leaveGuard.dirty('sheet'):leaveGuard.dirty(d)});keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 // The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.
 const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;
