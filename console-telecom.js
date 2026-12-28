@@ -377,5 +377,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
  narrow?.addEventListener('change',redraw);
  // The filters of its list, for the keeper of every list's filters (console-filters.js).
  const listFilters={name:()=>tab,get:()=>filters,put:next=>{filters=Object.fromEntries(Object.entries({...filters,...next}).filter(([,v])=>v));},show(){offset=0;return reload();}};
- return {root,listFilters,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);narrow?.removeEventListener('change',redraw);close();d=null;root.replaceChildren();}};
+ // The account and the page, for the update of the console (console-version.js).
+ const spot={at:()=>({provider:provider||'',offset}),go(at){if(!d||!$('.tc-results')||busy)return false;if(at.provider===provider&&at.offset===offset)return true;provider=at.provider||provider;offset=at.offset;void reload();return true;}};
+ return {root,listFilters,spot,reload,destroy(){dead=true;++revision;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);narrow?.removeEventListener('change',redraw);close();d=null;root.replaceChildren();}};
 }

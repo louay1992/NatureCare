@@ -143,5 +143,7 @@ export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>
  });
  // The filters of its list, for the keeper of every list's filters (console-filters.js).
  const listFilters={name:()=>'transfers',get:()=>query,put:next=>{asked={...query,...next,page:0};},show:()=>run('list',{},asked),ask:()=>leaveGuard.ask(root)};
- return {root,listFilters,reload:()=>run(),destroy(){alive=false;clearTimeout(timer);root.replaceChildren();}};
+ // Its page, for the update of the console (console-version.js).
+ const spot={at:()=>query.page?{page:query.page}:null,go({page}){if(busy||!body.children.length)return false;void run('list',{},{...query,page});return true;}};
+ return {root,listFilters,spot,reload:()=>run(),destroy(){alive=false;clearTimeout(timer);root.replaceChildren();}};
 }

@@ -262,7 +262,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
  // The draft of the open details: what differs from how it was opened is unsaved, whatever draws the page again.
  let untouched='{}';
  const fresh=x=>{const d=draftFor(x);untouched=JSON.stringify(d);return d;};
- const unguard=leaveGuard.add('leadership',{scope:'leadership',dirty:()=>Boolean((st.open||st.creating)&&!st.saving&&JSON.stringify(st.draft)!==untouched),discard(){st.draft=JSON.parse(untouched);}});
+ const unguard=leaveGuard.add('leadership',{scope:'leadership',dirty:()=>Boolean((st.open||st.creating)&&!st.saving&&JSON.stringify(st.draft)!==untouched),discard(){st.draft=JSON.parse(untouched);},saving:()=>st.saving});
  const leaving=go=>void leaveGuard.ask('leadership').then(yes=>{if(yes)go();});
 
  function draftFor(x){
@@ -515,7 +515,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
 export function teamRequestsController({backend,notify=()=>{},leaveGuard=createLeaveGuard(),canWrite=()=>false,onDecided=()=>{}}){
  const api=leadershipApi(backend);
  const st={rows:null,error:'',open:null,decision:'approve',note:'',formError:'',saving:false,key:null};
- const unguard=leaveGuard.add('team-requests',{scope:'team-requests',dirty:()=>Boolean(st.open&&!st.saving&&st.note.trim()),discard(){st.note='';}});
+ const unguard=leaveGuard.add('team-requests',{scope:'team-requests',dirty:()=>Boolean(st.open&&!st.saving&&st.note.trim()),discard(){st.note='';},saving:()=>st.saving});
  const pageSize=25;
  let host=null,lastFocus=null,offset=0;
  function itemView(q){
