@@ -17,6 +17,7 @@ function lookup(){
  window.replies={admin_customer_by_phone:({p_phone})=>window.answerNumber?window.answerNumber(p_phone):byPhone(p_phone),
   admin_order_directory({p_filters:f={},p_offset:from,p_limit:size}){
    const rows=server.orders.filter(o=>(!f.statuses?.length||f.statuses.includes(o.status)||f.statuses.includes('followup')&&['no_answer','closed','other'].includes(o.status))&&(!f.search||(o.customer_name+o.order_no+o.customer_phone).includes(f.search)));
+   if(f.sort==='total_desc')rows.sort((a,b)=>b.total-a.total);
    return {total:rows.length,amount:0,offset:from,limit:size,rows:rows.slice(from,from+size),facets:{all:server.orders.length}};
   }};
 }
@@ -65,7 +66,7 @@ async function own(page,status='assigned',label='مسند'){
  await page.locator('[data-popover="status"]>summary').click();await page.locator(`[data-action="order-status"][data-value="${status}"]`).click();await chip(page,'الحالة: '+label);await page.keyboard.press('Escape');
  await page.waitForFunction(()=>!document.querySelector('#page .is-loading'));
 }
-const back=page=>page.getByRole('button',{name:'العودة إلى الطلب #160'});
+const back=(page,n=160)=>page.getByRole('button',{name:'العودة إلى الطلب #'+n});
 const release=page=>page.evaluate(()=>{window.answerNumber=null;for(const w of waiting.splice(0))w.done(byPhone(w.phone));});
 
 describe('the other orders of a number, in its order',{concurrency:2},()=>{
@@ -215,7 +216,7 @@ test('from another section the list of the number is a step of its own: back is 
  await page.locator(`[data-home-order="${uuid(160)}"] [data-action=order]`).first().click();await title(page,160);
  await line(page).click();await body(page).getByRole('button',{name:'كل طلبات الرقم'}).click();
  await page.waitForFunction(()=>location.hash==='#orders'&&!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===7);
- await page.goBack();await title(page,160);assert.equal(await page.evaluate(()=>location.hash),'#home');await body(page).waitFor();
+ await page.goBack();await title(page,160);await address(page,160);assert.equal(await page.locator('#main').getAttribute('data-route'),'home');await body(page).waitFor();
  await body(page).getByRole('button',{name:'كل طلبات الرقم'}).click();await page.waitForFunction(()=>location.hash==='#orders'&&!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===7);
  await page.locator('.nav-item[href$="#home"]').click();await page.waitForFunction(()=>location.hash==='#home');
  await page.locator('.nav-item[href$="#orders"]').click();await page.waitForFunction(()=>document.querySelectorAll('[data-row-order]').length>7);
@@ -293,11 +294,11 @@ test('without its number the list is over: her own list comes back with its filt
   await page.locator('[data-popover="status"]>summary').click();await page.locator('[data-action="order-status"][data-value="delivered"]').click();await chip(page,'تم التسليم');
   await page.reload();await chip(page,'مسند، تم التسليم');
  }
- // Another search is typed in her own list, and a ready view opens there: both are kept as ever.
+ // Another search is typed in her own list, and a ready view opens there. The view is kept; what is searched for never reaches the device.
  const page=await console_(t);await show(page,160);await line(page).click();await toList(page);
  const field=page.locator('.page-search input');await field.focus();await page.keyboard.press('End');await page.keyboard.type('7');await chip(page,'بحث: 09441234567');
  assert.deepEqual(await page.evaluate(()=>[document.activeElement.value,document.activeElement.selectionStart]),['09441234567',11]);
- assert.match(JSON.stringify(await kept(page)),/09441234567/);assert.equal(await page.locator('[data-action="number-orders-back"]').count(),0);
+ assert.doesNotMatch(JSON.stringify(await page.evaluate(()=>({...localStorage}))),/0944/);assert.equal(await page.locator('[data-action="number-orders-back"]').count(),0);
  await page.goBack();await chip(page,'بحث: 0944123456');await back(page).waitFor();
  // In the middle of the number as well.
  await field.focus();await page.keyboard.press('Home');await page.keyboard.type('5');await chip(page,'بحث: 50944123456');assert.equal(await page.evaluate(()=>document.activeElement.selectionStart),1);
@@ -319,6 +320,58 @@ test('an order opened over another comes back over it from the list of the numbe
  const page=await console_(t,{route:'followups',change:()=>{Object.assign(server.followups[0],{order_id:server.order(160).id,order_no:160,customer:'سمر الحلبي'});}});
  await page.locator('#page [data-action="ops-followup"]').first().click();const name=await page.locator('#sheet-title').innerText();await sheet(page).locator('[data-action="order"]').first().click();await title(page,160);await line(page).click();
  await toList(page);await page.goBack();await title(page,160);await body(page).waitFor();await page.goBack();await page.waitForFunction(name=>document.querySelector('#sheet').open&&document.querySelector('#sheet-title').innerText===name,name);
+});
+
+/** The numbers of the rows on screen, once the list is read. */
+const rows=async page=>{await page.waitForFunction(()=>!document.querySelector('#page .is-loading'));return (await page.locator('#page [data-row-order] .order-number').allInnerTexts()).map(tidy);};
+const hash=page=>page.evaluate(()=>location.hash),box=(page,n)=>page.locator(`#page [data-pick="${uuid(n)}"]`);
+const gone=page=>page.waitForFunction(()=>!document.querySelector('#sheet').open),address=(page,n)=>page.waitForFunction(at=>location.hash===at,'#orders/'+uuid(n));
+
+test('the number\'s list has its own order from the headings, and hers and its filters stay as they were',async t=>{
+ const page=await console_(t,{change:()=>{server.order(133).total=9000;server.order(150).total=700;}});await page.locator('#page [data-sort-by="orders:total"]').waitFor();
+ await own(page);await page.locator('#page [data-sort-by="orders:customer"]').click();await page.waitForFunction(()=>/customer_asc/.test(JSON.stringify({...localStorage})));
+ const before=await kept(page),mine=page.locator('#page th[aria-sort]');
+ await show(page,158);await line(page).click();await toList(page);assert.equal(await mine.locator('[data-sort-by="orders:number"]').count(),1,'it starts from the newest');
+ await page.locator('#page [data-sort-by="orders:total"]').click();await page.waitForFunction(()=>document.querySelector('#page .order-number').textContent==='#133');
+ assert.equal((await rows(page)).length,7);assert.match(await chips(page),/^بحث: 0944123456/);assert.deepEqual(await kept(page),before,'nothing of it is kept on the device');
+ // «All» of the same number is this list, in whatever order it stands.
+ const steps=await page.evaluate(()=>history.length);await show(page,133);await line(page).click();await toList(page);assert.equal((await rows(page))[0],'#133');await page.waitForFunction(n=>!history.state.ncSheet&&history.length<=n+1,steps);
+ // A ready view leaves the number, and takes nothing of its order along.
+ await page.locator('[data-popover="views"]>summary').click();await page.locator('[data-action="order-view"][data-value="trusted"]').click();await page.waitForFunction(()=>!/0944/.test(document.querySelector('.filter-chips').innerText));
+ assert.equal(await mine.locator('[data-sort-by="orders:customer"]').count(),1);assert.match(JSON.stringify(await kept(page)),/customer_asc/);
+ await page.goBack();await chip(page,'بحث: 0944123456');assert.equal((await rows(page))[0],'#133','the number\'s list as it was left');
+ await page.goBack();await title(page,158);assert.equal(await mine.locator('[data-sort-by="orders:customer"]').count(),1);
+});
+
+test('what is ticked goes with the list it was ticked in: nothing off the screen is assigned or postponed',async t=>{
+ const page=await console_(t);await box(page,159).waitFor();await box(page,159).check();await box(page,160).check();const bar=page.locator('.nc-pickbar[data-state=shown]');await bar.waitFor();
+ await show(page,160);await line(page).click();await toList(page);assert.equal(await bar.count(),0);assert.equal(await page.locator('#page [data-picked]').count(),0);
+ // It can be ticked as any list, and back in hers there is nothing of it.
+ await box(page,158).check();await box(page,133).check();await bar.waitFor();assert.match(tidy(await bar.innerText()),/^طلبان محددان/);assert.doesNotMatch(tidy(await bar.innerText()),/خارج/);
+ // Back closes the window of a step alone: the number's list is still there, with what is ticked in it.
+ await bar.getByRole('button',{name:'تأجيل'}).click();await page.locator('.nc-postpone[open]').waitFor();await page.goBack();await page.locator('.nc-postpone[open]').waitFor({state:'detached'});await page.waitForTimeout(100);
+ assert.match(await chips(page),/^بحث: 0944123456/);assert.equal(await page.locator('#page [data-picked]').count(),2);assert.ok(await page.evaluate(()=>history.state.list),'the step names the list');
+ await page.locator('.filter-chip',{hasText:'بحث'}).getByRole('button').click();await page.waitForFunction(()=>document.querySelectorAll('#page [data-row-order]').length>7);await rows(page);
+ assert.deepEqual([await bar.count(),await page.locator('#page [data-picked]').count(),await page.locator('.nc-message:visible').count()],[0,0,0]);
+ await page.goBack();await chip(page,'بحث: 0944123456');assert.equal(await page.locator('#page [data-picked]').count(),0);
+});
+
+test('an order over the number\'s list has its address: back, forward and a link keep the list, and a reload opens the order over her own',async t=>{
+ for(const size of [PHONE,DESK]){
+  const page=await console_(t,{size});await own(page);const before=await kept(page);await show(page,158);await address(page,158);await line(page).click();await toList(page);assert.equal(await hash(page),'#orders');
+  const ofNumber=async()=>{await gone(page);await chip(page,'بحث: 0944123456');await back(page,158).waitFor();assert.equal(await page.locator('[data-row-order]').count(),7);assert.equal(await hash(page),'#orders');};
+  await show(page,133);await address(page,133);await page.goBack();await ofNumber();
+  await page.goForward();await title(page,133);await address(page,133);assert.match(await chips(page),/0944123456/,'forward: the order over the same list');await page.goBack();await ofNumber();
+  // A link to another order opens over the list that is there, and leads back to it.
+  await page.evaluate(id=>{location.hash='#orders/'+id;},uuid(151));await title(page,151);await address(page,151);assert.match(await chips(page),/0944123456/);
+  await page.goBack();await ofNumber();
+  // The step the link made, and then the order the list was opened from, in her own list.
+  await page.goBack();await ofNumber();await page.goBack();await title(page,158);await address(page,158);await chip(page,'الحالة: مسند');assert.deepEqual(await kept(page),before);
+  await body(page).waitFor();await toList(page);await show(page,140);await address(page,140);
+  // Read anew: the number was never written, so her own list stands under the order.
+  await page.reload();await title(page,140);await address(page,140);await chip(page,'الحالة: مسند');assert.doesNotMatch(await chips(page),/0944/);assert.equal(await page.locator('[data-action="number-orders-back"]').count(),0);
+  await page.goBack();await gone(page);assert.equal(await hash(page),'#orders');await chip(page,'الحالة: مسند');assert.deepEqual(await kept(page),before);
+ }
 });
 
 test('«عرضه» beside the alert opens what has not arrived, and «كل طلبات الرقم» is all of them whatever was filtered before',async t=>{

@@ -60,7 +60,8 @@ export const foldPanel=(name,title,state,inside,open=false)=>{const was=globalTh
  return `<details class="pl-fold" data-fold="${name}"${(was?was.open:open)?' open':''}><summary><h2>${E(title)}</h2>${state}${icon('caret-down')}</summary>${inside}</details>`;};
 // Facts that unfold in a card: [label, HTML] pairs, without the empty ones.
 export const cardFacts=pairs=>`<dl class="pl-facts">${pairs.filter(([,html])=>html!==''&&html!=null).map(([label,html])=>`<div><dt>${E(label)}</dt><dd>${html}</dd></div>`).join('')}</dl>`;
-export const phoneCards=(cards,label='')=>`<div class="record-cards pl-cards"${label?` role="group" aria-label="${E(label)}"`:''}>${cards.join('')}</div>`;
+// picks: the boxes of the list (console-list-work.js); while they are shown each card stands in a line of its own, tickLine().
+export const phoneCards=(cards,label='',picks=null)=>`<div class="record-cards pl-cards"${label?` role="${picks?.ready&&picks.choosing?'list':'group'}" aria-label="${E(label)}"`:''}>${cards.join('')}</div>`;
 
 // Filters in a form close with their answer: the sheet goes down before the section draws the results.
 export function watchPhoneSheets(){

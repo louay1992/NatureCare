@@ -154,8 +154,9 @@ export function createMessages({host=document.getElementById('toast')}={}){
   setTimeout(()=>m.el.remove(),calm()?0:LEAVE);
  }
  /**
-  * notify(message, {kind:'success'|'error'|'info', action:{label, run}, key, stay}) → a function that takes it away.
+  * notify(message, {kind:'success'|'error'|'info', action:{label, run, keys}, key, stay}) → a function that takes it away.
   * `message` is plain text. `key`: a later message with the same key takes the place of the earlier one.
+  * keys: the shortcut that presses its button (console-shortcuts.js).
   */
  function notify(message,{kind='success',action=null,key='',stay}={}){
   let text=String(message??'').trim();if(!text)return ()=>{};
@@ -170,7 +171,7 @@ export function createMessages({host=document.getElementById('toast')}={}){
   if(fresh){m={el:document.createElement('div')};m.el.className='nc-message';m.el.dataset.state='entering';}
   Object.assign(m,{text,kind,key,left:time,action});
   m.el.dataset.kind=kind;if(kind==='error')m.el.setAttribute('role','alert');else m.el.removeAttribute('role');
-  m.el.innerHTML=`<span class="nc-message-mark">${mark(kind)}</span><p>${E(text)}</p>${action?`<button type="button" class="nc-message-action">${E(action.label)}</button>`:''}${kind==='error'?`<button type="button" class="nc-message-close" aria-label="إغلاق الرسالة">${icon('x')}</button>`:''}`;
+  m.el.innerHTML=`<span class="nc-message-mark">${mark(kind)}</span><p>${E(text)}</p>${action?`<button type="button" class="nc-message-action"${action.keys?` aria-keyshortcuts="${E(action.keys)}"`:''}>${E(action.label)}</button>`:''}${kind==='error'?`<button type="button" class="nc-message-close" aria-label="إغلاق الرسالة">${icon('x')}</button>`:''}`;
   m.el.querySelector('.nc-message-action')?.addEventListener('click',()=>{
    const run=m.action?.run;dismiss(m);
    void Promise.resolve().then(run).catch(error=>notify(arabicError(error,undefined,{write:true}),{kind:'error'}));

@@ -58,7 +58,9 @@ async function withConsole(run){
    page.reload=async options=>{await page.waitForTimeout(250);await page.evaluate(()=>0);return reload(options);};
    await page.clock.install();
    // The client asks for a failed read three more times, one, two and four seconds apart: the clock is moved over them.
-   const settle=async()=>{for(const ms of [0,1100,2100,4100,300]){if(ms)await page.clock.fastForward(ms);await page.waitForTimeout(60);for(let i=0;flying&&i<40;i++)await page.waitForTimeout(25);}};
+   const settle=async()=>{for(const ms of [0,1100,2100,4100,300]){if(ms)await page.clock.fastForward(ms);await page.waitForTimeout(60);for(let i=0;flying&&i<40;i++)await page.waitForTimeout(25);}
+    // A weight of the font that only the new content uses may still be on its way, and the lines change their height with it.
+    await page.evaluate(()=>document.fonts.ready.then(()=>0));};
    await page.goto(origin+'/console#home');await page.waitForSelector('#page>*');await settle();
    return {context,page,mode,faults,settle};
   });

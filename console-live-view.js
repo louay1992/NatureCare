@@ -13,8 +13,8 @@ const parse=html=>{const t=document.createElement('template');t.innerHTML=html;r
 // The page is drawn from a string, so the same string before and after a change says exactly what to touch: only the
 // texts, attributes and elements that differ change, and the rest of the page (an open menu, a scrolled table, the
 // focus, a field being typed in) is never rebuilt. What other modules add to the drawn page is skipped.
-const FOREIGN='[data-live],.wt-bar,.wt-open,.nc-view-list,.nc-save-view,.nc-scope-filter,.console-read-note,.record-back,.nc-sequence,.nc-profile-shortcuts,.number-orders,[data-call-place=order]';
-const RECORD_KEYS=['rowOrder','opsFollowup','opsDecision','creqRow','exOrder','invoiceRow','transferRow','stockRow','movementRow','warehouseRow','homeOrder','subRow','transferOperation'];
+const FOREIGN='[data-live],.wt-bar,.wt-open,.nc-view-list,.nc-save-view,.nc-scope-filter,.filter-bar,.console-read-note,.record-back,.nc-sequence,.nc-profile-shortcuts,.number-orders,[data-call-place=order]';
+const RECORD_KEYS=['rowOrder','opsFollowup','opsDecision','creqRow','exOrder','invoiceRow','transferRow','stockRow','movementRow','warehouseRow','homeOrder','subRow','transferOperation','pickRow'];
 const sign=n=>n.nodeType!==1?String(n.nodeType):[n.nodeName,n.id,n.classList[0]||'',Object.keys(n.dataset).join(),...RECORD_KEYS.map(k=>n.dataset[k]||'')].join('|');
 // A table's cells may stand in the staff member's own order (console-daily-tables.js): they are matched by column.
 const cells=row=>[...row.children].sort((a,b)=>(a.dataset.wtCol??0)-(b.dataset.wtCol??0));
@@ -157,6 +157,7 @@ export function consoleLive(host){
   else{
    slice.result=before;const was=host.html();slice.result=after;sections[name].extra?.(after.extra);const now=host.html();
    if(!patchHTML(page,was,now))host.render();
+   host.drawn?.();
    const a=parse(was),b=parse(now);
    tint(after.rows.filter(r=>{const x=row(a,name,r.id)[0],y=row(b,name,r.id)[0];return x&&y&&!x.isEqualNode(y);}).flatMap(r=>row(page,name,r.id)));
   }

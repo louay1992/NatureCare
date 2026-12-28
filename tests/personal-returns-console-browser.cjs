@@ -47,7 +47,8 @@ window.supabase={createClient:()=>({
    await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
    const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
    const dialog=page.locator('#confirm'),sheet=page.locator('#sheet');
-   const open=async()=>{await page.locator('[data-action="order"][data-value="o1"]').first().click();await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();await dialog.getByText('المنتجات المرتجعة',{exact:true}).waitFor();await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).waitFor();};
+   // The order that was open is open again after a reload (console-links.js): `resume` goes on from there.
+   const open=async()=>{await page.locator('[data-action="order"][data-value="o1"]').first().click();await resume();},resume=async()=>{await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();await dialog.getByText('المنتجات المرتجعة',{exact:true}).waitFor();await dialog.getByLabel('كمية إرجاع Rose',{exact:true}).waitFor();};
    await page.goto(origin+'/console#orders');
    if(viewport.width===1280){
     // A corrupt saved attempt does not block returns: the administrator ignores it and reads the server quantities.
@@ -63,7 +64,7 @@ window.supabase={createClient:()=>({
    await dialog.getByRole('button',{name:'مراجعة المرتجع',exact:true}).click();assert.match(await dialog.locator('#return-error').textContent(),/سبب/);
    await dialog.locator('#return-reason').fill('قطعتان مرتجعتان <img src=x>');
    // Closing the window, or the page, keeps what was chosen and typed for this order until it is sent.
-   for(const again of [async()=>{await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();},async()=>{await page.reload();await open();}]){
+   for(const again of [async()=>{await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();},async()=>{await page.reload();await resume();}]){
     await again();await dialog.locator('#return-reason').waitFor();
     assert.deepEqual([await dialog.locator('#return-reason').inputValue(),await dialog.getByLabel('كمية إرجاع Second',{exact:true}).inputValue()],['قطعتان مرتجعتان <img src=x>','1']);
    }
@@ -71,7 +72,7 @@ window.supabase={createClient:()=>({
    await dialog.getByText('راجِع أثر المرتجع',{exact:true}).waitFor();assert.equal(await dialog.locator('img').count(),0);await page.screenshot({path:path.join(out,viewport.width+'-review.png')});
    await dialog.getByRole('button',{name:'تأكيد المرتجع وإعادة المبلغ',exact:true}).click();await dialog.getByRole('button',{name:'التحقق من المحاولة السابقة',exact:true}).waitFor();
    assert.match(await dialog.textContent(),/انقطع الرد/);await dialog.getByRole('button',{name:'إغلاق',exact:true}).click();
-   await page.reload();await page.locator('[data-action="order"][data-value="o1"]').first().click();await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();
+   await page.reload();await sheet.getByRole('button',{name:'تسجيل مرتجع',exact:true}).click();
    await dialog.getByRole('button',{name:'التحقق من المحاولة السابقة',exact:true}).click();await dialog.getByText('سُجّل المرتجع',{exact:true}).waitFor();
    let serverState=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('qa.return-server')));assert.equal(serverState.receipts.length,1);assert.equal(serverState.refund,165);assert.deepEqual(serverState.posts[0],serverState.posts[1]);
    await dialog.getByRole('button',{name:'العودة إلى الطلب',exact:true}).click();await sheet.getByText('مرتجعات الطلب الشخصي',{exact:true}).waitFor();
