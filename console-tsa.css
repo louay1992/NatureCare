@@ -34,7 +34,7 @@
 :where(.tr) .tr-search{display:grid;grid-template-columns:minmax(150px,2fr) 1fr 1fr auto;gap:8px;margin-block:16px 10px}
 .tr summary{font-weight:600;list-style-position:inside}
 .tr details:not(.tr-row)>summary{padding-block:10px}
-.tr details[open]>.tr-expanded,:where(.tr) .tr-box:not([hidden]),:where(.tr) .tr-body{animation:tsaEnter .26s ease-out}
+:where(.tr) section.tr-box:not([hidden]),:where(.tr) .tr-body{animation:tsaEnter .26s ease-out}
 :where(.tr) .tr-row+.tr-row{border-top:var(--tr-edge)}
 :where(.tr) .tr-row>summary{list-style:none;padding:var(--pad);display:grid;grid-template-columns:auto minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:12px;border-radius:16px}
 :where(.tr) .tr-row>summary::-webkit-details-marker{display:none}

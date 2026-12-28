@@ -622,8 +622,6 @@ tr[data-ops-followup]{cursor:pointer}
 .check-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px 14px;margin-top:8px}
 .form-error{color:var(--danger,#9b2c2c);min-height:1.4em;margin:8px 0 0}
 .ship-tabs+.summary-grid,.ship-tabs+.panel{margin-top:0}
-@media(prefers-reduced-motion:no-preference){.panel-section[open]>summary~*{animation:ship-open .18s ease-out both}}
-@keyframes ship-open{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 
 /* Shipping: loading skeletons, phone cards, the shipment journey, late amounts and a calm tab change. */
 .ship-skeleton{display:grid;gap:10px;padding:16px 18px}.ship-skeleton i{display:block;height:46px;border-radius:12px;background:linear-gradient(90deg,#eef0ea 25%,#f7f8f4 50%,#eef0ea 75%);background-size:200% 100%}
@@ -2317,6 +2315,18 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 @keyframes record-dock{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
 @keyframes record-in{from{transform:translateX(-100%)}to{transform:none}}
 @keyframes record-out{from{transform:none}to{transform:translateX(-100%)}}
+/* Folded details open with their height and a fade, by the browser's own feature: where it is missing they open at once, as
+   they do for the keyboard (watchFolds in console-shell.js). A list that floats over the page is no fold. */
+@supports selector(::details-content) and (interpolate-size:allow-keywords){
+ details:not(.popover,.info-tip,.club-menu,.club-nav-menu,[data-still])::details-content{interpolate-size:allow-keywords;block-size:0;opacity:0;overflow:clip;transition:block-size .2s var(--ease-out),opacity .2s var(--ease-out),content-visibility .2s allow-discrete}
+ details:not(.popover,.info-tip,.club-menu,.club-nav-menu,[data-still])[open]::details-content{block-size:auto;opacity:1;overflow:visible;transition:block-size .2s var(--ease-out),opacity .2s var(--ease-out),overflow 0s .2s allow-discrete}
+ html:is([data-nc-motion=reduce],[data-motion=reduced]) details::details-content{transition:none!important}
+ @media(prefers-reduced-motion:reduce){details::details-content{transition:none!important}}
+}
+/* The search over everything is there at once: it is opened many times a day, mostly from the keyboard. */
+#command[open]{animation:none}#command::backdrop{backdrop-filter:none}
+/* The one turn of everything that waits, in every section. */
+@keyframes nc-spin{to{transform:rotate(360deg)}}
 @keyframes sheet-rise{from{transform:translateY(100%)}to{transform:none}}
 @keyframes scrim-in{from{opacity:0}to{opacity:1}}
 /* Leaving (console-app.js closeSheet), on the exit token: the docked record (a non-modal dialog) first, then the list
@@ -2499,7 +2509,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  /* Popovers rise as bottom sheets over the scrim; the summary's ::before is the scrim, so a tap outside closes. They leave
     the way they came (plans/039): ::details-content keeps what is folded on the screen for that long, and neither the sheet nor
     the scrim takes a press meanwhile. A browser without it closes them at once. */
- .popover::details-content{transition:content-visibility .2s allow-discrete}
+ /* Only on the way out: opening, it is there at once for whoever reads or focuses it in the same moment. */
+ .popover:not([open])::details-content{transition:content-visibility .2s allow-discrete}
  .popover>summary::before{content:'';position:fixed;inset:0;background:var(--scrim);z-index:40;cursor:default;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s var(--ease-out),visibility 0s .2s}
  .popover[open]>summary::before{opacity:var(--sheet-shade,1);--sheet-shade:inherit;visibility:visible;pointer-events:inherit;transition:opacity .24s var(--ease-out),visibility 0s}
  .popover>.popover-panel,.popover.wide>.popover-panel,.popover.end>.popover-panel{position:fixed;inset-inline:0;inset-block:auto var(--kb,0px);top:auto;width:auto;min-width:0;max-width:none;max-height:min(85dvh,calc(var(--vvh,100dvh) - 24px));overflow:auto;overscroll-behavior:contain;margin:0;border:0;border-radius:24px 24px 0 0;padding:0 16px calc(16px + var(--safe-b));z-index:41;box-shadow:0 -12px 40px #183c3233;transform:translateY(105%);pointer-events:none;transition:transform .2s var(--ease-out)}
@@ -3378,7 +3389,6 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .amb-fold>summary>.icon{width:18px;height:18px;color:var(--muted);transition:transform .22s var(--ease-out)}
 .amb-fold[open]>summary>.icon{transform:rotate(180deg)}
 .amb-fold-body{display:grid;gap:12px;padding:2px 14px 14px}
-.amb-fold[open]>.amb-fold-body{animation:amb-rise .22s var(--ease-out)}
 .amb-order{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .amb-order li{display:flex;align-items:center;gap:10px;min-height:48px;padding:3px 8px 3px 3px;padding-inline-start:8px;border-radius:10px;background:#f6f7f2}
 .amb-order li b{flex:1;min-width:0;font-size:13px;line-height:1.6}
@@ -4152,7 +4162,6 @@ small.offer-was{display:block;font-size:11px}
 .offer-more>summary>.icon:last-child{transition:transform .2s var(--ease-out)}
 .offer-more[open]>summary>.icon:last-child{transform:rotate(180deg)}
 .offer-more>summary:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:14px}
-.offer-more[open]>:not(summary){animation:offer-swap .2s var(--ease-out)}
 .offer-limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 16px}
 .offer-more>.field-help{margin:8px 16px 14px;font-size:12px;color:var(--muted)}
 .offer-toggle{position:relative;display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);cursor:pointer}
