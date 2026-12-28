@@ -70,7 +70,10 @@ const pick=(page,name)=>form(page).locator(`.dr-choice label:has([value="${name}
 const line=page=>form(page).locator('.dr-line'),done=page=>sheet(page).locator('.creq-done');
 /** Opens a question from its row and waits for its reply. */
 async function ask(page,n){await page.locator(`#page [data-action=ops-decision][data-value="${D(n)}"]`).click();await page.locator(`#decision-reply[data-id="${D(n)}"]`).waitFor();}
-const wide=page=>page.evaluate(()=>{const s=document.querySelector('#sheet');return Math.max(document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth,s.scrollWidth-s.clientWidth);});
+const wide=page=>page.evaluate(()=>{const s=document.querySelector('#sheet'),b=s.getBoundingClientRect();
+ // What the window cuts at its edge scrolls nowhere, so each part of it is measured too.
+ const cut=[...s.querySelectorAll('.dr *')].filter(e=>e.checkVisibility()&&!e.matches('input[type=radio],.sr-only')&&!e.closest('[data-action=order] span')).map(e=>e.getBoundingClientRect()).filter(r=>r.width>1);
+ return Math.max(...cut.map(r=>Math.max(b.left-r.left,r.right-b.right)),document.scrollingElement.scrollWidth-document.scrollingElement.clientWidth,s.scrollWidth-s.clientWidth);});
 const settled=page=>page.waitForFunction(()=>document.getAnimations().every(a=>a.playState!=='running'||a.effect.getTiming().iterations===Infinity));
 /** A day in Damascus, and the appointment on it in the words of the server. */
 const dayOf=n=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Damascus'}).format(new Date(Date.now()+n*864e5));
@@ -123,7 +126,7 @@ const journeys={
   await form(page).getByRole('button',{name:'استخدام 205,000'}).click();
   assert.equal(await said(form(page).locator('.dr-cost')),'يُخصم من ربح المسوّقة 45,000 ل.س، كامل ربحها أقل مبلغ ممكن 205,000 ل.س');assert.equal(await line(page).textContent(),'المبلغ الجديد 205,000 ل.س.');
   // While it is being typed nothing is wrong yet; when the typing rests it is said.
-  await form(page).locator('[name=total]').fill('2');assert.equal(await form(page).locator('.dr-cap').count(),0);await form(page).locator('.dr-cap').waitFor();
+  await form(page).locator('[name=total]').fill('2');assert.equal(await form(page).locator('.dr-cap').count(),0);await form(page).locator('.dr-cap').waitFor();assert.equal(await go(page).isDisabled(),true);
   await form(page).locator('[name=total]').fill('٢٣٠٬٠٠٠');await form(page).locator('.dr-cost',{hasText:'20,000 ل.س'}).waitFor();assert.equal(await line(page).textContent(),'المبلغ الجديد 230,000 ل.س.');
   await go(page).click();await done(page).getByText('عُدّل المبلغ وأُرسل الرد إلى الكابتن').waitFor();assert.deepEqual((await sent(page)).map(x=>[x.p_action,x.p_data,x.p_note]),[['price',{total:230000},null]]);
   assert.match(await said(sheet(page).locator('.dr-done-facts')),/المبلغ قبل التعديل 250,000 ل.س المبلغ الجديد 230,000 ل.س/);
@@ -283,7 +286,7 @@ test('the whole reply with the keyboard, and the words can be read in every styl
 
 test('text at twice its size keeps the reply whole',async t=>{
  const page=await start(t,{long:true},{size:PHONE});await rows(page).first().waitFor();await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
- await ask(page,1);await settled(page);assert.ok(await wide(page)<=1);await go(page).scrollIntoViewIfNeeded();assert.equal(await go(page).isVisible(),true);
+ await ask(page,2);await settled(page);assert.ok(await wide(page)<=1);await go(page).scrollIntoViewIfNeeded();assert.equal(await go(page).isVisible(),true);
 });
 
 test('the phone: the question takes the whole screen, and Back returns to the same place of the same list',async t=>{
@@ -304,6 +307,6 @@ test('the evening and the pass open the same reply',async t=>{
  await go(page).click();await sheet(page).locator('.dr-refused').waitFor();assert.equal(await sheet(page).getByText('لم يعد من صلاحيات الحساب').count(),0,'the right to answer is still there');
  await form(page).locator('[name=address]').fill('العنوان الأصح');await page.evaluate(()=>{window.lost=true;});await go(page).click();await sheet(page).locator('[data-action=pass-again]').waitFor();
  await later();await page.locator('[data-action=pass-again]').click();await done(page).getByText('صُحّح العنوان وأُرسل الرد إلى الكابتن').waitFor();const presses=await sent(page);assert.deepEqual(presses[1],presses[2]);
- assert.deepEqual((await foot.locator('.button:visible').allInnerTexts()).map(x=>x.trim()),['إنهاء المرور','التالي']);assert.equal(await sheet(page).locator('.dr-next').count(),0,'the pass has its own next one');
+ assert.deepEqual((await foot.locator('.button:visible').allInnerTexts()).map(x=>x.trim()),['إنهاء المرور','التالي']);assert.equal(await sheet(page).locator('.dr-next,[data-action=ops-next]').count(),0,'the pass has its own next one');
  await later();await foot.locator('[data-action=pass-next]').click();await page.locator(`#decision-reply[data-id="${D(2)}"]`).waitFor();
 });
