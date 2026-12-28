@@ -11,6 +11,7 @@ import {FOLLOWUP_REASONS,postponedNote} from './console-postponed.js';
 import {contact,person} from './console-contact.js';
 import {tick,tickAll,tickCell,tickLine,tickMode} from './console-list-work.js';
 import {followupItem} from './console-list-steps.js';
+import {followed,roundsOfDay,sentToday,workDay} from './console-evening.js';
 import {resultForm,resultArgs,typedIn,typeInto,openNew,choose,follow as followForm,callNote,refusal,resultSaid} from './console-followup-result.js';
 
 export const OPS_ROUTES=['followups','decisions','rounds','versions'];
@@ -354,7 +355,11 @@ export function captainOps(ctx){
   finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
  }
  async function readSummary(){
-  const [d,r,f]=await Promise.allSettled([backend.decisions('open',0),backend.rounds(null,'submitted',0),backend.followups('overdue',0)]);
+  // The latest rounds, whatever became of them: the count of those that wait comes with every answer, and who sent one since the
+  // day began is known without a request of its own («ما بقي قبل نهاية اليوم»). null: not known, and no number is said.
+  const latest=backend.rounds(null,'all',0),key=workDay();
+  const day=state.scoped?null:roundsOfDay(offset=>offset?backend.rounds(null,'all',offset):latest).then(x=>({key,sent:[...new Set(sentToday(x.rows).map(r=>r.captain_id))]})).catch(()=>null);
+  const [d,r,f]=await Promise.allSettled([backend.decisions('open',0),latest,backend.followups('overdue',0)]);
   const count=(x,pick)=>x.status==='fulfilled'&&x.value&&!Array.isArray(x.value)?Number(pick(x.value))||0:0;
   // A failed read is reported once at the top of the home page (error), never shown as zero; a server without the
   // feature is not a failure.
@@ -362,7 +367,7 @@ export function captainOps(ctx){
   if(f.status==='fulfilled')learn(f.value);
   const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
   const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
+  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,day:await day,error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
  }
  async function loadSummary(){
   if(!state.user)return;
@@ -375,9 +380,10 @@ export function captainOps(ctx){
  }
  // The same counts for the live home page, which draws them where they stand (console-home-live.js).
  async function quietSummary(){
-  const read=summaryRead,summary=await readSummary();
+  // In the evening the captains without a round are counted by what they hold at this moment.
+  const read=summaryRead,data=state.data,[summary,balances]=await Promise.all([readSummary(),followed()&&!state.scoped?backend.captainBalances():null]);
   if(summary.error)throw Error('تعذّر تحميل متابعة الكباتن.');
-  return ()=>{if(read===summaryRead)state.captainOps.summary=summary;};
+  return ()=>{if(read===summaryRead)state.captainOps.summary=summary;if(balances&&state.data===data)data.balances=balances;};
  }
  const row=(route,id)=>slice(route).result?.rows?.find(x=>x.id===id);
  function setFilter(route,value){
@@ -395,7 +401,10 @@ export function captainOps(ctx){
   attempt=null;(ctx.openRecord||ctx.openSheet)(callSheet(f),{kind:'followup',id:f.id});followCall(f);
  }
 
- function openDecision(id){const d=row('decisions',id);if(d){ctx.openSheet(decisionSheet(d),{kind:'decision',id});follow('decision','decisions',d,decisionSheet);}}
+ // «ما بقي قبل نهاية اليوم» holds both lists itself, and they open there as records: beside it on a desk. Another one takes the
+ // place of the one that is open.
+ const show=(html,record,next=false)=>ctx.beside?.()?(next?ctx.replaceRecord:ctx.openRecord)(html,record):ctx.openSheet(html,record);
+ function openDecision(id){const d=row('decisions',id);if(d){show(decisionSheet(d),{kind:'decision',id});follow('decision','decisions',d,decisionSheet);}}
  function openRound(id){const r=row('rounds',id);if(r){waiting=Number(slice('rounds').result?.open)||0;showRound(r);}}
 
  // ---- A round: its review, his payment inside it, and the next one ----
@@ -405,7 +414,7 @@ export function captainOps(ctx){
  const roundNote=()=>sheet.querySelector('#ops-round-form [name=note]');
  ctx.leaveGuard?.add('round-note',{scope:'sheet',dirty:()=>sheet.open&&!!roundNote()?.value.trim(),discard(){const note=roundNote();if(note)note.value='';}});
  function showRound(r,{note='',said='',stale=false}={}){
-  at=r;ctx.openSheet(roundSheet(r,{can:!!ctx.canReceive?.(),next:waiting-(r.status==='submitted'?1:0)>0,note,said,stale}),{kind:'round',id:r.id});
+  const next=!!at&&at.id!==r.id&&sheet.open;at=r;show(roundSheet(r,{can:!!ctx.canReceive?.(),next:waiting-(r.status==='submitted'?1:0)>0,note,said,stale}),{kind:'round',id:r.id},next);
   if(said)sheet.querySelector('.round-said')?.focus({preventScroll:true});
  }
  async function readRound(r){
@@ -444,6 +453,17 @@ export function captainOps(ctx){
   decisions:{key:'status',values:['open','answered','closed'],read:(status,offset)=>backend.decisions(status,offset),open:openDecision},
   rounds:{key:'status',values:['submitted','all'],read:(status,offset)=>backend.rounds(null,status,offset),open:openRound},
  };
+ /** A line of the evening page, which has read it itself. stale: it ended meanwhile, so what the server has now is opened. */
+ async function openRow(route,r,{stale=false,waits=0}={}){
+  const session=ctx.session();let now=r;
+  if(stale){
+   if(route==='rounds')now=await readRound(r);
+   else{now=null;for(const status of ['answered','closed','open'])for(let offset=0;!now;offset+=OPS_PAGE){const rows=(await backend.decisions(status,offset))?.rows||[];now=rows.find(x=>x.id===r.id);if(rows.length<OPS_PAGE)break;}}
+   if(session!==ctx.session()||!ctx.beside())return;
+   if(!now){ctx.notify('لم يعد هذا السجل في القائمة. يلزم تحديث الصفحة.',{kind:'info'});return;}
+  }
+  if(route==='rounds'){if(!stale)waiting=waits;showRound(now);}else show(decisionSheet(now),{kind:'decision',id:now.id});
+ }
  async function openById(id,route='followups'){
   const st=slice(route),{key,values,read,open}=LISTS[route],session=ctx.session();
   if(!row(route,id))search:for(const value of values)for(let offset=0;;offset+=OPS_PAGE){
@@ -692,5 +712,5 @@ export function captainOps(ctx){
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select,label'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,loadSummary,quietSummary,roundAgain,click,submit,orderResult,reset,openById};
+ return {load,loadSummary,quietSummary,roundAgain,click,submit,orderResult,reset,openById,openRow};
 }

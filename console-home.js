@@ -9,6 +9,7 @@ import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaRea
 import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
 import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
 import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
+import {eveningCount,eveningLine} from './console-evening.js';
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
@@ -130,7 +131,8 @@ export function syncAttention(s,{still=false}={}){
  if(count){count.textContent=loaded?counted(rows.length,'بند'):'…';count.className='badge '+(!loaded?'gray':rows.length?'amber':'green');}
  const shortcut=document.querySelector('[data-overview-count]');
  if(shortcut)shortcut.textContent=loaded?N(rows.length):'…';
- list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*'));
+ // Nor does it say that nothing needs her while the line above names captains whose round did not arrive.
+ list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*')||!!document.querySelector('.evening-line[data-missing]'));
  const urgent=document.querySelector('[data-work-urgent]');
  if(urgent){
   const high=list.querySelectorAll(WAITING_ROWS+'.tone-red').length;
@@ -254,7 +256,7 @@ export function homePage(s){
  <div class="home-grid">
   <div class="home-today" data-today-slot>${todaySlot(s)}</div>
   ${workControls()}
-  <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title" tabindex="-1">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${list}${dailyTasks(s)}</section>
+  <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title" tabindex="-1">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${eveningLine(s)}${list}${dailyTasks(s)}</section>
   <div class="home-main"><div id="work-graphs" data-work-graphs></div>${s.loaded?recentOpenOrders(open.rows):''}
    <section class="panel journey-panel"><div class="panel-head"><h2>الطلب في طريقه</h2><details class="info-tip"><summary aria-label="عن مراحل الطلب">${icon('info')}</summary><p>الطلبات المفتوحة حسب المرحلة؛ كل مرحلة تفتح طلباتها. الإسناد والحجز والتسليم والتحصيل مراحل مستقلة، وأثر كل إجراء في «تتبع الأثر» داخل الطلب.</p></details></div>
    ${stages.map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.total?n/open.total:0})"></i></span></button>`).join('')}</section></div>

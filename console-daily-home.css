@@ -116,3 +116,31 @@
     animation:work-home-line-enter .7s ease-out;
   }
 }
+/* «ما بقي قبل نهاية اليوم»: the way in, under the head of «يحتاج تدخلك» (console-evening.js). The page has its own file. */
+.home-workspace .evening-line {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex:none;
+  width:100%;
+  min-height:68px;
+  padding:10px var(--nc-pad);
+  border:0;
+  border-block-start:1px solid var(--nc-border);
+  background:none;
+  color:var(--nc-text);
+  font:inherit;
+  text-align:start;
+  cursor:pointer;
+}
+.evening-line .round-icon { flex:none;width:36px;height:36px }
+.evening-line .round-icon .icon { width:18px;height:18px }
+.evening-line-copy { flex:1;min-width:0;display:grid;overflow-wrap:anywhere }
+.evening-line b { font-size:.98rem;font-weight:700;line-height:1.6 }
+.evening-line small { color:var(--nc-muted);font-size:.86rem;line-height:1.6 }
+.evening-line > .icon { flex:none;width:18px;height:18px;color:var(--nc-muted) }
+.evening-line:focus-visible { outline:2px solid var(--nc-accent);outline-offset:-3px;border-radius:10px }
+@media (hover:hover) and (pointer:fine) { .evening-line:hover { background:var(--nc-soft) } }
+/* With the way in above it, the word that nothing waits needs less room: the parts beside the panel still reach near its foot. */
+.home-workspace .evening-line ~ .attention-list .attention-empty .empty { padding-block:16px }
+.home-workspace .evening-line ~ .attention-list .attention-empty .empty-icon { width:44px;height:44px;border-radius:12px }

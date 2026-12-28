@@ -177,6 +177,8 @@ jobs:
             commands: |
               node tests/console-waiting-work-browser.cjs
               node tests/console-notices-browser.cjs
+          - group: evening
+            commands: node tests/console-evening-browser.cjs
           - group: prices
             commands: node tests/console-price-table-browser.cjs
           - group: filters

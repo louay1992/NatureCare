@@ -1,0 +1,96 @@
+/* «ما بقي قبل نهاية اليوم» (console-evening-page.js), loaded with the page. Its line on the home page is in console-daily-home.css. */
+.evening-page { display: grid; gap: var(--nc-gap); min-width: 0; color: var(--nc-text); }
+.evening-page p { margin: 0; }
+.evening-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0; }
+.evening-head > div { min-width: 0; }
+.evening-head h1 { margin: 0; color: var(--nc-text); overflow-wrap: anywhere; }
+#main .evening-head p { margin: 2px 0 0; color: var(--nc-muted); font-size: .95rem; }
+html[data-nc-style] #main .evening-head [data-action=evening-back] { min-height: 44px; padding-inline: 0 8px; color: var(--nc-accent); background: none; }
+html[data-nc-style] #main .evening-page .button { min-height: 44px; }
+/* The places of what is on its way, as large as the strip and the first group. */
+.evening-wait { display: grid; gap: var(--nc-gap); }
+.evening-wait > span { min-height: 68px; border-radius: 16px; background: var(--nc-soft); animation: evening-wait 1.4s ease-in-out infinite alternate; }
+@keyframes evening-wait { to { opacity: .55; } }
+
+.evening-held { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%; min-height: 68px; padding: 10px var(--nc-pad); border: 1px solid var(--nc-border); border-radius: 16px; background: var(--nc-soft); color: var(--nc-text); font: inherit; text-align: start; }
+button.evening-held { cursor: pointer; }
+.evening-held-copy { flex: 1 1 8.5rem; min-width: 0; display: grid; grid-template-columns: 22px minmax(0,1fr); column-gap: 10px; align-items: center; }
+.evening-held-copy .icon { grid-row: 1 / 3; width: 22px; height: 22px; color: var(--nc-accent); }
+.evening-held b { font-weight: 600; line-height: 1.6; }
+.evening-held small { color: var(--nc-muted); font-size: .875rem; line-height: 1.6; }
+.evening-held-end { display: flex; align-items: center; gap: 12px; margin-inline-start: auto; }
+.evening-held-end .icon { width: 18px; height: 18px; color: var(--nc-muted); }
+.evening-page .amount { font-family: inherit; font-weight: 650; white-space: nowrap; }
+.evening-held .amount { font-size: 1.15rem; }
+
+.evening-groups { display: grid; gap: var(--nc-gap); min-width: 0; align-items: start; }
+.evening-groups > div { display: grid; gap: var(--nc-gap); min-width: 0; }
+.evening-groups > div:empty { display: none; }
+.evening-page .evening-group { margin: 0; overflow: hidden; }
+html[data-nc-style] #main .evening-group > .panel-head { padding: 14px var(--nc-pad) 12px; align-items: center; flex-wrap: nowrap; border: 0; }
+.evening-group .panel-head > .badge { flex: none; }
+.evening-group .read-error { padding: 0 var(--nc-pad) 16px; }
+:is(.evening-group,.evening-early) ul { list-style: none; margin: 0; padding: 0; }
+html[data-nc-style] #main .evening-page .evening-all { width: 100%; min-height: 48px; border: 0; border-block-start: 1px solid var(--nc-border); border-radius: 0; }
+
+.evening-row { position: relative; display: flex; align-items: stretch; border-block-start: 1px solid var(--nc-border); }
+.evening-open { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 2px 12px; min-height: 68px; padding: 10px var(--nc-pad); border: 0; background: none; color: var(--nc-text); font: inherit; text-align: start; cursor: pointer; }
+.evening-copy { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.evening-copy b { font-size: 1rem; font-weight: 650; line-height: 1.5; }
+.evening-copy small { color: var(--nc-muted); font-size: .875rem; line-height: 1.6; }
+.evening-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--nc-positive); font-weight: 600; }
+.evening-ok .icon { flex: none; width: 16px; height: 16px; }
+.evening-now { animation: evening-now 180ms cubic-bezier(.23,1,.32,1); }
+@keyframes evening-now { from { opacity: 0; transform: translateY(4px); } }
+.evening-row.done .evening-copy b { color: var(--nc-muted); font-weight: 500; }
+.evening-row.done .evening-copy small { color: var(--nc-text); }
+.evening-side { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 56px; padding-inline: 16px; border: 0; border-inline-start: 1px solid var(--nc-border); background: none; color: var(--nc-accent); font: inherit; font-size: .9rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.evening-side .icon { flex: none; width: 20px; height: 20px; }
+/* The row whose record is open beside the list. */
+.evening-row[data-current] { background: var(--nc-tint); }
+.evening-row[data-current]::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--nc-accent); }
+:is(.evening-open,.evening-side,.evening-held,.evening-early summary):focus-visible { outline: 2px solid var(--nc-accent); outline-offset: -3px; border-radius: 10px; }
+button.evening-held:focus-visible { outline-offset: 2px; border-radius: 16px; }
+.evening-page :is(.evening-side,.button) { transition: transform 120ms ease-out; }
+.evening-page :is(.evening-side,.button):active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { :is(.evening-open,.evening-side,button.evening-held,.evening-early summary):hover { background: var(--nc-tint); } }
+
+html[data-nc-style] #main .evening-page .evening-ended { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0; padding: 12px var(--nc-pad); color: var(--nc-muted); font-size: 1rem; }
+.evening-ended .icon { flex: none; width: 20px; height: 20px; color: var(--nc-positive); }
+.evening-page .evening-early { margin: 0; padding: 0; overflow: hidden; }
+.evening-early summary { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px var(--nc-pad); list-style: none; cursor: pointer; }
+.evening-early summary::-webkit-details-marker { display: none; }
+.evening-early summary > span { flex: 1; min-width: 0; display: grid; }
+.evening-early summary b { font-size: 1rem; font-weight: 600; line-height: 1.6; }
+.evening-early summary small { color: var(--nc-muted); font-size: .875rem; line-height: 1.6; }
+.evening-early summary .icon { flex: none; width: 18px; height: 18px; color: var(--nc-muted); transition: transform 180ms ease-out; }
+.evening-early[open] summary .icon { transform: rotate(180deg); }
+
+.evening-page .evening-clear { display: grid; justify-items: center; gap: 12px; margin: 0; padding: 24px var(--nc-pad); text-align: center; }
+.evening-clear-mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 22px; background: var(--nc-tint); color: var(--nc-accent); }
+.evening-clear-mark .icon { width: 32px; height: 32px; }
+.evening-clear h2 { margin: 0; font-size: 1.15rem; }
+.evening-clear ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; text-align: start; }
+.evening-clear li { display: flex; align-items: flex-start; gap: 8px; }
+.evening-clear li .icon { flex: none; width: 18px; height: 18px; margin-block-start: 4px; color: var(--nc-positive); }
+.evening-note { display: flex; gap: 8px; padding-inline: 4px; color: var(--nc-muted); font-size: .875rem; line-height: 1.8; }
+.evening-note > .icon { flex: none; width: 18px; height: 18px; margin-block-start: 3px; }
+.evening-link { display: inline-block; min-height: 44px; margin-block: -10px; padding: 0; border: 0; background: none; color: var(--nc-accent); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+@media (min-width: 1100px) { .workspace:not(.has-record) .evening-groups { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 760px) {
+  /* The bar above the page has the same button. */
+  html[data-nc-style] #main .evening-head [data-action=evening-refresh], a.evening-side span { display: none; }
+  .evening-open { padding-inline: var(--nc-pad) 14px; gap: 2px 10px; }
+  a.evening-side { padding-inline: 0; }
+}
+/* The payment keeps its words, since an icon alone says nothing about money: they take the line under their row. */
+@media (max-width: 760px) {
+  .evening-row:has(.evening-receive) { flex-wrap: wrap; }
+  .evening-receive { flex: 1 1 100%; min-height: 48px; border-inline-start: 0; border-block-start: 1px dashed var(--nc-border); }
+}
+@media (max-width: 360px) {
+  .evening-open:has(>.amount) { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .evening-page :is(.evening-now,.evening-side,.button,.icon), .evening-wait > span { animation: none; transition: none; transform: none; } .evening-early[open] summary .icon { transform: rotate(180deg); } }
+html[data-nc-motion=reduce] .evening-page :is(.evening-now,.evening-side,.button,.icon), html[data-nc-motion=reduce] .evening-wait > span { animation: none; transition: none; }

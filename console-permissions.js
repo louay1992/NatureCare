@@ -131,6 +131,8 @@ const READ_ACTIONS = new Set([
  'exchanges','exchanges-menu','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-gallery-plans','cat-price-guidance','cat-launch','cat-family',
  // Captains' payments and expenses: reading staff page through them and open one; its decision stays a write control.
  'creq-tab','creq-open','creq-page','creq-refresh',
+ // «ما بقي قبل نهاية اليوم» only reads and opens; the receipt of a payment there stays a write control.
+ 'evening-open','evening-back','evening-refresh','evening-load','evening-retry','evening-all','evening-record',
  'list-clear','peer-clear','inv-clear','inv-filter','ca-clear','creq-clear','incs-reset',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'team-tab','team-band','team-reset','team-turn','teams-page','teams-reload','users-marketers','user-details','directory-profile','users-role','users-page','users-reload','earn-statement',
