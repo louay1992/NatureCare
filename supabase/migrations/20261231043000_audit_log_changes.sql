@@ -152,8 +152,8 @@ end $$;
 
 create function public.admin_audit_changes(p_ids bigint[])
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
--- Everybody but a full administrator reads only the entries of the sections they have. console_scoped() would not do: it is
--- false for a permission list that still names a section which was removed, and that account would then read everything.
+-- Everybody but a full administrator reads only the entries of the sections they have: values are shown here, so the
+-- question is who is a full administrator, not whose permission list is short.
 declare scoped boolean := naturecare_private.console_full_admin() is not true; mine text[];
 begin
   if not public.is_admin() then raise sqlstate 'PT403' using message = 'لا صلاحية لقراءة سجل العمليات'; end if;
