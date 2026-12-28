@@ -53,7 +53,7 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    p=await prod(OIL);
    assert.deepEqual(p.issues.sort(),['content','cover'].sort(),'a video alone is not a cover; summary or details needed');
    await saveProduct(SOAP,true,base('Soap',{profit_cap:''}));
-   assert.deepEqual((await prod(SOAP)).issues.sort(),['content','cover','profit_cap'].sort());
+   assert.deepEqual((await prod(SOAP)).issues.sort(),['content','cover'].sort());
    const c=await cat();assert.deepEqual(c.tags,['بشرة','ترطيب']);
   });
 
@@ -85,7 +85,7 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    await as('admin');
    const r=await one('select admin_products_bulk($1,$2,null)',[[ROSE,OIL,SOAP],'publish']);
    assert.deepEqual(r.done,[ROSE]);
-   assert.deepEqual(r.skipped.map(s=>[s.name,s.issues.sort()]).sort(),[['Oil',['content','cover']],['Soap',['content','cover','profit_cap']]]);
+   assert.deepEqual(r.skipped.map(s=>[s.name,s.issues.sort()]).sort(),[['Oil',['content','cover']],['Soap',['content','cover']]]);
    assert.equal((await prod(ROSE)).status,'published');
    await saveProduct(ROSE,false,base('Rose',{published:true,summary:'',description:'',media:[{kind:'image',url:img('cover'),role:'card'}]}));
    assert.equal((await prod(ROSE)).status,'published_issues','published but missing content: not shown as fully published');
@@ -196,41 +196,40 @@ test('catalogue centre: collections, content, media roles, readiness, bulk, arch
    const {marketerCeiling,tierNumber}=await import('../console-supervisor-pricing.js');
    const original=(await cat()).marketer_tiers;
    const update=(x)=>one('select admin_save_marketer_tiers($1::jsonb)',[JSON.stringify(x)]);
-   assert.equal(original.enabled,false);
+   assert.equal(original.scope,'all');
    assert.equal(tierNumber('١٢٫٥٠'),12.5);
    assert.ok(Number.isNaN(tierNumber('12.511')));
-   assert.deepEqual(original.product_ids,[]);
-   for(const product_ids of [[],[ROSE,ROSE],[id(5555)]]){
-    await assert.rejects(update({...original,enabled:true,product_ids}),/اختر|قائمة/);
-   }
-   const rule=await update({...original,enabled:true,product_ids:[ROSE]});
-   assert.deepEqual(rule.product_ids,[ROSE]);
-   await assert.rejects(update(original),/جلسة أخرى/);
+   const config={scope:'all',enabled:true,revision:original.revision,bands:[{until:500,rate:100},{until:1000,rate:50},{until:2000,rate:0},{until:null,rate:15}]};
+   for(const payload of [{...config,product_ids:[ROSE]},{...config,enabled:false},{...config,scope:'some'}])
+    await assert.rejects(update(payload),/جميع المنتجات/);
+   const saved=await update(config);
+   assert.ok(saved.product_ids.includes(ROSE)&&saved.product_ids.includes(OIL));
+   const rule={...config,revision:saved.revision};
+   await assert.rejects(update(config),/جلسة أخرى/);
    for(const bands of [[],[{until:10,rate:2}],[{until:null,rate:-1}],[{until:null,rate:0.001}],
     [{until:20,rate:25},{until:20,rate:30},{until:null,rate:0}]]){
     await assert.rejects(update({...rule,bands}),/شرائح|شريحة|حدود/);
    }
    await db.exec('reset role');
-   for(const [price,rate,cap] of [[0.01,50,0],[500,50,250],[501,50,250.35],[900,50,390],[1000,50,425],[1000.05,50,425.01],
-    [2000,50,675],[3000,50,825],[3000,7,210],[3000,0,0]]){
-    assert.equal(Number(await one('select naturecare_private.marketer_ceiling($1,$2,$3)',[price,rate,ROSE])),cap);
-    assert.equal(marketerCeiling(price,rate,rule),cap);
+   for(const [price,cap] of [[0.01,0.01],[500,500],[500.01,250],[800,400],[1000,500],[1000.01,9999998999.98],[2000,9999997999.99],[2000.01,300],[3000,450]]){
+    for(const legacy of [null,0,7,50,200])
+     assert.equal(Number(await one('select naturecare_private.marketer_ceiling($1,$2,$3)',[price,legacy,ROSE])),cap);
+    assert.equal(marketerCeiling(price,rule),price>1000&&price<=2000?Infinity:cap);
    }
+   assert.equal(Number(await one('select naturecare_private.marketer_ceiling(900,2,$1)',[OIL])),450);
+   await as('marketer');
+   await one('select marketer_save_profit($1,$2)',[ROSE,77]);
    await as('admin');
-   await db.exec('reset role');
-   assert.equal(Number(await one('select naturecare_private.marketer_ceiling(900,50,$1)',[OIL])),450);
    await as('admin');
    const next=await update({...rule,bands:[{until:50,rate:10},{until:null,rate:5}]});
    assert.deepEqual((await cat()).marketer_tiers,next);
    const item=async()=>{await as('marketer');return (await one('select commerce_catalog()')).products.find(p=>p.id===ROSE);};
    const row=await item();
-   assert.deepEqual([row.price,row.max_profit],[110,8]);
+   assert.deepEqual([row.price,row.max_profit],[110,5.5]);
    await assert.rejects(update(next),/صلاحية/);
-   await assert.rejects(one('select marketer_save_profit($1,$2)',[ROSE,8.01]),/سقف/);
+   await assert.rejects(one('select marketer_save_profit($1,$2)',[ROSE,5.51]),/سقف/);
    await as('admin');
-   const changed=await update({...next,product_ids:[OIL]});
-   assert.equal((await item()).max_profit,22);
-   await as('admin');await update({...original,revision:changed.revision});
+   await update({...config,revision:next.revision,bands:original.bands});
    assert.equal((await item()).max_profit,22);
   });
 

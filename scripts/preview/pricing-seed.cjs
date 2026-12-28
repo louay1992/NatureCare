@@ -12,6 +12,10 @@ const PRICES=[320,1450,780,2650,540,3400,1180,4700,960,2150,6200,1750,410,3850,1
 
 async function seedPricing(db){
  const c=await company('demo',db,{});
+ // The demo's two new products fall in different dashboard bands.
+ await c.call('admin','select admin_save_marketer_tiers($1::jsonb)',[JSON.stringify({
+  revision:1,enabled:true,scope:'all',bands:[{until:10000,rate:20},{until:null,rate:1}]
+ })]);
  const own=id(1),oil=id(4);
  await c.raw("update sales_teams set name='فريق الياسمين' where name='Team A'");await c.raw("update sales_teams set name='فريق سلمى' where name='Team B'");
  await c.raw("update delivery_provinces set name='دمشق'");await c.raw("update delivery_areas set name='المزة'");
@@ -30,7 +34,7 @@ async function seedPricing(db){
   else await c.raw('update products set name=$2,price=$3,cost=$4 where id=$1',[p,name,price,Math.round(price*0.55)]);
   if(n>1)await c.raw('insert into stock(warehouse_id,product_id,qty) values($1,$2,$3)',[id(3),p,40+n]);
   await c.as('admin');
-  await c.save('product',p,{category_id:category,profit_cap:n%6===5?0:25,published:true,description:`${name}: مكوّنات طبيعية مختارة، يناسب الاستعمال اليومي.`,media:[{kind:'image',url:`${MEDIA}${n}.svg`,alt:name}]});
+  await c.save('product',p,{category_id:category,published:true,description:`${name}: مكوّنات طبيعية مختارة، يناسب الاستعمال اليومي.`,media:[{kind:'image',url:`${MEDIA}${n}.svg`,alt:name}]});
   products.push(p);n++;
  }
  // One product with options, and two under an offer of the administration.

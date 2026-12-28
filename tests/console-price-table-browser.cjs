@@ -166,11 +166,12 @@ part(1,'a bad price is marked where it stands with its reason, and one that lose
  assert.equal(await cell(page,'كريم الورد').evaluate(e=>document.getElementById(e.getAttribute('aria-describedby')).textContent.includes('المطلوب رقم')),true);
  await page.keyboard.type('32000');await page.keyboard.press('Enter');
  assert.match(await note(page,'زيت الأرغان'),/بعرض «عرض الأسبوع» يصبح السعر 28,800 ل\.س، أقل من التكلفة\./);assert.equal(await cell(page,'زيت الأرغان').getAttribute('aria-invalid'),null,'a caution is not a refusal');
- await cell(page,'سيروم','profit_cap').fill('');await cell(page,'سيروم','profit_cap').press('Tab');assert.match(await note(page,'سيروم','profit_cap'),/المنتج المنشور يحتاج سقفًا/);
+ assert.equal(await page.locator('[data-price=profit_cap]').count(),0);
+ await cell(page,'سيروم','cost').fill('-1');await cell(page,'سيروم','cost').press('Tab');assert.match(await note(page,'سيروم','cost'),/أقل رقم مسموح/);
  await review(page).click();
  assert.equal(await at(page),'price 0','the first of them has the keyboard');assert.equal(tidy(await error(page).innerText()),'يلزم تصحيح الأسعار المعلّمة قبل المراجعة.');assert.match(tidy(await foot(page).locator('.prices-count').innerText()),/يلزم تصحيح 2/);
  assert.equal((await asked(page)).length,0);
- await page.keyboard.type('900');await cell(page,'سيروم','profit_cap').fill('25');await page.keyboard.press('Tab');
+ await page.keyboard.type('900');await cell(page,'سيروم','cost').fill('100');await page.keyboard.press('Tab');
  assert.match(await note(page,'كريم الورد'),/أقل من التكلفة بـ 100 ل\.س\./);
  await page.evaluate(x=>{shop.stopped[x]=2;},uuid(1));await review(page).click();await save(page).waitFor();
  const [first,second]=await diffs(page);

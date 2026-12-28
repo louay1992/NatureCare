@@ -41,7 +41,8 @@ test('a store, a showcase and its price lines answer as they did',async t=>{
   await c.db.exec('reset role');
   return out;
  };
- const {c,state}=await chainAround(t,{before:MIGRATION,inside:async c=>{
+ // Compare through the last migration before global profit bands deliberately changed which products are priced.
+ const {c,state}=await chainAround(t,{before:MIGRATION,until:'20261231035800_list_sorts.sql',inside:async c=>{
   const {rows:[p]}=await c.db.query('select jsonb_object_agg(id,3) prices from products');
   prices=p.prices;
   catalog=await c.call('A2','select commerce_catalog()');
