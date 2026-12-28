@@ -173,7 +173,7 @@ const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover 
 const availCell=(p,av)=>`<td class="avail-cell">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</td>`;
 // Rows reserve the same space as the empty tile. Cards keep their responsive aspect ratio.
 export const productThumb=(url,card=false)=>`<img src="${E(url)}" alt="" loading="lazy" decoding="async"${card?'':' width="40" height="40"'} referrerpolicy="no-referrer">`;
-function productRow(p,d,selected,pulse,av){
+function productRow(p,d,selected,pulse,av,tiered){
  const thumb=thumbOf(p),avail=available(p),cols=(p.collections||[]).length;
  return `<tr class="product-row" data-row-product="${E(p.id)}">
   <td class="select-cell"><input type="checkbox" data-select-product="${E(p.id)}" ${selected?'checked':''} aria-label="تحديد ${E(p.name)}"></td>
@@ -181,7 +181,7 @@ function productRow(p,d,selected,pulse,av){
   <td><span class="cell-pair"><button type="button" class="record-link" data-action="edit" data-value="product:${E(p.id)}"><b class="clip">${E(p.name)}</b></button><small class="clip">${E(p.sales_unit||'قطعة')}${(p.tags||[]).length?' · '+E(p.tags.slice(0,3).join('، ')):''}</small>${rankTags(p,pulse)}</span></td>
   <td><span class="cell-pair"><span class="clip">${E(p.category||'بلا صنف')}</span>${cols?`<small>${counted(cols,'مجموعة')}</small>`:''}</span></td>
   <td><span class="cell-pair">${p.offer?`<b class="amount offer-now">${M(p.offer.admin_price)}</b><small class="offer-was"><s>${M(p.price)}</s><span class="sr-only"> قبل العرض</span></small>`:`<b class="amount">${M(p.price)}</b>${p.price_usd!=null?`<small dir="ltr">$${E(p.price_usd)}${p.manual_prices?'':' · آلي'}</small>`:''}`}</span></td>
-  <td><span class="cell-pair"><span class="amount">${M(p.cost)}</span></span></td>
+  <td><span class="cell-pair"><span class="amount">${M(p.cost)}</span><small>${tiered?'حسب الشريحة':'—'}</small></span></td>
   <td>${p.max_order_qty?N(p.max_order_qty):'—'}</td>
   <td><span class="cell-pair"><b class="${avail<=0?'stock-out':avail<5?'stock-low':''}">${N(avail)}</b><small title="القطع المسلّمة في آخر 30 يومًا بعد خصم المرتجع">صافي بيع 30 يومًا: ${N(p.sold_30d||0)}</small></span></td>
   ${availCell(p,av)}
@@ -201,7 +201,7 @@ const productById=(products,id)=>INDEXES.get(products)?.byId.get(id)||products.f
 export const familyOf=(products,fam)=>INDEXES.get(products)?.families.get(fam)?.slice()||products.filter(x=>famOf(x)===fam).sort(byOption);
 const dot=p=>{const s=swatchOk(p.option_swatch);return s?`<i class="fam-dot" style="--sw:${s}" aria-hidden="true"></i>`:'';};
 const outOf=p=>available(p)<=0;
-function familyRow(root,all,shown,selected,pulse,open,av){
+function familyRow(root,all,shown,selected,pulse,open,av,tiered){
  const thumb=thumbOf(root)||all.map(thumbOf).find(Boolean)||'',name=root.family_name||root.name,avail=all.reduce((s,m)=>s+Math.max(0,available(m)),0);
  const out=all.filter(outOf).length,picked=all.filter(m=>selected.has(m.id)).length,cols=(root.collections||[]).length;
  const partial=shown.length<all.length?` · المطابق ${N(shown.length)}`:'';
@@ -213,7 +213,7 @@ function familyRow(root,all,shown,selected,pulse,open,av){
    <span class="fam-values" aria-hidden="true">${all.slice(0,4).map(m=>`<span class="fam-value-chip${outOf(m)?' out':''}">${dot(m)}${E(m.option_value)}</span>`).join('')}${all.length>4?`<span class="fam-value-chip more">+${N(all.length-4)}</span>`:''}</span>${rankTags(root,pulse)}</span></span></td>
   <td><span class="cell-pair"><span class="clip">${E(root.category||'بلا صنف')}</span>${cols?`<small>${counted(cols,'مجموعة')}</small>`:''}</span></td>
   <td><span class="cell-pair">${root.offer?`<b class="amount offer-now">${M(root.offer.admin_price)}</b><small class="offer-was"><s>${M(root.price)}</s><span class="sr-only"> قبل العرض</span></small>`:`<b class="amount">${M(root.price)}</b>`}<small>سعر واحد للخيارات</small></span></td>
-  <td><span class="cell-pair"><span class="amount">${M(root.cost)}</span></span></td>
+  <td><span class="cell-pair"><span class="amount">${M(root.cost)}</span><small>${tiered?'حسب الشريحة':'—'}</small></span></td>
   <td>${root.max_order_qty?N(root.max_order_qty):'—'}</td>
   <td><span class="cell-pair"><b class="${avail<=0?'stock-out':''}">${N(avail)}</b><small>${out?`النافد ${N(out)} من ${N(all.length)}`:'كل الخيارات متوفرة'}</small></span></td>
   ${availCell(root,av)}
@@ -237,14 +237,14 @@ function optionRow(p,root,selected,last,av){
   <td class="row-actions">${button('تعديل','edit','product:'+p.id,'text')}</td></tr>`;
 }
 // The table body: products as before, and each family once, where its first matching option falls.
-function productRows(rows,products,d,selected,pulse,folded,av){
+function productRows(rows,products,d,selected,pulse,folded,av,tiered){
  const seen=new Set(),shownIds=new Set(rows.map(p=>p.id));let html='';
  for(const p of rows){
   const fam=famOf(p);
-  if(!fam){html+=productRow(p,d,selected.has(p.id),pulse,av);continue;}
+  if(!fam){html+=productRow(p,d,selected.has(p.id),pulse,av,tiered.has(p.id));continue;}
   if(seen.has(fam))continue;seen.add(fam);
   const all=familyOf(products,fam),root=productById(products,fam)||all[0],shown=all.filter(m=>shownIds.has(m.id)),open=!folded.includes(fam);
-  html+=familyRow(root,all,shown,selected,pulse,open,av)+(open?shown.map((m,i)=>optionRow(m,root,selected.has(m.id),i===shown.length-1,av)).join(''):'');
+  html+=familyRow(root,all,shown,selected,pulse,open,av,tiered.has(root.id))+(open?shown.map((m,i)=>optionRow(m,root,selected.has(m.id),i===shown.length-1,av)).join(''):'');
  }
  return html;
 }
@@ -380,7 +380,7 @@ export function catalogueResults(s){
  let body=warning+`<div class="cat-bulk-slot" data-cat-bulk-slot>${catalogueBulk(s,selected)}</div>`+(!rows.length?rankEmpty||noRows({filtered:!!products.length,clear:clearButton('list-clear','products'),title:'لا منتجات بعد',text:'لكل منتج ملف واحد: صوره وسعره ومخزونه.'})
   :phone&&view==='rows'?`<label class="cat-lines-all"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''}><span>تحديد الكل</span></label><div class="cat-lines">${productLines(visible,products,selected,st.folded||[])}</div>${caption}`
   :view==='cards'?`<section class="product-grid padded-grid">${productCards(visible,products,pulse,c.availability)}</section>`
-  :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''} aria-label="${pages?'تحديد كل المنتجات المطابقة في جميع الصفحات':'تحديد كل المنتجات المعروضة'}"></th><th><span class="sr-only">الصورة</span></th>${th('name','المنتج')}${th('category','الصنف')}${th('price','السعر')}${th('cost','التكلفة')}${th('limit','حد الطلب')}${th('stock','المتاح')}${th('availability','التوفّر')}${th('issues','الجاهزية')}${th('status','الحالة')}<th></th></tr></thead><tbody>${productRows(visible,products,d,selected,pulse,st.folded||[],c.availability)}</tbody></table></div>
+  :`<div class="table-scroll"><table class="catalogue-table"><thead><tr><th class="select-cell"><input type="checkbox" data-select-all ${allSelected(rows,selected)?'checked':''} aria-label="${pages?'تحديد كل المنتجات المطابقة في جميع الصفحات':'تحديد كل المنتجات المعروضة'}"></th><th><span class="sr-only">الصورة</span></th>${th('name','المنتج')}${th('category','الصنف')}${th('price','السعر')}${th('cost','التكلفة والسقف')}${th('limit','حد الطلب')}${th('stock','المتاح')}${th('availability','التوفّر')}${th('issues','الجاهزية')}${th('status','الحالة')}<th></th></tr></thead><tbody>${productRows(visible,products,d,selected,pulse,st.folded||[],c.availability,new Set(c.marketer_tiers?.enabled?c.marketer_tiers.product_ids:[]))}</tbody></table></div>
   ${caption}`);
  body+=pages;
  return {html:body,shown:rows.length};

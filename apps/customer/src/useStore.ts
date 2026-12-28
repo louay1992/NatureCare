@@ -4,6 +4,7 @@
 // then held while the customer moves between the store and its products, and asked about again when she comes back to the
 // page after a while. A slow line says so after a few seconds instead of leaving a blank page.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { appTiming } from "./timings";
 import { readStore, ReadError } from "./api";
 import { onOnline, onReturn } from "./device";
 import type { StoreRead } from "./model";
@@ -48,7 +49,7 @@ export function useStore(code: string, quiet = false) {
         : { phase: "loading", slow: false }));
       try {
         const known = mine ?? copy, now = Date.now();
-        const answer = await readStore(code, known?.hash ?? null, controller.signal);
+        const answer = await appTiming.measure("catalogue", () => readStore(code, known?.hash ?? null, controller.signal), controller.signal);
         if (gone()) return;
         // Nothing changed, and yet an answer: a store of its own, so what follows the store (the cart she just took lines
         // back into, useCart.ts) is put to it again, as after any other reading.
