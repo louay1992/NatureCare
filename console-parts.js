@@ -132,6 +132,8 @@ export let createEvening;
 const evening=()=>import('./console-evening-page.js').then(m=>{({createEvening}=m);});
 export let createPass;
 const pass=()=>import('./console-pass-page.js').then(m=>{({createPass}=m);});
+export let createPush;
+const push=()=>import('./console-push.js').then(m=>{({createPush}=m);});
 export let createQueue;
 const queue=()=>import('./console-queue.js').then(m=>{({createQueue}=m);});
 export let createDecisions;
@@ -210,6 +212,8 @@ const PARTS={
  decisions:{files:[queue,decisions,()=>import('./console-leadership-api.js')]},
  // «مرور سريع على ما ينتظر»: every decision in it is the one of its own section.
  pass:{needs:['decisions','captains','requests'],files:[pass],styles:['console-pass.css']},
+ // «إشعارات على هذا الهاتف»: with the notification centre, or when a notice of the phone was pressed.
+ push:{files:[push],styles:['console-push.css']},
  diagnostics:{files:[diagnostics,speed]},
  speed:{files:[speed]},
  assistant:{files:[adminAi,()=>import('./console-admin-ai-settings.js')]},
