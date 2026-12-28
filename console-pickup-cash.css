@@ -1,0 +1,101 @@
+/* «هل نقد الكابتن يكفي؟» (console-pickup-cash.js): the notice in the record of a pickup, and who hands it over. */
+
+/* ---- the list ---- */
+.pc-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 4px var(--nc-pad); color: var(--nc-text); font-size: 14px; }
+.pc-fail > span { display: inline-flex; align-items: center; gap: 8px; }
+.pc-fail .icon { inline-size: 18px; block-size: 18px; color: var(--nc-warning); }
+html[data-nc-style] #main .pc-fail .button { min-block-size: 44px; padding-inline: 8px; }
+article[data-pickup-row]:has([data-action="pickup-details"]) { cursor: pointer; transition: background-color .12s var(--ease-out); }
+article[data-pickup-row] p > .badge + .badge { margin-inline-start: 6px; }
+article[data-pickup-row][data-current] { background: var(--nc-tint); box-shadow: inset -3px 0 var(--nc-accent); }
+@media (hover: hover) and (pointer: fine) { article[data-pickup-row]:has([data-action="pickup-details"]):not([data-current]):hover { background: var(--nc-soft); } }
+
+/* ---- the record ---- */
+.pc-note, .pc-none { display: flex; gap: 10px; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--nc-soft); color: var(--nc-text); font-size: 15px; line-height: 1.7; }
+.pc-none[hidden] { display: none; }
+:is(.pc-note, .pc-none) .icon { flex: none; margin-block-start: 3px; color: var(--nc-warning); }
+.sheet-body > .badge + .pc-note { margin-block: 12px 4px; }
+
+/* ---- who hands it over ---- */
+.pc-form .sheet-body { display: grid; gap: 16px; align-content: start; }
+#sheet.record .sheet-head:has(+ .pc-form) > div { flex: 1; min-inline-size: 0; }
+.pc-need { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; padding-block-end: 14px; border-block-end: 1px solid var(--nc-border); }
+.pc-need span { color: var(--nc-muted); }
+.pc-need strong { color: var(--nc-text); font-family: inherit; font-size: 1.45rem; font-weight: 650; white-space: nowrap; }
+.pc-need small { grid-column: 1 / -1; color: var(--nc-muted); font-size: 14px; }
+.pc-form h3 { margin: 0; color: var(--nc-muted); font-size: 14px; font-weight: 600; line-height: 1.6; }
+.pc-now { display: grid; gap: 8px; }
+.pc-held { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 12px 14px; border-radius: 14px; background: var(--nc-soft); }
+.pc-held .pc-line { grid-column: 1 / -1; }
+.pc-list { display: grid; gap: 8px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+/* What is said about the read stands beside the title, in a line of its own height: nothing under it moves. */
+.pc-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-block-size: 24px; }
+.pc-told { display: flex; align-items: center; gap: 4px; color: var(--nc-muted); font-size: 14px; line-height: 1.6; }
+.pc-told .pc-lost { color: var(--nc-text); }
+html[data-nc-style] #sheet .pc-told .button { min-block-size: 44px; margin-block: -10px; padding-inline: 8px; font-size: 14px; }
+.pc-rows { display: grid; gap: 8px; }
+.pc-cap { border: 1px solid var(--nc-border); border-radius: 14px; background: var(--nc-surface); transition: border-color .18s var(--ease-out), background-color .18s var(--ease-out); }
+.pc-cap label { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; min-block-size: 68px; padding: 10px 14px; border-radius: inherit; cursor: pointer; }
+.pc-cap input { grid-row: 1 / 3; inline-size: 20px; block-size: 20px; margin: 0; accent-color: var(--nc-primary); }
+.pc-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-inline-size: 0; overflow-wrap: anywhere; }
+.pc-name b { color: var(--nc-text); font-size: 16px; line-height: 1.55; }
+.pc-near { padding: 1px 8px; border-radius: 99px; background: var(--nc-soft); color: var(--nc-muted); font-size: 13px; white-space: nowrap; }
+.pc-held .pc-near { background: var(--nc-surface); }
+.pc-state { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; align-self: start; min-inline-size: 6em; color: var(--nc-warning); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.7; white-space: nowrap; }
+.pc-state.ok { color: var(--nc-positive); }
+.pc-state .icon { inline-size: 16px; block-size: 16px; }
+.pc-line { grid-column: 2 / -1; min-block-size: 1.7em; color: var(--nc-muted); font-size: 14px; font-variant-numeric: tabular-nums; line-height: 1.7; }
+.pc-line span { white-space: nowrap; }
+/* A name alone, when the cash is not known. */
+.pc-form [data-state=""] .pc-line:empty { display: none; }
+.pc-cap:has(input:checked) { border-color: var(--nc-accent); background: var(--nc-tint); box-shadow: inset 0 0 0 1px var(--nc-accent); }
+.pc-cap label:has(input:focus-visible) { outline: 3px solid var(--nc-accent); outline-offset: 2px; }
+.pc-cap input:focus-visible { outline: 0; }
+@media (hover: hover) and (pointer: fine) { .pc-cap:not(:has(input:checked)):hover { border-color: var(--nc-accent); } }
+.pc-more { display: none; }
+.pc-cap:has(input:checked) .pc-more:not(:empty) { display: grid; gap: 10px; padding: 0 14px 14px; padding-inline-start: 48px; animation: pc-open .18s var(--ease-out); }
+/* His account stands open under his name, in place of the line that summed it up. */
+.pc-cap:has(input:checked):has(.pc-sum) .pc-line { display: none; }
+.pc-cap:has(input:checked):has(.pc-sum) label { min-block-size: 44px; padding-block-end: 6px; }
+.pc-cap:has(input:checked):has(.pc-sum) input { grid-row: 1; align-self: start; margin-block-start: 3px; }
+.pc-sum { display: grid; gap: 6px; margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.pc-sum div { display: flex; justify-content: space-between; gap: 12px; }
+.pc-sum dt { min-inline-size: 0; color: var(--nc-muted); }
+.pc-sum dd { margin: 0; color: var(--nc-text); white-space: nowrap; }
+.pc-sum .pc-left { padding-block-start: 7px; border-block-start: 1px solid color-mix(in srgb, var(--nc-accent) 28%, transparent); }
+.pc-left :is(dt, dd) { color: var(--nc-text); font-weight: 650; }
+.pc-cap:is([data-state=promised], [data-state=short]) .pc-left :is(dt, dd) { color: var(--nc-warning); }
+.pc-warn { display: flex; gap: 8px; margin: 0; color: var(--nc-text); font-size: 14px; line-height: 1.7; }
+.pc-warn .icon { flex: none; inline-size: 18px; block-size: 18px; margin-block-start: 3px; color: var(--nc-warning); }
+.pc-away summary { display: flex; align-items: center; gap: 8px; min-block-size: 48px; padding-inline: 14px; border: 1px solid var(--nc-border); border-radius: 14px; color: var(--nc-text); cursor: pointer; list-style: none; }
+.pc-away summary::-webkit-details-marker { display: none; }
+.pc-away summary .icon { inline-size: 18px; block-size: 18px; color: var(--nc-muted); }
+.pc-away summary b { color: var(--nc-muted); }
+.pc-away summary .icon:last-child { margin-inline-start: auto; }
+.pc-away[open] summary { margin-block-end: 8px; }
+.pc-away[open] summary .icon:last-child { transform: rotate(180deg); }
+.pc-about { margin: 0; color: var(--nc-muted); font-size: 14px; line-height: 1.7; }
+/* Awaited: the words hold their place as quiet bars. */
+.pc-form :is(.pc-state, .pc-line, .pc-more, .pc-none)[data-wait] :is(span, b, dt, dd, bdi) { color: transparent; }
+.pc-form :is(.pc-state, .pc-line, .pc-more, .pc-none)[data-wait] .icon { visibility: hidden; }
+.pc-form :is(.pc-state, .pc-line)[data-wait] > span { border-radius: 6px; background: var(--nc-soft); }
+.pc-held :is(.pc-state, .pc-line)[data-wait] > span { background: var(--nc-surface); }
+.pc-line[data-wait] > span:only-child { display: inline-block; min-inline-size: 8em; }
+.pc-line[data-wait] { color: transparent; }
+@keyframes pc-open { from { opacity: 0; transform: translateY(-4px); } }
+
+html[data-nc-style] #sheet .pc-foot { flex-wrap: wrap; }
+.pc-foot > p { flex: 1 1 100%; margin: 0; color: var(--nc-warning); font-size: 15px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
+.pc-foot > p.on { color: var(--nc-text); }
+@media (max-width: 760px) {
+  html[data-nc-style] #sheet .pc-foot .button.primary { flex: 2 1 7.5rem; }
+  html[data-nc-style] #sheet .sheet-footer.pc-lead .button.primary { flex: 1 0 100%; }
+}
+/* The narrowest phones: what he has stands under his name. */
+@media (max-width: 360px) {
+  .pc-cap label { grid-template-columns: 22px minmax(0, 1fr); }
+  .pc-cap .pc-state { grid-column: 2; justify-content: flex-start; }
+  .pc-cap input { grid-row: 1 / 4; }
+}
+@media (prefers-reduced-motion: reduce) { :is(.pc-cap, .pc-more, article[data-pickup-row]) { animation: none !important; transition: none !important; } }
+html[data-nc-motion=reduce] :is(.pc-cap, .pc-more, article[data-pickup-row]) { animation: none !important; transition: none !important; }
