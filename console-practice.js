@@ -5,7 +5,7 @@ export const roles={marketer:'مسوّقة',supervisor:'مشرفة فريق',man
 export async function practice(input,token,send=(...a)=>fetch(...a)){
  if(globalThis.DELIVERY_CONFIG?.preview){
   if(input.action==='users')return {users:[]};
-  if(input.action==='team-directory')return {teams:[]};
+  if(input.action==='team-directory')return {accounts:[],teams:[]};
   throw Error('هذه معاينة مشتركة بحسابات مستقلة. يلزم استخدام قسمي المستخدمين والفرق والمسوّقات لإنشاء حسابات فيها.');
  }
  const headers={'content-type':'application/json'};if(token)headers.authorization='Bearer '+token;
