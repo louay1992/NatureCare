@@ -113,7 +113,11 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   const [keyboard, setKeyboard] = useState(false);
   const [interacting, setInteracting] = useState(false);
   const quietTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const introPending = ready && !memory.intro;
+  const anchor = useSyncExternalStore(anchors.subscribe, anchors.current, anchors.current);
+  // A header dock sits directly over actions such as the team picker and the eye.
+  // Keep the flower interactive there. Save its one-time messages for the home rail.
+  const messageRoom = !anchor || anchor.page === "home";
+  const introPending = ready && !memory.intro && messageRoom;
   // What a touch on the page needs to know (kept in a ref so the handle stays stable): it answers the introduction
   // only while the introduction is really on screen beside the mark.
   const live = useRef({ introShown: false, update });
@@ -153,14 +157,13 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   const flying = useCartFlying();
   const visibility = ready ? portalVisibility({ surface, keyboard, overlay: overlay || flying, locked: false, interacting }) : "hidden";
   useEffect(() => { live.current = { introShown: introPending && visibility === "shown" && !masked, update }; });
-  const anchor = useSyncExternalStore(anchors.subscribe, anchors.current, anchors.current);
   const loose = anchor ? memory.jasmineSpots?.[anchor.page] : undefined;
   const spot = anchor ? loose ?? DEFAULT_SPOT : memory.spot ?? DEFAULT_SPOT;
 
   // One real event at a time, announced once: it counts as announced after it has been beside the visible mark for a
   // while, or when she taps it. Nothing is announced before the first-time introduction is answered.
   const [now] = useState(() => Date.now());
-  const capsule = useMemo(() => (memory.intro ? portalCapsule({ notices, programme, seen: memory.seen, now }) : null), [memory.intro, memory.seen, notices, programme, now]);
+  const capsule = useMemo(() => (messageRoom && memory.intro ? portalCapsule({ notices, programme, seen: memory.seen, now }) : null), [messageRoom, memory.intro, memory.seen, notices, programme, now]);
   const capsuleKey = capsule?.key;
   useEffect(() => {
     if (!capsuleKey || visibility !== "shown" || masked) return;

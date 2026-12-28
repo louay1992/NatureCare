@@ -1846,7 +1846,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           {!top && tab === "account" && <InstallEntry settings />}
           <AccountScreen openTelecom={telecom} owner={owner} teamAccess={accessReady ? {
               name: teamModes[teamAccess.mode], configure: () => setAccessOpen(true), open: () => void enterTeam(),
-            } : undefined} active={tab === "account" && !top} openLevel={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders} hideAmounts={prefs.hideAmounts} amountsLocked={protection.locks.wallet} setHideAmounts={(v) => savePrefs({ ...prefs, hideAmounts: v })}
+            } : undefined} active={tab === "account" && !top} openLevel={() => push({ k: "programme", focus: { tab: "rewards", section: "level", at: Date.now() } })} overview={overview} saveCard={async (accountCard) => { const next = { ...prefs, storefront: { ...prefs.storefront, accountCard } }; await persistPreferences(next); setPrefs(next); }} profile={profile} orders={orders}
+            hideAmounts={prefsRead !== prefKey || prefs.hideAmounts} amountsLocked={protection.locks.wallet}
+            setHideAmounts={prefsRead === prefKey ? (v) => savePrefs({ ...prefs, hideAmounts: v }) : undefined}
             onRefresh={() => (locked.current ? null : run(refresh).then((ok) => {
               // Her screen stays (the stale banner says what is shown); the toast says the refresh itself failed.
               if (!ok) toast.show({ title: "تعذّر التحديث", message: "ما ترينه آخر نسخة وصلت. أعيدي المحاولة بعد قليل.", meaning: "problem" });
@@ -1883,14 +1885,14 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             {top.k === "offers" && <OffersScreen offers={personalOffers} hidden={prefs.hideAmounts} onPick={pickOffer} />}
             {top.k === "personalShop" && <PersonalShop initialView={top.view} owner={owner} hidden={prefs.hideAmounts} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} onChanged={touchLanes} />}
             {top.k === "settings" && <AccountSettings key={top.view ?? "profile"} view={top.view} protection={protection} amounts={{ hidden: prefs.hideAmounts, set: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} profile={profile} onChanged={() => { void syncLight().catch(() => {}); }} />}
-            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} revised={lanes.clubAt} assistant={personalLab?()=>setAssistant({scope:scopeKey,context:{}}):undefined} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefs.hideAmounts || protection.locks.wallet} onChange={() => { void syncLight().catch(() => {}); }} onNewOrder={newOrder}
+            {top.k === "programme" && <ProgrammeScreen key={owner} owner={owner} revised={lanes.clubAt} assistant={personalLab?()=>setAssistant({scope:scopeKey,context:{}}):undefined} supervisor={profile.role === "supervisor"} walletLock={protection.locks.wallet} requireVerification={protection.locks.payout} name={profile.name} hidden={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} onChange={() => { void syncLight().catch(() => {}); }} onNewOrder={newOrder}
               onWallet={() => { void openWallet("statement"); }} onMonthly={() => push({ k: "monthly" })}
               onOpenOrder={(id) => push({ k: "order", id })} focus={top.focus} covered={notificationVisible} cached={overview.programme} onInvest={openInvestRoute} onAds={openAdsRoute} onStudio={templates.length ? () => setStudio({ from: studioOrigin }) : undefined}
               arrival={top.via === "portal" && !motionReduced ? "portal" : undefined} portal={portalPrefsAccess}
               rewardsLayout={prefsRead === prefKey ? prefs.storefront.rewardsLayout : null}
               onRewardsLayout={(rewardsLayout) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, rewardsLayout } })} />}
             {top.k === "monthly" && <MonthlyActivityRoute soundPrefs={prefs.storefront} key={owner} owner={owner} updatedAt={lanes.walletAt} covered={notificationVisible}
-              hidden={prefs.hideAmounts || protection.locks.wallet} onBack={pop} onAward={() => { void syncLight().catch(() => {}); }}
+              hidden={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} onBack={pop} onAward={() => { void syncLight().catch(() => {}); }}
               onTask={(task) => {
                 if (task.product_id) push({ k: "product", id: task.product_id });
                 else if (task.metric === "orders") push({ k: "monthlyDestination", view: "orders" });

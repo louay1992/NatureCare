@@ -136,9 +136,12 @@ export function OrderCover({ order, shipping, progress = false }: { order: Order
 
 export function OrderImage({ item, products, size }: { item?: Order["items"][number]; products?: OrderProducts; size: number }) {
   const p = item?.product_id ? products?.get(item.product_id) : undefined, src = p && thumbOf(p);
+  const placeholder = <View accessible accessibilityRole="image" accessibilityLabel="الصورة غير متاحة">
+    <JasmineIcon name="package" size={size - 3} />
+  </View>;
   return <View pointerEvents="none" style={[s.image,{ width: size, height: size }]}>
-    {p && src ? <View style={{ width: size }}><Photo uri={src} product={p} height={size} label={item?.name ?? p.name} fit="cover" /></View>
-      : <JasmineIcon name="package" size={size - 3} />}
+    {p && src ? <View style={{ width: size }}><Photo uri={src} product={p} height={size} label={item?.name ?? p.name} fit="cover" fallback={placeholder} /></View>
+      : placeholder}
   </View>;
 }
 

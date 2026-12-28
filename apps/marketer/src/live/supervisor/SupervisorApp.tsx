@@ -280,7 +280,7 @@ function Active({ teamVisit, tabMode, navSwipe, returnHome, openChallenges, shor
           <View style={{ flex: 1 }} testID="supervisor-app">
             <View style={{ paddingHorizontal: space.lg, paddingVertical: space.xs, gap: inlinePicker ? space.md : space.xs,
               flexDirection: inlinePicker ? "row-reverse" : "column" }}>
-              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, flex: inlinePicker && !jasmine ? 1 : undefined }}>
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm, flex: inlinePicker ? 1 : undefined }}>
                 <Pressable testID="supervisor-team-close" accessibilityRole="button" accessibilityLabel={jasmine ? "رجوع" : "العودة للمتجر"} onPress={close}
                   style={({ pressed }) => ({ width: touch, height: touch, alignItems: "center", justifyContent: "center",
                     borderRadius: corners.pill, backgroundColor: pressed ? palette.brandSoft : jasmine ? "transparent" : palette.surface })}>

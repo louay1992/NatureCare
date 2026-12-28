@@ -126,7 +126,7 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
   openLevel?: () => void;
   /** «مكافآتي» › the store in NatureCare Plus: the points on her card and her next reward. */
   openRewards?: () => void;
-  profile: Profile; orders: Order[]; hideAmounts: boolean; amountsLocked?: boolean; setHideAmounts: (v: boolean) => void;
+  profile: Profile; orders: Order[]; hideAmounts: boolean; amountsLocked?: boolean; setHideAmounts?: (v: boolean) => void;
   /** Starts the refresh and resolves with whether it succeeded (the animated refresh icon ends with a check or a
    *  warning); null when the press was turned away because another operation is running (no result at all). */
   onRefresh: () => void | null | Promise<boolean>; onLogout: () => void; busy: boolean; version: string;
@@ -214,7 +214,7 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
       {shortcutsFirst && <>{earnings}<SettingsGroup>{customers}{showcase}{chats}</SettingsGroup></>}
       <ProfileCard profile={profile} photo={photo} overview={overview} options={storefront.accountCard} rank={rankView}
         hidden={hideAmounts} locked={amountsLocked} expected={expected} wallet={openWallet} points={openRewards ?? openProgramme}
-        customize={() => setCardOpen(true)} toggleHidden={() => setHideAmounts(!hideAmounts)} />
+        customize={() => setCardOpen(true)} toggleHidden={setHideAmounts && (() => setHideAmounts(!hideAmounts))} />
       {overview.programme?.preferences?.account_target && overview.programme.target && <Card><Txt kind="caption" tone="brand">مكافأتي القادمة</Txt><Txt kind="heading">{rewardLabel(overview.programme.target.name, overview.programme.target.kind, hideAmounts || amountsLocked)}</Txt><Txt kind="small" tone="soft" numeric>{overview.programme.target.available_now?`المتبقي ${Math.max(0,overview.programme.target.points-overview.programme.available)} نقطة`:"الجائزة غير متاحة حالياً"}</Txt><Button title="متابعة هدفي" small variant="secondary" onPress={openRewards ?? openProgramme}/></Card>}
       {(overview.walletError || overview.pointsError) && <Banner tone="warning" message="تعذّر تحديث بعض الأرصدة؛ قد تكون القيم المعروضة من آخر تحديث." action={{ title: "إعادة المحاولة", onPress: onRefresh }} />}
       {!shortcutsFirst && earnings}
@@ -236,7 +236,7 @@ export function AccountScreen({ teamAccess, owner = "", active = true, openLevel
         <SettingsRow icon={SlidersHorizontal} brand={{ name: "sliders", options: storefront }} title="تفضيلات العرض" detail={priceDisplayLabels[storefront.priceDisplay]} onPress={openStorefrontSettings} />
         <SettingsRow icon={LayoutGrid} brand={{ name: "grid" }} title="تخصيص بطاقات الرئيسية" onPress={customize} />
         <SettingsRow icon={EyeOff} brand={{ name: "amounts", closed: hideAmounts || amountsLocked }} title="إخفاء المبالغ والأرباح" detail={amountsLocked ? "المبالغ مخفية أيضاً بسبب قفل المحفظة" : undefined} trailing={
-          <Switch accessibilityLabel="إخفاء المبالغ والأرباح" value={hideAmounts} onValueChange={setHideAmounts} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
+          <Switch accessibilityLabel="إخفاء المبالغ والأرباح" disabled={!setHideAmounts} value={hideAmounts} onValueChange={setHideAmounts} trackColor={{ true: color.brand, false: color.lineStrong }} />} />
       </SettingsGroup>
       <SettingsGroup>
         <SettingsRow icon={RefreshCw} brand={{ name: "refresh", state: refreshState }} quietBusy={refreshState.phase === "loading"} title="تحديث بيانات الحساب والكتالوج"

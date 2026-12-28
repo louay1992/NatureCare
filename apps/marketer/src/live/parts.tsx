@@ -43,7 +43,7 @@ export function smallPhoto(product: Product, width: number, height = width) {
   return previewUrl(product, PixelRatio.getPixelSizeForLayoutSize(width), PixelRatio.getPixelSizeForLayoutSize(height), true);
 }
 
-export function Photo({ uri, product, label, height, fit = "contain" }: { product?: Product; uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
+export function Photo({ uri, product, label, height, fit = "contain", fallback }: { fallback?: React.ReactNode; product?: Product; uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
   const color = usePalette();
   const reduced = useReducedMotionSetting();
   const [failed, setFailed] = useState<string>();
@@ -55,7 +55,7 @@ export function Photo({ uri, product, label, height, fit = "contain" }: { produc
       {uri && failed !== uri ? (
         <Image source={{ uri: source }} accessibilityLabel={label} contentFit={fit} transition={reduced ? 0 : 160}
           recyclingKey={source} onError={() => setFailed(source)} style={{ width: "100%", height: "100%" }} />
-      ) : (
+      ) : fallback ?? (
         <Txt tone="faint" kind="small">{uri ? "الصورة غير متاحة" : "لا توجد صورة"}</Txt>
       )}
       <NightDim />

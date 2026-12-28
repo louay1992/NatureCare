@@ -940,15 +940,28 @@ def _():
     # asks for it with the order's «تحديث الحالة»; the new status must appear without restarting the app.
     scroll_to("تحديث الحالة")
     tap("تحديث الحالة", exact=True)
-    # The status sits at the top of the order, above the button: scroll back up to it (find() only scrolls down).
+    # The refresh button sits below the invoice. Walk back to the event history itself.
+    # The progress strip above the history can also name a stage before it has happened.
     end = time.time() + 45
-    while not any("قيد التوصيل" in (n.get("text") or "") and on_screen(n) for n in nodes(dump())):
-        assert time.time() < end, "not found on screen: قيد التوصيل"
-        adb("shell", "input swipe 95 600 95 1450 300", check=False)
+    while time.time() < end:
+        root = dump()
+        dismiss_anr(root)
+        shown = [n for n in nodes(root) if on_screen(n)]
+        title = next((n for n in shown if n.get("text") == "مراحل الطلب"), None)
+        if title is not None and any(n.get("text") == "قيد التوصيل" and center(n)[1] > center(title)[1]
+                                     for n in shown):
+            break
+        if title is None:
+            # Stop above the timeline if the refresh happened to return the reader to the top.
+            below = any(n.get("text") in ("البنود", "سجل التعديلات", "تحديث الحالة", "معاينة فاتورة الزبونة")
+                        or (n.get("text") or "").startswith("عرض كل المراحل") for n in shown)
+            direction = "95 650 95 1150" if below else "95 1350 95 850"
+            adb("shell", "input swipe " + direction + " 400", check=False)
+        elif center(title)[1] > 1180:
+            adb("shell", "input swipe 95 1350 95 930 400", check=False)
         time.sleep(1)
-    if not visible("مراحل الطلب", timeout=2):
-        tap("طلب ")
-    scroll_to("مراحل الطلب")
+    else:
+        raise AssertionError("missing قيد التوصيل event under مراحل الطلب")
     shot("11-order-in-delivery")
     return {"reserved": psql("select coalesce(sum(qty),0) from stock_reservations where order_id='%s'" % state["order"])}
 
