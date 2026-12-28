@@ -21,10 +21,10 @@ test("old devices have no automatic profit and malformed choices cannot silently
   assert.equal(next.swipeOrder,true);
   assert.equal(suggestion(oil,next),0);
 });
-test("profit suggestions respect disabled mode, current ceiling, no-profit and manually edited lines",()=>{
+test("profit suggestions respect disabled mode, ignore legacy limits and manually edited lines",()=>{
   assert.equal(suggestion(oil,sale),8000);
-  assert.equal(suggestion({...oil,profit_cap:null},sale),0);
-  assert.equal(suggestion({...oil,admin_price:35000,profit_cap:1500/350},sale),1500);
+  assert.equal(suggestion({...oil,profit_cap:null},sale),8000);
+  assert.equal(suggestion({...oil,admin_price:35000,profit_cap:1500/350},sale),3500);
   const a=[{product:oil,qty:2,profit:0},{product:{...oil,id:"b"},qty:1,profit:32,manual:true}];
   const b=previewCart(a,defaults,sale);
   assert.equal(cartTotals(b,true).profit,16032);
