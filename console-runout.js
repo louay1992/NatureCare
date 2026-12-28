@@ -7,7 +7,7 @@ import {span} from './console-format.js';
 import {badge,button,icon,panelHead,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards,cardFacts} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
-import {stockPager,paged,lowTransfer,inventoryError} from './console-stock.js';
+import {stockPager,paged,fillWarehouse,inventoryError} from './console-stock.js';
 import {pictures,thumb} from './console-order-create.js';
 import {wayLink} from './console-way.js';
 
@@ -29,6 +29,8 @@ export const shelfState=state=>[state==='off'?'البيع متوقف':ONE[state]
 const inside=n=>counted(n,'مستودع','',{after:true});
 const REASONS={no_sales:'لا مبيعات كافية للحساب',few_orders:'طلبات قليلة لا تكفي للحساب',new:'منتج جديد، أقل من 14 يومًا'};
 const days=n=>n<1?'أقل من يوم':'نحو '+span(n,'يوم');
+/** After «يكفي», and why that cannot be said: the words of a warehouse's own list (console-stock.js). */
+export const daysOf=n=>n<1?'أقل من يوم':n===1?'يومًا واحدًا':span(n,'يوم'),whyNoDays=row=>REASONS[row.days_reason]||'غير محسوب';
 // How long it lasts, or why that is not known: never a zero, never without an end.
 const lasts=row=>row.available<1&&row.warehouses.length?'نفد':row.days_left!=null?days(row.days_left):REASONS[row.days_reason]||'غير محسوب';
 // A warehouse that runs out before the whole does; the empty ones are named with the state.
@@ -127,9 +129,8 @@ export function stockViews(s){
  const on=s.stock.view==='runout'?'runout':'';
  return `<nav class="segmented compact-tabs inventory-tabs" aria-label="المستودعات والمخزون">${[['','المستودعات'],['runout','ينفد قريبًا']].map(([key,label])=>`<button type="button" class="button ${on===key?'selected':'plain'}" aria-pressed="${on===key}" data-action="stock-view" data-value="${key}">${label}</button>`).join('')}</nav>`;
 }
-// What fills one warehouse at once stands here, at the head of the list, once a captain's warehouse is chosen: now the draft of
-// all its low products, later the proposed transfer.
-const fillAll=(s,w)=>w&&writes(s,'transfers')?lowTransfer(w):'';
+// What fills one warehouse at once stands here, at the head of the list, once a captain's warehouse is chosen.
+const fillAll=(s,w)=>w&&writes(s,'transfers')?fillWarehouse(s,w):'';
 const select=(label,key,options,value)=>`<label class="field compact"><span>${label}</span><select data-runout-field="${key}">${options.map(([id,name])=>`<option value="${E(id)}"${id===value?' selected':''}>${E(name)}</option>`).join('')}</select></label>`;
 export function runoutWorkspace(s){
  const r=s.runout,limit=r.page?.threshold,all=s.stock.warehouses||s.data.warehouses||[],fill=fillAll(s,s.stock.warehouses?.find(w=>w.id===r.warehouse));

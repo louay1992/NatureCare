@@ -5,13 +5,15 @@ import { hasSupply, supplyPanel } from './console-supply.js';
 import { pager, PAGE_SIZES } from './console-pager.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead,foldPanel} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
-import {runoutWorkspace,stockViews,shelfState} from './console-runout.js';
+import {runoutWorkspace,stockViews,shelfState,daysOf,whyNoDays} from './console-runout.js';
 
 export const STOCK_PAGE_SIZE = 50;
 export const blankStock = () => ({
-  view:'', warehouse:'', warehouses:null, tab:'inventory', search:'', category:'', availability:'all', sort:'name',
+  view:'', warehouse:'', warehouses:null, tab:'inventory', search:'', category:'', availability:'all', sort:'urgent',
   offset:0, movementOffset:0, pageSize:STOCK_PAGE_SIZE, page:null, movements:null, loading:false, error:'', packed:null,
-  paging:null, pageError:'', failed:null
+  paging:null, pageError:'', failed:null,
+  // days: what the proposed transfer of this warehouse is counted from; plain: the server does not know it (console-stock-days.js).
+  days:null, plain:false
 });
 export const blankInvoices = () => ({
   warehouse:'', status:'all', search:'', offset:0, page:null, loading:false, error:'', paging:null, pageError:'', failed:null
@@ -19,8 +21,20 @@ export const blankInvoices = () => ({
 
 export function stockQuery(state, offset=state.offset, limit=state.pageSize||STOCK_PAGE_SIZE) {
   return {p_warehouse:state.warehouse,p_search:state.search,p_category:state.category||null,
-    p_state:state.availability,p_sort:state.sort,p_offset:offset,p_limit:limit};
+    p_state:state.availability,p_sort:state.sort==='urgent'?'name':state.sort,p_offset:offset,p_limit:limit};
 }
+
+/** A captain's warehouse on a server that says how long its products last. */
+const lasting = (s,w=s.stock.warehouses?.find(x=>x.id===s.stock.warehouse)) => !!w&&!w.main&&w.out!=null&&!s.runout?.missing&&!s.stock.plain;
+const inDays = s => lasting(s)&&s.stock.sort==='urgent'&&['all','short','out','low'].includes(s.stock.availability);
+/** What the list on screen is read with: [function, arguments]. What runs out first comes from the server in its order, with its
+    days; the other orders, and the states it does not know, are the list as it always was. */
+export const stockRead = s => inDays(s)?['admin_stock_runout',{...stockQuery(s.stock),p_sort:'urgent'}]:['admin_inventory_page',stockQuery(s.stock)];
+/** A page of that list. What was never stocked here stands after everything else: it is left out, and out of the total. */
+export const stockPage = page => page?.counts ? {...page,total:page.total-(page.total===page.counts.all?page.counts.none:0),
+  rows:page.rows.filter(r=>r.state!=='none').map(r=>({...r,qty:Number(r.available)+Number(r.reserved)}))} : page;
+/** The warehouse whose proposed transfer stands on this page, or ''. */
+export const fillTarget = s => {const w=s.stock.warehouses?.find(x=>x.id===(s.stock.warehouse||(s.stock.view==='runout'?s.runout.warehouse:'')));return lasting(s,w)?w.id:'';};
 
 // What a row says of its product here. A server with one rule for what is low (console-runout.js) says it itself.
 const rowState = row => row.state ? shelfState(row.state) : stockStates[row.stock_state];
@@ -50,8 +64,20 @@ export function stockPager(page,action,model={},{size=STOCK_PAGE_SIZE,sizes=null
 // A paged table dims and keeps its rows while the next page loads.
 export const paged = (model,table) => `<div class="paged${model.loading?' is-loading':''}"${model.loading?' aria-busy="true"':''}>${table}</div>`;
 
+/** How fast a product sells here, to one decimal; to two where that would be nothing. */
+export const perDay = v => `يُباع <b>${N(v,{max:v<.1?2:1})}</b> يوميًا`;
 // A captain warehouse with low or empty products offers a transfer draft from the main warehouse for exactly those.
 export const lowTransfer = (w,style='secondary') => !w.main&&Number(w.low)>0?button('مناقلة للمنخفض','transfer-low',w.id,style,'truck'):'';
+
+/** What fills a captain's warehouse at once: the proposed transfer with its number, its room while it is read, or on a server
+    without it the draft of the low products. */
+export function fillWarehouse(s,w) {
+  if (!w||!lasting(s,w)) return w?lowTransfer(w):'';
+  if (s.scoped&&s.permissions?.get('transfers')!=='write') return '';
+  const d=s.stock.days?.warehouse===w.id?s.stock.days:null;
+  if (!d||d.loading&&!d.draft) return '<div class="rs-entry" aria-hidden="true"><i class="rs-room"></i></div>';
+  return d.draft?d.entry(d.draft,w.id):`<div class="rs-entry" data-restock>${lowTransfer(w)}</div>`;
+}
 
 // A second, explicit action only for turning off an in-progress count. On a phone its explanation unfolds, and what turning
 // it off does is always read whole.
@@ -123,26 +149,27 @@ export function warehouseWorkspace(s) {
     ${button(st.view==='runout'?'ينفد قريبًا':'كل المستودعات','inventory-warehouse','','text','caret-left')}
     <h2>${E(w.name)}</h2><p>${E([w.province,w.captains].filter(Boolean).join(' · '))}</p></div>
     <div class="warehouse-counts"><span><b>${w.products==null?'—':N(w.products)}</b>أصناف موجودة</span>
-      ${w.out!=null&&w.low>0?`<button type="button" class="count-open" data-action="stock-short" data-value="${E(w.id)}"><b>${N(w.low)}</b>${lowWords(w)}</button>`:`<span><b>${w.low==null?'—':N(w.low)}</b>${lowWords(w)}</span>`}${lowTransfer(w)}</div>
+      ${w.out!=null&&w.low>0?`<button type="button" class="count-open" data-action="stock-short" data-value="${E(w.id)}"><b>${N(w.low)}</b>${lowWords(w)}</button>`:`<span><b>${w.low==null?'—':N(w.low)}</b>${lowWords(w)}</span>`}${onPhone()&&lasting(s,w)?'':fillWarehouse(s,w)}</div>
   </section><nav class="segmented compact-tabs inventory-tabs" aria-label="أقسام المستودع">
     ${[['inventory','المخزون'],['movements','الحركات'],['invoices','الفواتير'],['transfers','المناقلات']].map(([key,label])=>
       `<button type="button" class="button ${st.tab===key?'selected':'plain'}" aria-pressed="${st.tab===key}" data-action="inventory-tab" data-value="${key}">${label}</button>`).join('')}
     </nav>`;
-  if (st.tab==='invoices') return header+invoiceWorkspace(s,true);
-  if (st.tab==='transfers') return header+transferWorkspace(s,true);
+  const shelf = onPhone()&&lasting(s,w)?(fill=>fill&&`<div class="rs-shelf">${fill}</div>`)(fillWarehouse(s,w)):'';
+  if (st.tab==='invoices') return header+invoiceWorkspace(s,true)+shelf;
+  if (st.tab==='transfers') return header+transferWorkspace(s,true)+shelf;
   if (st.tab==='movements') return header+`<section class="panel">${quietHead('سجل الحركات','يمكن اختيار منتج من جدول المخزون للاطلاع على حركاته وحده.')}
-    ${st.error?inventoryError(st.error,'inventory-retry'):st.loading&&!st.movements?'<p class="padded" role="status">جارٍ تحميل الحركات…</p>':movementTable(st.movements,st.movementOffset,'inventory-move-page',st)}</section>`;
+    ${st.error?inventoryError(st.error,'inventory-retry'):st.loading&&!st.movements?'<p class="padded" role="status">جارٍ تحميل الحركات…</p>':movementTable(st.movements,st.movementOffset,'inventory-move-page',st)}</section>`+shelf;
   const action = `<div class="inventory-actions">${button('تصدير النتائج Excel','export-inventory',w.id)}${button('استيراد جرد','select-inventory',w.id)}
     <input hidden id="inventory-file" type="file" accept=".xlsx"></div>`;
   const choices=`${select('الصنف','category',[['','كل الأصناف'],...s.data.categories.map(p=>[p.id,p.name])],st.category)}
     ${select('التوفر','availability',[['all','كل الحالات'],['available','متوفر للبيع'],...(w.out==null?[]:[['short','منخفض أو نافد']]),['low','منخفض'],['out','نافد'],...(w.none==null?[]:[['none','لم يُخزَّن']])],st.availability)}
-    ${select('الترتيب','sort',[['name','الاسم'],['quantity','الأكثر توفرًا'],['recent','آخر حركة']],st.sort)}`;
+    ${select('الترتيب','sort',[...(lasting(s)&&(inDays(s)||st.sort!=='urgent')?[['urgent','ينفد أولًا']]:[]),['name','الاسم'],['quantity','الأكثر توفرًا'],['recent','آخر حركة']],inDays(s)?'urgent':stockQuery(st).p_sort)}`;
   if (onPhone()) return header+`<section class="panel">${listHead('أصناف المستودع')}
     ${phoneTools(phoneSearch('maxlength="120" data-stock-search',st.search,'البحث باسم المنتج أو رمزه'),
       phoneFilters('stock-filters',choices,{active:[st.category,st.availability&&st.availability!=='all'].filter(Boolean).length,clear:clearFilters('list-clear','stock'),count:st.page?counted(st.page.total,'صنف'):''}),
       phoneSheet('stock-tools','أدوات المخزون',`${icon('dots-three')}<span class="sr-only">أدوات المخزون</span>`,`<div class="pl-menu">${action}</div>`))}
     ${stockResults(s)}
-  </section>`;
+  </section>`+shelf;
   return header+`<section class="panel">${panelHead('أصناف المستودع','المتاح للبيع = الموجود فعليًا ناقص المحجوز.',action)}
     <div class="inventory-toolbar">${search('البحث باسم المنتج أو رمزه',st.search,'stock')}
     ${choices}</div>
@@ -152,12 +179,34 @@ export function warehouseWorkspace(s) {
 
 // The pair of a pack just opened or assembled is lit once: later draws of the page leave it as any other row.
 const PACKED_MS=2500;
+// How long a product lasts here: nothing is left of it (then how fast it sells), or why its days cannot be said.
+const SOON=14;
+function lastsHere(s,row,word='') {
+  const line=row.available<1&&s.stock.days?.draft&&[...s.stock.days.draft.items,...s.stock.days.draft.more].find(i=>i.product_id===row.product_id);
+  if (row.available<1) return line?.daily!=null?perDay(line.daily):row.days_reason?E(whyNoDays(row)):'—';
+  return row.days_left==null?E(whyNoDays(row)):`${word}<b class="rs-left${row.days_left<=SOON?' is-soon':''}">${E(daysOf(row.days_left))}</b>`;
+}
+const boxesHere = (s,row) => row.openable>0?`<span class="pack-strip is-sachet">${icon('package')}<span class="pack-strip-text">داخل العلب ${counted(row.openable,'ظرف')}</span></span><span class="pack-actions">${button('فتح علبة','inventory-pack','open:'+row.product_id,'text','box-arrow-up')}</span>`:'';
+function daysResults(s,packed) {
+  const st=s.stock,th=heads(s,'stock:days'),lit=row=>packed?.id===row.product_id||packed?.pair===row.product_id?` data-packed style="--since:${Math.round(packed.at-performance.now())}ms"`:'';
+  const foot=stockPager(st.page,'inventory-page',st,{size:st.pageSize||STOCK_PAGE_SIZE,sizes:PAGE_SIZES,noun:'منتج'})
+    +(st.page.offset+(st.pageSize||STOCK_PAGE_SIZE)>=st.page.total?'<p class="rs-others">ما توقف بيعه وما لم يُخزَّن هنا يظهر في ترتيب الاسم.</p>':'');
+  if (onPhone()) return `<p class="rs-count">${counted(st.page.total,'منتج')} · ينفد أولًا</p>${paged(st,phoneCards(st.page.rows.map(row=>phoneCard({attrs:`data-stock-row="${E(row.product_id)}"${lit(row)}`,cls:'rs-card',
+    title:row.name,flags:`${row.available<1?badge('نفد','red'):badge('المتاح '+N(row.available),rowState(row)[1])}${row.incoming?`<small class="rs-coming">${icon('truck')} في الطريق ${N(row.incoming)}</small>`:''}<span class="rs-card-days">${lastsHere(s,row,'يكفي ')}</span>`,
+    action:'inventory-product',value:row.product_id,label:'سجل حركة '+row.name,foot:boxesHere(s,row)})),'أصناف المستودع'))}${foot}`;
+  return `${paged(st,`<div class="table-scroll stock-data rs-table"><table><thead><tr>${th('name','المنتج')}<th scope="col">الصنف</th><th scope="col">الموجود</th><th scope="col">المحجوز</th>${th('quantity','المتاح')}${th('days','يكفي')}<th scope="col">في الطريق</th><th></th></tr></thead>
+  <tbody>${st.page.rows.map(row=>`<tr data-stock-row="${E(row.product_id)}"${lit(row)}><td><strong>${E(row.name)}</strong><small class="inventory-code" dir="ltr">${E(row.code)}</small>${boxesHere(s,row)}</td>
+    <td>${E(row.category||'—')}</td><td>${N(row.qty)}</td><td>${N(row.reserved)}</td><td>${badge(N(row.available)+' · '+(row.available<1?'نفد':rowState(row)[0]),rowState(row)[1])}</td>
+    <td>${lastsHere(s,row)}</td><td>${row.incoming?N(row.incoming):'—'}</td><td>${button('سجل الحركة','inventory-product',row.product_id,'text')}</td></tr>`).join('')}</tbody></table></div>`)}${foot}`;
+}
+const daysWait = n => `<div class="rs-wait" role="status"><span class="sr-only">جارٍ قراءة كم يكفي المخزون…</span>${'<i></i>'.repeat(n)}</div>`;
 function stockResults(s) {
-  const st=s.stock,th=heads(s,'stock');
+  const st=s.stock,th=heads(s,lasting(s)?'stock:days':'stock');
   const packed=st.packed&&performance.now()-st.packed.at<PACKED_MS?st.packed:null;
   if (st.error) return inventoryError(st.error,'inventory-retry');
-  if (st.loading&&!st.page) return '<p class="padded" role="status">جارٍ البحث في المخزون…</p>';
+  if (st.loading&&!st.page) return inDays(s)?daysWait(6):'<p class="padded" role="status">جارٍ البحث في المخزون…</p>';
   if (!st.page?.rows.length) return noRows({filtered:!!(st.search?.trim()||st.category||st.availability&&st.availability!=='all'),clear:clearButton('list-clear','stock'),title:'لا أصناف في هذا المستودع بعد',text:'تدخل الكميات بفاتورة منتجات أو بمناقلة من مستودع آخر.',icon:'package'});
+  if (st.page.counts) return daysResults(s,packed);
   if (onPhone()) return `${paged(st,phoneCards(st.page.rows.map(row=>phoneCard({attrs:`data-stock-row="${E(row.product_id)}"${packed?.id===row.product_id||packed?.pair===row.product_id?` data-packed style="--since:${Math.round(packed.at-performance.now())}ms"`:''}`,
     title:row.name,tag:badge(N(row.available)+' · '+rowState(row)[0],rowState(row)[1]),
     lines:[{html:[row.code?`<bdi>${E(row.code)}</bdi>`:'',E(row.category||'')].filter(Boolean).join(' · ')},`الموجود ${N(row.qty)} · المحجوز ${N(row.reserved)}${row.last_movement?' · آخر حركة '+date(row.last_movement):''}`],

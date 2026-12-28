@@ -222,42 +222,51 @@ function draftFields(data,t,warehouse,prefill=null) {
     <div data-transfer-products class="invoice-products" aria-live="polite"></div>`;
 }
 
+/** The search that adds a product to a transfer, from what the main warehouse has. add(row) → false when it cannot be added now. */
+export function productSearch({input,products,source,rpc,alive,taken,add}) {
+  let searchRevision=0, timer;
+  function search() {
+    const q=input.value.trim(),warehouse=source(),revision=++searchRevision;
+    clearTimeout(timer);
+    products.textContent='';
+    if(!warehouse||q.length<2)return;
+    timer=setTimeout(async()=>{
+      if(!alive())return;
+      products.textContent='جارٍ البحث…';
+      try{
+        const result=await rpc('admin_inventory_page',{p_warehouse:warehouse,p_search:q,p_limit:8});
+        if(!alive()||searchRevision!==revision)return;
+        const found=result.rows.filter(i=>!i.archived&&!taken(i.product_id));
+        products.innerHTML=found.map(i=>`<button type="button" class="invoice-product-option" data-transfer-add="${E(i.product_id)}">
+          <span>${E(i.name)}</span><small>المتاح ${N(i.available)}</small><b>إضافة</b></button>`).join('')||'<p>لا توجد منتجات أخرى تطابق البحث.</p>';
+        products.querySelectorAll('[data-transfer-add]').forEach(control=>control.addEventListener('click',()=>{
+          if(add(found.find(i=>i.product_id===control.dataset.transferAdd))===false)return;
+          input.value='';search();
+        }));
+      }catch(e){if(alive()&&searchRevision===revision)products.textContent=arabicError(e);}
+    },240);
+  }
+  input.addEventListener('input',search);
+  return search;
+}
+
 function wireDraft(form,transfer,rpc,dirty,prefill=null) {
   const selected = new Map(prefill?prefill.items.map(i=>[i.product_id,{name:i.name,qty:i.qty,available:i.available,source:i.source_available}])
     :(transfer?.items||[]).map(i=>[i.product_id,{name:i.name,qty:i.requested}]));
   const lines=form.querySelector('[data-transfer-lines]'), products=form.querySelector('[data-transfer-products]');
   const input=form.elements.product_search, source=form.elements.source_id;
-  let searchRevision=0, timer;
   function draw() {
     lines.innerHTML=[...selected].map(([id,entry])=>`<div class="invoice-line" data-transfer-line="${E(id)}">
       <strong>${E(entry.name)}${entry.available==null?'':`<small class="line-stock">في الوجهة ${N(entry.available)} · في المصدر ${N(entry.source)}${entry.source<Number(entry.qty)?` · <span class="short">المصدر لا يكفي الكمية المقترحة</span>`:''}</small>`}</strong>${quantity('كمية '+entry.name,id,entry.qty,1)}
       <button type="button" class="button plain" data-transfer-remove="${E(id)}">إزالة</button></div>`).join('');
   }
-  function search() {
-    const q=input.value.trim(),warehouse=source.value,revision=++searchRevision;
-    clearTimeout(timer);
-    products.textContent='';
-    if(!warehouse||q.length<2)return;
-    timer=setTimeout(async()=>{
-      if(!form.isConnected)return;
-      products.textContent='جارٍ البحث…';
-      try{
-        const result=await rpc('admin_inventory_page',{p_warehouse:warehouse,p_search:q,p_limit:8});
-        if(!form.isConnected||searchRevision!==revision)return;
-        const found=result.rows.filter(i=>!i.archived&&!selected.has(i.product_id));
-        products.innerHTML=found.map(i=>`<button type="button" class="invoice-product-option" data-transfer-add="${E(i.product_id)}">
-          <span>${E(i.name)}</span><small>المتاح ${N(i.available)}</small><b>إضافة</b></button>`).join('')||'<p>لا توجد منتجات أخرى تطابق البحث.</p>';
-        products.querySelectorAll('[data-transfer-add]').forEach(control=>control.addEventListener('click',()=>{
-          if(form.querySelector('[type=submit]').disabled)return;
-          if(selected.size>=150){form.querySelector('[data-transfer-error]').textContent='يمكن إضافة 150 منتجًا في المناقلة.';return;}
-          const item=found.find(i=>i.product_id===control.dataset.transferAdd);
-          selected.set(item.product_id,{name:item.name,qty:1});
-          dirty(true);input.value='';search();draw();lines.lastElementChild.querySelector('input').focus();
-        }));
-      }catch(e){if(form.isConnected&&searchRevision===revision)products.textContent=arabicError(e);}
-    },240);
-  }
-  input.addEventListener('input',search);
+  const search=productSearch({input,products,source:()=>source.value,rpc,alive:()=>form.isConnected,taken:id=>selected.has(id),
+    add(item) {
+      if(form.querySelector('[type=submit]').disabled)return false;
+      if(selected.size>=150){form.querySelector('[data-transfer-error]').textContent='يمكن إضافة 150 منتجًا في المناقلة.';return false;}
+      selected.set(item.product_id,{name:item.name,qty:1});
+      dirty(true);draw();lines.lastElementChild.querySelector('input').focus();
+    }});
   source.addEventListener('change',search);
   lines.addEventListener('input',event=>{
     const id=event.target.closest('[data-transfer-line]')?.dataset.transferLine;

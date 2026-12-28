@@ -63,7 +63,7 @@ const SECTIONS=[
   fields:{withoutTeam:['الفريق',()=>'بلا فريق',s=>s.users.role==='marketer']},none:{withoutTeam:false}},
  {key:'admins',on:s=>['staff','training'].includes(s.route)&&s.users.role==='admin',of:s=>s.users,bar:PANEL,search:'adminQuery',fields:{}},
  {key:'activity',on:at('activity'),of:s=>s.audit.filters,bar:PANEL,search:'search',fields:{kind:['النوع',by('data-audit-filter')],action:['العملية',by('data-audit-filter')],from:['من'],to:['إلى']}},
- {key:'stock',on:s=>s.route==='stock'&&!!s.stock.warehouse&&s.stock.tab==='inventory',of:s=>s.stock,bar:PANEL,search:'search',none:{availability:'all',sort:'name'},quiet:['sort'],
+ {key:'stock',on:s=>s.route==='stock'&&!!s.stock.warehouse&&s.stock.tab==='inventory',of:s=>s.stock,bar:PANEL,search:'search',none:{availability:'all',sort:'urgent'},quiet:['sort'],
   fields:{category:['الصنف',by('data-stock-field')],availability:['التوفّر',by('data-stock-field')]}},
  {key:'runout',on:s=>s.route==='stock'&&!s.stock.warehouse&&s.stock.view==='runout',of:s=>s.runout,bar:PANEL,search:'search',none:{state:'short',sort:'urgent'},quiet:['sort'],
   fields:{state:['الحالة',pressed('runout-state')],warehouse:['المستودع',by('data-runout-field')],category:['الصنف',by('data-runout-field')]}},

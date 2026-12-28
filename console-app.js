@@ -22,7 +22,7 @@ import {custodyReconciliationController,CUSTODY_AUDIT_ROUTE} from './console-cus
 import {blankDiagnostics,diagnosticsController} from './console-diagnostics.js';
 import {excelReport,excelRead,cancelExcelJobs} from './console-excel.js';
 import {inventoryChangesFromCells} from './console-inventory.js';
-import {blankStock,blankInvoices,stockQuery,movementTable,STOCK_PAGE_SIZE,invoiceStates,packSheet,packSync,packMax,packPaint,packDone} from './console-stock.js';
+import {blankStock,blankInvoices,stockQuery,stockRead,stockPage,fillTarget,movementTable,STOCK_PAGE_SIZE,invoiceStates,packSheet,packSync,packMax,packPaint,packDone} from './console-stock.js';
 import {blankRunout,runoutQuery,hasRunout,runoutRow,underOf,fillable,fillTo,RUNOUT_STATES,RUNOUT_SIZE} from './console-runout.js';
 import {editStockInvoice,drawInvoiceDetails,invoiceDetails} from './console-invoice-editor.js';
 import {recordBar} from './console-record-bar.js';
@@ -361,21 +361,22 @@ const opsSection=(route,attr,field,plain,read)=>({route,attr,slice:()=>state.cap
 // warehouse's own counts above it.
 const inside=()=>state.route==='stock'&&!!state.stock.warehouse;
 const pageSlice=(model,field)=>({get result(){return model()[field];},set result(page){model()[field]=page;},get loading(){return model().loading;}});
-const inventorySection=({model,field='page',offset='offset',rpc,params,size=()=>STOCK_PAGE_SIZE,...section})=>({
- slice:(slice=>()=>slice)(pageSlice(model,field)),size,offset:()=>Number(model()[field]?.offset)||0,key:()=>JSON.stringify([rpc,params()]),total:page=>Number(page.total)||0,
+const inventorySection=({model,field='page',offset='offset',rpc,params,ask=()=>[rpc,params()],size=()=>STOCK_PAGE_SIZE,...section})=>({
+ slice:(slice=>()=>slice)(pageSlice(model,field)),size,offset:()=>Number(model()[field]?.offset)||0,key:()=>JSON.stringify(ask()),total:page=>Number(page.total)||0,
  async read(){
-  const asked=params(),[page,counts]=await Promise.all([backend.rpc(rpc,asked),inside()?backend.rpc('admin_inventory_warehouses'):null]);
+  const [rpc,asked]=ask(),[page,counts]=await Promise.all([backend.rpc(rpc,asked),inside()?backend.rpc('admin_inventory_warehouses'):null]);
   if(!Array.isArray(page?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
-  return {...inventoryRows(page),offset:asked.p_offset||0,asked:askedOf(rpc,asked),extra:counts};
+  return {...inventoryRows(stockPage(page)),offset:asked.p_offset||0,asked:askedOf(rpc,asked),extra:counts};
  },
- extra(counts){if(counts)state.stock.warehouses=counts;},first(){model()[offset]=0;void loadInventory({paging:1});},...section});
+ // The proposed transfer of the warehouse is counted again with them (its number stands beside theirs).
+ extra(counts){if(counts){state.stock.warehouses=counts;void readDays({again:true})?.then(()=>{if(inside())paintInventory();});}},first(){model()[offset]=0;void loadInventory({paging:1});},...section});
 const inventorySections={
  invoices:inventorySection({route:'invoices',attr:'data-invoice-row',active:()=>invoiceRoute(),model:()=>state.invoices,rpc:'inventory_invoice_page',params:()=>invoiceQuery(),
   plain:()=>!state.invoices.search&&state.invoices.status==='all'&&(inside()||!state.invoices.warehouse)}),
  transfers:inventorySection({route:'transfers',attr:'data-transfer-row',active:()=>transferRoute(),model:()=>state.transfers,rpc:'stock_transfer_page',params:()=>transferQuery(),
   plain:()=>state.transfers.status==='all'&&(inside()||!state.transfers.warehouse)}),
  // Every change of stock is told by its warehouse: another warehouse's touches neither of these two.
- stock:inventorySection({route:'stock',attr:'data-stock-row',active:()=>inside()&&state.stock.tab==='inventory',model:()=>state.stock,rpc:'admin_inventory_page',params:()=>stockQuery(state.stock),
+ stock:inventorySection({route:'stock',attr:'data-stock-row',active:()=>inside()&&state.stock.tab==='inventory',model:()=>state.stock,ask:()=>stockRead(state),
   size:()=>state.stock.pageSize||STOCK_PAGE_SIZE,hears:signal=>thisWarehouse(signal),gapMs:5000,plain:()=>!state.stock.search&&!state.stock.category&&state.stock.availability==='all'}),
  movements:inventorySection({route:'stock',topics:['stock'],attr:'data-movement-row',active:()=>inside()&&state.stock.tab==='movements',model:()=>state.stock,field:'movements',offset:'movementOffset',
   rpc:'admin_inventory_movements',params:()=>({p_warehouse:state.stock.warehouse,p_offset:state.stock.movementOffset}),hears:signal=>thisWarehouse(signal),gapMs:5000,plain:()=>true}),
@@ -504,7 +505,7 @@ const SORTED={
  products(){paintCatalogueResults();const field=document.querySelector('#page .nc-sort-field');if(field)field.outerHTML=sortField(state,'products');},
  joins(){state.teams.memberships.offset=0;paintTeams();},practice(){state.teams.practice.offset=0;paintTeams();}
 };
-const sorts=createSorts({probe:()=>backend.listsSort(),reveal:revealPaged,own:{orders:()=>state.orders.filters.sort,stock:()=>state.stock.sort,runout:()=>state.runout.sort},read:(list,value)=>SORTED[list.split(':')[0]](value),
+const sorts=createSorts({probe:()=>backend.listsSort(),reveal:revealPaged,own:{orders:()=>state.orders.filters.sort,stock:()=>stockQuery(state.stock).p_sort,'stock:days':()=>state.stock.sort,runout:()=>state.runout.sort},read:(list,value)=>SORTED[list.split(':')[0]](value),
  learned(){if(state.route==='orders'&&state.orders.result)paintOrders();else if(state.route==='teams')paintTeams();else if(state.route==='staff')paintUsers();else if(inventoryRoute())paintInventory();}});
 state.sorts=sorts;
 // What those steps are, the state in the row, and the next order that waits (console-order-steps.js).
@@ -3917,16 +3918,22 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  const warehouse=route==='stock'?stock.warehouse:target.warehouse;
  const current=()=>revision===stockRevision&&session===generation&&state.route===route;
  const field=target===stock&&stock.tab==='movements'?'movements':'page';
- const [rpc,params,offsetKey='offset']=runout?['admin_stock_runout',runoutQuery(runout)]:transferList?['stock_transfer_page',transferQuery()]:invoices?['inventory_invoice_page',invoiceQuery()]
-  :!warehouse?[]:field==='movements'?['admin_inventory_movements',{p_warehouse:warehouse,p_offset:stock.movementOffset},'movementOffset']:['admin_inventory_page',stockQuery(stock)];
+ let [rpc,params,offsetKey='offset']=runout?['admin_stock_runout',runoutQuery(runout)]:transferList?['stock_transfer_page',transferQuery()]:invoices?['inventory_invoice_page',invoiceQuery()]
+  :!warehouse?[]:field==='movements'?['admin_inventory_movements',{p_warehouse:warehouse,p_offset:stock.movementOffset},'movementOffset']:stockRead(state);
  target.loading=true;if(invoices||transferList)void sorts.learn();
- if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;paintInventory();}
+ if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;}
+ // The days of the warehouse on screen, read beside its list: the two are drawn together, so that nothing moves afterwards.
+ let days=readDays({again:overview});
+ if(!quiet)paintInventory();
  try{
   if(runout){
    // The warehouses say who stands in each, and whether this server has the rule.
    const [page,list]=await Promise.all([inventoryPage(rpc,params,runout,offsetKey,current),overview||!stock.warehouses?backend.rpc('admin_inventory_warehouses'):null]);
    if(!current())return;
-   runout.page=page;if(list)stock.warehouses=list;
+   if(list)stock.warehouses=list;
+   // Its warehouse was not known before.
+   await (days||readDays());if(!current())return;
+   runout.page=page;
   }else if(route==='stock'&&(overview||!stock.warehouses)){
    const [list,attention]=await Promise.all([
     backend.rpc('admin_inventory_warehouses'),
@@ -3934,10 +3941,16 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
    ]);
    if(!current())return;
    if(attention)state.data.stockAttention=attention;
-   stock.warehouses=list;
+   stock.warehouses=list;days??=readDays();
+   if(target===stock&&field==='page'&&warehouse)[rpc,params]=stockRead(state);
   }
   if(!runout&&rpc){
-   const page=await inventoryPage(rpc,params,target,offsetKey,current);
+   // Another list does not wait for them.
+   const waits=rpc==='admin_stock_runout';if(days&&!waits)void days.then(()=>{if(current())paintInventory();});
+   let [page]=await Promise.all([inventoryPage(rpc,params,target,offsetKey,current),waits?days:null]);
+   if(!current())return;
+   // A server without the days: this warehouse as it always was.
+   if(waits&&stock.plain){[rpc,params]=stockRead(state);page=await inventoryPage(rpc,params,target,offsetKey,current);}
    if(current())target[field]=page;
   }
   if(current()){target.error='';target.pageError='';target.failed=null;}
@@ -3954,16 +3967,31 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  finally{if(current()){const moved=paging&&!target.failed;target.loading=false;target.paging=null;paintInventory({top:!!moved});}}
 }
 
+// What the proposed transfer of a captain's warehouse is counted from, with the file that counts it (console-stock-days.js): read
+// once when the warehouse is opened and `again` after what changes it. Without it the list stands as it is, and the button is the
+// one of the low products. → a promise that never fails, or null when there is nothing to read.
+let daysModule=null;
+const loadDays=()=>daysModule??=import('./console-stock-days.js').catch(e=>{daysModule=null;throw e;});
+function readDays({again=false}={}){
+ const stock=state.stock,warehouse=fillTarget(state),held=stock.days?.warehouse===warehouse?stock.days:null;
+ if(!warehouse||held&&!held.failed&&!again)return held?.reading||null;
+ const days=stock.days={warehouse,draft:held?.draft||null,entry:held?.entry,loading:true,failed:false};
+ return days.reading=Promise.all([loadDays(),backend.lowStockDraft(warehouse)]).then(([{entry},draft])=>{
+  Object.assign(days,{entry,draft:draft?.max_cover==null?null:draft});
+  if(draft&&draft.max_cover==null)stock.plain=true;
+ }).catch(()=>{days.failed=true;days.draft=null;}).finally(()=>{days.loading=false;days.reading=null;});
+}
+
 // One page, stamped with the offset the server answered for (the pager reads it). A page past the end (the results
 // shrank) lands on the last page that has rows.
 async function inventoryPage(rpc,params,model,offsetKey,current) {
- const size=params.p_limit||STOCK_PAGE_SIZE,asked=askedOf(rpc,params);
- const page=await backend.rpc(rpc,params);
+ const size=params.p_limit||STOCK_PAGE_SIZE,asked=askedOf(rpc,params),own=model===state.stock&&offsetKey==='offset'?stockPage:x=>x;
+ const page=own(await backend.rpc(rpc,params));
  if(!Array.isArray(page?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
  if(current()&&!page.rows.length&&params.p_offset&&page.total>0){
   const offset=lastOffset(page.total,size);
   model[offsetKey]=offset;
-  const last=await backend.rpc(rpc,{...params,p_offset:offset});
+  const last=own(await backend.rpc(rpc,{...params,p_offset:offset}));
   if(!Array.isArray(last?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
   return {...inventoryRows(last),offset,asked};
  }
@@ -4058,8 +4086,19 @@ async function showProductMovements(id,offset=0) {
 }
 
 // Opening boxes and assembling sachets by hand (admin_pack_action, stock write): a short sheet over the inventory.
-function openPack(value) {
+// The list that says how long a product lasts does not carry the pair of a sachet and its box: it is read when it is asked for.
+async function packPair(row,warehouse){
+ if(row&&!row.pack&&row.openable!=null)row.pack=(await backend.rpc('admin_inventory_page',{p_warehouse:warehouse,p_search:row.product_id,p_category:null,p_state:'all',p_sort:'name',p_offset:0,p_limit:1}))?.rows?.[0]?.pack;
+ return row;
+}
+async function openPack(value) {
  const [mode,id]=String(value).split(':'),stock=state.stock,row=stock.page?.rows.find(r=>r.product_id===id);
+ if(!row||busy)return;
+ if(!row.pack){
+  const session=generation,opens=sheetOpens;
+  try{await packPair(row,stock.warehouse);}catch(e){if(session===generation)notify(arabicError(e),{kind:'error'});return;}
+  if(session!==generation||opens!==sheetOpens)return;
+ }
  if(!row?.pack?.box||busy||!canEdit()||!inWarehouse(stock.warehouse))return;
  const w=stock.warehouses?.find(x=>x.id===stock.warehouse)||state.data.warehouses.find(x=>x.id===stock.warehouse);
  editor=null;dirty=false;
@@ -4116,7 +4155,7 @@ async function savePack(form) {
   packSync(form,open.pair);form.elements.boxes.focus({preventScroll:true});
   // The numbers may have moved (another order reserved stock): read the list again and let the sheet follow it.
   await loadInventory({quiet:true});
-  const row=state.stock.page?.rows.find(r=>r.product_id===open.product);
+  const row=await packPair(state.stock.page?.rows.find(r=>r.product_id===open.product),open.warehouse).catch(()=>null);
   if(row?.pack&&packOpen===open&&open.modal===modalGeneration&&form.isConnected){open.pair=row.pack;packPaint(form,row.pack);packSync(form,row.pack);}
  }finally{if(snapshot===generation)busy=false;}
 }
@@ -4188,7 +4227,7 @@ function transferModal(record=null,warehouse='',prefill=null) {
 async function lowStockTransfer(warehouse='') {
  const session=generation;
  editor=null;dirty=false;
- openSheet(sheetHead('مناقلة للمخزون المنخفض',warehouse?'':'يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');
+ openSheet(sheetHead(warehouse&&state.stock.days?.draft?'مناقلة مقترحة':'مناقلة للمخزون المنخفض',warehouse?'':'يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');
  const modal=modalGeneration,current=()=>session===generation&&modal===modalGeneration&&sheet.open;
  try{
   if(!warehouse){
@@ -4200,6 +4239,14 @@ async function lowStockTransfer(warehouse='') {
   }
   const draft=await backend.lowStockDraft(warehouse);
   if(!current())return;
+  if(draft.max_cover!=null){
+   const {openProposal}=await loadDays();if(!current())return;
+   let shown;
+   openProposal(draft,{sheet,show:html=>{openSheet(html);shown=modalGeneration;},rpc:(name,args)=>backend.rpc(name,args),verify:verifyAccess,isCurrent:()=>session===generation&&shown===modalGeneration&&sheet.open,
+    lock:on=>{if(session===generation)busy=on;},dirty:on=>{if(session===generation)dirty=on;},
+    saved:async id=>{notify('حُفظت المسودة. لا يُحجز شيء قبل التجهيز.');await Promise.all([showStockTransfer(id),loadInventory({overview:true})]);}});
+   return;
+  }
   const problem=!draft.items?.length?['لا منتجات منخفضة في '+draft.warehouse,'كل منتجات هذا المستودع فوق حد المنخفض الآن.']
    :!draft.captains?.length?['لا كابتن مرتبط بـ'+draft.warehouse,'المناقلة تُسند إلى كابتن مستودع الوجهة. يلزم ربط كابتن فعّال بالمستودع ثم إعادة المحاولة.']
    :!draft.source_id?['لا مستودع رئيسي','يلزم تحديد المستودع الرئيسي قبل إنشاء المناقلات.']:null;
