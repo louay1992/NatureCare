@@ -1,6 +1,6 @@
 // «ينفد قريبًا»: one page for every warehouse, beside the directory of the warehouses. A line is a product: where it is short, what
 // is free, what is on its way, what was sold, how long it lasts or why that cannot be said, and under it its warehouses. The rule
-// and every figure are the server's (admin_stock_runout, 20261231040000_stock_low_rule.sql); a server without it has no such page.
+// and every figure are the server's (admin_stock_runout, 20261231070000_stock_low_rule.sql); a server without it has no such page.
 // Here are the words and the drawing; console-app.js reads it, and opens the transfer, the invoice and the product.
 import {escapeHTML as E, number as N, counted} from './console-model.js';
 import {span} from './console-format.js';
