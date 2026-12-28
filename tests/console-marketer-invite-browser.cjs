@@ -125,7 +125,8 @@ const MINT='rgb(232, 238, 231)',FOREST='rgb(23, 63, 54)';
    await page.goto(origin+'/console#staff');
    await page.locator('#page').getByText('لينا الحسن').first().waitFor();
    await page.locator('#page [data-action="user-details"]').first().click();
-   await sheet.locator('[data-action="mk-invite-user"]').waitFor();
+   // On a phone the bar names the next step alone, and the invitation is behind «إجراءات أخرى».
+   const invitation=()=>label==='desktop'?sheet.locator('[data-action="mk-invite-user"]').waitFor():sheet.getByRole('button',{name:'إجراءات أخرى',exact:true}).waitFor();await invitation();
    if(label==='desktop'){
     // A recovered temporary password: its sign-in message, then back shows the password again.
     await sheet.locator('[data-action="staff-recover"]').click();
@@ -146,7 +147,8 @@ const MINT='rgb(232, 238, 231)',FOREST='rgb(23, 63, 54)';
     await page.waitForTimeout(400);await shot(page,label+'-password-after-back');
     await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
    }else{
-    await sheet.locator('[data-action="mk-invite-user"]').click();
+    const words=(await sheet.locator('[data-action="mk-invite-user"]').textContent()).trim();
+    await sheet.getByRole('button',{name:'إجراءات أخرى',exact:true}).click();await page.locator('#order-more').getByRole('button',{name:words,exact:true}).click();
     await sheet.locator('[data-mk-invite][data-mk-kind="signin"]').waitFor();
     const signin=await sheet.locator('[data-mk-message]').inputValue();
     assert.ok(signin.includes('0999123456')&&signin.includes('التي اخترتِها')&&signin.includes('«نسيتِ كلمة المرور؟»'),signin);
@@ -154,13 +156,13 @@ const MINT='rgb(232, 238, 231)',FOREST='rgb(23, 63, 54)';
     assert.doesNotMatch(await sheet.locator('.mk-invite-hero').textContent(),/الحساب جاهز|وسلّم كلمة المرور/);
     await page.waitForTimeout(450);await shot(page,label+'-account-invite');
     await sheet.locator('.mk-invite-head .record-back').click();
-    await sheet.locator('[data-action="mk-invite-user"]').waitFor();
+    await invitation();
     await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
    }
    // A suspended account is not sent a way in.
    await page.evaluate(()=>{window.fixtureStatus='suspended';});
    await page.locator('#page [data-action="user-details"]').first().click();
-   await sheet.locator('[data-action="staff-recover"]').waitFor();
+   await sheet.locator('[data-action="staff-recover"]').waitFor({state:'attached'});
    assert.equal(await sheet.locator('[data-action="mk-invite-user"]').count(),0,label+': no sign-in message for a suspended account');
    await page.evaluate(()=>{window.fixtureStatus='';});
    await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
