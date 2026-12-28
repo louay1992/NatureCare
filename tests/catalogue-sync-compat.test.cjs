@@ -1,7 +1,7 @@
 // Old installed apps keep working through the change-only catalogue sync (catalogue-delta spec §14, T10). The answers
 // of every catalogue RPC an old app or the console calls are read in bootstrap's beforeMigration hook, on the chain as
 // it stood before 20261222100000_catalogue_rank_snapshot.sql, inside the transaction that then runs every later
-// migration (one now() for both). After the whole chain each answer is the same JSON, errors included. Only the
+// migration (one now() for both). Through the last migration before the deliberate replacement of profit rules each answer is the same JSON, errors included. Only the
 // availability labels' `checked_at` (the call's time) is left out, and the rank values, which the rank snapshot test
 // (catalogue-rank-snapshot.test.cjs) covers. Every old RPC still resolves by its name and arguments: no overload is
 // added, so PostgREST never answers PGRST203.
@@ -25,7 +25,7 @@ function unranked(text){
 }
 
 test('catalogue sync compat | every old RPC answers as before and still resolves by name',async t=>{
- const {db,c,state}=await chainAround(t,{before:FIRST,inside:async c=>({answers:await captureAll(c),names:await signatures(c.db)})});
+ const {db,c,state}=await chainAround(t,{before:FIRST,until:'20261231035800_list_sorts.sql',inside:async c=>({answers:await captureAll(c),names:await signatures(c.db)})});
  assert.ok(state,`${FIRST} ran on the chain`);
  const after=await captureAll(c);
 

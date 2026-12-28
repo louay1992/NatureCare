@@ -2,7 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {company,id} = require('./goals-fixture.cjs');
 
-test('advisory bands, opt-in open prices and seller-only comparisons',async t=>{
+test('advisory bands, open band only and seller-only comparisons',async t=>{
  const c=await company('grd');
  t.after(()=>c.db.close());
  await c.marketer('m1',id(61),id(71),'Lina','0933000071',c.teams.A,'sup');
@@ -18,9 +18,13 @@ test('advisory bands, opt-in open prices and seller-only comparisons',async t=>{
  await assert.rejects(save(initial,'sup'),/صلاحية/);
  for (const bands of [[[null,50,20]],[[null,-1,1]],[[5,1,2],[5,1,2],[null,1,2]],[[1,1,2]],[[null,1.001,5]]])
   await assert.rejects(save({...initial,bands}));
- await assert.rejects(save({...initial,open:[product]}),/أكّد/);
+ await assert.rejects(save({...initial,open:[product]}),/للشريحة/);
  const prior=(await get('m1')).products.find(x=>x.id===product);
- const config={...initial,open:[product],confirm_open:true,skip:[other],categories:[prior.category_id],bands:[[500,30,50],[null,10,15]]};
+ await assert.rejects(save({...initial,open:[product],confirm_open:true}),/للشريحة/);
+ const tiers=(revision,bands)=>c.call('admin','select admin_save_marketer_tiers($1::jsonb)',[JSON.stringify({scope:'all',enabled:true,revision,bands})]);
+ const start=(await c.call('admin','select admin_catalogue()')).marketer_tiers;
+ const opened=await tiers(start.revision,[{until:60,rate:20},{until:null,rate:0}]);
+ const config={...initial,open:[],skip:[other],categories:[prior.category_id],bands:[[500,30,50],[null,10,15]]};
  const saved=await save(config);
  assert.equal(saved.revision,2);
  await assert.rejects(save(config),/تغيّرت/);
@@ -49,6 +53,7 @@ test('advisory bands, opt-in open prices and seller-only comparisons',async t=>{
  const personal=await c.call('m1','select seller_price_evidence(false)');
  assert.equal(personal.ranges,undefined);
  assert.deepEqual(personal.bases[product],[prior.price,prior.price]);
+ await tiers(opened.revision,start.bands);
  await save({...saved,open:[],enabled:false});
  assert.equal((await get('m1')).products.find(x=>x.id===product).max_profit,prior.max_profit);
  await assert.rejects(c.call('m1','select marketer_save_profit($1,220)',[product]),/سقف/);
