@@ -61,14 +61,18 @@ withConsole(async open=>{
   await page.clock.fastForward(2*3600e3);await settle();assert.equal(await kept(),null,name+'past its age it is erased from the device by itself');
 
   // ---- another account, and sign-out ----
-  await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();});await start();await write();
-  await page.evaluate(()=>{document.activeElement.blur();const x=JSON.parse(localStorage.getItem('naturecare-new-order'));localStorage.setItem('naturecare-new-order',JSON.stringify({...x,user:'someone-else'}));});
+  await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();});await start();await write();await settle();
+  // The form is shut before the account is changed on the device: an open one may still write what it holds, as this account.
+  // Shutting it steps back in the browser's history, and a reload in the middle of that step never comes.
+  await page.evaluate(()=>{document.activeElement.blur();for(const d of document.querySelectorAll('dialog[open]'))d.close();});await settle();
+  await page.evaluate(()=>{const x=JSON.parse(localStorage.getItem('naturecare-new-order'));localStorage.setItem('naturecare-new-order',JSON.stringify({...x,user:'someone-else'}));});
   await page.reload();await page.waitForSelector('#page>*');await settle();
   assert.equal(await kept(),null,name+'the draft of another account is erased at sign-in, before any form is opened');
   await start();assert.deepEqual(await values(),empty);await write();assert.ok(await kept());
   await page.evaluate(()=>{for(const d of document.querySelectorAll('dialog[open]'))d.close();document.querySelector('[data-action="profile"]').click();});await page.locator('#sheet [data-action="logout"]').click();
   await page.locator('#confirm').getByRole('button',{name:'تسجيل الخروج'}).click();await page.locator('.login-page').waitFor();
-  assert.equal(await kept(),null,name+'sign-out erases it');
+  // The page loads again right after the sign-out, so the wait goes over that load.
+  await page.waitForFunction(()=>localStorage.getItem('naturecare-new-order')===null,null,{timeout:10_000}).catch(()=>assert.fail(name+'sign-out erases it'));
   assert.deepEqual(faults,[]);await context.close();
  }
  // ---- the account is refused while the console is open: the login page, and no customer's data behind it ----

@@ -52,6 +52,10 @@ async function withConsole(run){
     }catch{}finally{flying--;}
    });
    const page=await context.newPage(),faults=[];page.on('pageerror',e=>faults.push(e.message));
+   // Closing a form or a record steps back in the browser's history after a moment, and a reload in the middle of that step is
+   // aborted or never ends: a person cannot be that quick, so the step ends first.
+   const reload=page.reload.bind(page);
+   page.reload=async options=>{await page.waitForTimeout(250);await page.evaluate(()=>0);return reload(options);};
    await page.clock.install();
    // The client asks for a failed read three more times, one, two and four seconds apart: the clock is moved over them.
    const settle=async()=>{for(const ms of [0,1100,2100,4100,300]){if(ms)await page.clock.fastForward(ms);await page.waitForTimeout(60);for(let i=0;flying&&i<40;i++)await page.waitForTimeout(25);}};
