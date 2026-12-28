@@ -4,7 +4,7 @@
 .tr :is(button,input,select){border:var(--tr-edge);color:var(--ink);background:var(--surface);border-radius:11px;min-height:44px;padding:8px 13px;font:inherit;min-width:0;max-width:100%}
 .tr :is(input:not([type=checkbox]),select){width:100%}
 .tr input[type=checkbox]{accent-color:var(--brand);min-height:0;width:19px;height:19px;margin:0}
-.tr button,.tr summary{cursor:pointer;transition:background .16s,transform .16s}
+.tr button,.tr summary{cursor:pointer;transition:background .16s,transform .16s var(--ease-out,ease-out)}
 .tr button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:700}
 .tr button:hover:not(:disabled),:where(.tr) .tr-row>summary:hover{background:var(--mint)}
 .tr button:active{transform:scale(.97)}

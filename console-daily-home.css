@@ -111,8 +111,8 @@
   to { clip-path:inset(-12% -10% -12% -10%) }
 }
 @media (prefers-reduced-motion:no-preference) {
-  html:not([data-nc-motion=reduce]):not([data-motion=reduced]) .home-workspace .nc-trace {
+  html:not([data-nc-motion=reduce]):not([data-motion=reduced]):not([data-nc-drawn]) .home-workspace .nc-trace {
     stroke-dasharray:none;
-    animation:work-home-line-enter .7s ease-out;
+    animation:work-home-line-enter .7s ease-out var(--past,0ms);
   }
 }

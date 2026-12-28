@@ -760,6 +760,13 @@ function paintHomeBadge(){
  else homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');
 }
 let pendingInvoiceRequest=0;
+// The bell rings once when a notice newer than the newest one known has come, never for those of the first reading.
+let lastNotice=null;
+function ringBell(){
+ const newest=(state.data?.notifications||[]).reduce((a,n)=>n.created_at>a?n.created_at:a,''),bell=document.querySelector('[data-action=notifications]');
+ if(lastNotice!==null&&newest>lastNotice&&bell){bell.classList.remove('is-ringing');void bell.offsetWidth;bell.classList.add('is-ringing');bell.addEventListener('animationend',()=>bell.classList.remove('is-ringing'),{once:true});}
+ lastNotice=newest||lastNotice||'';
+}
 async function readPendingInvoices(offset){
  let result=await backend.pendingCaptainInvoices(offset);
  if(offset>0&&result?.total<=offset){
@@ -793,7 +800,7 @@ async function refreshScoped(){
  try{
   const data=route==='profitability'?blankData():await backend.loadSection(sectionOf(route));
   if(!current())return;
-  state.data=data;state.loaded=true;state.synced=new Date().toISOString();render();timeAnswers();
+  state.data=data;state.loaded=true;state.synced=new Date().toISOString();render();ringBell();timeAnswers();
   const loaders={
    [CUSTODY_AUDIT_ROUTE]:()=>custodyAudit.refresh(),
    orders:()=>Promise.all([loadOrders(),loadOrderLeaders()]),
@@ -901,7 +908,7 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
   lastBoot=fresh;if(bootKind==='all')bootStale=false;
   const data={...fresh};
   data.stockAttention=stockAttention;data.waitSupply=waitSupply;data.inquiriesOpen=inquiriesOpen;
-  state.data=data;
+  state.data=data;ringBell();
   state.attention=attentionResult.value;
   state.attentionFailed=attentionResult.failed;
   if(state.route==='teams'){
@@ -1402,7 +1409,7 @@ function paintCatalogue(){
  // so the redraw never forces a layout on a desktop, where the tabs never scroll.
  const tabs=document.querySelector('#page .compact-tabs'),scrolled=tabs?.scrollLeft||0,tabChanged=paintedTab!==state.catalogue.tab;
  clearTimeout(catalogueSearchTimer);catalogueSearchTimer=0;
- render();
+ render();cardsArrived();
  paintedTab=state.catalogue.tab;
  if(held)findByKey(held)?.focus({preventScroll:true});
  if(box)document.querySelector('#page '+box)?.focus({preventScroll:true});
@@ -1420,6 +1427,7 @@ function paintCatalogue(){
 // the list slot and the few counts outside it, never the bar, the tabs, the search field or the rest of the console.
 let paintedTab=null,catalogueSearchTimer=0;
 function paintCatalogueResults(){
+const cardsArrived=()=>{const c=state.catalogue;if(!c.cardsAt&&document.querySelector('#page [data-cat-results] .product-card'))c.cardsAt=performance.now();};
  clearTimeout(catalogueSearchTimer);catalogueSearchTimer=0;
  const c=state.catalogue,page=$('page'),slot=page?.querySelector('[data-cat-results]');
  if(state.route!=='catalogue'||c.tab!=='products'||!c.data||!slot)return paintCatalogue();
@@ -1428,7 +1436,7 @@ function paintCatalogueResults(){
  const box=inside&&active.matches('[data-select-all],[data-select-product],[data-select-family]')?(active.matches('[data-select-all]')?'[data-select-all]':active.dataset.selectFamily?'[data-select-family="'+CSS.escape(active.dataset.selectFamily)+'"]':'[data-select-product="'+CSS.escape(active.dataset.selectProduct)+'"]'):'';
  let res;
  try{res=catalogueResults(state);}catch(e){console.error(e);return paintCatalogue();}
- slot.innerHTML=res.html;
+ slot.innerHTML=res.html;cardsArrived();
  for(const partial of slot.querySelectorAll('[data-select-family][data-partial]'))partial.indeterminate=true;
  for(const shown of page.querySelectorAll('[data-cat-shown]'))shown.textContent=showResults(res.shown);
  const counts=filterCounts(c.filters,c.data.rankings);

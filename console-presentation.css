@@ -184,7 +184,7 @@ html[data-nc-style] :is(input, textarea, select) {
   accent-color: var(--nc-primary);
 }
 html[data-nc-style] :is(.button, button, input, textarea, select) {
-  transition-duration: 0.18s;
+  transition-duration: 0.16s;
 }
 html[data-nc-style] .button.primary {
   background: var(--nc-primary);
@@ -979,8 +979,9 @@ html[data-nc-style] .nc-style input {
 .nc-pin[aria-pressed='true'] .icon {
   animation: nc-pick 0.36s var(--curve);
 }
-[data-action='notifications']:hover .icon {
-  animation: nc-chime 0.45s;
+/* Rung once when a new notice has come (ringBell in console-app.js). */
+[data-action='notifications'].is-ringing .icon {
+  animation: nc-chime 0.45s var(--ease-out);
 }
 html[data-nc-style]
   :is(button.is-busy, button[aria-busy='true'], form[aria-busy='true'] button[type='submit'].primary) {

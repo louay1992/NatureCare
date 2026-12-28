@@ -189,7 +189,7 @@ export function todayPanels(model,{open=null,waiting=null,icon=()=>'',synced=nul
  const kpi=(key,label,value,options={})=>{
   const money=key==='collected',base=options.base,ready=numeric(value);
   const d=ready&&numeric(base)?delta(Number(value),Number(base),money):{text:'',label:'',tone:'quiet'};
-  const number=ready?`<span class="today-value"><strong data-count="${Number(value)}" data-decimals="2" dir="ltr">${N(value)}</strong>${money?` <small class="today-unit">${E(cur)}</small>`:''}</span>`
+  const number=ready?`<span class="today-value"><strong data-count="${Number(value)}" dir="ltr">${N(value)}</strong>${money?` <small class="today-unit">${E(cur)}</small>`:''}</span>`
    :failed||t?'<strong class="today-none">—</strong>':'<span class="today-skel" aria-hidden="true"></span>';
   const context=numeric(base)?(y?'أمس ':'أمس كاملًا ')+N(base):options.description;
   const baseLine=ready&&context?`<span class="today-base tone-${d.tone}">${E(context)}${d.text?` <bdi dir="ltr" class="today-delta">${E(d.text)}</bdi>`:''}</span>`:'';
@@ -236,27 +236,21 @@ function splitPanel(t){
   </div>
  </section>`;
 }
-// Numbers count up once per visit; a copy carries the moving digits so the real
-// number never changes under a reader or an assistive technology. Nothing moves when motion is reduced.
-let rolled=false;
-export function paintToday(scope){
- if(!scope)return;
- bindOverview(scope);
- if(reduced())return;
- const nums=[...scope.querySelectorAll('.today-kpi strong[data-count]')];
- if(rolled||nums.length<4)return;
- rolled=true;
- const start=performance.now(),dur=700,live=nums.map(n=>{const g=document.createElement('span');g.className='count-ghost';g.setAttribute('aria-hidden','true');g.textContent='0';n.after(g);n.classList.add('counting');return [n,g,Number(n.dataset.count)||0,10**Number(n.dataset.decimals||0)];});
- const step=now=>{const p=Math.min(1,(now-start)/dur),e=1-(1-p)**3;
-  for(const [,g,v,k] of live)g.textContent=N(Math.round(v*e*k)/k);
-  if(p<1)requestAnimationFrame(step);else for(const [n,g] of live){g.remove();n.classList.remove('counting');}};
- requestAnimationFrame(step);
+// The lines and the ring are drawn once, when the page first opens, and stand from then on. What is painted again during it
+// goes on from where the drawing is (console-overview.css, console-daily-home.css).
+const DRAWING=900;let drawing=0;
+function drawOnce(scope){
+ const fresh=[...scope.querySelectorAll('.nc-trace,.nc-overview-area,.nc-order-ring svg')].filter(n=>!n.style.getPropertyValue('--past')),now=performance.now();
+ if(!fresh.length)return;
+ if(!drawing){drawing=now;setTimeout(()=>{document.documentElement.dataset.ncDrawn='';},DRAWING);}
+ for(const n of fresh)n.style.setProperty('--past',Math.round(drawing-now)+'ms');
 }
+export function paintToday(scope){if(scope){bindOverview(scope);drawOnce(scope);}}
 
 // Draw (or redraw at a new width) every plot in the slot. Called after each render of the home page and on resize.
 export function paintTrends(scope,model){
  const t=model?.result;if(!t)return;
- lastModel=model;
+ lastModel=model;drawOnce(scope);
  const series=t.series||[],animate=!grown&&!reduced();
  for(const plot of scope.querySelectorAll('[data-chart-plot]')){
   resized?.observe(plot);

@@ -53,7 +53,7 @@ function localPanel(s,list,columns,t,found,title,caption,action,placeholder,head
  const phone=onPhone();
  return `<section class="panel">${phone?`<h2 class="sr-only">${E(title)}</h2>${phoneTools(phoneSearch('data-team-query',page.query,placeholder),action)}`:`${panelHead(title,caption,action)}
  <div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-team-query aria-label="${E(placeholder)}" placeholder="${E(placeholder)}" value="${E(page.query)}"></label></div>`}
- ${rows.length?(phone?phoneCards(slice.map(card),title):table(heads(s,list),headers,slice.map(render).join(''),'team-aux'))+pagination(offset,slice.length,rows.length,'team-turn'):noRows({filtered:!!page.query?.trim(),clear:clearButton('list-clear','teams'),title:'لا سجلات بعد',text:'تظهر السجلات هنا عند إنشائها.',icon:'users-three'})}</section>`;
+ ${rows.length?(phone?phoneCards(slice.map(card),title):table(heads(s,list),headers,slice.map(render).join(''),'team-aux'))+pagination(offset,slice.length,rows.length,'team-turn','نتيجة'):noRows({filtered:!!page.query?.trim(),clear:clearButton('list-clear','teams'),title:'لا سجلات بعد',text:'تظهر السجلات هنا عند إنشائها.',icon:'users-three'})}</section>`;
 }
 function practiceTeams(s,d,t){
  const dir=d.teamDirectories?.practice;

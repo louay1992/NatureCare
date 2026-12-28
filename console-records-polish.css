@@ -477,7 +477,7 @@
   html[data-nc-style] #main :is(.record-card-foot,.record-card-top,.order-card-amounts,.order-card-party) > * { min-width: 0; max-width: 100%; }
 
   /* A uniform photo stage and a stable disclosure area, preserving overlays and badges. */
-  html[data-nc-style] #main .product-card { animation-delay: min(280ms,calc(var(--index,0)*35ms)); }
+  html[data-nc-style] #main .product-card { animation-delay: calc(min(280ms,var(--index,0)*35ms) + var(--past,0ms)); }
   html[data-nc-style] #main .product-image { background-color: var(--nc-soft); border-color: var(--nc-border); }
   html[data-nc-style=dark] #main .product-image > img { mix-blend-mode: normal; }
   html[data-nc-style] #main .product-content {
