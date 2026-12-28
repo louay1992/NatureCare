@@ -98,6 +98,7 @@ jobs:
             commands: |
               node tests/standalone-console-browser.cjs
               node tests/console-pickups-browser.cjs
+              node tests/console-pickup-cash-browser.cjs
               node tests/console-order-actions-browser.cjs
               node tests/personal-returns-console-browser.cjs
               node tests/console-earnings-browser.cjs
