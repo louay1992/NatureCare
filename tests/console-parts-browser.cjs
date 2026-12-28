@@ -10,7 +10,7 @@ const go=(page,route)=>page.evaluate(to=>{location.hash=to;},route);
 const heard=page=>{const files=[];page.on('request',q=>{const u=new URL(q.url());if(/\.(js|css|html|ttf|woff2|json|svg|png|webp)$/.test(u.pathname)||u.pathname==='/console')files.push(u.pathname);});return files;};
 
 async function sections(open){
- // The first visit, on a line that saves data: nothing of any section, and at most half of what it was (1,602 kB of files).
+ // The first visit, on a line that saves data: nothing of any section, and at most half of what it was (1,650 kB by the same count).
  const files=[];
  const {page,context,settle,faults}=await open({viewport:{width:390,height:844},before:async context=>{await saver(context);context.on('request',q=>files.push(new URL(q.url())));}});
  const own=()=>files.filter(u=>u.hostname==='127.0.0.1').map(u=>u.pathname);
