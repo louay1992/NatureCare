@@ -10,9 +10,10 @@ const bucket = 'inventory-invoices';
 const docTypes = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
 const count = value => value==null?'—':N(value);
 
-export function editStockInvoice({sheet, show, client, backend, verify, dirty, lock, onSaved, warehouses, captains, owner, warehouse, corrects}) {
+export function editStockInvoice({sheet, show, client, backend, verify, dirty, lock, onSaved, warehouses, captains, owner, warehouse, corrects, product}) {
   const id = crypto.randomUUID();
-  const selected = new Map();
+  // A line that was asked for from a list: its quantity is left to be typed.
+  const selected = new Map(product?[[product.id,{...product,qty:''}]]:[]);
   const imported = new Map();
   let searchTimer, searchVersion=0, uploadedFile, saving=false;
   const correcting = Boolean(corrects);

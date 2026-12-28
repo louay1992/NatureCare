@@ -27,7 +27,7 @@ export const ATTENTION={
  pricing:{icon:'wallet',owner:'التشغيل',action:'مراجعة الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'تعديل سعر'})} بانتظار القرار`,text:x=>x.amount?`فرق مطلوب ${M(x.amount)} من الكباتن.`:'طلبها الكابتن على فاتورة مفتوحة.'},
  withdrawals:{icon:'wallet',owner:'المالية',action:'مراجعة طلبات القبض',title:x=>`${counted(x.count,'طلب','',{of:'قبض'})} بانتظار القرار`,text:x=>`بقيمة ${M(x.amount||0)}، محجوزة من أرصدة أصحابها.`},
  negative:{icon:'warning-circle',owner:'المالية',action:'عرض الأرصدة السالبة',title:x=>counted(x.count,'رصيد','سالب'),text:x=>`مجموعها ${M(x.amount||0)}؛ تغطيها الأرباح اللاحقة.`},
- low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} بمخزون منخفض`,text:someNames},
+ low_stock:{icon:'warehouse',owner:'المستودعات',action:'عرض المنتجات',title:x=>counted(x.count,'منتج')+' بمخزون منخفض',text:x=>someNames(x)+(x.out>0?`. نفد ${counted(x.out,'منتج')} منها من كل المستودعات`:'')},
  not_ready:{icon:'leaf',owner:'المنتجات والأصناف',action:'إصلاح المنتجات',title:x=>`${counted(x.count,'منتج','منشور')} مع نواقص`,text:someNames},
  memberships:{icon:'users-three',owner:'مشرفات الفرق',action:'مراجعة الطلبات',title:x=>`${counted(x.count,'طلب','',{of:'انضمام'})} بانتظار المشرفة`,text:()=>'توافق عليها مشرفة الفريق من تطبيقها، ويمكن تفعيلها من هنا.'},
  captain_due:{icon:'credit-card',owner:'المالية',action:'كشف الكباتن',title:x=>`${M(x.amount||0)} مستحقة على ${counted(x.count,'كابتن','',{after:true})}`,text:()=>'تحصيل الكباتن مستقل عن التسليم.'},

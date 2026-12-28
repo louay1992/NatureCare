@@ -40,6 +40,8 @@ export const SORTS={
   status:column('الحالة',states('غير المعتمدة أولًا','المرفوضة أولًا'))}},
  // One warehouse has three orders on the server, each with one direction, and its own menu.
  stock:{blank:'name',columns:{name:column('المنتج',WORDS.slice(0,1),{names:{asc:'name'}}),quantity:column('المتاح',COUNT.slice(0,1),{names:{desc:'quantity'}}),recent:column('آخر حركة',DATES.slice(0,1),{names:{desc:'recent'}})}},
+ // «ينفد قريبًا»: three orders too, the one that runs out first before the others.
+ runout:{blank:'urgent',columns:{days:column('يكفي',[['asc','الأقرب نفادًا أولًا']],{names:{asc:'urgent'}}),sold:column('مبيع 28 يومًا',COUNT.slice(0,1),{names:{desc:'sold'}}),name:column('المنتج',WORDS.slice(0,1),{names:{asc:'name'}})}},
  // ---- whole in the browser ----
  products:{blank:'',said:'الترتيب الأساسي',columns:{name:column('المنتج',WORDS),category:column('الصنف',WORDS),price:column('السعر',MONEY),cost:column('التكلفة',MONEY),limit:column('حد الطلب',COUNT),
   stock:column('المتاح',[['asc','الأقل أولًا'],['desc','الأكثر أولًا']],{both:true}),availability:column('التوفّر',states('المتاحة أولًا','غير المتاحة أولًا')),issues:column('الجاهزية',[['desc','الناقصة أولًا'],['asc','الجاهزة أولًا']]),

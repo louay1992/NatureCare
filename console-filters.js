@@ -65,6 +65,8 @@ const SECTIONS=[
  {key:'activity',on:at('activity'),of:s=>s.audit.filters,bar:PANEL,search:'search',fields:{kind:['النوع',by('data-audit-filter')],action:['العملية',by('data-audit-filter')],from:['من'],to:['إلى']}},
  {key:'stock',on:s=>s.route==='stock'&&!!s.stock.warehouse&&s.stock.tab==='inventory',of:s=>s.stock,bar:PANEL,search:'search',none:{availability:'all',sort:'name'},quiet:['sort'],
   fields:{category:['الصنف',by('data-stock-field')],availability:['التوفّر',by('data-stock-field')]}},
+ {key:'runout',on:s=>s.route==='stock'&&!s.stock.warehouse&&s.stock.view==='runout',of:s=>s.runout,bar:PANEL,search:'search',none:{state:'short',sort:'urgent'},quiet:['sort'],
+  fields:{state:['الحالة',pressed('runout-state')],warehouse:['المستودع',by('data-runout-field')],category:['الصنف',by('data-runout-field')]}},
  // The invoices and transfers of one warehouse stand inside it with the same filters, all but the warehouse.
  {key:'invoices',on:s=>s.route==='invoices'||s.route==='stock'&&!!s.stock.warehouse&&s.stock.tab==='invoices',of:s=>s.invoices,bar:PANEL,search:'search',none:{status:'all'},
   fields:{warehouse:['المستودع',by('data-invoice-field'),at('invoices')],status:['الحالة',by('data-invoice-field')]}},

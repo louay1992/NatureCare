@@ -198,7 +198,7 @@ const offered=(p,mode)=>Boolean(p.active&&(mode!=='member'||(p.app_published&&p.
 
 // The picture of each product (the gallery cover, then the card, then any photo), read once for what the server sent.
 const PICTURES=new WeakMap();
-function pictures(media){
+export function pictures(media){
   if(!media)return new Map();
   let map=PICTURES.get(media);if(map)return map;
   PICTURES.set(media,map=new Map());
@@ -206,7 +206,7 @@ function pictures(media){
   for(const m of media){const url=m.gallery_cover?.url||m.thumb_url||m.url,old=map.get(m.product_id);if(m.kind==='image'&&url&&(!old||rank(m)<old.rank))map.set(m.product_id,{rank:rank(m),url});}
   return map;
 }
-const thumb=url=>`<span class="pick-thumb">${url?`<img src="${E(url)}" alt="" loading="lazy" decoding="async">`:icon('package')}</span>`;
+export const thumb=url=>`<span class="pick-thumb">${url?`<img src="${E(url)}" alt="" loading="lazy" decoding="async">`:icon('package')}</span>`;
 // What the captain of the area has on the shelf; nothing is said while it is not known.
 const shelf=(stock,id,qty=0,none='غير متوفر في مستودع المنطقة')=>{const n=stock?.get(id);return n===undefined?'':`<small class="pick-stock${n<1||n<qty?' short':''}">${n<1?none:'المتاح '+N(n)+(n<qty?' فقط':'')}</small>`;};
 const teamOf=(d,m)=>d.teams.find(t=>t.id===m?.team_id);

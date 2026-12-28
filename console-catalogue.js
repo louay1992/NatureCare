@@ -30,7 +30,7 @@ export const PRODUCT_STATUS={published:['منشور','delivered'],published_issu
 export const saleState=p=>`<p>الحالة الحالية: ${pill(PRODUCT_STATUS,p.status||'draft')} ${p.active===false&&p.status!=='stopped'?'· موقوف البيع':''}</p><div class="button-row wrap">${p.active===false?button('استئناف البيع','cat-one','resume:'+p.id,'secondary'):button('إيقاف البيع مؤقتًا','cat-one','stop:'+p.id,'secondary')}</div>`;
 // Two numbers of the home page that are no status of their own: what the marketers see, complete or not, and what is on
 // sale with three pieces or fewer left in all stores (the same rule as admin_attention).
-const HOME_SETS={app:['في التطبيق',p=>p.status==='published'||p.status==='published_issues'],low:['مخزون منخفض',p=>onSale(p)&&available(p)<=3]};
+const HOME_SETS={app:['في التطبيق',p=>p.status==='published'||p.status==='published_issues'],low:['قليل في كل المستودعات',p=>onSale(p)&&available(p)<=3]};
 export const COLLECTION_STATUS={draft:['مسودة','closed'],scheduled:['مجدولة','assigned'],active:['نشطة','delivered'],ended:['منتهية','cancelled']};
 export const ISSUES={archived:['المنتج مؤرشف','publish','archived'],name:['اسم المنتج','basics','name'],category:['صنف فعّال','basics','category_id'],price:['سعر البيع','pricing','price'],
  cost:['تكلفة الشركة','pricing','cost'],limit:['الحد الأعلى للقطع في الطلب','pricing','max_order_qty'],profit_cap:['سقف إضافة المسوّقة','pricing','profit_cap'],

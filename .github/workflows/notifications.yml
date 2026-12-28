@@ -171,6 +171,8 @@ jobs:
             commands: |
               node tests/console-decisions-browser.cjs
               node tests/console-round-payment-browser.cjs
+          - group: runout
+            commands: node tests/console-runout-browser.cjs
           - group: prices
             commands: node tests/console-price-table-browser.cjs
           - group: filters

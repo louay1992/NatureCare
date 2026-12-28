@@ -22,6 +22,7 @@ import {blankDiagnostics,diagnosticsController} from './console-diagnostics.js';
 import {excelReport,excelRead,cancelExcelJobs} from './console-excel.js';
 import {inventoryChangesFromCells} from './console-inventory.js';
 import {blankStock,blankInvoices,stockQuery,movementTable,STOCK_PAGE_SIZE,invoiceStates,packSheet,packSync,packMax,packPaint,packDone} from './console-stock.js';
+import {blankRunout,runoutQuery,hasRunout,runoutRow,underOf,fillable,fillTo,RUNOUT_STATES,RUNOUT_SIZE} from './console-runout.js';
 import {editStockInvoice,drawInvoiceDetails,invoiceDetails} from './console-invoice-editor.js';
 import {recordBar} from './console-record-bar.js';
 import {blankTransfers,drawTransfer,transferDetails,transferStatus} from './console-transfers.js';
@@ -29,7 +30,7 @@ import {blankShipping,shippingController} from './console-shipping.js';
 import {coverageEditor, coverageMode, editCoverageBands, readCoverageEditor, updateCoverageEditor} from './console-coverage.js';
 import {blankInvest,investController} from './console-invest.js';
 import {practice,accountForm} from './console-practice.js';
-import {ROUTES,sectionOf,ORDER_STATES,blankData,narrowBoot,catchUpOnArrival,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision,lookup,dayKey,counted} from './console-model.js';
+import {ROUTES,sectionOf,ORDER_STATES,blankData,narrowBoot,catchUpOnArrival,escapeHTML as E,money,date,attention,searchResults,areaReady,orderActions,priceDecision,lookup,dayKey,counted,number as N} from './console-model.js';
 import {ConsoleBackend} from './console-data.js';
 import {thresholdForm,thresholdValues,thresholdProblem,showThresholdProblem,thresholdSync} from './console-customer-thresholds.js';
 import {manageMarketerHomeCards} from './console-home-cards.js';
@@ -274,7 +275,7 @@ const adminAi=createAdminAi({
  openSource:openAdminAiSource,
 });
 const blankPaymentStats=()=>({result:null,loading:false,error:''});
-const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),incentiveSettings:blankIncentiveSettings(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest(),waitSupply:blankWaitSupply(),inquiries:blankInquiries()};
+const state={rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),runout:blankRunout(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),incentiveSettings:blankIncentiveSettings(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest(),waitSupply:blankWaitSupply(),inquiries:blankInquiries()};
 const transition=transitionController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)});
 const otpWindow=otpWindowController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)});
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
@@ -373,7 +374,7 @@ const inventorySections={
  movements:inventorySection({route:'stock',topics:['stock'],attr:'data-movement-row',active:()=>inside()&&state.stock.tab==='movements',model:()=>state.stock,field:'movements',offset:'movementOffset',
   rpc:'admin_inventory_movements',params:()=>({p_warehouse:state.stock.warehouse,p_offset:state.stock.movementOffset}),hears:signal=>thisWarehouse(signal),gapMs:5000,plain:()=>true}),
  // The directory of warehouses is whole: no pages, and the supply panel above it.
- warehouses:{route:'stock',topics:['stock'],attr:'data-warehouse-row',active:()=>state.route==='stock'&&!state.stock.warehouse,gapMs:5000,
+ warehouses:{route:'stock',topics:['stock'],attr:'data-warehouse-row',active:()=>state.route==='stock'&&!state.stock.warehouse&&!runoutRoute(),gapMs:5000,
   slice:(slice=>()=>slice)({page:null,get result(){const rows=state.stock.warehouses;if(!rows)return null;if(this.page?.rows!==rows)this.page={rows,total:rows.length,offset:0};return this.page;},
    set result(page){this.page=page;state.stock.warehouses=page.rows;},get loading(){return state.stock.loading;}}),
   size:()=>Infinity,offset:()=>0,key:()=>'',total:page=>page.total,plain:()=>true,first(){},
@@ -491,11 +492,12 @@ const SORTED={
  transfers(){state.transfers.offset=0;return loadInventory({paging:1});},
  invoices(){clearTimeout(stockTimer);state.invoices.offset=0;return loadInventory({paging:1});},
  stock(sort){clearTimeout(stockTimer);Object.assign(state.stock,{sort,offset:0});return loadInventory({paging:1});},
+ runout(sort){clearTimeout(stockTimer);Object.assign(state.runout,{sort,offset:0});return loadInventory({paging:1});},
  warehouses:()=>paintInventory(),finance:()=>render(),collections:()=>paintCatalogue(),categories:()=>paintCatalogue(),
  products(){paintCatalogueResults();const field=document.querySelector('#page .nc-sort-field');if(field)field.outerHTML=sortField(state,'products');},
  joins(){state.teams.memberships.offset=0;paintTeams();},practice(){state.teams.practice.offset=0;paintTeams();}
 };
-const sorts=createSorts({probe:()=>backend.listsSort(),reveal:revealPaged,own:{orders:()=>state.orders.filters.sort,stock:()=>state.stock.sort},read:(list,value)=>SORTED[list.split(':')[0]](value),
+const sorts=createSorts({probe:()=>backend.listsSort(),reveal:revealPaged,own:{orders:()=>state.orders.filters.sort,stock:()=>state.stock.sort,runout:()=>state.runout.sort},read:(list,value)=>SORTED[list.split(':')[0]](value),
  learned(){if(state.route==='orders'&&state.orders.result)paintOrders();else if(state.route==='teams')paintTeams();else if(state.route==='staff')paintUsers();else if(inventoryRoute())paintInventory();}});
 state.sorts=sorts;
 // What those steps are, the state in the row, and the next order that waits (console-order-steps.js).
@@ -651,7 +653,7 @@ function clean(){
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
  state.attentionFailed=false;
- state.coverageOptions=null;state.coverageError='';adminAi.reset();queueWork.reset();decisions.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;dialogs.reset();for(const d of document.querySelectorAll('dialog[open]'))d.close();sheet.replaceChildren();state.loading=false;root.innerHTML='';
+ state.coverageOptions=null;state.coverageError='';adminAi.reset();queueWork.reset();decisions.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.runout=blankRunout();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;dialogs.reset();for(const d of document.querySelectorAll('dialog[open]'))d.close();sheet.replaceChildren();state.loading=false;root.innerHTML='';
 }
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console">${bloom()}<span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحبًا بعودتك</span><h2>دخول الإدارة</h2><p>يلزم استخدام حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
@@ -1067,7 +1069,9 @@ const stepBack=()=>new Promise(done=>{addEventListener('popstate',()=>setTimeout
 const PLACES={
  orders:w=>{if(w.search)state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,search:w.search};},
  catalogue:w=>{const tab={availability:'inquiries'}[w.page]||w.page;if(tab)Object.assign(state.catalogue,{tab,selected:[]});if(tab==='inquiries'){state.inquiries.product='';void inquiriesWork.load();}},
- stock:w=>{if(w.page==='supply')Object.assign(state.stock,{supplyTab:'requests',warehouse:''});},
+ stock:w=>{if(w.page==='supply')Object.assign(state.stock,{supplyTab:'requests',view:'',warehouse:''});
+  // The list starts from what the way says alone, so that its number is the one she pressed.
+  if(w.page==='runout'&&!state.runout.missing){const {missing}=state.runout;Object.assign(state.stock,{view:'runout',warehouse:''});state.runout={...blankRunout(),missing,state:RUNOUT_STATES.includes(w.filter.state)?w.filter.state:'short'};}},
  teams:w=>{state.teams.tab=w.page==='requests'?'requests':'live';},
  shipping:w=>{if(w.filter.tab)state.shipping.tab=w.filter.tab;},
  incentives:w=>{if(STATUS_FILTERS.some(([status])=>status===w.filter.status))Object.assign(state.incentives,{status:w.filter.status,offset:0,result:null});},
@@ -1146,7 +1150,7 @@ const keptFilters=filterKeeper({state,page:()=>$('page'),load:{
  teams:fromFirst(()=>state.teams,()=>{clearTimeout(teamsTimer);return loadTeams();}),
  staff:fromFirst(()=>state.users,()=>{clearTimeout(usersTimer);return loadUsers();}),admins:()=>paintUsers(),
  activity:fromFirst(()=>state.audit,()=>{clearTimeout(auditTimer);return loadAudit();}),
- ...Object.fromEntries(['stock','invoices','transfers'].map(key=>[key,fromFirst(()=>state[key],()=>{clearTimeout(stockTimer);return loadInventory();})])),
+ ...Object.fromEntries(['stock','runout','invoices','transfers'].map(key=>[key,fromFirst(()=>state[key],()=>{clearTimeout(stockTimer);return loadInventory();})])),
  finance:()=>render(),coverage:()=>render(),pickups:()=>void loadPickups(),
  shipping:fromFirst(()=>state.shipping.orders,()=>shippingWork.load()),
  ...Object.fromEntries(['stock','cash','requests','analytics'].map(key=>['peer-'+key,fromFirst(()=>state.peerTransfers[key],()=>peerWork.load())])),
@@ -3545,6 +3549,7 @@ async function startCommand(id){
  // The two lists whose filters are kept start from this one alone.
  if(c.action==='order-view')return openOrders(QUICK_VIEWS.find(x=>x[0]===c.value)[2]);
  if(c.action==='cat-status')return openCatalogue({status:c.value});
+ if(c.action==='stock-view')return openTarget({route:'stock',filter:{page:c.value,state:'short'}});
  if(c.route&&state.route!==c.route&&!await navigate(c.route))return;
  // An account with some sections reads each one as it enters it: its form is drawn from what was read.
  if(c.route&&state.scoped&&!state.loaded){await entering;if(session!==generation||state.route!==c.route||!state.loaded||sheet.open)return;}
@@ -3570,7 +3575,7 @@ function stepsNow(){
 function renderSearch(){
  const asked=askedNumber(searchQuery),sections=sectionResults(searchQuery,state.routes||ROUTES),asks=orderIntent(),
   // What the words themselves already ask for (console-presentation.js) is not offered a second time.
-  commands=[...commandResults(searchQuery,mayStart),...filterResults(searchQuery,canRead).filter(f=>f.title!==asks?.title)],steps=stepResults(searchQuery,stepsNow()),bare=!searchQuery.trim();
+  commands=[...commandResults(searchQuery,mayStart),...filterResults(searchQuery,canRead).filter(f=>f.title!==asks?.title&&(f.action!=='stock-view'||hasRunout(state)))],steps=stepResults(searchQuery,stepsNow()),bare=!searchQuery.trim();
  const known=searchResults(state.data,asked??searchQuery),found=serverResults(known),answered=found.some(r=>r.type==='order');
  // Only the server knows whether an order is postponed: its orders take the place of what this page knew, once they are here,
  // and until then each line says that its appointment is not known yet.
@@ -3625,6 +3630,8 @@ let stockRevision=0, stockTimer, productMovements=null, shownInvoice=null, packO
 const inventoryRoute=()=>['stock','invoices','transfers'].includes(state.route);
 const transferRoute=()=>state.route==='transfers'||(state.route==='stock'&&state.stock.tab==='transfers');
 const invoiceRoute=()=>state.route==='invoices'||(state.route==='stock'&&state.stock.tab==='invoices');
+// «ينفد قريبًا» stands beside the directory of the warehouses (console-runout.js).
+const runoutRoute=()=>state.route==='stock'&&!state.stock.warehouse&&state.stock.view==='runout';
 const inWarehouse=id=>state.user&&state.route==='stock'&&state.stock.warehouse===id;
 
 const listWarehouse=model=>(state.route==='stock'?state.stock.warehouse:model.warehouse)||null;
@@ -3636,13 +3643,17 @@ const inventoryRows=page=>({...page,rows:page.rows.map(row=>row.id==null&&row.pr
 
 function paintInventory({top:resetTop=false}={}) {
  const active=document.activeElement,spots=pagerSpots(),pressed=pagerFocus(active);
- const attr=['data-stock-search','data-invoice-search','data-stock-field','data-invoice-field','data-transfer-field'].find(a=>active?.hasAttribute(a));
+ const attr=['data-stock-search','data-invoice-search','data-runout-search','data-stock-field','data-invoice-field','data-transfer-field','data-runout-field'].find(a=>active?.hasAttribute(a));
  const previous=attr&&active.getAttribute(attr);
  const from=active?.selectionStart,to=active?.selectionEnd;
+ // The view and the state that were pressed keep the keyboard, and the row of states its place on a phone.
+ const tab=active?.closest?.('#page [data-action=runout-state],#page [data-action=stock-view]'),slid=$('page')?.querySelector('.ro-states')?.scrollLeft;
  const position=$('page')?.querySelector('.stock-data');
  const top=position?.scrollTop, left=position?.scrollLeft;
  render();
  settlePagers(spots);
+ if(slid)$('page')?.querySelector('.ro-states')?.scrollTo({left:slid,behavior:'instant'});
+ if(tab)$('page')?.querySelector(`[data-action="${tab.dataset.action}"][data-value="${tab.dataset.value}"]`)?.focus({preventScroll:true});
  const table=$('page')?.querySelector('.stock-data');
  // A new page starts at its first row; any other repaint keeps the table where she scrolled it.
  if(table&&top!=null){table.scrollTop=resetTop?0:top;table.scrollLeft=left;}
@@ -3660,7 +3671,7 @@ function paintInventory({top:resetTop=false}={}) {
 // «مسح البحث والفلاتر» of a list whose search and filters hide every row (noRows, console-views.js): the section's own fields go
 // back to their first values and the list is read again.
 function clearList(which){
- const models={stock:[state.stock,{search:'',category:'',availability:'all'}],invoices:[state.invoices,{search:'',warehouse:'',status:'all'}],transfers:[state.transfers,{warehouse:'',status:'all'}]};
+ const models={stock:[state.stock,{search:'',category:'',availability:'all'}],runout:[state.runout,{search:'',category:'',warehouse:'',state:'short'}],invoices:[state.invoices,{search:'',warehouse:'',status:'all'}],transfers:[state.transfers,{warehouse:'',status:'all'}]};
  if(models[which]){const [model,blank]=models[which];clearTimeout(stockTimer);Object.assign(model,blank,{offset:0});void loadInventory();}
  else if(which==='products'){state.catalogue.filters={...state.catalogue.filters,search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',availability:''};paintCatalogue();}
  else if(which==='teams'){const page=state.teams[state.teams.tab];if(page){page.query='';page.offset=0;paintTeams();}}
@@ -3672,15 +3683,20 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  if(!state.user||!inventoryRoute())return;
  const revision=++stockRevision,session=generation,route=state.route;
  const stock=state.stock,inv=state.invoices,transfers=state.transfers;
- const invoices=invoiceRoute(),transferList=transferRoute();
- const target=transferList?transfers:invoices?inv:stock;
+ const invoices=invoiceRoute(),transferList=transferRoute(),runout=runoutRoute()?state.runout:null;
+ const target=runout||(transferList?transfers:invoices?inv:stock);
  const warehouse=route==='stock'?stock.warehouse:target.warehouse;
  const current=()=>revision===stockRevision&&session===generation&&state.route===route;
- const shown=()=>transferList?transfers.page:invoices?inv.page:stock.tab==='movements'?stock.movements:stock.page;
+ const shown=()=>runout?runout.page:transferList?transfers.page:invoices?inv.page:stock.tab==='movements'?stock.movements:stock.page;
  target.loading=true;if(invoices||transferList)void sorts.learn();
  if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;paintInventory();}
  try{
-  if(route==='stock'&&(overview||!stock.warehouses)){
+  if(runout){
+   // The warehouses say who stands in each, and whether this server has the rule.
+   const [page,list]=await Promise.all([inventoryPage('admin_stock_runout',runoutQuery(runout),runout,'offset',current),overview||!stock.warehouses?backend.rpc('admin_inventory_warehouses'):null]);
+   if(!current())return;
+   runout.page=page;if(list)stock.warehouses=list;
+  }else if(route==='stock'&&(overview||!stock.warehouses)){
    const [list,attention]=await Promise.all([
     backend.rpc('admin_inventory_warehouses'),
     state.scoped&&!warehouse?backend.stockAttention().catch(()=>null):null
@@ -3689,7 +3705,8 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
    if(attention)state.data.stockAttention=attention;
    stock.warehouses=list;
   }
-  if(transferList){
+  if(runout);
+  else if(transferList){
    const page=await inventoryPage('stock_transfer_page',transferQuery(),transfers,'offset',current);
    if(current())transfers.page=page;
   }else if(invoices){
@@ -3707,6 +3724,8 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
   if(current()){target.error='';target.pageError='';target.failed=null;}
  }catch(e){
   if(current()){
+   // An older server: the warehouses as they always were, without a word.
+   if(runout&&missingFunction(e)){Object.assign(runout,{missing:true,loading:false});stock.view='';return loadInventory({overview:true});}
    if((invoices||transferList)&&sorts.refused(e,transferList?'transfers':'invoices'))return loadInventory({overview,quiet,paging});
    const message=arabicError(e,'تعذّر تحميل البيانات.'),page=shown();
    if(page){target.pageError=message;target.failed=paging;}else target.error=message;
@@ -3757,6 +3776,49 @@ function selectInventoryWarehouse(id) {
  Object.assign(state.stock,{warehouse:id,tab:'inventory',offset:0,
   movementOffset:0,page:null,movements:null,error:'',packed:null});
  void loadInventory();
+}
+
+// «ينفد قريبًا»: a warehouse of a line opens at that product, and Back in its header returns to the list.
+function runoutWarehouse(value){
+ const [warehouse,id]=value.split(':'),row=runoutRow(state,id);if(!row)return;
+ Object.assign(state.stock,{search:row.name.slice(0,120),category:'',availability:'all'});selectInventoryWarehouse(warehouse);
+}
+// The warehouses of a line unfold where they stand: nothing else is drawn again, and nothing is read.
+function unfoldRunout(id,control){
+ const {open}=state.runout,line=control.closest('tr'),on=!open.has(id);
+ if(on){open.add(id);line.insertAdjacentHTML('afterend',underOf(state,id));}else{open.delete(id);if(line.nextElementSibling?.matches('[data-runout-under]'))line.nextElementSibling.remove();}
+ line.classList.toggle('open',on);control.setAttribute('aria-expanded',String(on));
+}
+// A transfer of one product, to the warehouse that is short of it or to the one she chooses among them.
+async function runoutTransfer(value){
+ if(busy||state.error||!canEdit('transfers'))return;
+ const [warehouse,id]=value.includes(':')?value.split(':'):['',value],session=generation,limit=state.runout.page?.threshold;let page=state.runout.page,row=runoutRow(state,id);if(!row)return;
+ const title='مناقلة '+row.name;let modal=0;const current=()=>session===generation&&modal===modalGeneration&&sheet.open,say=(head,text)=>{sheet.innerHTML=sheetHead(title)+`<div class="sheet-body">${empty(head,text,'','','warehouse')}</div>`;sheet.querySelector('button')?.focus({preventScroll:true});};
+ // The list of one warehouse does not say what the main one has.
+ if(!page.warehouses.some(w=>w.main)){
+  editor=null;dirty=false;openSheet(sheetHead(title)+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');modal=modalGeneration;
+  try{page=await backend.rpc('admin_stock_runout',{...runoutQuery({...blankRunout(),search:row.name,state:'all'})});}
+  catch(e){if(current())sheet.innerHTML=sheetHead(title)+`<div class="sheet-body">${readError(arabicError(e),'runout-transfer:'+value)}</div>`;return;}
+  if(!current())return;
+  row=page.rows.find(r=>r.product_id===id)||{...row,warehouses:[]};
+ }
+ const only=warehouse||(state.runout.page.warehouses.length===1?state.runout.warehouse:''),to=fillable(row,page).filter(w=>!only||w.id===only),main=page.warehouses.find(w=>w.main),source=row.warehouses.find(w=>w.id===main?.id),name=w=>page.warehouses.find(x=>x.id===w.id)?.name||'';
+ const captains=w=>state.data.captains.filter(c=>c.active&&c.warehouse_id===w.id).map(c=>c.name).join('، ');
+ if(!to.length){if(!modal){openSheet(sheetHead(title));modal=modalGeneration;}say('لا كمية متاحة في المستودع الرئيسي','تخرج المناقلات منه وحده. يلزم إدخال الكمية بفاتورة شراء أولًا.');return;}
+ if(to.length>1){
+  editor=null;dirty=false;
+  openSheet(sheetHead(title,`في المستودع الرئيسي ${counted(source.available,'قطعة','متاح')}. يلزم اختيار المستودع المطلوب تعبئته.`)+`<div class="sheet-body"><div class="low-stock-choices">${to.map(w=>`<button type="button" class="low-stock-choice" data-action="runout-transfer" data-value="${E(w.id+':'+id)}"><span class="round-icon ${w.available<1?'red':'amber'}">${icon('warehouse')}</span><span><b>${E(name(w))}</b><small>${E([captains(w),w.incoming?'في الطريق إليه '+N(w.incoming):''].filter(Boolean).join(' · '))}</small></span><span class="low-count">${w.available<1?'نافد':'المتاح '+N(w.available)}</span>${icon('caret-left')}</button>`).join('')}</div></div>`);
+  sheet.querySelector('.low-stock-choice')?.focus({preventScroll:true});return;
+ }
+ const [at]=to;
+ if(!captains(at)){openSheet(sheetHead(title));say('لا كابتن مرتبط بـ'+name(at),'المناقلة تُسند إلى كابتن مستودع الوجهة. يلزم ربط كابتن فعّال بالمستودع ثم إعادة المحاولة.');return;}
+ editor=null;dirty=false;
+ transferModal(null,at.id,{source_id:main.id,threshold:limit??page.threshold,total:1,note:'تعبئة المخزون المنخفض في '+name(at),
+  items:[{product_id:id,name:row.name,qty:fillTo(at,limit??page.threshold),available:at.available,source_available:source.available}]});
+}
+function runoutInvoice(id){
+ const row=runoutRow(state,id),page=state.runout.page;if(!row||!canEdit('invoices'))return;
+ createInvoice(state.runout.warehouse||page.warehouses.find(w=>w.main)?.id||'',null,{id:row.product_id,name:row.name,code:row.code});
 }
 
 async function showProductMovements(id,offset=0) {
@@ -3839,11 +3901,11 @@ async function savePack(form) {
  }finally{if(snapshot===generation)busy=false;}
 }
 
-function createInvoice(warehouse,corrects=null) {
+function createInvoice(warehouse,corrects=null,product=null) {
  if(!state.user||busy||!inventoryRoute())return;
  editor=null;dirty=false;
  const session=generation;
- editStockInvoice({sheet,show:openSheet,client,backend,verify:verifyAccess,warehouse,corrects,
+ editStockInvoice({sheet,show:openSheet,client,backend,verify:verifyAccess,warehouse,corrects,product,
   warehouses:state.data.warehouses,captains:state.data.captains,owner:state.user.id,
   dirty:value=>{if(session===generation)dirty=value;},lock:value=>{if(session===generation)busy=value;},
   onSaved:async id=>{
@@ -3964,7 +4026,7 @@ async function openAdminAiSource(link,response,view){
    if(view.current()&&await leave(true)){
     state.data.stockAttention=stock;
     state.stock.supplyTab=link.kind==='stock-holds'?'holds':'requests';
-    state.stock.warehouse='';
+    Object.assign(state.stock,{view:'',warehouse:''});
     navigate('stock');
     requestAnimationFrame(()=>$('supply-panel')?.scrollIntoView({block:'start'}));
    }
@@ -4062,13 +4124,21 @@ async function quickCountAction(action,value) {
  }
 }
 
-async function inventoryClick(action,value) {
+async function inventoryClick(action,value,control=null) {
  if(action.startsWith('inventory-quick-'))return quickCountAction(action,value);
  const stock=state.stock,inv=state.invoices,transfers=state.transfers;
  const delta=value==='next'?STOCK_PAGE_SIZE:-STOCK_PAGE_SIZE;
  let paging=null;
  switch(action){
   case 'inventory-warehouse': selectInventoryWarehouse(value);return;
+  case 'stock-view': Object.assign(stock,{view:value==='runout'?'runout':'',warehouse:''});return loadInventory({overview:!value});
+  case 'stock-short': Object.assign(stock,{tab:'inventory',search:'',category:'',availability:'short',offset:0});break;
+  case 'runout-state': if(!RUNOUT_STATES.includes(value)||value===state.runout.state)return;clearTimeout(stockTimer);Object.assign(state.runout,{state:value,offset:0});break;
+  case 'runout-page': if(!(paging=pageMove(value,state.runout,'offset',state.runout.page,RUNOUT_SIZE)))return;break;
+  case 'runout-open': return unfoldRunout(value,control);
+  case 'runout-warehouse': return runoutWarehouse(value);
+  case 'runout-transfer': return runoutTransfer(value);
+  case 'runout-invoice': return runoutInvoice(value);
   case 'inventory-tab':
    if(!['inventory','movements','invoices','transfers'].includes(value))return;
    stock.tab=value;stock.error='';inv.page=null;inv.offset=0;transfers.page=null;transfers.offset=0;
@@ -4108,17 +4178,17 @@ document.addEventListener('change',e=>{
  else if(choice.dataset.pageSize==='inventory-page'){state.stock.pageSize=n;state.stock.offset=0;void loadInventory();}
 });
 document.addEventListener('change',e=>{
- const input=e.target,key=input.dataset.stockField||input.dataset.invoiceField||input.dataset.transferField;
+ const input=e.target,key=input.dataset.stockField||input.dataset.invoiceField||input.dataset.transferField||input.dataset.runoutField;
  if(!key||!inventoryRoute())return;
- const model=input.hasAttribute('data-transfer-field')?state.transfers:input.hasAttribute('data-invoice-field')?state.invoices:state.stock;
+ const model=input.hasAttribute('data-runout-field')?state.runout:input.hasAttribute('data-transfer-field')?state.transfers:input.hasAttribute('data-invoice-field')?state.invoices:state.stock;
  model[key]=input.value;
  model.offset=0;
  void loadInventory();
 });
 document.addEventListener('input',e=>{
  const input=e.target;
- if(!input.matches('[data-stock-search],[data-invoice-search]')||!inventoryRoute())return;
- const model=input.hasAttribute('data-invoice-search')?state.invoices:state.stock;
+ if(!input.matches('[data-stock-search],[data-invoice-search],[data-runout-search]')||!inventoryRoute())return;
+ const model=input.hasAttribute('data-runout-search')?state.runout:input.hasAttribute('data-invoice-search')?state.invoices:state.stock;
  model.search=input.value;
  model.offset=0;
  stockRevision++;
@@ -4249,7 +4319,7 @@ document.addEventListener('click',async e=>{
   }
   return;
  }
- if(a.startsWith('inventory-')||a.startsWith('invoice-')||a.startsWith('transfer-'))return inventoryClick(a,v);
+ if(['inventory-','invoice-','transfer-','runout-'].some(x=>a.startsWith(x))||a==='stock-view'||a==='stock-short')return inventoryClick(a,v,b);
  if(a==='fam-open')return openFamilyProduct(v);
  if(a.startsWith('fam-')||a.startsWith('plink-'))return studioSide.click(a,v);
  if(a==='cat-family'){const c=state.catalogue;c.folded=c.folded.includes(v)?c.folded.filter(x=>x!==v):[...c.folded,v];paintCatalogue();return;}
@@ -4340,13 +4410,14 @@ document.addEventListener('click',async e=>{
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v),list=()=>{
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;keepOrderFilters();}
   if(x.route==='catalogue')return openCatalogue(x.filter);
-  // The stock page lists stores, never the products this number counts.
+  // «ينفد قريبًا» lists what this number counts. A server without it counted by the rule of the products page.
+  if(x.filter?.page==='runout'&&canRead('stock')&&!state.runout.missing)return openTarget(x);
   if(x.id==='low_stock'&&canRead('catalogue'))return openCatalogue({status:'low'});
   if(x.id==='memberships')return openTeams({tab:'memberships'});
   navigate(x.id==='withdrawals'?'pickups':x.route,x.id==='withdrawals'?{status:'pending'}:x.id==='captain_due'?{due:true}:{});};
   if(x)return DECIDED[v]?openDecided(b,v,list):list();}
  if(a==='supply-tab'){state.stock.supplyTab=v;render();}
- if(a==='supply-open'){state.stock.supplyTab=v;state.stock.warehouse='';navigate('stock');requestAnimationFrame(()=>document.getElementById('supply-panel')?.scrollIntoView({block:'start'}));}
+ if(a==='supply-open'){Object.assign(state.stock,{supplyTab:v,view:'',warehouse:''});navigate('stock');requestAnimationFrame(()=>document.getElementById('supply-panel')?.scrollIntoView({block:'start'}));}
  if(a==='supply-action'){const [id,act]=v.split(':');if(!busy){busy=true;try{await withBusy(b,()=>backend.supplyAction(id,act,null),'جارٍ الإرسال…');notify(act==='seen'?'سُجّل اطلاعك على طلب التوريد وأُخطر الكابتن.':'سُجّل تجهيز طلب التوريد وأُخطر الكابتن.');state.data.stockAttention=await backend.stockAttention().catch(()=>state.data.stockAttention);render();}catch(e){failed(e,'تعذّر تحديث طلب التوريد. يمكن إعادة المحاولة.');}finally{busy=false;}}}
  if(a==='studio-tab')studioTab(v);
  if(a==='studio-fix'){const [tab,f]=v.split(':');studioTab(tab,f);}

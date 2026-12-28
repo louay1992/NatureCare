@@ -36,6 +36,7 @@ files.push('console-order-page.js');
 files.push('console-record-bar.js','console-way.js','console-queue.js','console-audit.js','console-decisions.js');
 files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
 files.push('console-feedback.js','console-errors.js','console-access.js','console-feedback.css');
+files.push('console-runout.js');
 files.push('console-phone-lists.js','console-phone-lists.css');
 files.push('console-daily-search.js','console-picker.js','console-daily-sequence.js','console-team-work.js','console-team-work.css','console-daily-home.js','console-daily-home.css','console-daily-nav.js','console-daily-nav.css','console-daily-profile.js','console-daily-profile.css','console-daily-tables.js','console-daily-tables.css','console-daily-views.js','console-daily-views.css');
 files.push('console-presentation.js','console-presentation.css','console-records-polish.css','console-overview.css');
