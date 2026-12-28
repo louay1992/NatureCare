@@ -175,9 +175,9 @@ test('the incentives page counts the cycles that wait for a decision',async t=>{
 });
 
 // Each row, the list it opens and what that list is asked for.
-const opens=(key,{answers={},see})=>test(`«${key.split(':')[0]}» opens its list with its filter`,async t=>{
- const page=await home(t,DESK,{answers:{owner_has_strong_session:true,...answers},access:{role:'full',perms:[],is_owner:true}});
- await whole(page);await row(page,key).locator('button').first().click();await see(page);
+const opens=(key,{answers={},more=null,seen=null,see})=>test(`«${key.split(':')[0]}» opens its list with its filter`,async t=>{
+ const page=await home(t,DESK,{items:more?[...ITEMS,more]:ITEMS,answers:{owner_has_strong_session:true,...answers},access:{role:'full',perms:[],is_owner:true}});
+ await whole(page);if(seen)seen(await row(page,key).innerText());await row(page,key).locator('button').first().click();await see(page);
 });
 const asked=(page,name,match)=>page.waitForFunction(([name,match])=>window.calls.some(([n,args])=>n===name&&JSON.stringify(args).includes(match)),[name,match]);
 const SHIP={admin_shipping_orders:{total:4,rows:[],offset:0,limit:50},admin_shipping_overview:{companies:[],officers:[],officer_fees:[{captain_id:'c1',name:'سامي',orders:2,total:90000}],return_losses:[],reimbursements:[]},admin_shipping_settlements:{rows:[]}};
@@ -205,6 +205,15 @@ opens('tsa_review',{answers:{owner_tsa:TSA},async see(page){await asked(page,'ow
 opens('tsa_links',{answers:{owner_tsa:TSA},async see(page){await page.locator('details[data-link][open]').waitFor();}});
 
 const EXPRESS=(n,x)=>({id:uuid(500+n),no:500+n,created:ago(2),area_id:uuid(1),captain:'سامي',phase:'accepted',start_by:new Date(Date.now()+9*HOUR).toISOString(),due:new Date(Date.now()+9*HOUR).toISOString(),approval:'approved',response:{},...x});
+// A deposit the bell calls «يحتاج إجراء» stands in the list too, and opens the deposits that wait for their transfer to be checked.
+opens('invest_deposits',{more:item('invest_deposits','investments',{tab:'deposits',channel:'shamcash',status:'pending_review'},{count:2,amount:750000,currency:'ل.س',oldest:ago(50)}),
+ answers:{invest_admin_overview:{settings:{},currency:'ل.س',totals:{},attention:{shamcash_review:2},jobs:{}},invest_admin_deposits:{currency:'ل.س',total:0,offset:0,rows:[]}},
+ seen:text=>assert.match(text,/إيداعا شام كاش بانتظار التحقق.*750,000 ل\.س.*المسؤول: المالية.*منذ يومين/s),async see(page){
+ await asked(page,'invest_admin_deposits','{"channel":"shamcash","status":"pending_review","q":""}');
+ assert.equal(await page.locator('.inv-tab[aria-selected="true"]').getAttribute('data-value'),'deposits');
+ assert.equal(await page.locator('select[data-inv-filter="deposits:status"]').inputValue(),'pending_review','the filter is seen');
+ assert.equal(await page.evaluate(()=>window.calls.filter(c=>c[0]==='invest_admin_deposits').length),1,'the list is asked once, already filtered');
+}});
 opens('express',{answers:{express_admin:{paused:false,policies:{},orders:[EXPRESS(1,{response:{risk:true}}),EXPRESS(2,{approval:'dispute'}),EXPRESS(3,{response:{readiness:'call'}}),EXPRESS(4,{})]}},async see(page){
  const window=page.locator('.ex-dialog');await window.waitFor();
  await page.locator('[data-ex-order]').first().waitFor();

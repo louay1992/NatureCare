@@ -1094,6 +1094,7 @@ const PLACES={
   if(w.page==='runout'&&!state.runout.missing){const {missing}=state.runout;Object.assign(state.stock,{view:'runout',warehouse:''});state.runout={...blankRunout(),missing,state:RUNOUT_STATES.includes(w.filter.state)?w.filter.state:'short'};}},
  teams:w=>{state.teams.tab=w.page==='requests'?'requests':'live';},
  shipping:w=>{const s=state.shipping,{tab,waiting}=w.filter;if(tab)s.tab=tab;if(tab==='orders'&&waiting)Object.assign(s.orders,{filters:{...blankShipping().orders.filters,waiting},offset:0,result:null});},
+ investments:w=>{const {channel='',status=''}=w.filter;if(w.filter.tab==='deposits'){state.invest.tab='deposits';Object.assign(state.invest.deposits,{filters:{channel,status,q:''},offset:0,rows:[],loaded:false});}},
  telecom:w=>{telecomPlace=w.filter;},tsa:w=>{tsaPlace=w.filter;},
  incentives:w=>{if(STATUS_FILTERS.some(([status])=>status===w.filter.status))Object.assign(state.incentives,{status:w.filter.status,province:'',q:'',offset:0,result:null});},
  staff:w=>{if(USER_KINDS.some(([role])=>role===w.page))Object.assign(state.users,{role:w.page,offset:0,result:null});},

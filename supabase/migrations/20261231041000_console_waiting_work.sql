@@ -1,5 +1,6 @@
 -- Work that waits and nobody counted (console finding 44): exchanges near or past their deadline or needing a step,
--- Express follow-up, incentive cycles that wait for a statement, a decision or a payment, shipping, telecom, Sham Cash.
+-- Express follow-up, incentive cycles that wait for a statement, a decision or a payment, shipping, telecom, Sham Cash
+-- and the deposits of the investors.
 --
 -- A second light function (admin_waiting_work) instead of a heavier admin_attention, because
 --   * admin_attention refuses every account that is not a full administrator, while each part here belongs to one section
@@ -372,6 +373,15 @@ begin
       items := items || jsonb_build_object('id', r.k, 'tone', 'blue', 'count', r.n, 'amount', r.amount, 'oldest', r.oldest, 'names', r.names,
         'route', 'shipping', 'filter', jsonb_build_object('tab', 'settlements'));
     end loop;
+  end if;
+
+  -- Sham Cash deposits of the investors whose transfer nobody checked yet, the state the bell calls «يحتاج إجراء» too.
+  if public.console_can_access('investments', false) then
+    select count(*) n, sum(coalesce(declared_amount, amount)) amount, min(coalesce(submitted_at, created_at)) oldest into r
+      from naturecare_private.invest_deposits where channel = 'shamcash' and status = 'pending_review';
+    if r.n > 0 then items := items || jsonb_build_object('id', 'invest_deposits', 'tone', 'amber', 'count', r.n, 'amount', r.amount,
+      'currency', naturecare_private.currency_label(), 'oldest', r.oldest, 'route', 'investments',
+      'filter', jsonb_build_object('tab', 'deposits', 'channel', 'shamcash', 'status', 'pending_review')); end if;
   end if;
 
   -- The telecom panel is the owner's own, with the second step (telecom_panel); one line for each provider.

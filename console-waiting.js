@@ -1,5 +1,5 @@
-// The work that waits outside the orders list (admin_waiting_work): exchanges, fast delivery, incentives, shipping, telecom and
-// Sham Cash. They are rows of «يحتاج تدخلك» like the others. Each says how many, how late and who acts, and opens its own list
+// The work that waits outside the orders list (admin_waiting_work): exchanges, fast delivery, incentives, shipping, telecom,
+// Sham Cash and the deposits of the investors. They are rows of «يحتاج تدخلك» like the others. Each says how many, how late and who acts, and opens its own list
 // with exactly the filter it was counted by. The list of the home page never waits for them (console-home.js).
 import {number as N,money as M,date,counted,ago} from './console-model.js';
 
@@ -25,6 +25,7 @@ export const WAITING={
  shipping_payments:{icon:'wallet',owner:'المالية',action:'عرض الطلبات',title:x=>requests(x,'شحن')+' بانتظار تأكيد الدفع المسبق',text:x=>amount(x)&&'بقيمة '+amount(x)},
  shipping_fees:{icon:'wallet',owner:'المالية',action:'عرض الأجور',title:x=>requests(x,'شحن')+' بأجرة مستحقة للكابتن',text:x=>amount(x)&&'بقيمة '+amount(x),names:people},
  shipping_losses:{icon:'wallet',owner:'المالية',action:'عرض التعويضات',title:x=>counted(x.count,'مرتجع','',{of:'شحن'})+' بتعويض مستحق للكابتن',text:x=>amount(x)&&'بقيمة '+amount(x),names:people},
+ invest_deposits:{icon:'wallet',owner:'المالية',action:'مراجعة الإيداعات',title:x=>counted(x.count,'إيداع','',{of:'شام كاش'})+' بانتظار التحقق',text:x=>amount(x)&&'بقيمة '+amount(x)},
  telecom_review:{icon:'device-mobile',owner:'المالك',action:'مراجعة العمليات',title:x=>counted(x.count,'عملية','',{of:'اتصالات'})+' بانتظار التحقق',text:x=>said(x.names,amount(x)&&'بكلفة '+amount(x))},
  telecom_credit:{icon:'device-mobile',owner:'المالك',action:'عرض ردود الكلفة',title:x=>counted(x.count,'عملية','',{of:'اتصالات'})+' بانتظار ردّ الكلفة',text:x=>said(x.names,amount(x)&&'بكلفة '+amount(x))},
  tsa_review:{icon:'wallet',owner:'المالك',action:'مراجعة الحوالات',title:x=>counted(x.count,'عملية','',{of:'شام كاش'})+' للمراجعة',text:x=>amount(x)&&'بقيمة '+amount(x)},
