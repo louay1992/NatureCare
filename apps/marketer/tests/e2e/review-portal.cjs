@@ -294,14 +294,27 @@ async function runPortalReview({ page, shot, out }) {
     requestAnimationFrame(tick);
   });
   const recorded = () => page.evaluate(() => { window.__tossStop = true; return window.__toss; });
-  /** A long press, then a flick of `steps` moves `dx`, `dy` apart, about 8 ms between them, and let go at once. A move
-   *  takes 10 to 25 ms here, so 24 px a move is 1000 to 2400 dp/s: clearly a throw (from 900), even on a busy machine. */
+  /** Use the browser input clock for a six-frame flick. Waiting for one round trip
+   * per frame plus a sleep can accidentally simulate a slow drag on a busy runner.
+   * The hold, trajectory, release point, velocity threshold and all visual checks stay real. */
   const fling = async (from, dx, dy, steps = 6) => {
     await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.waitForTimeout(520);
-    for (let i = 1; i <= steps; i++) { await page.mouse.move(from.x + dx * i, from.y + dy * i); await page.waitForTimeout(8); }
-    await page.mouse.up();
+    const input = await page.context().newCDPSession(page);
+    const send = (type, i, ms) => input.send("Input.dispatchMouseEvent", {
+      type, x: from.x + dx * i, y: from.y + dy * i, button: "left",
+      buttons: type === "mouseReleased" ? 0 : 1, clickCount: type === "mouseMoved" ? 0 : 1, timestamp: ms / 1000,
+    });
+    try {
+      await send("mousePressed", 0, Date.now());
+      await page.waitForTimeout(520);
+      const start = Date.now();
+      for (let i = 1; i <= steps; i++) {
+        const at = start + (i - 1) * 16;
+        if (at > Date.now()) await page.waitForTimeout(at - Date.now());
+        await send("mouseMoved", i, at);
+      }
+      await send("mouseReleased", steps, start + (steps - 1) * 16 + 4);
+    } finally { await input.detach(); }
   };
   /** «PLUS» on one of its seats over the flower at `at` (the checks of step 1; held, the flower is lifted and a little
    *  larger, so the word rides a few dp further out). */

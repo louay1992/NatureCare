@@ -116,6 +116,7 @@ import { repeatDraft, type Activity, type Followup, type Notice } from "./storef
 import { noticePlace } from "./plus/place";
 import { PlusMark, plusMarkMetrics } from "./plus/PlusMark";
 import type { PlusTarget } from "./plus/place";
+import { portalSettings } from "./plus/portal/memory";
 import { PortalHost, PortalInset, usePortalMemory, type PortalHostHandle } from "./plus/portal/PortalHost";
 import type { PortalWord } from "./plus/portal/PlusPortal";
 import { markEstimate } from "./plus/portal/flight";
@@ -451,7 +452,6 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // NatureCare Plus's floating portal (plus/portal): its memory on this phone, the area it floats in (the content between
   // the top bar and the navigation bar, in the root's coordinates), and the flight into Plus and back.
   const portal = usePortalMemory(owner);
-  const portalPrefsAccess = useMemo(() => ({ memory: portal.memory, update: portal.update }), [portal.memory, portal.update]);
   const portalHost = useRef<PortalHostHandle>(null);
   // The content's area under the top bar (the root's coordinates), and the heights of the usual top bar and of the products
   // entry's brand bar that replaces it.
@@ -601,6 +601,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const portalFramed = useMemo(() => (columnArea ? portalFrame(columnArea, homeShown && topBars.header > 0 ? topBars.band - topBars.header : 0) : null),
     [columnArea, homeShown, topBars.header, topBars.band]);
   const dockPage = jasmine ? inTeam ? "team" : tab !== "products" && (!top || top.k === "programme") ? tab : undefined : undefined;
+  const portalPrefsAccess = useMemo(() => portalSettings(portal.memory, portal.update, dockPage),
+    [portal.memory, portal.update, dockPage]);
   const anchors = useJasmineAnchors(dockPage);
   const portalArea = useMemo(() => {
     const box = portalFramed?.area;

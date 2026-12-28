@@ -2,7 +2,7 @@
 // announces (once each), and the room the four main lists leave so the resting mark never covers their ends.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MEMORY, portalKey, readMemory, withJasmineSpot, withSeen } from "../src/live/plus/portal/memory.ts";
+import { DEFAULT_MEMORY, portalKey, portalPrefs, portalSettings, readMemory, withPortalPrefs, withJasmineSpot, withSeen } from "../src/live/plus/portal/memory.ts";
 import { CAPSULE_WINDOW, portalCapsule } from "../src/live/plus/portal/events.ts";
 import { boundsOf, pointOf, portalInset } from "../../../packages/naturecare-ui/src/portal.ts";
 
@@ -143,4 +143,21 @@ test("her portal preferences read from and write to the memory: movement, and th
   assert.deepEqual(calm.spot, dragged.spot);
   // From the default place, a side is a kept place at the bottom.
   assert.deepEqual(withPortalPrefs(DEFAULT_MEMORY, { motion: "still", place: "right" }), { ...DEFAULT_MEMORY, personality: "still", spot: { fx: 1, fy: 1 } });
+});
+
+test("Plus settings return only the current Jasmine page to its dock and preserve the Original position", () => {
+  const original = { fx: 0.13, fy: 0.63 };
+  const team = { fx: 0.2, fy: 0.71 };
+  let saved = withJasmineSpot({ ...DEFAULT_MEMORY, spot: original }, "team", team);
+  saved = withJasmineSpot(saved, "home", { fx: 0.8, fy: 0.2 });
+  const view = portalSettings(saved, change => { saved = change(saved); }, "home");
+  assert.equal(portalPrefs(view.memory).place, "right");
+  saved = withSeen(saved, "new");
+  view.update(m => withPortalPrefs(m, { place: "default", motion: "still" }));
+  assert.equal(saved.personality, "still");
+  assert.deepEqual(saved.seen, ["new"]);
+  assert.deepEqual(saved.jasmineSpots, { team });
+  assert.equal(saved.spot, original);
+  assert.equal(portalPrefs(portalSettings(saved, view.update, "home").memory).place, "default");
+  assert.equal(portalPrefs(portalSettings(saved, view.update).memory).place, "left");
 });

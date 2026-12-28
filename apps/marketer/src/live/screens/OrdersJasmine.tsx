@@ -112,13 +112,14 @@ export function OrderArt() {
 
 export function OrderCover({ order, shipping, progress = false }: { order: Order; shipping?: ShippingOrder; progress?: boolean }) {
   const route = trackingRoute(order.status as TrackingStatus, shipping?.stage ?? undefined, order.attempt_result);
+  const status = shipping ? shippingBadgeLabel(shipping) : orderStatusLabel(order.status, order.attempt_result);
   return <LinearGradient colors={["#062f20","#0b452d","#135a39"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.55 }} style={s.cover}>
     <OrderArt />
     <View style={[s.line,{ gap: 10 }]}>
       <View style={s.flex}>
         <View style={[s.line,{flexWrap:"wrap",columnGap:8,rowGap:2}]}>
           <Label color={honey} bold selectable>طلب {order.order_no}</Label>
-          <Label color={honey} style={{maxWidth:"100%"}} selectable>{shipping ? shippingBadgeLabel(shipping) : orderStatusLabel(order.status, order.attempt_result)}</Label>
+          <Label color={honey} style={{maxWidth:"100%"}} selectable accessibilityLabel={status} accessibilityLiveRegion="polite">{status}</Label>
         </View>
         <Label color={cream} size={21} bold selectable>{order.customer_name}</Label>
       </View>
@@ -190,7 +191,15 @@ export function HistoryCard({ order, shipping, products, density, open, more, hi
   const [stamp,time] = statusTime(order).split(" · ");
   const when = keepTogether((order.status_at ? "آخر حالة" : "سُجّل") + " · " + stamp);
   const points = deliveredPoints(order);
-  const money = (value: number) => hidden ? "••••" : formatMoney(value);
+  const summaryId = "order-summary-" + React.useId();
+  const total = hidden ? "••••" : formatMoney(order.total);
+  const profit = hidden ? "••••" : formatMoney(ended ? 0 : deliveredProfit(order));
+  const profitLabel = ended ? "الربح المستحق" : done ? "ربح التسليم" : "الربح المتوقع";
+  const hintText = Platform.OS !== "web" ? [
+    ...(density === "detailed" ? [...order.items.map(item => item.name + " × " + item.qty), destination(order,shipping)] : []),
+    ...(!outcome && !hidden ? ["الإجمالي " + total, profitLabel + " " + profit] : []),
+    ...(!outcome && points != null ? ["النقاط " + points] : []),
+  ].join("، ") : undefined;
   return <View {...swipe.panHandlers} style={[{ marginBottom:10 }, Platform.OS === "web" && ({touchAction:"pan-y pinch-zoom"} as ViewStyle)]}>
     {!!more && <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={[StyleSheet.absoluteFill,s.line,{backgroundColor:c.brand,justifyContent:"space-between",borderRadius:corners.lg,paddingHorizontal:12},hint]}>
@@ -198,7 +207,7 @@ export function HistoryCard({ order, shipping, products, density, open, more, hi
     </Animated.View>}
     <Animated.View style={[s.paper,{ borderRadius:corners.lg,borderColor: pinned ? c.gold : c.line, backgroundColor: c.surface },motion]}>
     <Pressable accessibilityRole="button" accessibilityLabel={label}
-      accessibilityHint={density === "detailed" ? [...order.items.map(item => item.name + " × " + item.qty), destination(order,shipping)].join("، ") : undefined}
+      {...(Platform.OS === "web" ? { "aria-describedby":summaryId } : { accessibilityHint:hintText || undefined })}
       onPressIn={pressIn} onPress={press} onLongPress={more}
       style={({ pressed }) => [pressed && { opacity: 0.78, transform: [{ scale: reduced ? 1 : 0.988 }] }]}>
       <View style={[s.line,{ alignItems: "flex-start", gap: 8 }]}>
@@ -223,20 +232,19 @@ export function HistoryCard({ order, shipping, products, density, open, more, hi
         </View>
       </View>
       {children}
-      {density === "detailed" && <View style={[s.rule,{borderColor:c.line}]}><OrderLines order={order} products={products} shipping={shipping} /></View>}
+      <View nativeID={Platform.OS === "web" ? summaryId : undefined}>
+        {density === "detailed" && <View style={[s.rule,{borderColor:c.line}]}><OrderLines order={order} products={products} shipping={shipping} /></View>}
+        <View style={[s.line,{ borderTopWidth:1, borderColor:c.line, marginTop:7, minHeight:45, columnGap:12, flexWrap:"wrap", paddingLeft:more ? 34 : 0 }]}>
+          {outcome && shipping ? <ShippingOutcome shipping={shipping} /> : <>
+            <Label tone="soft" size={12}>الإجمالي <Label size={13} bold numeric>{total}</Label></Label>
+            <Label tone="soft" size={12}>{profitLabel} <Label size={13} bold numeric>{profit}</Label></Label>
+            {points != null && <Label tone="soft" size={12}>النقاط {points}</Label>}
+          </>}
+        </View>
+      </View>
     </Pressable>
-    <View style={[s.line,{ borderTopWidth:1, borderColor:c.line, marginTop:7 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={"تفاصيل طلب "+order.order_no} onPressIn={pressIn} onPress={press}
-        style={({ pressed }) => [s.flex,s.line,{ minHeight:44, columnGap:12, flexWrap:"wrap" },pressed && tap]}>
-        {outcome && shipping ? <ShippingOutcome shipping={shipping} /> : <>
-          <Label tone="soft" size={12}>الإجمالي <Label size={13} bold numeric>{money(order.total)}</Label></Label>
-          <Label tone="soft" size={12}>{ended ? "الربح المستحق" : done ? "ربح التسليم" : "الربح المتوقع"} <Label size={13} bold numeric>{money(ended ? 0 : deliveredProfit(order))}</Label></Label>
-          {points != null && <Label tone="soft" size={12}>النقاط {points}</Label>}
-        </>}
-      </Pressable>
-      {more && <Pressable accessibilityRole="button" accessibilityLabel={"خيارات طلب "+order.order_no} onPress={more}
-        style={({ pressed }) => [s.tool,{marginLeft:-10},pressed && tap]}><Ellipsis size={19} color={c.brand} /></Pressable>}
-    </View>
+    {more && <Pressable accessibilityRole="button" accessibilityLabel={"خيارات طلب "+order.order_no} onPress={more}
+      style={({ pressed }) => [s.tool,{position:"absolute",left:3,bottom:0},pressed && tap]}><Ellipsis size={19} color={c.brand} /></Pressable>}
     </Animated.View>
   </View>;
 }
