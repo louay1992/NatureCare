@@ -1420,7 +1420,7 @@ function paintOrders(){
 async function loadOrders({paging=null}={}){
  const o=state.orders,read=++ordersRead,snapshot=generation,current=()=>read===ordersRead&&snapshot===generation,size=o.pageSize||ORDER_PAGE;
  // What is ticked belongs to the list on screen: another order of it, or another page, is the same list, and so is a search in it: what is ticked may be found one by one.
- const {sort:_,...asked}=serverFilters({...o.filters,search:''}),question=JSON.stringify(serverFilters(o.filters));void learnOrderSteps();void sorts.learn();
+ const {sort:_,...asked}=serverFilters({...o.filters,search:''}),question=JSON.stringify([asked,o.filters.search]);void learnOrderSteps();void sorts.learn();
  o.loading=true;o.error='';o.paging=paging;o.pageError='';o.failed=null;paintOrders();
  try{
   let result=await backend.orders(serverFilters(o.filters),o.offset,size);
@@ -1429,7 +1429,7 @@ async function loadOrders({paging=null}={}){
  }catch(e){
   // A choice kept from a newer server: dropped, and the list as it always was.
   if(current()&&sorts.refused(e,'orders')){o.filters={...o.filters,sort:sorts.of('orders')};keepOrderFilters();return loadOrders({paging});}
-  // Lines that answer another question (a filter, a search) leave: the error stands in their place.
+  // Lines that answer another question (a filter, a search) leave: the error stands in their place. Another order of the same lines keeps them.
   if(current()){const message=arabicError(e,'تعذّر تحميل الطلبات. يمكن إعادة المحاولة.');
    if(o.result&&o.answers===question){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else{o.error=message;o.result=null;}}}
  finally{if(current()){const moved=paging&&!o.failed;o.loading=false;o.paging=null;paintOrders();if(moved)revealPaged($('page')?.querySelector('.orders-panel .paged'));}}
@@ -3681,8 +3681,8 @@ const listWarehouse=model=>(state.route==='stock'?state.stock.warehouse:model.wa
 const invoiceQuery=()=>{const m=state.invoices;return {p_warehouse:listWarehouse(m),p_search:m.search,p_status:m.status,p_offset:m.offset,...sortQuery('invoices')};};
 const transferQuery=()=>{const m=state.transfers;return {p_warehouse:listWarehouse(m),p_status:m.status,p_offset:m.offset,...sortQuery('transfers')};};
 const sortQuery=list=>{const sort=sorts.param(list);return sort?{p_sort:sort}:{};};
-// The question a page answers, whichever page of it: its lines never stand under another one (loadInventory).
-const askedOf=(rpc,{p_offset,...question})=>JSON.stringify([rpc,question]);
+// The question a page answers, whichever page and order of it: its lines never stand under another one (loadInventory).
+const askedOf=(rpc,{p_offset,p_sort,...question})=>JSON.stringify([rpc,question]);
 // A stock row is its product's.
 const inventoryRows=page=>({...page,rows:page.rows.map(row=>row.id==null&&row.product_id?{id:row.product_id,...row}:row)});
 
