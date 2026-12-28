@@ -2083,7 +2083,8 @@ function attachSequence(route,id){
 function attachProductSequence(id){
  if(sheetDepth>1||!canRead('catalogue'))return;
  showSequence(sheet,state,'catalogue',id,{host:studioForm()?.querySelector(phone()?'.studio-main':'.sheet-footer'),
-  sizes:{},blocked:()=>busy||!state.user||!canRead('catalogue'),notify,
+  // openFamilyProduct asks about what is typed, in the words of a product.
+  sizes:{},blocked:()=>busy||!state.user||!canRead('catalogue'),leave:()=>true,notify,
   async open(route,next,action,delta){
    const session=generation;
    await openFamilyProduct(next+':'+(sheet.querySelector('.studio-tab.active')?.dataset.value||''));

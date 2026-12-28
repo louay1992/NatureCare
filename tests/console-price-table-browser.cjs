@@ -319,6 +319,19 @@ part(1,'the next product of the list opens in the same tab, asks about what was 
  await page.locator('#page tr.product-row .record-link').click();await file.waitFor();assert.equal(await bar.count(),0);
 });
 
+part(2,'in the order of a heading, the next product and the lines of the table follow what is on screen',async t=>{
+ const page=await catalogue(t),file=page.locator('#sheet .nc-sequence'),names=()=>page.locator('#page tr.product-row .record-link').allInnerTexts().then(all=>all.map(x=>x.trim()));
+ const plain=await names();await page.locator('#page thead [data-sort-by="products:price"]').click();await page.waitForFunction(first=>document.querySelector('#page tr.product-row .record-link').textContent.trim()!==first,plain[0]);
+ const sorted=await names();assert.notDeepEqual(sorted,plain);
+ await page.locator('#page tr.product-row .record-link').first().click();await file.waitFor();
+ await page.locator('#sheet .nc-sequence').getByRole('button',{name:'التالي'}).click();await page.locator('#sheet-title',{hasText:sorted[1]}).waitFor();
+ assert.match(await page.locator('#sheet .nc-sequence b').innerText(),/^2 من 7$/m);
+ await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ await tick(page,plain[0],sorted[0],sorted[1]);await start(page).click();await table(page).waitFor();
+ const lines=(await table(page).locator('.prices-line').allInnerTexts()).map(tidy),at=[sorted[0],sorted[1],plain[0]].map(name=>lines.findIndex(x=>x.includes(name)));
+ assert.deepEqual(at,[0,1,2],String(lines));
+});
+
 part(2,'on a phone, and for an account that only reads, the next product is a press away',async t=>{
  const page=await catalogue(t,{},{size:PHONE});await page.locator('#page .cat-line-open').first().click();
  const bar=page.locator('#sheet .nc-sequence'),next=bar.getByRole('button',{name:'التالي'});await next.waitFor();
