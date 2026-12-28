@@ -4,6 +4,7 @@ import {askAsTyped,askPeople,plainTyped,searchNumber} from './console-search.js'
 import {freshenPostponed,postponedSaid} from './console-postponed.js';
 import {closeContacts,contactLine,watchContacts} from './console-contact.js';
 import {watchOrderPage} from './console-order-page.js';
+import {COMING,numberOrders} from './console-number-orders.js';
 import {mountWorkHome} from './console-daily-home.js';
 import {preferredRoute} from './console-daily-nav.js';
 import {bindUserProfile} from './console-daily-profile.js';
@@ -279,7 +280,7 @@ let sheetOpens=0;
 let generation=0,modalGeneration=0,accessTimer,busy=false,dirty=false,editor=null,searchQuery='',returnFocus=null,sheetOrigin=null,preferenceKey='';
 // Records (an order, a follow-up) open full screen on phones and beside their list on desktop; each record level is a
 // history step so the phone's back returns to the previous level, then to the list at the same place (console-shell.js).
-const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route,{},{motion:'fade'});}});let sheetDepth=0,sheetStack=[],clickInSheet=false,stepped=false,returnKey=null,listScroll=0,currentRecord=null;
+const nav=createNavigator({resume:hash=>{const route=routeFromHash(hash);if(route!==state.route)navigate(route,{},{motion:'fade'});}});let sheetDepth=0,sheetStack=[],clickInSheet=false,stepped=false,returnKey=null,listScroll=0,scrolledList='',currentRecord=null;
 // A tool with its own levels inside the sheet («الأجواء الموسمية»: a scene full screen on a phone) adds a history step;
 // the phone's back then returns to its list through `sheetInner` instead of closing the sheet.
 let sheetInner=null;
@@ -288,7 +289,7 @@ const sheetLevel={push(back){sheetInner=back;stepIn(++sheetDepth);},pop(){if(she
 // a record is none itself, and leaves the step its address: a reload opens the record.
 let linked=null,stepHash='';
 const addressOf=record=>{const of=recordKind(record);return of&&canRead(of.section)?recordHash(record):'';};
-const stepIn=depth=>nav.push({ncSheet:depth,on:state.route},stepHash||'#'+state.route);
+const stepIn=depth=>nav.push({ncSheet:depth,on:state.route,...(onList()&&{list:onList()})},stepHash||'#'+state.route);
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
 const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,held:()=>held(false),setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
@@ -367,6 +368,7 @@ const homeSection={route:'home',attr:'data-home-order',active:()=>state.route===
    home:{peer:['peer'],rounds:['captains'],inquiries:['inquiries'],attention:['attention'],leadership:['leadership']}}},
  paint(put){const said=paintHomeLive(state,put);homeChanged({still:true});return said;}};
 const live=consoleLive({state,canRead,html:()=>renderPage(state),render:()=>render(),drawn:()=>work.painted(),busy:()=>busy,drawing:()=>modalGeneration,
+ heard(topic,id){if(topic==='orders')numberLine.changed(id);},listed(name,rows){if(name==='orders')numberLine.listed(rows);},
  // An invoice waiting for its approval is being reviewed by its numbers: they never change under the reader.
  held:()=>!!editor||dirty||busy||$('confirm').open||typing()||!!(state.captainRequests.confirming||state.captainRequests.rejecting)||!!sheet.querySelector('[data-transfer-form],[data-invoice-approve]'),
  current:()=>{if(!sheet.open)return null;const decision=sheet.querySelector('#ops-decision-form')?.dataset.id,invoice=sheet.querySelector('[data-invoice-open]')?.dataset.invoiceOpen;
@@ -593,7 +595,7 @@ function clean(){
  messages.clear();
  work.reset();orderWork.reset();listSteps.reset();orderSteps=null;sorts.reset();priceWork.reset();keptFilters.stop();
  access.reset();
- orderDraft=null;captainWork.reset();closeContacts();
+ orderDraft=null;captainWork.reset();closeContacts();numberLine.forget();orderLists.clear();
  live.stop();
  forgetWhole();
  disposeTables?.();disposeTables=null;disposeRail?.();disposeRail=null;applyPreferences({});
@@ -741,7 +743,7 @@ async function boot(){
   if(noAnswer(e)){clean();loginView(said);unopened=true;access.lost();}else endSession(said);
  }
 }
-function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon,leaveGuard});keptFilters.sync();paintSections(openRoutes(),state.route);document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(state.route);work.painted();const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
+function render(){if(!state.user||state.partnerOnly)return;const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){try{if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else{page.innerHTML=renderPage(state);continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}if(state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments')investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon,leaveGuard});keptFilters.sync();paintSections(openRoutes(),state.route);document.title=`${(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(state.route,{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(listPlace());work.painted();const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();}
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>backend.kept.erase(),lock:()=>endSession(),reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
@@ -1018,7 +1020,8 @@ async function copyRecordLink(){
  notify(`نُسخ رابط ${name}. يفتحه من له صلاحية قسم «${sectionTitle(section)}».`,{key:'link'});
 }
 // The search is typed by hand and may be a customer's name or phone: it stays while the console is open and is never written.
-function keepOrderFilters(){rememberOrderFilters({...state.orders.filters,search:''},preferenceKey);}
+// The list of a number (openNumberList) is not hers to keep, neither its filters nor its order.
+function keepOrderFilters(){if(!state.orders.list)rememberOrderFilters({...state.orders.filters,search:''},preferenceKey);}
 // The filters of every list but the orders' stay by one rule (console-filters.js): kept for the account on this device, over the
 // list as chips, and read again from its first page once one of them goes.
 const fromFirst=(model,read)=>()=>{model().offset=0;void read();};
@@ -1044,6 +1047,35 @@ const keptFilters=filterKeeper({state,page:()=>$('page'),load:{
 new MutationObserver(()=>keptFilters.sync()).observe(root,{childList:true,subtree:true,attributeFilter:['hidden']});
 for(const type of ['focusin','pointerdown'])document.addEventListener(type,()=>keptFilters.moved(),true);
 // The filters change only once the way is clear: a no to the leave question leaves the list as it was.
+// A second list of orders stands over hers for a while: the orders of one number (openNumberList, below). Each waits with its
+// filters, its page and its rows while the other is on screen, under its key in the history; hers has none. It is over once it is
+// no longer searched by its number (toOwnList).
+const orderLists=new Map();
+function showList(key=null){
+ const o=state.orders,was=o.list||null;if(was===key)return;
+ orderLists.set(was,{...orderLists.get(was),filters:o.filters,offset:o.offset,result:o.result,listed:o.listed});
+ // An answer on its way, or a search still being typed, belongs to the list that is left.
+ ++ordersRead;clearTimeout(ordersTimer);
+ const {filters,offset,result,listed,from}=orderLists.get(key);
+ Object.assign(o,{list:key,from:from?.no||'',filters,offset,result,listed,loading:false,error:'',paging:null,pageError:'',failed:null,popover:null});
+ // What is ticked goes with the list it was ticked in, as it does with a section.
+ work.leave();
+}
+// Where the page stood is kept for each of them.
+const listPlace=(route=state.route)=>route==='orders'&&state.orders.list?'orders '+state.orders.list:route;
+const onList=()=>state.route==='orders'&&state.orders.list||null;
+// The list a step of the history stands on. One that is not known any more, as after a reload, is her own.
+const numberListOf=(route,st)=>route==='orders'&&orderLists.has(st?.list)?st.list:null;
+// Back to her own list, with what she chose on the way out of the number's (`change`), which is hers from then on.
+function toOwnList(change=null){
+ const typing=document.activeElement,search=typing?.dataset?.orderFilter==='search',caret=search&&typing.selectionStart;
+ void navigate('orders',{},{motion:search?'none':'back',ready(){
+  if(!change)return;const o=state.orders;o.filters={...o.filters,...change};o.offset=0;keepOrderFilters();
+ }});
+ // The caret stays in the search that is being typed.
+ if(search){const field=document.querySelector('#page [data-order-filter=search]');field?.focus({preventScroll:true});field?.setSelectionRange(caret,caret);}
+}
+const leavesNumber=next=>state.orders.list&&'search' in next&&next.search.trim()!==orderLists.get(state.orders.list).number;
 function openOrders(filter){return navigate('orders',{},{ready(){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;keepOrderFilters();}});}
 // The other numbers of the home page do the same: a clean search, and that number's own filter alone.
 function openCatalogue({tab='products',...filter}={}){return navigate('catalogue',{},{ready(){Object.assign(state.catalogue,{tab,selected:[],filters:{...blankCatalogue().filters,...filter}});}});}
@@ -1052,7 +1084,9 @@ function openTeams({tab='live',...filter}={}){return navigate('teams',{},{ready(
 // → whether the section was entered: await it before opening anything in it. `ready` runs just before, after a yes.
 let leaving=false,entering=null,asked=null;
 function navigate(route,filters={},{ready,...opts}={}){
- asked=null;const enter=more=>{ready?.();goTo(route,filters,{...opts,...more});return state.route===route;};
+ asked=null;
+ // Every way into a section is a way to her own list, unless it names the other (list).
+ const enter=more=>{const left=listPlace();showList(opts.list||null);ready?.();goTo(route,filters,{...opts,...more,left});return state.route===route;};
  if(route===state.route||!leaveGuard.dirty())return enter();
  if(leaving)return false;leaving=true;
  return asked=leaveGuard.ask().then(yes=>{
@@ -1067,8 +1101,8 @@ function navigate(route,filters={},{ready,...opts}={}){
 }
 // The address may already be the new one. A fresh link is stepped out of; a step back or forward is taken again.
 function stay(){
- if(routeFromHash()===state.route)return;
- if(history.state===null)history.back();else nav.commit(state.route);
+ if(routeFromHash()===state.route&&(history.state===null||numberListOf(state.route,history.state)===onList()))return;
+ if(history.state===null)history.back();else nav.commit(state.route,{list:onList()});
 }
 function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return;const prev=state.route;keptFilters.sync();
  if(route!==prev){work.leave();sorts.leave();}
@@ -1091,14 +1125,16 @@ function goTo(route,filters={},opts={}){if(!state.user||state.partnerOnly)return
  if(!canRead(route)){route=routeFromHash('');if(route===prev&&state.routes){history.replaceState(null,'','#'+route);return;}}
  // A record's history steps are dropped before the new section is added (the dialog's close event comes too late, after the push).
  if(sheetDepth>0){if(!opts.fromHistory)nav.rewind(sheetDepth);sheetDepth=0;sheetStack=[];}
- if(state.scoped){
+ // From one list of the orders to the other, what an account with some of the sections read for «الطلبات» stays as well.
+ const lists=route===prev&&state.loaded&&!!opts.left&&opts.left!==listPlace();
+ if(state.scoped&&!lists){
   if(sheet.open)sheet.close();
-  nav.leave(prev);state.route=route;Object.assign(state,keptFilters.arrive(route,filters));state.loaded=false;state.data=blankData();
+  nav.leave(opts.left||prev);state.route=route;Object.assign(state,keptFilters.arrive(route,filters));state.loaded=false;state.data=blankData();
   document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);
-  nav.commit(route,opts);entering=refreshScoped();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
+  nav.commit(route,opts);entering=refreshScoped();if((opts.left||prev)!==listPlace())enterSection(opts.motion||(opts.fromHistory?'back':'forward'));$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
   return;
  }
- if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}Object.assign(state,keptFilters.arrive(route,filters));if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;keepOrderFilters();}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if(prev!==route)enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(route,!!opts.restore);
+ if(sheet.open&&sheet.classList.contains('docked')&&!dirty)sheet.close();nav.leave(opts.left||prev);if(state.adsOnly)route='ad-funding';else if(!(state.routes||ROUTES).some(r=>r[0]===route))route='home';state.route=route;if(route==='teams'&&state.loaded&&!state.data.teamDirectories){const data=state.data;void loadTeamDirectories(data).then(()=>{if(state.data===data&&state.route==='teams')render();});}Object.assign(state,keptFilters.arrive(route,filters));if(route==='orders'&&filters.status){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,statuses:STATUS_ROUTES[filters.status]??[filters.status]};state.orders.offset=0;keepOrderFilters();}document.querySelector('.workspace')?.classList.remove('menu-open');setMenuExpanded(false);nav.commit(route,opts);render();if((opts.left||prev)!==listPlace()&&opts.motion!=='none')enterSection(opts.motion||(opts.fromHistory?'back':'forward'));if(route==='settings')void otpWindow.load();if(PEER_ROUTES.includes(route))void peerWork.load(route);if(route==='shipping')void shippingWork.load();if(route==='coverage')void loadCoverageOptions();if(route==='investments')void investWork.load();if(route==='home'){void peerWork.loadSummary();if(!state.trends.result&&!state.trends.loading&&state.loaded)void loadTrends();}if(route==='diagnostics'){void diagnosticWork.load();diagnosticWork.start();}if(route==='catalogue')void loadCatalogue();if(route==='activity')void loadAudit();if(route==='pickups')void loadPickups();if(route==='finance')void loadPaymentStats();if(OPS_ROUTES.includes(route))void captainWork.load(route);if(route===REQUESTS_ROUTE)void requestsWork.load();if(route===INCENTIVES_ROUTE)void incentivesWork.load();if(route===INCENTIVE_SETTINGS_ROUTE)void incentiveSettingsWork.load();if(route===WAIT_ROUTE)waitWork.enter();if(route==='finance'||route==='home')void requestsWork.loadSummary();if(route==='staff')void loadUsers();if(route==='orders'){void loadOrders();void loadOrderLeaders();}if(route==='teams'){if(filters.teamStatus){state.teams.tab='live';state.teams.filters={...blankTeams().filters,status:filters.teamStatus};state.teams.offset=0;}void loadTeams();void loadTeamOptions();}if(inventoryRoute())void loadInventory();$('main')?.focus({preventScroll:true});nav.arrive(listPlace(),!!opts.restore);
  // A narrow read after a write left the rest of the dashboard as it was: the new section catches up in full (its own
  // reads above stay its own).
  if(catchUpOnArrival(prev,route,{stale:bootStale,loaded:state.loaded,isOwner:state.isOwner}))void refresh({directory:false});}
@@ -1163,10 +1199,10 @@ for(const type of ['click','change','input'])document.addEventListener(type,e=>{
 // Beside its list on a desktop, or in a step of a record, a form with typed text is replaced by the next press: that press
 // waits for the leave question, and goes on after a yes. What only changes the list (LIST_ONLY) leaves the form alone.
 const LIST_ONLY=/^(popover-close|refresh|menu|sidebar-toggle|search|search-close|route|exchanges|express-panel|order-(status|stale|view|view-menu|filter-clear|filters-reset)|orders-(page|reload|export)|filter-off|filters-off|cat-(status|view|one|select-none|products-page|filters-reset)|(offer-filters|team|incs)-reset|inc-group|[a-z-]+-(tab|page|refresh|reload|clear|retry))$/;
-const STEP_AWAY=new Set(['order','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
+const STEP_AWAY=new Set(['order','number-order','number-orders-back','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
 // A press that must wait: another save is on its way, or the last refresh failed and the screen may show what has changed
 // since. It says which, with the refresh beside it, and answers true; the silent return looked like a broken button.
-const NEEDS_DATA=new Set(['assign','order-act','price-decide','order-edit-decide','earn-wd','order-new','order-quote','order-gift','transfer-new','transfer-low','export-inventory','replace-editor']);
+const NEEDS_DATA=new Set(['assign','order-act','price-decide','order-edit-decide','earn-wd','order-new','number-orders-new','order-quote','order-gift','transfer-new','transfer-low','export-inventory','replace-editor']);
 const NEEDS_TURN=new Set([...NEEDS_DATA,'close','directory-profile','transfer-view','invoice-view','admin-ai-open','app-logos','ambience','sales-programme','goal-wizard','marketer-home-cards','supply-action','orders-export','exchanges','offer-new','offer-open','cth-new','cth-open','collection-delete','cat-one','cat-launch','cat-gallery-plans','cat-price-guidance','cat-marketer-tiers','cat-rankings']);
 function held(data=true){
  if(busy){notify('تجري عملية أخرى الآن. يمكن إعادة المحاولة بعد اكتمالها.',{kind:'info',key:'held'});return true;}
@@ -1235,7 +1271,7 @@ async function loadOrders({paging=null}={}){
  try{
   let result=await backend.orders(serverFilters(o.filters),o.offset,size);
   if(current()&&Array.isArray(result?.rows)&&!result.rows.length&&o.offset>0&&Number(result.total)>0){o.offset=lastOffset(result.total,size);result=await backend.orders(serverFilters(o.filters),o.offset,size);}
-  if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;o.listed=JSON.stringify(asked);}
+  if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;o.listed=JSON.stringify(asked);numberLine.listed(o.result.rows);}
  }catch(e){
   // A choice kept from a newer server: dropped, and the list as it always was.
   if(current()&&sorts.refused(e,'orders')){o.filters={...o.filters,sort:sorts.of('orders')};keepOrderFilters();return loadOrders({paging});}
@@ -1255,6 +1291,7 @@ async function loadOrderLeaders(){
  try{const options=await backend.teamFilters();if(snapshot===generation&&options&&!Array.isArray(options)){state.orders.leaders=options;paintOrders();}}catch{}
 }
 function setOrderFilters(next,{debounce=false}={}){
+ if(leavesNumber(next)){toOwnList(next);return;}
  const o=state.orders;o.filters={...o.filters,...next};o.offset=0;keepOrderFilters();clearTimeout(ordersTimer);
  if(debounce)ordersTimer=setTimeout(()=>void loadOrders(),350);else void loadOrders();
 }
@@ -1262,7 +1299,8 @@ function setOrderFilters(next,{debounce=false}={}){
 // button of the filters.
 function clearChip(pressed,next){
  const chips=()=>[...document.querySelectorAll('#page .filter-chips [data-action=order-filter-clear]')],at=chips().indexOf(pressed);
- setOrderFilters(next);
+ // The number's list has nothing left to show without its number: hers comes back as she left it.
+ if(leavesNumber(next))toOwnList();else setOrderFilters(next);
  keptFilters.hold(()=>{const left=chips();(left[at]||left.at(-1)||document.querySelector('#page [data-popover=filters]>summary'))?.focus({preventScroll:true});});
 }
 const STATUS_ROUTES={all:[],waiting:['waiting'],pricing:['pricing'],followup:['followup']};
@@ -2071,7 +2109,7 @@ function attachSequence(route,id){
     returnKey={action,value:next};returnFocus=findByKey(returnKey);
     markWorkRecord(returnFocus);
     returnFocus?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-    listScroll=window.scrollY;
+    listScroll=window.scrollY;scrolledList=listPlace();
     // The pressed button keeps the focus; the keyboard's steps (below) leave it on the record's title.
     if(!held||(held.isConnected&&!held.disabled))return;
     const control=sheet.querySelector(delta===1?'.nc-sequence button:last-child':'.nc-sequence button:first-child');
@@ -2122,8 +2160,8 @@ function attachProductSequence(id){
  }
 }
 // The way from an order to its people. The live view keeps it (console-live-view.js), so it is drawn again only for others.
-function linkOrderProfiles(o){
- captainWork.orderResult(o);
+function linkOrderProfiles(o,{passing=false}={}){
+ captainWork.orderResult(o);numberLine.sync({passing});
  const people=canRead('staff')?[['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']].filter(([,id])=>id):[];
  const next=document.createElement('div');next.className='nc-profile-shortcuts';
  next.innerHTML=people.map(([role,id,phone,label])=>button(label,'directory-profile',[role,id,phone||''].join('~'))).join('');
@@ -2397,7 +2435,7 @@ function swapBelowBar(html){
 // already (a reload, one step forward). passing: one of several gone through quickly; the one she stops at takes the address.
 function openSheet(content,{record=null,at=record,entry=0,passing=false}={}){
  const hash=addressOf(at);
- ++modalGeneration;++sheetOpens;let kept=false;
+ ++modalGeneration;++sheetOpens;let kept=false;orderFrom=null;
  // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
  // state goes, and that closeSheet sees the new generation and no longer closes it.
  if(/^leave/.test(sheet.dataset.motion||''))delete sheet.dataset.motion;
@@ -2405,7 +2443,7 @@ function openSheet(content,{record=null,at=record,entry=0,passing=false}={}){
   // Closed and reopened in one turn (a list reopened in place): the dialog's close event comes after this open, so the
   // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
   if(sheetDepth>0){nav.rewind(sheetDepth);sheetDepth=0;}
-  sheetOrigin=returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;sheetStack=[];sheetInner=null;
+  sheetOrigin=returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;scrolledList=listPlace();sheetStack=[];sheetInner=null;
   const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability');
   sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);holdList(record,()=>document.querySelector('.workspace')?.classList.toggle('has-record',dock),dock);
   currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=entry||1;if(!entry)stepIn(1);
@@ -2575,12 +2613,14 @@ const orderWrong=payload=>{orderError('');if(!showFieldErrors(orderForm(),payloa
 function orderSync(){const form=orderForm();if(form&&orderDraft)orderDraft=readOrderDraft(form,orderDraft);}
 // Whatever was written: it is kept on the device, an order that was sent and then changed is a new request, and the summary
 // is computed again only if the change has a price.
-function orderChanged({now=false}={}){
+// `byHand`: false for what the console filled in itself, which is no work to lose until she writes something.
+function orderChanged({now=false,byHand=true}={}){
   // A field that loses the focus because the window closes has nothing new to keep.
   if(!orderDraft||!sheet.open)return;
-  dirty=true;orderSync();orderOldPaint();if(withoutTotal())orderError('');
+  dirty=dirty||byHand;orderSync();orderOldPaint();if(withoutTotal())orderError('');
   if(orderDraft.sent)orderDraft={...orderDraft,sent:false,request:crypto.randomUUID()};
-  orderKeep();orderPrice({now});
+  if(dirty)orderKeep();
+  orderPrice({now});
 }
 function orderPaint(){
   const form=orderForm();if(!form||!orderDraft)return;
@@ -2594,6 +2634,7 @@ function orderPaint(){
 // ---- The number brings what is known of her ----
 // A server without the lookup (20261231034000) says so once, and is not asked again until the page is read anew.
 let orderLookup=Promise.resolve(),orderLookupKnown=true,orderBack=()=>{};
+const askNumber=phone=>backend.customerByPhone(phone).catch(e=>{if(missingFunction(e))orderLookupKnown=false;throw e;});
 // Writes the draft into the fields, for what the form itself changed. The field being typed in keeps its caret; one that was
 // empty and is filled under her hands is selected, so that typing goes over it.
 function orderWrite(){
@@ -2629,17 +2670,16 @@ async function orderAsk(phone){
   const current=()=>session===generation&&modal===modalGeneration&&orderForm()&&orderDraft?.known===asked;
   let known={phone,state:'none'},was=orderDraft;
   try{
-    const her=await backend.customerByPhone(phone);if(!current())return;
+    const her=await askNumber(phone);if(!current())return;
     if(her?.known&&callerPhone({phone:her.phone})===phone){known={phone,state:'known',answer:her};orderSync();was=orderDraft;orderDraft=fillFromCustomer(orderDraft,her,state.data);}
   }catch(e){
-    if(missingFunction(e))orderLookupKnown=false;
     if(!current())return;
     if(!missingFunction(e))known.state='failed';
   }
   // Only what it filled is a change: a draft that was sent without a reply keeps its request, so it is never made twice.
   const filled=['name','province','area','address'].some(k=>orderDraft[k]!==was[k]);
   if(known.state==='known'&&mayBePostponed(known.answer))known.due='asking';
-  orderDraft={...orderDraft,known};orderWrite();orderKnownPaint();if(filled)orderChanged();
+  orderDraft={...orderDraft,known};orderWrite();orderKnownPaint();if(filled)orderChanged({byHand:false});
   if(known.due)void orderDue(known);
 }
 // When her running orders go out: the answer about the number does not say that one is postponed, and the orders' list does.
@@ -2714,13 +2754,15 @@ async function orderNext(from){
   to?.focus();to?.scrollIntoView({block:'nearest'});
 }
 
-function startOrder(){
+function startOrder({number=''}={}){
   if(busy||state.error||!state.loaded)return;
   const kept=newOrders.of(state.user.id);
-  orderBack();editor=null;dirty=false;orderStock={warehouse:'',rows:null};orderDraft=kept||newOrderDraft();openSheet(orderCreateSheet(state.data,orderDraft));dirty=Boolean(kept);
+  orderBack();editor=null;dirty=false;orderStock={warehouse:'',rows:null};orderDraft=kept||{...newOrderDraft(),phone:number};openSheet(orderCreateSheet(state.data,orderDraft));dirty=Boolean(kept);
   // The call begins with the number. A draft that came back is read first on a phone, whose keyboard would cover it.
-  if(!kept||!phone())orderForm().elements.phone.focus({preventScroll:true});
+  if(!(kept||number)||!phone())orderForm().elements.phone.focus({preventScroll:true});
   orderBegin();
+  // The number is there already: what is known of it fills the rest, and the keyboard goes on to what is still missing.
+  if(number&&!kept&&!phone())void orderNext(orderForm().elements.phone);
 }
 // What a form that is drawn anew asks for: who the number is, what is on the shelf, and the price.
 function orderBegin(){orderWanted=null;orderCaller();void orderShelf();orderPrice({now:true});}
@@ -2742,6 +2784,84 @@ async function orderKnownOpen(id){
   dirty=false;
   if(!await showOrder(id)){dirty=true;notify('تعذّر فتح الطلب. يمكن إعادة المحاولة.',{kind:'error'});return;}
   orderBack=notify('الطلب الجديد محفوظ على هذا الجهاز.',{kind:'info',stay:20000,key:'order-back',action:{label:'العودة إلى الطلب الجديد',async run(){if(await clearWay())startOrder();}}});
+}
+
+// ---- The other orders of the number, under the phone of an open order (console-number-orders.js) ----
+const numberLine=numberOrders(sheet,{may:()=>canEdit('orders'),offered:()=>orderLookupKnown,ask:askNumber});
+/** Where she stands: () → whether she is still there, for an answer that may come after she went on. */
+function standing(){
+  const at=()=>JSON.stringify([generation,state.route,state.orders.list||null,nav.position()]),was=at();
+  return ()=>at()===was;
+}
+/** One of them opens over the order it is listed in, and back returns to its place. The newest press wins. */
+let numberOrderPress=0;
+async function openNumberOrder(b,id){
+  if(b.getAttribute('aria-busy')==='true')return;
+  const press=++numberOrderPress,here=standing(),modal=modalGeneration,name=b.querySelector('bdi').textContent,mine=()=>press===numberOrderPress&&here();
+  if(!findOrder(id)){numberLine.opening(id);live.say('جارٍ فتح الطلب '+name);}
+  const quiet=()=>{numberLine.opening('');live.say('');};
+  const shown=await showOrder(id,{still:mine,ready:quiet});
+  if(!shown&&press===numberOrderPress)quiet();
+  // It went, or could not be read: what is on the screen stays.
+  if(!shown&&mine()&&modal===modalGeneration)notify(`تعذّر فتح الطلب ${name}. يمكن إعادة المحاولة.`,{kind:'error'});
+}
+/** The open order as she leaves it for a step that leads back to it: itself, where it stood, and what is open under it. */
+function leftOrder(){
+  if(!sheet.open||currentRecord?.kind!=='order')return null;
+  const {id}=currentRecord,order=findOrder(id);
+  return {id,order,no:order?.order_no||'',route:state.route,top:sheet.scrollTop,line:numberLine.left(),under:sheetStack.filter(x=>x.record)};
+}
+/** «كل طلبات الرقم»: a list over hers, with its own entry in the history. Her filters are neither changed nor written over, and
+    back returns to where she was with the same order open. `statuses`: only the orders in these states. */
+async function openNumberList(number,statuses=[]){
+  const from=leftOrder(),filters={...blankOrderFilters(),search:number,statuses};
+  if(!await clearWay())return;
+  if(state.orders.list&&state.route==='orders'&&!state.orders.offset&&JSON.stringify({...state.orders.filters,sort:filters.sort})===JSON.stringify(filters)){if(sheet.open)await closeSheet();return;}
+  // The key is no word of the customer's: it stays in the history of the browser.
+  const list=Date.now().toString(36);
+  orderLists.set(list,{number,filters,offset:0,result:null,from:from&&{...from,at:nav.position()}});
+  void navigate('orders',{},{list});
+}
+/** The order she left (leftOrder), as it was: from the list of its number, or from a new order that she did not go on with. */
+async function reopenOrder({id,order,route,top,line,under}){
+  const here=standing();
+  if(state.scoped&&!state.loaded){await entering;if(!here()||!state.loaded||sheet.open)return;}
+  clickInSheet=false;numberLine.back(line);
+  // The records it was opened over come back under it, drawn as they were left; one is read again when she returns to it.
+  const levels=route===state.route?under:[],ready=()=>{
+    for(const x of levels){openSheet(x.html,{record:{...x.record,left:true}});sheet.scrollTop=x.top;clickInSheet=true;}
+  };
+  const at=()=>sheet.open&&currentRecord?.kind==='order'&&currentRecord.id===id,opening=showOrder(id,{known:order,still:here,ready});
+  if(levels.length)delete sheet.dataset.motion;
+  // Its first drawing has most of the page, and the details the rest: the place is found again after each, unless she moved on.
+  const watch=new AbortController();for(const sign of ['wheel','touchstart','pointerdown','keydown'])sheet.addEventListener(sign,()=>watch.abort(),{signal:watch.signal,passive:true});
+  if(at())sheet.scrollTop=top;
+  const shown=await opening,moved=watch.signal.aborted;watch.abort();
+  if(!shown&&here()&&!sheet.open)notify('تعذّر فتح الطلب. يمكن إعادة المحاولة.',{kind:'error'});
+  else if(at()&&!moved)sheet.scrollTop=top;
+}
+// The order that a new one was begun from (orderForNumber): it is there again when the form is left.
+let orderFrom=null;
+/** «طلب جديد بالرقم»: the form with the number in it. An order that waits on the device for another number is asked about first. */
+async function orderForNumber(number){
+  if(!canEdit('orders'))return;
+  const from=leftOrder(),left=newOrders.of(state.user.id),other=left&&callerPhone(left)!==number;
+  if(other){
+    const whose=left.name.trim()?` باسم «${left.name.trim()}»`:'';
+    if(!await confirmAction('بدء طلب جديد بهذا الرقم؟',left.sent?`لم يصل رد الخادم عند إنشاء طلب${whose} من هذا الجهاز، فقد يكون موجودًا في القائمة. يلزم التحقق منها قبل حذف مسودته.`
+      :`على هذا الجهاز طلب لم يُرسل${whose}. بدء طلب جديد يحذفه.`,'حذف المسودة وبدء طلب جديد','danger'))return;
+  }
+  if(!await clearWay())return;
+  if(sheet.open)await closeSheet();
+  if(sheet.open)return;
+  // An account that has some of the sections gets the provinces and the products with «الطلبات» only.
+  if(state.scoped&&state.route!=='orders'){
+    const session=generation;if(!await navigate('orders'))return;
+    await entering;if(session!==generation||state.route!=='orders'||!state.loaded||sheet.open)return;
+  }
+  if(other)newOrders.forget();
+  startOrder({number});
+  if(from&&orderForm())orderFrom={...from,still:standing()};
 }
 
 // ---- The summary computes itself ----
@@ -2824,7 +2944,7 @@ async function submitOrder(){
     orderKeep();
     const id=await backend.submitAdminOrder(draft.request,draft.quote.revision,payload);
     if(snapshot!==generation)return;
-    newOrders.forget();orderDraft=null;dirty=false;notify('أُنشئ الطلب.');
+    newOrders.forget();orderDraft=null;orderFrom=null;dirty=false;notify('أُنشئ الطلب.');
     await refreshAfterWrite('orders');
     if(snapshot===generation){if(state.data.orders.some(o=>o.id===id))await showOrder(id);else sheet.close();}
   }catch(e){
@@ -3012,33 +3132,36 @@ function liveOrder(id,html=null,data=null){
 }
 let orderShown=0,orderReads=0;
 // `again`: the order that is already open, after a decision or once it can be read. It changes where it stands, and the place
-// being read stays under the eye.
-// `from`: the order as a link or another list has just read it.
-async function showOrder(id,{again=false,from=null}={}){
+// being read stays under the eye. `from`: the order as a link or another list has just read it. An order that must be read before
+// it opens: `known`, the order as it was last seen, opens at once instead; `still`, whether it is still wanted when it comes;
+// `ready`, just before it opens.
+async function showOrder(id,{again=false,from=null,known:seen=null,still=()=>true,ready}={}){
  if(!canRead('orders'))return false;
  // Its steps are known also where the list of orders was never read («المؤجلة», the search, a link).
  void learnOrderSteps();
  const snapshot=generation, opening=modalGeneration,turn=++orderReads;
  if(editor||!sheet.open||!sameRecord(currentRecord,{kind:'order',id})||!sheet.querySelector('.order-sheet'))again=false;
- let o=from||findOrder(id);
+ let o=from||findOrder(id)||seen;
  if(!o){try{o=await backend.orderFull(id);}catch{ return false; }}
- if(!o?.id||snapshot!==generation||opening!==modalGeneration)return false;
+ if(!o?.id||snapshot!==generation||opening!==modalGeneration||!still())return false;
+ ready?.();
  // What the list knows and the details never move comes first; they fill in below it.
  const first=drawOrder(o,null,{opening:true}),passing=!again&&performance.now()-orderShown<400;
  if(!again){
   editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
-  openSheet(first,{record:{kind:'order',id},passing});linkOrderProfiles(o);attachSequence('orders',id);
+  openSheet(first,{record:{kind:'order',id},passing});linkOrderProfiles(o,{passing});attachSequence('orders',id);
  }
  const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration;
  orderShown=performance.now();
  // Quick steps from order to order read the one she stops at, not those she passes.
- if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;if(stepHash)nav.mark(stepHash);}
- const draw=html=>{
-  if(!again){if(!patchHTML(sheet,first,html))sheet.innerHTML=html;return;}
+ if(passing){await new Promise(done=>setTimeout(done,160));if(!current())return true;if(stepHash)nav.mark(stepHash);numberLine.sync();}
+ const draw=(html,o)=>{
+  if(!again){if(!patchHTML(sheet,first,html))sheet.innerHTML=html;linkOrderProfiles(o);return;}
   const top=sheet.scrollTop,at=document.activeElement,stood=sheet.contains(at),key=focusKey(at?.closest('[data-action]'));
   const from=at?.getBoundingClientRect().top;
   if(!swapBelowBar(html))sheet.innerHTML=html;
-  sheet.scrollTop=top;
+  // What stands above the eye has its height again before the place is found.
+  linkOrderProfiles(o);sheet.scrollTop=top;
   // The pressed action takes the focus again, under the finger or the pointer that pressed it; when it is gone, the order's
   // new state takes it.
   if(!stood||sheet.contains(document.activeElement))return;
@@ -3053,13 +3176,13 @@ async function showOrder(id,{again=false,from=null}={}){
   if(!current()||editor)return true;
   if(known)state.orders.details=detail;
   const html=drawOrder(known?{...o,...detail}:o,detail);
-  draw(html);linkOrderProfiles({...o,...detail});attachSequence('orders',id);
+  draw(html,{...o,...detail});attachSequence('orders',id);
   if(known)live.record('order',id,liveOrder(id,html,read));
  }catch(e){
   if(!current()||editor)return true;
   state.orders.details=null;live.record('order',id,null);
-  draw(drawOrder(o,undefined,{unread:arabicError(e,'يمكن إعادة المحاولة بعد قليل.')}));
-  linkOrderProfiles(o);attachSequence('orders',id);
+  draw(drawOrder(o,undefined,{unread:arabicError(e,'يمكن إعادة المحاولة بعد قليل.')}),o);
+  attachSequence('orders',id);
  }
  return true;
 }
@@ -3376,7 +3499,7 @@ const mayStart=(route,action)=>route===null?!(action==='notifications'&&state.sc
     The record beside its list stays: its section decides what becomes of it. */
 async function clearWay(){
  if(busy)return false;
- if(sheet.open&&!sheet.classList.contains('docked')){await closeSheet();return !sheet.open;}
+ if(sheet.open&&!sheet.classList.contains('docked')){await closeSheet();if(!sheet.open)orderFrom=null;return !sheet.open;}
  return leaveGuard.ask('sheet');
 }
 /** Goes to the command's section and presses what its own button does there. */
@@ -4171,7 +4294,7 @@ document.addEventListener('click',async e=>{
  // Today's numbers and the period bar open the orders list on the rule they count.
  if(a==='home-today'){if(v==='collected'){navigate('finance');return;}const day=state.trends.result?.to||dayKey();
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
- if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='link-copy'){await copyRecordLink();return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
+ if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh'){numberLine.again();await refresh();}if(a==='link-copy'){await copyRecordLink();return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();if(a==='keys-help')openShortcuts(shortcutRows(shortcutsHere()));
  if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='next-waiting')await orderWork.next(v,b);if(a==='order-postpone'&&!held())await orderWork.postpone(v,shownButton('order-postpone',v));if(a==='product-save-next')await saveProductNext(b);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
@@ -4234,6 +4357,13 @@ document.addEventListener('click',async e=>{
  if(a==='order-quote'){orderPrice({now:true});return;}
  if(a==='order-known-retry'){orderCaller({again:true});orderForm()?.elements.phone.focus({preventScroll:true});return;}
  if(a==='order-known-open'){await orderKnownOpen(v);return;}
+ if(a==='number-orders-toggle'){numberLine.toggle({moves:e.detail>0&&!calm()});return;}
+ if(a==='number-orders-retry'){numberLine.again();return;}
+ if(a==='number-order'){await openNumberOrder(b,v);return;}
+ if(a==='number-orders-all'){await openNumberList(v);return;}
+ if(a==='number-orders-coming'){await openNumberList(v,COMING);return;}
+ if(a==='number-orders-back'){history.go(-1-sheetDepth);return;}
+ if(a==='number-orders-new'){await orderForNumber(v);return;}
  if(a==='order-note-old'){
   // Her old note joins what is written; it is not offered twice.
   const note=orderForm().elements.note,old=String(orderDraft.known?.answer?.note||'').trim();
@@ -4319,7 +4449,8 @@ document.addEventListener('click',async e=>{
  if(a==='order-status'){const cur=new Set(state.orders.filters.statuses);if(v==='all')cur.clear();else cur.has(v)?cur.delete(v):cur.add(v);setOrderFilters({statuses:[...cur]});}
  if(a==='order-sort')setOrderFilters({sort:v});
  if(a==='order-stale')setOrderFilters({stale:!state.orders.filters.stale});
- if(a==='order-view'||a==='order-view-menu'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v);if(view){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort};setOrderFilters(view[2]);}}
+ // A ready view brings no order of its own: each list keeps the one it has.
+ if(a==='order-view'||a==='order-view-menu'){state.orders.popover=null;const view=QUICK_VIEWS.find(x=>x[0]===v),{sort:_,...blank}=blankOrderFilters();if(view)setOrderFilters({...blank,...view[2]});}
  if(a==='filter-off'||a==='filters-off'){keptFilters.press(a,v);return;}
  if(a==='order-filter-clear'){const blank=blankOrderFilters();clearChip(b,v==='date'?{date:'',from:'',to:''}:{[v]:blank[v]});}
  if(a==='order-filters-reset')clearChip(b,{...blankOrderFilters(),sort:state.orders.filters.sort});
@@ -4571,13 +4702,20 @@ sheet.addEventListener('close',()=>{
  if(sheet.open)return;
  const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;stepHash='';delete sheet.dataset.motion;
  holdList(currentRecord,()=>document.querySelector('.workspace')?.classList.remove('has-record'));currentRecord=null;
- sheet.classList.remove('record','docked','nested');markCurrent(null);live.closed();
+ sheet.classList.remove('record','docked','nested');markCurrent(null);live.closed();numberLine.forget();
  if(depth>0)nav.rewind(depth);
- if(phone()&&Math.abs(scrollY-listScroll)>2)window.scrollTo({top:listScroll,behavior:'instant'});
+ // Where the list stood is for that list alone: another one, or another section, that was entered meanwhile has its own place.
+ if(phone()&&scrolledList===listPlace()&&Math.abs(scrollY-listScroll)>2)window.scrollTo({top:listScroll,behavior:'instant'});
  const target=opener||(returnFocus?.isConnected?returnFocus:findByKey(returnKey)),active=document.activeElement;
  // The browser gives the focus back to where it was at the first opening (sheetOrigin): after steps, the open row is another.
  if(target&&(!active||active===document.body||active===sheetOrigin||active===sheet||sheet.contains(active)))target.focus({preventScroll:true});
+ const from=orderFrom;orderFrom=null;if(from?.still())void reopenOrder(from);
 });
+// Back in an order from one of the other orders of its number: the keyboard is on the one she came from.
+function returnToLine(left){
+ numberLine.sync();
+ if(left?.kind==='order'&&(!document.activeElement||document.activeElement===document.body))sheet.querySelector(`.number-order[data-value="${CSS.escape(left.id)}"]`)?.focus({preventScroll:true});
+}
 // Whatever has an address offers it in its head, before the way out.
 new MutationObserver(()=>{
  const head=linked&&sheet.querySelector('.sheet-head');if(!head||head.querySelector('.link-copy'))return;
@@ -4669,7 +4807,7 @@ window.addEventListener('popstate',async e=>{
  }
  if(!state.user)return;
  // A window that asks for a step stands over what is open: Back closes it (console-step-window.js), and what is under it stays.
- if(stepOpen()){sheet.open&&sheetDepth>0?stepIn(sheetDepth):nav.commit(state.route);return;}
+ if(stepOpen()){sheet.open&&sheetDepth>0?stepIn(sheetDepth):nav.commit(state.route,{list:onList()});return;}
  if(adminAi.isOpen())adminAi.close(false);
  const st=e.state,target=st&&typeof st.ncSheet==='number'?st.ncSheet:0,came=readAddress(location.hash);
  if(sheet.open&&sheetDepth>0&&st&&target<sheetDepth){
@@ -4678,7 +4816,10 @@ window.addEventListener('popstate',async e=>{
   if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
    if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){stepIn(sheetDepth);return;}
-   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;({linked,stepHash}=prev);sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
+   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop(),left=currentRecord;sheetDepth=target;currentRecord=prev.record;({linked,stepHash}=prev);sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);returnToLine(left);
+   // Drawn as it was left before a step to another list (reopenOrder): the server may know better.
+   if(currentRecord?.left){currentRecord={...currentRecord,left:false};if(currentRecord.kind==='order')void showOrder(currentRecord.id,{again:true});}
+   return;
   }
   // After a reload the level below is known by its address alone. The same record again was under one of its own windows: that is
   // one step for her, not two.
@@ -4687,7 +4828,7 @@ window.addEventListener('popstate',async e=>{
    sheetDepth=target;if(addressOf(came.record)===stepHash)history.back();else void follow(came,{entry:target});return;
   }
   const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;stay();stepIn(depth);return;}
-  if(routeFromHash()===state.route)return;
+  if(routeFromHash()===state.route&&numberListOf(state.route,st)===onList())return;
  }
  const route=routeFromHash();
  // The leadership details' own entry on the phone (console-leadership.js): leaving it closes the details only.
@@ -4695,8 +4836,18 @@ window.addEventListener('popstate',async e=>{
  if(!st){
   // On a no the record stays: navigate(), which the same step reached through its hash change, puts the address back.
   if(sheet.open&&sheetDepth>0){const depth=sheetDepth;sheetDepth=0;await closeSheet();if(sheet.open){sheetDepth=depth;if(route===state.route&&history.state===null)history.back();return;}}
-  const entered=route===state.route||navigate(route,{},{fromHistory:true,motion:'fade'});if(!leaving)nav.stamp(state.route);
+  const entered=route===state.route||navigate(route,{},{fromHistory:true,motion:'fade'});if(!leaving)nav.stamp(state.route,onList());
   if(await entered)void follow(came);return;}
+ // To, from or within the list of a number (openNumberList): a step of its own, which a record over it names too. Back at the step
+ // it was opened from, its order opens again.
+ const list=numberListOf(route,st),on=onList();
+ if(list||on){
+  const motion=nav.step(st),{from}=orderLists.get(on)||{},same=route===state.route&&list===on;
+  const entered=same||navigate(route,{},{fromHistory:true,restore:true,motion,list});
+  if(target>0&&came.record&&!sheet.open){if(await entered)void follow(came,{entry:target});}
+  else if(!same&&from&&from.at===st.at&&await entered)void reopenOrder(from);
+  return;
+ }
  const way=nav.step(st);if(route!==state.route)navigate(route,{},{fromHistory:true,restore:true,motion:way});
  if(target>0&&came.record&&!sheet.open&&(route===state.route||await asked))void follow(came,{entry:target});
 });
