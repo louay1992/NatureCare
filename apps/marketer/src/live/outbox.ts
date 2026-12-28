@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { rpc, service, ServerError } from "./api";
 import { vault } from "./vault";
+import { needsPaymentCheck } from "./submissionRecovery";
 import { accepted, asksFirst, expressReview, quoteChange, readOutbox, refusedPrice, retried, type OutboxEntry } from "./storefront/outboxModel";
 import { splitAreas, type Policy } from "./storefront/expressLive";
 import { createSyncScheduler } from "../../../../packages/naturecare-ui/src/syncScheduler";
@@ -30,15 +31,24 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
   const sent = useRef(onSent);
   useEffect(() => { sent.current = onSent; }, [onSent]);
 
-  const commit = useCallback((next: OutboxEntry[]) => {
-    list.current = next;
-    if (mounted.current) setEntries(next);
-    const write = writes.current.then(() => vault.set(key, next));
+  // Serialize the change, not an already-computed list. A reconnect cannot see an unsaved request,
+  // and a later successful save must never carry forward an entry whose own save failed.
+  const restored = useRef<string | null>(null);
+  const commit = useCallback((change: (rows: OutboxEntry[]) => OutboxEntry[]) => {
+    const write = writes.current.then(async () => {
+      if (restored.current !== key) throw Error("تعذّر قراءة الطلبات المحفوظة. أعيدي فتح التطبيق قبل المتابعة.");
+      const next = change(list.current);
+      if (next === list.current) return;
+      await vault.set(key, next);
+      if (restored.current !== key) return;
+      list.current = next;
+      if (mounted.current) setEntries(next);
+    });
     writes.current = write.catch(() => {});
     return write;
   }, [key]);
   const patch = useCallback((id: string, change: Partial<OutboxEntry>) =>
-    commit(list.current.map((e) => (e.id === id ? { ...e, ...change, updatedAt: Date.now() } : e))), [commit]);
+    commit(rows => rows.map((e) => (e.id === id ? { ...e, ...change, updatedAt: Date.now() } : e))), [commit]);
 
   useEffect(() => {
     mounted.current = true;
@@ -46,10 +56,11 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
     void vault.get<unknown>(key).then((stored) => {
       if (!live) return;
       const next = readOutbox(stored, Date.now());
+      restored.current = key;
       list.current = next;
       setEntries(next);
     }).catch(() => {}).finally(() => { if (live) setReady(true); });
-    return () => { live = false; mounted.current = false; };
+    return () => { live = false; mounted.current = false; restored.current = null; };
   }, [key]);
 
   /** Sends every queued entry in turn. False when it stopped for the connection (a failure for the retry's backoff); true
@@ -59,9 +70,11 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
     flushing.current = true;
     try {
       for (;;) {
-        const entry = list.current.find((e) => e.state === "queued");
-        if (!entry) return true;
+        // A failed write of the result can leave an interrupted "sending" row. The single flight owns it now.
+        const entry = list.current.find(e => (e.state === "queued" || e.state === "sending") && !needsPaymentCheck(e.packet));
+        if (!entry || restored.current !== key) return true;
         await patch(entry.id, { state: "sending", error: undefined });
+        if (!list.current.some((e) => e.id === entry.id)) continue;
         try {
           let packet = entry.packet;
           if (!packet.p_revision) {
@@ -81,9 +94,14 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
             await patch(entry.id, { packet, priced: quote, expected: { ...entry.expected, delivery_fee: quote.delivery_fee, total: quote.total } });
           }
           await patch(entry.id, { reached: true, attempts: entry.attempts + 1 });
+          if (restored.current !== key) return false;
           const orderId = await service.submit(packet, supervisorSale);
+          if (!orderId) throw Error("لم يصل تأكيد الطلب.");
           await patch(entry.id, { state: "sent", orderId, sentAt: Date.now(), error: undefined });
-          sent.current(entry, orderId);
+          // A presentation failure after confirmation must not requeue an accepted order.
+          if (restored.current === key) {
+            try { sent.current(entry, orderId); } catch { /* already saved */ }
+          }
         } catch (problem) {
           const error = problem instanceof ServerError ? problem : null;
           // Express goes out only on her word, so asking her again is never a loop; a price alone is asked again four times.
@@ -99,26 +117,34 @@ export function useOutbox(owner: string, onSent: (entry: OutboxEntry, orderId: s
           return false;
         }
       }
+    } catch {
+      // The vault refused a transition. Retry only the last durable state, with its original request ID.
+      return false;
     } finally { flushing.current = false; }
-  }, [patch, supervisorSale]);
+  }, [patch, supervisorSale, key]);
 
   const enqueue = useCallback(async (entry: OutboxEntry) => {
-    await commit([entry, ...list.current.filter((e) => e.id !== entry.id)]);
+    if (needsPaymentCheck(entry.packet)) throw Error("يتطلّب هذا الطلب اتصالاً بالخادم.");
+    await commit(rows => {
+      if (rows.some(row => row.id === entry.id)) throw Error("هذا الطلب محفوظ بالفعل.");
+      return [entry, ...rows];
+    }).catch(() => { throw Error("تعذّر حفظ الطلب على الجهاز. بقي الطلب في السلة."); });
     void flush();
   }, [commit, flush]);
   const retry = useCallback(async (id: string) => {
-    const entry = list.current.find((e) => e.id === id);
-    if (entry) await patch(id, retried(entry));
+    await commit(rows => rows.map(e => e.id === id && (e.state === "queued" || e.state === "failed") ? retried(e) : e));
     void flush();
-  }, [patch, flush]);
+  }, [commit, flush]);
   /** She accepts the new price the server quoted (`regular`: without her Express): the entry is sent with that revision. */
   const accept = useCallback(async (id: string, regular?: boolean) => {
-    const entry = list.current.find((e) => e.id === id);
-    if (!entry?.review) return;
-    await patch(id, accepted(entry, regular));
+    await commit(rows => rows.map(e => e.id === id && e.state === "review" && e.review
+      ? { ...e, ...accepted(e, regular), updatedAt: Date.now() } : e));
     void flush();
-  }, [patch, flush]);
-  const remove = useCallback((id: string) => commit(list.current.filter((e) => e.id !== id)), [commit]);
+  }, [commit, flush]);
+  const remove = useCallback((id: string) => commit(rows => {
+    if (rows.some(e => e.id === id && e.state === "sending")) throw Error("الطلب قيد الإرسال.");
+    return rows.filter(e => e.id !== id);
+  }), [commit]);
 
   // Try whenever there is a chance: on load, on returning to the app, on the browser's online event, and on a retry that
   // backs off with jitter (15 s, 30 s, 1, 2, 4 then 5 minutes ±20%), so phones do not all retry in step after an outage.

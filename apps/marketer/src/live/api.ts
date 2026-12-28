@@ -1,5 +1,6 @@
 import { flagOpenPrices } from "./storefront/priceGuidance";
 import { supervisorApp } from "./variant";
+import { needsPaymentCheck, submissionBody } from "./submissionRecovery";
 import { saleRpc } from "./supervisor/storefront";
 import { withRewardVoucher } from "./plus/rewardVoucherModel";
 import { diagnostics, attachDiagnosticClient, diagnosticContext, diagnosticFetch } from "../diagnostics";
@@ -277,13 +278,12 @@ export const service = {
   submit: async (payload: Submission, supervisorSale = supervisorApp) => {
     const name = saleRpc(supervisorSale, !!payload.p_options).submit;
     // The basket gift travels inside the items, as in the quote: the same packet always sends the same items.
-    const { basket_gift: gift, reward_voucher: voucher, ...args } = payload;
-    const body = { ...args, ...(supervisorSale ? { p_options: args.p_options ?? {} } : {}), p_items: withRewardVoucher(withBasketGift(args.p_items, gift), voucher) };
+    const body = submissionBody(payload, supervisorSale);
     try {
       if (payload.p_service) return await rpc<string>("express_submit", { ...body, p_supervisor: supervisorSale });
       return await rpc<string>(name, body);
     } catch (error) {
-      if (!(error instanceof ServerError) || error.definitive) throw error;
+      if (!(error instanceof ServerError) || error.definitive || needsPaymentCheck(payload)) throw error;
       if (payload.p_service) return rpc<string>("express_submit", { ...body, p_supervisor: supervisorSale });
       return rpc<string>(name, body);
     }

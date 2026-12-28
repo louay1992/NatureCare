@@ -13,7 +13,8 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
   for(const entry of (process.env.PERSONAL_ROLES?.split(',')||['supervisor','manager','deputy','marketer:off','supervisor:off','supervisor:missing'])){
    const [role,mode='']=entry.split(':');let contextCalls=0;
    const context=await browser.newContext({viewport:{width:Number(process.env.PERSONAL_WIDTH||375),height:812},reducedMotion:process.env.PERSONAL_MOTION==='1'?'no-preference':'reduce',locale:'ar',serviceWorkers:'block'}),page=await context.newPage();
-   let available=150000,posted=0,drop=true,history=[],lastPacket;const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   const orderId='00000000-0000-4000-8000-000000000501', missing=role==='deputy';
+   let available=150000,posted=0,drop=true,history=[],lastPacket,submits=0,lookups=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url());if(url.hostname==='127.0.0.1')return route.continue();
     const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data),headers:{'access-control-allow-origin':'*'}});
@@ -28,10 +29,17 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
     if(rpc==='personal_order_context')return json({enabled:mode!=='off',name:'ليلى حسن',phone:'0930000010',role,available,held:history.filter(o=>o.state==='held').reduce((n,o)=>n+o.total,0),team_id:'t1',teams:[{id:'t1',name:'فريق الشام'}],areas:[{id:'a1',name:'دمشق · المزة',province_id:'p1',delivery_fee:5000}],products:[{id:'product1',name:'مجموعة العناية',description:'',price,max_order_qty:20,image:null}]});
     if(rpc==='personal_order_list')return json(history);
     if(rpc==='personal_order_quote')return json({revision:'fixture-revision',items:args.p_items.map(i=>({...i,name:'مجموعة العناية',unit_price:price})),items_total:args.p_items.reduce((n,i)=>n+i.qty*price,0),delivery_fee:5000,total:args.p_items.reduce((n,i)=>n+i.qty*price,5000),available,remaining:available-args.p_items.reduce((n,i)=>n+i.qty*price,5000)});
+    if(rpc==='seller_submission_result'){
+     lookups++;assert.deepEqual(args.p_packet,lastPacket,'lookup uses the saved packet');
+     return json(history[0]?.id??null);
+    }
     if(rpc==='personal_order_submit'){
-     if(!lastPacket){lastPacket=args;posted++;available-=price+5000;history=[{id:'personal1',order_no:501,status:'assigned',state:'held',created_at:new Date().toISOString(),total:price+5000,items_total:price,delivery_fee:5000,customer_address:args.p_customer.address,customer_name:args.p_customer.name,customer_phone:args.p_customer.phone,items:[{name:'مجموعة العناية',qty:1,unit_price:price}]}];}
-     else assert.deepEqual(args,lastPacket,'same packet after lost reply');
-     if(drop){drop=false;return route.abort('connectionfailed');}return json('personal1');
+     submits++;
+     if(lastPacket)assert.deepEqual(args,lastPacket,'same packet after lost reply');
+     lastPacket=args;
+     if(missing&&drop){drop=false;return route.abort('connectionfailed');}
+     if(!posted){posted++;available-=price+5000;history=[{id:orderId,order_no:501,status:'assigned',state:'held',created_at:new Date().toISOString(),total:price+5000,items_total:price,delivery_fee:5000,customer_address:args.p_customer.address,customer_name:args.p_customer.name,customer_phone:args.p_customer.phone,items:[{name:'مجموعة العناية',qty:1,unit_price:price}]}];}
+     if(drop){drop=false;return route.abort('connectionfailed');}return json(orderId);
     }
     if(rpc==='personal_order_cancel'){available+=history[0].total;history[0]={...history[0],status:'cancelled',state:'released'};return json(null);}
     if(rpc==='commerce_catalog')return json({products:[],categories:[],areas:[],provinces:[]});
@@ -71,7 +79,13 @@ const jwt=`${b64({alg:'HS256'})}.${b64({sub:user.id,exp,role:'authenticated'})}.
    await page.getByRole('button',{name:'دمشق · المزة',exact:true}).click();await page.getByRole('button',{name:'مراجعة السعر والرصيد',exact:true}).click();
    await page.getByText('المتبقي بعد الطلب',{exact:true}).waitFor();await page.getByRole('button',{name:'تأكيد الطلب والدفع من رصيدي',exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,role+'-review.png'),fullPage:true});
    await page.getByRole('button',{name:'تأكيد الطلب والدفع من رصيدي',exact:true}).click();await page.getByRole('button',{name:'التحقق من الإرسال نفسه',exact:true}).click();
-   await page.getByText('طلب شخصي 501',{exact:true}).waitFor();assert.equal(posted,1);assert.equal(available,role==='marketer'?35000:45000);
+   if(missing){
+    const retry=page.getByRole('button',{name:'إعادة الإرسال والدفع',exact:true});
+    await retry.waitFor();assert.equal(submits,1);assert.equal(posted,0);assert.equal(lookups,1);
+    await retry.click();
+   }
+   await page.getByText('طلب شخصي 501',{exact:true}).waitFor();
+   assert.equal(lookups,missing?2:1);assert.equal(submits,missing?2:1);assert.equal(posted,1);assert.equal(available,role==='marketer'?35000:45000);
    await page.getByRole('button',{name:'إلغاء الطلب وفك حجز المبلغ',exact:true}).click();await page.getByRole('button',{name:'تأكيد الإلغاء وفك الحجز',exact:true}).click();
    await page.getByText('أُعيد الحجز لرصيدك',{exact:true}).waitFor();assert.equal(available,150000);
    const historyPrice=role==='marketer'?110000:100000;

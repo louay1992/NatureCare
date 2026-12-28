@@ -19,7 +19,7 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
  try{
   await bootstrap(db);
   await t.test('pickup audit and replay tables deny direct client access with RLS enabled',async()=>{
-   const tables=['naturecare_private.pickup_operations','naturecare_private.pickup_events'];
+   const tables=['naturecare_private.pickup_operations','naturecare_private.pickup_events','naturecare_private.pickup_submissions'];
    for(const table of tables){
     const boundary=(await db.query(`select c.relrowsecurity as rls,
      has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE') as anon_access,
@@ -68,6 +68,8 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    s=await one('select earnings_request_withdrawal($1,$2,$3)',[id(401),100000,area]);assert.equal(s.withdrawals.length,1,'a lost reply does not double the request');
    await as('admin');await one('select earnings_save_settings($1::jsonb)',[JSON.stringify({fee:7000})]);
    await as('Mira');
+   await assert.rejects(one('select marketer_request_pickup($1,$2,$3,$4)',[id(401),100000,area,7000]),/تختلف/);
+   await assert.rejects(one('select earnings_request_withdrawal($1,$2,$3)',[id(401),100001,area]),/تختلف/);
    const exact=await one('select marketer_request_pickup($1,$2,$3,$4)',[id(401),100000,area,5000]);
    assert.equal(exact.withdrawals.length,1,'the exact fee and request key can be retried after a tariff change');
    assert.ok((await one('select marketer_activity()')).notices.some(n=>n.pickup_id===id(401)&&n.kind==='pickup'));
@@ -164,6 +166,16 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    assert.deepEqual([Number(s.balance),Number(s.held)],[Number(before.balance)-110000,110000]);
    s=await one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',edit);
    assert.equal(Number(s.held),110000,'lost edit reply reserves the difference once');
+   const retryEdit=(i,value)=>one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',edit.with(i,value));
+   const lostCreate=await one('select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',args);
+   assert.equal(Number(lostCreate.held),110000,'an old create replay must not undo a later edit');
+   await assert.rejects(one('select marketer_submit_pickup($1,$2,$3,$4,$5,$6,$7)',[edit[0],...edit.slice(3)]),/تختلف/);
+   await retryEdit(3,'110000.00');
+   await retryEdit(6,' المستلمة الجديدة ');
+   for(const [i,value] of [[0,null],[2,1],[3,120000],[4,id(888)],[5,1],[6,'اسم آخر'],[7,'0933123459'],[8,null]]){
+    await assert.rejects(retryEdit(i,value),/محاولة|تختلف/);
+   }
+   await assert.rejects(one('select marketer_cancel_pickup($1,$2,$3)',[edit[0],edit[1],0]),/محاولة/);
    await assert.rejects(one('select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id(410),id(412),0,120000,area,7000,'المستلمة الجديدة','0933123457',null]),/تغيّر الطلب/);
    await as('cap1');await one('select captain_withdrawal_stage($1,$2,null)',[id(410),'in_progress']);
    await as('Mira');
@@ -175,7 +187,8 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    s=await one('select marketer_cancel_pickup($1,$2,$3)',[id(410),id(414),current.revision]);
    w=s.withdrawals.find(x=>x.id===id(410));
    assert.deepEqual([w.status,w.cancelled_by_owner,Number(s.balance),Number(s.held)],['rejected',true,Number(before.balance),0]);
-   const repeat=await one('select marketer_cancel_pickup($1,$2,$3)',[id(410),id(414),1]);
+   await assert.rejects(one('select marketer_cancel_pickup($1,$2,$3)',[id(410),id(414),current.revision+1]),/تختلف/);
+   const repeat=await one('select marketer_cancel_pickup($1,$2,$3)',[id(410),id(414),current.revision]);
    assert.equal(Number(repeat.balance),Number(before.balance),'lost cancellation reply releases the full reservation once');
    assert.ok(w.events.some(e=>e.kind==='edited')&&w.events.some(e=>e.kind==='cancelled'));
    await assert.rejects(one('select earnings_admin_pickups()'),/يلزم حساب الإدارة/);

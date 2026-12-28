@@ -43,5 +43,17 @@ test('investment wallet: transfers, captain cash deposits and Sham Cash deposits
    assert.match(error.message,/أكبر من المطلوب/);
    assert.equal(await w.wallet('m1'),0);assert.equal(await w.custody('one'),0);
   });
+  await t.test('the settlement receipt belongs to its original operator, action and mode',async()=>{
+   await setting({settlement_enabled:true});
+   const run=(mode='now')=>one('select invest_admin_run_settlement($1,$2)',[id(902),mode]);
+   await as('admin');
+   const receipt=await run();
+   assert.deepEqual(await run(),receipt);
+   await assert.rejects(run('closed_days'),/مختلفة/);
+   await as('admin2');
+   await assert.rejects(run(),/مختلفة/);
+   await as('admin');
+   assert.deepEqual(await run(),receipt);
+  });
  }finally{await db.close();}
 });

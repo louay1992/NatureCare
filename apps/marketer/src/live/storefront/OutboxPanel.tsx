@@ -119,6 +119,7 @@ export function OutboxCard({ entry, hideAmounts, actions, discard, hide, hiding 
         {`Express · الفرق ${express.extra ? money(express.extra) : "يُحسب عند الاتصال"} ${express.payer === "profit" ? "من ربحك" : "على الزبون"}${asks ? ". يُرسل بعد تأكيدك شروطه حين يعود الاتصال." : ""}`}</Txt>}
       <Txt kind="caption" tone="faint">حُفظ {formatDate(new Date(entry.createdAt).toISOString())}{entry.attempts ? ` · محاولات الإرسال ${entry.attempts}` : ""}</Txt>
       {entry.state === "queued" && !!entry.error && <Txt kind="caption" tone="warning">{entry.error}</Txt>}
+      {entry.state === "blocked" && <Banner tone="warning" animate={false} message="لن نرسل هذا الطلب تلقائياً. راجعي طلباتك مع الإدارة قبل إنشاء طلب جديد." />}
       {entry.state === "failed" && <Banner tone="danger" animate={false} message={`رفض النظام الطلب: ${entry.error ?? "سبب غير معروف"}`} />}
       {entry.state === "review" && entry.review && <View style={styles.review}>
         <Txt kind="small" tone="warning" style={styles.bold}>{entry.review.reason}</Txt>

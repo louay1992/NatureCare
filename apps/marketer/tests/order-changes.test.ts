@@ -56,7 +56,8 @@ test("every badge is one of four meanings, each state with its word", () => {
   const statuses = ["new", "assigned", "in_delivery", "no_answer", "closed", "other", "delivered", "cancelled", "returned", "mystery", undefined];
   assert.deepEqual(statuses.map(orderMeaning), ["attention", "info", "info", "attention", "attention", "attention", "done", "problem", "problem", "info", "info"]);
   assert.deepEqual([pickupMeaning("pending"), pickupMeaning("paid"), pickupMeaning("rejected"), pickupMeaning("pending", true)], ["attention", "done", "problem", "info"]);
-  assert.deepEqual(Object.values(outboxStates).map((s) => s.meaning), ["attention", "info", "done", "problem", "attention"]);
+  assert.deepEqual(Object.fromEntries(Object.entries(outboxStates).map(([key, state]) => [key, state.meaning])),
+    { queued: "attention", sending: "info", sent: "done", failed: "problem", review: "attention", blocked: "attention" });
   assert.ok(Object.values(outboxStates).every((s) => s.label.length > 3));
 });
 

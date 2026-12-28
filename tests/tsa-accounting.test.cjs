@@ -157,6 +157,16 @@ test('incoming transfer accounting on the full migration chain', async t => {
     assert.equal((await pay('Mira', 'get', { id: request.id })).reported_at, sent.reported_at);
     await assert.rejects(change(oid, 'cash'), /قيد التحقق/);
     await assert.rejects(call('cap1', 'select captain_confirm_payment($1,$2)', [oid, id(234)]), /بانتظار/);
+    // The reference was consumed under a different key and path. Even an owner decision
+    // must not turn either the deposit (300) or the captain's remittance (302) into a sale.
+    for (const tx of ['300','302']) {
+      await db.exec('reset role');
+      await assert.rejects(c.one('select naturecare_private.tsa_match($1,$2,$3,$4)',
+        [wallet, tx, request.id, 'اختبار مرجع مستعمل مسبقاً']),/اعتُمدت الحوالة لطلب آخر/);
+      assert.equal((await pay('Mira','get',{id:request.id})).status,'pending');
+      assert.equal(await count('select count(*) n from naturecare_private.tsa_incoming where wallet=$1 and tx=$2 and used_by=$3',
+        [wallet, tx, tx==='300' ? id(210) : id(223)]),1);
+    }
     const row = transfer(request, 303);
     const due = await balance(c, cap);
     const earnings = await c.balance('Mira');

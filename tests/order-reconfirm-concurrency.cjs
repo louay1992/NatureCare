@@ -31,15 +31,16 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await c.call('admin',"select earnings_admin_adjust($1,$2,'reward',100000,'Synthetic balance')",[id(9900),c.who('Sara').uid]);
   await main.query('reset role');
 
-  const accounts={Sara:c.who('Sara'),sup:c.who('sup'),ahmad:{email:ahmad,uid:userId(ahmad)}};
+  const accounts={admin:c.who('admin'),cap1:c.who('cap1'),Sara:c.who('Sara'),sup:c.who('sup'),ahmad:{email:ahmad,uid:userId(ahmad)}};
   // One committed call as one account on one connection, as PostgREST runs it.
-  const call=async(client,who,sql,args)=>{
+  const call=async(client,who,sql,args,beforeCommit)=>{
    const a=accounts[who];
    await client.query('begin');
    try{
     await client.query("select set_config('request.jwt.claims',$1,true)",[claims(a.email,a.uid)]);
     await client.query('set local role authenticated');
     const value=Object.values((await client.query(sql,args)).rows[0])[0];
+    if(beforeCommit)await beforeCommit();
     await client.query('commit');return value;
    }catch(e){await client.query('rollback');throw e;}
   };
@@ -197,6 +198,52 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    assert.equal(last.filter(r=>r.status==='fulfilled').length,2);
    for(const r of last)if(r.status==='rejected')assert.match(r.reason.message,/TOO_MANY/);
    console.log(`7. a lost answer asked for while its send runs: the answer waits for it; forty closings against a send: ${seen.closed} closed without an order, ${seen.placed} gave the order back`);
+  }
+
+  // 8. Hold the first RPC's actual write open. PostgreSQL must identify that session as
+  //    the blocker of the second RPC before we let the first commit.
+  {
+   const [writer,reader]=sellers;
+   async function overlap(who,first,second=first){
+    let pending,finished=false;
+    const answer=await call(writer,who,...first,async()=>{
+     pending=Promise.allSettled([call(reader,who,...second)]).then(([r])=>{finished=true;return r;});
+     const deadline=Date.now()+5000;
+     while(!(await raw('select $1::int=any(pg_blocking_pids($2::int)) blocked',[writer.processID,reader.processID]))[0].blocked){
+      assert.ok(!finished && Date.now()<deadline,second[0]+' did not wait for the uncommitted writer');
+      await sleep(10);
+     }
+    });
+    return [answer,await pending];
+   }
+   const q=await channels.wallet.quote(writer),before=await orders(),funds=await balance();
+   const packet={p_request:key(++n),p_revision:q.revision,p_team:c.teams.A,p_area:c.area,
+    p_customer:JSON.parse(buyer),p_items:[{product_id:id(1),qty:1}]};
+   const [oid,lookup]=await overlap('Sara',
+    ['select personal_order_submit($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[packet.p_request,q.revision,c.teams.A,c.area,buyer,JSON.stringify(packet.p_items)]],
+    ['select seller_submission_result($1::jsonb,false)',[JSON.stringify(packet)]]);
+   assert.deepEqual(lookup,{status:'fulfilled',value:oid});
+   assert.equal(await orders(),before+1);
+   assert.equal(funds-await balance(),Number(q.total));
+   assert.equal((await raw("select count(*)::int n from naturecare_private.ledger_entries where order_id=$1 and kind='personal_order_hold'",[oid]))[0].n,1);
+
+   const adjustment=key(++n),start=await balance();
+   const reward=amount=>["select earnings_admin_adjust($1,$2,'reward',$3,'Synthetic reward')",[adjustment,accounts.Sara.uid,amount]];
+   const [,changed]=await overlap('admin',reward(17),reward(23));
+   assert.equal(changed.status,'rejected');
+   assert.match(changed.reason.message,/مختلفة/);
+   assert.equal(await balance()-start,17);
+   assert.equal((await raw('select count(*)::int n from naturecare_private.ledger_entries where ref_id=$1',[adjustment]))[0].n,1);
+
+   await c.sell('Sara',key(++n));await main.query('reset role');
+   const preview=await call(writer,'cap1','select captain_round_preview()'),request=key(++n);
+   assert.ok(preview.last_seq>0);
+   const [closed,repeated]=await overlap('cap1',['select captain_close_round($1,$2)',[request,preview.last_seq]]);
+   assert.deepEqual(repeated,{status:'fulfilled',value:closed});
+   assert.equal((await raw('select count(*)::int n from naturecare_private.captain_rounds where request_id=$1',[request]))[0].n,1);
+   assert.equal((await raw("select count(*)::int n from notifications where kind='round_closed'"))[0].n,1);
+   assert.equal((await call(writer,'cap1','select captain_round_preview()')).last_seq,preview.last_seq);
+   console.log('8. one wallet hold, one admin adjustment and one round closure under overlapping RPCs');
   }
  }finally{await Promise.allSettled(conns.map(x=>x.end()));}
 })().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

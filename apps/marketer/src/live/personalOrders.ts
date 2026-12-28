@@ -1,3 +1,4 @@
+import { submissionBody } from "./submissionRecovery";
 import { supervisorApp } from "./variant";
 import { withRewardVoucher, type RewardVoucherReceipt } from "./plus/rewardVoucherModel";
 import type { LineOffer, PublicOffer } from "../../../../packages/naturecare-ui/src/offer.ts";
@@ -130,8 +131,7 @@ export const personalOrders = {
       p_area: area,
       p_items: withRewardVoucher(withBasketGift(withoutConsent(items), gift), voucher),
     }),
-  submit: ({ basket_gift: gift, reward_voucher: voucher, ...packet }: PersonalPacket) =>
-    call<string>("personal_order_submit", { ...packet, p_items: withRewardVoucher(withBasketGift(packet.p_items, gift), voucher) }),
+  submit: (packet: PersonalPacket) => call<string>("personal_order_submit", submissionBody(packet, false)),
   list: () => call<PersonalOrder[]>("personal_order_list"),
   cancel: (order: string) =>
     call<void>("personal_order_cancel", { p_order: order }),
