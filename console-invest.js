@@ -324,7 +324,7 @@ export function investController(ctx) {
     try { const row = await read(); if (mine === sheetRead && sheet.open) { draw(row); sheet.querySelector('.inv-sheet')?.classList.add('is-arriving'); } }
     catch (e) { if (mine === sheetRead && sheet.open) ctx.openSheet(sheets.failedSheet(title, failed(e))); }
   }
-  const openDeposit = (id, notice = '') => show('طلب إيداع', () => call('invest_admin_deposit', {p_id: id}), d => { open = {kind: 'deposit', row: d}; ctx.openSheet(sheets.depositSheet(d, {notice})); });
+  const openDeposit = (id, notice = '') => show('طلب إيداع', () => call('invest_admin_deposit', {p_id: id}), d => { open = {kind: 'deposit', row: d}; ctx.openSheet(sheets.depositSheet(d, {notice}), {kind: 'deposit', id}); });
   function choose(target, html) {
     const box = sheet.querySelector('[data-inv-decision]'); if (!box) return;
     const now = box.querySelector('form');
@@ -385,7 +385,7 @@ export function investController(ctx) {
     if (kind === 'cancel') return finish('أُلغي طلب الإيداع. لم يُكتب أي قيد.', 'deposits', d.id);
     s().changed = d.id; ctx.setDirty(false); void loadOverview(ctx.session()); void loadList('deposits');
     // Assigning keeps the request open: show the server's new state in place.
-    if (kind === 'assign') { open = {kind: 'deposit', row: out}; ctx.notify('أُسند الطلب.'); return ctx.openSheet(sheets.depositSheet(out)); }
+    if (kind === 'assign') { open = {kind: 'deposit', row: out}; ctx.notify('أُسند الطلب.'); return ctx.openSheet(sheets.depositSheet(out), {kind: 'deposit', id: out.id}); }
     receipt(d.channel === 'shamcash' ? 'تم تصحيح الإيداع' : 'تم عكس الإيداع', [['الطلب', sheets.codeText(out.reference || d.reference)], ['صاحبة الطلب', sheets.text(out.user_name || d.user_name)], ['المبلغ المعكوس', sheets.money(out.confirmed_amount ?? d.confirmed_amount, out.currency || d.currency)],
       ['الحالة على الخادم', sheets.text(out.status_label || '—')]], d.channel === 'shamcash' ? 'كتب الخادم قيد تصحيح واحدًا في المحفظة، وصار مرجع التحويل متاحًا لطلبه الصحيح.' : 'كتب الخادم قيد تصحيح في المحفظة وقيدًا مقابلًا في عهدة الكابتن، مرة واحدة.');
   }

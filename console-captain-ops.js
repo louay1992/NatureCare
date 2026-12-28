@@ -388,17 +388,26 @@ export function captainOps(ctx){
   attempt=null;(ctx.openRecord||ctx.openSheet)(callSheet(f),{kind:'followup',id:f.id});followCall(f);
  }
 
+ function openDecision(id){const d=row('decisions',id);if(d){ctx.openSheet(decisionSheet(d),{kind:'decision',id});follow('decision','decisions',d,decisionSheet);}}
+ function openRound(id){const r=row('rounds',id);if(r)ctx.openSheet(roundSheet(r),{kind:'round',id});}
+
  // A follow-up by its id, from a link or after a reload. The server lists them by filter only, and these two hold every open one:
  // the list turns to the page it stands on.
- async function openById(id){
-  const st=slice('followups'),session=ctx.session();
-  if(!row('followups',id))search:for(const filter of ['postponed','calls'])for(let offset=0;;offset+=OPS_PAGE){
-   const result=await backend.followups(filter,offset),rows=result?.rows||[];if(session!==ctx.session())return true;
-   if(rows.some(x=>x.id===id)){++reads.followups;Object.assign(st,{filter,offset,result,loading:false,error:''});learn(result);paint('followups');break search;}
+ // A request for a decision and a closed round are found the same way.
+ const LISTS={
+  followups:{key:'filter',values:['postponed','calls'],read:(filter,offset)=>backend.followups(filter,offset),open:openFollowup},
+  decisions:{key:'status',values:['open','answered','closed'],read:(status,offset)=>backend.decisions(status,offset),open:openDecision},
+  rounds:{key:'status',values:['submitted','all'],read:(status,offset)=>backend.rounds(null,status,offset),open:openRound},
+ };
+ async function openById(id,route='followups'){
+  const st=slice(route),{key,values,read,open}=LISTS[route],session=ctx.session();
+  if(!row(route,id))search:for(const value of values)for(let offset=0;;offset+=OPS_PAGE){
+   const result=await read(value,offset),rows=result?.rows||[];if(session!==ctx.session())return true;
+   if(rows.some(x=>x.id===id)){++reads[route];Object.assign(st,{[key]:value,offset,result,loading:false,error:''});if('captain' in st)st.captain='';if(route==='followups')learn(result);paint(route);break search;}
    if(rows.length<OPS_PAGE)break;
   }
-  if(!row('followups',id))return false;
-  openFollowup(id);return true;
+  if(!row(route,id))return false;
+  open(id);return true;
  }
 
  // ---- What a call to the customer ended with: from the record of a follow-up, or beside the appointment on the order's page ----
@@ -586,8 +595,8 @@ export function captainOps(ctx){
   if(a==='ops-clear'){const st=slice('rounds');st.captain='';st.offset=0;st.result=null;void load('rounds');return;}
   if(a==='ops-page'){const st=slice(route);st.offset=Math.max(0,st.offset+(v==='next'?OPS_PAGE:-OPS_PAGE));void load(route);return;}
   if(a==='ops-followup'){openFollowup(v);return;}
-  if(a==='ops-decision'){const d=row('decisions',v);if(d){ctx.openSheet(decisionSheet(d));follow('decision','decisions',d,decisionSheet);}return;}
-  if(a==='ops-round'){const r=row('rounds',v);if(r)ctx.openSheet(roundSheet(r));}
+  if(a==='ops-decision'){openDecision(v);return;}
+  if(a==='ops-round')openRound(v);
  }
  async function save(form,run,done,control=form.querySelector('[type=submit]')){
   if(ctx.isBusy())return;

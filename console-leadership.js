@@ -505,6 +505,18 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
   // Back on the phone: on a «no» the details take their history entry again. Without one (a desktop) no step was theirs.
   popped(){if(!entry)return;entry=false;if(st.open||st.creating)void leaveGuard.ask('leadership').then(yes=>{if(yes)close(true);else enter();});},
   get open(){return Boolean(st.open||st.creating);},
+  // The details of one record by its id, from a notice: in the list of its tab, and in the whole tab when its state has changed.
+  async openById(id,tab){
+   if(tab&&tab!==st.tab&&LEADERSHIP_TABS.some(([key])=>key===tab))setTab(tab);
+   const v=view();
+   for(const status of [v.status,'all']){
+    if(v.status!==status){v.status=status;v.rows=null;}
+    if(!v.rows?.some(r=>idOf(r)===id))await loadTab();
+    if(!host?.isConnected||v!==view())return false;
+    if(v.rows?.some(r=>idOf(r)===id)){open(id);return true;}
+   }
+   notify('الطلب لم يعد في هذه القائمة.',{kind:'info',key:'link'});return false;
+  },
   get state(){return st;},
   destroy(){unguard();detach();host=null;clearTimeout(checkTimer);},
  };
@@ -577,6 +589,16 @@ export function teamRequestsController({backend,notify=()=>{},leaveGuard=createL
    else if(focus)host.querySelector('#team-requests')?.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});
   },
   reload:load,
+  // One request by its id, from a notice: its page of the list, with its decision open.
+  async openById(id){
+   if(!st.rows?.some(q=>q.id===id))await load();
+   const at=st.rows?.findIndex(q=>q.id===id)??-1;
+   if(at<0){if(st.rows)notify('بُتّ في هذا الطلب أو لم يعد موجودًا.',{kind:'info',key:'link'});return false;}
+   offset=Math.floor(at/pageSize)*pageSize;
+   if(canWrite()&&st.open!==id)Object.assign(st,{open:id,decision:'approve',note:'',formError:'',key:crypto.randomUUID()});
+   paint();const row=host?.querySelector(`[data-tr="open"][data-id="${CSS.escape(id)}"]`)||host?.querySelectorAll('.tr-item')[at-offset];
+   row?.closest('.tr-item')?.scrollIntoView({block:'center',behavior:'instant'});row?.focus?.({preventScroll:true});return true;
+  },
   destroy(){unguard();if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=null;},
  };
 }

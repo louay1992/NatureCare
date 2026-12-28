@@ -282,5 +282,7 @@ export function captainRequestsController(ctx){
  });
  // A click anywhere on a desktop row opens its record (the request number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-creq-row]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;void open(tr.dataset.creqRow);});
- return {load,quiet,loadSummary,quietSummary,click,submit,gate,reset:()=>{clearTimeout(searchTimer);current=null;}};
+ return {load,quiet,loadSummary,quietSummary,click,submit,gate,
+  // A request that a link or a notice has read already.
+  openRead(r){const s=st();s.confirming=null;s.rejecting=null;s.decided=null;show(r);},reset:()=>{clearTimeout(searchTimer);current=null;}};
 }

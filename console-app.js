@@ -46,6 +46,7 @@ import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarTo
 import {watchTabs,watchRailTips,watchCutText,watchDropZones,watchDigits,hideRailTip,forgetWhole} from './console-ui.js';
 import {onPhone,watchPhoneSheets} from './console-phone-lists.js';
 import {recordKind,recordHash,readAddress} from './console-links.js';
+import {wayTo} from './console-way.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
@@ -65,7 +66,7 @@ import {blankOrders,blankOrderFilters,serverFilters,activeFilters,rememberOrderF
 import {createAdminAi} from './console-admin-ai.js';
 import {revisionsBlock,blankCaptainOps,captainOps,decisionSheet,OPS_ROUTES,OPS_PAGE} from './console-captain-ops.js';
 import {blankCaptainRequests,captainRequestsController,REQUESTS_ROUTE,REQUEST_PAGE} from './console-captain-requests.js';
-import {blankIncentives,incentivesController,INCENTIVES_ROUTE} from './console-incentives.js';
+import {blankIncentives,incentivesController,INCENTIVES_ROUTE,STATUS_FILTERS} from './console-incentives.js';
 import {blankIncentiveSettings,incentiveSettingsController,INCENTIVE_SETTINGS_ROUTE} from './console-incentive-settings.js';
 import {phoneProblem,newOrderDraft,newLine,orderDrafts,readOrderDraft,draftPayload,orderCreateSheet,syncOrderPhone,priceRequest,summaryState,summaryView,totalView,createLabel,CALL,callerPhone,mayBePostponed,fillFromCustomer,withdrawFilled,knownView,oldNoteView,areaHint,areaOptions,whoView,linesView,lineStock,pickSource} from './console-order-create.js';
 import {watchPickers} from './console-picker.js';
@@ -292,7 +293,7 @@ const addressOf=record=>{const of=recordKind(record);return of&&canRead(of.secti
 const stepIn=depth=>nav.push({ncSheet:depth,on:state.route},stepHash||'#'+state.route);
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
 const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
- openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,held:()=>held(false),setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
+ openSheet:(html,at=null)=>{editor=null;dirty=false;openSheet(html,{at});},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,held:()=>held(false),setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
  // What a call to a customer ended with: who may record it, and where it goes on from (the record in place of another, the
  // row a phone goes back to, the page of the order).
  canEdit:route=>canEdit(route),leaveGuard,reading:route=>{if(route==='followups')void learnOrderSteps();},replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
@@ -487,7 +488,7 @@ const incentiveSettingsWork=incentiveSettingsController({state,backend,render:()
 const incentivesWork=incentivesController({state,backend,sheet,render:()=>render(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
 const peerWork=peerTransfersController({state,backend,sheet,routesChanged:()=>paintSections(openRoutes(),state.route),render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:(r,ready)=>navigate(r,{},{ready}),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
- openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
+ openSheet:(html,at=null)=>{editor=null;dirty=false;openSheet(html,{at});},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
 const shippingWork=shippingController({state,backend,sheet,render:()=>render(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
 // «إدارة توفّر المنتج» (console-availability.js): one product's decision, scan, preview and save, opened from the
@@ -512,7 +513,7 @@ async function loadAvailability(){
 }
 // Investment centre (console-invest.js): wallets, deposits, participations and settlements of the investment section.
 const investWork=investController({state,backend,sheet,render:()=>render(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
- openSheet:html=>{editor=null;dirty=false;openSheet(html);},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
+ openSheet:(html,at=null)=>{editor=null;dirty=false;openSheet(html,{at});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
  openProduct:async id=>{await edit('product:'+id);studioTab('invest');}});
 // The studio's «الخيارات والعلب» tab (console-catalogue.js): options and the box link save on their own calls.
 const studioSide=studioSideController({sheet,backend,verifyAccess:()=>verifyAccess(),isBusy:()=>busy,setBusy:v=>{busy=v;},confirm:confirmAction,
@@ -975,6 +976,10 @@ const LINKED={
  person:{read:r=>backend.userDetails(r.role,r.id),open:(r,read)=>read?.id?showUser(r.id,'',r.role,{read}):false},
  followup:{open:r=>captainWork.openById(r.id)},
  transfer:{read:r=>backend.rpc('stock_transfer_details',{p_id:r.id}),open:(r,read)=>read?.id?showStockTransfer(r.id,{read}):false},
+ decision:{open:r=>captainWork.openById(r.id,'decisions')},round:{open:r=>captainWork.openById(r.id,'rounds')},
+ creq:{read:r=>backend.rpc('admin_captain_payment_request',{p_id:r.id}),open:(r,read)=>read?.id?requestsWork.openRead(read):false},
+ pickup:{read:r=>readPickup(r.id),open:(r,read)=>read?showPickup(r.id):false},
+ 'peer-cash':{open:r=>peerWork.open(r.id)},'peer-stock':{open:r=>peerWork.open(r.id)},deposit:{open:r=>investWork.click('inv-deposit',r.id)},
 };
 // The people are listed by role: the list under a person is hers.
 function listOf(record){
@@ -984,16 +989,17 @@ function listOf(record){
 let followed=0;
 /**
  * The record an address names, over the section on screen: from a link, after a reload or one step forward (`entry`: the step of
- * the history it stands on already). `section`: the read of that section, which may still be on its way.
+ * the history it stands on already). `section`: the read of that section, which may still be on its way. `inside`: over the window
+ * that named it, which Back brings again. `allowed`: this account reads it from another section than its own.
  */
-async function follow({record,cut},{entry=0,section=entering}={}){
+async function follow({record,cut},{entry=0,section=entering,inside=false,allowed=false}={}){
  if(!record){if(cut)notify('الرابط غير مكتمل، ففُتح القسم وحده.',{kind:'info',key:'link'});return;}
  const of=recordKind(record),turn=++followed,session=generation;
- if(!canRead(of.section)){notify(`لا يفتح هذا الحساب قسم «${sectionTitle(of.section)}»، فلم يُفتح الرابط.`,{kind:'info',key:'link'});return;}
+ if(!allowed&&!canRead(of.section)){notify(`لا يفتح هذا الحساب قسم «${sectionTitle(of.section)}»، فلم يُفتح الرابط.`,{kind:'info',key:'link'});return;}
  if(listOf(record)&&state.route==='staff')void loadUsers();
  const read=LINKED[record.kind].read?.(record);read?.catch(()=>{});
  editor=null;dirty=false;clickInSheet=false;
- openSheet(sheetHead(of.name)+'<p class="padded" role="status">جارٍ التحميل…</p>',{record:['order','followup','transfer'].includes(record.kind)?record:null,at:record,entry});
+ openSheet(sheetHead(of.name)+'<p class="padded" role="status">جارٍ التحميل…</p>',{record:['order','followup','transfer','pickup','creq'].includes(record.kind)?record:null,at:record,entry,inside});
  const modal=modalGeneration,current=()=>turn===followed&&session===generation&&sheet.open&&modal===modalGeneration;
  try{
   await section;if(!current())return;
@@ -1006,9 +1012,78 @@ async function follow({record,cut},{entry=0,section=entering}={}){
  }catch(e){
   if(!current())return;
   const said=arabicError(e,'تعذّر التحميل. يمكن إعادة المحاولة.');
-  if(state.loaded&&said&&!noAnswer(e)){await closeSheet();notify('تعذّر فتح الرابط: '+said,{kind:'error',key:'link'});return;}
+  if(state.loaded&&said&&!noAnswer(e)){if(sheetStack.length)await stepBack();else await closeSheet();notify('تعذّر فتح الرابط: '+said,{kind:'error',key:'link'});return;}
   sheet.innerHTML=sheetHead(of.name)+`<div class="sheet-body">${readError(said||'تعذّر التحميل. يمكن إعادة المحاولة.','link-retry')}</div>`;
  }
+}
+// One level back inside the window, once it is on the screen again.
+const stepBack=()=>new Promise(done=>{addEventListener('popstate',()=>setTimeout(done),{once:true});history.back();});
+// What a section is told before it opens at a target of the server: its page and its filter. A filter the section does not show
+// yet has no line here, and the section opens as it is: a list is never narrowed without saying so.
+const PLACES={
+ orders:w=>{if(w.search)state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,search:w.search};},
+ catalogue:w=>{const tab={availability:'inquiries'}[w.page]||w.page;if(tab)Object.assign(state.catalogue,{tab,selected:[]});if(tab==='inquiries'){state.inquiries.product='';void inquiriesWork.load();}},
+ stock:w=>{if(w.page==='supply')Object.assign(state.stock,{supplyTab:'requests',warehouse:''});},
+ teams:w=>{state.teams.tab=w.page==='requests'?'requests':'live';},
+ shipping:w=>{if(w.filter.tab)state.shipping.tab=w.filter.tab;},
+ incentives:w=>{if(STATUS_FILTERS.some(([status])=>status===w.filter.status))Object.assign(state.incentives,{status:w.filter.status,offset:0,result:null});},
+ staff:w=>{if(USER_KINDS.some(([role])=>role===w.page))Object.assign(state.users,{role:w.page,offset:0,result:null});},
+ points:w=>{if(w.page)clubCentre().show(w.page);},
+};
+const PLACE_FILTERS={pickups:()=>({status:'pending'}),leadership:w=>({tab:w.page})};
+/**
+ * The one way to what the server names (console-way.js): from a notice, the activity log, a message or the home page. A record
+ * opens over the place she stands on and Back returns there; the others open in their section. False when there is no way.
+ */
+async function openTarget(target,{kind='',inside=clickInSheet&&sheet.open}={}){
+ const way=wayTo(target,{kind,canRead}),session=generation;if(!way)return false;
+ if(way.desk)return openExchanges(way.desk.order,way.desk);
+ if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet'))return false;
+ // A limited account holds the data of one section at a time: its section first (as the search does).
+ const away=state.route!==way.section;
+ if(way.record){
+  if(state.scoped&&away){if(!await navigate(way.section))return false;inside=false;}
+  void follow({record:way.record},{inside,allowed:true,section:state.scoped?entering:null});return true;
+ }
+ const {place}=way,ready=()=>PLACES[way.section]?.(place);
+ if(!away&&sheet.open){await closeSheet();if(sheet.open)return false;}
+ if(!await navigate(way.section,PLACE_FILTERS[way.section]?.(place)||{},{ready})||session!==generation)return false;
+ if(!place.id){
+  if(place.page==='supply')pointAt(()=>$('supply-panel'));
+  else if(place.search&&way.section!=='orders')pointAt(()=>[...$('page').querySelectorAll('tbody tr,article')].find(x=>x.textContent.includes(place.search)));
+  return true;
+ }
+ if(way.section==='leadership')void leadershipPage().openById(place.id,place.page);
+ else if(way.section==='teams')void teamRequestsPage().openById(place.id);
+ else pointAt(()=>rowOf(place.id));
+ return true;
+}
+// The row of a record in the page, by the id its buttons or it itself carry.
+function rowOf(id){
+ const inquiry=state.route==='catalogue'&&state.inquiries.list?.find(q=>q.id===id);
+ const el=inquiry?$('page').querySelector(`[data-inq-group="${CSS.escape(inquiry.product_id+':'+inquiry.province_id)}"]`)
+  :[...$('page').querySelectorAll('[data-value],[data-id],[data-supply],[data-row],[data-ex]')].find(x=>Object.values(x.dataset).some(v=>v===id||v.endsWith(':'+id)));
+ return el?.closest('article,tr,li,.list-row')||el;
+}
+// It is brought to the eye and takes the focus once its section has drawn it, unless she has moved meanwhile.
+function pointAt(find){
+ const session=generation,route=state.route,until=performance.now()+15000;let moved=false,shown=null;
+ const stop=()=>{moved=true;},events=['pointerdown','keydown','wheel'];events.forEach(type=>addEventListener(type,stop,{once:true,capture:true}));
+ const end=()=>events.forEach(type=>removeEventListener(type,stop,{capture:true}));
+ const look=()=>{
+  if(moved||session!==generation||route!==state.route||sheet.open||performance.now()>until)return end();
+  if(!shown?.isConnected){
+   const el=find();
+   if(el){shown=el;for(let fold=el.closest('details:not([open])');fold;fold=fold.parentElement.closest('details:not([open])'))fold.open=true;
+    if(el.id==='supply-panel')el.querySelector('details.pl-fold')?.setAttribute('open','');
+    el.tabIndex=-1;el.classList.add('way-here');el.scrollIntoView({block:'center',behavior:'instant'});el.focus({preventScroll:true});}
+  }
+  // The section may draw its rows again right after: the place is held for a moment.
+  if(shown?.isConnected&&!look.held)look.held=performance.now()+1500;
+  if(look.held&&performance.now()>look.held)return end();
+  setTimeout(look,120);
+ };
+ look();
 }
 async function copyRecordLink(){
  if(!linked)return;
@@ -1042,6 +1117,20 @@ const keptFilters=filterKeeper({state,page:()=>$('page'),load:{
  ads:['ad-funding',()=>adFunding],club:['points',()=>club],goals:['my-goals',()=>goalsAdmin],exchanges:[undefined,()=>exchanges]}});
 new MutationObserver(()=>keptFilters.sync()).observe(root,{childList:true,subtree:true,attributeFilter:['hidden']});
 for(const type of ['focusin','pointerdown'])document.addEventListener(type,()=>keptFilters.moved(),true);
+// The desk of exchanges, over the place she stands on: all of them, those of an order, the case `id`, or what `mode` holds.
+async function openExchanges(order='',{id='',mode=''}={}){
+ if(!canRead('orders')||busy)return false;
+ const current=generation;
+ const result=await exchangeDesk({backend,order,open:id,mode,actor:state.user.id,leaveGuard,
+  kept:()=>keptFilters.of('exchanges-list'),drawn:listFilters=>{exchanges=listFilters&&{listFilters};keptFilters.sync();},
+  active:()=>current===generation&&canRead('orders'),writable:()=>canEdit('orders')});
+ if(current!==generation)return true;
+ if(result.changed)await refreshAfterWrite('orders');
+ if(current!==generation)return true;
+ if(result.order){if(await leaveGuard.ask('sheet'))await showOrder(result.order);}
+ else if(result.changed&&order&&sheet.open&&currentRecord?.id===order)await showOrder(order);
+ return true;
+}
 // The filters change only once the way is clear: a no to the leave question leaves the list as it was.
 function openOrders(filter){return navigate('orders',{},{ready(){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...filter};state.orders.offset=0;keepOrderFilters();}});}
 // The other numbers of the home page do the same: a clean search, and that number's own filter alone.
@@ -1140,10 +1229,23 @@ async function loadPickups(){
  }catch(e){if(read===pickupsRead&&session===generation)state.pickups.error=arabicError(e,'تعذّر تحميل طلبات القبض.');}
  finally{if(read===pickupsRead&&session===generation){state.pickups.loading=false;if(state.route==='pickups')render();}}
 }
+// The list that holds a request: the one on screen, or what a link or a notice has read for its own (`opened`).
+const pickupBook=id=>[state.pickups.result,state.pickups.opened].find(book=>book?.requests.some(w=>w.id===id))||null;
+const pickupRow=id=>pickupBook(id)?.requests.find(w=>w.id===id);
+// A request by its id. The server lists them newest first up to a limit; the second read holds every one that waits.
+async function readPickup(id){
+ const session=generation;
+ for(const status of ['pending','']){
+  const book=await backend.pickups(status?{status}:{});if(session!==generation)return null;
+  if(!Array.isArray(book?.requests))throw Error('تعذّر قراءة طلبات القبض.');
+  if(book.requests.some(w=>w.id===id)){state.pickups.opened=book;return pickupRow(id);}
+ }
+ return null;
+}
 function showPickup(id){
- const row=state.pickups.result?.requests.find(w=>w.id===id);
- if(!row)return;
- editor=null;dirty=false;openSheet(pickupSheet(row,{disabled:!!state.pickups.error||state.pickups.loading}));
+ const row=pickupRow(id);
+ if(!row)return false;
+ editor=null;dirty=false;openSheet(pickupSheet(row,{disabled:!!state.pickups.error||state.pickups.loading}),{record:{kind:'pickup',id}});
 }
 // ---- Orders: one page at a time with integrated filters, all on the server ----
 let ordersRead=0,ordersTimer,importer=null,memberTimer,memberRead=0;
@@ -2377,7 +2479,8 @@ function swapBelowBar(html){
 }
 // at: the record whose address this is, when it does not open as one (a product, a team, a person). entry: the step it stands on
 // already (a reload, one step forward). passing: one of several gone through quickly; the one she stops at takes the address.
-function openSheet(content,{record=null,at=record,entry=0,passing=false}={}){
+// `inside`: over the window that is open, whatever it is; back returns to that one as it was.
+function openSheet(content,{record=null,at=record,entry=0,passing=false,inside=false}={}){
  const hash=addressOf(at);
  ++modalGeneration;++sheetOpens;let kept=false;
  // A sheet opened while the last one was still leaving (closeSheet's 200ms exit) takes the dialog over: its leave
@@ -2391,7 +2494,7 @@ function openSheet(content,{record=null,at=record,entry=0,passing=false}={}){
   const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability');
   sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);holdList(record,()=>document.querySelector('.workspace')?.classList.toggle('has-record',dock),dock);
   currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=entry||1;if(!entry)stepIn(1);
- }else if(record&&sheet.classList.contains('record')&&clickInSheet&&!sameRecord(record,currentRecord)){
+ }else if(inside||record&&sheet.classList.contains('record')&&clickInSheet&&!sameRecord(record,currentRecord)){
   // A record opened from inside another (a follow-up's order) is one level deeper; back returns to it.
   sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord,linked,stepHash,plain:!sheet.classList.contains('record')});sheet.classList.add('record');currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;stepIn(++sheetDepth);settle('forward');
  }else{
@@ -2471,7 +2574,7 @@ async function orderEditDecide(value){
  notify(approve?'اعتُمدت المنتجات المضافة.':'رُفضت المنتجات المضافة.');await refreshAfterWrite('orders');
 }
 async function earningsWithdrawal(value){
- const [id,verdict]=value.split(':'),w=state.pickups.result?.requests.find(x=>x.id===id)||state.data.earnings.withdrawals.find(x=>x.id===id),paid=verdict==='paid';
+ const [id,verdict]=value.split(':'),w=pickupRow(id)||state.data.earnings.withdrawals.find(x=>x.id===id),paid=verdict==='paid';
  if(!w||w.status&&w.status!=='pending'||busy||state.error||state.route==='pickups'&&(state.pickups.loading||state.pickups.error))return;
  const snapshot=generation,answer=await promptAction({title:(paid?'تأكيد صرف ':'رفض طلب قبض ')+money(w.amount)+' — '+w.name,
   description:paid?'يُسجَّل الطلب مصروفًا. المبلغ مخصوم من رصيدها منذ تقديم الطلب.'+(w.captain?` الطلب مسند إلى الكابتن ${w.captain}: الصرف من المكتب لا يُخصم من عهدته.`:''):'يُرفض الطلب ويعود المبلغ إلى رصيدها، ويظهر السبب في كشف حسابها.',label:paid?'تأكيد الصرف':'رفض الطلب',tone:paid?'primary':'danger',note:paid?'optional':'required',
@@ -2940,7 +3043,7 @@ async function edit(value){
  if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data),{at:kind==='product'?{kind,id}:null});studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();if(kind==='product')attachProductSequence(id);return;}
  if(kind==='collection'){openSheet(collectionForm(id,state.data,state.catalogue.data));return;}
  if(kind==='earn-assign'&&state.route==='pickups'&&(state.pickups.error||state.pickups.loading))return notify('يلزم تحديث سجل القبض قبل إعادة الإسناد.',{kind:'info'});
- const html=editForm(kind,id,{...state.data,userEdit:editor.account||state.data.userEdit,referral:editor.referral,pickupDirectory:state.pickups.result});
+ const html=editForm(kind,id,{...state.data,userEdit:editor.account||state.data.userEdit,referral:editor.referral,pickupDirectory:pickupBook(id)||state.pickups.result});
  if(kind==='team'){
   sheet.innerHTML=html;
   const form=sheet.querySelector('form');
@@ -4140,7 +4243,7 @@ document.addEventListener('click',async e=>{
  // Today's numbers and the period bar open the orders list on the rule they count.
  if(a==='home-today'){if(v==='collected'){navigate('finance');return;}const day=state.trends.result?.to||dayKey();
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
- if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='link-copy'){await copyRecordLink();return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
+ if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='link-copy'){await copyRecordLink();return;}if(a==='way'){if(!busy)await openTarget(JSON.parse(v));return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();if(a==='keys-help')openShortcuts(shortcutRows(shortcutsHere()));
  if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='next-waiting')await orderWork.next(v,b);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
@@ -4294,18 +4397,7 @@ document.addEventListener('click',async e=>{
  if(a==='order-filters-reset')clearChip(b,{...blankOrderFilters(),sort:state.orders.filters.sort});
  // From the toolbar's menu: the menu closes, and the focus returns to it when the desk does.
  if(a==='exchanges-menu'){b.closest('details').querySelector('summary').focus();closePopovers();}
- if((a==='exchanges'||a==='exchanges-menu')&&canRead('orders')&&!busy){
-  const current=generation;
-  const result=await exchangeDesk({backend,order:v,actor:state.user.id,leaveGuard,
-   kept:()=>keptFilters.of('exchanges-list'),drawn:listFilters=>{exchanges=listFilters&&{listFilters};keptFilters.sync();},
-   active:()=>current===generation&&canRead('orders'),writable:()=>canEdit('orders')});
-  if(current!==generation)return;
-  if(result.changed)await refreshAfterWrite('orders');
-  if(current!==generation)return;
-  if(result.order){if(await leaveGuard.ask('sheet'))await showOrder(result.order);}
-  else if(result.changed&&v&&sheet.open&&currentRecord?.id===v)await showOrder(v);
-  return;
- }
+ if((a==='exchanges'||a==='exchanges-menu')&&canRead('orders')&&!busy){await openExchanges(v);return;}
  if(a==='orders-page')pageOrders(v);
  if(a==='orders-reload')await loadOrders();
  if(a==='orders-export'){closePopovers();await exportOrders();}
@@ -4647,7 +4739,7 @@ window.addEventListener('popstate',async e=>{
   if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
    if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){stepIn(sheetDepth);return;}
-   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;({linked,stepHash}=prev);sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
+   editor=null;dirty=false;++modalGeneration;const prev=sheetStack.pop();sheetDepth=target;currentRecord=prev.record;({linked,stepHash}=prev);if(prev.plain)sheet.classList.remove('record');sheet.innerHTML=prev.html;sheet.scrollTop=prev.top;settle('back');markCurrent(currentRecord);if(currentRecord?.kind==='order'&&state.route==='orders')attachSequence('orders',currentRecord.id);if(currentRecord)live.resume(currentRecord.kind,currentRecord.id);return;
   }
   // After a reload the level below is known by its address alone. The same record again was under one of its own windows: that is
   // one step for her, not two.

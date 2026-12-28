@@ -91,7 +91,8 @@ function fileList(f){
 }
 
 // One dialog owns its form, pending mutation and storage URLs. Nothing persists across staff sessions.
-export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=createLeaveGuard(),kept=()=>({}),drawn=()=>{}}) {
+// `open`: the case it opens on; `mode`: what the list of all cases starts from.
+export function exchangeDesk({backend,order,open='',mode:startMode='',actor,active,writable,leaveGuard=createLeaveGuard(),kept=()=>({}),drawn=()=>{}}) {
  return new Promise(resolve=>{
   const d=document.createElement('dialog');
   d.id='exchange-desk';
@@ -107,7 +108,7 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
   let form,preview,command,request,pending,proofRead=0,offset=0,notice='';
   const urls=new Set();
   // The cases of one order are looked at without the filters of the whole list.
-  function keptOf(id){return {...blankFilters(),...!id&&kept()};}
+  function keptOf(id){return {...blankFilters(),...!id&&(startMode?{mode:startMode}:kept())};}
   // The filters of its list, for the keeper of every list's filters (console-filters.js).
   const listFilters={name:()=>mode==='list'&&!sourceOrder?'list':'',get:()=>filters,put:next=>Object.assign(filters,next),show:()=>resetList()};
   const valid=()=>active()&&d.open;
@@ -396,6 +397,9 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
   d.addEventListener('close',()=>{unguard();drawn(null);resetForm();d.remove();resolve({changed,order:invoice});},{once:true});
   d.showModal();
   render('list','طلبات التبديل','',view.btn('تحديث','reload','','arrows-clockwise'));
-  void run(()=>load());
+  void run(async()=>{
+   await load();if(!open||!valid())return;
+   const found=rows.find(x=>x.id===open);if(found)detail(found);else throw Error('طلب التبديل ليس في هذه القائمة. يمكن البحث عنه برقمه.');
+  });
  });
 }
