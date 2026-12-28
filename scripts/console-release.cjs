@@ -13,6 +13,7 @@ const FOLDER = 'console-release';
 const PAGES = ['console.html', 'console-training.html', 'console-financial-print.html'];
 // Always at the same address: it is what notices that a release is missing.
 const START = 'console-start.js';
+const LIVE = 'console-release.json';
 const TAG = /(<(?:script|link)\b[^>]*?\b(?:src|href)=")\/?([^":]+\.(?:js|css))(")/g;
 
 /** What a script loads, at once or later (import, import(), importScripts, new URL('./x.js', import.meta.url)), as paths in the
@@ -88,6 +89,8 @@ function releaseConsole(site) {
   }
   for (const [file, html] of pages)
     fs.writeFileSync(file, html.replace(TAG, (tag, before, name, after) => name === START ? tag : `${before}/${FOLDER}/${release}/${name}${after}`));
+  // What a console left open reads to learn that a newer release is live (console-version.js, no-store in netlify.toml).
+  fs.writeFileSync(path.join(site, LIVE), JSON.stringify({release}));
   writeHeaders(site);
   return release;
 }

@@ -33,7 +33,7 @@ export const grantedRoutes=levels=>ROUTES.filter(([id])=>levels.has(sectionOf(id
 
 // The sections whose answers carry the cost of the products and the profit of the company. The server decides: when it stops
 // sending them to a section, that section leaves this line and every statement below follows.
-const COST_SECTIONS=['orders','catalogue','profitability','investments'];
+const COST_SECTIONS=['catalogue','profitability','investments'];
 // What each section records in the money with its write access.
 const MONEY=[
  ['orders','تأكيد التسليم'],['shipping','الدفع المسبق وأجور الشحن وتعويضاته'],['finance','استلام دفعات الكباتن'],

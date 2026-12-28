@@ -1,5 +1,5 @@
 // «To go back» of the console's packages «answering the customer» (030500), «speed of work» (035000) and «what waits for you»
-// (040000), as each migration says it: done from the last to the first, it leaves the functions, grants, tables, indexes, triggers
+// (080000), as each migration says it: done from the last to the first, it leaves the functions, grants, tables, indexes, triggers
 // and console rights there were before each of them.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -10,7 +10,7 @@ const {bootstrap}=require('./database-fixture.cjs');
 const dir=path.join(__dirname,'../supabase/migrations'),read=file=>fs.readFileSync(path.join(dir,file),'utf8');
 const FILES=['20261231030000_console_search.sql','20261231031000_console_order_appointment.sql','20261231032000_quick_search_answer.sql','20261231033000_followup_result.sql','20261231034000_known_customer.sql',
  '20261231035000_order_batches.sql','20261231035200_order_undo.sql','20261231035400_order_captains.sql','20261231035600_product_prices.sql','20261231035800_list_sorts.sql',
- '20261231040000_stock_low_rule.sql','20261231041000_console_waiting_work.sql','20261231042000_console_notifications.sql','20261231043000_audit_log_changes.sql'];
+ '20261231080000_stock_low_rule.sql','20261231081000_console_waiting_work.sql','20261231082000_console_notifications.sql','20261231083000_audit_log_changes.sql'];
 const PICTURE=`select 'function' kind,p.oid::regprocedure::text name,pg_get_functiondef(p.oid)||coalesce(p.proacl::text,'') body from pg_proc p where p.pronamespace in ('public'::regnamespace,'naturecare_private'::regnamespace) and p.prokind='f'
  union all select 'table',c.oid::regclass::text,concat_ws(' ',c.relkind,c.relrowsecurity,c.relacl) from pg_class c where c.relnamespace in ('public'::regnamespace,'naturecare_private'::regnamespace) and c.relkind in ('r','v','m')
  union all select 'index',indexrelid::regclass::text,pg_get_indexdef(indexrelid) from pg_index where indrelid in (select oid from pg_class where relnamespace in ('public'::regnamespace,'naturecare_private'::regnamespace))
@@ -28,10 +28,10 @@ const swapped=(text,a,b)=>{const t=text.replace(a,'\0').replace(b,a).replace('\0
 const from=(version,name)=>made(fs.readdirSync(dir).find(f=>f.startsWith(version)),name);
 const verified=name=>()=>fs.readFileSync(path.join(__dirname,'../docs/verification',name),'utf8');
 const back={
- '20261231043000_audit_log_changes.sql':drops,
- '20261231042000_console_notifications.sql':drops,
- '20261231041000_console_waiting_work.sql':verified('console-waiting-work-rollback.sql'),
- '20261231040000_stock_low_rule.sql':verified('stock-low-rule-rollback.sql'),
+ '20261231083000_audit_log_changes.sql':drops,
+ '20261231082000_console_notifications.sql':drops,
+ '20261231081000_console_waiting_work.sql':verified('console-waiting-work-rollback.sql'),
+ '20261231080000_stock_low_rule.sql':verified('stock-low-rule-rollback.sql'),
  '20261231035800_list_sorts.sql':file=>{const text=read(file),patch=text.match(block)[0],t=patch.replace('x(target, old, new, n)','x(target, new, old, n)');assert.notEqual(t,patch);
   return text.match(/-- To go back: (drop function [\s\S]*?;)/)[1].replace(/^--/gm,'')+t+text.match(/drop function naturecare_private\.list_column[^;]*;/)[0];},
  '20261231035600_product_prices.sql':file=>turned(file)+drops(file),
@@ -53,8 +53,8 @@ const back={
 test('each migration of the package can be taken back as it says, and leaves what there was',async t=>{
  const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();t.after(()=>db.close());
  const before={},picture=async()=>new Map((await db.query(PICTURE)).rows.map(r=>[r.kind+' '+r.name,r.body]));
- // A migration after the last of these would have to go back first.
- await bootstrap(db,{migrationFiles:fs.readdirSync(dir).sort().filter(f=>f<=FILES.at(-1)),beforeMigration:async file=>{if(FILES.includes(file))before[file]=await picture();}});
+ // A later migration of other work would have to go back first, so only these are applied from the first of them on.
+ await bootstrap(db,{migrationFiles:fs.readdirSync(dir).sort().filter(f=>f<FILES[0]||FILES.includes(f)),beforeMigration:async file=>{if(FILES.includes(file))before[file]=await picture();}});
  for(const file of [...FILES].reverse())await t.test(file,async()=>{
   await db.exec(back[file](file));
   const now=await picture(),was=before[file];
