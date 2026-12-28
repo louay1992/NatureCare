@@ -132,9 +132,10 @@ export class ConsoleBackend {
   }
   // The captains' balances and the last 100 payments alone, as load() reads them: a captain's sheet rereads them when it
   // opens, because sections such as «الشحن» refresh only their own data.
+  captainBalances(){return this.read('captain_balances',FIELDS.captain_balances,'captain_id');}
   async captainAccounts(){
     const [balances,payments]=await Promise.all([
-      this.read('captain_balances',FIELDS.captain_balances,'captain_id'),
+      this.captainBalances(),
       this.recentPayments()
     ]);
     if(payments.error)throw arabicFailure(payments.error,'تعذّر تحميل الدفعات. يمكن إعادة المحاولة.');

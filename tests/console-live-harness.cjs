@@ -53,7 +53,8 @@ window.supabase={createClient:()=>({
  // window.signedOut: nobody has signed in yet, and the login form lets anyone in.
  auth:{getSession:async()=>({data:{session:window.signedOut?null:session}}),signInWithPassword:async()=>{window.signedOut=false;return {data:{session},error:null};},onAuthStateChange:f=>{window.authChange=f;return {};},stopAutoRefresh:()=>{}},
  from:table=>{const rows=window.tables?.[table]||{captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[],price_requests:window.priceRequests?.filter(r=>r.status==='pending')||[]}[table]||[];
-  const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+  // A table that cannot be read: window.brokenTables=['captain_balances'].
+  const q={then:(ok,err)=>Promise.resolve(window.brokenTables?.includes(table)?{data:null,error:{code:'',message:'Failed to fetch'}}:{data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  // An Edge Function: recorded beside the database calls, and answered (or refused with its own Arabic) by window.replies too.
  functions:{invoke:(name,{body}={})=>{window.calls.push([name,body]);
   return Promise.resolve(window.replies?.[name]?.(body)).then(answer,error=>({data:null,error:Object.assign(Error('Edge Function returned a non-2xx status code'),{context:{status:error.status,json:async()=>({error:error.message})}})}));}},
