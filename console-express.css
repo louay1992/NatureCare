@@ -97,8 +97,7 @@ dialog.ex-dialog {
   border-radius: 8px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ex-dialog[open],
-  .ex-dialog details[open] > *:not(summary) {
+  .ex-dialog[open] {
     animation: ex-rise 0.22s ease-out;
   }
   @keyframes ex-rise {
@@ -188,7 +187,7 @@ dialog.ex-dialog {
   --ex-accent: var(--forest, #173f36);
   --ex-tint: var(--mint, #e8eee7);
   --ex-line: var(--line, #dfe6e0);
-  --ex-muted: #50655b;
+  --ex-muted: var(--muted, #50655b);
   --ex-alert: #9d321d;
   --ex-paper: var(--surface, white);
   color-scheme: light;

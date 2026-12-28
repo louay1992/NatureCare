@@ -11,13 +11,15 @@
 // Phone: a list, details full screen with a short slide, the primary action at the bottom within thumb reach, and back
 // returns to the same item. Desktop: list and details side by side, arrow keys move between items.
 import {arabicError} from './console-errors.js';
-import {createLeaveGuard} from './console-feedback.js';
-import {escapeHTML as E,number as N,date,ago,counted} from './console-model.js';
+import {createLeaveGuard,withBusy} from './console-feedback.js';
+import {escapeHTML as E,number as N,date,ago,counted,waiting} from './console-model.js';
 import {icon,badge,empty} from './console-views.js';
 import {phoneCard} from './console-phone-lists.js';
 import {contactLine} from './console-contact.js';
+import {resultOf} from './console-results.js';
+import {leadershipApi} from './console-leadership-api.js';
+export {leadershipApi} from './console-leadership-api.js';
 
-export const LEADERSHIP_ROUTE='leadership';
 export const LEADERSHIP_TABS=[['applications','طلبات المشرفات'],['escalations','تصعيدات المشرفات'],['assignments','التعيينات والأكواد']];
 const APP_STATES={pending:['بانتظار القرار','amber'],approved:['مقبول','green'],rejected:['مرفوض','red']};
 const APP_FILTERS=[['pending','بانتظار القرار'],['approved','المقبولة'],['rejected','المرفوضة'],['all','الكل']];
@@ -56,24 +58,6 @@ export function decisionOutcome(name,approve,data,saved){
 }
 export const dualFor=(a,line)=>line?Boolean(a?.user_id)&&[line.manager_auth_id,line.deputy_auth_id].includes(a.user_id):Boolean(a?.dual_role);
 
-// Every server call of the page, in one place.
-export function leadershipApi(backend){
- const rpc=(name,args)=>backend.rpc(name,args);
- return {
-  summary:()=>rpc('admin_leadership_summary'),
-  applications:status=>rpc('admin_supervisor_applications',{p_status:status==='all'?null:status}),
-  decide:(id,key,approve,data)=>rpc('admin_supervisor_application_decide',{p_id:id,p_key:key,p_approve:approve,p_data:data}),
-  escalations:status=>rpc('admin_supervisor_escalations',{p_status:status}),
-  reply:(id,note)=>rpc('admin_supervisor_escalation_close',{p_id:id,p_note:note}),
-  assignments:()=>rpc('admin_leader_assignments'),
-  saveAssignment:(id,data)=>rpc('admin_leader_assignment_save',{p_id:id,p_data:data}),
-  stopAssignment:id=>rpc('admin_leader_assignment_stop',{p_id:id}),
-  checkCode:(kind,value,ref)=>rpc('admin_leadership_code_check',{p_kind:kind,p_code:value,p_ref:ref||null}),
-  teamRequests:status=>rpc('admin_team_requests',{p_status:status==='all'?null:status}),
-  decideTeam:(id,key,approve,note)=>rpc('admin_team_request_decide',{p_id:id,p_key:key,p_approve:approve,p_note:note||null}),
- };
-}
-
 // The leadership as pinned at registration against the current assignment: the rows that differ are marked.
 export function compareParties(pinned,current){
  const p=pinned||{},c=current||{};
@@ -90,9 +74,9 @@ export function compareParties(pinned,current){
 function tabsView(st,summary){
  const counts={applications:summary?.applications,escalations:summary?.escalations,assignments:summary?.assignments};
  return `<div class="ld-tabs" role="tablist" aria-label="أقسام طلبات المشرفات والتعيينات">${LEADERSHIP_TABS.map(([id,label])=>{
-  const n=Number(counts[id])||0,alert=(id==='applications'&&Number(summary?.applications_changed))||(id==='escalations'&&n);
+  const n=Number(counts[id])||0,unknown=!summary&&id in counts,alert=(id==='applications'&&Number(summary?.applications_changed))||(id==='escalations'&&n);
   return `<button type="button" role="tab" id="ld-tab-${id}" aria-controls="ld-panel" aria-selected="${st.tab===id}" tabindex="${st.tab===id?0:-1}" data-ld="tab" data-id="${id}">
-   <span>${E(label)}</span>${n?`<span class="ld-count${alert?' is-alert':''}">${N(n)}</span>`:''}</button>`;}).join('')}</div>`;
+   <span>${E(label)}</span>${n||unknown?`<span class="ld-count${alert?' is-alert':''}">${unknown?'…':N(n)}</span>`:''}</button>`;}).join('')}</div>`;
 }
 function chips(name,options,value){
  return `<div class="ld-chips" role="group" aria-label="فلاتر">${options.map(([v,l])=>`<button type="button" class="ld-chip" data-ld="${name}" data-id="${v}" aria-pressed="${v===value}">${E(l)}</button>`).join('')}</div>`;
@@ -100,7 +84,7 @@ function chips(name,options,value){
 function state(view,emptyTitle,emptyText,emptyIcon){
  if(view.error&&!view.rows)return `<div class="ld-state" role="alert">${icon('warning-circle')}<p>${E(view.error)}</p><button type="button" class="button secondary" data-ld="reload">${icon('arrows-clockwise')}<span>إعادة المحاولة</span></button></div>`;
  if(!view.rows)return `<ol class="ld-list ld-skeleton" aria-busy="true" aria-label="جارٍ التحميل">${'<li><span></span><span></span></li>'.repeat(4)}</ol>`;
- if(!view.rows.length)return empty(emptyTitle,emptyText,'','',emptyIcon);
+ if(!view.rows.length)return empty(emptyTitle,emptyText,'','',emptyIcon,2);
  return '';
 }
 
@@ -283,7 +267,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
   const head=`<div class="ld-list-head">${chips(apps?'app-filter':'esc-filter',apps?APP_FILTERS:ESC_FILTERS,v.status)}${v.busy&&v.rows?'<span class="ld-busy" role="status">جارٍ التحديث…</span>':''}</div>`;
   const body=apps?state(v,v.status==='pending'?'لا طلبات بانتظار القرار':'لا طلبات هنا','تصل هنا طلبات من تسجّل بكود مديرة المبيعات أو نائبتها.','user-plus')
    :state(v,v.status==='open'?'لا تصعيدات بانتظار الرد':'لا تصعيدات هنا','تصل هنا ملاحظات المشرفات على بنود ليست قرارهن.','check-circle');
-  return head+(body||`<ol class="ld-list" aria-label="${apps?'طلبات المشرفات':'تصعيدات المشرفات'}">${v.rows.map(x=>apps?applicationItem(x,st.open===x.id):escalationItem(x,st.open===x.id)).join('')}</ol>`);
+  return head+(body||`<ol class="ld-list" aria-label="${apps?'طلبات المشرفات':'تصعيدات المشرفات'}"${resultOf(v.rows.length,apps?'طلب':'تصعيد')}>${v.rows.map(x=>apps?applicationItem(x,st.open===x.id):escalationItem(x,st.open===x.id)).join('')}</ol>`);
  }
  function detailView(){
   const x=current();
@@ -505,31 +489,36 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
   // Back on the phone: on a «no» the details take their history entry again. Without one (a desktop) no step was theirs.
   popped(){if(!entry)return;entry=false;if(st.open||st.creating)void leaveGuard.ask('leadership').then(yes=>{if(yes)close(true);else enter();});},
   get open(){return Boolean(st.open||st.creating);},
+  // The details of one record by its id, from a notice: in the list of its tab, and in the whole tab when its state has changed.
+  async openById(id,tab){
+   if(tab&&tab!==st.tab&&LEADERSHIP_TABS.some(([key])=>key===tab))setTab(tab);
+   const v=view();
+   for(const status of [v.status,'all']){
+    if(v.status!==status){v.status=status;v.rows=null;}
+    if(!v.rows?.some(r=>idOf(r)===id))await loadTab();
+    if(!host?.isConnected||v!==view())return false;
+    if(v.rows?.some(r=>idOf(r)===id)){open(id);return true;}
+   }
+   notify('الطلب لم يعد في هذه القائمة.',{kind:'info',key:'link'});return false;
+  },
   get state(){return st;},
   destroy(){unguard();detach();host=null;clearTimeout(checkTimer);},
  };
 }
 
-// «فرق قيد المراجعة» on the teams page: additional teams a supervisor asked for, decided with a note (decision 12).
-// The leadership is copied from her primary team and checked again by the server at the decision.
-export function teamRequestsController({backend,notify=()=>{},leaveGuard=createLeaveGuard(),canWrite=()=>false,onDecided=()=>{}}){
+// «فرق قيد المراجعة» on the teams page: additional teams a supervisor asked for, decided with a note (decision 12) one after
+// another: `decide(id)` opens the queue of them (console-decisions.js) at one.
+export function teamRequestsController({backend,notify=()=>{},canWrite=()=>false,decide=async()=>false}){
  const api=leadershipApi(backend);
- const st={rows:null,error:'',open:null,decision:'approve',note:'',formError:'',saving:false,key:null};
- const unguard=leaveGuard.add('team-requests',{scope:'team-requests',dirty:()=>Boolean(st.open&&!st.saving&&st.note.trim()),discard(){st.note='';},saving:()=>st.saving});
+ const st={rows:null,error:''};
  const pageSize=25;
  let host=null,lastFocus=null,offset=0;
  function itemView(q){
-  const open=st.open===q.id,p=q.pinned||{},busy=st.saving?' disabled aria-busy="true"':'';
-  return `<li class="tr-item${open?' is-open':''}"><div class="tr-row"><div class="tr-main"><b>«${E(q.name)}»</b> ${code(q.join_code)}<small>${E(q.supervisor)} · فريقها الأساسي «${E(q.base_team||'')}» · لديها ${counted(q.teams||0,'فريق')}</small></div>
+  const p=q.pinned||{};
+  return `<li class="tr-item"><div class="tr-row"><div class="tr-main"><b>«${E(q.name)}»</b> ${code(q.join_code)}<small>${E(q.supervisor)} · فريقها الأساسي «${E(q.base_team||'')}» · لديها ${counted(q.teams||0,'فريق')}</small></div>
    <div class="tr-col"><span>الهامش ${E(q.margin)}%</span><small>خط ${E(p.manager_name||'—')}${p.swapped?' · تبادل الحصتين':''}</small></div>
    <div class="tr-col"><span>${E(date(q.created_at))}</span><small>${E(ago(q.created_at))}</small></div>
-   ${canWrite()?`<button type="button" class="button secondary" data-tr="open" data-id="${E(q.id)}" aria-expanded="${open}">${open?'إغلاق':'القرار'}</button>`:badge('بانتظار الإدارة','amber')}</div>
-   ${open?`<form class="ld-form tr-form" data-tr-form novalidate><fieldset class="ld-segment"><legend>القرار</legend>
-    <label><input type="radio" name="decision" value="approve" ${st.decision==='approve'?'checked':''}><span>${icon('check')}قبول</span></label>
-    <label><input type="radio" name="decision" value="reject" ${st.decision==='reject'?'checked':''}><span>${icon('x')}رفض</span></label></fieldset>
-    <label class="ld-field"><span>${st.decision==='reject'?'ملاحظة الرفض (إلزامية)':'ملاحظة للمشرفة (اختيارية)'}</span><textarea name="note" rows="2" maxlength="300">${E(st.note)}</textarea></label>
-    <p class="ld-error" role="alert">${E(st.formError)}</p>
-    <div class="ld-actions"><button type="submit" class="button ${st.decision==='reject'?'danger':'primary'}"${busy}>${st.saving?'جارٍ الحفظ…':st.decision==='reject'?'رفض الطلب':'قبول وإنشاء الفريق'}</button></div></form>`:''}</li>`;
+   ${canWrite()?`<button type="button" class="button secondary" data-tr="open" data-id="${E(q.id)}">القرار</button>`:badge('بانتظار الإدارة','amber')}</div></li>`;
  }
  function paint(){
   if(!host?.isConnected)return;
@@ -540,43 +529,40 @@ export function teamRequestsController({backend,notify=()=>{},leaveGuard=createL
    ${offset+pageSize<rows.length?'<button type="button" class="button secondary" data-tr="next">التالي</button>':''}</div></div>`:'';
   host.innerHTML=`<section class="panel tr-panel" id="team-requests" aria-labelledby="tr-title"><div class="panel-head"><div><h2 id="tr-title">فرق قيد المراجعة${rows?.length?` <span class="ld-count">${N(rows.length)}</span>`:''}</h2><p>فرق إضافية طلبتها مشرفات بقيادة فريقهن الأساسي. لا يُستعمل كود الفريق قبل القبول.</p></div></div>
    ${st.error&&!rows?`<p class="form-error" role="alert">${E(st.error)} <button type="button" class="button text" data-tr="reload">إعادة المحاولة</button></p>`
-    :!rows?'<p class="padded" role="status">جارٍ تحميل الطلبات…</p>'
+    :!rows?waiting('جارٍ تحميل الطلبات',{row:84,head:0,card:110,rows:4})
     :!rows.length?'<p class="padded muted">لا فرق إضافية بانتظار القرار.</p>'
     :`<ol class="tr-list" start="${offset+1}">${rows.slice(offset,offset+pageSize).map(itemView).join('')}</ol>${pager}`}</section>`;
  }
  async function load(){try{st.rows=list(await api.teamRequests('pending'));st.error='';}catch(e){st.error=arabicError(e,'تعذّر تحميل الطلبات.');}paint();}
- async function submit(){
-  const q=st.rows?.find(r=>r.id===st.open);if(!q||st.saving||!canWrite())return;
-  const approve=st.decision!=='reject',note=st.note.trim();
-  if(!approve&&note.length<1){st.formError='يلزم كتابة ملاحظة الرفض.';paint();return;}
-  st.saving=true;st.formError='';paint();
-  try{await api.decideTeam(q.id,st.key,approve,note);st.saving=false;st.open=null;st.note='';await load();
-   notify(approve?`قُبل فريق «${q.name}» وكوده ${q.join_code} يعمل الآن.`:`رُفض طلب فريق «${q.name}» ووصلت الملاحظة.`);
-   onDecided();}
-  catch(e){st.saving=false;st.formError=arabicError(e,'تعذّر الحفظ.');paint();}
- }
  function click(e){const c=e.target.closest('[data-tr]');if(!c||!host?.contains(c))return;
   if(c.dataset.tr==='reload')void load();
-  if(['prev','next'].includes(c.dataset.tr)&&!st.saving){
+  if(['prev','next'].includes(c.dataset.tr)){
    offset=Math.max(0,offset+(c.dataset.tr==='next'?pageSize:-pageSize));paint();
    const title=host.querySelector('#tr-title');title?.setAttribute('tabindex','-1');title?.focus();
   }
-  if(c.dataset.tr==='open')void leaveGuard.ask('team-requests').then(yes=>{if(!yes)return;const id=c.dataset.id;st.open=st.open===id?null:id;st.decision='approve';st.note='';st.formError='';st.key=crypto.randomUUID();paint();
-   if(st.open)host.querySelector('.tr-form [name=decision]')?.focus();else host.querySelector(`[data-tr="open"][data-id="${CSS.escape(id)}"]`)?.focus();});}
- function input(e){const t=e.target;if(!t.closest('[data-tr-form]'))return;if(t.name==='decision'&&t.checked){st.decision=t.value;st.formError='';paint();host.querySelector(`[name=decision][value="${t.value}"]`)?.focus();}if(t.name==='note')st.note=t.value;}
- function submitEvent(e){if(!e.target.closest?.('[data-tr-form]'))return;e.preventDefault();void submit();}
- function focusin(e){const t=e.target;lastFocus={tr:t.dataset?.tr,id:t.dataset?.id||'',name:t.name,value:t.type==='radio'?t.value:null};}
- const events={click,change:input,input,submit:submitEvent,focusin};
+  if(c.dataset.tr==='open')void withBusy(c,()=>decide(c.dataset.id),'جارٍ التحميل…');}
+ function focusin(e){const t=e.target;lastFocus={tr:t.dataset?.tr,id:t.dataset?.id||''};}
+ const events={click,focusin};
  return {
   mount(slot,{focus=false}={}){
    const lost=host!==slot&&(!document.activeElement||document.activeElement===document.body);
    if(host!==slot){if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=slot;for(const [k,f] of Object.entries(events))host.addEventListener(k,f);}
    paint();
    // The teams page redraws when its list arrives: the field or button that had focus gets it back.
-   if(lost&&lastFocus){const f=lastFocus;(f.tr?host.querySelector(`[data-tr="${f.tr}"]${f.id?`[data-id="${CSS.escape(f.id)}"]`:''}`):f.name?host.querySelector(`.tr-form [name="${f.name}"]${f.value!=null?`[value="${CSS.escape(f.value)}"]`:''}`):null)?.focus({preventScroll:true});}if(!st.rows)void load().then(()=>{if(focus)host?.querySelector('#team-requests')?.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});});
+   if(lost&&lastFocus){const f=lastFocus;(f.tr&&host.querySelector(`[data-tr="${f.tr}"]${f.id?`[data-id="${CSS.escape(f.id)}"]`:''}`))?.focus({preventScroll:true});}if(!st.rows)void load().then(()=>{if(focus)host?.querySelector('#team-requests')?.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});});
    else if(focus)host.querySelector('#team-requests')?.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});
   },
   reload:load,
-  destroy(){unguard();if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=null;},
+  // One request by its id, from a notice: its page of the list, and its decision over it.
+  async openById(id){
+   if(!st.rows?.some(q=>q.id===id))await load();
+   const at=st.rows?.findIndex(q=>q.id===id)??-1;
+   if(at<0){if(st.rows)notify('بُتّ في هذا الطلب أو لم يعد موجودًا.',{kind:'info',key:'link'});return false;}
+   offset=Math.floor(at/pageSize)*pageSize;
+   paint();const row=host?.querySelector(`[data-tr="open"][data-id="${CSS.escape(id)}"]`)||host?.querySelectorAll('.tr-item')[at-offset];
+   row?.closest('.tr-item')?.scrollIntoView({block:'center',behavior:'instant'});row?.focus?.({preventScroll:true});
+   if(canWrite())await decide(id);return true;
+  },
+  destroy(){if(host)for(const [k,f] of Object.entries(events))host.removeEventListener(k,f);host=null;},
  };
 }

@@ -161,16 +161,16 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
     draft,
     reviewed = false,
     primary = "marketer";
-  root.innerHTML = `<header><div><h2>مقدّمات التطبيقات</h2><p>تجهيز الفيلم ومعاينته، ثم تحديد أين ومتى يظهر.</p></div><button data-ic="refresh">تحديث</button></header>
+  root.innerHTML = `<header><div><h1>مقدّمات التطبيقات</h1><p>تجهيز الفيلم ومعاينته، ثم تحديد أين ومتى يظهر.</p></div><button data-ic="refresh">تحديث</button></header>
  <p role="status" aria-live="polite"></p>
  <fieldset disabled>
  <div class="ic-grid">
  <article class="ic-player"><video controls playsinline preload="metadata" aria-label="معاينة المقدّمة"></video>
- <h3 id="ic-film">تفتّح الفجر</h3><span id="ic-info"></span>
+ <h2 id="ic-film">تفتّح الفجر</h2><span id="ic-info"></span>
  <div class="ic-tools"><button data-ic="sample">فيلم الفجر المعتمد</button><button data-ic="upload">اختيار MP4</button></div>
  <input hidden type="file" accept="video/mp4,.mp4">
  <div id="ic-draft" hidden><label>اسم المقدّمة<input maxlength="90" id="ic-title"></label><button data-ic="save">حفظ في المكتبة</button></div></article>
- <article><h3>إعدادات العرض</h3><div class="ic-tabs">${Object.entries(names)
+ <article><h2>إعدادات العرض</h2><div class="ic-tabs">${Object.entries(names)
    .map(([k, v]) => `<button data-ic="app" data-key="${k}">${v}</button>`)
    .join("")}</div>
  <div id="ic-current"></div>
@@ -182,8 +182,8 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
  <div id="ic-extra"></div>
  <p id="ic-hint"></p>
  <div class="ic-tools"><button class="ic-publish" data-ic="set">اعتماد العرض</button><button data-ic="clear">إزالة هذا العرض</button><button data-ic="undo">تراجع</button><button data-ic="off">بدون مقدّمة</button></div></article></div>
- <article><h3>مكتبة الأفلام</h3><div id="ic-library"></div></article>
- <article><h3>أداء المقدّمات</h3><p>مؤشّرات تراكمية للأجهزة المسجّلة التي أرسلت النتائج. لا تشمل التجارب.</p><div id="ic-stats"></div></article>
+ <article><h2>مكتبة الأفلام</h2><div id="ic-library"></div></article>
+ <article><h2>أداء المقدّمات</h2><p>مؤشّرات تراكمية للأجهزة المسجّلة التي أرسلت النتائج. لا تشمل التجارب.</p><div id="ic-stats"></div></article>
  </fieldset>`;
   const $ = (q) => root.querySelector(q),
     id = (k) => $("#ic-" + k),

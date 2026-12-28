@@ -301,9 +301,16 @@ async function waits(page,begin,end){
 test('a decision on a team request that is being saved is waited for',async t=>{
  const page=await outdated(t,'teams',answers(()=>({admin_team_request_decide:()=>'hang',admin_team_requests:()=>window.calls.some(c=>c[0]==='admin_team_request_decide')?[]:
   [{id:'00000000-0000-4000-8000-000000000777',name:'فريق جديد',join_code:'123456',supervisor:'هدى',base_team:'الشام',teams:1,margin:5,pinned:{},status:'pending',created_at:'2026-12-20T08:00:00Z'}]})));
- await page.locator('[data-action="team-tab"][data-value="requests"]').first().click();await page.locator('[data-tr="open"]').first().click();
- await waits(page,async()=>{await page.locator('[data-tr-form] [type=submit]').click();await page.waitForFunction(()=>window.gate.admin_team_request_decide);},
-  ()=>page.evaluate(()=>window.gate.admin_team_request_decide({data:{},error:null})));
+ await page.locator('[data-action="team-tab"][data-value="requests"]').first().click();
+ // It is decided in the window of decisions one after another (console-decisions.js), which holds the update until it is closed.
+ const sheet=page.locator('#sheet'),bar=name=>sheet.getByRole('button',{name,exact:true});
+ await waits(page,async()=>{
+  await page.locator('#team-requests').getByRole('button',{name:'القرار'}).first().click();await bar('قبول الفريق').click();await bar('قبول وإنشاء الفريق').click();
+  await page.waitForFunction(()=>window.gate.admin_team_request_decide);
+ },async()=>{
+  await page.evaluate(()=>window.gate.admin_team_request_decide({data:{status:'approved'},error:null}));await sheet.locator('.is-working').first().waitFor({state:'detached'});
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ });
 });
 test('a reply to a supervisor that is being saved is waited for',async t=>{
  const page=await outdated(t,'leadership',answers(()=>({admin_supervisor_escalation_close:()=>'hang',admin_supervisor_applications:()=>[],admin_leader_assignments:()=>({assignments:[],leaders:[]}),
@@ -359,6 +366,8 @@ test('ticked products wait in their section, and travel with an update from anot
 
 // ---- after the update ----
 const scroll=page=>page.evaluate(()=>[Math.round(scrollY),Math.round(document.querySelector('#page .wt-scroll')?.scrollTop||0)]);
+/** The first row that stands under the head of the table. */
+const topRow=()=>{const s=document.querySelector('#page .wt-scroll'),y=s.getBoundingClientRect().top+s.querySelector('thead').offsetHeight;return [...s.querySelectorAll('[data-row-order]')].find(r=>r.getBoundingClientRect().bottom>y+4)?.dataset.rowOrder;};
 const near=(a,b,at)=>assert.ok(a.every((v,i)=>Math.abs(v-b[i])<=2),`${at}: ${a} → ${b}`);
 /** What stands on the page, for comparing before with after. */
 const rows=page=>page.evaluate(()=>[...document.querySelectorAll('#page :is([data-row-order],[data-team-row],[data-transfer-row],[data-ops-followup],[data-row-product],.order-card)')].slice(0,3).map(n=>n.textContent.replace(/\s+/g,' ').trim().slice(0,40)));
@@ -372,15 +381,16 @@ test('the same order, filter, page and place, on a computer',async t=>{
  const title=await page.locator('#sheet-title').innerText(),list=await rows(page);
  host.live=1;await back(page);await chip(page).waitFor();
  // The bar is at the top of the page, so she goes up to it; the list keeps its own place under it.
- await go(page).scrollIntoViewIfNeeded();const was=await scroll(page);assert.ok(was[1]>300,String(was));await go(page).click();
+ await go(page).scrollIntoViewIfNeeded();const was=await scroll(page);const row=await page.evaluate(topRow);assert.ok(was[1]>300&&row,String(was));await go(page).click();
  await page.waitForFunction(r=>document.querySelector('script[src*="console-app.js"]')?.src.includes(r),releases[1]);await message(page).waitFor();
  await page.waitForFunction(t=>document.querySelector('#sheet.docked #sheet-title')?.innerText===t,title);
  await page.waitForFunction(()=>document.querySelectorAll('[data-row-order]').length>30);
- await page.waitForFunction(was=>Math.abs(scrollY-was[0])<=2&&Math.abs((document.querySelector('#page .wt-scroll')?.scrollTop||0)-was[1])<=2,was).catch(async()=>near(was,await scroll(page),'place'));
+ // The rows may be a pixel lower or higher once the record stands beside them: the browser then keeps the row, not the number.
+ await page.waitForFunction(([was,row,top])=>Math.abs(scrollY-was[0])<=2&&(Math.abs((document.querySelector('#page .wt-scroll')?.scrollTop||0)-was[1])<=2||new Function('return '+top)()()===row),[was,row,topRow+'']).catch(async()=>near(was,await scroll(page),'place'));
  assert.deepEqual(await rows(page),list);assert.equal(await page.evaluate(()=>calls.filter(c=>c[0]==='admin_order_directory').at(-1)[1].p_offset),50);
  assert.equal(await message(page).count(),1);await shot(page,'desktop-updated');
  // The way out of the record is the same as before the update.
- await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').open);assert.equal(await page.evaluate(()=>location.hash),'#orders');
+ await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').open&&location.hash==='#orders');
 });
 test('the same list, filter and place on a phone, and the message once',async t=>{
  const page=await start(t,'orders',{size:PHONE,setup:()=>{window.orderCount=260;const add=()=>{for(const o of window.server.orders)if(o.order_no%2)o.status='in_delivery';};let s;Object.defineProperty(window,'supabase',{get:()=>s,set(v){s=v;add();}});}});
@@ -493,5 +503,5 @@ for(const [name,size] of [['computer',DESK],['phone',PHONE]])test(`a section who
 });
 test('a file that failed for another reason keeps its own words',async t=>{
  const page=await start(t,'home');await ready(page);host.missing.add('/console-downloads.js');await to(page,'downloads');
- await page.getByText('تعذّر فتح المحرّر').waitFor();assert.equal(await page.getByText('يلزم تحديث اللوحة').count(),0);
+ await page.getByText('تعذّر تحميل ملفات القسم').waitFor();assert.equal(await page.getByText('يلزم تحديث اللوحة').count(),0);
 });

@@ -2,6 +2,7 @@
 import {number,amount,dateTime} from './console-format.js';
 import {working} from './console-feedback.js';
 import {icon,noRows} from './console-views.js';
+import {resultMark} from './console-results.js';
 const kinds={deposit:'إيداع رصيد',captain:'دفعة الكابتن',sale:'طلب بيع'};
 const states={review:'للمراجعة',pending:'بانتظار الحوالة',paid:'مُعتمدة',expired:'منتهية',cancelled:'ملغاة'};
 const why={verify:'تحتاج إلى تحقق مستقل',sender:'محفظة المرسل غير موثّقة',other_tx:'رقم مختلف عن المبلّغ عنه',target:'تغيّر الطلب أو المتاح للتسديد',no_code:'تعذّرت مطابقة الرمز',not_found:'لم تظهر الحوالة في السجل',amount:'اختلاف المبلغ أو العملة',time:'خارج مدة الطلب',conflict:'تعارض بيانات العملية',additional:'حوالة إضافية لطلب مغلق',unknown_code:'رمز غير معروف',ambiguous:'أكثر من طلب محتمل',rejected:'رفضتها الإدارة'};
@@ -52,14 +53,16 @@ function row(i){
  <b class="tr-amount">${money(i.status==='paid'?i.receipt?.amount??i.amount:i.amount)}</b><span class="tr-status"><em class="tr-${safe(i.status)}">${states[i.status]}</em><small>${why[i.reason]||date(i.created_at)}</small></span>${glyph('more')}</summary>
  ${evidence(i)}</details>`;
 }
+// The section says what it is from the first moment: while the list is read, and when it could not be.
+const TITLE='<h1>حوالات شام كاش</h1>';
 function screen(d,q){
  const issues=d.unmatched;
- return `<div class="tr-head"><div class="tr-line"><h2>حوالات شام كاش</h2><span class="tr-signal ${d.ready?'ok':''}">${d.ready?'متصل':d.enabled?'التحقق متوقّف':'غير مفعّل'}</span></div>
+ return `<div class="tr-head"><div class="tr-line">${TITLE}<span class="tr-signal ${d.ready?'ok':''}">${d.ready?'متصل':d.enabled?'التحقق متوقّف':'غير مفعّل'}</span></div>
  <div class="tr-line"><button data-task="sync">${glyph('refresh')} قراءة الوارد</button><button data-task="settings">${glyph('control')} الإعدادات</button></div></div>
  <div class="tr-stats"><div><small>المعتمد اليوم</small><strong>${money(d.paid)}</strong></div>
  <button data-filter="review"><small>للمراجعة</small><strong>${number(d.review)}</strong></button>
  <button data-filter="pending"><small>بانتظار الحوالة</small><strong>${number(d.pending)}</strong></button></div>
- ${(d.links||[]).map(l=>`<details class="tr-box"><summary>طلب ربط محفظة الكابتن · ${safe(l.name)} · ${date(l.requested_at)}</summary>
+ ${(d.links||[]).map(l=>`<details class="tr-box" data-link><summary>طلب ربط محفظة الكابتن · ${safe(l.name)} · ${date(l.requested_at)}</summary>
  <bdi dir="ltr">${safe(l.sender)}</bdi><p>يلزم التحقق من الهوية وملكية هذا العنوان بدليل مستقل. تشابه الأسماء أو صورة الحوالة لا يكفي.</p>
  ${['verify_wallet','decline_wallet'].map(a=>decision(a,`<input type="hidden" name="link" value="${safe(l.request_id)}">`,'راجعت الهوية وملكية العنوان ودوّنت النتيجة')).join('')}</details>`).join('')}
  <div class="tr-time">آخر قراءة بتوقيت دمشق · ${date(d.last_ok)} ${d.error?' · '+({limited:'بانتظار مهلة المزوّد',config:'مراجعة إعدادات الخادم',shape:'تعذّر التحقق من البيانات',timeout:'انتهت مهلة الاتصال'}[d.error]||'تعذّر الاتصال'):''}</div>
@@ -72,16 +75,16 @@ function screen(d,q){
  <select name="kind" aria-label="المسار"><option value="">كل المسارات</option>${options(kinds,q.kind)}</select>
  <select name="status" aria-label="الحالة"><option value="">كل الحالات</option>${options(states,q.status)}</select>
  <button class="tr-primary">بحث</button></form>
- <div class="tr-list">${d.items.slice(0,20).map(row).join('')||noRows({filtered:!!(q.search||q.kind||q.status),clear:`<button type="button" class="button secondary" data-task="reset">${icon('x')}<span>مسح البحث والفلاتر</span></button>`,off:d.enabled?'':'متابعة الحوالات متوقفة. تُفعَّل من إعداد المحفظة أعلاه.',
+ <div class="tr-list">${!q.page&&d.items.length<=20?resultMark(d.items.length,'دفعة'):''}${d.items.slice(0,20).map(row).join('')||noRows({level:2,filtered:!!(q.search||q.kind||q.status),clear:`<button type="button" class="button secondary" data-task="reset">${icon('x')}<span>مسح البحث والفلاتر</span></button>`,off:d.enabled?'':'متابعة الحوالات متوقفة. تُفعَّل من إعداد المحفظة أعلاه.',
   title:'لا دفعات بعد',text:'تظهر هنا كل حوالة تصل إلى محفظة الشركة.',icon:'wallet'})}</div>
  <div class="tr-line"><button data-task="prev" ${!q.page?'disabled':''}>السابق</button><span>الصفحة ${q.page+1}</span><button data-task="next" ${d.items.length<=20?'disabled':''}>التالي</button><button data-task="reset">عرض الكل</button></div>`;
 }
 
 // refused(form, field, text) says a problem of the form under its field; without it (the preview page) the note at the top does.
-export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>true},kept={}}){
+export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>true},kept={},links=false}){
  const root=document.createElement('section');
  root.className='tr';root.dir='rtl';
- root.innerHTML='<div class="tr-note" role="status" hidden></div><div class="tr-body"></div>';
+ root.innerHTML='<div class="tr-note" role="status" hidden></div><div class="tr-body"><div class="tr-head">'+TITLE+'</div></div>';
  const [notice,body]=root.children;
  let alive=true,busy=false,query={...kept,page:0},asked,timer;
  const message=(s,err=false)=>{
@@ -103,6 +106,8 @@ export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>
    if(!alive)return;
    if(!data||!Array.isArray(data.items))throw Error();
    body.innerHTML=screen(data,next);query=next;
+   // The home page counted the requests to link a wallet: the first of them opens, once.
+   if(links){links=false;const first=body.querySelector('[data-link]');if(first){first.open=true;first.scrollIntoView({block:'center',behavior:'instant'});first.querySelector('summary').focus({preventScroll:true});}}
    if(payload.id){
     const target=[...root.querySelectorAll('[data-id]')].find(x=>x.dataset.id===payload.id);
     if(target){target.open=true;target.querySelector('summary').focus({preventScroll:true});}
@@ -113,7 +118,7 @@ export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>
    if(!alive)return;
    const msg=String(e?.message||'');
    message(/^[\u0600-\u06ff]/u.test(msg)?msg.slice(0,200):'لم نتمكّن من تأكيد النتيجة. يلزم تحديث الكشف قبل إعادة الإجراء.',true);
-   if(!body.children.length)body.innerHTML='<button data-task="retry">إعادة المحاولة</button>';
+   if(body.children.length<2&&!body.querySelector('[data-task]'))body.insertAdjacentHTML('beforeend','<button data-task="retry">إعادة المحاولة</button>');
   }finally{free();busy=false;body.inert=false;root.setAttribute('aria-busy','false');}
  }
  root.addEventListener('submit',e=>{

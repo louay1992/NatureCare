@@ -10,11 +10,15 @@
 // settlement and writes nothing off; the earlier statements stay readable as history.
 import {escapeHTML as E, number as N, date, longDate, money, counted, change, span} from './console-model.js';
 import {badge, button, empty, icon, listHead, noRows, clearButton} from './console-views.js';
-import {sheetHead} from './console-forms.js';
+import {recordBar} from './console-record-bar.js';
+import {sheetHead} from './console-views.js';
 import {arabicError, missingFunction} from './console-errors.js';
 import {showFieldErrors, tellForm} from './console-feedback.js';
 import {contact, person} from './console-contact.js';
 import {onPhone, phoneTools, phoneSearch, phoneFilters, clearFilters, phoneCard, phoneCards, quietHead, foldHead, cardFacts} from './console-phone-lists.js';
+import {blankShipping} from './console-state.js';
+export {blankShipping};
+import {resultOf} from './console-results.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
 const STAGES = {
@@ -30,9 +34,6 @@ const option = (value, label, selected) => `<option value="${E(value)}"${String(
 // After «عن»: [one, two, 3–10, 11–99, hundreds].
 const field = (label, input, hint = '') => `<label class="field"><span>${E(label)}</span>${input}${hint ? `<small>${E(hint)}</small>` : ''}</label>`;
 
-export const blankShipping = () => ({tab:'orders', overview:null, fees:null, loading:false, error:'',
-  orders:{filters:{company:'', stage:'', cod:'', search:''}, offset:0, result:null},
-  settlements:{company:'', rows:null}});
 
 const skeleton = (rows = 4) => `<div class="ship-skeleton" role="status" aria-label="جارٍ التحميل">${'<i></i>'.repeat(rows)}</div>`;
 // One table for every list: on a phone each row becomes a card and every cell carries its column label.
@@ -90,7 +91,8 @@ function summaryCards(o) {
     <p>${badge(`سُلّم للزبون ${N(x.delivered)}`, 'green')} <span class="summary-meta">عند الشركة ${N(x.in_flight)}${x.last_delivered ? ' · آخر تسليم ' + date(x.last_delivered) : ''}</span></p></section>`).join('')}</div>`;
 }
 
-function ordersTab(s) {
+// `waits`: the server knows what waits in the orders (admin_waiting_work); an older one would not say that it ignored the filter.
+function ordersTab(s, waits) {
   const o = s.orders, r = o.result, f = o.filters, ov = s.overview;
   const phoneView = onPhone();
   const rows = !r ? skeleton(5) : !r.rows.length
@@ -103,13 +105,14 @@ function ordersTab(s) {
         `${pill(STAGES, x.stage)}${x.due && x.due.state ? ' ' + badge(x.due.state === 'pickup' ? 'جاهز للاستلام' : 'حان موعد استرداده', x.due.state === 'pickup' ? 'amber' : 'red') + `<small class="inventory-note">منذ ${span(x.due.days, 'يوم')} عند الشركة</small>` : ''}${x.return_loss_bearer && Number(x.return_loss_amount) ? `<small class="inventory-note">خسارة ${money(x.return_loss_amount)} على ${E(BEARERS[x.return_loss_bearer])}</small>` : ''}`,
         prepaid(x) ? `${money(orderTotal(x))}<small class="inventory-note">${payPill(x)}</small>` : money(companyAmount(x)) + (Number(x.collection_fee) > 0 ? `<small class="inventory-note">منها رسوم التحصيل ${money(x.collection_fee)}</small>` : ''),
         codPill(x, ov), E(x.officer_name || '—'), button('إجراء', 'ship-order', x.id, 'text')])))
-      + `<div class="pager"><span>${counted(r.total, 'طلب')}</span><span class="button-row">${button('السابق', 'ship-page', 'prev', 'secondary', 'arrow-right')}${button('التالي', 'ship-page', 'next', 'secondary', 'arrow-left')}</span></div>`;
+      + `<div class="pager"${resultOf(r.total, 'طلب')}><span>${counted(r.total, 'طلب')}</span><span class="button-row">${button('السابق', 'ship-page', 'prev', 'secondary', 'arrow-right')}${button('التالي', 'ship-page', 'next', 'secondary', 'arrow-left')}</span></div>`;
   const fields = `<label class="field compact"><span>الشركة</span><select data-ship-filter="company">${option('', 'كل الشركات', f.company)}${(ov?.companies || []).map(c => option(c.id, c.name, f.company)).join('')}</select></label>
       <label class="field compact"><span>المرحلة</span><select data-ship-filter="stage">${option('', 'كل المراحل', f.stage)}${Object.entries(STAGES).map(([k, [l]]) => option(k, l, f.stage)).join('')}</select></label>
-      <label class="field compact"><span>المال</span><select data-ship-filter="cod">${option('', 'الكل', f.cod)}${[['not_due', 'لم يُسلَّم بعد'], ['settled', 'سُلّم للزبون']].map(([k, l]) => option(k, l, f.cod)).join('')}</select></label>`;
+      <label class="field compact"><span>المال</span><select data-ship-filter="cod">${option('', 'الكل', f.cod)}${[['not_due', 'لم يُسلَّم بعد'], ['settled', 'سُلّم للزبون']].map(([k, l]) => option(k, l, f.cod)).join('')}</select></label>${waits || f.waiting ? `
+      <label class="field compact"><span>بحاجة لإجراء</span><select data-ship-filter="waiting">${option('', 'الكل', f.waiting)}${[['due', 'بعد مهلة الشركة'], ['payment', 'بانتظار تأكيد الدفع المسبق']].map(([k, l]) => option(k, l, f.waiting)).join('')}</select></label>` : ''}`;
   if (phoneView) return `<section class="panel" aria-busy="${s.loading}">${listHead('طلبات الشحن')}
     ${phoneTools(phoneSearch('data-ship-filter="search"', f.search, 'البحث برقم الطلب أو الزبون أو الموبايل أو البوليصة'),
-      phoneFilters('ship-filters', fields, {active: [f.company, f.stage, f.cod].filter(Boolean).length, clear: clearFilters('ship-clear'), count: r ? counted(r.total, 'طلب') : ''}))}${rows}</section>`;
+      phoneFilters('ship-filters', fields, {active: [f.company, f.stage, f.cod, f.waiting].filter(Boolean).length, clear: clearFilters('ship-clear'), count: r ? counted(r.total, 'طلب') : ''}))}${rows}</section>`;
   return `<section class="panel" aria-busy="${s.loading}">${listHead('طلبات الشحن', 'كل طلب في منطقة شحن، بمرحلته وما تحصّله الشركة من الزبون. عند التسليم يقع ثمنه على رصيد الشحن لدى الكابتن.')}
     <div class="inventory-toolbar">
       ${fields}
@@ -118,7 +121,7 @@ function ordersTab(s) {
 }
 
 // The button says what it does and how much: a payout is money handed over, not a status to tick.
-const payable = (title, caption, rows, action, verb, emptyText) => `<section class="panel">${foldHead(title, caption)}
+const payable = (title, caption, rows, action, verb, emptyText) => `<section class="panel" data-ship-owed="${action === 'ship-pay-back' ? 'shipping_losses' : 'shipping_fees'}">${foldHead(title, caption)}
   ${!rows.length ? `<p class="padded">${emptyText}</p>` : onPhone() ? phoneCards(rows.map(x => phoneCard({attrs: 'data-ship-row', title: x.name, tag: `<b class="amount">${money(x.total)}</b>`, lines: [counted(x.orders, 'طلب')], foot: button(`${verb} ${money(x.total)}`, action, x.captain_id, 'secondary', 'wallet')})), title)
     : table(['الكابتن', 'الطلبات', 'المبلغ', ''], rows.map(x => [E(x.name), N(x.orders), money(x.total), button(`${verb} ${money(x.total)}`, action, x.captain_id, 'text', 'wallet')]))}</section>`;
 
@@ -260,7 +263,7 @@ function feeState(s, c) {
 export function shippingPage(st) {
   const s = st.shipping;
   const body = s.error ? `<section class="error-panel" role="alert"><h2>تعذّر تحميل الشحن</h2><p>${E(s.error)}</p>${button('إعادة المحاولة', 'ship-retry', '', 'primary', 'arrows-clockwise')}</section>`
-    : s.tab === 'settlements' ? settlementsTab(s) : s.tab === 'setup' ? setupTab(s) : summaryCards(s.overview) + ordersTab(s);
+    : s.tab === 'settlements' ? settlementsTab(s) : s.tab === 'setup' ? setupTab(s) : summaryCards(s.overview) + ordersTab(s, st.waitingWork?.known === true);
   return `<div class="ship-tabs" role="tablist" aria-label="أقسام الشحن">${TABS.map(([k, l, i]) => `<button type="button" role="tab" class="button ${s.tab === k ? 'primary' : 'secondary'}" aria-selected="${s.tab === k}" data-action="ship-tab" data-value="${k}">${icon(i)}<span>${l}</span></button>`).join('')}</div><div class="ship-body" data-tab="${s.tab}">${body}</div>`;
 }
 
@@ -305,28 +308,31 @@ function orderSummary(x, ov) {
       ${x.shipping_handed_at ? row('سُلّم للشركة', date(x.shipping_handed_at)) : ''}${x.delivered_at ? row('استلمه الزبون', date(x.delivered_at)) : ''}</dl></div>`;
 }
 
-function orderSheet(x, ov) {
-  const stage = x.stage, open = ['handed_to_carrier', 'in_transit', 'delivery_failed'].includes(stage);
-  const act = (label, op, style = 'secondary', i = '') => button(label, 'ship-op', `${op}|${x.id}`, style, i);
-  const close = `<footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
+// The step a shipment waits for, by where it stands; the server takes any of the others from there too (shipping_progress).
+const NEXT_STEP = {handed_to_carrier:'progress-in_transit', in_transit:'progress-arrived', arrived:'deliver', delivery_failed:'deliver', return_started:'receive_return'};
+const SHIP_STEPS = [['progress-in_transit', 'الشحنة في الطريق', 'truck'], ['progress-arrived', 'تم الوصول', 'map-pin'], ['deliver', 'استلمها الزبون ودفع', 'check'],
+  ['progress-delivery_failed', 'محاولة فاشلة', 'warning-circle'], ['start_return', 'بدأ الرجوع', 'arrow-right'], ['receive_return', 'رجعت الشحنة إلينا', 'package']];
+export function shipmentSheet(x, ov) {
+  const stage = x.stage, step = NEXT_STEP[stage];
+  const act = ([op, label, i], style = 'secondary') => button(label, 'ship-op', `${op}|${x.id}`, style, i);
+  // What stands already is not offered again, but another attempt may fail as the one before did.
+  const others = SHIP_STEPS.filter(([op]) => step && stage !== 'return_started' && op !== step && op !== 'progress-' + stage || stage === 'delivery_failed' && op === 'progress-delivery_failed');
+  const {footer: bar, block} = recordBar({next: step ? act(SHIP_STEPS.find(s => s[0] === step), 'primary') : '', others: others.map(s => act(s))});
   // Prepaid shipping: the customer pays the administration's Sham Cash code; the administration confirms it here, and only
   // then can the officer hand the parcel to the company.
   if (x.tsa_managed && prepaid(x) && x.payment_status !== 'paid' && ['awaiting_confirmation', 'awaiting_handoff'].includes(stage))
-    return `${sheetHead('طلب شحن #' + N(x.order_no), x.company_name)}${orderSummary(x, ov)}<p class="info-note">بانتظار مطابقة حوالة شام كاش إلى الإدارة. يمكنك متابعة الشحنة بعد اعتمادها.</p>`;
-  const confirmPay = prepaid(x) && x.payment_status !== 'paid' && ['awaiting_confirmation', 'awaiting_handoff'].includes(stage)
-    ? `<form id="ship-order-form" data-op="confirm_payment" data-id="${E(x.id)}" data-request="${E(crypto.randomUUID())}" novalidate><div class="sheet-body" data-testid="ship-confirm-payment">
+    return `${sheetHead('طلب شحن #' + N(x.order_no), x.company_name)}${orderSummary(x, ov)}<p class="info-note">بانتظار مطابقة حوالة شام كاش إلى الإدارة. يمكنك متابعة الشحنة بعد اعتمادها.</p>${bar}`;
+  const head = sheetHead('طلب شحن #' + N(x.order_no), `${x.company_name} · ${x.customer_name}`) + orderSummary(x, ov);
+  if (prepaid(x) && x.payment_status !== 'paid' && ['awaiting_confirmation', 'awaiting_handoff'].includes(stage))
+    return `<form id="ship-order-form" data-op="confirm_payment" data-id="${E(x.id)}" data-request="${E(crypto.randomUUID())}" novalidate>${head}<div class="sheet-body" data-testid="ship-confirm-payment">
         <p>${payPill(x)} اختار الزبون الدفع المسبق بشام كاش: ${money(orderTotal(x))} إلى رمز الإدارة، دون رسوم تحصيل.</p>
         <p class="ship-note">يلزم التأكد من وصول المبلغ إلى حساب شام كاش للإدارة، ثم التأكيد. بعدها يسلّم مسؤول الشحن الشحنة للشركة ولا تحصّل الشركة شيئًا.</p>${formError}</div>
-        ${footer('تأكيد استلام الدفع')}</form>` : '';
-  if (confirmPay) return `${sheetHead('طلب شحن #' + N(x.order_no), `${x.company_name} · ${x.customer_name}`)}${orderSummary(x, ov)}${confirmPay}`;
-  const body = stage === 'awaiting_confirmation' || stage === 'awaiting_handoff'
-    ? `<div class="sheet-body"><p>${pill(STAGES, stage)}</p><p>يتولّى مسؤول الشحن التواصل مع الزبون وتأكيد المعلومات والمبلغ ثم تصوير إشعار الشحن وتسليم الشحنة للشركة من تطبيقه. لا يمكن إتمام هذه الخطوات من اللوحة.</p></div>${close}`
-    : open ? `<div class="sheet-body"><p>${pill(STAGES, stage)} ${x.tracking_url ? `<a href="${E(x.tracking_url)}" target="_blank" rel="noopener noreferrer">تتبع الشحنة</a>` : ''}</p>
-        <div class="peer-detail-actions">${act('الشحنة في الطريق', 'progress-in_transit', 'secondary', 'truck')}${act('تم الوصول', 'progress-arrived', 'secondary', 'map-pin')}${act('محاولة فاشلة', 'progress-delivery_failed', 'secondary', 'warning-circle')}
-        ${act('استلمها الزبون ودفع', 'deliver', 'primary', 'check')}${act('بدأ الرجوع', 'start_return', 'secondary', 'arrow-right')}${act('رجعت الشحنة إلينا', 'receive_return', 'secondary', 'package')}</div></div>${close}`
-    : stage === 'return_started' ? `<div class="sheet-body"><p>${pill(STAGES, stage)}</p><div class="peer-detail-actions">${act('رجعت الشحنة إلينا', 'receive_return', 'primary', 'package')}</div></div>${close}`
-    : `<div class="sheet-body"><p>${pill(STAGES, stage)} ${codPill(x, ov)}</p><p>${stage === 'delivered_by_carrier' ? E(deliveredNote(x)) : 'لا إجراءات متاحة لهذه الحالة.'}</p></div>${close}`;
-  return `${sheetHead('طلب شحن #' + N(x.order_no), `${x.company_name} · ${x.customer_name}`)}${orderSummary(x, ov)}${body}`;
+        ${recordBar({next: '<button type="submit" class="button primary"><span>تأكيد استلام الدفع</span></button>'}).footer}</form>`;
+  const track = step && x.tracking_url ? ` <a href="${E(x.tracking_url)}" target="_blank" rel="noopener noreferrer">تتبع الشحنة</a>` : '';
+  const said = stage === 'awaiting_confirmation' || stage === 'awaiting_handoff'
+    ? 'يتولّى مسؤول الشحن التواصل مع الزبون وتأكيد المعلومات والمبلغ ثم تصوير إشعار الشحن وتسليم الشحنة للشركة من تطبيقه. لا يمكن إتمام هذه الخطوات من اللوحة.'
+    : step ? '' : stage === 'delivered_by_carrier' ? E(deliveredNote(x)) : 'لا إجراءات متاحة لهذه الحالة.';
+  return `${head}<div class="sheet-body"><p>${pill(STAGES, stage)}${track}${!step && !stage.startsWith('awaiting') ? ' ' + codPill(x, ov) : ''}</p>${said ? `<p>${said}</p>` : ''}${block}</div>${bar}`;
 }
 
 function opSheet(x, op, note) {
@@ -345,7 +351,7 @@ export function shippingController(ctx) {
   const s = () => state.shipping;
   let reads = 0, current = null, ordersById = new Map();
   async function call(name, args) {
-    const r = await backend.client.rpc(name, args);
+    const r = await backend.request(name, args);
     if (r.error) throw Error(missingFunction(r.error) ? 'قسم الشحن غير مثبّت على هذا الخادم بعد.' : arabicError(r.error, 'تعذّر تنفيذ العملية. يلزم تحديث القسم ثم إعادة المحاولة.'));
     return r.data;
   }
@@ -374,7 +380,7 @@ export function shippingController(ctx) {
     switch (action) {
       case 'ship-tab': st.tab = value; st.error = ''; return load();
       case 'ship-retry': return load();
-      case 'ship-clear': st.orders.filters = {company: '', stage: '', cod: '', search: ''}; st.orders.offset = 0; return load();
+      case 'ship-clear': st.orders.filters = blankShipping().orders.filters; st.orders.offset = 0; return load();
       case 'ship-page': st.orders.offset = Math.max(0, st.orders.offset + (value === 'next' ? 50 : -50)); if (st.orders.result && st.orders.offset >= st.orders.result.total) st.orders.offset -= 50; return load();
       case 'ship-company': {
         const c = st.overview?.companies.find(c => c.id === value);
@@ -396,7 +402,7 @@ export function shippingController(ctx) {
         if (!await ctx.ask({title: `إزالة استثناء ${area?.name || 'المنطقة'}؟`, description: `تعود المنطقة إلى شرائح ${x?.company || 'الشركة'} العامة في الطلبات الجديدة.`, label: 'إزالة الاستثناء', tone: 'danger'}) || !form.isConnected) return;
         form.dataset.clear = '1'; return submit(form);
       }
-      case 'ship-order': { const x = find(value); if (x) { current = x; ctx.openSheet(orderSheet(x, st.overview)); } return; }
+      case 'ship-order': { const x = find(value); if (x) { current = x; ctx.openRecord(shipmentSheet(x, st.overview), {kind: 'shipment', id: x.id}); } return; }
       case 'ship-op': { const [op, id] = value.split('|'); return opClick(op, id); }
       case 'ship-pay-fees': case 'ship-pay-back': {
         const group = (action === 'ship-pay-fees' ? st.overview.officer_fees : st.overview.reimbursements).find(x => x.captain_id === value); if (!group) return;
