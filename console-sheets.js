@@ -8,9 +8,11 @@ import {phone,calm,backCloses} from './console-shell.js';
 const LASTS=.35,SLOP=8,WINDOW=90;
 /** One frame of the spring: s is {y, v}, to where it goes, seconds since the last frame. True once it rests. */
 export function springStep(s,to,seconds){
- const w=2*Math.PI/LASTS,damp=s.v>600&&to?1:.95,dt=Math.min(.032,seconds)/4;
- for(let i=0;i<4;i++){s.v+=(-w*w*(s.y-to)-2*damp*w*s.v)*dt;s.y+=s.v*dt;}
- if(to?s.y>=to:Math.abs(s.y)<.4&&Math.abs(s.v)<8){s.y=to;s.v=0;return true;}
+ const w=2*Math.PI/LASTS,damp=s.v>600&&to?1:.95;
+ // A busy phone draws few frames: the spring still takes its time and no more, in small steps.
+ const time=Math.min(.1,seconds),n=Math.max(4,Math.ceil(time/.008)),dt=time/n;
+ for(let i=0;i<n;i++){s.v+=(-w*w*(s.y-to)-2*damp*w*s.v)*dt;s.y+=s.v*dt;}
+ if(to?s.y>=to-2:Math.abs(s.y)<.4&&Math.abs(s.v)<8){s.y=to;s.v=0;return true;}
  return false;
 }
 /** Pulled above its place, or while it may not go: it gives way less and less. */

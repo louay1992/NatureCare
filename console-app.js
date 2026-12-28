@@ -1456,7 +1456,7 @@ function moveBulk(bulk,html){
  const shown=bulk.childElementCount>0&&!bulk.hasAttribute('data-out'),still=!byHand()||calm();
  bulk.toggleAttribute('data-still',still);
  if(html){
-  clearTimeout(bulkLeaving);bulk.style.minHeight='';bulk.inert=false;
+  clearTimeout(bulkLeaving);bulk.style.minHeight='';bulk.removeAttribute('inert');
   if(!bulk.childElementCount){bulk.setAttribute('data-still','');bulk.setAttribute('data-out','');void bulk.offsetHeight;bulk.innerHTML=html;void bulk.offsetHeight;bulk.toggleAttribute('data-still',still);}else bulk.innerHTML=html;
   bulk.removeAttribute('data-out');return;
  }
@@ -1464,7 +1464,7 @@ function moveBulk(bulk,html){
  const doc=document.documentElement,spare=Math.max(0,Math.ceil(bulk.offsetHeight-(doc.scrollHeight-innerHeight-scrollY)));
  const end=()=>{bulk.innerHTML='';bulk.style.minHeight=phone()?'':spare+'px';bulk.removeAttribute('data-out');};
  if(still)return end();
- bulk.inert=true;bulk.setAttribute('data-out','');bulkLeaving=setTimeout(end,BULK_LEAVE);
+ bulk.setAttribute('inert','');bulk.setAttribute('data-out','');bulkLeaving=setTimeout(end,BULK_LEAVE);
 }
 // A ticked box: the boxes on screen, the bulk bar and the header box follow the selection; nothing else is drawn.
 function paintCatalogueSelection(){
