@@ -67,7 +67,7 @@ describe('the preview of an account says what the server lets it do',()=>{
   ||typeof value!=='object'&&value!==''&&[PROFIT,SHARE].includes(Math.abs(Number(value)));
  test('what each section reads of the customers, the cost and the profit',async()=>{
   const {db}=people,ids={order:id(104),captain:id(21),product:id(71),warehouse:id(11),team:id(31),member:id(41)};
-  const value=(name,type)=>type==='uuid'?ids[Object.keys(ids).find(k=>name.includes(k))]||id(101):/^jsonb?$/.test(type)?'{}':/int|numeric/.test(type)?(/offset/.test(name)?0:50):
+  const value=(name,type)=>type==='uuid'?ids[Object.keys(ids).find(k=>name.includes(k))]||id(101):/^jsonb?$/.test(type)?'{}':/^(?:big|small)?int(?:eger)?\[\]$/.test(type)?[1,2,3]:/int|numeric/.test(type)?(/offset/.test(name)?0:50):
    type==='text'?(/phone/.test(name)?PHONE:'all'):type==='boolean'?false:null;
   for(const section of sections){
    const email=await account(section,'read'),seen={name:false,phone:false,address:false,cost:false,profit:false};

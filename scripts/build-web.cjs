@@ -29,6 +29,7 @@ files.push('console-order-steps.js','console-captain-choice.js','console-step-wi
 files.push('console-product-prices.js','console-product-prices.css');
 files.push('console-pickup-cash.js','console-pickup-cash.css');
 files.push('console-links.js','console-filters.js');
+files.push('console-version.js','console-version.css');
 files.push('console-launch.js','console-kept.js','catalogue-planning.js','console-launch.css');
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
