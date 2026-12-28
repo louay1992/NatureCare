@@ -1,6 +1,5 @@
 import { readPrize, prizeProblem } from "./console-prize-config.js";
-import { latinDigits } from "./console-catalogue.js";
-import { number as N,money,counted,span,matches } from "./console-model.js";
+import { latinDigits,number as N,money,counted,span,matches } from "./console-model.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { MONTHLY_METRICS, monthlyDetails, monthlyForm, monthlyList, monthlyTicket, rewardPreview } from "./console-monthly-activity-views.js";
 

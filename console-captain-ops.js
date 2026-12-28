@@ -1,8 +1,8 @@
 // Captain operations for the administration: follow-ups (postponed orders and call times), decision requests,
 // round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
 // its lists and record the administration's answers.
-import {escapeHTML as E,number as N,money as M,date,shortDate,hourWord,hours,clock,dayKey,ago,change,counted} from './console-model.js';
-import {icon,button,badge,empty,noRows,clearButton,listHead,attentionRow} from './console-views.js';
+import {escapeHTML as E,number as N,money as M,date,shortDate,hourWord,hours,clock,dayKey,change,counted} from './console-model.js';
+import {icon,button,badge,empty,noRows,clearButton,listHead} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {arabicError,missingFunction,unknownOutcome} from './console-errors.js';
 import {working,showFieldErrors,tellForm} from './console-feedback.js';
@@ -11,18 +11,10 @@ import {contact,person} from './console-contact.js';
 import {tick,tickAll,tickCell,tickLine,tickMode} from './console-list-work.js';
 import {followupItem} from './console-list-steps.js';
 import {resultForm,resultArgs,typedIn,typeInto,openNew,choose,follow as followForm,callNote,refusal,resultSaid} from './console-followup-result.js';
+import {OPS_ROUTES,OPS_PAGE,blankCaptainOps} from './console-state.js';
+import {callable,captainSummary} from './console-home-work.js';
+import {ACTORS} from './console-order-page.js';
 
-export const OPS_ROUTES=['followups','decisions','rounds','versions'];
-export const OPS_PAGE=50;
-export const blankCaptainOps=()=>({
- followups:{filter:'postponed',offset:0,result:null,loading:false,error:''},
- decisions:{status:'open',offset:0,result:null,loading:false,error:''},
- rounds:{status:'submitted',captain:'',offset:0,result:null,loading:false,error:''},
- versions:{filter:'all',result:null,latest:null,loading:false,error:''},
- summary:null,
- // Whether the server can record what a call ended with (admin_followup_result): null until a list of follow-ups says so.
- results:null
-});
 
 const FOLLOWUP_TABS=[['postponed','المؤجلة'],['due','المستحقة'],['overdue','المتأخرة'],['repeated','متكررة التأجيل'],['calls','مواعيد الاتصال']];
 const DECISION_TABS=[['open','مفتوحة'],['answered','تم الرد'],['closed','مغلقة']];
@@ -35,9 +27,6 @@ export const DECISION_REASONS={price:'السعر',address:'العنوان',produ
 const DECISION_STATES={open:['بانتظار الرد','amber'],answered:['تم الرد','blue'],closed:['مغلق','gray']};
 const ROUND_STATES={submitted:['بانتظار المراجعة','amber'],acknowledged:['روجعت','green']};
 const ORDER_STATUS={new:'جديد',assigned:'مسند',in_delivery:'قيد التوصيل',delivered:'تم التسليم',cancelled:'ملغى',no_answer:'لم يرد',closed:'مغلق',other:'ملاحظة أخرى',returned:'مرتجع',rejected:'مرفوض'};
-const ACTORS={admin:'الإدارة',marketer:'المسوّقة',captain:'الكابتن',system:'النظام',baseline:'النظام',other:'مستخدم'};
-const FIELDS={address:'العنوان',map_url:'رابط الموقع',governorate:'المحافظة (نص)',province:'المحافظة',area:'المنطقة',total:'المبلغ المطلوب',items_total:'قيمة المنتجات',delivery_fee:'أجرة التوصيل',items:'المنتجات'};
-const MONEY_FIELDS=new Set(['total','items_total','delivery_fee']);
 
 // Damascus time, like the rest of the console.
 const valid=v=>v&&Number.isFinite(Date.parse(v));
@@ -80,7 +69,6 @@ function confirmedBadge(f){
  return f.confirmed?badge('مؤكد','green'):badge('مقترح','amber');
 }
 // The function that gives the customer's number is the one that came with the results of a call (20261231033000).
-const callable=f=>f?.customer_phone!==undefined;
 const customerPhone=f=>contact(f.customer_phone,'الزبون '+(f.customer||''),{tab:false});
 function followupFlags(f){
  const flags=[];
@@ -267,46 +255,6 @@ export function roundSheet(r){
   <button type="submit" class="button primary">${icon('check')}<span>تأكيد المراجعة</span></button></footer></form>`;
 }
 
-// ---- Order edit log, inside the order sheet ----
-function itemsChange(before,after){
- const key=i=>i.product_id||i.name,list=a=>Array.isArray(a)?a:[];
- const was=new Map(list(before).map(i=>[key(i),i])),now=new Map(list(after).map(i=>[key(i),i])),lines=[];
- for(const [k,i] of now){
-  const old=was.get(k);
-  if(!old)lines.push(`أُضيف ${i.name||'منتج'} × ${N(i.qty)} بسعر ${M(i.unit_price)}`);
-  else{
-   const parts=[];
-   if(Number(old.qty)!==Number(i.qty))parts.push(`الكمية ${N(old.qty)} ← ${N(i.qty)}`);
-   if(Number(old.unit_price)!==Number(i.unit_price))parts.push(`سعر القطعة ${M(old.unit_price)} ← ${M(i.unit_price)}`);
-   if(parts.length)lines.push(`${i.name||old.name||'منتج'}: ${parts.join('، ')}`);
-  }
- }
- for(const [k,i] of was)if(!now.has(k))lines.push(`أُزيل ${i.name||'منتج'} × ${N(i.qty)}`);
- return lines;
-}
-const plain=(field,v)=>v==null||v===''?'—':MONEY_FIELDS.has(field)?M(v):String(v);
-export function revisionsBlock(revisions){
- const rows=(Array.isArray(revisions)?revisions:[]).filter(r=>Array.isArray(r?.changes)&&r.changes.length);
- if(!rows.length)return '';
- return `<section class="detail-block order-revisions"><h3>سجل التعديلات</h3><ol class="ops-revisions">${rows.map(r=>`<li>
-  <div class="ops-revision-head"><b>التعديل ${N(r.revision)}</b><span>${E(ACTORS[r.actor_kind]||r.actor_kind||'')}${r.actor_name?' · '+E(r.actor_name):''}</span><small>${E(date(r.at))}</small></div>
-  ${r.reason?`<p class="ops-note"><b>السبب:</b> ${E(r.reason)}</p>`:''}
-  <ul class="ops-changes">${r.changes.map(c=>c.field==='items'
-   ?`<li><span>${E(FIELDS.items)}</span><div>${itemsChange(c.before,c.after).map(t=>`<p>${E(t)}</p>`).join('')||'—'}</div></li>`
-   :`<li><span>${E(FIELDS[c.field]||c.field)}</span><div><bdi class="ops-before">${E(plain(c.field,c.before))}</bdi> ← <bdi class="ops-after">${E(plain(c.field,c.after))}</bdi></div></li>`).join('')}</ul></li>`).join('')}</ol></section>`;
-}
-
-// ---- Home: what needs the administration from the captains ----
-// The captains' part of «يحتاج تدخلك» on the home page: rows only, inside the page's one action list, the most urgent first.
-export function opsHomeItems(summary){
- if(!summary)return [];
- return [
-  summary.overdue>0&&{tone:'red',icon:'calendar-blank',title:counted(summary.overdue,'طلب','مؤجل')+' بدأت فترة توصيله',text:'لم يُسلَّم بعد ولم يُعَد تأجيله.',meta:'المسؤول: التشغيل'+(summary.overdueSince?' · الأقدم '+ago(summary.overdueSince):''),label:'عرض المتأخرة',action:'ops-open',value:'followups:overdue'},
-  summary.decisions>0&&{tone:'amber',icon:'note-pencil',title:counted(summary.decisions,'طلب','',{of:'قرار'})+' من الكباتن بانتظار الرد',text:'يحتاج الكابتن رأي الإدارة لإكمال طلب قيد التوصيل.',meta:'المسؤول: التشغيل',label:'فتح طلبات القرار',action:'ops-open',value:'decisions:open'},
-  summary.rounds>0&&{tone:'blue',icon:'check-circle',title:counted(summary.rounds,'جولة','مقفل')+' بانتظار المراجعة',text:'المراجعة تسجيل فقط؛ النقد والطرود لهما مساراتهما.',meta:'المسؤول: التشغيل',label:'مراجعة الجولات',action:'ops-open',value:'rounds:submitted'}
- ].filter(Boolean);
-}
-export function opsHomePanel(summary){return opsHomeItems(summary).map(attentionRow).join('');}
 
 // ---- Controller: reads, actions and forms. The console passes what it owns (state, sheet, session checks). ----
 // The published captain release, from the same feed the app updates from; none when the feed cannot be read.
@@ -318,8 +266,8 @@ async function latestCaptainRelease(){
  }catch{return null;}
 }
 export function captainOps(ctx){
+ const {learn,loadSummary}=ctx.summary??captainSummary(ctx);
  const {state,backend,sheet}=ctx,reads={followups:0,decisions:0,rounds:0,versions:0};
- let summaryRead=0;
  const slice=route=>state.captainOps[route];
  const paint=route=>{
   if(state.route!==route)return;
@@ -344,32 +292,6 @@ export function captainOps(ctx){
    if(read===reads[route]&&session===ctx.session()){st.result=result;if(route==='followups')learn(result);}
   }catch(e){if(read===reads[route]&&session===ctx.session())st.error=arabicError(e,'تعذّر التحميل.');}
   finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
- }
- async function readSummary(){
-  const [d,r,f]=await Promise.allSettled([backend.decisions('open',0),backend.rounds(null,'submitted',0),backend.followups('overdue',0)]);
-  const count=(x,pick)=>x.status==='fulfilled'&&x.value&&!Array.isArray(x.value)?Number(pick(x.value))||0:0;
-  // A failed read is reported once at the top of the home page (error), never shown as zero; a server without the
-  // feature is not a failure.
-  // How long the oldest overdue postponement has waited: exact only when every overdue row is on the first page.
-  if(f.status==='fulfilled')learn(f.value);
-  const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
-  const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
- }
- async function loadSummary(){
-  if(!state.user)return;
-  const read=++summaryRead,session=ctx.session(),summary=await readSummary();
-  if(read!==summaryRead||session!==ctx.session())return;
-  state.captainOps.summary=summary;
-  const slot=document.querySelector('[data-captain-ops-slot]');
-  if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=opsHomePanel(state.captainOps.summary);
-  ctx.homeChanged?.();
- }
- // The same counts for the live home page, which draws them where they stand (console-home-live.js).
- async function quietSummary(){
-  const read=summaryRead,summary=await readSummary();
-  if(summary.error)throw Error('تعذّر تحميل متابعة الكباتن.');
-  return ()=>{if(read===summaryRead)state.captainOps.summary=summary;};
  }
  const row=(route,id)=>slice(route).result?.rows?.find(x=>x.id===id);
  function setFilter(route,value){
@@ -408,7 +330,6 @@ export function captainOps(ctx){
  // Nothing of a session is left for the next account: neither who was called nor what was typed about them.
  function reset(){attempt=shown=called=null;asked=-1;}
  const canCall=()=>!!ctx.canEdit?.('followups')&&state.captainOps.results!==false;
- const learn=result=>{if(result?.rows?.length)state.captainOps.results=callable(result.rows[0]);};
  const answerable=f=>callable(f)&&(f.status||'open')==='open'&&canCall();
  const callSheet=f=>followupSheet(f,answerable(f)?resultForm(f):'');
  const onOrder=form=>form.dataset.callPlace==='order';
@@ -625,5 +546,5 @@ export function captainOps(ctx){
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select,label'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,loadSummary,quietSummary,click,submit,orderResult,reset,openById};
+ return {load,click,submit,orderResult,reset,openById};
 }

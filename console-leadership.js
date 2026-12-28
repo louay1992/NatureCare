@@ -17,7 +17,6 @@ import {icon,badge,empty} from './console-views.js';
 import {phoneCard} from './console-phone-lists.js';
 import {contactLine} from './console-contact.js';
 
-export const LEADERSHIP_ROUTE='leadership';
 export const LEADERSHIP_TABS=[['applications','طلبات المشرفات'],['escalations','تصعيدات المشرفات'],['assignments','التعيينات والأكواد']];
 const APP_STATES={pending:['بانتظار القرار','amber'],approved:['مقبول','green'],rejected:['مرفوض','red']};
 const APP_FILTERS=[['pending','بانتظار القرار'],['approved','المقبولة'],['rejected','المرفوضة'],['all','الكل']];

@@ -9,6 +9,12 @@ import {escapeHTML as E,counted} from './console-model.js';
 import {arabicError,missingFunction,noAnswer,unknownOutcome} from './console-errors.js';
 import {icon} from './console-views.js';
 import {calm,phone} from './console-shell.js';
+import {appointmentMissed} from './console-postponed.js';
+
+// What an order is called where it stands alone: beside its box, in the bar of what is ticked, in the message of a step.
+// status, captain, source, area and agreed (the appointment her customer agreed to) say what a step on it needs (console-order-steps.js).
+export const orderItem=o=>({id:o.id,title:'الطلب #'+o.order_no,who:o.customer_name||'',status:o.status,captain:o.captain_id||'',captainName:o.captain||'',source:o.order_source||'',area:o.area_id||'',
+ agreed:o.postponed?.confirmed&&!appointmentMissed(o.postponed)?{deliver_from:o.postponed.deliver_from,deliver_to:o.postponed.deliver_to||o.postponed.deliver_from}:null});
 
 /** What the server takes in one step. */
 export const MOST=50;

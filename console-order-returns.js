@@ -13,15 +13,6 @@ const REFUND_BY={captain:'يردّه الكابتن للزبون، ويُخصم 
 // pays him less while it has not paid him for the order; after that he refunds the customer himself.
 const SHIP_REFUND_BY={captain:'قبض الكابتن ثمن الطلب من شركة الشحن، فيردّه للزبون ويُخصم من رصيد الشحن عليه',carrier:'تردّه شركة الشحن للزبون وتحوّل للكابتن أقل، ويُخصم من رصيد الشحن عليه',naturecare:'تردّه الشركة للزبون'};
 
-/**
- * The words of half-written returns, here and in console-personal-returns.js, leave the tab with the session of whoever wrote
- * them (`actor` keeps his own). A packet that was sent stays: its request id is what a lost reply is checked with.
- */
-export function forgetTypedReturns(actor=''){
- try{for(const key of Object.keys(sessionStorage)){const own=/^naturecare-(?:order|personal)-return:([^:]*):.*:typed$/.exec(key);if(own&&own[1]!==actor)sessionStorage.removeItem(key);}}
- catch{/* nothing is stored here */}
-}
-
 export function orderReturnDialog({backend,order,actor,active=()=>true}){
  const d=document.getElementById('confirm'),key=`naturecare-order-return:${actor}:${order.id}`;
  return new Promise(resolve=>{

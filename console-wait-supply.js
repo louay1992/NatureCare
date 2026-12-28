@@ -16,14 +16,11 @@ import {icon,button,badge,empty,listHead} from './console-views.js';
 import {onPhone,phoneTools} from './console-phone-lists.js';
 import {localPhone} from './mobile-number.js';
 import {contactLine,person} from './console-contact.js';
+import {WAIT_ROUTE,blankWaitSupply} from './console-state.js';
+import {ageText,ageTone} from './console-supply.js';
 
-export const WAIT_ROUTE='wait-supply';
-export const blankWaitSupply=()=>({tab:'shipping',groups:null,loading:false,error:'',settings:null,settingsLoading:false,settingsError:'',
- open:null,qty:{},transfers:{},created:{},creating:null,notice:'',gateWarn:false});
 const TABS=[['shipping','المحافظات (شحن)','truck'],['direct','دمشق وريفها (توريد مباشر)','map-pin'],['settings','إعدادات الانتظار','sliders-horizontal']];
 export const groupKey=g=>g.route+':'+g.warehouse_id;
-const ageText=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'أقل من ساعة':h<24?span(Math.floor(h),'ساعة'):span(Math.floor(h/24),'يوم');};
-const ageTone=v=>{const h=(Date.now()-new Date(v).getTime())/36e5;return h>=72?'red':h>=24?'amber':'blue';};
 const orderNos=g=>[...new Set(g.items.flatMap(i=>(i.orders||[]).map(o=>o.order_no)))];
 const pieces=g=>g.items.reduce((a,i)=>a+Number(i.qty||0),0);
 const sourceTag=()=>'<span class="wsup-source">'+icon('basket')+'<span>من طلبات المسوّقات بانتظار التوريد</span></span>';
@@ -145,17 +142,6 @@ function printGroup(st,g){
 }
 
 // ---- Home: one row per part that has waiting orders ----
-export function waitHomeItems(s){
- const groups=s.data?.waitSupply;if(!Array.isArray(groups)||!groups.length)return [];
- const out=[];
- for(const [route,label,tab] of [['shipping','مسودة مناقلة لطلبات الانتظار','shipping'],['direct','قائمة استلام في دمشق وريفها','direct']]){
-  const list=groups.filter(g=>g.route===route);if(!list.length)continue;
-  const oldest=list.map(g=>g.oldest).sort()[0];
-  out.push({tone:ageTone(oldest)==='red'?'red':'amber',icon:route==='shipping'?'truck':'basket',title:`${N(list.length)} ${label}`,
-   text:list.slice(0,3).map(g=>g.captain_name+' ('+(g.province_name||g.warehouse_name)+')').join('، '),meta:'من طلبات المسوّقات · الأقدم منذ '+ageText(oldest),label:'مراجعة',action:'wsup-home',value:tab});
- }
- return out;
-}
 
 /** host: {state, backend, sheet, render(), notify(), openRecord(html,record), closeSheet(), verifyAccess(), confirm(), session(), canEdit(), setBusy(v), homeChanged()} */
 export function waitSupplyController(host){

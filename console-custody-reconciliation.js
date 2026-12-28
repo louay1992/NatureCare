@@ -5,7 +5,6 @@ import {button,empty,icon,noRows,clearButton,readError} from './console-views.js
 import {onPhone,phoneTools,phoneSheet,phoneSearch,phoneFilters,clearFilters,phoneStrip,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {AUDIT_STATES,AUDIT_FAMILIES,AUDIT_REASONS,AUDIT_KINDS,auditFact,auditDate,auditMoney,auditNumber,auditReference,downloadCustodyExcel,custodyPrintHTML} from './console-custody-export.js';
 
-export const CUSTODY_AUDIT_ROUTE='custody-reconciliation';
 const money=v=>`<bdi class="nc-amount ca-money">${E(auditMoney(v))}</bdi>`;
 const LABELS={completed:'مكتمل',failed:'فشل التشغيل',queued:'بانتظار التنفيذ',...AUDIT_STATES};
 function status(state){return `<span class="ca-state ca-state-${E(state)}">${icon(state==='matched'?'check-circle':state==='queued'?'clock-counter-clockwise':'warning-circle')}${E(LABELS[state]||'غير متاح')}</span>`;}

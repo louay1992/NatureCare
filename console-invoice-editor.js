@@ -1,7 +1,7 @@
 import { escapeHTML as E, number as N, dayKey, longDate, change } from './console-model.js';
 import {dropZone} from './console-ui.js';
 import { button, badge } from './console-views.js';
-import { sheetHead } from './console-forms.js';
+import {sheetHead} from './console-views.js';
 import { invoiceStates, invoiceOrigin, invoiceSource } from './console-stock.js';
 import { arabicError, arabicFailure, rawText } from './console-errors.js';
 import { tellForm, working } from './console-feedback.js';

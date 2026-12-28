@@ -15,11 +15,12 @@ const BOOT={commerce_admin_data:{categories:[],provinces:[{id:'p1',name:'دمش�
 const types={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.ttf':'font/ttf'};
 
 /**
- * run(open): open({viewport}) → {context, page, mode, faults, settle}. mode.fail(route) answers every request instead, except the
+ * run(open): open({viewport, before}) → {context, page, mode, faults, settle}. mode.fail(route) answers every request instead, except the
  * account check while mode.access is true. mode.answers[name] is another answer of one function, mode.reply(route) the usual one, and mode.sent names what left the page.
+ * before(context) runs ahead of the first page. site: the built site to serve, when it is not dist/.
  */
-async function withConsole(run){
- const root=path.resolve('dist');
+async function withConsole(run,site='dist'){
+ const root=path.resolve(site);
  const server=http.createServer(async(req,res)=>{
   const {pathname}=new URL(req.url,'http://localhost'),file=path.join(root,pathname==='/console'?'/console.html':pathname);
   if(!file.startsWith(root+path.sep)){res.writeHead(404).end();return;}
@@ -31,7 +32,7 @@ async function withConsole(run){
  let browser;
  try{
   browser=await chromium.launch({executablePath:process.env.BROWSER_BINARY||undefined,headless:true});
-  await run(async({viewport={width:1440,height:900}}={})=>{
+  await run(async({viewport={width:1440,height:900},before=null}={})=>{
    const phone=viewport.width<=760,context=await browser.newContext({serviceWorkers:'block',viewport,isMobile:phone,hasTouch:phone,reducedMotion:'reduce'});
    const reply=route=>{const name=route.request().url().split('/rpc/')[1]||'';return mode.answers[name]??ACCESS[name]??BOOT[name]??[];},mode={fail:null,access:true,answers:{},sent:[],reply};let flying=0;
    await context.addInitScript(()=>{
@@ -51,6 +52,7 @@ async function withConsole(run){
      return await route.fulfill(json(200,reply(route)));
     }catch{}finally{flying--;}
    });
+   await before?.(context);
    const page=await context.newPage(),faults=[];page.on('pageerror',e=>faults.push(e.message));
    // Closing a form or a record steps back in the browser's history after a moment, and a reload in the middle of that step is
    // aborted or never ends: a person cannot be that quick, so the step ends first.

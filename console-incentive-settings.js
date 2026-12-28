@@ -12,9 +12,8 @@ import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js
 import {phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {showFieldErrors,working} from './console-feedback.js';
+import {INCENTIVE_SETTINGS_ROUTE,blankIncentiveSettings} from './console-state.js';
 
-export const INCENTIVE_SETTINGS_ROUTE='incentive-settings';
-export const blankIncentiveSettings=()=>({plan:null,loading:false,error:'',editing:false,draft:null,filter:'',q:'',selected:[],step:null,result:null,notice:''});
 
 export const TIER_KEYS=[['bronze','البرونزية'],['silver','الفضية'],['gold','الذهبية'],['platinum','البلاتينية']];
 const UNCLASSIFIED='غير مصنف';

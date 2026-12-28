@@ -1,6 +1,6 @@
 import { escapeHTML as E,longDateTime } from "./console-model.js";
 import { dropZone } from "./console-ui.js";
-import { sheetHead } from "./console-forms.js";
+import {sheetHead} from './console-views.js';
 import { badge, icon } from "./console-views.js";
 import { arabicFailure } from "./console-errors.js";
 import { working } from "./console-feedback.js";

@@ -1,11 +1,8 @@
 // The database owns access, leader filtering, active status, approved counts and thresholds.
 // Keep supplementary screens and cursors in this session's teams object, never local storage.
-export const TEAM_PAGE=50;
-export const blankTeams=()=>({
- filters:{search:'',supervisor:'',manager:'',deputy:'',status:'all'},offset:0,result:null,options:null,loading:false,error:'',
- tab:'live',practice:{query:'',offset:0},memberships:{query:'',offset:0}
-});
 export {fold as teamTerm} from './console-search.js';
+import {TEAM_PAGE,blankTeams} from './console-state.js';
+export {TEAM_PAGE,blankTeams} from './console-state.js';
 export function capacityBand(t){
  if(t.active===false)return 'inactive';
  const cap=Number(t.capacity)||100,n=Number(t.marketers)||0;

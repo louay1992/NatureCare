@@ -7,7 +7,7 @@
 import {escapeHTML as E,number as N,money,amount,change,counted,percent,resultTone} from './console-model.js';
 import {arabicError,missingFunction,noAnswer} from './console-errors.js';
 import {button,icon} from './console-views.js';
-import {sheetHead} from './console-forms.js';
+import {sheetHead} from './console-views.js';
 import {famOf,latinDigits,productThumb,thumbOf} from './console-catalogue.js';
 import {marketerCeiling,wholeTeamPrice} from './console-supervisor-pricing.js';
 import {working} from './console-feedback.js';

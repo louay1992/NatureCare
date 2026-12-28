@@ -5,21 +5,11 @@ import { hasSupply, supplyPanel } from './console-supply.js';
 import { pager, PAGE_SIZES } from './console-pager.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSheet,phoneSearch,phoneCard,phoneCards,quietHead,foldPanel} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
+import {STOCK_PAGE_SIZE,stockQuery} from './console-state.js';
+export {stockQuery};
+export {blankStock,blankInvoices} from './console-state.js';
 
-export const STOCK_PAGE_SIZE = 50;
-export const blankStock = () => ({
-  warehouse:'', warehouses:null, tab:'inventory', search:'', category:'', availability:'all', sort:'name',
-  offset:0, movementOffset:0, pageSize:STOCK_PAGE_SIZE, page:null, movements:null, loading:false, error:'', packed:null,
-  paging:null, pageError:'', failed:null
-});
-export const blankInvoices = () => ({
-  warehouse:'', status:'all', search:'', offset:0, page:null, loading:false, error:'', paging:null, pageError:'', failed:null
-});
 
-export function stockQuery(state, offset=state.offset, limit=state.pageSize||STOCK_PAGE_SIZE) {
-  return {p_warehouse:state.warehouse,p_search:state.search,p_category:state.category||null,
-    p_state:state.availability,p_sort:state.sort,p_offset:offset,p_limit:limit};
-}
 
 const stockStates = {low:['منخفض','amber'],out:['نفد','red'],ok:['متوفر','green']};
 export const invoiceStates = {pending:['بانتظار الاعتماد','amber'],approved:['معتمدة','green'],rejected:['مرفوضة','red']};

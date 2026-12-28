@@ -13,11 +13,8 @@ import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phone
 import {dayText} from './console-incentive-settings.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
+import {INCENTIVES_ROUTE,INCENTIVE_PAGE,blankIncentives} from './console-state.js';
 
-export const INCENTIVES_ROUTE='incentives';
-export const INCENTIVE_PAGE=50;
-export const blankIncentives=()=>({status:'',province:'',q:'',offset:0,result:null,loading:false,error:'',
- detail:null,group:'affecting',orders:null,step:null,reviewing:null,payId:null,notice:''});
 
 export const TIERS=[['bronze','البرونزية'],['silver','الفضية'],['gold','الذهبية'],['platinum','البلاتينية']];
 const TIER_TONE={bronze:'amber',silver:'gray',gold:'amber',platinum:'green'};

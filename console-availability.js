@@ -8,6 +8,7 @@
 import {arabicError} from './console-errors.js';
 import {escapeHTML as E,number as N,money as M,date,shortDate,ago,counted,matches} from './console-model.js';
 import {icon,button,badge} from './console-views.js';
+export {blankInquiries} from './console-state.js';
 
 export const STATES=[
  ['available','متاح للطلب','check-circle','green','يُطلب في كل المحافظات المخدومة.'],
@@ -385,7 +386,6 @@ export function availabilityController(host){
 // Grouped by product and governorate, so one reply answers every marketer who asked the same thing. Three ready replies,
 // editable before sending; «متوفر، أرسلي طلبك» opens the product for her and checks it again.
 export const REPLIES=[['not_before','لن يتاح قبل…','للأسف لن يتاح قبل [مدة]','clock-counter-clockwise'],['within','سيتوفر خلال…','سيتوفر خلال [مدة]','calendar-blank'],['available','متوفر الآن','متوفر، أرسلي طلبك','check-circle']];
-export const blankInquiries=()=>({list:null,loading:false,error:'',product:'',drafts:{},sending:null,sent:{}});
 const inqKey=q=>q.product_id+':'+q.province_id;
 export function inquiryGroups(list,product=''){
  const map=new Map();

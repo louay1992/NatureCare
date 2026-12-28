@@ -1,7 +1,7 @@
 // The order's own page answers a caller: where the order is and who has it, when it comes and how much she pays, in words at the
 // top; the action that comes next in the bar under it; and on a phone the others in a sheet behind «إجراءات أخرى».
 // orderSheet() (console-forms.js) draws the page; watchOrderPage() is called once by the page (console-app.js).
-import {escapeHTML as E,money as M,amount,dayWord,hourWord} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,amount,dayWord,hourWord} from './console-model.js';
 import {icon} from './console-views.js';
 import {appointmentMissed,postponedNote} from './console-postponed.js';
 import {etaWords} from './console-supply.js';
@@ -120,4 +120,36 @@ export function watchOrderPage(who){
  document.addEventListener('toggle',e=>{if(e.target.matches?.('.order-shares'))rememberShares(e.target.open);},true);
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-action="order-more"]');if(b)open();});
  setInterval(()=>freshenAnswer(),60000);
+}
+
+// ---- Order edit log, inside the order sheet ----
+export const ACTORS={admin:'الإدارة',marketer:'المسوّقة',captain:'الكابتن',system:'النظام',baseline:'النظام',other:'مستخدم'};
+const FIELDS={address:'العنوان',map_url:'رابط الموقع',governorate:'المحافظة (نص)',province:'المحافظة',area:'المنطقة',total:'المبلغ المطلوب',items_total:'قيمة المنتجات',delivery_fee:'أجرة التوصيل',items:'المنتجات'};
+const MONEY_FIELDS=new Set(['total','items_total','delivery_fee']);
+function itemsChange(before,after){
+ const key=i=>i.product_id||i.name,list=a=>Array.isArray(a)?a:[];
+ const was=new Map(list(before).map(i=>[key(i),i])),now=new Map(list(after).map(i=>[key(i),i])),lines=[];
+ for(const [k,i] of now){
+  const old=was.get(k);
+  if(!old)lines.push(`أُضيف ${i.name||'منتج'} × ${N(i.qty)} بسعر ${M(i.unit_price)}`);
+  else{
+   const parts=[];
+   if(Number(old.qty)!==Number(i.qty))parts.push(`الكمية ${N(old.qty)} ← ${N(i.qty)}`);
+   if(Number(old.unit_price)!==Number(i.unit_price))parts.push(`سعر القطعة ${M(old.unit_price)} ← ${M(i.unit_price)}`);
+   if(parts.length)lines.push(`${i.name||old.name||'منتج'}: ${parts.join('، ')}`);
+  }
+ }
+ for(const [k,i] of was)if(!now.has(k))lines.push(`أُزيل ${i.name||'منتج'} × ${N(i.qty)}`);
+ return lines;
+}
+const plain=(field,v)=>v==null||v===''?'—':MONEY_FIELDS.has(field)?M(v):String(v);
+export function revisionsBlock(revisions){
+ const rows=(Array.isArray(revisions)?revisions:[]).filter(r=>Array.isArray(r?.changes)&&r.changes.length);
+ if(!rows.length)return '';
+ return `<section class="detail-block order-revisions"><h3>سجل التعديلات</h3><ol class="ops-revisions">${rows.map(r=>`<li>
+  <div class="ops-revision-head"><b>التعديل ${N(r.revision)}</b><span>${E(ACTORS[r.actor_kind]||r.actor_kind||'')}${r.actor_name?' · '+E(r.actor_name):''}</span><small>${E(date(r.at))}</small></div>
+  ${r.reason?`<p class="ops-note"><b>السبب:</b> ${E(r.reason)}</p>`:''}
+  <ul class="ops-changes">${r.changes.map(c=>c.field==='items'
+   ?`<li><span>${E(FIELDS.items)}</span><div>${itemsChange(c.before,c.after).map(t=>`<p>${E(t)}</p>`).join('')||'—'}</div></li>`
+   :`<li><span>${E(FIELDS[c.field]||c.field)}</span><div><bdi class="ops-before">${E(plain(c.field,c.before))}</bdi> ← <bdi class="ops-after">${E(plain(c.field,c.after))}</bdi></div></li>`).join('')}</ul></li>`).join('')}</ol></section>`;
 }

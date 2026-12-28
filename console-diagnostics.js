@@ -2,12 +2,10 @@ import {arabicError,createLeaveGuard,tellForm,working} from './console-feedback.
 import {ROUTES,counted,escapeHTML as E,date,number as N,weekDate} from './console-model.js';
 import {slowest} from './console-speed.js';
 import {icon,noRows} from './console-views.js';
+import {blankDiagnostics} from './console-state.js';
+export {blankDiagnostics} from './console-state.js';
 const states={new:'جديد',reviewing:'قيد المراجعة',fixing:'قيد الإصلاح',resolved:'تم الإصلاح'};
 const apps={marketer:'المسوّقة',captain:'الكابتن',console:'الإدارة',owner:'المالك',staff:'دخول الموظفات',diagnostics:'مركز الأخطاء',server:'الخادم'};
-export const blankDiagnostics=()=>({
- filters:{days:'30'},offset:0,result:null,details:null,selected:null,
- loading:false,error:'',verificationRequired:false,verifying:false,sequence:0,
-});
 const select=(key,label,values,current)=>`<label>${label}<select data-diagnostic-filter="${key}"><option value="">الكل</option>${Object.entries(values).map(([v,t])=>`<option value="${E(v)}" ${current===v?'selected':''}>${E(t)}</option>`).join('')}</select></label>`;
 const tone=i=>i.severity==='fatal'?'red':'amber';
 function details(d,write){

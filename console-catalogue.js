@@ -19,6 +19,10 @@ import {heads,sortField} from './console-sort.js';
 import {investStudioPanel} from './console-invest-product.js';
 import {blankThresholds,thresholdsWorkspace} from './console-customer-thresholds.js';
 import {availabilityBadge,availabilityMatches,AVAIL_FILTERS,availabilityStudioEntry,inquiriesWorkspace,inquiryGroups,blankInquiries} from './console-availability.js';
+import {blankOffers,blankCatalogue,blankOfferReport} from './console-state.js';
+export {blankCatalogue} from './console-state.js';
+import {latinDigits,PRODUCT_FIELDS} from './console-model.js';
+export {latinDigits,PRODUCT_FIELDS} from './console-model.js';
 
 // The console's one ease-out curve (console.css :root --ease-out), read from the page so the rows that move here keep the
 // CSS's clock; the literal is the fallback while no style sheet is there. Read lazily: this module also loads in Node tests.
@@ -40,10 +44,6 @@ const KINDS=[['image','صورة'],['video','فيديو'],['spin360','360° بإ�
 // offers: the list of time-limited discounts (admin_offers), read on its own call beside the catalogue; `saved` marks the
 // offer just saved or changed, so its row lights up briefly wherever the list is drawn next; `enter` lets the list
 // arrive with a short movement once (opening the tab, or the first answer after loading), never on every repaint.
-export const blankOffers=()=>({list:null,loading:false,error:'',saved:null,enter:false});
-// The offers tab shows the list or the cost report (offerView); offerSwap times the crossfade between them, so a repaint
-// in the middle of it continues where it was instead of starting again.
-export const blankCatalogue=()=>({data:null,loading:false,error:'',programme:false,view:'table',tab:'products',filters:{search:'',status:'',category:'',collection:'',issue:'',tag:'',rank:'',offerStatus:'',offerSearch:'',availability:''},selected:[],folded:[],popover:null,rankPulse:false,offers:blankOffers(),offerView:'list',offerSwap:null,report:blankOfferReport(),thresholds:blankThresholds()});
 const pill=(meta,key)=>{const [label,tone]=meta[key]||[key,'closed'];return `<span class="status-pill s-${tone}"><i></i>${E(label)}</span>`;};
 export const thumbOf=p=>{const gallery=p.media?.find(x=>x.kind==='image'&&x.gallery_cover);if(gallery)return gallery.gallery_cover.url||gallery.thumb_url||gallery.url;const m=(p.media||[]).find(x=>x.role==='card'&&x.kind==='image')||(p.media||[]).find(x=>x.kind==='image')||(p.media||[]).find(x=>x.kind==='spin360');return m?(m.thumb_url||m.url||m.frames?.[0]):'';};
 const available=p=>Number(p.stock?.on_hand||0)-Number(p.stock?.reserved||0);
@@ -696,9 +696,6 @@ function offersWorkspace(s,st,c,d){
 // console chooses the period, draws what it returns and divides nothing but the shares. The administration bears the
 // discount and the free pieces, so the headline is discount + free_value; free_cost is what the free goods really cost.
 // Gold stays the 10%: the share bars and the headline's seal carry it.
-// `shown` describes the answer on screen (its period may differ from the one being read); `enterAt` times the arrival
-// movement of a new answer, so it plays once and a repaint in the middle of it carries on instead of restarting.
-export const blankOfferReport=()=>({period:'month',from:'',to:'',delivered:false,data:null,shown:null,loading:false,error:'',problem:'',enterAt:0});
 export const REPORT_PERIODS=[['month','هذا الشهر'],['30d','آخر 30 يومًا'],['last','الشهر الماضي'],['all','كل الفترة'],['custom','فترة مخصصة']];
 const SWAP_MS=360,ENTER_MS=900;
 // Days are Damascus days: a period starts at a Damascus midnight, whatever the browser's own zone. The zone's offset is
@@ -832,8 +829,6 @@ export function reportBody(st,now=Date.now()){
 // ---- The offer editor: a side sheet on desktop, full screen on phones, with the server's live preview beside it ----
 const localInput=v=>{const t=typeof v==='number'?v:Date.parse(v);if(!Number.isFinite(t))return '';const z=new Date(t).getTimezoneOffset()*6e4;return new Date(t-z).toISOString().slice(0,16);};
 const fromInput=v=>{if(!v)return null;const t=new Date(v).getTime();return Number.isFinite(t)?new Date(t).toISOString():null;};
-// Latin digits whatever the keyboard typed (Arabic-Indic, Persian, the Arabic decimal and thousands marks).
-export const latinDigits=s=>String(s??'').replace(/[٠-٩]/g,c=>c.charCodeAt(0)-0x660).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-0x6f0).replace(/٫/g,'.').replace(/[٬،]/g,',');
 const QUICK_PERCENT=[10,15,20,25,30],SPANS=[['7','أسبوع'],['14','أسبوعان'],['30','شهر'],['none','بلا نهاية']];
 const fieldErr=(id)=>`<small class="field-error" id="of-${id}-error" role="alert"></small>`;
 const getHelp=kind=>kind==='basket'?'من 1 إلى 100، تُضاف حين تختار المسوّقة الهدية.':'من 1 إلى 100، تُضاف إلى الطلب تلقائيًا.';
@@ -1602,8 +1597,6 @@ export function phonePreview(form,d,mode,pendingUrl,tiers){
  return `<div class="phone-screen"><div class="phone-bar"><span>NatureCare</span><small>${mode==='detail'?'تفاصيل المنتج':'المنتجات'}</small></div>${mode==='detail'?detail:card+cardOf('').replace('class="phone-card"','class="phone-card ghost" aria-hidden="true"')}</div>`;
 }
 const ACTION={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'},KIND={products:'المنتج',product_media:'وسيط',product_collection_items:'مجموعة',product_relations:'منتج مرتبط'};
-export const PRODUCT_FIELDS={name:'الاسم',price:'السعر',price_usd:'السعر بالدولار',cost:'التكلفة',cost_usd:'التكلفة بالدولار',category_id:'الصنف',description:'الوصف',summary:'الملخص',usage:'طريقة الاستخدام',ingredients:'المكونات',
- warnings:'التنبيهات',tags:'الوسوم',app_published:'النشر',archived_at:'الأرشفة',active:'البيع',max_order_qty:'حد الطلب',marketer_profit_cap:'سقف الإضافة',sales_unit:'الوحدة',barcode:'الباركود',manual_prices:'التسعير الآلي',marketer_points:'نقاط المسوّقة',supervisor_points:'نقاط المشرفة'};
 export function historyView(rows){
  if(!rows?.length)return '<p class="muted">لا توجد تغييرات مسجلة.</p>';
  return `<div class="table-scroll"><table class="catalogue-table"><thead><tr><th>الوقت</th><th>بواسطة</th><th>التغيير</th></tr></thead><tbody>${rows.map(r=>`<tr><td><small>${date(r.at)}</small></td><td>${E(r.actor||'—')}</td><td>${E((ACTION[r.action]||r.action)+' '+(KIND[r.kind]||r.kind))}${r.collection?' · '+E(r.collection):''}${r.fields?.length?`<small>${E(r.fields.map(f=>PRODUCT_FIELDS[f]||f).join('، '))}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`;

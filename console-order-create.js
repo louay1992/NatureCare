@@ -1,13 +1,14 @@
 // Administrator order creation by delivery area: on behalf of an approved marketer, or directly.
 // Prices, fees, margins and the assigned captain are decided by the server. This module only collects
 // the draft, validates the obvious mistakes early and shows the server's quote before anything is created.
-import {escapeHTML as E,money as M,number as N,areaReady,clock,weekDate,counted,dayWord} from './console-model.js';
+import {escapeHTML as E,STATUS_META,money as M,number as N,areaReady,clock,weekDate,counted,dayWord} from './console-model.js';
 import {icon,button,readError} from './console-views.js';
-import {sheetHead} from './console-forms.js';
-import {STATUS_META} from './console-orders.js';
+import {sheetHead} from './console-views.js';
 import {postponedFlag} from './console-postponed.js';
 import {pickerField} from './console-picker.js';
 import {normalizeSyrianMobileInput,validateSyrianMobile} from './syrian-mobile.js';
+import {newLine} from './console-drafts.js';
+export {newLine,newOrderDraft,orderDrafts} from './console-drafts.js';
 
 // The number's rule is shared with the marketers' apps, whose words address a woman; the console words it for whoever works in it.
 // The mark keeps the plus on the left of its number inside an Arabic sentence.
@@ -15,13 +16,6 @@ const TEN='المطلوب 10 أرقام تبدأ بـ 09، أو 9 أرقام ب�
 const PHONE_PROBLEMS={required:'رقم الموبايل مطلوب.',characters:'رقم الموبايل يحتوي أحرفًا أو رموزًا غير مسموحة؛ المطلوب أرقام فقط.',direction:'ترتيب الرقم غير صحيح؛ مكان علامة + في البداية.',
   too_short:'رقم الموبايل ناقص؛ '+TEN,too_long:'رقم الموبايل يحتوي أرقامًا زائدة؛ '+TEN};
 export const phoneProblem=({error,normalized})=>PHONE_PROBLEMS[error]||(/^(09|\+9639)/.test(normalized)?'بادئة الموبايل غير معتمدة حاليًا؛ المعتمد 090 و093 و094 و095 و096 و098 و099.':'المطلوب رقم موبايل سوري يبدأ بـ 09 أو \u200e+9639.');
-export const newLine=()=>({product:'',qty:'1',profit:'0'});
-export const newOrderDraft=(request=globalThis.crypto?.randomUUID?.()||'')=>({
-  mode:'direct',member:'',province:'',area:'',name:'',phone:'',address:'',note:'',
-  lines:[newLine()],gift:'',quote:null,quoted:'',request,error:'',
-  // What is known of the number (admin_customer_by_phone), and what it filled: {phone, field: value}.
-  known:null,filled:{}
-});
 
 // Reads the visible form into a draft without losing structural state (quote, request id).
 export function readOrderDraft(form,draft){
@@ -35,42 +29,6 @@ export function readOrderDraft(form,draft){
   }));
   if(!next.lines.length)next.lines=[newLine()];
   return next;
-}
-
-// ---- A new order kept on this device until it is created ----
-// One draft, and only for the account that wrote it, because it holds a customer's name, phone and address. It goes when
-// the order is created or left on purpose, at sign-out, when another account signs in, and by itself after half a day.
-const DRAFT_KEY='naturecare-new-order',DRAFT_LIFE=12*60*60*1000;
-const KEPT=['mode','member','province','area','name','phone','address','note','gift','lines','request','filled'];
-const written=d=>['member','province','name','phone','address','note'].some(k=>String(d[k]??'').trim())||d.lines.length>1||Boolean(d.lines[0]?.product);
-export function orderDrafts({store=()=>localStorage,now=Date.now}={}){
-  const forget=()=>{try{store().removeItem(DRAFT_KEY);}catch{/* nothing is kept here */}};
-  // What is on the device, or null: a damaged draft or one past its age is erased on the way.
-  const read=()=>{
-    try{
-      const raw=store().getItem(DRAFT_KEY);if(!raw)return null;
-      const x=JSON.parse(raw),age=now()-Number(x?.at);
-      if(x?.user&&age>=0&&age<DRAFT_LIFE&&Array.isArray(x.draft?.lines)&&x.draft.lines.length)return x;
-    }catch{/* erased below */}
-    forget();return null;
-  };
-  return {
-    keep(user,draft){
-      if(!user)return;
-      if(!written(draft))return forget();
-      try{store().setItem(DRAFT_KEY,JSON.stringify({user,at:now(),draft:{...Object.fromEntries(KEPT.map(k=>[k,draft[k]])),sent:draft.sent===true}}));}catch{/* kept in memory only */}
-    },
-    /** What this account left, ready for the form. Its price is asked again; one that was sent without a reply keeps its request id, so the server never makes it twice. */
-    of(user){
-      const x=read();if(!x)return null;
-      if(x.user!==user){forget();return null;}
-      // A line without a product is not drawn (lineRow): kept, it would move the numbers of those that are.
-      const fresh=newOrderDraft(),lines=x.draft.lines.filter(l=>l?.product);
-      return {...fresh,...x.draft,lines:lines.length?lines:fresh.lines,request:x.draft.sent?x.draft.request:fresh.request,kept:x.at};
-    },
-    sweep(){read();},
-    forget
-  };
 }
 
 // What the price depends on: who orders, where to and what. The customer's own words are not in it.

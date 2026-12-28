@@ -10,11 +10,12 @@
 // settlement and writes nothing off; the earlier statements stay readable as history.
 import {escapeHTML as E, number as N, date, longDate, money, counted, change, span} from './console-model.js';
 import {badge, button, empty, icon, listHead, noRows, clearButton} from './console-views.js';
-import {sheetHead} from './console-forms.js';
+import {sheetHead} from './console-views.js';
 import {arabicError, missingFunction} from './console-errors.js';
 import {showFieldErrors, tellForm} from './console-feedback.js';
 import {contact, person} from './console-contact.js';
 import {onPhone, phoneTools, phoneSearch, phoneFilters, clearFilters, phoneCard, phoneCards, quietHead, foldHead, cardFacts} from './console-phone-lists.js';
+export {blankShipping} from './console-state.js';
 
 export const SHIPPING_ROUTES = ['shipping'];
 const STAGES = {
@@ -30,9 +31,6 @@ const option = (value, label, selected) => `<option value="${E(value)}"${String(
 // After «عن»: [one, two, 3–10, 11–99, hundreds].
 const field = (label, input, hint = '') => `<label class="field"><span>${E(label)}</span>${input}${hint ? `<small>${E(hint)}</small>` : ''}</label>`;
 
-export const blankShipping = () => ({tab:'orders', overview:null, fees:null, loading:false, error:'',
-  orders:{filters:{company:'', stage:'', cod:'', search:''}, offset:0, result:null},
-  settlements:{company:'', rows:null}});
 
 const skeleton = (rows = 4) => `<div class="ship-skeleton" role="status" aria-label="جارٍ التحميل">${'<i></i>'.repeat(rows)}</div>`;
 // One table for every list: on a phone each row becomes a card and every cell carries its column label.

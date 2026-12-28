@@ -1,7 +1,6 @@
 import { prizeFields, PRIZE_TYPES, prizeDescription } from "./console-prize-config.js";
 // The monthly activity follows the same drawer, feedback and keyboard patterns as the Plus centre.
-import { escapeHTML as E, number as N, money, longDateTime, shortDate, counted } from "./console-model.js";
-import { latinDigits } from "./console-catalogue.js";
+import { latinDigits, escapeHTML as E, number as N, money, longDateTime, shortDate, counted } from "./console-model.js";
 import { icon,noRows } from "./console-views.js";
 import { datePreview, drawerFoot, drawerHead, emptyState, errorState, skeleton } from "./console-club-views.js";
 

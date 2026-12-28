@@ -5,7 +5,7 @@
 import {escapeHTML as E} from './console-model.js';
 import {button,icon} from './console-views.js';
 import {longDate} from './console-format.js';
-import {kinds,services,statuses} from './console-telecom-views.js';
+import {kinds,services,statuses} from './console-state.js';
 
 /* ---------- on the device ---------- */
 const STORE='naturecare-console-filters:',ORDERS='naturecare-console-orders-filters:';

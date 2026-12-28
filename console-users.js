@@ -8,9 +8,8 @@ import {permissionLabel,permissionsEditor} from './console-permissions.js';
 import {profileShell,profileFinancialIdentity,salesTeamPosition} from './console-daily-profile.js';
 import {signinInvitable} from './marketer-app-links.js';
 import {contact,contactLine,person} from './console-contact.js';
+import {USER_KINDS,blankUsers} from './console-state.js';
 
-export const USER_KINDS=[['captain','كباتن التوصيل'],['marketer','المسوّقات'],['supervisor','المشرفات'],['manager','مديرات المبيعات'],['deputy','نائبات مديرة المبيعات'],['training','حسابات التدريب']];
-export const PAGE_SIZE=50;
 export const ADMIN_SCOPES=[
  ['ads_operations','تشغيل الإعلانات','مراجعة تفويض الصفحات والحملات والردّ على طلبات الدعم.'],
  ['ads_finance','مالية الإعلانات','مراجعة المصروف وتسوية حجوزات الحملات.'],
@@ -18,7 +17,6 @@ export const ADMIN_SCOPES=[
 const ADMIN_STATUSES={active:['مفعّل','green'],pending:['بانتظار التفعيل','amber'],sending:['جارٍ تجهيز الدعوة','gray'],failed:['تعذّر الإرسال','red'],deleting:['الوصول ملغى','gray']};
 const STATES={...MEMBER_STATES,no_team:'بلا فريق'};
 const ROLE_ONE={captain:'كابتن توصيل',marketer:'مسوّقة',supervisor:'مشرفة',manager:'مديرة مبيعات',deputy:'نائبة مديرة المبيعات'};
-export const blankUsers=()=>({role:'captain',offset:0,query:'',result:null,loading:false,error:'',training:null,trainingError:'',admins:null,adminQuery:''});
 // role: as the person is spoken of, «الكابتن سامي».
 const phone=(r,role='')=>contact(r.phone,(role+' '+r.name).trim())||'—';
 const mobile=(d,role='')=>line('الموبايل',contactLine(d.phone,(role+' '+d.name).trim())||'—');

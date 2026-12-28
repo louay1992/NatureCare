@@ -4,7 +4,6 @@ import {escapeHTML as E, number as N, amount, change, longDate, clock, clockSeco
 import {button, empty, icon, panelHead, noRows, clearButton} from './console-views.js';
 import {onPhone, phoneTools, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSheet} from './console-phone-lists.js';
 
-export const FINANCIAL_STATEMENTS_ROUTE = 'financial-statements';
 const PEOPLE_PAGE = 20;
 const STATEMENT_PAGE = 40;
 const ROLES = {

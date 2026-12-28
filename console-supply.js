@@ -5,7 +5,6 @@
 import {escapeHTML as E,number as N,shortDate,span,ago,counted} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
 import {onPhone,foldPanel} from './console-phone-lists.js';
-import {waitHomeItems} from './console-wait-supply.js';
 
 // «اليوم» / «غداً» / «خلال 3 أيام» / the date, in Damascus days.
 export function etaWords(v){
@@ -82,6 +81,22 @@ export function supplyPanel(s){
   return `<section class="panel supply-panel ${a.counts.urgent_requests?'has-urgent':''}" id="supply-panel">${foldPanel('supply','التوريد ونواقص الطلبات',state,`<p class="pl-fold-text">${caption}</p>${tabs}<div class="supply-body">${body}</div>`,!!(open.length||a.holds.length||s.stock?.supplyTab))}</section>`;
  }
  return `<section class="panel supply-panel ${a.counts.urgent_requests?'has-urgent':''}" id="supply-panel">${panelHead('التوريد ونواقص الطلبات',caption,a.counts.held_orders?badge(counted(a.counts.held_orders,'طلب')+' قيد الانتظار','amber'):'')}${tabs}<div class="supply-body">${body}</div></section>`;
+}
+
+// How long the oldest of the orders behind a product has waited, and how urgent that makes it.
+export const ageText=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'أقل من ساعة':h<24?span(Math.floor(h),'ساعة'):span(Math.floor(h/24),'يوم');};
+export const ageTone=v=>{const h=(Date.now()-new Date(v).getTime())/36e5;return h>=72?'red':h>=24?'amber':'blue';};
+// «طلبات انتظار المنتجات»: a row for the shipping drafts and one for the direct pickups.
+export function waitHomeItems(s){
+ const groups=s.data?.waitSupply;if(!Array.isArray(groups)||!groups.length)return [];
+ const out=[];
+ for(const [route,label,tab] of [['shipping','مسودة مناقلة لطلبات الانتظار','shipping'],['direct','قائمة استلام في دمشق وريفها','direct']]){
+  const list=groups.filter(g=>g.route===route);if(!list.length)continue;
+  const oldest=list.map(g=>g.oldest).sort()[0];
+  out.push({tone:ageTone(oldest)==='red'?'red':'amber',icon:route==='shipping'?'truck':'basket',title:`${N(list.length)} ${label}`,
+   text:list.slice(0,3).map(g=>g.captain_name+' ('+(g.province_name||g.warehouse_name)+')').join('، '),meta:'من طلبات المسوّقات · الأقدم منذ '+ageText(oldest),label:'مراجعة',action:'wsup-home',value:tab});
+ }
+ return out;
 }
 
 /** Home: one row per signal, only when there is something to do. */

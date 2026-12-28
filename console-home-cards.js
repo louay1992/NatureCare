@@ -1,6 +1,6 @@
 import { escapeHTML as E } from "./console-model.js";
 import {dropZone} from './console-ui.js';
-import { sheetHead } from "./console-forms.js";
+import {sheetHead} from './console-views.js';
 import { badge, icon } from "./console-views.js";
 import { damascusInput, damascusTime } from "./console-sales-programme.js";
 import { arabicFailure } from "./console-errors.js";

@@ -2,7 +2,7 @@
 // Every figure is the server's; a form only collects what the administrator decides, and the server refuses or accepts.
 import {escapeHTML as E, number as N, date, change, counted} from './console-model.js';
 import {button, icon} from './console-views.js';
-import {sheetHead} from './console-forms.js';
+import {sheetHead} from './console-views.js';
 import {contactLine, person as reach} from './console-contact.js';
 import {damascusInput} from './console-sales-programme.js';
 import {amount, code, count, pill, note, skeleton, errorBlock, table, cell, option, progress, share, person,

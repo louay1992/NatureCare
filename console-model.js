@@ -144,3 +144,28 @@ export function searchResults(d,q){
     ...d.teams.filter(t=>matches(q,t.name,t.join_code)).map(t=>({type:'team',id:t.id,title:t.name,subtitle:'فريق · '+t.join_code,icon:'users-three'}))
   ].slice(0,30);
 }
+
+// An order's state as a coloured label: in the orders list, in the search and in an order.
+export const STATUS_META={waiting:['بلا كابتن','waiting'],new:['جديد','new'],assigned:['مسند','assigned'],in_delivery:['قيد التوصيل','delivery'],
+ no_answer:['لم يرد','noanswer'],closed:['مغلق','closed'],other:['ملاحظة أخرى','other'],postponed:['مؤجل','noanswer'],moving:['جارية','delivery'],ended:['أُغلق دون تسليم','cancelled'],delivered:['تم التسليم','delivered'],
+ cancelled:['ملغى','cancelled'],returned:['مرتجع','returned'],rejected:['مرفوض','cancelled']};
+export const statusKey=o=>o.status==='new'&&!o.captain_id?'waiting':o.status;
+export const statusPill=o=>{let [label,tone]=STATUS_META[statusKey(o)]||[o.status||'غير محدد','closed'];if(o.status==='cancelled'&&o.cancelled_by==='admin')label='ألغته الإدارة';return `<span class="status-pill s-${tone}"><i></i>${escapeHTML(label)}</span>`;};
+
+// Latin digits whatever the keyboard typed (Arabic-Indic, Persian, the Arabic decimal and thousands marks).
+export const latinDigits=s=>String(s??'').replace(/[٠-٩]/g,c=>c.charCodeAt(0)-0x660).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-0x6f0).replace(/٫/g,'.').replace(/[٬،]/g,',');
+// What a change of a product touched, in words: its history and the activity log.
+export const PRODUCT_FIELDS={name:'الاسم',price:'السعر',price_usd:'السعر بالدولار',cost:'التكلفة',cost_usd:'التكلفة بالدولار',category_id:'الصنف',description:'الوصف',summary:'الملخص',usage:'طريقة الاستخدام',ingredients:'المكونات',
+ warnings:'التنبيهات',tags:'الوسوم',app_published:'النشر',archived_at:'الأرشفة',active:'البيع',max_order_qty:'حد الطلب',marketer_profit_cap:'سقف الإضافة',sales_unit:'الوحدة',barcode:'الباركود',manual_prices:'التسعير الآلي',marketer_points:'نقاط المسوّقة',supervisor_points:'نقاط المشرفة'};
+/** Whether this order can be given a later appointment: a captain has it, and it has not come to its end. */
+export const canPostpone=o=>statusKey(o)!=='waiting'&&!!o.captain_id&&!!ORDER_STATES[o.status]&&!['new','delivered','cancelled','returned','rejected'].includes(o.status);
+
+// ---- What stands in the place of a list until its first answer ----
+/** Grey rows as tall as the list's own: `row` and `head` in a table, `card` on a phone, in pixels at the usual size of text. They are seen only when the answer
+    takes longer than 150 ms (.wait-rows in console.css), and drawn again while they wait they go on from where they were. */
+export function waitRows({row=46,head=37,card=96,rows=7}={}){
+ const standing=globalThis.document?.querySelector?.('#page .wait-rows')?.getAnimations?.()[0]?.currentTime;
+ return `<div class="wait-rows" aria-hidden="true" style="--row:${row/16}rem;--head:${head/16}rem;--card:${card/16}rem${standing>0?`;--since:-${Math.round(standing)}ms`:''}">${'<i></i>'.repeat(rows)}</div>`;
+}
+/** The same with its words, which only a screen reader is told. */
+export const waiting=(words,sizes)=>`<p class="sr-only" role="status">${words}…</p>${waitRows(sizes)}`;

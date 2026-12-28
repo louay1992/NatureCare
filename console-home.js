@@ -5,16 +5,13 @@
 // movement of the orders, the ring their distribution, the bars the captains' cash.
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
-import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago,PRODUCT_FIELDS} from './console-model.js';
 import {icon,button,badge,empty,readError,panelHead,listHead,attentionRow,noRows,clearButton} from './console-views.js';
-import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
-import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
-import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
+import {opsHomePanel,opsHomeItems,requestsHomeItem,requestsHomePanel,peerHomePanel,peerHomeItems} from './console-home-work.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
 import {contact} from './console-contact.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
-import {PRODUCT_FIELDS} from './console-catalogue.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 // Three names say which ones; the rest are counted, and the row opens the whole list (finding 48). One name more than

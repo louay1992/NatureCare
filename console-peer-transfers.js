@@ -1,14 +1,15 @@
 import {peerAnalyticsBody,peerRequestRows,peerRequestDetails,peerRequestStates,peerPdfHtml,printPeerReport} from './console-peer-reports.js';
 // The two ends of one peer operation. All balances, permissions and final effects come from the server.
 import {escapeHTML as E,number as N,money as M,date,counted,matches} from './console-model.js';
-import {icon,button,empty,attentionRow,noRows,clearButton} from './console-views.js';
+import {icon,button,empty,noRows,clearButton} from './console-views.js';
 import {excelReport} from './console-excel.js';
-import {arabicError,missingFunction} from './console-errors.js';
+import {arabicError} from './console-errors.js';
 import {showFieldErrors,working} from './console-feedback.js';
 import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneSheet,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
+import {PEER_ROUTES,PEER_PAGE,peerList} from './console-state.js';
+export {blankPeerTransfers} from './console-state.js';
+import {peerSummary} from './console-home-work.js';
 
-export const PEER_ROUTES=['peer-stock','peer-cash'];
-export const PEER_PAGE=50;
 export const PEER_STATES={
  pending:['بانتظار الاستلام','amber','clock-counter-clockwise'],disputed:['بحاجة للمطابقة','red','warning-circle'],
  accepted:['مستلمة','green','check-circle'],rejected:['مرفوضة','gray','x'],
@@ -21,12 +22,9 @@ const adminActions={
  admin_return:{label:'إثبات الإرجاع وفك الحجز',title:'مطابقة عودة الأصول',body:'لا يُفك الحجز إلا بعد التحقق من عدم التسليم أو عودة كامل الأصول إلى المرسل. يحتفظ السجل بكل الأحداث السابقة.',check:'تحققت من عدم التسليم أو عودة كامل الأصول إلى المصدر',flag:'returned',icon:'arrows-clockwise'},
  reverse:{label:'تسجيل حركة عكسية',title:'عكس عملية مستلمة',body:'يُسجّل الخادم حركتين عكسيتين مرتبطتين بالأصل بعد التحقق من توفر النقد أو البضاعة لدى المستلم. يبقى الإيصال الأصلي محفوظًا.',check:'تحققت من إعادة الأصول فعليًا ومن سبب العكس',flag:'returned',icon:'arrows-clockwise'}
 };
-const UNAVAILABLE='العمليات بين الكباتن غير مفعّلة على الخادم بعد.';
 const routeKind=route=>route==='peer-cash'?'cash':'stock';
 // The view of every captain and state is no filter; anything else narrows the list.
 const filteredBy=f=>Object.entries(f).some(([key,value])=>key!=='kind'&&value&&value!=='all');
-const initial=()=>({filters:{status:'all',captain_id:'',province_id:'',currency:'',search:'',from:'',to:''},offset:0,result:null,loading:false,error:''});
-export const blankPeerTransfers=()=>({view:'operations',stock:initial(),cash:initial(),requests:initial(),analytics:{...initial(),filters:{...initial().filters,kind:'all'}},settings:null,policies:null,summary:{status:'idle',counts:null}});
 const ref=t=>t.reference||`${t.kind==='cash'?'NC-CASH':'NC-STOCK'}-${t.transfer_no}`;
 const stateBadge=t=>{const [label,tone,i]=PEER_STATES[t.status]||['غير متاحة','gray','warning-circle'];return `<span class="peer-status ${tone}">${icon(i)}${E(label)}</span>`;};
 const kindLabel=kind=>kind==='cash'?'التحويلات المالية بين الكباتن':'المناقلات بين الكباتن';
@@ -39,22 +37,7 @@ const validSettings=x=>x&&typeof x.stock_enabled==='boolean'&&typeof x.cash_enab
 const options=(items,current)=>items.map(([v,l])=>`<option value="${E(v)}"${v===current?' selected':''}>${E(l)}</option>`).join('');
 const filter=(label,key,content)=>`<label class="peer-filter"><span>${E(label)}</span>${content(key)}</label>`;
 
-// A count-only optional home read; a failed or unavailable server never becomes a false zero.
-// The captain transfers' part of «يحتاج تدخلك» on the home page: counts only, as rows of the page's one action list.
-// Loading shows nothing new and a failed read is named once at the top of the page; neither reads as zero.
-export function peerHomeItems(summary){
- const counts=summary?.status==='error'?null:summary?.counts;
- if(!counts)return [];
- return [
-  counts.disputed>0&&{tone:'red',icon:'warning-circle',title:counted(counts.disputed,'عملية')+' بحاجة للمطابقة',text:'اختلاف موثّق بين الطرفين يحتاج المتابعة.',meta:'المسؤول: التشغيل',label:'مراجعة الخلافات',action:'peer-home-open',value:'disputed'},
-  counts.overdue>0&&{tone:'amber',icon:'calendar-blank',title:counted(counts.overdue,'عملية','متأخر'),text:'تجاوزت مهلة المتابعة المحددة في القواعد.',meta:'المسؤول: التشغيل',label:'عرض المتأخرة',action:'peer-home-open',value:'overdue'},
-  counts.pending>0&&{tone:'blue',icon:'clock-counter-clockwise',title:counted(counts.pending,'عملية')+' بانتظار الاستلام',text:'الحجز قائم حتى الاستلام أو حسم العملية.',meta:'المسؤول: التشغيل',label:'عرض المعلّقة',action:'peer-home-open',value:'pending'}
- ].filter(Boolean);
-}
-export function peerHomePanel(summary){
- if(summary?.status==='loading'&&!summary.counts)return '<p class="attention-pending" role="status">جارٍ التحقق من عمليات الكباتن المعلّقة…</p>';
- return peerHomeItems(summary).map(attentionRow).join('');
-}
+
 
 const modeTabs=mode=>`<div class="peer-modes" role="tablist" aria-label="أقسام التعاون">${[['operations','العمليات','arrows-clockwise'],['requests','طلبات التعاون','package'],['analytics','تقارير التعاون','chart-line-up']].map(([key,label,i])=>`<button type="button" role="tab" aria-selected="${mode===key}" class="button ${mode===key?'selected':'text'}" data-action="peer-mode" data-value="${key}">${icon(i)}<span>${label}</span></button>`).join('')}</div>`;
 const currencyChoices=(s,current)=>[...new Set([current,s.data.settings?.currency,...(s.data.balances||[]).map(b=>b.currency),...(s.peerTransfers?.stock.result?.rows||[]).map(r=>r.currency),...(s.peerTransfers?.cash.result?.rows||[]).map(r=>r.currency),...(s.peerTransfers?.analytics.result?.summary?.by_currency||[]).map(r=>r.currency)].filter(Boolean))].map(c=>[c,c]);
@@ -77,7 +60,7 @@ function auxiliaryPage(s,mode){
 }
 
 export function peerTransferPage(s){
- const routeType=routeKind(s.route),mode=s.peerTransfers?.view||'operations',st=s.peerTransfers?.[routeType]||initial(),p=st.result,rows=p?.rows||[],f=st.filters,kind=f.kind==='all'?'all':routeType,settings=settingsKnown(s);
+ const routeType=routeKind(s.route),mode=s.peerTransfers?.view||'operations',st=s.peerTransfers?.[routeType]||peerList(),p=st.result,rows=p?.rows||[],f=st.filters,kind=f.kind==='all'?'all':routeType,settings=settingsKnown(s);
  const stats=p?.stats||{};
  const metric=(key,label,i,caption)=>`<button type="button" class="peer-metric${f.status===key?' selected':''}" data-action="peer-status" data-value="${key}" aria-pressed="${f.status===key}"><span>${icon(i)}${E(label)}</span><strong>${N(stats[key]||0)}</strong><small>${E(caption)}</small></button>`;
  const tab=(k,label,i)=>`<button type="button" role="tab" aria-selected="${kind===k}" data-action="peer-route" data-value="peer-${k}" class="peer-tab${kind===k?' selected':''}">${icon(i)}<span>${label}</span></button>`;
@@ -157,17 +140,10 @@ const values=t=>[ref(t),kindLabel(t.kind),t.sender_name,t.receiver_name,(PEER_ST
 export const peerCsv=rows=>'\uFEFF'+[headers,...rows.map(values)].map(row=>row.map(csvCell).join(',')).join('\r\n');
 
 export function peerTransfersController(ctx){
+ const summary=ctx.summary??peerSummary(ctx),{call,loadSummary}=summary;
  const {state,backend,sheet}=ctx,reads={stock:0,cash:0,requests:0,analytics:0};
- let modalRead=0,timer,details=null,operation=null,exporting=false,proofRead=0,proofRows=[],summaryRead=0,summaryInFlight=false;
+ let modalRead=0,timer,details=null,operation=null,exporting=false,proofRead=0,proofRows=[];
  const readKey=()=>state.peerTransfers.view==='operations'?routeKind(state.route):state.peerTransfers.view;
- // A server without the peer migrations answers PGRST202 (or 42883). That is "not installed", not a failure: hide the
- // two routes and the home panel instead of showing raw PostgREST text.
- async function call(name,args){
-  // Keep the raw error code for older installations, but share the home read budget.
-  const r=await backend.request(name,args);
-  if(r.error){if(missingFunction(r.error)){state.peerTransfers.available=false;ctx.routesChanged();throw Error(UNAVAILABLE);}throw Error(arabicError(r.error,'تعذّر تنفيذ العملية. يلزم تحديث القسم ثم إعادة المحاولة.'));}
-  state.peerTransfers.available=true;return r.data;
- }
  const current=()=>state.peerTransfers[readKey()];
  function paint(route){
   if(state.route!==route)return;
@@ -196,33 +172,6 @@ export function peerTransfersController(ctx){
    }
   }catch(e){if(read===reads[key]&&session===ctx.session())st.error=arabicError(e,'تعذّر تحميل العمليات.');}
   finally{if(read===reads[key]&&session===ctx.session()){st.loading=false;paint(route);}}
- }
- function paintSummary(){
-  const slot=document.querySelector('[data-peer-alerts-slot]');if(!slot||state.route!=='home')return;
-  const active=document.activeElement,hadFocus=slot.contains(active),action=hadFocus?active?.dataset?.action:null,value=hadFocus?active?.dataset?.value:null;
-  slot.innerHTML=peerHomePanel(state.peerTransfers.summary);
-  if(hadFocus)((action?slot.querySelector(`[data-action="${CSS.escape(action)}"][data-value="${CSS.escape(value||'')}"]`):null)||slot.querySelector('button')||document.getElementById('main'))?.focus({preventScroll:true});
-  ctx.homeChanged?.();
- }
- async function readSummary(){
-  const stats=await call('peer_transfer_attention');if(!stats||!['pending','disputed','overdue'].every(k=>Number.isSafeInteger(stats[k])&&stats[k]>=0))throw Error('summary_unavailable');
-  return {pending:stats.pending,disputed:stats.disputed,overdue:stats.overdue};
- }
- // For the live home page, which draws the counts where they stand (console-home-live.js).
- async function quietSummary(){
-  if(state.peerTransfers.available===false)return null;
-  const read=summaryRead,counts=await readSummary();
-  return ()=>{if(read===summaryRead)Object.assign(state.peerTransfers.summary,{counts,status:'ready'});};
- }
- async function loadSummary(){
-  if(!state.user||state.route!=='home'||summaryInFlight||state.peerTransfers.available===false)return;
-  const read=++summaryRead,session=ctx.session(),summary=state.peerTransfers.summary;summaryInFlight=true;summary.status='loading';paintSummary();
-  try{
-   const counts=await readSummary();
-   if(read!==summaryRead||session!==ctx.session())return;
-   summary.counts=counts;summary.status='ready';
-  }catch{if(read===summaryRead&&session===ctx.session()){summary.counts=null;summary.status=state.peerTransfers.available===false?'idle':'error';}}
-  finally{if(read===summaryRead&&session===ctx.session()){summaryInFlight=false;paintSummary();}}
  }
  async function open(id,notice='',jump=false){
   if(ctx.isBusy())return;
@@ -358,11 +307,11 @@ export function peerTransfersController(ctx){
   if(a==='peer-route'){const entered=await ctx.navigate(v,()=>{clearTimeout(timer);state.peerTransfers.view='operations';delete state.peerTransfers[routeKind(v)].filters.kind;});if(entered)document.querySelector(`#section-tabs [href="/console#${CSS.escape(v)}"]`)?.focus({preventScroll:true});return;}
   if(a==='peer-scope-all'){await load();return;}
   if(a==='peer-summary-retry'){await loadSummary();return;}
-  if(a==='peer-home-open'){if(!['open','pending','disputed','overdue'].includes(v))return;state.peerTransfers.view='operations';state.peerTransfers.stock={...initial(),filters:{...initial().filters,status:v,kind:'all'}};ctx.navigate('peer-stock');return;}
+  if(a==='peer-home-open'){if(!['open','pending','disputed','overdue'].includes(v))return;state.peerTransfers.view='operations';state.peerTransfers.stock={...peerList(),filters:{...peerList().filters,status:v,kind:'all'}};ctx.navigate('peer-stock');return;}
   if(a==='peer-mode'){if(!['operations','requests','analytics'].includes(v))return;clearTimeout(timer);state.peerTransfers.view=v;if(v==='requests'&&state.route!=='peer-stock')ctx.navigate('peer-stock');else{ctx.render();await load();}return;}
   if(a==='peer-retry'){await load();return;}
   if(a==='peer-status'){const st=current();st.filters.status=st.filters.status===v?'all':v;st.offset=0;await load();return;}
-  if(a==='peer-clear'){clearTimeout(timer);const st=current(),kind=st.filters.kind;st.filters={...initial().filters,...(kind&&{kind})};st.offset=0;await load();return;}
+  if(a==='peer-clear'){clearTimeout(timer);const st=current(),kind=st.filters.kind;st.filters={...peerList().filters,...(kind&&{kind})};st.offset=0;await load();return;}
   if(a==='peer-page'){const st=current();if(st.loading)return;const next=Math.max(0,st.offset+(v==='next'?PEER_PAGE:-PEER_PAGE));if(v==='next'&&next>=st.result?.total)return;st.offset=next;await load();return;}
   if(a==='peer-notification'){state.peerTransfers.view='operations';operation=null;await open(v,'',true);return;}
   if(a==='peer-request-details'){await openRequest(v);return;}
@@ -420,8 +369,8 @@ export function peerTransfersController(ctx){
   }catch(e){if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. يلزم التحقق من الاتصال وإعادة المحاولة بنفس العملية.');error.focus();}}
   finally{ctx.setBusy(false);if(form.isConnected){form.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false);submit.innerHTML=old;}}
  }
- function reset(){clearTimeout(timer);modalRead++;proofRead++;summaryRead++;summaryInFlight=false;for(const key of Object.keys(reads))reads[key]++;details=null;operation=null;proofRows=[];}
- return {load,loadSummary,quietSummary,click,filter,submit,reset,policySearch,dismiss:()=>{modalRead++;proofRead++;proofRows=[];}};
+ function reset(){clearTimeout(timer);modalRead++;proofRead++;summary.reset();for(const key of Object.keys(reads))reads[key]++;details=null;operation=null;proofRows=[];}
+ return {load,click,filter,submit,reset,policySearch,dismiss:()=>{modalRead++;proofRead++;proofRows=[];}};
 }
 
 export async function buildPeerWorkbook(Excel,rows,issuedAt){

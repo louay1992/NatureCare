@@ -23,6 +23,7 @@ const files = ['order/index.html','order/review.css','order/review.js','order/pa
   'owner.css', 'owner-mfa.js', 'owner-cache.html', 'owner-cache.js', 'subscription-utils.js',
   'admin-subscription.css', 'account-setup.html', 'account-setup.js', 'account-setup.css'];
 files.push('console-format.js','console-search.js','console-postponed.js','console-contact.js','console-followup-result.js','console-customer.css');
+files.push('console-parts.js','console-state.js','console-home-work.js','console-drafts.js');
 files.push('console-list-work.js','console-shortcuts.js','console-list-work.css');
 files.push('console-sort.js','console-sort.css','console-list-steps.js');
 files.push('console-order-steps.js','console-captain-choice.js','console-step-window.js','console-order-steps.css');
@@ -71,11 +72,16 @@ for (const name of fs.readdirSync(path.join(root, 'icons'))) if (name.endsWith('
 if (path.relative(root, output) !== 'dist' || (fs.existsSync(output) && fs.lstatSync(output).isSymbolicLink())) throw new Error('Unsafe web output path');
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
+// The notes of the console's styles are for whoever edits them: a fifth of what the first visit would carry.
+const withoutNotes=text=>text.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/\n?/g,part=>part.startsWith('/*')?'':part);
+// Its scripts go out without their whole-line notes, a tenth of the first visit. The lines stay, empty, so an error still
+// names the line of the source.
+const withoutLines=text=>text.replace(/^[ \t]*\/\/.*$/gm,'');
 for (const file of files) {
   const destination = path.join(output, file);
   const source = path.join(root, file === 'diagnostics-core.js' ? 'supabase/functions/_shared/diagnostics-core.js' : file);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  const sized=/^console[^/]*\.css$/.test(file)?textSizeStyles:/^console[^/]*\.js$/.test(file)?textSizeScript:text=>text;
+  const sized=/^console[^/]*\.css$/.test(file)?text=>textSizeStyles(withoutNotes(text)):/^console[^/]*\.js$/.test(file)?text=>textSizeScript(withoutLines(text)):text=>text;
   if(/\.(html|js|css|json|txt)$/.test(file))fs.writeFileSync(destination,sized(fs.readFileSync(source,'utf8').replaceAll('\r\n','\n')));
   else fs.copyFileSync(source, destination);
   if(file.endsWith('.html')){

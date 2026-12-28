@@ -2,13 +2,13 @@ import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
 import {escapeHTML as E, number as N, date, counted} from './console-model.js';
 import {badge, button, panelHead, listHead, noRows, clearButton} from './console-views.js';
-import {sheetHead} from './console-forms.js';
+import {sheetHead} from './console-views.js';
 import {stockPager,paged} from './console-stock.js';
 import {tellForm} from './console-feedback.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
+export {blankTransfers} from './console-state.js';
 
-export const blankTransfers = () => ({warehouse:'',status:'all',offset:0,page:null,loading:false,error:''});
 const states = {
   draft:['مسودة','gray'], ready:['جاهزة للشحن','amber'], in_transit:['في الطريق','blue'],
   partial:['استلام جزئي أو به فرق','amber'], completed:['مكتملة','green'], cancelled:['ملغاة','gray']

@@ -6,15 +6,14 @@
 // filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES). Receiving a payment from a captain with
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
 import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
-import {icon,button,badge,listHead,attentionRow,noRows,clearButton} from './console-views.js';
+import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
+import {REQUESTS_ROUTE,REQUEST_PAGE,blankCaptainRequests} from './console-state.js';
+export {blankCaptainRequests} from './console-state.js';
+import {requestsSummary} from './console-home-work.js';
 
-export const REQUESTS_ROUTE='captain-requests';
-export const REQUEST_PAGE=50;
-export const blankCaptainRequests=()=>({status:'pending',kind:'',method:'',captain:'',q:'',offset:0,result:null,loading:false,error:'',
- pendingBy:null,summary:null,gate:null,confirming:null,rejecting:null,decided:null});
 
 export const REQUEST_STATES={pending:['قيد التأكيد','amber'],approved:['معتمد','green'],rejected:['مرفوض','red'],cancelled:['ألغاه الكابتن','gray']};
 const TABS=[['pending','قيد التأكيد'],['approved','المعتمدة'],['rejected','المرفوضة'],['cancelled','الملغاة'],['all','الكل']];
@@ -128,25 +127,11 @@ export function gateSheet(name,rows,canDecide){
  <footer class="sheet-footer" role="presentation">${button('إغلاق','close','','secondary')}${rows[0]?button('مراجعة الأول','creq-open',rows[0].id,'primary','arrow-left'):''}</footer>`;
 }
 
-// ---- Home: a row in «يحتاج تدخلك» ----
-export function requestsHomeItem(summary){
- if(!summary?.count)return null;
- return {tone:'amber',icon:'wallet',title:counted(summary.count,'طلب')+' من الكباتن بانتظار التأكيد',text:'دفعات ومصاريف بقيمة '+M(summary.total)+'. لا يُستلم من الكابتن دفعة جديدة قبل البت فيها.',meta:'المسؤول: التحصيل',label:'تأكيد الدفعات',action:'creq-home',value:''};
-}
-
-export function requestsHomePanel(summary){const item=requestsHomeItem(summary);return item?attentionRow(item):'';}
 
 // ---- Controller ----
 export function captainRequestsController(ctx){
- const {state,backend}=ctx;let read=0,summaryRead=0,latestSummary=0,searchTimer=null,proofRead=0;
+ const {state,backend}=ctx,summary=ctx.summary??requestsSummary(ctx);let read=0,searchTimer=null,proofRead=0;
  const st=()=>state.captainRequests;
- function applySummary(result,request,session){
-  if(request<latestSummary||session!==ctx.session())return false;
-  latestSummary=request;
-  st().pendingBy=result?.pending_by_captain||{};
-  st().summary={count:Number(result?.counts?.pending)||0,total:Number(result?.pending_total)||0};
-  return true;
- }
  const filter=()=>{const s=st(),f={status:s.status};for(const k of ['kind','method','captain','q'])if(s[k])f[k]=s[k];return f;};
  const paint=()=>{if(state.route!==REQUESTS_ROUTE)return;const active=document.activeElement,key=active?.closest?.('#page')&&active.dataset?.action?[active.dataset.action,active.dataset.value]:null,typing=active?.matches?.('[data-creq-search]')?active.selectionStart:null;
   ctx.render();
@@ -154,38 +139,20 @@ export function captainRequestsController(ctx){
   else if(key)document.querySelector(`#page [data-action="${key[0]}"][data-value="${CSS.escape(key[1]||'')}"]`)?.focus({preventScroll:true});};
  async function load(){
   if(!state.user)return;
-  const s=st(),mine=++read,summary=++summaryRead,session=ctx.session();s.loading=true;s.error='';paint();
+  const s=st(),mine=++read,asked=summary.next(),session=ctx.session();s.loading=true;s.error='';paint();
   try{
    const r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:s.offset});
    if(!r||!Array.isArray(r.rows))throw Error('تعذّر قراءة الطلبات. يلزم تحديث الصفحة بعد قليل.');
-   if(mine===read&&session===ctx.session()){s.result=r;applySummary(r,summary,session);}
+   if(mine===read&&session===ctx.session()){s.result=r;summary.apply(r,asked,session);}
   }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذّر التحميل.');}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();ctx.homeChanged?.();}}
  }
  // The same page again for the live section, without touching what is on screen.
  async function quiet(){
-  const summary=++summaryRead,session=ctx.session(),r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:st().offset});
+  const asked=summary.next(),session=ctx.session(),r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:st().offset});
   if(!Array.isArray(r?.rows))throw Error('تعذّر قراءة الطلبات.');
-  applySummary(r,summary,session);
+  summary.apply(r,asked,session);
   return r;
- }
- // Pending counts per captain (finance rows, the home row), read without touching the page's own list.
- const pending=()=>backend.rpc('admin_captain_payment_requests',{p_filter:{status:'pending'},p_limit:1,p_offset:0});
- // For the live home page, which draws them where they stand (console-home-live.js).
- async function quietSummary(){
-  const request=++summaryRead,session=ctx.session(),r=await pending();
-  if(!Array.isArray(r?.rows))throw Error('تعذّر قراءة الطلبات.');
-  return ()=>applySummary(r,request,session);
- }
- async function loadSummary(){
-  if(!state.user)return;
-  const request=++summaryRead,session=ctx.session();
-  try{const r=await pending();
-   if(!Array.isArray(r?.rows)||!applySummary(r,request,session))return;
-   if(state.route==='finance')ctx.render();
-   const slot=document.querySelector('[data-captain-requests-slot]');if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=requestsHomePanel(st().summary);
-   ctx.homeChanged?.();
-  }catch{/* no access or an older server: nothing pending to show */}
  }
  async function proof(){
   const frame=document.querySelector('#sheet [data-creq-proof]');if(!frame||frame.querySelector('img'))return;
@@ -280,5 +247,5 @@ export function captainRequestsController(ctx){
  });
  // A click anywhere on a desktop row opens its record (the request number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-creq-row]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;void open(tr.dataset.creqRow);});
- return {load,quiet,loadSummary,quietSummary,click,submit,gate,reset:()=>{clearTimeout(searchTimer);current=null;}};
+ return {load,quiet,loadSummary:summary.loadSummary,quietSummary:summary.quietSummary,click,submit,gate,reset:()=>{clearTimeout(searchTimer);current=null;}};
 }

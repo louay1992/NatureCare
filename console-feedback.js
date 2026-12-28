@@ -6,10 +6,9 @@
 //  · the leave guard, and the strip that says the connection is down.
 // console-app.js makes one of each and hands them to the sections, as it always handed them notify and confirm.
 import {arabicError,ARABIC} from './console-errors.js';
-import {escapeHTML as E,number as N,counted} from './console-model.js';
+import {escapeHTML as E,number as N,counted,latinDigits} from './console-model.js';
 import {icon,button} from './console-views.js';
 import {calm,phone} from './console-shell.js';
-import {latinDigits} from './console-catalogue.js';
 export * from './console-errors.js';
 
 // ---- a button at work -----------------------------------------------------------------------------------------------
