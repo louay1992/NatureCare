@@ -415,6 +415,7 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
     await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
     await button("تسجيل الدخول").click();
     await heading("أهلاً ليلى").waitFor();
+    await require("./choose-original.cjs")(page);
   };
   const pushReview = (value) => page.evaluate((v) => { window.__naturecarePushReview = v; window.dispatchEvent(new CustomEvent("naturecare:push-status", { detail: v || {} })); }, value);
   if (process.env.ACCOUNT_LAYOUT === "1") {

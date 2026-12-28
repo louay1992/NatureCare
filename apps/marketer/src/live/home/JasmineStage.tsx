@@ -82,7 +82,7 @@ const rolls: [Roll, string][] = [["default", "الأصلية"], ["brisk", "ال�
 function Options<T extends string>({ choices, current, select }: { choices: [T, string][]; current: T; select: (chosen: T) => void }) {
   const color = usePalette();
   return <View style={s.options}>{choices.map(([id, text]) =>
-    <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: current === id }}
+    <Pressable key={id} accessibilityRole="radio" accessibilityState={{ checked: current === id }} aria-checked={current === id}
       style={({ pressed }) => [s.choice, { backgroundColor: id === current ? color.brand : color.brandSoft }, pressed && s.down]} onPress={() => select(id)}>
       <Txt kind="small" tone={id === current ? "onBrand" : "brand"} style={s.strong}>{text}</Txt>
     </Pressable>)}</View>;
@@ -121,7 +121,7 @@ export function JasmineStage({ panels, data, actions, index, autoplay, onStep, .
     ) : [color.heroTo, color.heroFrom] as const;
     return {
       ...panel,
-      backdrop: panel.backdrop ?? <LinearGradient colors={family} start={{ x: 1, y: 0 }} end={{ x: .38, y: 1 }} style={StyleSheet.absoluteFill}>
+      backdrop: panel.backdrop ?? <LinearGradient colors={first ? [family[0], color.heroFrom] : family} start={{ x: 1, y: 0 }} end={first ? { x: .46, y: 0 } : { x: .38, y: 1 }} style={StyleSheet.absoluteFill}>
         {!first && <JasmineIcon name={icon} size={173} style={s.watermark} />}
       </LinearGradient>,
       render: first ? () => <Today day={day} data={data} actions={actions} width={width} turned={turned} turn={turn} show={setSheet} roll={roll} drum={drum} />
@@ -145,7 +145,7 @@ export function JasmineStage({ panels, data, actions, index, autoplay, onStep, .
       <Options choices={transitions} current={transition} select={setTransition} />
       <Txt style={s.strong}>حركة العدّاد</Txt>
       <Options choices={rolls} current={roll} select={setRoll} />
-      <Pressable accessibilityRole="switch" accessibilityState={{ checked: drum }} onPress={() => setDrum(!drum)}
+      <Pressable accessibilityRole="switch" accessibilityState={{ checked: drum }} aria-checked={drum} onPress={() => setDrum(!drum)}
         style={({ pressed }) => [s.sample, { backgroundColor: color.heroFrom }, pressed && s.down]}>
         <Txt tone="onHero" kind="small">البكرات {drum ? "مفعّلة" : "متوقّفة"}</Txt>
         <PumpCounter hidden={data.hidden} value={Math.max(0, day.recorded ?? 0)} color={color.onHero} size={16} drum={drum}

@@ -2,7 +2,7 @@
 // announces (once each), and the room the four main lists leave so the resting mark never covers their ends.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MEMORY, portalKey, readMemory, withSeen } from "../src/live/plus/portal/memory.ts";
+import { DEFAULT_MEMORY, portalKey, readMemory, withJasmineSpot, withSeen } from "../src/live/plus/portal/memory.ts";
 import { CAPSULE_WINDOW, portalCapsule } from "../src/live/plus/portal/events.ts";
 import { boundsOf, pointOf, portalInset } from "../../../packages/naturecare-ui/src/portal.ts";
 
@@ -27,6 +27,35 @@ test("the memory is per account and every damaged part falls back to its default
   assert.deepEqual(read.seen, ["a", "c"]);
   assert.equal(readMemory({ spot: { fx: "a" } }).spot, null);
   assert.equal(readMemory({ personality: "still" }).personality, "still");
+});
+
+test("Jasmine remembers one position per page across team visits and restart, independently of Original and other accounts", () => {
+  const original = { ...DEFAULT_MEMORY, spot: { fx: 0.1, fy: 0.3 }, intro: true, hint: true, seen: ["notice:1"] };
+  const storage = new Map<string, string>();
+  let saved = original as ReturnType<typeof readMemory>;
+  const pages = ["home", "account", "orders", "team"] as const;
+  for (const [i, page] of pages.entries()) {
+    const position = { fx: i / 4, fy: 0.7 };
+    saved = withJasmineSpot(saved, page, position);
+    assert.equal(withJasmineSpot(saved, page, { ...position }), saved);
+    storage.set(portalKey("a"), JSON.stringify(saved));
+    saved = readMemory(JSON.parse(storage.get(portalKey("a"))!));
+  }
+  assert.equal(readMemory(storage.get(portalKey("b"))).jasmineSpots, undefined);
+  for (const [i, page] of pages.entries()) {
+    assert.deepEqual(saved.jasmineSpots?.[page], { fx: i / 4, fy: 0.7 });
+    saved = withJasmineSpot(saved, page, null);
+    assert.equal(saved.jasmineSpots?.[page], undefined);
+    assert.equal(withJasmineSpot(saved, page, null), saved);
+    saved = readMemory(JSON.parse(JSON.stringify(saved)));
+  }
+  assert.deepEqual(saved, original);
+});
+
+test("a damaged Jasmine position falls back to its own dock, leaving other places intact", () => {
+  const read = readMemory({ jasmineSpots: { home: { fx: 3, fy: -2 }, team: { fx: 0.2 }, orders: null, other: { fx: 1, fy: 0 } } });
+  assert.deepEqual(read.jasmineSpots, { home: { fx: 1, fy: 0 } });
+  assert.deepEqual(readMemory({ jasmineSpots: "x" }), DEFAULT_MEMORY);
 });
 
 test("an announced event is kept once and only the most recent keys stay", () => {

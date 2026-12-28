@@ -9,11 +9,12 @@ import { JasmineIcon } from "../../design/JasmineIcon";
 import { continuous, font, shadow } from "../../design/tokens";
 import { Txt } from "../../design/kit";
 import { useFeedback } from "../../design/Feedback";
-import { formatMoney, isolateLtr } from "../../design/format";
+import { formatMoney, isolateLtr, keepTogether } from "../../design/format";
 import { orderStatusLabel, type Order } from "../model";
-import { Photo, thumbOf } from "../parts";
+import { Photo, StateBadge, thumbOf } from "../parts";
 import { SearchClear, rtlRow, Sheet } from "../storefront/controls";
 import { filtersLabel } from "../storefront/orderToolbar";
+import { showsWebRefresh } from "../storefront/WebRefresh";
 import { orderMeaning } from "../storefront/meaning";
 import { deliveredPoints, deliveredProfit } from "../storefront/orderHistory";
 import { destination, itemCount, statusTime, type OrderProducts, type Density } from "../storefront/ordersJasmine";
@@ -37,20 +38,22 @@ export function Label({ size = 13, bold = false, color, children, style, ...prop
 }
 
 export function Toolbar({ wallet, customers, hidden, setHidden, density, setDensity, active, openFilters,
-  query, setQuery, input, focus, submit, more }: {
+  query, setQuery, input, focus, submit, more, refresh, sort }: {
+  refresh: React.ReactNode; sort?: React.ReactNode;
   wallet?: () => void; customers: () => void; hidden: boolean; setHidden?: (flag: boolean) => void;
   density: Density; setDensity: (density: Density) => void; active: number; openFilters: () => void;
   query: string; setQuery: (s: string) => void; input: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
   focus: (focused: boolean) => void; submit: () => void; more: () => void;
 }) {
   const c = usePalette(), scale = useTextScale(), { width } = useWindowDimensions();
-  const tight = width / scale < 340;
+  const tight = (width - (showsWebRefresh() ? 44 : 0)) / scale < 340;
   const [focused, setFocused] = useState(false);
   const tick = useFeedback(), Privacy = hidden ? EyeOff : Eye, DensityIcon = density === "compact" ? PanelsTopLeft : Rows3;
   return <View style={{ paddingHorizontal: 14, backgroundColor: c.ivory, gap: 1 }}>
     <View style={[s.line, { minHeight: 45 }]}>
       <Label bold size={tight ? 19 : 22} accessibilityRole="header" style={s.flex}>طلباتي</Label>
-      {wallet && <Pressable accessibilityRole="button" accessibilityLabel="طلباتي من رصيدي" onPress={wallet} style={({ pressed }) => pressed && tap}>
+      {sort}
+      {wallet && <Pressable accessibilityRole="button" accessibilityLabel="طلباتي من رصيدي" onPress={wallet} style={({ pressed }) => [s.walletTarget, pressed && tap]}>
         <View style={[s.wallet,{ borderColor: c.gold, backgroundColor: c.surface }]}>
           <JasmineIcon name="wallet" size={25} />
           {!tight && <Label bold>من رصيدي</Label>}
@@ -59,6 +62,7 @@ export function Toolbar({ wallet, customers, hidden, setHidden, density, setDens
       <Pressable accessibilityLabel="العملاء" accessibilityRole="button" style={({ pressed }) => [s.tool, pressed && tap]} onPress={customers}><UsersRound size={21} color={c.brand} /></Pressable>
       {setHidden && <Pressable accessibilityRole="button" accessibilityLabel={hidden ? "إظهار المبالغ" : "إخفاء المبالغ"}
         style={({ pressed }) => [s.tool, pressed && tap]} onPress={() => { tick(); setHidden(!hidden); }}><Privacy size={20} color={c.brand} /></Pressable>}
+      {refresh}
       <Pressable accessibilityRole="button" accessibilityLabel="خيارات طلباتي" onPress={more} style={({ pressed }) => [s.tool, pressed && tap]}><Ellipsis size={21} color={c.brand} /></Pressable>
     </View>
     <View style={[s.line,{ gap: 7 }]}>
@@ -82,12 +86,12 @@ export function Toolbar({ wallet, customers, hidden, setHidden, density, setDens
   </View>;
 }
 
-export function StatusTab({ name, count, selected, choose, attention }: {
-  name: string; count?: number; selected: boolean; choose: () => void; attention?: boolean;
+export function StatusTab({ name, title = name, count, selected, choose, attention }: {
+  name: string; title?: string; count?: number; selected: boolean; choose: () => void; attention?: boolean;
 }) {
   const c = usePalette(), tick = useFeedback();
   const bg = selected ? c.brand : attention && count ? c.warningSoft : "transparent";
-  return <Pressable accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => { tick(); choose(); }}
+  return <Pressable accessibilityRole="button" accessibilityLabel={count == null ? title : `${title} (${count})`} accessibilityState={{ selected }} onPress={() => { tick(); choose(); }}
     style={({ pressed }) => [s.line,{ gap: 5, minHeight: 44, paddingHorizontal: 2 },pressed && tap]}>
     <Label bold size={13} color={selected ? c.brand : c.inkSoft}>{name}</Label>
     <Label numeric bold size={11} color={selected ? c.onBrand : attention && count ? c.warning : c.inkSoft}
@@ -112,7 +116,10 @@ export function OrderCover({ order, shipping, progress = false }: { order: Order
     <OrderArt />
     <View style={[s.line,{ gap: 10 }]}>
       <View style={s.flex}>
-        <Label color={honey} selectable>طلب {isolateLtr("#" + order.order_no)} · {shipping ? shippingBadgeLabel(shipping) : orderStatusLabel(order.status, order.attempt_result)}</Label>
+        <View style={[s.line,{flexWrap:"wrap",columnGap:8,rowGap:2}]}>
+          <Label color={honey} bold selectable>طلب {order.order_no}</Label>
+          <Label color={honey} style={{maxWidth:"100%"}} selectable>{shipping ? shippingBadgeLabel(shipping) : orderStatusLabel(order.status, order.attempt_result)}</Label>
+        </View>
         <Label color={cream} size={21} bold selectable>{order.customer_name}</Label>
       </View>
       <JasmineIcon name={shipping || order.status === "in_delivery" ? "truck" : order.status === "delivered" ? "package" : "order"} size={68} />
@@ -134,21 +141,21 @@ export function OrderImage({ item, products, size }: { item?: Order["items"][num
   </View>;
 }
 
-export function OrderLines({ order, products, shipping, green, compact }: {
-  order: Order; products?: OrderProducts; shipping?: ShippingOrder; green?: boolean; compact?: boolean;
+export function OrderLines({ order, products, shipping, green, compact, selectable }: {
+  order: Order; products?: OrderProducts; shipping?: ShippingOrder; green?: boolean; compact?: boolean; selectable?: boolean;
 }) {
   const c = usePalette();
   return <View style={{ gap: 3 }}>
     {(compact ? order.items.slice(0,1) : order.items).map((item,i) => <View key={i} style={[s.line,{ gap: 6 }]}>
       {green && <OrderImage item={item} products={products} size={26} />}
-      <Label size={12} color={green ? cream : c.ink} style={s.flex}>{item.name} <Label size={12} bold color={green ? honey : c.brand}>× {item.qty}</Label>
+      <Label size={12} selectable={selectable} color={green ? cream : c.ink} style={s.flex}>{item.name} <Label size={12} bold color={green ? honey : c.brand}>× {item.qty}</Label>
         {readFreeLineOffer(item.offer)?.role === "free" ? " · هدية" : ""}
         {!!item.returned_qty && " · مرتجع " + item.returned_qty}
         {compact && order.items.length > 1 ? " " + isolateLtr("+" + (order.items.length - 1)) : ""}</Label>
     </View>)}
     {!compact && <View style={[s.line,{ gap: 6 }]}>
       <MapPin size={14} color={green ? mist : c.brand} />
-      <Label size={12} color={green ? mist : c.inkSoft} style={s.flex}>{destination(order,shipping)}</Label>
+      <Label size={12} selectable={selectable} color={green ? mist : c.inkSoft} style={s.flex}>{destination(order,shipping)}</Label>
     </View>}
   </View>;
 }
@@ -179,18 +186,20 @@ export function HistoryCard({ order, shipping, products, density, open, more, hi
   const outcome = isShippingOutcome(shipping);
   const ended = order.status === "cancelled" || order.status === "returned", done = order.status === "delivered";
   const m = shipping ? shippingMeaning(shipping) : waiting ? "attention" : orderMeaning(order.status);
-  const [shade,ink] = m === "attention" ? [c.warningSoft,c.warning] : m === "problem" ? [c.dangerSoft,c.danger]
-    : m === "done" ? [c.successSoft,c.success] : [c.brandSoft,c.brand];
+  const ink = m === "attention" ? c.warning : m === "problem" ? c.danger : m === "done" ? c.success : c.brand;
+  const [stamp,time] = statusTime(order).split(" · ");
+  const when = keepTogether((order.status_at ? "آخر حالة" : "سُجّل") + " · " + stamp);
   const points = deliveredPoints(order);
   const money = (value: number) => hidden ? "••••" : formatMoney(value);
   return <View {...swipe.panHandlers} style={[{ marginBottom:10 }, Platform.OS === "web" && ({touchAction:"pan-y pinch-zoom"} as ViewStyle)]}>
     {!!more && <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-      style={[StyleSheet.absoluteFillObject,s.line,{backgroundColor:c.brand,justifyContent:"space-between",borderRadius:corners.lg,paddingHorizontal:12},hint]}>
+      style={[StyleSheet.absoluteFill,s.line,{backgroundColor:c.brand,justifyContent:"space-between",borderRadius:corners.lg,paddingHorizontal:12},hint]}>
       <Label size={12} color={c.onBrand} bold>اختصارات</Label><Label size={12} color={c.onBrand} bold>اختصارات</Label>
     </Animated.View>}
     <Animated.View style={[s.paper,{ borderRadius:corners.lg,borderColor: pinned ? c.gold : c.line, backgroundColor: c.surface },motion]}>
-    <Pressable accessibilityRole="button" accessibilityLabel={density === "detailed" ? [label, ...order.items.map(item => item.name + " × " + item.qty), destination(order,shipping)].join("، ") : label}
-        onPressIn={pressIn} onPress={press} onLongPress={more}
+    <Pressable accessibilityRole="button" accessibilityLabel={label}
+      accessibilityHint={density === "detailed" ? [...order.items.map(item => item.name + " × " + item.qty), destination(order,shipping)].join("، ") : undefined}
+      onPressIn={pressIn} onPress={press} onLongPress={more}
       style={({ pressed }) => [pressed && { opacity: 0.78, transform: [{ scale: reduced ? 1 : 0.988 }] }]}>
       <View style={[s.line,{ alignItems: "flex-start", gap: 8 }]}>
         <View>
@@ -202,13 +211,16 @@ export function HistoryCard({ order, shipping, products, density, open, more, hi
           <Label size={12} tone="soft">{[order.area || order.province, itemCount(order)].filter(Boolean).join(" · ")}</Label>
         </View>
         <View style={{ alignItems:"flex-start", maxWidth: "42%", gap: 2 }}>
-          <Label size={12} bold color={ink} style={[s.status,{backgroundColor:shade}]}>{shipping ? shippingBadgeLabel(shipping) : waiting || orderStatusLabel(order.status,order.attempt_result)}</Label>
+          <StateBadge meaning={m} align="start" label={shipping ? shippingBadgeLabel(shipping) : waiting || orderStatusLabel(order.status,order.attempt_result)} />
           <Label size={12} tone="soft">{isolateLtr("#"+order.order_no)}</Label>
         </View>
       </View>
       <View style={[s.line,{ justifyContent:"space-between", flexWrap: "wrap", marginTop: 4 }]}>
         <Label size={12} color={ink}>{pinned ? "مثبّت · " : ""}{["no_answer","closed"].includes(order.status) ? "تعذّر التواصل · راجعي وقت الاستلام" : ""}</Label>
-        <Label testID={`order-moment-${order.id}`} size={12} tone="soft">{order.status_at ? "آخر حالة" : "سُجّل"} · {statusTime(order)}</Label>
+        <View style={[s.line,{columnGap:4,flexWrap:"wrap"}]}>
+          <Label testID={`order-moment-${order.id}`} size={12} tone="soft">{when}</Label>
+          {!!time && <Label size={12} tone="soft">{time}</Label>}
+        </View>
       </View>
       {children}
       {density === "detailed" && <View style={[s.rule,{borderColor:c.line}]}><OrderLines order={order} products={products} shipping={shipping} /></View>}
@@ -250,6 +262,7 @@ const s = StyleSheet.create({
   flex:{ flex:1, minWidth:0 },
   line:{ ...rtlRow },
   tool:{ width:44,minHeight:44,alignItems:"center",justifyContent:"center" },
+  walletTarget:{ minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center" },
   wallet:{ ...rtlRow, borderRadius:22, gap:5, minHeight:34, paddingHorizontal:9, borderWidth:0.6 },
   input:{ flex:1,minWidth:0,padding:0,fontFamily:font.regular,textAlign:"right",writingDirection:"rtl" },
   search:{ ...rtlRow, flex:1, minWidth:0, minHeight:44, gap:6, paddingHorizontal:12, borderWidth:1, borderRadius:15, ...continuous },
@@ -260,7 +273,6 @@ const s = StyleSheet.create({
   image:{ overflow:"hidden",borderRadius:9,backgroundColor:"#fffcf5",alignItems:"center",justifyContent:"center" },
   paper:{ borderWidth:1,borderRadius:21,...continuous,paddingHorizontal:13,paddingTop:11,...shadow.card },
   plus:{ position:"absolute", bottom:-3, left:-3, paddingHorizontal:4,borderRadius:10,overflow:"hidden" },
-  status:{ borderRadius:14,...continuous,paddingHorizontal:9,paddingVertical:3,overflow:"hidden" },
   rule:{ paddingTop:6,marginTop:7,borderTopWidth:1 },
   menu:{ borderWidth:1,borderRadius:20,...continuous,overflow:"hidden" },
   choice:{ ...rtlRow, padding:12,gap:10,minHeight:60 },

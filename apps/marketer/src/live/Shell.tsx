@@ -1297,10 +1297,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const productsTitle = productsView === "directory" ? "دليل التصنيفات" : offersOnly ? "العروض السارية" : catalogStart.favorites ? "المفضلة" : catalogStart.sort === "new" ? "وصل حديثاً" : "كل المنتجات";
   // The order list, customer histories, queued orders, detail and exchanges use the same
   // privacy boundary. PersonalShop has its own step-up verification before it loads the wallet.
-  const hideOrderAmounts = prefs.hideAmounts || (jasmine && protection.locks.wallet);
+  const hideOrderAmounts = prefsRead !== prefKey || prefs.hideAmounts || (jasmine && protection.locks.wallet);
   const orderBrowser = () => <OrdersScreen owner={owner} catalog={catalog} repeatOrder={setRepeat}
     active={(!top && tab === "orders" && !inTeam) || (top?.k === "monthlyDestination" && top.view === "orders")}
-    setHideAmounts={protection.locks.wallet ? undefined : (hideAmounts) => savePrefs({...prefs,hideAmounts})}
+    setHideAmounts={prefsRead !== prefKey || protection.locks.wallet ? undefined : (hideAmounts) => savePrefs({...prefs,hideAmounts})}
     setDensity={(orderDensity)=>savePrefs({...prefs,densityChosen:true,storefront:{...prefs.storefront,orderDensity}})} exchanges={<ExchangeHub key={owner} owner={owner} hidden={hideOrderAmounts} offline={offline} catalog={catalog} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} />} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
     outbox={<OutboxPanel entries={outbox.entries} hideAmounts={hideOrderAmounts} actions={outboxActions} offline={offline} />}
     density={density} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={lanes.ordersAt} error={error}
@@ -1769,9 +1769,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <HomeScreen trackScroll={trackHomeScroll}
             jasminePlus={jasmine ? <DockSlot anchors={anchors} name="homeplus"/> : undefined}
             jasmineTeam={jasmine && teamSpace ? <DockSlot anchors={anchors} name="hometeam"/> : undefined}
-            jasmineHide={protection.locks.wallet ? undefined : ()=>savePrefs({...prefs,hideAmounts:!prefs.hideAmounts})}
+            jasmineHide={prefsRead !== prefKey || protection.locks.wallet ? undefined : ()=>savePrefs({...prefs,hideAmounts:!prefs.hideAmounts})}
             jasmineCustomize={()=>setPersonalOpen(true)} onJasmineScroll={anchors.measure} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
-            hideAmounts={prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
+            hideAmounts={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
             quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openHomeOffers} frame={frameCard} reportBottom={reportOfferBottom}
             here={!inTeam && tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
             offersEntry={<>{!top && tab === "home" && initiative()}{offersEntry}</>} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
@@ -2070,7 +2070,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         <Button title="إنشاء مسودة من الطلب" loading={busy} onPress={() => void applyRepeat(repeat)} />
       </Sheet>}
       {pricing && <PricingApproval key={pricing.id} request={pricing} currentTotal={orders.find((row) => row.id === pricing.order_id)?.total}
-        hidden={prefs.hideAmounts} close={() => setPricing(undefined)} onDecided={finishedPricing}
+        hidden={hideOrderAmounts} close={() => setPricing(undefined)} onDecided={finishedPricing}
         openOrder={() => { setPricing(undefined); setTab("orders"); setLayers([{ k: "order", id: pricing.order_id }]); }} />}
       {logoutOpen && <Sheet title="تأكيد تسجيل الخروج" busy={busy} onClose={closeLogout}>
         {sales.pending ? <Banner tone="warning" message="طلبك بانتظار التأكيد. يمكنك متابعة التحقق من نفس الطلب عند العودة إلى هذا الحساب." />

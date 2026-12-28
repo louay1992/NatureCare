@@ -6,7 +6,7 @@ import { usePortalInset } from "../plus/portal/PortalHost";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { createPaneOffset } from "../web/paneOffset";
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
+import { ArrowDownUp, ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, RotateCcw, Truck, XCircle } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Banner, Button, Card, Chip, Empty, Row, Txt } from "../../design/kit";
 import { OrdersTemplate, RegionProblem } from "../storefront/LoadingTemplates";
@@ -40,7 +40,7 @@ import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
 import { WebRefreshButton } from "../storefront/WebRefresh";
-import { activeOrderFilters, applyButton, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, dateRangeProblem, rememberSearch, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
+import { activeOrderFilters, applyButton, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, dateRangeProblem, rememberSearch, sortLabel, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
 import { Landing, DealLineTag, DuplicateMark, FreeLineTag, dealLineRegular, dealLineTag, OfferLineTag, OfferPrice, RefreshControl, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
   TRUSTED_CUSTOMER, TrustedMark } from "@naturecare/ui";
@@ -233,6 +233,8 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
   const products = useMemo(() => orderProducts(jasmine ? catalog?.products : undefined),[jasmine,catalog?.products]);
   const [task,setTask]=useState<FollowKey>();
   const [group, setGroup] = useState("all");
+  const [railWidth,setRailWidth] = useState(0);
+  const [railFrames,setRailFrames] = useState<Record<string,{x:number;width:number}>>({});
   const holds = useOrderHolds(updatedAt);
   const customerReplies = useSellerReplies(!offline && orders.length ? owner || "active" : undefined, updatedAt);
   const shownAt = syncedAt ?? updatedAt;
@@ -284,8 +286,8 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
   const [focus, setFocus] = useState<"area" | "dates">();
   // One-tap presets in the rail's filter slot while no filter is on: «آخر 7 أيام», and «متابعة في» her busiest area.
   const busiest = useMemo(() => topArea(orders), [orders]);
-  const presets = useMemo(() => orderPresets(filters, busiest, (next, nextGroup) => inGroup(filteredOrders(searched, next), nextGroup ?? group, holds).length),
-    [filters, busiest, searched, group, holds]);
+  const presets = useMemo(() => orderPresets(filters, busiest, (next, nextGroup) => selectGroup(filteredOrders(searched, next), nextGroup ?? group).length),
+    [filters, busiest, searched, group, selectGroup]);
   function applyPreset(preset: OrderPreset) {
     tick();
     setFilters(preset.filters);
@@ -442,6 +444,20 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
     hideAmounts={hideAmounts} refreshRevision={updatedAt} hold={holds[item.id]} loadFollowup={target !== "Measurement"}
     open={() => { if (query.trim()) remember(query); open(item.id); }} />, [customerReplies, shipping, density, hideAmounts, updatedAt, holds, query, remember, open, products, jasmine, marks, now, openQuick]);
   const compactSummary = (width - 2 * space.lg) / textScale < 300;
+  const wideToolbar = width / textScale >= 540;
+  const sortShortcut = jasmine && (
+    <Pressable accessibilityRole="button" accessibilityLabel={sortLabel(filters.sort)} onPress={openFilters}
+      style={({ pressed }) => [rtlRow, { minHeight:44,paddingHorizontal:8,gap:4 }, pressed && orderStyles.pressed]}>
+      <ArrowDownUp size={15} color={color.brand} />
+      <Label size={12} bold tone="soft">{orderSortLabels[filters.sort]}</Label>
+    </Pressable>
+  );
+  const jasmineFilters = jasmine && (
+    <RailFilters chips={chips} removeChip={key => { tick(); setFilters(clearOrderFilter(filters,key as "area" | "dates")); }}
+      clearChips={() => { tick(); setFilters(clearOrderFilter(filters,"all")); }} editChip={editFilter}
+      presets={task ? [] : presets} applyPreset={applyPreset} />
+  );
+  const refreshAction = <WebRefreshButton quiet failed={!!error} refreshing={refreshing} onRefresh={retry} />;
   const offlineSince = offline && shownAt ? updatedText : "";
   const listHeader = useMemo(() => jasmine ? <>
     {!!offlineSince && <Banner tone="warning" message={"نسخة محفوظة على الهاتف · آخر تحديث " + offlineSince} />}
@@ -467,10 +483,11 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
           <View onLayout={(event) => setBar(Math.round(event.nativeEvent.layout.height))} pointerEvents={collapsed ? "none" : "auto"}
             accessibilityElementsHidden={collapsed} importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}>
             {jasmine ? <Toolbar wallet={openWalletOrders} customers={openCustomers} hidden={hideAmounts} setHidden={setHideAmounts}
-              density={density} setDensity={setDensity ?? setManualDensity} active={chips.length + Number(filters.sort !== "recent")}
+              density={density} setDensity={setDensity ?? setManualDensity} active={chips.length}
+              refresh={refreshAction} sort={wideToolbar && sortShortcut}
               openFilters={openFilters} query={query} setQuery={setQuery} input={searchInput} focus={searchFocus}
               submit={() => { if (list.length) remember(query); }} more={() => setMenu(true)} /> :
-            <OrdersToolbar refresh={<WebRefreshButton quiet failed={!!error} refreshing={refreshing} onRefresh={retry} />}
+            <OrdersToolbar refresh={refreshAction}
               query={query} setQuery={setQuery} active={chips.length} choosing={!!draft} applied={applied}
               openFilters={openFilters} openCustomers={openCustomers} onFocusChange={searchFocus} inputRef={searchInput}
               onSubmit={() => { if (list.length) remember(query); }} />}
@@ -490,20 +507,29 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
           {!loading && <ResultsAnnouncer count={list.length} view={`${query.trim()}|${group}|${JSON.stringify(filters)}`} />}
           <View style={orderStyles.rail}>
             {jasmine ? <>
-              <RtlRail fade={color.ivory} fadingEdgeLength={24} contentContainerStyle={{ paddingHorizontal:12,gap:10 }}>
+              <RtlRail fade={color.ivory} onContentSizeChange={setRailWidth}
+                reveal={group === "all" && railWidth && railFrames.all
+                  ? { x: railWidth - railFrames.all.width - 12, width: railFrames.all.width }
+                  : railFrames[group]} fadingEdgeLength={24} contentContainerStyle={{ paddingHorizontal:12,gap:10,alignItems:"center" }}>
                 {([["all","الكل"],["follow","للمتابعة"],["active","قيد التنفيذ"],["done","المسلّمة"],["enroute","قيد التوصيل"],
                   ["stock","المخزون"],["cancelled","الملغاة"],["returned","المرتجعة"],["shipped","الشحن"],["replies","ردود الزبائن"],
                   ["pinned","المثبّتة"],["due","التذكيرات"]] as const).map(([key,name]) =>
                   groups.some(g => g.key === key) || counts[key] || key === group ?
-                    <StatusTab key={key} name={name} count={loading ? undefined : counts[key]} attention={key === "follow"} selected={!task && group === key}
-                    choose={() => {setTask(undefined);setGroup(key);}} /> : null)}
+                    <React.Fragment key={key}>
+                      <View onLayout={event => {
+                        const {x,width} = event.nativeEvent.layout;
+                        setRailFrames(old => old[key]?.x === x && old[key]?.width === width ? old : {...old,[key]:{x,width}});
+                      }}><StatusTab name={name} title={shownGroups.find(g=>g.key===key)?.title} count={loading ? undefined : counts[key]}
+                        attention={key === "follow"} selected={!task && group === key} choose={() => {setTask(undefined);setGroup(key);}} /></View>
+                      {key === "all" && chips.length > 0 && jasmineFilters}
+                      {key === "all" && filters.sort !== "recent" && (
+                        <Chip title={orderSortLabels[filters.sort] + " ×"} active onPress={() => setFilters({...filters,sort:"recent"})} />
+                      )}
+                    </React.Fragment> : null)}
                 {exchanges}
+                {!wideToolbar && sortShortcut}
+                {!chips.length && jasmineFilters}
               </RtlRail>
-              {(chips.length > 0 || filters.sort !== "recent") && <RtlRail fade={color.ivory} contentContainerStyle={orderStyles.filters}>
-                {filters.sort !== "recent" && <Chip title={orderSortLabels[filters.sort] + " ×"} active onPress={() => setFilters({...filters,sort:"recent"})} />}
-                <RailFilters chips={chips} removeChip={key => setFilters(clearOrderFilter(filters,key as "area" | "dates"))}
-                  clearChips={() => setFilters(clearOrderFilter(filters,"all"))} editChip={editFilter} presets={[]} applyPreset={applyPreset} />
-              </RtlRail>}
             </> : <RtlRail fade={color.ivory} fadingEdgeLength={28} contentContainerStyle={orderStyles.filters}>
               {/* With a filter or a preset, the chosen status stays first (its count is the result), then that slot, then the rest. */}
               {(chips.length || presets.length ? railOrder(shownGroups, group) : shownGroups).map(({ key, title, Icon }, index) => (
@@ -738,7 +764,7 @@ export function OrderDetail({ order: o, catalog, hideAmounts, onRefresh, busy, a
         <OrderCover order={o} shipping={shipping} progress />
         <Card>
           <Txt kind="heading">المنتجات والعنوان</Txt>
-          <OrderLines order={o} products={products} shipping={shipping} />
+          <OrderLines order={o} products={products} shipping={shipping} selectable />
           {!isShippingOutcome(shipping) && <Button title="الفاتورة والربح" variant="secondary" onPress={() => setBilling(true)} />}
         </Card>
       </>}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Image, Platform, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { ChevronLeft, ChevronRight, Circle, CircleCheck, EyeOff, FlipHorizontal2, RotateCcw } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -74,7 +74,7 @@ function Projection({ day, turn, data, show, width, roll, drum }: Props) {
       {lines.map(({ order, amount }) => {
         const picked = selected.has(order.id), Tick = picked ? CircleCheck : Circle;
         const name = firstName(order.customer_name);
-        return <Pressable key={order.id} accessibilityRole="checkbox" accessibilityState={{ checked: picked }}
+        return <Pressable key={order.id} accessibilityRole="checkbox" accessibilityState={{ checked: picked }} aria-checked={picked}
           accessibilityLabel={order.customer_name + "، طلب " + order.order_no + "، " + money(amount, data.hidden)}
           onPress={() => toggle(order.id)}
           style={({ pressed }) => [s.option, { width: perRow === 4 ? "23.6%" : "31.7%", borderColor: picked ? gold : withAlpha(color.onHero, .26),
@@ -137,12 +137,12 @@ function Front({ day, actions, turn, data, show, width, roll, drum }: Props) {
         </StageRise>
       </View>
       <View style={[s.art, { width: art }]}>
-        <View pointerEvents="none" style={[s.photo, { width: art, height: art }]}>
+        <View pointerEvents="none" style={[s.photo, { width: art, height: art }, Platform.OS === "web" && ({maskImage:"radial-gradient(ellipse 67% 66% at 44% 44%, black 54%, transparent 84%)"} as ViewStyle)]}>
           {/* Upper-left quarter of the approved four-panel atlas. Fade both edges into the selected palette. */}
           <Image source={require("../../../assets/jasmine/home/stage.webp")} resizeMode="stretch" accessible={false}
             style={{ width: art * 2, height: art * 2 }} fadeDuration={0} />
-          <LinearGradient colors={["transparent", "transparent", color.heroFrom]} locations={[0,.71,1]} start={{ x: 0, y: .5 }} end={{ x: 1, y: .5 }} style={StyleSheet.absoluteFill} />
-          <LinearGradient colors={["transparent", "transparent", color.heroFrom]} locations={[0,.69,1]} start={{ x: .5, y: 0 }} end={{ x: .5, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={[withAlpha(color.heroFrom, 0), withAlpha(color.heroFrom, 0), color.heroFrom]} locations={[0,.71,1]} start={{ x: 0, y: .5 }} end={{ x: 1, y: .5 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={[withAlpha(color.heroFrom, 0), withAlpha(color.heroFrom, 0), color.heroFrom]} locations={[0,.69,1]} start={{ x: .5, y: 0 }} end={{ x: .5, y: 1 }} style={StyleSheet.absoluteFill} />
         </View>
         <Pressable accessibilityRole="button" onPress={toggle} style={({ pressed }) => [s.calculate, pressed && s.down]}>
           {data.roomy && <FlipHorizontal2 size={15} color={gold} />}

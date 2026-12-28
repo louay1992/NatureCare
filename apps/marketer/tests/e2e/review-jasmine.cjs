@@ -35,6 +35,9 @@ module.exports = async (page, shot) => {
   const card=page.getByTestId("orders-delivery");
   await card.waitFor();
   await settle("jasmine-orders");
+  const all=page.getByRole("button",{name:/^الكل \(/}).first();
+  const firstBox=await all.boundingBox();
+  assert.ok(firstBox && firstBox.x>=0 && firstBox.x+firstBox.width<=page.viewportSize().width,"All orders stays in view after statuses and counts arrive");
   const detail=card.getByRole("button",{name:/^تفاصيل طلب/});
   const first=await detail.getAttribute("aria-label");
   await press("الطلب التالي");

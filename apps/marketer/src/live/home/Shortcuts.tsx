@@ -1,6 +1,6 @@
 import React, { useEffect, useState, type ReactNode } from "react";
 import { Pressable, View, StyleSheet } from "react-native";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react-native";
 import { Landing } from "@naturecare/ui";
 import { JasmineIcon } from "../../design/JasmineIcon";
 import { Button, Txt } from "../../design/kit";
@@ -16,7 +16,7 @@ export function HomeLine({ name, title, detail, onPress, selected }: {
   name: Mark; title: string; detail?: string; onPress: () => void; selected?: boolean;
 }) {
   const color = usePalette();
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }}
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} aria-pressed={selected}
     onPress={onPress} style={({ pressed }) => [s.row, { borderColor: color.line, backgroundColor: selected ? color.brandSoft : color.surface }, pressed && s.down]}>
     <JasmineIcon name={name} size={34} />
     <View style={s.fill}>
@@ -45,15 +45,19 @@ export function TodayTasks({ node, count, index, size, change, open }: {
   const expanded = key === picked;
   const color = usePalette();
   const info = taskSummary(node);
+  const Disclosure = expanded ? ChevronUp : ChevronDown;
   return <View>
     <View style={s.summary}>
-      {node != null && <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onLongPress={open}
+      {node != null && <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
+        accessibilityLabel={info.title + (info.detail ? "، " + info.detail : "")} accessibilityHint={expanded ? "طيّ التفاصيل" : "عرض تفاصيل المهمة وإجراءاتها"}
+        onLongPress={open}
         onPress={() => setPicked(expanded ? undefined : key)} style={({ pressed }) => [s.task, pressed && s.down]}>
         <JasmineIcon name={info.name} size={32} />
         <View style={s.fill}>
           <Txt accessibilityRole="header" accessibilityLabel="بحاجة لتصرّفك" numberOfLines={1} style={s.bold}>{info.title}</Txt>
           <Txt kind="caption" numberOfLines={1} tone="soft">{info.detail}</Txt>
         </View>
+        <Disclosure size={17} color={color.brand} />
       </Pressable>}
       <Pressable accessibilityRole="button" accessibilityLabel={count + " مهام بحاجة لتصرّفك، كل المهام"} onPress={open}
         style={({ pressed }) => [s.all, { borderColor: color.line, borderRightWidth: node == null ? 0 : 1 }, pressed && s.down]}>

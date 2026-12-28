@@ -172,8 +172,13 @@ async function runHomeStageReview({ page, shot, out }) {
     await frame.getByRole("button", { name: "احسبي المتوقّع", exact: true }).click();
     const projection = frame.getByTestId("home-projection");
     const selected = projection.getByRole("checkbox", { name: /9101/ });
+    assert.equal(await selected.getAttribute("aria-checked"), "false", "the projection begins without assuming delivery");
     await selected.click();
+    await projection.getByRole("checkbox", { name: /9101/, checked: true }).waitFor();
     assert.equal(await selected.getAttribute("aria-checked"), "true");
+    await selected.click();
+    await projection.getByRole("checkbox", { name: /9101/, checked: false }).waitFor();
+    assert.equal(await selected.getAttribute("aria-checked"), "false", "a tap can undo the estimate");
     await projection.getByRole("button", { name: "رجوع", exact: true }).click();
     assert.equal(await frame.getByRole("button", { name: /^تفاصيل ربح اليوم/ }).getAttribute("aria-label"), amount);
     mark("the estimate is local to the reverse side and leaves the posted amount unchanged");

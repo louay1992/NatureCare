@@ -962,10 +962,16 @@ const server = http.createServer((q, r) => {
   await shot("02-home");
   // The same announcement surface hosts the live lifecycle, and can be hidden from its existing preferences.
   if (process.env.TRACKING_JOURNEY === "1") {
+    // Open the actual tracking panel explicitly, including when autoplay is disabled.
+    const showTracking = async () => {
+      await page.reload();
+      await page.getByRole("button",{name:/^فهرس البطاقات/}).click();
+      await page.getByRole("button",{name:"متابعة التوصيل المباشرة",exact:true}).click();
+    };
     const liveId = "00112233-4455-4677-8899-aabbccddeeff";
     const live = { id: liveId, order_no: 8429, status: "in_delivery", revision: 3, updated_at: new Date().toISOString(), started: true, profit: 4500, profit_recorded: false };
     trackingFeed = [live, {...live,id:"00112233-4455-4677-8899-aabbccddeefa",order_no:8430,updated_at:new Date(Date.now()-60000).toISOString()}]; homeLayout = {cards:["tracking"],goal:null};
-    await page.reload();
+    await showTracking();
     await page.getByTestId("order-tracking-card").waitFor();
     assert.equal(await page.getByTestId("order-tracking-card").count(),1);
     await page.getByRole("progressbar",{name:"مراحل الطلب 8429"}).waitFor();
@@ -980,7 +986,7 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button",{name:"الطلب 2 من 2، عرض الطلب التالي",exact:true}).click();
     await page.getByRole("progressbar",{name:"مراحل الطلب 8429",exact:true}).waitFor();
     trackingFeed = [{...live,status:"delivered",revision:4,profit_recorded:true}];
-    await page.reload(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
+    await showTracking(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
     assert.match(await page.getByTestId("tracking-profit").innerText(),/4,500/);
     await shot("tracking-delivered");
     await page.getByRole("tab",{name:"حسابي",exact:true}).click();
@@ -992,12 +998,12 @@ const server = http.createServer((q, r) => {
     await page.getByRole("switch",{name:"إخفاء المبالغ والأرباح",exact:true}).click();
     await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
     trackingFeed = [{...live,status:"no_answer",revision:5}];
-    await page.reload(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
+    await showTracking(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
     await shot("tracking-needs-followup");
     // closed is the customer's phone; an attempt at an address nobody opened is no_answer with its own result (4.2b).
     for(const [status,title,attempt] of [["closed","هاتف الزبون مغلق"],["no_answer","العنوان مغلق","address_closed"],["other","ملاحظة من الكابتن"],["cancelled","أُلغي الطلب"],["returned","أُعيد الطلب"]]) {
       trackingFeed=[{...live,status,revision:6,attempt_result:attempt??null,status_note:status==="other"?"يرجى الاتصال لتحديد موعد جديد":null}];
-      await page.reload();await page.getByRole("heading",{name:title,exact:true}).waitFor();
+      await showTracking();await page.getByRole("heading",{name:title,exact:true}).waitFor();
       if(status==="other") await page.getByText("يرجى الاتصال لتحديد موعد جديد",{exact:true}).waitFor();
       await shot("tracking-"+(attempt||status));
     }
@@ -1478,6 +1484,7 @@ const server = http.createServer((q, r) => {
   // Verify the new surfaces with the same ordinary navigation as the released app.
   modern = true;
   await page.reload();
+  await page.getByRole("button", { name: /^بانتظار تسعيرك/ }).click();
   await page.getByRole("button", { name: "مراجعة المنتجات المضافة", exact: true }).click();
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)", exact: true }).fill("2000");
   await page.getByRole("button", { name: "اعتماد الربح والإضافات", exact: true }).click();

@@ -318,6 +318,7 @@ const server = http.createServer((q, r) => {
       role = "supervisor";
       Object.assign(challenges, { role, enabled: true, challenges: [] });
       await signIn("فريقي");
+      await require("./choose-original.cjs")(page);
       await require("./team-access.cjs")({ page, tap, tab, button, reveal, shot });
       assert.deepEqual(errors, [], "no runtime errors");
       console.log("team gestures passed:", tag);

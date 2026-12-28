@@ -94,7 +94,7 @@ export function JasmineBar({ items, active, mode = "original", swipeEnabled = tr
   const wave=useAnimatedProps(()=>({d:path(at.get())}));
   const glow=useAnimatedStyle(()=>({transform:[{translateX:(4-at.get())*span/5}],opacity:Math.min(1,Math.abs(2-at.get()))}));
   const label=Math.max(10,Math.min(compact?11.5:12.5*scale,span/26));
-  return <View style={styles.wrap}>
+  return <View accessibilityRole="tablist" style={styles.wrap}>
     <View testID="bottom-navigation" style={[styles.dock,swipeSurface,{height:compact?58:71}]} onLayout={e=>setSpan(e.nativeEvent.layout.width)} {...pan.panHandlers}>
       <View pointerEvents="none" style={[styles.plate,{borderColor:night?"#786742":"#deded3"}]}>
         <LinearGradient colors={night?["#30483a","#193529"]:["#fffefa","#faf7eb"]} style={StyleSheet.absoluteFill}/>
@@ -104,7 +104,7 @@ export function JasmineBar({ items, active, mode = "original", swipeEnabled = tr
         </Svg>
         <Animated.View style={[styles.tick,{width:span/5},glow]}><View style={styles.dash}/></Animated.View>
       </View>
-      <View accessibilityRole="tablist" style={styles.row}>
+      <View style={styles.row}>
         {items.map((item,i)=><Pressable key={i} testID={item.testID} accessibilityLabel={item.spoken??item.label}
           accessibilityHint={item.alert?"توجد عناصر تحتاج متابعة":undefined}
           accessibilityRole={item.icon==="add"?"button":"tab"} disabled={item.disabled}

@@ -1545,6 +1545,9 @@ def _():
 @step("captain pricing request: approve on Android and open the revised order")
 def _():
     tap("الرئيسية", exact=True)
+    # Jasmine starts with the pricing task collapsed. Original shows the review action directly.
+    if not visible("مراجعة المنتجات المضافة", timeout=3):
+        tap_clickable("بانتظار تسعيرك")
     scroll_to("مراجعة المنتجات المضافة")
     tap("مراجعة المنتجات المضافة", exact=True)
     scroll_to("ربحك لكل قطعة")

@@ -24,7 +24,7 @@ import { vault } from "../../vault";
 import type { Notice } from "../../storefront/activity";
 import type { Programme } from "../../programme";
 import type { PlusTarget } from "../place";
-import { DEFAULT_MEMORY, portalKey, readMemory, withSeen, type PortalMemory } from "./memory";
+import { DEFAULT_MEMORY, portalKey, readMemory, withJasmineSpot, withSeen, type PortalMemory } from "./memory";
 import { portalCapsule } from "./events";
 import { PlusPortal, type PortalHandle, type PortalWord } from "./PlusPortal";
 import { onPortalScene, onPortalToss } from "../../preview/portalScenes";
@@ -154,8 +154,7 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   const visibility = ready ? portalVisibility({ surface, keyboard, overlay: overlay || flying, locked: false, interacting }) : "hidden";
   useEffect(() => { live.current = { introShown: introPending && visibility === "shown" && !masked, update }; });
   const anchor = useSyncExternalStore(anchors.subscribe, anchors.current, anchors.current);
-  const [moved, move] = useState<Partial<Record<"home"|"account"|"team"|"orders", PortalSpot>> >({});
-  const loose = anchor ? moved[anchor.page] : undefined;
+  const loose = anchor ? memory.jasmineSpots?.[anchor.page] : undefined;
   const spot = anchor ? loose ?? DEFAULT_SPOT : memory.spot ?? DEFAULT_SPOT;
 
   // One real event at a time, announced once: it counts as announced after it has been beside the visible mark for a
@@ -191,10 +190,11 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
   const zones = useMemo(() => layout ? [...reserved, layout.zone] : reserved, [layout, reserved]);
 
   const moveBy = useCallback((action: "left" | "right" | "reset") => {
-    if (anchor) move(current=>({...current,[anchor.page]:action==="reset"?undefined:{fx:action==="left"?0:1,fy:loose?.fy??0.55}}));
+    if (anchor) update(m => withJasmineSpot(m, anchor.page, action === "reset" ? null :
+      { fx: action === "left" ? 0 : 1, fy: m.jasmineSpots?.[anchor.page]?.fy ?? 0.55 }));
     else update((m) => ({ ...m, spot: action === "reset" ? null : spotOnSide(m.spot ?? DEFAULT_SPOT, action) }));
     AccessibilityInfo.announceForAccessibility(action === "reset" ? "عاد الشعار إلى موضعه الافتراضي" : action === "left" ? "نُقل الشعار إلى اليسار" : "نُقل الشعار إلى اليمين");
-  }, [update,anchor,loose]);
+  }, [update, anchor]);
 
   return (
     <>
@@ -222,8 +222,9 @@ export const PortalHost = React.forwardRef<PortalHostHandle, {
         if (!memory.intro) update((m) => ({ ...m, intro: true }));
         open(origin, null, null, word);
       }}
-      onMove={(next: PortalSpot, reset) => anchor ?
-        move(current=>({...current,[anchor.page]:reset?undefined:next})) : update((m) => ({ ...m, spot: next }))}
+      onMove={(next: PortalSpot, reset) => update(m => anchor
+        ? withJasmineSpot(m, anchor.page, reset ? null : next)
+        : { ...m, spot: next })}
       onLift={() => impact()}
       onBeat={(strong) => impact(strong)}
       onSound={(id, strength) => sound(id, { intensity: strength })}

@@ -167,7 +167,7 @@ export function HomeScreen({ jasminePlus, jasmineTeam, jasmineHide, jasmineCusto
   }
   const pressHeld = usePressHeld();
   return (
-    <ScrollView onContentSizeChange={jasmine ? ()=>onJasmineScroll?.(0) : undefined} contentContainerStyle={[styles.page, jasmine && { gap: space.xs }, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}
+    <ScrollView onContentSizeChange={jasmine ? ()=>onJasmineScroll?.() : undefined} contentContainerStyle={[styles.page, jasmine && { gap: space.xs }, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}
       scrollEventThrottle={16} onScroll={({ nativeEvent }) => { cardPass.scroll(); trackScroll?.(nativeEvent.contentOffset.y); if (jasmine) onJasmineScroll?.(); }}>
       {/* What sits above the carousel arrives with late answers (the offers, the tasks, a pickup to follow): while she is
           pressing, it waits until her press is delivered, so «البطاقة التالية» never moves away under her finger. */}
