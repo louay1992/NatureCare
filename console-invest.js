@@ -633,5 +633,5 @@ export function investController(ctx) {
     settings: () => s().settings || s().overview?.settings || null, warehouses: () => (state.data.warehouses || []).map(w => ({id: w.id, name: w.name})),
     saved: () => { if (state.route === 'investments') { void loadOverview(); if (s().coverage.loaded) void loadList('coverage'); } }});
   // Changed settings wait in the page: another section keeps them, only closing the page loses them.
-  return {load, click, filter, submit, setting, qrUpload, sheetInput, painted, reset, terms, draft: () => Object.keys(s().draft).length > 0};
+  return {load, click, filter, submit, setting, qrUpload, sheetInput, painted, reset, terms, draft: () => Object.keys(s().draft).length > 0, uploading: () => Boolean(s().qr.busy)};
 }
