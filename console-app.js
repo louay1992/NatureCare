@@ -461,8 +461,10 @@ const sorts=createSorts({probe:()=>backend.listsSort(),reveal:revealPaged,own:{o
  learned(){if(state.route==='orders'&&state.orders.result)paintOrders();else if(state.route==='teams')paintTeams();else if(state.route==='staff')paintUsers();else if(inventoryRoute())paintInventory();}});
 state.sorts=sorts;
 // «صدرت نسخة جديدة» (console-version.js). Whatever a reload would lose holds the update back: what the browser itself would ask
-// about (unsaved), what is being saved, a form that is open, and rows that are ticked.
-const version=createVersion({notify,state,user:()=>state.user?.id||'',held:()=>unsaved()||leaveGuard.saving()||investWork.uploading()||adminAi.held||editor!==null&&sheet.open||work.held||state.catalogue.selected.length>0,
+// about (unsaved), what is being saved, a form that is open, and rows that are ticked. Products stay ticked in the other sections,
+// where nothing says so: there they travel with the update.
+const version=createVersion({notify,state,user:()=>state.user?.id||'',held:()=>unsaved()||leaveGuard.saving()||investWork.uploading()||adminAi.held||editor!==null&&sheet.open||work.held||state.route==='catalogue'&&state.catalogue.selected.length>0,
+ ticked:{of:()=>state.catalogue.selected,put(ids){state.catalogue.selected=ids;}},
  record:()=>sheet.open&&!linked?returnKey:null,moved(y){if(sheet.open)listScroll=y;},spot:route=>({profitability,telecom,tsa:treasury,[FINANCIAL_STATEMENTS_ROUTE]:financialStatements,[CUSTODY_AUDIT_ROUTE]:custodyAudit}[route]?.spot),sorts,
  page:{of:route=>route==='catalogue'&&state.catalogue.page?.offset||0,put(route,offset){const c=state.catalogue;if(route==='catalogue')c.page={offset,query:catalogueSlice(c,[],sorts.of('products')).query};}}});
 // What those steps are, the state in the row, and the next order that waits (console-order-steps.js).
