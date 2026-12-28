@@ -1134,10 +1134,15 @@ async function follow({record,cut},{entry=0,section=entering,inside=false,allowe
   await section;if(!current())return;
   if(!state.loaded)throw Error(state.error);
   const row=await read;await files;if(!current())return;
+  // The row it was opened over: marked, in sight, and where the focus goes back to. Known before the record is whole, for a
+  // Back that comes while its details are still on their way.
+  const stand=()=>{
+   const opener=turn===followed&&sheet.open&&(openerOf(record)||[['edit','product:'],['team-details',''],['user-details','']].map(([action,of])=>findByKey({action,value:of+record.id})).find(Boolean));
+   if(opener){opener.scrollIntoView({block:'nearest',behavior:'instant'});returnFocus=opener;returnKey=focusKey(opener);listScroll=scrollY;}
+  };
+  stand();
   if(await LINKED[record.kind].open(record,row)===false)throw Error(of.name+(of.name.endsWith('ة')?' غير موجودة':' غير موجود'));
-  // The row it was opened over: marked, in sight, and where the focus goes back to.
-  const opener=turn===followed&&sheet.open&&(openerOf(record)||[['edit','product:'],['team-details',''],['user-details','']].map(([action,of])=>findByKey({action,value:of+record.id})).find(Boolean));
-  if(opener){opener.scrollIntoView({block:'nearest',behavior:'instant'});returnFocus=opener;returnKey=focusKey(opener);listScroll=scrollY;}
+  stand();
  }catch(e){
   if(!current())return;
   const said=arabicError(e,'تعذّر التحميل. يمكن إعادة المحاولة.');
