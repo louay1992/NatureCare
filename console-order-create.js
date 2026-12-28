@@ -6,6 +6,7 @@ import {icon,button,readError} from './console-views.js';
 import {sheetHead} from './console-views.js';
 import {postponedFlag} from './console-postponed.js';
 import {pickerField} from './console-picker.js';
+import {CLOSED,NUMBER_SAYS,ordersOfNumber,otherOrders} from './console-number-orders.js';
 import {normalizeSyrianMobileInput,validateSyrianMobile} from './syrian-mobile.js';
 import {newLine} from './console-drafts.js';
 export {newLine,newOrderDraft,orderDrafts} from './console-drafts.js';
@@ -114,14 +115,11 @@ export function withdrawFilled(draft){
 }
 const FILLED={name:'الاسم',area:'المنطقة',address:'العنوان'};
 const listed=names=>names.length<2?names.join(''):names.slice(0,-1).join('، ')+' و'+names.at(-1);
-const orderCount=her=>['delivered','returned','cancelled'].reduce((n,k)=>n+(Number(her.past?.[k])||0),Number(her.open)||0);
-/** «لهذا الرقم 6 طلبات سابقة، آخرها أمس»; '' for a number without orders. One whose orders are all still running has no past ones. */
+/** «6 طلبات أخرى بهذا الرقم، آخرها أمس», in the words of an open order's page; '' for a number without orders. */
 export function knownLine(her){
-  const n=her?.known?orderCount(her):0;if(!n)return '';
-  const last=dayWord(her.last_order_at);
-  return `لهذا الرقم ${counted(n,'طلب',n>(Number(her.open)||0)?'سابق':'')}، ${n===1?'':n===2?'آخرهما ':'آخرها '}${last}`;
+  const n=otherOrders(her).total;
+  return n?`${ordersOfNumber(n)}، ${n===1?'':n===2?'آخرهما ':'آخرها '}${dayWord(her.last_order_at)}`:'';
 }
-const CLOSED=new Set(['delivered','returned','cancelled']);
 /** Whether she has a running order: it may be postponed, and the answer about the number does not say so. */
 export const mayBePostponed=her=>(her?.orders||[]).some(o=>!CLOSED.has(o.status));
 // Her running order: its number, its state, the day it was placed and, once it was read, the day it goes out (due, by order).
@@ -132,8 +130,8 @@ const goods=o=>(o.products||[]).map(p=>E(p.name)+(Number(p.qty)>1?' ×'+N(p.qty)
 /** Under the number: who she is, what was filled, her open orders with a way to each, or that the search failed. Nothing for an unknown number. */
 export function knownView(draft){
   const k=draft.known;
-  if(k?.state==='failed')return {line:'تعذّر البحث عن طلبات سابقة لهذا الرقم.',more:button('إعادة المحاولة','order-known-retry','','text small','arrows-clockwise')};
-  if(k?.state==='asking')return {line:'جارٍ البحث عن طلبات سابقة…',more:''};
+  if(k?.state==='failed')return {line:NUMBER_SAYS.failed,more:button('إعادة المحاولة','order-known-retry','','text small','arrows-clockwise')};
+  if(k?.state==='asking')return {line:NUMBER_SAYS.asking,more:''};
   if(k?.state!=='known')return {line:'',more:''};
   const her=k.answer,names=Object.keys(FILLED).filter(f=>draft.filled?.[f]!==undefined&&draft[f]===draft.filled[f]).map(f=>FILLED[f]);
   const running=(her.orders||[]).filter(o=>!CLOSED.has(o.status)),n=Number(her.open)||0;

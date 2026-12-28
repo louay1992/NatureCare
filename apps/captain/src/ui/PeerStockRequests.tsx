@@ -130,7 +130,8 @@ function StockRequestComposer({ ownerId, readonly, close, saved, busyChanged }: 
     return () => { mounted = false; };
   }, [ownerId]);
   useEffect(() => {
-    if (!ready || readonly) return;
+    // The review shows what was chosen and asks for nothing: another reading would close «إرسال» for a moment and lose a press.
+    if (!ready || readonly || stage === 2) return;
     const attempt = ++read.current;
     const timer = setTimeout(() => {
       setLoading(true);

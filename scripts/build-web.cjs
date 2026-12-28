@@ -34,7 +34,8 @@ files.push('console-launch.js','console-kept.js','catalogue-planning.js','consol
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
 files.push('console-customer-thresholds.js');
-files.push('console-order-page.js');
+files.push('console-grants.js','console-access-sets.js','console-access-sets.css');
+files.push('console-order-page.js','console-number-orders.js','console-number-orders.css');
 files.push('console-speed.js','vendor/web-vitals.js','vendor/WEB-VITALS-LICENSE.txt','vendor/web-vitals-version.json');
 files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
 files.push('console-feedback.js','console-errors.js','console-access.js','console-feedback.css');

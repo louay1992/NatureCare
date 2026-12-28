@@ -14,6 +14,8 @@ export let cursor,showSequence;
 const sequence=()=>import('./console-daily-sequence.js').then(m=>{({cursor,showSequence}=m);});
 export let watchOrderPage,revisionsBlock;
 const orderPage=()=>import('./console-order-page.js').then(m=>{({watchOrderPage,revisionsBlock}=m);});
+export let COMING,numberOrders;
+const orderNumbers=()=>import('./console-number-orders.js').then(m=>{({COMING,numberOrders}=m);});
 export let ordersPage,importTemplateData,parseImportCells,importSignature,importRequestId,importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE;
 const orders=()=>import('./console-orders.js').then(m=>{({ordersPage,importTemplateData,parseImportCells,importSignature,importRequestId,importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE}=m);});
 export let editForm,leaderOptions,syncSalesParent,mediaRow,orderSheet,productSheet,orderEditLine,syncPaymentCap;
@@ -74,8 +76,12 @@ export let waitSupplyController,waitSupplyPage;
 const waitSupply=()=>import('./console-wait-supply.js').then(m=>{({waitSupplyController,waitSupplyPage}=m);});
 export let peerTransfersController,peerTransferPage;
 const peerTransfers=()=>import('./console-peer-transfers.js').then(m=>{({peerTransfersController,peerTransferPage}=m);});
-export let userSheet,adminInviteForm,usersPage;
-const users=()=>import('./console-users.js').then(m=>{({userSheet,adminInviteForm,usersPage}=m);});
+export let userSheet,adminInviteForm,ADMIN_SCOPES,usersPage;
+const users=()=>import('./console-users.js').then(m=>{({userSheet,adminInviteForm,ADMIN_SCOPES,usersPage}=m);});
+export let readPermissions,paintPermissions,chooseSet,restoreLevels,chosenLevels,accountLevels;
+const permissions=()=>import('./console-permissions.js').then(m=>{({readPermissions,paintPermissions,chooseSet,restoreLevels,chosenLevels,accountLevels}=m);});
+export let accessPreview,accessSaid;
+const accessSets=()=>import('./console-access-sets.js').then(m=>{({accessPreview,accessSaid}=m);});
 export let bindUserProfile;
 const profile=()=>import('./console-daily-profile.js').then(m=>{({bindUserProfile}=m);});
 export let inviteSheet,SALES_ROLES;
@@ -143,7 +149,7 @@ const galleryPlans=()=>import('./console-gallery-plans.js').then(m=>{({pricingSh
 // name:{files, styles, needs: the parts it stands on}
 const PARTS={
  // An order, a product, a team or a setting under edit, and the list of orders.
- forms:{files:[forms,orders,orderPage,orderReturns,personalReturns,supervisorPricing,staffFields,appLinks,()=>import('./mobile-number.js')]},
+ forms:{files:[forms,orders,orderPage,orderNumbers,orderReturns,personalReturns,supervisorPricing,staffFields,appLinks,()=>import('./mobile-number.js')],styles:['console-number-orders.css']},
  // A receipt asks first about what the captain declared, and the areas of a captain are chosen by how they are served.
  receipt:{needs:['forms','requests'],files:[]},
  areas:{needs:['forms','delivery'],files:[]},
@@ -162,7 +168,7 @@ const PARTS={
  delivery:{files:[coverage,shipping]},
  'wait-supply':{files:[waitSupply,()=>import('./mobile-number.js')]},
  peers:{needs:['excel'],files:[peerTransfers,()=>import('./console-peer-reports.js')]},
- people:{files:[users,profile,appLinks,partnerKit,sequence],styles:['console-daily-profile.css','console-leadership.css']},
+ people:{files:[users,permissions,accessSets,profile,appLinks,partnerKit,sequence],styles:['console-access-sets.css','console-daily-profile.css','console-leadership.css']},
  teams:{needs:['steps'],files:[teams,appLinks,leadership,sequence,()=>import('./console-team-work.js')],styles:['console-team-work.css','console-leadership.css']},
  leadership:{files:[leadership],styles:['console-leadership.css']},
  statements:{files:[statements]},

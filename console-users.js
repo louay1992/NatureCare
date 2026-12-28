@@ -77,7 +77,7 @@ function adminAccounts(u){
  return `<div class="${onPhone()?'record-cards pl-cards':'admin-account-list'}"${resultOf(rows.length,'حساب')}>${rows.map(a=>{
   const permissions=ADMIN_SCOPES.filter(([id])=>a.permissions?.includes(id)).map(([,label])=>label);
   const status=ADMIN_STATUSES[a.status]||ADMIN_STATUSES.pending;
-  const access=a.role==='full'?'قراءة وتعديل لكل القوائم':permissionLabel(a.permissions)||permissions.join(' · ')||'صلاحيات مخصّصة';
+  const access=a.role==='full'?'قراءة وتعديل لكل الأقسام':permissionLabel(a.permissions)||permissions.join(' · ')||'صلاحيات مخصّصة';
   if(onPhone())return phoneCard({cls:'admin-account-card',action:a.status!=='deleting'?'users-edit-access':'',value:a.email,label:'تعديل صلاحيات '+(a.name||a.email),title:a.name||'حساب إداري',tag:badge(...status),lines:[{html:`<bdi>${E(a.email)}</bdi>`},{short:access}]});
   return `<article class="list-row admin-account-row"><div><h3>${E(a.name||'حساب إداري')}</h3><bdi>${E(a.email)}</bdi><p>${E(access)}</p></div><div class="admin-account-actions">${badge(...status)}${a.status!=='deleting'?button('تعديل الصلاحيات','users-edit-access',a.email,'secondary','pencil-simple'):''}</div></article>`;
  }).join('')}</div>`;
@@ -85,9 +85,11 @@ function adminAccounts(u){
 
 // One invite sheet for both kinds the owner sends: a console user, or a representative of an ads funding agency. The
 // agency fields live in their own disabled fieldset until chosen, so the hidden kind never reaches the form's data.
+// What the person will see stands beside the choice on a computer; on a phone it is the step before the last button
+// (data-step). What went wrong stands above the buttons, in both steps.
 export function adminInviteForm(account=null){
- return `<form id="admin-invite-form" class="admin-invite-form">
-  <div class="sheet-body">
+ return `<form id="admin-invite-form" class="admin-invite-form" data-kind="admin" data-step="choose">
+  <div class="sheet-body"><div class="access-choose">
    ${account?`<p class="admin-access-email"><bdi>${E(account.email)}</bdi></p>`:`<div class="invite-kind" role="radiogroup" aria-label="نوع الدعوة">
     <label class="invite-kind-option"><input type="radio" name="invite_kind" value="admin" checked><span><strong>مستخدم للوحة</strong><small>صلاحيات إدارية تختارها</small></span></label>
     <label class="invite-kind-option"><input type="radio" name="invite_kind" value="partner"><span><strong>وسيط تمويل إعلاني</strong><small>مساحة ربط الحسابات الإعلانية لجهته فقط</small></span></label>
@@ -100,9 +102,11 @@ export function adminInviteForm(account=null){
    </div>`}
    ${permissionsEditor(account)}
    ${account?'':'</fieldset>'}
-   <p class="form-error admin-invite-error" role="alert" tabindex="-1"></p>
   </div>
-  <div class="sheet-footer">${button('رجوع','close','','secondary')}<button class="button primary" type="submit">${icon(account?'check':'plus')}<span>${account?'حفظ الصلاحيات':'إرسال الدعوة'}</span></button></div>
+  <section class="access-side" aria-labelledby="access-side-title" tabindex="0"><h3 id="access-side-title" tabindex="-1">${icon('eye')}ما سيراه في اللوحة</h3><div data-access-preview></div></section></div>
+  <p class="sr-only" role="status" data-access-said></p>
+  <div class="form-error admin-invite-error" role="alert" tabindex="-1"></div>
+  <div class="sheet-footer">${button('رجوع','close','','secondary access-back')}<button class="button secondary access-edit" type="button" data-access-step="choose">${icon('arrow-right')}<span>تعديل الاختيار</span></button><button class="button primary access-next" type="button" data-access-step="preview">${icon('eye')}<span>معاينة ما سيراه</span></button><button class="button primary access-send" type="submit">${icon(account?'check':'plus')}<span>${account?'حفظ الصلاحيات':'إرسال الدعوة'}</span></button></div>
  </form>`;
 }
 
