@@ -27,6 +27,7 @@ on:
     paths:
       - 'scripts/ci/native-sdk.sh'
       - 'scripts/ci/runner-tools.sh'
+      - 'scripts/ci/wait-for-emulator.sh'
       - 'apps/marketer/**'
       - 'supabase/**'
       - 'tests/acceptance/**'
@@ -430,12 +431,8 @@ jobs:
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
       - run: npm ci
-      - name: Wait for the emulator to boot
-        run: |
-          set -euo pipefail
-          timeout 180 adb wait-for-device
-          for attempt in $(seq 1 100); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 4; done
-          adb shell getprop ro.build.version.release
+      - name: Wait for the emulator and its way to the server
+        run: bash scripts/ci/wait-for-emulator.sh
       - name: Actual native crash automatically reaches the dashboard after restart
         if: matrix.part == 'diagnostics'
         run: python3 tests/acceptance/android_diagnostics.py acceptance-report/NatureCare-Marketer-acceptance.apk acceptance-report/diagnostics
@@ -595,12 +592,8 @@ jobs:
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
       - run: npm ci
-      - name: Wait for the emulator to boot
-        run: |
-          set -euo pipefail
-          timeout 180 adb wait-for-device
-          for attempt in $(seq 1 100); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 4; done
-          adb shell getprop ro.build.version.release
+      - name: Wait for the emulator and its way to the server
+        run: bash scripts/ci/wait-for-emulator.sh
       # The HTTP journey prepares the accounts, the team code and the prepared orders the device journey reads (11 s).
       - name: Prepare the device fixture through the HTTP journey
         run: node tests/acceptance/journey.mjs acceptance-report

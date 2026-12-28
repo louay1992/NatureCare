@@ -144,7 +144,8 @@ test('switching asks which template it replaces; turning off or deleting stops w
 test('a ceiling the rate does not fit is no guess: no price, a reason, and it clears once she prices it',async t=>{
  const c=await sellers(t,'aui');
  await c.on(await c.template('عشرة',TEN));
- const p=await c.publish(200,{cap:5});await c.later();
+ await c.raw(`update naturecare_private.marketer_tier_versions set bands='[{"until":null,"rate":5}]' where revision=1`);
+ const p=await c.publish(200,{cap:80});await c.later();
  let d=await c.desk();
  assert.deepEqual([d.prefs[p],d.auto.issues.map(i=>[i.product_id,i.reason]),d.auto.last],[undefined,[[p,'limit']],null]);
  await c.call('m1','select marketer_save_profit($1,3)',[p]);

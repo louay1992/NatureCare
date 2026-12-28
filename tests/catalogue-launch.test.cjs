@@ -4,11 +4,11 @@ const {forecast,transfers,reviewCatalogue,marginPlan,sizeMismatch}=require('../c
 const {consult,prompt,imageUrl,selection,validNeed}=require('../supabase/functions/catalogue-companion/policy.js');
 const s={today:'2026-12-17',lead:3,manager:3,deputy:1.5,min:0,max:10,notes:{},lots:[],metrics:[],imported:['one']};
 const p={id:'one',name:'كريم ٥٠ مل',price:1000,cost:500,marketer_profit_cap:20,active:true,app_published:true,created_at:'2026-10-10'};
-test('the actual team, swap, pin, marginal ceiling and expense control one paid unit',()=>{
+test('the actual team, swap, pin, whole-price band and expense control one paid unit',()=>{
  const t={rate:5,manager:true,deputy:false,swap:true,overrides:{one:{rate:6}}};
  const tiers={enabled:true,bands:[{until:1000,rate:10},{until:null,rate:5}]};
  const r=marginPlan(p,s,t,0,20,'',tiers);
- assert.deepEqual(r,{base:1000,rate:6,gross:1060,supervisor:60,manager:15,deputy:0,cap:103,customer:1163,net:465,safe:465});
+ assert.deepEqual(r,{base:1000,rate:6,gross:1060,supervisor:60,manager:15,deputy:0,cap:53,customer:1113,net:465,safe:465});
  assert.equal(marginPlan(p,s,t,0,'',104,tiers).customer,null);
  assert.equal(marginPlan(p,s,t,0,'',0,tiers).net,null);
  assert.equal(marginPlan({...p,cost:0},s,t,0,0,'',tiers).safe,null);
