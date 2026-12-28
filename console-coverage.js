@@ -1,6 +1,6 @@
 import {escapeHTML as E, money as M, lookup, areaReady, counted} from './console-model.js';
 import {badge, button, icon} from './console-views.js';
-import {sheetHead} from './console-forms.js';
+import {sheetHead} from './console-views.js';
 import {bandList, bandRow, changeShippingBands, paintShippingBandStarts, readShippingBands} from './console-shipping.js';
 
 export const coverageMode = area => area?.fulfillment_mode === 'shipping' ? 'shipping' : 'delivery';

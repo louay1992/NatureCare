@@ -352,10 +352,12 @@ const journalIdentity = journal => journal.map(({ version, name }) => ({ version
 
 // Owner monitoring is independent of the historical rollout and requires the newer service tables.
 laterConsoleFiles.push('20261231051000_owner_system_health.sql', '20261231051100_owner_app_timing.sql');
+// The cost and the company's profit of an order, for the accounts that may read them: over the functions of the orders above.
+laterConsoleFiles.push('20261231075800_order_cost_access.sql');
 // The console's «ما ينتظرك»: the low-stock rule, the waiting work, the notification centre and what changed in the activity
 // log. The first two write again functions that 20261231030000 changed, and search with its helpers.
-laterConsoleFiles.push('20261231070000_stock_low_rule.sql', '20261231071000_console_waiting_work.sql',
-  '20261231072000_console_notifications.sql', '20261231073000_audit_log_changes.sql');
+laterConsoleFiles.push('20261231080000_stock_low_rule.sql', '20261231081000_console_waiting_work.sql',
+  '20261231082000_console_notifications.sql', '20261231083000_audit_log_changes.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

@@ -6,10 +6,9 @@
 //  · the leave guard, and the strip that says the connection is down.
 // console-app.js makes one of each and hands them to the sections, as it always handed them notify and confirm.
 import {arabicError,ARABIC} from './console-errors.js';
-import {escapeHTML as E,number as N,counted} from './console-model.js';
+import {escapeHTML as E,number as N,counted,latinDigits} from './console-model.js';
 import {icon,button} from './console-views.js';
 import {calm,phone} from './console-shell.js';
-import {latinDigits} from './console-catalogue.js';
 export * from './console-errors.js';
 
 // ---- a button at work -----------------------------------------------------------------------------------------------
@@ -45,7 +44,8 @@ export async function withBusy(target,work,label='جارٍ الحفظ…'){
 }
 
 // ---- messages and the connection strip ------------------------------------------------------------------------------
-const STAY=4500,STAY_ACTION=8000,STEP=250,MOST=3,LEAVE=200;
+// Its times are of console-feedback.css: a message with a button («تراجع») goes back as slowly as it came, a plain one faster.
+const STAY=4500,STAY_ACTION=7000,STEP=250,MOST=3,LEAVE=200,LEAVE_ACTION=240;
 // Drawn in front of the person: a tick, a triangle with its mark, an i. The shape tells the kind before the colour does.
 const MARKS={
  success:'<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16 9.6"/>',
@@ -151,7 +151,7 @@ export function createMessages({host=document.getElementById('toast')}={}){
   const top=m.el.offsetTop,below=stack.offsetHeight-top-m.el.offsetHeight,low=stack.dataset.edge==='bottom';
   reflow(()=>{list.splice(at,1);m.el.style[low?'bottom':'top']=(low?below:top)+'px';m.el.dataset.state='leaving';m.el.inert=true;if(!room)refill();});
   host.classList.toggle('visible',list.length>0);
-  setTimeout(()=>m.el.remove(),calm()?0:LEAVE);
+  setTimeout(()=>m.el.remove(),calm()?0:m.action?LEAVE_ACTION:LEAVE);
  }
  /**
   * notify(message, {kind:'success'|'error'|'info', action:{label, run, keys}, key, stay}) → a function that takes it away.
@@ -170,7 +170,7 @@ export function createMessages({host=document.getElementById('toast')}={}){
   const fresh=!m;
   if(fresh){m={el:document.createElement('div')};m.el.className='nc-message';m.el.dataset.state='entering';}
   Object.assign(m,{text,kind,key,left:time,action});
-  m.el.dataset.kind=kind;if(kind==='error')m.el.setAttribute('role','alert');else m.el.removeAttribute('role');
+  m.el.dataset.kind=kind;m.el.toggleAttribute('data-asks',!!action);if(kind==='error')m.el.setAttribute('role','alert');else m.el.removeAttribute('role');
   m.el.innerHTML=`<span class="nc-message-mark">${mark(kind)}</span><p>${E(text)}</p>${action?`<button type="button" class="nc-message-action"${action.keys?` aria-keyshortcuts="${E(action.keys)}"`:''}>${E(action.label)}</button>`:''}${kind==='error'?`<button type="button" class="nc-message-close" aria-label="إغلاق الرسالة">${icon('x')}</button>`:''}`;
   m.el.querySelector('.nc-message-action')?.addEventListener('click',()=>{
    const run=m.action?.run;dismiss(m);
@@ -437,8 +437,10 @@ export function createLeaveGuard(confirm=async()=>true){
  const held=scope=>[...parts.values()].filter(p=>{if(scope&&p.scope!==scope)return false;try{return Boolean(p.dirty());}catch{return false;}});
  const open=scope=>scope&&typeof scope!=='string'?forms(scope):[...held(scope),...scope&&scope!=='page'?[]:forms(globalThis.document)];
  const guard={
-  add(name,{dirty,discard,scope='page',about}){const part={dirty,discard,scope,about};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
+  add(name,{dirty,discard,scope='page',about,saving}){const part={dirty,discard,scope,about,saving};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
   dirty:scope=>open(scope).length>0,
+  /** A part is being saved: nothing to ask about, and a reload would cut it. */
+  saving:()=>[...parts.values()].some(p=>p.saving?.()),
   saved(form){typed.delete(form);},
   /** A form drawn again with the text that was typed in it. */
   typed(form){typed.add(form);},

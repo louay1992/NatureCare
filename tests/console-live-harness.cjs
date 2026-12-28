@@ -10,7 +10,7 @@ window.uuid=uuid;window.calls=[];window.rooms={};window.joins=[];window.joinAnsw
 const P=uuid(900),A=uuid(901),C1=uuid(1),C2=uuid(2),W1=uuid(3);
 const order=(n,more)=>({id:uuid(n),order_no:n,status:'assigned',customer_name:'زبون '+n,customer_phone:'0933'+String(n).padStart(6,'0'),customer_address:'المزة، شارع '+n,province_id:P,province:'دمشق',area_id:A,area:'المزة',
  delivery_fee:5,created_at:'2026-11-29T08:00:00Z',status_at:'2026-11-29T08:00:00Z',order_source:'marketer_app',captain_id:C1,captain:'سامي',captain_phone:'0944000001',team_no:7,team:'فريق الشام',team_code:'SHAM2026',member_id:uuid(30),marketer:'ميرا',
- total:265,items_total:260,items_count:3,products:[{name:'زيت',qty:3}],pricing:false,...more});
+ total:265,items_total:260,items_count:3,company_amount:200,marketer_profit:60,products:[{name:'زيت',qty:3}],pricing:false,...more});
 const S=window.server={orders:[],followups:[],decisions:[],requests:[],express:[],
  add:(n,more)=>S.orders.unshift(order(n,more)),order:n=>S.orders.find(o=>o.order_no===n)};
 for(let n=101;n<=(window.orderCount||160);n++)S.add(n);
@@ -52,7 +52,7 @@ window.dropLive=()=>{window.joinAnswer='CHANNEL_ERROR';for(const list of Object.
 window.supabase={createClient:()=>({
  // window.signedOut: nobody has signed in yet, and the login form lets anyone in.
  auth:{getSession:async()=>({data:{session:window.signedOut?null:session}}),signInWithPassword:async()=>{window.signedOut=false;return {data:{session},error:null};},onAuthStateChange:f=>{window.authChange=f;return {};},stopAutoRefresh:()=>{}},
- from:table=>{const rows=window.tables?.[table]||{captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[],price_requests:window.priceRequests?.filter(r=>r.status==='pending')||[]}[table]||[];
+ from:table=>{const rows=window.tables?.[table]||{captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[],price_requests:window.priceRequests?.filter(r=>r.status==='pending')||[],notifications:window.notices||[]}[table]||[];
   // A table that cannot be read: window.brokenTables=['captain_balances'].
   const q={then:(ok,err)=>Promise.resolve(window.brokenTables?.includes(table)?{data:null,error:{code:'',message:'Failed to fetch'}}:{data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  // An Edge Function: recorded beside the database calls, and answered (or refused with its own Arabic) by window.replies too.
@@ -201,7 +201,7 @@ window.supabase={createClient:()=>({
    const found=S.people.filter(p=>!args.p_search||p.name.includes(args.p_search)),columns={captain:{name:p=>p.name,warehouse:p=>p.warehouse,province:p=>p.province,areas:p=>p.areas,due:p=>p.due,delivered:p=>p.delivered,status:p=>p.active?0:2},
     marketer:{name:p=>p.name,team:p=>p.team,supervisor:p=>p.supervisor,province:p=>p.province,status:p=>p.status,balance:p=>p.balance,held:p=>p.held}}[args.p_role]||{name:p=>p.name,teams:p=>p.teams,marketers:p=>p.marketers,province:p=>p.province,status:p=>p.active?0:1,balance:p=>p.balance,held:p=>p.held};
    const list=sorted([...found].sort((a,b)=>words.compare(a.name,b.name)),args.p_sort,columns);if(!list)return failed('P0001','ترتيب غير معروف');
-   return answer({role:args.p_role,total:found.length,offset:args.p_offset||0,limit:args.p_limit,counts:{captain:S.people.length},rows:list.slice(args.p_offset||0,(args.p_offset||0)+(args.p_limit||50))});
+   return answer({role:args.p_role,total:found.length,offset:args.p_offset||0,limit:args.p_limit,counts:{captain:S.people.length,marketer:34,supervisor:5,manager:2,deputy:3},rows:list.slice(args.p_offset||0,(args.p_offset||0)+(args.p_limit||50))});
   }
   if(name==='admin_team_directory'){
    const f=args.p_filters||{},rows=S.teams.filter(t=>(!f.search||(t.name+t.code).includes(f.search)||String(t.team_no)===f.search)&&(!f.status||f.status==='all'||f.status==='active'&&t.active||f.status==='inactive'&&!t.active));
@@ -241,17 +241,17 @@ before(async()=>{
 });
 after(async()=>{await browser?.close();server?.close();});
 const DESK={width:1440,height:900},PHONE={width:390,height:844};
-/** A signed-in console on `hash`; every page error fails the test that opened it. */
-async function open(t,hash,{size=DESK,setup=()=>{},arg,options={},clock=false}={}){
+/** A signed-in console on `hash`; every page error fails the test that opened it. `site`: the address of a server of the test's own. */
+async function open(t,hash,{size=DESK,setup=()=>{},arg,options={},clock=false,site=origin}={}){
  const context=await browser.newContext({serviceWorkers:'block',viewport:size,hasTouch:size.width<760,...options}),errors=[];
  context.setDefaultTimeout(10000);
- await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
+ await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(site)?r.continue():r.abort());
  await context.addInitScript(setup,arg);
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  // With its own clock a test can put time behind it (page.clock.fastForward); clock:{time} is where it starts.
  if(clock)await page.clock.install(clock===true?{}:clock);
  t.after(async()=>{await context.close();assert.deepEqual(errors,[]);});
- await page.goto(origin+'/console#'+hash);
+ await page.goto(site+'/console#'+hash);
  return page;
 }
 const live=page=>page.locator('.topbar .live-state[data-state="live"]');

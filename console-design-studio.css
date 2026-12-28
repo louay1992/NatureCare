@@ -11,14 +11,14 @@
 }
 .ds p,
 .ds small {
-  color: #486054;
+  color: var(--muted);
   line-height: 1.75;
 }
 .ds [role="status"]:empty {
   display: none;
 }
 .ds [role="status"] {
-  background: #e5f4e6;
+  background: var(--mint);
   padding: 12px;
   border-radius: 12px;
   position: sticky;
@@ -54,7 +54,7 @@
   margin: 0;
   padding: 16px;
   border: 1px solid #dfe6dc;
-  background: white;
+  background: var(--surface);
   border-radius: 20px;
 }
 .ds fieldset,
@@ -65,20 +65,20 @@
 .ds aside button,
 .ds-tags button {
   border: 1px solid #d5e0d6;
-  background: #f5f8f2;
+  background: var(--paper);
   text-align: start;
   padding: 12px;
   border-radius: 12px;
   display: grid;
   gap: 5px;
-  color: #143d27;
+  color: var(--ink);
   cursor: pointer;
   overflow-wrap: anywhere;
   min-height: 44px;
 }
 .ds aside button[aria-pressed="true"] {
   border: 2px solid #25623a;
-  background: #edf5e6;
+  background: var(--mint);
 }
 .ds-label,
 .ds label {
@@ -104,8 +104,8 @@
   border: 1px solid #839b89;
   min-height: 44px;
   border-radius: 10px;
-  color: #14301f;
-  background: #fff;
+  color: var(--ink);
+  background: var(--surface);
   font: inherit;
 }
 .ds input[type="file"] {

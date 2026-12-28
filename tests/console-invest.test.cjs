@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 test('the investments route is the investment centre with its eleven destinations, not the requirements placeholder', async () => {
   const {blankData} = await import('../console-model.js');
   const {renderPage} = await import('../console-views.js');
+  // Its files come when the section is opened (console-parts.js).
+  await (await import('../console-parts.js')).bring('invest');
   // No invest slice at all: the page must still draw (older state objects, the menu test).
   const html = renderPage({data: blankData(), route: 'investments', loaded: true, filters: {}, query: ''});
   assert.ok(!html.includes('مساحة متطلبات'), 'the static placeholder is gone');

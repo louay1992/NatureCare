@@ -6,6 +6,9 @@ import {escapeHTML as E, number as N, date, counted} from './console-model.js';
 import {badge, button, empty, icon, noRows, clearButton} from './console-views.js';
 import {contact} from './console-contact.js';
 import {foldNote, onPhone, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSearch, phoneTools} from './console-phone-lists.js';
+import {blankInvest} from './console-state.js';
+export {blankInvest} from './console-state.js';
+import {resultOf} from './console-results.js';
 
 export const INVEST_TABS = [
   ['overview', 'نظرة عامة', 'squares-four'], ['deposits', 'الإيداعات', 'download-simple'], ['wallets', 'المحافظ والكشوف', 'wallet'],
@@ -49,15 +52,6 @@ export const OPEN_DECISIONS = [
   ['الفرص الجماعية: فشل الاكتتاب والمبيعات المؤهلة', 'لا تُفعَّل الدفعة إلا باكتمال الحصص، والإلغاء قبل التفعيل يردّ الاكتتابات.'],
 ];
 
-// `arrive` is a one-shot flag: the list just changed shape (first content, empty, error), so it may animate in once.
-const list = (filters = {}) => ({filters, offset: 0, total: 0, rows: [], loaded: false, loading: false, error: '', arrive: false, shape: ''});
-export const blankInvest = () => ({
-  tab: 'overview', missing: false, loading: false, error: '', enter: '', changed: '', overview: null, settings: null, draft: {}, settingsNotice: '', qr: {},
-  deposits: list({channel: '', status: 'open', q: ''}), walletView: 'wallets', wallets: list({q: ''}), transfers: list({direction: '', q: ''}),
-  positions: list({model: '', status: '', q: ''}), campaigns: list({status: '', q: ''}), baskets: {...list(), enabled: false},
-  sales: list({attribution: '', state: '', link_status: '', q: ''}), coverage: list(),
-  settlements: {...list(), mode: 'closed_days', preview: null, previewLoading: false, previewError: ''}, log: list({entity: '', q: ''}),
-});
 
 // ---- small pieces ----------------------------------------------------------------------------------------------
 export const pill = (map, key, label) => badge(label || map[key]?.[0] || '—', map[key]?.[1] || 'gray');
@@ -93,7 +87,7 @@ function frame(key, l, heads, row, blank, card) {
   if (!l.loaded) return skeleton(6);
   const [title, text, icon] = blank, filtered = Object.entries(l.filters).some(([k, v]) => v && v !== FIRST_VIEW[key]?.[k]);
   const body = l.rows.length ? onPhone() ? phoneCards(l.rows.map(card)) : table(heads, l.rows.map(row)) : noRows({filtered, clear: clearButton('inv-clear', key), title, text, icon});
-  return `${l.error ? note('تعذّر التحديث: ' + l.error + ' المعروض آخر ما وصل من الخادم.', 'warn') : ''}<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}" aria-busy="${Boolean(l.loading)}">${body}</div>${pager(key, l)}`;
+  return `${l.error ? note('تعذّر التحديث: ' + l.error + ' المعروض آخر ما وصل من الخادم.', 'warn') : ''}<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}" aria-busy="${Boolean(l.loading)}"${l.rows.length ? resultOf(l.total || l.rows.length, 'سجل') : ''}>${body}</div>${pager(key, l)}`;
 }
 // On a phone the destination already carries the name of its list: a reader hears it, and its explanation is one line
 // that unfolds after the records. The filters stand behind one button, and the search takes the rest of the row.

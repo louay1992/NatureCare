@@ -110,7 +110,7 @@ test('customer thresholds | the view slides in like the other two, a save spins,
   const submit=form.locator('[type=submit]');
   await submit.click();
   assert.equal(await submit.evaluate(b=>b.classList.contains('is-busy')),true,'the save button is busy');
-  assert.equal(await submit.locator('.icon').evaluate(i=>getComputedStyle(i).animationName),'rank-spin','its arrows turn');
+  assert.equal(await submit.locator('.icon').evaluate(i=>getComputedStyle(i).animationName),'nc-spin','its arrows turn');
   await page.evaluate(()=>window.releaseSave());
   const row=page.locator('#page .cth-row').first();await row.waitFor();
   assert.equal(await row.getAttribute('data-saved'),'','the saved row is marked');

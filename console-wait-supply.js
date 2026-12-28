@@ -11,19 +11,17 @@
 // Kept visibly apart from the captains' own supply requests (console-supply.js): another badge and source label.
 import {arabicError} from './console-errors.js';
 import {showFieldErrors,tellForm,working} from './console-feedback.js';
-import {escapeHTML as E,number as N,longDate,longDateTime,span,counted} from './console-model.js';
+import {escapeHTML as E,number as N,longDate,longDateTime,span,counted,waiting} from './console-model.js';
 import {icon,button,badge,empty,listHead} from './console-views.js';
 import {onPhone,phoneTools} from './console-phone-lists.js';
 import {localPhone} from './mobile-number.js';
 import {contactLine,person} from './console-contact.js';
+import {WAIT_ROUTE,blankWaitSupply} from './console-state.js';
+import {ageText,ageTone} from './console-supply.js';
+import {resultOf} from './console-results.js';
 
-export const WAIT_ROUTE='wait-supply';
-export const blankWaitSupply=()=>({tab:'shipping',groups:null,loading:false,error:'',settings:null,settingsLoading:false,settingsError:'',
- open:null,qty:{},transfers:{},created:{},creating:null,notice:'',gateWarn:false});
 const TABS=[['shipping','المحافظات (شحن)','truck'],['direct','دمشق وريفها (توريد مباشر)','map-pin'],['settings','إعدادات الانتظار','sliders-horizontal']];
 export const groupKey=g=>g.route+':'+g.warehouse_id;
-const ageText=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'أقل من ساعة':h<24?span(Math.floor(h),'ساعة'):span(Math.floor(h/24),'يوم');};
-const ageTone=v=>{const h=(Date.now()-new Date(v).getTime())/36e5;return h>=72?'red':h>=24?'amber':'blue';};
 const orderNos=g=>[...new Set(g.items.flatMap(i=>(i.orders||[]).map(o=>o.order_no)))];
 const pieces=g=>g.items.reduce((a,i)=>a+Number(i.qty||0),0);
 const sourceTag=()=>'<span class="wsup-source">'+icon('basket')+'<span>من طلبات المسوّقات بانتظار التوريد</span></span>';
@@ -49,7 +47,7 @@ function groupTable(st,list){
 function settingsPanel(st,canEdit){
  const x=st.settings;
  if(st.settingsError&&!x)return `<div class="inventory-status" role="alert"><p>${E(st.settingsError)}</p>${button('إعادة المحاولة','wsup-refresh','settings')}</div>`;
- if(!x)return '<p class="padded" role="status">جارٍ قراءة إعدادات الانتظار…</p>';
+ if(!x)return waiting('جارٍ قراءة إعدادات الانتظار',{row:64,head:0,card:64,rows:4});
  const chosen=new Set((x.direct_supply_provinces||[]).map(p=>p.id));
  return `<form id="wsup-settings-form" data-unsaved class="wsup-settings" novalidate><fieldset ${canEdit?'':'disabled'}>
   <div class="wsup-set-grid">
@@ -67,16 +65,16 @@ function settingsPanel(st,canEdit){
 export function waitSupplyPage(s){
  const st=s.waitSupply||blankWaitSupply(),groups=st.groups,tab=st.tab;
  const counts={shipping:groups?groups.filter(g=>g.route==='shipping').length:null,direct:groups?groups.filter(g=>g.route==='direct').length:null};
- const tabs=`<nav class="segmented compact-tabs wsup-tabs" role="tablist" aria-label="طلبات انتظار المنتجات">${TABS.map(([k,l,i])=>`<button type="button" role="tab" aria-selected="${tab===k}" class="button ${tab===k?'selected':'plain'}" data-action="wsup-tab" data-value="${k}">${icon(i)}<span>${E(l)}</span>${counts[k]!=null?` <b class="tab-count">${N(counts[k])}</b>`:''}</button>`).join('')}</nav>`;
+ const tabs=`<nav class="segmented compact-tabs wsup-tabs" role="tablist" aria-label="طلبات انتظار المنتجات">${TABS.map(([k,l,i])=>`<button type="button" role="tab" aria-selected="${tab===k}" class="button ${tab===k?'selected':'plain'}" data-action="wsup-tab" data-value="${k}">${icon(i)}<span>${E(l)}</span>${counts[k]!=null?` <b class="tab-count">${N(counts[k])}</b>`:k in counts&&!st.error?' <b class="tab-count">…</b>':''}</button>`).join('')}</nav>`;
  const canEdit=!s.scoped||s.permissions?.get('stock')==='write';
  let body;
  if(tab==='settings')body=settingsPanel(st,canEdit);
  else if(st.error&&!groups)body=`<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','wsup-refresh')}</div>`;
- else if(!groups)body=`<div class="wsup-skeleton" role="status" aria-label="جارٍ تجميع طلبات الانتظار">${'<span></span>'.repeat(4)}</div>`;
+ else if(!groups)body=waiting('جارٍ تجميع طلبات الانتظار',{row:112,head:0,card:150,rows:4});
  else{
   const list=groups.filter(g=>g.route===tab);
   body=!list.length?empty(tab==='shipping'?'لا طلبات انتظار للشحن':'لا قوائم استلام في دمشق وريفها',tab==='shipping'?'حين تؤكد مسوّقة طلبًا بانتظار التوريد في محافظة، يظهر هنا في مسودة مناقلة لكابتن الوجهة.':'حين ينقص منتج عند كابتن في دمشق أو ريفها، يظهر هنا ما يستلمه من الرئيسي أو من كابتن آخر.','','','check-circle')
-   :`<div class="wsup-list-cards">${list.map((g,i)=>groupCard(st,g,i)).join('')}</div><div class="wsup-list-table">${groupTable(st,list)}</div>`;
+   :`<div class="wsup-list-cards"${resultOf(list.length,'نتيجة')}>${list.map((g,i)=>groupCard(st,g,i)).join('')}</div><div class="wsup-list-table">${groupTable(st,list)}</div>`;
  }
  const caption=tab==='shipping'?'مسودة مناقلة جاهزة لكل كابتن وجهة، من طلبات المسوّقات التي تنتظر التوريد. تختلف عن «طلبات التوريد» التي يرسلها الكابتن بنفسه.'
   :tab==='direct'?'ما يستلمه كل كابتن في دمشق وريفها: من المستودع الرئيسي، أو من كابتن آخر لديه المنتج.':'المدد التي تراها المسوّقة والكابتن، ومحافظات التوريد المباشر، ومفتاح التحقق عند الإرسال.';
@@ -103,7 +101,7 @@ export function groupSheet(st,g,canEdit){
   :`<div class="wsup-lines">${g.items.map(i=>`<article class="wsup-line pickup ${i.route}"><div class="wsup-line-head"><b>${E(i.name)}</b><small dir="ltr">${E(i.barcode||'بلا باركود')}</small></div>
    <p class="wsup-pickup">${icon(i.route==='direct_peer'?'users-three':'warehouse')}<b>${E(pickupWord(i))}</b>${contactLine(i.source_captain?.phone,'الكابتن '+(i.source_captain?.name||''))}<span class="wsup-pick-qty">× ${N(i.waiting)}</span></p>
    ${i.route==='direct_peer'&&i.source_captain?`<p class="wsup-reassign">${icon('info')} أو إسناد الطلب إلى الكابتن ${E(i.source_captain.name)} ليوصله من مخزونه.${canEdit?(i.orders||[]).map(o=>button('إسناد #'+o.order_no+' إلى '+i.source_captain.name,'wsup-assign',o.order_id+':'+i.source_captain.id,'text','arrow-left')).join(''):''}</p>`:''}${orders(i)}</article>`).join('')}</div>`;
- const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE · انتظار المنتجات</span><h2 id="sheet-title">${E(ship?'مسودة مناقلة · '+(g.captain_name||''):'قائمة استلام · '+(g.captain_name||''))}</h2><p>${E(ship?'لمسؤول الشحن':'للكابتن')} · ${counted(orderNos(g).length,'طلب')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ const head=`<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE · انتظار المنتجات</span><h2 id="sheet-title">${E(ship?'مسودة مناقلة · '+(g.captain_name||''):'قائمة استلام · '+(g.captain_name||''))}</h2><p>${E(ship?'لمسؤول الشحن':'للكابتن')} · ${counted(orderNos(g).length,'طلب')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const notice=done?`<div class="wsup-done" role="status">${icon('check-circle')}<span>أُنشئت مسودة المناقلة. يلزم تجهيزها وإرسالها من «مناقلات المستودعات».</span>${button('فتح المناقلة','transfer-view',done,'text','arrow-left')}</div>`:'';
  const actions=`<footer class="sheet-footer wsup-footer">${button('واتساب','wsup-share',key,'secondary','chat-circle')}${button('تحميل PDF','wsup-pdf',key,'secondary','download-simple')}
   ${ship&&canEdit&&!done?`<button type="button" class="button primary" data-action="wsup-create" data-value="${E(key)}" ${busy?'disabled aria-busy="true"':''}>${icon('truck')}<span>${busy?'جارٍ الإنشاء…':'إنشاء المناقلة'}</span></button>`:''}</footer>`;
@@ -145,17 +143,6 @@ function printGroup(st,g){
 }
 
 // ---- Home: one row per part that has waiting orders ----
-export function waitHomeItems(s){
- const groups=s.data?.waitSupply;if(!Array.isArray(groups)||!groups.length)return [];
- const out=[];
- for(const [route,label,tab] of [['shipping','مسودة مناقلة لطلبات الانتظار','shipping'],['direct','قائمة استلام في دمشق وريفها','direct']]){
-  const list=groups.filter(g=>g.route===route);if(!list.length)continue;
-  const oldest=list.map(g=>g.oldest).sort()[0];
-  out.push({tone:ageTone(oldest)==='red'?'red':'amber',icon:route==='shipping'?'truck':'basket',title:`${N(list.length)} ${label}`,
-   text:list.slice(0,3).map(g=>g.captain_name+' ('+(g.province_name||g.warehouse_name)+')').join('، '),meta:'من طلبات المسوّقات · الأقدم منذ '+ageText(oldest),label:'مراجعة',action:'wsup-home',value:tab});
- }
- return out;
-}
 
 /** host: {state, backend, sheet, render(), notify(), openRecord(html,record), closeSheet(), verifyAccess(), confirm(), session(), canEdit(), setBusy(v), homeChanged()} */
 export function waitSupplyController(host){

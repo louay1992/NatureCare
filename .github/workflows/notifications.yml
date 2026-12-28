@@ -2,7 +2,7 @@ name: Check notification flow
 on:
   push:
     branches: [main]
-    paths: ['auth-session.js', 'offline-*', 'vendor/**', 'app-refresh*', 'app-updates*', 'push*.js', 'native-push.js', 'mobile*', 'admin-mobile*', 'account-setup*', 'admin-email*', 'admin-subscription*', 'subscription-*.js', 'subscription-*.css', 'owner*', 'admin-workspace*', 'admin-motion*', 'sw.js', 'captain.html', 'admin.html', 'app-config.js', 'admin-app.js', 'captain-app.js', 'live-core.js', 'captain-live.js', 'admin.css', 'captain.css', 'manifest-*.json', 'supabase/**', 'tests/**', 'scripts/**', 'package*.json', 'netlify.toml', '.github/workflows/notifications.yml']
+    paths: ['auth-session.js', 'offline-*', 'vendor/**', 'console-version*', 'app-refresh*', 'app-updates*', 'push*.js', 'native-push.js', 'mobile*', 'admin-mobile*', 'account-setup*', 'admin-email*', 'admin-subscription*', 'subscription-*.js', 'subscription-*.css', 'owner*', 'admin-workspace*', 'admin-motion*', 'sw.js', 'captain.html', 'admin.html', 'app-config.js', 'admin-app.js', 'captain-app.js', 'live-core.js', 'captain-live.js', 'admin.css', 'captain.css', 'manifest-*.json', 'supabase/**', 'tests/**', 'scripts/**', 'package*.json', 'netlify.toml', '.github/workflows/notifications.yml']
   # Required checks must run for every PR, including documentation-only changes.
   pull_request:
     branches: [main]
@@ -145,6 +145,16 @@ jobs:
             commands: |
               node tests/console-scroll-bars-browser.cjs
               node tests/console-touch-targets-browser.cjs
+              node tests/console-speed-browser.cjs
+          - group: motion
+            commands: |
+              node tests/console-sheets-browser.cjs
+              node --test tests/console-motion-browser.cjs
+          # Every section and the main windows by axe-core, light and dark: one group for each width.
+          - group: accessibility-phone
+            commands: A11Y_PART=phone node tests/console-accessibility-browser.cjs
+          - group: accessibility-desktop
+            commands: A11Y_PART=desktop node tests/console-accessibility-browser.cjs
           - group: home
             commands: |
               node tests/console-home-layout-browser.cjs
@@ -162,6 +172,7 @@ jobs:
             commands: |
               node tests/console-links-browser.cjs
               node tests/console-audit-browser.cjs
+              node tests/console-parts-browser.cjs
           - group: record-ways
             commands: |
               node tests/console-next-step-browser.cjs
@@ -181,6 +192,8 @@ jobs:
             commands: node tests/console-evening-browser.cjs
           - group: pass
             commands: node tests/console-pass-browser.cjs
+          - group: version
+            commands: node tests/console-version-browser.cjs
           - group: prices
             commands: node tests/console-price-table-browser.cjs
           - group: filters
@@ -208,6 +221,13 @@ jobs:
             commands: node tests/console-order-call-browser.cjs
           - group: number-orders
             commands: node tests/console-number-orders-browser.cjs
+          # Tools that come with their own files when they are opened; these four journeys ran in no workflow before.
+          - group: own-tools
+            commands: |
+              node tests/ambience-console-browser.cjs
+              node tests/backup-center-browser.cjs
+              node tests/intro-center-browser.cjs
+              node tests/monthly-activity-admin-browser.cjs
           - group: record
             commands: |
               node tests/console-order-record-browser.cjs
@@ -336,6 +356,8 @@ jobs:
           - { name: orders, file: tests/console-live-browser.cjs }
           - { name: inventory, file: tests/console-live-stock-browser.cjs }
           - { name: home, file: tests/console-live-home-browser.cjs }
+          - { name: waiting, file: tests/console-waiting-browser.cjs }
+          - { name: response, file: tests/console-response-browser.cjs }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

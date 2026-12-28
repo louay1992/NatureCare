@@ -304,6 +304,8 @@ const gated={
   'captain-native':['preview','production-candidate','web-fixtures','exchange-journey'],
   'captain-transfer-acceptance':['apk','android','incentives'],
   'captain-peer-validation':['database','captain'],
+  // The console's main journeys on a phone, one job per engine (WebKit and Chromium).
+  'console-engines':['journeys'],
   // The customer store: its static checks and its journeys in a browser on the isolated local server.
   'customer-check':['static','journeys'],
   // Pricing and store management across the marketer, supervisor and customer apps on one local database.

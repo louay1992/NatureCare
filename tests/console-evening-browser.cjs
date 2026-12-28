@@ -55,8 +55,9 @@ const wide=page=>page.evaluate(()=>document.documentElement.scrollWidth-innerWid
 test('the way in: one line that says what no other line counts, and the page is loaded only when it is opened',async t=>{
  const asked=[],page=await go(t,'home',{size:PHONE}),{line,names,count,held,row,ready}=parts(page);page.on('request',r=>asked.push(r.url()));
  await line.getByText('4 كباتن لم تصل جولتهم').waitFor();assert.match(await plain(line),/^ما بقي قبل نهاية اليوم/);
- // It is no line of the list: what is counted is what the list shows, and the rounds, payments and decisions are counted there.
- const rows=await page.locator('.attention-group>.attention-row').count();assert.equal(await plain(page.locator('[data-attention-count]')),rows+' بنود');
+ // One item more than the rows of the list: what no row there says. The rounds, payments and decisions are counted by theirs.
+ const rows=await page.locator('.attention-group>.attention-row').count();assert.equal(await plain(page.locator('[data-attention-count]')),(rows+1)+' بنود','the missing rounds are one more');
+ for(const at of ['.nav-item[href$="#home"] b','.tab-item[data-tab=home] .tab-badge'])assert.equal(await page.locator(at).evaluate(el=>el.textContent.trim()),String(rows+1),at);
  assert.equal(await line.evaluate(el=>el.closest('.attention-panel')!==null&&el.closest('[data-attention-list]')===null),true);
  assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name).filter(n=>/console-evening(-page\.js|\.css)/.test(n))),[],'nothing of the page before it is opened');
  await line.scrollIntoViewIfNeeded();const stood=await page.evaluate(()=>scrollY);
@@ -99,8 +100,12 @@ test('18:00 comes while the page and the home are open: the group enters the cou
  const at={time:new Date('2026-12-20T14:59:20Z')},page=await go(t,'evening',{time:at}),{group,count,ready}=parts(page);
  await ready();await page.locator('.evening-early').waitFor();await page.clock.fastForward(55000);await count('missing').getByText('4').waitFor();
  const home=await go(t,'home',{time:at}),{line}=parts(home);await home.locator('.attention-group>.attention-row').first().waitFor();
+ // Before 18:00 the line is outside the number, and at 18:00 it enters it, on the page and in the menu alike.
+ const numbers=()=>home.evaluate(()=>[parseInt(document.querySelector('[data-attention-count]').textContent),Number(document.querySelector('.nav-item[href$="#home"] b').textContent),document.querySelectorAll('.attention-group>.attention-row').length]);
+ assert.equal(await line.locator('.round-icon.green').count(),1);const early=await numbers();assert.deepEqual(early,[early[2],early[2],early[2]]);
  // He got his cash after the home was read: the number is of the balances of this moment.
  await home.evaluate(()=>{window.balances=window.balances.map(b=>b.name==='سعيد'?{...b,balance:70000}:b);});await home.clock.fastForward(55000);await line.getByText('5 كباتن لم تصل جولتهم').waitFor();
+ assert.equal(await line.locator('.round-icon.amber').count(),1);const followed=await numbers();assert.deepEqual(followed,[followed[2]+1,followed[2]+1,followed[2]]);
  assert.equal(await group('missing').evaluate(el=>el.tagName),'SECTION');
  // A device that slept over the hour ran no timer: it is told when it wakes.
  const slept=await go(t,'home',{time:at}),late=parts(slept).line;await late.getByText('تُتابع جولات الكباتن من 18:00').waitFor();

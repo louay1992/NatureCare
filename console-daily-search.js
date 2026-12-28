@@ -1,7 +1,6 @@
-import {escapeHTML as E,matches,ROUTES,amount,shortDate,longDate} from './console-model.js';
+import {escapeHTML as E,matches,ROUTES,amount,shortDate,longDate,statusKey,statusPill} from './console-model.js';
 import {menuEntry,plain,sectionTabs} from './console-presentation.js';
 import {fold,searchNumber} from './console-search.js';
-import {statusKey,statusPill} from './console-orders.js';
 import {postponedFlag} from './console-postponed.js';
 import {callLink,numberText} from './console-contact.js';
 

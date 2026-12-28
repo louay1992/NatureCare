@@ -4,8 +4,7 @@
 // behind a button.
 import {escapeHTML as E,number as N,counted,date} from './console-model.js';
 import {clock,dayKey,dayWord,longDate} from './console-format.js';
-import {button,empty,icon,readError} from './console-views.js';
-import {sheetHead} from './console-forms.js';
+import {button,empty,icon,readError,sheetHead} from './console-views.js';
 import {missingFunction,working} from './console-feedback.js';
 import {wayTo} from './console-way.js';
 

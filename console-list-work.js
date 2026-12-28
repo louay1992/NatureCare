@@ -9,6 +9,12 @@ import {escapeHTML as E,counted} from './console-model.js';
 import {arabicError,missingFunction,noAnswer,unknownOutcome} from './console-errors.js';
 import {icon} from './console-views.js';
 import {calm,phone} from './console-shell.js';
+import {appointmentMissed} from './console-postponed.js';
+
+// What an order is called where it stands alone: beside its box, in the bar of what is ticked, in the message of a step.
+// status, captain, source, area and agreed (the appointment her customer agreed to) say what a step on it needs (console-order-steps.js).
+export const orderItem=o=>({id:o.id,title:'الطلب #'+o.order_no,who:o.customer_name||'',status:o.status,captain:o.captain_id||'',captainName:o.captain||'',source:o.order_source||'',area:o.area_id||'',
+ agreed:o.postponed?.confirmed&&!appointmentMissed(o.postponed)?{deliver_from:o.postponed.deliver_from,deliver_to:o.postponed.deliver_to||o.postponed.deliver_from}:null});
 
 /** What the server takes in one step. */
 export const MOST=50;
@@ -384,6 +390,8 @@ export function createListWork(host){
  document.addEventListener('click',e=>{const mine=swallow&&Date.now()-swallow<400;swallow=0;if(mine&&e.target.closest?.('#page')){e.preventDefault();e.stopImmediatePropagation();}},true);
 
  return {picks,painted:paint,leave,reset,step,run,close,current,
+  /** Rows are ticked in some list, or a step on them is under way. */
+  get held(){return running||[...kept.values()].some(p=>p.size>0);},
   /** Whether the list on screen can be ticked now, and what its bar can do. */
   on(){const name=here();return !!(name&&picks(name)?.ready);},
   actions(){const name=here();return name?actionsOf(name):[];},

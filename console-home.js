@@ -6,17 +6,16 @@
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
 import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,counted,span,ago} from './console-model.js';
-import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
-import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
-import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
+import {icon,button,badge,empty,emptyMark,panelHead,attentionRow} from './console-views.js';
+import {opsHomePanel,opsHomeItems,requestsHomeItem,requestsHomePanel,peerHomePanel,peerHomeItems} from './console-home-work.js';
 import {eveningCount,eveningLine} from './console-evening.js';
 import {passLine} from './console-pass.js';
-import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
+import {tasksLeft,queueMark} from './console-presentation.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
 import {waitingItems,waitingRow} from './console-waiting.js';
 import {contact} from './console-contact.js';
-import {AUDIT_KINDS,VERBS} from './console-audit.js';
+import {AUDIT_KINDS,VERBS} from './console-state.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 // Three names say which ones; the rest are counted, and the row opens the whole list (finding 48). One name more than
@@ -54,10 +53,11 @@ export function attentionItems(s){
  if(!server)return local.map(x=>({...x,local:true}));
  return [...server.filter(x=>ATTENTION[x.id]).map(x=>({...x,server:true})),...local.filter(x=>LOCAL_ONLY.has(x.id)).map(x=>({...x,local:true}))];
 }
-// Every row the list shows, from every source, so the menu badge always equals the rows on the page.
+// Every row the list shows, from every source, so the menu badge always equals the page; and the line above them, one item like
+// any of them, while it names captains whose round did not arrive (from 18:00, console-evening.js).
 export function attentionCount(s){
  if(!s.loaded)return 0;
- return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+Number(Boolean(requestsHomeItem(s.captainRequests?.summary)))+peerHomeItems(s.peerTransfers?.summary).length+waitingItems(s).length;
+ return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+Number(Boolean(requestsHomeItem(s.captainRequests?.summary)))+peerHomeItems(s.peerTransfers?.summary).length+waitingItems(s).length+Number(Boolean(eveningCount(s)));
 }
 function editRows(x){
  return `<div class="attention-subrows">${(x.rows||[]).map(r=>`<div class="list-row" data-sub-row="${E(r.id)}"><div class="grow"><h3>طلب <bdi dir="ltr">#${E(r.order_no)}</bdi> · ${E(r.items||'')}</h3><p>${[E('الكابتن '+r.captain),E('المسوّقة '+r.marketer)+' '+contact(r.marketer_phone,'المسوّقة '+r.marketer),r.supervisor?E('المشرفة '+r.supervisor):''].filter(Boolean).join(' · ')} · ${E(ago(r.created_at))}</p></div>${button('عرض الطلب','order',r.order_id,'text')}${button('اعتماد دون ربح','order-edit-decide',r.id+':approve','secondary')}${button('رفض','order-edit-decide',r.id+':reject','secondary')}</div>`).join('')}</div>`;
@@ -128,12 +128,16 @@ export function unfoldAttention(s){
 export function syncAttention(s,{still=false}={}){
  const list=document.querySelector('[data-attention-list]');if(!list)return;
  const rows=list.querySelectorAll(WAITING_ROWS),loaded=list.dataset.loaded==='true'||Boolean(s?.loaded);
- const count=document.querySelector('[data-attention-count]');
- if(count){count.textContent=loaded?counted(rows.length,'بند'):'…';count.className='badge '+(!loaded?'gray':rows.length?'amber':'green');}
+ const count=document.querySelector('[data-attention-count]'),missing=!!document.querySelector('.evening-line[data-missing]'),total=rows.length+Number(missing);
+ if(count){count.textContent=loaded?counted(total,'بند'):'…';count.className='badge '+(!loaded?'gray':total?'amber':'green');}
  const shortcut=document.querySelector('[data-overview-count]');
- if(shortcut)shortcut.textContent=loaded?N(rows.length):'…';
+ if(shortcut)shortcut.textContent=loaded?N(total):'…';
+ const over=list.querySelector('.attention-empty'),any=missing||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*'),mark=over?.querySelector('.empty-icon');
  // Nor does it say that nothing needs her while the line above names captains whose round did not arrive.
- list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*')||!!document.querySelector('.evening-line[data-missing]'));
+ over?.toggleAttribute('hidden',!loaded||any);
+ // The last of them is done: the flower opens once (queueMark). What is recounted meanwhile does not start it again.
+ if(loaded){tasksLeft('home',any?1:0);if(any)list.dataset.result=counted(total,'بند');else delete list.dataset.result;}
+ if(loaded&&!any&&mark&&!mark.querySelector('.nc-ended'))mark.innerHTML=emptyMark(queueMark('home','check-circle'));
  const urgent=document.querySelector('[data-work-urgent]');
  if(urgent){
   const high=list.querySelectorAll(WAITING_ROWS+'.tone-red').length;

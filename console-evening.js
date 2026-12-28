@@ -44,12 +44,12 @@ export function eveningCount(s){
  if(!s.loaded||!followed()||day?.key!==key||cashFailed===s.data)return null;
  return missingRounds(s.data.balances||[],[...day.sent,...(summary?.today?.key===key?summary.today.sent:[])]).length;
 }
-/** The way in, under the head of «يحتاج تدخلك». It is no item of the list: its words say the one thing no line there says, and
-    the rounds, the payments and the decisions that wait stay counted by theirs. */
+/** The way in, under the head of «يحتاج تدخلك». From 18:00 the captains whose round did not arrive make it one item of the number
+    there (attentionCount). The rounds, the payments and the decisions that wait stay counted by their own rows. */
 export function eveningLine(s){
  const n=eveningCount(s);
  const said=!followed()?`تُتابع جولات الكباتن من ${FOLLOWED_FROM}`:n===null?'الكباتن والجولات والدفعات والقرارات':n?notArrived(n):holding(s.data.balances||[]).length?'كل من معه نقد أرسل جولته':'لا كابتن معه نقد';
- return `<button type="button" class="evening-line" data-action="evening-open"${n?` data-missing="${n}"`:''}><span class="round-icon green">${icon('check-circle')}</span><span class="evening-line-copy"><b>${EVENING_TITLE}</b><small>${E(said)}</small></span>${icon('caret-left')}</button>`;
+ return `<button type="button" class="evening-line" data-action="evening-open"${n?` data-missing="${n}"`:''}><span class="round-icon ${n?'amber':'green'}">${icon('check-circle')}</span><span class="evening-line-copy"><b>${EVENING_TITLE}</b><small>${E(said)}</small></span>${icon('caret-left')}</button>`;
 }
 /** Brought up to date where it stands: by a new answer, and by the clock. */
 export function paintEveningLine(s){
@@ -58,6 +58,7 @@ export function paintEveningLine(s){
  if(line.isEqualNode(next))return;
  line.querySelector('small').textContent=next.querySelector('small').textContent;line.toggleAttribute('data-missing',false);
  if(next.dataset.missing)line.dataset.missing=next.dataset.missing;
+ line.querySelector('.round-icon').className=next.querySelector('.round-icon').className;
 }
 export const eveningHead=(at='')=>`<header class="evening-head"><div>${button('الرئيسية','evening-back','','text','arrow-right')}<h1>${EVENING_TITLE}</h1>
   <p>${E(weekDate(dayStart()))}${at?` · آخر تحديث ${E(clock(at))}`:''}</p></div>${button('تحديث','evening-refresh','','secondary','arrows-clockwise')}</header>`;
