@@ -155,4 +155,4 @@ html[data-nc-style] .pass-line .button { flex:none;min-height:48px;padding-inlin
 .home-workspace .evening-line ~ .attention-list .attention-empty .empty { padding-block:16px }
 .home-workspace .evening-line ~ .attention-list .attention-empty .empty-icon { width:44px;height:44px;border-radius:12px }
 /* Under both lines, which say already that nothing waits, the words are enough. */
-.home-workspace .pass-line:not([data-waits]) ~ .attention-list .attention-empty .empty-icon { display:none }
+.home-workspace .pass-line:not([data-waits]) ~ .attention-list .attention-empty .empty-icon:not(:has(> .nc-ended)) { display:none }
