@@ -37,7 +37,8 @@ const back={
 test('each migration of the package can be taken back as it says, and leaves what there was',async t=>{
  const {PGlite}=await import('@electric-sql/pglite'),db=new PGlite();t.after(()=>db.close());
  const before={},picture=async()=>new Map((await db.query(PICTURE)).rows.map(r=>[r.kind+' '+r.name,r.body]));
- await bootstrap(db,{beforeMigration:async file=>{if(FILES.includes(file))before[file]=await picture();}});
+ // A migration after the last of these would have to go back first.
+ await bootstrap(db,{migrationFiles:fs.readdirSync(dir).sort().filter(f=>f<=FILES.at(-1)),beforeMigration:async file=>{if(FILES.includes(file))before[file]=await picture();}});
  for(const file of [...FILES].reverse())await t.test(file,async()=>{
   await db.exec(back[file](file));
   const now=await picture(),was=before[file];
