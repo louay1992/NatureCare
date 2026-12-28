@@ -1140,7 +1140,8 @@ function press(route,opts){
  coming=route;lightSection(route);
  // What takes time elsewhere is asked for before the page is built, not after. A section opened for the first time has a moment for
  // its files and its rows, so that its page is built once, with them; on a slow line it says that it waits.
- const enter=()=>{if(coming===route)navigate(route,{},opts);};
+ // An address opened meanwhile, of which the page is told next, is the last word (popstate).
+ const from=location.hash,enter=()=>{if(coming===route&&(history.state!==null||location.hash===from))navigate(route,{},opts);};
  afterPaint(()=>{
   if(coming!==route)return;
   const ask=!state.scoped&&{orders:askOrders,catalogue:askCatalogue}[route],first=ask&&!(route==='orders'?state.orders.result:state.catalogue.data);
@@ -5035,6 +5036,8 @@ window.addEventListener('popstate',async e=>{
   return;
  }
  if(!state.user)return;
+ // A step or a new address is the last word over a section that was pressed and is not here yet.
+ if(coming){coming='';lightSection(state.route);}
  // A window that asks for a step stands over what is open: Back closes it (console-step-window.js), and what is under it stays.
  if(stepOpen()){sheet.open&&sheetDepth>0?stepIn(sheetDepth):nav.commit(state.route,{list:onList()});return;}
  if(adminAi.isOpen())adminAi.close(false);

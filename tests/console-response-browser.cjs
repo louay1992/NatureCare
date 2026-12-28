@@ -25,6 +25,16 @@ for(const [name,size,bar] of [['phone',PHONE,'.tabbar'],['desk',DESK,'.sidebar']
   assert.equal(await page.evaluate(()=>location.hash),'#finance');
   await page.goBack();await page.waitForFunction(()=>document.getElementById('main').dataset.route==='home');
  });
+ test('an address that is opened right after a press is the last word: '+name,async t=>{
+  const page=await open(t,'home',{size});await page.locator('#page .today-kpi').first().waitFor();
+  // With no answer yet, and with the page just told of the press; the section she stands in, and another one.
+  for(const [to,where] of [['home?','home'],['finance','finance']])for(const frames of [0,1]){
+   await page.evaluate(()=>{location.hash='home';});await page.waitForFunction(()=>document.getElementById('main').dataset.route==='home');await page.waitForTimeout(150);
+   await page.evaluate(async([bar,to,frames])=>{document.querySelector(`${bar} a[href$="#orders"]`).click();for(let i=0;i<frames;i++)await new Promise(requestAnimationFrame);location.hash=to;},[bar,to,frames]);
+   await page.waitForTimeout(400);
+   assert.deepEqual(await page.evaluate(()=>[document.getElementById('main').dataset.route,document.querySelector('.nav-item.selected').hash]),[where,'#'+where],to+' after '+frames);
+  }
+ });
  test('a second press on the section she is in keeps it: '+name,async t=>{
   const page=await open(t,'home',{size});await page.locator('#page .today-kpi').first().waitFor();
   await page.evaluate(bar=>{for(const to of ['orders','home'])document.querySelector(`${bar} a[href$="#${to}"]`).click();},bar);
