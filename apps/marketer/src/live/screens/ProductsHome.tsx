@@ -1,3 +1,17 @@
+import { CollectionPull, platformRefresh } from "../collection/CollectionPull";
+import { NeedControls, useCatalogueSearch } from "../collection/CatalogueSearch";
+import { ProvinceFilterChip, ProvinceFilterSheet, ProvinceScope } from "../storefront/AvailabilityParts";
+import { inStock } from "../collection/priceScale";
+import { useAvailabilityCatalogue } from "../storefront/availabilityService";
+import { needResults } from "../storefront/needs";
+import { useCollection } from "../collection/CollectionContext";
+import { useCollectionPalette } from "../collection/collectionPalette";
+import { SellingModes, Shortcuts, Comparison } from "../collection/SellingModes";
+import { CampaignBanner } from "../collection/CampaignBanner";
+import { collectionLayout, catalogueDesktop } from "../collection/campaigns";
+import { Filters } from "./Catalog";
+import { catalogueResults, defaultFilters, filterCount, sortsFor, type CatalogueFilters, type Sort } from "../storefront/catalogue";
+import { useHomeRails, useOfferTime } from "../storefront/useHomeRails";
 import { cardPass } from "../imageCache/idlePass";
 import { inCartIds } from "../storefront/options";
 // «المنتجات»: the tab's entry (owner's catalogue brief, 5 December 2026). Under the brand bar and its search pill come one
@@ -18,14 +32,14 @@ import { productRowKey, renderProductRow } from "../cataloguePages";
 import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
-import { LinearGradient } from "expo-linear-gradient";
+
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
-import { ArrowLeft, Leaf, Search, SearchX, type LucideIcon } from "lucide-react-native";
+import { ArrowLeft, Heart, Leaf, Search, SearchX, SlidersHorizontal, UsersRound, type LucideIcon } from "lucide-react-native";
 import { SkeletonRegion, PromoBanner, inputFontSize } from "@naturecare/ui";
 import { CategoryStrip } from "../storefront/CategoryStrip";
 import { CategoryArt } from "../storefront/CategoryArt";
 import { Button, Empty, Skeleton, Txt } from "../../design/kit";
-import { font, radius, shadow, space, touch } from "../../design/tokens";
+import { font, radius, shadow, space } from "../../design/tokens";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { BrandIcon, useIconStyle } from "../../design/icons";
@@ -35,11 +49,9 @@ import type { Catalog, Item, Product } from "../model";
 import { usePortalInset } from "../plus/portal/PortalHost";
 import { ProductTile, type PricingTile, type ViewNode } from "../storefront/cards";
 import { SearchClear, rtlRow } from "../storefront/controls";
-import type { Sort } from "../storefront/catalogue";
 import type { PriceDisplay } from "../storefront/pricing";
 import { HomeDeals } from "../storefront/HomeDeals";
 import { HomeRailRow, type Wave } from "../storefront/HomeRailRow";
-import { useHomeRails } from "../storefront/useHomeRails";
 import { categoryRow, homeBanner, railCollection, homeLayout, homeProducts, matchCategories, railCardWidth, searchScope, sectionTitle,
   type HomeBanner, type HomeRail } from "../storefront/productsHome";
 
@@ -62,7 +74,11 @@ const settleCurve = Easing.bezier(0.16, 1, 0.3, 1);
 // show it in place (the band mounts on each visit: Shell's homeShown).
 let bandRevealed = false;
 
-export function ProductsBand({ options, cart, query, setQuery, placeholder, gutter, inputRef, heading, hideSearch }: {
+export function ProductsBand({ options, cart, query, setQuery, placeholder, gutter, inputRef, heading, hideSearch, team, plus, filters, favorites }: {
+  favorites?:()=>void;
+  team?: () => void;
+  plus?: () => void;
+  filters?: () => void;
   heading?: React.ReactNode;
   hideSearch?: boolean;
   /** The catalogue's options (right, in right-to-left). */
@@ -75,7 +91,11 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
   gutter: number;
   inputRef: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
 }) {
-  const color = usePalette();
+  const color = useCollectionPalette();
+  const {width,height}=useWindowDimensions();
+  const short=height<=660 && width<500;
+  const wide=width>=640 && !!filters;
+  const edge=filters?Math.max(13,Math.min(29,Math.round(width*.038))):gutter;
   const styles = useStyles();
   const animated = useIconStyle() === "animated";
   const [reveal] = useState(() => !bandRevealed);
@@ -83,30 +103,52 @@ export function ProductsBand({ options, cart, query, setQuery, placeholder, gutt
   const [focusCount, setFocusCount] = useState(0);
   // The pill shows its own focus (a gold edge) instead of the field's outline inside it.
   const [focused, setFocused] = useState(false);
-  return (
-    <View testID="products-band">
-      <LinearGradient colors={[color.heroFrom, color.heroTo]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={styles.band}>
-        <View pointerEvents="none" style={styles.bandGlow} />
-        <View style={[styles.bandRow, webColumn]}>
-          <View style={styles.bandSide}>{options}</View>
-          {heading ?? <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel="منتجات NatureCare">
-            <LiveBrandMark size={32} animated={reveal} />
-            <Txt kind="heading" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.15} style={styles.wordmark}>NatureCare</Txt>
-          </View>}
-          <View style={[styles.bandSide, styles.bandEnd]}>{cart}</View>
-        </View>
-        {!hideSearch && <View style={[styles.pillWrap, webColumn, { paddingHorizontal: gutter }]}>
-          <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={[styles.pill, focused && styles.pillFocused]}>
+  const mark = (heading ?? <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel="منتجات NatureCare">
+            <LiveBrandMark fallback={require("../../../assets/collection/sprout.webp")} size={width<360?19:23} animated={reveal} />
+            <Txt kind="heading" tone="onHero" numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.wordmark,{fontSize:width<360?18:22,color:color.onHero}]}>NatureCare</Txt>
+          </View>);
+  const plusLink = (!!plus && <Pressable testID="products-plus" accessibilityRole="button" accessibilityLabel="NatureCare Plus" onPress={plus} style={({pressed})=>[styles.plus,pressed && styles.pressed]}>
+              <Txt numberOfLines={1} maxFontSizeMultiplier={1.1} style={{fontFamily:font.wordmark,fontSize:width<360?13:16,color:color.heroAccent}}>Plus</Txt>
+            </Pressable>);
+  const teamLink = (!!team && <Pressable testID="products-team" accessibilityRole="button" accessibilityLabel="فريقي" onPress={team} style={({pressed})=>[styles.plus,pressed&&styles.pressed]}>
+              <UsersRound size={22} color={color.onHero} aria-hidden />
+            </Pressable>);
+  const search = (!hideSearch && <View style={[webColumn, { paddingHorizontal: edge },wide&&{flex:1,maxWidth:620,paddingHorizontal:0}]}>
+          <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={[styles.pill, {height:short?41:45}, focused && styles.pillFocused]}>
+            <View style={styles.pillIcon} accessible={false} importantForAccessibility="no-hide-descendants">
+              <BrandIcon name="search" focus={focusCount} classic={{ draw: () => <Search size={20} color={color.brand} /> }} size={20} color={color.brand} />
+            </View>
             <TextInput ref={inputRef} testID="products-search" accessibilityLabel={placeholder} placeholder={placeholder} value={query} onChangeText={setQuery}
-              returnKeyType="search" placeholderTextColor={color.inkFaint} maxLength={140} style={styles.pillInput}
+              returnKeyType="search" placeholderTextColor={color.inkFaint} maxLength={140} style={[styles.pillInput,Platform.OS==="web" && !focused && !query && {fontSize:14}]}
               onFocus={() => { setFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setFocused(false)} />
             <SearchClear query={query} clear={() => setQuery("")} />
-            <View style={styles.pillIcon} accessible={false} importantForAccessibility="no-hide-descendants">
-              <BrandIcon name="search" focus={focusCount} classic={{ draw: () => <Search size={17} color={color.onBrand} strokeWidth={2.2} /> }} size={17} color={color.onBrand} />
-            </View>
+            {filters && <Pressable accessibilityRole="button" accessibilityLabel="ترتيب وتصفية المنتجات" testID="products-filters" onPress={filters}
+              style={({pressed})=>[styles.filters,{width:width<360?51:52},pressed&&styles.pressed]}><SlidersHorizontal size={20} color={color.ink} aria-hidden /></Pressable>}
           </Pressable>
-        </View>}
-      </LinearGradient>
+        </View>);
+  if(wide) return <View testID="products-band" style={{backgroundColor:color.heroFrom,alignItems:"center"}}>
+    <View style={[rtlRow,{width:"100%",maxWidth:1370,paddingHorizontal:width<990?16:40,minHeight:71,gap:width<990?10:24,justifyContent:"space-between"}]}>
+      <View style={[rtlRow,{width:width<990?214:235,gap:width<990?0:4}]}>{options}{mark}{plusLink}</View>
+      {search}
+      <View style={[rtlRow,{gap:width<990?0:6,minWidth:width<990?0:154,justifyContent:"flex-end"}]}>{teamLink}
+        {favorites&&width>=820&&<Pressable onPress={favorites} accessibilityRole="button" accessibilityLabel="المفضّلة"
+          style={({pressed})=>[styles.plus,{minWidth:44},pressed&&styles.pressed]}><Heart size={21} color={color.onHero}/></Pressable>}
+        {cart}
+      </View>
+    </View>
+  </View>;
+  return (
+    <View testID="products-band">
+      <View style={[styles.band, {backgroundColor:color.heroFrom,paddingBottom:short?7:10}]}>
+        <View style={[styles.bandRow, webColumn, {height:short?44:53}]}>
+          <View style={[styles.bandSide,{width:width<360?79:94}]}>{options}
+            {plusLink}</View>
+          {mark}
+          <View style={[styles.bandSide, styles.bandEnd,{width:width<360?79:94}]}>
+            {teamLink}{cart}</View>
+        </View>
+        {search}
+      </View>
     </View>
   );
 }
@@ -170,7 +212,10 @@ function HomeSkeleton({ banner, circle, columns, aspect, gutter }: { banner: num
 
 /** Memoized: Shell hands it stable callbacks, so it re-renders only when what it shows changes. */
 export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorites, profits, hideAmounts, priceDisplay, category, setCategory, query, setQuery, open, quickAdd,
-  toggleFavorite, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, design, pricing, actions, ownRails, ownBlock, hero, allTitle }: {
+  toggleFavorite, openAll, openBanner, frame, here, loading, failed, onRetry, addCombo, design, pricing, actions, ownRails, ownBlock, hero, allTitle, selling, filterOpen, closeFilter }: {
+  selling?: boolean;
+  filterOpen?: boolean;
+  closeFilter?: () => void;
   pricing?: (product: Product) => PricingTile;
   actions?: React.ReactNode;
   /** The customer showcase: her own rails (picks, collections) before the automatic ones; their «عرض الكل» opens each. */
@@ -214,26 +259,44 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const styles = useStyles();
   const { width: windowWidth, height, fontScale } = useWindowDimensions();
   // In a wide browser window the screen reads in the centred column (design/webColumn): size from that, not the window.
-  const width = columnWidth(windowWidth, Platform.OS);
-  const layout = homeLayout(width, height, fontScale);
+  const desktop=!!selling && Platform.OS==="web" && windowWidth>=990;
+  const width=desktop?catalogueDesktop(windowWidth).grid:selling?windowWidth:columnWidth(windowWidth, Platform.OS);
+  const view = useCollection(), palette = useCollectionPalette(), now=useOfferTime();
+  const [filters,setFilters]=useState<CatalogueFilters>(defaultFilters);
+  const [sort,setSort]=useState<Sort>("default");
+  const fast=!!(selling && view?.fast);
+  const chosen=collectionLayout(width,height,fontScale,desktop);
+  const layout = selling?chosen:homeLayout(width, height, fontScale);
+  const availability = useAvailabilityCatalogue();
+  const searchTools=useCatalogueSearch(query,catalog,!!selling && !hideAmounts);
+  const {provinceFilter,changeProvince,pickingProvince,setPickingProvince,need}=searchTools;
+  const filtered=!!selling && (!!filterCount(filters) || sort!=="default" || !!provinceFilter || !!need);
+
   const aspect = layout.columns === 1 ? 1.9 : 1.45;
   const search = useDeferredValue(query).trim();
   const entrySearch = !category && !!search;
   const banner = useMemo(() => homeBanner(catalog), [catalog]);
   const row = useMemo(() => categoryRow(catalog), [catalog]);
   const section = useMemo(() => sectionTitle(catalog, category), [catalog, category]);
-  const items = useMemo(() => homeProducts(catalog, category, search), [catalog, category, search]);
+  const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
+  const source = useMemo(()=> fast && !category && !search ? {...catalog,products:[...catalog.products].sort((a,b)=>(a.popular_rank??Infinity)-(b.popular_rank??Infinity))}:catalog,[fast,category,search,catalog]);
+  const find = useCallback((next: CatalogueFilters, order:Sort, cat=category, province=provinceFilter)=>{
+    const activeNeed = province === provinceFilter ? need : null;
+    const found=catalogueResults(source,cat,activeNeed?"":search,next,order,favoriteIds,now,undefined,profits);
+    const selected = inStock(found, next.immediate, province, availability);
+    return activeNeed ? needResults(selected,activeNeed,source,now,availability,province,profits) : selected;
+  }, [source,category,search,favoriteIds,now,profits,need,availability,provinceFilter]);
+  const items = useMemo(() => filtered || fast ? find(filters,sort) : homeProducts(catalog, category, search), [filtered,fast,find,filters,sort,catalog,category,search]);
   const matches = useMemo(() => (entrySearch ? matchCategories(catalog, search) : []), [catalog, search, entrySearch]);
   // Each category's count and picture, for the search's results (the same rule as the circles).
   const places = useMemo(() => new Map(row.items.map((item) => [item.id, item])), [row]);
-  const columns = layout.columns;
-  const { rows, scope: answer, more } = useProductRows(items, columns, JSON.stringify([search, category]));
-  const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
+  const columns = fast ? (desktop && width >= 820 && fontScale <= 1.15 ? 2 : 1) : layout.columns;
+  const { rows, scope: answer, more } = useProductRows(items, columns, JSON.stringify([search, category, fast, filters, sort, provinceFilter?.province_id, need]));
   const inCart = useMemo(() => inCartIds(cart, catalog), [cart, catalog]);
   const automatic = useHomeRails(catalog);
-  const rails = useMemo(() => (ownRails?.length ? [...ownRails, ...automatic] : automatic), [ownRails, automatic]);
+  const rails = useMemo(() => (ownRails?.length ? [...ownRails, ...automatic] : selling ? [...automatic].sort((a,b)=>Number(b.key==="popular")-Number(a.key==="popular")) : automatic), [ownRails, automatic,selling]);
   // The rails belong to the entry itself: a category or a search steps them aside, as it does the banner.
-  const railsShown = !category && !search && rails.length > 0;
+  const railsShown = !fast && !filtered && !category && !search && rails.length > 0;
   const motionOff = useReducedMotionSetting();
   const [wave, setWave] = useState<Wave>("waiting");
   // Adjusted while rendering (React's pattern for state that follows props): no extra frame drawn in the old state.
@@ -264,7 +327,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
     if (motionOff) { appear.set(1); return; }
     appear.set(0);
     appear.set(withTiming(1, { duration: gridSettleMs, easing: settleCurve, reduceMotion: ReduceMotion.System }));
-  }, [category, motionOff, appear]);
+  }, [category, fast, motionOff, appear]);
 
   // Her place in the list survives a visit to a product (the tab stays mounted; this also covers a host that forgets).
   const listRef = useRef<FlashListRef<Product[]>>(null);
@@ -289,7 +352,7 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const placeAnswer = useEffectEvent(() => {
     const choice = stripChoice.current;
     stripChoice.current = null;
-    const y = choice?.id === category ? choice.y : 0;
+    const y = choice?.id === category && !selling ? choice.y : 0;
     offset.current = y;
     listRef.current?.scrollToOffset({ offset: y, animated: false });
   });
@@ -309,13 +372,13 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
   const scope = searchScope(catalog, category);
   const allScope: HomeScope = entrySearch ? { category: "", query: search } : { category, collection: section.collection, query: search || undefined };
   const countLabel = search ? resultsCount(items.length) : productsCount(items.length);
-  const sectionName = entrySearch ? "نتائج البحث" : !category && allTitle ? allTitle : section.title;
+  const sectionName = entrySearch ? "نتائج البحث" : fast && !category ? "المنتجات" : !category && allTitle ? allTitle : section.title;
   const pad = { paddingHorizontal: layout.gutter };
-  const railWidth = railCardWidth(width, layout.columns, layout.gutter);
+  const railWidth = selling ? (width-2*layout.gutter-(layout.columns-1)*13)/layout.columns : railCardWidth(width, layout.columns, layout.gutter);
   /** A shop card in the grid or in a rail (a rail's card is narrower, with a taller picture, and leaves out its rail's tag). */
   const shopCard = (product: Product, slot: Slot) => (
-    <ProductTile variant="shop" pricing={pricing?.(product)} aspect={slot === "grid" ? aspect : railAspect} product={product} compact={false} favorite={favoriteIds.has(product.id)}
-      inCart={inCart.has(product.id)} hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[product.id]} open={open}
+    <ProductTile variant="shop" pricing={pricing?.(product)} aspect={slot === "grid" ? aspect : railAspect} product={product} compact={fast} favorite={favoriteIds.has(product.id)}
+      inCart={inCart.has(product.id)} hideAmounts={hideAmounts} display={filtered && filters.priceBase?filters.priceBase:priceDisplay} remembered={profits[product.id]} open={open}
       toggleFavorite={toggleFavorite} quickAdd={adds[slot]} here={pricing ? true : here} frame={frames[slot]} omitTag={slot === "new" || slot === "popular" ? slot : undefined} />
   );
 
@@ -338,56 +401,79 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
 
   const header = (
     <View>
-      {found}
+      {selling && !hideAmounts && query.trim().length>2 &&
+        <View style={pad}><NeedControls state={searchTools} items={items} profits={profits} offerTime={now}/></View>}
+      {selling && !!availability && (!!provinceFilter || !!category || !!search) && <View style={[pad,rtlRow]}>
+        <ProvinceFilterChip filter={provinceFilter} open={()=>setPickingProvince(true)} clear={()=>changeProvince(null)} />
+      </View>}
+      {!need && found}
       {!!hero && !search && hero}
-      {!hero && !!banner && !search && (
+      {selling && !search && <View style={pad}><SellingModes>{actions}</SellingModes></View>}
+      {selling && !category && !search && !fast && !filtered && <View style={pad}><CampaignBanner catalog={catalog} height={layout.banner} open={openBanner} /></View>}
+      {!selling && !hero && !!banner && !search && (
         <View style={pad}>
           <PromoBanner testID="products-banner" height={layout.banner} eyebrow={banner.eyebrow} title={banner.title} body={banner.body} action={banner.action}
             onPress={() => openBanner(banner)} art={<BannerArt uri={banner.image} label={banner.title} />} />
         </View>
       )}
-      {actions}
-      {!entrySearch && <CategoryStrip items={row.items} selected={category} choose={chooseCircle} size={layout.circle}
-        width={width} gutter={layout.gutter - 4} here={here} />}
+      {!selling && actions}
+      {!entrySearch && <CategoryStrip selling={selling} items={row.items} selected={category} choose={chooseCircle} size={layout.circle}
+        width={width} gutter={Math.max(0,layout.gutter - 4)} here={here} />}
+      {fast && !category && !search && !filtered && <View style={pad}><Shortcuts /></View>}
+      {filtered && <Button variant="ghost" title="مسح الفلاتر" onPress={()=>{setFilters(defaultFilters);setSort("default");changeProvince(null);}}/>}
       {/* Today's 24-hour offer and the bundles (8 December 2026), above the rails; out of the way of a search. */}
-      {!pricing && !search && !category && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} design={design} refresh={onRetry} />}
+
       {railsShown && (
         <GridRow appear={appear}>
           {rails.map((rail, order) => rail.key === "routine" ? <React.Fragment key={rail.id}>{ownBlock?.(rail)}</React.Fragment> : (
             <React.Fragment key={rail.id ?? rail.key}>
             {/* A collection with a cover: its name is on the cover, as on the customer's page. */}
             {!!rail.cover && ownBlock?.(rail)}
-            <HomeRailRow rail={rail.cover ? { ...rail, title: "منتجات المجموعة" } : rail} order={order} wave={wave} reduced={motionOff} cardWidth={railWidth} gutter={layout.gutter}
+            <HomeRailRow selling={selling} rail={rail.cover ? { ...rail, title: "منتجات المجموعة" } : rail} order={order} wave={wave} reduced={motionOff} cardWidth={railWidth} gutter={layout.gutter}
               showWindow={layout.columns > 1} seeAll={(chosen) => openAll(chosen.key === "own" ? { category: "", collection: railCollection(chosen.id ?? "") }
                 : { category: "", sort: chosen.sort, offersOnly: chosen.key === "offers" })} card={shopCard} />
             </React.Fragment>
           ))}
         </GridRow>
       )}
-      <View style={[styles.section, pad]}>
+      {!pricing && !search && !category && !fast && !filtered && <HomeDeals catalog={catalog} cart={cart} gutter={layout.gutter} open={open} addCombo={addCombo} design={design} refresh={onRetry} />}
+      <View style={[styles.section, pad,selling&&{minHeight:chosen.short ? 40 : desktop ? 54 : 46,marginTop:fast && !filtered && !category && !search ? (chosen.short ? 1 : desktop ? 4 : width>=640 ? 3 : width<375 || width>=420 ? 5 : 6) : 2}]}>
         <View style={styles.sectionTitle}>
-          <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName]} testID="section-title"
+          <Txt kind="heading" accessibilityRole="header" numberOfLines={1} style={[styles.bold, styles.sectionName,selling&&{fontSize:chosen.short?18:desktop?22:20,color:palette.ink}]} testID="section-title"
             accessibilityLabel={layout.columns > 1 ? undefined : `${sectionName}، ${countLabel}`}>{sectionName}</Txt>
           {/* One column (a narrow window or large text): the title keeps the room; the count moves into its label. */}
           {layout.columns > 1 && <Txt kind="caption" tone="soft" numberOfLines={1} accessibilityLiveRegion="polite">{countLabel}</Txt>}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`عرض الكل: ${sectionName}`} accessibilityHint="يفتح القائمة كاملة مع الفلاتر والترتيب"
+        {selling && (fast || !railsShown) && <Comparison items={items} />}
+        {!fast && <Pressable accessibilityRole="button" accessibilityLabel={`عرض الكل: ${sectionName}`} accessibilityHint="يفتح القائمة كاملة مع الفلاتر والترتيب"
           onPress={() => openAll(allScope)} testID="see-all" hitSlop={{ top: 6, bottom: 6 }} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}>
           <Txt kind="small" tone="brand" style={styles.bold}>عرض الكل</Txt>
           <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} />
-        </Pressable>
+        </Pressable>}
       </View>
     </View>
   );
 
   return (
     <View style={styles.flex} accessibilityLabel={scope.placeholder}>
-      <FlashList ref={listRef} key={layout.columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
+      {filterOpen && closeFilter && <Filters filters={filters} display={{sort,view:fast?"list":"grid"}} options={sortsFor(catalog,sort,now)} hidePrices={hideAmounts}
+        catalog={catalog} profits={profits} find={find} category={category} province={provinceFilter}
+        changeScope={(cat, province) => {
+          if (cat !== category) setCategory(cat);
+          if (province !== provinceFilter) changeProvince(province);
+        }} close={closeFilter} apply={(next,display)=>{
+          setFilters(next);setSort(display.sort);view?.setFast(display.view==="list");closeFilter();
+        }} />}
+      {pickingProvince && <ProvinceFilterSheet catalog={catalog} current={provinceFilter?.province_id} close={()=>setPickingProvince(false)} apply={changeProvince} />}
+      <ProvinceScope.Provider value={provinceFilter}>
+      <CollectionPull enabled={!!selling && here && !filterOpen && !pickingProvince} atTop={()=>offset.current<=0} refresh={view?.refresh}>
+      {(refreshing,refresh)=><FlashList ref={listRef} key={layout.columns}
+        refreshing={refreshing} onRefresh={selling && platformRefresh ? refresh : undefined} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         onScroll={(event) => { cardPass.scroll(); if (hereNow.current) offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={64}
-        contentContainerStyle={{ paddingTop: 12 + inset.top, paddingBottom: space.lg + inset.bottom }}
+        contentContainerStyle={{ paddingTop: selling?0:12 + inset.top, paddingBottom: space.lg + inset.bottom }}
         ListHeaderComponent={header}
-        ListEmptyComponent={entrySearch
+        ListEmptyComponent={need || filtered ? <Notice icon={SearchX} title="لا نتائج مناسبة ضمن هذه الشروط" body="جرّبي ميزانية أو نطاقاً مختلفاً، أو غيّري المحافظة."/> : entrySearch
           ? <Notice icon={SearchX} title={`لا منتج يطابق «${search}»`} body={matches.length ? "لكن التصنيفات أعلاه تطابقها." : "جرّبي كلمة أخرى، أو اسماً أقصر."}
             secondary={{ title: "مسح البحث", onPress: () => setQuery("") }} />
           : search
@@ -396,11 +482,13 @@ export const ProductsHome = memo(function ProductsHome({ catalog, cart, favorite
           : <Notice icon={Leaf} title="لا منتجات في هذا التصنيف بعد" body="اختاري تصنيفاً آخر، أو اعرضي كل المنتجات."
             primary={{ title: "عرض كل المنتجات", onPress: () => setCategory("") }} />}
         renderItem={({ item }) => renderProductRow(item, (cells) => (
-          <GridRow appear={appear} style={[styles.gridRow, { paddingHorizontal: layout.gutter - 5 }]}>
-            {cells.map((product, column) => <View key={column} style={styles.cell}>{shopCard(product, "grid")}</View>)}
-            {Array.from({ length: layout.columns - cells.length }, (_, index) => <View key={index + cells.length} style={styles.cell} />)}
+          <GridRow appear={appear} style={[styles.gridRow, desktop?{gap:fast?24:13}:{paddingHorizontal:Math.max(0,layout.gutter - (selling && !fast ? 6.5 : 6))}]}>
+            {cells.map((product, column) => <View key={column} style={[styles.cell,selling && !fast && {paddingHorizontal:6.5},desktop&&{paddingHorizontal:0},fast&&{paddingBottom:chosen.short?7:12}]}>{shopCard(product, "grid")}</View>)}
+            {Array.from({ length: columns - cells.length }, (_, index) => <View key={index + cells.length} style={[styles.cell,selling && !fast && {paddingHorizontal:6.5},desktop&&{paddingHorizontal:0},fast&&{paddingBottom:chosen.short?7:12}]} />)}
           </GridRow>
-        ))} />
+        ))} />}
+      </CollectionPull>
+      </ProvinceScope.Provider>
     </View>
   );
 });
@@ -427,28 +515,26 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   center: { textAlign: "center" },
   stretch: { alignSelf: "stretch" },
   pressed: { opacity: 0.8 },
-  band: { paddingTop: 8, paddingBottom: 14, overflow: "hidden" },
-  bandGlow: { position: "absolute", width: 220, height: 220, borderRadius: 110, top: -120, left: -60, backgroundColor: "rgba(255,255,255,0.07)" },
-  bandRow: { ...rtlRow, minHeight: 56, paddingHorizontal: space.sm },
-  bandSide: { width: 64, alignItems: "flex-end", justifyContent: "center" },
-  bandEnd: { alignItems: "flex-start" },
-  bandTitle: { ...rtlRow, flex: 1, justifyContent: "center", gap: space.sm, minWidth: 0 },
-  wordmark: { fontFamily: font.wordmark, fontSize: 20, lineHeight: 28, letterSpacing: 0.2, writingDirection: "ltr" },
-  pillWrap: { marginTop: 4 },
-  pill: { ...rtlRow, minHeight: 48, borderRadius: radius.pill, backgroundColor: color.surface, paddingRight: space.lg, paddingLeft: 6, gap: 2,
-    borderWidth: 2, borderColor: "transparent" },
-  // Gold, the band's accent (as the cart's count on it): a brand-green edge vanished into the band's own green.
+  band: { overflow: "hidden" },
+  bandRow: { ...rtlRow, paddingHorizontal: 5, justifyContent:"space-between" },
+  bandSide: { ...rtlRow,justifyContent:"flex-start" },
+  bandEnd: { justifyContent:"flex-end" },
+  plus:{minHeight:42,minWidth:34,alignItems:"center",justifyContent:"center"},
+  bandTitle: { ...rtlRow, flex: 1, justifyContent: "center", gap: 5, minWidth: 0 },
+  wordmark: { fontFamily: font.wordmark, lineHeight: 28, writingDirection: "ltr" },
+  pill: { ...rtlRow, borderRadius:15, backgroundColor: color.surface, paddingRight:4,paddingLeft:3, gap:2,borderWidth:2,borderColor:"transparent" },
+  filters:{width:49,height:26,borderRightColor:color.line,borderRightWidth:1,alignItems:"center",justifyContent:"center"},
   pillFocused: { borderColor: color.gold },
   // 16 on the web: Safari on iPhone zooms the page into a smaller field on focus and leaves it zoomed.
-  pillInput: { flex: 1, minWidth: 0, minHeight: touch, fontSize: inputFontSize(15), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
-  pillIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
+  pillInput: { flex: 1, minWidth: 0, minHeight:36, fontSize: inputFontSize(14), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl", outlineWidth: 0, outlineStyle: "solid" },
+  pillIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   // The row is 36 high; «عرض الكل» keeps a 48dp target through its hit slop.
   section: { ...rtlRow, justifyContent: "space-between", gap: space.sm, marginTop: 2, minHeight: 36 },
   sectionTitle: { ...rtlRow, flex: 1, minWidth: 0, gap: space.sm },
   sectionName: { flexShrink: 1 },
   seeAll: { ...rtlRow, minHeight: 36, gap: 4, paddingHorizontal: space.xs },
   gridRow: { ...rtlRow, alignItems: "stretch" },
-  cell: { flex: 1, minWidth: 0, paddingHorizontal: 5, paddingBottom: 10 },
+  cell: { flex: 1, minWidth: 0, paddingHorizontal: 6, paddingBottom: 10 },
   chips: { ...rtlRow, flexWrap: "wrap", gap: space.sm, paddingBottom: space.sm },
   chip: { ...rtlRow, minHeight: 44, maxWidth: "100%", gap: space.xs, paddingRight: 6, paddingLeft: space.md, borderRadius: radius.pill,
     backgroundColor: color.brandSoft },

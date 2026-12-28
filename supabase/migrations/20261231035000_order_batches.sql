@@ -51,7 +51,7 @@
 --   drop function public.admin_orders_assign(jsonb, uuid, text),
 --     public.admin_orders_postpone(uuid[], timestamptz, timestamptz, uuid, text, text, timestamptz, boolean),
 --     naturecare_private.postpone_order(public.orders, text, text, text, timestamptz, timestamptz, timestamptz, boolean, uuid, integer),
---     naturecare_private.order_step_begin(text, uuid, uuid[], jsonb), naturecare_private.order_step_lock(uuid[], uuid[], boolean),
+--     naturecare_private.order_step_begin(text, uuid, uuid[], jsonb), naturecare_private.order_step_lock(uuid[], uuid[], boolean, uuid),
 --     naturecare_private.order_step_keep(naturecare_private.console_order_steps, public.orders, jsonb),
 --     naturecare_private.order_step_end(naturecare_private.console_order_steps, jsonb[]),
 --     naturecare_private.order_step_result(uuid, text, text, text), naturecare_private.order_step_refusal(text, text),
@@ -123,9 +123,9 @@ end $$;
 -- Every lock of a step, before it reads or changes anything: the orders, their follow-ups, the handoff that waits, the
 -- supervisors' reminders about them, the notices nobody has read (their people may be reading them now), their fast delivery, the captains they have or go to
 -- (p_captains: the captain each order goes to, in the same place of the list), and with p_stock the stock they hold, left or
--- go to. Whoever waits a fifth of a second lets go of everything and starts again, so a step is never one side of a deadlock:
+-- go to; with p_back, the step that is taken back, also the stock its orders held before it, wherever that was. Whoever waits a fifth of a second lets go of everything and starts again, so a step is never one side of a deadlock:
 -- the server looks for one after a second, and stops a captain's sale or the reminders' job as readily as the step.
-create function naturecare_private.order_step_lock(p_orders uuid[], p_captains uuid[], p_stock boolean) returns void
+create function naturecare_private.order_step_lock(p_orders uuid[], p_captains uuid[], p_stock boolean, p_back uuid default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare r record; patience text := current_setting('lock_timeout'); give_up timestamptz := clock_timestamp() + interval '5 seconds';
 begin
@@ -150,7 +150,9 @@ begin
             join public.order_items i on i.order_id = o.id
             cross join lateral (select o.fulfillment_warehouse_id id union select s.warehouse_id from public.stock_reservations s
               where s.order_id = o.id or s.reward_order_id = o.id
-              union select c.warehouse_id from public.captains c where c.id in (o.captain_id, x.captain_id)) w
+              union select c.warehouse_id from public.captains c where c.id in (o.captain_id, x.captain_id)
+              union select (v.line ->> 'warehouse_id')::uuid from naturecare_private.console_order_photos p
+                cross join lateral jsonb_array_elements(p.before -> 'reservations') v(line) where p.step_id = p_back and p.order_id = o.id) w
           where w.id is not null group by w.id order by w.id loop
           perform public.lock_stock(array[r.warehouse], r.products);
         end loop;
@@ -501,7 +503,7 @@ begin
 end $$;
 
 revoke all on function naturecare_private.order_undo_window(), naturecare_private.order_step_begin(text, uuid, uuid[], jsonb),
-  naturecare_private.order_step_lock(uuid[], uuid[], boolean), naturecare_private.order_step_weight(uuid[], uuid[], integer),
+  naturecare_private.order_step_lock(uuid[], uuid[], boolean, uuid), naturecare_private.order_step_weight(uuid[], uuid[], integer),
   naturecare_private.order_step_photo(public.orders), naturecare_private.order_step_mark(uuid),
   naturecare_private.order_step_block(public.orders, jsonb), naturecare_private.order_step_refusal(text, text),
   naturecare_private.order_step_result(uuid, text, text, text),

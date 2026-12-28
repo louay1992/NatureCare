@@ -50,3 +50,15 @@ test('the window says before the form which orders cannot be postponed, and whic
  assert.deepEqual(words([order('delivered')]),['حالة الطلب «تم التسليم»، ولا تأجيل بعدها.']);
  assert.deepEqual(words([order('new','')]),['الطلب بلا كابتن، ويلزم إسناده قبل التأجيل.']);
 });
+
+test('the page of an order offers «تأجيل» while a captain has it, and only then',async()=>{
+ const {canPostpone}=await import('../console-order-steps.js');
+ for(const status of ['assigned','in_delivery','no_answer','closed','other'])assert.equal(canPostpone({status,captain_id:'c1'}),true,status);
+ for(const status of ['delivered','cancelled','returned','rejected'])assert.equal(canPostpone({status,captain_id:'c1'}),false,status);
+ assert.equal(canPostpone({status:'new',captain_id:null}),false,'nobody has it yet');
+ const {orderSheet}=await import('../console-forms.js');
+ const d={areas:[],captains:[],products:[],priceRequests:[]},order={id:'o1',order_no:7,status:'in_delivery',captain_id:'c1',captain:'سامي',order_source:'marketer_app',customer_name:'هدى',customer_phone:'0911111111',total:1,delivery_fee:0};
+ const buttons=options=>(orderSheet(order,d,undefined,false,true,options).match(/data-action="order-postpone" data-value="[^"]*"/g)||[]);
+ assert.deepEqual(buttons({postpone:true}),['data-action="order-postpone" data-value="o1"'],'once, with the others of the footer');
+ assert.deepEqual(buttons({}),[],'a server without the step, or an account that only reads');
+});

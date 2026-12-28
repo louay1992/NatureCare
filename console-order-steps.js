@@ -67,6 +67,8 @@ export function askPostpone(orders,{still=false}={}){
 }
 
 // ---- the state in the row ----
+/** Whether this order can be given a later appointment: a captain has it, and it has not come to its end. */
+export const canPostpone=o=>statusKey(o)!=='waiting'&&!!o.captain_id&&!!ORDER_STATES[o.status]&&!['new','delivered','cancelled','returned','rejected'].includes(o.status);
 /**
  * What the state of this order can become: [{act, label, tone, icon, asks, last}, …]. asks: it opens its question first, because it
  * moves money or stock for good, or needs words; the others are done at once and can be taken back.
@@ -83,7 +85,7 @@ export function statusChoices(o,area=''){
    list.push({act:'status:'+a.param,label:STATUS_META[a.param][0]+(asks?'…':''),tone:STATUS_META[a.param][1],asks});
   }else if(a.kind!=='note')list.push({act:a.kind+':',label:{deliver:STATUS_META.delivered[0],cancel:'إلغاء الطلب',restore:'استرجاع الطلب',return:'تسجيل مرتجع'}[a.kind]+'…',tone:a.kind==='deliver'?'delivered':'',icon:a.icon,asks:true,last:a.kind==='cancel'});
  }
- if(!waiting&&o.captain_id&&ORDER_STATES[o.status]&&!['new','delivered','cancelled','returned','rejected'].includes(o.status)){
+ if(canPostpone(o)){
   const at=list.findIndex(c=>c.act==='deliver:');list.splice(at<0?0:at,0,{act:'postpone',label:'تأجيل إلى موعد…',icon:'calendar-blank',asks:true});
  }
  return list;
@@ -155,6 +157,7 @@ export function createOrderSteps(host){
  const itemOf=id=>{const o=host.find(id);return o&&orderItem(o);};
  const assign=(id,button)=>{const o=itemOf(id);return o&&host.work.step(ASSIGN,[o],{button});};
  const move=(id,button)=>{const o=itemOf(id);return o&&host.work.step(CHOOSE,[o],{button});};
+ const postpone=(id,button)=>{const o=itemOf(id);return o&&host.work.step(POSTPONE,[o],{button});};
  /** A cancelled order comes back with another captain: its own function, without «تراجع», so it is told in the window. */
  async function restore(id){
   const o=itemOf(id);if(!o)return;
@@ -214,7 +217,7 @@ export function createOrderSteps(host){
   notify(found.left?`لا طلب بعد هذا بانتظار الإسناد. بقي ${counted(found.left,'طلب')} بلا كابتن من قبله.`:'لا طلبات أخرى بانتظار الإسناد.',{kind:found.left?'info':'success',key:'next'});
  }
  return {
-  actions:[ASSIGN,CHOOSE,POSTPONE],assign,move,restore,next,openStatus,give:id=>give([id]),
+  actions:[ASSIGN,CHOOSE,POSTPONE],assign,move,postpone,restore,next,openStatus,give:id=>give([id]),
   /** Where the page of this order puts «التالي بانتظار الإسناد»: 'lead' once it has its captain, 'more' while it waits, ''. */
   place:o=>statusKey(o)==='waiting'?'more':walk.given(o.id)&&o.captain_id&&!['delivered','cancelled','returned','rejected'].includes(o.status)?'lead':'',
   reset(){walk.reset();gone=false;menu?.close();closeSteps();}

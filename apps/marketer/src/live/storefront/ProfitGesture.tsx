@@ -5,9 +5,11 @@ export type ProfitGestureProps = {
   enabled: boolean;
   children: React.ReactElement;
   move: (x: number, start: boolean) => void;
+  end?: (cancelled: boolean) => void;
+  keyboard?: (key: string) => void;
 };
 
-export function ProfitGesture({ enabled, children, move }: ProfitGestureProps) {
+export function ProfitGesture({ enabled, children, move, end }: ProfitGestureProps) {
   const pan = usePanGesture({
     enabled,
     activeOffsetX: [-5, 5],
@@ -17,6 +19,7 @@ export function ProfitGesture({ enabled, children, move }: ProfitGestureProps) {
     onUpdate: (e) => move(e.x, false),
     onDeactivate: (e) => {
       if (!e.canceled) move(e.x, false);
+      end?.(!!e.canceled);
     },
   });
   return (

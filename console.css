@@ -2649,6 +2649,9 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .way-here:focus{outline:2px solid var(--brand);outline-offset:2px}
 @media(min-width:761px){.sheet-footer.order-manage{justify-content:flex-start}.order-manage>[data-action=order-more]{display:none}}
 @media(max-width:340px){.order-manage>[data-action=order-more]>.icon{display:none}}
+/* Beside a list the four steps of an order stand on one line: the one that comes next keeps its sign, the others are words. */
+@media(min-width:761px){#sheet.docked .order-manage>.order-tool{padding-inline:10px;min-width:0}#sheet.docked .order-manage>.order-tool>.icon{display:none}}
+@media(min-width:761px) and (max-width:1439px){html[data-nc-style] #sheet.docked .sheet-footer.order-manage{gap:6px;padding-inline:16px}html[data-nc-style] #sheet.docked .sheet-footer.order-manage>.button{font-size:14px}#sheet.docked .order-manage>.order-tool{padding-inline:8px}}
 @media(max-width:760px){
  :is(#sheet,#exchange-desk,.tc-portal dialog) .sheet-footer.order-manage{flex-wrap:nowrap}
  :is(#sheet,#exchange-desk,.tc-portal dialog) .sheet-footer.order-manage>.button{flex:1 1 0;min-width:0;justify-content:center;min-height:52px;padding:6px 10px;font-size:15px;line-height:1.35}

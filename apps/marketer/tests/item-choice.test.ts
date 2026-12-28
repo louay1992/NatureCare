@@ -40,3 +40,8 @@ test("use the live plans on the whole piece, include the upper bound, respect th
     [100, 120, 140],
   );
 });
+
+test("the fifth custom stop only participates while editing or dragging a manual amount", () => {
+  assert.deepEqual([330, 288, 224, 160, 96, 32, -5].map(x => indexForX(x, 320, 5)), [0,0,1,2,3,4,4]);
+  assert.equal(indexForX(32,320),3);
+});

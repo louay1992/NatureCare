@@ -241,7 +241,7 @@ begin
     raise sqlstate 'PT409' using message = 'انتهت مهلة التراجع (5 دقائق)'; end if;
   select array_agg(p.order_id order by p.order_id), array_agg((p.before #>> '{order,captain_id}')::uuid order by p.order_id) into ids, captains
     from naturecare_private.console_order_photos p where p.step_id = s.id;
-  perform naturecare_private.order_step_lock(ids, captains, s.action <> 'postpone');
+  perform naturecare_private.order_step_lock(ids, captains, s.action <> 'postpone', s.id);
 
   for r in select p.*, (select x.n from jsonb_array_elements(s.answer -> 'results') with ordinality x(line, n) where (x.line ->> 'order_id')::uuid = p.order_id) n
       from naturecare_private.console_order_photos p where p.step_id = s.id order by p.order_id loop
