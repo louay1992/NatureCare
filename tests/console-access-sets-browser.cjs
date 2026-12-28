@@ -103,7 +103,7 @@ test('on a computer the choice and what will be seen stand side by side, and a s
  assert.equal(await said(form.locator('.admin-invite-error')),'','the refusal leaves with the choice');
  const [a,b]=[await form.locator('.access-choose').boundingBox(),await view(form).boundingBox()];
  assert.ok(b.x+b.width<=a.x&&Math.abs(a.y-b.y)<40,'the preview stands beside the choice');
- assert.deepEqual((await preview(form)).facts,['يرى أسماء الزبائن وأرقامهم وعناوينهم','يرى تكلفة المنتجات وربح الشركة','يسجّل في المال: تأكيد التسليم، الدفع المسبق وأجور الشحن وتعويضاته','لا يستلم دفعات الكباتن']);
+ assert.deepEqual((await preview(form)).facts,['يرى أسماء الزبائن وأرقامهم وعناوينهم','لا يرى التكلفة ولا الربح','يسجّل في المال: تأكيد التسليم، الدفع المسبق وأجور الشحن وتعويضاته','لا يستلم دفعات الكباتن']);
  assert.deepEqual(await all(form.locator('.access-entry i')),['تعديل','قراءة فقط','تعديل','قراءة فقط','قراءة فقط','تعديل']);
  // The list section by section starts from the set and says how far it went.
  assert.equal(await form.getByLabel('الشحن',{exact:true}).isVisible(),false);
