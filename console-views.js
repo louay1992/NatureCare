@@ -19,6 +19,8 @@ import {tabbar} from './console-shell.js';
 import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted,amount,fitted} from './console-model.js';
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
+// The way from a list into its decisions, one after another (console-decisions.js): `kind` is one of them.
+export const decideRow=kind=>`<div class="decide-row"><p>الأقدم أولًا، ثم «التالي».</p>${button('البتّ فيها واحدًا بعد آخر','decide',kind,'primary','arrow-left')}</div>`;
 export const badge = (label,tone='gray')=>`<span class="badge ${tone}"><i></i>${E(label)}</span>`;
 const emptyBox=(title,text,action='',symbol='leaf')=>`<div class="empty"><span class="empty-icon">${icon(symbol)}</span><h3>${E(title)}</h3><p>${E(text)}</p>${action}</div>`;
 export const empty = (title,description,action='',label='',i='leaf')=>emptyBox(title,description,action?button(label,action,'','primary','plus'):'',i);
@@ -229,11 +231,13 @@ function pickupAssignee(request) {
  if (request.status === 'pending') return 'بانتظار الإسناد';
  return request.status === 'paid' ? 'صُرف من المكتب' : '—';
 }
+// Whether it waits for the administration, or for the captain who is on his way with it.
+export const pickupWaits = request => !(request.captain || request.captain_id) || ['no_answer', 'closed', 'other'].includes(request.stage);
 // What the request waits for from the administration: a captain, or another one when hers could not hand it over. While he is on
 // his way it waits for him: only his own delivery lowers his custody, so handing it over is no green step of the administration.
 function pickupBar(request, disabled) {
  if (disabled || request.status !== 'pending') return recordBar();
- const waits = !request.captain || ['no_answer', 'closed', 'other'].includes(request.stage);
+ const waits = pickupWaits(request);
  const assign = button(request.captain ? 'إعادة الإسناد' : 'إسناد لكابتن', 'edit', 'earn-assign:' + request.id, waits ? 'primary' : 'secondary', 'truck');
  return recordBar({ next: waits ? assign : '', others: [waits ? '' : assign,
   button('صرف من المكتب', 'earn-wd', request.id + ':paid'), button('رفض الطلب', 'earn-wd', request.id + ':reject')] });
@@ -312,19 +316,14 @@ export function pickupPage(state) {
   ${metric('صافي التسليم', known(M(net)), 'بعد أجرة القبض المحفوظة', 'credit-card')}
  </section>`}<section class="panel" aria-busy="${!!pickup.loading}">
   ${listHead('سجل طلبات القبض', 'الفلاتر تبحث في كامل السجل على الخادم، ويُعرض أحدث 300 طلب مطابق مع إيصالات الصرف.', phone ? '' : button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
-  ${controls}${error}${legacy}${loading}${shown}${list}
+  ${controls}${error}${legacy}${loading}${all.some(request => request.status === 'pending' && pickupWaits(request)) ? decideRow('pickup') : ''}${shown}${list}
  </section>`;
 }
-export function pickupSheet(request, {disabled = false} = {}) {
+// The facts of a request, in its own window and in the queue of decisions (console-decisions.js).
+export function pickupFacts(request) {
  const field = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value || '—')}</dd></div>`;
- const events = Array.isArray(request.events) ? request.events : [];
  const complete = request.status === 'paid';
- return `<header class="sheet-head">
-  <div><h2 id="sheet-title">${complete ? 'إيصال طلب القبض' : 'طلب القبض'} ${request.request_no ? '#' + N(request.request_no) : ''}</h2><p>${E(request.name)}</p></div>
-  ${button('إغلاق', 'close', '', 'icon-button', 'x')}
- </header><div class="sheet-body">
-  ${badge(...pickupState(request))}
-  <dl class="transfer-facts">
+ return `<dl class="transfer-facts">
    ${field('المستلم', request.recipient_name || request.name)}
    <div><dt>رقم التواصل</dt><dd>${contactLine(request.recipient_phone || request.phone, request.recipient_name || request.name) || '—'}</dd></div>
    ${field('المحافظة والمنطقة', [request.province, request.area].filter(Boolean).join(' · '))}
@@ -338,7 +337,17 @@ export function pickupSheet(request, {disabled = false} = {}) {
    ${request.stage_note ? field('ملاحظة الكابتن', request.stage_note) : ''}
    ${request.note ? field('سبب القرار', request.note) : ''}
    ${complete && request.custody_before != null ? field('عهدة الكابتن قبل الصرف', M(request.custody_before)) + field('عهدة الكابتن بعد الصرف', M(request.custody_after)) : ''}
-  </dl>
+  </dl>`;
+}
+export function pickupSheet(request, {disabled = false} = {}) {
+ const events = Array.isArray(request.events) ? request.events : [];
+ const complete = request.status === 'paid';
+ return `<header class="sheet-head">
+  <div><h2 id="sheet-title">${complete ? 'إيصال طلب القبض' : 'طلب القبض'} ${request.request_no ? '#' + N(request.request_no) : ''}</h2><p>${E(request.name)}</p></div>
+  ${button('إغلاق', 'close', '', 'icon-button', 'x')}
+ </header><div class="sheet-body">
+  ${badge(...pickupState(request))}
+  ${pickupFacts(request)}
   ${events.length ? `<section><h3>متابعة الطلب</h3>${events.map(event => `
    <p>${date(event.at || event.created_at)} · ${E(event.label || event.kind || event.event || 'تحديث الطلب')}${event.note ? ' · ' + E(event.note) : ''}</p>`).join('')}
   </section>` : ''}

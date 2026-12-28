@@ -3588,7 +3588,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .creq-balance{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:14px 16px;border:1px dashed #cfd8cc;border-radius:16px}
 .creq-balance small{display:block;font-size:12px;color:var(--muted)}
 .creq-balance b{font:400 18px/1.6 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.creq-balance>div:last-child b{color:var(--forest)}
+.creq-balance>div:last-child b{color:var(--brand)}
 .creq-balance>div.over b{color:#9c3929}
 .creq-arrow{color:var(--brand)}
 .creq-arrow .icon{width:20px;height:20px;animation:creq-nudge 1.8s var(--ease-out,ease-out) 2}
@@ -3682,6 +3682,10 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .queue-step{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
 .queue-step>p{margin:0}
 #queue-error{outline:0}#queue-error:empty{display:none}
+.queue-aside{margin:0;color:var(--muted);font-size:14px}
+/* A decision's facts, and the way from a list into the queue (console-decisions.js). */
+.decision-facts{display:grid;gap:14px}.decision-facts>*{margin-block:0}#sheet .decision-facts dl.transfer-facts{margin:0}#sheet .decision-facts dl>.wide{grid-column:1/-1}#sheet .decision-facts dd small{color:var(--muted);font-weight:400}
+.decide-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 16px}.decide-row p{margin:0;color:var(--muted);font-size:14px}
 .queue-end{display:grid;justify-items:center;gap:12px;padding:32px 16px;text-align:center}.queue-end>*{margin:0;max-width:44ch;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait{animation:none}.creq-proof-frame img{transition:none}}
 :root[data-motion=reduced] :is(.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait){animation:none}

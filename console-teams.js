@@ -1,6 +1,6 @@
 import {recordBar} from './console-record-bar.js';
 import {escapeHTML as E,number as N,MEMBER_STATES,date,counted,matches} from './console-model.js';
-import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
+import {icon,button,badge,panelHead,noRows,clearButton,decideRow} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
 import {contact,contactLine} from './console-contact.js';
 import {TEAM_PAGE,blankTeams,capacityBand,capacityTotals} from './console-team-work.js';
@@ -101,7 +101,7 @@ export function teamsPage(s){
  const tabs=[['live','فرق التشغيل',sum.teams],['memberships','طلبات الانضمام',pending.length],['requests','فرق قيد المراجعة',sum.team_requests],['practice','فرق التدريب',s.data.teamDirectories?.practice?.teams?.length]];
  const errors=Object.values(s.data.teamDirectoryErrors||{}).filter(Boolean).map(m=>`<p class="form-error" role="alert">${E(m)}</p>`).join('');
  const staff=!s.routes||s.routes.some(([id])=>id==='staff');
- const body=t.tab==='requests'?'<div class="tr-slot" data-team-requests-slot></div>':t.tab==='memberships'?pendingMembers(s,t,pending,staff):t.tab==='practice'?practiceTeams(s,s.data,t):'',live=body?null:liveTeams(s,t,sum);
+ const body=t.tab==='requests'?'<div class="tr-slot" data-team-requests-slot></div>':t.tab==='memberships'?(pending.length&&!s.scoped&&!s.adsOnly?decideRow('membership'):'')+pendingMembers(s,t,pending,staff):t.tab==='practice'?practiceTeams(s,s.data,t):'',live=body?null:liveTeams(s,t,sum);
  return `<div class="team-work">${errors}<div class="team-head"><div class="team-tabs" role="group" aria-label="قوائم الفرق">${tabs.map(([id,label,n])=>chip('team-tab',id,label,t.tab,n)).join('')}</div>${live?live.bands:''}</div>${live?live.panel:body}</div>`;
 }
 

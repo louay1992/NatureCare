@@ -22,7 +22,7 @@ const FIELDS={
   captain_balances:'captain_id,name,delivered_total,fees_total,paid_total,balance,peer_net,wallet_fees_total,invest_deposits_total,shipping_balance',
   captain_payments:'captain_id,amount,note,created_at,kind,scope',
   notifications:'title,body,created_at,kind,peer_transfer_id',
-  price_requests:'id,order_id,status,reason,old_total,new_total'
+  price_requests:'id,order_id,status,reason,old_total,new_total,created_at'
 };
 // The console's large lists: the read that brings only what changed (20261224002000), and the whole one.
 const LISTS={
@@ -502,6 +502,12 @@ export class ConsoleBackend {
   async submitAdminOrder(request,revision,o){
     if(o.mode==='member')return this.rpc('commerce_admin_submit_order',{p_request:request,p_revision:revision,p_member:o.member,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
     return this.rpc('commerce_admin_submit_direct_order',{p_request:request,p_revision:revision,p_province:o.province,p_area:o.area,p_customer:o.customer,p_items:o.items});
+  }
+  // The prices that wait for a decision now, the oldest first.
+  async priceRequests(){
+    const {data,error}=await this.pool.run(()=>this.client.from('price_requests').select(FIELDS.price_requests).eq('status','pending').order('created_at'));
+    if(error)throw arabicFailure(error,'تعذّر تحميل طلبات تعديل السعر. يمكن إعادة المحاولة.');
+    return data||[];
   }
   decidePrice(request,approve,note){return this.rpc('decide_price_request',{p_id:request,p_approve:!!approve,p_note:note?.trim()||null});}
   // One entry point for administrator order actions; the server validates every transition.

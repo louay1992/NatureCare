@@ -8,7 +8,7 @@ import {arabicError,rawText} from './console-errors.js';
 import {silent,LOST} from './console-list-work.js';
 
 // What the server answers for a record that waits no more.
-const SETTLED=/تم البت|سبق البت|تمت معالجة|بُتّ في|لم يعد (?:الطلب )?بانتظار|عولج/;
+const SETTLED=/تم البت|سبق البت|سبق اتخاذ قرار|تمت معالجة|بُتّ في|لم يعد (?:الطلب )?بانتظار|عولج/;
 const plain=text=>String(text).replace(/[\u064B-\u0652\u0640]/g,'');
 export const settled=e=>SETTLED.test(plain(rawText(e)||e?.message||''));
 
@@ -23,9 +23,10 @@ export const settled=e=>SETTLED.test(plain(rawText(e)||e?.message||''));
  *  record(x)   {kind, id} of the record, when it has a window and an address of its own
  *  read(x)     optional: the item as the server has it now; null once it waits no more
  *  list()      optional: the items that wait now, read again at the end
+ *  aside()     optional: a word about the list, over its first item and at its end: what is not in it, and why
  *  decisions(x) → [{id, label, tone, icon, done(x, values), refuses, …}], the first being the next step. One that asks first (a reason, a
  *              captain, money that goes out) adds `step` (what will happen, or a function of the item), `confirm` (its button),
- *              `note` ('required' or 'optional') and `fields(x)`, HTML of its own fields
+ *              `note` ('required' or 'optional', at most `max` letters), `fields(x)`, HTML of its own fields, and `check(values, x)`, what is wrong with them
  *  run(x, decision, values, request)  sends it. `request` is the same id when an answer was lost and the decision goes again
  *  after(x)    optional: reads again what the decision changed
  */
@@ -44,9 +45,10 @@ export function createQueue(ctx){
  const head=(title,sub,at='')=>`<header class="sheet-head" role="presentation" data-queue><div>${at||sub?`<span class="eyebrow">${E(q.def.name)}</span>`:''}<h2 id="sheet-title" tabindex="-1">${E(title)}</h2><p>${[at&&`<b class="queue-at">${at}</b>`,E(sub||'')].filter(Boolean).join(' · ')||E(q.def.name)}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const passed=()=>q.passed.length?`<div class="queue-passed" role="status">${q.passed.map(p=>`<p class="info-note">${icon('info')} ${E(p)}</p>`).join('')}</div>`:'';
  const said=()=>q.done?`<div class="creq-done${q.refused?' rejected':''}" role="status"><span class="creq-done-mark">${icon(q.refused?'x':'check-circle')}</span><div><b>${E(q.done)}</b></div></div>`:'';
+ const aside=()=>{const words=q.def.aside?.();return words?`<p class="queue-aside">${E(words)}</p>`:'';};
  function stepForm(d){
   const words=typeof d.step==='function'?d.step(q.x):d.step,must=d.note==='required';
-  return `<form id="queue-form" class="queue-step" novalidate>${words?`<p>${E(words)}</p>`:''}${d.fields?.(q.x)||''}${d.note?`<label class="field wide"><span>${E(d.noteLabel||(must?'السبب (مطلوب)':'ملاحظة (اختيارية)'))}</span><textarea name="note" rows="3" maxlength="500"${must?' required':''} aria-describedby="queue-error">${E(q.values?.note||'')}</textarea></label>`:''}</form>`;
+  return `<form id="queue-form" class="queue-step" novalidate>${words?`<p>${E(words)}</p>`:''}${d.fields?.(q.x)||''}${d.note?`<label class="field wide"><span>${E(d.noteLabel||(must?'السبب (مطلوب)':'ملاحظة (اختيارية)'))}</span><textarea name="note" rows="3" maxlength="${d.max||500}"${must?' required':''} aria-describedby="queue-error">${E(q.values?.note||'')}</textarea></label>`:''}</form>`;
  }
  function paint(first=false){
   const {def,x}=q,at=`${N(q.at+1)} من ${N(q.items.length)}`,open=item(),record=def.record?.(open)||{kind:'queue',id:open.id};
@@ -62,7 +64,7 @@ export function createQueue(ctx){
    else [next='',...others]=def.decisions(x).map((c,i)=>button(c.label,'queue-do',c.id,i?c.tone||'secondary':c.tone||'primary',c.icon||''));
   }
   const bar=recordBar({next,others,tools:d?[]:[skip],...close&&{close}});
-  draw(head(def.title(x||open),def.subtitle?.(x||open),at)+`<div class="sheet-body queue-body">${passed()}${said()}${body}<p id="queue-error" class="form-error" role="alert" tabindex="-1">${E(q.error)}</p>${bar.block}</div>`+bar.footer,record,first);
+  draw(head(def.title(x||open),def.subtitle?.(x||open),at)+`<div class="sheet-body queue-body">${passed()}${said()}${q.at||q.done||d?'':aside()}${body}<p id="queue-error" class="form-error" role="alert" tabindex="-1">${E(q.error)}</p>${bar.block}</div>`+bar.footer,record,first);
  }
  // The item at `q.at`, or the next one that still waits; past the last one, the end.
  async function show(first=false){
@@ -86,7 +88,7 @@ export function createQueue(ctx){
   const mine=turn,left=q.items.filter(x=>!q.gone.has(x.id));let rest=left;
   const end=()=>{
    const words=[q.decided&&`بُتّ في ${many(q.decided,true)}`,q.elsewhere&&`بتّ حساب آخر في ${many(q.elsewhere,true)}`,rest.length&&`بقي ${many(rest.length)} دون قرار`].filter(Boolean).join('، و');
-   draw(head('انتهت القائمة','')+`<div class="sheet-body queue-body">${passed()}<div class="queue-end"><span class="round-icon green">${icon('check-circle')}</span>${q.last?`<p role="status">${E(q.last)}</p>`:''}<b>${E(words||'لا شيء بانتظار القرار.')}${words?'.':''}</b></div></div>`
+   draw(head('انتهت القائمة','')+`<div class="sheet-body queue-body">${passed()}<div class="queue-end"><span class="round-icon green">${icon('check-circle')}</span>${q.last?`<p role="status">${E(q.last)}</p>`:''}<b>${E(words||'لا شيء بانتظار القرار.')}${words?'.':''}</b>${aside()}</div></div>`
     +recordBar({next:rest.length?button('عرض الباقي','queue-rest','','primary','arrow-left'):''}).footer,{kind:'queue',id:'end'});
   };
   q.rest=rest;end();
