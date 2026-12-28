@@ -32,8 +32,11 @@ function attributes(live,before,after){
 }
 function children(live,before,after){
  const kids=own(live),was=drawn(before),next=drawn(after);
- // A row with another number of cells is made anew: its cells may stand in the staff member's own order.
- if(kids.length!==was.length||live.nodeName==='TR'&&was.length!==next.length){live.replaceChildren(...next.map(n=>document.importNode(n,true)));return;}
+ // The cells of a row may stand in the staff member's own order, and keep the number of their column: each is changed where it
+ // is, and a row with other cells is made anew.
+ const row=live.nodeName==='TR';
+ if(kids.length!==was.length||row&&(was.length!==next.length||next.some((n,i)=>n.nodeName!==was[i].nodeName))){live.replaceChildren(...next.map(n=>document.importNode(n,true)));return;}
+ if(row){next.forEach((n,i)=>patch(kids[i],was[i],n));return;}
  const pool=new Map();
  was.forEach((n,i)=>{const k=sign(n);pool.has(k)?pool.get(k).push(i):pool.set(k,[i]);});
  const pairs=next.map(n=>[n,pool.get(sign(n))?.shift()]),kept=new Set(pairs.map(([,i])=>i));
@@ -42,11 +45,9 @@ function children(live,before,after){
  for(const [n,i] of pairs){
   const node=i===undefined?document.importNode(n,true):kids[i];
   if(i!==undefined)patch(node,was[i],n);
-  if(live.nodeName!=='TR'){
-   let at=last?last.nextSibling:live.firstChild;
-   while(at&&at!==node&&at.nodeType===1&&at.matches(FOREIGN))at=at.nextSibling;
-   if(at!==node)live.insertBefore(node,at);
-  }else if(i===undefined)live.append(node);
+  let at=last?last.nextSibling:live.firstChild;
+  while(at&&at!==node&&at.nodeType===1&&at.matches(FOREIGN))at=at.nextSibling;
+  if(at!==node)live.insertBefore(node,at);
   last=node;
  }
 }

@@ -1100,29 +1100,35 @@ function press(route,opts){
  if(route===state.route||leaveGuard.dirty()){if(coming)lightSection(state.route);navigate(route,{},opts);return;}
  coming=route;lightSection(route);
  // What takes time elsewhere is asked for before the page is built, not after. A section opened for the first time has a moment for
- // its files, so that its page need not be built twice; on a slow line it says that it waits.
+ // its files and its rows, so that its page is built once, with them; on a slow line it says that it waits.
  const enter=()=>{if(coming===route)navigate(route,{},opts);};
  afterPaint(()=>{
   if(coming!==route)return;
-  if(route==='orders'&&!state.scoped){askedAhead=null;askedAhead=askOrders();void askBeside();}
-  const files=bring(partOf(route)).catch(()=>{});
-  have(partOf(route))?setTimeout(enter):void Promise.race([files,new Promise(late=>setTimeout(late,FILES_MS))]).then(enter);
+  const ask=!state.scoped&&{orders:askOrders,catalogue:askCatalogue}[route],first=ask&&!(route==='orders'?state.orders.result:state.catalogue.data);
+  askedAhead=null;if(ask)askedAhead=ask();
+  const files=bring(partOf(route)).catch(()=>{}),beside=route==='orders'&&ask&&askBeside();
+  if(have(partOf(route))&&!first)setTimeout(enter);
+  else void Promise.race([Promise.all([files,first&&askedAhead.answer.catch(()=>{}),beside]),new Promise(late=>setTimeout(late,FILES_MS))]).then(enter);
  });
 }
-const FILES_MS=120;
-// The list of the orders as its filters stand, asked once for one press: {key, answer, at}.
+const FILES_MS=120,BESIDE_MS=80;
+// What a press asked before its page was there: {key, answer, at, here: the answer has come}. Taken once, and only while it is new.
 let askedAhead=null,besideOrders=null;
-const BESIDE_MS=80;
+function askOnce(key,read){
+ const ahead=askedAhead;askedAhead=null;
+ if(ahead?.key===key&&performance.now()-ahead.at<1000)return ahead;
+ const mine={key,at:performance.now(),here:false,answer:Promise.resolve(read())};mine.answer.then(()=>{mine.here=true;},()=>{});return mine;
+}
+function askOrders(){
+ const o=state.orders,size=o.pageSize||ORDER_PAGE,filters=serverFilters(o.filters);
+ return askOnce(JSON.stringify(['orders',generation,filters,o.offset,size]),()=>backend.orders(filters,o.offset,size));
+}
+const askCatalogue=()=>askOnce('catalogue'+generation,()=>backend.catalogue());
 // What the list of the orders shows besides its rows: the steps of several at once, the sorts and the leaders. Asked together with it.
 function askBeside(){
  const session=generation;if(besideOrders?.session===session)return besideOrders.all;
  const mine=besideOrders={session,all:Promise.all([learnOrderSteps(),sorts.learn(),loadOrderLeaders()]).catch(()=>{}).finally(()=>{if(besideOrders===mine)besideOrders=null;})};
  return mine.all;
-}
-function askOrders(){
- const o=state.orders,size=o.pageSize||ORDER_PAGE,filters=serverFilters(o.filters),key=JSON.stringify([generation,filters,o.offset,size]),at=performance.now(),
-  answer=askedAhead?.key===key&&at-askedAhead.at<1000?askedAhead.answer:Promise.resolve(backend.orders(filters,o.offset,size));
- askedAhead=null;answer.catch(()=>{});return {key,answer,at};
 }
 // The address may already be the new one. A fresh link is stepped out of; a step back or forward is taken again.
 function stay(){
@@ -1296,12 +1302,14 @@ async function loadOrders({paging=null}={}){
  const o=state.orders,read=++ordersRead,snapshot=generation,current=()=>read===ordersRead&&snapshot===generation,size=o.pageSize||ORDER_PAGE;
  // What is ticked belongs to the list on screen: another order of it, or another page, is the same list, and so is a search in it: what is ticked may be found one by one.
  const {sort:_,...asked}=serverFilters({...o.filters,search:''});
- const asking=askOrders().answer,first=!o.result,beside=askBeside();
- o.loading=true;o.error='';o.paging=paging;o.pageError='';o.failed=null;paintOrders();
+ const rows=askOrders(),first=!o.result,known=first&&!o.offset&&!besideOrders,beside=askBeside();
+ o.loading=true;o.error='';o.paging=paging;o.pageError='';o.failed=null;
+ // Rows that are here already are drawn in this same turn, with the page: there is nothing to wait for.
+ if(!(known&&rows.here))paintOrders();
  try{
-  let result=await asking;
+  let result=await rows.answer;
   // The first list has a moment for what stands beside it, so that no tick box comes under the finger after its cards.
-  if(first)await Promise.race([beside,new Promise(late=>setTimeout(late,BESIDE_MS))]);
+  if(first&&!(known&&rows.here))await Promise.race([beside,new Promise(late=>setTimeout(late,BESIDE_MS))]);
   if(current()&&Array.isArray(result?.rows)&&!result.rows.length&&o.offset>0&&Number(result.total)>0){o.offset=lastOffset(result.total,size);result=await backend.orders(serverFilters(o.filters),o.offset,size);}
   if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;o.listed=JSON.stringify(asked);}
  }catch(e){
@@ -1442,11 +1450,11 @@ async function checkProgramme(){
  else if(['goals','points'].includes(state.route))render();
 }
 async function loadCatalogue(inquiries){
- const c=state.catalogue,read=++catalogueRead,snapshot=generation;c.loading=true;c.error='';paintCatalogue();
+ const c=state.catalogue,read=++catalogueRead,snapshot=generation,ask=askCatalogue();c.loading=true;c.error='';if(c.data||!ask.here)paintCatalogue();
  void checkProgramme();void loadOffers();void loadAvailability();if(c.tab==='inquiries')void inquiriesWork.load(inquiries);
  // The cost report on screen is read again with the catalogue (a refresh, an offer saved or changed).
  if(c.tab==='offers'&&c.offerView==='report')void loadOfferReport();
- try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation){c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};if(c.availability)c.data.availability=c.availability;if(state.scoped&&state.route==='catalogue')state.data.products=c.data.products;}}
+ try{const data=await ask.answer;if(read===catalogueRead&&snapshot===generation){c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};if(c.availability)c.data.availability=c.availability;if(state.scoped&&state.route==='catalogue')state.data.products=c.data.products;}}
  catch(e){if(read===catalogueRead&&snapshot===generation)c.error=arabicError(e,'تعذّر تحميل المنتجات والأصناف.');}
  finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue({stay:true});c.rankPulse=false;}
   if(read===catalogueRead||snapshot!==generation)for(const done of catalogueWaiters.splice(0))done();}

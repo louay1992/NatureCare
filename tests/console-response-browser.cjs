@@ -33,6 +33,19 @@ for(const [name,size,bar] of [['phone',PHONE,'.tabbar'],['desk',DESK,'.sidebar']
  });
 }
 
+ // A quick answer is there before the page is: opened for the first time, it is built once, with its rows.
+ for(const [route,row] of [['orders','.order-card'],['catalogue','.cat-line']])test('a section pressed for the first time is built once when its answer is quick: '+route,async t=>{
+  const page=await open(t,'home',{size:PHONE,setup:products});await page.locator('#page .today-kpi').first().waitFor();
+  await page.evaluate(()=>import('/console-parts.js').then(m=>m.bringAll()));await page.waitForTimeout(500);
+  const seen=await page.evaluate(async([route,row])=>{
+   let built=0,grey=false;new MutationObserver(list=>{grey||=!!document.querySelector('#page .wait-rows');built+=list.filter(m=>m.target.id==='page'&&[...m.addedNodes].some(n=>n.matches?.('section,div'))).length;}).observe(document.getElementById('page'),{childList:true});
+   window.calls.length=0;document.querySelector('.tabbar a[href$="#orders"]').hash=route;document.querySelector('.tabbar a[href$="#'+route+'"]').click();
+   while(!document.querySelector('#page '+row))await new Promise(requestAnimationFrame);const first=document.querySelector('#page '+row);
+   await new Promise(done=>setTimeout(done,700));
+   return {built,grey,same:first.isConnected,asked:window.calls.filter(c=>/^admin_(order_directory|catalogue)$/.test(c[0])).length,route:document.getElementById('main').dataset.route};
+  },[route,row]);
+  assert.deepEqual(seen,{built:1,grey:false,same:true,asked:1,route});
+ });
  // The rows are there already when a section is opened again: the answer says the same, and nothing is built a second time.
  for(const [route,row,call] of [['orders','.order-card','admin_order_directory'],['catalogue','.cat-line','admin_catalogue']])test('a section opened again draws its list once, and what is late changes only what it says: '+route,async t=>{
   const page=await open(t,route,{size:PHONE,setup:products});await page.locator('#page '+row).nth(20).waitFor();await page.waitForTimeout(500);
