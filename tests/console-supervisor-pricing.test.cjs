@@ -78,7 +78,7 @@ test('catalogue studio regular, discount and crossed prices match the rounded te
  assert.match(phonePreview(form,data,'detail'),/<strong>موقوف/);
 });
 
-test('customer guidance separates advisory percentages from opening a profit ceiling', async()=>{
+test('customer guidance allows warning exceptions but cannot override profit bands', async()=>{
  const {guidanceProblem,guidanceSheet}=await import('../console-supervisor-pricing.js');
  const bands=[[500,50,100],[null,12,20]];
  assert.equal(guidanceProblem(bands),null);
@@ -87,6 +87,8 @@ test('customer guidance separates advisory percentages from opening a profit cei
  assert.equal(guidanceProblem([[null,NaN,200]])[0],'soft0');
  assert.equal(guidanceProblem([[null,100,200]]),null);
  const rule={enabled:true,bands};
- assert.match(guidanceSheet(rule,true),/name="confirmOpen"/);
+ assert.match(guidanceSheet(rule,true),/value="skip"/);
+ assert.match(guidanceSheet(rule,true),/value="categories"/);
+ assert.doesNotMatch(guidanceSheet({...rule,open:['legacy']},true),/name="confirmOpen"|value="open"/);
  assert.doesNotMatch(guidanceSheet(rule,false),/type="submit"/);
 });

@@ -53,14 +53,13 @@ function createBackend({db,people,password,fixture,media:served}){
 
  // The buttons of the preview: what the administration, the warehouse or the clock would do.
  const lab={
-  // `cap`: her highest profit in percent (0: the tier's own limit, lower than her template).
   // A new product, published by the administration: twice the same event, then the job as the scheduler runs it.
-  'new-product':async({price=2000,name,cap=25}={})=>{
+  'new-product':async({price=2000,name}={})=>{
    const n=await one('select count(*)::int from products'),id=crypto.randomUUID(),title=name||`منتج جديد ${n+1}`;
    await db.query('insert into products(id,name,price,cost,marketer_points) values($1,$2,$3,$4,0)',[id,title,price,Math.round(price/2)]);
    await db.query('insert into stock(warehouse_id,product_id,qty) select id,$1,60 from warehouses limit 1',[id]);
    const media=[{kind:'image',url:`${MEDIA}${n}.svg`,alt:title}];
-   for(let i=0;i<2;i++)await as(people.admin,"select commerce_save('product',$1,$2::jsonb)",[id,JSON.stringify({category_id:fixture.category,profit_cap:cap,published:true,description:'منتج جديد لتجربة التسعير التلقائي.',media})]);
+   for(let i=0;i<2;i++)await as(people.admin,"select commerce_save('product',$1,$2::jsonb)",[id,JSON.stringify({category_id:fixture.category,published:true,description:'منتج جديد لتجربة التسعير التلقائي.',media})]);
    return {id,name:title};
   },
   // Ten minutes pass, and the job runs twice.

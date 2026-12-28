@@ -40,7 +40,7 @@ function pricing(box,x,s,c){
   if(!r||box.querySelector('input:invalid')){target.textContent='يلزم التحقق من حدود السعر والنسبة وصلاحية تسعير الفريق.';return;}
   target.innerHTML=`<dl>${stat('تكلفة الشراء',cash(+p.cost>0?p.cost:null))+stat('السعر الإداري',cash(r.base))+stat('المديرة',cash(r.manager))+stat('النائبة',cash(r.deputy))+stat('ربح المشرفة',cash(r.supervisor))+stat('سعر الفريق',cash(r.gross))+stat('سقف المسوّقة',r.cap===Infinity?'مفتوح':cash(r.cap))+stat('سعر الزبون',cash(r.customer))+stat('صافي الشركة',cash(r.net),resultTone(r.net))+stat('الخصم الآمن',cash(r.safe))}</dl>
   ${r.net==null?'<p>يلزم إثبات تكلفة شراء موجبة وإدخال المصاريف أولًا.</p>':r.net<0?'<p>تنبيه · البيع بخسارة</p>':''}
-  ${r.customer==null?'<p>أدخل مبلغ الربح ضمن شريحة السعر.</p>':''}`;
+  ${r.customer==null?'<p>يلزم إدخال ربح ضمن شريحة السعر.</p>':''}`;
  }
  box.oninput=calculate;calculate();
 }

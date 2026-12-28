@@ -52,7 +52,7 @@ $('reset').onclick=()=>location.reload();
 $('fresh').onclick=async()=>{
  const button=$('fresh');button.disabled=true;$('told').textContent='';
  const names=['زيت اللوز الحلو','عطر العنبر'];
- await act('new-product',{price:2000,name:names[0]});await act('new-product',{price:2000,cap:0,name:names[1]});
+ await act('new-product',{price:2000,name:names[0]});await act('new-product',{price:12000,name:names[1]});
  const r=await act('run-job');button.disabled=false;
  $('told').textContent=r.status!==200?'تعذّر النشر. أعد المحاولة.':r.result.done?`نُشر «${names[0]}» و«${names[1]}»، وسعّرت المهمة ${r.result.done===1?'منتجاً واحداً':r.result.done+' منتجات'}. أعد فتح تطبيق المسوّقة لترى النتيجة في «قوالبي».`:'نُشر المنتجان. لا قالب مفعّل للجديد عند المسوّقة، فلم يُسعّر شيء.';
 };

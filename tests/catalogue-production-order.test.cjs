@@ -205,7 +205,7 @@ test('every old catalogue answer is the same after the eight, on production\'s o
  for(const key of Object.keys(old))assert.equal(now[key],old[key],key);
 });
 
-test('from production\'s journal after the rollout of 22 December, every file merged since leaves the old answers as they are',async t=>{
+test('from production\'s journal after the rollout of 22 December, old answers stay stable up to the new band policy and again after it',async t=>{
  assert.deepEqual(applied.slice(-3),TAIL_NOW);assert.equal(TAIL_NOW.at(-1).slice(0,14),NOW);
  const db=await open(atNow);
  t.after(()=>db.close());
@@ -216,9 +216,20 @@ test('from production\'s journal after the rollout of 22 December, every file me
  const c=await deltaCatalogue(db);
  for(const role of ['A2','B1','sup','supB'])await c.call(role,'select showcase_open()');
  await db.exec('begin');
- const old=await captureAll(c);
+ let old=await captureAll(c);
  for(const f of pending){
+  const changesPricing=f.endsWith('_customer_profit_bands.sql');
+  if(changesPricing)assert.deepEqual(await captureAll(c),old,'all historical answers before the pricing change');
   await apply(db,f);
+  if(changesPricing){
+   const {rows}=await db.query(`select naturecare_private.marketer_ceiling(500,r,null::uuid) mx from (values(null::numeric),(1),(200)) caps(r)`);
+   assert.deepEqual(rows.map(x=>Number(x.mx)),[250,250,250],'the initial 50% band covers every product');
+   const priced=await captureAll(c);
+   assert.deepEqual(Object.keys(priced),Object.keys(old));
+   for(const k of Object.keys(old))if(old[k].startsWith('error '))assert.equal(priced[k],old[k],k);
+   assert.notDeepEqual(priced,old,'the seeded products now use the global bands');
+   old=priced;
+  }
   await db.query('insert into supabase_migrations.schema_migrations(version,name,statements) values($1,$2,$3)',[f.slice(0,14),f.slice(15,-4),[source(f)]]);
   assert.deepEqual(productionReleaseState(await journal(),plan),{adsState:'applied',ownerAccessState:'applied'},f);
  }

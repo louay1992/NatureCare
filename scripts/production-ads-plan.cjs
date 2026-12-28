@@ -166,6 +166,7 @@ laterConsoleFiles.push(
   '20261217170000_showcase_free_within_profit.sql',
   // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
   '20261217021000_marketer_margin_tiers.sql',
+  '20261231053000_customer_profit_bands.sql',
   '20261219001000_seller_price_guidance.sql',
   '20261219133000_gallery_pricing_plans.sql',
   // The pin migration alters both sellers’ profit tables and shares the gallery receipt.

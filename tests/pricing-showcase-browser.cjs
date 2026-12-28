@@ -190,7 +190,7 @@ const parts={
   // The administration publishes two products (each event arrives twice), and the job runs twice. One takes her rate; the
   // other allows less than it, so it is left without a price and she is told, never given a guessed one.
   const profits=()=>s.backend.sql('select product_id::text,amount::float from naturecare_private.marketer_saved_profits order by 1'),before=await profits();
-  const added=await act('new-product',{price:2000,name:'زيت اللوز الحلو'}),tight=await act('new-product',{price:2000,cap:0,name:'عطر العنبر'});
+  const added=await act('new-product',{price:2000,name:'زيت اللوز الحلو'}),tight=await act('new-product',{price:12000,name:'عطر العنبر'});
   assert.equal((await act('run-job')).done,1);await act('run-job');
   const after=await profits(),fresh=after.filter(r=>!before.some(b=>b.product_id===r.product_id));
   assert.deepEqual(fresh.map(r=>r.product_id),[added.id]);assert.ok(fresh[0].amount>0);
