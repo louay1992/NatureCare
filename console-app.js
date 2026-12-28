@@ -314,7 +314,9 @@ const requestsWork=captainRequestsController({state,backend,sheet,render:()=>ren
 // Back brings the round again, and so does the receipt once it is recorded. depth: how deep the round itself stands.
 let paying=null;
 const payingFor=captain=>paying?.round.captain_id===captain&&sheet.open&&sheetStack.length>=paying.depth?paying:null;
-function openPayment(html){const over=!!paying&&sheet.open&&sheetStack.length===paying.depth;if(over)paying.free();openSheet(html,{inside:over});}
+function openPayment(html){const over=!!paying&&sheet.open&&sheetStack.length===paying.depth;if(over)paying.free();openSheet(html,{inside:over});
+ // In the round it is a step of the record: its name is read first, and no keyboard covers a phone.
+ if(paying)$('sheet-title')?.focus({preventScroll:true});}
 async function receiveInRound(round,b){
  if(busy||!canEdit('rounds')||!canEdit('finance'))return;
  const session=generation,modal=modalGeneration,id=round.captain_id,free=working(b,'جارٍ التحميل…'),here=()=>session===generation&&modal===modalGeneration&&sheet.open;
@@ -362,7 +364,7 @@ const inventorySection=({model,field='page',offset='offset',rpc,params,size=()=>
  async read(){
   const asked=params(),[page,counts]=await Promise.all([backend.rpc(rpc,asked),inside()?backend.rpc('admin_inventory_warehouses'):null]);
   if(!Array.isArray(page?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
-  return {...inventoryRows(page),offset:asked.p_offset||0,extra:counts};
+  return {...inventoryRows(page),offset:asked.p_offset||0,asked:askedOf(rpc,asked),extra:counts};
  },
  extra(counts){if(counts)state.stock.warehouses=counts;},first(){model()[offset]=0;void loadInventory({paging:1});},...section});
 const inventorySections={
@@ -3676,6 +3678,8 @@ const listWarehouse=model=>(state.route==='stock'?state.stock.warehouse:model.wa
 const invoiceQuery=()=>{const m=state.invoices;return {p_warehouse:listWarehouse(m),p_search:m.search,p_status:m.status,p_offset:m.offset,...sortQuery('invoices')};};
 const transferQuery=()=>{const m=state.transfers;return {p_warehouse:listWarehouse(m),p_status:m.status,p_offset:m.offset,...sortQuery('transfers')};};
 const sortQuery=list=>{const sort=sorts.param(list);return sort?{p_sort:sort}:{};};
+// The question a page answers, whichever page of it: its lines never stand under another one (loadInventory).
+const askedOf=(rpc,{p_offset,...question})=>JSON.stringify([rpc,question]);
 // A stock row is its product's.
 const inventoryRows=page=>({...page,rows:page.rows.map(row=>row.id==null&&row.product_id?{id:row.product_id,...row}:row)});
 
@@ -3705,7 +3709,8 @@ function paintInventory({top:resetTop=false}={}) {
 }
 
 // paging: the page number a pager press asked for. The table on screen stays (dimmed) until that page arrives; a failed
-// page keeps it and offers a retry of that page (pageError, failed), as the orders do.
+// page keeps it and offers a retry of that page (pageError, failed), as the orders do. Lines that answer another question
+// (a tab, a filter, a search) leave when the new one fails: the error stands in their place.
 // «مسح البحث والفلاتر» of a list whose search and filters hide every row (noRows, console-views.js): the section's own fields go
 // back to their first values and the list is read again.
 function clearList(which){
@@ -3725,13 +3730,15 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  const target=runout||(transferList?transfers:invoices?inv:stock);
  const warehouse=route==='stock'?stock.warehouse:target.warehouse;
  const current=()=>revision===stockRevision&&session===generation&&state.route===route;
- const shown=()=>runout?runout.page:transferList?transfers.page:invoices?inv.page:stock.tab==='movements'?stock.movements:stock.page;
+ const field=target===stock&&stock.tab==='movements'?'movements':'page';
+ const [rpc,params,offsetKey='offset']=runout?['admin_stock_runout',runoutQuery(runout)]:transferList?['stock_transfer_page',transferQuery()]:invoices?['inventory_invoice_page',invoiceQuery()]
+  :!warehouse?[]:field==='movements'?['admin_inventory_movements',{p_warehouse:warehouse,p_offset:stock.movementOffset},'movementOffset']:['admin_inventory_page',stockQuery(stock)];
  target.loading=true;if(invoices||transferList)void sorts.learn();
  if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;paintInventory();}
  try{
   if(runout){
    // The warehouses say who stands in each, and whether this server has the rule.
-   const [page,list]=await Promise.all([inventoryPage('admin_stock_runout',runoutQuery(runout),runout,'offset',current),overview||!stock.warehouses?backend.rpc('admin_inventory_warehouses'):null]);
+   const [page,list]=await Promise.all([inventoryPage(rpc,params,runout,offsetKey,current),overview||!stock.warehouses?backend.rpc('admin_inventory_warehouses'):null]);
    if(!current())return;
    runout.page=page;if(list)stock.warehouses=list;
   }else if(route==='stock'&&(overview||!stock.warehouses)){
@@ -3743,21 +3750,9 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
    if(attention)state.data.stockAttention=attention;
    stock.warehouses=list;
   }
-  if(runout);
-  else if(transferList){
-   const page=await inventoryPage('stock_transfer_page',transferQuery(),transfers,'offset',current);
-   if(current())transfers.page=page;
-  }else if(invoices){
-   const page=await inventoryPage('inventory_invoice_page',invoiceQuery(),inv,'offset',current);
-   if(current())inv.page=page;
-  }else if(warehouse){
-   if(stock.tab==='movements'){
-    const page=await inventoryPage('admin_inventory_movements',{p_warehouse:warehouse,p_offset:stock.movementOffset},stock,'movementOffset',current);
-    if(current())stock.movements=page;
-   }else{
-    const page=await inventoryPage('admin_inventory_page',stockQuery(stock),stock,'offset',current);
-    if(current())stock.page=page;
-   }
+  if(!runout&&rpc){
+   const page=await inventoryPage(rpc,params,target,offsetKey,current);
+   if(current())target[field]=page;
   }
   if(current()){target.error='';target.pageError='';target.failed=null;}
  }catch(e){
@@ -3765,8 +3760,9 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
    // An older server: the warehouses as they always were, without a word.
    if(runout&&missingFunction(e)){Object.assign(runout,{missing:true,loading:false});stock.view='';return loadInventory({overview:true});}
    if((invoices||transferList)&&sorts.refused(e,transferList?'transfers':'invoices'))return loadInventory({overview,quiet,paging});
-   const message=arabicError(e,'تعذّر تحميل البيانات.'),page=shown();
-   if(page){target.pageError=message;target.failed=paging;}else target.error=message;
+   const message=arabicError(e,'تعذّر تحميل البيانات.');
+   if(target[field]&&(!rpc||target[field].asked===askedOf(rpc,params))){target.pageError=message;target.failed=paging;}
+   else{target.error=message;target[field]=null;}
   }
  }
  finally{if(current()){const moved=paging&&!target.failed;target.loading=false;target.paging=null;paintInventory({top:!!moved});}}
@@ -3775,7 +3771,7 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
 // One page, stamped with the offset the server answered for (the pager reads it). A page past the end (the results
 // shrank) lands on the last page that has rows.
 async function inventoryPage(rpc,params,model,offsetKey,current) {
- const size=params.p_limit||STOCK_PAGE_SIZE;
+ const size=params.p_limit||STOCK_PAGE_SIZE,asked=askedOf(rpc,params);
  const page=await backend.rpc(rpc,params);
  if(!Array.isArray(page?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
  if(current()&&!page.rows.length&&params.p_offset&&page.total>0){
@@ -3783,10 +3779,10 @@ async function inventoryPage(rpc,params,model,offsetKey,current) {
   model[offsetKey]=offset;
   const last=await backend.rpc(rpc,{...params,p_offset:offset});
   if(!Array.isArray(last?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
-  return {...inventoryRows(last),offset};
+  return {...inventoryRows(last),offset,asked};
  }
  if(current()&&page.total===0)model[offsetKey]=0;
- return {...inventoryRows(page),offset:page.total===0?0:params.p_offset||0};
+ return {...inventoryRows(page),offset:page.total===0?0:params.p_offset||0,asked};
 }
 // A pager press on an inventory table: the offset it asks for (from the page still loading when she presses again), or
 // null when it would leave the results.

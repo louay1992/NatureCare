@@ -267,7 +267,7 @@ const weakText=(page,rows)=>page.evaluate(rows=>{
   root.setAttribute('data-nc-style',style);root.setAttribute('data-accent',accent);
   for(const row of document.querySelectorAll(rows))for(const n of [row,...row.querySelectorAll('*')]){
    if(!n.getClientRects().length||getComputedStyle(n).visibility==='hidden'||parseFloat(getComputedStyle(n).fontSize)===0)continue;
-   const own=[...n.childNodes].some(x=>x.nodeType===3&&x.data.trim()),mark=n.matches('.round-icon');
+   const own=[...n.childNodes].some(x=>x.nodeType===3&&x.data.trim()),mark=n.matches('.round-icon,.creq-done-mark,.creq-arrow');
    if(own&&ratio(n)<4.5||mark&&ratio(n)<3)found.push([style,accent,row.className,n.nodeName+'.'+n.className,n.textContent.trim().slice(0,20),ratio(n).toFixed(2)].join(' '));
   }
  }

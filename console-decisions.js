@@ -12,6 +12,8 @@ const facts=(rows,extra='')=>`<div class="decision-facts">${extra}<dl class="tra
 const person=(name,phone,label)=>name?`${E(name)} ${contact(phone,(label?label+' ':'')+name)}`:'';
 const note=(words,mark='shield-check')=>`<p class="info-note">${icon(mark)} ${words}</p>`;
 const waited=at=>at?`${E(date(at))} <small>${E(ago(at))}</small>`:'';
+// What she wrote with the decision she took.
+const answer=(taken,label)=>taken?.values.note?fact(label,E(taken.values.note),true):'';
 const oldest=(key,rows)=>[...rows].sort((a,b)=>(Date.parse(a[key])||0)-(Date.parse(b[key])||0));
 
 /**
@@ -38,16 +40,16 @@ export function createDecisions(ctx){
   read:pricedOrder,
   title:x=>{const no=(x.order||known(x))?.order_no;return no?'الطلب #'+no:'طلب تعديل سعر';},
   subtitle:x=>{const o=x.order||known(x);return [o?.customer_name,x.created_at&&'طُلب '+ago(x.created_at)].filter(Boolean).join(' · ');},
-  facts(x){
+  facts(x,taken){
    const o=x.order,off=less(x),mine=profit(x),decision=priceDecision(o,x),items=(o.items||[]).map(i=>`${E(i.name)} × ${N(i.qty)}`).join('، ');
-   const state=ORDER_STATES[o.status]?.[0];
-   return facts([fact('سبب الكابتن',E(x.reason),true),
-     byMarketer(x)&&off>0&&mine!=null?fact('ربح المسوّقة من الطلب',beyond(x)?M(mine):`${M(mine)} <small>يبقى ${M(mine-off)} بعد الموافقة</small>`):'',
+   const state=ORDER_STATES[o.status]?.[0],given=taken?.id==='approve';
+   return facts([taken&&!given?fact('الإجمالي',`<b class="amount">${M(x.old_total)}</b> <small>لم يتغير</small>`):'',answer(taken,given?'ملاحظة':'سبب الرفض'),fact('سبب الكابتن',E(x.reason),true),
+     taken?byMarketer(x)&&mine!=null&&(!given||off>0)?fact('ربح المسوّقة من الطلب',M(given?mine-off:mine)):'':byMarketer(x)&&off>0&&mine!=null?fact('ربح المسوّقة من الطلب',beyond(x)?M(mine):`${M(mine)} <small>يبقى ${M(mine-off)} بعد الموافقة</small>`):'',
      fact('الزبون',person(o.customer_name,o.customer_phone,'الزبون')),fact('الكابتن',person(o.captain,o.captain_phone,'الكابتن')),
      fact('المسوّقة',person(o.marketer,o.marketer_phone,'المسوّقة')),fact('حالة الطلب',E(state||'')),fact('المنتجات',items,true)],
-    `<section class="creq-balance" aria-label="الإجمالي قبل التعديل وبعده"><div><small>الإجمالي الحالي</small><b class="amount">${M(x.old_total)}</b></div><span class="creq-arrow" aria-hidden="true">${icon('arrow-left')}</span><div><small>المطلوب · ${off<0?'زيادة':'خصم'} ${M(Math.abs(off))}</small><b class="amount">${M(x.new_total)}</b></div></section>`)
+    taken&&!given?'':`<section class="creq-balance" aria-label="الإجمالي قبل التعديل وبعده"><div><small>${given?'الإجمالي قبل التعديل':'الإجمالي الحالي'}</small><b class="amount">${M(x.old_total)}</b></div><span class="creq-arrow" aria-hidden="true">${icon('arrow-left')}</span><div><small>${given?'الإجمالي الآن':'المطلوب'} · ${off<0?'زيادة':'خصم'} ${M(Math.abs(off))}</small><b class="amount">${M(x.new_total)}</b></div></section>`)
     +`<div class="button-row wrap">${button('فتح الطلب','order',x.order_id,'secondary','package')}</div>`
-    +(beyond(x)?note(`الخصم ${M(off)} أكبر من ربح المسوّقة من هذا الطلب، فلا يقبل الخادم الموافقة عليه. يمكن رفض التعديل فقط.`,'warning-circle')
+    +(taken?'':beyond(x)?note(`الخصم ${M(off)} أكبر من ربح المسوّقة من هذا الطلب، فلا يقبل الخادم الموافقة عليه. يمكن رفض التعديل فقط.`,'warning-circle')
      :byMarketer(x)&&off>0&&mine!=null?note('يُخصم الفرق من ربح المسوّقة وحده، ولا يتغير سعر المنتج ولا هامش المشرفة.'):decision.reason?note(E(decision.reason)):'');
   },
   decisions(x){
@@ -71,7 +73,11 @@ export function createDecisions(ctx){
   aside:()=>away?`${counted(away,'طلب','آخر')} مع الكباتن الآن، ${away===1?'لا ينتظر':away===2?'لا ينتظران':'لا تنتظر'} قرارًا.`:'',
   record:x=>({kind:'pickup',id:x.id}),
   title:x=>x.recipient_name||x.name,subtitle:x=>['طلب #'+(x.request_no||'—'),'طُلب '+ago(x.requested_at)].join(' · '),
-  facts:x=>`<div class="decision-facts">${pickupFacts(x)}</div>`,
+  facts(x,taken){
+   const v=taken?.values||{},now=!taken?{}:taken.id==='assign'?{captain_id:v.captain_id,captain:carriers.find(c=>c.id===v.captain_id)?.name||x.captain,stage:null,stage_note:''}
+    :{status:taken.id==='paid'?'paid':'rejected',note:v.note||''};
+   return `<div class="decision-facts">${pickupFacts({...x,...now})}</div>`;
+  },
   decisions:x=>[carriers.length&&{id:'assign',label:x.captain_id?'إعادة الإسناد':'إسناد لكابتن',icon:'truck',confirm:'إسناد',step:'يصل إشعار للكابتن. يسلّم المبلغ فقط إن غطّت عهدته المبلغ الكامل، وتنقص عهدته بالمبلغ الكامل (المدفوع وأجرته).',
     fields:()=>`<label class="field"><span>الكابتن</span><select name="captain_id" required><option value="">اختيار الكابتن</option>${carriers.map(c=>`<option value="${E(c.id)}"${c.id===x.captain_id?' selected':''}>${E(c.name)}</option>`).join('')}</select></label>`,
     check:given=>given.captain_id?'':'يلزم اختيار الكابتن أولًا.',done:(at,given)=>`أُسند الطلب إلى ${carriers.find(c=>c.id===given.captain_id)?.name||'الكابتن'}.`},
@@ -85,11 +91,11 @@ export function createDecisions(ctx){
   // Her team as it is now goes with the decision: the server refuses it if she was moved meanwhile.
   async read(x){const d=await backend.userDetails('marketer',x.id);return d?.status==='pending'?{...x,...d}:null;},
   title:x=>x.name||'طلب انضمام',subtitle:x=>'طُلب '+ago(x.requested_at),
-  facts(x){
+  facts(x,taken){
    const t=x.team,stopped=t&&!t.active,why=!x.user_id?'لا حساب دخول لهذه العضوية، فلا يمكن تفعيلها.':!t?'لم يُحدَّد لها فريق. يلزم تحديده من حسابها أولًا.':stopped?`الفريق موقوف: يلزم تفعيله، أو نقلها إلى فريق آخر من حسابها، قبل تفعيل العضوية.`:'';
    return facts([fact('المسوّقة',E(x.name)),fact('الموبايل',contactLine(x.phone,'المسوّقة '+(x.name||''))),fact('المحافظة',E(x.province||'')),
      fact('الفريق',t?`${E(t.name)} <bdi>${E(t.code||'')}</bdi>${stopped?' '+badge('موقوف','gray'):''}`:''),fact('المشرفة',t?person(t.supervisor,t.supervisor_phone,'المشرفة'):''),fact('مديرة المبيعات',E(t?.manager||'')),fact('تاريخ الطلب',waited(x.requested_at))])
-    +(why?note(why,'warning-circle'):note('توافق مشرفة الفريق على الطلب من تطبيقها، ويمكن تفعيله من هنا. ما لا يُفعَّل يبقى بانتظارها.'))
+    +(taken?'':why?note(why,'warning-circle'):note('توافق مشرفة الفريق على الطلب من تطبيقها، ويمكن تفعيله من هنا. ما لا يُفعَّل يبقى بانتظارها.'))
     +`<div class="button-row wrap">${wayLink({route:'staff',page:'marketer',id:x.id},'فتح حسابها',{canRead:ctx.canRead,style:'secondary',icon:'users-three'})}</div>`;
   },
   decisions:x=>x.user_id&&x.team?.active?[{id:'approve',label:'تفعيل العضوية',icon:'check',confirm:'تفعيل العضوية',step:`بعد التفعيل تستطيع المسوّقة العمل ضمن فريق «${x.team.name}».`,done:()=>`فُعّلت عضوية «${x.name}».`}]:[],
@@ -100,11 +106,11 @@ export function createDecisions(ctx){
   waiting:async()=>oldest('created_at',await teams.teamRequests('pending')||[]),
   read:async x=>(await team.waiting()).find(q=>q.id===x.id)||null,
   title:x=>`«${x.name}»`,subtitle:x=>[x.supervisor,'طُلب '+ago(x.created_at)].filter(Boolean).join(' · '),
-  facts(x){
+  facts(x,taken){
    const lead=x.pinned||{};
-   return facts([fact('المشرفة',E(x.supervisor||'')),fact('فريقها الأساسي',x.base_team?`«${E(x.base_team)}»`:''),fact('فرقها الفعّالة الآن',E(counted(x.teams||0,'فريق'))),fact('كود الفريق',`<bdi dir="ltr">${E(x.join_code)}</bdi>`),
+   return facts([answer(taken,taken?.id==='reject'?'ملاحظة الرفض':'ملاحظة للمشرفة'),fact('المشرفة',E(x.supervisor||'')),fact('فريقها الأساسي',x.base_team?`«${E(x.base_team)}»`:''),taken?'':fact('فرقها الفعّالة الآن',E(counted(x.teams||0,'فريق'))),fact('كود الفريق',`<bdi dir="ltr">${E(x.join_code)}</bdi>`),
      fact('هامش المشرفة',`${E(x.margin)}%`),fact('مديرة المبيعات',E(lead.manager_name||'—')),lead.swapped?fact('حصص القيادة','تبادل الحصتين'):'',fact('تاريخ الطلب',waited(x.created_at))])
-    +note('قيادة الفريق منسوخة من فريقها الأساسي، ويتحقق منها الخادم ثانيةً عند القرار. لا يعمل كود الفريق قبل القبول.');
+    +(taken?'':note('قيادة الفريق منسوخة من فريقها الأساسي، ويتحقق منها الخادم ثانيةً عند القرار. لا يعمل كود الفريق قبل القبول.'));
   },
   decisions:x=>[{id:'approve',label:'قبول الفريق',icon:'check',confirm:'قبول وإنشاء الفريق',note:'optional',noteLabel:'ملاحظة للمشرفة (اختيارية)',max:300,step:`يُنشأ الفريق فعّالًا، ويعمل كوده ${x.join_code} فورًا.`,done:()=>`قُبل فريق «${x.name}» وكوده ${x.join_code} يعمل الآن.`},
    {id:'reject',label:'رفض الطلب',tone:'danger',icon:'x',refuses:true,note:'required',noteLabel:'ملاحظة الرفض (مطلوبة)',max:300,step:'لا يُنشأ الفريق، وتصل الملاحظة إلى المشرفة.',done:()=>`رُفض طلب فريق «${x.name}» ووصلت الملاحظة.`}],

@@ -324,15 +324,16 @@ export function pickupPage(state) {
 // The facts of a request, in its own window and in the queue of decisions (console-decisions.js).
 export function pickupFacts(request) {
  const field = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value || '—')}</dd></div>`;
- const complete = request.status === 'paid';
+ const complete = request.status === 'paid', closed = ['rejected', 'cancelled'].includes(request.status);
+ // The money first: a decision is about it, and on a small phone the rest is scrolled to.
  return `<dl class="transfer-facts">
+   ${field('كامل المبلغ', M(request.amount))}
+   ${field('أجرة القبض المحفوظة', M(request.fee || 0))}
+   ${field(complete ? 'صافي الاستلام' : closed ? 'الصافي' : 'الصافي عند التسليم', M(request.net ?? request.amount))}
    ${field('المستلم', request.recipient_name || request.name)}
    <div><dt>رقم التواصل</dt><dd>${contactLine(request.recipient_phone || request.phone, request.recipient_name || request.name) || '—'}</dd></div>
    ${field('المحافظة والمنطقة', [request.province, request.area].filter(Boolean).join(' · '))}
    ${field('الإسناد', pickupAssignee(request))}
-   ${field('كامل المبلغ', M(request.amount))}
-   ${field('أجرة القبض المحفوظة', M(request.fee || 0))}
-   ${field(complete ? 'صافي الاستلام' : 'الصافي عند التسليم', M(request.net ?? request.amount))}
    ${field('تاريخ الطلب', date(request.requested_at))}
    ${request.decided_at ? field('تاريخ القرار', date(request.decided_at)) : ''}
    ${request.recipient_note ? field('ملاحظة المستلم', request.recipient_note) : ''}

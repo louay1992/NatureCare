@@ -78,6 +78,12 @@ html[data-nc-style][data-accent='slate'] {
   --nc-tint: #e3eff2;
   --nc-rail: #183440;
 }
+/* console.css gives the accents colours of its own, for a light page: under a style they are the style's. */
+html[data-nc-style][data-accent] {
+  --brand: var(--nc-accent);
+  --mint: var(--nc-tint);
+  --forest: var(--nc-primary);
+}
 html[data-nc-style='minimal'] {
   --nc-radius: 9px;
   --nc-shadow: none;

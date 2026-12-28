@@ -1,7 +1,7 @@
 // Decisions one after another (console-decisions.js): price requests, cash requests, memberships and additional teams. The line of
 // the home page opens the first that waits, the oldest first; the facts and the decision stand on one screen, «التالي» after it.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {open,DESK,PHONE,uuid}=require('./console-live-harness.cjs');
+const {open,weakText,DESK,PHONE,uuid}=require('./console-live-harness.cjs');
 // The records of a synthetic server, in the shapes of its functions.
 const world=access=>{
  if(access)Object.assign(window,{access});
@@ -36,6 +36,11 @@ const world=access=>{
 const sent=(page,name)=>page.evaluate(n=>window.calls.filter(c=>c[0]===n).map(c=>c[1]),name);
 const parts=page=>{const sheet=page.locator('#sheet');return {sheet,title:sheet.locator('#sheet-title'),at:sheet.locator('.queue-at'),body:sheet.locator('.sheet-body'),bar:name=>sheet.locator('.sheet-footer').getByRole('button',{name,exact:true}),
  async more(name){const here=this.bar(name);if(await here.isVisible())return here.click();await this.bar('إجراءات أخرى').click();await page.locator('#order-more').getByRole('button',{name,exact:true}).click();}};};
+const plain=async at=>(await at.textContent()).replace(/[\u2066-\u2069]/g,'').replace(/\s+/g,' ');
+// The words of a decision that waits: none of them stands once it is taken.
+const PENDING=/المطلوب|بعد الموافقة|عند التسليم|الخادم|يمكن (?:رفض|تفعيله)|ما لا يُفعَّل|قبل القبول|عند القرار/;
+// A part of the body that no footer covers.
+const stands=(sheet,part)=>sheet.locator(part).evaluate(e=>{const b=e.getBoundingClientRect(),f=document.querySelector('#sheet .sheet-footer').getBoundingClientRect(),h=document.querySelector('#sheet .sheet-head').getBoundingClientRect();if(b.bottom>f.top+1||b.top<Math.min(h.bottom,f.top-b.height)-1)throw Error(`${b.top}–${b.bottom} between ${h.bottom} and ${f.top}`);});
 const line=(page,id)=>page.locator(`[data-action^="attention"][data-value="${id}"]`).first();
 
 for(const [name,size] of [['desktop',DESK],['phone',PHONE]])test(`${name}: the line of the home page opens the oldest price request, and the order stays one press away`,async t=>{
@@ -49,12 +54,19 @@ for(const [name,size] of [['desktop',DESK],['phone',PHONE]])test(`${name}: the l
  // The whole order, and Back to the same decision.
  await body.getByRole('button',{name:'فتح الطلب'}).click();await sheet.locator('.order-sheet').waitFor();
  await page.goBack();await at.getByText('1 من 3').waitFor();
- await bar('موافقة على التعديل').click();await sheet.locator('#queue-form').getByText('10').first().waitFor();await bar('موافقة').click();
- await body.getByText('اعتُمد تعديل السعر').waitFor();assert.deepEqual(await sent(page,'decide_price_request'),[{p_id:uuid(3000),p_approve:true,p_note:null}]);
+ await bar('موافقة على التعديل').click();await sheet.locator('#queue-form').getByText('10').first().waitFor();
+ // A note that may be left out takes no focus, so no keyboard covers a phone: the step is in sight and its button is next.
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.action),'queue-sure');await stands(sheet,'#queue-form');
+ await bar('موافقة').click();
+ await body.getByText('اعتُمد تعديل السعر').waitFor();
+ // What is shown is the result, and nothing of what waited.
+ assert.match(await plain(body),/الإجمالي الآن.*255/);assert.match(await plain(body),/ربح المسوّقة من الطلب ?19 /);assert.doesNotMatch(await plain(body),PENDING);
+ assert.deepEqual(await sent(page,'decide_price_request'),[{p_id:uuid(3000),p_approve:true,p_note:null}]);
  // A higher total on an order of a marketer can only be refused: the queue says why and offers that alone.
  await bar('التالي').click();await at.getByText('2 من 3').waitFor();await body.getByText('زيادة السعر على طلب مسوّقة غير معتمدة').waitFor();
  assert.equal(await sheet.getByRole('button',{name:'موافقة على التعديل'}).count(),0);
  await bar('رفض التعديل').click();await sheet.locator('[name=note]').fill('غير معتمدة');await bar('رفض التعديل').click();await body.getByText('رُفض تعديل السعر').waitFor();
+ assert.match(await plain(body),/الإجمالي ?265.*لم يتغير/);assert.match(await plain(body),/سبب الرفض ?غير معتمدة/);assert.doesNotMatch(await plain(body),PENDING);
  assert.deepEqual((await sent(page,'decide_price_request')).at(-1),{p_id:uuid(3001),p_approve:false,p_note:'غير معتمدة'});
  // More than her profit: the server would refuse it, and it is said before the press.
  await bar('التالي').click();await at.getByText('3 من 3').waitFor();await body.getByText('أكبر من ربح المسوّقة').waitFor();assert.equal(await sheet.getByRole('button',{name:'موافقة على التعديل'}).count(),0);
@@ -71,9 +83,10 @@ test('cash requests: only those that wait for the administration, the oldest fir
  await bar('إسناد لكابتن').click();await bar('إسناد').click();await sheet.getByText('يلزم اختيار الكابتن أولًا.').waitFor();
  assert.deepEqual(await sent(page,'earnings_admin_assign_withdrawal'),[]);
  await sheet.locator('[name=captain_id]').selectOption({label:'نور'});await bar('إسناد').click();await body.getByText('أُسند الطلب').waitFor();
+ assert.match(await plain(body),/الإسناد ?الكابتن نور/);
  assert.deepEqual(await sent(page,'earnings_admin_assign_withdrawal'),[{p_id:uuid(3101),p_captain:uuid(2)}]);
  await bar('التالي').click();await title.getByText('صاحبة 3').waitFor();
- await bar('صرف من المكتب').click();await sheet.locator('#queue-form').getByText('مخصوم من الرصيد').waitFor();await bar('تأكيد الصرف').click();await body.getByText('سُجّل صرف المبلغ').waitFor();
+ await bar('صرف من المكتب').click();await sheet.locator('#queue-form').getByText('مخصوم من الرصيد').waitFor();await bar('تأكيد الصرف').click();await body.getByText('سُجّل صرف المبلغ').waitFor();assert.match(await plain(body),/صافي الاستلام/);assert.doesNotMatch(await plain(body),PENDING);
  // Hers came back from the captain: his note stands with it, and a refusal wants its reason.
  await bar('التالي').click();await title.getByText('صاحبة 4').waitFor();await body.getByText('لم تجب مرتين').waitFor();await bar('إعادة الإسناد').waitFor();
  await bar('رفض الطلب').click();await bar('رفض الطلب').click();await sheet.getByText('يلزم كتابة السبب أولًا.').waitFor();
@@ -81,12 +94,27 @@ test('cash requests: only those that wait for the administration, the oldest fir
  assert.deepEqual(await sent(page,'earnings_admin_withdrawal'),[{p_id:uuid(3103),p_paid:true,p_note:null},{p_id:uuid(3104),p_paid:false,p_note:'طلبت الإلغاء'}]);
 });
 
+for(const height of [640,700])test(`a cash request on a phone of 320 by ${height}: the amount, the fee and the net are on the first screen`,async t=>{
+ const page=await open(t,'home',{size:{width:320,height},setup:world}),{sheet,title,body}=parts(page);
+ await line(page,'withdrawals').click();await title.getByText('صاحبة 1').waitFor();
+ assert.deepEqual((await body.locator('.transfer-facts dt').allTextContents()).slice(0,3),['كامل المبلغ','أجرة القبض المحفوظة','الصافي عند التسليم']);
+ await stands(sheet,'.transfer-facts>div:nth-child(3)');
+});
+
+test('every word and mark of a decision can be read, in every style: before it, in its step, taken and refused',async t=>{
+ const page=await open(t,'home',{setup:world}),{title,at,body,bar}=parts(page),read=async words=>assert.deepEqual(await weakText(page,'#sheet :is(.sheet-head,.queue-body,.sheet-footer)'),[],words);
+ await line(page,'pricing').click();await title.getByText('101').waitFor();await read('the facts');
+ await bar('موافقة على التعديل').click();await page.locator('#queue-form').waitFor();await read('the step');
+ await bar('موافقة').click();await body.getByText('اعتُمد تعديل السعر').waitFor();await read('taken');
+ await bar('التالي').click();await at.getByText('2 من 3').waitFor();await bar('رفض التعديل').click();await bar('رفض التعديل').click();await body.getByText('رُفض تعديل السعر').waitFor();await read('refused');
+});
+
 test('memberships: activated by the team that was read, and never refused from here',async t=>{
  const page=await open(t,'home',{setup:world}),{sheet,title,at,body,bar}=parts(page);
  await line(page,'memberships').click();await title.getByText('سارة').waitFor();assert.equal(await at.textContent(),'1 من 2');
  for(const words of ['الياسمين','YAS','لمى'])assert.ok((await body.textContent()).includes(words),words);
  assert.equal(await sheet.getByRole('button',{name:/رفض/}).count(),0);
- await bar('تفعيل العضوية').click();await sheet.locator('#queue-form').getByText('الياسمين').waitFor();await bar('تفعيل العضوية').click();await body.getByText('فُعّلت عضوية «سارة»').waitFor();
+ await bar('تفعيل العضوية').click();await sheet.locator('#queue-form').getByText('الياسمين').waitFor();await bar('تفعيل العضوية').click();await body.getByText('فُعّلت عضوية «سارة»').waitFor();assert.doesNotMatch(await plain(body),PENDING);
  assert.deepEqual(await sent(page,'admin_approve_marketer_membership'),[{p_member:uuid(3301),p_expected_team:uuid(3200)}]);
  // A team that is stopped takes nobody in: said, with no button that the server would refuse.
  await bar('التالي').click();await title.getByText('هبة').waitFor();await body.getByText('الفريق موقوف').waitFor();assert.equal(await sheet.getByRole('button',{name:'تفعيل العضوية'}).count(),0);
@@ -97,7 +125,7 @@ test('additional teams: the same key after a lost answer, the reason of a refusa
  await line(page,'team-requests').click();await title.getByText('النخبة').waitFor();assert.equal(await at.textContent(),'1 من 2');
  await page.evaluate(()=>{window.once={admin_team_request_decide:'lost'};});
  await bar('قبول الفريق').click();await sheet.locator('[name=note]').fill('بالتوفيق');await bar('قبول وإنشاء الفريق').click();await body.getByText('لم يصل جواب الخادم').waitFor();
- await bar('إعادة المحاولة').click();await body.getByText('864200').first().waitFor();await bar('التالي').waitFor();
+ await bar('إعادة المحاولة').click();await body.getByText('864200').first().waitFor();await bar('التالي').waitFor();assert.doesNotMatch(await plain(body),PENDING);
  const [first,again]=await sent(page,'admin_team_request_decide');assert.equal(first.p_key,again.p_key);assert.deepEqual([again.p_approve,again.p_note],[true,'بالتوفيق']);
  await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').open);
  await page.evaluate(()=>{location.hash='#teams';});await page.locator('[data-action="team-tab"][data-value="requests"]').click();

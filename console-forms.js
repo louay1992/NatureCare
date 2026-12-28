@@ -6,6 +6,7 @@ import {orderSections,statusPill,CANCELLED_BY,duplicateBlock,duplicateFlag,chann
 import {revisionsBlock} from './console-captain-ops.js';
 import {holdBlock,heldOrders} from './console-supply.js';
 import {answerBlock} from './console-order-page.js';
+import {recordBar} from './console-record-bar.js';
 import {appointmentOpen} from './console-postponed.js';
 const field=(name,label,value='',type='text',attrs='')=>`<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${E(value??'')}" ${attrs}></label>`;
 const choice=(name,label,rows,value='',hint='الاختيار')=>`<label class="field"><span>${label}</span><select name="${name}"><option value="">${hint}</option>${rows.map(r=>`<option value="${E(r.id)}" ${r.id===value?'selected':''}>${E(r.name)}</option>`).join('')}</select></label>`;
@@ -274,7 +275,9 @@ export function editForm(kind,id,d){
    +check('published','نشر المنتج في تطبيق المسوّقة',r.app_published);
   note='تُحتسب النقاط لكل قطعة عند تسليم طلب المسوّقة. يلزم إدخال صفر للدور الذي لا يحصل على نقاط.';
  }
- return sheetHead(title)+`<form id="editor" data-kind="${kind}" data-id="${E(id||'')}"><div class="sheet-body"><div class="form-grid">${body}</div><p class="info-note">${icon('shield-check')}${E(note)}</p><div id="form-error" class="form-error" role="alert"></div></div><footer class="sheet-footer">${button('رجوع',d.within?'record-back':'close','','secondary')}<button type="submit" class="button ${kind==='supply-cancel'?'danger':'primary'}">${icon(kind==='supply-cancel'?'x':'check')}<span>${kind==='supply-cancel'?'إلغاء طلب التوريد':kind==='new-product'?'حفظ المنتج':kind==='payment'?'تأكيد استلام الدفعة':kind==='order-restore-captain'?'استرجاع وإعادة إسناد':'حفظ التعديل'}</span></button></footer></form>`;
+ // Opened from a record's window, its bar keeps the order of the record's own (console-record-bar.js).
+ const save=`<button type="submit" class="button ${kind==='supply-cancel'?'danger':'primary'}">${icon(kind==='supply-cancel'?'x':'check')}<span>${kind==='supply-cancel'?'إلغاء طلب التوريد':kind==='new-product'?'حفظ المنتج':kind==='payment'?'تأكيد استلام الدفعة':kind==='order-restore-captain'?'استرجاع وإعادة إسناد':'حفظ التعديل'}</span></button>`;
+ return sheetHead(title)+`<form id="editor" data-kind="${kind}" data-id="${E(id||'')}"><div class="sheet-body"><div class="form-grid">${body}</div><p class="info-note">${icon('shield-check')}${E(note)}</p><div id="form-error" class="form-error" role="alert"></div></div>${d.within?recordBar({next:save,close:button('رجوع','record-back','','secondary')}).footer:`<footer class="sheet-footer">${button('رجوع','close','','secondary')}${save}</footer>`}</form>`;
 }
 function priceRequestBlock(o,d){
   const r=(d.priceRequests||[]).find(x=>x.order_id===o.id),decision=priceDecision(o,r);

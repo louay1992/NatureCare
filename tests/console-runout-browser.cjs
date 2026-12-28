@@ -210,6 +210,48 @@ test('a failed reading keeps the page and offers it again',async t=>{
  await page.waitForFunction(()=>document.querySelectorAll('#page [data-runout-row]').length===14);
 });
 
+// The lines of one question never stand under another: a tab, a search or a filter that could not be read says so in the place of
+// the list. A page of the same list that failed, and the list read again after her own action, keep what is there (above).
+test('a tab or a search that could not be read shows the error in the place of the list',async t=>{
+ for(const size of [undefined,PHONE]){
+  const page=await start(t,'stock',{size,many:60});await view(page).click();await rows(page).first().waitFor();
+  const alert=page.locator('#page .runout-panel [role=alert]'),tab=value=>page.locator(`#page [data-action=runout-state][data-value=${value}]`);
+  const failed=async()=>{await alert.getByText('انقطع الاتصال بالخادم').waitFor();assert.equal(await rows(page).count(),0,'no line of the question before');assert.equal(await page.locator('#page .pager-error').count(),0);};
+  await page.evaluate(()=>{window.runoutFails=true;});await tab('out').click();await failed();
+  assert.equal(await tab('out').getAttribute('aria-pressed'),'true');assert.equal(await page.evaluate(()=>document.activeElement.dataset.value),'out');
+  await page.evaluate(()=>{window.runoutFails=false;});await alert.locator('[data-action=inventory-retry]').click();
+  await rows(page).first().waitFor();assert.equal(await rows(page).count(),1);
+  await page.evaluate(()=>{window.runoutFails=true;});await page.locator('#page [data-runout-search]').fill('صابون');await failed();
+  await page.evaluate(()=>{window.runoutFails=false;});await alert.locator('[data-action=inventory-retry]').click();
+  await page.getByText('لا نتائج').first().waitFor();
+ }
+});
+
+test('the other stock lists do the same: a warehouse, its invoices and its transfers',async t=>{
+ const page=await start(t,'stock');
+ await page.evaluate(()=>{
+  const many=(n,make)=>Array.from({length:n},(_,i)=>make(i)),list=rows=>a=>({total:rows.length,rows:rows.slice(a.p_offset,a.p_offset+50)});
+  Object.assign(window.replies,{
+   inventory_invoice_page:list(many(60,i=>({id:'i'+i,invoice_no:i+1,reference:'R-'+i,warehouse_name:'مستودع سامي',submitter_name:'الإدارة',submitted_by_admin:true,received_on:'2026-12-20',lines:1,status:'approved'}))),
+   stock_transfer_page:list(many(60,i=>({id:'t'+i,transfer_no:i+1,source_name:'المستودع الرئيسي',destination_name:'مستودع سامي',captain_name:'سامي',status:'draft',remaining:1,differences:0})))});
+  for(const name of ['admin_inventory_page','inventory_invoice_page','stock_transfer_page']){const answer=window.replies[name];window.replies[name]=a=>{if(window.listFails)throw Error('انقطع الاتصال بالخادم');return answer(a);};}
+ });
+ await page.locator(`#page [data-action=inventory-warehouse][data-value="${W1}"]`).click();
+ const alert=page.locator('#page .inventory-status[role=alert]'),tab=name=>page.locator(`#page [data-action=inventory-tab][data-value=${name}]`);
+ for(const [name,row,field,value] of [['inventory','[data-stock-row]','[data-stock-field=availability]','out'],['invoices','[data-invoice-row]','[data-invoice-field=status]','pending'],['transfers','[data-transfer-row]','[data-transfer-field=status]','completed']]){
+  if(name!=='inventory')await tab(name).click();
+  const lines=page.locator('#page '+row);await lines.first().waitFor();
+  if(name!=='inventory'){
+   // A page of the same list that failed keeps the lines.
+   await page.evaluate(()=>{window.listFails=true;});await page.locator('#page .orders-pager [data-value=next],#page [data-action$="-page"][data-value=next]').first().click();
+   await page.locator('#page .pager-error button').waitFor();assert.equal(await lines.count(),50,name);
+  }
+  await page.evaluate(()=>{window.listFails=true;});await page.locator('#page '+field).selectOption(value);
+  await alert.getByText('انقطع الاتصال بالخادم').waitFor();assert.equal(await lines.count(),0,name+': no line of the question before');
+  await page.evaluate(()=>{window.listFails=false;});await alert.locator('button').click();await alert.waitFor({state:'detached'});await lines.first().waitFor();
+ }
+});
+
 test('an account that only reads the warehouses reads the page and is offered nothing it may not do',async t=>{
  const page=await start(t,'stock',{access:{role:'staff',perms:['console:stock:read']}});
  await view(page).click();await rows(page).first().waitFor();
@@ -243,4 +285,8 @@ test('the quick search opens it, and its words can be read in every style',async
  await page.locator('#command [data-action=search-result]').filter({hasText:'ينفد قريبًا'}).first().click();
  await rows(page).first().waitFor();assert.equal(await rows(page).count(),4);
  assert.deepEqual(await weakText(page,'#page [data-runout-row]'),[]);
+ // The warehouses under a line, their headings with them.
+ await page.locator(`#page [data-action=runout-open][data-value="${P(2)}"]`).click();await page.locator('#page [data-runout-under]').waitFor();
+ assert.deepEqual(await weakText(page,'#page [data-runout-under]'),[]);
+ assert.ok(await page.locator('#page .ro-under th').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=12);
 });

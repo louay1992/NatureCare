@@ -1,7 +1,7 @@
 // Closing a captain's day (console-captain-ops.js): the payment is received inside his round, which stands again with the new
 // balance after it, and the next round is one press away. Reviewing the round and receiving the money stay two actions.
 const {test}=require('node:test'),assert=require('node:assert/strict');
-const {open,DESK,PHONE,uuid}=require('./console-live-harness.cjs');
+const {open,weakText,DESK,PHONE,uuid}=require('./console-live-harness.cjs');
 const world=more=>{
  Object.assign(window,more);
  const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),refuse=(message,code='P0001')=>Promise.reject(Object.assign(Error(message),{code}));
@@ -38,6 +38,9 @@ for(const [name,size] of [['desktop',DESK],['phone',PHONE]])test(`${name}: recei
  assert.ok(await page.evaluate(()=>document.querySelector('#sheet [data-action="ops-round-pay"]').getBoundingClientRect().bottom<document.querySelector('#sheet .sheet-footer').getBoundingClientRect().top));
  await sheet.locator('[name=note]').fill('روجعت مع المستودع');
  await press('استلام الدفعة');await amount.waitFor();assert.match(await plain(title),/استلام دفعة من سامي/);assert.equal(new URL(page.url()).hash.split('/')[0].split('?')[0],'#rounds');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'sheet-title','the form says its name first');
+ // The step stands where the step of the round stood, and the way back after it.
+ assert.deepEqual(await sheet.locator('.sheet-footer').evaluate(bar=>[...bar.querySelectorAll('button')].filter(b=>b.offsetParent).sort((a,b)=>b.getBoundingClientRect().right-a.getBoundingClientRect().right).map(b=>b.textContent.trim())),['تأكيد استلام الدفعة','رجوع']);
  // Back is the same round with what was typed, and nothing was sent.
  await sheet.locator('.sheet-footer').getByRole('button',{name:'رجوع',exact:true}).click();await sheet.locator('.round-money').waitFor();assert.equal(await sheet.locator('[name=note]').inputValue(),'روجعت مع المستودع');
  assert.equal(await sheet.locator('[data-action="ops-round-pay"]').isEnabled(),true);
@@ -95,6 +98,12 @@ test('only an account with both rights receives the money, from the balances of 
  const both=await open(t,'rounds',{setup:world,arg:rights(['console:rounds:write','console:finance:write'])}),{sheet,body,amount,all,press}=parts(both);await openRound(both,12);
  await press('استلام الدفعة');await all.click();assert.equal(await amount.inputValue(),'110000');await press('تأكيد استلام الدفعة');await body.getByText('سُجّل استلام').waitFor();
  assert.match(await plain(sheet.locator('.round-money')),/ 0 ل\.س|^0|:? ?0 ل\.س/);
+});
+
+test('every word of the round and of its payment can be read, in every style',async t=>{
+ const page=await open(t,'rounds',{setup:world}),{amount,press}=parts(page);await openRound(page,12);
+ assert.deepEqual(await weakText(page,'#sheet :is(.sheet-head,.sheet-body,.sheet-footer)'),[]);
+ await press('استلام الدفعة');await amount.waitFor();assert.deepEqual(await weakText(page,'#sheet :is(.sheet-head,.sheet-body,.sheet-footer)'),[]);
 });
 
 test('a balance that cannot be read is said, and the round stays',async t=>{

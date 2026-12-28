@@ -19,7 +19,8 @@ export const settled=e=>SETTLED.test(plain(rawText(e)||e?.message||''));
  *
  * open(def, items, id): from the first, or from the item `id`. Items stand in the order they are decided in: {id, …}. def:
  *  name        what the list is called; noun: of its records, for counting («طلب»)
- *  title(x), subtitle(x), facts(x)   the words and the HTML of an item; facts() holds everything the decision needs
+ *  title(x), subtitle(x), facts(x, taken)   the words and the HTML of an item; facts() holds everything the decision needs, and once it
+ *              is taken ({id, values}) what came of it, without a word of what waited
  *  record(x)   {kind, id} of the record, when it has a window and an address of its own
  *  read(x)     optional: the item as the server has it now; null once it waits no more
  *  list()      optional: the items that wait now, read again at the end
@@ -39,8 +40,11 @@ export function createQueue(ctx){
 
  function draw(html,record,first){
   (first?ctx.openRecord:ctx.replaceRecord)(html,record);
-  // What was just asked or refused is what she reads next.
-  if(q.error||q.step)sheet.querySelector(q.error&&!q.step?'#queue-error':'#queue-form textarea,#queue-form select,#queue-form input')?.focus?.();
+  if(!q.error&&!q.step)return;
+  // What was just asked or refused is what she reads next. Only a field that must be filled opens the keyboard of a phone: the
+  // words of any other step come into sight, and its button is next.
+  sheet.querySelector('#queue-form')?.scrollIntoView({block:'nearest',behavior:'instant'});
+  (sheet.querySelector('#queue-form :is(textarea,select,input)[required]')||sheet.querySelector(q.error?'#queue-error':'[data-action=queue-sure]'))?.focus?.({preventScroll:!q.error});
  }
  const head=(title,sub,at='')=>`<header class="sheet-head" role="presentation" data-queue><div>${at||sub?`<span class="eyebrow">${E(q.def.name)}</span>`:''}<h2 id="sheet-title" tabindex="-1">${E(title)}</h2><p>${[at&&`<b class="queue-at">${at}</b>`,E(sub||'')].filter(Boolean).join(' · ')||E(q.def.name)}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const passed=()=>q.passed.length?`<div class="queue-passed" role="status">${q.passed.map(p=>`<p class="info-note">${icon('info')} ${E(p)}</p>`).join('')}</div>`:'';
@@ -48,7 +52,7 @@ export function createQueue(ctx){
  const aside=()=>{const words=q.def.aside?.();return words?`<p class="queue-aside">${E(words)}</p>`:'';};
  function stepForm(d){
   const words=typeof d.step==='function'?d.step(q.x):d.step,must=d.note==='required';
-  return `<form id="queue-form" class="queue-step" novalidate>${words?`<p>${E(words)}</p>`:''}${d.fields?.(q.x)||''}${d.note?`<label class="field wide"><span>${E(d.noteLabel||(must?'السبب (مطلوب)':'ملاحظة (اختيارية)'))}</span><textarea name="note" rows="3" maxlength="${d.max||500}"${must?' required':''} aria-describedby="queue-error">${E(q.values?.note||'')}</textarea></label>`:''}</form>`;
+  return `<form id="queue-form" class="queue-step" novalidate>${words?`<p id="queue-words">${E(words)}</p>`:''}${d.fields?.(q.x)||''}${d.note?`<label class="field wide"><span>${E(d.noteLabel||(must?'السبب (مطلوب)':'ملاحظة (اختيارية)'))}</span><textarea name="note" rows="3" maxlength="${d.max||500}"${must?' required':''} aria-describedby="queue-error">${E(q.values?.note||'')}</textarea></label>`:''}</form>`;
  }
  function paint(first=false){
   const {def,x}=q,at=`${N(q.at+1)} من ${N(q.items.length)}`,open=item(),record=def.record?.(open)||{kind:'queue',id:open.id};
@@ -57,10 +61,10 @@ export function createQueue(ctx){
   if(q.loading)body='<p class="padded" role="status">جارٍ التحميل…</p>';
   else if(!x){next=button('إعادة المحاولة','queue-read','','primary','arrows-clockwise');}
   else{
-   body=def.facts(x);
+   body=def.facts(x,q.done?q.taken:null);
    if(q.done)next=button('التالي','queue-next','','primary','arrow-left');
    else if(q.lost)next=button('إعادة المحاولة','queue-again','','primary','arrows-clockwise');
-   else if(d){body+=stepForm(d);next=button(d.confirm||d.label,'queue-sure','',d.tone==='danger'?'danger':'primary');close=button('رجوع','queue-back','','secondary');}
+   else if(d){body+=stepForm(d);next=button(d.confirm||d.label,'queue-sure','',d.tone==='danger'?'danger':'primary').replace('<button ',d.step?'<button aria-describedby="queue-words" ':'<button ');close=button('رجوع','queue-back','','secondary');}
    else [next='',...others]=def.decisions(x).map((c,i)=>button(c.label,'queue-do',c.id,i?c.tone||'secondary':c.tone||'primary',c.icon||''));
   }
   const bar=recordBar({next,others,tools:d?[]:[skip],...close&&{close}});
@@ -116,7 +120,7 @@ export function createQueue(ctx){
   }
   q.decided++;Object.assign(q,{lost:null,step:'',error:'',passed:[],last:d.done?.(x,given)||'سُجّل القرار.',refused:!!d.refuses});
   if(q.at+1>=q.items.length)return go();
-  q.done=q.last;q.x=x;paint();
+  q.done=q.last;q.taken={id,values:given};q.x=x;paint();
  }
  const click={
   do(id){const d=q.def.decisions(q.x).find(c=>c.id===id);if(!d)return;q.error='';
@@ -137,6 +141,8 @@ export function createQueue(ctx){
   await show(!within);return true;
  }
  globalThis.document?.addEventListener('input',e=>{if(e.target.closest?.('#queue-form'))ctx.setDirty(true);});
+ // Enter held down opens a step; it does not take it too.
+ globalThis.document?.addEventListener('keydown',e=>{if(e.repeat&&e.key==='Enter'&&e.target.closest?.('[data-action^=queue-]'))e.preventDefault();});
  globalThis.document?.addEventListener('submit',e=>{if(e.target.id==='queue-form'){e.preventDefault();e.stopPropagation();void click.sure();}},true);
  return {open,reset(){turn++;q=null;},
   async click(a,v=''){if(q&&!ctx.isBusy())await click[a.replace('queue-','')]?.(v);}};
