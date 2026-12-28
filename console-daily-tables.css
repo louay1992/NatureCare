@@ -103,7 +103,8 @@ html[data-nc-style] #main .wt-table tbody tr[data-wt-last]:not([data-current]) >
   #main .ship-table :is(td:first-child small,.badge) { white-space:nowrap; }
   #main .ship-table :is(td[data-label=""],th:last-child:empty) { position:sticky; inset-inline-end:0; z-index:1; background:var(--nc-surface); border-inline-start:1px solid var(--nc-border); }
   #main .audit-table td:first-child small { white-space:nowrap; }
-  html[data-nc-style] #main .audit-table td { white-space:normal; vertical-align:top; padding-block:12px; }
+  html[data-nc-style] #main[data-route=activity] .table-scroll > .audit-table > tbody > tr > td { white-space:normal; vertical-align:top; padding-block:10px; }
+  #main .audit-table .audit-time { line-height:26px; }
   #main .audit-table :is(th,td):first-child { inline-size:10rem; }
   #main .audit-table :is(th,td):nth-child(2) { inline-size:36%; }
 }

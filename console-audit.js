@@ -188,7 +188,7 @@ export function changeLine(kind,change,{event=false}={}){
  return `${name}من ${say(change.before,false)} إلى ${say(change.after)}`;
 }
 // A long text is not cut: it unfolds, the old above the new.
-const folded=(name,word,parts)=>`<details class="audit-text"><summary><span>${name}${E(word)}</span>${icon('caret-down')}</summary>${parts.map(([title,text])=>`<div>${title?`<small>${E(title)}</small>`:''}<p dir="auto">${blank(text)?'فارغ':E(text)}</p></div>`).join('')}</details>`;
+const folded=(name,word,parts)=>`<details class="audit-text"><summary><span>${name}${E(word)}</span>${icon('caret-down')}</summary>${parts.map(([title,text])=>`<div>${title?`<small>${E(title)}</small>`:''}<p>${blank(text)?'فارغ':`<bdi>${E(text)}</bdi>`}</p></div>`).join('')}</details>`;
 
 // ---- one entry ----
 // Where the record of an entry opens. A decision on availability is made in the window of its product; the log names an account
