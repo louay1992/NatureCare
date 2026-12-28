@@ -348,7 +348,7 @@ html:is([data-nc-motion=reduce],[data-motion=reduced]) .home-workspace *::before
 .home-workspace .attention-more[aria-expanded=true] .icon{transform:rotate(180deg)}
 .home-workspace .attention-more:focus-visible{outline-offset:-3px}
 @media(hover:hover) and (pointer:fine){.home-workspace .attention-more:hover{background:var(--nc-soft)}}
-.home-workspace .attention-names{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.6}
+.home-workspace .has-names .attention-copy>p:last-of-type{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.6}
 @media(max-width:760px){.home-workspace .attention-wait{height:128px}}
 @media(prefers-reduced-motion:reduce){.home-workspace .attention-wait>span{animation:none}}
 :root[data-motion=reduced] .home-workspace .attention-wait>span{animation:none}

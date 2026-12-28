@@ -51,7 +51,7 @@ test('the names of a line take two lines at most, and its number stays',async()=
   for(const width of [320,390,1440]){
    const it=await home(open,{width,height:800},[{...three[0],names:long,out:12},{...three[1],names:long}]);
    for(const id of ['low_stock','not_ready']){
-    const row=it.page.locator(`[data-attention-key="attention-open:${id}"]`),lines=await row.locator('.attention-names').evaluate(p=>p.getBoundingClientRect().height/parseFloat(getComputedStyle(p).lineHeight));
+    const row=it.page.locator(`[data-attention-key="attention-open:${id}"]`),lines=await row.locator('.attention-copy>p').last().evaluate(p=>p.getBoundingClientRect().height/parseFloat(getComputedStyle(p).lineHeight));
     assert.ok(lines<2.1,`${id} at ${width}: ${lines}`);assert.match(await row.innerText(),/زيت الأرغان المغربي/);
    }
    assert.match(await it.page.locator('[data-attention-key="attention-open:low_stock"]').innerText(),/نفد 12 منتجًا منها من كل المستودعات/);
