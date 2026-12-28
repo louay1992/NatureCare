@@ -3,7 +3,9 @@
 // before that), so every Maven Central declaration is pointed at Google's official mirror of Maven Central and the
 // runners never call repo.maven.apache.org. Prepending the mirror was not enough: a library that lists mavenCentral()
 // before google() still asked Maven Central for whatever the mirror skipped (#155: the Android Gradle plugin). The
-// other repositories (Google's Maven repository, JitPack, the Gradle Plugin Portal) are left as the builds declare them.
+// other repositories (Google's Maven repository, JitPack) are left as the builds declare them. The Gradle Plugin Portal is
+// too, but it answers for what it does not hold with a redirect to repo.maven.apache.org, so a library whose build script
+// asks the portal first still met the 429 (react-native-webview, 28 December 2026). The mirror is asked before it there.
 def centralMirror = java.net.URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
 
 def useCentralMirror = { RepositoryHandler repositories ->
@@ -27,6 +29,14 @@ beforeSettings { settings ->
 
 allprojects { project ->
   useCentralMirror(project.buildscript.repositories)
+  def scripts = project.buildscript.repositories
+  scripts.withType(MavenArtifactRepository).all { repository ->
+    if (repository.url?.host == 'plugins.gradle.org' && !scripts.findByName('MavenCentralMirror')) {
+      def mirror = scripts.maven { name = 'MavenCentralMirror'; url = centralMirror }
+      scripts.remove(mirror)
+      scripts.addFirst(mirror)
+    }
+  }
   useCentralMirror(project.repositories)
   project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
     systemProperty 'robolectric.dependency.repo.url', centralMirror.toString()
