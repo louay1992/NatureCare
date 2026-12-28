@@ -222,13 +222,14 @@ export function orderRow(o,hold,picks=null){
 }
 
 // Phones: compact cards with the number, status, customer, place, captain and amount; the card opens the order in full.
+// Each card is a button; it is a line of a list only while boxes stand beside the cards (tickLine).
 // Phones get cards in place of the table; console-app redraws when the width crosses the breakpoint.
 const compact=()=>typeof matchMedia==='function'&&matchMedia('(max-width:760px)').matches;
 export function orderCards(rows,held=new Map(),picks=null){
- return `<div class="order-cards-list" role="list" aria-label="الطلبات">${rows.map(o=>{const flags=[postponedFlag(o.postponed)].filter(Boolean);const hold=held.get(o.id);
+ return `<div class="order-cards-list" role="${picks?.ready&&picks.choosing?'list':'group'}" aria-label="الطلبات">${rows.map(o=>{const flags=[postponedFlag(o.postponed)].filter(Boolean);const hold=held.get(o.id);
   if(hold&&['new','assigned'].includes(o.status))flags.push(holdFlag(hold));if(late(o))flags.push('<span class="flag stale">متأخر</span>');if(o.pricing)flags.push('<span class="flag pricing">سعر</span>');flags.push(duplicateFlag(o),trustedFlag(o),...paymentFlags(o.payment));
-  return tickLine(picks,o.id,orderItem(o).title,`<button type="button"${picks?.ready&&picks.choosing?'':' role="listitem"'} class="order-card s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-action="order" data-value="${E(o.id)}" data-row-order="${E(o.id)}" aria-label="${E('الطلب #'+o.order_no+' · '+(o.customer_name||''))}">
-   <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi>${statusOpen(o,picks)}</span>
+  return tickLine(picks,o.id,orderItem(o).title,`<button type="button" class="order-card s-${(STATUS_META[statusKey(o)]||[,'closed'])[1]}" data-action="order" data-value="${E(o.id)}" data-row-order="${E(o.id)}">
+   <span class="record-card-top"><bdi class="order-number" dir="ltr">#${E(o.order_no)}</bdi> ${statusOpen(o,picks)}</span>
    <span class="record-card-title">${E(o.customer_name||'—')}</span>
    <span class="record-card-meta">${E([o.area,o.province].filter(Boolean).join('، ')||'—')} · ${o.captain?E(o.captain):'بانتظار كابتن'}</span>
    <span class="order-card-party">${orderParty(o)}</span>

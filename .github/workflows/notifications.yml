@@ -145,6 +145,11 @@ jobs:
             commands: |
               node tests/console-scroll-bars-browser.cjs
               node tests/console-touch-targets-browser.cjs
+          # Every section and the main windows by axe-core, light and dark: one group for each width.
+          - group: accessibility-phone
+            commands: A11Y_PART=phone node tests/console-accessibility-browser.cjs
+          - group: accessibility-desktop
+            commands: A11Y_PART=desktop node tests/console-accessibility-browser.cjs
           - group: home
             commands: |
               node tests/console-home-layout-browser.cjs

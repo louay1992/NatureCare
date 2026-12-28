@@ -78,7 +78,7 @@ export function summary(d,broker){
  const {due,charges,credits,payments,pending_credit}=d.summary;
  const metric=(title,v,desc)=>`<article><span>${title}</span><strong>${money(v)}</strong><small>${desc}</small></article>`;
  const small=onPhone();
- return `${broker?"":small?fundsFold(d.pricing?.funds,p):fundsCard(d.pricing?.funds)}<div class="tc-summary">${metric(balance(due),Math.abs(due),p.mode==='credit'?'حساب آجل':'دفع مسبق')}
+ return `${broker?"":small?fundsFold(d.pricing?.funds,p):fundsCard(d.pricing?.funds)}<div class="tc-summary" role="region" aria-label="ملخص الحساب" tabindex="0">${metric(balance(due),Math.abs(due),p.mode==='credit'?'حساب آجل':'دفع مسبق')}
  ${metric('صافي المسحوبات',charges-credits,'ردود مؤكدة '+money(credits))}
  ${metric('الدفعات',payments,'صافي الدفعات المثبتة')}${metric('بانتظار المطابقة',pending_credit,'ردود كلفة الوسيط')}</div>${small?'':`
  <div class="tc-line"><small>إجماليات الحساب لكل الفترات · ${longDateTime(new Date())}</small>${broker?'':btn('editProvider',p.enabled?'إعدادات الوسيط':'الشحن متوقف · الإعدادات','gear-six')}</div>`}`;
@@ -146,7 +146,7 @@ function table(d,t,b,f={}){
  const count=orderWarnings(d,t,b);
  const notice=count?'<p role="status">'+tag('variance','اختلاف الكلفة')+' تغيّرت كلفة المزوّد في '+number(count)+' من عمليات هذه الصفحة. الفرق في تفاصيل كل عملية.</p>':'';
  if(rows.length&&onPhone())return (count?`<p role="status">${tag('variance','اختلاف الكلفة')} في ${number(count)} من عمليات هذه الصفحة.</p>`:'')+phoneCards(d[t].map((r,i)=>movementCard(d,t,b,r,i)),tabs[t][0]);
- return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:noRows({filtered:!!Object.values(f).some(Boolean),clear:btn('clear','مسح البحث والفلاتر','x'),title:'لا حركات بعد',text:'يظهر هنا كل طلب ودفعة لهذا الوسيط.',icon:'device-mobile'});
+ return rows.length?notice+`<div class="tc-scroll" tabindex="0"><table><thead><tr>${labels.map(l=>'<th scope="col">'+l+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:noRows({level:2,filtered:!!Object.values(f).some(Boolean),clear:btn('clear','مسح البحث والفلاتر','x'),title:'لا حركات بعد',text:'يظهر هنا كل طلب ودفعة لهذا الوسيط.',icon:'device-mobile'});
 }
 const unitValue=({product,currency})=>'<bdi dir="ltr">'+E(product.price)+(currency==='SYP'?' SYP':currency==='USD'?' USD':'')+'</bdi>';
 const verified=r=>['USD','SYP'].includes(r.currency)&&r.face>0;

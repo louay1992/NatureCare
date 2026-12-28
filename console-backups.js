@@ -152,7 +152,7 @@ export function createBackupCenter({backend,icon,verifyAccess,verifyOwner,leaveG
     const rows=data.rows.map((r,i)=>`<tr>${cells(r).map((value,k)=>`<td data-label="${headings[k]}">${value}</td>`).join('')}
       <td><div class="bc-tools">${files?'':downloadLink(r)}${button('detail',files?'معاينة':'التفاصيل','','secondary',`data-index="${i}"`)}</div></td></tr>`).join('')
     find('.bc-results').innerHTML=rows?`<table><thead><tr>${[...headings,'الإجراء'].map(label=>`<th>${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`:
-      noRows({filtered:!!(query||filter),clear:button('clear','مسح البحث والفلاتر','x'),title:files?'لا نسخ مفهرسة بعد':file?'لا طلب لهذه النسخة':'لا عمليات بعد',icon:'archive',
+      noRows({level:2,filtered:!!(query||filter),clear:button('clear','مسح البحث والفلاتر','x'),title:files?'لا نسخ مفهرسة بعد':file?'لا طلب لهذه النسخة':'لا عمليات بعد',icon:'archive',
         text:files?'يلزم طلب مزامنة الفهرس.':file?'قد تكون أقدم من بدء تسجيل العمليات.':'تظهر هنا كل عملية نسخ أو تنزيل.'})
     const n=data.page_size
     find('.bc-pager').innerHTML=`<span>${data.total?`${page*n+1} – ${page*n+data.rows.length} من ${known(data.total)} · `:''}قراءة اللوحة ${time(data.checked_at)}</span>

@@ -69,6 +69,8 @@ export function command(a,f,r,d,id){
  }
 }
 
+// While the account is read, and when it could not be, the section still says what it is.
+const NAME='<h1 class="sr-only">خدمات الاتصالات</h1>';
 export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=createLeaveGuard(),kept=()=>({})}){
  const root=document.createElement(broker?'main':'section');
  root.className='tc-portal';
@@ -94,7 +96,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
  }
  function deny(error){
   close();d=null;notice.textContent='';
-  content.innerHTML='<p class="tc-empty" role="alert">'+E(failure(error))+'</p>'+btn('reload','إعادة المحاولة','arrows-clockwise');
+  content.innerHTML=NAME+'<p class="tc-empty" role="alert">'+E(failure(error))+'</p>'+btn('reload','إعادة المحاولة','arrows-clockwise');
  }
  function schedule(){
   clearTimeout(timer);
@@ -118,7 +120,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   if(soft&&document.hidden)return;
   const n=++revision;
   clearTimeout(timer);
-  if(!soft){close();content.innerHTML=spinner();}
+  if(!soft){close();content.innerHTML=NAME+spinner();}
   try{
    if(!broker&&!soft){
     const ok=await verifyOwner();

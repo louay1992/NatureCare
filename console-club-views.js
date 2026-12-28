@@ -255,7 +255,7 @@ export function store(st) {
   const counts = { all: all.filter((r) => !r.archived_at).length, live: all.filter((r) => offerState(r)[2] === "live").length, draft: all.filter((r) => offerState(r)[2] === "draft").length,
     low: all.filter((r) => !r.archived_at && r.active && Number(r.quantity) <= LOW_STOCK).length, archived: all.filter((r) => r.archived_at).length };
   const days = st.settings?.validity_days;
-  const validity = `<form class="club-validity" data-programme-form="settings" data-unsaved><span class="round-icon" aria-hidden="true">${icon("clock-counter-clockwise")}</span><div class="grow"><h3>صلاحية النقاط الجديدة</h3><p>${days ? `تنتهي كل دفعة نقاط بعد ${span(days, "يوم")} من اكتسابها.` : "لا تنتهي النقاط الجديدة حاليًا."} لا يتغير ما اكتُسب سابقًا.</p></div>
+  const validity = `<form class="club-validity" data-programme-form="settings" data-unsaved><span class="round-icon" aria-hidden="true">${icon("clock-counter-clockwise")}</span><div class="grow"><h2>صلاحية النقاط الجديدة</h2><p>${days ? `تنتهي كل دفعة نقاط بعد ${span(days, "يوم")} من اكتسابها.` : "لا تنتهي النقاط الجديدة حاليًا."} لا يتغير ما اكتُسب سابقًا.</p></div>
     <label class="field compact"><span>عدد أيام الصلاحية</span><input name="days" type="number" min="1" max="1825" value="${E(days ?? "")}" placeholder="دون انتهاء"></label><button class="button secondary" type="submit">حفظ الصلاحية</button></form>`;
   const reorder = f.filter === "all" && !f.query.trim();
   const toolbar = `<div class="club-toolbar">${resultsHead("عروض المتجر", rows.length, act("عرض جديد", "new-offer", "", "primary", "plus"))}

@@ -90,7 +90,7 @@ window.supabase={createClient:()=>({
   // Finding 48: the actions stand beside the chart on the first screen; the distribution comes after both.
   assert.ok(lineBox.x>=listBox.x+listBox.width&&Math.abs(lineBox.y-listBox.y)<4,'the chart and the actions stand side by side');
   assert.ok(lineBox.y>=todayBox.y+todayBox.height-1&&splitBox.y>=Math.max(lineBox.y+lineBox.height,listBox.y+listBox.height)-1,'today, the chart with the actions, then the distribution');
-  assert.deepEqual(await split.locator('.split-legend button').evaluateAll(all=>all.map(b=>b.getAttribute('aria-label').split('،')[0])),['مسلَّم: 42 من 105','جارية: 30 من 105','مؤجل: 18 من 105','أُغلق دون تسليم: 15 من 105']);
+  assert.deepEqual(await split.locator('.split-legend button').evaluateAll(all=>all.map(b=>b.getAttribute('aria-label'))),['مسلَّم 42 40%، من 105، فتح الطلبات','جارية 30 29%، من 105، فتح الطلبات','مؤجل 18 17%، من 105، فتح الطلبات','أُغلق دون تسليم 15 14%، من 105، فتح الطلبات']);
   assert.equal(await split.locator('.nc-order-ring .nc-fraction').count(),4,'all four order states shown');
   assert.equal(await split.locator('.split-total').textContent(),'105');
   assert.equal(await line.locator('[data-overview-days="7"]:visible .nc-line-day').count(),7);

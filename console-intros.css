@@ -18,15 +18,29 @@
 .nc-intros header {
   justify-content: space-between;
 }
+.nc-intros h1,
 .nc-intros h2,
 .nc-intros h3,
 .nc-intros p {
   margin: 0 0 8px;
   line-height: 1.75;
 }
+.nc-intros h1 {
+  font-size: 18px;
+}
+.nc-intros h2 {
+  font-size: 15px;
+}
 .nc-intros p {
   color: #48685e;
   font-size: 14px;
+}
+/* The head stands on the page itself, which is dark in the dark appearance. */
+.nc-intros header h1 {
+  color: var(--ink);
+}
+.nc-intros header p {
+  color: var(--muted);
 }
 .nc-intros [role="status"]:not(:empty) {
   border-inline-start: 3px solid #c2994b;

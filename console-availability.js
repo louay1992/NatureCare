@@ -221,10 +221,10 @@ function footer(m,ro){
 /** The whole sheet (first paint); later changes repaint one slot at a time. */
 export function availabilitySheet(m,ctx){
  const ro=!ctx.canEdit||m.info?.can_edit===false;
- if(m.loadError)return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">إدارة توفّر المنتج</h2><p>${E(m.name||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ if(m.loadError)return `<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">إدارة توفّر المنتج</h2><p>${E(m.name||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
   <div class="sheet-body"><div class="av-scan-failed" role="alert"><span class="round-icon red">${icon('warning-circle')}</span><div><b>تعذّرت قراءة قرار التوفّر</b><p>${E(m.loadError)}</p></div>${button('إعادة المحاولة','avail-reload','','secondary','arrows-clockwise')}</div></div>`;
- if(!m.info)return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">إدارة توفّر المنتج</h2><p>${E(m.name||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header><div class="sheet-body av-body">${skeleton()}</div>`;
- return `<form class="av-sheet" data-av-form novalidate><header class="sheet-head"><div><span class="eyebrow">NATURECARE · التوفّر</span><h2 id="sheet-title">${E(m.info.name||m.name||'')}</h2><p>إدارة توفّر المنتج</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ if(!m.info)return `<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">إدارة توفّر المنتج</h2><p>${E(m.name||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header><div class="sheet-body av-body">${skeleton()}</div>`;
+ return `<form class="av-sheet" data-av-form novalidate><header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE · التوفّر</span><h2 id="sheet-title">${E(m.info.name||m.name||'')}</h2><p>إدارة توفّر المنتج</p></div>${button('إغلاق','close','','icon-button','x')}</header>
   <div class="sheet-body av-body">
    <div data-av-slot="now">${statusBlock(m)}</div>
    <div data-av-slot="choose">${stateCards(m,ro)}</div>
@@ -398,7 +398,7 @@ export function inquiriesWorkspace(iq,canEdit){
  if(!iq.list)return `<div class="wsup-skeleton" role="status" aria-label="جارٍ تحميل الاستعلامات">${'<span></span>'.repeat(3)}</div>`;
  const groups=inquiryGroups(iq.list,iq.product);
  const filter=iq.product?`<p class="inq-filter">${icon('leaf')} استعلامات منتج واحد ${button('عرض كل الاستعلامات','inq-all','','text','x')}</p>`:'';
- if(!groups.length)return filter+`<div class="empty"><span class="empty-icon">${icon('chat-circle')}</span><h3>لا استعلامات مفتوحة</h3><p>حين تضغط مسوّقة «نبّهيني عند التوفّر» على منتج غير متاح، يصل استعلامها هنا لتردي عليه.</p></div>`;
+ if(!groups.length)return filter+`<div class="empty"><span class="empty-icon">${icon('chat-circle')}</span><h2>لا استعلامات مفتوحة</h2><p>حين تضغط مسوّقة «نبّهيني عند التوفّر» على منتج غير متاح، يصل استعلامها هنا لتردي عليه.</p></div>`;
  return filter+`<div class="inq-list">${groups.map((g,gi)=>{
   const d=iq.drafts[g.key]||{kind:'within',period:'',text:replyText('within',''),ids:g.items.map(q=>q.id)},busy=iq.sending===g.key;
   return `<article class="inq-group" style="--i:${Math.min(gi,8)}" data-inq-group="${E(g.key)}"><header class="inq-head"><span class="round-icon amber">${icon('chat-circle')}</span><div class="grow"><h3>${E(g.product_name)} · ${E(g.province_name)}</h3><p>${N(g.items.length)} ${g.items.length===1?'مسوّقة تسأل':'مسوّقات يسألن'} · الأقدم ${E(date(g.items[0].created_at))}</p></div>${button('إدارة التوفّر','avail-open',g.product_id,'text','sliders-horizontal')}</header>

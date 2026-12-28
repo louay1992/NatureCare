@@ -115,7 +115,7 @@ export function heads(s,list){
  const sorts=s?.sorts,spec=SORTS[list],value=spec&&sorts?.of(list);
  return (key,label,{attrs='',before=''}={})=>{
   const c=spec?.columns[key],ready=!!sorts&&!!c&&sorts.ready(list,key);
-  if(!sorts||!c||ready===false&&sorts.known!==null)return `<th scope="col"${attrs}>${before}${E(label)}</th>`;
+  if(!sorts||!c||ready===false&&sorts.known!==null)return `<th scope="col"${attrs}>${before}${label?E(label):'<span class="sr-only">الإجراءات</span>'}</th>`;
   // While the server is asked, the room of the arrow is kept, so that nothing moves when it comes.
   if(!ready)return `<th scope="col"${attrs}>${before}<span class="nc-sort nc-sort-wait">${E(label)}</span></th>`;
   const at=readSort(list,value),way=at?.column===key?at.way:'',next=nextSort(list,value,key),here=readSort(list,next)?.column===key;

@@ -20,17 +20,18 @@ import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
 export const badge = (label,tone='gray')=>`<span class="badge ${tone}"><i></i>${E(label)}</span>`;
-const emptyBox=(title,text,action='',symbol='leaf')=>`<div class="empty"><span class="empty-icon">${icon(symbol)}</span><h3>${E(title)}</h3><p>${E(text)}</p>${action}</div>`;
-export const empty = (title,description,action='',label='',i='leaf')=>emptyBox(title,description,action?button(label,action,'','primary','plus'):'',i);
+// level: the heading comes right after the section's title (2) or inside a part that has one (3).
+const emptyBox=(title,text,action='',symbol='leaf',level=3)=>`<div class="empty"><span class="empty-icon">${icon(symbol)}</span><h${level}>${E(title)}</h${level}><p>${E(text)}</p>${action}</div>`;
+export const empty = (title,description,action='',label='',i='leaf',level=3)=>emptyBox(title,description,action?button(label,action,'','primary','plus'):'',i,level);
 // A list with no row is in one of three states, and each asks for something else, so every section says them alike:
 //  · filtered: the search or the filters hide every record. `clear` is the button that takes them off, `hint` what else
 //    may be typed.
 //  · off: the feature is not switched on. It says what that means here, and `on` is the button that opens its switch.
 //  · nothing yet: `title` and `text` say what fills the list, and `add` is the button that starts it.
 // `draw` is the box of a section that has its own.
-export const noRows=({filtered=false,clear='',hint='',off='',on='',title,text='',add='',icon:symbol='leaf',draw=emptyBox})=>
- filtered?draw('لا نتائج مطابقة','لا شيء يطابق البحث أو الفلاتر المختارة.'+(hint?' '+hint:''),clear,'magnifying-glass')
- :off?draw('غير مفعّل',off,on,'pause'):draw(title,text,add,symbol);
+export const noRows=({filtered=false,clear='',hint='',off='',on='',title,text='',add='',icon:symbol='leaf',draw=emptyBox,level=3})=>
+ filtered?draw('لا نتائج مطابقة','لا شيء يطابق البحث أو الفلاتر المختارة.'+(hint?' '+hint:''),clear,'magnifying-glass',level)
+ :off?draw('غير مفعّل',off,on,'pause',level):draw(title,text,add,symbol,level);
 // It takes the search off too, which the «مسح الفلاتر» of a toolbar does not always do, so it has its own words.
 export const clearButton=(action,value='')=>button('مسح البحث والفلاتر',action,value,'secondary','x');
 // «الأعمدة» of a work table, drawn by the section in its own quiet row; console-daily-tables.js opens it, and draws a bar of
@@ -59,7 +60,7 @@ export function shell(s){
     </nav>
     <div class="sidebar-foot"><button type="button" class="nc-pin" data-nc-pin hidden></button>${sidebarToggle(s.rail)}<button type="button" class="profile" data-action="profile" data-tip="${E(s.name||'إدارة NatureCare')} · إدارة الشركة"><span class="avatar">${E((s.name||'إ')[0])}</span><span>${E(s.name||'إدارة NatureCare')}<small>إدارة الشركة</small></span>${icon('gear-six')}</button></div></aside>
     <button class="mobile-shade" type="button" data-action="menu" aria-label="إغلاق القائمة"></button>
-    <div class="workspace-body"><header class="topbar"><div class="breadcrumbs">${button('القائمة','menu','','icon-button','list')}<span>مساحة الشركة</span>${icon('caret-left')}<b dir="auto">${active[1]}</b></div><div class="topbar-actions">${s.adsOnly?'':`<button type="button" class="command-trigger" data-action="search" aria-label="البحث السريع">${icon('magnifying-glass')}<span>البحث عن أي شيء…</span><kbd>Ctrl K</kbd></button>`}${s.adminAi?`<button class="button secondary ai-trigger" type="button" data-action="admin-ai-open" aria-label="سؤال وكيل NatureCare" aria-haspopup="dialog">${icon('leaf')}<span>سؤال الوكيل</span></button>`:''}<button type="button" class="nc-theme-trigger" data-action="appearance" aria-haspopup="dialog" aria-label="تخصيص المظهر" title="تخصيص المظهر">${icon('swatches')}</button>${button('تحديث البيانات','refresh','','icon-button','arrows-clockwise')}${s.adsOnly||s.scoped?'':button('الإشعارات','notifications','','icon-button','bell')}<button type="button" class="avatar small" data-action="profile" aria-label="حساب الإدارة" aria-haspopup="dialog">${E((s.name||'إ')[0])}</button></div></header>
+    <div class="workspace-body"><header class="topbar"><div class="breadcrumbs">${button('القائمة','menu','','icon-button','list')}<span>مساحة الشركة</span>${icon('caret-left')}<b dir="auto">${active[1]}</b></div><div class="topbar-actions">${s.adsOnly?'':`<button type="button" class="command-trigger" data-action="search" aria-label="البحث عن أي شيء… Ctrl K" aria-keyshortcuts="Control+K">${icon('magnifying-glass')}<span>البحث عن أي شيء…</span> <kbd>Ctrl K</kbd></button>`}${s.adminAi?`<button class="button secondary ai-trigger" type="button" data-action="admin-ai-open" aria-label="سؤال وكيل NatureCare" aria-haspopup="dialog">${icon('leaf')}<span>سؤال الوكيل</span></button>`:''}<button type="button" class="nc-theme-trigger" data-action="appearance" aria-haspopup="dialog" aria-label="تخصيص المظهر" title="تخصيص المظهر">${icon('swatches')}</button>${button('تحديث البيانات','refresh','','icon-button','arrows-clockwise')}${s.adsOnly||s.scoped?'':button('الإشعارات','notifications','','icon-button','bell')}<button type="button" class="avatar small" data-action="profile" aria-label="حساب الإدارة" aria-haspopup="dialog">${E((s.name||'إ')[0])}</button></div></header>
     <main id="main" tabindex="-1">${sectionStrip(s.routes||ROUTES,s.route)}<div id="page"></div></main>${s.adsOnly?'':tabbar(s.route,s.routes||ROUTES)}<footer class="workspace-footer"><span dir="ltr">NatureCare · Made for your everyday.</span><span id="sync-label">${s.synced?'آخر تحديث '+date(s.synced):'التحقق من البيانات'}</span></footer></div></div>`;
 }
 import {usersPage} from './console-users.js';
@@ -119,7 +120,7 @@ export function coverage(s) {
     ${badge(counted(listed.filter(x => x.area.active && !x.issue).length,'منطقة','جاهز'), 'green')}
     </section>
     ${s.coverageError ? readError(s.coverageError,'coverage-retry') : ''}
-    <div class="coverage-layout"><aside class="panel province-list">
+    <div class="coverage-layout"><aside class="panel province-list" aria-label="المحافظات">
       ${panelHead('المحافظات', counted(d.provinces.length,'محافظة'))}${button('كل المحافظات','province-filter','','plain')}${provinces}
       ${!d.provinces.length ? empty('لا محافظات بعد', 'تبدأ تغطية الشركة من أول محافظة.', 'edit', 'محافظة جديدة', 'map-pin') : ''}
     </aside><section class="panel">
@@ -141,9 +142,9 @@ function paymentStatsPanel(p){
  const captains=(r.captains||[]).map(c=>`<tr><td><b>${E(c.name)}</b></td><td>${N(c.totals.orders)}</td><td>${M(c.totals.cash)}</td><td>${M(c.totals.shamcash)}</td><td>${M(c.totals.wages)}</td><td>${c.awaiting?badge(N(c.awaiting)+' بانتظار الدفع','amber'):'—'}</td></tr>`).join('');
  return `<section class="panel payment-stats" data-testid="payment-stats">${panelHead('طرق الدفع والتوصيل','الطلبات المسلّمة في آخر 30 يومًا. نفصل ما قبضه الكابتن عمّا دُفع للإدارة مباشرة.',r.awaiting?badge(counted(r.awaiting,'طلب')+' بانتظار الدفع المسبق','amber'):'')}
   <section class="metrics three">${metric('نقدًا عند الاستلام',M(r.totals.cash),'ما استلمه الكباتن نقدًا','credit-card')}${metric('شام كاش',M(r.totals.shamcash),'ما استلمه الكباتن عبر شام كاش','wallet')}${metric('التوصيل لباب المنزل',counted(r.totals.door_orders,'طلب'),`أجور إضافية ${M(r.totals.door_fees)} ضمن أجور الكباتن`,'truck')}</section>
-  <div class="table-scroll"><table><thead><tr><th>طريقة الدفع</th><th>الطلبات</th><th>للإدارة</th><th>أجور التوصيل</th><th>قبضه الكابتن</th><th>مباشرةً للإدارة</th></tr></thead><tbody>${methods}</tbody>
+  <div class="table-scroll" role="region" aria-label="طرق الدفع والتوصيل" tabindex="0"><table><thead><tr><th>طريقة الدفع</th><th>الطلبات</th><th>للإدارة</th><th>أجور التوصيل</th><th>قبضه الكابتن</th><th>مباشرةً للإدارة</th></tr></thead><tbody>${methods}</tbody>
   <tfoot><tr><td><b>المجموع</b></td><td>${N(r.totals.orders)}</td><td>${M(r.totals.company)}</td><td>${M(r.totals.wages)}</td><td>${M(r.totals.received)}</td><td>${M(r.totals.received_admin||0)}</td></tr></tfoot></table></div>
-  ${captains?`<details class="payment-captains"><summary>حسب الكابتن (${N(r.captains.length)})</summary><div class="table-scroll"><table><thead><tr><th>الكابتن</th><th>الطلبات</th><th>نقدًا</th><th>شام كاش</th><th>أجوره</th><th>الدفع المسبق</th></tr></thead><tbody>${captains}</tbody></table></div></details>`:''}</section>`;
+  ${captains?`<details class="payment-captains"><summary>حسب الكابتن (${N(r.captains.length)})</summary><div class="table-scroll" role="region" aria-label="الدفع حسب الكابتن" tabindex="0"><table><thead><tr><th>الكابتن</th><th>الطلبات</th><th>نقدًا</th><th>شام كاش</th><th>أجوره</th><th>الدفع المسبق</th></tr></thead><tbody>${captains}</tbody></table></div></details>`:''}</section>`;
 }
 // A captain who runs shipping areas owes two balances (owner, 5 December 2026): delivery orders and shipping orders.
 const shippingPart=b=>numeric(b.shipping_balance);
@@ -165,8 +166,8 @@ function financeCards(rows,name,s){
 // captain's id, so console-app repaints the account only while the open sheet still shows it.
 export function captainAccountSheet(s,id,{loading=false,error=''}={}){
  const {balances,payments,captains}=s.data,b=balances.find(x=>x.captain_id===id),mark=`data-captain-account="${E(id)}"`;
- const name=b?.name||lookup(captains,id),head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(name)}</h2><p>كشف حساب الكابتن</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
- const done=`<footer class="sheet-footer">${button('إغلاق','close','','secondary')}</footer>`;
+ const name=b?.name||lookup(captains,id),head=`<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">${E(name)}</h2><p>كشف حساب الكابتن</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ const done=`<footer class="sheet-footer" role="presentation">${button('إغلاق','close','','secondary')}</footer>`;
  if(loading)return `${head}<div class="sheet-body" ${mark} aria-busy="true"><div class="account-loading" role="status"><span>جارٍ تحديث كشف الحساب…</span><i></i></div><div class="skeleton-card account-wait"><span></span><span></span><span></span></div></div>${done}`;
  if(error)return `${head}<div class="sheet-body" ${mark}><section class="error-panel" role="alert"><h2>تعذّر تحديث كشف الحساب</h2><p>${E(error)}</p>${button('إعادة المحاولة','finance-captain',id,'primary','arrows-clockwise')}</section></div>${done}`;
  if(!b)return `${head}<div class="sheet-body" ${mark}>${empty('لا يوجد حساب لهذا الكابتن','يلزم تحديث كشف أرصدة الكباتن ثم إعادة فتحه.','','','wallet')}</div>`;
@@ -178,7 +179,7 @@ export function captainAccountSheet(s,id,{loading=false,error=''}={}){
   <div class="account-balance${balance>0?' due':''}"><span>${balance<0?'رصيد لصالح الكابتن':'المبلغ المطلوب منه'}</span><strong class="amount">${M(Math.abs(balance))}</strong></div>
   ${pendingNote(s,id)?`<p class="creq-account-note">${pendingNote(s,id)}<span>تُعرض عليك عند «استلام دفعة» لتعتمدها أو ترفضها أولًا.</span></p>`:''}<dl class="transfer-facts">${shippingPart(b)?fact('رصيد التوصيل',M(balance-shippingPart(b)))+fact('رصيد الشحن',M(shippingPart(b))):''}${fact('المستحق عن الطلبات المسلّمة',M(b.delivered_total))}${fact('الدفعات المستلمة',M(b.paid_total))}${extra}</dl>
   <section class="detail-block"><h3>دفعاته بين آخر 100 دفعة</h3><div class="list">${mine.map(p=>`<article class="list-row"><span class="round-icon ${p.kind==='wallet_fee'?'blue':'green'}">${icon(p.kind==='wallet_fee'?'truck':'credit-card')}</span><div class="grow"><h3>${p.kind==='wallet_fee'?'أجرة طلب مدفوع من الرصيد':E(p.note||'دفعة مستلمة')}</h3><p>${date(p.created_at)}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات له بين آخر 100 دفعة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>
- </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
+ </div><footer class="sheet-footer" role="presentation">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
 }
 import {financeSubtotal} from './console-daily-tables.js';
 import {heads} from './console-sort.js';
@@ -315,7 +316,7 @@ export function pickupSheet(request, {disabled = false} = {}) {
  const field = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value || '—')}</dd></div>`;
  const events = Array.isArray(request.events) ? request.events : [];
  const complete = request.status === 'paid';
- return `<header class="sheet-head">
+ return `<header class="sheet-head" role="presentation">
   <div><h2 id="sheet-title">${complete ? 'إيصال طلب القبض' : 'طلب القبض'} ${request.request_no ? '#' + N(request.request_no) : ''}</h2><p>${E(request.name)}</p></div>
   ${button('إغلاق', 'close', '', 'icon-button', 'x')}
  </header><div class="sheet-body">

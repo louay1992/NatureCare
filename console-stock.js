@@ -83,7 +83,7 @@ function warehouseDirectory(s) {
   // The list is whole here, and read again while it is on screen: it keeps the order of the press.
   const th=heads(s,'warehouses'),rows=s.sorts?.arrange('warehouses',stock.warehouses,{name:w=>w.name,province:w=>w.province,captain:w=>w.captains,products:w=>Number(w.products),low:w=>Number(w.low)||null})||stock.warehouses;
   return `<section class="panel">${panelHead('دليل المستودعات')}
-    <div class="table-scroll stock-data"><table><thead><tr>${th('name','المستودع')}${th('province','المحافظة')}${th('captain','الكابتن')}${th('products','أصناف موجودة')}${th('low','منخفض أو نافد')}<th></th></tr></thead>
+    <div class="table-scroll stock-data"><table><thead><tr>${th('name','المستودع')}${th('province','المحافظة')}${th('captain','الكابتن')}${th('products','أصناف موجودة')}${th('low','منخفض أو نافد')}<th><span class="sr-only">الإجراءات</span></th></tr></thead>
     <tbody>${rows.map(w=>`<tr data-warehouse-row="${E(w.id)}"><td><strong>${E(w.name)}</strong>${w.main?badge('رئيسي','green'):''}</td>
       <td>${E(w.province||'—')}</td><td>${E(w.captains||'—')}</td><td>${N(w.products)}</td>
       <td data-live-state>${w.low?badge(N(w.low),'amber'):'—'}</td>
@@ -158,7 +158,7 @@ function stockResults(s) {
     lines:[{html:[row.code?`<bdi>${E(row.code)}</bdi>`:'',E(row.category||'')].filter(Boolean).join(' · ')},`الموجود ${N(row.qty)} · المحجوز ${N(row.reserved)}${row.last_movement?' · آخر حركة '+date(row.last_movement):''}`],
     action:'inventory-product',value:row.product_id,label:'سجل حركة '+row.name,foot:packStrip(row)})),'أصناف المستودع'))}
     ${stockPager(st.page,'inventory-page',st,{size:st.pageSize||STOCK_PAGE_SIZE,sizes:PAGE_SIZES,noun:'صنف'})}`;
-  return `${paged(st,`<div class="table-scroll stock-data"><table><thead><tr>${th('name','المنتج')}<th>الصنف</th><th>الموجود</th><th>المحجوز</th>${th('quantity','المتاح')}${th('recent','آخر حركة')}<th></th></tr></thead>
+  return `${paged(st,`<div class="table-scroll stock-data"><table><thead><tr>${th('name','المنتج')}<th>الصنف</th><th>الموجود</th><th>المحجوز</th>${th('quantity','المتاح')}${th('recent','آخر حركة')}<th><span class="sr-only">الإجراءات</span></th></tr></thead>
   <tbody>${st.page.rows.map(row=>`<tr data-stock-row="${E(row.product_id)}"${packed?.id===row.product_id||packed?.pair===row.product_id?` data-packed style="--since:${Math.round(packed.at-performance.now())}ms"`:''}><td><strong>${E(row.name)}</strong><small class="inventory-code" dir="ltr">${E(row.code)}</small>${packStrip(row)}</td>
     <td>${E(row.category||'—')}</td><td>${N(row.qty)}</td><td>${N(row.reserved)}</td>
     <td>${badge(N(row.available)+' · '+stockStates[row.stock_state][0],stockStates[row.stock_state][1])}</td>
@@ -180,7 +180,7 @@ export function invoiceWorkspace(s, scoped=false) {
     ${inv.error?inventoryError(inv.error,'inventory-retry'):inv.loading&&!inv.page?'<p class="padded" role="status">جارٍ تحميل الفواتير…</p>':
       inv.page?.rows.length?phone?`${paged(inv,phoneCards(inv.page.rows.map(row=>phoneCard({action:'invoice-view',value:row.id,attrs:`data-invoice-row="${E(row.id)}"`,
         title:row.invoice_no?'فاتورة #'+row.invoice_no:row.reference,tag:`<span data-live-state>${badge(...invoiceStates[row.status])}</span>`,
-        lines:[`${row.warehouse_name} · ${row.submitter_name}${selfInvoice(row)?' · فاتورة ذاتية':''}`,{html:`${shortDate(row.received_on)} · ${counted(row.lines,'صنف')}${row.invoice_no&&row.reference?` · <bdi>${E(row.reference)}</bdi>`:''}${invoiceSource(row)?' · '+E(invoiceSource(row)):''}`}]})),'فواتير المنتجات'))}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:`${paged(inv,`<div class="table-scroll stock-data"><table><thead><tr>${th('number','رقم الفاتورة والمرجع')}${th('warehouse','المستودع')}${th('sender','المُرسل')}${th('received','تاريخ الاستلام')}${th('lines','الأصناف')}${th('status','الحالة')}<th></th></tr></thead><tbody>
+        lines:[`${row.warehouse_name} · ${row.submitter_name}${selfInvoice(row)?' · فاتورة ذاتية':''}`,{html:`${shortDate(row.received_on)} · ${counted(row.lines,'صنف')}${row.invoice_no&&row.reference?` · <bdi>${E(row.reference)}</bdi>`:''}${invoiceSource(row)?' · '+E(invoiceSource(row)):''}`}]})),'فواتير المنتجات'))}${stockPager(inv.page,'invoice-page',inv,{noun:'فاتورة'})}`:`${paged(inv,`<div class="table-scroll stock-data"><table><thead><tr>${th('number','رقم الفاتورة والمرجع')}${th('warehouse','المستودع')}${th('sender','المُرسل')}${th('received','تاريخ الاستلام')}${th('lines','الأصناف')}${th('status','الحالة')}<th><span class="sr-only">الإجراءات</span></th></tr></thead><tbody>
       ${inv.page.rows.map(row=>`<tr data-invoice-row="${E(row.id)}"${selfInvoice(row)?' class="self-invoice"':''}><td><strong>${E(row.invoice_no?'#'+row.invoice_no:row.reference)}</strong><small class="inventory-note">${E([row.invoice_no?row.reference:'',invoiceSource(row)].filter(Boolean).join(' · '))}</small></td>
         <td>${E(row.warehouse_name)}</td><td>${E(row.submitter_name)} ${invoiceOrigin(row)}</td><td><b class="nowrap">${shortDate(row.received_on)}</b></td><td>${N(row.lines)}</td>
         <td data-live-state>${badge(...invoiceStates[row.status])}</td><td>${button('عرض الفاتورة','invoice-view',row.id,'text','arrow-left')}</td></tr>`).join('')}

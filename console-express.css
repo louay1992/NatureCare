@@ -188,7 +188,7 @@ dialog.ex-dialog {
   --ex-accent: var(--forest, #173f36);
   --ex-tint: var(--mint, #e8eee7);
   --ex-line: var(--line, #dfe6e0);
-  --ex-muted: #50655b;
+  --ex-muted: var(--muted, #50655b);
   --ex-alert: #9d321d;
   --ex-paper: var(--surface, white);
   color-scheme: light;

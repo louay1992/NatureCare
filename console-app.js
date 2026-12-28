@@ -179,7 +179,7 @@ function mountIntros(page){
   return;
  }
  if(introLoad)return;
- page.innerHTML='<p role="status">جارٍ فتح مكتبة المقدّمات…</p>';
+ page.innerHTML='<h1 class="sr-only">مقدّمات التطبيقات</h1><p role="status">جارٍ فتح مكتبة المقدّمات…</p>';
  const loading=introLoad=import('./console-intros.js');
  loading.then(({createIntroCenter})=>{
   if(introLoad!==loading||!state.isOwner||state.route!=='intros')return;
@@ -202,7 +202,7 @@ function mountBackups(page){
   return;
  }
  if(backupLoad)return;
- page.innerHTML='<section class="panel empty" role="status">جارٍ تحميل النسخ الاحتياطي…</section>';
+ page.innerHTML='<h1 class="sr-only">النسخ الاحتياطي</h1><section class="panel empty" role="status">جارٍ تحميل النسخ الاحتياطي…</section>';
  const loading=backupLoad=import('./console-backups.js');
  loading.then(({createBackupCenter})=>{
   if(backupLoad!==loading||!state.isOwner||state.route!=='backups')return;
@@ -224,10 +224,10 @@ let identity={};
 function ownerKnown(page){
  if(identity.route!==state.route){identity={route:state.route};void askIdentity(()=>OwnerMfa.confirmed());}
  if(identity.known)return true;
- const [title,holds,why]=OWNER_SECTIONS[state.route];
- if(!identity.asked)page.innerHTML='<p class="owner-card-wait" role="status">جارٍ فتح القسم…</p>';
- else if(identity.failed)page.innerHTML=readError(identity.failed,'owner-check');
- else if(!page.querySelector('.owner-card'))page.innerHTML=`<section class="panel owner-card" aria-labelledby="owner-card-title"><span class="empty-icon">${icon('shield-check')}</span>
+ const [title,holds,why]=OWNER_SECTIONS[state.route],name=`<h1 class="sr-only">${E(title)}</h1>`;
+ if(!identity.asked)page.innerHTML=name+'<p class="owner-card-wait" role="status">جارٍ فتح القسم…</p>';
+ else if(identity.failed)page.innerHTML=name+readError(identity.failed,'owner-check');
+ else if(!page.querySelector('.owner-card'))page.innerHTML=`${name}<section class="panel owner-card" aria-labelledby="owner-card-title"><span class="empty-icon">${icon('shield-check')}</span>
   <h2 id="owner-card-title">يلزم تأكيد الهوية لفتح «${E(title)}»</h2><p>${E(holds)}</p><p>${E(why)} يكفي التأكيد مرة واحدة حتى تسجيل الخروج.</p>
   <p class="form-error" role="alert" data-owner-card-error></p><button type="button" class="button primary" data-action="owner-identity">${icon('shield-check')}<span>تأكيد الهوية</span></button></section>`;
  return false;

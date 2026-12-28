@@ -64,7 +64,7 @@ export function transferWorkspace(s,inside=false) {
 
 function linesTable(transfer,operations=false) {
   return `<div class="table-scroll stock-data"><table><thead><tr><th>المنتج</th><th>مطلوب</th><th>مجهّز</th><th>مشحون</th><th>سليم</th>
-    <th>في الطريق</th><th>تالف</th><th>ناقص</th><th>زائد</th><th>معاد</th><th>مشطوب</th>${operations?'<th></th>':''}</tr></thead>
+    <th>في الطريق</th><th>تالف</th><th>ناقص</th><th>زائد</th><th>معاد</th><th>مشطوب</th>${operations?'<th><span class="sr-only">الإجراءات</span></th>':''}</tr></thead>
     <tbody>${transfer.items.map(i=>`<tr><td><strong>${E(i.name)}</strong></td>${['requested','prepared','shipped','received','remaining','damaged','missing','excess','returned','written_off'].map(k=>`<td>${N(i[k])}</td>`).join('')}
       ${operations?`<td>${Object.keys(buckets).some(k=>i[k]>0)?`<button type="button" class="button text" data-transfer-operation="settle" data-product="${E(i.product_id)}">تسوية</button>`:''}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
 }
@@ -162,7 +162,7 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
     if(action==='settle'&&!line)return;
     show(sheetHead(actions[action],transfer?heading:'')+`<form data-transfer-form><div class="sheet-body">
       ${isDraft?draftFields(data,transfer,warehouse,action==='create'?prefill:null):formParts[action]()}
-      <p class="form-error" data-transfer-error role="alert"></p></div><footer class="sheet-footer">
+      <p class="form-error" data-transfer-error role="alert"></p></div><footer class="sheet-footer" role="presentation">
       ${transfer?'<button type="button" class="button secondary" data-transfer-back>رجوع للتفاصيل</button>':button('رجوع','close','','secondary')}
       <button type="submit" class="button ${action==='cancel'?'danger':'primary'}">${isDraft?'حفظ المسودة':actions[action]}</button></footer></form>`);
     const form = sheet.querySelector('[data-transfer-form]');

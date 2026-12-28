@@ -192,12 +192,12 @@ export function createPlusDraw({ api, canManage, verifyOwner, ask, busy, toast, 
   const host = document.createElement("section");
   const shadow = host.attachShadow({ mode: "open" });
   shadow.innerHTML =
-    '<div id="admin"><div class="da-wrap"><nav class="da-head da-flex da-flow"></nav><main></main></div></div>';
+    '<div id="admin"><div class="da-wrap"><nav class="da-head da-flex da-flow"></nav><div class="da-page"></div></div></div>';
   const styles = document.createElement("link");
   styles.rel = "stylesheet";
   styles.href = new URL("./console-plus-draw.css", import.meta.url).href;
   shadow.prepend(styles);
-  const main = shadow.querySelector("main"),
+  const main = shadow.querySelector(".da-page"),
     nav = shadow.querySelector("nav");
   const products = () =>
     (data().products ?? [])

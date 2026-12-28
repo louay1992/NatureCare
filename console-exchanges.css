@@ -26,10 +26,10 @@
  display:flex; gap:8px; align-items:center; flex-wrap:wrap;
 }
 .ex-header {
- color:var(--surface); background:var(--forest); border-bottom:3px solid var(--gold);
+ color:#fff; background:var(--forest); border-bottom:3px solid var(--gold);
  padding:16px 20px; gap:14px;
 }
-#exchange-desk .ex-header small {color:var(--mint)}
+#exchange-desk .ex-header small {color:#e1f4ec}
 #exchange-desk .ex-header h2{font-size:1.45em}
 .ex-header>div:first-of-type {flex:1}
 .ex-medallion {
@@ -37,9 +37,9 @@
  display:grid; place-items:center; flex:none;
 }
 #exchange-desk .ex-medallion .icon{width:28px;height:28px}
-#exchange-desk .ex-header .button {color:var(--surface); border:1px solid color-mix(in srgb,var(--surface) 32%,transparent); background:none}
-#exchange-desk .ex-header .button:hover {background:var(--brand);color:var(--surface)}
-#exchange-desk .ex-header .primary {background:var(--mint);color:var(--forest)}
+#exchange-desk .ex-header .button {color:#fff; border:1px solid color-mix(in srgb,#fff 32%,transparent); background:none}
+#exchange-desk .ex-header .button:hover {background:color-mix(in srgb,#fff 16%,transparent);color:#fff}
+#exchange-desk .ex-header .primary {background:var(--mint);color:var(--brand)}
 .ex-alert,.ex-progress:not(:empty){background:var(--mint);color:var(--forest);padding:10px 20px}
 .ex-alert{color:var(--ex-warn);background:var(--surface)}
 .ex-page,.ex-results,.ex-col,.ex-lines,.ex-form,.ex-picker,.ex-products:not(:empty){display:grid;gap:16px;align-content:start}

@@ -20,7 +20,7 @@ const select=(key,label,values,current)=>`<label>${label}<select name="${key}">$
 const pairs=values=>values.map(([id,name])=>({id,name}));
 const metric=(label,value,note,c)=>`<article class="profit-metric"><small>${label}</small>${fitted(cash(value,c))}<span>${note}</span></article>`;
 const resultMetric=(label,value,note,c,main='')=>`<article class="profit-metric${main}" data-tone="${resultTone(value)}"><small>${label}</small>${fitted(result(value,c))}<span>${note}</span></article>`;
-const table=(heads,rows)=>`<div class="profit-table-scroll" tabindex="0" role="region" aria-label="جدول الربحية التفصيلي"><table><thead><tr>${heads.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+const table=(heads,rows)=>`<div class="profit-table-scroll" tabindex="0" role="region" aria-label="جدول الربحية التفصيلي"><table><thead><tr>${heads.map(h=>`<th scope="col">${h||'<span class="sr-only">الإجراءات</span>'}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const cell=v=>`<td>${v}</td>`;
 const row=values=>`<tr>${values.map(cell).join('')}</tr>`;
 const FILTER_LABELS={from:'من',to:'إلى',date_basis:'أساس الفترة',search:'بحث',product:'المنتج',category:'الصنف',province:'المحافظة',area:'المنطقة',warehouse:'المستودع',captain:'الكابتن',team:'الفريق',source:'المصدر',fulfillment:'التنفيذ',offer:'العروض',returns:'المرتجعات',funding:'التمويل',quality:'التكلفة',profit:'النتيجة',sort:'الترتيب'};

@@ -18,8 +18,8 @@ export const NO_MONEY = "لا شيء مالي يعمل قبل تفعيل حجز 
 
 export const act = (label, name, { id = "", style = "secondary", ic = "", attrs = "" } = {}) =>
   `<button type="button" class="button ${style}" data-ga-act="${name}"${id !== "" ? ` data-id="${E(id)}"` : ""} ${attrs}>${ic ? icon(ic) : ""}<span>${E(label)}</span></button>`;
-export const emptyState = (title, text, action = "", ic = "leaf") =>
-  `<div class="club-empty"><span class="club-empty-icon" aria-hidden="true">${icon(ic)}</span><h3>${E(title)}</h3><p>${E(text)}</p>${action}</div>`;
+export const emptyState = (title, text, action = "", ic = "leaf", level = 3) =>
+  `<div class="club-empty"><span class="club-empty-icon" aria-hidden="true">${icon(ic)}</span><h${level}>${E(title)}</h${level}><p>${E(text)}</p>${action}</div>`;
 export const errorState = (message, retry, detail = "لم يتغير شيء. يلزم التحقق من الاتصال ثم إعادة المحاولة.") =>
   `<div class="club-error" role="alert"><span class="round-icon red" aria-hidden="true">${icon("warning-circle")}</span><div class="grow"><h3>${E(message)}</h3><p>${E(detail)}</p></div>${act("إعادة المحاولة", retry, { ic: "arrows-clockwise" })}</div>`;
 
@@ -55,7 +55,7 @@ export function challenges(st) {
       off ? "تحدّي الفريق متوقف، فلا شيء معلن ولا شيء محجوز. التفعيل والقرارات الثلاثة في تبويب «التفعيل والسياسات»."
         : unfunded ? "تحدّي الفريق مفعّل، لكن لا تحدّي يُعلن قبل تفعيل حجز الجوائز."
           : "تظهر هنا كل جائزة تحجزها مشرفة لتحدّي فريقها: أين هي الآن، وكل ما جرى عليها.",
-      `${unfunded ? `<p class="ga-money-note">${icon("shield-check")}<span>${E(NO_MONEY)}</span></p>` : ""}${off || unfunded ? act("فتح التفعيل والسياسات", "tab", { id: "settings", style: "primary", ic: "sliders-horizontal" }) : ""}`, "target")}</section>`;
+      `${unfunded ? `<p class="ga-money-note">${icon("shield-check")}<span>${E(NO_MONEY)}</span></p>` : ""}${off || unfunded ? act("فتح التفعيل والسياسات", "tab", { id: "settings", style: "primary", ic: "sliders-horizontal" }) : ""}`, "target", 2)}</section>`;
   }
   return `${where(list)}
     <section class="panel club-panel ga-list-panel" aria-labelledby="ga-list-title"><div class="club-panel-head"><div><h2 id="ga-list-title">التحدّيات المعلنة</h2><p>الأحدث أولًا، والجارية قبل المنتهية.</p></div></div>

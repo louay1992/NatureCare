@@ -100,7 +100,7 @@ function chips(name,options,value){
 function state(view,emptyTitle,emptyText,emptyIcon){
  if(view.error&&!view.rows)return `<div class="ld-state" role="alert">${icon('warning-circle')}<p>${E(view.error)}</p><button type="button" class="button secondary" data-ld="reload">${icon('arrows-clockwise')}<span>إعادة المحاولة</span></button></div>`;
  if(!view.rows)return `<ol class="ld-list ld-skeleton" aria-busy="true" aria-label="جارٍ التحميل">${'<li><span></span><span></span></li>'.repeat(4)}</ol>`;
- if(!view.rows.length)return empty(emptyTitle,emptyText,'','',emptyIcon);
+ if(!view.rows.length)return empty(emptyTitle,emptyText,'','',emptyIcon,2);
  return '';
 }
 

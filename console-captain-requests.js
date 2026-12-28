@@ -97,7 +97,7 @@ export function requestSheet(r,st={}){
  const pending=r.status==='pending',can=!!r.can_decide&&pending&&!r.tsa_managed,bal=Number(r.captain_balance)||0,after=bal-Number(r.amount);
  const confirming=st.confirming===r.id,rejecting=st.rejecting===r.id,decided=st.decided===r.id;
  const gate=st.gate&&st.gate.captain===r.captain_id;
- const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title" tabindex="-1">طلب <bdi dir="ltr">#${E(r.request_no)}</bdi> · ${E(r.kind==='expense'?KINDS.expense:METHODS[r.method]||'')}</h2><p>${E(r.captain||'')} · ${E(date(r.created_at))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ const head=`<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title" tabindex="-1">طلب <bdi dir="ltr">#${E(r.request_no)}</bdi> · ${E(r.kind==='expense'?KINDS.expense:METHODS[r.method]||'')}</h2><p>${E(r.captain||'')} · ${E(date(r.created_at))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const done=decided?`<div class="creq-done ${r.status}" role="status"><span class="creq-done-mark">${icon(r.status==='approved'?'check-circle':'x')}</span><div><b>${r.status==='approved'?'اعتُمد الطلب وخُصم من الرصيد':'رُفض الطلب'}</b><small>${r.status==='approved'?'وصل الكابتنَ إشعار بالاعتماد ورصيده الجديد.':'وصل الكابتنَ إشعار بالسبب.'}</small></div></div>`:'';
  const amount=`<div class="creq-amount-card ${E(r.kind)}"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><div><small>${E(how(r))}</small><strong class="amount">${E(M(r.amount))}</strong></div>${stateBadge(r)}</div>`;
  const balance=pending&&r.tsa_managed?'<p class="info-note">تتم متابعة هذه الدفعة من حوالات شام كاش. فلا تُسجَّل يدويًا.</p>':pending?`<section class="creq-balance" aria-label="أثر الاعتماد على رصيد الكابتن"><div><small>المطلوب من الكابتن الآن</small><b class="amount">${E(M(bal))}</b></div><span class="creq-arrow" aria-hidden="true">${icon('arrow-left')}</span><div class="${after<0?'over':''}"><small>بعد الاعتماد</small><b class="amount">${E(M(after))}</b></div></section>
@@ -122,10 +122,10 @@ export function requestSheet(r,st={}){
 // ---- Before receiving a payment: his requests still pending ----
 export function gateSheet(name,rows,canDecide){
  const sum=rows.reduce((a,r)=>a+Number(r.amount),0);
- return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title" tabindex="-1">قبل استلام دفعة من ${E(name)}</h2><p>${counted(rows.length,'طلب')} قيد التأكيد بقيمة ${E(M(sum))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ return `<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title" tabindex="-1">قبل استلام دفعة من ${E(name)}</h2><p>${counted(rows.length,'طلب')} قيد التأكيد بقيمة ${E(M(sum))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
  <div class="sheet-body creq-gate"><div class="creq-gate-note">${icon('warning-circle')}<p>سجّل الكابتن دفعات أو مصاريف لم تُؤكَّد بعد. ${canDecide?'يلزم اعتمادها أو رفضها أولًا حتى لا يُحسب المبلغ نفسه مرتين، ثم متابعة استلام الدفعة.':'يعتمدها من يملك صلاحية «تأكيد الدفعات والمصاريف»، ثم تُستلم الدفعة.'}</p></div>
  <div class="creq-gate-list">${rows.map(r=>`<button type="button" class="creq-other" data-action="creq-open" data-value="${E(r.id)}"><span class="creq-kind ${E(r.kind)}">${icon(KIND_ICON[r.kind])}</span><span class="grow"><b>#${E(r.request_no)} · ${E(how(r))}</b><small>${E(r.note||'')}${r.proof?' · صورة مرفقة':''} · ${E(ago(r.created_at))}</small></span><b class="amount">${E(M(r.amount))}</b>${icon('caret-left')}</button>`).join('')}</div></div>
- <footer class="sheet-footer">${button('إغلاق','close','','secondary')}${rows[0]?button('مراجعة الأول','creq-open',rows[0].id,'primary','arrow-left'):''}</footer>`;
+ <footer class="sheet-footer" role="presentation">${button('إغلاق','close','','secondary')}${rows[0]?button('مراجعة الأول','creq-open',rows[0].id,'primary','arrow-left'):''}</footer>`;
 }
 
 // ---- Home: a row in «يحتاج تدخلك» ----
