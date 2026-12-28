@@ -1,3 +1,6 @@
+import { JasmineIcon } from "../design/JasmineIcon";
+import { useJasmine , ThemeProvider, usePalette, themedStyles } from "../design/Theme";
+import { DockSlot, useJasmineAnchors } from "./plus/portal/anchors";
 import { cataloguePreference, directSale } from "./collection/selling";
 import { prepareProduct } from "./screens/ProductRoute";
 import { catalogueDesktop } from "./collection/campaigns";
@@ -56,7 +59,6 @@ import { Banner, Button, Txt } from "../design/kit";
 import { font, radius, shadow, space, touch } from "../design/tokens";
 import { WEB_COLUMN, columnSpan, columnWidth } from "../design/webColumn";
 import { shellHeader } from "../design/webLayout";
-import { ThemeProvider, usePalette, themedStyles } from "../design/Theme";
 import { useChrome, useChromeTop } from "../design/Chrome";
 import { vault } from "./vault";
 import { confirmOnDevice } from "./authProtection";
@@ -166,8 +168,13 @@ if (Platform.OS === "web") { installBackHandlerBridge(BackHandler); provideLayer
  *  she tapped, for «توسّع» (in the content's area, 0–1). */
 type Move = "forward" | "back" | "replace" | "tab" | "none";
 type NavMotion = { dir: Move; system: boolean; origin?: { fx: number; fy: number } };
-type Prefs = { teamAccess?: TeamAccess; favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
+type Prefs = { densityChosen?: boolean; teamAccess?: TeamAccess; favorites: string[]; hideAmounts: boolean; catalogue?: CatalogueDisplay; storefront: StorefrontOptions };
 export type TeamControls = {
+  teamVisit?:number;
+  tabMode?: "compact" | "original" | "curve";
+  navSwipe?: boolean;
+  returnHome?: () => void;
+  openChallenges?: () => void;
   orderDensity?: "compact" | "detailed";
   walletLinks?: { pickups:()=>void; shop?:()=>void; invest?:()=>void };
   destination?: TeamRoute;
@@ -226,11 +233,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const header = shellHeader(viewportWidth, Platform.OS);
   const narrowHeader = header.narrow;
   const tinyHeader = header.tiny;
+  const jasmine = useJasmine();
   const supervisorSale = supervisorApp || !!teamSpace;
   const sales = useSales(owner, supervisorSale, catalog);
   // Her customers' messages (customerChats): one channel while the app is open, for the badge, the list and a conversation.
   const chats = useCustomerChats(owner, true);
   const [teamRequested, setTeamRequested] = useState<boolean | TeamRoute | TeamShortcut>(false);
+  const [teamVisit,setTeamVisit] = useState(0);
   const inTeam = !!teamSpace && !!teamRequested;
   const openingTeam = useRef(false);
   // Only her own Back out of the team space (controls.close) plays the shop's return from the right (plan 032). A close
@@ -425,6 +434,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const [prefs, setPrefs] = useState<Prefs>({ favorites: [], hideAmounts: false, storefront: readStorefrontOptions() });
   // The account's saved preferences have been read from this phone (or found absent): the rewards store waits for it, so
   // a saved «قائمة» never flashes the default cards first.
+  const density = prefs.densityChosen ? prefs.storefront.orderDensity : jasmine ? "detailed" : "compact";
   const [prefsRead, setPrefsRead] = useState<string>();
   useLayoutEffect(() => {
     prioritize(catalog.products, prefs.favorites, sales.cart);
@@ -590,7 +600,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const columnLeft = contentArea ? columnSpan(contentArea.width, Platform.OS).left : 0;
   const portalFramed = useMemo(() => (columnArea ? portalFrame(columnArea, homeShown && topBars.header > 0 ? topBars.band - topBars.header : 0) : null),
     [columnArea, homeShown, topBars.header, topBars.band]);
-  const portalArea = portalFramed?.area ?? null;
+  const dockPage = jasmine ? inTeam ? "team" : tab !== "products" && (!top || top.k === "programme") ? tab : undefined : undefined;
+  const anchors = useJasmineAnchors(dockPage);
+  const portalArea = useMemo(() => {
+    const box = portalFramed?.area;
+    return box && dockPage ? {...box,y:0,height:box.y+box.height} : box ?? null;
+  },[portalFramed,dockPage]);
   const portalReserved = useMemo(() => {
     if (!portalFramed || tab !== "home" || top || offerFooter == null) return portalFramed?.reserved;
     return [...portalFramed.reserved, { x: 0, y: offerFooter - OFFER_ACTION_BAND,
@@ -850,6 +865,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       catalogue: p.catalogue && (p.catalogue.view === "grid" || p.catalogue.view === "list") &&
         sorts.some(({ key }) => key === p.catalogue?.sort) ? p.catalogue : defaultDisplay,
       storefront: readStorefrontOptions(p.storefront),
+      densityChosen: p.densityChosen ?? (p.storefront?.orderDensity === "detailed" || p.storefront?.orderDensity === "compact"),
       teamAccess: readTeamAccess(p.teamAccess),
     })).catch(() => {}).finally(() => { if (current) setPrefsRead(prefKey); });
     return () => { current = false; };
@@ -1239,11 +1255,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const portalSpot = portal.memory.spot ?? DEFAULT_SPOT;
   // Lists sit in the content's area, which starts lower than the flower's under the products entry's brand bar.
   const listInset = useMemo(() => {
-    if (!portalFramed || !columnArea || !portal.ready) return NO_INSET;
+    if (dockPage || !portalFramed || !columnArea || !portal.ready) return NO_INSET;
     const at = restingPoint(portalSpot, boundsOf(portalFramed.area), portalFramed.reserved);
     const inset = portalInset({ x: at.x, y: at.y - (columnArea.y - portalFramed.area.y) }, columnArea);
     return accessReady && !flip ? { ...inset, bottom: Math.max(96, inset.bottom) } : inset;
-  }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip]);
+  }, [portalFramed, columnArea, portal.ready, portalSpot, accessReady, flip, dockPage]);
 
   // An option's id (a notice, an order line) opens its family's card (options.ts).
   const templates = useTemplates(owner, top?.k === "programme" || top?.k === "product" || (homeShown && ((Array.isArray(catalog.combos) && catalog.combos.length > 0) || !!catalog.daily_deals)), lanes.walletAt, supervisorSale);
@@ -1279,10 +1295,16 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     return entry ? <FollowupCard key={task.id} task={task} order={entry} confirm={resolveFollowup} /> : null;
   });
   const productsTitle = productsView === "directory" ? "دليل التصنيفات" : offersOnly ? "العروض السارية" : catalogStart.favorites ? "المفضلة" : catalogStart.sort === "new" ? "وصل حديثاً" : "كل المنتجات";
-  const orderBrowser = () => <OrdersScreen owner={owner} exchanges={<ExchangeHub key={owner} owner={owner} hidden={prefs.hideAmounts} offline={offline} catalog={catalog} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} />} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
-    outbox={<OutboxPanel entries={outbox.entries} hideAmounts={prefs.hideAmounts} actions={outboxActions} offline={offline} />}
-    density={prefs.storefront.orderDensity} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={lanes.ordersAt} error={error}
-    loading={ordersWaiting} problem={parts.orders.error} retryLoad={retryParts} hideAmounts={prefs.hideAmounts} openCustomers={() => push({ k: "customers" })}
+  // The order list, customer histories, queued orders, detail and exchanges use the same
+  // privacy boundary. PersonalShop has its own step-up verification before it loads the wallet.
+  const hideOrderAmounts = prefs.hideAmounts || (jasmine && protection.locks.wallet);
+  const orderBrowser = () => <OrdersScreen owner={owner} catalog={catalog} repeatOrder={setRepeat}
+    active={(!top && tab === "orders" && !inTeam) || (top?.k === "monthlyDestination" && top.view === "orders")}
+    setHideAmounts={protection.locks.wallet ? undefined : (hideAmounts) => savePrefs({...prefs,hideAmounts})}
+    setDensity={(orderDensity)=>savePrefs({...prefs,densityChosen:true,storefront:{...prefs.storefront,orderDensity}})} exchanges={<ExchangeHub key={owner} owner={owner} hidden={hideOrderAmounts} offline={offline} catalog={catalog} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} />} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
+    outbox={<OutboxPanel entries={outbox.entries} hideAmounts={hideOrderAmounts} actions={outboxActions} offline={offline} />}
+    density={density} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={lanes.ordersAt} error={error}
+    loading={ordersWaiting} problem={parts.orders.error} retryLoad={retryParts} hideAmounts={hideOrderAmounts} openCustomers={() => push({ k: "customers" })}
     openWalletOrders={personalShop && personalMarketer ? () => push({ k: "personalShop", view: "history" }) : undefined} />;
   const monthlyDestinationTitle = top?.k === "monthlyDestination"
     ? { orders: "الطلبات", catalog: "اختاري منتجات الطلب", offers: "العروض السارية" }[top.view] : null;
@@ -1572,6 +1594,42 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const ask = (context: Launch) => personalLab ? (
     <Button title={server.production ? (supervisorSale ? "اسألي وَردة · NatureCare AI" : "اسألي زَهرة · NatureCare AI") : "اسألي مساعدتك · NatureCare AI"} variant="secondary" testID="nature-ai-open" onPress={() => setAssistant({ scope: scopeKey, context })} />
   ) : null;
+  const portalLayer = (<View ref={anchors.ref("root")} onLayout={anchors.measure} collapsable={false} pointerEvents="box-none" style={[!inTeam && !top && tab==="products" && {display:"none"}, styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }, columnLeft > 0 && { left: columnLeft, right: columnLeft }]}>
+        <PortalHost ref={portalHost} anchors={anchors} dock={accessReady && (dockPage || (!flip && !inTeam && !busy)) && teamSpace ? {
+            preference: dockPage ? {mode:"orbit",side:"right"} : teamAccess, pending: teamSpace.pending,
+            open: target => { if(inTeam) {setTeamVisit(v=>v+1);setTeamRequested(target ?? true);} else void enterTeam(target); },
+          } : undefined} area={portalArea} reserved={portalReserved} surface={inTeam && jasmine?"orders":portalSurface} overlay={portalOverlay || (!inTeam && !top && tab==="products")} masked={plusFlying}
+          memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={inTeam ? (_origin,target)=>{ closeTeam(); if(target) openProgrammeFromHome(target); else push({k:"programme"}); } : openFromPortal} />
+      </View>);
+  const jasmineHeader = (page: "account"|"home"|"orders"|"team") => {
+    const simple=page==="account", home=page==="home", condensed=viewportWidth<360;
+    const leaveTeam=()=>{if(inTeam)closeTeam();};
+    const flower = <DockSlot anchors={anchors} name={page+"plus"}/>;
+    const team = teamSpace ? <DockSlot anchors={anchors} name={page+"team"}/> : null;
+    const cart = <View ref={cartTarget} collapsable={false}><CartButton jewel={simple?37:31} compact
+      icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+      visit={home?homeKey:undefined} delay={headerDelay("bag")} onPress={()=>{leaveTeam();push({k:"cart"});}}/></View>;
+    return <View testID="shell-header" style={[styles.header,web && styles.column,{paddingHorizontal:condensed?6:13,paddingVertical:home?11:7,gap:condensed?0:2,
+      minHeight:home?76:64,backgroundColor:color.ivory,borderBottomColor:color.line,borderBottomWidth:simple?0:StyleSheet.hairlineWidth}]}
+      onLayout={e=>{const header=Math.round(e.nativeEvent.layout.height);if(header>0)setTopBars(b=>b.header===header?b:{...b,header});anchors.measure();}}>
+      {simple ? <>
+        <Txt style={styles.flex} kind="title" accessibilityRole="header" numberOfLines={1}>حسابي</Txt>
+        {team}{flower}{cart}
+      </> : <>
+        {home?<LiveBrandMark size={condensed?37:45}/>:team}
+        <View style={[styles.flex,{minWidth:0,paddingHorizontal:condensed?2:6}]}>
+          <Txt kind="heading" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.12}
+            style={[styles.brandName,{fontSize:condensed?16:home?20:18,lineHeight:condensed?23:28}]}>NatureCare</Txt>
+          <Txt kind="caption" tone="soft" numberOfLines={1} maxFontSizeMultiplier={1.15}>{supervisorSale?"مشرفة الفريق":"المسوّقة"}</Txt>
+        </View>
+        {home&&<IconButton bare icon={Settings} label="الإعدادات" onPress={()=>go("account")} visual={<JasmineIcon name="gear" size={29}/>}/>}
+        <NotificationBell jewel notices={activity?.notices} unread={activity?.unread??0} visit={home?homeKey:undefined}
+          delay={headerDelay("bell")} expanded={notificationVisible}
+          open={origin=>{leaveTeam();setNoticeOrigin(origin);push({k:"activity"});void refreshActivity(true).catch(()=>{});}}/>
+        {cart}{!home&&flower}
+      </>}
+    </View>;
+  };
   return (
     <CollectionContext.Provider value={collection}><AdviceProvider catalog={catalog}><OfferTime.Provider value={offerTime}><FeedbackProvider enabled={prefs.storefront.haptics}><SoundProvider level={prefs.storefront.sound} style={prefs.storefront.soundStyle}><ActionPressScope value={top?.k === "monthly"}><OrderStatusSounds orders={orders} />
       {supervisorSale && teamSpace && <FollowOrder owner={owner} walletLock={protection.locks.wallet} hidden={prefsRead !== prefKey || prefs.hideAmounts}
@@ -1583,9 +1641,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         }} />}
       {inTeam && <Animated.View style={[styles.flex, flip && face]}>
       <ScreenTransition kind="forward" initial={!flip} style={{ backgroundColor: color.ivory }}>
-        <TeamContent render={teamSpace.render} controls={{ flip, shortcut: typeof teamRequested === "string" ? teamRequested : undefined,
+        {jasmine && jasmineHeader("team")}
+        <TeamContent render={teamSpace.render} controls={{ flip, teamVisit, shortcut: typeof teamRequested === "string" ? teamRequested : undefined,
           destination: typeof teamRequested === "object" ? teamRequested : undefined, close: closeTeamBack, onInvalid: closeTeam, newOrder: () => { closeTeam(); newOrder(); },
-          orderDensity: prefs.storefront.orderDensity, catalog,
+          orderDensity: density, catalog, tabMode:prefs.storefront.tabMode, navSwipe:prefs.storefront.navSwipe,
+          returnHome: () => { closeTeam(); go("home"); },
+          openChallenges: () => { closeTeam(); openProgrammeFromHome({tab:"goals",source:"team"}); },
           walletLinks: {
             pickups: () => { closeTeam(); void run(async () => { await openWallet("pickups"); }); },
             shop: personalShop && !personalMarketer ? () => { closeTeam(); push({ k: "personalShop" }); } : undefined,
@@ -1595,6 +1656,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           logout: () => { setTeamRequested(false); setError(""); dispatchLeaving({ type: "press" }); setLogoutOpen(true); },
           hidden: prefsRead !== prefKey || prefs.hideAmounts,
           setHidden: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} />
+      {jasmine && portalLayer}
       </ScreenTransition></Animated.View>}
       {/* The animated return can write opacity 1 even while the team is active. Keep hiding on a
           separate native view so a retained storefront never covers the team or receives its taps. */}
@@ -1607,8 +1669,8 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         placeholder={category ? searchScope(catalog, category).placeholder : "ابحثي عن منتج أو علامة تجارية"} inputRef={searchInput}
         favorites={collection.favorites} plus={openPlus} team={teamSpace ? () => void enterTeam() : undefined}
         filters={()=>setHomeFilter(true)}
-        options={<IconButton icon={Menu} dark bare label="خيارات الكتالوج" onPress={() => setOptionsOpen(true)} />}
-        cart={<View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+        options={<IconButton icon={Menu} dark bare visual={jasmine ? <JasmineIcon name="menu" size={viewportWidth<360?22:26}/> : undefined} label="خيارات الكتالوج" onPress={() => setOptionsOpen(true)} />}
+        cart={<View ref={cartTarget} collapsable={false}><BrandCart jewel={jasmine?33:undefined} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           onPress={() => push({ k: "cart" })} /></View>} /></View>}
       {/* The investment section draws its own header (its screens have their own titles and Back). */}
       {/* The product sheet leaves the brand bar visible behind it. The bag
@@ -1627,12 +1689,12 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           </View>
           <View style={[rtlRow,{width:viewportWidth<360?79:94,justifyContent:"flex-end"}]}>
             {teamSpace && <UsersRound size={20} color={collectionColor.onHero} opacity={.45} aria-hidden />}
-            <View ref={cartTarget} collapsable={false}><BrandCart icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+            <View ref={cartTarget} collapsable={false}><BrandCart jewel={jasmine?33:undefined} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
               onPress={() => push({k:"cart"})} /></View>
           </View>
         </View>
       </View>}
-      {!homeShown && <View testID="shell-header" style={[styles.header,top?.k==="product" && {minHeight:64,paddingVertical:2,paddingTop:10,paddingHorizontal:8,borderTopLeftRadius:25,borderTopRightRadius:25,backgroundColor:collectionColor.surface,borderBottomWidth:1,borderBottomColor:collectionColor.line}, ((!top && tab === "home") || top?.k === "programme") && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "telecom" || top?.k === "invest" || top?.k === "showcase" || top?.k === "chats") && { display: "none" }]}
+      {jasmine && !top && tab!=="products" && !inTeam ? jasmineHeader(tab) : !homeShown && <View testID="shell-header" style={[styles.header,top?.k==="product" && {minHeight:64,paddingVertical:2,paddingTop:10,paddingHorizontal:8,borderTopLeftRadius:25,borderTopRightRadius:25,backgroundColor:collectionColor.surface,borderBottomWidth:1,borderBottomColor:collectionColor.line}, ((!top && tab === "home") || top?.k === "programme") && styles.homeHeader, narrowHeader && { paddingHorizontal: space.md }, web && styles.column, (top?.k === "telecom" || top?.k === "invest" || top?.k === "showcase" || top?.k === "chats") && { display: "none" }]}
         onLayout={(e) => { const header = Math.round(e.nativeEvent.layout.height); if (!top && header > 0) setTopBars((b) => (b.header === header ? b : { ...b, header })); }}>
         <View style={styles.headerTitle}>
           {top?.k === "product" && <IconButton icon={SlidersHorizontal} selected slim label="تفضيلات العرض" onPress={()=>setStorefrontOpen(true)} />}
@@ -1677,7 +1739,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           <View style={{position:"absolute",top:6,alignSelf:"center",left:"50%",marginLeft:-20,height:4,width:40,borderRadius:2,backgroundColor:collectionColor.line}}/>
           <IconButton icon={X} slim selected label="رجوع" onPress={pop} />
         </>}
-        {(top?.k !== "product" || viewportHeight<=520) && top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "telecom" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton compact={top?.k === "product" || top?.k === "programme" || (!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
+        {(top?.k !== "product" || viewportHeight<=520) && top?.k !== "cart" && top?.k !== "checkout" && top?.k !== "telecom" && top?.k !== "ads" && <View ref={cartTarget} collapsable={false}><CartButton jewel={jasmine && !top && tab==="products" ? 33 : undefined} compact={top?.k === "product" || top?.k === "programme" || (!top && tab === "home") || header.compactCart} icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
           visit={!top && tab === "home" ? homeKey : undefined} delay={headerDelay("bag")} onPress={() => push({ k: "cart" })} /></View>}
         {top?.k === "programme" && viewportWidth >= 340 && <NotificationBell notices={activity?.notices} unread={activity?.unread ?? 0}
           expanded={notificationVisible} open={(origin) => { setNoticeOrigin(origin); push({ k: "activity" }); void refreshActivity(true).catch(() => {}); }} />}
@@ -1704,7 +1766,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         {revalidating && <RefreshStrip />}
         {/* Tabs stay mounted so scroll position, filters and the search text survive moving around. */}
         <TabPane shown={tab === "home" && !top} enter={paneEnter} delay={paneDelay}>
-          <HomeScreen trackScroll={trackHomeScroll} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
+          <HomeScreen trackScroll={trackHomeScroll}
+            jasminePlus={jasmine ? <DockSlot anchors={anchors} name="homeplus"/> : undefined}
+            jasmineTeam={jasmine && teamSpace ? <DockSlot anchors={anchors} name="hometeam"/> : undefined}
+            jasmineHide={protection.locks.wallet ? undefined : ()=>savePrefs({...prefs,hideAmounts:!prefs.hideAmounts})}
+            jasmineCustomize={()=>setPersonalOpen(true)} onJasmineScroll={anchors.measure} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
             hideAmounts={prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
             quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openHomeOffers} frame={frameCard} reportBottom={reportOfferBottom}
             here={!inTeam && tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
@@ -1853,7 +1919,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             {top.k === "showcase" && <ShowcaseEntry catalog={catalog} profits={profits} hideAmounts={prefs.hideAmounts} offline={offline}
               place={showcasePlace.current} onPlace={keepShowcasePlace} onPrice={priceFromStore} onBack={pop} registerBack={registerShowcaseBack} />}
             {top.k === "chats" && <ChatsEntry chats={chats} room={top.room} onBack={pop} registerBack={registerChatsBack} talking={setTalking} openShowcase={() => push({ k: "showcase" })} />}
-            {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={prefs.hideAmounts}
+            {top.k === "customers" && <CustomersScreen listState={customerList.current} onListStateChange={(state) => { customerList.current = state; }} orders={orders} details={top.details} hideAmounts={hideOrderAmounts}
               repeat={(previous) => { setError(""); setRepeat(previous); }} openCustomer={(details) => push({ k: "customers", details })} openOrder={(id) => push({ k: "order", id })} />}
             {top.k === "cart" && <>
               {!!repeatNotes.length && <View style={styles.toast}><Banner tone="warning" message={repeatNotes.join(" ")}
@@ -1870,11 +1936,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
                 if (id === confirmationId) { setConfirmationId(undefined); setLayers([{ k: "order", id }]); }
                 else push({ k: "order", id });
               }} />}
-            {top.k === "order" && (order ? <OrderDetail order={order} revision={lanes.ordersAt} shipping={shippingOrders.get(order.id)} offline={offline}
+            {top.k === "order" && (order ? <OrderDetail catalog={catalog} order={order} revision={lanes.ordersAt} shipping={shippingOrders.get(order.id)} offline={offline}
               manage={order.status === "delivered" ? <ExchangeHub key={owner + order.id} owner={owner} order={order} catalog={catalog}
-                offline={offline} hidden={prefs.hideAmounts} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} /> :
-                <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={prefs.hideAmounts} onChanged={() => syncLight({ order: order.id, background: false })} />}
-              actionCards={<>{initiative(order.id)}{ask({ order: order.id })}{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={prefs.hideAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
+                offline={offline} hidden={hideOrderAmounts} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} /> :
+                <OrderChangesCard key={order.id + order.status} order={order} catalog={catalog} offline={offline} hideAmounts={hideOrderAmounts} onChanged={() => syncLight({ order: order.id, background: false })} />}
+              actionCards={<>{initiative(order.id)}{ask({ order: order.id })}{approvalNotice(pricingForOrder)}{followupCards(order.id)}</>} hideAmounts={hideOrderAmounts} busy={busy} onRefresh={() => void run(refresh)} /> : ordersWaiting ? <SkeletonRegion label="جارٍ تحميل الطلب" style={{ padding: space.lg }}><OrderCardTemplate density="detailed" /></SkeletonRegion>
               : parts.orders.error ? <RegionProblem title="تعذّر تحميل الطلب" message={parts.orders.error} retry={retryParts} /> : <OrderMissing key={top.id} refresh={() => syncLight({ order: top.id, background: false })} back={() => go("orders")} />)}
             </LayerArrival>
           </Animated.View>
@@ -1890,12 +1956,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       </View>
       {/* The flower's own layer over the content, in the root's coordinates: its frame can reach under the products entry's
           taller brand bar, and every touch on it still lands on Android (a touch outside its parent's bounds does not). */}
-      <View pointerEvents="box-none" style={[!top && tab==="products" && {display:"none"}, styles.portalLayer, portalArea && { top: portalArea.y, height: portalArea.height }, columnLeft > 0 && { left: columnLeft, right: columnLeft }]}>
-        <PortalHost ref={portalHost} dock={accessReady && !flip && !inTeam && !busy && teamSpace ? {
-            preference: teamAccess, pending: teamSpace.pending, open: target => void enterTeam(target),
-          } : undefined} area={portalArea} reserved={portalReserved} surface={portalSurface} overlay={portalOverlay || (!top && tab==="products")} masked={plusFlying}
-          memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={openFromPortal} />
-      </View>
+      {(!inTeam || !jasmine) && portalLayer}
       {!!added && !top && tab === "products" && (
         <Landing ms={150} style={[styles.toast, web && styles.column]}>
           <Banner tone="success" message={`أُضيف إلى السلة: ${added}`} action={{ title: "عرض السلة", onPress: () => { setAdded(""); push({ k: "cart" }); } }} />
@@ -1995,9 +2056,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           await persistPreferences({ ...prefs, teamAccess: next });
           setPrefs(current => ({ ...current, teamAccess: next }));
         }} />}
-      {storefrontOpen && <StorefrontSettings current={prefs.storefront} areas={catalog.areas} close={() => setStorefrontOpen(false)}
+      {storefrontOpen && <StorefrontSettings current={{...prefs.storefront,orderDensity:density}} areas={catalog.areas} close={() => setStorefrontOpen(false)}
         save={async (storefront) => {
-          const next = { ...prefs, storefront };
+          const next = { ...prefs, densityChosen: !!prefs.densityChosen || storefront.orderDensity !== density, storefront };
           await persistPreferences(next);
           setPrefs(next);
         }} />}

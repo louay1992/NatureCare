@@ -165,6 +165,20 @@ async function runHomeStageReview({ page, shot, out }) {
   // Back to the welcome, then each panel in turn.
   for (let guard = 0; guard < 20 && !(await label()).startsWith("البطاقة 1 "); guard++) { await button("البطاقة السابقة").click(); await wait(250); }
   await wait(1300);
+  const jasmine = await frame.getByRole("button", { name: /^فهرس البطاقات/ }).count() > 0;
+  if (jasmine) {
+    await frame.getByText("ربح اليوم المسجّل", { exact: true }).waitFor();
+    const amount = await frame.getByRole("button", { name: /^تفاصيل ربح اليوم/ }).getAttribute("aria-label");
+    await frame.getByRole("button", { name: "احسبي المتوقّع", exact: true }).click();
+    const projection = frame.getByTestId("home-projection");
+    const selected = projection.getByRole("checkbox", { name: /9101/ });
+    await selected.click();
+    assert.equal(await selected.getAttribute("aria-checked"), "true");
+    await projection.getByRole("button", { name: "رجوع", exact: true }).click();
+    assert.equal(await frame.getByRole("button", { name: /^تفاصيل ربح اليوم/ }).getAttribute("aria-label"), amount);
+    mark("the estimate is local to the reverse side and leaves the posted amount unchanged");
+    await wait(500);
+  }
   const seen = new Set();
   for (let guard = 0; guard < 20; guard++) {
     const now = await label();
@@ -188,7 +202,8 @@ async function runHomeStageReview({ page, shot, out }) {
   // «الأهم أولاً»: the urgent panels (a live order, two orders waiting, the goal ending, the points expiring, today's offer,
   // the paid pickup, the occasion…) come right after the welcome.
   const order = report.panels.map((p) => p.text);
-  assert.match(order[0], /أهلاً ليلى/, "the welcome comes first");
+  if (jasmine) assert.match(order[0], /(?:صباح الخير|نهارك سعيد|مساء الخير)، ليلى/, "Jasmine greets her by local time");
+  else assert.match(order[0], /أهلاً ليلى/, "the welcome comes first");
   assert.match(order[1], /طلب|الطريق/, "a live order follows the welcome");
   await shot("home-stage-" + tag);
   fs.writeFileSync(path.join(dir, "report.json"), JSON.stringify(report, null, 2));

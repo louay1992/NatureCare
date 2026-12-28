@@ -8,6 +8,7 @@
 // Motion: the screen enters with the record transition of the app; a new earnings result settles in with the kit's
 // short fade (ScreenTransition «fade», keyed on the scope and period). Reduced motion: no fade.
 import React, { useRef, useState } from "react";
+import { TeamScroll, TeamPageEnd } from "./TeamScroll";
 import { ScrollView, View } from "react-native";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
 import { FilterChips, RefreshControl, ScreenTransition, Segmented, StatePanel } from "@naturecare/ui";
@@ -19,7 +20,7 @@ import { ordersCount } from "../storefront/orderToolbar";
 import { rtlRow } from "../storefront/controls";
 import { WebRefreshButton } from "../storefront/WebRefresh";
 import { Progress } from "../plus/Progress";
-import { usePalette } from "../../design/Theme";
+import { usePalette, useJasmine } from "../../design/Theme";
 import { space } from "../../design/tokens";
 import { supervisor, type EarningsFilter, type EarningsOrder, type EarningsSplit } from "./data";
 import { Updated } from "./TeamRecords";
@@ -54,7 +55,7 @@ export function EarningsScreen({ onBack, hidden, initialPeriod, initialTeam }: {
     <View style={{ flex: 1 }} testID="earnings-screen">
       <ScreenHeader title="أرباحي من الفريق" subtitle={[scope, PERIODS.find((p) => Number(p.key) === period)?.label].filter(Boolean).join(" · ")} onBack={onBack}
         trailing={<WebRefreshButton refreshing={earnings.loading && !!e} failed={!!earnings.error} onRefresh={earnings.reload} />} />
-      <ScrollView ref={scroll} refreshControl={<RefreshControl refreshing={earnings.loading && !!e} onRefresh={earnings.reload} />} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
+      <TeamScroll ref={scroll} refreshControl={<RefreshControl refreshing={earnings.loading && !!e} onRefresh={earnings.reload} />} contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }}>
         <Segmented label="الفترة" testID="earnings-period" value={String(period) as "7" | "30" | "90"} options={[...PERIODS]}
           onChange={(k) => setPeriod(Number(k) as Period)} />
         {e && e.teams.length > 1 && (
@@ -106,7 +107,7 @@ export function EarningsScreen({ onBack, hidden, initialPeriod, initialTeam }: {
           </ScreenTransition>
           </View>
         )}
-      </ScrollView>
+      </TeamScroll>
     </View>
   );
 }
@@ -180,6 +181,7 @@ function GroupRow({ name, item, hidden, testID, onPress }: {
 function OrderRows({ team, member, days, filter, mask }: {
   team: string | null; member: string | null; days: number; filter: EarningsFilter; mask: (n: number) => string;
 }) {
+  const jasmine = useJasmine();
   const [more, setMore] = useState<EarningsOrder[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -191,7 +193,17 @@ function OrderRows({ team, member, days, filter, mask }: {
   const loadMore = async () => {
     if (busy) return;
     setBusy(true); setError("");
-    try { const page = await supervisor.earningsOrders({ team, member, days, state: filter }, rows.length); setMore((m) => [...m, ...page.rows]); }
+    try {
+      const page = await supervisor.earningsOrders({ team, member, days, state: filter }, rows.length);
+      if (jasmine) {
+        const ids = new Set(rows.map(r => r.order_id));
+        if (!page.rows.length || page.rows.some(r => ids.has(r.order_id))) {
+          setError("تغيّر السجل أثناء التصفح. حدّثي الصفحة لمراجعة الأرقام الجديدة.");
+          return;
+        }
+      }
+      setMore((m) => [...m, ...page.rows]);
+    }
     catch (problem) { setError(message(problem)); } finally { setBusy(false); }
   };
   return (
@@ -211,7 +223,9 @@ function OrderRows({ team, member, days, filter, mask }: {
         </ListCard>
       ))}
       {!!error && <Problem message={error} retry={loadMore} />}
-      {rows.length < first.data.total && <Button variant="ghost" title="المزيد" loading={busy} onPress={loadMore} testID="earnings-orders-more" />}
+      {rows.length < first.data.total && (jasmine
+        ? !error && <TeamPageEnd cursor={JSON.stringify([first.page, rows.length])} busy={busy} load={loadMore} />
+        : <Button variant="ghost" title="المزيد" loading={busy} onPress={loadMore} testID="earnings-orders-more" />)}
     </View>
   );
 }

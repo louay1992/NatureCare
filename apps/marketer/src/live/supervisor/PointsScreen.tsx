@@ -14,13 +14,14 @@
 // motion (app or system): each is drawn settled. Points are not money, so «إخفاء المبالغ» leaves them; it masks a cash
 // reward's amount.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { TeamScroll, TeamPageEnd } from "./TeamScroll";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { MeaningBadge, MetricTile, PumpCounter, StatePanel } from "@naturecare/ui";
 import { Banner, Button, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
 import { formatDay, keepUnit, pointsCount, pointsUnit } from "../../design/format";
-import { usePalette, useTextScale } from "../../design/Theme";
+import { usePalette, useTextScale, useJasmine } from "../../design/Theme";
 import { space, touch } from "../../design/tokens";
 import { ServerError } from "../api";
 import { Progress } from "../plus/Progress";
@@ -46,6 +47,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
 }) {
   const palette = usePalette();
   const notify = useNotify();
+  const jasmine = useJasmine();
   const largeText = useTextScale() * useWindowDimensions().fontScale >= 1.2;
   const first = useLoad(() => supervisor.points(), "points");
   const [how, setHow] = useState(false);
@@ -166,7 +168,7 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
     <View style={{ flex: 1 }} testID="points-screen">
       <ScreenHeader title="نقاطي ومستواي" subtitle="من مبيعاتكِ باسمكِ" onBack={onBack} />
       {first.error && !p ? <Problem message={first.error} retry={first.reload} /> : !p || !list ? <Loading label="جارٍ تحميل نقاطكِ" count={3} /> : (
-        <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }} keyboardShouldPersistTaps="handled">
+        <TeamScroll contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl * 3 }} keyboardShouldPersistTaps="handled">
           {!!first.error && <StaleProblem message={first.error} retry={first.reload} testID="points-stale" />}
           {!!notice && <Banner tone="success" message={notice} />}
           {pending.length > 0 && (
@@ -245,11 +247,15 @@ export function PointsScreen({ owner, name, hidden, onBack, onNewSale, openRewar
           {left > 0 && (
             <View style={{ gap: 4 }}>
               {own.state === "failed" && <Txt kind="caption" tone="danger" testID="points-more-failed">تعذّر تحميل بقية المبيعات. حاولي مرة أخرى.</Txt>}
-              <Button small variant="secondary" title={`عرض المزيد (${left})`} loading={own.state === "busy"} disabled={own.state === "busy"}
-                onPress={loadMore} testID="points-more" />
+              {jasmine ? own.state === "failed"
+                ? <Button small variant="secondary" title="إعادة المحاولة" onPress={loadMore} />
+                : <TeamPageEnd cursor={JSON.stringify([first.page, list.rows.length])} busy={own.state === "busy"}
+                    enabled={!first.loading && !first.error} load={loadMore} />
+                : <Button small variant="secondary" title={`عرض المزيد (${left})`} loading={own.state === "busy"} disabled={own.state === "busy"}
+                onPress={loadMore} testID="points-more" />}
             </View>
           )}
-        </ScrollView>
+        </TeamScroll>
       )}
       {needsSheets && !sheets.data && (
         <Sheet title="تفاصيل الجائزة" onClose={dismissLoading} holdClose={dismissLoading}>

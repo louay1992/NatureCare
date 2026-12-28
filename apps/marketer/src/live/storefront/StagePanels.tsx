@@ -23,7 +23,9 @@ import { StageBars, StageRing, StageRoll } from "@naturecare/ui/src/StageFigures
 import { Txt } from "../../design/kit";
 import { formatMoney } from "../../design/format";
 import { font, radius, space, touch } from "../../design/tokens";
-import { usePalette } from "../../design/Theme";
+import { useHomeFace } from "../home/JasmineStage";
+import { JasmineIcon } from "../../design/JasmineIcon";
+import { usePalette, useTextScale } from "../../design/Theme";
 import type { Palette } from "../../design/palettes";
 import { LiveBrandMark } from "../BrandLogo";
 import type { Catalog, Order, Product, Profile } from "../model";
@@ -83,10 +85,12 @@ function Frame({ children, side, testID }: { children: React.ReactNode; side?: R
 /** Line one: the panel's small mark and name, and one fact on the far side (a countdown, a share, a place). */
 function Eyebrow({ icon: Icon, label, accent, meta, metaTone }: { icon: LucideIcon; label: string; accent: string; meta?: React.ReactNode; metaTone?: string }) {
   const { soft, veil } = useInk();
+  const face = useHomeFace();
   return (
     <StageRise order={0} style={styles.eyebrow}>
-      <View style={[styles.chip, { backgroundColor: veil }]}><Icon size={15} color={accent} strokeWidth={2.2} /></View>
-      <Txt kind="caption" numberOfLines={1} style={[styles.eyebrowText, { color: soft }]}>{label}</Txt>
+      {face ? <JasmineIcon name={face.icon} size={27} /> :
+        <View style={[styles.chip, { backgroundColor: veil }]}><Icon size={15} color={accent} strokeWidth={2.2} /></View>}
+      <Txt kind="caption" numberOfLines={1} style={[styles.eyebrowText, face ? { color: "#ffe09f", fontFamily: font.bold } : { color: soft }]}>{label}</Txt>
       {meta != null && meta !== false && (typeof meta === "string"
         ? <Txt kind="caption" numberOfLines={1} style={[styles.meta, { color: metaTone ?? soft }]}>{meta}</Txt> : meta)}
     </StageRise>
@@ -117,10 +121,11 @@ function Actions({ order = 3, children }: { order?: number; children: React.Reac
 
 function Action({ label, onPress, icon: Icon = ArrowLeft, quiet = false, spoken, round = false }: { label: string; onPress: () => void; icon?: LucideIcon; quiet?: boolean; spoken?: string; round?: boolean }) {
   const { color, ink, veil } = useInk();
+  const face = useHomeFace();
   const fore = quiet ? ink : color.heroFrom;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={spoken ?? label} onPress={onPress} hitSlop={4}
-      style={({ pressed }) => [styles.action, round && styles.round, { backgroundColor: quiet ? veil : ink }, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.action, round && styles.round, { backgroundColor: quiet ? veil : face ? "#f8d991" : ink }, pressed && styles.pressed]}>
       {!round && <Txt kind="small" numberOfLines={1} style={[styles.actionText, { color: fore }]}>{label}</Txt>}
       <Icon size={round ? 18 : 16} color={fore} strokeWidth={2.2} />
     </Pressable>
@@ -175,6 +180,21 @@ function Picture({ uri, size = 92, order = 1 }: { uri?: string | null; size?: nu
   );
 }
 
+function PanelRoll(props: React.ComponentProps<typeof StageRoll>) {
+  const face = useHomeFace(), scale = useTextScale(), color = usePalette();
+  if (!face) return <StageRoll {...props} />;
+  const size = props.size ?? 28;
+  const amount = props.hidden ? 4 : Math.abs(props.value).toLocaleString("en-US").length;
+  const width = size <= 20 ? 90 : 245;
+  const drum = face.drum && width > amount * 16 * scale + 20;
+  const adjusted = Math.min(size, Math.max(12, Math.floor((width - 25) / (amount * (drum ? .94 : .69) * scale))));
+  if (!props.hidden && (props.value < 0 || amount * adjusted * .68 * scale > width)) {
+    return <Txt numberOfLines={1} tone="onHero" adjustsFontSizeToFit>{props.accessibilityLabel ?? formatMoney(props.value)}</Txt>;
+  }
+  return <StageRoll {...props} size={adjusted} drum={drum} shade={color.heroFrom} still={face.roll === "still"}
+    pace={face.roll === "meter" || face.roll === "brisk" ? face.roll : "default"} />;
+}
+
 function Figure({ label, children, order = 1 }: { label: string; children: React.ReactNode; order?: number }) {
   const { soft } = useInk();
   return (
@@ -204,6 +224,7 @@ export type StageData = {
   roomy: boolean;
 };
 export type StageActions = {
+  customize?: () => void; toggleHidden?: () => void;
   startOrder: () => void;
   openOrder: (id: string) => void;
   goOrders: () => void;
@@ -213,7 +234,7 @@ export type StageActions = {
   openInvest: () => void;
   openProduct: (product: Product) => void;
 };
-export type BuiltPanel = StagePanel & { key: string; urgent: boolean };
+export type BuiltPanel = StagePanel & { label?: string; key: string; urgent: boolean };
 
 /** The welcome, then her panels in her order (the urgent ones first when she keeps «الأهم أولاً» on). */
 export function buildStagePanels(data: StageData, act: StageActions, accents: Accents): BuiltPanel[] {
@@ -227,7 +248,7 @@ export function buildStagePanels(data: StageData, act: StageActions, accents: Ac
       if (!data.tracking.length) return null;
       const live = data.tracking.some((row) => movingStatuses.includes(row.status));
       return { id: "personal:tracking", key: "tracking", urgent: live, accent: accents.mint, glow: { x: 0.18, y: 0.3 }, mark: mark(Truck),
-        render: () => <TrackingPanel roomy={data.roomy} rows={data.tracking} stale={data.trackingStale} hidden={data.hidden} open={act.openOrder} accents={accents} /> };
+        render: () => <TrackingPanel orders={data.orders} roomy={data.roomy} rows={data.tracking} stale={data.trackingStale} hidden={data.hidden} open={act.openOrder} accents={accents} /> };
     },
     orders: () => {
       if (!orders.length) return null;
@@ -351,22 +372,30 @@ function WelcomeArt({ cover, accent }: { cover?: string | null; accent: string }
   );
 }
 
-function TrackingPanel({ rows, stale, hidden, open, accents, roomy }: { roomy: boolean; rows: OrderTracking[]; stale: boolean; hidden: boolean; open: (id: string) => void; accents: Accents }) {
+// Use the same delivery animation as the standard theme with the matching enamel vehicle.
+const JasmineTruck: LucideIcon = React.forwardRef<unknown, React.ComponentProps<LucideIcon>>(function JasmineTruck() {
+  return <JasmineIcon name="truck" size={62} />;
+});
+function TrackingPanel({ rows, stale, hidden, open, accents, roomy, orders }: { orders: Order[]; roomy: boolean; rows: OrderTracking[]; stale: boolean; hidden: boolean; open: (id: string) => void; accents: Accents }) {
   const { soft, faint, veil, color } = useInk();
   const [at, setAt] = useState(0);
   const row = rows[at % rows.length];
   const stage = row.shipping_stage, motion = stage ? shippingMotion(stage) : null;
+  const face = useHomeFace();
+  const source = face && orders.find(order => order.id === row.id || order.order_no === row.order_no);
+  const vehicle = face && (motion?.status ?? row.status) === "in_delivery" ? JasmineTruck : motion?.icon;
   const state = trackingPresentation(row), route = trackingRoute(row.status, stage, row.attempt_result);
   const calm = stage === "return_received" || stage === "reassigned";
   const ink = row.status === "cancelled" && !calm ? accents.rose : state.exception || calm || row.status === "returned" ? accents.amber : accents.mint;
   return (
-    <Frame testID="order-tracking-card" side={<StageRise order={1}><DeliveryMotion status={motion?.status ?? row.status} icon={motion?.icon} ink={ink} size={56} /></StageRise>}>
+    <Frame testID="order-tracking-card" side={<StageRise order={1}><DeliveryMotion status={motion?.status ?? row.status} icon={vehicle} ink={ink} size={56} /></StageRise>}>
       <Eyebrow icon={Truck} label="متابعة التوصيل" accent={ink}
         meta={rows.length > 1 ? <Pressable accessibilityRole="button" accessibilityLabel={`الطلب ${at % rows.length + 1} من ${rows.length}، عرض الطلب التالي`}
           onPress={() => setAt((n) => n + 1)} hitSlop={8} style={({ pressed }) => [styles.pager, { backgroundColor: pressed ? withAlpha(color.onHero, 0.2) : veil }]}>
           <Txt kind="caption" style={{ color: soft }}>الطلب {at % rows.length + 1} من {rows.length}</Txt>
         </Pressable> : stale ? "دون اتصال" : undefined} />
-      <Headline lines={roomy ? 1 : 2} label={state.title}>{state.title}</Headline>
+      <Headline lines={roomy ? 1 : 2} label={state.title}>{source && !state.exception && !state.terminal ? source.customer_name : state.title}</Headline>
+      {source && !state.exception && !state.terminal && <Support lines={1}>{state.title}{!hidden && row.profit != null ? " · متوقّع " + formatMoney(row.profit) : ""}</Support>}
       <StageRise order={2}>
         <View accessible accessibilityRole="progressbar" accessibilityLabel={`مراحل الطلب ${row.order_no}`}
           accessibilityValue={{ min: 0, max: route.stops.length - 1, now: route.current, text: route.stops[route.current].label }} style={styles.route}>
@@ -389,7 +418,7 @@ function TrackingPanel({ rows, stale, hidden, open, accents, roomy }: { roomy: b
           </Txt>}
         </View>
       </StageRise>
-      <Actions><Action label="تفاصيل الطلب" spoken={`تفاصيل الطلب ${row.order_no}`} onPress={() => open(row.id)} /></Actions>
+      <Actions><Action label="تفاصيل الطلب" spoken={`تفاصيل الطلب ${row.order_no}`} onPress={() => open(source?.id ?? row.id)} /></Actions>
     </Frame>
   );
 }
@@ -398,19 +427,27 @@ const shortGroup: Record<OrderGroup["key"], string> = { moving: "بالطريق"
 function OrdersPanel({ summary, act, accent, warn, roomy }: { roomy: boolean; summary: ReturnType<typeof ordersSummary>; act: StageActions; accent: string; warn: string }) {
   const { soft, veil } = useInk();
   const latest = summary.latest[0];
-  const shown = summary.groups.filter((group) => group.key !== "stopped" || group.count > 0).slice(0, 3);
+  const face = useHomeFace();
+  const shown = face ? summary.groups : summary.groups.filter((group) => group.key !== "stopped" || group.count > 0).slice(0, 3);
   return (
     <Frame>
       <Eyebrow icon={ClipboardList} label={homeCardTitles.orders} accent={accent} meta={ordersCount(summary.total)} />
       <StageRise order={1} style={styles.groups}>
         {shown.map((group) => (
-          <View key={group.key} accessible accessibilityLabel={`${group.label}: ${group.count}`} style={[styles.group, { backgroundColor: veil }]}>
+          <View key={group.key} accessible accessibilityLabel={`${group.label}: ${group.count}`} style={[styles.group, { backgroundColor: veil }, face && { paddingHorizontal: 4 }]}>
             <Txt kind="heading" style={{ color: group.key === "follow" && group.count ? warn : group.key === "moving" ? accent : undefined, fontFamily: font.bold }} tone="onHero">{group.count}</Txt>
-            <Txt kind="caption" numberOfLines={1} style={{ color: soft }}>{roomy ? group.label : shortGroup[group.key]}</Txt>
+            <Txt kind="caption" numberOfLines={1} style={{ color: soft }}>{face ? (group.key === "moving" ? "جارية" : group.key === "stopped" ? "متوقفة" : shortGroup[group.key]) : roomy ? group.label : shortGroup[group.key]}</Txt>
           </View>
         ))}
       </StageRise>
-      {latest && <StageRise order={2}>
+      {face && <StageRise order={2} style={styles.groups}>
+        {summary.latest.map(order => <Pressable key={order.id} accessibilityRole="button"
+          accessibilityLabel={`فتح طلب ${order.order_no}، ${order.customer_name}`} onPress={() => act.openOrder(order.id)}
+          style={({ pressed }) => [styles.group, { backgroundColor: veil, minHeight: 38, justifyContent: "center" }, pressed && styles.pressed]}>
+          <Txt tone="onHero" kind="small" numberOfLines={1}>{firstName(order.customer_name)} · {order.order_no}</Txt>
+        </Pressable>)}
+      </StageRise>}
+      {!face && latest && <StageRise order={2}>
         <Pressable accessibilityRole="button" accessibilityLabel={`فتح طلب ${latest.order_no}، ${latest.customer_name}`} onPress={() => act.openOrder(latest.id)}
           style={({ pressed }) => [styles.latest, pressed && styles.pressed]}>
           <Txt kind="small" tone="onHero" numberOfLines={1} style={styles.flex}>طلب {latest.order_no} · {latest.customer_name}</Txt>
@@ -424,13 +461,22 @@ function OrdersPanel({ summary, act, accent, warn, roomy }: { roomy: boolean; su
 
 function SalesPanel({ week, hidden, roomy, accent }: { week: ReturnType<typeof salesWeek>; hidden: boolean; roomy: boolean; accent: string }) {
   const { ink, soft, faint } = useInk();
+  const face = useHomeFace();
   const [selected, select] = useState(6);
   const day = week.days[selected];
   const bars = useMemo(() => week.days.map((item, i) => ({
     key: item.key, value: item.sales, label: i === 6 ? "اليوم" : weekday.format(new Date(item.key + "T12:00:00Z")),
     spoken: `${longDay.format(new Date(item.key + "T12:00:00Z"))}، ${deliveredCount(item.orders)}${hidden ? "" : `، ${formatMoney(item.sales)}`}`,
   })), [week.days, hidden]);
-  const change = week.change == null ? null : `${week.change >= 0 ? "▲" : "▼"} ${Math.abs(week.change)}%`;
+  const change = (face && hidden) || week.change == null ? null : `${week.change >= 0 ? "▲" : "▼"} ${Math.abs(week.change)}%`;
+  if (face) return <Frame>
+    <Eyebrow icon={ChartNoAxesColumnIncreasing} label={homeCardTitles.sales} accent={accent} meta={change} />
+    <Headline lines={1}>{selected === 6 ? "اليوم" : longDay.format(new Date(day.key + "T12:00:00Z"))} · {hidden ? "••••" : formatMoney(day.sales)}</Headline>
+    <Support lines={1}>مبيعات الأسبوع · {hidden ? "••••" : formatMoney(week.week)}</Support>
+    <StageRise order={2}><StageBars bars={hidden ? bars.map(bar => ({ ...bar, value: 0 })) : bars} selected={selected}
+      onSelect={select} color={accent} idle={withAlpha(ink, .32)} height={37} order={2} labelColor={soft} /></StageRise>
+    <Actions><Action label="تفصيل الربح" onPress={() => face.show("sales")} /></Actions>
+  </Frame>;
   return (
     <Frame>
       <Eyebrow icon={ChartNoAxesColumnIncreasing} label={homeCardTitles.sales} accent={accent}
@@ -441,7 +487,7 @@ function SalesPanel({ week, hidden, roomy, accent }: { week: ReturnType<typeof s
           <Txt kind="heading" tone="onHero" style={styles.number}>{week.todayOrders}</Txt>
         </Figure>
         <Figure label="ربح متوقّع اليوم" order={1}>
-          <StageRoll value={Math.round(week.todayProfit)} color={accent} size={20} hidden={hidden} order={1}
+          <PanelRoll value={Math.round(week.todayProfit)} color={accent} size={20} hidden={hidden} order={1}
             accessibilityLabel={hidden ? "ربح اليوم مخفي" : `ربح متوقّع اليوم ${formatMoney(week.todayProfit)}`} />
         </Figure>
         <Figure label={selected === 6 ? "مبيعات الأسبوع" : weekday.format(new Date(day.key + "T12:00:00Z"))} order={1}>
@@ -460,6 +506,7 @@ function SalesPanel({ week, hidden, roomy, accent }: { week: ReturnType<typeof s
 
 function GoalPanel({ pace, accent, roomy }: { roomy: boolean; pace: ReturnType<typeof goalPace>; accent: string }) {
   const { soft } = useInk();
+  const face = useHomeFace();
   return (
     <Frame side={<StageRise order={1}>
       <StageRing value={pace.share} size={96} stroke={8} color={accent} order={1} testID="stage-goal-ring">
@@ -471,7 +518,8 @@ function GoalPanel({ pace, accent, roomy }: { roomy: boolean; pace: ReturnType<t
       <Support tone={pace.reached ? accent : soft}>
         {pace.reached ? "حقّقتِ هدف الشهر. أحسنتِ!" : `بقي ${deliveredCount(pace.remaining)} لبلوغ هدفك.`}
       </Support>
-      {roomy && <Support order={3} lines={1} tone={!pace.reached && pace.forecast >= pace.goal ? accent : undefined}>
+      {face ? <Actions><Action label={pace.reached ? "تفاصيل الهدف" : "خطّطي للأيام المتبقّية"} onPress={() => face.show("goal")} /></Actions> :
+      roomy && <Support order={3} lines={1} tone={!pace.reached && pace.forecast >= pace.goal ? accent : undefined}>
         {!pace.reached && pace.forecast >= pace.goal ? `على وتيرتك تبلغينه بنهاية الشهر.` : `على وتيرتك: نحو ${pace.forecast} بنهاية الشهر.`}</Support>}
     </Frame>
   );
@@ -484,7 +532,7 @@ function BalancePanel({ wallet, expected, hidden, roomy, act, accent }: { wallet
     <Frame>
       <Eyebrow icon={Wallet} label={homeCardTitles.balance} accent={accent} meta="المتاح الآن" />
       <StageRise order={1}>
-        <StageRoll value={Math.round(wallet.balance)} color={ink} size={30} hidden={hidden} order={1}
+        <PanelRoll value={Math.round(wallet.balance)} color={ink} size={30} hidden={hidden} order={1}
           accessibilityLabel={hidden ? "الرصيد مخفي" : `الرصيد المتاح ${formatMoney(wallet.balance)}`} />
       </StageRise>
       <StageRise order={2} style={styles.figures}>
@@ -507,7 +555,7 @@ function PointsPanel({ tier, now, act, accent, warn }: { tier: ReturnType<typeof
     <Frame>
       <Eyebrow icon={Award} label={homeCardTitles.points} accent={accent} meta={tier.tier ?? undefined} metaTone={accent} />
       <StageRise order={1} style={styles.pointsLine}>
-        <StageRoll value={tier.available} color={ink} size={28} currency={false} order={1} accessibilityLabel={`رصيدك ${points(tier.available)}`} />
+        <PanelRoll value={tier.available} color={ink} size={28} currency={false} order={1} accessibilityLabel={`رصيدك ${points(tier.available)}`} />
         <Txt kind="small" style={{ color: soft }}>{tier.available === 1 ? "نقطة" : "نقطة متاحة"}</Txt>
       </StageRise>
       <StageRise order={2} style={styles.stack}>
@@ -670,7 +718,7 @@ function InvestPanel({ home, hidden, open, accent }: { home: OpenHome; hidden: b
     <Frame>
       <Eyebrow icon={TrendingUp} label={homeCardTitles.invest} accent={accent} meta={home.positions?.active ? `${home.positions.active} مشاركة نشطة` : undefined} />
       <StageRise order={1}>
-        <StageRoll value={Math.round(total)} color={ink} size={28} hidden={hidden} order={1} currency={home.currency === "SYP" ? "ل.س" : home.currency}
+        <PanelRoll value={Math.round(total)} color={ink} size={28} hidden={hidden} order={1} currency={home.currency === "SYP" ? "ل.س" : home.currency}
           accessibilityLabel={hidden ? "قيمة المحفظة مخفية" : `قيمة محفظة الاستثمار ${formatMoney(total)}`} />
       </StageRise>
       <StageRise order={2} style={styles.figures}>

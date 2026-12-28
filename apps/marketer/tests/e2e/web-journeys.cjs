@@ -186,7 +186,7 @@ const server = http.createServer((q, r) => {
 }).listen(Number(process.env.PORT || 0), async () => {
   const base = "http://localhost:" + server.address().port;
   // Nothing may reach the real backend: the worker is kept out and the browser's proxy refuses every host but this machine.
-  const browser = await playwright[engine].launch({ proxy: { server: "http://127.0.0.1:9", bypass: "localhost,127.0.0.1" } });
+  const browser = await playwright[engine].launch({ executablePath: process.env.BROWSER_BINARY || undefined, proxy: { server: "http://127.0.0.1:9", bypass: "localhost,127.0.0.1" } });
   const sizes = {
     android: { viewport: { width: 412, height: 915 }, isMobile: engine === "chromium", hasTouch: true, userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Mobile Safari/537.36" },
     iphone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: engine !== "firefox", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1" },
@@ -273,6 +273,46 @@ const server = http.createServer((q, r) => {
     await page.waitForSelector("text=" + greeting, { timeout: 30000 });
   };
   try {
+    if (process.env.JASMINE_TEAM === "1") {
+      role = "supervisor";
+      Object.assign(challenges,{role, enabled:true, challenges:[]});
+      await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
+      await signIn("فريقي");
+      await page.getByTestId("bottom-navigation").getByTestId("jasmine-icon-home").waitFor();
+      await shot("jasmine-supervisor");
+      const dock=page.getByTestId("supervisor-team-entry");
+      await tap(tab("حسابي"));
+      await page.waitForTimeout(650);
+      await shot("jasmine-account");
+      const header=await page.getByTestId("shell-header").boundingBox();
+      for (const locator of [dock,page.getByTestId("portal-logo")]) {
+        const box=await locator.boundingBox();
+        assert.ok(box && box.y<header.y+header.height,"both shortcuts stay in the header");
+      }
+      const teamBox=await dock.boundingBox();
+      await page.mouse.move(teamBox.x+teamBox.width/2,teamBox.y+teamBox.height/2);
+      await page.mouse.down();
+      await page.waitForTimeout(700);
+      await page.mouse.up();
+      await page.getByTestId("orbit-dismiss").waitFor();
+      await shot("jasmine-orbit");
+      assert.equal(await page.locator('[data-testid^=orbit-][role=button]').count(),4);
+      assert.ok(await page.getByTestId("portal-logo").isVisible());
+      await page.getByTestId("orbit-dismiss").click({position:{x:8,y:8}});
+      await tap(dock);
+      await page.getByTestId("supervisor-app").waitFor();
+      await shot("jasmine-team");
+      await sideways("فريقي");
+      await tap(page.getByTestId("tab-team"));
+      await shot("jasmine-team-members");
+      await tap(page.getByTestId("team-store"));
+      await page.getByTestId("supervisor-app").waitFor({state:"hidden"});
+      await page.getByTestId("bottom-navigation").getByRole("tab",{name:"الرئيسية",exact:true,selected:true}).waitFor();
+      await shot("jasmine-return");
+      assert.deepEqual(errors, []);
+      console.log("Jasmine supervisor passed",tag);
+      return;
+    }
     // TEAM_ACCESS=1 runs the isolated gesture journey on a phone viewport without replaying unrelated checkout flows.
     if (process.env.TEAM_ACCESS === "1") {
       role = "supervisor";

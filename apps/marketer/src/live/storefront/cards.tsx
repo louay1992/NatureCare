@@ -1,3 +1,5 @@
+import { useJasmine , usePalette, themedStyles, useTextScale } from "../../design/Theme";
+import { JasmineIcon } from "../../design/JasmineIcon";
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
@@ -16,7 +18,6 @@ import { formatAmount, formatMoney } from "../../design/format";
 import { Txt } from "../../design/kit";
 import { continuous, font, radius, scale, shadow, space, touch } from "../../design/tokens";
 import { schemes } from "../../design/palettes";
-import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import type { Place, Product } from "../model";
 import { thumbOf } from "../parts";
@@ -405,6 +406,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const heartList = pricing?.favorite ?? "المفضلة";
   const quickLabel = `${pricing ? editLabel : shop ? inCart ? "تعديل في السلة" : "أضيفي للسلة" : inCart ? "تعديل السلة" : "إضافة سريعة"}: ${product.name}`;
   const animated = useIconStyle() === "animated";
+  const jasmine = useJasmine();
   const [mark, setMark] = useState({ item: product.id, inCart });
   const shown = animated && mark.item === product.id ? mark.inCart : inCart;
   const onMark = (value: boolean) => setMark({ item: product.id, inCart: value });
@@ -448,7 +450,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
     accessibilityLabel={shop ? favorite ? `إزالة ${product.name} من ${heartList}` : `إضافة ${product.name} إلى ${heartList}` : favorite ? `إزالة من ${heartList}` : `إضافة إلى ${heartList}`}
     accessibilityState={{ selected: favorite }} aria-selected={favorite} onPress={() => toggleFavorite(product.id)}
     style={({ pressed }) => [styles.shopHeart, compact && styles.rowHeart, pressed && styles.pressed]} testID={shop ? "shop-heart" : undefined}>
-    {({ pressed }) => <View style={styles.shopHeartDisc}>
+    {({ pressed }) => shop && jasmine ? <View style={[styles.shopHeartDisc,{backgroundColor:favorite?"#fff5d3":"#fffefa",borderWidth:0.75,borderColor:favorite?"#d5ad59":"#e7dfcf"}]}>
+      <JasmineIcon name={favorite?"heart":"like"} size={favorite?22:19} style={{transform:[{scale:pressed?0.85:1}]}} />
+    </View> : <View style={styles.shopHeartDisc}>
       <BrandIcon name="heart" size={18} color={favorite ? color.danger : color.ink} on={favorite} item={product.id} pressed={pressed}
         classic={{ draw: () => <MotionIcon icon={Heart} size={18} strokeWidth={1.9} color={favorite ? color.danger : color.ink} pressed={pressed} selected={favorite} fill={favorite ? color.danger : "none"} /> }} />
     </View>}

@@ -6,7 +6,9 @@ import { Gift, Bell, ChevronLeft, EyeOff, LayoutGrid, LogOut, MessageCircleMore,
 import {Card, Banner, Button, Chip, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { AccountJewel } from "../../design/icons/JasmineAccountLayers";
+import { JasmineIcon, type JasmineMark } from "../../design/JasmineIcon";
+import { usePalette, themedStyles, useJasmine } from "../../design/Theme";
 import { formatMoney } from "../../design/format";
 import { orderProfit, type Order, type Profile } from "../model";
 import { push, type PushState } from "../push";
@@ -37,6 +39,11 @@ import { SIMULATED_PUSH_STATUS } from "../storefront/NotificationBell";
 import { DeputySpaceSection } from "./DeputySpace";
 const rowClamp = Platform.OS === "web" ? undefined : 2;
 
+const accountMarks: Partial<Record<AccountIconOptions["name"], JasmineMark>> = {
+  wallet: "wallet", receipt: "ticket", gift: "gift", trend: "chart", profile: "account", customers: "people",
+  orderAlerts: "bell", palette: "palette", sliders: "sliders", grid: "grid", amounts: "eye", refresh: "repeat", logout: "exit",
+};
+
 type RowBrand = AccountIconOptions extends infer P ? P extends unknown ? Omit<P, "entrance" | "pre" | "seen"> : never : never;
 
 // One settings row: icon, title, optional detail, and a chevron when it opens something. With `brand`, «متحرّك وتفاعلي»
@@ -59,15 +66,21 @@ function SettingsRow({ icon: Icon, brand, item, quietBusy = false, title, label,
 }) {
   const color = usePalette();
   const styles = useStyles();
+  const jasmine = useJasmine();
+  const art = brand ? accountMarks[brand.name] : Icon === Store ? "store" : Icon === MessageCircleMore ? "chat"
+    : Icon === Users ? "team" : Icon === Smartphone ? "phone" : Icon === ShieldCheck ? "secure" : Icon === Settings ? "gear" : undefined;
   const animated = useIconStyle() === "animated" && !!brand;
   const anchor = useRef<React.ComponentRef<typeof View>>(null);
   const motion = useRowMotion(animated ? item ?? brand?.name : undefined, anchor);
   const tint = danger ? color.danger : color.brand;
   const body = (pressed: boolean) => (
     <>
-      <View ref={anchor} style={[styles.rowIcon, danger && styles.rowIconDanger]}>{brand
-        ? <BrandIcon {...brand} {...motion} classic={{ draw: () => <Icon size={19} color={tint} /> }} size={20} color={tint}
+      <View ref={anchor} style={[styles.rowIcon, danger && styles.rowIconDanger]}>
+        {jasmine && art && (!brand || !animated) ? <JasmineIcon name={art} size={27} />
+        : brand ? <AccountJewel.Provider value={jasmine ? brand.name : null}>
+        <BrandIcon {...brand} {...motion} classic={{ draw: () => <Icon size={19} color={tint} /> }} size={jasmine ? 27 : 20} color={tint}
             halo={danger ? color.dangerSoft : color.brandSoft} pressed={pressed} />
+        </AccountJewel.Provider>
         : <Icon size={19} color={tint} />}</View>
       <View style={styles.rowText}>
         {/* Safari's engine misplaces the line-clamp ellipsis in Arabic that carries a Latin run («iPhone», «NatureCare»):

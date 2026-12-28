@@ -21,6 +21,11 @@ const product = (i, name, price, cat) => ({ id: "p" + i, name, category_id: cat,
 const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة" }, { id: "c2", name: "العناية بالشعر" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }],
   products: [product(1, "كريم مرطّب", 45000, "c1"), product(2, "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", 30000, "c2"), product(3, "سيروم فيتامين سي", 80000, "c1")] };
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
+const jasmineReview = process.env.REVIEW_JASMINE === "1";
+if (jasmineReview) {
+  for (const n of [102,103,104,105,106]) orders.push({...orders[0], id:"o"+n, order_no:n, status:"in_delivery",
+    customer_name:"سلمى "+n,customer_address:"المزّة، البناء "+n});
+}
 let submitted = 0;
 let modern = false, priceDecision = null, resolved = false, noticeRead = false, pointsRead = false;
 const request = { id: "pricing-1", order_id: "o1", order_no: 101, customer_name: "ريم أحمد", status: "pending",
@@ -511,7 +516,7 @@ const server = http.createServer((q, r) => {
   };
   try {
   // PWA installation is tested separately. Keep it from obscuring the invoice during exchange review.
-  if (exchangeReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
+  if (exchangeReview || jasmineReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
   if (dayReview && process.env.REVIEW_AI_DARK === "1") await page.emulateMedia({ colorScheme: "dark" });
   if (teamChatReview) await teamChatReview.socket(page);
   if (photos) await photos.install(page);
@@ -519,6 +524,11 @@ const server = http.createServer((q, r) => {
     await require("./showcase-storefront.cjs").open(page, root, productionCsp);
   } else await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+  if (jasmineReview) {
+    await require("./review-jasmine.cjs")(page,shot);
+    assert.deepEqual(errors, [], "Jasmine switching has no runtime errors");
+    return;
+  }
   if (dayReview) {
     await dayReview.run(page, shot, openAllProducts);
     assert.deepEqual(errors, []);
