@@ -120,6 +120,8 @@ test('an account that may not read the cost sees the shares without it: no line,
  // The answers of the server for an account with the cost and for one without it: the same fields, the three figures null.
  const change=sees=>{
   const hide=o=>sees?o:{...o,...'company_amount' in o?{company_amount:null}:{},...'company_net' in o?{company_net:null}:{},...'cost' in o?{cost:null}:{}};
+  // No order brings the company's amount to who may not read it, so the column is hers alone.
+  if(!sees)for(const o of server.orders)o.company_amount=null;
   Object.assign(server.order(160),hide({company_amount:231}),{marketer_profit:29});
   // A direct order has no marketer, so without the company's amount there is nothing to say of it.
   Object.assign(server.order(159),hide({company_amount:260}),{marketer_profit:null,marketer:null,order_source:'operations'});
