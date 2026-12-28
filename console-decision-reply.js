@@ -83,7 +83,6 @@ export function replyArgs(d,act,v,now=Date.now()){
  if(act==='address'){
   data={address:trim(v.address),...d.order.map_url&&{map:v.map}};
   if(!data.address)wrong.address='المطلوب العنوان الصحيح.';else if(data.address.length>500)wrong.address='أطول من 500 حرف.';
-  else if(d.order.map_url&&!v.map)wrong.map='المطلوب إبقاء الرابط أو حذفه.';
   else if(!lineOf(d,act,v))wrong.address='هذا هو العنوان المسجّل. يلزم تصحيحه، أو اختيار «رد فقط».';
  }
  if(act==='postpone'){
@@ -143,7 +142,7 @@ const choice=(name,legend,rows,picked,cls='')=>`<fieldset class="dr-choice${cls}
 export function startValues(d,at=Date.now()){
  const o=d.order||{},a=o.appointment,same=a&&dayKey(a.deliver_from)===dayKey(a.deliver_to),[from,to]=same?[clock(a.deliver_from),clock(a.deliver_to)]:HOURS;
  let day=dayKey(at+DAY);if(a&&booked(d,{day,from,to}))day=dayKey(at+2*DAY);
- return {act:choicesOf(d).list[0],address:o.address||'',map:'',total:o.price?.asked==null?'':amount(o.price.asked).replace(' ل.س',''),day,from,to,agreed:false,reason:trim(d.note).slice(0,500),note:''};
+ return {act:choicesOf(d).list[0],address:o.address||'',map:o.map_url?'keep':'',total:o.price?.asked==null?'':amount(o.price.asked).replace(' ل.س',''),day,from,to,agreed:false,reason:trim(d.note).slice(0,500),note:''};
 }
 const costHTML=(d,p,told)=>{
  const o=d.order.price;

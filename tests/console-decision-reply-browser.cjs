@@ -101,7 +101,8 @@ const journeys={
  async 'an address is corrected with one press: what he reads before it, what was done after it, and the next question'(t){
   const page=await start(t);await rows(page).first().waitFor();await ask(page,1);
   assert.equal(await said(go(page)),'تصحيح العنوان وإرسال الرد');
-  await go(page).click();await form(page).getByText('المطلوب إبقاء الرابط أو حذفه.').waitFor();assert.deepEqual(await sent(page),[],'the link is never dropped by itself');
+  assert.equal(await form(page).locator('[name=map]:checked').inputValue(),'keep','the link is never dropped by itself');
+  await go(page).click();await form(page).getByText('هذا هو العنوان المسجّل. يلزم تصحيحه، أو اختيار «رد فقط».').waitFor();assert.deepEqual(await sent(page),[],'an address that was not corrected is not sent');
   await form(page).locator('[name=address]').fill('دمشق، المزة، شارع المدرسة، البناء الثاني');await pick(page,'drop');
   const expected='العنوان الجديد: دمشق، المزة، شارع المدرسة، البناء الثاني\nحُذف رابط الموقع القديم.';assert.equal(await line(page).textContent(),expected);
   await form(page).locator('[name=note]').fill('المدخل من الشارع الخلفي.');

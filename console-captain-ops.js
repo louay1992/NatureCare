@@ -209,7 +209,7 @@ export function roundsPage(s){
   <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
   ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?noRows({filtered:!!st.captain,clear:clearButton('ops-clear'),title:'لا جولات هنا',text:'يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.',icon:st.status==='submitted'?queueMark('rounds','check-circle'):'check-circle'}):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,null,'جولة')}>${opsHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab'),
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,null,'جولة')}>${opsHead('جولات الكباتن المقفلة',res?.oldest_first?'الأقدم أولًا.':'ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab'),
    onPhone()?phoneFilters('round-filters',captain,{active:st.captain?1:0,clear:clearFilters('ops-clear')}):'',captain)}
   ${onPhone()?foldNote(ROUND_NOTE):`<p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>`}
   ${status(st,'الجولات')}${list}</section>`;
@@ -402,7 +402,7 @@ export function captainOps(ctx){
   if(sheet.open&&at?.id===r.id)showRound(now||r,{note,said,stale:!now});else if(said)ctx.notify(said);
   void load('rounds');void loadSummary();
  }
- // The next one as the list has them, the newest first; after the last of them, the first that still waits.
+ // The next one as the list has them, the oldest first; after the last of them, the first that still waits.
  async function nextRound(){
   const from=at,session=ctx.session();
   if(ctx.leaveGuard.dirty('sheet')&&!await ctx.leaveGuard.ask('sheet'))return;
@@ -413,7 +413,7 @@ export function captainOps(ctx){
    if(!next)result=await backend.rounds(null,'submitted',0);
   }catch(e){if(session===ctx.session())ctx.notify(arabicError(e,'تعذّرت قراءة الجولات. يمكن إعادة المحاولة.'),{kind:'error'});return;}
   if(session!==ctx.session()||!sheet.open||at!==from)return;
-  if(!next){const rows=(result?.rows||[]).filter(x=>x.id!==from?.id);next=rows.find(x=>Date.parse(x.created_at)<Date.parse(from?.created_at))||rows[0];waiting=Number(result?.open)||0;}
+  if(!next){const when=x=>Date.parse(x?.created_at),rows=(result?.rows||[]).filter(x=>x.id!==from?.id).sort((a,b)=>when(a)-when(b));next=rows.find(x=>when(x)>when(from))||rows[0];waiting=Number(result?.open)||0;}
   if(next)return showRound(next);
   ctx.setDirty(false);await ctx.closeSheet();ctx.notify('لا جولات أخرى بانتظار المراجعة.',{kind:'info'});
  }
