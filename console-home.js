@@ -53,10 +53,11 @@ export function attentionItems(s){
  if(!server)return local.map(x=>({...x,local:true}));
  return [...server.filter(x=>ATTENTION[x.id]).map(x=>({...x,server:true})),...local.filter(x=>LOCAL_ONLY.has(x.id)).map(x=>({...x,local:true}))];
 }
-// Every row the list shows, from every source, so the menu badge always equals the rows on the page.
+// Every row the list shows, from every source, so the menu badge always equals the page; and the line above them, one item like
+// any of them, while it names captains whose round did not arrive (from 18:00, console-evening.js).
 export function attentionCount(s){
  if(!s.loaded)return 0;
- return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+Number(Boolean(requestsHomeItem(s.captainRequests?.summary)))+peerHomeItems(s.peerTransfers?.summary).length+waitingItems(s).length;
+ return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+Number(Boolean(requestsHomeItem(s.captainRequests?.summary)))+peerHomeItems(s.peerTransfers?.summary).length+waitingItems(s).length+Number(Boolean(eveningCount(s)));
 }
 function editRows(x){
  return `<div class="attention-subrows">${(x.rows||[]).map(r=>`<div class="list-row" data-sub-row="${E(r.id)}"><div class="grow"><h3>طلب <bdi dir="ltr">#${E(r.order_no)}</bdi> · ${E(r.items||'')}</h3><p>${[E('الكابتن '+r.captain),E('المسوّقة '+r.marketer)+' '+contact(r.marketer_phone,'المسوّقة '+r.marketer),r.supervisor?E('المشرفة '+r.supervisor):''].filter(Boolean).join(' · ')} · ${E(ago(r.created_at))}</p></div>${button('عرض الطلب','order',r.order_id,'text')}${button('اعتماد دون ربح','order-edit-decide',r.id+':approve','secondary')}${button('رفض','order-edit-decide',r.id+':reject','secondary')}</div>`).join('')}</div>`;
@@ -127,12 +128,12 @@ export function unfoldAttention(s){
 export function syncAttention(s,{still=false}={}){
  const list=document.querySelector('[data-attention-list]');if(!list)return;
  const rows=list.querySelectorAll(WAITING_ROWS),loaded=list.dataset.loaded==='true'||Boolean(s?.loaded);
- const count=document.querySelector('[data-attention-count]');
- if(count){count.textContent=loaded?counted(rows.length,'بند'):'…';count.className='badge '+(!loaded?'gray':rows.length?'amber':'green');}
+ const count=document.querySelector('[data-attention-count]'),missing=!!document.querySelector('.evening-line[data-missing]'),total=rows.length+Number(missing);
+ if(count){count.textContent=loaded?counted(total,'بند'):'…';count.className='badge '+(!loaded?'gray':total?'amber':'green');}
  const shortcut=document.querySelector('[data-overview-count]');
- if(shortcut)shortcut.textContent=loaded?N(rows.length):'…';
+ if(shortcut)shortcut.textContent=loaded?N(total):'…';
  // Nor does it say that nothing needs her while the line above names captains whose round did not arrive.
- list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*')||!!document.querySelector('.evening-line[data-missing]'));
+ list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*')||missing);
  const urgent=document.querySelector('[data-work-urgent]');
  if(urgent){
   const high=list.querySelectorAll(WAITING_ROWS+'.tone-red').length;
