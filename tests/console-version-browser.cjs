@@ -269,8 +269,10 @@ test('the message of a failed update leaves when a window opens over it',async t
  await later(page).waitFor({state:'attached'});await page.keyboard.press('Escape');
 });
 test('what is typed in a window while the new release is brought is not lost',async t=>{
- const page=await outdated(t,'orders'),[wait,give]=held();host.page={wait};await go(page).click();
- for(let i=0;i<200&&host.asked.at(-1)!=='/console';i++)await page.waitForTimeout(20);assert.equal(host.asked.at(-1),'/console');
+ const page=await outdated(t,'orders'),[wait,give]=held();host.page={wait};
+ // The files of the sections still come quietly behind it, so its page need not be the last thing asked for.
+ const before=host.asked.length,brought=()=>host.asked.slice(before).includes('/console');await go(page).click();
+ for(let i=0;i<200&&!brought();i++)await page.waitForTimeout(20);assert.ok(brought());
  await openNote(page);give();
  await page.locator('.nc-message',{hasText:'التحديث بعد الحفظ'}).waitFor();await stays(page);
  assert.equal(await page.locator('.nc-message-action',{hasText:/تحديث|إعادة/}).count(),0);
