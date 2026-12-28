@@ -36,17 +36,23 @@ export function setMenuExpanded(open){for(const b of document.querySelectorAll('
 // resume(hash) replays a hash navigation that a rewind carried back (see popped).
 export function createNavigator({resume}={}){
  // `at`: the position of the section entry on screen in this tab's history, so a step through it is Back or Forward.
+ // The places are kept here. The browser would put back its own after a rewind had landed, over the list that came meanwhile.
+ // It still does so for a page that is loaded again.
+ if('scrollRestoration' in history){history.scrollRestoration='manual';addEventListener('pagehide',()=>{history.scrollRestoration='auto';});addEventListener('pageshow',()=>{history.scrollRestoration='manual';});}
  const scrolls=new Map();let pending=null,ignore=0,waiters=null,overtook=null,at=history.state?.at??0,landing=null;
  const run=fn=>waiters?waiters.push(fn):fn();
  const flush=()=>{const w=waiters,h=overtook;waiters=null;overtook=null;w?.forEach(f=>f());if(h)resume?.(h);};
  return {
   leave(route){if(route)scrolls.set(route,window.scrollY);},
-  commit(route,{fromHistory=false,replace=false}={}){
+  // `list`: one of the lists of a section that has more than one (console-app.js, showList); each is an entry of its own.
+  commit(route,{fromHistory=false,replace=false,list=null}={}){
    if(fromHistory)return;
    const url='#'+route;
-   run(()=>{const same=replace||(history.state?.nc==='route'&&history.state.route===route),base=history.state?.at??at;at=same?base:base+1;const st={nc:'route',route,at};same?history.replaceState(st,'',url):history.pushState(st,'',url);});
+   run(()=>{const same=replace||(history.state?.nc==='route'&&history.state.route===route&&(history.state.list??null)===list),base=history.state?.at??at;at=same?base:base+1;const st={nc:'route',route,at,...(list?{list}:{})};same?history.replaceState(st,'',url):history.pushState(st,'',url);});
   },
-  stamp(route){history.replaceState({nc:'route',route,at},'','#'+route);},
+  stamp(route,list=null){history.replaceState({nc:'route',route,at,...(list?{list}:{})},'','#'+route);},
+  /** The position of the section entry on screen. */
+  position(){return at;},
   /** Which way a step through the history went: to an earlier section entry is Back, to a later one Forward. */
   step(state){const to=state?.at;if(typeof to!=='number')return 'fade';const way=to<at?'back':to>at?'forward':'fade';at=to;return way;},
   arrive(route,restore){
