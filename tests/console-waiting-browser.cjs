@@ -70,6 +70,8 @@ test('an answer that comes quickly shows no grey rows at all, and a repaint whil
 test('a refresh that finds grey rows says no number until the rows are there, and then says it once',async t=>{
  for(const size of [PHONE,DESK]){
   const page=await visit(t,size),wrong=[];
+  // The accounts for training have a server of their own. Without an answer the teams say a fault, and a fault takes the place of the number.
+  await page.route('**/api/training',r=>r.fulfill({json:{users:[],accounts:[],teams:[]}}));
   await page.evaluate(()=>{window.said=[];new MutationObserver(l=>{for(const r of l){const p=(r.target.nodeType===1?r.target:r.target.parentElement)?.closest?.('[data-result-said]');if(p?.textContent)window.said.push(p.textContent);}}).observe(document.body,{subtree:true,childList:true,characterData:true});});
   for(const [route,call] of LISTS){
    // Every reading of this list waits, not the first alone.
