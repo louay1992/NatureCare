@@ -152,7 +152,7 @@ test('the console tells its reads from its writes as the database does',async()=
   if(!kind[name]&&!(name in READS)&&!ask(name,{p_x:1}))wrong.push('write taken for a read: '+name);
  }
  for(const [name,body] of Object.entries(READS))if(ask(name,body))wrong.push('read taken for a write: '+name);
- for(const [name,body] of [['express_admin',{p_action:'settle'}],['owner_intros',{p_action:'publish'}],['exchange_api',{p_action:'submit'}],['peer_transfer_settings',{p_settings:{a:1}}],['invest_admin_settings',{p_settings:{revision:1}}],['ads_partner_owner',{p_action:'invite'}]])
+ for(const [name,body] of [['express_admin',{p_action:'settle'}],['owner_intros',{p_action:'publish'}],['exchange_api',{p_action:'submit'}],['peer_transfer_settings',{p_settings:{a:1}}],['invest_admin_settings',{p_settings:{revision:1}}],['ads_partner_owner',{p_action:'invite'}],['admin_product_prices_save',{p_items:[],p_request:'r',p_preview:false}]])
   if(!ask(name,body))wrong.push('write taken for a read: '+name);
  assert.deepEqual(wrong,[]);
  assert.equal(ask('admin_save_offer',null,'GET'),false);
