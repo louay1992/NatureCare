@@ -1,0 +1,84 @@
+/* «صدرت نسخة جديدة» (console-version.js): a line over the section on a phone, a chip in the bar of a computer, and the words in
+   place of a section whose file went with the old release. It is quiet: nothing here moves by itself. */
+.nc-version { display: flex; align-items: center; color: var(--nc-text); }
+.nc-version .nc-bloom { flex: none; inline-size: 22px; block-size: 22px; }
+/* The flower stands open from the start: the line is read, not watched. */
+.nc-version :is(.nc-bloom::after, .nc-bloom > i) { animation: none; }
+.nc-version :is(.nc-version-said, .nc-version-later) { display: inline-flex; align-items: center; gap: 8px; min-inline-size: 0; }
+.nc-version .nc-version-later { color: var(--nc-muted); }
+html[data-nc-style] .nc-version .button {
+  min-block-size: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--nc-accent);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.nc-version > :is(.nc-version-later, .nc-version-mark) { display: none; }
+.nc-version[data-later] > :is(.nc-version-said, .button) { display: none; }
+.nc-version[data-later] > .nc-version-later { display: inline-flex; }
+
+/* ---- the line ---- */
+.nc-version[data-at='line'] {
+  justify-content: space-between;
+  gap: 10px;
+  min-block-size: 50px;
+  margin-block-end: 12px;
+  padding: 2px 14px 2px 4px;
+  border: 1px solid var(--nc-border);
+  border-radius: 12px;
+  background: var(--nc-surface);
+  font-size: 15px;
+}
+.nc-version[data-at='line'] .button { font-size: 15px; }
+.nc-version[data-at='line'] .nc-version-said, .nc-version[data-at='line'] .nc-version-later { gap: 10px; }
+
+/* ---- the chip ---- */
+.topbar > .nc-version {
+  flex: none;
+  gap: 4px;
+  min-block-size: 44px;
+  margin-inline: 2px auto;
+  padding-inline: 12px 4px;
+  border: 1px solid var(--nc-border);
+  border-radius: 999px;
+  background: var(--nc-surface);
+  font-size: 14px;
+  white-space: nowrap;
+}
+/* The free room of the bar is after the chip now, and the chip stands beside what the bar says. */
+.topbar:has(> .nc-version) > .live-slot { margin-inline-end: 0; }
+.topbar > .nc-version .button { min-block-size: 42px; }
+.topbar > .nc-version[data-later] { padding-inline-end: 14px; }
+.nc-version-mark {
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.nc-version-mark:focus-visible { outline: 3px solid var(--nc-accent); outline-offset: -3px; }
+@media (hover: hover) { .nc-version-mark:hover { background: var(--nc-tint); } }
+.nc-version[data-later] .nc-version-mark .nc-bloom { opacity: .55; filter: saturate(.4); }
+.topbar > .nc-version[data-room='word'] .nc-version-said > :last-child { display: none; }
+.topbar > .nc-version[data-room='mark'],
+.topbar:has(.live-new:not([hidden])) > .nc-version { padding: 0; border-color: transparent; background: none; }
+.topbar > .nc-version[data-room='mark'] > *,
+.topbar:has(.live-new:not([hidden])) > .nc-version > * { display: none; }
+.topbar > .nc-version[data-room='mark'] > .nc-version-mark,
+.topbar:has(.live-new:not([hidden])) > .nc-version > .nc-version-mark { display: grid; }
+
+/* ---- a section that needs the update ---- */
+.nc-version-gone { display: flex; align-items: flex-start; gap: 14px; padding: 24px; }
+.nc-version-gone > .nc-bloom { flex: none; margin-block-start: 2px; }
+.nc-version-gone > div { min-inline-size: 0; }
+.nc-version-gone h2 { font-size: 18px; }
+.nc-version-gone p { margin: 6px 0 16px; color: var(--nc-muted); font-size: 14px; }
+.nc-version-gone .button { min-block-size: 44px; }

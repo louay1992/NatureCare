@@ -234,17 +234,17 @@ before(async()=>{
 });
 after(async()=>{await browser?.close();server?.close();});
 const DESK={width:1440,height:900},PHONE={width:390,height:844};
-/** A signed-in console on `hash`; every page error fails the test that opened it. */
-async function open(t,hash,{size=DESK,setup=()=>{},arg,options={},clock=false}={}){
+/** A signed-in console on `hash`; every page error fails the test that opened it. `site`: the address of a server of the test's own. */
+async function open(t,hash,{size=DESK,setup=()=>{},arg,options={},clock=false,site=origin}={}){
  const context=await browser.newContext({serviceWorkers:'block',viewport:size,hasTouch:size.width<760,...options}),errors=[];
  context.setDefaultTimeout(10000);
- await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(origin)?r.continue():r.abort());
+ await context.route('**/*',r=>r.request().url().endsWith('/vendor/supabase.js')?r.fulfill({contentType:'application/javascript',body:fixture}):r.request().url().startsWith(site)?r.continue():r.abort());
  await context.addInitScript(setup,arg);
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  // With its own clock a test can put time behind it (page.clock.fastForward); clock:{time} is where it starts.
  if(clock)await page.clock.install(clock===true?{}:clock);
  t.after(async()=>{await context.close();assert.deepEqual(errors,[]);});
- await page.goto(origin+'/console#'+hash);
+ await page.goto(site+'/console#'+hash);
  return page;
 }
 const live=page=>page.locator('.topbar .live-state[data-state="live"]');

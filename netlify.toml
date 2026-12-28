@@ -332,3 +332,10 @@ package = "./plugins/netlify-plugin-console-release"
 
 [[plugins]]
 package = "./scripts/netlify-plugin-captain-web"
+
+# Which release of the console is live: a console left open asks it, so no answer is ever kept (scripts/console-release.cjs).
+[[headers]]
+for = "/console-release.json"
+[headers.values]
+Content-Type = "application/json"
+Cache-Control = "no-store"
