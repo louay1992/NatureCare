@@ -1,3 +1,5 @@
+import { PriceRange, type PriceRangeProps } from "../collection/PriceRange";
+import { inStock } from "../collection/priceScale";
 import { cardPass } from "../imageCache/idlePass";
 import React, { useDeferredValue, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { usePortalInset } from "../plus/portal/PortalHost";
@@ -16,18 +18,17 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { collectionProducts, type Catalog, type Item, type Product } from "../model";
 import { Categories, ProductTile, type PricingTile } from "../storefront/cards";
 import { arrivalsOnly, catalogueResults, defaultDisplay, defaultFilters, filterCount, priceBound, sorts, sortsFor, type CatalogueDisplay, type CatalogueFilters, type Sort } from "../storefront/catalogue";
-import { IconButton, SearchClear, Sheet, rtlRow } from "../storefront/controls";
+import { IconButton, SearchClear, rtlRow } from "../storefront/controls";
 import type { PriceDisplay } from "../storefront/pricing";
 import { BrandIcon, catalogueSight, createListPlace, productTiming, useIconStyle, useVisit } from "../../design/icons";
 import { useOfferTime } from "../storefront/useHomeRails";
-import { familyOptions, inCartIds } from "../storefront/options";
+import { inCartIds } from "../storefront/options";
 import { offerOrder } from "../storefront/offers";
 import { ProvinceFilterChip, ProvinceFilterSheet, ProvinceScope } from "../storefront/AvailabilityParts";
-import { emptyFilterText, inProvince, type ProvinceAvailability } from "../storefront/availability";
-import { availabilityService, useAvailabilityCatalogue } from "../storefront/availabilityService";
-import { client } from "../api";
-import { needRequest, needResults, type Need } from "../storefront/needs";
-import { formatMoney } from "../../design/format";
+import { emptyFilterText } from "../storefront/availability";
+import { useAvailabilityCatalogue } from "../storefront/availabilityService";
+import { NeedControls, useCatalogueSearch } from "../collection/CatalogueSearch";
+import { needResults } from "../storefront/needs";
 
 /** Both price bounds readable and «إلى» below «من». A bound that cannot be read is explained when she applies (priceBound). */
 function boundsInverted(minimum: string, maximum: string) {
@@ -39,17 +40,11 @@ function boundsInverted(minimum: string, maximum: string) {
   }
 }
 
-function Filters({ filters, display, options, close, apply, countResults, inline, hidePrices }: {
-  inline?: boolean;
-  hidePrices?: boolean;
-  countResults: (filters: CatalogueFilters, display: CatalogueDisplay) => number;
-  filters: CatalogueFilters;
-  display: CatalogueDisplay;
-  /** The sorts this catalogue can use (sortsFor: «الأحدث» and «الأكثر طلباً» only when it holds them). */
-  options: { key: Sort; label: string }[];
-  close: () => void;
-  apply: (filters: CatalogueFilters, display: CatalogueDisplay) => void;
-}) {
+export function Filters(props: PriceRangeProps & { inline?: boolean }) {
+  return props.inline ? <TeamFilters {...props} /> : <PriceRange {...props} />;
+}
+
+function TeamFilters({ filters, display, options, close, apply, find, hidePrices }: PriceRangeProps) {
   const styles = useStyles();
   const [draft, setDraft] = useState(display);
   const [onlyFavorites, setOnlyFavorites] = useState(filters.onlyFavorites);
@@ -61,7 +56,7 @@ function Filters({ filters, display, options, close, apply, countResults, inline
   const inverted = boundsInverted(minimum, maximum);
   let count: number | null = null;
   try { const low = priceBound(minimum), high = priceBound(maximum);
-    if (!inverted) count = countResults({ onlyFavorites, minimum: low, maximum: high }, draft);
+    if (!inverted) count = find({ onlyFavorites, minimum: low, maximum: high }, draft.sort).length;
   } catch { /* Invalid drafts are explained when applying. */ }
   function submit() {
     try {
@@ -85,7 +80,7 @@ function Filters({ filters, display, options, close, apply, countResults, inline
         <Chip title="قائمة" active={draft.view === "list"} onPress={() => setDraft({ ...draft, view: "list" })} />
         <Chip title="المفضلة فقط" active={onlyFavorites} onPress={() => setOnlyFavorites(!onlyFavorites)} />
       </View>
-      {!hidePrices && <><Txt kind="heading">{inline ? "نطاق سعر المسوّقة (ل.س)" : "نطاق سعر القطعة (ل.س)"}</Txt>
+      {!hidePrices && <><Txt kind="heading">نطاق سعر المسوّقة (ل.س)</Txt>
       <View style={styles.bounds}>
         <View style={styles.flex}><Field label="من" value={minimum} onChangeText={(text) => { setMinimum(text); setError(""); }} keyboardType="decimal-pad" ltr /></View>
         <View style={styles.flex}><Field label="إلى" value={maximum} onChangeText={(text) => { setMaximum(text); setError(""); }} keyboardType="decimal-pad" ltr error={inverted ? "أقل من الحد الأدنى. صحّحي أحد الحدّين." : undefined} /></View>
@@ -96,12 +91,11 @@ function Filters({ filters, display, options, close, apply, countResults, inline
   );
   // The team pricing gallery is already inside a modal. Keep its filters
   // on this screen so the Android back key always has a single owner.
-  if (inline) return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md }}>
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md }}>
     <Txt kind="title" accessibilityRole="header">تصفية وترتيب المنتجات</Txt>
     {content}{footer}
     <Button title="إلغاء" variant="ghost" onPress={close} />
   </ScrollView>;
-  return <Sheet title="تصفية وترتيب المنتجات" onClose={close} footer={footer}>{content}</Sheet>;
 }
 
 export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, quickAdd, category, setCategory, openCategories, display, setDisplay, hideAmounts, profits, priceDisplay, onRetry, loading = false, problem, here = true, offersOnly = false, initialCollection = "", initialQuery = "", initialFavorites = false, initialSort, pricing, actions, closeFilters }: {
@@ -146,13 +140,9 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const width = columnWidth(windowWidth, Platform.OS);
   const scrollToolbar = width > height && width >= 500 && height < 470;
   const [query, setText] = useState(initialQuery);
-  const [need, setNeed] = useState<Need | null>(null);
-  const [notice, setNotice] = useState("");
-  const [thinking, setThinking] = useState(false);
-  const sequence = useRef(0);
-  function setQuery(value: string) {
-    sequence.current++; setThinking(false); setNeed(null); setNotice(""); setText(value);
-  }
+  const searchTools = useCatalogueSearch(query,catalog,!pricing && !hideAmounts);
+  const {need,provinceFilter,setProvinceFilter,pickingProvince,setPickingProvince,changeProvince}=searchTools;
+  function setQuery(value:string){searchTools.cancel();setText(value);}
   const [collection, setCollection] = useState(initialCollection);
   const search = useDeferredValue(query);
   const [filters, setFilters] = useState(() => (initialFavorites ? { ...defaultFilters, onlyFavorites: true } : defaultFilters));
@@ -160,8 +150,6 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   useImperativeHandle(choosing ? closeFilters : undefined, () => () => setChoosing(false), []);
   // «المتوفر في محافظة…» (product availability, server 20261213100000): only what can be ordered there now, no figures.
   const availability = useAvailabilityCatalogue();
-  const [provinceFilter, setProvinceFilter] = useState<ProvinceAvailability | null>(null);
-  const [pickingProvince, setPickingProvince] = useState(false);
   // The rail's sort holds until she applies her own in the sheet; her saved display preference is never changed by it.
   const [visitSort, setVisitSort] = useState(offersOnly ? "offers" : initialSort);
   const shown: CatalogueDisplay = visitSort ? { ...display, sort: visitSort } : display;
@@ -175,38 +163,12 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     : initialSort === "new" ? arrivalsOnly(catalog) : catalog, [catalog, initialSort, offerTime, offersOnly]);
   const current = scoped.collections?.find((item) => item.id === collection);
   const source = useMemo(() => current ? { ...scoped, products: collectionProducts(scoped, current.id) } : scoped, [current, scoped]);
-  async function byNeed() {
-    const ticket=++sequence.current;
-    setThinking(true); setNotice(""); setNeed(null);
-    const parsed=needRequest(query,catalog);
-    try {
-      const area=parsed.province;
-      if (parsed.locationRequired && !area && !provinceFilter) {
-        setPickingProvince(true); setNotice("اختاري المحافظة ثم أعيدي البحث حسب الحاجة."); return;
-      }
-      const result=area ? await availabilityService.province(area.id) : provinceFilter;
-      if(ticket!==sequence.current)return;
-      if(area && result?.province_id!==area.id)throw Error();
-      const ai=await client.functions.invoke("catalogue-companion",{body:{mode:"need",query}}).catch(()=>null);
-      if(ticket!==sequence.current)return;
-      const next=needRequest(query,catalog,ai?.data?.choice);
-      if(!next.topic && !next.profitable && !next.routine && next.budget==null && !area && !next.locationRequired && !next.cheap) {
-        setNotice("لم تتضح الحاجة، جرّبي مثلاً روتين عناية بالبشرة بحدود ٣٠٠٠ ليرة.");return;
-      }
-      if(area && result)setProvinceFilter({...result,province_name:result.province_name||area.name});
-      setNotice(ai?.data?.choice ? "" : "استخدمنا قواعد الكتالوج لأن التحليل الذكي غير متاح.");
-      setNeed(next);
-    } catch { if(ticket===sequence.current)setNotice("تعذّر تأكيد توافر المحافظة. أعيدي المحاولة."); }
-    finally { if(ticket===sequence.current)setThinking(false); }
-  }
-  function changeProvince(next: ProvinceAvailability | null) {
-    sequence.current++;setThinking(false);setNeed(null);setNotice("");setProvinceFilter(next);
-  }
-  const results = useMemo(() => (next: CatalogueFilters, sort: Sort) => {
-    const found = catalogueResults(source, category, need ? "" : search, next, sort, favoriteIds, offerTime, pricing);
-    if(need && !hideAmounts && !pricing)return needResults(found,need,source,offerTime,availability,provinceFilter);
-    return provinceFilter ? found.filter((p) => inProvince(provinceFilter, p.id, familyOptions(p).map((o) => o.id))) : found;
-  }, [source, category, search, favoriteIds, offerTime, provinceFilter, pricing, availability, need, hideAmounts]);
+  const results = useMemo(() => (next: CatalogueFilters, sort: Sort, cat = category, province = provinceFilter) => {
+    const activeNeed = province === provinceFilter && need && !hideAmounts && !pricing ? need : null;
+    const found = catalogueResults(source, cat, activeNeed ? "" : search, next, sort, favoriteIds, offerTime, pricing,profits);
+    const selected = inStock(found, next.immediate, province, availability);
+    return activeNeed ? needResults(selected,activeNeed,source,offerTime,availability,province,profits) : selected;
+  }, [source, category, search, favoriteIds, offerTime, provinceFilter, pricing, availability, need, hideAmounts,profits]);
   const items = useMemo(() => results(filters,shown.sort),[results,filters,shown.sort]);
   const { rows, scope, more } = useProductRows(items, columns, JSON.stringify([search, category, collection, filters, shown.sort, provinceFilter?.province_id]));
   const active = filterCount(filters);
@@ -226,6 +188,8 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
   const visitKey = visit ? `products:${visit}` : undefined;
   const [focusCount, setFocusCount] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
+  const parkedSearch = Platform.OS === "android" && !here;
+  if (parkedSearch && searchFocused) setSearchFocused(false);
   const [applied, setApplied] = useState(0);
   // Grid ↔ list keeps her place: the first product on screen stays the first one after the change of columns
   // (createListPlace); the same report tells the animated icons what is on screen.
@@ -264,9 +228,13 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
         <View style={[styles.searchBox, searchFocused && styles.searchFocused]}>
           <BrandIcon name="search" classic={{ draw: () => <Search size={20} color={color.inkSoft} /> }} size={20} color={color.inkSoft}
             focus={focusCount} visit={visitKey} />
-          <TextInput accessibilityLabel="بحث" placeholder={pricing ? "ابحثي عن منتج" : "اسم المنتج أو حاجتك وميزانيتك"} value={query} onChangeText={setQuery} returnKeyType="search"
-            onFocus={() => { setSearchFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setSearchFocused(false)}
-            placeholderTextColor={color.inkFaint} style={styles.searchInput} maxLength={140} />
+          {/* The parked catalogue retains its viewport for FlashList. Android can otherwise
+              move the IME to this invisible search when a checkout field unmounts. Keep
+              the query in state and the same slot, without a native editor behind the sheet. */}
+          {parkedSearch ? <View style={styles.parkedSearch} /> :
+            <TextInput accessibilityLabel="بحث" placeholder={pricing ? "ابحثي عن منتج" : "اسم المنتج أو حاجتك وميزانيتك"} value={query} onChangeText={setQuery} returnKeyType="search"
+              onFocus={() => { setSearchFocused(true); if (animated) setFocusCount((count) => count + 1); }} onBlur={() => setSearchFocused(false)}
+              placeholderTextColor={color.inkFaint} style={styles.searchInput} maxLength={140} />}
           <SearchClear query={query} clear={() => setQuery("")} />
         </View>
         <IconButton icon={SlidersHorizontal} label={active ? `الفلاتر والترتيب، ${active} مفعّلة` : "الفلاتر والترتيب"}
@@ -276,15 +244,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
           onPress={() => setDisplay({ ...display, view: display.view === "grid" ? "list" : "grid" })}
           brand={{ name: "view", size: 20, color: color.ink, shows: display.view === "grid" ? "list" : "grid" }} />
       </View>
-      {!pricing && !hideAmounts && query.trim().length>2 && <View style={{gap:4}}>
-        <Button variant="ghost" title={thinking?"نراجع طلبك…":need?"العودة للبحث بالاسم":"بحث ذكي حسب الحاجة"} disabled={thinking}
-          onPress={()=>need?setQuery(query):void byNeed()} />
-        {!!notice && <Txt kind="caption" tone="warning" accessibilityLiveRegion="polite">{notice}</Txt>}
-        {need && <Txt kind="caption" tone="brand" accessibilityLiveRegion="polite">
-          {need.routine?"روتين مقترح · مجموع القطع "+formatMoney(items.reduce((sum,p)=>sum+p.price,0)):need.profitable?"الأعلى سقف ربح أولاً":need.cheap?"الأرخص أولاً":"حسب حاجتك"}
-          {need.budget!=null?" · حتى "+formatMoney(need.budget):""} · بسعر الفريق قبل ربحك والتوصيل
-        </Txt>}
-      </View>}
+      {!pricing && !hideAmounts && query.trim().length>2 && <NeedControls state={searchTools} items={items} profits={profits} offerTime={offerTime}/>}
       {/* One row: "all", the marketing collections (gold, with a mark), then the categories. */}
       <View>
         <Categories places={catalog.categories} selected={category} select={setCategory} lead={catalog.collections?.map((item) => {
@@ -316,7 +276,11 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     </View>
   );
 
-  const filterPanel = choosing && <Filters inline={!!pricing} hidePrices={!!pricing && hideAmounts} filters={filters} display={shown} options={sortsFor(scoped, shown.sort, offerTime)} countResults={(next, preferences) => results(next,preferences.sort).length} close={() => setChoosing(false)}
+  const filterPanel = choosing && <Filters catalog={source} profits={profits} inline={!!pricing} hidePrices={hideAmounts} filters={filters} display={shown} options={sortsFor(scoped, shown.sort, offerTime)} find={results} close={() => setChoosing(false)}
+        category={category} province={provinceFilter} changeScope={(cat, province) => {
+          if (cat !== category) setCategory(cat);
+          if (province !== provinceFilter) changeProvince(province);
+        }}
         apply={(next, preferences) => {
           setFilters(next);
           if (offersOnly) {
@@ -356,7 +320,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
             {row.map((item, column) => (
               <View key={column} style={styles.cell}>
                 <ProductTile product={item} pricing={pricing?.(item)} compact={columns === 1} favorite={favoriteIds.has(item.id)} inCart={inCart.has(item.id)}
-                  hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[item.id]} open={open}
+                  hideAmounts={hideAmounts} display={filters.priceBase ?? priceDisplay} remembered={profits[item.id]} open={open}
                   toggleFavorite={toggleFavorite} quickAdd={quickAdd} visit={visitKey} here={pricing ? true : here} />
               </View>
             ))}
@@ -384,6 +348,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   // Focus: the edge thickens inward (padding gives back the extra point), so nothing in the row moves.
   searchFocused: { borderColor: color.brand, boxShadow: `inset 0 0 0 1px ${color.brand}` },
   // 16 on the web: Safari on iPhone zooms the page into a smaller field on focus and leaves it zoomed.
+  parkedSearch: { minWidth: 0, minHeight: touch, flex: 1 },
   searchInput: { minWidth: 0, minHeight: touch, flex: 1, fontSize: inputFontSize(15), fontFamily: font.regular, color: color.ink, textAlign: "right", writingDirection: "rtl",
     paddingHorizontal: space.xs, outlineWidth: 0, outlineStyle: "solid" },
   resultsBar: { ...rtlRow, gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xs, minHeight: 32 },

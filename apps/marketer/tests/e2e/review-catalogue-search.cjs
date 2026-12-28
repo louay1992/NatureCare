@@ -58,7 +58,11 @@ function onScreen() {
     node.contains(document.elementFromPoint(box.left + box.width * x, box.top + box.height * y))));
   const cards = [...document.querySelectorAll('[role="button"][aria-label*="NCX"], button[aria-label*="NCX"]')]
     .filter((node) => node.offsetParent).map((node) => ({ node, code: /NCX\d{5}/.exec(node.getAttribute("aria-label"))[0], box: node.getBoundingClientRect() }))
-    .filter(({ node, box }) => box.height > 0 && box.bottom > 0 && box.top < innerHeight && reached(node, box)).sort((a, b) => a.box.top - b.box.top);
+    .filter(({ node, box }) => box.height > 0 && box.bottom > 0 && box.top < innerHeight && reached(node, box))
+    // Images, favourite, price editor and body are separate hit targets.
+    // Count only reachable controls, but measure gaps between whole cards.
+    .map(({ node, code, box }) => ({ code, box: node.closest('[data-testid^="shop-card-"],[data-testid^="catalog-card-"]')?.getBoundingClientRect() ?? box }))
+    .sort((a, b) => a.box.top - b.box.top);
   let end = cards[0]?.box.top ?? 0, blank = 0;
   for (const { box } of cards) { blank = Math.max(blank, box.top - end); end = Math.max(end, box.bottom); }
   return { codes: [...new Set(cards.map((card) => card.code))].sort(), top: Math.round(cards[0]?.box.top ?? 0), end: Math.round(end), blank: Math.round(blank), height: innerHeight };

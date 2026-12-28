@@ -829,6 +829,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       if (stage === "customer") {
         try { checkoutCustomer({ ...c, address: c.address || "---" }); }
         catch (e) { focusField(c.name.trim().length < 1 ? nameInput : phoneInput); throw e; }
+        // Release the focused field before Android removes it and looks for
+        // another native editor in the retained tabs. Validation keeps focus.
+        Keyboard.dismiss();
         setStage("place");
       }
       else if (stage === "place") {
@@ -842,8 +845,12 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
           if (c.address.trim().length < 3) { focusField(addressInput); throw Error(choices ? "اكتبي عنوان نقطة الاستلام في الشارع." : "اكتبي عنواناً تفصيلياً."); }
           checkoutCustomer(c);
         }
+        Keyboard.dismiss();
         if (choices) setStage("payment"); else review();
-      } else if (stage === "payment") review();
+      } else if (stage === "payment") {
+        Keyboard.dismiss();
+        review();
+      }
     } catch (e) { setFieldError((e as Error).message); sound(missing() ? "inv_required" : "inv_value"); }
   }
   const sendingNow = useRef(false);
