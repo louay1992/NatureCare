@@ -33,7 +33,7 @@ withConsole(async open=>{
  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   const {page,context,mode,faults,settle}=await open({viewport}),name=viewport.width+': ';
   Object.assign(mode.answers,answers);const usual=mode.reply;mode.fail=async route=>{const fn=route.request().url().split('/rpc/')[1];
-   await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-expose-headers':'*'},body:JSON.stringify(fn==='exchange_api'?exchangeAnswer(route):fn==='admin_leader_assignment_stop'?null:usual(route))});};
+   await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-expose-headers':'*'},body:JSON.stringify(fn==='exchange_api'?exchangeAnswer(route):fn==='admin_exchange_queue'?{total:1,counts:{all:1,pending:0,urgent:0,action:0},rows:[exchange]}:fn==='admin_leader_assignment_stop'?null:usual(route))});};
   const confirm=page.locator('#confirm'),seen=s=>page.locator(s).locator('visible=true').first(),press=async s=>{await seen(s).click();await page.waitForTimeout(80);};
   const asks=why=>confirm.getByText('مغادرة التعديل؟').waitFor({timeout:4000}).catch(()=>assert.fail(name+why+': asks first'));
   const answer=async text=>{await confirm.getByRole('button',{name:text,exact:true}).click();await page.waitForTimeout(120);};

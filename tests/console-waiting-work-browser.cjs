@@ -170,28 +170,28 @@ opens('express',{answers:{express_admin:{paused:false,policies:{},orders:[EXPRES
 
 /* ---------- the exchange desk ---------- */
 const CASE=(n,x={})=>({id:uuid(700+n),request_no:700+n,revision:1,order_id:uuid(1),order_no:300+n,item_id:uuid(2),product_id:uuid(3),product_name:'كريم',customer_name:'زبونة',captain_name:'علي',qty:1,price:35000,shipping:false,reason:'preference',solution:'same',status:'review',created_at:ago(n),history:[],proofs:[],notes:'',...x});
-const LATE=CASE(999,{status:'ready',order_no:12,due_at:ago(400)});
-const QUEUE=`=>(()=>{const all=window.cases,of={all:()=>true,pending:x=>x.status==='review',urgent:x=>x.due_at&&Date.parse(x.due_at)<Date.now()+864e5,action:x=>x.status==='ready'};
+const LATE=CASE(999,{status:'info',order_no:12,due_at:ago(400)});
+const QUEUE=`=>(()=>{const all=window.cases,of={all:()=>true,pending:x=>['review','info'].includes(x.status),urgent:x=>['review','info'].includes(x.status)&&x.due_at&&Date.parse(x.due_at)<Date.now()+864e5,action:x=>x.status==='ready'};
  const mode=args.p_mode,found=all.filter(of[mode]).filter(x=>!args.p_search||String(x.request_no).includes(args.p_search)).filter(x=>!args.p_status||x.status===args.p_status);
  return {total:found.length,counts:Object.fromEntries(Object.keys(of).map(k=>[k,all.filter(of[k]).length])),rows:found.slice(args.p_offset,args.p_offset+args.p_limit)};})()`;
 const desk=(t,size,arg={})=>open(t,'home',{size,setup:arg=>{
  window.missing=arg.missing||[];window.cases=arg.cases;const pages=Function('args','return '+arg.queue.slice(2));
  window.replies={admin_waiting_work:()=>({items:arg.items}),exchange_api:a=>a.p_action==='options'?{captains:[],warehouses:[]}:a.p_action==='list'?window.cases.slice(a.p_data.offset||0,(a.p_data.offset||0)+100):{},
   admin_exchange_queue:async args=>{if(window.gate)await window.gate;return pages(args);}};
-},arg:{items:ITEMS,cases:[...Array.from({length:120},(_,n)=>CASE(n)),LATE],queue:QUEUE,...arg}});
+},arg:{items:ITEMS,cases:[...Array.from({length:120},(_,n)=>CASE(n,n?{}:{status:'ready'})),LATE],queue:QUEUE,...arg}});
 test('the exchange desk finds the old late case, counts every case, and searches the server',async t=>{
  const page=await desk(t,DESK);await row(page,'exchanges_due').locator('button').first().click();
  const d=page.locator('#exchange-desk'),cards=d.locator('.ex-results [data-id^="00000000"]');await d.getByText('EX-'+LATE.request_no).first().waitFor();
  const pill=mode=>d.locator(`[data-ex="mode"][data-id="${mode}"]`);
  assert.equal(await pill('urgent').getAttribute('aria-pressed'),'true');
  assert.match(await pill('urgent').innerText(),/\b1\b/);assert.match(await pill('').innerText(),/121/);assert.match(await pill('pending').innerText(),/120/);
- assert.match(await d.locator('.ex-results').innerText(),/حالة واحدة/);
+ assert.match(await d.locator('.ex-results').innerText(),/حالة واحدة/);assert.match(await d.locator('.ex-results').innerText(),/متأخر · المهلة/,'the case says that it is late');
  await pill('pending').click();await d.getByText('120 حالة').first().waitFor();
  await d.getByRole('button',{name:/تحميل|المزيد|عرض/}).last().click();
  await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_exchange_queue').some(c=>c[1].p_offset===100));
  await d.locator('.ex-filters [name="search"]').fill('1699');
  await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_exchange_queue').at(-1)[1].p_search==='1699');
- await d.locator('.ex-results').getByText(/0 حالة|لا /).first().waitFor();
+ await d.locator('.ex-results').getByText('حالة واحدة').first().waitFor();assert.equal(await d.getByText('EX-'+LATE.request_no).count(),1,'the server searches every case');
  assert.equal(await d.locator('.ex-filters [name="search"]').evaluate(e=>e===document.activeElement),true,'the field keeps the focus');
  assert.ok((await calls(page,'admin_exchange_queue')).filter(a=>a.p_search).length<4,'a word is asked for once it is typed');
 });
@@ -199,11 +199,9 @@ test('a decision of the desk moves the case and the counts of the four lists wit
  const page=await desk(t,DESK);await row(page,'exchanges_due').locator('button').first().click();
  const d=page.locator('#exchange-desk');await d.getByText('EX-'+LATE.request_no).first().waitFor();
  await page.evaluate(id=>{const was=window.replies.exchange_api;window.replies.exchange_api=a=>{
-  if(a.p_action==='options')return {captains:[{id:'c1',name:'علي'}],warehouses:[]};
-  if(a.p_action!=='assign')return was(a);const x=window.cases.find(x=>x.id===id);Object.assign(x,{status:'assigned',due_at:null,revision:2});return {...x};};},LATE.id);
- await d.locator(`[data-ex="view"][data-id="${LATE.id}"]`).first().click();await d.locator('[data-ex="action"][data-id="assign"]').click();
- await page.evaluate(()=>{const s=document.querySelector('#exchange-desk [name=captain_id]');if(![...s.options].some(o=>o.value==='c1'))s.add(new Option('علي','c1'));s.value='c1';});
- await d.locator('[name="note"]').fill('إسناد بعد الاتصال بالزبونة');await d.locator('button[type=submit]').click();
+  if(a.p_action!=='reject')return was(a);const x=window.cases.find(x=>x.id===id);Object.assign(x,{status:'rejected',revision:2});return {...x};};},LATE.id);
+ await d.locator(`[data-ex="view"][data-id="${LATE.id}"]`).first().click();await d.locator('[data-ex="action"][data-id="reject"]').first().click();
+ await d.locator('[name="confirmed"]').check();await d.locator('[name="note"]').fill('مضت المهلة ولم تصل المعلومات');await d.locator('button[type=submit]').click();
  await d.locator('[data-ex="back"]').first().click();
  await page.waitForFunction(()=>/\b0\b/.test(document.querySelector('#exchange-desk [data-ex="mode"][data-id="urgent"]')?.innerText));
  assert.equal(await d.getByText('EX-'+LATE.request_no).count(),0,'it is not late any more');
