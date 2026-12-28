@@ -51,6 +51,10 @@ window.supabase={createClient:()=>({
   if(name==='admin_products_bulk'){const skipped=args.p_action==='publish'?catalogue.products.filter(x=>args.p_ids.includes(x.id)&&x.issues.length).map(x=>({id:x.id,name:x.name,issues:x.issues})):[];
     return answer({done:args.p_ids.filter(id=>!skipped.some(s=>s.id===id)),skipped});}
   if(name==='admin_product_history')return answer([...saleLog,{at:'2026-11-28T09:00:00Z',kind:'product_collection_items',action:'INSERT',actor:'admin@example.test',fields:[],collection:'اختيارات الإدارة'}]);
+  // The values of those entries are in the activity log, beside an entry of another product of the same name.
+  if(name==='admin_audit')return answer({total:2,offset:0,limit:100,kinds:['products'],rows:[{id:8,name:'x',...saleLog.at(-1)},{id:7,name:'x',...saleLog.at(-1)}]});
+  if(name==='admin_audit_changes'){const own=window.calls.filter(c=>c[0]==='admin_product_history').at(-1)[1].p_product,price=(before,after)=>[{field:'summary',type:'text',before:null,after:'مرطّب'},{field:'price',type:'money',before,after}];
+   return answer({rows:[{id:8,entity_id:uuid(999),changes:price(1,2)},{id:7,entity_id:own,changes:price(12000,15000)}]});}
   if(name==='commerce_save_product'){window.saved=args;return answer(args.p_id);}
   if(name==='admin_save_collection'){window.savedCollection=args;return answer(args.p_id);}
   if(name==='admin_delete_collection')return answer(null);
@@ -208,7 +212,8 @@ window.supabase={createClient:()=>({
   await form.locator('[name=complement_ids]').selectOption(['00000000-0000-4000-8000-000000000001']);
   await form.getByRole('tab',{name:'السجل'}).click();
   await form.locator('#product-history').getByText('admin@example.test').first().waitFor();
-  assert.ok((await form.locator('#product-history').textContent()).includes('السعر، الملخص'));
+  const history=(await form.locator('#product-history').innerText()).replace(/\s+/g,' ');
+  for(const words of ['عُدّل المنتج بواسطة admin@example.test','السعر: من 12,000 إلى 15,000 ل.س','الملخص: «مرطّب»، وكان فارغًا','أُضيف منتج إلى المجموعة اختيارات الإدارة'])assert.ok(history.includes(words),words+' in '+history);
   const beforeSave=await page.evaluate(()=>window.calls.length);
   await form.locator('button[type=submit]').click();await form.waitFor({state:'hidden'});
   // After the save the catalogue is read again, not the whole console (PR 10 of the performance plan): no dashboard

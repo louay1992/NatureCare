@@ -332,3 +332,23 @@ html[data-nc-style] .home-workspace .nc-open-orders tbody tr:is(:hover,:focus-wi
 html:is([data-nc-motion=reduce],[data-motion=reduced]) .home-workspace *,
 html:is([data-nc-motion=reduce],[data-motion=reduced]) .home-workspace *::before{transition:none!important;animation:none!important}
 @media(prefers-reduced-motion:reduce){.home-workspace *,.home-workspace *::before{transition:none!important;animation:none!important}}
+/* The work outside the orders list (console-waiting.js): the places kept for its rows, each of the height of a row, and the line
+   that says it could not be read. */
+.home-workspace .attention-wait{height:150px;padding:18px var(--nc-pad);border-top:1px solid var(--nc-border)}
+.home-workspace .attention-wait>span{display:block;height:100%;border-radius:12px;background:var(--nc-soft);animation:pulse 1.5s var(--curve) infinite alternate}
+.home-workspace .waiting-fault{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:14px var(--nc-pad);border-top:1px solid var(--nc-border);color:var(--nc-text);font-size:.92rem;line-height:1.55}
+.home-workspace .waiting-fault>.icon{flex:none;width:20px;height:20px;color:var(--nc-warning)}
+.home-workspace .waiting-fault>p{flex:1 1 12rem;min-width:0;margin:0;overflow-wrap:anywhere}
+.home-workspace .waiting-fault>.button{min-height:44px}
+/* «يحتاج تدخلك»: the rows behind «عرض البقية», and a line of names, two lines at most. */
+[data-attention-list] [data-rest]{display:none!important}
+.home-workspace .attention-more{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;scroll-margin-block:96px;padding:10px var(--nc-pad);border:0;border-top:1px solid var(--nc-border);background:none;color:var(--nc-accent);font-weight:600;font-size:.95rem}
+.home-workspace .attention-more[hidden]{display:none}
+.home-workspace .attention-more .icon{width:16px;height:16px;transition:transform .18s ease-out}
+.home-workspace .attention-more[aria-expanded=true] .icon{transform:rotate(180deg)}
+.home-workspace .attention-more:focus-visible{outline-offset:-3px}
+@media(hover:hover) and (pointer:fine){.home-workspace .attention-more:hover{background:var(--nc-soft)}}
+.home-workspace .has-names .attention-copy>p:last-of-type{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.6}
+@media(max-width:760px){.home-workspace .attention-wait{height:128px}}
+@media(prefers-reduced-motion:reduce){.home-workspace .attention-wait>span{animation:none}}
+:root[data-motion=reduced] .home-workspace .attention-wait>span{animation:none}

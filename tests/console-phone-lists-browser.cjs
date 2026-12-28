@@ -44,6 +44,7 @@ const TELECOM={owner_has_strong_session:true,telecom_panel:{owner:true,allow_pay
  entries:many(50,i=>({id:'e'+i,kind:i%2?'payment':'charge',transfer_ref:'00120'+i,amount:100000,balance_before:55000,balance_after:155000,created_at:'2026-11-29T08:00:00Z',note:i?LONG:null,reversed:false})),
  pricing:{alias:'PRIMARY',funds:{warn:1000,reserve:100,balance:505.13,valid:true,low:true,devices:0,checked_at:'2026-11-29T08:00:00Z',revision:'l1'},checked_at:'2026-11-29T08:00:00Z',live:false,catalog:{},rules:[]}}};
 const EXCHANGES={exchange_api:many(40,i=>({id:'e'+i,revision:4,order_id:'o'+i,order_no:41+i,request_no:77+i,qty:2,reason:'wrong',product_name:i?LONG:'كريم الترطيب',customer_name:i?LONG:'ريم أحمد',customer_phone:'0911111111',shipping:i%2===0,status:['review','ready','assigned','failed'][i%4],leg:'exchange',solution:'same',marketer_name:'سارة',owner_name:i%2?'عمر':null,due_at:'2026-12-05T08:00:00Z',updated_at:'2026-11-29T08:00:00Z',created_at:'2026-11-29T08:00:00Z',photos:[],history:[]}))};
+EXCHANGES.admin_exchange_queue={total:40,counts:{all:40,pending:0,urgent:0,action:0},rows:EXCHANGES.exchange_api};
 const AT='2026-11-29T08:00:00Z',LATER='2026-11-29T11:00:00Z';
 const OPS={'':[{id:'c1',name:'سامي الخطيب',active:true}],admin_followups:{counts:{postponed:9,due:3,overdue:2,repeated:1,calls:0},rows:many(20,i=>({id:'f'+i,order_id:'o'+i,order_no:501+i,kind:'postpone',customer:i?LONG:'زبون مؤجل',captain:'كابتن المزة',area:'المزة',province:'دمشق',reason:'customer',deliver_from:AT,deliver_to:LATER,due_at:AT,postpone_count:3,confirmed:i%2===0,delivery_due:true,escalated:true}))},
  admin_decisions:{counts:{open:9,answered:0,closed:1},rows:many(20,i=>({id:'d'+i,order_id:'o'+i,order_no:501+i,reason:['price','address'][i%2],status:'open',captain:'كابتن المزة',customer:i?LONG:'زبون مؤجل',created_at:AT,note:i?LONG+' '+LONG:'الزبون يطلب خصمًا على المنتج'}))},
@@ -54,7 +55,7 @@ const OPS={'':[{id:'c1',name:'سامي الخطيب',active:true}],admin_followu
 const PEOPLE={team_directory:{accounts:[],teams:[]},admin_user_directory:{role:'captain',total:120,offset:0,limit:50,counts:{captain:120,marketer:900,supervisor:40,manager:4,deputy:2},rows:many(50,i=>({id:'u'+i,user_id:'x'+i,name:i?LONG:'كابتن سامي',phone:'0944000001',active:i%5!==4,linked:true,warehouse:'مستودع المزة',province:'دمشق',areas:2,due:150000,delivered:12}))},
  admin_team_filters:{supervisors:[{id:'s1',name:'سلمى',teams:60}],managers:[{id:'m1',name:'هدى',teams:40}],deputies:[{id:'d1',name:'لينا',teams:24}]},
  admin_team_directory:{total:120,offset:0,limit:50,summary:{teams:120,active:119,approved:900,capacity:100,team_requests:0},rows:many(50,i=>({id:'t'+i,team_no:i+1,name:i?LONG:'فريق الشام',code:'SHAM20'+i,active:true,marketers:i%3?98:20,capacity:100,pending:i%2,supervisor:'سلمى',manager:'هدى',deputy:'لينا'}))},
- admin_audit:{total:120,offset:0,limit:50,kinds:['products','sales_teams'],rows:many(50,i=>({id:i,kind:i%2?'products':'sales_teams',action:'UPDATE',at:AT,name:i?LONG:'فريق الشام',actor:'admin@example.test',fields:['price','name']}))},
+ admin_audit:{total:120,offset:0,limit:50,kinds:['products','sales_teams'],rows:many(50,i=>({id:i,kind:i%2?'products':'sales_teams',action:'UPDATE',at:AT,name:i?LONG:'فريق الشام',actor:'admin@example.test',fields:[i%2?'price':'default_margin','name']}))},
  earnings_admin_overview:{settings:{enabled:true,min:20000,fee:5000,manager_rate:2,deputy_rate:1,personal_orders_enabled:true},totals:{positive:400000,held:15000,people:20},negative:many(8,i=>({id:'n'+i,name:i?LONG:'مسوّقة أولى',role:'marketer',balance:-3000,cause:{reason:'مرتجع طلب رقم 12',at:AT}})),
   withdrawals:many(8,i=>({id:'w'+i,request_no:41+i,name:i?LONG:'ريم',requested_at:AT,area:'المزة',captain:i%2?'سامي':null,net:95000,amount:100000,fee:5000,balance:0}))}};
 const line=(code,active=true)=>({assignment_id:'a-'+code,code,manager_auth_id:'m1',deputy_auth_id:null,holder:'manager',holder_auth_id:'m1',manager_name:'هدى الشامية',deputy_name:null,holder_name:'هدى الشامية',holder_label:'مديرة المبيعات',active});
@@ -151,7 +152,7 @@ catalogue:{
    assert.equal(await page.locator('.catalogue-table tbody tr').count()>20,true,'the desktop keeps its table');
   }},
 // Finding 55: one compact card for every section with a long list.
- shipping:{answers:SHIPPING,record:'[data-ship-row]',count:14,filters:'ship-filters',fields:3,async more(page,settle){
+ shipping:{answers:SHIPPING,record:'[data-ship-row]',count:14,filters:'ship-filters',fields:4,async more(page,settle){
   const text=await page.locator('[data-ship-row]').first().innerText();
   for(const fact of ['ريم','في الطريق','#101','الشهباء','زاجل','150,000'])assert.ok(text.includes(fact),'a shipment says '+fact+': '+text);
   assert.ok(await page.locator('.ship-tabs').evaluate(e=>e.scrollWidth<=e.clientWidth+1||e.querySelector('[aria-selected=true]').getBoundingClientRect().left>=0));
@@ -194,7 +195,7 @@ telecom:{answers:TELECOM,record:'.tc-results .record-card',count:50,async more(p
   for(const fact of ['مريم أحمد العلي','سيريتل كاش','001200','100,000','اختلاف الكلفة'])assert.ok(text.includes(fact),'a transfer says '+fact+': '+text);
   const button=page.locator('[data-tc="filters"]');assert.equal((await button.innerText()).trim(),'فلاتر');await button.click();
   const form=page.locator('.tc-portal dialog[open] .tc-filters');await form.waitFor();
-  assert.equal(await form.locator('input:visible,select:visible').count(),5);
+  assert.equal(await form.locator('input:visible,select:visible').count(),6);
   // A wrong range is answered in the window that hides the page, and the keyboard stands on the date.
   await form.locator('[name="from"]').fill('2026-12-20');await form.locator('[name="to"]').fill('2026-12-01');await form.locator('.tc-primary').click();
   const wrong=form.getByRole('alert');assert.ok(await wrong.count()&&await wrong.isVisible(),'the message is not behind the filters');assert.equal(await wrong.innerText(),'تاريخ البداية بعد النهاية.');
@@ -239,7 +240,7 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
   for(const fact of ['فريق الشام','#1','SHAM200','20 / 100','سلمى'])assert.ok(text.includes(fact),'a team says '+fact+': '+text);}},
  activity:{answers:PEOPLE,record:'[data-audit-row]',count:50,filters:'audit-filters',fields:4,async more(page){
   const text=await page.locator('[data-audit-row]').first().innerText();
-  for(const fact of ['فريق الشام','تعديل','admin@example.test','الحقول المتغيرة: السعر، الاسم'])assert.ok(text.includes(fact),'a change says '+fact+': '+text);}},
+  for(const fact of ['عُدّل فريق الشام بواسطة','admin@example.test','الحقول المتغيرة: اسم الفريق، نسبة المشرفة'])assert.ok(text.includes(fact),'a change says '+fact+': '+text);}},
  // A payment waits here with its three answers beside it, so with a name of two lines it is a little taller.
  rewards:{answers:PEOPLE,open:reread,tallest:180,record:'[data-earn-row]',count:16},
  leadership:{answers:LEADERS,record:'.ld-list [data-ld="open"]',count:20,async more(page,settle){

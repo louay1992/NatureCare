@@ -327,6 +327,14 @@ const rows=async page=>{await page.waitForFunction(()=>!document.querySelector('
 const hash=page=>page.evaluate(()=>location.hash),box=(page,n)=>page.locator(`#page [data-pick="${uuid(n)}"]`);
 const gone=page=>page.waitForFunction(()=>!document.querySelector('#sheet').open),address=(page,n)=>page.waitForFunction(at=>location.hash===at,'#orders/'+uuid(n));
 
+test('her own list keeps its rows when it cannot be read again on the way back from the number\'s',async t=>{
+ const page=await console_(t);await own(page);const mine=await rows(page);
+ await show(page,158);await line(page).click();await toList(page);
+ await page.evaluate(()=>{window.replies.admin_order_directory=()=>{window.refusedList=true;return Promise.reject(Error('boom'));};});
+ await back(page,158).click();await title(page,158);await page.waitForFunction(()=>window.refusedList&&!document.querySelector('#page .is-loading'));
+ assert.deepEqual(await rows(page),mine);
+});
+
 test('the number\'s list has its own order from the headings, and hers and its filters stay as they were',async t=>{
  const page=await console_(t,{change:()=>{server.order(133).total=9000;server.order(150).total=700;}});await page.locator('#page [data-sort-by="orders:total"]').waitFor();
  await own(page);await page.locator('#page [data-sort-by="orders:customer"]').click();await page.waitForFunction(()=>/customer_asc/.test(JSON.stringify({...localStorage})));

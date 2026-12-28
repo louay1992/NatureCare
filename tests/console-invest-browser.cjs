@@ -232,7 +232,7 @@ test('Sham Cash review: snapshot, private proof and duplicate warning, then conf
  assert.match(confirmed.p_request,/^[0-9a-f-]{36}$/);
  assert.deepEqual({...confirmed,p_request:''},{p_id:'d-1',p_request:'',p_revision:2,p_action:'confirm',p_amount:200000,p_reference:'TX-90031',p_note:null});
  await shot('04-shamcash-receipt');
- await sheet.getByRole('button',{name:'تم'}).click();
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
  await review('NC-DEP-32');
  await sheet.getByRole('button',{name:'طلب توضيح',exact:true}).click();
  await form.locator('[name=note]').fill('أرسلي رقم العملية كاملاً');
@@ -277,7 +277,7 @@ test('cash deposits: assign a captain, cancel before handover, and reverse a con
  assert.deepEqual(await act(),{p_id:'d-4',p_request:'',p_revision:2,p_action:'cancel',p_payload:{reason:'طلبت صاحبة الطلب الإلغاء'}});
  await body.locator('tr',{hasText:'NC-DEP-35'}).getByRole('button',{name:'التفاصيل'}).click();
  assert.ok(await arrived(sheet.getByText('عهدة الكابتن',{exact:true})),'custody before and after are shown');
- await sheet.locator('.inv-actions').getByRole('button',{name:'عكس الإيداع',exact:true}).click();
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'عكس الإيداع',exact:true}).click();
  assert.ok(await sheet.getByText('يُرفض العكس إذا كان المتاح في المحفظة أقل من المبلغ').isVisible());
  await form.getByRole('button',{name:'عكس الإيداع',exact:true}).click();
  assert.match(await form.locator('[data-inv-error]').innerText(),/سبب/,'a reason is required');
@@ -290,7 +290,7 @@ test('cash deposits: assign a captain, cancel before handover, and reverse a con
  await step.getByRole('button',{name:'نعم، اعكس الإيداع'}).click();
  assert.ok(await arrived(sheet.locator('.inv-receipt')),'a receipt after the server reversed it');
  assert.deepEqual(await act(),{p_id:'d-5',p_request:'',p_revision:1,p_action:'reverse',p_payload:{reason:'سُجّل المبلغ مرتين'}});
- await sheet.getByRole('button',{name:'تم'}).click();
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
  assert.deepEqual(errors,[]);
 });
 
@@ -360,7 +360,7 @@ test('settlements: the preview writes nothing, a run is locked while payouts are
  const sent=(await calls('invest_admin_run_settlement')).at(-1);
  assert.equal(sent.p_mode,'now');assert.match(sent.p_request,/^[0-9a-f-]{36}$/);
  assert.ok(await sheet.getByText('NC-SET-4').isVisible());
- await sheet.getByRole('button',{name:'تم'}).click();
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
  assert.ok(await arrived(body.getByText('NC-SET-4')),'the run appears in the runs list');
  assert.deepEqual(errors,[]);
 });
@@ -518,9 +518,9 @@ test('Sham Cash: the verified reference is checked before sending, and a confirm
  assert.ok(await arrived(sheet.locator('.inv-receipt')));
  const sent=await calls('invest_admin_shamcash_decide');
  assert.equal(sent.length,before+1);assert.equal(sent.at(-1).p_reference,'tx-90032','Arabic digits are sent as Latin digits');
- await sheet.getByRole('button',{name:'تم'}).click();
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
  await body.locator('tr',{hasText:'NC-DEP-32'}).locator('.inv-act').getByRole('button').click();
- await sheet.locator('.inv-actions').getByRole('button',{name:'تصحيح الإيداع',exact:true}).click();
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'تصحيح الإيداع',exact:true}).click();
  assert.ok(await fix.getByText('قيد تصحيح واحدًا في المحفظة').isVisible()&&!await fix.getByText('عهدة الكابتن').count(),'a Sham Cash correction touches the wallet only');
  await fix.locator('[name=reason]').fill('اعتُمد على الطلب الخطأ');
  await fix.getByRole('button',{name:'تصحيح الإيداع',exact:true}).click();
@@ -530,7 +530,7 @@ test('Sham Cash: the verified reference is checked before sending, and a confirm
  assert.deepEqual(errors,[]);
 });
 test('phone width (390 px): every destination and the review sheet fit without sideways scroll',async()=>{
- await sheet.getByRole('button',{name:'تم'}).click();
+ await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
  await page.setViewportSize({width:390,height:844});
  // Anything wider than the screen that is not inside its own scrolling strip counts as sideways scroll.
  const spill=()=>page.evaluate(()=>{const w=document.documentElement.clientWidth,bad=[];

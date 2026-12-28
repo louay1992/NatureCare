@@ -52,8 +52,9 @@ window.dropLive=()=>{window.joinAnswer='CHANNEL_ERROR';for(const list of Object.
 window.supabase={createClient:()=>({
  // window.signedOut: nobody has signed in yet, and the login form lets anyone in.
  auth:{getSession:async()=>({data:{session:window.signedOut?null:session}}),signInWithPassword:async()=>{window.signedOut=false;return {data:{session},error:null};},onAuthStateChange:f=>{window.authChange=f;return {};},stopAutoRefresh:()=>{}},
- from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[]}[table]||[];
-  const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+ from:table=>{const rows=window.tables?.[table]||{captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[],price_requests:window.priceRequests?.filter(r=>r.status==='pending')||[]}[table]||[];
+  // A table that cannot be read: window.brokenTables=['captain_balances'].
+  const q={then:(ok,err)=>Promise.resolve(window.brokenTables?.includes(table)?{data:null,error:{code:'',message:'Failed to fetch'}}:{data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  // An Edge Function: recorded beside the database calls, and answered (or refused with its own Arabic) by window.replies too.
  functions:{invoke:(name,{body}={})=>{window.calls.push([name,body]);
   return Promise.resolve(window.replies?.[name]?.(body)).then(answer,error=>({data:null,error:Object.assign(Error('Edge Function returned a non-2xx status code'),{context:{status:error.status,json:async()=>({error:error.message})}})}));}},
@@ -87,7 +88,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_team_filters')return answer({supervisors:[],managers:[],deputies:[]});
   if(name==='admin_order_directory'){
    const f=args.p_filters,st=f.statuses||[],count=s=>S.orders.filter(o=>o.status===s).length;
-   const rows=S.orders.filter(o=>(!st.length||st.includes(o.status)||st.includes('waiting')&&o.status==='new'&&!o.captain_id)&&(!f.search||(o.customer_name+o.order_no).includes(f.search)));
+   const rows=S.orders.filter(o=>(!st.length||st.includes(o.status)||st.includes('waiting')&&o.status==='new'&&!o.captain_id||st.includes('pricing')&&window.priceRequests?.some(r=>r.order_id===o.id&&r.status==='pending'))&&(!f.search||(o.customer_name+o.order_no).includes(f.search)));
    if(f.sort==='oldest')rows.reverse();
    let list=rows;
    if(!['newest','oldest','updated',undefined].includes(f.sort)){
@@ -217,6 +218,9 @@ window.supabase={createClient:()=>({
   if(name==='stock_transfer_details')return answer(S.transfers.find(t=>t.id===args.p_id));
   if(name==='admin_stock_attention')return answer(S.supply);
   if(name==='admin_attention')return answer({items:S.attention});
+  // Nothing waits outside the orders, and no notice came (console-waiting.js, console-notices.js): a test that wants some replies itself.
+  if(name==='admin_waiting_work')return answer({items:[]});
+  if(name==='admin_notifications')return answer({filter:args.p_filter,total:0,unread:0,action_count:0,action:[],rows:[]});
   if(name==='admin_home_trends')return answer(S.trends);
   if(name==='peer_transfer_attention')return answer(S.peer);
   if(name==='admin_rounds')return answer({rows:[],open:S.rounds});
@@ -267,7 +271,7 @@ const weakText=(page,rows)=>page.evaluate(rows=>{
   root.setAttribute('data-nc-style',style);root.setAttribute('data-accent',accent);
   for(const row of document.querySelectorAll(rows))for(const n of [row,...row.querySelectorAll('*')]){
    if(!n.getClientRects().length||getComputedStyle(n).visibility==='hidden'||parseFloat(getComputedStyle(n).fontSize)===0)continue;
-   const own=[...n.childNodes].some(x=>x.nodeType===3&&x.data.trim()),mark=n.matches('.round-icon');
+   const own=[...n.childNodes].some(x=>x.nodeType===3&&x.data.trim()),mark=n.matches('.round-icon,.creq-done-mark,.creq-arrow');
    if(own&&ratio(n)<4.5||mark&&ratio(n)<3)found.push([style,accent,row.className,n.nodeName+'.'+n.className,n.textContent.trim().slice(0,20),ratio(n).toFixed(2)].join(' '));
   }
  }

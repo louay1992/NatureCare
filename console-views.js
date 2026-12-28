@@ -20,6 +20,9 @@ import {cashAwaited,cashShown,cashLine,cashNote,shortCount,shortMark,shortState}
 import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted,amount,fitted} from './console-model.js';
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
+// The way from a list into its decisions, one after another (console-decisions.js): `kind` is one of them, and
+// `line` what stands beside the button: the count of a list, so that no record moves down for it.
+export const decideRow=(kind,line='<p>الأقدم أولًا، ثم «التالي».</p>')=>`<div class="decide-row">${line}${button('البتّ فيها واحدًا بعد آخر','decide',kind,'primary','arrow-left')}</div>`;
 export const badge = (label,tone='gray')=>`<span class="badge ${tone}"><i></i>${E(label)}</span>`;
 const emptyBox=(title,text,action='',symbol='leaf')=>`<div class="empty"><span class="empty-icon">${icon(symbol)}</span><h3>${E(title)}</h3><p>${E(text)}</p>${action}</div>`;
 export const empty = (title,description,action='',label='',i='leaf')=>emptyBox(title,description,action?button(label,action,'','primary','plus'):'',i);
@@ -38,14 +41,14 @@ export const clearButton=(action,value='')=>button('مسح البحث والفل
 // its own only where the page has no such button.
 export const columnsButton=()=>`<button type="button" class="button text" data-work-columns aria-haspopup="dialog">${icon('faders')}<span>الأعمدة</span></button>`;
 // A list or a panel that could not be read: why, in Arabic, and the button that reads it again.
-export const readError=(message,action)=>`<div class="read-error"><p class="form-error" role="alert">${E(message)}</p>${button('إعادة المحاولة',action,'','secondary','arrows-clockwise')}</div>`;
+export const readError=(message,action,value='')=>`<div class="read-error"><p class="form-error" role="alert">${E(message)}</p>${button('إعادة المحاولة',action,value,'secondary','arrows-clockwise')}</div>`;
 export const panelHead=(title,caption='',action='')=>`<div class="panel-head"><div><h2>${E(title)}</h2>${caption?`<p>${E(caption)}</p>`:''}</div>${action}</div>`;
 // One row of «يحتاج تدخلك»: what, how many or how much, who acts and since when. A row with one action is one target:
 // its button stretches over the whole row (and names it for screen readers); a row with several actions keeps them.
 // Its key names it while the page changes by itself (console-home-live.js).
-export function attentionRow({tone='blue',icon:i='circle',title,text='',meta='',action='',value='',label='',actions='',extra='',region='',key=action+':'+value}){
+export function attentionRow({tone='blue',icon:i='circle',title,text='',names='',meta='',action='',value='',label='',actions='',extra='',region='',key=action+':'+value}){
  const one=Boolean(action)&&!actions,tag=region?'section':'article';
- return `<${tag} class="attention-row tone-${tone}${one?' is-link':''}" data-attention-key="${E(key)}"${region?` aria-label="${E(region)}"`:''}><span class="round-icon ${tone}">${icon(i)}</span><div class="attention-copy"><h3>${E(title)}</h3>${text?`<p>${E(text)}</p>`:''}${meta?`<small>${E(meta)}</small>`:''}${extra}</div>${one?`<button type="button" class="row-action" data-action="${E(action)}" data-value="${E(value)}"><span class="row-action-label">${E(label)}</span>${icon('arrow-left')}</button>`:actions}</${tag}>`;
+ return `<${tag} class="attention-row tone-${tone}${one?' is-link':''}${names?' has-names':''}" data-attention-key="${E(key)}"${region?` aria-label="${E(region)}"`:''}><span class="round-icon ${tone}">${icon(i)}</span><div class="attention-copy"><h3>${E(title)}</h3>${text?`<p>${E(text)}</p>`:''}${names?`<p>${E(names)}</p>`:''}${meta?`<small>${E(meta)}</small>`:''}${extra}</div>${one?`<button type="button" class="row-action" data-action="${E(action)}" data-value="${E(value)}"><span class="row-action-label">${E(label)}</span>${icon('arrow-left')}</button>`:actions}</${tag}>`;
 }
 const metric=(label,value,detail,i,tone='')=>`<article class="metric ${tone}"><div class="metric-top"><span>${E(label)}</span><span class="metric-icon">${icon(i)}</span></div>${fitted(E(value))}<small>${E(detail)}</small></article>`;
 const control=(label,name,options,selected='')=>`<label class="filter-control"><span class="sr-only">${label}</span><select name="${name}" data-filter="${name}">${options.map(([v,l])=>`<option value="${E(v)}" ${v===selected?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
@@ -60,14 +63,16 @@ export function shell(s){
     </nav>
     <div class="sidebar-foot"><button type="button" class="nc-pin" data-nc-pin hidden></button>${sidebarToggle(s.rail)}<button type="button" class="profile" data-action="profile" data-tip="${E(s.name||'إدارة NatureCare')} · إدارة الشركة"><span class="avatar">${E((s.name||'إ')[0])}</span><span>${E(s.name||'إدارة NatureCare')}<small>إدارة الشركة</small></span>${icon('gear-six')}</button></div></aside>
     <button class="mobile-shade" type="button" data-action="menu" aria-label="إغلاق القائمة"></button>
-    <div class="workspace-body"><header class="topbar"><div class="breadcrumbs">${button('القائمة','menu','','icon-button','list')}<span>مساحة الشركة</span>${icon('caret-left')}<b dir="auto">${active[1]}</b></div><div class="topbar-actions">${s.adsOnly?'':`<button type="button" class="command-trigger" data-action="search" aria-label="البحث السريع">${icon('magnifying-glass')}<span>البحث عن أي شيء…</span><kbd>Ctrl K</kbd></button>`}${s.adminAi?`<button class="button secondary ai-trigger" type="button" data-action="admin-ai-open" aria-label="سؤال وكيل NatureCare" aria-haspopup="dialog">${icon('leaf')}<span>سؤال الوكيل</span></button>`:''}<button type="button" class="nc-theme-trigger" data-action="appearance" aria-haspopup="dialog" aria-label="تخصيص المظهر" title="تخصيص المظهر">${icon('swatches')}</button>${button('تحديث البيانات','refresh','','icon-button','arrows-clockwise')}${s.adsOnly||s.scoped?'':button('الإشعارات','notifications','','icon-button','bell')}<button type="button" class="avatar small" data-action="profile" aria-label="حساب الإدارة" aria-haspopup="dialog">${E((s.name||'إ')[0])}</button></div></header>
+    <div class="workspace-body"><header class="topbar"><div class="breadcrumbs">${button('القائمة','menu','','icon-button','list')}<span>مساحة الشركة</span>${icon('caret-left')}<b dir="auto">${active[1]}</b></div><div class="topbar-actions">${s.adsOnly?'':`<button type="button" class="command-trigger" data-action="search" aria-label="البحث السريع">${icon('magnifying-glass')}<span>البحث عن أي شيء…</span><kbd>Ctrl K</kbd></button>`}${s.adminAi?`<button class="button secondary ai-trigger" type="button" data-action="admin-ai-open" aria-label="سؤال وكيل NatureCare" aria-haspopup="dialog">${icon('leaf')}<span>سؤال الوكيل</span></button>`:''}<button type="button" class="nc-theme-trigger" data-action="appearance" aria-haspopup="dialog" aria-label="تخصيص المظهر" title="تخصيص المظهر">${icon('swatches')}</button>${button('تحديث البيانات','refresh','','icon-button','arrows-clockwise')}${s.adsOnly?'':button('الإشعارات','notifications','','icon-button','bell').replace('<button',s.scoped?'<button hidden':'<button')}<button type="button" class="avatar small" data-action="profile" aria-label="حساب الإدارة" aria-haspopup="dialog">${E((s.name||'إ')[0])}</button></div></header>
     <main id="main" tabindex="-1">${sectionStrip(s.routes||ROUTES,s.route)}<div id="page"></div></main>${s.adsOnly?'':tabbar(s.route,s.routes||ROUTES)}<footer class="workspace-footer"><span dir="ltr">NatureCare · Made for your everyday.</span><span id="sync-label">${s.synced?'آخر تحديث '+date(s.synced):'التحقق من البيانات'}</span></footer></div></div>`;
 }
 import {usersPage} from './console-users.js';
 import {teamsPage,teamsLine} from './console-teams.js';
 import {ordersPage} from './console-orders.js';
 import {cataloguePage} from './console-catalogue.js';
-import {homePage,attentionItems,auditPage} from './console-home.js';
+import {homePage,attentionItems} from './console-home.js';
+import {EVENING_ROUTE,eveningFrame} from './console-evening.js';
+import {auditPage} from './console-audit.js';
 // Sections whose page is one list: on a desk their title takes little room, so that the rows start near the top.
 const LISTS=new Set(['teams','staff','stock','invoices','transfers','wait-supply','shipping','peer-stock','peer-cash','captain-requests','incentives','pickups','finance','activity','coverage','followups','decisions','rounds','versions']);
 // On a desk the head of a page's only list would say the page's title again: its line joins the title's, its action stands
@@ -179,11 +184,12 @@ export function captainAccountSheet(s,id,{loading=false,error=''}={}){
   <div class="account-balance${balance>0?' due':''}"><span>${balance<0?'رصيد لصالح الكابتن':'المبلغ المطلوب منه'}</span><strong class="amount">${M(Math.abs(balance))}</strong></div>
   ${pendingNote(s,id)?`<p class="creq-account-note">${pendingNote(s,id)}<span>تُعرض عليك عند «استلام دفعة» لتعتمدها أو ترفضها أولًا.</span></p>`:''}<dl class="transfer-facts">${shippingPart(b)?fact('رصيد التوصيل',M(balance-shippingPart(b)))+fact('رصيد الشحن',M(shippingPart(b))):''}${fact('المستحق عن الطلبات المسلّمة',M(b.delivered_total))}${fact('الدفعات المستلمة',M(b.paid_total))}${extra}</dl>
   <section class="detail-block"><h3>دفعاته بين آخر 100 دفعة</h3><div class="list">${mine.map(p=>`<article class="list-row"><span class="round-icon ${p.kind==='wallet_fee'?'blue':'green'}">${icon(p.kind==='wallet_fee'?'truck':'credit-card')}</span><div class="grow"><h3>${p.kind==='wallet_fee'?'أجرة طلب مدفوع من الرصيد':E(p.note||'دفعة مستلمة')}</h3><p>${date(p.created_at)}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات له بين آخر 100 دفعة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>
- </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
+ </div>${recordBar({next:balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}).footer}`;
 }
 import {financeSubtotal} from './console-daily-tables.js';
 import {heads} from './console-sort.js';
 import {contactLine} from './console-contact.js';
+import {recordBar} from './console-record-bar.js';
 import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneCard,phoneCards,phoneStrip,quietHead,foldHead} from './console-phone-lists.js';
 export function finance(s){
  const {balances,payments,captains}=s.data;
@@ -229,12 +235,17 @@ function pickupAssignee(request) {
  if (request.status === 'pending') return 'بانتظار الإسناد';
  return request.status === 'paid' ? 'صُرف من المكتب' : '—';
 }
-// lead: the assignment is what this record asks for, so it is its first action.
-function pickupActions(request, disabled, lead) {
- if (disabled || request.status !== 'pending') return '';
- return button(request.captain ? 'إعادة الإسناد' : 'إسناد لكابتن', 'edit', 'earn-assign:' + request.id, lead ? 'primary' : 'secondary')
-  + button('صرف من المكتب', 'earn-wd', request.id + ':paid', 'secondary')
-  + button('رفض الطلب', 'earn-wd', request.id + ':reject', 'secondary');
+// Whether it waits for the administration, or for the captain who is on his way with it.
+export const pickupWaits = request => !(request.captain || request.captain_id) || ['no_answer', 'closed', 'other'].includes(request.stage);
+// What the request waits for from the administration: a captain, or another one when hers could not hand it over. While he is on
+// his way it waits for him: only his own delivery lowers his custody, so handing it over is no green step of the administration.
+// lead: his cash is short, so another captain is what it asks for (console-pickup-cash.js).
+function pickupBar(request, disabled, lead) {
+ if (disabled || request.status !== 'pending') return recordBar();
+ const waits = lead || pickupWaits(request);
+ const assign = button(request.captain ? 'إعادة الإسناد' : 'إسناد لكابتن', 'edit', 'earn-assign:' + request.id, waits ? 'primary' : 'secondary', 'truck');
+ return recordBar({ next: waits ? assign : '', others: [waits ? '' : assign,
+  button('صرف من المكتب', 'earn-wd', request.id + ':paid'), button('رفض الطلب', 'earn-wd', request.id + ':reject')] });
 }
 const PICKUP_FILTERS = [['', 'الكل'], ['pending', 'قيد المتابعة'], ['unassigned', 'بانتظار الإسناد'], ['short', 'نقد لا يكفي'],
  ['paid', 'المصروفة'], ['rejected', 'المرفوضة'], ['cancelled', 'الملغاة']];
@@ -316,19 +327,40 @@ export function pickupPage(state) {
    ? noRows({filtered: !!active, clear: clearButton('pickups-clear'), title: 'لا طلبات قبض بعد', text: 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', icon: 'wallet'}) : '';
  // What is said about the cash stands beside the count, where nothing has to move for it.
  const told = !withCash ? '' : cash.error ? cashLine(cash) : blind && !pickup.loading && !pickup.error ? '<p class="pc-wait" role="status">جارٍ قراءة النقد…</p>' : '';
+ const line = told && shown ? `<div class="pc-count">${shown}${told}</div>` : shown + told;
  return `${phone ? phoneStrip([['قيد المتابعة', known(counted(pendingCount, 'طلب')), scope], ['المبلغ المحجوز', known(M(held))], ['صافي التسليم', known(M(net))]]) : `<section class="metrics three">
   ${metric('طلبات قيد المتابعة', known(N(pendingCount)), scope || 'كل الكباتن والمحافظات', 'wallet')}
   ${metric('كامل المبلغ المحجوز', known(M(held)), 'للطلبات قيد المتابعة', 'wallet')}
   ${metric('صافي التسليم', known(M(net)), 'بعد أجرة القبض المحفوظة', 'credit-card')}
  </section>`}<section class="panel" aria-busy="${!!pickup.loading}">
   ${listHead('سجل طلبات القبض', 'الفلاتر تبحث في كامل السجل على الخادم، ويُعرض أحدث 300 طلب مطابق مع إيصالات الصرف.', phone ? '' : button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
-  ${controls}${error}${legacy}${loading}${told && shown ? `<div class="pc-count">${shown}${told}</div>` : shown + told}${list}
+  ${controls}${error}${legacy}${loading}${all.some(request => request.status === 'pending' && pickupWaits(request)) ? decideRow('pickup', line || undefined) : line}${list}
  </section>`;
+}
+// The facts of a request, in its own window and in the queue of decisions (console-decisions.js).
+export function pickupFacts(request) {
+ const field = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value || '—')}</dd></div>`;
+ const complete = request.status === 'paid', closed = ['rejected', 'cancelled'].includes(request.status);
+ // The money first: a decision is about it, and on a small phone the rest is scrolled to.
+ return `<dl class="transfer-facts">
+   ${field('كامل المبلغ', M(request.amount))}
+   ${field('أجرة القبض المحفوظة', M(request.fee || 0))}
+   ${field(complete ? 'صافي الاستلام' : closed ? 'الصافي' : 'الصافي عند التسليم', M(request.net ?? request.amount))}
+   ${field('المستلم', request.recipient_name || request.name)}
+   <div><dt>رقم التواصل</dt><dd>${contactLine(request.recipient_phone || request.phone, request.recipient_name || request.name) || '—'}</dd></div>
+   ${field('المحافظة والمنطقة', [request.province, request.area].filter(Boolean).join(' · '))}
+   ${field('الإسناد', pickupAssignee(request))}
+   ${field('تاريخ الطلب', date(request.requested_at))}
+   ${request.decided_at ? field('تاريخ القرار', date(request.decided_at)) : ''}
+   ${request.recipient_note ? field('ملاحظة المستلم', request.recipient_note) : ''}
+   ${request.stage_note ? field('ملاحظة الكابتن', request.stage_note) : ''}
+   ${request.note ? field('سبب القرار', request.note) : ''}
+   ${complete && request.custody_before != null ? field('عهدة الكابتن قبل الصرف', M(request.custody_before)) + field('عهدة الكابتن بعد الصرف', M(request.custody_after)) : ''}
+  </dl>`;
 }
 // cash: what is known of the captain's cash; write: the account may assign; gone: a list that was read since does not have
 // it, so what it says may be old and nothing is decided from it.
 export function pickupSheet(request, {disabled = false, cash = null, write = true, gone = false} = {}) {
- const field = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value || '—')}</dd></div>`;
  const events = Array.isArray(request.events) ? request.events : [];
  const complete = request.status === 'paid', lead = !gone && cashShown(cash) && !!shortState(cash, request) && write && !disabled;
  const note = gone ? `<p class="pc-note is-gone" role="status">${icon('info')}<span>تغيّر هذا الطلب أو لم يعد ضمن القائمة.</span></p>` : cashShown(cash) ? cashNote(cash, request) : '';
@@ -337,27 +369,11 @@ export function pickupSheet(request, {disabled = false, cash = null, write = tru
   ${button('إغلاق', 'close', '', 'icon-button', 'x')}
  </header><div class="sheet-body">
   ${gone ? '' : badge(...pickupState(request))}${note}
-  <dl class="transfer-facts">
-   ${field('المستلم', request.recipient_name || request.name)}
-   <div><dt>رقم التواصل</dt><dd>${contactLine(request.recipient_phone || request.phone, request.recipient_name || request.name) || '—'}</dd></div>
-   ${field('المحافظة والمنطقة', [request.province, request.area].filter(Boolean).join(' · '))}
-   ${field('الإسناد', pickupAssignee(request))}
-   ${field('كامل المبلغ', M(request.amount))}
-   ${field('أجرة القبض المحفوظة', M(request.fee || 0))}
-   ${field(complete ? 'صافي الاستلام' : 'الصافي عند التسليم', M(request.net ?? request.amount))}
-   ${field('تاريخ الطلب', date(request.requested_at))}
-   ${request.decided_at ? field('تاريخ القرار', date(request.decided_at)) : ''}
-   ${request.recipient_note ? field('ملاحظة المستلم', request.recipient_note) : ''}
-   ${request.stage_note ? field('ملاحظة الكابتن', request.stage_note) : ''}
-   ${request.note ? field('سبب القرار', request.note) : ''}
-   ${complete && request.custody_before != null ? field('عهدة الكابتن قبل الصرف', M(request.custody_before)) + field('عهدة الكابتن بعد الصرف', M(request.custody_after)) : ''}
-  </dl>
+  ${pickupFacts(request)}
   ${events.length ? `<section><h3>متابعة الطلب</h3>${events.map(event => `
    <p>${date(event.at || event.created_at)} · ${E(event.label || event.kind || event.event || 'تحديث الطلب')}${event.note ? ' · ' + E(event.note) : ''}</p>`).join('')}
   </section>` : ''}
- </div><footer class="sheet-footer${lead ? ' pc-lead' : ''}">
-  ${lead ? '' : button('تم', 'close', '', 'primary')}${gone ? '' : pickupActions(request, disabled, lead)}
- </footer>`;
+ </div>${gone ? recordBar().footer : pickupBar(request, disabled, lead).footer}`;
 }
 
 // Balance-purchase offers live in the offers engine since 20261207140000 (docs/offers-basket.ar.md): this panel only
@@ -414,5 +430,5 @@ function checkoutSettingsCard(x){
   <p class="caption">رمز شام كاش لكل كابتن من «المستخدمون ← تفاصيل الكابتن» لطلبات التوصيل. رسوم التحصيل في طلبات الشحن النقدية تُحسب على قيمة المنتجات وأجرة الشحن معًا وتُضاف إلى ما يدفعه الزبون. الأجرة الجديدة للطلبات الجديدة فقط.</p></section>`;
 }
 export function settings(s){const x=s.data.settings;return transitionPage(s)||`${transitionLink(s)}${otpWindowCard(s,icon)}${captainSettings(s.data)}<div class="settings-grid">${checkoutSettingsCard(x)}<section class="panel settings-card"><span class="round-icon green">${icon('sliders-horizontal')}</span><h2>حدود ربح المشرفة</h2><p>حدود النسبة للفرق والمنتجات. تضبط الإدارة أيضًا اقتراحات التسعير لستّ شرائح من سعر الإدارة.</p><div class="limits-value">${x?`${N(x.supervisor_min)}<small>%</small> <span>إلى</span> ${N(x.supervisor_max)}<small>%</small>`:'غير محددة'}</div>${supervisorPresetsSummary(x)}${button('ضبط الحدود والاقتراحات','edit','limits','primary','sliders-horizontal')}<p class="caption">تعديل الإعداد لا يغيّر أسعار وأرباح الطلبات المحفوظة.</p></section><section class="panel settings-card"><span class="round-icon blue">${icon('shield-check')}</span><h2>قرارات موحّدة، تطبيقات مترابطة</h2><ul class="check-list"><li>أسعار الطلب ومصادر الأرباح محفوظة عند الإنشاء.</li><li>قبول المسوّقة من مشرفة فريقها.</li><li>كابتن واحد لكل منطقة، ومستودع محدد للكابتن.</li><li>حجز عند التوصيل، وخصم نهائي عند التسليم.</li></ul></section></div>`;}
-export function renderPage(s){if(s.route==='custody-reconciliation')return '<div data-custody-audit-slot></div>';if(s.route==='leadership')return pageHeading(s)+'<div class="ld-slot" data-leadership-slot></div>';if(s.route==='profitability')return pageHeading(s)+'<div data-profitability-slot></div>';if(s.route==='financial-statements')return pageHeading(s)+'<div class="finance-statement-layout" data-finance-statement-slot></div>';if(s.scoped&&s.route==='home')return pageHeading(s)+`<section class="panel">${panelHead('قوائم العمل المتاحة')}<div class="padded button-row wrap">${s.routes.filter(([id])=>id!=='home').map(([id,label,i])=>button(label,'route',id,'secondary',i)).join('')||'<p class="muted">تظهر القوائم هنا عند منح حسابك صلاحية الوصول إليها.</p>'}</div></section>`;if(s.route==='ad-funding')return '<div data-ad-funding-slot></div>';if(s.route==='diagnostics')return diagnosticsPanel(s.diagnostics);const views={'peer-stock':peerTransferPage,'peer-cash':peerTransferPage,staff:usersPage,training:practiceIntro,home:homePage,orders:ordersPage,catalogue:cataloguePage,teams:teamsPage,coverage,stock:warehouseWorkspace,'invoices':invoiceWorkspace,transfers:transferWorkspace,'wait-supply':waitSupplyPage,shipping:shippingPage,finance,'captain-requests':captainRequestsPage,incentives:incentivesPage,'incentive-settings':incentiveSettingsPage,pickups:pickupPage,followups:followupsPage,decisions:decisionsPage,rounds:roundsPage,versions:versionsPage,rewards,activity:auditPage,settings,goals:program,'my-goals':()=>'<div class="club-slot" data-goals-admin-slot></div>',points:()=>'<div class="club-slot" data-club-slot></div>',investments:investPage};raised=null;const body=(s.error?`<section class="error-panel" role="alert"><h2>تعذّر تحديث البيانات</h2><p>${E(s.error)}</p>${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}<p>لا تنفذ عمليات اعتماد قبل نجاح التحديث.</p></section>`:'')+(s.loaded||(s.route==='staff'&&s.data.staffLoaded)?views[s.route](s):`<div class="skeleton-grid" aria-label="جارٍ تحميل البيانات" aria-busy="true">${Array.from({length:6},()=>'<div class="skeleton-card"><span></span><span></span><span></span></div>').join('')}</div>`);
+export function renderPage(s){if(s.route===EVENING_ROUTE)return '<div data-evening-slot>'+eveningFrame()+'</div>';if(s.route==='custody-reconciliation')return '<div data-custody-audit-slot></div>';if(s.route==='leadership')return pageHeading(s)+'<div class="ld-slot" data-leadership-slot></div>';if(s.route==='profitability')return pageHeading(s)+'<div data-profitability-slot></div>';if(s.route==='financial-statements')return pageHeading(s)+'<div class="finance-statement-layout" data-finance-statement-slot></div>';if(s.scoped&&s.route==='home')return pageHeading(s)+`<section class="panel">${panelHead('قوائم العمل المتاحة')}<div class="padded button-row wrap">${s.routes.filter(([id])=>id!=='home').map(([id,label,i])=>button(label,'route',id,'secondary',i)).join('')||'<p class="muted">تظهر القوائم هنا عند منح حسابك صلاحية الوصول إليها.</p>'}</div></section>`;if(s.route==='ad-funding')return '<div data-ad-funding-slot></div>';if(s.route==='diagnostics')return diagnosticsPanel(s.diagnostics);const views={'peer-stock':peerTransferPage,'peer-cash':peerTransferPage,staff:usersPage,training:practiceIntro,home:homePage,orders:ordersPage,catalogue:cataloguePage,teams:teamsPage,coverage,stock:warehouseWorkspace,'invoices':invoiceWorkspace,transfers:transferWorkspace,'wait-supply':waitSupplyPage,shipping:shippingPage,finance,'captain-requests':captainRequestsPage,incentives:incentivesPage,'incentive-settings':incentiveSettingsPage,pickups:pickupPage,followups:followupsPage,decisions:decisionsPage,rounds:roundsPage,versions:versionsPage,rewards,activity:auditPage,settings,goals:program,'my-goals':()=>'<div class="club-slot" data-goals-admin-slot></div>',points:()=>'<div class="club-slot" data-club-slot></div>',investments:investPage};raised=null;const body=(s.error?`<section class="error-panel" role="alert"><h2>تعذّر تحديث البيانات</h2><p>${E(s.error)}</p>${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}<p>لا تنفذ عمليات اعتماد قبل نجاح التحديث.</p></section>`:'')+(s.loaded||(s.route==='staff'&&s.data.staffLoaded)?views[s.route](s):`<div class="skeleton-grid" aria-label="جارٍ تحميل البيانات" aria-busy="true">${Array.from({length:6},()=>'<div class="skeleton-card"><span></span><span></span><span></span></div>').join('')}</div>`);
  return (['orders','catalogue','points','my-goals'].includes(s.route)?'':pageHeading(s))+body;}

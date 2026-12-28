@@ -29,7 +29,7 @@ dialog{color:var(--ink);border:1px solid var(--line);background:var(--surface);f
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.product-image:hover>img{transform:none}}
 
 /* Operational captions stay readable, including Arabic at laptop density. */
-.metric strong{unicode-bidi:isolate}.nav-item{font-size:14px}.metric-top,.metric small,.panel-head p,.attention-row p,.journey-step,.table-caption,.product-content>small,.product-pricing>small,.product-meta,.area-row p,.team-details small,.team-bottom,.activity-row p{font-size:11px;color:#62705e}.attention-row h3,td b,.record-link b,.quick-card b{font-size:13px}.page-heading p,.catalogue-stats{font-size:13px}thead,td small{font-size:11px}small,.caption{color:#62705e}.metric small{margin-top:4px}.art-caption{color:#c2d3b4}.table-scroll td{font-size:13px}.quick-card small{font-size:11px}.program-steps p{font-size:13px}.journey-panel>.info-note{font-size:11px}.metric-top{color:#62705e}
+.metric strong{unicode-bidi:isolate}.nav-item{font-size:14px}.metric-top,.metric small,.panel-head p,.attention-row p,.journey-step,.table-caption,.product-content>small,.product-pricing>small,.product-meta,.area-row p,.team-details small,.team-bottom,.activity-row p{font-size:11px;color:#62705e}.attention-row h3,td b,.record-link b,.quick-card b{font-size:13px}.page-heading p,.catalogue-stats{font-size:13px}thead,td small{font-size:11px}small,.caption{color:var(--nc-muted,#62705e)}.metric small{margin-top:4px}.art-caption{color:#c2d3b4}.table-scroll td{font-size:13px}.quick-card small{font-size:11px}.program-steps p{font-size:13px}.journey-panel>.info-note{font-size:11px}.metric-top{color:#62705e}
 @media(max-width:760px){.metric-top,.metric small{font-size:11px}.attention-row p{font-size:11px}.attention-row h3{font-size:13px}.product-meta{font-size:10px}.product-pricing>small{font-size:10px}.product-content>small{font-size:11px}.area-row p{font-size:11px}.page-heading p{font-size:12px}.nav-item{font-size:14px}}
 
 html{overflow-x:clip}.order-cards{display:none}
@@ -541,7 +541,7 @@ tr[data-ops-followup]{cursor:pointer}
 @keyframes goal-step-forward{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
 @keyframes goal-step-back{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
 .goal-error{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#f7eae5;color:#9b4b3c;font-size:12px}
-.field-hint{color:var(--muted);font-size:11px;line-height:1.5}.field>label{color:#52644a}
+.field-hint{color:var(--muted);font-size:11px;line-height:1.5}.field>label{color:var(--muted)}
 .goal-chip-row{display:flex;flex-wrap:wrap;gap:8px}
 .goal-chip{min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12px;transition:background-color .2s var(--curve),border-color .2s var(--curve),transform .12s var(--curve)}
 .goal-chip:hover{border-color:var(--brand);background:var(--mint)}.goal-chip:active{transform:scale(.96)}
@@ -2625,9 +2625,9 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .sidebar nav{flex:none;overflow:visible}
 }
 /* Every record, at every size: the footer rests on the bottom edge even when the record is short. */
-#sheet.record[open],#sheet.record[open]>form{display:flex;flex-direction:column}
+#sheet:is(.record,:has(>.order-manage))[open],#sheet.record[open]>form{display:flex;flex-direction:column}
 #sheet.record[open]>form{flex:1 0 auto}
-#sheet.record .sheet-footer{margin-top:auto}
+#sheet:is(.record,:has(>.order-manage)) .sheet-footer{margin-top:auto}
 @media(max-height:520px){
  /* Short screens: a compact record header leaves the height to the record itself. */
  #sheet .sheet-head{padding-block:10px}
@@ -2643,20 +2643,32 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 :root[data-type=large]{--tab-text:min(.8125rem,16px)}
 /* The action that comes next for an order lives in the record's footer, first; on a phone the others are behind one button. */
 .sheet-footer.order-manage{margin:0;gap:8px}
+/* «إغلاق» is the quiet way out at the far end of the bar (console-record-bar.js); a phone has it only while nothing else needs its place. */
+.order-manage>.record-close:not(:first-child){margin-inline-start:auto}
+/* The row a notice or the activity log named (pointAt() of console-app.js): it has the focus, so it shows it. */
+.way-here:focus{outline:2px solid var(--brand);outline-offset:2px}
 @media(min-width:761px){.sheet-footer.order-manage{justify-content:flex-start}.order-manage>[data-action=order-more]{display:none}}
 @media(max-width:340px){.order-manage>[data-action=order-more]>.icon{display:none}}
 /* Beside a list the four steps of an order stand on one line: the one that comes next keeps its sign, the others are words. */
 @media(min-width:761px){#sheet.docked .order-manage>.order-tool{padding-inline:10px;min-width:0}#sheet.docked .order-manage>.order-tool>.icon{display:none}}
 @media(min-width:761px) and (max-width:1439px){html[data-nc-style] #sheet.docked .sheet-footer.order-manage{gap:6px;padding-inline:16px}html[data-nc-style] #sheet.docked .sheet-footer.order-manage>.button{font-size:14px}#sheet.docked .order-manage>.order-tool{padding-inline:8px}}
 @media(max-width:760px){
- #sheet .sheet-footer.order-manage{flex-wrap:nowrap}
- #sheet .sheet-footer.order-manage>.button{flex:1 1 0;min-width:0;justify-content:center;min-height:52px;padding:6px 10px;font-size:15px;line-height:1.35}
- #sheet .sheet-footer.order-manage>.button:first-child{flex-grow:1.35}
- #sheet .sheet-footer.order-manage>.button>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:normal}
- #sheet .order-manage>.order-tool{display:none}
+ :is(#sheet,#exchange-desk,.tc-portal dialog) .sheet-footer.order-manage{flex-wrap:nowrap}
+ :is(#sheet,#exchange-desk,.tc-portal dialog) .sheet-footer.order-manage>.button{flex:1 1 0;min-width:0;justify-content:center;min-height:52px;padding:6px 10px;font-size:15px;line-height:1.35}
+ :is(#sheet,#exchange-desk,.tc-portal dialog) .sheet-footer.order-manage>.button:first-child{flex-grow:1.35}
+ :is(#sheet,#exchange-desk,.tc-portal dialog) .sheet-footer.order-manage>.button>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:normal}
+ :is(#sheet,#exchange-desk,.tc-portal dialog) .sheet-footer.order-manage>.record-close:not(:first-child){flex:0 1 auto;margin-inline-start:0}
+ :is(#sheet,#exchange-desk,.tc-portal dialog) .order-manage>[data-action=order-more]~.button:not(.record-close),
+ :is(#sheet,#exchange-desk,.tc-portal dialog) .order-manage>[data-action=order-more]:not(.console-permission-hidden)~.record-close{display:none}
+ /* What such an account may still open (a paper to print) stands in its bar. */
+ :is(#sheet,#exchange-desk,.tc-portal dialog) .order-manage>[data-action=order-more].console-permission-hidden~.button:not(.record-close,.console-permission-hidden){display:inline-flex}
  /* An account that may only read has no such button: what is left for it stands in the page. */
- #sheet:has(.order-manage>[data-action=order-more]:not(.console-permission-hidden)) .order-actions{display:none}
+ :is(#sheet,#exchange-desk,.tc-portal dialog):has(.order-manage>[data-action=order-more]:not(.console-permission-hidden)) .order-actions{display:none}
 }
+/* The desk of the exchanges and the telecom window have the bar under what scrolls, over their own ground. */
+:is(#exchange-desk,.tc-portal dialog) .sheet-footer.order-manage{flex:none;position:static;background:var(--surface);border-top:1px solid var(--line);padding:12px 20px max(12px,var(--safe-b,0px))}
+/* The fields of a decision are open: they have a button of their own, and the bar keeps the other choices. */
+#sheet:has([data-inv-decision] form) .order-manage>[aria-pressed=true]{display:none}
 /* Nothing here for an account that may only read. */
 .order-manage:not(:has(>.button:not(.console-permission-hidden))),.order-actions:not(:has(.button:not(.console-permission-hidden))){display:none}
 
@@ -3211,7 +3223,11 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 /* Two balances of a captain who runs shipping areas (owner, 5 December 2026). */
 .scope-split{display:block;font-size:11px;color:var(--muted);margin-top:4px}.record-card .scope-split{grid-column:1/-1}.scope-choice{border:1px solid var(--line);border-radius:12px;padding:8px 16px;margin:0}.scope-choice legend{padding-inline:8px;font-size:12px;color:#52644a}
 /* The captain's sheet while its balances are reread: the same shape, and no figure until it is fresh. */
-.account-loading i{display:block;width:45%;height:28px;border-radius:6px;background:#d8e7d3;animation:pulse 1.5s var(--curve) infinite alternate}.account-wait{min-height:120px}.payment-cap{font-variant-numeric:tabular-nums}
+.account-loading i{display:block;width:45%;height:28px;border-radius:6px;background:#d8e7d3;animation:pulse 1.5s var(--curve) infinite alternate}.account-wait{min-height:120px}.payment-line{display:flex;gap:8px}.payment-line input{flex:1 1 auto;min-width:0}.payment-line .button{flex:none;min-height:44px}.payment-left{margin:4px 0 0;font-weight:600;color:var(--brand)}.payment-left:empty{display:none}
+/* The money of a captain's round, above what the round holds (console-captain-ops.js). */
+.round-money{margin-top:12px}.round-owes{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.round-owes div{display:grid;gap:2px}.round-owes span{color:var(--muted);font-size:14px}.round-owes strong{font-size:22px;color:var(--ink)}.round-owes .button{color:var(--brand)}.round-owes .button span{color:inherit}
+.round-said{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-weight:600;color:var(--brand)}:is(.round-said,.ops-ended):focus{outline:none}.ops-kept .button{margin-top:12px}.round-owes+.button{margin-top:12px}
+.payment-cap{font-variant-numeric:tabular-nums}
 /* Repeated orders (20261206100000): a short flag in the list and the cards, a block at the top of the order. The block's
    glyph is the order splitting in two: the second sheet slides out from behind the first once (.6s, after .12s);
    with reduced motion both sheets simply sit in place. */
@@ -3576,8 +3592,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .creq-balance{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:14px 16px;border:1px dashed #cfd8cc;border-radius:16px}
 .creq-balance small{display:block;font-size:12px;color:var(--muted)}
 .creq-balance b{font:400 18px/1.6 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.creq-balance>div:last-child b{color:var(--forest)}
-.creq-balance>div.over b{color:#9c3929}
+.creq-balance>div:last-child b{color:var(--brand)}
+.creq-balance>div.over b{color:var(--nc-negative,#9c3929)}
 .creq-arrow{color:var(--brand)}
 .creq-arrow .icon{width:20px;height:20px;animation:creq-nudge 1.8s var(--ease-out,ease-out) 2}
 @keyframes creq-nudge{0%,60%,100%{transform:none}30%{transform:translateX(-4px)}}
@@ -3605,7 +3621,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .creq-done.rejected{background:#fff4f1;border-color:#efcfc5}
 .creq-done small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .creq-done-mark{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--surface);color:var(--brand);flex:none;animation:creq-pop .36s var(--ease-pop,ease-out) .08s both}
-.creq-done.rejected .creq-done-mark{color:#9c3929}
+.creq-done.rejected .creq-done-mark{color:var(--nc-negative,#9c3929)}
 .creq-done-mark .icon{width:26px;height:26px}
 @keyframes creq-reveal{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes creq-pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
@@ -3663,6 +3679,20 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .creq-amount-card>div{flex-basis:calc(100% - 62px)}.creq-amount-card>.badge{order:3;margin-inline-start:62px}
  .creq-balance{grid-template-columns:1fr}.creq-arrow{transform:rotate(-90deg);justify-self:center}
 }
+/* Decisions one after another (console-queue.js): the done mark above is theirs too. */
+.queue-body{display:flex;flex-direction:column;gap:14px}.queue-body>*{margin-block:0}
+.queue-at{font-variant-numeric:tabular-nums;white-space:nowrap}
+.queue-passed{display:grid;gap:8px}.queue-passed .info-note{margin:0;overflow-wrap:anywhere}
+/* Between the header and the bar that stay in sight, when a step comes under the facts. */
+.queue-step{scroll-margin-block:88px calc(100px + var(--safe-b,0px))}
+.queue-step{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.queue-step>p{margin:0}
+#queue-error{outline:0}#queue-error:empty{display:none}
+.queue-aside{margin:0;color:var(--muted);font-size:14px}
+/* A decision's facts, and the way from a list into the queue (console-decisions.js). */
+.decision-facts{display:grid;gap:14px}.decision-facts>*{margin-block:0}#sheet .decision-facts dl.transfer-facts{margin:0}#sheet .decision-facts dl>.wide{grid-column:1/-1}#sheet .decision-facts dd small{color:var(--muted);font-weight:400}
+.decide-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 16px}.decide-row p{margin:0;padding:0;color:var(--muted);font-size:14px}@media(max-width:760px){.decide-row{flex-wrap:nowrap;padding:4px 16px 8px}.decide-row .button{flex:none}}
+.queue-end{display:grid;justify-items:center;gap:12px;padding:32px 16px;text-align:center}.queue-end>*{margin:0;max-width:44ch;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait{animation:none}.creq-proof-frame img{transition:none}}
 :root[data-motion=reduced] :is(.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait){animation:none}
 
@@ -5858,3 +5888,27 @@ tr.is-none{background:repeating-linear-gradient(-45deg,transparent 0 8px,#f5f6f1
 .cutout-review a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline}
 .cutout-review button{min-height:44px;white-space:normal}
 .cutout-review button[aria-pressed=true]{background:#18342f;color:white}
+/* «ينفد قريبًا» (console-runout.js): a product with its picture on a line, its warehouses unfolded under it, and on a phone the
+   same line as a card. */
+.count-open{display:grid;padding:.55rem .8rem;min-width:118px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font-size:.76rem;text-align:start;cursor:pointer}
+@media(hover:hover) and (pointer:fine){.count-open:hover{border-color:var(--brand)}}
+html[data-nc-style] .runout-panel>.ro-states{background:none}
+.runout-panel>.ro-states{margin:0;padding:12px 1rem 0;gap:6px;flex-wrap:wrap}
+.ro-states .button.selected .ops-count{background:color-mix(in srgb,currentColor 18%,transparent);color:inherit}
+.runout-data table td{vertical-align:top}
+.ro-name{display:flex;align-items:flex-start;gap:10px;min-width:15rem}.ro-name>span:last-child{min-width:0}
+.runout-panel :is(.stock-data,.pl-cards) .button.text{color:var(--ink)}
+.ro-name .button.text{min-height:0;padding:0;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.ro-row:not(.open) .fam-toggle .icon{transform:rotate(90deg)}
+.ro-row td:nth-child(2){min-width:12rem;max-width:20rem;white-space:normal}.ro-row td:nth-child(6){min-width:8rem;white-space:normal}.ro-row td:is(:nth-child(3),:nth-child(5)) small{white-space:nowrap}
+.ro-under>td{padding-block:4px 14px!important;background:var(--nc-soft,var(--paper))}
+.ro-under table{min-width:0!important;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+/* A name that opens nothing for this account is a name all the same. */
+.ro-name .way-text{color:var(--ink);font-size:.9375rem;font-weight:600;overflow-wrap:anywhere}
+.ro-shelves strong{min-width:0;overflow-wrap:anywhere}.ro-shelves .badge{flex:none;white-space:nowrap}
+.ro-under th{color:var(--nc-muted,var(--muted));font-size:12px;font-weight:600}
+.ro-shelves{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.ro-shelves li{padding-top:10px;border-top:1px solid var(--line)}.ro-shelves li>div:first-child{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.ro-shelves p{margin:2px 0 0;color:var(--muted);font-size:.8125rem}
+@media(max-width:760px){.runout-panel>.ro-states{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:8px 12px 0}.runout-panel>.ro-states::-webkit-scrollbar{display:none}.runout-panel>.ro-states .button{flex:0 0 auto;min-height:44px;white-space:nowrap}}
+@media(min-width:761px) and (max-width:1279px){html[data-nc-style] #main .runout-data :is(th,td){padding-inline:7px}.ro-name{min-width:11rem;gap:6px}.ro-row td:nth-child(2){min-width:9rem}.ro-row td:nth-child(6){min-width:6rem}.runout-data .row-actions{flex-direction:column;align-items:flex-end}.runout-data .row-actions .icon{display:none}html[data-nc-style] #main .runout-data .row-actions .button{padding-inline:6px}}
+@media(max-width:760px){.warehouse-counts .count-open{display:flex;align-items:center;gap:6px;min-height:44px;padding-block:4px}}

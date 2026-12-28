@@ -2,6 +2,7 @@ import {arabicError} from './console-errors.js';
 import {working} from './console-feedback.js';
 import {escapeHTML as E, number as N, date, counted} from './console-model.js';
 import {badge, button, panelHead, listHead, noRows, clearButton} from './console-views.js';
+import {recordBar} from './console-record-bar.js';
 import {sheetHead} from './console-forms.js';
 import {stockPager,paged} from './console-stock.js';
 import {tellForm} from './console-feedback.js';
@@ -111,8 +112,12 @@ const transferHeading = transfer => transfer ? 'مناقلة '+N(transfer.transf
 /** The open transfer as its sheet shows it. */
 export function transferDetails(transfer) {
   const open = ['in_transit','partial'].includes(transfer.status);
-  const available = transfer.status==='draft' ? ['edit','prepare','cancel'] : transfer.status==='ready' ?
+  const operation = (key,style=key==='cancel'?'danger':'secondary') => `<button type="button" class="button ${style}" data-transfer-operation="${key}"><span>${actions[key]}</span></button>`;
+  // The step it waits for, and what else its state allows.
+  const [step,...more] = transfer.status==='draft' ? ['prepare','edit','cancel'] : transfer.status==='ready' ?
     ['dispatch','reopen','cancel'] : open ? ['receive'] : [];
+  const bar = recordBar({next:step?operation(step,'primary'):'',
+    others:[transfer.shipping_reference?'<button type="button" class="button secondary" data-print-transfer><span>طباعة مستند الشحن</span></button>':'',...more.map(key=>operation(key))]});
   const events = transfer.events.map(event=>{
     const summary=eventDetails(event,transfer.items);
     return `<li><strong>${E(actions[event.action]||event.action)}</strong><small>${E(event.actor)} · ${E(date(event.date))}</small>
@@ -120,9 +125,7 @@ export function transferDetails(transfer) {
   }).join('');
   return sheetHead(transferHeading(transfer))+`<div class="sheet-body"><div class="detail-status">${status(transfer.status)}</div>${dispatchSummary(transfer)}
     ${transfer.note?`<p>${E(transfer.note)}</p>`:''}
-    <div class="inventory-actions">${available.map(key=>`<button type="button" class="button ${key==='cancel'?'danger':'secondary'}" data-transfer-operation="${key}">${actions[key]}</button>`).join('')}
-    ${transfer.shipping_reference?'<button type="button" class="button secondary" data-print-transfer>طباعة مستند الشحن</button>':''}</div>
-    ${linesTable(transfer,Boolean(transfer.shipping_reference))}<h3>سجل المناقلة</h3><ul class="transfer-events">${events}</ul></div>`;
+    ${linesTable(transfer,Boolean(transfer.shipping_reference))}<h3>سجل المناقلة</h3><ul class="transfer-events">${events}</ul>${bar.block}</div>${bar.footer}`;
 }
 /** Answers with what the open transfer needs while it changes by itself: follow(next), the copy its buttons act on. */
 export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,openDetails,onForm=()=>{},leave=async()=>true,isCurrent},transfer=null,warehouse='',prefill=null) {
@@ -132,12 +135,14 @@ export function drawTransfer({sheet,show,rpc,data,lock,dirty,verify,onSaved,open
   function details() {
     dirty(false);
     show(transferDetails(transfer));
-    // On the sheet's body, so a button that came with a later copy answers too.
-    sheet.querySelector('.sheet-body').addEventListener('click',event=>{
+    // On the sheet itself, so a button that came with a later copy, and the ones of the bar, answer too.
+    const drawn=sheet.querySelector('.sheet-body');
+    sheet.onclick=event=>{
+      if(!drawn.isConnected||!isCurrent())return;
       const control=event.target.closest('[data-transfer-operation]');
       if(control)operation(control.dataset.transferOperation,control.dataset.product);
       else if(event.target.closest('[data-print-transfer]'))printDispatch(transfer);
-    });
+    };
   }
 
   function operation(action,productId) {

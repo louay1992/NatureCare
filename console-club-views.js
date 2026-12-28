@@ -385,7 +385,7 @@ export function issueForm(st, teams) {
     <span class="club-success-mark" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></span>
     <h3>صدرت ${E(counted(d.count, "قسيمة"))}</h3><p>تصل كل مسوّقة إشعارًا، وتظهر القسيمة في محفظتها حتى ${E(longDateTime(d.expiresAt))}.</p>
     <ul class="club-issued">${d.issued.slice(0, 8).map((x) => `<li>${codeChip(x.code)}<small>${E(d.names[x.marketer_id] ?? "")}</small></li>`).join("")}${d.count > 8 ? `<li><small>و${E(counted(d.count - 8, "قسيمة", "آخر", { bare: true }))}</small></li>` : ""}</ul></div>
-    <div class="club-drawer-foot"><button type="button" class="button secondary" data-club-act="issue-again">إصدار قسائم أخرى</button><button type="button" class="button primary" data-club-close>تم</button></div></div>`;
+    <div class="club-drawer-foot"><button type="button" class="button secondary" data-club-act="issue-again">إصدار قسائم أخرى</button><button type="button" class="button secondary" data-club-close>إغلاق</button></div></div>`;
   if (d.step === "review") {
     const each = d.kind === "fixed" ? money(d.value) : `${N(d.value)}% من طلب قادم${d.cap ? `، حتى ${money(d.cap)}` : ""}`;
     return `<form class="club-drawer-form" data-club-form="issue-confirm">${drawerHead("المراجعة قبل الإصدار", "لا يمكن التراجع عن الإصدار، لكن يمكن إلغاء كل قسيمة لاحقًا.", "VOUCHERS")}

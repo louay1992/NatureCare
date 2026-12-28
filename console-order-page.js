@@ -81,16 +81,18 @@ function rememberShares(open){if(account())try{localStorage.setItem(FOLD+account
 
 // ---- «إجراءات أخرى» on a phone ----
 // The page draws every action it offers, and a phone shows the next one alone (console-customer.css). The sheet names the rest and
-// presses them where they stand, so each keeps its question, its lock and its permission.
-let menu,watch,drawn;
-const sheet=()=>document.getElementById('sheet');
-const others=()=>[...sheet().querySelectorAll('.order-actions .button,.order-manage .order-tool')].filter(b=>!b.matches('.console-permission-hidden,:disabled'));
-const same=(a,b)=>a.dataset.action===b.dataset.action&&a.dataset.value===b.dataset.value;
+// presses them where they stand, so each keeps its question, its lock and its permission. Every record's window has the same bar
+// (console-record-bar.js): `host` is the window whose button was pressed.
+let menu,watch,drawn,host;
+const others=()=>[...host.querySelectorAll('.order-actions .button,.order-manage>[data-action="order-more"]~.button:not(.record-close)')].filter(b=>!b.matches('.console-permission-hidden,:disabled'));
+// What a button does is all it carries: some windows have names of their own for it (data-ex, data-tc, data-transfer-operation).
+const deed=b=>JSON.stringify(Object.entries(b.dataset));
 function choices(){
- const all=others(),last=all.filter(b=>b.classList.contains('danger')),choice=b=>`<button type="button" class="contact-choice${b.classList.contains('danger')?' danger':''}" data-order-way="${E(b.dataset.action)}" data-way-value="${E(b.dataset.value)}">${b.innerHTML}</button>`;
+ const all=others(),last=all.filter(b=>b.classList.contains('danger')),choice=b=>`<button type="button" class="contact-choice${b.classList.contains('danger')?' danger':''}" data-order-way="${E(deed(b))}">${b.innerHTML}</button>`;
  return [...all.filter(b=>!last.includes(b)),...last].map(choice).join('');
 }
-function open(){
+function open(from){
+ host=from.closest('dialog');
  if(!menu){
   menu=document.createElement('dialog');menu.id='order-more';menu.className='contact-menu order-more';menu.setAttribute('aria-labelledby','order-more-title');
   // Its keys are its own: the page's stay out, as for a phone number (console-contact.js).
@@ -98,26 +100,26 @@ function open(){
   menu.addEventListener('click',e=>{
    const way=e.target.closest('[data-order-way]');
    if(e.target===menu||way||e.target.closest('[data-order-more-close]'))menu.close();
-   if(way)others().find(b=>same(b,{dataset:{action:way.dataset.orderWay,value:way.dataset.wayValue}}))?.click();
+   if(way)others().find(b=>deed(b)===way.dataset.orderWay)?.click();
   });
   menu.addEventListener('close',()=>watch?.disconnect());
   addEventListener('popstate',()=>menu.close());matchMedia('(max-width:760px)').addEventListener('change',()=>menu.close());
  }
- const title=sheet().querySelector('#sheet-title')?.textContent||'';
+ const title=document.getElementById(host.getAttribute('aria-labelledby'))?.textContent||'';
  menu.innerHTML=`<header class="contact-head"><div><b id="order-more-title">إجراءات أخرى</b><span class="order-more-of">${E(title)}</span></div><button type="button" class="button icon-button" data-order-more-close aria-label="إغلاق">${icon('x')}</button></header><div class="contact-choices">${drawn=choices()}</div>`;
  document.body.append(menu);menu.showModal();
  // The order may change while the sheet is open: it then offers what the order offers now.
  watch??=new MutationObserver(()=>{
   const now=choices();
-  if(!now||!sheet().querySelector('[data-action="order-more"]'))return menu.close();
+  if(!now||!host.querySelector('[data-action="order-more"]'))return menu.close();
   if(now!==drawn)menu.querySelector('.contact-choices').innerHTML=drawn=now;
  });
- watch.observe(sheet(),{childList:true,subtree:true,attributes:true,attributeFilter:['class','data-value']});
+ watch.observe(host,{childList:true,subtree:true,attributes:true,attributeFilter:['class','data-value']});
 }
 /** Once, by the page. `who` answers with the signed-in account's id. */
 export function watchOrderPage(who){
  account=who;
  document.addEventListener('toggle',e=>{if(e.target.matches?.('.order-shares'))rememberShares(e.target.open);},true);
- document.addEventListener('click',e=>{const b=e.target.closest?.('[data-action="order-more"]');if(b)open();});
+ document.addEventListener('click',e=>{const b=e.target.closest?.('[data-action="order-more"]');if(b)open(b);});
  setInterval(()=>freshenAnswer(),60000);
 }

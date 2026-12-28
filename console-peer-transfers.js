@@ -232,7 +232,7 @@ export function peerTransfersController(ctx){
    const t=await backend.rpc('peer_transfer_details',{p_id:id});
    if(read!==modalRead||session!==ctx.session()||!sheet.open||!sheet.querySelector(`[data-peer-opening="${read}"]`))return;
    if(!t?.id||!Array.isArray(t.events)||!Array.isArray(t.items))throw Error('تعذّر قراءة تفاصيل العملية.');
-   details=t;if(jump&&state.route!=='peer-'+t.kind)ctx.navigate('peer-'+t.kind);ctx.openSheet(detailsHtml(t,notice));
+   details=t;if(jump&&state.route!=='peer-'+t.kind)ctx.navigate('peer-'+t.kind);ctx.openSheet(detailsHtml(t,notice),{kind:'peer-'+t.kind,id});
   }catch(e){if(read===modalRead&&session===ctx.session()&&sheet.open)ctx.openSheet(`<div class="sheet-head"><h2 id="sheet-title">تعذّر فتح العملية</h2>${button('إغلاق','close','','icon-button','x')}</div><div class="sheet-body"><p role="alert">${E(arabicError(e))}</p>${button('إعادة المحاولة','peer-details',id)}</div>`);}
  }
  async function openRequest(id){

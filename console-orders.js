@@ -5,7 +5,7 @@ import {orderReturnHistory} from './console-order-returns.js';
 // the full view of one order; and the spreadsheet export and import of orders.
 import {escapeHTML as E,number as N,money as M,date,lookup,amount,percent,clock,dateTime,dayKey,sheetStamp,counted} from './console-model.js';
 import {dropZone} from './console-ui.js';
-import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
+import {icon,button,badge,panelHead,noRows,clearButton,decideRow} from './console-views.js';
 import {holdFlag,heldOrders} from './console-supply.js';
 import {pager,PAGE_SIZES} from './console-pager.js';
 import {postponedFlag,postponedCells,appointmentMissed} from './console-postponed.js';
@@ -294,7 +294,7 @@ export function ordersPage(s){
  }
  // The orders of one number (openNumberList, console-app.js) lead back to the order they were opened from.
  const way=st.from?`<div class="orders-back">${button(`العودة إلى الطلب #${st.from}`,'number-orders-back','','text','arrow-right')}</div>`:'';
- return `<section class="panel orders-panel">${way}${bar}${chipRow}${body}</section>`;
+ return `<section class="panel orders-panel">${way}${bar}${chipRow}${chosen.has('pricing')&&res?.rows.length?decideRow('price'):''}${body}</section>`;
 }
 
 // ---- One order in full ----
@@ -552,7 +552,7 @@ export function importProgress(state){
 }
 export function importActions(state){
  const {orders=[],stage='choose'}=state||{},ready=orders.filter(o=>!o.errors.length).length;
- return stage==='done'?button('تم','close','','primary'):stage!=='running'&&ready?button('استيراد '+counted(ready,'طلب','',{after:true}),'orders-import-run','','primary','arrow-up-right'):'';
+ return stage==='done'?button('إغلاق','close'):stage!=='running'&&ready?button('استيراد '+counted(ready,'طلب','',{after:true}),'orders-import-run','','primary','arrow-up-right'):'';
 }
 export function importList(state){
  const {orders=[],offset=0}=state||{};

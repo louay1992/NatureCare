@@ -5,6 +5,7 @@
 // Phones: status tabs, a filter sheet, cards, the record full screen with the decision under the thumb. Desktop: visible
 // filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES). Receiving a payment from a captain with
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
+import {recordBar} from './console-record-bar.js';
 import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
 import {icon,button,badge,listHead,attentionRow,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
@@ -112,8 +113,9 @@ export function requestSheet(r,st={}){
  const body=`<div class="sheet-body creq-sheet">${done}${amount}${balance}${facts}${proofBlock(r)}${others(r.others,'طلبات أخرى له قيد التأكيد')}${others(r.recent,'آخر قراراته')}${reject}<div id="creq-error" class="form-error" role="alert"></div></div>`;
  const back=gate?button(st.gate.remaining?'رجوع إلى طلباته المعلقة':'متابعة استلام الدفعة',st.gate.remaining?'creq-gate':'edit',st.gate.remaining?r.captain_id:'payment:'+r.captain_id,st.gate.remaining||!decided?'secondary':'primary',st.gate.remaining?'arrow-right':'credit-card'):'';
  let foot;
- if(!can)foot=`${back}${decided&&st.next?button('الطلب التالي','creq-open',st.next,'primary','arrow-left'):''}${button(decided||!pending?'تم':'إغلاق','close','',gate||(decided&&st.next)?'secondary':'primary')}`;
- else if(rejecting)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="submit" form="creq-reject-form" class="button danger">${icon('x')}<span>إرسال الرفض</span></button>`;
+ if(!can){const next=decided&&st.next?button('الطلب التالي','creq-open',st.next,'primary','arrow-left'):'';
+  return head+body+recordBar({next:next||back,others:next?[back]:[]}).footer;}
+ if(rejecting)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="submit" form="creq-reject-form" class="button danger">${icon('x')}<span>إرسال الرفض</span></button>`;
  else if(confirming)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="button" class="button primary creq-confirm" data-action="creq-approve" data-value="${E(r.id)}">${icon('check')}<span>تأكيد خصم ${E(M(r.amount))}</span></button>`;
  else foot=`${back}${button('رفض','creq-reject',r.id,'secondary','x')}${button('اعتماد','creq-confirm',r.id,'primary','check')}`;
  return head+body+`<footer class="sheet-footer creq-footer${confirming?' confirming':''}">${foot}</footer>`;
@@ -177,6 +179,8 @@ export function captainRequestsController(ctx){
   if(!Array.isArray(r?.rows))throw Error('تعذّر قراءة الطلبات.');
   return ()=>applySummary(r,request,session);
  }
+ // The same answer, read by «ما بقي قبل نهاية اليوم».
+ const known=r=>applySummary(r,++summaryRead,ctx.session());
  async function loadSummary(){
   if(!state.user)return;
   const request=++summaryRead,session=ctx.session();
@@ -214,12 +218,14 @@ export function captainRequestsController(ctx){
   const session=ctx.session(),s=st();s.confirming=null;s.rejecting=null;if(s.decided!==id)s.decided=null;
   const row=s.result?.rows?.find(x=>x.id===id);
   if(row&&(!current||current.id!==id))show({...row,others:null,recent:null,captain_balance:null,can_decide:false,_partial:true});
+  const route=state.route,drawn=ctx.drawing?.();
   try{
    const r=await backend.rpc('admin_captain_payment_request',{p_id:id});
-   if(session!==ctx.session())return;
+   // What was opened, or left, meanwhile is what she wants to see.
+   if(session!==ctx.session()||route!==state.route||drawn!==ctx.drawing?.())return;
    if(s.gate&&s.gate.captain===r.captain_id)s.gate.remaining=(r.others||[]).length+(r.status==='pending'?1:0);
    show(r);
-  }catch(e){if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el)el.textContent=arabicError(e,'تعذّر قراءة الطلب.');else ctx.notify(arabicError(e,'تعذّرت قراءة الطلب. يمكن إعادة المحاولة.'),{kind:'error'});}}
+  }catch(e){if(session===ctx.session()&&drawn===ctx.drawing?.()){const el=document.querySelector('#creq-error');if(el)el.textContent=arabicError(e,'تعذّر قراءة الطلب.');else ctx.notify(arabicError(e,'تعذّرت قراءة الطلب. يمكن إعادة المحاولة.'),{kind:'error'});}}
  }
  async function decide(id,approve,reason,control){
   if(ctx.isBusy())return;
@@ -243,9 +249,12 @@ export function captainRequestsController(ctx){
  const repaint=()=>{if(current&&document.querySelector('#sheet .creq-sheet')){show(current);}};
  // Receiving a payment: returns true when the captain still has pending requests (the gate sheet is then open).
  async function gate(captainId,name){
+  const drawn=ctx.drawing?.();
   try{
    const r=await backend.rpc('admin_captain_payment_requests',{p_filter:{status:'pending',captain:captainId},p_limit:REQUEST_PAGE,p_offset:0});
    const rows=r?.rows||[];
+   // Another sheet was opened while this was asked: it stays, and no form comes over it.
+   if(drawn!==ctx.drawing?.()&&document.querySelector('#sheet').open)return true;
    if(!rows.length){if(st().gate?.captain===captainId)st().gate=null;return false;}
    st().gate={captain:captainId,name,remaining:rows.length};current=null;
    ctx.openSheet(gateSheet(name,rows,!!r.can_decide));
@@ -258,7 +267,7 @@ export function captainRequestsController(ctx){
   if(a==='creq-tab'){s.status=v;s.offset=0;s.result=null;void load();return;}
   if(a==='creq-page'){s.offset=Math.max(0,s.offset+(v==='next'?REQUEST_PAGE:-REQUEST_PAGE));void load();return;}
   if(a==='creq-clear'){s.kind=s.method=s.captain=s.q='';s.offset=0;void load();return;}
-  if(a==='creq-open'){void open(v);return;}
+  if(a==='creq-open')return open(v);
   if(a==='creq-confirm'){s.confirming=v;s.rejecting=null;repaint();document.querySelector('#sheet .creq-confirm')?.focus();return;}
   if(a==='creq-reject'){s.rejecting=v;s.confirming=null;repaint();document.querySelector('#creq-reject-form textarea')?.focus();return;}
   if(a==='creq-cancel-step'){s.confirming=null;s.rejecting=null;ctx.setDirty(false);repaint();return;}
@@ -280,5 +289,7 @@ export function captainRequestsController(ctx){
  });
  // A click anywhere on a desktop row opens its record (the request number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-creq-row]');if(!tr||e.target.closest('button,a,input,select'))return;if(getSelection()?.toString())return;void open(tr.dataset.creqRow);});
- return {load,quiet,loadSummary,quietSummary,click,submit,gate,reset:()=>{clearTimeout(searchTimer);current=null;}};
+ return {load,quiet,loadSummary,quietSummary,known,click,submit,gate,
+  // A request that a link or a notice has read already.
+  openRead(r){const s=st();s.confirming=null;s.rejecting=null;s.decided=null;show(r);},reset:()=>{clearTimeout(searchTimer);current=null;}};
 }

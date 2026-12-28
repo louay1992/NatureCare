@@ -42,7 +42,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_user_details')return answer({role:'marketer',id:uuid(31),user_id:uuid(32),name:'رنا',phone:'0900000202',status:'approved',team:{name:'فريق الفل',id:uuid(1),code:'A22001'}});
   if(name==='admin_financial_people')return answer({rows:[{person_type:'user',id:uuid(32),name:'رنا',role:'marketer',team:'فريق الفل'}]});
   if(name==='admin_user_directory')return answer({role:args.p_role,total:0,offset:0,limit:50,rows:[],counts:{}});
-  if(name==='admin_audit'){const rows=Array.from({length:50},(_,i)=>({id:1000-i-args.p_offset,kind:i%2?'products':'sales_teams',action:'UPDATE',at:hours(i),name:'سجل '+(i+args.p_offset),actor:'admin@example.test',fields:['price','name']}));
+  if(name==='admin_audit'){const rows=Array.from({length:50},(_,i)=>({id:1000-i-args.p_offset,kind:i%2?'products':'sales_teams',action:'UPDATE',at:hours(i),name:'سجل '+(i+args.p_offset),actor:'admin@example.test',fields:[i%2?'price':'default_margin','name']}));
     return answer({total:120,offset:args.p_offset,limit:50,rows:args.p_filters.kind?rows.filter(r=>r.kind===args.p_filters.kind):rows,kinds:['products','sales_teams']});}
   return answer([]);
  },
@@ -178,7 +178,7 @@ window.supabase={createClient:()=>({
   await page.goto(origin+'/console#activity');
   await page.locator('.audit-table tbody tr').first().waitFor();
   assert.equal(await page.locator('.audit-table tbody tr').count(),50);
-  assert.ok((await page.locator('.audit-table tbody tr').first().textContent()).includes('السعر، الاسم'));
+  assert.ok((await page.locator('.audit-table tbody tr').first().textContent()).includes('الحقول المتغيرة: اسم الفريق، نسبة المشرفة'));
   await page.locator('[data-audit-filter="kind"]').selectOption('products');
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_audit').pop()[1].p_filters.kind==='products');
   await page.getByRole('button',{name:'التالي'}).click();
