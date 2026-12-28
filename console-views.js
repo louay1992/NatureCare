@@ -54,7 +54,7 @@ const search=(value,placeholder='البحث في هذه الصفحة…')=>`<lab
 export const sidebarToggle=rail=>`<button type="button" class="sidebar-toggle" data-action="sidebar-toggle" aria-controls="sidebar" aria-expanded="${!rail}" data-tip="${rail?'توسيع القائمة':'طي القائمة'}">${icon('sidebar-simple')}<span>${rail?'توسيع القائمة':'طي القائمة'}</span></button>`;
 export function shell(s){
   const active=ROUTES.find(r=>r[0]===s.route)||ROUTES[0],alerts=attentionItems(s).length;
-  return `<div class="workspace ${s.compact?'compact':''} ${s.rail?'rail':''}"><aside class="sidebar" id="sidebar"><a class="brand" href="/console#${s.routes?.[0]?.[0]||'home'}" aria-label="NatureCare الرئيسية">${bloom()}<span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a>
+  return `<div class="workspace ${s.compact?'compact':''} ${s.rail?'rail':''}"><aside class="sidebar" id="sidebar"><div class="sheet-grip" aria-hidden="true"></div><a class="brand" href="/console#${s.routes?.[0]?.[0]||'home'}" aria-label="NatureCare الرئيسية">${bloom()}<span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a>
     <nav aria-label="القائمة الرئيسية">
       ${navigation(s.routes||ROUTES,s.route,alerts,icon)}
     </nav>

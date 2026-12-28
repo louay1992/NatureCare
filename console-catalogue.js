@@ -14,7 +14,7 @@ import {dropZone} from './console-ui.js';
 import {pager,lastOffset} from './console-pager.js';
 import {webpCopy} from './console-webp.js';
 import {icon,button,badge,empty,noRows,clearButton,columnsButton} from './console-views.js';
-import {onPhone,phoneSheet,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
+import {openAgain,onPhone,phoneSheet,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {heads,sortField} from './console-sort.js';
 import {investStudioPanel} from './console-invest-product.js';
 import {blankThresholds,thresholdsWorkspace} from './console-customer-thresholds.js';
@@ -168,7 +168,7 @@ function rankFacts(p,r,id){
   <div><dt>${icon('chart-line-up')} «الأكثر طلبًا»</dt><dd>${place}<small title="القطع المسلّمة في آخر 30 يومًا بعد خصم المرتجع">صافي بيع 30 يومًا: ${N(p.sold_30d||0)}</small></dd></div></dl></section>`;
 }
 const select=(key,label,options,value)=>`<label class="field compact"><span>${E(label)}</span><select data-cat-filter="${key}">${options.map(([v,l])=>`<option value="${E(v)}" ${String(v)===String(value??'')?'selected':''}>${E(l)}</option>`).join('')}</select></label>`;
-const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?'open':''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel">${panel}</div></details>`;
+const popover=(name,st,summary,panel,cls='',title='')=>`<details class="popover ${cls}" data-popover="${name}" ${st.popover===name?openAgain(name):''}><summary${title?` title="${E(title)}"`:''}>${summary}</summary><div class="popover-panel ${name}-panel">${panel}</div></details>`;
 
 const availCell=(p,av)=>`<td class="avail-cell">${availabilityBadge(p.id,av?.[p.id],{loading:!av,compact:true})}</td>`;
 // Rows reserve the same space as the empty tile. Cards keep their responsive aspect ratio.

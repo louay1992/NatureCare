@@ -29,7 +29,13 @@ export function paintTabbar(route,badges={}){
  }
  markTabbar(route);
 }
-export function setMenuExpanded(open){for(const b of document.querySelectorAll('[data-action="menu"][aria-controls="sidebar"]'))b.setAttribute('aria-expanded',String(open));}
+/** The Back gesture of a phone closes what stands over the page before it leaves the section, where the browser lends it (CloseWatcher). */
+const backs=new Map();
+export function backCloses(name,open,close){
+ backs.get(name)?.destroy();backs.delete(name);if(!open||!phone()||typeof CloseWatcher!=='function')return;
+ try{const w=new CloseWatcher();w.onclose=()=>{if(backs.get(name)===w){backs.delete(name);close();}};backs.set(name,w);}catch{/* the browser gives one to a press alone */}
+}
+export function setMenuExpanded(open){for(const b of document.querySelectorAll('[data-action="menu"][aria-controls="sidebar"]'))b.setAttribute('aria-expanded',String(open));backCloses('menu',open,()=>{if(document.querySelector('.workspace.menu-open'))document.querySelector('.mobile-shade')?.click();});}
 
 // History: each section is a step, and so is each record level. Back returns to the previous step and its list position.
 // A programmatic rewind (closing a record with its own button) is asynchronous, so pushes wait for it to land.

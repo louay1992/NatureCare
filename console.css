@@ -2293,7 +2293,12 @@ table .num{text-align:end;font-variant-numeric:tabular-nums}
 /* ===== App shell (owner's mobile-first brief, 4 December 2026): phone bottom bar and «المزيد», records full screen
    on phones and beside their list on desktop, cards, filter sheets, the thumb action, and their motion. ===== */
 :root{--ease-out:cubic-bezier(.16,1,.3,1);--ease-pop:cubic-bezier(.34,1.56,.64,1);--ease-drawer:cubic-bezier(.32,.72,0,1);--tabbar-h:calc(56px + min(.5rem,12px));--tab-text:min(.75rem,16px);--bar-title:min(.9375rem,20px);--topbar-h:calc(40px + 1.5rem);--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);--record-w:clamp(400px,36vw,560px);--scrim:#10291fb3}
-.tabbar,.record-cards,.order-cards-list,.popover-sheet-head,.record-back{display:none}
+.tabbar,.record-cards,.order-cards-list,.popover-sheet-head,.record-back,.sheet-grip{display:none}
+/* A sheet of a phone rises, and goes on when a finger lets it go (console-sheets.js), by one spring of .35s that does not
+   overshoot; --sheet-shade is how much of the shade behind it is left (its element alone, so that nothing under it is computed again). */
+@property --sheet-shade{syntax:'<number>';inherits:false;initial-value:1}
+:root{--sheet-in:.32s var(--ease-drawer)}
+@supports(transition-timing-function:linear(0,1)){:root{--sheet-in:.36s linear(0,.029 4%,.097 8%,.211 13%,.334 18%,.453 23%,.559 28%,.668 34%,.756 40%,.834 47%,.896 55%,.942 64%,.972 74%,.990 86%,1)}}
 .orders-table tbody tr[data-current] td,.ops-table tbody tr[data-current] td,tr[data-transfer-row][data-current] td,tr[data-finance-row][data-current] td{background:var(--mint)}
 .orders-table tbody tr[data-current] td:first-child,.ops-table tbody tr[data-current] td:first-child,tr[data-transfer-row][data-current] td:first-child,tr[data-finance-row][data-current] td:first-child{box-shadow:inset -3px 0 0 var(--forest)}
 #sheet.record.nested .record-back{display:inline-flex}
@@ -2392,8 +2397,15 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 
  /* «المزيد»: every other section, in a sheet that rises from the bottom over a 70% scrim. */
  .sidebar{inset-block:auto 0;inset-inline:0;width:100%;max-height:min(86dvh,760px);border:0;border-radius:24px 24px 0 0;transform:translateY(105%);transition:transform .2s var(--ease-out),visibility 0s .2s;visibility:hidden;pointer-events:none;padding:10px 16px calc(16px + var(--safe-b));overflow:auto;overscroll-behavior:contain;z-index:31;box-shadow:0 -12px 40px #183c3226}
- .workspace.menu-open .sidebar{transform:none;visibility:visible;pointer-events:auto;transition:transform .32s var(--ease-drawer),visibility 0s}
- .sidebar::before{content:'';display:block;flex:none;width:40px;height:4px;border-radius:2px;background:#cfd6cc;margin:0 auto 12px}
+ .workspace.menu-open .sidebar{transform:none;visibility:visible;pointer-events:auto;transition:transform var(--sheet-in),visibility 0s}
+ :is(#sheet[open]:not(.record),#confirm.order-return-dialog[open]){animation:sheet-rise var(--sheet-in)}
+ /* The bar of a sheet and the head under it are where a finger takes it. */
+ .sheet-grip{display:block;flex:none;position:sticky;inset-block-start:-10px;z-index:2;height:26px;margin:-10px -16px 0;background:inherit}
+ .sheet-grip::before{content:'';position:absolute;inset-block-start:10px;inset-inline:calc(50% - 20px);height:4px;border-radius:2px;background:#cfd6cc}
+ :is(.sheet-grip,.sidebar .brand,.popover-sheet-head,#sheet:not(.record) .sheet-head,.or-head,.contact-head,.club-drawer-head,.ap-sheet .ads-dialog-head,.tc-portal dialog:has(>.tc-filters) .tc-modal-title){touch-action:pan-x pinch-zoom}
+ :is(#sheet:not(.record,:has(>:is(.prices,.amb-studio))) .sheet-head,.contact-head,.club-drawer-head,.ap-sheet .ads-dialog-head,.tc-portal dialog:has(>.tc-filters) .tc-modal-title)::before{content:'';position:absolute;inset-block-start:6px;inset-inline:calc(50% - 20px);height:4px;border-radius:2px;background:#cfd6cc}
+ :is(.contact-head,.club-drawer-head,.ads-dialog-head,.tc-modal-title){position:relative}
+ dialog::backdrop{--sheet-shade:inherit;opacity:var(--sheet-shade,1)}
  .sidebar .workspace-label,.sidebar .sidebar-toggle,.sidebar .version-pill{display:none}
  .sidebar .brand{margin-bottom:8px}
  .sidebar nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;align-content:start}
@@ -2401,7 +2413,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .sidebar .nav-item{min-height:48px;font-size:14px;border-radius:12px;padding-inline:10px;gap:10px}
  .sidebar .nav-item span{overflow-wrap:anywhere;line-height:1.4}
  .mobile-shade{display:block;position:fixed;inset:0;border:0;background:var(--scrim);backdrop-filter:none;z-index:30;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s var(--ease-out),visibility 0s .2s}
- .workspace.menu-open .mobile-shade{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .24s var(--ease-out),visibility 0s}
+ .workspace.menu-open .mobile-shade{backdrop-filter:none;opacity:var(--sheet-shade,1);visibility:visible;pointer-events:auto;transition:opacity .24s var(--ease-out),visibility 0s}
 
  /* Records full screen: enter from the left edge (forward in RTL), leave the same way on back. */
  #sheet.record{inset:0;width:100%;max-width:100%;height:var(--vvh,100dvh);max-height:none;border:0;border-radius:0;margin:0;padding:0;overscroll-behavior:contain}
@@ -2464,7 +2476,8 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .bars-still .orders-bar::before,.bars-still :is(.orders-bar>*,.orders-bar-end>*,.club-nav,.inv-nav,.incs-dock){transition:none}
  /* What a key reaches under the standing bar stops below it. */
  html{scroll-padding-block-start:var(--bar-h,0px)}
- .orders-bar:has(details[open]){z-index:45}
+ .orders-bar{transition:z-index 0s .2s}
+ .orders-bar:has(details[open]){z-index:45;transition:none}
  .orders-bar .orders-title{font-size:20px;flex:1 1 auto}
  .orders-bar .page-search{order:2;flex:1 1 100%;max-width:none;min-height:44px}
  .orders-bar .page-search input{min-height:42px}
@@ -2479,9 +2492,15 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .kb-open .orders-bar [data-action=order-new]{display:none}
  .orders-panel .pager{padding-bottom:88px}
 
- /* Popovers rise as bottom sheets over the scrim; the summary's ::before is the scrim, so a tap outside closes. */
- .popover[open]>summary::before{content:'';position:fixed;inset:0;background:var(--scrim);z-index:40;cursor:default;animation:scrim-in .24s var(--ease-out)}
- .popover[open]>.popover-panel,.popover.wide[open]>.popover-panel,.popover.end[open]>.popover-panel{position:fixed;inset-inline:0;inset-block:auto var(--kb,0px);top:auto;width:auto;min-width:0;max-width:none;max-height:min(85dvh,calc(var(--vvh,100dvh) - 24px));overflow:auto;overscroll-behavior:contain;margin:0;border:0;border-radius:24px 24px 0 0;padding:0 16px calc(16px + var(--safe-b));z-index:41;box-shadow:0 -12px 40px #183c3233;animation:sheet-rise .3s var(--ease-out)}
+ /* Popovers rise as bottom sheets over the scrim; the summary's ::before is the scrim, so a tap outside closes. They leave
+    the way they came (plans/039): ::details-content keeps what is folded on the screen for that long, and neither the sheet nor
+    the scrim takes a press meanwhile. A browser without it closes them at once. */
+ .popover::details-content{transition:content-visibility .2s allow-discrete}
+ .popover>summary::before{content:'';position:fixed;inset:0;background:var(--scrim);z-index:40;cursor:default;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s var(--ease-out),visibility 0s .2s}
+ .popover[open]>summary::before{opacity:var(--sheet-shade,1);--sheet-shade:inherit;visibility:visible;pointer-events:inherit;transition:opacity .24s var(--ease-out),visibility 0s}
+ .popover>.popover-panel,.popover.wide>.popover-panel,.popover.end>.popover-panel{position:fixed;inset-inline:0;inset-block:auto var(--kb,0px);top:auto;width:auto;min-width:0;max-width:none;max-height:min(85dvh,calc(var(--vvh,100dvh) - 24px));overflow:auto;overscroll-behavior:contain;margin:0;border:0;border-radius:24px 24px 0 0;padding:0 16px calc(16px + var(--safe-b));z-index:41;box-shadow:0 -12px 40px #183c3233;transform:translateY(105%);pointer-events:none;transition:transform .2s var(--ease-out)}
+ .popover[open]>.popover-panel{transform:none;pointer-events:auto;transition:transform var(--sheet-in)}
+ @starting-style{.popover[open]>.popover-panel{transform:translateY(105%)}.popover[open]>summary::before{opacity:0}}
  .popover-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;grid-column:1/-1;position:sticky;top:0;z-index:2;margin:0 -16px 12px;padding:18px 16px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
  .popover-sheet-head::before{content:'';position:absolute;inset-block-start:6px;inset-inline:calc(50% - 20px);height:4px;border-radius:2px;background:#cfd6cc}
  .popover-sheet-head b{font-size:17px}
