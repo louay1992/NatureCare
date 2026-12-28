@@ -56,7 +56,7 @@ import {leadershipController,teamRequestsController,LEADERSHIP_ROUTE} from './co
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
 import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE,OPEN,HOME_ORDERS,homeOrders,setHomeOrders} from './console-home.js';
 import {paintHomeLive} from './console-home-live.js';
-import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
+import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,catalogueLines,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dateKey,saleState} from './console-catalogue.js';
 import {pageTarget,lastOffset,PAGE_SIZES,pagerSpots,settlePagers,pagerFocus,restorePagerFocus,revealPaged} from './console-pager.js';
 import {consoleLive,patchHTML} from './console-live-view.js';
@@ -76,6 +76,7 @@ import {createListWork} from './console-list-work.js';
 import {createSorts,sortField} from './console-sort.js';
 import {createListSteps} from './console-list-steps.js';
 import {createOrderSteps} from './console-order-steps.js';
+import {createPriceTable} from './console-product-prices.js';
 import {openShortcuts,shortcutRows,searchField,typing as inField,wireShortcuts} from './console-shortcuts.js';
 import {personalReturnDialog} from './console-personal-returns.js';
 import {exchangeDesk} from './console-exchanges.js';
@@ -465,6 +466,18 @@ const orderWork=createOrderSteps({backend,work,...feedback,promptAction,working,
 // What is done to several follow-ups and to several teams (console-list-steps.js).
 const listSteps=createListSteps({backend,ask:feedback.ask,postpone:orderWork.actions.find(a=>a.id==='postpone'),canPostpone:()=>canEdit('orders')&&orderSteps,
  canCall:()=>canEdit('followups')&&state.captainOps.results,canSwitch:()=>state.teams.tab==='live'&&canEdit('teams')});
+// «تعديل الأسعار» (console-product-prices.js): the ticked products, or a whole category, in one table of prices.
+const priceWork=createPriceTable({sheet,backend,...feedback,verifyAccess:()=>verifyAccess(),closeSheet:()=>closeSheet(),level:sheetLevel,openSheet:html=>{editor=null;dirty=false;openSheet(html);},
+ setDirty:v=>{dirty=v;},setBusy:v=>{busy=v;},held:()=>held(),session:()=>generation,canEdit:()=>canEdit('catalogue'),catalogue:()=>state.catalogue.data,settings:()=>state.data.settings,
+ order:()=>catalogueLines(state),painted:()=>{if(state.route==='catalogue'&&!state.catalogue.loading)paintCatalogue();},
+ // What was in the table is done with: its ticks go, those of its options too, and the list shows the new prices.
+ async saved(ids,tabled){
+  const c=state.catalogue,done=new Set(tabled);
+  c.selected=c.selected.filter(id=>!done.has(id)&&!done.has(c.data?.products.find(p=>p.id===id)?.family_id));
+  await refreshAfterWrite('catalogue');
+  if(document.activeElement===document.body)document.querySelector('#page [data-select-all]')?.focus({preventScroll:true});
+ }});
+state.canPrice=()=>priceWork.ready();
 // «إعدادات حوافز التوصيل» (console-incentive-settings.js): the tier plans and switching incentives on.
 const incentiveSettingsWork=incentiveSettingsController({state,backend,render:()=>render(),...feedback,verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openSheet(html);},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
@@ -574,7 +587,7 @@ function resetSessionReads(){
 }
 function clean(){
  messages.clear();
- work.reset();orderWork.reset();listSteps.reset();orderSteps=null;sorts.reset();keptFilters.stop();
+ work.reset();orderWork.reset();listSteps.reset();orderSteps=null;sorts.reset();priceWork.reset();keptFilters.stop();
  access.reset();
  orderDraft=null;captainWork.reset();closeContacts();
  live.stop();
@@ -1360,7 +1373,7 @@ async function loadCatalogue(inquiries){
  if(c.tab==='offers'&&c.offerView==='report')void loadOfferReport();
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation){c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};if(c.availability)c.data.availability=c.availability;if(state.scoped&&state.route==='catalogue')state.data.products=c.data.products;}}
  catch(e){if(read===catalogueRead&&snapshot===generation)c.error=arabicError(e,'تعذّر تحميل المنتجات والأصناف.');}
- finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();c.rankPulse=false;}
+ finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();c.rankPulse=false;void priceWork.learn();}
   if(read===catalogueRead||snapshot!==generation)for(const done of catalogueWaiters.splice(0))done();}
 }
 function paintCatalogue(){
@@ -2064,6 +2077,27 @@ function attachSequence(route,id){
    return ({staff:showUser,teams:showTeam})[target](next).then(()=>{place();if(session===generation&&sheet.open){settle('swap');sheet.scrollTop=0;}});
   }
  });
+}
+// «السابق» and «التالي» of a product walk through the products as they are listed, and keep the open tab. What is typed is asked
+// about first (openFamilyProduct). On a desk they stand in the foot of the file, which is always seen.
+function attachProductSequence(id){
+ if(sheetDepth>1||!canRead('catalogue'))return;
+ showSequence(sheet,state,'catalogue',id,{host:studioForm()?.querySelector(phone()?'.studio-main':'.sheet-footer'),
+  sizes:{},blocked:()=>busy||!state.user||!canRead('catalogue'),notify,
+  async open(route,next,action,delta){
+   const session=generation;
+   await openFamilyProduct(next+':'+(sheet.querySelector('.studio-tab.active')?.dataset.value||''));
+   if(session!==generation||!sheet.open||state.route!==route||linked?.id!==next)return;
+   // The list goes on behind it: closing the file returns to the row of this product.
+   const c=state.catalogue,{query,offset,size}=catalogueSlice(c,catalogueRows(c.data,c.filters,state.sorts),state.sorts?.of('products'));
+   const here=Math.floor(catalogueLines(state).indexOf(next)/size)*size;
+   if(here!==offset){c.page={query,offset:here};paintCatalogue();}
+   returnKey={action,value:'product:'+next};returnFocus=findByKey(returnKey);
+   returnFocus?.scrollIntoView({block:'nearest',behavior:'instant'});listScroll=window.scrollY;
+   const [back,on]=sheet.querySelectorAll('.nc-sequence button'),control=delta>0?on:back,at=control?.disabled?(delta>0?back:on):control;
+   // The file is drawn anew, so the button is another one: it says whose file this is now.
+   at?.setAttribute('aria-describedby','sheet-title');at?.focus({preventScroll:true});
+  }});
 }
 // The way from an order to its people. The live view keeps it (console-live-view.js), so it is drawn again only for others.
 function linkOrderProfiles(o){
@@ -2827,7 +2861,7 @@ async function edit(value){
  if(!canEdit()){
   if(kind==='product'&&id&&canRead('catalogue')){
    const product=state.catalogue.data?.products.find(item=>item.id===id);
-   if(product){editor=null;openSheet(productSheet(product,state.data),{at:{kind:'product',id}});}
+   if(product){editor=null;openSheet(productSheet(product,state.data),{at:{kind:'product',id}});attachProductSequence(id);}
   }
   return;
  }
@@ -2899,7 +2933,7 @@ async function edit(value){
  }
  if(kind==='user-edit'){const [role,uid]=id.split('~'),d=state.users.details;state.data.userEdit=d&&d.role===role&&d.id===uid?d:{role,...state.users.result?.rows.find(r=>r.id===uid)};}
  if(kind==='captain-areas')editor.originalAreas=state.data.areas.filter(a=>a.captain_id===id&&coverageMode(a)==='delivery').map(a=>a.id);
- if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data),{at:kind==='product'?{kind,id}:null});studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();return;}
+ if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data),{at:kind==='product'?{kind,id}:null});studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();if(kind==='product')attachProductSequence(id);return;}
  if(kind==='collection'){openSheet(collectionForm(id,state.data,state.catalogue.data));return;}
  if(kind==='earn-assign'&&state.route==='pickups'&&(state.pickups.error||state.pickups.loading))return notify('يلزم تحديث سجل القبض قبل إعادة الإسناد.',{kind:'info'});
  const html=editForm(kind,id,{...state.data,userEdit:editor.account||state.data.userEdit,referral:editor.referral,pickupDirectory:state.pickups.result});
@@ -4240,6 +4274,8 @@ document.addEventListener('click',async e=>{
  }
  if(a==='cat-select-none'){state.catalogue.selected=[];paintCatalogueSelection();}
  if(a==='cat-bulk')await bulkProducts(v);
+ if(a==='prices-open'){const c=state.catalogue;return priceWork.open(v?(c.data?.products||[]).filter(p=>p.category_id===v).map(p=>p.id):c.selected);}
+ if(a.startsWith('prices-'))return priceWork.click(a,v,b);
  if(a==='cat-one'){const [action,pid]=v.split(':');await switchSale(action,pid,b);return;}
  if(a==='collection-delete'){const x=state.catalogue.data?.collections.find(y=>y.id===v);if(x&&!busy&&await confirmAction('حذف المجموعة «'+x.name+'»؟','تختفي من تطبيق المسوّقة. المنتجات نفسها لا تتأثر.','حذف المجموعة','danger',{busy:'جارٍ الحذف…',failure:'تعذّر حذف المجموعة. يمكن إعادة المحاولة.',run:holding(()=>backend.rpc('admin_delete_collection',{p_id:v}))})){notify('حُذفت المجموعة.');await loadCatalogue();}}
  if(a==='col-up'){const li=b.closest('.col-item');if(li?.previousElementSibling){li.parentElement.insertBefore(li,li.previousElementSibling);dirty=true;}}

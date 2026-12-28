@@ -160,6 +160,8 @@ jobs:
               node tests/console-list-steps-browser.cjs
           - group: links
             commands: node tests/console-links-browser.cjs
+          - group: prices
+            commands: node tests/console-price-table-browser.cjs
           - group: filters
             commands: FILTERS_PART=1 node tests/console-filters-browser.cjs
           - group: filters-own

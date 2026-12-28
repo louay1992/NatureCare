@@ -371,6 +371,9 @@ export class ConsoleBackend {
   orderTrace(id){return this.rpc('admin_order_trace',{p_order:id});}
   productHistory(id){return this.rpc('admin_product_history',{p_product:id});}
   productsBulk(ids,action,value){return this.rpc('admin_products_bulk',{p_ids:ids,p_action:action,p_value:value});}
+  // The prices of several products (20261231035600): a review makes the same writes and takes them back. items: {id, was, set}.
+  // `request` is made once for a press of «حفظ» and kept for every retry of it.
+  productPrices(items,{request=null,preview=true}={}){return this.rpc('admin_product_prices_save',{p_items:items,p_request:request,p_preview:preview});}
   orders(filters,offset,limit=50){return this.rpc('admin_order_directory',{p_filters:filters,p_limit:limit,p_offset:offset});}
   orderFull(id){return this.rpc('admin_order_details',{p_order:id});}
   // The newest 5,000 orders with their items, 500 at a time: one call for all of them outlives the server's 8 seconds.
