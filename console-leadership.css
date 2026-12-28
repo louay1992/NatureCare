@@ -158,16 +158,12 @@
 /* «حوالات شام كاش» (console-tsa.css) has rows and forms of the same names: each section keeps to its own root. */
 :where(.tr-panel) .tr-list{list-style:none;margin:0;padding:8px 16px 16px;display:grid;gap:8px}
 :where(.tr-panel) .tr-item{border:1px solid var(--line);border-radius:12px;background:#fff}
-:where(.tr-panel) .tr-item.is-open{border-color:var(--brand)}
 :where(.tr-panel) .tr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px;align-items:center}
 :where(.tr-panel) .tr-main{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}:where(.tr-panel) .tr-main b{overflow-wrap:anywhere}
 :where(.tr-panel) .tr-main small,:where(.tr-panel) .tr-col small{color:var(--muted);font-size:12px}
 :where(.tr-panel) .tr-col{display:none}
 :where(.tr-panel) .tr-row>.button,:where(.tr-panel) .tr-row>.badge{grid-row:1;grid-column:2}
-:where(.tr-panel) .tr-form{margin:0;padding:0 14px 14px}
-:where(.tr-panel) .tr-form .ld-actions{position:static;margin:0;padding:0;background:none}
-@media(min-width:761px){:where(.tr-panel) .tr-row{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr) auto}:where(.tr-panel) .tr-col{display:flex;flex-direction:column;font-size:13px}:where(.tr-panel) .tr-row>.button,:where(.tr-panel) .tr-row>.badge{grid-row:auto;grid-column:auto}
- :where(.tr-panel) .tr-form{grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end}:where(.tr-panel) .tr-form .ld-error{grid-column:1/-1;order:1}}
+@media(min-width:761px){:where(.tr-panel) .tr-row{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr) auto}:where(.tr-panel) .tr-col{display:flex;flex-direction:column;font-size:13px}:where(.tr-panel) .tr-row>.button,:where(.tr-panel) .tr-row>.badge{grid-row:auto;grid-column:auto}}
 
 /* Active marketers against the capacity in the teams directory. */
 .team-capacity{display:inline-grid;gap:3px;min-width:92px}

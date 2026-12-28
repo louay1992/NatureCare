@@ -52,7 +52,7 @@ window.dropLive=()=>{window.joinAnswer='CHANNEL_ERROR';for(const list of Object.
 window.supabase={createClient:()=>({
  // window.signedOut: nobody has signed in yet, and the login form lets anyone in.
  auth:{getSession:async()=>({data:{session:window.signedOut?null:session}}),signInWithPassword:async()=>{window.signedOut=false;return {data:{session},error:null};},onAuthStateChange:f=>{window.authChange=f;return {};},stopAutoRefresh:()=>{}},
- from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[]}[table]||[];
+ from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[],price_requests:window.priceRequests?.filter(r=>r.status==='pending')||[]}[table]||[];
   const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},
  realtime:{setAuth:async()=>{},disconnect:async()=>{}},getChannels:()=>Object.values(window.rooms).flat(),
@@ -84,7 +84,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_team_filters')return answer({supervisors:[],managers:[],deputies:[]});
   if(name==='admin_order_directory'){
    const f=args.p_filters,st=f.statuses||[],count=s=>S.orders.filter(o=>o.status===s).length;
-   const rows=S.orders.filter(o=>(!st.length||st.includes(o.status)||st.includes('waiting')&&o.status==='new'&&!o.captain_id)&&(!f.search||(o.customer_name+o.order_no).includes(f.search)));
+   const rows=S.orders.filter(o=>(!st.length||st.includes(o.status)||st.includes('waiting')&&o.status==='new'&&!o.captain_id||st.includes('pricing')&&window.priceRequests?.some(r=>r.order_id===o.id&&r.status==='pending'))&&(!f.search||(o.customer_name+o.order_no).includes(f.search)));
    if(f.sort==='oldest')rows.reverse();
    let list=rows;
    if(!['newest','oldest','updated',undefined].includes(f.sort)){

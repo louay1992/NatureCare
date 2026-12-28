@@ -541,7 +541,7 @@ tr[data-ops-followup]{cursor:pointer}
 @keyframes goal-step-forward{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
 @keyframes goal-step-back{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
 .goal-error{margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#f7eae5;color:#9b4b3c;font-size:12px}
-.field-hint{color:var(--muted);font-size:11px;line-height:1.5}.field>label{color:#52644a}
+.field-hint{color:var(--muted);font-size:11px;line-height:1.5}.field>label{color:var(--muted)}
 .goal-chip-row{display:flex;flex-wrap:wrap;gap:8px}
 .goal-chip{min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12px;transition:background-color .2s var(--curve),border-color .2s var(--curve),transform .12s var(--curve)}
 .goal-chip:hover{border-color:var(--brand);background:var(--mint)}.goal-chip:active{transform:scale(.96)}
@@ -3223,7 +3223,11 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 /* Two balances of a captain who runs shipping areas (owner, 5 December 2026). */
 .scope-split{display:block;font-size:11px;color:var(--muted);margin-top:4px}.record-card .scope-split{grid-column:1/-1}.scope-choice{border:1px solid var(--line);border-radius:12px;padding:8px 16px;margin:0}.scope-choice legend{padding-inline:8px;font-size:12px;color:#52644a}
 /* The captain's sheet while its balances are reread: the same shape, and no figure until it is fresh. */
-.account-loading i{display:block;width:45%;height:28px;border-radius:6px;background:#d8e7d3;animation:pulse 1.5s var(--curve) infinite alternate}.account-wait{min-height:120px}.payment-cap{font-variant-numeric:tabular-nums}
+.account-loading i{display:block;width:45%;height:28px;border-radius:6px;background:#d8e7d3;animation:pulse 1.5s var(--curve) infinite alternate}.account-wait{min-height:120px}.payment-line{display:flex;gap:8px}.payment-line input{flex:1 1 auto;min-width:0}.payment-line .button{flex:none;min-height:44px}.payment-left{margin:4px 0 0;font-weight:600;color:var(--brand)}.payment-left:empty{display:none}
+/* The money of a captain's round, above what the round holds (console-captain-ops.js). */
+.round-money{margin-top:12px}.round-owes{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.round-owes div{display:grid;gap:2px}.round-owes span{color:var(--muted);font-size:14px}.round-owes strong{font-size:22px;color:var(--ink)}.round-owes .button{color:var(--brand)}.round-owes .button span{color:inherit}
+.round-said{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-weight:600;color:var(--brand)}.round-said:focus{outline:none}.round-owes+.button{margin-top:12px}
+.payment-cap{font-variant-numeric:tabular-nums}
 /* Repeated orders (20261206100000): a short flag in the list and the cards, a block at the top of the order. The block's
    glyph is the order splitting in two: the second sheet slides out from behind the first once (.6s, after .12s);
    with reduced motion both sheets simply sit in place. */
@@ -3588,7 +3592,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .creq-balance{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:14px 16px;border:1px dashed #cfd8cc;border-radius:16px}
 .creq-balance small{display:block;font-size:12px;color:var(--muted)}
 .creq-balance b{font:400 18px/1.6 Arial,NCArabic,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.creq-balance>div:last-child b{color:var(--forest)}
+.creq-balance>div:last-child b{color:var(--brand)}
 .creq-balance>div.over b{color:#9c3929}
 .creq-arrow{color:var(--brand)}
 .creq-arrow .icon{width:20px;height:20px;animation:creq-nudge 1.8s var(--ease-out,ease-out) 2}
@@ -3682,6 +3686,10 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .queue-step{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
 .queue-step>p{margin:0}
 #queue-error{outline:0}#queue-error:empty{display:none}
+.queue-aside{margin:0;color:var(--muted);font-size:14px}
+/* A decision's facts, and the way from a list into the queue (console-decisions.js). */
+.decision-facts{display:grid;gap:14px}.decision-facts>*{margin-block:0}#sheet .decision-facts dl.transfer-facts{margin:0}#sheet .decision-facts dl>.wide{grid-column:1/-1}#sheet .decision-facts dd small{color:var(--muted);font-weight:400}
+.decide-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 16px}.decide-row p{margin:0;padding:0;color:var(--muted);font-size:14px}@media(max-width:760px){.decide-row{flex-wrap:nowrap;padding:4px 16px 8px}.decide-row .button{flex:none}}
 .queue-end{display:grid;justify-items:center;gap:12px;padding:32px 16px;text-align:center}.queue-end>*{margin:0;max-width:44ch;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait{animation:none}.creq-proof-frame img{transition:none}}
 :root[data-motion=reduced] :is(.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait){animation:none}

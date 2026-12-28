@@ -5,7 +5,7 @@ import {orderReturnHistory} from './console-order-returns.js';
 // the full view of one order; and the spreadsheet export and import of orders.
 import {escapeHTML as E,number as N,money as M,date,lookup,amount,percent,clock,dateTime,dayKey,sheetStamp,counted} from './console-model.js';
 import {dropZone} from './console-ui.js';
-import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
+import {icon,button,badge,panelHead,noRows,clearButton,decideRow} from './console-views.js';
 import {holdFlag,heldOrders} from './console-supply.js';
 import {pager,PAGE_SIZES} from './console-pager.js';
 import {postponedFlag,postponedCells,appointmentMissed} from './console-postponed.js';
@@ -292,7 +292,7 @@ export function ordersPage(s){
    ${pager({total:res.total,offset:res.offset,size,action:'orders-page',noun:'طلب',label:'صفحات الطلبات',extra:` · مجموع المبالغ لكل النتائج <b class="amount">${st.loading||st.pageError||res.amount==null||!Number.isFinite(Number(res.amount))?'—':M(res.amount)}</b>`,
     pending:st.loading?st.paging:null,error:st.pageError,failed:st.failed,sizes:PAGE_SIZES,compact:compact()})}`;
  }
- return `<section class="panel orders-panel">${bar}${chipRow}${body}</section>`;
+ return `<section class="panel orders-panel">${bar}${chipRow}${chosen.has('pricing')&&res?.rows.length?decideRow('price'):''}${body}</section>`;
 }
 
 // ---- One order in full ----
