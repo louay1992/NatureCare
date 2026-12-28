@@ -60,7 +60,7 @@ withConsole(async open=>{
   await start();
   assert.equal(await page.evaluate(()=>document.activeElement.name),'phone',name+'the form opens on the phone');
   await page.keyboard.type('094412345');assert.equal(calls('admin_customer_by_phone').length,0,name+'an unfinished number is not looked up');
-  await page.keyboard.type('6');await said('لهذا الرقم 6 طلبات سابقة، آخرها أمس','the line of a known customer');
+  await page.keyboard.type('6');await said('6 طلبات أخرى بهذا الرقم، آخرها أمس','the line of a known customer');
   assert.deepEqual(await values(),{phone:HER,name:'سمر الحلبي',province:'p1',area:'a1',address:'المزة، شارع 7',note:''},name+'what is known fills the empty fields, the note does not');
   assert.deepEqual(calls('admin_customer_by_phone'),[{p_phone:HER}],name+'asked once');
   assert.match(await form.locator('#order-known').textContent(),/طلب جارٍ واحد.*#41.*قيد التوصيل.*كريم الورد/s,name+'her open order, before a second one');
@@ -80,10 +80,10 @@ withConsole(async open=>{
   await at('address').fill('المزة، بناء 12');await at('phone').fill('09330002');
   assert.deepEqual(await values(),{phone:'09330002',name:'',province:'',area:'',address:'المزة، بناء 12',note:'الاتصال قبل الوصول'},name+'nothing of the first customer is left under another number');
   assert.equal(await line.textContent(),'');
-  await at('phone').fill(OTHER);await said('لهذا الرقم طلب سابق واحد، أمس','one order');
+  await at('phone').fill(OTHER);await said('طلب آخر بهذا الرقم، أمس','one order');
   assert.deepEqual(await values(),{phone:OTHER,name:'هدى',province:'p1',area:'a2',address:'المزة، بناء 12',note:'الاتصال قبل الوصول'},name+'what was typed is never written over');
   // An order that is still on its way is not one of her past ones.
-  await at('phone').fill(ONE);await said('لهذا الرقم طلب واحد، أمس','the only order, which is running');
+  await at('phone').fill(ONE);await said('طلب آخر بهذا الرقم، أمس','the only order, which is running');
   // An answer that comes after the number was changed is dropped.
   let release;slow.admin_customer_by_phone=body=>body.p_phone===HER?new Promise(r=>{release=r;}):null;
   await at('phone').fill(HER);await at('phone').fill(NEW);
@@ -91,12 +91,12 @@ withConsole(async open=>{
   assert.equal(await at('name').inputValue(),'',name+'a late answer of an earlier number');assert.equal((await form.locator('#order-known').textContent()).trim(),'',name+'an unknown number says nothing');
   slow.admin_customer_by_phone=null;
   // Her area is not served any more: the rest is filled, and the area is left to choose, with a word about it.
-  await at('address').fill('');await at('phone').fill(MOVED);await said('لهذا الرقم 7 طلبات سابقة، آخرها أمس','an area that is closed');
+  await at('address').fill('');await at('phone').fill(MOVED);await said('7 طلبات أخرى بهذا الرقم، آخرها أمس','an area that is closed');
   assert.match(await form.locator('#order-known').textContent(),/طلبان جاريان.*قائمة الطلبات/s,name+'open orders older than the last five are said with the place that lists them');
   assert.deepEqual([await at('province').inputValue(),await at('area').inputValue(),await at('address').inputValue()],['p1','','المزة، شارع 7']);
   assert.match(await form.locator('#order-area-hint').textContent(),/«الميدان» ليست في القائمة/);assert.equal(await form.locator('#order-area-hint').textContent(),'منطقة آخر طلب «الميدان» ليست في القائمة الآن.');await at('area').selectOption('a1');assert.equal(await form.locator('#order-area-hint').textContent(),'');
   // The draft that comes back from the device knows what was filled: under another number it leaves as well.
-  await page.reload();await page.waitForSelector('#page>*');await settle();await start();await said('لهذا الرقم 7 طلبات سابقة، آخرها أمس','the draft that came back');
+  await page.reload();await page.waitForSelector('#page>*');await settle();await start();await said('7 طلبات أخرى بهذا الرقم، آخرها أمس','the draft that came back');
   assert.equal(await at('name').inputValue(),'لمى');await at('phone').fill(NEW);assert.deepEqual([await at('name').inputValue(),await at('area').inputValue()],['','a1'],name+'only what was chosen by hand stays');
   await leave();
 
@@ -113,8 +113,8 @@ withConsole(async open=>{
   // ---- the lookup fails, and a server that does not know it ----
   wrong.admin_customer_by_phone=[400,{code:'P0001',message:'boom'}];
   await start();await at('phone').fill(HER);await form.locator('#order-known').getByRole('button',{name:'إعادة المحاولة'}).waitFor();
-  assert.match(await form.locator('#order-known').textContent(),/تعذّر البحث عن طلبات سابقة/);wrong.admin_customer_by_phone=null;
-  await form.locator('#order-known').getByRole('button',{name:'إعادة المحاولة'}).click();await said('لهذا الرقم 6 طلبات سابقة، آخرها أمس','after another try');await leave();
+  assert.match(await form.locator('#order-known').textContent(),/تعذّرت قراءة طلبات الرقم/);wrong.admin_customer_by_phone=null;
+  await form.locator('#order-known').getByRole('button',{name:'إعادة المحاولة'}).click();await said('6 طلبات أخرى بهذا الرقم، آخرها أمس','after another try');await leave();
   wrong.admin_customer_by_phone=[404,{code:'PGRST202',message:'Could not find the function public.admin_customer_by_phone(p_phone) in the schema cache'}];
   await start();await at('phone').fill(HER);await page.waitForTimeout(200);
   assert.equal((await form.locator('#order-known').textContent()).trim(),'',name+'an older server: the form as it was');
@@ -130,7 +130,7 @@ withConsole(async open=>{
   assert.equal(await submit.isDisabled(),false,name+'«إنشاء الطلب» is never dead');
   await submit.click();assert.match(await form.locator('.field:has([name=phone])').textContent(),/يلزم كتابة رقم موبايل الزبون/,name+'a missing field is said at the field');
   assert.match(await form.locator('[data-pick=product]').textContent(),/يلزم اختيار المنتج/);assert.equal(quotes().length>0&&calls('commerce_admin_submit_direct_order').length>0,false);
-  await at('phone').fill(HER);await said('لهذا الرقم 6 طلبات سابقة، آخرها أمس','known again');
+  await at('phone').fill(HER);await said('6 طلبات أخرى بهذا الرقم، آخرها أمس','known again');
   const count=quotes().length;slow.commerce_admin_quote_direct_order=()=>new Promise(r=>{release=r;});
   await add('ورد','كريم الورد');
   await submit.filter({hasText:'جارٍ الاحتساب…'}).waitFor();assert.equal(await submit.isDisabled(),true,name+'the button says what it waits for');
@@ -174,7 +174,7 @@ withConsole(async open=>{
 
   // ---- the answer to «إنشاء الطلب» while the last field still has the focus ----
   // A tap on a phone does not take the focus: the press comes from the page itself, as it does there.
-  await start();await at('phone').fill(HER);await said('لهذا الرقم 6 طلبات سابقة، آخرها أمس','known for the press');await add('ورد','كريم الورد');await page.clock.fastForward(500);await box.waitFor();
+  await start();await at('phone').fill(HER);await said('6 طلبات أخرى بهذا الرقم، آخرها أمس','known for the press');await add('ورد','كريم الورد');await page.clock.fastForward(500);await box.waitFor();
   const wrote=()=>calls('commerce_admin_submit_direct_order'),problem=form.locator('#order-form-error'),tap=async text=>{await at('note').click();await page.keyboard.type(text);await submit.evaluate(b=>b.click());};
   for(const [answer,words] of [[[400,{code:'P0001',message:'المنتج لم يعد متاحًا'}],/المنتج لم يعد متاحًا/],['lost',/لم يصل|انقطع|الاتصال/]]){
    wrong.commerce_admin_submit_direct_order=answer;await tap(' أ');
@@ -188,7 +188,7 @@ withConsole(async open=>{
   wrong.commerce_admin_submit_direct_order=null;await leave();
 
   // ---- products and marketers by typing ----
-  await start();await at('phone').fill(HER);await said('لهذا الرقم 6 طلبات سابقة، آخرها أمس','known once more');
+  await start();await at('phone').fill(HER);await said('6 طلبات أخرى بهذا الرقم، آخرها أمس','known once more');
   await search.click();await options.first().waitFor();assert.equal(await options.count(),3,name+'the list opens before anything is typed');
   // A phone brings the field to the middle of the screen a moment later (console-shell.js): its list still ends above the buttons.
   await page.waitForTimeout(900);
@@ -213,7 +213,7 @@ withConsole(async open=>{
   await leave();
 
   // ---- her open order, and back to the new one ----
-  await start();await at('phone').fill(HER);await said('لهذا الرقم 6 طلبات سابقة، آخرها أمس','before opening');await add('ورد','كريم الورد');
+  await start();await at('phone').fill(HER);await said('6 طلبات أخرى بهذا الرقم، آخرها أمس','before opening');await add('ورد','كريم الورد');
   mode.answers.admin_order_details={id:'o41',order_no:41,status:'in_delivery',order_source:'operations',customer_name:'سمر',customer_phone:HER,total:107,delivery_fee:7,created_at:known.last_order_at,items:[]};
   await form.locator('#order-known').getByRole('button',{name:/#41/}).click();
   await page.locator('#sheet').getByRole('heading',{name:'الطلب #41'}).waitFor();assert.equal(await page.locator('#confirm').evaluate(d=>d.open),false,name+'nothing is lost, so nothing is asked');
