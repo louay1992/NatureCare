@@ -55,5 +55,7 @@ export function stepWindow({name='',title,sub='',body,label,ready,check,run=null
   form.querySelector('h2').focus({preventScroll:true});
  });
 }
+/** One is on screen: Back closes it alone (popstate in console-app.js). */
+export const stepOpen=()=>open.size>0;
 /** The session ended: what is asked goes with it. */
 export function closeSteps(){for(const entry of [...open])entry.drop();}

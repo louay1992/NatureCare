@@ -88,6 +88,22 @@ test('a lost answer is sent again as the same request, and nothing is said to be
  assert.equal(await picked(page),0);await page.locator('.nc-pickbar').waitFor({state:'hidden'});
 });
 
+test('an answer that comes after the session ended says nothing and frees nothing in the next one',async t=>{
+ const page=await orders(t,waiting);
+ await page.evaluate(()=>{window.go=[];const lost=()=>new Promise((_,no)=>window.go.push(()=>no(Object.assign(Error('Failed to fetch'),{name:'TypeError'}))));window.replies={...window.replies,admin_orders_assign:lost,admin_orders_status:lost};});
+ const out=()=>page.evaluate(()=>{window.signedOut=true;window.authChange('SIGNED_OUT',null);}),again=async()=>{
+  await page.locator('#login-form input[type=email]').fill('qa@example.test');await page.locator('#login-form input[type=password]').fill('password-1');await page.locator('#login-form button[type=submit]').click();
+  await page.locator('.nav-item[href$="#orders"]').click();await box(page,159).waitFor();};
+ // A state pressed in its row, and the session ends before the words that it is on its way.
+ await line(page,156).locator('[data-status-menu]').first().click();await page.locator('[data-status-act]').locator('visible=true').filter({hasText:'لم يرد'}).first().click();await page.waitForFunction(()=>go.length===1);
+ await out();await page.locator('#login-form').waitFor();await page.waitForTimeout(600);assert.equal(await page.locator('.nc-message').count(),0);
+ await again();await box(page,159).check();await act(page).click();await page.waitForFunction(()=>go.length===2);
+ await page.evaluate(()=>go[0]());await page.waitForTimeout(300);
+ // The step of this session is still on its way: nothing else is ticked or sent meanwhile.
+ await box(page,158).click({timeout:1500}).catch(()=>{});assert.equal(await box(page,158).isChecked(),false);
+ await act(page).click({timeout:1500}).catch(()=>{});assert.equal((await calls(page,'admin_orders_assign')).length,1);
+});
+
 test('too many orders for the same products go out in parts, and «تراجع» takes every part back',async t=>{
  const page=await orders(t,waiting);
  await page.evaluate(()=>{window.replies={admin_orders_assign:()=>{window.replies=null;return Promise.reject(Object.assign(new Error('طلبات كثيرة تنتظر المنتجات نفسها؛ الحد الآن في المرة الواحدة: 2'),{code:'PT409'}));}};});

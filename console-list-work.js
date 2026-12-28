@@ -55,7 +55,7 @@ export const tickMode=picks=>picks?.ready?`<button type="button" class="button s
 
 // ---- the answer of a step ---------------------------------------------------------------------------------------------
 const few=n=>n%100>=3&&n%100<=10,agree=(n,[one,many])=>few(n)?many:one;
-const ended=text=>/[.؟!]$/.test(text)?text:text+'.';
+export const ended=text=>/[.؟!]$/.test(text)?text:text+'.';
 const idOf=r=>r.order_id??r.id;
 /** The answers of one press that went out in parts, as one. `undo`: the requests that can be taken back, the last first. */
 export function joinSteps(answers){
@@ -252,12 +252,12 @@ export function createListWork(host){
   const session=host.session(),live=()=>session===host.session();let failure=null;
   running=true;host.setBusy(true);const words=spec.busy||'جارٍ التنفيذ…',free=host.working(target,words);
   // A step without a button of its own (a state pressed in its row) says in words that it is on its way, once it takes a while.
-  let quiet=()=>{};const slow=target?0:setTimeout(()=>{quiet=notify(words,{kind:'info',key:'step',stay:Infinity});},400);
+  let quiet=()=>{};const slow=target?0:setTimeout(()=>{if(live())quiet=notify(words,{kind:'info',key:'step',stay:Infinity});},400);
   try{
    if(!await host.verifyAccess()||!live()){clearTimeout(slow);quiet();return null;}
    while(queue.length){
     const {ids,request}=queue[0];
-    try{const answer=await spec.send(ids,request,values);if(!live())return null;answers.push({...answer,request});queue.shift();}
+    try{const answer=await spec.send(ids,request,values);if(!live()){quiet();return null;}answers.push({...answer,request});queue.shift();}
     catch(e){
      const room=roomOf(e);if(!room||room>=ids.length)throw e;
      const parts=[];for(let i=0;i<ids.length;i+=room)parts.push({ids:ids.slice(i,i+room),request:crypto.randomUUID()});
@@ -265,8 +265,9 @@ export function createListWork(host){
     }
    }
   }catch(e){failure=e;}
-  finally{running=false;host.setBusy(false);free();clearTimeout(slow);}
-  if(!live())return null;
+  // An answer for a session that ended is nobody's: the next one has its own step on its way.
+  finally{if(live()){running=false;host.setBusy(false);}free();clearTimeout(slow);}
+  if(!live()){quiet();return null;}
   const retry=failure&&again(failure)?{label:'إعادة المحاولة',run:()=>send(spec,records,values,null,{list:name,queue,answers})}:null;
   if(failure&&missingFunction(failure))missing.add(spec.id);
   const why=!failure?'':missingFunction(failure)?GONE:failure.code==='57014'?SLOW:arabicError(failure,undefined,{write:true});
@@ -281,11 +282,11 @@ export function createListWork(host){
  async function reasons(spec,values,answers,item){
   const needs=answers.flatMap(a=>a.results||[]).filter(r=>r.needs_reason);
   if(!spec.reason||!needs.length)return;
-  let more=null,sent={};const ids=needs.map(idOf);
+  let more=null,sent={};const ids=needs.map(idOf),session=host.session();
   await host.ask({label:'متابعة',busy:spec.busy,...spec.reason(needs.map(r=>({...item(r),reason:r.reason}))),fields:[{name:'reason',type:'textarea',label:'السبب',required:true,maxlength:300,check:text=>text.length<3?'السبب من 3 أحرف على الأقل.':''}],
    async run({reason}){
     if(sent.reason!==reason)sent={reason,request:crypto.randomUUID()};
-    host.setBusy(true);try{more={...await spec.send(ids,sent.request,{...values,reason}),request:sent.request};}finally{host.setBusy(false);}
+    host.setBusy(true);try{more={...await spec.send(ids,sent.request,{...values,reason}),request:sent.request};}finally{if(session===host.session())host.setBusy(false);}
     return true;
    }});
   if(!more)return;
@@ -318,11 +319,11 @@ export function createListWork(host){
  async function undoStep(requests,{noun,item,name,offer}){
   if(running||host.held()){offer();return;}
   const session=host.session(),answers=[],left=[...requests];let failure=null;
-  running=true;host.setBusy(true);notify('جارٍ التراجع…',{kind:'info',key:'step',stay:Infinity});
+  running=true;host.setBusy(true);const quiet=notify('جارٍ التراجع…',{kind:'info',key:'step',stay:Infinity});
   try{while(left.length){const answer=await host.undo(left[0]);if(session!==host.session())return;answers.push(answer);left.shift();}}
   catch(e){failure=e;}
-  finally{running=false;host.setBusy(false);}
-  if(session!==host.session())return;
+  finally{if(session===host.session()){running=false;host.setBusy(false);}}
+  if(session!==host.session()){quiet();return;}
   if(failure&&missingFunction(failure)){missing.add('undo');notify('التراجع غير متاح على الخادم حاليًا، وبقي الإجراء كما هو.',{kind:'error',key:'step'});return;}
   const joined=joinSteps(answers);
   if(failure){

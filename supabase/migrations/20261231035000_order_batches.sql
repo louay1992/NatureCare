@@ -121,7 +121,7 @@ begin
 end $$;
 
 -- Every lock of a step, before it reads or changes anything: the orders, their follow-ups, the handoff that waits, the
--- supervisors' reminders about them with their notices, their fast delivery, the captains they have or go to
+-- supervisors' reminders about them, the notices nobody has read (their people may be reading them now), their fast delivery, the captains they have or go to
 -- (p_captains: the captain each order goes to, in the same place of the list), and with p_stock the stock they hold, left or
 -- go to. Whoever waits a fifth of a second lets go of everything and starts again, so a step is never one side of a deadlock:
 -- the server looks for one after a second, and stops a captain's sale or the reminders' job as readily as the step.
@@ -137,8 +137,10 @@ begin
       perform 1 from naturecare_private.order_handoffs where order_id = any(p_orders) and status = 'pending' order by id for update;
       perform 1 from naturecare_private.supervisor_follow_ups where kind = 'late_order' and ref_id = any(p_orders) and cancelled_at is null
         order by id for update;
-      perform 1 from naturecare_private.marketer_notices where read_at is null and id in (select x.notice_id
-        from naturecare_private.supervisor_reminders x where x.kind = 'late_order' and x.ref_id = any(p_orders)) order by id for update;
+      perform 1 from naturecare_private.marketer_notices where read_at is null and (order_id = any(p_orders) or id in (select x.notice_id
+        from naturecare_private.supervisor_reminders x where x.kind = 'late_order' and x.ref_id = any(p_orders))) order by id for update;
+      perform 1 from naturecare_private.leader_notices where order_id = any(p_orders) and read_at is null order by id for update;
+      perform 1 from naturecare_private.customer_notices where order_id = any(p_orders) and read_at is null order by id for update;
       perform 1 from naturecare_private.express_contract where id = any(p_orders) order by id for update;
       perform 1 from public.captains where id = any(p_captains) or id in (select o.captain_id from public.orders o where o.id = any(p_orders))
         order by id for share;
@@ -379,6 +381,8 @@ begin
     if p_expected_version is not null and p_expected_version <> f.version then raise exception 'تغيّر التأجيل على جهاز آخر؛ حدّث الطلب'; end if;
     update naturecare_private.order_followups set due_at = p_remind_at, deliver_from = p_deliver_from, deliver_to = p_deliver_to,
       confirmed = coalesce(p_confirmed, false), reason = p_reason, note = n, shared_note = nullif(btrim(p_shared_note), ''),
+      -- What the customer said was about the appointment before: nobody has agreed on this one yet.
+      outcome = case when p_confirmed then outcome end,
       postpone_count = postpone_count + 1, notified_at = null, notify_count = 0, updated_at = now(), version = version + 1,
       request_id = coalesce(p_request, request_id) where id = f.id returning * into f;
     perform naturecare_private.followup_event(f.id, o.id, 'changed', jsonb_build_object('deliver_from', p_deliver_from,

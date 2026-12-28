@@ -173,6 +173,12 @@ test('several orders are postponed in one step',async t=>{
    assert.deepEqual(states(await later([o])),['already']);assert.equal((await open(o))[0].confirmed,true,'what was agreed is not taken away by the same appointment');
   });
 
+  await t.test('a new appointment nobody agreed on forgets the answer about the one before',async()=>{
+   const o=await fresh({status:'assigned',captain_id:id(21)}),now=async()=>{const [f]=await open(o);return [f.confirmed,f.outcome];};
+   await later([o]);await later([o],{p_confirmed:true});assert.deepEqual(await now(),[true,'agreed']);
+   await later([o],{p_deliver_from:at(48),p_deliver_to:at(50),p_confirmed:false});assert.deepEqual(await now(),[false,null]);
+  });
+
   await t.test('an appointment the administration set is not moved by what the captain had sent before it',async()=>{
    const his=(p_order,p_request,values={})=>call('captain','captain_postpone_order',{p_order,p_reason:'no_answer',p_note:null,p_shared_note:null,p_deliver_from:at(5),p_deliver_to:at(8),p_remind_at:at(4),p_confirmed:false,p_request,...values});
    const window=async o=>{const [f]=await open(o);return [f.deliver_from,f.version].map(String);};

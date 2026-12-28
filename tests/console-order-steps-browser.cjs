@@ -124,6 +124,20 @@ test('the way back of a phone closes the window of the captains and keeps the or
  await captains(page).getByRole('button',{name:'رجوع'}).click();await captains(page).waitFor({state:'detached'});assert.equal(await title(page,'#155').isVisible(),true);
 });
 
+for(const size of [DESK,PHONE])test(`the browser’s Back closes the window alone, over an order and over the list, at ${size.width} px`,async t=>{
+ const page=await orders(t,some,{size});
+ await (wide(size)?page.locator(`[data-row-order="${uuid(155)}"] .order-number`):card(page,155).locator('.record-card-title')).first().click();await title(page,'#155').waitFor();
+ const there=await page.evaluate(()=>location.hash);await more(page,'إسناد لكابتن آخر');await option(page,'نور').click();
+ await page.goBack();await captains(page).waitFor({state:'detached'});await still(page);
+ assert.equal(await title(page,'#155').isVisible(),true);assert.equal(await page.evaluate(()=>location.hash),there);
+ // The next one leaves the order, as if the window had never been there.
+ await page.goBack();await title(page,'#155').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>location.hash),'#orders');
+ if(wide(size)){await box(page,155).check();await bar(page).getByRole('button',{name:'تأجيل'}).click();}
+ else{await page.locator('[data-pick-mode]').click();await box(page,155).check();await bar(page).locator('.nc-pickbar-more summary').click();await bar(page).locator('.popover-panel').getByRole('button',{name:'تأجيل'}).click();}
+ const asked=page.locator('dialog.nc-step[open]');await asked.waitFor();
+ await page.goBack();await asked.waitFor({state:'detached'});assert.equal(await page.evaluate(()=>location.hash),'#orders');assert.equal(await box(page,155).isChecked(),true);
+});
+
 for(const size of [DESK,SMALL])test(`orders are postponed with the answer of the customer and what it replaces, at ${size.width} px`,async t=>{
  const page=await orders(t,()=>{Object.assign(server.order(160),{status:'new',captain_id:null,captain:null});
   server.order(158).postponed={reason:'other',deliver_from:'2099-01-01T07:00:00Z',deliver_to:'2099-01-01T10:00:00Z',confirmed:true,postpone_count:1};},{size});

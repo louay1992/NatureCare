@@ -12,6 +12,7 @@ import {famOf,latinDigits,productThumb,thumbOf} from './console-catalogue.js';
 import {marketerCeiling,wholeTeamPrice} from './console-supervisor-pricing.js';
 import {working} from './console-feedback.js';
 import {desktop} from './console-shell.js';
+import {ended} from './console-list-work.js';
 
 /** What the server takes in one save. */
 export const MOST=100;
@@ -226,13 +227,13 @@ function reviewHTML({good,refused,same}){
   +(same.length?`<p class="prices-about">بلا تغيير، لأن السعر المكتوب هو الحالي: ${E(same.map(l=>l.name).join('، '))}.</p>`:'')
   +'<p class="prices-about">الأسعار الجديدة للطلبات الجديدة فقط. الطلبات الحالية تبقى بأسعارها.</p>';
 }
-const ended=text=>/[.؟!]$/.test(text)?text:text+'.';
 function reasonOf(line){
  const {refused,moved}=line;if(!refused?.since)return ended(refused?.reason||'');
  const seen=PRICE_FIELDS.filter(f=>f.key in moved).map(f=>`${f.name} كان ${said(moved[f.key],f.key)} وصار ${said(line.base[f.key],f.key)}`).join('، ');
  return `تغيّر أثناء العمل هنا: ${seen||'طريقة حساب السعر'}. يلزم التحقق ثم المراجعة من جديد.`;
 }
 
+const REVIEW_PART=25;
 // ---- the window -------------------------------------------------------------------------------------------------------
 /**
  * What the console gives: catalogue() its data, order() the products of the list in its order, settings(), and
@@ -377,7 +378,10 @@ export function createPriceTable({sheet,backend,notify,verifyAccess,openSheet,cl
   if(!items.length){tell('لم يتغيّر أي سعر بعد.');return;}
   // The table waits as it is: what is typed meanwhile would not be in the answer.
   const free=working(press,'جارٍ الفحص…'),at=session();part('table').inert=true;let answer;
-  try{answer=await backend.productPrices(items);}
+  try{
+   // Orders being placed wait while the server tries a price in every team, so a long table is read in short parts.
+   for(let i=0;i<items.length&&at===session();i+=REVIEW_PART){const next=await backend.productPrices(items.slice(i,i+REVIEW_PART));answer=answer?{...next,results:[...answer.results,...next.results]}:next;}
+  }
   catch(e){if(view===now&&form()===f&&at===session())tell(arabicError(e,'تعذّرت المراجعة. يمكن إعادة المحاولة.'));return;}
   finally{free();if(f.isConnected)f.querySelector('[data-part=table]').inert=false;}
   if(view!==now||form()!==f||at!==session())return;

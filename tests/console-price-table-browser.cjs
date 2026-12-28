@@ -342,6 +342,27 @@ part(2,'on a phone, and for an account that only reads, the next product is a pr
  await reads.locator('#sheet-title',{hasText:'سيروم فيتامين سي'}).waitFor();assert.equal(await reads.locator('#sheet [name=price]').count(),0);
 });
 
+part(2,'a long review goes to the server in short parts, because new orders wait while it reads, and is saved in one',async t=>{
+ const page=await catalogue(t,{more:60});await page.locator('#page [data-select-all]').check();await start(page).click();await table(page).waitFor();
+ await table(page).getByRole('button',{name:'تغيير بنسبة أو مبلغ'}).click();await table(page).locator('[data-tool=by]').fill('10');await table(page).locator('[data-tool=by]').press('Enter');
+ await review(page).click();await save(page).waitFor();const parts=await asked(page),all=parts.flatMap(c=>c.p_items);
+ assert.deepEqual([parts.every(c=>c.p_items.length<=25&&c.p_preview!==false),parts.length],[true,Math.ceil(all.length/25)]);assert.ok(all.length>60);
+ assert.equal(tidy(await save(page).innerText()),`حفظ ${all.length} منتجًا`);
+ await save(page).click();await said(page,'حُفظت أسعار').waitFor();
+ const sent=(await asked(page)).slice(parts.length);assert.deepEqual(sent.map(c=>[c.p_items.length,c.p_preview]),[[all.length,false]]);
+});
+part(2,'the browser’s Back while the prices are being saved waits with the review, and what was refused keeps what was typed',async t=>{
+ const page=await catalogue(t);await openTable(page,'كريم الورد','زيت الأرغان','منتج 1');
+ await cell(page,'كريم الورد').click();await page.keyboard.type('3000');await cell(page,'زيت الأرغان').click();await page.keyboard.type('36000');await page.keyboard.press('Tab');
+ await review(page).click();await save(page).waitFor();
+ await page.evaluate(()=>{shop.products[1].price=38000;window.answering=a=>new Promise(done=>{window.release=()=>done(a);});});
+ await save(page).click();await page.waitForFunction(()=>window.release);await page.goBack();await page.waitForTimeout(300);
+ assert.equal(await table(page).getAttribute('data-step'),'review');
+ await page.evaluate(()=>{window.answering=null;window.release();});await page.waitForFunction(()=>document.querySelector('#price-table')?.dataset.step==='table');
+ assert.equal(await table(page).locator('.prices-line').count(),1);assert.equal((await cell(page,'زيت الأرغان').inputValue()).replace(/\D/g,''),'36000');
+ assert.match(tidy(await table(page).innerText()),/حُفظت أسعار منتج واحد: كريم الورد.*لم يُحفظ/);
+});
+
 part(2,'a server without the function, and an account that only reads, see the screen as it was',async t=>{
  const behind=await open(t,'catalogue',{setup:server,arg:{}});await behind.context().addInitScript(()=>{window.missing=['admin_product_prices_save'];});await behind.reload();await rows(behind,DESK);
  await behind.waitForFunction(()=>window.calls.some(c=>c[0]==='admin_product_prices_save'));await tick(behind,'كريم الورد');

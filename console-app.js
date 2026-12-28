@@ -76,6 +76,7 @@ import {createListWork} from './console-list-work.js';
 import {createSorts,sortField} from './console-sort.js';
 import {createListSteps} from './console-list-steps.js';
 import {createOrderSteps} from './console-order-steps.js';
+import {stepOpen} from './console-step-window.js';
 import {createPriceTable} from './console-product-prices.js';
 import {openShortcuts,shortcutRows,searchField,typing as inField,wireShortcuts} from './console-shortcuts.js';
 import {personalReturnDialog} from './console-personal-returns.js';
@@ -4634,9 +4635,13 @@ window.addEventListener('popstate',async e=>{
   return;
  }
  if(!state.user)return;
+ // A window that asks for a step stands over what is open: Back closes it (console-step-window.js), and what is under it stays.
+ if(stepOpen()){sheet.open&&sheetDepth>0?stepIn(sheetDepth):nav.commit(state.route);return;}
  if(adminAi.isOpen())adminAi.close(false);
  const st=e.state,target=st&&typeof st.ncSheet==='number'?st.ncSheet:0,came=readAddress(location.hash);
  if(sheet.open&&sheetDepth>0&&st&&target<sheetDepth){
+  // While the inner screen saves, its own way back is locked, and so is this one.
+  if(target>0&&sheetInner&&busy){stepIn(sheetDepth);return;}
   if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
    if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){stepIn(sheetDepth);return;}
