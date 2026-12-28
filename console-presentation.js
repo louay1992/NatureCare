@@ -67,14 +67,19 @@ export function sectionStrip(routes, active) {
     .join('')}</nav>`
 }
 
-export function navigation(routes, active, count, icon) {
+/** The entries of the menu under their titles, as an account that may open `routes` sees them: [[title, [entry…]]…]. */
+export function menuGroups(routes, active) {
   // An entry stands where its first section stood.
-  const rows = organize(routes)
+  return organize(routes)
     .map(([title, items]) => [
       title,
       items.filter(([id]) => (sectionTabs(routes, id)[0]?.[0] || id) === id).map(([id]) => menuEntry(routes, id, active)),
     ])
     .filter(([, items]) => items.length)
+}
+
+export function navigation(routes, active, count, icon) {
+  const rows = menuGroups(routes, active)
   const favorites = '<div class="nc-faves" data-nc-faves hidden></div>'
   return rows
     .map(([title, items], n) => {

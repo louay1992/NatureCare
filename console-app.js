@@ -50,8 +50,9 @@ import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
 import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
-import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
-import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
+import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,ADMIN_SCOPES,adminInviteForm} from './console-users.js';
+import {sectionPermissions,readPermissions,paintPermissions,chooseSet,restoreLevels,chosenLevels,accountLevels,isSectionWriteControl} from './console-permissions.js';
+import {accessPreview,accessSaid,grantedRoutes} from './console-access-sets.js';
 import {teamSheet,blankTeams,TEAM_PAGE,readTeamDirectory,teamWorkAction,teamWorkInput} from './console-teams.js';
 import {leadershipController,teamRequestsController,LEADERSHIP_ROUTE} from './console-leadership.js';
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
@@ -557,7 +558,7 @@ function toggleRail(){
  try{localStorage.setItem(RAIL_KEY,state.rail?'rail':'full');}catch{/* private window: the choice lasts for this page only */}
 }
 // The sections in the menu: a server without the captains' transfers has no such sections (console-peer-transfers.js).
-const openRoutes=()=>(state.routes||ROUTES).filter(([id])=>state.peerTransfers.available!==false||!PEER_ROUTES.includes(id));
+const openRoutes=(routes=state.routes||ROUTES)=>routes.filter(([id])=>state.peerTransfers.available!==false||!PEER_ROUTES.includes(id));
 function canRead(route){return (state.routes||ROUTES).some(([id])=>id===route);}
 const sectionTitle=route=>fullRoutes.find(([id])=>id===route)?.[1]||'';
 function canEdit(route=state.route){return !state.scoped||state.permissions.get(sectionOf(route))==='write';}
@@ -691,7 +692,7 @@ async function readAccess(snapshot){
  if(state.user&&(Boolean(state.adsOnly)!==adsOnly||Boolean(state.isOwner)!==isOwner))throw Error('تغيّرت صلاحيات الحساب. يلزم تسجيل الدخول مجددًا لتظهر صلاحياتك الحالية.');
  state.adsOnly=adsOnly;state.isOwner=isOwner;state.scoped=scoped;state.permissions=sections;state.grants=grants;
  state.adminAi=access?.role==='full'&&adminAiEnabled;
- state.routes=scoped?ROUTES.filter(([id])=>sections.has(sectionOf(id))):adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):isOwner?ownerRoutes:fullRoutes;
+ state.routes=scoped?grantedRoutes(sections):adsOnly?ROUTES.filter(([id])=>id==='ad-funding'):isOwner?ownerRoutes:fullRoutes;
  clearTimeout(accessTimer);
  if(subscription.configured){const until=Date.parse(subscription.expires_at),checked=Date.parse(subscription.checked_at);if(!Number.isFinite(until)||!Number.isFinite(checked)||until<=checked)throw Error('انتهى اشتراك الشركة.');const remaining=until-checked;accessTimer=setTimeout(()=>endSession('انتهت مدة الوصول. يلزم الاتصال بالإنترنت وتسجيل الدخول بعد التجديد.'),Math.min(remaining,2147483647));}
  return true;
@@ -2201,26 +2202,77 @@ async function loadUsers(){
  finally{if(read===usersRead&&snapshot===generation){u.loading=false;paintUsers();}}
 }
 let accessAccount=null;
+// The account whose access is changed, and what it has now. The choice and what it means are drawn by console-access-sets.js.
 function openAdminInvite(email=''){
  if(!state.isOwner||state.route!=='staff'||state.users.role!=='admin'||busy)return;
  editor=null;dirty=false;
  accessAccount=email?state.users.admins?.find(account=>account.email===email&&account.status!=='deleting'):null;
  if(email&&!accessAccount)return;
- openSheet((accessAccount?sheetHead('تعديل صلاحيات الحساب','يلزم اختيار القوائم ومستوى الوصول.'):sheetHead('دعوة مستخدم للوحة','يستلم المستخدم رابطًا لتأكيد بريده وتعيين كلمة مروره.'))+adminInviteForm(accessAccount));
- const fields=$('admin-invite-form').elements;
- (fields.email||fields.access_mode).focus({preventScroll:true});
+ openSheet((accessAccount?sheetHead(accessAccount.name?'صلاحيات '+accessAccount.name:'صلاحيات الحساب'):sheetHead('دعوة مستخدم للوحة','يستلم المستخدم رابطًا لتأكيد بريده وتعيين كلمة مروره.'))+adminInviteForm(accessAccount));
+ const form=$('admin-invite-form');paintAccess(form);
+ (form.elements.email||form.querySelector('[name="access_set"]:checked')).focus({preventScroll:true});
  syncInviteViewport();
 }
-function showInviteError(form,message){
- const error=form?.querySelector('.admin-invite-error');
- if(error){error.textContent=message;if(message)error.focus();}
+function paintAccess(form){
+ paintPermissions(form,accessAccount);
+ const levels=chosenLevels(form),full=readPermissions(form).mode==='full',before=accessAccount&&accountLevels(accessAccount),beforeFull=accessAccount?.role==='full';
+ const open=(sections,all)=>openRoutes(all?fullRoutes:grantedRoutes(sections));
+ const choice={levels,full,routes:open(levels,full),before,beforeFull,beforeRoutes:before&&open(before,beforeFull),
+  scopes:ADMIN_SCOPES.filter(([id])=>accessAccount?.permissions?.includes(id)).map(([,label])=>label),
+  name:accessAccount?accessAccount.name:form.elements.name.value.trim()};
+ form.querySelector('[data-access-preview]').innerHTML=accessPreview(choice);
+ // Beside the choice on a computer nothing moves the focus to the preview, so what it means is said.
+ const said=form.querySelector('[data-access-said]'),text=accessSaid(choice);if(said.textContent!==text)said.textContent=text;
+}
+// On a phone and a small tablet the preview is a step of its own: Back returns to the choice, where it was left.
+const previewIsStep=form=>form.dataset.kind==='admin'&&matchMedia('(max-width:899px)').matches;
+function accessStep(form,step,still){
+ // On a very low screen the whole form scrolls (console-access-sets.css).
+ const body=getComputedStyle(form).overflowY==='auto'?form:form.querySelector('.sheet-body');
+ if(step==='preview')form.dataset.at=body.scrollTop;
+ form.dataset.step=step;delete form.dataset.move;
+ body.scrollTop=step==='preview'?0:Number(form.dataset.at||0);
+ if(!still&&!calm())form.dataset.move=step==='preview'?'in':'out';
+ (step==='preview'?$('access-side-title'):form.querySelector('.access-next')).focus({preventScroll:true});
+}
+function showAccess(form,still){
+ // What is missing is asked for here, beside its field, and not after the preview was read.
+ if(!form.reportValidity())return;
+ const back=()=>{if(busy)sheetLevel.push(back);else if(form.isConnected){showInviteError(form,'');accessStep(form,'choose');}};
+ accessStep(form,'preview',still);sheetLevel.push(back);
+}
+// Above the buttons, in both steps. `again`: nothing was refused, so the same choice may be sent once more. `other`:
+// someone changed the account first, and its access now is one press away.
+function showInviteError(form,message,{again=false,other=false}={}){
+ const error=form?.querySelector('.admin-invite-error'),submit=form?.querySelector('button[type="submit"]');
+ if(!error||!submit)return;
+ error.innerHTML=message?`<span>${E(message)}</span>${other?'<button class="button secondary" type="button" data-access-now>عرض صلاحياته الآن</button>':''}`:'';
+ if(submit.dataset.again!==String(again)){
+  submit.dataset.again=again;
+  submit.innerHTML=icon(again?'arrows-clockwise':accessAccount?'check':'plus')+`<span>${inviteLabel(form)}</span>`;
+ }
+ if(message)error.focus();
+}
+const inviteLabel=form=>form.dataset.kind==='partner'?'إنشاء رابط الدعوة':form.querySelector('button[type="submit"]').dataset.again==='true'?'إعادة المحاولة':accessAccount?'حفظ الصلاحيات':'إرسال الدعوة';
+// The access someone else gave the account meanwhile takes the place of the one this sheet opened on. The choice is kept.
+async function readAccessNow(form){
+ if(busy)return;
+ const snapshot=generation,modal=modalGeneration,current=()=>snapshot===generation&&modal===modalGeneration&&form.isConnected;
+ const now=form.querySelector('[data-access-now]');busy=true;now.disabled=true;now.textContent='جارٍ القراءة…';
+ try{
+  const admins=await backend.adminInvites();if(!current())return;
+  const account=admins.find(row=>row.email===accessAccount.email&&row.status!=='deleting');
+  state.users.admins=admins;paintUsers();
+  if(!account){showInviteError(form,'لم يعد لهذا الحساب وصول إلى اللوحة، فلا صلاحيات تُحفظ له.');return;}
+  accessAccount=account;showInviteError(form,'');paintAccess(form);$('access-side-title').focus({preventScroll:true});
+ }catch(error){if(current())showInviteError(form,arabicError(error,'تعذّر تحميل الصلاحيات. يمكن إعادة المحاولة.'),{other:true});}
+ finally{if(snapshot===generation)busy=false;}
 }
 // Choosing «وسيط تمويل إعلاني» swaps the fields in place; the agencies are read once, only by the owner.
 async function chooseInviteKind(form,kind){
  const partner=kind==='partner',box=form.querySelector('[data-invite-partner]'),admin=form.querySelector('[data-invite-admin]');
- box.hidden=!partner;box.disabled=!partner;admin.hidden=partner;admin.disabled=partner;
- form.querySelector('button[type="submit"] span').textContent=partner?'إنشاء رابط الدعوة':'إرسال الدعوة';
- showInviteError(form,'');
+ box.hidden=!partner;box.disabled=!partner;admin.hidden=partner;admin.disabled=partner;form.dataset.kind=kind;
+ showInviteError(form,'');form.querySelector('button[type="submit"] span').textContent=inviteLabel(form);
  if(!partner||box.dataset.loaded)return;
  const slot=box.querySelector('[data-invite-partner-fields]');
  try{
@@ -2257,7 +2309,7 @@ async function submitPartnerInvite(form){
  finally{
   if(snapshot===generation)busy=false;
   if(current()&&submit.isConnected){
-   form.removeAttribute('aria-busy');label.textContent='إنشاء رابط الدعوة';
+   form.removeAttribute('aria-busy');label.textContent=inviteLabel(form);
    controls.forEach(control=>{control.disabled=false;});
    form.querySelector('[data-invite-admin]').disabled=true;
    if(!form.contains(document.activeElement))submit.focus();
@@ -2268,8 +2320,10 @@ async function submitAdminInvite(form){
  if(!state.isOwner||busy)return;
  const fields=new FormData(form);
  if(fields.get('invite_kind')==='partner'){await submitPartnerInvite(form);return;}
+ // «Go» on the keyboard leads to the preview: nothing is sent before it was seen.
+ if(previewIsStep(form)&&form.dataset.step!=='preview'){showAccess(form,true);return;}
  const grants=readPermissions(form),account=accessAccount;
- if(grants.mode==='custom'&&!grants.permissions.length){showInviteError(form,'يلزم اختيار صلاحية واحدة على الأقل.');return;}
+ if(grants.mode==='custom'&&!grants.permissions.length){showInviteError(form,'يلزم اختيار قسم واحد على الأقل.');return;}
  const email=account?.email||String(fields.get('email')).trim().toLowerCase(),name=String(fields.get('name')||'').trim();
  const snapshot=generation,modal=modalGeneration;
  const current=()=>snapshot===generation&&modal===modalGeneration&&sheet.open&&state.isOwner;
@@ -2289,11 +2343,17 @@ async function submitAdminInvite(form){
    await loadUsers();
    if(snapshot===generation&&state.route==='staff')document.querySelector('[data-action="users-invite-admin"]')?.focus();
   }
- }catch(error){if(current())showInviteError(form,arabicError(error,'تعذّر إرسال الدعوة.'));}
+ }catch(error){
+  if(current()){
+   // A refusal is the server's own sentence, and the same choice would be refused again; anything else may be sent again.
+   const refused=/^PT4/.test(error?.code||'')||error?.refused===true;
+   showInviteError(form,arabicError(error,account?'تعذّر حفظ الصلاحيات. يمكن إعادة المحاولة.':'تعذّر إرسال الدعوة. يمكن إعادة المحاولة.'),{again:!refused,other:Boolean(account)&&error?.code==='PT409'});
+  }
+ }
  finally{
   if(snapshot===generation)busy=false;
   if(current()){
-   form.removeAttribute('aria-busy');label.textContent=account?'حفظ الصلاحيات':'إرسال الدعوة';
+   form.removeAttribute('aria-busy');submit.querySelector('span').textContent=inviteLabel(form);
    controls.forEach(control=>{control.disabled=false;});
    if(!form.contains(document.activeElement))submit.focus();
   }
@@ -4530,7 +4590,11 @@ document.addEventListener('change',e=>{
  if(!invite)return;
  if(e.target.name==='invite_kind'){void chooseInviteKind(invite,e.target.value);return;}
  if(e.target.matches('[data-ap-partner-choice]'))choosePartner(e.target);
- if(e.target.matches('[name="access_mode"],[data-section]'))paintPermissions(invite);
+ if(e.target.name==='access_set'){
+  chooseSet(invite,e.target.value,accessAccount);paintAccess(invite);
+  // The list opens under the last choice, below what is on the screen.
+  if(e.target.value==='custom')e.target.closest('.access-set').scrollIntoView({block:'start',behavior:calm()?'instant':'smooth'});
+ }else if(e.target.matches('[data-section]'))paintAccess(invite);
 });
 document.addEventListener('click',e=>{
  const copy=e.target.closest('#admin-invite-form [data-ap-copy]');if(copy){void copyLink(copy);return;}
@@ -4538,13 +4602,22 @@ document.addEventListener('click',e=>{
  if(bulk&&!busy){
   const form=bulk.form;
   for(const select of form.querySelectorAll('[data-section]'))select.value=bulk.dataset.permissionsAll;
-  dirty=true;showInviteError(form,'');paintPermissions(form);return;
+  dirty=true;showInviteError(form,'');paintAccess(form);return;
  }
+ const again=e.target.closest('#admin-invite-form [data-permissions-back]');
+ if(again&&!busy){
+  dirty=true;showInviteError(again.form,'');restoreLevels(again.form,again.dataset.permissionsBack,accessAccount);paintAccess(again.form);
+  // The button leaves with what it restored: the focus stays on the choice it belongs to.
+  again.form.querySelector('[name="access_set"]:checked').focus({preventScroll:true});return;
+ }
+ const step=e.target.closest('#admin-invite-form [data-access-step]');
+ if(step&&!busy){if(step.dataset.accessStep==='preview')showAccess(step.form,!e.detail);else sheetLevel.pop();return;}
+ const now=e.target.closest('#admin-invite-form [data-access-now]');if(now){void readAccessNow(now.form);return;}
  if(e.target.closest('#admin-invite-form [data-ap-close]')&&!busy)void closeSheet();
 });
 document.addEventListener('input',e=>{
  const invite=e.target.closest('#admin-invite-form');
- if(invite){dirty=true;showInviteError(invite,'');if(e.target.matches('[data-permissions-search]'))paintPermissions(invite);return;}
+ if(invite){dirty=true;showInviteError(invite,'');if(e.target.matches('[data-permissions-search]'))paintPermissions(invite,accessAccount);else if(e.target.name==='name')paintAccess(invite);return;}
  if(e.target.matches('[data-admin-users-search]')){state.users.adminQuery=e.target.value;paintUsers();return;}
  const pack=e.target.closest('#pack-form');
  if(pack){
