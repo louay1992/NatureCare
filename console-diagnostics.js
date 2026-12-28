@@ -1,5 +1,6 @@
 import {arabicError,createLeaveGuard,tellForm,working} from './console-feedback.js';
-import {escapeHTML as E,date,number as N} from './console-model.js';
+import {ROUTES,counted,escapeHTML as E,date,number as N,weekDate} from './console-model.js';
+import {slowest} from './console-speed.js';
 import {icon,noRows} from './console-views.js';
 const states={new:'جديد',reviewing:'قيد المراجعة',fixing:'قيد الإصلاح',resolved:'تم الإصلاح'};
 const apps={marketer:'المسوّقة',captain:'الكابتن',console:'الإدارة',owner:'المالك',staff:'دخول الموظفات',diagnostics:'مركز الأخطاء',server:'الخادم'};
@@ -23,6 +24,10 @@ function details(d,write){
  ${(i.occurrences>e.length)?'<p class="muted">تعرض أحدث 20 واقعة؛ عدّاد المشكلة يشمل جميع الوقائع المقبولة.</p>':''}
  <h3>سجل المعالجة</h3><div class="diagnostic-history">${(d.history||[]).map(h=>`<p>${date(h.at)} · ${E(states[h.old_state]||'—')} ← ${E(states[h.new_state]||'—')}${h.actor?'':' · إعادة فتح تلقائية'}${h.fixed_build?' · بناء '+N(h.fixed_build):''}</p>`).join('')||'<p class="muted">لم تُسجّل تغييرات بعد.</p>'}</div>`;
 }
+// What took long on the device that is open here, for one who is told that the console is slow (console-speed.js).
+const speed=()=>{const list=slowest();return `<section class="panel diagnostic-speed" aria-labelledby="diagnostic-speed-title"><div class="diagnostic-list-head"><h2 id="diagnostic-speed-title">أبطأ الاستجابات على هذا الجهاز</h2><small>${N(list.length)}</small></div>
+ ${list.length?`<ol>${list.map(r=>`<li><span><b>${E(ROUTES.find(([key])=>key===r.route)?.[1]||r.route||'—')}</b><small><bdi dir="ltr">${E(r.control||'—')}</bdi></small></span><span><b>${N(r.ms)} ملي ثانية</b><small>${E(counted(r.times,'مرة'))} · آخرها ${E(weekDate(r.day))}</small></span></li>`).join('')}</ol>`:'<p class="muted">لا استجابة تجاوزت 200 ملي ثانية في آخر 30 يومًا.</p>'}
+ <p class="muted">القسم والزر والمدة فقط، محفوظة على هذا الجهاز ولا تُرسل. القياس من الضغطة إلى ظهور أول أثر لها.</p></section>`;};
 export function diagnosticsPanel(m=blankDiagnostics()){
  const r=m.result,f=m.filters,s=r?.summary;
  const error=m.error?`<p class="form-error" role="alert">${E(m.error)}</p>`:'';
@@ -36,7 +41,7 @@ export function diagnosticsPanel(m=blankDiagnostics()){
   <button class="button primary" type="button" data-diagnostic-action="verify" ${m.verifying?'disabled':''}>${m.verifying?'جارٍ التحقق…':'التحقق وعرض التقارير'}</button>
  </div></section>`;
  if(!r)return `${header}${m.error
-  ? `<div class="panel diagnostic-message"><h2>تعذّر تحميل التقارير</h2>${error}</div>`
+  ? `<div class="panel diagnostic-message"><h2>تعذّر تحميل التقارير</h2>${error}</div>${speed()}`
   : '<div class="diagnostic-skeleton" role="status">جارٍ تحميل التقارير…</div>'}</section>`;
  return `${header}
  <div class="diagnostic-metrics">${[['new','مشكلات جديدة'],['critical','حرجة مفتوحة'],['issues','مشكلات مطابقة'],['events','وقائع مسجّلة']].map(([key,title])=>`<article><span>${title}</span><strong>${s?N(s[key]):'—'}</strong></article>`).join('')}</div>
@@ -46,7 +51,7 @@ export function diagnosticsPanel(m=blankDiagnostics()){
  ${r.rows.map(i=>`<button class="diagnostic-row ${m.selected===i.id?'active':''}" data-diagnostic-action="open" data-id="${E(i.id)}" aria-pressed="${m.selected===i.id}" ${m.loading?'disabled':''}><span class="badge ${tone(i)}">${i.severity==='fatal'?'حرج':'خطأ'}</span><span class="grow"><b><bdi>${E(i.error_type)}</bdi></b><small>${E(apps[i.app]||i.app)} · ${E(i.latest_version)} · ${E(states[i.state])}</small><small><bdi>${E(i.operation)}</bdi> · ${date(i.last_at)}</small></span><strong>${N(i.occurrences)}<small>واقعة</small></strong></button>`).join('')||(!m.loading?`<div class="diagnostic-empty">${noRows({filtered:Object.entries(f).some(([key,value])=>key!=='days'&&value),title:'لا مشكلات في هذه الفترة',text:'يصل هنا كل خطأ تقني تسجّله التطبيقات.',icon:'check-circle',
   clear:`<button type="button" class="button secondary" data-diagnostic-action="clear">${icon('x')}<span>مسح البحث والفلاتر</span></button>`})}</div>`:'')}
  ${r.total>30||m.offset>0?`<div class="diagnostic-pagination"><button class="button secondary" data-diagnostic-action="previous" ${m.offset===0||m.loading?'disabled':''}>السابق</button>${r.rows.length?`<span>${N(m.offset+1)}–${N(m.offset+r.rows.length)}</span>`:''}<button class="button secondary" data-diagnostic-action="next" ${m.offset+30>=r.total||m.loading?'disabled':''}>التالي</button></div>`:''}</section>
- <section class="panel diagnostic-detail" aria-label="تفاصيل المشكلة">${details(m.details,r.can_write)}</section></div><p class="muted">تُحفظ تفاصيل الوقائع 30 يومًا وملخصات المشكلات 90 يومًا. الأعداد لا تشمل ما تعذّر التقاطه أو رُفض بحدود الخدمة.</p></section>`;
+ <section class="panel diagnostic-detail" aria-label="تفاصيل المشكلة">${details(m.details,r.can_write)}</section></div><p class="muted">تُحفظ تفاصيل الوقائع 30 يومًا وملخصات المشكلات 90 يومًا. الأعداد لا تشمل ما تعذّر التقاطه أو رُفض بحدود الخدمة.</p>${speed()}</section>`;
 }
 export function diagnosticsController({model:m,rpc,render,active,isOwner,verifyOwner,leaveGuard=createLeaveGuard()}){
  let filterTimer,poll;

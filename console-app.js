@@ -37,6 +37,7 @@ import {createGoalsAdmin} from './console-goals-admin.js';
 import {createAdFunding} from './console-ad-funding.js';
 import {createTsa} from './console-tsa.js';
 import {createTelecom} from './console-telecom.js';
+import {watchSpeed} from './console-speed.js';
 import {createPartnerSpace} from './console-ad-partner-space.js';
 import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request as partnerRequest} from './console-ad-partner-kit.js';
 import {manageAppLogos} from './console-branding.js';
@@ -772,6 +773,13 @@ async function loadPendingCaptainInvoices({offset=state.pendingInvoices?.offset|
  if(state.route==='home')paintPendingInvoices(pending);
  if(changed)homeChanged();
 }
+// The time of slow answers is kept from the first section that is ready to use, and never before it (console-speed.js).
+let timed=false;
+function timeAnswers(){
+ if(timed)return;timed=true;
+ const start=()=>void watchSpeed({route:()=>state.route});
+ globalThis.requestIdleCallback?requestIdleCallback(start,{timeout:4000}):setTimeout(start,1500);
+}
 let sectionRead=0;
 async function refreshScoped(){
  const route=state.route,session=generation,request=++sectionRead;
@@ -780,7 +788,7 @@ async function refreshScoped(){
  try{
   const data=route==='profitability'?blankData():await backend.loadSection(sectionOf(route));
   if(!current())return;
-  state.data=data;state.loaded=true;state.synced=new Date().toISOString();render();
+  state.data=data;state.loaded=true;state.synced=new Date().toISOString();render();timeAnswers();
   const loaders={
    [CUSTODY_AUDIT_ROUTE]:()=>custodyAudit.refresh(),
    orders:()=>Promise.all([loadOrders(),loadOrderLeaders()]),
@@ -896,7 +904,7 @@ async function refresh({boot:bootKind='all',directory:readDirectory=true}={}){
    else await loadTeamDirectories(data);
   }
   if(snapshot!==generation)return;
-  state.loaded=true;state.synced=new Date().toISOString();
+  state.loaded=true;state.synced=new Date().toISOString();timeAnswers();
   if(route!=='catalogue')void checkProgramme();
   const [directoryResult]=await Promise.all([directory,readDirectory&&inventoryRoute()?loadInventory({overview:true}):null]);
   if(directoryResult&&snapshot===generation&&route===state.route)throw directoryResult.error;
