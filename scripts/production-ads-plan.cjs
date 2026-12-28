@@ -356,6 +356,8 @@ laterConsoleFiles.push('20261231051000_owner_system_health.sql', '20261231051100
 // log. The first two write again functions that 20261231030000 changed, and search with its helpers.
 laterConsoleFiles.push('20261231080000_stock_low_rule.sql', '20261231081000_console_waiting_work.sql',
   '20261231082000_console_notifications.sql', '20261231083000_audit_log_changes.sql');
+// The days in the proposed transfer: it replaces a console function and reads the helpers of 20261231080000.
+laterConsoleFiles.push('20261231085000_transfer_draft_days.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
