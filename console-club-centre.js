@@ -25,7 +25,7 @@ const emptyWheelPrize = (role = "regular") => ({ kind: "points", label: "", valu
 
 function rememberedSection() { try { const s = localStorage.getItem(SECTION_KEY); return SECTION_IDS.includes(s) ? s : "overview"; } catch { return "overview"; } }
 
-export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {}, ask: question, leaveGuard = createLeaveGuard() }) {
+export function createClubCentre({ backend, notify = () => {}, data = () => ({}), canManageRewardWheels = () => false, verifyOwner = async () => false, section = "", setDirty = () => {}, setBusy = () => {}, ask: question, leaveGuard = createLeaveGuard(), kept = () => ({}) }) {
   const api = clubApi(backend);
   function drawOptions() {
     return {
@@ -37,11 +37,11 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
   const st = {
     section: SECTION_IDS.includes(section) ? section : section === "goal-wizard" ? "goals" : rememberedSection(),
     programme: null, settings: null, rewards: [], goals: [], cards: [], tiers: [], campaigns: [], leaders: [],
-    core: "idle", coreError: "", refreshing: false, settled: null, deviceFilter: "",
-    store: { filter: "all", query: "", animate: true },
-    claimsView: { stage: "open", query: "", open: null }, attentionKind: "", goalVouchers: null, goalPage: null,
-    vouchersView: { query: "", status: "", source: "", offset: 0, total: 0, rows: [], metrics: {}, state: "idle", error: "", fallback: false },
-    membersView: { query: "", team: "", offset: 0, total: 0, rows: [], state: "idle", error: "" },
+    core: "idle", coreError: "", refreshing: false, settled: null, deviceFilter: "", ...kept("devices"),
+    store: { filter: "all", query: "", ...kept("store"), animate: true },
+    claimsView: { stage: "open", query: "", ...kept("claims"), open: null }, attentionKind: "", goalVouchers: null, goalPage: null,
+    vouchersView: { query: "", status: "", source: "", ...kept("vouchers"), offset: 0, total: 0, rows: [], metrics: {}, state: "idle", error: "", fallback: false },
+    membersView: { query: "", team: "", ...kept("members"), offset: 0, total: 0, rows: [], state: "idle", error: "" },
     member: null, issue: null, offer: null, campaign: null, wizard: null, wizardGoal: null, drawer: null,
     wheelDraft: null, wheelBoard: null, wheels: { status: "idle", error: "", rows: [] },
   };
@@ -394,7 +394,7 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
     currentForm: () => drawer.querySelector("form"),
     paintList: () => paintSection("monthly-activities"),
     settle: (id) => { settle(id); paintSection("monthly-activities"); },
-    settled: () => st.settled,
+    settled: () => st.settled, kept: kept("monthly-activities"),
     dirty: (value = true) => { drawerDirty = value; setDirty(value); },
     focusList: (id) => (body.querySelector(`[data-club-act="monthly-detail"][data-id="${CSS.escape(id)}"]`) ?? body).focus({ preventScroll: true }),
   });
@@ -1106,8 +1106,12 @@ export function createClubCentre({ backend, notify = () => {}, data = () => ({})
 
   window.addEventListener("resize", () => placeInk(false), { passive: true });
 
+  // The filters of its list, for the keeper of every list's filters (console-filters.js).
+  const picked = { store: () => st.store, claims: () => st.claimsView, vouchers: () => st.vouchersView, members: () => st.membersView, "monthly-activities": () => monthly.picked, devices: () => st };
+  const listFilters = { name: () => st.section, get: () => picked[st.section](), put: (next) => Object.assign(picked[st.section](), next),
+    show: () => st.section === "vouchers" ? loadVouchers() : st.section === "members" ? loadMembers() : paint() };
   return {
-    element: root,
+    element: root, listFilters,
     mount(host) {
       // The mark's entrance plays once per session: the first attachment keeps it, every later repaint shows it settled.
       const first = !mounted;

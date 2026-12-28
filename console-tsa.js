@@ -78,12 +78,12 @@ function screen(d,q){
 }
 
 // refused(form, field, text) says a problem of the form under its field; without it (the preview page) the note at the top does.
-export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>true}}){
+export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>true},kept={}}){
  const root=document.createElement('section');
  root.className='tr';root.dir='rtl';
  root.innerHTML='<div class="tr-note" role="status" hidden></div><div class="tr-body"></div>';
  const [notice,body]=root.children;
- let alive=true,busy=false,query={page:0},timer;
+ let alive=true,busy=false,query={...kept,page:0},asked,timer;
  const message=(s,err=false)=>{
   notice.dataset.failure=String(err);notice.hidden=!s;notice.textContent=s;
   if(s)notice.scrollIntoView({block:'nearest'});
@@ -141,5 +141,7 @@ export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>
   if(task==='reset'||task==='retry')return void list({page:0});
   if(task==='prev'||task==='next')void list({...query,page:query.page+(task==='prev'?-1:1)});
  });
- return {root,reload:()=>run(),destroy(){alive=false;clearTimeout(timer);root.replaceChildren();}};
+ // The filters of its list, for the keeper of every list's filters (console-filters.js).
+ const listFilters={name:()=>'transfers',get:()=>query,put:next=>{asked={...query,...next,page:0};},show:()=>run('list',{},asked),ask:()=>leaveGuard.ask(root)};
+ return {root,listFilters,reload:()=>run(),destroy(){alive=false;clearTimeout(timer);root.replaceChildren();}};
 }

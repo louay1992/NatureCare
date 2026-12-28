@@ -1,0 +1,168 @@
+/* «تعديل الأسعار» (console-product-prices.js): one table of prices on a desk, one card for each product where the table has
+   no room, and the review of what changes. */
+#sheet:has(>.prices) { inline-size: min(1360px, calc(100vw - 32px)); max-inline-size: none; }
+#sheet[open]:has(>.prices) { display: flex; flex-direction: column; overflow: hidden; }
+#sheet>.prices { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
+/* The head and the foot stand; only the prices scroll between them. */
+.prices-body { flex: 1; min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 0 var(--rec-pad, 24px) 20px; scroll-padding-block: 60px 12px; }
+.prices-body[inert] { opacity: .6; }
+.prices-body[data-enter=forward] { animation: record-forward .28s var(--ease-out); }
+.prices-body[data-enter=back] { animation: record-back .2s var(--ease-out); }
+
+/* ---- what fills many prices at once ---- */
+.prices-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-block: 14px; }
+.prices-keys, .prices-about { margin: 0; color: var(--nc-muted); font-size: 13px; line-height: 1.7; }
+.prices-keys kbd { padding: 1px 6px; border: 1px solid var(--nc-border); border-radius: 6px; background: var(--nc-soft); font: inherit; font-size: 12px; }
+.prices-about { padding-block-start: 14px; max-inline-size: 75ch; }
+.prices-said:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-block-end: 12px; padding: 6px 14px; border-radius: 10px; background: var(--nc-tint); color: var(--nc-text); font-size: 14px; line-height: 1.7; }
+.prices-tool { margin-block-end: 14px; padding: 14px 16px; border: 1px solid var(--nc-border); border-radius: 12px; background: var(--nc-soft); }
+.prices-tool[hidden] { display: none; }
+.prices-tool-fields { display: grid; grid-template-columns: minmax(150px, 1.2fr) auto auto minmax(110px, .8fr) minmax(140px, 1fr); align-items: end; gap: 12px; }
+.prices-tool .field, .prices-pair { min-inline-size: 0; margin: 0; }
+.prices-tool :is(select, input[type=text]) { inline-size: 100%; min-block-size: 44px; }
+.prices-tool input[type=text] { text-align: end; font-variant-numeric: tabular-nums; }
+.prices-pair { display: flex; padding: 0; border: 0; }
+.prices-pair legend { padding: 0; margin-block-end: 6px; color: var(--nc-muted); font-size: 14px; }
+.prices-pair label { position: relative; cursor: pointer; }
+.prices-pair input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.prices-pair span { display: grid; place-items: center; min-inline-size: 58px; min-block-size: 44px; padding-inline: 12px; border: 1px solid var(--nc-border); background: var(--nc-surface); color: var(--nc-muted); font-size: 14px; font-weight: 600; }
+.prices-pair label:first-of-type span { border-start-start-radius: 10px; border-end-start-radius: 10px; }
+.prices-pair label:last-of-type span { margin-inline-start: -1px; border-start-end-radius: 10px; border-end-end-radius: 10px; }
+.prices-pair input:checked + span { position: relative; border-color: var(--nc-accent); background: var(--nc-tint); color: var(--nc-accent); }
+.prices-pair input:focus-visible + span { outline: 2px solid var(--nc-accent); outline-offset: 2px; }
+.prices-would { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-block-start: 12px; }
+.prices-would p { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; color: var(--nc-text); font-size: 14px; line-height: 1.8; }
+.prices-left { color: var(--nc-muted); }
+.prices-turn { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-variant-numeric: tabular-nums; }
+.prices-turn s { color: var(--nc-muted); }
+.prices-turn .icon { align-self: center; inline-size: 14px; block-size: 14px; color: var(--nc-muted); }
+
+/* ---- the table ---- */
+#sheet .prices-table { inline-size: 100%; border-collapse: separate; border-spacing: 0; white-space: normal; }
+#sheet .prices-table :where(thead, tbody, tr, th, td) { border: 0; background: none; }
+#sheet .prices-table thead th { position: sticky; inset-block-start: 0; z-index: 2; padding: 10px 6px; border-block-end: 1px solid var(--nc-border); background: var(--rec-opaque, var(--nc-surface)); color: var(--nc-muted); font-size: 13px; font-weight: 600; text-align: start; }
+#sheet .prices-line > * { padding: 8px 6px; border-block-end: 1px solid var(--nc-border); vertical-align: top; font-weight: 400; text-align: start; }
+#sheet .prices-table :is(th, td):first-child { padding-inline-start: 0; }
+.prices-label { display: none; }
+.prices-who { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px 12px; align-items: start; min-inline-size: 200px; }
+.prices-thumb { grid-row: span 2; display: grid; place-items: center; inline-size: 44px; block-size: 44px; overflow: hidden; border-radius: 10px; background: var(--nc-soft); color: var(--nc-muted); }
+.prices-thumb img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.prices-name { display: grid; gap: 2px; min-inline-size: 0; }
+.prices-name b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--nc-text); font-size: 14px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.prices-name small { color: var(--nc-muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.prices-reason { grid-column: 2 / -1; }
+.prices-reset { display: grid; place-items: center; inline-size: 36px; block-size: 36px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--nc-muted); cursor: pointer; }
+.prices-reset[hidden] { display: none; }
+.prices-reset .icon { inline-size: 18px; block-size: 18px; }
+@media (hover: hover) { .prices-reset:hover { background: var(--nc-tint); color: var(--nc-accent); } }
+.prices-cell input { inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding: 8px 10px; border: 1px solid var(--nc-border); border-radius: 10px; background: var(--nc-surface); color: var(--nc-text); font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; text-align: end; }
+#sheet .prices-cell input { transition: background-color .18s, border-color .18s; }
+#sheet .prices-cell input[readonly] { border-style: dashed; background: var(--nc-soft); color: var(--nc-muted); }
+/* A new price is told by its weight and by the present one under it, not by the colour alone. */
+#sheet .prices-cell input[data-changed] { border-color: var(--nc-accent); background: var(--nc-tint); font-weight: 700; }
+#sheet .prices-cell input[aria-invalid=true] { border-color: var(--nc-negative); background: var(--nc-surface); box-shadow: inset 0 0 0 1px var(--nc-negative); }
+.prices-cell input:focus-visible { outline: 2px solid var(--nc-accent); outline-offset: 1px; }
+/* The place of the present price is kept, so that no row moves while prices are typed. */
+.prices-note { display: grid; gap: 2px; min-block-size: 20px; padding-block-start: 2px; font-size: 12px; line-height: 1.5; }
+.prices-was { color: var(--nc-muted); font-variant-numeric: tabular-nums; }
+.prices-why { display: flex; align-items: flex-start; gap: 4px; font-size: 12px; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
+.prices-why .icon, .prices-count .icon { flex: none; inline-size: 15px; block-size: 15px; margin-block-start: 2px; }
+[data-tone=caution]:is(.prices-why, .prices-count > *) { color: var(--nc-warning); }
+[data-tone=wrong]:is(.prices-why, .prices-count > *) { color: var(--nc-negative); }
+.prices-auto { position: relative; inline-size: 74px; text-align: center; }
+.prices-auto label { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; padding-inline: 6px; color: var(--nc-text); font-size: 13px; cursor: pointer; }
+.prices-auto label[hidden], .prices-auto label:not([hidden]) + i { display: none; }
+.prices-auto i { display: grid; place-items: center; min-block-size: 44px; color: var(--nc-muted); font-style: normal; }
+.prices-auto input { inline-size: 18px; block-size: 18px; margin: 0; accent-color: var(--nc-accent); }
+.prices-gain { inline-size: 124px; font-size: 14px; }
+.prices-gain > [data-gain] { display: grid; align-content: center; min-block-size: 44px; font-variant-numeric: tabular-nums; }
+.prices-gain small { color: var(--nc-muted); font-size: 12px; }
+
+/* ---- the review ---- */
+.prices-group { padding-block-start: 18px; }
+.prices-group h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--nc-text); font-size: 16px; }
+.prices-group h3 b { min-inline-size: 26px; padding: 1px 8px; border-radius: 999px; background: var(--nc-tint); color: var(--nc-accent); font-size: 13px; text-align: center; }
+.prices-diffs { display: grid; margin: 0; padding: 0; list-style: none; }
+.prices-diffs > li { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 8px 24px; padding-block: 14px; border-block-end: 1px solid var(--nc-border); }
+.prices-diffs dl { display: grid; gap: 6px; margin: 0; }
+.prices-diffs dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.prices-diffs dt { color: var(--nc-muted); font-size: 14px; overflow-wrap: anywhere; }
+.prices-diffs dd { display: grid; grid-template-columns: minmax(0, 340px) 72px; gap: 12px; align-items: baseline; margin: 0; font-size: 15px; }
+.prices-diffs dd > .prices-turn { display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); gap: 12px; }
+.prices-diffs dd small { color: var(--nc-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.prices-diffs .prices-why { margin-block-start: 6px; font-size: 13px; }
+.prices-fix { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.prices-fix .prices-why { flex: 1 1 220px; margin: 0; }
+
+/* ---- the foot ---- */
+.prices-foot { flex: none; border-block-start: 1px solid var(--nc-border); background: var(--rec-opaque, var(--nc-surface)); }
+.prices-foot .form-error { min-block-size: 0; margin: 0; padding: 10px var(--rec-pad, 24px) 0; }
+.prices-foot .form-error:empty { display: none; }
+html[data-nc-style] #sheet .prices-foot > .sheet-footer { position: static; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; border: 0; background: none; }
+.prices-count { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; color: var(--nc-muted); font-size: 14px; line-height: 1.7; }
+.prices-count b { color: var(--nc-text); }
+.prices-count > [data-tone] { display: inline-flex; gap: 4px; font-weight: 600; }
+.prices-ways { flex: none; display: flex; gap: 10px; margin-inline-start: auto; }
+html[data-nc-style] #sheet .prices-foot .prices-ways > .button { min-inline-size: 104px; min-block-size: 44px; justify-content: center; white-space: nowrap; }
+
+/* ---- a card for each product, where six prices side by side have no room ---- */
+@media (max-width: 1099px) {
+  .prices-keys { display: none; }
+  .prices-table, .prices-table :is(tbody, td) { display: block; }
+  .prices-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .prices-table tbody { display: grid; gap: 12px; }
+  #sheet .prices-line { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; padding: 14px; border: 1px solid var(--nc-border); border-radius: 14px; background: var(--rec-opaque, var(--nc-surface)); }
+  #sheet .prices-line[data-changed] { border-color: var(--nc-accent); }
+  #sheet .prices-line > :is(th, td) { inline-size: auto; min-inline-size: 0; padding: 0; border: 0; }
+  .prices-line > th { grid-column: 1 / -1; }
+  .prices-label { display: block; margin-block-end: 4px; color: var(--nc-muted); font-size: 13px; }
+  #sheet .prices-line > .prices-auto { display: flex; align-items: center; justify-content: flex-start; padding-block-start: 22px; }
+  #sheet .prices-line > .prices-auto:has(label[hidden]) { display: none; }
+  .prices-gain > [data-gain] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+}
+@media (max-width: 760px) {
+  #sheet:has(>.prices) { inset: 0; inline-size: 100%; max-inline-size: 100%; block-size: var(--vvh, 100dvh); max-block-size: none; margin: 0; border: 0; border-radius: 0; }
+  #sheet:has(>.prices) > .sheet-head { padding-block-start: calc(10px + var(--safe-t)); }
+  .prices-body { padding: 0 16px 16px; }
+  .prices-bar > .button { flex: 1; min-block-size: 48px; justify-content: center; }
+  .prices-tool-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prices-tool-fields > :first-child { grid-column: 1 / -1; }
+  .prices-tool :is(select, input[type=text]) { min-block-size: 48px; font-size: 16px; }
+  .prices-pair label { flex: 1; }
+  .prices-pair span { min-block-size: 48px; min-inline-size: 0; }
+  .prices-would > .button { inline-size: 100%; min-block-size: 48px; justify-content: center; }
+  #sheet .prices-line { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #sheet .prices-line > .prices-auto { grid-column: 1 / -1; padding-block-start: 0; }
+  /* The place under the price alone is kept: the other fields change seldom, and a card stays short. */
+  .prices-cell:not([data-cell^=price]) .prices-note { min-block-size: 0; }
+  .prices-cell input { min-block-size: 48px; font-size: 16px; }
+  #sheet .prices-gain > [data-gain] > * { min-inline-size: 0; white-space: normal; }
+  .prices-reset { inline-size: 44px; block-size: 44px; }
+  .prices-auto label { min-block-size: 44px; font-size: 14px; }
+  .prices-auto label span::after { content: " من سعر الدولار"; }
+  .prices-diffs > li { grid-template-columns: minmax(0, 1fr); }
+  .prices-diffs dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  /* A long price goes under the present one; it never meets the percentage. */
+  .prices-diffs dd, .prices-diffs dd > .prices-turn { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .prices-diffs dd { justify-content: space-between; }
+  .prices-diffs dd > .prices-turn > :first-child { min-inline-size: 88px; }
+  .prices-fix > .button { inline-size: 100%; min-block-size: 48px; justify-content: center; }
+  .prices-foot .form-error { padding: 8px 16px 0; }
+  html[data-nc-style] #sheet .prices-foot > .sheet-footer { padding: 8px 16px calc(10px + var(--safe-b)); }
+  .prices-count { inline-size: 100%; }
+  .prices-ways { inline-size: 100%; }
+  html[data-nc-style] #sheet .prices-foot .prices-ways > .button { flex: 1 1 0; min-inline-size: 0; min-block-size: 48px; }
+  html[data-nc-style] #sheet .prices-foot .prices-ways > .button.primary { flex-grow: 1.6; }
+  /* The keyboard leaves little room: what is typed and the way on stay, the count goes. */
+  .kb-open .prices-count { display: none; }
+  /* The ticks of the list: the price table is a press away, beside the other actions. */
+  .is-phone .bulk-bar:has(>[data-action=prices-open]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+  html[data-nc-style] #main .is-phone .bulk-bar:has(>[data-action=prices-open]) > [data-action=cat-select-none] { order: 0; justify-self: end; }
+  .is-phone .bulk-bar:has(>[data-action=prices-open]) > details { order: 1; grid-column: auto; }
+  .is-phone .bulk-bar:has(>[data-action=prices-open]) > details > summary { inline-size: 100%; justify-content: center; }
+  html[data-nc-style] #main .is-phone .bulk-bar > [data-action=prices-open] { order: 1; justify-content: center; }
+  .is-phone .cat-results:has([data-action=prices-open]) { padding-block-end: 136px; }
+}
+@media (prefers-reduced-motion: reduce) { .prices-body[data-enter] { animation: none; } }
+html[data-nc-motion=reduce] .prices-body[data-enter] { animation: none; }
+html[data-nc-motion=reduce] #sheet .prices-cell input { transition: none; }

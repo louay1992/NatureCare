@@ -144,7 +144,7 @@ test('the console tells its reads from its writes as the database does',async()=
  // These answer with a list or a state in a function that may also write (it logs, or its action decides).
  const READS={admin_offers:null,admin_team_challenges:null,admin_leadership_code_check:{p_kind:'team'},telecom_access:null,telecom_panel:{p_tab:'numbers'},express_report:{p_action:'summary'},
   express_admin:{p_action:'read'},owner_intros:{p_action:'list'},owner_tsa:{p_action:'list',p_input:{}},exchange_api:{p_action:'context',p_data:{}},ads_partner_owner:{p_action:'list'},ads_partner_settlement:{p_action:'preview'},
-  peer_transfer_settings:{p_settings:null},peer_transfer_captain_policy:{p_captain:null,p_policy:null},invest_admin_settings:{p_settings:null}};
+  peer_transfer_settings:{p_settings:null},peer_transfer_captain_policy:{p_captain:null,p_policy:null},invest_admin_settings:{p_settings:null},admin_product_prices_save:{p_items:[],p_request:null,p_preview:true}};
  const ask=(name,body,method='POST')=>writes('https://p.example/rest/v1/rpc/'+name,{method,body:body?JSON.stringify(body):undefined});
  const wrong=[];
  for(const name of called){
@@ -152,7 +152,7 @@ test('the console tells its reads from its writes as the database does',async()=
   if(!kind[name]&&!(name in READS)&&!ask(name,{p_x:1}))wrong.push('write taken for a read: '+name);
  }
  for(const [name,body] of Object.entries(READS))if(ask(name,body))wrong.push('read taken for a write: '+name);
- for(const [name,body] of [['express_admin',{p_action:'settle'}],['owner_intros',{p_action:'publish'}],['exchange_api',{p_action:'submit'}],['peer_transfer_settings',{p_settings:{a:1}}],['invest_admin_settings',{p_settings:{revision:1}}],['ads_partner_owner',{p_action:'invite'}]])
+ for(const [name,body] of [['express_admin',{p_action:'settle'}],['owner_intros',{p_action:'publish'}],['exchange_api',{p_action:'submit'}],['peer_transfer_settings',{p_settings:{a:1}}],['invest_admin_settings',{p_settings:{revision:1}}],['ads_partner_owner',{p_action:'invite'}],['admin_product_prices_save',{p_items:[],p_request:'r',p_preview:false}]])
   if(!ask(name,body))wrong.push('write taken for a read: '+name);
  assert.deepEqual(wrong,[]);
  assert.equal(ask('admin_save_offer',null,'GET'),false);

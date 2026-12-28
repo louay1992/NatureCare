@@ -247,7 +247,9 @@ const output = path.resolve('apps/captain/test-results/peer-quality');
   await page.getByTestId('peer-stock-requests').click();await page.getByTestId('peer-stock-request-new').click();
   await page.getByTestId('peer-recipient-'+fixture.accounts.sender).click();await page.getByTestId('peer-stock-request-next').click();
   await sheet().getByLabel('كمية طلب كريم الورد الطبيعي',{exact:true}).fill('3');
-  await page.getByTestId('peer-stock-request-next').click();await page.getByTestId('peer-stock-request-next').click();
+  await page.getByTestId('peer-stock-request-next').click();
+  // The same button sends the request once the review is drawn; a press before that only goes to the review again.
+  await page.getByTestId('peer-stock-request-next').filter({hasText:'إرسال الطلب للكابتن المزوّد'}).click();
   await sheet().getByText('بانتظار الكابتن المزوّد',{exact:true}).waitFor();
   const stockRequest=(await sql("select id,status,transfer_id from naturecare_private.peer_stock_requests"))[0];
   assert.equal(stockRequest.status,'requested');assert.equal(stockRequest.transfer_id,null);
