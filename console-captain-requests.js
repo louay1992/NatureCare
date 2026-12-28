@@ -7,9 +7,11 @@
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
 import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
 import {icon,button,badge,listHead,attentionRow,noRows,clearButton} from './console-views.js';
+import {tasksLeft,queueMark} from './console-presentation.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
+import {resultOf} from './console-results.js';
 
 export const REQUESTS_ROUTE='captain-requests';
 export const REQUEST_PAGE=50;
@@ -62,7 +64,8 @@ const pager=st=>{const rows=st.result?.rows?.length||0;if(!st.offset&&rows<REQUE
   <button class="button secondary" type="button" data-action="creq-page" data-value="next"${rows<REQUEST_PAGE?' disabled':''}>التالي</button></div></div>`;};
 export function captainRequestsPage(s){
  const st=s.captainRequests||blankCaptainRequests(),res=st.result,rows=res?.rows||[];
- const pending=res?.counts?.pending??null,total=res?Number(res.pending_total)||0:null;
+ const pending=res?.counts?.pending??null;tasksLeft('requests',pending);
+ const total=res?Number(res.pending_total)||0:null;
  // While new requests wait behind the live button, the sums are of the list as it stands on the server (console-live.js).
  const byKind=k=>(res?.fresh?.rows||rows).filter(r=>r.status==='pending'&&r.kind===k).reduce((a,r)=>a+Number(r.amount),0);
  const hero=`<section class="creq-hero">
@@ -74,8 +77,10 @@ export function captainRequestsPage(s){
  const filtered=st.kind||st.method||st.captain||st.q;
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!filtered,clear:clearButton('creq-clear'),title:st.status==='pending'?'لا شيء ينتظر التأكيد':'لا طلبات في هذه الحالة بعد',
-   text:'يسجّل الكابتن من تطبيقه ما دفعه للشركة أو ما صرفه للعمل، فيصل هنا للاعتماد أو الرفض.',icon:'check-circle'}):'';
- return `${hero}<section class="panel ops-panel creq-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">طلبات الكباتن</h2>${phoneTools(tabs(st,res?.counts))}${phoneTools(phoneSearch('data-creq-search',st.q,'البحث باسم الكابتن أو رقم الطلب أو الملاحظة'),filters(st,res?.captains),button('تحديث','creq-refresh','','icon-button','arrows-clockwise'))}`
+   text:'يسجّل الكابتن من تطبيقه ما دفعه للشركة أو ما صرفه للعمل، فيصل هنا للاعتماد أو الرفض.',icon:st.status==='pending'?queueMark('requests','check-circle'):'check-circle'}):'';
+ // The counts of the tabs know nothing of the filters, so a longer filtered list says no number.
+ const n=!st.offset&&rows.length<REQUEST_PAGE?rows.length:filtered?null:res?.counts?.[st.status];
+ return `${hero}<section class="panel ops-panel creq-panel" aria-busy="${!!st.loading}"${rows.length?resultOf(n,'طلب'):''}>${onPhone()?`<h2 class="sr-only">طلبات الكباتن</h2>${phoneTools(tabs(st,res?.counts))}${phoneTools(phoneSearch('data-creq-search',st.q,'البحث باسم الكابتن أو رقم الطلب أو الملاحظة'),filters(st,res?.captains),button('تحديث','creq-refresh','','icon-button','arrows-clockwise'))}`
   :`${listHead('طلبات الكباتن','الأقدم أولًا. الاعتماد يخصم المبلغ من رصيد الكابتن، والرفض يصله مع السبب.',button('تحديث','creq-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar creq-toolbar">${tabs(st,res?.counts)}<div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-creq-search aria-label="البحث باسم الكابتن أو رقم الطلب أو الملاحظة" placeholder="الكابتن، رقم الطلب، الملاحظة…" value="${E(st.q)}"></label>${filters(st,res?.captains)}</div></div>`}
   ${status}${list}</section>`;

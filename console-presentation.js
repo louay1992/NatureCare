@@ -22,6 +22,27 @@ const styles = [
 ]
 const scheme = (v) => (styles.some(([id]) => id === v) ? v : 'modern')
 export const bloom = () => '<span aria-hidden="true" class="nc-bloom">' + '<i></i>'.repeat(8) + '</span>'
+/**
+ * The last task of a queue is done: the flower opens once in the empty list, and stands there until a task comes back.
+ *  · tasksLeft(queue, n): what the whole queue holds now, without filters; null while it is not known.
+ *  · queueMark(queue, symbol): what its empty list shows. The section's own icon, unless this session saw the queue end. A
+ *    page drawn again while the flower opens goes on from where it is, and one opened later finds it open.
+ */
+const OPENING = 700,
+  queues = new Map()
+export function tasksLeft(queue, n) {
+  if (n == null) return
+  if (Number(n) > 0) queues.set(queue, { open: 0, busy: true })
+  else if (queues.has(queue)) queues.get(queue).busy = false
+}
+export function queueMark(queue, symbol) {
+  const q = queues.get(queue)
+  if (!q || q.busy) return symbol
+  q.open ||= performance.now()
+  const past = Math.round(performance.now() - q.open)
+  return `<span aria-hidden="true" class="nc-bloom nc-ended"${past > OPENING ? ' data-still' : ` style="--past:-${past}ms"`}>${Array.from({ length: 8 }, (_, i) => `<i style="--turn:${i}"></i>`).join('')}</span>`
+}
+export const forgetQueues = () => queues.clear()
 
 export function organize(routes) {
   const remaining = new Map(routes.map((row) => [row[0], row]))

@@ -1,4 +1,5 @@
-import { bloom, navigation, sectionStrip } from './console-presentation.js';
+import {resultOf} from './console-results.js';
+import { bloom, navigation, sectionStrip, tasksLeft, queueMark } from './console-presentation.js';
 import {transitionLink,transitionPage} from './console-transition.js';
 import {otpWindowCard} from './console-otp-window.js';
 import {supervisorPresetsSummary} from './console-supervisor-pricing.js';
@@ -20,8 +21,10 @@ import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
 export const badge = (label,tone='gray')=>`<span class="badge ${tone}"><i></i>${E(label)}</span>`;
+// symbol: an icon's name, or the flower of a queue that has just ended (queueMark in console-presentation.js).
 // level: the heading comes right after the section's title (2) or inside a part that has one (3).
-const emptyBox=(title,text,action='',symbol='leaf',level=3)=>`<div class="empty"><span class="empty-icon">${icon(symbol)}</span><h${level}>${E(title)}</h${level}><p>${E(text)}</p>${action}</div>`;
+export const emptyMark=symbol=>symbol.startsWith('<')?symbol:icon(symbol);
+const emptyBox=(title,text,action='',symbol='leaf',level=3)=>`<div class="empty"><span class="empty-icon">${emptyMark(symbol)}</span><h${level}>${E(title)}</h${level}><p>${E(text)}</p>${action}</div>`;
 export const empty = (title,description,action='',label='',i='leaf',level=3)=>emptyBox(title,description,action?button(label,action,'','primary','plus'):'',i,level);
 // A list with no row is in one of three states, and each asks for something else, so every section says them alike:
 //  · filtered: the search or the filters hide every record. `clear` is the button that takes them off, `hint` what else
@@ -129,7 +132,7 @@ export function coverage(s) {
         ${button(gaps ? 'إظهار كل الحالات' : 'تحتاج إعدادًا', 'gaps-toggle', '', gaps ? 'selected' : 'secondary')}
         ${areas.length ? button('تعديل مجموعة مناطق', 'coverage-bulk', '', 'secondary', 'sliders-horizontal') : ''}
       </div>
-      <div class="area-list">${cards || noRows({filtered:!!(province||coverageType||company||gaps||s.query?.trim()),clear:clearButton('list-clear','page'),title:'لا مناطق بعد',text:'المنطقة تحدد الكابتن وأجرة التوصيل لطلباتها.',icon:'map-pin'})}</div>
+      <div class="area-list"${rows.length?resultOf(rows.length,'منطقة'):''}>${cards || noRows({filtered:!!(province||coverageType||company||gaps||s.query?.trim()),clear:clearButton('list-clear','page'),title:'لا مناطق بعد',text:'المنطقة تحدد الكابتن وأجرة التوصيل لطلباتها.',icon:'map-pin'})}</div>
     </section></div>`;
 }
 // Delivered orders of the last 30 days by payment method: what the company is owed, the delivery wages (door fees
@@ -207,7 +210,7 @@ export function finance(s){
  return `${onPhone()?phoneStrip([['المطلوب من الكباتن',M(due)],['الدفعات المستلمة',M(paid)],['عدد الكباتن',N(balances.length)]]):`<section class="metrics three">${metric('إجمالي المطلوب من الكباتن',M(due),'مجموع المبالغ المتبقية على الكباتن','wallet')}${metric('إجمالي الدفعات المستلمة',M(paid),'من كامل كشف الحسابات','credit-card')}${metric('عدد الكباتن',N(balances.length),'بما فيهم أصحاب الأرصدة الصفرية','truck')}</section>`}
  <section class="panel">${quietHead('كشف أرصدة الكباتن')}<div class="toolbar">${search(s.query,'البحث باسم الكابتن…')}</div>
  ${(s.filters?.due || s.query?.trim())&&rows.length?financeSubtotal(rows):''}
- ${rows.length?(compact()?financeCards(rows,name,s):`<div class="table-scroll"><table class="finance-table"><thead><tr>${th('name','الكابتن')}${th('due','المبلغ المطلوب منه')}${th('delivered','المستحق عن الطلبات المسلّمة')}${th('paid','الدفعات المستلمة')}<th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`):noRows({filtered:!!(s.query?.trim()||s.filters?.due),clear:clearButton('list-clear','page'),title:'لا أرصدة بعد',text:'يظهر هنا حساب كل كابتن توصيل.',icon:'wallet'})}</section>
+ ${rows.length?`<div${resultOf(rows.length,'كابتن')}>`+(compact()?financeCards(rows,name,s):`<div class="table-scroll"><table class="finance-table"><thead><tr>${th('name','الكابتن')}${th('due','المبلغ المطلوب منه')}${th('delivered','المستحق عن الطلبات المسلّمة')}${th('paid','الدفعات المستلمة')}<th>التسديد</th></tr></thead><tbody>${statement}</tbody></table></div>`):noRows({filtered:!!(s.query?.trim()||s.filters?.due),clear:clearButton('list-clear','page'),title:'لا أرصدة بعد',text:'يظهر هنا حساب كل كابتن توصيل.',icon:'wallet'})}</section>
  ${paymentStatsPanel(s.paymentStats)}
  <section class="panel">${panelHead('آخر الدفعات المستلمة','آخر 100 دفعة بحسب تاريخ الاستلام.')}<div class="list">${payments.map(p=>p.kind==='wallet_fee'?`<article class="list-row"><span class="round-icon blue">${icon('truck')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))} · أجرة طلب مدفوع من الرصيد</h3><p>${date(p.created_at)} · خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية</p></div><b class="amount">${M(p.amount)}</b></article>`:`<article class="list-row"><span class="round-icon green">${icon('credit-card')}</span><div class="grow"><h3>${E(lookup(captains,p.captain_id))}</h3><p>${date(p.created_at)} · ${E(p.note||'دفعة مستلمة')}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات مستلمة بعد','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>`;
 }
@@ -265,6 +268,9 @@ export function pickupPage(state) {
   return `<button type="button" role="tab" aria-selected="${on}" class="button secondary ${on ? 'selected' : ''}" data-action="pickup-status" data-value="${key}"><span>${E(label)}</span>${n == null ? '' : `<b class="count-label">${N(n)}</b>`}</button>`;
  }).join('')}</div>`;
  const active = filters.status || filters.captain || filters.province || state.query;
+ // The queue itself, with nothing else that narrows it: when it is empty its tasks are done, not hidden.
+ const ending = filters.status === 'pending' && !filters.captain && !filters.province && !state.query;
+ if (counts && !filters.captain && !filters.province) tasksLeft('pickups', counts.pending);
  const phone = onPhone(), choices = `${control('كابتن القبض', 'captain', [['', 'كل الكباتن'], ...captains.map(c => [c.id, c.name + (c.active === false ? ' · غير فعّال' : '')])], filters.captain)}
   ${control('محافظة القبض', 'province', [['', 'كل المحافظات'], ...provinces.map(p => [p.id, p.name])], filters.province)}`;
  const controls = phone ? `${tabs}${phoneTools(phoneSearch('data-page-search', state.query, 'البحث برقم القبض أو المستلم أو الموبايل'),
@@ -284,7 +290,7 @@ export function pickupPage(state) {
  const echo = result?.filters, sameFilters = echo && (echo.captain || '') === (filters.captain || '')
   && (echo.province || '') === (filters.province || '') && (echo.status || '') === (filters.status || '');
  const total = sameFilters ? Number(result.total) : NaN;
- const shown = result && !pickup.loading ? `<p class="pickup-count" role="status">${Number.isFinite(total) && total > rows.length && !state.query
+ const shown = result && !pickup.loading ? `<p class="pickup-count"${rows.length ? resultOf(Number.isFinite(total) && !state.query ? total : rows.length, 'طلب') : ''}>${Number.isFinite(total) && total > rows.length && !state.query
   ? `يعرض أحدث ${N(rows.length)} من ${counted(total,'طلب','مطابق',{after:true})}`
   : counted(rows.length,'طلب',active ? 'مطابق' : '')}${scope ? ' · ' + E(scope) : ''}</p>` : '';
  const list = rows.length ? phone ? phoneCards(rows.map(request => phoneCard({action: 'pickup-details', value: request.id, attrs: 'data-pickup-row',
@@ -302,7 +308,8 @@ export function pickupPage(state) {
    <strong class="amount">${M(request.amount)}</strong>
    ${button('تفاصيل طلب القبض', 'pickup-details', request.id, 'secondary', 'arrow-left')}
   </article>`).join('')}</div>` : result && !pickup.loading && !pickup.error
-   ? noRows({filtered: !!active, clear: clearButton('pickups-clear'), title: 'لا طلبات قبض بعد', text: 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', icon: 'wallet'}) : '';
+   ? ending ? empty('لا طلبات قبض قيد المتابعة', 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', '', '', queueMark('pickups', 'wallet'))
+   : noRows({filtered: !!active, clear: clearButton('pickups-clear'), title: 'لا طلبات قبض بعد', text: 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', icon: 'wallet'}) : '';
  return `${phone ? phoneStrip([['قيد المتابعة', known(counted(pendingCount, 'طلب')), scope], ['المبلغ المحجوز', known(M(held))], ['صافي التسليم', known(M(net))]]) : `<section class="metrics three">
   ${metric('طلبات قيد المتابعة', known(N(pendingCount)), scope || 'كل الكباتن والمحافظات', 'wallet')}
   ${metric('كامل المبلغ المحجوز', known(M(held)), 'للطلبات قيد المتابعة', 'wallet')}

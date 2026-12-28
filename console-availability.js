@@ -7,7 +7,9 @@
 // The sheet repaints by slot, so a choice never replays the motion of the parts it did not change.
 import {arabicError} from './console-errors.js';
 import {escapeHTML as E,number as N,money as M,date,shortDate,ago,counted,matches} from './console-model.js';
-import {icon,button,badge} from './console-views.js';
+import {icon,button,badge,emptyMark} from './console-views.js';
+import {tasksLeft,queueMark} from './console-presentation.js';
+import {resultOf} from './console-results.js';
 
 export const STATES=[
  ['available','متاح للطلب','check-circle','green','يُطلب في كل المحافظات المخدومة.'],
@@ -396,10 +398,10 @@ export const replyText=(kind,period)=>{const t=REPLIES.find(r=>r[0]===kind)?.[2]
 export function inquiriesWorkspace(iq,canEdit){
  if(iq.error&&!iq.list)return `<p class="form-error padded" role="alert">${E(iq.error)} ${button('إعادة المحاولة','inq-refresh','','text')}</p>`;
  if(!iq.list)return `<div class="wsup-skeleton" role="status" aria-label="جارٍ تحميل الاستعلامات">${'<span></span>'.repeat(3)}</div>`;
- const groups=inquiryGroups(iq.list,iq.product);
+ const groups=inquiryGroups(iq.list,iq.product);tasksLeft('inquiries',iq.product?null:groups.length);
  const filter=iq.product?`<p class="inq-filter">${icon('leaf')} استعلامات منتج واحد ${button('عرض كل الاستعلامات','inq-all','','text','x')}</p>`:'';
- if(!groups.length)return filter+`<div class="empty"><span class="empty-icon">${icon('chat-circle')}</span><h2>لا استعلامات مفتوحة</h2><p>حين تضغط مسوّقة «نبّهيني عند التوفّر» على منتج غير متاح، يصل استعلامها هنا لتردي عليه.</p></div>`;
- return filter+`<div class="inq-list">${groups.map((g,gi)=>{
+ if(!groups.length)return filter+`<div class="empty"><span class="empty-icon">${iq.product?icon('chat-circle'):emptyMark(queueMark('inquiries','chat-circle'))}</span><h2>لا استعلامات مفتوحة</h2><p>حين تضغط مسوّقة «نبّهيني عند التوفّر» على منتج غير متاح، يصل استعلامها هنا لتردي عليه.</p></div>`;
+ return filter+`<div class="inq-list"${resultOf(groups.reduce((n,g)=>n+g.items.length,0),'استعلام')}>${groups.map((g,gi)=>{
   const d=iq.drafts[g.key]||{kind:'within',period:'',text:replyText('within',''),ids:g.items.map(q=>q.id)},busy=iq.sending===g.key;
   return `<article class="inq-group" style="--i:${Math.min(gi,8)}" data-inq-group="${E(g.key)}"><header class="inq-head"><span class="round-icon amber">${icon('chat-circle')}</span><div class="grow"><h3>${E(g.product_name)} · ${E(g.province_name)}</h3><p>${N(g.items.length)} ${g.items.length===1?'مسوّقة تسأل':'مسوّقات يسألن'} · الأقدم ${E(date(g.items[0].created_at))}</p></div>${button('إدارة التوفّر','avail-open',g.product_id,'text','sliders-horizontal')}</header>
    <ul class="inq-people">${g.items.map(q=>`<li><label><input type="checkbox" data-inq-pick="${E(q.id)}"${d.ids.includes(q.id)?' checked':''}${canEdit?'':' disabled'}><span><b>${E(q.marketer||'—')}</b><small>${E([q.area_name,'× '+N(q.qty),date(q.created_at)].filter(Boolean).join(' · '))}</small></span></label></li>`).join('')}</ul>

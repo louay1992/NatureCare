@@ -6,6 +6,7 @@ import {escapeHTML as E, number as N, date, counted} from './console-model.js';
 import {badge, button, empty, icon, noRows, clearButton} from './console-views.js';
 import {contact} from './console-contact.js';
 import {foldNote, onPhone, phoneCard, phoneCards, phoneFilters, clearFilters, phoneSearch, phoneTools} from './console-phone-lists.js';
+import {resultOf} from './console-results.js';
 
 export const INVEST_TABS = [
   ['overview', 'نظرة عامة', 'squares-four'], ['deposits', 'الإيداعات', 'download-simple'], ['wallets', 'المحافظ والكشوف', 'wallet'],
@@ -93,7 +94,7 @@ function frame(key, l, heads, row, blank, card) {
   if (!l.loaded) return skeleton(6);
   const [title, text, icon] = blank, filtered = Object.entries(l.filters).some(([k, v]) => v && v !== FIRST_VIEW[key]?.[k]);
   const body = l.rows.length ? onPhone() ? phoneCards(l.rows.map(card)) : table(heads, l.rows.map(row)) : noRows({filtered, clear: clearButton('inv-clear', key), title, text, icon});
-  return `${l.error ? note('تعذّر التحديث: ' + l.error + ' المعروض آخر ما وصل من الخادم.', 'warn') : ''}<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}" aria-busy="${Boolean(l.loading)}">${body}</div>${pager(key, l)}`;
+  return `${l.error ? note('تعذّر التحديث: ' + l.error + ' المعروض آخر ما وصل من الخادم.', 'warn') : ''}<div class="inv-list${l.loading ? ' is-refreshing' : ''}${l.arrive ? ' is-arriving' : ''}" aria-busy="${Boolean(l.loading)}"${l.rows.length ? resultOf(l.total || l.rows.length, 'سجل') : ''}>${body}</div>${pager(key, l)}`;
 }
 // On a phone the destination already carries the name of its list: a reader hears it, and its explanation is one line
 // that unfolds after the records. The filters stand behind one button, and the search takes the rest of the row.

@@ -149,6 +149,7 @@ jobs:
           - group: motion
             commands: |
               node tests/console-sheets-browser.cjs
+              node --test tests/console-motion-browser.cjs
           # Every section and the main windows by axe-core, light and dark: one group for each width.
           - group: accessibility-phone
             commands: A11Y_PART=phone node tests/console-accessibility-browser.cjs

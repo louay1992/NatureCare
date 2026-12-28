@@ -16,6 +16,7 @@ import {icon,button,badge,empty,listHead} from './console-views.js';
 import {onPhone,phoneTools} from './console-phone-lists.js';
 import {localPhone} from './mobile-number.js';
 import {contactLine,person} from './console-contact.js';
+import {resultOf} from './console-results.js';
 
 export const WAIT_ROUTE='wait-supply';
 export const blankWaitSupply=()=>({tab:'shipping',groups:null,loading:false,error:'',settings:null,settingsLoading:false,settingsError:'',
@@ -76,7 +77,7 @@ export function waitSupplyPage(s){
  else{
   const list=groups.filter(g=>g.route===tab);
   body=!list.length?empty(tab==='shipping'?'لا طلبات انتظار للشحن':'لا قوائم استلام في دمشق وريفها',tab==='shipping'?'حين تؤكد مسوّقة طلبًا بانتظار التوريد في محافظة، يظهر هنا في مسودة مناقلة لكابتن الوجهة.':'حين ينقص منتج عند كابتن في دمشق أو ريفها، يظهر هنا ما يستلمه من الرئيسي أو من كابتن آخر.','','','check-circle')
-   :`<div class="wsup-list-cards">${list.map((g,i)=>groupCard(st,g,i)).join('')}</div><div class="wsup-list-table">${groupTable(st,list)}</div>`;
+   :`<div class="wsup-list-cards"${resultOf(list.length,'نتيجة')}>${list.map((g,i)=>groupCard(st,g,i)).join('')}</div><div class="wsup-list-table">${groupTable(st,list)}</div>`;
  }
  const caption=tab==='shipping'?'مسودة مناقلة جاهزة لكل كابتن وجهة، من طلبات المسوّقات التي تنتظر التوريد. تختلف عن «طلبات التوريد» التي يرسلها الكابتن بنفسه.'
   :tab==='direct'?'ما يستلمه كل كابتن في دمشق وريفها: من المستودع الرئيسي، أو من كابتن آخر لديه المنتج.':'المدد التي تراها المسوّقة والكابتن، ومحافظات التوريد المباشر، ومفتاح التحقق عند الإرسال.';

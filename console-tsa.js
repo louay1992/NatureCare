@@ -2,6 +2,7 @@
 import {number,amount,dateTime} from './console-format.js';
 import {working} from './console-feedback.js';
 import {icon,noRows} from './console-views.js';
+import {resultMark} from './console-results.js';
 const kinds={deposit:'إيداع رصيد',captain:'دفعة الكابتن',sale:'طلب بيع'};
 const states={review:'للمراجعة',pending:'بانتظار الحوالة',paid:'مُعتمدة',expired:'منتهية',cancelled:'ملغاة'};
 const why={verify:'تحتاج إلى تحقق مستقل',sender:'محفظة المرسل غير موثّقة',other_tx:'رقم مختلف عن المبلّغ عنه',target:'تغيّر الطلب أو المتاح للتسديد',no_code:'تعذّرت مطابقة الرمز',not_found:'لم تظهر الحوالة في السجل',amount:'اختلاف المبلغ أو العملة',time:'خارج مدة الطلب',conflict:'تعارض بيانات العملية',additional:'حوالة إضافية لطلب مغلق',unknown_code:'رمز غير معروف',ambiguous:'أكثر من طلب محتمل',rejected:'رفضتها الإدارة'};
@@ -74,7 +75,7 @@ function screen(d,q){
  <select name="kind" aria-label="المسار"><option value="">كل المسارات</option>${options(kinds,q.kind)}</select>
  <select name="status" aria-label="الحالة"><option value="">كل الحالات</option>${options(states,q.status)}</select>
  <button class="tr-primary">بحث</button></form>
- <div class="tr-list">${d.items.slice(0,20).map(row).join('')||noRows({level:2,filtered:!!(q.search||q.kind||q.status),clear:`<button type="button" class="button secondary" data-task="reset">${icon('x')}<span>مسح البحث والفلاتر</span></button>`,off:d.enabled?'':'متابعة الحوالات متوقفة. تُفعَّل من إعداد المحفظة أعلاه.',
+ <div class="tr-list">${!q.page&&d.items.length<=20?resultMark(d.items.length,'دفعة'):''}${d.items.slice(0,20).map(row).join('')||noRows({level:2,filtered:!!(q.search||q.kind||q.status),clear:`<button type="button" class="button secondary" data-task="reset">${icon('x')}<span>مسح البحث والفلاتر</span></button>`,off:d.enabled?'':'متابعة الحوالات متوقفة. تُفعَّل من إعداد المحفظة أعلاه.',
   title:'لا دفعات بعد',text:'تظهر هنا كل حوالة تصل إلى محفظة الشركة.',icon:'wallet'})}</div>
  <div class="tr-line"><button data-task="prev" ${!q.page?'disabled':''}>السابق</button><span>الصفحة ${q.page+1}</span><button data-task="next" ${d.items.length<=20?'disabled':''}>التالي</button><button data-task="reset">عرض الكل</button></div>`;
 }

@@ -10,7 +10,7 @@ import {bindUserProfile} from './console-daily-profile.js';
 import {setupWorkTables,markWorkRecord} from './console-daily-tables.js';
 import {mountViews,syncViews} from './console-daily-views.js';
 import {filterKeeper,forgetFilters} from './console-filters.js';
-import { applyStyle, readStyle, presentationForm, setupRail, paintSections, enterSection, continueSection, orderShortcut, bloom } from './console-presentation.js';
+import { applyStyle, readStyle, presentationForm, setupRail, paintSections, enterSection, continueSection, orderShortcut, bloom, forgetQueues } from './console-presentation.js';
 import {refreshGallery,prepareGallery,appendGallery} from './console-gallery.js';
 import {transitionController} from './console-transition.js';
 import {otpWindowController} from './console-otp-window.js';
@@ -46,6 +46,7 @@ import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarTo
 import {watchTabs,watchRailTips,watchCutText,watchDropZones,watchDigits,hideRailTip,forgetWhole} from './console-ui.js';
 import {onPhone,watchPhoneSheets} from './console-phone-lists.js';
 import {watchSheets} from './console-sheets.js';
+import {watchResults} from './console-results.js';
 import {recordKind,recordHash,readAddress} from './console-links.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,byHand,watchFolds,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
@@ -609,7 +610,7 @@ function clean(){
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
  state.attentionFailed=false;
- state.coverageOptions=null;state.coverageError='';adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;dialogs.reset();for(const d of document.querySelectorAll('dialog[open]'))d.close();sheet.replaceChildren();state.loading=false;root.innerHTML='';
+ state.coverageOptions=null;state.coverageError='';lastNotice=null;forgetQueues();adminAi.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;dialogs.reset();for(const d of document.querySelectorAll('dialog[open]'))d.close();sheet.replaceChildren();state.loading=false;root.innerHTML='';
 }
 function loginView(message=''){
  root.innerHTML=`<main class="login-page"><section class="login-intro"><a class="brand" href="/console">${bloom()}<span dir="ltr">NatureCare<small>مركز الإدارة</small></span></a><div><span class="eyebrow">A CLEARER WAY TO WORK.</span><h1>أقرب لتفاصيل العمل.<br>أوسع في الرؤية.</h1><p>المنتجات والفرق والطلبات والتوصيل.<br>مساحة واحدة لإدارة NatureCare.</p></div><span class="login-plant" aria-hidden="true">${icon('plant')}</span><small>من الطبيعة، نبدأ.</small></section><section class="login-form-panel"><div><span class="eyebrow">مرحبًا بعودتك</span><h2>دخول الإدارة</h2><p>يلزم استخدام حساب الإدارة في نظام NatureCare الجديد.</p><form id="login-form"><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" required autocomplete="username" dir="ltr"></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" required autocomplete="current-password" dir="ltr"></label><div id="login-error" class="form-error" role="alert">${E(message)}</div><button type="submit" class="button primary">تسجيل الدخول ${icon('arrow-left')}</button></form><button class="button text recovery-link" type="button" data-action="recover">نسيت كلمة المرور؟</button><a class="button text" href="/console/practice">دخول حساب تجريبي</a><p id="account-ready" role="status"></p><div class="login-note">${icon('shield-check')} يظهر العمل المسموح لحسابك بعد التحقق من الخادم.</div></div></section></main>`;
@@ -759,7 +760,6 @@ function paintHomeBadge(){
  if(marker)marker.textContent=String(count);
  else homeLink.insertAdjacentHTML('beforeend','<b>'+count+'</b>');
 }
-let pendingInvoiceRequest=0;
 // The bell rings once when a notice newer than the newest one known has come, never for those of the first reading.
 let lastNotice=null;
 function ringBell(){
@@ -767,6 +767,7 @@ function ringBell(){
  if(lastNotice!==null&&newest>lastNotice&&bell){bell.classList.remove('is-ringing');void bell.offsetWidth;bell.classList.add('is-ringing');bell.addEventListener('animationend',()=>bell.classList.remove('is-ringing'),{once:true});}
  lastNotice=newest||lastNotice||'';
 }
+let pendingInvoiceRequest=0;
 async function readPendingInvoices(offset){
  let result=await backend.pendingCaptainInvoices(offset);
  if(offset>0&&result?.total<=offset){
@@ -1426,8 +1427,8 @@ function paintCatalogue(){
 // The products list alone (catalogueResults draws it): a keystroke in the search, a filter, a page or a ticked box redraws
 // the list slot and the few counts outside it, never the bar, the tabs, the search field or the rest of the console.
 let paintedTab=null,catalogueSearchTimer=0;
-function paintCatalogueResults(){
 const cardsArrived=()=>{const c=state.catalogue;if(!c.cardsAt&&document.querySelector('#page [data-cat-results] .product-card'))c.cardsAt=performance.now();};
+function paintCatalogueResults(){
  clearTimeout(catalogueSearchTimer);catalogueSearchTimer=0;
  const c=state.catalogue,page=$('page'),slot=page?.querySelector('[data-cat-results]');
  if(state.route!=='catalogue'||c.tab!=='products'||!c.data||!slot)return paintCatalogue();
@@ -1448,7 +1449,6 @@ const cardsArrived=()=>{const c=state.catalogue;if(!c.cardsAt&&document.querySel
  if(held)findByKey(held)?.focus({preventScroll:true});
  else if(box)slot.querySelector(box)?.focus({preventScroll:true});
 }
-// A ticked box: the boxes on screen, the bulk bar and the header box follow the selection; nothing else is drawn.
 // The bulk bar rises from the edge with the first tick and sinks behind it with the last one, for a finger or the pointer; the
 // keyboard is not kept waiting. While it leaves the page keeps the height it stands on, so the list does not jump.
 const BULK_LEAVE=200;let bulkLeaving=0;
@@ -1466,6 +1466,7 @@ function moveBulk(bulk,html){
  if(still)return end();
  bulk.inert=true;bulk.setAttribute('data-out','');bulkLeaving=setTimeout(end,BULK_LEAVE);
 }
+// A ticked box: the boxes on screen, the bulk bar and the header box follow the selection; nothing else is drawn.
 function paintCatalogueSelection(){
  const c=state.catalogue,page=$('page'),slot=page?.querySelector('[data-cat-results]'),bulk=slot?.querySelector('[data-cat-bulk-slot]');
  if(state.route!=='catalogue'||c.tab!=='products'||!c.data||!bulk)return paintCatalogueResults();
@@ -3456,6 +3457,7 @@ function renderSearch(){
  const box=$('search-results'),at=box.contains(document.activeElement)?document.activeElement:null,active=at&&(at.dataset.value||at.closest('.search-row')?.querySelector('button').dataset.value),call=at?.matches('a');
  // Nothing is «not found» before the server has answered, nor when it could not.
  box.innerHTML=searchMarkup(groups,icon,searchQuery)||(searchWaits?'':searchServer?.incomplete?readError('تعذّر إكمال البحث. يمكن إعادة المحاولة.','search-retry'):empty('لا نتائج مطابقة','يمكن البحث برقم الطلب أو الموبايل أو اسم الفريق أو القسم.'));
+ box.dataset.result=bare||!groups.length?'':counted(box.querySelectorAll('.search-result').length,'نتيجة');
  if(searchWaits)box.insertAdjacentHTML('beforeend','<p class="search-wait" role="status">جارٍ البحث…</p>');
  else if(searchServer?.incomplete&&groups.length)box.insertAdjacentHTML('beforeend','<p class="padded" role="status">بعض مصادر البحث غير متاحة حاليًا.</p>');
  if(active){
@@ -4754,7 +4756,7 @@ window.addEventListener('focus',()=>void access.again());
 window.addEventListener('offline',()=>{if(state.user)access.lost();});
 window.addEventListener('online',()=>void access.back());
 setInterval(()=>{newOrders.sweep();freshenPostponed();if(!document.hidden&&!busy)void access.again();},60000);
-watchTabs();watchRailTips();watchCutText();watchDropZones();watchContacts(notify);watchOrderPage(()=>state.user?.id);watchDigits();watchInvalid();watchProblems();watchViewport();watchPhoneSheets();watchSheets({held:d=>d===sheet?busy||leaveGuard.dirty('sheet'):leaveGuard.dirty(d)});keepFocus(root,()=>state.route);
+watchTabs();watchFolds();watchResults();watchRailTips();watchCutText();watchDropZones();watchContacts(notify);watchOrderPage(()=>state.user?.id);watchDigits();watchInvalid();watchProblems();watchViewport();watchPhoneSheets();watchSheets({held:d=>d===sheet?busy||leaveGuard.dirty('sheet'):leaveGuard.dirty(d)});keepFocus(root,()=>state.route);
 // Lists draw cards on phones and tables elsewhere, so crossing the breakpoint redraws the section (the list position is kept by the browser).
 // The text size of the browser moves the breakpoint too. It is chosen in the browser's own settings, so the console sees it on the way back.
 const narrow=matchMedia('(max-width:760px)');let drawnNarrow=narrow.matches;

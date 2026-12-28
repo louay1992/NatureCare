@@ -6,6 +6,7 @@ import {TEAM_PAGE,blankTeams,capacityBand,capacityTotals} from './console-team-w
 import {heads,sortField} from './console-sort.js';
 import {tick,tickAll,tickCell,tickLine,tickMode} from './console-list-work.js';
 import {teamItem} from './console-list-steps.js';
+import {resultOf} from './console-results.js';
 export {readTeamDirectory,teamWorkAction,teamWorkInput,TEAM_PAGE,blankTeams} from './console-team-work.js';
 export {inviteSheet} from './marketer-app-links.js';
 
@@ -40,8 +41,8 @@ function teamCard(t,picks){
   lines:[{html:`<bdi dir="ltr">#${E(t.team_no)}</bdi> · <bdi dir="ltr">${E(t.code)}</bdi> · المفعّلات <bdi dir="ltr" class="team-seats">${N(n)} / ${N(cap)}</bdi>`},{short:'المشرفة '+(t.supervisor||'—')+(t.manager?' · المديرة '+t.manager:'')}],
   flags:Number(t.pending)?badge(counted(t.pending,'طلب')+' انضمام','amber'):''}));
 }
-function pagination(offset,size,total,action){
- return `<div class="table-caption pager"><span role="status">${N(offset+1)}–${N(offset+size)} من ${N(total)}</span><span class="button-row">${offset>0?button('السابق',action,'prev','secondary'):''}${offset+size<total?button('التالي',action,'next','secondary'):''}</span></div>`;
+function pagination(offset,size,total,action,noun){
+ return `<div class="table-caption pager"${resultOf(total,noun)}><span>${N(offset+1)}–${N(offset+size)} من ${N(total)}</span><span class="button-row">${offset>0?button('السابق',action,'prev','secondary'):''}${offset+size<total?button('التالي',action,'next','secondary'):''}</span></div>`;
 }
 // headings: [the column it sorts by, or nothing, its words, and what heads() takes beside them] (console-sort.js).
 const table=(th,headings,body,type)=>`<div class="table-scroll"><table class="${type}"><thead><tr>${headings.map(([by,label,more])=>th(by,label,more)).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
@@ -86,7 +87,7 @@ function liveTeams(s,t,sum){
  if(t.error)body=`<p class="form-error" role="alert">${E(t.error)} ${button('إعادة المحاولة','teams-reload','','text')}</p>`;
  else if(!res||t.loading&&!t.stay)body='<p class="padded" role="status">جارٍ تحميل الفرق…</p>';
  else if(!res.rows.length)body=noRows({filtered:Object.values(f).some(v=>v&&v!=='all'),clear:clearButton('team-reset'),title:'لا فرق بعد',text:'يجمع الفريق المشرفة ومسوّقاتها تحت كود واحد.',icon:'users-three'});
- else body=`<div class="paged${t.loading?' is-loading':''}"${t.loading?' aria-busy="true"':''}>${phone?phoneCards(res.rows.map(x=>teamCard(x,picks)),'فرق التشغيل',picks):table(heads(s,'teams'),[['name','الفريق والكود',{attrs:tickCell(picks),before:tickAll(picks)}],['marketers','المفعّلات / '+N(sum.capacity??100)],['supervisor','المشرفة والإدارة'],['pending','طلبات الانضمام'],['','الإجراءات']],res.rows.map(x=>teamRow(x,picks)).join(''),'teams-table')}</div>`+pagination(res.offset,res.rows.length,Number(res.total),'teams-page');
+ else body=`<div class="paged${t.loading?' is-loading':''}"${t.loading?' aria-busy="true"':''}>${phone?phoneCards(res.rows.map(x=>teamCard(x,picks)),'فرق التشغيل',picks):table(heads(s,'teams'),[['name','الفريق والكود',{attrs:tickCell(picks),before:tickAll(picks)}],['marketers','المفعّلات / '+N(sum.capacity??100)],['supervisor','المشرفة والإدارة'],['pending','طلبات الانضمام'],['','الإجراءات']],res.rows.map(x=>teamRow(x,picks)).join(''),'teams-table')}</div>`+pagination(res.offset,res.rows.length,Number(res.total),'teams-page','فريق');
  return {bands:phone?'':metrics,panel:`<section class="panel">${quietHead('فرق التشغيل',teamsSummary(sum)+' · سعة الفريق '+count(sum.capacity??100))}${toolbar}${body}</section>`};
 }
 const teamsSummary=sum=>counted(sum.active,'فريق','فعّال')+' · '+counted(sum.approved,'عضوية','معتمد');

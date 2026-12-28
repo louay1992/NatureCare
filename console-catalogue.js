@@ -19,6 +19,7 @@ import {heads,sortField} from './console-sort.js';
 import {investStudioPanel} from './console-invest-product.js';
 import {blankThresholds,thresholdsWorkspace} from './console-customer-thresholds.js';
 import {availabilityBadge,availabilityMatches,AVAIL_FILTERS,availabilityStudioEntry,inquiriesWorkspace,inquiryGroups,blankInquiries} from './console-availability.js';
+import {resultOf} from './console-results.js';
 
 // The console's one ease-out curve (console.css :root --ease-out), read from the page so the rows that move here keep the
 // CSS's clock; the literal is the fallback while no style sheet is there. Read lazily: this module also loads in Node tests.
@@ -365,8 +366,8 @@ export function catalogueBulk(s,selected=new Set(s.catalogue.selected)){
 // The cards arrive once, when the list first opens. A redraw during it goes on from where they are; later ones change at once.
 const ARRIVAL=800;
 const arriving=st=>{const past=st.cardsAt?Math.round(performance.now()-st.cardsAt):0;return past>ARRIVAL?' data-still':past?` style="--past:-${past}ms"`:'';};
-// list (table or cards) with its caption and pager. cataloguePage draws it inside the page; the console draws it alone.
 // The part of the products tab that follows the filters, the page and the selection: the warning, the bulk bar, the
+// list (table or cards) with its caption and pager. cataloguePage draws it inside the page; the console draws it alone.
 // The filters sheet's button; the list's partial repaint (paintCatalogueResults) writes it again.
 export const showResults=n=>'عرض النتائج ('+N(n)+')';
 export function catalogueResults(s){
@@ -377,7 +378,7 @@ export function catalogueResults(s){
  const pages=total>size?pager({total,size,offset,action:'cat-products-page',noun:'منتج',label:'صفحات المنتجات'}):'';
  const warning=st.availabilityError?`<p class="form-error padded" role="alert">تعذّر تحديث التوفّر. ${st.availabilityAt?'آخر قراءة '+E(date(st.availabilityAt))+'.':'يلزم التحقق من التوفّر قبل الاعتماد عليه.'} ${button('إعادة المحاولة','cat-retry-availability','','text')}</p>`:'';
  const phone=onPhone(),view=phone?st.phoneView||'rows':st.view;
- const caption=`<div class="table-caption">${N(rows.length)} من ${counted(products.length,'منتج','',{after:true})} · المنشور ${N(counts.published)} · منه بنواقص ${N(counts.published_issues)} · المسودات ${N(counts.draft)}</div>`;
+ const caption=`<div class="table-caption"${resultOf(rows.length,'منتج')}>${N(rows.length)} من ${counted(products.length,'منتج','',{after:true})} · المنشور ${N(counts.published)} · منه بنواقص ${N(counts.published_issues)} · المسودات ${N(counts.draft)}</div>`;
  // An empty ranking says what fills it, so an empty list never reads as a fault.
  const rankEmpty=r&&f.rank&&!rows.length&&!q(f)?(f.rank==='fresh'?noRows({level:2,title:'لا منتجات في «وصل حديثًا» الآن',text:'يظهر هنا كل منتج معروض للبيع نُشر أول مرة في '+lastDays(r.new_days)+'.',add:clearButton('list-clear','products'),icon:'plant'})
   :noRows({level:2,title:'لا منتجات في «الأكثر طلبًا» الآن',text:'تمتلئ القائمة بالقطع المسلّمة في '+lastDays(r.popular_days)+' بعد خصم المرتجع.',add:clearButton('list-clear','products'),icon:'chart-line-up'})):'';
@@ -690,7 +691,7 @@ function offersWorkspace(s,st,c,d){
   body=!rows.length?noRows({level:2,filtered:true,clear:clearButton('offer-filters-reset')})
    :`<div class="offer-list${o.enter?' entering':''}"><div class="table-scroll offer-table-wrap"><table class="catalogue-table offer-table"><thead><tr><th>العرض</th><th>الخصم</th><th>الفترة</th><th>الحالة</th><th>الاستخدام</th><th><span class="sr-only">إجراءات</span></th></tr></thead><tbody>${rows.map((x,i)=>offerRow(x,i,ctx)).join('')}</tbody></table></div>
     <div class="offer-cards">${rows.map((x,i)=>offerCard(x,i,ctx)).join('')}</div>
-    <div class="table-caption">${N(rows.length)} من ${counted(all,'عرض','',{after:true})} · الاستخدام بالقطع الصافية بعد الملغى والمرتجع، والخصم كلفة على الإدارة</div></div>`;
+    <div class="table-caption"${resultOf(rows.length,'عرض')}>${N(rows.length)} من ${counted(all,'عرض','',{after:true})} · الاستخدام بالقطع الصافية بعد الملغى والمرتجع، والخصم كلفة على الإدارة</div></div>`;
  }
  return {body:readNote+panel(body),tools:offerViewSwitch(view)+tools,action,bar};
 }

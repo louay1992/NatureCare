@@ -913,6 +913,28 @@ html[data-nc-style] .nc-style input {
   animation-delay: 336ms;
   --nc-angle: 315deg;
 }
+/* A queue whose last task is done (queueMark in console-presentation.js): the flower opens once in 0.7 s and stands. --past is
+   how long it has been opening when the page is drawn again. */
+.empty-icon:has(> .nc-ended) {
+  background: none;
+  border-color: transparent;
+}
+.nc-bloom.nc-ended {
+  width: 56px;
+  height: 56px;
+}
+.nc-bloom.nc-ended > i[style] {
+  animation-duration: 0.4s;
+  animation-delay: calc(var(--turn) * 42ms + var(--past, 0ms));
+}
+.nc-bloom.nc-ended::after {
+  animation-delay: calc(0.64s + var(--past, 0ms));
+  animation-duration: 0.06s;
+}
+.nc-bloom.nc-ended[data-still] > i[style],
+.nc-bloom.nc-ended[data-still]::after {
+  animation: none;
+}
 @keyframes nc-unfold {
   from {
     opacity: 0;
