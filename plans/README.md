@@ -46,6 +46,12 @@ sweep that ran beside it (the six highest by leverage, each checked by a separat
 | 035 | [Console: its own «تقليل الحركة» reaches every rule, sign-in shows the flower, the first screen fades in](035-console-reduced-motion-and-brand.md) | HIGH | DONE |
 | 036 | [Console sections: peers fade, moves step from the left, Back/Forward follow the history](036-console-section-moves.md) | MEDIUM | DONE |
 | 037 | [Console sheets and «المزيد»: rise on the drawer curve, leave instead of vanishing, no logo replay](037-console-sheets-and-more-menu.md) | MEDIUM | DONE |
+| 038 | [Console: the phone sheets follow the finger from their handle, with a spring and a shade that goes with them](038-console-sheets-under-the-finger.md) | HIGH | DONE |
+| 039 | [Console: the filter sheet leaves by the way it came and blocks nothing](039-console-filters-leave-as-they-came.md) | MEDIUM | DONE |
+| 040 | [Console: the bar of the ticked products floats, and no row moves](040-console-bulk-bar.md) | HIGH | DONE |
+| 041 | [Console: one message in one place, and «تراجع» stays seven seconds](041-console-messages.md) | MEDIUM | DONE |
+| 042 | [Console: folded details open with their height](042-console-folds.md) | LOW | DONE |
+| 043 | [Console: the flower opens once when the last task is done](043-console-last-task-flower.md) | LOW | DONE |
 
 **Order:** 001 first (it removes JS-thread work right after navigation), then 002. They do not depend on each other.
 Both touch `apps/captain/src/ui/motion.tsx`, but different lines; if run in parallel, merge carefully.
@@ -86,6 +92,9 @@ the boot assertions in 031). Four chains touch disjoint files and can run side b
 - **Captain** (`apps/captain`, after 026): 033 → 034 (both edit `CaptainApp.tsx` at different lines).
 - **Console** (root `console*.{js,css}`, `tests/console-*`; needs no kit plan): 035 → 036 → 037 (all edit `console-app.js`
   and append to `tests/console-brand-motion.test.cjs`).
+
+- **Console, the approved motion of December 2026** (038–043, after 037): all built together; the nine corrections beside them are
+  in the motion map (section 6).
 
 Not planned yet (motion map §8): the supervisor records' exit, keeping the marketer `Shell`'s lower layers mounted,
 `FollowOrder`'s modal, the console-set logo in the marketer loader, the console's j/k swap, the exits of the console's
