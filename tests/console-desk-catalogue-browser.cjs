@@ -22,6 +22,9 @@ const QUIET=['إعداد التصنيفات','خطط ساعدني','تنبيها
   assert.ok(m.first<=260,'the first product starts near the top: '+m.first);
   assert.ok(m.whole>=16,'sixteen products show whole: '+m.whole);
   assert.ok(m.low>=40&&m.high<=50,'every row is short, and easy to press: '+m.low+'–'+m.high);
+  // A few pixels between a name and its second line are none on a machine that draws the letters slightly wider.
+  const spare=await page.evaluate(()=>Math.min(...[...document.querySelectorAll('.product-row .wt-identity .cell-pair')].map(e=>{const kids=[...e.children].map(k=>k.getBoundingClientRect());return e.clientWidth-(Math.max(...kids.map(b=>b.right))-Math.min(...kids.map(b=>b.left)));})));
+  assert.ok(spare>=16,'the longest name is not on the edge of a second line: '+spare);
   assert.equal(new Set(await line(page,QUIET)).size,1,'the quiet tools share one row: '+await line(page,QUIET));
   // The names are whole, and every product of the page is on one line.
   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.product-row .wt-identity .clip')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)),[]);
