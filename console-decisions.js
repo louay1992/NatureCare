@@ -62,13 +62,15 @@ export function createDecisions(ctx){
  };
 
  // The captains that may be given a request, from the same answer as the requests; and how many are with one now.
- let carriers=[],away=0;
+ let carriers=[],away=0,cut=false;
  const pickup={section:'pickups',name:'طلبات القبض',noun:'طلب',
   async waiting(){
    const book=await backend.pickups({status:'pending'});if(!Array.isArray(book?.requests))throw Error('تعذّر قراءة طلبات القبض.');
    const open=book.requests.filter(w=>w.status==='pending'),wait=open.filter(pickupWaits);
-   carriers=book.captains||[];away=open.length-wait.length;return oldest('requested_at',wait);
+   carriers=book.captains||[];cut=Number(book.counts?.pending)>open.length;away=open.length-wait.length;return oldest('requested_at',wait);
   },
+  // The server gives the newest three hundred: whether older ones wait beyond them.
+  cut:()=>cut,
   read:async x=>(await pickup.waiting()).find(w=>w.id===x.id)||null,
   aside:()=>away?`${counted(away,'طلب','آخر')} مع الكباتن الآن، ${away===1?'لا ينتظر':away===2?'لا ينتظران':'لا تنتظر'} قرارًا.`:'',
   record:x=>({kind:'pickup',id:x.id}),
@@ -125,7 +127,10 @@ export function createDecisions(ctx){
   reading=true;try{while(due.size){const [next]=due;due.delete(next);await ctx.changed(next);}}finally{reading=false;}
  }
  let opening=0;
- return {can,reset(){opening++;due.clear();carriers=[];away=0;},
+ return {can,
+  /** What is decided under `kind` and how, for the pass over all of them (console-pass-page.js). */
+  def:kind=>({...KINDS[kind],after:()=>after(kind)}),
+  reset(){opening++;due.clear();carriers=[];away=0;},
   /**
    * The queue of `kind` at its first, or at the record `id`. True once it is open; false when this account decides none of them,
    * when nothing waits, or when that record waits no more, which is told.

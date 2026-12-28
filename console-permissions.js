@@ -133,6 +133,8 @@ const READ_ACTIONS = new Set([
  'creq-tab','creq-open','creq-page','creq-refresh',
  // «ما بقي قبل نهاية اليوم» only reads and opens; the receipt of a payment there stays a write control.
  'evening-open','evening-back','evening-refresh','evening-load','evening-retry','evening-all','evening-record','evening-held',
+ // The pass over what waits: its steps; each decision in it is the button of its own section.
+ 'pass-start','pass-next','pass-later','pass-again-all','pass-again','pass-read','pass-reload','pass-follow',
  'list-clear','peer-clear','inv-clear','inv-filter','ca-clear','creq-clear','incs-reset',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
  'team-tab','team-band','team-reset','team-turn','teams-page','teams-reload','users-marketers','user-details','directory-profile','users-role','users-page','users-reload','earn-statement',

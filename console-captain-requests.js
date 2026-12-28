@@ -11,11 +11,12 @@ import {icon,button,badge,listHead,attentionRow,noRows,clearButton} from './cons
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
+import {waitingRequests} from './console-pass.js';
 
 export const REQUESTS_ROUTE='captain-requests';
 export const REQUEST_PAGE=50;
 export const blankCaptainRequests=()=>({status:'pending',kind:'',method:'',captain:'',q:'',offset:0,result:null,loading:false,error:'',
- pendingBy:null,summary:null,gate:null,confirming:null,rejecting:null,decided:null});
+ pendingBy:null,summary:null,byHand:null,summaryFailed:false,gate:null,confirming:null,rejecting:null,decided:null});
 
 export const REQUEST_STATES={pending:['قيد التأكيد','amber'],approved:['معتمد','green'],rejected:['مرفوض','red'],cancelled:['ألغاه الكابتن','gray']};
 const TABS=[['pending','قيد التأكيد'],['approved','المعتمدة'],['rejected','المرفوضة'],['cancelled','الملغاة'],['all','الكل']];
@@ -142,13 +143,17 @@ export function requestsHomePanel(summary){const item=requestsHomeItem(summary);
 export function captainRequestsController(ctx){
  const {state,backend}=ctx;let read=0,summaryRead=0,latestSummary=0,searchTimer=null,proofRead=0;
  const st=()=>state.captainRequests;
- function applySummary(result,request,session){
+ function applySummary(result,request,session,whole=true){
   if(request<latestSummary||session!==ctx.session())return false;
   latestSummary=request;
   st().pendingBy=result?.pending_by_captain||{};
-  st().summary={count:Number(result?.counts?.pending)||0,total:Number(result?.pending_total)||0};
+  // A page of the section itself may be narrowed, or a later one: it says nothing of the oldest, nor of the matched transfers.
+  const count=Number(result?.counts?.pending)||0,was=st().byHand,matched=was?(st().summary?.count||0)-was.n:0;
+  st().byHand=whole?waitingRequests(result):{n:Math.max(0,count-matched),oldest:was?.oldest||null};
+  st().summary={count,total:Number(result?.pending_total)||0};st().summaryFailed=false;
   return true;
  }
+ const first=()=>{const s=st();return s.status==='pending'&&!s.offset&&!s.kind&&!s.method&&!s.captain&&!s.q;};
  const filter=()=>{const s=st(),f={status:s.status};for(const k of ['kind','method','captain','q'])if(s[k])f[k]=s[k];return f;};
  const paint=()=>{if(state.route!==REQUESTS_ROUTE)return;const active=document.activeElement,key=active?.closest?.('#page')&&active.dataset?.action?[active.dataset.action,active.dataset.value]:null,typing=active?.matches?.('[data-creq-search]')?active.selectionStart:null;
   ctx.render();
@@ -160,7 +165,7 @@ export function captainRequestsController(ctx){
   try{
    const r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:s.offset});
    if(!r||!Array.isArray(r.rows))throw Error('تعذّر قراءة الطلبات. يلزم تحديث الصفحة بعد قليل.');
-   if(mine===read&&session===ctx.session()){s.result=r;applySummary(r,summary,session);}
+   if(mine===read&&session===ctx.session()){s.result=r;applySummary(r,summary,session,first());}
   }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذّر التحميل.');}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();ctx.homeChanged?.();}}
  }
@@ -168,11 +173,13 @@ export function captainRequestsController(ctx){
  async function quiet(){
   const summary=++summaryRead,session=ctx.session(),r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:st().offset});
   if(!Array.isArray(r?.rows))throw Error('تعذّر قراءة الطلبات.');
-  applySummary(r,summary,session);
+  applySummary(r,summary,session,first());
   return r;
  }
- // Pending counts per captain (finance rows, the home row), read without touching the page's own list.
- const pending=()=>backend.rpc('admin_captain_payment_requests',{p_filter:{status:'pending'},p_limit:1,p_offset:0});
+ // Pending counts per captain (finance rows, the home row), read without touching the page's own list. Its rows, the oldest first,
+ // say which of them wait for a hand and since when (console-pass.js); the count of the server has the matched transfers too.
+ const HOME_ROWS=50;
+ const pending=()=>backend.rpc('admin_captain_payment_requests',{p_filter:{status:'pending'},p_limit:HOME_ROWS,p_offset:0});
  // For the live home page, which draws them where they stand (console-home-live.js).
  async function quietSummary(){
   const request=++summaryRead,session=ctx.session(),r=await pending();
@@ -184,12 +191,16 @@ export function captainRequestsController(ctx){
  async function loadSummary(){
   if(!state.user)return;
   const request=++summaryRead,session=ctx.session();
+  // Nothing to show, and nothing that waits for the pass over what waits either.
+  const none=()=>{if(session===ctx.session()&&!st().byHand){st().byHand={n:0,oldest:null};ctx.homeChanged?.();}};
   try{const r=await pending();
-   if(!Array.isArray(r?.rows)||!applySummary(r,request,session))return;
+   if(!Array.isArray(r?.rows))return none();
+   if(!applySummary(r,request,session))return;
    if(state.route==='finance')ctx.render();
    const slot=document.querySelector('[data-captain-requests-slot]');if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=requestsHomePanel(st().summary);
    ctx.homeChanged?.();
-  }catch{/* no access or an older server: nothing pending to show */}
+  }catch(e){/* no access or an older server: nothing pending to show */
+   if(missingFunction(e)||e.code==='PT403')none();else if(session===ctx.session()&&!st().summary){st().summaryFailed=true;ctx.homeChanged?.();}}
  }
  async function proof(){
   const frame=document.querySelector('#sheet [data-creq-proof]');if(!frame||frame.querySelector('img'))return;
@@ -240,10 +251,12 @@ export function captainRequestsController(ctx){
    const nextRow=(s.result?.rows||[]).find(x=>x.status==='pending'&&x.id!==id);s.next=s.status==='pending'?nextRow?.id||null:null;
    ctx.setBusy(false);
    await open(id);
-   ctx.notify(approve?'اعتُمد الطلب وخُصم من رصيد الكابتن.':'رُفض الطلب وأُرسل السبب للكابتن.');
+   // In a pass its result stands in the window, and «التالي» with it.
+   if(ctx.pass?.holds('creq',id))ctx.pass.decided('creq',id,approve?'approve':'reject');
+   else ctx.notify(approve?'اعتُمد الطلب وخُصم من رصيد الكابتن.':'رُفض الطلب وأُرسل السبب للكابتن.');
    void load();void ctx.afterDecision?.();
   }catch(e){
-   if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');}
+   if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');ctx.pass?.failed('creq',id,e);}
   }finally{ctx.setBusy(false);free();}
  }
  const repaint=()=>{if(current&&document.querySelector('#sheet .creq-sheet')){show(current);}};

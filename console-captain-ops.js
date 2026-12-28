@@ -12,6 +12,7 @@ import {contact,person} from './console-contact.js';
 import {tick,tickAll,tickCell,tickLine,tickMode} from './console-list-work.js';
 import {followupItem} from './console-list-steps.js';
 import {followed,roundsOfDay,sentToday,workDay} from './console-evening.js';
+import {waitingDecisions} from './console-pass.js';
 import {resultForm,resultArgs,typedIn,typeInto,openNew,choose,follow as followForm,callNote,refusal,resultSaid} from './console-followup-result.js';
 
 export const OPS_ROUTES=['followups','decisions','rounds','versions'];
@@ -173,11 +174,12 @@ export function decisionsPage(s){
 // A record that ended before what was typed for it was sent. kept: that text, to be copied from its place.
 const endedNote=(ended,said)=>ended?`<p class="info-note ops-ended" role="alert" tabindex="-1">${icon('info')}<span>${E(said)}</span></p>`:'';
 const keptText=(ended,title)=>ended?.kept?`<section class="detail-block ops-kept"><label class="field wide"><span>${E(title)}</span><textarea rows="3" readonly>${E(ended.kept)}</textarea></label>${button('نسخ','ops-copy','','secondary','copy')}</section>`:'';
-export function decisionSheet(d,{ended=null}={}){
- const [label,tone]=DECISION_STATES[d.status]||['—','gray'],open=d.status!=='closed'&&!ended;
+// told: what came of her own answer, for a window that stays open after it (the pass, console-pass-page.js).
+export function decisionSheet(d,{ended=null,told=''}={}){
+ const [label,tone]=DECISION_STATES[d.status]||['—','gray'],open=d.status!=='closed'&&!ended&&!told;
  // What ended it stands at the top, and what was typed under it.
- const answer=d.answer?`<section class="detail-block"><h3>${ended?'الرد الذي وصل إلى الكابتن':'الرد السابق'}</h3><p class="ops-note">${E(d.answer)}</p><small>${E([d.answered_by,date(d.answered_at)].filter(Boolean).join(' · '))}</small></section>`:'';
- const body=`<div class="sheet-body">${ended?endedNote(ended,'رُدّ على هذا الطلب قبل إرسال ردك، فلم يُرسل.')+answer+keptText(ended,'ردك الذي لم يُرسل'):''}${badge(label,tone)}
+ const answer=d.answer?`<section class="detail-block"><h3>${ended||told?'الرد الذي وصل إلى الكابتن':'الرد السابق'}</h3><p class="ops-note">${E(d.answer)}</p><small>${E([d.answered_by,date(d.answered_at)].filter(Boolean).join(' · '))}</small></section>`:'';
+ const body=`<div class="sheet-body">${ended?(ended.kept===undefined?'':endedNote(ended,'رُدّ على هذا الطلب قبل إرسال ردك، فلم يُرسل.'))+answer+keptText(ended,'ردك الذي لم يُرسل'):told?`<div class="creq-done" role="status"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>${E(told)}</b></div></div>`:''}${badge(label,tone)}
   <dl class="transfer-facts">${fact('الطلب','<bdi dir="ltr">#'+E(d.order_no)+'</bdi>')}${fact('الكابتن',E(d.captain))}${fact('الزبون',E(d.customer))}
    ${fact('مبلغ الطلب',d.total==null?'—':E(M(d.total)))}${fact('حالة الطلب',E(ORDER_STATUS[d.order_status]||d.order_status))}
    ${fact('السبب',E(DECISION_REASONS[d.reason]||d.reason))}${fact('وقت الطلب',E(date(d.created_at)))}</dl>
@@ -368,9 +370,11 @@ export function captainOps(ctx){
   // feature is not a failure.
   // How long the oldest overdue postponement has waited: exact only when every overdue row is on the first page.
   if(f.status==='fulfilled')learn(f.value);
+  // How many ask for a decision and since when, for the pass over what waits (console-pass.js).
+  const asked=d.status==='fulfilled'&&d.value&&!Array.isArray(d.value)?await waitingDecisions(d.value,offset=>backend.decisions('open',offset)).catch(()=>null):null;
   const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
   const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,today:{key,sent:r.status==='fulfilled'&&Array.isArray(r.value?.rows)?sentToday(r.value.rows).map(x=>x.captain_id):[]},error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
+  return {decisions:count(d,v=>v.counts?.open),decisionsSince:asked?.oldest||null,decisionsFailed:d.status==='rejected'&&!missingFunction(d.reason),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,today:{key,sent:r.status==='fulfilled'&&Array.isArray(r.value?.rows)?sentToday(r.value.rows).map(x=>x.captain_id):[]},error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
  }
  async function loadSummary(){
   if(!state.user)return;
@@ -736,7 +740,7 @@ export function captainOps(ctx){
    ctx.setBusy(false);ctx.setDirty(false);if(!after||after()===false){await ctx.closeSheet();ctx.notify(done);}
    void load(state.route);void loadSummary();
   }catch(e){
-   if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');}
+   if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');if(form.id==='ops-decision-form')ctx.pass?.failed('decision',form.dataset.id,e);}
   }finally{ctx.setBusy(false);free();}
  }
  // It ended before she sent hers: said first, and the page behind it is read again.
@@ -751,7 +755,12 @@ export function captainOps(ctx){
     const now=d&&await readDecision(d);
     if(now&&['status','answer','answered_at'].some(k=>(now[k]??null)!==(d[k]??null))){ended=now;return;}
     await backend.answerDecision(form.dataset.id,answer,close);
-   },close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.',submitter||undefined,()=>{if(!ended)return false;showDecision(ended,{ended:{kept:answer}});standOnEnded();});
+   },close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.',submitter||undefined,()=>{
+    if(ended){showDecision(ended,{ended:{kept:answer}});standOnEnded();ctx.pass?.settled('decision',ended);return;}
+    if(!ctx.pass?.holds('decision',form.dataset.id))return false;
+    showDecision({...d,status:close?'closed':'answered',answer,answered_by:'',answered_at:new Date().toISOString()},{told:close?'أُرسل الرد وأُغلق الطلب':'أُرسل الرد إلى الكابتن'});
+    ctx.pass.decided('decision',form.dataset.id,'answer');
+   });
    return true;
   }
   if(form.id==='ops-round-form'){
@@ -779,5 +788,5 @@ export function captainOps(ctx){
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select,label'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,loadSummary,quietSummary,quietEvening,loadEvening,known,roundAgain,click,submit,orderResult,reset,openById,openRow};
+ return {readDecision,showDecision,load,loadSummary,quietSummary,quietEvening,loadEvening,known,roundAgain,click,submit,orderResult,reset,openById,openRow};
 }

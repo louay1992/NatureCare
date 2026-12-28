@@ -54,6 +54,7 @@ import {createDecisions} from './console-decisions.js';
 import {createNotices} from './console-notices.js';
 import {blankWaitingWork,waitingItems,waitingKey,waitingReader} from './console-waiting.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
+import {paintPassLine,passReader} from './console-pass.js';
 import {EVENING_ROUTE,EVENING_TITLE,eveningFrame,paintEveningLine,untilTurn} from './console-evening.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
@@ -280,7 +281,9 @@ const adminAi=createAdminAi({
  openSource:openAdminAiSource,
 });
 const blankPaymentStats=()=>({result:null,loading:false,error:''});
-const state={waitingWork:blankWaitingWork(),rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),runout:blankRunout(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),incentiveSettings:blankIncentiveSettings(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest(),waitSupply:blankWaitSupply(),inquiries:blankInquiries()};
+// What the pass over what waits has to say to the home page (console-pass.js).
+const blankPass=()=>({account:()=>state.user&&!state.adsOnly&&!state.partnerOnly?{canEdit,full:()=>!state.scoped}:null,waits:null,kept:{},open:null});
+const state={pass:blankPass(),waitingWork:blankWaitingWork(),rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),runout:blankRunout(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),incentiveSettings:blankIncentiveSettings(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest(),waitSupply:blankWaitSupply(),inquiries:blankInquiries()};
 const transition=transitionController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)});
 const otpWindow=otpWindowController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)});
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
@@ -300,21 +303,24 @@ const sheetLevel={push(back){sheetInner=back;stepIn(++sheetDepth);},pop(){if(she
 let linked=null,stepHash='';
 const addressOf=record=>{const of=recordKind(record);return of&&canRead(of.section)?recordHash(record):'';};
 const stepIn=depth=>nav.push({ncSheet:depth,on:state.route,...(onList()&&{list:onList()})},stepHash||'#'+state.route);
+// What the sections tell the pass over what waits, once it is there (console-pass-page.js).
+let passWork=null;
+const passHooks=Object.fromEntries(['holds','decided','settled','failed'].map(name=>[name,(...x)=>passWork?.hooks[name](...x)]));
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
 const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:(html,at=null)=>{editor=null;dirty=false;openSheet(html,{at});},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,held:()=>held(false),setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
  // What a call to a customer ended with: who may record it, and where it goes on from (the record in place of another, the
  // row a phone goes back to, the page of the order).
- canReceive:()=>canEdit('rounds')&&canEdit('finance'),receive:(round,b)=>receiveInRound(round,b),beside:()=>state.route===EVENING_ROUTE,drawing:()=>modalGeneration,
+ canReceive:()=>canEdit('rounds')&&canEdit('finance'),receive:(round,b)=>receiveInRound(round,b),beside:()=>state.route===EVENING_ROUTE||!!passWork?.open(),drawing:()=>modalGeneration,
  // The page «ما بقي قبل نهاية اليوم», when it is the one behind the record.
- again:()=>{if(state.route===EVENING_ROUTE)evening?.soon();},nextRounds:id=>state.route===EVENING_ROUTE?evening?.rounds(id):null,
+ pass:passHooks,again:()=>{if(state.route===EVENING_ROUTE)evening?.soon();},nextRounds:id=>state.route===EVENING_ROUTE?evening?.rounds(id):null,
  canEdit:route=>canEdit(route),leaveGuard,reading:route=>{if(route==='followups')void learnOrderSteps();},replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
  // open: the order is still what is open; the lists are read again either way.
  async readOrder(id,{saved=false,open=true}={}){const session=generation,shown=modalGeneration;if(saved)await refreshAfterWrite('orders');if(open&&session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});}});
 // «تأكيد الدفعات والمصاريف» (console-captain-requests.js): what captains declared, decided here; also the gate before a receipt.
 const requestsWork=captainRequestsController({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openPayment(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
- live:()=>live,drawing:()=>modalGeneration,edit:v=>edit(v),afterDecision:()=>{if(state.route==='finance'||sheet.querySelector('[data-captain-account]'))void refreshAfterWrite('orders');}});
+ pass:passHooks,live:()=>live,drawing:()=>modalGeneration,edit:v=>edit(v),afterDecision:()=>{if(state.route==='finance'||sheet.querySelector('[data-captain-account]'))void refreshAfterWrite('orders');}});
 // A payment received inside a captain's round (console-captain-ops.js): what comes before its form, and the form, stand over the round.
 // Back brings the round again, and so does the receipt once it is recorded. depth: how deep the round itself stands.
 let paying=null;
@@ -628,6 +634,8 @@ const menuRoute=()=>state.route===EVENING_ROUTE?'home':state.route;
 function canRead(route){return route===EVENING_ROUTE?openEvening():(state.routes||ROUTES).some(([id])=>id===route);}
 const sectionTitle=route=>fullRoutes.find(([id])=>id===route)?.[1]||'';
 function canEdit(route=state.route){return !state.scoped||state.permissions.get(sectionOf(route))==='write';}
+// Inside the pass over what waits, the right is that of the item on the screen: the home page has none of its own.
+const mayWrite=el=>passWork?.holds(el)?passWork.may():canEdit();
 function canApproveMembership(){return !!state.user&&state.route==='staff'&&!state.scoped&&!state.adsOnly;}
 // The section of an address, or of this step in the history: a record may stand over another section than its own (an order opened
 // from the home page), and its step says which.
@@ -635,7 +643,7 @@ function routeFromHash(hash){const on=hash===undefined?history.state?.on:null,{r
 function paintSectionControls(){
  for(const area of [$('page'),sheet]){
   // A record follows the right to its own section, whichever section it stands over.
-  const readOnly=!canEdit(area===sheet?recordKind(currentRecord||linked)?.section:undefined);
+  const readOnly=area===sheet&&passWork?.holds(sheet)?!passWork.may():!canEdit(area===sheet?recordKind(currentRecord||linked)?.section:undefined);
   for(const control of area?.querySelectorAll('[data-action],button[type="submit"],[data-transfer-operation],[data-cat-bulk],[data-select-all],[data-select-product],[data-select-family],[data-toggle-practice]')||[]){
    const hidden=(readOnly&&isSectionWriteControl(control))||
     (state.scoped&&control.dataset.action==='route'&&!canRead(control.dataset.value));
@@ -663,7 +671,7 @@ function clean(){
  messages.clear();
  work.reset();orderWork.reset();listSteps.reset();orderSteps=null;sorts.reset();priceWork.reset();keptFilters.stop();
  access.reset();
- orderDraft=null;evening?.reset();clearTimeout(turnTimer);captainWork.reset();closeContacts();numberLine.forget();orderLists.clear();
+ orderDraft=null;passWork?.leave();state.pass=blankPass();evening?.reset();clearTimeout(turnTimer);captainWork.reset();closeContacts();numberLine.forget();orderLists.clear();
  live.stop();
  forgetWhole();
  disposeTables?.();disposeTables=null;disposeRail?.();disposeRail=null;applyPreferences({});
@@ -817,7 +825,8 @@ function render(){if(!state.user||state.partnerOnly)return;const page=$('page');
 async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>backend.kept.erase(),lock:()=>endSession(),reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
-function homeChanged({still=false}={}){if(state.route==='home'){paintEveningLine(state);syncAttention(state,{still});paintHomeFaults(state);}paintHomeBadge();paintTabbar(menuRoute(),{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});}
+function homeChanged({still=false}={}){if(state.route==='home'){paintPassLine(state,homeOpen());paintEveningLine(state);syncAttention(state,{still});paintHomeFaults(state);}paintHomeBadge();paintTabbar(menuRoute(),{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});passWork?.hooks.changed();}
+const homeOpen=()=>state.loaded&&!state.scoped?homeOrders(state):null;
 // A section that fails to draw shows its own error; the session and the rest of the console stay usable.
 function pageFailure(e){return `<section class="panel page-failure" role="alert"><span class="round-icon red">${icon('warning-circle')}</span><div><h2>تعذّر عرض هذا القسم</h2><p>بقية اللوحة تعمل كالمعتاد. يمكن إعادة المحاولة، وإن تكرر الخطأ يلزم إرسال التفاصيل التقنية إلى الدعم.</p><div class="button-row">${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}${button('الرئيسية','route','home','secondary')}</div><details><summary>التفاصيل التقنية</summary><code dir="ltr">${E(e?.message||String(e))}</code></details></div></section>`;}
 function paintHomeBadge(){
@@ -859,6 +868,7 @@ async function refreshScoped(){
   if(!current())return;
   state.data=data;state.loaded=true;state.synced=new Date().toISOString();render();
   const loaders={
+   home:()=>readPass(),
    [CUSTODY_AUDIT_ROUTE]:()=>custodyAudit.refresh(),
    orders:()=>Promise.all([loadOrders(),loadOrderLeaders()]),
    catalogue:loadCatalogue,teams:()=>Promise.all([loadTeams(),loadTeamOptions(),teamRequests?.reload()]),coverage:()=>loadCoverageOptions(false),
@@ -888,7 +898,8 @@ const waitingWork=waitingReader({state,read:()=>backend.waitingWork(),missing:mi
   if(known!==state.waitingWork.known&&['shipping','incentives'].includes(state.route)&&!state.loading)render();}});
 // Who has the bell: every account of the console's own sections.
 const told=()=>!!state.user&&!state.partnerOnly&&!state.adsOnly;
-backend.wrote=name=>{if(!told()||name==='admin_notifications_read')return;notices.soon();if(!state.scoped)waitingWork.soon();if(state.route===EVENING_ROUTE)evening?.soon();};
+const readPass=passReader({state,backend,session:()=>generation,changed:()=>homeChanged()});
+backend.wrote=name=>{passWork?.hooks.wrote(name);if(!told()||name==='admin_notifications_read')return;notices.soon();if(!state.scoped)waitingWork.soon();if(state.route===EVENING_ROUTE)evening?.soon();};
 // «تحديث», the arrival and every full reading of the page.
 backend.refreshed=()=>{state.waitingWork.late=false;void waitingWork.load();notices.again(2000);};
 function refreshDirectory(route,inquiries){
@@ -1238,21 +1249,42 @@ async function openExpress(task='',wanted=()=>true){
   return true;
  }catch{if(session===generation)notify('تعذّر فتح إعدادات التوصيل السريع. يمكن إعادة المحاولة.',{kind:'error'});return false;}
 }
+// A part that is loaded when it is first asked for, with its styles; one that did not arrive is asked for again.
+const parts={};
+const part=(name,code,styles)=>parts[name]??=Promise.all([code(),new Promise((done,no)=>{
+ const link=document.createElement('link');link.rel='stylesheet';link.href=new URL(styles,import.meta.url).href;link.onload=done;link.onerror=()=>{link.remove();no(Error('styles'));};document.head.append(link);})]).catch(e=>{delete parts[name];throw e;});
 // «ما بقي قبل نهاية اليوم» (console-evening-page.js): the page, its styles and its reads come when it is first opened.
-let evening=null,eveningFiles=null,turnTimer;
+let evening=null,turnTimer;
 async function withEvening(run){
  const session=generation,here=()=>session===generation&&state.route===EVENING_ROUTE;
  try{
-  eveningFiles??=Promise.all([import('./console-evening-page.js'),new Promise((done,no)=>{
-   const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./console-evening.css',import.meta.url).href;link.onload=done;link.onerror=()=>{link.remove();no(Error('styles'));};document.head.append(link);})]);
-  const [{createEvening}]=await eveningFiles;
+  const [{createEvening}]=await part('evening',()=>import('./console-evening-page.js'),'./console-evening.css');
   evening??=createEvening({state,backend,session:()=>generation,here:()=>state.route===EVENING_ROUTE&&openEvening(),marked:()=>markCurrent(currentRecord),painted:()=>nav.painted(listPlace()),
    known({counts,day,payments,balances}){captainWork.known(counts,day);if(payments)requestsWork.known(payments);if(balances)state.data.balances=balances;homeChanged({still:true});}});
  }catch{
-  eveningFiles=null;if(!here())return;
+  if(!here())return;
   const slot=document.querySelector('[data-evening-slot]');if(slot)slot.innerHTML=eveningFrame(`<section class="panel">${readError('تعذّر تحميل الصفحة. يمكن إعادة المحاولة.','evening-load')}</section>`);return;
  }
  if(here())return run(evening);
+}
+// «مرور سريع على ما ينتظر» (console-pass-page.js): loaded by its first «ابدأ». still: started from the keyboard, so nothing moves.
+async function withPass(){
+ const [{createPass}]=await part('pass',()=>import('./console-pass-page.js'),'./console-pass.css');
+ return passWork??=createPass({state,backend,sheet,queue:queueWork,decisions,ops:captainWork,requests:requestsWork,...feedback,working,say:words=>live.say(words),showOrder:(id,x)=>showOrder(id,x),readPickup:id=>readPickup(id),
+  openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},record:()=>currentRecord,depth:()=>sheetDepth,forward:()=>{clickInSheet=false;},move:kind=>{if(kind)settle(kind);else delete sheet.dataset.motion;},
+  docked:()=>sheet.classList.contains('docked'),closeSheet:()=>closeSheet(),isBusy:()=>busy,typed:()=>leaveGuard.dirty('sheet'),session:()=>generation,route:()=>state.route,drawing:()=>modalGeneration,canRead:route=>canRead(route),
+  openOrders:homeOpen,homeChanged:()=>homeChanged(),left:()=>void readPass(),
+  // The row of the home page itself, or its list when the page does not show it.
+  follow(value){const at=value.indexOf(':'),action=value.slice(0,at),id=value.slice(at+1),row=document.querySelector(`#page [data-action="${action}"][data-value="${CSS.escape(id)}"]`);if(row)row.click();}});
+}
+async function passClick(a,v,b,still){
+ if(a!=='pass-start')return passWork?.click(a,v,b,still);
+ if(busy||passWork?.open())return;
+ if(sheet.open){await closeSheet();if(sheet.open)return;}
+ await withBusy(b,async()=>{const session=generation;
+  try{const pass=await withPass();if(session===generation&&state.route==='home')await pass.start({still});}
+  // Nothing was sent, only read: whatever the reason, she presses again.
+  catch{if(session===generation)notify('تعذّر تحميل القرارات. يمكن إعادة المحاولة.',{kind:'error',key:'pass'});}},'جارٍ التحميل…');
 }
 async function eveningClick(a,v,b){
  if(a==='evening-open'){eveningFrom=nav.position();return navigate(EVENING_ROUTE);}
@@ -1474,7 +1506,7 @@ for(const type of ['click','change','input'])document.addEventListener(type,e=>{
 // Beside its list on a desktop, or in a step of a record, a form with typed text is replaced by the next press: that press
 // waits for the leave question, and goes on after a yes. What only changes the list (LIST_ONLY) leaves the form alone.
 const LIST_ONLY=/^(popover-close|refresh|menu|sidebar-toggle|search|search-close|route|exchanges|express-panel|order-(status|stale|view|view-menu|filter-clear|filters-reset)|orders-(page|reload|export)|filter-off|filters-off|cat-(status|view|one|select-none|products-page|filters-reset)|(offer-filters|team|incs)-reset|inc-group|[a-z-]+-(tab|page|refresh|reload|clear|retry))$/;
-const STEP_AWAY=new Set(['evening-record','evening-receive','order','number-order','number-orders-back','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','queue-back','queue-skip','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
+const STEP_AWAY=new Set(['pass-next','pass-later','pass-read','evening-record','evening-receive','order','number-order','number-orders-back','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','queue-back','queue-skip','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
 // A press that must wait: another save is on its way, or the last refresh failed and the screen may show what has changed
 // since. It says which, with the refresh beside it, and answers true; the silent return looked like a broken button.
 const NEEDS_DATA=new Set(['assign','order-act','price-decide','order-edit-decide','earn-wd','order-new','number-orders-new','order-quote','order-gift','transfer-new','transfer-low','export-inventory','replace-editor']);
@@ -2445,7 +2477,7 @@ function attachProductSequence(id){
 }
 // The way from an order to its people. The live view keeps it (console-live-view.js), so it is drawn again only for others.
 function linkOrderProfiles(o,{passing=false}={}){
- captainWork.orderResult(o);numberLine.sync({passing});
+ captainWork.orderResult(o);numberLine.sync({passing});passWork?.hooks.order(o);
  const people=canRead('staff')?[['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']].filter(([,id])=>id):[];
  const next=document.createElement('div');next.className='nc-profile-shortcuts';
  next.innerHTML=people.map(([role,id,phone,label])=>button(label,'directory-profile',[role,id,phone||''].join('~'))).join('');
@@ -2788,7 +2820,7 @@ function openSheet(content,{record=null,at=record,entry=0,passing=false,inside=f
   // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
   if(sheetDepth>0){nav.rewind(sheetDepth);sheetDepth=0;}
   sheetOrigin=returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;scrolledList=listPlace();sheetStack=[];sheetInner=null;
-  const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability');
+  const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability'||!!passWork?.open());
   sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);holdList(record,()=>document.querySelector('.workspace')?.classList.toggle('has-record',dock),dock);
   currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=entry||1;if(!entry)stepIn(1);
  }else if(inside||record&&sheet.classList.contains('record')&&clickInSheet&&!sameRecord(record,currentRecord)){
@@ -3344,7 +3376,7 @@ async function edit(value){
  if(!state.loaded)return notify('يلزم تحديث البيانات بنجاح قبل التعديل.',{kind:'error'});
  const [kind,id]=value.split(':');dirty=false;
  if(kind==='limits'&&(!canRead('settings')||!canEdit('settings')))return;
- if(!canEdit()){
+ if(!mayWrite(sheet)){
   if(kind==='product'&&id&&canRead('catalogue')){
    const product=state.catalogue.data?.products.find(item=>item.id===id);
    if(product){editor=null;openSheet(productSheet(product,state.data),{at:{kind:'product',id}});attachProductSequence(id);}
@@ -3560,7 +3592,7 @@ document.addEventListener('input',async e=>{
 async function saveEditor(form,submitter,thenProduct=''){
  const sequence=submitter?.hasAttribute('data-save-next')&&editor?.kind==='team'?cursor(state,'teams',editor.id):null;
  const nextTeam=sequence?.result.rows[sequence.index+1]?.id;
- if(busy||!editor||!form.reportValidity()||!state.user||!canEdit())return;
+ if(busy||!editor||!form.reportValidity()||!state.user||!mayWrite(sheet))return;
  if(held())return;
  const data=Object.fromEntries(new FormData(form));data.active=form.elements.active?.checked??true;
  if(editor.kind==='staff-phone'){
@@ -4576,7 +4608,7 @@ document.addEventListener('click',async e=>{
  const link=e.target.closest('.nav-item,a.tab-item,a.section-tab');if(link){if(!link.hash||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();if(link.matches('.section-tab')&&PEER_ROUTES.includes(link.hash.slice(1))){void peerWork.click('peer-route',link.hash.slice(1));return;}navigate(link.hash.slice(1),{},{motion:'fade'});return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'},toggle);return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
- if(!canEdit()&&isSectionWriteControl(b))return;
+ if(!mayWrite(b)&&isSectionWriteControl(b))return;
  if(NEEDS_TURN.has(a)&&held(NEEDS_DATA.has(a)))return;
  if(a==='express-panel'&&!state.scoped)return void withBusy(b,()=>openExpress('',()=>b.isConnected),'جارٍ الفتح…');
  if(a==='directory-profile'&&canRead('staff')){const [role,id,phone]=v.split('~');return openDirectoryProfile(role,id,phone||'');}
@@ -4619,6 +4651,7 @@ document.addEventListener('click',async e=>{
  if(a==='cat-family'){const c=state.catalogue;c.folded=c.folded.includes(v)?c.folded.filter(x=>x!==v):[...c.folded,v];paintCatalogue();return;}
  if(a.startsWith('ops-'))return captainWork.click(a,v,b);
  if(a.startsWith('evening-'))return eveningClick(a,v,b);
+ if(a.startsWith('pass-'))return passClick(a,v,b,e.detail===0);
  if(a==='owner-check'){identity={};render();return;}
  if(a==='owner-identity'){void withBusy(b,()=>askIdentity(report=>OwnerMfa.ensure(report)),'جارٍ التحقق…');return;}
  if(a==='creq-home'){const {summary,pendingBy}=state.captainRequests;state.captainRequests={...blankCaptainRequests(),summary,pendingBy};navigate(REQUESTS_ROUTE);return;}
@@ -5078,7 +5111,7 @@ document.addEventListener('input',e=>{if(e.target.closest?.('#page [data-inq-gro
 document.addEventListener('change',e=>{if(e.target.closest?.('#page [data-inq-group]')&&e.target.matches('[data-inq-kind],[data-inq-pick]'))inquiriesWork.event(e.target);if(e.target.closest?.('#wsup-settings-form'))waitWork.change(e.target);});
 document.addEventListener('input',e=>{if(e.target.id==='login-move-search')transition.filter();});
 document.addEventListener('submit',async e=>{
- if(!canEdit()&&e.target.id!=='appearance-form'&&e.target.closest('#page, #sheet')){
+ if(!mayWrite(e.target)&&e.target.id!=='appearance-form'&&e.target.closest('#page, #sheet')){
   e.preventDefault();return;
  }
  if(e.target.id==='sales-otp-delivery'){e.preventDefault();await otpWindow.delivery(e.target);return;}
@@ -5116,13 +5149,15 @@ leaveGuard.window(sheet,{scope:'sheet',busy:()=>busy,away:closeSheet});
 sheet.addEventListener('close',()=>{
  // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
  if(sheet.open)return;
- const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;paying=null;stepHash='';delete sheet.dataset.motion;
+ // The line of the home page has its «ابدأ» again before the focus looks for it.
+ const passed=passWork?.leave();
+ const depth=sheetDepth,opener=!passed&&sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;paying=null;stepHash='';delete sheet.dataset.motion;
  holdList(currentRecord,()=>document.querySelector('.workspace')?.classList.remove('has-record'));currentRecord=null;
  sheet.classList.remove('record','docked','nested');markCurrent(null);live.closed();numberLine.forget();
  if(depth>0)nav.rewind(depth);
  // Where the list stood is for that list alone: another one, or another section, that was entered meanwhile has its own place.
  if(phone()&&scrolledList===listPlace()&&Math.abs(scrollY-listScroll)>2)window.scrollTo({top:listScroll,behavior:'instant'});
- const target=opener||(returnFocus?.isConnected?returnFocus:findByKey(returnKey)),active=document.activeElement;
+ const target=passed?document.querySelector('[data-pass-line] .button')||document.querySelector('[data-pass-line]'):opener||(returnFocus?.isConnected?returnFocus:findByKey(returnKey)),active=document.activeElement;
  // The browser gives the focus back to where it was at the first opening (sheetOrigin): after steps, the open row is another.
  if(target&&(!active||active===document.body||active===sheetOrigin||active===sheet||sheet.contains(active)))target.focus({preventScroll:true});
  const from=orderFrom;orderFrom=null;if(from?.still())void reopenOrder(from);
