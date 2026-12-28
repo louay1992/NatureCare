@@ -1692,7 +1692,9 @@ async function loadOffers(){
   // A refresh that fails keeps the list on screen and says so once.
   if(o.list&&state.route==='catalogue'&&state.catalogue.tab==='offers')notify('تعذّر تحديث العروض؛ المعروض آخر ما وصل. '+o.error,{kind:'error'});
  }finally{
-  if(read===offersRead&&snapshot===generation){o.loading=false;catalogueLater();}
+  if(read===offersRead&&snapshot===generation){o.loading=false;
+   // On their own tab they are drawn before whoever waits for them (an offer that was pressed) opens its window over the list.
+   if(state.route==='catalogue'&&state.catalogue.tab==='offers')paintCatalogue({stay:true});else catalogueLater();}
  }
 }
 // ---- «تكلفة العروض»: the offers cost report (console-catalogue.js draws it; admin_offer_report counts) ----
@@ -2948,7 +2950,7 @@ const sheetGoing=()=>!sheet.open&&/^leave/.test(sheet.dataset.motion||'');
 function shutSheet(){
  const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':''):sheet.classList.contains('docked')?'leave-dock':'';
  if(leave&&sheet.open){sheet.dataset.motion=leave;clearTimeout(settle.timer);clearTimeout(goingTimer);goingTimer=setTimeout(()=>sheetGone(goneRecord),200);}
- sheet.close();if(leave)sheet.inert=true;
+ sheet.close();sheet.inert=!!leave;
 }
 let goneRecord=null;
 function sheetGone(record){

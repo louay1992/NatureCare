@@ -14,7 +14,9 @@ const boxes=(page,sel)=>page.locator(sel).evaluateAll(l=>l.map(n=>Math.round(n.g
 const goods=`const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
  const product=(n,x)=>({id:id(n),name:(n%2?'كريم ':'زيت ')+n,category_id:id(50),category:'العناية بالبشرة',price:2500,price_usd:null,cost:1000,cost_usd:null,manual_prices:true,marketer_profit_cap:20,max_order_qty:null,marketer_points:0,supervisor_points:0,sales_unit:'قطعة',active:true,app_published:true,archived_at:null,summary:'',description:'',usage:'',ingredients:'',warnings:'',tags:[],updated_at:'2026-12-01T08:00:00Z',created_at:'2026-11-01T08:00:00Z',media:[],collections:[],complements:[],alternatives:[],issues:[],status:'published',stock:{on_hand:100,reserved:0},sold_30d:0,published_at:null,fresh:false,popular_rank:null,...x});
  window.replies={admin_catalogue:()=>({products:Array.from({length:30},(_,i)=>product(i+1)),collections:[],tags:[],rankings:null,price_guidance:{},marketer_tiers:{enabled:false,product_ids:[]}})};`;
-const catalogue=async(t,size=DESK,options)=>{const page=await open(t,'catalogue',{size,options,setup:watching(goods)});await page.locator(size.width>760?'#page tr.product-row':'#page .cat-line').first().waitFor();await page.waitForTimeout(300);return page;};
+const catalogue=async(t,size=DESK,options)=>{const page=await open(t,'catalogue',{size,options,setup:watching(goods)});await page.locator(size.width>760?'#page tr.product-row':'#page .cat-line').first().waitFor();await page.waitForTimeout(300);
+ // The rows under the screen have a usual height until they are laid out (layRest() in console-app.js).
+ await page.locator('#page:not([data-from-top])').waitFor();return page;};
 
 describe('the motion of the console',{concurrency:2},()=>{
 test('the charts of the home page are drawn once, and its numbers never count up',async t=>{

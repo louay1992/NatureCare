@@ -89,7 +89,7 @@ export function watchSheets({held=()=>false}={}){
   own.transition='overlay .6s allow-discrete';way()?.click();
   if(at?.sheet!==sheet)return;
   if(sheet.open||!sheet.isConnected){own.transition='none';return;}
-  own.display=shown;own.zIndex=60;sheet.inert=true;at.shut=true;
+  own.display=shown;own.zIndex=60;at.shut=!sheet.open;sheet.inert=at.shut;
  }
  function go(to,v){
   if(to&&at.kind.stays&&!at.shut)shut();
