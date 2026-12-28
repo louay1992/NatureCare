@@ -2,7 +2,7 @@
 // as the host does it (scripts/console-release.cjs), and the test chooses which of the two is live. Nothing here reaches a
 // real service. SHOTS=<dir> also saves screenshots for review.
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const {open,DESK,PHONE,uuid}=require('./console-live-harness.cjs');
+const {open,weakText,DESK,PHONE,uuid}=require('./console-live-harness.cjs');
 const {releaseConsole}=require('../scripts/console-release.cjs');
 const SHOTS=process.env.SHOTS;
 const TYPES={'.html':'text/html;charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
@@ -182,6 +182,15 @@ test('while «N جديد» waits in the bar only the flower stays',async t=>{
 });
 
 // ---- it never loses work ----
+for(const [name,size] of [['computer',DESK],['phone',PHONE]])test(`it is read in every style, reached by the keyboard, and stands still: ${name}`,async t=>{
+ const page=await outdated(t,'orders',{size});
+ assert.deepEqual(await page.evaluate(()=>document.querySelector('.nc-version').getAnimations({subtree:true}).length),0);
+ await page.evaluate(()=>{const all=[...document.querySelectorAll('a[href],button,input,select,summary')].filter(n=>n.getClientRects().length&&!n.disabled);all[all.findIndex(n=>n.dataset.version==='go')-1].focus();});
+ await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.dataset.version),'go');
+ assert.ok(await page.evaluate(()=>{const s=getComputedStyle(document.activeElement);return s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>=2||s.boxShadow!=='none';}),'its focus is seen');
+ assert.deepEqual(await weakText(page,'.nc-version'),[]);
+ await page.evaluate(()=>{document.querySelector('.nc-version').toggleAttribute('data-later',true);});assert.deepEqual(await weakText(page,'.nc-version'),[]);
+});
 test('during an open form it says the update comes after saving, without a button',async t=>{
  const page=await outdated(t,'orders');await go(page).waitFor();
  await page.locator('[data-row-order] [data-action="order"]').nth(3).click();await page.locator('#sheet.docked #sheet-title').waitFor();
@@ -280,6 +289,39 @@ for(const [name,size] of [['computer',DESK],['phone',PHONE]])test(`each list com
   await assert.doesNotReject(async()=>{for(let i=0;i<60;i++){if(await read().catch(()=>null)===want)return;await page.waitForTimeout(50);}throw Error(`${route}: ${await read()} for ${want}`);});
   assert.equal(await page.evaluate(()=>document.querySelector('#main').dataset.route),route);
  }
+});
+// Sections that keep their place to themselves: the page of the profitability, and the account of a statement.
+const OWN=()=>{
+ const one='11111111-1111-4111-8111-111111111111',person={id:one,person_type:'user',name:'مسوّقة دمشق',phone:'0911000012',role:'marketer',team:'الياسمين'};
+ const row={at:'2026-12-09T22:42:19Z',book:'wallet',entry_key:'l1',kind:'withdrawal',amount:-6000,before:11000,balance_after:5000,currency:'ل.س',actor:'موظفة',reason:'طلب',detail:null,ref_id:'w'};
+ const product={id:'p1',name:'زيت',qty:60,free_qty:0,returned_qty:0,orders:2,revenue:200,cost:80,unrecovered_cost:0,leadership:0,delivery_support:0,investment:0,investment_paid:0,line_discount:0,order_discount:0,missing:0,disputes:0,expenses:0,profit:80,margin:40};
+ const mine={
+  admin_profitability_options:()=>({products:[],categories:[],provinces:[],areas:[],captains:[],warehouses:[],teams:[],currency:'ل.س',can_write:false}),
+  admin_profitability_report:({p})=>({schema:1,as_of:'2026-12-10T22:00:00Z',currency:'ل.س',filters:p,offset:p.offset,limit:p.limit,total:200,has_more:p.offset<150,rows:Array.from({length:30},(_,i)=>({...product,id:'p'+(p.offset+i),name:'منتج '+(p.offset+i)})),
+   totals:{...product,products:200},unallocated:0,costs:[],costs_total:0,orders:[],offers:[],investments:[],coverage:{unrecovered_units:0,missing_dates:0,unknown_reward_cost:0,policy:'x',status:'provisional',warnings:[]}}),
+  admin_financial_people:()=>({rows:[person],has_more:false}),
+  admin_financial_statement:()=>({person,summaries:[{book:'wallet',currency:'ل.س',opening:0,closing:5000,total_in:11000,total_out:6000}],kinds:['withdrawal'],next:null,has_more:false,rows:[row]})};
+ let made;Object.defineProperty(window,'supabase',{get:()=>made,set(v){const create=v.createClient;v.createClient=(...a)=>{const c=create(...a),rpc=c.rpc;
+  c.rpc=(name,args)=>mine[name]?(window.calls.push([name,args]),Promise.resolve({data:mine[name](args),error:null})):rpc.call(c,name,args);return c;};made=v;}});
+};
+const asked=(page,name)=>page.evaluate(n=>calls.filter(c=>c[0]===n).at(-1)?.[1],name);
+for(const [name,size] of [['computer',DESK],['phone',PHONE]])test(`a section that keeps its place to itself hands it over: ${name}`,async t=>{
+ const page=await start(t,'home',{size,setup:OWN});await ready(page);await to(page,'profitability');
+ const products=page.locator('[data-action="pf-tab"][data-value="products"]');await products.click();
+ await page.locator('[data-action="pf-next"]').click();await page.getByText('منتج 5',{exact:false}).first().waitFor();const turned=(await asked(page,'admin_profitability_report')).p.offset;assert.ok(turned>0);
+ const out=async live=>{host.live=live;await page.clock.fastForward(MINUTES);for(let i=0;i<50&&!await said(page).count();i++){await back(page,0);await page.waitForTimeout(40);}
+  await update(page,live);};
+ await out(1);
+ await page.waitForFunction(n=>calls.filter(c=>c[0]==='admin_profitability_report').at(-1)?.[1].p.offset===n,turned);assert.equal(await products.getAttribute('aria-pressed'),'true');
+ await to(page,'financial-statements');
+ await page.locator('[data-finance-search] [type=search]').fill('دمشق');await page.locator('[data-finance-search]').getByRole('button',{name:'بحث',exact:true}).click();
+ await page.locator('[data-action="fs-select"]').first().click();await page.locator('[name="flow"]').first().waitFor({state:'attached'});
+ await page.evaluate(()=>{const f=document.querySelector('[name="flow"]').form;f.elements.flow.value='out';f.requestSubmit();});
+ await page.waitForFunction(()=>calls.some(c=>c[0]==='admin_financial_statement'&&c[1].p_flow==='out'));
+ await out(0);
+ await page.waitForFunction(()=>calls.some(c=>c[0]==='admin_financial_statement'&&c[1].p_flow==='out'));
+ await page.locator('#page').getByText('مسوّقة دمشق').first().waitFor();
+ assert.equal((await asked(page,'admin_financial_statement')).p_id,'11111111-1111-4111-8111-111111111111');assert.equal(await kept(page),'{}');
 });
 test('what is kept is codes and numbers only, for this account, and it goes at sign-out',async t=>{
  const page=await outdated(t,'orders');

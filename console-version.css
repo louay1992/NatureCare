@@ -3,7 +3,8 @@
 .nc-version { display: flex; align-items: center; color: var(--nc-text); }
 .nc-version .nc-bloom { flex: none; inline-size: 22px; block-size: 22px; }
 /* The flower stands open from the start: the line is read, not watched. */
-.nc-version :is(.nc-bloom::after, .nc-bloom > i) { animation: none; }
+:is(.nc-version, .nc-version-gone) :is(.nc-bloom, .nc-bloom > i) { animation: none; }
+:is(.nc-version, .nc-version-gone) .nc-bloom::after { animation: none; }
 .nc-version :is(.nc-version-said, .nc-version-later) { display: inline-flex; align-items: center; gap: 8px; min-inline-size: 0; }
 .nc-version .nc-version-later { color: var(--nc-muted); }
 html[data-nc-style] .nc-version .button {
@@ -51,7 +52,6 @@ html[data-nc-style] .nc-version .button {
 }
 /* The free room of the bar is after the chip now, and the chip stands beside what the bar says. */
 .topbar:has(> .nc-version) > .live-slot { margin-inline-end: 0; }
-.topbar > .nc-version .button { min-block-size: 42px; }
 .topbar > .nc-version[data-later] { padding-inline-end: 14px; }
 .nc-version-mark {
   place-items: center;
