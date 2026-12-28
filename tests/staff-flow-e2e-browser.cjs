@@ -346,7 +346,9 @@ window.supabase={createClient:()=>({
   await sheet.getByText('ROSE2345',{exact:true}).waitFor();
   await sheet.getByText('حُفظ رمز الإحالة.').waitFor();
   assert.ok(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-  await sheet.getByRole('button',{name:'تغيير رقم الموبايل'}).click();
+  // On a phone the steps of the record stand behind «إجراءات أخرى» (console-record-bar.js).
+  await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();
+  await page.locator('#order-more').getByRole('button',{name:'تغيير رقم الموبايل'}).click();
   await sheet.locator('[name=phone]').fill('+٩٦٣ ٩٣٣-٠٠٠١٢٣');
   await sheet.locator('[name=confirm]').fill('0933000124');
   // Said under the field that is wrong, no longer at the end of the form.
