@@ -332,3 +332,14 @@ html[data-nc-style] .home-workspace .nc-open-orders tbody tr:is(:hover,:focus-wi
 html:is([data-nc-motion=reduce],[data-motion=reduced]) .home-workspace *,
 html:is([data-nc-motion=reduce],[data-motion=reduced]) .home-workspace *::before{transition:none!important;animation:none!important}
 @media(prefers-reduced-motion:reduce){.home-workspace *,.home-workspace *::before{transition:none!important;animation:none!important}}
+/* The work outside the orders list (console-waiting.js): the places kept for its rows, each of the height of a row, and the line
+   that says it could not be read. */
+.home-workspace .attention-wait{height:150px;padding:18px var(--nc-pad);border-top:1px solid var(--nc-border)}
+.home-workspace .attention-wait>span{display:block;height:100%;border-radius:12px;background:var(--nc-soft);animation:pulse 1.5s var(--curve) infinite alternate}
+.home-workspace .waiting-fault{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:14px var(--nc-pad);border-top:1px solid var(--nc-border);color:var(--nc-text);font-size:.92rem;line-height:1.55}
+.home-workspace .waiting-fault>.icon{flex:none;width:20px;height:20px;color:var(--nc-warning)}
+.home-workspace .waiting-fault>p{flex:1 1 12rem;min-width:0;margin:0;overflow-wrap:anywhere}
+.home-workspace .waiting-fault>.button{min-height:44px}
+@media(max-width:760px){.home-workspace .attention-wait{height:128px}}
+@media(prefers-reduced-motion:reduce){.home-workspace .attention-wait>span{animation:none}}
+:root[data-motion=reduced] .home-workspace .attention-wait>span{animation:none}

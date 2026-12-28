@@ -15,13 +15,14 @@ const PAGES={team_request:'requests',supervisor_application:'applications',super
 // «info» is a reward of the club that waits again; without it the same page is the shop of rewards.
 const CLUB={rewards:'store',settings:'overview'};
 
-/** {section, record} | {section, desk:{order, id, mode}} | {section, place:{page, id, search, filter}}, or null for no link.
+/** {section, record} | {section, desk:{order, id, mode}} | {section, express: the task of its window} | {section, place:{page, id, search, filter}}, or null for no link.
     `kind`: the kind of the notice, when there is one. */
 export function wayTo(target,{kind='',canRead=()=>true}={}){
  const section=target?.route;if(!section||!canRead(section))return null;
  const filter=target.filter||{},id=ID.test(target.id??'')?target.id:'',order=ID.test(target.order_id??'')?target.order_id:'';
  const page=target.page||filter.page||PAGES[kind||target.kind]||(section==='leadership'&&id?order?'escalations':'applications':'');
  if(section==='points')return {section,place:{page:(kind||target.kind)==='info'?'claims':CLUB[page]||page,id,search:target.search||'',filter}};
+ if(section==='coverage'&&page==='express')return {section,express:filter.task||'waiting'};
  if(section==='orders'&&page==='exchanges')return {section,desk:{order,id,mode:filter.mode||''}};
  if(id){
   if(section==='staff'&&PEOPLE.includes(page))return {section,record:{kind:'person',role:page,id}};

@@ -44,6 +44,7 @@ const reach = x => '<div><dt>الموبايل</dt><dd>'+(contactLine(x.customer_
 const title = (glyph,label) => '<h3>'+icon(glyph)+E(label)+'</h3>';
 export const btn = (label,op,value='',glyph='',variant='secondary',extra='') =>
  '<button type="button" class="button '+variant+'" data-ex="'+E(op)+'" data-id="'+E(value)+'" '+extra+'>'+(glyph?icon(glyph):'')+'<span>'+E(label)+'</span></button>';
+export const safe = E;
 export const field = (label,name,value='',extra='') =>
  '<label class="ex-field"><span>'+E(label)+'</span><input name="'+name+'" value="'+E(value)+'" '+extra+'></label>';
 const select = (label,name,rows,selected='',extra='') =>
@@ -57,12 +58,14 @@ const pill = (label,count,mode='') => '<button type="button" data-ex="mode" data
 
 const clearFilters = () => btn('مسح الفلاتر','reset','','x','text');
 export const activeFilters = f => ['status','transport','reason'].filter(k=>f[k]).length;
-export function filters(rows, f) {
+// `queue`: the answer of the server over every case (admin_exchange_queue); without it the rows here are all there is to count.
+export function filters(rows, f, queue=null) {
+ const n=(key,among)=>queue?queue.counts[key]:rows.filter(among).length;
  const choices=select('حالة الملف','status',[['','كل الحالات'],...Object.entries(statuses).map(([k,[v]])=>[k,v])],f.status)+
   select('طريقة التنفيذ','transport',[['','الكل'],['shipping','شحن'],['delivery','توصيل']],f.transport)+
   select('سبب التبديل','reason',[['','كل الأسباب'],...names(reasons)],f.reason);
- return '<div class="ex-metrics">'+pill('كل الحالات', rows.length)+pill('قيد المراجعة',rows.filter(reviewing).length,'pending')+
-  pill('المهلة قريبة أو منتهية',rows.filter(due).length,'urgent')+pill('تحتاج إجراء',rows.filter(needsAction).length,'action')+'</div>'+
+ return '<div class="ex-metrics">'+pill('كل الحالات',n('all',()=>true))+pill('قيد المراجعة',n('pending',reviewing),'pending')+
+  pill('المهلة قريبة أو منتهية',n('urgent',due),'urgent')+pill('تحتاج إجراء',n('action',needsAction),'action')+'</div>'+
   // The sheet stays as it is while the list under it follows each choice, so its count and its clear button are refreshed
   // in place (filterCount).
   (onPhone()?'<form class="ex-filters is-phone">'+phoneTools(phoneSearch('name="search"',f.search,'البحث برقم الطلب أو الاسم أو الموبايل'),
@@ -71,10 +74,10 @@ export function filters(rows, f) {
    :'<form class="ex-grid ex-filters">'+field('البحث','search',f.search,'type="search" placeholder="رقم الطلب أو الاسم أو الموبايل"')+choices+'</form>');
 }
 // What the closed button and the open sheet of a phone say after a choice.
-export function filterCount(sheet, rows, f) {
+export function filterCount(sheet, rows, f, queue=null) {
  const active=activeFilters(f);
  sheet.querySelector('summary span').textContent='فلاتر'+(active?' ('+N(active)+')':'');
- sheet.querySelector('.popover-done').textContent='عرض '+counted(filtered(rows,f).length,'حالة');
+ sheet.querySelector('.popover-done').textContent='عرض '+counted(queue?queue.total:filtered(rows,f).length,'حالة');
  sheet.querySelector('[data-ex="reset"]').hidden=!active;
 }
 function needsAction(x){
@@ -85,9 +88,9 @@ export function filtered(rows,f) {
   (!f.reason||x.reason===f.reason)&&(!f.mode||({pending:reviewing,urgent:due,action:needsAction})[f.mode](x))&&
   matches(f.search,'EX-'+x.request_no,'#'+x.order_no,x.customer_name,x.customer_phone,x.marketer_name,x.owner_name,x.product_name,x.lot,x.carrier_name,x.tracking));
 }
-export function results(rows, f, more) {
- const matching=filtered(rows,f);
- if(f.mode==='urgent')matching.sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at));
+export function results(rows, f, more, queue=null) {
+ const matching=queue?rows:filtered(rows,f);
+ if(!queue&&f.mode==='urgent')matching.sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at));
  const phone=onPhone();
  const cards=phone?matching.map(x=>phoneCard({cls:'ex-case',open:'data-ex="view" data-id="'+E(x.id)+'"',title:x.customer_name,tag:stateBadge(x),
   lines:[{html:ref(x)+' · '+orderRef(x)+' · '+transport(x)+' · '+E(reasons[x.reason])},{short:x.product_name+' × '+N(x.qty)}],
@@ -96,7 +99,7 @@ export function results(rows, f, more) {
   '<span><b>'+E(x.customer_name)+'</b><small>المسوّقة '+E(x.marketer_name||'—')+'</small><small>المتابعة '+E(x.owner_name||'لم تُسند')+'</small></span>'+
   '<span><b>'+E(x.product_name)+' × '+N(x.qty)+'</b><small>'+E(reasons[x.reason])+'</small></span>'+
   '<span>'+stateBadge(x)+'<small>'+dueText(x)+'</small></span>'+icon('caret-left')+'</button>').join('');
- return '<div class="ex-actions"><span role="status">'+counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':'')+'</span>'+
+ return '<div class="ex-actions"><span role="status">'+(queue?counted(queue.total,'حالة')+(more?' · المعروض '+N(rows.length):''):counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':''))+'</span>'+
   (phone?'':btn('تقرير الحالات','report','','chart-line-up'))+'</div>'+
   (cards||noRows({filtered:Object.values(f).some(Boolean),clear:btn('مسح البحث والفلاتر','reset','','x'),title:'لا طلبات تبديل بعد',text:'تظهر هنا طلبات التبديل حين يرسلها فريق المبيعات أو تُسجَّل من اللوحة.',icon:'package'}))+
   (more?btn('عرض المزيد','more','','caret-down'):'');

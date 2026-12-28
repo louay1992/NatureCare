@@ -7,7 +7,7 @@ import {arabicError,arabicFailure,serviceError,writes} from './console-errors.js
 const DASHBOARD_READS=new Set([
   'commerce_admin_data','commerce_admin_data_sync','commerce_operations_summary','admin_products','admin_products_sync','working_orders',
   'commerce_sales_results','earnings_admin_overview','admin_leadership_summary',
-  'admin_attention','admin_stock_attention','admin_wait_supply_drafts','admin_open_inquiry_count',
+  'admin_attention','admin_waiting_work','admin_stock_attention','admin_wait_supply_drafts','admin_open_inquiry_count',
   'admin_profitability_report','admin_home_trends','admin_pending_inventory_invoices','admin_decisions','admin_rounds',
   'admin_followups','peer_transfer_attention','admin_captain_payment_requests'
 ]);
@@ -30,6 +30,7 @@ const LISTS={
   commerce:['commerce_admin_data_sync','commerce_admin_data'],
   catalogue:['admin_catalogue_sync','admin_catalogue']
 };
+const isWrite=(name,args)=>writes('/rpc/'+name,{method:'POST',body:JSON.stringify(args??{})});
 class ReadPool {
   active=0;
   closed=false;
@@ -60,11 +61,17 @@ export class ConsoleBackend {
   cancelReads(){this.pool.clear();this.pool=new ReadPool();}
   request(name,args){
     const send=()=>this.client.rpc(name,args);
-    return DASHBOARD_READS.has(name)?this.pool.run(send):send();
+    if(DASHBOARD_READS.has(name))return this.pool.run(send);
+    return isWrite(name,args)?this.write(name,send):send();
   }
+  // `wrote(name)` hears of every change the server took: the bell and the work that waits are read again after one.
+  wrote(){}
+  // `refreshed()`: the page is read whole; what is read beside it is read too.
+  refreshed(){}
+  async write(name,send){const r=await send();if(!r.error)this.wrote(name);return r;}
   async rpc(name,args){
     const r=await this.request(name,args);if(!r.error)return r.data;
-    const write=writes('/rpc/'+name,{method:'POST',body:JSON.stringify(args??{})});
+    const write=isWrite(name,args);
     throw arabicFailure(r.error,(write?'تعذّر تنفيذ العملية.':'تعذّرت قراءة البيانات.')+' يمكن إعادة المحاولة.',{write});
   }
   // One of the large lists as the server has it now. While the console keeps lists (a full administrator, console-kept.js)
@@ -276,6 +283,7 @@ export class ConsoleBackend {
   saveProductPack(sachet,pack){return this.rpc('admin_save_product_pack',{p_sachet:sachet,p:pack});}
   packAction(warehouse,product,action,boxes){return this.rpc('admin_pack_action',{p_warehouse:warehouse,p_product:product,p_action:action,p_boxes:boxes});}
   attention(){return this.rpc('admin_attention');}
+  waitingWork(){return this.rpc('admin_waiting_work');}
   // Product availability (docs/product-availability-api.md, 20261213100000). The server decides every label and every
   // quantity; these read its answers and record the console's decisions. Shapes are checked so a partial answer is
   // reported, never drawn as zero.
@@ -525,12 +533,12 @@ export class ConsoleBackend {
   orderReturnContext(order){return this.rpc('order_return_context',{p_order:order});}
   orderReturnPreview(order,items){return this.rpc('order_return_preview',{p_order:order,p_items:items});}
   async orderReturnSubmit(packet){
-    const r=await this.client.rpc('order_return_submit',packet);
+    const r=await this.request('order_return_submit',packet);
     if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يلزم فتح الطلب من جديد والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
     return r.data;
   }
   async personalReturnSubmit(packet){
-    const r=await this.client.rpc('personal_return_submit',packet);
+    const r=await this.request('personal_return_submit',packet);
     if(r.error){const e=arabicFailure(r.error,'تعذّر التحقق من المرتجع. يلزم فتح الطلب من جديد والتحقق منه.');e.definite=/^(P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3})$/.test(r.error.code||'')&&!/غير مسموح|حساب الإدارة|جلسة|اشتراك|وصول/.test(e.message);throw e;}
     return r.data;
   }

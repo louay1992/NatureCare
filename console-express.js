@@ -98,8 +98,9 @@ const option = (id, label, selected) =>
   `<option value="${E(id)}" ${selected ? "selected" : ""}>${E(label)}</option>`;
 /** `confirm` and `ask` are the console's own window (console-feedback.js): they answer later, so every call is awaited
     before anything is sent.
+    `task`: the window opens on the orders to follow, filtered by it.
     `live` are the console's live sections (console-live-view.js): while the orders are in view they change by themselves. */
-export function expressPanel(backend, data, { confirm, ask, live = null, leaveGuard = createLeaveGuard(confirm) }) {
+export function expressPanel(backend, data, { confirm, ask, live = null, leaveGuard = createLeaveGuard(confirm), task = "" }) {
   const dialog = document.createElement("dialog");
   dialog.className = "ex-dialog";
   dialog.setAttribute("aria-label", "التوصيل السريع وتأكيد الطلبات");
@@ -120,7 +121,8 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
     busy = false,
     filter = "",
     captain = "",
-    day = "";
+    day = "",
+    startTask = task;
   let params = {},
     reportVersion = 0;
   /** `asked`: the action comes from an open question, which writes the failure inside and keeps what was typed. */
@@ -472,6 +474,7 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
           Date.now() <
           1800000);
     const tasks = {
+      waiting: "بحاجة لمتابعة",
       risk: "قرب انتهاء المهلة",
       issue: "اعتراض",
       receipt: "بلاغ استلام",
@@ -481,8 +484,11 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
       unopened: "تذكير",
       opened: "فتح بلا تأكيد",
     };
+    // What waits for the administration, whichever of the four it is: the count of the home page (admin_waiting_work).
+    const waits = ["risk", "issue", "receipt", "call"];
     const matches = (o, key) => {
       const r = o.response || {};
+      if (key === "waiting") return waits.some((one) => matches(o, one));
       return {
         risk: risk(o),
         issue:
@@ -749,7 +755,8 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
       });
       if (!dialog.open) return;
       snapshot = result;
-      if (nextTab !== tab) filter = "";
+      if (nextTab !== tab) filter = startTask;
+      startTask = "";
       if (nextArea !== area) captain = "";
       area = nextArea;
       tab = nextTab;
@@ -791,5 +798,5 @@ export function expressPanel(backend, data, { confirm, ask, live = null, leaveGu
   }
   shell();
   dialog.showModal();
-  request();
+  request("read", {}, task ? "queue" : tab);
 }

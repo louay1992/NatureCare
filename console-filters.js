@@ -5,7 +5,7 @@
 import {escapeHTML as E} from './console-model.js';
 import {button,icon} from './console-views.js';
 import {longDate} from './console-format.js';
-import {kinds,services,statuses} from './console-telecom-views.js';
+import {kinds,services,statuses,waits} from './console-telecom-views.js';
 
 /* ---------- on the device ---------- */
 const STORE='naturecare-console-filters:',ORDERS='naturecare-console-orders-filters:';
@@ -76,7 +76,7 @@ const SECTIONS=[
  {...shared('coverage',['province','coverageType','company','gaps']),bar:'.coverage-toolbar',none:{gaps:false},
   fields:{province:['المحافظة',pressed('province-filter')],coverageType:['نوع التنفيذ',by('data-filter')],company:['شركة الشحن',(n,v,s)=>s.coverageOptions?.companies?.find(c=>c.id===v)?.name||''],gaps:['المناطق',()=>'تحتاج إعدادًا']}},
  {key:'shipping',on:s=>s.route==='shipping'&&s.shipping.tab==='orders',of:s=>s.shipping.orders.filters,bar:'.ship-body .inventory-toolbar,.ship-body .pl-tools',search:'search',
-  fields:{company:['شركة الشحن',by('data-ship-filter')],stage:['المرحلة',by('data-ship-filter')],cod:['المال',by('data-ship-filter')]}},
+  fields:{company:['شركة الشحن',by('data-ship-filter')],stage:['المرحلة',by('data-ship-filter')],cod:['المال',by('data-ship-filter')],waiting:['بحاجة لإجراء',by('data-ship-filter')]}},
  peer('stock','operations','peer-stock'),peer('cash','operations','peer-cash'),peer('requests','requests'),peer('analytics','analytics'),
  ops('followups','filter','المتابعات','postponed'),ops('decisions','status','الحالة','open'),ops('versions','filter','الإصدار','all'),
  (r=>({...r,fields:{...r.fields,captain:['الكابتن',()=>'[data-ops-field="captain"]']}}))(ops('rounds','status','الحالة','submitted')),
@@ -101,7 +101,7 @@ const SECTIONS=[
  own('leadership','escalations',{bar:'.ld-list-head',fields:{status:['الحالة',chosen('data-ld','esc-filter')]},none:{status:'open'}}),
  own('tsa','transfers',{bar:'.tr-search',search:'search',fields:labels(named('.tr-search'),{kind:'المسار',status:'الحالة'})}),
  // On a phone the fields of the telecom lists are in a window that is not there yet: their words come from the lists themselves.
- own('telecom','orders',{bar:'[data-content] .tc-filters,.tc-tools',search:'q',fields:{service:['الخدمة',(n,v)=>services[v]],status:['الحالة',(n,v)=>statuses[v]],...DATES}}),
+ own('telecom','orders',{bar:'[data-content] .tc-filters,.tc-tools',search:'q',fields:{service:['الخدمة',(n,v)=>services[v]],status:['الحالة',(n,v)=>statuses[v]],waiting:['بحاجة لإجراء',(n,v)=>waits[v]],...DATES}}),
  own('telecom','entries',{bar:'[data-content] .tc-filters,.tc-tools',fields:{kind:['الحركة',(n,v)=>kinds[v]],...DATES}}),
  own('telecom','audit',{bar:'[data-content] .tc-filters,.tc-tools',fields:DATES}),
  ...['campaigns','pages','settlement','support'].map(list=>own('ads',list,{bar:'.ads-queue-head:has([data-ads-filter])',search:'query',fields:{filterValue:['الحالة',()=>'[data-ads-filter] [name="filter"]']}})),

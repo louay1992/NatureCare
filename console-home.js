@@ -12,6 +12,7 @@ import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js'
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
+import {waitingItems,waitingRow} from './console-waiting.js';
 import {contact} from './console-contact.js';
 import {AUDIT_KINDS,VERBS} from './console-audit.js';
 
@@ -52,12 +53,13 @@ export function attentionItems(s){
 // Every row the list shows, from every source, so the menu badge always equals the rows on the page.
 export function attentionCount(s){
  if(!s.loaded)return 0;
- return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+Number(Boolean(requestsHomeItem(s.captainRequests?.summary)))+peerHomeItems(s.peerTransfers?.summary).length;
+ return attentionItems(s).length+Number(Boolean(s.pendingInvoices?.total))+supplyHomeItems(s).length+opsHomeItems(s.captainOps?.summary).length+Number(Boolean(requestsHomeItem(s.captainRequests?.summary)))+peerHomeItems(s.peerTransfers?.summary).length+waitingItems(s).length;
 }
 function editRows(x){
  return `<div class="attention-subrows">${(x.rows||[]).map(r=>`<div class="list-row" data-sub-row="${E(r.id)}"><div class="grow"><h3>طلب <bdi dir="ltr">#${E(r.order_no)}</bdi> · ${E(r.items||'')}</h3><p>${[E('الكابتن '+r.captain),E('المسوّقة '+r.marketer)+' '+contact(r.marketer_phone,'المسوّقة '+r.marketer),r.supervisor?E('المشرفة '+r.supervisor):''].filter(Boolean).join(' · ')} · ${E(ago(r.created_at))}</p></div>${button('عرض الطلب','order',r.order_id,'text')}${button('اعتماد دون ربح','order-edit-decide',r.id+':approve','secondary')}${button('رفض','order-edit-decide',r.id+':reject','secondary')}</div>`).join('')}</div>`;
 }
 function row(x){
+ if(x.waits)return attentionRow(waitingRow(x));
  if(x.local)return attentionRow({tone:x.tone,icon:x.icon,title:x.title,text:x.description,action:'attention',value:x.id,label:x.label});
  const m=ATTENTION[x.id],key='attention-open:'+x.id,meta=['المسؤول: '+m.owner,x.oldest&&x.id!=='campaigns_ending'?'الأقدم '+ago(x.oldest):''].filter(Boolean).join(' · ');
  const base={key,tone:x.tone,icon:m.icon,title:m.title(x),text:m.text(x),meta};
@@ -100,7 +102,7 @@ export function syncAttention(s,{still=false}={}){
  if(count){count.textContent=loaded?counted(rows.length,'بند'):'…';count.className='badge '+(!loaded?'gray':rows.length?'amber':'green');}
  const shortcut=document.querySelector('[data-overview-count]');
  if(shortcut)shortcut.textContent=loaded?N(rows.length):'…';
- list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row'));
+ list.querySelector('.attention-empty')?.toggleAttribute('hidden',!loaded||!!list.querySelector('.attention-group>.attention-row,[data-waiting-slot]>*'));
  const urgent=document.querySelector('[data-work-urgent]');
  if(urgent){
   const high=list.querySelectorAll(WAITING_ROWS+'.tone-red').length;
@@ -109,7 +111,8 @@ export function syncAttention(s,{still=false}={}){
  }
  if(still||list.contains(document.activeElement))return;
  const groups=[...list.querySelectorAll(':scope>.attention-group')];
- const score=g=>Math.min(3,...[...g.querySelectorAll(':scope>.attention-row')].map(r=>rank((r.className.match(/tone-(\w+)/)||[])[1])));
+ // What came after the list was drawn stays last until the next drawing.
+ const score=g=>g.matches('[data-waiting-slot]')?4:Math.min(3,...[...g.querySelectorAll(':scope>.attention-row')].map(r=>rank((r.className.match(/tone-(\w+)/)||[])[1])));
  const sorted=groups.map((g,i)=>[g,score(g),Number(g.dataset.order??i)]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(([g])=>g);
  if(sorted.some((g,i)=>g!==groups[i])){const end=list.querySelector('.attention-empty');for(const g of sorted)list.insertBefore(g,end);}
 }
@@ -196,14 +199,23 @@ function recentActivity(s) {
  <span>${E(r.entity_name||'—')}</span><small>${E(date(r.created_at))}</small></li>`).join('')}</ol>`:
  '<p class="padded">لا توجد عمليات حديثة لعرضها.</p>'}</section>`;
 }
+// The work outside the orders list comes with an answer of its own. What came before the list was drawn stands among its rows by
+// urgency; until it is here the last places of the list are kept for it, and what comes later takes those places.
+function waitingSlot(s){
+ const w=s.waitingWork;if(!w||!s.loaded)return '';
+ if(w.items===null&&w.loading&&!w.error)return '<div class="attention-wait" aria-hidden="true"><span></span></div>'.repeat(w.room)+(w.room?'<p class="sr-only" role="status">جارٍ تحميل بقية بنود المتابعة…</p>':'');
+ return (w.late?byUrgency(waitingItems(s)).map(x=>row({...x,waits:true})).join(''):'')
+  +(w.error?`<div class="waiting-fault" role="status">${icon('warning-circle')}<p>${E(w.error)}</p>${button('إعادة المحاولة','waiting-retry','','secondary','arrows-clockwise')}</div>`:'');
+}
 const skeletonRows=()=>`<div class="attention-skeleton" aria-hidden="true">${'<span></span>'.repeat(3)}</div>`;
 export function homePage(s){
- const d=s.data,items=byUrgency(attentionItems(s)),supply=byUrgency(supplyHomeItems(s)),ready=d.areas.filter(a=>areaReady(a,d)).length;
+ const d=s.data,items=byUrgency([...attentionItems(s),...s.waitingWork?.late?[]:waitingItems(s).map(x=>({...x,waits:true}))]),supply=byUrgency(supplyHomeItems(s)),ready=d.areas.filter(a=>areaReady(a,d)).length;
  const open=homeOrders(s),stage=open.facets;
  let order=0;const group=(html,attrs='')=>`<div class="attention-group" data-order="${order++}"${attrs}>${html}</div>`;
  const list=`<div class="attention-list" data-attention-list data-loaded="${s.loaded}" aria-busy="${!s.loaded}">
   ${group(pendingInvoicesPanel(s.pendingInvoices),' data-pending-invoices-slot')}${group(opsHomePanel(s.captainOps?.summary),' data-captain-ops-slot')}${group(requestsHomePanel(s.captainRequests?.summary),' data-captain-requests-slot')}${group(peerHomePanel(s.peerTransfers?.summary),' data-peer-alerts-slot')}
   ${s.loaded?[...supply.map(attentionRow),...items.map(row)].map(r=>group(r)).join(''):skeletonRows()}
+  ${group(waitingSlot(s),' data-waiting-slot')}
   <div class="attention-empty"${s.loaded?'':' hidden'}>${empty('لا شيء يحتاج تدخلك الآن','تظهر هنا الطلبات المتعثرة والسحوبات والأرصدة السالبة ونواقص المنتجات والمخزون عند حدوثها.','','','check-circle')}</div></div>`;
  const stages=[['جديد',stage.new,'new'],['مسند للكابتن',stage.assigned,'assigned'],['قيد التوصيل',stage.in_delivery,'in_delivery'],['متابعة أخرى',Math.max(0,open.total-stage.new-stage.assigned-stage.in_delivery),'followup']];
  const readiness=[['منتجات في التطبيق',N(d.products.filter(p=>p.app_published&&p.active&&!p.archived_at).length),'catalogue','leaf'],['فرق فعّالة',N(d.teams.filter(t=>t.active).length),'teams','users-three'],['مناطق جاهزة',`${N(ready)} / ${N(d.areas.length)}`,'coverage','map-pin']];

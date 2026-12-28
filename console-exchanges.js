@@ -1,9 +1,9 @@
 import {number as N} from './console-model.js';
 import {icon} from './console-views.js';
 import * as view from './console-exchange-views.js';
-import {createLeaveGuard,working} from './console-feedback.js';
+import {createLeaveGuard,missingFunction,working} from './console-feedback.js';
 
-const bucket='exchange-evidence';
+const bucket='exchange-evidence',PAGE=100;
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 const blankFilters=()=>({search:'',mode:'',transport:'',reason:'',status:''});
 const message=e=>e?.message||'تعذّر الاتصال. يمكن إعادة المحاولة.';
@@ -106,11 +106,14 @@ export function exchangeDesk({backend,order,open='',mode:startMode='',actor,acti
   let rows=[],options={captains:[],warehouses:[]},ctx,caseFile,sourceOrder=order||null;
   let mode='list',filters=keptOf(order),more=false,changed=false,invoice,locked=false,dirty=false;
   let form,preview,command,request,pending,proofRead=0,offset=0,notice='';
+  // `queue`: the answer of admin_exchange_queue, which narrows every case on the server: {total, counts}. Null for the cases of one
+  // order, and on a server without it (`served`), where the desk narrows the hundred it has loaded, as before.
+  let served=true,queue=null,listRead=0,typing=0,stale=false,listTop=0,origin=null;
   const urls=new Set();
   // The cases of one order are looked at without the filters of the whole list.
   function keptOf(id){return {...blankFilters(),...!id&&(startMode?{mode:startMode}:kept())};}
   // The filters of its list, for the keeper of every list's filters (console-filters.js).
-  const listFilters={name:()=>mode==='list'&&!sourceOrder?'list':'',get:()=>filters,put:next=>Object.assign(filters,next),show:()=>resetList()};
+  const listFilters={name:()=>mode==='list'&&!sourceOrder?'list':'',get:()=>filters,put:next=>Object.assign(filters,next),show:()=>queue?(resetList(),narrow()):resetList()};
   const valid=()=>active()&&d.open;
   // The form goes out of the page while its summary is read, so what is typed is kept as a flag, not as a marked form.
   const unguard=leaveGuard.add('exchange',{scope:'exchange',dirty:()=>dirty,discard(){dirty=false;},
@@ -135,6 +138,7 @@ export function exchangeDesk({backend,order,open='',mode:startMode='',actor,acti
    }
   }
   function render(next,title,html,nav=''){
+   if(mode==='list'&&next!=='list')listTop=main.scrollTop;
    ++proofRead;mode=next;clear();heading.textContent=title;
    $('[data-nav]').innerHTML=nav;
    main.innerHTML='<div class="ex-page">'+html+'</div>';main.scrollTop=0;
@@ -150,33 +154,58 @@ export function exchangeDesk({backend,order,open='',mode:startMode='',actor,acti
   function resetList(){
    resetForm();caseFile=null;
    render('list','طلبات التبديل',(ctx?view.context(ctx,writable()):'')+
-    view.filters(rows,filters)+'<div class="ex-results"></div>',(sourceOrder?view.btn('كل الحالات','all','','stack'):
+    view.filters(rows,filters,queue)+'<div class="ex-results"></div>',(sourceOrder?view.btn('كل الحالات','all','','stack'):
      writable()?view.btn('شكوى جديدة','new','','plus','primary'):'')+view.btn('تحديث','reload','','arrows-clockwise','text'));
    displayResults();
   }
+  const press=()=>{for(const el of d.querySelectorAll('[data-ex="mode"]'))el.setAttribute('aria-pressed',String(el.dataset.id===filters.mode));};
+  // The counts of the four buttons are of every case, so they change only when the cases do.
   function displayResults(){
-   for(const el of d.querySelectorAll('[data-ex="mode"]'))el.setAttribute('aria-pressed',String(el.dataset.id===filters.mode));
-   $('.ex-results').innerHTML=view.results(rows,filters,more);
-   const sheet=$('.pl-sheet');if(sheet)view.filterCount(sheet,rows,filters);
+   press();
+   $('.ex-results').innerHTML=view.results(rows,filters,more,queue);
+   const sheet=$('.pl-sheet');if(sheet)view.filterCount(sheet,rows,filters,queue);
    drawn(listFilters);
   }
+  async function cases(from,f=filters){
+   if(served)try{
+    const answer=await backend.rpc('admin_exchange_queue',{p_mode:f.mode||'all',p_search:f.search.trim(),p_offset:from,p_limit:PAGE,p_status:f.status||null,p_transport:f.transport||null,p_reason:f.reason||null});
+    if(!Array.isArray(answer?.rows)||!answer.counts)throw Error('تعذّرت قراءة طلبات التبديل.');
+    return answer;
+   }catch(e){if(!missingFunction(e))throw e;served=false;}
+   return rpc('list',{offset:from});
+  }
+  // Another filter, or another word of the search: the list is read again under its fields, which stay as they are.
+  function narrow(wait=0){
+   clearTimeout(typing);const read=++listRead;
+   typing=setTimeout(async()=>{
+    const box=$('.ex-results');if(!valid()||mode!=='list'||!box)return;
+    box.setAttribute('aria-busy','true');
+    try{
+     const answer=await cases(0);
+     if(read!==listRead||!valid()||mode!=='list')return;
+     take(answer);displayResults();
+     for(const el of d.querySelectorAll('.ex-metrics [data-ex=mode]'))el.querySelector('b').textContent=N(queue.counts[el.dataset.id||'all']);
+    }catch(e){if(read===listRead&&valid()&&mode==='list')$('.ex-results').innerHTML='<div class="read-error"><p class="form-error" role="alert">'+view.safe(message(e))+'</p>'+view.btn('إعادة المحاولة','reload','','arrows-clockwise')+'</div>';}
+    finally{if(read===listRead)$('.ex-results')?.removeAttribute('aria-busy');}
+   },wait);
+  }
+  function take(answer,append=false){
+   const batch=Array.isArray(answer)?answer:answer.rows;
+   queue=Array.isArray(answer)?null:{total:Number(answer.total)||0,counts:answer.counts};
+   rows=append?[...new Map([...rows,...batch].map(x=>[x.id,x])).values()]:batch;
+   offset=(append?offset:0)+batch.length;more=queue?batch.length>0&&offset<queue.total:batch.length===PAGE;
+  }
   async function load(id=sourceOrder,append=false){
-   const next=append?offset:0;
+   clearTimeout(typing);const read=++listRead,narrowed=id===sourceOrder?filters:keptOf(id);
    const [list,opt]=await Promise.all([
-    id?rpc('context',{order_id:id}):rpc('list',{offset:next}),
+    id?rpc('context',{order_id:id}):cases(append?offset:0,narrowed),
     !append?rpc('options'):options,
    ]);
-   if(!valid())return;
-   const batch=id?list.cases:list;
-   if(!Array.isArray(batch))throw Error('تعذّرت قراءة طلبات التبديل.');
-   if(id!==sourceOrder){filters=keptOf(id);sourceOrder=id;}
-   options=opt||options;ctx=id?list:null;
-   if(append){
-    const unique=new Map([...rows,...batch].map(x=>[x.id,x]));
-    rows=[...unique.values()];
-   }else rows=batch;
-   offset=next+batch.length;
-   more=!id&&batch.length===100;
+   if(!valid()||read!==listRead)return;
+   if(id?!Array.isArray(list.cases):!Array.isArray(list)&&!Array.isArray(list?.rows))throw Error('تعذّرت قراءة طلبات التبديل.');
+   filters=narrowed;sourceOrder=id;
+   options=opt||options;ctx=id?list:null;stale=false;
+   take(id?list.cases:list,append);if(id)more=false;
    if(append){const top=main.scrollTop;resetList();main.scrollTop=top;}
    else resetList();
   }
@@ -201,8 +230,13 @@ export function exchangeDesk({backend,order,open='',mode:startMode='',actor,acti
    }
    if(!await mayLeave())return;
    if(mode==='action'&&command!=='submit')detail(caseFile);
-   else if(mode==='action'&&caseFile.parent_id)detail(rows.find(x=>x.id===caseFile.parent_id));
-   else resetList();
+   else if(mode==='action'&&caseFile.parent_id)detail(origin||rows.find(x=>x.id===caseFile.parent_id));
+   else{
+    const top=listTop;
+    // What was saved moved the case to another list, and the counts with it.
+    if(stale&&queue)await run(()=>load());else resetList();
+    if(mode==='list')main.scrollTop=top;
+   }
   }
   async function send(a,p){
    if(!valid()||!writable())return;
@@ -211,7 +245,7 @@ export function exchangeDesk({backend,order,open='',mode:startMode='',actor,acti
    const x=await rpc(pending.a,pending.p);
    if(!valid())return;
    if(!x?.id||!x.status)throw Error('تعذّر تأكيد النتيجة. يمكن إعادة المحاولة بالطلب نفسه.');
-   changed=true;notice='تم الحفظ · EX-'+x.request_no;
+   changed=stale=true;notice='تم الحفظ · EX-'+x.request_no;
    const at=rows.findIndex(row=>row.id===x.id);
    if(at<0)rows.unshift(x);else rows[at]=x;
    detail(x);
@@ -322,9 +356,9 @@ export function exchangeDesk({backend,order,open='',mode:startMode='',actor,acti
     view.field('الطلب المسلّم','search','','type="search" required placeholder="رقم أو اسم أو موبايل" maxlength="80"')+
     '<button type="submit" class="button primary">بحث</button></form><div data-invoices></div>',backButton());
    if(op==='context')void run(()=>load(id));
-   if(op==='reset'){filters=blankFilters();resetList();}
-   if(op==='mode'){filters.mode=id;filters.status='';$('.ex-filters').elements.status.value='';displayResults();}
-   if(op==='report')render('report','تقرير التبديلات',view.report(view.filtered(rows,filters),more,options),backButton());
+   if(op==='reset'){filters=blankFilters();resetList();if(queue)narrow();}
+   if(op==='mode'){filters.mode=id;filters.status='';$('.ex-filters').elements.status.value='';press();if(queue)narrow();else displayResults();}
+   if(op==='report')render('report','تقرير التبديلات',view.report(queue?rows:view.filtered(rows,filters),more,options),backButton());
    if(op==='invoice'){invoice=id;d.close();}
    if(op==='view')detail(rows.find(x=>x.id===id));
    if(op==='clear-photos'){
@@ -338,8 +372,8 @@ export function exchangeDesk({backend,order,open='',mode:startMode='',actor,acti
     const item=ctx.items.find(i=>i.item_id===id);
     start('submit',{...item,product_name:item.name,order_id:ctx.order_id,shipping:ctx.shipping});
    }
-   if(op==='follow')start('submit',{order_id:caseFile.order_id,item_id:caseFile.item_id,parent_id:id,product_id:caseFile.replacement_id||caseFile.product_id,
-    product_name:caseFile.replacement_name||caseFile.product_name,remaining:caseFile.qty,shipping:caseFile.shipping});
+   if(op==='follow'){origin=caseFile;start('submit',{order_id:caseFile.order_id,item_id:caseFile.item_id,parent_id:id,product_id:caseFile.replacement_id||caseFile.product_id,
+    product_name:caseFile.replacement_name||caseFile.product_name,remaining:caseFile.qty,shipping:caseFile.shipping});}
    if(op==='products')void productSearch(b.closest('[data-picker]'),Number(id));
    if(op==='choose'){
     const picker=b.closest('[data-picker]'),item=picker.list.find(p=>p.id===id);
@@ -359,7 +393,7 @@ export function exchangeDesk({backend,order,open='',mode:startMode='',actor,acti
   d.addEventListener('input',e=>{
    const t=e.target;
    if(t.closest('.ex-filters')){
-    filters[t.name]=t.value;if(t.name==='status')filters.mode='';displayResults();return;
+    filters[t.name]=t.value;if(t.name==='status')filters.mode='';press();if(queue)narrow(t.name==='search'?300:0);else displayResults();return;
    }
    if(!t.closest('.ex-form'))return;
    dirty=true;clear();pending=null;

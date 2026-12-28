@@ -59,7 +59,7 @@ function screen(d,q){
  <div class="tr-stats"><div><small>المعتمد اليوم</small><strong>${money(d.paid)}</strong></div>
  <button data-filter="review"><small>للمراجعة</small><strong>${number(d.review)}</strong></button>
  <button data-filter="pending"><small>بانتظار الحوالة</small><strong>${number(d.pending)}</strong></button></div>
- ${(d.links||[]).map(l=>`<details class="tr-box"><summary>طلب ربط محفظة الكابتن · ${safe(l.name)} · ${date(l.requested_at)}</summary>
+ ${(d.links||[]).map(l=>`<details class="tr-box" data-link><summary>طلب ربط محفظة الكابتن · ${safe(l.name)} · ${date(l.requested_at)}</summary>
  <bdi dir="ltr">${safe(l.sender)}</bdi><p>يلزم التحقق من الهوية وملكية هذا العنوان بدليل مستقل. تشابه الأسماء أو صورة الحوالة لا يكفي.</p>
  ${['verify_wallet','decline_wallet'].map(a=>decision(a,`<input type="hidden" name="link" value="${safe(l.request_id)}">`,'راجعت الهوية وملكية العنوان ودوّنت النتيجة')).join('')}</details>`).join('')}
  <div class="tr-time">آخر قراءة بتوقيت دمشق · ${date(d.last_ok)} ${d.error?' · '+({limited:'بانتظار مهلة المزوّد',config:'مراجعة إعدادات الخادم',shape:'تعذّر التحقق من البيانات',timeout:'انتهت مهلة الاتصال'}[d.error]||'تعذّر الاتصال'):''}</div>
@@ -78,7 +78,7 @@ function screen(d,q){
 }
 
 // refused(form, field, text) says a problem of the form under its field; without it (the preview page) the note at the top does.
-export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>true},kept={}}){
+export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>true},kept={},links=false}){
  const root=document.createElement('section');
  root.className='tr';root.dir='rtl';
  root.innerHTML='<div class="tr-note" role="status" hidden></div><div class="tr-body"></div>';
@@ -103,6 +103,8 @@ export function createTsa({backend,verifyOwner,refused,leaveGuard={ask:async()=>
    if(!alive)return;
    if(!data||!Array.isArray(data.items))throw Error();
    body.innerHTML=screen(data,next);query=next;
+   // The home page counted the requests to link a wallet: the first of them opens, once.
+   if(links){links=false;const first=body.querySelector('[data-link]');if(first){first.open=true;first.scrollIntoView({block:'center',behavior:'instant'});first.querySelector('summary').focus({preventScroll:true});}}
    if(payload.id){
     const target=[...root.querySelectorAll('[data-id]')].find(x=>x.dataset.id===payload.id);
     if(target){target.open=true;target.querySelector('summary').focus({preventScroll:true});}

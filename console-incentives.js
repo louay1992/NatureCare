@@ -23,7 +23,8 @@ export const blankIncentives=()=>({status:'',province:'',q:'',offset:0,result:nu
 export const TIERS=[['bronze','البرونزية'],['silver','الفضية'],['gold','الذهبية'],['platinum','البلاتينية']];
 const TIER_TONE={bronze:'amber',silver:'gray',gold:'amber',platinum:'green'};
 export const STATES={open:['الدورة جارية','blue'],ready:['بانتظار الكشف','gray'],review:['قيد المراجعة','amber'],approved:['معتمد','green'],paid:['مدفوع','green']};
-export const STATUS_FILTERS=[['','كل الكباتن'],['open','الدورة جارية'],['qualified','بلغوا باقة'],['needs_review','تحتاج مراجعة'],['ready','بانتظار الكشف'],['review','قيد المراجعة'],['approved','معتمد'],['paid','مدفوع']];
+// «اعتراض مفتوح» came with admin_waiting_work: an older server refuses the whole board for it, so it is offered once known.
+export const STATUS_FILTERS=[['','كل الكباتن'],['open','الدورة جارية'],['qualified','بلغوا باقة'],['needs_review','تحتاج مراجعة'],['objections','اعتراض مفتوح'],['ready','بانتظار الكشف'],['review','قيد المراجعة'],['approved','معتمد'],['paid','مدفوع']];
 export const CLASSES={delivered:'مسلَّم',cancel_counted:'إلغاء مؤثر',late:'معلّق متأخر',on_time:'في موعده',excluded:'مستبعد',needs_review:'يحتاج تصنيفًا'};
 const GROUPS=[['affecting','المؤثرة'],['needs_review','تحتاج تصنيفًا'],['late','متأخرة'],['cancel_counted','إلغاءات'],['delivered','مسلَّمة'],['on_time','في موعدها'],['excluded','مستبعدة']];
 const REASONS=['ألغاه الزبون قبل الخروج للتوصيل','موعد متفق عليه مع الزبون','خطأ في الطلب من المسوّقة','تأخر بسبب الكابتن','عنوان غير صحيح'];
@@ -39,18 +40,24 @@ const amountOf=r=>r.state==='open'||r.state==='ready'||r.state==='review'||!r.en
 const payLine=r=>r.per_order>0||r.bonus>0?E(M(r.per_order,r.currency))+' للطلب'+(r.bonus>0?' + '+E(M(r.bonus,r.currency)):''):r.tier?'':UNCLASSIFIED;
 
 // ---- The page ----
+// What waits for the administration: a cycle that ended waits for its statement, the statement for its approval and then for its
+// payment, beside the orders without a class and the open objections. Only what is there is named.
+function decisions(t){
+ const s=t.states||{},all=[[s.ready,'دورة','بانتظار الكشف'],[s.review,'كشف','بانتظار الاعتماد'],[s.approved,'كشف','بانتظار الصرف'],[t.needs_review,'طلب','بلا تصنيف'],[t.objections,'اعتراض','']].filter(([n])=>Number(n)>0);
+ return {total:all.reduce((sum,[n])=>sum+Number(n),0),text:all.map(([n,noun,why])=>[counted(n,noun),why].filter(Boolean).join(' ')).join(' · ')||'لا شيء بانتظارك الآن'};
+}
 function hero(res){
- const t=res?.totals,tiers=t?.tiers||{},states=t?.states||{};
+ const t=res?.totals,tiers=t?.tiers||{},states=t?.states||{},waits=t?decisions(t):null;
  const expected=t?Object.entries(t.expected||{}).map(([c,a])=>M(a,c)).join(' + ')||M(0):'—';
  return `<section class="inc-hero" aria-live="polite">
   <article class="creq-stat main"><span>${icon('percent')}المتوقع للدورات الحالية</span><strong class="amount">${E(expected)}</strong><small>${t?`${counted(states.open||0,'دورة','جارٍ')} · ${N((states.ready||0)+(states.review||0))} بانتظار الكشف · المدفوع ${E(M(t.paid||0))}`:'جارٍ التحميل…'}</small></article>
   <article class="creq-stat"><span>${icon('star-four')}توزيع الباقات</span><div class="inc-tier-strip" role="list">${TIERS.map(([k,n])=>`<span role="listitem" class="inc-tier ${k}" title="${E(n)}"><i aria-hidden="true"></i><b>${N(tiers[k]||0)}</b><small>${E(n.replace(/^ال/,''))}</small></span>`).join('')}<span role="listitem" class="inc-tier none"><i aria-hidden="true"></i><b>${N(tiers.none||0)}</b><small>${UNCLASSIFIED}</small></span></div></article>
-  <article class="creq-stat${t&&(t.needs_review||t.objections)?' main waiting':''}"><span>${icon('warning-circle')}تحتاج قرارك</span><strong>${t?N((t.needs_review||0)+(t.objections||0)):'—'}</strong><small>${t?`${counted(t.needs_review||0,'طلب')} بلا تصنيف · ${counted(t.objections||0,'اعتراض')} · ${counted(t.near_threshold||0,'كابتن')} قرب الباقة التالية`:'جارٍ التحميل…'}</small></article></section>`;
+  <article class="creq-stat${waits?.total?' main waiting':''}"><span>${icon('warning-circle')}تحتاج قرارك</span><strong>${waits?N(waits.total):'—'}</strong><small>${waits?waits.text+(t.near_threshold?` · ${counted(t.near_threshold,'كابتن')} قرب الباقة التالية`:''):'جارٍ التحميل…'}</small></article></section>`;
 }
-function filters(st,res){
+function filters(st,res,knows){
  const provinces=[...new Map((res?.rows||[]).filter(r=>r.province_id).map(r=>[r.province_id,r.province])).entries()];
  const sel=(field,label,options,value,blank)=>`<label class="creq-filter"><span>${E(label)}</span><select data-inc-field="${field}">${blank?`<option value="">${E(blank)}</option>`:''}${options.map(([k,l])=>`<option value="${E(k)}"${k===value?' selected':''}>${E(l)}</option>`).join('')}</select></label>`;
- const fields=sel('status','الحالة',STATUS_FILTERS,st.status)+sel('province','المحافظة',provinces,st.province,'كل المحافظات');
+ const fields=sel('status','الحالة',STATUS_FILTERS.filter(([k])=>k!=='objections'||knows||st.status===k),st.status)+sel('province','المحافظة',provinces,st.province,'كل المحافظات');
  const active=[st.status,st.province].filter(Boolean).length;
  if(onPhone())return phoneFilters('inc-filters',fields,{active,clear:clearFilters('inc-clear'),count:res?counted(res.total,'دورة'):''});
  return `<div class="creq-filters-inline">${fields}</div>`;
@@ -78,14 +85,14 @@ const pager=st=>{const res=st.result,rows=res?.rows?.length||0;if(!res||res.tota
   <button class="button secondary" type="button" data-action="inc-page" data-value="prev"${st.offset<=0?' disabled':''}>السابق</button>
   <button class="button secondary" type="button" data-action="inc-page" data-value="next"${st.offset+rows>=res.total?' disabled':''}>التالي</button></div></div>`;};
 export function incentivesPage(s){
- const st=s.incentives||blankIncentives(),res=st.result,rows=res?.rows||[];
+ const st=s.incentives||blankIncentives(),res=st.result,rows=res?.rows||[],knows=s.waitingWork?.known===true;
  const status=st.error?`<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','inc-refresh')}</div>`
   :st.loading&&!res?`<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ حساب حوافز الكباتن…</span></div>`:'';
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!(st.q||st.status||st.province),clear:clearButton('inc-clear'),off:'تبدأ دورة الكابتن عند تفعيل حوافزه، وتمتد شهرًا من لحظة التفعيل.',on:button('إعدادات حوافز التوصيل','route','incentive-settings','primary','sliders-horizontal')}):'';
- return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">دورات الحوافز</h2>${phoneTools(phoneSearch('data-inc-search',st.q,'البحث باسم الكابتن أو رقمه'),filters(st,res))}`
+ return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">دورات الحوافز</h2>${phoneTools(phoneSearch('data-inc-search',st.q,'البحث باسم الكابتن أو رقمه'),filters(st,res,knows))}`
   :`${listHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة).',button('تحديث','inc-refresh','','secondary','arrows-clockwise'))}
-  <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>`}
+  <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res,knows)}</div></div>`}
   ${status}${list}</section>`;
 }
 
