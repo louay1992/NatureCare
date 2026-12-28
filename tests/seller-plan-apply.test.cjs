@@ -58,6 +58,27 @@ test('one tap prices every piece at its tier, for a marketer and for a superviso
   assert.deepEqual([got[id(1)],got[id(4)]],who==='m1'?[11,6]:[10,5]);
   assert.equal(done.products,Object.keys(got).length);
  }
+ // The two real customer presets previously failed at 50% on the first band.
+ await c.raw('update products set marketer_profit_cap=50 where app_published');
+ const initial=(await c.call('admin','select admin_catalogue()')).marketer_tiers;
+ await c.call('admin','select admin_save_marketer_tiers($1::jsonb)',[JSON.stringify({
+  revision:initial.revision,scope:'all',enabled:true,bands:[{until:500,rate:100},{until:1000,rate:50},{until:null,rate:0}]
+ })]);
+ await c.raw('update products set marketer_profit_cap=null where id=$1',[id(4)]);
+ for(const who of ['m1','sup']){
+  for(const values of [[60,50,40,35,30,20,15,12],[70,60,50,40,30,20,20,15]]){
+   const plan={limits:[500,1000,2000,3000,4000,5000,6000],values};
+   let out=await c.apply(plan,{},who);
+   // If the warning count changed, confirm the server preview without changing rates.
+   if(out.status==='changed'&&out.found)out=await c.apply(plan,{expect:out.found},who);
+   assert.equal(out.status,'ok');assert.equal(out.count,2);
+   assert.equal((await c.amounts(who))[id(1)],values[0]*(who==='m1'?110:100)/100);
+  }
+ }
+ const quote=profit=>c.call('m1','select commerce_quote_order($1,$2,$3::jsonb)',
+  [c.province,c.area,JSON.stringify([{product_id:id(4),qty:1,profit}])]);
+ await quote(55);
+ await assert.rejects(quote(55.01),/السقف/);
 });
 
 test('the same operation sent twice is done once, even after a lost answer',async t=>{
@@ -130,7 +151,7 @@ test('an unpriced product under a company offer is priced on the offer price',as
 test('a profit saved before the company offer stays as it is, and counts nowhere',async t=>{
  const c=await seller(t,'spo');
  await c.call('m1','select marketer_save_profit($1,$2)',[id(4),5]);
- await c.raw('update products set marketer_profit_cap=10 where id=$1',[id(1)]);
+ await c.raw(`update naturecare_private.marketer_tier_versions set bands='[{"until":60,"rate":20},{"until":null,"rate":10}]' where revision=1`);
  await c.offer([id(4)]);
  const done=await c.apply(rates(10,9,8,7,6,5),{expect:{count:1,products:1,after:11,before:0,high:0}});
  assert.deepEqual([done.status,done.count,done.prefs[id(4)][0],done.prefs[id(4)][3]],['ok',1,5,55]);

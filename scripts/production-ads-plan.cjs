@@ -166,6 +166,7 @@ laterConsoleFiles.push(
   '20261217170000_showcase_free_within_profit.sql',
   // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
   '20261217021000_marketer_margin_tiers.sql',
+  '20261231053000_customer_profit_bands.sql',
   '20261219001000_seller_price_guidance.sql',
   '20261219133000_gallery_pricing_plans.sql',
   // The pin migration alters both sellers’ profit tables and shares the gallery receipt.
@@ -349,6 +350,9 @@ laterConsoleFiles.push('20261231035000_order_batches.sql', '20261231035200_order
   '20261231035400_order_captains.sql', '20261231035600_product_prices.sql', '20261231035800_list_sorts.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
+
+// Owner monitoring is independent of the historical rollout and requires the newer service tables.
+laterConsoleFiles.push('20261231051000_owner_system_health.sql', '20261231051100_owner_app_timing.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

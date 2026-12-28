@@ -36,6 +36,10 @@ async function bootstrap(db,{beforeMigration,migrationFiles,availability=false}=
   await beforeMigration?.(file);
   await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8').replace(/create extension if not exists pg_net with schema extensions;/i,''));
  }
+ // Most journeys seed a company with a flat 20% customer margin. Set it through the
+ // fixture's initial band, independently of the private-sale percentage on each SKU.
+ if(!migrationFiles)await db.exec(`update naturecare_private.marketer_tier_versions set enabled=true,
+   bands='[{"until":null,"rate":20}]' where revision=1`);
  if(!availability&&(await db.query("select 1 from information_schema.columns where table_name='commerce_settings' and column_name='availability_gate'")).rows.length)
   await db.exec('alter table public.commerce_settings alter column availability_gate set default false;update public.commerce_settings set availability_gate=false');
 }

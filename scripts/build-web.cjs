@@ -28,6 +28,7 @@ files.push('console-sort.js','console-sort.css','console-list-steps.js');
 files.push('console-order-steps.js','console-captain-choice.js','console-step-window.js','console-order-steps.css');
 files.push('console-product-prices.js','console-product-prices.css');
 files.push('console-links.js','console-filters.js');
+files.push('console-version.js','console-version.css');
 files.push('console-launch.js','console-kept.js','catalogue-planning.js','console-launch.css');
 files.push('console-express.js','console-express-settings.js','console-express.css');
 files.push('console-gallery-plans.js','console-gallery-plans.css');
@@ -49,6 +50,7 @@ files.push('console-backups.js','console-backups.css');
 files.push('console-start.js','console-tsa.js','console-tsa.css');
 if(deployPreview) files.push('tsa-review/index.html','tsa-review/review.js','tsa-review/review.css',
   ...fs.readdirSync(path.join(root,'tsa-review/tour')).map(name=>'tsa-review/tour/'+name));
+files.push('owner-health.js','owner-health.css','packages/naturecare-ui/src/app-timing.js');
 files.push('health.html','health.js','health.css');
 files.push('packages/naturecare-ui/src/limited-fetch.js','console-webp.js');
 files.push('console-nature-ai.js','console-nature-ai.css');

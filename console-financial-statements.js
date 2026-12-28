@@ -401,13 +401,13 @@ export function financialStatementsController({backend}) {
   }
  }
 
- function select(key, name) {
+ function select(key, name, filters = {}) {
   model.selected = key;
   model.personName = name;
   model.statement = null;
   model.summaries = [];
   model.kinds = [];
-  model.filters = {...DEFAULT_FILTERS};
+  model.filters = {...DEFAULT_FILTERS, ...filters};
   model.cursors = [null];
   model.rowOffsets = [0];
   return loadStatement();
@@ -486,7 +486,19 @@ export function financialStatementsController({backend}) {
   return loadStatement();
  }
 
+ // The account and what its statement is narrowed to, for the update of the console (console-version.js). The statement says
+ // the name itself, so none is written down; a later page of it has no number to come back to, so it opens at its first.
+ const spot = {
+  at: () => model.selected ? {who:model.selected, ...model.filters} : null,
+  go({who, ...filters}) {
+   if (/^[a-z_]+~[0-9a-f-]{36}$/.test(who) && model.selected !== who)
+    void select(who,'',Object.fromEntries(Object.entries(filters).filter(([name]) => Object.hasOwn(DEFAULT_FILTERS,name))));
+   return true;
+  },
+ };
+
  return {
+  spot,
   mount(slot) {
    if (host === slot) return;
    host = slot;
