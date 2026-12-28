@@ -12,6 +12,19 @@ export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','�
 export const SPLIT_ROUTES=new Set(['orders','followups','transfers','finance','captain-requests','incentives','wait-supply','evening']);
 export const desktop=()=>matchMedia('(min-width:1100px)').matches;
 export const phone=()=>matchMedia('(max-width:760px)').matches;
+/** Was the last thing pressed the screen or the pointer? What the keyboard asked for is there at once. */
+let hand=false;
+globalThis.document?.addEventListener?.('pointerdown',()=>{hand=true;},true);
+globalThis.document?.addEventListener?.('keydown',()=>{hand=false;},true);
+export const byHand=()=>hand;
+/** Runs `fn` once what the page shows now has been drawn. A tab in the background draws nothing and does not wait. */
+export function afterPaint(fn){
+ if(document.hidden)return void setTimeout(fn);
+ let over=false;const go=()=>{if(!over){over=true;fn();}};
+ requestAnimationFrame(()=>{const after=new MessageChannel();after.port1.onmessage=go;after.port2.postMessage(0);});setTimeout(go,200);
+}
+/** Details that are opened with the keyboard open at once (console.css, ::details-content). */
+export const watchFolds=()=>document.addEventListener('click',e=>{const d=e.target.closest?.('summary')?.parentElement;if(d?.nodeName==='DETAILS')d.toggleAttribute('data-still',!e.detail);},true);
 export const calm=()=>document.documentElement.dataset.ncMotion==='reduce'||matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 // An account that may not open all four has the next sections of its own work in their place: a store keeper opens hers from
@@ -43,7 +56,13 @@ export function paintTabbar(route,badges={}){
  }
  markTabbar(route);
 }
-export function setMenuExpanded(open){for(const b of document.querySelectorAll('[data-action="menu"][aria-controls="sidebar"]'))b.setAttribute('aria-expanded',String(open));}
+/** The Back gesture of a phone closes what stands over the page before it leaves the section, where the browser lends it (CloseWatcher). */
+const backs=new Map();
+export function backCloses(name,open,close){
+ backs.get(name)?.destroy();backs.delete(name);if(!open||!phone()||typeof CloseWatcher!=='function')return;
+ try{const w=new CloseWatcher();w.onclose=()=>{if(backs.get(name)===w){backs.delete(name);close();}};backs.set(name,w);}catch{/* the browser gives one to a press alone */}
+}
+export function setMenuExpanded(open){for(const b of document.querySelectorAll('[data-action="menu"][aria-controls="sidebar"]'))b.setAttribute('aria-expanded',String(open));backCloses('menu',open,()=>{if(document.querySelector('.workspace.menu-open'))document.querySelector('.mobile-shade')?.click();});}
 
 // History: each section is a step, and so is each record level. Back returns to the previous step and its list position.
 // A programmatic rewind (closing a record with its own button) is asynchronous, so pushes wait for it to land.
@@ -164,10 +183,9 @@ function placeBars(next,still){
  bars=next;
 }
 export function watchBars(){
- const root=document.documentElement,sizes={};
+ const root=document.documentElement,sizes={};let room=0;
  // The page is led by a finger or a wheel. Reached by keys or by a screen reader, which scroll it too, the bars stand.
  let finger=false;
- const size=(name,px)=>{if(sizes[name]!==px){sizes[name]=px;root.style.setProperty(name,px+'px');}};
  const beside=(bar,way)=>{let at=bar[way];while(at&&!at.getClientRects().length)at=at[way];return at?.getBoundingClientRect();};
  const inUse=bar=>{const a=document.activeElement;return !!bar.querySelector('details[open]')||bar.contains(a)&&a.matches('input:not([type=checkbox],[type=radio]),textarea,:focus-visible');};
  // The place a bar has in the page is out of sight, so its leaving opens no gap there. On a short screen the toolbar
@@ -179,8 +197,11 @@ export function watchBars(){
  // A tall toolbar holds only its search and filters: the rows over them scroll away with the page.
  const measure=bar=>{
   const style=bar&&getComputedStyle(bar),held=style?.position==='sticky',from=held&&(bar.querySelector('.page-search')||bar.querySelector('.compact-tabs')),first=bar?.firstElementChild;
-  const lead=from&&from.offsetTop>=first.offsetTop+first.offsetHeight?from.offsetTop-(parseFloat(style.rowGap)||0):0;
-  size('--bar-lead',lead);size('--bar-h',held?bar.offsetHeight-lead:0);
+  const above=from&&from.offsetTop>=first.offsetTop+first.offsetHeight?from.offsetTop-(parseFloat(style.rowGap)||0):0,under=held?bar.offsetHeight-above:0;
+  // A variable of the root is a new style for every element of the page: a section without a bar leaves both as they were.
+  if(bar)for(const [name,px] of [['--bar-lead',above],['--bar-h',under]])if(sizes[name]!==px)root.style.setProperty(name,(sizes[name]=px)+'px');
+  // What a key reaches under the standing bar stops below it.
+  if(under!==room)root.style.scrollPaddingBlockStart=(room=under)+'px';
  };
  const check=()=>{
   const shown=phone()?[...document.querySelectorAll(BARS)]:[];

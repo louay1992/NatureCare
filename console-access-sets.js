@@ -3,6 +3,7 @@
 // cost and record in the money. A description before the invitation is sent or the access saved; the access itself is the
 // server's.
 import {ROUTES,SECTION_ROUTES,sectionOf,escapeHTML as E,counted} from './console-model.js';
+import {grantedRoutes} from './console-grants.js';
 import {icon} from './console-views.js';
 import {menuGroups,sectionTabs} from './console-presentation.js';
 import {tabRoutes} from './console-shell.js';
@@ -27,9 +28,7 @@ const same=(a,b)=>a.size===b.size&&[...a].every(([id,level])=>b.get(id)===level)
 export const setOf=levels=>SETS.find(([id,,,,grants])=>grants&&id!=='full'&&same(setLevels(id),levels))?.[0]||'';
 /** How many sections differ between two choices. */
 export const edits=(a,b)=>SECTION_ROUTES.filter(([id])=>a.get(id)!==b.get(id)).length;
-/** The pages an account with these sections may open: its own, and those that read one of them. This is what every count and
-    every change below is counted in, as the menu shows it: taking the stock away takes «طلبات انتظار المنتجات» with it. */
-export const grantedRoutes=levels=>ROUTES.filter(([id])=>levels.has(sectionOf(id)));
+export {grantedRoutes};
 
 // The sections whose answers carry the cost of the products and the profit of the company. The server decides: when it stops
 // sending them to a section, that section leaves this line and every statement below follows.

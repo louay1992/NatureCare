@@ -9,7 +9,8 @@ import {callLink} from './console-contact.js';
 import {arabicError} from './console-errors.js';
 import {patchHTML} from './console-live-view.js';
 import {DECISION_REASONS} from './console-captain-ops.js';
-import {KINDS,METHODS,REQUEST_PAGE} from './console-captain-requests.js';
+import {KINDS,METHODS} from './console-captain-requests.js';
+import {REQUEST_PAGE} from './console-state.js';
 import {FOLLOWED_FROM,ROUNDS_PAGE,followed,workDay,holding,missingRounds,roundsOfDay,sentToday,eveningFrame} from './console-evening.js';
 
 // Eight lines of a group stand on the page, the rest behind «عرض الكل».

@@ -52,7 +52,7 @@ window.dropLive=()=>{window.joinAnswer='CHANNEL_ERROR';for(const list of Object.
 window.supabase={createClient:()=>({
  // window.signedOut: nobody has signed in yet, and the login form lets anyone in.
  auth:{getSession:async()=>({data:{session:window.signedOut?null:session}}),signInWithPassword:async()=>{window.signedOut=false;return {data:{session},error:null};},onAuthStateChange:f=>{window.authChange=f;return {};},stopAutoRefresh:()=>{}},
- from:table=>{const rows=window.tables?.[table]||{captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[],price_requests:window.priceRequests?.filter(r=>r.status==='pending')||[]}[table]||[];
+ from:table=>{const rows=window.tables?.[table]||{captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[],price_requests:window.priceRequests?.filter(r=>r.status==='pending')||[],notifications:window.notices||[]}[table]||[];
   // A table that cannot be read: window.brokenTables=['captain_balances'].
   const q={then:(ok,err)=>Promise.resolve(window.brokenTables?.includes(table)?{data:null,error:{code:'',message:'Failed to fetch'}}:{data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
  // An Edge Function: recorded beside the database calls, and answered (or refused with its own Arabic) by window.replies too.
@@ -201,7 +201,7 @@ window.supabase={createClient:()=>({
    const found=S.people.filter(p=>!args.p_search||p.name.includes(args.p_search)),columns={captain:{name:p=>p.name,warehouse:p=>p.warehouse,province:p=>p.province,areas:p=>p.areas,due:p=>p.due,delivered:p=>p.delivered,status:p=>p.active?0:2},
     marketer:{name:p=>p.name,team:p=>p.team,supervisor:p=>p.supervisor,province:p=>p.province,status:p=>p.status,balance:p=>p.balance,held:p=>p.held}}[args.p_role]||{name:p=>p.name,teams:p=>p.teams,marketers:p=>p.marketers,province:p=>p.province,status:p=>p.active?0:1,balance:p=>p.balance,held:p=>p.held};
    const list=sorted([...found].sort((a,b)=>words.compare(a.name,b.name)),args.p_sort,columns);if(!list)return failed('P0001','ترتيب غير معروف');
-   return answer({role:args.p_role,total:found.length,offset:args.p_offset||0,limit:args.p_limit,counts:{captain:S.people.length},rows:list.slice(args.p_offset||0,(args.p_offset||0)+(args.p_limit||50))});
+   return answer({role:args.p_role,total:found.length,offset:args.p_offset||0,limit:args.p_limit,counts:{captain:S.people.length,marketer:34,supervisor:5,manager:2,deputy:3},rows:list.slice(args.p_offset||0,(args.p_offset||0)+(args.p_limit||50))});
   }
   if(name==='admin_team_directory'){
    const f=args.p_filters||{},rows=S.teams.filter(t=>(!f.search||(t.name+t.code).includes(f.search)||String(t.team_no)===f.search)&&(!f.status||f.status==='all'||f.status==='active'&&t.active||f.status==='inactive'&&!t.active));

@@ -1,12 +1,12 @@
 // The activity log in the words of a person (finding 50): who did what to which record, and each change with its old and new
 // value. admin_audit lists the entries and the names of their fields; admin_audit_changes brings the values of the page shown.
 // The history of one product (console-catalogue.js) is written by the same functions.
-//  · KINDS: what each logged table is called and what is said of it;
+//  · KINDS: what is said of each logged table; its name in the filter is in console-state.js (AUDIT_KINDS), for the home page too;
 //  · FIELDS: the Arabic name of every column of those tables, in the order of its form and in its words. A column added by a
 //    migration needs its line here; until then the reader sees «حقل آخر», never a name in English;
 //  · CODES: the words of the choices a column keeps as a code.
 // Nothing here is live: the log is read when it is opened, filtered or turned (owner's decision).
-import {escapeHTML as E,number as N,amount,percent,dateTime,longDate,longDateTime,dayKey,counted,ORDER_STATES,MEMBER_STATES,ROUTES} from './console-model.js';
+import {escapeHTML as E,number as N,amount,percent,dateTime,longDate,longDateTime,dayKey,counted,waiting,ORDER_STATES,MEMBER_STATES,ROUTES} from './console-model.js';
 import {icon,button,readError,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCards} from './console-phone-lists.js';
 import {missingFunction} from './console-errors.js';
@@ -14,53 +14,54 @@ import {wayLink} from './console-way.js';
 import {STATES} from './console-availability.js';
 import {METRICS} from './console-goal-wizard.js';
 import {brandApps} from './console-branding.js';
+import {AUDIT_KINDS,VERBS,blankAudit} from './console-state.js';
+import {resultOf} from './console-results.js';
+export {AUDIT_KINDS,VERBS,blankAudit} from './console-state.js';
 
 // ---- what an entry is about ----
-// kind: [name in the filter, section, noun of the record, feminine, {action: sentence}]. {} is the record.
+// kind: [section, noun of the record, feminine, {action: sentence}]. {} is the record.
 const at=(insert,update,remove)=>({INSERT:insert,UPDATE:update,DELETE:remove}),account=noun=>[noun,true,at('أُضيف حساب {}','عُدّلت بيانات {}','حُذف حساب {}')];
 const KINDS={
- products:['المنتجات','catalogue','المنتج'],
- product_categories:['الأصناف','catalogue','الصنف'],
- product_media:['وسائط المنتجات','catalogue','المنتج',false,at('أُضيف وسيط إلى {}','عُدّل وسيط في {}','حُذف وسيط من {}')],
- product_relations:['المنتجات المرتبطة','catalogue','المنتج',false,at('أُضيف منتج مرتبط إلى {}','عُدّل منتج مرتبط في {}','أُزيل منتج مرتبط من {}')],
- product_collections:['المجموعات التسويقية','catalogue','المجموعة',true],
- product_collection_items:['منتجات المجموعات','catalogue','المجموعة',true,at('أُضيف منتج إلى {}','عُدّل منتج في {}','أُزيل منتج من {}')],
- product_offers:['العروض','catalogue','العرض'],
- product_offer_gifts:['هدايا العروض','catalogue','العرض',false,at('أُضيفت هدية إلى {}','عُدّلت هدية في {}','أُزيلت هدية من {}')],
- product_availability:['توفّر المنتجات','catalogue','المنتج',false,at('حُدّد توفّر {}','عُدّل توفّر {}','أُزيل ضبط توفّر {}')],
- delivery_provinces:['المحافظات','coverage','المحافظة',true],
- delivery_areas:['المناطق','coverage','المنطقة',true],
- sales_teams:['الفرق','teams','الفريق'],
- team_product_margins:['نسب المشرفات','teams','الفريق',false,at('حُدّدت نسبة المشرفة لمنتج في {}','عُدّلت نسبة المشرفة لمنتج في {}','أُزيلت نسبة المشرفة لمنتج في {}')],
- marketer_memberships:['العضويات','teams','المسوّقة',true,at('أُضيفت عضوية {}','عُدّلت عضوية {}','حُذفت عضوية {}')],
- order_captain:['إعادة إسناد الطلبات','orders','الطلب',false,at('أُسند {}','أُعيد إسناد {}','أُلغي إسناد {}')],
- order_marketer:['تغيير مسوّقة الطلب','orders','الطلب',false,at('حُدّدت مسوّقة {}','غُيّرت مسوّقة {}','أُزيلت مسوّقة {}')],
- user_captain:['الكباتن','staff',...account('الكابتن')],
- user_marketer:['المسوّقات','staff',...account('المسوّقة')],
- user_supervisor:['المشرفات','staff',...account('المشرفة')],
- user_manager:['مديرات المبيعات','staff',...account('مديرة المبيعات')],
- user_deputy:['النائبات','staff',...account('النائبة')],
- access_recovery:['استعادة الدخول','staff','حساب',false,at('سُجّلت استعادة الدخول إلى {}','سُجّلت استعادة الدخول إلى {}','حُذفت استعادة الدخول إلى {}')],
- commerce_settings:['إعدادات التجارة','settings','إعدادات التجارة',true],
- app_brand_logos:['شعارات التطبيقات','settings','الشعار'],
- marketer_rewards:['عروض متجر النقاط','points','عرض متجر النقاط'],
- marketer_club_tiers:['مستويات المسوّقات','points','المستوى'],
- marketer_programme_settings:['إعدادات النقاط','points','إعدادات النقاط',true],
- marketer_point_campaigns:['حملات النقاط','points','حملة النقاط',true],
- marketer_point_adjustments:['تعديلات النقاط','points','المسوّقة',true,at('عُدّلت نقاط {}','عُدّل تعديل نقاط {}','حُذف تعديل نقاط {}')],
- marketer_goal_vouchers:['القسائم','points','المسوّقة',true,at('أُصدرت قسيمة إلى {}','عُدّلت قسيمة {}','حُذفت قسيمة {}')],
- club_admin_operations:['العمليات الإدارية في Plus','points','المسوّقة',true,at('سُجّلت عملية إدارية على {}','عُدّلت عملية إدارية على {}','حُذفت عملية إدارية على {}')],
- marketer_home_cards:['إعلانات الرئيسية','points','إعلان الرئيسية'],
- marketer_sales_goals:['الأهداف','goals','الهدف'],
- goal_settings:['إعدادات أهدافي وتحدّي الفريق','my-goals','إعدادات أهدافي وتحدّي الفريق',true],
+ products:['catalogue','المنتج'],
+ product_categories:['catalogue','الصنف'],
+ product_media:['catalogue','المنتج',false,at('أُضيف وسيط إلى {}','عُدّل وسيط في {}','حُذف وسيط من {}')],
+ product_relations:['catalogue','المنتج',false,at('أُضيف منتج مرتبط إلى {}','عُدّل منتج مرتبط في {}','أُزيل منتج مرتبط من {}')],
+ product_collections:['catalogue','المجموعة',true],
+ product_collection_items:['catalogue','المجموعة',true,at('أُضيف منتج إلى {}','عُدّل منتج في {}','أُزيل منتج من {}')],
+ product_offers:['catalogue','العرض'],
+ product_offer_gifts:['catalogue','العرض',false,at('أُضيفت هدية إلى {}','عُدّلت هدية في {}','أُزيلت هدية من {}')],
+ product_availability:['catalogue','المنتج',false,at('حُدّد توفّر {}','عُدّل توفّر {}','أُزيل ضبط توفّر {}')],
+ delivery_provinces:['coverage','المحافظة',true],
+ delivery_areas:['coverage','المنطقة',true],
+ sales_teams:['teams','الفريق'],
+ team_product_margins:['teams','الفريق',false,at('حُدّدت نسبة المشرفة لمنتج في {}','عُدّلت نسبة المشرفة لمنتج في {}','أُزيلت نسبة المشرفة لمنتج في {}')],
+ marketer_memberships:['teams','المسوّقة',true,at('أُضيفت عضوية {}','عُدّلت عضوية {}','حُذفت عضوية {}')],
+ order_captain:['orders','الطلب',false,at('أُسند {}','أُعيد إسناد {}','أُلغي إسناد {}')],
+ order_marketer:['orders','الطلب',false,at('حُدّدت مسوّقة {}','غُيّرت مسوّقة {}','أُزيلت مسوّقة {}')],
+ user_captain:['staff',...account('الكابتن')],
+ user_marketer:['staff',...account('المسوّقة')],
+ user_supervisor:['staff',...account('المشرفة')],
+ user_manager:['staff',...account('مديرة المبيعات')],
+ user_deputy:['staff',...account('النائبة')],
+ access_recovery:['staff','حساب',false,at('سُجّلت استعادة الدخول إلى {}','سُجّلت استعادة الدخول إلى {}','حُذفت استعادة الدخول إلى {}')],
+ commerce_settings:['settings','إعدادات التجارة',true],
+ app_brand_logos:['settings','الشعار'],
+ marketer_rewards:['points','عرض متجر النقاط'],
+ marketer_club_tiers:['points','المستوى'],
+ marketer_programme_settings:['points','إعدادات النقاط',true],
+ marketer_point_campaigns:['points','حملة النقاط',true],
+ marketer_point_adjustments:['points','المسوّقة',true,at('عُدّلت نقاط {}','عُدّل تعديل نقاط {}','حُذف تعديل نقاط {}')],
+ marketer_goal_vouchers:['points','المسوّقة',true,at('أُصدرت قسيمة إلى {}','عُدّلت قسيمة {}','حُذفت قسيمة {}')],
+ club_admin_operations:['points','المسوّقة',true,at('سُجّلت عملية إدارية على {}','عُدّلت عملية إدارية على {}','حُذفت عملية إدارية على {}')],
+ marketer_home_cards:['points','إعلان الرئيسية'],
+ marketer_sales_goals:['goals','الهدف'],
+ goal_settings:['my-goals','إعدادات أهدافي وتحدّي الفريق',true],
 };
-export const AUDIT_KINDS=Object.fromEntries(Object.entries(KINDS).map(([kind,[name]])=>[kind,name]));
-export const VERBS={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'};
 /** The kinds of the filter under the names of their sections, in the order above: [[section, [kind…]]…]. */
 export function kindGroups(kinds){
  const groups=new Map(),order=Object.keys(KINDS),place=k=>{const i=order.indexOf(k);return i<0?order.length:i;};
  for(const kind of [...kinds].sort((a,b)=>place(a)-place(b))){
-  const section=KINDS[kind]?.[1],name=ROUTES.find(([id])=>id===section)?.[1]||'أقسام أخرى';
+  const section=KINDS[kind]?.[0],name=ROUTES.find(([id])=>id===section)?.[1]||'أقسام أخرى';
   if(!groups.has(name))groups.set(name,[]);groups.get(name).push(kind);
  }
  return [...groups];
@@ -201,7 +202,7 @@ function wayOf({kind,target,name,changes}){
 }
 /** «عُدّل المنتج [زيت الأرغان] بواسطة هدى»: the record is a link where the account may open it (console-way.js). */
 export function auditSentence(row,{canRead=()=>true}={}){
- const [,,noun='السجل',fem=false,own]=KINDS[row.kind]||[],name=String(row.name||'').trim(),bare=noun.replace(/^ال/,'');
+ const [,noun='السجل',fem=false,own]=KINDS[row.kind]||[],name=String(row.name||'').trim(),bare=noun.replace(/^ال/,'');
  const target=wayOf(row),link=words=>target?wayLink(target,words,{canRead}):`<b class="audit-name"><bdi>${E(words)}</bdi></b>`;
  // «فريق الورد» and «طلب #1234» hold the noun already.
  const record=!name?link(noun):name.split(' ')[0]===bare?link(name):`${E(noun)} ${link(name)}`;
@@ -274,7 +275,6 @@ export function historyView(rows){
 }
 
 // ---- the page: filtered and paged on the server ----
-export const blankAudit=()=>({filters:{search:'',kind:'',action:'',from:'',to:''},offset:0,result:null,loading:false,error:''});
 export function auditPage(s){
  const a=s.audit||blankAudit(),f=a.filters,res=a.result,kinds=res?.kinds||Object.keys(AUDIT_KINDS),phone=onPhone();
  const option=key=>([v,l])=>`<option value="${E(v)}" ${v===f[key]?'selected':''}>${E(l)}</option>`,sel=(key,label,options)=>`<label class="filter-control"><span class="sr-only">${E(label)}</span><select data-audit-filter="${key}" aria-label="${E(label)}">${options}</select>${icon('caret-down')}</label>`;
@@ -287,7 +287,7 @@ export function auditPage(s){
   ${a.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}</div></div>`;
  let body;
  if(a.error&&!res)body=readError(a.error,'audit-retry');
- else if(!res)body='<p class="padded" role="status">جارٍ تحميل السجل…</p>';
+ else if(!res)body=waiting('جارٍ تحميل السجل',{card:92});
  else if(!res.rows.length)body=noRows({filtered:Object.values(f).some(Boolean),clear:clearButton('list-clear','audit'),title:'لا سجلات بعد',text:'تظهر التغييرات بعد أول عملية محفوظة.',icon:'clock-counter-clockwise'});
  else{
   const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total),canRead=section=>!s.routes||s.routes.some(([id])=>id===section);
@@ -295,7 +295,7 @@ export function auditPage(s){
   const list=phone?phoneCards(res.rows.map(r=>`<article class="record-card audit-card" ${row(r)}>${said(r)}${time(r)}${entryChanges(r)}</article>`),'سجل العمليات')
    :`<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>التغييرات</th></tr></thead><tbody>${res.rows.map(r=>`<tr ${row(r)}><td>${time(r)}</td><td>${said(r)}</td><td>${entryChanges(r)||'—'}</td></tr>`).join('')}</tbody></table></div>`;
   body=`${a.error?readError(a.error,'audit-retry'):res.values==='failed'?readError('تعذّر تحميل القيم القديمة والجديدة. تظهر أسماء الحقول وحدها.','audit-retry'):''}${list}
-   <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
+   <div class="table-caption pager"${resultOf(total,'عملية')}><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
  }
  return `<section class="panel orders-panel">${listHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية، والقيمة قبل التعديل وبعده. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
 }

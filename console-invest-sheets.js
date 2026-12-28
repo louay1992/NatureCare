@@ -3,7 +3,7 @@
 import {escapeHTML as E, number as N, date, change, counted} from './console-model.js';
 import {button, icon} from './console-views.js';
 import {recordBar} from './console-record-bar.js';
-import {sheetHead} from './console-forms.js';
+import {sheetHead} from './console-views.js';
 import {contactLine, person as reach} from './console-contact.js';
 import {damascusInput} from './console-sales-programme.js';
 import {amount, code, count, pill, note, skeleton, errorBlock, table, cell, option, progress, share, person,

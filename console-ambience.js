@@ -9,7 +9,7 @@
 // - Desktop (≥ 1024 px): the library and the scene side by side, the settings beside the preview.
 // - Read only (no catalogue edit right): the preview and the simulation stay; nothing can be saved.
 import { escapeHTML as E,longDate,clock,dateTime,weekDate,counted } from './console-model.js';
-import { sheetHead } from './console-forms.js';
+import {sheetHead} from './console-views.js';
 import { icon } from './console-views.js';
 import { SCENES, sceneById, LAYERS, INTENSITY, sceneTexts, localOf, instantOf, parseLocal, formatLocal, decide, upcoming, explain } from './console-ambience-core.js';
 import { mountSceneCard, mountThumb, loadSceneArt } from './console-ambience-art.js';
