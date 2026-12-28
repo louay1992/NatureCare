@@ -114,7 +114,7 @@ test('desktop: a round reviewed beside the list keeps its row, with what the cap
  await way('review',5008).click();await sheet.locator('.round-money').waitFor();assert.equal(await sheet.evaluate(el=>el.matches('.docked')),true);
  assert.notEqual(await row('review',5008).getAttribute('data-current'),null);assert.equal(await row('review',5007).getAttribute('data-current'),null);
  const before=[await top(row('review',5007)),await top(row('review',5008))];
- await press('تأكيد المراجعة');await row('review',5008).getByText('رُوجعت').waitFor();
+ await press('تأكيد المراجعة');await row('review',5008).getByText('روجعت').waitFor();
  assert.match(await plain(row('review',5008)),/ما زال معه 2,100,000 ل\.س/);assert.equal(await plain(count('review')),'1');assert.deepEqual([await top(row('review',5007)),await top(row('review',5008))],before,'no row moved');
  assert.equal(await group('cash').locator(`[data-evening-row="${uuid(5008)}"]`).count(),0,'said once');
  await press('إغلاق');await page.waitForFunction(()=>!document.querySelector('#sheet').open);assert.equal(await page.evaluate(()=>document.activeElement.dataset.value),uuid(5008),'the keyboard is back on the row');
@@ -133,7 +133,7 @@ test('phone: a payment and a decision that ended say so in their place; when all
  const page=await go(t,'evening',{size:PHONE}),{row,open:way,count,sheet,clear,held,press,ready,names,group,receive}=parts(page);await ready();
  assert.equal(await row('payments',5102).getByText('مصاريف عمل').count(),1);
  await way('payments',5101).click();await sheet.locator('.creq-sheet').waitFor();await press('اعتماد');await sheet.locator('[data-action="creq-approve"]').filter({visible:true}).first().click();
- await sheet.getByText('اعتُمد').first().waitFor();await page.goBack();await page.waitForFunction(()=>!document.querySelector('#sheet').open);await row('payments',5101).getByText('تم',{exact:true}).waitFor();
+ await sheet.getByText('اعتُمد').first().waitFor();await page.goBack();await page.waitForFunction(()=>!document.querySelector('#sheet').open);await row('payments',5101).getByText('اعتُمدت',{exact:true}).waitFor();
  assert.deepEqual(await names('payments'),['سامر الخطيب','فادي منصور']);assert.equal(await plain(count('payments')),'1');
  assert.doesNotMatch(await plain(row('missing',1)),/قيد التأكيد/);assert.match(await plain(row('missing',1)),/950,000/);
  await way('decisions',5201).click();await sheet.locator('#ops-decision-form').waitFor();await sheet.locator('[name=answer]').fill('السعر ثابت');await sheet.locator('#ops-decision-form [type=submit]').filter({visible:true}).first().click();
@@ -145,9 +145,9 @@ test('phone: a payment and a decision that ended say so in their place; when all
  // The rest ended elsewhere; the captains sent their rounds and keep their cash.
  await page.evaluate(()=>{for(const r of window.asked)r.status='approved';for(const d of window.decisions)d.status='answered';for(const n of [1,2,3,4])window.rounds.unshift(window.round(10+n,n,'2026-12-20T18:39:00Z'));for(const r of window.rounds)r.status='acknowledged';});
  await page.locator('.topbar [data-action=refresh]').click();await clear.waitFor();
- for(const said of ['لا شيء ينتظر في هذه القائمة','7 جولات وصلت اليوم ورُوجعت','كل من معه نقد أرسل جولته','لا دفعة تنتظر التأكيد','لا قرار بلا رد'])assert.equal(await clear.getByText(said).count(),1,said);
+ for(const said of ['لا شيء ينتظر في هذه القائمة','7 جولات وصلت اليوم وروجعت','كل من معه نقد أرسل جولته','لا دفعة تنتظر التأكيد','لا قرار بلا رد'])assert.equal(await clear.getByText(said).count(),1,said);
  assert.match(await plain(held),/لم يُستلم/);assert.equal((await names('cash')).length,7);assert.equal(await group('review').count(),0);assert.equal(await receive(5).count(),1);
- assert.match(await plain(page.locator('.evening-note')),/لا تُقفل حسابًا ولا تنقل مالًا/);assert.ok(await wide(page)<=0);
+ assert.match(await plain(page.locator('.evening-note')),/^هذه القائمة لا تُقفل حسابًا، ولا تسجّل نقدًا إلا من «استلام الدفعة» بعد تأكيده\. المبالغ هي المستحق على الكباتن/);assert.ok(await wide(page)<=0);
  // One read that failed leaves something unsaid: it does not say that nothing waits.
  await page.evaluate(()=>{window.failing={payments:true};});await page.locator('.topbar [data-action=refresh]').click();await group('payments').getByRole('alert').waitFor();assert.equal(await clear.count(),0);
 });
@@ -242,4 +242,168 @@ test('«يحتاج تدخلك» never says that nothing needs her while captains
  await page.locator('.topbar [data-action=refresh]').click();await page.waitForFunction(()=>!document.querySelector('.attention-panel .attention-row'));
  assert.equal(await page.locator('.attention-empty').isVisible(),false);
  await page.evaluate(()=>{for(const b of window.balances)b.balance=0;});await page.locator('.topbar [data-action=refresh]').click();await line.getByText('لا كابتن معه نقد').waitFor();await page.locator('.attention-empty').waitFor();
+});
+
+/* ---------- the page follows the day ---------- */
+const settle=page=>page.evaluate(()=>new Promise(r=>setTimeout(r,350)));
+const rounds=async(page,status)=>(await calls(page,'admin_rounds')).filter(a=>a.p_status===status&&!a.p_captain).length;
+const minute=async page=>{await page.clock.fastForward(61000);await settle(page);};
+const change=(page,list,n,values)=>page.evaluate(([list,n,values])=>{window[list]=window[list].map(x=>x.id.endsWith(String(n))?{...x,...values}:x);},[list,n,values]);
+const DONE={status:'acknowledged',admin_note:'ملاحظة الزميل',acknowledged_by:'00000000-0000-4000-8000-000000000777',acknowledged_at:'2026-12-20T18:41:00Z'};
+const where=page=>page.evaluate(()=>{const e=document.activeElement;return [e.dataset.action||e.tagName,(e.closest('[data-evening-row]')?.dataset.eveningRow||'').slice(-4)].join(' ').trim();});
+
+test('what others do reaches the open page within a minute, at a signal and when it is seen again; no line moves and a typed note stays',async t=>{
+ const page=await go(t,'evening'),{row,open:way,sheet,count,names,ready}=parts(page),top=(k,n)=>row(k,n).evaluate(e=>Math.round(e.getBoundingClientRect().top+scrollY)),seen=async(k,n)=>Math.round((await row(k,n).boundingBox()).y);await ready();
+ // «مباشر» is said by the same mark as on the home page, once its channels are open.
+ await page.locator('.topbar .live-state[data-state=live]').waitFor();assert.match(await page.locator('.topbar .live-state').getAttribute('title'),/المبالغ/);
+ assert.deepEqual((await page.evaluate(()=>[...new Set(window.joins)])).filter(x=>!['console:orders','console:followups','console:decisions','console:captain-requests','console:invoices','console:stock','console:home'].includes(x)),[],'no new channel');
+ await way('review',5008).click();await sheet.locator('[name=note]').fill('نقص 5000 في العد');await settle(page);
+ await way('decisions',5202).hover();const stood=[await top('review',5007),await top('review',5008)],pointed=await seen('decisions',5202),whole=await rounds(page,'all');
+ // Nothing changed: a minute later the day's rounds, a heavy answer, are not read again.
+ const light=(await calls(page,'admin_decisions')).length;await minute(page);assert.ok((await calls(page,'admin_decisions')).length>light);assert.equal(await rounds(page,'all'),whole);
+ await change(page,'decisions',5201,{status:'answered'});await change(page,'rounds',5007,DONE);await page.evaluate(()=>{window.rounds.unshift(window.round(9,2,'2026-12-20T18:41:30Z'));});
+ await minute(page);await row('decisions',5201).getByText('تم الرد').waitFor();await row('review',5007).getByText('روجعت').waitFor();await row('missing',2).getByText('وصلت جولته').waitFor();
+ assert.deepEqual(await names('review'),['فادي منصور','وائل حمدان','نزار شاهين'],'what came stands last');assert.deepEqual([await top('review',5007),await top('review',5008)],stood);
+ assert.ok(Math.abs(await seen('decisions',5202)-pointed)<2,'what is under the pointer stays there while the list above it grows');
+ assert.equal(await sheet.locator('[name=note]').inputValue(),'نقص 5000 في العد');
+ // A signal, without a minute.
+ await change(page,'decisions',5202,{status:'answered'});await page.evaluate(()=>window.signal('decisions','decision','00000000-0000-4000-8000-000000005202'));await row('decisions',5202).getByText('تم الرد').waitFor();
+ await page.evaluate(()=>{window.asked=window.asked.filter(x=>!x.id.endsWith('5102'));window.signal('captain-requests','request');});await row('payments',5102).locator('.evening-ok').waitFor();assert.equal(await plain(count('payments')),'1');
+ // The tab was away: it is read when it is seen again.
+ await page.clock.fastForward(20000);await settle(page);await change(page,'rounds',5008,DONE);await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await row('review',5008).getByText('روجعت').waitFor();
+ // The line is down: the mark says how often instead, and the page still follows.
+ await page.evaluate(()=>window.dropLive());await page.locator('.topbar .live-state[data-state=fallback]').waitFor();assert.match(await plain(page.locator('.topbar .live-state')),/يُحدَّث كل دقيقة/);
+ await page.evaluate(()=>{window.rounds.unshift(window.round(10,3,'2026-12-20T18:44:00Z'));});await minute(page);await row('review',5010).waitFor();
+});
+
+test('a quiet reading that fails leaves what stands, and says so only when it fails again',async t=>{
+ const page=await go(t,'evening'),{row,group,ready}=parts(page);await ready();await page.evaluate(()=>{window.failing={decisions:true};});
+ const said=await plain(page.locator('.evening-head p'));await minute(page);assert.equal(await row('decisions',5201).isVisible(),true);assert.equal(await page.locator('.evening-page [role=alert]').count(),0);assert.equal(await plain(page.locator('.evening-head p')),said,'the hour is of the last whole reading');
+ await minute(page);await group('decisions').getByRole('alert').waitFor();assert.equal(await row('review',5008).isVisible(),true);
+});
+
+for(const [place,open] of [['the page',async(page,p,n)=>{await p.ready();await p.open(n===5201?'decisions':'review',n).click();}],['its own section',async(page,p,n)=>{const act=n===5201?'ops-decision':'ops-round';await page.locator(`#page [data-action="${act}"][data-value="${uuid(n)}"]`).first().click();}]])
+ test(`what a colleague ended is not sent again from ${place}: it is shown, with what was typed`,async t=>{
+  for(const size of place==='the page'?[DESK,PHONE]:[PHONE]){
+   const page=await go(t,place==='the page'?'evening':'rounds',{size}),p=parts(page),{sheet,press}=p;await open(page,p,5008);await sheet.locator('[name=note]').fill('نقص 5000 في العد');await change(page,'rounds',5008,DONE);
+   await press('تأكيد المراجعة');await sheet.locator('.ops-ended').waitFor();assert.equal((await calls(page,'admin_ack_round')).length,0);
+   const said=await plain(sheet);assert.match(said,/روجعت هذه الجولة قبل إرسال مراجعتك/);assert.match(said,/من حساب آخر/);assert.match(said,/ملاحظة الزميل/);assert.equal(await sheet.locator('.ops-kept textarea').inputValue(),'نقص 5000 في العد');
+   assert.equal(await sheet.locator('.ops-kept textarea').evaluate(e=>e.readOnly),true);assert.equal(await sheet.getByRole('button',{name:'تأكيد المراجعة'}).count(),0);assert.equal(await page.evaluate(()=>document.activeElement.matches('.ops-ended')),true);
+   await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async x=>{window.copied=x;}}});});await press('نسخ');await page.waitForFunction(()=>window.copied==='نقص 5000 في العد');assert.ok(await wide(page)<=0);
+   if(place==='the page')await p.row('review',5008).getByText('روجعت').waitFor({state:'attached'});
+   const next=await go(t,place==='the page'?'evening':'decisions',{size}),q=parts(next);await open(next,q,5201);await q.sheet.locator('[name=answer]').fill('السعر ثابت');
+   await change(next,'decisions',5201,{status:'answered',answer:'رد الزميل',answered_by:'سوسن',answered_at:'2026-12-20T18:41:00Z'});await q.sheet.locator('#ops-decision-form [type=submit]').filter({visible:true}).first().click();
+   await q.sheet.locator('.ops-ended').waitFor();assert.equal((await calls(next,'admin_answer_decision')).length,0);const words=await plain(q.sheet);assert.match(words,/رد الزميل/);assert.match(words,/سوسن/);assert.equal(await q.sheet.locator('.ops-kept textarea').inputValue(),'السعر ثابت');
+  }
+ });
+
+test('a record that cannot be read again is not sent, and the note stays',async t=>{
+ const page=await go(t,'evening'),{open:way,sheet,press,ready}=parts(page);await ready();await way('review',5008).click();await sheet.locator('[name=note]').fill('ملاحظة');
+ await page.evaluate(()=>{window.failing={'rounds:all':true};});await press('تأكيد المراجعة');await page.waitForFunction(()=>document.querySelector('#ops-form-error').textContent);assert.equal((await calls(page,'admin_ack_round')).length,0);assert.equal(await sheet.locator('[name=note]').inputValue(),'ملاحظة');
+ await page.evaluate(()=>{window.failing={};});await press('تأكيد المراجعة');await sheet.getByText('سُجّلت مراجعة الجولة.').waitFor();assert.equal((await calls(page,'admin_ack_round')).length,1);
+});
+
+test('a late answer never takes the place of what was opened after it, and the pressed row says at once that it loads',async t=>{
+ for(const size of [DESK,PHONE]){
+  const page=await go(t,'evening',{size}),{open:way,sheet,receive,ready}=parts(page);await ready();
+  const hold=name=>page.evaluate(name=>{const real=window.replies[name];let free;const gate=new Promise(r=>{free=r;});window.release=free;window.replies[name]=args=>name==='admin_rounds'&&!args.p_captain?real(args):gate.then(()=>real(args));window.restore=()=>{window.replies[name]=real;};},name);
+  if(size===DESK){
+   // A payment's record comes from the server too.
+   await hold('admin_captain_payment_request');await way('payments',5101).click();assert.equal(await way('payments',5101).getAttribute('aria-busy'),'true');
+   await way('decisions',5201).click();await sheet.locator('#ops-decision-form').waitFor();await page.evaluate(()=>window.release());await settle(page);assert.equal(await sheet.locator('#ops-decision-form').count(),1);await page.evaluate(()=>window.restore());
+   // The question that comes before the payment form as well.
+   await page.evaluate(()=>{const real=window.replies.admin_captain_payment_requests;const gate=new Promise(r=>{window.release=r;});window.replies.admin_captain_payment_requests=args=>args.p_filter?.captain?(window.asking=true,gate.then(()=>real(args))):real(args);window.restore=()=>{window.replies.admin_captain_payment_requests=real;};window.asked.push({...window.asked[0],id:'00000000-0000-4000-8000-000000005109',captain_id:'00000000-0000-4000-8000-000000000007'});});
+   await receive(7).click();await page.waitForFunction(()=>window.asking);await way('review',5007).click();await sheet.locator('.round-money').waitFor();await page.evaluate(()=>window.release());await settle(page);
+   assert.equal(await sheet.locator('.round-money').count(),1);await page.evaluate(()=>{window.asked.pop();window.restore();});
+  }
+  const row=way('cash',5006),high=(await row.boundingBox()).height;await hold('admin_rounds');await row.click();
+  assert.equal(await row.getAttribute('aria-busy'),'true');assert.equal(await row.evaluate(e=>getComputedStyle(e.querySelector('.evening-copy'),'::after').content),'"جارٍ التحميل…"');assert.equal((await row.boundingBox()).height,high);
+  if(size===DESK){await way('review',5008).click();await sheet.locator('[name=note]').fill('نقص');}else{await receive(7).click();await sheet.locator('#payment-amount').fill('100000');}
+  await page.evaluate(()=>window.release());await settle(page);
+  if(size===DESK){assert.match(await plain(sheet.locator('#sheet-title')),/وائل حمدان/);assert.equal(await sheet.locator('[name=note]').inputValue(),'نقص');}else assert.equal(await sheet.locator('#payment-amount').inputValue(),'100000');
+  assert.equal(await row.getAttribute('aria-busy'),null);await page.evaluate(()=>window.restore());
+ }
+});
+
+test('a payment that ended says how, and its amount stays',async t=>{
+ const page=await go(t,'evening',{size:PHONE}),{row,ready}=parts(page);await ready();
+ await page.evaluate(()=>{const base=window.asked[0];window.asked=[...window.asked,...[5103,5104].map(n=>({...base,id:'00000000-0000-4000-8000-00000000'+n}))];});await page.locator('.topbar [data-action=refresh]').click();await row('payments',5104).waitFor();
+ for(const [n,status] of [[5101,'approved'],[5102,'rejected'],[5103,'cancelled'],[5104,'approved']])await change(page,'asked',n,{status});
+ await page.evaluate(()=>{const real=window.replies.admin_captain_payment_request;window.replies.admin_captain_payment_request=a=>a.p_id.endsWith('5104')?Promise.reject(Error('Failed to fetch')):real(a);});
+ await minute(page);const green=await page.evaluate(()=>{const p=document.createElement('i');p.style.color='var(--nc-positive)';document.querySelector('.evening-page').append(p);const c=getComputedStyle(p).color;p.remove();return c;});
+ for(const [n,said,good] of [[5101,'اعتُمدت',true],[5102,'رُفضت',false],[5103,'ألغاها الكابتن',false],[5104,'لم تعد تنتظر',false]]){
+  const mark=row('payments',n).locator('.evening-ok');await mark.waitFor();assert.equal(await plain(mark),said);assert.equal(await mark.evaluate(e=>getComputedStyle(e).color)===green,good,said);assert.match(await plain(row('payments',n)),/ل\.س/,said);
+ }
+ assert.equal(await wide(page)<=0,true);assert.deepEqual(await weakText(page,'.evening-page'),[]);
+});
+
+test('the line of a round shows what is with the captain now',async t=>{
+ const page=await go(t,'evening'),{row,ready}=parts(page);await ready();assert.match(await plain(row('review',5008)),/2,100,000/);
+ await page.evaluate(()=>{window.balances=window.balances.map(b=>b.name==='وائل حمدان'?{...b,balance:300000}:b);});await minute(page);await row('review',5008).getByText(/300,000/).waitFor();assert.doesNotMatch(await plain(row('review',5008)),/2,100,000/);
+});
+
+test('the home line and its counts agree with the page she just left',async t=>{
+ const page=await go(t,'home',{size:PHONE}),{line,count,ready}=parts(page);await line.getByText('4 كباتن لم تصل جولتهم').waitFor();
+ await page.evaluate(()=>{for(const n of [1,2])window.rounds.unshift(window.round(10+n,n,'2026-12-20T18:39:00Z'));});await change(page,'decisions',5201,{status:'answered'});
+ await line.click();await ready();assert.equal(await plain(count('missing')),'2');
+ // No answer reaches the home after the page: what it says is what the page read.
+ await page.evaluate(()=>{for(const name of ['admin_rounds','admin_decisions'])window.replies[name]=()=>new Promise(()=>{});});await page.getByRole('button',{name:'الرئيسية',exact:true}).first().click();await line.waitFor();
+ assert.match(await plain(line),/كابتنان لم تصل جولتهما/);assert.match(await plain(page.locator('.attention-panel')),/طلب قرار واحد|قرار واحد/);assert.match(await plain(page.locator('.attention-panel')),/4 جولات/);
+});
+
+test('the keyboard comes back to the row, or to the head of its group',async t=>{
+ const page=await go(t,'evening'),{open:way,row,sheet,receive,ready,group}=parts(page);await ready();
+ await receive(7).focus();await page.keyboard.press('Enter');await sheet.locator('#payment-amount').waitFor();await settle(page);await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').open);await settle(page);assert.equal(await where(page),'evening-receive 5006');
+ await page.keyboard.press('Enter');await sheet.locator('#payment-amount').fill('215000');await page.keyboard.press('Enter');await row('cash',5006).getByText('لا نقد معه الآن').waitFor();await settle(page);assert.equal(await where(page),'evening-record 5006');
+ // Someone else received it while the keyboard was on the button.
+ const other=await go(t,'evening'),q=parts(other);await q.ready();await q.receive(7).focus();await other.evaluate(()=>{window.balances=window.balances.map(b=>b.name==='أنس قباني'?{...b,balance:0}:b);});await minute(other);await q.receive(7).waitFor({state:'detached'});assert.equal(await where(other),'evening-record 5006');
+ // A retry whose button went with its answer.
+ await page.evaluate(()=>{window.failing={decisions:true};});await page.locator('.evening-head [data-action=evening-refresh]').click();const again=group('decisions').getByRole('button',{name:'إعادة المحاولة'});await again.waitFor();
+ await page.evaluate(()=>{window.failing={};});await again.focus();await page.keyboard.press('Enter');await way('decisions',5201).waitFor();await settle(page);assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-evening=decisions] h2')),true);
+});
+
+test('the strip opens the captains it counted',async t=>{
+ const page=await go(t,'evening'),{held,ready}=parts(page);await ready();assert.match(await plain(held),/7 كباتن/);await held.click();await page.locator('#page tr[data-finance-row]').first().waitFor();
+ assert.equal(new URL(page.url()).hash.split('?')[0],'#finance');assert.equal(await page.locator('#page tr[data-finance-row]').count(),7);await page.goBack();await ready();
+});
+
+test('the home page stays light: its counts wait for nothing of the evening, and the day’s rounds are read once in five minutes at most',async t=>{
+ const early=await go(t,'home',{time:{time:new Date('2026-12-20T14:30:00Z')}});await early.locator('.attention-group>.attention-row').first().waitFor();await minute(early);assert.equal(await rounds(early,'all'),0,'before the evening');
+ const slow=await go(t,'home'),{line}=parts(slow);await line.getByText('4 كباتن لم تصل جولتهم').waitFor();assert.equal(await rounds(slow,'all'),1);
+ for(let n=0;n<3;n++)await minute(slow);assert.equal(await rounds(slow,'all'),1,'three minutes later');
+ // One that is sent now is known from the list of those that wait.
+ await slow.evaluate(()=>{window.rounds.unshift(window.round(9,2,'2026-12-20T18:43:30Z'));window.signal('home','rounds');});await line.getByText('3 كباتن لم تصل جولتهم').waitFor();assert.equal(await rounds(slow,'all'),1);
+ for(let n=0;n<8;n++)await minute(slow);assert.equal(await rounds(slow,'all'),2,'and once more later');
+ // The rounds of the day do not come at all: the other counts do.
+ const held=await go(t,'home',{setup:`(${String(world)})(null);{const real=window.replies.admin_rounds;window.replies.admin_rounds=a=>a.p_status==='all'?new Promise(()=>{}):real(a);}`}),way=parts(held).line;
+ await held.locator('.attention-panel').getByText(/جولتان|جولات/).first().waitFor();assert.match(await plain(held.locator('.attention-panel')),/قرار/);assert.doesNotMatch(await plain(way),/\d/);
+});
+
+test('balances that cannot be read leave the other counts of the home alone, and the line says no number',async t=>{
+ const page=await go(t,'home',{size:PHONE}),{line}=parts(page);await line.getByText('4 كباتن لم تصل جولتهم').waitFor();const list=page.locator('.attention-panel');assert.match(await plain(list),/قرار/);
+ await page.evaluate(()=>{window.brokenTables=['captain_balances'];window.decisions=[];window.signal('decisions','decision');});await page.clock.fastForward(35000);await settle(page);await minute(page);await minute(page);
+ assert.equal(await page.locator('.attention-panel .attention-row:not(.live-gone):not(.is-done)').filter({hasText:'من الكباتن بانتظار الرد'}).filter({hasNot:page.locator('.live-gone-mark')}).count(),0);await line.getByText('الكباتن والجولات والدفعات والقرارات').waitFor();
+ await page.evaluate(()=>{window.brokenTables=[];window.signal('captain-requests','request');});await minute(page);await line.getByText('4 كباتن لم تصل جولتهم').waitFor();
+});
+
+test('days by the calendar, the next round by the order of the page, its name in the bar, and the card of a clear day across a desk',async t=>{
+ const page=await go(t,'evening',{time:{time:new Date('2026-12-20T15:05:00Z')}}),{row,open:way,sheet,ready,press,clear}=parts(page);await ready();
+ // Sent on the 18th at 20:00, and it is 18:05 on the 20th: 46 hours, and two days on the calendar.
+ assert.match(await plain(row('missing',4)),/آخر جولة منذ يومين/);assert.equal(await plain(page.locator('.breadcrumbs b')),'ما بقي قبل نهاية اليوم');
+ await page.evaluate(()=>{for(const [n,c,at] of [[21,8,'14:00'],[22,9,'13:00']])window.rounds.push(window.round(n,c,'2026-12-20T'+at+':00Z'));});await page.locator('.evening-head [data-action=evening-refresh]').click();await way('review',5022).waitFor();
+ const order=await page.locator('[data-evening=review] [data-evening-row]').evaluateAll(all=>all.map(x=>x.dataset.eveningRow.slice(-4)));assert.deepEqual(order,['5022','5021','5007','5008']);
+ await way('review',5022).click();for(const name of ['سعيد','فادي منصور','وائل حمدان','نور']){await press('الجولة التالية');await sheet.locator('#sheet-title').getByText(name).waitFor();}
+ await press('إغلاق');await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ await page.evaluate(()=>{window.balances=window.balances.map(b=>({...b,balance:0}));window.asked=[];window.decisions=[];window.rounds=window.rounds.map(r=>({...r,status:'acknowledged'}));});await page.locator('.evening-head [data-action=evening-refresh]').click();await clear.waitFor();
+ assert.ok(Math.abs((await clear.boundingBox()).width-(await page.locator('.evening-held').boundingBox()).width)<2);
+});
+
+test('large text on a narrow phone: the amounts go under their names and nothing scrolls sideways',async t=>{
+ for(const [width,size] of [[320,'200%'],[390,'150%']]){
+  const page=await go(t,'evening',{size:{width,height:700}}),{ready,open:way}=parts(page);await ready();await page.evaluate(f=>{document.documentElement.style.fontSize=f;},size);await settle(page);
+  assert.ok(await wide(page)<=0,size);assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.evening-page :is(b,small,strong,span,p,h1,h2,button)')].filter(e=>e.getClientRects().length&&!e.closest('.sr-only')&&(e.getBoundingClientRect().left<-1||e.getBoundingClientRect().right>innerWidth+1||e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline')).map(e=>e.className+':'+e.textContent.trim().slice(0,30))),[],size);
+  const at=await way('missing',1).evaluate(e=>[e.querySelector('b').getBoundingClientRect().bottom,e.querySelector('.amount').getBoundingClientRect().top]);assert.ok(at[1]>=at[0],'under the name at '+size);
+ }
+ // The same phone with its own text: the amount stands beside the name.
+ const page=await go(t,'evening',{size:PHONE}),{ready,open:way}=parts(page);await ready();const at=await way('missing',2).evaluate(e=>[e.querySelector('.evening-copy').getBoundingClientRect().bottom,e.querySelector('.amount').getBoundingClientRect().top]);assert.ok(at[1]<at[0]);
 });

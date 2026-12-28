@@ -3226,7 +3226,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .account-loading i{display:block;width:45%;height:28px;border-radius:6px;background:#d8e7d3;animation:pulse 1.5s var(--curve) infinite alternate}.account-wait{min-height:120px}.payment-line{display:flex;gap:8px}.payment-line input{flex:1 1 auto;min-width:0}.payment-line .button{flex:none;min-height:44px}.payment-left{margin:4px 0 0;font-weight:600;color:var(--brand)}.payment-left:empty{display:none}
 /* The money of a captain's round, above what the round holds (console-captain-ops.js). */
 .round-money{margin-top:12px}.round-owes{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.round-owes div{display:grid;gap:2px}.round-owes span{color:var(--muted);font-size:14px}.round-owes strong{font-size:22px;color:var(--ink)}.round-owes .button{color:var(--brand)}.round-owes .button span{color:inherit}
-.round-said{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-weight:600;color:var(--brand)}.round-said:focus{outline:none}.round-owes+.button{margin-top:12px}
+.round-said{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-weight:600;color:var(--brand)}:is(.round-said,.ops-ended):focus{outline:none}.ops-kept .button{margin-top:12px}.round-owes+.button{margin-top:12px}
 .payment-cap{font-variant-numeric:tabular-nums}
 /* Repeated orders (20261206100000): a short flag in the list and the cards, a block at the top of the order. The block's
    glyph is the order splitting in two: the second sheet slides out from behind the first once (.6s, after .12s);

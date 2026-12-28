@@ -170,14 +170,19 @@ export function decisionsPage(s){
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:null,'ops-tab'))}
   ${status(st,'الطلبات')}${list}</section>`;
 }
-export function decisionSheet(d){
- const [label,tone]=DECISION_STATES[d.status]||['—','gray'],open=d.status!=='closed';
- const body=`<div class="sheet-body">${badge(label,tone)}
+// A record that ended before what was typed for it was sent. kept: that text, to be copied from its place.
+const endedNote=(ended,said)=>ended?`<p class="info-note ops-ended" role="alert" tabindex="-1">${icon('info')}<span>${E(said)}</span></p>`:'';
+const keptText=(ended,title)=>ended?.kept?`<section class="detail-block ops-kept"><label class="field wide"><span>${E(title)}</span><textarea rows="3" readonly>${E(ended.kept)}</textarea></label>${button('نسخ','ops-copy','','secondary','copy')}</section>`:'';
+export function decisionSheet(d,{ended=null}={}){
+ const [label,tone]=DECISION_STATES[d.status]||['—','gray'],open=d.status!=='closed'&&!ended;
+ // What ended it stands at the top, and what was typed under it.
+ const answer=d.answer?`<section class="detail-block"><h3>${ended?'الرد الذي وصل إلى الكابتن':'الرد السابق'}</h3><p class="ops-note">${E(d.answer)}</p><small>${E([d.answered_by,date(d.answered_at)].filter(Boolean).join(' · '))}</small></section>`:'';
+ const body=`<div class="sheet-body">${ended?endedNote(ended,'رُدّ على هذا الطلب قبل إرسال ردك، فلم يُرسل.')+answer+keptText(ended,'ردك الذي لم يُرسل'):''}${badge(label,tone)}
   <dl class="transfer-facts">${fact('الطلب','<bdi dir="ltr">#'+E(d.order_no)+'</bdi>')}${fact('الكابتن',E(d.captain))}${fact('الزبون',E(d.customer))}
    ${fact('مبلغ الطلب',d.total==null?'—':E(M(d.total)))}${fact('حالة الطلب',E(ORDER_STATUS[d.order_status]||d.order_status))}
    ${fact('السبب',E(DECISION_REASONS[d.reason]||d.reason))}${fact('وقت الطلب',E(date(d.created_at)))}</dl>
   <section class="detail-block"><h3>ما يحتاجه الكابتن</h3><p class="ops-note">${E(d.note||'—')}</p></section>
-  ${d.answer?`<section class="detail-block"><h3>الرد السابق</h3><p class="ops-note">${E(d.answer)}</p><small>${E([d.answered_by,date(d.answered_at)].filter(Boolean).join(' · '))}</small></section>`:''}
+  ${ended?'':answer}
   ${open?`<label class="field wide"><span>${d.answer?'رد جديد يحل محل السابق':'رد الإدارة'}</span><textarea name="answer" rows="4" maxlength="1000" aria-describedby="ops-form-error"></textarea></label>
    <p class="info-note">${icon('shield-check')} يصل الرد إلى الكابتن إشعارًا ويظهر في الطلب لديه. «إرسال وإغلاق» يغلق الطلب فلا ينتظر ردًا آخر.</p>`:''}
   <div id="ops-form-error" class="form-error" role="alert"></div></div>`;
@@ -245,7 +250,7 @@ export function versionsPage(s){
 
 // can: this account may receive his payment too. next: another round waits. note: what is typed for him so far. said: what was just
 // done. stale: the balance could not be read again after it.
-export function roundSheet(r,{can=false,next=false,note='',said='',stale=false}={}){
+export function roundSheet(r,{can=false,next=false,note='',said='',stale=false,ended=null}={}){
  const sn=r.snapshot||{},m=sn.money||{},cur=sn.currency||'ل.س',money=v=>E(M(v??0,cur)),acknowledged=r.status==='acknowledged';
  const [label,tone]=ROUND_STATES[r.status]||['—','gray'];
  const section=(title,rows,line,none,extra='')=>`<section class="detail-block"><h3>${E(title)} <small>(${N(rows.length)})</small></h3>${rows.length?rows.map(line).join(''):`<p class="muted">${E(none)}</p>`}${extra}</section>`;
@@ -268,10 +273,11 @@ export function roundSheet(r,{can=false,next=false,note='',said='',stale=false}=
    :`<div class="round-owes"><div><span>عهدة الكابتن الآن</span><strong>${money(r.custody_now)}</strong></div>${acknowledged?'':take}</div>`}
   ${said&&!acknowledged?ahead:''}</section>`;
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'')}</h2><p>${E(deliveryWindow(r.period_from,r.period_to))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
- const review=acknowledged?`<section class="detail-block"><h3>المراجعة</h3><p>روجعت ${E(date(r.acknowledged_at))}</p>${r.admin_note?`<p class="ops-note">${E(r.admin_note)}</p>`:''}</section>`
+ const review=acknowledged?`<section class="detail-block"><h3>المراجعة</h3><p>روجعت ${E(date(r.acknowledged_at))}${ended?' · '+E(ended.by):''}</p>${r.admin_note?`<p class="ops-note">${E(r.admin_note)}</p>`:''}</section>${keptText(ended,'ملاحظتك التي لم تُرسل')}`
   :`<label class="field wide"><span>ملاحظة للكابتن (اختيارية)</span><textarea name="note" rows="3" maxlength="500">${E(note)}</textarea></label>`;
- const body=`<div class="sheet-body">${badge(label,tone)}${now}<p class="info-note ops-review-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
-  ${delivered}${postponed}${returns}${moneyBlock}${review}<div id="ops-form-error" class="form-error" role="alert"></div></div>`;
+ // What ended it stands at the top, before the money.
+ const body=`<div class="sheet-body">${ended?endedNote(ended,'روجعت هذه الجولة قبل إرسال مراجعتك، فلم تُرسل.')+review:''}${badge(label,tone)}${now}<p class="info-note ops-review-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
+  ${delivered}${postponed}${returns}${moneyBlock}${ended?'':review}<div id="ops-form-error" class="form-error" role="alert"></div></div>`;
  if(acknowledged)return head+body+recordBar({next:take||ahead,others:take?[ahead]:[]}).footer;
  return head+`<form id="ops-round-form" data-id="${E(r.id)}" novalidate>${body}${recordBar({next:`<button type="submit" class="button primary">${icon('check')}<span>تأكيد المراجعة</span></button>`,others:said?[]:[ahead]}).footer}</form>`;
 }
@@ -354,12 +360,9 @@ export function captainOps(ctx){
   }catch(e){if(read===reads[route]&&session===ctx.session())st.error=arabicError(e,'تعذّر التحميل.');}
   finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
  }
+ // The counts alone. Who sent a round today and still waits for his review comes with them (console-evening.js).
  async function readSummary(){
-  // The latest rounds, whatever became of them: the count of those that wait comes with every answer, and who sent one since the
-  // day began is known without a request of its own («ما بقي قبل نهاية اليوم»). null: not known, and no number is said.
-  const latest=backend.rounds(null,'all',0),key=workDay();
-  const day=state.scoped?null:roundsOfDay(offset=>offset?backend.rounds(null,'all',offset):latest).then(x=>({key,sent:[...new Set(sentToday(x.rows).map(r=>r.captain_id))]})).catch(()=>null);
-  const [d,r,f]=await Promise.allSettled([backend.decisions('open',0),latest,backend.followups('overdue',0)]);
+  const key=workDay(),[d,r,f]=await Promise.allSettled([backend.decisions('open',0),backend.rounds(null,'submitted',0),backend.followups('overdue',0)]);
   const count=(x,pick)=>x.status==='fulfilled'&&x.value&&!Array.isArray(x.value)?Number(pick(x.value))||0:0;
   // A failed read is reported once at the top of the home page (error), never shown as zero; a server without the
   // feature is not a failure.
@@ -367,23 +370,53 @@ export function captainOps(ctx){
   if(f.status==='fulfilled')learn(f.value);
   const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
   const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,day:await day,error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
+  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,today:{key,sent:r.status==='fulfilled'&&Array.isArray(r.value?.rows)?sentToday(r.value.rows).map(x=>x.captain_id):[]},error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
  }
  async function loadSummary(){
   if(!state.user)return;
-  const read=++summaryRead,session=ctx.session(),summary=await readSummary();
+  const read=++summaryRead,began=performance.now(),session=ctx.session(),summary=await readSummary();
   if(read!==summaryRead||session!==ctx.session())return;
-  state.captainOps.summary=summary;
+  putSummary(summary,began);
   const slot=document.querySelector('[data-captain-ops-slot]');
   if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=opsHomePanel(state.captainOps.summary);
   ctx.homeChanged?.();
  }
  // The same counts for the live home page, which draws them where they stand (console-home-live.js).
  async function quietSummary(){
-  // In the evening the captains without a round are counted by what they hold at this moment.
-  const read=summaryRead,data=state.data,[summary,balances]=await Promise.all([readSummary(),followed()&&!state.scoped?backend.captainBalances():null]);
+  const read=summaryRead,began=performance.now(),summary=await readSummary();
   if(summary.error)throw Error('تعذّر تحميل متابعة الكباتن.');
-  return ()=>{if(read===summaryRead)state.captainOps.summary=summary;if(balances&&state.data===data)data.balances=balances;};
+  return ()=>{if(read===summaryRead)putSummary(summary,began);};
+ }
+ // What «ما بقي قبل نهاية اليوم» read later than these counts were asked for stands over them.
+ let told=null;
+ function putSummary(summary,began){
+  if(told?.at>began)Object.assign(summary,told.counts);
+  state.captainOps.summary=summary;
+ }
+ function known(counts,day){
+  told={at:performance.now(),counts};
+  if(state.captainOps.summary)Object.assign(state.captainOps.summary,counts);
+  if(day)state.captainOps.day=day;
+ }
+ // The line of the evening on the home page, in the evening alone and apart from the counts. The balances are of this moment. The
+ // rounds of the day are a heavy answer (a full page is about 300 KB): once in five minutes at most, or as she asks for it (again).
+ const DAY_MS=5*6e4;
+ async function quietEvening({cash=true,again=false}={}){
+  if(!followed()||state.scoped)return null;
+  const key=workDay(),data=state.data,old=state.captainOps.day,fresh=!again&&old?.key===key&&Date.now()-old.at<DAY_MS;
+  const [balances,day]=await Promise.allSettled([cash?backend.captainBalances():null,fresh?null:roundsOfDay(offset=>backend.rounds(null,'all',offset))]);
+  return ()=>{
+   const ops=state.captainOps;
+   if(day.value)ops.day={key,sent:[...new Set(sentToday(day.value.rows).map(r=>r.captain_id))],at:Date.now()};
+   if(!cash||state.data!==data)return;
+   if(balances.status==='rejected')ops.cashFailed=data;else{ops.cashFailed=null;data.balances=balances.value;}
+  };
+ }
+ // As the home page is entered, or read again by her: the balances come with the page's own reads.
+ async function loadEvening(again=false){
+  const session=ctx.session(),put=await quietEvening({cash:false,again});
+  if(!put||session!==ctx.session())return;
+  put();ctx.homeChanged?.({still:true});
  }
  const row=(route,id)=>slice(route).result?.rows?.find(x=>x.id===id);
  function setFilter(route,value){
@@ -404,7 +437,18 @@ export function captainOps(ctx){
  // «ما بقي قبل نهاية اليوم» holds both lists itself, and they open there as records: beside it on a desk. Another one takes the
  // place of the one that is open.
  const show=(html,record,next=false)=>ctx.beside?.()?(next?ctx.replaceRecord:ctx.openRecord)(html,record):ctx.openSheet(html,record);
- function openDecision(id){const d=row('decisions',id);if(d){show(decisionSheet(d),{kind:'decision',id});follow('decision','decisions',d,decisionSheet);}}
+ // deciding: the request that is open, as she sees it.
+ let deciding=null;
+ function showDecision(d,options){deciding=d;show(decisionSheet(d,options),{kind:'decision',id:d.id});}
+ function openDecision(id){const d=row('decisions',id);if(d){showDecision(d);follow('decision','decisions',d,decisionSheet,now=>{deciding=now;});}}
+ // As the server has it now: where it stood, then where it may have gone. null: nowhere.
+ async function readDecision(d){
+  for(const status of new Set([d.status,'answered','closed','open']))for(let offset=0;;offset+=OPS_PAGE){
+   const rows=(await backend.decisions(status,offset))?.rows||[],now=rows.find(x=>x.id===d.id);
+   if(now)return now;if(rows.length<OPS_PAGE)break;
+  }
+  return null;
+ }
  function openRound(id){const r=row('rounds',id);if(r){waiting=Number(slice('rounds').result?.open)||0;showRound(r);}}
 
  // ---- A round: its review, his payment inside it, and the next one ----
@@ -413,8 +457,8 @@ export function captainOps(ctx){
  // Drawn again with what was typed, the note is unsaved work all the same.
  const roundNote=()=>sheet.querySelector('#ops-round-form [name=note]');
  ctx.leaveGuard?.add('round-note',{scope:'sheet',dirty:()=>sheet.open&&!!roundNote()?.value.trim(),discard(){const note=roundNote();if(note)note.value='';}});
- function showRound(r,{note='',said='',stale=false}={}){
-  const next=!!at&&at.id!==r.id&&sheet.open;at=r;show(roundSheet(r,{can:!!ctx.canReceive?.(),next:waiting-(r.status==='submitted'?1:0)>0,note,said,stale}),{kind:'round',id:r.id},next);
+ function showRound(r,{note='',said='',stale=false,ended=null}={}){
+  const next=!!at&&at.id!==r.id&&sheet.open;at=r;show(roundSheet(r,{can:!!ctx.canReceive?.(),next:waiting-(r.status==='submitted'?1:0)>0,note,said,stale,ended}),{kind:'round',id:r.id},next);
   if(said)sheet.querySelector('.round-said')?.focus({preventScroll:true});
  }
  async function readRound(r){
@@ -437,10 +481,14 @@ export function captainOps(ctx){
  async function nextRound(){
   const from=at,session=ctx.session();
   if(ctx.leaveGuard.dirty('sheet')&&!await ctx.leaveGuard.ask('sheet'))return;
-  let result;
-  try{result=await backend.rounds(null,'submitted',0);}catch(e){if(session===ctx.session())ctx.notify(arabicError(e,'تعذّرت قراءة الجولات. يمكن إعادة المحاولة.'),{kind:'error'});return;}
+  let result,next=null;
+  try{
+   // From «ما بقي قبل نهاية اليوم» the order is the one of that page: the longest wait first. One that ended meanwhile is passed.
+   for(const r of (ctx.nextRounds?.(from?.id)||[]).slice(0,5)){const now=await readRound(r);if(now?.status==='submitted'){next=now;break;}}
+   if(!next)result=await backend.rounds(null,'submitted',0);
+  }catch(e){if(session===ctx.session())ctx.notify(arabicError(e,'تعذّرت قراءة الجولات. يمكن إعادة المحاولة.'),{kind:'error'});return;}
   if(session!==ctx.session()||!sheet.open||at!==from)return;
-  const rows=(result?.rows||[]).filter(x=>x.id!==from?.id),next=rows.find(x=>Date.parse(x.created_at)<Date.parse(from?.created_at))||rows[0];waiting=Number(result?.open)||0;
+  if(!next){const rows=(result?.rows||[]).filter(x=>x.id!==from?.id);next=rows.find(x=>Date.parse(x.created_at)<Date.parse(from?.created_at))||rows[0];waiting=Number(result?.open)||0;}
   if(next)return showRound(next);
   ctx.setDirty(false);await ctx.closeSheet();ctx.notify('لا جولات أخرى بانتظار المراجعة.',{kind:'info'});
  }
@@ -455,14 +503,14 @@ export function captainOps(ctx){
  };
  /** A line of the evening page, which has read it itself. stale: it ended meanwhile, so what the server has now is opened. */
  async function openRow(route,r,{stale=false,waits=0}={}){
-  const session=ctx.session();let now=r;
+  const session=ctx.session(),drawn=ctx.drawing();let now=r;
   if(stale){
-   if(route==='rounds')now=await readRound(r);
-   else{now=null;for(const status of ['answered','closed','open'])for(let offset=0;!now;offset+=OPS_PAGE){const rows=(await backend.decisions(status,offset))?.rows||[];now=rows.find(x=>x.id===r.id);if(rows.length<OPS_PAGE)break;}}
-   if(session!==ctx.session()||!ctx.beside())return;
+   now=await (route==='rounds'?readRound(r):readDecision({...r,status:'answered'}));
+   // What was opened, or left, meanwhile is what she wants to see.
+   if(session!==ctx.session()||!ctx.beside()||drawn!==ctx.drawing())return;
    if(!now){ctx.notify('لم يعد هذا السجل في القائمة. يلزم تحديث الصفحة.',{kind:'info'});return;}
   }
-  if(route==='rounds'){if(!stale)waiting=waits;showRound(now);}else show(decisionSheet(now),{kind:'decision',id:now.id});
+  if(route==='rounds'){if(!stale)waiting=waits;showRound(now);}else showDecision(now);
  }
  async function openById(id,route='followups'){
   const st=slice(route),{key,values,read,open}=LISTS[route],session=ctx.session();
@@ -481,7 +529,7 @@ export function captainOps(ctx){
  // called: the one behind the form of the order's page, and that form, which this file puts there itself.
  let attempt=null,shown=null,called=null,asked=-1;
  // Nothing of a session is left for the next account: neither who was called nor what was typed about them.
- function reset(){attempt=shown=called=at=null;asked=-1;waiting=0;lost='';}
+ function reset(){attempt=shown=called=at=deciding=told=null;asked=-1;waiting=0;lost='';}
  const canCall=()=>!!ctx.canEdit?.('followups')&&state.captainOps.results!==false;
  const learn=result=>{if(result?.rows?.length)state.captainOps.results=callable(result.rows[0]);};
  const answerable=f=>callable(f)&&(f.status||'open')==='open'&&canCall();
@@ -668,6 +716,11 @@ export function captainOps(ctx){
    // Back from the form brings this window as it was: what was typed is written in it first.
    const note=roundNote();if(note)note.defaultValue=note.value;
    await ctx.receive(at,b);
+   return;
+  }
+  if(a==='ops-copy'){
+   const text=sheet.querySelector('.ops-kept textarea');
+   try{await navigator.clipboard.writeText(text.value);ctx.notify('نُسخ النص.');}catch{text.focus();text.select();ctx.notify('النص محدد، ويلزم نسخه يدويًا.',{kind:'info'});}
   }
  }
  async function save(form,run,done,control=form.querySelector('[type=submit]'),after=null){
@@ -680,27 +733,41 @@ export function captainOps(ctx){
    if(!await ctx.verifyAccess()||session!==ctx.session())return;
    await run();
    if(session!==ctx.session())return;
-   ctx.setBusy(false);ctx.setDirty(false);if(after)after();else{await ctx.closeSheet();ctx.notify(done);}
+   ctx.setBusy(false);ctx.setDirty(false);if(!after||after()===false){await ctx.closeSheet();ctx.notify(done);}
    void load(state.route);void loadSummary();
   }catch(e){
    if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');}
   }finally{ctx.setBusy(false);free();}
  }
+ // It ended before she sent hers: said first, and the page behind it is read again.
+ function standOnEnded(){sheet.querySelector('.ops-ended')?.focus({preventScroll:true});ctx.again?.();}
  async function submit(form,submitter){
   if(form.id==='ops-decision-form'){
    const answer=form.elements.answer.value.trim(),close=submitter?.value==='close';
    if(!answer){form.querySelector('#ops-form-error').textContent='يلزم كتابة الرد أولًا.';form.elements.answer.focus();return true;}
-   await save(form,()=>backend.answerDecision(form.dataset.id,answer,close),close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.',submitter||undefined);
+   // The server takes an answer over another one: what a colleague ended meanwhile is shown, and nothing is sent.
+   const d=deciding?.id===form.dataset.id?deciding:row('decisions',form.dataset.id);let ended=null;
+   await save(form,async()=>{
+    const now=d&&await readDecision(d);
+    if(now&&['status','answer','answered_at'].some(k=>(now[k]??null)!==(d[k]??null))){ended=now;return;}
+    await backend.answerDecision(form.dataset.id,answer,close);
+   },close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.',submitter||undefined,()=>{if(!ended)return false;showDecision(ended,{ended:{kept:answer}});standOnEnded();});
    return true;
   }
   if(form.id==='ops-round-form'){
    const note=form.elements.note.value.trim();
-   // The server tells the captain at every review it is sent: after a lost answer the round is read before it is sent again.
-   const r=at?.id===form.dataset.id?at:row('rounds',form.dataset.id);let now;
+   // The server tells the captain at every review it is sent, and takes one over another: the round is read before it is sent. One
+   // that ended meanwhile is shown with what was typed for it, unless it is her own review, whose answer was lost.
+   const r=at?.id===form.dataset.id?at:row('rounds',form.dataset.id);let now,ended=null;
    await save(form,async()=>{
-    if(lost===r.id){now=await readRound(r);if(now?.status==='acknowledged'){lost='';return;}}
+    now=await readRound(r);
+    if(now?.status==='acknowledged'){
+     const mine=!now.acknowledged_by||now.acknowledged_by===state.user?.id;
+     if(!(lost===r.id&&mine))ended={kept:note,by:mine?'من حسابك':'من حساب آخر'};
+     lost='';return;
+    }
     try{now={...r,...await backend.ackRound(r.id,note)};lost='';waiting=Math.max(0,waiting-1);}catch(e){if(unknownOutcome(e))lost=r.id;throw e;}
-   },'',undefined,()=>showRound(now,{said:'سُجّلت مراجعة الجولة.'}));
+   },'',undefined,()=>{showRound(now,ended?{ended}:{said:'سُجّلت مراجعة الجولة.'});if(ended)standOnEnded();});
    return true;
   }
   return false;
@@ -712,5 +779,5 @@ export function captainOps(ctx){
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select,label'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,loadSummary,quietSummary,roundAgain,click,submit,orderResult,reset,openById,openRow};
+ return {load,loadSummary,quietSummary,quietEvening,loadEvening,known,roundAgain,click,submit,orderResult,reset,openById,openRow};
 }

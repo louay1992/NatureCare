@@ -36,10 +36,13 @@ export const holding=balances=>balances.filter(b=>cash(b)>0);
 /** Who holds cash and sent no round today, the largest amount first. sent: the captains of today's rounds. */
 export const missingRounds=(balances,sent)=>{const came=new Set(sent);return holding(balances).filter(b=>!came.has(b.captain_id)).sort((a,b)=>cash(b)-cash(a));};
 const notArrived=n=>counted(n,'كابتن')+(n===1?' لم تصل جولته':n===2?' لم تصل جولتهما':' لم تصل جولتهم');
-/** What the home knows by its own reads: how many did not send, or null before they are followed or while it is not known. */
+/** What the home knows by its own reads: how many did not send, or null before they are followed or while it is not known.
+    captainOps.day: who sent a round today, as last read; summary.today: who of those still wait for a review, which is read with the
+    counts; cashFailed: the data whose balances could not be read again. */
 export function eveningCount(s){
- const day=s.captainOps?.summary?.day;
- return !s.loaded||!followed()||!day||day.key!==workDay(Date.now())?null:missingRounds(s.data.balances||[],day.sent).length;
+ const key=workDay(Date.now()),{day,summary,cashFailed}=s.captainOps||{};
+ if(!s.loaded||!followed()||day?.key!==key||cashFailed===s.data)return null;
+ return missingRounds(s.data.balances||[],[...day.sent,...(summary?.today?.key===key?summary.today.sent:[])]).length;
 }
 /** The way in, under the head of «يحتاج تدخلك». It is no item of the list: its words say the one thing no line there says, and
     the rounds, the payments and the decisions that wait stay counted by theirs. */
