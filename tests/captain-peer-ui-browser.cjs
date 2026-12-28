@@ -247,9 +247,14 @@ const output = path.resolve('apps/captain/test-results/peer-quality');
   await page.getByTestId('peer-stock-requests').click();await page.getByTestId('peer-stock-request-new').click();
   await page.getByTestId('peer-recipient-'+fixture.accounts.sender).click();await page.getByTestId('peer-stock-request-next').click();
   await sheet().getByLabel('كمية طلب كريم الورد الطبيعي',{exact:true}).fill('3');
+  // The review asks the server for nothing: with that question held, «send» takes the first press.
+  await page.route('**/rest/v1/rpc/peer_stock_request_context',()=>{});
   await page.getByTestId('peer-stock-request-next').click();
   // The same button sends the request once the review is drawn; a press before that only goes to the review again.
-  await page.getByTestId('peer-stock-request-next').filter({hasText:'إرسال الطلب للكابتن المزوّد'}).click();
+  await page.getByTestId('peer-stock-request-next').filter({hasText:'إرسال الطلب للكابتن المزوّد'}).waitFor();
+  await page.waitForTimeout(300);
+  await page.getByTestId('peer-stock-request-next').click({timeout:5000});
+  await page.unroute('**/rest/v1/rpc/peer_stock_request_context');
   await sheet().getByText('بانتظار الكابتن المزوّد',{exact:true}).waitFor();
   const stockRequest=(await sql("select id,status,transfer_id from naturecare_private.peer_stock_requests"))[0];
   assert.equal(stockRequest.status,'requested');assert.equal(stockRequest.transfer_id,null);
