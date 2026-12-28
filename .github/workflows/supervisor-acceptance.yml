@@ -15,6 +15,7 @@ on:
     paths:
       - 'scripts/ci/native-sdk.sh'
       - 'scripts/ci/runner-tools.sh'
+      - 'scripts/ci/wait-for-emulator.sh'
       - 'apps/marketer/**'
       - 'supabase/**'
       - 'tests/acceptance/**'
@@ -216,12 +217,8 @@ jobs:
             echo "DB_URL=$DB_URL"
           } >> "$GITHUB_ENV"
       - run: npm ci
-      - name: Wait for the emulator to boot
-        run: |
-          set -euo pipefail
-          timeout 180 adb wait-for-device
-          for attempt in $(seq 1 100); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 4; done
-          adb shell getprop ro.build.version.release
+      - name: Wait for the emulator and its way to the server
+        run: bash scripts/ci/wait-for-emulator.sh
       # The HTTP journey prepares the supervisor, her team ACCEPT26, its marketer and orders (synthetic accounts).
       - name: Prepare the device fixture through the HTTP journey
         run: node tests/acceptance/journey.mjs acceptance-report
@@ -234,7 +231,13 @@ jobs:
         run: |
           cat acceptance-report/supervisor/report.md >> "$GITHUB_STEP_SUMMARY" || true
           rm -rf supervisor-apk
-          adb logcat -d -v threadtime AndroidRuntime:E ReactNativeJS:V '*:S' > acceptance-report/supervisor/logcat.txt 2>/dev/null || true
+          adb logcat -d -v threadtime AndroidRuntime:E ActivityManager:E ReactNativeJS:V '*:S' > acceptance-report/supervisor/logcat.txt 2>/dev/null || true
+          # «isn't responding»: Android's own trace says what held the app. The accounts here are synthetic.
+          if grep -q 'ANR in' acceptance-report/supervisor/logcat.txt; then
+            timeout 20 adb root >/dev/null 2>&1 || true
+            timeout 20 adb wait-for-device || true
+            timeout 60 adb pull /data/anr acceptance-report/supervisor/anr >/dev/null 2>&1 || true
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -150,7 +150,7 @@ export function oldNoteView(draft){
 export const areaHint=(draft,d)=>{const her=draft.known?.state==='known'&&draft.known.answer;return her&&her.area&&!draft.area&&!d.areas.some(a=>a.id===her.area_id&&a.active)?`منطقة آخر طلب «${E(her.area)}» ليست في القائمة الآن.`:'';};
 
 const options=(rows,selected,hint)=>`<option value="">${E(hint)}</option>`+rows.map(r=>`<option value="${E(r.id)}" ${r.id===selected?'selected':''}>${E(r.label)}</option>`).join('');
-const offered=(p,mode)=>Boolean(p.active&&(mode!=='member'||(p.app_published&&p.marketer_profit_cap!=null)));
+const offered=(p,mode)=>Boolean(p.active&&(mode!=='member'||(p.app_published)));
 
 // What the captain of the area has on the shelf; nothing is said while it is not known.
 const shelf=(stock,id,qty=0,none='غير متوفر في مستودع المنطقة')=>{const n=stock?.get(id);return n===undefined?'':`<small class="pick-stock${n<1||n<qty?' short':''}">${n<1?none:'المتاح '+N(n)+(n<qty?' فقط':'')}</small>`;};

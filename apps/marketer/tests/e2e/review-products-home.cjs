@@ -505,8 +505,11 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   const list = 'const list = [...document.querySelectorAll("div")].find((node) => node.scrollHeight > node.clientHeight + 40 && getComputedStyle(node).overflowY !== "visible" && node.offsetParent && node.querySelector(\'[data-testid^="shop-card-"]\'));';
   await circle("skin").click();
   await page.waitForTimeout(300);
-  // The first card of the category not yet in the cart (in one column the list draws only the first rows).
-  const fresh = await visible(page.locator('[data-testid^="shop-card-"]').filter({ has: page.getByRole("button", { name: /^أضيفي للسلة: / }) })).getAttribute("data-testid");
+  // The highest card of the category not yet in the cart. The list reuses its rows, so the first one in the page may stand in the
+  // second row, which the end of a short list leaves on screen.
+  const fresh = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="shop-card-"]')]
+    .filter((card) => getComputedStyle(card).visibility !== "hidden" && card.getBoundingClientRect().height > 0 && card.querySelector('[aria-label^="أضيفي للسلة: "]'))
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0].dataset.testid);
   await addOn(fresh.replace("shop-card-", "")).click();
   await heading("الكمية والربح").waitFor();
   // The list draws its last rows while it is scrolled, so one jump may stop with the card still in sight, and then it does fly.

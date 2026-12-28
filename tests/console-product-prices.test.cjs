@@ -77,8 +77,7 @@ test('the prices of several products are reviewed, then saved in one step',async
   };
   const cases=[[301,{price:null},'راجع أسعار المنتج وتكلفته'],[301,{cost:null},'راجع أسعار المنتج وتكلفته'],[301,{price:-1},'راجع أسعار المنتج وتكلفته'],
    [301,{price:10000000000},'راجع أسعار المنتج وتكلفته'],[301,{cost_usd:-2},'راجع أسعار المنتج وتكلفته'],[302,{price_usd:null},'يلزم سعر الدولار وسعر الصرف للتسعير الآلي'],
-   [301,{fx:true},'يلزم سعر الدولار وسعر الصرف للتسعير الآلي'],[301,{profit_cap:1001},'سقف إضافة المسوّقة من 0 إلى 1000٪'],
-   [301,{profit_cap:null},'للنشر: منتج وصنف فعالان وسقف ربح وحدود مشرفة محددة']];
+   [301,{fx:true},'يلزم سعر الدولار وسعر الصرف للتسعير الآلي'],[301,{profit_cap:1001},'سقف إضافة المسوّقة من 0 إلى 1000٪']];
   for(const [n,set,reason] of cases){
    const before=await now(n),bad={...set,...(n===301&&!('cost' in set)?{cost:41}:{})};
    assert.ok(await single(n,set),JSON.stringify(set));
@@ -87,7 +86,7 @@ test('the prices of several products are reviewed, then saved in one step',async
    assert.deepEqual(await now(n),before,'never half a product');
   }
   // And what the one accepts, the other writes the same way.
-  for(const [n,set] of [[301,{price:111.115,cost:44.5}],[302,{price_usd:9.99,cost_usd:3.5}],[302,{fx:false}],[302,{price:777}],[302,{fx:true}],[301,{profit_cap:35.5}]]){
+  for(const [n,set] of [[301,{price:111.115,cost:44.5}],[302,{price_usd:9.99,cost_usd:3.5}],[302,{fx:false}],[302,{price:777}],[302,{fx:true}],[301,{profit_cap:null}]]){
    const before=await now(n);
    assert.equal(await single(n,set),null);const want=await now(n);
    await raw('update products set price=$2,price_usd=$3,cost=$4,cost_usd=$5,manual_prices=not $6,marketer_profit_cap=$7 where id=$1',[id(n),...FIELDS.map(k=>before[k])]);
