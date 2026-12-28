@@ -68,11 +68,11 @@ function writeHeaders(site) {
   fs.writeFileSync(path.join(site, '_headers'),
     releases.map(release => {
       const prefix = `/${FOLDER}/${release}`;
-      // The script ships with this release. Keep a single, narrowly scoped
-      // registration across upgrades, separate from the storefront and admin.
-      const worker = 'console-telecom-sw.js';
-      const scope = fs.existsSync(path.join(site, FOLDER, release, worker))
-        ? `${prefix}/${worker}\n  Service-Worker-Allowed: /telecom-alerts/\n` : '';
+      // Each of the two workers ships with this release and keeps one registration across upgrades, in a scope of its own: the
+      // alerts of the telecom centre, and the notices of a phone on the console. Neither is that of the storefront.
+      const scope = [['console-telecom-sw.js', '/telecom-alerts/'], ['console-push-sw.js', '/console']]
+        .filter(([worker]) => fs.existsSync(path.join(site, FOLDER, release, worker)))
+        .map(([worker, over]) => `${prefix}/${worker}\n  Service-Worker-Allowed: ${over}\n`).join('');
       return `${prefix}/*\n  Cache-Control: public, max-age=31536000, immutable\n${scope}`;
     }).join(''));
 }
