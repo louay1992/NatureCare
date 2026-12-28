@@ -17,6 +17,8 @@ window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>({}),stopAutoRefresh:()=>{}},
  from:table=>{const q={then:(ok,err)=>answer(table==='captains'?[{id:'c1',name:'كابتن المزة',active:true},{id:'c2',name:'كابتن كفرسوسة',active:true}]:table==='notifications'?[{id:'n1',kind:'peer_transfer',peer_transfer_id:'cash-81',title:'مطابقة تحويل بين الكباتن',body:'عملية بحاجة إلى متابعة',created_at:'2026-12-01T08:00:00Z'}]:[]).then(ok,err)};for(const key of ['select','order','limit','range','eq'])q[key]=()=>q;return q;},
  rpc:(name,args={})=>{
+  // A server before the notification centre: its notices are the rows above (the centre itself: tests/console-notices-browser.cjs).
+  if(name==='admin_notifications')return Promise.resolve({data:null,error:{code:'PGRST202',message:'Could not find the function'}});
   window.calls.push([name,args]);
   if(name==='my_access')return answer({role:'full'});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});

@@ -71,7 +71,7 @@ window.supabase={createClient:()=>({
   await sheet.getByRole('heading',{name:'إيصال طلب القبض #42'}).waitFor();
   await sheet.getByText('عهدة الكابتن قبل الصرف',{exact:true}).waitFor();
   assert.equal(await sheet.getByRole('button',{name:'صرف من المكتب'}).count(),0);
-  await sheet.getByRole('button',{name:'تم',exact:true}).click();
+  await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
   await statusTabs.getByRole('tab',{name:/الملغاة/}).click();assert.equal(await rows.count(),1);
   await statusTabs.getByRole('tab',{name:/^الكل/}).click();
   await page.getByLabel('محافظة القبض').selectOption('province-2');assert.equal(await rows.count(),1);

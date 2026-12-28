@@ -232,6 +232,8 @@ const fixture=`
   assert.match(await note.textContent(),/لا يستلم نقدًا ولا بضاعة/);
   await sheet.getByLabel('ملاحظة للكابتن (اختيارية)').fill('روجعت مع المستودع');
   await sheet.getByRole('button',{name:'تأكيد المراجعة'}).click();
+  // The round stays, reviewed, with what is left to do in it (console-round-payment-browser.cjs).
+  await sheet.getByText('سُجّلت مراجعة الجولة').waitFor();await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
   await sheet.waitFor({state:'hidden'});
   assert.deepEqual(await last('admin_ack_round'),{p_id:'r1',p_note:'روجعت مع المستودع'});
   await main.getByText('لا جولات هنا').waitFor();
@@ -262,6 +264,8 @@ const fixture=`
   await page.setViewportSize({width:375,height:800});
   // Phones reach the other sections through «المزيد» in the bottom bar, and follow-ups are cards there.
   await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
+  // The sheet is pressed when it stands: on a busy machine a press while it rises lands beside its row.
+  await page.locator('.sidebar').evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished.catch(()=>{}))));
   await page.locator('.sidebar .nav-item[data-routes~="followups"]').click();
   await page.locator('#section-tabs a[href="/console#followups"]').click();
   await main.locator('.record-card[data-ops-followup]').first().waitFor();

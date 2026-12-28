@@ -14,6 +14,7 @@ const answers=items=>({
   audit:Array.from({length:8},(_,i)=>({entity_kind:'products',entity_name:'منتج '+i,action:'UPDATE',created_at:new Date().toISOString()}))},
  working_orders:orders,
  admin_attention:{at:new Date().toISOString(),items},
+ admin_waiting_work:{at:new Date().toISOString(),items:[]},
  admin_home_trends:{days:14,from:day(13),to:day(0),currency:'ل.س',series,totals:{created:total('created'),created_delivered:60,delivered:total('delivered'),collected:total('collected'),payments:9},
   split:{delivered:42,moving:30,postponed:18,ended:15},yesterday:{created:9,delivered:7,collected:8500}},
  admin_pending_inventory_invoices:{total:0,offset:0,limit:3,rows:[]},
@@ -40,6 +41,23 @@ test('on a desktop what needs the administration stands beside the chart on the 
    assert.ok(Math.abs(queue.top-chart.top)<=2&&queue.right<=chart.left,at+'the list stands beside the chart, at its left');
    assert.ok(first.bottom<=viewport.height&&chart.bottom<=viewport.height,at+'its first row and the whole chart are on the first screen');
    assert.equal((await page.locator('[data-attention-key="attention-open:low_stock"] p').textContent()).split('، ').length,3,at+'three names, not sixty');
+  }
+ });
+});
+
+test('the names of a line take two lines at most, and its number stays',async()=>{
+ await withConsole(async open=>{
+  const long=['زيت الأرغان المغربي للشعر والبشرة والأظافر بتركيبة مركّزة من الدرجة الأولى','صابون الغار الحلبي التقليدي بزيت الزيتون البكر الممتاز','كريم الورد الدمشقي للعناية الليلية المكثّفة بالبشرة الجافة والحساسة','سيروم فيتامين سي'].join('، ');
+  for(const width of [320,390,1440]){
+   const it=await home(open,{width,height:800},[{...three[0],names:long,out:12},{...three[1],names:long}]);
+   for(const id of ['low_stock','not_ready']){
+    const row=it.page.locator(`[data-attention-key="attention-open:${id}"]`),lines=await row.locator('.attention-copy>p').last().evaluate(p=>p.getBoundingClientRect().height/parseFloat(getComputedStyle(p).lineHeight));
+    assert.ok(lines<2.1,`${id} at ${width}: ${lines}`);assert.match(await row.innerText(),/زيت الأرغان المغربي/);
+   }
+   assert.match(await it.page.locator('[data-attention-key="attention-open:low_stock"]').innerText(),/نفد 12 منتجًا منها من كل المستودعات/);
+   // «المهام» has a mark of its own: the bell above is the notices, with another number.
+   const mark=at=>it.page.locator(at).first().getAttribute('href');
+   assert.notEqual(await mark('.nc-home-jump use'),await mark('.topbar [data-action="notifications"] use'));
   }
  });
 });
