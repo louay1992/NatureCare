@@ -16,7 +16,7 @@ const p=(n,name,extra)=>({id:uuid(n),name,category_id:SKIN,category:'العنا�
   sales_unit:'قطعة',active:true,app_published:true,archived_at:null,summary:'ملخص',description:'',usage:'',ingredients:'',warnings:'',tags:['ترطيب'],updated_at:'2026-11-29T08:00:00Z',created_at:'2026-11-01T08:00:00Z',
   media:[media(name,'card')],collections:[],complements:[],alternatives:[],issues:[],status:'published',stock:{on_hand:12,reserved:2},sold_30d:7,...extra});
 const catalogue={products:[p(1,'ورد',{collections:[PICKS]}),p(2,'زيت',{summary:'',media:[],issues:['cover','content'],status:'published_issues',stock:{on_hand:3,reserved:0}}),
-  p(3,'صابون',{app_published:false,status:'draft',issues:['profit_cap'],marketer_profit_cap:null,tags:['تنظيف'],category_id:HAIR,category:'العناية بالشعر'}),
+  p(3,'صابون',{app_published:false,status:'draft',issues:['limit'],marketer_profit_cap:null,tags:['تنظيف'],category_id:HAIR,category:'العناية بالشعر'}),
   p(4,'قديم',{app_published:false,archived_at:'2026-11-20T00:00:00Z',status:'archived',issues:['archived'],stock:{on_hand:0,reserved:0}})],
  collections:[{id:PICKS,name:'اختيارات الإدارة',description:'',kind:'curated',cover_url:null,position:0,active:true,starts_at:null,ends_at:null,status:'active',product_ids:[uuid(1)]},
   {id:WINTER,name:'حملة الشتاء',description:'',kind:'campaign',cover_url:null,position:1,active:true,starts_at:'2026-12-01T00:00:00Z',ends_at:'2026-12-31T00:00:00Z',status:'scheduled',product_ids:[]}],
@@ -157,7 +157,7 @@ window.supabase={createClient:()=>({
   await confirm.locator('[data-action="confirm-yes"]').click();
   await sheet.getByText('منتجات لم تُنشر').waitFor();
   assert.deepEqual(await lastCall('admin_products_bulk'),{p_ids:['00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003'],p_action:'publish',p_value:null});
-  assert.ok((await sheet.textContent()).includes('سقف إضافة المسوّقة'));
+  assert.ok((await sheet.textContent()).includes('الحد الأعلى للقطع في الطلب'));
   await sheet.getByRole('button',{name:'إغلاق'}).first().click();
   await page.locator('[data-select-product="00000000-0000-4000-8000-000000000001"]').check();
   await page.locator('[data-cat-bulk="add_collection"]').selectOption({label:'حملة الشتاء'});

@@ -192,7 +192,7 @@ export function oldNoteView(draft){
 export const areaHint=(draft,d)=>{const her=draft.known?.state==='known'&&draft.known.answer;return her&&her.area&&!draft.area&&!d.areas.some(a=>a.id===her.area_id&&a.active)?`منطقة آخر طلب «${E(her.area)}» ليست في القائمة الآن.`:'';};
 
 const options=(rows,selected,hint)=>`<option value="">${E(hint)}</option>`+rows.map(r=>`<option value="${E(r.id)}" ${r.id===selected?'selected':''}>${E(r.label)}</option>`).join('');
-const offered=(p,mode)=>Boolean(p.active&&(mode!=='member'||(p.app_published&&p.marketer_profit_cap!=null)));
+const offered=(p,mode)=>Boolean(p.active&&(mode!=='member'||(p.app_published)));
 
 // The picture of each product (the gallery cover, then the card, then any photo), read once for what the server sent.
 const PICTURES=new WeakMap();

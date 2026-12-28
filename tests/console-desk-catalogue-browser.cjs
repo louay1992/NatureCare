@@ -6,12 +6,12 @@ const names=['زيت الأرغان المغربي للشعر والبشرة','�
 const product=n=>({id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),name:names[n%4]+' '+n,category_id:'c1',category:'العناية بالبشرة',price:1500+n,price_usd:null,cost:400,cost_usd:null,manual_prices:true,max_order_qty:null,marketer_profit_cap:20,
  marketer_points:0,supervisor_points:0,sales_unit:'قطعة',active:true,app_published:true,archived_at:null,summary:'',description:'',usage:'',ingredients:'',warnings:'',tags:n%3?[]:['ترطيب'],updated_at:'2026-12-01T08:00:00Z',created_at:'2026-11-01T08:00:00Z',
  media:[],collections:[],complements:[],alternatives:[],issues:n%2?['image','summary']:[],status:n%2?'published_issues':'published',stock:{on_hand:n%5?100:0,reserved:0},sold_30d:n,published_at:'2026-11-01T08:00:00Z',fresh:n%4===0,popular_rank:n<4?n+1:null});
-const catalogue={rankings:{new_count:20,new_days:30,popular_days:30,popular_count:12},products:Array.from({length:63},(_,i)=>product(i)),collections:[],tags:['ترطيب'],price_guidance:{},marketer_tiers:{enabled:false,product_ids:[]}};
-const QUIET=['إعداد التصنيفات','خطط ساعدني','تنبيهات التسعير','سقف ربح المسوّقة','جاهزية الإطلاق','الأعمدة','حفظ العرض'];
+const catalogue={rankings:{new_count:20,new_days:30,popular_days:30,popular_count:12},products:Array.from({length:63},(_,i)=>product(i)),collections:[],tags:['ترطيب'],price_guidance:{},marketer_tiers:{revision:3,scope:'all',enabled:true,bands:[{until:500,rate:100},{until:null,rate:50}],product_ids:[]}};
+const QUIET=['إعداد التصنيفات','خطط ساعدني','تنبيهات التسعير','شرائح الربح','جاهزية الإطلاق','الأعمدة','حفظ العرض'];
 
 (async()=>{
  await withConsole(async open=>{
-  const at=async(viewport,data=catalogue,overview={})=>{const c=await open({viewport});c.mode.answers.admin_catalogue=data;c.mode.answers.admin_availability_overview=overview;
+  const at=async(viewport,data=catalogue,overview={})=>{const c=await open({viewport});c.mode.answers.admin_catalogue=data;c.mode.answers.admin_save_marketer_tiers={...data.marketer_tiers,revision:4};c.mode.answers.admin_availability_overview=overview;
    c.mode.answers.commerce_admin_data={categories:[{id:'c1',name:'العناية بالبشرة',active:true,position:0}],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}};
    await c.page.goto(c.page.url().replace(/#.*/,'#catalogue'));await c.page.reload();await c.page.locator('[data-row-product]').first().waitFor();await c.settle();return c;};
   const rows=page=>page.evaluate(()=>{const b=[...document.querySelectorAll('#page tbody tr')].map(r=>r.getBoundingClientRect());return {first:Math.round(b[0].top),low:Math.min(...b.map(x=>x.height)),high:Math.max(...b.map(x=>x.height)),whole:b.filter(x=>x.bottom<=innerHeight).length};});
@@ -26,6 +26,18 @@ const QUIET=['إعداد التصنيفات','خطط ساعدني','تنبيها
   const spare=await page.evaluate(()=>Math.min(...[...document.querySelectorAll('.product-row .wt-identity .cell-pair')].map(e=>{const kids=[...e.children].map(k=>k.getBoundingClientRect());return e.clientWidth-(Math.max(...kids.map(b=>b.right))-Math.min(...kids.map(b=>b.left)));})));
   assert.ok(spare>=16,'the longest name is not on the edge of a second line: '+spare);
   assert.equal(new Set(await line(page,QUIET)).size,1,'the quiet tools share one row: '+await line(page,QUIET));
+  await page.getByRole('button',{name:QUIET[3]}).click();
+  const form=page.locator('#tiers-form');
+  assert.equal(await form.locator('[name=sku],[name=mode],[name=capTest]').count(),0);
+  await form.locator('[name=priceTest]').fill('٨٠٠');
+  assert.match(await form.locator('output b').innerText(),/400/);
+  await form.locator('[name=pct1]').fill('٠');
+  assert.match(await form.locator('output b').innerText(),/ربح مفتوح/);
+  await form.locator('[name=priceTest]').fill('500');
+  assert.match(await form.locator('output b').innerText(),/500/);
+  await form.locator('[name=pct1]').fill('50');
+  await form.locator('[type=submit]').click();
+  await page.locator('#sheet[open]').waitFor({state:'detached'});
   // The names are whole, and every product of the page is on one line.
   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.product-row .wt-identity .clip')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)),[]);
   // What «تحديد الكل» takes in is said when a product is ticked, not before.
