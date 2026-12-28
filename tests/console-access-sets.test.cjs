@@ -160,6 +160,19 @@ test('a choice is told from a ready set, and against what the account has',async
  assert.doesNotMatch(accessPreview({levels:mine,routes:grantedRoutes(mine),name:'<img src=x>'}),/<img/);
 });
 
+test('the bar of a phone holds the first four sections an account has, and the one it opens is among them',async()=>{
+ const [{tabRoutes},{firstRoute},{setLevels,grantedRoutes}]=await Promise.all([import('../console-shell.js'),import('../console-daily-nav.js'),import('../console-access-sets.js')]);
+ const {ROUTES}=await import('../console-model.js');
+ const bar=set=>tabRoutes(grantedRoutes(setLevels(set))).map(([id])=>id);
+ assert.deepEqual(tabRoutes(ROUTES).map(([id])=>id),['home','orders','followups','finance']);
+ assert.deepEqual(bar('stock'),['stock','invoices','transfers','peer-stock']);
+ for(const set of ['orders','stock','money','full']){
+  const routes=grantedRoutes(setLevels(set));
+  assert.equal(bar(set).length,4,set);assert.ok(bar(set).includes(firstRoute(routes)),set);
+ }
+ assert.deepEqual(tabRoutes(grantedRoutes(new Map([['rounds','read']]))),[]);
+});
+
 test('no two sections of a phone’s bar have the same icon',async()=>{
  const {tabRoutes}=await import('../console-shell.js'),{ROUTES}=await import('../console-model.js');
  const own=ROUTES.filter(route=>tabRoutes([route,ROUTES.find(([id])=>id===(route[0]==='home'?'orders':'home'))]).some(([id])=>id===route[0]));
