@@ -31,7 +31,7 @@ test('a section arrives by its move: a fade for a peer, a step for a move in or 
   assert.match(presentation, /duration: kind === 'fade' \? 180 : 280/);
   assert.doesNotMatch(presentation, /cubic-bezier\(\.2,\.8,\.2,1\)|opacity: 0\.57/);
   const app = read('console-app.js');
-  assert.match(app, /navigate\(link\.hash\.slice\(1\),\{\},\{motion:'fade'\}\)/);
+  assert.match(app, /press\(link\.hash\.slice\(1\),\{motion:'fade'\}\)/);
   assert.match(app, /const way=nav\.step\(st\);if\(route!==state\.route\)navigate\(route,\{\},\{fromHistory:true,restore:true,motion:way\}\);/);
   // A typed or linked hash that waited for a rewind fades too, and still pushes its entry (no fromHistory).
   assert.match(app, /if\(nav\.rewinding\(\)\)\{nav\.settled\(\(\)=>\{if\(route!==state\.route\)navigate\(route,\{\},\{motion:'fade'\}\);\}\);return;\}/);
@@ -46,11 +46,11 @@ test('sheets rise on the drawer curve and leave on the exit token, and «الم�
   assert.match(css, /#sheet\[open\]\{animation:sheet-arrive \.32s var\(--ease-out\) both\}/);
   assert.match(css, /#sheet\[open\]\{animation:sheet-rise \.32s var\(--ease-drawer\)\}/);
   assert.doesNotMatch(css, /\.sidebar\{display:none;transform:none\}/);
-  assert.match(css, /#sheet\.docked\[open\]\[data-motion=leave-dock\]\{animation:record-undock \.2s var\(--ease-out\) both\}/);
+  assert.match(css, /#sheet\.docked\[data-motion=leave-dock\]\{animation:record-undock \.2s var\(--ease-out\) both\}/);
   const app = read('console-app.js');
   // A modal sheet (showModal) closes at once: while it played an exit the page behind stayed inert and lost a click or a
-  // keystroke. Only the non-modal docked record (show()) and the phone record, which had its exit before, leave in 200ms.
-  assert.match(app, /const leave=calm\(\)\?'':phone\(\)\?\(sheet\.classList\.contains\('record'\)\?'leave':''\):sheet\.classList\.contains\('docked'\)\?'leave-dock':'';/);
+  // keystroke. The docked record and the phone record are closed at once too, and the closed window is seen to go in 200ms.
+  assert.match(app, /const leave=calm\(\)\|\|!byHand\(\)\?'':phone\(\)\?\(sheet\.classList\.contains\('record'\)\?'leave':''\):sheet\.classList\.contains\('docked'\)\?'leave-dock':'';/);
   assert.doesNotMatch(css, /data-motion=leave-side|data-motion=leave-sheet/);
   // «المزيد» stays laid out on the phone so it can slide away; while it slides (closing, or right after the window turns
   // phone-sized) it must not take a click meant for the page under it.

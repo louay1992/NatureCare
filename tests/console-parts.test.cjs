@@ -27,3 +27,42 @@ test('the first visit leaves out every file of a section, and stays within its s
  const styles=[...read('console.html').matchAll(/<link rel="stylesheet" href="\/?([^"]+\.css)"/g)].map(m=>m[1]);
  assert.ok(kb(styles)<200,'styles of the first visit: '+Math.round(kb(styles))+' kB');
 });
+
+test('a part names every file it loads, so they are asked for together',()=>{
+ const first=closure('console-app.js'),table=parts();
+ for(const name of Object.keys(table)){
+  const own=new Set(all(table,name));
+  assert.deepEqual([...closure(...own)].filter(file=>!own.has(file)&&!first.has(file)),[],name);
+ }
+});
+
+test('each style of a part keeps its place in the page and waits there',()=>{
+ const waiting=[...read('console.html').matchAll(/<link rel="part-styles" href="\/?([^"]+\.css)"/g)].map(m=>m[1]).sort();
+ assert.deepEqual(waiting,[...new Set(Object.values(parts()).flatMap(p=>p.styles))].sort());
+});
+
+// Before the test that brings every part: after it no section is on its way.
+test('a section whose files are on their way says so under its own name',async()=>{
+ const {renderPage}=await import('../console-views.js?waiting'),{blankData}=await import('../console-model.js');
+ const html=renderPage({data:blankData(),route:'orders',loaded:true,filters:{},query:''});
+ assert.equal((await import('../console-parts.js')).have('orders'),false);
+ assert.match(html,/data-part-wait="orders"/);assert.match(html,/<h1[^>]*>الطلبات<\/h1>/);assert.match(html,/role="status"/);
+});
+
+test('every section names a part that is there, and every part fills what is taken from it',async()=>{
+ const m=await import('../console-parts.js'),{ROUTES}=await import('../console-model.js'),table=parts();
+ for(const route of [...ROUTES.map(r=>r[0]),'tsa','telecom','downloads','nature-ai','intros','backups'])assert.ok(!m.partOf(route)||table[m.partOf(route)],route);
+ assert.equal(m.partOf('home'),'');assert.equal(m.have(''),true);assert.equal(m.have('orders'),false);
+ await m.bringAll();
+ assert.deepEqual(Object.keys(m).filter(name=>m[name]===undefined),[]);
+ for(const name of Object.keys(table))assert.equal(m.have(name),true,name);
+});
+
+test('before its files come a controller has nothing open and nothing unsaved, then does what it was asked',async()=>{
+ const m=await import('../console-parts.js?later'),made=[];
+ const work=m.later('speed',()=>(made.push(1),{load:x=>'read '+x,dirty:()=>true}),{summary:()=>7});
+ assert.equal(work.dirty(),false);assert.equal(work.listFilters,null);assert.deepEqual(work.actions,[]);assert.equal(work.summary(),7);
+ work.reset();assert.deepEqual(made,[]);
+ assert.equal(await work.load('a'),'read a');
+ assert.deepEqual(made,[1]);assert.equal(work.dirty(),true);assert.equal(work.load('b'),'read b');assert.equal(work.summary(),7);
+});

@@ -11,3 +11,6 @@ test('a line that starts with // inside a template literal stops the build, by i
  for(const text of ['const a=`\n//cdn.example/x.js\n`;\n','const a=`${1}\n  // ${2}\n`;\n','const a=\'b\\\n//c\';\n'])
   assert.throws(()=>withoutNotes({'console-ok.js':'// fine\n','console-bad.js':text}),/console-bad\.js:2/);
 });
+test('a note inside an expression of a template literal is a note',()=>{
+ assert.deepEqual(withoutNotes({'console-a.js':'const a=`${\n // why\n 1}`;\n'}),{'console-a.js':'const a=`${\n\n 1}`;\n'});
+});
