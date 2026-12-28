@@ -22,7 +22,7 @@ import {custodyReconciliationController,CUSTODY_AUDIT_ROUTE} from './console-cus
 import {blankDiagnostics,diagnosticsController} from './console-diagnostics.js';
 import {excelReport,excelRead,cancelExcelJobs} from './console-excel.js';
 import {inventoryChangesFromCells} from './console-inventory.js';
-import {blankStock,blankInvoices,stockQuery,stockRead,stockPage,fillTarget,movementTable,STOCK_PAGE_SIZE,invoiceStates,packSheet,packSync,packMax,packPaint,packDone} from './console-stock.js';
+import {blankStock,blankInvoices,stockQuery,stockRead,stockPage,fillTarget,daysWait,movementTable,STOCK_PAGE_SIZE,invoiceStates,packSheet,packSync,packMax,packPaint,packDone} from './console-stock.js';
 import {blankRunout,runoutQuery,hasRunout,runoutRow,underOf,fillable,fillTo,RUNOUT_STATES,RUNOUT_SIZE} from './console-runout.js';
 import {editStockInvoice,drawInvoiceDetails,invoiceDetails} from './console-invoice-editor.js';
 import {recordBar} from './console-record-bar.js';
@@ -4227,7 +4227,9 @@ function transferModal(record=null,warehouse='',prefill=null) {
 async function lowStockTransfer(warehouse='') {
  const session=generation;
  editor=null;dirty=false;
- openSheet(sheetHead(warehouse&&state.stock.days?.draft?'مناقلة مقترحة':'مناقلة للمخزون المنخفض',warehouse?'':'يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');
+ // The proposal waits in its own size, so that its window does not grow when it comes.
+ openSheet(warehouse&&state.stock.days?.draft?sheetHead('مناقلة مقترحة')+`<div class="restock">${daysWait(6)}</div>`
+  :sheetHead('مناقلة للمخزون المنخفض',warehouse?'':'يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');
  const modal=modalGeneration,current=()=>session===generation&&modal===modalGeneration&&sheet.open;
  try{
   if(!warehouse){

@@ -1,10 +1,11 @@
 /* How many days the stock of a captain's warehouse lasts, and its proposed transfer (console-stock.js, console-stock-days.js). */
 
 /* ---- on the page of the warehouse ---- */
+html[data-nc-style] #main .rs-table td:first-child > strong { color: var(--nc-text); }
 .rs-left { font-weight: 600; color: var(--nc-text); }
 .rs-left.is-soon { font-weight: 700; color: var(--nc-warning); }
-.rs-table td:nth-child(6) { min-width: 7.5rem; white-space: normal; }
-.rs-table td:nth-child(6) > b:not(.rs-left) { color: var(--nc-text); }
+.rs-table .rs-lasts { min-width: 7.5rem; white-space: normal; }
+.rs-table .rs-lasts > b:not(.rs-left) { color: var(--nc-text); }
 :is(.rs-others, .rs-count) { margin: 0; padding: 8px 16px 12px; font-size: var(--rec-caption); color: var(--nc-muted); }
 .rs-entry { display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; }
 .rs-entry-note { font-size: var(--rec-caption); line-height: 1.7; color: var(--nc-warning); }
@@ -108,6 +109,8 @@ html[data-nc-style] #sheet .rs-line.is-edited .rs-qty input { border-color: var(
   html[data-nc-style] #main .rs-shelf .button.primary { min-block-size: 48px; justify-content: center; }
   .rs-shelf .rs-room { inline-size: 100%; }
   .rs-count { padding: 8px 14px 0; }
+  .runout-panel .rs-entry { justify-items: stretch; margin: 12px 12px 4px; text-align: center; }
+  html[data-nc-style] #main .runout-panel .rs-entry .button.primary { min-block-size: 48px; justify-content: center; }
   .rs-card .record-card-foot { justify-content: flex-start; gap: 4px 10px; }
   .rs-card-days { margin-inline-start: auto; font-size: var(--rec-caption); color: var(--nc-muted); }
   .rs-card-days b { font-size: var(--rec-type); }
@@ -126,5 +129,5 @@ html[data-nc-style] #sheet .rs-line.is-edited .rs-qty input { border-color: var(
 @media (min-width: 761px) and (max-width: 1240px) {
   html[data-nc-style] #main .rs-table :is(th, td) { padding-inline: 8px; }
   html[data-nc-style] #main .table-scroll.stock-data.rs-table tbody tr td:first-child > strong:has(+ .inventory-code) { white-space: normal; }
-  .rs-table td:nth-child(6) { min-width: 6.5rem; }
+  .rs-table .rs-lasts { min-width: 6.5rem; }
 }

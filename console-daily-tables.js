@@ -34,6 +34,8 @@ const TABLES = {
   orders: { selector:'.orders-table', title:'الطلبات', count:9, required:[5,7] },
   finance: { selector:'.finance-table', title:'أرصدة الكباتن', count:5, end:1, required:[1] },
   stock: { selector:'.stock-data table:has([data-stock-row])', title:'مخزون المستودع', count:7, end:1, required:[4] },
+  // The same warehouse with the days its products last (console-stock.js): other columns, so an arrangement of its own.
+  'stock-days': { selector:'.rs-table table', title:'كم يكفي مخزون المستودع', count:8, end:1, required:[4,5] },
   invoices: { selector:'.stock-data table:has([data-action="invoice-view"])', title:'الفواتير', count:7, end:1, required:[5], lead:[5] },
   transfers: { selector:'.stock-data table:has([data-transfer-row])', title:'المناقلات', count:7, required:[3] },
   staff: { selector:'.users-table', title:'المستخدمون', end:1 },
@@ -46,9 +48,10 @@ const TABLES = {
     start:3, end:1, group:[3,4,5,6], required:[10] },
 };
 function config(state) {
-  const descriptor = TABLES[state.route];
+  const key = state.route === 'stock' && state.stock?.page?.counts ? 'stock-days' : state.route;
+  const descriptor = TABLES[key];
   if (!descriptor) return null;
-  if (state.route !== 'staff') return {key:state.route, ...descriptor};
+  if (state.route !== 'staff') return {key, ...descriptor};
   const role = state.users.role;
   if (!['marketer','manager','supervisor','deputy','captain'].includes(role)) return null;
   const captain = role === 'captain';

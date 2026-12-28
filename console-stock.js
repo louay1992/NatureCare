@@ -197,9 +197,9 @@ function daysResults(s,packed) {
   return `${paged(st,`<div class="table-scroll stock-data rs-table"><table><thead><tr>${th('name','المنتج')}<th scope="col">الصنف</th><th scope="col">الموجود</th><th scope="col">المحجوز</th>${th('quantity','المتاح')}${th('days','يكفي')}<th scope="col">في الطريق</th><th></th></tr></thead>
   <tbody>${st.page.rows.map(row=>`<tr data-stock-row="${E(row.product_id)}"${lit(row)}><td><strong>${E(row.name)}</strong><small class="inventory-code" dir="ltr">${E(row.code)}</small>${boxesHere(s,row)}</td>
     <td>${E(row.category||'—')}</td><td>${N(row.qty)}</td><td>${N(row.reserved)}</td><td>${badge(N(row.available)+' · '+(row.available<1?'نفد':rowState(row)[0]),rowState(row)[1])}</td>
-    <td>${lastsHere(s,row)}</td><td>${row.incoming?N(row.incoming):'—'}</td><td>${button('سجل الحركة','inventory-product',row.product_id,'text')}</td></tr>`).join('')}</tbody></table></div>`)}${foot}`;
+    <td class="rs-lasts">${lastsHere(s,row)}</td><td>${row.incoming?N(row.incoming):'—'}</td><td>${button('سجل الحركة','inventory-product',row.product_id,'text')}</td></tr>`).join('')}</tbody></table></div>`)}${foot}`;
 }
-const daysWait = n => `<div class="rs-wait" role="status"><span class="sr-only">جارٍ قراءة كم يكفي المخزون…</span>${'<i></i>'.repeat(n)}</div>`;
+export const daysWait = n => `<div class="rs-wait" role="status"><span class="sr-only">جارٍ قراءة كم يكفي المخزون…</span>${'<i></i>'.repeat(n)}</div>`;
 function stockResults(s) {
   const st=s.stock,th=heads(s,lasting(s)?'stock:days':'stock');
   const packed=st.packed&&performance.now()-st.packed.at<PACKED_MS?st.packed:null;
