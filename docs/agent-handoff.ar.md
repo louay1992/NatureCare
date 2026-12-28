@@ -275,7 +275,7 @@
   - كل مجموعة تصدّر الويب بنفسها، فلا تعتمد على مهمة أخرى. `fail-fast: false`، ولقطات كل مجموعة في أثر `marketer-screens-<المجموعة>`.
 - `commerce-validation.yml`:
   - `foundation`: `check` والبناء واختبارات دوال الإعلانات.
-  - `tests (1..4/4)`: `npm test` نفسه مقسوماً بـ`--test-shard`، ملفاً بعد ملف داخل كل جزء.
+  - `tests (1..12/12)`: `npm test` نفسه مقسوماً بـ`--test-shard`، ملفاً بعد ملف داخل كل جزء.
   - `console-browser` (أثر لقطاته `ad-console-browser`)، و`ad-funding`، و`concurrency` بقاعدتي PostgreSQL كما كانتا.
 - القاعدة مكتوبة في `CLAUDE.md` و`AGENTS.md` و`docs/working-rules.ar.md` (القسم 2): مهمة لا تتجاوز نحو ثماني دقائق، وإعادة المهام الفاشلة وحدها، وإعادة التشغيل لا تلتقط ملف فحص أحدث.
 

@@ -3,6 +3,9 @@ const assert=require('node:assert/strict');
 const {bootstrap,id,claims,seedAccount,userId}=require('./database-fixture.cjs');
 
 test('custody reconciliation preserves an independent source audit and a Damascus04:00 schedule',async t=>{
+ // The worker's time is the start of the test, before the schedule begins: at 04:00 in Damascus the report of the day falls due and
+ // goes before a requested one, so a run that met that hour found its request still waiting.
+ const began=new Date().toISOString();
  const {PGlite}=await import('@electric-sql/pglite');const db=new PGlite();
  const full='audit-full@test',reader='audit-read@test',writer='audit-write@test',denied='audit-denied@test';
  const cap=id(9701),cap2=id(9702),order=id(9710),second=id(9711);
@@ -11,7 +14,7 @@ test('custody reconciliation preserves an independent source audit and a Damascu
  const as=async email=>{await db.exec('reset role;set role authenticated');await one("select set_config('request.jwt.claims',$1,false)",[claims(email)]);};
  const snap=()=>one('select naturecare_private.custody_audit_snapshot()');
  const request=n=>one('select admin_custody_audit_request($1)',[id(n)]);
- const tick=at=>one('select naturecare_private.custody_audit_tick($1::timestamptz)',[at??new Date().toISOString()]);
+ const tick=at=>one('select naturecare_private.custody_audit_tick($1::timestamptz)',[at??began]);
  const report=n=>one('select admin_custody_audit_report($1)',[id(n)]);
  const configure=async()=>db.exec("create schema if not exists cron;create table if not exists cron.job(jobname text,active boolean,command text);insert into cron.job values('naturecare-custody-audit',true,'set statement_timeout=''55s''; select naturecare_private.custody_audit_tick()')");
  const scoped=async(name,fn)=>t.test(name,async()=>{
