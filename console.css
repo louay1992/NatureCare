@@ -74,6 +74,7 @@ html{overflow-x:clip}.order-cards{display:none}
 .filter-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 24px;border-bottom:1px solid var(--line)}
 .filter-chip{display:inline-flex;align-items:center;gap:4px;padding-block:3px;padding-inline:10px 4px;border-radius:999px;background:#eef3ec;border:1px solid #d7e2d4;font-size:11px}
 .filter-chip button{border:0;background:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;cursor:pointer;color:inherit}.filter-chip button:hover{background:#dce7d8}.filter-chip .icon{width:12px;height:12px}
+@media(pointer:coarse){.filter-chip{min-height:44px;padding-block:0;padding-inline-start:14px}.filter-chip button{width:44px;height:44px}}
 /* The same row over every other list (console-filters.js): one chosen value a chip, on one line however long it is. */
 .filter-bar .filter-chip{min-width:0}.tr .filter-bar .filter-chip>button{display:grid;border:0;background:none;color:inherit;min-height:0;padding:0}.filter-bar .filter-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.filter-bar .filter-chip>button{flex:none}
 .order-lines td,.order-lines th{padding:8px 10px;font-size:11px}

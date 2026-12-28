@@ -13,7 +13,7 @@ import {arabicError,missingFunction} from './console-errors.js';
 import {showFieldErrors} from './console-feedback.js';
 import {placeMenu} from './console-contact.js';
 import {stepWindow,closeSteps} from './console-step-window.js';
-import {chooseCaptain} from './console-captain-choice.js';
+import {chooseCaptain,finished,finishedNote} from './console-captain-choice.js';
 
 const of=n=>counted(n,'طلب','',{after:true});
 const ASSIGNED={did:['أُسند','أُسندت'],not:'لم يُسند'};
@@ -21,13 +21,15 @@ const ASSIGNED={did:['أُسند','أُسندت'],not:'لم يُسند'};
 // ---- «تأجيل» ----
 // What the agreement does stands with each answer, and neither is chosen beforehand (contract of admin_orders_postpone).
 const AGREED=[['yes','نعم، وافق','يُحسب وقت التسليم للكابتن من هذا الموعد.'],['no','لا، موعد مقترح','يظهر «مقترح» حتى يؤكده الزبون، ويبقى وقت الكابتن محسوبًا كما هو.']];
-/** What is known before it is sent: the appointments that this one replaces, and the orders that nobody has yet. HTML. */
+/** The orders that can be postponed: on their way to a customer, with a captain. */
+const open=orders=>orders.filter(o=>o.captain&&!finished(o));
+/** What is known before it is sent: the orders that are over, the appointments that this one replaces, and the orders that nobody has yet. HTML. */
 export function postponeNotes(orders){
- const agreed=orders.filter(o=>o.agreed),bare=orders.filter(o=>!o.captain),one=orders.length===1,lines=[];
+ const agreed=orders.filter(o=>o.agreed&&!finished(o)),bare=orders.filter(o=>!o.captain&&!finished(o)),one=orders.length===1,lines=[];
  if(agreed.length)lines.push(one?`اتُّفق مع الزبون على موعد من قبل: ${E(windowWords(agreed[0].agreed))}. الموعد الجديد يحل محله.`
   :`${agreed.length===1?E(agreed[0].title)+' له موعد':counted(agreed.length,'طلب')+' لها موعد'} متفق عليه مع الزبون. الموعد الجديد يحل محله.`);
  if(bare.length)lines.push(one?'الطلب بلا كابتن، ويلزم إسناده قبل التأجيل.':`${counted(bare.length,'طلب')} بلا كابتن، ولا تأجيل قبل الإسناد.`);
- return lines.map(text=>`<p class="step-note">${icon('warning-circle')}<span>${text}</span></p>`).join('');
+ return finishedNote(orders,'ولا تأجيل')+lines.map(text=>`<p class="step-note">${icon('warning-circle')}<span>${text}</span></p>`).join('');
 }
 const postponeBody=(orders,now)=>{
  const ready=readyAppointments(now),first=ready.find(c=>c.chosen),time=(name,label)=>`<label class="field"><span>${label}</span><input type="time" name="${name}" dir="ltr" value="${first[name]}"></label>`;
@@ -39,9 +41,10 @@ const postponeBody=(orders,now)=>{
 };
 /** Asks for the new appointment of these orders → {from, to, confirmed, reason, note} or null. */
 export function askPostpone(orders,{still=false}={}){
- let cause='';const one=orders.length===1,when=form=>Object.fromEntries(['day','from','to'].map(name=>[name,form.elements[name].value]));
- return stepWindow({name:'nc-postpone',still,title:one?`تأجيل ${orders[0].title}`:`تأجيل ${of(orders.length)}`,sub:one?orders[0].who:'',label:one?'تأجيل الطلب':'تأجيل '+of(orders.length),body:postponeBody(orders,Date.now()),
-  ready(form){
+ let cause='';const one=orders.length===1,count=open(orders).length,when=form=>Object.fromEntries(['day','from','to'].map(name=>[name,form.elements[name].value]));
+ return stepWindow({name:'nc-postpone',still,title:one?`تأجيل ${orders[0].title}`:`تأجيل ${of(count||orders.length)}`,sub:one?orders[0].who:'',label:one?'تأجيل الطلب':'تأجيل '+of(count||orders.length),body:postponeBody(orders,Date.now()),
+  ready(form,{can}){
+   can(count>0);
    const follow=()=>{
     const now=when(form),{args}=resultArgs('rescheduled',now,{}),said=form.querySelector('.call-said');
     for(const chip of form.querySelectorAll('[data-window]'))chip.setAttribute('aria-pressed',String(chip.dataset.window===[now.day,now.from,now.to].join(' ')));
@@ -118,7 +121,7 @@ export function waitingWalk(read){
  * host: backend, work (console-list-work.js), notify, promptAction; on() → the account may do it and the server knows the steps;
  * find(id) → an order the page has read; areaCaptain(area) → {id, name, ready} or null; act(value): the question of one order as
  * it stands on its page; refresh(id): after a step of its own, reads the lists and the open order again; restore(id, captain,
- * reason); shown(id): opens an order in place of the one on screen; record() → {kind, id} on screen; free() → nothing is in the way; verifyAccess(), session().
+ * reason); shown(id): opens an order in place of the one on screen; record() → {kind, id} on screen; free() → nothing is in the way, neither a step nor an open form; busy() → a step is on its way; verifyAccess(), session().
  */
 export function createOrderSteps(host){
  const {backend,notify}=host;let hand=false,menu=null,gone=false;
@@ -144,8 +147,8 @@ export function createOrderSteps(host){
  const captainOf=area=>host.areaCaptain(area)?.id||'';
  function choose(orders,more={}){
   const one=orders.length===1?orders[0]:null,held=one?.captain;
-  return chooseCaptain(orders,{title:one?held?`نقل ${one.title} إلى كابتن آخر`:`إسناد ${one.title}`:`إسناد ${of(orders.length)}`,label:held?'نقل':'إسناد',current:one?.captainName||'',
-   read:()=>backend.orderCaptains(orders.map(o=>o.id)),areaCaptain:captainOf,still:!hand,...more});
+  return chooseCaptain(orders,{title:one?held?`نقل ${one.title} إلى كابتن آخر`:`إسناد ${one.title}`:`إسناد ${of(orders.filter(o=>!finished(o)).length||orders.length)}`,label:held?'نقل':'إسناد',current:one?.captainName||'',
+   read:ids=>backend.orderCaptains(ids),areaCaptain:captainOf,still:!hand,...more});
  }
 
  /* ---------- one order, from its page ---------- */
@@ -163,7 +166,8 @@ export function createOrderSteps(host){
 
  /* ---------- the state in its row ---------- */
  function openStatus(id,from){
-  const o=host.find(id);if(!o||!host.on()||!host.free())return;
+  const o=host.find(id);if(!o||!host.on()||host.busy())return;
+  if(!host.free()){notify('يلزم حفظ النموذج المفتوح أو إغلاقه قبل تغيير حالة طلب من هنا.',{kind:'info',key:'step'});return;}
   const area=host.areaCaptain(o.area_id),list=statusChoices(o,area?.ready?area.name:'');if(!list.length)return;
   if(!menu){
    menu=document.createElement('dialog');menu.id='status-menu';menu.className='contact-menu status-menu';menu.setAttribute('aria-labelledby','status-menu-title');

@@ -455,7 +455,7 @@ state.sorts=sorts;
 // What those steps are, the state in the row, and the next order that waits (console-order-steps.js).
 const orderWork=createOrderSteps({backend,work,...feedback,promptAction,working,on:()=>canEdit('orders')&&orderSteps===true,find:id=>findOrder(id),act:value=>orderAction(value),
  areaCaptain(id){const area=state.data.areas.find(a=>a.id===id),captain=area&&state.data.captains.find(c=>c.id===area.captain_id);return captain?{id:captain.id,name:captain.name,ready:areaReady(area,state.data)}:null;},
- record:()=>sheet.open?currentRecord:null,free:()=>!held()&&!dirty&&editor===null,verifyAccess:()=>verifyAccess(),session:()=>generation,
+ record:()=>sheet.open?currentRecord:null,free:()=>!held()&&!dirty&&editor===null,busy:()=>held(),verifyAccess:()=>verifyAccess(),session:()=>generation,
  restore:(id,captain,reason)=>backend.rpc('admin_restore_reassign_order',{p_order:id,p_captain:captain,p_reason:reason}),
  async refresh(id){const shown=modalGeneration,session=generation;await refreshAfterWrite('orders');if(session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});},
  async shown(order){
@@ -1226,8 +1226,8 @@ function paintOrders(){
 // failed fetch keeps the rows on screen and offers a retry of the page that failed.
 async function loadOrders({paging=null}={}){
  const o=state.orders,read=++ordersRead,snapshot=generation,current=()=>read===ordersRead&&snapshot===generation,size=o.pageSize||ORDER_PAGE;
- // What is ticked belongs to the list on screen: another order of it, or another page, is the same list.
- const {sort:_,...asked}=serverFilters(o.filters);void learnOrderSteps();void sorts.learn();
+ // What is ticked belongs to the list on screen: another order of it, or another page, is the same list, and so is a search in it: what is ticked may be found one by one.
+ const {sort:_,...asked}=serverFilters({...o.filters,search:''});void learnOrderSteps();void sorts.learn();
  o.loading=true;o.error='';o.paging=paging;o.pageError='';o.failed=null;paintOrders();
  try{
   let result=await backend.orders(serverFilters(o.filters),o.offset,size);
@@ -2005,7 +2005,7 @@ function paintTeams(){
 async function loadTeams({stay=false}={}){
  const t=state.teams,read=++teamsRead,snapshot=generation;void sorts.learn();
  t.loading=true;t.stay=stay;t.error='';paintTeams();
- try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation,sorts.param('teams'));if(read===teamsRead&&snapshot===generation){t.result=result;t.listed=JSON.stringify(t.filters);}}
+ try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation,sorts.param('teams'));if(read===teamsRead&&snapshot===generation){t.result=result;t.listed=JSON.stringify({...t.filters,search:''});}}
  catch(e){if(read===teamsRead&&snapshot===generation){if(sorts.refused(e,'teams'))return loadTeams({stay});t.error=arabicError(e,'تعذّر تحميل الفرق. يمكن إعادة المحاولة.');}}
  finally{if(read===teamsRead&&snapshot===generation){t.loading=t.stay=false;paintTeams();}}
 }

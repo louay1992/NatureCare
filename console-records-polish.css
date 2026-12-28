@@ -281,6 +281,15 @@
   }
   html[data-nc-style] #main .filter-chip { background: var(--nc-tint); color: var(--nc-accent); font-size: var(--rec-caption); }
   html[data-nc-style] #main .filter-chip > button { color: inherit; }
+  .filter-chips > .filter-chip > button { flex: none; }
+  @media (max-width: 760px) {
+    /* The filters in use take one line of a phone: it scrolls sideways, and clearing them all stays in reach at its end. */
+    html[data-nc-style] #main .filter-chips { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+    html[data-nc-style] #main .filter-chips > * { flex: none; }
+    html[data-nc-style] #main .filter-chips > .filter-chip { flex-wrap: nowrap; max-inline-size: min(100%, 15rem); }
+    .filter-chips > .filter-chip > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    html[data-nc-style] #main .filter-chips > .button { position: sticky; inset-inline-end: -12px; padding-inline: 10px 14px; background: var(--rec-opaque, var(--nc-surface)); }
+  }
   html[data-nc-style] #main .filter-bar > .filter-chip { flex-wrap: nowrap; }
 
   /* Wide panels centre the menu under the whole toolbar so RTL wrapping cannot push
@@ -935,6 +944,8 @@
     /* The filters in use stay on one line too, and scroll sideways past its end; clearing them all stays in reach. */
     html[data-nc-style] #main[data-route=orders] .orders-panel > .filter-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     html[data-nc-style] #main[data-route=orders] .orders-panel > .filter-chips > * { flex: none; }
+    .orders-panel > .filter-chips > .filter-chip > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    html[data-nc-style] #main[data-route=orders] .orders-panel > .filter-chips > .filter-chip { flex-wrap: nowrap; max-inline-size: min(100%, 22rem); }
     html[data-nc-style] #main[data-route=orders] .orders-panel > .filter-chips > .button { position: sticky; inset-inline-end: -14px; padding-inline-end: 14px; background: var(--rec-opaque); }
   }
   @container orders (max-width:1040px) {

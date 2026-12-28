@@ -79,6 +79,12 @@ async function paste(page,text){await page.evaluate(text=>{const data=new DataTr
 const part=(n,name,run)=>{if(!process.env.PRICES_PART||process.env.PRICES_PART===String(n))test(name,run);};
 
 describe('the prices of several products',{concurrency:2},()=>{
+part(1,'a rate that changed after the review is another price, and the answer says which',async t=>{
+ const page=await catalogue(t);await openTable(page,'سيروم');await cell(page,'سيروم','price_usd').click();await page.keyboard.type('3');await review(page).click();await save(page).waitFor();
+ await page.evaluate(()=>{shop.rate+=1000;});await save(page).click();
+ await said(page,/حُفظت أسعار منتج واحد: سيروم فيتامين سي\. تغيّر سعر الصرف بعد المراجعة، فصار سعر سيروم فيتامين سي 48,000 ل\.س\./).waitFor();
+});
+
 part(1,'from the ticks to the answer: only what changed is reviewed, saved once, and seen in the list',async t=>{
  const page=await catalogue(t);
  assert.equal(await page.locator('[data-action=prices-open]').count(),0,'no tick, no table');
@@ -91,7 +97,7 @@ part(1,'from the ticks to the answer: only what changed is reviewed, saved once,
  await page.keyboard.press('Enter');assert.equal(await cell(page,'كريم الورد').inputValue(),'3,000');
  assert.equal(await note(page,'كريم الورد'),'الحالي 2,500 ل.س +20%');
  await page.keyboard.type('36,000');
- assert.equal(tidy(await line(page,'زيت الأرغان').locator('[data-gain]').innerText()),'6,000 ل.س 16.7%');
+ assert.equal(tidy(await line(page,'زيت الأرغان').locator('[data-gain]').innerText()),'6,000 ل.س 16.7% من السعر');
  // The price in pounds that follows the dollar is not typed: its dollar price is.
  assert.equal(await cell(page,'سيروم').evaluate(e=>e.readOnly),true);assert.equal(await note(page,'سيروم'),'آلي من سعر الدولار');
  await cell(page,'سيروم','price_usd').click();await page.keyboard.type('2.5');

@@ -85,6 +85,12 @@ test('«تراجع» is offered only for what the server can take back, and tell
  assert.equal(undone(0,2).text,'لم يحدث التراجع عن أي طلب.');
 });
 
+test('an answer that was lost is not told as a refusal',async()=>{
+ const {readStep}=await load(),r=(n,state,more={})=>({order_id:'a'+n,order_no:n,state,...more}),say=results=>readStep({done:results.filter(x=>x.state==='done').length,already:0,refused:results.filter(x=>x.state==='refused').length,results},{words,noun:'طلب',item:order}).text;
+ assert.equal(say([r(1,'done'),r(2,'done'),r(3,'refused',{reason:'لم يصل جواب الخادم',lost:true})]),'أُسند طلبان، وبقي طلب واحد بلا جواب من الخادم.');
+ assert.equal(say([r(1,'done'),r(2,'refused',{reason:'غير مسموح'}),r(3,'refused',{lost:true}),r(4,'refused',{lost:true})]),'أُسند طلب واحد، ورُفض طلب واحد، وبقي طلبان بلا جواب من الخادم.');
+});
+
 test('several answers of one press are read as one',async()=>{
  const {joinSteps}=await load(),joined=joinSteps([answer(2,1,0,{request:'a'}),answer(1,0,1,{request:'b',undo_until:null})]);
  assert.deepEqual([joined.done,joined.already,joined.refused,joined.results.length],[3,1,1,5]);
