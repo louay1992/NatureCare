@@ -44,7 +44,7 @@ function server({main,w1,w3,old=false,plain=false,captains=1,few=false,full=fals
    const items=low().slice(0,150),more=[...low().slice(150),...urgent().filter(g=>state(g)==='ok'&&left(g)<30&&g.daily!=null)],boxes=goods.filter(g=>[...items,...more].some(x=>x.pack_of===g.id)&&![...items,...more].includes(g));
    const all={threshold:3,max_cover:30,warehouse_id:w1,warehouse:'مستودع حلب',source_id:main,source:'المستودع الرئيسي',captains:people.map(({id,name})=>({id,name})),total:low().length,items:items.map(line),more:more.map(line),boxes:boxes.map(line),
     waiting:window.transfers.filter(t=>t.status==='draft').map(({id,transfer_no,status})=>({id,transfer_no,status})),...window.draftMore};
-   if(!old&&!plain)return all;
+   if(!old&&!plain)return window.draftLate?new Promise(r=>setTimeout(r,window.draftLate,all)):all;
    const {max_cover,more:_,boxes:__,waiting:___,...before}=all;return {...before,items:before.items.map(({product_id,name,available,source_available,suggested})=>({product_id,name,available,source_available,suggested}))};
   },
   admin_inventory_warehouses:()=>places.map(([id,name,isMain,province,captains])=>({id,name,main:isMain,province,captains,products:id===w1?goods.filter(g=>g.available>0).length:3,low:id===w1?low().length:0,...plain?{}:{out:id===w1?goods.filter(g=>state(g)==='out').length:0,none:id===w1?never.length:0}})),
@@ -112,7 +112,7 @@ const journeys={
  async 'nothing is drawn before the ordered list, and nothing moves after it, on a slow connection'(t){
   for(const delay of [700,4000]){
    const page=await start(t);await page.locator('#page [data-warehouse-row]').first().waitFor();
-   await page.evaluate(ms=>{window.serverDelay=ms;const page=document.querySelector('#page');window.seen=[];new MutationObserver(()=>{const l=[...page.querySelectorAll('[data-stock-row]')].map(e=>e.innerText);if(l.length)window.seen.push(l.join('|')+page.querySelector('.warehouse-profile').innerText);}).observe(page,{childList:true,subtree:true,characterData:true});},delay);
+   await page.evaluate(ms=>{window.serverDelay=ms;window.draftLate=600;const page=document.querySelector('#page');window.seen=[];new MutationObserver(()=>{const l=[...page.querySelectorAll('[data-stock-row]')].map(e=>e.innerText);if(l.length)window.seen.push(l.join('|')+page.querySelector('.warehouse-profile').innerText);}).observe(page,{childList:true,subtree:true,characterData:true});},delay);
    await page.locator(`#page [data-action=inventory-warehouse][data-value="${W1}"]`).click();
    await page.locator('#page .rs-wait').waitFor();assert.equal(await rows(page).count(),0);assert.equal(await page.locator('#page .rs-room').count(),1,'the room of the button is kept');assert.equal(await fill(page).count(),0);
    const head=await page.locator('#page .warehouse-profile').boundingBox();
@@ -120,7 +120,16 @@ const journeys={
    assert.equal(await page.evaluate(()=>new Set(window.seen).size),1,'the first list drawn is the list that stays');
    assert.ok(Math.abs((await page.locator('#page .warehouse-profile').boundingBox()).height-head.height)<=2,'the header keeps its height');
    assert.equal(await reads(page,'admin_low_stock_draft'),1);
+   // The proposal waits in the window it will stand in.
+   await fill(page).click();await page.locator('#sheet .rs-wait').waitFor();const wide=()=>page.locator('#sheet').evaluate(e=>e.offsetWidth);const was=await wide();
+   await form(page).waitFor({timeout:delay+5000});assert.equal(await wide(),was);
   }
+ },
+ async 'the columns of the days are arranged and hidden like those of the other lists'(t){
+  const page=await start(t);await enter(page);await page.locator('#page [data-work-columns]').click();
+  const box=page.locator('dialog[open]');await box.waitFor();const words=await said(box);assert.match(words,/في الطريق/);assert.match(words,/يكفي/);
+  await box.locator('.wt-option',{hasText:'في الطريق'}).locator('input[type=checkbox]').uncheck();await box.locator('[data-save]').click();
+  await page.waitForFunction(()=>document.querySelector('#page .rs-table th[data-wt-col="6"]').hidden);assert.equal(await page.locator('#page .rs-table .rs-lasts:visible').count(),8);
  },
  async 'the button says what a week really sends, and what must be bought'(t){
   const page=await start(t);await enter(page);
@@ -279,6 +288,13 @@ const journeys={
  async 'who may not write the transfers reads the days and is offered no transfer; who may write them alone is'(t){
   const page=await start(t,{access:{role:'staff',perms:['console:stock:read']}});await enter(page);assert.equal(await page.locator('#page .rs-table').count(),1);assert.equal(await fill(page).count(),0);assert.equal(await page.locator('#page .rs-entry').count(),0);
   const both=await start(t,{access:{role:'staff',perms:['console:stock:read','console:transfers:write']}});await enter(both);await propose(both);await form(both).locator('[type=submit]').click();await both.locator('#sheet .detail-status').waitFor();
+ },
+ async 'an account of the transfers alone reads the proposal and saves it'(t){
+  const page=await start(t,{access:{role:'staff',perms:['console:transfers:write']}},{hash:'transfers'});
+  // The buttons that reach it for this account stand elsewhere (the home page, a request of supply): the same action is asked for here.
+  await page.locator('#page .page-heading').waitFor();await page.evaluate(w=>{const b=document.createElement('button');b.dataset.action='transfer-low';b.dataset.value=w;b.textContent='مناقلة';document.querySelector('#page').prepend(b);b.click();},W1);await form(page).waitFor();
+  assert.deepEqual(await amounts(page),{2:9,1:11,3:8,4:3});await form(page).locator('[type=submit]').click();await page.locator('#sheet .detail-status').waitFor();
+  assert.equal((await last(page,'stock_transfer_action')).p_payload.items.length,4);assert.equal(await reads(page,'admin_stock_runout'),0,'the days of the warehouses are not hers to read');
  },
  async 'an older server keeps the console as it was'(t){
   for(const arg of [{old:true},{plain:true}]){
