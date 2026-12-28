@@ -173,6 +173,8 @@ jobs:
               node tests/console-round-payment-browser.cjs
           - group: runout
             commands: node tests/console-runout-browser.cjs
+          - group: stock-days
+            commands: node tests/console-stock-days-browser.cjs
           - group: waiting
             commands: |
               node tests/console-waiting-work-browser.cjs
