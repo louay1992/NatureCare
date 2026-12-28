@@ -193,8 +193,10 @@ test('a late answer never draws into another section, over a newer one, or after
  const page=await go(t,'evening'),{names,ready,row}=parts(page);await ready();
  const hold=()=>page.evaluate(()=>{const real=window.replies.admin_decisions;let free;const gate=new Promise(r=>{free=r;});window.release=free;window.replies.admin_decisions=args=>{window.replies.admin_decisions=real;return gate.then(()=>({rows:[{...window.decisions[0],id:'00000000-0000-4000-8000-000000005299',captain:'قديم'}],counts:{open:1}}));};});
  await hold();await page.locator('.evening-head [data-action=evening-refresh]').click();
- await page.locator('.nav-item[href$="#finance"]').first().click();await page.locator('#page [data-finance-row]').first().waitFor();const drawn=await page.locator('#page').innerHTML();
- await page.evaluate(()=>window.release());await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));assert.equal(await page.locator('.evening-page').count(),0);assert.equal((await page.locator('#page').innerHTML()).length,drawn.length);
+ await page.locator('.nav-item[href$="#finance"]').first().click();await page.locator('#page [data-finance-row]').first().waitFor();
+ // The section fills in from several reads: what is compared is the page once it stands still.
+ await page.waitForFunction(()=>{const n=document.querySelector('#page').innerHTML.length;if(n!==window.stoodAt)Object.assign(window,{stoodAt:n,stoodSince:performance.now()});return performance.now()-window.stoodSince>400;},null,{polling:50});
+ const drawn=await page.locator('#page').innerHTML();await page.evaluate(()=>window.release());await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));assert.equal(await page.locator('.evening-page').count(),0);assert.equal((await page.locator('#page').innerHTML()).length,drawn.length);
  await page.goBack();await ready();
  // A newer read answers first: the older one is dropped.
  await hold();await page.locator('.evening-head [data-action=evening-refresh]').click();await page.evaluate(()=>{window.decisions[0].captain='أحدث اسم';});
@@ -223,7 +225,9 @@ test('slow answers: the title stands at once, and what comes takes the places ke
  const page=await go(t,'home',{size:PHONE}),{line,ready}=parts(page);await line.getByText('لم تصل').waitFor();
  await page.evaluate(()=>{window.freed=new Promise(r=>{window.release=r;});const real=window.replies.admin_rounds;window.replies.admin_rounds=args=>window.freed.then(()=>real(args));});
  await line.click();await page.locator('.evening-page[aria-busy=true] h1').waitFor();assert.ok(await page.locator('.evening-wait').count()>0);assert.equal(await page.locator('.evening-clear,.evening-ended').count(),0);
- const top=await page.locator('.evening-page h1').evaluate(el=>el.getBoundingClientRect().top);await page.evaluate(()=>window.release());await ready();assert.equal(await page.locator('.evening-page h1').evaluate(el=>el.getBoundingClientRect().top),top);
+ // Read in one step: the page takes the place of its frame in between, and a heading that left has no place.
+ const at=()=>page.evaluate(()=>document.querySelector('.evening-page h1').getBoundingClientRect().top);
+ const top=await at();assert.ok(top>0);await page.evaluate(()=>window.release());await ready();assert.equal(await at(),top);
 });
 
 test('every word can be read in every style, and nothing is wider than a narrow phone',async t=>{
