@@ -4,7 +4,7 @@
 // through record lists. console-app.js wires it to the sheet and the routes.
 import {escapeHTML as E,number as N,counted} from './console-model.js';
 import {icon} from './console-views.js';
-import {markTabbar} from './console-daily-nav.js';
+import {markTabbar,shortLabel} from './console-daily-nav.js';
 
 // The phone's main destinations; everything else is under «المزيد» (the sidebar, raised as a bottom sheet).
 export const TAB_ROUTES=[['home','الرئيسية','squares-four'],['orders','الطلبات','package'],['followups','المؤجلة','calendar-blank'],['finance','التحصيل','wallet']];
@@ -14,9 +14,23 @@ export const desktop=()=>matchMedia('(min-width:1100px)').matches;
 export const phone=()=>matchMedia('(max-width:760px)').matches;
 export const calm=()=>document.documentElement.dataset.ncMotion==='reduce'||matchMedia('(prefers-reduced-motion:reduce)').matches;
 
+// An account that may not open all four has the next sections of its own work in their place: a store keeper opens hers from
+// the bar as a full account does.
+const OWN_TABS=['shipping','stock','invoices','transfers','peer-stock','captain-requests','pickups','rounds','rewards','decisions','catalogue','coverage','teams','staff'];
+// Four words in a row are told apart by their icons first: a section whose icon already stands in the bar has another there.
+const BAR_ICONS={transfers:'box-arrow-up','peer-stock':'share-network',pickups:'credit-card',rounds:'archive',staff:'user-plus'};
+/** The bar of an account that may open `routes`: up to four [section, short name, icon]…; none for one section alone. */
+export function tabRoutes(routes){
+ const open=new Map(routes.map(r=>[r[0],r])),tabs=TAB_ROUTES.filter(([id])=>open.has(id));
+ for(const id of OWN_TABS)if(tabs.length<TAB_ROUTES.length&&open.has(id)){
+  const own=open.get(id)[2];tabs.push([id,shortLabel(id),tabs.some(([,,symbol])=>symbol===own)?BAR_ICONS[id]||own:own]);
+ }
+ return tabs.length>1?tabs:[];
+}
+
 export function tabbar(route,routes){
- const allowed=new Set(routes.map(r=>r[0])),items=TAB_ROUTES.filter(([id])=>allowed.has(id));
- if(items.length<2)return '';
+ const items=tabRoutes(routes);
+ if(!items.length)return '';
  return `<nav class="tabbar" aria-label="التنقل السريع">${items.map(([id,label,i])=>`<a href="/console#${id}" class="tab-item" data-tab="${id}"${id===route?' aria-current="page"':''}><span class="tab-icon">${icon(i)}<b class="tab-badge" aria-hidden="true" hidden></b></span><span class="tab-label">${E(label)}</span><span class="sr-only tab-badge-text"></span></a>`).join('')}<button type="button" class="tab-item tab-more" data-action="menu" aria-controls="sidebar" aria-expanded="false"><span class="tab-icon">${icon('dots-three')}</span><span class="tab-label">المزيد</span></button></nav>`;
 }
 // What a badge counts, read after the label (the visible number alone says nothing to a screen reader).
@@ -36,17 +50,23 @@ export function setMenuExpanded(open){for(const b of document.querySelectorAll('
 // resume(hash) replays a hash navigation that a rewind carried back (see popped).
 export function createNavigator({resume}={}){
  // `at`: the position of the section entry on screen in this tab's history, so a step through it is Back or Forward.
+ // The places are kept here. The browser would put back its own after a rewind had landed, over the list that came meanwhile.
+ // It still does so for a page that is loaded again.
+ if('scrollRestoration' in history){history.scrollRestoration='manual';addEventListener('pagehide',()=>{history.scrollRestoration='auto';});addEventListener('pageshow',()=>{history.scrollRestoration='manual';});}
  const scrolls=new Map();let pending=null,ignore=0,waiters=null,overtook=null,at=history.state?.at??0,landing=null;
  const run=fn=>waiters?waiters.push(fn):fn();
  const flush=()=>{const w=waiters,h=overtook;waiters=null;overtook=null;w?.forEach(f=>f());if(h)resume?.(h);};
  return {
   leave(route){if(route)scrolls.set(route,window.scrollY);},
-  commit(route,{fromHistory=false,replace=false}={}){
+  // `list`: one of the lists of a section that has more than one (console-app.js, showList); each is an entry of its own.
+  commit(route,{fromHistory=false,replace=false,list=null}={}){
    if(fromHistory)return;
    const url='#'+route;
-   run(()=>{const same=replace||(history.state?.nc==='route'&&history.state.route===route),base=history.state?.at??at;at=same?base:base+1;const st={nc:'route',route,at};same?history.replaceState(st,'',url):history.pushState(st,'',url);});
+   run(()=>{const same=replace||(history.state?.nc==='route'&&history.state.route===route&&(history.state.list??null)===list),base=history.state?.at??at;at=same?base:base+1;const st={nc:'route',route,at,...(list?{list}:{})};same?history.replaceState(st,'',url):history.pushState(st,'',url);});
   },
-  stamp(route){history.replaceState({nc:'route',route,at},'','#'+route);},
+  stamp(route,list=null){history.replaceState({nc:'route',route,at,...(list?{list}:{})},'','#'+route);},
+  /** The position of the section entry on screen. */
+  position(){return at;},
   /** Which way a step through the history went: to an earlier section entry is Back, to a later one Forward. */
   step(state){const to=state?.at;if(typeof to!=='number')return 'fade';const way=to<at?'back':to>at?'forward':'fade';at=to;return way;},
   arrive(route,restore){

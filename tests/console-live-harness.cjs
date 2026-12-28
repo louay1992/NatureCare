@@ -54,6 +54,9 @@ window.supabase={createClient:()=>({
  auth:{getSession:async()=>({data:{session:window.signedOut?null:session}}),signInWithPassword:async()=>{window.signedOut=false;return {data:{session},error:null};},onAuthStateChange:f=>{window.authChange=f;return {};},stopAutoRefresh:()=>{}},
  from:table=>{const rows={captains:[{id:C1,name:'سامي',active:true,warehouse_id:W1},{id:C2,name:'نور',active:true,warehouse_id:W1}],warehouses:[{id:W1,name:'مستودع المزة'}],captain_balances:window.balances||[]}[table]||[];
   const q={then:(ok,err)=>Promise.resolve({data:rows,error:null}).then(ok,err)};for(const k of ['select','order','limit','range','eq'])q[k]=()=>q;return q;},
+ // An Edge Function: recorded beside the database calls, and answered (or refused with its own Arabic) by window.replies too.
+ functions:{invoke:(name,{body}={})=>{window.calls.push([name,body]);
+  return Promise.resolve(window.replies?.[name]?.(body)).then(answer,error=>({data:null,error:Object.assign(Error('Edge Function returned a non-2xx status code'),{context:{status:error.status,json:async()=>({error:error.message})}})}));}},
  storage:{from:()=>({upload:async()=>({error:null}),getPublicUrl:()=>({data:{publicUrl:''}})})},
  realtime:{setAuth:async()=>{},disconnect:async()=>{}},getChannels:()=>Object.values(window.rooms).flat(),
  channel:(topic,options)=>{const room={topic,private:options?.config?.private,on(type,filter,fn){if(filter.event==='changed')room.heard=fn;return room;},

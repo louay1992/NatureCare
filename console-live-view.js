@@ -13,7 +13,7 @@ const parse=html=>{const t=document.createElement('template');t.innerHTML=html;r
 // The page is drawn from a string, so the same string before and after a change says exactly what to touch: only the
 // texts, attributes and elements that differ change, and the rest of the page (an open menu, a scrolled table, the
 // focus, a field being typed in) is never rebuilt. What other modules add to the drawn page is skipped.
-const FOREIGN='[data-live],.wt-bar,.wt-open,.nc-view-list,.nc-save-view,.nc-scope-filter,.filter-bar,.console-read-note,.record-back,.nc-sequence,.nc-profile-shortcuts,[data-call-place=order]';
+const FOREIGN='[data-live],.wt-bar,.wt-open,.nc-view-list,.nc-save-view,.nc-scope-filter,.filter-bar,.console-read-note,.record-back,.nc-sequence,.nc-profile-shortcuts,.number-orders,[data-call-place=order]';
 const RECORD_KEYS=['rowOrder','opsFollowup','opsDecision','creqRow','exOrder','invoiceRow','transferRow','stockRow','movementRow','warehouseRow','homeOrder','subRow','transferOperation','pickRow'];
 const sign=n=>n.nodeType!==1?String(n.nodeType):[n.nodeName,n.id,n.classList[0]||'',Object.keys(n.dataset).join(),...RECORD_KEYS.map(k=>n.dataset[k]||'')].join('|');
 // A table's cells may stand in the staff member's own order (console-daily-tables.js): they are matched by column.
@@ -122,7 +122,8 @@ const NOTICE={
  invoice:['تغيّرت هذه الفاتورة وأنت تراجعها','يلزم مراجعة آخر نسخة قبل الاعتماد أو الرفض.','متابعة المراجعة'],
  transfer:['تغيّرت هذه المناقلة أثناء عملك عليها','يلزم مراجعة آخر نسخة قبل الحفظ. عرضها يغلق النموذج الحالي.','متابعة العمل']};
 /* host: state, html() (the page as drawn now), render(), busy(), held() (the open record is being edited), current() (the
-   open record {kind, id}), drawing() (grows each time the sheet is drawn anew), reopen(kind, id), canRead(route), and
+   open record {kind, id}), heard(topic, id) (a change was signalled in a room it is in, id null when it names none) and
+   listed(name, rows) (rows of a list that a live read brought), drawing() (grows each time the sheet is drawn anew), reopen(kind, id), canRead(route), and
    sections {name: {route, attr, slice, size, offset, key, total, plain(), read(), first()}}. A section may also have:
    active(), when its route shows more than one list; topics, the channels it hears when they are not its own name;
    hears(signal), false for one that cannot touch what is on screen; gapMs (listView); extra(value), what the page draws
@@ -161,7 +162,7 @@ export function consoleLive(host){
    tint(after.rows.filter(r=>{const x=row(a,name,r.id)[0],y=row(b,name,r.id)[0];return x&&y&&!x.isEqualNode(y);}).flatMap(r=>row(page,name,r.id)));
   }
   if(info.fresh)tint(info.fresh.flatMap(id=>row(page,name,id)));
-  chrome();
+  chrome();host.listed?.(name,after.rows);
  }
  // The page after `put` changed its state: in place where the section draws itself, whole otherwise.
  function draw(name,put){
@@ -381,6 +382,7 @@ export function consoleLive(host){
  }
  function hear(topic,signal){
   if(topic==='express')return true;
+  host.heard?.(topic,signal.id??null);
   const name=here(),r=opened(),mine=r?.section===topic&&(signal.id==null||signal.id===r.id);
   const listed=listens(name,topic)&&sections[name].hears?.(signal)!==false;
   if(!mine&&!listed)return false;
