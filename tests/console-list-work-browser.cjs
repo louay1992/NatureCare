@@ -159,7 +159,9 @@ test('the keyboard walks, opens, ticks, assigns and takes back, on an Arabic lay
  await page.keyboard.press('Control+x');assert.equal(await picked(page),0);
  await page.keyboard.press('Enter');await page.locator('#sheet-title',{hasText:'#159'}).waitFor();
  await page.keyboard.press('j');await page.locator('#sheet-title',{hasText:'#158'}).waitFor();
- await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').open);assert.equal(await at(page),'#158');
+ await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ // The window tells that it is closed a moment after it is, and then the row of the open order has the keyboard.
+ await page.waitForFunction(()=>document.activeElement.closest('[data-row-order]'));await page.waitForTimeout(60);assert.equal(await at(page),'#158');
  // The row that is stepped to stays above the bar.
  await page.keyboard.press('x');for(let i=0;i<30;i++)await page.keyboard.press('j');
  assert.equal(await at(page),'#128');const row=await line(page,128).boundingBox(),over=await page.locator('.nc-pickbar').boundingBox();
