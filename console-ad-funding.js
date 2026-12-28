@@ -5,7 +5,6 @@ import { createPartnerAccounts } from './console-ad-partner-accounts.js';
 import { createPartnerCalculator } from './console-ad-partner-calculator.js';
 import { arabicError, serviceError } from './console-errors.js';
 import { createLeaveGuard } from './console-feedback.js';
-import {resultOf} from './console-results.js';
 
 const TABS = [
   ['campaigns', 'الحملات', 'target'],
@@ -215,7 +214,7 @@ function queue(data, tab, query, currentFilter, pageLimit = 40) {
     <span>توقّف تفعيل ${counted(blocked, 'صفحة', '', { after: true })}. يلزم مراجعة صلاحيات الشركة وحساب الإعلان في Meta مرة واحدة.</span>
     ${currentFilter === 'company' ? '' : act('عرض الصفحات المتأثرة', 'company-pages')}</p>` : '';
   return `${notice}<section class="panel ads-queue" aria-labelledby="ads-queue-title">
-    <div class="panel-head ads-queue-head"><div><h2 id="ads-queue-title">${title}</h2><p data-ads-count${rows.length ? resultOf(rows.length, 'نتيجة') : ''}>${counted(rows.length, 'نتيجة')}</p></div>
+    <div class="panel-head ads-queue-head"><div><h2 id="ads-queue-title">${title}</h2><p data-ads-count${rows.length ? ` data-result="${counted(rows.length, 'نتيجة')}"` : ''}>${counted(rows.length, 'نتيجة')}</p></div>
       <form class="ads-filter" data-ads-filter><label class="field"><span>بحث</span><input type="search" name="query"
         autocomplete="off" placeholder="الاسم أو رقم المرجع" value="${E(query)}"></label>
       <label class="field"><span>الحالة</span><select name="filter"><option value="">كل الحالات</option>
