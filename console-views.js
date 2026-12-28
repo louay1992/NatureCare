@@ -16,6 +16,7 @@ import {incentivesPage} from './console-incentives.js';
 import {incentiveSettingsPage} from './console-incentive-settings.js';
 import {waitSupplyPage} from './console-wait-supply.js';
 import {tabbar} from './console-shell.js';
+import {cashShown,cashLine,cashNote,shortCount,shortMark,shortState} from './console-pickup-cash.js';
 import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted,amount,fitted} from './console-model.js';
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
@@ -228,18 +229,20 @@ function pickupAssignee(request) {
  if (request.status === 'pending') return 'بانتظار الإسناد';
  return request.status === 'paid' ? 'صُرف من المكتب' : '—';
 }
-function pickupActions(request, disabled) {
+// lead: the assignment is what this record asks for, so it is its first action.
+function pickupActions(request, disabled, lead) {
  if (disabled || request.status !== 'pending') return '';
- return button(request.captain ? 'إعادة الإسناد' : 'إسناد لكابتن', 'edit', 'earn-assign:' + request.id, 'secondary')
+ return button(request.captain ? 'إعادة الإسناد' : 'إسناد لكابتن', 'edit', 'earn-assign:' + request.id, lead ? 'primary' : 'secondary')
   + button('صرف من المكتب', 'earn-wd', request.id + ':paid', 'secondary')
   + button('رفض الطلب', 'earn-wd', request.id + ':reject', 'secondary');
 }
-const PICKUP_FILTERS = [['', 'الكل'], ['pending', 'قيد المتابعة'], ['unassigned', 'بانتظار الإسناد'],
+const PICKUP_FILTERS = [['', 'الكل'], ['pending', 'قيد المتابعة'], ['unassigned', 'بانتظار الإسناد'], ['short', 'نقد لا يكفي'],
  ['paid', 'المصروفة'], ['rejected', 'المرفوضة'], ['cancelled', 'الملغاة']];
-function pickupMatches(request, filters) {
+function pickupMatches(request, filters, cash) {
  let statusMatches = !filters.status || request.status === filters.status && !request.cancelled_by_owner;
  if (filters.status === 'unassigned') statusMatches = request.status === 'pending' && !request.captain_id;
  if (filters.status === 'cancelled') statusMatches = request.cancelled_by_owner;
+ if (filters.status === 'short') statusMatches = !!shortState(cash, request);
  return statusMatches && (!filters.captain || request.captain_id === filters.captain)
   && (!filters.province || request.province_id === filters.province);
 }
@@ -248,7 +251,8 @@ export function pickupPage(state) {
  const filters = state.filters || {};
  // The server filters by captain, province and status; the same rule runs here so an older database (without the
  // filtered function) and a list still loading after a filter change show only what matches.
- const rows = all.filter(request => pickupMatches(request, filters)
+ const cash = state.pickupCash, withCash = cashShown(cash), blind = filters.status === 'short' && !cash?.result;
+ const rows = all.filter(request => pickupMatches(request, filters, cash)
   && matches(state.query, request.request_no, request.name, request.recipient_name,
    request.recipient_phone, request.phone, request.area, request.captain));
  const counts = result?.counts;
@@ -259,9 +263,12 @@ export function pickupPage(state) {
  const captains = result?.filter_captains || result?.captains || [], provinces = result?.provinces || [];
  const scope = [filters.captain && 'الكابتن ' + (captains.find(c => c.id === filters.captain)?.name || ''),
   filters.province && 'محافظة ' + (provinces.find(p => p.id === filters.province)?.name || '')].filter(Boolean).join(' · ');
- const tabs = `<div class="segmented pickup-status-tabs" role="tablist" aria-label="حالة طلب القبض">${PICKUP_FILTERS.map(([key, label]) => {
-  const n = counts ? counts[key || 'all'] : null, on = (filters.status || '') === key;
-  return `<button type="button" role="tab" aria-selected="${on}" class="button secondary ${on ? 'selected' : ''}" data-action="pickup-status" data-value="${key}"><span>${E(label)}</span>${n == null ? '' : `<b class="count-label">${N(n)}</b>`}</button>`;
+ // The filter of the short ones holds every one of the server's answer; a count that is not known is never a zero.
+ const whole = ['', 'pending', 'short'].includes(filters.status || '') && !(Number(result?.total) > all.length);
+ const shorts = withCash ? cash.error ? '—' : shortCount(cash, filters, all, whole) : null;
+ const tabs = `<div class="segmented pickup-status-tabs" role="tablist" aria-label="حالة طلب القبض">${PICKUP_FILTERS.filter(([key]) => key !== 'short' || withCash).map(([key, label]) => {
+  const n = key === 'short' ? shorts : counts ? counts[key || 'all'] : null, on = (filters.status || '') === key;
+  return `<button type="button" role="tab" aria-selected="${on}" class="button secondary ${on ? 'selected' : ''}" data-action="pickup-status" data-value="${key}"><span>${E(label)}</span>${n == null ? '' : `<b class="count-label">${n === '—' ? n : N(n)}</b>`}</button>`;
  }).join('')}</div>`;
  const active = filters.status || filters.captain || filters.province || state.query;
  const phone = onPhone(), choices = `${control('كابتن القبض', 'captain', [['', 'كل الكباتن'], ...captains.map(c => [c.id, c.name + (c.active === false ? ' · غير فعّال' : '')])], filters.captain)}
@@ -282,25 +289,26 @@ export function pickupPage(state) {
  // The server total counts only when the answer was filtered the way the page is now (an older database ignores them).
  const echo = result?.filters, sameFilters = echo && (echo.captain || '') === (filters.captain || '')
   && (echo.province || '') === (filters.province || '') && (echo.status || '') === (filters.status || '');
- const total = sameFilters ? Number(result.total) : NaN;
- const shown = result && !pickup.loading ? `<p class="pickup-count" role="status">${Number.isFinite(total) && total > rows.length && !state.query
+ const total = filters.status === 'short' ? Number(shorts ?? NaN) : sameFilters ? Number(result.total) : NaN;
+ const shown = result && !pickup.loading && !blind ? `<p class="pickup-count" role="status">${Number.isFinite(total) && total > rows.length && !state.query
   ? `يعرض أحدث ${N(rows.length)} من ${counted(total,'طلب','مطابق',{after:true})}`
   : counted(rows.length,'طلب',active ? 'مطابق' : '')}${scope ? ' · ' + E(scope) : ''}</p>` : '';
- const list = rows.length ? phone ? phoneCards(rows.map(request => phoneCard({action: 'pickup-details', value: request.id, attrs: 'data-pickup-row',
+ const marked = request => withCash ? shortMark(cash, request) : '';
+ const list = rows.length ? phone ? phoneCards(rows.map(request => phoneCard({action: 'pickup-details', value: request.id, attrs: `data-pickup-row="${E(request.id)}"`,
    title: request.recipient_name || request.name, tag: badge(...pickupState(request)),
    lines: [`#${request.request_no || '—'} · ${date(request.requested_at)}`, [[request.province, request.area].filter(Boolean).join('، ') || 'بلا منطقة', pickupAssignee(request)].join(' · ')],
-   amount: E(M(request.amount)), side: `الصافي ${E(M(request.net ?? request.amount))}`})), 'طلبات القبض')
+   amount: E(M(request.amount)), side: `الصافي ${E(M(request.net ?? request.amount))}`, flags: marked(request) && `<span class="record-card-flags">${marked(request)}</span>`})), 'طلبات القبض')
   : `<div class="list">${rows.map(request => `
-  <article class="list-row pickup-row">
+  <article class="list-row pickup-row"${withCash ? ` data-pickup-row="${E(request.id)}"` : ''}>
    <span class="round-icon ${pickupState(request)[1]}">${icon('wallet')}</span>
    <div class="grow">
     <h3>طلب قبض ${request.request_no ? '#' + E(request.request_no) : '—'} · ${E(request.recipient_name || request.name)}</h3>
-    <p>${badge(...pickupState(request))} · ${date(request.requested_at)} · ${E([request.province, request.area].filter(Boolean).join(' · ') || 'بلا منطقة')}</p>
+    <p>${badge(...pickupState(request))}${marked(request)} · ${date(request.requested_at)} · ${E([request.province, request.area].filter(Boolean).join(' · ') || 'بلا منطقة')}</p>
     <p>${E(pickupAssignee(request))} · الصافي ${M(request.net ?? request.amount)} · الأجرة ${M(request.fee || 0)}</p>
    </div>
    <strong class="amount">${M(request.amount)}</strong>
    ${button('تفاصيل طلب القبض', 'pickup-details', request.id, 'secondary', 'arrow-left')}
-  </article>`).join('')}</div>` : result && !pickup.loading && !pickup.error
+  </article>`).join('')}</div>` : result && !pickup.loading && !pickup.error && !blind
    ? noRows({filtered: !!active, clear: clearButton('pickups-clear'), title: 'لا طلبات قبض بعد', text: 'تظهر هنا طلبات القبض بعد إرسالها من التطبيقات.', icon: 'wallet'}) : '';
  return `${phone ? phoneStrip([['قيد المتابعة', known(counted(pendingCount, 'طلب')), scope], ['المبلغ المحجوز', known(M(held))], ['صافي التسليم', known(M(net))]]) : `<section class="metrics three">
   ${metric('طلبات قيد المتابعة', known(N(pendingCount)), scope || 'كل الكباتن والمحافظات', 'wallet')}
@@ -308,18 +316,19 @@ export function pickupPage(state) {
   ${metric('صافي التسليم', known(M(net)), 'بعد أجرة القبض المحفوظة', 'credit-card')}
  </section>`}<section class="panel" aria-busy="${!!pickup.loading}">
   ${listHead('سجل طلبات القبض', 'الفلاتر تبحث في كامل السجل على الخادم، ويُعرض أحدث 300 طلب مطابق مع إيصالات الصرف.', phone ? '' : button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
-  ${controls}${error}${legacy}${loading}${shown}${list}
+  ${controls}${error}${withCash ? cashLine(cash) : ''}${legacy}${loading}${shown}${list}
  </section>`;
 }
-export function pickupSheet(request, {disabled = false} = {}) {
+// cash: what is known of the captain's cash; write: the account may assign.
+export function pickupSheet(request, {disabled = false, cash = null, write = true} = {}) {
  const field = (label, value) => `<div><dt>${E(label)}</dt><dd>${E(value || '—')}</dd></div>`;
  const events = Array.isArray(request.events) ? request.events : [];
- const complete = request.status === 'paid';
+ const complete = request.status === 'paid', note = cashShown(cash) ? cashNote(cash, request) : '', lead = !!note && write && !disabled;
  return `<header class="sheet-head">
   <div><h2 id="sheet-title">${complete ? 'إيصال طلب القبض' : 'طلب القبض'} ${request.request_no ? '#' + E(request.request_no) : ''}</h2><p>${E(request.name)}</p></div>
   ${button('إغلاق', 'close', '', 'icon-button', 'x')}
  </header><div class="sheet-body">
-  ${badge(...pickupState(request))}
+  ${badge(...pickupState(request))}${note}
   <dl class="transfer-facts">
    ${field('المستلم', request.recipient_name || request.name)}
    <div><dt>رقم التواصل</dt><dd>${contactLine(request.recipient_phone || request.phone, request.recipient_name || request.name) || '—'}</dd></div>
@@ -338,8 +347,8 @@ export function pickupSheet(request, {disabled = false} = {}) {
   ${events.length ? `<section><h3>متابعة الطلب</h3>${events.map(event => `
    <p>${date(event.at || event.created_at)} · ${E(event.label || event.kind || event.event || 'تحديث الطلب')}${event.note ? ' · ' + E(event.note) : ''}</p>`).join('')}
   </section>` : ''}
- </div><footer class="sheet-footer">
-  ${button('تم', 'close', '', 'primary')}${pickupActions(request, disabled)}
+ </div><footer class="sheet-footer${lead ? ' pc-lead' : ''}">
+  ${lead ? '' : button('تم', 'close', '', 'primary')}${pickupActions(request, disabled, lead)}
  </footer>`;
 }
 
@@ -358,9 +367,9 @@ function rewards(s){
  const negative=(e.negative||[]).length?`<section class="panel">${foldHead('أرصدة سالبة','تغطيها الأرباح اللاحقة؛ لا يُسمح بالقبض حتى يصبح الرصيد موجبًا.')}${phone?phoneCards(e.negative.map(n=>phoneCard({attrs:`data-earn-row="${E(n.id)}"`,title:n.name+' · '+(ROLE_NAMES[n.role]||n.role||''),tag:`<b class="amount">${amount(n.balance,undefined,{kind:'amount'})}</b>`,
    lines:[n.cause&&{short:(n.cause.reason||'')+' · '+date(n.cause.at)}],flags:button('الكشف','earn-statement',n.id,'text')+(s.error?'':button('حسم أو مكافأة','edit','earn-adjust:'+n.id,'text'))})),'أرصدة سالبة'):`<div class="list">${e.negative.map(n=>`<article class="list-row"><span class="round-icon red">${icon('warning-circle')}</span><div class="grow"><h3>${E(n.name)} · ${E(ROLE_NAMES[n.role]||n.role||'')}</h3><p>${n.cause?E(n.cause.reason||'')+' · '+date(n.cause.at):''}</p></div><b class="amount">${M(n.balance)}</b>${button('الكشف','earn-statement',n.id,'text')}${s.error?'':button('حسم أو مكافأة','edit','earn-adjust:'+n.id,'text')}</article>`).join('')}</div>`}</section>`:'';
  const STAGES={in_progress:'الكابتن في الطريق',no_answer:'لم تردّ على الكابتن',closed:'هاتفها مغلق',other:'ملاحظة من الكابتن'};
- const requests=(e.withdrawals||[]).length?`<section class="panel">${foldHead('طلبات القبض','المبلغ الكامل محجوز من الرصيد حتى التسليم أو الرفض. يسلّمه كابتن المنطقة بعد خصم أجرته، أو يُصرف من المكتب.',phone?button('فتح طلبات القبض','route','pickups','icon-button','arrow-left'):'')}${phone?phoneCards(e.withdrawals.map(w=>phoneCard({attrs:`data-earn-row="${E(w.id)}"`,title:w.name,tag:w.captain?badge('مع الكابتن '+w.captain,'blue'):badge('بانتظار الإسناد','amber'),
+ const requests=(e.withdrawals||[]).length?`<section class="panel">${foldHead('طلبات القبض','المبلغ الكامل محجوز من الرصيد حتى التسليم أو الرفض. يسلّمه كابتن المنطقة بعد خصم أجرته، أو يُصرف من المكتب.',phone?button('فتح طلبات القبض','route','pickups','icon-button','arrow-left'):'')}${phone?phoneCards(e.withdrawals.map(w=>phoneCard({attrs:`data-earn-row="${E(w.id)}" data-pickup-row="${E(w.id)}"`,title:w.name,tag:w.captain?badge('مع الكابتن '+w.captain,'blue'):badge('بانتظار الإسناد','amber'),
    lines:[{html:`${w.request_no?`<bdi dir="ltr">#${E(w.request_no)}</bdi> · `:''}${date(w.requested_at)}${w.area?' · '+E(w.area):''}`},(w.stage||w.stage_note)&&{short:[w.stage&&(STAGES[w.stage]||w.stage),w.stage_note&&'«'+w.stage_note+'»'].filter(Boolean).join(' · ')}],
-   amount:M(w.amount),side:`يُدفع ${M(w.net??w.amount)}`,foot:s.error?'':button('تم الصرف','earn-wd',w.id+':paid','primary')+button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('رفض','earn-wd',w.id+':reject','secondary')})),'طلبات القبض'):`<div class="list">${e.withdrawals.map(w=>`<article class="list-row"><span class="round-icon amber">${icon('wallet')}</span><div class="grow"><h3>${w.request_no?'#'+E(w.request_no)+' · ':''}${E(w.name)}</h3><p>${date(w.requested_at)}${w.area?' · '+E(w.area):''} · ${w.captain?'مع الكابتن '+E(w.captain):badge('بانتظار الإسناد','amber')}${w.stage?' · '+E(STAGES[w.stage]||w.stage):''}${w.stage_note?' · «'+E(w.stage_note)+'»':''}</p><p>المستحق للدفع ${M(w.net??w.amount)} · أجرة الكابتن ${M(w.fee||0)} · الرصيد بعد الحجز ${M(w.balance)}</p></div><b class="amount">${M(w.amount)}</b>${s.error?'':button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('تم الصرف','earn-wd',w.id+':paid','primary')+button('رفض','earn-wd',w.id+':reject','secondary')}</article>`).join('')}</div>`}</section>`:'';
+   amount:M(w.amount),side:`يُدفع ${M(w.net??w.amount)}`,foot:s.error?'':button('تم الصرف','earn-wd',w.id+':paid','primary')+button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('رفض','earn-wd',w.id+':reject','secondary')})),'طلبات القبض'):`<div class="list">${e.withdrawals.map(w=>`<article class="list-row" data-pickup-row="${E(w.id)}"><span class="round-icon amber">${icon('wallet')}</span><div class="grow"><h3>${w.request_no?'#'+E(w.request_no)+' · ':''}${E(w.name)}</h3><p>${date(w.requested_at)}${w.area?' · '+E(w.area):''} · ${w.captain?'مع الكابتن '+E(w.captain):badge('بانتظار الإسناد','amber')}${w.stage?' · '+E(STAGES[w.stage]||w.stage):''}${w.stage_note?' · «'+E(w.stage_note)+'»':''}</p><p>المستحق للدفع ${M(w.net??w.amount)} · أجرة الكابتن ${M(w.fee||0)} · الرصيد بعد الحجز ${M(w.balance)}</p></div><b class="amount">${M(w.amount)}</b>${s.error?'':button(w.captain?'إعادة الإسناد':'إسناد لكابتن','edit','earn-assign:'+w.id,'secondary')+button('تم الصرف','earn-wd',w.id+':paid','primary')+button('رفض','earn-wd',w.id+':reject','secondary')}</article>`).join('')}</div>`}</section>`:'';
  const people=`<section class="panel">${panelHead('أرصدة الأشخاص','رصيد كل شخص وكشفه والحسم والمكافأة من صفحة المستخدمين.',button('فتح المستخدمين','route','staff','secondary','users-three'))}</section>`;
  const strip=phone?phoneStrip([['الأرصدة الموجبة',M(totals.positive||0),''],['قيد القبض',M(totals.held||0),''],['أرصدة سالبة',N((e.negative||[]).length),'']]):'';
  return `${strip||`<section class="metrics three">${metric('مجموع الأرصدة الموجبة',M(totals.positive||0),'عدد الحسابات: '+N(totals.people||0),'wallet')}${metric('قيد القبض',M(totals.held||0),'طلبات بانتظار الصرف','credit-card')}${metric('أرصدة سالبة',N((e.negative||[]).length),'تحتاج متابعة','warning-circle')}</section>`}${negative}${phone&&requests?'':`<section class="panel">${panelHead('طلبات القبض','السجل والحالات والإيصالات في صفحة مستقلة.',button('فتح طلبات القبض','route','pickups','secondary','arrow-left'))}</section>`}${requests}${settings}${offersPanel(s)}${people}`;
