@@ -2,8 +2,9 @@
 // round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
 // its lists and record the administration's answers.
 import {recordBar} from './console-record-bar.js';
-import {escapeHTML as E,number as N,money as M,date,shortDate,hourWord,hours,clock,dayKey,ago,change,counted} from './console-model.js';
-import {icon,button,badge,empty,noRows,clearButton,listHead,attentionRow} from './console-views.js';
+import {escapeHTML as E,number as N,money as M,date,shortDate,hourWord,hours,clock,dayKey,change,counted,waiting} from './console-model.js';
+import {icon,button,badge,empty,noRows,clearButton,listHead} from './console-views.js';
+import {tasksLeft,queueMark} from './console-presentation.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
 import {arabicError,missingFunction,unknownOutcome} from './console-errors.js';
 import {working,withBusy,showFieldErrors,tellForm} from './console-feedback.js';
@@ -12,18 +13,11 @@ import {contact,person} from './console-contact.js';
 import {tick,tickAll,tickCell,tickLine,tickMode} from './console-list-work.js';
 import {followupItem} from './console-list-steps.js';
 import {resultForm,resultArgs,typedIn,typeInto,openNew,choose,follow as followForm,callNote,refusal,resultSaid} from './console-followup-result.js';
+import {OPS_ROUTES,OPS_PAGE,blankCaptainOps} from './console-state.js';
+import {callable,captainSummary} from './console-home-work.js';
+import {ACTORS} from './console-order-page.js';
+import {resultOf} from './console-results.js';
 
-export const OPS_ROUTES=['followups','decisions','rounds','versions'];
-export const OPS_PAGE=50;
-export const blankCaptainOps=()=>({
- followups:{filter:'postponed',offset:0,result:null,loading:false,error:''},
- decisions:{status:'open',offset:0,result:null,loading:false,error:''},
- rounds:{status:'submitted',captain:'',offset:0,result:null,loading:false,error:''},
- versions:{filter:'all',result:null,latest:null,loading:false,error:''},
- summary:null,
- // Whether the server can record what a call ended with (admin_followup_result): null until a list of follow-ups says so.
- results:null
-});
 
 const FOLLOWUP_TABS=[['postponed','المؤجلة'],['due','المستحقة'],['overdue','المتأخرة'],['repeated','متكررة التأجيل'],['calls','مواعيد الاتصال']];
 const DECISION_TABS=[['open','مفتوحة'],['answered','تم الرد'],['closed','مغلقة']];
@@ -36,9 +30,6 @@ export const DECISION_REASONS={price:'السعر',address:'العنوان',produ
 const DECISION_STATES={open:['بانتظار الرد','amber'],answered:['تم الرد','blue'],closed:['مغلق','gray']};
 const ROUND_STATES={submitted:['بانتظار المراجعة','amber'],acknowledged:['روجعت','green']};
 const ORDER_STATUS={new:'جديد',assigned:'مسند',in_delivery:'قيد التوصيل',delivered:'تم التسليم',cancelled:'ملغى',no_answer:'لم يرد',closed:'مغلق',other:'ملاحظة أخرى',returned:'مرتجع',rejected:'مرفوض'};
-const ACTORS={admin:'الإدارة',marketer:'المسوّقة',captain:'الكابتن',system:'النظام',baseline:'النظام',other:'مستخدم'};
-const FIELDS={address:'العنوان',map_url:'رابط الموقع',governorate:'المحافظة (نص)',province:'المحافظة',area:'المنطقة',total:'المبلغ المطلوب',items_total:'قيمة المنتجات',delivery_fee:'أجرة التوصيل',items:'المنتجات'};
-const MONEY_FIELDS=new Set(['total','items_total','delivery_fee']);
 
 // Damascus time, like the rest of the console.
 const valid=v=>v&&Number.isFinite(Date.parse(v));
@@ -51,10 +42,14 @@ export function deliveryWindow(from,to){
  return date(from)+' – '+(dayKey(from)===dayKey(to)?clock(to):date(to));
 }
 const fact=(label,value)=>`<div><dt>${E(label)}</dt><dd>${value==null||value===''?'—':value}</dd></div>`;
+// Counts that are on their way are «…»; those that could not be read, or that the server does not give, are not there.
+const unread=slice=>slice.result||slice.error?null:undefined;
 const tabs=(label,list,current,counts,action)=>`<div class="segmented ops-tabs" role="tablist" aria-label="${E(label)}">${list.map(([k,l])=>{
- const n=counts&&counts[k]!=null?Number(counts[k]):null;
- return `<button type="button" role="tab" aria-selected="${k===current}" class="button secondary ${k===current?'selected':''}" data-action="${action}" data-value="${k}"><span>${E(l)}</span>${n==null?'':`<b class="ops-count">${N(n)}</b>`}</button>`;
+ const n=counts&&counts[k]!=null?N(Number(counts[k])):counts===undefined?'…':null;
+ return `<button type="button" role="tab" aria-selected="${k===current}" class="button secondary ${k===current?'selected':''}" data-action="${action}" data-value="${k}"><span>${E(l)}</span>${n==null?'':`<b class="ops-count">${n}</b>`}</button>`;
 }).join('')}</div>`;
+// What the list says of itself: the server's count of its tab, or its rows when one page holds them all.
+const said=(st,rows,total,noun)=>st.loading||!rows.length?'':resultOf(total??(!st.offset&&rows.length<OPS_PAGE?rows.length:null),noun);
 const pager=(slice,action)=>{
  const rows=slice.result?.rows?.length||0;
  if(!slice.offset&&rows<OPS_PAGE)return '';
@@ -66,8 +61,8 @@ const pager=(slice,action)=>{
 const opsHead=(title,caption,tabRow,more='',extra='')=>onPhone()?`<h2 class="sr-only">${E(title)}</h2>${phoneTools(tabRow,more)}`
  :`${listHead(title,caption,button('تحديث','ops-refresh','','secondary','arrows-clockwise'))}
   <div class="toolbar">${tabRow}${extra}</div>`;
-const status=(slice,what)=>slice.error?`<div class="inventory-status" role="alert"><p>${E(slice.error)}</p>${button('إعادة المحاولة','ops-refresh')}</div>`
- :slice.loading?`<p class="padded" role="status" aria-live="polite">جارٍ تحميل ${E(what)}…</p>`:'';
+const status=(slice,what,sizes)=>slice.error?`<div class="inventory-status" role="alert"><p>${E(slice.error)}</p>${button('إعادة المحاولة','ops-refresh')}</div>`
+ :slice.loading&&!slice.result?waiting('جارٍ تحميل '+E(what),sizes):'';
 const ops=s=>s.captainOps||blankCaptainOps();
 
 // ---- Follow-ups ----
@@ -81,7 +76,6 @@ function confirmedBadge(f){
  return f.confirmed?badge('مؤكد','green'):badge('مقترح','amber');
 }
 // The function that gives the customer's number is the one that came with the results of a call (20261231033000).
-const callable=f=>f?.customer_phone!==undefined;
 const customerPhone=f=>contact(f.customer_phone,'الزبون '+(f.customer||''),{tab:false});
 function followupFlags(f){
  const flags=[];
@@ -103,6 +97,7 @@ function followupCards(rows,picks){
 }
 export function followupsPage(s){
  const st=ops(s).followups,res=st.result,rows=res?.rows||[],picks=s.picks?.('followups')||null;
+ tasksLeft('followups',res?.counts?.postponed);
  const many=new Set(rows.map(f=>f.province).filter(Boolean)).size>1;
  const table=rows.length?`${compact()?followupCards(rows,picks):`<div class="table-scroll"><table class="ops-table"><thead><tr><th${tickCell(picks)}>${tickAll(picks)}الطلب</th><th>الزبون</th><th>الكابتن</th><th>المنطقة</th><th>السبب</th><th>فترة التوصيل</th><th>موعد الاتصال</th><th>مرات التأجيل</th><th>تنبيه</th></tr></thead>
   <tbody>${rows.map(f=>`<tr data-ops-followup="${E(f.id)}"${picks?.has(f.id)?' data-picked':''}>
@@ -112,9 +107,9 @@ export function followupsPage(s){
    <td>${f.kind==='postpone'?`<span class="ops-when">${appointment(f.deliver_from,f.deliver_to).split(/(?<= –) /).map(x=>`<span>${E(x)}</span>`).join(' ')}</span><div class="ops-confirm">${confirmedBadge(f)} ${unanswered(f)}</div>`:unanswered(f)||'—'}</td>
    <td>${E(called(f.due_at))}</td>
    <td>${f.kind==='postpone'?`<b>${N(f.postpone_count||0)}</b>`:'—'}</td><td>${followupFlags(f)}</td></tr>`).join('')}</tbody></table></div>`}${pager(st,'ops-page')}`
-  :res&&!st.loading&&!st.error?empty('لا متابعات هنا','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','','calendar-blank'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||null,'ops-tab'),rows.length&&compact()?tickMode(picks):'')}
-  ${status(st,'المتابعات')}${table}</section>`;
+  :res&&!st.loading&&!st.error?empty('لا متابعات هنا','تظهر هنا الطلبات المؤجلة ومواعيد الاتصال التي سجّلها الكباتن.','','',st.filter==='postponed'?queueMark('followups','calendar-blank'):'calendar-blank'):'';
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,res?.counts?.[st.filter],'متابعة')}>${opsHead('متابعات الكباتن المفتوحة','الوقت بتوقيت دمشق. «مقترح» موعد لم يؤكده الزبون بعد.',tabs('أقسام المتابعة',FOLLOWUP_TABS,st.filter,res?.counts||unread(st),'ops-tab'),(res?rows.length:!st.error)&&compact()?tickMode(picks):'')}
+  ${status(st,'المتابعات',{row:46,card:92})}${table}</section>`;
 }
 function eventText(v){
  const d=v.data||{},parts=[];
@@ -132,7 +127,7 @@ function eventText(v){
 /** form: that of what the call ended with (console-followup-result.js), for an account that may record it. */
 export function followupSheet(f,form=''){
  const events=Array.isArray(f.events)?f.events:[],calls=callable(f);
- return `<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">متابعة الطلب <bdi dir="ltr">#${E(f.order_no)}</bdi></h2><p>${E(f.customer||'')} · ${E(f.captain||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
+ return `<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">متابعة الطلب <bdi dir="ltr">#${E(f.order_no)}</bdi></h2><p>${E(f.customer||'')} · ${E(f.captain||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>
  <div class="sheet-body">
   ${calls?`${f.escalated?`<div class="button-row">${badge('مُصعّد للإدارة','red')}</div>`:''}${f.kind==='postpone'?postponedNote(f):callNote(f)}
   ${f.customer_phone?`<p class="call-number">${person('الزبون',f.customer||'الزبون',f.customer_phone)}</p>`:''}${form}`
@@ -148,12 +143,13 @@ export function followupSheet(f,form=''){
   ${f.note?`<p class="note-pill captain wide-note">${icon('truck')}<span><b>ملاحظة الكابتن الداخلية:</b> ${E(f.note)}</span></p>`:''}
   ${f.shared_note?`<p class="note-pill admin wide-note">${icon('note-pencil')}<span><b>ملاحظة تراها المسوّقة:</b> ${E(f.shared_note)}</span></p>`:''}
   <section class="detail-block ops-events"><h3>سجل المتابعة</h3>${events.length?`<ol class="ops-timeline">${events.map(v=>`<li><b>${E(EVENTS[v.kind]||v.kind)}</b><span>${E(ACTORS[v.actor_kind]||'')} · ${E(date(v.at))}</span>${eventText(v)?`<small>${E(eventText(v))}</small>`:''}</li>`).join('')}</ol>`:'<p class="muted">لا أحداث مسجّلة بعد.</p>'}</section>
- </div><footer class="sheet-footer">${button('عرض الطلب','order',f.order_id,form?'secondary':'primary','package')}${button('إغلاق','close','','secondary')}</footer>`;
+ </div><footer class="sheet-footer" role="presentation">${button('عرض الطلب','order',f.order_id,form?'secondary':'primary','package')}${button('إغلاق','close','','secondary')}</footer>`;
 }
 
 // ---- Decision requests ----
 export function decisionsPage(s){
  const st=ops(s).decisions,res=st.result,rows=res?.rows||[];
+ tasksLeft('decisions',res?.counts?.open);
  const reply=d=>d.status==='closed'?'التفاصيل':d.status==='answered'?'رد جديد':'الرد على الطلب';
  const list=rows.length&&onPhone()?phoneCards(rows.map(d=>phoneCard({action:'ops-decision',value:d.id,attrs:`data-ops-decision="${E(d.id)}"`,title:`طلب #${d.order_no} · ${DECISION_REASONS[d.reason]||d.reason}`,
    tag:badge(...(DECISION_STATES[d.status]||['—','gray'])),lines:[['الكابتن '+(d.captain||'—'),d.customer?'الزبون '+d.customer:''].filter(Boolean).join(' · '),d.note&&{short:d.note},d.answer&&{short:'رد الإدارة: '+d.answer}],
@@ -165,9 +161,9 @@ export function decisionsPage(s){
    ${d.note?`<p class="ops-note">${E(d.note)}</p>`:''}
    ${d.answer?`<p class="ops-answer"><b>رد الإدارة:</b> ${E(d.answer)}${d.answered_by?' · '+E(d.answered_by):''}${d.answered_at?' · '+E(date(d.answered_at)):''}</p>`:''}</div>
   ${button(reply(d),'ops-decision',d.id,d.status==='open'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
-  :res&&!st.loading&&!st.error?empty('لا طلبات قرار هنا','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','','note-pencil'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:null,'ops-tab'))}
-  ${status(st,'الطلبات')}${list}</section>`;
+  :res&&!st.loading&&!st.error?empty('لا طلبات قرار هنا','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','',st.status==='open'?queueMark('decisions','note-pencil'):'note-pencil'):'';
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,res?.counts?.[st.status],'طلب')}>${opsHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:unread(st),'ops-tab'))}
+  ${status(st,'الطلبات',{row:116,head:0,card:118})}${list}</section>`;
 }
 export function decisionSheet(d){
  const [label,tone]=DECISION_STATES[d.status]||['—','gray'],open=d.status!=='closed';
@@ -180,9 +176,9 @@ export function decisionSheet(d){
   ${open?`<label class="field wide"><span>${d.answer?'رد جديد يحل محل السابق':'رد الإدارة'}</span><textarea name="answer" rows="4" maxlength="1000" aria-describedby="ops-form-error"></textarea></label>
    <p class="info-note">${icon('shield-check')} يصل الرد إلى الكابتن إشعارًا ويظهر في الطلب لديه. «إرسال وإغلاق» يغلق الطلب فلا ينتظر ردًا آخر.</p>`:''}
   <div id="ops-form-error" class="form-error" role="alert"></div></div>`;
- const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">طلب قرار · الطلب <bdi dir="ltr">#${E(d.order_no)}</bdi></h2><p>${E(DECISION_REASONS[d.reason]||'')} · ${E(d.captain||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
- if(!open)return head+body+`<footer class="sheet-footer">${button('عرض الطلب','order',d.order_id,'primary','package')}${button('إغلاق','close','','secondary')}</footer>`;
- return head+`<form id="ops-decision-form" data-id="${E(d.id)}" novalidate>${body}<footer class="sheet-footer">${button('عرض الطلب','order',d.order_id,'text','package')}
+ const head=`<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">طلب قرار · الطلب <bdi dir="ltr">#${E(d.order_no)}</bdi></h2><p>${E(DECISION_REASONS[d.reason]||'')} · ${E(d.captain||'')}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ if(!open)return head+body+`<footer class="sheet-footer" role="presentation">${button('عرض الطلب','order',d.order_id,'primary','package')}${button('إغلاق','close','','secondary')}</footer>`;
+ return head+`<form id="ops-decision-form" data-id="${E(d.id)}" novalidate>${body}<footer class="sheet-footer" role="presentation">${button('عرض الطلب','order',d.order_id,'text','package')}
   <button type="submit" class="button secondary" value="send">${icon('check')}<span>إرسال الرد</span></button>
   <button type="submit" class="button primary" value="close">${icon('check-circle')}<span>إرسال وإغلاق</span></button></footer></form>`;
 }
@@ -192,7 +188,7 @@ const ROUND_NOTE='تأكيد المراجعة يسجّل أن الإدارة ر�
 export function roundsPage(s){
  const st=ops(s).rounds,res=st.result,rows=res?.rows||[],captains=s.data?.captains||[];
  const captain=`<label class="filter-control"><span class="sr-only">الكابتن</span><select data-ops-field="captain" aria-label="الكابتن"><option value="">كل الكباتن</option>${captains.map(c=>`<option value="${E(c.id)}"${c.id===st.captain?' selected':''}>${E(c.name)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
- const counts=res&&Number.isFinite(Number(res.open))?{submitted:res.open}:null;
+ const counts=res&&Number.isFinite(Number(res.open))?{submitted:res.open}:unread(st);tasksLeft('rounds',counts?.submitted);
  const list=rows.length&&onPhone()?phoneCards(rows.map(r=>{const sn=r.snapshot||{},m=sn.money||{};return phoneCard({action:'ops-round',value:r.id,attrs:`data-ops-round="${E(r.id)}"`,title:`الجولة #${r.round_no} · ${r.captain||'—'}`,
    tag:badge(...(ROUND_STATES[r.status]||['—','gray'])),lines:[deliveryWindow(r.period_from,r.period_to),`المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}`],
    amount:E(M(m.closing??0,sn.currency||'ل.س')),side:'العهدة عند الإقفال'});}),'جولات الكباتن')+pager(st,'ops-page')
@@ -202,8 +198,8 @@ export function roundsPage(s){
    <p>${E(deliveryWindow(r.period_from,r.period_to))} · المسلّم ${N((sn.delivered||[]).length)} · المؤجل ${N((sn.postponed||[]).length)} · للإرجاع ${N((sn.returns||[]).length)}</p></div>
   <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
   ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
-  :res&&!st.loading&&!st.error?noRows({filtered:!!st.captain,clear:clearButton('ops-clear'),title:'لا جولات هنا',text:'يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.',icon:'check-circle'}):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab'),
+  :res&&!st.loading&&!st.error?noRows({filtered:!!st.captain,clear:clearButton('ops-clear'),title:'لا جولات هنا',text:'يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.',icon:st.status==='submitted'?queueMark('rounds','check-circle'):'check-circle'}):'';
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,null,'جولة')}>${opsHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab'),
    onPhone()?phoneFilters('round-filters',captain,{active:st.captain?1:0,clear:clearFilters('ops-clear')}):'',captain)}
   ${onPhone()?foldNote(ROUND_NOTE):`<p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>`}
   ${status(st,'الجولات')}${list}</section>`;
@@ -219,7 +215,7 @@ export function versionState(captain,latest){
 }
 export function versionsPage(s){
  const st=ops(s).versions,rows=st.result?.rows||[],latest=officialLatest(st);
- const counts=rows.length?{all:rows.length,behind:rows.filter(c=>versionState(c,latest)==='behind').length,silent:rows.filter(c=>versionState(c,latest)==='silent').length}:null;
+ const counts=rows.length?{all:rows.length,behind:rows.filter(c=>versionState(c,latest)==='behind').length,silent:rows.filter(c=>versionState(c,latest)==='silent').length}:unread(st);
  const shown=st.filter==='all'?rows:rows.filter(c=>versionState(c,latest)===st.filter);
  const device=d=>{const old=d.channel==='production'&&latest&&Number(d.version_code)<latest;
   return `<li class="ops-device"><b><bdi dir="ltr">${E(d.app_version)}</bdi></b> ${badge(CHANNELS[d.channel]||d.channel,d.channel==='production'?(old?'amber':'green'):'blue')}
@@ -239,7 +235,7 @@ export function versionsPage(s){
   :st.result&&!st.loading&&!st.error?empty(st.filter==='all'?'لا كباتن بعد':'لا كباتن هنا','يظهر كل كابتن مع أجهزته وإصدار التطبيق على كل جهاز.','','','download-simple'):'';
  const head=latest?`آخر إصدار منشور: ${st.latest.versionName}. يُعدّ الجهاز متأخرًا إذا كان إصداره الرسمي أقدم منه.`:'يُبلّغ التطبيق عن إصداره عند فتحه وعند العودة إليه.';
  return `<section class="panel ops-panel" aria-busy="${!!st.loading}">${opsHead('إصدارات تطبيق الكابتن',head,tabs('أقسام الإصدارات',VERSION_TABS,st.filter,counts,'ops-tab'))}${onPhone()&&latest?foldNote(head):''}
-  ${status(st,'الإصدارات')}${list}</section>`;
+  ${status(st,'الإصدارات',{row:84,head:0,card:69})}${list}</section>`;
 }
 
 // can: this account may receive his payment too. next: another round waits. note: what is typed for him so far. said: what was just
@@ -266,7 +262,7 @@ export function roundSheet(r,{can=false,next=false,note='',said='',stale=false}=
   ${stale?`<p>تعذّر تحديث رصيد الكابتن.</p>${button('إعادة المحاولة','ops-round-read',r.id,'secondary','clock-counter-clockwise')}`
    :`<div class="round-owes"><div><span>عهدة الكابتن الآن</span><strong>${money(r.custody_now)}</strong></div>${acknowledged?'':take}</div>`}
   ${said&&!acknowledged?ahead:''}</section>`;
- const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'')}</h2><p>${E(deliveryWindow(r.period_from,r.period_to))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ const head=`<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE</span><h2 id="sheet-title">الجولة <bdi dir="ltr">#${E(r.round_no)}</bdi> · ${E(r.captain||'')}</h2><p>${E(deliveryWindow(r.period_from,r.period_to))}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const review=acknowledged?`<section class="detail-block"><h3>المراجعة</h3><p>روجعت ${E(date(r.acknowledged_at))}</p>${r.admin_note?`<p class="ops-note">${E(r.admin_note)}</p>`:''}</section>`
   :`<label class="field wide"><span>ملاحظة للكابتن (اختيارية)</span><textarea name="note" rows="3" maxlength="500">${E(note)}</textarea></label>`;
  const body=`<div class="sheet-body">${badge(label,tone)}${now}<p class="info-note ops-review-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
@@ -275,46 +271,6 @@ export function roundSheet(r,{can=false,next=false,note='',said='',stale=false}=
  return head+`<form id="ops-round-form" data-id="${E(r.id)}" novalidate>${body}${recordBar({next:`<button type="submit" class="button primary">${icon('check')}<span>تأكيد المراجعة</span></button>`,others:said?[]:[ahead]}).footer}</form>`;
 }
 
-// ---- Order edit log, inside the order sheet ----
-function itemsChange(before,after){
- const key=i=>i.product_id||i.name,list=a=>Array.isArray(a)?a:[];
- const was=new Map(list(before).map(i=>[key(i),i])),now=new Map(list(after).map(i=>[key(i),i])),lines=[];
- for(const [k,i] of now){
-  const old=was.get(k);
-  if(!old)lines.push(`أُضيف ${i.name||'منتج'} × ${N(i.qty)} بسعر ${M(i.unit_price)}`);
-  else{
-   const parts=[];
-   if(Number(old.qty)!==Number(i.qty))parts.push(`الكمية ${N(old.qty)} ← ${N(i.qty)}`);
-   if(Number(old.unit_price)!==Number(i.unit_price))parts.push(`سعر القطعة ${M(old.unit_price)} ← ${M(i.unit_price)}`);
-   if(parts.length)lines.push(`${i.name||old.name||'منتج'}: ${parts.join('، ')}`);
-  }
- }
- for(const [k,i] of was)if(!now.has(k))lines.push(`أُزيل ${i.name||'منتج'} × ${N(i.qty)}`);
- return lines;
-}
-const plain=(field,v)=>v==null||v===''?'—':MONEY_FIELDS.has(field)?M(v):String(v);
-export function revisionsBlock(revisions){
- const rows=(Array.isArray(revisions)?revisions:[]).filter(r=>Array.isArray(r?.changes)&&r.changes.length);
- if(!rows.length)return '';
- return `<section class="detail-block order-revisions"><h3>سجل التعديلات</h3><ol class="ops-revisions">${rows.map(r=>`<li>
-  <div class="ops-revision-head"><b>التعديل ${N(r.revision)}</b><span>${E(ACTORS[r.actor_kind]||r.actor_kind||'')}${r.actor_name?' · '+E(r.actor_name):''}</span><small>${E(date(r.at))}</small></div>
-  ${r.reason?`<p class="ops-note"><b>السبب:</b> ${E(r.reason)}</p>`:''}
-  <ul class="ops-changes">${r.changes.map(c=>c.field==='items'
-   ?`<li><span>${E(FIELDS.items)}</span><div>${itemsChange(c.before,c.after).map(t=>`<p>${E(t)}</p>`).join('')||'—'}</div></li>`
-   :`<li><span>${E(FIELDS[c.field]||c.field)}</span><div><bdi class="ops-before">${E(plain(c.field,c.before))}</bdi> ← <bdi class="ops-after">${E(plain(c.field,c.after))}</bdi></div></li>`).join('')}</ul></li>`).join('')}</ol></section>`;
-}
-
-// ---- Home: what needs the administration from the captains ----
-// The captains' part of «يحتاج تدخلك» on the home page: rows only, inside the page's one action list, the most urgent first.
-export function opsHomeItems(summary){
- if(!summary)return [];
- return [
-  summary.overdue>0&&{tone:'red',icon:'calendar-blank',title:counted(summary.overdue,'طلب','مؤجل')+' بدأت فترة توصيله',text:'لم يُسلَّم بعد ولم يُعَد تأجيله.',meta:'المسؤول: التشغيل'+(summary.overdueSince?' · الأقدم '+ago(summary.overdueSince):''),label:'عرض المتأخرة',action:'ops-open',value:'followups:overdue'},
-  summary.decisions>0&&{tone:'amber',icon:'note-pencil',title:counted(summary.decisions,'طلب','',{of:'قرار'})+' من الكباتن بانتظار الرد',text:'يحتاج الكابتن رأي الإدارة لإكمال طلب قيد التوصيل.',meta:'المسؤول: التشغيل',label:'فتح طلبات القرار',action:'ops-open',value:'decisions:open'},
-  summary.rounds>0&&{tone:'blue',icon:'check-circle',title:counted(summary.rounds,'جولة','مقفل')+' بانتظار المراجعة',text:'المراجعة تسجيل فقط؛ النقد والطرود لهما مساراتهما.',meta:'المسؤول: التشغيل',label:'مراجعة الجولات',action:'ops-open',value:'rounds:submitted'}
- ].filter(Boolean);
-}
-export function opsHomePanel(summary){return opsHomeItems(summary).map(attentionRow).join('');}
 
 // ---- Controller: reads, actions and forms. The console passes what it owns (state, sheet, session checks). ----
 // The published captain release, from the same feed the app updates from; none when the feed cannot be read.
@@ -326,8 +282,8 @@ async function latestCaptainRelease(){
  }catch{return null;}
 }
 export function captainOps(ctx){
+ const {learn,loadSummary}=ctx.summary??captainSummary(ctx);
  const {state,backend,sheet}=ctx,reads={followups:0,decisions:0,rounds:0,versions:0};
- let summaryRead=0;
  const slice=route=>state.captainOps[route];
  const paint=route=>{
   if(state.route!==route)return;
@@ -352,32 +308,6 @@ export function captainOps(ctx){
    if(read===reads[route]&&session===ctx.session()){st.result=result;if(route==='followups')learn(result);}
   }catch(e){if(read===reads[route]&&session===ctx.session())st.error=arabicError(e,'تعذّر التحميل.');}
   finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
- }
- async function readSummary(){
-  const [d,r,f]=await Promise.allSettled([backend.decisions('open',0),backend.rounds(null,'submitted',0),backend.followups('overdue',0)]);
-  const count=(x,pick)=>x.status==='fulfilled'&&x.value&&!Array.isArray(x.value)?Number(pick(x.value))||0:0;
-  // A failed read is reported once at the top of the home page (error), never shown as zero; a server without the
-  // feature is not a failure.
-  // How long the oldest overdue postponement has waited: exact only when every overdue row is on the first page.
-  if(f.status==='fulfilled')learn(f.value);
-  const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
-  const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
- }
- async function loadSummary(){
-  if(!state.user)return;
-  const read=++summaryRead,session=ctx.session(),summary=await readSummary();
-  if(read!==summaryRead||session!==ctx.session())return;
-  state.captainOps.summary=summary;
-  const slot=document.querySelector('[data-captain-ops-slot]');
-  if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=opsHomePanel(state.captainOps.summary);
-  ctx.homeChanged?.();
- }
- // The same counts for the live home page, which draws them where they stand (console-home-live.js).
- async function quietSummary(){
-  const read=summaryRead,summary=await readSummary();
-  if(summary.error)throw Error('تعذّر تحميل متابعة الكباتن.');
-  return ()=>{if(read===summaryRead)state.captainOps.summary=summary;};
  }
  const row=(route,id)=>slice(route).result?.rows?.find(x=>x.id===id);
  function setFilter(route,value){
@@ -463,7 +393,6 @@ export function captainOps(ctx){
  // Nothing of a session is left for the next account: neither who was called nor what was typed about them.
  function reset(){attempt=shown=called=at=null;asked=-1;waiting=0;lost='';}
  const canCall=()=>!!ctx.canEdit?.('followups')&&state.captainOps.results!==false;
- const learn=result=>{if(result?.rows?.length)state.captainOps.results=callable(result.rows[0]);};
  const answerable=f=>callable(f)&&(f.status||'open')==='open'&&canCall();
  const callSheet=f=>followupSheet(f,answerable(f)?resultForm(f):'');
  const onOrder=form=>form.dataset.callPlace==='order';
@@ -692,5 +621,5 @@ export function captainOps(ctx){
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select,label'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,loadSummary,quietSummary,roundAgain,click,submit,orderResult,reset,openById};
+ return {load,roundAgain,click,submit,orderResult,reset,openById};
 }

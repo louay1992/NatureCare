@@ -12,12 +12,14 @@
 // returns to the same item. Desktop: list and details side by side, arrow keys move between items.
 import {arabicError} from './console-errors.js';
 import {createLeaveGuard,withBusy} from './console-feedback.js';
-import {escapeHTML as E,number as N,date,ago,counted} from './console-model.js';
+import {escapeHTML as E,number as N,date,ago,counted,waiting} from './console-model.js';
 import {icon,badge,empty} from './console-views.js';
 import {phoneCard} from './console-phone-lists.js';
 import {contactLine} from './console-contact.js';
+import {resultOf} from './console-results.js';
+import {leadershipApi} from './console-leadership-api.js';
+export {leadershipApi} from './console-leadership-api.js';
 
-export const LEADERSHIP_ROUTE='leadership';
 export const LEADERSHIP_TABS=[['applications','طلبات المشرفات'],['escalations','تصعيدات المشرفات'],['assignments','التعيينات والأكواد']];
 const APP_STATES={pending:['بانتظار القرار','amber'],approved:['مقبول','green'],rejected:['مرفوض','red']};
 const APP_FILTERS=[['pending','بانتظار القرار'],['approved','المقبولة'],['rejected','المرفوضة'],['all','الكل']];
@@ -56,24 +58,6 @@ export function decisionOutcome(name,approve,data,saved){
 }
 export const dualFor=(a,line)=>line?Boolean(a?.user_id)&&[line.manager_auth_id,line.deputy_auth_id].includes(a.user_id):Boolean(a?.dual_role);
 
-// Every server call of the page, in one place.
-export function leadershipApi(backend){
- const rpc=(name,args)=>backend.rpc(name,args);
- return {
-  summary:()=>rpc('admin_leadership_summary'),
-  applications:status=>rpc('admin_supervisor_applications',{p_status:status==='all'?null:status}),
-  decide:(id,key,approve,data)=>rpc('admin_supervisor_application_decide',{p_id:id,p_key:key,p_approve:approve,p_data:data}),
-  escalations:status=>rpc('admin_supervisor_escalations',{p_status:status}),
-  reply:(id,note)=>rpc('admin_supervisor_escalation_close',{p_id:id,p_note:note}),
-  assignments:()=>rpc('admin_leader_assignments'),
-  saveAssignment:(id,data)=>rpc('admin_leader_assignment_save',{p_id:id,p_data:data}),
-  stopAssignment:id=>rpc('admin_leader_assignment_stop',{p_id:id}),
-  checkCode:(kind,value,ref)=>rpc('admin_leadership_code_check',{p_kind:kind,p_code:value,p_ref:ref||null}),
-  teamRequests:status=>rpc('admin_team_requests',{p_status:status==='all'?null:status}),
-  decideTeam:(id,key,approve,note)=>rpc('admin_team_request_decide',{p_id:id,p_key:key,p_approve:approve,p_note:note||null}),
- };
-}
-
 // The leadership as pinned at registration against the current assignment: the rows that differ are marked.
 export function compareParties(pinned,current){
  const p=pinned||{},c=current||{};
@@ -90,9 +74,9 @@ export function compareParties(pinned,current){
 function tabsView(st,summary){
  const counts={applications:summary?.applications,escalations:summary?.escalations,assignments:summary?.assignments};
  return `<div class="ld-tabs" role="tablist" aria-label="أقسام طلبات المشرفات والتعيينات">${LEADERSHIP_TABS.map(([id,label])=>{
-  const n=Number(counts[id])||0,alert=(id==='applications'&&Number(summary?.applications_changed))||(id==='escalations'&&n);
+  const n=Number(counts[id])||0,unknown=!summary&&id in counts,alert=(id==='applications'&&Number(summary?.applications_changed))||(id==='escalations'&&n);
   return `<button type="button" role="tab" id="ld-tab-${id}" aria-controls="ld-panel" aria-selected="${st.tab===id}" tabindex="${st.tab===id?0:-1}" data-ld="tab" data-id="${id}">
-   <span>${E(label)}</span>${n?`<span class="ld-count${alert?' is-alert':''}">${N(n)}</span>`:''}</button>`;}).join('')}</div>`;
+   <span>${E(label)}</span>${n||unknown?`<span class="ld-count${alert?' is-alert':''}">${unknown?'…':N(n)}</span>`:''}</button>`;}).join('')}</div>`;
 }
 function chips(name,options,value){
  return `<div class="ld-chips" role="group" aria-label="فلاتر">${options.map(([v,l])=>`<button type="button" class="ld-chip" data-ld="${name}" data-id="${v}" aria-pressed="${v===value}">${E(l)}</button>`).join('')}</div>`;
@@ -100,7 +84,7 @@ function chips(name,options,value){
 function state(view,emptyTitle,emptyText,emptyIcon){
  if(view.error&&!view.rows)return `<div class="ld-state" role="alert">${icon('warning-circle')}<p>${E(view.error)}</p><button type="button" class="button secondary" data-ld="reload">${icon('arrows-clockwise')}<span>إعادة المحاولة</span></button></div>`;
  if(!view.rows)return `<ol class="ld-list ld-skeleton" aria-busy="true" aria-label="جارٍ التحميل">${'<li><span></span><span></span></li>'.repeat(4)}</ol>`;
- if(!view.rows.length)return empty(emptyTitle,emptyText,'','',emptyIcon);
+ if(!view.rows.length)return empty(emptyTitle,emptyText,'','',emptyIcon,2);
  return '';
 }
 
@@ -283,7 +267,7 @@ export function leadershipController({backend,notify=()=>{},leaveGuard=createLea
   const head=`<div class="ld-list-head">${chips(apps?'app-filter':'esc-filter',apps?APP_FILTERS:ESC_FILTERS,v.status)}${v.busy&&v.rows?'<span class="ld-busy" role="status">جارٍ التحديث…</span>':''}</div>`;
   const body=apps?state(v,v.status==='pending'?'لا طلبات بانتظار القرار':'لا طلبات هنا','تصل هنا طلبات من تسجّل بكود مديرة المبيعات أو نائبتها.','user-plus')
    :state(v,v.status==='open'?'لا تصعيدات بانتظار الرد':'لا تصعيدات هنا','تصل هنا ملاحظات المشرفات على بنود ليست قرارهن.','check-circle');
-  return head+(body||`<ol class="ld-list" aria-label="${apps?'طلبات المشرفات':'تصعيدات المشرفات'}">${v.rows.map(x=>apps?applicationItem(x,st.open===x.id):escalationItem(x,st.open===x.id)).join('')}</ol>`);
+  return head+(body||`<ol class="ld-list" aria-label="${apps?'طلبات المشرفات':'تصعيدات المشرفات'}"${resultOf(v.rows.length,apps?'طلب':'تصعيد')}>${v.rows.map(x=>apps?applicationItem(x,st.open===x.id):escalationItem(x,st.open===x.id)).join('')}</ol>`);
  }
  function detailView(){
   const x=current();
@@ -545,7 +529,7 @@ export function teamRequestsController({backend,notify=()=>{},canWrite=()=>false
    ${offset+pageSize<rows.length?'<button type="button" class="button secondary" data-tr="next">التالي</button>':''}</div></div>`:'';
   host.innerHTML=`<section class="panel tr-panel" id="team-requests" aria-labelledby="tr-title"><div class="panel-head"><div><h2 id="tr-title">فرق قيد المراجعة${rows?.length?` <span class="ld-count">${N(rows.length)}</span>`:''}</h2><p>فرق إضافية طلبتها مشرفات بقيادة فريقهن الأساسي. لا يُستعمل كود الفريق قبل القبول.</p></div></div>
    ${st.error&&!rows?`<p class="form-error" role="alert">${E(st.error)} <button type="button" class="button text" data-tr="reload">إعادة المحاولة</button></p>`
-    :!rows?'<p class="padded" role="status">جارٍ تحميل الطلبات…</p>'
+    :!rows?waiting('جارٍ تحميل الطلبات',{row:84,head:0,card:110,rows:4})
     :!rows.length?'<p class="padded muted">لا فرق إضافية بانتظار القرار.</p>'
     :`<ol class="tr-list" start="${offset+1}">${rows.slice(offset,offset+pageSize).map(itemView).join('')}</ol>${pager}`}</section>`;
  }

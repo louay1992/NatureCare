@@ -498,5 +498,5 @@ for(const [name,size] of [['computer',DESK],['phone',PHONE]])test(`a section who
 });
 test('a file that failed for another reason keeps its own words',async t=>{
  const page=await start(t,'home');await ready(page);host.missing.add('/console-downloads.js');await to(page,'downloads');
- await page.getByText('تعذّر فتح المحرّر').waitFor();assert.equal(await page.getByText('يلزم تحديث اللوحة').count(),0);
+ await page.getByText('تعذّر تحميل ملفات القسم').waitFor();assert.equal(await page.getByText('يلزم تحديث اللوحة').count(),0);
 });
