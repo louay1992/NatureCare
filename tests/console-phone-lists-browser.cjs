@@ -54,7 +54,7 @@ const OPS={'':[{id:'c1',name:'سامي الخطيب',active:true}],admin_followu
 const PEOPLE={team_directory:{accounts:[],teams:[]},admin_user_directory:{role:'captain',total:120,offset:0,limit:50,counts:{captain:120,marketer:900,supervisor:40,manager:4,deputy:2},rows:many(50,i=>({id:'u'+i,user_id:'x'+i,name:i?LONG:'كابتن سامي',phone:'0944000001',active:i%5!==4,linked:true,warehouse:'مستودع المزة',province:'دمشق',areas:2,due:150000,delivered:12}))},
  admin_team_filters:{supervisors:[{id:'s1',name:'سلمى',teams:60}],managers:[{id:'m1',name:'هدى',teams:40}],deputies:[{id:'d1',name:'لينا',teams:24}]},
  admin_team_directory:{total:120,offset:0,limit:50,summary:{teams:120,active:119,approved:900,capacity:100,team_requests:0},rows:many(50,i=>({id:'t'+i,team_no:i+1,name:i?LONG:'فريق الشام',code:'SHAM20'+i,active:true,marketers:i%3?98:20,capacity:100,pending:i%2,supervisor:'سلمى',manager:'هدى',deputy:'لينا'}))},
- admin_audit:{total:120,offset:0,limit:50,kinds:['products','sales_teams'],rows:many(50,i=>({id:i,kind:i%2?'products':'sales_teams',action:'UPDATE',at:AT,name:i?LONG:'فريق الشام',actor:'admin@example.test',fields:['price','name']}))},
+ admin_audit:{total:120,offset:0,limit:50,kinds:['products','sales_teams'],rows:many(50,i=>({id:i,kind:i%2?'products':'sales_teams',action:'UPDATE',at:AT,name:i?LONG:'فريق الشام',actor:'admin@example.test',fields:[i%2?'price':'default_margin','name']}))},
  earnings_admin_overview:{settings:{enabled:true,min:20000,fee:5000,manager_rate:2,deputy_rate:1,personal_orders_enabled:true},totals:{positive:400000,held:15000,people:20},negative:many(8,i=>({id:'n'+i,name:i?LONG:'مسوّقة أولى',role:'marketer',balance:-3000,cause:{reason:'مرتجع طلب رقم 12',at:AT}})),
   withdrawals:many(8,i=>({id:'w'+i,request_no:41+i,name:i?LONG:'ريم',requested_at:AT,area:'المزة',captain:i%2?'سامي':null,net:95000,amount:100000,fee:5000,balance:0}))}};
 const line=(code,active=true)=>({assignment_id:'a-'+code,code,manager_auth_id:'m1',deputy_auth_id:null,holder:'manager',holder_auth_id:'m1',manager_name:'هدى الشامية',deputy_name:null,holder_name:'هدى الشامية',holder_label:'مديرة المبيعات',active});
@@ -239,7 +239,7 @@ followups:{answers:OPS,record:'[data-ops-followup]',count:20},
   for(const fact of ['فريق الشام','#1','SHAM200','20 / 100','سلمى'])assert.ok(text.includes(fact),'a team says '+fact+': '+text);}},
  activity:{answers:PEOPLE,record:'[data-audit-row]',count:50,filters:'audit-filters',fields:4,async more(page){
   const text=await page.locator('[data-audit-row]').first().innerText();
-  for(const fact of ['فريق الشام','تعديل','admin@example.test','الحقول المتغيرة: السعر، الاسم'])assert.ok(text.includes(fact),'a change says '+fact+': '+text);}},
+  for(const fact of ['عُدّل فريق الشام بواسطة','admin@example.test','الحقول المتغيرة: اسم الفريق، نسبة المشرفة'])assert.ok(text.includes(fact),'a change says '+fact+': '+text);}},
  // A payment waits here with its three answers beside it, so with a name of two lines it is a little taller.
  rewards:{answers:PEOPLE,open:reread,tallest:180,record:'[data-earn-row]',count:16},
  leadership:{answers:LEADERS,record:'.ld-list [data-ld="open"]',count:20,async more(page,settle){

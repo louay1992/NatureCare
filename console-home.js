@@ -5,16 +5,15 @@
 // movement of the orders, the ring their distribution, the bars the captains' cash.
 // Each source paints its own rows (the captain and peer modules into their slots); syncAttention then counts the rows,
 // orders the groups by urgency and shows the empty state. A source that cannot be read is named once, at the top.
-import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,dateTime,counted,span,ago} from './console-model.js';
-import {icon,button,badge,empty,readError,panelHead,listHead,attentionRow,noRows,clearButton} from './console-views.js';
+import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaReady,counted,span,ago} from './console-model.js';
+import {icon,button,badge,empty,panelHead,attentionRow} from './console-views.js';
 import {opsHomePanel,opsHomeItems} from './console-captain-ops.js';
 import {requestsHomeItem,requestsHomePanel} from './console-captain-requests.js';
 import {peerHomePanel,peerHomeItems} from './console-peer-transfers.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
 import {contact} from './console-contact.js';
-import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
-import {PRODUCT_FIELDS} from './console-catalogue.js';
+import {AUDIT_KINDS,VERBS} from './console-audit.js';
 
 const until=v=>{if(!v)return '';const h=(new Date(v).getTime()-Date.now())/36e5;return 'خلال '+(h<24?span(Math.max(1,Math.ceil(h)),'ساعة'):span(Math.ceil(h/24),'يوم'));};
 // Three names say which ones; the rest are counted, and the row opens the whole list (finding 48). One name more than
@@ -223,45 +222,4 @@ export function homePage(s){
   ${recentActivity(s)}
   <section class="readiness" aria-label="الجاهزية"><h2>الجاهزية</h2>${readiness.map(([l,v,r,i])=>`<button type="button" class="readiness-item" data-action="home-ready" data-value="${r}">${icon(i)}<span>${E(l)}</span><b>${E(v)}</b></button>`).join('')}</section>
  </div></div>`;
-}
-
-// ---- Audit log: filtered and paged on the server ----
-export const AUDIT_KINDS={delivery_provinces:'المحافظات',delivery_areas:'المناطق',product_categories:'الأصناف',product_media:'وسائط منتج',products:'المنتجات',commerce_settings:'إعدادات التجارة',
- sales_teams:'الفرق',team_product_margins:'نسب المشرفة',marketer_memberships:'العضويات',product_collections:'المجموعات التسويقية',product_collection_items:'منتجات المجموعات',product_relations:'المنتجات المرتبطة',
- order_marketer:'تغيير مسوّقة طلب',order_captain:'إعادة إسناد طلب',user_captain:'كابتن توصيل',user_marketer:'مسوّقة',user_supervisor:'مشرفة',user_manager:'مديرة مبيعات',user_deputy:'نائبة'};
-// The log names a change by the column it touched; the reader sees what the field is called in the console. A column that
-// has no name here yet shows as it is.
-const AUDIT_FIELDS={name:'الاسم',title:'العنوان',description:'الوصف',active:'التفعيل',published:'النشر',status:'الحالة',position:'الترتيب',kind:'النوع',phone:'الموبايل',reason:'السبب',
- starts_at:'البداية',ends_at:'النهاية',image_url:'الصورة',cover_url:'الغلاف',url:'الملف',thumb_url:'الصورة المصغّرة',alt:'وصف الصورة',gallery_cover:'غلاف المعرض',role:'الدور',frames:'صور الدوران',
- captain_id:'الكابتن',membership_id:'المسوّقة',team_id:'الفريق',origin_team_id:'فريق الطلب',product_id:'المنتج',collection_id:'المجموعة',category_id:'الصنف',province_id:'المحافظة',cancelled_by:'من ألغى الطلب',
- delivery_fee:'أجرة التوصيل',officer_fee:'أجر مسؤول الشحن',fulfillment_mode:'طريقة التوصيل',shipping_company_id:'شركة الشحن',collection_tiers:'شرائح التحصيل',
- supervisor_min:'الحد الأدنى لنسبة المشرفة',supervisor_max:'الحد الأعلى لنسبة المشرفة',supervisor_price_presets:'نسب المشرفة الجاهزة',manager_rate:'نسبة مديرة المبيعات',deputy_rate:'نسبة النائبة',
- team_capacity:'سعة الفريق',team_capacity_warn:'التنبيه قبل اكتمال الفريق',withdrawal_min:'أقل مبلغ للقبض',withdrawal_fee:'رسم القبض',withdrawal_note:'ملاحظة القبض',withdrawals_enabled:'القبض',
- delivery_payment_methods:'طرق الدفع عند التوصيل',shipping_payment_methods:'طرق الدفع للشحن',shamcash_enabled:'شام كاش',door_delivery_enabled:'التوصيل لباب المنزل',door_delivery_fee:'أجرة باب المنزل',
- personal_orders_enabled:'الطلبات الشخصية',personal_offers:'عروض الطلب الشخصي',stock_lead_days:'مدة التوريد',stock_transit_hours:'مدة النقل',customer_rise_warn:'التنبيه لارتفاع السعر',
- default_margin:'نسبة المشرفة',margin:'نسبة المشرفة',pin_blocked:'منع التثبيت',join_code:'كود الانضمام',manager_id:'مديرة المبيعات',supervisor_auth_id:'المشرفة',deputy_id:'النائبة',dual_leadership:'القيادة المزدوجة',
- avatar_path:'الصورة الشخصية',decided_at:'وقت القرار',decided_by:'صاحب القرار',requested_at:'وقت الطلب'};
-export const auditFields=(kind,fields)=>(fields||[]).map(f=>kind==='products'&&PRODUCT_FIELDS[f]||AUDIT_FIELDS[f]||PRODUCT_FIELDS[f]||f).join('، ');
-const VERBS={INSERT:'إضافة',UPDATE:'تعديل',DELETE:'حذف'};
-export const blankAudit=()=>({filters:{search:'',kind:'',action:'',from:'',to:''},offset:0,result:null,loading:false,error:''});
-export function auditPage(s){
- const a=s.audit||blankAudit(),f=a.filters,res=a.result,kinds=res?.kinds||Object.keys(AUDIT_KINDS);
- const sel=(key,label,options)=>`<label class="filter-control"><span class="sr-only">${E(label)}</span><select data-audit-filter="${key}" aria-label="${E(label)}">${options.map(([v,l])=>`<option value="${E(v)}" ${v===f[key]?'selected':''}>${E(l)}</option>`).join('')}</select>${icon('caret-down')}</label>`;
- const choices=`${sel('kind','النوع',[['','كل الأنواع'],...kinds.map(k=>[k,AUDIT_KINDS[k]||k])])}${sel('action','العملية',[['','كل العمليات'],['INSERT','إضافة'],['UPDATE','تعديل'],['DELETE','إزالة']])}
-  <label class="field compact"><span>من</span><input type="date" data-audit-filter="from" value="${E(f.from)}"></label><label class="field compact"><span>إلى</span><input type="date" data-audit-filter="to" value="${E(f.to)}"></label>`;
- const bar=onPhone()?phoneTools(phoneSearch('data-audit-filter="search"',f.search,'البحث في السجل باسم السجل أو المنفذ'),phoneFilters('audit-filters',choices,{active:['kind','action','from','to'].filter(k=>f[k]).length,clear:clearFilters('list-clear','audit'),count:res?counted(res.total,'سجل'):''}))
-  :`<div class="toolbar"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-audit-filter="search" placeholder="اسم السجل أو المنفذ…" aria-label="البحث في السجل" value="${E(f.search)}"></label><div class="toolbar-end filters">
-  ${choices}
-  ${a.loading?'<span class="count-label" role="status">جارٍ التحديث…</span>':''}</div></div>`;
- let body;
- if(a.error&&!res)body=readError(a.error,'audit-retry');
- else if(!res)body='<p class="padded" role="status">جارٍ تحميل السجل…</p>';
- else if(!res.rows.length)body=noRows({filtered:Object.values(f).some(Boolean),clear:clearButton('list-clear','audit'),title:'لا سجلات بعد',text:'تظهر التغييرات بعد أول عملية محفوظة.',icon:'clock-counter-clockwise'});
- else{
-  const from=res.offset+1,to=res.offset+res.rows.length,total=Number(res.total);
-  body=`${a.error?readError(a.error,'audit-retry'):''}${onPhone()?phoneCards(res.rows.map(r=>phoneCard({attrs:`data-audit-row="${E(r.id)}"`,title:r.name||'—',tag:`<small>${dateTime(r.at)}</small>`,
-    lines:[{html:`${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)} · ${E(r.actor||'—')}`},r.fields?.length&&{short:'الحقول المتغيرة: '+auditFields(r.kind,r.fields)}]})),'سجل العمليات'):`<div class="table-scroll"><table class="catalogue-table audit-table"><thead><tr><th>الوقت</th><th>العملية</th><th>السجل</th><th>بواسطة</th><th>الحقول المتغيرة</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td><small>${dateTime(r.at)}</small></td><td>${E(VERBS[r.action]||r.action)} · ${E(AUDIT_KINDS[r.kind]||r.kind)}</td><td><b class="clip">${E(r.name||'—')}</b></td><td>${E(r.actor||'—')}</td><td><small class="clip">${E(auditFields(r.kind,r.fields)||'—')}</small></td></tr>`).join('')}</tbody></table></div>`}
-   <div class="table-caption pager"><span>${N(from)}–${N(to)} من ${N(total)}</span><span class="button-row">${res.offset>0?button('السابق','audit-page','prev','secondary'):''}${to<total?button('التالي','audit-page','next','secondary'):''}</span></div>`;
- }
- return `<section class="panel orders-panel">${listHead('سجل العمليات','كل تغيير في بيانات التجارة والمستخدمين والطلبات الإدارية: من نفّذه، ومتى، وما الحقول التي تغيرت. أحداث كل طلب في «تتبع الأثر» داخله.')}${bar}${body}</section>`;
 }
