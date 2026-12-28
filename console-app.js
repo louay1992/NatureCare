@@ -43,7 +43,7 @@ import {inviteFields,invitePayload,inviteResult,copyLink,choosePartner,request a
 import {manageAppLogos} from './console-branding.js';
 import {manageAmbience} from './console-ambience.js';
 import {icon,button,badge,empty,readError,shell,renderPage,pickupSheet,sidebarToggle,captainAccountSheet} from './console-views.js';
-import {assignedWords,blankCash,cashAnswer,cashShown,pickupChoice} from './console-pickup-cash.js';
+import {assignedWords,blankCash,cashAnswer,cashAwaited,cashMatters,pickupChoice} from './console-pickup-cash.js';
 import {watchTabs,watchRailTips,watchCutText,watchDropZones,watchDigits,hideRailTip,forgetWhole} from './console-ui.js';
 import {onPhone,watchPhoneSheets} from './console-phone-lists.js';
 import {recordKind,recordHash,readAddress} from './console-links.js';
@@ -1171,19 +1171,20 @@ let pickupsRead=0;
 async function loadPickups(){
  const read=++pickupsRead,session=generation,current=()=>read===pickupsRead&&session===generation;
  state.pickups.loading=true;state.pickups.error='';if(state.route==='pickups')render();
- // Read beside the list, which waits for it a moment only, so that both usually appear together.
- const cash=loadPickupCash();
+ const f=state.route==='pickups'?state.filters:{};
+ // The cash is read beside the list, which does not wait for it: only «نقد لا يكفي» cannot be drawn without it.
+ state.pickupCash.room=!state.pickupCash.result&&cashAwaited(state.pickupCash);
+ const cash=cashMatters(f.status)?loadPickupCash():Promise.resolve();
  try{
-  const f=state.route==='pickups'?state.filters:{};
   // The server knows the pending ones; which of them are short is in the answer about the cash.
   const result=await backend.pickups({captain:f.captain,province:f.province,status:f.status==='short'?'pending':f.status});
   if(!result||!Array.isArray(result.requests)||!Array.isArray(result.captains)||!Array.isArray(result.provinces))throw Error('تعذّر قراءة طلبات القبض.');
-  await soon(cash);
+  if(f.status==='short')await soon(cash);
   if(current())state.pickups.result=result;
  }catch(e){if(current())state.pickups.error=arabicError(e,'تعذّر تحميل طلبات القبض.');}
  finally{if(current()){state.pickups.loading=false;paintPickups();}}
- // An answer about the cash that came after the list.
- const drawn=state.pickupCash.reading;await cash;if(drawn&&current())paintPickups();
+ // An answer about the cash that comes after the list; nothing else waits for it.
+ if(state.pickupCash.reading)void cash.then(()=>current()&&afterPress(()=>{if(current())paintPickups();}));
 }
 // ---- The cash of the captains beside the pickups (console-pickup-cash.js) ----
 const soon=work=>Promise.race([work,new Promise(done=>setTimeout(done,600))]);
@@ -1200,25 +1201,39 @@ function loadPickupCash(){
 }
 function paintPickups(){
  if(state.pickupCash.has===false&&state.filters.status==='short'&&state.route==='pickups')state.filters={...state.filters,status:'pending'};
- if(state.route==='pickups'){render();repaintPickup();}
+ if(state.route==='pickups'){holdPickups(render);repaintPickup();}
 }
+/** Draws the list anew with the row that is open, or else the first one in sight, where it stood. */
+function holdPickups(change){
+ const rows=()=>[...document.querySelectorAll('#page [data-pickup-row]')],top=row=>row.getBoundingClientRect().top;
+ const row=rows().find(r=>r.hasAttribute('data-current'))||rows().find(r=>top(r)>=0&&top(r)<innerHeight),id=row?.dataset.pickupRow,was=row&&top(row);
+ change();
+ const now=id&&rows().find(r=>r.dataset.pickupRow===id);if(now&&Math.abs(top(now)-was)>=1)window.scrollBy({top:top(now)-was,behavior:'instant'});
+}
+// A row that is replaced between the press and the release would lose the press: the drawing waits for the finger.
+let pressing=false;
+document.addEventListener('pointerdown',()=>{pressing=true;},true);
+for(const end of ['pointerup','pointercancel'])document.addEventListener(end,()=>{pressing=false;},true);
+const afterPress=async draw=>{if(pressing){await new Promise(done=>{for(const end of ['pointerup','pointercancel'])document.addEventListener(end,done,{once:true});});await new Promise(done=>setTimeout(done));}draw();};
 // The balances page asks once whether the server knows the cash, so that its first press opens the right window.
 function learnPickupCash(){
  const cash=state.pickupCash;
  if(state.route==='rewards'&&cash.has===null&&!cash.asked&&canEdit()&&state.data.earnings?.withdrawals?.length){cash.asked=true;void loadPickupCash();}
 }
-let pickupDrawn='';
-const drawPickup=row=>pickupSheet(row,{disabled:!!state.pickups.error||state.pickups.loading,cash:state.pickupCash,write:canEdit('pickups')});
+let pickupDrawn='',pickupShown=null;
+const drawPickup=(row,gone=false)=>pickupSheet(row,{gone,disabled:!!state.pickups.error||state.pickups.loading,cash:state.pickupCash,write:canEdit('pickups')});
 function showPickup(id){
  const row=state.pickups.result?.requests.find(w=>w.id===id);
  if(!row)return;
- editor=null;dirty=false;pickupDrawn=drawPickup(row);openSheet(pickupDrawn,cashShown(state.pickupCash)?{record:{kind:'pickup',id}}:{});
+ editor=null;dirty=false;pickupShown=row;pickupDrawn=drawPickup(row);openSheet(pickupDrawn,cashAwaited(state.pickupCash)?{record:{kind:'pickup',id}}:{});
 }
-/** The pickup beside its list says what the list says now. */
+/** The pickup beside its list says what the list says now. One that the list lost may be decided, or only filtered out: that is
+    not guessed, and nothing can be done from it. */
 function repaintPickup(){
  if(!sheet.open||currentRecord?.kind!=='pickup'||$('confirm')?.open)return;
- const row=state.pickups.result?.requests.find(w=>w.id===currentRecord.id),html=row&&drawPickup(row);
- if(!html||html===pickupDrawn)return;
+ const {result,loading,error}=state.pickups,row=result?.requests.find(w=>w.id===currentRecord.id),last=pickupShown?.id===currentRecord.id&&pickupShown;
+ if(row)pickupShown=row;else if(!last||!result||loading||error)return;
+ const html=row?drawPickup(row):drawPickup(last,true);if(html===pickupDrawn)return;
  const at=sheet.contains(document.activeElement)?document.activeElement:null,key=at&&focusKey(at),top=sheet.scrollTop;
  pickupDrawn=html;sheet.innerHTML=html;sheet.scrollTop=top;
  if(!at)return;
@@ -1244,10 +1259,18 @@ function findPickup(id){
  const province_id=state.data.areas.find(a=>a.id===w.area_id)?.province_id;
  return {...w,province_id,province:state.data.provinces.find(p=>p.id===province_id)?.name};
 }
-function openPickupChoice(w,{answer=null}={}){
+function openPickupChoice(w,{answer=null,chosen}={}){
  const names=(state.route==='pickups'?state.pickups.result:state.data.earnings)?.captains||[];
  const choice=pickupChoice(w,{names,last:state.pickupCash.result,areas:state.data.areas||[],changed:!!answer});
- editor={kind:'earn-assign',id:w.id,said:captain=>assignedWords(w,captain&&choice.name(captain))};dirty=false;
+ // Somebody else gave it to another captain meanwhile: the window again, with what was chosen in it.
+ const anew=got=>{const captain_id=got.request.captain_id||null,kept=choice.chosen();clickInSheet=false;
+  openPickupChoice({...w,captain_id,captain:captain_id?got.captains.find(c=>c.id===captain_id)?.name||'كابتن آخر':null,stage:null},{answer:got,chosen:kept});if(state.route==='pickups')void loadPickups();};
+ // Asked once more right before it is saved. No answer, or none in time, never stops the assignment.
+ const moved=async()=>{
+  let got;try{got=await Promise.race([backend.pickupCash(w.id),new Promise(done=>setTimeout(done,2500))]);}catch(e){if(e.code==='PT409')throw e;return null;}
+  return cashAnswer(got)&&got.request&&choice.moved(got)?()=>{if(here())anew(got);}:null;
+ };
+ editor={kind:'earn-assign',id:w.id,moved,said:captain=>assignedWords(w,captain&&choice.name(captain))};dirty=false;
  openSheet(choice.html(),{record:{kind:'pickup-assign',id:w.id}});
  const form=$('editor'),session=generation,modal=modalGeneration,here=()=>session===generation&&modal===modalGeneration&&sheet.open&&form.isConnected;
  const read=async()=>{
@@ -1255,7 +1278,7 @@ function openPickupChoice(w,{answer=null}={}){
    const got=await backend.pickupCash(w.id);if(!here())return;
    if(!cashAnswer(got)||!got.request)return plainAssign(w,choice.chosen());
    state.pickupCash.has=true;
-   if(choice.moved(got)&&!busy){const captain_id=got.request.captain_id||null;clickInSheet=false;openPickupChoice({...w,captain_id,captain:captain_id?got.captains.find(c=>c.id===captain_id)?.name||'كابتن آخر':null,stage:null},{answer:got});if(state.route==='pickups')void loadPickups();return;}
+   if(choice.moved(got)){if(!busy)anew(got);return;}
    choice.fill(got);
   }catch(e){
    if(!here())return;
@@ -1264,13 +1287,14 @@ function openPickupChoice(w,{answer=null}={}){
    choice.fail();
   }
  };
- pickupWindow={form,again(){choice.wait();return read();}};
- choice.ready(form);if(answer)choice.fill(answer);else void read();
+ pickupWindow={form,again(){choice.wait();return read();},sort:quiet=>choice.sort(!quiet)};
+ choice.ready(form);if(!answer)return void read();
+ choice.fill(answer);if(chosen!==undefined)choice.keep(chosen);
 }
 // The server turned out not to know the cash: the form as it was, with the captain that was chosen meanwhile.
 function plainAssign(w,captain){
  state.pickupCash.has=false;if(busy)return;
- delete editor.said;sheet.innerHTML=editForm('earn-assign',w.id,{...state.data,pickupDirectory:state.pickups.result});
+ delete editor.said;delete editor.moved;sheet.innerHTML=editForm('earn-assign',w.id,{...state.data,pickupDirectory:state.pickups.result});
  if(captain!==undefined)sheet.querySelector('[name=captain_id]').value=captain;
  sheet.querySelector('#sheet-title').tabIndex=-1;sheet.querySelector('#sheet-title').focus({preventScroll:true});
 }
@@ -3437,9 +3461,10 @@ async function saveEditor(form,submitter,thenProduct=''){
  if(form.classList.contains('product-studio')){const wrong=investWork.terms.problem();if(wrong){studioTab('invest');investWork.terms.fail(wrong);return;}}
  const snapshot=generation,activeEditor={...editor},controls=[...form.querySelectorAll('input,textarea,select,button')],submit=submitter||form.querySelector('[type=submit]'),original=submit.innerHTML;
  busy=true;$('form-error').textContent='';form.setAttribute('aria-busy','true');const enabled=controls.filter(c=>!c.disabled);enabled.forEach(c=>c.disabled=true);submit.innerHTML=icon('arrows-clockwise')+'<span>جارٍ الحفظ…</span>';
- let saved=false,investNote='';
+ let saved=false,investNote='',redraw=null;
  try{
    if(!await verifyAccess()||snapshot!==generation)return;
+   if(activeEditor.moved){redraw=await activeEditor.moved();if(redraw||snapshot!==generation)return;}
    const categoryFile=form.elements.category_file;
    if(categoryFile?.files.length){
      const file=categoryFile.files[0];
@@ -3602,7 +3627,7 @@ async function saveEditor(form,submitter,thenProduct=''){
  }catch(e){
   if(snapshot===generation&&activeEditor.said&&/تمت معالجة/.test(e.message)){saved=true;return void pickupGone('تمت معالجة طلب القبض');}
   if(snapshot===generation&&form.isConnected){const error=$('form-error');tellForm(error,arabicError(e,'تعذّر الحفظ. احتفظنا بتعديلاتك ويمكن إعادة المحاولة.'));if(activeEditor.coverage)error.focus({preventScroll:true});}}
- finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}}}
+ finally{if(snapshot===generation){busy=false;if(!saved&&form.isConnected){form.setAttribute('aria-busy','false');enabled.forEach(c=>c.disabled=false);submit.innerHTML=original;}redraw?.();}}
 }
 wireSearchKeys(command);
 let searchServer=null,searchTimer,searchRead=0,searchWaits=false;
@@ -4458,7 +4483,7 @@ document.addEventListener('click',async e=>{
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
  if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh'){numberLine.again();await refresh();}if(a==='link-copy'){await copyRecordLink();return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();if(a==='keys-help')openShortcuts(shortcutRows(shortcutsHere()));
- if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='next-waiting')await orderWork.next(v,b);if(a==='order-postpone'&&!held())await orderWork.postpone(v,shownButton('order-postpone',v));if(a==='product-save-next')await saveProductNext(b);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='pickup-cash-retry'){const window_=pickupWindow?.form.contains(b)&&pickupWindow;if(window_)void window_.again();else{void withBusy(b,()=>loadPickupCash(),'جارٍ التحميل…').then(paintPickups);}return;}if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
+ if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='next-waiting')await orderWork.next(v,b);if(a==='order-postpone'&&!held())await orderWork.postpone(v,shownButton('order-postpone',v));if(a==='product-save-next')await saveProductNext(b);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='pickup-cash-retry'){const window_=pickupWindow?.form.contains(b)&&pickupWindow;if(window_)void window_.again();else{void withBusy(b,()=>loadPickupCash(),'جارٍ التحميل…').then(()=>{paintPickups();if(state.route==='pickups'&&!state.pickupCash.error&&!sheet.open){const title=document.querySelector('#page h1,#page h2');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}}});}return;}if(a==='pickup-cash-sort'){pickupWindow?.sort(e.detail===0);return;}if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;keepOrderFilters();}
   if(x.route==='catalogue')return openCatalogue(x.filter);
