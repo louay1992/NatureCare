@@ -36,6 +36,9 @@ export function setMenuExpanded(open){for(const b of document.querySelectorAll('
 // resume(hash) replays a hash navigation that a rewind carried back (see popped).
 export function createNavigator({resume}={}){
  // `at`: the position of the section entry on screen in this tab's history, so a step through it is Back or Forward.
+ // The places are kept here. The browser would put back its own after a rewind had landed, over the list that came meanwhile.
+ // It still does so for a page that is loaded again.
+ if('scrollRestoration' in history){history.scrollRestoration='manual';addEventListener('pagehide',()=>{history.scrollRestoration='auto';});addEventListener('pageshow',()=>{history.scrollRestoration='manual';});}
  const scrolls=new Map();let pending=null,ignore=0,waiters=null,overtook=null,at=history.state?.at??0,landing=null;
  const run=fn=>waiters?waiters.push(fn):fn();
  const flush=()=>{const w=waiters,h=overtook;waiters=null;overtook=null;w?.forEach(f=>f());if(h)resume?.(h);};

@@ -185,8 +185,12 @@ test('«كل طلبات الرقم» leaves her own filters as they were, and «
   await page.keyboard.press('Escape');const before=await kept(page);
   await page.evaluate(id=>document.querySelector(`[data-row-order="${id}"]`).scrollIntoView({block:'center',behavior:'instant'}),uuid(150));const place=await page.evaluate(()=>scrollY);
   await show(page,150);await line(page).click();await body(page).waitFor();
+  // Closing the order steps back through the history, a little later on a slow device: the place that her own list had there is
+  // not the place of the number's.
+  await page.evaluate(()=>{const go=history.go.bind(history);history.go=n=>setTimeout(()=>go(n));});
   await pressedAt(page);await body(page).getByRole('button',{name:'كل طلبات الرقم'}).click();const top=await page.evaluate(()=>pressedAt);assert.ok(top>0);
   await page.waitForFunction(n=>!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===n&&!document.querySelector('#page .is-loading'),8);
+  await page.waitForFunction(()=>history.state?.list);await page.waitForTimeout(100);
   assert.match(tidy(await page.locator('.filter-chips').innerText()),/^بحث: 0944123456/);assert.equal(await page.evaluate(()=>scrollY),0,'from its top');
   assert.deepEqual(await kept(page),before,'the filters kept on the device');
   // Another filter on it is not hers either.
@@ -364,11 +368,19 @@ test('the question before an order that waits on the device is deleted says what
  }
 });
 
+test('on a phone a section that is entered from an open order starts from its top, never where the list under the order stood',async t=>{
+ const page=await console_(t,{size:PHONE});await page.addStyleTag({content:'#page{min-height:3000px}'});
+ await page.evaluate(id=>document.querySelector(`[data-row-order="${id}"]`).scrollIntoView({block:'center',behavior:'instant'}),uuid(158));
+ await show(page,158);assert.ok(await page.evaluate(()=>scrollY)>200);
+ await page.evaluate(()=>{location.hash='#finance';});await page.waitForFunction(()=>!document.querySelector('#sheet').open&&document.querySelector('#main').dataset.route==='finance');
+ await page.waitForTimeout(150);assert.equal(await page.evaluate(()=>scrollY),0);
+});
+
 test('the note about a returning customer stays while the reading of the number fails',async t=>{
  const page=await console_(t,{size:PHONE,change:()=>{server.order(160).trusted_customer=true;window.answerNumber=()=>Promise.reject(Error('boom'));}});
  await show(page,160);await slot(page).getByRole('button',{name:'إعادة المحاولة'}).waitFor();await page.getByTestId('order-trusted').waitFor();
  // Asked again, nothing moves until the line can say it.
- await hold(page);const y=()=>page.locator('#sheet .order-address').evaluate(n=>Math.round(n.getBoundingClientRect().y)),before=await y();await slot(page).getByRole('button',{name:'إعادة المحاولة'}).click();
+ await hold(page);await still(page);const y=()=>page.locator('#sheet .order-address').evaluate(n=>Math.round(n.getBoundingClientRect().y)),before=await y();await slot(page).getByRole('button',{name:'إعادة المحاولة'}).click();
  await page.waitForFunction(()=>waiting.length);assert.equal(await page.getByTestId('order-trusted').isVisible(),true);assert.equal(await y(),before);
  await release(page);await line(page).waitFor();assert.equal(await page.getByTestId('order-trusted').isVisible(),false);
 });
