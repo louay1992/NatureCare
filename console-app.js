@@ -1443,7 +1443,9 @@ addEventListener('resize',()=>{clearTimeout(paintTrendsSlot.timer);paintTrendsSl
 let pickupsRead=0;
 async function loadPickups(){
  const read=++pickupsRead,session=generation,current=()=>read===pickupsRead&&session===generation;
- state.pickups.loading=true;state.pickups.error='';if(state.route==='pickups')render();
+ state.pickups.loading=true;state.pickups.error='';
+ // After an assignment the line about the reading is not to push the row away; after a filter it stands where it is looked for.
+ if(state.route==='pickups')currentRecord||sheet.open?holdPickups(render):render();
  const f=state.route==='pickups'?state.filters:{};
  // The cash is read beside the list, which does not wait for it: only «نقد لا يكفي» cannot be drawn without it.
  state.pickupCash.room=!state.pickupCash.result&&cashAwaited(state.pickupCash);
@@ -1481,7 +1483,11 @@ function holdPickups(change){
  const rows=()=>[...document.querySelectorAll('#page [data-pickup-row]')],top=row=>row.getBoundingClientRect().top;
  const row=rows().find(r=>r.hasAttribute('data-current'))||rows().find(r=>top(r)>=0&&top(r)<innerHeight),id=row?.dataset.pickupRow,was=row&&top(row);
  change();
- const now=id&&rows().find(r=>r.dataset.pickupRow===id);if(now&&Math.abs(top(now)-was)>=1)window.scrollBy({top:top(now)-was,behavior:'instant'});
+ const now=id&&rows().find(r=>r.dataset.pickupRow===id);const by=now?top(now)-was:0;
+ if(Math.abs(by)<1)return;
+ window.scrollBy({top:by,behavior:'instant'});
+ // A window that is open, or whose close is on its way, gives the list its place back when it goes: that place moved too.
+ if((currentRecord||sheet.open)&&phone()&&scrolledList===listPlace())listScroll+=by;
 }
 // A row that is replaced between the press and the release would lose the press: the drawing waits for the finger.
 let pressing=false;

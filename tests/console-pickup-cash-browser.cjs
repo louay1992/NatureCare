@@ -202,7 +202,7 @@ const plain=text=>text.replace(/[\u2066-\u2069\u200e\u200f]/g,'').replace(/[\u00
    if(route==='pickups'){
     await page.locator('#page [data-action="pickup-details"]').first().waitFor();await page.waitForFunction(()=>window.calls.some(c=>c[0]==='admin_pickup_cash'));await page.waitForTimeout(300);
     assert.equal(await chip.count(),0);await open(1041);await sheet.getByRole('heading',{name:/طلب القبض \u2066?#1041/}).waitFor();
-    assert.equal(await sheet.getByRole('button',{name:'تم',exact:true}).count(),1);assert.equal(await sheet.evaluate(s=>s.className),'');
+    assert.equal(await sheet.locator('.sheet-footer .record-close').count(),1);assert.equal(await sheet.locator('.sheet-footer.pc-lead').count(),0);
    }
    assert.equal(await page.locator('.pc-fail,.pc-note').count(),0);assert.doesNotMatch(await text(page.locator('body')),/نقد الكابتن|تعذّر عرض النقد|نقد لا يكفي/);
    await (route==='pickups'?sheet.getByRole('button',{name:'إعادة الإسناد'}):page.locator('#page [data-value="earn-assign:w-1041"]')).click();
@@ -235,7 +235,7 @@ const plain=text=>text.replace(/[\u2066-\u2069\u200e\u200f]/g,'').replace(/[\u00
   });
   await run('an account that only reads pickups',{opts:{access:READER,figures:false}},async({page,says,sheet,chip,open,text})=>{
    await chip.waitFor();await says('نقد لا يكفي 2');await open(1041);assert.equal(await text(sheet.locator('.pc-note')),'نقد الكابتن لا يكفي الآن.');
-   const seen=await sheet.locator('.sheet-footer .button').evaluateAll(all=>all.filter(b=>b.getClientRects().length).map(b=>b.textContent.trim()));assert.deepEqual(seen,['تم'],'nothing to assign, and a way out');
+   const seen=await sheet.locator('.sheet-footer .button').evaluateAll(all=>all.filter(b=>b.getClientRects().length).map(b=>b.textContent.trim()));assert.deepEqual(seen,['إغلاق'],'nothing to assign, and a way out');
    await page.evaluate(()=>document.querySelector('#sheet [data-action="edit"]')?.click());assert.equal(await sheet.locator('form').count(),0);
   });
 
@@ -309,7 +309,7 @@ const plain=text=>text.replace(/[\u2066-\u2069\u200e\u200f]/g,'').replace(/[\u00
   });
   await run('05 a record that left its list',{viewport:DESK},async({page,sheet,chip,open,pick,text,ready,shot})=>{
    const gone=sheet.getByText('تغيّر هذا الطلب أو لم يعد ضمن القائمة.'),filter=name=>page.locator('.pickup-status-tabs').getByRole('tab',{name}).click(),acts=()=>sheet.locator('.sheet-footer .button').evaluateAll(all=>all.filter(b=>b.getClientRects().length).map(b=>b.textContent.trim()));
-   await chip.waitFor();await open(1041);await sheet.locator('.pc-note').waitFor();await filter(/المصروفة/);await gone.waitFor();assert.deepEqual(await acts(),['تم'],'nothing is decided from it');assert.equal(await sheet.locator('.pc-note').count(),1);await shot('desktop-gone');
+   await chip.waitFor();await open(1041);await sheet.locator('.pc-note').waitFor();await filter(/المصروفة/);await gone.waitFor();assert.deepEqual(await acts(),['إغلاق'],'nothing is decided from it');assert.equal(await sheet.locator('.pc-note').count(),1);await shot('desktop-gone');
    await filter(/^الكل/);await gone.waitFor({state:'detached'});assert.ok((await acts()).includes('إعادة الإسناد'),'back in the list, as it was');
    await sheet.getByRole('button',{name:'إعادة الإسناد'}).click();await ready();await pick('nizar').click();await filter(/المصروفة/);await page.waitForFunction(()=>!document.querySelector('.pickup-loading')&&!document.querySelector('#page [data-pickup-row="w-1041"]'));await page.waitForTimeout(150);
    assert.equal(await pick('nizar').locator('input').isChecked(),true,'a choice over it is left alone');await sheet.locator('.sheet-footer').getByRole('button',{name:'رجوع',exact:true}).click();await gone.waitFor();
