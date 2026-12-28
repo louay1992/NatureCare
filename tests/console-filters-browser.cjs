@@ -166,6 +166,8 @@ withConsole(async open=>{
   const {context,page,mode,faults,settle}=await open(),go=async to=>{await page.evaluate(to=>{location.hash=to;},to);await settle();};
   const choose=async(selector,value)=>{await page.locator('#page '+selector).selectOption(value);await settle();};
   mode.answers={...WITH('teams','pickups'),admin_attention:{at:'2026-12-20T10:00:00Z',items:[{id:'withdrawals',tone:'amber',count:2,amount:30000,oldest:'2026-12-19T10:00:00Z',route:'rewards'}]}};
+  // All of them are with captains: nothing waits for the administration, and the figure opens the list (console-decisions.js).
+  const cash=mode.answers.earnings_admin_pickups;mode.answers.earnings_admin_pickups={...cash,requests:cash.requests.map(r=>({...r,captain_id:'c1',captain:'سامي',stage:null}))};
   await go('pickups');await choose('[data-filter="province"]','p1');assert.deepEqual(await chips(page),['المحافظة: دمشق']);
   await go('home');await page.locator('.topbar [data-action="refresh"]').click();await settle();await page.locator('[data-action="attention-open"][data-value="withdrawals"]').first().click();await settle();
   assert.deepEqual(await chips(page),['الحالة: قيد المتابعة'],'the figure of the home page opens its own list');

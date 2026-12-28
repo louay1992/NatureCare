@@ -3685,7 +3685,7 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
 .queue-aside{margin:0;color:var(--muted);font-size:14px}
 /* A decision's facts, and the way from a list into the queue (console-decisions.js). */
 .decision-facts{display:grid;gap:14px}.decision-facts>*{margin-block:0}#sheet .decision-facts dl.transfer-facts{margin:0}#sheet .decision-facts dl>.wide{grid-column:1/-1}#sheet .decision-facts dd small{color:var(--muted);font-weight:400}
-.decide-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 16px}.decide-row p{margin:0;color:var(--muted);font-size:14px}
+.decide-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 16px}.decide-row p{margin:0;padding:0;color:var(--muted);font-size:14px}@media(max-width:760px){.decide-row{flex-wrap:nowrap;padding:4px 16px 8px}.decide-row .button{flex:none}}
 .queue-end{display:grid;justify-items:center;gap:12px;padding:32px 16px;text-align:center}.queue-end>*{margin:0;max-width:44ch;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait{animation:none}.creq-proof-frame img{transition:none}}
 :root[data-motion=reduced] :is(.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait){animation:none}

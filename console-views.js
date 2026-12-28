@@ -19,8 +19,9 @@ import {tabbar} from './console-shell.js';
 import {ROUTES,MEMBER_STATES,escapeHTML as E,number as N,money as M,numeric,date,matches,lookup,areaReady,orderState,attention,change,counted,amount,fitted} from './console-model.js';
 export const icon = name => `<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#${E(name)}"></use></svg>`;
 export const button = (label,action,value='',style='secondary',i='') => {if(action.includes(':')){const parts=action.split(':');action=parts[0];value=value||parts.slice(1).join(':');}return `<button type="button" class="button ${style}" data-action="${action}" data-value="${E(value)}" ${action==='menu'?'aria-controls="sidebar" aria-expanded="false"':''}>${i?icon(i):''}<span>${E(label)}</span></button>`;};
-// The way from a list into its decisions, one after another (console-decisions.js): `kind` is one of them.
-export const decideRow=kind=>`<div class="decide-row"><p>الأقدم أولًا، ثم «التالي».</p>${button('البتّ فيها واحدًا بعد آخر','decide',kind,'primary','arrow-left')}</div>`;
+// The way from a list into its decisions, one after another (console-decisions.js): `kind` is one of them, and
+// `line` what stands beside the button: the count of a list, so that no record moves down for it.
+export const decideRow=(kind,line='<p>الأقدم أولًا، ثم «التالي».</p>')=>`<div class="decide-row">${line}${button('البتّ فيها واحدًا بعد آخر','decide',kind,'primary','arrow-left')}</div>`;
 export const badge = (label,tone='gray')=>`<span class="badge ${tone}"><i></i>${E(label)}</span>`;
 const emptyBox=(title,text,action='',symbol='leaf')=>`<div class="empty"><span class="empty-icon">${icon(symbol)}</span><h3>${E(title)}</h3><p>${E(text)}</p>${action}</div>`;
 export const empty = (title,description,action='',label='',i='leaf')=>emptyBox(title,description,action?button(label,action,'','primary','plus'):'',i);
@@ -316,7 +317,7 @@ export function pickupPage(state) {
   ${metric('صافي التسليم', known(M(net)), 'بعد أجرة القبض المحفوظة', 'credit-card')}
  </section>`}<section class="panel" aria-busy="${!!pickup.loading}">
   ${listHead('سجل طلبات القبض', 'الفلاتر تبحث في كامل السجل على الخادم، ويُعرض أحدث 300 طلب مطابق مع إيصالات الصرف.', phone ? '' : button('تحديث القبض', 'pickups-refresh', '', 'secondary', 'arrows-clockwise'))}
-  ${controls}${error}${legacy}${loading}${all.some(request => request.status === 'pending' && pickupWaits(request)) ? decideRow('pickup') : ''}${shown}${list}
+  ${controls}${error}${legacy}${loading}${all.some(request => request.status === 'pending' && pickupWaits(request)) ? decideRow('pickup', shown || undefined) : shown}${list}
  </section>`;
 }
 // The facts of a request, in its own window and in the queue of decisions (console-decisions.js).
