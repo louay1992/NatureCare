@@ -151,7 +151,7 @@ window.supabase={createClient:()=>({
   await page.locator('#confirm [data-action="confirm-yes"]').click();
   await sheet.getByText('TEMP-1234-ABCD').waitFor();
   assert.equal((await page.evaluate(()=>window.invokes.at(-1)))[1].user_id,'00000000-0000-4000-8000-000000005001');
-  await sheet.getByRole('button',{name:'تم التسليم'}).click();
+  await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
 
   // Membership access is reversible, explicit, confirmed, and only reflected after the server accepts it.
   const memberCalls=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_set_marketer_membership_active'));
@@ -161,9 +161,12 @@ window.supabase={createClient:()=>({
    // The row and the phone card open by the person's name; the number beside it is a button of its own.
    await page.locator('#page').getByRole('button',{name:'رنا حداد',exact:true}).first().click();
    const deactivate=sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true});
-   await deactivate.waitFor({timeout:3000});
+   // On a phone it is behind «إجراءات أخرى» (console-record-bar.js).
+   const more=sheet.getByRole('button',{name:'إجراءات أخرى',exact:true}),there=viewport.width<=760?more:deactivate;
+   const stop=async()=>{if(viewport.width<=760){await more.click();await page.locator('#order-more').getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();}else await deactivate.click();};
+   await there.waitFor({timeout:3000});
    const before=await memberCalls();
-   await deactivate.click();
+   await stop();
    const confirm=page.locator('#confirm');
    await confirm.getByRole('heading',{name:'إلغاء تفعيل عضوية «رنا حداد»؟'}).waitFor();
    assert.match(await confirm.textContent(),/طلبات.*أرصدتها/,'the consequence and preserved history are explained');
@@ -174,7 +177,7 @@ window.supabase={createClient:()=>({
     assert.equal((await memberCalls()).length,before.length,'Escape does not call the server');
     await page.evaluate(()=>window.membershipDelay=800);
    }
-   await deactivate.click();await confirm.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
+   await stop();await confirm.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).click();
    if(viewport.width===1280){
     const atWork=sheet.getByRole('button',{name:'جارٍ الإلغاء…',exact:true});
     assert.equal(await atWork.isDisabled(),true,'disable the action while its request is pending');
@@ -193,11 +196,11 @@ window.supabase={createClient:()=>({
    assert.equal(await sheet.getByRole('button',{name:'تفعيل العضوية',exact:true}).count(),0,'reactivation does not use first approval');
    await sheet.getByRole('button',{name:'إعادة تفعيل العضوية',exact:true}).click();
    await confirm.getByRole('button',{name:'إعادة تفعيل العضوية',exact:true}).click();
-   await deactivate.waitFor();
+   await sheet.locator('[data-action]',{hasText:'إلغاء تفعيل العضوية'}).waitFor({state:'attached'});
    assert.equal((await memberCalls()).at(-1)[1].p_active,true);
    assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعّالة/);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'no horizontal overflow');
-   await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+   await sheet.locator('.sheet-head').getByRole('button',{name:'إغلاق',exact:true}).click();
    await page.evaluate(()=>window.membershipDelay=150);
   }
   await rows.filter({hasText:'رنا حداد'}).locator('[data-action="user-details"]').first().click();
@@ -208,7 +211,7 @@ window.supabase={createClient:()=>({
   await page.getByText('تعذّر الاتصال بالخادم. حاول مجدداً.',{exact:true}).waitFor();
   assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعّالة/,'a rejected request never changes local status');
   await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).waitFor();
-  await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await sheet.locator('.sheet-head').getByRole('button',{name:'إغلاق',exact:true}).click();
   await page.setViewportSize({width:1280,height:900});
 
   // Another administrator can make a newer decision while the confirmation remains open.
@@ -220,7 +223,7 @@ window.supabase={createClient:()=>({
   await page.getByText('تغيّرت العضوية. حدّث التفاصيل ثم حاول مجدداً.',{exact:true}).waitFor();
   await sheet.getByRole('button',{name:'إلغاء تفعيل العضوية',exact:true}).waitFor();
   assert.match(await rows.filter({hasText:'رنا حداد'}).textContent(),/عضوية فعّالة/,'a stale confirmation does not overwrite the newer decision');
-  await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await sheet.locator('.sheet-head').getByRole('button',{name:'إغلاق',exact:true}).click();
 
   // 5) Leaders: teams and marketers in their teams.
   await page.getByRole('tab',{name:/المشرفات/}).click();

@@ -127,5 +127,5 @@ export function isSectionWriteControl(control) {
  const action = control.dataset.action;
  if (action) return !READ_ACTIONS.has(action) && !(action === 'edit' && /^product:[^:]+$/.test(control.dataset.value));
  if (control.form?.id === 'appearance-form') return false;
- return control.matches('button[type="submit"], [data-cat-bulk], [data-select-all], [data-select-product], [data-select-family], [data-toggle-practice]');
+ return control.matches('button[type="submit"], [data-transfer-operation], [data-cat-bulk], [data-select-all], [data-select-product], [data-select-family], [data-toggle-practice]');
 }

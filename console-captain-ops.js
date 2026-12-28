@@ -1,6 +1,7 @@
 // Captain operations for the administration: follow-ups (postponed orders and call times), decision requests,
 // round closings, and the edit log of an order out for delivery. The server owns every rule; these screens read
 // its lists and record the administration's answers.
+import {recordBar} from './console-record-bar.js';
 import {escapeHTML as E,number as N,money as M,date,shortDate,hourWord,hours,clock,dayKey,ago,change,counted} from './console-model.js';
 import {icon,button,badge,empty,noRows,clearButton,listHead,attentionRow} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneCard,phoneCards,foldNote} from './console-phone-lists.js';
@@ -262,7 +263,7 @@ export function roundSheet(r){
   :`<label class="field wide"><span>ملاحظة للكابتن (اختيارية)</span><textarea name="note" rows="3" maxlength="500"></textarea></label>`;
  const body=`<div class="sheet-body">${badge(label,tone)}<p class="info-note ops-review-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>
   ${delivered}${postponed}${returns}${moneyBlock}${review}<div id="ops-form-error" class="form-error" role="alert"></div></div>`;
- if(acknowledged)return head+body+`<footer class="sheet-footer">${button('تم','close','','primary')}</footer>`;
+ if(acknowledged)return head+body+recordBar().footer;
  return head+`<form id="ops-round-form" data-id="${E(r.id)}" novalidate>${body}<footer class="sheet-footer">${button('رجوع','close','','secondary')}
   <button type="submit" class="button primary">${icon('check')}<span>تأكيد المراجعة</span></button></footer></form>`;
 }

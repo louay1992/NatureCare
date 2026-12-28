@@ -194,7 +194,7 @@ function resultBlock(r){
 function activateSheet(st,plan){
  const chosen=plan.captains.filter(c=>st.selected.includes(c.captain_id));
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE · تفعيل حوافز التوصيل</span><h2 id="sheet-title" tabindex="-1">${st.result?'نتيجة التفعيل':'تفعيل '+N(chosen.length)+' '+(chosen.length===1?'كابتن':'كباتن')}</h2></div>${button('إغلاق','close','','icon-button','x')}</header>`;
- if(st.result)return head+`<div class="sheet-body incs-sheet">${resultBlock(st.result)}</div><footer class="sheet-footer">${button('تم','close','','primary')}</footer>`;
+ if(st.result)return head+`<div class="sheet-body incs-sheet">${resultBlock(st.result)}</div><footer class="sheet-footer">${button('إغلاق','close')}</footer>`;
  return head+`<div class="sheet-body incs-sheet"><form id="incs-activate-form" class="inc-form" novalidate>
   <ol class="incs-timeline" aria-label="ما يحدث بعد التفعيل"><li class="now"><b>الآن</b><span>تبدأ دورة لكل كابتن بالخطة السارية لحظتها، ويصله إشعار.</span></li>
    <li><b>${E(dayText(monthLater()))}</b><span>تنتهي الدورة، ويُحسب الحافز من الطلبات التي أُسندت إليه خلالها.</span></li>

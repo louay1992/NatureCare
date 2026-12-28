@@ -1,5 +1,6 @@
 // User management: one compact, server-paginated list per kind of user, and a details sheet with everything about a
 // person. Built for tens of thousands of marketers: the console holds one page of rows at a time, never everyone.
+import {recordBar} from './console-record-bar.js';
 import {escapeHTML as E,number as N,money as M,date,MEMBER_STATES,amount,counted,matches} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneSearch,phoneSheet,phoneCard,phoneCards} from './console-phone-lists.js';
@@ -160,7 +161,8 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
  if(error)return `<p class="form-error" role="alert">${E(error)}</p>`;
  const role=d.role,sales=role!=='captain';
  const edit=button('تعديل','edit','user-edit:'+role+'~'+d.id,'secondary','pencil-simple');
- let facts='',extra='',actions='';
+ // The step the account waits for; what else may be done with it, and what takes its membership away last.
+ let facts='',extra='',next='',last='';const actions=[edit];
  if(role==='captain'){
   const a=d.account||{};
   facts=mobile(d,'الكابتن')+line('المستودع',E(d.warehouse?d.warehouse.name+(d.warehouse.main?' · الرئيسي':''):'بلا مستودع'))+line('المحافظة',E(d.warehouse?.province||'—'))
@@ -169,7 +171,8 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
    +line('الدخول',d.linked?'مرتبط':'بانتظار ربط الدخول')+line('الحالة',d.active?'فعّال':'موقوف');
   extra=`<h3>المناطق المحددة (${N(d.areas.length)})</h3>${d.areas.length?`<div class="table-scroll"><table><thead><tr><th>المنطقة</th><th>المحافظة</th><th>أجرة التوصيل</th><th>الحالة</th></tr></thead><tbody>${d.areas.map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.province)}</td><td>${M(x.fee)}</td><td>${x.active?'فعّالة':'موقوفة'}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا توجد مناطق محددة لهذا الكابتن.</p>'}
    <h3>آخر الدفعات</h3>${d.payments.length?`<div class="list">${d.payments.map(p=>`<article class="list-row"><div class="grow"><h3>${M(p.amount)}${p.kind==='wallet_fee'?' · أجرة طلب مدفوع من الرصيد':''}</h3><p>${date(p.created_at)} · ${E(p.kind==='wallet_fee'?'خُصمت من المستحق على الكابتن؛ ليست دفعة نقدية':p.note||'دفعة مستلمة')}</p></div></article>`).join('')}</div>`:'<p>لا توجد دفعات.</p>'}`;
-  actions=edit+button('المناطق','edit','captain-areas:'+d.id,'secondary','map-pin')+button('حساب شام كاش','edit','captain-shamcash:'+d.id,'secondary','wallet')+button('إعادة تعيين كلمة المرور','edit','captain-password:'+d.id,'secondary')+(Number(a.due)>0&&(!canEdit||canEdit('finance'))?button('استلام دفعة','edit','payment:'+d.id,'secondary','credit-card'):'');
+  if(Number(a.due)>0&&(!canEdit||canEdit('finance')))next=button('استلام دفعة','edit','payment:'+d.id,'primary','credit-card');
+  actions.push(button('المناطق','edit','captain-areas:'+d.id,'secondary','map-pin'),button('حساب شام كاش','edit','captain-shamcash:'+d.id,'secondary','wallet'),button('إعادة تعيين كلمة المرور','edit','captain-password:'+d.id,'secondary'));
  }else if(role==='marketer'){
   const t=d.team,o=d.orders||{};
   const google=typeof d.google_linked==='boolean'
@@ -193,28 +196,28 @@ export function userSheet(d,{notice='',canChangePhone=false,canRotate=false,load
    (title.fixed?'<p>رمز الإحالة ثابت.</p>':'<p>الإحالة معلّقة حتى يحدّد المالك الرمز.</p>')+
    (d.canFix?button('تثبيت رمز الإحالة','edit','sales-code:'+d.user_id,'primary'):'')+'</section>':'';
   extra=classification+referrals(d,canRotate&&!title)+extra;
-  actions=edit;
   if(d.user_id){
-   if(canChangePhone&&/^09[0-9]{8}$/.test(d.phone))actions+=button('تغيير رقم الموبايل','edit','staff-phone:'+d.user_id,'secondary');
-   if(!canRead||canRead('rewards'))actions+=button('كشف الحساب','earn-statement',d.user_id,'secondary');
-   if(!canEdit||canEdit('rewards'))actions+=button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary');
-   actions+=button('استعادة الوصول','staff-recover',d.user_id,'secondary');
-   if(signinInvitable(d))actions+=button('طريقة الدخول للتطبيق','mk-invite-user',d.user_id,'secondary','share-network');
-   if(d.status==='no_team')actions+=button('تحديد الفريق','edit','staff-team:'+d.user_id,'secondary');
+   if(canChangePhone&&/^09[0-9]{8}$/.test(d.phone))actions.push(button('تغيير رقم الموبايل','edit','staff-phone:'+d.user_id,'secondary'));
+   if(!canRead||canRead('rewards'))actions.push(button('كشف الحساب','earn-statement',d.user_id,'secondary'));
+   if(!canEdit||canEdit('rewards'))actions.push(button('حسم أو مكافأة','edit','earn-adjust:'+d.user_id,'secondary'));
+   actions.push(button('استعادة الوصول','staff-recover',d.user_id,'secondary'));
+   if(signinInvitable(d))actions.push(button('طريقة الدخول للتطبيق','mk-invite-user',d.user_id,'secondary','share-network'));
+   if(d.status==='no_team')next=button('تحديد الفريق','edit','staff-team:'+d.user_id,'primary');
   }
  }
  if(canReadFinancial&&(!canRead||canRead('financial-statements'))){
   const financialKey=profileFinancialIdentity(d).join('~');
-  actions+=button('السجل المالي الكامل','fs-open-user',financialKey,'secondary','list');
+  actions.push(button('السجل المالي الكامل','fs-open-user',financialKey,'secondary','list'));
  }
  if(canApproveMembership&&role==='marketer'&&d.user_id&&d.team){
-  if(d.status==='pending'&&d.team.active)actions=button('تفعيل العضوية','user-approve-membership',d.id,'primary','check-circle')+actions;
-  if(d.status==='approved')actions=button('إلغاء تفعيل العضوية','user-suspend-membership',d.id,'danger','pause')+actions;
+  if(d.status==='pending'&&d.team.active)next=button('تفعيل العضوية','user-approve-membership',d.id,'primary','check-circle');
+  if(d.status==='approved')last=button('إلغاء تفعيل العضوية','user-suspend-membership',d.id,'danger','pause');
   if(d.status==='suspended'){
-   if(d.team.active)actions=button('إعادة تفعيل العضوية','user-reactivate-membership',d.id,'primary','check-circle')+actions;
+   if(d.team.active)next=button('إعادة تفعيل العضوية','user-reactivate-membership',d.id,'primary','check-circle');
    else extra+='<p class="muted">الفريق موقوف. يلزم تفعيل الفريق أولًا لإعادة تفعيل العضوية.</p>';
   }
  }
- const summary=`<dl class="detail-grid">${facts}</dl><div class="button-row wrap">${actions}</div>${extra}`;
- return `<div class="sheet-body user-details">${notice?`<p class="info-note" role="status">${E(notice)}</p>`:''}<p>${badge(ROLE_ONE[role]||role,'blue')}</p>${canRead?profileShell(d,summary,canRead):summary}</div>`;
+ const bar=recordBar({next,others:[...actions,last]});
+ const summary=`<dl class="detail-grid">${facts}</dl>${bar.block}${extra}`;
+ return `<div class="sheet-body user-details">${notice?`<p class="info-note" role="status">${E(notice)}</p>`:''}<p>${badge(ROLE_ONE[role]||role,'blue')}</p>${canRead?profileShell(d,summary,canRead):summary}</div>${bar.footer}`;
 }

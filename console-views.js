@@ -178,11 +178,12 @@ export function captainAccountSheet(s,id,{loading=false,error=''}={}){
   <div class="account-balance${balance>0?' due':''}"><span>${balance<0?'رصيد لصالح الكابتن':'المبلغ المطلوب منه'}</span><strong class="amount">${M(Math.abs(balance))}</strong></div>
   ${pendingNote(s,id)?`<p class="creq-account-note">${pendingNote(s,id)}<span>تُعرض عليك عند «استلام دفعة» لتعتمدها أو ترفضها أولًا.</span></p>`:''}<dl class="transfer-facts">${shippingPart(b)?fact('رصيد التوصيل',M(balance-shippingPart(b)))+fact('رصيد الشحن',M(shippingPart(b))):''}${fact('المستحق عن الطلبات المسلّمة',M(b.delivered_total))}${fact('الدفعات المستلمة',M(b.paid_total))}${extra}</dl>
   <section class="detail-block"><h3>دفعاته بين آخر 100 دفعة</h3><div class="list">${mine.map(p=>`<article class="list-row"><span class="round-icon ${p.kind==='wallet_fee'?'blue':'green'}">${icon(p.kind==='wallet_fee'?'truck':'credit-card')}</span><div class="grow"><h3>${p.kind==='wallet_fee'?'أجرة طلب مدفوع من الرصيد':E(p.note||'دفعة مستلمة')}</h3><p>${date(p.created_at)}${scopeTag(p)}</p></div><b class="amount">${M(p.amount)}</b></article>`).join('')||empty('لا دفعات له بين آخر 100 دفعة','تظهر الدفعة هنا بعد تسجيل استلامها.','','','wallet')}</div></section>
- </div><footer class="sheet-footer">${balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}${button('تم','close','',balance>0?'secondary':'primary')}</footer>`;
+ </div>${recordBar({next:balance>0&&!s.error&&!s.loading?button('استلام دفعة','edit','payment:'+id,'primary','credit-card'):''}).footer}`;
 }
 import {financeSubtotal} from './console-daily-tables.js';
 import {heads} from './console-sort.js';
 import {contactLine} from './console-contact.js';
+import {recordBar} from './console-record-bar.js';
 import {onPhone,phoneTools,phoneSearch,phoneFilters,clearFilters,phoneCard,phoneCards,phoneStrip,quietHead,foldHead} from './console-phone-lists.js';
 export function finance(s){
  const {balances,payments,captains}=s.data;
@@ -228,11 +229,14 @@ function pickupAssignee(request) {
  if (request.status === 'pending') return 'بانتظار الإسناد';
  return request.status === 'paid' ? 'صُرف من المكتب' : '—';
 }
-function pickupActions(request, disabled) {
- if (disabled || request.status !== 'pending') return '';
- return button(request.captain ? 'إعادة الإسناد' : 'إسناد لكابتن', 'edit', 'earn-assign:' + request.id, 'secondary')
-  + button('صرف من المكتب', 'earn-wd', request.id + ':paid', 'secondary')
-  + button('رفض الطلب', 'earn-wd', request.id + ':reject', 'secondary');
+// What the request waits for from the administration: a captain, or another one when hers could not hand it over. While he is on
+// his way it waits for him: only his own delivery lowers his custody, so handing it over is no green step of the administration.
+function pickupBar(request, disabled) {
+ if (disabled || request.status !== 'pending') return recordBar();
+ const waits = !request.captain || ['no_answer', 'closed', 'other'].includes(request.stage);
+ const assign = button(request.captain ? 'إعادة الإسناد' : 'إسناد لكابتن', 'edit', 'earn-assign:' + request.id, waits ? 'primary' : 'secondary', 'truck');
+ return recordBar({ next: waits ? assign : '', others: [waits ? '' : assign,
+  button('صرف من المكتب', 'earn-wd', request.id + ':paid'), button('رفض الطلب', 'earn-wd', request.id + ':reject')] });
 }
 const PICKUP_FILTERS = [['', 'الكل'], ['pending', 'قيد المتابعة'], ['unassigned', 'بانتظار الإسناد'],
  ['paid', 'المصروفة'], ['rejected', 'المرفوضة'], ['cancelled', 'الملغاة']];
@@ -338,9 +342,7 @@ export function pickupSheet(request, {disabled = false} = {}) {
   ${events.length ? `<section><h3>متابعة الطلب</h3>${events.map(event => `
    <p>${date(event.at || event.created_at)} · ${E(event.label || event.kind || event.event || 'تحديث الطلب')}${event.note ? ' · ' + E(event.note) : ''}</p>`).join('')}
   </section>` : ''}
- </div><footer class="sheet-footer">
-  ${button('تم', 'close', '', 'primary')}${pickupActions(request, disabled)}
- </footer>`;
+ </div>${pickupBar(request, disabled).footer}`;
 }
 
 // Balance-purchase offers live in the offers engine since 20261207140000 (docs/offers-basket.ar.md): this panel only

@@ -2,6 +2,7 @@
 // Every figure is the server's; a form only collects what the administrator decides, and the server refuses or accepts.
 import {escapeHTML as E, number as N, date, change, counted} from './console-model.js';
 import {button, icon} from './console-views.js';
+import {recordBar} from './console-record-bar.js';
 import {sheetHead} from './console-forms.js';
 import {contactLine, person as reach} from './console-contact.js';
 import {damascusInput} from './console-sales-programme.js';
@@ -23,8 +24,8 @@ const stale = text => text ? `<p class="inv-note warn inv-stale" role="status">$
 const textarea = (name, label, hint, max = 300) => `<label class="field wide"><span>${E(label)}</span><textarea name="${name}" rows="3" maxlength="${max}" required></textarea>${hint ? `<small>${E(hint)}</small>` : ''}</label>`;
 const timeline = events => `<ol class="inv-timeline">${(events || []).map(e => `<li><i aria-hidden="true"></i><div><b>${E(e.label || e.kind || '—')}</b><small>${date(e.at)}${e.actor ? ' · ' + E(EVENT_ACTORS[e.actor] || e.actor) : ''}</small>${e.note ? `<p>${E(e.note)}</p>` : ''}</div></li>`).join('') || '<li class="inv-quiet">لا أحداث مسجّلة.</li>'}</ol>`;
 const EVENT_ACTORS = {you: 'صاحبة الطلب', captain: 'الكابتن', admin: 'الإدارة', system: 'النظام'};
-const choices = (label, items, action) => items.length === 1 ? `<div class="inv-actions">${items.map(([v, l]) => `<button type="button" class="button secondary" aria-pressed="false" data-action="${action}" data-value="${v}">${icon('note-pencil')}<span>${E(l)}</span></button>`).join('')}</div>`
-  : `<div class="inv-seg inv-choices" role="group" aria-label="${E(label)}">${items.map(([v, l]) => `<button type="button" aria-pressed="false" data-action="${action}" data-value="${v}">${E(l)}</button>`).join('')}</div>`;
+// The choices of a record stand in its bar; the fields of the one that is pressed come in the page (choose, console-invest.js).
+const chooser = (action, items) => items.map(([value, label, style = 'secondary', off = false]) => `<button type="button" class="button ${style}" aria-pressed="false" data-action="${action}" data-value="${value}"${off ? ' disabled' : ''}><span>${E(label)}</span></button>`);
 
 // ---- the confirmation step ---------------------------------------------------------------------------------------
 // The second step of a money-moving or irreversible form: what will be written, restated from the server's row and
@@ -120,12 +121,13 @@ export function depositSheet(d, {notice = ''} = {}) {
       ['جهة التواصل', reach('', c.contact_name, c.contact_phone) || '—'], c.note ? ['ملاحظة صاحبة الطلب', E(c.note)] : null, c.confirmed_at ? ['أكّده الكابتن', date(c.confirmed_at)] : null,
       c.difference_reason ? ['سبب اختلاف المبلغ', E(c.difference_reason)] : null, c.decline_reason ? ['سبب تعذّر الاستلام', E(c.decline_reason)] : null,
       d.custody_before != null || d.custody_after != null ? ['عهدة الكابتن', `<span class="inv-move">${count(d.custody_before)}${icon('arrow-left')}${count(d.custody_after)}</span> <small>${E(cur || '')}</small>`] : null], 'compact')) : '';
-  const decide = sc && ['pending_review', 'needs_info'].includes(d.status) ? block('القرار', `${choices('قرار المراجعة', [['confirm', 'اعتماد'], ['need_info', 'طلب توضيح'], ['reject', 'رفض']], 'inv-decision')}<div data-inv-decision><p class="inv-quiet">يلزم اختيار القرار لتظهر حقوله. لا يتغير شيء قبل أن يؤكده الخادم.</p></div>`, 'inv-decide') : '';
-  const cashActions = c && d.status === 'pending' ? [['assign', 'إسناد إلى كابتن آخر'], ['cancel', 'إلغاء الطلب']] : d.status === 'confirmed' && !d.reversed ? [['reverse', sc ? 'تصحيح الإيداع' : 'عكس الإيداع']] : [];
-  const manage = cashActions.length ? block('إجراء إداري', `${choices('إجراء على الطلب', cashActions, 'inv-cash-action')}<div data-inv-decision><p class="inv-quiet">${d.status !== 'confirmed' ? 'الإلغاء متاح قبل تسليم النقد فقط.' : sc ? 'يُستعمل حين يُعتمد التحويل على طلب خطأ. يبقى متاحًا حتى والقسم مغلق.' : 'العكس يكتب قيد تصحيح في المحفظة وقيدًا مقابلًا في عهدة الكابتن.'}</p></div>`, 'inv-decide') : '';
+  const decide = sc && ['pending_review', 'needs_info'].includes(d.status) ? block('القرار', `<div data-inv-decision><p class="inv-quiet">يلزم اختيار القرار لتظهر حقوله. لا يتغير شيء قبل أن يؤكده الخادم.</p></div>`, 'inv-decide') : '';
+  const cashActions = c && d.status === 'pending' ? [['assign', c.captain_name ? 'إسناد إلى كابتن آخر' : 'إسناد لكابتن', c.captain_name ? 'secondary' : 'primary'], ['cancel', 'إلغاء الطلب']] : d.status === 'confirmed' && !d.reversed ? [['reverse', sc ? 'تصحيح الإيداع' : 'عكس الإيداع']] : [];
+  const ways = decide ? chooser('inv-decision', [['confirm', 'اعتماد', 'primary'], ['need_info', 'طلب توضيح'], ['reject', 'رفض']]) : chooser('inv-cash-action', cashActions);
+  const bar = recordBar({next: decide || c && d.status === 'pending' && !c.captain_name ? ways.shift() : '', others: ways}).footer;
+  const manage = cashActions.length ? block('إجراء إداري', `<div data-inv-decision><p class="inv-quiet">${d.status !== 'confirmed' ? 'الإلغاء متاح قبل تسليم النقد فقط.' : sc ? 'يُستعمل حين يُعتمد التحويل على طلب خطأ. يبقى متاحًا حتى والقسم مغلق.' : 'العكس يكتب قيد تصحيح في المحفظة وقيدًا مقابلًا في عهدة الكابتن.'}</p></div>`, 'inv-decide') : '';
   return `${sheetHead('طلب إيداع ' + (d.reference || ''), (CHANNELS[d.channel] || '') + ' · ' + (d.user_name || ''))}<div class="sheet-body inv-sheet">${stale(notice)}
-   <div class="inv-sheet-state">${pill(DEPOSIT_STATES, d.status, d.status_label)}<span class="inv-quiet">${E(CHANNELS[d.channel] || '')}</span></div>${reversed}${who}${shamcash}${cash}${block('مجرى الطلب', timeline(d.events))}${decide}${manage}</div>
-   <footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
+   <div class="inv-sheet-state">${pill(DEPOSIT_STATES, d.status, d.status_label)}<span class="inv-quiet">${E(CHANNELS[d.channel] || '')}</span></div>${reversed}${who}${shamcash}${cash}${block('مجرى الطلب', timeline(d.events))}${decide}${manage}</div>${bar}`;
 }
 
 // ---- campaigns -------------------------------------------------------------------------------------------------
@@ -177,7 +179,9 @@ export function campaignSheet(c, {notice = '', settings} = {}) {
   const why = {activate: left ? `التفعيل ينتظر اكتتاب كل الحصص: باقٍ ${counted(left, 'حصة')}.` : 'الخادم لا يسمح بالتفعيل الآن.',
     close: settings?.early_close_enabled ? 'الإقفال متاح بعد تسوية كامل الدفعة.' : 'الإقفال متاح بعد تسوية كامل الدفعة. الإقفال وفي الدفعة قطع غير مباعة ينتظر قرار المالك.',
     cancel: 'الإلغاء متاح قبل التفعيل فقط.', open: 'الخادم لا يسمح بفتح الاكتتاب الآن.'};
-  const buttons = offered.map(k => `<button type="button" class="button ${CAMPAIGN_ACTIONS[k][2] === 'danger' ? 'danger' : 'secondary'}" aria-pressed="false" data-action="inv-campaign-action" data-value="${k}"${can[k] ? '' : ' disabled'}><span>${CAMPAIGN_ACTIONS[k][0]}</span></button>`).join('');
+  // The first of what its state allows is what comes next, once the server lets it.
+  const ways = chooser('inv-campaign-action', offered.map((k, i) => [k, CAMPAIGN_ACTIONS[k][0], CAMPAIGN_ACTIONS[k][2] === 'danger' ? 'danger' : i || !can[k] ? 'secondary' : 'primary', !can[k]]));
+  const {footer: bar} = recordBar({next: ways[0], others: ways.slice(1)});
   const blocked = offered.filter(k => !can[k]).map(k => `<p class="inv-quiet inv-why">${icon('shield-check')}<span>${E(why[k])}</span></p>`).join('');
   return `${sheetHead(c.title || 'فرصة جماعية', (c.reference || '') + (c.product?.name ? ' · ' + c.product.name : ''))}<div class="sheet-body inv-sheet">${stale(notice)}
    <div class="inv-sheet-state">${pill(CAMPAIGN_STATES, c.status, c.status_label)}${c.status === 'draft' ? button('تحرير المسودة', 'inv-campaign-edit', '', 'text', 'pencil-simple') : c.status === 'open' ? button('تعديل العنوان والموعد', 'inv-campaign-edit', '', 'text', 'pencil-simple') : ''}</div>
@@ -187,8 +191,7 @@ export function campaignSheet(c, {notice = '', settings} = {}) {
    ${c.note ? `<p class="inv-quiet">${E(c.note)}</p>` : ''}
    ${block('الاكتتاب', `${share(c.subscribed_shares, c.shares_total)}<p class="inv-quiet">${left ? `باقٍ ${counted(left, 'حصة')} حتى يكتمل الاكتتاب.` : 'اكتملت الحصص كلها.'}</p>`)}
    ${block('المكتتبات', subs.length ? table(['المستثمِرة', 'حصص', 'المبلغ', 'الحالة'], subs.map(r => `<tr>${cell('المستثمِرة', `<b>${E(r.user_name || '—')}</b>`)}${cell('حصص', count(r.shares), 'inv-end')}${cell('المبلغ', amount(r.amount, cur), 'inv-end')}${cell('الحالة', pill(POSITION_STATES, r.status))}</tr>`), 'compact') : '<p class="inv-quiet">لا مكتتبات بعد.</p>')}
-   ${offered.length ? block('إجراءات الفرصة', `<div class="inv-actions">${buttons}</div>${blocked}<div data-inv-decision></div>`, 'inv-decide') : ''}</div>
-   <footer class="sheet-footer">${button('إغلاق', 'close', '', 'secondary')}</footer>`;
+   ${offered.length ? block('إجراءات الفرصة', `${blocked}<div data-inv-decision></div>`, 'inv-decide') : ''}</div>${bar}`;
 }
 
 // ---- wallets ---------------------------------------------------------------------------------------------------
@@ -291,5 +294,5 @@ export function receiptSheet(title, lines, text = '') {
   return `${sheetHead(title, 'أكّده الخادم الآن.')}<div class="sheet-body inv-receipt" role="status">
    <svg class="inv-receipt-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"></circle><path d="M15 24.5l6.2 6.2L33.5 18"></path></svg>
    ${facts(lines)}${text ? `<p class="inv-note calm">${icon('shield-check')}<span>${E(text)}</span></p>` : ''}</div>
-   <footer class="sheet-footer">${button('تم', 'close', '', 'primary')}</footer>`;
+   <footer class="sheet-footer">${button('إغلاق', 'close')}</footer>`;
 }

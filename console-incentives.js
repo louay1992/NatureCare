@@ -7,6 +7,7 @@
 // The server owns every rule (supabase/migrations/20261213150000_incentive_cycles.sql); these screens read it and
 // record decisions. Phones: a filter sheet, cards and the record full screen with its main action under the thumb.
 // Desktop: visible filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES).
+import {recordBar} from './console-record-bar.js';
 import {escapeHTML as E,number as N,money as M,date,counted,percent} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
@@ -22,7 +23,7 @@ export const blankIncentives=()=>({status:'',province:'',q:'',offset:0,result:nu
 export const TIERS=[['bronze','البرونزية'],['silver','الفضية'],['gold','الذهبية'],['platinum','البلاتينية']];
 const TIER_TONE={bronze:'amber',silver:'gray',gold:'amber',platinum:'green'};
 export const STATES={open:['الدورة جارية','blue'],ready:['بانتظار الكشف','gray'],review:['قيد المراجعة','amber'],approved:['معتمد','green'],paid:['مدفوع','green']};
-const STATUS_FILTERS=[['','كل الكباتن'],['open','الدورة جارية'],['qualified','بلغوا باقة'],['needs_review','تحتاج مراجعة'],['ready','بانتظار الكشف'],['review','قيد المراجعة'],['approved','معتمد'],['paid','مدفوع']];
+export const STATUS_FILTERS=[['','كل الكباتن'],['open','الدورة جارية'],['qualified','بلغوا باقة'],['needs_review','تحتاج مراجعة'],['ready','بانتظار الكشف'],['review','قيد المراجعة'],['approved','معتمد'],['paid','مدفوع']];
 export const CLASSES={delivered:'مسلَّم',cancel_counted:'إلغاء مؤثر',late:'معلّق متأخر',on_time:'في موعده',excluded:'مستبعد',needs_review:'يحتاج تصنيفًا'};
 const GROUPS=[['affecting','المؤثرة'],['needs_review','تحتاج تصنيفًا'],['late','متأخرة'],['cancel_counted','إلغاءات'],['delivered','مسلَّمة'],['on_time','في موعدها'],['excluded','مستبعدة']];
 const REASONS=['ألغاه الزبون قبل الخروج للتوصيل','موعد متفق عليه مع الزبون','خطأ في الطلب من المسوّقة','تأخر بسبب الكابتن','عنوان غير صحيح'];
@@ -100,9 +101,9 @@ function planBlock(d){
   <p class="muted inc-hint">خطة الدورة ثابتة حتى نهايتها. تعديل الخطة وتفعيل دورة جديدة من ${button('إعدادات حوافز التوصيل','route','incentive-settings','text','sliders-horizontal')}</p></section>`;
 }
 function statementBlock(d,st){
- const s=d.statement,can=!!d.can_edit,canPay=!!d.can_pay,c=d.cycle||{};
+ const s=d.statement,canPay=!!d.can_pay,c=d.cycle||{};
  if(d.state==='open')return `<section class="detail-block"><h3>كشف الدورة</h3><p class="muted">يُعدّ الكشف بعد نهاية الدورة في ${E(dayText(c.ends_at))}. الأرقام الآن تقدير.</p></section>`;
- if(!s)return `<section class="detail-block"><h3>كشف الدورة ${stateBadge('ready')}</h3><p class="muted">انتهت الدورة. أعدّ الكشف لتجميد الأرقام ومراجعتها قبل الاعتماد.</p>${can?button('إعداد الكشف للمراجعة','inc-prepare',c.id,'primary','file-text'):''}</section>`;
+ if(!s)return `<section class="detail-block"><h3>كشف الدورة ${stateBadge('ready')}</h3><p class="muted">انتهت الدورة. أعدّ الكشف لتجميد الأرقام ومراجعتها قبل الاعتماد.</p></section>`;
  const paid=s.status==='paid',approved=s.status==='approved'||paid;
  const offset=e=>e.kind==='payout'&&(e.method==='custody'||e.reference==='خصم من العهدة');
  const entries=(s.entries||[]).map(e=>`<li class="inc-entry ${E(e.kind)}"><span>${icon(offset(e)?'wallet':e.kind==='payout'?'credit-card':'check-circle')}</span><span class="grow"><b>${e.kind==='accrual'?'قيد استحقاق':offset(e)?'خصم من العهدة':e.kind==='payout'?'دفعة':'تسوية'} #${E(e.entry_no)}</b><small>${E([e.paid_on,e.reference&&!offset(e)?'مرجع '+e.reference:'',e.actor,date(e.created_at)].filter(Boolean).join(' · '))}</small></span><b class="amount">${E(M(e.kind==='payout'?-e.amount:e.amount,e.currency))}</b></li>`).join('');
@@ -118,10 +119,19 @@ function statementBlock(d,st){
    <p class="muted inc-hint">${paid?'صُرف الحافز بخصمه من عهدة الكابتن. أجور التوصيل وتقارير الشحن لم تتغير.':'يُصرف الحافز بخصمه من عهدة الكابتن بأمر من هنا. أجور التوصيل وتقارير الشحن لا تتغير.'}</p>`:''}
   ${s.blocking?`<p class="form-error" role="alert">${icon('warning-circle')} حالات قيد المراجعة أو اعتراضات مفتوحة تغيّر الباقة أو المبلغ؛ احسمها قبل الاعتماد.</p>`:''}
   ${entries?`<ol class="inc-entries">${entries}</ol>`:''}${pay}
-  <div class="button-row">${s.status==='review'&&can?button('إعادة المعاينة','inc-prepare',c.id,'secondary','arrows-clockwise')+(st.step==='approve'?`<button type="button" class="button primary inc-confirm" data-action="inc-approve" data-value="${E(s.id)}" data-fingerprint="${E(s.fingerprint)}">${icon('check')}<span>تأكيد اعتماد ${E(M(s.amount,s.currency))}</span></button>`:button('اعتماد الكشف','inc-approve-step',s.id,'primary','check')):''}
-  ${s.status==='approved'&&canPay&&st.step!=='pay'&&Number(s.remaining)>0?button('صرف الحافز من العهدة','inc-pay-step',s.id,'primary','wallet'):''}
-  ${s.status==='approved'&&!canPay?'<small class="muted">الصرف يحتاج صلاحية الحوافز والتحصيل معًا.</small>':''}
-  ${paid&&d.can_edit?button('إعادة التفعيل من الإعدادات','route','incentive-settings','secondary','check-circle'):''}</div></section>`;
+  ${s.status==='approved'&&!canPay?'<small class="muted">الصرف يحتاج صلاحية الحوافز والتحصيل معًا.</small>':''}</section>`;
+}
+// What the statement waits for: it is prepared, then approved, then paid. An open case stops the approval (the server says so too).
+function statementBar(d,st){
+ const s=d.statement,id=d.cycle?.id;
+ if(st.step==='pay')return recordBar({next:`<button type="submit" form="inc-pay-form" class="button primary">${icon('check')}<span>تأكيد الخصم من العهدة</span></button>`,close:button('رجوع','inc-step-cancel')}).footer;
+ if(!d.tiers||d.state==='open')return recordBar().footer;
+ if(!s)return recordBar({next:d.can_edit?button('إعداد الكشف للمراجعة','inc-prepare',id,'primary','file-text'):''}).footer;
+ if(s.status==='review'&&d.can_edit&&st.step==='approve')return recordBar({next:`<button type="button" class="button primary inc-confirm" data-action="inc-approve" data-value="${E(s.id)}" data-fingerprint="${E(s.fingerprint)}">${icon('check')}<span>تأكيد اعتماد ${E(M(s.amount,s.currency))}</span></button>`,close:button('رجوع','inc-step-cancel')}).footer;
+ if(s.status==='review'&&d.can_edit){const approve=style=>button('اعتماد الكشف','inc-approve-step',s.id,style,'check'),again=button('إعادة المعاينة','inc-prepare',id,'secondary','arrows-clockwise');
+  return recordBar(s.blocking?{others:[again,approve('secondary')]}:{next:approve('primary'),others:[again]}).footer;}
+ return recordBar({next:s.status==='approved'&&d.can_pay&&Number(s.remaining)>0?button('صرف الحافز من العهدة','inc-pay-step',s.id,'primary','wallet'):'',
+  others:[s.status==='paid'&&d.can_edit?button('إعادة التفعيل من الإعدادات','route','incentive-settings','secondary','check-circle'):'']}).footer;
 }
 function ordersBlock(d,st){
  const page=st.orders,items=page?.items||[],can=!!d.can_edit&&d.state!=='approved'&&d.state!=='paid';
@@ -149,9 +159,7 @@ export function incentiveSheet(d,st={}){
   <dl class="inc-counts">${fact('حافز الطلب',E(M(d.per_order,d.currency)))}${fact('الحافز الإضافي',Number(d.bonus)>0?E(M(d.bonus,d.currency)):'—')}${fact(d.state==='open'?'المتوقع':'مبلغ الدورة',`<b class="amount">${E(M(d.expected,d.currency))}</b>`)}${d.next_tier&&d.needed_next?fact('للباقة التالية',counted(d.needed_next,'تسليم')+(d.next_reachable?'':' (غير متاح في هذه الدورة)')):''}</dl></div>`;
  const notice=st.notice?`<div class="creq-done approved" role="status"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>${E(st.notice)}</b></div></div>`:'';
  const body=`<div class="sheet-body inc-sheet">${notice}${summary}${d.tiers?statementBlock(d,st):''}${objectionsBlock(d)}${ordersBlock(d,st)}${d.tiers?planBlock(d):'<p class="muted" role="status">جارٍ قراءة الدورة…</p>'}<div id="inc-error" class="form-error" role="alert" tabindex="-1"></div></div>`;
- let foot=button('إغلاق','close','','secondary');
- if(st.step==='pay')foot=`${button('رجوع','inc-step-cancel','','secondary')}<button type="submit" form="inc-pay-form" class="button primary">${icon('check')}<span>تأكيد الخصم من العهدة</span></button>`;
- return head+body+`<footer class="sheet-footer inc-footer">${foot}</footer>`;
+ return head+body+statementBar(d,st);
 }
 
 // ---- Controller ----

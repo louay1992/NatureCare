@@ -5,6 +5,7 @@
 // Phones: status tabs, a filter sheet, cards, the record full screen with the decision under the thumb. Desktop: visible
 // filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES). Receiving a payment from a captain with
 // requests still pending opens them first (gate), because the server refuses the receipt until they are decided.
+import {recordBar} from './console-record-bar.js';
 import {escapeHTML as E,number as N,money as M,date,ago,counted} from './console-model.js';
 import {icon,button,badge,listHead,attentionRow,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
@@ -112,8 +113,9 @@ export function requestSheet(r,st={}){
  const body=`<div class="sheet-body creq-sheet">${done}${amount}${balance}${facts}${proofBlock(r)}${others(r.others,'طلبات أخرى له قيد التأكيد')}${others(r.recent,'آخر قراراته')}${reject}<div id="creq-error" class="form-error" role="alert"></div></div>`;
  const back=gate?button(st.gate.remaining?'رجوع إلى طلباته المعلقة':'متابعة استلام الدفعة',st.gate.remaining?'creq-gate':'edit',st.gate.remaining?r.captain_id:'payment:'+r.captain_id,st.gate.remaining||!decided?'secondary':'primary',st.gate.remaining?'arrow-right':'credit-card'):'';
  let foot;
- if(!can)foot=`${back}${decided&&st.next?button('الطلب التالي','creq-open',st.next,'primary','arrow-left'):''}${button(decided||!pending?'تم':'إغلاق','close','',gate||(decided&&st.next)?'secondary':'primary')}`;
- else if(rejecting)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="submit" form="creq-reject-form" class="button danger">${icon('x')}<span>إرسال الرفض</span></button>`;
+ if(!can){const next=decided&&st.next?button('الطلب التالي','creq-open',st.next,'primary','arrow-left'):'';
+  return head+body+recordBar({next:next||back,others:next?[back]:[]}).footer;}
+ if(rejecting)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="submit" form="creq-reject-form" class="button danger">${icon('x')}<span>إرسال الرفض</span></button>`;
  else if(confirming)foot=`${button('رجوع','creq-cancel-step',r.id,'secondary')}<button type="button" class="button primary creq-confirm" data-action="creq-approve" data-value="${E(r.id)}">${icon('check')}<span>تأكيد خصم ${E(M(r.amount))}</span></button>`;
  else foot=`${back}${button('رفض','creq-reject',r.id,'secondary','x')}${button('اعتماد','creq-confirm',r.id,'primary','check')}`;
  return head+body+`<footer class="sheet-footer creq-footer${confirming?' confirming':''}">${foot}</footer>`;

@@ -171,7 +171,7 @@ export function createPartnerAccounts({ backend, leaveGuard }) {
     if (button) button.focus({ preventScroll: true }); else focusCard(id);
     if (!failed) { say('اكتمل التحقق من Meta.'); return; }
     sheet.show('تعذّر التحقق', `<p class="ads-inline-error" role="alert">${E(failed.message)}</p>
-      <div class="ads-command-actions"><button type="button" class="button primary" data-ap-close>حسنًا</button></div>`, null, { opener: button || undefined });
+      <div class="ads-command-actions"><button type="button" class="button secondary" data-ap-close>إغلاق</button></div>`, null, { opener: button || undefined });
   }
   function invite(partnerId = '') {
     sheet.show('دعوة وسيط تمويل إعلاني', `<form class="ads-command-form" novalidate><p class="ads-command-note">تُنشئ الدعوة رابطًا خاصًا ترسله بنفسك. يدخل الممثل بالرابط ويؤكد بريده ويعيّن كلمة مروره.</p>

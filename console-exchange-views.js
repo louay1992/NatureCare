@@ -1,5 +1,6 @@
 import {escapeHTML as E, number as N, money, date, matches, counted} from './console-model.js';
 import {icon, badge, noRows} from './console-views.js';
+import {recordBar} from './console-record-bar.js';
 import {contactLine} from './console-contact.js';
 import {onPhone, phoneTools, phoneFilters, phoneSearch, phoneCard} from './console-phone-lists.js';
 
@@ -151,7 +152,16 @@ function available(x) {
 export function summary(x) {
  return '<div class="ex-summary"><div>'+stateBadge(x)+' <b>'+E(x.customer_name)+'</b> · '+transport(x)+' '+orderRef(x)+'</div><small>'+dueText(x)+'</small></div>';
 }
+// What it waits for from the administration: a solution, a task, the outcome, the warehouse. One that waits for the marketer has none.
+const NEXT={review:'offer',ready:'assign',returning:'assign',failed:'retry',completed:'close'};
+function decisions(x){
+ const can=available(x),step=x.status==='assigned'?can.find(a=>a==='pickup'||a==='complete'):can.find(a=>a===NEXT[x.status]),end=a=>a==='reject'||a==='fail';
+ const act=(a,style)=>btn(actions[a],'action',a,'',style);
+ return {next:step?act(step,'primary'):'',others:[...can.filter(a=>a!==step&&!end(a)).map(a=>act(a)),
+  executed(x)&&x.solution!=='refund'?btn('شكوى على البديل','follow',x.id,'plus'):'',...can.filter(end).map(a=>act(a,'danger'))]};
+}
 export function details(x, write, options) {
+ const bar=recordBar({...(write&&decisions(x)),close:btn('رجوع','back')});
  const evidence=(x.photos||[]).map((_,i)=>btn('صورة '+N(i+1),'photo',i,'image')).join('');
  const events=(x.history||[]).map(ev=>'<li><b>'+E(actions[ev.action]||ev.action)+' · '+E(roleName[ev.role]||ev.role)+(ev.actor?' · '+E(ev.actor):'')+'</b><time>'+date(ev.at)+'</time>'+
   (ev.note?'<p>'+E(ev.note)+'</p>':'')+(ev.internal?'<p class="ex-tip">للإدارة فقط · '+E(ev.internal)+'</p>':'')+'</li>').join('');
@@ -174,9 +184,7 @@ export function details(x, write, options) {
    x.leg==='inspection'&&!x.picked?'<p class="ex-tip">استلام للفحص دون تسوية.</p>':x.quote?quoteCard(x.quote,x):'')+'<section class="ex-block">'+title('clock-counter-clockwise','سجل الحالة')+
   '<ol class="ex-timeline">'+(events||'<li>تقديم الطلب · '+date(x.created_at)+'</li>')+'</ol></section></div></div>'+
   (x.reason==='preference'?'<p class="ex-tip">تغيير الرغبة وحده لا يحقق شرط التبديل وفق السياسة.</p>':'')+
-  (write?'<div class="ex-actions ex-decisions">'+available(x).map(a=>btn(actions[a],'action',a,'',a==='reject'||a==='fail'?'danger':
-   ['offer','assign','close','complete','pickup','retry'].includes(a)?'primary':'secondary')).join('')+
-   (executed(x)&&x.solution!=='refund'?btn('شكوى على البديل','follow',x.id,'plus'):'')+'</div>':'<p class="ex-tip">صلاحية قراءة فقط</p>');
+  (write?'':'<p class="ex-tip">صلاحية قراءة فقط</p>')+bar.block+bar.footer;
 }
 export function quoteCard(q,x) {
  const profit=q.profit_delta==null?null:Number(q.profit_delta)-Number(x.marketer_fee||0);

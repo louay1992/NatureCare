@@ -1,3 +1,4 @@
+import {recordBar} from './console-record-bar.js';
 import {arabicError} from './console-errors.js';
 import {noRows} from './console-views.js';
 import {onPhone,phoneCard,phoneCards} from './console-phone-lists.js';
@@ -279,9 +280,13 @@ export function detail(r,d,broker){
  !broker&&r.vendor_total!=null?receipt(r):'',
  line('آخر تحديث',longDateTime(r.updated_at)),
  broker?'':line('الحساب',E(r.full_name))+line('رقم العملية',E(r.transfer_no))+line('المبلغ عند الحجز',money(r.price))+line(r.role==='captain'?'العهدة قبل العملية':'المتاح قبل الحجز',money(r.balance_before))+line(r.role==='captain'?'العهدة بعد الإضافة':'المتاح بعد الحجز',money(r.balance_after))+line('الفرق',profit(r)==null?'—':money(profit(r))),
- r.status==='refunded'?tag(r.vendor_refunded?'active':'wait',r.vendor_refunded?'طُوبقت الكلفة':'بانتظار ردّ الكلفة'):'',
- !broker&&r.status==='accept'?btn('refund',reasons.refund,'arrow-right'):'',
- !broker&&r.status==='refunded'&&!r.vendor_refunded?btn('match_credit',reasons.match_credit,'check-circle'):''].join('');
+ r.status==='refunded'?tag(r.vendor_refunded?'active':'wait',r.vendor_refunded?'طُوبقت الكلفة':'بانتظار ردّ الكلفة'):''].join('');
+}
+// A refund waits for the provider's credit; one that went through can only be taken back.
+export function detailBar(r,broker){
+ const act=(name,text,style='secondary')=>`<button type="button" class="button ${style}" data-tc="${name}"><span>${E(text)}</span></button>`;
+ return recordBar({next:!broker&&r.status==='refunded'&&!r.vendor_refunded?act('match_credit',reasons.match_credit,'primary'):'',
+  others:[!broker&&r.status==='accept'?act('refund',reasons.refund):''],close:act('close','إغلاق')}).footer;
 }
 export function formBody(a,d,r){
  const p=d.providers.find(x=>x.id===d.provider_id);

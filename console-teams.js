@@ -1,3 +1,4 @@
+import {recordBar} from './console-record-bar.js';
 import {escapeHTML as E,number as N,MEMBER_STATES,date,counted,matches} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards,quietHead} from './console-phone-lists.js';
@@ -118,5 +119,6 @@ export function teamSheet(d,{loading=false,error='',capacity,staff=true}={}){
   ${line('المسوّقات',`معتمدة ${N(m.approved||0)} · بانتظار ${N(m.pending||0)} · موقوفة ${N(m.suspended||0)} · مرفوضة ${N(m.rejected||0)}`)}
   ${line('الطلبات',`مفتوحة ${N(o.open||0)} · مسلّمة ${N(o.delivered||0)} · مرتجعة ${N(o.returned||0)}`)}</dl>
   ${atCapacity?`<p class="muted">الانضمام مغلق · ${counted(m.approved,'مسوّقة','مفعّل')} من سعة ${N(cap)}. تبقى العضويات القائمة محفوظة.</p>`:''}
-  <div class="button-row wrap">${d.active&&!atCapacity?button('دعوة مسوّقة','team-invite',d.id,'primary','share-network'):''}${button('تعديل الفريق','edit','team:'+d.id,'secondary','pencil-simple')}${staff?button('مسوّقات الفريق','team-members',d.code,'secondary','users-three'):''}</div></div>`;
+  </div>${recordBar({next:d.active&&!atCapacity?button('دعوة مسوّقة','team-invite',d.id,'primary','share-network'):'',
+   others:[button('تعديل الفريق','edit','team:'+d.id,'secondary','pencil-simple'),staff?button('مسوّقات الفريق','team-members',d.code,'secondary','users-three'):'']}).footer}`;
 }

@@ -269,7 +269,7 @@ const fixture=`
   await sheet.getByRole('button',{name:'حفظ التسوية'}).click();
   await sheet.getByText('استلام جزئي أو به فرق',{exact:true}).waitFor();
   assert.equal((await last('stock_transfer_action')).p_payload.bucket,'received');
-  await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await sheet.locator('.sheet-head').getByRole('button',{name:'إغلاق',exact:true}).click();
   await page.getByRole('link',{name:'المناقلات والتحويلات',exact:true}).click();
   await main.getByText('SHIP-71',{exact:true}).waitFor();
   await main.getByLabel('الحالة',{exact:true}).selectOption('ready');
@@ -292,7 +292,7 @@ const fixture=`
   const draft=await last('stock_transfer_action');
   assert.equal(draft.p_action,'create');
   assert.deepEqual(draft.p_payload,{source_id:'main',captain_id:'captain',note:'تعبئة المخزون المنخفض في مستودع المزة',items:[{product_id:'p1',qty:6}]});
-  await sheet.getByRole('button',{name:'إغلاق',exact:true}).click();
+  await sheet.locator('.sheet-head').getByRole('button',{name:'إغلاق',exact:true}).click();
   // Wide screens: the transfers section opens a transfer beside its list (owner's mobile-first brief, 4 December 2026).
   await page.setViewportSize({width:1440,height:900});
   await page.locator('.sidebar .nav-item[href="/console#transfers"]').click();

@@ -549,7 +549,7 @@ export function importProgress(state){
 }
 export function importActions(state){
  const {orders=[],stage='choose'}=state||{},ready=orders.filter(o=>!o.errors.length).length;
- return stage==='done'?button('تم','close','','primary'):stage!=='running'&&ready?button('استيراد '+counted(ready,'طلب','',{after:true}),'orders-import-run','','primary','arrow-up-right'):'';
+ return stage==='done'?button('إغلاق','close'):stage!=='running'&&ready?button('استيراد '+counted(ready,'طلب','',{after:true}),'orders-import-run','','primary','arrow-up-right'):'';
 }
 export function importList(state){
  const {orders=[],offset=0}=state||{};

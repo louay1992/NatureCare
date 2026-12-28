@@ -137,6 +137,8 @@ export function exchangeDesk({backend,order,actor,active,writable,leaveGuard=cre
    ++proofRead;mode=next;clear();heading.textContent=title;
    $('[data-nav]').innerHTML=nav;
    main.innerHTML='<div class="ex-page">'+html+'</div>';main.scrollTop=0;
+   // The bar of a case (console-record-bar.js) stands under what scrolls.
+   $('.ex-frame>.sheet-footer')?.remove();const bar=main.querySelector('.sheet-footer');if(bar)main.after(bar);
    if(!locked)heading.focus({preventScroll:true});
   }
   const backButton=()=>view.btn('رجوع','back','','arrow-right','text');

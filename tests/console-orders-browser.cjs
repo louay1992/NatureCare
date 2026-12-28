@@ -307,7 +307,7 @@ window.supabase={createClient:()=>({
   assert.deepEqual(submits[0][1].p_items,[{product_id:'00000000-0000-4000-8000-000000000010',qty:2},{product_id:'00000000-0000-4000-8000-000000000011',qty:1}]);
   assert.deepEqual([submits[1][1].p_member,submits[1][1].p_customer.phone,submits[1][1].p_items[0].profit],['00000000-0000-4000-8000-000000000031','0933200200',1.5]);
   // The same file again: the same request ids, so the server returns the orders already created.
-  await sheet.getByRole('button',{name:'تم'}).click();
+  await sheet.locator('[data-import-actions]').getByRole('button',{name:'إغلاق'}).click();
   await openPopover('more');
   await page.getByRole('button',{name:'استيراد Excel'}).click();
   // The drop zone: a wrong file type is refused in words; the Excel file dropped on it imports like a chosen one.
@@ -328,7 +328,7 @@ window.supabase={createClient:()=>({
   const again=await page.evaluate(()=>window.calls.filter(c=>/^commerce_admin_submit/.test(c[0])).map(c=>c[1].p_request));
   assert.deepEqual(again.slice(2),again.slice(0,2),'importing the same file never creates the orders twice');
   // 10) Density: at least 12 orders on a 1366×768 laptop screen without scrolling.
-  await sheet.getByRole('button',{name:'تم'}).click();
+  await sheet.locator('[data-import-actions]').getByRole('button',{name:'إغلاق'}).click();
   await page.evaluate(()=>{for(let i=0;i<20;i++)window.__orders.push({...window.__orders[i%3],id:'x'+i,order_no:300+i});});
   await page.setViewportSize({width:1366,height:768});
   await page.getByRole('button',{name:'تحديث البيانات'}).click();await rows.nth(15).waitFor();

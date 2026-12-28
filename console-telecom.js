@@ -1,6 +1,6 @@
 import {escapeHTML as E} from './console-model.js';
 import {autoPrice,priceRule} from './console-telecom-pricing.js';
-import {services,btn,columns,cells,detail,filterForm,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
+import {services,btn,columns,cells,detail,detailBar,filterForm,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
 import {noAnswer,rawText,serviceError} from './console-errors.js';
 import {createLeaveGuard,working} from './console-feedback.js';
 import {onPhone} from './console-phone-lists.js';
@@ -138,9 +138,9 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   finally{if(n===revision&&d)schedule();}
  }
  const reload=()=>load(false);
- function open(title,body,submit){
+ function open(title,body,submit,foot=''){
   modal.innerHTML=`<div class="tc-line tc-modal-title"><h2 id="tc-title">${E(title)}</h2>${btn('close','إغلاق','x')}</div>
-   <form class="tc-editor" data-unsaved><div class="tc-fields">${body}<div tabindex="-1" role="alert"></div></div>${submit?`<button class="tc-btn tc-primary" type="submit">${E(submit)}</button>`:''}</form>`;
+   <form class="tc-editor" data-unsaved><div class="tc-fields">${body}<div tabindex="-1" role="alert"></div></div>${submit?`<button class="tc-btn tc-primary" type="submit">${E(submit)}</button>`:''}</form>${foot}`;
   if(!modal.open)modal.showModal();
   modal.scrollTop=0;
  }
@@ -257,7 +257,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   };
  }
  function view(r){
-  open('تفاصيل التحويل',detail(r,d,broker));
+  open('تفاصيل التحويل',detail(r,d,broker),'',detailBar(r,broker));
   modal.onsubmit=e=>e.preventDefault();
   modal.onclick=e=>{
    const b=e.target.closest('[data-tc]');if(!b||busy)return;

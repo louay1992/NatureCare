@@ -23,6 +23,7 @@ import {excelReport,excelRead,cancelExcelJobs} from './console-excel.js';
 import {inventoryChangesFromCells} from './console-inventory.js';
 import {blankStock,blankInvoices,stockQuery,movementTable,STOCK_PAGE_SIZE,invoiceStates,packSheet,packSync,packMax,packPaint,packDone} from './console-stock.js';
 import {editStockInvoice,drawInvoiceDetails,invoiceDetails} from './console-invoice-editor.js';
+import {recordBar} from './console-record-bar.js';
 import {blankTransfers,drawTransfer,transferDetails,transferStatus} from './console-transfers.js';
 import {blankShipping,shippingController} from './console-shipping.js';
 import {coverageEditor, coverageMode, editCoverageBands, readCoverageEditor, updateCoverageEditor} from './console-coverage.js';
@@ -561,9 +562,10 @@ function canApproveMembership(){return !!state.user&&state.route==='staff'&&!sta
 // from the home page), and its step says which.
 function routeFromHash(hash){const on=hash===undefined?history.state?.on:null,{route}=readAddress(hash??location.hash);return on&&canRead(on)?on:canRead(route)?route:(state.routes||ROUTES)[0]?.[0]||'home';}
 function paintSectionControls(){
- const readOnly=!canEdit();
  for(const area of [$('page'),sheet]){
-  for(const control of area?.querySelectorAll('[data-action],button[type="submit"],[data-cat-bulk],[data-select-all],[data-select-product],[data-select-family],[data-toggle-practice]')||[]){
+  // A record follows the right to its own section, whichever section it stands over.
+  const readOnly=!canEdit(area===sheet?recordKind(currentRecord||linked)?.section:undefined);
+  for(const control of area?.querySelectorAll('[data-action],button[type="submit"],[data-transfer-operation],[data-cat-bulk],[data-select-all],[data-select-product],[data-select-family],[data-toggle-practice]')||[]){
    const hidden=(readOnly&&isSectionWriteControl(control))||
     (state.scoped&&control.dataset.action==='route'&&!canRead(control.dataset.value));
    control.classList.toggle('console-permission-hidden',hidden);
@@ -2391,7 +2393,7 @@ function openSheet(content,{record=null,at=record,entry=0,passing=false}={}){
   currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=entry||1;if(!entry)stepIn(1);
  }else if(record&&sheet.classList.contains('record')&&clickInSheet&&!sameRecord(record,currentRecord)){
   // A record opened from inside another (a follow-up's order) is one level deeper; back returns to it.
-  sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord,linked,stepHash});currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;stepIn(++sheetDepth);settle('forward');
+  sheetStack.push({html:sheetHTML(),top:sheet.scrollTop,record:currentRecord,linked,stepHash,plain:!sheet.classList.contains('record')});sheet.classList.add('record');currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;stepIn(++sheetDepth);settle('forward');
  }else{
   linked=hash?at:null;if(hash||!clickInSheet){stepHash=hash;if(!passing)nav.mark(hash||'#'+state.route);}
   kept=record?.kind==='order'&&currentRecord?.kind==='order'&&swapBelowBar(content);
@@ -2442,7 +2444,7 @@ async function recoverAccess(userId){
    '<p class="temp-password" dir="ltr" style="font:700 1.6rem/1.4 ui-monospace,monospace;letter-spacing:.06em;text-align:center;padding:16px;border:1px dashed currentColor;border-radius:12px">'+E(result.password)+'</p>'+
    '<p>تظهر هذه الكلمة الآن فقط ولا تُحفظ في أي مكان. يلزم تسليمها لصاحبة الحساب مباشرة، وستختار كلمة جديدة عند أول دخول.</p>'+
    '<p class="muted">تدخل من تطبيق المسوّقات: <bdi dir="ltr">web.nature-care.net</bdi> على آيفون وأي متصفح، أو تطبيق أندرويد.</p>'+
-   '<div class="button-row wrap">'+button('نسخ الكلمة','copy-temp',result.password,'secondary','copy')+button('رسالة طريقة الدخول','mk-invite-password',a.id,'secondary','share-network')+button('تم التسليم','close','','primary')+'</div></div>');
+   '</div>'+recordBar({next:button('نسخ الكلمة','copy-temp',result.password,'primary','copy'),others:[button('رسالة طريقة الدخول','mk-invite-password',a.id,'secondary','share-network')]}).footer);
  recovered={id:a.id,name:a.name,phone:a.phone||''};
 }
 // ---- Sales-team earnings: statements, withdrawals and booking of orders delivered before the ledger ----
@@ -2472,7 +2474,7 @@ async function earningsWithdrawal(value){
  const [id,verdict]=value.split(':'),w=state.pickups.result?.requests.find(x=>x.id===id)||state.data.earnings.withdrawals.find(x=>x.id===id),paid=verdict==='paid';
  if(!w||w.status&&w.status!=='pending'||busy||state.error||state.route==='pickups'&&(state.pickups.loading||state.pickups.error))return;
  const snapshot=generation,answer=await promptAction({title:(paid?'تأكيد صرف ':'رفض طلب قبض ')+money(w.amount)+' — '+w.name,
-  description:paid?'يُسجَّل الطلب مصروفًا. المبلغ مخصوم من رصيدها منذ تقديم الطلب.':'يُرفض الطلب ويعود المبلغ إلى رصيدها، ويظهر السبب في كشف حسابها.',label:paid?'تأكيد الصرف':'رفض الطلب',tone:paid?'primary':'danger',note:paid?'optional':'required',
+  description:paid?'يُسجَّل الطلب مصروفًا. المبلغ مخصوم من رصيدها منذ تقديم الطلب.'+(w.captain?` الطلب مسند إلى الكابتن ${w.captain}: الصرف من المكتب لا يُخصم من عهدته.`:''):'يُرفض الطلب ويعود المبلغ إلى رصيدها، ويظهر السبب في كشف حسابها.',label:paid?'تأكيد الصرف':'رفض الطلب',tone:paid?'primary':'danger',note:paid?'optional':'required',
   failure:'تعذّر تسجيل القرار. يلزم تحديث السجل والتحقق منه.',run:holding(a=>backend.earningsWithdrawal(id,paid,a.note))});
  if(!answer||snapshot!==generation)return;
  sheet.close();notify(paid?'سُجّل صرف المبلغ.':'رُفض طلب القبض وأُعيد المبلغ.');await refreshAfterWrite('orders');

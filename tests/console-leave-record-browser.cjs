@@ -56,11 +56,14 @@ withConsole(async open=>{
 
   // A step inside a record: «رجوع للتفاصيل» in a transfer.
   await go('transfers');
-  await visible('[data-action=transfer-view]').click();await sheet.locator('[data-transfer-operation=edit]').click();
+  await visible('[data-action=transfer-view]').click();
+  // On a phone it is behind «إجراءات أخرى» (console-record-bar.js).
+  const edits=async()=>{if(!desk){await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();await page.locator('#order-more').getByRole('button',{name:'تعديل المسودة'}).click();}else await sheet.locator('[data-transfer-operation=edit]').click();};
+  await edits();
   const back=sheet.locator('[data-transfer-back]'),note=sheet.locator('[name=note]');await back.waitFor();
-  await back.click();await sheet.locator('[data-transfer-operation=edit]').click();await note.fill('تصل قبل الظهر');
+  await back.click();await edits();await note.fill('تصل قبل الظهر');
   await back.click();await asks('back to the transfer');await answer('متابعة التعديل');assert.equal(await note.inputValue(),'تصل قبل الظهر');
-  await back.click();await asks('back to the transfer');await answer('مغادرة دون حفظ');await sheet.locator('[data-transfer-operation=edit]').waitFor();
+  await back.click();await asks('back to the transfer');await answer('مغادرة دون حفظ');await sheet.locator('[data-transfer-operation=edit]').waitFor({state:'attached'});
   await visible('#sheet :is([data-action=close],[data-action=record-back])').click();await sheet.waitFor({state:'hidden'});
   // Escape again and again: the browser closes a window by force after the first refusal; the typed text comes back with it.
   await go('coverage');await page.locator('#page').getByRole('button',{name:'محافظة جديدة'}).first().click();
