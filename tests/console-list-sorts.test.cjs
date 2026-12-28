@@ -4,6 +4,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
+const {bootstrap}=require('./database-fixture.cjs');
 const {orderWorld}=require('./support/console-order-world.cjs');
 const {id,uid,at}=require('./support/console-people.cjs');
 
@@ -149,6 +150,11 @@ test('a column’s heading sorts its list',async t=>{
  });
 
  await t.test('the way back leaves the definitions and the grants there were',async()=>{
+  // Failed at f41dc913 (node --test tests/console-list-sorts.test.cjs: 5 pass, 1 subtest fails) with admin_audit_changes in the
+  // actual list: a function of a later migration, which goes back first. So this runs on the chain as it ends at this migration;
+  // console-speed-way-back.test.cjs takes the later ones back in order. The assertion is the same.
+  const db=new PGlite();t.after(()=>db.close());
+  await bootstrap(db,{migrationFiles:fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(f=>f<=MIGRATION)});
   await db.exec('reset role;'+undo());
   assert.deepEqual((await db.query(definitions)).rows,before);
  });
