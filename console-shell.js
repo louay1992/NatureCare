@@ -17,6 +17,12 @@ let hand=false;
 globalThis.document?.addEventListener?.('pointerdown',()=>{hand=true;},true);
 globalThis.document?.addEventListener?.('keydown',()=>{hand=false;},true);
 export const byHand=()=>hand;
+/** Runs `fn` once what the page shows now has been drawn. A tab in the background draws nothing and does not wait. */
+export function afterPaint(fn){
+ if(document.hidden)return void setTimeout(fn);
+ let over=false;const go=()=>{if(!over){over=true;fn();}};
+ requestAnimationFrame(()=>{const after=new MessageChannel();after.port1.onmessage=go;after.port2.postMessage(0);});setTimeout(go,200);
+}
 /** Details that are opened with the keyboard open at once (console.css, ::details-content). */
 export const watchFolds=()=>document.addEventListener('click',e=>{const d=e.target.closest?.('summary')?.parentElement;if(d?.nodeName==='DETAILS')d.toggleAttribute('data-still',!e.detail);},true);
 export const calm=()=>document.documentElement.dataset.ncMotion==='reduce'||matchMedia('(prefers-reduced-motion:reduce)').matches;

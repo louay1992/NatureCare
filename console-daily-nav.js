@@ -85,10 +85,23 @@ export function paintSections(routes, route) {
   const tab = strip.querySelector('[aria-current]')
   if (tab) strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2
 }
+/** The section that was just pressed lights up in the menu, the bar and the tabs above the page, before its page is built.
+    What follows from being there (its group's tabs, the menu's shortcuts) waits for paintSections. */
+export function lightSection(route) {
+  let near = []
+  for (const link of document.querySelectorAll('.sidebar .nav-item')) {
+    const ids = link.dataset.routes.split(' '), here = !link.hidden && ids.includes(route)
+    if (here) near = ids
+    link.classList.toggle('selected', here)
+  }
+  for (const pin of document.querySelectorAll('.sidebar .nc-faves [data-action="route"]')) put(pin, 'aria-current', pin.dataset.value === route ? 'page' : null)
+  const strip = document.getElementById('section-tabs'), own = strip && [...strip.children].find(tab => tab.hash === '#' + route)
+  if (own) for (const tab of strip.children) put(tab, 'aria-current', tab === own ? 'page' : null)
+  markTabbar(route, near)
+}
 /** Marks the bar's own tab of the section on screen, or the one it shares an entry of the menu with. */
-export function markTabbar(route) {
+export function markTabbar(route, near = document.querySelector('.sidebar .nav-item[aria-current="page"]')?.dataset.routes?.split(' ') || []) {
   const tabs = Array.from(document.querySelectorAll('.tab-item[data-tab]'))
-  const near = document.querySelector('.sidebar .nav-item[aria-current="page"]')?.dataset.routes?.split(' ') || []
   const own = tabs.find(a => a.dataset.tab === route) || tabs.find(a => near.includes(a.dataset.tab))
   for (const a of tabs) {
     put(a, 'aria-current', a !== own ? null : a.dataset.tab === route ? 'page' : 'true')
