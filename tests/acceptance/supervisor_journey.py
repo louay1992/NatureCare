@@ -1330,7 +1330,9 @@ def _():
     tap("الرئيسية", exact=True, scroll=False)
     wait_storefront()
     # Run 51293129677 (API 35): the floating Plus flower can hop off its corner, by design, between the dump and the
-    # tap, which then opens the product card under it. Only that is aimed again; a Plus that does not open still fails.
+    # tap, which then opens the product card under it, or lands beside it and opens nothing (run 52207989103, API 30: the
+    # home page stayed, and the recording shows it hopping). Only these two are aimed again, and the report says how often; a Plus that does not
+    # open in three tries still fails.
     for attempt in range(3):
         tap("NatureCare Plus — المكافآت والنمو", exact=True, scroll=False)
         try:
@@ -1342,13 +1344,16 @@ def _():
             try:
                 # The product page's own title, exactly: a storefront card's hint contains the same words.
                 find("تفاصيل المنتج", exact=True, timeout=4, scroll=False)
+                adb("shell", "input keyevent KEYCODE_BACK")
             except RuntimeError:
-                raise missing
-            adb("shell", "input keyevent KEYCODE_BACK")
+                try:
+                    find("NatureCare Plus — المكافآت والنمو", exact=True, timeout=10, scroll=False)
+                except RuntimeError:
+                    raise missing
             wait_storefront()
     shot("48-shared-plus")
     stop_recording()
-    return {}
+    return {"plus_missed_in_the_air": attempt}
 
 
 def find_in_all_products(name):
