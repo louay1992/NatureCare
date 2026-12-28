@@ -20,7 +20,8 @@ test('a store and its cart answer as they did when they read the whole catalogue
   }
   return out;
  };
- const {c,state}=await chainAround(t,{before,inside:async c=>{
+ // Compare through the last migration before global profit bands deliberately changed which products are priced.
+ const {c,state}=await chainAround(t,{before,until:'20261231035800_list_sorts.sql',inside:async c=>{
   // Every store open, with a price on one product in four, her offers on some of them and one product hidden.
   await c.raw(`with priced as (select array_agg(id order by id) ids from (select id,row_number() over(order by id) n from products) x where n%4=1 or id=any($1::uuid[]))
    update seller_showcases sc set prices=(select jsonb_object_agg(x,3) from unnest(p.ids) x),

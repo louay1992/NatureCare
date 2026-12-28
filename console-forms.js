@@ -263,7 +263,6 @@ export function editForm(kind,id,d){
    +field('cost_usd','تكلفة الشركة ($)',r.cost_usd,'number',id && r.cost_usd==null?amount.replace('required ',''):amount)
    +choice('category_id','الصنف',d.categories,r.category_id)
    +field('sales_unit','وحدة البيع',r.sales_unit||'قطعة','text','required maxlength="60"')
-   +field('profit_cap','سقف إضافة المسوّقة (%)',r.marketer_profit_cap,'number','min="0" max="1000" step="0.01"')
    +(id && r.price_usd!=null && !r.manual_prices?check('fx','تحديث سعر الليرة تلقائيًا بحسب سعر الصرف',true):'')
    +check('published','نشر المنتج في تطبيق المسوّقة',r.app_published);
   note='تُحتسب النقاط لكل قطعة عند تسليم طلب المسوّقة. يلزم إدخال صفر للدور الذي لا يحصل على نقاط.';

@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
-import { PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
+import { PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import Animated, { cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import { swipeSurface } from "@naturecare/ui";
 import { JasmineIcon, type JasmineMark } from "./JasmineIcon";
 import { usePalette, useTextScale, useThemeName } from "./Theme";
-import { useReducedMotionSetting } from "./motion";
+import { runOnUISync } from "react-native-worklets";
+import { markerDrag } from "../live/storefront/navigationGeometry";
+import { timing, useReducedMotionSetting } from "./motion";
 import { font } from "./tokens";
 import { useStableCallback } from "../live/stable";
 import { Txt } from "./kit";
@@ -70,25 +72,41 @@ export function JasmineBar({ items, active, mode = "original", swipeEnabled = tr
   const read = useStableCallback(()=>({ items, selected, span, swipeEnabled, reduced }));
   const block = useRef(false);
   const cancelTap = useStableCallback(()=>{block.current=true;});
+  // In this design all five cells have equal width. Normalize the shared navigation
+  // physics to five 74-unit cells so its central action remains independent at every width.
+  const [drag]=useState(()=>markerDrag(()=>{
+    const catchPosition=()=>{
+      "worklet";
+      cancelAnimation(at);
+      return (4.5-at.get())*74;
+    };
+    return Platform.OS==="web" ? catchPosition() : runOnUISync(catchPosition);
+  }));
   useEffect(() => {
-    at.set(reduced ? selected : withSpring(selected,{damping:20,stiffness:240,mass:0.8}));
-  },[selected,at,reduced,span]);
+    // A tap finishes exactly on the destination. A release already travelling there
+    // keeps its own velocity, without a second animation on the next render.
+    if (reduced || !drag.settlingTo((4.5-selected)*74)) at.set(reduced ? selected : timing(selected, 270));
+  },[selected,at,reduced,drag,span]);
   const [pan]=useState(()=>{
-    let start=0;
-    const position=(dx:number)=>Math.max(0,Math.min(4,start-dx*5/Math.max(1,read().span)));
-    function settle(dx?:number){
-      const s=read();
-      const i=dx===undefined?s.selected:Math.round(position(dx));
-      const target=i===2||s.items[i]?.disabled?s.selected:i;
-      at.set(s.reduced?target:withSpring(target,{damping:20,stiffness:240}));
-      if (target!==s.selected) s.items[target]?.onPress();
-    }
+    const time=(e:GestureResponderEvent)=>Number.isFinite(e.nativeEvent.timestamp)?e.nativeEvent.timestamp:Date.now();
+    const ratio=()=>370/Math.max(1,read().span);
+    const position=(x:number)=>Math.max(0,Math.min(4,4.5-x/74));
     return PanResponder.create({
-      onMoveShouldSetPanResponderCapture:(_,g)=>read().swipeEnabled && Math.abs(g.dx)>8 && Math.abs(g.dx)>Math.abs(g.dy)*1.25,
-      onPanResponderGrant:()=>{cancelTap();start=read().selected;},
-      onPanResponderMove:(_,g)=>at.set(position(g.dx)),
-      onPanResponderRelease:(_,g)=>settle(g.dx),
-      onPanResponderTerminate:()=>settle(),
+      onMoveShouldSetPanResponderCapture:(_,g)=>read().swipeEnabled && read().selected!==2 && Math.abs(g.dx)>8 && Math.abs(g.dx)>Math.abs(g.dy)*1.25,
+      onPanResponderGrant:e=>{cancelTap();drag.grant(time(e));},
+      onPanResponderMove:(e,g)=>at.set(position(drag.position(g.dx*ratio(),370,time(e)))),
+      onPanResponderRelease:(e,g)=>{
+        const s=read(), factor=ratio();
+        const current=s.selected>2 ? s.selected-1 : s.selected;
+        const result=drag.release(370,71,current,g.dx*factor,g.dy,g.vx*factor,time(e));
+        const index=result.target==null ? s.selected : result.target>=2 ? result.target+1 : result.target;
+        const target=s.items[index]?.disabled ? s.selected : index;
+        if(target===s.selected)drag.settlingTo(-1);
+        const velocity=target===index ? -result.velocity*1000/74 : 0;
+        at.set(s.reduced?target:withSpring(target,{damping:22,stiffness:260,mass:0.82,velocity,overshootClamping:target===0||target===4}));
+        if(target!==s.selected)s.items[target]?.onPress();
+      },
+      onPanResponderTerminate:()=>{const s=read();at.set(s.reduced?s.selected:timing(s.selected,210));},
     });
   });
   const wave=useAnimatedProps(()=>({d:path(at.get())}));

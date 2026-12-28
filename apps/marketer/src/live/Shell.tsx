@@ -1602,24 +1602,24 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           memory={portal.memory} ready={portal.ready} update={portal.update} notices={activity?.notices} programme={overview.programme} open={inTeam ? (_origin,target)=>{ closeTeam(); if(target) openProgrammeFromHome(target); else push({k:"programme"}); } : openFromPortal} />
       </View>);
   const jasmineHeader = (page: "account"|"home"|"orders"|"team") => {
-    const simple=page==="account", home=page==="home", condensed=viewportWidth<360;
+    const simple=page==="account", home=page==="home", condensed=viewportWidth<360, zoomed=viewportWidth<300;
     const leaveTeam=()=>{if(inTeam)closeTeam();};
     const flower = <DockSlot anchors={anchors} name={page+"plus"}/>;
     const team = teamSpace ? <DockSlot anchors={anchors} name={page+"team"}/> : null;
     const cart = <View ref={cartTarget} collapsable={false}><CartButton jewel={simple?37:31} compact
       icon={prefs.storefront.cartIcon} count={cartCount} lines={sales.cart.length}
       visit={home?homeKey:undefined} delay={headerDelay("bag")} onPress={()=>{leaveTeam();push({k:"cart"});}}/></View>;
-    return <View testID="shell-header" style={[styles.header,web && styles.column,{paddingHorizontal:condensed?6:13,paddingVertical:home?11:7,gap:condensed?0:2,
+    return <View testID="shell-header" style={[styles.header,web && styles.column,{paddingHorizontal:zoomed?2:condensed?6:13,paddingVertical:home?11:7,gap:condensed?0:2,
       minHeight:home?76:64,backgroundColor:color.ivory,borderBottomColor:color.line,borderBottomWidth:simple?0:StyleSheet.hairlineWidth}]}
       onLayout={e=>{const header=Math.round(e.nativeEvent.layout.height);if(header>0)setTopBars(b=>b.header===header?b:{...b,header});anchors.measure();}}>
       {simple ? <>
         <Txt style={styles.flex} kind="title" accessibilityRole="header" numberOfLines={1}>حسابي</Txt>
         {team}{flower}{cart}
       </> : <>
-        {home?<LiveBrandMark size={condensed?37:45}/>:team}
-        <View style={[styles.flex,{minWidth:0,paddingHorizontal:condensed?2:6}]}>
+        {home?<LiveBrandMark size={zoomed?28:condensed?37:45}/>:team}
+        <View style={[styles.flex,{minWidth:0,paddingHorizontal:zoomed?0:condensed?2:6}]}>
           <Txt kind="heading" accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.12}
-            style={[styles.brandName,{fontSize:condensed?16:home?20:18,lineHeight:condensed?23:28}]}>NatureCare</Txt>
+            style={[styles.brandName,{fontSize:zoomed?(home?12:11):condensed?16:home?20:18,lineHeight:condensed?23:28}]}>NatureCare</Txt>
           <Txt kind="caption" tone="soft" numberOfLines={1} maxFontSizeMultiplier={1.15}>{supervisorSale?"مشرفة الفريق":"المسوّقة"}</Txt>
         </View>
         {home&&<IconButton bare icon={Settings} label="الإعدادات" onPress={()=>go("account")} visual={<JasmineIcon name="gear" size={29}/>}/>}
