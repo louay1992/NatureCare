@@ -7,7 +7,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {bootstrap,id,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
 
-const FILE='20261231045700_console_push.sql',dir=path.join(__dirname,'../supabase/migrations');
+const FILE='20261231091000_console_push.sql',dir=path.join(__dirname,'../supabase/migrations');
 const files=fs.readdirSync(dir).sort().filter(f=>f<=FILE);
 const NAME='ليان الحلبي',PHONE='0933000900',ADDRESS='المزة شارع الجلاء بناء 7',AMOUNT='745000';
 const CONFIG="insert into push_config(key,value) values('fn_url','https://push.test/send'),('push_secret','local') on conflict(key) do update set value=excluded.value";
@@ -321,7 +321,7 @@ test('the console push reaches each employee in the sections of the account, and
    });
    assert.ok(places.length>=38,'the walk found the places: '+places.length);
    const named=fn=>sources.filter(s=>fn(s.src)).map(s=>s.name).sort();
-   assert.deepEqual(named(src=>/insert into (public\.)?notifications\b/i.test(src)&&/'admin'/.test(src)),['naturecare_private.peer_notify(uuid,text,boolean)'],'the only one that writes its row itself');
+   assert.deepEqual(named(src=>/insert into (public\.)?notifications\b/i.test(src)&&/'admin'/.test(src)),['naturecare_private.peer_notify(uuid,text,boolean)','notify(text,uuid,text,text,text,text,uuid)'],'beside notify, the only one that writes its row itself');
    assert.deepEqual(named(src=>/dispatch_order_push\(\s*'admin'/i.test(src)),['naturecare_private.peer_notify(uuid,text,boolean)']);
    assert.deepEqual(named(src=>/'admins'\s*,\s*true|\/admin\.html/i.test(src)),[],'no other sender to the administrators is left');
    assert.deepEqual(named(src=>/push_to_admins/i.test(src)),['push_to_admins(text,text,text)'],'nothing calls it');
