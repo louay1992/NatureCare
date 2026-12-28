@@ -276,6 +276,8 @@ export function decisionReply({ctx,old,written}){
   let now=null,failed=null;
   try{now=await read(d.id);}catch(e){if(missingFunction(e))now=d;else failed=e;}
   if(!still())return;
+  // Nothing says yet that this server has the function: its lists have the row, and its reply is the one of before.
+  if(!failed&&!now&&!ops().resolve)now=d;
   if(failed||!now){put(waitHTML(d,mine.at,failed?arabicError(failed,'تعذّر تحميل الطلب. يمكن إعادة المحاولة.'):'طلب القرار غير موجود. يلزم تحديث القائمة.'));return;}
   if(now.order===undefined){ops().resolve=false;open=null;return mine.ended?old({...d,...now},{ended:mine.ended}):old({...d,...now});}
   mine.d=now;const focused=sheet.contains(document.activeElement);put(follow());followed();

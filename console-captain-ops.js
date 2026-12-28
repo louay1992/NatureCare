@@ -369,7 +369,8 @@ export function captainOps(ctx){
   }
   for(const status of new Set([d.status,'answered','closed','open']))for(let offset=0;;offset+=OPS_PAGE){
    const rows=(await backend.decisions(status,offset))?.rows||[],now=rows.find(x=>x.id===d.id);
-   if(now)return now;if(rows.length<OPS_PAGE)break;
+   // Its lists have what its detail does not know: a server without the reply that changes the order.
+   if(now){state.captainOps.resolve=false;return now;}if(rows.length<OPS_PAGE)break;
   }
   return null;
  }
