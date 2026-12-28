@@ -224,11 +224,11 @@ async function runFreeOffersReview({ page, shot, out, fixture }) {
     const card = page.locator(`[data-testid="rail-${rail}"] [data-testid="shop-card-${id}"]`);
     await visible(card).scrollIntoViewIfNeeded();
     await visible(card.getByTestId("shop-add")).click();
-    await heading("إضافة سريعة").waitFor();
+    await heading("الكمية والربح").waitFor();
     for (let i = 0; i < more; i++) await visible(button("زيادة الكمية")).click();
     return async () => {
       await visible(button("أضيفي إلى السلة")).click();
-      await heading("إضافة سريعة").waitFor({ state: "hidden" });
+      await heading("الكمية والربح").waitFor({ state: "hidden" });
       await page.waitForTimeout(reduced ? 200 : 700);
     };
   };

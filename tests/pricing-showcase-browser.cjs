@@ -66,10 +66,10 @@ const parts={
   await rose.id('tab-cart').click();await rose.id('cart-sheet').waitFor();
 
   // Her price moves in the products gallery alone, and the published store follows it at once.
-  await lina.tab('المنتجات');await lina.id('customer-help').click();await lina.id('pricing-desk').waitFor();
+  await lina.tab('المنتجات');await lina.id('customer-pricing').click();await lina.id('customer-help').click();await lina.id('pricing-desk').waitFor();
   await lina.page.getByRole('tab',{name:/ربح أعلى/}).or(lina.page.getByRole('radio',{name:/ربح أعلى/})).first().click();await lina.shot('store-4-desk');
   assert.match(await lina.text('pricing-apply'),/تطبيق الأسعار/);
-  await lina.id('pricing-apply').click();await lina.id('customer-undo').waitFor();await lina.shot('store-5-applied');
+  await lina.id('pricing-apply').click();await lina.id('customer-pricing').click();await lina.id('customer-undo').waitFor();await lina.shot('store-5-applied');await lina.page.getByRole('button',{name:'إغلاق',exact:true}).filter({visible:true}).last().click();
   await reloadCart();
   // The cart she left open says each price that moved, and holds the new one.
   await rose.id('cart-changes').waitFor();const told=await rose.text('cart-changes');await rose.shot('store-6-changed');
@@ -85,7 +85,7 @@ const parts={
   await rose.id('tab-cart').click();assert.equal(await rose.text('cart-line-'+serum+':'),after,'the newest price stays');await rose.id('cart-close').click();
 
   // Her undo reaches the store as well.
-  await lina.tab('المنتجات');await lina.id('customer-undo').click();await lina.id('customer-undo-now').click().catch(()=>{});
+  await lina.tab('المنتجات');await lina.id('customer-pricing').click();await lina.id('customer-undo').click();await lina.id('customer-undo-now').click().catch(()=>{});
   await until(async()=>!(await lina.id('customer-undo').count()),'the undo is spent');
   await rose.page.reload();await collection();await rose.id('tab-cart').click();assert.equal(await rose.text('cart-line-'+serum+':'),before,'the price she undid is back');
   for(const x of [lina,rose])assert.deepEqual(x.errors,[]);
@@ -120,9 +120,9 @@ const parts={
   await rose.id('cart-qty-'+serum+':-plus').click();await oneGift('٢');
   await rose.id('cart-qty-'+serum+':-minus').click();await oneGift('١');
 
-  await lina.tab('المنتجات');await lina.id('customer-help').click();await lina.id('pricing-desk').waitFor();
+  await lina.tab('المنتجات');await lina.id('customer-pricing').click();await lina.id('customer-help').click();await lina.id('pricing-desk').waitFor();
   await lina.page.getByRole('radio',{name:'بيع سريع',exact:true}).click();
-  await lina.id('pricing-apply').click();await lina.id('customer-undo').waitFor();await lina.shot('offers-4-applied');
+  await lina.id('pricing-apply').click();await lina.id('customer-pricing').click();await lina.id('customer-undo').waitFor();await lina.shot('offers-4-applied');await lina.page.getByRole('button',{name:'إغلاق',exact:true}).filter({visible:true}).last().click();
   await lina.store();await lina.shot('offers-5-hub');await lina.id('showcase-offers').click();
   await lina.like('showcase-offer-state-').first().waitFor();
   assert.deepEqual((await lina.like('showcase-offer-state-').allInnerTexts()).map(plain),['منشور','متوقف'],'only the offer her profit no longer covers stops');await lina.page.waitForTimeout(400);await lina.shot('offers-6-stopped');
@@ -182,7 +182,7 @@ const parts={
  async auto(browser,s){
   const act=(name,body={})=>fetch(s.urls.api+'/__preview/'+name,{method:'POST',body:JSON.stringify(body)}).then(r=>r.json());
   let lina=await visit(browser,s.urls.marketer,{login:'0911000080'});
-  await lina.tab('المنتجات');await lina.id('customer-templates').click();await lina.page.getByRole('button',{name:'إنشاء أول قالب'}).click();await lina.id('pricing-name').fill('أسعار الجديد');
+  await lina.tab('المنتجات');await lina.id('customer-pricing').click();await lina.id('customer-templates').click();await lina.page.getByRole('button',{name:'إنشاء أول قالب'}).click();await lina.id('pricing-name').fill('أسعار الجديد');
   await lina.id('pricing-save-only').click();await lina.like('pricing-more-').first().waitFor();
   await lina.like('pricing-more-').first().click();await lina.shot('auto-1-card');
   await lina.like('pricing-auto-').last().click();await lina.id('pricing-auto').waitFor();await lina.page.waitForTimeout(600);await lina.shot('auto-2-on');
@@ -197,7 +197,7 @@ const parts={
   assert.deepEqual(after.filter(r=>r.product_id!==added.id),before,'the products she already had keep their prices');
   // A product back in stock is not new.
   await act('stock',{product:tight.id,qty:0});await act('stock',{product:tight.id,qty:40});await act('run-job');assert.deepEqual(await profits(),after);
-  lina=await visit(browser,s.urls.marketer,{login:'0911000080'});await lina.tab('المنتجات');await lina.id('customer-templates').click();await lina.id('pricing-library').waitFor();await lina.page.waitForTimeout(600);await lina.shot('auto-3-after');
+  lina=await visit(browser,s.urls.marketer,{login:'0911000080'});await lina.tab('المنتجات');await lina.id('customer-pricing').click();await lina.id('customer-templates').click();await lina.id('pricing-library').waitFor();await lina.page.waitForTimeout(600);await lina.shot('auto-3-after');
   const card=await lina.text('pricing-auto');assert.match(card,/منتج/);assert.match(card,/«عطر العنبر» لم يُسعّر/);
   // Turned off, every price stays and the next product waits for her.
   await lina.like('pricing-more-').first().click();await lina.like('pricing-auto-').last().click();await lina.page.waitForTimeout(800);await lina.shot('auto-4-off');

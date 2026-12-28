@@ -47,7 +47,14 @@ function createProductDetailsFixture(catalog) {
       max_order_qty: 5, media: [{ kind: "image", url: media("argan-2.png") }] },
   ];
   return {
-    install(target = catalog) { target.products.unshift(...products); },
+    install(target = catalog) {
+      if (process.env.REVIEW_COLLECTION_DETAIL === "1") {
+        products[0].media = products[0].media.slice(0, 3);
+        const provinces = ["حلب", "ريف دمشق", "حماة", "حمص", "درعا", "اللاذقية", "طرطوس", "دير الزور", "إدلب", "القنيطرة", "السويداء", "الرقة", "الحسكة"];
+        target.provinces.push(...provinces.map((name, i) => ({ id: "pr" + (i + 2), name })));
+      }
+      target.products.unshift(...products);
+    },
     async images(page) {
       const files = await drawMedia();
       await page.route("https://img.test/pd/**", (r) => {
@@ -146,6 +153,22 @@ async function runProductDetailsReview({ page, shot, out }) {
   const equationSays = (text) => page.locator(`[aria-label*="${text}"]`).first().waitFor();
   const scrollTo = async (locator) => { await locator.scrollIntoViewIfNeeded(); await page.waitForTimeout(250); };
   const stopFrames = await startFrames(page, out, tag);
+  // Optional review of the approved quick sheet and region inquiry on a
+  // realistic number of destinations. These routes never contact a backend.
+  if (process.env.REVIEW_COLLECTION_DETAIL === "1") {
+    const server = (process.env.TEST_SERVER_URL || "https://kppfaheorfkpifihjcpw.supabase.co").replace(/\/$/, "");
+    const route = async (r) => {
+      if (r.request().method() === "OPTIONS") return r.fallback();
+      const reply = (data) => r.fulfill({ json: data, headers: { "access-control-allow-origin": "*" } });
+      if (r.request().url().endsWith("_catalogue")) return reply({ products: { pd1: { state: "available" } }, multi_provinces: [] });
+      const { p_province: province, p_area: area, p_items: items } = r.request().postDataJSON();
+      const state = province === "pr1" && !area ? "needs_area" : province === "pr5" ? "on_request" : province === "pr6" ? "unavailable" : "immediate";
+      return reply({ province_id: province, area_id: area, items: items.map((item) => ({ ...item, state, lead_days: 3 })) });
+    };
+    await page.route(server + "/**/marketer_availability_catalogue", route);
+    await page.route(server + "/**/marketer_availability_check", route);
+  }
+
 
   await page.getByRole("textbox", { name: "رقم الموبايل", exact: true }).fill("0912345678");
   await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
@@ -167,6 +190,75 @@ async function runProductDetailsReview({ page, shot, out }) {
   await openAllProducts(page);
   const search = page.locator('input[aria-label="بحث"]').filter({ visible: true }).first();
   await search.fill("الأرغان");
+  if (process.env.REVIEW_COLLECTION_DETAIL === "1") {
+    await button("إضافة سريعة: " + ARGAN).click();
+    await testId("customer-target").waitFor();
+    await page.waitForTimeout(600);
+    await snap("collection-quick");
+    await page.getByRole("dialog", { name: "الكمية والربح" }).getByRole("button", { name: "تفضيلات العرض" }).click();
+    await page.getByText("صيغة السعر في الكتالوج", { exact:true }).first().waitFor();
+    await page.goBack();
+    await page.getByText("صيغة السعر في الكتالوج", { exact:true }).first().waitFor({state:"detached"});
+    await testId("quick-zoom").click();
+    await testId("media-viewer").waitFor();
+    await button("الوسيط التالي").click();
+    await testId("viewer-counter").filter({hasText:"2 من 3"}).waitFor();
+    await button("إغلاق المعاينة").click();
+    await testId("media-viewer").waitFor({state:"detached"});
+    await testId("availability-inquiry").click();
+    await testId("inquiry-province-pr1").filter({hasText:"حسب المنطقة"}).waitFor();
+    await page.waitForTimeout(400);
+    await snap("collection-provinces");
+    await testId("inquiry-filter-1").click();
+    assert.equal(await testId("inquiry-province-pr1").count(), 0, "needs-area is never included as immediately available");
+    await testId("inquiry-filter-0").click();
+    await testId("inquiry-province-pr1").click();
+    assert.equal(await testId("apply-province-inquiry").isDisabled(), true);
+    await testId("inquiry-search").fill("المزه");
+    await testId("inquiry-province-pr1").click();
+    await testId("inquiry-province-pr1").filter({hasText:"متاح الآن"}).waitFor();
+    await snap("collection-area");
+    await testId("apply-province-inquiry").click();
+    await testId("availability-inquiry").filter({hasText:"المزة"}).waitFor();
+    await testId("customer-target").fill("١٨٨٩");
+    assert.ok(await add.isDisabled());
+    await testId("customer-target").fill("٢٨٣٠");
+    await equationSays("ربحك 940 ل.س");
+    assert.equal(await profit.inputValue(),"940");
+    await testId("item-plan-0").click();
+    await testId("profit-undo").click();
+    assert.equal(await profit.inputValue(),"940");
+    await button("زيادة الكمية").click();
+    assert.match(await testId("action-summary").getAttribute("aria-label"),/5,660/);
+    await testId("profit-comparison").click();
+    await page.waitForTimeout(500);
+    await snap("collection-profit");
+    await testId("profit-comparison").click();
+    await testId("item-zero").click();
+    assert.equal(await profit.inputValue(),"0");
+    assert.ok(!await add.isDisabled());
+    await testId("item-plan-0").click();
+    await testId("item-save").click();
+    await testId("product-pin").waitFor();
+    await page.waitForTimeout(500);
+    await snap("collection-saved");
+    await button("تفاصيل المنتج").click();
+    await testId("product-gallery").waitFor();
+    await testId("deck-counter").filter({hasText:"2 من 3"}).waitFor();
+    assert.match(await testId("action-summary").getAttribute("aria-label"),/قطعتان/, "expanding keeps the paid quantity");
+    await page.waitForTimeout(500);
+    await snap("collection-detail");
+    await testId("open-sell-helper").click();
+    const publicText = await testId("selling-text").textContent();
+    assert.match(publicText, /زيت الأرغان المغربي/);
+    assert.doesNotMatch(publicText, /1,890|ربحك|سعر الشركة/);
+    await snap("collection-sell");
+    await testId("selling-card").click();
+    await testId("product-share-send").waitFor();
+    await snap("collection-share");
+    mark("checked inquiry, selected area, reverse entry, quantity, comparison, undo, zero, plan, save, full details and public copy");
+    return report;
+  }
   await button(ARGAN).click();
   await profit.waitFor();
   await page.waitForTimeout(900);
@@ -469,7 +561,7 @@ async function runProductDetailsReview({ page, shot, out }) {
   const addBox = await add.boundingBox();
   assert.ok(addBox && addBox.y + addBox.height <= viewport.height + 1 && addBox.x >= 0 && addBox.x + addBox.width <= viewport.width + 1, "the add stays in the window");
 
-  // 8. A long name: the heading size (20) across the full width, beside no buttons; once it scrolls under the header,
+  // 8. A long name: the approved detail size (17) across the full width, beside no buttons; once it scrolls under the header,
   // the header carries it in place of «تفاصيل المنتج», and gives it back when it returns.
   await button("رجوع").click();
   await page.getByTestId("profit-discard").click();
@@ -482,7 +574,7 @@ async function runProductDetailsReview({ page, shot, out }) {
   await snap("11-long-name");
   const nameSize = await name.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const scaleOf = { normal: 1, large: 1.12, larger: 1.24 }[process.env.DESIGN_TEXT_SIZE || "normal"] || 1;
-  assert.ok(Math.abs(nameSize - 20 * scaleOf) < 0.6, `a long name takes the heading size (got ${nameSize})`);
+  assert.ok(Math.abs(nameSize - 17 * scaleOf) < 0.6, `a long name takes the detail size (got ${nameSize})`);
   const nameBox = await name.boundingBox();
   assert.ok(nameBox && nameBox.width >= viewport.width - 48, `the name has the page's full width (got ${nameBox && nameBox.width})`);
   const headerTitle = testId("product-header-title");
@@ -495,7 +587,7 @@ async function runProductDetailsReview({ page, shot, out }) {
   await page.mouse.wheel(0, -2000);
   await page.waitForTimeout(600);
   assert.equal((await testId("product-header-title").textContent()).trim(), "تفاصيل المنتج", "the header gives the name back to the page");
-  mark("a long name takes the heading size across the full width; the header carries it while it is scrolled away");
+  mark("a long name takes the detail size across the full width; the header carries it while it is scrolled away");
   await stopFrames();
   fs.writeFileSync(path.join(out, `product-details-${tag}-report.json`), JSON.stringify(report, null, 2));
   return report;

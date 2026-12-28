@@ -25,8 +25,8 @@ export function itemRates(book: ItemDesk["book"], price: number, ceiling: number
   );
 }
 
-export function indexForX(x: number, width: number) {
-  return Math.max(0, Math.min(3, Math.floor((4 * (width - x)) / Math.max(width, 1))));
+export function indexForX(x: number, width: number, count = 4) {
+  return Math.max(0, Math.min(count - 1, Math.floor((count * (width - x)) / Math.max(width, 1))));
 }
 export type ExitGuard = { current: null | ((next: () => void) => boolean) };
 export function hasEdit(picked: Source | undefined, profit: number | null, pref: ItemDesk["pref"]) {

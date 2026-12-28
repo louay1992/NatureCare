@@ -47,6 +47,8 @@ export type SwipeDeckProps = {
   /** What a double tap does («يفتح المعاينة»). */
   hint: string;
   height: number;
+  /** Inside a clipped picture frame the front card occupies the whole viewport. */
+  flush?: boolean;
   /** The app's own reduced-motion setting; the kit's (the system's) when omitted. */
   reduced?: boolean;
   /** Feedback as another picture comes to the front from her own drag (the app's tick and sound), with its index. */
@@ -62,12 +64,13 @@ export type SwipeDeckProps = {
   testID?: string;
 };
 
-export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, hint, height, reduced: reducedProp, onStep, onEdge, overlay, nudge = false, testID }: SwipeDeckProps) {
+export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, hint, height, flush = false, reduced: reducedProp, onStep, onEdge, overlay, nudge = false, testID }: SwipeDeckProps) {
   const theme = useUITheme();
   const kitReduced = useReduceMotion();
   const reduced = reducedProp ?? kitReduced;
   const [width, setWidth] = useState(0);
-  const cardWidth = Math.max(0, width - SIDE * 2);
+  const side = flush ? 0 : SIDE, below = flush ? 0 : BELOW;
+  const cardWidth = Math.max(0, width - side * 2);
   const position = useSharedValue(index);
   const heading = useSharedValue(index), anchor = useSharedValue(index);
 
@@ -169,23 +172,23 @@ export function SwipeDeck({ count, index, onIndex, renderItem, onOpen, labelOf, 
       accessible accessibilityRole="adjustable" accessibilityLabel={labelOf(index)} accessibilityHint={hint}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "activate" }]} onAccessibilityAction={act}>
       {cardWidth > 0 && cards.map((at) => (
-        <DeckCard key={at} at={at} count={count} position={position} reduced={reduced} width={cardWidth} height={height - BELOW}
+        <DeckCard key={at} at={at} count={count} position={position} reduced={reduced} width={cardWidth} height={height - below} side={side}
           surface={theme.surfaceAlt} radius={theme.radius.xl ?? theme.radius.lg} edge={theme.line}
           onPress={at === index ? () => { if (Date.now() - draggedAt.current > 250) onOpen(at); } : undefined}>
           {renderItem(at, at === index)}
         </DeckCard>
       ))}
       {/* Above every card (each carries its own zIndex for the stack order). */}
-      {overlay && <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { left: SIDE, right: SIDE, bottom: BELOW, zIndex: count + 10, elevation: 6 }]}>{typeof overlay === "function" ? overlay(position) : overlay}</View>}
+      {overlay && <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { left: side, right: side, bottom: below, zIndex: count + 10, elevation: 6 }]}>{typeof overlay === "function" ? overlay(position) : overlay}</View>}
     </View>
   );
 }
 
 /** One card. `d` (its index minus the deck's position): 0 in front, 1 and 2 behind, between -1 and 0 on its way out to
  *  the right (thrown, or coming back). */
-const DeckCard = memo(function DeckCard({ at, count, position, reduced, width, height, surface, radius, edge, onPress, children }: {
+const DeckCard = memo(function DeckCard({ at, count, position, reduced, width, height, side, surface, radius, edge, onPress, children }: {
   at: number; count: number; position: SharedValue<number>; reduced: boolean; width: number; height: number;
-  surface: string; radius: number; edge: string; onPress?: () => void; children: ReactNode;
+  side: number; surface: string; radius: number; edge: string; onPress?: () => void; children: ReactNode;
 }) {
   const style = useAnimatedStyle(() => {
     const d = at - position.get();
@@ -202,7 +205,7 @@ const DeckCard = memo(function DeckCard({ at, count, position, reduced, width, h
     return { opacity: pose.fade, zIndex: count - at, transform: [{ translateX: 0 }, { translateY: pose.lift }, { rotate: "0deg" }, { scale: pose.scale }] };
   });
   return (
-    <Animated.View pointerEvents={onPress ? "auto" : "none"} style={[styles.card, cardShadow, { width, height, left: SIDE, backgroundColor: surface, borderRadius: radius, borderColor: edge }, style]}>
+    <Animated.View pointerEvents={onPress ? "auto" : "none"} style={[styles.card, cardShadow, { width, height, left: side, backgroundColor: surface, borderRadius: radius, borderColor: edge }, style]}>
       <Pressable disabled={!onPress} onPress={onPress} accessible={false} style={({ pressed }) => [styles.fill, pressed && styles.pressed]}>
         <View style={[styles.fill, { borderRadius: radius, overflow: "hidden" }]}>{children}</View>
       </Pressable>
