@@ -191,6 +191,8 @@ jobs:
             commands: |
               node tests/console-waiting-work-browser.cjs
               node tests/console-notices-browser.cjs
+          - group: push
+            commands: node tests/console-push-browser.cjs
           - group: evening
             commands: node tests/console-evening-browser.cjs
           - group: pass
