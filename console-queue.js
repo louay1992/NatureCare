@@ -41,7 +41,7 @@ export function createQueue(ctx){
   // What was just asked or refused is what she reads next.
   if(q.error||q.step)sheet.querySelector(q.error&&!q.step?'#queue-error':'#queue-form textarea,#queue-form select,#queue-form input')?.focus?.();
  }
- const head=(title,sub,at='')=>`<header class="sheet-head" data-queue><div>${at||sub?`<span class="eyebrow">${E(q.def.name)}</span>`:''}<h2 id="sheet-title" tabindex="-1">${E(title)}</h2><p>${[at&&`<b class="queue-at">${at}</b>`,E(sub||'')].filter(Boolean).join(' · ')||E(q.def.name)}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ const head=(title,sub,at='')=>`<header class="sheet-head" role="presentation" data-queue><div>${at||sub?`<span class="eyebrow">${E(q.def.name)}</span>`:''}<h2 id="sheet-title" tabindex="-1">${E(title)}</h2><p>${[at&&`<b class="queue-at">${at}</b>`,E(sub||'')].filter(Boolean).join(' · ')||E(q.def.name)}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const passed=()=>q.passed.length?`<div class="queue-passed" role="status">${q.passed.map(p=>`<p class="info-note">${icon('info')} ${E(p)}</p>`).join('')}</div>`:'';
  const said=()=>q.done?`<div class="creq-done${q.refused?' rejected':''}" role="status"><span class="creq-done-mark">${icon(q.refused?'x':'check-circle')}</span><div><b>${E(q.done)}</b></div></div>`:'';
  function stepForm(d){

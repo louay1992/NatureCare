@@ -17,6 +17,6 @@ export function recordBar({next='',others=[],tools=[],close,room=ROOM,note='',id
  if(rest.length<=room){near=[...rest,...near];rest=[];}
  const out=close??button('إغلاق','close','',lead?'text':'secondary');
  const more=rest.length||near.length?button('إجراءات أخرى','order-more',id,'secondary','dots-three'):'';
- return {footer:`<footer class="sheet-footer order-manage">${lead}${more}${near.join('')}${out&&out.replace('class="button','class="button record-close')}</footer>`,
+ return {footer:`<footer class="sheet-footer order-manage" role="presentation">${lead}${more}${near.join('')}${out&&out.replace('class="button','class="button record-close')}</footer>`,
   block:rest.length?`<section class="detail-block order-actions"><h3>إجراءات أخرى</h3><div class="button-row wrap">${rest.join('')}</div>${note}</section>`:''};
 }
