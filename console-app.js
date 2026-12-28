@@ -5042,6 +5042,9 @@ window.addEventListener('popstate',async e=>{
  if(stepOpen()){sheet.open&&sheetDepth>0?stepIn(sheetDepth):nav.commit(state.route,{list:onList()});return;}
  if(adminAi.isOpen())adminAi.close(false);
  const st=e.state,target=st&&typeof st.ncSheet==='number'?st.ncSheet:0,came=readAddress(location.hash);
+ // Back right after a record was closed, before its close event took the record's own steps out of the history: this step was the first
+ // of those, so the rest of them and hers are still to go.
+ if(!sheet.open&&sheetDepth>0&&st){const depth=sheetDepth;sheetDepth=0;history.go(-depth);return;}
  if(sheet.open&&sheetDepth>0&&st&&target<sheetDepth){
   // While the inner screen saves, its own way back is locked, and so is this one.
   if(target>0&&sheetInner&&busy){stepIn(sheetDepth);return;}

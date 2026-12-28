@@ -464,6 +464,13 @@ test('an order that comes after she went on to another section stays closed',asy
  }
 });
 
+test('Back in the same breath as the closing of an order is not lost',async t=>{
+ const page=await console_(t);await show(page,160);await line(page).click();await toList(page);await show(page,151);
+ // Before the page has heard that the order is closed, which is where a busy device takes the press.
+ await page.evaluate(async()=>{document.querySelector('#sheet .sheet-head [data-action=close]').click();for(let i=0;i<99&&document.querySelector('#sheet').open;i++)await Promise.resolve();history.back();});
+ await title(page,160);assert.match(await page.evaluate(()=>location.hash),/160$/);
+});
+
 test('another order of the number changes while this one is open: the line follows, quietly and in its place',async t=>{
  for(const size of [PHONE,DESK]){
   const page=await console_(t,{size});await show(page,160);await line(page).click();await body(page).waitFor();const n=()=>asked(page).then(a=>a.length),once=await n();
