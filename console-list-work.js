@@ -119,8 +119,8 @@ const roomOf=e=>e?.code==='PT409'&&Number(/المرة الواحدة: (\d+)/.exe
 // Nothing came back, or nothing was done for the moment: the very same request may go out again, and is never done twice.
 const again=e=>unknownOutcome(e)||noAnswer(e)||e?.code==='PT409'&&/إعادة المحاولة/.test(e.message);
 // The answer alone is missing: whether it was done is not known, and the same request goes out again.
-const silent=e=>unknownOutcome(e)||noAnswer(e);
-const LOST=what=>`لم يصل جواب الخادم، وقد يكون ${what} حدث. إعادة المحاولة آمنة: لا يتكرر شيء.`;
+export const silent=e=>unknownOutcome(e)||noAnswer(e);
+export const LOST=what=>`لم يصل جواب الخادم، وقد يكون ${what} حدث. إعادة المحاولة آمنة: لا يتكرر شيء.`;
 const LEAVE=200,HOLD=450;
 /**
  * host: notify, ask, working, leaveGuard of the console; here() → the name of the list on screen, or null; repaint(name),

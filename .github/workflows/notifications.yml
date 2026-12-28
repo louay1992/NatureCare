@@ -164,6 +164,7 @@ jobs:
             commands: |
               node tests/console-next-step-browser.cjs
               node tests/console-way-browser.cjs
+              node tests/console-queue-browser.cjs
           - group: prices
             commands: node tests/console-price-table-browser.cjs
           - group: filters

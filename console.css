@@ -3672,6 +3672,14 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  .creq-amount-card>div{flex-basis:calc(100% - 62px)}.creq-amount-card>.badge{order:3;margin-inline-start:62px}
  .creq-balance{grid-template-columns:1fr}.creq-arrow{transform:rotate(-90deg);justify-self:center}
 }
+/* Decisions one after another (console-queue.js): the done mark above is theirs too. */
+.queue-body{display:flex;flex-direction:column;gap:14px}.queue-body>*{margin-block:0}
+.queue-at{font-variant-numeric:tabular-nums;white-space:nowrap}
+.queue-passed{display:grid;gap:8px}.queue-passed .info-note{margin:0;overflow-wrap:anywhere}
+.queue-step{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.queue-step>p{margin:0}
+#queue-error{outline:0}#queue-error:empty{display:none}
+.queue-end{display:grid;justify-items:center;gap:12px;padding:32px 16px;text-align:center}.queue-end>*{margin:0;max-width:44ch;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait{animation:none}.creq-proof-frame img{transition:none}}
 :root[data-motion=reduced] :is(.creq-card,.creq-reject,.creq-done,.creq-done-mark,.creq-gate-list .creq-other,.creq-footer.confirming .creq-confirm,.creq-arrow .icon,.creq-wait-mark,.creq-proof-wait){animation:none}
 
