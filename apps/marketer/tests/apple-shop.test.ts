@@ -389,9 +389,15 @@ test("rounded shop surfaces use continuous corners (iOS), capsules stay round", 
 
 test("every shop Pressable answers on pressIn: the list row's quick add, the related products (with a name)", () => {
   const cards = source("storefront/cards.tsx");
-  assert.match(cards, /style=\{\(\{ pressed \}\) => \[styles\.rowQuick, \{ backgroundColor: color\.brandSoft \}, pressed && styles\.pressed\]\}/);
+  assert.match(cards, /style=\{\(\{ pressed \}\) => \[styles\.shopAdd,[^\]]+compact && styles\.rowQuick,[^\]]+pressed && styles\.pressed\]\}/);
+  const stepper = source("storefront/CardStepper.tsx");
+  for (const style of ["edit", "button", "one"]) {
+    const keys = stepper.split("\n").filter((line) => line.includes("style={({ pressed }) => [styles." + style));
+    assert.equal(keys.length, style === "button" ? 2 : 1);
+    for (const key of keys) assert.match(key, /pressed && styles\.pressed/, style + " has press feedback");
+  }
   const product = source("screens/Product.tsx");
-  assert.match(product, /accessibilityLabel=\{relatedLabel\(item, now\)\}/);
+  assert.match(product, /accessibilityLabel=\{hideAmounts\s*\?\s*item\.name\s*:\s*relatedLabel\(item, now\)\}/);
 });
 
 test("the shop files follow reduced motion live, never Reanimated's start-up reading", () => {

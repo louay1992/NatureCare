@@ -78,7 +78,7 @@ const stands = {
   "@react-native-async-storage/async-storage": { __esModule: true, default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, multiGet: async () => [] } },
   [live + "api.ts"]: { service: {}, ServerError: class extends Error {}, catalogueOrigin: "https://example.test" },
   [live + "supabase.ts"]: { supabase: {} },
-  "apps/marketer/src/sound/SoundProvider.tsx": { useSound: () => nothing, SoundProvider: "SoundProvider" },
+  "apps/marketer/src/sound/SoundProvider.tsx": { useSound: () => nothing, useSoundEnabled: () => true, SoundProvider: "SoundProvider" },
   [live + "otpService.ts"]: { otp: { start: async () => ({}) } },
   [live + "transitionAccess.ts"]: { firstScreen: async () => ({ enabled: false, smart: false }), transitionEnabled: async () => false, channel: "x" },
 };

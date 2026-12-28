@@ -1,10 +1,11 @@
 import { digits, type Catalog, type Place, type Product } from "../model.ts";
 import { byOffer, expiredDiscount, offerOrder } from "./offers.ts";
+import { cardAmounts } from "./cardPresentation.ts";
 import { optionWords } from "./options.ts";
 
 export type Sort = "default" | "new" | "popular" | "offers" | "low" | "high" | "name";
 export type CatalogueDisplay = { view: "grid" | "list"; sort: Sort };
-export type CatalogueFilters = { onlyFavorites: boolean; minimum?: number; maximum?: number };
+export type CatalogueFilters = { priceBase?: "piece" | "customer"; immediate?: boolean; onlyFavorites: boolean; minimum?: number; maximum?: number };
 
 export const defaultDisplay: CatalogueDisplay = { view: "grid", sort: "default" };
 export const defaultFilters: CatalogueFilters = { onlyFavorites: false };
@@ -75,13 +76,13 @@ export const fold = (value: string) => digits(value).toLowerCase()
   .replace(/ى/g, "ي").replace(/ة/g, "ه").trim();
 
 export const filterCount = (filter: CatalogueFilters) =>
-  Number(filter.onlyFavorites) + Number(filter.minimum != null || filter.maximum != null);
+  Number(filter.onlyFavorites) + Number(!!filter.immediate) + Number(filter.minimum != null || filter.maximum != null);
 
 // Reuse Arabic normalization across successive keystrokes. Catalogues
 // replace product objects on refresh, so old search documents can be collected.
 const searchText = new WeakMap<Product, string>();
 export function catalogueResults(catalog: Catalog, category: string, query: string, filter: CatalogueFilters, sort: Sort,
-  favorites: ReadonlySet<string>, now = Date.now(), quote?: (product: Product) => { unavailable?: boolean }): Product[] {
+  favorites: ReadonlySet<string>, now = Date.now(), quote?: (product: Product) => { unavailable?: boolean }, profits?: Readonly<Record<string,number>>): Product[] {
   const terms = fold(query).split(/\s+/).filter(Boolean);
   function matches(product: Product) {
     if (!terms.length) return true;
@@ -96,20 +97,22 @@ export function catalogueResults(catalog: Catalog, category: string, query: stri
   const hasPriceFilter = filter.minimum != null || filter.maximum != null;
   // An unpriced product remains searchable for review. A cost must never
   // qualify as a sale price, or outrank one in either price ordering.
-  const unavailable = (product: Product) => quote?.(product).unavailable || expiredDiscount(product, now);
+  const price = (p: Product) => filter.priceBase === "customer" && profits && !quote
+    ? cardAmounts(p,profits[p.id],now)?.customer : p.price;
+  const unavailable = (product: Product) => quote?.(product).unavailable || expiredDiscount(product, now) || price(product) == null;
   const matching = catalog.products.filter((product) =>
     (!category || product.category_id === category) &&
     (!filter.onlyFavorites || favorites.has(product.id)) &&
     (!hasPriceFilter || !unavailable(product)) &&
-    (filter.minimum == null || product.price >= filter.minimum) &&
-    (filter.maximum == null || product.price <= filter.maximum) &&
+    (filter.minimum == null || price(product)! >= filter.minimum) &&
+    (filter.maximum == null || price(product)! <= filter.maximum) &&
     matches(product),
   );
   if (sort === "new") return byFresh(matching);
   if (sort === "popular") return byRank(matching);
   if (sort === "offers") return byOffer(matching, now);
-  if (sort === "low") return stableBy(matching, (product) => unavailable(product) ? Infinity : product.price);
-  if (sort === "high") return stableBy(matching, (product) => unavailable(product) ? Infinity : -product.price);
+  if (sort === "low") return stableBy(matching, (product) => unavailable(product) ? Infinity : price(product)!);
+  if (sort === "high") return stableBy(matching, (product) => unavailable(product) ? Infinity : -price(product)!);
   if (sort === "name") matching.sort((a, b) => a.name.localeCompare(b.name, "ar"));
   return matching;
 }

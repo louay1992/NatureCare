@@ -29,7 +29,7 @@ test("the loader's bag is the splash's: the same size, centred on the window, th
 test("the products band reveals its mark once a session", () => {
   const band = read("live/screens/ProductsHome.tsx");
   assert.match(band, /let bandRevealed = false;/);
-  assert.match(band, /<LiveBrandMark size=\{32\} animated=\{reveal\} \/>/);
+  assert.match(band, /<LiveBrandMark fallback=\{require\(.*sprout\.webp.*?\)\} size=\{width\s*<\s*360\s*\?\s*19\s*:\s*23\} animated=\{reveal\} \/>/);
 });
 
 test("a settled empty conversation shows no loader", () => {

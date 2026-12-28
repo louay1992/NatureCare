@@ -156,6 +156,13 @@ exports.fixture = function fixture(catalog, origin) {
       await button("رجوع").click();
       await search.fill("اختبار الدقة");
       await button(title).click();
+      // The listing and detail share the same frame. Opening another product
+      // must not erase the first product's position or its cached original.
+      await page.getByTestId("deck-counter").filter({ hasText: "4 من 4" }).waitFor();
+      for (const index of [3, 2, 1]) {
+        await button("الصورة السابقة").click();
+        await page.getByTestId("deck-counter").filter({ hasText: index + " من 4" }).waitFor();
+      }
       await image("product-deck", side(1));
       assert.equal(originals().filter((n) => n === 1).length, 1, "back to the first product from cache");
       console.log("Gallery passed", { limited, cpu, log, bytes: files.get(1).length });

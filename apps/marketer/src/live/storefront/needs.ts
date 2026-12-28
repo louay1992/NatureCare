@@ -1,3 +1,4 @@
+import { cardAmounts } from "./cardPresentation.ts";
 import type { Catalog, Product } from "../model.ts";
 import { fold } from "./catalogue.ts";
 import { expiredDiscount } from "./offers.ts";
@@ -51,25 +52,26 @@ export function saleRelations(product: Product, related: { alternatives: Product
 }
 
 export function needResults(found: Product[], need: Need, catalog: Catalog, now: number | undefined,
-  availability: AvailabilityCatalogue | null | undefined, province: ProvinceAvailability | null) {
+  availability: AvailabilityCatalogue | null | undefined, province: ProvinceAvailability | null, profits?:Readonly<Record<string,number>>) {
+  const price = (p:Product) => profits ? cardAmounts(p,profits[p.id],now)?.customer ?? Infinity : p.price;
   if (need.province && need.province.id!==province?.province_id || need.locationRequired && !province) return [];
   const categories=new Map(catalog.categories.map(c=>[c.id,c.name]));
   const topic=subjects[need.topic];
   const text=(p:Product)=>fold([p.name,categories.get(p.category_id),p.summary,p.description,...(p.tags||[])].join(" "));
   const matches=found.filter(p=>{
-    if (!sellable(p,now,availability,province) || (need.budget!=null && p.price>need.budget) || (need.profitable && !(p.max_profit>0))) return false;
+    if (!sellable(p,now,availability,province) || availability?.products[p.id]?.blocked || ((need.routine || need.budget!=null || need.cheap) && !Number.isFinite(price(p))) || (need.budget!=null && price(p)>need.budget) || (need.profitable && !(p.max_profit>0))) return false;
     const value=text(p);
     return (!topic || topic.test(value)) && need.specifics.every(w=>value.includes(w));
   });
-  if (need.profitable) matches.sort((a,b)=>b.max_profit-a.max_profit || a.price-b.price);
-  else if (need.cheap || need.routine) matches.sort((a,b)=>a.price-b.price);
+  if (need.profitable) matches.sort((a,b)=>b.max_profit-a.max_profit || price(a)-price(b));
+  else if (need.cheap || need.routine) matches.sort((a,b)=>price(a)-price(b));
   if (!need.routine) return matches;
   const steps=need.topic==="hair"?[/شامبو/,/بلسم/,/ماسك|زيت|سيروم/]:[/غسول|منظف/,/مرطب|ترطيب/,/واقي|spf/];
   const selected: Product[]=[];
   let left=need.budget==null ? Infinity : Math.round(need.budget*100);
   for(const step of steps){
-    const p=matches.find(v=>!selected.includes(v)&&step.test(fold(v.name+" "+(categories.get(v.category_id)||"")))&&Math.round(v.price*100)<=left);
-    if(p){selected.push(p);left-=Math.round(p.price*100);}
+    const p=matches.find(v=>!selected.includes(v)&&step.test(fold(v.name+" "+(categories.get(v.category_id)||"")))&&Math.round(price(v)*100)<=left);
+    if(p){selected.push(p);left-=Math.round(price(p)*100);}
   }
   return selected;
 }

@@ -236,6 +236,20 @@ async function journey(browser, kind, existing = false) {
         console.log("PASS verified system questions, separate consent and model isolation",kind);
         return;
       }
+      // Personal selling uses the same gallery for both approved roles.
+      const gallery = id("sale-gallery"), fast = id("sale-fast");
+      await gallery.waitFor();
+      assert.equal(await gallery.getAttribute("aria-selected"), "true");
+      assert.equal(await id("products-team").count(), kind === "supervisor" ? 1 : 0);
+      if (pricingOnly) { await page.waitForTimeout(500); await shot("gallery"); }
+      await fast.click();
+      await button("طلب من رسالة").first().waitFor();
+      assert.equal(await fast.getAttribute("aria-selected"), "true");
+      assert.equal(desk.writes.length,0,"changing modes makes no pricing change");
+      if (pricingOnly) { await page.waitForTimeout(500); await shot("quick-sale"); }
+      await gallery.click();
+      assert.equal(await gallery.getAttribute("aria-selected"), "true");
+      await id("customer-pricing").click();
       await id("customer-help").click();
       await id("pricing-desk").waitFor();
       const snap=async name=>{if(pricingOnly){await page.waitForTimeout(420);await shot(name)}};
@@ -250,6 +264,7 @@ async function journey(browser, kind, existing = false) {
       await id("pin-done").waitFor();
       assert.equal(profits.sku2,0,"keeping the pin leaves its zero profit intact");
       await id("pin-done").click();
+      await id("customer-pricing").click();
       await id("customer-undo").waitFor();
       assert.equal(desk.writes.length,1);
       await snap("applied");
