@@ -30,7 +30,7 @@ test('the teams: several are stopped at once and come back with «تراجع», 
  await bar(page).waitFor();assert.equal(await count(page),'4 فرق محددة');
  // What it does to the people of the team is said first, and nothing is sent before the answer.
  await press(page,'إيقاف');await asked(page).waitFor();const text=tidy(await asked(page).innerText());
- assert.match(text,/إيقاف 3 فرق/);assert.match(text,/متابعات المشرفة/);assert.equal((await calls(page,'save_sales_team')).length,0);
+ assert.match(text,/إيقاف 3 فرق/);assert.match(text,/متابعات المشرفات المفتوحة/);assert.equal((await calls(page,'save_sales_team')).length,0);
  const top=await page.evaluate(()=>document.querySelector('#page tbody tr').getBoundingClientRect().top);
  await asked(page).getByRole('button',{name:/^إيقاف/}).click();
  await said(page,'أُوقف فريقان، وفريق واحد بلا تغيير، ورُفض فريق واحد.').waitFor();
@@ -58,6 +58,9 @@ test('the teams: the ticks stay through sorting and paging, go with a filter, an
  await page.locator('[data-action=team-tab][data-value=memberships]').click();assert.equal(await page.locator('#page [data-pick],#page [data-pick-all]').count(),0);assert.equal(await bar(page).count(),0);
  await page.locator('[data-action=team-tab][data-value=live]').click();await page.locator('#page [data-pick]').first().waitFor();
  await page.locator('[data-teams-search]').fill('الورد');await page.waitForFunction(()=>[...document.querySelectorAll('#page tbody tr .record-link')].every(b=>b.textContent.includes('الورد')));
+ // A search in the list finds others to tick beside them; another filter is another list, and it says what went.
+ await page.waitForFunction(()=>!document.querySelector('#page .is-loading'));assert.equal(await count(page),'فريقان محددان');
+ await page.locator('[data-teams-filter="status"]').selectOption({index:1});await said(page,'أُلغي تحديد فريقين: القائمة تغيّرت بالفلتر.').waitFor();
  await page.locator('.nc-pickbar').waitFor({state:'hidden'});assert.equal(await picked(page),0);
  page=await section(t,'teams',{setup:()=>{window.access={role:'staff',perms:['console:teams:read','console:home:read']};}});
  await page.waitForTimeout(200);assert.equal(await page.locator('#page tbody tr').count(),50);assert.equal(await page.locator('#page [data-pick],#page [data-pick-all],#page .nc-tick-cell').count(),0);

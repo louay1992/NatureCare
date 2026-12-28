@@ -76,7 +76,8 @@ import {createAccessWatch} from './console-access.js';
 import {createListWork} from './console-list-work.js';
 import {createSorts,sortField} from './console-sort.js';
 import {createListSteps} from './console-list-steps.js';
-import {createOrderSteps} from './console-order-steps.js';
+import {createOrderSteps,canPostpone} from './console-order-steps.js';
+import {stepOpen} from './console-step-window.js';
 import {createPriceTable} from './console-product-prices.js';
 import {openShortcuts,shortcutRows,searchField,typing as inField,wireShortcuts} from './console-shortcuts.js';
 import {personalReturnDialog} from './console-personal-returns.js';
@@ -406,6 +407,9 @@ async function learnOrderSteps(){
  catch(e){if(current()&&(missingFunction(e)||e.code==='PT403'))orderSteps=false;}
  if(current()&&orderSteps!==null&&state.route==='followups')render();
  if(current()&&orderSteps!==null&&state.orders.result)paintOrders();
+ // An order opened by its link may be drawn before the answer: it gets the steps it lacks.
+ const open=orderSteps&&current()&&sheet.open&&!busy&&!dirty&&editor===null&&currentRecord?.kind==='order'&&state.orders.details;
+ if(open&&open.id===currentRecord.id&&canPostpone(open))await showOrder(open.id,{again:true});
 }
 const work=createListWork({...feedback,working,held:()=>held(),setBusy:v=>{busy=v;},session:()=>generation,verifyAccess:()=>verifyAccess(),
  here:()=>state.user&&!state.partnerOnly?state.route:null,repaint:()=>render(),record:()=>sheet.open?currentRecord:null,undo:request=>listSteps.undo(request)??backend.undoOrders(request),
@@ -455,7 +459,7 @@ state.sorts=sorts;
 // What those steps are, the state in the row, and the next order that waits (console-order-steps.js).
 const orderWork=createOrderSteps({backend,work,...feedback,promptAction,working,on:()=>canEdit('orders')&&orderSteps===true,find:id=>findOrder(id),act:value=>orderAction(value),
  areaCaptain(id){const area=state.data.areas.find(a=>a.id===id),captain=area&&state.data.captains.find(c=>c.id===area.captain_id);return captain?{id:captain.id,name:captain.name,ready:areaReady(area,state.data)}:null;},
- record:()=>sheet.open?currentRecord:null,free:()=>!held()&&!dirty&&editor===null,verifyAccess:()=>verifyAccess(),session:()=>generation,
+ record:()=>sheet.open?currentRecord:null,free:()=>!held()&&!dirty&&editor===null,busy:()=>held(),verifyAccess:()=>verifyAccess(),session:()=>generation,
  restore:(id,captain,reason)=>backend.rpc('admin_restore_reassign_order',{p_order:id,p_captain:captain,p_reason:reason}),
  async refresh(id){const shown=modalGeneration,session=generation;await refreshAfterWrite('orders');if(session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});},
  async shown(order){
@@ -1233,8 +1237,8 @@ function paintOrders(){
 // failed fetch keeps the rows on screen and offers a retry of the page that failed.
 async function loadOrders({paging=null}={}){
  const o=state.orders,read=++ordersRead,snapshot=generation,current=()=>read===ordersRead&&snapshot===generation,size=o.pageSize||ORDER_PAGE;
- // What is ticked belongs to the list on screen: another order of it, or another page, is the same list.
- const {sort:_,...asked}=serverFilters(o.filters);void learnOrderSteps();void sorts.learn();
+ // What is ticked belongs to the list on screen: another order of it, or another page, is the same list, and so is a search in it: what is ticked may be found one by one.
+ const {sort:_,...asked}=serverFilters({...o.filters,search:''});void learnOrderSteps();void sorts.learn();
  o.loading=true;o.error='';o.paging=paging;o.pageError='';o.failed=null;paintOrders();
  try{
   let result=await backend.orders(serverFilters(o.filters),o.offset,size);
@@ -2012,7 +2016,7 @@ function paintTeams(){
 async function loadTeams({stay=false}={}){
  const t=state.teams,read=++teamsRead,snapshot=generation;void sorts.learn();
  t.loading=true;t.stay=stay;t.error='';paintTeams();
- try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation,sorts.param('teams'));if(read===teamsRead&&snapshot===generation){t.result=result;t.listed=JSON.stringify(t.filters);}}
+ try{const result=await readTeamDirectory(backend,t,()=>read===teamsRead&&snapshot===generation,sorts.param('teams'));if(read===teamsRead&&snapshot===generation){t.result=result;t.listed=JSON.stringify({...t.filters,search:''});}}
  catch(e){if(read===teamsRead&&snapshot===generation){if(sorts.refused(e,'teams'))return loadTeams({stay});t.error=arabicError(e,'تعذّر تحميل الفرق. يمكن إعادة المحاولة.');}}
  finally{if(read===teamsRead&&snapshot===generation){t.loading=t.stay=false;paintTeams();}}
 }
@@ -2086,6 +2090,29 @@ function attachSequence(route,id){
   }
  });
 }
+const productAfter=id=>{const item=cursor(state,'catalogue',id);return item?.result.rows[item.index+1]?.id||'';};
+/** Another product takes the place of the open file, in the same tab. controls() → [back, on]: the pressed one takes the focus again. */
+async function stepProduct(next,controls,delta=1){
+ const session=generation;
+ await openFamilyProduct(next+':'+(sheet.querySelector('.studio-tab.active')?.dataset.value||''));
+ if(session!==generation||!sheet.open||state.route!=='catalogue'||linked?.id!==next)return;
+ // The list goes on behind it: closing the file returns to the row of this product.
+ const c=state.catalogue,{query,offset,size}=catalogueSlice(c,catalogueRows(c.data,c.filters,state.sorts),state.sorts?.of('products'));
+ const here=Math.floor(catalogueLines(state).indexOf(next)/size)*size;
+ if(here>=0&&here!==offset){c.page={query,offset:here};paintCatalogue();}
+ returnKey={action:'edit',value:'product:'+next};returnFocus=findByKey(returnKey);
+ returnFocus?.scrollIntoView({block:'nearest',behavior:'instant'});listScroll=window.scrollY;
+ const [back,on]=controls(),control=delta>0?on:back,at=control?.disabled?(delta>0?back:on):control;
+ // The file is drawn anew, so the button is another one: it says whose file this is now.
+ at?.setAttribute('aria-describedby','sheet-title');at?.focus({preventScroll:true});
+}
+/** «حفظ والتالي»: what is typed is saved, then the next product of the list opens in the same tab. Nothing typed, nothing sent. */
+async function saveProductNext(pressed){
+ const form=studioForm(),next=form&&productAfter(form.dataset.id);if(!form||busy)return;
+ if(next&&!dirty&&!investWork.terms.dirty()&&!studioSide.dirty())return stepProduct(next,savesOf);
+ await saveEditor(form,pressed,next);
+}
+const savesOf=()=>{const save=sheet.querySelector('.product-studio .sheet-footer [type=submit]');return [save,sheet.querySelector('[data-action="product-save-next"]')||save];};
 // «السابق» and «التالي» of a product walk through the products as they are listed, and keep the open tab. What is typed is asked
 // about first (openFamilyProduct). On a desk they stand in the foot of the file, which is always seen.
 function attachProductSequence(id){
@@ -2093,20 +2120,12 @@ function attachProductSequence(id){
  showSequence(sheet,state,'catalogue',id,{host:studioForm()?.querySelector(phone()?'.studio-main':'.sheet-footer'),
   // openFamilyProduct asks about what is typed, in the words of a product.
   sizes:{},blocked:()=>busy||!state.user||!canRead('catalogue'),leave:()=>true,notify,
-  async open(route,next,action,delta){
-   const session=generation;
-   await openFamilyProduct(next+':'+(sheet.querySelector('.studio-tab.active')?.dataset.value||''));
-   if(session!==generation||!sheet.open||state.route!==route||linked?.id!==next)return;
-   // The list goes on behind it: closing the file returns to the row of this product.
-   const c=state.catalogue,{query,offset,size}=catalogueSlice(c,catalogueRows(c.data,c.filters,state.sorts),state.sorts?.of('products'));
-   const here=Math.floor(catalogueLines(state).indexOf(next)/size)*size;
-   if(here!==offset){c.page={query,offset:here};paintCatalogue();}
-   returnKey={action,value:'product:'+next};returnFocus=findByKey(returnKey);
-   returnFocus?.scrollIntoView({block:'nearest',behavior:'instant'});listScroll=window.scrollY;
-   const [back,on]=sheet.querySelectorAll('.nc-sequence button'),control=delta>0?on:back,at=control?.disabled?(delta>0?back:on):control;
-   // The file is drawn anew, so the button is another one: it says whose file this is now.
-   at?.setAttribute('aria-describedby','sheet-title');at?.focus({preventScroll:true});
-  }});
+  open:(route,next,action,delta)=>stepProduct(next,()=>sheet.querySelectorAll('.nc-sequence button'),delta)});
+ const footer=studioForm()?.querySelector('.sheet-footer');
+ if(footer&&canEdit('catalogue')&&productAfter(id)&&!footer.querySelector('[data-save-next]')){
+  const save=document.createElement('template');save.innerHTML=button('حفظ والتالي','product-save-next','','secondary','arrow-left');
+  save.content.firstElementChild.dataset.saveNext='';footer.append(save.content);
+ }
 }
 // The way from an order to its people. The live view keeps it (console-live-view.js), so it is drawn again only for others.
 function linkOrderProfiles(o){
@@ -2979,7 +2998,8 @@ async function edit(value){
 const wholeOrder=d=>!!d&&!Array.isArray(d)&&!!d.breakdown;
 const orderParts=id=>[backend.orderTrace(id).catch(()=>null),backend.orderRevisions(id).catch(()=>null)];
 const withParts=(d,trace,revisions)=>({...d,...(Array.isArray(revisions?.revisions)&&revisions.revisions.length?{revisions:revisions.revisions}:{}),...(trace&&!Array.isArray(trace)?{trace}:{})});
-const drawOrder=(o,detail,options)=>orderSheet(o,state.data,detail,state.adminAi,canRead('orders'),{...options,next:canEdit('orders')?orderWork.place({...o,...detail}):''});
+const drawOrder=(o,detail,options)=>orderSheet(o,state.data,detail,state.adminAi,canRead('orders'),{...options,next:canEdit('orders')?orderWork.place({...o,...detail}):'',
+ postpone:canEdit('orders')&&orderSteps===true&&canPostpone({...o,...detail})});
 /** The open order for the live sections: read again when a signal names it (console-live-view.js). */
 function liveOrder(id,html=null,data=null){
  return {section:'orders',html,data,async read(before){
@@ -3075,7 +3095,8 @@ document.addEventListener('input',async e=>{
   if(read===referralRead&&input.isConnected)box.textContent=arabicError(error,'تعذّر التحقق. يمكن إعادة إدخال الرمز.');
  }
 });
-async function saveEditor(form,submitter){
+// thenProduct: the product to open in place of the saved one («حفظ والتالي»).
+async function saveEditor(form,submitter,thenProduct=''){
  const sequence=submitter?.hasAttribute('data-save-next')&&editor?.kind==='team'?cursor(state,'teams',editor.id):null;
  const nextTeam=sequence?.result.rows[sequence.index+1]?.id;
  if(busy||!editor||!form.reportValidity()||!state.user||!canEdit())return;
@@ -3281,6 +3302,17 @@ async function saveEditor(form,submitter){
    // A marketer created without a team is placed first; her invitation is then offered from her account sheet.
    const welcome=activeEditor.kind==='staff'&&!trainingTeam&&SALES_ROLES.includes(data.role)&&(data.role!=='marketer'||data.team_id)?{kind:'account',name:data.name,phone:data.phone}:null;
    if(welcome){saved=true;dirty=false;editor=null;notify('أُنشئ الحساب. يلزم إرسال طريقة الدخول إليه.');showInvite(welcome);if(state.route==='staff')await loadUsers();return;}
+   if(thenProduct){
+    // The file stays, still, until the list is read again; then the next one takes its place.
+    saved=true;dirty=false;const c=state.catalogue;
+    notify(investNote||`حُفظ «${(data.name||'').trim()||c.data?.products.find(p=>p.id===activeEditor.id)?.name||'المنتج'}».`,{key:'product-saved'});
+    if(!state.loading)await refreshAfterWrite('catalogue');
+    if(snapshot!==generation||!form.isConnected||!sheet.open)return;
+    busy=false;
+    if(c.error||!c.data?.products.some(p=>p.id===thenProduct)){editor=null;sheet.close();}
+    else await stepProduct(thenProduct,savesOf);
+    return;
+   }
    saved=true;dirty=false;editor=null;sheet.close();notify(investNote?investNote:activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':activeEditor.coverage?(activeEditor.coverage.bulk?'حُفظ إعداد المناطق المحددة.':'حُفظت المنطقة.'):
      activeEditor.kind==='staff'?'حُفظ حساب المستخدم.':activeEditor.kind==='captain-password'?'حُفظت كلمة المرور الجديدة. يلزم تسليمها للكابتن مباشرة.':'حُفظت التغييرات على الخادم.');
    if(activeEditor.kind==='captain-password'){}else if(state.loading){if(state.route==='staff')await loadUsers();}else await refreshAfterWrite(WRITE_SCOPE[activeEditor.kind]);
@@ -4147,7 +4179,7 @@ document.addEventListener('click',async e=>{
   openOrders(v==='created'?{date:'today'}:v==='delivered'?{delivered_from:day,delivered_to:day}:{statuses:['moving','postponed']});return;}
  if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='link-copy'){await copyRecordLink();return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();if(a==='keys-help')openShortcuts(shortcutRows(shortcutsHere()));
- if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='next-waiting')await orderWork.next(v,b);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
+ if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='next-waiting')await orderWork.next(v,b);if(a==='order-postpone'&&!held())await orderWork.postpone(v,shownButton('order-postpone',v));if(a==='product-save-next')await saveProductNext(b);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v);if(x){
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;keepOrderFilters();}
   if(x.route==='catalogue')return openCatalogue(x.filter);
@@ -4642,9 +4674,13 @@ window.addEventListener('popstate',async e=>{
   return;
  }
  if(!state.user)return;
+ // A window that asks for a step stands over what is open: Back closes it (console-step-window.js), and what is under it stays.
+ if(stepOpen()){sheet.open&&sheetDepth>0?stepIn(sheetDepth):nav.commit(state.route);return;}
  if(adminAi.isOpen())adminAi.close(false);
  const st=e.state,target=st&&typeof st.ncSheet==='number'?st.ncSheet:0,came=readAddress(location.hash);
  if(sheet.open&&sheetDepth>0&&st&&target<sheetDepth){
+  // While the inner screen saves, its own way back is locked, and so is this one.
+  if(target>0&&sheetInner&&busy){stepIn(sheetDepth);return;}
   if(target>0&&sheetInner){const back=sheetInner;sheetInner=null;sheetDepth=target;back();return;}
   if(target>0&&sheetStack.length){
    if(leaveGuard.dirty('sheet')&&!await leaveGuard.ask('sheet')){stepIn(sheetDepth);return;}

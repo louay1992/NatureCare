@@ -12,6 +12,7 @@ import {famOf,latinDigits,productThumb,thumbOf} from './console-catalogue.js';
 import {marketerCeiling,wholeTeamPrice} from './console-supervisor-pricing.js';
 import {working} from './console-feedback.js';
 import {desktop} from './console-shell.js';
+import {ended} from './console-list-work.js';
 
 /** What the server takes in one save. */
 export const MOST=100;
@@ -226,13 +227,13 @@ function reviewHTML({good,refused,same}){
   +(same.length?`<p class="prices-about">بلا تغيير، لأن السعر المكتوب هو الحالي: ${E(same.map(l=>l.name).join('، '))}.</p>`:'')
   +'<p class="prices-about">الأسعار الجديدة للطلبات الجديدة فقط. الطلبات الحالية تبقى بأسعارها.</p>';
 }
-const ended=text=>/[.؟!]$/.test(text)?text:text+'.';
 function reasonOf(line){
  const {refused,moved}=line;if(!refused?.since)return ended(refused?.reason||'');
  const seen=PRICE_FIELDS.filter(f=>f.key in moved).map(f=>`${f.name} كان ${said(moved[f.key],f.key)} وصار ${said(line.base[f.key],f.key)}`).join('، ');
  return `تغيّر أثناء العمل هنا: ${seen||'طريقة حساب السعر'}. يلزم التحقق ثم المراجعة من جديد.`;
 }
 
+const REVIEW_PART=25;
 // ---- the window -------------------------------------------------------------------------------------------------------
 /**
  * What the console gives: catalogue() its data, order() the products of the list in its order, settings(), and
@@ -265,7 +266,7 @@ export function createPriceTable({sheet,backend,notify,verifyAccess,openSheet,cl
   const auto=row.querySelector('[data-price-auto]'),can=st.now.price_usd!=null||st.now.fx;
   auto.checked=st.now.fx;auto.closest('label').hidden=!can;auto.toggleAttribute('data-changed',st.changed.includes('fx'));
   const gain=st.now.price==null||st.now.cost==null?null:cents(st.now.price-st.now.cost);
-  row.querySelector('[data-gain]').innerHTML=amount(gain,'ل.س',{kind:'money-result',tone:resultTone(gain)})+(gain!=null&&st.now.price>0?` <small>${percent(gain/st.now.price*100)}</small>`:'');
+  row.querySelector('[data-gain]').innerHTML=amount(gain,'ل.س',{kind:'money-result',tone:resultTone(gain)})+(gain!=null&&st.now.price>0?` <small>${percent(gain/st.now.price*100)} من السعر</small>`:'');
   const touched=st.changed.length>0||Object.keys(st.problems).length>0;
   row.toggleAttribute('data-changed',touched);row.querySelector('.prices-reset').hidden=!touched;
   row.querySelector('.prices-reason').innerHTML=line.refused&&!line.refused.key?wrong(reasonOf(line)):'';
@@ -322,9 +323,10 @@ export function createPriceTable({sheet,backend,notify,verifyAccess,openSheet,cl
   if(!p.cells){box.textContent='يُحسب من الأسعار الحالية. لا يُحفظ شيء قبل المراجعة.';return;}
   const byId=new Map(view.lines.map(l=>[l.id,l])),show=v=>E(last.key==='profit_cap'?N(v)+'%':N(v));
   const under=last.key==='price'||last.key==='cost'?p.cells.filter(c=>{const {now}=settle(byId.get(c.id),rate);return last.key==='price'?c.value<now.cost:c.value>now.price;}).length:0;
+  const over=p.cells.filter(c=>byId.get(c.id).text[last.key]!==undefined).length;
   const left=[p.auto&&`سعر آلي من الدولار: ${N(p.auto)}`,p.none&&`بلا سعر: ${N(p.none)}`,p.same&&`السعر نفسه: ${N(p.same)}`,p.low&&`خارج المسموح: ${N(p.low)}`].filter(Boolean).join(' · ');
   box.innerHTML=(p.cells.length?`<b>يتغيّر ${E(FIELD[last.key].name)} في ${counted(p.cells.length,'منتج','',{after:true})}</b> ${p.cells.slice(0,3).map(c=>`<span class="prices-sample">${E(byId.get(c.id).name)} ${fromTo(show(c.old),show(c.value))}</span>`).join('')}${p.cells.length>3?`<span>و${counted(p.cells.length-3,'منتج')} غيرها</span>`:''}`:'<b>لا سعر يتغيّر.</b>')
-   +(left?`<span class="prices-left">يبقى كما هو · ${E(left)}</span>`:'')+(under?caution(`أقل من التكلفة: ${N(under)}`):'');
+   +(left?`<span class="prices-left">يبقى كما هو · ${E(left)}</span>`:'')+(over?caution(`يحل محل ما كُتب في ${counted(over,'منتج','',{after:true})}.`):'')+(under?caution(`أقل من التكلفة: ${N(under)}`):'');
  }
  function tool(open){
   const box=form().querySelector('#prices-tool'),press=form().querySelector('[data-action=prices-tool]');
@@ -377,7 +379,10 @@ export function createPriceTable({sheet,backend,notify,verifyAccess,openSheet,cl
   if(!items.length){tell('لم يتغيّر أي سعر بعد.');return;}
   // The table waits as it is: what is typed meanwhile would not be in the answer.
   const free=working(press,'جارٍ الفحص…'),at=session();part('table').inert=true;let answer;
-  try{answer=await backend.productPrices(items);}
+  try{
+   // Orders being placed wait while the server tries a price in every team, so a long table is read in short parts.
+   for(let i=0;i<items.length&&at===session();i+=REVIEW_PART){const next=await backend.productPrices(items.slice(i,i+REVIEW_PART));answer=answer?{...next,results:[...answer.results,...next.results]}:next;}
+  }
   catch(e){if(view===now&&form()===f&&at===session())tell(arabicError(e,'تعذّرت المراجعة. يمكن إعادة المحاولة.'));return;}
   finally{free();if(f.isConnected)f.querySelector('[data-part=table]').inert=false;}
   if(view!==now||form()!==f||at!==session())return;
@@ -409,8 +414,12 @@ export function createPriceTable({sheet,backend,notify,verifyAccess,openSheet,cl
   }
   if(at!==session())return;
   wait(false);free();
+  // A price in dollars follows the rate: another rate since the review is another price, and it is said.
+  const price=l=>num(l.result?.changes?.find(c=>c.field==='price')?.new),read=new Map(view.lines.map(l=>[l.id,price(l)]));
   const tabled=view.lines.map(l=>l.id),got=takeAnswer(view.lines,answer),done=[...got.good,...got.same],left=view.lines.filter(l=>l.refused);
-  const names=done.slice(0,3).map(l=>l.name).join('، ')+(done.length>3?` و${counted(done.length-3,'منتج')} غيرها`:''),text=done.length?`حُفظت أسعار ${counted(done.length,'منتج','',{after:true})}: ${names}.`:'لم يُحفظ أي سعر.';
+  let names=done.slice(0,3).map(l=>l.name).join('، ')+(done.length>3?` و${counted(done.length-3,'منتج')} غيرها`:''),text=done.length?`حُفظت أسعار ${counted(done.length,'منتج','',{after:true})}: ${names}.`:'لم يُحفظ أي سعر.';
+  const moved=got.good.filter(l=>read.get(l.id)!=null&&price(l)!=null&&price(l)!==read.get(l.id));
+  if(moved.length)text+=` تغيّر سعر الصرف بعد المراجعة، فصار سعر ${moved[0].name} ${money(price(moved[0]))}${moved.length>1?`، ومعه ${counted(moved.length-1,'منتج')}`:''}.`;
   if(!left.length){
    const rest=view.rest;view=null;setDirty(false);
    await closeSheet();

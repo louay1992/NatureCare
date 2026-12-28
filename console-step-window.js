@@ -10,7 +10,7 @@ const LEAVE=220,open=new Set();
 /**
  * → what check() read, or null when the window was closed without it.
  * name: its class; sub: a line under the title; body: its fields, as HTML; label: of the button that sends;
- * ready(form, {lead}): once drawn, lead(text) names that button again; check(form) → {values}, {said, at}: what is missing and
+ * ready(form, {lead, can}): once drawn, lead(text) names that button again and can(false) closes it while nothing can be sent; check(form) → {values}, {said, at}: what is missing and
  * the field to stand on, {wait: true} while there is nothing to send yet, or {} when it wrote the problem itself;
  * run(values): the work, done before the window closes, with a failure told in it; still: no motion.
  */
@@ -22,6 +22,7 @@ export function stepWindow({name='',title,sub='',body,label,ready,check,run=null
   const form=dialog.querySelector('form'),send=form.querySelector('[type=submit]'),said=form.querySelector('.nc-step-foot>.form-error');
   const close=()=>{if(!working&&dialog.open)dialog.close();};
   const lead=text=>{const span=send.querySelector('span');if(span&&span.textContent!==text)span.textContent=text;};
+  const can=on=>{send.disabled=!on;};
   const entry={drop(){working=false;close();}};
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(working)return;
@@ -51,9 +52,11 @@ export function stepWindow({name='',title,sub='',body,label,ready,check,run=null
    setTimeout(()=>dialog.remove(),still?0:LEAVE);resolve(given);
   });
   addEventListener('popstate',close);open.add(entry);
-  document.body.append(dialog);ready?.(form,{lead});dialog.showModal();
+  document.body.append(dialog);ready?.(form,{lead,can});dialog.showModal();
   form.querySelector('h2').focus({preventScroll:true});
  });
 }
+/** One is on screen, or the menu of a state: Back closes it alone (popstate in console-app.js). */
+export const stepOpen=()=>open.size>0||!!document.querySelector('#status-menu[open]');
 /** The session ended: what is asked goes with it. */
 export function closeSteps(){for(const entry of [...open])entry.drop();}

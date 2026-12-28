@@ -15,10 +15,10 @@ import {stepWindow} from './console-step-window.js';
  */
 export const needsReason=(order,captain,area)=>order.captain!==captain&&(!!order.captain||['marketer_app','personal_wallet'].includes(order.source)&&captain!==area);
 
-/** «كريم الورد ×2، زيت ×1»: the first two of a long list, and how many more. HTML. */
+/** «كريم الورد × 2، زيت × 1»: the first two of a long list, and how many more. HTML. */
 export function shortWords(missing){
  const shown=missing.length>3?missing.slice(0,2):missing,rest=missing.length-shown.length;
- return shown.map(m=>`<bdi>${E(m.product)}</bdi> <bdi dir="ltr">×${N(m.short)}</bdi>`).join('، ')+(rest?`، و${counted(rest,'منتج','آخر',{after:true})}`:'');
+ return shown.map(m=>`<bdi>${E(m.product)}</bdi> × ${N(m.short)}`).join('، ')+(rest?`، و${counted(rest,'منتج','آخر',{after:true})}`:'');
 }
 const GOODS={enough:['check-circle','البضاعة كاملة'],short:['warning-circle'],unknown:['info','كفاية البضاعة غير معروفة']};
 const goods=c=>{const [sign,said]=GOODS[c.stock]||GOODS.unknown;return `<span class="cap-goods" data-stock="${E(c.stock)}">${icon(sign)}<span>${said||'ينقصه '+shortWords(c.missing)}</span></span>`;};
@@ -40,6 +40,15 @@ export function movedNote(orders){
  return `<p class="step-note">${icon('warning-circle')}<span>${text}</span></p>`;
 }
 
+/** What was delivered, cancelled or returned takes no captain and no appointment any more. */
+export const finished=o=>['delivered','cancelled','returned','rejected'].includes(o.status);
+/** Says so of the ones that were ticked. what: «ولا تأجيل», «ولا إسناد»; '' when there is none. HTML. */
+export function finishedNote(orders,what){
+ const over=orders.filter(finished);if(!over.length)return '';
+ const text=orders.length===1?`حالة الطلب «${ORDER_STATES[over[0].status]?.[0]||'—'}»، ${what} بعدها.`:`انتهى التوصيل في ${counted(over.length,'طلب','',{after:true})} (تسليم أو إلغاء أو مرتجع)، ${what} بعده.`;
+ return `<p class="step-note">${icon('warning-circle')}<span>${text}</span></p>`;
+}
+
 // ---- why ----
 const BUSY=['الكابتن الحالي مشغول','كابتن المنطقة مشغول'],GOODS_AWAY=['البضاعة غير كاملة عند الكابتن الحالي','البضاعة غير كاملة عند كابتن المنطقة'];
 /** What is usually the reason; the words follow whether the orders have a captain. */
@@ -48,15 +57,16 @@ export const readyReasons=orders=>{const n=orders.every(o=>o.captain)?0:1;return
 const wait='<div class="cap-wait" aria-hidden="true"><i></i><i></i><i></i></div><p class="sr-only" role="status">جارٍ قراءة الكباتن…</p>';
 /**
  * Asks who takes these orders ({id, title, who, captain, source, area}) → {captain, name, reason} or null.
- * read(): the answer of admin_order_captains. areaCaptain(area): the captain of an area. run(values): done before it closes,
+ * read(ids): the answer of admin_order_captains for the orders that can still go to somebody. areaCaptain(area): the captain of an area. run(values): done before it closes,
  * for a step that has no «تراجع»; its failure is told in the window. always: a reason is asked for whoever is chosen.
  */
-export function chooseCaptain(orders,{title,label,to=name=>label+' إلى '+name,read,areaCaptain,current='',always=false,run,busy,still=false}){
- const one=orders.length===1?orders[0]:null;let answer=null,q='';
+export function chooseCaptain(all,{title,label,to=name=>label+' إلى '+name,read,areaCaptain,current='',always=false,run,busy,still=false}){
+ // A cancelled order comes back through its own function (always); of the others only those still open are given.
+ const orders=always?all:all.filter(o=>!finished(o)),one=all.length===1?all[0]:null;let answer=null,q='';
  const sub=[one?.who,current&&'الكابتن الحالي: '+current].filter(Boolean).join(' · ');
  return stepWindow({name:'nc-captains',title,sub,label,busy,run,still,
-  body:`${movedNote(orders)}<div class="cap-list" aria-busy="true">${wait}</div><fieldset class="cap-why" hidden><legend>سبب الإسناد</legend><div class="creq-reasons call-ready" role="group" aria-label="أسباب جاهزة">${readyReasons(orders).map(t=>`<button type="button" class="chip" data-why="${E(t)}" aria-pressed="false">${E(t)}</button>`).join('')}</div><label class="field"><span class="sr-only">سبب الإسناد</span><textarea name="reason" rows="1" maxlength="300" placeholder="أو كتابة سبب آخر"></textarea></label></fieldset>`,
-  ready(form,{lead}){
+  body:`${always?'':finishedNote(all,'ولا إسناد')}${movedNote(orders)}<div class="cap-list" aria-busy="true">${wait}</div><fieldset class="cap-why" hidden><legend>سبب الإسناد</legend><div class="creq-reasons call-ready" role="group" aria-label="أسباب جاهزة">${readyReasons(orders).map(t=>`<button type="button" class="chip" data-why="${E(t)}" aria-pressed="false">${E(t)}</button>`).join('')}</div><label class="field"><span class="sr-only">سبب الإسناد</span><textarea name="reason" rows="1" maxlength="300" placeholder="أو كتابة سبب آخر"></textarea></label></fieldset>`,
+  ready(form,{lead,can}){
    const list=form.querySelector('.cap-list'),why=form.querySelector('.cap-why'),field=form.elements.reason;
    const chosen=()=>{const id=form.querySelector('[name=captain]:checked')?.value;return id&&answer?.captains.find(c=>c.id===id);};
    // The answer knows whose area it is also where the account does not read the areas.
@@ -72,16 +82,18 @@ export function chooseCaptain(orders,{title,label,to=name=>label+' إلى '+name
     list.querySelector('.cap-none').hidden=shown>0;
    };
    const draw=()=>{
-    const all=choices(answer),wanted=(answer.products||[]).map(p=>({product:p.product,short:p.qty}));
+    const free=choices(answer),wanted=(answer.products||[]).map(p=>({product:p.product,short:p.qty}));
     // Goods that nobody lacks are no reason to offer.
     why.querySelectorAll('[data-why]')[1].hidden=!answer.captains.some(c=>c.stock==='short'&&(c.with_him||c.area_orders));
-    list.innerHTML=!all.length?'<p class="cap-empty">لا كابتن آخر فعال ومرتبط بمستودع.</p>'
-     :`${wanted.length?`<p class="cap-wanted">المطلوب: ${shortWords(wanted)}</p>`:''}${all.length>4?`<label class="cap-search field">${icon('magnifying-glass')}<input type="search" name="find" autocomplete="off" aria-label="بحث باسم الكابتن" placeholder="بحث باسم الكابتن"></label>`:''}<div class="cap-options" role="radiogroup" aria-label="الكابتن">${all.map(c=>captainOption(c,answer.orders||orders.length)).join('')}<p class="cap-none" hidden>لا كابتن بهذا الاسم.</p></div>`;
+    can(free.length>0);
+    list.innerHTML=!free.length?'<p class="cap-empty">لا كابتن آخر فعال ومرتبط بمستودع. يُربط الكابتن بمستودع من «المستودعات والمخزون».</p>'
+     :`${wanted.length?`<p class="cap-wanted">المطلوب: ${shortWords(wanted)}</p>`:''}${free.length>4?`<label class="cap-search field">${icon('magnifying-glass')}<input type="search" name="find" autocomplete="off" aria-label="بحث باسم الكابتن" placeholder="بحث باسم الكابتن"></label>`:''}<div class="cap-options" role="radiogroup" aria-label="الكابتن">${free.map(c=>captainOption(c,answer.orders||orders.length)).join('')}<p class="cap-none" hidden>لا كابتن بهذا الاسم.</p></div>`;
     follow();
    };
    const load=async()=>{
+    can(false);if(!orders.length){list.innerHTML='';list.removeAttribute('aria-busy');return;}
     list.setAttribute('aria-busy','true');list.innerHTML=wait;
-    try{const got=await read();if(!form.isConnected)return;answer=got&&Array.isArray(got.captains)?got:{captains:[]};draw();
+    try{const got=await read(orders.map(o=>o.id));if(!form.isConnected)return;answer=got&&Array.isArray(got.captains)?got:{captains:[]};draw();
      // Typing a name is the shortest way with a keyboard; on a phone it would cover the list.
      if(matchMedia('(hover:hover) and (pointer:fine)').matches&&(!document.activeElement||!form.contains(document.activeElement)||document.activeElement.matches('h2')))(list.querySelector('[name=find]')||list.querySelector('[name=captain]'))?.focus({preventScroll:true});}
     catch(e){if(form.isConnected)list.innerHTML=readError(arabicError(e,'تعذّرت قراءة الكباتن. يمكن إعادة المحاولة.'),'captains-again');}

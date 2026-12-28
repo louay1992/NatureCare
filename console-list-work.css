@@ -24,6 +24,7 @@
 .nc-tick-line > .nc-tick input { inline-size: 22px; block-size: 22px; }
 html[data-nc-style] #main .nc-tick-line[data-picked] > :is(.order-card, .pl-card) { background: var(--nc-tint); }
 html[data-nc-style] #main .nc-tick-mode { min-block-size: 46px; padding-inline: 6px; justify-content: center; }
+#main .nc-tick-mode > .icon { display: none; }
 html[data-nc-style] #main .nc-tick-mode[aria-pressed=true] { background: var(--nc-accent); border-color: var(--nc-accent); color: var(--nc-surface); }
 @media (max-width: 760px) {
   /* The bar at the top says the title already: its place goes to the button. */
@@ -35,7 +36,10 @@ html[data-nc-style] #main .nc-tick-mode[aria-pressed=true] { background: var(--n
   html[data-nc-style] #main .pl-tools > .nc-tick-mode { flex: none; padding-inline: 12px; }
 }
 @media (max-width: 379px) {
-  html[data-nc-style] #main .pl-tools:has(> .nc-tick-mode) > .page-search { flex-basis: 5.5rem; }
+  /* The search and the tabs of a list need the line more than the word does: the button keeps its name for a reader. */
+  html[data-nc-style] #main .pl-tools > .nc-tick-mode { inline-size: 46px; padding: 0; }
+  #main .pl-tools > .nc-tick-mode > .icon { display: block; }
+  .pl-tools > .nc-tick-mode > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 319px) {
   html[data-nc-style] #main[data-route=orders] .orders-bar:has(.nc-tick-mode) > :is(.page-search, .nc-tick-mode) { grid-column: 1 / -1; }
@@ -103,6 +107,10 @@ html[data-nc-style] #main .nc-pickbar-more .menu-item { min-block-size: 44px; fo
 /* A record that is stepped to stops above the bar. */
 .nc-picking #page :is(tr, .order-card, .nc-tick-line, .record-link, .pager) { scroll-margin-block-end: calc(var(--pick-bar, 0px) + 28px); }
 
+@media (max-width: 1000px) {
+  /* The bar stays on one line: its × is enough beside the count. */
+  .nc-pickbar-clear span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 @media (max-width: 760px) {
   .nc-pickbar-slot { inset-block-end: calc(var(--tabbar-h) + var(--safe-b, 0px) + 8px); z-index: 7; }
   .kb-open .nc-pickbar-slot { visibility: hidden; }
@@ -117,7 +125,6 @@ html[data-nc-style] #main .nc-pickbar-more .menu-item { min-block-size: 44px; fo
   html[data-nc-style] #main .nc-pickbar-actions .button span { white-space: normal; }
   html[data-nc-style] #main .nc-pickbar-more > summary { min-block-size: 48px; font-size: 15px; }
   html[data-nc-style] #main .nc-pickbar .nc-pickbar-clear { grid-row: 1; grid-column: 3; min-inline-size: 44px; padding-inline: 0; justify-content: center; }
-  .nc-pickbar-clear span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .nc-pickbar-report { padding-inline: 12px 4px; }
   .nc-pickbar-report li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block-end: 8px; }
   .nc-pickbar-report li > p { padding-inline-end: 8px; }

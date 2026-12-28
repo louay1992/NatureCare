@@ -79,6 +79,12 @@ async function paste(page,text){await page.evaluate(text=>{const data=new DataTr
 const part=(n,name,run)=>{if(!process.env.PRICES_PART||process.env.PRICES_PART===String(n))test(name,run);};
 
 describe('the prices of several products',{concurrency:2},()=>{
+part(1,'a rate that changed after the review is another price, and the answer says which',async t=>{
+ const page=await catalogue(t);await openTable(page,'سيروم');await cell(page,'سيروم','price_usd').click();await page.keyboard.type('3');await review(page).click();await save(page).waitFor();
+ await page.evaluate(()=>{shop.rate+=1000;});await save(page).click();
+ await said(page,/حُفظت أسعار منتج واحد: سيروم فيتامين سي\. تغيّر سعر الصرف بعد المراجعة، فصار سعر سيروم فيتامين سي 48,000 ل\.س\./).waitFor();
+});
+
 part(1,'from the ticks to the answer: only what changed is reviewed, saved once, and seen in the list',async t=>{
  const page=await catalogue(t);
  assert.equal(await page.locator('[data-action=prices-open]').count(),0,'no tick, no table');
@@ -91,7 +97,7 @@ part(1,'from the ticks to the answer: only what changed is reviewed, saved once,
  await page.keyboard.press('Enter');assert.equal(await cell(page,'كريم الورد').inputValue(),'3,000');
  assert.equal(await note(page,'كريم الورد'),'الحالي 2,500 ل.س +20%');
  await page.keyboard.type('36,000');
- assert.equal(tidy(await line(page,'زيت الأرغان').locator('[data-gain]').innerText()),'6,000 ل.س 16.7%');
+ assert.equal(tidy(await line(page,'زيت الأرغان').locator('[data-gain]').innerText()),'6,000 ل.س 16.7% من السعر');
  // The price in pounds that follows the dollar is not typed: its dollar price is.
  assert.equal(await cell(page,'سيروم').evaluate(e=>e.readOnly),true);assert.equal(await note(page,'سيروم'),'آلي من سعر الدولار');
  await cell(page,'سيروم','price_usd').click();await page.keyboard.type('2.5');
@@ -332,6 +338,46 @@ part(2,'in the order of a heading, the next product and the lines of the table f
  assert.deepEqual(at,[0,1,2],String(lines));
 });
 
+/** commerce_save_product as far as these journeys need it: it keeps what the form sent, or fails when the test says so. */
+const saving=page=>page.evaluate(()=>{window.replies.commerce_save_product=({p_id,p_data})=>{
+ if(window.refuse)return Promise.reject(Object.assign(Error(window.refuse),{code:'P0001'}));
+ Object.assign(shop.products.find(p=>p.id===p_id),{name:p_data.name,price:Number(p_data.price)});return null;};});
+const NEXT_SAVE='حفظ والتالي';
+part(2,'«حفظ والتالي» saves what was typed and opens the next product in the same tab',async t=>{
+ const page=await catalogue(t),file=page.locator('#sheet[open] .product-studio'),title=name=>page.locator('#sheet-title',{hasText:name}),next=file.getByRole('button',{name:NEXT_SAVE});
+ const saves=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='commerce_save_product').map(c=>[c[1].p_id,c[1].p_create,Number(c[1].p_data.price)]));
+ await saving(page);await page.locator('#page tr.product-row',{hasText:'كريم الورد الدمشقي'}).first().locator('.record-link').click();await next.waitFor();
+ // Nothing typed: it goes on, and nothing is sent.
+ await file.locator('[data-action=studio-tab][data-value=pricing]').click();await next.click();await title('زيت الأرغان').waitFor();assert.deepEqual(await saves(),[]);
+ // The sheet stays open from one product to the next, so the list behind it never flashes by.
+ await page.evaluate(()=>{window.shut=0;document.querySelector('#sheet').addEventListener('close',()=>window.shut++);});
+ await file.locator('[name=price]').fill('39000');await next.click();await said(page,'حُفظ «زيت الأرغان المغربي».').waitFor();await title('سيروم فيتامين سي').waitFor();
+ assert.deepEqual(await saves(),[[uuid(2),false,39000]]);assert.equal((await shelf(page,2))[0],39000);
+ assert.equal(await file.locator('[data-panel=pricing]').isVisible(),true,'the open tab stays');assert.equal(await at(page),NEXT_SAVE,'the keyboard goes on from the same button');assert.equal(await page.evaluate(()=>window.shut),0);
+ assert.match(tidy(await page.locator('#page tr.product-row',{hasText:'زيت الأرغان'}).innerText()),/39,000/,'the list shows it');
+ // Enter in a field is the plain save, as before.
+ await file.locator('[data-action=studio-tab][data-value=basics]').click();await file.locator('[name=name]').fill('سيروم جديد');
+ // A refused save keeps the file, what was typed and the reason.
+ await page.evaluate(()=>{window.refuse='اسم المنتج مستخدم';});await next.click();await file.locator('#form-error',{hasText:'اسم المنتج مستخدم'}).waitFor();
+ assert.equal(await file.locator('[name=name]').inputValue(),'سيروم جديد');assert.equal(await next.isEnabled(),true);assert.equal(tidy(await next.innerText()),NEXT_SAVE);
+ await page.evaluate(()=>{window.refuse='';});await file.locator('[name=name]').press('Enter');await page.waitForFunction(()=>!document.querySelector('#sheet').open);assert.equal((await saves()).at(-1)[0],uuid(3));
+ // The last of the list has no next, and saves as it did.
+ await page.locator('#page tr.product-row',{hasText:'منتج 2'}).locator('.record-link').click();await file.waitFor();await page.locator('#sheet .nc-sequence').waitFor();assert.equal(await next.count(),0);
+});
+
+part(2,'a product that leaves the filter once saved still leads to the next one of the list',async t=>{
+ const page=await catalogue(t),file=page.locator('#sheet[open] .product-studio');await saving(page);
+ await page.locator('[data-cat-filter=search]').first().fill('منتج');await page.waitForFunction(()=>document.querySelectorAll('#page tr.product-row').length===2);
+ await page.locator('#page tr.product-row .record-link').first().click();await file.locator('[name=name]').fill('اسم آخر');await file.getByRole('button',{name:NEXT_SAVE}).click();
+ await page.locator('#sheet-title',{hasText:'منتج 2'}).waitFor();assert.equal(await page.locator('#page tr.product-row').count(),1);
+});
+
+for(const size of [PHONE,{width:320,height:640}])part(2,`the three ways out of a product fit one line at ${size.width} px`,async t=>{
+ const page=await catalogue(t,{},{size});await page.locator('#page .cat-line-open').first().click();const foot=page.locator('#sheet .product-studio .sheet-footer');await foot.getByRole('button',{name:NEXT_SAVE}).waitFor();
+ const seen=await foot.evaluate(f=>{const all=[...f.querySelectorAll('.button')].map(b=>b.getBoundingClientRect());return {rows:new Set(all.map(r=>Math.round(r.top))).size,small:all.some(r=>r.height<44),out:all.some(r=>r.left<0||r.right>innerWidth),cut:[...f.querySelectorAll('.button')].some(b=>b.scrollWidth>b.clientWidth+1)};});
+ assert.deepEqual(seen,{rows:1,small:false,out:false,cut:false});
+});
+
 part(2,'on a phone, and for an account that only reads, the next product is a press away',async t=>{
  const page=await catalogue(t,{},{size:PHONE});await page.locator('#page .cat-line-open').first().click();
  const bar=page.locator('#sheet .nc-sequence'),next=bar.getByRole('button',{name:'التالي'});await next.waitFor();
@@ -340,6 +386,27 @@ part(2,'on a phone, and for an account that only reads, the next product is a pr
  const reads=await open(t,'catalogue',{setup:server,arg:{}});await reads.context().addInitScript(()=>{window.access={role:'staff',perms:['console:catalogue:read']};});await reads.reload();await rows(reads,DESK);
  await reads.locator('#page tr.product-row',{hasText:'زيت الأرغان'}).locator('.record-link').click();await reads.locator('#sheet .nc-sequence').getByRole('button',{name:'التالي'}).click();
  await reads.locator('#sheet-title',{hasText:'سيروم فيتامين سي'}).waitFor();assert.equal(await reads.locator('#sheet [name=price]').count(),0);
+});
+
+part(2,'a long review goes to the server in short parts, because new orders wait while it reads, and is saved in one',async t=>{
+ const page=await catalogue(t,{more:60});await page.locator('#page [data-select-all]').check();await start(page).click();await table(page).waitFor();
+ await table(page).getByRole('button',{name:'تغيير بنسبة أو مبلغ'}).click();await table(page).locator('[data-tool=by]').fill('10');await table(page).locator('[data-tool=by]').press('Enter');
+ await review(page).click();await save(page).waitFor();const parts=await asked(page),all=parts.flatMap(c=>c.p_items);
+ assert.deepEqual([parts.every(c=>c.p_items.length<=25&&c.p_preview!==false),parts.length],[true,Math.ceil(all.length/25)]);assert.ok(all.length>60);
+ assert.equal(tidy(await save(page).innerText()),`حفظ ${all.length} منتجًا`);
+ await save(page).click();await said(page,'حُفظت أسعار').waitFor();
+ const sent=(await asked(page)).slice(parts.length);assert.deepEqual(sent.map(c=>[c.p_items.length,c.p_preview]),[[all.length,false]]);
+});
+part(2,'the browser’s Back while the prices are being saved waits with the review, and what was refused keeps what was typed',async t=>{
+ const page=await catalogue(t);await openTable(page,'كريم الورد','زيت الأرغان','منتج 1');
+ await cell(page,'كريم الورد').click();await page.keyboard.type('3000');await cell(page,'زيت الأرغان').click();await page.keyboard.type('36000');await page.keyboard.press('Tab');
+ await review(page).click();await save(page).waitFor();
+ await page.evaluate(()=>{shop.products[1].price=38000;window.answering=a=>new Promise(done=>{window.release=()=>done(a);});});
+ await save(page).click();await page.waitForFunction(()=>window.release);await page.goBack();await page.waitForTimeout(300);
+ assert.equal(await table(page).getAttribute('data-step'),'review');
+ await page.evaluate(()=>{window.answering=null;window.release();});await page.waitForFunction(()=>document.querySelector('#price-table')?.dataset.step==='table');
+ assert.equal(await table(page).locator('.prices-line').count(),1);assert.equal((await cell(page,'زيت الأرغان').inputValue()).replace(/\D/g,''),'36000');
+ assert.match(tidy(await table(page).innerText()),/حُفظت أسعار منتج واحد: كريم الورد.*لم يُحفظ/);
 });
 
 part(2,'a server without the function, and an account that only reads, see the screen as it was',async t=>{

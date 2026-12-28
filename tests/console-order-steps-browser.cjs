@@ -51,9 +51,9 @@ for(const size of [DESK,PHONE,SMALL])test(`another captain is chosen by his load
  await card(page,160).click();await title(page,'#160').waitFor();await more(page,'إسناد لكابتن آخر');
  const list=captains(page);await list.locator('.cap-option').first().waitFor();
  // The captain of the area first, then who can deliver, as the server gives them.
- assert.deepEqual((await list.locator('.cap-option').allInnerTexts()).map(tidy),['سامي كابتن المنطقة مستودع المزة 12 طلبًا مفتوحًا 4 طلبات متأخرة ينقصه زيت ×2',
-  'نور مستودع المزة 3 طلبات مفتوحة البضاعة كاملة','عمر <b> مستودع كفرسوسة 9 طلبات مفتوحة طلب متأخر واحد ينقصه زيت ×1']);
- assert.match(tidy(await list.innerText()),/إسناد الطلب #160 زبون 160 المطلوب: زيت ×3/);assert.doesNotMatch(await list.innerText(),/يُحرَّر/);
+ assert.deepEqual((await list.locator('.cap-option').allInnerTexts()).map(tidy),['سامي كابتن المنطقة مستودع المزة 12 طلبًا مفتوحًا 4 طلبات متأخرة ينقصه زيت × 2',
+  'نور مستودع المزة 3 طلبات مفتوحة البضاعة كاملة','عمر <b> مستودع كفرسوسة 9 طلبات مفتوحة طلب متأخر واحد ينقصه زيت × 1']);
+ assert.match(tidy(await list.innerText()),/إسناد الطلب #160 زبون 160 المطلوب: زيت × 3/);assert.doesNotMatch(await list.innerText(),/يُحرَّر/);
  assert.deepEqual(await badFit(page),[]);
  // Nobody is chosen beforehand, and the button says what is missing.
  assert.equal(await list.locator('input:checked').count(),0);await send(page).click();assert.match(await list.innerText(),/يلزم اختيار كابتن أولًا/);
@@ -77,7 +77,7 @@ test('several orders go to one captain, with whose area it is, who has them alre
  const page=await orders(t,some);
  for(const n of [160,159,157])await box(page,n).check();
  await bar(page).getByRole('button',{name:'إسناد لكابتن…'}).click();
- const list=captains(page);await option(page,'سامي').waitFor();assert.match(tidy(await list.innerText()),/إسناد 3 طلبات المطلوب: زيت ×9/);
+ const list=captains(page);await option(page,'سامي').waitFor();assert.match(tidy(await list.innerText()),/إسناد طلبين انتهى التوصيل في طلب واحد \(تسليم أو إلغاء أو مرتجع\)، ولا إسناد بعده\. المطلوب: زيت × \d/);
  assert.match(tidy(await option(page,'نور').innerText()),/معه منها طلب واحد/);
  await option(page,'نور').click();await list.getByRole('button',{name:'طلب الزبون كابتنًا آخر'}).click();await send(page).click();
  await said(page,'أُسند طلب واحد، وطلب واحد بلا تغيير، ورُفض طلب واحد.').waitFor();
@@ -91,7 +91,7 @@ test('a captain is found by his name, a slow answer keeps the window still, and 
  const page=await orders(t);
  await page.evaluate(()=>{window.replies={admin_order_captains:args=>new Promise((yes,no)=>{window.held={yes,no,args};})};window.many=n=>({orders:1,without_products:0,products:[{product_id:uuid(11),product:'زيت',qty:3}],captains:Array.from({length:n},(_,i)=>({id:uuid(20+i),name:'كابتن '+'أبجدهوزحط'[i],phone:'09440000'+i,warehouse:'مستودع '+i,open:i,late:0,area_orders:0,with_him:0,stock:i?'enough':'unknown',missing:[]}))});});
  await box(page,155).check();await page.keyboard.press('c');await captains(page).waitFor();const top=(await captains(page).boundingBox()).y;
- assert.equal(await captains(page).locator('.cap-wait').isVisible(),true);await send(page).click();assert.equal(await captains(page).isVisible(),true);
+ assert.equal(await captains(page).locator('.cap-wait').isVisible(),true);assert.equal(await send(page).isDisabled(),true,'nothing to send before the list is read');
  await page.waitForFunction(()=>window.held);await page.evaluate(()=>{const {no}=window.held;window.held=null;no(new Error('Failed to fetch'));});
  await captains(page).getByRole('button',{name:/إعادة/}).click();await page.waitForFunction(()=>window.held);await page.evaluate(()=>window.held.yes(window.many(8)));
  const find=captains(page).getByRole('searchbox',{name:'بحث باسم الكابتن'});await find.waitFor();
@@ -124,6 +124,20 @@ test('the way back of a phone closes the window of the captains and keeps the or
  await captains(page).getByRole('button',{name:'رجوع'}).click();await captains(page).waitFor({state:'detached'});assert.equal(await title(page,'#155').isVisible(),true);
 });
 
+for(const size of [DESK,PHONE])test(`the browser’s Back closes the window alone, over an order and over the list, at ${size.width} px`,async t=>{
+ const page=await orders(t,some,{size});
+ await (wide(size)?page.locator(`[data-row-order="${uuid(155)}"] .order-number`):card(page,155).locator('.record-card-title')).first().click();await title(page,'#155').waitFor();
+ const there=await page.evaluate(()=>location.hash);await more(page,'إسناد لكابتن آخر');await option(page,'نور').click();
+ await page.goBack();await captains(page).waitFor({state:'detached'});await still(page);
+ assert.equal(await title(page,'#155').isVisible(),true);assert.equal(await page.evaluate(()=>location.hash),there);
+ // The next one leaves the order, as if the window had never been there.
+ await page.goBack();await title(page,'#155').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>location.hash),'#orders');
+ if(wide(size)){await box(page,155).check();await bar(page).getByRole('button',{name:'تأجيل'}).click();}
+ else{await page.locator('[data-pick-mode]').click();await box(page,155).check();await bar(page).locator('.nc-pickbar-more summary').click();await bar(page).locator('.popover-panel').getByRole('button',{name:'تأجيل'}).click();}
+ const asked=page.locator('dialog.nc-step[open]');await asked.waitFor();
+ await page.goBack();await asked.waitFor({state:'detached'});assert.equal(await page.evaluate(()=>location.hash),'#orders');assert.equal(await box(page,155).isChecked(),true);
+});
+
 for(const size of [DESK,SMALL])test(`orders are postponed with the answer of the customer and what it replaces, at ${size.width} px`,async t=>{
  const page=await orders(t,()=>{Object.assign(server.order(160),{status:'new',captain_id:null,captain:null});
   server.order(158).postponed={reason:'other',deliver_from:'2099-01-01T07:00:00Z',deliver_to:'2099-01-01T10:00:00Z',confirmed:true,postpone_count:1};},{size});
@@ -132,7 +146,7 @@ for(const size of [DESK,SMALL])test(`orders are postponed with the answer of the
  if(wide(size))await bar(page).getByRole('button',{name:'تأجيل'}).click();
  else{await bar(page).locator('.nc-pickbar-more summary').click();await bar(page).locator('.popover-panel').getByRole('button',{name:'تأجيل'}).click();}
  const form=page.locator('.nc-postpone[open]');await form.waitFor();const words=tidy(await form.innerText());
- assert.match(words,/تأجيل 3 طلبات/);assert.match(words,/الطلب #158 له موعد متفق عليه مع الزبون. الموعد الجديد يحل محله/);assert.match(words,/طلب واحد بلا كابتن، ولا تأجيل قبل الإسناد/);
+ assert.match(words,/^تأجيل طلبين/);assert.match(words,/الطلب #158 له موعد متفق عليه مع الزبون. الموعد الجديد يحل محله/);assert.match(words,/طلب واحد بلا كابتن، ولا تأجيل قبل الإسناد/);
  assert.deepEqual(await badFit(page),[]);
  // The answer of the customer is hers to give.
  assert.equal(await form.locator('[name=agreed]:checked').count(),0);await send(page).click();assert.match(await form.innerText(),/يلزم اختيار جواب/);
@@ -144,6 +158,32 @@ for(const size of [DESK,SMALL])test(`orders are postponed with the answer of the
  await send(page).click();await said(page,'أُجّل طلبان، ورُفض طلب واحد.').waitFor();
  const [sent]=await calls(page,'admin_orders_postpone');assert.deepEqual([sent.p_orders.length,sent.p_reason,sent.p_note,sent.p_confirmed],[3,'customer_request','بعد العصر',true]);assert.ok(Date.parse(sent.p_deliver_to)>Date.parse(sent.p_deliver_from));
  await undo(page).click();await said(page,'شمل التراجع طلبين.').waitFor();assert.equal(await page.evaluate(()=>server.order(158).postponed.deliver_from),'2099-01-01T07:00:00Z');
+});
+
+for(const size of [DESK,PHONE,SMALL])test(`an order is postponed from its own page, stays open and can be taken back, at ${size.width} px`,async t=>{
+ const page=await orders(t,some,{size});await card(page,155).click();await title(page,'#155').waitFor();
+ // On a desk it stands in the bar of the order, inside it; on a phone it is one press behind the action that comes next.
+ if(wide(size)){const button=footer(page).getByRole('button',{name:'تأجيل',exact:true});await button.waitFor();
+  // Beside the list they keep to one line, on the common laptops too.
+  for(const width of [1280,1366,1440]){await page.setViewportSize({width,height:768});assert.equal(await footer(page).evaluate(f=>new Set([...f.querySelectorAll('.button')].filter(b=>b.getClientRects().length).map(b=>Math.round(b.getBoundingClientRect().top))).size),1,width+' px');}
+  assert.deepEqual(await footer(page).evaluate(f=>{const box=f.getBoundingClientRect();return [...f.querySelectorAll('.button')].filter(b=>b.getClientRects().length).filter(b=>{const r=b.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1||b.scrollWidth>b.clientWidth+1;}).map(b=>b.textContent.trim());}),[]);}
+ await more(page,'تأجيل');const form=page.locator('.nc-postpone[open]');await form.waitFor();
+ assert.match(tidy(await form.innerText()),/^تأجيل الطلب #155 زبون 155/);assert.equal(await form.locator('[name=agreed]:checked').count(),0);assert.deepEqual(await badFit(page),[]);
+ await form.locator('.step-answer',{hasText:'نعم، وافق'}).click();await send(page).click();await said(page,'أُجّل الطلب #155').waitFor();
+ const [sent]=await calls(page,'admin_orders_postpone');assert.deepEqual([sent.p_orders,sent.p_confirmed],[[uuid(155)],true]);
+ // The order stays, says its new appointment, and goes back to what it was.
+ assert.equal(await title(page,'#155').isVisible(),true);await page.waitForFunction(id=>server.orders.find(o=>o.id===id).postponed,uuid(155));
+ await undo(page).click();await said(page,'عاد الطلب #155 كما كان.').waitFor();assert.equal(await page.evaluate(()=>server.order(155).postponed||null),null);
+});
+
+test('«تأجيل» is not offered for an order that nobody has or that ended, nor to an account that only reads',async t=>{
+ const page=await orders(t,some),postpone=page.locator('#sheet [data-action=order-postpone]');
+ for(const n of [160,157]){await card(page,n).click();await title(page,'#'+n).waitFor();await page.locator('#sheet .order-items,#sheet .detail-block').first().waitFor();assert.equal(await postpone.count(),0,String(n));}
+ await card(page,155).click();await title(page,'#155').waitFor();await postpone.waitFor();
+ // Opened by its link, before the list was read: the page gets it as soon as the server said what it can do.
+ await page.waitForFunction(id=>location.hash.endsWith(id),uuid(155));await page.reload();await title(page,'#155').waitFor();await postpone.waitFor();
+ const reads=await orders(t,some,{ready:false,setup:()=>{window.access={role:'staff',perms:['console:orders:read']};}});
+ await card(reads,155).click();await title(reads,'#155').waitFor();assert.equal(await reads.locator('#sheet [data-action=order-postpone]').locator('visible=true').count(),0);
 });
 
 test('the state in the row opens what the order can become; without money or stock it changes at once and can be taken back',async t=>{
@@ -168,6 +208,16 @@ test('the state in the row opens what the order can become; without money or sto
  await choice(page,'إسناد إلى سامي').click();await said(page,'أُسند الطلب #160 إلى سامي.').waitFor();
  // From the keyboard, in the row it stands on.
  await page.keyboard.press('Escape');await page.keyboard.press('j');await page.keyboard.press('s');await menu(page).waitFor();
+});
+
+test('Back closes the menu of a state alone, and an open form says why the state waits',async t=>{
+ for(const size of [DESK,PHONE]){
+  const page=await orders(t,some,{size});await state(page,155).click();await menu(page).waitFor();
+  await page.goBack();await menu(page).waitFor({state:'hidden'});await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>location.hash),'#orders');
+  await page.goBack();await page.waitForFunction(()=>location.hash==='#home');
+ }
+ const page=await orders(t,some);await page.locator(`[data-row-order="${uuid(154)}"] [data-action=order]`).click();await page.locator('#sheet [data-value^="edit:"],#sheet [data-action=order-edit],#sheet button',{hasText:'تعديل الطلب'}).first().click();await page.locator('#sheet form').first().waitFor();
+ await state(page,155).click();await said(page,'يلزم حفظ النموذج المفتوح أو إغلاقه قبل تغيير حالة طلب من هنا.').waitFor();assert.equal(await page.locator('.status-menu[open]').count(),0);
 });
 
 test('what the server cannot take back says why, and an order that changed meanwhile is refused with its reason',async t=>{

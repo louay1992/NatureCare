@@ -45,10 +45,16 @@ test('what is ticked stays through paging, a live change and a repaint, and goes
  // A second page is more than the server takes at once.
  await turn(page,'next');await box(page,110).waitFor();await box(page,110).click();
  await said(page,'الحد في المرة الواحدة 50 طلبًا.').waitFor();assert.equal(await box(page,110).isChecked(),false);
- // Another filter is another list.
- await page.locator('[data-order-filter=search]').fill('زبون 159');await line(page,159).waitFor();await page.waitForFunction(()=>document.querySelectorAll('#page [data-row-order]').length===1);
- await page.locator('.nc-pickbar').waitFor({state:'hidden'});assert.equal(await picked(page),0);
- await page.locator('[data-order-filter=search]').fill('');await box(page,159).waitFor();await box(page,159).check();await bar(page).waitFor();
+ await page.locator('[data-bar-clear]').click();await page.locator('.nc-pickbar').waitFor({state:'hidden'});
+ // A search finds them one by one: what is ticked stays, and the bar says that it is not all on screen.
+ const one=async n=>{await page.locator('[data-order-filter=search]').fill('زبون '+n);await line(page,n).waitFor();await page.waitForFunction(()=>document.querySelectorAll('#page [data-row-order]').length===1);await box(page,n).check();};
+ await one(159);await one(158);assert.match(tidy(await bar(page).innerText()),/طلبان محددان منها طلب واحد خارج هذه الصفحة/);
+ await page.locator('[data-order-filter=search]').fill('');await box(page,159).waitFor();assert.equal(await picked(page),2);
+ // Another filter is another list, and it says what went.
+ await page.locator('[data-popover="status"]>summary').click();await page.locator('[data-action="order-status"][data-value="delivered"]').click();await page.keyboard.press('Escape');
+ await said(page,'أُلغي تحديد طلبين: القائمة تغيّرت بالفلتر.').waitFor();await page.locator('.nc-pickbar').waitFor({state:'hidden'});assert.equal(await picked(page),0);
+ await page.locator('[data-popover="status"]>summary').click();await page.locator('[data-action="order-status"][data-value="delivered"]').click();await page.keyboard.press('Escape');
+ await box(page,159).waitFor();await box(page,159).check();await bar(page).waitFor();
  await page.locator('.nav-item[href$="#home"]').locator('visible=true').first().click();await page.locator('.nc-pickbar-slot').waitFor({state:'detached'});
  await page.locator('.nav-item[href$="#orders"]').locator('visible=true').first().click();await box(page,159).waitFor();assert.equal(await picked(page),0);
 });
@@ -86,6 +92,32 @@ test('a lost answer is sent again as the same request, and nothing is said to be
  await retry.click();await said(page,'أُسند الطلب #160 إلى سامي.').waitFor();
  const sent=await calls(page,'admin_orders_assign');assert.equal(sent.length,2);assert.equal(sent[0].p_request,sent[1].p_request);
  assert.equal(await picked(page),0);await page.locator('.nc-pickbar').waitFor({state:'hidden'});
+});
+
+test('a lost answer to «تراجع» is not told as an undo that did not happen, and the same one goes out again',async t=>{
+ const page=await orders(t,waiting);await box(page,160).check();await act(page).click();await said(page,'أُسند الطلب #160 إلى سامي.').waitFor();
+ // The server did it; its answer is lost.
+ await page.evaluate(()=>{window.replies={admin_orders_undo:()=>{throw Object.assign(new Error('Failed to fetch'),{name:'TypeError'});}};});
+ await page.keyboard.press('z');const lost=said(page,'لم يصل جواب الخادم، وقد يكون التراجع حدث. إعادة المحاولة آمنة: لا يتكرر شيء.');await lost.waitFor();
+ assert.doesNotMatch(await lost.innerText(),/لم يحدث التراجع|يلزم تحديث القسم/);
+ await page.evaluate(()=>{window.replies=null;});await page.getByRole('button',{name:'إعادة المحاولة'}).click();await said(page,'عاد الطلب #160 كما كان.').waitFor();
+ const sent=await calls(page,'admin_orders_undo');assert.equal(sent.length,2);assert.deepEqual(sent[0],sent[1]);
+});
+
+test('an answer that comes after the session ended says nothing and frees nothing in the next one',async t=>{
+ const page=await orders(t,waiting);
+ await page.evaluate(()=>{window.go=[];const lost=()=>new Promise((_,no)=>window.go.push(()=>no(Object.assign(Error('Failed to fetch'),{name:'TypeError'}))));window.replies={...window.replies,admin_orders_assign:lost,admin_orders_status:lost};});
+ const out=()=>page.evaluate(()=>{window.signedOut=true;window.authChange('SIGNED_OUT',null);}),again=async()=>{
+  await page.locator('#login-form input[type=email]').fill('qa@example.test');await page.locator('#login-form input[type=password]').fill('password-1');await page.locator('#login-form button[type=submit]').click();
+  await page.locator('.nav-item[href$="#orders"]').click();await box(page,159).waitFor();};
+ // A state pressed in its row, and the session ends before the words that it is on its way.
+ await line(page,156).locator('[data-status-menu]').first().click();await page.locator('[data-status-act]').locator('visible=true').filter({hasText:'لم يرد'}).first().click();await page.waitForFunction(()=>go.length===1);
+ await out();await page.locator('#login-form').waitFor();await page.waitForTimeout(600);assert.equal(await page.locator('.nc-message').count(),0);
+ await again();await box(page,159).check();await act(page).click();await page.waitForFunction(()=>go.length===2);
+ await page.evaluate(()=>go[0]());await page.waitForTimeout(300);
+ // The step of this session is still on its way: nothing else is ticked or sent meanwhile.
+ await box(page,158).click({timeout:1500}).catch(()=>{});assert.equal(await box(page,158).isChecked(),false);
+ await act(page).click({timeout:1500}).catch(()=>{});assert.equal((await calls(page,'admin_orders_assign')).length,1);
 });
 
 test('too many orders for the same products go out in parts, and «تراجع» takes every part back',async t=>{
@@ -191,6 +223,9 @@ test('a long press starts choosing with that card and opens nothing; a short one
  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  assert.equal(await box(page,159).isChecked(),true);assert.equal(tidy(await count(page)),'طلب محدد واحد');await page.waitForTimeout(500);
  assert.equal(await page.evaluate(()=>document.querySelector('#sheet').open),false);
+ // The whole card is its box while they are chosen.
+ await line(page,158).tap();assert.equal(await box(page,158).isChecked(),true);assert.equal(await page.evaluate(()=>document.querySelector('#sheet').open),false);
+ await line(page,158).tap();assert.equal(await box(page,158).isChecked(),false);await box(page,158).tap();assert.equal(await box(page,158).isChecked(),true);
  await bar(page).getByRole('button',{name:'إلغاء التحديد'}).click();await page.locator('[data-pick]').first().waitFor({state:'detached'});
  await card.tap();await page.locator('#sheet-title',{hasText:'#159'}).waitFor();
 });

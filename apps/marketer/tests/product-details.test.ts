@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { rollTiming } from "../../../packages/naturecare-ui/src/drum.ts";
 import { axisLock, deckDrag, deckPose, deckRelease, deckStep, releaseSpeed, DECK_THROW } from "../../../packages/naturecare-ui/src/deck.ts";
-import { priceEquation, equationLabel } from "../src/live/storefront/priceEquation.ts";
+import { priceEquation, equationLabel, profitForTarget, equivalentPieces } from "../src/live/storefront/priceEquation.ts";
 import { cartView } from "../src/live/storefront/cartView.ts";
 import { mediaKinds, firstOfKind } from "../src/live/storefront/media.ts";
 import { nameKind, nameUnderHeader } from "../src/live/storefront/productName.ts";
@@ -195,4 +195,26 @@ test("the header carries the name once the page's name has scrolled under it, an
   assert.equal(nameUnderHeader(412, 420), true);
   assert.equal(nameUnderHeader(900, 420), true);
   assert.equal(nameUnderHeader(500, 0), false);
+});
+
+test("the customer's unit price can be entered directly, without rounding away an invalid amount", () => {
+  for (const raw of ["١٥٠٠", "۱٬۵۰۰", "1 500", "1,500.00", "1500٫00"]) {
+    assert.equal(profitForTarget(raw, 1200, 720), "300");
+  }
+  assert.equal(profitForTarget("١٢٠٠", 1200, 720), "0");
+  assert.equal(profitForTarget("1920", 1200, 720), "720");
+  assert.equal(profitForTarget("1,23", 1.15, .08), "0.08");
+  for (const raw of ["1199.99", "1920.01", "-1", "", "1e3", "1500.001", "1٬50٬0", "1.5.0"]) {
+    const gain = profitForTarget(raw, 1200, 720);
+    assert.equal(gain, "");
+    assert.equal(priceEquation(product({price:1200}), 1, gain).unit, null);
+  }
+  assert.equal(profitForTarget("1510", 1890, 500), "", "regular paid piece of a bundle, not its temporary price");
+});
+
+test("profit comparison counts only paid pieces and rounds up to the nearest complete sale", () => {
+  assert.deepEqual(equivalentPieces(300, 2, 372), {count:2,target:600,total:744,extra:144});
+  assert.deepEqual(equivalentPieces(.1, 3, .3), {count:1,target:.3,total:.3,extra:0});
+  assert.equal(equivalentPieces(0, 2, 10), null);
+  assert.equal(equivalentPieces(3, 5, 0), null);
 });

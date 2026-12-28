@@ -3,7 +3,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
-const {at,same,id}=require('./support/console-people.cjs');
+const {at,same,id,uid}=require('./support/console-people.cjs');
 const {orderWorld,states}=require('./support/console-order-world.cjs');
 const {company}=require('./goals-fixture.cjs');
 
@@ -264,6 +264,18 @@ test('a step that would hold the captains up for seconds is refused before it be
  const news=[];for(let i=0;i<50;i++)news.push(await fresh());
  await assert.rejects(assign(news),{code:'PT409',message:refused});assert.equal((await row(news[0])).status,'new');
  assert.equal((await call('ordersWrite','admin_orders_assign',{p_items:JSON.stringify([{order_id:news[0]}]),p_request:randomUUID()})).done,1);
+});
+
+test('the marketer hears of a step that is taken back in one push that says so',async t=>{
+ const {db,raw,fresh,assign,undo,move}=await setup();t.after(()=>db.close());
+ await db.exec(`set session_replication_role=replica;insert into push_config(key,value) values('fn_url','https://push.test'),('push_secret','s') on conflict(key) do update set value=excluded.value;
+  insert into push_subscriptions(endpoint,p256dh,auth,app_scope,auth_user_id) values('https://push.test/m','k','a','marketer','${uid('marketer')}');set session_replication_role=origin;`);
+ const heard=async()=>{const all=await raw("select payload->>'body' body from net.calls where payload->>'marketer_user' is not null order by id");await db.exec('delete from net.calls');return all.map(x=>x.body);};
+ const o=await fresh({status:'no_answer',captain_id:id(21),attempt_at:at(-1),status_at:at(-1)});
+ const again=await move([o],'no_answer');assert.deepEqual(await heard(),['محاولة توصيل جديدة، لم يردّ الزبون']);
+ await undo(again);assert.deepEqual(await heard(),['تراجعت الإدارة عن الحالة «لم يتم الرد»، وعاد الطلب كما كان']);
+ const moved=await assign([{order_id:o,captain_id:id(23)}],{p_reason:'أقرب إلى الزبون'});await heard();
+ await undo(moved);assert.deepEqual(await heard(),['تراجعت الإدارة عن إسناد الطلب إلى جاد، وعاد كما كان']);
 });
 
 test('an order with a prize goes back when only its own prize holds the rest of the stock',async t=>{

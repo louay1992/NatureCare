@@ -30,8 +30,9 @@ export const circleTiming = { press: duration.press, release: duration.feedback,
 /** The kit's arrival curve (motion.ts `ease.out`), as Reanimated takes it. */
 const arrive = Easing.bezier(0.16, 1, 0.3, 1);
 
-export function CategoryCircles({ items, selected, onSelect, size = 64, label, style, testID, itemWidth, glow }: {
+export function CategoryCircles({ items, selected, onSelect, size = 64, label, style, testID, itemWidth, glow, singleLine }: {
   itemWidth?: number;
+  singleLine?: boolean;
   glow?: "pulse" | "still";
   items: CircleItem[];
   selected?: string;
@@ -45,7 +46,7 @@ export function CategoryCircles({ items, selected, onSelect, size = 64, label, s
 }) {
   return (
     <View testID={testID} accessibilityLabel={label} style={[rtlRow, { alignItems: "flex-start" }, style]}>
-      {items.map((item) => <Circle key={item.key} item={item} size={size} active={!item.action && item.key === selected} itemWidth={itemWidth} glow={glow} onSelect={onSelect} />)}
+      {items.map((item) => <Circle key={item.key} item={item} size={size} active={!item.action && item.key === selected} itemWidth={itemWidth} glow={glow} singleLine={singleLine} onSelect={onSelect} />)}
     </View>
   );
 }
@@ -59,7 +60,7 @@ const halo = StyleSheet.create({
     animationIterationCount: "infinite", animationDirection: "alternate",
   } as ViewStyle : {},
 });
-function GoldHalo({ frame, pulse }: { frame: number; pulse: boolean }) {
+function GoldHalo({ frame, pulse, subtle }: { frame: number; pulse: boolean; subtle?: boolean }) {
   const [opacity] = React.useState(() => new Native.Value(1));
   useEffect(() => {
     if (!pulse || Platform.OS === "web") return;
@@ -69,13 +70,13 @@ function GoldHalo({ frame, pulse }: { frame: number; pulse: boolean }) {
     return () => { loop.stop(); opacity.setValue(1); };
   }, [opacity, pulse]);
   return <Native.View pointerEvents="none" testID="category-gold-halo" style={[
-    { position: "absolute", width: frame, height: frame, borderRadius: frame / 2, boxShadow: "0px 0px 7px 2px rgba(238,170,36,0.74)" },
+    { position: "absolute", width: frame, height: frame, borderRadius: frame / 2, boxShadow: subtle ? "0px 2px 6px rgba(183,125,30,0.19)" : "0px 0px 7px 2px rgba(238,170,36,0.74)" },
     pulse && (Platform.OS === "web" ? halo.pulse : { opacity }),
   ]} />;
 }
 
-const Circle = React.memo(function Circle({ item, size, active, onSelect, itemWidth, glow }: {
-  item: CircleItem; size: number; active: boolean; onSelect: (key: string) => void; itemWidth?: number; glow?: "pulse" | "still";
+const Circle = React.memo(function Circle({ item, size, active, onSelect, itemWidth, glow, singleLine }: {
+  item: CircleItem; size: number; active: boolean; onSelect: (key: string) => void; itemWidth?: number; singleLine?: boolean; glow?: "pulse" | "still";
 }) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
@@ -91,14 +92,14 @@ const Circle = React.memo(function Circle({ item, size, active, onSelect, itemWi
   const idleStyle = useAnimatedStyle(() => ({ opacity: 1 - on.get() }));
   const chosenStyle = useAnimatedStyle(() => ({ opacity: on.get() }));
   const ring = theme.brandFill ?? theme.brand;
-  const gap = 3, stroke = 2.5;
+  const gap = singleLine ? 2 : 3, stroke = singleLine ? 1 : 2.5;
   const frame = size + (gap + stroke) * 2;
   return (
     <Pressable testID={item.testID} accessibilityRole="button" accessibilityLabel={item.accessibilityLabel ?? item.label}
       accessibilityHint={active && glow ? "اضغطي مجدداً لعرض كل المنتجات" : item.accessibilityHint} accessibilityState={item.action ? undefined : { selected: active }} aria-selected={item.action ? undefined : active}
       onPressIn={() => sink(0.96, circleTiming.press)} onPressOut={() => sink(1, circleTiming.release)} onPress={() => onSelect(item.key)} style={{ ...(itemWidth ? { width: itemWidth } : { flex: 1 }), minWidth: 48, minHeight: 48, alignItems: "center", gap: 3 }}>
       <Animated.View style={[{ width: frame, height: frame, alignItems: "center", justifyContent: "center" }, dipStyle]}>
-        {active && glow && <GoldHalo frame={frame} pulse={glow === "pulse" && !reduced} />}
+        {active && glow && <GoldHalo frame={frame} subtle={singleLine} pulse={glow === "pulse" && !reduced} />}
         <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: theme.brandSoft, alignItems: "center", justifyContent: "center" }}>
           {item.art}
         </View>
@@ -106,10 +107,10 @@ const Circle = React.memo(function Circle({ item, size, active, onSelect, itemWi
       </Animated.View>
       <View style={{ alignSelf: "stretch", paddingHorizontal: 2 }}>
         <Animated.View style={idleStyle}>
-          <T size={12} center numberOfLines={2} style={{ lineHeight: 15 }} color={theme.ink}>{item.label}</T>
+          <T size={12} center numberOfLines={singleLine ? 1 : 2} style={{ lineHeight: 15 }} color={theme.ink}>{item.label}</T>
         </Animated.View>
         <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 2, right: 2, top: 0 }, chosenStyle]}>
-          <T size={12} bold center numberOfLines={2} style={{ lineHeight: 15 }} color={theme.brand}>{item.label}</T>
+          <T size={12} bold center numberOfLines={singleLine ? 1 : 2} style={{ lineHeight: 15 }} color={theme.brand}>{item.label}</T>
         </Animated.View>
       </View>
     </Pressable>

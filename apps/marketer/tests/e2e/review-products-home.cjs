@@ -207,6 +207,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
 
   if (fixture.state === "pricing") {
     await visible(testId("category-hair")).click();
+    await visible(testId("customer-pricing")).click();
     await visible(testId("customer-help")).click();
     await visible(testId("pricing-plan-1")).waitFor();
     assert.equal(await page.locator('[data-testid^="pricing-plan-"]').count(), 3);
@@ -261,6 +262,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     await visible(testId("pin-done")).waitFor();
     await shot(name("receipt"));
     await visible(testId("pin-done")).click();
+    await visible(testId("customer-pricing")).click();
     await visible(testId("customer-undo")).waitFor();
     await shot(name("applied"));
     await visible(testId("customer-undo-now")).click();
@@ -322,7 +324,10 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     assert.ok(banner.y >= band.y && banner.y + banner.height < circles.y, "the banner sits between the bar and the circles");
     assert.ok(circles.y + circles.height <= nav.y, "the circles are on screen before scrolling");
     const tools = await box(testId("customer-pricing"));
-    assert.ok(tools.y >= banner.y + banner.height - 1 && tools.y + tools.height <= circles.y + 1);
+    assert.ok(tools.y >= band.y + band.height - 1 && tools.y + tools.height <= banner.y + 1);
+    assert.ok(banner.height <= 130, "the campaign leaves room for prices");
+    assert.equal(await visible(testId("sale-gallery")).getAttribute("aria-selected"), "true");
+    assert.equal(await visible(testId("sale-fast")).getAttribute("aria-selected"), "false");
     for (const card of cards) assert.ok(card.picture.y < nav.y && card.add.bottom <= card.card.bottom + 1);
     mark(`390 × 844: banner ${report.geometry.banner.join("→")}%, pictures ${report.geometry.firstPictures}%, bottom bar ${report.geometry.bottomBar}%; customer tools and first product pictures above the bar`);
   }
@@ -340,14 +345,16 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   const shown = () => page.locator('[data-testid^="shop-card-"]').filter({ visible: true }).evaluateAll((nodes) => nodes.map((node) => node.dataset.testid.replace("shop-card-", "")));
   // On a short window the row is below the fold: it is brought on screen first (the click would scroll it otherwise).
   await circle("hair").scrollIntoViewIfNeeded();
-  const rowBefore = await box(testId("category-circles"));
+
   await circle("hair").click();
   if (!reduced) {
     for (const at of [40, 110, 200]) { await page.waitForTimeout(at === 40 ? 40 : at - (at === 110 ? 40 : 110)); await page.screenshot({ path: path.join(out, name(`02-choose-${at}ms`) + ".png") }); }
   }
   await page.waitForTimeout(260);
   assert.equal(await circle("hair").getAttribute("aria-selected"), "true");
-  assert.deepEqual((await box(testId("category-circles"))).y, rowBefore.y, "the row does not move when a category is chosen");
+  const afterCategory = await box(testId("category-circles"));
+  assert.ok(afterCategory.y >= band.y + band.height - 1 && afterCategory.y < nav.y, "the selected circle remains within reach");
+  assert.equal(await visible(testId("products-banner")).count(), 0, "the campaign yields to a chosen category");
   assert.equal(await visible(testId("section-title")).textContent(), "العناية بالشعر");
   for (const id of await shown()) assert.ok(fixture.full.products.find((item) => item.id === id).category_id === "hair");
   await shot(name("03-category"));
@@ -363,7 +370,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
 
   // 3. The search: products in the whole catalogue at the entry, with the matching categories as chips above them.
   const field = visible(testId("products-search"));
-  assert.equal(await field.getAttribute("placeholder"), "ابحثي عن منتج");
+  assert.equal(await field.getAttribute("placeholder"), "ابحثي عن منتج أو علامة تجارية");
   // The field is inside the brand bar, right under its logo row (owner, 6 December 2026).
   const barBox = await box(testId("products-band"));
   const fieldBox = await box(field);
@@ -380,9 +387,10 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   // shows against the band round the pill (3:1 at least against the band's lower colour).
   const focus = await field.evaluate((input) => {
     let pill = input.parentElement; while (pill && parseFloat(getComputedStyle(pill).borderTopWidth) === 0) pill = pill.parentElement;
-    let band = pill; while (band && !/gradient/.test(getComputedStyle(band).backgroundImage)) band = band.parentElement;
+    let band = pill?.parentElement;
+    while (band && getComputedStyle(band).backgroundColor === "rgba(0, 0, 0, 0)") band = band.parentElement;
     const stops = band ? getComputedStyle(band).backgroundImage.match(/rgba?\([^)]*\)/g) : null;
-    return { outline: getComputedStyle(input).outlineWidth, border: pill && getComputedStyle(pill).borderTopColor, band: stops && stops[stops.length - 1] };
+    return { outline: getComputedStyle(input).outlineWidth, border: pill && getComputedStyle(pill).borderTopColor, band: stops ? stops[stops.length - 1] : band && getComputedStyle(band).backgroundColor };
   });
   assert.equal(focus.outline, "0px", "no browser outline inside the search pill");
   assert.ok(focus.border && focus.border !== "rgba(0, 0, 0, 0)", `the focused pill draws its border (${focus.border})`);
@@ -462,7 +470,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
     const bottom = visibleNode('[data-testid="bottom-navigation"]').getBoundingClientRect().top;
     return Math.max(0, Math.min(picture.bottom, bottom) - Math.max(picture.top, top)) / picture.height;
   });
-  await heading("إضافة سريعة").waitFor();
+  await heading("الكمية والربح").waitFor();
   await button("زيادة الكمية").click(); await button("زيادة الكمية").click();
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("5000");
   await page.waitForTimeout(200);
@@ -471,7 +479,7 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   await confirm.click();
   await confirm.click({ timeout: 300 }).catch(() => undefined);
   await page.getByTestId("profit-discard").click();
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await heading("الكمية والربح").waitFor({ state: "hidden" });
   if (!reduced && shownPart >= 0.5) {
     await testId("cart-flight").waitFor({ timeout: 2000 });
     await page.screenshot({ path: path.join(out, name("09-flight") + ".png") });
@@ -485,9 +493,9 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   await visible(button("تعديل في السلة: كريم الترطيب العميق")).waitFor();
   await shot(name("10-added"));
   await addOn("h2").click();
-  await heading("إضافة سريعة").waitFor();
+  await heading("الكمية والربح").waitFor();
   await visible(button("إغلاق")).click();
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await heading("الكمية والربح").waitFor({ state: "hidden" });
   assert.equal(await count(), 3, "a cancelled sheet keeps the count");
   mark("quantity 3 with a profit: the count reads 3 after one save even when confirmed twice, the card reads «تعديل في السلة»; a cancel keeps it");
   // A card scrolled away while the sheet is open: the cart pulses, nothing flies from off screen.
@@ -497,11 +505,11 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   // The first card of the category not yet in the cart (in one column the list draws only the first rows).
   const fresh = await visible(page.locator('[data-testid^="shop-card-"]').filter({ has: page.getByRole("button", { name: /^أضيفي للسلة: / }) })).getAttribute("data-testid");
   await addOn(fresh.replace("shop-card-", "")).click();
-  await heading("إضافة سريعة").waitFor();
+  await heading("الكمية والربح").waitFor();
   await page.evaluate(`(() => { ${list} if (list) list.scrollTop = list.scrollHeight; })()`);
   await page.waitForTimeout(200);
   await confirm.click();
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await heading("الكمية والربح").waitFor({ state: "hidden" });
   await page.waitForTimeout(150);
   report.offscreenFlight = await testId("cart-flight").count();
   await page.waitForTimeout(500);
@@ -712,7 +720,7 @@ async function walkthrough({ page, shot, name, fixture, reduced, visible, button
   const count = async () => { const node = visible(testId("cart-count")); return (await node.count()) ? Number(await node.textContent()) : 0; };
   const before = await count();
   await visible(page.locator(`[data-testid="shop-card-${id}"] [data-testid="shop-add"]`)).click();
-  await heading("إضافة سريعة").waitFor();
+  await heading("الكمية والربح").waitFor();
   await pause(900);
   const more = button("زيادة الكمية");
   const quantity = Math.min(3, product.max_order_qty ?? 10);
@@ -725,7 +733,7 @@ async function walkthrough({ page, shot, name, fixture, reduced, visible, button
   await shot(name("w2-quick-sheet"));
   await button("أضيفي إلى السلة").click();
   await page.getByTestId("profit-discard").click();
-  await heading("إضافة سريعة").waitFor({ state: "hidden" });
+  await heading("الكمية والربح").waitFor({ state: "hidden" });
   if (!reduced) await testId("cart-flight").waitFor({ timeout: 2000 });
   await pause(1600);
   assert.equal(await count(), before + quantity, `the count grows by the saved quantity (${quantity})`);

@@ -138,7 +138,7 @@ function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag
   }, []);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
-      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero ? "rgba(255,255,255,0.14)" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
+      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero ? "transparent" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
       {({ pressed }) => <>
         <View ref={drawing} collapsable={false} style={{ width: 30, height: 30, alignItems: "center", justifyContent: "center" }}>
           <BagGlyph state={bag.state} impact={bag.impact} shape={icon} size={26} color={ink} pressed={pressed} delay={delay} testID="brand-icon-bag" />
@@ -177,7 +177,7 @@ function ClassicCartButton({ count, onPress, icon = "bag", compact = false, hero
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
-      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero ? "rgba(255,255,255,0.14)" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
+      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero ? "transparent" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
       {({ pressed }) => <>
         <CartMark count={count} icon={icon} pressed={pressed} ink={hero ? color.onHero : undefined} glow={hero ? "rgba(255,255,255,0.24)" : undefined} beat={hero ? beat ?? 0 : undefined} />
         {!compact && <Txt kind="small" tone={hero ? "onHero" : "brand"} style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}

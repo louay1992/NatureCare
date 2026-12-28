@@ -13,6 +13,8 @@ import {stepWindow} from './console-step-window.js';
 
 const AT_ONCE=4,LOST='لم يصل جواب الخادم، ويمكن تكرار الإجراء نفسه',lost=e=>unknownOutcome(e)||noAnswer(e);
 const short=text=>text.replace(/\.$/,'');
+// The save of a team refuses one whose sales manager stopped, in the words of its form.
+const teamWhy=e=>/مديرة مبيعات/.test(e?.message||'')?'مديرة مبيعات الفريق غير فعّالة، ويلزم تعيين غيرها أولًا':short(arabicError(e,undefined,{write:true}));
 /**
  * run(record, request, values) → {state: 'done' | 'already', reason} for one record, or it throws; record(id) → what run() is given.
  * → {send(ids, request, values), as console-list-work.js calls it, and clear()}. A few are on their way at a time. A record whose
@@ -105,7 +107,7 @@ export function createListSteps(host){
  const switched=active=>oneByOne(async(id,_,{})=>{
   const d=await backend.teamDetails(id);if(!!d.active===active)return {state:'already'};
   await backend.rpc('save_sales_team',{p_id:id,p_data:teamSwitch(d,active)});return {state:'done'};
- },{record:id=>id});
+ },{record:id=>id,why:teamWhy});
  const on=switched(true),off=switched(false);
  // The way back is the other switch, for the ones that were changed; it stays with this page.
  const both=(there,again)=>async(ids,request,values)=>{
@@ -117,7 +119,7 @@ export function createListSteps(host){
   const live=items.filter(x=>x.active);if(!live.length)return {};
   const one=live.length===1,sellers=live.reduce((n,x)=>n+x.marketers,0);
   return host.ask({title:one?`إيقاف ${live[0].title}؟`:`إيقاف ${counted(live.length,'فريق','',{after:true})}؟`,label:one?'إيقاف الفريق':'إيقاف '+counted(live.length,'فريق','',{after:true}),
-   description:`${sellers?`يتوقف بيع ${counted(sellers,'مسوّقة','مفعّل',{after:true})} حتى التفعيل من جديد.`:'يتوقف الانضمام حتى التفعيل من جديد.'} تُلغى متابعات المشرفة المفتوحة، ولا تعود بالتراجع.`});
+   description:`${sellers?`يتوقف بيع ${counted(sellers,'مسوّقة','مفعّل',{after:true})} حتى التفعيل من جديد.`:'يتوقف الانضمام حتى التفعيل من جديد.'} تُلغى متابعات ${one?'المشرفة':'المشرفات'} المفتوحة، ولا تعود بالتراجع.`});
  }
  const START={id:'team-start',label:'تفعيل',icon:'check-circle',key:'E',noun:'فريق',busy:'جارٍ التفعيل…',words:{did:['فُعّل','فُعّلت'],not:'لم يُفعَّل',was:'الفريق فعّال من قبل'},send:both(on,off)};
  const STOP={id:'team-stop',label:'إيقاف…',icon:'pause',key:'S',noun:'فريق',busy:'جارٍ الإيقاف…',words:{did:['أُوقف','أُوقفت'],not:'لم يُوقَف',was:'الفريق موقوف من قبل'},ask:askStop,send:both(off,on)};

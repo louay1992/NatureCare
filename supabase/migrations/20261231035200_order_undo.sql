@@ -23,7 +23,9 @@
 --    console_only_step knows both, so the seller's list of steps and the clock of the captain's reward leave them out: a late
 --    order is as late as it was.
 -- 4. The captain is told when the step told him. The seller and the customer lose a notice they have not read, or a push
---    that has not left; when they have seen it, they read what is true now.
+--    that has not left; when they have seen it, they read what is true now. The seller's push says that the step was taken back,
+--    never the older status as if it had just happened (push_order_to_marketer, push_marketer_order
+--    and push_supervisor_notice are silent meanwhile).
 -- 5. trg_orders_push: an order that goes back to waiting told its captain it went to another one.
 --    check_supply_reassignment: the availability gate asks whether the new warehouse covers the order; an order that goes
 --    back to where it was is asked nothing: it has no captain again, or waits again for stock it waited for. What it held
@@ -33,7 +35,7 @@
 -- 7. A status sent again within two minutes writes nothing (captain_record_attempt): it is said to be so («already») and offers
 --    no «تراجع», which would have taken back nothing and closed the way to the step that did it.
 --
--- To go back: run console_only_step as 20261231035000 leaves it («create or replace»), the last two blocks with the values of
+-- To go back: run console_only_step as 20261231035000 leaves it («create or replace»), the last five blocks with the values of
 -- «old» and «new» exchanged, then
 --   drop index naturecare_private.leader_notices_order;
 --   delete from naturecare_private.console_rpc_access where rpc in ('admin_orders_status', 'admin_orders_undo');
@@ -187,17 +189,17 @@ begin
       jsonb_build_object('captain_id', was.captain_id, 'status', was.status, 'reason', 'تراجع عن الإسناد'));
   end if;
 
-  -- What the triggers wrote while the order went back is news only to who had seen the step.
-  if not seller_read then
-    delete from naturecare_private.marketer_notices where order_id = o.id and created_at = now() and read_at is null;
-    delete from naturecare_private.leader_notices where order_id = o.id and kind = 'order' and created_at >= began;
-  elsif (s.action = 'postpone' and not agreed) or was.status = 'new' then
-    if o.membership_id is not null then
+  -- The seller heard of the step at once, by a push: one word says that it was taken back. What the triggers wrote of the status
+  -- the order has again is no news («محاولة توصيل جديدة» for an attempt that never was). An agreement taken back told nobody.
+  delete from naturecare_private.marketer_notices where order_id = o.id and created_at = now() and read_at is null;
+  delete from naturecare_private.leader_notices where order_id = o.id and kind = 'order' and created_at >= began;
+  if s.action <> 'postpone' or not agreed then
+    if seller_read and o.membership_id is not null then
       insert into naturecare_private.marketer_notices(member_id, kind, order_id, title, body)
         values (o.membership_id, 'order', o.id, 'طلب ' || o.order_no, 'تراجعت الإدارة عن ' || what);
     end if;
+    perform naturecare_private.seller_order_update(o.id, 'تراجعت الإدارة عن ' || what);
   end if;
-  if (s.action = 'postpone' and not agreed) or was.status = 'new' then perform naturecare_private.seller_order_update(o.id, 'تراجعت الإدارة عن ' || what); end if;
   if not customer_read then delete from naturecare_private.customer_notices where order_id = o.id and created_at >= began; end if;
   -- What she had not read yet when the step took its place is there again, when nothing newer of its kind is.
   insert into naturecare_private.customer_notices select x.* from jsonb_populate_recordset(null::naturecare_private.customer_notices, p_before -> 'news') x
@@ -239,7 +241,7 @@ begin
     raise sqlstate 'PT409' using message = 'انتهت مهلة التراجع (5 دقائق)'; end if;
   select array_agg(p.order_id order by p.order_id), array_agg((p.before #>> '{order,captain_id}')::uuid order by p.order_id) into ids, captains
     from naturecare_private.console_order_photos p where p.step_id = s.id;
-  perform naturecare_private.order_step_lock(ids, captains, s.action <> 'postpone');
+  perform naturecare_private.order_step_lock(ids, captains, s.action <> 'postpone', s.id);
 
   for r in select p.*, (select x.n from jsonb_array_elements(s.answer -> 'results') with ordinality x(line, n) where (x.line ->> 'order_id')::uuid = p.order_id) n
       from naturecare_private.console_order_photos p where p.step_id = s.id order by p.order_id loop
@@ -296,6 +298,36 @@ declare src text := pg_get_functiondef('naturecare_private.check_supply_reassign
  select warehouse_id into wh from public.captains where id=new.captain_id;$q$;
 begin
   if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of check_supply_reassignment'; end if;
+  execute replace(src, old, new);
+end $migration$;
+
+-- An order that goes back is told of once, by order_step_restore itself: these three are silent while its status is written.
+do $migration$
+declare src text := pg_get_functiondef('naturecare_private.push_order_to_marketer()'::regprocedure);
+  old text := $q$ or new.status is not distinct from old.status then return new; end if;$q$;
+  new text := $q$ or new.status is not distinct from old.status
+    or coalesce(current_setting('naturecare.order_undo',true),'')=new.id::text then return new; end if;$q$;
+begin
+  if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of push_order_to_marketer'; end if;
+  execute replace(src, old, new);
+end $migration$;
+
+do $migration$
+declare src text := pg_get_functiondef('naturecare_private.push_marketer_order(uuid,text)'::regprocedure);
+  old text := $q$ if o.membership_id is null then return; end if;$q$;
+  new text := $q$ if o.membership_id is null or coalesce(current_setting('naturecare.order_undo',true),'')=o.id::text then return; end if;$q$;
+begin
+  if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of push_marketer_order'; end if;
+  execute replace(src, old, new);
+end $migration$;
+
+do $migration$
+declare src text := pg_get_functiondef('naturecare_private.push_supervisor_notice()'::regprocedure);
+  old text := $q$  if (not exists (select from public.supervisor_tracking_push_targets(new.user_id))$q$;
+  new text := $q$  if coalesce(current_setting('naturecare.order_undo',true),'')=new.order_id::text then return null; end if;
+  if (not exists (select from public.supervisor_tracking_push_targets(new.user_id))$q$;
+begin
+  if length(src) - length(replace(src, old, '')) <> length(old) then raise exception 'unexpected definition of push_supervisor_notice'; end if;
   execute replace(src, old, new);
 end $migration$;
 

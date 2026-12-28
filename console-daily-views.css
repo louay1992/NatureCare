@@ -31,7 +31,10 @@
  .nc-sequence button.button{padding-inline:8px}
  .nc-view-list{gap:6px}
  #editor .sheet-footer:has([data-save-next]) button{flex:1 1 auto;padding:8px}
+ /* The three ways out of a product stand on one line, on the narrowest phone too. */
+ html[data-nc-style] #sheet .product-studio .sheet-footer:has([data-save-next]) .button{flex:1 1 auto;min-width:0;padding-inline:6px;gap:6px;font-size:14px}
 }
+@media(max-width:360px){.product-studio .sheet-footer:has([data-save-next]) .button .icon{display:none}}
 @media(prefers-reduced-motion:no-preference){
  .nc-view-dialog[open],.nc-view-chip{animation:nc-arrive .18s ease-out both}
  @keyframes nc-arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}

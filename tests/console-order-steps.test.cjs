@@ -35,8 +35,30 @@ test('a reason is asked for as the server does, and the words of the goods stay 
  assert.equal(needsReason(order('c2'),'c1','c1'),true,'it leaves a captain');
  assert.equal(needsReason(order('c2'),'c2','c1'),false,'he has it already');
  const short=n=>Array.from({length:n},(_,i)=>({product:'<b>'+i,short:i+1})),words=html=>html.replace(/<[^>]*>/g,'');
- assert.equal(words(shortWords(short(2))),'&lt;b&gt;0 ×1، &lt;b&gt;1 ×2');
- assert.match(words(shortWords(short(6))),/^&lt;b&gt;0 ×1، &lt;b&gt;1 ×2، و4 منتجات أخرى$/);
+ // The number stands as in the list of the orders, after its name, whatever the name ends with.
+ assert.equal(words(shortWords(short(2))),'&lt;b&gt;0 × 1، &lt;b&gt;1 × 2');
+ assert.match(words(shortWords(short(6))),/^&lt;b&gt;0 × 1، &lt;b&gt;1 × 2، و4 منتجات أخرى$/);
  assert.equal(movedNote([{status:'assigned'},{status:'delivered'}]),'');
  assert.match(movedNote([{status:'in_delivery'}]),/من «قيد التوصيل» إلى «مسند»/);
+});
+
+test('the window says before the form which orders cannot be postponed, and which appointment is replaced',async()=>{
+ const {postponeNotes}=await import('../console-order-steps.js');
+ const words=orders=>postponeNotes(orders).replace(/<svg[\s\S]*?<\/svg>/g,'').replace(/<\/p>/g,'\n').replace(/<[^>]*>/g,'').trim().split('\n').filter(Boolean),order=(status,captain='c1')=>({title:'الطلب #1',status,captain});
+ assert.deepEqual(words([order('assigned'),order('in_delivery')]),[]);
+ assert.deepEqual(words([order('assigned'),order('delivered'),order('cancelled','')]),['انتهى التوصيل في طلبين (تسليم أو إلغاء أو مرتجع)، ولا تأجيل بعده.'],'a cancelled one without a captain is told once');
+ assert.deepEqual(words([order('delivered')]),['حالة الطلب «تم التسليم»، ولا تأجيل بعدها.']);
+ assert.deepEqual(words([order('new','')]),['الطلب بلا كابتن، ويلزم إسناده قبل التأجيل.']);
+});
+
+test('the page of an order offers «تأجيل» while a captain has it, and only then',async()=>{
+ const {canPostpone}=await import('../console-order-steps.js');
+ for(const status of ['assigned','in_delivery','no_answer','closed','other'])assert.equal(canPostpone({status,captain_id:'c1'}),true,status);
+ for(const status of ['delivered','cancelled','returned','rejected'])assert.equal(canPostpone({status,captain_id:'c1'}),false,status);
+ assert.equal(canPostpone({status:'new',captain_id:null}),false,'nobody has it yet');
+ const {orderSheet}=await import('../console-forms.js');
+ const d={areas:[],captains:[],products:[],priceRequests:[]},order={id:'o1',order_no:7,status:'in_delivery',captain_id:'c1',captain:'سامي',order_source:'marketer_app',customer_name:'هدى',customer_phone:'0911111111',total:1,delivery_fee:0};
+ const buttons=options=>(orderSheet(order,d,undefined,false,true,options).match(/data-action="order-postpone" data-value="[^"]*"/g)||[]);
+ assert.deepEqual(buttons({postpone:true}),['data-action="order-postpone" data-value="o1"'],'once, with the others of the footer');
+ assert.deepEqual(buttons({}),[],'a server without the step, or an account that only reads');
 });

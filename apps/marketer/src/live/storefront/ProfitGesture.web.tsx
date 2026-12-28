@@ -2,12 +2,18 @@ import React, { useRef } from "react";
 import type { ProfitGestureProps } from "./ProfitGesture";
 
 // Claim only a horizontal drag. A tap still belongs to the underlying accessible button.
-export function ProfitGesture({ enabled, children, move }: ProfitGestureProps) {
+export function ProfitGesture({ enabled, children, move, end, keyboard }: ProfitGestureProps) {
   const pointer = useRef<{ id: number; x: number; y: number; dragging: boolean } | null>(null);
   const suppressClick = useRef(false);
   return (
     <div
       style={{ touchAction: "pan-y", userSelect: "none", WebkitUserSelect: "none" }}
+      onKeyDown={(e) => {
+        if (enabled && keyboard && ["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(e.key)) {
+          e.preventDefault();
+          keyboard(e.key);
+        }
+      }}
       onPointerDown={(e) => {
         if (!enabled || e.button !== 0 || !e.isPrimary) return;
         suppressClick.current = false;
@@ -35,13 +41,20 @@ export function ProfitGesture({ enabled, children, move }: ProfitGestureProps) {
         const p = pointer.current;
         if (p?.id !== e.pointerId) return;
         pointer.current = null;
-        if (enabled && p.dragging) move(e.clientX - e.currentTarget.getBoundingClientRect().left, false);
+        if (enabled && p.dragging) {
+          move(e.clientX - e.currentTarget.getBoundingClientRect().left, false);
+          end?.(false);
+        }
       }}
       onPointerCancel={() => {
+        if (pointer.current?.dragging) end?.(true);
         pointer.current = null;
       }}
       onLostPointerCapture={(e) => {
-        if (e.currentTarget === e.target) pointer.current = null;
+        if (e.currentTarget === e.target) {
+          if (pointer.current?.dragging) end?.(true);
+          pointer.current = null;
+        }
       }}
       onClickCapture={(e) => {
         if (suppressClick.current && e.detail > 0) {

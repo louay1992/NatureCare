@@ -1,7 +1,7 @@
 // Working on several records of a list at once, the same way in every section (the orders list is the first): what is
 // ticked, the bar of actions over the bottom of the list, one step on all of them with its answer for each, and «تراجع».
 //  · createPicks(): what is ticked in one list. tick(), tickAll() and tickLine() draw the boxes from it, so a page drawn
-//    again, another page and a live change keep them; another filter or section clears them;
+//    again, another page, another search and a live change keep them; another filter or section clears them;
 //  · readStep(), readUndo(): the answer of the server in one honest sentence, and what is left with its reason;
 //  · createListWork(): the controller. console-app.js makes one and describes its lists to it.
 // The database functions are in docs of the batches (20261231035000_order_batches.sql, 20261231035200_order_undo.sql).
@@ -51,11 +51,11 @@ export const tickAll=picks=>picks?.ready?'<label class="nc-tick" title="تحدي
 /** A phone's card: as it is, and with its box beside it while records are being chosen. */
 export const tickLine=(picks,id,title,card)=>picks?.ready&&picks.choosing?`<div class="nc-tick-line" role="listitem" data-pick-row="${E(id)}"${picks.has(id)?' data-picked':''}>${tick(picks,id,title,true)}${card}</div>`:card;
 /** What starts choosing on a phone, for the toolbar of the list. */
-export const tickMode=picks=>picks?.ready?`<button type="button" class="button secondary nc-tick-mode" data-pick-mode aria-pressed="${picks.choosing}">تحديد</button>`:'';
+export const tickMode=picks=>picks?.ready?`<button type="button" class="button secondary nc-tick-mode" data-pick-mode aria-pressed="${picks.choosing}">${icon('check-circle')}<span>تحديد</span></button>`:'';
 
 // ---- the answer of a step ---------------------------------------------------------------------------------------------
 const few=n=>n%100>=3&&n%100<=10,agree=(n,[one,many])=>few(n)?many:one;
-const ended=text=>/[.؟!]$/.test(text)?text:text+'.';
+export const ended=text=>/[.؟!]$/.test(text)?text:text+'.';
 const idOf=r=>r.order_id??r.id;
 /** The answers of one press that went out in parts, as one. `undo`: the requests that can be taken back, the last first. */
 export function joinSteps(answers){
@@ -80,7 +80,9 @@ export function readStep(answer,{words,noun,item,detail=()=>''}){
   const parts=[];
   if(done)parts.push(agree(done,words.did)+' '+(done===1&&!already&&!refused&&of('done')[0]?title(of('done')[0])+detail(of('done')[0]):counted(done,noun,'',{after:!!words.after})));
   if(already)parts.push((already===1&&!done&&!refused&&of('already')[0]?title(of('already')[0]):n(already))+' بلا تغيير'+(done||refused?'':': '+(of('already')[0]?.reason||words.was)));
-  if(refused)parts.push(agree(refused,['رُفض','رُفضت'])+' '+n(refused));
+  const lost=results.filter(r=>r.lost).length,no=refused-lost;
+  if(no>0)parts.push(agree(no,['رُفض','رُفضت'])+' '+n(no));
+  if(lost)parts.push(`بقي ${n(lost)} بلا جواب من الخادم`);
   text=parts.join('، و');
   if(!done||refused)kind='info';
  }
@@ -88,7 +90,7 @@ export function readStep(answer,{words,noun,item,detail=()=>''}){
 }
 /** The same for «تراجع»: what it did not take back is told until it is read. */
 export function readUndo(answer,{noun,item}){
- const {done=0,refused=0}=answer,results=answer.results||[],gone=results.filter(r=>r.state==='refused'),n=x=>counted(x,noun,'',{after:true});
+ const {done=0,refused=0}=answer,results=answer.results||[],gone=results.filter(r=>r.state==='refused'),n=x=>x===1?`${noun}ًا واحدًا`:counted(x,noun,'',{after:true});
  const first=results.find(r=>r.state!=='refused'),said=r=>(item(r)?.title||n(1))+(r.reason?': '+r.reason:'');
  const text=!done?(refused===1&&gone[0]?.reason?'لم يحدث التراجع: '+gone[0].reason:'لم يحدث التراجع عن أي '+noun)
   :refused?`شمل التراجع ${n(done)}، ولم يشمل ${refused===1&&gone[0]?said(gone[0]):n(refused)}`
@@ -116,6 +118,9 @@ const SLOW='استغرق الإجراء وقتًا طويلًا ولم يُنف�
 const roomOf=e=>e?.code==='PT409'&&Number(/المرة الواحدة: (\d+)/.exec(String(e.message))?.[1])||0;
 // Nothing came back, or nothing was done for the moment: the very same request may go out again, and is never done twice.
 const again=e=>unknownOutcome(e)||noAnswer(e)||e?.code==='PT409'&&/إعادة المحاولة/.test(e.message);
+// The answer alone is missing: whether it was done is not known, and the same request goes out again.
+const silent=e=>unknownOutcome(e)||noAnswer(e);
+const LOST=what=>`لم يصل جواب الخادم، وقد يكون ${what} حدث. إعادة المحاولة آمنة: لا يتكرر شيء.`;
 const LEAVE=200,HOLD=450;
 /**
  * host: notify, ask, working, leaveGuard of the console; here() → the name of the list on screen, or null; repaint(name),
@@ -140,7 +145,7 @@ export function createListWork(host){
   const l=lists[name],ready=l?.ready();if(!l||ready===false)return null;
   if(!kept.has(name))kept.set(name,createPicks());
   const p=kept.get(name);p.ready=ready===true&&actionsOf(name).length>0;
-  if(p.keep(l.key()))report=null;
+  const had=p.size;if(p.keep(l.key())){report=null;notify(`أُلغي تحديد ${counted(had,l.noun,'',{after:true})}: القائمة تغيّرت بالفلتر.`,{kind:'info',key:'pick-limit'});}
   return p;
  }
  function leave(){for(const p of kept.values()){p.clear();p.choosing=false;}report=null;paint();}
@@ -252,12 +257,12 @@ export function createListWork(host){
   const session=host.session(),live=()=>session===host.session();let failure=null;
   running=true;host.setBusy(true);const words=spec.busy||'جارٍ التنفيذ…',free=host.working(target,words);
   // A step without a button of its own (a state pressed in its row) says in words that it is on its way, once it takes a while.
-  let quiet=()=>{};const slow=target?0:setTimeout(()=>{quiet=notify(words,{kind:'info',key:'step',stay:Infinity});},400);
+  let quiet=()=>{};const slow=target?0:setTimeout(()=>{if(live())quiet=notify(words,{kind:'info',key:'step',stay:Infinity});},400);
   try{
    if(!await host.verifyAccess()||!live()){clearTimeout(slow);quiet();return null;}
    while(queue.length){
     const {ids,request}=queue[0];
-    try{const answer=await spec.send(ids,request,values);if(!live())return null;answers.push({...answer,request});queue.shift();}
+    try{const answer=await spec.send(ids,request,values);if(!live()){quiet();return null;}answers.push({...answer,request});queue.shift();}
     catch(e){
      const room=roomOf(e);if(!room||room>=ids.length)throw e;
      const parts=[];for(let i=0;i<ids.length;i+=room)parts.push({ids:ids.slice(i,i+room),request:crypto.randomUUID()});
@@ -265,11 +270,12 @@ export function createListWork(host){
     }
    }
   }catch(e){failure=e;}
-  finally{running=false;host.setBusy(false);free();clearTimeout(slow);}
-  if(!live())return null;
+  // An answer for a session that ended is nobody's: the next one has its own step on its way.
+  finally{if(live()){running=false;host.setBusy(false);}free();clearTimeout(slow);}
+  if(!live()){quiet();return null;}
   const retry=failure&&again(failure)?{label:'إعادة المحاولة',run:()=>send(spec,records,values,null,{list:name,queue,answers})}:null;
   if(failure&&missingFunction(failure))missing.add(spec.id);
-  const why=!failure?'':missingFunction(failure)?GONE:failure.code==='57014'?SLOW:arabicError(failure,undefined,{write:true});
+  const why=!failure?'':missingFunction(failure)?GONE:failure.code==='57014'?SLOW:silent(failure)?LOST('الإجراء'):arabicError(failure,undefined,{write:true});
   if(!answers.length&&spec.gone&&missingFunction(failure)){quiet();paint();spec.gone(records.map(r=>r.id),values);return null;}
   if(!answers.length){notify(why,{kind:'error',key:'step',action:retry});paint();if(!missingFunction(failure))void host.after(name,records.map(r=>r.id));return null;}
   if(!failure&&spec.reason&&answers.some(a=>a.results?.some(r=>r.needs_reason)))quiet();
@@ -281,11 +287,11 @@ export function createListWork(host){
  async function reasons(spec,values,answers,item){
   const needs=answers.flatMap(a=>a.results||[]).filter(r=>r.needs_reason);
   if(!spec.reason||!needs.length)return;
-  let more=null,sent={};const ids=needs.map(idOf);
+  let more=null,sent={};const ids=needs.map(idOf),session=host.session();
   await host.ask({label:'متابعة',busy:spec.busy,...spec.reason(needs.map(r=>({...item(r),reason:r.reason}))),fields:[{name:'reason',type:'textarea',label:'السبب',required:true,maxlength:300,check:text=>text.length<3?'السبب من 3 أحرف على الأقل.':''}],
    async run({reason}){
     if(sent.reason!==reason)sent={reason,request:crypto.randomUUID()};
-    host.setBusy(true);try{more={...await spec.send(ids,sent.request,{...values,reason}),request:sent.request};}finally{host.setBusy(false);}
+    host.setBusy(true);try{more={...await spec.send(ids,sent.request,{...values,reason}),request:sent.request};}finally{if(session===host.session())host.setBusy(false);}
     return true;
    }});
   if(!more)return;
@@ -318,16 +324,16 @@ export function createListWork(host){
  async function undoStep(requests,{noun,item,name,offer}){
   if(running||host.held()){offer();return;}
   const session=host.session(),answers=[],left=[...requests];let failure=null;
-  running=true;host.setBusy(true);notify('جارٍ التراجع…',{kind:'info',key:'step',stay:Infinity});
+  running=true;host.setBusy(true);const quiet=notify('جارٍ التراجع…',{kind:'info',key:'step',stay:Infinity});
   try{while(left.length){const answer=await host.undo(left[0]);if(session!==host.session())return;answers.push(answer);left.shift();}}
   catch(e){failure=e;}
-  finally{running=false;host.setBusy(false);}
-  if(session!==host.session())return;
+  finally{if(session===host.session()){running=false;host.setBusy(false);}}
+  if(session!==host.session()){quiet();return;}
   if(failure&&missingFunction(failure)){missing.add('undo');notify('التراجع غير متاح على الخادم حاليًا، وبقي الإجراء كما هو.',{kind:'error',key:'step'});return;}
   const joined=joinSteps(answers);
   if(failure){
-   const why=failure.code==='57014'?SLOW:arabicError(failure,undefined,{write:true});
-   notify((answers.length?readUndo(joined,{noun,item}).text+' ':'لم يحدث التراجع: ')+why,{kind:'error',key:'step',action:again(failure)?{label:'إعادة المحاولة',run:()=>undoStep(left,{noun,item,name,offer})}:null});
+   const why=failure.code==='57014'?SLOW:silent(failure)?LOST('التراجع'):arabicError(failure,undefined,{write:true});
+   notify((answers.length?readUndo(joined,{noun,item}).text+' ':silent(failure)?'':'لم يحدث التراجع: ')+why,{kind:'error',key:'step',action:again(failure)?{label:'إعادة المحاولة',run:()=>undoStep(left,{noun,item,name,offer})}:null});
   }else{
    const read=readUndo(joined,{noun,item}),one=read.left.length===1&&read.left[0].title&&name?read.left[0]:null;
    notify(read.text,{kind:read.kind,key:'step',action:one?{label:'فتح '+one.title,run:()=>host.open(name,one.id)}:null});
@@ -357,6 +363,12 @@ export function createListWork(host){
   else if(b.hasAttribute('data-pick-page'))setPage(name,b.dataset.pickPage==='on');
   else{if(b.hasAttribute('data-bar-clear'))report=null;close();}
  });
+ // While records are chosen on a phone the whole card is its box, except a way out of it (a number to call).
+ document.addEventListener('click',e=>{
+  const name=phone()&&!swallow&&here(),p=name&&picks(name);if(!p?.ready||!p.choosing||e.target.closest?.('a,[data-pick],.nc-tick'))return;
+  const id=e.target.closest?.('#page [data-pick-row]')?.dataset.pickRow,found=id&&lists[name].find(id);if(!found)return;
+  e.preventDefault();e.stopImmediatePropagation();set(name,lists[name].item(found),!p.has(id));
+ },true);
  // A long press on a card starts choosing with it, beside the button that says so. The press is not an opening as well.
  let held=0,from=null;
  const drop=()=>{clearTimeout(held);held=0;};
