@@ -1,4 +1,5 @@
 // Shared catalogue rail: the products entry and the home tab draw the same header, cards and entrance wave.
+import { Comparison } from "../collection/SellingModes";
 import { cardPass } from "../imageCache/idlePass";
 import React, { useEffect } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -38,8 +39,8 @@ function Arrive({ wave, reduced, delay, duration: ms, rise, style, children }: {
 
 /** One of the entry's rails: its mark, title and the window it covers, «عرض الكل», then a right-to-left row of shop cards
  *  with the next one peeking at the left edge (railCardWidth). Its cards leave out the tag its title already says. */
-export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, showWindow, seeAll, card, testIDPrefix = "" }: {
-  rail: HomeRail; order: number; wave: Wave; reduced: boolean; cardWidth: number; gutter: number; showWindow: boolean;
+export function HomeRailRow({ selling, rail, order, wave, reduced, cardWidth, gutter, showWindow, seeAll, card, testIDPrefix = "" }: {
+  selling?:boolean; rail: HomeRail; order: number; wave: Wave; reduced: boolean; cardWidth: number; gutter: number; showWindow: boolean;
   seeAll: (rail: HomeRail) => void; card: (product: Product, slot: HomeRail["key"]) => React.ReactNode; testIDPrefix?: string;
 }) {
   const color = usePalette();
@@ -49,7 +50,9 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
   const [reached, setReached] = React.useState(0);
   // Keep a short offer strip complete, including the end card across narrow and wide layouts.
   // Longer strips still mount progressively as the reader moves away from the RTL origin.
-  const visible = Math.max(rail.key === "offers" ? 5 : 4, Math.ceil((useWindowDimensions().width - gutter) / (cardWidth + 10)) + 1);
+  const viewport = useWindowDimensions();
+  const compact = viewport.height<=660 && viewport.width<500;
+  const visible = Math.max(rail.key === "offers" ? 5 : 4, Math.ceil((viewport.width - gutter) / (cardWidth + 10)) + 1);
   const lead = railEntrance(order, 0, duration.enter, duration.stagger);
   const popular = rail.key === "popular";
   const offers = rail.key === "offers";
@@ -58,20 +61,21 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
   const deal = offerTagColors(useUITheme(), "deal");
   const hint = own ? "يفتح القائمة كاملة" : offers ? "يفتح كل المنتجات، العروض أولاً" : popular ? "يفتح كل المنتجات، الأكثر طلباً أولاً" : "يفتح كل المنتجات، الأحدث أولاً";
   return (
-    <View style={styles.rail} testID={`${testIDPrefix}rail-${name}`}>
+    <View style={[styles.rail,selling && {paddingBottom:18,marginBottom:0}]} testID={`${testIDPrefix}rail-${name}`}>
       {/* The header is decoration in the wave: it fades with the rail's first card and does not move. */}
-      <Arrive wave={wave} reduced={reduced} delay={lead.delay} duration={duration.feedback} rise={0} style={[styles.section, { paddingHorizontal: gutter }]}>
+      <Arrive wave={wave} reduced={reduced} delay={lead.delay} duration={duration.feedback} rise={0} style={[styles.section, { paddingHorizontal: gutter },selling&&{minHeight:compact?38:viewport.width>=990?54:46,marginTop:0}]}>
         <View style={styles.sectionTitle}>
-          <View style={[styles.railMark, offers ? { backgroundColor: deal.fill } : popular || rail.id === "picks" ? styles.railMarkGold : styles.railMarkBrand]} accessible={false} importantForAccessibility="no-hide-descendants">
+          {!selling && <View style={[styles.railMark, offers ? { backgroundColor: deal.fill } : popular || rail.id === "picks" ? styles.railMarkGold : styles.railMarkBrand]} accessible={false} importantForAccessibility="no-hide-descendants">
             {own ? (rail.id === "pins" ? <Pin size={15} color={color.goldInk} fill={color.goldInk} strokeWidth={2.2} aria-hidden />
               : rail.id === "picks" ? <Heart size={15} color={color.goldInk} fill={color.goldInk} strokeWidth={2.2} aria-hidden />
               : <FolderHeart size={15} color={color.brand} strokeWidth={2.2} aria-hidden />)
               : offers ? <BadgePercent size={15} color={deal.ink} strokeWidth={2.2} aria-hidden />
               : popular ? <Flame size={15} color={color.goldInk} strokeWidth={2.2} aria-hidden /> : <Sprout size={15} color={color.brand} strokeWidth={2.2} aria-hidden />}
-          </View>
-          <Txt kind="heading" accessibilityRole="header" style={[styles.bold, styles.sectionName]} testID={`${testIDPrefix}rail-title-${name}`}
+          </View>}
+          <Txt kind="heading" accessibilityRole="header" style={[styles.bold, styles.sectionName,selling&&{fontSize:compact?18:viewport.width>=990?22:20,lineHeight:compact?27:31}]} testID={`${testIDPrefix}rail-title-${name}`}
             accessibilityLabel={rail.window ? `${rail.title}، ${rail.window}` : undefined}>{rail.title}</Txt>
-          {showWindow && !!rail.window && <Txt kind="caption" tone="soft" numberOfLines={1} style={styles.railWindow} accessible={false}>{rail.window}</Txt>}
+          {selling && popular && <Comparison items={rail.items} />}
+          {!selling && showWindow && !!rail.window && <Txt kind="caption" tone="soft" numberOfLines={1} style={styles.railWindow} accessible={false}>{rail.window}</Txt>}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`عرض الكل: ${rail.title}`}
           accessibilityHint={hint}
@@ -80,12 +84,12 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
           <BrandIcon name="arrow" classic={{ draw: () => <ArrowLeft size={16} color={color.brand} aria-hidden /> }} size={16} color={color.brand} />
         </Pressable>
       </Arrive>
-      <RtlRail fade={color.ivory} scrollEventThrottle={48} onScroll={({ nativeEvent: e }) => {
+      <RtlRail fade={selling ? undefined:color.ivory} scrollEventThrottle={48} onScroll={({ nativeEvent: e }) => {
         cardPass.scroll();
         const moved = Math.max(0, e.contentSize.width - e.layoutMeasurement.width - e.contentOffset.x);
         const index = Math.ceil(moved / (cardWidth + 10));
         if (index > reached) setReached(old => Math.max(old, index));
-      }} contentContainerStyle={[styles.railStrip, { paddingHorizontal: gutter }]}
+      }} contentContainerStyle={[styles.railStrip, { paddingHorizontal: gutter }, selling && {gap:13,flexGrow:1}]}
         accessibilityLabel={`${rail.title}، ${productsCount(rail.items.length)}`}>
         {rail.items.map((product, index) => {
           if (index >= visible + reached) return <View key={product.id} style={{ width: cardWidth }} />;
@@ -97,6 +101,7 @@ export function HomeRailRow({ rail, order, wave, reduced, cardWidth, gutter, sho
           );
         })}
       </RtlRail>
+      {selling && <View style={{position:"absolute",bottom:0,left:gutter,right:gutter,height:1,backgroundColor:color.line}} />}
     </View>
   );
 }

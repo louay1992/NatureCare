@@ -395,7 +395,11 @@ const server = http.createServer((q, r) => {
     await to.fill("90000");
     await inverted.waitFor({ state: "hidden" });
     assert.notEqual(await results.getAttribute("aria-disabled"), "true", "a valid range lets her see the results");
-    assert.match(await results.getAttribute("aria-label") || await results.innerText(), /\(\d+\)/, "the button counts the results");
+    // No saved quotes in this fixture. A customer-price budget must not
+    // silently substitute the company's wholesale price.
+    assert.equal(await results.getAttribute("aria-label"), "عرض النتائج (0)");
+    await tap(button("سعر الشركة").filter({ visible: true }).last());
+    assert.match(await results.getAttribute("aria-label") || await results.innerText(), /\([1-9]\d*\)/, "the button counts the results");
     await tap(results);
     await results.waitFor({ state: "hidden" });
 

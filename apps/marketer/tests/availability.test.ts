@@ -1,3 +1,4 @@
+import { checkedLine, checkProvinces, matchingProvinces } from "../src/live/storefront/provinceInquiry.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { availabilityBadge, etaDateWords, provinceScopeBadge, readAvailabilityLabel, soonLine } from "../../../packages/naturecare-ui/src/availability.ts";
@@ -179,4 +180,45 @@ test("a disconnect after review only preserves an exact, immediately available o
   for (const state of ["blocked", "hidden", "unavailable", "needs_area", "no_coverage", "on_request"] as const) {
     assert.equal(reviewedAvailability({ ...check, items: [{ ...cart[0], state }] }, "d", "a", cart), null);
   }
+});
+
+
+test("the product inquiry finds a region by its folded Arabic name, selecting only unambiguous areas", () => {
+  const provinces = [damascus, { id: "h", name: "حمص" }];
+  const areas = [
+    { id: "m", province_id: "d", name: "المزّة" },
+    { id: "a", province_id: "d", name: "الميدان" },
+    { id: "b", province_id: "h", name: "باب السباع" }
+  ];
+  assert.equal(matchingProvinces(provinces, areas, "محافظة دمشق")[0].id, "d");
+  assert.equal(matchingProvinces(provinces, areas, "المزه")[0].auto, "m");
+  assert.equal(matchingProvinces(provinces, areas, "الم")[0].auto, undefined);
+  assert.equal(matchingProvinces(provinces, areas, "").length, 2);
+  assert.equal(matchingProvinces(provinces, areas, "درعا").length, 0);
+});
+
+test("inquiries preserve per-line delivery windows, tolerate partial failures and stop scheduling after dismissal", async () => {
+  const line: CheckLine = {product_id: "sku", qty: 2, state: "on_request", lead_days: 1};
+  const result = {province_id: "d", lead_days: 4, transit_hours: 3, items: [line]};
+  assert.deepEqual(checkedLine(result, "sku"), {...line, transit_hours: 3});
+  assert.equal(checkedLine(result, "another"), null);
+  const completed = new Map<string, CheckLine | null>();
+  let active = 0, peak = 0;
+  const ids = ["1", "2", "3", "4", "5", "6", "7"];
+  await checkProvinces(ids, async (id) => {
+    peak = Math.max(peak, ++active);
+    await Promise.resolve();
+    active--;
+    if (id === "4") throw Error("offline");
+    return line;
+  }, () => true, (id, value) => completed.set(id, value));
+  assert.equal(peak, 3);
+  assert.equal(completed.size, ids.length);
+  assert.equal(completed.get("4"), null);
+  assert.equal(completed.get("6"), line);
+  let live = true, started = 0;
+  const pending = checkProvinces(ids, async () => { started++; return line; }, () => live, () => assert.fail("stale inquiry"));
+  live = false;
+  await pending;
+  assert.equal(started, 3);
 });

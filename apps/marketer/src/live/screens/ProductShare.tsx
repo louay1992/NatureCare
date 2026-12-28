@@ -39,14 +39,15 @@ const SETTLE_MS = 450;
 // A product photo from a host that refuses CORS cannot be drawn into the capture: the card shows the NatureCare mark in
 // its place, and says so. A slow photo host is not a refusal: she is told the photo is still loading, and may send the
 // card with the mark instead.
-export function ProductShare({ product, profit, remembered, close }: {
-  product: Product; profit: string; remembered?: number; close: () => void;
+export function ProductShare({ product, photo, profit, remembered, close, back }: {
+  product: Product; photo?: string; profit?: string; remembered?: number; close: () => void; back: () => void;
 }) {
   const [value, setValue] = useState(profit);
   const [account, setAccount] = useState<Account>();
   const [imageAttempt, setImageAttempt] = useState(0);
   const [imageFailed, setImageFailed] = useState(false);
-  const [imageReady, setImageReady] = useState(!coverOf(product));
+  const cover = photo ?? coverOf(product);
+  const [imageReady, setImageReady] = useState(!cover);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -54,8 +55,10 @@ export function ProductShare({ product, profit, remembered, close }: {
   const [retry, setRetry] = useState(0);
   const shot = useRef<React.ComponentRef<typeof View>>(null);
   const running = useRef(false);
-  const cover = coverOf(product);
-  const preview = purchasePreview(product, 1, value);
+  // An unpriced card is useful without exposing the internal cost. An
+  // explicit zero is a valid selling decision and does include a price.
+  const priced = value != null;
+  const preview = purchasePreview(product, 1, value ?? "0");
   const offer = offerSentence(product);
   // Web: whether the photo can be drawn into the capture ("checking" until known, "slow" while it still is after a few
   // seconds, "skipped" when she chose to send the mark instead; always "ok" without a photo).
@@ -87,7 +90,7 @@ export function ProductShare({ product, profit, remembered, close }: {
   const slow = web && !!cover && cors === "slow";
   const ready = !!account?.phone && !!preview.line && imageReady;
   const settled = ready && !corsPending;
-  const key = `${value}|${account?.name ?? ""}|${account?.phone ?? ""}|${imageAttempt}|${cors}`;
+  const key = `${priced}|${value}|${account?.name ?? ""}|${account?.phone ?? ""}|${imageAttempt}|${cors}`;
   const card = useCardPreparation({ key, settled, settleMs: SETTLE_MS, render: () => {
     if (!shot.current) return Promise.reject(Error("card not ready"));
     return captureFile(shot.current, FILENAME);
@@ -205,7 +208,7 @@ export function ProductShare({ product, profit, remembered, close }: {
     </View>
   );
   return (
-    <Sheet title="بطاقة مشاركة المنتج" busy={busy} onClose={close} footer={footer}>
+    <Sheet title="بطاقة مشاركة المنتج" collectionHeader={{ back }} busy={busy} onClose={close} footer={footer}>
       <View collapsable={false} ref={shot} style={styles.canvas} testID="product-share-card">
           <LinearGradient colors={["#123c33", "#1e5445"]} style={styles.hero}>
             <Txt kind="heading" style={styles.brand}>NatureCare</Txt>
@@ -223,9 +226,9 @@ export function ProductShare({ product, profit, remembered, close }: {
             }} />}
           <View style={styles.copy}>
             <Txt kind="title" style={styles.name}>{product.name}</Txt>
-            <Txt kind="display" style={styles.cost}>{preview.unit == null ? "—" : formatMoney(preview.unit)}</Txt>
+            {priced && <Txt testID="product-share-price" kind="display" style={styles.cost}>{preview.unit == null ? "—" : formatMoney(preview.unit)}</Txt>}
             {!!offer && <View style={styles.offer} testID="product-share-offer"><Txt kind="small" style={styles.offerText}>{offer}</Txt></View>}
-            <Txt kind="caption" style={styles.name}>سعر القطعة لا يشمل التوصيل</Txt>
+            {priced && <Txt kind="caption" style={styles.name}>سعر القطعة لا يشمل التوصيل</Txt>}
             <View style={styles.contact}>
               <Txt kind="caption" style={styles.name}>للطلب والاستفسار</Txt>
               {account?.name && <Txt kind="small" style={styles.name}>{account.name}</Txt>}
@@ -237,9 +240,10 @@ export function ProductShare({ product, profit, remembered, close }: {
         صورة هذا المنتج محفوظة على موقع لا يسمح بنسخها، فتظهر البطاقة بشعار NatureCare مكانها.</Txt>}
       {cors === "skipped" && <Txt kind="small" tone="soft" testID="product-share-skipped">
         تُرسل البطاقة بشعار NatureCare مكان صورة المنتج.</Txt>}
-      <ProfitInput product={product} value={value} onChange={setValue} amount={preview.line?.profit}
+      {!priced && <Txt kind="small" tone="soft">البطاقة بلا سعر. لإظهار سعر الزبونة، أدخلي ربح القطعة.</Txt>}
+      <ProfitInput product={product} value={value ?? ""} onChange={setValue} amount={priced ? preview.line?.profit : undefined}
         remembered={remembered} problem={preview.problem} hideAmounts={false} />
-      <Row label="سعر البيع للقطعة" value={preview.unit == null ? "—" : formatMoney(preview.unit)} strong />
+      <Row label="سعر البيع للقطعة" value={!priced || preview.unit == null ? "—" : formatMoney(preview.unit)} strong />
       {!!status && <Banner tone="success" message={status} />}
       {imageFailed && <Banner tone="warning" message="تعذّر تحميل صورة المنتج." action={{
         title: "إعادة تحميل الصورة", onPress: () => { setImageFailed(false); setImageAttempt((value) => value + 1); },

@@ -21,6 +21,8 @@ import { familyOptions, productIndex } from "./options";
 import { boundedProfit } from "./suggestedProfit";
 import { purchasePreview } from "./pricing";
 import { rtlRow, Sheet, useSheetClose } from "./controls";
+import { InquiryButton, ProvinceInquiry } from "./ProvinceInquiry";
+import { checkedLine } from "./provinceInquiry";
 import { stockService } from "./stockAvailability";
 import {
   actionTitles, blockingLines, consentFor, consentMatches, emptyFilterText, failedView, familyLabel, inProvince, inquiryWords, lineView, mergeRefusal,
@@ -531,7 +533,6 @@ export { emptyFilterText };
 /** The badge, then the check at the governorate she last chose (a notice's own, else her last), with «تغيير» and
  *  «نبّهيني عند التوفّر» when it cannot be ordered there. Re-reads when a notice asks. */
 export function ProductAvailability({ product, catalog, qty = 1 }: { product: Product; catalog: Catalog; qty?: number }) {
-  const color = usePalette();
   const catalogue = useAvailabilityCatalogue();
   const place = useAvailabilityPlace();
   const recheck = useAvailabilityRecheck();
@@ -546,7 +547,7 @@ export function ProductAvailability({ product, catalog, qty = 1 }: { product: Pr
     if (!key || !place || !target) return;
     let live = true;
     availabilityService.check(place.province_id, place.area_id ?? null, [{ product_id: target, qty }])
-      .then((check) => { if (live) setState({ key, line: check?.items.find((l) => l.product_id === target) ?? null, failed: false }); })
+      .then((check) => { if (live) setState({ key, line: checkedLine(check,target), failed: !check }); })
       .catch(() => { if (live) setState({ key, line: null, failed: true }); });
     return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -555,48 +556,27 @@ export function ProductAvailability({ product, catalog, qty = 1 }: { product: Pr
   const badge = catalogue ? availabilityBadge(label, { multi: catalogue.multi_provinces }) : null;
   const view = state.key === key && state.line ? lineView(state.line, { province: place?.province_name, product: product.name }) : null;
   const canNotify = badge?.notify || (view && (state.line?.state === "unavailable" || state.line?.state === "blocked"));
+  const available = <AvailabilityBadge view={badge} size="regular" showSoon testID={`availability-${product.id}`} />;
+  const showBadge = !target || !catalog.provinces.length || !!badge?.areas || !!place && !!badge?.blocked;
   return (
-    <View style={{ gap: space.sm }} testID="product-availability">
-      <AvailabilityBadge view={badge} size="regular" showSoon testID={`availability-${product.id}`} />
-      {target && (place ? (
-        <View style={[rtlRow, { gap: space.sm, flexWrap: "wrap" }]}>
-          <MapPin size={16} color={color.inkSoft} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            {state.key !== key ? <Skeleton height={18} width="70%" />
-              : state.failed ? <Txt kind="small" tone="warning">{failedView.title}</Txt>
-              : state.line?.state === "no_coverage" ? <Txt kind="small" tone="warning">لا توجد تغطية توصيل محلية في هذه المنطقة.</Txt>
-              : view ? <Landing key={view.title} ms={200}>
-                <Txt kind="small" tone={view.tone === "done" ? "success" : view.tone === "problem" ? "danger" : view.tone === "attention" ? "warning" : "info"} style={{ fontFamily: "ArabicBold" }}>{view.title}</Txt>
-                {!!view.body && <Txt kind="caption" tone="soft">{view.body}</Txt>}
-              </Landing>
-              : <Txt kind="small" tone="soft">في {place.province_name}{place.area_name ? ` · ${place.area_name}` : ""}</Txt>}
-          </View>
-          {state.failed ? <Button title="إعادة المحاولة" small variant="ghost" onPress={() => setAttempt((n) => n + 1)} />
-            : <Button title="تغيير" small variant="ghost" onPress={() => setChoosing(true)} />}
-        </View>
-      ) : <Button title="تحقّقي من التوفّر في محافظة…" small variant="secondary" icon={MapPin} onPress={() => setChoosing(true)} />)}
+    <View style={{ gap: space.xs }} testID="product-availability">
+      {showBadge && available}
+      {!!target && !!catalog.provinces.length && <InquiryButton count={catalog.provinces.length} open={() => setChoosing(true)}
+        fallback={showBadge ? null : available} line={state.key === key ? state.line : undefined} />}
+      {place && !!target && state.key === key && (state.failed
+        ? <Button title="إعادة المحاولة" small variant="ghost" onPress={() => setAttempt((n) => n + 1)} />
+        : view && state.line?.state !== "immediate" && <Landing key={view.title} ms={200}>
+            <Txt kind="caption" tone={view.tone === "done" ? "success" : view.tone === "problem" ? "danger" : view.tone === "attention" ? "warning" : "info"}>
+              {[view.title, view.partial, view.body, view.waits ? "تأكيد الانتظار عند المراجعة." : null].filter(Boolean).join(" · ")}
+            </Txt>
+          </Landing>)}
       {canNotify && <Button title="نبّهيني عند التوفّر" small variant="secondary" icon={Bell} testID="product-notify" onPress={() => setNotifying(true)} />}
-      {choosing && <Sheet title="التوفّر في محافظة…" onClose={() => setChoosing(false)}><PlacePick catalog={catalog} /></Sheet>}
+      {choosing && <Sheet title="التوفّر حسب المحافظة" collectionHeader={{}} expanded selfScrolling onClose={() => setChoosing(false)}>
+        <ProvinceInquiry key={product.id + "|" + qty + "|" + recheck} product={product} catalog={catalog} qty={qty} />
+      </Sheet>}
       {notifying && <NotifySheet product={product} catalog={catalog} province={place?.province_id} area={place?.area_id ?? ""} qty={qty} close={() => setNotifying(false)} />}
     </View>
   );
-}
-
-function PlacePick({ catalog }: { catalog: Catalog }) {
-  const closeNow = useSheetClose();
-  const place = useAvailabilityPlace();
-  const [province, setProvince] = useState(place?.province_id ?? "");
-  const [area, setArea] = useState(place?.area_id ?? "");
-  const areas = catalog.areas.filter((a) => a.province_id === province);
-  return <View style={{ gap: space.md }}>
-    <Txt kind="heading">المحافظة</Txt>
-    <PlaceChips places={catalog.provinces} value={province} onChange={(id) => { setProvince(id); setArea(""); }} />
-    {areas.length > 1 && <><Txt kind="heading">المنطقة <Txt kind="small" tone="soft">(اختياري)</Txt></Txt><PlaceChips places={areas} value={area} onChange={setArea} /></>}
-    <Button title="التحقق من التوفّر" disabled={!province} onPress={() => {
-      setAvailabilityPlace({ province_id: province, province_name: catalog.provinces.find((p) => p.id === province)?.name ?? "", area_id: area || null, area_name: areas.find((a) => a.id === area)?.name ?? null });
-      closeNow();
-    }} />
-  </View>;
 }
 
 // ── «تنبيهات التوفّر» in her account ─────────────────────────────────────────────────────────────────────────────

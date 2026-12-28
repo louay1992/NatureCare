@@ -153,6 +153,8 @@ async function runIconsProductsReview({ page, shot, out }) {
   // top, above the tab bar's top) when its lid first lifts. Runs until `__sightRun` is cleared.
   // Parked galleries retain their geometry, including boxes belonging to the other, hidden list.
   // Only watch and scroll the list the person can see, even when both lists have the same item.
+  // The card's accessible name belongs to its title, a sibling of the photo.
+  // The outer test ID follows its product even when FlashList reuses a cell.
   const watchSight = () => page.evaluate(() => {
     window.__sight = new Map();
     window.__sightRun = true;
@@ -168,7 +170,7 @@ async function runIconsProductsReview({ page, shot, out }) {
         const top = Math.max(0, list.top), bottom = Math.min(list.bottom, bar && bar.height ? bar.top : Infinity, innerHeight);
         const seen = Math.round(Math.max(0, Math.min(bottom, r.bottom) - Math.max(top, r.top)) / r.height * 100) / 100;
         const lift = 6.4 - Number(lid.getAttribute("y"));
-        const key = el.closest('[aria-label]')?.getAttribute("aria-label") ?? "?";
+        const key = el.closest('[data-testid^="catalog-card-"],[data-testid^="shop-card-"]').dataset.testid;
         const was = window.__sight.get(key) ?? { lift: 0, atLift: null, at: null, seen };
         const first = was.atLift === null && lift > 0.2;
         window.__sight.set(key, { lift: Math.max(was.lift, Math.round(lift * 100) / 100), atLift: first ? seen : was.atLift, at: first ? Math.round(performance.now() - start) : was.at, seen });
@@ -187,7 +189,8 @@ async function runIconsProductsReview({ page, shot, out }) {
     if (!scroller) return null;
     const bar = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect();
     const bottom = Math.min(scroller.getBoundingClientRect().bottom, bar.top, innerHeight);
-    const named = (el) => el.closest('[aria-label]')?.getAttribute("aria-label") ?? "?";
+    const named = (el) => el.closest('[data-testid^="catalog-card-"],[data-testid^="shop-card-"]').dataset.testid;
+    if (new Set(icons.map(named)).size !== icons.length) throw Error("Every visible card must have a distinct placeholder key");
     const target = key ? icons.find((el) => named(el) === key) : icons.filter((el) => el.getBoundingClientRect().top >= bottom).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
     if (!target) return null;
     const r = target.getBoundingClientRect();
@@ -433,20 +436,35 @@ async function runIconsProductsReview({ page, shot, out }) {
   // The tab bar: only the chosen tab moves; tapping the active tab replays nothing.
   const tabNames = { home: "الرئيسية", products: "المنتجات", orders: "طلباتي", account: "حسابي" };
   const tabBox = async (key) => union([tab(tabNames[key])], 0);
-  await tab("الرئيسية").click();
-  await page.waitForTimeout(800);
+  // The Products dock is full bleed, with a different tray, palette and tab cells.
+  // Even the other docks show the current page through their rounded corners.
+  // Compare each inactive tab with its own resting pixels on an earlier visit
+  // to the same page. Capture geometry in advance to include frame zero.
+  const restingBar = async (key) => {
+    const boxes = Object.fromEntries(await Promise.all(Object.keys(tabNames).map(async (k) => [k, await tabBox(k)])));
+    const images = Object.fromEntries(await Promise.all(Object.keys(boxes).map(async (k) => [k, await page.screenshot({ clip: boxes[k] })])));
+    // The full-bleed dock draws the icon once. Other docks also draw the
+    // resting layer underneath the traveller; both layers share its bounds.
+    const glyph = testId(key === "products" ? "brand-icon-tab-products" : `brand-icon-tab-${key}-rest`);
+    return { boxes, images, barBox: await union([nav], 2), icon: await union([glyph], 3) };
+  };
+  const sequence = ["products", "orders", "account", "home"];
+  const resting = { products: await restingBar("products") };
+  for (const key of sequence.slice(1)) {
+    await tab(tabNames[key]).click();
+    await page.waitForTimeout(800);
+    resting[key] = await restingBar(key);
+  }
   let previous = "home";
   report.tabInk = {};
-  for (const key of ["products", "orders", "account", "home"]) {
-    const boxes = Object.fromEntries(await Promise.all(Object.keys(tabNames).map(async (k) => [k, await tabBox(k)])));
-    const before = Object.fromEntries(await Promise.all(Object.keys(boxes).map(async (k) => [k, await page.screenshot({ clip: boxes[k] })])));
-    const barBox = await union([nav], 2);
-    const icon = await union([testId(`brand-icon-tab-${key}-rest`)], 3);
+  for (const key of sequence) {
+    const { boxes, images: before, barBox, icon } = resting[key];
     await tab(tabNames[key]).click();
     const frames = await strip(name(`10-tab-${key}`), barBox, reduced ? 3 : 8, 40);
     await page.waitForTimeout(500);
     for (const other of Object.keys(boxes)) {
       if (other === key || other === previous) continue;
+      assert.deepEqual(await tabBox(other), boxes[other], `choosing ${key}: the ${other} tab retains its position in that dock`);
       const diff = await difference(before[other], await page.screenshot({ clip: boxes[other] }));
       assert.ok(diff < 0.001, `choosing ${key}: the ${other} tab does not move (${(diff * 100).toFixed(3)}%)`);
     }
@@ -482,7 +500,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   report.activeTabAgain = { at60ms: replay, at400ms: replay400 };
   assert.ok(replay < 0.001, `tapping the active tab replays nothing at 60 ms (${(replay * 100).toFixed(3)}%)`);
   assert.ok(replay400 < 0.001, `tapping the active tab replays nothing at 400 ms (${(replay400 * 100).toFixed(3)}%)`);
-  mark(says(`tabs: only the chosen tab moves (the others identical before and after); its icon keeps at least 60% of its resting strokes in every frame, while the marker travels and while it draws on (least ${Math.min(...Object.values(report.tabInk).map((t) => t.least))}); tapping the active tab replays nothing (60 and 400 ms)`,
+  mark(says(`tabs: only the chosen tab moves (the others identical within each dock); its icon keeps at least 60% of its resting strokes in every frame, while the marker travels and while it draws on (least ${Math.min(...Object.values(report.tabInk).map((t) => t.least))}); tapping the active tab replays nothing (60 and 400 ms)`,
     "tabs (reduced): the chosen tab changes by colour and weight only, readable in every frame; the others stay identical; tapping the active tab changes nothing (60 and 400 ms)"));
 
   // The new-order button: presses, rebounds, its plus turns; the route opens at once.
@@ -523,7 +541,7 @@ async function runIconsProductsReview({ page, shot, out }) {
         const lid = el.querySelector('rect[x="3.7"]');
         const r = el.getBoundingClientRect();
         if (!lid || !r.width || getComputedStyle(el).visibility !== "visible") return;
-        const key = el.closest('[aria-label]')?.getAttribute("aria-label") ?? String(r.top);
+        const key = el.closest('[data-testid^="catalog-card-"],[data-testid^="shop-card-"]').dataset.testid;
         const lift = 6.4 - Number(lid.getAttribute("y"));
         const seen = window.__lids.get(key) ?? { lift: 0, offScreen: 0, afterScroll: null };
         const onScreen = r.bottom > 0 && r.top < window.innerHeight;
