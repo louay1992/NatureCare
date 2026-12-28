@@ -1420,16 +1420,18 @@ function paintOrders(){
 async function loadOrders({paging=null}={}){
  const o=state.orders,read=++ordersRead,snapshot=generation,current=()=>read===ordersRead&&snapshot===generation,size=o.pageSize||ORDER_PAGE;
  // What is ticked belongs to the list on screen: another order of it, or another page, is the same list, and so is a search in it: what is ticked may be found one by one.
- const {sort:_,...asked}=serverFilters({...o.filters,search:''});void learnOrderSteps();void sorts.learn();
+ const {sort:_,...asked}=serverFilters({...o.filters,search:''}),question=JSON.stringify(serverFilters(o.filters));void learnOrderSteps();void sorts.learn();
  o.loading=true;o.error='';o.paging=paging;o.pageError='';o.failed=null;paintOrders();
  try{
   let result=await backend.orders(serverFilters(o.filters),o.offset,size);
   if(current()&&Array.isArray(result?.rows)&&!result.rows.length&&o.offset>0&&Number(result.total)>0){o.offset=lastOffset(result.total,size);result=await backend.orders(serverFilters(o.filters),o.offset,size);}
-  if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;o.listed=JSON.stringify(asked);}
+  if(current()){o.result=result&&Array.isArray(result.rows)?result:{total:0,amount:0,offset:0,rows:[],facets:{}};o.offset=Number(o.result.offset)||0;o.listed=JSON.stringify(asked);o.answers=question;}
  }catch(e){
   // A choice kept from a newer server: dropped, and the list as it always was.
   if(current()&&sorts.refused(e,'orders')){o.filters={...o.filters,sort:sorts.of('orders')};keepOrderFilters();return loadOrders({paging});}
-  if(current()){const message=arabicError(e,'تعذّر تحميل الطلبات. يمكن إعادة المحاولة.');if(o.result){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else o.error=message;}}
+  // Lines that answer another question (a filter, a search) leave: the error stands in their place.
+  if(current()){const message=arabicError(e,'تعذّر تحميل الطلبات. يمكن إعادة المحاولة.');
+   if(o.result&&o.answers===question){o.pageError=message;o.failed=paging;o.offset=Number(o.result.offset)||0;}else{o.error=message;o.result=null;}}}
  finally{if(current()){const moved=paging&&!o.failed;o.loading=false;o.paging=null;paintOrders();if(moved)revealPaged($('page')?.querySelector('.orders-panel .paged'));}}
 }
 // A pager press: «السابق»/«التالي» step from the page still loading when she presses again, so quick presses go on.

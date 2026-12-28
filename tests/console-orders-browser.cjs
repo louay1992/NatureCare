@@ -40,6 +40,7 @@ window.supabase={createClient:()=>({
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_team_filters')return answer({supervisors:[{id:S1,name:'سلمى',teams:3}],managers:[],deputies:[]});
   if(name==='admin_order_directory'){
+   if(window.__ordersDown)return failure('Failed to fetch');
    const f=args.p_filters,st=f.statuses||[];
    const rows=orders.filter(o=>(!st.length||st.includes(o.status)||(st.includes('waiting')&&o.status==='new'&&!o.captain_id))&&(!f.captain||(f.captain==='none'?!o.captain_id:o.captain_id===f.captain))&&(!f.search||(o.customer_name+o.customer_phone+o.order_no).includes(f.search)));
    return answer({total:rows.length,amount:rows.reduce((a,o)=>a+o.total,0),offset:args.p_offset,limit:args.p_limit,rows,facets:{all:3,waiting:1,new:1,assigned:1,in_delivery:0,followup:0,delivered:0,cancelled:1,returned:0,pricing:0,stale:1}});
@@ -158,6 +159,23 @@ window.supabase={createClient:()=>({
   await page.locator('[data-action="order-view"][data-value="stale"]').click();
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.stale===true);
   await page.getByRole('button',{name:'مسح الفلاتر'}).first().click();
+  await rows.filter({hasText:'#103'}).waitFor();
+  // A filter whose list fails: the lines of the old question leave, the error stands in their place, and «إعادة المحاولة» answers the new one.
+  await page.evaluate(()=>{window.__ordersDown=true;});
+  await openPopover('views');
+  await page.locator('[data-action="order-view"][data-value="stale"]').click();
+  await page.locator('.orders-panel .form-error').waitFor();
+  assert.equal(await rows.count(),0,'no line of the list before stands under the new filter');
+  await page.evaluate(()=>{window.__ordersDown=false;});
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="orders-reload"]').click();
+  await rows.first().waitFor();
+  // And back to every order, the same way.
+  await page.evaluate(()=>{window.__ordersDown=true;});
+  await page.getByRole('button',{name:'مسح الفلاتر'}).first().click();
+  await page.locator('.orders-panel .form-error').waitFor();
+  await page.evaluate(()=>{window.__ordersDown=false;});
+  await page.locator('[data-action="orders-reload"]').click();
   await rows.filter({hasText:'#103'}).waitFor();
 
   // Column choices are captured with each quick view, even after reset and reload.
