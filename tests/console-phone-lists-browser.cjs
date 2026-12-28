@@ -152,7 +152,7 @@ catalogue:{
    assert.equal(await page.locator('.catalogue-table tbody tr').count()>20,true,'the desktop keeps its table');
   }},
 // Finding 55: one compact card for every section with a long list.
- shipping:{answers:SHIPPING,record:'[data-ship-row]',count:14,filters:'ship-filters',fields:3,async more(page,settle){
+ shipping:{answers:SHIPPING,record:'[data-ship-row]',count:14,filters:'ship-filters',fields:4,async more(page,settle){
   const text=await page.locator('[data-ship-row]').first().innerText();
   for(const fact of ['ريم','في الطريق','#101','الشهباء','زاجل','150,000'])assert.ok(text.includes(fact),'a shipment says '+fact+': '+text);
   assert.ok(await page.locator('.ship-tabs').evaluate(e=>e.scrollWidth<=e.clientWidth+1||e.querySelector('[aria-selected=true]').getBoundingClientRect().left>=0));
@@ -195,7 +195,7 @@ telecom:{answers:TELECOM,record:'.tc-results .record-card',count:50,async more(p
   for(const fact of ['مريم أحمد العلي','سيريتل كاش','001200','100,000','اختلاف الكلفة'])assert.ok(text.includes(fact),'a transfer says '+fact+': '+text);
   const button=page.locator('[data-tc="filters"]');assert.equal((await button.innerText()).trim(),'فلاتر');await button.click();
   const form=page.locator('.tc-portal dialog[open] .tc-filters');await form.waitFor();
-  assert.equal(await form.locator('input:visible,select:visible').count(),5);
+  assert.equal(await form.locator('input:visible,select:visible').count(),6);
   // A wrong range is answered in the window that hides the page, and the keyboard stands on the date.
   await form.locator('[name="from"]').fill('2026-12-20');await form.locator('[name="to"]').fill('2026-12-01');await form.locator('.tc-primary').click();
   const wrong=form.getByRole('alert');assert.ok(await wrong.count()&&await wrong.isVisible(),'the message is not behind the filters');assert.equal(await wrong.innerText(),'تاريخ البداية بعد النهاية.');
