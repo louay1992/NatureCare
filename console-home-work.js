@@ -34,9 +34,11 @@ export function captainSummary(ctx){
   if(f.status==='fulfilled')learn(f.value);
   // How many ask for a decision and since when, for the pass over what waits (console-pass.js).
   const asked=d.status==='fulfilled'&&d.value&&!Array.isArray(d.value)?await waitingDecisions(d.value,offset=>backend.decisions('open',offset)).catch(()=>null):null;
+  // Who sent a round today is on the newest page, which is the last one when what waits comes oldest first.
+  const page=r.status==='fulfilled'&&Array.isArray(r.value?.rows)?r.value:null,newest=page?.oldest_first&&Number(page.open)>page.rows.length?await backend.rounds(null,'submitted',Number(page.open)-page.rows.length).catch(()=>null):page;
   const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
   const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  return {decisions:count(d,v=>v.counts?.open),decisionsSince:asked?.oldest||null,decisionsFailed:d.status==='rejected'&&!missingFunction(d.reason),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,today:{key,sent:r.status==='fulfilled'&&Array.isArray(r.value?.rows)?sentToday(r.value.rows).map(x=>x.captain_id):[]},error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
+  return {decisions:count(d,v=>v.counts?.open),decisionsSince:asked?.oldest||null,decisionsFailed:d.status==='rejected'&&!missingFunction(d.reason),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,today:{key,sent:sentToday(newest?.rows||[]).map(x=>x.captain_id)},error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
  }
  async function loadSummary(){
   if(!state.user)return;

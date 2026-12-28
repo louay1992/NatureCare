@@ -416,3 +416,14 @@ test('large text on a narrow phone: the amounts go under their names and nothing
  // The same phone with its own text: the amount stands beside the name.
  const page=await go(t,'evening',{size:PHONE}),{ready,open:way}=parts(page);await ready();const at=await way('missing',2).evaluate(e=>[e.querySelector('.evening-copy').getBoundingClientRect().bottom,e.querySelector('.amount').getBoundingClientRect().top]);assert.ok(at[1]<at[0]);
 });
+
+test('a server that sends what waits oldest first: the page takes its first page, and the home still learns who sent a round today',async t=>{
+ // Fifty-eight wait: the two of today are the newest, so they stand on its second page.
+ const setup=`(${String(world)})(null);{for(let n=0;n<56;n++)window.rounds.push(window.round(100+n,5,new Date(Date.parse('2026-12-10T08:00:00Z')-n*36e5).toISOString()));const read=window.replies.admin_rounds;
+  window.replies.admin_rounds=a=>{if(a.p_status!=='submitted')return read(a);const all=window.rounds.filter(r=>r.status==='submitted').sort((x,y)=>Date.parse(x.created_at)-Date.parse(y.created_at));return {open:all.length,oldest_first:true,rows:all.slice(a.p_offset||0,(a.p_offset||0)+50)};};}`;
+ const asked=async page=>(await calls(page,'admin_rounds')).filter(a=>a.p_status==='submitted').map(a=>a.p_offset||0);
+ const page=await go(t,'evening',{setup}),{row,ready}=parts(page);await ready();
+ await row('review',5155).waitFor();assert.equal(await page.locator('[data-evening=review] [data-evening-row]').first().evaluate(x=>x.dataset.eveningRow.slice(-4)),'5155','the longest wait stands first');
+ assert.ok((await asked(page)).includes(0));
+ const home=await go(t,'home',{setup});await home.waitForFunction(()=>window.calls.some(c=>c[0]==='admin_rounds'&&c[1].p_status==='submitted'&&c[1].p_offset===8));
+});
