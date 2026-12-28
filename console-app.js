@@ -1377,7 +1377,7 @@ async function loadCatalogue(inquiries){
  if(c.tab==='offers'&&c.offerView==='report')void loadOfferReport();
  try{const data=await backend.catalogue();if(read===catalogueRead&&snapshot===generation){c.data=data&&Array.isArray(data.products)?data:{products:[],collections:[],tags:[]};if(c.availability)c.data.availability=c.availability;if(state.scoped&&state.route==='catalogue')state.data.products=c.data.products;}}
  catch(e){if(read===catalogueRead&&snapshot===generation)c.error=arabicError(e,'تعذّر تحميل المنتجات والأصناف.');}
- finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();c.rankPulse=false;void priceWork.learn();}
+ finally{if(read===catalogueRead&&snapshot===generation){c.loading=false;c.selected=c.selected.filter(id=>c.data?.products.some(p=>p.id===id));if(state.route==='catalogue')paintCatalogue();c.rankPulse=false;}
   if(read===catalogueRead||snapshot!==generation)for(const done of catalogueWaiters.splice(0))done();}
 }
 function paintCatalogue(){
@@ -1404,6 +1404,8 @@ function paintCatalogue(){
  const tab=document.querySelector('#page .compact-tabs [aria-selected="true"]'),row=tab?.parentElement;
  if(row&&tabChanged){if(row.scrollWidth>row.clientWidth){const r=tab.getBoundingClientRect(),b=row.getBoundingClientRect();if(r.left<b.left)row.scrollLeft-=b.left-r.left+12;else if(r.right>b.right)row.scrollLeft+=r.right-b.right+12;}}
  else if(row&&scrolled)row.scrollLeft=scrolled;
+ // Where its button stands: whether the server has the table of prices, asked after the products came.
+ if(!state.catalogue.loading)void priceWork.learn();
  // A ranking option keeps the focus on the chosen option of its own group (the bar or the filters sheet).
  if(key){const next=document.querySelector(group?`[data-cat-filter="${key}"][name="${group}"]:checked`:'[data-cat-filter="'+key+'"]');next?.focus({preventScroll:true});if(start!=null)try{next.setSelectionRange(start,start);}catch{}}
 }
