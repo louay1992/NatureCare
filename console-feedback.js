@@ -437,8 +437,10 @@ export function createLeaveGuard(confirm=async()=>true){
  const held=scope=>[...parts.values()].filter(p=>{if(scope&&p.scope!==scope)return false;try{return Boolean(p.dirty());}catch{return false;}});
  const open=scope=>scope&&typeof scope!=='string'?forms(scope):[...held(scope),...scope&&scope!=='page'?[]:forms(globalThis.document)];
  const guard={
-  add(name,{dirty,discard,scope='page',about}){const part={dirty,discard,scope,about};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
+  add(name,{dirty,discard,scope='page',about,saving}){const part={dirty,discard,scope,about,saving};parts.set(name,part);return ()=>{if(parts.get(name)===part)parts.delete(name);};},
   dirty:scope=>open(scope).length>0,
+  /** A part is being saved: nothing to ask about, and a reload would cut it. */
+  saving:()=>[...parts.values()].some(p=>p.saving?.()),
   saved(form){typed.delete(form);},
   /** A form drawn again with the text that was typed in it. */
   typed(form){typed.add(form);},

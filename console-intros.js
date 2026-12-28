@@ -527,6 +527,10 @@ export function createIntroCenter({ client, confirm, verifyOwner }) {
   return {
     root,
     reload,
+    // A film chosen here and not in the library yet.
+    get draft() {
+      return Boolean(draft);
+    },
     destroy() {
       dead = true;
       controller.abort();

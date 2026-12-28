@@ -461,8 +461,8 @@ const sorts=createSorts({probe:()=>backend.listsSort(),reveal:revealPaged,own:{o
  learned(){if(state.route==='orders'&&state.orders.result)paintOrders();else if(state.route==='teams')paintTeams();else if(state.route==='staff')paintUsers();else if(inventoryRoute())paintInventory();}});
 state.sorts=sorts;
 // «صدرت نسخة جديدة» (console-version.js). Whatever a reload would lose holds the update back: what the browser itself would ask
-// about (unsaved), a form that is open, and rows that are ticked.
-const version=createVersion({notify,state,user:()=>state.user?.id||'',held:()=>unsaved()||editor!==null&&sheet.open||work.held||state.catalogue.selected.length>0,
+// about (unsaved), what is being saved, a form that is open, and rows that are ticked.
+const version=createVersion({notify,state,user:()=>state.user?.id||'',held:()=>unsaved()||leaveGuard.saving()||investWork.uploading()||adminAi.held||editor!==null&&sheet.open||work.held||state.catalogue.selected.length>0,
  record:()=>sheet.open&&!linked?returnKey:null,moved(y){if(sheet.open)listScroll=y;},spot:route=>({profitability,telecom,tsa:treasury,[FINANCIAL_STATEMENTS_ROUTE]:financialStatements,[CUSTODY_AUDIT_ROUTE]:custodyAudit}[route]?.spot),sorts,
  page:{of:route=>route==='catalogue'&&state.catalogue.page?.offset||0,put(route,offset){const c=state.catalogue;if(route==='catalogue')c.page={offset,query:catalogueSlice(c,[],sorts.of('products')).query};}}});
 // What those steps are, the state in the row, and the next order that waits (console-order-steps.js).
@@ -4711,7 +4711,7 @@ window.addEventListener('popstate',async e=>{
  if(target>0&&came.record&&!sheet.open&&(route===state.route||await asked))void follow(came,{entry:target});
 });
 
-const unsaved=()=>leaveGuard.dirty()||busy||!!goalsAdmin?.dirty||!!downloadStudio?.dirty||!!club?.draft||!!investWork.draft()||!!custodyAudit.draft()||!!inquiriesWork.draft();
+const unsaved=()=>leaveGuard.dirty()||busy||!!goalsAdmin?.dirty||!!downloadStudio?.dirty||!!club?.draft||!!investWork.draft()||!!introCenter?.draft||!!custodyAudit.draft()||!!inquiriesWork.draft();
 window.addEventListener('beforeunload',e=>{if(unsaved()){e.preventDefault();e.returnValue='';}});
 // The account asked again: true when it may go on. No answer keeps the console, the open window and what was typed, under the
 // strip (verifyAccess told console-access.js); anything else the server says closes the console as it is read.
