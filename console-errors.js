@@ -82,10 +82,11 @@ export async function serviceError(error,fallback){
 
 // A database call only reads unless its name carries a verb of change. The few functions that do both say which in their
 // action, or read when their settings are null or when they are asked only for a review (p_preview).
-// tests/console-feedback.test.cjs compares this with the migrations.
+// tests/console-feedback.test.cjs compares this with the migrations. READS are lists whose name carries such a verb.
 const VERB=/(?:^|_)(?:ack|action|activate|adjust|answer|approve|archive|assign|attribution|bulk|cancel|change|close|confirm|control|create|cutout|decide|decision|delete|deliver|duplicate|edit|expense|expiry|fix|import|invite|issue|link|manage|pause|pay|prepare|progress|queue|reassign|receive|reorder|restore|resume|revoke|rotate|run|save|send|set|settle|setup|share|start|stop|submit|subscribe|update)(?:_|$)|^return_/;
-const CHANGES=new Set(['admin_custody_audit_request','admin_followup_result','admin_plus_draw','admin_incentive_review','admin_offer_customer_app','admin_orders_postpone','admin_orders_status','admin_orders_undo','admin_offer_everywhere','earnings_admin_withdrawal','express_staff','invest_admin_cash_deposit',
+const CHANGES=new Set(['admin_notifications_read','admin_custody_audit_request','admin_followup_result','admin_plus_draw','admin_incentive_review','admin_offer_customer_app','admin_orders_postpone','admin_orders_status','admin_orders_undo','admin_offer_everywhere','earnings_admin_withdrawal','express_staff','invest_admin_cash_deposit',
  'invest_admin_settings','owner_request_backup','peer_transfer_settings','peer_transfer_captain_policy']);
+const READS=new Set(['admin_exchange_queue']);
 const LOOKS=/_(?:page|details?|context|preview)$/,LOOKING=/^(?:list|read|view|get|context|details?|products|overview|summary|history|report|status|preview|page|open|load|search|orders|options|rows|export)$/;
 export function writes(url,init={}){
  const method=String(init?.method||'GET').toUpperCase(),{pathname}=new URL(String(url?.url??url),'http://console.local');
@@ -94,7 +95,7 @@ export function writes(url,init={}){
  const name=pathname.split('/rpc/')[1];if(!name)return true;
  let body=null;try{body=JSON.parse(init.body);}catch{}
  if(typeof body?.p_action==='string'&&LOOKING.test(body.p_action)||body?.p_settings===null||body?.p_policy===null||body?.p_preview===true)return false;
- return typeof body?.p_action==='string'||CHANGES.has(name)||VERB.test(name)&&!LOOKS.test(name);
+ return typeof body?.p_action==='string'||CHANGES.has(name)||VERB.test(name)&&!LOOKS.test(name)&&!READS.has(name);
 }
 
 /** The failure of a request that was not sent at all, in the shape the database client reads. */

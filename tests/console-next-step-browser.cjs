@@ -12,6 +12,7 @@ const setup=()=>{
  window.replies={
   earnings_admin_pickups:()=>({requests,captains:[{id:id(1),name:'سامي'}],provinces:[],settings:{},counts:{all:4,pending:3,unassigned:1,paid:1,rejected:0,cancelled:0,pending_amount:95000,pending_net:90000}}),
   exchange_api:a=>a.p_action==='options'?{captains:[],warehouses:[]}:a.p_action==='context'?{order:{id:id(160),order_no:160},cases,items:[]}:cases,
+  admin_exchange_queue:()=>({total:cases.length,counts:{all:cases.length,pending:0,urgent:0,action:0},rows:cases}),
  };
 };
 const bar=(page,box='#sheet')=>page.locator(box+' .sheet-footer.order-manage');

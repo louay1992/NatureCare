@@ -9,6 +9,7 @@ import {escapeHTML as E, money, number, longDate, dateTime, longDateTime, sheetS
 
 export const services = {syriatel:'رصيد سيريتل',mtn:'رصيد MTN',syriatel_bill:'فاتورة سيرياتيل',mtn_bill:'فاتورة MTN',syriatel_cash:'سيريتل كاش',mtn_cash:'MTN Cash'};
 export const statuses = {wait:'معلّقة',accept:'ناجحة',reject:'مرفوضة',refunded:'مستردّة'};
+export const waits = {review:'بانتظار التحقق',credit:'بانتظار ردّ الكلفة'};
 export const kinds = {charge:'كلفة تحويل',credit:'ردّ الكلفة',payment:'دفعة',payment_reversal:'عكس دفعة'};
 const membership = {active:'نشط',invited:'بانتظار التفعيل',sending:'قيد الإرسال',disabled:'موقوف',failed:'تعذّر الإرسال',expired:'منتهية'};
 const svg = name => '<svg class="icon" aria-hidden="true"><use href="/console-assets/icons.svg#'+name+'"></use></svg>';
@@ -32,7 +33,7 @@ const balance=v=>Number(v)<0?'رصيد لدى الوسيط':'مستحق للوس
 const signed=v=>money(Math.abs(v))+' · '+balance(v);
 export const tabs={orders:['التحويلات','device-mobile'],entries:['كشف الوسيط','wallet'],tariffs:['التسعير','percent'],members:['المستخدمون','users-three'],audit:['التدقيق','shield-check']};
 export const spinner=(msg='جارٍ مطابقة الحساب…')=>`<div class="tc-loading" role="status">${svg('wallet')}${msg}</div>`;
-export function frame(d,tab,f,broker) {
+export function frame(d,tab,f,broker,waiting=false) {
  const id=d.provider_id,p=d.providers.find(x=>x.id===id);
  const select=broker?`<b>${E(p?.name)}</b>`:sel('الوسيط','provider',providers(d),id);
  const pay=p&&(!broker||d.allow_payments)?btn('payment',p.mode==='prepaid'?'تسجيل تغذية':'تسجيل دفعة','credit-card','tc-primary'):'';
@@ -47,7 +48,7 @@ export function frame(d,tab,f,broker) {
  ${pay}</div></section>
  <div data-summary></div>
  ${p?`${parts}
- ${filters(f,tab,broker)}`:''}<section class="tc-results"></section>`;
+ ${filters(f,tab,broker,waiting)}`:''}<section class="tc-results"></section>`;
 }
 // On a phone the balance and its state are one line; the limits, the alerts and the account's settings unfold.
 function fundsFold(f,p){
@@ -84,14 +85,14 @@ export function summary(d,broker){
  ${metric('الدفعات',payments,'صافي الدفعات المثبتة')}${metric('بانتظار المطابقة',pending_credit,'ردود كلفة الوسيط')}</div>${small?'':`
  <div class="tc-line"><small>إجماليات الحساب لكل الفترات · ${longDateTime(new Date())}</small>${broker?'':btn('editProvider',p.enabled?'إعدادات الوسيط':'الشحن متوقف · الإعدادات','gear-six')}</div>`}`;
 }
-// The same fields stand above the table on a wide screen and in the window that a phone opens.
-export function filterForm(f,t,b){
- return `<form class="tc-filters">${t==='orders'?inp(b?'مرجع المزوّد أو آخر 4 أرقام':'الاسم أو الرقم أو المرجع','q',f.q,'type="search" maxlength="100"')+sel('الخدمة','service',{'':'كل الخدمات',...services},f.service)+sel('الحالة','status',{'':'كل الحالات',...statuses},f.status):t==='entries'?sel('الحركة','kind',{'':'كل الحركات',...kinds},f.kind):''}
+// The same fields stand above the table on a wide screen and in the window that a phone opens. `w`: the server knows what waits.
+export function filterForm(f,t,b,w=false){
+ return `<form class="tc-filters">${t==='orders'?inp(b?'مرجع المزوّد أو آخر 4 أرقام':'الاسم أو الرقم أو المرجع','q',f.q,'type="search" maxlength="100"')+sel('الخدمة','service',{'':'كل الخدمات',...services},f.service)+sel('الحالة','status',{'':'كل الحالات',...statuses},f.status)+(!b&&(w||f.waiting)?sel('بحاجة لإجراء','waiting',{'':'الكل',...waits},f.waiting):''):t==='entries'?sel('الحركة','kind',{'':'كل الحركات',...kinds},f.kind):''}
  ${inp('من','from',f.from,'type="date"')}${inp('إلى','to',f.to,'type="date"')}<div class="tc-actions"><button class="tc-btn tc-primary">بحث</button>${btn('clear','مسح')}${!b&&t!=='audit'?btn('export','Excel','download-simple'):''}</div></form>`;
 }
-function filters(f,t,b){
+function filters(f,t,b,w){
  if(t==='members'||t==='tariffs')return '';
- return btn('filters',Object.keys(f).length?'تعديل الفلاتر المطبّقة':'البحث والفلترة','sliders-horizontal','tc-expand').replace('<button','<button aria-expanded="false"')+filterForm(f,t,b);
+ return btn('filters',Object.keys(f).length?'تعديل الفلاتر المطبّقة':'البحث والفلترة','sliders-horizontal','tc-expand').replace('<button','<button aria-expanded="false"')+filterForm(f,t,b,w);
 }
 const nothing=t=>`<p class="tc-empty">${svg('info')}${t}</p>`;
 export function columns(tab,broker){

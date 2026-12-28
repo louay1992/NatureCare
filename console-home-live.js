@@ -110,6 +110,12 @@ function attention(root,after){
  const list=root.querySelector('[data-attention-list]'),next=after.querySelector('[data-attention-list]');
  if(!list||list.dataset.loaded!=='true')return [];
  const all=scope=>[...scope.querySelectorAll('.attention-group>.attention-row')],end=list.querySelector('.attention-empty');
+ // The places kept for the work outside the orders list, or the word that it could not be read: the rows take them over.
+ const slot=list.querySelector('[data-waiting-slot]'),besides=[...next.querySelectorAll('[data-waiting-slot]>:not(.attention-row)')],now=slot?[...slot.children].filter(n=>!n.matches('.attention-row')):[];
+ if(slot&&(now.length!==besides.length||now.some((n,i)=>!n.isEqualNode(besides[i])))){
+  const at=document.activeElement,held=now.some(n=>n.contains(at)||(!at||at===document.body)&&n.querySelector('[aria-busy=true]'));now.forEach(n=>n.remove());slot.append(...besides.map(copy));
+  if(held)(slot.querySelector('.waiting-fault button')||document.getElementById('attention-title'))?.focus({preventScroll:true});
+ }
  return rows(all(list),all(next),{key:'attentionKey',gone:row=>over(row,ROW_OVER),
   update(old,row){
    const said=heading(old);

@@ -86,7 +86,7 @@ const READ_ACTIONS = new Set([
  'ca-excel','ca-print','ca-export-cancel','ca-filter','ca-history-filter','ca-report-retry',
  'appearance','ambience','keys-help','keys-close','close','search','search-close','search-result','search-retry','route','refresh','logout','profile','menu','sidebar-toggle',
  // A read that failed is asked for again.
- 'order-reread','order-known-retry','home-retry','trends-retry','audit-retry','payment-stats-retry','coverage-retry','inventory-retry','inv-terms-retry','peer-summary-retry',
+ 'waiting-open','waiting-retry','notifications','notice-open','notice-read','notices-all','notices-more','notices-filter','notices-every','notices-retry','notices-refresh','order-reread','order-known-retry','home-retry','trends-retry','audit-retry','payment-stats-retry','coverage-retry','inventory-retry','inv-terms-retry','peer-summary-retry',
  'popover-close','record-back','link-copy','link-retry','way','filter-off','filters-off','order','order-status','order-view','order-sort','order-stale','order-filters-reset','order-filter-clear',
  'exchanges','exchanges-menu','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-gallery-plans','cat-price-guidance','cat-launch','cat-family',
  // Captains' payments and expenses: reading staff page through them and open one; its decision stays a write control.

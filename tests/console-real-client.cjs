@@ -10,6 +10,7 @@ const json=(status,body)=>({status,contentType:'application/json',headers:cors,b
 // What the account check needs to go on; it has its own handling of a lost connection.
 const ACCESS={my_access:{role:'full',perms:[],is_owner:true},subscription_access:{schema:1,allowed:true,configured:false}};
 const BOOT={commerce_admin_data:{categories:[],provinces:[{id:'p1',name:'دمشق',active:true}],areas:[],audit:[],teams:[],memberships:[],media:[],settings:{supervisor_min:5,supervisor_max:15}},
+ admin_waiting_work:{items:[]},admin_notifications:{filter:'all',total:0,unread:0,action_count:0,action:[],rows:[]},
  commerce_operations_summary:{waiting:[],waiting_count:0,reservations:[]},admin_attention:{items:[],at:'2026-12-20T10:00:00Z'},
  admin_marketer_programme:{club_schema:1,claims:[],tiers:[],campaigns:[],collections:[],voucher_schema:1,voucher_metrics:{},vouchers:[]}};
 const types={'.js':'text/javascript','.css':'text/css','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.ttf':'font/ttf'};

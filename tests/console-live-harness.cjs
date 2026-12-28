@@ -214,6 +214,9 @@ window.supabase={createClient:()=>({
   if(name==='stock_transfer_details')return answer(S.transfers.find(t=>t.id===args.p_id));
   if(name==='admin_stock_attention')return answer(S.supply);
   if(name==='admin_attention')return answer({items:S.attention});
+  // Nothing waits outside the orders, and no notice came (console-waiting.js, console-notices.js): a test that wants some replies itself.
+  if(name==='admin_waiting_work')return answer({items:[]});
+  if(name==='admin_notifications')return answer({filter:args.p_filter,total:0,unread:0,action_count:0,action:[],rows:[]});
   if(name==='admin_home_trends')return answer(S.trends);
   if(name==='peer_transfer_attention')return answer(S.peer);
   if(name==='admin_rounds')return answer({rows:[],open:S.rounds});

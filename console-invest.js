@@ -37,7 +37,7 @@ export function investController(ctx) {
   const fresh = (key, session) => { const mine = seq[key] = (seq[key] || 0) + 1; return () => mine === seq[key] && session === ctx.session(); };
 
   async function call(name, args = {}) {
-    const r = await backend.client.rpc(name, args);
+    const r = await backend.request(name, args);
     if (!r.error) return r.data;
     const code = String(r.error.code || ''), raw = rawText(r.error), missing = ['PGRST202', '42883'].includes(code) || /could not find the function/i.test(raw);
     // A refusal by the server always carries an SQLSTATE; an error without one never reached a decision.
