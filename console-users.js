@@ -79,7 +79,7 @@ function adminAccounts(u){
   const permissions=ADMIN_SCOPES.filter(([id])=>a.permissions?.includes(id)).map(([,label])=>label);
   const status=ADMIN_STATUSES[a.status]||ADMIN_STATUSES.pending;
   const access=a.role==='full'?'قراءة وتعديل لكل الأقسام':permissionLabel(a.permissions)||permissions.join(' · ')||'صلاحيات مخصّصة';
-  if(onPhone())return phoneCard({cls:'admin-account-card',action:a.status!=='deleting'?'users-edit-access':'',value:a.email,label:'تعديل صلاحيات '+(a.name||a.email),title:a.name||'حساب إداري',tag:badge(...status),lines:[{html:`<bdi>${E(a.email)}</bdi>`},{short:access}]});
+  if(onPhone())return phoneCard({cls:'admin-account-card',action:a.status!=='deleting'?'users-edit-access':'',value:a.email,title:a.name||'حساب إداري',tag:badge(...status),lines:[{html:`<bdi>${E(a.email)}</bdi>`},{short:access,html:E(access)+(a.status!=='deleting'?'<span class="sr-only">، تعديل الصلاحيات</span>':'')}]});
   return `<article class="list-row admin-account-row"><div><h3>${E(a.name||'حساب إداري')}</h3><bdi>${E(a.email)}</bdi><p>${E(access)}</p></div><div class="admin-account-actions">${badge(...status)}${a.status!=='deleting'?button('تعديل الصلاحيات','users-edit-access',a.email,'secondary','pencil-simple'):''}</div></article>`;
  }).join('')}</div>`;
 }
