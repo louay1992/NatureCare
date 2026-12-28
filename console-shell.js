@@ -163,10 +163,9 @@ function placeBars(next,still){
  bars=next;
 }
 export function watchBars(){
- const root=document.documentElement,sizes={};
+ const root=document.documentElement,sizes={};let room=0;
  // The page is led by a finger or a wheel. Reached by keys or by a screen reader, which scroll it too, the bars stand.
  let finger=false;
- const size=(name,px)=>{if(sizes[name]!==px){sizes[name]=px;root.style.setProperty(name,px+'px');}};
  const beside=(bar,way)=>{let at=bar[way];while(at&&!at.getClientRects().length)at=at[way];return at?.getBoundingClientRect();};
  const inUse=bar=>{const a=document.activeElement;return !!bar.querySelector('details[open]')||bar.contains(a)&&a.matches('input:not([type=checkbox],[type=radio]),textarea,:focus-visible');};
  // The place a bar has in the page is out of sight, so its leaving opens no gap there. On a short screen the toolbar
@@ -178,8 +177,11 @@ export function watchBars(){
  // A tall toolbar holds only its search and filters: the rows over them scroll away with the page.
  const measure=bar=>{
   const style=bar&&getComputedStyle(bar),held=style?.position==='sticky',from=held&&(bar.querySelector('.page-search')||bar.querySelector('.compact-tabs')),first=bar?.firstElementChild;
-  const lead=from&&from.offsetTop>=first.offsetTop+first.offsetHeight?from.offsetTop-(parseFloat(style.rowGap)||0):0;
-  size('--bar-lead',lead);size('--bar-h',held?bar.offsetHeight-lead:0);
+  const above=from&&from.offsetTop>=first.offsetTop+first.offsetHeight?from.offsetTop-(parseFloat(style.rowGap)||0):0,under=held?bar.offsetHeight-above:0;
+  // A variable of the root is a new style for every element of the page: a section without a bar leaves both as they were.
+  if(bar)for(const [name,px] of [['--bar-lead',above],['--bar-h',under]])if(sizes[name]!==px)root.style.setProperty(name,(sizes[name]=px)+'px');
+  // What a key reaches under the standing bar stops below it.
+  if(under!==room)root.style.scrollPaddingBlockStart=(room=under)+'px';
  };
  const check=()=>{
   const shown=phone()?[...document.querySelectorAll(BARS)]:[];

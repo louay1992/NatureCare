@@ -95,6 +95,8 @@ function inspectTable(table, spec) {
   const labels = Array.from(table.tHead.rows[0].cells,cell=>cell.textContent.trim() || 'الإجراءات');
   const rows = [];
   for (const row of table.rows) {
+    // Cells that were moved before go back to their columns first; a row that came since stands as it was drawn.
+    if (row.cells.length && !row.querySelector(':scope > :not([data-wt-col])')) row.append(...[...row.cells].sort((a,b)=>a.dataset.wtCol-b.dataset.wtCol));
     let id = 0;
     const cells = [];
     for (const cell of row.cells) {
@@ -222,9 +224,17 @@ export function setupWorkTables(storageKey, state) {
     if (!spec) { view = null; if(state.route==='teams')highlight(); return; }
     const table = page.querySelector(spec.selector);
     if (!table) { view = null; highlight(); return; }
-    if (view?.table === table) return;
+    // A table that stays while its rows change in place holds rows this one has not seen.
+    const known = view?.table === table;
+    if (known && !table.querySelector('tr > :not([data-wt-col])')) return;
     view = inspectTable(table,spec);
     if (!view) return;
+    if (known) {
+      if (spec.key.startsWith('staff-')) collapseActions(table);
+      renderColumns(view,read(spec));
+      highlight(page.querySelector('[data-current]'));
+      return;
+    }
     const scroller = table.parentElement;
     scroller.classList.add('wt-scroll');
     table.classList.add('wt-table');
@@ -281,7 +291,8 @@ export function setupWorkTables(storageKey, state) {
   // Existing list renderers replace #page children for all data and paging changes.
   const watcher = new MutationObserver(changes=>{
     // A slot drawn again in place (data-wt-slot: the catalogue's list) holds a new table too.
-    if (changes.some(change=>change.type==='childList' && (change.target===page || change.target.hasAttribute?.('data-wt-slot')))) enhance();
+    // So does a page brought up to date in place (patchHTML).
+    if (changes.some(change=>change.type==='childList' && (change.target===page || change.target.hasAttribute?.('data-wt-slot') || change.target.closest?.('.table-scroll,.paged,tr') || [...change.addedNodes].some(n=>n.nodeType===1 && (n.matches('table') || n.querySelector('table')))))) enhance();
     if (changes.some(change=>change.type==='attributes')) {
       const current = page.querySelector('[data-current]');
       if (current) highlight(current);

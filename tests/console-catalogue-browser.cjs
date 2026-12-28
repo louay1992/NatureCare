@@ -230,7 +230,8 @@ window.supabase={createClient:()=>({
   // 3b) Stopping the sale answers in the editor, which stays open, and the message takes it back. The undo returns the
   // sale only while this press is still its last change.
   const sale=async()=>(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_products_bulk'&&/^(stop|resume)$/.test(c[1].p_action)).map(c=>c[1].p_action)));
-  const said=text=>page.locator('#toast .nc-message',{hasText:text});
+  // The message before it may still be leaving when the next one says the same.
+  const said=text=>page.locator('#toast .nc-message:not([data-state=leaving])',{hasText:text});
   await rows.filter({hasText:'ورد'}).locator('td').nth(3).click();await form.waitFor();
   await form.getByRole('tab',{name:'الأساسيات'}).click();await form.locator('[name=summary]').evaluate(el=>{el.value='ملخص لم يُحفظ';el.dispatchEvent(new Event('input',{bubbles:true}));});
   await form.getByRole('tab',{name:/العرض والنشر/}).click();

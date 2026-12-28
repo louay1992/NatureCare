@@ -2488,8 +2488,6 @@ html[data-nc-motion='reduce'] #sheet::backdrop,:root[data-motion=reduced] #sheet
  /* A button that floats over the list is no part of the bar: it stays and it answers. */
  .bars-away :is(.orders-bar [data-action=offer-new],.catalogue-panel.is-phone .orders-bar-end>[data-action=edit]){translate:none;pointer-events:auto}
  .bars-still .orders-bar::before,.bars-still :is(.orders-bar>*,.orders-bar-end>*,.club-nav,.inv-nav,.incs-dock){transition:none}
- /* What a key reaches under the standing bar stops below it. */
- html{scroll-padding-block-start:var(--bar-h,0px)}
  .orders-bar{transition:z-index 0s .2s}
  .orders-bar:has(details[open]){z-index:45;transition:none}
  .orders-bar .orders-title{font-size:20px;flex:1 1 auto}

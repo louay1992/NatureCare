@@ -187,9 +187,13 @@ export { setupRail, paintSections } from './console-daily-nav.js'
 // a move in (an indicator, a shortcut: from the left in right-to-left) or through the history (Back from the right,
 // Forward from the left). Only the page fades and only its title moves: a transform on #page would also move the fixed
 // toolbars. The console's one ease-out, read from the page (console.css --ease-out), with its value as the fallback.
+// Read once, as the console opens: asked while a section is being built, it has the browser style all of it first.
+let ease = ''
 const routeEase = () =>
-  getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim() || 'cubic-bezier(.16,1,.3,1)'
-let arriving = null
+  (ease ||= getComputedStyle(document.documentElement).getPropertyValue('--ease-out').trim() || 'cubic-bezier(.16,1,.3,1)')
+globalThis.addEventListener?.('load', () => routeEase(), { once: true })
+let arriving = null, fading = null
+const shown = () => document.getElementById('main')?.dataset.route
 export function enterSection(kind = 'fade') {
   const target = document.getElementById('page')
   arriving = null
@@ -200,17 +204,19 @@ export function enterSection(kind = 'fade') {
   )
     return
   if (typeof target.animate !== 'function') return
-  for (const a of target.getAnimations()) if (a.id === 'nc-route') a.cancel()
+  // Kept, not asked of the page: that question lays the whole new section out before it is finished.
+  fading?.cancel()
   const timing = { id: 'nc-route', duration: kind === 'fade' ? 180 : 280, easing: routeEase() }
-  target.animate([{ opacity: 0.3 }, { opacity: 1 }], timing)
-  arriving = { x: kind === 'back' ? 12 : kind === 'forward' ? -12 : 0, timing, at: performance.now() }
+  fading = target.animate([{ opacity: 0.3 }, { opacity: 1 }], timing)
+  arriving = { x: kind === 'back' ? 12 : kind === 'forward' ? -12 : 0, timing, at: performance.now(), route: shown() }
   continueSection()
 }
 
 // The page was drawn again while it was arriving (its data landed): the new title continues the same move from where
 // the old one was, so the slide is never cut short.
 export function continueSection() {
-  if (!arriving || !arriving.x) return
+  // The title of the section after it is not its own: that one arrives by its own move.
+  if (!arriving || !arriving.x || arriving.route !== shown()) return
   const elapsed = performance.now() - arriving.at
   if (elapsed >= arriving.timing.duration) {
     arriving = null

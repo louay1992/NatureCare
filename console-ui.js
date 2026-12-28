@@ -81,13 +81,14 @@ function relevant(records){
 }
 export function watchTabs(){
  const options={subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-selected','aria-pressed','aria-current','hidden']};
- // A mutation callback runs before the next paint, so the selected tab never flashes its own background first.
- const observer=new MutationObserver(records=>{if(!relevant(records))return;observer.disconnect();try{paintTabs();}finally{observer.takeRecords();observer.observe(document.body,options);}});
+ // Once a frame and before it is painted, so the selected tab never flashes its own background first; not at each change of
+ // the page: the places it reads would have the browser lay out a page that is still being built.
+ let frame=0;
+ const observer=new MutationObserver(records=>{if(!frame&&relevant(records))settle();});
  observer.observe(document.body,options);
  const chose=e=>{if(e.target.closest?.(TABLISTS))chosenAt=Date.now();};
  document.addEventListener('pointerdown',chose,true);
- let frame;
- settle=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{observer.disconnect();try{paintTabs();}finally{observer.takeRecords();observer.observe(document.body,options);}});};
+ settle=()=>{if(frame)return;frame=requestAnimationFrame(()=>{frame=0;observer.disconnect();try{paintTabs();}finally{observer.takeRecords();observer.observe(document.body,options);}});};
  addEventListener('resize',settle);
  document.fonts?.ready.then(settle);
 }

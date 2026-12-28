@@ -379,7 +379,8 @@ export function setupRail(key, notify, icon, routes = ROUTES) {
     reveal()
     paint()
     mobileTabs()
-    if (changed) sight()
+    // After the new section is laid out: asked in the middle of its building, the menu's height costs that of the page too.
+    if (changed) requestAnimationFrame(sight)
   })
   watcher.observe(rail.querySelector('nav'), { subtree: true, attributes: true, attributeFilter: ['aria-current', 'href', 'hidden', 'data-routes'] })
   return () => watcher.disconnect()

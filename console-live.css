@@ -1,3 +1,4 @@
+@property --live-shelf { syntax: '<length>'; inherits: false; initial-value: 0px; }
 /* The live sections (console-live-view.js, docs/console-realtime.ar.md): the connection's state beside the title, the
    button for what is waiting, the tint over what just changed, and the notice over a record that changed while edited.
    Motion: an arrival is calm (220 ms), a leave is shorter (140 ms), a change fades once; nothing loops. */
@@ -203,7 +204,8 @@ html[data-nc-style] #sheet:has(.live-notice) { scroll-padding-block-end: var(--l
   .live-state > span:not(.sr-only) { display: none; }
 }
 @media (max-width: 760px) {
-  /* Within thumb reach: a strip that slides from behind the shelf of the section's actions, or the tab bar. */
+  /* Within thumb reach: a strip that slides from behind the shelf of the section's actions, or the tab bar. The height of
+     that shelf is told to the strip and to #main alone (measure() in console-live-view.js). */
   .live-strip {
     position: fixed;
     inset-inline: 0;

@@ -376,6 +376,10 @@
  .cat-lines-all input{margin:12px}
  .cat-lines{border-top:1px solid var(--nc-border);padding-bottom:4px}
  .cat-line{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:stretch;border-bottom:1px solid var(--nc-border);padding-inline-start:6px;scroll-margin-block:calc(80px + var(--safe-t,0px)) calc(var(--tabbar-h) + 24px)}
+ /* Read from its top, a list is laid out as it comes to the screen: what is under the screen keeps the place of a usual row
+    until then, and its true height afterwards. The rest follows a few rows at a time (layRest() in console-app.js). */
+ #page[data-from-top] :is(.order-card,.cat-lines>.cat-line):not([data-laid]){content-visibility:auto;contain-intrinsic-block-size:auto 88px}
+ #page[data-from-top] .order-card{contain-intrinsic-block-size:auto 232px}
  .cat-line-pick{display:grid;place-items:center;min-height:44px;cursor:pointer}
  .cat-line-open{display:grid;grid-template-columns:56px minmax(0,1fr) 20px;align-items:center;gap:10px;min-height:76px;padding:8px 14px 8px 12px;padding-inline:4px 14px;border:0;background:none;color:var(--nc-text);font:inherit;text-align:start;cursor:pointer;transition:background-color .18s}
  .cat-line-open:active{background:var(--nc-tint)}

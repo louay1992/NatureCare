@@ -32,7 +32,8 @@ function attributes(live,before,after){
 }
 function children(live,before,after){
  const kids=own(live),was=drawn(before),next=drawn(after);
- if(kids.length!==was.length){live.replaceChildren(...next.map(n=>document.importNode(n,true)));return;}
+ // A row with another number of cells is made anew: its cells may stand in the staff member's own order.
+ if(kids.length!==was.length||live.nodeName==='TR'&&was.length!==next.length){live.replaceChildren(...next.map(n=>document.importNode(n,true)));return;}
  const pool=new Map();
  was.forEach((n,i)=>{const k=sign(n);pool.has(k)?pool.get(k).push(i):pool.set(k,[i]);});
  const pairs=next.map(n=>[n,pool.get(sign(n))?.shift()]),kept=new Set(pairs.map(([,i])=>i));
@@ -57,8 +58,10 @@ export function patch(live,before,after){
  children(live,before,after);
 }
 /** Brings live (drawn from `before`) to `after`; both are HTML. False when live no longer matches what was drawn. */
+let read={html:null};// What it was brought to last is what it is drawn from next: read once.
 export function patchHTML(live,before,after){
- const was=parse(before),now=parse(after);
+ const was=read.html===before?read.tree:parse(before),now=parse(after);
+ read={html:after,tree:now};
  if(own(live).length!==was.childNodes.length)return false;
  const focused=document.activeElement,key=live.contains(focused)&&focused.dataset?.action?`[data-action="${CSS.escape(focused.dataset.action)}"][data-value="${CSS.escape(focused.dataset.value||'')}"]`:null;
  children(live,was,now);
@@ -253,9 +256,15 @@ export function consoleLive(host){
  // Another section is on screen: nothing of the one that was left is read out over it.
  const hush=()=>{for(const line of Object.values(told)){clearTimeout(line.timer);line.at=0;}clearTimeout(turnTimer);nextTurn=0;};
  // The strip stands on the shelf of the section's actions, whose height and place change with the keyboard and the turn
- // of the phone.
- const measure=()=>{const shelf=document.querySelector('#page .orders-bar-end');document.documentElement.style.setProperty('--live-shelf',(phone()&&shelf&&getComputedStyle(shelf).position==='fixed'?shelf.offsetHeight:0)+'px');};
- const shelfSize=typeof ResizeObserver==='function'?new ResizeObserver(measure):null;let shelfSeen=null;
+ // of the phone. Read only once the browser has laid the page out (the observer), never while a section is being drawn: there
+ // it cost a slow phone the layout of the whole list, several times over. Told to the two that use it, not to every element.
+ let shelfSeen=null,shelfRoom='';
+ const measure=()=>{
+  const room=(shelfSeen&&phone()&&getComputedStyle(shelfSeen).position==='fixed'?shelfSeen.offsetHeight:0)+'px',main=el('main');
+  if(room===shelfRoom)return;
+  shelfRoom=room;for(const node of [main,document.querySelector('.live-strip')])node?.style.setProperty('--live-shelf',room);
+ };
+ const shelfSize=typeof ResizeObserver==='function'?new ResizeObserver(measure):null;
  let shownText='';
  function chrome(){
   const p=parts();if(!p)return;
@@ -280,8 +289,7 @@ export function consoleLive(host){
    button.innerHTML='<span class="live-new-icon"></span><span class="live-new-text"></span>';button.hidden=true;home.append(button);
   }
   const shelf=document.querySelector('#page .orders-bar-end');
-  if(shelf!==shelfSeen){shelfSize?.disconnect();shelfSeen=shelf;if(shelf)shelfSize?.observe(shelf);}
-  measure();
+  if(shelf!==shelfSeen){shelfSize?.disconnect();shelfSeen=shelf;if(shelf)shelfSize?.observe(shelf);else measure();}
   if(text){
    const down=s.count&&s.arrivals.length&&sections[name].slice().result?.fresh?.rows[0]?.id!==s.arrivals[0];
    button.querySelector('.live-new-icon').innerHTML=icon(s.count?down?'caret-down':'caret-up':'arrows-clockwise');
@@ -409,7 +417,7 @@ export function consoleLive(host){
   rooms.follow(wanted());chrome();
  }
  const shown=()=>rooms?.visible(!document.hidden),connection=on=>()=>{online=on;rooms?.connected(on);chrome();};
- const events=[[document,'visibilitychange',shown],[window,'online',connection(true)],[window,'offline',connection(false)]];
+ const events=[[document,'visibilitychange',shown],[window,'online',connection(true)],[window,'offline',connection(false)],[window,'resize',()=>measure()]];
  let listening=false;
  return {
   /** After the console is drawn for a signed-in account: opens nothing until a live section is in view. */
@@ -426,7 +434,7 @@ export function consoleLive(host){
    follow();
   },
   stop(){
-   ++starting;rooms?.follow([]);rooms=null;records.clear();express=null;wasLive=false;shownText='';landing=null;clearTimeout(joiningTimer);hush();joiningSince=0;shelfSize?.disconnect();shelfSeen=null;
+   ++starting;rooms?.follow([]);rooms=null;records.clear();express=null;wasLive=false;shownText='';landing=null;clearTimeout(joiningTimer);hush();joiningSince=0;shelfSize?.disconnect();shelfSeen=null;shelfRoom='';
    if(listening){listening=false;for(const [target,type,fn] of events)target.removeEventListener(type,fn);}
    pages[painted]?.leave();painted=null;
    for(const node of marks.splice(0))node.remove();
