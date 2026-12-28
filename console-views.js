@@ -66,7 +66,8 @@ import {usersPage} from './console-users.js';
 import {teamsPage,teamsLine} from './console-teams.js';
 import {ordersPage} from './console-orders.js';
 import {cataloguePage} from './console-catalogue.js';
-import {homePage,attentionItems,auditPage} from './console-home.js';
+import {homePage,attentionItems} from './console-home.js';
+import {auditPage} from './console-audit.js';
 // Sections whose page is one list: on a desk their title takes little room, so that the rows start near the top.
 const LISTS=new Set(['teams','staff','stock','invoices','transfers','wait-supply','shipping','peer-stock','peer-cash','captain-requests','incentives','pickups','finance','activity','coverage','followups','decisions','rounds','versions']);
 // On a desk the head of a page's only list would say the page's title again: its line joins the title's, its action stands

@@ -57,7 +57,8 @@ import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteContro
 import {teamSheet,blankTeams,TEAM_PAGE,readTeamDirectory,teamWorkAction,teamWorkInput} from './console-teams.js';
 import {leadershipController,teamRequestsController,LEADERSHIP_ROUTE} from './console-leadership.js';
 import {inviteSheet,SALES_ROLES} from './marketer-app-links.js';
-import {attentionCount,syncAttention,paintHomeFaults,todaySlot,blankAudit,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE,OPEN,HOME_ORDERS,homeOrders,setHomeOrders} from './console-home.js';
+import {blankAudit,readAudit} from './console-audit.js';
+import {attentionCount,syncAttention,paintHomeFaults,todaySlot,paintPendingInvoices,PENDING_INVOICE_PAGE_SIZE,OPEN,HOME_ORDERS,homeOrders,setHomeOrders} from './console-home.js';
 import {paintHomeLive} from './console-home-live.js';
 import {blankCatalogue,cataloguePage,productStudio,studioMediaRow,studioIssues,readinessView,phonePreview,historyView,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,catalogueLines,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
  offerForm,offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,latinDigits,sortOffers,offerWhere,offerEffect,offerGiven,studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dateKey,saleState} from './console-catalogue.js';
@@ -1459,11 +1460,18 @@ async function runImport(){
 }
 // ---- Audit log ----
 let auditRead=0,auditTimer;
+const auditServer={};
 async function loadAudit(){
- const a=state.audit,read=++auditRead,snapshot=generation;a.loading=true;a.error='';
- try{const r=await backend.audit(Object.fromEntries(Object.entries(a.filters).filter(([,v])=>v)),a.offset);if(read===auditRead&&snapshot===generation)a.result=r&&Array.isArray(r.rows)?r:{total:0,offset:0,rows:[],kinds:[]};}
- catch(e){if(read===auditRead&&snapshot===generation)a.error=arabicError(e,'تعذّر تحميل السجل.');}
- finally{if(read===auditRead&&snapshot===generation){a.loading=false;if(state.route==='activity'){const active=document.activeElement,key=active?.dataset?.auditFilter;render();if(key)document.querySelector('[data-audit-filter="'+key+'"]')?.focus({preventScroll:true});}}}
+ const a=state.audit,read=++auditRead,snapshot=generation,current=()=>read===auditRead&&snapshot===generation;a.loading=true;a.error='';
+ const draw=()=>{
+  a.loading=false;if(state.route!=='activity')return;
+  // The values that come after the list make its rows taller: the row at the top of the screen stays where it is.
+  const active=document.activeElement,key=active?.dataset?.auditFilter,row=scrollY>0&&[...document.querySelectorAll('[data-audit-row]')].find(x=>x.getBoundingClientRect().top>=0),top=row&&row.getBoundingClientRect().top;
+  render();if(key)document.querySelector('[data-audit-filter="'+key+'"]')?.focus({preventScroll:true});
+  const same=row&&document.querySelector(`[data-audit-row="${CSS.escape(row.dataset.auditRow)}"]`);if(same)scrollBy({top:same.getBoundingClientRect().top-top,behavior:'instant'});
+ };
+ try{await readAudit(backend,Object.fromEntries(Object.entries(a.filters).filter(([,v])=>v)),a.offset,result=>{if(current()){a.result=result;draw();}},{model:auditServer});}
+ catch(e){if(current()){a.error=arabicError(e,'تعذّر تحميل السجل.');draw();}}
 }
 // ---- Catalogue centre ----
 let catalogueRead=0,studioTimer,studioFiles=new Map(),studioMode='card';

@@ -159,7 +159,9 @@ jobs:
               node tests/console-list-sorts-browser.cjs
               node tests/console-list-steps-browser.cjs
           - group: links
-            commands: node tests/console-links-browser.cjs
+            commands: |
+              node tests/console-links-browser.cjs
+              node tests/console-audit-browser.cjs
           - group: record-ways
             commands: |
               node tests/console-next-step-browser.cjs
