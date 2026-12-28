@@ -44,6 +44,7 @@ files.push('console-waiting.js','console-notices.js','console-notices.css');
 files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
 files.push('console-feedback.js','console-errors.js','console-access.js','console-feedback.css');
 files.push('console-runout.js','console-stock-days.js','console-stock-days.css','console-leadership-api.js');
+files.push('console-decision-reply.js','console-decision-reply.css');
 files.push('console-pass.js','console-pass-page.js','console-pass.css');
 files.push('console-evening.js','console-evening-page.js','console-evening.css');
 files.push('console-sheets.js','console-results.js','console-phone-lists.js','console-phone-lists.css');

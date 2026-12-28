@@ -40,8 +40,8 @@ export let watchPickers;
 const picker=()=>import('./console-picker.js').then(m=>{({watchPickers}=m);});
 export let exchangeDesk;
 const exchanges=()=>import('./console-exchanges.js').then(m=>{({exchangeDesk}=m);});
-export let captainOps,decisionSheet,followupsPage,decisionsPage,roundsPage,versionsPage;
-const captainOpsFile=()=>import('./console-captain-ops.js').then(m=>{({captainOps,decisionSheet,followupsPage,decisionsPage,roundsPage,versionsPage}=m);});
+export let captainOps,followupsPage,decisionsPage,roundsPage,versionsPage;
+const captainOpsFile=()=>import('./console-captain-ops.js').then(m=>{({captainOps,followupsPage,decisionsPage,roundsPage,versionsPage}=m);});
 export let captainRequestsController,captainRequestsPage;
 const captainRequests=()=>import('./console-captain-requests.js').then(m=>{({captainRequestsController,captainRequestsPage}=m);});
 export let studioMediaRow,studioIssues,readinessView,phonePreview,productStudio,cataloguePage,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,catalogueLines,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
@@ -176,7 +176,7 @@ const PARTS={
  orders:{needs:['forms','steps'],files:[sequence],styles:['console-exchanges.css']},
  'new-order':{needs:['forms'],files:[orderCreate,picker]},
  exchanges:{files:[exchanges,()=>import('./console-exchange-views.js')],styles:['console-exchanges.css']},
- captains:{needs:['steps'],files:[captainOpsFile,orderPage]},
+ captains:{needs:['steps'],files:[captainOpsFile,()=>import('./console-decision-reply.js'),orderPage],styles:['console-decision-reply.css']},
  requests:{files:[captainRequests]},
  catalogue:{files:[catalogue,gallery,thresholds,availability,productPrices,supervisorPricing,investViews,sequence,()=>import('./catalogue-cover.js'),()=>import('./console-invest-product.js'),()=>import('./console-sales-programme.js')],styles:['console-product-prices.css']},
  // The file of one product: its investment terms are a tab of it.

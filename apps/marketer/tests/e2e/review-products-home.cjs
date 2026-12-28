@@ -463,13 +463,16 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   await addOn("h4").click();
   // How much of the card's picture is on screen (between the bar and the bottom navigation) when it was pressed: under
   // half, as on a phone turned sideways where a card is taller than the list, the cart pulses without a flight.
-  const shownPart = await page.evaluate(() => {
+  const inSight = (card) => page.evaluate((id) => {
     const visibleNode = (selector) => [...document.querySelectorAll(selector)].find((node) => getComputedStyle(node).visibility !== "hidden" && node.getBoundingClientRect().height > 0);
-    const picture = visibleNode('[data-testid="shop-card-h4"]').firstElementChild.firstElementChild.getBoundingClientRect();
+    const drawn = visibleNode(`[data-testid="${id}"]`);
+    if (!drawn) return 0;
+    const picture = drawn.firstElementChild.firstElementChild.getBoundingClientRect();
     const top = visibleNode('[data-testid="products-band"]').getBoundingClientRect().bottom;
     const bottom = visibleNode('[data-testid="bottom-navigation"]').getBoundingClientRect().top;
     return Math.max(0, Math.min(picture.bottom, bottom) - Math.max(picture.top, top)) / picture.height;
-  });
+  }, card);
+  const shownPart = await inSight("shop-card-h4");
   await heading("الكمية والربح").waitFor();
   await button("زيادة الكمية").click(); await button("زيادة الكمية").click();
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)" }).fill("5000");
@@ -506,8 +509,14 @@ async function runProductsHomeReview({ page, shot, out, fixture }) {
   const fresh = await visible(page.locator('[data-testid^="shop-card-"]').filter({ has: page.getByRole("button", { name: /^أضيفي للسلة: / }) })).getAttribute("data-testid");
   await addOn(fresh.replace("shop-card-", "")).click();
   await heading("الكمية والربح").waitFor();
-  await page.evaluate(`(() => { ${list} if (list) list.scrollTop = list.scrollHeight; })()`);
-  await page.waitForTimeout(200);
+  // The list draws its last rows while it is scrolled, so one jump may stop with the card still in sight, and then it does fly.
+  let left = 1;
+  for (const until = Date.now() + 5000; left >= 0.5 && Date.now() < until;) {
+    await page.evaluate(`(() => { ${list} if (list) list.scrollTop = list.scrollHeight; })()`);
+    await page.waitForTimeout(200);
+    left = await inSight(fresh);
+  }
+  assert.ok(left < 0.5, `the card is scrolled away before it is added (${Math.round(left * 100)}% on screen)`);
   await confirm.click();
   await heading("الكمية والربح").waitFor({ state: "hidden" });
   await page.waitForTimeout(150);
