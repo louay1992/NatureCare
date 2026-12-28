@@ -39,7 +39,7 @@ import { loadWallet } from "../account";
 import { rpc } from "../api";
 import type { Catalog } from "../model";
 import type { PickupPreference } from "../storefront/fulfilment";
-import { WithdrawalForm, type PendingPickup } from "./WithdrawalForm";
+import { WithdrawalForm, type PendingPickup, type PickupOutcome } from "./WithdrawalForm";
 import { vault } from "../vault";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { WebRefreshButton } from "../storefront/WebRefresh";
@@ -106,6 +106,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const [selected, setSelected] = useState<WalletRecord | null>(() => back?.statement && back.reopen
     ? walletRecords(back.statement, "all").find((row) => row.family + ":" + row.id === back.reopen) ?? null : null);
   const [submittedId, setSubmittedId] = useState<string>();
+  const [legacyReview, setLegacyReview] = useState<"details" | "history">();
   const [loading, setLoading] = useState(!back?.statement);
   // Each list's resting offset as she scrolls (a ref: no render per scroll event), and the offset to return to once.
   const offsets = useRef({ statement: back?.offset.statement ?? 0, pickups: back?.offset.pickups ?? 0 });
@@ -240,6 +241,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
       setSelected(pickupRecords(next.withdrawals).find((row) => row.id === selected.id) ?? null);
       setCancelConfirm(false);
       cancelOperation.current = undefined;
+      setLegacyReview(undefined);
       setNotice("ألغي طلب القبض وأُعيد كامل المبلغ إلى رصيدك المتاح.");
       onChange();
     } catch (problem) {
@@ -252,7 +254,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   // Leaving for a linked receipt: what Back should bring her back to (this record open, over the same list).
   const rememberPlace = (record: WalletRecord) => writeWallet(owner, { query, period, filter, pickupFilter,
     reopen: record.family + ":" + record.id, offset: { statement: offsets.current.statement, pickups: offsets.current.pickups }, statement });
-  const closeDetails = () => { setSelected(null); setSubmittedId(undefined); setCancelConfirm(false); setActionError(""); cancelOperation.current = undefined; };
+  const closeDetails = () => { setSelected(null); setSubmittedId(undefined); setLegacyReview(undefined); setCancelConfirm(false); setActionError(""); cancelOperation.current = undefined; };
   const submitted = !!selected && selected.id === submittedId;
   const area = catalog.areas.find((place) => place.id === selected?.withdrawal?.area_id);
   const province = catalog.provinces.find((place) => place.id === area?.province_id);
@@ -271,6 +273,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const openComposer = (turned = false, channel?: { existing?: TsaIntent; courier?: boolean }) => {
     const open = () => channel ? setDeposit(channel) : setWithdraw(true);
     if (!channel) retirePullHints();
+    setLegacyReview(undefined);
     setEditing(undefined);
     const card = (pickups ? pickupCard : statementCard).current;
     const root = rootRef.current;
@@ -280,6 +283,32 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
       open();
     }));
   };
+  function finishPickup(next: WalletStatement, request: Withdrawal | undefined, outcome: PickupOutcome) {
+    setStatement(next);
+    if (outcome === "legacy-review") {
+      setNotice("");
+      setSubmittedId(undefined);
+      setLegacyReview(request ? "details" : "history");
+      showEverything();
+      if (!pickups) openPickups();
+      if (request) setSelected(pickupRecords([request])[0]);
+      else {
+        restore.current.pickups = 0;
+        lists.current.pickups?.scrollToOffset({ offset: 0, animated: false });
+      }
+    } else {
+      setPickupFilter("all");
+      if (outcome === "edited") setNotice("حُفظ تعديل طلب القبض وسُوّي الحجز.");
+      else if (request?.request_no) {
+        setNotice("");
+        setSubmittedId(request.id);
+        setSelected(pickupRecords([request])[0]);
+      } else setNotice("استُلم طلب القبض وحُجز المبلغ.");
+    }
+    setWithdraw(false);
+    setEditing(undefined);
+    onChange();
+  }
   const header = (view: "statement" | "pickups") => {
     const forPickups = view === "pickups";
     return (
@@ -300,6 +329,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         {failed && forPickups === pickups && <Banner tone="warning" message="تعذّر تحميل آخر حركات الرصيد." action={{ title: "إعادة المحاولة", onPress: reload }} animate={false} />}
         {!statement && !loading && !failed && <Banner tone="info" message="يظهر كشف الرصيد بعد تفعيل السجل المالي." animate={false} />}
         {!!notice && forPickups === pickups && <Banner tone="success" message={notice} animate={false} />}
+        {forPickups && legacyReview === "history" && <Banner tone="warning" animate={false}
+          message="طلبك القديم خارج السجل المعروض. تعذّرت مطابقة تفاصيل المحاولة ولم نُعد إرسالها. راجعي فريق الدعم للتحقق من حالته." />}
         <WalletTabs progress={progress} pickups={pickups} openStatement={openStatement} openPickups={openPickups} />
         {/* Under the tabs, so the card (loaded height while it waits) and the tabs stay where they land. */}
         {!statement && loading && <View accessibilityLabel="جارٍ تحميل كشف الحركات" accessibilityState={{ busy: true }} style={styles.header}>
@@ -392,6 +423,8 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
           importantForAccessibility={pickups ? "auto" : "no-hide-descendants"} style={[StyleSheet.absoluteFill, pickupsFade]}>{list("pickups")}</Animated.View>}
       </View>
       {selected && <Sheet title={selected.withdrawal ? "تفاصيل طلب القبض" : selected.label} onClose={closeDetails} busy={cancelling}>
+        {legacyReview === "details" && <Banner tone="warning" animate={false}
+          message="راجعي حالة طلبك القديم وبياناته الحالية. تعذّرت مطابقة تفاصيل المحاولة ولم نُعد إرسالها." />}
         {submitted && <Banner tone="success" message="تم إرسال طلب القبض" animate={false} />}
         {selected.status === "paid" ? <>
           <Receipt title={selected.withdrawal?.request_no ? `إيصال طلب القبض رقم ${selected.withdrawal.request_no}` : "إيصال صرف طلب القبض"}
@@ -500,20 +533,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
         }} />}
       {withdraw && statement && <WithdrawalForm registerClose={registerBack} front={<View><BalanceFace statement={statement} loading={false} hidden={hidden} ready={!disabledReason} pending={!!pending} withCord />{pickups && <CardPin />}</View>} origin={editing || pending ? null : origin} editing={editing} statement={statement} existing={pending} hidden={hidden} storageKey={key}
         catalog={catalog} preference={preference} requirePayout={requirePayout} onReview={setStatement}
-        close={() => setWithdraw(false)} onPending={setPending}
-        done={(next, request) => {
-          setStatement(next);
-          setPickupFilter("all");
-          if (editing || pending?.edit) setNotice("حُفظ تعديل طلب القبض وسُوّي الحجز.");
-          else if (request?.request_no) {
-            setNotice("");
-            setSubmittedId(request.id);
-            setSelected(pickupRecords([request])[0]);
-          } else setNotice("استُلم طلب القبض وحُجز المبلغ.");
-          setWithdraw(false);
-          setEditing(undefined);
-          onChange();
-        }} />}
+        close={() => setWithdraw(false)} onPending={setPending} done={finishPickup} />}
     </View>
   );
 }

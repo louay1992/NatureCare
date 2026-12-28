@@ -38,6 +38,7 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
   const [review, setReview] = useState(draft?.review ?? false);
   const [value, setValue] = useState(draft?.value ?? "");
   const [submitted, setSubmitted] = useState<Submitted>();
+  const [retryId, setRetryId] = useState<string>();
   const [intent, setIntent] = useState<TsaIntent>();
   const [reading, setReading] = useState(true);
   const [readFailed, setReadFailed] = useState(false);
@@ -55,7 +56,7 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
   const haptic = useKitHaptics();
   const toasts = useToast();
   const money = (n: number) => hidden ? "••••" : formatMoney(n);
-  const { amount, projected, valid, label } = depositPreview(balance, value);
+  const { amount, projected, valid, label } = depositPreview(balance, submitted ? String(submitted.amount) : value);
   const changed = useRef(onChange);
   useEffect(() => { changed.current = onChange; });
   useEffect(() => {
@@ -71,7 +72,7 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
         drafts.delete(key);
         setIntent(saved);
         changed.current(saved);
-      } else if (!saved && previous && !existingId) {
+      } else if (saved === null && previous && !existingId) {
         setSubmitted(previous);
         setValue(String(previous.amount));
         setReview(true);
@@ -105,14 +106,24 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
     lock.current = true;
     setBusy(true); fail("");
     let mayHaveSubmitted = !!submitted, creating = false;
+    setRetryId(undefined);
     try {
       const input = submitted ?? { id: randomUUID(), amount };
-      await vault.set(key, input);
-      setSubmitted(input);
-      // Recheck the original key on an explicit retry, even without a remount.
+      if (!submitted) {
+        await vault.set(key, input);
+        setRestored(false);
+        setSubmitted(input);
+      }
+      // A check never creates a deposit. An explicit retry checks again in case
+      // the original request committed after the first read.
       const previous = submitted ? await payments.request("get", { id: input.id }) : null;
-      if (previous && !matchesDeposit(previous, input.id, input.amount)) throw Error();
-      creating = !previous;
+      if (previous !== null && (!previous || !matchesDeposit(previous, input.id, input.amount))) throw Error();
+      if (submitted && previous === null && retryId !== input.id) {
+        setRetryId(input.id);
+        fail("لم يظهر الطلب بعد. يمكنكِ تأكيد إعادة إرساله بالمبلغ والمعرّف نفسيهما.");
+        return;
+      }
+      creating = previous === null;
       mayHaveSubmitted = true;
       const created = previous ?? await payments.create({ ...input, kind: "deposit" });
       if (!created?.id || created.kind !== "deposit" || created.amount !== input.amount) throw Error();
@@ -120,7 +131,7 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
       drafts.delete(key);
       void vault.remove(key).catch(() => {});
     } catch (e) {
-      if (creating && e instanceof Error && "definitive" in e && e.definitive) {
+      if (!submitted && creating && e instanceof Error && "definitive" in e && e.definitive) {
         setSubmitted(undefined);
         await vault.remove(key).catch(() => {});
         fail(e.message.includes("الإيداع متاح لحساب") ? "الإيداع متاح للمسوّقات والمشرفات الفعّالات. راجعي حالة حسابك مع الإدارة."
@@ -133,7 +144,7 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
   const footer = intent || reading || readFailed ? null : <>
     {!!error && <Banner tone="warning" message={error} />}
     {!review ? <Button title="مراجعة وتأكيد" onPress={proceed} disabled={!valid} />
-      : submitted && !busy ? <Button title="التحقّق من الطلب السابق" onPress={() => void submit()} />
+      : submitted && !busy ? <Button title={retryId === submitted.id ? "تأكيد إعادة إرسال طلب الإيداع" : "التحقّق من الطلب السابق"} onPress={() => void submit()} />
       : <View style={{ paddingHorizontal: space.md }}>
         <SlideToConfirm label="اسحبي لتأكيد الإيداع" accessibilityLabel="تأكيد طلب الإيداع" accessibilityHint="اسحبي لليسار أو انقري مرتين"
           testID="deposit-slide" thumbTestID="deposit-thumb" onConfirm={submit} busy={busy} disabled={!valid} onHaptic={haptic} style={shadow.raised} />
@@ -149,11 +160,11 @@ export function DepositForm({ owner, balance, existing, origin, front, hidden, r
       : intent ? <View ref={card} collapsable={false}><ShamCashPayment dock={dock} {...paymentTools} watch={payments.watch} request={payments.request} simulation={extra?.(intent, next => { setIntent(next); onChange(next); })} intent={intent} hidden={hidden} active={visible}
         onChange={next => { setIntent(next); onChange(next); }} onCancel={dismiss} onClose={dismiss} /></View>
       : <>
-        {restored && <Banner tone="info" message="احتفظنا بمسوّدة الإيداع السابقة." action={{ title: "البدء من جديد", onPress: () => {
+        {restored && !submitted && !busy && <Banner tone="info" message="احتفظنا بمسوّدة الإيداع السابقة." action={{ title: "البدء من جديد", onPress: () => {
           setRestored(false); setReview(false); setValue(""); fail("");
         } }} />}
         {review ? <>
-          {submitted && <Banner tone="info" message="نتحقّق من الطلب السابق. لا تحوّلي المبلغ مرتين." />}
+          {submitted && <Banner tone="info" message="نحتفظ بمرجع الطلب السابق. لا تحوّلي المبلغ مرتين." />}
           <TransferBand title="مبلغ التحويل إلى محفظة الإدارة">
             <Txt kind="title" tone="onHero" style={{ fontSize: amount >= 1_000_000 ? 22 : 30 }}>{money(amount)}</Txt>
             <Txt kind="small" tone="onHero">شام كاش · إيداع في الرصيد المالي</Txt>

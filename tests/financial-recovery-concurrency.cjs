@@ -64,6 +64,8 @@ const {setTimeout:wait}=require('node:timers/promises');
   const edit=c=>one(c,'select marketer_edit_pickup($1,$2,$3,$4,$5,$6,$7,$8,$9)',[p.id,patch.edit.operation,0,patch.amount,p.area,p.fee,...Object.values(p.recipient)]);
   await race(edit,lookup(patch));
   await assert.rejects(lookup({...patch,edit:{...patch.edit,revision:1}})(reader),/تختلف/);
+  await assert.rejects(lookup({...patch,amount:1})(reader),/تختلف/);
+  await assert.rejects(lookup({...p,amount:patch.amount})(reader),/تختلف/);
   assert.equal(await w.financial('m1'),870000);
   const cancel=c=>one(c,'select marketer_cancel_pickup($1,$2,$3)',[p.id,id(892),1]);
   await race(cancel,cancel);
@@ -73,5 +75,22 @@ const {setTimeout:wait}=require('node:timers/promises');
   assert.equal(await one(admin,"select count(*)::int from naturecare_private.pickup_submissions where id=$1",[p.id]),1);
   assert.equal(await one(admin,"select has_function_privilege('anon','public.pickup_submission_result(jsonb)','execute')"),false);
   console.log('One pickup, one edit, one cancellation. Receipt-only reads and replays preserve the balance.');
+  // Reproduce rows from before the immutable submission and edit fingerprints existed.
+  const current=await lookup(patch)(reopened);
+  const entries=()=>one(admin,'select count(*)::int from naturecare_private.ledger_entries where ref_id=$1',[p.id]);
+  const count=await entries();
+  await admin.query('update naturecare_private.pickup_operations set request_fingerprint=null where withdrawal_id=$1',[p.id]);
+  await admin.query('delete from naturecare_private.pickup_submissions where id=$1',[p.id]);
+  for(const [payload,marker] of [[p,{id:p.id,kind:'create'}],[patch,{id:p.id,kind:'edit',operation:patch.edit.operation}]]){
+   assert.deepEqual(await lookup(payload)(reopened),{...current,pickup_legacy_review:marker});
+   await as(reader,'m2');await assert.rejects(lookup(payload)(reader),/غير موجود/);await as(reader,'m1');
+  }
+  await assert.rejects(lookup({...patch,id:id(893)})(reader),/غير موجود/);
+  await assert.rejects(lookup({...patch,edit:{...patch.edit,operation:id(892)}})(reader),/غير موجود/);
+  assert.equal(await lookup({...patch,edit:{...patch.edit,operation:id(894)}})(reader),null);
+  await assert.rejects(edit(reopened),/راجعي سجل القبض/);
+  assert.equal(await entries(),count);assert.equal(await w.financial('m1'),980000);
+  console.log('Pre-fingerprint edits and overwritten originals open review only for their owner, without another posting.');
+  await require('./support/transfer-closure.cjs')({admin,writer,reader,reopened,one,id,as,w,race});
  }finally{await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e);process.exitCode=1});

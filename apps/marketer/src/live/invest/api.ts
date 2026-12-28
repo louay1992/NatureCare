@@ -29,6 +29,10 @@ export const investApi = {
   transfer: (id: string, direction: Direction, amount: number) => rpc<TransferReceipt>("invest_transfer", { p_id: id, p_direction: direction, p_amount: amount }),
   transferReceipt: (id: string) => rpc<TransferReceipt>("invest_transfer_receipt", { p_id: id }),
 
+  closeTransferAttempt: (id: string, direction: Direction, amount: number) =>
+    rpc<TransferReceipt | { closed: true; id: string; direction: Direction; amount: number }>(
+      "invest_close_transfer_attempt", { p_id: id, p_direction: direction, p_amount: amount }),
+
   depositOptions: () => rpc<DepositOptions>("invest_deposit_options"),
   cashDeposit: (id: string, amount: number, area: string, name: string, phone: string, note: string | null) =>
     rpc<Deposit>("invest_cash_deposit_submit", { p_id: id, p_amount: amount, p_area: area, p_name: name, p_phone: phone, p_note: note }),

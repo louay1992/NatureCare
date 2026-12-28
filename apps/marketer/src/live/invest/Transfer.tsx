@@ -4,9 +4,9 @@
 // waiting inside the action → the receipt. Nothing is shown as moved before the server answered: the receipt screen
 // opens only with the server's own receipt.
 // Idempotency: the UUID is made once and stored on the phone before the request leaves; a definite refusal (or
-// NC409/NC403) drops it. If no answer arrives the draft stays: the receipt is first READ by that UUID (nothing is sent);
-// if the server has it, it is shown; if not, she is asked plainly whether to run it now. An old money operation never
-// leaves the phone again without that choice.
+// NC409/NC403) of the first send drops it. An uncertain attempt stays until the server returns a matching receipt or
+// permanently closes its UUID. The first step is always a read, even after an unsuccessful retry.
+
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -22,14 +22,14 @@ import { vault } from "../vault";
 import { investApi } from "./api";
 import { limitedHome } from "./gate";
 import { accountName, directionShort, directionTitle, FINANCIAL_NAME, transferStatus, WALLET_NAME } from "./labels";
-import { AmountInput, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, PendingPanel, ReceiptPaper, rtl, Shift, TermLine, useSlideLabel, when } from "./parts";
+import { AmountInput, DetailSkeleton, Divider, Line, LoadProblem, money, Page, Panel, ReceiptPaper, rtl, Shift, TermLine, useSlideLabel, when } from "./parts";
 import { usePreview } from "./preview";
-import { amountProblem, checkFailedNote, checkOutcome, draftIsOld, draftKey, flip, keepsDraft, localSaveNote, movedNote, offNote, parseAmount, pendingStep, readDraft, writeOutcome, type PendingWrite } from "./rules";
+import { amountProblem, checkFailedNote, draftIsOld, draftKey, flip, keepsDraft, localSaveNote, movedNote, offNote, parseAmount, readDraft, transferNotFound, writeOutcome, type PendingWrite } from "./rules";
 import { useBackGuard, useFocused, useForeground, useInvest } from "./session";
 import type { Direction, TransferPreview, TransferReceipt } from "./types";
 
-type Draft = PendingWrite<{ direction: Direction; amount: number }>;
-const validDraft = (value: Record<string, unknown>) => typeof value.amount === "number" && value.amount > 0 && (value.direction === "to_invest" || value.direction === "to_wallet");
+type Draft = PendingWrite<{ direction: Direction; amount: number; closing?: boolean }>;
+const validDraft = (value: Record<string, unknown>) => (value.closing == null || value.closing === true) && typeof value.amount === "number" && value.amount > 0 && (value.direction === "to_invest" || value.direction === "to_wallet");
 // Receipts the server has just returned in this visit: the receipt screen opens on them without asking again.
 const justConfirmed = new Map<string, TransferReceipt>();
 
@@ -104,6 +104,7 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   /** `existing`: the pending transfer, sent again under its own UUID: only ever on her explicit «نفّذيها الآن». */
   async function send(existing?: Draft) {
     if (transferring.current || busy || done || readFailed || (!existing && pending !== null)) return;
+    if (existing && (existing !== pending || !absent || existing.closing)) return;
     const draft: Draft | null = existing ?? (amount != null && allowed ? { id: randomUUID(), at: Date.now(), direction, amount } : null);
     if (!draft) return;
     Keyboard.dismiss();
@@ -127,6 +128,14 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
     } catch (failure) {
       const known = failure instanceof ServerError ? failure : new ServerError("", false, true);
       const outcome = writeOutcome(known);
+      // A refusal of a retry cannot settle an earlier send that may still reach the server.
+      if (existing) {
+        if (alive.current) {
+          setPending(existing);
+          if (outcome !== "lost") setError(known.message || checkFailedNote);
+        }
+        return;
+      }
       if (!keepsDraft(outcome)) await vault.remove(key).catch(() => {});
       if (!alive.current) return;
       // A lost reply is not a failure: nothing is known yet, so nothing is signalled.
@@ -139,22 +148,47 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   }
   /** The read-only check of a pending transfer: its receipt by the same UUID. Nothing is sent. */
   async function check(draft: Draft) {
-    if (busy) return;
-    setBusy(true); setError("");
+    if (transferring.current || busy || draft !== pending) return;
+    transferring.current = true;
+    setBusy(true); setError(""); setAbsent(false);
     try {
       const receipt = await investApi.transferReceipt(draft.id);
-      if (receipt?.id !== draft.id || receipt.direction !== draft.direction || receipt.amount !== draft.amount) throw Error(checkFailedNote);
-      await vault.remove(key).catch(() => {});
+      if (receipt?.id !== draft.id || receipt.direction !== draft.direction || receipt.amount !== draft.amount ||
+          receipt.status !== "completed") throw Error(checkFailedNote);
+      await vault.remove(key);
       finish(receipt, false);
     } catch (failure) {
-      const known = failure instanceof ServerError ? failure : new ServerError("", false, true);
       if (!alive.current) return;
-      if (checkOutcome(known) === "absent") setAbsent(true); else setError(checkFailedNote);
-    } finally { if (alive.current) setBusy(false); }
+      if (failure instanceof ServerError && transferNotFound(failure)) setAbsent(true);
+      else setError(checkFailedNote);
+    } finally { transferring.current = false; if (alive.current) setBusy(false); }
   }
-  async function dropPending() {
-    await vault.remove(key).catch(() => {});
-    setPending(null); setError("");
+  // A missing receipt alone cannot rule out a delayed writer. Save her choice
+  // before closing the key so a restart never offers to send it after a lost close reply.
+  async function closeAttempt(draft: Draft) {
+    if (transferring.current || busy || draft !== pending || !absent) return;
+    transferring.current = true;
+    setBusy(true); setError("");
+    try {
+      if (!draft.closing) {
+        const closing = { ...draft, closing: true };
+        await vault.set(key, closing);
+        if (!alive.current) return;
+        setPending(closing);
+      }
+      const result = await investApi.closeTransferAttempt(draft.id, draft.direction, draft.amount);
+      if (result?.id !== draft.id || result.direction !== draft.direction || result.amount !== draft.amount ||
+          ("closed" in result ? result.closed !== true : result.status !== "completed")) throw Error(checkFailedNote);
+      await vault.remove(key);
+      if ("closed" in result) {
+        if (alive.current) { setPending(null); setRaw(""); setStep("amount"); setTouched(false); }
+      } else finish(result, false);
+    } catch {
+      if (alive.current) {
+        setAbsent(false);
+        setError("تعذّر تأكيد إغلاق المحاولة. بقيت محفوظة. تحققي منها مجدداً.");
+      }
+    } finally { transferring.current = false; if (alive.current) setBusy(false); }
   }
 
   const accounts: [Parameters<typeof TransferRoute>[0]["accounts"][0], Parameters<typeof TransferRoute>[0]["accounts"][1]] = [
@@ -171,12 +205,21 @@ export function TransferScreen({ direction: startDirection, amount: startAmount,
   if (pending) {
     return (
       <Page testID="invest-transfer-pending">
-        <PendingPanel title="تحويل لم يصلنا تأكيده" state={{ busy, error, absent, old, step: pendingStep(true, absent) }}
-          onCheck={() => void check(pending)} onRun={() => void send(pending)} onDrop={() => void dropPending()}>
+        <Banner tone="warning" message={absent
+          ? "لم نجد إيصالاً بعد. عند إغلاق المحاولة سيتحقق الخادم مجدداً ويمنع تنفيذها لاحقاً أو يعرض إيصالها إن سبقت الإغلاق."
+          : "لم يصلنا تأكيد هذه المحاولة. التحقق يبحث عن الإيصال فقط ولا ينقل أي مبلغ."} />
+        <Panel testID="invest-pending-write">
+          <Txt kind="heading">تحويل لم يصلنا تأكيده</Txt>
           <Line label="المبلغ" value={money(pending.amount, currency, hidden)} strong />
           <Line label="الاتجاه" value={directionTitle(pending.direction)} />
           <Line label="وقت المحاولة" value={when(new Date(pending.at).toISOString())} ltr />
-        </PendingPanel>
+          {old && <TermLine testID="invest-pending-old" text="مضى على هذه المحاولة أكثر من يوم." />}
+        </Panel>
+        {!!error && <Banner tone="danger" message={error} />}
+        {absent ? <>
+          {!pending.closing && <Button title="نفّذيها الآن" loading={busy} onPress={() => void send(pending)} />}
+          <Button variant="secondary" title={pending.closing ? "تأكيد إغلاق المحاولة" : "إغلاق المحاولة"} disabled={busy} onPress={() => void closeAttempt(pending)} />
+        </> : <Button title="التحقق من العملية" loading={busy} onPress={() => void check(pending)} />}
       </Page>
     );
   }

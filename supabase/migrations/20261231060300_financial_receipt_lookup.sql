@@ -38,7 +38,13 @@ begin
     select * into op from naturecare_private.pickup_operations where id=edit;
     if not found then return null; end if;
     if row(op.actor,op.withdrawal_id,op.kind) is distinct from row(actor,req,'edit'::text)
+      or not exists (select 1 from naturecare_private.withdrawals own where own.id=req and own.user_id=actor)
       then raise exception 'الطلب غير موجود'; end if;
+    -- Before fingerprints the operation identifies the edit but cannot prove its contents.
+    if op.request_fingerprint is null then
+      return naturecare_private.statement_json(actor) || jsonb_build_object('pickup_legacy_review',
+        jsonb_build_object('id',req,'kind','edit','operation',edit));
+    end if;
     if op.request_fingerprint is distinct from sha256(convert_to(jsonb_build_array(
        (p_packet#>>'{edit,revision}')::int,trim_scale(amount),area,trim_scale(fee),n,phone,memo)::text,'UTF8'))
       then raise exception 'تختلف بيانات المحاولة عن التعديل المحفوظ'; end if;
@@ -53,6 +59,10 @@ begin
       if row(submitted.amount,submitted.area_id,submitted.recipient_key) is distinct from row(amount,area,recipient)
         or ((area is not null or recipient is not null) and fee is distinct from submitted.fee)
         then raise exception 'تختلف بيانات المحاولة عن الطلب المحفوظ'; end if;
+    elsif w.delivery_snapshot_changed then
+      -- An edit replaced the original values before submissions were recorded.
+      return naturecare_private.statement_json(actor) || jsonb_build_object('pickup_legacy_review',
+        jsonb_build_object('id',req,'kind','create'));
     elsif row(w.amount,w.area_id,w.recipient_name,w.recipient_phone,w.recipient_note)
         is distinct from row(amount,area,n,phone,memo) or (area is not null and fee is distinct from w.fee)
       then raise exception 'تختلف بيانات المحاولة عن الطلب المحفوظ'; end if;

@@ -282,3 +282,60 @@ begin
     then raise exception 'طلب مكرر ببيانات مختلفة'; end if;
   return coalesce(r.result,'null'::jsonb);
 end $$;
+
+-- A read that found no receipt can precede a delayed send. Only a committed
+-- close can release the client key. The trigger also protects older clients
+-- and stays in place across a function-only rollback. No money is moved here.
+create table naturecare_private.invest_transfer_attempts (
+  user_id uuid not null,
+  id uuid not null,
+  direction text not null check (direction in ('to_invest','to_wallet')),
+  amount numeric(12,2) not null check (amount>0 and amount<=9999999999.99),
+  closed boolean not null,
+  primary key(user_id,id)
+);
+alter table naturecare_private.invest_transfer_attempts enable row level security;
+revoke all on naturecare_private.invest_transfer_attempts from public,anon,authenticated;
+
+-- The transfer function already holds the investor lock. Competing writes
+-- to the same key exclude each other even under a transaction snapshot.
+create function naturecare_private.invest_transfer_guard() returns trigger
+language plpgsql set search_path='' as $$
+begin
+  insert into naturecare_private.invest_transfer_attempts(user_id,id,direction,amount,closed)
+    values (new.user_id,new.id,new.direction,new.amount,false)
+    on conflict (user_id,id) do nothing;
+  if not found then raise exception 'أُغلقت محاولة التحويل أو سُجّلت سابقاً. تحققي من السجل.'; end if;
+  return new;
+end $$;
+revoke all on function naturecare_private.invest_transfer_guard() from public,anon,authenticated;
+create trigger invest_transfer_guard before insert on naturecare_private.invest_transfers
+  for each row execute function naturecare_private.invest_transfer_guard();
+
+create function public.invest_close_transfer_attempt(p_id uuid,p_direction text,p_amount numeric)
+returns jsonb language plpgsql volatile security definer set search_path='' as $$
+declare
+  a naturecare_private.staff_accounts := naturecare_private.invest_actor(false);
+  t naturecare_private.invest_transfers;
+  prior naturecare_private.invest_transfer_attempts;
+begin
+  if p_id is null or p_direction is null or p_direction not in ('to_invest','to_wallet')
+     or p_amount is null or p_amount<=0 or p_amount>9999999999.99 or p_amount<>round(p_amount,2)
+    then raise exception 'بيانات التحويل غير صالحة'; end if;
+  perform pg_advisory_xact_lock(61372,hashtext(a.user_id::text));
+  select * into t from naturecare_private.invest_transfers where id=p_id and user_id=a.user_id;
+  if found then
+    if t.direction<>p_direction or t.amount<>p_amount then raise exception 'طلب مكرر ببيانات مختلفة'; end if;
+    return naturecare_private.invest_transfer_json(t);
+  end if;
+  insert into naturecare_private.invest_transfer_attempts(user_id,id,direction,amount,closed)
+    values(a.user_id,p_id,p_direction,p_amount,true) on conflict (user_id,id) do nothing;
+  if not found then
+    select * into prior from naturecare_private.invest_transfer_attempts where user_id=a.user_id and id=p_id;
+    if not found or not prior.closed or prior.direction<>p_direction or prior.amount<>p_amount
+      then raise exception 'تعذّر إغلاق محاولة التحويل. تحققي من السجل.'; end if;
+  end if;
+  return jsonb_build_object('closed',true,'id',p_id,'direction',p_direction,'amount',p_amount);
+end $$;
+revoke all on function public.invest_close_transfer_attempt(uuid,text,numeric) from public,anon;
+grant execute on function public.invest_close_transfer_attempt(uuid,text,numeric) to authenticated;
