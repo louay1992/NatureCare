@@ -135,6 +135,14 @@ async function runPortalReview({ page, shot, out }) {
     await heading("مظهر التطبيق").waitFor({ state: "hidden" });
     await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
     await tab("الرئيسية").click();
+    // Larger text can move the whole row. Independently verify the new seat above
+    // its visible label (48 dp slot + 3 gap − 24 centre − 6 flower offset).
+    await heading("أهلاً ليلى").waitFor();
+    const rested = await settled();
+    const label = await page.getByText("بلاس", { exact: true }).boundingBox();
+    assert.ok(label && Math.abs(rested.x - label.x - label.width / 2) <= 2 &&
+      Math.abs(rested.y - (label.y - 21)) <= 2, "the flower stays in its shortcut after the appearance change");
+    start = rested;
   }
   if (process.env.PORTAL_TOUR === "1") {
     if (await intro.count()) { await heading("أهلاً ليلى").click(); await intro.waitFor({ state: "detached" }); }
