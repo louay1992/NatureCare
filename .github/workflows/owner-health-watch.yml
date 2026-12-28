@@ -1,0 +1,31 @@
+name: Owner health monitor
+on:
+  schedule:
+    - cron: '3-59/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: naturecare-owner-health-monitor
+  cancel-in-progress: false
+jobs:
+  monitor:
+    if: github.repository == 'louay1992/NatureCare' && github.ref == 'refs/heads/main' && vars.NC_HEALTH_WATCH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: owner-health-monitor
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Check public services and deliver transitions
+        env:
+          NC_HEALTH_WATCH_ENABLED: ${{ vars.NC_HEALTH_WATCH_ENABLED }}
+          NC_HEALTH_B2_BUCKET: ${{ secrets.NC_HEALTH_B2_BUCKET }}
+          NC_HEALTH_B2_WRITE_ID: ${{ secrets.NC_HEALTH_B2_WRITE_ID }}
+          NC_HEALTH_B2_WRITE_KEY: ${{ secrets.NC_HEALTH_B2_WRITE_KEY }}
+          NC_HEALTH_RESEND_KEY: ${{ secrets.NC_HEALTH_RESEND_KEY }}
+          NC_HEALTH_FROM: ${{ secrets.NC_HEALTH_FROM }}
+          NC_HEALTH_OWNER_EMAIL: ${{ secrets.NC_HEALTH_OWNER_EMAIL }}
+        run: node scripts/health/watch.mjs

@@ -352,6 +352,9 @@ laterConsoleFiles.push('20261231045800_order_cost_access.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
+// Owner monitoring is independent of the historical rollout and requires the newer service tables.
+laterConsoleFiles.push('20261231051000_owner_system_health.sql', '20261231051100_owner_app_timing.sql');
+
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
   for (const file of adsFiles) assert.ok(files.includes(file), `Missing reviewed Ads migration: ${file}`);
