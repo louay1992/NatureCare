@@ -11,7 +11,7 @@ import { usePalette } from "./Theme";
 // whenever it cannot be loaded.
 const mark = require("../../assets/marketer-mark.png");
 
-export function BrandMark({ size = 46, label, uri, animated = false }: { size?: number; label?: string; uri?: string; animated?: boolean }) {
+export function BrandMark({ size = 46, label, uri, animated = false, fallback = mark }: { fallback?: number; size?: number; label?: string; uri?: string; animated?: boolean }) {
   const color = usePalette();
   const reduced = useReducedMotionSetting();
   const [failed, setFailed] = useState<string>();
@@ -29,7 +29,7 @@ export function BrandMark({ size = 46, label, uri, animated = false }: { size?: 
   return (
     <View style={{ width: size, height: size }}>
     {animated && !reduced && <Animated.View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { borderRadius: size * 0.24, borderColor: color.gold, borderWidth: 2 }, halo]} />}
-    <Animated.View style={entry}><Image source={remote ? { uri } : mark} placeholder={mark} placeholderContentFit="cover" contentFit="cover"
+    <Animated.View style={entry}><Image source={remote ? { uri } : fallback} placeholder={fallback} placeholderContentFit="cover" contentFit="cover"
       cachePolicy="memory-disk" transition={remote && !reduced ? motionDuration.feedback : 0} onError={() => uri && setFailed(uri)}
       accessible={!!label} accessibilityLabel={label}
       style={{ width: size, height: size, borderRadius: size * 0.24 }} /></Animated.View>

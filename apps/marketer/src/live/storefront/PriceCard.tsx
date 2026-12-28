@@ -1,12 +1,13 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
-import { Bookmark, ChevronDown, Info, Pencil, Pin, Sparkles, Undo2, type LucideIcon } from "lucide-react-native";
+import { Bookmark, ChevronDown, CircleCheck, Info, Pencil, Pin, PinOff, Sparkles, Undo2 } from "lucide-react-native";
 import { PumpCounter, useReduceMotion } from "@naturecare/ui";
 import { Button, Txt } from "../../design/kit";
-import { useProfitPalette } from "./profitPalette";
-import { useTextScale, useThemeName } from "../../design/Theme";
-import { isDark } from "../../design/palettes";
+import { ProfitComparison } from "./ProfitComparison";
+import { useTextScale } from "../../design/Theme";
+import { useCollectionPalette as usePalette } from "../collection/collectionPalette";
+
 import { formatAmount, formatMoney } from "../../design/format";
 import { font } from "../../design/tokens";
 import { KeyboardFocus } from "../../design/KeyboardFocus";
@@ -17,7 +18,7 @@ import { ProfitLeave } from "./ProfitLeave";
 import { itemRates, hasEdit, type ItemDesk, type Source } from "../pricing/itemChoice";
 import { suggestedCap } from "./suggestedProfit";
 import { liveOffer } from "./offers";
-import { equationLabel, priceEquation } from "./priceEquation";
+import { equationLabel, priceEquation, profitForTarget } from "./priceEquation";
 import { rtlRow } from "./controls";
 
 const savedBounce = {
@@ -32,23 +33,13 @@ export type PriceCardProps = {
   preview: { unit?: number; profit?: number; total?: number; problem?: string };
   hideAmounts: boolean;
   note?: string;
-  bundle?: boolean;
+  paidBase?: number;
+  children: React.ReactNode;
   item?: ItemDesk;
   quantityInvalid?: boolean;
   inCart?: boolean;
 };
-type Edit = { value: string; source?: Source };
-const bob = {
-  animationName: {
-    from: { transform: [{ translateY: 0 }, { rotate: "0deg" }] },
-    "32%": { transform: [{ translateY: -3 }, { rotate: "8deg" }] },
-    "60%": { transform: [{ translateY: 1 }, { rotate: "-6deg" }] },
-    to: { transform: [{ translateY: 0 }, { rotate: "0deg" }] },
-  },
-  animationDuration: 780,
-  animationDelay: 180,
-  animationIterationCount: 2,
-} as const;
+type Edit = { value: string; source?: Source; target?: string };
 const pulse = {
   animationName: { from: { opacity: 0.12 }, "45%": { opacity: 0.42 }, to: { opacity: 0 } },
   animationDuration: 880,
@@ -75,45 +66,58 @@ export function PriceCard({
   item,
   hideAmounts,
   note,
-  bundle,
+  paidBase,
   quantityInvalid,
   inCart,
+  children,
 }: PriceCardProps) {
-  const c = useProfitPalette(),
+  const c = usePalette(),
     still = useReduceMotion(),
-    dark = isDark(useThemeName()),
     width = useWindowDimensions().width;
   const scale = useTextScale(),
     tiny = width < 354,
     small = width < 380;
   const [picked, select] = useState<Source>(),
-    [open, show] = useState(true),
-    [editing, edit] = useState(false),
-    [tip, say] = useState("");
+    [open, show] = useState(true);
+  const [editing, edit] = useState<"target" | "profit">(),
+    [target, setTarget] = useState<string>();
+  const [tip, say] = useState(""),
+    [success, setSuccess] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [undo, setUndo] = useState<Edit[]>([]),
     typed = useRef(false);
   const ref = useRef<React.ComponentRef<typeof View>>(null),
     field = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const quote = useRef<React.ComponentRef<typeof TextInput>>(null);
   const reveal = useContext(KeyboardFocus);
   const [size, measure] = useState(0);
   const eq = priceEquation(product, qty, value, preview.unit != null ? preview : undefined);
-  const issue = quantityInvalid ? "" : eq.problem;
-  const rates = itemRates(item?.book, eq.base, product.max_profit);
+  // A paid bundle or a removed offer can have a different base. Keep that
+  // base even while one of the inputs is invalid and the line has no total.
+  const base = paidBase ?? eq.base;
+  const invalidTarget = target != null && eq.unit == null;
+  const issue = quantityInvalid
+    ? ""
+    : invalidTarget
+      ? product.open_profit
+        ? "سعر الزبون يبدأ من " + formatMoney(base)
+        : "سعر القطعة من " + formatAmount(base) + " إلى " + formatMoney(base + product.max_profit)
+      : eq.problem;
+  const rates = itemRates(item?.book, base, product.max_profit);
   const [saved, pinned, , savedBase, source] = item?.pref ?? [];
   const active = picked ?? (saved === eq.profit ? source : null);
   const selected = rates.find((r) => r.key === active);
   const dirty = hasEdit(picked, eq.profit, item?.pref);
   const deal = liveOffer(product);
-  const temporary = (deal && saved != null && savedBase !== product.price) || eq.base !== product.price;
+  const temporary = (deal && saved != null && savedBase !== product.price) || base !== product.price;
   const mismatch = selected && selected.amount !== eq.profit;
   const reason =
     eq.profit == null
       ? "راجعي مبلغ الربح قبل الحفظ."
       : pinned
-        ? "سعر المتجر مثبّت. فكّي التثبيت قبل حفظ الربح الجديد."
+        ? "فكّي التثبيت لحفظ التغيير."
         : temporary
-          ? "سعر مؤقت لهذا الطلب. ربحكِ العادي محفوظ."
+          ? "ينطبق الربح على هذا الطلب فقط."
           : mismatch
             ? "تغيّرت الشريحة. اختاري الخطة مجدداً."
             : item?.unsure
@@ -130,355 +134,379 @@ export function PriceCard({
   useEffect(() => {
     if (editing && issue) reveal(ref);
   }, [issue, editing, reveal]);
-  function hint(text: string) {
+  function hint() {
     clearTimeout(timer.current);
-    say(text);
+    const text = [
+      product.open_profit ? "ربح مفتوح" : "الحد المسموح للربح " + formatMoney(suggestedCap(product)),
+      selected ? "نسبة الخطة " + selected.rate + "٪" : "",
+      saved != null ? "الربح المحفوظ " + formatMoney(saved) + (pinned ? " · مثبّت" : "") : "لا سعر محفوظ لزبائنكِ بعد.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    say(tip ? "" : text);
     timer.current = setTimeout(() => say(""), 3800);
   }
-  function change(text: string, next: Source, join: boolean) {
-    if (!join) setUndo((h) => [...h.slice(-23), { value, source: picked }]);
+  function change(text: string, next: Source, join: boolean, raw?: string) {
+    if (!join) setUndo((h) => [...h.slice(-23), { value, source: picked, target }]);
     select(next);
+    setTarget(raw);
     onChange(text);
     say("");
+    setSuccess(false);
   }
+  function back() {
+    const prev = undo[undo.length - 1];
+    if (!prev || blocked) return;
+    typed.current = false;
+    select(prev.source);
+    setTarget(prev.target);
+    onChange(prev.value);
+    setUndo(undo.slice(0, -1));
+    say("");
+    setSuccess(false);
+  }
+  const committing = useRef(false);
   const commit = async () => {
-    if (!item || !picked || !dirty || reason || eq.profit == null) return false;
-    const done = await item.save(picked, eq.profit);
-    if (done) {
-      setUndo([]);
-      say("");
+    if (!item || reason || eq.profit == null || blocked || committing.current) return false;
+    committing.current = true;
+    try {
+      const done = await item.save(picked ?? (eq.profit === 0 ? "zero" : "custom"), eq.profit);
+      if (done) {
+        setUndo([]);
+        say("");
+        setSuccess(true);
+      }
+      return done;
+    } finally {
+      committing.current = false;
     }
-    return done;
   };
+  if (hideAmounts)
+    return (
+      <>
+        <Txt kind="small" tone="soft">
+          المبالغ مخفيّة بحسب تفضيلات العرض.
+        </Txt>
+        {children}
+      </>
+    );
   const available = size || width - 64;
-  const digits = (v: number | null, px: number, portion: number) =>
+  const digits = (v: number | null, px: number, portion: number, withCurrency = false) =>
     Math.max(
-      11,
-      Math.floor(Math.min(px, ((available - 28) * portion) / (Math.max(5, formatAmount(v ?? 0).length) * 0.61 * Math.min(1.3, scale)))),
+      10,
+      Math.floor(
+        Math.min(
+          px,
+          ((available - 16) * portion - (withCurrency ? 23 : 0)) / (Math.max(4, formatAmount(v ?? 0).length) * 0.61 * Math.min(1.3, scale)),
+        ),
+      ),
     );
-  const height = tiny ? 35 : 40;
-  const text = { fontSize: Math.min(14, (small ? 11 : 12) * scale), lineHeight: tiny ? 17 : 20 };
-  const amountSize = digits(eq.profit, small ? 16 : 18, 0.29);
-  const label = dirty ? (!eq.profit && eq.profit !== 0 ? "غير محفوظ" : pinned ? "مثبّت" : "احفظي ربحكِ") : "";
-  const amber = dark ? "#ffd39e" : "#8f470a";
-  const info = () =>
-    hint(
-      [
-        product.open_profit ? "ربح مفتوح" : "الحد المسموح للربح " + formatMoney(suggestedCap(product)),
-        selected ? "نسبة الخطة " + selected.rate + "٪" : "",
-        saved != null ? "الربح المحفوظ " + formatMoney(saved) + (pinned ? " · مثبّت" : "") : "لا سعر محفوظ لزبائنكِ بعد.",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    );
-  return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: c.surface, borderColor: c.line, paddingHorizontal: small ? 6 : 10, paddingTop: tiny ? 4 : small ? 5 : 11 },
-      ]}
-      testID="price-card"
-    >
-      <View
-        ref={ref}
-        collapsable={false}
-        onLayout={(e) => measure(e.nativeEvent.layout.width)}
-        testID="price-equation"
-        accessibilityLabel={equationLabel(eq)}
-        style={[rtlRow, { alignItems: "flex-end" }]}
-      >
-        <View style={styles.cell}>
-          <Txt kind="caption" tone="soft" style={[text, { color: c.inkSoft }]}>
-            سعر المنتج
+  const text = { fontSize: Math.min(14, (tiny ? 11 : 12) * scale), lineHeight: tiny ? 17 : 20 };
+  const valid = eq.profit != null;
+  const ask = dirty || saved == null || saved !== eq.profit;
+  const pin = valid && !temporary && (!!pinned || !ask);
+  const canSave = valid && !temporary && !pinned && ask;
+  const status = !valid
+    ? invalidTarget
+      ? "راجعي سعر الزبون"
+      : "راجعي ربح القطعة"
+    : temporary
+      ? "سعر عرض مؤقّت"
+      : pinned
+        ? dirty
+          ? "الربح المحفوظ مثبّت"
+          : "الربح مثبّت"
+        : ask
+          ? saved == null && !dirty
+            ? "الربح غير محدّد"
+            : "تغيير غير محفوظ"
+          : success
+            ? "تمّ حفظ الربح"
+            : "الربح محفوظ";
+  const subtitle =
+    pinned && !dirty
+      ? "فكّ التثبيت يُبقي المبلغ كما هو."
+      : reason ||
+        (ask ? (saved == null ? "احفظيه لطلباتكِ القادمة." : "المحفوظ " + formatMoney(saved) + " للقطعة") : "يحمي ربحكِ من التسعير الجماعي.");
+  const ButtonIcon = pin ? (pinned ? PinOff : Pin) : Bookmark;
+  const actionTitle = pin ? (pinned ? "فكّ التثبيت" : "تثبيت الربح") : item?.problem ? "إعادة المحاولة" : "حفظ الربح";
+  const actionDisabled = blocked || !!item?.unsure || (!pin && !!reason);
+  const attention = pin ? success && !pinned : dirty;
+  function input(kind: "profit" | "target") {
+    const isQuote = kind === "target",
+      amount = isQuote ? eq.unit : eq.profit,
+      focus = editing === kind;
+    const error = !!issue && invalidTarget === isQuote;
+    const ink = error ? c.danger : isQuote ? c.brand : c.ink;
+    const amountSize = digits(amount, small ? 16 : 18, isQuote ? 0.36 : 0.3, isQuote);
+    const label = isQuote ? "سعر الزبون" : "ربح القطعة";
+    const control = isQuote ? quote : field;
+    return (
+      <View style={[styles.cell, isQuote && { flex: 1.2 }]}>
+        <Pressable
+          accessible={false}
+          style={({ pressed }) => [styles.pencil, { opacity: pressed ? 0.65 : 1 }]}
+          onPress={() => control.current?.focus()}
+        >
+          <Txt kind="caption" tone="soft" style={text}>
+            {label}
           </Txt>
-          <View style={[styles.number, { height }]}>
-            <Txt numeric style={{ fontFamily: font.bold, color: c.ink, fontSize: digits(eq.base, small ? 16 : 18, 0.3) }}>
-              {formatAmount(eq.base)}
-            </Txt>
-          </View>
-        </View>
-        <Txt tone="soft" style={{ width: 14, textAlign: "center", lineHeight: height, fontSize: 19 }}>
-          +
-        </Txt>
-        <View style={styles.cell}>
-          <Pressable
-            style={({ pressed }) => [rtlRow, { gap: 3, opacity: pressed ? 0.62 : 1 }]}
-            onPress={() => field.current?.focus()}
-            accessible={false}
-          >
-            <Txt tone="success" kind="caption" style={[text, styles.bold, { color: c.success }]}>
-              {active === "custom" ? "ربح مخصّص" : "ربحك"}
-            </Txt>
-            <Pencil size={12} color={c.success} />
-          </Pressable>
-          <Animated.View
-            style={[
-              styles.input,
-              { height, backgroundColor: c.successSoft, borderColor: issue ? c.danger : editing ? c.success : "transparent" },
-              !!issue && !still && shake,
-            ]}
-          >
-            {!editing && eq.profit != null && (
-              <View pointerEvents="none">
-                <PumpCounter currency={false} value={eq.profit} color={c.success} size={amountSize} pace="brisk" accessible={false} />
-              </View>
-            )}
-            <TextInput
-              testID="profit-input"
-              ref={field}
-              accessibilityLabel="ربحك لكل قطعة (ل.س)"
-              editable={!blocked}
-              value={value}
-              onChangeText={(v) => {
-                change(v, "custom", typed.current);
-                typed.current = true;
-              }}
-              keyboardType="decimal-pad"
-              maxLength={14}
-              placeholder="—"
-              placeholderTextColor={c.inkFaint}
-              selectTextOnFocus
-              allowFontScaling={false}
-              onFocus={() => {
-                edit(true);
-                typed.current = false;
-                reveal(ref);
-              }}
-              onBlur={() => {
-                edit(false);
-                typed.current = false;
-              }}
-              style={[
-                StyleSheet.absoluteFill,
-                styles.entry,
-                {
-                  fontSize: Math.max(16, amountSize),
-                  color: editing || eq.profit == null ? (issue ? c.danger : c.success) : "transparent",
-                },
-              ]}
-            />
-          </Animated.View>
-        </View>
-        <Txt tone="soft" style={{ width: 14, textAlign: "center", lineHeight: height, fontSize: 19 }}>
-          =
-        </Txt>
-        <View style={[styles.cell, { flex: 1.24 }]}>
-          <Txt tone="brand" kind="caption" style={[styles.bold, text, { color: c.brand }]}>
-            {bundle ? "للقطعة المدفوعة" : "سعر الزبون"}
-          </Txt>
-          <View style={[styles.number, { height }]}>
-            {eq.unit == null ? (
-              <Txt tone="brand">—</Txt>
-            ) : (
+          <Pencil size={12} color={c.inkSoft} />
+        </Pressable>
+        <Animated.View
+          style={[
+            styles.input,
+            { backgroundColor: isQuote ? c.surface : c.ivory, borderColor: error ? c.danger : focus ? c.brand : c.lineStrong },
+            error && !still && shake,
+          ]}
+        >
+          {!focus && amount != null && (
+            <View pointerEvents="none">
               <PumpCounter
-                testID="product-customer-price"
-                value={eq.unit}
-                currency={false}
-                color={c.brand}
-                size={digits(eq.unit, small ? 19 : 22, 0.375)}
+                testID={isQuote ? "product-customer-price" : undefined}
+                currency={isQuote ? "ل.س" : false}
+                value={amount}
+                color={ink}
+                size={amountSize}
                 pace="brisk"
+                accessible={false}
               />
-            )}
-          </View>
-        </View>
-      </View>
-      {!!issue && (
-        <Txt kind="small" accessibilityRole="alert" tone="danger" testID="profit-problem">
-          {issue}
-        </Txt>
-      )}
-      {!!note && !hideAmounts && (
-        <Txt kind="caption" tone="warning" testID="profit-clamped">
-          {note}
-        </Txt>
-      )}
-      {deal?.regular != null && eq.base === product.price && (
-        <Txt testID="product-offer-price" kind="caption" tone="soft" style={{ textDecorationLine: "line-through" }}>
-          {formatMoney(deal.regular)}
-        </Txt>
-      )}
-      {item && !hideAmounts && (
-        <>
-          {open && (
-            <StateReveal>
-              <ItemChoices
-                rates={rates}
-                profit={eq.profit}
-                active={mismatch ? null : (active ?? (eq.profit === 0 && saved == null ? "zero" : null))}
-                busy={blocked}
-                onPick={(key, amount, join) => {
-                  field.current?.blur();
-                  Keyboard.dismiss();
-                  if (key !== active || amount !== eq.profit) change(String(amount), key, join);
-                }}
-              />
-            </StateReveal>
+            </View>
           )}
-          <View
+          <TextInput
+            testID={isQuote ? "customer-target" : "profit-input"}
+            ref={control}
+            accessibilityLabel={isQuote ? "سعر الزبون للقطعة بالليرة السورية" : "ربحك لكل قطعة (ل.س)"}
+            editable={!blocked}
+            value={isQuote ? (target ?? String(eq.unit ?? "")) : value}
+            onChangeText={(raw) => {
+              if (isQuote) change(profitForTarget(raw, base, product.max_profit), "custom", typed.current, raw);
+              else change(raw, "custom", typed.current);
+              typed.current = true;
+            }}
+            keyboardType="decimal-pad"
+            maxLength={isQuote ? 16 : 14}
+            placeholder="—"
+            placeholderTextColor={c.inkFaint}
+            selectTextOnFocus
+            allowFontScaling={false}
+            returnKeyType="done"
+            onFocus={() => {
+              edit(kind);
+              typed.current = false;
+              reveal(ref);
+            }}
+            onBlur={() => {
+              edit(undefined);
+              typed.current = false;
+              if (isQuote && eq.unit != null) setTarget(undefined);
+            }}
             style={[
-              rtlRow,
-              { justifyContent: "space-between", flexWrap: "wrap", borderTopColor: c.line, borderTopWidth: 1, marginTop: small ? 0 : 2 },
+              StyleSheet.absoluteFill,
+              styles.entry,
+              { fontSize: Math.max(16, amountSize), color: focus || amount == null ? ink : "transparent" },
             ]}
+          />
+        </Animated.View>
+      </View>
+    );
+  }
+  return (
+    <>
+      <View testID="price-card" style={{ gap: 8 }}>
+        <View ref={ref} collapsable={false} onLayout={(e) => measure(e.nativeEvent.layout.width)}>
+          <View
+            testID="price-equation"
+            accessibilityLabel={equationLabel({ ...eq, base })}
+            style={[rtlRow, { alignItems: "flex-end", gap: 6 }]}
           >
-            <Pressable
-              testID="profit-help"
-              accessibilityRole="button"
-              accessibilityLabel="ساعدني بالاختيار"
-              accessibilityState={{ expanded: open }}
-              aria-expanded={open}
-              onPress={() => show(!open)}
-              style={({ pressed }) => [rtlRow, { minHeight: tiny ? 39 : 44, gap: 3, opacity: pressed ? 0.62 : 1 }]}
-            >
-              <Sparkles size={17} color={c.brand} />
-              <Txt kind="caption" tone="brand" style={[styles.bold, { fontSize: 13, color: c.brand }]}>
-                ساعدني
+            <View style={styles.cell}>
+              <Txt kind="caption" tone="soft" style={text}>
+                سعر الشركة
               </Txt>
-              {!tiny && (
+              <View style={styles.number}>
+                <Txt
+                  numeric
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{ fontFamily: font.bold, fontSize: digits(base, 17, 0.32, true) }}
+                >
+                  {formatMoney(base)}
+                </Txt>
+              </View>
+            </View>
+            {input("profit")}
+            {input("target")}
+          </View>
+          {!!issue && (
+            <Txt kind="small" accessibilityRole="alert" tone="danger" testID="profit-problem">
+              {issue}
+            </Txt>
+          )}
+          {!!note && (
+            <Txt kind="caption" tone="warning" testID="profit-clamped">
+              {note}
+            </Txt>
+          )}
+          {deal?.regular != null && base === product.price && (
+            <Txt testID="product-offer-price" kind="caption" tone="soft" style={{ textDecorationLine: "line-through" }}>
+              {formatMoney(deal.regular)}
+            </Txt>
+          )}
+        </View>
+        {!!item && (
+          <>
+            <View style={[styles.help, { backgroundColor: c.brandSoft, borderColor: c.line }]}>
+              <Pressable
+                testID="profit-help"
+                accessibilityRole="button"
+                accessibilityLabel="ساعدني باختيار الربح"
+                accessibilityState={{ expanded: open }}
+                aria-expanded={open}
+                onPress={() => show(!open)}
+                style={({ pressed }) => [rtlRow, { minHeight: 44, gap: 6, opacity: pressed ? 0.62 : 1 }]}
+              >
+                <Sparkles size={17} color={c.brand} />
+                <Txt kind="small" style={[styles.bold, { flex: 1 }]}>
+                  ساعدني باختيار الربح
+                </Txt>
+                {!open && (
+                  <Txt kind="caption" tone="brand">
+                    {active === "custom" ? "مخصّص" : active === "zero" ? "بلا ربح" : selected?.name}
+                  </Txt>
+                )}
                 <Animated.View style={arrow}>
-                  <ChevronDown color={c.brand} size={14} />
+                  <ChevronDown color={c.brand} size={17} />
+                </Animated.View>
+              </Pressable>
+              {open && (
+                <StateReveal>
+                  <ItemChoices
+                    rates={rates}
+                    profit={eq.profit}
+                    ceiling={product.open_profit ? undefined : product.max_profit}
+                    active={mismatch ? null : active}
+                    busy={blocked}
+                    onManual={() => field.current?.focus()}
+                    cancelDrag={back}
+                    onPick={(key, amount, join) => {
+                      field.current?.blur();
+                      quote.current?.blur();
+                      Keyboard.dismiss();
+                      if (key !== active || amount !== eq.profit) change(String(amount), key, join);
+                    }}
+                  />
+                </StateReveal>
+              )}
+            </View>
+            <View style={[rtlRow, { gap: 4, minHeight: 63, paddingVertical: 5 }]}>
+              <Pressable
+                testID="profit-info"
+                accessibilityRole="button"
+                accessibilityLabel={pin && !dirty ? "ربحكِ محفوظ" : "تفاصيل الربح"}
+                style={({ pressed }) => ({ flex: 1, minHeight: 44, justifyContent: "center", opacity: pressed ? 0.68 : 1 })}
+                onPress={hint}
+              >
+                <View style={[rtlRow, { gap: 4 }]}>
+                  {pin && !dirty ? (
+                    <Animated.View key={status} style={success && !still ? savedBounce : undefined}>
+                      <CircleCheck size={16} color={c.brand} />
+                    </Animated.View>
+                  ) : (
+                    <Info size={14} color={c.warning} />
+                  )}
+                  <Txt kind="small" tone={pin && !dirty ? "brand" : "warning"} style={[styles.bold, { flexShrink: 1 }]}>
+                    {status}
+                  </Txt>
+                </View>
+                <Txt kind="caption" tone="soft" style={[text, { fontSize: tiny ? 11 : 12 }]}>
+                  {subtitle}
+                </Txt>
+              </Pressable>
+              {(pin || canSave) && (
+                <Animated.View
+                  key={pin ? "pin" : active}
+                  style={[styles.action, { backgroundColor: pin ? c.brandSoft : c.brand, borderColor: pin ? c.lineStrong : c.brand }]}
+                >
+                  {attention && !still && <Animated.View pointerEvents="none" style={[styles.outline, { borderColor: c.gold }, pulse]} />}
+                  <Pressable
+                    accessibilityRole="button"
+                    testID={pin ? "product-pin" : "item-save"}
+                    disabled={actionDisabled}
+                    accessibilityLabel={actionTitle}
+                    accessibilityState={{ disabled: actionDisabled, busy: blocked }}
+                    onPress={() => (pin ? item.pin() : void commit())}
+                    style={({ pressed }) => [
+                      styles.actionBody,
+                      { paddingHorizontal: tiny ? 7 : 12, opacity: pressed || actionDisabled ? 0.65 : 1 },
+                    ]}
+                  >
+                    <ButtonIcon size={17} color={pin ? c.brand : c.onBrand} />
+                    <Txt kind="small" style={[styles.bold, { color: pin ? c.brand : c.onBrand, fontSize: tiny ? 12 : 14 }]}>
+                      {blocked ? "جارٍ الحفظ" : actionTitle}
+                    </Txt>
+                  </Pressable>
                 </Animated.View>
               )}
-            </Pressable>
-            <View style={rtlRow}>
               {!!undo.length && (
-                <ActionIcon
-                  Icon={Undo2}
-                  blocked={blocked}
-                  label="التراجع"
-                  action={() => {
-                    const prev = undo[undo.length - 1];
-                    typed.current = false;
-                    select(prev.source);
-                    onChange(prev.value);
-                    setUndo(undo.slice(0, -1));
-                    say("");
-                  }}
-                  id="profit-undo"
-                />
-              )}
-              <ActionIcon Icon={Info} label="تفاصيل الربح" action={info} blocked={blocked} id="profit-info" />
-              <ActionIcon
-                Icon={Pin}
-                label={pinned ? "فكّ التثبيت" : "تثبيت السعر"}
-                action={() => {
-                  if (!pinned && (dirty || saved == null)) {
-                    hint("احفظي الربح أولاً بالعلامة المرجعية، ثم ثبّتي السعر.");
-                    return;
-                  }
-                  item.pin();
-                }}
-                id="product-pin"
-                blocked={blocked}
-                filled={pinned}
-              />
-              <Pressable
-                accessibilityRole="button"
-                testID="item-save"
-                disabled={blocked}
-                accessibilityLabel={dirty ? "احفظي ربحكِ" : saved == null ? "لم يُحفظ ربح بعد" : "ربحكِ محفوظ"}
-                onPress={() => {
-                  if (!dirty) return info();
-                  if (reason) return hint(reason);
-                  void commit();
-                }}
-                style={({ pressed }) => ({
-                  alignItems: "center",
-                  justifyContent: "center",
-                  minWidth: 40,
-                  minHeight: tiny ? 39 : 44,
-                  opacity: pressed ? 0.7 : 1,
-                })}
-              >
-                <View
-                  style={[
-                    rtlRow,
-                    {
-                      flexDirection: "row",
-                      height: 33,
-                      gap: 4,
-                      paddingHorizontal: dirty ? (tiny ? 5 : 8) : 0,
-                      backgroundColor: dirty ? (dark ? "#543918" : "#fff0d9") : "transparent",
-                      borderRadius: 18,
-                    },
-                  ]}
+                <Pressable
+                  testID="profit-undo"
+                  accessibilityRole="button"
+                  accessibilityLabel="التراجع"
+                  disabled={blocked}
+                  style={({ pressed }) => [styles.undo, { opacity: pressed ? 0.65 : 1 }]}
+                  onPress={back}
                 >
-                  {dirty && !still && (
-                    <Animated.View
-                      pointerEvents="none"
-                      style={[StyleSheet.absoluteFill, { borderRadius: 18, borderWidth: 3, borderColor: "#f29e38", opacity: 0 }, pulse]}
-                    />
-                  )}
-                  <Animated.View
-                    key={dirty ? "edit" : saved != null ? "saved" : "initial"}
-                    style={still ? undefined : dirty ? bob : saved != null ? savedBounce : undefined}
-                  >
-                    <Bookmark
-                      size={dirty ? 17 : 20}
-                      color={dirty ? amber : saved != null ? c.success : c.inkSoft}
-                      fill={!dirty && saved != null ? c.success : "none"}
-                    />
-                  </Animated.View>
-                  {dirty && (
-                    <Txt kind="caption" style={[styles.bold, { color: amber, fontSize: width <= 390 ? 12 : 13 }]}>
-                      {blocked ? "جارٍ الحفظ" : label}
-                    </Txt>
-                  )}
-                </View>
-              </Pressable>
+                  <Undo2 size={18} color={c.brand} />
+                </Pressable>
+              )}
             </View>
-          </View>
-          {qty > 1 && eq.total != null && (
-            <View style={[rtlRow, { justifyContent: "space-between", paddingBottom: 6 }]}>
-              <Txt kind="caption" tone="soft">
-                ربحك الكلي (تقدير)
-              </Txt>
-              <PumpCounter testID="profit-total" value={(eq.profit ?? 0) * qty} color={c.success} size={15} pace="brisk" />
-            </View>
-          )}
-          {!!mismatch && (
-            <Txt kind="caption" tone="warning">
-              تغيّرت الشريحة. اختاري الخطة مجدداً.
-            </Txt>
-          )}
-          {!!item.problem && (
-            <View>
-              <Txt tone="danger" kind="small" accessibilityRole="alert">
-                {item.problem}
-              </Txt>
-              <Button small variant="ghost" title="إعادة التحقّق" onPress={() => item.retry?.()} />
-            </View>
-          )}
-          {!!tip && (
-            <Pressable
-              onPress={() => say("")}
-              style={({ pressed }) => [styles.tip, { backgroundColor: c.brand, opacity: pressed ? 0.75 : 1 }]}
-            >
-              <Txt kind="small" accessibilityLiveRegion="polite" tone="onBrand" style={{ textAlign: "center" }}>
+            {!!item.problem && (
+              <View>
+                <Txt tone="danger" kind="small" accessibilityRole="alert">
+                  {item.problem}
+                </Txt>
+                <Button small variant="ghost" title="إعادة التحقّق" onPress={() => item.retry?.()} />
+              </View>
+            )}
+            {!!tip && (
+              <Txt kind="small" accessibilityLiveRegion="polite" tone="brand" style={[styles.note, { backgroundColor: c.brandSoft }]}>
                 {tip}
               </Txt>
-            </Pressable>
-          )}
-          <ProfitLeave
-            item={item}
-            name={product.name}
-            dirty={dirty}
-            amount={eq.profit}
-            source={picked}
-            reason={reason}
-            commit={commit}
-            inCart={!!inCart}
-          />
-        </>
-      )}
-    </View>
+            )}
+            <ProfitLeave
+              item={item}
+              name={product.name}
+              dirty={dirty}
+              amount={eq.profit}
+              source={picked}
+              reason={reason}
+              commit={commit}
+              inCart={!!inCart}
+            />
+          </>
+        )}
+      </View>
+      {children}
+      {!!rates[1] && <ProfitComparison product={product} qty={qty} profit={eq.profit} balanced={rates[1]} />}
+    </>
   );
 }
+
 const styles = StyleSheet.create({
-  card: { boxShadow: "0 6px 21px rgba(30,65,58,0.055)", borderRadius: 21, borderWidth: 1, paddingBottom: 1 },
   bold: { fontFamily: font.bold },
-  cell: { flex: 1, alignItems: "center" },
-  number: { justifyContent: "center", alignItems: "center" },
-  input: { alignSelf: "stretch", borderRadius: 12, borderWidth: 1.5, justifyContent: "center", alignItems: "center" },
+  cell: { flex: 1, alignItems: "center", gap: 4 },
+  number: { justifyContent: "center", alignItems: "center", height: 44 },
+  pencil: { ...rtlRow, gap: 4 },
+  input: {
+    alignSelf: "stretch",
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    overflow: "hidden",
+  },
   entry: {
     fontFamily: font.bold,
     textAlign: "center",
@@ -488,58 +516,10 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
     fontVariant: ["tabular-nums"],
   },
-  tip: {
-    position: "absolute",
-    bottom: 45,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    alignSelf: "center",
-    borderRadius: 14,
-    maxWidth: "96%",
-    zIndex: 4,
-  },
+  help: { borderWidth: 1, borderRadius: 21, paddingHorizontal: 9 },
+  action: { borderRadius: 14, borderWidth: 1 },
+  actionBody: { ...rtlRow, minHeight: 44, gap: 6, justifyContent: "center" },
+  undo: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
+  note: { borderRadius: 12, padding: 12 },
+  outline: { ...StyleSheet.absoluteFill, borderRadius: 14, borderWidth: 3, opacity: 0 },
 });
-
-function ActionIcon({
-  Icon,
-  label,
-  action,
-  id,
-  blocked,
-  filled = false,
-}: {
-  Icon: LucideIcon;
-  label: string;
-  action: () => void;
-  id: string;
-  blocked: boolean;
-  filled?: boolean;
-}) {
-  const c = useProfitPalette(),
-    width = useWindowDimensions().width,
-    tiny = width < 354;
-  return (
-    <Pressable
-      key={id}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      testID={id}
-      disabled={blocked}
-      onPress={action}
-      style={({ pressed }) => ({
-        width: tiny ? 36 : width <= 390 ? 38 : 44,
-        height: tiny ? 39 : 44,
-        alignItems: "center",
-        justifyContent: "center",
-        opacity: pressed ? 0.62 : 1,
-      })}
-    >
-      <Icon
-        size={20}
-        color={filled ? c.brand : c.inkSoft}
-        fill={filled ? c.brand : "none"}
-        style={Icon === Pin && !filled ? { transform: [{ rotate: "-32deg" }] } : undefined}
-      />
-    </Pressable>
-  );
-}

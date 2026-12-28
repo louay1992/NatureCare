@@ -260,9 +260,11 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
     await page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
   };
   await openProduct("كريم مرطّب");
-  await button("مشاركة المنتج").click();
+  await button("مشاركة ومساعدة البيع").click();
+  await button("بطاقة مشاركة المنتج").click();
   const send = page.getByTestId("product-share-send");
   await send.waitFor();
+  assert.equal(await page.getByTestId("product-share-price").count(), 0, "an unpriced item never exports the company cost as a selling price");
   await snap("01-card-preparing");
   await page.waitForFunction(() => { const b = document.querySelector('[data-testid="product-share-send"]'); return b && b.getAttribute("aria-disabled") !== "true" && b.getAttribute("aria-busy") !== "true"; }, null, { timeout: 15000 });
   await snap("02-card-ready");
@@ -304,6 +306,7 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   const productLong = await typingLongTasks(["5", "0"]);
   assert.ok(!productLong || productLong.every((ms) => ms < 150), `no long task holds the field up: ${productLong}`);
   await profit.fill("4000");
+  assert.match(await page.getByTestId("product-share-price").textContent(), /49,000/);
   assert.equal(await captures(), capturedBefore, "no capture while she types (slow CPU)");
   assert.equal(await isBusy("product-share-send"), false, "the button stays ready to take a tap from the field");
   await snap("02c-card-typing");
@@ -365,7 +368,8 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   // 1b. A photo host without CORS: the mark in its place, said in words; the card is still shared.
   await button("رجوع").first().click().catch(() => {});
   await openProduct("شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر");
-  await button("مشاركة المنتج").click();
+  await button("مشاركة ومساعدة البيع").click();
+  await button("بطاقة مشاركة المنتج").click();
   await page.getByTestId("product-share-stand-in").waitFor({ timeout: 15000 });
   await page.getByTestId("product-share-cors").waitFor();
   await page.waitForFunction(() => { const b = document.querySelector('[data-testid="product-share-send"]'); return b && b.getAttribute("aria-disabled") !== "true" && b.getAttribute("aria-busy") !== "true"; }, null, { timeout: 15000 });
@@ -379,7 +383,8 @@ async function runShareReview({ page, ctx, shot, out, fixture }) {
   // send the card with the mark; the CORS sentence is never shown.
   await button("رجوع").first().click().catch(() => {});
   await openProduct("سيروم فيتامين سي");
-  await button("مشاركة المنتج").click();
+  await button("مشاركة ومساعدة البيع").click();
+  await button("بطاقة مشاركة المنتج").click();
   await page.getByTestId("product-share-send").waitFor();
   await page.waitForTimeout(1500);
   assert.equal(await isBusy("product-share-send"), true, "the button waits while the photo check is pending");

@@ -1,14 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+import { AccessibilityInfo, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
   type GestureResponderEvent, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionPressable } from "../../design/ActionPressable";
-import { ChevronDown, X, type LucideIcon } from "lucide-react-native";
+import { ChevronDown, ChevronRight, X, type LucideIcon } from "lucide-react-native";
+import { useCollectionPalette } from "../collection/collectionPalette";
+import { LinearGradient } from "expo-linear-gradient";
 import { Txt } from "../../design/kit";
 import { MotionIcon } from "../../design/MotionIcon";
 import { BrandIcon, useIconMotion, useIconStyle, type BrandIconProps } from "../../design/icons";
 import { font, radius, space, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { KeyboardFocus, type FieldRef } from "../../design/KeyboardFocus";
 import { useWebBack } from "../web/history";
 import { dragSurface, endTouchHere, KeyboardRoom, revealFocusedField, ToastLayer } from "@naturecare/ui";
@@ -27,13 +29,14 @@ const frameTransition = LinearTransition.duration(200).easing(EASE_IN_OUT).reduc
 
 type BrandOptions = BrandIconProps extends infer P ? P extends unknown ? Omit<P, "classic" | "pressed"> : never : never;
 
-export function IconButton({ icon, label, onPress, selected, disabled, dark, filled, visual, brand, slim, ref }: {
+export function IconButton({ icon, label, onPress, selected, disabled, dark, bare, filled, visual, brand, slim, ref }: {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
   selected?: boolean;
   disabled?: boolean;
   dark?: boolean;
+  bare?: boolean;
   filled?: boolean;
   /** Replaces the lucide icon: a drawn glyph, or a function of the press state (the animated icon family). */
   visual?: React.ReactNode | ((state: { pressed: boolean; ink: string }) => React.ReactNode);
@@ -60,7 +63,7 @@ export function IconButton({ icon, label, onPress, selected, disabled, dark, fil
       style={({ pressed }) => [
         styles.icon,
         slim && styles.iconSlim,
-        dark ? styles.iconDark : selected ? styles.iconSelected : styles.iconLight,
+        bare ? undefined : dark ? styles.iconDark : selected ? styles.iconSelected : styles.iconLight,
         (pressed || disabled) && styles.dimmed,
       ]}
     >
@@ -164,10 +167,13 @@ const stampOf = (e: GestureResponderEvent) => {
 /** The web: a text field has the focus (the phones say it through the keyboard's own events). */
 const typingOnWeb = () => Platform.OS === "web" && typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "");
 
-export function Sheet({ title, hero, children, selfScrolling, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false, titleSelectable = false }: {
+export function Sheet({ title, collectionHeader, hero, children, selfScrolling, onClose, busy = false, expanded = false, footer, holdClose, closeRef, holdHeight = false, focusKey, resetStepScroll = false, opensItself = false, titleSelectable = false }: {
   title: string;
   /** The title carries data she may copy (an order number in a detail sheet), so it can be selected and copied. */
   titleSelectable?: boolean;
+  /** Catalogue sheets share the same focus, keyboard, Back and drag behaviour.
+   * The customer comparison has a solid surround instead of the seller scrim. */
+  collectionHeader?: { back?: () => void; customer?: boolean; action?: { icon: LucideIcon; label: string; press: () => void } };
   hero?: { background: string; foreground: string; action?: React.ReactNode; mark?: React.ReactNode; navigation?: React.ReactNode };
   children: React.ReactNode;
   onClose: () => void;
@@ -195,6 +201,13 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
   opensItself?: boolean;
 }) {
   const styles = useStyles();
+  const { width } = useWindowDimensions();
+  const palette = useCollectionPalette();
+  const textScale = useTextScale();
+  const customer = !!collectionHeader?.customer;
+  const wide = !!collectionHeader && width >= 650;
+  const centered = wide || customer;
+  const gutter = wide ? 24 : width <= 370 ? (customer ? 10 : 13) : 18;
   const titleRef = useRef<React.ComponentRef<typeof Text>>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   // The field asking to be in view, and how far the list is scrolled (the reveal moves it by the difference).
@@ -334,7 +347,11 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
     return true;
   }, [busy, finishClose, progress, drag, leaving, panelHeight]);
   const requestClose = useCallback(() => { close(false); }, [close]);
-  const requestBack = useCallback(() => { close(false, "back"); }, [close]);
+  const back = collectionHeader?.back;
+  const requestBack = useCallback(() => {
+    if (back && !busy && !closing.current) { Keyboard.dismiss(); back(); }
+    else close(false, "back");
+  }, [back, busy, close]);
   const closeNow = useCallback(() => { close(true); }, [close]);
   // The handle and the title pull the sheet (OC-04, ASM-09): it follows the finger down one to one and gives with the
   // rubber band up (sheetDrag.ts). Let go, it closes when the release would carry it past half the panel (a quick flick
@@ -408,44 +425,69 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
     closeRef.current = closeNow;
     return () => { closeRef.current = null; };
   }, [closeRef, closeNow]);
+  // The dialog already owns focus and its own native window. A virtual
+  // cursor on the web must not traverse the seller UI behind the opaque view.
+  React.useLayoutEffect(() => {
+    if (Platform.OS !== "web" || !customer || closed || typeof document === "undefined") return;
+    const root = document.getElementById("root");
+    if (!root || root.contains(titleRef.current as unknown as Node)) return;
+    const previous = root.inert;
+    root.inert = true;
+    return () => { root.inert = previous; };
+  }, [customer, closed]);
   if (closed) return null;
+  const action = collectionHeader?.action;
+  const toolButton = (Icon: LucideIcon, label: string, mode: "back" | "action" | "close" = "close") => (
+    <ActionPressable onPress={mode === "back" ? requestBack : mode === "action" ? action?.press : requestClose} accessibilityLabel={label} accessibilityRole="button"
+      disabled={busy || isClosing} style={({ pressed }) => [styles.toolButton, pressed && styles.dimmed]}>
+      <View style={[styles.toolDisc, { backgroundColor: palette.brandSoft }]}>
+        <Icon size={17} color={palette.ink} aria-hidden />
+      </View>
+    </ActionPressable>
+  );
   const frame = keyboardOpen || keyboardHold ? undefined : frameTransition;
   return (
     // The dialog is named by its title (the web's role="dialog"; on the phones the title takes the focus).
     <Modal animationType="none" transparent onRequestClose={requestBack} pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} aria-label={title}>
       {/* On the web the room under the footer is the part of the page the on-screen keyboard covers (iPhone); Android's
           layout shrinks with the keyboard itself (interactive-widget=resizes-content), so the sheet already ends above it. */}
-      <KeyboardRoom style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
+      <KeyboardRoom style={[styles.overlay, centered && styles.centered, customer && { paddingHorizontal: 12, backgroundColor: palette.heroFrom }]} behavior={Platform.OS === "ios" ? "padding" : "height"} accessibilityViewIsModal
         pointerEvents={isClosing ? "none" : "auto"} aria-hidden={isClosing} accessibilityElementsHidden={isClosing}
         importantForAccessibility={isClosing ? "no-hide-descendants" : "auto"} onAccessibilityEscape={requestClose}>
         {/* The scrim closes on a tap but is not a control for the screen reader or the keyboard (it would be the first stop
             and one double tap would close the sheet): ✕, Back, Escape and VoiceOver's escape gesture close it there. A plain
             touch responder, not a Pressable, so the web's focus trap never lands on it. */}
+        {customer ? <LinearGradient style={StyleSheet.absoluteFill} pointerEvents="none"
+          start={{x:0,y:0}} end={{x:1,y:1}} colors={[palette.gold+"33", "transparent", palette.heroMuted+"24"]} /> :
         <Animated.View pointerEvents={isClosing ? "none" : "auto"} style={[StyleSheet.absoluteFill, shade]} accessible={false}
           importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
           <View style={styles.scrim} onStartShouldSetResponder={() => !busy && !isClosing} onResponderRelease={(e) => { endTouchHere(e); requestClose(); }} testID="sheet-scrim" />
-        </Animated.View>
+        </Animated.View>}
         {/* The frame carries any change of height (a review row undone, the footer swapping to the leave question) over
             200ms, so the sheet's top edge glides instead of jumping. The panel's background runs on below its foot, so the
             bottom never opens while the frame shrinks. */}
         <Animated.View layout={frame}
           onLayout={(event) => { if (holdHeight && held == null) setHeld(event.nativeEvent.layout.height); }}
-          style={[styles.frame, expanded && { height: "92%", maxHeight: "94%" }, held != null && { minHeight: held }]}>
+          style={[styles.frame, collectionHeader && { maxWidth: customer ? 500 : 520, maxHeight: wide ? "91%" : "94%" }, expanded && { height: "92%", maxHeight: "94%" }, held != null && { minHeight: held }]}>
         <Animated.View pointerEvents={isClosing ? "none" : "auto"} onLayout={(event) => panelHeight.set(event.nativeEvent.layout.height)}
-          style={[styles.sheet, hero && { backgroundColor: hero.background }, expanded ? styles.flex : held != null && styles.grow, panel]}>
-        <View pointerEvents="none" style={[styles.tail, hero && { backgroundColor: hero.background }]} />
+          style={[styles.sheet, centered && styles.roundSheet, hero && { backgroundColor: hero.background }, expanded ? styles.flex : held != null && styles.grow, panel]}>
+        {!centered && <View pointerEvents="none" style={[styles.tail, hero && { backgroundColor: hero.background }]} />}
         {/* Expanded, the sheet has a fixed height: the body fills it, so the footer stays at the foot whatever the content. */}
         <SafeAreaView edges={["bottom"]} style={[styles.sheetBody, expanded ? styles.flex : held != null && styles.grow]}>
           {/* The handle and the header are where she pulls the sheet (dragSurface: on the web the finger belongs to them,
               the page neither scrolls nor selects under it). */}
           <View {...pull.panHandlers} style={dragSurface} testID="sheet-grab">
-            <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.handle, hero && {backgroundColor: hero.foreground, opacity: 0.4}]} />
-            <View style={[styles.sheetHeader,hero?.navigation!=null&&{paddingVertical:4,gap:6}]}>
+            {!centered && <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.handle, collectionHeader && styles.toolHandle, hero && {backgroundColor: hero.foreground, opacity: 0.4}]} />}
+            <View style={[styles.sheetHeader, hero?.navigation!=null&&{paddingVertical:4,gap:6},
+              collectionHeader && [styles.toolHeader, { borderColor: palette.line, minHeight: customer ? 56 : wide ? 62 : 54 }]]}>
+              {collectionHeader && (back ? toolButton(ChevronRight, "رجوع", "back")
+                : action ? toolButton(action.icon, action.label, "action") : <View style={styles.toolButton} />)}
               {hero?.mark}
-              <Txt ref={titleRef} kind="title" accessibilityRole="header" selectable={titleSelectable} style={[styles.flex, titleRing, hero && {color:hero.foreground}]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
+              <Txt ref={titleRef} kind="title" accessibilityRole="header" selectable={titleSelectable} style={[styles.flex, titleRing, hero && {color:hero.foreground},
+                collectionHeader && { textAlign: "center", fontSize: 16.64 * textScale, lineHeight: 25 * textScale, color: palette.ink }]} {...titleFocus} testID="sheet-title">{brandedTitle(title)}</Txt>
               {keyboardOpen && <IconButton icon={ChevronDown} label="إخفاء لوحة المفاتيح" onPress={() => Keyboard.dismiss()} />}
               {hero?.action}
-              <IconButton dark={!!hero} icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />
+              {collectionHeader ? toolButton(X, "إغلاق") : <IconButton dark={!!hero} icon={X} label="إغلاق" disabled={busy || isClosing} onPress={requestClose} />}
             </View>
           </View>
           {hero?.navigation}
@@ -454,19 +496,19 @@ export function Sheet({ title, hero, children, selfScrolling, onClose, busy = fa
                 height only its top edge glides: the footer never lurches and the list's foot never clips. */}
             {selfScrolling && expanded ? <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider> : <Animated.ScrollView ref={scroll} layout={frame} keyboardShouldPersistTaps="handled" keyboardDismissMode="none"
               scrollEventThrottle={32} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}
-              contentContainerStyle={styles.sheetContent} style={expanded ? styles.flex : held != null ? styles.grow : styles.shrink}>
+              contentContainerStyle={[styles.sheetContent, collectionHeader && { paddingHorizontal: gutter, paddingTop: wide ? 18 : 14, paddingBottom: wide ? 24 : 22 }]} style={expanded ? styles.flex : held != null ? styles.grow : styles.shrink}>
               {/* The body can close its sheet too (a choice that completes the sheet, e.g. picking an alternative). */}
               <SheetClose.Provider value={closeNow}>{children}</SheetClose.Provider>
             </Animated.ScrollView>}
           </KeyboardFocus.Provider>
-          {footer && <Animated.View layout={frame} style={[styles.sheetFooter, hero && { borderTopColor: "transparent" }]} testID="sheet-footer"><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></Animated.View>}
+          {footer && <Animated.View layout={frame} style={[styles.sheetFooter, collectionHeader && { paddingHorizontal: gutter }, hero && { borderTopColor: "transparent" }]} testID="sheet-footer"><SheetClose.Provider value={closeNow}>{footer}</SheetClose.Provider></Animated.View>}
         </SafeAreaView>
         </Animated.View>
         </Animated.View>
       </KeyboardRoom>
       {/* The toasts draw above the sheet (a Modal is its own window, so the app's own stack would sit behind it). A
           sibling of the keyboard room, so it stays below the status bar while the sheet rises with the keyboard. */}
-      <ToastLayer />
+      {!customer && <ToastLayer />}
     </Modal>
   );
 }
@@ -485,6 +527,12 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   iconSelected: { backgroundColor: color.brandSoft },
   iconDark: { backgroundColor: "rgba(255,255,255,0.14)" },
   dimmed: { opacity: 0.55 },
+  centered: { justifyContent: "center" },
+  roundSheet: { borderRadius: 24, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: "hidden" },
+  toolHeader: { padding: 0, paddingHorizontal: 6, paddingBottom: 0, gap: 2, borderBottomWidth: 1 },
+  toolHandle: { width: 40, marginTop: 6 },
+  toolButton: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
+  toolDisc: { width: 35, height: 35, alignItems: "center", justifyContent: "center", borderRadius: 18 },
   overlay: { flex: 1, justifyContent: "flex-end", alignItems: "center" },
   scrim: { flex: 1, backgroundColor: color.scrim },
   sheetBody: { flexShrink: 1 },

@@ -80,7 +80,7 @@ export function useBrandLogo() {
   return liveLogo(current?.logo);
 }
 
-export function LiveBrandMark(props: { size?: number; label?: string; animated?: boolean }) {
+export function LiveBrandMark(props: { fallback?: number; size?: number; label?: string; animated?: boolean }) {
   const logo = useBrandLogo();
   return <BrandMark {...props} uri={logo?.url} />;
 }
