@@ -15,6 +15,7 @@ import { EASE_OUT, motionDuration, useReducedMotionSetting } from "../../design/
 import { useJasmine, usePalette, themedStyles, useTextScale } from "../../design/Theme";
 import { watchScreenReader } from "../../design/screenReader";
 import { useFeedback } from "../../design/Feedback";
+import { JasmineIcon } from "../../design/JasmineIcon";
 import { formatAmount, formatDate, formatMoney } from "../../design/format";
 import { orderProfit, orderStatusLabel, type Catalog, type Order, type OrderEvent } from "../model";
 import { SyrianMobileText } from "../SyrianMobileText";
@@ -39,7 +40,7 @@ import { OrderOfferRows } from "../storefront/OrderOfferParts";
 import { totalLabel } from "../storefront/checkoutOptions";
 import { OrderReturnTag, OrderReturnsCard, ReturnedProfit, minus, pointWord, returnTagLabel } from "../storefront/OrderReturns";
 import { FocusSection, OrdersSummary, OrdersToolbar, RailFilters, RecentSearches, RefreshNote, ResultsAnnouncer, ScrollEdge, StatusPill } from "../storefront/OrdersToolbar";
-import { WebRefreshButton } from "../storefront/WebRefresh";
+import { showsWebRefresh, WebRefreshButton } from "../storefront/WebRefresh";
 import { activeOrderFilters, applyButton, cardMoment, clearOrderFilter, frequentCustomers, orderPresets, dateRangeProblem, rememberSearch, sortLabel, toolbarFlags, toolbarScroll, topArea, type OrderPreset, type ToolbarFlags, type ToolbarScroll } from "../storefront/orderToolbar";
 import { vault } from "../vault";
 import { Landing, DealLineTag, DuplicateMark, FreeLineTag, dealLineRegular, dealLineTag, OfferLineTag, OfferPrice, RefreshControl, SkeletonBlock, duplicateNumbers, duplicateSpoken, freeLineNote, isTrustedCustomer, readFreeLineOffer, readLineOffer,
@@ -465,6 +466,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
     {outbox}
     {!!convoy?.group.length && <DeliveryCard rows={convoy.group} profit={convoy.profit} active={active && visible && !reader && !menu && !panel && !draft && !searching}
       folded={folded} fold={() => setFolded(v => !v)} focus={delivery} select={setDelivery} products={products} density={density}
+      holds={holds} marks={marks} now={now} revision={updatedAt}
       replies={customerReplies} hidden={hideAmounts} open={open} menu={openQuick} bill={id => setPanel({kind:"bill",id})}
       contact={id => setPanel({kind:"contact",id})} />}
   </> : <>
@@ -472,7 +474,7 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
       offline={offlineSince ? <Txt kind="caption" tone="warning">نسخة محفوظة على الهاتف · آخر تحديث {offlineSince}</Txt> : undefined} />
     {outbox}
   </>, [filters.sort, openFilters, openWalletOrders, compactSummary, offlineSince, outbox, jasmine, journal.failed, convoy, active, visible,
-    reader, menu, panel, draft, searching, folded, delivery, products, density, customerReplies, hideAmounts, open, openQuick]);
+    reader, menu, panel, draft, searching, folded, delivery, products, density, customerReplies, hideAmounts, open, openQuick, holds, marks, now, updatedAt]);
   return (
     <View style={orderStyles.flex}>
       {/* A failed refresh says so with its way out (a phone can also pull; a computer has the toolbar's refresh). */}
@@ -573,8 +575,13 @@ export function OrdersScreen({ orders, exchanges, open, refreshing, onRefresh, u
                   : problem && !orders.length && retryLoad ? <RegionProblem title="تعذّر تحميل الطلبات" message={problem} retry={retryLoad} testID="orders-problem" />
                   // Never «لا توجد طلبات بعد» under a failure: the list is empty because it could not load.
                   : error && !orders.length ? <Empty title="تعذّر تحميل الطلبات" body="تحقّقي من الاتصال ثم أعيدي المحاولة. طلباتك محفوظة في النظام." action={{ title: "إعادة المحاولة", onPress: retry }} />
-                  : <Empty title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"} body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."}
-                    action={orders.length && narrowed ? { title: "عرض كل الطلبات", onPress: showAll } : undefined} />}
+                  // The Jasmine toolbar lives above the scroll surface. Keep a visible pull target inside the
+                  // empty list, with a direct action on touch devices where the desktop refresh is absent.
+                  : <Empty icon={jasmine ? <JasmineIcon name="order" size={44} /> : undefined}
+                    title={orders.length ? "لا توجد طلبات مطابقة" : "لا توجد طلبات بعد"}
+                    body={orders.length ? "غيّري الفلتر أو كلمة البحث." : "عندما ترسلين أول طلب يظهر هنا مع حالته."}
+                    action={orders.length && narrowed ? { title: "عرض كل الطلبات", onPress: showAll }
+                      : jasmine && !orders.length && !showsWebRefresh() ? { title: "تحديث الطلبات", onPress: retry } : undefined} />}
                 renderItem={renderOrder} />
             </View>
             {refreshes > 0 && <RefreshNote key={refreshes} label={`تم التحديث · ${updatedText.split(" · ")[1] ?? updatedText}`} />}

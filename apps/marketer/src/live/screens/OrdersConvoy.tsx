@@ -4,16 +4,21 @@ import { LinearGradient } from "expo-linear-gradient";
 import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, MapPin, Pause, Phone, Play, ReceiptText } from "lucide-react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import Animated, { cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
-import { PumpCounter } from "@naturecare/ui";
-import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
+import { DuplicateMark, PumpCounter, TrustedMark, duplicateNumbers, isTrustedCustomer } from "@naturecare/ui";
+import { readyText, replyLabel, type OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { JasmineIcon } from "../../design/JasmineIcon";
 import { useFeedback } from "../../design/Feedback";
-import { formatMoney, isolateLtr } from "../../design/format";
+import { formatDate, formatMoney, isolateLtr } from "../../design/format";
 import { EASE_OUT, useReducedMotionSetting } from "../../design/motion";
 import { continuous } from "../../design/tokens";
 import type { Order } from "../model";
 import { dragClickGuard } from "../storefront/navigationGeometry";
-import { useCorners } from "../../design/Theme";
+import { useCorners, usePalette } from "../../design/Theme";
+import { PaymentTags } from "../storefront/CheckoutChoices";
+import { paymentTags } from "../storefront/checkoutOptions";
+import { OrderFollowupView, useOrderFollowup } from "../storefront/OrderReviewPanel";
+import { OrderHoldTag } from "../storefront/StockNotice";
+import type { OrderHold } from "../storefront/stockAvailability";
 import { useStableCallback } from "../stable";
 import { rtlRow } from "../storefront/controls";
 import { deliveredProfit } from "../storefront/orderHistory";
@@ -56,7 +61,40 @@ function Figure({ amount, title, hidden, gold }: { amount: number; title: string
 
 export type DeliveryFocus = { id?: string; paused?: boolean; direction?: number };
 
-export function DeliveryCard({ rows, profit, active, folded, fold, focus, select, replies, products, density, hidden, open, menu, bill, contact }: {
+type DeliveryMark = { pinned?: boolean; due?: number };
+
+// Grouped deliveries replace their list cards. The currently visible order keeps the same
+// payment, trust, duplicate, stock and scheduling signals. Never fetch all slides in advance.
+function DeliverySignals({ order, reply, hold, revision, mark, now, open, pause }: {
+  order: Order; reply?: OrderReply; hold?: OrderHold; revision: number; mark?: DeliveryMark; now: number;
+  open: () => void; pause: () => void;
+}) {
+  const c = usePalette();
+  const followup = useOrderFollowup(order,revision);
+  const duplicates = duplicateNumbers(order), trusted = isTrustedCustomer(order);
+  const replyText = reply ? [replyLabel(reply),readyText(reply)].filter(Boolean).join(" · ") : "";
+  const reminder = mark?.due ? (mark.due <= now ? "حان موعد المتابعة" : "تذكير · " + formatDate(new Date(mark.due).toISOString())) : "";
+  const badges = paymentTags(order.payment).length > 0 || !!duplicates.length || trusted || mark?.pinned || !!reminder;
+  if (!badges && !replyText && !hold && !followup.value && !followup.failed) return null;
+  return <Pressable accessibilityRole="button" onFocus={pause} onPressIn={pause} onPress={open}
+    style={({ pressed }) => [{ minHeight:44, paddingBottom:7, justifyContent:"center", gap:5 },pressed && tap]}>
+    {badges && <View style={[rtlRow,{flexWrap:"wrap",gap:5}]}>
+      <PaymentTags payment={order.payment} />
+      <DuplicateMark orders={duplicates} testID={"duplicate-" + order.id} />
+      <TrustedMark trusted={trusted} testID={"trusted-" + order.id} />
+      {(mark?.pinned || !!reminder) && <Label bold color={honey} size={12}>{[mark?.pinned && "مثبّت",reminder].filter(Boolean).join(" · ")}</Label>}
+    </View>}
+    {!!replyText && <Label size={12} color={mist}>{replyText}</Label>}
+    {(!!hold || !!followup.value) && <View style={{backgroundColor:c.surface,borderRadius:12,padding:8,gap:5}}>
+      {hold && <OrderHoldTag hold={hold} />}
+      {followup.value && <OrderFollowupView followup={followup.value} compact />}
+    </View>}
+    {followup.failed && <Label color={mist} size={12}>افتحي الطلب لإعادة تحميل موعد التوصيل.</Label>}
+  </Pressable>;
+}
+
+export function DeliveryCard({ rows, profit, active, folded, fold, focus, select, replies, products, density, hidden, open, menu, bill, contact, holds, marks, now, revision }: {
+  holds: Record<string,OrderHold>; marks: Record<string,DeliveryMark>; now: number; revision: number;
   rows: Order[]; profit: number; active: boolean; folded: boolean; fold: () => void; focus: DeliveryFocus; select: (v: DeliveryFocus) => void;
   replies?: Record<string,OrderReply> | null; products: OrderProducts; density: Density; hidden: boolean;
   open: (id: string) => void; menu: (id: string) => void; bill: (id: string) => void; contact: (id: string) => void;
@@ -169,6 +207,8 @@ export function DeliveryCard({ rows, profit, active, folded, fold, focus, select
             <Animated.View style={truckStyle}><JasmineIcon name="truck" size={104} /></Animated.View>
           </View>
         </Pressable>
+        <DeliverySignals key={id} order={order} reply={replies?.[id]} hold={holds[id]} revision={revision}
+          mark={marks[id]} now={now} open={enter} pause={press} />
         <View style={s.amounts}>
           <Pressable accessibilityRole="button" onFocus={pause} onPress={enter} onPressIn={press} style={({ pressed }) => [s.numbers,pressed && tap]}>
             <Figure title="إجمالي الطلب" amount={order.total} hidden={hidden} />

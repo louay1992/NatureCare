@@ -120,7 +120,7 @@ export function JasmineBar({ items, active, mode = "original", swipeEnabled = tr
         <Svg width="100%" height="100%" viewBox="0 0 500 71" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
           <Wave testID="bottom-navigation-outline" animatedProps={wave} fill={night?"#032c20":palette.heroFrom} stroke="#d9b567" strokeWidth={1.45}/>
         </Svg>
-        <Animated.View style={[styles.tick,{width:span/5},glow]}><View style={styles.dash}/></Animated.View>
+        <Animated.View testID="jasmine-nav-marker" style={[styles.tick,{width:span/5},glow]}><View style={styles.dash}/></Animated.View>
       </View>
       <View style={styles.row}>
         {items.map((item,i)=><Pressable key={i} testID={item.testID} accessibilityLabel={item.spoken??item.label}

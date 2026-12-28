@@ -34,7 +34,7 @@ import { ArrowLeftRight, ClipboardList, RefreshCw, ArrowLeft, X, ChevronRight, U
 import Animated, { FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
 import { webUnpin } from "./web/unpinLayer";
-import { gateRestored, navDirection, readRoute, routeHref, type Layer, type ProductsView, type RestoreGates } from "./web/routes";
+import { cleanDeepLink, gateRestored, navDirection, readRoute, routeHref, type Layer, type ProductsView, type RestoreGates } from "./web/routes";
 import { commitNow } from "./web/flush";
 import Constants from "expo-constants";
 import { CartFlightLayer, pulseCart } from "./storefront/CartFly";
@@ -1126,6 +1126,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // it. (Declared after the push-link listener above, which reads a link's parameters before they are written over.)
   // A sent (or saved) order's confirmation is written as «طلباتي»: a reload, or Safari restoring a tab it discarded, opens
   // the orders with the new one at the top, never the emptied cart under the confirmation.
+  // Safari can paint the restored heading before passive effects run. Give a restored
+  // stack its canonical address before that first paint, even if its list is still loading.
+  // Push parameters must survive until the notification listener above has consumed them.
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web" || !restored || typeof location === "undefined" || cleanDeepLink(location.href) !== null) return;
+    webBack()?.setUrl(routeHref(location.href, restored));
+  }, [restored]);
   const confirming = !!confirmationId || !!queuedId;
   useEffect(() => {
     if (Platform.OS !== "web" || typeof location === "undefined") return;

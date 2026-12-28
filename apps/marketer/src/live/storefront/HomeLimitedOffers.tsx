@@ -52,7 +52,7 @@ export const HomeLimitedOffers = memo(function HomeLimitedOffers({ catalog, cart
       <HomeRailRow rail={rail} order={0} wave={wave} reduced={reduced} cardWidth={jasmine ? width - 2 * space.lg : railCardWidth(width, layout.columns, space.lg)}
         gutter={space.lg} showWindow={false} seeAll={openAll} testIDPrefix="home-" card={(product) => {
           // Keep the live price, deadline, stock, cart and favourite controls owned by the catalogue.
-          const tile = <ProductTile variant="shop" aspect={1.3} product={product} compact={jasmine} favorite={favoriteIds.has(product.id)}
+          const tile = <ProductTile variant="shop" aspect={1.3} product={product} compact={jasmine} inlineOffers={jasmine} favorite={favoriteIds.has(product.id)}
             inCart={inCart.has(product.id)} hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[product.id]} open={open}
             toggleFavorite={toggleFavorite} quickAdd={add} here={here} frame={rememberFrame} />;
           return jasmine ? <View style={[styles.offer, { backgroundColor: color.surface, borderColor: color.line, borderRadius: corners.lg }]}>{tile}</View> : tile;

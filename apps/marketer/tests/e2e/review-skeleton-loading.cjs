@@ -124,7 +124,7 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
     assert.equal(await page.getByTestId(id).filter({ visible: true }).count(), 0, `${id} is gone once its data landed`);
   });
   // The shimmer moves while it waits for real (a sweep across the block) and is still with reduced motion.
-  const sweeping = () => page.evaluate(() => [...document.querySelectorAll("div")].some((node) => /translateX\(/.test(node.style.transform || "")
+  const sweeping = () => visible("home-catalog-template").evaluate(root => [...root.querySelectorAll("div")].some((node) => /translateX\(/.test(node.style.transform || "")
     && node.parentElement && getComputedStyle(node.parentElement).overflow === "hidden" && node.firstElementChild?.style?.backgroundImage?.includes("gradient")));
   const stopFrames = await startFrames(page, out, tag, "skeleton");
 
@@ -156,9 +156,14 @@ async function runSkeletonReview({ page, shot, out, fixture }) {
   } else await signIn();
   await visible("home-catalog-template").waitFor();
   assert.equal(await page.getByRole("progressbar", { name: "جارٍ تحميل الكتالوج" }).count() > 0, true, "the catalogue's place says it is loading");
-  if (!reduced) assert.equal(await sweeping(), true, "the templates shimmer while the catalogue is really on its way");
+  if (!reduced) {
+    // Wait for the template's own first layout, not a gradient elsewhere in the shell.
+    for (let i = 0; i < 20 && !(await sweeping()); i++) await page.waitForTimeout(50);
+    assert.equal(await sweeping(), true, "the templates shimmer while the catalogue is really on its way");
+  }
   else assert.equal(await sweeping(), false, "reduced motion: the templates stay still");
   await page.waitForTimeout(700);
+  if (reduced) assert.equal(await sweeping(), false, "the template remains still after layout");
   await snap("01-home-waiting");
   mark("home: the shell opened with her profile; the catalogue sections show templates with their real titles");
 

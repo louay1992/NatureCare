@@ -212,11 +212,13 @@ async function runPortalReview({ page, shot, out }) {
   //    motion it stays still.
   await page.evaluate(() => {
     window.__portal = [];
+    const began = performance.now();
     const el = document.querySelector('[data-testid="portal-logo"]');
-    const tick = () => { const b = el.getBoundingClientRect(); window.__portal.push([Math.round(b.x), Math.round(b.y), getComputedStyle(el).transform]); if (window.__portal.length < 600) requestAnimationFrame(tick); };
+    const tick = () => { const b = el.getBoundingClientRect(); window.__portal.push([Math.round(b.x), Math.round(b.y), getComputedStyle(el).transform]); if (performance.now() - began < 12100) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   });
-  await page.waitForTimeout(reduced ? 6000 : 9000);
+  // Observe at least one full 10 s idle interval, including high refresh displays.
+  await page.waitForTimeout(12200);
   const frames = await page.evaluate(() => window.__portal);
   const transforms = new Set(frames.map((f) => f[2]));
   if (reduced) assert.ok(transforms.size <= 2, `reduced motion: the flower stays still (${transforms.size} poses)`);

@@ -1580,6 +1580,9 @@ const server = http.createServer((q, r) => {
   await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
   await page.getByRole("button", { name: "القسائم السابقة، 2", exact: true }).click();
+  // The previous vouchers are mounted by Collapsible after the click. Wait for the
+  // actual badges before checking visibility and exact counts, including duplicates.
+  for (const label of ["مستخدمة", "منتهية"]) await page.getByLabel(label, { exact: true }).first().waitFor();
   // The active list shows exception pills only («فعّالة» is implied there).
   assert.equal(await page.getByLabel("فعّالة", { exact: true }).count(), 0, "no pill for a plain active voucher");
   for (const label of ["تنتهي قريباً", "مستخدمة", "منتهية"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, "badge " + label);

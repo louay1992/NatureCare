@@ -229,6 +229,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   /** Where «PLUS» sits round the head (degrees toward the right; PLUS_SEATS): a new seat after each scene. */
   const seat = useSharedValue(0);
   const seatNow = useRef(0);
+  const epoch = useRef(Date.now());
   const relief = usePlusRelief();
   /** The flower flushed with anger (a throw's story): the logo's relief in the appearance's warning red. */
   const angry = useMemo(() => flushRelief(c.danger), [c.danger]);
@@ -631,6 +632,9 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     // The kept place may have changed while it was away (the side buttons): it goes there from where it landed.
     const at = home();
     if (at && Math.hypot(at.x - bx.get(), at.y - by.get()) > 0.5) goHome(260);
+    // A throw may land just before the old ten-second tick. Start a fresh
+    // interval at landing so an idle scene never interrupts the word settling.
+    if (live.current.dock) epoch.current = Date.now();
     schedule(false);
   };
 
@@ -706,7 +710,6 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
     timers.current.fallback = setTimeout(() => endScene(token), scene.total + 500);
   }, [dispatch, endScene, home]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const epoch = useRef(Date.now());
   const schedule = useCallback((first: boolean) => {
     clearTimer("scene");
     if (!canPlay()) return;
@@ -911,6 +914,7 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   }
 
   function finishSettle(ms: number) {
+    if (live.current.dock) epoch.current = Date.now();
     clearTimer("settle");
     timers.current.settle = setTimeout(() => { dispatch({ type: "settled" }); schedule(false); }, ms);
   }

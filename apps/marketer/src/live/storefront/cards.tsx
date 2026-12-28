@@ -348,7 +348,7 @@ export type PricingTile = {
 };
 const actionIcons = { view: Eye, price: Tags, edit: PenLine } as const;
 
-export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame, omitTag, pricing }: {
+export const ProductTile = memo(function ProductTile({ product, compact, favorite, inCart, hideAmounts, display, remembered, open, toggleFavorite, quickAdd, visit, here = true, variant, aspect = 4 / 3, frame, omitTag, pricing, inlineOffers = false }: {
   pricing?: PricingTile;
   product: Product;
   compact: boolean;
@@ -371,6 +371,8 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   frame?: (id: string, node: ViewNode | null) => void;
   /** In a rail, the tag its title already says («وصل حديثاً» leaves out «جديد»). */
   omitTag?: RankingTag["kind"];
+  /** The full-width home offer has room for every live benefit, even when their deadlines differ. */
+  inlineOffers?: boolean;
 }) {
   const color = useCollectionPalette();
   const styles = useStyles();
@@ -423,7 +425,7 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
   const bonus = !deal && !free && !family
     ? (product.point_campaigns ?? []).filter(item => Date.parse(item.ends_at) > (now ?? opened)).reduce((sum, item) => sum + item.extra_points, 0)
     : 0;
-  const byLine = compact && showBadge;
+  const byLine = compact && showBadge && !inlineOffers;
   const tagSpace = free?.kind === "gift" || more.half ? 90 : 70;
   const copy = <>
     {(hasByline || byLine) && <View style={[styles.byLine, compact && styles.byLineRow, byLine && { marginLeft: tagSpace }, short && (compact ? styles.byLineShortRow : styles.byLineShort)]}>
@@ -494,8 +496,9 @@ export const ProductTile = memo(function ProductTile({ product, compact, favorit
       <View style={[styles.rowBody, short && { gap: 0 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={`تفاصيل ${label}`} onPress={openButton.onPress}
           style={({ pressed }) => [styles.shopCopy, pressed && styles.pressed]}>
+          {inlineOffers && <RankingTags tags={tags} deal={deal} free={free} {...more} style={styles.inlineOffers} />}
           {copy}
-          <RankingTags tags={tags} deal={deal} free={free} {...more} bare style={[styles.rowTag, { maxWidth: tagSpace - 2 }]} />
+          {!inlineOffers && <RankingTags tags={tags} deal={deal} free={free} {...more} bare style={[styles.rowTag, { maxWidth: tagSpace - 2 }]} />}
         </Pressable>
         {add}
       </View>
@@ -539,6 +542,7 @@ const useStyles = themedStyles((color) => StyleSheet.create({
   rowThumb: { minHeight: 100, width: "30%" },
   rowPhoto: { flex: 1 },
   rowControls: { position: "absolute", top: 0, right: 0, bottom: 12, width: "30%" },
+  inlineOffers: { ...rtlRow, flexWrap: "wrap", gap: 4, paddingBottom: 3 },
   rowTag: { position: "absolute", top: -6, left: 0, alignItems: "center" },
   rowQuick: { borderRadius: 13, ...continuous, marginTop: 0, minHeight: 42 },
   price: { marginTop: "auto", gap: 0 },
