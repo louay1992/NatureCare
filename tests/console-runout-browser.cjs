@@ -27,7 +27,7 @@ function server({main,w1,w3,missing=[],access=null,many=0}={}){
  const take=(rows,state)=>rows.filter(r=>state==='all'||r.state===state||state==='short'&&['out','low'].includes(r.state));
  const rank={out:0,low:1,ok:2,none:3},soon=r=>Math.min(r.nearest_days??1e9,r.days_left??1e9);
  window.listed=a=>{
-  const rows=all.map(p=>scope(p,a.p_warehouse)).filter(r=>(r.name+r.code).includes(a.p_search||'')&&(!a.p_category||r.category==='عناية'&&a.p_category==='c1')),counts={all:rows.length};
+  const rows=all.map(p=>scope(p,a.p_warehouse)).filter(r=>(r.name+r.code+r.product_id).includes(a.p_search||'')&&(!a.p_category||r.category==='عناية'&&a.p_category==='c1')),counts={all:rows.length};
   for(const s of ['short','out','low','none','ok'])counts[s]=take(rows,s).length;
   const list=take(rows,a.p_state).sort((x,y)=>a.p_sort==='name'?x.name.localeCompare(y.name,'ar'):a.p_sort==='sold'?y.sold_28-x.sold_28:rank[x.state]-rank[y.state]||soon(x)-soon(y));
   return {today:'2026-12-27',threshold:3,total:list.length,counts,warehouses:Object.entries(names).filter(([id])=>!a.p_warehouse||a.p_warehouse===id).map(([id,[name,main]])=>({id,name,main})),rows:list.slice(a.p_offset,a.p_offset+a.p_limit)};
@@ -153,6 +153,12 @@ test('from a line: a transfer from the warehouse that has pieces, an invoice, an
  assert.match(await said(invoice.locator('[data-line]')),/زيت الأرغان/);
  await shut();
  assert.equal(await row(2).locator('[data-action=way]').count(),1,'its name opens the product');
+ // The list of one warehouse holds no stock of the main one: it is asked by the product's id, since a name can be shared.
+ await page.locator('#page [data-runout-field=warehouse]').selectOption(W1);
+ await page.waitForFunction(()=>document.querySelectorAll('#page [data-runout-state],#page .ro-row').length>0&&!document.querySelector('#page .paged[aria-busy]'));
+ await row(2).locator('[data-action=runout-transfer]').click();await form.waitFor();
+ assert.equal((await last(page,'admin_stock_runout')).p_search,P(2));
+ assert.equal(await form.locator('[name=captain_id]').inputValue(),uuid(1));
 });
 
 test('a warehouse: its header, its filter and its table agree, and «ينفد قريبًا» is where she returns',async t=>{

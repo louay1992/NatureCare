@@ -3797,7 +3797,7 @@ async function runoutTransfer(value){
  // The list of one warehouse does not say what the main one has.
  if(!page.warehouses.some(w=>w.main)){
   editor=null;dirty=false;openSheet(sheetHead(title)+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');modal=modalGeneration;
-  try{page=await backend.rpc('admin_stock_runout',{...runoutQuery({...blankRunout(),search:row.name,state:'all'})});}
+  try{page=await backend.rpc('admin_stock_runout',{...runoutQuery({...blankRunout(),search:id,state:'all'})});}
   catch(e){if(current())sheet.innerHTML=sheetHead(title)+`<div class="sheet-body">${readError(arabicError(e),'runout-transfer:'+value)}</div>`;return;}
   if(!current())return;
   row=page.rows.find(r=>r.product_id===id)||{...row,warehouses:[]};
