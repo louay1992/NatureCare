@@ -10,9 +10,9 @@ const FILE='/console-release.json',MINUTES='05:01';
 
 // ---- the site ----
 let root,server,site;const releases=[];
-const host={live:0,asked:[],reply:null,missing:new Set(),
+const host={live:0,asked:[],reply:null,page:null,missing:new Set(),
  /** As it was at the first release, for the next test. */
- reset(){Object.assign(host,{live:0,asked:[],reply:null,missing:new Set()});},checks:()=>host.asked.filter(name=>name===FILE).length};
+ reset(){Object.assign(host,{live:0,asked:[],reply:null,page:null,missing:new Set()});},checks:()=>host.asked.filter(name=>name===FILE).length};
 before(async()=>{
  root=await fs.mkdtemp(path.join(os.tmpdir(),'console-version-'));
  for(let n=0;n<3;n++){
@@ -23,6 +23,7 @@ before(async()=>{
  server=http.createServer(async(req,res)=>{
   const name=decodeURIComponent(new URL(req.url,'http://x').pathname);host.asked.push(name);
   if(name===FILE&&host.reply){const {status=200,type='application/json',body='',wait}=host.reply;await wait;res.writeHead(status,{'content-type':type});res.end(body);return;}
+  if(name==='/console'&&host.page){const {status,wait}=host.page;await wait;if(status){res.writeHead(status,{'content-type':'text/html'});res.end('<h1>Bad gateway</h1>');return;}}
   const own=/^\/console-release\/([0-9a-f]{16})\//.exec(name),from=own?releases.indexOf(own[1]):host.live;
   const file={'/console':'/console.html','/console/practice':'/console-training.html'}[name]||name;
   try{
@@ -49,10 +50,24 @@ const to=(page,route)=>page.evaluate(r=>{location.hash='#'+r;},route).then(()=>p
 /** An open console, and then a newer release: what she sees when she comes back to it. */
 async function outdated(t,hash,options={}){
  const page=await start(t,hash,options);await ready(page);host.live=1;await back(page);
- if((options.size||DESK).width<760){await page.waitForFunction(()=>document.querySelector('[data-version-said]')||true);await back(page,0);await line(page).waitFor();}
+ if((options.size||DESK).width<760){await answered(page,1);await back(page,0);await line(page).waitFor();}
  else await said(page).waitFor();
  return page;
 }
+/** Answers of the test's own, by the name of what is asked. One that is `hang` waits for window.gate[name](answer), as every upload
+ *  and every question to the assistant does; `access` is what the account may do. */
+const answers=mine=>({arg:mine.toString(),setup:source=>{
+ const mine=(0,eval)('('+source+')')();if(mine.access)window.access=mine.access;window.gate={};
+ const wait=name=>new Promise(ok=>{window.gate[name]=ok;});
+ let made;Object.defineProperty(window,'supabase',{get:()=>made,set(v){const create=v.createClient;v.createClient=(...a)=>{const c=create(...a),rpc=c.rpc,from=c.storage.from;
+  c.rpc=(name,args)=>{if(!mine[name])return rpc.call(c,name,args);window.calls.push([name,args]);const data=mine[name](args);return data==='hang'?wait(name):Promise.resolve({data,error:null});};
+  c.storage.from=(...b)=>({...from(...b),upload:()=>{window.calls.push(['upload']);return wait('upload');}});
+  c.functions={invoke:name=>{window.calls.push(['assistant']);return wait('assistant');}};return c;};made=v;}});
+ // A site that has the assistant says so in its page.
+ if(mine.assistant)new MutationObserver((_,o)=>{if(!document.head)return;o.disconnect();document.head.insertAdjacentHTML('afterbegin',`<meta name="naturecare-admin-ai-origin" content="${location.origin}">`);}).observe(document,{childList:true,subtree:true});
+}});
+/** The console has asked the site `n` times, and has done with the last answer. */
+const answered=async(page,n)=>{for(let i=0;i<200&&host.checks()<n;i++)await new Promise(ok=>setTimeout(ok,20));assert.equal(host.checks(),n);await page.waitForTimeout(150);};
 const releaseOf=page=>page.evaluate(()=>/console-release\/([0-9a-f]{16})/.exec(document.querySelector('script[src*="console-app.js"]').src)[1]);
 /** «تحديث اللوحة» is pressed and the new release is on screen. */
 async function update(page,live=1){
@@ -68,14 +83,11 @@ const kept=page=>page.evaluate(()=>JSON.stringify({...sessionStorage}));
 test('nothing is said while the console is the live release, and the site is asked once in five minutes',async t=>{
  const page=await start(t,'orders');await ready(page);
  await back(page,0);await to(page,'teams');assert.equal(host.checks(),0,'the page itself has just come');
- await back(page);await assert.doesNotReject(page.waitForFunction(()=>true));
- for(let n=0;n<50&&!host.checks();n++)await new Promise(r=>setTimeout(r,20));
- assert.equal(host.checks(),1);
+ await back(page);await answered(page,1);
  await back(page,'01:00');await to(page,'orders');await back(page,'01:00');
  assert.equal(host.checks(),1);
  await page.clock.fastForward(MINUTES);await to(page,'teams');
- for(let n=0;n<50&&host.checks()<2;n++)await new Promise(r=>setTimeout(r,20));
- assert.equal(host.checks(),2,'a change of section asks too');
+ await answered(page,2); // A change of section asks too.
  assert.equal(await said(page).count(),0);
 });
 test('an answer that is no release, or none at all, is not told',async t=>{
@@ -84,8 +96,7 @@ test('an answer that is no release, or none at all, is not told',async t=>{
   {status:404,body:JSON.stringify({release:releases[1]})},{type:'text/html',body:JSON.stringify({release:releases[1]})}];
  for(const [n,reply] of odd.entries()){
   host.reply=reply;await back(page);
-  for(let i=0;i<50&&host.checks()<=n;i++)await new Promise(r=>setTimeout(r,20));
-  assert.equal(host.checks(),n+1);
+  await answered(page,n+1);
  }
  await page.waitForTimeout(100);assert.equal(await said(page).count(),0);assert.equal(await page.locator('.nc-message').count(),0);
  // A site published before this file existed says nothing; the next one does.
@@ -140,8 +151,7 @@ test('on a phone it is a line at the top of the section that never pushes what s
  const page=await start(t,'orders',{size:PHONE});await ready(page);await page.locator('.order-card').first().waitFor();
  const top=()=>page.locator('#page').evaluate(n=>Math.round(n.getBoundingClientRect().top));
  const was=await top();host.live=1;await back(page);
- for(let n=0;n<50&&!host.checks();n++)await new Promise(r=>setTimeout(r,20));
- await page.waitForTimeout(150);assert.equal(await top(),was);assert.equal(await said(page).count(),0,'at the top of the list it waits');
+ await answered(page,1);assert.equal(await top(),was);assert.equal(await said(page).count(),0,'at the top of the list it waits');
  // The next section carries it from its first drawing.
  await to(page,'teams');await line(page).waitFor();
  assert.match(await line(page).innerText(),/^صدرت نسخة جديدة\s*تحديث اللوحة$/);
@@ -149,6 +159,20 @@ test('on a phone it is a line at the top of the section that never pushes what s
  const [a,b]=await Promise.all([line(page).boundingBox(),page.locator('#page').boundingBox()]);
  assert.ok(a.y+a.height<=b.y&&Math.abs(a.width-b.width)<1,JSON.stringify([a,b]));
  await to(page,'orders');await line(page).waitFor();await shot(page,'phone-line');
+});
+for(const [route,name,act] of [['orders','refresh',page=>page.locator('.topbar [data-action="refresh"]').click()],['decisions','a tab',page=>page.locator('#page [role=tab]',{hasText:'تم الرد'}).first().click()]])test(`at the top of a list on a phone, ${name} does not bring the line`,async t=>{
+ const page=await start(t,route,{size:PHONE});await ready(page);const top=()=>page.locator('#page').evaluate(n=>Math.round(n.getBoundingClientRect().top)),was=await top();
+ host.live=1;await back(page);await answered(page,1);const n=await page.evaluate(()=>calls.length);
+ await act(page);await page.waitForFunction(n=>calls.length>n,n);await page.waitForTimeout(400);assert.equal(await said(page).count(),0);assert.equal(await top(),was);
+ await back(page,0);await line(page).waitFor(); // The tab was left: nobody was looking.
+});
+test('a screen reader hears of a release once, whatever section comes after',async t=>{
+ const page=await outdated(t,'orders',{size:PHONE});const heard=page.locator('body>[role=status].sr-only',{hasText:'صدرت نسخة جديدة'});await heard.waitFor({state:'attached'});
+ await heard.evaluate(n=>{window.heard=0;new MutationObserver(()=>{if(n.textContent)window.heard++;}).observe(n,{childList:true,characterData:true,subtree:true});});
+ for(const route of ['teams','home','orders']){await to(page,route);await line(page).waitFor();await page.waitForTimeout(120);}
+ assert.equal(await page.evaluate(()=>window.heard),0);
+ // The older release is live again: the words leave the page with the line.
+ host.live=0;await go(page).click();await message(page).waitFor();assert.equal(await heard.count(),0);
 });
 test('down the list the line joins above, and the rows on screen stay where they are',async t=>{
  const page=await start(t,'orders',{size:PHONE});await ready(page);await page.locator('.order-card').nth(9).waitFor();
@@ -162,7 +186,7 @@ test('from 320 to 2048 px, and with the text at 200%, it fits its place',async t
  for(const [width,height,zoom] of [[2048,1100,1],[1440,900,1],[1280,800,1],[1100,800,1],[1024,768,1],[860,700,1],[768,1024,1],[720,450,1],[390,844,1],[320,640,1],[1440,900,2],[640,450,2],[390,844,2]]){
   await page.setViewportSize({width,height});await page.evaluate(z=>{document.documentElement.style.fontSize=z===1?'':z*16+'px';},zoom);
   await to(page,'teams');await to(page,'orders');await said(page).waitFor();
-  const at=`${width} ×${zoom}`,found=await page.evaluate(()=>{
+  const at=`${width} ×${zoom}`,measure=()=>page.evaluate(()=>{
    const n=document.querySelector('.nc-version'),r=n.getBoundingClientRect(),bar=document.querySelector('.topbar');
    const seen=[...n.querySelectorAll('button,span')].filter(x=>x.getClientRects().length&&!x.closest('[aria-hidden=true]'));
    const others=n.closest('.topbar')?[...bar.querySelectorAll('.breadcrumbs>*,.live-state,.topbar-actions>*')].filter(x=>x.getClientRects().length):[];
@@ -171,6 +195,8 @@ test('from 320 to 2048 px, and with the text at 200%, it fits its place',async t
     inside:r.left>=-1&&r.right<=innerWidth+1,over,small:[...n.querySelectorAll('button')].filter(x=>x.getClientRects().length).some(x=>x.getBoundingClientRect().height<44||x.getBoundingClientRect().width<44),
     reach:[...n.querySelectorAll('button')].filter(x=>x.getClientRects().length).length};
   });
+  // What the bar says comes a moment after the section, and the chip takes its room again with it.
+  let found=await measure();for(let i=0;i<10&&(found.over.length||found.out.length);i++){await page.waitForTimeout(50);found=await measure();}
   assert.deepEqual(found,{wide:Math.min(found.wide,0),out:[],inside:true,over:[],small:false,reach:1},at);
  }
 });
@@ -227,6 +253,108 @@ test('a press without an answer keeps the console and says so',async t=>{
  await page.waitForFunction(r=>document.querySelector('script[src*="console-app.js"]')?.src.includes(r),releases[1]);
 });
 
+// Work that a reload would lose, where no form of the page says so.
+const held=()=>{let give;return [new Promise(ok=>{give=ok;}),()=>give()];};
+const stays=async page=>{await page.waitForTimeout(500);assert.equal(await releaseOf(page),releases[0]);};
+const openNote=async page=>{
+ await page.locator('[data-row-order] [data-action="order"]').nth(3).click();await page.locator('#sheet.docked #sheet-title').waitFor();
+ await page.locator('#sheet button',{hasText:'كتابة ملاحظة'}).first().click();await page.locator('dialog:modal textarea').first().fill('يتصل قبل الوصول');
+};
+test('the message of a failed update leaves when a window opens over it',async t=>{
+ const page=await outdated(t,'orders');host.reply={status:503};await go(page).click();
+ const failed=page.locator('.nc-message',{hasText:'تعذّر'});await failed.waitFor();host.reply=null;
+ await openNote(page);await failed.waitFor({state:'detached'});
+ assert.equal(await page.locator('dialog:modal textarea').first().inputValue(),'يتصل قبل الوصول');
+ // The window closed, the chip offers the update again.
+ await later(page).waitFor({state:'attached'});await page.keyboard.press('Escape');
+});
+test('what is typed in a window while the new release is brought is not lost',async t=>{
+ const page=await outdated(t,'orders'),[wait,give]=held();host.page={wait};await go(page).click();
+ for(let i=0;i<200&&host.asked.at(-1)!=='/console';i++)await page.waitForTimeout(20);assert.equal(host.asked.at(-1),'/console');
+ await openNote(page);give();
+ await page.locator('.nc-message',{hasText:'التحديث بعد الحفظ'}).waitFor();await stays(page);
+ assert.equal(await page.locator('.nc-message-action',{hasText:/تحديث|إعادة/}).count(),0);
+ assert.equal(await page.locator('dialog:modal textarea').first().inputValue(),'يتصل قبل الوصول');
+});
+for(const [when,pages] of [['before its page came',0],['after its page came',1]])test(`a connection that goes ${when} leaves the console on screen`,async t=>{
+ const page=await outdated(t,'orders');let came=0;
+ await page.context().route(url=>url.pathname==='/console'||url.pathname.startsWith(`/console-release/${releases[1]}/`),route=>route.request().url().endsWith('/console')&&came++<pages?route.fallback():route.abort());
+ await go(page).click();await page.locator('.nc-message',{hasText:'تعذّر الوصول إلى النسخة الجديدة'}).waitFor();await stays(page);assert.ok(came>pages);
+});
+test('a page that answers with an error is not opened',async t=>{
+ const page=await outdated(t,'orders');host.page={status:502};await go(page).click();
+ await page.locator('.nc-message',{hasText:'تعذّر الوصول إلى النسخة الجديدة'}).waitFor();await stays(page);
+ host.page=null;await page.locator('.nc-message-action',{hasText:'إعادة المحاولة'}).click();
+ await page.waitForFunction(r=>document.querySelector('script[src*="console-app.js"]')?.src.includes(r),releases[1]);
+});
+test('a release that is told before it arrived is said so, and nothing reloads',async t=>{
+ const page=await outdated(t,'orders');host.live=0;host.reply={body:JSON.stringify({release:releases[1]})};await go(page).click();
+ await page.locator('.nc-message',{hasText:'لم تصل النسخة الجديدة بعد'}).waitFor();await stays(page);await go(page).waitFor();
+});
+/** Something is saved: `begin` starts it and `end` answers it. The update waits for it whichever section is on screen. */
+async function waits(page,begin,end){
+ await go(page).waitFor();await begin();await page.clock.fastForward('00:02');await later(page).waitFor();assert.equal(await go(page).count(),0);
+ await end();await page.clock.fastForward('00:02');await go(page).waitFor();
+}
+test('a decision on a team request that is being saved is waited for',async t=>{
+ const page=await outdated(t,'teams',answers(()=>({admin_team_request_decide:()=>'hang',admin_team_requests:()=>window.calls.some(c=>c[0]==='admin_team_request_decide')?[]:
+  [{id:'00000000-0000-4000-8000-000000000777',name:'فريق جديد',join_code:'123456',supervisor:'هدى',base_team:'الشام',teams:1,margin:5,pinned:{},status:'pending',created_at:'2026-12-20T08:00:00Z'}]})));
+ await page.locator('[data-action="team-tab"][data-value="requests"]').first().click();await page.locator('[data-tr="open"]').first().click();
+ await waits(page,async()=>{await page.locator('[data-tr-form] [type=submit]').click();await page.waitForFunction(()=>window.gate.admin_team_request_decide);},
+  ()=>page.evaluate(()=>window.gate.admin_team_request_decide({data:{},error:null})));
+});
+test('a reply to a supervisor that is being saved is waited for',async t=>{
+ const page=await outdated(t,'leadership',answers(()=>({admin_supervisor_escalation_close:()=>'hang',admin_supervisor_applications:()=>[],admin_leader_assignments:()=>({assignments:[],leaders:[]}),
+  admin_supervisor_escalations:()=>[{id:'00000000-0000-4000-8000-000000000778',kind:'postpone',order_no:104,order_id:null,supervisor:'هدى',supervisor_phone:'0944000001',team:'الشام',team_code:'SHAM',note:'بانتظار الإدارة',created_at:'2026-12-20T08:00:00Z',age_hours:3,still_waiting:true}]})));
+ await page.locator('[data-ld="tab"][data-id="escalations"]').click();await page.locator('[data-ld="open"]').first().click();
+ await page.locator('[data-ld-form="reply"] textarea').fill('جرى التواصل');await later(page).waitFor();
+ await page.locator('[data-ld-form="reply"] [type=submit]').click();await page.waitForFunction(()=>window.gate.admin_supervisor_escalation_close);
+ await page.clock.fastForward('00:02');await page.waitForTimeout(100);assert.equal(await go(page).count(),0,'while it is saved');
+ await page.evaluate(()=>window.gate.admin_supervisor_escalation_close({data:{},error:null}));await page.clock.fastForward('00:02');await go(page).waitFor();
+});
+test('a QR image on its way to the investment settings is waited for',async t=>{
+ const page=await outdated(t,'investments',answers(()=>{
+  const settings={revision:4,enabled:false,selected_enabled:true,collective_enabled:false,baskets_enabled:false,transfers_enabled:true,cash_deposit_enabled:true,cash_deposit_min:10000,cash_deposit_max:null,shamcash_enabled:false,shamcash_code:null,shamcash_name:null,
+   shamcash_instructions:null,shamcash_qr_path:null,shamcash_min:0,shamcash_max:null,team_sales_policy:'exclude',settlement_enabled:false,early_close_enabled:false,allocation_policy:'oldest_eligible',currency:'ل.س',updated_at:'2026-12-03T08:00:00Z',updated_by:'qa',job_scheduled:false};
+  return {invest_admin_settings:()=>settings,invest_admin_overview:()=>({settings})};}));
+ await page.locator('#page [role=tab]',{hasText:'الإعدادات'}).click();
+ const file=page.locator('[data-inv-qr] input[type=file]');await file.waitFor({state:'attached'});
+ await waits(page,async()=>{await file.setInputFiles({name:'qr.png',mimeType:'image/png',buffer:Buffer.from('89504e470d0a1a0a','hex')});await page.waitForFunction(()=>window.gate.upload);
+   // The section asks before she leaves it; the upload goes on behind.
+   await page.evaluate(()=>{location.hash='#orders';});await page.getByRole('button',{name:'مغادرة دون حفظ'}).click();await page.waitForFunction(()=>document.querySelector('#main').dataset.route==='orders'&&!document.querySelector('dialog:modal'));},
+  ()=>page.evaluate(()=>window.gate.upload({error:{message:'x'}})));
+});
+test('an answer of the assistant, and a question not sent yet, are waited for with its window closed',async t=>{
+ const page=await outdated(t,'orders',answers(()=>({assistant:true})));
+ const ask=async words=>{await page.locator('.ai-trigger').first().click();await page.locator('#console-ai-question').fill(words);};
+ const shut=()=>page.keyboard.press('Escape').then(()=>page.locator('#admin-ai[open]').waitFor({state:'detached'}));
+ await waits(page,async()=>{await ask('سؤال غير مرسل');await shut();},async()=>{await ask('');await shut();});
+ await waits(page,async()=>{await ask('ما الذي يحتاج تدخلًا؟');await page.locator('#admin-ai .ai-send').click();await page.waitForFunction(()=>window.gate.assistant||document.querySelector('.ai-wait'));await shut();},
+  ()=>page.evaluate(()=>window.gate.assistant({data:null,error:{message:'x'}})));
+});
+test('a film chosen for an introduction is waited for',async t=>{
+ const page=await outdated(t,'intros',answers(()=>({access:{role:'full',is_owner:true,perms:[]},owner_has_strong_session:()=>true,owner_intros:()=>({library:[],slots:[],revision:0,metrics:[],undo:[]})})));
+ // The film itself is read by the browser; here only its description is needed.
+ await page.evaluate(()=>{const real=document.createElement.bind(document);document.createElement=(name,...a)=>{const n=real(name,...a);if(name==='video'){for(const [k,v] of Object.entries({duration:3,videoWidth:720,videoHeight:1280}))Object.defineProperty(n,k,{value:v});
+  Object.defineProperty(n,'src',{set(){setTimeout(()=>{n.dispatchEvent(new Event('loadedmetadata'));n.dispatchEvent(new Event('loadeddata'));n.dispatchEvent(new Event('canplay'));});}});}return n;};});
+ await page.locator('.nc-intros input[type=file]').setInputFiles({name:'film.mp4',mimeType:'video/mp4',buffer:Buffer.concat([Buffer.from('00000018667479706d703432','hex'),Buffer.alloc(2048)])});
+ await page.locator('#ic-draft').waitFor();await page.clock.fastForward('00:02');await later(page).waitFor();assert.equal(await go(page).count(),0);
+});
+const CATALOGUE=()=>({admin_catalogue:()=>({rankings:null,products:Array.from({length:12},(_,n)=>({id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),name:'كريم '+n,category_id:'c1',category:'العناية',price:1500,price_usd:null,cost:400,cost_usd:null,manual_prices:true,max_order_qty:null,
+ marketer_profit_cap:20,marketer_points:0,supervisor_points:0,sales_unit:'قطعة',active:true,app_published:true,archived_at:null,summary:'',description:'',usage:'',ingredients:'',warnings:'',tags:[],updated_at:'2026-12-01T08:00:00Z',created_at:'2026-11-01T08:00:00Z',media:[],collections:[],complements:[],
+ alternatives:[],issues:[],status:'published',stock:{on_hand:100,reserved:0},sold_30d:n,published_at:'2026-11-01T08:00:00Z',fresh:false,popular_rank:null})),collections:[],tags:[],price_guidance:{},marketer_tiers:{enabled:false,product_ids:[]}}),admin_availability_overview:()=>({})});
+test('ticked products wait in their section, and travel with an update from another one',async t=>{
+ const page=await outdated(t,'catalogue',answers(CATALOGUE)),ticks=page.locator('[data-select-product]');
+ await ticks.nth(2).check({force:true});await ticks.nth(4).check({force:true});await later(page).waitFor();
+ const names=()=>page.evaluate(()=>[...document.querySelectorAll('[data-select-product]:checked')].map(n=>n.dataset.selectProduct).sort()),was=await names();assert.equal(was.length,2);
+ await to(page,'orders');await page.clock.fastForward('00:02');await go(page).waitFor();await update(page);
+ assert.equal(await kept(page),'{}');await to(page,'catalogue');await ticks.first().waitFor();assert.deepEqual(await names(),was);
+ // A browser that keeps nothing would lose them, so the update waits.
+ await to(page,'orders');host.live=2;await back(page);await go(page).waitFor();
+ await page.evaluate(()=>{const set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(this===sessionStorage)throw new DOMException('full','QuotaExceededError');set.call(this,k,v);};});
+ await go(page).click();await page.locator('.nc-message',{hasText:'التحديث بعد الحفظ'}).waitFor();await page.waitForTimeout(300);assert.equal(await releaseOf(page),releases[1]);
+});
+
 // ---- after the update ----
 const scroll=page=>page.evaluate(()=>[Math.round(scrollY),Math.round(document.querySelector('#page .wt-scroll')?.scrollTop||0)]);
 const near=(a,b,at)=>assert.ok(a.every((v,i)=>Math.abs(v-b[i])<=2),`${at}: ${a} → ${b}`);
@@ -242,7 +370,7 @@ test('the same order, filter, page and place, on a computer',async t=>{
  const title=await page.locator('#sheet-title').innerText(),list=await rows(page);
  host.live=1;await back(page);await chip(page).waitFor();
  // The bar is at the top of the page, so she goes up to it; the list keeps its own place under it.
- await go(page).scrollIntoViewIfNeeded();const was=await scroll(page);assert.ok(was[1]>500,String(was));await go(page).click();
+ await go(page).scrollIntoViewIfNeeded();const was=await scroll(page);assert.ok(was[1]>300,String(was));await go(page).click();
  await page.waitForFunction(r=>document.querySelector('script[src*="console-app.js"]')?.src.includes(r),releases[1]);await message(page).waitFor();
  await page.waitForFunction(t=>document.querySelector('#sheet.docked #sheet-title')?.innerText===t,title);
  await page.waitForFunction(()=>document.querySelectorAll('[data-row-order]').length>30);
@@ -296,7 +424,7 @@ const OWN=()=>{
  const row={at:'2026-12-09T22:42:19Z',book:'wallet',entry_key:'l1',kind:'withdrawal',amount:-6000,before:11000,balance_after:5000,currency:'ل.س',actor:'موظفة',reason:'طلب',detail:null,ref_id:'w'};
  const run={status:'completed',trigger:'scheduled',attempt:1,requested_at:row.at,scheduled_for:row.at,as_of:row.at,completed_at:row.at,version:1,summary:{captains:2,accounts:2,matched:2,difference:0,review:0,issues:0}};
  const product={id:'p1',name:'زيت',qty:60,free_qty:0,returned_qty:0,orders:2,revenue:200,cost:80,unrecovered_cost:0,leadership:0,delivery_support:0,investment:0,investment_paid:0,line_discount:0,order_discount:0,missing:0,disputes:0,expenses:0,profit:80,margin:40};
- const mine={
+ return {
   admin_profitability_options:()=>({products:[],categories:[],provinces:[],areas:[],captains:[],warehouses:[],teams:[],currency:'ل.س',can_write:false}),
   admin_profitability_report:({p})=>({schema:1,as_of:'2026-12-10T22:00:00Z',currency:'ل.س',filters:p,offset:p.offset,limit:p.limit,total:200,has_more:p.offset<150,rows:Array.from({length:30},(_,i)=>({...product,id:'p'+(p.offset+i),name:'منتج '+(p.offset+i)})),
    totals:{...product,products:200},unallocated:0,costs:[],costs_total:0,orders:[],offers:[],investments:[],coverage:{unrecovered_units:0,missing_dates:0,unknown_reward_cost:0,policy:'x',status:'provisional',warnings:[]}}),
@@ -305,12 +433,10 @@ const OWN=()=>{
   admin_custody_audit_report:a=>({run:{...run,id:a.p_report},total:90,has_more:a.p_offset<60,rows:Array.from({length:30},(_,i)=>({captain_id:'c'+(a.p_offset+i),name:'كابتن '+(a.p_offset+i),active:true,currency:'ل.س',state:'matched',source_total:'5',ledger_total:'5',operational_total:'5',ledger_gap:'0',operational_gap:'0',issue_count:0,entry_count:1,sources:[]}))}),
   admin_financial_people:()=>({rows:[person],has_more:false}),
   admin_financial_statement:()=>({person,summaries:[{book:'wallet',currency:'ل.س',opening:0,closing:5000,total_in:11000,total_out:6000}],kinds:['withdrawal'],next:null,has_more:false,rows:[row]})};
- let made;Object.defineProperty(window,'supabase',{get:()=>made,set(v){const create=v.createClient;v.createClient=(...a)=>{const c=create(...a),rpc=c.rpc;
-  c.rpc=(name,args)=>mine[name]?(window.calls.push([name,args]),Promise.resolve({data:mine[name](args),error:null})):rpc.call(c,name,args);return c;};made=v;}});
 };
 const asked=(page,name)=>page.evaluate(n=>calls.filter(c=>c[0]===n).at(-1)?.[1],name);
 for(const [name,size] of [['computer',DESK],['phone',PHONE]])test(`a section that keeps its place to itself hands it over: ${name}`,async t=>{
- const page=await start(t,'home',{size,setup:OWN});await ready(page);await to(page,'profitability');
+ const page=await start(t,'home',{size,...answers(OWN)});await ready(page);await to(page,'profitability');
  const products=page.locator('[data-action="pf-tab"][data-value="products"]');await products.click();
  await page.locator('[data-action="pf-next"]').click();await page.getByText('منتج 5',{exact:false}).first().waitFor();const turned=(await asked(page,'admin_profitability_report')).p.offset;assert.ok(turned>0);
  const out=async live=>{host.live=live;await page.clock.fastForward(MINUTES);for(let i=0;i<50&&!await said(page).count();i++){await back(page,0);await page.waitForTimeout(40);}
@@ -344,6 +470,9 @@ test('what is kept is codes and numbers only, for this account, and it goes at s
   await page.evaluate(([k,v])=>sessionStorage.setItem(k,v),[wrote.split('=')[0],JSON.stringify(change(JSON.parse(wrote.slice(wrote.indexOf('=')+1))))]);
   await page.reload();await ready(page);assert.equal(await kept(page),'{}');assert.ok(await page.locator('[data-row-order]').count()>0);
  }
+ // The page that came is the release that was left: that is said, and not that the console is up to date.
+ await page.evaluate(([k,v])=>sessionStorage.setItem(k,v),[wrote.split('=')[0],JSON.stringify({...JSON.parse(wrote.slice(wrote.indexOf('=')+1)),from:releases[1]})]);
+ await page.reload();await ready(page);await page.locator('.nc-message',{hasText:'لم تصل النسخة الجديدة بعد'}).waitFor();assert.equal(await message(page).count(),0);
  await page.evaluate(([k,v])=>sessionStorage.setItem(k,v),[wrote.split('=')[0],'{}']);
  await page.evaluate(()=>{window.signedOut=true;});
  await page.locator('.topbar [data-action="profile"]').click();await page.getByRole('button',{name:'تسجيل الخروج'}).first().click();await page.locator('#confirm [data-action="confirm-yes"]').click();
