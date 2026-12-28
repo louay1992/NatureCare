@@ -111,7 +111,9 @@ export function usersPage(s){
  const kinds=s.isOwner?[['admin','حسابات اللوحة'],...USER_KINDS]:USER_KINDS;
  const tabs=`<div class="segmented" role="tablist" aria-label="نوع المستخدم">${kinds.map(([k,l])=>{
   const n=k==='admin'?u.admins?.length:k==='training'?u.training?.length:counts[k];
-  return `<button type="button" role="tab" aria-selected="${k===u.role}" class="button secondary ${k===u.role?'selected':''}" data-action="users-role" data-value="${k}"><span>${E(l)}</span>${n==null&&u.error?'':` <b class="count-label">${n==null?'…':N(n)}</b>`}</button>`;
+  // Those two lists are read, and so counted, only when they are opened.
+  const waits=!u.error&&(['admin','training'].includes(k)?k===u.role:!u.result);
+  return `<button type="button" role="tab" aria-selected="${k===u.role}" class="button secondary ${k===u.role?'selected':''}" data-action="users-role" data-value="${k}"><span>${E(l)}</span>${n==null&&!waits?'':` <b class="count-label">${n==null?'…':N(n)}</b>`}</button>`;
  }).join('')}</div>`;
  const searchLabel=administrative?'البحث بالاسم أو البريد الإلكتروني':'البحث بالاسم أو الموبايل أو رمز الفريق';
  const searchBox=`<label class="page-search">${icon('magnifying-glass')}<input type="search" ${administrative?'data-admin-users-search':'data-page-search data-users-search'} aria-label="${searchLabel}" placeholder="${searchLabel}…" value="${E(administrative?u.adminQuery:u.query)}"></label>`;
