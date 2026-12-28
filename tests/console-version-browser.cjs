@@ -290,15 +290,19 @@ for(const [name,size] of [['computer',DESK],['phone',PHONE]])test(`each list com
   assert.equal(await page.evaluate(()=>document.querySelector('#main').dataset.route),route);
  }
 });
-// Sections that keep their place to themselves: the page of the profitability, and the account of a statement.
+// Sections that keep their place to themselves: the page of the profitability, the report of the custody and its page, and the account of a statement.
 const OWN=()=>{
- const one='11111111-1111-4111-8111-111111111111',person={id:one,person_type:'user',name:'مسوّقة دمشق',phone:'0911000012',role:'marketer',team:'الياسمين'};
+ const one='11111111-1111-4111-8111-111111111111',two='22222222-2222-4222-8222-222222222222',person={id:one,person_type:'user',name:'مسوّقة دمشق',phone:'0911000012',role:'marketer',team:'الياسمين'};
  const row={at:'2026-12-09T22:42:19Z',book:'wallet',entry_key:'l1',kind:'withdrawal',amount:-6000,before:11000,balance_after:5000,currency:'ل.س',actor:'موظفة',reason:'طلب',detail:null,ref_id:'w'};
+ const run={status:'completed',trigger:'scheduled',attempt:1,requested_at:row.at,scheduled_for:row.at,as_of:row.at,completed_at:row.at,version:1,summary:{captains:2,accounts:2,matched:2,difference:0,review:0,issues:0}};
  const product={id:'p1',name:'زيت',qty:60,free_qty:0,returned_qty:0,orders:2,revenue:200,cost:80,unrecovered_cost:0,leadership:0,delivery_support:0,investment:0,investment_paid:0,line_discount:0,order_discount:0,missing:0,disputes:0,expenses:0,profit:80,margin:40};
  const mine={
   admin_profitability_options:()=>({products:[],categories:[],provinces:[],areas:[],captains:[],warehouses:[],teams:[],currency:'ل.س',can_write:false}),
   admin_profitability_report:({p})=>({schema:1,as_of:'2026-12-10T22:00:00Z',currency:'ل.س',filters:p,offset:p.offset,limit:p.limit,total:200,has_more:p.offset<150,rows:Array.from({length:30},(_,i)=>({...product,id:'p'+(p.offset+i),name:'منتج '+(p.offset+i)})),
    totals:{...product,products:200},unallocated:0,costs:[],costs_total:0,orders:[],offers:[],investments:[],coverage:{unrecovered_units:0,missing_dates:0,unknown_reward_cost:0,policy:'x',status:'provisional',warnings:[]}}),
+  admin_custody_audit_status:()=>({configured:true,delayed:false,time:'04:00',timezone:'Asia/Damascus',last_tick_at:row.at,daily:null,next_at:'2026-12-12T01:00:00Z'}),
+  admin_custody_audit_runs:()=>({rows:[one,two].map((id,i)=>({...run,id,report_no:32-i})),has_more:false}),
+  admin_custody_audit_report:a=>({run:{...run,id:a.p_report},total:90,has_more:a.p_offset<60,rows:Array.from({length:30},(_,i)=>({captain_id:'c'+(a.p_offset+i),name:'كابتن '+(a.p_offset+i),active:true,currency:'ل.س',state:'matched',source_total:'5',ledger_total:'5',operational_total:'5',ledger_gap:'0',operational_gap:'0',issue_count:0,entry_count:1,sources:[]}))}),
   admin_financial_people:()=>({rows:[person],has_more:false}),
   admin_financial_statement:()=>({person,summaries:[{book:'wallet',currency:'ل.س',opening:0,closing:5000,total_in:11000,total_out:6000}],kinds:['withdrawal'],next:null,has_more:false,rows:[row]})};
  let made;Object.defineProperty(window,'supabase',{get:()=>made,set(v){const create=v.createClient;v.createClient=(...a)=>{const c=create(...a),rpc=c.rpc;
@@ -313,6 +317,11 @@ for(const [name,size] of [['computer',DESK],['phone',PHONE]])test(`a section tha
   await update(page,live);};
  await out(1);
  await page.waitForFunction(n=>calls.filter(c=>c[0]==='admin_profitability_report').at(-1)?.[1].p.offset===n,turned);assert.equal(await products.getAttribute('aria-pressed'),'true');
+ await to(page,'custody-reconciliation');
+ await page.locator('[data-action="ca-run"]').nth(1).click();await page.waitForFunction(()=>calls.some(c=>c[0]==='admin_custody_audit_report'&&c[1].p_report.startsWith('2222')));
+ await page.locator('[data-action="ca-next"]').click();await page.waitForFunction(()=>calls.some(c=>c[0]==='admin_custody_audit_report'&&c[1].p_offset===30));
+ await out(2);
+ await page.waitForFunction(()=>{const a=calls.filter(c=>c[0]==='admin_custody_audit_report').at(-1)?.[1];return a?.p_offset===30&&a.p_report.startsWith('2222');});
  await to(page,'financial-statements');
  await page.locator('[data-finance-search] [type=search]').fill('دمشق');await page.locator('[data-finance-search]').getByRole('button',{name:'بحث',exact:true}).click();
  await page.locator('[data-action="fs-select"]').first().click();await page.locator('[name="flow"]').first().waitFor({state:'attached'});
