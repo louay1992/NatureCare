@@ -347,6 +347,10 @@ laterConsoleFiles.push('20261231030000_console_search.sql', '20261231031000_cons
 // its lists call or change functions of the chain above.
 laterConsoleFiles.push('20261231035000_order_batches.sql', '20261231035200_order_undo.sql',
   '20261231035400_order_captains.sql', '20261231035600_product_prices.sql', '20261231035800_list_sorts.sql');
+// The console's «ما ينتظرك»: the low-stock rule, the waiting work, the notification centre and what changed in the activity
+// log. The first two write again functions that 20261231030000 changed, and search with its helpers.
+laterConsoleFiles.push('20261231040000_stock_low_rule.sql', '20261231041000_console_waiting_work.sql',
+  '20261231042000_console_notifications.sql', '20261231043000_audit_log_changes.sql');
 const journalEntry = file => ({ version: file.slice(0, 14), name: file.slice(15, -4) });
 const journalIdentity = journal => journal.map(({ version, name }) => ({ version, name }));
 
