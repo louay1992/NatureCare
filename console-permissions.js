@@ -96,7 +96,7 @@ const READ_ACTIONS = new Set([
  'team-tab','team-band','team-reset','team-turn','teams-page','teams-reload','users-marketers','user-details','directory-profile','users-role','users-page','users-reload','earn-statement',
  'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-clear','fs-people-prev','fs-people-next',
  'fs-export-excel','fs-export-pdf',
- 'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round',
+ 'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','ops-followup','ops-round','ops-round-next','ops-round-read',
  'ops-decision','ops-refresh','ops-page','ops-status','ops-tab','ops-clear','export-inventory','inventory-tab','inventory-product',
  'inventory-warehouse','inventory-page','invoice-view','invoice-tab','invoice-page','transfer-view','transfer-page',
  'transfer-retry','audit-page','inv-tab','inv-open','inv-strip','inv-retry','inv-page','inv-proof','inv-qr-show',

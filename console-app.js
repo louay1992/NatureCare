@@ -52,7 +52,7 @@ import {createDecisions} from './console-decisions.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
 import {SPLIT_ROUTES,desktop,phone,calm,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,bindGuidance} from './console-supervisor-pricing.js';
-import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap} from './console-forms.js';
+import {editForm,leaderOptions,syncSalesParent,mediaRow,sheetHead,orderSheet,productSheet,orderEditLine,syncPaymentCap,payAll} from './console-forms.js';
 import {userSheet,blankUsers,PAGE_SIZE,USER_KINDS,adminInviteForm} from './console-users.js';
 import {sectionPermissions,readPermissions,paintPermissions,isSectionWriteControl} from './console-permissions.js';
 import {teamSheet,blankTeams,TEAM_PAGE,readTeamDirectory,teamWorkAction,teamWorkInput} from './console-teams.js';
@@ -298,13 +298,32 @@ const captainWork=captainOps({state,backend,sheet,render:()=>render(),homeChange
  openSheet:(html,at=null)=>{editor=null;dirty=false;openSheet(html,{at});},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,held:()=>held(false),setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
  // What a call to a customer ended with: who may record it, and where it goes on from (the record in place of another, the
  // row a phone goes back to, the page of the order).
+ canReceive:()=>canEdit('rounds')&&canEdit('finance'),receive:(round,b)=>receiveInRound(round,b),
  canEdit:route=>canEdit(route),leaveGuard,reading:route=>{if(route==='followups')void learnOrderSteps();},replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
  // open: the order is still what is open; the lists are read again either way.
  async readOrder(id,{saved=false,open=true}={}){const session=generation,shown=modalGeneration;if(saved)await refreshAfterWrite('orders');if(open&&session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});}});
 // «تأكيد الدفعات والمصاريف» (console-captain-requests.js): what captains declared, decided here; also the gate before a receipt.
 const requestsWork=captainRequestsController({state,backend,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
- openSheet:html=>{editor=null;dirty=false;openSheet(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
+ openSheet:html=>{editor=null;dirty=false;openPayment(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
  live:()=>live,edit:v=>edit(v),afterDecision:()=>{if(state.route==='finance'||sheet.querySelector('[data-captain-account]'))void refreshAfterWrite('orders');}});
+// A payment received inside a captain's round (console-captain-ops.js): what comes before its form, and the form, stand over the round.
+// Back brings the round again, and so does the receipt once it is recorded. depth: how deep the round itself stands.
+let paying=null;
+const payingFor=captain=>paying?.round.captain_id===captain&&sheet.open&&sheetStack.length>=paying.depth?paying:null;
+function openPayment(html){const over=!!paying&&sheet.open&&sheetStack.length===paying.depth;if(over)paying.free();openSheet(html,{inside:over});}
+async function receiveInRound(round,b){
+ if(busy||!canEdit('rounds')||!canEdit('finance'))return;
+ const session=generation,modal=modalGeneration,id=round.captain_id,free=working(b,'جارٍ التحميل…'),here=()=>session===generation&&modal===modalGeneration&&sheet.open;
+ try{
+  // His balances now: a limited account reads them with the section they belong to.
+  const balances=(state.scoped?await backend.loadSection('finance'):await backend.captainAccounts()).balances;
+  if(!here())return;
+  state.data.balances=balances;
+  if(!balances.some(x=>x.captain_id===id&&Number(x.balance)>0)){notify('لا مبلغ مطلوب من الكابتن الآن.',{kind:'info'});free();await captainWork.roundAgain(round);return;}
+  paying={round,depth:sheetStack.length,free};await edit('payment:'+id);
+ }catch(e){if(here())failed(e,'تعذّرت قراءة رصيد الكابتن. يمكن إعادة المحاولة.');}
+ finally{free();}
+}
 // Decisions one after another (console-queue.js): a section opens it with its list and says what is decided and how.
 const queueWork=createQueue({sheet,...feedback,working,openRecord:(html,record)=>{editor=null;openSheet(html,{record});},replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},
  showing:()=>!!sheet.querySelector('[data-queue]'),session:()=>generation,verifyAccess:()=>verifyAccess(),isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;}});
@@ -3084,7 +3103,7 @@ async function edit(value){
  if(kind==='product'||kind==='new-product'){studioSide.dismiss();studioFiles=new Map();studioMode='card';openSheet(productStudio(kind,id,state.data,state.catalogue.data),{at:kind==='product'?{kind,id}:null});studioHead?.disconnect();const head=sheet.querySelector('.sheet-head');if(head)studioHead?.observe(head);studioRefresh();if(kind==='product')attachProductSequence(id);return;}
  if(kind==='collection'){openSheet(collectionForm(id,state.data,state.catalogue.data));return;}
  if(kind==='earn-assign'&&state.route==='pickups'&&(state.pickups.error||state.pickups.loading))return notify('يلزم تحديث سجل القبض قبل إعادة الإسناد.',{kind:'info'});
- const html=editForm(kind,id,{...state.data,userEdit:editor.account||state.data.userEdit,referral:editor.referral,pickupDirectory:pickupBook(id)||state.pickups.result});
+ const html=editForm(kind,id,{...state.data,within:kind==='payment'&&!!payingFor(id),userEdit:editor.account||state.data.userEdit,referral:editor.referral,pickupDirectory:pickupBook(id)||state.pickups.result});
  if(kind==='team'){
   sheet.innerHTML=html;
   const form=sheet.querySelector('form');
@@ -3103,7 +3122,7 @@ async function edit(value){
   sheet.innerHTML=html;
   sheet.querySelector('#form-error').textContent=Object.values(state.data.teamDirectoryErrors||{}).join(' ');
   sheet.querySelector('[name=role]').focus();
- }else openSheet(html);
+ }else if(kind==='payment')openPayment(html);else openSheet(html);
  if(kind.startsWith('order-'))live.resume('order',id,liveOrder(id));
  if(kind==='limits'){
   const form=sheet.querySelector('#editor');
@@ -3431,6 +3450,13 @@ async function saveEditor(form,submitter,thenProduct=''){
     busy=false;
     if(c.error||!c.data?.products.some(p=>p.id===thenProduct)){editor=null;sheet.close();}
     else await stepProduct(thenProduct,savesOf);
+    return;
+   }
+   const inside=activeEditor.kind==='payment'&&payingFor(activeEditor.id);
+   if(inside){
+    saved=true;dirty=false;editor=null;paying=null;bootStale=true;
+    while(sheet.open&&sheetStack.length>inside.depth)await stepBack();
+    if(snapshot===generation){busy=false;await captainWork.roundAgain(inside.round,data.amount);}
     return;
    }
    saved=true;dirty=false;editor=null;sheet.close();notify(investNote?investNote:activeEditor.kind==='payment'?'سُجّل استلام الدفعة من الكابتن.':activeEditor.coverage?(activeEditor.coverage.bulk?'حُفظ إعداد المناطق المحددة.':'حُفظت المنطقة.'):
@@ -4301,6 +4327,7 @@ document.addEventListener('click',async e=>{
  if(a==='home-split'){const t=state.trends.result;if(t)openOrders({statuses:[v],date:'custom',from:t.from,to:t.to});return;}if(a==='route')navigate(v);if(a==='refresh')await refresh();if(a==='link-copy'){await copyRecordLink();return;}if(a==='way'){if(!busy)await openTarget(JSON.parse(v));return;}if(a==='link-retry'){if(linked)void follow({record:linked},{entry:sheetDepth,section:state.loaded?entering:refresh()});return;}if(a==='record-back'){if(sheetDepth>0)history.back();else await closeSheet();return;}if(a==='popover-close'){const d=b.closest('details.popover');closePopovers();d?.querySelector('summary')?.focus({preventScroll:true});return;}if(a==='menu'){const w=document.querySelector('.workspace');w?.classList.toggle('menu-open');setMenuExpanded(!!w?.classList.contains('menu-open'));if(w?.classList.contains('menu-open'))document.querySelector('.sidebar .nav-item')?.focus();}
  if(a==='search')openSearch();if(a==='search-close')command.close();if(a==='edit')edit(v||({catalogue:'new-product',teams:'team',coverage:'province'}[state.route]||'province'));if(a==='new-product')edit('new-product');if(a==='close')await closeSheet();if(a==='appearance')appearance();if(a==='keys-help')openShortcuts(shortcutRows(shortcutsHere()));
  if(a==='order')await showOrder(v);if(a==='order-reread')await showOrder(v,{again:true});if(a==='finance-captain')await showCaptainAccount(v);if(a==='assign')await assign(v);if(a==='next-waiting')await orderWork.next(v,b);if(a==='order-postpone'&&!held())await orderWork.postpone(v,shownButton('order-postpone',v));if(a==='product-save-next')await saveProductNext(b);if(a==='order-act')await orderAction(v);if(a==='price-decide')await priceDecide(v);if(a==='staff-recover')await recoverAccess(v);if(a==='earn-statement')await earningsStatement(v);if(a==='earn-wd')await earningsWithdrawal(v);if(a==='pickup-details')showPickup(v);if(a==='pickup-status'&&state.route==='pickups'){state.filters={...state.filters,status:v};render();void loadPickups();}if(a==='pickups-clear'&&state.route==='pickups'){state.filters={};state.query='';render();void loadPickups();}if(a==='pickups-refresh')await loadPickups();if(a==='order-edit-decide')await orderEditDecide(v);const again={'search-retry':()=>{queueSearch();renderSearch();$('global-search').focus();},'audit-retry':()=>loadAudit(),'payment-stats-retry':()=>loadPaymentStats(),'coverage-retry':()=>loadCoverageOptions()}[a];if(again){void withBusy(b,again,'جارٍ التحميل…');return;}if(a==='audit-page'){state.audit.offset=Math.max(0,state.audit.offset+(v==='next'?50:-50));await loadAudit();}
+ if(a==='payment-all'){payAll(b.form);return;}
  if(a==='decide'){void withBusy(b,()=>decide(b,v),'جارٍ التحميل…');return;}
  if(a==='attention-open'){const x=state.attention?.items?.find(i=>i.id===v),list=()=>{
   if(x.route==='orders'){state.orders.filters={...blankOrderFilters(),sort:state.orders.filters.sort,...(x.filter||{})};state.orders.offset=0;keepOrderFilters();}
@@ -4687,7 +4714,7 @@ leaveGuard.window(sheet,{scope:'sheet',busy:()=>busy,away:closeSheet});
 sheet.addEventListener('close',()=>{
  // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
  if(sheet.open)return;
- const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;stepHash='';delete sheet.dataset.motion;
+ const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;paying=null;stepHash='';delete sheet.dataset.motion;
  holdList(currentRecord,()=>document.querySelector('.workspace')?.classList.remove('has-record'));currentRecord=null;
  sheet.classList.remove('record','docked','nested');markCurrent(null);live.closed();
  if(depth>0)nav.rewind(depth);

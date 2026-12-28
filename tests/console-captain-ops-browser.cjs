@@ -232,6 +232,8 @@ const fixture=`
   assert.match(await note.textContent(),/لا يستلم نقدًا ولا بضاعة/);
   await sheet.getByLabel('ملاحظة للكابتن (اختيارية)').fill('روجعت مع المستودع');
   await sheet.getByRole('button',{name:'تأكيد المراجعة'}).click();
+  // The round stays, reviewed, with what is left to do in it (console-round-payment-browser.cjs).
+  await sheet.getByText('سُجّلت مراجعة الجولة').waitFor();await sheet.locator('.sheet-footer').getByRole('button',{name:'إغلاق'}).click();
   await sheet.waitFor({state:'hidden'});
   assert.deepEqual(await last('admin_ack_round'),{p_id:'r1',p_note:'روجعت مع المستودع'});
   await main.getByText('لا جولات هنا').waitFor();
