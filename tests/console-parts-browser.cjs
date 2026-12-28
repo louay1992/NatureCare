@@ -67,6 +67,33 @@ async function missing(open){
  assert.deepEqual(faults,[]);await context.close();
 }
 
+/** What a press does when the files it needs are not here yet: slow, late or refused at first. */
+async function pressed(open){
+ const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),account={id:uuid(1000),user_id:uuid(5000),name:'رنا',phone:'0955000001',status:'approved',team:'فريق',team_code:'S',supervisor:'سعاد',province:'دمشق',balance:1,held:0};
+ const {page,context,mode,settle,faults}=await open({before:saver});
+ Object.assign(mode.answers,{exchange_api:{total:0,counts:{},rows:[]},admin_exchange_queue:{total:0,counts:{},rows:[]},
+  admin_user_directory:{role:'marketer',total:1,offset:0,limit:50,rows:[account],counts:{captain:0,marketer:1,supervisor:0,manager:0,deputy:0}},
+  admin_user_details:{...account,role:'marketer',province_id:'p1',team:{id:uuid(30),name:'فريق',code:'S',active:true},orders:{total:0,open:0,delivered:0,returned:0,cancelled:0}}});
+ // Users alone, no section of orders opened before: the form for a new phone says what is wrong with the number.
+ const user=async()=>{await go(page,'staff');await settle();await page.locator('[data-action="users-role"][data-value=marketer]').first().click();await settle();
+  await page.locator('#page [data-action="user-details"]').locator('visible=true').first().click();await settle();};
+ await user();await page.locator('#sheet [data-value^="staff-phone:"]').first().click();await settle();
+ await page.fill('#editor [name=phone]','12345');await page.fill('#editor [name=confirm]','12345');await page.locator('#editor [type=submit]').first().click();
+ await page.locator('#editor [name=phone][aria-invalid=true]').waitFor({timeout:5000});assert.deepEqual(faults,[]);
+ // Her statement, when the files of that section are refused first: asked for again, it is still hers.
+ await page.reload();await settle();await user();
+ const stop=route=>route.abort('failed');await context.route('**/console-financial-statements.js',stop);
+ await page.locator('#sheet [data-action="fs-open-user"]').first().click();await settle();
+ const said=page.locator('#page [data-part-failure]');await said.waitFor();await context.unroute('**/console-financial-statements.js',stop);mode.sent.length=0;
+ await said.getByRole('button',{name:'إعادة المحاولة'}).click();await settle();
+ assert.ok(mode.sent.some(name=>/statement/.test(name)),'her statement is read: '+mode.sent);assert.match(await page.locator('#page').innerText(),/رنا/);
+ // Pressed twice on a slow line, a window opens once.
+ await go(page,'orders');await settle();await context.route('**/console-exchanges.js',async route=>{await new Promise(r=>setTimeout(r,700));return route.continue();});
+ const desk=page.locator('#page [data-action="exchanges"]').locator('visible=true').first();await desk.click();await page.waitForTimeout(200);await desk.click();
+ await page.locator('#exchange-desk').first().waitFor();await page.waitForTimeout(500);assert.equal(await page.locator('dialog#exchange-desk').count(),1,'one window');
+ assert.deepEqual(faults,[]);await context.close();
+}
+
 /** The site is published again while the console is open, and the files of its release are gone. */
 async function released(open,site,release){
  const {page,context,settle,faults}=await open({before:saver});
@@ -105,6 +132,7 @@ async function released(open,site,release){
   if(!only||only==='sections')bytes=await sections(open);
   if(!only||only==='quietly')await quietly(open);
   if(!only||only==='missing')await missing(open);
+  if(!only||only==='pressed')await pressed(open);
  });
  if(!only||only==='released'){
   const site=fs.mkdtempSync(path.join(os.tmpdir(),'console-parts-'));

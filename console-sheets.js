@@ -46,6 +46,8 @@ export function watchSheets({held=()=>false}={}){
  // One sheet moves at a time. at: {sheet, kind, y, v, height, to, frame}
  const put=()=>{
   at.sheet.style.transform=`translateY(${at.y}px)`;
+  // Pulled up it stays on the edge: its own colour goes on under it.
+  at.sheet.style.boxShadow=at.y<0?at.under:'';
   at.shade.style.setProperty('--sheet-shade',Math.max(0,Math.min(1,1-at.y/at.height)).toFixed(3));
  };
  const alive=()=>at.sheet.isConnected&&(at.shut?!at.sheet.open:at.sheet.matches(at.kind.sheet));
@@ -56,7 +58,8 @@ export function watchSheets({held=()=>false}={}){
   const now=sheet.getBoundingClientRect().top,own=sheet.style;
   own.transition='none';own.animation='none';own.translate='none';own.transform='none';
   const rest=sheet.getBoundingClientRect().top;
-  at={sheet,kind,grip,y:now-rest,v:0,height:innerHeight-rest,to:null,frame:0,shade:kind.shade?.(sheet)||sheet};
+  const {boxShadow,backgroundColor}=getComputedStyle(sheet);
+  at={sheet,kind,grip,under:`0 ${Math.round(innerHeight/2)}px 0 ${backgroundColor}`+(boxShadow==='none'?'':', '+boxShadow),y:now-rest,v:0,height:innerHeight-rest,to:null,frame:0,shade:kind.shade?.(sheet)||sheet};
   // A sheet that was drawn anew each time forgets this with its element; a window that stays (#sheet) forgets it as it closes.
   sheet.addEventListener('close',()=>{own.animation='';},{once:true});
   at.shade.style.transition='none';put();
@@ -68,7 +71,7 @@ export function watchSheets({held=()=>false}={}){
   if(shut){own.display=own.zIndex='';sheet.inert=false;}
   // Closed by something else on its way: it goes on from here by the style sheet.
   if(!open&&!to){own.transition=shade.style.transition='';void sheet.offsetHeight;}
-  own.transform='';own.translate='';own.userSelect='';shade.style.removeProperty('--sheet-shade');shade.style.pointerEvents='';void sheet.offsetHeight;
+  own.transform='';own.translate='';own.boxShadow='';own.userSelect='';shade.style.removeProperty('--sheet-shade');shade.style.pointerEvents='';void sheet.offsetHeight;
   own.transition='';shade.style.transition='';
   if(!open)own.animation='';
   if(!own.length)sheet.removeAttribute('style');

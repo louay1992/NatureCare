@@ -36,7 +36,10 @@ test('a short quick pull closes, a pull up gives way and comes back',async t=>{
  const page=await open(t,'orders',{size:PHONE}),f=await finger(page),rest=await openFilters(page),at=await head(page,PANEL+' .popover-sheet-head b');
  await f.down(...at);await f.move(at[1]-200,200);const up=rest-await top(page,PANEL);
  assert.ok(up>8&&up<80,'it gives way less than the finger goes: '+up);
+ const under=await page.locator(PANEL).evaluate(n=>[getComputedStyle(n).boxShadow,getComputedStyle(n).backgroundColor]);
+ assert.ok(under[0].includes(under[1]+' 0px '),'its own colour goes on under it: '+under);
  await page.waitForTimeout(120);await f.up();near(await still(page,PANEL),rest,1,'home again');
+ assert.equal(await page.locator(PANEL).evaluate(n=>n.style.boxShadow),'');
  await f.down(...at);await f.move(at[1]+130,48);await f.up();
  await page.waitForFunction(s=>!document.querySelector(s).open,FILTERS);
 });

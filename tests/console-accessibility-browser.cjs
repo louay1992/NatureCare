@@ -93,7 +93,8 @@ const TABS='#page :is([role=tab],.club-tab,[data-action=supply-tab],[data-action
    const only=process.env.ONLY?.split(',');
    for(const route of sections.filter(r=>!only||only.includes(r))){
     // While its answers are held back the section already says what it is.
-    let free;hold=new Promise(r=>{free=r;});await go(route);await page.waitForTimeout(120);
+    let free;hold=new Promise(r=>{free=r;});await go(route);
+    await page.waitForFunction(()=>[...document.querySelectorAll('#page h1')].filter(e=>e.textContent.trim()).length===1,null,{timeout:3000,polling:50}).catch(()=>{});
     const waiting=await page.evaluate(()=>[...document.querySelectorAll('#page h1')].filter(e=>e.textContent.trim()).length);
     if(waiting!==1)found.push({at,where:route+' while it loads',rule:'one-h1',help:'one heading of the first level from the first moment',target:'#page',html:waiting+' h1',why:''});
     hold=null;free();await settle();await look(route);

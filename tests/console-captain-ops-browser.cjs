@@ -262,6 +262,8 @@ const fixture=`
   await page.setViewportSize({width:375,height:800});
   // Phones reach the other sections through «المزيد» in the bottom bar, and follow-ups are cards there.
   await page.locator('.tabbar').getByRole('button',{name:'المزيد',exact:true}).click();
+  // The sheet is pressed when it stands: on a busy machine a press while it rises lands beside its row.
+  await page.locator('.sidebar').evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished.catch(()=>{}))));
   await page.locator('.sidebar .nav-item[data-routes~="followups"]').click();
   await page.locator('#section-tabs a[href="/console#followups"]').click();
   await main.locator('.record-card[data-ops-followup]').first().waitFor();

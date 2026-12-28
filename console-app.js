@@ -91,10 +91,11 @@ function bringSection(again=false){
  bring(part).then(drawn,drawn);
 }
 // A window that another section or a command opens: its files first, then the same step goes on, unless the person has gone on
-// to something else meanwhile. → what `step` answers, or `none` when it was not taken.
+// to something else meanwhile, and only the newest of several presses. → what `step` answers, or `none` when it was not taken.
+let needed=0;
 function need(part,step,none){
  if(have(part))return step();
- const session=generation,route=state.route,modal=modalGeneration,here=()=>session===generation&&route===state.route&&modal===modalGeneration;
+ const turn=++needed,session=generation,route=state.route,modal=modalGeneration,here=()=>turn===needed&&session===generation&&route===state.route&&modal===modalGeneration;
  let said=null;const slow=setTimeout(()=>{if(here())said=notify('جارٍ الفتح…',{kind:'info',key:'part',stay:Infinity});},400);
  return bring(part).then(()=>{clearTimeout(slow);said?.();return here()?step():none;},({fault})=>{
   clearTimeout(slow);said?.();
@@ -223,8 +224,13 @@ function mountTelecom(page){
  if(init)void telecom.reload();
 }
 const financialStatements=later('statements',()=>financialStatementsController({backend}));
+// The person whose statement was asked for before the files of the section came, also when they failed and were asked for again.
+// Another section forgets the person (navigate).
+let statementOf=null;
+function pickStatement(...person){if(have('statements'))void financialStatements.select(...person);else statementOf=person;}
+arrived('statements',()=>{const person=statementOf;statementOf=null;if(person)void financialStatements.select(...person);});
 const profitability=later('profitability',()=>profitabilityController({backend,openOrder:id=>showOrder(id),canOpenOrder:()=>canRead('orders'),leaveGuard}));
-const custodyAudit=later('custody',()=>custodyReconciliationController({backend,canWrite:()=>canEdit(CUSTODY_AUDIT_ROUTE),canReadStatements:()=>canRead(FINANCIAL_STATEMENTS_ROUTE),openStatement:p=>{void financialStatements.select('captain~'+p.captain_id,p.name);navigate(FINANCIAL_STATEMENTS_ROUTE);}}));
+const custodyAudit=later('custody',()=>custodyReconciliationController({backend,canWrite:()=>canEdit(CUSTODY_AUDIT_ROUTE),canReadStatements:()=>canRead(FINANCIAL_STATEMENTS_ROUTE),openStatement:p=>{pickStatement('captain~'+p.captain_id,p.name);navigate(FINANCIAL_STATEMENTS_ROUTE);}}));
 const adminAi=later('assistant',()=>createAdminAi({
  dialog:$('admin-ai'),
  request:(body,signal)=>backend.adminAi(body,signal),
@@ -1114,7 +1120,7 @@ let leaving=false,entering=null,asked=null,coming='';
 function navigate(route,filters={},{ready,...opts}={}){
  coming='';asked=null;
  // Every way into a section is a way to her own list, unless it names the other (list).
- const enter=more=>{const left=listPlace();showList(opts.list||null);ready?.();goTo(route,filters,{...opts,...more,left});return state.route===route;};
+ const enter=more=>{const left=listPlace();showList(opts.list||null);ready?.();if(route!==FINANCIAL_STATEMENTS_ROUTE)statementOf=null;goTo(route,filters,{...opts,...more,left});return state.route===route;};
  if(route===state.route||!leaveGuard.dirty())return enter();
  if(leaving)return false;leaving=true;
  return asked=leaveGuard.ask().then(yes=>{
@@ -1582,8 +1588,10 @@ function paintCatalogueSelection(){
  if(all)all.checked=allSelected(catalogueRows(c.data,c.filters),selected);
  const focused=bulk.contains(document.activeElement)?document.activeElement.closest('[data-action],[data-cat-bulk]'):null;
  const key=focused?.matches('[data-action]')?focusKey(focused):null,select=focused?.dataset.catBulk;
- moveBulk(bulk,catalogueBulk(state,selected));
- if(key)findByKey(key)?.focus({preventScroll:true});
+ // The bar that was cleared from the keyboard goes: the keyboard is back at the boxes.
+ const html=catalogueBulk(state,selected);moveBulk(bulk,html);
+ if(focused&&!html)(slot.querySelector('[data-select-all]')||slot.querySelector('[data-select-product],[data-select-family]'))?.focus({preventScroll:true});
+ else if(key)findByKey(key)?.focus({preventScroll:true});
  else if(select)bulk.querySelector('[data-cat-bulk="'+CSS.escape(select)+'"]')?.focus({preventScroll:true});
 }
 // The search follows the keys after a short pause: the filter keeps every key at once (a redraw meanwhile keeps the
@@ -2598,12 +2606,13 @@ function swapBelowBar(html){
 // already (a reload, one step forward). passing: one of several gone through quickly; the one she stops at takes the address.
 function openSheet(content,{record=null,at=record,entry=0,passing=false}={}){
  const hash=addressOf(at);
- ++modalGeneration;let kept=false;orderFrom=null;
+ // A pulled window may still slide out, and takes no focus until it is gone (console-sheets.js).
+ ++modalGeneration;let kept=false;orderFrom=null;sheet.inert=false;
  // One opened while the last was still seen to go (shutSheet) takes its place, and comes from where that one had got to.
  if(sheetGoing()){
   const {transform,opacity}=getComputedStyle(sheet),own=sheet.style;clearTimeout(goingTimer);clearTimeout(openSheet.from);
   own.setProperty('--from',transform);own.setProperty('--from-seen',opacity);openSheet.from=setTimeout(()=>{own.removeProperty('--from');own.removeProperty('--from-seen');if(!own.length)sheet.removeAttribute('style');},300);
-  delete sheet.dataset.motion;sheet.inert=false;goneRecord=null;sheet.classList.remove('nested','av-open');
+  delete sheet.dataset.motion;goneRecord=null;sheet.classList.remove('nested','av-open');
  }
  if(!sheet.open){
   // Closed and reopened in one turn (a list reopened in place): the dialog's close event comes after this open, so the
@@ -3139,7 +3148,7 @@ async function closeSheet(){if(busy)return;if(leaveGuard.dirty('sheet')&&!await 
 let goingTimer=0;
 const sheetGoing=()=>!sheet.open&&/^leave/.test(sheet.dataset.motion||'');
 function shutSheet(){
- const leave=calm()?'':phone()?(sheet.classList.contains('record')?'leave':''):sheet.classList.contains('docked')?'leave-dock':'';
+ const leave=calm()||!byHand()?'':phone()?(sheet.classList.contains('record')?'leave':''):sheet.classList.contains('docked')?'leave-dock':'';
  if(leave&&sheet.open){sheet.dataset.motion=leave;clearTimeout(settle.timer);clearTimeout(goingTimer);goingTimer=setTimeout(()=>sheetGone(goneRecord),200);}
  sheet.close();sheet.inert=!!leave;
 }
@@ -3185,7 +3194,7 @@ async function openFamilyProduct(value){
  if(tab&&studioForm()?.dataset.id===id)studioTab(tab);
 }
 // What each editor stands on; the plain ones are the forms alone. A receipt asks first about what the captain declared.
-const EDITOR_FILES={product:'studio','new-product':'studio',collection:'catalogue',area:'delivery','area-bulk':'delivery','captain-areas':'areas',payment:'receipt',
+const EDITOR_FILES={product:'studio','new-product':'studio',collection:'catalogue',area:'delivery','area-bulk':'delivery','captain-areas':'areas',payment:'receipt','staff-phone':'new-order',
  'order-edit':'orders','order-captain':'orders','order-restore-captain':'orders','order-marketer':'orders'};
 async function edit(value){
  if(!state.user||state.error&&held())return;
@@ -4068,6 +4077,7 @@ function transferModal(record=null,warehouse='',prefill=null) {
 // A transfer draft for the low products of a captain warehouse, from the main warehouse. Without a warehouse (the
 // home card) the administrator first picks one of the warehouses that have low products.
 async function lowStockTransfer(warehouse='') {
+ if(!have('stock'))return need('stock',()=>lowStockTransfer(warehouse));
  const session=generation;
  editor=null;dirty=false;
  openSheet(sheetHead('مناقلة للمخزون المنخفض',warehouse?'':'يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');
@@ -4400,7 +4410,7 @@ document.addEventListener('click',async e=>{
  if(a==='fs-open-user'&&canRead(FINANCIAL_STATEMENTS_ROUTE)){
   const d=state.users.details;
   if(!d)return;
-  void financialStatements.select(v,d.name);
+  pickStatement(v,d.name);
   navigate(FINANCIAL_STATEMENTS_ROUTE);
   if(sheet.open)sheet.close();
   return;
@@ -4723,7 +4733,7 @@ document.addEventListener('click',async e=>{
   }
   if(type==='statement'&&canRead(FINANCIAL_STATEMENTS_ROUTE)){
    const person=hits?.statements?.find(p=>p.person_type+'~'+p.id===id);
-   if(person)await navigate(FINANCIAL_STATEMENTS_ROUTE,{},{ready:()=>void financialStatements.select(id,person.name)});
+   if(person)await navigate(FINANCIAL_STATEMENTS_ROUTE,{},{ready:()=>pickStatement(id,person.name)});
   }
   if(type==='person'&&canRead('staff')){
    const [role,pid]=id.split('~');

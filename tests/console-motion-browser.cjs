@@ -67,6 +67,14 @@ test('the bar is there at once for the keyboard, and at the end of the page it c
  const row=await boxes(page,'#page tr.product-row');await page.locator('.bulk-bar [data-action=cat-select-none]').click();await page.locator('.bulk-bar').waitFor({state:'detached'});
  assert.deepEqual(await boxes(page,'#page tr.product-row'),row);
 });
+test('cleared from the keyboard the bar gives the keyboard back to the boxes; a record closed by Escape is gone at once',async t=>{
+ const page=await catalogue(t);await page.locator('#page [data-select-product]').nth(1).focus();await page.keyboard.press('Space');
+ await page.locator('.bulk-bar [data-action=cat-select-none]').focus();await page.keyboard.press('Enter');await page.locator('.bulk-bar').waitFor({state:'detached'});
+ assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-select-all],[data-select-product]')),true);
+ const orders=await open(t,'orders',{size:DESK});await orders.locator('#page .orders-table tbody tr').nth(1).click();await orders.locator('#sheet.docked[open]').waitFor();
+ await orders.keyboard.press('Escape');await orders.waitForFunction(()=>!document.querySelector('#sheet').open);
+ assert.equal(await orders.locator('#sheet').evaluate(n=>n.dataset.motion||''),'');
+});
 test('with less motion the bar comes and goes at once',async t=>{
  const page=await catalogue(t,DESK,{reducedMotion:'reduce'});await page.locator('#page [data-select-product]').nth(1).click();
  assert.equal(await page.locator('[data-cat-bulk-slot]').evaluate(n=>n.getAnimations().length),0);
