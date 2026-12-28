@@ -10,7 +10,7 @@ window.uuid=uuid;window.calls=[];window.rooms={};window.joins=[];window.joinAnsw
 const P=uuid(900),A=uuid(901),C1=uuid(1),C2=uuid(2),W1=uuid(3);
 const order=(n,more)=>({id:uuid(n),order_no:n,status:'assigned',customer_name:'زبون '+n,customer_phone:'0933'+String(n).padStart(6,'0'),customer_address:'المزة، شارع '+n,province_id:P,province:'دمشق',area_id:A,area:'المزة',
  delivery_fee:5,created_at:'2026-11-29T08:00:00Z',status_at:'2026-11-29T08:00:00Z',order_source:'marketer_app',captain_id:C1,captain:'سامي',captain_phone:'0944000001',team_no:7,team:'فريق الشام',team_code:'SHAM2026',member_id:uuid(30),marketer:'ميرا',
- total:265,items_total:260,items_count:3,products:[{name:'زيت',qty:3}],pricing:false,...more});
+ total:265,items_total:260,items_count:3,company_amount:200,marketer_profit:60,products:[{name:'زيت',qty:3}],pricing:false,...more});
 const S=window.server={orders:[],followups:[],decisions:[],requests:[],express:[],
  add:(n,more)=>S.orders.unshift(order(n,more)),order:n=>S.orders.find(o=>o.order_no===n)};
 for(let n=101;n<=(window.orderCount||160);n++)S.add(n);
