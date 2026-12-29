@@ -12,12 +12,13 @@ import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View 
 import { columnWidth } from "../../design/webColumn";
 import { Txt } from "../../design/kit";
 import { continuous, font, radius, space, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { useJasmine, usePalette, themedStyles } from "../../design/Theme";
 import { type Catalog, type Order, type Product, type Profile } from "../model";
 import { coverOf, thumbOf, StatusBadge, needsFollowUp } from "../parts";
 import { ProductPrice } from "../storefront/cards";
 import { IconButton, rtlRow } from "../storefront/controls";
 import { ContactButtons } from "../storefront/ContactButtons";
+import { HomeLine, HomeShortcuts, TodayTasks } from "../home/Shortcuts";
 import { HomeStage } from "../storefront/HomeStage";
 import type { StageActions } from "../storefront/StagePanels";
 import type { WalletStatement } from "../storefront/walletRecords";
@@ -53,7 +54,12 @@ function HomeLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, openTelecom, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, limitedOffers, trackScroll, catalogLoading = false, catalogProblem, retryCatalog }: {
+export function HomeScreen({ jasminePlus, jasmineTeam, jasmineHide, jasmineCustomize, onJasmineScroll, wallet, programme, openProgramme, openInvest, owner, profile, catalog, orders, cartCount, hideAmounts, startOrder, browse, openProduct, openOrder, goOrders, active, revised, openPromotion, homeLayout, openWallet, openTelecom, priceDisplay, profits, pausePromotions, actionCards, actionCount, openActions, homeTaskKinds = defaultTaskKinds, pickupShortcut = false, openPickups, managedFollowups, trackingRows = [], trackingStale = false, offersEntry, limitedOffers, trackScroll, catalogLoading = false, catalogProblem, retryCatalog }: {
+  jasmineTeam?: React.ReactNode;
+  jasminePlus?: React.ReactNode;
+  jasmineHide?: () => void;
+  jasmineCustomize?: () => void;
+  onJasmineScroll?: () => void;
   offersEntry?: React.ReactNode;
   /** The catalogue's limited offers, below the work cards and before browsing by category. */
   limitedOffers?: React.ReactNode;
@@ -99,6 +105,7 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
 }) {
   // Room for the floating NatureCare Plus mark at rest, so it never covers the first or last row (plus/portal).
   const inset = usePortalInset();
+  const jasmine = useJasmine();
   const color = usePalette();
   const styles = useStyles();
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -118,9 +125,10 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
   // «مناسبة اليوم» asks the server itself (once per refresh of the home), so the panel never waits for Plus to be opened.
   const wantsOccasion = homeLayout.cards.includes("occasion");
   useEffect(() => { if (wantsOccasion && active) void refreshAmbience(owner); }, [active, owner, revised, wantsOccasion]);
+  const [homeSheet, setHomeSheet] = useState(false);
   const stageActions = useMemo<StageActions>(() => ({
-    startOrder, openOrder, goOrders, openWallet, openTelecom, openPickups: openPickups ?? openWallet, openProgramme, openInvest, openProduct,
-  }), [goOrders, openInvest, openOrder, openPickups, openProduct, openProgramme, openWallet, openTelecom, startOrder]);
+    customize: jasmineCustomize, toggleHidden: jasmineHide, startOrder, openOrder, goOrders, openWallet, openTelecom, openPickups: openPickups ?? openWallet, openProgramme, openInvest, openProduct,
+  }), [jasmineCustomize, jasmineHide, goOrders, openInvest, openOrder, openPickups, openProduct, openProgramme, openWallet, openTelecom, startOrder]);
   const stageData = useMemo(() => ({
     profile, catalog, orders, cartCount, layout: homeLayout, hidden: hideAmounts, tracking: trackingRows, trackingStale,
     wallet, programme, invest, ambience,
@@ -159,13 +167,17 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
   }
   const pressHeld = usePressHeld();
   return (
-    <ScrollView contentContainerStyle={[styles.page, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}
-      scrollEventThrottle={16} onScroll={({ nativeEvent }) => { cardPass.scroll(); trackScroll?.(nativeEvent.contentOffset.y); }}>
+    <ScrollView onContentSizeChange={jasmine ? ()=>onJasmineScroll?.() : undefined} contentContainerStyle={[styles.page, jasmine && { gap: space.xs }, { paddingTop: inset.top, paddingBottom: space.xl + inset.bottom }]} showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16} onScroll={({ nativeEvent }) => { cardPass.scroll(); trackScroll?.(nativeEvent.contentOffset.y); if (jasmine) onJasmineScroll?.(); }}>
       {/* What sits above the carousel arrives with late answers (the offers, the tasks, a pickup to follow): while she is
           pressing, it waits until her press is delivered, so «البطاقة التالية» never moves away under her finger. */}
       <SteadyWhilePressed held={pressHeld}>
       {offersEntry}
-      {taskCount > 0 && <View style={styles.actionSection}>
+      {jasmine && cartCount > 0 && orders.length > 0 &&
+        <HomeLine name="bag" title={"أكملي السلة · " + cartCount} onPress={startOrder} />}
+      {jasmine && taskCount > 0 && <TodayTasks node={taskCards[taskIndex]} index={taskIndex} count={taskCount}
+        size={taskCards.length} change={changeTask} open={openActions ?? goOrders} />}
+      {!jasmine && taskCount > 0 && <View style={styles.actionSection}>
         <View style={styles.titleLine}>
           <View style={styles.followTitle}>
             <ListChecks size={20} color={color.brand} aria-hidden />
@@ -190,7 +202,8 @@ export function HomeScreen({ wallet, programme, openProgramme, openInvest, owner
       </Pressable>}
       </SteadyWhilePressed>
       {wantsInvest && <InvestProbe owner={owner} turn={revised} onHome={setInvest} />}
-      <HomeStage owner={owner} data={stageData} actions={stageActions} active={active} revised={revised} open={openPromotion} pausePromotions={pausePromotions} />
+      <HomeStage owner={owner} data={stageData} actions={stageActions} active={active} revised={revised} open={openPromotion} pausePromotions={pausePromotions || (jasmine && homeSheet)} />
+      {jasmine && <HomeShortcuts plus={jasminePlus} team={jasmineTeam} actions={stageActions} data={stageData} onSheet={setHomeSheet} onJasmineScroll={onJasmineScroll} />}
 
       {limitedOffers}
 

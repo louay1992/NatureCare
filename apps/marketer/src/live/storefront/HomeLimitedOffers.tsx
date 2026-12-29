@@ -1,6 +1,7 @@
 // The home tab's second entrance to the existing «عروض محدودة» catalogue rail (owner, 9 December 2026).
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useJasmine, usePalette, useCorners } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { space } from "../../design/tokens";
 import { columnWidth } from "../../design/webColumn";
@@ -25,6 +26,7 @@ export const HomeLimitedOffers = memo(function HomeLimitedOffers({ catalog, cart
   const rails = useHomeRails(catalog);
   const rail = rails.find((entry) => entry.key === "offers");
   const reduced = useReducedMotionSetting();
+  const jasmine = useJasmine(), color = usePalette(), corners = useCorners();
   const [wave, setWave] = useState<Wave>("waiting");
   if (wave === "waiting" && here && rail) setWave(reduced ? "played" : "playing");
   if (wave === "playing" && !rail) setWave("played");
@@ -47,14 +49,18 @@ export const HomeLimitedOffers = memo(function HomeLimitedOffers({ catalog, cart
   if (!rail) return null;
   return (
     <View style={styles.fullWidth} testID="home-limited-offers" onLayout={({ nativeEvent: { layout } }) => reportBottom(layout.y + layout.height)}>
-      <HomeRailRow rail={rail} order={0} wave={wave} reduced={reduced} cardWidth={railCardWidth(width, layout.columns, space.lg)}
-        gutter={space.lg} showWindow={false} seeAll={openAll} testIDPrefix="home-" card={(product) => (
-          <ProductTile variant="shop" aspect={1.3} product={product} compact={false} favorite={favoriteIds.has(product.id)}
+      <HomeRailRow rail={rail} order={0} wave={wave} reduced={reduced} cardWidth={jasmine ? width - 2 * space.lg : railCardWidth(width, layout.columns, space.lg)}
+        gutter={space.lg} showWindow={false} seeAll={openAll} testIDPrefix="home-" card={(product) => {
+          // Keep the live price, deadline, stock, cart and favourite controls owned by the catalogue.
+          const tile = <ProductTile variant="shop" aspect={1.3} product={product} compact={jasmine} inlineOffers={jasmine} favorite={favoriteIds.has(product.id)}
             inCart={inCart.has(product.id)} hideAmounts={hideAmounts} display={priceDisplay} remembered={profits[product.id]} open={open}
-            toggleFavorite={toggleFavorite} quickAdd={add} here={here} frame={rememberFrame} />
-        )} />
+            toggleFavorite={toggleFavorite} quickAdd={add} here={here} frame={rememberFrame} />;
+          return jasmine ? <View style={[styles.offer, { backgroundColor: color.surface, borderColor: color.line, borderRadius: corners.lg }]}>{tile}</View> : tile;
+        }} />
     </View>
   );
 });
 
-const styles = StyleSheet.create({ fullWidth: { marginHorizontal: -space.lg } });
+const styles = StyleSheet.create({
+  offer: { borderWidth: 1, paddingHorizontal: 10, paddingTop: 8, overflow: "hidden", minHeight: 140, flexGrow: 1 },
+  fullWidth: { marginHorizontal: -space.lg } });

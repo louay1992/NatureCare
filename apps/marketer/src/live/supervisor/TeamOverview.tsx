@@ -12,7 +12,10 @@ import { stageStep } from "@naturecare/ui/src/stage";
 import { ActionPressable as Pressable } from "../../design/ActionPressable";
 import { useKitHaptics } from "../../design/Feedback";
 import { Card, Txt } from "../../design/kit";
-import { usePalette, useTextScale } from "../../design/Theme";
+import { JasmineTeamHero } from "./JasmineTeamHero";
+import { JasmineIcon } from "../../design/JasmineIcon";
+import { PumpCounter } from "@naturecare/ui/src/PumpCounter";
+import { usePalette, useTextScale, useJasmine } from "../../design/Theme";
 import { font, radius, scale as typeScale, space, touch } from "../../design/tokens";
 import { useSound } from "../../sound/SoundProvider";
 import { rtlRow } from "../storefront/controls";
@@ -26,13 +29,14 @@ const mark = (Icon: LucideIcon) => function TeamMark(size: number, color: string
 };
 
 type Props = {
-  team: SupervisorTeam; figures: HomeFigures; hidden: boolean;
+  team: SupervisorTeam; period?: number; openChallenges?: () => void; figures: HomeFigures; hidden: boolean;
   openBoard: () => void; openGifts: () => void; openShowcases?: () => void; openEarnings: () => void; openStatement: () => void;
   openTeam: (filter: MemberFilter) => void; openOrders: (state: OrderState) => void;
 };
 
-export function TeamOverview({ team, figures: f, hidden, openBoard, openGifts, openShowcases, openEarnings, openStatement, openTeam, openOrders }: Props) {
+export function TeamOverview({ team, period = 30, openChallenges, figures: f, hidden, openBoard, openGifts, openShowcases, openEarnings, openStatement, openTeam, openOrders }: Props) {
   const c = usePalette();
+  const jasmine = useJasmine();
   const colors = stageAccents(c);
   const [index, setIndex] = useState(0);
   const haptic = useKitHaptics();
@@ -54,13 +58,16 @@ export function TeamOverview({ team, figures: f, hidden, openBoard, openGifts, o
   const { width, fontScale } = useWindowDimensions();
   const scale = useTextScale() * fontScale;
   const figures = orderFigures(f, hidden);
-  const columns = width / scale >= 360 && figures.every(row => row.note.length <= 16 && String(row.count).length <= 6);
+  const columns = width / scale >= (jasmine ? 304 : 360) && figures.every(row => row.note.length <= 16 && String(row.count).length <= 6);
   const deputy = f.deputy_share !== 0 || f.deputy_expected !== 0;
   return (
     <View testID="supervisor-figures" style={{ gap: space.md }}>
-      <Card style={{ paddingVertical: space.xs, paddingHorizontal: columns ? space.xs : space.md, gap: 0, flexDirection: columns ? "row-reverse" : "column" }}>
+      {jasmine && <JasmineTeamHero figures={f} team={team} period={period} hidden={hidden}
+        openEarnings={openEarnings} openMembers={() => openTeam("all")} />}
+      <Card style={{ paddingVertical: jasmine ? 6 : space.xs, paddingHorizontal: columns ? space.xs : space.md, gap: 0, flexDirection: columns ? "row-reverse" : "column" }}>
         {figures.map(({ key, label, count, note }, i) => {
           const Icon = key === "created" ? ClipboardList : key === "delivered" ? PackageCheck : Clock3;
+          const jewel = key === "created" ? "order" : key === "delivered" ? "package" : "clock";
           const accent = key === "delivered" ? c.success : key === "open" && count ? c.warning : c.brand;
           const tint = key === "delivered" ? c.successSoft : key === "open" && count ? c.warningSoft : c.brandSoft;
           return (
@@ -74,12 +81,13 @@ export function TeamOverview({ team, figures: f, hidden, openBoard, openGifts, o
               {columns ? <>
                 <Txt kind="small" style={{ fontFamily: font.bold, textAlign: "center" }}>{label}</Txt>
                 <View style={[rtlRow, { gap: space.xs }]}>
-                  <Icon size={17} color={accent} aria-hidden />
-                  <Txt kind="heading" numeric style={{ color: accent }}>{count}</Txt>
+                  {jasmine ? <JasmineIcon name={jewel} size={24} /> : <Icon size={17} color={accent} aria-hidden />}
+                  {jasmine && count < 10000 ? <PumpCounter value={count} size={21} color={accent} currency={false} accessible={false} pace="meter" />
+                    : <Txt kind="heading" numeric style={{ color: accent }}>{count}</Txt>}
                 </View>
                 <Txt kind="caption" tone="soft" numeric={key !== "open"} style={{ textAlign: "center" }}>{note}</Txt>
               </> : <>
-              <View style={[styles.round, { backgroundColor: tint }]}><Icon size={18} color={accent} aria-hidden /></View>
+              {jasmine ? <JasmineIcon name={jewel} size={32} /> : <View style={[styles.round, { backgroundColor: tint }]}><Icon size={18} color={accent} aria-hidden /></View>}
               <View style={[rtlRow, styles.rowCopy]}>
                 <View style={[rtlRow, { maxWidth: "100%", columnGap: space.sm, flexWrap: "wrap" }]}>
                   <Txt kind="small" style={{ fontFamily: font.bold }}>{label}</Txt>
@@ -93,12 +101,12 @@ export function TeamOverview({ team, figures: f, hidden, openBoard, openGifts, o
           );
         })}
       </Card>
-      <TeamShortcuts board={openBoard} rewards={openGifts} showcases={openShowcases} />
-      <HeroStage panels={panels} autoplay={false} onHaptic={haptic} testID="team-stage" index={index} onStep={(by) => {
+      <TeamShortcuts challenges={openChallenges} board={openBoard} rewards={openGifts} showcases={openShowcases} />
+      {!jasmine && <HeroStage panels={panels} autoplay={false} onHaptic={haptic} testID="team-stage" index={index} onStep={(by) => {
         const next = stageStep(index, by, panels.length);
         sound("swipe_card", { index: next });
         setIndex(next);
-      }} />
+      }} />}
       {(deputy || f.held > 0) && (
         <View style={{ flexDirection: "row-reverse", gap: space.sm, flexWrap: "wrap" }}>
           {deputy && (

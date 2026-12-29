@@ -1,5 +1,6 @@
 import type { StorefrontOptions } from "./storefront/preferences";
 import { useSound } from "../sound/SoundProvider";
+import { JasmineIcon } from "../design/JasmineIcon";
 import React, { useState } from "react";
 import { NightDim } from "../design/NightDim";
 import { useImpact } from "../design/Feedback";
@@ -42,7 +43,7 @@ export function smallPhoto(product: Product, width: number, height = width) {
   return previewUrl(product, PixelRatio.getPixelSizeForLayoutSize(width), PixelRatio.getPixelSizeForLayoutSize(height), true);
 }
 
-export function Photo({ uri, product, label, height, fit = "contain" }: { product?: Product; uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
+export function Photo({ uri, product, label, height, fit = "contain", fallback }: { fallback?: React.ReactNode; product?: Product; uri?: string; label: string; height: number; fit?: "contain" | "cover" }) {
   const color = usePalette();
   const reduced = useReducedMotionSetting();
   const [failed, setFailed] = useState<string>();
@@ -54,7 +55,7 @@ export function Photo({ uri, product, label, height, fit = "contain" }: { produc
       {uri && failed !== uri ? (
         <Image source={{ uri: source }} accessibilityLabel={label} contentFit={fit} transition={reduced ? 0 : 160}
           recyclingKey={source} onError={() => setFailed(source)} style={{ width: "100%", height: "100%" }} />
-      ) : (
+      ) : fallback ?? (
         <Txt tone="faint" kind="small">{uri ? "الصورة غير متاحة" : "لا توجد صورة"}</Txt>
       )}
       <NightDim />
@@ -89,7 +90,7 @@ export function Stepper({ value, min, max, onChange, label }: { value: number; m
   );
 }
 
-type CartButtonProps = { count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"]; compact?: boolean;
+type CartButtonProps = { jewel?: number; count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"]; compact?: boolean;
   /** Lines in the cart (the animated bag tells a new product from more of one). */
   lines?: number;
   /** The visit of the place it enters with (home), and its delay in the header's group. */
@@ -102,7 +103,7 @@ type CartButtonProps = { count: number; onPress: () => void; icon?: StorefrontOp
 // Cart entry in the header. «كلاسيكي» is the button as it was; «متحرّك وتفاعلي» draws the living bag in the same box.
 export function CartButton(props: CartButtonProps) {
   const style = useIconStyle();
-  return style === "animated" ? <AnimatedCartButton {...props} /> : <ClassicCartButton count={props.count} onPress={props.onPress} icon={props.icon} compact={props.compact} hero={props.hero} beat={props.beat} />;
+  return style === "animated" ? <AnimatedCartButton {...props} /> : <ClassicCartButton jewel={props.jewel} count={props.count} onPress={props.onPress} icon={props.icon} compact={props.compact} hero={props.hero} beat={props.beat} />;
 }
 
 /** The bag beside the count inside the cart screen. Arriving there plays the bag opening (the press led here). */
@@ -119,7 +120,7 @@ function AnimatedCartState({ count, lines, icon, visit }: { count: number; lines
   </View>;
 }
 
-function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag", compact = false, visit, delay = 0, hero = false }: CartButtonProps) {
+function AnimatedCartButton({ jewel, count, lines = count ? 1 : 0, onPress, icon = "bag", compact = false, visit, delay = 0, hero = false }: CartButtonProps) {
   const color = usePalette();
   const ink = hero ? color.onHero : color.brand;
   const bag = useBag({ count, lines, visit });
@@ -138,10 +139,10 @@ function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag
   }, []);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
-      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero ? "transparent" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
+      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero || jewel ? "transparent" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
       {({ pressed }) => <>
         <View ref={drawing} collapsable={false} style={{ width: 30, height: 30, alignItems: "center", justifyContent: "center" }}>
-          <BagGlyph state={bag.state} impact={bag.impact} shape={icon} size={26} color={ink} pressed={pressed} delay={delay} testID="brand-icon-bag" />
+          <BagGlyph jewel={jewel} state={bag.state} impact={bag.impact} shape={icon} size={26} color={ink} pressed={pressed} delay={delay} testID="brand-icon-bag" />
         </View>
         {!compact && <Txt kind="small" tone={hero ? "onHero" : "brand"} style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
         <IconBadge count={bag.badge} tone={hero ? "gold" : "brand"} beat={bagBeat(bag.impact)} entrance={motion === "enterFull" ? { seq, delay: delay + 200 } : undefined}
@@ -152,7 +153,7 @@ function AnimatedCartButton({ count, lines = count ? 1 : 0, onPress, icon = "bag
 }
 
 // Cart entry in the header: the count pops when it changes (not when reduced motion is on).
-function ClassicCartButton({ count, onPress, icon = "bag", compact = false, hero = false, beat }: { count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"]; compact?: boolean; hero?: boolean; beat?: number }) {
+function ClassicCartButton({ jewel, count, onPress, icon = "bag", compact = false, hero = false, beat }: { jewel?: number; count: number; onPress: () => void; icon?: StorefrontOptions["cartIcon"]; compact?: boolean; hero?: boolean; beat?: number }) {
   const color = usePalette();
   const onGold = accentInk(useThemeName());
   const reduced = useReducedMotionSetting();
@@ -177,9 +178,9 @@ function ClassicCartButton({ count, onPress, icon = "bag", compact = false, hero
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={count ? `السلة، ${count} قطعة` : "السلة فارغة"} onPress={onPress}
-      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero ? "transparent" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
+      style={{ minWidth: touch, minHeight: touch, borderRadius: radius.pill, backgroundColor: hero || jewel ? "transparent" : color.brandSoft, alignItems: "center", justifyContent: "center", flexDirection: "row-reverse", gap: space.xs, paddingHorizontal: compact ? space.sm : space.md }}>
       {({ pressed }) => <>
-        <CartMark count={count} icon={icon} pressed={pressed} ink={hero ? color.onHero : undefined} glow={hero ? "rgba(255,255,255,0.24)" : undefined} beat={hero ? beat ?? 0 : undefined} />
+        {jewel ? <JasmineIcon name={icon==="box"?"package":icon==="basket"?"box":"bag"} size={jewel} style={{transform:[{scale:pressed?0.9:1}]}} /> : <CartMark count={count} icon={icon} pressed={pressed} ink={hero ? color.onHero : undefined} glow={hero ? "rgba(255,255,255,0.24)" : undefined} beat={hero ? beat ?? 0 : undefined} />}
         {!compact && <Txt kind="small" tone={hero ? "onHero" : "brand"} style={{ fontFamily: "ArabicBold" }}>السلة</Txt>}
         {count > 0 && (
           <Animated.View testID="cart-count" style={[style, compact && { position: "absolute", top: hero ? 2 : -2, left: hero ? 0 : -3 }, { minWidth: 22, height: 22, borderRadius: 11, backgroundColor: hero ? color.gold : color.brand, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }]}>

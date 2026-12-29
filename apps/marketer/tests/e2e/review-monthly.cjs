@@ -354,7 +354,10 @@ async function run() {
     }
     if (hidden) {
       await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
-      await tap(page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true }));
+      const privacy = { name: "إخفاء المبالغ والأرباح", exact: true };
+      await tap(page.getByRole("switch", { ...privacy, checked: false, disabled: false }));
+      // One touch must really change the setting before leaving the screen.
+      await page.getByRole("switch", { ...privacy, checked: true, disabled: false }).waitFor();
     }
     let rejectedChunk = false;
     if (variant === "states") {
@@ -433,7 +436,8 @@ async function run() {
       }
       if (hidden) {
         const exposed = await page.getByTestId("monthly-activity-card").evaluate((element) => [element.innerText, ...[...element.querySelectorAll("[aria-label]")].map((node) => node.getAttribute("aria-label"))].join("\n"));
-        assert.ok(!/625[,.]?000|1[,.]?250[,.]?000/.test(exposed), "Hidden order amounts are absent from visible text and spoken labels");
+        const spoken = await page.getByTestId("monthly-activity-card").ariaSnapshot();
+        assert.ok(!/625[,.]?000|1[,.]?250[,.]?000/.test(exposed + "\n" + spoken), "Hidden order amounts are absent from visible text and spoken labels");
       } else if (layoutOnly) {
         const card = await page.getByTestId("monthly-activity-card").boundingBox();
         const journey = await page.getByTestId("monthly-journey").boundingBox();

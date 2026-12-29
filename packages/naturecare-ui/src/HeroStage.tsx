@@ -92,7 +92,16 @@ export function StageRise({ order = 0, style, children }: { order?: number; styl
 
 type Layer = { id: string; dir: number; leaving: boolean; key: number };
 
+/** Optional detached controls share the same drag, pause and autoplay state as the built-in controls. */
+export type StageControls = {
+  count: number; index: number; progress: SharedValue<number>; playing: boolean; autoplay: boolean; paused: boolean;
+  onPause: () => void; onStep: (by: number) => void;
+};
+export type StageTransition = "leaf" | "slide" | "dissolve" | "original";
+
 export type HeroStageProps = {
+  footer?: (controls: StageControls) => ReactNode;
+  transition?: StageTransition;
   panels: StagePanel[];
   /** The panel in front (the app keeps the place, so a panel that leaves the list never loses her place). */
   index: number;
@@ -107,7 +116,7 @@ export type HeroStageProps = {
   testID?: string;
 };
 
-export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: fixed, testID }: HeroStageProps) {
+export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: fixed, testID, footer, transition = "original" }: HeroStageProps) {
   const theme = useUITheme();
   const reduced = useReduceMotion();
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -213,8 +222,10 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
   };
   const edge = theme.heroEdge ?? withAlpha(theme.onHero, 0.1);
   const body = height - STAGE_FOOTER;
-  return (
-    <View testID={testID} onLayout={onLayout} style={[styles.stage, { height, borderRadius: theme.radius.xl ?? theme.radius.lg, borderColor: edge }]}>
+  const controls: StageControls = { count, index, progress, playing, autoplay: autoplay && !reduced, paused,
+    onPause: () => setPaused((value) => !value), onStep: (by) => step(by, "button") };
+  const frame = (
+    <View testID={footer ? undefined : testID} onLayout={onLayout} style={[styles.stage, { height: footer ? body : height, borderRadius: theme.radius.xl ?? theme.radius.lg, borderColor: edge }]}>
       <LinearGradient colors={[theme.heroFrom, theme.heroTo]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       {/* A sheen from the top edge, like light on lacquer. */}
       <LinearGradient pointerEvents="none" colors={[withAlpha(theme.onHero, 0.09), withAlpha(theme.onHero, 0)]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.55 }} style={StyleSheet.absoluteFill} />
@@ -224,39 +235,49 @@ export function HeroStage({ panels, index, onStep, autoplay, onHaptic, height: f
             const panel = cache.current.get(layer.id);
             if (!panel) return null;
             return <StageLayer key={layer.key} layer={layer} panel={panel} width={width} height={body} drag={drag} reduced={reduced}
-              still={!autoplay} onGone={gone} />;
+              still={!autoplay} onGone={gone} transition={transition} />;
           })}
         </View>
       </GestureDetector>
-      <StageFooter count={count} index={index} progress={progress} playing={playing} autoplay={autoplay && !reduced}
-        paused={paused} onPause={() => setPaused((value) => !value)} onStep={(by) => step(by, "button")} />
+      {!footer && <StageFooter {...controls} />}
     </View>
   );
+  return footer ? <View testID={testID}>{frame}{footer(controls)}</View> : frame;
 }
 
-const StageLayer = memo(function StageLayer({ layer, panel, width, height, drag, reduced, still, onGone }: {
+const StageLayer = memo(function StageLayer({ layer, panel, width, height, drag, reduced, still, onGone, transition }: {
+  transition: StageTransition;
   layer: Layer; panel: StagePanel; width: number; height: number; drag: SharedValue<number>; reduced: boolean; still: boolean; onGone: (key: number) => void;
 }) {
   const theme = useUITheme();
+  const page = reduced || !layer.dir ? "original" : transition;
   const arriving = !layer.leaving && layer.key > 0;
   const presence = useSharedValue(arriving ? 0 : 1);
   const backdrop = useSharedValue(arriving && !reduced ? 0 : 1);
   useEffect(() => {
     if (layer.leaving) {
       // Taken away after its exit, and even if that end is never told.
-      return landTiming(presence, 0, { duration: stageMotion.exit, easing: EASE_OUT, reduceMotion: NEVER }, () => onGone(layer.key));
+      return landTiming(presence, 0, { duration: page === "leaf" ? 290 : page === "original" ? stageMotion.exit : 235, easing: EASE_OUT, reduceMotion: NEVER }, () => onGone(layer.key));
     }
     // Reduced motion keeps the fade that tells a new panel came, and drops the travel.
-    presence.set(withTiming(1, { duration: reduced ? stageMotion.exit : stageMotion.enter, easing: EASE_OUT, reduceMotion: NEVER }));
+    presence.set(withTiming(1, { duration: reduced ? stageMotion.exit : page === "leaf" ? 465 : page === "original" ? stageMotion.enter : 360, easing: EASE_OUT, reduceMotion: NEVER }));
     if (reduced) { backdrop.set(1); return; }
     backdrop.set(withTiming(1, { duration: stageMotion.backdrop, easing: EASE_OUT, reduceMotion: NEVER }));
-  }, [layer.leaving, layer.key, reduced, presence, backdrop, onGone]);
+  }, [layer.leaving, layer.key, reduced, presence, backdrop, onGone, page]);
 
   const sign = layer.dir === 0 ? 0 : layer.dir;
   const contentLook = useAnimatedStyle(() => {
     const d = layer.leaving ? 0 : drag.get();
     const travel = layer.leaving ? (1 - presence.get()) * sign * stageMotion.shift : 0;
     const fade = 1 - Math.min(1, Math.abs(d) / Math.max(1, width)) * 0.9;
+    const remaining = 1 - presence.get();
+    const way = layer.leaving ? sign : -sign;
+    if (page === "leaf") return { opacity: presence.get() * fade, transform: [
+      { perspective: 1000 }, { translateX: d + remaining * way * width * .68 },
+      { rotateY: (remaining * way * (layer.leaving ? 52 : 38)) + "deg" }, { scale: 1 - .07 * remaining },
+    ] };
+    if (page === "slide") return { opacity: presence.get() * fade, transform: [{ translateX: d + remaining * way * width * .84 }] };
+    if (page === "dissolve") return { opacity: presence.get() * fade, transform: [{ translateX: d }, { scale: 1 + (layer.leaving ? .03 : -.05) * remaining }] };
     return { opacity: presence.get() * fade, transform: [{ translateX: d + travel }] };
   });
   const backLook = useAnimatedStyle(() => {
@@ -310,10 +331,7 @@ const StageLayer = memo(function StageLayer({ layer, panel, width, height, drag,
   );
 });
 
-function StageFooter({ count, index, progress, playing, autoplay, paused, onPause, onStep }: {
-  count: number; index: number; progress: SharedValue<number>; playing: boolean; autoplay: boolean; paused: boolean;
-  onPause: () => void; onStep: (by: number) => void;
-}) {
+function StageFooter({ count, index, progress, playing, autoplay, paused, onPause, onStep }: StageControls) {
   const theme = useUITheme();
   if (count < 2) return <View style={styles.footer} />;
   const segments = stageSegments(count, index);

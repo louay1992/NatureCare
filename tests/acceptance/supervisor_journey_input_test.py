@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 import xml.etree.ElementTree as ET
+from ui_hierarchy import typed_arrives
 
 LABEL = "ربحك لكل قطعة (ل.س)"
 
@@ -29,6 +30,7 @@ def load(path, body, namespace):
         if "bounds" not in have and "bounds" not in namespace:
             body = body + [n for n in tree if isinstance(n, ast.FunctionDef) and n.name == "bounds"]
         namespace.setdefault("re", re)
+    namespace.setdefault("typed_arrives", typed_arrives)
     exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
 
 
@@ -94,6 +96,26 @@ class ProfitInputTest(unittest.TestCase):
                 fill(phone.rid, "ncacc001")
                 self.assertEqual(phone.text, "ncacc001")
             self.assertEqual(len(attempts), 2)
+
+    def test_a_label_helper_types_again_what_did_not_arrive(self):
+        for lost in (1, 9):
+            phone, sent = Phone(text=""), []
+
+            def adb(*args, check=True, phone=phone, sent=sent, lost=lost, original=phone.adb):
+                if args[-1].startswith("input text "):
+                    sent.append(args[-1])
+                    if len(sent) <= lost:
+                        return
+                original(*args, check=check)
+            phone.adb = adb
+            fill = self.harness(phone)["type_into"]
+            if lost == 1:
+                fill(LABEL, "25")
+                self.assertEqual((phone.text, len(sent)), ("25", 2))
+            else:
+                with self.assertRaises(RuntimeError):
+                    fill(LABEL, "25")
+                self.assertEqual(len(sent), 3)
 
     def test_a_label_prefix_never_reaches_the_field(self):
         # The step before the fix: an exact label helper given only the start of the label.

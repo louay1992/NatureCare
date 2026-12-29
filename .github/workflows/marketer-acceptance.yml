@@ -28,6 +28,7 @@ on:
       - 'scripts/ci/native-sdk.sh'
       - 'scripts/ci/runner-tools.sh'
       - 'scripts/ci/wait-for-emulator.sh'
+      - 'scripts/ci/start-emulator.sh'
       - 'apps/marketer/**'
       - 'supabase/**'
       - 'tests/acceptance/**'
@@ -404,7 +405,7 @@ jobs:
           export ANDROID_USER_HOME="$RUNNER_TEMP/android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/android-user/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$manager/avdmanager" create avd --name acceptance --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd acceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          bash "$GITHUB_WORKSPACE/scripts/ci/start-emulator.sh" -memory 4096
       - name: Start the isolated server from this repository
         run: |
           set -euo pipefail
@@ -565,7 +566,7 @@ jobs:
           if [[ "$PART" == *-low ]]; then
             profile=(-memory 2048 -cores 2 -prop ro.config.low_ram=true -prop dalvik.vm.heapgrowthlimit=128m -prop dalvik.vm.heapsize=256m)
           fi
-          nohup "$ANDROID_HOME/emulator/emulator" -avd acceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect "${profile[@]}" > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          bash "$GITHUB_WORKSPACE/scripts/ci/start-emulator.sh" "${profile[@]}"
       - name: Start the isolated server from this repository
         run: |
           set -euo pipefail

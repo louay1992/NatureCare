@@ -309,7 +309,12 @@ const server = http.createServer((q, r) => {
     // footer keeps only the primary action, so the field she types in stays in view. With too little room above the
     // keyboard for a footer (checkoutSteps.ts, decisionPlacement: under 360 px at her text size), the primary action
     // follows the field in the body instead, right under it.
-    await tap(button("مراجعة المنتجات المضافة").first());
+    // Jasmine exposes the details through its task summary. Original has the action directly.
+    const pricingTask = textOnPage("بانتظار تسعيرك").first();
+    const reviewProducts = button("مراجعة المنتجات المضافة").first();
+    await pricingTask.or(reviewProducts).first().waitFor();
+    if (!(await reviewProducts.isVisible())) await tap(pricingTask);
+    await tap(reviewProducts);
     await tap(button("رفض الإضافات").last());
     const reason = page.locator('textarea[aria-label^="سبب الرفض"], input[aria-label^="سبب الرفض"]').first();
     await reason.waitFor();
