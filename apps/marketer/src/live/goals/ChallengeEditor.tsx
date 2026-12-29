@@ -8,7 +8,7 @@ import { supervisorApp } from "../variant";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Check, ChevronLeft, Clock3, Package, Search } from "lucide-react-native";
+import { Check, ChevronLeft, Package, Search } from "lucide-react-native";
 import { TeamChoices } from "../supervisor/TeamPicker";
 import { ChoiceCards, SkeletonBlock, useToast } from "@naturecare/ui";
 import { Banner, Button, Field, Txt } from "../../design/kit";
@@ -20,17 +20,17 @@ import { service } from "../api";
 import type { Product } from "../model";
 import { amountTyping, formatAmountText, rawAmountText } from "../screens/wallet/amountInput";
 import { rtlRow, Sheet } from "../storefront/controls";
-import { DateField } from "../storefront/DateField";
+import { DraftEligibility } from "./ChallengeEligibility";
+import { ChallengeScheduleFields } from "./ChallengeScheduleFields";
 import { saveChallenge } from "./api";
 import {
-  challengeDraftProblem, challengeGoalLine, challengePayload, damascusInstant, damascusMoment, draftOf, marketersCount, METRIC_CHOICES, needsProduct, newChallengeDraft,
+  challengeDraftProblem, challengeGoalLine, challengePayload, draftOf, marketersCount, METRIC_CHOICES, needsProduct, newChallengeDraft,
   type Challenge, type ChallengeDraft, type ChallengesPage,
 } from "./challenge";
-import { problemOf, SheetHeading, useStacked, type Problem } from "./ChallengeParts";
+import { problemOf, SheetHeading, serverNow, type Problem } from "./ChallengeParts";
 
 type InputNode = { setSelection?: (start: number, end: number) => void; setSelectionRange?: (start: number, end: number) => void };
 const same = (a: ChallengeDraft, b: ChallengeDraft) => (Object.keys(a) as (keyof ChallengeDraft)[]).every((key) => String(a[key]) === String(b[key]));
-const hourText = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 const PRODUCT_ROWS = 40;
 type FormField = "title" | "target" | "product" | "min_qty" | "prize" | "moments";
 /** Which field the first problem of the draft belongs to, so it is also written under that field. */
@@ -59,57 +59,6 @@ function NumberField({ label, raw, onRaw, suffix, hint, error, editable }: { lab
   return <Field label={label} ltr suffix={suffix} hint={hint} error={error} value={shown.text} keyboardType="number-pad" inputRef={input} maxLength={15} editable={editable}
     onChangeText={(next) => { const typed = amountTyping(shown.text, next.replace(/[.٫]/g, "")); setShown({ text: typed.text, caret: typed.caret }); onRaw(typed.raw); }}
     style={{ textAlign: "right", fontFamily: font.bold }} />;
-}
-
-/** The hour of a moment, in Damascus time: a field that opens the 24 hours of the day. */
-function HourField({ label, value, onChange, disabled }: { label: string; value: number; onChange: (hour: number) => void; disabled: boolean }) {
-  const color = usePalette();
-  const s = useStyles();
-  const [open, setOpen] = useState(false);
-  const close = useRef<(() => void) | null>(null);
-  return (
-    <View style={s.group}>
-      <Txt kind="small" tone="soft">{label}</Txt>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: `${hourText(value)} بتوقيت دمشق` }} accessibilityState={{ expanded: open, disabled }}
-        disabled={disabled} onPress={() => setOpen(true)} style={({ pressed }) => [s.field, pressed && s.pressed]}>
-        <Clock3 size={19} color={color.brand} aria-hidden />
-        <Txt kind="small" style={[s.flex, s.figures]}>{hourText(value)}</Txt>
-      </Pressable>
-      {open && (
-        <Sheet title={label} onClose={() => setOpen(false)} closeRef={close}>
-          <Txt kind="small" tone="soft">بتوقيت دمشق، بنظام 24 ساعة.</Txt>
-          <View style={s.hours} accessibilityRole="radiogroup" accessibilityLabel={label}>
-            {Array.from({ length: 24 }, (_, hour) => (
-              <Pressable key={hour} accessibilityRole="radio" accessibilityLabel={`الساعة ${hourText(hour)}`} accessibilityState={{ checked: hour === value }} aria-checked={hour === value}
-                onPress={() => { onChange(hour); close.current?.(); }} style={({ pressed }) => [s.hour, hour === value && s.hourOn, pressed && s.pressed]}>
-                <Txt kind="small" tone={hour === value ? "onBrand" : "ink"} style={[s.figures, hour === value && s.bold]}>{hourText(hour)}</Txt>
-              </Pressable>
-            ))}
-          </View>
-        </Sheet>
-      )}
-    </View>
-  );
-}
-
-/** One moment: its day and its hour side by side (stacked at large text), and the whole moment written under them. */
-function MomentFields({ title, help, day, hour, onDay, onHour, disabled }: {
-  title: string; help: string; day: string; hour: number; onDay: (day: string) => void; onHour: (hour: number) => void; disabled: boolean;
-}) {
-  const s = useStyles();
-  const stacked = useStacked();
-  const at = damascusMoment(damascusInstant(day, hour));
-  return (
-    <View style={s.moment}>
-      <Txt kind="body" style={s.bold}>{title}</Txt>
-      <Txt kind="caption" tone="soft">{help}</Txt>
-      <View style={stacked ? s.stack : s.pair}>
-        <View style={stacked ? undefined : s.day}><DateField label={`يوم ${title}`} value={day} onChange={onDay} /></View>
-        <View style={stacked ? undefined : s.time}><HourField label={`ساعة ${title}`} value={hour} onChange={onHour} disabled={disabled} /></View>
-      </View>
-      {!!at && <Txt kind="caption" tone="brand" style={s.figures}>{at} بتوقيت دمشق</Txt>}
-    </View>
-  );
 }
 
 /** The product of a product challenge: chosen from the catalogue in a searchable sheet. */
@@ -180,8 +129,9 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
   const s = useStyles();
   const notify = useNotify();
   const toast = useToast();
-  const [initial] = useState(() => (existing ? draftOf(existing) : newChallengeDraft(now, page.teams[0]?.id ?? "")));
+  const [initial] = useState(() => (existing ? draftOf(existing) : newChallengeDraft(now, page.teams.find((t) => t.marketers > 0)?.id ?? page.teams[0]?.id ?? "", page.policies.max_days)));
   const [draft, setDraft] = useState(initial);
+  const selectedTeam = page.teams.find((team) => team.id === draft.team_id);
   const [product, setProduct] = useState(existing?.product ?? null);
   // One id for this draft from the first save on: sending again after a lost reply is the same draft.
   const [id] = useState(() => existing?.id ?? randomUUID());
@@ -204,17 +154,17 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
   const wrong = asked ? problemField(problem) : null;
   const errorAt = (field: FormField) => (wrong === field && problem ? problem : undefined);
   const money = draft.metric === "sales_value";
-  // The latest moment joining may close: half the run, in Damascus time.
-  const midpoint = useMemo(() => {
-    const start = Date.parse(damascusInstant(draft.startDay, draft.startHour)), end = Date.parse(damascusInstant(draft.endDay, draft.endHour));
-    return Number.isFinite(start) && Number.isFinite(end) && end > start ? damascusMoment(new Date(start + (end - start) / 2).toISOString()) : "";
-  }, [draft.startDay, draft.startHour, draft.endDay, draft.endHour]);
   const preview = !problem ? challengeGoalLine({ metric: draft.metric, target: Number(rawAmountText(draft.target)) || 0, product, min_qty: Number(draft.min_qty) || 1 }) : null;
 
   async function save() {
     if (running.current) return;
     setAsked(true);
-    if (problem) { notify(false); return; }
+    const latest = challengeDraftProblem(draft, Math.max(now, serverNow()), page.policies);
+    if (latest) {
+      if (!problem) setFailure({ message: latest, connection: false });
+      notify(false);
+      return;
+    }
     running.current = true;
     setBusy(true);
     setFailure(null);
@@ -260,6 +210,21 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
       <Field label="اسم التحدّي" placeholder="مثال: أربعون طلباً في أسبوعين" value={draft.title} onChangeText={(title) => set({ title })} maxLength={80} editable={!busy} error={errorAt("title")}
         hint="اسم قصير تراه المسوّقات في بطاقة التحدّي." />
 
+      {selectedTeam ? (
+        <DraftEligibility key={selectedTeam.id} team={selectedTeam} />
+      ) : (
+        <Banner tone="warning" animate={false} message={page.teams.length ? "اختاري فريقاً من فرقكِ الحالية." : "لا يوجد فريق على حسابكِ حالياً."} />
+      )}
+      {(page.teams.length > 1 || (!selectedTeam && page.teams.length === 1)) && (
+        <>
+          <SheetHeading>لأي فريق؟</SheetHeading>
+          <TeamChoices label="فريق التحدّي" testID="challenge-team" value={draft.team_id} disabled={busy}
+            teams={page.teams.map(team => ({ id: team.id, name: team.name,
+              detail: team.marketers ? marketersCount(team.marketers) : "لا مسوّقات في الفريق بعد" }))}
+            onChange={(team_id) => set({ team_id })} />
+        </>
+      )}
+
       <SheetHeading>ماذا يُحتسب؟</SheetHeading>
       <ChoiceCards label="ما يُحتسب في التحدّي" value={draft.metric} options={METRIC_CHOICES.map((m) => ({ key: m.key, title: m.title, detail: m.detail, disabled: busy }))}
         onChange={(metric) => set({ metric, ...(needsProduct(metric) ? {} : { product_id: "" }) })} />
@@ -278,27 +243,10 @@ export function ChallengeEditor({ page, existing, now, onSaved, onClose }: {
 
       <SheetHeading>الجائزة</SheetHeading>
       <NumberField label="الجائزة بالليرة السورية" raw={draft.prize} onRaw={(prize) => set({ prize })} suffix="ل.س" editable={!busy} error={errorAt("prize")}
-        hint={page.policies.max_prize != null ? `تدفعينها من رصيدكِ. أعلى جائزة مسموحة ${formatMoney(page.policies.max_prize)}.` : "تدفعينها من رصيدكِ، وتُحجز كاملة عند الإعلان."} />
+        hint={page.policies.max_prize != null ? `تدفعينها من رصيدكِ. أعلى جائزة مسموحة ${formatMoney(Math.min(page.policies.max_prize, 1_000_000_000))}.` : "تدفعينها من رصيدكِ، وتُحجز كاملة عند الإعلان."} />
 
-      {page.teams.length > 1 && (
-        <>
-          <SheetHeading>لأي فريق؟</SheetHeading>
-          <TeamChoices label="فريق التحدّي" testID="challenge-team" value={draft.team_id} disabled={busy}
-            teams={page.teams.map(team => ({ id: team.id, name: team.name,
-              detail: team.marketers ? marketersCount(team.marketers) : "لا مسوّقات في الفريق بعد" }))}
-            onChange={(team_id) => set({ team_id })} />
-        </>
-      )}
-
-      <SheetHeading>ثلاثة مواعيد</SheetHeading>
-      {!!errorAt("moments") && <Txt kind="small" tone="danger">{errorAt("moments")}</Txt>}
-      <MomentFields title="بداية الاحتساب" help="تُحتسب لكل مسوّقة طلباتها الجديدة من هذا الموعد أو من انضمامها، أيهما أحدث." day={draft.startDay} hour={draft.startHour} disabled={busy}
-        onDay={(startDay) => set({ startDay })} onHour={(startHour) => set({ startHour })} />
-      <MomentFields title="نهاية التحدّي" help={`آخر موعد لإنشاء الطلبات المحتسبة وتسليمها. المدة ${page.policies.max_days} يوماً على الأكثر.`} day={draft.endDay} hour={draft.endHour} disabled={busy}
-        onDay={(endDay) => set({ endDay })} onHour={(endHour) => set({ endHour })} />
-      <MomentFields title="إغلاق الانضمام" help={midpoint ? `حتى منتصف المدة على الأكثر: ${midpoint} بتوقيت دمشق. بعده تثبت قائمة المشاركات.` : "حتى منتصف المدة على الأكثر. بعده تثبت قائمة المشاركات."}
-        day={draft.joinDay} hour={draft.joinHour} disabled={busy} onDay={(joinDay) => set({ joinDay })} onHour={(joinHour) => set({ joinHour })} />
-      <Txt kind="caption" tone="soft">يُغلق التحدّي عند بلوغ الهدف أو بنهاية المدة، أيهما أسبق، وتُصرف الحصص في دورة المعالجة التالية دون مهلة. تقرئين كل القواعد في المراجعة قبل الإعلان.</Txt>
+      <ChallengeScheduleFields draft={draft} maxDays={page.policies.max_days} now={now} disabled={busy} onChange={set} />
+      <Txt kind="caption" tone="soft">عند بلوغ الهدف نراجع الطلبات ثم نوزّع الجائزة في دورة المعالجة التالية. إذا انتهت المدة دون بلوغه، تعود الجائزة إلى رصيدكِ.</Txt>
     </Sheet>
   );
 }
@@ -312,14 +260,6 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   group: { gap: space.xs },
   fieldError: { borderColor: c.danger },
   field: { ...rtlRow, gap: space.sm, padding: space.md, minHeight: touch + space.sm, borderWidth: 1, borderColor: c.fieldLine, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.surface },
-  hours: { flexDirection: "row-reverse", flexWrap: "wrap", gap: space.sm },
-  hour: { flexBasis: "22%", flexGrow: 1, minHeight: touch, alignItems: "center", justifyContent: "center", borderRadius: corners.sm, borderCurve: "continuous", borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },
-  hourOn: { backgroundColor: c.brand, borderColor: c.brand },
-  moment: { gap: space.xs, padding: space.md, borderRadius: corners.md, borderCurve: "continuous", backgroundColor: c.surfaceAlt },
-  pair: { ...rtlRow, alignItems: "flex-start", gap: space.sm },
-  stack: { gap: space.sm },
-  day: { flex: 3, minWidth: 0 },
-  time: { flex: 2, minWidth: 0 },
   rows: { gap: space.sm },
   product: { ...rtlRow, gap: space.md, minHeight: touch + 8, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: corners.md, borderCurve: "continuous", borderWidth: 1, borderColor: c.line, backgroundColor: c.surface },
   productOn: { borderColor: c.brand, backgroundColor: c.brandSoft },

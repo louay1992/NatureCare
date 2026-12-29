@@ -71,7 +71,7 @@ export function RewardSheet({ offer, data, hasClub, pending, retry, goal, busy, 
   const isTarget = data?.preferences?.target_reward === offer.id;
   const badge = offerBadge(offer);
   const name = rewardLabel(offer.name, offer.kind, hidden);
-  const missing = available == null ? null : Math.max(0, offer.points - available);
+  const missing = goal ? 0 : available == null ? null : Math.max(0, offer.points - available);
   const needsRecipient = hasClub && !["cash","voucher"].includes(offer.kind) && !soldOut;
   const problems = recipientProblems(recipient);
   const needsRoute = needsRecipient && offer.kind === "product";
@@ -113,11 +113,13 @@ export function RewardSheet({ offer, data, hasClub, pending, retry, goal, busy, 
   } else if (incomplete) {
     // Never a silent disabled button: it says what is missing and takes her to the first field to complete.
     action = <Button send title="أكملي بيانات الاستلام" onPress={completeForm} />;
+  } else if (goal) {
+    action = <Button send title="تأكيد طلب الجائزة" loading={redeeming} disabled={targeting} onPress={onRedeem} />;
   } else {
     action = <Button send title="تأكيد الاستبدال" loading={redeeming} disabled={targeting} onPress={onRedeem} />;
   }
   return (
-    <Sheet title="مكافأتكِ" busy={busy} onClose={onClose} footer={action}>
+    <Sheet title={goal ? "طلب جائزة الهدف" : "مكافأتكِ"} busy={busy} onClose={onClose} footer={action}>
       <View style={{ opacity: soldOut ? 0.5 : 1 }}><RewardArt reward={offer} label={name} featured={badge === "featured" && !soldOut} /></View>
       {soldOut ? <OfferTag label="نفدت" tone="attention" accessibilityLabel="نفدت الكمية" /> : !!badge && <RewardTag badge={badge} />}
       <Txt kind="title">{name}</Txt>
@@ -126,8 +128,8 @@ export function RewardSheet({ offer, data, hasClub, pending, retry, goal, busy, 
       {soldOut && !pending && (
         <Banner tone="warning" animate={false} message="نفدت الكمية حالياً، فلا يمكن استبدالها الآن. اجعليها مكافأتكِ القادمة لتجديها أولاً حين تعود." />
       )}
-      <Row label="النقاط المطلوبة" value={keepUnit(pointsCount(offer.points))} strong stacked={largeText} />
-      {!soldOut && missing === 0 && available != null && (
+      {goal ? <Txt kind="small" tone="brand">لا تُخصم نقاط عند طلب جائزة الهدف. يمكنكِ متابعة الطلب في «جوائز الأهداف».</Txt> : <Row label="النقاط المطلوبة" value={keepUnit(pointsCount(offer.points))} strong stacked={largeText} />}
+      {!goal && !soldOut && missing === 0 && available != null && (
         <Row label="رصيدكِ بعد الاستبدال" value={keepUnit(pointsCount(available - offer.points))} stacked={largeText} />
       )}
       {!soldOut && !!missing && <MissingRow points={missing} />}
@@ -137,9 +139,9 @@ export function RewardSheet({ offer, data, hasClub, pending, retry, goal, busy, 
           <Txt kind="small" tone="warning" style={[tabular, { fontFamily: "ArabicBold" }]}>{keepUnit(stockLine(offer.quantity))}</Txt>
         </View>
       )}
-      {offer.kind === "voucher" && offer.voucher_kind && offer.voucher_terms && <View style={{gap:8}}><Txt kind="heading">{rewardVoucherLabels[offer.voucher_kind]}</Txt><Txt kind="small">{rewardTermsText({id:offer.id,title:offer.name,kind:offer.voucher_kind,value:offer.voucher_value??0,terms:offer.voucher_terms,issued_at:"",expires_at:"",state:"active"},n=>hidden?"••••":formatMoney(n))}</Txt><Txt kind="caption">صلاحية الاستخدام {offer.voucher_terms.valid_days} يوم من إصدار القسيمة بعد اعتماد الاستبدال.</Txt></View>}
+      {offer.kind === "voucher" && offer.voucher_kind && offer.voucher_terms && <View style={{gap:8}}><Txt kind="heading">{rewardVoucherLabels[offer.voucher_kind]}</Txt><Txt kind="small">{rewardTermsText({id:offer.id,title:offer.name,kind:offer.voucher_kind,value:offer.voucher_value??0,terms:offer.voucher_terms,issued_at:"",expires_at:"",state:"active"},n=>hidden?"••••":formatMoney(n))}</Txt><Txt kind="caption">صلاحية الاستخدام {offer.voucher_terms.valid_days} يوم من إصدار القسيمة.</Txt></View>}
       {offer.kind === "cash" && <Row label="المبلغ المضاف لمحفظتكِ" value={maskMoney(formatMoney(offer.cash), hidden)} />}
-      <Txt kind="small">{maskMoney((offer.kind==="voucher"?"تصدر القسيمة بعد اعتماد استبدال النقاط":offer.delivery_method) || (offer.kind === "cash" ? "إضافة فورية إلى محفظتكِ بعد التأكيد" : "تنسيق الاستلام مع الإدارة"), hidden)}</Txt>
+      <Txt kind="small">{maskMoney((offer.kind === "voucher" ? goal ? "تصدر القسيمة بعد اعتماد طلب الجائزة" : "تصدر القسيمة بعد اعتماد استبدال النقاط" : offer.delivery_method) || (offer.kind === "cash" ? "إضافة فورية إلى محفظتكِ بعد التأكيد" : "تنسيق الاستلام مع الإدارة"), hidden)}</Txt>
       {!!offer.terms && <Txt kind="small" tone="soft">{maskMoney(offer.terms, hidden)}</Txt>}
       {/* Nothing to deliver while it is sold out: no recipient form. */}
       {needsRecipient && !pending && (

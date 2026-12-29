@@ -5,7 +5,7 @@ import React, { useEffect } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Clock3, Leaf, LockKeyhole, Target, Trophy, UsersRound, type LucideIcon } from "lucide-react-native";
-import { PeopleRow, Timeline, type Person } from "@naturecare/ui";
+import { PeopleRow, type Person } from "@naturecare/ui";
 import { Txt } from "../../design/kit";
 import { EASE_OUT, ReduceMotion, useReducedMotionSetting } from "../../design/motion";
 import { themedStyles, usePalette, useTextScale } from "../../design/Theme";
@@ -17,9 +17,10 @@ import { maskMoney } from "../storefront/club";
 import { formatMoney } from "../../design/format";
 import { loadChallenges } from "./api";
 import {
-  challengeGoalLine, challengeMoments, initials, membersLine, prizeHeldLine, sponsorLine, trackLine, type Challenge, type ChallengeClock, type ChallengesPage,
+  challengeGoalLine, initials, membersLine, prizeHeldLine, sponsorLine, trackLine, type Challenge, type ChallengeClock, type ChallengesPage,
   type ChallengeViewer,
 } from "./challenge";
+import { calendarRows } from "./challengeWindow";
 import { GOALS_MOTION } from "./motion";
 
 /** Large text (the app's «أكبر» × the system scale) or a narrow phone: rows stack so no value is squeezed into a
@@ -46,7 +47,7 @@ export async function loadChallengesPage(): Promise<ChallengesPage | null> {
   if (Number.isFinite(at)) clockOffset = at - Date.now();
   return page;
 }
-export const serverNow = (phoneNow: number) => phoneNow + clockOffset;
+export const serverNow = (phoneNow: number = Date.now()) => phoneNow + clockOffset;
 
 export type Problem = { message: string; connection: boolean };
 /** What went wrong, in her words. A refusal carries the server's own sentence; anything else is a connection problem,
@@ -177,12 +178,39 @@ export function Members({ c, entering, onEntered }: { c: Pick<Challenge, "member
   );
 }
 
-/** The three moments, each with its own time: joining closes, the challenge runs, the shares are paid (on the first terms,
- * the results are confirmed). A moment happening now says what it is doing («يُغلق الانضمام · الآن» would read as closing
- * now); on the second terms joining and the run can both be happening. */
-export function Moments({ c, now }: { c: Challenge; now: number }) {
-  return <Timeline label="مواعيد التحدّي" testID="challenge-moments"
-    steps={challengeMoments(c, now).map((m) => ({ key: m.key, label: m.label, value: m.value, detail: m.detail, state: m.state, tag: m.tag }))} />;
+/** Show all three actual timestamps, in time order. Processing is a rule, not a fourth date. */
+export function Moments({ c, now, compact = false }: { c: Challenge; now: number; compact?: boolean }) {
+  const s = useStyles();
+  const color = usePalette();
+  const { rows, early, settlement } = calendarRows(c, now);
+  const closed = c.state === "failed" || c.state === "cancelled";
+  return <View style={s.dates} accessibilityRole="list" accessibilityLabel="مواعيد التحدّي" testID={compact ? "draft-dates-" + c.id : "challenge-moments"}>
+    <View style={s.dateHeader}>
+      <Clock3 size={16} color={color.brand} aria-hidden />
+      <Txt kind="caption" tone="brand" style={s.bold}>بتوقيت دمشق</Txt>
+    </View>
+    {rows.map(({key,label,value,tag}, i) => <View key={key} style={s.dateRow}>
+      <View style={[s.number, key === "join" && {backgroundColor:color.goldSoft}]}>
+        <Txt tone={key === "join" ? "gold" : "brand"} style={s.bold} kind="small">{i+1}</Txt>
+      </View>
+      <View style={s.flex}>
+        <View style={s.dateLabel}>
+          <Txt kind="small" tone="soft">{label}</Txt>
+          {!!tag && <Txt kind="caption" tone={tag === "مغلق" ? "soft" : "brand"} style={s.bold}>{tag}</Txt>}
+        </View>
+        <Txt kind="small" style={[s.bold,tabular]}>{value}</Txt>
+        {key === "end" && !!early && !closed && !compact && <Txt kind="caption" tone="soft">{early}</Txt>}
+      </View>
+    </View>)}
+    {!compact && !closed && <View style={s.settlement}>
+      <Trophy size={18} color={color.goldInk} aria-hidden />
+      <View style={s.flex}>
+        <Txt kind="small" tone="gold" style={s.bold}>{settlement.label}</Txt>
+        <Txt kind="small">{settlement.value}</Txt>
+        {!!settlement.detail && <Txt kind="caption" tone="soft">{settlement.detail}</Txt>}
+      </View>
+    </View>}
+  </View>;
 }
 
 /** The terms in words, one per line. */
@@ -221,6 +249,12 @@ export function Fact({ label, value, strong = false, stacked, tone = "ink", sele
 const useStyles = themedStyles((c, corners) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   bold: { fontFamily: font.bold },
+  dates: { borderWidth: 1, borderColor: c.line, borderRadius: corners.md, overflow: "hidden" },
+  dateHeader: { ...rtlRow, gap: space.xs, alignItems: "center", backgroundColor: c.brandSoft, paddingVertical: space.xs, paddingHorizontal: space.md },
+  dateRow: { ...rtlRow, gap: space.sm, alignItems: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, paddingHorizontal: space.md, paddingVertical: space.sm },
+  dateLabel: { ...rtlRow, flexWrap: "wrap", alignItems: "center", gap: space.xs, justifyContent: "space-between" },
+  number: { minWidth: 30, minHeight: 30, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: c.brandSoft },
+  settlement: { ...rtlRow, alignItems: "flex-start", gap: space.sm, backgroundColor: c.goldSoft, padding: space.md },
   head: { ...rtlRow, alignItems: "flex-start", gap: space.md },
   headText: { flex: 1, minWidth: 0, gap: 2 },
   headEnd: { alignSelf: "flex-end", marginTop: space.xs },

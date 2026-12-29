@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 module.exports = function generatePlusSources(root) {
+  require("./goal-prize.cjs")(root);
   const dir = path.join(root, ".expo");
   fs.mkdirSync(dir, {recursive:true});
   for (const name of ["plates","drawDocument","gardenScene"]) {

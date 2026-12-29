@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { CalendarClock, ChevronLeft, ChevronRight, Flag, Gift } from "lucide-react-native";
+import { ArrowLeftRight, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, Flag, Gift, UsersRound } from "lucide-react-native";
 import type { Meaning } from "@naturecare/ui";
 import { dotScale, dotWindow } from "@naturecare/ui/src/dots";
 import Animated from "react-native-reanimated";
@@ -46,6 +46,8 @@ export type GoalPreview = {
   progressLabel?: string;
   period?: string;
   reward?: string;
+  ticket?: React.ReactNode;
+  claim?: { team?: boolean; switching?: boolean; label: string; done: boolean; disabled: boolean; onPress: () => void };
 };
 
 const itemKey = (item: GoalPreview) => item.id;
@@ -72,6 +74,7 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
   const reduced = useReducedMotionSetting();
   const tick = useFeedback();
   const sound = useSound();
+  const [claimHeight, setClaimHeight] = useState(touch);
   const [detail, setDetail] = useState<{ id: string; visible: boolean }>();
   const [returning, setReturning] = useState<{ id: string; visit: number }>();
   const rows = useRef(new Map<string, React.ComponentRef<typeof View>>());
@@ -116,19 +119,25 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
           labelOf={readSummary}
           edgeOf={(item) => item.meaning === "done" ? { color: c.gold, width: 1.5 } : undefined}
           backdropFallback={null} renderBackdrop={() => null}
+          renderOverlay={(item, active, guard) => active && item.claim ? (
+            <View style={s.overlay} onLayout={(e) => setClaimHeight(e.nativeEvent.layout.height)}>
+              <GoalClaim claim={item.claim} onPress={() => guard(item.claim!.onPress)} />
+            </View>
+          ) : null}
           renderCard={(item, { inner, active, pressed }) => (
             <>
               <GoalCover item={item} inner={inner} active={active} testID={active ? testID : undefined} />
               <View style={s.facts}>
                 <GoalMeter item={item} width={inner} animate={active} reduced={reduced}
                   onEntry={active && !entered ? onEntry : undefined} testID={active ? testID : undefined} />
-                <GoalFoot item={item} withCover testID={active ? testID : undefined} />
+                {item.ticket ?? <GoalFoot item={item} withCover testID={active ? testID : undefined} />}
+                {item.claim && <View style={{ height: claimHeight }} />}
                 <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-                  style={[s.cue, { backgroundColor: pressed ? c.brandDeep : c.brand }]}>
-                  <ChevronLeft size={17} color={c.onBrand} aria-hidden />
-                  <Txt tone="onBrand" kind="small" style={s.title}>
-                    <Txt tone="onBrand" kind="small" style={s.title} testID={active ? testID + "-details-cue" : undefined}>التفاصيل</Txt>
-                    {item.art !== "team" && item.art !== "personal" ? " والشروط" : ""}
+                  style={[s.cue, { backgroundColor: item.claim ? "transparent" : pressed ? c.brandDeep : c.brand }]}>
+                  <ChevronLeft size={17} color={item.claim ? c.brand : c.onBrand} aria-hidden />
+                  <Txt tone={item.claim ? "brand" : "onBrand"} kind="small" style={s.title}>
+                    <Txt tone={item.claim ? "brand" : "onBrand"} kind="small" style={s.title} testID={active ? testID + "-details-cue" : undefined}>التفاصيل</Txt>
+                    {item.ticket || (item.art !== "team" && item.art !== "personal") ? " والشروط" : ""}
                   </Txt>
                 </View>
               </View>
@@ -155,7 +164,8 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
           <View style={s.tools}>{layoutControl}<Txt kind="caption" tone="soft">عدد الأهداف · {items.length}</Txt></View>
           <View style={s.deck} testID={testID + "-list"}>
             {items.map((item) => (
-              <Pressable key={item.id} ref={(node) => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id); }} accessibilityRole="button" accessibilityLabel={readSummary(item)} accessibilityHint={`يفتح ${openLabel}`} testID={testID + "-row-" + item.id}
+              <View key={item.id} style={{ gap: space.xs }}>
+              <Pressable ref={(node) => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id); }} accessibilityRole="button" accessibilityLabel={readSummary(item)} accessibilityHint={`يفتح ${openLabel}`} testID={testID + "-row-" + item.id}
                 onPress={() => { onFocus(item.id); open(item.id); }} style={({ pressed }) => [s.listPress, { opacity: pressed ? 0.79 : 1 }]}>
                 <Card style={[s.listCard, focus === item.id && s.selected]}>
                   <View style={s.thumbnail}><Artwork item={item} /></View>
@@ -171,6 +181,8 @@ export function GoalDeck({ items, layout, focus, onFocus, onLayoutChange, onOpen
                   </View>
                 </Card>
               </Pressable>
+              {item.claim && <GoalClaim claim={item.claim} onPress={item.claim.onPress} />}
+              </View>
             ))}
           </View>
         </>
@@ -211,7 +223,7 @@ function Artwork({ item }: { item: GoalPreview }) {
   return <Image source={illustrations[item.art]} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} cachePolicy="memory" />;
 }
 
-function GoalCover({ item, inner, active, testID }: { item: GoalPreview; inner: number; active: boolean; testID?: string }) {
+export function GoalCover({ item, inner, active, testID }: { item: GoalPreview; inner: number; active: boolean; testID?: string }) {
   const c = usePalette();
   const s = useStyles();
   const title = <Txt kind="heading" tone="onHero" testID={testID && testID + "-title"} style={s.coverTitle}>{item.title}</Txt>;
@@ -256,6 +268,22 @@ function GoalFoot({ item, testID, withCover }: { item: GoalPreview; testID?: str
   );
 }
 
+// Kept outside the card's Pressable: the swipe guard still owns the gesture, and the
+// details and receive actions remain separate keyboard and screen-reader targets.
+function GoalClaim({ claim, onPress }: { claim: NonNullable<GoalPreview["claim"]>; onPress: () => void }) {
+  const c = usePalette();
+  const s = useStyles();
+  const Icon = claim.done ? CircleCheck : claim.switching ? ArrowLeftRight : claim.team ? UsersRound : Gift;
+  const disabled = claim.done || claim.disabled;
+  return <Pressable accessibilityRole="button" accessibilityLabel={claim.label} accessibilityState={{ disabled }}
+    onPress={onPress} disabled={disabled} testID={claim.switching ? "team-goal-switch" : claim.team ? "team-goal-join" : "company-goal-receive"}
+    style={({ pressed }) => [s.cue, { backgroundColor: claim.done ? c.brandSoft : pressed ? c.brandDeep : c.brand,
+      opacity: !claim.done && disabled ? 0.6 : 1 }]}>
+    <Icon size={18} color={claim.done ? c.brand : c.onBrand} aria-hidden />
+    <Txt kind="small" tone={claim.done ? "brand" : "onBrand"} style={[s.title, { flexShrink: 1 }]}>{claim.label}</Txt>
+  </Pressable>;
+}
+
 function Arrow({ label, icon: Icon, onPress, testID }: { label: string; icon: typeof Flag; onPress?: () => void; testID: string }) {
   const c = usePalette();
   const s = useStyles();
@@ -274,6 +302,7 @@ const useStyles = themedStyles((c, corners) => StyleSheet.create({
   coverArt: { position: "absolute", left: 0, top: 0, bottom: 0, width: "58%" },
   coverCopy: { gap: 5, padding: 15, alignSelf: "flex-end", width: "65%" },
   coverTitle: { fontFamily: font.bold, textShadowColor: c.heroFrom, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  overlay: { position: "absolute", left: space.md, right: space.md, bottom: space.md + touch + space.sm + 1 },
   cue: { ...rtlRow, alignItems: "center", justifyContent: "center", minHeight: touch, gap: 6, borderRadius: 15, paddingHorizontal: space.sm, marginTop: "auto" },
   facts: { alignSelf: "stretch", flex: 1, gap: space.sm },
   listFacts: { flex: 1, minWidth: 0, gap: space.sm },

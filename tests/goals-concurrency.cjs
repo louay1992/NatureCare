@@ -39,6 +39,92 @@ const {company,id}=require('./goals-fixture.cjs');
   await c.call('admin',"select earnings_save_settings('{\"enabled\":true,\"min\":5}'::jsonb)");
   await reward(id(801),1000);
 
+  // A second device revises the draft while the first confirms the offer it reviewed.
+  // Either the edit wins with no hold, or the reviewed prize alone is posted and the edit is refused.
+  await draft(id(899),600,2,c.teams.A);
+  const review=await c.call('sup','select team_challenge_check($1)',[id(899)]);
+  const race=await both(['sup','select team_challenge_save($1,$2::jsonb)',[id(899),JSON.stringify(
+   {title:'تعديل من جهاز آخر',metric:'orders',target:3,prize:900,team_id:c.teams.A,starts_at:at(120),ends_at:at(180)})]],
+   ['sup','select team_challenge_publish_reviewed($1,$2)',[id(899),review.revision]]);
+  assert.equal(won(race),1,'a revised prize cannot be held with an old approval');
+  const edited=race[0].status==='fulfilled';
+  assert.match(race[edited?1:0].reason.message,edited?/تغيّرت المسوّدة/:/لا تتغير بعد إعلانه/);
+  assert.deepEqual([await entries(id(899),'challenge_hold'),await c.balance('sup')],edited?[0,1000]:[1,400]);
+  await c.call('sup','select team_challenge_cancel($1)',[id(899)]);
+  assert.equal(await c.balance('sup'),1000);
+
+  // Two pre-existing drafts of the same team race while there is enough money for both.
+  await draft(id(896),200,2,c.teams.A);
+  await draft(id(897),200,2,c.teams.A);
+  const reviewA=await c.call('sup','select team_challenge_check($1)',[id(896)]);
+  const reviewB=await c.call('sup','select team_challenge_check($1)',[id(897)]);
+  const simultaneous=await both(['sup','select team_challenge_publish_reviewed($1,$2)',[id(896),reviewA.revision]],
+   ['sup','select team_challenge_publish_reviewed($1,$2)',[id(897),reviewB.revision]]);
+  assert.equal(won(simultaneous),2,'same team: distinct challenges allowed with separate funding');
+  const oldTeamChallenge=id(896);
+  assert.equal(await entries(id(896),'challenge_hold'),1);
+  assert.equal(await entries(id(897),'challenge_hold'),1);
+  assert.equal(await c.balance('sup'),600);
+  const enrol=await both(['Mira','select team_challenge_join($1)',[id(896)]],['Mira','select team_challenge_join($1)',[id(897)]]);
+  assert.equal(won(enrol),1,'two distinct live challenges cannot both enrol the same member');
+  assert.match(enrol.find(x=>x.status==='rejected').reason.message,/تحدٍّ آخر/);
+  const participation=await c.raw('select challenge_id from naturecare_private.team_challenge_members where member_id=$1',[c.members.Mira]);
+  assert.equal(participation.length,1);
+  // A stale check cannot hold a third prize after the last available marketer joins elsewhere.
+  await draft(id(895),200,2,c.teams.A);
+  const lastFree=await c.call('sup','select team_challenge_check($1)',[id(895)]);
+  assert.deepEqual(lastFree.eligibility,{eligible:1,blocked:['ميرا']});
+  const ranaIdentity=c.who('Rana');
+  await a.query('reset role;set role authenticated');
+  await a.query("select set_config('request.jwt.claims',$1,false)",[claims(ranaIdentity.email,ranaIdentity.uid)]);
+  await a.query('begin');
+  await a.query('select team_challenge_join($1)',[id(897)]);
+  const pendingHold=Promise.allSettled([on(b,'sup','select team_challenge_publish_reviewed($1,$2)',[id(895),lastFree.revision])]);
+  let pendingMember=false;
+  for(let i=0;i<100&&!pendingMember;i++){
+   pendingMember=(await c.raw("select 1 from pg_stat_activity where pid=$1 and wait_event_type='Lock'",[b.processID])).length===1;
+   if(!pendingMember)await new Promise(done=>setTimeout(done,40));
+  }
+  await a.query('commit');
+  const [unavailable]=await pendingHold;
+  assert.ok(pendingMember,'publish waits for the pending enrolment');
+  assert.equal(unavailable.status,'rejected');
+  assert.match(unavailable.reason.message,/مشاركات في تحدّيات/);
+  assert.equal(await entries(id(895),'challenge_hold'),0);
+  await c.call('sup','select team_challenge_cancel($1)',[id(895)]);
+  await c.call('Rana','select team_challenge_leave($1)',[id(897)]);
+  await c.call('Mira','select team_challenge_leave($1)',[participation[0].challenge_id]);
+  await c.call('sup','select team_challenge_cancel($1)',[id(897)]);
+  await draft(id(898),200,2,c.teams.B);
+  await c.call('sup','select team_challenge_publish($1)',[id(898)]);
+
+  // The transfer is uncommitted. Both devices must wait and then see the same membership.
+  await c.as('admin');
+  await main.query('begin');
+  await main.query('select marketer_transfer($1,$2,$3,$4)',[id(850),c.members.Mira,c.teams.B,'تبديل الفريق']);
+  const joins=both(['Mira','select team_challenge_join($1)',[oldTeamChallenge]],['Mira','select team_challenge_join($1)',[id(898)]]);
+  await main.query('reset role');
+  let waiting=false;
+  for(let i=0;i<100&&!waiting;i++){
+   await main.query('select pg_stat_clear_snapshot()');
+   const locks=await main.query("select count(*) n from pg_stat_activity where pid=any($1::int[]) and wait_event_type='Lock'",[[a.processID,b.processID]]);
+   waiting=Number(locks.rows[0].n)===2;
+   if(!waiting)await new Promise(done=>setTimeout(done,40));
+  }
+  await main.query('commit');
+  const joined=await joins;
+  assert.ok(waiting,'both joins wait for the pending transfer');
+  assert.deepEqual(joined.map(x=>x.status),['rejected','fulfilled']);
+  assert.match(joined[0].reason.message,/غير موجود/);
+  assert.equal((await c.raw('select challenge_id from naturecare_private.team_challenge_members where member_id=$1',[c.members.Mira])).length,1);
+  assert.equal((await c.call('Mira','select team_challenge_join($1)',[id(898)])).joined,true);
+  await c.call('admin','select marketer_transfer($1,$2,$3,$4)',[id(851),c.members.Mira,c.teams.A,'العودة إلى الفريق الأول']);
+  await assert.rejects(c.call('Mira','select team_challenge_join($1)',[oldTeamChallenge]),/تحدٍّ آخر/);
+  await c.call('admin','select admin_team_challenge_cancel($1,$2)',[id(898),'إعادة ضبط الاختبار']);
+  assert.equal((await c.call('Mira','select team_challenge_join($1)',[oldTeamChallenge])).joined,true);
+  await c.call('admin','select admin_team_challenge_cancel($1,$2)',[oldTeamChallenge,'إعادة ضبط الاختبار']);
+  assert.equal(await c.balance('sup'),1000);
+
   // 1. One prize, announced twice at the same moment.
   await draft(id(900),800,2,c.teams.A);
   let r=await both(['sup','select team_challenge_publish($1)',[id(900)]],['sup','select team_challenge_publish($1)',[id(900)]]);
