@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useMemo } from "react";
 import { LiveBrandMark } from "../BrandLogo";
 import { LayoutGrid } from "lucide-react-native";
-import { usePalette } from "../../design/Theme";
+import { usePalette, useJasmine } from "../../design/Theme";
 import { StyleSheet, View } from "react-native";
 import { CategoryCircles } from "@naturecare/ui";
 import { productsCount } from "../invest/labels";
@@ -13,16 +13,16 @@ export const CategoryStrip = memo(function CategoryStrip({ items, selected, choo
   selling?: boolean;
   items: CategoryCircle[]; selected: string; choose: (id: string) => void; width: number; size: number; gutter: number; here: boolean;
 }) {
-  const c=usePalette();
+  const c=usePalette(), jasmine=useJasmine();
   const choices = useMemo(()=>selling ? [{id:"",name:"الكل",count:items.reduce((n,item)=>n+item.count,0),image:undefined},...items.filter(item=>item.id)] : items,[items,selling]);
   const circles = useMemo(() => choices.map(item => ({
     key: item.id, label: selling ? concise(item.name) : item.name, testID: "category-" + item.id,
-    art: item.id ? <CategoryArt name={item.name} image={item.image} /> :
+    art: item.id ? <CategoryArt name={item.name} image={item.image} /> : jasmine ? <CategoryArt name="الكل" all /> :
       <View style={[StyleSheet.absoluteFill,{alignItems:"center",justifyContent:"center",backgroundColor:selling?c.brandSoft:c.brand}]}>
         {selling?<LiveBrandMark fallback={require("../../../assets/collection/sprout.webp")} size={size-7}/>:<LayoutGrid size={21} color={c.onBrand} />}
       </View>,
     accessibilityLabel: item.name + "، " + productsCount(item.count),
-  })), [choices,c,selling,size]);
+  })), [choices,c,selling,size,jasmine]);
   const onSelect = useCallback((id: string) => choose(id === selected ? "" : id), [choose, selected]);
   const index = choices.findIndex(item => item.id === selected);
   const slot = selling ? Math.max(size+14,width>=850 ? 86 : Math.min(104,width*.194)) : Math.max(size + 16, Math.floor((width - gutter) / Math.max(1, Math.floor((width - gutter) / (size + 16) - 0.5) + 0.5)));

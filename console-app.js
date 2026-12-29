@@ -3621,7 +3621,9 @@ function sheetGone(record){
  clearTimeout(goingTimer);if(sheet.open)return;
  if(sheetGoing())sheet.inert=false;
  delete sheet.dataset.motion;goneRecord=null;
- holdList(record,()=>document.querySelector('.workspace')?.classList.remove('has-record'));
+ // A late close may see the rows of another list. Only the list that opened the record has a row to hold.
+ const undock=()=>document.querySelector('.workspace')?.classList.remove('has-record');
+ if(scrolledList===listPlace())holdList(record,undock);else undock();
  sheet.classList.remove('record','docked','nested','av-open');
 }
 async function managePractice(){
@@ -3819,7 +3821,7 @@ async function showOrder(id,{again=false,from=null,known:seen=null,still=()=>tru
  const first=drawOrder(o,null,{opening:true}),passing=!again&&performance.now()-orderShown<400;
  if(!again){
   editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
-  openSheet(first,{record:{kind:'order',id},passing});linkOrderProfiles(o,{passing});attachSequence('orders',id);
+  openSheet(first,{record:{kind:'order',id},passing});live.record('order',id,{section:'orders',opening:true});linkOrderProfiles(o,{passing});attachSequence('orders',id);
  }
  const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration;
  orderShown=performance.now();

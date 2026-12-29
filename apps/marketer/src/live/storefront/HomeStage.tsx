@@ -5,13 +5,14 @@
 // the campaign's details sheet, and turning only while the home is on screen and in front, without a screen reader,
 // reduced motion or paused promotions. The panels now turn by themselves too (owner's decision).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { JasmineStage } from "../home/JasmineStage";
 import { useSound } from "../../sound/SoundProvider";
 import { AppState, Linking, useWindowDimensions, View } from "react-native";
 import { CatalogueImage as Image } from "../imageCache/CatalogueImage";
 import { Megaphone } from "lucide-react-native";
 import { HeroStage, type StageCause } from "@naturecare/ui/src/HeroStage";
 import { Txt } from "../../design/kit";
-import { usePalette, useTextScale } from "../../design/Theme";
+import { useJasmine, usePalette, useTextScale } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { useKitHaptics } from "../../design/Feedback";
 import { watchAssistiveService, watchScreenReader } from "../../design/screenReader";
@@ -37,6 +38,7 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
   pausePromotions: boolean;
 }) {
   const color = usePalette();
+  const jasmine = useJasmine();
   const { width, fontScale } = useWindowDimensions();
   const textScale = useTextScale();
   const roomy = width >= 360 && fontScale * textScale <= 1.25;
@@ -44,7 +46,7 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
   // Until the campaigns' feed has answered once, the list can still shrink and grow under her (carouselSettle).
   const [feedAnswered, setFeedAnswered] = useState(false);
   const [time, setTime] = useState(Date.now);
-  const [place, setPlace] = useState<CarouselPlace>({ id: "personal:tracking", at: 0, waits: true });
+  const [place, setPlace] = useState<CarouselPlace>(() => jasmine ? { id: "welcome", at: 0 } : { id: "personal:tracking", at: 0, waits: true });
   const [screenReader, setScreenReader] = useState(false);
   // The web cannot tell, so there the panels keep turning (watchScreenReader); reduced motion still stops them.
   useEffect(() => watchScreenReader(setScreenReader), []);
@@ -90,6 +92,14 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
     return () => clearTimeout(timeout);
   }, [cards, time]);
 
+  // Refresh the day/clock at most once per minute and only while reading the home. No network or extra sync.
+  useEffect(() => {
+    if (!jasmine || !active || !foreground) return;
+    const tick = () => setTime(Date.now());
+    tick();
+    const interval = setInterval(tick, 60_000);
+    return () => clearInterval(interval);
+  }, [active, foreground, jasmine]);
   const accents = useMemo(() => stageAccents(color), [color]);
   const runPromo = useCallback((slide: PromoSlide, card: HomeCard) => {
     void recordCampaign(owner, slide.campaignId, card.destination ? "click" : "open").catch(() => {});
@@ -114,7 +124,7 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
         web: card.destination?.type === "web", failed: failedLink === "campaign:" + card.id,
       };
       return {
-        id: slide.id, key: slide.id, urgent: false, accent: accents.gold,
+        id: slide.id, key: slide.id, label: card.title, urgent: false, accent: accents.gold,
         mark: card.image ? undefined : (size, ink) => <Megaphone size={size} color={ink} strokeWidth={0.9} />,
         backdrop: card.image ? <PromoBackdrop image={card.image} from={color.heroFrom} /> : undefined,
         render: () => <PromoPanel slide={slide} run={() => runPromo(slide, card)} accent={accents.gold} />,
@@ -122,7 +132,7 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
     });
     // No campaign running: three products from the catalogue take the campaigns' place, as on the carousel before.
     const products = promos.length ? [] : data.catalog.products.filter(coverOf).slice(0, 3).map<BuiltPanel>((product) => ({
-      id: "product:" + product.id, key: "product:" + product.id, urgent: false, accent: accents.sky,
+      id: "product:" + product.id, key: "product:" + product.id, label: product.name, urgent: false, accent: accents.sky,
       mark: (size, ink) => <Megaphone size={size} color={ink} strokeWidth={0.9} />,
       render: () => <ProductPanel product={product} roomy={roomy} hidden={data.hidden} open={() => actions.openProduct(product)} accent={accents.sky} />,
     }));
@@ -145,7 +155,9 @@ export function HomeStage({ owner, data, actions, active, revised, open, pausePr
   const autoplay = active && foreground && !reduced && !screenReader && !assisted && !pausePromotions;
   return (
     <View testID="home-stage">
-      <HeroStage panels={panels} index={index} onStep={step} autoplay={autoplay} onHaptic={haptic} testID="home-stage-frame" />
+      {jasmine ? <JasmineStage data={{ ...data, now: Math.max(time, revised), roomy }} actions={actions} panels={panels}
+        index={index} onStep={step} autoplay={autoplay && !details} onHaptic={haptic} testID="home-stage-frame" />
+        : <HeroStage panels={panels} index={index} onStep={step} autoplay={autoplay} onHaptic={haptic} testID="home-stage-frame" />}
       {details && <Sheet title={details.title} onClose={() => setDetails(undefined)}>
         {details.image && <Image source={details.image} contentFit="contain" style={{ height: 180 }} accessibilityLabel={details.title} />}
         {!!details.description && <Txt>{details.description}</Txt>}

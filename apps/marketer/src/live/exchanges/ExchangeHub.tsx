@@ -1,3 +1,5 @@
+import { FlashList } from "@shopify/flash-list";
+import { useJasmine } from "../../design/Theme";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { ArrowLeftRight, ChevronRight, ClipboardList, RefreshCw, ShieldCheck } from "lucide-react-native";
@@ -18,6 +20,9 @@ type Props = { owner: string; hidden: boolean; offline: boolean; order?: Order; 
 
 export function ExchangeHub({ order, catalog, owner, hidden, offline, balance }: Props) {
   const s = useExchangeStyles();
+  const jasmine = useJasmine();
+  const cursor = useRef(0);
+  const pageInFlight = useRef(false);
   const [form, setForm] = useState<{ order: string; parent?: Exchange }>();
   const [selected, select] = useState<Exchange>();
   const [history, setHistory] = useState(false);
@@ -36,7 +41,9 @@ export function ExchangeHub({ order, catalog, owner, hidden, offline, balance }:
     return photos;
   }, [form, catalog]);
   async function load(offset = 0) {
+    if (offset && pageInFlight.current) return;
     const generationAtRead = ++generation.current;
+    pageInFlight.current = true;
     setLoading(true);
     setError("");
     try {
@@ -47,10 +54,11 @@ export function ExchangeHub({ order, catalog, owner, hidden, offline, balance }:
         for (const c of rows) next.set(c.id, c);
         return [...next.values()];
       });
+      cursor.current = offset + rows.length;
       setMore(rows.length === 100);
     } catch (e) {
       if (generationAtRead === generation.current) setError(problem(e));
-    } finally { if (generationAtRead === generation.current) setLoading(false); }
+    } finally { if (generationAtRead === generation.current) { pageInFlight.current=false;setLoading(false); } }
   }
   const track = useCallback((result: Exchange) => {
     generation.current++;
@@ -67,6 +75,8 @@ export function ExchangeHub({ order, catalog, owner, hidden, offline, balance }:
   }
   function close() {
     generation.current++;
+    pageInFlight.current=false;
+    cursor.current=0;
     setHistory(false);
     select(undefined);
     setForm(undefined);
@@ -74,6 +84,20 @@ export function ExchangeHub({ order, catalog, owner, hidden, offline, balance }:
     setMore(false);
   }
   if (order && order.status !== "delivered") return null;
+  const header = <View style={{gap:10,marginBottom:10}}>
+        <Header title="متابعة التبديلات" description="راجعي قرارات الإدارة واستكملي المعلومات أو أكّدي التسوية." icon={ClipboardList} />
+        {offline ? <Banner message="تحتاج المتابعة إلى اتصال بالإنترنت." /> :
+          <Button variant="ghost" title="تحديث التبديلات" icon={RefreshCw} disabled={loading} onPress={() => void load()} />}
+        {!!error && <Banner tone="danger" message={error} />}
+        {!records.length && !loading && !error && <Txt tone="soft">لا توجد طلبات تبديل بعد. يمكنكِ رفع طلب من تفاصيل الطلب المسلّم.</Txt>}
+  </View>;
+  const record = (c: Exchange) => <Reveal key={c.id} style={s.well}>
+          <Badge tone={c.status === "offered" || c.status === "info" ? "warning" : "neutral"} title={states[c.status]} />
+          <Txt style={s.bold}>تبديل {c.request_no} · طلب {c.order_no}</Txt>
+          <Txt>{c.product_name} × {c.qty}</Txt>
+          <Txt kind="small" tone="soft">{c.customer_name} · {formatDate(c.updated_at || c.created_at)}</Txt>
+          <Button title={"متابعة التبديل " + c.request_no} variant="secondary" onPress={() => select(c)} />
+        </Reveal>;
   return <>
     {order ? <Reveal testID="exchange-panel"><Card>
       <View style={s.line}>
@@ -88,21 +112,17 @@ export function ExchangeHub({ order, catalog, owner, hidden, offline, balance }:
       close={close} track={track} /> : selected ?
       <ExchangeReceipt key={selected.id + ":" + selected.revision} owner={owner} hidden={hidden} balance={balance} item={selected}
         records={records} close={close} list={list} update={track} follow={() => setForm({ order: selected.order_id, parent: selected })} /> :
-      history && <Sheet expanded title={order ? "تبديلات الطلب " + order.order_no : "طلبات التبديل"} onClose={close}>
-        <Header title="متابعة التبديلات" description="راجعي قرارات الإدارة واستكملي المعلومات أو أكّدي التسوية." icon={ClipboardList} />
-        {offline ? <Banner message="تحتاج المتابعة إلى اتصال بالإنترنت." /> :
-          <Button variant="ghost" title="تحديث التبديلات" icon={RefreshCw} disabled={loading} onPress={() => void load()} />}
-        {!!error && <Banner tone="danger" message={error} />}
-        {!records.length && !loading && !error && <Txt tone="soft">لا توجد طلبات تبديل بعد. يمكنكِ رفع طلب من تفاصيل الطلب المسلّم.</Txt>}
-        {records.map(c => <Reveal key={c.id} style={s.well}>
-          <Badge tone={c.status === "offered" || c.status === "info" ? "warning" : "neutral"} title={states[c.status]} />
-          <Txt style={s.bold}>تبديل {c.request_no} · طلب {c.order_no}</Txt>
-          <Txt>{c.product_name} × {c.qty}</Txt>
-          <Txt kind="small" tone="soft">{c.customer_name} · {formatDate(c.updated_at || c.created_at)}</Txt>
-          <Button title={"متابعة التبديل " + c.request_no} variant="secondary" onPress={() => select(c)} />
-        </Reveal>)}
+      history && <Sheet expanded selfScrolling={jasmine} title={order ? "تبديلات الطلب " + order.order_no : "طلبات التبديل"} onClose={close}>
+        {jasmine ? <FlashList data={records} keyExtractor={row => row.id} renderItem={({item}) => <View style={{marginBottom:10}}>{record(item)}</View>}
+          contentContainerStyle={{padding:14}} keyboardShouldPersistTaps="handled" onEndReachedThreshold={0.75}
+          onEndReached={() => {if (more && !error && !loading && !offline) void load(cursor.current);}}
+          ListHeaderComponent={header}
+          ListFooterComponent={loading ? <ActivityIndicator accessibilityLabel="تحديث التبديلات" /> :
+            error && more && !offline ? <Button title="إعادة المحاولة" onPress={() => void load(cursor.current)} /> : null} /> :
+        <>{header}
+        {records.map(record)}
         {loading ? <ActivityIndicator accessibilityLabel="تحديث التبديلات" /> :
-          more && <Button title="المزيد" onPress={() => void load(records.length)} variant="ghost" />}
+          more && <Button title="المزيد" onPress={() => void load(records.length)} variant="ghost" />}</>}
       </Sheet>}
   </>;
 }

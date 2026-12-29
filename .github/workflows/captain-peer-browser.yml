@@ -11,6 +11,11 @@ concurrency:
 # The browser half of the peer operations check (its database and captain halves are captain-peer-validation.yml, behind
 # the gate). It builds and checks the whole site and console, then drives both captains and the console in a browser:
 # it reads the whole web root, so it runs whenever GitHub starts it (tests/ci-check-gate.test.cjs names it with the reason).
+# A silent download of the repository is cut off after a minute; actions/checkout then tries again (three times in all).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   web:
     runs-on: ubuntu-24.04

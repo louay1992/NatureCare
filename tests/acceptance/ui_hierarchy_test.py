@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 import xml.etree.ElementTree as ET
 
-from ui_hierarchy import close_emulator_dialog, holds_typed, parse_hierarchy, typed_arrives
+from ui_hierarchy import close_emulator_dialog, holds_typed, parse_hierarchy, typed_arrives, type_in_focus
 
 WHOLE = "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node text=\"كل المنتجات\" bounds=\"[0,0][10,10]\" /></hierarchy>"
 JOURNEYS = ("android_journey.py", "supervisor_journey.py")
@@ -113,6 +113,37 @@ class TypedTextTest(unittest.TestCase):
         self.assertEqual(arrives(name, [name]), (True, 1))
         self.assertEqual(arrives(name, ["Device Super"]), (False, 7))
         self.assertFalse(arrives(name, ["a", "b"] * 60)[0], "a text that never settles ends too")
+
+
+    def typing(self, value, loses, already=""):
+        """A phone that takes only loses(try) letters of what is typed; returns what the field holds and the presses."""
+        phone, tries, presses = {"text": already}, [], []
+        def adb(_, command, check=True):
+            presses.append(command)
+            if command.endswith("KEYCODE_DEL"):
+                phone["text"] = phone["text"][:-1]
+            elif command.startswith("input text "):
+                sent = command[len("input text '"):-1].replace("%s", " ")
+                phone["text"] += sent[:loses(len(tries))]
+                tries.append(sent)
+        def dump():
+            root = ET.Element("hierarchy")
+            ET.SubElement(root, "node", {"class": "android.widget.EditText", "focused": "true", "text": phone["text"]})
+            return root
+        type_in_focus(value, adb=adb, dump=dump, sleep=lambda seconds: None, label="name", clear=30)
+        return phone["text"], tries, sum(p.endswith("KEYCODE_DEL") for p in presses)
+
+    def test_a_text_that_stopped_in_the_middle_is_carried_on_and_not_typed_again(self):
+        self.assertEqual(self.typing("Device Supervisor", lambda n: 6, already="old"),
+                         ("Device Supervisor", ["Device Supervisor", " Supervisor", "visor"], 30))
+
+    def test_a_text_that_is_not_the_start_of_the_value_is_emptied_first(self):
+        text, tries, deleted = self.typing("Team Nova", lambda n: 0 if n == 0 else 99)
+        self.assertEqual((text, tries, deleted), ("Team Nova", ["Team Nova"] * 2, 60))
+
+    def test_a_field_that_takes_nothing_ends_the_step(self):
+        with self.assertRaises(RuntimeError):
+            self.typing("Team Nova", lambda n: 0)
 
 
 if __name__ == "__main__":

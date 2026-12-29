@@ -66,6 +66,8 @@ const parts=page=>{const sheet=page.locator('#sheet');return {sheet,line:page.lo
  async until(n,of){for(let i=1;i<n;i++){await this.at(i,of);await page.clock.runFor(500);await this.press('لاحقًا');}await this.at(n,of);await page.clock.runFor(500);}};};
 const sheetIsShut=page=>page.waitForFunction(()=>!document.querySelector('#sheet').open);
 const focused=page=>page.evaluate(()=>{const e=document.activeElement;return e.dataset.action||e.id||(e.hasAttribute('data-pass-line')?'line':e.nodeName);});
+/** The window is shut a moment before its close event, and that event is what gives the keyboard its place back. */
+const focusComes=(page,action)=>page.waitForFunction(action=>document.activeElement.dataset.action===action,action);
 const more=async(page,p,name)=>{const b=p.foot.getByRole('button',{name,exact:true});if(await b.isVisible())return b.click();await p.press('إجراءات أخرى');await page.locator('#order-more').getByRole('button',{name,exact:true}).click();};
 const signal=(page,section,kind,id)=>page.evaluate(x=>window.signal(...x),[section,kind,id]);
 // How each kind is decided in its own window, and what is sent.
@@ -284,7 +286,7 @@ test('from the keyboard: no movement, the title and the result are read, and the
  await p.sheet.getByRole('button',{name:'لاحقًا'}).press('Enter');await p.at(2,7);assert.equal(await focused(page),'sheet-title');assert.match(await p.sheet.locator('.live-said').or(page.locator('.live-said')).first().textContent(),/2 من 7/);await page.clock.runFor(500);assert.deepEqual(await moves(),[]);
  // The same step with the pointer has its movement, once.
  await p.press('لاحقًا');await p.at(3,7);await page.waitForTimeout(60);assert.ok((await moves()).includes('pass-in'));
- await page.keyboard.press('Escape');await sheetIsShut(page);assert.equal(await focused(page),'pass-start');
+ await page.keyboard.press('Escape');await sheetIsShut(page);await focusComes(page,'pass-start');
  await moves();await page.emulateMedia({reducedMotion:'reduce'});await p.start.click();await p.at(1,7);await page.clock.runFor(500);await p.press('لاحقًا');await p.at(2,7);await page.waitForTimeout(60);assert.deepEqual(await moves(),[]);
 });
 

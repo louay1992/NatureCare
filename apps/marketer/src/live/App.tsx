@@ -1159,7 +1159,7 @@ export default function App() {
   }, [ready]);
   const [chrome, setChrome] = useState({ page: color.ivory as string, dark: false, appearance: defaultAppearance });
   const report = useCallback((page: string, dark: boolean, appearance = defaultAppearance) => setChrome((c) => (
-    c.page === page && c.dark === dark && c.appearance.theme === appearance.theme && c.appearance.textSize === appearance.textSize && c.appearance.corners === appearance.corners && c.appearance.icons === appearance.icons
+    c.page === page && c.dark === dark && c.appearance.theme === appearance.theme && c.appearance.textSize === appearance.textSize && c.appearance.corners === appearance.corners && c.appearance.icons === appearance.icons && c.appearance.interfaceStyle === appearance.interfaceStyle
       ? c : { page, dark, appearance }
   )), []);
   // The status bar area takes the colour of a brand bar drawn right under it (the catalogue's entry), else the page's.
