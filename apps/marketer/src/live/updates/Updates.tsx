@@ -5,7 +5,7 @@ import { channel, isEnabled } from "expo-updates";
 import { SupervisorUpdateStatus } from "./SupervisorUpdateStatus";
 import { automaticSupervisorUpdates } from "./supervisorUpdates";
 import { ArrowDownToLine, ArrowUpCircle } from "lucide-react-native";
-import { AppState, Modal, ToastAndroid, Platform, Pressable, StyleSheet, View } from "react-native";
+import { AppState, Linking, ToastAndroid, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Button, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { font, radius, space, touch } from "../../design/tokens";
@@ -13,10 +13,14 @@ import { usePalette, themedStyles } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { pressFeedback } from "../../design/press";
 import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
-import { ToastLayer } from "@naturecare/ui";
 import { LaunchIntro } from "../../../../../packages/naturecare-ui/intro/Launch";
 import { client } from "../api";
-import { Bloom, MiniBloom, introLoader } from "../Bloom";
+import { introLoader } from "../Bloom";
+import { BloomNotice, BloomSurface } from "./BloomSurface";
+import {
+  emptyTransfer, progressPercent, receiveProgress,
+  type BloomCommand, type BloomModel, type BloomStage, type ProgressEvent,
+} from "./bloomProgress";
 import { appVariant } from "../variant";
 import { checkRelease, type MarketerRelease } from "./releases";
 import { applyUpdate, checkWorker, latestBuild, onWorkerUpdate, pwaEnabled, runningBuild } from "../web/pwa";
@@ -25,7 +29,8 @@ import { watchConnection } from "../connection";
 import { WEB_CHECK } from "./webCheck";
 
 type Installer = {
-  addListener(event: "downloadProgress", listener: (event: { fraction: number }) => void): { remove(): void };
+  addListener(event: "downloadProgress", listener: (event: ProgressEvent) => void): { remove(): void };
+  pauseDownload?(): void;
   installedVersion(): Promise<number | null>;
   unmeteredWifi(): Promise<boolean>;
   download(version: string, code: number, size: number, sha256: string, wifiOnly: boolean): Promise<boolean>;
@@ -40,8 +45,8 @@ const checkInterval = 6 * 60 * 60 * 1000;
 // ten minutes; AppState follows the page's visibilitychange on the web), when the connection comes back, and on a
 // 6-hour cycle of the shared sync scheduler while she stays (webCheck.ts, spec C1.8); a new service worker found by the
 // browser is checked at once.
-type Phase = "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "error";
-type UpdateControls = { enabled: boolean; phase: Phase; offer: MarketerRelease | null; open: () => void };
+type Phase = "idle" | "checking" | "current" | "available" | "downloading" | "paused" | "interrupted" | "ready" | "error";
+type UpdateControls = { enabled: boolean; phase: Phase; offer: MarketerRelease | null; open: () => void; settings?: () => void; model?: BloomModel; floating?: boolean };
 const Updates = createContext<UpdateControls>({ enabled: false, phase: "idle", offer: null, open: () => {} });
 
 export function UpdateProvider({ children, production }: { children: React.ReactNode; production: boolean }) {
@@ -142,7 +147,21 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [offer, setOffer] = useState<MarketerRelease | null>(null);
-  const [progress, setProgress] = useState(0);
+  const [transfer, setTransfer] = useState(emptyTransfer);
+  const [offline, setOffline] = useState(false);
+  const [restoreNotice, setRestoreNotice] = useState(false);
+  const [welcome, setWelcome] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [fallback, setFallback] = useState(false);
+  const touched = useRef(false);
+  const presentingWelcome = useRef(false);
+  const downloading = useRef<MarketerRelease | null>(null);
+  const transferRef = useRef(emptyTransfer);
+  const disconnected = useRef(false);
+  const resumeOnNetwork = useRef<{ item: MarketerRelease; wifiOnly: boolean } | null>(null);
+  const lastItem = useRef<MarketerRelease | null>(null);
+  const pauseRequested = useRef(false);
+  const aliveRef = useRef(true);
   const [error, setError] = useState("");
   const [autoWifi, setAutoWifi] = useState(true);
   const [interacted, setInteracted] = useState(false);
@@ -161,38 +180,67 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
   const lastCheck = useRef(0);
 
   const stage = useCallback(async (item: MarketerRelease, wifiOnly: boolean) => {
-    if (!module) return;
+    if (!module || downloading.current || !aliveRef.current) return;
+    resumeOnNetwork.current = null;
+    pauseRequested.current = false;
+    downloading.current = item;
+    prepared.current = null;
+    const same = lastItem.current?.code === item.code && lastItem.current.sha256 === item.sha256;
+    lastItem.current = item;
+    transferRef.current = same ? { ...emptyTransfer, bytes: transferRef.current.bytes } : emptyTransfer;
+    setTransfer(transferRef.current);
     setError("");
     setOptions(false);
     setPhase("downloading");
-    setProgress(0);
     try {
-      await module.download(item.version, item.code, item.size, item.sha256, wifiOnly);
+      const completed = await module.download(item.version, item.code, item.size, item.sha256, wifiOnly);
+      if (!aliveRef.current) return;
+      if (!completed) { setPhase("paused"); return; }
       prepared.current = item;
       setPhase("ready");
     } catch {
-      prepared.current = null;
-      setPhase("available");
-      setError(wifiOnly ? "توقّف التنزيل التلقائي. يمكنك المحاولة من هنا." : "تعذّر تنزيل ملف صالح للتثبيت. تحقّقي من الاتصال والمساحة المتاحة.");
+      if (!aliveRef.current) return;
+      if (pauseRequested.current) { setPhase("paused"); return; }
+      if (disconnected.current) resumeOnNetwork.current = { item, wifiOnly };
+      setPhase("interrupted");
+      setError(disconnected.current ? "" : wifiOnly ? "توقّف التنزيل التلقائي. يمكنك المحاولة من هنا." :
+        "تعذّر تنزيل ملف صالح للتثبيت. تحقّقي من الاتصال والمساحة المتاحة.");
+    } finally {
+      downloading.current = null;
     }
   }, [module]);
 
-  const check = useCallback(async (manual = false) => {
+  const check = useCallback(async (manual = false, boot = false) => {
     const current = installed.current;
-    if (!module || current == null || busy.current || (!manual && Date.now() - lastCheck.current < checkInterval)) return;
+    if (!module || current == null || busy.current ||
+      (!manual && (pauseRequested.current || Date.now() - lastCheck.current < checkInterval))) return;
     lastCheck.current = Date.now();
     busy.current = true;
     setError("");
     setPhase("checking");
     try {
       const next = await checkRelease(current, fetch, appVariant);
+      if (!aliveRef.current) return;
+      resumeOnNetwork.current = null;
       setOffer(next);
       setBootChecked(true);
-      if (!next) setPhase("current");
-      else if (prepared.current?.code === next.code && prepared.current.sha256 === next.sha256) setPhase("ready");
+      if (!next || next.sha256 !== lastItem.current?.sha256 || next.code !== lastItem.current?.code) {
+        transferRef.current = emptyTransfer;
+        setTransfer(emptyTransfer);
+      }
+      const showOffer = () => {
+        if (next && boot && !touched.current && !presentingWelcome.current && AppState.currentState !== "background") {
+          setOpen(true);
+        }
+      };
+      if (!next) { setRestoreNotice(false); setPhase("current"); }
+      else if (prepared.current?.code === next.code && prepared.current.sha256 === next.sha256) { showOffer(); setPhase("ready"); }
       else {
-        setPhase("available");
-        if (wifi.current && (await module.unmeteredWifi().catch(() => false))) await stage(next, true);
+        const startOnWifi = wifi.current && (await module.unmeteredWifi().catch(() => false));
+        if (!aliveRef.current) return;
+        showOffer();
+        if (startOnWifi && wifi.current) await stage(next, true);
+        else { setRestoreNotice(false); setPhase("available"); }
       }
     } catch {
       setPhase("error");
@@ -206,26 +254,51 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
   useEffect(() => {
     if (!module) return;
     let alive = true;
-    void Promise.all([module.installedVersion(), AsyncStorage.getItem(wifiPreference).catch(() => null)])
-      .then(([code, preference]) => {
+    aliveRef.current = true;
+    void Promise.all([
+      module.installedVersion(), AsyncStorage.getItem(wifiPreference).catch(() => null),
+      AsyncStorage.getItem(pendingInstall).catch(() => null), Linking.getInitialURL().catch(() => null),
+    ]).then(([code, preference, expected, deepLink]) => {
         if (!alive) return;
         if (code == null) { setBootChecked(true); return; }
-        void AsyncStorage.getItem(pendingInstall).then(expected => {
-          if (alive && expected && code >= Number(expected)) {
-            ToastAndroid.show("تم تحديث التطبيق بنجاح", ToastAndroid.SHORT);
-            return AsyncStorage.removeItem(pendingInstall);
-          }
-        }).catch(() => {});
+        if (deepLink) touched.current = true;
+        if (expected && Number(expected) > 0 && code >= Number(expected)) {
+          void AsyncStorage.removeItem(pendingInstall).catch(() => {});
+          if (!touched.current && AppState.currentState !== "background") {
+            presentingWelcome.current = true;
+            setWelcome(true);
+          } else ToastAndroid.show("تم تحديث التطبيق بنجاح", ToastAndroid.SHORT);
+        }
         installed.current = code;
         wifi.current = preference !== "off";
         setAutoWifi(wifi.current);
         setEnabled(true);
-        void check();
+        void check(false, true);
       }).catch(() => setBootChecked(true));
     const resume = AppState.addEventListener("change", (state) => { if (state === "active") void check(); });
-    const download = module.addListener("downloadProgress", ({ fraction }) => setProgress(fraction));
-    return () => { alive = false; resume.remove(); download.remove(); };
-  }, [check, module, pendingInstall]);
+    const download = module.addListener("downloadProgress", (event) => {
+      const item = downloading.current;
+      if (!item || !alive) return;
+      const next = receiveProgress(item, transferRef.current, event, performance.now());
+      transferRef.current = next;
+      setTransfer(next);
+    });
+    const unsubscribe = watchConnection({
+      lost() {
+        disconnected.current = true;
+        setOffline(true);
+      },
+      regained() {
+        disconnected.current = false;
+        setOffline(false);
+        const retry = resumeOnNetwork.current;
+        if (!retry || busy.current || pauseRequested.current || (retry.wifiOnly && !wifi.current)) return;
+        busy.current = true;
+        void stage(retry.item, retry.wifiOnly).finally(() => { busy.current = false; });
+      },
+    });
+    return () => { alive = false; aliveRef.current = false; resume.remove(); download.remove(); unsubscribe(); };
+  }, [check, module, pendingInstall, stage]);
 
   async function download() {
     if (!offer || busy.current) return;
@@ -234,7 +307,8 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
   }
 
   async function install() {
-    if (!module || !offer || busy.current) return;
+    if (!module || !offer || busy.current || prepared.current?.code !== offer.code ||
+      prepared.current.sha256 !== offer.sha256) return;
     setError("");
     busy.current = true;
     try {
@@ -243,13 +317,18 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
         await module.openInstallSettings();
         return;
       }
+      setInstalling(true);
       await AsyncStorage.setItem(pendingInstall, String(offer.code)).catch(() => {});
       await module.install(offer.version, offer.code, offer.size, offer.sha256);
     } catch {
+      await AsyncStorage.removeItem(pendingInstall).catch(() => {});
       prepared.current = null;
+      transferRef.current = emptyTransfer;
+      setTransfer(emptyTransfer);
       setPhase("available");
       setError("تعذّر فتح المثبّت. نزّلي التحديث مجدداً.");
     } finally {
+      setInstalling(false);
       busy.current = false;
     }
   }
@@ -262,20 +341,49 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
     });
   }
 
-  function openUpdate() { setOptions(false); setOpen(true); }
-  const expanded = open && !options && offer && (phase === "downloading" || phase === "ready");
+  function openUpdate() { setOptions(false); setRestoreNotice(false); setOpen(true); }
+  const bytes = phase === "ready" ? offer?.size ?? 0 : transfer.bytes;
+  const total = offer?.size ?? 0;
+  const progress = progressPercent(bytes, total, false);
+  const scene: BloomStage | null = welcome ? "welcome" : !offer ? null :
+    phase === "available" ? "offer" : phase === "paused" ? "pause" : phase === "interrupted" ? "lost" :
+    phase === "downloading" ? transfer.verifying ? "verify" : "load" :
+    phase === "ready" ? installing ? "install" : "ready" : null;
+  const model: BloomModel | undefined = scene ? {
+    stage: scene, version: offer?.version ?? "", notes: offer?.notes ?? "",
+    bytes, total, percent: progressPercent(bytes, total, phase === "ready" || welcome),
+    rate: transfer.rate / 1048576, eta: transfer.rate ? Math.ceil((total - bytes) / transfer.rate) : 0,
+    pausable: !!module?.pauseDownload, error: welcome ? "" : error, offline,
+  } : undefined;
+  const expanded = !!model && !fallback && (welcome || (open && !options));
+
+  function action(name: BloomCommand) {
+    if (name === "close" || name === "fallback") {
+      if (name === "fallback") setFallback(true);
+      if (welcome) {
+        if (name === "fallback") ToastAndroid.show("تم تحديث التطبيق بنجاح", ToastAndroid.SHORT);
+        presentingWelcome.current = false;
+        setWelcome(false);
+      } else if (name === "close") {
+        setOpen(false);
+        setRestoreNotice(phase === "downloading");
+      }
+    } else if (name === "settings") setOptions(true);
+    else if (name === "pause" && downloading.current && module?.pauseDownload && !transfer.verifying) {
+      pauseRequested.current = true;
+      module.pauseDownload();
+    } else if (name === "download") void download();
+    else if (name === "install") void install();
+  }
+
   return (
-    <Updates.Provider value={{ enabled: enabled || automatic, phase, offer, open: openUpdate }}>
-      <View style={styles.flex} onTouchStart={() => setInteracted(true)}>{children}</View>
+    <Updates.Provider value={{ enabled: enabled || automatic, phase, offer, open: openUpdate, settings: () => { setOptions(true); setRestoreNotice(false); setOpen(true); }, model, floating: restoreNotice }}>
+      <View style={styles.flex} onTouchStart={() => { touched.current = true; setInteracted(true); }}>{children}</View>
       <LaunchIntro app={appVariant} client={client} waiting={!bootChecked}
-        blocked={interacted || open || !!offer} loader={introLoader} />
-      {!open && phase === "downloading" && <MiniBloom fraction={progress} open={openUpdate} />}
-      {expanded && offer && <Modal visible statusBarTranslucent navigationBarTranslucent onRequestClose={() => setOpen(false)}>
-        <Bloom fraction={progress} verified={phase === "ready"} sound={phase === "downloading" || progress > 0}
-          close={() => setOpen(false)} apk={{version: offer.version, size: offer.size, error,
-            install: () => void install(), settings: () => setOptions(true)}} />
-        <ToastLayer />
-      </Modal>}
+        blocked={interacted || open || !!offer || welcome} loader={introLoader} />
+      {restoreNotice && !open && model && model.stage !== "welcome" && model.stage !== "offer" &&
+        <BloomNotice model={model} open={openUpdate} floating dismiss={() => setRestoreNotice(false)} />}
+      {expanded && model && <BloomSurface model={model} action={action} />}
       {(enabled || automatic) && open && !expanded && (
         <Sheet title="تحديثات التطبيق" onClose={() => setOpen(false)}>
           {automatic && <SupervisorUpdateStatus />}
@@ -294,15 +402,17 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
             {phase === "current" && <Txt tone="success" accessibilityLiveRegion="polite">{automatic ? "حزمة التثبيت محدّثة." : "التطبيق محدّث."}</Txt>}
             {phase === "downloading" && (
               <View>
-                <Txt kind="small" tone="brand" numeric>تنزيل التحديث · {Math.min(99, Math.floor(progress * 100))}%</Txt>
-                <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.min(99, Math.floor(progress * 100)) }} style={styles.bar}>
-                  <View style={[styles.progress, { width: `${Math.min(99, Math.floor(progress * 100))}%` }]} />
+                <Txt kind="small" tone="brand" numeric>تنزيل التحديث · {progress}%</Txt>
+                <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: progress }} style={styles.bar}>
+                  <View style={[styles.progress, { width: `${progress}%` }]} />
                 </View>
               </View>
             )}
             {!!error && <Txt tone="warning" kind="small" accessibilityLiveRegion="polite">{error}</Txt>}
-            {phase === "available" && <Button title="تنزيل التحديث" onPress={() => void download()} />}
-            {phase === "ready" && <Button title="تثبيت التحديث" onPress={() => void install()} />}
+            {model && !fallback && <Button title="عرض التحديث" onPress={openUpdate} />}
+            {fallback && (phase === "available" || phase === "paused" || phase === "interrupted") &&
+              <Button title={phase === "paused" ? "استئناف التحميل" : "تنزيل التحديث"} onPress={() => void download()} />}
+            {fallback && phase === "ready" && <Button title="تثبيت التحديث" onPress={() => void install()} />}
             {phase !== "downloading" && phase !== "checking" &&
               <Button title={automatic ? "فحص حزمة التثبيت" : "التحقق الآن"} variant="ghost" onPress={() => void check(true)} />}
           </>}
@@ -315,8 +425,13 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
 export function UpdateNotice({ settings = false }: { settings?: boolean }) {
   const color = usePalette();
   const styles = useStyles();
-  const updates = useContext(Updates);
+  const context = useContext(Updates);
+  const updates = settings && context.settings ? { ...context, open: context.settings } : context;
   const reduced = useReducedMotionSetting();
+  if (!settings && updates.floating) return null;
+  if (updates.enabled && updates.model && updates.model.stage !== "welcome" && !settings) {
+    return <BloomNotice model={updates.model} open={updates.open} />;
+  }
   if (!updates.enabled || (!settings && !["available", "ready", "downloading"].includes(updates.phase))) return null;
   const ready = updates.phase === "ready";
   const label = settings ? (pwaEnabled && ready ? "تحديثات التطبيق · نسخة أحدث جاهزة" : "تحديثات التطبيق")

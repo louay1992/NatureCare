@@ -5,6 +5,8 @@ const path = require("node:path");
 module.exports = function generatePlusSources(root) {
   const dir = path.join(root, ".expo");
   fs.mkdirSync(dir, {recursive:true});
+  // Package the Android updater's isolated local document, also on a clean Metro start.
+  require("./update-surface.cjs")(root, dir);
   for (const name of ["plates","drawDocument","gardenScene"]) {
     const input=path.join(root,"src/live/plus/unified",name+".js");
     if (!fs.existsSync(input)) continue;
