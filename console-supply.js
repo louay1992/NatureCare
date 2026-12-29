@@ -4,8 +4,8 @@
 // Read from admin_stock_attention(); null on a server without it, and then nothing here renders.
 import {escapeHTML as E,number as N,shortDate,span,ago,counted} from './console-model.js';
 import {icon,button,badge,empty,panelHead} from './console-views.js';
+import {tasksLeft,queueMark} from './console-presentation.js';
 import {onPhone,foldPanel} from './console-phone-lists.js';
-import {waitHomeItems} from './console-wait-supply.js';
 
 // «اليوم» / «غداً» / «خلال 3 أيام» / the date, in Damascus days.
 export function etaWords(v){
@@ -65,11 +65,11 @@ export function supplyPanel(s){
  const a=stockAttention(s);
  if(!a)return '';
  const open=a.requests.filter(q=>q.status==='open'||q.status==='seen'),closed=a.requests.filter(q=>!(q.status==='open'||q.status==='seen'));
- const tab=s.stock?.supplyTab||'requests';
+ const tab=s.stock?.supplyTab||'requests';tasksLeft('holds',a.holds.length);
  const tabs=`<nav class="segmented compact-tabs supply-tabs" aria-label="التوريد">${[['requests','طلبات التوريد',a.counts.open_requests],['holds','طلبات بانتظار المخزون',a.counts.held_orders],['settings','تقدير التوفر','']].map(([k,l,n])=>
   `<button type="button" class="button ${tab===k?'selected':'plain'}" aria-pressed="${tab===k}" data-action="supply-tab" data-value="${k}">${E(l)}${n!==''?` <b class="tab-count">${N(n)}</b>`:''}</button>`).join('')}</nav>`;
  let body;
- if(tab==='holds')body=a.holds.length?`<div class="hold-list">${a.holds.map(holdRow).join('')}</div>`:empty('لا طلبات تنتظر مخزونًا','كل الطلبات المفتوحة يغطيها مخزون مستودعات كباتنها.','','','check-circle');
+ if(tab==='holds')body=a.holds.length?`<div class="hold-list">${a.holds.map(holdRow).join('')}</div>`:empty('لا طلبات تنتظر مخزونًا','كل الطلبات المفتوحة يغطيها مخزون مستودعات كباتنها.','','',queueMark('holds','check-circle'));
  else if(tab==='settings')body=`<div class="supply-settings"><div class="settings-values"><span>${counted(a.settings.lead_days,'يوم','',{mark:v=>`<b>${v}</b>`})}<small>ما تراه المسوّقة عند اختيار الانتظار</small></span><span>${counted(a.settings.transit_hours,'ساعة','',{mark:v=>`<b>${v}</b>`})}<small>استلام الكابتن بعد تأكيد مسؤول الشحن</small></span></div>
   <p class="info-note">${icon('clock-counter-clockwise')} الوقت المتوقع للمسوّقة والكابتن: إن كانت مناقلة مُرسلة إلى المستودع تكفي ما ينقص، فهو وقت إرسالها + مدة الشحن؛ وإلا فبداية الانتظار + مدة التوريد. يُعاد حساب الطلبات المنتظرة فور الحفظ.</p>
   <div class="button-row wrap">${button('تعديل التقدير','edit','stock-hold-settings','primary','sliders-horizontal')}${button('كل إعدادات الانتظار','wsup-home','settings','text','arrow-left')}</div></div>`;
@@ -82,6 +82,22 @@ export function supplyPanel(s){
   return `<section class="panel supply-panel ${a.counts.urgent_requests?'has-urgent':''}" id="supply-panel">${foldPanel('supply','التوريد ونواقص الطلبات',state,`<p class="pl-fold-text">${caption}</p>${tabs}<div class="supply-body">${body}</div>`,!!(open.length||a.holds.length||s.stock?.supplyTab))}</section>`;
  }
  return `<section class="panel supply-panel ${a.counts.urgent_requests?'has-urgent':''}" id="supply-panel">${panelHead('التوريد ونواقص الطلبات',caption,a.counts.held_orders?badge(counted(a.counts.held_orders,'طلب')+' قيد الانتظار','amber'):'')}${tabs}<div class="supply-body">${body}</div></section>`;
+}
+
+// How long the oldest of the orders behind a product has waited, and how urgent that makes it.
+export const ageText=v=>{if(!v)return '';const h=Math.max(0,(Date.now()-new Date(v).getTime())/36e5);return h<1?'أقل من ساعة':h<24?span(Math.floor(h),'ساعة'):span(Math.floor(h/24),'يوم');};
+export const ageTone=v=>{const h=(Date.now()-new Date(v).getTime())/36e5;return h>=72?'red':h>=24?'amber':'blue';};
+// «طلبات انتظار المنتجات»: a row for the shipping drafts and one for the direct pickups.
+export function waitHomeItems(s){
+ const groups=s.data?.waitSupply;if(!Array.isArray(groups)||!groups.length)return [];
+ const out=[];
+ for(const [route,label,tab] of [['shipping','مسودة مناقلة لطلبات الانتظار','shipping'],['direct','قائمة استلام في دمشق وريفها','direct']]){
+  const list=groups.filter(g=>g.route===route);if(!list.length)continue;
+  const oldest=list.map(g=>g.oldest).sort()[0];
+  out.push({tone:ageTone(oldest)==='red'?'red':'amber',icon:route==='shipping'?'truck':'basket',title:`${N(list.length)} ${label}`,
+   text:list.slice(0,3).map(g=>g.captain_name+' ('+(g.province_name||g.warehouse_name)+')').join('، '),meta:'من طلبات المسوّقات · الأقدم منذ '+ageText(oldest),label:'مراجعة',action:'wsup-home',value:tab});
+ }
+ return out;
 }
 
 /** Home: one row per signal, only when there is something to do. */

@@ -166,6 +166,7 @@ laterConsoleFiles.push(
   '20261217170000_showcase_free_within_profit.sql',
   // Product-specific marketer tiers require console permissions and the complete catalogue and offer chain.
   '20261217021000_marketer_margin_tiers.sql',
+  '20261231053000_customer_profit_bands.sql',
   '20261219001000_seller_price_guidance.sql',
   '20261219133000_gallery_pricing_plans.sql',
   // The pin migration alters both sellers’ profit tables and shares the gallery receipt.
@@ -219,7 +220,7 @@ laterConsoleFiles.push('20261222100000_catalogue_rank_snapshot.sql');
 // The price helpers replace offer_map (20261219140000) and the pricing book's helpers (20261214120000, 20261214122000).
 laterConsoleFiles.push('20261222100500_catalogue_price_helpers.sql');
 // Launch query plans depend on later offer and pickup definitions.
-laterConsoleFiles.push('20261231062000_launch_query_plans.sql');
+laterConsoleFiles.push('20261231093000_launch_query_plans.sql');
 // The subset core replaces the seller catalogue layers of 20261219011000, 20261219140000 and 20261222100000.
 laterConsoleFiles.push('20261222101000_catalogue_subset_core.sql');
 // The change log adds columns to the change table of 20261222100000 and reads offer_cover_fams (20261222101000).
@@ -354,6 +355,14 @@ const journalIdentity = journal => journal.map(({ version, name }) => ({ version
 
 // Owner monitoring is independent of the historical rollout and requires the newer service tables.
 laterConsoleFiles.push('20261231051000_owner_system_health.sql', '20261231051100_owner_app_timing.sql');
+// The cost and the company's profit of an order, for the accounts that may read them: over the functions of the orders above.
+laterConsoleFiles.push('20261231075800_order_cost_access.sql');
+// The console's «ما ينتظرك»: the low-stock rule, the waiting work, the notification centre and what changed in the activity
+// log. The first two write again functions that 20261231030000 changed, and search with its helpers.
+laterConsoleFiles.push('20261231080000_stock_low_rule.sql', '20261231081000_console_waiting_work.sql',
+  '20261231082000_console_notifications.sql', '20261231083000_audit_log_changes.sql');
+// A captain's cash beside a pickup reads the custody, the pickups and the transfers of the chain above.
+laterConsoleFiles.push('20261231084000_pickup_captain_cash.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

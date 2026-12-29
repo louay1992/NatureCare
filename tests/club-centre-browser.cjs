@@ -336,7 +336,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
   // The replacement footer ignores clicks for 450 ms after a successful issue.
   // A separate deliberate dismissal must also work in CI without screenshot delays.
   if(!shots)await page.waitForTimeout(460);
-  await drawer.getByRole('button',{name:'تم',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog.club-drawer').open);
+  await drawer.locator('.club-drawer-foot').getByRole('button',{name:'إغلاق'}).click();await page.waitForFunction(()=>!document.querySelector('dialog.club-drawer').open);
   await club.locator('li[data-voucher="nv0"]').waitFor();
   await club.locator('li[data-voucher="v3"]').getByRole('button',{name:'إلغاء القسيمة',exact:true}).click();
   await confirm.getByRole('heading',{name:'إلغاء القسيمة NC-91AA-3C0D؟'}).waitFor();
@@ -805,7 +805,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
    await page.evaluate(()=>{window.fail.issue=1;window.delay=500;});
    await drawer.getByRole('button',{name:'إصدار قسيمة',exact:true}).click();await drawer.getByText('تعذّر إصدار القسائم.',{exact:true}).waitFor();await pause(900);
    await drawer.getByRole('button',{name:'إصدار قسيمة',exact:true}).click();await drawer.getByRole('heading',{name:'صدرت قسيمة'}).waitFor();await pause(1400);
-   await drawer.getByRole('button',{name:'تم',exact:true}).click();await pause(600);
+   await drawer.locator('.club-drawer-foot').getByRole('button',{name:'إغلاق'}).click();await pause(600);
    await tab(club,'المسوّقات').click();await club.locator('tr[data-member-row="m2"]').waitFor();await pause(500);
    await club.locator('tr[data-member-row="m2"]').getByRole('button',{name:'التفاصيل',exact:true}).click();await drawer.getByText('سجل النقاط',{exact:true}).waitFor();await pause(800);
    await drawer.getByRole('button',{name:'تعديل النقاط',exact:true}).click();await drawer.getByLabel('عدد النقاط',{exact:true}).fill('200');await drawer.getByLabel('السبب (إلزامي)',{exact:true}).fill('تعويض طلب متأخر');await pause(700);

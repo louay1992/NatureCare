@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { Client, Pool } = require('pg');
 const { bootstrap, claims } = require('../../tests/database-fixture.cjs');
 const read = name => fs.readFileSync(name, 'utf8');
-const migration = '20261231062000_launch_query_plans.sql';
+const migration = '20261231093000_launch_query_plans.sql';
 const connectionString = process.env.PG_TEST_URL || '';
 const samples = 20;
 const round = n => Math.round(n*100)/100;

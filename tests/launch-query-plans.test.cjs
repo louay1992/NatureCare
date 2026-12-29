@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {bootstrap}=require('./database-fixture.cjs');
 const {catalogue,id}=require('./catalogue-offer-fixture.cjs');
-const file='20261231062000_launch_query_plans.sql';
+const file='20261231093000_launch_query_plans.sql';
 
 test('launch queries: migration and rollback preserve offers, channel, quantity, audience, and privileges',async t=>{
  const {PGlite}=await import('@electric-sql/pglite');

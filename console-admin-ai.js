@@ -401,5 +401,6 @@ export function createAdminAi({ dialog, request, allowed, canManage, openSource 
   });
 
   sync();
-  return { open, close, reset, isOpen: () => dialog.open };
+  // An answer on its way, or a question not sent yet: they stay while its window is closed.
+  return { open, close, reset, isOpen: () => dialog.open, get held() { return Boolean(activeRead || question.value.trim()); } };
 }

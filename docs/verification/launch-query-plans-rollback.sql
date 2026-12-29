@@ -1,4 +1,4 @@
--- Restore the two function bodies from before 20261231062000. Check later migrations before use.
+-- Restore the two function bodies from before 20261231093000. Check later migrations before use.
 CREATE OR REPLACE FUNCTION naturecare_private.offer_for(p_product uuid, p_channel text, p_qty integer)
  RETURNS jsonb
  LANGUAGE sql

@@ -40,6 +40,7 @@ window.supabase={createClient:()=>({
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
   if(name==='admin_team_filters')return answer({supervisors:[{id:S1,name:'سلمى',teams:3}],managers:[],deputies:[]});
   if(name==='admin_order_directory'){
+   if(window.__ordersDown)return failure('Failed to fetch');
    const f=args.p_filters,st=f.statuses||[];
    const rows=orders.filter(o=>(!st.length||st.includes(o.status)||(st.includes('waiting')&&o.status==='new'&&!o.captain_id))&&(!f.captain||(f.captain==='none'?!o.captain_id:o.captain_id===f.captain))&&(!f.search||(o.customer_name+o.customer_phone+o.order_no).includes(f.search)));
    return answer({total:rows.length,amount:rows.reduce((a,o)=>a+o.total,0),offset:args.p_offset,limit:args.p_limit,rows,facets:{all:3,waiting:1,new:1,assigned:1,in_delivery:0,followup:0,delivered:0,cancelled:1,returned:0,pricing:0,stale:1}});
@@ -63,7 +64,7 @@ window.supabase={createClient:()=>({
   if(name==='admin_user_directory')return answer({role:'marketer',total:2,offset:0,limit:10,rows:[{id:uuid(30),name:'ميرا',phone:'0900000201',status:'approved',team:'فريق الشام',team_code:'SHAM2026'},{id:MEM2,name:'رنا',phone:'0900000202',status:'approved',team:'فريق حلب',team_code:'HALAB2026',supervisor:'ريم'}],counts:{}});
   if(name==='admin_order_change_marketer'){Object.assign(orders[0],{marketer:'رنا',member_id:MEM2});Object.assign(details,{marketer:'رنا',member_id:MEM2});return answer(null);}
   if(name==='cancel_order'){const o=orders.find(x=>x.id===args.p_order);o.status='cancelled';o.cancelled_by='admin';if(o.id==='o1')Object.assign(details,{status:'cancelled',cancelled_by:'admin'});return answer(null);}
-  if(name==='admin_order_export')return answer({total:3,truncated:false,orders:orders.map((o,i)=>({...o,warehouse:'مستودع المزة',...window.appointments?{postponed:window.appointments[i]??null}:{}})),items:[{order_no:101,product:'زيت',qty:3,unit_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_profit:5,cost:20,manager_share:1,deputy_share:0}]});
+  if(name==='admin_order_export')return answer({total:3,truncated:false,orders:orders.map((o,i)=>({...o,warehouse:'مستودع المزة',...window.appointments?{postponed:window.appointments[i]??null}:{}})),items:[{order_no:101,product:'زيت',qty:3,unit_price:60,line_total:180,admin_price:50,supervisor_share:5,marketer_profit:5,cost:window.costHidden?null:20,manager_share:1,deputy_share:0}]});
   if(name==='commerce_admin_quote_direct_order')return answer({revision:'rev-direct',items:args.p_items});
   if(name==='commerce_admin_quote_order')return answer({revision:'rev-member',items:args.p_items});
   if(name==='commerce_admin_submit_direct_order'||name==='commerce_admin_submit_order')return answer(uuid(777));
@@ -158,6 +159,23 @@ window.supabase={createClient:()=>({
   await page.locator('[data-action="order-view"][data-value="stale"]').click();
   await page.waitForFunction(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.stale===true);
   await page.getByRole('button',{name:'مسح الفلاتر'}).first().click();
+  await rows.filter({hasText:'#103'}).waitFor();
+  // A filter whose list fails: the lines of the old question leave, the error stands in their place, and «إعادة المحاولة» answers the new one.
+  await page.evaluate(()=>{window.__ordersDown=true;});
+  await openPopover('views');
+  await page.locator('[data-action="order-view"][data-value="stale"]').click();
+  await page.locator('.orders-panel .form-error').waitFor();
+  assert.equal(await rows.count(),0,'no line of the list before stands under the new filter');
+  await page.evaluate(()=>{window.__ordersDown=false;});
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="orders-reload"]').click();
+  await rows.first().waitFor();
+  // And back to every order, the same way.
+  await page.evaluate(()=>{window.__ordersDown=true;});
+  await page.getByRole('button',{name:'مسح الفلاتر'}).first().click();
+  await page.locator('.orders-panel .form-error').waitFor();
+  await page.evaluate(()=>{window.__ordersDown=false;});
+  await page.locator('[data-action="orders-reload"]').click();
   await rows.filter({hasText:'#103'}).waitFor();
 
   // Column choices are captured with each quick view, even after reset and reload.
@@ -277,6 +295,16 @@ window.supabase={createClient:()=>({
   const next=new ExcelJS.Workbook();await next.xlsx.readFile(later);const sheet2=next.getWorksheet('الطلبات'),last=heads(sheet2).length;
   assert.deepEqual(heads(sheet2),[...heads(sheet1),'موعد التأجيل','تأكيد الموعد']);
   assert.deepEqual([2,3].map(row=>[last-1,last].map(at=>sheet2.getCell(row,at).value||'')),[['2026-12-28 14:00 – 17:00','مقترح'],['','']]);
+  // An account that may not read the cost gets the same file without its column.
+  await page.evaluate(()=>{window.costHidden=true;});
+  await openPopover('more');
+  const [plain]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:/تصدير Excel/}).click()]);
+  const costless=path.join(tmp,'costless.xlsx');await plain.saveAs(costless);
+  const third=new ExcelJS.Workbook();await third.xlsx.readFile(costless);
+  const [all,shown]=[next,third].map(b=>b.getWorksheet('البنود'));
+  assert.deepEqual([heads(all).at(-1),all.getCell(2,heads(all).length).value],['التكلفة',20]);
+  assert.deepEqual([heads(shown),shown.getRow(2).values.slice(1)],[heads(all).slice(0,-1),all.getRow(2).values.slice(1,-1)]);
+  await page.evaluate(()=>{window.costHidden=false;});
   await openPopover('status');
   await page.locator('.order-facets [data-value="all"]').click();
   await page.keyboard.press('Escape');
@@ -307,7 +335,7 @@ window.supabase={createClient:()=>({
   assert.deepEqual(submits[0][1].p_items,[{product_id:'00000000-0000-4000-8000-000000000010',qty:2},{product_id:'00000000-0000-4000-8000-000000000011',qty:1}]);
   assert.deepEqual([submits[1][1].p_member,submits[1][1].p_customer.phone,submits[1][1].p_items[0].profit],['00000000-0000-4000-8000-000000000031','0933200200',1.5]);
   // The same file again: the same request ids, so the server returns the orders already created.
-  await sheet.getByRole('button',{name:'تم'}).click();
+  await sheet.locator('[data-import-actions]').getByRole('button',{name:'إغلاق'}).click();
   await openPopover('more');
   await page.getByRole('button',{name:'استيراد Excel'}).click();
   // The drop zone: a wrong file type is refused in words; the Excel file dropped on it imports like a chosen one.
@@ -328,7 +356,7 @@ window.supabase={createClient:()=>({
   const again=await page.evaluate(()=>window.calls.filter(c=>/^commerce_admin_submit/.test(c[0])).map(c=>c[1].p_request));
   assert.deepEqual(again.slice(2),again.slice(0,2),'importing the same file never creates the orders twice');
   // 10) Density: at least 12 orders on a 1366×768 laptop screen without scrolling.
-  await sheet.getByRole('button',{name:'تم'}).click();
+  await sheet.locator('[data-import-actions]').getByRole('button',{name:'إغلاق'}).click();
   await page.evaluate(()=>{for(let i=0;i<20;i++)window.__orders.push({...window.__orders[i%3],id:'x'+i,order_no:300+i});});
   await page.setViewportSize({width:1366,height:768});
   await page.getByRole('button',{name:'تحديث البيانات'}).click();await rows.nth(15).waitFor();

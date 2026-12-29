@@ -186,26 +186,26 @@ export function todayPanels(model,{open=null,waiting=null,icon=()=>'',synced=nul
  const t=model?.result,failed=!!model?.error,series=Array.isArray(t?.series)?t.series:[],last=series.at(-1),today=validDay(last?.day)&&last.day===t.to?last:null;
  const y=t?.yesterday,prior=series.at(-2),cur=t?.currency||'ل.س';
  const whole=!y&&today&&validDay(prior?.day)&&Date.parse(today.day)-Date.parse(prior.day)===86400000?prior:null;
- const since=y?'أمس حتى هذه الساعة':'أمس كاملًا';
  const kpi=(key,label,value,options={})=>{
   const money=key==='collected',base=options.base,ready=numeric(value);
   const d=ready&&numeric(base)?delta(Number(value),Number(base),money):{text:'',label:'',tone:'quiet'};
-  const number=ready?`<span class="today-value"><strong data-count="${Number(value)}" data-decimals="2" dir="ltr">${N(value)}</strong>${money?`<small class="today-unit">${E(cur)}</small>`:''}</span>`
+  const number=ready?`<span class="today-value"><strong data-count="${Number(value)}" dir="ltr">${N(value)}</strong>${money?` <small class="today-unit">${E(cur)}</small>`:''}</span>`
    :failed||t?'<strong class="today-none">—</strong>':'<span class="today-skel" aria-hidden="true"></span>';
   const context=numeric(base)?(y?'أمس ':'أمس كاملًا ')+N(base):options.description;
   const baseLine=ready&&context?`<span class="today-base tone-${d.tone}">${E(context)}${d.text?` <bdi dir="ltr" class="today-delta">${E(d.text)}</bdi>`:''}</span>`:'';
   const display=v=>money?M(v,cur):N(v);
-  const hint=numeric(base)?since+' '+display(base)+(d.label||''):options.description;
-  const name=ready?label+'، '+display(value)+(hint?'، '+hint:''):label+'، '+(t||failed?'غير متاح':'جارٍ التحميل');
+  // What is seen is said word for word, then what the picture adds, so a spoken command finds the button.
+  const hint=numeric(base)?context+(d.text?' '+d.text:'')+(y?'، حتى هذه الساعة':'')+(d.label||''):options.description;
+  const name=ready?label+' '+display(value)+(hint?'، '+hint:''):label+'، '+(t||failed?'غير متاح':'جارٍ التحميل');
   return `<button type="button" class="today-kpi" data-today="${key}" data-action="home-today" data-value="${key}" aria-label="${E(name)}" title="${E(name)}">
-   <span class="today-label"><span>${icon(metricIcons[key])}</span>${E(label)}</span>${number}${baseLine}${ready&&key!=='open'?sparkline(series,key):''}</button>`;
+   <span class="today-label"><span>${icon(metricIcons[key])}</span>${E(label)}</span> ${number} ${baseLine}${ready&&key!=='open'?sparkline(series,key):''}</button>`;
  };
  const status=failed&&t?'<span class="today-status" role="status">آخر بيانات متاحة</span>':model?.loading&&t?'<span class="today-status" role="status">جارٍ التحديث…</span>':'';
  const date=validDay(t?.to)?dayLabel(t.to):'';
  const panel=`<section class="panel today-panel" aria-label="أرقام اليوم">
   <div class="panel-head"><div><h2 id="today-title">الرئيسية</h2>
   <p>${icon('calendar-blank')}${E(date||'بتوقيت دمشق')}${synced&&Number.isFinite(Date.parse(synced))?' · آخر مزامنة '+clock(synced):''}</p></div>
-  ${status}<button type="button" class="nc-home-jump" data-value="attention" data-overview-jump>${icon('bell')}المهام <bdi data-overview-count>…</bdi>${icon('arrow-left')}</button></div>
+  ${status}<button type="button" class="nc-home-jump" data-value="attention" data-overview-jump>${icon('check-circle')}المهام <bdi data-overview-count>…</bdi>${icon('arrow-left')}</button></div>
   <div class="today-grid">
   ${kpi('created','طلبات اليوم',today?.created,{base:(y||whole)?.created})}
   ${kpi('delivered','المسلَّم اليوم',today?.delivered,{base:(y||whole)?.delivered})}
@@ -232,31 +232,25 @@ function splitPanel(t){
   <span>المنشأة في آخر ${span(t.days,'يوم')}</span></div>
   <div class="nc-distribution">
    <div class="nc-order-ring" aria-hidden="true"><svg viewBox="0 0 124 124"><g fill="none" stroke-width="17" transform="rotate(-90 62 62)">${arcs}</g></svg><b class="split-total">${N(total)}</b><span>طلب</span></div>
-   <ul class="split-legend">${parts.map(([k,l,c,n])=>`<li><button type="button" data-action="home-split" data-value="${k}" aria-label="${E(`${l}: ${N(n)} من ${N(total)}، فتح الطلبات`)}"><i style="background:${c}"></i><span>${E(l)}</span><b>${N(n)}</b><small>${E(share(n))}</small></button></li>`).join('')}</ul>
+   <ul class="split-legend">${parts.map(([k,l,c,n])=>`<li><button type="button" data-action="home-split" data-value="${k}" aria-label="${E(`${l} ${N(n)} ${share(n)}، من ${N(total)}، فتح الطلبات`)}"><i style="background:${c}"></i><span>${E(l)}</span> <b>${N(n)}</b> <small>${E(share(n))}</small></button></li>`).join('')}</ul>
   </div>
  </section>`;
 }
-// Numbers count up once per visit; a copy carries the moving digits so the real
-// number never changes under a reader or an assistive technology. Nothing moves when motion is reduced.
-let rolled=false;
-export function paintToday(scope){
- if(!scope)return;
- bindOverview(scope);
- if(reduced())return;
- const nums=[...scope.querySelectorAll('.today-kpi strong[data-count]')];
- if(rolled||nums.length<4)return;
- rolled=true;
- const start=performance.now(),dur=700,live=nums.map(n=>{const g=document.createElement('span');g.className='count-ghost';g.setAttribute('aria-hidden','true');g.textContent='0';n.after(g);n.classList.add('counting');return [n,g,Number(n.dataset.count)||0,10**Number(n.dataset.decimals||0)];});
- const step=now=>{const p=Math.min(1,(now-start)/dur),e=1-(1-p)**3;
-  for(const [,g,v,k] of live)g.textContent=N(Math.round(v*e*k)/k);
-  if(p<1)requestAnimationFrame(step);else for(const [n,g] of live){g.remove();n.classList.remove('counting');}};
- requestAnimationFrame(step);
+// The lines and the ring are drawn once, when the page first opens, and stand from then on. What is painted again during it
+// goes on from where the drawing is (console-overview.css, console-daily-home.css).
+const DRAWING=900;let drawing=0;
+function drawOnce(scope){
+ const fresh=[...scope.querySelectorAll('.nc-trace,.nc-overview-area,.nc-order-ring svg')].filter(n=>!n.style.getPropertyValue('--past')),now=performance.now();
+ if(!fresh.length)return;
+ if(!drawing){drawing=now;setTimeout(()=>{document.documentElement.dataset.ncDrawn='';},DRAWING);}
+ for(const n of fresh)n.style.setProperty('--past',Math.round(drawing-now)+'ms');
 }
+export function paintToday(scope){if(scope){bindOverview(scope);drawOnce(scope);}}
 
 // Draw (or redraw at a new width) every plot in the slot. Called after each render of the home page and on resize.
 export function paintTrends(scope,model){
  const t=model?.result;if(!t)return;
- lastModel=model;
+ lastModel=model;drawOnce(scope);
  const series=t.series||[],animate=!grown&&!reduced();
  for(const plot of scope.querySelectorAll('[data-chart-plot]')){
   resized?.observe(plot);

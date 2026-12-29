@@ -12,11 +12,11 @@ export function marginPlan(p,s,team,rate,expense,profit,tiers){
  if(!(+base>0)||r==null||r===''||!Number.isFinite(+r)||+r<+s.min||+r>+s.max||override?.blocked)return null;
  const gross=wholeTeamPrice(base,+r);
  if(!gross)return null;
- const cap=marketerCeiling(gross,p.marketer_profit_cap,tiers);
+ const cap=marketerCeiling(gross,tiers);
  const share=v=>Number((BigInt(cents(base))*BigInt(cents(v))+5000n)/10000n);
  const manager=team&&!team.manager?0:share(team?.swap?s.deputy:s.manager);
  const deputy=team&&!team.deputy?0:share(team?.swap?s.manager:s.deputy);
- const extra=profit===''||profit==null?cap:profit;
+ const extra=profit===''||profit==null?(cap===Infinity?null:cap):profit;
  const valid=cap!=null&&extra!=null&&+extra>=0&&+extra<=cap;
  const net=+p.cost>0&&expense!==''&&expense!=null&&Number.isFinite(+expense)&&+expense>=0
   ?(cents(base)-cents(p.cost)-manager-deputy-cents(expense))/100:null;
@@ -96,7 +96,7 @@ export function reviewCatalogue(c,s){
   const first=cover||images.find(m=>m.role==='card')||images[0];
   const addIssue=(code,label,weight,tab='basics')=>{if(!flags.has(code))issues.push({code,label,weight,tab});flags.add(code);};
   if(imported.has(p.id))flags.add('imported');
-  if(tier.has(p.id))flags.add('tiers');
+  if(c.marketer_tiers?.scope==='all'||tier.has(p.id))flags.add('tiers');
   if(cover)flags.add('cover');
   if(p.app_published)flags.add('published');else flags.add('draft');
   if(!p.active)addIssue('paused','البيع موقوف',5,'publish');

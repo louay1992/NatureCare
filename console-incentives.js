@@ -7,22 +7,20 @@
 // The server owns every rule (supabase/migrations/20261213150000_incentive_cycles.sql); these screens read it and
 // record decisions. Phones: a filter sheet, cards and the record full screen with its main action under the thumb.
 // Desktop: visible filters, a table, and the record beside it (console-shell.js SPLIT_ROUTES).
-import {escapeHTML as E,number as N,money as M,date,counted,percent} from './console-model.js';
+import {recordBar} from './console-record-bar.js';
+import {escapeHTML as E,number as N,money as M,date,counted,percent,waiting} from './console-model.js';
 import {icon,button,badge,listHead,noRows,clearButton} from './console-views.js';
 import {onPhone,phoneTools,phoneFilters,clearFilters,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {dayText} from './console-incentive-settings.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {working} from './console-feedback.js';
+import {INCENTIVES_ROUTE,INCENTIVE_PAGE,blankIncentives,STATUS_FILTERS} from './console-state.js';
+import {resultOf} from './console-results.js';
 
-export const INCENTIVES_ROUTE='incentives';
-export const INCENTIVE_PAGE=50;
-export const blankIncentives=()=>({status:'',province:'',q:'',offset:0,result:null,loading:false,error:'',
- detail:null,group:'affecting',orders:null,step:null,reviewing:null,payId:null,notice:''});
 
 export const TIERS=[['bronze','البرونزية'],['silver','الفضية'],['gold','الذهبية'],['platinum','البلاتينية']];
 const TIER_TONE={bronze:'amber',silver:'gray',gold:'amber',platinum:'green'};
 export const STATES={open:['الدورة جارية','blue'],ready:['بانتظار الكشف','gray'],review:['قيد المراجعة','amber'],approved:['معتمد','green'],paid:['مدفوع','green']};
-const STATUS_FILTERS=[['','كل الكباتن'],['open','الدورة جارية'],['qualified','بلغوا باقة'],['needs_review','تحتاج مراجعة'],['ready','بانتظار الكشف'],['review','قيد المراجعة'],['approved','معتمد'],['paid','مدفوع']];
 export const CLASSES={delivered:'مسلَّم',cancel_counted:'إلغاء مؤثر',late:'معلّق متأخر',on_time:'في موعده',excluded:'مستبعد',needs_review:'يحتاج تصنيفًا'};
 const GROUPS=[['affecting','المؤثرة'],['needs_review','تحتاج تصنيفًا'],['late','متأخرة'],['cancel_counted','إلغاءات'],['delivered','مسلَّمة'],['on_time','في موعدها'],['excluded','مستبعدة']];
 const REASONS=['ألغاه الزبون قبل الخروج للتوصيل','موعد متفق عليه مع الزبون','خطأ في الطلب من المسوّقة','تأخر بسبب الكابتن','عنوان غير صحيح'];
@@ -38,18 +36,24 @@ const amountOf=r=>r.state==='open'||r.state==='ready'||r.state==='review'||!r.en
 const payLine=r=>r.per_order>0||r.bonus>0?E(M(r.per_order,r.currency))+' للطلب'+(r.bonus>0?' + '+E(M(r.bonus,r.currency)):''):r.tier?'':UNCLASSIFIED;
 
 // ---- The page ----
-function hero(res){
- const t=res?.totals,tiers=t?.tiers||{},states=t?.states||{};
- const expected=t?Object.entries(t.expected||{}).map(([c,a])=>M(a,c)).join(' + ')||M(0):'—';
- return `<section class="inc-hero" aria-live="polite">
-  <article class="creq-stat main"><span>${icon('percent')}المتوقع للدورات الحالية</span><strong class="amount">${E(expected)}</strong><small>${t?`${counted(states.open||0,'دورة','جارٍ')} · ${N((states.ready||0)+(states.review||0))} بانتظار الكشف · المدفوع ${E(M(t.paid||0))}`:'جارٍ التحميل…'}</small></article>
-  <article class="creq-stat"><span>${icon('star-four')}توزيع الباقات</span><div class="inc-tier-strip" role="list">${TIERS.map(([k,n])=>`<span role="listitem" class="inc-tier ${k}" title="${E(n)}"><i aria-hidden="true"></i><b>${N(tiers[k]||0)}</b><small>${E(n.replace(/^ال/,''))}</small></span>`).join('')}<span role="listitem" class="inc-tier none"><i aria-hidden="true"></i><b>${N(tiers.none||0)}</b><small>${UNCLASSIFIED}</small></span></div></article>
-  <article class="creq-stat${t&&(t.needs_review||t.objections)?' main waiting':''}"><span>${icon('warning-circle')}تحتاج قرارك</span><strong>${t?N((t.needs_review||0)+(t.objections||0)):'—'}</strong><small>${t?`${counted(t.needs_review||0,'طلب')} بلا تصنيف · ${counted(t.objections||0,'اعتراض')} · ${counted(t.near_threshold||0,'كابتن')} قرب الباقة التالية`:'جارٍ التحميل…'}</small></article></section>`;
+// What waits for the administration: a cycle that ended waits for its statement, the statement for its approval and then for its
+// payment, beside the orders without a class and the open objections. Only what is there is named.
+function decisions(t){
+ const s=t.states||{},all=[[s.ready,'دورة','بانتظار الكشف'],[s.review,'كشف','بانتظار الاعتماد'],[s.approved,'كشف','بانتظار الصرف'],[t.needs_review,'طلب','بلا تصنيف'],[t.objections,'اعتراض','']].filter(([n])=>Number(n)>0);
+ return {total:all.reduce((sum,[n])=>sum+Number(n),0),text:all.map(([n,noun,why])=>[counted(n,noun),why].filter(Boolean).join(' ')).join(' · ')||'لا شيء بانتظارك الآن'};
 }
-function filters(st,res){
+function hero(res,failed){
+ const t=res?.totals,waits=t?decisions(t):null,unknown=failed?'—':'…',wait=failed?'لم تُقرأ الدورات.':'جارٍ التحميل…',tiers=t?.tiers||{},states=t?.states||{};
+ const expected=t?Object.entries(t.expected||{}).map(([c,a])=>M(a,c)).join(' + ')||M(0):unknown;
+ return `<section class="inc-hero" aria-label="ملخص الحوافز" aria-live="polite" tabindex="0">
+  <article class="creq-stat main"><span>${icon('percent')}المتوقع للدورات الحالية</span><strong class="amount">${E(expected)}</strong><small>${t?`${counted(states.open||0,'دورة','جارٍ')} · ${N((states.ready||0)+(states.review||0))} بانتظار الكشف · المدفوع ${E(M(t.paid||0))}`:wait}</small></article>
+  <article class="creq-stat"><span>${icon('star-four')}توزيع الباقات</span><div class="inc-tier-strip" role="list">${TIERS.map(([k,n])=>`<span role="listitem" class="inc-tier ${k}" title="${E(n)}"><i aria-hidden="true"></i><b>${t?N(tiers[k]||0):unknown}</b><small>${E(n.replace(/^ال/,''))}</small></span>`).join('')}<span role="listitem" class="inc-tier none"><i aria-hidden="true"></i><b>${t?N(tiers.none||0):unknown}</b><small>${UNCLASSIFIED}</small></span></div></article>
+  <article class="creq-stat${waits?.total?' main waiting':''}"><span>${icon('warning-circle')}تحتاج قرارك</span><strong>${waits?N(waits.total):unknown}</strong><small>${waits?waits.text+(t.near_threshold?` · ${counted(t.near_threshold,'كابتن')} قرب الباقة التالية`:''):wait}</small></article></section>`;
+}
+function filters(st,res,knows){
  const provinces=[...new Map((res?.rows||[]).filter(r=>r.province_id).map(r=>[r.province_id,r.province])).entries()];
  const sel=(field,label,options,value,blank)=>`<label class="creq-filter"><span>${E(label)}</span><select data-inc-field="${field}">${blank?`<option value="">${E(blank)}</option>`:''}${options.map(([k,l])=>`<option value="${E(k)}"${k===value?' selected':''}>${E(l)}</option>`).join('')}</select></label>`;
- const fields=sel('status','الحالة',STATUS_FILTERS,st.status)+sel('province','المحافظة',provinces,st.province,'كل المحافظات');
+ const fields=sel('status','الحالة',STATUS_FILTERS.filter(([k])=>k!=='objections'||knows||st.status===k),st.status)+sel('province','المحافظة',provinces,st.province,'كل المحافظات');
  const active=[st.status,st.province].filter(Boolean).length;
  if(onPhone())return phoneFilters('inc-filters',fields,{active,clear:clearFilters('inc-clear'),count:res?counted(res.total,'دورة'):''});
  return `<div class="creq-filters-inline">${fields}</div>`;
@@ -77,14 +81,14 @@ const pager=st=>{const res=st.result,rows=res?.rows?.length||0;if(!res||res.tota
   <button class="button secondary" type="button" data-action="inc-page" data-value="prev"${st.offset<=0?' disabled':''}>السابق</button>
   <button class="button secondary" type="button" data-action="inc-page" data-value="next"${st.offset+rows>=res.total?' disabled':''}>التالي</button></div></div>`;};
 export function incentivesPage(s){
- const st=s.incentives||blankIncentives(),res=st.result,rows=res?.rows||[];
+ const st=s.incentives||blankIncentives(),res=st.result,rows=res?.rows||[],knows=s.waitingWork?.known===true;
  const status=st.error?`<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','inc-refresh')}</div>`
-  :st.loading&&!res?`<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ حساب حوافز الكباتن…</span></div>`:'';
+  :st.loading&&!res?waiting('جارٍ حساب حوافز الكباتن',{row:52,card:132}):'';
  const list=rows.length?(compact()?cards(rows):table(rows))+pager(st)
   :res&&!st.error?noRows({filtered:!!(st.q||st.status||st.province),clear:clearButton('inc-clear'),off:'تبدأ دورة الكابتن عند تفعيل حوافزه، وتمتد شهرًا من لحظة التفعيل.',on:button('إعدادات حوافز التوصيل','route','incentive-settings','primary','sliders-horizontal')}):'';
- return `${hero(res)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}">${onPhone()?`<h2 class="sr-only">دورات الحوافز</h2>${phoneTools(phoneSearch('data-inc-search',st.q,'البحث باسم الكابتن أو رقمه'),filters(st,res))}`
+ return `${hero(res,!!st.error)}<section class="panel ops-panel inc-panel" aria-busy="${!!st.loading}"${rows.length?resultOf(res.total,'دورة'):''}>${onPhone()?`<h2 class="sr-only">دورات الحوافز</h2>${phoneTools(phoneSearch('data-inc-search',st.q,'البحث باسم الكابتن أو رقمه'),filters(st,res,knows))}`
   :`${listHead('دورات الحوافز','نسبة التسليم = المسلَّمة ÷ (المسلَّمة + الإلغاءات المؤثرة + المعلّقة المتأخرة).',button('تحديث','inc-refresh','','secondary','arrows-clockwise'))}
-  <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res)}</div></div>`}
+  <div class="toolbar creq-toolbar"><div class="creq-tools"><label class="page-search">${icon('magnifying-glass')}<input type="search" data-inc-search aria-label="البحث باسم الكابتن أو رقمه" placeholder="اسم الكابتن أو رقمه…" value="${E(st.q)}"></label>${filters(st,res,knows)}</div></div>`}
   ${status}${list}</section>`;
 }
 
@@ -100,9 +104,9 @@ function planBlock(d){
   <p class="muted inc-hint">خطة الدورة ثابتة حتى نهايتها. تعديل الخطة وتفعيل دورة جديدة من ${button('إعدادات حوافز التوصيل','route','incentive-settings','text','sliders-horizontal')}</p></section>`;
 }
 function statementBlock(d,st){
- const s=d.statement,can=!!d.can_edit,canPay=!!d.can_pay,c=d.cycle||{};
+ const s=d.statement,canPay=!!d.can_pay,c=d.cycle||{};
  if(d.state==='open')return `<section class="detail-block"><h3>كشف الدورة</h3><p class="muted">يُعدّ الكشف بعد نهاية الدورة في ${E(dayText(c.ends_at))}. الأرقام الآن تقدير.</p></section>`;
- if(!s)return `<section class="detail-block"><h3>كشف الدورة ${stateBadge('ready')}</h3><p class="muted">انتهت الدورة. أعدّ الكشف لتجميد الأرقام ومراجعتها قبل الاعتماد.</p>${can?button('إعداد الكشف للمراجعة','inc-prepare',c.id,'primary','file-text'):''}</section>`;
+ if(!s)return `<section class="detail-block"><h3>كشف الدورة ${stateBadge('ready')}</h3><p class="muted">انتهت الدورة. أعدّ الكشف لتجميد الأرقام ومراجعتها قبل الاعتماد.</p></section>`;
  const paid=s.status==='paid',approved=s.status==='approved'||paid;
  const offset=e=>e.kind==='payout'&&(e.method==='custody'||e.reference==='خصم من العهدة');
  const entries=(s.entries||[]).map(e=>`<li class="inc-entry ${E(e.kind)}"><span>${icon(offset(e)?'wallet':e.kind==='payout'?'credit-card':'check-circle')}</span><span class="grow"><b>${e.kind==='accrual'?'قيد استحقاق':offset(e)?'خصم من العهدة':e.kind==='payout'?'دفعة':'تسوية'} #${E(e.entry_no)}</b><small>${E([e.paid_on,e.reference&&!offset(e)?'مرجع '+e.reference:'',e.actor,date(e.created_at)].filter(Boolean).join(' · '))}</small></span><b class="amount">${E(M(e.kind==='payout'?-e.amount:e.amount,e.currency))}</b></li>`).join('');
@@ -118,10 +122,19 @@ function statementBlock(d,st){
    <p class="muted inc-hint">${paid?'صُرف الحافز بخصمه من عهدة الكابتن. أجور التوصيل وتقارير الشحن لم تتغير.':'يُصرف الحافز بخصمه من عهدة الكابتن بأمر من هنا. أجور التوصيل وتقارير الشحن لا تتغير.'}</p>`:''}
   ${s.blocking?`<p class="form-error" role="alert">${icon('warning-circle')} حالات قيد المراجعة أو اعتراضات مفتوحة تغيّر الباقة أو المبلغ؛ احسمها قبل الاعتماد.</p>`:''}
   ${entries?`<ol class="inc-entries">${entries}</ol>`:''}${pay}
-  <div class="button-row">${s.status==='review'&&can?button('إعادة المعاينة','inc-prepare',c.id,'secondary','arrows-clockwise')+(st.step==='approve'?`<button type="button" class="button primary inc-confirm" data-action="inc-approve" data-value="${E(s.id)}" data-fingerprint="${E(s.fingerprint)}">${icon('check')}<span>تأكيد اعتماد ${E(M(s.amount,s.currency))}</span></button>`:button('اعتماد الكشف','inc-approve-step',s.id,'primary','check')):''}
-  ${s.status==='approved'&&canPay&&st.step!=='pay'&&Number(s.remaining)>0?button('صرف الحافز من العهدة','inc-pay-step',s.id,'primary','wallet'):''}
-  ${s.status==='approved'&&!canPay?'<small class="muted">الصرف يحتاج صلاحية الحوافز والتحصيل معًا.</small>':''}
-  ${paid&&d.can_edit?button('إعادة التفعيل من الإعدادات','route','incentive-settings','secondary','check-circle'):''}</div></section>`;
+  ${s.status==='approved'&&!canPay?'<small class="muted">الصرف يحتاج صلاحية الحوافز والتحصيل معًا.</small>':''}</section>`;
+}
+// What the statement waits for: it is prepared, then approved, then paid. An open case stops the approval (the server says so too).
+function statementBar(d,st){
+ const s=d.statement,id=d.cycle?.id;
+ if(st.step==='pay')return recordBar({next:`<button type="submit" form="inc-pay-form" class="button primary">${icon('check')}<span>تأكيد الخصم من العهدة</span></button>`,close:button('رجوع','inc-step-cancel')}).footer;
+ if(!d.tiers||d.state==='open')return recordBar().footer;
+ if(!s)return recordBar({next:d.can_edit?button('إعداد الكشف للمراجعة','inc-prepare',id,'primary','file-text'):''}).footer;
+ if(s.status==='review'&&d.can_edit&&st.step==='approve')return recordBar({next:`<button type="button" class="button primary inc-confirm" data-action="inc-approve" data-value="${E(s.id)}" data-fingerprint="${E(s.fingerprint)}">${icon('check')}<span>تأكيد اعتماد ${E(M(s.amount,s.currency))}</span></button>`,close:button('رجوع','inc-step-cancel')}).footer;
+ if(s.status==='review'&&d.can_edit){const approve=style=>button('اعتماد الكشف','inc-approve-step',s.id,style,'check'),again=button('إعادة المعاينة','inc-prepare',id,'secondary','arrows-clockwise');
+  return recordBar(s.blocking?{others:[again,approve('secondary')]}:{next:approve('primary'),others:[again]}).footer;}
+ return recordBar({next:s.status==='approved'&&d.can_pay&&Number(s.remaining)>0?button('صرف الحافز من العهدة','inc-pay-step',s.id,'primary','wallet'):'',
+  others:[s.status==='paid'&&d.can_edit?button('إعادة التفعيل من الإعدادات','route','incentive-settings','secondary','check-circle'):'']}).footer;
 }
 function ordersBlock(d,st){
  const page=st.orders,items=page?.items||[],can=!!d.can_edit&&d.state!=='approved'&&d.state!=='paid';
@@ -143,15 +156,13 @@ function objectionsBlock(d){
  return `<section class="detail-block"><h3>اعتراضات الكابتن (${N(d.objections.length)})</h3>${d.objections.map(o=>`<p class="note-pill ${o.status==='open'?'captain':'admin'} wide-note">${icon(o.status==='open'?'warning-circle':'check-circle')}<span><b>#${E(o.order_no)}${o.status==='open'?' · مفتوح':' · حُسم'}:</b> ${E(o.note)}${o.decision?` <small>القرار: ${E(o.decision)}</small>`:''}</span></p>`).join('')}<small class="muted">يُحسم الاعتراض بتصنيف الطلب من القائمة أعلاه.</small></section>`;
 }
 export function incentiveSheet(d,st={}){
- const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE · حوافز التوصيل</span><h2 id="sheet-title" tabindex="-1">${E(d.name||'')}</h2><p>${E(cycleSpan(d.cycle))}${d.province?' · '+E(d.province):''}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
+ const head=`<header class="sheet-head" role="presentation"><div><span class="eyebrow">NATURECARE · حوافز التوصيل</span><h2 id="sheet-title" tabindex="-1">${E(d.name||'')}</h2><p>${E(cycleSpan(d.cycle))}${d.province?' · '+E(d.province):''}</p></div>${button('إغلاق','close','','icon-button','x')}</header>`;
  const summary=`<div class="inc-summary"><span class="inc-medal big ${E(d.tier?.key||'none')}" aria-hidden="true">${E(d.tier?tierName(d.tier).slice(2,3):'—')}</span><div><small>${E(STATES[d.state]?.[0]||'')}</small><strong>${d.tier?'الباقة '+E(tierName(d.tier)):d.state_reason==='no_orders'?'لا توجد طلبات محتسبة':UNCLASSIFIED+(d.target_first?' · الهدف الأول '+E(percent(d.target_first*100)):'')}</strong><span class="inc-ratio">${ratioText(d)}</span></div>
   <dl class="inc-counts">${fact('مسلَّمة',N(d.delivered))}${fact('إلغاءات مؤثرة',N(d.cancelled))}${fact('معلّقة متأخرة',N(d.late))}${fact('في موعدها',N(d.on_time))}${fact('مستبعدة',N(d.excluded))}${fact('تحتاج تصنيفًا',N(d.needs_review))}</dl>
   <dl class="inc-counts">${fact('حافز الطلب',E(M(d.per_order,d.currency)))}${fact('الحافز الإضافي',Number(d.bonus)>0?E(M(d.bonus,d.currency)):'—')}${fact(d.state==='open'?'المتوقع':'مبلغ الدورة',`<b class="amount">${E(M(d.expected,d.currency))}</b>`)}${d.next_tier&&d.needed_next?fact('للباقة التالية',counted(d.needed_next,'تسليم')+(d.next_reachable?'':' (غير متاح في هذه الدورة)')):''}</dl></div>`;
  const notice=st.notice?`<div class="creq-done approved" role="status"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>${E(st.notice)}</b></div></div>`:'';
  const body=`<div class="sheet-body inc-sheet">${notice}${summary}${d.tiers?statementBlock(d,st):''}${objectionsBlock(d)}${ordersBlock(d,st)}${d.tiers?planBlock(d):'<p class="muted" role="status">جارٍ قراءة الدورة…</p>'}<div id="inc-error" class="form-error" role="alert" tabindex="-1"></div></div>`;
- let foot=button('إغلاق','close','','secondary');
- if(st.step==='pay')foot=`${button('رجوع','inc-step-cancel','','secondary')}<button type="submit" form="inc-pay-form" class="button primary">${icon('check')}<span>تأكيد الخصم من العهدة</span></button>`;
- return head+body+`<footer class="sheet-footer inc-footer">${foot}</footer>`;
+ return head+body+statementBar(d,st);
 }
 
 // ---- Controller ----
