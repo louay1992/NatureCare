@@ -42,6 +42,10 @@ module.exports = async (page, shot) => {
   const inView=place.y-30>top.y+top.height;
   if (page.viewportSize().height<500) assert.equal(inView,false,"on a phone turned sideways the row scrolls away");
   assert.equal(await covers(),inView,"the flower stays only while its row is on the screen");
+  if (inView) {
+    const mark=await logo.boundingBox(), plus=await page.getByTestId("portal-word").boundingBox();
+    assert.ok(plus.y+plus.height/2<mark.y+mark.height/2,"«PLUS» stays above the flower after a scroll");
+  }
   await settle("jasmine-home-scrolled");
   await scroller.evaluate(node=>{node.scrollTop=0;});
   await word.scrollIntoViewIfNeeded();

@@ -886,7 +886,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const saveHomeMotion = useStableCallback((motion: HomeMotion) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, homeMotion: motion } }));
   const motionValue = prefs.storefront.homeMotion;
   const homeMotion = useMemo(() => ({ value: motionValue, save: saveHomeMotion }), [motionValue, saveHomeMotion]);
-  const openPlusFromHome = useStableCallback(() => push({ k: "programme" }));
+  const openPlusFromHome = useStableCallback(() => {
+    // The word under the flower opens Plus as the flower does, with its flight.
+    const from = portalHost.current?.restRect();
+    if (from) openFromPortal(from, null, null); else push({ k: "programme" });
+  });
   const openTeamFromHome = useStableCallback(() => void enterTeam());
   /** A full refresh (pull to refresh, «إعادة المحاولة», after a change she made) reads the whole workspace and moves
    *  every lane; a light sync (an event, the safety cycle, a notification, the offline check) reads what workspaceSync.ts

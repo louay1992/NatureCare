@@ -45,6 +45,7 @@ export function TodayTasks({ node, count, index, size, change, open }: {
   const key = String(React.isValidElement(node) ? node.key ?? index : index);
   const expanded = key === picked;
   const color = usePalette();
+  const large = useTextScale() > 1;
   const info = taskSummary(node);
   const Disclosure = expanded ? ChevronUp : ChevronDown;
   return <View>
@@ -56,7 +57,7 @@ export function TodayTasks({ node, count, index, size, change, open }: {
         <JasmineIcon name={info.name} size={32} />
         <View style={s.fill}>
           <Txt accessibilityRole="header" accessibilityLabel="بحاجة لتصرّفك" numberOfLines={2} style={s.bold}>{info.title}</Txt>
-          <Txt kind="caption" numberOfLines={2} tone="soft">{info.detail}</Txt>
+          <Txt kind="caption" numberOfLines={large ? 4 : 2} tone="soft">{info.detail}</Txt>
         </View>
         <Disclosure size={17} color={color.brand} />
       </Pressable>}
@@ -153,7 +154,7 @@ const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 }, bold: { fontFamily: font.bold },
   down: { opacity: .77, transform: [{ scale: .96 }] },
   task: { ...rtlRow, gap: 9, flex: 1, minWidth: 0 },
-  summary: { ...rtlRow, minHeight: 61, gap: 6 },
+  summary: { ...rtlRow, minHeight: 61, paddingVertical: 6, gap: 6 },
   all: { paddingHorizontal: 7, justifyContent: "center", alignItems: "center", minHeight: 44 },
   word: { alignSelf: "stretch", alignItems: "center" },
   arrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },

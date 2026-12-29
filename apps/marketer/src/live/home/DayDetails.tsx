@@ -8,8 +8,7 @@ import { usePalette } from "../../design/Theme";
 import { orderStatusLabel } from "../model";
 import type { StageActions } from "../storefront/StagePanels";
 import { Sheet, rtlRow } from "../storefront/controls";
-import { deliveriesCount } from "../storefront/orderToolbar";
-import { goalPlan, type DaySummary } from "./day";
+import { goalPlan, paceLine, type DaySummary } from "./day";
 import { HomeLine } from "./Shortcuts";
 import { money, type DaySheet } from "./Today";
 
@@ -32,7 +31,7 @@ function Plan({ day }: { day: DaySummary }) {
         {predicted > 0 && <View style={{ flex: predicted, backgroundColor: color.gold }} />}
         {rest > 0 && <View style={{ flex: rest, backgroundColor: color.lineStrong }} />}
       </View>
-      <Txt kind="small">{pace.reached ? "حقّقتِ هدفك لهذا الشهر." : "على وتيرتكِ الحالية، نحو " + deliveriesCount(pace.forecast) + " بنهاية الشهر."}</Txt>
+      <Txt kind="small">{paceLine(pace)}</Txt>
     </View>
     {!pace.reached && <>
       {!!day.eligible.length && <>

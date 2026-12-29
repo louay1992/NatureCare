@@ -3,6 +3,7 @@
 import { cents, orderProfit, type Order } from "../model.ts";
 import type { WalletStatement } from "../storefront/walletRecords.ts";
 import { damascusDay, goalPace, movingStatuses } from "../storefront/homeStage.ts";
+import { deliveriesCount } from "../storefront/orderToolbar.ts";
 
 export function daySummary(orders: Order[], statement: WalletStatement | null | undefined, goal: number | null, now: number) {
   const day = damascusDay(now);
@@ -45,4 +46,11 @@ export function goalPlan(remaining: number, daysLeft: number, estimate: number, 
   const each = Math.floor(rest / count);
   const days = Array.from({ length: count }, (_, i) => each + Number(i < rest % count));
   return { predicted, rest, days };
+}
+
+/** Where her pace leads, in one sentence. Before the month's first delivery there is no pace to speak of. */
+export function paceLine(pace: { delivered: number; forecast: number; reached: boolean }) {
+  if (pace.reached) return "حقّقتِ هدفك لهذا الشهر.";
+  if (pace.delivered <= 0 || pace.forecast <= 0) return "لم يُسجّل لكِ تسليم هذا الشهر بعد.";
+  return "على وتيرتكِ الحالية، نحو " + deliveriesCount(pace.forecast) + " بنهاية الشهر.";
 }

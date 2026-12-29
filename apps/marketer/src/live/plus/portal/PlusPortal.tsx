@@ -765,7 +765,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
       return;
     }
     if (phase.current === "scene") { restScene(false); schedule(false); }
-    goHome(reduced || (props.seated && props.dock?.page === "home") ? 0 : 260);
+    // On home it moves with the page under it: the word is placed with it, or the flower passes the word in one frame and
+    // holds it below, over «بلاس».
+    if (props.seated && props.dock?.page === "home") { placeNow(); return; }
+    goHome(reduced ? 0 : 260);
   }, [props.dock, props.seated, spot.fx, spot.fy, bounds?.minX, bounds?.maxX, bounds?.minY, bounds?.maxY, props.reserved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A layout effect: the mask set for a flight (and cleared at its landing) reaches the mark before the frame that shows

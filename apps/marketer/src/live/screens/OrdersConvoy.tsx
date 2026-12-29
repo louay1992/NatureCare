@@ -177,8 +177,8 @@ export function DeliveryCard({ rows, profit, active, folded, fold, focus, select
         <Label color={cream} bold size={14}>قيد التوصيل الآن</Label>
         <LinearGradient colors={["#fff3c7","#ebbf68"]} style={s.count}><Label bold numeric color={pine}>{count}</Label></LinearGradient>
         <View style={{flex:1}} />
-        <Label color={mist} size={11}>{folded ? "عرض البطاقة" : "عرض كقائمة"}</Label>
-        {folded ? <ChevronDown size={16} color={cream} /> : <ChevronUp size={16} color={cream} />}
+        <View style={s.fold}><Label color={mist} size={11}>{folded ? "عرض البطاقة" : "عرض كقائمة"}</Label>
+        {folded ? <ChevronDown size={16} color={cream} /> : <ChevronUp size={16} color={cream} />}</View>
       </Pressable>
       {!folded && <Pressable accessibilityRole="button" accessibilityLabel={"خيارات طلب "+order.order_no} onPress={quick} style={({ pressed }) => [s.hit,pressed && tap]}>
         <Ellipsis size={20} color={cream} />
@@ -251,6 +251,7 @@ const s = StyleSheet.create({
   top: { position:"absolute",left:"7%",right:"7%",height:1 },
   heading: { ...rtlRow,paddingRight:15,paddingLeft:4 },
   headButton: { ...rtlRow,minHeight:44,flex:1,gap:6,flexWrap:"wrap",paddingVertical:4 },
+  fold: { ...rtlRow,gap:6 },
   seed: { width:6,height:6,borderRadius:3,boxShadow:"0 0 6px rgba(230,196,115,0.8)" },
   count: { minWidth:22,minHeight:22,paddingHorizontal:5,borderRadius:8,alignItems:"center",justifyContent:"center" },
   hit: { width:44,minHeight:44,alignItems:"center",justifyContent:"center" },

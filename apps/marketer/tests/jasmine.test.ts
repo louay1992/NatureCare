@@ -55,6 +55,7 @@ test("the home flower leaves when its place is under the header or below the scr
   assert.deepEqual(homeSeat(300,344),{y:300,away:false});
   assert.equal(homeSeat(70,344).away,true);
   assert.equal(homeSeat(330,344).away,true);
+  assert.equal(homeSeat(320,344).away,false,"it stays while the icons beside it can still be seen");
 });
 test("the compact cards saved without a choice are not her choice, a detailed one or a marked one is",()=>{
   assert.equal(densityWasChosen(undefined,"compact"),false);
