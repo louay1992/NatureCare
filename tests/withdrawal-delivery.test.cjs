@@ -126,7 +126,8 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    await as('cap2');await assert.rejects(one('select captain_return_withdrawal($1,$2)',[id(403),'']),/سبب/);
    await one('select captain_return_withdrawal($1,$2)',[id(403),'رقمها لا يرد']);
    assert.equal((await one('select captain_withdrawals()')).open.length,0);
-   assert.equal((await raw("select count(*)::int n from notifications where audience='admin' and kind='withdrawal'"))[0].n,1);
+   assert.deepEqual((await raw("select title from notifications where audience='admin' and kind='withdrawal' order by created_at")).map(x=>x.title.replace(/\d+$/,'')),
+    ['طلب قبض بلا كابتن #','أعاد الكابتن طلب القبض #'],'told when no captain takes it, and when he gives it back');
    await as('admin');let o=await one('select earnings_admin_overview()');
    assert.deepEqual([o.withdrawals.find(x=>x.id===id(403)).captain,o.withdrawals.find(x=>x.id===id(403)).stage_note],[null,'رقمها لا يرد']);
    await one('select earnings_admin_withdrawal($1,false,$2)',[id(403),'طلبت الإلغاء']);

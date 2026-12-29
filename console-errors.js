@@ -85,8 +85,8 @@ export async function serviceError(error,fallback){
 // tests/console-feedback.test.cjs compares this with the migrations. READS are lists whose name carries such a verb.
 const VERB=/(?:^|_)(?:ack|action|activate|adjust|answer|approve|archive|assign|attribution|bulk|cancel|change|close|confirm|control|create|cutout|decide|decision|delete|deliver|duplicate|edit|expense|expiry|fix|import|invite|issue|link|manage|pause|pay|prepare|progress|queue|reassign|receive|reorder|restore|resume|revoke|rotate|run|save|send|set|settle|setup|share|start|stop|submit|subscribe|update)(?:_|$)|^return_/;
 const CHANGES=new Set(['admin_notifications_read','admin_custody_audit_request','admin_followup_result','admin_plus_draw','admin_incentive_review','admin_offer_customer_app','admin_orders_postpone','admin_orders_status','admin_orders_undo','admin_offer_everywhere','earnings_admin_withdrawal','express_staff','invest_admin_cash_deposit',
- 'invest_admin_settings','owner_request_backup','peer_transfer_settings','peer_transfer_captain_policy']);
-const READS=new Set(['admin_exchange_queue']);
+ 'invest_admin_settings','owner_request_backup','remove_push_subscription','peer_transfer_settings','peer_transfer_captain_policy']);
+const READS=new Set(['admin_exchange_queue','admin_push_settings']);
 const LOOKS=/_(?:page|details?|context|preview)$/,LOOKING=/^(?:list|read|view|get|context|details?|products|overview|summary|history|report|status|preview|page|open|load|search|orders|options|rows|export)$/;
 export function writes(url,init={}){
  const method=String(init?.method||'GET').toUpperCase(),{pathname}=new URL(String(url?.url??url),'http://console.local');

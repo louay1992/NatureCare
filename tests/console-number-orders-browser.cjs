@@ -386,7 +386,7 @@ test('«عرضه» beside the alert opens what has not arrived, and «كل طل�
  const many=[[160,'delivered',26],[159,'delivered',25],[158,'delivered',24],[157,'cancelled',23],[156,'delivered',22],[155,'delivered',21],[154,'no_answer',20],[150,'delivered',10]];
  const page=await console_(t,{size:PHONE,hers:many});await show(page,160);await line(page).click();
  assert.match(await said(body(page)),/^طلب آخر لم يصل بعد عرضه #159/);await toList(page,1,'عرضه');
- assert.match(await page.locator('[data-row-order]').innerText(),/#154/);assert.match(await chips(page),/متابعة/);await back(page).click();await title(page,160);
+ await page.locator('[data-row-order]').getByText('#154').first().waitFor();assert.match(await page.locator('[data-row-order]').innerText(),/#154/);assert.match(await chips(page),/متابعة/);await back(page).click();await title(page,160);
  const two=await console_(t,{size:PHONE,hers:[...many,[149,'assigned',9]]});await show(two,160);await line(two).click();assert.match(await said(body(two)),/^طلبان آخران لم يصلا بعد عرضهما #159/);
  // In the number's own list, filtered on: «all» is all, and back is the order in the list as it was.
  const list=await console_(t);await show(list,160);await line(list).click();await toList(list);

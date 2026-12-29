@@ -25,7 +25,8 @@ test('the first visit leaves out every file of a section, and stays within its s
  // 360 kB when it was split, from about 1,060 with every section in it.
  // 386 kB with the line of the evening on the home page and what it counts.
  // 392 kB with the marks of a captain's cash in the list of pickups; the window that assigns one comes with the forms.
- assert.ok(kb(first)<396,'scripts of the first visit: '+Math.round(kb(first))+' kB');
+ // And 398 kB with the line of the pass over what waits.
+ assert.ok(kb(first)<403,'scripts of the first visit: '+Math.round(kb(first))+' kB');
  const styles=[...read('console.html').matchAll(/<link rel="stylesheet" href="\/?([^"]+\.css)"/g)].map(m=>m[1]);
  assert.ok(kb(styles)<200,'styles of the first visit: '+Math.round(kb(styles))+' kB');
 });

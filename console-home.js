@@ -9,6 +9,7 @@ import {escapeHTML as E,number as N,money as M,date,orderState,attention,areaRea
 import {icon,button,badge,empty,emptyMark,panelHead,attentionRow} from './console-views.js';
 import {opsHomePanel,opsHomeItems,requestsHomeItem,requestsHomePanel,peerHomePanel,peerHomeItems} from './console-home-work.js';
 import {eveningCount,eveningLine} from './console-evening.js';
+import {passLine} from './console-pass.js';
 import {tasksLeft,queueMark} from './console-presentation.js';
 import {trendsPanel,todayPanels} from './console-charts.js';
 import {supplyHomeItems} from './console-supply.js';
@@ -260,7 +261,7 @@ export function homePage(s){
  <div class="home-grid">
   <div class="home-today" data-today-slot>${todaySlot(s)}</div>
   ${workControls()}
-  <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title" tabindex="-1">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${eveningLine(s)}${list}${dailyTasks(s)}</section>
+  <section class="panel attention-panel action-home" aria-labelledby="attention-title"><div class="panel-head"><h2 id="attention-title" tabindex="-1">يحتاج تدخلك</h2><span class="badge ${s.loaded?'amber':'gray'}" data-attention-count>…</span></div>${passLine(s,s.loaded?open:null)}${eveningLine(s)}${list}${dailyTasks(s)}</section>
   <div class="home-main"><div id="work-graphs" data-work-graphs></div>${s.loaded?recentOpenOrders(open.rows):''}
    <section class="panel journey-panel"><div class="panel-head"><h2>الطلب في طريقه</h2><details class="info-tip"><summary aria-label="عن مراحل الطلب">${icon('info')}</summary><p>الطلبات المفتوحة حسب المرحلة؛ كل مرحلة تفتح طلباتها. الإسناد والحجز والتسليم والتحصيل مراحل مستقلة، وأثر كل إجراء في «تتبع الأثر» داخل الطلب.</p></details></div>
    ${stages.map(([l,n,k])=>`<button type="button" class="journey-step" data-action="stage" data-value="${k}"><span>${E(l)}</span><b>${N(n)}</b><span class="progress-track"><i style="transform:scaleX(${open.total?n/open.total:0})"></i></span></button>`).join('')}</section></div>

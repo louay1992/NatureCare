@@ -459,6 +459,11 @@ export class ConsoleBackend {
   // The same `request` goes with every retry of one press: the server writes it once.
   followupResult({id,version},result,request,args){return this.rpc('admin_followup_result',{p_id:id,p_result:result,p_expected_version:version,p_request:request,...args});}
   decisions(status,offset=0){return this.rpc('admin_decisions',{p_status:status,p_offset:offset});}
+  // Oldest first, a page after the last row she has; and the answer that also changes the order (20261231090000). The same
+  // `request` goes with every retry of one press.
+  decisionList(status,after,limit,sort='oldest'){return this.rpc('admin_decisions',{p_status:status,p_sort:sort,p_after:after,p_limit:limit});}
+  decisionDetail(id){return this.rpc('admin_decision_detail',{p_id:id});}
+  resolveDecision(id,action,data,note,request){return this.rpc('admin_decision_resolve',{p_id:id,p_action:action,p_data:data,p_note:note,p_request:request});}
   answerDecision(id,answer,close){return this.rpc('admin_answer_decision',{p_id:id,p_answer:answer,p_close:!!close});}
   rounds(captain,status,offset=0){return this.rpc('admin_rounds',{p_captain:captain||null,p_status:status,p_offset:offset});}
   appVersions(captain=null){return this.rpc('admin_captain_app_versions',{p_captain:captain||null});}

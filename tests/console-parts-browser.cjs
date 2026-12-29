@@ -21,7 +21,8 @@ async function sections(open){
   bytes+=/\.(js|css|html|json|svg|ttf)$/.test(file)?zlib.brotliCompressSync(body,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:5}}).length:body.length;}
  // 831 kB with the notifications, their list and the ways they open: what waits is asked for on the first page.
  // 843 kB with the line of the evening on the home page and the marks of a captain's cash in the list of pickups.
- assert.ok(bytes<850000,'the first visit is '+Math.round(bytes/1000)+' kB');
+ // And 850 kB with the line of the pass over what waits.
+ assert.ok(bytes<858000,'the first visit is '+Math.round(bytes/1000)+' kB');
  // Opened, it brings its scripts and its styles together, and draws.
  await go(page,'orders');await settle();await page.locator('#page [data-order-filter]').first().waitFor({state:'attached'});
  assert.ok(own().some(file=>file.endsWith('/console-orders.js')));

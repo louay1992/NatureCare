@@ -17,6 +17,8 @@ import {OPS_ROUTES,OPS_PAGE,blankCaptainOps} from './console-state.js';
 import {callable,captainSummary} from './console-home-work.js';
 import {ACTORS} from './console-order-page.js';
 import {resultOf} from './console-results.js';
+import {DECISION_REASONS,decisionReply,waited} from './console-decision-reply.js';
+export {DECISION_REASONS};
 
 
 const FOLLOWUP_TABS=[['postponed','المؤجلة'],['due','المستحقة'],['overdue','المتأخرة'],['repeated','متكررة التأجيل'],['calls','مواعيد الاتصال']];
@@ -26,7 +28,6 @@ const CHANNELS={production:'الإصدار الرسمي',preview:'معاينة',
 const ROUND_TABS=[['submitted','بانتظار المراجعة'],['acknowledged','روجعت'],['all','كل الجولات']];
 const OUTCOMES={agreed:'اتفق مع الزبون',no_answer:'لم يرد',call_again:'اتصال لاحق',cancel_requested:'الزبون يطلب الإلغاء'};
 const EVENTS={created:'أُنشئت المتابعة',changed:'تغيّر الموعد',cancelled:'أُلغيت المتابعة',snoozed:'تأجيل التذكير',resumed:'استُؤنف التوصيل',outcome:'نتيجة اتصال',transferred:'انتقلت إلى كابتن آخر',undone:'تراجعت الإدارة عن التأجيل'};
-export const DECISION_REASONS={price:'السعر',address:'العنوان',products:'المنتجات',refused:'رفض الزبون',damaged:'تلف في البضاعة',other:'سبب آخر'};
 const DECISION_STATES={open:['بانتظار الرد','amber'],answered:['تم الرد','blue'],closed:['مغلق','gray']};
 const ROUND_STATES={submitted:['بانتظار المراجعة','amber'],acknowledged:['روجعت','green']};
 const ORDER_STATUS={new:'جديد',assigned:'مسند',in_delivery:'قيد التوصيل',delivered:'تم التسليم',cancelled:'ملغى',no_answer:'لم يرد',closed:'مغلق',other:'ملاحظة أخرى',returned:'مرتجع',rejected:'مرفوض'};
@@ -50,12 +51,13 @@ const tabs=(label,list,current,counts,action)=>`<div class="segmented ops-tabs" 
 }).join('')}</div>`;
 // What the list says of itself: the server's count of its tab, or its rows when one page holds them all.
 const said=(st,rows,total,noun)=>st.loading||!rows.length?'':resultOf(total??(!st.offset&&rows.length<OPS_PAGE?rows.length:null),noun);
+// more: what the server says of a page after this one; a list that does not say has one after a full page.
 const pager=(slice,action)=>{
- const rows=slice.result?.rows?.length||0;
- if(!slice.offset&&rows<OPS_PAGE)return '';
+ const rows=slice.result?.rows?.length||0,more=slice.result?.more??rows>=OPS_PAGE;
+ if(!slice.offset&&!more)return '';
  return `<div class="inventory-pager"><span>${N(slice.offset+1)}–${N(slice.offset+rows)}</span><div>
   <button class="button secondary" type="button" data-action="${action}" data-value="prev"${slice.offset<=0?' disabled':''}>السابق</button>
-  <button class="button secondary" type="button" data-action="${action}" data-value="next"${rows<OPS_PAGE?' disabled':''}>التالي</button></div></div>`;
+  <button class="button secondary" type="button" data-action="${action}" data-value="next"${more?'':' disabled'}>التالي</button></div></div>`;
 };
 // The head of these lists: on a phone the bar of the page says the title and holds «تحديث», so the tabs keep the row.
 const opsHead=(title,caption,tabRow,more='',extra='')=>onPhone()?`<h2 class="sr-only">${E(title)}</h2>${phoneTools(tabRow,more)}`
@@ -150,29 +152,32 @@ export function followupSheet(f,form=''){
 export function decisionsPage(s){
  const st=ops(s).decisions,res=st.result,rows=res?.rows||[];
  tasksLeft('decisions',res?.counts?.open);
- const reply=d=>d.status==='closed'?'التفاصيل':d.status==='answered'?'رد جديد':'الرد على الطلب';
+ // A server that also changes the order lists the oldest first, and what is said of an open request is how long it waits.
+ const now=ops(s).resolve===true,reply=d=>d.status==='closed'?'التفاصيل':d.status==='answered'?'رد جديد':now?'الرد':'الرد على الطلب';
+ const mark=d=>now&&d.status==='open'?[waited(d),'amber']:DECISION_STATES[d.status]||['—','gray'],asked=d=>now&&d.status==='open'?'':date(d.created_at);
  const list=rows.length&&onPhone()?phoneCards(rows.map(d=>phoneCard({action:'ops-decision',value:d.id,attrs:`data-ops-decision="${E(d.id)}"`,title:`طلب #${d.order_no} · ${DECISION_REASONS[d.reason]||d.reason}`,
-   tag:badge(...(DECISION_STATES[d.status]||['—','gray'])),lines:[['الكابتن '+(d.captain||'—'),d.customer?'الزبون '+d.customer:''].filter(Boolean).join(' · '),d.note&&{short:d.note},d.answer&&{short:'رد الإدارة: '+d.answer}],
-   side:E(date(d.created_at)),flags:`<span class="pl-card-go">${reply(d)}</span>`})),'طلبات القرار')+pager(st,'ops-page')
-  :rows.length?`<div class="list">${rows.map(d=>{const [label,tone]=DECISION_STATES[d.status]||['—','gray'];return `<article class="list-row ops-decision" data-ops-decision="${E(d.id)}">
+   tag:badge(...mark(d)),lines:[['الكابتن '+(d.captain||'—'),d.customer?'الزبون '+d.customer:''].filter(Boolean).join(' · '),d.note&&{short:d.note},d.answer&&{short:'رد الإدارة: '+d.answer}],
+   side:E(asked(d)),flags:`<span class="pl-card-go">${reply(d)}</span>`})),'طلبات القرار')+pager(st,'ops-page')
+  :rows.length?`<div class="list">${rows.map(d=>{const [label,tone]=mark(d);return `<article class="list-row ops-decision${now?' is-oldest':''}" data-ops-decision="${E(d.id)}">
   <span class="round-icon ${tone}">${icon('note-pencil')}</span>
   <div class="grow"><h3>طلب <bdi dir="ltr">#${E(d.order_no)}</bdi> · ${E(DECISION_REASONS[d.reason]||d.reason)} ${badge(label,tone)}</h3>
-   <p>${E(['الكابتن '+(d.captain||'—'),d.customer?'الزبون '+d.customer:'',date(d.created_at)].filter(Boolean).join(' · '))}</p>
+   <p>${E(['الكابتن '+(d.captain||'—'),d.customer?'الزبون '+d.customer:'',asked(d)].filter(Boolean).join(' · '))}</p>
    ${d.note?`<p class="ops-note">${E(d.note)}</p>`:''}
    ${d.answer?`<p class="ops-answer"><b>رد الإدارة:</b> ${E(d.answer)}${d.answered_by?' · '+E(d.answered_by):''}${d.answered_at?' · '+E(date(d.answered_at)):''}</p>`:''}</div>
-  ${button(reply(d),'ops-decision',d.id,d.status==='open'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
+  ${button(reply(d),'ops-decision',d.id,d.status==='open'&&!now?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?empty('لا طلبات قرار هنا','يرسل الكابتن طلب قرار عندما يحتاج رأي الإدارة في طلب قيد التوصيل.','','',st.status==='open'?queueMark('decisions','note-pencil'):'note-pencil'):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,res?.counts?.[st.status],'طلب')}>${opsHead('طلبات القرار من الكباتن','يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:unread(st),'ops-tab'))}
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,res?.counts?.[st.status],'طلب')}>${opsHead('طلبات القرار من الكباتن',now?'الأقدم أولًا.':'يصل الرد إلى الكابتن إشعارًا. «إرسال وإغلاق» ينهي الطلب.',tabs('حالة طلبات القرار',DECISION_TABS,st.status,res?{open:0,answered:0,closed:0,...res.counts}:unread(st),'ops-tab'))}
   ${status(st,'الطلبات',{row:116,head:0,card:118})}${list}</section>`;
 }
 // A record that ended before what was typed for it was sent. kept: that text, to be copied from its place.
 const endedNote=(ended,said)=>ended?`<p class="info-note ops-ended" role="alert" tabindex="-1">${icon('info')}<span>${E(said)}</span></p>`:'';
 const keptText=(ended,title)=>ended?.kept?`<section class="detail-block ops-kept"><label class="field wide"><span>${E(title)}</span><textarea rows="3" readonly>${E(ended.kept)}</textarea></label>${button('نسخ','ops-copy','','secondary','copy')}</section>`:'';
-export function decisionSheet(d,{ended=null}={}){
- const [label,tone]=DECISION_STATES[d.status]||['—','gray'],open=d.status!=='closed'&&!ended;
+// told: what came of her own answer, for a window that stays open after it (the pass, console-pass-page.js).
+export function decisionSheet(d,{ended=null,told=''}={}){
+ const [label,tone]=DECISION_STATES[d.status]||['—','gray'],open=d.status!=='closed'&&!ended&&!told;
  // What ended it stands at the top, and what was typed under it.
- const answer=d.answer?`<section class="detail-block"><h3>${ended?'الرد الذي وصل إلى الكابتن':'الرد السابق'}</h3><p class="ops-note">${E(d.answer)}</p><small>${E([d.answered_by,date(d.answered_at)].filter(Boolean).join(' · '))}</small></section>`:'';
- const body=`<div class="sheet-body">${ended?endedNote(ended,'رُدّ على هذا الطلب قبل إرسال ردك، فلم يُرسل.')+answer+keptText(ended,'ردك الذي لم يُرسل'):''}${badge(label,tone)}
+ const answer=d.answer?`<section class="detail-block"><h3>${ended||told?'الرد الذي وصل إلى الكابتن':'الرد السابق'}</h3><p class="ops-note">${E(d.answer)}</p><small>${E([d.answered_by,date(d.answered_at)].filter(Boolean).join(' · '))}</small></section>`:'';
+ const body=`<div class="sheet-body">${ended?(ended.kept===undefined?'':endedNote(ended,'رُدّ على هذا الطلب قبل إرسال ردك، فلم يُرسل.'))+answer+keptText(ended,'ردك الذي لم يُرسل'):told?`<div class="creq-done" role="status"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>${E(told)}</b></div></div>`:''}${badge(label,tone)}
   <dl class="transfer-facts">${fact('الطلب','<bdi dir="ltr">#'+E(d.order_no)+'</bdi>')}${fact('الكابتن',E(d.captain))}${fact('الزبون',E(d.customer))}
    ${fact('مبلغ الطلب',d.total==null?'—':E(M(d.total)))}${fact('حالة الطلب',E(ORDER_STATUS[d.order_status]||d.order_status))}
    ${fact('السبب',E(DECISION_REASONS[d.reason]||d.reason))}${fact('وقت الطلب',E(date(d.created_at)))}</dl>
@@ -204,7 +209,7 @@ export function roundsPage(s){
   <div class="ops-amount"><small>رصيد العهدة عند الإقفال</small><strong class="amount">${E(M(m.closing??0,sn.currency||'ل.س'))}</strong></div>
   ${button('تفاصيل الجولة','ops-round',r.id,r.status==='submitted'?'primary':'secondary','arrow-left')}</article>`;}).join('')}</div>${pager(st,'ops-page')}`
   :res&&!st.loading&&!st.error?noRows({filtered:!!st.captain,clear:clearButton('ops-clear'),title:'لا جولات هنا',text:'يقفل الكابتن جولته من تطبيقه فتصل هنا للمراجعة.',icon:st.status==='submitted'?queueMark('rounds','check-circle'):'check-circle'}):'';
- return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,null,'جولة')}>${opsHead('جولات الكباتن المقفلة','ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab'),
+ return `<section class="panel ops-panel" aria-busy="${!!st.loading}"${said(st,rows,null,'جولة')}>${opsHead('جولات الكباتن المقفلة',res?.oldest_first?'الأقدم أولًا.':'ملخص ما سلّمه الكابتن وأجّله وما يعيده، وحركة عهدته خلال الجولة.',tabs('حالة الجولات',ROUND_TABS,st.status,counts,'ops-tab'),
    onPhone()?phoneFilters('round-filters',captain,{active:st.captain?1:0,clear:clearFilters('ops-clear')}):'',captain)}
   ${onPhone()?foldNote(ROUND_NOTE):`<p class="info-note">${icon('shield-check')} ${E(ROUND_NOTE)}</p>`}
   ${status(st,'الجولات')}${list}</section>`;
@@ -309,11 +314,24 @@ export function captainOps(ctx){
     return;
    }
    const result=route==='followups'?await backend.followups(st.filter,st.offset)
-    :route==='decisions'?await backend.decisions(st.status,st.offset):await backend.rounds(st.captain||null,st.status,st.offset);
+    :route==='decisions'?await decisionPage(st):await backend.rounds(st.captain||null,st.status,st.offset);
    if(!result||Array.isArray(result)||!Array.isArray(result.rows))throw Error('تعذّر قراءة القائمة. يلزم تحديث الصفحة بعد قليل.');
+   // Its last rows were answered meanwhile: the page before it.
+   if(route==='decisions'&&st.offset&&!result.rows.length&&read===reads[route]&&session===ctx.session()){st.offset-=OPS_PAGE;return load(route);}
    if(read===reads[route]&&session===ctx.session()){st.result=result;if(route==='followups')learn(result);}
   }catch(e){if(read===reads[route]&&session===ctx.session())st.error=arabicError(e,'تعذّر التحميل.');}
   finally{if(read===reads[route]&&session===ctx.session()){st.loading=false;paint(route);}}
+ }
+ /** A page of the requests, for the list and for its live reading: the oldest first, each page after the last row of the one before
+     it (`after`, by page). A server without that order answers as it did, the newest first. */
+ async function decisionPage(st){
+  const ops=state.captainOps;
+  if(ops.resolve!==false){
+   try{const page=await backend.decisionList(st.status,st.offset?st.after[st.offset/OPS_PAGE-1]??null:null,OPS_PAGE);if(typeof page?.more==='boolean'){ops.resolve=true;return page;}}
+   catch(e){if(!missingFunction(e))throw e;}
+   ops.resolve=false;
+  }
+  return backend.decisions(st.status,st.offset);
  }
  const row=(route,id)=>slice(route).result?.rows?.find(x=>x.id===id);
  function setFilter(route,value){
@@ -334,15 +352,25 @@ export function captainOps(ctx){
  // «ما بقي قبل نهاية اليوم» holds both lists itself, and they open there as records: beside it on a desk. Another one takes the
  // place of the one that is open.
  const show=(html,record,next=false)=>ctx.beside?.()?(next?ctx.replaceRecord:ctx.openRecord)(html,record):ctx.openSheet(html,record);
- // deciding: the request that is open, as she sees it.
+ // deciding: the request that is open in the reply of a server without admin_decision_resolve, as she sees it.
  let deciding=null;
- function showDecision(d,options){deciding=d;show(decisionSheet(d,options),{kind:'decision',id:d.id});}
- function openDecision(id){const d=row('decisions',id);if(d){showDecision(d);follow('decision','decisions',d,decisionSheet,now=>{deciding=now;});}}
+ function oldDecision(d,options){deciding=d;show(decisionSheet(d,options),{kind:'decision',id:d.id});if(!options&&state.route==='decisions'&&row('decisions',d.id))follow('decision','decisions',d,decisionSheet,now=>{deciding=now;});}
+ // The question and its reply, whatever opens it: the list, the evening, the pass, an address or the assistant.
+ const reply=decisionReply({ctx,old:oldDecision,written(d,changed){
+  if(state.route==='decisions')void load('decisions');else ctx.again?.();
+  void loadSummary();if(changed)void ctx.readOrder(d.order_id,{saved:true,open:false});
+ }});
+ const showDecision=(d,options)=>options?.told?oldDecision(d,options):reply.show(d,options);
+ function openDecision(id){const d=row('decisions',id);if(d)showDecision(d);else if(state.captainOps.resolve)return reply.byId(id);}
  // As the server has it now: where it stood, then where it may have gone. null: nowhere.
  async function readDecision(d){
+  if(state.captainOps.resolve!==false){
+   try{const now=await reply.read(d.id);if(now||state.captainOps.resolve)return now;}catch(e){if(!missingFunction(e))throw e;state.captainOps.resolve=false;}
+  }
   for(const status of new Set([d.status,'answered','closed','open']))for(let offset=0;;offset+=OPS_PAGE){
    const rows=(await backend.decisions(status,offset))?.rows||[],now=rows.find(x=>x.id===d.id);
-   if(now)return now;if(rows.length<OPS_PAGE)break;
+   // Its lists have what its detail does not know: a server without the reply that changes the order.
+   if(now){state.captainOps.resolve=false;return now;}if(rows.length<OPS_PAGE)break;
   }
   return null;
  }
@@ -374,7 +402,7 @@ export function captainOps(ctx){
   if(sheet.open&&at?.id===r.id)showRound(now||r,{note,said,stale:!now});else if(said)ctx.notify(said);
   void load('rounds');void loadSummary();
  }
- // The next one as the list has them, the newest first; after the last of them, the first that still waits.
+ // The next one as the list has them, the oldest first; after the last of them, the first that still waits.
  async function nextRound(){
   const from=at,session=ctx.session();
   if(ctx.leaveGuard.dirty('sheet')&&!await ctx.leaveGuard.ask('sheet'))return;
@@ -385,7 +413,7 @@ export function captainOps(ctx){
    if(!next)result=await backend.rounds(null,'submitted',0);
   }catch(e){if(session===ctx.session())ctx.notify(arabicError(e,'تعذّرت قراءة الجولات. يمكن إعادة المحاولة.'),{kind:'error'});return;}
   if(session!==ctx.session()||!sheet.open||at!==from)return;
-  if(!next){const rows=(result?.rows||[]).filter(x=>x.id!==from?.id);next=rows.find(x=>Date.parse(x.created_at)<Date.parse(from?.created_at))||rows[0];waiting=Number(result?.open)||0;}
+  if(!next){const when=x=>Date.parse(x?.created_at),rows=(result?.rows||[]).filter(x=>x.id!==from?.id).sort((a,b)=>when(a)-when(b));next=rows.find(x=>when(x)>when(from))||rows[0];waiting=Number(result?.open)||0;}
   if(next)return showRound(next);
   ctx.setDirty(false);await ctx.closeSheet();ctx.notify('لا جولات أخرى بانتظار المراجعة.',{kind:'info'});
  }
@@ -410,6 +438,9 @@ export function captainOps(ctx){
   if(route==='rounds'){if(!stale)waiting=waits;showRound(now);}else showDecision(now);
  }
  async function openById(id,route='followups'){
+  if(route==='decisions'&&state.captainOps.resolve!==false){
+   try{const now=await reply.read(id);if(state.captainOps.resolve){if(now)showDecision(now);return !!now;}}catch(e){if(!missingFunction(e))throw e;state.captainOps.resolve=false;}
+  }
   const st=slice(route),{key,values,read,open}=LISTS[route],session=ctx.session();
   if(!row(route,id))search:for(const value of values)for(let offset=0;;offset+=OPS_PAGE){
    const result=await read(value,offset),rows=result?.rows||[];if(session!==ctx.session())return true;
@@ -426,7 +457,7 @@ export function captainOps(ctx){
  // called: the one behind the form of the order's page, and that form, which this file puts there itself.
  let attempt=null,shown=null,called=null,asked=-1;
  // Nothing of a session is left for the next account: neither who was called nor what was typed about them.
- function reset(){attempt=shown=called=at=deciding=null;asked=-1;waiting=0;lost='';}
+ function reset(){reply.reset();attempt=shown=called=at=deciding=null;asked=-1;waiting=0;lost='';}
  const canCall=()=>!!ctx.canEdit?.('followups')&&state.captainOps.results!==false;
  const answerable=f=>callable(f)&&(f.status||'open')==='open'&&canCall();
  const callSheet=f=>followupSheet(f,answerable(f)?resultForm(f):'');
@@ -588,6 +619,7 @@ export function captainOps(ctx){
  function standOnNote(){const note=sheet.querySelector('.order-answer>.postponed-note');if(note){note.tabIndex=-1;note.focus({preventScroll:true});note.scrollIntoView({block:'nearest',behavior:'instant'});}}
  async function click(a,v,b){
   const route=state.route;
+  if(await reply.click(a,v,b))return;
   if(a==='ops-appointment'){choose(b.closest('form'),v);return;}
   if(a==='ops-result'){
    const form=b.closest('form');
@@ -602,9 +634,9 @@ export function captainOps(ctx){
   if(a==='ops-tab'&&route==='versions'){slice(route).filter=v;paint(route);return;}
   if(a==='ops-tab'){setFilter(route,v);return;}
   if(a==='ops-clear'){const st=slice('rounds');st.captain='';st.offset=0;st.result=null;void load('rounds');return;}
-  if(a==='ops-page'){const st=slice(route);st.offset=Math.max(0,st.offset+(v==='next'?OPS_PAGE:-OPS_PAGE));void load(route);return;}
+  if(a==='ops-page'){const st=slice(route);if(route==='decisions'&&v==='next')st.after[st.offset/OPS_PAGE]=st.result.rows.at(-1).id;st.offset=Math.max(0,st.offset+(v==='next'?OPS_PAGE:-OPS_PAGE));void load(route);return;}
   if(a==='ops-followup'){openFollowup(v);return;}
-  if(a==='ops-decision'){openDecision(v);return;}
+  if(a==='ops-decision')return openDecision(v);
   if(a==='ops-round'){openRound(v);return;}
   if(a==='ops-round-next'){await withBusy(b,nextRound,'جارٍ التحميل…');return;}
   if(a==='ops-round-read'){if(at)await withBusy(b,()=>roundAgain(at),'جارٍ التحميل…');return;}
@@ -632,12 +664,13 @@ export function captainOps(ctx){
    ctx.setBusy(false);ctx.setDirty(false);if(!after||after()===false){await ctx.closeSheet();ctx.notify(done);}
    void load(state.route);void loadSummary();
   }catch(e){
-   if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');}
+   if(session===ctx.session()&&form.isConnected){error.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');controls.forEach(c=>c.disabled=false);form.removeAttribute('aria-busy');if(form.id==='ops-decision-form')ctx.pass?.failed('decision',form.dataset.id,e);}
   }finally{ctx.setBusy(false);free();}
  }
  // It ended before she sent hers: said first, and the page behind it is read again.
  function standOnEnded(){sheet.querySelector('.ops-ended')?.focus({preventScroll:true});ctx.again?.();}
  async function submit(form,submitter){
+  if(form.id==='decision-reply'||form.id==='decision-again')return reply.submit(form);
   if(form.id==='ops-decision-form'){
    const answer=form.elements.answer.value.trim(),close=submitter?.value==='close';
    if(!answer){form.querySelector('#ops-form-error').textContent='يلزم كتابة الرد أولًا.';form.elements.answer.focus();return true;}
@@ -647,7 +680,12 @@ export function captainOps(ctx){
     const now=d&&await readDecision(d);
     if(now&&['status','answer','answered_at'].some(k=>(now[k]??null)!==(d[k]??null))){ended=now;return;}
     await backend.answerDecision(form.dataset.id,answer,close);
-   },close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.',submitter||undefined,()=>{if(!ended)return false;showDecision(ended,{ended:{kept:answer}});standOnEnded();});
+   },close?'أُرسل الرد وأُغلق الطلب.':'أُرسل الرد إلى الكابتن.',submitter||undefined,()=>{
+    if(ended){showDecision(ended,{ended:{kept:answer}});standOnEnded();ctx.pass?.settled('decision',ended);return;}
+    if(!ctx.pass?.holds('decision',form.dataset.id))return false;
+    showDecision({...d,status:close?'closed':'answered',answer,answered_by:'',answered_at:new Date().toISOString()},{told:close?'أُرسل الرد وأُغلق الطلب':'أُرسل الرد إلى الكابتن'});
+    ctx.pass.decided('decision',form.dataset.id,'answer');
+   });
    return true;
   }
   if(form.id==='ops-round-form'){
@@ -675,5 +713,5 @@ export function captainOps(ctx){
  document.addEventListener('change',e=>{const field=e.target.closest?.('[data-ops-field="captain"]');if(!field||state.route!=='rounds')return;const st=slice('rounds');st.captain=field.value;st.offset=0;st.result=null;void load('rounds');});
  // A click anywhere on a follow-up row opens its history (the order number stays the keyboard entry point).
  document.addEventListener('click',e=>{const tr=e.target.closest?.('tr[data-ops-followup]');if(!tr||e.target.closest('button,a,input,select,label'))return;if(getSelection()?.toString())return;openFollowup(tr.dataset.opsFollowup);});
- return {load,roundAgain,click,submit,orderResult,reset,openById,openRow};
+ return {readDecision,showDecision,decisionPage,load,roundAgain,click,submit,orderResult,reset,openById,openRow};
 }

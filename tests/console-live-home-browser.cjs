@@ -139,8 +139,9 @@ test('without the live line the page says so and reads the light numbers every m
  assert.ok((await page.locator('.live-said').textContent()).includes(said));
  assert.match(await page.locator('.topbar .live-state').textContent(),/يُحدَّث كل دقيقة/);
  const n=name=>reads(page,name);
- for(let i=0;i<10;i++){await page.clock.fastForward(30000);await page.waitForTimeout(60);}
- await quiet(page);
+ // A read starts a moment after its minute. A jump of the clock before it has started moves it to the next step, and every
+ // later read with it, so each step ends when its reads have come.
+ for(let i=0;i<10;i++){await page.clock.fastForward(30000);await quiet(page);}
  const [light,heavy]=[await n('admin_pending_inventory_invoices'),await n('admin_attention')];
  assert.ok(light>=4&&light<=6,'about once a minute, not '+light);
  assert.ok(heavy>=1&&heavy<=2,'about once in five, not '+heavy);
