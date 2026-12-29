@@ -43,7 +43,9 @@ files.push('console-record-bar.js','console-way.js','console-queue.js','console-
 files.push('console-waiting.js','console-notices.js','console-notices.css');
 files.push('console-live.js','console-live-view.js','console-live.css','console-home-live.js');
 files.push('console-feedback.js','console-errors.js','console-access.js','console-feedback.css');
-files.push('console-runout.js','console-leadership-api.js');
+files.push('console-runout.js','console-stock-days.js','console-stock-days.css','console-leadership-api.js');
+files.push('console-decision-reply.js','console-decision-reply.css');
+files.push('console-pass.js','console-pass-page.js','console-pass.css');
 files.push('console-evening.js','console-evening-page.js','console-evening.css');
 files.push('console-sheets.js','console-results.js','console-phone-lists.js','console-phone-lists.css');
 files.push('console-daily-search.js','console-picker.js','console-daily-sequence.js','console-team-work.js','console-team-work.css','console-daily-home.js','console-daily-home.css','console-daily-nav.js','console-daily-nav.css','console-daily-profile.js','console-daily-profile.css','console-daily-tables.js','console-daily-tables.css','console-daily-views.js','console-daily-views.css');
@@ -63,6 +65,7 @@ files.push('health.html','health.js','health.css');
 files.push('packages/naturecare-ui/src/limited-fetch.js','console-webp.js');
 files.push('console-nature-ai.js','console-nature-ai.css');
 files.push('console-downloads.js','console-downloads.css','console-downloads-feed.js','console-downloads-media.js','console-downloads-media.css');
+files.push('console-push-sw.js','console-push.js','console-push.css');
 files.push('console-telecom-sw.js','console-telecom.js','console-telecom-views.js','console-telecom-pricing.js','console-telecom.css');
 for (const file of fs.readdirSync(path.join(root,'console-assets'),{withFileTypes:true})) {
   if (file.isFile()) files.push('console-assets/'+file.name);

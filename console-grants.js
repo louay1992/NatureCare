@@ -25,12 +25,14 @@ const READ_ACTIONS = new Set([
  'ca-excel','ca-print','ca-export-cancel','ca-filter','ca-history-filter','ca-report-retry',
  'appearance','ambience','keys-help','keys-close','close','search','search-close','search-result','search-retry','route','refresh','logout','profile','menu','sidebar-toggle',
  // A read that failed is asked for again.
- 'waiting-open','waiting-retry','notifications','notice-open','notice-read','notices-all','notices-more','notices-filter','notices-every','notices-retry','notices-refresh','order-reread','order-known-retry','home-retry','trends-retry','audit-retry','payment-stats-retry','coverage-retry','inventory-retry','inv-terms-retry','peer-summary-retry',
+ 'waiting-open','waiting-retry','notifications','notice-open','notice-read','notices-all','notices-more','notices-filter','notices-every','notices-retry','notices-refresh','push-settings','push-on','push-later','push-others','push-again','order-reread','order-known-retry','home-retry','trends-retry','audit-retry','payment-stats-retry','coverage-retry','inventory-retry','inv-terms-retry','peer-summary-retry',
  'popover-close','record-back','link-copy','link-retry','way','filter-off','filters-off','order','order-status','order-view','order-sort','order-stale','order-filters-reset','order-filter-clear',
  'exchanges','exchanges-menu','orders-reload','orders-page','orders-export','order-quick','product','gallery','cat-one','cat-tab','cat-status','cat-view','cat-rankings','cat-marketer-tiers','cat-gallery-plans','cat-price-guidance','cat-launch','cat-family',
  // Captains' payments and expenses: reading staff page through them and open one; its decision stays a write control.
  'creq-tab','creq-open','creq-page','creq-refresh',
  // «ما بقي قبل نهاية اليوم» only reads and opens; the receipt of a payment there stays a write control.
+ // The pass over what waits: its steps; each decision in it is the button of its own section.
+ 'pass-start','pass-next','pass-later','pass-again-all','pass-again','pass-read','pass-reload','pass-follow',
  'evening-open','evening-back','evening-refresh','evening-load','evening-retry','evening-all','evening-record','evening-held',
  'list-clear','peer-clear','inv-clear','inv-filter','ca-clear','creq-clear','incs-reset',
  'cat-reload','cat-filters-reset','category-filter','province-filter','coverage-company','gaps-toggle','team-details','team-members',
@@ -38,7 +40,7 @@ const READ_ACTIONS = new Set([
  'fs-open-user','fs-submit','fs-select','fs-refresh','fs-clear','fs-prev','fs-next','fs-people-retry','fs-people-clear','fs-people-prev','fs-people-next',
  'fs-export-excel','fs-export-pdf',
  'finance-captain','pickup-details','pickup-status','pickups-clear','pickups-refresh','pickup-cash-retry','pickup-cash-sort','ops-followup','ops-round','ops-round-next','ops-round-read','ops-copy',
- 'ops-decision','ops-refresh','ops-page','ops-status','ops-tab','ops-clear','export-inventory','inventory-tab','inventory-product',
+ 'ops-decision','ops-next','ops-read','ops-day','ops-hours','ops-lowest','ops-only','ops-refresh','ops-page','ops-status','ops-tab','ops-clear','export-inventory','inventory-tab','inventory-product',
  'inventory-warehouse','inventory-page','invoice-view','invoice-tab','invoice-page','transfer-view','transfer-page',
  'transfer-retry','part-retry','part-renew','audit-page','inv-tab','inv-open','inv-strip','inv-retry','inv-page','inv-proof','inv-qr-show',
  'inv-statement-page','ship-tab','ship-order','ship-page','ship-retry','ship-clear','ship-fees-clear',
@@ -70,6 +72,8 @@ const READ_ACTIONS = new Set([
 export function isSectionWriteControl(control) {
  // What a call to a customer ended with is drawn only for who may write the follow-ups, whichever section shows the order.
  if (control.closest?.('[data-call-result]')) return false;
+ // The proposed transfer is drawn only for who may write the transfers, on the page of a warehouse (console-stock-days.js).
+ if (control.closest?.('[data-restock]')) return false;
  const action = control.dataset.action;
  if (action) return !READ_ACTIONS.has(action) && !(action === 'edit' && /^product:[^:]+$/.test(control.dataset.value));
  if (control.form?.id === 'appearance-form') return false;

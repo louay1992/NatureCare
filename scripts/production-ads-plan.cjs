@@ -361,6 +361,15 @@ laterConsoleFiles.push('20261231080000_stock_low_rule.sql', '20261231081000_cons
   '20261231082000_console_notifications.sql', '20261231083000_audit_log_changes.sql');
 // A captain's cash beside a pickup reads the custody, the pickups and the transfers of the chain above.
 laterConsoleFiles.push('20261231084000_pickup_captain_cash.sql');
+// The days in the proposed transfer: it replaces a console function and reads the helpers of 20261231080000.
+laterConsoleFiles.push('20261231085000_transfer_draft_days.sql');
+// A captain's question answered with its action: it calls the steps on the orders above and changes three functions of the chain.
+laterConsoleFiles.push('20261231090000_decision_resolve.sql');
+// The closed rounds that wait come oldest first: one function of the captains' work, written again.
+laterConsoleFiles.push('20261231090500_rounds_oldest_first.sql');
+// The console's phone notices patch the withdrawal request and the browser registration of the chain above, and take the map
+// from a notice to its section from the notification centre.
+laterConsoleFiles.push('20261231091000_console_push.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

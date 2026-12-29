@@ -2,7 +2,7 @@ import { sendTwice } from "./outside.ts";
 export type FcmAccount = { project_id: string; client_email: string; private_key: string };
 export type NativeTarget = { installation_id: string; fcm_token: string; binding_id: string; app_scope: string; live_tracking?: boolean; live_tracking_notes?: boolean };
 /** `signal`: a silent data-only message with nothing but its kind, the binding and the app scope (accessSignalMessage). */
-export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string; tracking?: Record<string, unknown>; signal?: "access_revoked" };
+export type PushPayload = { title: string; body: string; tag?: string; url?: string; order_id?: string; pickup_id?: string; tracking?: Record<string, unknown>; signal?: "access_revoked"; ttl?: number };
 const DEFAULT_FCM_PROJECT_ID = "naturecare-a7173";
 
 export function parseFcmAccount(raw: string | undefined, expectedProjectId?: string): FcmAccount | null {
@@ -29,8 +29,18 @@ const DEFAULT_APP_ORIGIN = "https://naturecare-operations.netlify.app";
 function baseOrigin(appOrigin?: string) {
   try { return new URL(appOrigin || DEFAULT_APP_ORIGIN).origin; } catch (_) { return DEFAULT_APP_ORIGIN; }
 }
+/** A notice to an administrator names a place of the console, else the notification centre. The installed app (1.x, no longer
+ *  built) takes /admin and /admin.html alone, so a press there opens its own start page. */
+function consoleUrl(target: string | undefined, base: string) {
+  try {
+    const url = new URL(target || "", base);
+    if (url.origin === base && url.pathname === "/console" && url.searchParams.has("open")) return url.pathname + url.search;
+  } catch (_) { /* the centre */ }
+  return "/console?open=notifications";
+}
 export function notificationUrl(scope: string, payload: PushPayload, appOrigin?: string) {
   const base = baseOrigin(appOrigin);
+  if (scope === "admin") return consoleUrl(payload.url, base);
   // The storefront parser is shared. Only its internal route uses this name.
   if (scope === "supervisor") scope = "marketer";
   const fallback = "/" + scope + ".html";
@@ -104,7 +114,7 @@ export function createFcmSender(account: FcmAccount, http: typeof fetch = fetch,
           // Older marketer versions retain their system notification. Opted-in installations use the native receiver.
           ? { priority: "HIGH", ttl: "3600s", restricted_package_name: packageFor(device.app_scope, preview),
             notification: { title: payload.title, body: payload.body, channel_id: "order_updates", tag: payload.tag || undefined, visibility: "PRIVATE" } }
-          : { priority: "HIGH", ttl: ["marketer", "supervisor"].includes(device.app_scope) ? "3600s" : "86400s", restricted_package_name: packageFor(device.app_scope, preview) }
+          : { priority: "HIGH", ttl: ["marketer", "supervisor"].includes(device.app_scope) ? "3600s" : (payload.ttl ?? 86400) + "s", restricted_package_name: packageFor(device.app_scope, preview) }
       } }), signal: AbortSignal.timeout(10000)
     }));
     const result = await response.json();
