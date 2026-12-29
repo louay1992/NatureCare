@@ -70,6 +70,12 @@ export const draftIsOld = (draft: { at: number }, now: number) => !Number.isFini
 export const pendingStep = (checkable: boolean, absent: boolean): "check" | "ask" => (checkable && !absent ? "check" : "ask");
 /** What a failed read-only check means: the server answered that it has no such operation, or nothing is known. */
 export const checkOutcome = (problem: WriteProblem): "absent" | "unknown" => (problem.definitive && !problem.connection ? "absent" : "unknown");
+
+/** Only the transfer receipt RPC's precise "missing" answer permits an explicit choice.
+ * Missing endpoints, policy failures and other application errors leave the receipt unknown. */
+export const transferNotFound = (problem: WriteProblem) =>
+  problem.definitive === true && !problem.connection && problem.status === 400 &&
+  problem.code === "P0001" && /^التحويل غير موجود[.]?$/.test(problem.message ?? "");
 export const movedNote = "تغيّرت البيانات منذ عرضها. حدّثنا الصفحة بآخر ما لدى الخادم؛ راجعيها ثم قرّري من جديد.";
 export const offNote = "هذه الخدمة غير متاحة الآن.";
 

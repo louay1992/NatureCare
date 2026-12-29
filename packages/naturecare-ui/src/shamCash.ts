@@ -1,6 +1,8 @@
 // The server owns the funds, destination, payment note, receipt and every status transition.
 export type TsaIntent = {
   id: string;
+  // Set on authorized lookups by an alternate creation key. All actions use the canonical id.
+  request_id?: string;
   kind: "deposit" | "captain" | "sale";
   order_id: string | null;
   scope: "delivery" | "shipping" | null;
@@ -22,6 +24,11 @@ export type TsaIntent = {
   verification?: { stage: "waiting" | "lookup" | "reading" | "delayed"; next_seconds: number | null } | null;
   receipt: object | null;
 };
+
+export function matchesDeposit(row: TsaIntent, id: string, amount?: number) {
+  if (!id || !row.id || row.kind !== "deposit" || (amount !== undefined && row.amount !== amount)) return false;
+  return row.id === id || (row.request_id === id && amount !== undefined);
+}
 
 export const noticeDuration = 10_000;
 export const canProceed = (elapsed: number, copied: boolean) => copied && elapsed >= noticeDuration;

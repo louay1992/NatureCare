@@ -22,6 +22,7 @@ import {wayTo} from './console-way.js';
 import {createNotices} from './console-notices.js';
 import {blankWaitingWork,waitingItems,waitingKey,waitingReader} from './console-waiting.js';
 import {trendsPanel,paintTrends,paintToday} from './console-charts.js';
+import {paintPassLine,passReader} from './console-pass.js';
 import {EVENING_ROUTE,EVENING_TITLE,eveningFrame,paintEveningLine,untilTurn} from './console-evening.js';
 import {SPLIT_ROUTES,desktop,phone,calm,byHand,afterPaint,watchFolds,paintTabbar,setMenuExpanded,createNavigator,watchViewport,watchBars,markCurrent,holdList,stepRecord,openerOf,recordOpeners,pressed,focusKey,findByKey,keepFocus} from './console-shell.js';
 import {sectionPermissions,grantedRoutes,isSectionWriteControl} from './console-grants.js';
@@ -38,7 +39,7 @@ import {arabicError,arabicFailure,arabicFetch,missingFunction,noAnswer,unknownOu
 import {have,bring,arrived,later,partOf,faultOf,bringQuietly,
  cursor,showSequence,watchOrderPage,COMING,numberOrders,bindUserProfile,refreshGallery,prepareGallery,appendGallery,transitionController,otpWindowController,profitabilityController,peerTransfersController,
  financialStatementsController,custodyReconciliationController,diagnosticsController,excelReport,excelRead,cancelExcelJobs,inventoryChangesFromCells,movementTable,invoiceStates,packSheet,packSync,
- packMax,packPaint,packDone,editStockInvoice,drawInvoiceDetails,invoiceDetails,drawTransfer,transferDetails,transferStatus,shippingController,coverageEditor,coverageMode,editCoverageBands,readCoverageEditor,
+ packMax,packPaint,packDone,editStockInvoice,drawInvoiceDetails,invoiceDetails,drawTransfer,daysWait,openProposal,daysEntry,transferDetails,transferStatus,shippingController,coverageEditor,coverageMode,editCoverageBands,readCoverageEditor,
  updateCoverageEditor,investController,thresholdForm,thresholdValues,thresholdProblem,showThresholdProblem,thresholdSync,manageMarketerHomeCards,createClubCentre,createGoalsAdmin,createAdFunding,createTsa,createDownloadStudio,createNatureLab,createIntroCenter,createBackupCenter,expressPanel,launchCentre,pricingSheet,bindPlans,
  createTelecom,watchSpeed,createPartnerSpace,inviteFields,invitePayload,inviteResult,copyLink,choosePartner,partnerRequest,manageAppLogos,manageAmbience,syncSupervisorLimits,tiersSheet,bindTiers,guidanceSheet,
  bindGuidance,editForm,leaderOptions,syncSalesParent,mediaRow,orderSheet,productSheet,orderEditLine,syncPaymentCap,userSheet,adminInviteForm,ADMIN_SCOPES,readPermissions,paintPermissions,chooseSet,restoreLevels,chosenLevels,accountLevels,accessPreview,accessSaid,teamSheet,readTeamDirectory,teamWorkAction,teamWorkInput,
@@ -46,14 +47,14 @@ import {have,bring,arrived,later,partOf,faultOf,bringQuietly,
  catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,catalogueLines,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,offerForm,
  offerQueueOf,offerValues,offerPending,offerProblem,offerField,showOfferProblem,offerSync,filterOfferPicker,offerSpan,offerPreviewView,offerMatches,sortOffers,offerWhere,offerEffect,offerGiven,
  studioSideController,famOf,reportBody,reportRange,reportMessage,damascusToday,dateKey,saleState,importTemplateData,parseImportCells,importSignature,importRequestId,
- importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE,createAdminAi,revisionsBlock,captainOps,decisionSheet,captainRequestsController,incentivesController,incentiveSettingsController,
+ importSheet,importList,importProgress,importActions,importStatusCell,IMPORT_PAGE,createAdminAi,revisionsBlock,captainOps,captainRequestsController,incentivesController,incentiveSettingsController,
  phoneProblem,readOrderDraft,draftPayload,orderCreateSheet,syncOrderPhone,priceRequest,summaryState,summaryView,totalView,createLabel,CALL,callerPhone,mayBePostponed,fillFromCustomer,withdrawFilled,knownView,
  oldNoteView,areaHint,areaOptions,whoView,linesView,lineStock,pickSource,watchPickers,createListSteps,createOrderSteps,createPriceTable,personalReturnDialog,exchangeDesk,orderReturnDialog,
  availabilityController,inquiriesController,waitSupplyController,localPhone,staffRoleFields,areaFields,syncStaffTeam,
- payAll,runoutRow,underOf,fillable,fillTo,readAudit,productHistory,historyView,createQueue,createDecisions,createEvening,pickupChoice,assignedWords} from './console-parts.js';
+ payAll,runoutRow,underOf,fillable,fillTo,readAudit,productHistory,historyView,createQueue,createDecisions,createEvening,createPass,createPush,pickupChoice,assignedWords} from './console-parts.js';
 import {STATUS_FILTERS,blankRunout,runoutQuery,hasRunout,RUNOUT_STATES,RUNOUT_SIZE,blankAudit,DECISION_SECTIONS,
  blankPeerTransfers,PEER_ROUTES,FINANCIAL_STATEMENTS_ROUTE,CUSTODY_AUDIT_ROUTE,blankDiagnostics,blankStock,blankInvoices,STOCK_PAGE_SIZE,blankTransfers,blankShipping,blankInvest,blankUsers,PAGE_SIZE,USER_KINDS,
- blankTeams,TEAM_PAGE,LEADERSHIP_ROUTE,blankCatalogue,blankOrders,blankOrderFilters,serverFilters,activeFilters,QUICK_VIEWS,stockQuery,rememberOrderFilters,rememberOrderPageSize,ORDER_PAGE,blankCaptainOps,OPS_ROUTES,OPS_PAGE,blankCaptainRequests,REQUESTS_ROUTE,
+ blankTeams,TEAM_PAGE,LEADERSHIP_ROUTE,blankCatalogue,blankOrders,blankOrderFilters,serverFilters,activeFilters,QUICK_VIEWS,stockQuery,stockRead,stockPage,fillTarget,rememberOrderFilters,rememberOrderPageSize,ORDER_PAGE,blankCaptainOps,OPS_ROUTES,OPS_PAGE,blankCaptainRequests,REQUESTS_ROUTE,
  REQUEST_PAGE,blankIncentives,INCENTIVES_ROUTE,blankIncentiveSettings,INCENTIVE_SETTINGS_ROUTE,blankInquiries,blankWaitSupply,WAIT_ROUTE} from './console-state.js';
 import {newOrderDraft,newLine,orderDrafts,forgetTypedReturns} from './console-drafts.js';
 import {createAccessWatch} from './console-access.js';
@@ -248,7 +249,9 @@ const adminAi=later('assistant',()=>createAdminAi({
  openSource:openAdminAiSource,
 }),{isOpen:()=>false});
 const blankPaymentStats=()=>({result:null,loading:false,error:''});
-const state={waitingWork:blankWaitingWork(),rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},pickupCash:blankCash(),paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),runout:blankRunout(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),incentiveSettings:blankIncentiveSettings(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest(),waitSupply:blankWaitSupply(),inquiries:blankInquiries()};
+// What the pass over what waits has to say to the home page (console-pass.js).
+const blankPass=()=>({account:()=>state.user&&!state.adsOnly&&!state.partnerOnly?{canEdit,full:()=>!state.scoped}:null,waits:null,kept:{},open:null});
+const state={pass:blankPass(),waitingWork:blankWaitingWork(),rail:readRail(),trends:{result:null,loading:false,error:''},route:'home',coverageOptions:null,coverageError:'',diagnostics:blankDiagnostics(),pickups:{result:null,loading:false,error:''},pickupCash:blankCash(),paymentStats:blankPaymentStats(),data:blankData(),query:'',filters:{},loaded:false,error:'',synced:null,name:'',loading:false,user:null,compact:false,users:blankUsers(),teams:blankTeams(),orders:blankOrders(),catalogue:blankCatalogue(),audit:blankAudit(),stock:blankStock(),runout:blankRunout(),invoices:blankInvoices(),transfers:blankTransfers(),pendingInvoices:null,captainOps:blankCaptainOps(),captainRequests:blankCaptainRequests(),incentives:blankIncentives(),incentiveSettings:blankIncentiveSettings(),peerTransfers:blankPeerTransfers(),shipping:blankShipping(),invest:blankInvest(),waitSupply:blankWaitSupply(),inquiries:blankInquiries()};
 const transition=later('settings',()=>transitionController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)}));
 const otpWindow=later('settings',()=>otpWindowController({state,backend,render,verifyAccess,confirm:confirmAction,verifyOwner:report=>OwnerMfa.ensure(report)}));
 function readRail(){try{return localStorage.getItem(RAIL_KEY)==='rail';}catch{return false;}}
@@ -269,21 +272,24 @@ const stepIn=depth=>nav.push({ncSheet:depth,on:state.route,...(onList()&&{list:o
 const captainHome=captainSummary({state,backend,session:()=>generation,homeChanged:()=>homeChanged()});
 const requestsHome=requestsSummary({state,backend,session:()=>generation,homeChanged:()=>homeChanged(),render:()=>render()});
 const peerHome=peerSummary({state,backend,session:()=>generation,homeChanged:()=>homeChanged(),routesChanged:()=>paintSections(openRoutes(),menuRoute())});
+// What the sections tell the pass over what waits, once it is there (console-pass-page.js).
+let passWork=null;
+const passHooks=Object.fromEntries(['holds','decided','settled','failed'].map(name=>[name,(...x)=>passWork?.hooks[name](...x)]));
 // Captain operations (follow-ups, decisions, rounds): screens in console-captain-ops.js, wired to the console's session.
 const captainWork=later('captains',()=>captainOps({state,backend,summary:captainHome,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,navigate:r=>navigate(r),closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:(html,at=null)=>{editor=null;dirty=false;openSheet(html,{at});},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,held:()=>held(false),setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},live:()=>live,
  // What a call to a customer ended with: who may record it, and where it goes on from (the record in place of another, the
  // row a phone goes back to, the page of the order).
- canReceive:()=>canEdit('rounds')&&canEdit('finance'),receive:(round,b)=>receiveInRound(round,b),beside:()=>state.route===EVENING_ROUTE,drawing:()=>modalGeneration,
+ canReceive:()=>canEdit('rounds')&&canEdit('finance'),receive:(round,b)=>receiveInRound(round,b),beside:()=>state.route===EVENING_ROUTE||!!passWork?.open(),drawing:()=>modalGeneration,
  // The page «ما بقي قبل نهاية اليوم», when it is the one behind the record.
- again:()=>{if(state.route===EVENING_ROUTE)evening?.soon();},nextRounds:id=>state.route===EVENING_ROUTE?evening?.rounds(id):null,
+ pass:passHooks,again:()=>{if(state.route===EVENING_ROUTE)evening?.soon();},nextRounds:id=>state.route===EVENING_ROUTE?evening?.rounds(id):null,
  canEdit:route=>canEdit(route),leaveGuard,reading:route=>{if(route==='followups')void learnOrderSteps();},replaceRecord:(html,record)=>{clickInSheet=false;openSheet(html,{record});},returnTo:el=>{returnFocus=el;returnKey=focusKey(el);},
  // open: the order is still what is open; the lists are read again either way.
  async readOrder(id,{saved=false,open=true}={}){const session=generation,shown=modalGeneration;if(saved)await refreshAfterWrite('orders');if(open&&session===generation&&sheet.open&&shown===modalGeneration)await showOrder(id,{again:true});}}),{loadSummary:captainHome.loadSummary,quietSummary:captainHome.quietSummary});
 // «تأكيد الدفعات والمصاريف» (console-captain-requests.js): what captains declared, decided here; also the gate before a receipt.
 const requestsWork=later('requests',()=>captainRequestsController({state,backend,summary:requestsHome,sheet,render:()=>render(),homeChanged:()=>homeChanged(),...feedback,closeSheet:()=>closeSheet(),verifyAccess:()=>verifyAccess(),
  openSheet:html=>{editor=null;dirty=false;openPayment(html);},openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},session:()=>generation,isBusy:()=>busy,setBusy:v=>{busy=v;},setDirty:v=>{dirty=v;},
- live:()=>live,drawing:()=>modalGeneration,edit:v=>edit(v),afterDecision:()=>{if(state.route==='finance'||sheet.querySelector('[data-captain-account]'))void refreshAfterWrite('orders');}}),{loadSummary:requestsHome.loadSummary,quietSummary:requestsHome.quietSummary});
+ pass:passHooks,live:()=>live,drawing:()=>modalGeneration,edit:v=>edit(v),afterDecision:()=>{if(state.route==='finance'||sheet.querySelector('[data-captain-account]'))void refreshAfterWrite('orders');}}),{loadSummary:requestsHome.loadSummary,quietSummary:requestsHome.quietSummary});
 // A payment received inside a captain's round (console-captain-ops.js): what comes before its form, and the form, stand over the round.
 // Back brings the round again, and so does the receipt once it is recorded. depth: how deep the round itself stands.
 let paying=null;
@@ -335,21 +341,22 @@ const opsSection=(route,attr,field,plain,read)=>({route,attr,slice:()=>state.cap
 // warehouse's own counts above it.
 const inside=()=>state.route==='stock'&&!!state.stock.warehouse;
 const pageSlice=(model,field)=>({get result(){return model()[field];},set result(page){model()[field]=page;},get loading(){return model().loading;}});
-const inventorySection=({model,field='page',offset='offset',rpc,params,size=()=>STOCK_PAGE_SIZE,...section})=>({
- slice:(slice=>()=>slice)(pageSlice(model,field)),size,offset:()=>Number(model()[field]?.offset)||0,key:()=>JSON.stringify([rpc,params()]),total:page=>Number(page.total)||0,
+const inventorySection=({model,field='page',offset='offset',rpc,params,ask=()=>[rpc,params()],size=()=>STOCK_PAGE_SIZE,...section})=>({
+ slice:(slice=>()=>slice)(pageSlice(model,field)),size,offset:()=>Number(model()[field]?.offset)||0,key:()=>JSON.stringify(ask()),total:page=>Number(page.total)||0,
  async read(){
-  const asked=params(),[page,counts]=await Promise.all([backend.rpc(rpc,asked),inside()?backend.rpc('admin_inventory_warehouses'):null]);
+  const [rpc,asked]=ask(),[page,counts]=await Promise.all([backend.rpc(rpc,asked),inside()?backend.rpc('admin_inventory_warehouses'):null]);
   if(!Array.isArray(page?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
-  return {...inventoryRows(page),offset:asked.p_offset||0,asked:askedOf(rpc,asked),extra:counts};
+  return {...inventoryRows(stockPage(page)),offset:asked.p_offset||0,asked:askedOf(rpc,asked),extra:counts};
  },
- extra(counts){if(counts)state.stock.warehouses=counts;},first(){model()[offset]=0;void loadInventory({paging:1});},...section});
+ // The proposed transfer of the warehouse is counted again with them (its number stands beside theirs).
+ extra(counts){if(counts){state.stock.warehouses=counts;void readDays({again:true})?.then(()=>{if(inside())paintInventory();});}},first(){model()[offset]=0;void loadInventory({paging:1});},...section});
 const inventorySections={
  invoices:inventorySection({route:'invoices',attr:'data-invoice-row',active:()=>invoiceRoute(),model:()=>state.invoices,rpc:'inventory_invoice_page',params:()=>invoiceQuery(),
   plain:()=>!state.invoices.search&&state.invoices.status==='all'&&(inside()||!state.invoices.warehouse)}),
  transfers:inventorySection({route:'transfers',attr:'data-transfer-row',active:()=>transferRoute(),model:()=>state.transfers,rpc:'stock_transfer_page',params:()=>transferQuery(),
   plain:()=>state.transfers.status==='all'&&(inside()||!state.transfers.warehouse)}),
  // Every change of stock is told by its warehouse: another warehouse's touches neither of these two.
- stock:inventorySection({route:'stock',attr:'data-stock-row',active:()=>inside()&&state.stock.tab==='inventory',model:()=>state.stock,rpc:'admin_inventory_page',params:()=>stockQuery(state.stock),
+ stock:inventorySection({route:'stock',attr:'data-stock-row',active:()=>inside()&&state.stock.tab==='inventory',model:()=>state.stock,ask:()=>stockRead(state),
   size:()=>state.stock.pageSize||STOCK_PAGE_SIZE,hears:signal=>thisWarehouse(signal),gapMs:5000,plain:()=>!state.stock.search&&!state.stock.category&&state.stock.availability==='all'}),
  movements:inventorySection({route:'stock',topics:['stock'],attr:'data-movement-row',active:()=>inside()&&state.stock.tab==='movements',model:()=>state.stock,field:'movements',offset:'movementOffset',
   rpc:'admin_inventory_movements',params:()=>({p_warehouse:state.stock.warehouse,p_offset:state.stock.movementOffset}),hears:signal=>thisWarehouse(signal),gapMs:5000,plain:()=>true}),
@@ -420,7 +427,7 @@ const live=consoleLive({state,canRead,html:()=>renderPage(state),render:()=>rend
    plain:()=>!activeFilters(state.orders.filters).length&&!state.orders.filters.statuses?.length,
    read:()=>backend.orders(serverFilters(state.orders.filters),state.orders.offset,state.orders.pageSize||ORDER_PAGE),first(){state.orders.offset=0;void loadOrders({paging:1});}},
   followups:opsSection('followups','data-ops-followup','filter','postponed',s=>backend.followups(s.filter,s.offset)),
-  decisions:opsSection('decisions','data-ops-decision','status','open',s=>backend.decisions(s.status,s.offset)),
+  decisions:opsSection('decisions','data-ops-decision','status','open',s=>captainWork.decisionPage(s)),
   [REQUESTS_ROUTE]:{route:REQUESTS_ROUTE,attr:'data-creq-row',slice:()=>state.captainRequests,size:()=>REQUEST_PAGE,offset:()=>state.captainRequests.offset,
    key:()=>{const s=state.captainRequests;return JSON.stringify([s.status,s.kind,s.method,s.captain,s.q,s.offset]);},
    total:r=>{const s=state.captainRequests;return s.kind||s.method||s.captain||s.q?0:Number(r.counts?.[s.status])||0;},
@@ -488,13 +495,14 @@ const SORTED={
  products(){paintCatalogueResults();const field=document.querySelector('#page .nc-sort-field');if(field)field.outerHTML=sortField(state,'products');},
  joins(){state.teams.memberships.offset=0;paintTeams();},practice(){state.teams.practice.offset=0;paintTeams();}
 };
-const sorts=createSorts({probe:()=>backend.listsSort(),reveal:revealPaged,own:{orders:()=>state.orders.filters.sort,stock:()=>state.stock.sort,runout:()=>state.runout.sort},read:(list,value)=>SORTED[list.split(':')[0]](value),
+const sorts=createSorts({probe:()=>backend.listsSort(),reveal:revealPaged,own:{orders:()=>state.orders.filters.sort,stock:()=>stockQuery(state.stock).p_sort,'stock:days':()=>state.stock.sort,runout:()=>state.runout.sort},read:(list,value)=>SORTED[list.split(':')[0]](value),
  learned(){if(state.route==='orders')ordersLater();else if(state.route==='teams')paintTeams();else if(state.route==='staff')paintUsers();else if(inventoryRoute())paintInventory();}});
 state.sorts=sorts;
 // «صدرت نسخة جديدة» (console-version.js). Whatever a reload would lose holds the update back: what the browser itself would ask
 // about (unsaved), what is being saved, a form that is open, and rows that are ticked. Products stay ticked in the other sections,
 // where nothing says so: there they travel with the update.
-const version=createVersion({notify,state,user:()=>state.user?.id||'',held:()=>unsaved()||leaveGuard.saving()||investWork.uploading()||adminAi.held||editor!==null&&sheet.open||work.held||state.route==='catalogue'&&state.catalogue.selected.length>0,
+const occupied=()=>unsaved()||leaveGuard.saving()||investWork.uploading()||adminAi.held||editor!==null&&sheet.open||work.held||state.route==='catalogue'&&state.catalogue.selected.length>0;
+const version=createVersion({notify,state,user:()=>state.user?.id||'',held:occupied,
  ticked:{of:()=>state.catalogue.selected,put(ids){state.catalogue.selected=ids;}},
  record:()=>sheet.open&&!linked?returnKey:null,moved(y){if(sheet.open)listScroll=y;},spot:route=>({profitability,telecom,tsa:treasury,[FINANCIAL_STATEMENTS_ROUTE]:financialStatements,[CUSTODY_AUDIT_ROUTE]:custodyAudit}[route]?.spot),sorts,
  page:{of:route=>route==='catalogue'&&state.catalogue.page?.offset||0,put(route,offset){const c=state.catalogue;if(route==='catalogue')arrived('catalogue',()=>{c.page={offset,query:catalogueSlice(c,[],sorts.of('products')).query};});}}});
@@ -606,6 +614,8 @@ const menuRoute=()=>state.route===EVENING_ROUTE?'home':state.route;
 function canRead(route){return route===EVENING_ROUTE?openEvening():(state.routes||ROUTES).some(([id])=>id===route);}
 const sectionTitle=route=>fullRoutes.find(([id])=>id===route)?.[1]||'';
 function canEdit(route=state.route){return !state.scoped||state.permissions.get(sectionOf(route))==='write';}
+// Inside the pass over what waits, the right is that of the item on the screen: the home page has none of its own.
+const mayWrite=el=>passWork?.holds(el)?passWork.may():canEdit();
 function canApproveMembership(){return !!state.user&&state.route==='staff'&&!state.scoped&&!state.adsOnly;}
 // The section of an address, or of this step in the history: a record may stand over another section than its own (an order opened
 // from the home page), and its step says which.
@@ -613,7 +623,7 @@ function routeFromHash(hash){const on=hash===undefined?history.state?.on:null,{r
 function paintSectionControls(){
  for(const area of [$('page'),sheet]){
   // A record follows the right to its own section, whichever section it stands over.
-  const readOnly=!canEdit(area===sheet?recordKind(currentRecord||linked)?.section:undefined);
+  const readOnly=area===sheet&&passWork?.holds(sheet)?!passWork.may():!canEdit(area===sheet?recordKind(currentRecord||linked)?.section:undefined);
   for(const control of area?.querySelectorAll('[data-action],button[type="submit"],[data-transfer-operation],[data-cat-bulk],[data-select-all],[data-select-product],[data-select-family],[data-toggle-practice]')||[]){
    const hidden=(readOnly&&isSectionWriteControl(control))||
     (state.scoped&&control.dataset.action==='route'&&!canRead(control.dataset.value));
@@ -641,7 +651,7 @@ function clean(){
  messages.clear();
  work.reset();orderWork.reset();listSteps.reset();orderSteps=null;sorts.reset();priceWork.reset();keptFilters.stop();
  access.reset();
- orderDraft=null;evening?.reset();clearTimeout(turnTimer);captainHome.reset();captainWork.reset();closeContacts();numberLine.forget();orderLists.clear();
+ orderDraft=null;passWork?.leave();state.pass=blankPass();evening?.reset();clearTimeout(turnTimer);captainHome.reset();captainWork.reset();closeContacts();numberLine.forget();orderLists.clear();
  live.stop();
  forgetWhole();
  disposeTables?.();disposeTables=null;disposeRail?.();disposeRail=null;applyPreferences({});
@@ -655,7 +665,7 @@ function clean(){
  custodyAudit.reset();
  state.paymentStats=blankPaymentStats();
  state.attentionFailed=false;
- waitingWork.reset();notices.reset();state.waitingWork=blankWaitingWork();state.attentionOpen=false;telecomPlace=tsaPlace=null;
+ waitingWork.reset();notices.reset();push.reset();state.waitingWork=blankWaitingWork();state.attentionOpen=false;telecomPlace=tsaPlace=null;
  state.coverageOptions=null;state.coverageError='';lastNotice=null;forgetQueues();adminAi.reset();queueWork.reset();decisions.reset();state.adminAi=false;partnerSpace?.destroy();partnerSpace=null;state.partnerOnly=false;club?.destroy();club=null;goalsAdmin?.destroy();goalsAdmin=null;leadership?.destroy();leadership=null;teamRequests?.destroy();teamRequests=null;adFunding?.destroy();adFunding=null;state.adsOnly=false;state.isOwner=false;state.scoped=false;state.permissions=undefined;state.routes=undefined;searchServer=null;++searchRead;state.trends={result:null,loading:false,error:''};peerWork.reset();peerHome.reset();state.peerTransfers=blankPeerTransfers();shippingWork.reset();state.shipping=blankShipping();investWork.reset();state.invest=blankInvest();diagnosticWork.reset();OwnerMfa.reset();state.attention=null;state.pendingInvoices=null;state.pickups={result:null,loading:false,error:''};state.pickupCash=blankCash();state.users=blankUsers();state.teams=blankTeams();state.orders=blankOrders();state.catalogue=blankCatalogue();state.audit=blankAudit();importer=null;state.stock=blankStock();state.runout=blankRunout();state.invoices=blankInvoices();state.transfers=blankTransfers();state.captainOps=blankCaptainOps();state.captainRequests=blankCaptainRequests();requestsWork?.reset();state.incentives=blankIncentives();incentivesWork?.reset();state.incentiveSettings=blankIncentiveSettings();incentiveSettingsWork?.reset();state.waitSupply=blankWaitSupply();waitWork?.reset();state.inquiries=blankInquiries();inquiriesWork?.reset();availabilityRead++;stockRevision++;clearTimeout(accessTimer);state.user=null;state.loaded=false;state.data=blankData();state.error='';state.name='';state.synced=null;busy=false;dirty=false;editor=null;dialogs.reset();for(const d of document.querySelectorAll('dialog[open]'))d.close();sheet.replaceChildren();state.loading=false;root.innerHTML='';
 }
 function loginView(message=''){
@@ -793,7 +803,8 @@ async function boot(){
    try{applyPreferences(JSON.parse(localStorage.getItem(preferenceKey)||'{}'));}catch{applyPreferences({});}
    // An address of a record opens its section first. After a reload the record keeps the step it stood on; a link gets the list under it.
    const came=readAddress(location.hash),kept=came.record&&canRead(recordKind(came.record).section)&&history.state?.ncSheet||0;
-   state.route=location.hash?routeFromHash():routeFromHash('#'+preferredRoute(preferenceKey,state.routes||ROUTES));if(!kept&&state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon,state.routes||ROUTES);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);if(!kept)nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));if(told())void notices.bell();listOf(came.record);Object.assign(state,keptFilters.arrive(state.route));followClock();version.back();const read=refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});entering=read;void follow(came,{entry:kept});await read;
+   state.route=location.hash?routeFromHash():routeFromHash('#'+preferredRoute(preferenceKey,state.routes||ROUTES));if(!kept&&state.routes&&location.hash!=='#'+state.route)history.replaceState(null,'','#'+state.route);root.innerHTML=shell(state);disposeRail?.();disposeRail=setupRail(preferenceKey,notify,icon,state.routes||ROUTES);disposeTables?.();disposeTables=setupWorkTables(preferenceKey,state);if(!kept)nav.stamp(state.route);if(!state.adsOnly)void live.start(client).catch(e=>console.error(e));if(told())void notices.bell();listOf(came.record);Object.assign(state,keptFilters.arrive(state.route));followClock();version.back();const read=refresh().catch(e=>{console.error(e);const page=$('page');if(page&&snapshot===generation)page.innerHTML=pageFailure(e);});entering=read;if(!openPressed())void follow(came,{entry:kept});await read;
+   if(snapshot===generation&&pushAllowed())idle(()=>void push.resume());
  }catch(e){
   if(snapshot!==generation)return;
   const said=arabicError(e,'تعذّر التحقق من الدخول. يلزم التحقق من الإنترنت ثم إعادة المحاولة.');
@@ -835,10 +846,11 @@ const ordersLater=()=>{if(!state.orders.result||!state.orders.loading)drawSoon('
 const catalogueLater=()=>{const c=state.catalogue;if(!c.loading||c.tab!=='products')drawSoon('catalogue',paintCatalogue);};
 addEventListener('scroll',()=>{down=scrollY;},{passive:true});
 function render({stay=false}={}){if(!state.user||state.partnerOnly)return;waitingToDraw.delete(state.route);let stood=false;if(state.loaded&&have(partOf(state.route)))timeAnswers();const page=$('page');$('main')?.setAttribute('data-route',state.route);if(page){let now='';try{if(!have(partOf(state.route))){bringSection();if(page.firstElementChild?.dataset.partWait!==state.route||faultOf(partOf(state.route)))page.innerHTML=renderPage(state);}else if(state.route==='downloads'&&canRead('downloads'))mountDownloads(page);else if(state.isOwner&&state.route==='nature-ai'&&canRead('nature-ai'))mountNatureLab(page);else if(state.isOwner&&state.route==='intros')mountIntros(page);else if(state.isOwner&&state.route==='backups')mountBackups(page);else if(state.isOwner&&state.route==='telecom')mountTelecom(page);else if(state.isOwner&&state.route==='tsa')mountTsa(page);else if(state.route===EVENING_ROUTE&&page.querySelector('[data-evening-slot]')){/* it is brought up to date where it stands: a refresh rebuilds none of its rows */stood=true;continueSection();}else{const html=renderPage(state);stood=stay&&drawnHere()&&!!drawn.html&&patchHTML(page,drawn.html,html);if(!stood){const top=!returning&&down<8;page.toggleAttribute('data-from-top',top);page.innerHTML=html;if(top)layRest(page);}now=html;continueSection();}}catch(e){console.error(e);page.innerHTML=pageFailure(e);}drawn={route:state.route,html:now};if(!stood&&state.scoped&&!canEdit())page.insertAdjacentHTML('afterbegin','<p class="info-note console-read-note">قراءة فقط</p>');if(state.route==='catalogue')for(const box of page.querySelectorAll('[data-select-family][data-partial]'))box.indeterminate=true;if(state.route==='home'&&!state.scoped){paintTrends(page,state.trends);paintToday(page);syncAttention(state);mountWorkHome(state,backend,canRead);}const clubSlot=state.route==='points'&&page.querySelector('[data-club-slot]');if(clubSlot)clubCentre().mount(clubSlot);if(state.route==='investments'&&have('invest'))investWork.painted(page);const profitSlot=page.querySelector('[data-profitability-slot]');if(profitSlot)profitability.mount(profitSlot);const financialSlot=page.querySelector('[data-finance-statement-slot]');if(financialSlot)financialStatements.mount(financialSlot);const custodySlot=page.querySelector('[data-custody-audit-slot]');if(custodySlot)custodyAudit.mount(custodySlot);const goalsSlot=state.route==='my-goals'&&page.querySelector('[data-goals-admin-slot]');if(goalsSlot)goalsAdminPage().mount(goalsSlot);const adsSlot=state.route==='ad-funding'&&page.querySelector('[data-ad-funding-slot]');if(adsSlot)adFundingPage().mount(adsSlot);const leadershipSlot=state.route===LEADERSHIP_ROUTE&&page.querySelector('[data-leadership-slot]');if(leadershipSlot){const tab=state.filters.tab;if(tab){state.filters={...state.filters};delete state.filters.tab;}leadershipPage().mount(leadershipSlot,tab);}const requestsSlot=state.route==='teams'&&page.querySelector('[data-team-requests-slot]');if(requestsSlot){const focus=state.filters.focus==='requests';if(focus){state.filters={...state.filters};delete state.filters.focus;}teamRequestsPage().mount(requestsSlot,{focus});}}if(stood)syncViews(page);else mountViews(page,state,preferenceKey,{apply:applyDirectoryView,notify,confirmAction,icon,leaveGuard});keptFilters.sync();const eveningSlot=page?.querySelector('[data-evening-slot]');if(eveningSlot)evening?.mount(eveningSlot);paintSections(openRoutes(),menuRoute());document.title=`${state.route===EVENING_ROUTE?EVENING_TITLE:(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1]||'الإدارة'} · NatureCare`;paintHomeBadge();paintTabbar(menuRoute(),{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});markCurrent(currentRecord);nav.painted(listPlace());work.painted();learnPickupCash();version.drawn(state.route);const crumb=document.querySelector('.breadcrumbs b');if(crumb)crumb.textContent=state.route===EVENING_ROUTE?EVENING_TITLE:(state.routes||ROUTES).find(r=>r[0]===state.route)?.[1];if($('sync-label'))$('sync-label').textContent=state.synced?'آخر تحديث '+date(state.synced):'بانتظار تحميل البيانات';live.painted();ringBell();}
-async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج');if(ok)await authGate.logout({auth:client.auth,detach:()=>backend.kept.erase(),lock:()=>endSession(),reload:()=>location.reload()});}
+async function logout(){const ok=await confirmAction('تسجيل الخروج؟','تنتهي الجلسة على هذا المتصفح، وتمسح بيانات العمل من هذه الواجهة.','تسجيل الخروج'),notified=pushAllowed();if(ok)await authGate.logout({auth:client.auth,detach:()=>Promise.all([backend.kept.erase(),notified&&push.leave()]),lock:()=>endSession(),reload:()=>location.reload()});}
 function homeCount(){return attentionCount(state);}
 // A home source finished painting its rows: recount the list, name what failed, and update the menu badges.
-function homeChanged({still=false}={}){if(state.route==='home'){paintEveningLine(state);syncAttention(state,{still});paintHomeFaults(state);}paintHomeBadge();paintTabbar(menuRoute(),{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});}
+function homeChanged({still=false}={}){if(state.route==='home'){paintPassLine(state,homeOpen());paintEveningLine(state);syncAttention(state,{still});paintHomeFaults(state);}paintHomeBadge();paintTabbar(menuRoute(),{home:homeCount(),followups:Number(state.captainOps?.summary?.overdue)||0});passWork?.hooks.changed();}
+const homeOpen=()=>state.loaded&&!state.scoped?homeOrders(state):null;
 // A section that fails to draw shows its own error; the session and the rest of the console stay usable.
 function pageFailure(e){return `<section class="panel page-failure" role="alert"><span class="round-icon red">${icon('warning-circle')}</span><div><h2>تعذّر عرض هذا القسم</h2><p>بقية اللوحة تعمل كالمعتاد. يمكن إعادة المحاولة، وإن تكرر الخطأ يلزم إرسال التفاصيل التقنية إلى الدعم.</p><div class="button-row">${button('إعادة المحاولة','refresh','','primary','arrows-clockwise')}${button('الرئيسية','route','home','secondary')}</div><details><summary>التفاصيل التقنية</summary><code dir="ltr">${E(e?.message||String(e))}</code></details></div></section>`;}
 function paintHomeBadge(){
@@ -897,6 +909,7 @@ async function refreshScoped(){
   if(!have(partOf(route)))await bring(partOf(route));
   if(!current())return;
   const loaders={
+   home:()=>readPass(),
    [CUSTODY_AUDIT_ROUTE]:()=>custodyAudit.refresh(),
    orders:()=>Promise.all([loadOrders(),loadOrderLeaders()]),
    catalogue:loadCatalogue,teams:()=>Promise.all([loadTeams(),loadTeamOptions(),teamRequests?.reload()]),coverage:()=>loadCoverageOptions(false),
@@ -927,7 +940,8 @@ const waitingWork=waitingReader({state,read:()=>backend.waitingWork(),missing:mi
   if(known!==state.waitingWork.known&&['shipping','incentives'].includes(state.route)&&!state.loading)render();}});
 // Who has the bell: every account of the console's own sections.
 const told=()=>!!state.user&&!state.partnerOnly&&!state.adsOnly;
-backend.wrote=name=>{if(!told()||name==='admin_notifications_read')return;notices.soon();if(!state.scoped)waitingWork.soon();if(state.route===EVENING_ROUTE)evening?.soon();};
+const readPass=passReader({state,backend,session:()=>generation,changed:()=>homeChanged()});
+backend.wrote=name=>{passWork?.hooks.wrote(name);if(!told()||name==='admin_notifications_read'||/_push_/.test(name))return;notices.soon();if(!state.scoped)waitingWork.soon();if(state.route===EVENING_ROUTE)evening?.soon();};
 // «تحديث», the arrival and every full reading of the page.
 backend.refreshed=()=>{state.waitingWork.late=false;void waitingWork.load();notices.again(2000);};
 function refreshDirectory(route,inquiries){
@@ -1182,7 +1196,7 @@ async function openTarget(target,{kind='',inside=clickInSheet&&sheet.open}={}){
  const away=state.route!==way.section;
  if(way.record){
   if(state.scoped&&away){if(!await navigate(way.section))return false;inside=false;}
-  void follow({record:way.record},{inside,allowed:true,section:state.scoped?entering:null});return true;
+  void follow({record:way.record},{inside,allowed:true,section:state.scoped||!state.loaded?entering:null});return true;
  }
  // The window she followed it from belongs to the place she leaves.
  const {place}=way,ready=()=>{if(away&&sheet.open)sheet.close();PLACES[way.section]?.(place);};
@@ -1296,6 +1310,25 @@ async function withEvening(run){
  }
  if(here())return run(evening);
 }
+// «مرور سريع على ما ينتظر» (console-pass-page.js): loaded by its first «ابدأ». still: started from the keyboard, so nothing moves.
+async function withPass(){
+ await bring('pass');
+ return passWork??=createPass({state,backend,sheet,queue:queueWork,decisions,ops:captainWork,requests:requestsWork,...feedback,working,say:words=>live.say(words),showOrder:(id,x)=>showOrder(id,x),readPickup:id=>readPickup(id),
+  openRecord:(html,record)=>{editor=null;dirty=false;openSheet(html,{record});},record:()=>currentRecord,depth:()=>sheetDepth,forward:()=>{clickInSheet=false;},move:kind=>{if(kind)settle(kind);else delete sheet.dataset.motion;},
+  docked:()=>sheet.classList.contains('docked'),closeSheet:()=>closeSheet(),isBusy:()=>busy,typed:()=>leaveGuard.dirty('sheet'),session:()=>generation,route:()=>state.route,drawing:()=>modalGeneration,canRead:route=>canRead(route),
+  openOrders:homeOpen,homeChanged:()=>homeChanged(),left:()=>void readPass(),
+  // The row of the home page itself, or its list when the page does not show it.
+  follow(value){const at=value.indexOf(':'),action=value.slice(0,at),id=value.slice(at+1),row=document.querySelector(`#page [data-action="${action}"][data-value="${CSS.escape(id)}"]`);if(row)row.click();}});
+}
+async function passClick(a,v,b,still){
+ if(a!=='pass-start')return passWork?.click(a,v,b,still);
+ if(busy||passWork?.open())return;
+ if(sheet.open){await closeSheet();if(sheet.open)return;}
+ await withBusy(b,async()=>{const session=generation;
+  try{const pass=await withPass();if(session===generation&&state.route==='home')await pass.start({still});}
+  // Nothing was sent, only read: whatever the reason, she presses again.
+  catch{if(session===generation)notify('تعذّر تحميل القرارات. يمكن إعادة المحاولة.',{kind:'error',key:'pass'});}},'جارٍ التحميل…');
+}
 async function eveningClick(a,v,b){
  if(a==='evening-open'){eveningFrom=nav.position();return navigate(EVENING_ROUTE);}
  // The way back is the step she came by, so the home page stands where she left it.
@@ -1345,7 +1378,16 @@ sheet.addEventListener('close',()=>{
 // The window of a server without the notification centre (console-notices.js): the last hundred notices, as they were.
 const oldNotices=()=>openSheet(sheetHead('مركز الإشعارات','آخر 100 إشعار مسموح للحساب.')+`<div class="sheet-body notification-list">${state.data.notifications.map(n=>`<article><span class="round-icon blue">${icon('bell')}</span><div><h3>${E(n.title||'إشعار')}</h3><p>${E(n.body||n.message||'')}</p><small>${date(n.created_at)}</small>${n.kind==='peer_transfer'&&n.peer_transfer_id?button('عرض العملية','peer-notification',n.peer_transfer_id,'text','arrow-left'):''}</div></article>`).join('')||empty('لا إشعارات بعد','تظهر تحديثات العمل هنا بعد وصولها.','','','bell')}</div>`);
 const notices=createNotices({sheet,read:(...at)=>backend.notifications(...at),mark:args=>backend.markNotifications(args),canRead,notify,failure:arabicError,session:()=>generation,route:()=>state.route,
- allowed:()=>!state.scoped,open:(target,of)=>openTarget(target,{...of,inside:true}),openSheet:html=>{editor=null;dirty=false;openSheet(html);},old:()=>{editor=null;dirty=false;oldNotices();}});
+ allowed:()=>!state.scoped,open:(target,of)=>openTarget(target,{...of,inside:true}),openSheet:html=>{editor=null;dirty=false;openSheet(html);},old:()=>{editor=null;dirty=false;oldNotices();},shown(){if(have('push')||sheet.querySelector('.notice-centre'))void push.shown();}});
+// The notices of this phone (console-push.js): their settings in the centre, and the way from a pressed one to its work.
+const push=later('push',()=>createPush({sheet,rpc:(name,args)=>backend.rpc(name,args),keyUrl:DELIVERY_CONFIG.supabaseUrl+DELIVERY_CONFIG.functionsPath+'/send-push',apiKey:DELIVERY_CONFIG.supabaseAnonKey,
+ openSheet:(html,at)=>{editor=null;dirty=false;openSheet(html,at);},notify,user:()=>state.user?.id||'',session:()=>generation,failure:arabicError,recheck:()=>recheckAccess(),
+ occupied:()=>occupied()||!!passWork?.open()||!!document.querySelector('dialog[open]:not(#sheet,#command)'),
+ async clear(){if(busy)return false;if(command.open)command.close();if(sheet.open)await closeSheet();return !sheet.open;},notices,openTarget,openOrders,navigate,canRead,state}));
+const pushAllowed=()=>told()&&globalThis.Notification?.permission==='granted';
+// The address a pressed notice brought, at the start or from the worker to an open console. It waits for the account.
+let pressedNotice='';
+function openPressed(){const at=pressedNotice;if(!at||!told())return false;pressedNotice='';void need('push',()=>push.open(at));return true;}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&told())notices.again();});
 // The filters change only once the way is clear: a no to the leave question leaves the list as it was.
 // A second list of orders stands over hers for a while: the orders of one number (openNumberList, below). Each waits with its
@@ -1684,7 +1726,7 @@ for(const type of ['click','change','input'])document.addEventListener(type,e=>{
 // Beside its list on a desktop, or in a step of a record, a form with typed text is replaced by the next press: that press
 // waits for the leave question, and goes on after a yes. What only changes the list (LIST_ONLY) leaves the form alone.
 const LIST_ONLY=/^(popover-close|refresh|menu|sidebar-toggle|search|search-close|route|exchanges|express-panel|order-(status|stale|view|view-menu|filter-clear|filters-reset)|orders-(page|reload|export)|filter-off|filters-off|cat-(status|view|one|select-none|products-page|filters-reset)|(offer-filters|team|incs)-reset|inc-group|[a-z-]+-(tab|page|refresh|reload|clear|retry))$/;
-const STEP_AWAY=new Set(['evening-record','evening-receive','order','number-order','number-orders-back','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','queue-back','queue-skip','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
+const STEP_AWAY=new Set(['pass-next','pass-later','pass-read','evening-record','evening-receive','order','number-order','number-orders-back','edit','product','user-details','team-details','transfer-view','invoice-view','finance-captain','ops-followup','creq-open','inc-open','wsup-open','creq-cancel-step','queue-back','queue-skip','inc-step-cancel','inc-review-cancel','incs-edit-cancel','incs-step-cancel','peer-detail-back','peer-policy','directory-profile']);
 // A press that must wait: another save is on its way, or the last refresh failed and the screen may show what has changed
 // since. It says which, with the refresh beside it, and answers true; the silent return looked like a broken button.
 const TOOLS={'app-logos':'branding',ambience:'ambience','marketer-home-cards':'home-cards'};
@@ -2692,6 +2734,7 @@ function linkOrderProfiles(o,{passing=false}={}){
  if(have('captains'))captainWork.orderResult(o);
  else if(o?.postponed&&canEdit('followups')){const modal=modalGeneration;bring('captains').then(()=>{if(modal===modalGeneration&&sheet.open&&currentRecord?.id===o.id)captainWork.orderResult(o);},()=>{});}
  numberLine.sync({passing});
+ passWork?.hooks.order(o);
  const people=canRead('staff')?[['marketer',o.member_id||o.membership_id,o.marketer_phone,'ملف المسوّقة'],['captain',o.captain_id,o.captain_phone,'ملف الكابتن']].filter(([,id])=>id):[];
  const next=document.createElement('div');next.className='nc-profile-shortcuts';
  next.innerHTML=people.map(([role,id,phone,label])=>button(label,'directory-profile',[role,id,phone||''].join('~'))).join('');
@@ -3040,7 +3083,7 @@ function openSheet(content,{record=null,at=record,entry=0,passing=false,inside=f
   // closed sheet's history steps are dropped here, and the new step waits for that rewind to land (see the close event).
   if(sheetDepth>0){nav.rewind(sheetDepth);sheetDepth=0;}
   sheetOrigin=returnFocus=document.activeElement;returnKey=focusKey(returnFocus?.closest?.('[data-action]'));listScroll=scrollY;scrolledList=listPlace();sheetStack=[];sheetInner=null;
-  const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability');
+  const dock=!!record&&desktop()&&(SPLIT_ROUTES.has(state.route)||record.kind==='availability'||!!passWork?.open());
   sheet.classList.toggle('record',!!record);sheet.classList.toggle('docked',dock);holdList(record,()=>document.querySelector('.workspace')?.classList.toggle('has-record',dock),dock);
   currentRecord=record;linked=hash?at:null;stepHash=hash;sheet.innerHTML=content;dock?sheet.show():sheet.showModal();sheetDepth=entry||1;if(!entry)stepIn(1);
  }else if(inside||record&&sheet.classList.contains('record')&&clickInSheet&&!sameRecord(record,currentRecord)){
@@ -3578,7 +3621,9 @@ function sheetGone(record){
  clearTimeout(goingTimer);if(sheet.open)return;
  if(sheetGoing())sheet.inert=false;
  delete sheet.dataset.motion;goneRecord=null;
- holdList(record,()=>document.querySelector('.workspace')?.classList.remove('has-record'));
+ // A late close may see the rows of another list. Only the list that opened the record has a row to hold.
+ const undock=()=>document.querySelector('.workspace')?.classList.remove('has-record');
+ if(scrolledList===listPlace())holdList(record,undock);else undock();
  sheet.classList.remove('record','docked','nested','av-open');
 }
 async function managePractice(){
@@ -3624,7 +3669,7 @@ async function edit(value){
  if(!have(part))return need(part,()=>edit(value));
  dirty=false;
  if(kind==='limits'&&(!canRead('settings')||!canEdit('settings')))return;
- if(!canEdit()){
+ if(!mayWrite(sheet)){
   if(kind==='product'&&id&&canRead('catalogue')){
    const product=state.catalogue.data?.products.find(item=>item.id===id);
    if(product){editor=null;openSheet(productSheet(product,state.data),{at:{kind:'product',id}});attachProductSequence(id);}
@@ -3843,7 +3888,7 @@ document.addEventListener('input',async e=>{
 async function saveEditor(form,submitter,thenProduct=''){
  const sequence=submitter?.hasAttribute('data-save-next')&&editor?.kind==='team'?cursor(state,'teams',editor.id):null;
  const nextTeam=sequence?.result.rows[sequence.index+1]?.id;
- if(busy||!editor||!form.reportValidity()||!state.user||!canEdit())return;
+ if(busy||!editor||!form.reportValidity()||!state.user||!mayWrite(sheet))return;
  // «بدون كابتن» is a choice too: nothing chosen is not the same.
  if(editor.said&&!form.querySelector('[name=captain_id]:checked'))return;
  if(held())return;
@@ -4292,16 +4337,22 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  const warehouse=route==='stock'?stock.warehouse:target.warehouse;
  const current=()=>revision===stockRevision&&session===generation&&state.route===route;
  const field=target===stock&&stock.tab==='movements'?'movements':'page';
- const [rpc,params,offsetKey='offset']=runout?['admin_stock_runout',runoutQuery(runout)]:transferList?['stock_transfer_page',transferQuery()]:invoices?['inventory_invoice_page',invoiceQuery()]
-  :!warehouse?[]:field==='movements'?['admin_inventory_movements',{p_warehouse:warehouse,p_offset:stock.movementOffset},'movementOffset']:['admin_inventory_page',stockQuery(stock)];
+ let [rpc,params,offsetKey='offset']=runout?['admin_stock_runout',runoutQuery(runout)]:transferList?['stock_transfer_page',transferQuery()]:invoices?['inventory_invoice_page',invoiceQuery()]
+  :!warehouse?[]:field==='movements'?['admin_inventory_movements',{p_warehouse:warehouse,p_offset:stock.movementOffset},'movementOffset']:stockRead(state);
  target.loading=true;if(invoices||transferList)void sorts.learn();
- if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;paintInventory();}
+ if(!quiet){target.error='';target.paging=paging;target.pageError='';target.failed=null;}
+ // The days of the warehouse on screen, read beside its list: the two are drawn together, so that nothing moves afterwards.
+ let days=readDays({again:overview});
+ if(!quiet)paintInventory();
  try{
   if(runout){
    // The warehouses say who stands in each, and whether this server has the rule.
    const [page,list]=await Promise.all([inventoryPage(rpc,params,runout,offsetKey,current),overview||!stock.warehouses?backend.rpc('admin_inventory_warehouses'):null]);
    if(!current())return;
-   runout.page=page;if(list)stock.warehouses=list;
+   if(list)stock.warehouses=list;
+   // Its warehouse was not known before.
+   await (days||readDays());if(!current())return;
+   runout.page=page;
   }else if(route==='stock'&&(overview||!stock.warehouses)){
    const [list,attention]=await Promise.all([
     backend.rpc('admin_inventory_warehouses'),
@@ -4309,10 +4360,16 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
    ]);
    if(!current())return;
    if(attention)state.data.stockAttention=attention;
-   stock.warehouses=list;
+   stock.warehouses=list;days??=readDays();
+   if(target===stock&&field==='page'&&warehouse)[rpc,params]=stockRead(state);
   }
   if(!runout&&rpc){
-   const page=await inventoryPage(rpc,params,target,offsetKey,current);
+   // Another list does not wait for them.
+   const waits=rpc==='admin_stock_runout';if(days&&!waits)void days.then(()=>{if(current())paintInventory();});
+   let [page]=await Promise.all([inventoryPage(rpc,params,target,offsetKey,current),waits?days:null]);
+   if(!current())return;
+   // A server without the days: this warehouse as it always was.
+   if(waits&&stock.plain){[rpc,params]=stockRead(state);page=await inventoryPage(rpc,params,target,offsetKey,current);}
    if(current())target[field]=page;
   }
   if(current()){target.error='';target.pageError='';target.failed=null;}
@@ -4329,16 +4386,29 @@ async function loadInventory({overview=false,quiet=false,paging=null}={}) {
  finally{if(current()){const moved=paging&&!target.failed;target.loading=false;target.paging=null;paintInventory({top:!!moved});}}
 }
 
+// What the proposed transfer of a captain's warehouse is counted from, with the file that counts it (console-stock-days.js): read
+// once when the warehouse is opened and `again` after what changes it. Without it the list stands as it is, and the button is the
+// one of the low products. → a promise that never fails, or null when there is nothing to read.
+function readDays({again=false}={}){
+ const stock=state.stock,warehouse=fillTarget(state),held=stock.days?.warehouse===warehouse?stock.days:null;
+ if(!warehouse||held&&!held.failed&&!again)return held?.reading||null;
+ const days=stock.days={warehouse,draft:held?.draft||null,entry:held?.entry,loading:true,failed:false};
+ return days.reading=Promise.all([bring('stock-days'),backend.lowStockDraft(warehouse)]).then(([,draft])=>{
+  Object.assign(days,{entry:daysEntry,draft:draft?.max_cover==null?null:draft});
+  if(draft&&draft.max_cover==null)stock.plain=true;
+ }).catch(()=>{days.failed=true;days.draft=null;}).finally(()=>{days.loading=false;days.reading=null;});
+}
+
 // One page, stamped with the offset the server answered for (the pager reads it). A page past the end (the results
 // shrank) lands on the last page that has rows.
 async function inventoryPage(rpc,params,model,offsetKey,current) {
- const size=params.p_limit||STOCK_PAGE_SIZE,asked=askedOf(rpc,params);
- const page=await backend.rpc(rpc,params);
+ const size=params.p_limit||STOCK_PAGE_SIZE,asked=askedOf(rpc,params),own=model===state.stock&&offsetKey==='offset'?stockPage:x=>x;
+ const page=own(await backend.rpc(rpc,params));
  if(!Array.isArray(page?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
  if(current()&&!page.rows.length&&params.p_offset&&page.total>0){
   const offset=lastOffset(page.total,size);
   model[offsetKey]=offset;
-  const last=await backend.rpc(rpc,{...params,p_offset:offset});
+  const last=own(await backend.rpc(rpc,{...params,p_offset:offset}));
   if(!Array.isArray(last?.rows))throw Error('تعذّر قراءة الصفحة من الخادم.');
   return {...inventoryRows(last),offset,asked};
  }
@@ -4433,8 +4503,19 @@ async function showProductMovements(id,offset=0) {
 }
 
 // Opening boxes and assembling sachets by hand (admin_pack_action, stock write): a short sheet over the inventory.
-function openPack(value) {
+// The list that says how long a product lasts does not carry the pair of a sachet and its box: it is read when it is asked for.
+async function packPair(row,warehouse){
+ if(row&&!row.pack&&row.openable!=null)row.pack=(await backend.rpc('admin_inventory_page',{p_warehouse:warehouse,p_search:row.product_id,p_category:null,p_state:'all',p_sort:'name',p_offset:0,p_limit:1}))?.rows?.[0]?.pack;
+ return row;
+}
+async function openPack(value) {
  const [mode,id]=String(value).split(':'),stock=state.stock,row=stock.page?.rows.find(r=>r.product_id===id);
+ if(!row||busy)return;
+ if(!row.pack){
+  const session=generation,opens=modalGeneration;
+  try{await packPair(row,stock.warehouse);}catch(e){if(session===generation)notify(arabicError(e),{kind:'error'});return;}
+  if(session!==generation||opens!==modalGeneration)return;
+ }
  if(!row?.pack?.box||busy||!canEdit()||!inWarehouse(stock.warehouse))return;
  const w=stock.warehouses?.find(x=>x.id===stock.warehouse)||state.data.warehouses.find(x=>x.id===stock.warehouse);
  editor=null;dirty=false;
@@ -4491,7 +4572,7 @@ async function savePack(form) {
   packSync(form,open.pair);form.elements.boxes.focus({preventScroll:true});
   // The numbers may have moved (another order reserved stock): read the list again and let the sheet follow it.
   await loadInventory({quiet:true});
-  const row=state.stock.page?.rows.find(r=>r.product_id===open.product);
+  const row=await packPair(state.stock.page?.rows.find(r=>r.product_id===open.product),open.warehouse).catch(()=>null);
   if(row?.pack&&packOpen===open&&open.modal===modalGeneration&&form.isConnected){open.pair=row.pack;packPaint(form,row.pack);packSync(form,row.pack);}
  }finally{if(snapshot===generation)busy=false;}
 }
@@ -4567,7 +4648,9 @@ async function lowStockTransfer(warehouse='') {
  if(!have('stock'))return need('stock',()=>lowStockTransfer(warehouse));
  const session=generation;
  editor=null;dirty=false;
- openSheet(sheetHead('مناقلة للمخزون المنخفض',warehouse?'':'يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');
+ // The proposal waits in its own size, so that its window does not grow when it comes.
+ openSheet(warehouse&&state.stock.days?.draft?sheetHead('مناقلة مقترحة')+`<div class="restock">${daysWait(6)}</div>`
+  :sheetHead('مناقلة للمخزون المنخفض',warehouse?'':'يلزم اختيار مستودع الكابتن المطلوب تعبئته من المستودع الرئيسي.')+'<p class="padded" role="status">جارٍ تجهيز البيانات…</p>');
  const modal=modalGeneration,current=()=>session===generation&&modal===modalGeneration&&sheet.open;
  try{
   if(!warehouse){
@@ -4579,6 +4662,14 @@ async function lowStockTransfer(warehouse='') {
   }
   const draft=await backend.lowStockDraft(warehouse);
   if(!current())return;
+  if(draft.max_cover!=null){
+   await bring('stock-days');if(!current())return;
+   let shown;
+   openProposal(draft,{sheet,show:html=>{openSheet(html);shown=modalGeneration;},rpc:(name,args)=>backend.rpc(name,args),verify:verifyAccess,isCurrent:()=>session===generation&&shown===modalGeneration&&sheet.open,
+    lock:on=>{if(session===generation)busy=on;},dirty:on=>{if(session===generation)dirty=on;},
+    saved:async id=>{notify('حُفظت المسودة. لا يُحجز شيء قبل التجهيز.');await Promise.all([showStockTransfer(id),loadInventory({overview:true})]);}});
+   return;
+  }
   const problem=!draft.items?.length?['لا منتجات منخفضة في '+draft.warehouse,'كل منتجات هذا المستودع فوق حد المنخفض الآن.']
    :!draft.captains?.length?['لا كابتن مرتبط بـ'+draft.warehouse,'المناقلة تُسند إلى كابتن مستودع الوجهة. يلزم ربط كابتن فعّال بالمستودع ثم إعادة المحاولة.']
    :!draft.source_id?['لا مستودع رئيسي','يلزم تحديد المستودع الرئيسي قبل إنشاء المناقلات.']:null;
@@ -4648,10 +4739,7 @@ async function openAdminAiSource(link,response,view){
    }
    if(!decision||decision.id!==link.id)throw Error('طلب القرار غير موجود');
    if(!have('captains')){await bring('captains');if(!view.current())return;}
-   if(await leave(true)){
-    editor=null;dirty=false;
-    openSheet(decisionSheet(decision));
-   }
+   if(await leave(true))captainWork.showDecision(decision);
    return;
   }
   case 'transfer-picker':
@@ -4873,7 +4961,7 @@ document.addEventListener('click',async e=>{
  const link=e.target.closest('.nav-item,a.brand,a.tab-item,a.section-tab');if(link){if(!link.hash||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();if(link.matches('.section-tab')&&PEER_ROUTES.includes(link.hash.slice(1))){void peerWork.click('peer-route',link.hash.slice(1));return;}press(link.hash.slice(1),{motion:'fade'});return;}
  const toggle=e.target.closest('[data-toggle-practice]');if(toggle){await changePractice({action:'toggle',id:toggle.dataset.togglePractice,active:toggle.dataset.active==='true'},toggle);return;}
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,v=b.dataset.value||'';
- if(!canEdit()&&isSectionWriteControl(b))return;
+ if(!mayWrite(b)&&isSectionWriteControl(b))return;
  if(NEEDS_TURN.has(a)&&held(NEEDS_DATA.has(a)))return;
  if(a==='express-panel'&&!state.scoped)return void withBusy(b,()=>openExpress('',()=>b.isConnected),'جارٍ الفتح…');
  if(a==='directory-profile'&&canRead('staff')){const [role,id,phone]=v.split('~');return openDirectoryProfile(role,id,phone||'');}
@@ -4916,6 +5004,7 @@ document.addEventListener('click',async e=>{
  if(a==='cat-family'){const c=state.catalogue;c.folded=c.folded.includes(v)?c.folded.filter(x=>x!==v):[...c.folded,v];paintCatalogue();return;}
  if(a.startsWith('ops-'))return need('captains',()=>captainWork.click(a,v,b));
  if(a.startsWith('evening-'))return eveningClick(a,v,b);
+ if(a.startsWith('pass-'))return passClick(a,v,b,e.detail===0);
  if(a==='owner-check'){identity={};render();return;}
  if(a==='owner-identity'){void withBusy(b,()=>askIdentity(report=>OwnerMfa.ensure(report)),'جارٍ التحقق…');return;}
  if(a==='creq-home'){const {summary,pendingBy}=state.captainRequests;state.captainRequests={...blankCaptainRequests(),summary,pendingBy};navigate(REQUESTS_ROUTE);return;}
@@ -5202,6 +5291,7 @@ document.addEventListener('click',async e=>{
  if(a==='logout'){await logout();}
  if(a==='notifications'){notices.show();return;}
  if(/^notices?-/.test(a)){void notices.press(a,v,b);return;}
+ if(a.startsWith('push-'))return need('push',()=>push.press(a,v,b));
  if(a==='search-result'&&v==='order-all:all'){
   const search=plainTyped(searchQuery);command.close();if(await clearWay())openOrders({search});
   return;
@@ -5377,7 +5467,7 @@ document.addEventListener('input',e=>{if(e.target.closest?.('#page [data-inq-gro
 document.addEventListener('change',e=>{if(e.target.closest?.('#page [data-inq-group]')&&e.target.matches('[data-inq-kind],[data-inq-pick]'))inquiriesWork.event(e.target);if(e.target.closest?.('#wsup-settings-form'))waitWork.change(e.target);});
 document.addEventListener('input',e=>{if(e.target.id==='login-move-search')transition.filter();});
 document.addEventListener('submit',async e=>{
- if(!canEdit()&&e.target.id!=='appearance-form'&&e.target.closest('#page, #sheet')){
+ if(!mayWrite(e.target)&&e.target.id!=='appearance-form'&&e.target.closest('#page, #sheet')){
   e.preventDefault();return;
  }
  if(e.target.id==='sales-otp-delivery'){e.preventDefault();await otpWindow.delivery(e.target);return;}
@@ -5392,7 +5482,7 @@ document.addEventListener('submit',async e=>{
  if(e.target.id==='offer-form'){e.preventDefault();await saveOffer(e.target);return;}
  if(e.target.id==='cth-form'){e.preventDefault();await saveThreshold(e.target);return;}
  if(e.target.id==='pack-form'){e.preventDefault();await savePack(e.target);return;}
- if(e.target.id==='ops-decision-form'||e.target.id==='ops-round-form'){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
+ if(['ops-decision-form','ops-round-form','decision-reply','decision-again'].includes(e.target.id)){e.preventDefault();await captainWork.submit(e.target,e.submitter);return;}
  if(e.target.id==='creq-reject-form'){e.preventDefault();await requestsWork.submit(e.target);return;}
  if(['inc-pay-form','inc-review-form'].includes(e.target.id)){e.preventDefault();await incentivesWork.submit(e.target);return;}
  if(['incs-plan-form','incs-captain-form','incs-activate-form'].includes(e.target.id)){e.preventDefault();await incentiveSettingsWork.submit(e.target);return;}
@@ -5415,13 +5505,15 @@ leaveGuard.window(sheet,{scope:'sheet',busy:()=>busy,away:closeSheet});
 sheet.addEventListener('close',()=>{
  // A close event that arrives after the sheet was opened again belongs to the previous sheet: openSheet settled it.
  if(sheet.open)return;
- const depth=sheetDepth,opener=sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;paying=null;stepHash='';
+ // The line of the home page has its «ابدأ» again before the focus looks for it.
+ const passed=passWork?.leave();
+ const depth=sheetDepth,opener=!passed&&sheet.classList.contains('docked')?openerOf(sheetStack[0]?.record||currentRecord):null;sheetDepth=0;sheetStack=[];sheetInner=null;linked=null;paying=null;stepHash='';
  goneRecord=currentRecord;if(!sheetGoing())sheetGone(goneRecord);
  currentRecord=null;markCurrent(null);live.closed();numberLine.forget();
  if(depth>0)nav.rewind(depth);
  // Where the list stood is for that list alone: another one, or another section, that was entered meanwhile has its own place.
  if(phone()&&scrolledList===listPlace()&&Math.abs(scrollY-listScroll)>2)window.scrollTo({top:listScroll,behavior:'instant'});
- const target=opener||(returnFocus?.isConnected?returnFocus:findByKey(returnKey)),active=document.activeElement;
+ const target=passed?document.querySelector('[data-pass-line] .button')||document.querySelector('[data-pass-line]'):opener||(returnFocus?.isConnected?returnFocus:findByKey(returnKey)),active=document.activeElement;
  // The browser gives the focus back to where it was at the first opening (sheetOrigin): after steps, the open row is another.
  if(target&&(!active||active===document.body||active===sheetOrigin||active===sheet||sheet.contains(active)))target.focus({preventScroll:true});
  const from=orderFrom;orderFrom=null;if(from?.still())void reopenOrder(from);
@@ -5606,6 +5698,8 @@ client.auth.onAuthStateChange((event,session)=>{
  if(event==='SIGNED_OUT'&&state.user)endSession();
  else if(event==='SIGNED_IN'&&state.user&&session?.user?.id&&session.user.id!==state.user.id){clean();queueMicrotask(()=>void boot());}
 });
+if(/[?&]open=/.test(location.search)){pressedNotice=location.pathname+location.search;history.replaceState(history.state,'',location.pathname+location.hash);}
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='naturecare-console-open'){pressedNotice=String(e.data.url);openPressed();}});
 if(sessionStorage.getItem('naturecare-console-account-ready')==='1'){
  sessionStorage.removeItem('naturecare-console-account-ready');loginView('حُفظت كلمة المرور. يلزم تسجيل دخولك بالكلمة الجديدة.');
 }else void boot();

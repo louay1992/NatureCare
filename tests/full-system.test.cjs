@@ -72,6 +72,8 @@ test('full schema: roles, pricing snapshots, warehouses, delivery, returns, ship
    assert.equal(Number(await scalar('select earned from marketer_balances where marketer_id=$1',[id(5)])),5);
   });
   await t.test('shipping deducts once, rejects editing shipped items and restores returns',async()=>{
+   await db.query("select save_admin_push_subscription('https://fcm.googleapis.com/fcm/send/boss','key','auth')");
+   await db.query(`select admin_push_settings_save('{"status":true}',null)`);
    const before=Number(await scalar('select qty from stock where warehouse_id=$1',[id(3)]));
    const shipment=await scalar('select create_shipment($1,$2,null,$3::jsonb,null,null,$4,null,$5,null,10,15,$6)', ['شحنة اختبار','0900000001',items(2),id(5),id(6),id(3)]);
    await db.query("select set_shipment_status($1,'handed',null,true)",[shipment]);
@@ -83,10 +85,9 @@ test('full schema: roles, pricing snapshots, warehouses, delivery, returns, ship
    await db.query("select set_shipment_status($1,'returned',null,true)",[shipment]);
    assert.equal(Number(await scalar('select qty from stock where warehouse_id=$1',[id(3)])),before);
    const payload=await scalar('select payload from net.calls order by id desc limit 1');
-   assert.equal(payload.order_id,shipment);assert.match(payload.tag,/^notification:/);
-   assert.equal(new URL(payload.url,'https://test.invalid').searchParams.get('order'),shipment);
-   const {notificationUrl}=await import('../supabase/functions/_shared/fcm.ts');
-   assert.equal(new URL(notificationUrl('admin',payload),'https://test.invalid').searchParams.get('order'),shipment);
+   assert.deepEqual(Object.keys(payload).sort(),['kind','notice'],'the administration push leaves the database with the id of its notice only');
+   assert.equal(payload.kind,'console_notice');
+   assert.equal(await scalar('select order_id from notifications where id=$1',[payload.notice]),shipment,'and the notice still leads to its order');
   });
   await t.test('full carrier ledger and old open orders survive the previous client limits',async()=>{
    const before=(await scalar('select carrier_balances()')).find(x=>x.carrier_id===id(6));

@@ -40,8 +40,8 @@ export let watchPickers;
 const picker=()=>import('./console-picker.js').then(m=>{({watchPickers}=m);});
 export let exchangeDesk;
 const exchanges=()=>import('./console-exchanges.js').then(m=>{({exchangeDesk}=m);});
-export let captainOps,decisionSheet,followupsPage,decisionsPage,roundsPage,versionsPage;
-const captainOpsFile=()=>import('./console-captain-ops.js').then(m=>{({captainOps,decisionSheet,followupsPage,decisionsPage,roundsPage,versionsPage}=m);});
+export let captainOps,followupsPage,decisionsPage,roundsPage,versionsPage;
+const captainOpsFile=()=>import('./console-captain-ops.js').then(m=>{({captainOps,followupsPage,decisionsPage,roundsPage,versionsPage}=m);});
 export let captainRequestsController,captainRequestsPage;
 const captainRequests=()=>import('./console-captain-requests.js').then(m=>{({captainRequestsController,captainRequestsPage}=m);});
 export let studioMediaRow,studioIssues,readinessView,phonePreview,productStudio,cataloguePage,collectionForm,collectionItem,inspectMedia,filteredProducts,catalogueSlice,showResults,catalogueResults,catalogueBulk,catalogueRows,catalogueLines,allSelected,familyMarks,filterCounts,ISSUES,rankingsSheet,rankingsPreview,rankingsProblem,rankingsField,
@@ -60,8 +60,10 @@ export let investController;
 const invest=()=>import('./console-invest.js').then(m=>{({investController}=m);});
 export let investPage;
 const investViews=()=>import('./console-invest-views.js').then(m=>{({investPage}=m);});
-export let movementTable,invoiceStates,packSheet,packSync,packMax,packPaint,packDone,warehouseWorkspace,invoiceWorkspace;
-const stock=()=>import('./console-stock.js').then(m=>{({movementTable,invoiceStates,packSheet,packSync,packMax,packPaint,packDone,warehouseWorkspace,invoiceWorkspace}=m);});
+export let movementTable,daysWait,invoiceStates,packSheet,packSync,packMax,packPaint,packDone,warehouseWorkspace,invoiceWorkspace;
+const stock=()=>import('./console-stock.js').then(m=>{({movementTable,daysWait,invoiceStates,packSheet,packSync,packMax,packPaint,packDone,warehouseWorkspace,invoiceWorkspace}=m);});
+export let daysEntry,openProposal;
+const stockDays=()=>import('./console-stock-days.js').then(m=>{({entry:daysEntry,openProposal}=m);});
 export let runoutRow,underOf,fillable,fillTo;
 const runout=()=>import('./console-runout.js').then(m=>{({runoutRow,underOf,fillable,fillTo}=m);});
 export let editStockInvoice,drawInvoiceDetails,invoiceDetails;
@@ -128,6 +130,10 @@ export let auditPage,readAudit,productHistory,historyView;
 const audit=()=>import('./console-audit.js').then(m=>{({auditPage,readAudit,productHistory,historyView}=m);});
 export let createEvening;
 const evening=()=>import('./console-evening-page.js').then(m=>{({createEvening}=m);});
+export let createPass;
+const pass=()=>import('./console-pass-page.js').then(m=>{({createPass}=m);});
+export let createPush;
+const push=()=>import('./console-push.js').then(m=>{({createPush}=m);});
 export let createQueue;
 const queue=()=>import('./console-queue.js').then(m=>{({createQueue}=m);});
 export let createDecisions;
@@ -170,12 +176,14 @@ const PARTS={
  orders:{needs:['forms','steps'],files:[sequence],styles:['console-exchanges.css']},
  'new-order':{needs:['forms'],files:[orderCreate,picker]},
  exchanges:{files:[exchanges,()=>import('./console-exchange-views.js')],styles:['console-exchanges.css']},
- captains:{needs:['steps'],files:[captainOpsFile,orderPage]},
+ captains:{needs:['steps'],files:[captainOpsFile,()=>import('./console-decision-reply.js'),orderPage],styles:['console-decision-reply.css']},
  requests:{files:[captainRequests]},
  catalogue:{files:[catalogue,gallery,thresholds,availability,productPrices,supervisorPricing,investViews,sequence,()=>import('./catalogue-cover.js'),()=>import('./console-invest-product.js'),()=>import('./console-sales-programme.js')],styles:['console-product-prices.css']},
  // The file of one product: its investment terms are a tab of it.
  studio:{needs:['catalogue','forms','invest'],files:[]},
- stock:{files:[stock,runout,transfers,invoiceEditor]},
+ stock:{files:[stock,runout,transfers,invoiceEditor],styles:['console-stock-days.css']},
+ // How long a captain's stock lasts, and the transfer proposed from it: when such a warehouse is opened.
+ 'stock-days':{needs:['stock'],files:[stockDays]},
  excel:{files:[excel,inventory]},
  delivery:{files:[coverage,shipping]},
  'wait-supply':{files:[waitSupply,()=>import('./mobile-number.js')]},
@@ -202,6 +210,10 @@ const PARTS={
  evening:{needs:['captains','requests'],files:[evening],styles:['console-evening.css']},
  // One decision after another, from the home page, a notice or a section.
  decisions:{files:[queue,decisions,()=>import('./console-leadership-api.js')]},
+ // «مرور سريع على ما ينتظر»: every decision in it is the one of its own section.
+ pass:{needs:['decisions','captains','requests'],files:[pass],styles:['console-pass.css']},
+ // «إشعارات على هذا الهاتف»: with the notification centre, or when a notice of the phone was pressed.
+ push:{files:[push],styles:['console-push.css']},
  diagnostics:{files:[diagnostics,speed]},
  speed:{files:[speed]},
  assistant:{files:[adminAi,()=>import('./console-admin-ai-settings.js')]},

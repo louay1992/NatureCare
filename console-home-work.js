@@ -4,6 +4,7 @@
 import {money as M,counted,ago} from './console-model.js';
 import {attentionRow} from './console-views.js';
 import {arabicError,missingFunction} from './console-errors.js';
+import {waitingDecisions,waitingRequests} from './console-pass.js';
 import {followed,roundsOfDay,sentToday,workDay} from './console-evening.js';
 
 // ---- Follow-ups, decisions and rounds ----
@@ -31,9 +32,13 @@ export function captainSummary(ctx){
   // feature is not a failure.
   // How long the oldest overdue postponement has waited: exact only when every overdue row is on the first page.
   if(f.status==='fulfilled')learn(f.value);
+  // How many ask for a decision and since when, for the pass over what waits (console-pass.js).
+  const asked=d.status==='fulfilled'&&d.value&&!Array.isArray(d.value)?await waitingDecisions(d.value,offset=>backend.decisions('open',offset)).catch(()=>null):null;
+  // Who sent a round today is on the newest page, which is the last one when what waits comes oldest first.
+  const page=r.status==='fulfilled'&&Array.isArray(r.value?.rows)?r.value:null,newest=page?.oldest_first&&Number(page.open)>page.rows.length?await backend.rounds(null,'submitted',Number(page.open)-page.rows.length).catch(()=>null):page;
   const rows=f.status==='fulfilled'&&Array.isArray(f.value?.rows)?f.value.rows:[],starts=rows.map(x=>Date.parse(x.deliver_from)).filter(Number.isFinite);
   const overdueSince=starts.length&&starts.length>=count(f,v=>v.counts?.overdue)?new Date(Math.min(...starts)).toISOString():null;
-  return {decisions:count(d,v=>v.counts?.open),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,today:{key,sent:r.status==='fulfilled'&&Array.isArray(r.value?.rows)?sentToday(r.value.rows).map(x=>x.captain_id):[]},error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
+  return {decisions:count(d,v=>v.counts?.open),decisionsSince:asked?.oldest||null,decisionsFailed:d.status==='rejected'&&!missingFunction(d.reason),rounds:count(r,v=>v.open),overdue:count(f,v=>v.counts?.overdue),overdueSince,today:{key,sent:sentToday(newest?.rows||[]).map(x=>x.captain_id)},error:[d,r,f].some(x=>x.status==='rejected'&&!missingFunction(x.reason))};
  }
  async function loadSummary(){
   if(!state.user)return;
@@ -93,15 +98,20 @@ export function requestsHomeItem(summary){
 export function requestsHomePanel(summary){const item=requestsHomeItem(summary);return item?attentionRow(item):'';}
 export function requestsSummary(ctx){
  const {state,backend}=ctx,st=()=>state.captainRequests;let summaryRead=0,latestSummary=0;
- function applySummary(result,request,session){
+ function applySummary(result,request,session,whole=true){
   if(request<latestSummary||session!==ctx.session())return false;
   latestSummary=request;
   st().pendingBy=result?.pending_by_captain||{};
-  st().summary={count:Number(result?.counts?.pending)||0,total:Number(result?.pending_total)||0};
+  // A page of the section itself may be narrowed, or a later one: it says nothing of the oldest, nor of the matched transfers.
+  const count=Number(result?.counts?.pending)||0,was=st().byHand,matched=was?(st().summary?.count||0)-was.n:0;
+  st().byHand=whole?waitingRequests(result):{n:Math.max(0,count-matched),oldest:was?.oldest||null};
+  st().summary={count,total:Number(result?.pending_total)||0};st().summaryFailed=false;
   return true;
  }
- // Pending counts per captain (finance rows, the home row), read without touching the page's own list.
- const pending=()=>backend.rpc('admin_captain_payment_requests',{p_filter:{status:'pending'},p_limit:1,p_offset:0});
+ // Pending counts per captain (finance rows, the home row), read without touching the page's own list. Its rows, the oldest first,
+ // say which of them wait for a hand and since when (console-pass.js); the count of the server has the matched transfers too.
+ const HOME_ROWS=50;
+ const pending=()=>backend.rpc('admin_captain_payment_requests',{p_filter:{status:'pending'},p_limit:HOME_ROWS,p_offset:0});
  // For the live home page, which draws them where they stand (console-home-live.js).
  async function quietSummary(){
   const request=++summaryRead,session=ctx.session(),r=await pending();
@@ -111,12 +121,16 @@ export function requestsSummary(ctx){
  async function loadSummary(){
   if(!state.user)return;
   const request=++summaryRead,session=ctx.session();
+  // Nothing to show, and nothing that waits for the pass over what waits either.
+  const none=()=>{if(session===ctx.session()&&!st().byHand){st().byHand={n:0,oldest:null};ctx.homeChanged?.();}};
   try{const r=await pending();
-   if(!Array.isArray(r?.rows)||!applySummary(r,request,session))return;
+   if(!Array.isArray(r?.rows))return none();
+   if(!applySummary(r,request,session))return;
    if(state.route==='finance')ctx.render();
    const slot=document.querySelector('[data-captain-requests-slot]');if(slot&&state.route==='home'&&!slot.contains(document.activeElement))slot.innerHTML=requestsHomePanel(st().summary);
    ctx.homeChanged?.();
-  }catch{/* no access or an older server: nothing pending to show */}
+  }catch(e){/* no access or an older server: nothing pending to show */
+   if(missingFunction(e)||e.code==='PT403')none();else if(session===ctx.session()&&!st().summary){st().summaryFailed=true;ctx.homeChanged?.();}}
  }
  // The same answer, read by «ما بقي قبل نهاية اليوم».
  const known=r=>applySummary(r,++summaryRead,ctx.session());

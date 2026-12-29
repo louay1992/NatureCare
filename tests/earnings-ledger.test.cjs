@@ -145,6 +145,10 @@ test('earnings: accrual on delivery, payouts, rewards, deductions, return after 
    await one("select earnings_admin_adjust($1,$2,'reward',7,'أفضل مبيعات الأسبوع')",[id(501),who('marketer').uid]);
    await one("select earnings_admin_adjust($1,$2,'deduction',3,'تأخر تسليم العهدة')",[id(502),who('marketer').uid]);
    await one("select earnings_admin_adjust($1,$2,'deduction',3,'تأخر تسليم العهدة')",[id(502),who('marketer').uid]);
+   for(const args of [[who('marketer').uid,'reward',3,'تأخر تسليم العهدة'],[who('marketer').uid,'deduction',4,'تأخر تسليم العهدة'],
+     [who('marketer').uid,'deduction',3,'سبب مختلف'],[who('supervisor').uid,'deduction',3,'تأخر تسليم العهدة']]){
+    await assert.rejects(one('select earnings_admin_adjust($1,$2,$3,$4,$5)',[id(502),...args]),/مختلفة/);
+   }
    await assert.rejects(one("select earnings_admin_adjust($1,$2,'deduction',3,'')",[id(503),who('marketer').uid]),/السبب/);
    assert.equal(await balance('marketer'),9,'5 + 7 - 3, the repeated deduction counted once');
    const s=await mine('marketer');

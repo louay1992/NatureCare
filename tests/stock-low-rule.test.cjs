@@ -203,7 +203,10 @@ test('one low-stock rule for the home, the warehouse header, the list and the ru
 
   await t.test('the way back restores the three functions as they were',async()=>{
    await db.exec('reset role');
-   await db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification/stock-low-rule-rollback.sql'),'utf8'));
+   const back=name=>db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification',name),'utf8'));
+   // Postgres does not say that a function still reads what this drops, so it stops while the transfer draft does.
+   await assert.rejects(back('stock-low-rule-rollback.sql'),/transfer-draft-days-rollback\.sql/);
+   await back('transfer-draft-days-rollback.sql');await back('stock-low-rule-rollback.sql');
    assert.deepEqual(await definitions(),before);
    assert.equal(await one("select count(*)::int from pg_proc where proname in ('admin_stock_runout','stock_demand','stock_days_left')"),0);
   });

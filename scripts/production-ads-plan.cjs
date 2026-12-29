@@ -219,6 +219,8 @@ laterConsoleFiles.push('20261219140000_set_based_offers.sql');
 laterConsoleFiles.push('20261222100000_catalogue_rank_snapshot.sql');
 // The price helpers replace offer_map (20261219140000) and the pricing book's helpers (20261214120000, 20261214122000).
 laterConsoleFiles.push('20261222100500_catalogue_price_helpers.sql');
+// Launch query plans depend on later offer and pickup definitions.
+laterConsoleFiles.push('20261231093000_launch_query_plans.sql');
 // The subset core replaces the seller catalogue layers of 20261219011000, 20261219140000 and 20261222100000.
 laterConsoleFiles.push('20261222101000_catalogue_subset_core.sql');
 // The change log adds columns to the change table of 20261222100000 and reads offer_cover_fams (20261222101000).
@@ -335,6 +337,11 @@ laterConsoleFiles.push('20261230030000_storefront_studio.sql');
 // Owner-managed launch films follow the customer store rollout.
 laterConsoleFiles.push('20261227120000_managed_intros.sql');
 laterConsoleFiles.push('20261227233000_tsa_live_verification.sql');
+// These recovery operations need the complete settlement and transfer schema.
+laterConsoleFiles.push('20261231092000_seller_submission_result.sql', '20261231092100_financial_replays.sql',
+  '20261231092200_preserve_pickup_notifications.sql',
+  '20261231092300_stock_delivery_replays.sql', '20261231092400_plus_replays.sql',
+  '20261231092500_provider_replays.sql', '20261231092600_financial_receipt_lookup.sql');
 // The address book extends the existing customer order functions, after storefront V2.
 laterConsoleFiles.push('20261227234000_customer_address_book.sql');
 laterConsoleFiles.push('20261228010000_item_profit_choices.sql');
@@ -361,6 +368,15 @@ laterConsoleFiles.push('20261231080000_stock_low_rule.sql', '20261231081000_cons
   '20261231082000_console_notifications.sql', '20261231083000_audit_log_changes.sql');
 // A captain's cash beside a pickup reads the custody, the pickups and the transfers of the chain above.
 laterConsoleFiles.push('20261231084000_pickup_captain_cash.sql');
+// The days in the proposed transfer: it replaces a console function and reads the helpers of 20261231080000.
+laterConsoleFiles.push('20261231085000_transfer_draft_days.sql');
+// A captain's question answered with its action: it calls the steps on the orders above and changes three functions of the chain.
+laterConsoleFiles.push('20261231090000_decision_resolve.sql');
+// The closed rounds that wait come oldest first: one function of the captains' work, written again.
+laterConsoleFiles.push('20261231090500_rounds_oldest_first.sql');
+// The console's phone notices patch the withdrawal request and the browser registration of the chain above, and take the map
+// from a notice to its section from the notification centre.
+laterConsoleFiles.push('20261231091000_console_push.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');

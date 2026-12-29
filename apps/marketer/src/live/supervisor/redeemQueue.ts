@@ -20,20 +20,20 @@ async function drop(store: ClaimStore, id: string) {
   await store.write((await store.read()).filter((c) => c.id !== id));
 }
 
-/** Asks again for every request still waiting, except `skip` (the one about to be sent). `blocked` when one of them
- * still has no answer: no new request should leave before it has one. `settled` counts those answered either way. */
-export async function reconcile<T>(store: ClaimStore, send: Send<T>, final: Final, skip?: string): Promise<{ blocked: boolean; settled: number; answer?: T }> {
+/** Look up receipts without authorising an award. An unavailable endpoint, missing receipt or network
+ * failure never proves that a pending request was rejected. Only an explicit submit can do that. */
+export async function reconcile<T>(store: ClaimStore, lookup: Send<T | null>, skip?: string): Promise<{ blocked: boolean; settled: number; answer?: T }> {
   let blocked = false, settled = 0, answer: T | undefined;
   for (const claim of await store.read()) {
     if (claim.id === skip) continue;
     try {
-      // The server's answer to a replay is her balance and requests after it: kept, so the screen shows them even when
-      // the read that follows fails (review NC355-120).
-      answer = await send(claim);
+      const result = await lookup(claim);
+      if (result == null) { blocked = true; continue; }
+      answer = result;
       await drop(store, claim.id);
       settled++;
-    } catch (e) {
-      if (final(e)) { await drop(store, claim.id); settled++; } else blocked = true;
+    } catch {
+      blocked = true;
     }
   }
   return { blocked, settled, answer };

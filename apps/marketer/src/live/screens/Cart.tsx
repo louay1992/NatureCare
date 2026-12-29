@@ -10,6 +10,7 @@ import { rewardSaleLine } from "../plus/rewardAdvice";
 import { RewardAdvice, RewardVoucherEntry } from "../plus/RewardVoucherEntry";
 import { customerArea, recentAreas, recentCustomerOrder } from "../storefront/activity";
 import {PointCampaign} from "../storefront/PointCampaign";
+import { needsPaymentCheck } from "../submissionRecovery";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Keyboard, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { FlexSwitch } from "../../design/FlexSwitch";
@@ -1089,7 +1090,9 @@ export function CheckoutScreen({ cartShape = "bag", sales, catalog, hideAmounts,
       {stage === "review" && (
         <Card style={{ gap: space.sm }}>
           {recovering ? (
-            <Banner tone="warning" message="هذا طلب سبق إرساله ولم يصلنا تأكيده. اضغطي للتحقق من نفس الإرسال، ولن يُنشأ طلب ثانٍ." />
+            <Banner tone="warning" message={sales.pending && needsPaymentCheck(sales.pending)
+              ? "هذا طلب سبق إرساله ولم يصلنا تأكيده. عند الضغط نتحقّق أولاً، ونعيد الإرسال بالمعرّف نفسه فقط إذا لم نجد طلباً مؤكداً."
+              : "هذا طلب سبق إرساله ولم يصلنا تأكيده. اضغطي للتحقق من نفس الإرسال، ولن يُنشأ طلب ثانٍ."} />
           ) : wallet ? (
             sales.balanceQuote && (
               <>

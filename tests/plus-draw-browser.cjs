@@ -98,6 +98,7 @@ const { chromium } = require("playwright");
     assert.equal(await inside(), "١");
     await click("all");
     assert.equal(await inside(), "٣");
+    assert.deepEqual(await page.evaluate(() => window.calls.at(-1)[1].uids), ["t2", "t3"]);
     await page.evaluate(() => {
       window.state.result = [
         { index: 0, code: "NC-1", uid: "t1", fullName: "<span>اسم</span>", mine: true, stage: "pending" },

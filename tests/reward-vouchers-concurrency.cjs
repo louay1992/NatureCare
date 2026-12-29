@@ -40,6 +40,30 @@ const {company,id}=require('./goals-fixture.cjs');const {claims}=require('./data
  const rights=await c.call('Mira','select marketer_reward_vouchers()');assert.equal(rights.filter(v=>[v1,v2].includes(v.id)&&v.state==='used').length,1,'failed stock rolls back coupon use');
  console.log('reward voucher concurrent replay, single use and last-stock acceptance passed');
 
+ // A spin is keyed by the server-issued turn shared between devices. Drop
+ // the first pair of responses, read the committed history and retry it.
+ const wheel=await c.call('admin','select admin_reward_wheel_create($1)',[JSON.stringify({
+   operation:key(),title:'دوران من جهازين',starts_at:new Date(Date.now()-3600000).toISOString(),
+   ends_at:new Date(Date.now()+86400000).toISOString(),condition:'orders',threshold:1,spins_per_member:2,
+   prizes:[{kind:'points',value:17,label:'نقاط الدور',quantity:2,points_days:14}],
+ })]);
+ await c.call('admin',"select admin_reward_wheel_set_state($1,'active')",[wheel]);
+ await c.sell('Mira',key(),1,id(4));
+ const turn=await c.call('Mira','select marketer_reward_wheel()');
+ assert.equal(turn.spins,2);
+ const spin=client=>tx(client,'select marketer_spin_reward_wheel($1,$2)',[wheel,turn.next_request]);
+ await Promise.all([spin(a),spin(b)]);
+ const resumed=await c.call('Mira','select marketer_reward_wheel()');
+ assert.equal(resumed.spins,1);
+ assert.ok(resumed.next_request && resumed.next_request!==turn.next_request);
+ const retried=await spin(b);
+ assert.deepEqual(retried.draw,resumed.last_draw);
+ assert.equal(retried.next_request,resumed.next_request);
+ assert.equal(await c.count('select count(*) n from naturecare_private.reward_wheel_draws where campaign_id=$1',[wheel]),1);
+ assert.equal(await c.count('select count(*) n from naturecare_private.marketer_point_adjustments where member_id=$1 and points=17',[c.members.Mira]),1);
+ await c.call('admin',"select admin_reward_wheel_set_state($1,'closed')",[wheel]);
+ console.log('reward wheel concurrent replay, single award and unspent next turn passed');
+
  // The same authenticated member chooses from two devices. The first opening
  // wins, both replies reconcile to it and two claims issue one prize.
  const monthly = await c.call('admin','select admin_monthly_activity_save($1,2)',[JSON.stringify({
@@ -64,5 +88,37 @@ const {company,id}=require('./goals-fixture.cjs');const {claims}=require('./data
  assert.deepEqual(first.reward,again.reward);
  assert.equal(await c.count('select count(*) n from naturecare_private.marketer_point_adjustments where operation_id=$1',[first.reward.id]),1);
  console.log('monthly choice and claim concurrency passed');
+
+ // A supervisor reopens a cash redemption after a missing response. Her
+ // read must wait for the writer, but it cannot create an absent claim.
+ const owner=c.who('sup');
+ for(const client of [a,b])await client.query("select set_config('request.jwt.claims',$1,false)",[claims(owner.email,owner.uid)]);
+ await c.raw("select naturecare_private.supervisor_bonus_points($1,'wheel','test-recovery',200,now()+interval '5 days')",[owner.uid]);
+ const [reward]=await c.raw("insert into marketer_rewards(name,kind,points,cash,quantity,active) values('رصيد','cash',100,75,2,true) returning id");
+ const cashRequest=key(),before=await c.balance('sup');
+ const info=await c.call('sup','select supervisor_points()');
+ const args=[cashRequest,reward.id,100,{expected_revision:info.rewards.find(x=>x.id===reward.id).revision,expected_cash:75}];
+ const lookup=()=>b.query('select supervisor_redemption_result($1,$2,$3,$4) receipt',args).then(r=>r.rows[0].receipt);
+ assert.equal(await lookup(),null);
+ assert.equal(await c.balance('sup'),before);
+ await a.query('begin');
+ try{
+   await a.query('select supervisor_club_redeem($1,$2,$3,$4)',args);
+   const pending=Promise.allSettled([lookup()]);
+   const deadline=Date.now()+5000;
+   while(!(await main.query('select $1::int=any(pg_blocking_pids($2::int)) waiting',[a.processID,b.processID])).rows[0].waiting){
+     assert.ok(Date.now()<deadline,'the recovery read must wait for the award to commit');
+     await new Promise(resolve=>setTimeout(resolve,10));
+   }
+   await a.query('commit');
+   const [recovered]=await pending;
+   if(recovered.status==='rejected')throw recovered.reason;
+   assert.equal(recovered.value.claims[0].id,cashRequest);
+   assert.deepEqual((await lookup()).claims,recovered.value.claims);
+ }catch(error){await a.query('rollback');throw error;}
+ assert.equal(await c.balance('sup'),before+75);
+ assert.equal(await c.count('select count(*) n from naturecare_private.supervisor_point_uses where claim_id=$1',[cashRequest]),1);
+ console.log('supervisor redemption lookup creates nothing and waits for a single cash award');
+
  }finally{await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e);process.exit(1)});

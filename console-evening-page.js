@@ -16,12 +16,14 @@ import {FOLLOWED_FROM,ROUNDS_PAGE,followed,workDay,holding,missingRounds,roundsO
 // Eight lines of a group stand on the page, the rest behind «عرض الكل».
 const SHOWN=8,GROUPS=['missing','review','payments','decisions'];
 const cash=b=>Number(b?.balance)||0;
-// The rounds and the decisions come newest first, so the longest waits are on the last page. One that arrives between two reads
-// moves the pages: the last one is asked for again until the count stands.
+// A server that sorts what waits says «oldest_first», and its first page is the answer. An older one, and the decisions, come newest
+// first, so the longest waits are on the last page. One that arrives between two reads moves the pages: the last one is asked for
+// again until the count stands.
 async function oldest(read,total){
  for(let offset=0,tries=0;;){
   const page=await read(offset);if(!Array.isArray(page?.rows))throw Error('تعذّر التحميل. يمكن إعادة المحاولة.');
-  const all=Number(total(page))||0,last=Math.max(0,all-ROUNDS_PAGE);
+  const all=Number(total(page))||0;if(page.oldest_first)return {all,rows:page.rows};
+  const last=Math.max(0,all-ROUNDS_PAGE);
   if(last===offset||++tries>4)return {all,rows:[...page.rows].reverse()};
   offset=last;
  }

@@ -1,0 +1,116 @@
+/* A captain's question and its reply, which may change the order (console-decision-reply.js): in its own window, beside its list on a
+   desk and over the whole screen of a phone. */
+
+/* ---- the row of a list that begins with the oldest ---- */
+html[data-nc-style] #main .ops-decision.is-oldest p.ops-note { font-size: .92rem; line-height: 1.7; }
+html[data-nc-style] #main .ops-decision[data-current] { background: var(--nc-tint); box-shadow: inset -3px 0 var(--nc-accent); }
+@media (max-width: 1279px) {
+  .workspace.has-record .ops-decision { grid-template-columns: 42px minmax(0,1fr); }
+  .workspace.has-record .ops-decision > .button { grid-column: 2; justify-self: start; }
+}
+
+/* ---- the question ---- */
+html[data-nc-style] #sheet .dr-ask { margin: 0 0 12px; padding: 14px 16px; border-color: transparent; background: var(--nc-soft); }
+#sheet .dr-ask p { margin: 0; font-size: 1.02rem; line-height: 1.8; color: var(--nc-text); white-space: pre-line; overflow-wrap: anywhere; }
+#sheet .dr-ask small { display: flex; align-items: center; gap: 6px; margin-block-start: 6px; font-size: .875rem; font-weight: 600; color: var(--nc-warning); }
+#sheet .dr-ask small.is-past { font-weight: 400; color: var(--nc-muted); }
+#sheet .dr-ask .icon { inline-size: 16px; block-size: 16px; flex: none; }
+.dr-facts { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 16px; margin: 12px 0 16px; }
+.dr-facts > div { min-inline-size: 0; }
+.dr-facts dt { font-size: .875rem; line-height: 1.6; color: var(--nc-muted); }
+.dr-facts dd { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.6; color: var(--nc-text); overflow-wrap: anywhere; }
+#sheet .dr-why { margin: 0 0 14px; }
+
+/* ---- the decision ---- */
+.dr [hidden] { display: none !important; }
+.dr-choice { display: flex; flex-wrap: wrap; gap: 8px; min-inline-size: 0; margin: 0 0 14px; padding: 0; border: 0; }
+.dr-choice legend { margin-block-end: 6px; padding: 0; font-size: .875rem; color: var(--nc-muted); }
+.dr-choice label { position: relative; flex: 1 1 0; min-inline-size: max-content; cursor: pointer; }
+.dr-choice input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.dr-choice label > span { display: flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 48px; padding: 8px 10px; border: 1px solid var(--nc-border); border-radius: 12px; background: var(--nc-surface); color: var(--nc-text); font-size: 15px; transition: background-color .18s var(--ease-out,ease-out), border-color .18s var(--ease-out,ease-out); }
+.dr-choice b { font-weight: 600; }
+.dr-choice .icon { inline-size: 18px; block-size: 18px; flex: none; color: var(--nc-muted); }
+.dr-choice input:checked + span { border-color: var(--nc-accent); background: var(--nc-tint); box-shadow: inset 0 0 0 1px var(--nc-accent); color: var(--nc-accent); }
+.dr-choice input:checked + span .icon { color: inherit; }
+.dr-choice input:focus-visible + span { outline: 3px solid var(--nc-accent); outline-offset: 2px; }
+.dr-choice input:disabled + span { opacity: .7; }
+@media (hover: hover) and (pointer: fine) { .dr-choice input:not(:checked, :disabled):hover + span { background: var(--nc-soft); } }
+/* A short choice stands on the line of its question. */
+.dr-choice.dr-inline { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; }
+.dr-choice.dr-inline legend { float: inline-start; grid-column: 1; margin: 0; color: var(--nc-text); }
+.dr-choice.dr-inline label > span { min-block-size: 44px; padding-inline: 18px; border-radius: 999px; font-size: 14px; }
+.dr-choice.dr-inline .field-error { grid-column: 1 / -1; }
+
+html[data-nc-style] #sheet .dr .field { margin: 0 0 12px; }
+#sheet .dr :is(textarea, input:not([type=radio])) { min-block-size: 48px; font-size: 16px; line-height: 1.7; }
+#sheet .dr textarea { min-block-size: 48px; max-block-size: 40vh; resize: none; field-sizing: content; }
+#sheet .dr input[name=total] { text-align: right; }
+#sheet .dr input[name=total][aria-invalid] { border-color: var(--nc-negative); }
+#sheet .dr :is(.dr-door, .dr-agreed) { margin: -4px 0 14px; font-size: .92rem; line-height: 1.7; color: var(--nc-muted); }
+.dr-facts.dr-cost { margin: -2px 0 16px; }
+.dr-facts.dr-cost dd { font-size: .95rem; }
+.dr-facts.dr-cost:empty { margin: 0; }
+.dr-cap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: -4px 0 14px; }
+#sheet .dr-cap p { flex: 1 1 12rem; display: flex; gap: 8px; margin: 0; font-size: .92rem; line-height: 1.6; color: var(--nc-negative); }
+.dr-cap p .icon { inline-size: 20px; block-size: 20px; flex: none; margin-block-start: 2px; }
+.dr-cap .button { flex: none; min-block-size: 44px; }
+
+/* ---- another day ---- */
+.dr-days { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.dr-days .chip { min-block-size: 44px; padding: 6px 16px; border: 1px solid var(--nc-border); border-radius: 999px; background: var(--nc-surface); color: var(--nc-text); font: inherit; font-size: 14px; }
+.dr-days .chip[aria-pressed=true] { border-color: var(--nc-accent); background: var(--nc-tint); color: var(--nc-accent); font-weight: 700; }
+.dr-when { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 8px 14px; border: 1px solid var(--nc-border); border-radius: 12px; }
+.dr-when > .icon { inline-size: 20px; block-size: 20px; flex: none; color: var(--nc-accent); }
+.dr-when p { flex: 1; min-inline-size: 0; margin: 0; }
+.dr-when :is(b, p span) { display: block; line-height: 1.6; }
+.dr-when b { font-size: 1rem; color: var(--nc-text); }
+.dr-when p span { font-size: .92rem; color: var(--nc-muted); }
+.dr-when .button { flex: none; min-block-size: 44px; padding-inline: 8px; color: var(--nc-accent); font-weight: 600; }
+.dr-hours { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.dr-hours > .field { grid-column: auto; }
+
+/* ---- what reaches the captain ---- */
+.dr-sends { padding: 12px 14px 14px; border: 1px solid var(--nc-border); border-radius: 14px; background: var(--nc-surface); }
+.dr-sends h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: .95rem; font-weight: 700; color: var(--nc-text); }
+.dr-sends h3 .icon { inline-size: 18px; block-size: 18px; color: var(--nc-accent); }
+#sheet .dr-line { margin: 0 0 10px; font-size: 1rem; line-height: 1.7; color: var(--nc-text); white-space: pre-line; overflow-wrap: anywhere; }
+#sheet .dr-line.is-empty { color: var(--nc-muted); }
+html[data-nc-style] #sheet .dr .dr-sends .field { margin: 0; }
+#sheet .dr > .sheet-body > .form-error:not(:empty) { margin: 12px 0 0; }
+#sheet .dr > .sheet-body > .form-error:empty { display: none; }
+
+/* ---- refused, answered, done ---- */
+html[data-nc-style] #sheet .dr-reached p.ops-note { font-size: 1rem; line-height: 1.7; }
+.dr-refused { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--nc-warning) 42%, var(--nc-border)); border-radius: 14px; background: color-mix(in srgb, var(--nc-warning) 8%, var(--nc-surface)); color: var(--nc-text); }
+.dr-refused > .icon { inline-size: 24px; block-size: 24px; flex: none; color: var(--nc-warning); }
+.dr-refused p { flex: 1 1 12rem; min-inline-size: 0; margin: 0; }
+.dr-refused p b { display: block; font-size: 15px; line-height: 1.6; }
+.dr-refused p span { font-size: 14px; line-height: 1.6; color: var(--nc-muted); overflow-wrap: anywhere; }
+.dr-refused .button { min-block-size: 44px; }
+html[data-nc-style] #sheet .creq-done + .dr-ask { margin-block-start: 14px; }
+#sheet .creq-done:focus { outline: none; }
+#sheet .creq-done:focus-visible { outline: 3px solid var(--nc-accent); outline-offset: 2px; }
+#sheet .dr-done-facts { margin-block-start: 14px; }
+#sheet .dr-done-facts > .wide { grid-column: 1 / -1; }
+#sheet .dr-done-facts dd { white-space: pre-line; overflow-wrap: anywhere; }
+.dr-next { padding: 14px 16px; border: 1px solid var(--nc-border); border-radius: 14px; background: var(--nc-surface); }
+.dr-next small { font-size: .875rem; color: var(--nc-muted); }
+.dr-next b { display: block; font-size: 1rem; line-height: 1.7; color: var(--nc-text); }
+#sheet .dr-next p { margin: 0; font-size: .92rem; line-height: 1.6; color: var(--nc-muted); overflow-wrap: anywhere; }
+
+/* ---- the one button, and the way to the order beside it ---- */
+html[data-nc-style] #sheet .dr .sheet-footer .button[type=submit] { flex: 2 1 11rem; }
+html[data-nc-style] #sheet .dr .sheet-footer .button.secondary { flex: 1 1 7rem; }
+#sheet .dr .sheet-footer .button.danger { border-color: var(--nc-negative); background: var(--nc-surface); color: var(--nc-negative); }
+#sheet .dr .sheet-footer .button[type=submit]:disabled:not(.is-working) { border-color: var(--nc-border); background: var(--nc-soft); color: var(--nc-muted); box-shadow: none; opacity: 1; }
+@media (max-width: 360px) {
+  /* The bar keeps one row: the way to the order keeps its mark, and its name for a screen reader. */
+  html[data-nc-style] #sheet #decision-reply .sheet-footer > [data-action=order] { flex: 0 0 52px; min-inline-size: 52px; padding: 0; }
+  #sheet #decision-reply .sheet-footer > [data-action=order] span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  html[data-nc-style] #sheet #decision-reply .sheet-footer .button[type=submit] { flex: 1 1 0; min-inline-size: 0; }
+  .dr-choice.dr-inline { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .dr-choice.dr-inline legend { grid-column: 1 / -1; }
+  .dr-hours { grid-template-columns: minmax(0,1fr); gap: 0; }
+}
+html:is([data-nc-motion=reduce], [data-motion=reduced]) .dr-choice label > span { transition: none; }
+@media (prefers-reduced-motion: reduce) { .dr-choice label > span { transition: none; } }

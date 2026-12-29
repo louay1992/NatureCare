@@ -14,6 +14,7 @@ const FAILED='تعذّر تحميل اللوحة. يلزم التحقق من ا�
  try{
   await fs.cp(path.resolve(__dirname,'../dist'),site,{recursive:true});
   const release=releaseConsole(site);
+  const workers=new Map([...(await fs.readFile(path.join(site,'_headers'),'utf8')).matchAll(/^(\/\S+\.js)\n\s+Service-Worker-Allowed: (\S+)$/gm)].map(m=>[m[1],m[2]]));
   // As the host answers: /console is the page, a release is kept for a year, and what is not there is 404.
   const missing=new Set();let asked=[],there=0,cut=false,down=false;
   const pages=()=>asked.filter(name=>name==='/console').length;
@@ -26,7 +27,7 @@ const FAILED='تعذّر تحميل اللوحة. يلزم التحقق من ا�
    try{
     if([...missing].some(part=>name.endsWith(part)))throw 0;
     const body=await fs.readFile(path.join(site,file));
-    res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream','cache-control':name.startsWith('/console-release/')?'public, max-age=31536000, immutable':'public,max-age=0,must-revalidate'});res.end(body);
+    res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream','cache-control':name.startsWith('/console-release/')?'public, max-age=31536000, immutable':'public,max-age=0,must-revalidate',...workers.has(name)&&{'service-worker-allowed':workers.get(name)}});res.end(body);
    }catch{res.writeHead(404,{'content-type':'text/plain'});res.end('Not Found');}
   });
   await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -51,6 +52,17 @@ const FAILED='تعذّر تحميل اللوحة. يلزم التحقق من ا�
    asked=[];await page.goto('about:blank');await page.goto(base+'/console');
    await page.getByRole('heading',{name:'دخول الإدارة'}).waitFor();
    assert.deepEqual(asked.filter(name=>/\.(js|css)$/.test(name)),['/console-start.js']);
+   await context.close();
+  }
+
+  // The worker of the phone notices comes from the release and still has the whole console as its scope: the host sends the
+  // header that `_headers` gives this one file. Without it the browser refuses the registration.
+  {
+   const {context,page}=await open();
+   await page.goto(base+'/console');await page.getByRole('heading',{name:'دخول الإدارة'}).waitFor();
+   const register=name=>page.evaluate(([url,scope])=>navigator.serviceWorker.register(url,{scope}).then(r=>new URL(r.scope).pathname,e=>e.name),[`/console-release/${release}/${name}`,'/console']);
+   assert.equal(await register('console-push-sw.js'),'/console');
+   assert.equal(await register('console-telecom-sw.js'),'SecurityError');
    await context.close();
   }
 

@@ -6,6 +6,7 @@ import { createFcmSender, parseFcmAccount } from "../_shared/fcm.ts";
 import { deliverWebPush } from "../_shared/web-push-delivery.ts";
 import { sendMarketerWebPush, vapidSubject } from "../_shared/marketer-web-push.ts";
 import { deliverAccessSignal } from "../_shared/access-signal.ts";
+import { deliverConsoleNotice, generalConsoleNotice } from "../_shared/console-push.ts";
 
 // تتحقق الدالة من كلمة سرّ مشتركة محفوظة في جدول push_config (لا يصل إليه أي تطبيق).
 // مفاتيح VAPID تُولَّد مرة واحدة هنا وتُحفظ في نفس الجدول.
@@ -64,10 +65,30 @@ serveWithDiagnostics("send-push", async (req) => {
     if (result.native_error || result.fcm_failed) console.warn("access signal delivery", result);
     return json(result);
   }
-  if (typeof title !== "string" || typeof body !== "string") return json({ error: "invalid message" }, 400);
   // Apple's push service refuses a placeholder contact: a configured one (push_config.vapid_subject or the
   // VAPID_SUBJECT secret), else the project's site.
   const vapidDetails = { subject: vapidSubject(c.vapid_subject || Deno.env.get("VAPID_SUBJECT")), publicKey: c.vapid_public, privateKey: c.vapid_private };
+  // A notice of the console: its id alone comes in, and console_push_targets answers with the devices and their generic line.
+  if (payload.kind === "console_notice") {
+    if (typeof payload.notice !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(payload.notice)) return json({ error: "invalid message" }, 400);
+    const result = await deliverConsoleNotice(payload.notice, {
+      targets: async (notice) => await db.rpc("console_push_targets", { p_notice: notice }),
+      web: (browser, message, options) => deliverWebPush(browser.endpoint, endpoint => webpush.generateRequestDetails(
+        { endpoint, keys: { p256dh: browser.p256dh, auth: browser.auth } }, message, { ...options, vapidDetails })),
+      native: sendFcm,
+      // A browser may save fresh keys, and a phone a fresh token, while the request is in flight: only what expired goes.
+      removeWeb: async (browser) => {
+        const { data, error } = await db.from("push_subscriptions").delete().eq("id", browser.id).eq("endpoint", browser.endpoint)
+          .eq("p256dh", browser.p256dh).eq("auth", browser.auth).select("id");
+        return error ? null : data?.length || 0;
+      },
+      removeNative: async (device) => await db.from("native_push_devices").delete().eq("installation_id", device.installation_id)
+        .eq("fcm_token", device.fcm_token).eq("binding_id", device.binding_id),
+    });
+    if (result.web_error || result.native_error || result.web_failed || result.fcm_failed) console.warn("console notice delivery", result);
+    return json(result, result.web_error ? 503 : 200);
+  }
+  if (typeof title !== "string" || typeof body !== "string") return json({ error: "invalid message" }, 400);
   if (marketer_user !== undefined || supervisor_user !== undefined) {
     // Both sales roles share a storefront, never a delivery list. Browser
     // delivery is independent of whether the phone is configured or bound.
@@ -124,6 +145,7 @@ serveWithDiagnostics("send-push", async (req) => {
     return json({ fcm_sent, fcm_removed, fcm_failed, native_error, ...web, web_error: webError ? "WEB_TARGETING_UNAVAILABLE" : null });
   }
   const ownerOnly = payload.kind === "telecom_owner";
+  const general = admins && !ownerOnly ? generalConsoleNotice : null;
   const { data: subs, error: webTargetError } = ownerOnly
     ? await db.rpc("telecom_owner_targets")
     : await db.rpc("web_push_targets", { p_admins: !!admins, p_captain: captain_id || null });
@@ -132,7 +154,7 @@ serveWithDiagnostics("send-push", async (req) => {
   await Promise.all((subs || []).map(async (s: any) => {
     const result = await deliverWebPush(s.endpoint, endpoint => webpush.generateRequestDetails(
       { endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-      JSON.stringify({ title, body, tag, url: url || "/captain.html", icon: icon || "/icons/captain-192.png" }),
+      JSON.stringify(general ?? { title, body, tag, url: url || "/captain.html", icon: icon || "/icons/captain-192.png" }),
       { TTL: 86400, urgency: "high", vapidDetails },
     ));
     if (result === "sent") sent++;
@@ -160,7 +182,7 @@ serveWithDiagnostics("send-push", async (req) => {
   const native_error = deviceError ? "NATIVE_MIGRATION_REQUIRED" : devices?.length && !sendFcm ? "FCM_NOT_CONFIGURED" : null;
   if (sendFcm) await Promise.all((devices || []).map(async (device: any) => {
     try {
-      const result = await sendFcm(device, { title, body, tag, url, order_id });
+      const result = await sendFcm(device, general ?? { title, body, tag, url, order_id });
       if (result.ok) fcm_sent++;
       else if (result.unregistered) {
         // Do not delete a device if its token or account changed while sending.

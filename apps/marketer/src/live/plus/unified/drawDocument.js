@@ -1550,7 +1550,7 @@ export function mountDraw(window, document, parent) {
     try {
       const state = await parent.drawRequest(
         "deposit",
-        n === 1 ? { id: R.id, uid: batch[0].uid } : { id: R.id, all: true },
+        n === 1 ? { id: R.id, uid: batch[0].uid } : { id: R.id, all: true, uids: batch.map((t) => t.uid) },
       );
       if (detached) return;
       hydrate(state);
