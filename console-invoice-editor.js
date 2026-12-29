@@ -1,7 +1,7 @@
 import { escapeHTML as E, number as N, dayKey, longDate, change } from './console-model.js';
 import {dropZone} from './console-ui.js';
 import { button, badge } from './console-views.js';
-import { sheetHead } from './console-forms.js';
+import {sheetHead} from './console-views.js';
 import { invoiceStates, invoiceOrigin, invoiceSource } from './console-stock.js';
 import { arabicError, arabicFailure, rawText } from './console-errors.js';
 import { tellForm, working } from './console-feedback.js';
@@ -10,9 +10,10 @@ const bucket = 'inventory-invoices';
 const docTypes = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
 const count = value => value==null?'—':N(value);
 
-export function editStockInvoice({sheet, show, client, backend, verify, dirty, lock, onSaved, warehouses, captains, owner, warehouse, corrects}) {
+export function editStockInvoice({sheet, show, client, backend, verify, dirty, lock, onSaved, warehouses, captains, owner, warehouse, corrects, product}) {
   const id = crypto.randomUUID();
-  const selected = new Map();
+  // A line that was asked for from a list: its quantity is left to be typed.
+  const selected = new Map(product?[[product.id,{...product,qty:''}]]:[]);
   const imported = new Map();
   let searchTimer, searchVersion=0, uploadedFile, saving=false;
   const correcting = Boolean(corrects);

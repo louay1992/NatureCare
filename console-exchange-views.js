@@ -1,7 +1,9 @@
 import {escapeHTML as E, number as N, money, date, matches, counted} from './console-model.js';
 import {icon, badge, noRows} from './console-views.js';
+import {recordBar} from './console-record-bar.js';
 import {contactLine} from './console-contact.js';
 import {onPhone, phoneTools, phoneFilters, phoneSearch, phoneCard} from './console-phone-lists.js';
+import {resultOf} from './console-results.js';
 
 export const reasons = {
  defect:'عيب مصنعي', shipping_damage:'تلف أثناء الشحن', delivery_damage:'المنتج وصل تالف',
@@ -43,6 +45,7 @@ const reach = x => '<div><dt>الموبايل</dt><dd>'+(contactLine(x.customer_
 const title = (glyph,label) => '<h3>'+icon(glyph)+E(label)+'</h3>';
 export const btn = (label,op,value='',glyph='',variant='secondary',extra='') =>
  '<button type="button" class="button '+variant+'" data-ex="'+E(op)+'" data-id="'+E(value)+'" '+extra+'>'+(glyph?icon(glyph):'')+'<span>'+E(label)+'</span></button>';
+export const safe = E;
 export const field = (label,name,value='',extra='') =>
  '<label class="ex-field"><span>'+E(label)+'</span><input name="'+name+'" value="'+E(value)+'" '+extra+'></label>';
 const select = (label,name,rows,selected='',extra='') =>
@@ -56,12 +59,14 @@ const pill = (label,count,mode='') => '<button type="button" data-ex="mode" data
 
 const clearFilters = () => btn('مسح الفلاتر','reset','','x','text');
 export const activeFilters = f => ['status','transport','reason'].filter(k=>f[k]).length;
-export function filters(rows, f) {
+// `queue`: the answer of the server over every case (admin_exchange_queue); without it the rows here are all there is to count.
+export function filters(rows, f, queue=null) {
+ const n=(key,among)=>queue?queue.counts[key]:rows.filter(among).length;
  const choices=select('حالة الملف','status',[['','كل الحالات'],...Object.entries(statuses).map(([k,[v]])=>[k,v])],f.status)+
   select('طريقة التنفيذ','transport',[['','الكل'],['shipping','شحن'],['delivery','توصيل']],f.transport)+
   select('سبب التبديل','reason',[['','كل الأسباب'],...names(reasons)],f.reason);
- return '<div class="ex-metrics">'+pill('كل الحالات', rows.length)+pill('قيد المراجعة',rows.filter(reviewing).length,'pending')+
-  pill('المهلة قريبة أو منتهية',rows.filter(due).length,'urgent')+pill('تحتاج إجراء',rows.filter(needsAction).length,'action')+'</div>'+
+ return '<div class="ex-metrics">'+pill('كل الحالات',n('all',()=>true))+pill('قيد المراجعة',n('pending',reviewing),'pending')+
+  pill('المهلة قريبة أو منتهية',n('urgent',due),'urgent')+pill('تحتاج إجراء',n('action',needsAction),'action')+'</div>'+
   // The sheet stays as it is while the list under it follows each choice, so its count and its clear button are refreshed
   // in place (filterCount).
   (onPhone()?'<form class="ex-filters is-phone">'+phoneTools(phoneSearch('name="search"',f.search,'البحث برقم الطلب أو الاسم أو الموبايل'),
@@ -70,10 +75,10 @@ export function filters(rows, f) {
    :'<form class="ex-grid ex-filters">'+field('البحث','search',f.search,'type="search" placeholder="رقم الطلب أو الاسم أو الموبايل"')+choices+'</form>');
 }
 // What the closed button and the open sheet of a phone say after a choice.
-export function filterCount(sheet, rows, f) {
+export function filterCount(sheet, rows, f, queue=null) {
  const active=activeFilters(f);
  sheet.querySelector('summary span').textContent='فلاتر'+(active?' ('+N(active)+')':'');
- sheet.querySelector('.popover-done').textContent='عرض '+counted(filtered(rows,f).length,'حالة');
+ sheet.querySelector('.popover-done').textContent='عرض '+counted(queue?queue.total:filtered(rows,f).length,'حالة');
  sheet.querySelector('[data-ex="reset"]').hidden=!active;
 }
 function needsAction(x){
@@ -84,9 +89,9 @@ export function filtered(rows,f) {
   (!f.reason||x.reason===f.reason)&&(!f.mode||({pending:reviewing,urgent:due,action:needsAction})[f.mode](x))&&
   matches(f.search,'EX-'+x.request_no,'#'+x.order_no,x.customer_name,x.customer_phone,x.marketer_name,x.owner_name,x.product_name,x.lot,x.carrier_name,x.tracking));
 }
-export function results(rows, f, more) {
- const matching=filtered(rows,f);
- if(f.mode==='urgent')matching.sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at));
+export function results(rows, f, more, queue=null) {
+ const matching=queue?rows:filtered(rows,f);
+ if(!queue&&f.mode==='urgent')matching.sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at));
  const phone=onPhone();
  const cards=phone?matching.map(x=>phoneCard({cls:'ex-case',open:'data-ex="view" data-id="'+E(x.id)+'"',title:x.customer_name,tag:stateBadge(x),
   lines:[{html:ref(x)+' · '+orderRef(x)+' · '+transport(x)+' · '+E(reasons[x.reason])},{short:x.product_name+' × '+N(x.qty)}],
@@ -95,7 +100,7 @@ export function results(rows, f, more) {
   '<span><b>'+E(x.customer_name)+'</b><small>المسوّقة '+E(x.marketer_name||'—')+'</small><small>المتابعة '+E(x.owner_name||'لم تُسند')+'</small></span>'+
   '<span><b>'+E(x.product_name)+' × '+N(x.qty)+'</b><small>'+E(reasons[x.reason])+'</small></span>'+
   '<span>'+stateBadge(x)+'<small>'+dueText(x)+'</small></span>'+icon('caret-left')+'</button>').join('');
- return '<div class="ex-actions"><span role="status">'+counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':'')+'</span>'+
+ return '<div class="ex-actions"><span'+(matching.length?resultOf(matching.length,'حالة'):'')+'>'+(queue?counted(queue.total,'حالة')+(more?' · المعروض '+N(rows.length):''):counted(matching.length,'حالة')+(more?' من السجلات المحمّلة':''))+'</span>'+
   (phone?'':btn('تقرير الحالات','report','','chart-line-up'))+'</div>'+
   (cards||noRows({filtered:Object.values(f).some(Boolean),clear:btn('مسح البحث والفلاتر','reset','','x'),title:'لا طلبات تبديل بعد',text:'تظهر هنا طلبات التبديل حين يرسلها فريق المبيعات أو تُسجَّل من اللوحة.',icon:'package'}))+
   (more?btn('عرض المزيد','more','','caret-down'):'');
@@ -151,7 +156,16 @@ function available(x) {
 export function summary(x) {
  return '<div class="ex-summary"><div>'+stateBadge(x)+' <b>'+E(x.customer_name)+'</b> · '+transport(x)+' '+orderRef(x)+'</div><small>'+dueText(x)+'</small></div>';
 }
+// What it waits for from the administration: a solution, a task, the outcome, the warehouse. One that waits for the marketer has none.
+const NEXT={review:'offer',ready:'assign',returning:'assign',failed:'retry',completed:'close'};
+function decisions(x){
+ const can=available(x),step=x.status==='assigned'?can.find(a=>a==='pickup'||a==='complete'):can.find(a=>a===NEXT[x.status]),end=a=>a==='reject'||a==='fail';
+ const act=(a,style)=>btn(actions[a],'action',a,'',style);
+ return {next:step?act(step,'primary'):'',others:[...can.filter(a=>a!==step&&!end(a)).map(a=>act(a)),
+  executed(x)&&x.solution!=='refund'?btn('شكوى على البديل','follow',x.id,'plus'):'',...can.filter(end).map(a=>act(a,'danger'))]};
+}
 export function details(x, write, options) {
+ const bar=recordBar({...(write&&decisions(x)),close:btn('رجوع','back')});
  const evidence=(x.photos||[]).map((_,i)=>btn('صورة '+N(i+1),'photo',i,'image')).join('');
  const events=(x.history||[]).map(ev=>'<li><b>'+E(actions[ev.action]||ev.action)+' · '+E(roleName[ev.role]||ev.role)+(ev.actor?' · '+E(ev.actor):'')+'</b><time>'+date(ev.at)+'</time>'+
   (ev.note?'<p>'+E(ev.note)+'</p>':'')+(ev.internal?'<p class="ex-tip">للإدارة فقط · '+E(ev.internal)+'</p>':'')+'</li>').join('');
@@ -174,9 +188,7 @@ export function details(x, write, options) {
    x.leg==='inspection'&&!x.picked?'<p class="ex-tip">استلام للفحص دون تسوية.</p>':x.quote?quoteCard(x.quote,x):'')+'<section class="ex-block">'+title('clock-counter-clockwise','سجل الحالة')+
   '<ol class="ex-timeline">'+(events||'<li>تقديم الطلب · '+date(x.created_at)+'</li>')+'</ol></section></div></div>'+
   (x.reason==='preference'?'<p class="ex-tip">تغيير الرغبة وحده لا يحقق شرط التبديل وفق السياسة.</p>':'')+
-  (write?'<div class="ex-actions ex-decisions">'+available(x).map(a=>btn(actions[a],'action',a,'',a==='reject'||a==='fail'?'danger':
-   ['offer','assign','close','complete','pickup','retry'].includes(a)?'primary':'secondary')).join('')+
-   (executed(x)&&x.solution!=='refund'?btn('شكوى على البديل','follow',x.id,'plus'):'')+'</div>':'<p class="ex-tip">صلاحية قراءة فقط</p>');
+  (write?'':'<p class="ex-tip">صلاحية قراءة فقط</p>')+bar.block+bar.footer;
 }
 export function quoteCard(q,x) {
  const profit=q.profit_delta==null?null:Number(q.profit_delta)-Number(x.marketer_fee||0);

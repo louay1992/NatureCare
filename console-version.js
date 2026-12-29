@@ -46,8 +46,9 @@ const PLACES={
  investments:[{'invest.tab':code,'invest.walletView':code},paged(...INVEST)],
 };
 // The order chosen from the headings (console-sort.js) of the lists that keep it in memory.
-const SORTED={teams:['teams','joins','practice'],staff:Object.keys(SORTS).filter(list=>list.startsWith('users:')),transfers:['transfers'],invoices:['invoices'],stock:['warehouses'],finance:['finance'],catalogue:['products','collections','categories']};
-const sortedIn=route=>Object.hasOwn(SORTED,route)?SORTED[route]:[];
+const SORTED={teams:['teams','joins','practice'],transfers:['transfers'],invoices:['invoices'],stock:['warehouses'],finance:['finance'],catalogue:['products','collections','categories']};
+// Read when it is asked: console-views.js takes a line from here, and console-sort.js its icons from there.
+const sortedIn=route=>route==='staff'?Object.keys(SORTS).filter(list=>list.startsWith('users:')):Object.hasOwn(SORTED,route)?SORTED[route]:[];
 // What is chosen inside a section that keeps its place to itself: its tab, and the record beside its list. Each is a button
 // named by codes, and it is pressed again.
 const CHOSEN='#page :is([role=tab][aria-selected=true],[data-ads-tab][aria-pressed=true],[data-action="pf-tab"][aria-pressed=true],[data-action="supply-tab"][aria-pressed=true],[data-tc="tab"][aria-pressed=true],[data-ld="open"][aria-current=true],[data-action="ca-run"][aria-pressed=true],[data-dl-tab][aria-pressed=true],.bc-tabs [aria-pressed=true],[data-diagnostic-action="open"][aria-pressed=true])';

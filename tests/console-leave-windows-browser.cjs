@@ -33,10 +33,12 @@ withConsole(async open=>{
  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   const {page,context,mode,faults,settle}=await open({viewport}),name=viewport.width+': ';
   Object.assign(mode.answers,answers);const usual=mode.reply;mode.fail=async route=>{const fn=route.request().url().split('/rpc/')[1];
-   await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-expose-headers':'*'},body:JSON.stringify(fn==='exchange_api'?exchangeAnswer(route):fn==='admin_leader_assignment_stop'?null:usual(route))});};
+   await route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-expose-headers':'*'},body:JSON.stringify(fn==='exchange_api'?exchangeAnswer(route):fn==='admin_exchange_queue'?{total:1,counts:{all:1,pending:0,urgent:0,action:0},rows:[exchange]}:fn==='admin_leader_assignment_stop'?null:usual(route))});};
   const confirm=page.locator('#confirm'),seen=s=>page.locator(s).locator('visible=true').first(),press=async s=>{await seen(s).click();await page.waitForTimeout(80);};
   const asks=why=>confirm.getByText('مغادرة التعديل؟').waitFor({timeout:4000}).catch(()=>assert.fail(name+why+': asks first'));
   const answer=async text=>{await confirm.getByRole('button',{name:text,exact:true}).click();await page.waitForTimeout(120);};
+  // On a phone the steps but the next one are behind «إجراءات أخرى» (console-record-bar.js).
+  const step=async s=>{const more=page.locator('[data-action=order-more]').locator('visible=true').first();if(await more.count()){const label=(await page.locator(s).first().textContent()).trim();await more.click();await page.locator('#order-more').getByRole('button',{name:label,exact:true}).click();await page.waitForTimeout(80);}else await press(s);};
   const quiet=()=>confirm.evaluate(d=>d.open),go=async hash=>{await page.evaluate(h=>{location.hash=h;},hash);await page.waitForTimeout(150);await settle();};
   const closes=()=>page.evaluate(()=>{const e=new Event('beforeunload',{cancelable:true});dispatchEvent(e);return !e.defaultPrevented;});
   /** One form: `show` opens it, `field` is typed in, `leave` presses its own way out. */
@@ -71,11 +73,11 @@ withConsole(async open=>{
    field:'.ap-sheet[open] input[type=email],.ap-sheet[open] input[name=email]',text:'rep@agency.example',leave:()=>press('.ap-sheet[open] .ads-dialog-head [data-ap-close]')});
 
   await guarded('orders','an exchange',{show:async()=>{if(!await page.locator('#exchange-desk[open]').count())await page.evaluate(()=>document.querySelector('#page [data-action=exchanges]').click());
-    if(await page.locator('[data-ex=view]').locator('visible=true').count())await press('[data-ex=view]');else await page.locator('[data-ex=view],[data-ex=action]').first().waitFor();
-    if(await page.locator('[data-ex=view]').locator('visible=true').count())await press('[data-ex=view]');await press('[data-ex=action][data-id=reject]');},
+    if(await page.locator('[data-ex=view]').locator('visible=true').count())await press('[data-ex=view]');else await page.locator('[data-ex=view],[data-ex=action]').locator('visible=true').first().waitFor();
+    if(await page.locator('[data-ex=view]').locator('visible=true').count())await press('[data-ex=view]');await step('[data-ex=action][data-id=reject]');},
    field:'#exchange-desk [name=note]',leave:()=>press('#exchange-desk [data-ex=back]')});
   // Its own close button asks as well, once.
-  await page.evaluate(()=>document.querySelector('#page [data-action=exchanges]').click());await press('[data-ex=view]');await press('[data-ex=action][data-id=reject]');await seen('#exchange-desk [name=note]').fill('تمت مراجعة الطلب');
+  await page.evaluate(()=>document.querySelector('#page [data-action=exchanges]').click());await press('[data-ex=view]');await step('[data-ex=action][data-id=reject]');await seen('#exchange-desk [name=note]').fill('تمت مراجعة الطلب');
   await press('#exchange-desk [data-ex=exit]');await asks('closing the exchanges');await answer('مغادرة دون حفظ');await page.locator('#exchange-desk').waitFor({state:'detached',timeout:4000});
 
   // A window belongs to its section: with nothing typed it goes with it, and does not stand over the next one.

@@ -1,7 +1,6 @@
-import {escapeHTML as E,matches,ROUTES,amount,shortDate,longDate} from './console-model.js';
+import {escapeHTML as E,matches,ROUTES,amount,shortDate,longDate,statusKey,statusPill} from './console-model.js';
 import {menuEntry,plain,sectionTabs} from './console-presentation.js';
 import {fold,searchNumber} from './console-search.js';
-import {statusKey,statusPill} from './console-orders.js';
 import {postponedFlag} from './console-postponed.js';
 import {callLink,numberText} from './console-contact.js';
 
@@ -76,7 +75,8 @@ const FILTERS=[
  ['followups','ops-tab','calls','مواعيد الاتصال بالزبائن','المؤجلة اتصال'],
  ['captain-requests','creq-tab','pending','دفعات ومصاريف قيد التأكيد','بانتظار التأكيد'],
  ['pickups','pickup-status','unassigned','طلبات قبض بانتظار الإسناد','سحب'],
- ['catalogue','cat-status','low','منتجات منخفضة المخزون','بضاعة نقص نواقص']
+ ['stock','stock-view','runout','ينفد قريبًا','المخزون المنخفض نافد بضاعة نقص نواقص منتجات منخفضة'],
+ ['catalogue','cat-status','low','منتجات قليلة في كل المستودعات','بضاعة نقص نواقص منخفضة المخزون']
 ].map(([route,action,value,title,also])=>({route,action,value,title,also,icon:'faders',id:action+'~'+value}));
 // Words compared without «ال», the marks and the final «ة»: «النسخ الاحتياطية» finds «النسخ الاحتياطي».
 const words=v=>fold(plain(v)).split(/[^\p{L}\p{N}]+/u).filter(Boolean)

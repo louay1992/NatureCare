@@ -33,8 +33,9 @@ test('the invitation links, message and WhatsApp address are consistent and ship
 
   const build = fs.readFileSync(path.join(root, 'scripts/build-web.cjs'), 'utf8');
   assert.match(build, /'marketer-app-links\.js'/);
-  for (const page of ['console-app.js', 'console-teams.js', 'staff-access.js']) {
-    assert.match(fs.readFileSync(path.join(root, page), 'utf8'), /from '\.\/marketer-app-links\.js'/, page);
+  // The console takes it when a team or an account is opened (console-parts.js).
+  for (const [page, taken] of [['console-parts.js', /import\('\.\/marketer-app-links\.js'\)/], ['console-teams.js', /from '\.\/marketer-app-links\.js'/], ['staff-access.js', /from '\.\/marketer-app-links\.js'/]]) {
+    assert.match(fs.readFileSync(path.join(root, page), 'utf8'), taken, page);
   }
 });
 

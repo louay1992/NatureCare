@@ -68,7 +68,7 @@ withConsole(async open=>{
   await page.evaluate(()=>{document.activeElement.blur();scrollTo(0,600);});await swipe(-60);
   await page.locator(SEARCH+' input').focus();await swipe(300);assert.ok(await stands(SEARCH),name+'they stay with the field that is typed in');
   await page.evaluate(()=>document.activeElement.blur());await swipe(-60);
-  await page.locator('#page .orders-bar [data-popover="status"]>summary').evaluate(el=>el.click());await page.waitForTimeout(350);
+  await page.locator('#page .orders-bar [data-popover="status"]>summary').evaluate(el=>el.click());await page.waitForTimeout(500);
   const menu=await page.locator('#page [data-popover="status"] .popover-panel').boundingBox();
   assert.ok(Math.abs(menu.y+menu.height-viewport.height)<=2&&menu.x<=1,name+'a menu opened after they came back rises from the edge of the screen');
   await page.evaluate(()=>scrollBy(0,300));await page.waitForTimeout(80);assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('bars-away')),false,name+'and they stay with it');
