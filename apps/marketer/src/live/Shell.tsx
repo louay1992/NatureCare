@@ -15,6 +15,7 @@ import { SEND_CONFIRMATION, SYNC_INTERVAL, initialLanes, labelsDue, lanesAfterSy
 import { watchConnection } from "./connection";
 import { supervisorApp } from "./variant";
 import { acceptWebFollow, FollowOrder } from "./supervisor/FollowOrder";
+import { TeamDashboard } from "./supervisor/teamDashboard";
 import { server, ServerError } from "./api";
 import type { Launch } from "./natureAi/SalesAssistant";
 import { Studio } from "./studio/StudioEntry";
@@ -70,6 +71,9 @@ import { initialLogout, logoutReducer } from "../design/icons/account-states";
 import { LogoutIcon } from "../design/icons/LogoutIcon";
 import { createAppearanceStore } from "../design/appearanceStore";
 import { push as notifications } from "./push";
+import { ticketNotice } from "./plus/unified/ticket";
+import { useTicketJourney } from "./plus/unified/useTicketJourney";
+import TicketRoom from "./plus/unified/TicketRoom";
 import { relatedOf, type Catalog, type Item, type Order, type Product, type Profile } from "./model";
 import { HomeScreen } from "./screens/Home";
 import { OfferTime, useOfferClock } from "./storefront/useHomeRails";
@@ -824,7 +828,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       if (!await openAdsNotice(entry)) return false;
     }
     if (notice.pickup_id && !await openWallet("pickups", notice.pickup_id)) return false;
-    if (target?.kind === "showcase") push({ k: "showcase" });
+    const coupon = ticketNotice(notice);
+    if (coupon) {
+      setLayers(ls => ls.at(-1)?.k === "activity" ? ls.slice(0, -1) : ls);
+      openTicket(coupon);
+    } else if (target?.kind === "showcase") push({ k: "showcase" });
     else if (target?.kind === "customerChat") push({ k: "chats", room: target.room });
     else if (notice.order_id) push({ k: "order", id: notice.order_id });
     else if (notice.kind === "product" && notice.product_id) push({ k: "product", id: openProductAt(notice.product_id, notice.province_id) });
@@ -923,6 +931,20 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const savedPrice = prefs.hideAmounts ? undefined : { owner, guard: productGuard, onProfits: pricedNow };
   // Only what changed in the catalogue since its last sync, never the whole of it.
   const refreshPrices = useStableCallback(() => { void syncLight({ catalogue: true }).catch(() => {}); });
+  const [teamDashboard, setTeamDashboard] = useState(false);
+  const { ticket, openTicket, closeTicket } = useTicketJourney({
+    owner, activity, ready: prefsRead === prefKey && !logoutOpen,
+    idle: !offline && !netDown && (inTeam ? teamDashboard : !lastLayer) && !busy && !plusFlight && !quick && !guide && !collectionTool &&
+      !pricingAt && !appearanceOpen && !personalOpen && !storefrontOpen && !optionsOpen && !homeFilter && !repeat && !pricing,
+    draw: ({ id, uid }, history) => {
+      setTeamRequested(false);
+      const destination: Layer = { k: "programme", focus: {
+        tab: "rewards", at: Date.now(), event: { activity: "draw", campaign: id, ticket: uid, history },
+      } };
+      setLayers(ls => ls.at(-1)?.k === "programme" ? [...ls.slice(0, -1), destination] : [...ls, destination]);
+    },
+    inbox: () => { setTeamRequested(false); push({ k: "activity" }); void refreshActivity(true).catch(() => {}); },
+  });
   const syncedAt = cachedAt ?? syncedNow;
   // The prices still wait for the server's confirmation (App.tsx): said over the screens that show them, and the offline
   // banner gives the time of their last confirmation, not of a sync that did not confirm them.
@@ -1079,6 +1101,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
               ? current : [{ k: "order", id: target.id }]);
           } else if (target.kind === "pickup") {
             void openWallet("pickups", target.id).catch(() => {});
+          } else if (target.kind === "plus-ticket") {
+            setLayers(ls => ls.at(-1)?.k === "activity" ? ls.slice(0, -1) : ls);
+            openTicket(target);
           } else if (target.kind === "company-goal") {
             setLayers([{ k: "programme", focus: { tab: "goals", source: "company", goalId: target.id, at: Date.now() } }]);
           } else if (target.kind === "club") {
@@ -1096,7 +1121,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
         (target) => followNotification(target),
         () => accessRevoked(),
       ),
-    [followNotification, accessRevoked, openWallet, openInvest, push, setLayers, openProductAt, supervisorSale],
+    [followNotification, accessRevoked, openWallet, openInvest, push, setLayers, openProductAt, supervisorSale, openTicket],
   );
 
   // Back: the phone's button (BackHandler) and, on the web, the browser's Back, the Android gesture and the iOS swipe.
@@ -1209,6 +1234,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
    * content, the logo flies to the Plus header, and Plus mounts under the surface once it covers the content. */
   function openFromPortal(origin: Rect, target: PlusTarget | null, notice: string | null, word?: PortalWord) {
     if (notice) void readNotice(notice).then(() => refreshActivity()).catch(() => {});
+    const message = notice && activity?.notices.find(item => item.id === notice);
+    const coupon = message && ticketNotice(message);
+    if (coupon) { openTicket(coupon); return; }
     const focus = target ? { ...target, at: Date.now() } : undefined;
     if (motionReduced || !portalArea || layersNow.current.length || plusFlightNow.current) {
       if (!layersNow.current.length) push({ k: "programme", focus, via: "portal" });
@@ -1656,6 +1684,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           push({ k: "activity" });
           void refreshActivity().catch(() => {});
         }} />}
+      <TeamDashboard.Provider value={setTeamDashboard}>
       {inTeam && <Animated.View style={[styles.flex, flip && face]}>
       <ScreenTransition kind="forward" initial={!flip} style={{ backgroundColor: color.ivory }}>
         {jasmine && jasmineHeader("team")}
@@ -1675,6 +1704,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           setHidden: (v) => savePrefs({ ...prefs, hideAmounts: v }) }} />
       {jasmine && portalLayer}
       </ScreenTransition></Animated.View>}
+      </TeamDashboard.Provider>
       {/* The animated return can write opacity 1 even while the team is active. Keep hiding on a
           separate native view so a retained storefront never covers the team or receives its taps. */}
       <View collapsable={false} style={inTeam ? parkedGallery : styles.flex} {...(inTeam && parkedProps)}>
@@ -2141,7 +2171,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           setStudio(null);
           openCheckout();
         }} close={() => setStudio(null)} />}
-    </Animated.View></View></ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider></AdviceProvider></CollectionContext.Provider>
+    </Animated.View></View>
+      {ticket && <TicketRoom key={ticket.uid} ticket={ticket} close={closeTicket} haptics={prefs.storefront.haptics}
+        hideAmounts={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} />}
+    </ActionPressScope></SoundProvider></FeedbackProvider></OfferTime.Provider></AdviceProvider></CollectionContext.Provider>
   );
 }
 

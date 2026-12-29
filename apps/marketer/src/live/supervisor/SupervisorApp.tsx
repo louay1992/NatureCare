@@ -23,6 +23,7 @@ import type { TeamRoute } from "../storefront/noticePresentation";
 import { useTeamTap } from "../storefront/useTeamFlip";
 import { TeamPicker } from "./TeamPicker";
 import { TeamCodes } from "./TeamCodes";
+import { useTeamDashboard } from "./teamDashboard";
 import { supervisor, type MemberFilter, type OrderState, type SupervisorSession } from "./data";
 import { useLoad } from "./useLoad";
 import { pendingMoney, type MoneyStore } from "./moneyDraft";
@@ -126,6 +127,7 @@ function Active({ teamVisit, tabMode, navSwipe, returnHome, openChallenges, shor
       return { k: start.page, id: start.record, team: team.id };
     return null;
   });
+  useTeamDashboard(tab === "home" && !screen);
   const [leaving, setLeaving] = useState(false);
   // Back from a member's showcase uncovers the list of the team's showcases, still where she left it.
   const [showcaseLeaving, setShowcaseLeaving] = useState(false);

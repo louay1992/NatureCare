@@ -317,6 +317,7 @@ export function notificationSync(target: NotificationDestination | undefined): {
     case "order": return { workspace: true, lanes: ["notices"], order: target.id };
     case "pickup":
     case "invest": return { workspace: false, lanes: ["notices", "wallet"] };
+    case "plus-ticket":
     case "club":
     case "company-goal": return { workspace: false, lanes: ["notices", "club"] };
     default: return { workspace: false, lanes: ["notices"] };
