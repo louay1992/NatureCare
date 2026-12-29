@@ -72,7 +72,7 @@ window.supabase={createClient:()=>({
   if(window.missing?.includes(name))return failed('PGRST202','Could not find the function public.'+name+' in the schema cache');
   // A test's own answer, set before the page starts: window.replies={admin_search:args=>({…})}. A promise holds it back, and
   // one that is rejected is a call that failed, with the code of its error if it has one.
-  if(window.replies?.[name])return Promise.resolve(window.replies[name](args)).then(answer,error=>({data:null,error:{code:error.code||'P0001',message:error.message}}));
+  if(window.replies?.[name])return Promise.resolve(window.replies[name](args)).then(answer,error=>({data:null,error:{code:error.code||'P0001',message:error.message,...error.details!=null&&{details:error.details}}}));
   // The headings sort on the server (20261231035800_list_sorts.sql). window.missing=['sorts'] is a server before it: the people, the
   // transfers and the invoices know no p_sort, the orders know their first names alone, and the teams take no notice of one.
   const old=window.missing?.includes('sorts');
