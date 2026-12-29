@@ -3806,7 +3806,7 @@ async function showOrder(id,{again=false,from=null,known:seen=null,still=()=>tru
  const first=drawOrder(o,null,{opening:true}),passing=!again&&performance.now()-orderShown<400;
  if(!again){
   editor=null;dirty=false;state.orders.details=null;live.record('order',id,null);
-  openSheet(first,{record:{kind:'order',id},passing});linkOrderProfiles(o,{passing});attachSequence('orders',id);
+  openSheet(first,{record:{kind:'order',id},passing});live.record('order',id,{section:'orders',opening:true});linkOrderProfiles(o,{passing});attachSequence('orders',id);
  }
  const modalSnapshot=modalGeneration,current=()=>snapshot===generation&&turn===orderReads&&sheet.open&&modalSnapshot===modalGeneration;
  orderShown=performance.now();
