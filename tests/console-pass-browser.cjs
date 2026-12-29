@@ -325,7 +325,7 @@ test('nothing waits; and what is followed up from the end opens its list',async 
 
 test('the evening: the pass first, the way to the rest of the day under it',async t=>{
  const setup=new Function('more',`(${world})(more);window.balances=[{captain_id:id(1),name:'سامي',balance:50000,shipping_balance:0}];`),page=await go(t,{setup,time:{time:new Date('2026-12-20T15:30:00Z')},arg:{}}),p=parts(page);
- await p.start.waitFor();await page.locator('.evening-line').getByText('لم تصل جولته').waitFor();const [a,b]=[await p.line.boundingBox(),await page.locator('.evening-line').boundingBox()];assert.ok(a.y+a.height<=b.y+1);
+ await p.start.waitFor();await page.locator('.evening-line').getByText('كابتن واحد معه نقد الآن').waitFor();const [a,b]=[await p.line.boundingBox(),await page.locator('.evening-line').boundingBox()];assert.ok(a.y+a.height<=b.y+1);
  assert.deepEqual(await weakText(page,'.pass-line,.evening-line'),[]);
 });
 

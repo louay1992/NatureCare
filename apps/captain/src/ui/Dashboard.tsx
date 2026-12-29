@@ -40,6 +40,7 @@ import { adminPayment, cardAge, collectLabel, followupStatuses, mapLink, money, 
 import { countAr, ORDERS, PIECES, PRODUCTS } from "../domain/arabic";
 import { cleanAddress } from "../domain/location";
 import { isFreeItem } from "../domain/offers";
+import { dayToClose } from "../domain/round-count";
 import type { Order, Snapshot, Status } from "../domain/types";
 
 const native = Platform.OS !== "web";
@@ -231,6 +232,8 @@ export function Dashboard({
   onStock,
   followups,
   onFollowups,
+  roundClosedAt,
+  onRound,
   refresh,
   top,
 }: {
@@ -260,6 +263,9 @@ export function Dashboard({
   /** 3.4: follow-ups needing the captain today (due calls, postponed deliveries due today, late ones). */
   followups?: { due: number; today: number; late: number; total: number };
   onFollowups?: (filter: "followup" | "postponed") => void;
+  /** When his last round ended (null: none known; undefined: not read yet), and the way to closing this one. */
+  roundClosedAt?: string | null;
+  onRound?: () => void;
   refresh?: Refresh;
   top?: React.ReactNode;
 }) {
@@ -392,6 +398,8 @@ export function Dashboard({
   const urgentFollow = !!follow && (follow.due > 0 || follow.late > 0);
   const actionCount = (follow ? 1 : 0) + (prepare ? 1 : 0) + (short.length ? 1 : 0);
   const needsAction = actionCount > 0;
+  // His day is done: what is left is his own, to count his cash and close his round (owner, 29 December 2026).
+  const toClose = onRound && roundClosedAt !== undefined ? dayToClose(work, roundClosedAt) : 0;
   const counts = [
     { status: "assigned", label: "جديد", count: assigned.length, icon: "inbox" },
     { status: "in_delivery", label: "قيد التوصيل", count: enRoute.length, icon: "motorcycle" },
@@ -554,6 +562,21 @@ export function Dashboard({
         </Press>
       </Rise>
 
+      {toClose > 0 && (
+        <Rise index={section++} play={play}>
+          <View testID="today-round" style={[s.card, { gap: 10, padding: 14 }]}>
+            <View style={[s.row, { gap: 12 }]}>
+              <View style={{ width: 46, height: 46, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: colors.soft }}><Icon name="lock" size={22} color={colors.primary} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 26 }}>بقي أن تغلق جولتك</Text>
+                <Text style={[s.muted, { fontSize: 14 }]}>سلّمت {countAr(toClose, ORDERS)} اليوم. راجع كشفك وعدّ نقدك.</Text>
+              </View>
+            </View>
+            <Button testID="today-close-round" label="أغلق جولتك" onPress={() => onRound?.()} />
+          </View>
+        </Rise>
+      )}
+
       {/* 2. The next order: everything needed to act on it, and the screen's one gold action. */}
       {next ? (
         <Rise index={section++} play={play}>
@@ -662,7 +685,7 @@ export function Dashboard({
             </SwapNext>
           </LinearGradient>
         </Rise>
-      ) : needsAction ? null : (
+      ) : needsAction || toClose > 0 ? null : (
         <Rise index={section++} play={play}>
           <View testID="today-calm-card" style={[s.card, { alignItems: "center", gap: 6, paddingVertical: 22 }]}>
             <AnimatedLogo size={64} testID="today-logo" active={play} />
@@ -838,7 +861,7 @@ export function Dashboard({
             <Icon name="wallet" />
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Text style={s.muted}>معك للإدارة</Text>
+            <Text style={s.muted}>المتبقي للإدارة</Text>
             {hideBalance ? (
               <Text style={{ fontSize: 20, lineHeight: 30, fontWeight: "700" }}>••••</Text>
             ) : (

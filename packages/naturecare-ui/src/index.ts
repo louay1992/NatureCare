@@ -110,6 +110,9 @@ export { BalanceShift } from "./BalanceShift";
 export type { BalanceShiftTone } from "./BalanceShift";
 export { CountStepper } from "./CountStepper";
 export type { CountStepperProps } from "./CountStepper";
+// Cash counted by its notes: the captain's count when he closes his round (owner, 29 December 2026).
+export { NoteCounter, noteCounterTiming } from "./NoteCounter";
+export type { NoteCounterProps } from "./NoteCounter";
 export { ShareBar } from "./ShareBar";
 export { WalletEntry } from "./WalletEntry";
 export type { WalletEntryProps } from "./WalletEntry";
