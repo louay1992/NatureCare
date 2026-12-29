@@ -148,6 +148,9 @@ async function runPortalReview({ page, shot, out }) {
     // Larger text can move the whole row. Independently verify the new seat above
     // its visible label (48 dp slot + 3 gap − 24 centre − 6 flower offset).
     await heading("أهلاً ليلى").waitFor();
+    // On a short screen larger text pushes the row under the bottom bar, and the flower leaves with it: scroll to it.
+    await page.getByText("بلاس", { exact: true }).evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.waitForTimeout(400);
     const rested = await settled();
     const label = await page.getByText("بلاس", { exact: true }).boundingBox();
     assert.ok(label && Math.abs(rested.x - label.x - label.width / 2) <= 2 &&
@@ -467,8 +470,12 @@ async function runPortalReview({ page, shot, out }) {
   await heading("تفضيلات NatureCare Plus").waitFor({ state: "hidden" });
   await button("رجوع").click();
   await page.getByTestId("plus-mark").waitFor({ state: "detached" });
-  const reset = await settled();
-  assert.ok(Math.abs(reset.x - start.x) <= 3 && Math.abs(reset.y - start.y) <= 3, "back at the default place");
+  // The default place is the seat above its word, wherever the home has been scrolled to.
+  const seatWord = page.getByText("بلاس", { exact: true });
+  await seatWord.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.waitForTimeout(400);
+  const reset = await settled(), seat = await seatWord.boundingBox();
+  assert.ok(seat && Math.abs(reset.x - seat.x - seat.width / 2) <= 3 && Math.abs(reset.y - (seat.y - 21)) <= 3, "back at the default place");
   // «ثابتة»: nothing plays on its own.
   await page.evaluate(() => { window.__still = new Set(); const el = document.querySelector('[data-testid="portal-logo"]'); const end = performance.now() + 6000; const tick = () => { window.__still.add(getComputedStyle(el).transform); if (performance.now() < end) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   await page.waitForTimeout(6200);
