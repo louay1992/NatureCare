@@ -359,16 +359,18 @@ window.supabase={createClient:()=>({
   const panel=page.locator('#team-requests');
   await panel.getByText('فريق النخبة ٢').waitFor();
   await shot(page,'05-teams-desktop');
+  // Its decision opens in the queue of them (console-decisions.js): a refusal wants its note, an approval may carry one.
   await panel.locator('[data-tr="open"]').click();
-  await panel.locator('[name=decision][value=reject]').check();
-  await panel.locator('button[type=submit]').click();
-  await panel.getByText('يلزم كتابة ملاحظة الرفض').waitFor();
-  await panel.locator('[name=decision][value=approve]').check();
-  await panel.locator('[name=note]').fill('بالتوفيق للفريق الجديد');
-  await panel.locator('button[type=submit]').click();
-  await said.getByText('كوده 864209 يعمل الآن').waitFor();
+  const decision=page.locator('#sheet'),press=name=>decision.locator('.sheet-footer').getByRole('button',{name,exact:true}).click();
+  await press('رفض الطلب');await press('رفض الطلب');
+  await decision.getByText('يلزم كتابة السبب أولًا.').waitFor();
+  await press('رجوع');await press('قبول الفريق');
+  await decision.locator('[name=note]').fill('بالتوفيق للفريق الجديد');
+  await press('قبول وإنشاء الفريق');
+  await decision.getByText('كوده 864209 يعمل الآن').waitFor();
   const team=await lastCall(page,'admin_team_request_decide');
   assert.deepEqual([team.p_id,team.p_approve,team.p_note],['00000000-0000-4000-8000-000000000050',true,'بالتوفيق للفريق الجديد']);
+  await decision.locator('.sheet-footer [data-action="close"]').click();await page.waitForFunction(()=>!document.querySelector('#sheet').open);
   await panel.getByText('لا فرق إضافية بانتظار القرار').waitFor();
 
   // 8) Users: «N فرق» beside each supervisor.

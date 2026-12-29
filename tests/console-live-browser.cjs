@@ -496,7 +496,8 @@ test('on a phone a change of the open record is said inside the sheet, the only 
  const page=await open(t,'orders',{size:PHONE}),sheet=page.locator('#sheet');
  await live(page).waitFor();
  await page.locator('#page .order-card').first().click();
- await sheet.getByRole('button',{name:'إجراءات أخرى'}).waitFor();
+ // Its details have come (the warehouse is theirs): a change before them is simply what they bring, and nothing is said.
+ await sheet.getByText('مستودع المزة').first().waitFor();
  await page.evaluate(()=>{server.order(160).captain='نور';signal('orders','order',uuid(160));});
  await sheet.getByText('نور').first().waitFor();
  await page.waitForTimeout(300);

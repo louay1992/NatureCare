@@ -148,7 +148,7 @@ const fs = require("node:fs/promises");
       await input("prize.0.cost", "15000");
       await da("stage2");
       // One kind of digits and of time, as everywhere in the console, and one first title on the page.
-      const said = await page.evaluate(() => document.querySelector("[data-draw-host] section").shadowRoot.querySelector("main").innerText);
+      const said = await page.evaluate(() => document.querySelector("[data-draw-host] section").shadowRoot.querySelector(".da-page").innerText);
       assert.doesNotMatch(said, /[٠-٩]/);
       assert.match(said, /1 أيار 2027، 10:00/);
       assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);

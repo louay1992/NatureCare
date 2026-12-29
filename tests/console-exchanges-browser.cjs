@@ -32,6 +32,8 @@ window.supabase={createClient:()=>({
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[],areas:[],audit:[],teams:[],memberships:[],media:[]});
   if(name==='commerce_operations_summary')return answer({waiting:[],waiting_count:0,reservations:[]});
+  // The desk of a server before the queue over every case; the queue itself: tests/console-waiting-work-browser.cjs.
+  if(name==='admin_exchange_queue')return Promise.resolve({data:null,error:{code:'PGRST202',message:'Could not find the function'}});
   if(name!=='exchange_api')return answer([]);
   const {p_action:a,p_data:p}=args;
   window.calls.push([a,p]);

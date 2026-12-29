@@ -1,5 +1,5 @@
 import {number as N,escapeHTML as E} from './console-model.js';
-import {catalogueLines,famOf} from './console-catalogue.js';
+import {catalogueLines,famOf} from './console-parts.js';
 
 const sequences={
  orders:['orders','order'],teams:['teams','team-details'],staff:['users','user-details'],catalogue:['catalogue','edit']

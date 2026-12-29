@@ -7,14 +7,13 @@
 // (supabase/migrations/20261213150000_incentive_cycles.sql); this page reads it and records decisions.
 // Phones: the plan as a ladder of cards, captains as cards with a selection bar under the thumb, a captain's plan full
 // screen. Desktop: the plan as a table, captains as a table, and the same selection bar.
-import {escapeHTML as E,number as N,money as M,amount,date,percent,longDate,counted,span,matches} from './console-model.js';
+import {escapeHTML as E,number as N,money as M,amount,date,percent,longDate,counted,span,matches,waiting} from './console-model.js';
 import {icon,button,badge,panelHead,noRows,clearButton} from './console-views.js';
 import {phoneTools,phoneSearch,phoneCard,phoneCards} from './console-phone-lists.js';
 import {arabicError,missingFunction} from './console-errors.js';
 import {showFieldErrors,working} from './console-feedback.js';
+import {INCENTIVE_SETTINGS_ROUTE,blankIncentiveSettings} from './console-state.js';
 
-export const INCENTIVE_SETTINGS_ROUTE='incentive-settings';
-export const blankIncentiveSettings=()=>({plan:null,loading:false,error:'',editing:false,draft:null,filter:'',q:'',selected:[],step:null,result:null,notice:''});
 
 export const TIER_KEYS=[['bronze','البرونزية'],['silver','الفضية'],['gold','الذهبية'],['platinum','البلاتينية']];
 const UNCLASSIFIED='غير مصنف';
@@ -125,7 +124,7 @@ function captainList(st,plan){
  if(compact())return phoneCards(rows.map(c=>phoneCard({cls:'incs-card'+(picked.has(c.captain_id)?' picked':''),action:'incs-open',value:c.captain_id,attrs:`data-incs-captain="${E(c.captain_id)}"`,label:(can?'الخطة والتفعيل':'التفاصيل')+' · '+(c.name||''),
    title:c.name,tag:can&&c.can_activate?`<label class="incs-card-pick">${pick(c)}</label>`:'',lines:[{html:cycleLine(c)}],side:E([c.province,c.active?'':'موقوف'].filter(Boolean).join(' · ')),flags:planBadge(c),foot:true})),'الكباتن والتفعيل');
  const readyRows=rows.filter(c=>c.can_activate),all=can&&readyRows.length&&readyRows.every(c=>picked.has(c.captain_id));
- return `<div class="table-scroll"><table class="ops-table incs-table"><thead><tr><th class="select-cell">${can&&readyRows.length?`<input type="checkbox" data-incs-all${all?' checked':''} aria-label="اختيار كل الجاهزين للتفعيل">`:''}</th><th>الكابتن</th><th>الخطة</th><th>مهلة التوصيل</th><th>الدورة</th><th></th></tr></thead>
+ return `<div class="table-scroll"><table class="ops-table incs-table"><thead><tr><th class="select-cell">${can&&readyRows.length?`<input type="checkbox" data-incs-all${all?' checked':''} aria-label="اختيار كل الجاهزين للتفعيل">`:''}</th><th>الكابتن</th><th>الخطة</th><th>مهلة التوصيل</th><th>الدورة</th><th><span class="sr-only">الإجراءات</span></th></tr></thead>
   <tbody>${rows.map(c=>`<tr data-incs-captain="${E(c.captain_id)}"${picked.has(c.captain_id)?' class="picked"':''}><td class="select-cell">${pick(c)}</td>
    <td><b>${E(c.name||'—')}</b><small class="creq-kind-line">${E(c.province||'')}${c.active?'':' · موقوف'}</small></td><td>${planBadge(c)}</td>
    <td>${c.sla_hours?counted(c.sla_hours,'ساعة'):`<small class="muted">${counted(plan.sla_hours,'ساعة')} (عامة)</small>`}</td><td>${cycleLine(c)}</td>
@@ -146,7 +145,7 @@ function history(plan){
 export function incentiveSettingsPage(s){
  const st=s.incentiveSettings||blankIncentiveSettings(),plan=st.plan;
  if(st.error&&!plan)return `<div class="inventory-status" role="alert"><p>${E(st.error)}</p>${button('إعادة المحاولة','incs-refresh')}</div>`;
- if(!plan)return `<div class="creq-wait" role="status" aria-live="polite"><span class="creq-wait-mark">${icon('leaf')}</span><span>جارٍ قراءة خطة الحوافز…</span></div>`;
+ if(!plan)return waiting('جارٍ قراءة خطة الحوافز',{row:72,head:0,card:150,rows:5});
  const counts={ready:plan.captains.filter(c=>c.can_activate).length,running:plan.captains.filter(c=>c.cycle?.state==='open').length,custom:plan.captains.filter(c=>c.custom).length};
  const notice=st.notice?`<div class="creq-done approved incs-notice" role="status"><span class="creq-done-mark">${icon('check-circle')}</span><div><b>${E(st.notice)}</b></div></div>`:'';
  const tabs=`<div class="segmented ops-tabs incs-filters" role="tablist" aria-label="فلاتر الكباتن">${FILTERS.map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===st.filter}" class="button secondary ${k===st.filter?'selected':''}" data-action="incs-filter" data-value="${k}"><span>${E(l)}</span>${k?`<b class="ops-count">${N(counts[k])}</b>`:''}</button>`).join('')}</div>`;
@@ -194,7 +193,7 @@ function resultBlock(r){
 function activateSheet(st,plan){
  const chosen=plan.captains.filter(c=>st.selected.includes(c.captain_id));
  const head=`<header class="sheet-head"><div><span class="eyebrow">NATURECARE · تفعيل حوافز التوصيل</span><h2 id="sheet-title" tabindex="-1">${st.result?'نتيجة التفعيل':'تفعيل '+N(chosen.length)+' '+(chosen.length===1?'كابتن':'كباتن')}</h2></div>${button('إغلاق','close','','icon-button','x')}</header>`;
- if(st.result)return head+`<div class="sheet-body incs-sheet">${resultBlock(st.result)}</div><footer class="sheet-footer">${button('تم','close','','primary')}</footer>`;
+ if(st.result)return head+`<div class="sheet-body incs-sheet">${resultBlock(st.result)}</div><footer class="sheet-footer">${button('إغلاق','close')}</footer>`;
  return head+`<div class="sheet-body incs-sheet"><form id="incs-activate-form" class="inc-form" novalidate>
   <ol class="incs-timeline" aria-label="ما يحدث بعد التفعيل"><li class="now"><b>الآن</b><span>تبدأ دورة لكل كابتن بالخطة السارية لحظتها، ويصله إشعار.</span></li>
    <li><b>${E(dayText(monthLater()))}</b><span>تنتهي الدورة، ويُحسب الحافز من الطلبات التي أُسندت إليه خلالها.</span></li>

@@ -1,5 +1,4 @@
-import { latinDigits } from './console-catalogue.js';
-import { escapeHTML as E,money,span,counted } from './console-model.js';
+import { latinDigits,escapeHTML as E,money,span,counted } from './console-model.js';
 export const PRIZE_TYPES={points:'نقاط النادي',cash:'رصيد مالي',delivery_min:'توصيل مجاني مشروط',gift_min:'منتج هدية مع مشتريات',product_delivery:'منتج وتوصيل مجانيان',invoice_percent:'خصم نسبة من الفاتورة',product_amount:'خصم مبلغ لمنتج',product_credit:'قيمة لمنتج من الرصيد'};
 export function prizeFields(spec={},options={},prefix='reward_',store=false){
  const kind=spec.kind??(store?'delivery_min':'points'),t=spec.terms??{};

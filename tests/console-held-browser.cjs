@@ -37,8 +37,8 @@ withConsole(async open=>{
   };
   const back=async()=>{down=false;await again.click();await settle();await read.waitFor();assert.equal(await said.count(),0);};
   const close=async()=>{await sheet.locator('[data-action=record-back],[data-action=close]').locator('visible=true').first().click();await page.waitForTimeout(300);};
-  // On a phone the other actions of an order stand behind one button.
-  const decision=async()=>{if(!desk)await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();await (desk?sheet.locator('[data-action=order-act]'):page.locator('#order-more .contact-choice')).locator('visible=true').first().click();};
+  // On a phone the other actions of a record stand behind one button.
+  const decision=async(action='order-act')=>{if(!desk)await sheet.getByRole('button',{name:'إجراءات أخرى'}).click();await (desk?sheet.locator(`[data-action=${action}]`):page.locator('#order-more .contact-choice')).locator('visible=true').first().click();};
   await go('orders');await refresh();
 
   // ---- An order: its assignment, and every other decision in it.
@@ -55,7 +55,7 @@ withConsole(async open=>{
   await back();await seen('#page [data-action=order-new]').click();await sheet.locator('#order-create').waitFor();await close();
   await go('transfers');down=true;await refresh();await seen('#page [data-action=transfer-new]').click();await waits('a new transfer');await back();
   await go('pickups');down=true;await refresh();await seen('[data-action=pickup-details]').click();
-  await sheet.locator('[data-action=earn-wd]').first().click();await waits('a payout');await back();await sheet.locator('[data-action=earn-wd]').first().click();await confirm.getByRole('heading',{name:/ريم/}).waitFor();await confirm.locator('[data-action=confirm-no]').click();await close();
+  await decision('earn-wd');await waits('a payout');await back();await decision('earn-wd');await confirm.getByRole('heading',{name:/ريم/}).waitFor();await confirm.locator('[data-action=confirm-no]').click();await close();
 
   // ---- An editor: it opens after the refresh, and a save keeps what was typed until then.
   await go('coverage');down=true;await refresh();await seen('#page [data-action=edit][data-value=province]').click();await waits('an editor');await back();

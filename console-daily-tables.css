@@ -103,6 +103,42 @@ html[data-nc-style] #main .wt-table tbody tr[data-wt-last]:not([data-current]) >
   #main .ship-table :is(td:first-child small,.badge) { white-space:nowrap; }
   #main .ship-table :is(td[data-label=""],th:last-child:empty) { position:sticky; inset-inline-end:0; z-index:1; background:var(--nc-surface); border-inline-start:1px solid var(--nc-border); }
   #main .audit-table td:first-child small { white-space:nowrap; }
+  html[data-nc-style] #main[data-route=activity] .table-scroll > .audit-table > tbody > tr > td { white-space:normal; vertical-align:top; padding-block:10px; }
+  #main .audit-table .audit-time { line-height:26px; }
+  #main .audit-table :is(th,td):first-child { inline-size:10rem; }
+  #main .audit-table :is(th,td):nth-child(2) { inline-size:36%; }
+}
+/* The activity log and the history of a product (console-audit.js): a sentence, then its changes. The same on a phone. */
+.audit-said { margin:0; line-height:1.7; font-weight:600; color:var(--nc-text); overflow-wrap:anywhere; }
+html[data-nc-style] .audit-said .button.text { min-block-size:0; padding:0; border:0; font:inherit; line-height:inherit; white-space:normal; text-align:start; color:var(--nc-accent); text-decoration:underline; text-underline-offset:.3em; }
+.audit-said .button.text span { white-space:normal; }
+.audit-said .audit-actor { font-weight:400; }
+.audit-changes { list-style:none; margin:0; padding:0; display:grid; gap:4px; }
+.audit-changes li,.audit-note { min-inline-size:0; font-size:14px; line-height:1.7; color:var(--nc-text); overflow-wrap:anywhere; }
+.audit-note { margin:0; color:var(--nc-muted); }
+.audit-changes b,.audit-note b { font-weight:600; color:var(--nc-muted); }
+.audit-changes bdi { font-variant-numeric:tabular-nums; }
+.audit-changes + .audit-more,:is(.audit-changes,.audit-more) + .audit-note { margin-block-start:4px; }
+:is(.audit-more,.audit-text) > summary { list-style:none; display:inline-flex; align-items:center; gap:6px; cursor:pointer; min-block-size:24px; font-size:14px; }
+.audit-more > summary { color:var(--nc-accent); font-weight:600; }
+:is(.audit-more,.audit-text) > summary::-webkit-details-marker { display:none; }
+:is(.audit-more,.audit-text) > summary .icon { flex:none; inline-size:14px; block-size:14px; }
+:is(.audit-more,.audit-text)[open] > summary .icon { transform:rotate(180deg); }
+.audit-text > div { margin-block:4px 8px; padding-inline-start:10px; border-inline-start:2px solid var(--nc-border); }
+.audit-text p { margin:0; line-height:1.8; white-space:pre-line; overflow-wrap:anywhere; }
+.audit-text small { color:var(--nc-muted); }
+.audit-picture { display:inline-block; vertical-align:middle; }
+.audit-picture img { inline-size:40px; block-size:40px; object-fit:cover; border-radius:8px; border:1px solid var(--nc-border); font-size:10px; }
+html[data-nc-style] #main .record-card.audit-card { gap:4px; }
+.audit-card .audit-said { line-height:1.6; }
+.audit-history { list-style:none; margin:0; padding:0; display:grid; }
+.audit-history li { min-inline-size:0; }
+.audit-history > li { display:grid; gap:4px; padding-block:14px; border-block-start:1px solid var(--nc-border); }
+.audit-history > li:first-child { border-block-start:0; padding-block-start:0; }
+:is(.audit-history,.audit-card) small { color:var(--nc-muted); font-size:13px; }
+@media(max-width:760px),(pointer:coarse) {
+  :is(.audit-more,.audit-text) > summary { min-block-size:44px; }
+  html[data-nc-style] .audit-said .button.text { padding-block:10px; margin-block:-10px; }
 }
 @media(min-width:761px) and (max-width:1365px) {
   #main .wt-table.ops-table :is(th,td),#main .audit-table :is(th,td) { padding-inline:8px; }

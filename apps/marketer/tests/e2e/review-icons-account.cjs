@@ -455,9 +455,16 @@ async function runAccountIconsReview({ page, shot, out, fixture }) {
   const classicShots = async (suffix) => {
     await tab("حسابي").click();
     await row("مظهر التطبيق").waitFor();
-    await scrollAccount(0);
+    // At scroll zero the floating Plus flower and the tab bar cover part of the profile row. Bring the
+    // full group above both overlays, so the strict comparison includes the row underneath the flower.
+    await third("NatureCare Plus");
     await page.waitForTimeout(700);
-    const top = await clip(name(`${suffix}-top`), await union([row("الرصيد وكشف الحركات"), row("الملف الشخصي")], 4));
+    const topBox = await union([row("الرصيد وكشف الحركات"), row("الملف الشخصي")], 4);
+    for (const overlay of await page.locator('[data-testid="portal-logo"], [data-testid="portal-word"]').all()) {
+      const box = await overlay.boundingBox();
+      assert.ok(!box || topBox.y + topBox.height <= box.y, "the floating Plus mark must clear the classic account rows");
+    }
+    const top = await clip(name(`${suffix}-top`), topBox);
     await scrollAccount("end");
     await page.waitForTimeout(700);
     const bottom = await clip(name(`${suffix}-bottom`), await union([row("تفضيلات العرض"), row("تسجيل الخروج")], 4));

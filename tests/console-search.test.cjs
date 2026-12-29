@@ -169,6 +169,8 @@ test('the console searches find a phone, a number or a name however it is typed'
    for(const [name,search] of Object.entries(SEARCHES))for(const typed of TYPED)answers[name+'|'+typed]=await ask(search,typed);
    const changed=applied.filter(r=>before.some(b=>b.name===r.name&&b.body!==r.body)).map(r=>r.name);
    assert.ok(changed.length>=33,`${changed.length} searches changed`);
+   // The later migrations that call these helpers go back first, the last one first.
+   for(const note of ['console-waiting-work-rollback.sql','stock-low-rule-rollback.sql'])await db.exec(fs.readFileSync(path.join(__dirname,'../docs/verification',note),'utf8'));
    const now=(await db.query(definitions)).rows;
    await db.exec(undo());
    // The way back leaves the definitions there were, except what later migrations changed or added themselves.

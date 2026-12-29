@@ -40,6 +40,8 @@ export const SORTS={
   status:column('الحالة',states('غير المعتمدة أولًا','المرفوضة أولًا'))}},
  // One warehouse has three orders on the server, each with one direction, and its own menu.
  stock:{blank:'name',columns:{name:column('المنتج',WORDS.slice(0,1),{names:{asc:'name'}}),quantity:column('المتاح',COUNT.slice(0,1),{names:{desc:'quantity'}}),recent:column('آخر حركة',DATES.slice(0,1),{names:{desc:'recent'}})}},
+ // «ينفد قريبًا»: three orders too, the one that runs out first before the others.
+ runout:{blank:'urgent',columns:{days:column('يكفي',[['asc','الأقرب نفادًا أولًا']],{names:{asc:'urgent'}}),sold:column('مبيع 28 يومًا',COUNT.slice(0,1),{names:{desc:'sold'}}),name:column('المنتج',WORDS.slice(0,1),{names:{asc:'name'}})}},
  // ---- whole in the browser ----
  products:{blank:'',said:'الترتيب الأساسي',columns:{name:column('المنتج',WORDS),category:column('الصنف',WORDS),price:column('السعر',MONEY),cost:column('التكلفة',MONEY),limit:column('حد الطلب',COUNT),
   stock:column('المتاح',[['asc','الأقل أولًا'],['desc','الأكثر أولًا']],{both:true}),availability:column('التوفّر',states('المتاحة أولًا','غير المتاحة أولًا')),issues:column('الجاهزية',[['desc','الناقصة أولًا'],['asc','الجاهزة أولًا']]),
@@ -115,7 +117,7 @@ export function heads(s,list){
  const sorts=s?.sorts,spec=SORTS[list],value=spec&&sorts?.of(list);
  return (key,label,{attrs='',before=''}={})=>{
   const c=spec?.columns[key],ready=!!sorts&&!!c&&sorts.ready(list,key);
-  if(!sorts||!c||ready===false&&sorts.known!==null)return `<th scope="col"${attrs}>${before}${E(label)}</th>`;
+  if(!sorts||!c||ready===false&&sorts.known!==null)return `<th scope="col"${attrs}>${before}${label?E(label):'<span class="sr-only">الإجراءات</span>'}</th>`;
   // While the server is asked, the room of the arrow is kept, so that nothing moves when it comes.
   if(!ready)return `<th scope="col"${attrs}>${before}<span class="nc-sort nc-sort-wait">${E(label)}</span></th>`;
   const at=readSort(list,value),way=at?.column===key?at.way:'',next=nextSort(list,value,key),here=readSort(list,next)?.column===key;

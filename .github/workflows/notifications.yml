@@ -98,6 +98,7 @@ jobs:
             commands: |
               node tests/standalone-console-browser.cjs
               node tests/console-pickups-browser.cjs
+              node tests/console-pickup-cash-browser.cjs
               node tests/console-order-actions-browser.cjs
               node tests/personal-returns-console-browser.cjs
               node tests/console-earnings-browser.cjs
@@ -145,6 +146,16 @@ jobs:
             commands: |
               node tests/console-scroll-bars-browser.cjs
               node tests/console-touch-targets-browser.cjs
+              node tests/console-speed-browser.cjs
+          - group: motion
+            commands: |
+              node tests/console-sheets-browser.cjs
+              node --test tests/console-motion-browser.cjs
+          # Every section and the main windows by axe-core, light and dark: one group for each width.
+          - group: accessibility-phone
+            commands: A11Y_PART=phone node tests/console-accessibility-browser.cjs
+          - group: accessibility-desktop
+            commands: A11Y_PART=desktop node tests/console-accessibility-browser.cjs
           - group: home
             commands: |
               node tests/console-home-layout-browser.cjs
@@ -159,7 +170,27 @@ jobs:
               node tests/console-list-sorts-browser.cjs
               node tests/console-list-steps-browser.cjs
           - group: links
-            commands: node tests/console-links-browser.cjs
+            commands: |
+              node tests/console-links-browser.cjs
+              node tests/console-audit-browser.cjs
+              node tests/console-parts-browser.cjs
+          - group: record-ways
+            commands: |
+              node tests/console-next-step-browser.cjs
+              node tests/console-way-browser.cjs
+              node tests/console-queue-browser.cjs
+          - group: decisions
+            commands: |
+              node tests/console-decisions-browser.cjs
+              node tests/console-round-payment-browser.cjs
+          - group: runout
+            commands: node tests/console-runout-browser.cjs
+          - group: waiting
+            commands: |
+              node tests/console-waiting-work-browser.cjs
+              node tests/console-notices-browser.cjs
+          - group: evening
+            commands: node tests/console-evening-browser.cjs
           - group: version
             commands: node tests/console-version-browser.cjs
           - group: prices
@@ -189,6 +220,13 @@ jobs:
             commands: node tests/console-order-call-browser.cjs
           - group: number-orders
             commands: node tests/console-number-orders-browser.cjs
+          # Tools that come with their own files when they are opened; these four journeys ran in no workflow before.
+          - group: own-tools
+            commands: |
+              node tests/ambience-console-browser.cjs
+              node tests/backup-center-browser.cjs
+              node tests/intro-center-browser.cjs
+              node tests/monthly-activity-admin-browser.cjs
           - group: record
             commands: |
               node tests/console-order-record-browser.cjs
@@ -317,6 +355,8 @@ jobs:
           - { name: orders, file: tests/console-live-browser.cjs }
           - { name: inventory, file: tests/console-live-stock-browser.cjs }
           - { name: home, file: tests/console-live-home-browser.cjs }
+          - { name: waiting, file: tests/console-waiting-browser.cjs }
+          - { name: response, file: tests/console-response-browser.cjs }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

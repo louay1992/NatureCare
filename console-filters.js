@@ -5,7 +5,7 @@
 import {escapeHTML as E} from './console-model.js';
 import {button,icon} from './console-views.js';
 import {longDate} from './console-format.js';
-import {kinds,services,statuses} from './console-telecom-views.js';
+import {kinds,services,statuses,waits} from './console-state.js';
 
 /* ---------- on the device ---------- */
 const STORE='naturecare-console-filters:',ORDERS='naturecare-console-orders-filters:';
@@ -65,6 +65,8 @@ const SECTIONS=[
  {key:'activity',on:at('activity'),of:s=>s.audit.filters,bar:PANEL,search:'search',fields:{kind:['النوع',by('data-audit-filter')],action:['العملية',by('data-audit-filter')],from:['من'],to:['إلى']}},
  {key:'stock',on:s=>s.route==='stock'&&!!s.stock.warehouse&&s.stock.tab==='inventory',of:s=>s.stock,bar:PANEL,search:'search',none:{availability:'all',sort:'name'},quiet:['sort'],
   fields:{category:['الصنف',by('data-stock-field')],availability:['التوفّر',by('data-stock-field')]}},
+ {key:'runout',on:s=>s.route==='stock'&&!s.stock.warehouse&&s.stock.view==='runout',of:s=>s.runout,bar:PANEL,search:'search',none:{state:'short',sort:'urgent'},quiet:['sort'],
+  fields:{state:['الحالة',pressed('runout-state')],warehouse:['المستودع',by('data-runout-field')],category:['الصنف',by('data-runout-field')]}},
  // The invoices and transfers of one warehouse stand inside it with the same filters, all but the warehouse.
  {key:'invoices',on:s=>s.route==='invoices'||s.route==='stock'&&!!s.stock.warehouse&&s.stock.tab==='invoices',of:s=>s.invoices,bar:PANEL,search:'search',none:{status:'all'},
   fields:{warehouse:['المستودع',by('data-invoice-field'),at('invoices')],status:['الحالة',by('data-invoice-field')]}},
@@ -76,7 +78,7 @@ const SECTIONS=[
  {...shared('coverage',['province','coverageType','company','gaps']),bar:'.coverage-toolbar',none:{gaps:false},
   fields:{province:['المحافظة',pressed('province-filter')],coverageType:['نوع التنفيذ',by('data-filter')],company:['شركة الشحن',(n,v,s)=>s.coverageOptions?.companies?.find(c=>c.id===v)?.name||''],gaps:['المناطق',()=>'تحتاج إعدادًا']}},
  {key:'shipping',on:s=>s.route==='shipping'&&s.shipping.tab==='orders',of:s=>s.shipping.orders.filters,bar:'.ship-body .inventory-toolbar,.ship-body .pl-tools',search:'search',
-  fields:{company:['شركة الشحن',by('data-ship-filter')],stage:['المرحلة',by('data-ship-filter')],cod:['المال',by('data-ship-filter')]}},
+  fields:{company:['شركة الشحن',by('data-ship-filter')],stage:['المرحلة',by('data-ship-filter')],cod:['المال',by('data-ship-filter')],waiting:['بحاجة لإجراء',by('data-ship-filter')]}},
  peer('stock','operations','peer-stock'),peer('cash','operations','peer-cash'),peer('requests','requests'),peer('analytics','analytics'),
  ops('followups','filter','المتابعات','postponed'),ops('decisions','status','الحالة','open'),ops('versions','filter','الإصدار','all'),
  (r=>({...r,fields:{...r.fields,captain:['الكابتن',()=>'[data-ops-field="captain"]']}}))(ops('rounds','status','الحالة','submitted')),
@@ -101,7 +103,7 @@ const SECTIONS=[
  own('leadership','escalations',{bar:'.ld-list-head',fields:{status:['الحالة',chosen('data-ld','esc-filter')]},none:{status:'open'}}),
  own('tsa','transfers',{bar:'.tr-search',search:'search',fields:labels(named('.tr-search'),{kind:'المسار',status:'الحالة'})}),
  // On a phone the fields of the telecom lists are in a window that is not there yet: their words come from the lists themselves.
- own('telecom','orders',{bar:'[data-content] .tc-filters,.tc-tools',search:'q',fields:{service:['الخدمة',(n,v)=>services[v]],status:['الحالة',(n,v)=>statuses[v]],...DATES}}),
+ own('telecom','orders',{bar:'[data-content] .tc-filters,.tc-tools',search:'q',fields:{service:['الخدمة',(n,v)=>services[v]],status:['الحالة',(n,v)=>statuses[v]],waiting:['بحاجة لإجراء',(n,v)=>waits[v]],...DATES}}),
  own('telecom','entries',{bar:'[data-content] .tc-filters,.tc-tools',fields:{kind:['الحركة',(n,v)=>kinds[v]],...DATES}}),
  own('telecom','audit',{bar:'[data-content] .tc-filters,.tc-tools',fields:DATES}),
  ...['campaigns','pages','settlement','support'].map(list=>own('ads',list,{bar:'.ads-queue-head:has([data-ads-filter])',search:'query',fields:{filterValue:['الحالة',()=>'[data-ads-filter] [name="filter"]']}})),
@@ -196,6 +198,8 @@ export function filterKeeper({state,page,load,boxes}){
    account=id||'';kept=account?read(account):{};held={};
    for(const d of SECTIONS)if(d.box?box(d):!d.shared&&d.of(state))put(d,known(d));
   },
+  /** A section that keeps its filters to itself has come since (console-parts.js): it starts with its own. */
+  came(name){if(account)for(const d of SECTIONS)if(d.box===name&&box(d))put(d,known(d));},
   stop(){account='';kept={};held={};stood=null;},
   /** The page's own search and filters on the way into a section: what the way brings wins, else what was left there. */
   arrive(route,given={}){

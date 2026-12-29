@@ -34,7 +34,7 @@ import { ArrowLeftRight, ClipboardList, RefreshCw, ArrowLeft, X, ChevronRight, U
 import Animated, { FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, FadeOutDown, FadeOutLeft, FadeOutRight, Keyframe, ReduceMotion } from "react-native-reanimated";
 import { installBackHandlerBridge, useWebBack, webBack } from "./web/history";
 import { webUnpin } from "./web/unpinLayer";
-import { cleanDeepLink, gateRestored, navDirection, readRoute, routeHref, type Layer, type ProductsView, type RestoreGates } from "./web/routes";
+import { cleanDeepLink, gateRestored, launchRoute, navDirection, routeHref, type Layer, type ProductsView, type RestoreGates } from "./web/routes";
 import { commitNow } from "./web/flush";
 import Constants from "expo-constants";
 import { CartFlightLayer, pulseCart } from "./storefront/CartFly";
@@ -288,7 +288,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   // are not restored while the wallet lock is on, so a reload never skips the device check (web/routes.ts).
   // After Google came back from linking (`landing`), «حسابي › الأمان» wins over the address.
   const [restored] = useState(() => (landing === "settings" ? { tab: "account" as Tab, productsView: "home" as ProductsView, layers: [{ k: "settings", view: "security" }] as Layer[] }
-    : Platform.OS === "web" && typeof location !== "undefined" ? readRoute(location.search, { walletLocked: protection.locks.wallet }) : null));
+    : Platform.OS === "web" && typeof location !== "undefined" ? launchRoute(location.search, { walletLocked: protection.locks.wallet }) : null));
   const [tab, setTab] = useState<Tab>(restored?.tab ?? "home");
   const [layers, setLayersState] = useState<Layer[]>(restored?.layers ?? []);
   useEffect(()=>diagnosticContext("screen_"+(layers.at(-1)?.k||tab),"navigation"),[layers,tab]);
@@ -1074,7 +1074,9 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
           setTeamRequested(false);
           if (target.kind === "order") {
             setTab("orders");
-            setLayers([{ k: "order", id: target.id }]);
+            // A plain web launch can already be on this order. Keep its screen and still sync once below.
+            setLayers((current) => current.length === 1 && current[0].k === "order" && current[0].id === target.id
+              ? current : [{ k: "order", id: target.id }]);
           } else if (target.kind === "pickup") {
             void openWallet("pickups", target.id).catch(() => {});
           } else if (target.kind === "company-goal") {

@@ -85,11 +85,11 @@ html[data-nc-style] .home-workspace .today-panel .panel-head{background:none}
 }
 .home-workspace .today-label .icon{width:21px;height:21px}
 .home-workspace .today-kpi .today-value{gap:0 6px;min-width:0;align-items:baseline}
-.home-workspace .today-kpi :is(.today-value strong,.count-ghost,.today-none){
+.home-workspace .today-kpi :is(.today-value strong,.today-none){
  font-family:inherit;color:var(--nc-text);font-weight:700;font-size:clamp(1.5rem,16cqi,2rem);line-height:1.22;
  letter-spacing:-.03em;max-width:100%;overflow-wrap:anywhere;white-space:normal;
 }
-.home-workspace .today-kpi[data-today=collected] :is(.today-value strong,.count-ghost){font-size:clamp(1rem,12.5cqi,1.8rem)}
+.home-workspace .today-kpi[data-today=collected] .today-value strong{font-size:clamp(1rem,12.5cqi,1.8rem)}
 .home-workspace .today-kpi .today-unit{font-size:.8rem;color:var(--nc-muted)}
 .home-workspace .today-kpi .today-base{
  display:flex;width:100%;min-height:23px;line-height:1.45;gap:2px 6px;
@@ -325,10 +325,30 @@ html[data-nc-style] .home-workspace .nc-open-orders tbody tr:is(:hover,:focus-wi
 @keyframes nc-area-enter{from{opacity:0}}
 @keyframes nc-split-enter{from{opacity:0;transform:rotate(-18deg) scale(.93)}}
 @media (prefers-reduced-motion:no-preference){
- html:not([data-nc-motion=reduce]):not([data-motion=reduced]) .nc-trace{stroke-dasharray:1;animation:nc-plot-draw .7s ease-out both}
- html:not([data-nc-motion=reduce]):not([data-motion=reduced]) .nc-overview-area{animation:nc-area-enter .4s ease-out .24s both}
- html:not([data-nc-motion=reduce]):not([data-motion=reduced]) .nc-order-ring svg{animation:nc-split-enter .6s cubic-bezier(.22,.6,.34,1) both}
+ html:not([data-nc-motion=reduce]):not([data-motion=reduced]):not([data-nc-drawn]) .nc-trace{stroke-dasharray:1;animation:nc-plot-draw .7s ease-out var(--past,0ms) both}
+ html:not([data-nc-motion=reduce]):not([data-motion=reduced]):not([data-nc-drawn]) .nc-overview-area{animation:nc-area-enter .4s ease-out calc(.24s + var(--past,0ms)) both}
+ html:not([data-nc-motion=reduce]):not([data-motion=reduced]):not([data-nc-drawn]) .nc-order-ring svg{animation:nc-split-enter .6s cubic-bezier(.22,.6,.34,1) var(--past,0ms) both}
 }
 html:is([data-nc-motion=reduce],[data-motion=reduced]) .home-workspace *,
 html:is([data-nc-motion=reduce],[data-motion=reduced]) .home-workspace *::before{transition:none!important;animation:none!important}
 @media(prefers-reduced-motion:reduce){.home-workspace *,.home-workspace *::before{transition:none!important;animation:none!important}}
+/* The work outside the orders list (console-waiting.js): the places kept for its rows, each of the height of a row, and the line
+   that says it could not be read. */
+.home-workspace .attention-wait{height:150px;padding:18px var(--nc-pad);border-top:1px solid var(--nc-border)}
+.home-workspace .attention-wait>span{display:block;height:100%;border-radius:12px;background:var(--nc-soft);animation:pulse 1.5s var(--curve) infinite alternate}
+.home-workspace .waiting-fault{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:14px var(--nc-pad);border-top:1px solid var(--nc-border);color:var(--nc-text);font-size:.92rem;line-height:1.55}
+.home-workspace .waiting-fault>.icon{flex:none;width:20px;height:20px;color:var(--nc-warning)}
+.home-workspace .waiting-fault>p{flex:1 1 12rem;min-width:0;margin:0;overflow-wrap:anywhere}
+.home-workspace .waiting-fault>.button{min-height:44px}
+/* «يحتاج تدخلك»: the rows behind «عرض البقية», and a line of names, two lines at most. */
+[data-attention-list] [data-rest]{display:none!important}
+.home-workspace .attention-more{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;scroll-margin-block:96px;padding:10px var(--nc-pad);border:0;border-top:1px solid var(--nc-border);background:none;color:var(--nc-accent);font-weight:600;font-size:.95rem}
+.home-workspace .attention-more[hidden]{display:none}
+.home-workspace .attention-more .icon{width:16px;height:16px;transition:transform .18s ease-out}
+.home-workspace .attention-more[aria-expanded=true] .icon{transform:rotate(180deg)}
+.home-workspace .attention-more:focus-visible{outline-offset:-3px}
+@media(hover:hover) and (pointer:fine){.home-workspace .attention-more:hover{background:var(--nc-soft)}}
+.home-workspace .has-names .attention-copy>p:last-of-type{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.6}
+@media(max-width:760px){.home-workspace .attention-wait{height:128px}}
+@media(prefers-reduced-motion:reduce){.home-workspace .attention-wait>span{animation:none}}
+:root[data-motion=reduced] .home-workspace .attention-wait>span{animation:none}

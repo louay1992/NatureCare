@@ -1,6 +1,6 @@
 import {escapeHTML as E} from './console-model.js';
 import {autoPrice,priceRule} from './console-telecom-pricing.js';
-import {services,btn,columns,cells,detail,filterForm,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
+import {services,btn,columns,cells,detail,detailBar,filterForm,formBody,frame,preview,readiness,results,spinner,summary,tabs,previewPrice} from './console-telecom-views.js';
 import {noAnswer,rawText,serviceError} from './console-errors.js';
 import {createLeaveGuard,working} from './console-feedback.js';
 import {onPhone} from './console-phone-lists.js';
@@ -69,14 +69,18 @@ export function command(a,f,r,d,id){
  }
 }
 
-export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=createLeaveGuard(),kept=()=>({})}){
+// While the account is read, and when it could not be, the section still says what it is.
+const NAME='<h1 class="sr-only">خدمات الاتصالات</h1>';
+// `place`: {provider, waiting} of what the home page counted; it takes the place of the kept filters, once.
+// `waits`: whether this server can narrow the list to what waits.
+export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=createLeaveGuard(),kept=()=>({}),place=null,waits=()=>false}){
  const root=document.createElement(broker?'main':'section');
  root.className='tc-portal';
  if(broker){root.id='main';root.tabIndex=-1;root.classList.add('tc-isolated');}
  root.innerHTML=(broker?'<div class="tc-line"><b class="tc-brand" dir="ltr"><img src="/icons/admin-192.png" width="36" height="36" alt=""> NatureCare</b>'+btn('logout','تسجيل الخروج','sign-out')+'</div>':'')+
   '<div class="tc-message" role="status"></div><div data-content></div><dialog aria-labelledby="tc-title"></dialog>';
  const $=s=>root.querySelector(s), content=$('[data-content]'),modal=$('dialog'),notice=$('.tc-message');
- let visibleRows='',dead=false,d=null,provider=null,tab='orders',offset=0,filters=keptOf(),revision=0,timer,busy=false,exporting=false;
+ let visibleRows='',dead=false,d=null,provider=place?.provider||null,tab='orders',offset=0,filters=place?.waiting?{waiting:place.waiting}:keptOf(),revision=0,timer,busy=false,exporting=false;
  const active=()=>!dead&&root.isConnected;
  // Every tab has its own filters: they are there again on the way back to it.
  function keptOf(){return Object.fromEntries(Object.entries(kept(tab)).filter(([,v])=>v));}
@@ -94,14 +98,14 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
  }
  function deny(error){
   close();d=null;notice.textContent='';
-  content.innerHTML='<p class="tc-empty" role="alert">'+E(failure(error))+'</p>'+btn('reload','إعادة المحاولة','arrows-clockwise');
+  content.innerHTML=NAME+'<p class="tc-empty" role="alert">'+E(failure(error))+'</p>'+btn('reload','إعادة المحاولة','arrows-clockwise');
  }
  function schedule(){
   clearTimeout(timer);
   if(active()&&!document.hidden)timer=setTimeout(()=>void load(true),tab==='orders'?8000:20000);
  }
  function paint(soft){
-  if(!soft||!$('.tc-results'))content.innerHTML=frame(d,tab,filters,broker);
+  if(!soft||!$('.tc-results'))content.innerHTML=frame(d,tab,filters,broker,waits());
   const sums=$('[data-summary]'),slid=sums.querySelector('.tc-summary')?.scrollLeft;
   sums.innerHTML=summary(d,broker);if(slid)sums.querySelector('.tc-summary').scrollLeft=slid;
   const area=$('.tc-results');
@@ -118,7 +122,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   if(soft&&document.hidden)return;
   const n=++revision;
   clearTimeout(timer);
-  if(!soft){close();content.innerHTML=spinner();}
+  if(!soft){close();content.innerHTML=NAME+spinner();}
   try{
    if(!broker&&!soft){
     const ok=await verifyOwner();
@@ -138,9 +142,9 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   finally{if(n===revision&&d)schedule();}
  }
  const reload=()=>load(false);
- function open(title,body,submit){
+ function open(title,body,submit,foot=''){
   modal.innerHTML=`<div class="tc-line tc-modal-title"><h2 id="tc-title">${E(title)}</h2>${btn('close','إغلاق','x')}</div>
-   <form class="tc-editor" data-unsaved><div class="tc-fields">${body}<div tabindex="-1" role="alert"></div></div>${submit?`<button class="tc-btn tc-primary" type="submit">${E(submit)}</button>`:''}</form>`;
+   <form class="tc-editor" data-unsaved><div class="tc-fields">${body}<div tabindex="-1" role="alert"></div></div>${submit?`<button class="tc-btn tc-primary" type="submit">${E(submit)}</button>`:''}</form>${foot}`;
   if(!modal.open)modal.showModal();
   modal.scrollTop=0;
  }
@@ -257,7 +261,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   };
  }
  function view(r){
-  open('تفاصيل التحويل',detail(r,d,broker));
+  open('تفاصيل التحويل',detail(r,d,broker),'',detailBar(r,broker));
   modal.onsubmit=e=>e.preventDefault();
   modal.onclick=e=>{
    const b=e.target.closest('[data-tc]');if(!b||busy)return;
@@ -314,7 +318,7 @@ export function createTelecom({backend,broker,onLogout,verifyOwner,leaveGuard=cr
   if(!d||modal.contains(b)&&!modal.querySelector('.tc-filters'))return;
   notice.textContent='';
   if(a==='filters'&&onPhone()){
-   modal.innerHTML='<div class="tc-line tc-modal-title"><h2 id="tc-title">الفلاتر</h2>'+btn('close','إغلاق','x')+'</div>'+filterForm(filters,tab,broker);
+   modal.innerHTML='<div class="tc-line tc-modal-title"><h2 id="tc-title">الفلاتر</h2>'+btn('close','إغلاق','x')+'</div>'+filterForm(filters,tab,broker,waits());
    modal.showModal();return;
   }
   if(a==='export')close();
