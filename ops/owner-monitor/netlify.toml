@@ -1,0 +1,9 @@
+[build]
+  publish = "public"
+  functions = "ops/owner-monitor/functions"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[functions]
+  node_bundler = "esbuild"
