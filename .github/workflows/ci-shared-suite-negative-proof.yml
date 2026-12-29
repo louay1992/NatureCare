@@ -1,0 +1,78 @@
+name: Isolated shared suite negative controls
+on:
+  push:
+    branches: ['chatgpt/ci-shared-suite-proof-8e3345f']
+    paths: ['.github/workflows/ci-shared-suite-negative-proof.yml']
+permissions:
+  contents: read
+
+env:
+  TESTED_COMMIT: 8e3345f1a5316390d3989a7f28b54d5da46fd1e6
+
+jobs:
+  omitted:
+    name: deliberately skipped proof group
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: exit 1
+
+  verify-rejection:
+    name: verify failing tests and incomplete results are rejected
+    if: always()
+    needs: omitted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f43332c4cb25a7b1621b4d75083d986e169cfa34
+          persist-credentials: false
+      - run: cp scripts/ci/shared-suite-proof.cjs "$RUNNER_TEMP/shared-suite-proof.cjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TESTED_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Put a deliberately failing test in the runner's temporary checkout
+        run: |
+          cat > tests/ads-partner-funding.test.cjs <<'TEST'
+          const test = require('node:test');
+          const assert = require('node:assert/strict');
+          test('isolated proof sentinel', () => assert.fail('deliberate negative control'));
+          TEST
+      - name: Run the real partner group through the candidate
+        id: broken
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node "$RUNNER_TEMP/shared-suite-proof.cjs" run . "$TESTED_COMMIT" "$RUNNER_TEMP/proof-receipts" partner 2>&1 | tee "$RUNNER_TEMP/injection.log"
+      - name: Require observed failure and verify the aggregate rejects incomplete runs
+        if: always()
+        env:
+          BROKEN_OUTCOME: ${{ steps.broken.outcome }}
+          OMITTED_OUTCOME: ${{ needs.omitted.result }}
+        run: |
+          test "$BROKEN_OUTCOME" = failure
+          test "$OMITTED_OUTCOME" = skipped
+          grep -Fq 'deliberate negative control' "$RUNNER_TEMP/injection.log"
+          grep -Fq 'Tests must pass before issuing a receipt' "$RUNNER_TEMP/injection.log"
+          test ! -f "$RUNNER_TEMP/proof-receipts/partner.json"
+          git restore -- tests/ads-partner-funding.test.cjs
+          git diff --exit-code
+          mkdir -p "$RUNNER_TEMP/proof-receipts"
+          expect_rejection() {
+            local status="$1" reason="$2"
+            if MATRIX_RESULT="$status" node "$RUNNER_TEMP/shared-suite-proof.cjs" verify . "$TESTED_COMMIT" "$RUNNER_TEMP/proof-receipts" > "$RUNNER_TEMP/result.log" 2>&1; then
+              echo "Gate unexpectedly accepted status $status"
+              exit 1
+            fi
+            grep -Fq "$reason" "$RUNNER_TEMP/result.log"
+          }
+          expect_rejection "$BROKEN_OUTCOME" 'All matrix jobs must succeed'
+          expect_rejection "$OMITTED_OUTCOME" 'All matrix jobs must succeed'
+          expect_rejection cancelled 'All matrix jobs must succeed'
+          expect_rejection success 'Expected one receipt per group'
+          echo 'Confirmed actual failed test, actual skipped job, cancellation input, and absent success receipts are rejected.'
