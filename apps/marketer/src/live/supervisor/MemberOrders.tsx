@@ -6,7 +6,7 @@ import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, Hourglass, PackageSearch
 import { RefreshControl, StatePanel } from "@naturecare/ui";
 import { formatDate, formatDay, formatMoney, formatQty } from "../../design/format";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
-import { useCorners, usePalette } from "../../design/Theme";
+import { useCorners, usePalette, useJasmine } from "../../design/Theme";
 import { font, space } from "../../design/tokens";
 import { rpc } from "../api";
 import { orderStatusLabel } from "../model";
@@ -131,6 +131,7 @@ export function MemberOrders({ profile, hidden, onBack, density = "compact" }: {
   const [group, setGroup] = useState<Group>("all");
   const [days, setDays] = useState(0);
   const [draft, setDraft] = useState<number>();
+  const jasmine = useJasmine();
   const [paging, setPaging] = useState<{ page: string; busy?: boolean; error?: string }>();
   const busy = useRef<string>(undefined);
   useEffect(() => {
@@ -191,7 +192,8 @@ export function MemberOrders({ profile, hidden, onBack, density = "compact" }: {
     <View style={{ flex: 1 }}>
       <ScreenHeader title="طلبات المسوّقة" subtitle={`${profile.name} · ${profile.team}`} onBack={onBack}
         trailing={<WebRefreshButton refreshing={read.loading && !!read.data} onRefresh={read.reload} failed={!!read.error} />} />
-      <FlatList data={rows} keyExtractor={(row) => row.id} testID="member-orders-list"
+      <FlatList data={rows} onEndReached={jasmine && !here?.error && !detail ? more : undefined} onEndReachedThreshold={0.4}
+        keyExtractor={(row) => row.id} testID="member-orders-list"
         keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xxl * 2 }}
         ListHeaderComponent={header} refreshControl={<RefreshControl refreshing={read.loading && !!read.data} onRefresh={read.reload} />}
@@ -204,7 +206,7 @@ export function MemberOrders({ profile, hidden, onBack, density = "compact" }: {
             action={filters ? <Button title="كل الطلبات" variant="secondary" onPress={reset} /> : undefined} />}
         ListFooterComponent={!data?.more ? undefined : here?.busy ? <Loading label="جارٍ جلب المزيد" count={1} />
           : here?.error ? <Banner tone="warning" message={here.error} action={{ title: "إعادة المحاولة", onPress: more }} />
-          : <Button title="عرض المزيد" variant="secondary" disabled={read.loading} testID="member-orders-more" onPress={more} />} />
+          : jasmine ? undefined : <Button title="عرض المزيد" variant="secondary" disabled={read.loading} testID="member-orders-more" onPress={more} />} />
       {draft !== undefined && <Sheet title="فترة الطلبات" onClose={() => setDraft(undefined)}
         footer={<Button title={`عرض الطلبات · ${period(draft)}`} onPress={() => { setDays(draft); setDraft(undefined); }} />}>
         <Txt kind="small" tone="soft">بحسب تاريخ إنشاء الطلب</Txt>

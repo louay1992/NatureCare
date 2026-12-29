@@ -151,17 +151,21 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button", { name: /^طلب 101،/ }).waitFor();
     assert.equal(address(), "/?s=orders");
     assert.equal(await page.title(), "طلباتي · NatureCare");
-    // An order: forward, and the address names it.
+    // An order: forward, and the address names it. WebKit can finish the entrance before tap() returns.
+    // Sample the live animation when the layer is inserted, before the first paint. This also checks
+    // that the order really animates, as a control for the reduced-motion check below.
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        const run = document.getAnimations().find((a) => a.effect.target.matches("[data-testid=shell-layer], [data-testid=shell-layer] > *"));
+        if (!run) return;
+        const first = run.effect.getKeyframes()[0] || {};
+        window.orderEntrance = { from: String(first.transform || ""), easing: String(first.easing || ""), delay: run.effect.getTiming().delay };
+        observer.disconnect();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
     await tap(page.getByRole("button", { name: /^طلب 101،/ }));
-    // The order enters with an animation of its own (the default «تلاشي»: on the web a fade that leans in from the left,
-    // forward in right-to-left): the control for the reduced-motion check below. Opened over a tab it is a CSS animation
-    // on the layer's first child (Shell's WebArrival), painted on the first frame; over another screen, the layer's own.
-    const entrance = await page.waitForFunction(() => {
-      const run = document.getAnimations().find((a) => a.effect.target.matches("[data-testid=shell-layer], [data-testid=shell-layer] > *"));
-      if (!run) return null;
-      const first = run.effect.getKeyframes()[0] || {};
-      return { name: run.animationName, from: String(first.transform || ""), easing: String(first.easing || ""), delay: run.effect.getTiming().delay };
-    }, null, { timeout: 2000 });
+    const entrance = await page.waitForFunction(() => window.orderEntrance, null, { timeout: 2000 });
     const { from, easing, delay } = await entrance.jsonValue();
     const shift = /translateX\((-?[\d.]+)px\)/.exec(from) || /matrix\([^,]+,[^,]+,[^,]+,[^,]+,\s*(-?[\d.]+)/.exec(from);
     assert.ok(shift && Number(shift[1]) < 0, "forward enters from the left: " + from);

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AppState, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Landing } from "@naturecare/ui";
 import Svg, { Circle, Path } from "react-native-svg";
+import { JasmineIcon } from "../../design/JasmineIcon";
 import { Bell } from "lucide-react-native";
 import Animated, { FadeOut, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSequence } from "react-native-reanimated";
 import { EASE_OUT, timing } from "../../design/motion";
@@ -25,10 +26,10 @@ export const SIMULATED_PUSH_STATUS = "naturecare:push-status";
 
 /** The header bell. «كلاسيكي» is the drawn bell as it was; «متحرّك وتفاعلي» is the family's bell (BellIcon).
  *  `expanded`: the centre it opens is on screen; when it closes back to this screen the bell takes the focus again. */
-export function NotificationBell(props: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number; expanded?: boolean }) {
+export function NotificationBell(props: { jewel?: boolean; notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number; expanded?: boolean }) {
   const style = useIconStyle();
   return style === "animated" ? <AnimatedBell {...props} />
-    : <ClassicBell notices={props.notices} unread={props.unread} open={props.open} expanded={props.expanded} />;
+    : <ClassicBell jewel={props.jewel} notices={props.notices} unread={props.unread} open={props.open} expanded={props.expanded} />;
 }
 
 /** The centre closed back to the screen of the bell that opened it: the keyboard focus (web) or TalkBack's (phone)
@@ -122,7 +123,7 @@ function useBellMode(): BellMode {
   return bellMode(status);
 }
 
-function AnimatedBell({ notices, unread, open, visit, delay = 0, expanded }: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number; expanded?: boolean }) {
+function AnimatedBell({ jewel, notices, unread, open, visit, delay = 0, expanded }: { jewel?: boolean; notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; visit?: string; delay?: number; expanded?: boolean }) {
   const color = usePalette();
   const button = useFocusOnClose(expanded);
   const feedback = useFeedback();
@@ -142,15 +143,15 @@ function AnimatedBell({ notices, unread, open, visit, delay = 0, expanded }: { n
     anchor.current?.measureInWindow((x, y, width, height) => open({ x, y, width, height }));
   }
   return <View ref={anchor} collapsable={false}>
-    <IconButton ref={button} icon={Bell} label={bellLabel(unread, mode)} onPress={expand}
-      visual={({ pressed }) => <BellGlyph state={bell.state} pressed={pressed} color={color.brand} halo={color.surface} delay={delay} size={24} testID="brand-icon-bell" />} />
+    <IconButton bare={jewel} ref={button} icon={Bell} label={bellLabel(unread, mode)} onPress={expand}
+      visual={({ pressed }) => jewel ? <JasmineIcon name="bell" size={30} style={{transform:[{rotate:pressed?"-12deg":"0deg"}]}}/> : <BellGlyph state={bell.state} pressed={pressed} color={color.brand} halo={color.surface} delay={delay} size={24} testID="brand-icon-bell" />} />
     <IconBadge count={unread} tone="danger" beat={beat} entrance={motion === "ring" ? { seq, delay: delay + 120 } : undefined}
       style={styles.badge} testID="brand-badge-bell" />
     {cue.hint}
   </View>;
 }
 
-function ClassicBell({ notices, unread, open, expanded }: { notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; expanded?: boolean }) {
+function ClassicBell({ jewel, notices, unread, open, expanded }: { jewel?: boolean; notices?: Notice[]; unread: number; open: (origin: NoticeOrigin) => void; expanded?: boolean }) {
   const color = usePalette();
   const button = useFocusOnClose(expanded);
   const feedback = useFeedback();
@@ -182,13 +183,13 @@ function ClassicBell({ notices, unread, open, expanded }: { notices?: Notice[]; 
     anchor.current?.measureInWindow((x, y, width, height) => open({ x, y, width, height }));
   }
   return <View ref={anchor} collapsable={false}>
-    <IconButton ref={button} icon={Bell} label={unread ? `الإشعارات، ${unread} غير مقروء` : "الإشعارات"} onPress={expand}
+    <IconButton bare={jewel} ref={button} icon={Bell} label={unread ? `الإشعارات، ${unread} غير مقروء` : "الإشعارات"} onPress={expand}
       visual={<Animated.View pointerEvents="none" accessible={false} style={motion}>
-        <Svg width={27} height={27} viewBox="0 0 40 40" fill="none">
+        {jewel ? <JasmineIcon name="bell" size={30}/> : <Svg width={27} height={27} viewBox="0 0 40 40" fill="none">
           <AnimatedPath animatedProps={outline} strokeDasharray={92} d="M10 18a10 10 0 0120 0v7l4 5H6l4-5z" stroke={color.brand} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" fill={color.brandSoft} />
           <Path d="M16 34a5 5 0 008 0M20 5V3" stroke={color.brand} strokeWidth={2.3} strokeLinecap="round" />
           {unread > 0 && <><Path d="M5 11L3 8M35 11l2-3" stroke={color.brand} strokeWidth={2} strokeLinecap="round" /><Circle cx={29} cy={8} r={3} fill={color.gold} /></>}
-        </Svg>
+        </Svg>}
       </Animated.View>} />
     {unread > 0 && <View pointerEvents="none" accessible={false} style={[styles.badge, { backgroundColor: color.danger }]}>
       <Txt kind="caption" maxFontSizeMultiplier={1} numeric style={[styles.count, { color: color.surface }]}>{unread > 99 ? "99+" : String(unread)}</Txt>

@@ -264,6 +264,7 @@ async function runIconsProductsReview({ page, shot, out }) {
   await button("تسجيل الدخول").click();
   await heading("أهلاً ليلى").waitFor();
   await patchStorage();
+  await require("./choose-original.cjs")(page);
   // The floating NatureCare Plus mark rests over the catalogue and lives on its own (a first-time introduction beside
   // it, scenes between gaps). The classic proof compares pixels across the round trip, so the mark is set still through
   // her own preference first (in «تفضيلات NatureCare Plus»), which also answers the introduction for good.

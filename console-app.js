@@ -3608,7 +3608,9 @@ function sheetGone(record){
  clearTimeout(goingTimer);if(sheet.open)return;
  if(sheetGoing())sheet.inert=false;
  delete sheet.dataset.motion;goneRecord=null;
- holdList(record,()=>document.querySelector('.workspace')?.classList.remove('has-record'));
+ // A late close may see the rows of another list. Only the list that opened the record has a row to hold.
+ const undock=()=>document.querySelector('.workspace')?.classList.remove('has-record');
+ if(scrolledList===listPlace())holdList(record,undock);else undock();
  sheet.classList.remove('record','docked','nested','av-open');
 }
 async function managePractice(){

@@ -11,7 +11,10 @@ export const iconStyleNotes = {
 } as const;
 export type IconStyle = keyof typeof iconStyles;
 
+export const interfaceStyles = { original: "الأصلي", jasmine: "الياسمين" } as const;
 export type AppearanceOptions = {
+  /** Absence is Jasmine. Old, colour-only profiles continue to round-trip unchanged. */
+  interfaceStyle?: keyof typeof interfaceStyles;
   theme: ThemeName;
   textSize: keyof typeof textSizes;
   corners: keyof typeof cornerStyles;
@@ -38,8 +41,9 @@ export function readAppearance(value?: unknown): AppearanceOptions {
     // Versions through 1.2.4 saved the theme name as plain text.
     return { ...defaultAppearance, theme: readThemeName(stored) };
   }
-  const { theme, textSize, corners, icons } = stored as Record<string, unknown>;
+  const { theme, textSize, corners, icons, interfaceStyle } = stored as Record<string, unknown>;
   return {
+    ...(interfaceStyle === "original" ? { interfaceStyle } as const : {}),
     theme: readThemeName(theme),
     textSize: textSize === "large" || textSize === "larger" ? textSize : "normal",
     corners: corners === "rounded" || corners === "crisp" ? corners : "soft",

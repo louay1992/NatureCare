@@ -1,10 +1,11 @@
 import { useStableCallback } from "../stable";
+import { useJasmine , useTextScale } from "../../design/Theme";
+import { JasmineIcon } from "../../design/JasmineIcon";
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { ArrowLeftRight, ClipboardList, Grid2X2, Heart, Tags, Zap, EyeOff } from "lucide-react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { font, shadow } from "../../design/tokens";
-import { useTextScale } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { Txt } from "../../design/kit";
 import { rtlRow, Sheet } from "../storefront/controls";
@@ -13,6 +14,7 @@ import { useCollectionPalette } from "./collectionPalette";
 import type { Product } from "../model";
 
 export function SellingModes({ children }: { children?: React.ReactNode }) {
+  const jasmine = useJasmine();
   const view = useCollection(), c = useCollectionPalette(), reduced = useReducedMotionSetting();
   const {width,height} = useWindowDimensions(), scale = useTextScale();
   const short = height <= 660 && width < 500 && scale <= 1;
@@ -34,7 +36,7 @@ export function SellingModes({ children }: { children?: React.ReactNode }) {
         return <Pressable key={String(value)} testID={value?"sale-fast":"sale-gallery"} accessibilityRole="tab"
           aria-selected={fast===value} accessibilityState={{selected:fast===value}} onPress={()=>view.setFast(value)}
           style={({pressed})=>[styles.mode, pressed && styles.down]}>
-          <Icon size={tight?14:16} color={color} aria-hidden />
+          {jasmine ? <JasmineIcon name={value?"fast":"grid"} size={tight?17:20} style={{opacity:fast===value?1:0.8}} /> : <Icon size={tight?14:16} color={color} aria-hidden />}
           <Txt numberOfLines={1} maxFontSizeMultiplier={1.12} style={[styles.label,{color,fontSize:tight?12:13}]}>{value?"بيع سريع":"المعرض"}</Txt>
         </Pressable>;
       })}
@@ -51,12 +53,13 @@ export function PricingEntry({waiting,hidden,showSettings,children}:{
   const [open,setOpen]=useState(false);
   const close=useRef<(() => void) | null>(null), next=useRef<null|(()=>void)>(null);
   const afterClose=useStableCallback((task:()=>void)=>{next.current=task;close.current?.();});
+  const jasmine = useJasmine();
   const Icon=hidden?EyeOff:Tags;
   const text=hidden?"المبالغ مخفيّة":"أسعار زبائني";
   return <>
     <Pressable testID="customer-pricing" accessibilityRole="button" accessibilityLabel={hidden?text:text+"، "+waiting+" بحاجة لتسعير"}
       onPress={()=>hidden?showSettings?.():setOpen(true)} style={({pressed})=>[rtlRow,{minHeight:39,gap:width<360?3:6},pressed&&styles.down]}>
-      <Icon size={width<360?14:17} color={c.brand} aria-hidden />
+      {jasmine ? <JasmineIcon name={hidden?"off":"tag"} size={width<360?17:21} /> : <Icon size={width<360?14:17} color={c.brand} aria-hidden />}
       <Txt numberOfLines={1} style={[styles.label,{color:c.brand,fontSize:width<360?11.5:13}]}>{text}</Txt>
       {!hidden && waiting>0 && <View style={[styles.count,{backgroundColor:c.goldSoft}]}><Txt numeric style={[styles.label,{fontSize:11.5,color:c.goldInk}]}>{waiting}</Txt></View>}
     </Pressable>
@@ -77,13 +80,14 @@ export function Comparison({items}:{items:Product[]}) {
 }
 
 export function Shortcuts(){
+  const jasmine = useJasmine();
   const view=useCollection(), c=useCollectionPalette(), {width,height}=useWindowDimensions();
   const short=height<=660 && width<500;
   if(!view) return null;
   return <View style={[styles.strip,{marginTop:short?3:width>=990?5:6,marginBottom:short?0:1,paddingVertical:short?2:3,borderColor:c.line,borderTopWidth:1,borderBottomWidth:1,flexWrap:"wrap"},width>=535 && {justifyContent:"flex-start",gap:35}]}>
     {([[ClipboardList,"طلب من رسالة",view.message],[Heart,"المفضّلة",view.favorites],[Tags,"العروض",view.offers]] as const).map(([Icon,title,act],i)=>
       <Pressable key={title} accessibilityRole="button" onPress={act} style={({pressed})=>[rtlRow,{minHeight:short?38:42,gap:5},!i&&{borderRadius:12,paddingHorizontal:width<360?8:12,backgroundColor:c.brand},pressed&&styles.down]}>
-        <Icon size={width<360?15:17} color={i?c.brand:c.onBrand} aria-hidden />
+        {jasmine && Icon === Heart ? <JasmineIcon name="heart" size={20}/> : <Icon size={width<360?15:17} color={i?c.brand:c.onBrand} aria-hidden />}
         <Txt style={[styles.label,{color:i?c.brand:c.onBrand,fontSize:width<360?12:13}]}>{title}</Txt>
       </Pressable>)}
   </View>;
