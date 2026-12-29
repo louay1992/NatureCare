@@ -140,6 +140,7 @@ export function gateSheet(name,rows,canDecide){
 export function captainRequestsController(ctx){
  const {state,backend}=ctx,summary=ctx.summary??requestsSummary(ctx);let read=0,searchTimer=null,proofRead=0;
  const st=()=>state.captainRequests;
+ const first=()=>{const s=st();return s.status==='pending'&&!s.offset&&!s.kind&&!s.method&&!s.captain&&!s.q;};
  const filter=()=>{const s=st(),f={status:s.status};for(const k of ['kind','method','captain','q'])if(s[k])f[k]=s[k];return f;};
  const paint=()=>{if(state.route!==REQUESTS_ROUTE)return;const active=document.activeElement,key=active?.closest?.('#page')&&active.dataset?.action?[active.dataset.action,active.dataset.value]:null,typing=active?.matches?.('[data-creq-search]')?active.selectionStart:null;
   ctx.render();
@@ -151,7 +152,7 @@ export function captainRequestsController(ctx){
   try{
    const r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:s.offset});
    if(!r||!Array.isArray(r.rows))throw Error('تعذّر قراءة الطلبات. يلزم تحديث الصفحة بعد قليل.');
-   if(mine===read&&session===ctx.session()){s.result=r;summary.apply(r,asked,session);}
+   if(mine===read&&session===ctx.session()){s.result=r;summary.apply(r,asked,session,first());}
   }catch(e){if(mine===read&&session===ctx.session())s.error=missingFunction(e)?'هذا القسم يحتاج تحديث الخادم.':arabicError(e,'تعذّر التحميل.');}
   finally{if(mine===read&&session===ctx.session()){s.loading=false;paint();ctx.homeChanged?.();}}
  }
@@ -159,7 +160,7 @@ export function captainRequestsController(ctx){
  async function quiet(){
   const asked=summary.next(),session=ctx.session(),r=await backend.rpc('admin_captain_payment_requests',{p_filter:filter(),p_limit:REQUEST_PAGE,p_offset:st().offset});
   if(!Array.isArray(r?.rows))throw Error('تعذّر قراءة الطلبات.');
-  summary.apply(r,asked,session);
+  summary.apply(r,asked,session,first());
   return r;
  }
  async function proof(){
@@ -211,10 +212,12 @@ export function captainRequestsController(ctx){
    const nextRow=(s.result?.rows||[]).find(x=>x.status==='pending'&&x.id!==id);s.next=s.status==='pending'?nextRow?.id||null:null;
    ctx.setBusy(false);
    await open(id);
-   ctx.notify(approve?'اعتُمد الطلب وخُصم من رصيد الكابتن.':'رُفض الطلب وأُرسل السبب للكابتن.');
+   // In a pass its result stands in the window, and «التالي» with it.
+   if(ctx.pass?.holds('creq',id))ctx.pass.decided('creq',id,approve?'approve':'reject');
+   else ctx.notify(approve?'اعتُمد الطلب وخُصم من رصيد الكابتن.':'رُفض الطلب وأُرسل السبب للكابتن.');
    void load();void ctx.afterDecision?.();
   }catch(e){
-   if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');}
+   if(session===ctx.session()){const el=document.querySelector('#creq-error');if(el){el.textContent=arabicError(e,'تعذّر الحفظ. يمكن إعادة المحاولة.');el.focus?.();}buttons.forEach(b=>{if(b.isConnected)b.disabled=false;});document.querySelector('#sheet .sheet-footer')?.removeAttribute('aria-busy');ctx.pass?.failed('creq',id,e);}
   }finally{ctx.setBusy(false);free();}
  }
  const repaint=()=>{if(current&&document.querySelector('#sheet .creq-sheet')){show(current);}};

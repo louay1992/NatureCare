@@ -71,19 +71,22 @@ export const OPS_ROUTES=['followups','decisions','rounds','versions'];
 export const OPS_PAGE=50;
 export const blankCaptainOps=()=>({
  followups:{filter:'postponed',offset:0,result:null,loading:false,error:''},
- decisions:{status:'open',offset:0,result:null,loading:false,error:''},
+ decisions:{status:'open',offset:0,after:[],result:null,loading:false,error:''},
  rounds:{status:'submitted',captain:'',offset:0,result:null,loading:false,error:''},
  versions:{filter:'all',result:null,latest:null,loading:false,error:''},
  summary:null,
  // Whether the server can record what a call ended with (admin_followup_result): null until a list of follow-ups says so.
- results:null
+ results:null,
+ // Whether it answers a request for a decision with a change of the order (admin_decision_resolve): null until its list, or a
+ // request that was opened, says so.
+ resolve:null
 });
 
 // Payments and expenses the captains declared.
 export const REQUESTS_ROUTE='captain-requests';
 export const REQUEST_PAGE=50;
 export const blankCaptainRequests=()=>({status:'pending',kind:'',method:'',captain:'',q:'',offset:0,result:null,loading:false,error:'',
- pendingBy:null,summary:null,gate:null,confirming:null,rejecting:null,decided:null});
+ pendingBy:null,summary:null,byHand:null,summaryFailed:false,gate:null,confirming:null,rejecting:null,decided:null});
 
 // Delivery incentives.
 export const INCENTIVES_ROUTE='incentives';
@@ -116,14 +119,27 @@ export const blankShipping = () => ({tab:'orders', overview:null, fees:null, loa
 // Warehouses and invoices.
 export const STOCK_PAGE_SIZE = 50;
 export const blankStock = () => ({
-  view:'', warehouse:'', warehouses:null, tab:'inventory', search:'', category:'', availability:'all', sort:'name',
+  view:'', warehouse:'', warehouses:null, tab:'inventory', search:'', category:'', availability:'all', sort:'urgent',
   offset:0, movementOffset:0, pageSize:STOCK_PAGE_SIZE, page:null, movements:null, loading:false, error:'', packed:null,
-  paging:null, pageError:'', failed:null
+  paging:null, pageError:'', failed:null,
+  // days: what the proposed transfer of this warehouse is counted from; plain: the server does not know it (console-stock-days.js).
+  days:null, plain:false
 });
 export function stockQuery(state, offset=state.offset, limit=state.pageSize||STOCK_PAGE_SIZE) {
   return {p_warehouse:state.warehouse,p_search:state.search,p_category:state.category||null,
-    p_state:state.availability,p_sort:state.sort,p_offset:offset,p_limit:limit};
+    p_state:state.availability,p_sort:state.sort==='urgent'?'name':state.sort,p_offset:offset,p_limit:limit};
 }
+/** A captain's warehouse on a server that says how long its products last. */
+export const lasting = (s,w=s.stock.warehouses?.find(x=>x.id===s.stock.warehouse)) => !!w&&!w.main&&w.out!=null&&!s.runout?.missing&&!s.stock.plain;
+export const inDays = s => lasting(s)&&s.stock.sort==='urgent'&&['all','short','out','low'].includes(s.stock.availability);
+/** What the list on screen is read with: [function, arguments]. What runs out first comes from the server in its order, with its
+    days; the other orders, and the states it does not know, are the list as it always was. */
+export const stockRead = s => inDays(s)?['admin_stock_runout',{...stockQuery(s.stock),p_sort:'urgent'}]:['admin_inventory_page',stockQuery(s.stock)];
+/** A page of that list. What was never stocked here stands after everything else: it is left out, and out of the total. */
+export const stockPage = page => page?.counts ? {...page,total:page.total-(page.total===page.counts.all?page.counts.none:0),
+  rows:page.rows.filter(r=>r.state!=='none').map(r=>({...r,qty:Number(r.available)+Number(r.reserved)}))} : page;
+/** The warehouse whose proposed transfer stands on this page, or ''. */
+export const fillTarget = s => {const w=s.stock.warehouses?.find(x=>x.id===(s.stock.warehouse||(s.stock.view==='runout'?s.runout.warehouse:'')));return lasting(s,w)?w.id:'';};
 // «ينفد قريبًا». open: the products whose warehouses are unfolded; missing: the server said it has no such function.
 export const RUNOUT_STATES=['short','out','low','none','ok','all'];
 export const RUNOUT_SIZE=50;

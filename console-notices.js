@@ -21,9 +21,10 @@ export const bellCount=n=>!n?'':n>99?'99+':String(n);
 
 /**
  * read(filter, offset, limit) · mark(args) · canRead(section) · open(target, {kind}): openTarget of console-app.js · openSheet(html) ·
- * old(): the window of a server without the function · session() · notify(text, options) · route().
+ * old(): the window of a server without the function · session() · notify(text, options) · route() · shown(): the window, or one over
+ * it, is on the screen now (console-push.js).
  */
-export function createNotices({read,mark,canRead,open,openSheet,old,session,notify,route,failure,allowed,sheet=document.getElementById('sheet')}){
+export function createNotices({read,mark,canRead,open,openSheet,old,session,notify,route,failure,allowed,shown:onScreen=()=>{},sheet=document.getElementById('sheet')}){
  // `served`: whether this server has the centre (null until it said so). A limited account has a bell only then.
  let served=null,unread=0,waiting=0,m=blank(),turn=0,bellTurn=0,queued=0,bellAt=0;
  // The filters stay under the head of the window, whatever its height.
@@ -179,12 +180,12 @@ export function createNotices({read,mark,canRead,open,openSheet,old,session,noti
  /* ---------- the way to a record and back ---------- */
  async function follow(id){
   const x=shown().find(x=>x.id===id);if(!x)return;
-  const from=route();m.last=id;m.top=sheet.scrollTop;
+  m.last=id;m.top=sheet.scrollTop;
   void markOne(id).catch(()=>{});
-  const went=await open(x.target,{kind:x.kind});
-  // It opened in its section: a step back from there finds the window again, at this line.
-  if(went&&route()!==from)m.away={from,to:route()};
+  await led(()=>open(x.target,{kind:x.kind}));
  }
+ // It opened in its section: a step back from there finds the window again, at this line.
+ async function led(go){const from=route();if(await go()&&route()!==from)m.away={from,to:route()};}
  function toLine(){
   const row=lineOf(m.last);if(!row)return;
   sheet.scrollTop=m.top;
@@ -197,7 +198,7 @@ export function createNotices({read,mark,canRead,open,openSheet,old,session,noti
   const back=m.at&&(resume||m.last&&Date.now()-m.at<AGAIN);m.away=null;
   if(served===false){old();return;}
   if(!back){m=blank();m.loading=true;}
-  openSheet(screen());measure();
+  openSheet(screen());measure();onScreen();
   if(back){toLine();m.last='';void bell();}else void load();
  }
  async function press(action,value,control){
@@ -212,13 +213,13 @@ export function createNotices({read,mark,canRead,open,openSheet,old,session,noti
   if(action==='notices-retry'||action==='notices-refresh'){m.last='';if(action==='notices-refresh')sheet.scrollTop=0;void load();}
  }
  return {
-  show,press,bell,paintBell,
+  show,press,bell,paintBell,led,
   /** The bell on return to the tab; not more than once in ten seconds. */
   again(after=10000){if(served===false&&after<10000)served=null;if(Date.now()-bellAt>after)void bell();},
   /** The account changed something. */
   soon(){clearTimeout(queued);queued=setTimeout(()=>void bell(),1200);},
   /** Back inside the window drew the centre as it was left: its lines as they are now, at the one she had opened. */
-  restored(){if(!live())return;measure();paint();toLine();m.last='';},
+  restored(){onScreen();if(!live())return;measure();paint();toLine();m.last='';},
   /** The console went to another section: a step back to where the notice was followed brings the window again. */
   moved(from,to,back){const away=m.away;if(from===to||!away)return;m.away=null;if(back&&away.from===to&&away.to===from)setTimeout(()=>{if(route()===to&&!sheet.open)show({resume:true});});},
   served:()=>served===true,

@@ -185,12 +185,20 @@ jobs:
               node tests/console-round-payment-browser.cjs
           - group: runout
             commands: node tests/console-runout-browser.cjs
+          - group: stock-days
+            commands: node tests/console-stock-days-browser.cjs
+          - group: decision-reply
+            commands: node tests/console-decision-reply-browser.cjs
           - group: waiting
             commands: |
               node tests/console-waiting-work-browser.cjs
               node tests/console-notices-browser.cjs
+          - group: push
+            commands: node tests/console-push-browser.cjs
           - group: evening
             commands: node tests/console-evening-browser.cjs
+          - group: pass
+            commands: node tests/console-pass-browser.cjs
           - group: version
             commands: node tests/console-version-browser.cjs
           - group: prices

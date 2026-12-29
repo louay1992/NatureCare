@@ -125,3 +125,17 @@ test('a server without declared payments yet: the form opens at once, and the re
  await openRound(page,12);await press('استلام الدفعة');await amount.waitFor();await all.click();await press('تأكيد استلام الدفعة');await body.getByText('سُجّل استلام').waitFor();
  assert.equal('p_scope' in (await sent(page,'receive_captain_payment'))[0],false);assert.equal(await sheet.locator('.round-money').isVisible(),true);
 });
+
+test('the rounds that wait stand oldest first and are gone through in that order, and the caption says so only when the server does',async t=>{
+ // The server of 20261231090500_rounds_oldest_first.sql: what waits from the oldest, what was reviewed from the newest.
+ const setup=`(${String(world)})(null);{window.rounds.push({...window.rounds[1],id:window.rounds[1].id.replace('5011','5013'),round_no:13,created_at:'2026-12-20T17:00:00Z'});const read=window.replies.admin_rounds;
+  window.replies.admin_rounds=a=>{const said=read(a),oldest=a.p_status==='submitted',at=r=>Date.parse(r.created_at);return {...said,oldest_first:oldest,rows:said.rows.sort((x,y)=>oldest?at(x)-at(y):at(y)-at(x))};};}`;
+ const page=await open(t,'rounds',{setup}),{sheet,title,press}=parts(page),numbers=()=>page.locator('#page [data-action="ops-round"]').evaluateAll(l=>l.map(b=>b.dataset.value.slice(-2)));
+ await page.locator('#page [data-action="ops-round"]').first().waitFor();assert.deepEqual(await numbers(),['11','12','13']);
+ const ordered=async at=>/الأقدم أولًا\./.test(await plain(at.locator('#page')));assert.equal(await ordered(page),true);
+ await openRound(page,11);for(const next of ['12','13','11']){await press('الجولة التالية');await title.getByText(next).waitFor();}
+ await press('إغلاق');await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ await page.locator('#page [data-action="ops-tab"][data-value="all"]').click();await page.waitForFunction(()=>document.querySelector('#page [data-action="ops-round"]')?.dataset.value.endsWith('13'));
+ assert.deepEqual(await numbers(),['13','12','11']);assert.equal(await ordered(page),false,'a history is not a queue');
+ const before=await open(t,'rounds',{setup:world});await before.locator('#page [data-action="ops-round"]').first().waitFor();assert.equal(await ordered(before),false,'an older server says no order');
+});

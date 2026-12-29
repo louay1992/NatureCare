@@ -116,6 +116,16 @@
     animation:work-home-line-enter .7s ease-out var(--past,0ms);
   }
 }
+/* «مرور سريع على ما ينتظر»: its line at the head of «يحتاج تدخلك» (console-pass.js); the pass has its own file. */
+.pass-line { display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;flex:none;padding:12px var(--nc-pad);border-block-start:1px solid var(--nc-border);color:var(--nc-text) }
+.pass-line[data-waits] { background:var(--nc-tint) }
+.pass-line > div { flex:1 1 130px;min-width:0;display:grid;overflow-wrap:anywhere }
+.pass-line b { font-size:1.0625rem;font-weight:700;line-height:1.6 }
+.pass-line small { color:var(--nc-muted);font-size:.86rem;line-height:1.6 }
+html[data-nc-style] .pass-line .button { flex:none;min-height:48px;padding-inline:24px }
+.pass-line:not([data-waits]) { padding-block:8px }
+.pass-line:not([data-waits]) b { font-size:.98rem }
+.pass-line:focus-visible { outline:2px solid var(--nc-accent);outline-offset:-3px;border-radius:10px }
 /* «ما بقي قبل نهاية اليوم»: the way in, under the head of «يحتاج تدخلك» (console-evening.js). The page has its own file. */
 .home-workspace .evening-line {
   display:flex;
@@ -144,3 +154,5 @@
 /* With the way in above it, the word that nothing waits needs less room: the parts beside the panel still reach near its foot. */
 .home-workspace .evening-line ~ .attention-list .attention-empty .empty { padding-block:16px }
 .home-workspace .evening-line ~ .attention-list .attention-empty .empty-icon { width:44px;height:44px;border-radius:12px }
+/* Under both lines, which say already that nothing waits, the words are enough. */
+.home-workspace .pass-line:not([data-waits]) ~ .attention-list .attention-empty .empty-icon:not(:has(> .nc-ended)) { display:none }
