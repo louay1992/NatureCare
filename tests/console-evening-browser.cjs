@@ -108,7 +108,9 @@ test('desktop: his account opens beside the list, and what is received of him is
  await way('cash',5).click();await sheet.locator('[data-captain-account]').waitFor();assert.equal(await sheet.evaluate(el=>el.matches('.docked')),true);
  assert.notEqual(await row('cash',5).getAttribute('data-current'),null);assert.equal(await row('cash',2).getAttribute('data-current'),null);
  await way('cash',2).click();await sheet.locator('#sheet-title').getByText('نزار شاهين').waitFor();assert.notEqual(await row('cash',2).getAttribute('data-current'),null);assert.equal(await row('cash',5).getAttribute('data-current'),null);
- await press('إغلاق');await page.waitForFunction(()=>!document.querySelector('#sheet').open);assert.equal(await page.evaluate(()=>document.activeElement.dataset.value),uuid(2),'the keyboard is back on the row');
+ await press('إغلاق');await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+ // The keyboard is back on the row. The browser first gives it to the row that opened the window (5), and the page's answer to the closing puts it right a moment later.
+ await page.waitForFunction(id=>document.activeElement.dataset.value===id,uuid(2));
  await page.waitForFunction(()=>!document.querySelector('.workspace.has-record'));const before=[await top(row('cash',1)),await top(row('cash',7))];
  await receive(5).click();await sheet.locator('#payment-amount').waitFor();assert.match(await plain(sheet.locator('#sheet-title')),/وائل حمدان/);
  await sheet.locator('#payment-amount').fill('2000000');await press('تأكيد استلام الدفعة');await row('cash',5).getByText('100,000 ل.س').waitFor();
