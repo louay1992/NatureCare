@@ -64,3 +64,16 @@ test("the V9 renderer contains no simulated updater, preview controls or externa
   assert.match(scene, /function soundscape\(/);
   assert.match(scene, /function moveLeaves\(/);
 });
+
+test("the scene uses the full original RGBA PNG, packaged only once", () => {
+  const root = new URL("../", import.meta.url);
+  const png = readFileSync(new URL("assets/updates/258338.png", root));
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(png.readUInt32BE(16), 1254);
+  assert.equal(png.readUInt32BE(20), 1254);
+  assert.equal(png[25], 6);
+  const packed = readFileSync(new URL(".expo/bloom-v9.js", root), "utf8");
+  const uri = "data:image/png;base64," + png.toString("base64");
+  assert.equal(packed.split(uri).length, 2);
+  assert.equal(packed.split("@@FLOWER@@").length, 2);
+});

@@ -75,7 +75,6 @@
 #ncb button i[data-lucide]{font-family:Arial,sans-serif;font-style:normal;text-align:center;line-height:1;font-size:19px}
 #ncb button i[data-lucide]:empty{display:none}
 #ncb .orn{direction:ltr}
-#ncb .leaf.safe{background:center/99% no-repeat var(--safe);border-radius:50%;mask-image:radial-gradient(circle,#000 64%,transparent 71%);-webkit-mask-image:radial-gradient(circle,#000 64%,transparent 71%)}
 #ncb .edge{pointer-events:none}
 #ncb .phone [data-go="audio"] svg{width:20px;height:20px}
 #ncb .sheet button:focus-visible{outline-color:#a3732a}
@@ -187,7 +186,6 @@
 #ncb .scene .info .btns .row:has(button:only-child[hidden]){display:none}
 #ncb .scene .info .btns .main.hollow{color:#ffedc2}
 #ncb .scene .info .btns .main:disabled{opacity:.79}
-#ncb .garden .leaf.safe{border-radius:0;-webkit-mask-image:none;mask-image:none;mix-blend-mode:screen;background-size:97%}
 #ncb .phone .endMark .mark{filter:drop-shadow(0 6px 21px #f1c67338)}
 #ncb{--ar:"Noto Sans Arabic","Geeza Pro",Tahoma,"Segoe UI",Arial,sans-serif}
 #ncb .scene{background:#021811}
@@ -198,7 +196,8 @@
 #ncb .hero{width:76.8cqw;top:30.1%}
 #ncb .hero .garden:before{content:none}
 #ncb .hero .garden{touch-action:pinch-zoom}
-#ncb .hero .garden:not(.painted){background:center/94% auto no-repeat var(--brand)}
+#ncb .garden #ncmini{position:absolute;inset:3%;width:94%;height:94%;object-fit:contain;pointer-events:none}
+#ncb .garden.painted #ncmini{display:none}
 #ncb .hero .garden .leaf{filter:drop-shadow(0 15px 11px #00120783) drop-shadow(0 0 7px #deea7852)}
 #ncb .edge{opacity:.55}
 #ncb .phone .scene .info{padding-inline:7%}
@@ -277,7 +276,6 @@ html,body{height:100%;margin:0;background:#021811;overscroll-behavior:none}
 <div id="ncb" dir="rtl" lang="ar">
 <div class="device">
 <div class="phone" id="ncphone">
-<img id="ncmini" alt="" hidden src="@@FLOWER@@">
 <section class="scene" id="ncscene" aria-label="تحديث تطبيق NatureCare">
 <img id="ncdawn" alt="" hidden src="@@FOREST@@">
 <canvas id="ncaura" class="layer aura" aria-hidden="true"></canvas>
@@ -285,6 +283,7 @@ html,body{height:100%;margin:0;background:#021811;overscroll-behavior:none}
 <header class="mast"><span class="mark">NatureCare</span></header>
 <div class="hero" id="nchero">
 <button class="garden cursor-interaction" type="button" id="ncgarden" aria-label="إسقاط قطرة ندى على زهرة ناتشر كير">
+<img id="ncmini" alt="" src="@@FLOWER@@">
 <canvas class="layer leaf" id="ncleaf" width="600" height="600" aria-hidden="true"></canvas>
 </button>
 </div>
@@ -814,7 +813,7 @@ function sculpture(surface,img,flat=false){
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);
    let ready=null,texel=g.getUniformLocation(p,'stepUV');
-   backend=()=>{if(ready!==img.src){g.uniform1f(texel,1/img.naturalWidth);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img);ready=img.src}
+   backend=()=>{if(ready!==img){g.uniform1f(texel,1/img.naturalWidth);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img);ready=img}
      g.viewport(0,0,surface.width,surface.height);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
      g.bufferData(g.ARRAY_BUFFER,V,g.DYNAMIC_DRAW);g.drawElements(g.TRIANGLES,idx.length,g.UNSIGNED_SHORT,0)
    }
@@ -1488,8 +1487,10 @@ const ctx={root,$,s,opt,pct,clock,lite:!!(window.navigator.deviceMemory<=3||wind
 const send=label=>window.ReactNativeWebView.postMessage(label);
 const snd=ctx.snd=soundscape(ctx);
 const fx=atmosphere(ctx);
-$('garden').style.setProperty('--brand','url('+$('mini').src+')');
-$('leaf').style.setProperty('--safe','url('+$('mini').src+')');
+const hero=$('mini');
+hero.addEventListener('error',()=>send('fallback'));
+if(hero.complete&&!hero.naturalWidth){send('fallback');return}
+let painted=false;
 
 const path={
   download:'M4 16v4h16v-4M12 3v12m-5-5 5 5 5-5',
@@ -1597,7 +1598,7 @@ function render(model){
   $('stats').innerHTML=s.rate?'نحو <bdi>'+speed+'</bdi>'+(secs?' · المتبقّي '+time:''):'جارٍ تقدير الوقت';
   feature();
  }
- if(!prev)send('painted');
+
 }
 window.renderBloom=render;
 window.bloomBack=()=>{if(s.modal)popup('');else send('close')};
@@ -1624,6 +1625,9 @@ function run(t){
  if(s.stage==='load')s.elapsed+=dt;
  snd.update();if(listening!==(snd.playing()==='music'))spring();
  feature();fx.draw(dt);
+ if(current&&!painted&&hero.naturalWidth&&$('garden').classList.contains('painted')){
+   painted=true;send('painted');
+ }
  if(s.stage==='welcome'&&s.age>=4.65&&!greeted){greeted=true;send('close')}
  requestAnimationFrame(run);
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, AppState, Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,10 +8,11 @@ import { rtlRow } from "../storefront/controls";
 import packaged from "../../../.expo/bloom-v9.js";
 import { allowedAction, type BloomModel, type BloomCommand } from "./bloomProgress";
 
-const source = { html: packaged.html };
 const flower = { uri: packaged.flower };
 
 export function BloomSurface({ model, action }: { model: BloomModel; action: (name: BloomCommand) => void }) {
+  // Only materialise the full scene when it is open. Progress must never reload the WebView.
+  const source = useMemo(() => ({ html: packaged.html.replace("@@FLOWER@@", packaged.flower) }), []);
   const web = useRef<WebView<object>>(null);
   const [loaded, setLoaded] = useState(false);
   const [painted, setPainted] = useState(false);
@@ -84,7 +85,7 @@ export function BloomNotice({ model, open, floating = false, dismiss }: NoticePr
     <Pressable style={styles.shrink} onPress={open} testID="update-notice" accessibilityRole="button" accessibilityLabel={label + " " + details}>
       <LinearGradient colors={offer ? ["#fffdf5", "#fdf5db"] : ["#102a20", "#061a14"]}
         start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, !offer && styles.dark]}>
-        <Image source={flower} resizeMode="contain" style={styles.flower} />
+        <Image source={flower} resizeMethod="resize" resizeMode="contain" style={styles.flower} />
         <View style={styles.copy}>
           <Text style={[styles.title, !offer && styles.gold]}>{label}</Text>
           {!!details && <Text style={[styles.subtitle, !offer && styles.gold]}>{details}</Text>}
