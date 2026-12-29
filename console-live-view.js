@@ -323,7 +323,7 @@ export function consoleLive(host){
  const opened=()=>{const r=host.current(),entry=r&&records.get(keyOf(r));return entry&&entry.drawing===host.drawing()?{...r,...entry,entry}:null;};
  async function refreshRecord(){
   for(let i=0;i<40&&host.busy();i++)await new Promise(done=>setTimeout(done,150));
-  const r=opened();if(!r)return;
+  const r=opened();if(!r?.read)return;
   const next=await r.read(r.data);
   const now=opened();
   if(!next||!now||now.entry!==r.entry||host.busy())return;
@@ -413,6 +413,8 @@ export function consoleLive(host){
   const r=opened();
   if(r?.section!==name||!(r.listed||due||reason!=='signal'))return;
   due=false;
+  // Still being read for the first time: what was read may be from before this change, so it is read again once it is there.
+  if(r.opening){r.entry.missed=true;return;}
   await refreshRecord();
  }
  function follow(){
@@ -453,14 +455,17 @@ export function consoleLive(host){
    if(landing&&landing===name&&!sections[name].slice().loading&&!sections[name].offset()){landing=null;stand(rowsOf(name)[0]);}
   },
   /** What the open record was drawn from: {section, html, data, read(data) -> {html, data, said?, gone?, painted?} | null,
-      listed: its data comes with the list}. null: it is being opened again. */
+      listed: its data comes with the list}. {section, opening: true}: it is on screen and its first full reading is on the way,
+      so a change that comes before it is not lost. null: it is being opened again. */
   record(kind,id,entry){
+   const missed=entry?.read&&records.get(kind+':'+id)?.missed;
    if(entry)records.set(kind+':'+id,{...entry,drawing:host.drawing()});else records.delete(kind+':'+id);
    follow();
+   if(missed)void refreshRecord().catch(()=>{});
   },
   /** The record's editor took its place, or back returned to it: it is followed on from what was last drawn. */
   resume(kind,id,entry){
-   const known=records.get(kind+':'+id);
+   const was=records.get(kind+':'+id),known=was?.opening?null:was;
    if(known){known.drawing=host.drawing();known.waiting=null;}
    if(known||entry)this.record(kind,id,known||entry);
    if(known&&rooms)void refreshRecord().catch(()=>{});
