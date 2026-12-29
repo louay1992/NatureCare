@@ -1,5 +1,5 @@
 // A captain's question answered with its action by two people at the same moment, or while he works on the order himself
-// (20261231045000_decision_resolve.sql), in real transactions. PGlite has one connection, so these cases live here:
+// (20261231090000_decision_resolve.sql), in real transactions. PGlite has one connection, so these cases live here:
 // bash scripts/ci/postgres-17.sh decision_resolve node tests/decision-resolve-concurrency.cjs
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
