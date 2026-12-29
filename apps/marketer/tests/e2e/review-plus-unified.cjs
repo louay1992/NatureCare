@@ -23,6 +23,7 @@ async function runUnified({page,fixture,openFromAccount,snap,button,tab,noHorizo
     const input=JSON.parse(r.request().postData()||"{}");
     if(input.p_action==="deposit"){
       assert.equal(input.p_campaign,id(6));
+      assert.deepEqual(input.p_data,{all:true,uids:tickets.map(t=>t.uid)});
       deposits++;
       for(const ticket of tickets)if(input.p_data.all||ticket.uid===input.p_data.uid)ticket.deposited=true;
     }

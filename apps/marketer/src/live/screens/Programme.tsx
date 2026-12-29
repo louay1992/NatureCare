@@ -39,7 +39,7 @@ import {
   type Reward,
   type RewardRecipient,
 } from "../programme";
-import { ServerError } from "../api";
+import { rpc, ServerError } from "../api";
 import { marketerAccount } from "../account";
 import { useActivities } from "../plus/unified/useActivities";
 import { MonthlyActivityEntry } from "../plus/monthly/MonthlyActivityEntry";
@@ -220,6 +220,7 @@ export function ProgrammeScreen({
     [goalOffer, setGoalOffer] = useState<string>(),
     [selected, setSelected] = useState<Claim>(),
     [pending, setPending] = useState<Pending>(),
+    [retryId, setRetryId] = useState<string>(),
     [voucher, setVoucher] = useState<GoalVoucher>(),
     [voucherError, setVoucherError] = useState("");
   // The recipient form and claim details are downloaded only when opened on the web.
@@ -651,14 +652,32 @@ export function ProgrammeScreen({
       goal: goalOffer,
       recipient: { ...recipient, expected_revision: offer!.revision, expected_voucher:offer!.kind==="voucher"?{kind:offer!.voucher_kind,value:offer!.voucher_value,terms:offer!.voucher_terms}:undefined, expected_cash: offer!.cash, expected_terms: offer!.terms ?? "", expected_delivery: offer!.delivery_method ?? "" },
     };
+    const verify = pending && retryId !== claim.id;
     try {
-      await vault.set(key, claim);
-      if (mounted.current) setPending(claim);
-      const next = claim.goal
-        ? await claimClubGoal(claim.id, claim.goal, claim.recipient ?? recipient)
-        : hasClub
-          ? await claimClubReward(claim.id, claim.reward, claim.cost, claim.recipient ?? recipient)
-          : await claimReward(claim.id, claim.reward, claim.cost);
+      let next: Programme;
+      if (verify) {
+        // A status check never creates a redemption. History is bounded, so a
+        // missing receipt is not a refusal and the original key must survive.
+        const result = await rpc<Programme>("marketer_programme");
+        if (!result) throw Error("تعذّر التحقق من طلب الاستبدال الآن.");
+        if (!result.claims.some((entry) => entry.id === claim.id)) {
+          if (mounted.current) {
+            setRetryId(claim.id);
+            setError("لم يظهر إيصال الاستبدال بعد. يمكنكِ تأكيد إرسال الطلب نفسه بالبيانات المحفوظة.");
+          }
+          return;
+        }
+        next = result;
+      } else {
+        setRetryId(undefined);
+        await vault.set(key, claim);
+        if (mounted.current) setPending(claim);
+        next = claim.goal
+          ? await claimClubGoal(claim.id, claim.goal, claim.recipient ?? recipient)
+          : hasClub
+            ? await claimClubReward(claim.id, claim.reward, claim.cost, claim.recipient ?? recipient)
+            : await claimReward(claim.id, claim.reward, claim.cost);
+      }
       await vault.remove(key).catch(() => {});
       if (mounted.current) {
         accept(next);
@@ -667,11 +686,11 @@ export function ProgrammeScreen({
         setGoalOffer(undefined);
         setSelected(next.claims.find((x) => x.id === claim.id));
         go("rewards", "claims");
-        setNotice("سُجّل الاستبدال بنجاح. تابعي رحلة جائزتكِ من استبدالاتي.");
+        setNotice(verify ? "عثرنا على طلبكِ السابق. تابعي حالته من استبدالاتي." : "سُجّل الاستبدال بنجاح. تابعي رحلة جائزتكِ من استبدالاتي.");
         notify(true);
       }
     } catch (e) {
-      if (e instanceof ServerError && e.definitive) {
+      if (!verify && e instanceof ServerError && e.definitive) {
         await vault.remove(key).catch(() => {});
         if (mounted.current) setPending(undefined);
       }
@@ -841,7 +860,7 @@ export function ProgrammeScreen({
       {!!notice && <Banner tone="success" message={notice} />}
       {pending && !offer && (
         <Banner tone="warning" message="لم يصلنا تأكيد استبدالكِ الأخير. التحقق يسأل الخادم عن العملية نفسها بمعرّفها، ولا يخصم نقاطاً مرة ثانية."
-          action={{ title: "التحقق من الاستبدال السابق", onPress: () => void redeem() }} />
+          action={{ title: retryId === pending.id ? "تأكيد إعادة إرسال الاستبدال" : "التحقق من الاستبدال السابق", onPress: () => void redeem() }} />
       )}
       {placeReady && (
         // Async data can resize the panel several times. Do not animate its height.
@@ -901,7 +920,7 @@ export function ProgrammeScreen({
           action={sheetsLoadError ? <Button title="إعادة المحاولة" onPress={() => { setSheetsLoadError(false); loadRewardSheets(); }} /> : undefined} />
       </Sheet>}
       {offer && RewardSheet && (
-        <RewardSheet offer={offer} data={data} hasClub={hasClub} pending={!!pending} goal={!!goalOffer} busy={busy} error={error} hidden={hidden}
+        <RewardSheet offer={offer} data={data} hasClub={hasClub} pending={!!pending} retry={!!pending && retryId === pending.id} goal={!!goalOffer} busy={busy} error={error} hidden={hidden}
           redeeming={busy && acting === "redeem"} targeting={busy && acting === "preference"}
           recipient={recipient} setRecipient={setRecipient} largeText={largeText} onClose={() => setOffer(undefined)} onRedeem={() => void redeem()}
           onTarget={(reward) => void preference("target", reward)} />

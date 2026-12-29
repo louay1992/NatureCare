@@ -10,7 +10,8 @@ import { checkoutCustomer, type Catalog, type Customer, type Item, type Quote, t
 import { endedMessage, endedOffers } from "../../../../packages/naturecare-ui/src/offer.ts";
 import { liveOffer } from "./storefront/offers";
 import { newEntry, offlineEstimate, type OfflineEstimate, type OutboxEntry } from "./storefront/outboxModel";
-import { service, ServerError } from "./api";
+import { client, rpc, service, ServerError } from "./api";
+import { recoverSubmission } from "./submissionRecovery";
 import { vault } from "./vault";
 import { personalOrders, type PersonalPacket, type PersonalQuote } from "./personalOrders";
 import { balanceShort } from "./balance";
@@ -33,8 +34,7 @@ type Draft = { ad?: AdvertisedOrder | null; cart: Item[]; customer: Customer; pr
 const quotedGift = (basket: unknown) => readBasket(basket)?.chosen ?? undefined;
 
 // The marketer's order in progress. The draft (cart, customer, place) is stored encrypted per account. Once an order
-// is sent, the exact packet — including its request id — is stored first, so a lost answer is verified by sending
-// the same packet again and the server returns the same order instead of creating a second one.
+// is sent, its exact packet and request id are stored first. A financial recovery reads the result before any retry.
 export function useSales(owner: string, supervisorSale = supervisorApp, products?: Catalog) {
   const storage = sellerStorage(owner, sharedSalesWeb && supervisorSale);
   const [ad, setAd] = useState<AdvertisedOrder | null>(null);
@@ -445,13 +445,14 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
   }
 
   // Returns the new order id; throws with the server's message when it refused the order for good.
-  async function send(selection?: Submission["p_service"]): Promise<string> {
+  async function send(selection?: Submission["p_service"], automatic = false): Promise<string> {
+    if (automatic && !pending) throw Error("لا يوجد إرسال بانتظار التأكيد.");
     const fresh = !pending;
     if (fresh) setSending(true);
-    try { return await deliver(selection); }
+    try { return await deliver(selection, automatic); }
     finally { if (fresh && mounted.current) setSending(false); }
   }
-  async function deliver(selection?: Submission["p_service"]): Promise<string> {
+  async function deliver(selection: Submission["p_service"], automatic: boolean): Promise<string> {
     let packet = pending;
     if (!packet) {
       if (shown && !checked) throw Error("نتحقق من السعر أولاً. راجعي الطلب ثم أرسليه.");
@@ -495,9 +496,16 @@ export function useSales(owner: string, supervisorSale = supervisorApp, products
       await vault.set(sendKey, packet);
       setPending(packet);
     }
+    const submit = async () => {
+      if (pending) {
+        const session = await client.auth.getSession();
+        if (!mounted.current || session.data.session?.user.id !== owner) throw Error("تغيّر الحساب. افتحي الطلب بحساب صاحبته.");
+      }
+      return "p_team" in packet ? personalOrders.submit(packet) : service.submit(packet, supervisorSale);
+    };
     let id: string;
     try {
-      id = "p_team" in packet ? await personalOrders.submit(packet) : await service.submit(packet, supervisorSale);
+      id = pending ? await recoverSubmission(packet, supervisorSale, automatic, rpc, submit) : await submit();
     } catch (e) {
       const refused = readRefusal(e);
       if (refused) setRefusal({ lines: refused, at: Date.now() });

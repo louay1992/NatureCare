@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { followPayment, canProceed, paymentTitle, transactionDigits, type TsaIntent } from "../../../packages/naturecare-ui/src/shamCash.ts";
+import { matchesDeposit, followPayment, canProceed, paymentTitle, transactionDigits, type TsaIntent } from "../../../packages/naturecare-ui/src/shamCash.ts";
 import { paymentTags, orderPaymentMessage } from "../src/live/storefront/checkoutOptions.ts";
 import { walletRecords, type WalletStatement } from "../src/live/storefront/walletRecords.ts";
+import { courierRecovery } from "../src/live/invest/courierRecovery.ts";
 import { depositPreview } from "../src/live/screens/wallet/deposit.ts";
 import { rawAmountText } from "../src/live/screens/wallet/amountInput.ts";
 
@@ -74,4 +75,36 @@ test("live receipts coalesce bursts during a save and a read, retain fallback an
   t.mock.timers.tick(60000);
   assert.equal(calls, 3);
   assert.equal(closed, 1);
+});
+
+test("deposit recovery requires the canonical id or the server-bound key and original amount", () => {
+  const row = { id: "original", request_id: "retry", kind: "deposit", amount: 125 } as TsaIntent;
+  assert.equal(matchesDeposit(row, "original"), true);
+  assert.equal(matchesDeposit(row, "retry", 125), true);
+  assert.equal(matchesDeposit(row, "other", 125), false);
+  assert.equal(matchesDeposit(row, "retry", 126), false);
+  assert.equal(matchesDeposit(row, "original", 126), false);
+  assert.equal(matchesDeposit(row, "retry"), false);
+  assert.equal(matchesDeposit({ ...row, kind: "captain" }, "retry", 125), false);
+});
+
+test("a reopened courier deposit only reads the saved key and preserves it across outages", async () => {
+  const saved = new Map<string, unknown>();
+  const store = {
+    get: async <T>(key: string) => (saved.get(key) ?? null) as T | null,
+    set: async (key: string, value: unknown) => { saved.set(key, value); },
+    remove: async (key: string) => { saved.delete(key); },
+  };
+  const lost = courierRecovery(store, async () => { throw Error("offline"); });
+  await lost.remember("Mira", "alternate");
+  await assert.rejects(lost.restore("Mira"), /offline/);
+  const reopened = courierRecovery(store, async id => {
+    assert.equal(id, "alternate");
+    return { id: "canonical", status: "confirmed" };
+  });
+  assert.equal(await reopened.restore("Huda"), null);
+  await reopened.clear("Mira", "stale-key");
+  assert.deepEqual(await reopened.restore("Mira"), { id: "alternate", order: { id: "canonical", status: "confirmed" } });
+  await reopened.clear("Mira", "alternate");
+  assert.equal(await reopened.restore("Mira"), null);
 });
