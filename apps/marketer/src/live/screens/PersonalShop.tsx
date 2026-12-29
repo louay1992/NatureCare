@@ -37,7 +37,9 @@ import { confirmOnDevice } from "../authProtection";
 import { checkoutCustomer, type Customer } from "../model";
 import { SyrianMobileField } from "../SyrianMobileField";
 import { getSyrianMobileError } from "../syrianMobile";
-import { client, ServerError } from "../api";
+import { client, rpc, ServerError } from "../api";
+import { recoverSubmission, UnconfirmedPayment } from "../submissionRecovery";
+import { supervisorApp } from "../variant";
 import { vault } from "../vault";
 import { OffersCard } from "./PersonalOffers";
 import { applyOffers, offerLines } from "../balance";
@@ -111,6 +113,7 @@ export function PersonalShop({
   const priceMove = seen && quote ? priceChange(seen.quote, quote) : null;
   const [view, setView] = useState<"shop" | "checkout" | "history">(initialView ?? "shop"),
     [confirmation, setConfirmation] = useState<string>();
+  const [retryPayment, setRetryPayment] = useState<PersonalPacket | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [errorAt, setErrorAt] = useState<ErrorAt>("page"),
@@ -297,8 +300,16 @@ export function PersonalShop({
       throw Error("تغيّر الحساب. افتحي الطلب بحساب صاحبته.");
     let id: string;
     try {
-      id = await personalOrders.submit(packet);
+      id = pending ? await recoverSubmission(packet, supervisorApp, retryPayment !== packet, rpc, async () => {
+        const session = await client.auth.getSession();
+        if (!mounted.current || session.data.session?.user.id !== owner) throw Error("تغيّر الحساب. افتحي الطلب بحساب صاحبته.");
+        return personalOrders.submit(packet);
+      }) : await personalOrders.submit(packet);
     } catch (e) {
+      if (e instanceof UnconfirmedPayment) {
+        setRetryPayment(packet);
+        throw Error("لم نجد طلباً مؤكداً. إذا اخترتِ إعادة الإرسال سنتحقّق مجدداً قبل الدفع بالمعرّف نفسه.");
+      }
       if (e instanceof ServerError && e.definitive) {
         await vault.remove(key + ".pending");
         setPending(null);
@@ -527,12 +538,11 @@ export function PersonalShop({
           {pending ? (
             <>
               {checkoutError}
-              <Button
-                title="التحقق من الإرسال نفسه"
-                send
-                loading={busy}
-                onPress={() => void run(send, "checkout")}
-              />
+              {retryPayment === pending ? (
+                <Button title="إعادة الإرسال والدفع" send loading={busy} onPress={() => void run(send, "checkout")} />
+              ) : (
+                <Button title="التحقق من الإرسال نفسه" send loading={busy} onPress={() => void run(send, "checkout")} />
+              )}
             </>
           ) : (
             <>

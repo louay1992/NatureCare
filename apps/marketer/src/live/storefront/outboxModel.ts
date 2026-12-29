@@ -3,6 +3,7 @@
 // changes between attempts, so a send whose answer was lost is answered by the server with the same order
 // (commerce_submit_order is idempotent per request id). Pure logic only; the hook lives in ../outbox.ts.
 import type { Catalog, Customer, Item, Quote } from "../model";
+import { needsPaymentCheck } from "../submissionRecovery.ts";
 import type { Meaning } from "./meaning";
 import type { OptionsPacket } from "./checkoutOptions";
 import { productIndex } from "./options.ts";
@@ -10,7 +11,7 @@ import { linePreview } from "./freeOffers.ts";
 import { comparePrices, orderMargin, quoteRefused, type PriceChange, type Priced } from "./reconfirm.ts";
 import { expressGone, expressRefused, serviceChoice, serviceNow, type Policy, type Service, type ServiceSelection } from "./expressLive.ts";
 
-export type OutboxState = "queued" | "sending" | "sent" | "failed" | "review";
+export type OutboxState = "blocked" | "queued" | "sending" | "sent" | "failed" | "review";
 export type OutboxPacket = {
   p_request: string;
   /** Empty until the server priced the order; once set it is kept for every resend of the same id. */
@@ -183,16 +184,24 @@ export function readOutbox(value: unknown, now: number): OutboxEntry[] {
   return value.filter((e): e is OutboxEntry => !!e && typeof e === "object" && typeof (e as OutboxEntry).id === "string"
     && !!(e as OutboxEntry).packet && typeof (e as OutboxEntry).packet.p_request === "string")
     .filter((e) => e.state !== "sent" || now - (e.sentAt ?? e.updatedAt) < 24 * 3600_000)
-    .map((e) => (e.state === "sending" ? { ...e, state: "queued" as const } : e));
+    .map((e) => {
+      // Legacy or malformed entries are kept for manual reconciliation. They cannot go through the ordinary
+      // order sender, and must not obstruct later eligible requests.
+      if (e.state !== "sent" && (needsPaymentCheck(e.packet) || !e.id || e.id !== e.packet.p_request)) {
+        return { ...e, state: "blocked" as const, reached: true };
+      }
+      return e.state === "sending" ? { ...e, state: "queued" as const } : e;
+    });
 }
 
 export function outboxCounts(entries: OutboxEntry[]) {
   const waiting = entries.filter((e) => e.state === "queued" || e.state === "sending").length;
-  const attention = entries.filter((e) => e.state === "failed" || e.state === "review").length;
+  const attention = entries.filter((e) => e.state === "failed" || e.state === "review" || e.state === "blocked").length;
   return { waiting, attention, sent: entries.filter((e) => e.state === "sent").length, open: waiting + attention };
 }
 
 export const outboxStates: Record<OutboxState, { label: string; meaning: Meaning }> = {
+  blocked: { label: "موقوف للمراجعة", meaning: "attention" },
   queued: { label: "بانتظار الاتصال", meaning: "attention" },
   sending: { label: "جارٍ الإرسال", meaning: "info" },
   sent: { label: "تم الإرسال", meaning: "done" },

@@ -204,6 +204,10 @@ test('captain 3.4 operations',async t=>{
    await assert.rejects(one('select captain_close_round($1,$2)',[id(9030),Number(p.last_seq)-1]),/تغيّرت الحركات/);
    const r=await one('select captain_close_round($1,$2)',[id(9031),p.last_seq]);
    assert.equal((await one('select captain_close_round($1,$2)',[id(9031),p.last_seq])).id,r.id,'a double tap is the same round');
+   await assert.rejects(one('select captain_close_round($1,$2)',[id(9031),Number(p.last_seq)+1]),/محاولة/);
+   await assert.rejects(one('select captain_close_round($1,$2)',[null,p.last_seq]),/محاولة/);
+   await as('cap2');
+   await assert.rejects(one('select captain_close_round($1,$2)',[id(9031),p.last_seq]),/محاولة/);
    assert.equal(await ledger(cap1),before);assert.equal((await raw(`select qty from stock where warehouse_id='${id(3)}'`))[0].qty,stock);
    await as('cap1');
    const next=await one('select captain_round_preview()');

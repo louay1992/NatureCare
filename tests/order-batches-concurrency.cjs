@@ -83,6 +83,20 @@ const {orderWorld,states}=require('./support/console-order-world.cjs');
    assert.equal((await row(orders[1])).captain_id,id(23));
   });
 
+  await check('old replies survive removal of undo snapshots without reassigning the order',async()=>{
+   const o=await fresh(),items=[{order_id:o}],args={p_request:randomUUID()};
+   const assigned=await give(a,'ordersWrite',items,args);
+   const back=await ask(b,'ordersWrite','admin_orders_undo',args);
+   assert.equal(back.ok?.done,1,back.message);
+   await raw("update naturecare_private.console_order_steps set created_at=now()-interval '3 days' where request_id=$1",[args.p_request]);
+   assert.deepEqual(await give(b,'ordersWrite',items,args),assigned);
+   assert.deepEqual(await ask(a,'ordersWrite','admin_orders_undo',args),back);
+   assert.equal((await give(b,'ordersWrite',items,{...args,p_reason:'سبب آخر'})).code,'PT409');
+   assert.equal((await row(o)).status,'new');
+   assert.equal((await history(o)).length,2);
+   assert.equal((await raw('select 1 from naturecare_private.console_order_photos p join naturecare_private.console_order_steps s on p.step_id=s.id where s.request_id=$1',[args.p_request])).length,0);
+  });
+
   await check('«تراجع» meets the captain who started: his start stays, the rest goes back',async()=>{
    const orders=await many(3),given=await give(b,'ordersWrite',orders.map(order_id=>({order_id})));
    await a.query('begin');await ask(a,'captain','captain_record_attempt',{p_order:orders[1],p_status:'in_delivery'});

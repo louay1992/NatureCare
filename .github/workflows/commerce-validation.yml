@@ -287,6 +287,26 @@ jobs:
         run: bash scripts/ci/postgres-17.sh goals_concurrency node tests/goals-concurrency.cjs
       - name: Every kind of order at its last moment, with the price, the offer and the last piece moving under it
         run: bash scripts/ci/postgres-17.sh order_reconfirm node tests/order-reconfirm-concurrency.cjs
+  financial-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: financial_recovery
+            script: tests/financial-recovery-concurrency.cjs
+          - database: plus_sales
+            script: tests/plus-sales-draw.test.cjs
+          - database: tsa_race
+            script: tests/tsa-accounting.test.cjs
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/ci/postgres-17.sh ${{ matrix.database }} node --test ${{ matrix.script }}
   nature-ai-lab:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

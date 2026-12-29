@@ -51,10 +51,10 @@ function MissingRow({ points }: { points: number }) {
   );
 }
 
-export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeeming, targeting, error, hidden, recipient, setRecipient, largeText, onClose, onRedeem, onTarget,
+export function RewardSheet({ offer, data, hasClub, pending, retry, goal, busy, redeeming, targeting, error, hidden, recipient, setRecipient, largeText, onClose, onRedeem, onTarget,
   deliveryContext = rewardDeliveryContext, canTarget = true }: {
   /** Only her available points and her target are read (a supervisor passes her own points, without a target). */
-  offer: Reward; data: (Pick<Programme, "available"> & { preferences?: Programme["preferences"] }) | null | undefined; hasClub: boolean; pending: boolean; goal: boolean; busy: boolean; error: string; hidden: boolean;
+  offer: Reward; data: (Pick<Programme, "available"> & { preferences?: Programme["preferences"] }) | null | undefined; hasClub: boolean; pending: boolean; retry?: boolean; goal: boolean; busy: boolean; error: string; hidden: boolean;
   /** Which action runs: only its button spins; the other waits disabled (busy alone holds the sheet open). */
   redeeming: boolean; targeting: boolean;
   recipient: RewardRecipient; setRecipient: (change: (current: RewardRecipient) => RewardRecipient) => void; largeText: boolean;
@@ -103,7 +103,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
     // Sold out: the useful action is to aim for it; the unavailable state is said once, in the banner.
     action = <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} loading={targeting} disabled={redeeming} onPress={() => onTarget(isTarget ? null : offer.id)} />;
   } else if (pending) {
-    action = <Button send title="التحقق من الاستبدال السابق" loading={redeeming} disabled={targeting} onPress={onRedeem} />;
+    action = <Button send title={retry ? "تأكيد إعادة إرسال الاستبدال" : "التحقق من الاستبدال السابق"} loading={redeeming} disabled={targeting} onPress={onRedeem} />;
   } else if (soldOut) {
     action = <Button send title="نفدت الكمية" disabled onPress={() => {}} />;
   } else if (missing == null) {
@@ -142,7 +142,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
       <Txt kind="small">{maskMoney((offer.kind==="voucher"?"تصدر القسيمة بعد اعتماد استبدال النقاط":offer.delivery_method) || (offer.kind === "cash" ? "إضافة فورية إلى محفظتكِ بعد التأكيد" : "تنسيق الاستلام مع الإدارة"), hidden)}</Txt>
       {!!offer.terms && <Txt kind="small" tone="soft">{maskMoney(offer.terms, hidden)}</Txt>}
       {/* Nothing to deliver while it is sold out: no recipient form. */}
-      {needsRecipient && (
+      {needsRecipient && !pending && (
         <>
           <Field label="اسم مستلمة الجائزة" value={recipient.name} maxLength={120} inputRef={nameRef} error={tried ? problems.name : ""}
             onChangeText={(v) => setRecipient((r) => ({ ...r, name: v }))} />
@@ -164,7 +164,7 @@ export function RewardSheet({ offer, data, hasClub, pending, goal, busy, redeemi
           </>}
         </>
       )}
-      {pending && <Txt kind="small" tone="soft">لم يصلنا ردّ على استبدالكِ الأخير. التحقق يسأل عن العملية نفسها بمعرّفها، فلا تُخصم النقاط مرتين.</Txt>}
+      {pending && !retry && <Txt kind="small" tone="soft">لم يصلنا ردّ على استبدالكِ الأخير. التحقق يسأل عن العملية نفسها بمعرّفها، فلا تُخصم النقاط مرتين.</Txt>}
       {!!error && <Banner tone="warning" message={error} />}
       {hasClub && !goal && !soldOut && canTarget && (
         <Button title={isTarget ? "إزالة من هدفي" : "هذه مكافأتي القادمة"} variant="secondary" loading={targeting} disabled={redeeming} onPress={() => onTarget(isTarget ? null : offer.id)} />

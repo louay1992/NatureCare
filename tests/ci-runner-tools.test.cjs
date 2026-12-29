@@ -85,6 +85,23 @@ test('installed dependencies need no apt update; offline browser downloads fail 
   assert.equal(result.stdout.match(/install chromium/g).length,3);
   assert.equal(run('browser','unsafe-engine').status,2);
 });
+const financialReplayCommand='run: bash scripts/ci/postgres-17.sh ${{ matrix.database }} node --test ${{ matrix.script }}';
+test('financial replays each run in an independent database',()=>{
+  const workflow=file=>fs.readFileSync(path.resolve(__dirname,'../.github/workflows/'+file+'.yml'),'utf8');
+  const files=['commerce-validation','notifications','captain-peer-validation'].map(workflow).join('\n');
+  assert.doesNotMatch(files,/image: postgres:|postgres:.*@localhost/);
+  const wrapped=files.split('\n').filter(l=>l.includes('run: bash scripts/ci/postgres-17.sh '));
+  // This one matrix command launches three separate PostgreSQL clusters.
+  const matrix=workflow('commerce-validation').split('\n  financial-replay:\n')[1]?.split(/\n  [a-z-]+:\n/)[0];
+  assert.ok(matrix);
+  assert.ok(matrix.includes(financialReplayCommand));
+  assert.equal(wrapped.filter(l=>l.endsWith(financialReplayCommand)).length,1);
+  assert.deepEqual([...matrix.matchAll(/- database: (\w+)\n +script: (tests\/[^\s]+)/g)].map(m=>m.slice(1)),[
+    ['financial_recovery','tests/financial-recovery-concurrency.cjs'],
+    ['plus_sales','tests/plus-sales-draw.test.cjs'],
+    ['tsa_race','tests/tsa-accounting.test.cjs'],
+  ]);
+});
 test('browser and device checks use the shared installer',()=>{
   const dir=path.resolve(__dirname,'../.github/workflows');
   const workflows=fs.readdirSync(dir).filter(n=>n.endsWith('.yml')).map(n=>fs.readFileSync(path.join(dir,n),'utf8')).join('\n');
@@ -96,7 +113,7 @@ test('the 22 native PostgreSQL suites each use a fresh server and every former c
   const workflow=file=>fs.readFileSync(path.resolve(__dirname,'../.github/workflows/'+file+'.yml'),'utf8');
   const files=['commerce-validation','notifications','captain-peer-validation'].map(workflow).join('\n');
   assert.doesNotMatch(files,/image: postgres:|postgres:.*@localhost/);
-  const wrapped=files.split('\n').filter(l=>l.includes('run: bash scripts/ci/postgres-17.sh '));
+  const wrapped=files.split('\n').filter(l=>l.includes('run: bash scripts/ci/postgres-17.sh ') && !l.endsWith(financialReplayCommand));
   // The lab ledger races run in their own cluster alongside the business suites.
   assert.equal(wrapped.length,22);
   for(const name of ['commerce','goals','telecom-ledger','availability','reward-vouchers','supervisor',

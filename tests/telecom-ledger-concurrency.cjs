@@ -101,7 +101,13 @@ const {seedTelecom}=require('./telecom-ledger-fixture.cjs');
     assert.equal(await calls(),0);
     await a.query("rollback");
     assert.equal(await calls(),0);
-    await a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(822),cash,uid('supervisor')]);
+    // Device A loses the response and B immediately reopens before A commits.
+    // A lookup must not report an absent reservation while its writer still owns the wallet lock.
+    const [queued,lookup]=await race(
+      ()=>a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3) receipt",[id(822),cash,uid('supervisor')]),
+      ()=>b.query("select telecom_status($1) receipt",[id(822)]));
+    assert.equal(lookup.status,'fulfilled',lookup.reason?.message);
+    assert.deepEqual(lookup.value.rows,queued.rows);
     await a.query("select telecom_reserve($1,'syriatel_cash',100,'0999000111',$2,$3)",[id(822),cash,uid('supervisor')]);
     assert.equal(await calls(),1);
     assert.equal(await one("select endpoint from net.telecom_test_calls"),"https://abcdefghijklmnopqrst.supabase.co/functions/v1/telecom-worker");
@@ -176,6 +182,14 @@ const {seedTelecom}=require('./telecom-ledger-fixture.cjs');
     assert.deepEqual(await entries(),[cost,-cost,cost]);
     assert.equal(Number(await one('select count(*) from naturecare_private.telecom_transfers where request_id=$1',[id(833)])),0);
     assert.equal((await b.query("select telecom_home_v2() h")).rows[0].h.tariffs.some(x=>x.service==='syriatel_cash'),false);
-    console.log('OK: replay, settlement, overpayment, prepaid contention and concurrent withdrawal');
+    await asUser(b,'tc-ledger-captain@test');
+    await a.query("select set_config('fixture.profile',$1,false)",['{"balance":"9999999"}']);
+    const [fresh,reopened]=await race(
+      ()=>a.query("select captain_telecom_reserve($1,'syriatel_cash',100,'0999000222',$2,$3) receipt",[id(834),cash,uid('captain')]),
+      ()=>b.query("select captain_telecom_status($1) receipt",[id(834)]));
+    assert.equal(reopened.status,'fulfilled',reopened.reason?.message);
+    assert.deepEqual(reopened.value.rows,fresh.rows);
+    assert.deepEqual(await entries(),[cost,-cost,cost,cost]);
+    console.log('OK: replay, settlement, overpayment, prepaid contention, concurrent withdrawal and both status recoveries');
   } finally {await Promise.allSettled(clients.map(c=>c.end()));}
 })().catch(e=>{console.error(e.message,e.where||'');process.exitCode=1});

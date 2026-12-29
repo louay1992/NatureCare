@@ -87,6 +87,47 @@ async function tx(c,q,a){await c.query('begin');try{const r=await c.query(q,a);a
   assert.equal(!!requestFinal.transfer_id,requestFinal.status==='fulfilled');
   console.log('Stock requests: provider fulfilment racing requester cancellation has exactly one outcome and no deadlock.');
 
+  // A lost acknowledgement may arrive after an administrator already reversed
+  // the handover. Replay both sides against a fresh connection, then reconcile
+  // each party, not just the combined balance (duplicate pairs also net to zero).
+  const reopened=new Client({connectionString:process.env.PG_TEST_URL,statement_timeout:10000});
+  try{
+   await reopened.connect();
+   for(const [transfer,payload] of [[id(8950),cash(10)],[id(8951),{...stockPayload,items:[{product_id:f.product,qty:1}]}]]){
+    const make=args(transfer,8952,0,'send',payload),accept=args(transfer,8953,1,'accept');
+    const undo=args(transfer,8954,2,'reverse',{note:'استعادة موثقة',returned:true});
+    await as(a,'sender');
+    const sent=await tx(a,sql,make);
+    await as(a,'receiver');
+    const arrived=await tx(a,sql,accept);
+    await Promise.all([as(a,'admin'),as(b,'admin')]);
+    const [first,second]=await Promise.all([a,b].map(c=>tx(c,sql,undo)));
+    assert.deepEqual(first.rows,second.rows);
+    await as(reopened,'sender');
+    assert.deepEqual((await tx(reopened,sql,make)).rows,sent.rows);
+    await assert.rejects(tx(reopened,sql,args(transfer,8952,0,'send',{...payload,note:'تعديل'})),/مفتاح الإرسال/);
+    await assert.rejects(tx(reopened,sql,accept),/مفتاح الإرسال/);
+    await as(reopened,'receiver');
+    assert.deepEqual((await tx(reopened,sql,accept)).rows,arrived.rows);
+    const net=payload.kind==='cash'
+     ?'select count(*)::int n,sum(amount)::int net from naturecare_private.custody_entries where peer_transfer_id=$1 group by captain_id'
+     :'select count(*)::int n,sum(qty)::int net from stock_movements where peer_transfer_id=$1 group by warehouse_id';
+    assert.deepEqual((await main.query(net,[transfer])).rows,[{n:2,net:0},{n:2,net:0}]);
+    assert.equal((await main.query('select 1 from stock_reservations where peer_transfer_id=$1',[transfer])).rowCount,0);
+   }
+   await as(a,'sender');await as(b,'receiver');
+   await tx(a,sql,args(id(8960),8961,0,'send',cash(10)));
+   const stop=args(id(8960),8962,1,'cancel',{note:'لم يتم التسليم'}),take=args(id(8960),8963,1,'accept');
+   const race=await Promise.allSettled([tx(a,sql,stop),tx(b,sql,take)]);
+   const acceptedCash=race[1].status==='fulfilled';
+   assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+   assert.match(race.find(r=>r.status==='rejected').reason.message,/تغيّرت العملية/);
+   await as(reopened,acceptedCash?'receiver':'sender');
+   assert.deepEqual((await tx(reopened,sql,acceptedCash?take:stop)).rows,race.find(r=>r.status==='fulfilled').value.rows);
+   assert.equal((await main.query('select 1 from naturecare_private.custody_entries where peer_transfer_id=$1',[id(8960)])).rowCount,acceptedCash?2:0);
+  }finally{await reopened.end();}
+  console.log('Peer transfers: reversal pairs reconcile per party; stale retries keep their original receipt and accept vs. cancel has one winner.');
+
   // New accounts have no earlier daily activity. Their 100 custody can cover two 40 holds, but the 60/day ceiling cannot.
   const dailySender='peer-daily-sender@example.test',dailyReceiver='peer-daily-receiver@example.test';
   for(const email of[dailySender,dailyReceiver])await seedAccount(main,email);
