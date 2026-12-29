@@ -805,7 +805,7 @@ def _():
     time.sleep(1.5)
     shot("03-orders-open")
     tap_fixed("tab-home")
-    find("حصتي من الإشراف", timeout=20, back=True)
+    find("حصّتي من الإشراف", timeout=20, back=True)
     stop_recording()
     return {}
 
@@ -1460,6 +1460,10 @@ def _():
         tap_id("toggle-amounts")
         find("إظهار المبالغ" if hide else "إخفاء المبالغ", exact=True, scroll=False)
         tap_fixed(leave)
+        if leave == "team-store":
+            # In Jasmine the centre action goes home. Reopen the same cart from its header.
+            wait_storefront()
+            tap("السلة، 1 قطعة", exact=True, scroll=False)
         check_cart(hidden=hide)
         shot("12b-cart-hidden" if hide else "12c-cart-restored")
 

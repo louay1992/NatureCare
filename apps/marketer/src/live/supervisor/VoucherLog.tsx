@@ -1,5 +1,7 @@
 // Combined read-only history. Cash payments and reservations are never added together.
 import React, { useEffect, useState } from "react";
+import { TeamPageEnd } from "./TeamScroll";
+import { useJasmine } from "../../design/Theme";
 import { View } from "react-native";
 import { MetricTile, StatePanel } from "@naturecare/ui";
 import { Disclosure } from "@naturecare/ui/src/Disclosure";
@@ -46,7 +48,9 @@ export function VoucherLog({ team, hidden, read }: { team: string; hidden: boole
   </View>;
   const log = useLoad(() => history(), JSON.stringify([read.key,team,name,days,filter]), read.refresh, read.enabled);
   const [open, setOpen] = useState<string>();
-  const [all, setAll] = useState(false);
+  const jasmine = useJasmine();
+  const [expanded, setAll] = useState(false);
+  const all = jasmine || expanded;
   // Further pages, read on (time, id) after the last row shown. They belong to the first page they followed: once the log
   // is read again they are dropped, and a late page of the earlier read is ignored.
   const [more, setMore] = useState<{ of?: Log; rows: Row[]; state: "idle" | "busy" | "failed" }>({ rows: [], state: "idle" });
@@ -77,6 +81,10 @@ export function VoucherLog({ team, hidden, read }: { team: string; hidden: boole
     setMore({ of: first, rows: extra.rows, state: "busy" });
     try {
       const page = await history(last);
+      if (jasmine && mergeRows(loaded, page.rows).length === loaded.length) {
+        setMore(m => m.of === first ? { ...m, state: "failed" } : m);
+        return;
+      }
       setMore((m) => (m.of === first ? { of: first, rows: mergeRows(m.rows, page.rows), state: "idle" } : m));
     } catch {
       setMore((m) => (m.of === first ? { ...m, state: "failed" } : m));
@@ -118,11 +126,15 @@ export function VoucherLog({ team, hidden, read }: { team: string; hidden: boole
       {all && left > 0 && (
         <View style={{ gap: 4 }}>
           {paging === "failed" && <Txt kind="caption" tone="danger" testID="voucher-log-more-failed">تعذّر تحميل بقية المكافآت. حاولي مرة أخرى.</Txt>}
-          <Button small variant="secondary" title={`عرض المزيد (${left})`} loading={paging === "busy"} disabled={paging === "busy"}
-            onPress={loadMore} testID="voucher-log-more" />
+          {jasmine ? paging === "failed"
+            ? <Button small variant="secondary" title="إعادة المحاولة" onPress={loadMore} />
+            : <TeamPageEnd cursor={JSON.stringify([log.page, loaded.length])} busy={paging === "busy"}
+                enabled={read.enabled && !log.loading && !log.error && query.trim() === name} load={loadMore} />
+            : <Button small variant="secondary" title={`عرض المزيد (${left})`} loading={paging === "busy"} disabled={paging === "busy"}
+            onPress={loadMore} testID="voucher-log-more" />}
         </View>
       )}
-      {l.count > SHOWN && (
+      {!jasmine && l.count > SHOWN && (
         <Button small variant="ghost" title={all ? "عرض أقل" : `عرض كل المكافآت (${l.count})`} onPress={() => setAll(!all)} testID="voucher-log-all" />
       )}
     </View>

@@ -8,7 +8,8 @@ import { randomUUID } from "expo-crypto";
 import { RefreshControl, Segmented, StatePanel, ScreenTransition } from "@naturecare/ui";
 import { RtlRail } from "../storefront/RtlRail";
 import { WebRefreshBar } from "../storefront/WebRefresh";
-import { usePalette, useCorners } from "../../design/Theme";
+import { JasmineIcon } from "../../design/JasmineIcon";
+import { usePalette, useCorners, useJasmine } from "../../design/Theme";
 import { Banner, Button, Chip, Field, Txt } from "../../design/kit";
 import { useNotify } from "../../design/Feedback";
 import { font, space, radius } from "../../design/tokens";
@@ -40,13 +41,14 @@ import { FilterRail, TeamHeading, ListCard, Line, Loading, Problem, ShareRow, St
 export type Period = 7 | 30 | 90;
 export const periods: { key: "7" | "30" | "90"; label: string }[] = [{ key: "7", label: "7 أيام" }, { key: "30", label: "30 يوماً" }, { key: "90", label: "90 يوماً" }];
 
-export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder, openOrders, openTeam, openManagement, openMember, openBoard, openGifts, openShowcases, openEarnings, openStatement, refreshKey, active = true }: {
+export function HomeTab({ openChallenges, team, period, setPeriod, hidden, readTotals, openOrder, openOrders, openTeam, openManagement, openMember, openBoard, openGifts, openShowcases, openEarnings, openStatement, refreshKey, active = true }: {
   active?: boolean; readTotals?: () => void; team: SupervisorTeam; period: Period; setPeriod: (p: Period) => void; hidden: boolean;
   /** «أرباحي من الفريق» and «كشفي», full screen over the tabs. */
-  openBoard: () => void; openGifts: () => void; openShowcases?: () => void; openEarnings: () => void; openStatement: () => void;
+  openChallenges?: () => void; openBoard: () => void; openGifts: () => void; openShowcases?: () => void; openEarnings: () => void; openStatement: () => void;
   openOrder: (id: string) => void; openOrders: (state: OrderState, since?: string) => void; openTeam: (filter: MemberFilter) => void; openManagement: () => void; openMember: (id: string) => void; refreshKey: number;
 }) {
   const palette = usePalette();
+  const jasmine = useJasmine();
   const home = useLoad(() => supervisor.home(team.id, period), `${team.id}:${period}`, refreshKey, active);
   const f = home.data ? readFigures(home.data.figures) : null;
   const inbox = home.data?.inbox ?? [];
@@ -139,8 +141,8 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
   const overview = f && <View style={{gap:space.sm}}>
       <Segmented dense label="الفترة" testID="supervisor-period" value={String(period) as "7" | "30" | "90"} options={periods}
         onChange={(k) => setPeriod(Number(k) as Period)} />
-      <Updated at={home.updatedAt} compact />
-          <TeamOverview openBoard={openBoard} openGifts={openGifts} openShowcases={openShowcases} key={team.id} team={snapshot} figures={f} hidden={hidden}
+      {!jasmine && <Updated at={home.updatedAt} compact />}
+          <TeamOverview period={period} openChallenges={openChallenges} openBoard={openBoard} openGifts={openGifts} openShowcases={openShowcases} key={team.id} team={snapshot} figures={f} hidden={hidden}
             openOrders={(state) => openOrders(state, home.data?.since)} openTeam={openTeam}
             openEarnings={openEarnings} openStatement={openStatement} />
   </View>;
@@ -156,7 +158,7 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
       <WebRefreshBar refreshing={home.loading && !!home.data} onRefresh={refresh} />
       {home.error && !home.data ? <Problem message={home.error} retry={home.reload} /> : !f ? <Loading label="جارٍ تحميل أرقام الفريق" count={3} /> : (
         <>
-          {!queue.length && !invite && overview}
+          {(jasmine || !queue.length) && !invite && overview}
           {!!home.error && <StaleProblem message={home.error} retry={refresh} testID="home-stale" />}
           {invite && inbox.length === 0 && <ScreenTransition kind="riseIn" fill={false}>
             <ListCard testID="home-invitation">
@@ -166,7 +168,7 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
               <Button variant="ghost" title="إدارة الفريق والأسعار" testID="home-management" onPress={openManagement} />
             </ListCard>
           </ScreenTransition>}
-          {invite && !queue.length && overview}
+          {invite && (jasmine || !queue.length) && overview}
           {(!invite || inbox.length > 0) && <View style={{ gap: space.sm }}>
             <TeamHeading icon={ListChecks} title="بانتظار المتابعة" count={inbox.length}>
               {today > 0 && <Txt kind="small" tone="gold" testID="inbox-today">{`تابعي اليوم: ${today}`}</Txt>}
@@ -193,7 +195,7 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
               const actionTitle = item.kind === "join_request" ? "مراجعة الانضمام" : item.kind === "deputy_waiting" ? "عرض ملف النائبة" : item.kind === "team_request" ? "عرض طلب الفريق" : "مراجعة الطلب";
               return (
                 <View key={index === 0 ? "primary" : item.kind + ":" + (item.kind === "join_request" ? item.member_id : item.kind === "deputy_waiting" ? item.term.id : item.kind === "late_order" ? item.order_id : item.id)} style={{ gap: space.xs }}>
-                  {index === 0 ? <ScreenTransition kind="riseIn" fill={false} transitionKey={team.id + current + item.kind + ref + item.at}>
+                  {!jasmine && index === 0 ? <ScreenTransition kind="riseIn" fill={false} transitionKey={team.id + current + item.kind + ref + item.at}>
                     <ActionPressable testID={`inbox-${item.kind}`} accessibilityRole="button"
                       accessibilityLabel={[actionTitle, inboxTitle(item), waited(item.age_hours), view?.waitsFor ?? inboxOwner[item.owner], fv?.line, rv?.line, view?.line].filter(Boolean).join("، ")}
                       onPress={() => act(item)}
@@ -216,6 +218,7 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
                   </ScreenTransition> : <ListCard testID={`inbox-${item.kind}`} label={inboxTitle(item)}
                     onPress={() => act(item)}>
                     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", flexWrap: "wrap", gap: space.sm }}>
+                      {jasmine && <JasmineIcon size={34} name={item.kind === "join_request" ? "useradd" : item.kind === "deputy_waiting" ? "crown" : item.kind === "pricing" ? "calc" : item.kind === "late_order" ? "clock" : "people"} />}
                       <Txt kind="body" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 155, fontFamily: font.bold }}>{inboxTitle(item)}</Txt>
                       <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, alignSelf: "flex-start",
                         backgroundColor: item.owner === "supervisor" ? palette.goldSoft : palette.surfaceAlt }}>
@@ -274,18 +277,46 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
                     </ListCard>
                   )}
                   {index === 0 && short && taskFilters}
-                  {index === 0 && overview}
-                  {index === 0 && queue.length > 1 && <TeamHeading icon={ListChecks} title="بقية المهام" count={queue.length - 1} />}
+                  {!jasmine && index === 0 && overview}
+                  {!jasmine && index === 0 && queue.length > 1 && <TeamHeading icon={ListChecks} title="بقية المهام" count={queue.length - 1} />}
                 </View>
               );
             })}
             {!!below && <Banner tone={below.tone} message={below.message} />}
           </View>}
 
+          {jasmine && !invite && <>
+            <Txt kind="heading" accessibilityRole="header">أداء الفريق</Txt>
+            <ListCard label="مقارنة الفترات، تفاصيل حصتي" testID="team-comparison" onPress={openEarnings}>
+              <View style={[rtlRow, {gap: space.sm}]}>
+                <JasmineIcon name="chart" size={37} />
+                <View style={{flex: 1}}>
+                  <Txt style={{fontFamily: font.bold}}>مقارنة الفترات</Txt>
+                  <Txt kind="small" tone="soft">الأرباح وأسباب تغيّر حصّتكِ من الإشراف</Txt>
+                </View>
+                <ChevronLeft size={18} color={palette.inkFaint} aria-hidden />
+              </View>
+            </ListCard>
+            <ListCard label="المحجوز من رصيدي" testID="team-held" onPress={openStatement}>
+              <View style={[rtlRow, {gap: space.sm}]}>
+                <JasmineIcon name="wallet" size={37} />
+                <Txt style={{fontFamily: font.bold, flex: 1}}>المحجوز من رصيدي</Txt>
+                <Txt kind="small" numeric tone="brand" style={{flexShrink: 1}}>{shownMoney(f.held, hidden)}</Txt>
+                <ChevronLeft size={18} color={palette.inkFaint} aria-hidden />
+              </View>
+            </ListCard>
+            <ListCard label="المسوّقات بلا طلبات" testID="team-idle" onPress={() => openTeam("idle")}>
+              <View style={[rtlRow, {gap: space.sm}]}>
+                <JasmineIcon name="calendar" size={37} />
+                <Txt style={{fontFamily: font.bold, flex: 1}}>المسوّقات بلا طلبات</Txt>
+                <ChevronLeft size={18} color={palette.inkFaint} aria-hidden />
+              </View>
+            </ListCard>
+          </>}
           {!invite && <ListCard testID="deputy-card" label={deputy?.current ? `نائبة الفريق، ${deputy.current.name}` : "نائبة الفريق"}
             onPress={() => deputy?.current ? openMember(deputy.current.member_id) : openTeam("all")}>
             <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: space.sm }}>
-              <Crown size={20} color={palette.goldInk} aria-hidden />
+              {jasmine ? <JasmineIcon name="crown" size={37} /> : <Crown size={20} color={palette.goldInk} aria-hidden />}
               <Txt kind="body" style={{ fontFamily: font.bold, flex: 1 }}>نائبة الفريق</Txt>
               <ChevronLeft size={18} color={palette.inkFaint} aria-hidden />
             </View>
@@ -293,6 +324,7 @@ export function HomeTab({ team, period, setPeriod, hidden, readTotals, openOrder
               : <Txt kind="small" tone="soft">يمكنكِ ترقية مسوّقة مفعّلة من ملفها في «المسوّقات».</Txt>}
             {deputy?.pending && <Txt kind="caption" tone="warning">{`تغيير ينتظر السريان ${dayTime(deputy.pending.effective_at)}: ${deputy.pending.name} بنسبة ${deputy.pending.rate}%`}</Txt>}
           </ListCard>}
+          {jasmine && <Updated at={home.updatedAt} compact />}
         </>
       )}
     </ScrollView>
