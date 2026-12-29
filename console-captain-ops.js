@@ -690,7 +690,7 @@ export function captainOps(ctx){
   }
   if(form.id==='ops-round-form'){
    const note=form.elements.note.value.trim();
-   // The server takes one review of a round (one before 20261231101000 takes another over it): the round is read before it is sent. One
+   // The server tells the captain at every review it is sent, and takes one over another: the round is read before it is sent. One
    // that ended meanwhile is shown with what was typed for it, unless it is her own review, whose answer was lost.
    const r=at?.id===form.dataset.id?at:row('rounds',form.dataset.id);let now,ended=null;
    await save(form,async()=>{
@@ -700,13 +700,7 @@ export function captainOps(ctx){
      if(!(lost===r.id&&mine))ended={kept:note,by:mine?'من حسابك':'من حساب آخر'};
      lost='';return;
     }
-    try{now={...r,...await backend.ackRound(r.id,note)};lost='';waiting=Math.max(0,waiting-1);}catch(e){
-     if(unknownOutcome(e))lost=r.id;
-     if(e.code!=='PT409')throw e;
-     // Somebody reviewed it between the reading and the sending.
-     const seen=await readRound(r);if(!seen)throw e;
-     now=seen;ended={kept:note,by:now?.acknowledged_by===state.user?.id?'من حسابك':'من حساب آخر'};
-    }
+    try{now={...r,...await backend.ackRound(r.id,note)};lost='';waiting=Math.max(0,waiting-1);}catch(e){if(unknownOutcome(e))lost=r.id;throw e;}
    },'',undefined,()=>{showRound(now,ended?{ended}:{said:'سُجّلت مراجعة الجولة.'});if(ended)standOnEnded();});
    return true;
   }

@@ -1,18 +1,8 @@
-// One review of a round, and no reply over another one unseen (20261231101000_answer_and_review_once.sql).
+// No reply over another one unseen (20261231101000_decision_answer_once.sql).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {id}=require('./support/console-people.cjs');
 const {orderWorld}=require('./support/console-order-world.cjs');
-
-test('a round is reviewed once',async t=>{
- const {db,raw,call}=await orderWorld();t.after(()=>db.close());
- await db.exec('set session_replication_role=replica');
- await raw(`insert into naturecare_private.captain_rounds(id,captain_id,round_no,period_from,period_to,snapshot,status)
-  values($1,$2,1,now()-interval '2 days',now()-interval '1 day','{}','submitted')`,[id(901),id(21)]);
- await db.exec('set session_replication_role=origin');
- await call('full','admin_ack_round',{p_id:id(901),p_note:'وصل'});
- await assert.rejects(call('full','admin_ack_round',{p_id:id(901),p_note:'غير ذلك'}),{code:'PT409',message:'سبقت مراجعة هذه الجولة'});
-});
 
 test('a second reply is taken only after the one it names',async t=>{
  const {db,raw,call,order}=await orderWorld();t.after(()=>db.close());
