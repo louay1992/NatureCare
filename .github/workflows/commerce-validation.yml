@@ -347,7 +347,7 @@ jobs:
       - run: bash scripts/ci/postgres-17.sh followup_result node tests/followup-result-concurrency.cjs
       # Two people on the same orders, or on one warehouse, in one step of the list each (20261231035000, 20261231035200).
       - run: bash scripts/ci/postgres-17.sh order_batches node tests/order-batches-concurrency.cjs
-      # A captain's question answered with its action by two people at once, or while he works on the order (20261231045000).
+      # A captain's question answered with its action by two people at once, or while he works on the order (20261231090000).
       - run: bash scripts/ci/postgres-17.sh decision_resolve node tests/decision-resolve-concurrency.cjs
   availability-concurrency:
     runs-on: ubuntu-24.04

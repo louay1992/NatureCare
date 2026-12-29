@@ -3,6 +3,9 @@ import { Animated, AppState, Image, Modal, Pressable, StyleSheet, Text, View } f
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { landRun, ToastLayer } from "@naturecare/ui";
+import { useReducedMotionSetting } from "../../design/motion";
+import { pressFeedback } from "../../design/press";
 import { font } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
 import packaged from "../../../.expo/bloom-v9.js";
@@ -58,6 +61,7 @@ export function BloomSurface({ model, action }: { model: BloomModel; action: (na
         setSupportMultipleWindows={false} mediaPlaybackRequiresUserAction={false} showsVerticalScrollIndicator={false}
         onRenderProcessGone={fallback} onError={fallback} onContentProcessDidTerminate={fallback} />
     </View>
+    <ToastLayer />
   </Modal>;
 }
 
@@ -65,6 +69,7 @@ type NoticeProps = { model: BloomModel; open: () => void; floating?: boolean; di
 
 export function BloomNotice({ model, open, floating = false, dismiss }: NoticeProps) {
   const safe = useSafeAreaInsets();
+  const reduced = useReducedMotionSetting();
   const [enter] = useState(() => new Animated.Value(0));
   const offer = model.stage === "offer";
   const ready = model.stage === "ready";
@@ -73,16 +78,21 @@ export function BloomNotice({ model, open, floating = false, dismiss }: NoticePr
   const details = offer ? "الإصدار " + model.version + " · " + (model.total / 1048576).toFixed(1) + " م.ب" :
     ready ? "" : model.percent + "%";
   useEffect(() => {
-    const animation = Animated.timing(enter, { toValue: 1, duration: 520, useNativeDriver: true });
-    animation.start();
-    return () => animation.stop();
-  }, [enter]);
+    if (reduced) {
+      enter.setValue(1);
+      return;
+    }
+    const duration = 520;
+    const animation = Animated.timing(enter, { toValue: 1, duration, useNativeDriver: true });
+    return landRun(animation, () => enter.setValue(1), duration);
+  }, [enter, reduced]);
   const scale = enter.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.66, 1.04, 1] });
   return <Animated.View style={[styles.wrap, !offer && styles.island, floating && { position: "absolute",
     top: safe.top + 52, left: safe.left + 8, elevation: 10, zIndex: 10 },
     { opacity: enter, transform: [{ scale }] }]}>
     <View style={styles.group}>
-    <Pressable style={styles.shrink} onPress={open} testID="update-notice" accessibilityRole="button" accessibilityLabel={label + " " + details}>
+    <Pressable style={({ pressed }) => [styles.shrink, pressFeedback(pressed, { reduced })]}
+      onPress={open} testID="update-notice" accessibilityRole="button" accessibilityLabel={label + " " + details}>
       <LinearGradient colors={offer ? ["#fffdf5", "#fdf5db"] : ["#102a20", "#061a14"]}
         start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, !offer && styles.dark]}>
         <Image source={flower} resizeMethod="resize" resizeMode="contain" style={styles.flower} />
@@ -96,7 +106,9 @@ export function BloomNotice({ model, open, floating = false, dismiss }: NoticePr
       </LinearGradient>
     </Pressable>
     {floating && dismiss && <Pressable accessibilityRole="button" accessibilityLabel="إخفاء شريط التحديث" onPress={dismiss}
-      style={styles.dismiss}><Text style={styles.link}>×</Text></Pressable>}
+      style={({ pressed }) => [styles.dismiss, pressFeedback(pressed, { reduced })]}>
+      <Text style={styles.link}>×</Text>
+    </Pressable>}
     </View>
   </Animated.View>;
 }
