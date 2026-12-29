@@ -176,12 +176,12 @@ if (process.env.GATE_FAIL) { console.error('HTTP 502'); process.exit(1); }
 const url=process.argv[3]||'';
 let m;
 if (/^repos\\/louay1992\\/NatureCare\\/actions\\/workflows\\/fixture\\.yml\\/runs\\?/.test(url)) console.log(JSON.stringify({workflow_runs:runs}));
-else if ((m=/^repos\\/louay1992\\/NatureCare\\/actions\\/runs\\/(\\d+)\\/jobs/.exec(url))) console.log(JSON.stringify({jobs:[
+else if ((m=/^repos\\/louay1992\\/NatureCare\\/actions\\/runs\\/(\\d+)(?:\\/attempts\\/(\\d+))?\\/jobs/.exec(url))) console.log(JSON.stringify({jobs:[
   {name:'build',check_run_url:'https://api.github.com/repos/louay1992/NatureCare/check-runs/9'+m[1]},
-  {name:'changes',check_run_url:'https://api.github.com/repos/louay1992/NatureCare/check-runs/'+m[1]}]}));
-else if ((m=/^repos\\/louay1992\\/NatureCare\\/check-runs\\/(\\d+)\\/annotations/.exec(url))) {
-  const run=runs.find((r)=>String(r.id)===m[1]);
-  console.log(JSON.stringify(run&&run.tested?[{title:'check-gate-tested',message:run.tested}]:[]));
+  {name:'changes',check_run_url:'https://api.github.com/repos/louay1992/NatureCare/check-runs/'+m[1]+(m[2]?'00'+m[2]:'')}]}));
+else if ((m=/^repos\\/louay1992\\/NatureCare\\/check-runs\\/(\\d+?)(?:00(\\d+))?\\/annotations/.exec(url))) {
+  const run=runs.find((r)=>String(r.id)===m[1]),tested=run&&(m[2]?(run.attempts||{})[m[2]]:run.tested);
+  console.log(JSON.stringify(tested?[{title:'check-gate-tested',message:tested}]:[]));
 } else process.exit(9);
 `,{mode:0o700});
   const event=path.join(dir,'event.json');
@@ -227,6 +227,18 @@ test('end to end: the gate compares with the tree the earlier run tested, not wi
     assert.match(r.summary,/app\/extra\.ts/);
     assert.match(runGate(f,passRun(f,f.first)).output,/^run=false$/m);
     assert.match(runGate(f,passRun(f,null)).output,/^run=true$/m,'an earlier run without a note (before the gate kept one): run');
+  } finally { fs.rmSync(f.dir,{recursive:true,force:true}); }
+});
+
+test('end to end: a run whose failed jobs were run again is compared by the note of an earlier attempt', () => {
+  // GitHub copies a job that passed into the next attempt without its note (run 52482856370, 29 December 2026), so one
+  // job run again used to make the whole check run at the next push. Every attempt of a run tests the same commit.
+  const f=fixture({'docs/a.md':'two\n'});
+  const again=(run_attempt,attempts)=>passRun(f,null).map((run)=>({...run,run_attempt,attempts}));
+  try {
+    assert.match(runGate(f,again(2,{1:f.first})).output,/^run=false$/m);
+    assert.match(runGate(f,again(3,{1:f.first})).output,/^run=false$/m,'two attempts back');
+    assert.match(runGate(f,again(2,{})).output,/^run=true$/m,'no attempt left a note: run');
   } finally { fs.rmSync(f.dir,{recursive:true,force:true}); }
 });
 
