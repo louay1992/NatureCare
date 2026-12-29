@@ -44,6 +44,7 @@ import {
   arrivals, bestSeller, campaignFocus, countdown, dealFocus, firstName, goalPace, greetingOf, movingStatuses, ordersSummary,
   pickupFocus, repeatCandidate, rewardFocus, salesWeek, stageOrder, tierProgress, welcomeLine,
 } from "./homeStage";
+import type { HomeMotion } from "./preferences";
 import type { OrderGroup } from "./homeStage";
 import { daysCount, deliveredCount, ordersCount } from "../goals/model";
 
@@ -225,6 +226,8 @@ export type StageData = {
 };
 export type StageActions = {
   customize?: () => void; toggleHidden?: () => void;
+  /** The Jasmine home's saved card and counter motion. */
+  motion?: { value: HomeMotion; save: (next: HomeMotion) => void };
   startOrder: () => void;
   openOrder: (id: string) => void;
   goOrders: () => void;

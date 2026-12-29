@@ -95,7 +95,17 @@ async function runPortalReview({ page, shot, out }) {
   if (introRoom) {
     const bubble = await intro.getByRole("button", { name: /^هذه مساحتكِ للمكافآت والنمو/ }).boundingBox();
     assert.ok(bubble.height <= 64, `the introduction is one short line beside the flower (${Math.round(bubble.height)} px high)`);
-    assert.ok(bubble.x > start.b.x + start.b.width - 1, "beside the flower, on the side with room");
+    // On the Jasmine home the flower stands in the row of shortcuts, so the line goes under the row; elsewhere beside it.
+    const under = bubble.y >= start.b.y + start.b.height;
+    assert.ok(under || bubble.x > start.b.x + start.b.width - 1, "under the flower's row, or beside it on the side with room");
+    for (const name of ["التوصيل", "رصيدي", "إعادة طلب", "بلاس"]) {
+      const label = page.getByText(name, { exact: true }).filter({ visible: true }).first();
+      if (!(await label.count())) continue;
+      // The word and the icon above it, which is what she reads and presses.
+      const text = await label.boundingBox(), box = { x: text.x, y: text.y - 48, width: text.width, height: text.height + 48 };
+      const apart = box.x + box.width <= bubble.x || bubble.x + bubble.width <= box.x || box.y + box.height <= bubble.y || bubble.y + bubble.height <= box.y;
+      assert.ok(apart, `the introduction does not cover «${name}»`);
+    }
     await snap("01-intro");
     // A touch on the page answers it (it never waits for her).
     await heading("أهلاً ليلى").click();

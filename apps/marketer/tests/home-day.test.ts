@@ -58,3 +58,12 @@ test("a supervisor's team commissions are not her own sales and a truncated stat
   assert.equal(partial.partial, true);
   assert.equal(partial.recorded, null);
 });
+test("a supervisor's own sale counts in her day, a return takes its profit back and an exchange adds its difference", () => {
+  const line = (id: number, kind: string, amount: number, role: string | null, order_no: number) => ({ id, kind, amount, role, order_no, at: after });
+  const read = (...entries: ReturnType<typeof line>[]) => daySummary([], { ...statement, entries }, null, now);
+  assert.equal(read(line(1, "order_profit", 5000, "supervisor_sale", 9)).recorded, 5000);
+  assert.equal(read(line(1, "order_profit", 5000, "marketer", 9), line(2, "order_return", -5000, "marketer", 9)).recorded, 0);
+  const day = read(line(1, "order_profit", 5000, "supervisor_sale", 9), line(2, "exchange_profit", 750, "supervisor_sale", 9), line(3, "exchange_fee", -200, "supervisor_sale", 9), line(4, "order_return", -300, "supervisor", 9));
+  assert.equal(day.recorded, 5750);
+  assert.equal(day.credits.length, 2);
+});

@@ -8,6 +8,7 @@ import { usePalette, useTextScale } from "../../design/Theme";
 import { font } from "../../design/tokens";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { firstName, repeatCandidate } from "../storefront/homeStage";
+import { tasksCount } from "../storefront/orderToolbar";
 import { trackingPresentation } from "../storefront/orderTracking";
 import type { StageActions, StageData } from "../storefront/StagePanels";
 
@@ -54,12 +55,12 @@ export function TodayTasks({ node, count, index, size, change, open }: {
         onPress={() => setPicked(expanded ? undefined : key)} style={({ pressed }) => [s.task, pressed && s.down]}>
         <JasmineIcon name={info.name} size={32} />
         <View style={s.fill}>
-          <Txt accessibilityRole="header" accessibilityLabel="بحاجة لتصرّفك" numberOfLines={1} style={s.bold}>{info.title}</Txt>
-          <Txt kind="caption" numberOfLines={1} tone="soft">{info.detail}</Txt>
+          <Txt accessibilityRole="header" accessibilityLabel="بحاجة لتصرّفك" numberOfLines={2} style={s.bold}>{info.title}</Txt>
+          <Txt kind="caption" numberOfLines={2} tone="soft">{info.detail}</Txt>
         </View>
         <Disclosure size={17} color={color.brand} />
       </Pressable>}
-      <Pressable accessibilityRole="button" accessibilityLabel={count + " مهام بحاجة لتصرّفك، كل المهام"} onPress={open}
+      <Pressable accessibilityRole="button" accessibilityLabel={tasksCount(count) + " بحاجة لتصرّفك، كل المهام"} onPress={open}
         style={({ pressed }) => [s.all, { borderColor: color.line, borderRightWidth: node == null ? 0 : 1 }, pressed && s.down]}>
         <View style={s.inline}><Txt tone="brand" style={s.bold}>{count}</Txt><JasmineIcon name="clipboard" size={21} /></View>
         <Txt kind="small" tone="brand" style={s.bold}>كل المهام</Txt>
@@ -79,7 +80,8 @@ export function TodayTasks({ node, count, index, size, change, open }: {
   </View>;
 }
 
-export function HomeShortcuts({ plus, team, actions, data, onSheet, onJasmineScroll }: {
+export function HomeShortcuts({ openPlus, openTeam, plus, team, actions, data, onSheet, onJasmineScroll }: {
+  openPlus?: () => void; openTeam?: () => void;
   onJasmineScroll?: () => void;
   onSheet: (open: boolean) => void; plus?: ReactNode; team?: ReactNode; actions: StageActions; data: Omit<StageData, "now" | "roomy">;
 }) {
@@ -97,18 +99,23 @@ export function HomeShortcuts({ plus, team, actions, data, onSheet, onJasmineScr
       <Txt kind="small" numberOfLines={2} tone="brand" style={[s.bold, title]}>{label}</Txt>
     </Pressable>
   );
-  const anchor = (item: ReactNode, label: string) => item != null && <View style={s.slot}>
+  // The floating mark over the slot is the control that screen readers and the keyboard meet. Its word answers a touch
+  // too, as the words of the shortcuts beside it do, without a second stop.
+  const anchor = (item: ReactNode, label: string, open?: () => void) => item != null && <View style={s.slot}>
     <View style={s.mark}>{item}</View>
-    <Txt kind="small" numberOfLines={2} tone="brand" style={[s.bold, title]}>{label}</Txt>
+    <Pressable onPress={open} accessible={false} focusable={false} tabIndex={-1} aria-hidden importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden style={({ pressed }) => [s.word, pressed && s.down]}>
+      <Txt kind="small" numberOfLines={2} tone="brand" style={[s.bold, title]}>{label}</Txt>
+    </Pressable>
   </View>;
   const close = () => setSheet(undefined);
   const show = (id: string) => { close(); actions.openOrder(id); };
   return <View style={s.shortcuts} onLayout={() => onJasmineScroll?.()}>
-    {anchor(team, "فريقي")}
+    {anchor(team, "فريقي", openTeam)}
     {shortcut("truck", "التوصيل", () => setSheet("tracking"), data.tracking.filter(row => !trackingPresentation(row).terminal).length)}
     {shortcut("wallet", "رصيدي", actions.openWallet)}
     {shortcut("repeat", "إعادة طلب", () => setSheet("repeat"))}
-    {anchor(plus, "بلاس")}
+    {anchor(plus, "بلاس", openPlus)}
     {sheet && <Sheet title={sheet === "repeat" ? "إعادة الطلب" : "متابعة التوصيل"} onClose={close}>
       {sheet === "tracking" ? <>
         {data.trackingStale && <Txt kind="small" tone="warning">آخر حالة محفوظة، تعذّر التحديث.</Txt>}
@@ -137,7 +144,7 @@ function Reminder({ orders, show }: { orders: StageData["orders"]; show: (id: st
 }
 
 const s = StyleSheet.create({
-  shortcuts: { ...rtlRow, alignItems: "flex-start", marginHorizontal: -5, marginBottom: 3 },
+  shortcuts: { ...rtlRow, alignItems: "flex-start", marginHorizontal: -5, marginTop: 8, marginBottom: 3 },
   slot: { alignItems: "center", flex: 1, minWidth: 0, gap: 3 },
   mark: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", top: 0, left: -4, backgroundColor: "#ac381b", borderWidth: 1, borderRadius: 12, minWidth: 19, paddingHorizontal: 3 },
@@ -148,6 +155,7 @@ const s = StyleSheet.create({
   task: { ...rtlRow, gap: 9, flex: 1, minWidth: 0 },
   summary: { ...rtlRow, minHeight: 61, gap: 6 },
   all: { paddingHorizontal: 7, justifyContent: "center", alignItems: "center", minHeight: 44 },
-  arrow: { width: 43, height: 44, alignItems: "center", justifyContent: "center" },
+  word: { alignSelf: "stretch", alignItems: "center" },
+  arrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   inline: { ...rtlRow, gap: 4 },
 });

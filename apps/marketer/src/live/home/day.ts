@@ -12,14 +12,15 @@ export function daySummary(orders: Order[], statement: WalletStatement | null | 
   };
   const delivered = orders.filter(o => o.status === "delivered" && today(o.delivered_at ?? o.status_at));
   // A delivery is not necessarily a posted profit (e.g. settlement with a carrier). Only count posted profits.
-  // A supervisor's statement may also contain team shares. This screen reports her own sales only.
+  // A supervisor's statement may also contain team shares. This screen reports her own sales only: the server records a
+  // supervisor's own sale as `supervisor_sale`. A return takes its profit back, an exchange adds its difference.
   const entries = statement?.entries ?? [];
   const sales = entries.filter(e => {
     const role = (e as { role?: string | null }).role;
-    return e.kind === "order_profit" && (!role || role === "marketer");
+    return ["order_profit", "order_return", "exchange_profit"].includes(e.kind) && (!role || role === "marketer" || role === "supervisor_sale");
   });
   const credits = sales.filter(e => today(e.at));
-  const posted = new Set(sales.map(e => e.order_no).filter(n => n != null));
+  const posted = new Set(sales.filter(e => e.kind === "order_profit").map(e => e.order_no).filter(n => n != null));
   // The statement endpoint returns the newest 300 entries. Do not present a partial day's sum as final.
   const partial = entries.length >= 300 && today(entries[entries.length - 1]?.at);
   const recorded = statement && !partial ? cents(credits.reduce((total, e) => total + e.amount, 0)) : null;

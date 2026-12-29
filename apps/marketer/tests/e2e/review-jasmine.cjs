@@ -26,6 +26,31 @@ module.exports = async (page, shot) => {
   await bar.getByTestId("jasmine-icon-home").waitFor();
   await page.getByTestId("portal-logo").waitFor();
   await settle("jasmine-home");
+  // The flower leaves with its row and comes back with it, and the word under it answers a touch like its neighbours.
+  const word=page.getByText("بلاس",{exact:true}).filter({visible:true}).first(), logo=page.getByTestId("portal-logo");
+  const covers=()=>logo.evaluate(node=>{
+    const box=node.getBoundingClientRect(),hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
+    return !!hit && (node===hit || node.contains(hit) || hit.contains(node) && getComputedStyle(hit).cursor==="pointer");
+  });
+  const scroller=await word.evaluateHandle(node=>{ while(node && !(node.scrollHeight>node.clientHeight+40 && /auto|scroll/.test(getComputedStyle(node).overflowY))) node=node.parentElement; return node; });
+  await word.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  assert.equal(await covers(),true,"the flower answers in its row");
+  await scroller.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  await page.waitForTimeout(500);
+  const place=await word.boundingBox(), top=await page.getByTestId("shell-header").boundingBox();
+  const inView=place.y-30>top.y+top.height;
+  if (page.viewportSize().height<500) assert.equal(inView,false,"on a phone turned sideways the row scrolls away");
+  assert.equal(await covers(),inView,"the flower stays only while its row is on the screen");
+  await settle("jasmine-home-scrolled");
+  await scroller.evaluate(node=>{node.scrollTop=0;});
+  await word.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  assert.equal(await covers(),true,"the flower comes back with its row");
+  await word.click();
+  await page.getByTestId("shell-header").getByRole("button",{name:"رجوع",exact:true}).waitFor();
+  await settle("jasmine-plus");
+  await press("رجوع");
   assert.equal(await page.getByTestId("supervisor-team-entry").count(),0);
   await tab("المنتجات");
   await visible(page.getByTestId("jasmine-picture-all")).waitFor();
@@ -62,4 +87,13 @@ module.exports = async (page, shot) => {
   await choose("الياسمين");
   await bar.getByTestId("jasmine-icon-home").waitFor();
   await settle("jasmine-restored");
+  if (process.env.DESIGN_THEME) {
+    // The order surfaces take the band of a palette that is not green.
+    await tab("حسابي");
+    await choose(process.env.DESIGN_THEME);
+    await tab("طلباتي");
+    await card.waitFor();
+    assert.ok(!(await card.evaluate(node=>getComputedStyle(node).backgroundImage)).includes("rgb(6, 47, 32)"),"the delivery card follows the chosen palette");
+    await settle("jasmine-orders-theme");
+  }
 };

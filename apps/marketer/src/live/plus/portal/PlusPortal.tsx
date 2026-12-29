@@ -1142,7 +1142,10 @@ export const PlusPortal = React.forwardRef<PortalHandle, PlusPortalProps>(functi
   const onLeft = at.x < area.width / 2;
   const hidden = visibility === "hidden" || masked || !!props.blocked;
   const farEdge = Math.max(space.sm, props.besideInset ?? 0);
-  const besideBox = props.dock && at.y<78 ? {top:67,left:10,right:Math.max(10,Math.min(151,area.width-162)),height:48} : onLeft ? { left: at.x + LOGO / 2 + space.sm, right: farEdge } : { right: area.width - at.x + LOGO / 2 + space.sm, left: farEdge };
+  // On the Jasmine home the flower stands in the row of shortcuts: a message beside it would cover them, so it goes under
+  // the row while there is room.
+  const under = props.dock?.page === "home" && props.seated && at.y + LOGO / 2 + 78 < area.height;
+  const besideBox = under ? {top:at.y+LOGO/2+26,left:10,right:10,height:48} : props.dock && at.y<78 ? {top:67,left:10,right:Math.max(10,Math.min(151,area.width-162)),height:48} : onLeft ? { left: at.x + LOGO / 2 + space.sm, right: farEdge } : { right: area.width - at.x + LOGO / 2 + space.sm, left: farEdge };
 
   return (
     // Layout-only on purpose: React Native flattens it, so no screen-sized native view ever sits over the content and takes

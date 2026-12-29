@@ -23,13 +23,14 @@ import { useStableCallback } from "../stable";
 import { rtlRow } from "../storefront/controls";
 import { deliveredProfit } from "../storefront/orderHistory";
 import { deliveryPriority, itemCount, statusTime, deliveryInterval, type OrderProducts, type Density } from "../storefront/ordersJasmine";
-import { cream, honey, pine, mist, Label, OrderArt, OrderLines, tap } from "./OrdersJasmine";
+import { pine, useBand, Label, OrderArt, OrderLines, tap } from "./OrdersJasmine";
 
 const Dial = Animated.createAnimatedComponent(Circle);
 const Road = Animated.createAnimatedComponent(Path);
 const line = "rgba(241,211,139,0.24)";
 
 function Clock({ cycle, running, playing, toggle }: { cycle: string; running: boolean; playing: boolean; toggle: () => void }) {
+  const { honey } = useBand();
   const left = useSharedValue(88);
   const motion = useAnimatedProps(() => ({ strokeDashoffset: left.get() }));
   useEffect(() => {
@@ -50,6 +51,7 @@ function Clock({ cycle, running, playing, toggle }: { cycle: string; running: bo
 }
 
 function Figure({ amount, title, hidden, gold }: { amount: number; title: string; hidden: boolean; gold?: boolean }) {
+  const { cream, honey, mist } = useBand();
   const color = gold ? honey : cream;
   return <View style={{ alignItems: "flex-end", maxWidth: "100%" }}>
     <Label size={11.5} color={mist}>{title}</Label>
@@ -69,7 +71,7 @@ function DeliverySignals({ order, reply, hold, revision, mark, now, open, pause 
   order: Order; reply?: OrderReply; hold?: OrderHold; revision: number; mark?: DeliveryMark; now: number;
   open: () => void; pause: () => void;
 }) {
-  const c = usePalette();
+  const c = usePalette(), { honey, mist } = useBand();
   const followup = useOrderFollowup(order,revision);
   const duplicates = duplicateNumbers(order), trusted = isTrustedCustomer(order);
   const replyText = reply ? [replyLabel(reply),readyText(reply)].filter(Boolean).join(" · ") : "";
@@ -106,6 +108,7 @@ export function DeliveryCard({ rows, profit, active, folded, fold, focus, select
     const sub = AppState.addEventListener("change", state => setForeground(state === "active"));
     return () => sub.remove();
   },[]);
+  const { ground, cream, honey, mist } = useBand();
   const count = rows.length;
   const index = Math.max(0, rows.findIndex(item => item.id === focus.id));
   const order = rows[index];
@@ -163,14 +166,14 @@ export function DeliveryCard({ rows, profit, active, folded, fold, focus, select
   const press = () => { guard.pressIn("face");pause(); };
   const enter = () => { if (guard.allows("face")) { pause(); open(id); } }, quick = () => { pause(); menu(id); };
   const dots = Math.min(5,count), first = Math.min(Math.max(0,index-2),count-dots);
-  return <LinearGradient testID="orders-delivery" colors={["#062f20","#0b452d","#135a39"]} start={{x:0,y:0}} end={{x:1,y:0.55}}
+  return <LinearGradient testID="orders-delivery" colors={ground} start={{x:0,y:0}} end={{x:1,y:0.55}}
     style={[s.card,{borderRadius:folded ? corners.md + 3 : corners.lg + 4}]}>
     <OrderArt />
     <LinearGradient colors={["transparent",honey,"transparent"]} start={{x:0,y:0}} end={{x:1,y:0}} style={s.top} />
     <View style={s.heading}>
       <Pressable accessibilityRole="button" accessibilityLabel={`قيد التوصيل الآن، ${count}، ${folded ? "عرض البطاقة" : "عرض كقائمة"}`} accessibilityState={{expanded: !folded}} onPress={() => { pause(); tick(); fold(); }}
         style={({ pressed }) => [s.headButton,pressed && tap]}>
-        <View style={s.seed} />
+        <View style={[s.seed,{backgroundColor:honey}]} />
         <Label color={cream} bold size={14}>قيد التوصيل الآن</Label>
         <LinearGradient colors={["#fff3c7","#ebbf68"]} style={s.count}><Label bold numeric color={pine}>{count}</Label></LinearGradient>
         <View style={{flex:1}} />
@@ -233,7 +236,7 @@ export function DeliveryCard({ rows, profit, active, folded, fold, focus, select
           <Pressable accessibilityRole="button" accessibilityLabel="الطلب السابق" onFocus={pause} onPressIn={pause} onPress={() => shift(-1)} style={({ pressed }) => [s.hit,pressed && tap]}><ChevronRight size={18} color={cream} /></Pressable>
           <View style={{alignItems:"center",gap:4}}>
             <Label numeric bold color={cream} size={12}>{index+1} من {count}</Label>
-            <View style={[rtlRow,{gap:3}]}>{Array.from({length:dots},(_,i) => <View key={i} style={[s.dot,i === index-first && s.current]} />)}</View>
+            <View style={[rtlRow,{gap:3}]}>{Array.from({length:dots},(_,i) => <View key={i} style={[s.dot,i === index-first && [s.current,{backgroundColor:honey}]]} />)}</View>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="الطلب التالي" onFocus={pause} onPressIn={pause} onPress={() => shift(1)} style={({ pressed }) => [s.hit,pressed && tap]}><ChevronLeft size={18} color={cream} /></Pressable>
           {!reduced && <Clock cycle={id} running={running} playing={playing} toggle={() => { tick(); select({...focus,id,paused:playing}); }} />}
@@ -248,7 +251,7 @@ const s = StyleSheet.create({
   top: { position:"absolute",left:"7%",right:"7%",height:1 },
   heading: { ...rtlRow,paddingRight:15,paddingLeft:4 },
   headButton: { ...rtlRow,minHeight:44,flex:1,gap:6,flexWrap:"wrap",paddingVertical:4 },
-  seed: { width:6,height:6,borderRadius:3,backgroundColor:honey,boxShadow:"0 0 6px rgba(230,196,115,0.8)" },
+  seed: { width:6,height:6,borderRadius:3,boxShadow:"0 0 6px rgba(230,196,115,0.8)" },
   count: { minWidth:22,minHeight:22,paddingHorizontal:5,borderRadius:8,alignItems:"center",justifyContent:"center" },
   hit: { width:44,minHeight:44,alignItems:"center",justifyContent:"center" },
   panel: { marginHorizontal:15,borderTopWidth:1,borderColor:line },
@@ -262,5 +265,5 @@ const s = StyleSheet.create({
   items: { ...rtlRow,alignItems:"flex-start",gap:6,borderTopWidth:1,borderColor:line,paddingVertical:8,minHeight:44 },
   footer: { ...rtlRow,backgroundColor:"rgba(3,29,19,0.33)",borderTopWidth:1,borderColor:line,paddingVertical:5,paddingRight:15,paddingLeft:4,justifyContent:"space-between",flexWrap:"wrap" },
   dot: { height:4,width:4,borderRadius:3,backgroundColor:"#ffffff63" },
-  current: { width:14,backgroundColor:honey },
+  current: { width:14 },
 });

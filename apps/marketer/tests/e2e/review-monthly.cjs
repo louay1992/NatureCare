@@ -355,9 +355,20 @@ async function run() {
     if (hidden) {
       await tap(page.getByRole("tab", { name: "حسابي", exact: true }));
       const privacy = { name: "إخفاء المبالغ والأرباح", exact: true };
-      await tap(page.getByRole("switch", { ...privacy, checked: false, disabled: false }));
+      const before = page.getByRole("switch", { ...privacy, checked: false, disabled: false });
+      await before.waitFor();
+      // The touch was lost twice on a busy runner and never here: say where it went if it happens again.
+      await page.evaluate(() => {
+        window.__touches = [];
+        for (const type of ["touchstart", "touchend", "touchcancel", "click", "change"]) window.addEventListener(type, (event) =>
+          window.__touches.push([Math.round(performance.now()), type, event.target.getAttribute?.("aria-label") || event.target.tagName, event.defaultPrevented].join(" ")), true);
+      });
+      await tap(before);
       // One touch must really change the setting before leaving the screen.
-      await page.getByRole("switch", { ...privacy, checked: true, disabled: false }).waitFor();
+      await page.getByRole("switch", { ...privacy, checked: true, disabled: false }).waitFor().catch(async (error) => {
+        console.log("the touch on the switch:", JSON.stringify(await page.evaluate(() => window.__touches)));
+        throw error;
+      });
     }
     let rejectedChunk = false;
     if (variant === "states") {

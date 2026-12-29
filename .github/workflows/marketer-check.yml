@@ -282,6 +282,12 @@ jobs:
               # Team challenges (invitation and countdown, joining, shared track and estimated share, results and receipt, the supervisor from draft to announcement)
               REVIEW_CHALLENGES=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/review-challenges
               REVIEW_CHALLENGES=1 DESIGN_THEME=night DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=360 VIEWPORT_HEIGHT=640 node tests/e2e/web-journey.cjs dist out/shots/review-challenges-night
+          - group: jasmine
+            title: 'The Jasmine look: home, orders, account, the original look and back'
+            runs: |
+              REVIEW_JASMINE=1 VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 node tests/e2e/web-journey.cjs dist out/shots/jasmine
+              REVIEW_JASMINE=1 DESIGN_THEME="وردي وسماوي" DESIGN_TEXT_SIZE=larger REDUCED_MOTION=1 VIEWPORT_WIDTH=320 VIEWPORT_HEIGHT=690 node tests/e2e/web-journey.cjs dist out/shots/jasmine-320
+              REVIEW_JASMINE=1 VIEWPORT_WIDTH=740 VIEWPORT_HEIGHT=410 node tests/e2e/web-journey.cjs dist out/shots/jasmine-landscape
           - group: icons
             title: 'Icon style and icon style on the account'
             runs: |
