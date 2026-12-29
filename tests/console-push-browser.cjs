@@ -222,7 +222,15 @@ test('the real worker: one line for each kind, a press goes to an open console, 
  const worker=page.context().serviceWorkers().find(w=>w.url().endsWith('/console-push-sw.js'))||await page.context().waitForEvent('serviceworker');
  const cdp=await page.context().newCDPSession(page);found=new Promise(yes=>cdp.on('ServiceWorker.workerRegistrationUpdated',e=>{const r=e.registrations.find(r=>r.scopeURL.endsWith('/console'));if(r)yes(r);}));
  await cdp.send('ServiceWorker.enable');const registration=await found;
- const deliver=data=>cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(page.url()).origin,registrationId:registration.registrationId,data});
+ // Chromium drops a notice from its own list when the list is read while that notice is still being shown (measured: 14 of 30
+ // fresh browsers, and none of 30 when read after). So a delivery ends when the worker's showNotification has answered.
+ await worker.evaluate(()=>{const real=self.registration.showNotification;self.done=0;self.registration.showNotification=function(...a){return real.apply(this,a).finally(()=>{self.done++;});};});
+ const deliver=async data=>{
+  const before=await worker.evaluate(()=>self.done);
+  await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(page.url()).origin,registrationId:registration.registrationId,data});
+  for(let i=0;i<100;i++){if(await worker.evaluate(()=>self.done)>before)return;await page.waitForTimeout(50);}
+  assert.fail('the worker showed nothing');
+ };
  const shown=()=>worker.evaluate(async()=>(await self.registration.getNotifications()).map(n=>({title:n.title,body:n.body,tag:n.tag,url:n.data?.url,renotify:n.renotify})));
  const until=async(want)=>{for(let i=0;i<50;i++){const now=await shown();if(want(now))return now;await page.waitForTimeout(100);}assert.fail(JSON.stringify(await shown()));};
  const line=(body,url)=>JSON.stringify({title:'NatureCare',body,tag:'console:decision',kind:'decision',count:1,url,icon:'/icons/admin-192.png'});
