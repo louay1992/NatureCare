@@ -211,8 +211,15 @@ for(const size of [PHONE,{width:320,height:640}])test(`on a phone of ${size.widt
  for(const b of await page.locator('.nc-pickbar button').locator('visible=true').all()){const r=await b.boundingBox();assert.ok(r.height>=44&&r.width>=44&&r.x>=0&&r.x+r.width<=size.width,JSON.stringify(r));}
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
  // At the end of the list nothing is left under the bar.
- await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
- await page.waitForFunction(()=>document.querySelector('.pager').getBoundingClientRect().bottom<=document.querySelector('.nc-pickbar').getBoundingClientRect().top);
+ // Offscreen cards initially use an estimated height. Reach the real end again if layout grew after the jump.
+ await page.evaluate(async()=>{await document.fonts.ready;});
+ await page.waitForFunction(()=>{
+  const root=document.scrollingElement;
+  if(root.scrollHeight-root.clientHeight-root.scrollTop>1){
+   root.scrollTo({top:root.scrollHeight,behavior:'instant'});return false;
+  }
+  return document.querySelector('.pager').getBoundingClientRect().bottom<=document.querySelector('.nc-pickbar').getBoundingClientRect().top;
+ });
  await bar(page).getByRole('button',{name:'تحديد الكل في الصفحة'}).click();assert.equal(tidy(await count(page)),'50 طلبًا محددًا');
  await bar(page).getByRole('button',{name:'إلغاء تحديد الصفحة'}).click();assert.equal(tidy(await count(page)),'لا طلبات محددة');
  await bar(page).getByRole('button',{name:'إلغاء التحديد'}).click();await page.locator('[data-pick]').first().waitFor({state:'detached'});await page.locator('.nc-pickbar').waitFor({state:'hidden'});

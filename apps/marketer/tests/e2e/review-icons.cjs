@@ -502,6 +502,7 @@ async function runIconsReview({ page, shot, out, fixture }) {
   await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
   await button("تسجيل الدخول").click();
   await heading("أهلاً ليلى").waitFor();
+  await require("./choose-original.cjs")(page);
   // A reminder behind home content still has a visible bounding box. Check its
   // painted bottom padding below the header, without changing its hit testing.
   const reminder = testId("bell-unread-hint");

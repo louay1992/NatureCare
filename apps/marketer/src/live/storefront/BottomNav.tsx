@@ -1,3 +1,5 @@
+import { JasmineBar } from "../../design/JasmineBar";
+import { useJasmine , usePalette, useTextScale, useThemeName, themedStyles } from "../../design/Theme";
 import { useCollectionPalette } from "../collection/collectionPalette";
 import React, { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PanResponder, Platform, Pressable, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
@@ -13,7 +15,6 @@ import { Txt } from "../../design/kit";
 import { navLabelFit } from "./navLabel";
 import { EASE_OUT, springRelease, timing, useReducedMotionSetting } from "../../design/motion";
 import { font, radius, shadow, space, touch } from "../../design/tokens";
-import { usePalette, useTextScale, useThemeName, themedStyles } from "../../design/Theme";
 import { accentInk } from "../../design/palettes";
 import type { StorefrontOptions } from "./preferences";
 import { dragClickGuard, liquidOutline, markerDrag, navigationCenter } from "./navigationGeometry";
@@ -308,6 +309,16 @@ export function BottomNav({ selected, disabled, orderDisabled, attention, select
   // carry it on top of the keyboard, taking the room of the field being typed in (the phones keep it under the keyboard).
   const keyboard = useWebKeyboard();
   const stepAside = useStepAside(keyboard.open);
+  const jasmine = useJasmine();
+  if (jasmine) return <Animated.View style={[stepAside.motion,stepAside.collapsed && hiddenBar]} pointerEvents={stepAside.away ? "none" : "auto"}>
+    <JasmineBar mode={mode} swipeEnabled={swipeEnabled} active={current >= 2 ? current + 1 : current} items={[
+      { icon:"home", label:tabLabels.home, disabled, onPress:homeTap ?? (()=>select("home")) },
+      { icon:"box", label:tabLabels.products, disabled, onPress:()=>select("products") },
+      { icon:"add", label:"طلب جديد", spoken:"إنشاء طلب جديد", disabled:orderDisabled, onPress:()=>{feedback();newOrder();} },
+      { icon:"order", label:tabLabels.orders, disabled, alert:attention, onPress:()=>select("orders") },
+      { icon:"account", label:tabLabels.account, disabled, onPress:()=>select("account") },
+    ]}/>
+  </Animated.View>;
   return (
     <Animated.View style={[styles.container, gallery && {paddingHorizontal:0,paddingBottom:0}, stepAside.motion, stepAside.collapsed && hiddenBar]} pointerEvents={stepAside.away ? "none" : "auto"}>
       <View ref={dock} testID="bottom-navigation" style={[styles.dock, gallery && {maxWidth:990}, mode === "compact" && styles.compactDock, swipeSurface]} {...swipe.panHandlers} onLayout={({ nativeEvent }) => {

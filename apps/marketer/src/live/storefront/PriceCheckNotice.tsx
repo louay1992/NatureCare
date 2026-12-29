@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { AppState, View } from "react-native";
+import { AppState, Platform, View } from "react-native";
+import Animated, { FadeOut, ReduceMotion } from "react-native-reanimated";
+import { Landing } from "@naturecare/ui";
 import { Banner } from "../../design/kit";
 import { space } from "../../design/tokens";
 import { PRICE_CHECK_AFTER, priceCheckMessage } from "./priceCheck";
@@ -16,6 +18,14 @@ export function PriceCheckNotice({ since }: { since: number }) {
     return () => { clearTimeout(first); clearInterval(timer); };
   }, []);
   if (now === undefined) return null;
+  // The web exit belongs to the outer row. Reparenting an exiting child when
+  // its wrapper disappears can otherwise leave two animation-end removals.
+  if (Platform.OS === "web") {
+    return <Animated.View testID="price-check-notice" style={{ paddingHorizontal: space.md }}
+      exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)}>
+      <Landing><Banner tone="info" animate={false} message={priceCheckMessage(since, now)} /></Landing>
+    </Animated.View>;
+  }
   return <View testID="price-check-notice" style={{ paddingHorizontal: space.md }}>
     <Banner tone="info" message={priceCheckMessage(since, now)} />
   </View>;

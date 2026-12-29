@@ -189,8 +189,14 @@ test('«كل طلبات الرقم» leaves her own filters as they were, and «
   // Closing the order steps back through the history, a little later on a slow device: the place that her own list had there is
   // not the place of the number's.
   await page.evaluate(()=>{const go=history.go.bind(history);history.go=n=>setTimeout(()=>go(n));});
+  // On a wide screen the dock's close event can land after the new rows. Release it only once they are there.
+  if(size===DESK)await page.evaluate(()=>{
+   const dock=document.querySelector('#sheet');
+   dock.addEventListener('close',e=>{e.stopImmediatePropagation();window.finishClose=()=>dock.dispatchEvent(new Event('close'));},{capture:true,once:true});
+  });
   await pressedAt(page);await body(page).getByRole('button',{name:'كل طلبات الرقم'}).click();const top=await page.evaluate(()=>pressedAt);assert.ok(top>0);
   await page.waitForFunction(n=>!document.querySelector('#sheet').open&&document.querySelectorAll('[data-row-order]').length===n&&!document.querySelector('#page .is-loading'),8);
+  if(size===DESK){await page.waitForFunction(()=>!!window.finishClose);await page.evaluate(()=>window.finishClose());}
   await page.waitForFunction(()=>history.state?.list);await page.waitForTimeout(100);
   assert.match(tidy(await page.locator('.filter-chips').innerText()),/^بحث: 0944123456/);assert.equal(await page.evaluate(()=>scrollY),0,'from its top');
   assert.deepEqual(await kept(page),before,'the filters kept on the device');

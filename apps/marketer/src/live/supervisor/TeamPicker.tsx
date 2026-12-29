@@ -11,7 +11,7 @@ import { describeTeam, matchingTeams, searchable, type TeamOption } from "./team
 
 type Props = {
   teams: readonly TeamOption[]; value?: string | null; onChange: (id: string) => void;
-  disabled?: boolean; label?: string; testID?: string;
+  compact?: boolean; disabled?: boolean; label?: string; testID?: string;
 };
 
 // Inside an editor the choices remain inline. Opening another sheet would compete
@@ -49,7 +49,7 @@ export function TeamChoices({ teams, value, onChange, disabled, label = "الف�
 
 // One stable-height button in every pinned header. Long names and the primary
 // designation are available in full in the list and the spoken label.
-export function TeamPicker({ teams, value, onChange, label = "الفريق", testID = "team-switch", disabled }: Props) {
+export function TeamPicker({ compact, teams, value, onChange, label = "الفريق", testID = "team-switch", disabled }: Props) {
   const c = usePalette();
   const corners = useCorners();
   const [open, setOpen] = useState(false);
@@ -62,20 +62,20 @@ export function TeamPicker({ teams, value, onChange, label = "الفريق", tes
       accessibilityLabel={team ? [`${label} الحالي`, team.name, detail].filter(Boolean).join("، ") : "اختاري الفريق"}
       accessibilityHint="عرض الفرق وتبديل الفريق" disabled={disabled} accessibilityState={{ expanded: open, disabled }}
       onPress={() => setOpen(true)} style={({ pressed }) => [rtlRow, { minHeight: touch,
-        paddingHorizontal: space.md, paddingVertical: space.xs, gap: space.sm, borderRadius: corners.md,
-        borderWidth: 1, borderColor: c.line, backgroundColor: pressed ? c.surfaceAlt : c.surface, opacity: disabled ? 0.6 : 1 }]}>
-      <UsersRound size={20} color={c.brand} aria-hidden />
+        paddingHorizontal: compact ? 0 : space.md, paddingVertical: space.xs, gap: compact ? space.xs : space.sm, borderRadius: corners.md,
+        borderWidth: compact ? 0 : 1, borderColor: c.line, backgroundColor: pressed ? c.surfaceAlt : compact ? "transparent" : c.surface, opacity: disabled ? 0.6 : 1 }]}>
+      {!compact && <UsersRound size={20} color={c.brand} aria-hidden />}
       <View style={{ flex: 1 }}>
         <ScreenTransition kind="fade" fill={false} initial={false} transitionKey={value ?? "none"}>
-          <Txt numberOfLines={1} style={{ fontFamily: font.bold }}>{team?.name ?? "اختاري الفريق"}</Txt>
+          <Txt numberOfLines={compact ? 2 : 1} kind={compact ? "small" : "body"} tone={compact ? "brand" : "ink"} style={{ fontFamily: font.bold }}>{team?.name ?? "اختاري الفريق"}</Txt>
         </ScreenTransition>
       </View>
-      <View style={[rtlRow, { borderRadius: corners.sm, gap: space.xs, backgroundColor: c.brandSoft,
+      {compact ? <ChevronDown size={16} color={c.brand} aria-hidden /> : <View style={[rtlRow, { borderRadius: corners.sm, gap: space.xs, backgroundColor: c.brandSoft,
         paddingHorizontal: space.sm, paddingVertical: space.xs }]}>
         <ArrowLeftRight size={16} color={c.brand} aria-hidden />
         <Txt tone="brand" kind="small" style={{ fontFamily: font.bold }}>تبديل</Txt>
         <ChevronDown size={16} color={c.brand} aria-hidden />
-      </View>
+      </View>}
     </Pressable>
     {open && <Sheet title="اختاري الفريق" closeRef={close} onClose={() => setOpen(false)}>
       <TeamChoices teams={teams} value={value} label={label} testID={testID} disabled={disabled} onChange={id => {

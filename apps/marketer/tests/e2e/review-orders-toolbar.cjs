@@ -73,6 +73,7 @@ async function runOrdersToolbarReview({ page, shot, out }) {
   await page.getByRole("textbox", { name: "كلمة المرور", exact: true }).fill("good");
   await button("تسجيل الدخول").click();
   await page.getByRole("heading", { name: "أهلاً ليلى", exact: true }).waitFor();
+  await require("./choose-original.cjs")(page);
   if (report.theme !== "nature" || report.text === "larger") {
     await page.getByRole("tab", { name: "حسابي", exact: true }).click();
     await button("مظهر التطبيق").click();
