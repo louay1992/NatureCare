@@ -375,6 +375,8 @@ laterConsoleFiles.push('20261231090500_rounds_oldest_first.sql');
 // The console's phone notices patch the withdrawal request and the browser registration of the chain above, and take the map
 // from a notice to its section from the notification centre.
 laterConsoleFiles.push('20261231091000_console_push.sql');
+// One review of a round, and no reply over another one unseen (29 December 2026).
+laterConsoleFiles.push('20261231101000_answer_and_review_once.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
