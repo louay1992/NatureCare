@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 import xml.etree.ElementTree as ET
-from ui_hierarchy import holds_typed
+from ui_hierarchy import typed_arrives
 
 LABEL = "ربحك لكل قطعة (ل.س)"
 
@@ -30,6 +30,7 @@ def load(path, body, namespace):
         if "bounds" not in have and "bounds" not in namespace:
             body = body + [n for n in tree if isinstance(n, ast.FunctionDef) and n.name == "bounds"]
         namespace.setdefault("re", re)
+    namespace.setdefault("typed_arrives", typed_arrives)
     exec(compile(ast.Module(body=body, type_ignores=[]), str(path), "exec"), namespace)
 
 
@@ -70,7 +71,7 @@ class ProfitInputTest(unittest.TestCase):
 
         def sleep(seconds):
             clock.now += seconds
-        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True, "holds_typed": holds_typed,
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True,
                      "center": lambda n: (540, 950), "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
         load(path, body, namespace)
         return namespace

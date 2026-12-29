@@ -14,12 +14,16 @@ def parse_hierarchy(xml):
         return None
 
 
+def field_in_focus(root):
+    return next((n for n in root.iter("node") if n.get("class") == "android.widget.EditText" and n.get("focused") == "true"), None)
+
+
 def holds_typed(root, value):
     """Whether the field in focus took what was typed into it: a busy emulator drops keys, now one, now all of them. Only
     letters and digits count, whatever their case, because a field may group digits, drop a leading zero or write capitals;
     a password is compared by its length. True also when it cannot be told: nothing was typed, no field holds the focus any
     more, or the screen reads no text for a password."""
-    field = next((n for n in root.iter("node") if n.get("class") == "android.widget.EditText" and n.get("focused") == "true"), None)
+    field = field_in_focus(root)
     if not value or field is None:
         return True
     text = field.get("text") or ""
@@ -27,6 +31,24 @@ def holds_typed(root, value):
         return not text or len(text) == len(value)
     plain = lambda s: "".join(c for c in s if c.isalnum()).casefold().lstrip("0")
     return plain(text) == plain(value)
+
+
+def typed_arrives(dump, value, sleep, still=6, most=60):
+    """Whether the typed text arrives, read with dump() once a second. A slow emulator shows it letter by letter, long after
+    `input text` returned (29 December 2026: «Device Super» of «Device Supervisor», run 52482859447), so a text that still
+    changes is waited for; only one that stands still for `still` readings is lost."""
+    last, same = None, 0
+    for _ in range(most):
+        root = dump()
+        if holds_typed(root, value):
+            return True
+        text = field_in_focus(root).get("text") or ""
+        same = same + 1 if text == last else 0
+        if same >= still:
+            return False
+        last = text
+        sleep(1)
+    return False
 
 
 def close_emulator_dialog(root, adb):

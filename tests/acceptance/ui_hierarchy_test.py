@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 import xml.etree.ElementTree as ET
 
-from ui_hierarchy import close_emulator_dialog, holds_typed, parse_hierarchy
+from ui_hierarchy import close_emulator_dialog, holds_typed, parse_hierarchy, typed_arrives
 
 WHOLE = "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node text=\"كل المنتجات\" bounds=\"[0,0][10,10]\" /></hierarchy>"
 JOURNEYS = ("android_journey.py", "supervisor_journey.py")
@@ -97,6 +97,22 @@ class TypedTextTest(unittest.TestCase):
         self.assertTrue(holds("secret", "", "true"))
         self.assertFalse(holds("secret", "•••••", "true"))
         self.assertTrue(holds("25", "", focused="false"))
+
+    def test_a_text_that_still_arrives_is_waited_for_and_one_that_stands_still_is_lost(self):
+        def arrives(value, texts):
+            readings, reads = iter(texts), []
+            def dump():
+                reads.append(next(readings, texts[-1]))
+                root = ET.Element("hierarchy")
+                ET.SubElement(root, "node", {"class": "android.widget.EditText", "focused": "true", "text": reads[-1]})
+                return root
+            return typed_arrives(dump, value, lambda seconds: None), len(reads)
+        name = "Device Supervisor"
+        letters = ["", "", ""] + [name[:n] for n in range(1, len(name) + 1) for _ in range(3)]
+        self.assertTrue(arrives(name, letters)[0], "letter by letter, three readings each")
+        self.assertEqual(arrives(name, [name]), (True, 1))
+        self.assertEqual(arrives(name, ["Device Super"]), (False, 7))
+        self.assertFalse(arrives(name, ["a", "b"] * 60)[0], "a text that never settles ends too")
 
 
 if __name__ == "__main__":

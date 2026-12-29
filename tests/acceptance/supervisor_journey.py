@@ -9,7 +9,7 @@ screenshots and checks the server's state after each decision.
 import json, os, re, subprocess, sys, time, traceback
 from decimal import Decimal
 import xml.etree.ElementTree as ET
-from ui_hierarchy import close_emulator_dialog, holds_typed, parse_hierarchy
+from ui_hierarchy import close_emulator_dialog, parse_hierarchy, typed_arrives
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -217,11 +217,9 @@ def type_into(field_label, value):
                     for _ in range(30):
                         adb("shell", "input keyevent KEYCODE_DEL", check=False)
                     adb("shell", "input text '" + value.replace(" ", "%s") + "'")
-                    time.sleep(0.4)
-                    if holds_typed(dump(), value):
+                    if typed_arrives(dump, value, time.sleep):
                         return
                     print("the typed text did not arrive in «%s»; it is typed again" % field_label, flush=True)
-                    time.sleep(1)
                 raise RuntimeError("the typed text never arrived in " + field_label)
         page_swipe(1500, 1000)
         time.sleep(0.5)
@@ -343,7 +341,7 @@ def type_into_id(prefix, value):
         for _ in range(30):
             adb("shell", "input keyevent KEYCODE_DEL", check=False)
         adb("shell", "input text '" + value.replace(" ", "%s") + "'")
-        time.sleep(0.6)
+        typed_arrives(dump, value, time.sleep)
         after = input_by_id(prefix)
         typed = after.get("text") if after is not None else None
         if typed == value:
@@ -352,6 +350,7 @@ def type_into_id(prefix, value):
         # assignment code once, then require both an exact readback and the holder banner.
         if prefix == "register-assignment-code" and not retried_code and typed and value.startswith(typed):
             retried_code = True
+            end = time.time() + 25
             hide_keyboard()
             continue
         raise RuntimeError("input %s holds %r after typing %r" % (prefix, typed, value))
