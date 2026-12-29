@@ -2,6 +2,7 @@
 // carries weight: it sits deeper and darker with items, light when empty. One small leaf, in the bag's own ink, is the plant touch. The
 // cart shape she chose («أيقونة السلة») picks the drawing; the motion is the same for the three. See bag.ts for the
 // event → state → motion → settle map. Inside the checkout the same bag waits, confirms or refuses an order send.
+import { View } from "react-native";
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Circle, Path } from "react-native-svg";
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -14,6 +15,8 @@ import { IconFrame, Part, ease, forever, glide, halt, later, linear, sequence, w
 import { useEntrance, useIconMotion } from "./runtime";
 import { useIconTimers } from "./timers";
 import type { BadgeBeat } from "./IconBadge";
+
+import { JasmineIcon } from "../JasmineIcon";
 
 const Drawn = Animated.createAnimatedComponent(Path);
 /** What the bag plays now: an add with a flying thumbnail plays when the thumbnail lands. */
@@ -69,7 +72,7 @@ export function bagBeat(impact: BagImpact): BadgeBeat | undefined {
 
 export type OrderSend = "sending" | "sent" | "failed";
 
-export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accent, pressed = false, delay = 0, order, testID }: {
+export function BagGlyph({ jewel, state, impact, shape = "bag", size = 20, color, accent, pressed = false, delay = 0, order, testID }: {
   state: Pick<BagState, "count">;
   impact?: BagImpact;
   shape?: BagShape;
@@ -81,6 +84,7 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
   delay?: number;
   /** In the checkout: waiting for the server, the order created, or the send failed. */
   order?: OrderSend;
+  jewel?: number;
   testID?: string;
 }) {
   const palette = usePalette();
@@ -225,6 +229,14 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
   return (
     <IconFrame size={size} testID={testID}>
       <Animated.View style={[{ position: "absolute", width: size, height: size, transformOrigin: "50% 88%" }, body]}>
+        {jewel ? <View style={{position:"absolute",width:jewel,height:jewel,top:(size-jewel)/2,left:(size-jewel)/2}}>
+          <Animated.View style={[{position:"absolute",top:0,width:jewel,height:jewel*0.31,overflow:"hidden",transformOrigin:"50% 100%"},handleStyle]}>
+            <JasmineIcon name={shape==="box"?"package":shape==="basket"?"box":"bag"} size={jewel}/>
+          </Animated.View>
+          <View style={{position:"absolute",top:jewel*0.30,width:jewel,height:jewel*0.70,overflow:"hidden"}}>
+            <JasmineIcon name={shape==="box"?"package":shape==="basket"?"box":"bag"} size={jewel} style={{marginTop:-jewel*0.30}}/>
+          </View>
+        </View> : <>
         <Part size={size} origin={drawing.origin} style={handleStyle}>
           <Path d={drawing.handle} stroke={color} strokeWidth={familyStroke} strokeLinecap="round" strokeLinejoin="round"
             fill={shape === "box" ? color : "none"} fillOpacity={shape === "box" ? tintOpacity : 0} />
@@ -245,6 +257,7 @@ export function BagGlyph({ state, impact, shape = "bag", size = 20, color, accen
           <Drawn d={drawing.check} stroke={accent ?? palette.success} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"
             strokeDasharray={checkDash.array} strokeDashoffset={order === "sent" ? 0 : checkDash.hidden} animatedProps={checkProps} />
         </Part>
+        </>}
       </Animated.View>
     </IconFrame>
   );

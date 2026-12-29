@@ -5,6 +5,7 @@
 import React from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg from "react-native-svg";
+import { useAccountFragments, useAccountDrawing } from "./JasmineAccountLayers";
 import Animated, { cancelAnimation, ReduceMotion, withDelay, withRepeat, withSequence, withSpring, withTiming, Easing, type SharedValue } from "react-native-reanimated";
 import { EASE_IN_OUT, EASE_OUT } from "../motion";
 import { iconSprings } from "./tokens";
@@ -14,13 +15,13 @@ type AnimatedStyle = StyleProp<ViewStyle> | object;
 /** The icon's fixed box. Decorative: the button around it carries the label. */
 export function IconFrame({ size, children, testID, style }: { size: number; children: React.ReactNode; testID?: string; style?: StyleProp<ViewStyle> }) {
   return <View testID={testID} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden
-    style={[{ width: size, height: size }, style]}>{children}</View>;
+    style={[{ width: size, height: size }, style]}>{useAccountFragments(children)}</View>;
 }
 
 /** One moving part, drawn on the whole 24-unit grid so every part lines up. `origin` is its pivot ("50% 13%"). */
 export function Part({ size, style, origin, children }: { size: number; style?: AnimatedStyle; origin?: string; children: React.ReactNode }) {
   return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, origin ? { transformOrigin: origin } : null, style as StyleProp<ViewStyle>]}>
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">{children}</Svg>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">{useAccountDrawing(children)}</Svg>
   </Animated.View>;
 }
 

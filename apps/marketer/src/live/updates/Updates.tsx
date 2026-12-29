@@ -9,7 +9,8 @@ import { AppState, Modal, ToastAndroid, Platform, Pressable, StyleSheet, View } 
 import { Button, Txt } from "../../design/kit";
 import { FlexSwitch as Switch } from "../../design/FlexSwitch";
 import { font, radius, space, touch } from "../../design/tokens";
-import { usePalette, themedStyles } from "../../design/Theme";
+import { JasmineIcon } from "../../design/JasmineIcon";
+import { usePalette, themedStyles, useJasmine } from "../../design/Theme";
 import { useReducedMotionSetting } from "../../design/motion";
 import { pressFeedback } from "../../design/press";
 import { Sheet, rtlRow, useSheetClose } from "../storefront/controls";
@@ -313,6 +314,7 @@ function NativeUpdateProvider({ children, production }: { children: React.ReactN
 }
 
 export function UpdateNotice({ settings = false }: { settings?: boolean }) {
+  const jasmine = useJasmine();
   const color = usePalette();
   const styles = useStyles();
   const updates = useContext(Updates);
@@ -324,7 +326,7 @@ export function UpdateNotice({ settings = false }: { settings?: boolean }) {
     updates.phase === "downloading" ? "جارٍ تنزيل التحديث" : `تحديث ${updates.offer?.version ?? ""} متاح`;
   return (
     <Pressable accessibilityRole="button" onPress={updates.open} style={({ pressed }) => [styles.notice, pressFeedback(pressed, { reduced, scale: 0.98 })]} testID={settings ? "update-notice-settings" : "update-notice"}>
-      {ready ? <ArrowUpCircle size={19} color={color.brand} /> : <ArrowDownToLine size={19} color={color.brand} />}
+      {settings && jasmine ? <JasmineIcon name={ready ? "update" : "download"} size={23} /> : ready ? <ArrowUpCircle size={19} color={color.brand} /> : <ArrowDownToLine size={19} color={color.brand} />}
       <Txt kind="small" tone="brand" style={styles.noticeText}>{label}</Txt>
     </Pressable>
   );

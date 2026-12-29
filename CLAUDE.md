@@ -67,6 +67,8 @@ failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workf
   seconds, so it has no paths filter or gate, and it never touches a database.
 - `hook-typecheck.cjs` reports TypeScript errors after an edit in an app or the shared kit. It stands in for the
   `typescript-lsp` plugin, because cloud sessions start no plugin language server.
+- `with-transcript-end.cjs` runs Probity with the last 32 MB of the session's transcript once the whole passes the 100 MB it
+  can read (owner's decision, 29 December 2026). The rules and the verdict stay Probity's.
 - `merge-ready` (skill) checks a pull request and merges it by the rules above. `apply-migrations` applies merged
   migrations to the preview and production, and only the owner starts it, by typing `/apply-migrations`: after a merge that
   adds migrations, list them and ask the owner for it.
