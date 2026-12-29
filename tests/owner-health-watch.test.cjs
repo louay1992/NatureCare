@@ -90,7 +90,7 @@ function simulation(t) {
       throw error;
     }
   };
-  s.run = async minute => (await modules)[0].runWatch({ env, fetch: s.fetch, now: () => Date.parse(date(minute)) });
+  s.run = async minute => (await modules)[0].runWatch({ env, fetch: s.fetch, sleep: async () => {}, now: () => Date.parse(date(minute)) });
   s.read = async () => (await modules)[1].readWatch({ env, fetch: s.fetch });
   return s;
 }
@@ -264,5 +264,127 @@ test('non-production CLI invocations stop before any network or secret access', 
     });
     assert.equal(result.status, 1);
     assert.equal(result.stdout + result.stderr, '');
+  }
+});
+
+require('./health/notifications.cjs');
+require('./health/probe.cjs');
+
+function clock(t) {
+  const s = simulation(t);
+  let version = 0, data;
+  const store = {
+    getWithMetadata: async () => data ? { data: structuredClone(data), etag: String(version) } : null,
+    async setJSON(_, value, options) {
+      if (data ? options.onlyIfMatch !== String(version) : !options.onlyIfNew) return { modified: false };
+      data = structuredClone(value);
+      return { modified: true, etag: String(++version) };
+    },
+  };
+  s.step = async (minute, role, delay = 0) => (await import('../scripts/health/cadence.mjs')).cycle({
+    role, slot: Date.parse(date(minute)), env, fetch: s.fetch, store,
+    now: () => Date.parse(date(minute)) + (role === 'tick' ? 0 : 60000) + delay,
+  });
+  s.sentinel = async minute => (await modules)[0].watchdog({
+    env, fetch: s.fetch, now: () => Date.parse(date(minute)),
+  });
+  return s;
+}
+
+test('scheduler covers every five-minute slot for a day with one writer, no second healthy probe', async t => {
+  const s = clock(t);
+  await s.run(-5);
+  s.calls.length = 0;
+  for (let i = 0; i < 1440; i += 5) {
+    const race = await Promise.all([s.step(i, 'tick'), s.step(i, 'tick')]);
+    assert.deepEqual(race.sort(), ['complete', 'duplicate']);
+    assert.equal(s.stored.checkedAt, date(i));
+    assert.equal(await s.step(i, 'confirm'), 'verified');
+    assert.equal(await s.step(i, 'confirm'), 'duplicate');
+  }
+  assert.equal(s.mails.length, 0);
+  assert.equal(s.calls.filter(url => url.endsWith('/api/health')).length, 288);
+  assert.equal(s.calls.filter(url => url.endsWith('/upload')).length, 288);
+  assert.equal(await s.step(0, 'tick'), 'late');
+  assert.equal(await s.step(1440, 'tick', 40000), 'late');
+});
+
+test('a transient failure clears in the second invocation, a sustained one carries its cause through recovery', async t => {
+  const s = clock(t);
+  await s.run(-5);
+  s.failures = ['control'];
+  assert.equal(await s.step(0, 'tick'), 'pending');
+  assert.equal(s.stored.checkedAt, date(-5));
+  s.failures = [];
+  assert.equal(await s.step(0, 'confirm'), 'confirmed');
+  assert.equal(s.mails.length, 0);
+  s.failures = ['control'];
+  assert.equal(await s.step(5, 'tick'), 'pending');
+  const results = await Promise.all([s.step(5, 'confirm'), s.step(5, 'confirm')]);
+  assert.deepEqual(results.sort(), ['confirmed', 'duplicate']);
+  assert.equal(s.mails.length, 1);
+  assert.match(s.mails[0].body.text, /00:01:00/);
+  assert.equal(s.stored.incidents[0].reason, 'network');
+  assert.equal(s.stored.incidents[0].startedAt, date(5));
+  s.failures = [];
+  assert.equal(await s.step(10, 'tick'), 'complete');
+  assert.match(s.mails[1].body.text, /00:05:00/);
+  assert.match(s.mails[1].body.text, /تعذّر الاتصال/);
+  assert.equal(s.stored.incidents[0].state, 'resolved');
+});
+
+test('each timer detects its missing peer, and GitHub verifies freshness without writing or probing', async t => {
+  const s = clock(t);
+  await s.run(-5);
+  await s.step(0, 'tick');
+  await s.step(0, 'confirm');
+  assert.equal(await s.step(5, 'confirm'), 'missed');
+  const first = s.mails[0];
+  assert.match(first.body.subject, /المراقبة/);
+  const before = structuredClone(s.stored);
+  s.calls.length = 0;
+  await s.sentinel(6);
+  assert.equal(s.mails.length, 1);
+  await s.sentinel(7);
+  assert.deepEqual(s.mails[1], first);
+  assert.deepEqual(s.stored, before);
+  assert.ok(s.calls.every(url => /backblazeb2\.com|resend\.com/.test(url)));
+  await s.step(10, 'tick');
+  await s.step(15, 'tick');
+  assert.match(s.mails.at(-1).body.text, /تأخّر فحص تأكيد/);
+  assert.equal(s.stored.checkedAt, date(15));
+});
+
+test('a failed handoff must never overwrite a missing history, and a failed notification stays queued', async t => {
+  const s = clock(t);
+  await assert.rejects(s.step(0, 'tick'), /storage/);
+  assert.equal(s.stored, null);
+  await s.run(1);
+  await s.step(0, 'confirm');
+  s.failures = ['shop'];
+  await s.step(5, 'tick');
+  s.mailDown = true;
+  await assert.rejects(s.step(5, 'confirm'), /notification/);
+  const rejected = s.mails.at(-1);
+  assert.equal(s.stored.pending.length, 1);
+  s.failures = [];
+  s.mailDown = false;
+  await s.step(10, 'tick');
+  assert.deepEqual(s.mails.at(-2), rejected);
+  assert.match(s.mails.at(-1).body.subject, /تعافي/);
+  assert.equal(s.stored.pending.length, 0);
+});
+
+test('production site and enable switch required for both isolated scheduled functions', async () => {
+  const { scheduled } = await import('../scripts/health/cadence.mjs');
+  const tick = await import('../ops/owner-monitor/functions/health-tick.mjs');
+  const confirm = await import('../ops/owner-monitor/functions/health-confirm.mjs');
+  assert.deepEqual(tick.config, { schedule: '*/5 * * * *' });
+  assert.deepEqual(confirm.config, { schedule: '1-59/5 * * * *' });
+  for (const role of ['tick', 'confirm']) {
+    for (const [kind, id, enabled] of [['deploy-preview', 'one', 'true'], ['production', 'two', 'true'], ['production', 'one', 'false']]) {
+      const config = { ...env, NC_HEALTH_SITE_ID: 'one', NC_HEALTH_WATCH_ENABLED: enabled };
+      await scheduled(role, null, { site: { id }, deploy: { context: kind } }, () => assert.fail('store access'), config);
+    }
   }
 });
