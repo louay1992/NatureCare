@@ -2,6 +2,8 @@
 // caller made once for that intent; repeating it returns the stored result and writes nothing.
 import { client, requestRpc, rpc, ServerError } from "../api";
 import { failedGate, readGate, type Gate } from "./gate";
+import { vault } from "../vault";
+import { courierRecovery } from "./courierRecovery";
 import { PROOF_BUCKET } from "./rules";
 import type {
   BasketList, BasketPreview, BasketResult, Campaign, CampaignList, CollectivePreview, Deposit, DepositList, DepositOptions, Direction, EntryDetail,
@@ -26,6 +28,10 @@ export const investApi = {
   transferPreview: (direction: Direction, amount: number) => rpc<TransferPreview>("invest_transfer_preview", { p_direction: direction, p_amount: amount }),
   transfer: (id: string, direction: Direction, amount: number) => rpc<TransferReceipt>("invest_transfer", { p_id: id, p_direction: direction, p_amount: amount }),
   transferReceipt: (id: string) => rpc<TransferReceipt>("invest_transfer_receipt", { p_id: id }),
+
+  closeTransferAttempt: (id: string, direction: Direction, amount: number) =>
+    rpc<TransferReceipt | { closed: true; id: string; direction: Direction; amount: number }>(
+      "invest_close_transfer_attempt", { p_id: id, p_direction: direction, p_amount: amount }),
 
   depositOptions: () => rpc<DepositOptions>("invest_deposit_options"),
   cashDeposit: (id: string, amount: number, area: string, name: string, phone: string, note: string | null) =>
@@ -73,6 +79,16 @@ export async function uploadProof(path: string, bytes: ArrayBuffer, mime: string
 
 // Both entry points use the same financial destination for marketers and supervisors. Captain dispatch remains the existing queue.
 export const financialCourier = {
+  recovery: courierRecovery(vault, async id => {
+    try {
+      const row = await investApi.deposit(id);
+      if (!row?.financial || row.channel !== "captain_cash") throw Error("راجعي سجل الإيداع.");
+      return row;
+    } catch (e) {
+      if (e instanceof ServerError && e.definitive && e.code === "P0001" && /^الطلب غير موجود[.]?$/.test(e.message)) return null;
+      throw e;
+    }
+  }),
   async read() {
     const { cash, open } = await investApi.depositOptions();
     const pending = open.cash ? (await investApi.deposits("open", 0)).rows.find(item => item.channel === "captain_cash") : undefined;

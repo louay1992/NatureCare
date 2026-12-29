@@ -335,6 +335,11 @@ laterConsoleFiles.push('20261230030000_storefront_studio.sql');
 // Owner-managed launch films follow the customer store rollout.
 laterConsoleFiles.push('20261227120000_managed_intros.sql');
 laterConsoleFiles.push('20261227233000_tsa_live_verification.sql');
+// These recovery operations need the complete settlement and transfer schema.
+laterConsoleFiles.push('20261231092000_seller_submission_result.sql', '20261231092100_financial_replays.sql',
+  '20261231092200_preserve_pickup_notifications.sql',
+  '20261231092300_stock_delivery_replays.sql', '20261231092400_plus_replays.sql',
+  '20261231092500_provider_replays.sql', '20261231092600_financial_receipt_lookup.sql');
 // The address book extends the existing customer order functions, after storefront V2.
 laterConsoleFiles.push('20261227234000_customer_address_book.sql');
 laterConsoleFiles.push('20261228010000_item_profit_choices.sql');

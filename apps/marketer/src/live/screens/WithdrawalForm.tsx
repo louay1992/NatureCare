@@ -11,7 +11,7 @@ import { askForWithdrawal, loadWallet } from "../account";
 import { ServerError } from "../api";
 import { localPhone, type Catalog } from "../model";
 import { confirmOnDevice } from "../authProtection";
-import { submitPickup, type PickupSubmission } from "../pickupApi";
+import { pickupResult, submitPickup, type PickupSubmission } from "../pickupApi";
 import { vault } from "../vault";
 import { rtlRow } from "../storefront/controls";
 import { LinearGradient } from "expo-linear-gradient";
@@ -27,6 +27,7 @@ import { netPickup, pickupAmount, pickupAmountProblem, pickupPresets, suggestedA
 import type { WalletStatement, Withdrawal } from "../storefront/walletRecords";
 
 export type PendingPickup = PickupSubmission;
+export type PickupOutcome = "created" | "edited" | "legacy-review";
 
 function PickupAction({ title, disabled, onPress }: {
   title: string; disabled?: boolean; onPress: () => void;
@@ -83,7 +84,7 @@ const keptNotice = { id: 0 };
 
 export function WithdrawalForm({ statement, existing, catalog, preference, storageKey, hidden, close, onPending, done, onReview, requirePayout, editing, origin, front: frontFace, registerClose }: {
   registerClose?: (close: (() => void) | null) => void; front?: React.ReactNode; origin?: Rect | null; editing?: Withdrawal; statement: WalletStatement; existing: PendingPickup | null; requirePayout: boolean; catalog: Catalog; preference: PickupPreference; storageKey: string; hidden: boolean; close: () => void;
-  onPending: (value: PendingPickup | null) => void; done: (statement: WalletStatement, item: Withdrawal | undefined) => void; onReview: (statement: WalletStatement) => void;
+  onPending: (value: PendingPickup | null) => void; done: (statement: WalletStatement, item: Withdrawal | undefined, outcome: PickupOutcome) => void; onReview: (statement: WalletStatement) => void;
 }) {
   const styles = useStyles();
   const suggestion = suggestedArea(preference, catalog.areas, statement.last_area);
@@ -95,7 +96,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   // What she wrote before closing the composer without sending (kept in memory per account and per request, memory.ts):
   // it comes back after a request being verified and before the request being edited and the statement's defaults, on
   // the furthest step it can honestly show. `defaults` is the form as it would open without it.
-  const draftKey = draftKeyFor(storageKey, editing?.id);
+  const draftKey = draftKeyFor(storageKey, existing?.edit ? existing.id : editing?.id);
   const [openedWith] = useState(() => {
     const formFrom = (kept?: PickupDraft): PickupDraft => {
       const keptArea = kept?.area && catalog.areas.some((place) => place.id === kept.area) ? kept.area : undefined;
@@ -136,7 +137,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const [visible, setVisible] = useState(true);
   const [success, setSuccess] = useState(false);
   const exit = useRef<"close" | "done">("close");
-  const finished = useRef<{ next: WalletStatement; item: Withdrawal | undefined } | null>(null);
+  const finished = useRef<{ next: WalletStatement; item: Withdrawal | undefined; outcome: PickupOutcome } | null>(null);
   const palette = usePalette();
   const [name, setName] = useState(openedWith.form.name);
   const [phone, setPhone] = useState(openedWith.form.phone);
@@ -147,6 +148,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const [busy, setBusy] = useState(false);
   // The checks before sending (the device check, the current fee): the button waits, the slide shows its own launch.
   const [checking, setChecking] = useState(false);
+  const [missing, setMissing] = useState<PendingPickup | null>(null);
   const [retryAtOpen] = useState(!!existing);
   const [error, setError] = useState("");
   const running = useRef(false);
@@ -222,7 +224,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   // The checks that can stop a request (the device check, the fee changed, pickups switched off) run before sending
   // starts: they say why in the form, and the slide goes home quietly instead of reporting a failed send.
   async function send() {
-    if (running.current || !canSend || amount == null) return;
+    if (running.current || sent.current || !canSend || amount == null) return;
     Keyboard.dismiss();
     running.current = true;
     setChecking(true);
@@ -230,7 +232,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
     let draft = existing;
     let sending = false;
     try {
-      if (requirePayout && !await confirmOnDevice("تأكيد إرسال طلب القبض")) {
+      if (requirePayout && !await confirmOnDevice(existing && missing !== existing ? "التحقق من طلب القبض السابق" : "تأكيد إرسال طلب القبض")) {
         setError("أُلغي التحقق.");
         return;
       }
@@ -254,13 +256,22 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
         await vault.set(storageKey, draft);
         onPending(draft);
       }
-      const next = draft.recipient ? await submitPickup(draft) : await askForWithdrawal(draft.id, draft.amount, draft.area, draft.fee);
+      const receipt = existing ? await pickupResult(existing) : null;
+      if (existing && !receipt && missing !== existing) {
+        setMissing(existing);
+        setError("لم نجد تأكيداً. يمكنك إعادة إرسال الطلب نفسه، وسنتحقق منه مجدداً قبل الإرسال.");
+        return;
+      }
+      setMissing(null);
+      const next = receipt?.statement ?? (draft.recipient ? await submitPickup(draft) : await askForWithdrawal(draft.id, draft.amount, draft.area, draft.fee));
+      const outcome = receipt?.review ? "legacy-review" : draft.edit ? "edited" : "created";
       sent.current = true;
       forgetDraft(draftKey);
       await vault.remove(storageKey).catch(() => {});
       onPending(null);
-      finished.current = { next, item: next.withdrawals.find(({ id }) => id === draft?.id) };
+      finished.current = { next, item: next.withdrawals.find(({ id }) => id === draft?.id), outcome };
       exit.current = "done";
+      if (outcome === "legacy-review") { setVisible(false); return; }
       setSuccess(true);
       setTimeout(() => setVisible(false), 900);
     } catch (problem) {
@@ -290,7 +301,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const toasts = useToast();
   // The X: closes and keeps what she wrote, and says so (it comes back when she opens the composer again).
   const requestClose = useCallback(() => {
-    if (busy || checking) return;
+    if (busy || checking || sent.current) return;
     exit.current = "close";
     setVisible(false);
     if (!existing && !success && readDraft(draftKey)) {
@@ -305,7 +316,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   // Back (Android's, the browser's and the app header's arrow) steps back through the composer, and closes it only from
   // its first step. The keyboard goes away when the step it served leaves; the amount step focuses its own field.
   const stepBack = useCallback(() => {
-    if (busy || checking || success) return;
+    if (busy || checking || success || sent.current) return;
     const previous = composerBack(step, { needsArea, retry });
     if (!previous) { requestClose(); return; }
     if (previous === "delivery") Keyboard.dismiss();
@@ -325,7 +336,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
   const restoredBanner = restored && <Banner tone="info" animate={false} message="أكملي من حيث توقفتِ: احتفظنا بما كتبتِه في المرة السابقة."
     action={{ title: "بدء طلب جديد", onPress: startAfresh }} />;
   const exited = useCallback(() => {
-    if (exit.current === "done" && finished.current) done(finished.current.next, finished.current.item);
+    if (exit.current === "done" && finished.current) done(finished.current.next, finished.current.item, finished.current.outcome);
     else close();
   }, [close, done]);
   // The hero belongs to the delivery step: the balance until there is an amount, then what stays available after it
@@ -368,7 +379,7 @@ export function WithdrawalForm({ statement, existing, catalog, preference, stora
       setError(""); toAmount();
     }} />
     : step === "amount" ? <Button title="مراجعة وتأكيد" disabled={amount == null} onPress={() => { Keyboard.dismiss(); setError(""); setStep("confirm"); }} />
-    : <Button send title={retry ? "التحقق من الطلب السابق" : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy || checking}
+    : <Button send title={retry ? (missing === existing ? "إعادة إرسال الطلب نفسه" : "التحقق من الطلب السابق") : editing ? "حفظ تعديل طلب القبض" : "إرسال طلب القبض"} loading={busy || checking}
       disabled={!canSend} onPress={() => void send()} />;
   // One row that never wraps: the quarter, the half and all of it, in equal parts.
   const all = rawAmountText(String(editableBalance));

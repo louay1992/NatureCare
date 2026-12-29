@@ -157,18 +157,20 @@ test("the dispatcher key may be kept in Vault alone, and only a well-formed key 
 });
 test("a receipt is provisional, errors without definitive refusal never release a hold",async()=>{
   const job = {id:id(7),lease:id(8),service:"mtn",phone:"0999000111",quantity:1000,unit:product.price,name:"MTN",alias:"PRIMARY",sent:false};
-  for(const [body,expected] of [
-    [{status:"OK",data:{order_id:"A17",data:{playerId:job.phone},status:"accept"}},"uncertain"],
+  for(const [body,expected,mayStore=false] of [
+    [{status:"OK",data:{order_id:"A17",data:{playerId:job.phone},status:"accept"}},"uncertain",true],
+    ...[{order_uuid:id(18)},{product_id:100000679},{quantity:10}].map(change=>
+      [{status:"OK",data:{order_id:"A17",data:{playerId:job.phone},...change}},"uncertain"]),
     [{status:"ERROR",code:107},"reject"],[{status:"ERROR",code:500},"uncertain"],
     [{status:"ERROR",code:111},"uncertain"],[{status:"OK",data:{order_id:job.phone}},"uncertain"]
   ]){
-    let event, marked=false;
+    let event, marked=false, stored=false;
     const run=handler({env:k=>settings[k],rpc:async (name,args)=>{
       if(name==="telecom_channels")return [];
       if(name==="telecom_claim")return [job];
       if(name==="telecom_complete")event=args.p_event;
       if(name==="telecom_begin_send")return marked=true;
-      if(name==="telecom_record_order")return true;
+      if(name==="telecom_record_order")return stored=true;
     },request:async url=>{
       if(url.pathname.endsWith("/products"))return Response.json([product]);
       if(url.pathname.endsWith("/check"))throw Error("status timed out");
@@ -177,6 +179,7 @@ test("a receipt is provisional, errors without definitive refusal never release 
     }});
     assert.equal((await run(tick())).status,204);
     assert.equal(event,expected);
+    assert.equal(stored,mayStore);
   }
 });
 
@@ -420,4 +423,38 @@ test('the hosted HTTP extension is used only from the private profile helper', (
   assert.match(body, /::extensions\.http_request/);
   assert.match(body, /endpoint\|\|'\/functions\/v1\/telecom-worker'/);
   assert.match(sql, /revoke all on function [^;]*naturecare_private\.telecom_profile\(text\)[^;]*from public,anon,authenticated,service_role;/);
+});
+
+test("lost newOrder reply: pin a shortened status only with explicit UUID and service, then recheck independently",async()=>{
+  const job={id:id(700),lease:id(701),service:"mtn",phone:"0999000111",quantity:1000,unit:product.price,
+    name:"MTN · مسبق الدفع (وحدات)",alias:"PRIMARY",sent:true,order:null};
+  const good={order_uuid:job.id,order_id:"ORDER_700",status:"accept",quantity:1000,product_id:product.id,price:"6.988158411",
+    data:{playerId:job.phone},product_name:"MTN",replay_api:[{transaction_id:"TX_777"}]};
+  let row=good;
+  const events=[],paths=[];
+  const run=handler({env:k=>settings[k],rpc:async(name,args)=>{
+    if(name==="telecom_channels")return [];
+    if(name==="telecom_claim")return [{...job}];
+    events.push([name,args]);
+  },request:async url=>{
+    paths.push(url.pathname);
+    assert.equal(url.searchParams.get("orders"),"["+job.id+"]");
+    return Response.json({status:"OK",data:[row]});
+  }});
+  for(const patch of [{order_uuid:undefined},{order_uuid:id(701)},{product_id:undefined},{product_id:100000682},
+      {data:{playerId:"0999000333"}},{quantity:999},{status:"reject"},{replay_api:null},{replay_api:[{transaction_id:good.order_id}]}]){
+    row={...good,...patch};
+    assert.equal((await run(tick())).status,204);
+    const [name,result]=events.pop();
+    assert.deepEqual([name,result.p_event,result.p_order],["telecom_complete","mismatch",null]);
+    assert.equal(events.length,0);
+  }
+  row=good;
+  assert.equal((await run(tick())).status,204);
+  assert.deepEqual(events.splice(0),[["telecom_complete",{p_id:job.id,p_lease:job.lease,p_event:"wait",p_order:good.order_id,p_ref:null}]]);
+  job.order=good.order_id;job.lease=id(702);
+  assert.equal((await run(tick())).status,204);
+  assert.deepEqual(events.map(([name])=>name),["telecom_confirm_cost","telecom_recheck_funds"]);
+  assert.equal(events[0][1].p_order,job.order);
+  assert.equal(paths.every(path=>path==="/client/api/check"),true);
 });

@@ -1135,13 +1135,13 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     if (portal.failed) toast.show({ title: "تعذّر حفظ إعدادات شعار Plus على الهاتف", message: "تبقى كما هي الآن، وقد تعود إلى حالتها السابقة عند فتح التطبيق مجدداً.", meaning: "problem", action: { label: "إعادة المحاولة", onPress: portal.retry } });
   }, [portal.failed, toast]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function confirm(selection?: import("./storefront/expressLive").ServiceSelection) {
+  async function confirm(selection?: import("./storefront/expressLive").ServiceSelection, automatic = false) {
     const wallet = sales.fromBalance || !!(sales.pending && "p_team" in sales.pending);
-    if (wallet && !sales.pending && protection.locks.payout && !await confirmOnDevice("تأكيد الدفع من رصيدك المالي")) { setError("أُلغي التحقق؛ لم يُرسل الطلب."); return false; }
+    if (wallet && !automatic && protection.locks.payout && !await confirmOnDevice("تأكيد الدفع من رصيدك المالي")) { setError("أُلغي التحقق؛ لم يُرسل الطلب."); return false; }
     // Already running another operation: nothing was tried, so nothing failed (undefined, not false).
     if (locked.current) return undefined;
     return run(async () => {
-      const id = await sales.send(selection).catch((problem) => {
+      const id = await sales.send(selection, automatic).catch((problem) => {
         // Refused for good: what the server sells moved, and the catalogue on this phone is older. One light sync, so
         // her cart shows the product, the price or the limit the refusal speaks of.
         if (problem instanceof ServerError && problem.definitive) void refresh({ light: true }).catch(() => {});
@@ -1159,16 +1159,22 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     });
   }
 
-  const confirmPending = useEffectEvent(() => confirm());
-  // An order whose send reply was lost: her orders are read lightly, then the same packet is confirmed again, from 12 s
-  // backing off to 2 minutes (it was a full reload every 12 s), and at once on a return to the app.
+  // A manual confirmation can finish while reload is in flight. A late timer must never submit a fresh cart,
+  // or even confirm a different pending order. Financial recovery only looks up the original attempt.
+  const confirmPending = useEffectEvent((packet: NonNullable<typeof sales.pending>) =>
+    mounted.current && sales.pending === packet && !sales.sending ? confirm(undefined, true) : false);
   useEffect(() => {
-    if (!sales.pending) return;
+    const packet = sales.pending;
+    if (!packet) return;
+    let live = true;
     const retry = createSyncScheduler({ ...SEND_CONFIRMATION, hidden: appHidden(),
-      run: () => reload({ keepSnapshot: true, background: true, light: true }).then(() => confirmPending()).then((sent) => sent === true) });
+      run: async () => {
+        await reload({ keepSnapshot: true, background: true, light: true });
+        return live && await confirmPending(packet) === true;
+      } });
     retry.start();
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") { retry.show(); retry.now(); } else retry.hide(); });
-    return () => { retry.stop(); sub.remove(); };
+    return () => { live = false; retry.stop(); sub.remove(); };
   }, [sales.pending, reload]);
 
   // ---- NatureCare Plus from the portal ----

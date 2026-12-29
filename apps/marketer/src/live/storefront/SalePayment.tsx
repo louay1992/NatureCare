@@ -58,6 +58,9 @@ export function SalePayment({ code, payments, hidden, refresh, extra }: {
       if (!id.current || (renew && id.current === current?.id)) id.current = randomUUID();
       const next = (renew ? null : current) ?? await payments.create({ id: id.current, kind: "sale", order_id: code.order_id, amount });
       if (!next?.id || next.kind !== "sale" || next.order_id !== code.order_id || next.amount !== amount) throw Error();
+      // Concurrent creation by the captain may have returned the same payment under another id.
+      // A later explicit renewal must rotate that payment's key, including after recovery.
+      id.current = next.id;
       setItem(next);
       show(true);
     } catch { fail(true); }

@@ -70,8 +70,13 @@ export async function drawRequest(
       data = {};
       break;
     case "deposit":
-      if (payload.all === true) data = { all: true };
-      else if (typeof payload.uid === "string" && idPattern.test(payload.uid)) data = { uid: payload.uid };
+      if (payload.all === true) {
+        // Only deposit what was visible when the user tapped, including on a retry.
+        const { uids } = payload;
+        if (!Array.isArray(uids) || !uids.length || uids.some((uid) => typeof uid !== "string" || !idPattern.test(uid)))
+          throw invalid();
+        data = { all: true, uids };
+      } else if (typeof payload.uid === "string" && idPattern.test(payload.uid)) data = { uid: payload.uid };
       else throw invalid();
       break;
     case "claim":
