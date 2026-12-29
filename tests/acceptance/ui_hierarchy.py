@@ -51,6 +51,31 @@ def typed_arrives(dump, value, sleep, still=6, most=60):
     return False
 
 
+def rest_to_type(root, value):
+    """What is still missing when the field in focus stopped in the middle of what was typed, else None."""
+    field = field_in_focus(root)
+    text = "" if field is None or field.get("password") == "true" else field.get("text") or ""
+    return value[len(text):] if text and value.startswith(text) and text != value else None
+
+
+def type_in_focus(value, *, adb, dump, sleep, label, clear, tries=5):
+    """Types into the field in focus, which is emptied first with `clear` presses, until it holds the value. A very slow
+    emulator loses the end of the text each time (29 December 2026, run 52550370041: «Device S», then «Device Supe» of
+    «Device Supervisor»), so a text that stopped in the middle is carried on from there instead of typed all over again."""
+    rest = None
+    for _ in range(tries):
+        adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
+        for _ in range(0 if rest else clear):
+            adb("shell", "input keyevent KEYCODE_DEL", check=False)
+        if value:
+            adb("shell", "input text '" + (rest or value).replace(" ", "%s") + "'")
+        if typed_arrives(dump, value, sleep):
+            return
+        rest = rest_to_type(dump(), value)
+        print("the typed text did not arrive in «%s»; %s" % (label, "the rest of it is typed" if rest else "it is typed again"), flush=True)
+    raise RuntimeError("the typed text never arrived in " + label)
+
+
 def close_emulator_dialog(root, adb):
     """Presses «Wait» on Android's «System UI isn't responding» and the like, which a slow emulator draws over the app, and
     says so; True when it did, so the caller reads the screen again (24 December 2026: runs 51572579646, 51572579712 and

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Animated, AppState, Easing, Platform, View } from "react-native";
-import { Gift, Megaphone, Store } from "lucide-react-native";
+import { Gift, Megaphone, Store, Medal } from "lucide-react-native";
 import { AnimatedLogo } from "@naturecare/ui";
 import { ActionPressable } from "../../design/ActionPressable";
 import { useReducedMotionSetting } from "../../design/motion";
-import { useCorners, usePalette } from "../../design/Theme";
+import { JasmineIcon } from "../../design/JasmineIcon";
+import { useCorners, usePalette, useJasmine } from "../../design/Theme";
 import { Txt } from "../../design/kit";
 import { font, space, touch } from "../../design/tokens";
 import { rtlRow } from "../storefront/controls";
@@ -22,21 +23,25 @@ export function TeamBloom({ size = 46, intro = false }: { size?: number; intro?:
   </View>;
 }
 
-export function TeamShortcuts({ board, rewards, showcases }: { board: () => void; rewards: () => void; showcases?: () => void }) {
-  return <View style={[rtlRow, { flexWrap: "wrap", alignItems: "stretch", gap: space.sm }]}>
+export function TeamShortcuts({ board, rewards, showcases, challenges }: { board: () => void; rewards: () => void; showcases?: () => void; challenges?: () => void }) {
+  const jasmine = useJasmine();
+  return <View style={[rtlRow, { flexWrap: "wrap", alignItems: "stretch", gap: jasmine ? 0 : space.sm }]}>
     <Shortcut kind="board" open={board} />
     <Shortcut kind="rewards" open={rewards} />
     {showcases && <Shortcut kind="showcases" open={showcases} />}
+    {jasmine && challenges && <Shortcut kind="challenges" open={challenges} />}
   </View>;
 }
 
 const SHORTCUTS = {
-  board: { icon: Megaphone, label: "إعلانات الفريق", hint: "نشر إعلان ومتابعة عدد القارئات", delay: 90 },
-  rewards: { icon: Gift, label: "المكافآت", hint: "سجل المكافآت وإرسال مكافأة جديدة", delay: 175 },
-  showcases: { icon: Store, label: "معارض الفريق", hint: "معرض كل مسوّقة كما يراه زبائنها، ومن تنتظر ربحاً أو نشراً", delay: 260 },
+  challenges: { gem: "medal", icon: Medal, label: "التحدّيات", hint: "أهداف الفريق التعاونية", delay: 345 },
+  board: { gem: "megaphone", icon: Megaphone, label: "إعلانات الفريق", hint: "نشر إعلان ومتابعة عدد القارئات", delay: 90 },
+  rewards: { gem: "gift", icon: Gift, label: "المكافآت", hint: "سجل المكافآت وإرسال مكافأة جديدة", delay: 175 },
+  showcases: { gem: "store", icon: Store, label: "معارض الفريق", hint: "معرض كل مسوّقة كما يراه زبائنها، ومن تنتظر ربحاً أو نشراً", delay: 260 },
 } as const;
 
 function Shortcut({ kind, open }: { kind: keyof typeof SHORTCUTS; open: () => void }) {
+  const jasmine = useJasmine();
   const board = kind === "board";
   const gold = kind === "rewards";
   const c = usePalette();
@@ -57,13 +62,17 @@ function Shortcut({ kind, open }: { kind: keyof typeof SHORTCUTS; open: () => vo
   }, [delay, phase, reduced]);
   return <ActionPressable testID={"team-" + kind} accessibilityRole="button" accessibilityLabel={label}
     accessibilityHint={hint}
-    onPress={open} style={({ pressed }) => [rtlRow, { flexGrow: 1, flexBasis: 126, minHeight: touch,
+    onPress={open} style={({ pressed }) => jasmine ? { flex: 1, alignItems: "center", minHeight: touch,
+      borderRadius: corners.md, gap: 4, transform: [{ scale: pressed && !reduced ? 0.94 : 1 }],
+      backgroundColor: pressed ? c.surfaceAlt : "transparent" } : [rtlRow, { flexGrow: 1, flexBasis: 126, minHeight: touch,
       borderRadius: corners.md, backgroundColor: pressed ? c.surfaceAlt : gold ? c.goldSoft : c.brandSoft,
       justifyContent: "center", gap: space.sm, padding: space.sm }]}>
     <Animated.View style={{ transform: board ? [{ rotate: phase.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "-16deg"] }) }]
       : gold ? [{ translateY: Animated.multiply(phase, -4) }] : [{ scale: phase.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] }) }] }}>
-      <Icon color={gold ? c.goldInk : c.brand} size={19} aria-hidden />
+      {jasmine ? <JasmineIcon name={SHORTCUTS[kind].gem} size={49} /> : <Icon color={gold ? c.goldInk : c.brand} size={19} aria-hidden />}
     </Animated.View>
-    <Txt kind="small" style={{ flexShrink: 1, fontFamily: font.bold, color: gold ? c.goldInk : c.brand }}>{label}</Txt>
+    <Txt kind="small" style={{ flexShrink: 1, fontFamily: font.bold, color: jasmine ? c.ink : gold ? c.goldInk : c.brand, textAlign: jasmine ? "center" : "right" }}>
+      {jasmine && board ? "الإعلانات" : label}
+    </Txt>
   </ActionPressable>;
 }

@@ -7,6 +7,7 @@ export function ThemeProvider({ value, children }: { value: AppearanceOptions | 
   return <Theme.Provider value={typeof value === "string" ? { ...defaultAppearance, theme: value } : value}>{children}</Theme.Provider>;
 }
 export const useAppearance = () => useContext(Theme);
+export const useJasmine = () => useAppearance().interfaceStyle !== "original";
 export const useThemeName = () => useAppearance().theme;
 export const usePalette = (): Palette => schemes[useThemeName()].palette;
 export const useCorners = () => cornerRadii[useAppearance().corners];

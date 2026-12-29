@@ -32,6 +32,11 @@ permissions:
 concurrency:
   group: customer-check-${{ github.ref }}
   cancel-in-progress: true
+# A silent download of the repository is cut off after a minute; actions/checkout then tries again (three times in all).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   changes:
     runs-on: ubuntu-24.04

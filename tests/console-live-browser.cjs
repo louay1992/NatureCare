@@ -90,6 +90,27 @@ test('the open order changes in place while it is read',async t=>{
  assert.equal(await sheet.locator('.live-notice').count(),0);
 });
 
+test('an order that changes while it is being opened shows the change, and is read once when nothing changed',async t=>{
+ const page=await open(t,'orders'),sheet=page.locator('#sheet');
+ await live(page).waitFor();
+ // The server read the order before the change, and its answer is still on the way.
+ await page.evaluate(()=>{window.holdDetails=true;});
+ await page.locator('#page tr[data-row-order]',{hasText:'#160'}).click();
+ await page.waitForFunction(()=>window.answerDetails);
+ await page.evaluate(()=>{server.order(160).captain='نور';signal('orders','order',uuid(160));});
+ // Past the wait that gathers signals: the change was heard while the answer was not there yet.
+ await page.waitForTimeout(1500);
+ assert.equal(await reads(page,'admin_order_details'),1);
+ await page.evaluate(()=>{window.holdDetails=false;answerDetails();});
+ await sheet.getByText('نور').first().waitFor();
+ assert.equal(await reads(page,'admin_order_details'),2);
+ await page.evaluate(()=>document.querySelector('#sheet').close());
+ await page.locator('#page tr[data-row-order]',{hasText:'#159'}).click();
+ await sheet.getByText('تفصيل المبلغ').or(sheet.getByText('زيت')).first().waitFor();
+ await page.waitForTimeout(1200);
+ assert.equal(await reads(page,'admin_order_details'),3,'no change, no second reading');
+});
+
 test('an order that changes while it is edited keeps every typed word and says so',async t=>{
  const page=await open(t,'orders'),sheet=page.locator('#sheet');
  await live(page).waitFor();

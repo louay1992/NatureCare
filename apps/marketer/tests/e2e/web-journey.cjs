@@ -21,6 +21,11 @@ const product = (i, name, price, cat) => ({ id: "p" + i, name, category_id: cat,
 const catalog = { categories: [{ id: "c1", name: "العناية بالبشرة" }, { id: "c2", name: "العناية بالشعر" }], provinces: [{ id: "pr1", name: "دمشق" }], areas: [{ id: "a1", name: "المزة", province_id: "pr1" }],
   products: [product(1, "كريم مرطّب", 45000, "c1"), product(2, "شامبو بالأعشاب الطبيعية للشعر الجاف والمتضرر", 30000, "c2"), product(3, "سيروم فيتامين سي", 80000, "c1")] };
 let orders = [{ id: "o1", order_no: 101, status: "no_answer", customer_name: "ريم أحمد", customer_phone: "0933111222", customer_address: "المزة", created_at: new Date().toISOString(), delivery_fee: 5000, total: 55000, assignment_reason: null, items: [{ name: "كريم مرطّب", qty: 1, unit_price: 50000, profit: 5000 }], adjustments: [] }];
+const jasmineReview = process.env.REVIEW_JASMINE === "1";
+if (jasmineReview) {
+  for (const n of [102,103,104,105,106]) orders.push({...orders[0], id:"o"+n, order_no:n, status:"in_delivery",
+    customer_name:"سلمى "+n,customer_address:"المزّة، البناء "+n});
+}
 let submitted = 0;
 let modern = false, priceDecision = null, resolved = false, noticeRead = false, pointsRead = false;
 const request = { id: "pricing-1", order_id: "o1", order_no: 101, customer_name: "ريم أحمد", status: "pending",
@@ -511,7 +516,7 @@ const server = http.createServer((q, r) => {
   };
   try {
   // PWA installation is tested separately. Keep it from obscuring the invoice during exchange review.
-  if (exchangeReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
+  if (exchangeReview || jasmineReview) await page.addInitScript(() => localStorage.setItem("naturecare-install-invite", JSON.stringify({ installed: true })));
   if (dayReview && process.env.REVIEW_AI_DARK === "1") await page.emulateMedia({ colorScheme: "dark" });
   if (teamChatReview) await teamChatReview.socket(page);
   if (photos) await photos.install(page);
@@ -519,6 +524,11 @@ const server = http.createServer((q, r) => {
     await require("./showcase-storefront.cjs").open(page, root, productionCsp);
   } else await page.goto("http://localhost:" + server.address().port + "/");
   await page.waitForSelector('input[aria-label="رقم الموبايل"]');
+  if (jasmineReview) {
+    await require("./review-jasmine.cjs")(page,shot);
+    assert.deepEqual(errors, [], "Jasmine switching has no runtime errors");
+    return;
+  }
   if (dayReview) {
     await dayReview.run(page, shot, openAllProducts);
     assert.deepEqual(errors, []);
@@ -952,10 +962,16 @@ const server = http.createServer((q, r) => {
   await shot("02-home");
   // The same announcement surface hosts the live lifecycle, and can be hidden from its existing preferences.
   if (process.env.TRACKING_JOURNEY === "1") {
+    // Open the actual tracking panel explicitly, including when autoplay is disabled.
+    const showTracking = async () => {
+      await page.reload();
+      await page.getByRole("button",{name:/^فهرس البطاقات/}).click();
+      await page.getByRole("button",{name:"متابعة التوصيل المباشرة",exact:true}).click();
+    };
     const liveId = "00112233-4455-4677-8899-aabbccddeeff";
     const live = { id: liveId, order_no: 8429, status: "in_delivery", revision: 3, updated_at: new Date().toISOString(), started: true, profit: 4500, profit_recorded: false };
     trackingFeed = [live, {...live,id:"00112233-4455-4677-8899-aabbccddeefa",order_no:8430,updated_at:new Date(Date.now()-60000).toISOString()}]; homeLayout = {cards:["tracking"],goal:null};
-    await page.reload();
+    await showTracking();
     await page.getByTestId("order-tracking-card").waitFor();
     assert.equal(await page.getByTestId("order-tracking-card").count(),1);
     await page.getByRole("progressbar",{name:"مراحل الطلب 8429"}).waitFor();
@@ -970,7 +986,7 @@ const server = http.createServer((q, r) => {
     await page.getByRole("button",{name:"الطلب 2 من 2، عرض الطلب التالي",exact:true}).click();
     await page.getByRole("progressbar",{name:"مراحل الطلب 8429",exact:true}).waitFor();
     trackingFeed = [{...live,status:"delivered",revision:4,profit_recorded:true}];
-    await page.reload(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
+    await showTracking(); await page.getByRole("heading",{name:"تم توصيل طلبك",exact:true}).waitFor();
     assert.match(await page.getByTestId("tracking-profit").innerText(),/4,500/);
     await shot("tracking-delivered");
     await page.getByRole("tab",{name:"حسابي",exact:true}).click();
@@ -982,12 +998,12 @@ const server = http.createServer((q, r) => {
     await page.getByRole("switch",{name:"إخفاء المبالغ والأرباح",exact:true}).click();
     await page.getByRole("tab",{name:"الرئيسية",exact:true}).click();
     trackingFeed = [{...live,status:"no_answer",revision:5}];
-    await page.reload(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
+    await showTracking(); await page.getByRole("heading",{name:"بانتظار ردّ الزبون",exact:true}).waitFor();
     await shot("tracking-needs-followup");
     // closed is the customer's phone; an attempt at an address nobody opened is no_answer with its own result (4.2b).
     for(const [status,title,attempt] of [["closed","هاتف الزبون مغلق"],["no_answer","العنوان مغلق","address_closed"],["other","ملاحظة من الكابتن"],["cancelled","أُلغي الطلب"],["returned","أُعيد الطلب"]]) {
       trackingFeed=[{...live,status,revision:6,attempt_result:attempt??null,status_note:status==="other"?"يرجى الاتصال لتحديد موعد جديد":null}];
-      await page.reload();await page.getByRole("heading",{name:title,exact:true}).waitFor();
+      await showTracking();await page.getByRole("heading",{name:title,exact:true}).waitFor();
       if(status==="other") await page.getByText("يرجى الاتصال لتحديد موعد جديد",{exact:true}).waitFor();
       await shot("tracking-"+(attempt||status));
     }
@@ -1468,6 +1484,7 @@ const server = http.createServer((q, r) => {
   // Verify the new surfaces with the same ordinary navigation as the released app.
   modern = true;
   await page.reload();
+  await page.getByRole("button", { name: /^بانتظار تسعيرك/ }).click();
   await page.getByRole("button", { name: "مراجعة المنتجات المضافة", exact: true }).click();
   await page.getByRole("textbox", { name: "ربحك لكل قطعة (ل.س)", exact: true }).fill("2000");
   await page.getByRole("button", { name: "اعتماد الربح والإضافات", exact: true }).click();
@@ -1563,6 +1580,9 @@ const server = http.createServer((q, r) => {
   await page.getByText("قسيمتان جاهزتان للاستخدام", { exact: true }).waitFor();
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
   await page.getByRole("button", { name: "القسائم السابقة، 2", exact: true }).click();
+  // The previous vouchers are mounted by Collapsible after the click. Wait for the
+  // actual badges before checking visibility and exact counts, including duplicates.
+  for (const label of ["مستخدمة", "منتهية"]) await page.getByLabel(label, { exact: true }).first().waitFor();
   // The active list shows exception pills only («فعّالة» is implied there).
   assert.equal(await page.getByLabel("فعّالة", { exact: true }).count(), 0, "no pill for a plain active voucher");
   for (const label of ["تنتهي قريباً", "مستخدمة", "منتهية"]) assert.equal(await page.getByLabel(label, { exact: true }).count(), 1, "badge " + label);

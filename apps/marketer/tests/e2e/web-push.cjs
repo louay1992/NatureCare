@@ -28,8 +28,7 @@ const blocks = [...toml.matchAll(/\[\[headers\]\]\s*\n\s*for = "([^"]+)"\s*\n\s*
 const matches = (pattern, url) => new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$").test(url);
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-const exp = Math.floor(Date.now() / 1000) + 3600;
-const jwt = `${b64({ alg: "HS256" })}.${b64({ sub: "u1", exp, role: "authenticated" })}.sig`;
+const jwt = (exp) => `${b64({ alg: "HS256" })}.${b64({ sub: "u1", exp, role: "authenticated" })}.sig`;
 const user = { id: "u1", aud: "authenticated", role: "authenticated", email: "0912345678@sales.naturecare.local", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
 const ORDER = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 const BINDING = "4b8e6c1a-2f3d-4e5a-9b6c-7d8e9f0a1b2c";
@@ -44,13 +43,23 @@ const TEAM = "7f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 const NOTICE = "8f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 function fixture(supervisor = false) {
   // `expiresIn`: a short session is refreshed often; `revoked`: the server refuses the refresh (an admin's password reset).
-  const calls = { key: 0, saved: [], removed: [], resolved: [], details: [], expiresIn: 3600, revoked: false };
-  const answer = (u, body, method) => {
+  const calls = { key: 0, saved: [], removed: [], resolved: [], details: [], expiresIn: 3600, revoked: false, refused: 0 };
+  let expiresAt = 0, session = 0;
+  const answer = async (u, body, method) => {
     const name = u.pathname.split("/").pop();
     if (u.pathname.endsWith("/auth/v1/token")) {
-      if (u.searchParams.get("grant_type") === "refresh_token" && calls.revoked)
+      const refresh = u.searchParams.get("grant_type") === "refresh_token";
+      if (refresh && calls.revoked) {
+        // Exercise a rejected refresh of an expired session. A background read can start the request
+        // early. Auth keeps a still-valid token on proactive refusal and caches that refusal for 60 s.
+        const remaining = expiresAt * 1000 - Date.now();
+        if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining + 1));
+        calls.refused++;
         return [{ code: "refresh_token_not_found", error: "invalid_grant", error_description: "Invalid Refresh Token: Refresh Token Not Found" }, 400];
-      return { access_token: jwt, refresh_token: "r", token_type: "bearer", expires_in: calls.expiresIn, expires_at: Math.floor(Date.now() / 1000) + calls.expiresIn, user };
+      }
+      if (!refresh) session++;
+      expiresAt = Math.floor(Date.now() / 1000) + calls.expiresIn;
+      return { access_token: jwt(expiresAt), refresh_token: "r" + session, token_type: "bearer", expires_in: calls.expiresIn, expires_at: expiresAt, user };
     }
     if (u.pathname.endsWith("/auth/v1/settings")) return { external: { google: false }, disable_signup: true };
     if (u.pathname.endsWith("/auth/v1/user")) return { ...user, identities: [] };
@@ -166,7 +175,7 @@ async function run() {
       if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers });
       let body = {};
       try { body = JSON.parse(r.request().postData() || "{}"); } catch { /* not JSON */ }
-      const result = answer(new URL(r.request().url()), body, r.request().method());
+      const result = await answer(new URL(r.request().url()), body, r.request().method());
       const [data, status] = Array.isArray(result) && result.length === 2 && typeof result[1] === "number" ? result : [result, 200];
       return r.fulfill({ status, contentType: "application/json", body: status === 204 ? "" : JSON.stringify(data), headers });
     });
@@ -465,6 +474,7 @@ async function android(base, open, h) {
     await page.waitForTimeout(calls.expiresIn * 1000 + 500);
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await page.locator('input[aria-label="رقم الموبايل"]').waitFor({ timeout: 40000 });
+    assert.ok(calls.refused > 0, "the server rejected the expired session's refresh");
     await left("revoked", beforeRevoked, 1); // the session that ended (App.tsx onAuthStateChange)
     await shot("10-revoked-signed-out");
     calls.revoked = false;

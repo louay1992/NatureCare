@@ -9,7 +9,7 @@ screenshots and checks the server's state after each decision.
 import json, os, re, subprocess, sys, time, traceback
 from decimal import Decimal
 import xml.etree.ElementTree as ET
-from ui_hierarchy import close_emulator_dialog, parse_hierarchy, typed_arrives
+from ui_hierarchy import close_emulator_dialog, parse_hierarchy, type_in_focus, typed_arrives
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -212,15 +212,7 @@ def type_into(field_label, value):
                 if not focused_input(field_label):
                     hide_keyboard()
                     break
-                for attempt in range(3):
-                    adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
-                    for _ in range(30):
-                        adb("shell", "input keyevent KEYCODE_DEL", check=False)
-                    adb("shell", "input text '" + value.replace(" ", "%s") + "'")
-                    if typed_arrives(dump, value, time.sleep):
-                        return
-                    print("the typed text did not arrive in «%s»; it is typed again" % field_label, flush=True)
-                raise RuntimeError("the typed text never arrived in " + field_label)
+                return type_in_focus(value, adb=adb, dump=dump, sleep=time.sleep, label=field_label, clear=30)
         page_swipe(1500, 1000)
         time.sleep(0.5)
     raise RuntimeError("no input labelled " + field_label)
@@ -813,7 +805,7 @@ def _():
     time.sleep(1.5)
     shot("03-orders-open")
     tap_fixed("tab-home")
-    find("حصتي من الإشراف", timeout=20, back=True)
+    find("حصّتي من الإشراف", timeout=20, back=True)
     stop_recording()
     return {}
 
@@ -1468,6 +1460,10 @@ def _():
         tap_id("toggle-amounts")
         find("إظهار المبالغ" if hide else "إخفاء المبالغ", exact=True, scroll=False)
         tap_fixed(leave)
+        if leave == "team-store":
+            # In Jasmine the centre action goes home. Reopen the same cart from its header.
+            wait_storefront()
+            tap("السلة، 1 قطعة", exact=True, scroll=False)
         check_cart(hidden=hide)
         shot("12b-cart-hidden" if hide else "12c-cart-restored")
 

@@ -4,8 +4,9 @@ import { Check, Package } from "lucide-react-native";
 import Animated, { ReduceMotion, ZoomIn } from "react-native-reanimated";
 import { useDraft } from "@naturecare/ui";
 import { Banner, Button, Card, Chip, Field, Txt } from "../../design/kit";
+import { JasmineIcon } from "../../design/JasmineIcon";
 import { schemes, themeNames } from "../../design/palettes";
-import { cornerStyles, defaultAppearance, textSizes, type AppearanceOptions } from "../../design/appearance";
+import { cornerStyles, interfaceStyles, defaultAppearance, textSizes, type AppearanceOptions } from "../../design/appearance";
 import { themedStyles, usePalette } from "../../design/Theme";
 import { continuous, motion, radius, space, touch } from "../../design/tokens";
 import { formatMoney } from "../../design/format";
@@ -39,12 +40,26 @@ export function Appearance({ current, preview, save, close, cartShape = "bag" }:
       visual={(change, side) => change.key === "theme" ? <View style={styles.mini} aria-hidden>
         {schemes[side === "before" ? current.theme : draft.theme].swatches.map((hex, index) => <View key={hex} style={{ flex: [6, 3, 1][index], backgroundColor: hex }} />)}
       </View> : change.key === "icons" ? <IconStyleMini style={side === "before" ? current.icons : draft.icons} /> : null}>
+      <Txt kind="heading" accessibilityRole="header">تصميم الواجهة</Txt>
+      <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel="تصميم الواجهة">
+        {(["original", "jasmine"] as const).map((style) => {
+          const selected = (draft.interfaceStyle ?? "jasmine") === style;
+          return <Pressable key={style} accessibilityRole="radio" accessibilityLabel={interfaceStyles[style]} aria-checked={selected}
+            accessibilityState={{ checked: selected, disabled: busy }} disabled={busy}
+            onPress={() => update({ ...draft, interfaceStyle: style === "original" ? style : undefined })}
+            style={({ pressed }) => [styles.swatch, styles.swatchTitle, selected && styles.selected, pressed && styles.pressed]}>
+            {style === "jasmine" ? <JasmineIcon name="jasmine" size={32} /> : <Package size={25} color={color.brand} aria-hidden />}
+            <Txt style={styles.flex}>{interfaceStyles[style]}</Txt>
+            {selected && <Check size={16} color={color.brand} aria-hidden />}
+          </Pressable>;
+        })}
+      </View>
       <View style={styles.preview}>
         {draft.theme === "night" && <Animated.View pointerEvents="none" entering={ZoomIn.duration(motion.slow).reduceMotion(ReduceMotion.System)}
           style={styles.nightReveal} />}
         <Txt kind="small" tone="soft">{`معاينة ${schemes[draft.theme].label}`}</Txt>
         <Card style={styles.previewCard}>
-          <View style={styles.previewIcon}><Package size={23} color={color.brand} aria-hidden /></View>
+          <View style={styles.previewIcon}>{draft.interfaceStyle === "original" ? <Package size={23} color={color.brand} aria-hidden /> : <JasmineIcon name="package" size={28} />}</View>
           <View style={styles.flex}>
             <Txt kind="heading">بطاقة المنتج</Txt>
             <Txt tone="brand">{formatMoney(45000)}</Txt>
