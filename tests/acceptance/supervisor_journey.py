@@ -9,7 +9,7 @@ screenshots and checks the server's state after each decision.
 import json, os, re, subprocess, sys, time, traceback
 from decimal import Decimal
 import xml.etree.ElementTree as ET
-from ui_hierarchy import close_emulator_dialog, parse_hierarchy
+from ui_hierarchy import close_emulator_dialog, holds_typed, parse_hierarchy
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -212,12 +212,17 @@ def type_into(field_label, value):
                 if not focused_input(field_label):
                     hide_keyboard()
                     break
-                adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
-                for _ in range(30):
-                    adb("shell", "input keyevent KEYCODE_DEL", check=False)
-                adb("shell", "input text '" + value.replace(" ", "%s") + "'")
-                time.sleep(0.4)
-                return
+                for attempt in range(3):
+                    adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
+                    for _ in range(30):
+                        adb("shell", "input keyevent KEYCODE_DEL", check=False)
+                    adb("shell", "input text '" + value.replace(" ", "%s") + "'")
+                    time.sleep(0.4)
+                    if holds_typed(dump(), value):
+                        return
+                    print("the typed text did not arrive in «%s»; it is typed again" % field_label, flush=True)
+                    time.sleep(1)
+                raise RuntimeError("the typed text never arrived in " + field_label)
         page_swipe(1500, 1000)
         time.sleep(0.5)
     raise RuntimeError("no input labelled " + field_label)

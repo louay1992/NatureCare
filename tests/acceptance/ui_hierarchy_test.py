@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 import xml.etree.ElementTree as ET
 
-from ui_hierarchy import close_emulator_dialog, parse_hierarchy
+from ui_hierarchy import close_emulator_dialog, holds_typed, parse_hierarchy
 
 WHOLE = "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node text=\"كل المنتجات\" bounds=\"[0,0][10,10]\" /></hierarchy>"
 JOURNEYS = ("android_journey.py", "supervisor_journey.py")
@@ -81,6 +81,22 @@ class HierarchyTest(unittest.TestCase):
                 dump, taps = journey_dump(name, [dialog("System UI isn't responding")])
                 self.assertEqual(list(dump().iter("node")), [])
                 self.assertEqual(len(taps), 3)
+
+
+class TypedTextTest(unittest.TestCase):
+    def test_what_a_field_holds_is_compared_with_what_was_typed(self):
+        def holds(value, text, password="false", focused="true"):
+            root = ET.Element("hierarchy")
+            ET.SubElement(root, "node", {"class": "android.widget.EditText", "focused": focused, "text": text, "password": password})
+            return holds_typed(root, value)
+        for value, text in (("0944555666", "0944 555 666"), ("0944555666", "944555666"), ("ab12", "AB12"), ("25000", "25,000"), ("", "a hint")):
+            self.assertTrue(holds(value, text), (value, text))
+        for value, text in (("0944555666", "094455566"), ("Team Nova", ""), ("25", "the hint")):
+            self.assertFalse(holds(value, text), (value, text))
+        self.assertTrue(holds("secret", "••••••", "true"))
+        self.assertTrue(holds("secret", "", "true"))
+        self.assertFalse(holds("secret", "•••••", "true"))
+        self.assertTrue(holds("25", "", focused="false"))
 
 
 if __name__ == "__main__":

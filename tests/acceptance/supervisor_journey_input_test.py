@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 import xml.etree.ElementTree as ET
+from ui_hierarchy import holds_typed
 
 LABEL = "ربحك لكل قطعة (ل.س)"
 
@@ -69,7 +70,7 @@ class ProfitInputTest(unittest.TestCase):
 
         def sleep(seconds):
             clock.now += seconds
-        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True,
+        namespace = {"dump": phone.dump, "adb": phone.adb, "hide_keyboard": Mock(), "on_screen": lambda n: True, "holds_typed": holds_typed,
                      "center": lambda n: (540, 950), "time": SimpleNamespace(time=lambda: clock.now, sleep=sleep)}
         load(path, body, namespace)
         return namespace
@@ -94,6 +95,26 @@ class ProfitInputTest(unittest.TestCase):
                 fill(phone.rid, "ncacc001")
                 self.assertEqual(phone.text, "ncacc001")
             self.assertEqual(len(attempts), 2)
+
+    def test_a_label_helper_types_again_what_did_not_arrive(self):
+        for lost in (1, 9):
+            phone, sent = Phone(text=""), []
+
+            def adb(*args, check=True, phone=phone, sent=sent, lost=lost, original=phone.adb):
+                if args[-1].startswith("input text "):
+                    sent.append(args[-1])
+                    if len(sent) <= lost:
+                        return
+                original(*args, check=check)
+            phone.adb = adb
+            fill = self.harness(phone)["type_into"]
+            if lost == 1:
+                fill(LABEL, "25")
+                self.assertEqual((phone.text, len(sent)), ("25", 2))
+            else:
+                with self.assertRaises(RuntimeError):
+                    fill(LABEL, "25")
+                self.assertEqual(len(sent), 3)
 
     def test_a_label_prefix_never_reaches_the_field(self):
         # The step before the fix: an exact label helper given only the start of the label.

@@ -14,6 +14,21 @@ def parse_hierarchy(xml):
         return None
 
 
+def holds_typed(root, value):
+    """Whether the field in focus took what was typed into it: a busy emulator drops keys, now one, now all of them. Only
+    letters and digits count, whatever their case, because a field may group digits, drop a leading zero or write capitals;
+    a password is compared by its length. True also when it cannot be told: nothing was typed, no field holds the focus any
+    more, or the screen reads no text for a password."""
+    field = next((n for n in root.iter("node") if n.get("class") == "android.widget.EditText" and n.get("focused") == "true"), None)
+    if not value or field is None:
+        return True
+    text = field.get("text") or ""
+    if field.get("password") == "true":
+        return not text or len(text) == len(value)
+    plain = lambda s: "".join(c for c in s if c.isalnum()).casefold().lstrip("0")
+    return plain(text) == plain(value)
+
+
 def close_emulator_dialog(root, adb):
     """Presses «Wait» on Android's «System UI isn't responding» and the like, which a slow emulator draws over the app, and
     says so; True when it did, so the caller reads the screen again (24 December 2026: runs 51572579646, 51572579712 and
