@@ -487,3 +487,17 @@ test('Android builds in CI read Maven Central through the mirror and keep the Gr
   assert.doesNotMatch(build,/--refresh-dependencies/);
   assert.match(retry,/^ \.\/gradlew [^\n]*--refresh-dependencies/);
 });
+
+test('a download of the repository that stands still is cut off and tried again, in every workflow', () => {
+  // On 29 December 2026 five jobs waited 12 to 20 minutes in actions/checkout on a connection that sent nothing, until
+  // their own limit cancelled them. The action tries a failed fetch three times, but git waits on a silent connection for
+  // ever unless these two variables tell it when a transfer is too slow; the action hands its environment to git.
+  const dir=path.join(root,'.github/workflows');
+  const without=fs.readdirSync(dir).filter(name=>/\.ya?ml$/.test(name)).filter(name=>{
+    const text=fs.readFileSync(path.join(dir,name),'utf8');
+    if (!text.includes('actions/checkout@')) return false;
+    const env=/^env:\n((?:(?:  .*)?\n)+)/m.exec(text)?.[1]||'';
+    return !/^  GIT_HTTP_LOW_SPEED_LIMIT: '1000'$/m.test(env) || !/^  GIT_HTTP_LOW_SPEED_TIME: '60'$/m.test(env);
+  });
+  assert.deepEqual(without,[],'add GIT_HTTP_LOW_SPEED_LIMIT and GIT_HTTP_LOW_SPEED_TIME to the env of the workflow');
+});

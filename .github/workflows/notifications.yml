@@ -11,6 +11,11 @@ permissions:
 concurrency:
   group: notifications-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# A silent download of the repository is cut off after a minute; actions/checkout then tries again (three times in all).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   project-check:
     timeout-minutes: 8
