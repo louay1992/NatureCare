@@ -1,9 +1,8 @@
 // The orders of a phone number (admin_customer_by_phone, 20261231034000), counted and worded once for the two places that say
 // them: under the phone of an open order, where they are one line opened in place, and in a new order (console-order-create.js).
 // They are found by the number alone: a customer with two numbers is two, and a shared number brings its owners together.
-import {escapeHTML as E,money as M,number as N,counted,longDate} from './console-model.js';
+import {escapeHTML as E,money as M,number as N,counted,longDate,statusPill} from './console-model.js';
 import {icon,button} from './console-views.js';
-import {statusPill} from './console-orders.js';
 import {normalizeSyrianMobileInput,validateSyrianMobile} from './syrian-mobile.js';
 
 /** How the server counts: an order is on its way until it is one of these. */

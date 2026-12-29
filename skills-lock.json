@@ -49,6 +49,14 @@
       "computedHash": "163ba8b42c7d9d5ccb08674266d4727c9ec610b9d876c906b1f29ce5e0d933da",
       "installMode": "copy"
     },
+    "arabic-rtl": {
+      "source": "halimabobaker/arabic-rtl-skill",
+      "commit": "e8769bdfa6d222c5b9b681075d970e47dd2d2222",
+      "sourceType": "github",
+      "skillPath": "arabic-rtl/SKILL.md",
+      "computedHash": "8a68b6971144b825194e12ed16e23a703d8b5683938e7c8e78a3b198f740fb73",
+      "installMode": "copy"
+    },
     "ask-emil": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
@@ -116,6 +124,15 @@
       "computedHash": "eef1286b68248a1e06278bc21833a44f61d0bc9bea17a3191cc2a254b15313c7",
       "installMode": "copy"
     },
+    "fix-layout-shift": {
+      "source": "emilkowalski/skills",
+      "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "sourceType": "github",
+      "skillPath": "skills/fix-layout-shift/SKILL.md",
+      "computedHash": "57a1f1741c907424a0ffe759b4385dfa1b92521c1516e79cfda9412a62846564",
+      "installMode": "copy",
+      "localChange": "Phase 2 uses the repository's Playwright, the preinstalled Chromium, a scratch folder and synthetic data; computedHash is the upstream text"
+    },
     "gestures": {
       "source": "emilkowalski/skills",
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
@@ -134,17 +151,17 @@
     },
     "impeccable": {
       "source": "pbakaus/impeccable",
-      "sourceType": "npm-installer",
-      "installer": "npx impeccable@4.12.1 install --providers=claude --scope=project",
-      "version": "4.12.1",
-      "commit": "4192acd317acc338a5e2a931eec6ba483af81698",
-      "tag": "cli-v4.12.1",
-      "engine": "0.1.33 (downloaded on demand, verified against scripts/engine-checksums.txt; not committed)",
+      "sourceType": "github",
+      "version": "4.13.21",
+      "commit": "2160106898cabc7f9ba307d0dc02f1facd055cd2",
+      "tag": "skill-v4.13.21",
+      "engine": "0.1.56 (downloaded on demand, verified against scripts/engine-checksums.txt; not committed)",
       "license": "Apache-2.0",
       "installMode": "copy",
       "extras": [
         ".claude/agents/impeccable-*.md"
-      ]
+      ],
+      "skillPath": ".claude/skills/impeccable/SKILL.md"
     },
     "improve-animations": {
       "source": "emilkowalski/skills",
@@ -152,6 +169,14 @@
       "sourceType": "github",
       "skillPath": "skills/improve-animations/SKILL.md",
       "computedHash": "5c33add82a79754bec0d7ee3376525e24e77b34575d5ae29d0c204f730356eab",
+      "installMode": "copy"
+    },
+    "interrupt-ui": {
+      "source": "emilkowalski/skills",
+      "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "sourceType": "github",
+      "skillPath": "skills/interrupt-ui/SKILL.md",
+      "computedHash": "8a61bd5d47d4270cd559a3d9d5aa2316300a300bca9c71adb36ebd111305b702",
       "installMode": "copy"
     },
     "learn-taste": {

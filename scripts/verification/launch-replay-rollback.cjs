@@ -7,7 +7,7 @@ const {join}=require('node:path');
 const {Client}=require('pg');
 const {bootstrap}=require('../../tests/database-fixture.cjs');
 
-const stage=['seller_submission_result','financial_replays','stock_delivery_replays',
+const stage=['seller_submission_result','financial_replays','preserve_pickup_notifications','stock_delivery_replays',
  'plus_replays','provider_replays','financial_receipt_lookup'];
 const fingerprint="encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')";
 async function snapshot(db){
@@ -27,7 +27,7 @@ async function generate(){
   throw Error('Use scripts/ci/postgres-17.sh launch_replay with a new empty cluster');
  const files=readdirSync(join(__dirname,'../../supabase/migrations')).filter(f=>f.endsWith('.sql')).sort();
  const ours=files.filter(f=>stage.includes(f.slice(15,-4)));
- assert.deepEqual(ours.map(f=>f.slice(15,-4)),stage,'review the six launch migrations');
+ assert.deepEqual(ours.map(f=>f.slice(15,-4)),stage,'review the seven launch migrations');
  const chain=files.slice(0,files.indexOf(ours.at(-1))+1);
  assert.deepEqual(chain.slice(-stage.length),ours,'review any interleaved migrations first');
  const db=new Client({connectionString});

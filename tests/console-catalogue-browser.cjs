@@ -16,7 +16,7 @@ const p=(n,name,extra)=>({id:uuid(n),name,category_id:SKIN,category:'العنا�
   sales_unit:'قطعة',active:true,app_published:true,archived_at:null,summary:'ملخص',description:'',usage:'',ingredients:'',warnings:'',tags:['ترطيب'],updated_at:'2026-11-29T08:00:00Z',created_at:'2026-11-01T08:00:00Z',
   media:[media(name,'card')],collections:[],complements:[],alternatives:[],issues:[],status:'published',stock:{on_hand:12,reserved:2},sold_30d:7,...extra});
 const catalogue={products:[p(1,'ورد',{collections:[PICKS]}),p(2,'زيت',{summary:'',media:[],issues:['cover','content'],status:'published_issues',stock:{on_hand:3,reserved:0}}),
-  p(3,'صابون',{app_published:false,status:'draft',issues:['profit_cap'],marketer_profit_cap:null,tags:['تنظيف'],category_id:HAIR,category:'العناية بالشعر'}),
+  p(3,'صابون',{app_published:false,status:'draft',issues:['limit'],marketer_profit_cap:null,tags:['تنظيف'],category_id:HAIR,category:'العناية بالشعر'}),
   p(4,'قديم',{app_published:false,archived_at:'2026-11-20T00:00:00Z',status:'archived',issues:['archived'],stock:{on_hand:0,reserved:0}})],
  collections:[{id:PICKS,name:'اختيارات الإدارة',description:'',kind:'curated',cover_url:null,position:0,active:true,starts_at:null,ends_at:null,status:'active',product_ids:[uuid(1)]},
   {id:WINTER,name:'حملة الشتاء',description:'',kind:'campaign',cover_url:null,position:1,active:true,starts_at:'2026-12-01T00:00:00Z',ends_at:'2026-12-31T00:00:00Z',status:'scheduled',product_ids:[]}],
@@ -51,6 +51,10 @@ window.supabase={createClient:()=>({
   if(name==='admin_products_bulk'){const skipped=args.p_action==='publish'?catalogue.products.filter(x=>args.p_ids.includes(x.id)&&x.issues.length).map(x=>({id:x.id,name:x.name,issues:x.issues})):[];
     return answer({done:args.p_ids.filter(id=>!skipped.some(s=>s.id===id)),skipped});}
   if(name==='admin_product_history')return answer([...saleLog,{at:'2026-11-28T09:00:00Z',kind:'product_collection_items',action:'INSERT',actor:'admin@example.test',fields:[],collection:'اختيارات الإدارة'}]);
+  // The values of those entries are in the activity log, beside an entry of another product of the same name.
+  if(name==='admin_audit')return answer({total:2,offset:0,limit:100,kinds:['products'],rows:[{id:8,name:'x',...saleLog.at(-1)},{id:7,name:'x',...saleLog.at(-1)}]});
+  if(name==='admin_audit_changes'){const own=window.calls.filter(c=>c[0]==='admin_product_history').at(-1)[1].p_product,price=(before,after)=>[{field:'summary',type:'text',before:null,after:'مرطّب'},{field:'price',type:'money',before,after}];
+   return answer({rows:[{id:8,entity_id:uuid(999),changes:price(1,2)},{id:7,entity_id:own,changes:price(12000,15000)}]});}
   if(name==='commerce_save_product'){window.saved=args;return answer(args.p_id);}
   if(name==='admin_save_collection'){window.savedCollection=args;return answer(args.p_id);}
   if(name==='admin_delete_collection')return answer(null);
@@ -157,7 +161,7 @@ window.supabase={createClient:()=>({
   await confirm.locator('[data-action="confirm-yes"]').click();
   await sheet.getByText('منتجات لم تُنشر').waitFor();
   assert.deepEqual(await lastCall('admin_products_bulk'),{p_ids:['00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003'],p_action:'publish',p_value:null});
-  assert.ok((await sheet.textContent()).includes('سقف إضافة المسوّقة'));
+  assert.ok((await sheet.textContent()).includes('الحد الأعلى للقطع في الطلب'));
   await sheet.getByRole('button',{name:'إغلاق'}).first().click();
   await page.locator('[data-select-product="00000000-0000-4000-8000-000000000001"]').check();
   await page.locator('[data-cat-bulk="add_collection"]').selectOption({label:'حملة الشتاء'});
@@ -208,7 +212,8 @@ window.supabase={createClient:()=>({
   await form.locator('[name=complement_ids]').selectOption(['00000000-0000-4000-8000-000000000001']);
   await form.getByRole('tab',{name:'السجل'}).click();
   await form.locator('#product-history').getByText('admin@example.test').first().waitFor();
-  assert.ok((await form.locator('#product-history').textContent()).includes('السعر، الملخص'));
+  const history=(await form.locator('#product-history').innerText()).replace(/\s+/g,' ');
+  for(const words of ['عُدّل المنتج بواسطة admin@example.test','السعر: من 12,000 إلى 15,000 ل.س','الملخص: «مرطّب»، وكان فارغًا','أُضيف منتج إلى المجموعة اختيارات الإدارة'])assert.ok(history.includes(words),words+' in '+history);
   const beforeSave=await page.evaluate(()=>window.calls.length);
   await form.locator('button[type=submit]').click();await form.waitFor({state:'hidden'});
   // After the save the catalogue is read again, not the whole console (PR 10 of the performance plan): no dashboard
@@ -230,7 +235,8 @@ window.supabase={createClient:()=>({
   // 3b) Stopping the sale answers in the editor, which stays open, and the message takes it back. The undo returns the
   // sale only while this press is still its last change.
   const sale=async()=>(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_products_bulk'&&/^(stop|resume)$/.test(c[1].p_action)).map(c=>c[1].p_action)));
-  const said=text=>page.locator('#toast .nc-message',{hasText:text});
+  // The message before it may still be leaving when the next one says the same.
+  const said=text=>page.locator('#toast .nc-message:not([data-state=leaving])',{hasText:text});
   await rows.filter({hasText:'ورد'}).locator('td').nth(3).click();await form.waitFor();
   await form.getByRole('tab',{name:'الأساسيات'}).click();await form.locator('[name=summary]').evaluate(el=>{el.value='ملخص لم يُحفظ';el.dispatchEvent(new Event('input',{bubbles:true}));});
   await form.getByRole('tab',{name:/العرض والنشر/}).click();

@@ -75,6 +75,10 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    assert.ok((await one('select marketer_activity()')).notices.some(n=>n.pickup_id===id(401)&&n.kind==='pickup'));
    await assert.rejects(one('select earnings_request_withdrawal($1,$2,$3)',[id(402),7000,area]),/يتجاوز أجرة/);
    s=await one('select earnings_request_withdrawal($1,$2)',[id(403),20000]);
+   await one('select earnings_request_withdrawal($1,$2)',[id(403),20000]);
+   const waiting=await raw("select title from notifications where audience='admin' and kind='withdrawal'");
+   assert.equal(waiting.length,1,'retrying an unassigned pickup must not alert the desk twice');
+   assert.match(waiting[0].title,/^طلب قبض بلا كابتن #\d+$/);
    const old=s.withdrawals.find(x=>x.id===id(401)),fresh=s.withdrawals.find(x=>x.id===id(403));
    assert.equal(Number(old.fee),5000,'a fee change never touches earlier requests');
    assert.deepEqual([Number(fresh.fee),fresh.captain,fresh.area],[7000,null,null],'an older app without an area waits for the administration');
@@ -128,7 +132,8 @@ test('withdrawal delivery by the captain: fee snapshot, area captain, custody ru
    await as('cap2');await assert.rejects(one('select captain_return_withdrawal($1,$2)',[id(403),'']),/سبب/);
    await one('select captain_return_withdrawal($1,$2)',[id(403),'رقمها لا يرد']);
    assert.equal((await one('select captain_withdrawals()')).open.length,0);
-   assert.equal((await raw("select count(*)::int n from notifications where audience='admin' and kind='withdrawal'"))[0].n,1);
+   assert.deepEqual((await raw("select title from notifications where audience='admin' and kind='withdrawal' order by created_at")).map(x=>x.title.replace(/\d+$/,'')),
+    ['طلب قبض بلا كابتن #','أعاد الكابتن طلب القبض #'],'told when no captain takes it, and when he gives it back');
    await as('admin');let o=await one('select earnings_admin_overview()');
    assert.deepEqual([o.withdrawals.find(x=>x.id===id(403)).captain,o.withdrawals.find(x=>x.id===id(403)).stage_note],[null,'رقمها لا يرد']);
    await one('select earnings_admin_withdrawal($1,false,$2)',[id(403),'طلبت الإلغاء']);

@@ -35,7 +35,7 @@ export function contact(phone,who='',{tab=true}={}){
  return !number.shown?'':!number.dial?digits(number.shown):`<button type="button" class="contact-open"${tab?'':' tabindex="-1"'} data-contact="${E(phone)}" data-contact-who="${E(whom)}" aria-haspopup="dialog" aria-label="${E(number.shown+'، التواصل'+(whom?' مع '+whom:''))}" title="اتصال، واتساب، نسخ">${digits(number.shown)}</button>`;
 }
 /** The call alone, beside a line that is itself one button (a result of the quick search). '' without a number to dial. */
-export function callLink(phone,who=''){const number=read(phone);return number.dial?call(number,who.trim(),'contact-way'):'';}
+export function callLink(phone,who='',cls='contact-way',word){const number=read(phone);return number.dial?call(number,who.trim(),cls,word):'';}
 /** The number as text, for a place that is already a button. */
 export const numberText=phone=>{const {shown}=read(phone);return shown?digits(shown):'';};
 /** «سامي» and his number beside it, in a record. role: «الكابتن». '' when there is neither. */

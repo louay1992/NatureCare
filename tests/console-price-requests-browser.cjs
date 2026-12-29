@@ -32,6 +32,8 @@ window.supabase={createClient:()=>({
    const rows=orders.filter(o=>!pricing||pending.has(o.id)).map(o=>({...o,pricing:pending.has(o.id)}));
    return answer({total:rows.length,amount:0,offset:0,limit:50,rows,facets:{all:orders.length,pricing:pending.size}});
   }
+  if(name==='admin_order_details'){const o=orders.find(x=>x.id===args.p_order);
+   return answer({...o,items:[],breakdown:{items_total:o.total-5,delivery_fee:5,total:o.total,marketer:60},events:[],ledger:[],can:{},price_requests:requests.filter(r=>r.order_id===o.id).map(r=>({status:r.status,old_total:r.old_total,new_total:r.new_total,reason:r.reason,at:r.created_at}))});}
   if(name==='my_access')return answer({role:'full',perms:[]});
   if(name==='subscription_access')return answer({schema:1,allowed:true,configured:false});
   if(name==='commerce_admin_data')return answer({categories:[],provinces:[{id:'p',name:'محافظة',active:true}],areas:[],audit:[],teams:[],memberships:[],media:[]});
@@ -67,11 +69,14 @@ window.supabase={createClient:()=>({
   const sheet=page.locator('#sheet'),confirm=page.locator('#confirm');
   const decisions=()=>page.evaluate(()=>window.calls.filter(c=>c[0]==='decide_price_request').map(c=>c[1]));
 
-  // 1) The home page says how many requests wait, and the link opens exactly those orders.
+  // 1) The home page says how many requests wait, and its line opens the first of them; the filter of the orders lists exactly those.
   await page.getByText('4 طلبات تعديل سعر بانتظار القرار').waitFor();
   await page.locator('[data-action="attention"][data-value="pricing"]').click();
+  await sheet.locator('.queue-at').getByText('1 من 4').waitFor();assert.equal(await sheet.locator('i:not(:empty)').count(),0,'the reason is text in the queue too');
+  await sheet.locator('.sheet-head [data-action="close"]').click();await page.waitForFunction(()=>!document.querySelector('#sheet').open);
+  await page.evaluate(()=>{location.hash='#orders';});await page.locator('.order-facets .facet-pricing').waitFor({state:'attached'});await page.evaluate(()=>document.querySelector('.order-facets .facet-pricing').click());
   await page.locator('.order-facets .facet-pricing[aria-pressed="true"]').filter({hasText:'4'}).waitFor({state:'attached'});
-  assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.statuses),['pricing'],'the home link opens the pricing view on the server');
+  assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c[0]==='admin_order_directory').pop()[1].p_filters.statuses),['pricing'],'the pricing view is asked of the server');
   const shown=new Set(await page.locator('[data-action="order"]').evaluateAll(els=>els.map(e=>e.dataset.value)));
   assert.deepEqual([...shown].sort(),['o1','o2','o3','o5'],'only orders with a pending request are listed');
 
