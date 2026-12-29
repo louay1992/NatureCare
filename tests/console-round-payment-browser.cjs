@@ -91,6 +91,15 @@ test('an answer that was lost: the same request again, and a review that was rec
  assert.equal(await page.evaluate(()=>window.rounds[1].acks),1);assert.equal(await sheet.getByRole('button',{name:'الجولة التالية'}).count(),0,'nothing else waits');
 });
 
+test('a review that comes between the reading and the sending is shown as somebody else\'s, with what was typed kept',async t=>{
+ const page=await open(t,'rounds',{setup:world}),{sheet,press}=parts(page);await openRound(page,12);
+ await sheet.getByLabel('ملاحظة للكابتن (اختيارية)').fill('ملاحظتي');
+ await page.evaluate(()=>{window.replies.admin_ack_round=args=>{Object.assign(window.rounds.find(x=>x.id===args.p_id),{status:'acknowledged',admin_note:'سبقك زميل',acknowledged_by:'99',acknowledged_at:'2026-12-20T10:00:00Z'});
+  return Promise.reject(Object.assign(Error('سبقت مراجعة هذه الجولة'),{code:'PT409'}));};});
+ await press('تأكيد المراجعة');await sheet.getByText('من حساب آخر').first().waitFor();await sheet.getByText('ملاحظتي').first().waitFor();
+ assert.equal(await sheet.getByRole('button',{name:'تأكيد المراجعة'}).count(),0);
+});
+
 test('only an account with both rights receives the money, from the balances of its own section',async t=>{
  const rights=perms=>({access:{role:'staff',perms}});
  const reviewer=await open(t,'rounds',{setup:world,arg:rights(['console:rounds:write','console:finance:read'])});await openRound(reviewer,12);
