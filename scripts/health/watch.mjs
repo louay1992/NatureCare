@@ -76,7 +76,8 @@ export function settings(env) {
   const address = /^[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
   if (!bucket || !id || !key || !env.NC_HEALTH_RESEND_KEY ||
       !address.test(env.NC_HEALTH_FROM) || !address.test(env.NC_HEALTH_OWNER_EMAIL)) throw Error('configuration');
-  return { bucket, id, key };
+  // Backblaze application credentials contain no surrounding whitespace.
+  return { bucket: bucket.trim(), id: id.trim(), key: key.trim() };
 }
 
 export async function runWatch({ env, fetch, now = Date.now, sleep, observation }) {
@@ -84,15 +85,28 @@ export async function runWatch({ env, fetch, now = Date.now, sleep, observation 
   const components = observation?.components ?? await probe(fetch, { now, sleep });
   const checkedAt = new Date(now()).toISOString();
   const startedAt = observation?.startedAt ?? checkedAt;
-  let store, state;
+  let store, state, stage = 'configuration', status = 0;
+  // Keep only the operation and numeric status. Do not record the URL, payload, headers or raw exception.
+  const storageFetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    stage = path.endsWith('/b2_authorize_account') ? 'authorization'
+      : path.endsWith('/b2_get_upload_url') ? 'upload-authorization'
+      : init.method === 'POST' ? 'upload' : 'download';
+    status = 0;
+    const response = await fetch(url, init);
+    status = response.status;
+    return response;
+  };
   try {
-    store = await loadObject({ ...credentials, writer: true, fetch, signal: AbortSignal.timeout(5500) });
+    store = await loadObject({ ...credentials, writer: true, fetch: storageFetch, signal: AbortSignal.timeout(5500) });
     // The production handoff must read the existing, validated history, even on the very first run.
+    stage = store.raw ? 'history-validation' : 'history-missing';
     if (observation) requireValue(store.raw);
     state = observe(store.raw, components, checkedAt, startedAt);
     // Persist transitions before delivery. Never acknowledge a batch until Resend accepts it.
-    await save(store, state, fetch);
+    await save(store, state, storageFetch);
   } catch {
+    if (observation) console.error('Health storage', stage, Number.isInteger(status) ? status : 0);
     const day = checkedAt.slice(0, 10);
     const affected = components.filter(p => needsAttention(p.state)).map(p => p.name);
     await send(env, fetch, 'storage-' + day + '-' + affected.join('-'), 'NatureCare | تعذّر حفظ فحص الصحة',
@@ -104,8 +118,11 @@ export async function runWatch({ env, fetch, now = Date.now, sleep, observation 
     try { await notify(env, fetch, state.pending[0]); }
     catch { throw Error('notification'); }
     state.pending.shift();
-    try { await save(store, state, fetch); }
-    catch { throw Error('storage'); }
+    try { await save(store, state, storageFetch); }
+    catch {
+      if (observation) console.error('Health storage acknowledgement', stage, Number.isInteger(status) ? status : 0);
+      throw Error('storage');
+    }
   }
   if (state.pending.length) throw Error('notification backlog');
   return checkedAt;
@@ -141,7 +158,8 @@ export async function watchdog({ env, fetch, now = Date.now }) {
     await alertMonitor({ env, fetch, kind: 'storage' });
     throw Error('storage');
   }
-  if (now() - Date.parse(checkedAt) >= 7 * 60000) {
+  // A failed sample may take 5m + 2m + 70s scheduling drift + 30s execution to commit.
+  if (now() - Date.parse(checkedAt) >= 9 * 60000) {
     await alertMonitor({ env, fetch, kind: 'clock', last: checkedAt });
   } else if (queued && now() - Date.parse(queued) >= 10 * 60000) {
     await alertMonitor({ env, fetch, kind: 'delivery', last: queued });
