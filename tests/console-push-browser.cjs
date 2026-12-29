@@ -3,6 +3,9 @@
 // Real here: the worker's file, its registration and scope, its `push` and its `notificationclick`. Stubbed: the permission and
 // the subscription of the browser (there is no push service), the server, and what brings a window forward.
 const {describe,test}=require('node:test'),assert=require('node:assert/strict');
+// Playwright's headless shell refuses every notice, a granted permission or not, so the worker's real one needs the whole browser.
+// It is downloaded beside the shell, and this is its path.
+process.env.BROWSER_BINARY||=require('playwright').chromium.executablePath();
 const {open,reads,weakText,uuid,DESK,PHONE}=require('./console-live-harness.cjs');
 
 const KINDS=[['decision','طلب قرار من كابتن',1],['escalated','متابعة تحتاج تدخل الإدارة',1],['payment','دفعة أو مصروف بانتظار التأكيد',1],['price','طلب تعديل سعر',1],['withdrawal','طلب قبض بلا كابتن',1],
@@ -224,11 +227,11 @@ test('the real worker: one line for each kind, a press goes to an open console, 
  await cdp.send('ServiceWorker.enable');const registration=await found;
  // Chromium drops a notice from its own list when the list is read while that notice is still being shown (measured: 14 of 30
  // fresh browsers, and none of 30 when read after). So a delivery ends when the worker's showNotification has answered.
- await worker.evaluate(()=>{const real=self.registration.showNotification;self.done=0;self.registration.showNotification=function(...a){return real.apply(this,a).finally(()=>{self.done++;});};});
+ await worker.evaluate(()=>{const real=self.registration.showNotification;self.done=0;self.registration.showNotification=function(...a){return real.apply(this,a).catch(e=>{self.refused=e.message;throw e;}).finally(()=>{self.done++;});};});
  const deliver=async data=>{
   const before=await worker.evaluate(()=>self.done);
   await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(page.url()).origin,registrationId:registration.registrationId,data});
-  for(let i=0;i<100;i++){if(await worker.evaluate(()=>self.done)>before)return;await page.waitForTimeout(50);}
+  for(let i=0;i<100;i++){if(await worker.evaluate(()=>self.done)>before){assert.equal(await worker.evaluate(()=>self.refused||''),'');return;}await page.waitForTimeout(50);}
   assert.fail('the worker showed nothing');
  };
  const shown=()=>worker.evaluate(async()=>(await self.registration.getNotifications()).map(n=>({title:n.title,body:n.body,tag:n.tag,url:n.data?.url,renotify:n.renotify})));
