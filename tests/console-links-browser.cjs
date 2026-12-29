@@ -65,6 +65,14 @@ for(const size of [DESK,PHONE])for(const kind of KINDS)test(`${kind.kind} has an
  await page.goBack();await lists(page,'home','one step for the record, one for the section');
 });
 
+for(const size of [DESK,PHONE])test(`Back before its details came leaves the focus on its row, ${size.width}`,async t=>{
+ const page=await open(t,ORDER.at,{size,setup});await shows(page,ORDER);
+ // Back is pressed the moment its name stands over the list, as a quick finger would.
+ await page.addInitScript(([row,title])=>{const turn=setInterval(()=>{if(!document.querySelector(row)||!document.querySelector('#sheet[open] #sheet-title')?.textContent.includes(title))return;clearInterval(turn);history.back();},1);},[ORDER.row,ORDER.title]);
+ await page.reload();await lists(page,ORDER.section);
+ await page.waitForFunction(id=>document.activeElement?.closest?.('#page [data-value]')?.dataset.value===id,uuid(160)).catch(()=>assert.fail('the focus is back on its row'));
+});
+
 for(const size of [DESK,PHONE])test(`a colleague opens the link, ${size.width}`,async t=>{
  // Signed out: she signs in first and lands on it. Back is the list of its section.
  const page=await open(t,TEAM.at,{size,setup:`(${setup})();window.signedOut=true;`});

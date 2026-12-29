@@ -438,7 +438,8 @@ hers("her session ended while the checkout was open: confirming asks her to sign
 const counts = () => page.evaluate((c) => (JSON.parse(localStorage.getItem(`naturecare.customer.cart.${c}`) || "{}").lines ?? []).map((l) => l.qty), ready.stores.sara);
 /** Raises a count and lowers it again `wait` ms later, on a slow line. */
 async function raiseAndLower(wait) {
-  await context.route("**/rpc/**", async (r) => { await new Promise((go) => setTimeout(go, 1200)); await r.continue(); });
+  // A request still held when the line is quick again is sent on by the browser itself, and cannot be sent on twice.
+  await context.route("**/rpc/**", async (r) => { await new Promise((go) => setTimeout(go, 1200)); await r.continue().catch(() => {}); });
   await page.goto(`${BASE}/s/${ready.stores.sara}?cart`);
   await page.getByRole("button", { name: /^زد عدد/ }).first().waitFor();
   await page.waitForTimeout(4500);
