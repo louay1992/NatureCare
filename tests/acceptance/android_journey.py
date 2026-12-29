@@ -13,7 +13,7 @@ from android_phone_acceptance import AndroidPhoneAcceptance
 from android_monthly_acceptance import AndroidMonthlyAcceptance
 from android_prizes_acceptance import AndroidPrizesAcceptance
 from android_catalogue_5200 import AndroidCatalogue5200
-from ui_hierarchy import close_emulator_dialog, parse_hierarchy, typed_arrives
+from ui_hierarchy import close_emulator_dialog, parse_hierarchy, type_in_focus
 
 APK, FIXTURE, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
@@ -280,16 +280,7 @@ def type_into(field_label, value):
     else:
         raise RuntimeError("input focus did not settle on " + field_label)
     value = value.replace("'", "")
-    for attempt in range(3):
-        adb("shell", "input keyevent KEYCODE_MOVE_END", check=False)
-        for _ in range(40):
-            adb("shell", "input keyevent KEYCODE_DEL", check=False)
-        if value:
-            adb("shell", "input text '" + value.replace(" ", "%s") + "'")
-        if typed_arrives(dump, value, time.sleep):
-            return
-        print("the typed text did not arrive in «%s»; it is typed again" % field_label, flush=True)
-    raise RuntimeError("the typed text never arrived in " + field_label)
+    type_in_focus(value, adb=adb, dump=dump, sleep=time.sleep, label=field_label, clear=40)
 
 
 def keyboard_shown():
