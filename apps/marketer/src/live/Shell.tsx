@@ -144,7 +144,7 @@ import { OutboxPanel, type OutboxActions } from "./storefront/OutboxPanel";
 import { asksFirst, outboxCounts, type OutboxEntry } from "./storefront/outboxModel";
 import { OrderChangesCard } from "./screens/OrderChanges";
 import { StorefrontSettings } from "./storefront/StorefrontSettingsEntry";
-import { readStorefrontOptions, type StorefrontOptions } from "./storefront/preferences";
+import { densityWasChosen, readStorefrontOptions, type HomeMotion, type StorefrontOptions } from "./storefront/preferences";
 import { cardOf, productIndex } from "./storefront/options";
 import { expiredDiscount, priceRefreshMessage } from "./storefront/offers";
 import { addCombo } from "./storefront/dealOffers";
@@ -878,7 +878,7 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
       catalogue: p.catalogue && (p.catalogue.view === "grid" || p.catalogue.view === "list") &&
         sorts.some(({ key }) => key === p.catalogue?.sort) ? p.catalogue : defaultDisplay,
       storefront: readStorefrontOptions(p.storefront),
-      densityChosen: p.densityChosen ?? (p.storefront?.orderDensity === "detailed" || p.storefront?.orderDensity === "compact"),
+      densityChosen: densityWasChosen(p.densityChosen, p.storefront?.orderDensity),
       teamAccess: readTeamAccess(p.teamAccess),
     })).catch(() => {}).finally(() => { if (current) setPrefsRead(prefKey); });
     return () => { current = false; };
@@ -894,6 +894,15 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
     return write;
   }
   const savePrefs = (next: Prefs) => { setPrefs(next); void persistPreferences(next).catch(() => {}); };
+  const saveHomeMotion = useStableCallback((motion: HomeMotion) => savePrefs({ ...prefs, storefront: { ...prefs.storefront, homeMotion: motion } }));
+  const motionValue = prefs.storefront.homeMotion;
+  const homeMotion = useMemo(() => ({ value: motionValue, save: saveHomeMotion }), [motionValue, saveHomeMotion]);
+  const openPlusFromHome = useStableCallback(() => {
+    // The word under the flower opens Plus as the flower does, with its flight.
+    const from = portalHost.current?.restRect();
+    if (from) openFromPortal(from, null, null); else push({ k: "programme" });
+  });
+  const openTeamFromHome = useStableCallback(() => void enterTeam());
   /** A full refresh (pull to refresh, «إعادة المحاولة», after a change she made) reads the whole workspace and moves
    *  every lane; a light sync (an event, the safety cycle, a notification, the offline check) reads what workspaceSync.ts
    *  plans and also moves every lane (no side panel has a timer of its own). */
@@ -1325,10 +1334,10 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
   const productsTitle = productsView === "directory" ? "دليل التصنيفات" : offersOnly ? "العروض السارية" : catalogStart.favorites ? "المفضلة" : catalogStart.sort === "new" ? "وصل حديثاً" : "كل المنتجات";
   // The order list, customer histories, queued orders, detail and exchanges use the same
   // privacy boundary. PersonalShop has its own step-up verification before it loads the wallet.
-  const hideOrderAmounts = prefsRead !== prefKey || prefs.hideAmounts || (jasmine && protection.locks.wallet);
+  const hideOrderAmounts = prefsRead !== prefKey || prefs.hideAmounts;
   const orderBrowser = () => <OrdersScreen owner={owner} catalog={catalog} repeatOrder={setRepeat}
     active={(!top && tab === "orders" && !inTeam) || (top?.k === "monthlyDestination" && top.view === "orders")}
-    setHideAmounts={prefsRead !== prefKey || protection.locks.wallet ? undefined : (hideAmounts) => savePrefs({...prefs,hideAmounts})}
+    setHideAmounts={prefsRead !== prefKey ? undefined : (hideAmounts) => savePrefs({...prefs,hideAmounts})}
     setDensity={(orderDensity)=>savePrefs({...prefs,densityChosen:true,storefront:{...prefs.storefront,orderDensity}})} exchanges={<ExchangeHub key={owner} owner={owner} hidden={hideOrderAmounts} offline={offline} catalog={catalog} balance={protection.locks.wallet ? undefined : overview.wallet?.balance} />} offline={offline} syncedAt={syncedAt} shipping={shippingOrders}
     outbox={<OutboxPanel entries={outbox.entries} hideAmounts={hideOrderAmounts} actions={outboxActions} offline={offline} />}
     density={density} orders={orders} open={(id) => push({ k: "order", id })} refreshing={busy} onRefresh={() => void run(refresh)} updatedAt={lanes.ordersAt} error={error}
@@ -1798,11 +1807,11 @@ function Workspace({ owner, profile, teamSpace, catalog, orders, reload, logout,
             jasminePlus={jasmine ? <DockSlot anchors={anchors} name="homeplus"/> : undefined}
             jasmineTeam={jasmine && teamSpace ? <DockSlot anchors={anchors} name="hometeam"/> : undefined}
             jasmineHide={prefsRead !== prefKey || protection.locks.wallet ? undefined : ()=>savePrefs({...prefs,hideAmounts:!prefs.hideAmounts})}
-            jasmineCustomize={()=>setPersonalOpen(true)} onJasmineScroll={anchors.measure} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
+            jasmineCustomize={()=>setPersonalOpen(true)} jasmineMotion={homeMotion} openPlus={openPlusFromHome} openTeam={teamSpace ? openTeamFromHome : undefined} onJasmineScroll={anchors.measure} limitedOffers={<HomeLimitedOffers catalog={shownCatalog} cart={sales.cart} favorites={prefs.favorites} profits={profits}
             hideAmounts={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet} priceDisplay={prefs.storefront.priceDisplay} open={openProduct}
             quickAdd={quickFromHome} toggleFavorite={toggleFav} openAll={openHomeOffers} frame={frameCard} reportBottom={reportOfferBottom}
             here={!inTeam && tab === "home" && !top && !quick && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} />}
-            offersEntry={<>{!top && tab === "home" && initiative()}{offersEntry}</>} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefs.hideAmounts || protection.locks.wallet}
+            offersEntry={<>{!top && tab === "home" && initiative()}{offersEntry}</>} wallet={overview.wallet} programme={overview.programme} openProgramme={openProgrammeFromHome} openInvest={openInvestFromHome} owner={owner} profile={profile} catalog={shownCatalog} orders={orders} cartCount={cartCount} hideAmounts={prefsRead !== prefKey || prefs.hideAmounts || protection.locks.wallet}
             trackingRows={liveOrders.rows} trackingStale={liveOrders.stale}
             priceDisplay={prefs.storefront.priceDisplay} profits={profits} pausePromotions={prefs.storefront.pausePromotions}
             active={!inTeam && tab === "home" && !top && !notificationVisible && !personalOpen && !appearanceOpen && !storefrontOpen} revised={lanes.walletAt} openPromotion={openPromotion}

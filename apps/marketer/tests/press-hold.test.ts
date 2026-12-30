@@ -80,3 +80,22 @@ test("without a window (the phone) nothing is ever held", () => {
   assert.equal(tracker.held(), false);
   assert.equal(typeof tracker.onRelease(() => {}), "function");
 });
+
+test("the focus leaving a control as she presses another one is not the page losing it: the hold goes on", () => {
+  const page = new EventTarget();
+  const tasks: (() => void)[] = [];
+  const tracker = createPressTracker(page as unknown as Parameters<typeof createPressTracker>[0], (task) => { tasks.push(task); });
+  const run = () => { while (tasks.length) tasks.shift()!(); };
+  const send = (type: string, from?: object) => {
+    const event = new Event(type);
+    if (from) Object.defineProperty(event, "target", { value: from });
+    page.dispatchEvent(event);
+  };
+  send("pointerdown");
+  send("blur", { title: "فهرس البطاقات" });
+  run();
+  assert.equal(tracker.held(), true, "a sheet's title gives the focus to the pressed row");
+  send("blur");
+  run();
+  assert.equal(tracker.held(), false, "the page itself lost the focus: no pointerup will come");
+});
