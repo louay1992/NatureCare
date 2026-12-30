@@ -1604,8 +1604,8 @@ async function unfoldQuick(page, id) {
       "a cancelled marketer order can be restored by its captain",
     );
     await marketerCard.getByRole("button", { name: "استرجاع الطلب", exact: true }).click();
-    await page.getByText("سيعود الطلب رقم 1234 إلى طلباتك الجديدة.", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "نعم، استرجاع", exact: true }).click();
+    await page.getByText("يعود إلى طلباتك الجديدة، ولا تبدأ جولته قبل أن تبدأ توصيله.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "أعده إلى الجديدة", exact: true }).click();
     await page.getByText("تم استرجاع الطلب", { exact: true }).waitFor();
     const restored = calls.filter((c) => c.path.endsWith("/restore_order"));
     assert.deepEqual(restored.map(c => c.body), [{ p_order: id, p_note: null }]);
@@ -1975,7 +1975,7 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("requested-total").fill("٧٠٠٠٠");
     await page.getByTestId("price-reason").fill("تصحيح تجريبي");
     await page
-      .getByRole("button", { name: "إرسال الطلب للإداري", exact: true })
+      .getByRole("button", { name: "أرسل الطلب إلى الإدارة", exact: true })
       .click();
     await page.getByTestId("requested-total").waitFor({ state: "detached" });
     assert.equal(
@@ -1991,7 +1991,7 @@ async function unfoldQuick(page, id) {
       .getByRole("textbox", { name: "سعر مجموعة العناية اليومية", exact: true })
       .fill("35000");
     await page.getByTestId("price-reason").fill("تعديل مسموح");
-    await page.getByRole("button", { name: "حفظ السعر", exact: true }).click();
+    await page.getByRole("button", { name: "احفظ السعر الجديد", exact: true }).click();
     await page.getByTestId("price-reason").waitFor({ state: "detached" });
     assert.deepEqual(
       calls.find((c) => c.path.endsWith("/update_order_prices")).body.p_prices,
@@ -2003,11 +2003,14 @@ async function unfoldQuick(page, id) {
     });
     rejectStatus = true;
     await dispatch.click();
-    // 3.7: starting a delivery first offers the captain's private note and planned time; «ابدأ دون ملاحظة» skips it.
+    // 3.7: starting a delivery first offers the captain's private note and planned time; with neither it just starts.
     const planSheet = page.getByTestId("plan-sheet");
     await planSheet.waitFor();
-    await page.getByTestId("plan-skip").click();
-    await page.getByText("رفض تجريبي لتغيير الحالة", { exact: true }).waitFor();
+    assert.equal(await page.getByTestId("plan-skip").count(), 0, "nothing written, nothing to skip");
+    await page.getByTestId("plan-save").click();
+    await page.getByText("رفض تجريبي لتغيير الحالة", { exact: true }).first().waitFor();
+    await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+    await planSheet.waitFor({ state: "detached" });
     assert.equal(
       await card.isVisible(),
       true,
@@ -2025,12 +2028,11 @@ async function unfoldQuick(page, id) {
       await page.getByTestId("plan-time-custom").click();
       await page.getByTestId("plan-clock").waitFor();
       await page.getByRole("button", { name: "زيادة الساعة", exact: true }).click();
-      // The badge preview reads in Arabic-Indic digits, as it will on the card.
-      assert.match((await planSheet.getByTestId("plan-badge").innerText()).replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c]/g, ""), /^المزة · [٠-٩]{1,2}:[٠-٩]{2}/);
+      assert.match(await planSheet.getByTestId("plan-at").innerText(), /^الوصول: (اليوم|غداً) \d{1,2}:\d{2} [صم]$/);
       await page.screenshot({ path: path.join(out, "plan-sheet.png") });
       await page.getByTestId("plan-save").click();
       await card.waitFor({ state: "detached", timeout: 2500 });
-      await page.getByText("الطلب الآن قيد التوصيل، وحُفظت خطتك", { exact: true }).waitFor();
+      await page.getByText("الطلب الآن قيد التوصيل، ومعه ملاحظتك ووقتك", { exact: true }).waitFor();
       const started = calls.filter((c) => c.path.endsWith("/set_order_status")).at(-1).body;
       assert.equal(started.p_status, "in_delivery");
       assert.equal(started.p_note, "المزة", "the note travels with the status");
@@ -2067,7 +2069,7 @@ async function unfoldQuick(page, id) {
     assert.match((await planBadgeOnCard.innerText()).replace(/[\u00a0\u202f\u2009]/g, " ").replace(/[\u200e\u200f\u061c]/g, ""), /^المزة · [٠-٩]/);
     await plannedCard.screenshot({ path: path.join(out, "plan-badge.png") });
     await planBadgeOnCard.click();
-    await page.getByText("خطتك لهذا الطلب", { exact: true }).waitFor();
+    await page.getByText("ملاحظتي ووقتي", { exact: true }).last().waitFor();
     await page.getByTestId("plan-clear").waitFor();
     // The close button is in the sheet header, a sibling of the plan content.
     await page.getByTestId("sheet-panel").filter({has:planSheet}).getByRole("button", { name: "إغلاق", exact: true }).click();
@@ -2638,15 +2640,15 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "ops-fresh-badge.png") });
     await page.getByTestId("fresh-orders").click();
     await page.getByTestId("order-" + fresh.id).waitFor();
-    // «لم يتم الرد»: the WhatsApp offer once after the save, then «ذكّرني أتصل».
+    // «لم يرد»: the message for the customer is read before the save, which records with it or without it; then «ذكّرني أن أتصل».
     await page.getByTestId("order-" + fresh.id).getByRole("button", { name: "تغيير حالة الطلب", exact: true }).click();
-    await page.getByTestId("sheet-panel").getByRole("radio", { name: "لم يتم الرد" }).click();
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "احفظ: لم يتم الرد", exact: true }).click();
-    await page.getByText("إبلاغ الزبون عبر واتساب؟", { exact: true }).waitFor();
-    assert.match(await page.getByTestId("wa-text").inputValue(), /مرحباً زبون جديد/);
-    assert.match(await page.getByTestId("wa-text").inputValue(), /رقم 1299/);
+    await page.getByTestId("sheet-panel").getByTestId("status-choice-no_answer").click();
+    await page.getByTestId("sheet-panel").getByTestId("status-message").waitFor();
+    assert.match(await page.getByTestId("status-message").innerText(), /مرحباً زبون جديد/);
+    assert.match(await page.getByTestId("status-message").innerText(), /رقم 1299/);
     await page.screenshot({ path: path.join(out, "ops-whatsapp.png") });
-    await page.getByRole("button", { name: "لاحقاً", exact: true }).click();
+    await page.getByRole("button", { name: "سجّل فقط", exact: true }).click();
+    await page.getByTestId("status-message").waitFor({ state: "detached" });
     await page.getByTestId("all-statuses").click();
     await page.getByTestId("filter-no_answer").click();
     await page.getByTestId("order-" + fresh.id).getByRole("button", { name: "إجراءات الطلب 1299", exact: true }).click();

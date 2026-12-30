@@ -35,21 +35,23 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   assert.match(await ui("public-note-card").innerText(), /لم تكتب له ملاحظة/);
   await panel().getByRole("button", { name: "تغيير الحالة", exact: true }).first().click();
   await ui("status-choice-address_closed").waitFor();
-  assert.ok(await ui("status-submit").isDisabled(), "the current state is not a new decision");
+  assert.equal(await ui("status-submit").count(), 0, "nothing can be recorded before a choice");
   await ui("status-choice-closed").waitFor();
-  assert.match(await ui("status-choice-closed").getAttribute("aria-label"), /^الهاتف مغلق/);
+  assert.match(await ui("status-choice-closed").getAttribute("aria-label"), /^هاتفه مغلق/);
   await ui("status-choice-address_closed").click();
   // The same status as «لم يتم الرد», but not the same choice: the action names what is recorded.
-  assert.equal((await ui("status-submit").innerText()).trim(), "تسجيل العنوان المغلق");
+  assert.match(await ui("status-chosen").innerText(), /^العنوان مغلق/);
+  assert.equal((await ui("status-submit").innerText()).trim(), "سجّل الحالة");
   await ui("status-change").click();
   await ui("status-choice-no_answer").click();
-  assert.equal((await ui("status-submit").innerText()).trim(), "تسجيل عدم الرد");
+  assert.match(await ui("status-chosen").innerText(), /^لم يرد على الاتصال/);
+  assert.equal((await ui("status-submit").innerText()).trim(), "سجّل وافتح واتساب");
   await ui("status-change").click();
   await ui("status-choice-address_closed").click();
   await ui("public-note").fill("وصلت ولم أجد أحداً، أعود بعد العصر");
   await shot("address-closed");
   await ui("status-submit").click();
-  await page.getByText("تم حفظ الحالة").first().waitFor();
+  await page.getByText(/^سُجّل «العنوان مغلق»/).first().waitFor();
   assert.deepEqual(last("captain_record_attempt"), { p_order: id, p_status: "no_answer", p_note: null, p_attempt_result: "address_closed" });
   assert.deepEqual(last("captain_set_public_note"), { p_order: id, p_note: "وصلت ولم أجد أحداً، أعود بعد العصر" });
   assert.equal(calls.filter((c) => c.path.endsWith("/set_order_status")).length, 0, "set_order_status is not the attempt's way any more");
@@ -64,7 +66,7 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   await card.getByRole("button", { name: /^تفاصيل الطلب/ }).click();
   await ui("public-note-edit").click();
   await ui("public-note").fill("أعود الساعة الخامسة");
-  await panel().getByRole("button", { name: "احفظ الملاحظة", exact: true }).click();
+  await panel().getByRole("button", { name: "انشرها للزبون", exact: true }).click();
   // Saved in place: the card shows the new note, ready to change again.
   await ui("public-note-card").getByText("أعود الساعة الخامسة").waitFor();
   await ui("public-note-edit").waitFor();
@@ -93,13 +95,13 @@ module.exports = async ({ page, id, calls, out, fixture }) => {
   await card.getByRole("button", { name: /^تفاصيل الطلب/ }).click();
   await panel().getByRole("button", { name: "تغيير الحالة", exact: true }).first().click();
   await ui("status-choice-address_closed").click();
-  assert.equal((await ui("status-submit").innerText()).trim(), "تسجيل العنوان المغلق");
+  assert.match(await ui("status-chosen").innerText(), /^العنوان مغلق/);
   assert.equal(await ui("public-note").count(), 0, "no note «يراها الزبون» on a seller's order");
   assert.equal(await panel().getByText(/يراها الزبون|تظهر للزبون/).count(), 0);
   assert.equal(await panel().getByRole("button", { name: "معاينة رسالة واتساب" }).count(), 0, "no no-answer text for a closed address");
   await shot("address-closed-seller");
   await ui("status-submit").click();
-  await page.getByText("تم حفظ الحالة").first().waitFor();
+  await page.getByText(/^سُجّل «العنوان مغلق»/).first().waitFor();
   assert.deepEqual(last("captain_record_attempt"), { p_order: id, p_status: "no_answer", p_note: null, p_attempt_result: "address_closed" });
   assert.equal(calls.filter((c) => c.path.endsWith("/captain_set_public_note")).length, notes, "nothing sent to the customer's note");
   await showStatus("followup");
