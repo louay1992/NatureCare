@@ -11,6 +11,8 @@ import { Banner, Button, Card, Row, Txt } from "../../design/kit";
 import { usePalette, useCorners, useTextScale } from "../../design/Theme";
 import { formatMoney, isolateLtr, keepUnit, signedMoney } from "../../design/format";
 import { shadow, space, tabular, touch } from "../../design/tokens";
+import { tearable, voucherAvailable } from "../goals/companyRewards";
+import { maskMoney } from "./club";
 import { rtlRow, Sheet } from "./controls";
 import { AnimatedChevron, Collapsible } from "./ClubParts";
 import { programmeDate, programmeDateOnly } from "./pointsHistory";
@@ -59,8 +61,8 @@ type CardProps = { voucher: GoalVoucher; now: number; hidden: boolean; busy: boo
   onUse: (voucher: GoalVoucher) => void; onArrived: (id: string) => void };
 
 /** The value with the currency glued to it and a percent value split: the figure stands out, its basis reads small. */
-function Headline({ voucher, retired, usable }: { voucher: GoalVoucher; retired: boolean; usable: boolean }) {
-  const text = voucherHeadline(voucher).replace(" ل.س", NBSP + "ل.س");
+function Headline({ voucher, retired, usable, hidden }: { voucher: GoalVoucher; retired: boolean; usable: boolean; hidden: boolean }) {
+  const text = maskMoney(voucherHeadline(voucher), hidden).replace(" ل.س", NBSP + "ل.س");
   // Retired values keep one size, so the strike-through reads as one line.
   const cut = voucher.kind === "percent" && !retired ? text.indexOf(" ") : -1;
   return (
@@ -91,9 +93,9 @@ const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fres
             <Icon size={20} color={usable ? c.goldInk : c.inkSoft} strokeWidth={1.7} aria-hidden />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Txt kind="caption" tone="soft" numberOfLines={1}>{voucher.title}</Txt>
-            <Headline voucher={voucher} retired={retired} usable={usable} />
-            {!retired && <Txt kind="caption" tone="soft" numberOfLines={2}>{voucherDetail(voucher).replace(/ ل\.س/g, NBSP + "ل.س")}</Txt>}
+            <Txt kind="caption" tone="soft" numberOfLines={1}>{maskMoney(voucher.title, hidden)}</Txt>
+            <Headline voucher={voucher} retired={retired} usable={usable} hidden={hidden} />
+            {!retired && <Txt kind="caption" tone="soft" numberOfLines={2}>{maskMoney(voucherDetail(voucher), hidden).replace(/ ل\.س/g, NBSP + "ل.س")}</Txt>}
           </View>
           {(!!pill || (fresh && usable)) && (
             <View style={{ alignItems: "flex-end", gap: space.xs, flexShrink: 0, maxWidth: "38%" }}>
@@ -105,7 +107,7 @@ const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fres
         {usable && <Validity voucher={voucher} now={now} soon={status === "soon"} />}
         {/* One line of actions: use (when usable) and «التفاصيل»; a past voucher puts its status in place of the button. */}
         <View style={{ ...rtlRow, gap: space.sm, alignItems: "center" }}>
-          {usable ? <View style={{ flex: 1 }}><Button small title={voucher.kind === "fixed" ? "أضيفي إلى رصيدي" : "اختاري طلباً"} disabled={busy} onPress={() => onUse(voucher)} /></View> : (
+          {usable ? <View style={{ flex: 1 }}><Button small title={tearable(voucher) && !voucher.received_at ? "استلمي جائزتكِ" : voucher.kind === "fixed" ? "أضيفي إلى رصيدي" : "اختاري طلباً"} disabled={busy} onPress={() => onUse(voucher)} /></View> : (
             <Txt kind="caption" tone="soft" selectable={status === "used"} style={[tabular, { flex: 1 }]}>
               {status === "used"
                 ? `استُخدمت ${voucher.used_at ? programmeDateOnly(voucher.used_at, now) : ""} · أُضيف ${masked(hidden, Number(voucher.amount))}${voucher.order_no ? ` · طلب ${voucher.order_no}` : ""}`
@@ -114,7 +116,7 @@ const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fres
                   : `انتهت ${programmeDateOnly(voucher.expires_at, now)} · لا يمكن استخدامها`}
             </Txt>
           )}
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: more }} aria-expanded={more} accessibilityLabel={`تفاصيل القسيمة ${voucher.title}`}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: more }} aria-expanded={more} accessibilityLabel={`تفاصيل القسيمة ${maskMoney(voucher.title, hidden)}`}
             onPress={() => setMore((v) => !v)}
             style={({ pressed }) => ({ ...rtlRow, gap: space.xs, alignItems: "center", minHeight: touch, paddingHorizontal: space.sm, borderRadius: corners.sm,
               backgroundColor: pressed ? c.surfaceAlt : "transparent" })}>
@@ -124,8 +126,8 @@ const VoucherCard = memo(function VoucherCard({ voucher, now, hidden, busy, fres
         </View>
         <Collapsible open={more} gap={space.xs}>
           <Txt kind="caption" tone="soft">{source(voucher)}</Txt>
-          {!!voucher.reason && <ReasonLine label="السبب" text={voucher.reason} />}
-          {status === "cancelled" && !!voucher.cancel_reason && <ReasonLine label="سبب الإلغاء" text={voucher.cancel_reason} />}
+          {!!voucher.reason && <ReasonLine label="السبب" text={maskMoney(voucher.reason, hidden)} />}
+          {status === "cancelled" && !!voucher.cancel_reason && <ReasonLine label="سبب الإلغاء" text={maskMoney(voucher.cancel_reason, hidden)} />}
           <Txt kind="caption" tone="soft" selectable style={codeFace} accessibilityLabel={`رمز القسيمة ${voucher.code.split("").join(" ")}`}>{isolateLtr(voucher.code)}</Txt>
           {voucher.kind === "percent" && usable && <Txt kind="caption" tone="soft">على طلب مسلَّم أرسلتِه بعد إصدارها.</Txt>}
         </Collapsible>
@@ -192,8 +194,9 @@ export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose,
 }) {
   const c = usePalette(), corners = useCorners();
   // Read the voucher from the latest data: a refresh may have cancelled or used it while the sheet was open.
-  const live = data.vouchers?.find((v) => v.id === voucher.id) ?? voucher;
-  const usable = usableStatus(voucherStatus(live, now));
+  const current = data.vouchers?.find((v) => v.id === voucher.id);
+  const live = current ?? voucher;
+  const usable = voucherAvailable(current, now);
   const orders = voucherOrders(live, data.voucher_orders);
   const [selected, setSelected] = useState<string | null>(orders[0]?.id ?? null);
   const order: VoucherOrder | undefined = orders.find((o) => o.id === selected);
@@ -209,19 +212,19 @@ export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose,
       <View style={{ ...rtlRow, gap: space.md }}>
         <TicketPercent size={28} color={c.goldInk} strokeWidth={1.6} aria-hidden />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Txt kind="heading" style={tabular}>{voucherHeadline(live)}</Txt>
-          <Txt kind="small" tone="soft">{keepUnit(voucherDetail(live))}</Txt>
-          <Txt kind="caption" tone="soft">{live.title}</Txt>
+          <Txt kind="heading" style={tabular}>{maskMoney(voucherHeadline(live), hidden)}</Txt>
+          <Txt kind="small" tone="soft">{keepUnit(maskMoney(voucherDetail(live), hidden))}</Txt>
+          <Txt kind="caption" tone="soft">{maskMoney(live.title, hidden)}</Txt>
           {/* The code on its own line, selectable like the card's details: she may quote it to support. */}
           <Txt kind="caption" tone="soft" selectable style={codeFace} accessibilityLabel={`رمز القسيمة ${live.code.split("").join(" ")}`}>{isolateLtr(live.code)}</Txt>
         </View>
       </View>
       {!usable && <Banner tone="warning" message={voucherStatus(live, now) === "cancelled" ? "أُلغيت هذه القسيمة ولم تعد قابلة للاستخدام." : "لم تعد هذه القسيمة قابلة للاستخدام."} />}
-      {!!live.reason && <ReasonLine label="السبب" text={live.reason} />}
+      {!!live.reason && <ReasonLine label="السبب" text={maskMoney(live.reason, hidden)} />}
       {percent && usable && (
         <>
           <Txt kind="heading" accessibilityRole="header">اختاري الطلب</Txt>
-          {!orders.length && <Txt kind="small" tone="soft">تُطبَّق على طلب مسلَّم أرسلتِه بعد {programmeDate(live.issued_at)}{minimum > 0 ? ` بقيمة ${formatMoney(minimum)} على الأقل` : ""}. أرسلي طلباً قبل {programmeDate(live.expires_at)} وعودي إليها بعد تسليمه.</Txt>}
+          {!orders.length && <Txt kind="small" tone="soft">تُطبَّق على طلب مسلَّم أرسلتِه بعد {programmeDate(live.issued_at)}{minimum > 0 ? ` بقيمة ${masked(hidden, minimum)} على الأقل` : ""}. أرسلي طلباً قبل {programmeDate(live.expires_at)} وعودي إليها بعد تسليمه.</Txt>}
           <View accessibilityRole="radiogroup" style={{ gap: space.sm }}>
             {orders.map((o) => {
               const active = o.id === selected;
@@ -248,7 +251,7 @@ export function VoucherSheet({ voucher, data, now, hidden, busy, error, onClose,
         </>
       )}
       <Row label="يُضاف إلى رصيدك" value={!usable || (percent && !order) ? "—" : masked(hidden, credit)} strong tone="brand" stacked={large} />
-      {percent && minimum > 0 && <Row label="الحد الأدنى للطلب" value={keepUnit(formatMoney(minimum))} stacked={large} />}
+      {percent && minimum > 0 && <Row label="الحد الأدنى للطلب" value={masked(hidden, minimum)} stacked={large} />}
       <Row label="الصلاحية" value={`حتى ${programmeDateOnly(live.expires_at, now)}`} stacked={large} />
       <Txt kind="caption" tone="soft">تُستخدم القسيمة مرة واحدة، ويظهر أثرها في كشف حسابك باسم «{live.source === "manual" ? "قسيمة" : "قسيمة هدف"}». {percent ? "لا يتغير سعر الطلب نفسه." : ""}</Txt>
       {!!error && <Banner tone="warning" message={error} />}

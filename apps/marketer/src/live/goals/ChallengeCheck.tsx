@@ -18,7 +18,10 @@ import { maskMoney } from "../storefront/club";
 import { rtlRow, Sheet } from "../storefront/controls";
 import { checkChallenge, loadChallenges, publishChallenge } from "./api";
 import { sharingLines, stockLine, withPolicies, type Challenge, type ChallengeCheck, type ChallengesPage } from "./challenge";
-import { Fact, GoalRow, IconLine, Moments, PrizeBlock, problemOf, SheetHeading, TermsList, useStacked, type Problem } from "./ChallengeParts";
+import { reviewSchedule } from "./challengeWindow";
+import { ChallengeEligibility } from "./ChallengeEligibility";
+import { eligibilityIssue } from "./teamEligibility";
+import { serverNow, Fact, GoalRow, IconLine, Moments, PrizeBlock, problemOf, SheetHeading, TermsList, useStacked, type Problem } from "./ChallengeParts";
 import { GOALS_MOTION } from "./motion";
 
 /** What is fixed once the challenge is announced. */
@@ -79,18 +82,30 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
   const teamName = shown.team || page.teams.find((team) => team.id === shown.team_id)?.name;
   const stock = data ? stockLine(data.stock) : null;
 
+  const dateIssue = data?.canPublish ? reviewSchedule(shown, now, page.policies.max_days) : null;
+  const memberIssue = data ? eligibilityIssue(data) : null;
+  const blockedByMembers = data?.blockers.some((b) => b.code === "all_busy" || b.code === "no_marketers");
+
   async function announce() {
-    if (running.current || done) return;
-    if (requireVerification && !(await confirmOnDevice("تأكيد حجز الجائزة من رصيدكِ"))) {
-      setProblem({ message: "أُلغي التحقق على الجهاز، ولم يُعلن التحدّي ولم يُحجز أي مبلغ.", connection: false });
-      return;
-    }
+    if (running.current || done || unsure || !data?.canPublish || dateIssue || memberIssue || blockedByMembers) return;
     running.current = true;
     setBusy(true);
     setProblem(null);
     setNote("");
     try {
-      const next = await publishChallenge(challenge.id);
+      // The verification dialog may remain open across a schedule boundary.
+      if (requireVerification && !(await confirmOnDevice("تأكيد حجز الجائزة من رصيدكِ").catch(() => false))) {
+        if (mounted.current) setProblem({ message: "أُلغي التحقق على الجهاز، ولم يُعلن التحدّي ولم يُحجز أي مبلغ.", connection: false });
+        return;
+      }
+      if (!mounted.current) return;
+      const invalid = reviewSchedule(shown, serverNow(), page.policies.max_days);
+      if (invalid) {
+        setProblem({ message: invalid, connection: false });
+        recheck();
+        return;
+      }
+      const next = await publishChallenge(challenge.id, data.revision);
       if (!mounted.current) return;
       setDone(next);
       setAnnouncedHere(true);
@@ -153,7 +168,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
       {problem && <Banner tone="warning" animate={false} message={`${problem.message} قد يكون الإعلان وصل إلى النظام: تحققي قبل أي محاولة جديدة.`} />}
       <Button title="التحقق من الإعلان" loading={verifying} onPress={() => void verify()} />
     </>
-  ) : data?.canPublish ? (
+  ) : data?.canPublish && !dateIssue && !memberIssue && !blockedByMembers ? (
     <>
       {problem && <Banner tone="danger" animate={false} message={problem.message} />}
       {!!note && <Banner tone="info" animate={false} message={note} />}
@@ -163,6 +178,8 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
   ) : data ? (
     <>
       {problem && <Banner tone="danger" animate={false} message={problem.message} />}
+      {!!dateIssue && <Banner tone="warning" message={dateIssue} />}
+      {!!memberIssue && !blockedByMembers && <Banner tone="warning" message={memberIssue} />}
       <Button title="تعديل المسودة" onPress={() => { onEdit(); close.current?.(); }} />
       <Button title="إعادة الفحص" variant="ghost" small onPress={recheck} />
     </>
@@ -192,6 +209,8 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
             <GoalRow c={shown} hidden={hidden} />
           </View>
           <PrizeBlock c={shown} hidden={hidden} />
+
+          {!!data?.eligibility && <ChallengeEligibility key={shown.team_id} eligibility={data.eligibility} />}
 
           <SheetHeading>رصيدكِ والحجز</SheetHeading>
           {data ? (
@@ -236,7 +255,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
             </View>
           )}
 
-          {data && (
+          {data && !memberIssue && !blockedByMembers && (
             <>
               <SheetHeading>توزيع الجائزة</SheetHeading>
               <TermsList lines={sharingLines(data.sharing).map((line) => maskMoney(line, hidden))} />
@@ -249,7 +268,7 @@ export function ChallengeCheckSheet({ challenge, page, now, walletLock, requireV
           {data && data.rules.length > 0 && (
             <View testID="challenge-rules" style={{ gap: space.sm }}>
               <SheetHeading>قواعد التحدّي كما تُعلن</SheetHeading>
-              <TermsList lines={data.rules.map((rule) => maskMoney(rule.text, hidden))} />
+              <TermsList lines={data.rules.map((rule) => maskMoney(rule.code === "join" && !data.revision && shown.terms.version === 2 ? "الانضمام مجاني واختياري حتى الموعد المحدّد أعلاه أو بلوغ الهدف. يبدأ احتساب كل مسوّقة من بداية التحدّي أو لحظة انضمامها، أيهما أحدث." : rule.text, hidden))} />
             </View>
           )}
 

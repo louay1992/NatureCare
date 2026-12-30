@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 module.exports = function generatePlusSources(root) {
+  require("./goal-prize.cjs")(root);
   const dir = path.join(root, ".expo");
   fs.mkdirSync(dir, {recursive:true});
   // Use the exact installed Arabic fonts and shared artwork on the canvas,

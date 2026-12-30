@@ -124,15 +124,15 @@ const otpState = { verifies: [], starts: [], resets: [], claims: [], remembers: 
 const rememberedToken = "d".repeat(64);
 let googleLinkAttempts = 0, lastPasswordLogin = null;
 const brandAsks = [];
+const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
 const club = { club_schema:1, available:130, expected:40, reserved:0, expiring:5, debt:0, level_days:30, level_points:600,
   preferences:{target_reward:null,account_target:false,garden:"compact",expiry_reminders:true,remind_days:7}, favourites:[],target:null,
   tiers:[{id:1,title:"بداية",threshold:0,benefits:""},{id:2,title:"متألقة",threshold:500,benefits:"إنجازك محفوظ"},{id:3,title:"متميزة",threshold:1500,benefits:""}],
   rewards:[{id:"gift-kit",name:"مجموعة العناية",description:"هدية للعناية اليومية",kind:"product",category:"product",points:120,cash:0,quantity:3,image_url:img,terms:"هدية للاستعمال الشخصي",delivery_method:"توصيل مع الكابتن دون أجرة إضافية"},
     {id:"sales-kit",name:"حقيبة عرض",description:"لتنظيم العينات",kind:"gift",category:"sales",points:200,cash:0,quantity:2}],
-  lots:[],claims:[],goals:[{id:"goal-1",title:"هدف العناية",progress:2,target:5,reward:"منتج هدية",ends_at:"2026-12-12T08:00:00Z",voucher_kind:"percent",voucher_value:"10.00",voucher_cap:"20000.00",voucher_days:14},
-    {id:"goal-2",title:"تحدي سيروم الورد",progress:8,target:8,reward:"قسيمة 25,000 ل.س تُضاف إلى الرصيد",ends_at:"2026-12-20T08:00:00Z",voucher_kind:"fixed",voucher_value:"25000.00",voucher_days:10}] };
+  lots:[],claims:[],goals:[{id:"goal-1",title:"هدف العناية",progress:2,target:5,reward:"منتج هدية",ends_at:hoursAgo(-10*24),voucher_kind:"percent",voucher_value:"10.00",voucher_cap:"20000.00",voucher_days:14},
+    {id:"goal-2",title:"تحدي سيروم الورد",progress:8,target:8,reward:"قسيمة 25,000 ل.س تُضاف إلى الرصيد",ends_at:hoursAgo(-12*24),voucher_kind:"fixed",voucher_value:"25000.00",voucher_days:10}] };
 // Goal vouchers (supabase/migrations/20261202070000_goal_vouchers.sql): one of each status.
-const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
 Object.assign(club, { voucher_schema: 1, vouchers: [
   { id: "voucher-fixed", code: "NC-7A2F-19C4", goal_id: "goal-2", title: "تحدي سيروم الورد", kind: "fixed", value: "25000.00", cap: null, issued_at: hoursAgo(20), expires_at: hoursAgo(-9 * 24), state: "active", status: "active" },
   { id: "voucher-percent", code: "NC-0B3D-88E1", goal_id: "goal-old", title: "هدف تشرين", kind: "percent", value: "10.00", cap: "20000.00", issued_at: hoursAgo(5 * 24), expires_at: hoursAgo(-40), state: "active", status: "active" },
@@ -147,6 +147,7 @@ const rankReview = process.env.REVIEW_RANK === "1" ? require("./review-rank.cjs"
 // «نمط الأيقونات» phase 2 (review-icons-products.cjs): products, tab bar and preview tools in both icon styles.
 const iconsProductsReview = process.env.REVIEW_ICONS_PRODUCTS === "1" ? require("./review-icons-products.cjs").createIconsProductsFixture(catalog) : null;
 const voucherCalls = [];
+const goalPrizes = process.env.REVIEW_GOAL_PRIZES === "1" ? require("./review-goal-prizes.cjs").prepare(club) : null;
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 // PRODUCTION_CSP=<path of the site's Netlify config>: every page carries the production Content-Security-Policy from that
 // file, so a request the live site refuses (fetch of a data: URI, an unlisted host) fails here too.
@@ -250,6 +251,7 @@ const server = http.createServer((q, r) => {
     if (showcaseReview?.route(r, u, j)) return;
     if (clubReview?.route(r, u, j)) return;
     if (rewardVouchersReview?.route(r, u, j)) return;
+    if (goalPrizes?.route(r, u, j)) return;
     if (plusReview?.route(r, u, j)) return;
     if (ambienceReview?.route(r, u, j)) return;
     if (galleryReview?.route(r, u, j)) return;
@@ -697,6 +699,11 @@ const server = http.createServer((q, r) => {
   if (rewardVouchersReview) {
     await require("./review-reward-vouchers.cjs").runRewardVouchersReview({ page, shot, fixture: rewardVouchersReview });
     assert.deepEqual(errors, [], "reward voucher journey has no runtime errors");
+    return;
+  }
+  if (goalPrizes) {
+    await goalPrizes.check(page, shot, voucherCalls);
+    assert.deepEqual(errors, [], "the goal prize journey has no browser runtime errors");
     return;
   }
   if (process.env.REVIEW_PLUS === "1") {

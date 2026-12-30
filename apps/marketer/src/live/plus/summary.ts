@@ -9,7 +9,8 @@
 // Money stays masked while amounts are hidden (a cash reward is «رصيد للمحفظة»). Points are not money and stay shown.
 import { pointsCount } from "../../design/format.ts";
 import type { Programme, Reward } from "../programme.ts";
-import { goalClaimAction, rewardLabel, rewardStages } from "../storefront/club.ts";
+import { giftAvailable } from "../goals/companyRewards.ts";
+import { maskMoney, rewardLabel, rewardStages } from "../storefront/club.ts";
 import { programmeDay } from "../storefront/pointsHistory.ts";
 import { sortedVouchers, usableStatus, voucherStatus } from "../storefront/vouchers.ts";
 import type { RewardsSection } from "./place.ts";
@@ -24,9 +25,9 @@ const byPoints = (a: Reward, b: Reward) => a.points - b.points || a.id.localeCom
 export function nearestStep(data: Programme | null | undefined, now: number, hidden: boolean): NearestStep | null {
   if (!data) return null;
   const name = (r: Reward) => rewardLabel(r.name, r.kind, hidden);
-  const prize = (data.goals ?? []).find((g) => goalClaimAction(g, now) === "claim");
+  const prize = (data.goals ?? []).find((g) => giftAvailable(g, now));
   if (prize) {
-    return { key: "goal:" + prize.id, title: "جائزة تحدٍّ بانتظاركِ", body: `اكتمل «${prize.title}». اطلبي جائزتكِ قبل انتهاء مهلة المطالبة.`,
+    return { key: "goal:" + prize.id, title: "جائزة تحدٍّ بانتظاركِ", body: `اكتمل «${maskMoney(prize.title, hidden)}». اطلبي جائزتكِ قبل انتهاء مهلة المطالبة.`,
       cta: "المطالبة بالجائزة", action: { type: "claimGoal", goal: prize.id } };
   }
   const target = data.target && open(data.target) ? data.target : null;
@@ -37,7 +38,7 @@ export function nearestStep(data: Programme | null | undefined, now: number, hid
   const soon = sortedVouchers(data, now).find((v) => usableStatus(voucherStatus(v, now)) && Date.parse(v.expires_at) - now < 7 * DAY);
   if (soon) {
     const days = Math.max(1, Math.ceil((Date.parse(soon.expires_at) - now) / DAY));
-    return { key: "voucher:" + soon.id, title: "قسيمة تنتهي قريباً", body: `${soon.title} · ${days === 1 ? "آخر يوم" : days === 2 ? "باقي يومان" : `باقي ${days} أيام`} لاستخدامها.`,
+    return { key: "voucher:" + soon.id, title: "قسيمة تنتهي قريباً", body: `${maskMoney(soon.title, hidden)} · ${days === 1 ? "آخر يوم" : days === 2 ? "باقي يومان" : `باقي ${days} أيام`} لاستخدامها.`,
       cta: "عرض قسائمي", action: { type: "section", section: "vouchers" } };
   }
   if (target) {
