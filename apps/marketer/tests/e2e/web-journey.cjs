@@ -1669,6 +1669,7 @@ const server = http.createServer((q, r) => {
   // Used and expired vouchers are folded under «القسائم السابقة» while some are usable.
   const pastVouchers = page.getByRole("button", { name: "القسائم السابقة، 2", exact: true });
   await page.getByText("جارٍ تحميل القسائم…", { exact: true }).waitFor();
+  for (let wait = 0; prizeAsks.length < 2 && wait < 100; wait++) await page.waitForTimeout(100);
   assert.equal(prizeAsks.length, 2, "both lists above are still being read");
   // Still for ten frames, then the press at its middle, which the smaller drawing of a pressed control does not move.
   const pastMiddle = () => pastVouchers.evaluate((node) => { const box = node.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
