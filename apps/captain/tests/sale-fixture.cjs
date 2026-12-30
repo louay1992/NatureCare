@@ -34,8 +34,9 @@ function saleFixture(endpoint, body, catalog, offers = {}) {
 }
 
 async function openCategory(page, category) {
-  const browse = page.getByTestId("sale-browse");
-  if (await browse.isVisible()) await browse.click();
+  // Inside a category its others stand over the list; the way back leads to all of them.
+  const back = page.getByRole("button", { name: "عد إلى التصنيفات", exact: true });
+  if (await back.isVisible()) await back.click();
   await page.getByTestId("sale-directory").getByRole("button", { name: category, exact: true }).click();
 }
 

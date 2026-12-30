@@ -3,7 +3,7 @@
 import type { NumberTone } from "../../../../packages/naturecare-ui/src/leaf/Numbers";
 import type { OrderReply } from "../../../../packages/naturecare-ui/src/orderConfirmation";
 import { countAr } from "./arabic.ts";
-import { adminPayment, awaitingPayment, cashDue, fulfillmentNote, openStatuses, walletPaid } from "./model.ts";
+import { adminPayment, awaitingPayment, cashDue, fulfillmentNote, openStatuses, statusLook, walletPaid } from "./model.ts";
 import { clock, customerAsked, dayLabel, isDue, unseen, windowLabel, type Decision, type Followup, type RevisionAlert } from "./operations34.ts";
 import { isShipping, shippingActionLabel } from "./shipping.ts";
 import { canRestore } from "./operations.ts";
@@ -13,7 +13,7 @@ import type { Order } from "./types.ts";
 /** What the app knows about an order beside the order itself. */
 export type Known = {
   reply?: OrderReply; /** His warehouse does not hold all of it. */ hold?: boolean; wait?: OrderWaitLine[]; /** Its goods just arrived. */ ready?: boolean;
-  revision?: RevisionAlert; call?: Followup; postpone?: Followup; decision?: Decision; express?: "offered" | "rapid"; /** Something about it is being saved now. */ saving?: boolean;
+  revision?: RevisionAlert; call?: Followup; postpone?: Followup; decision?: Decision; express?: "offered" | "rapid"; /** Its own time in words. */ fast?: string; /** It was sold as a fast delivery: its price, products and captain change only at the office. */ locked?: boolean; /** Something about it is being saved now. */ saving?: boolean; /** Its delivery was sent and no answer came: neither delivered nor not. */ unsure?: boolean;
   /** Pieces in its bag, when he has begun it. */ bag?: { have: number; all: number }; /** He keeps amounts to himself. */ hidden?: boolean; /** His cards show the order's note. */ note?: boolean; now?: number;
 };
 export type Take = { kind: "cash" | "free" | "wait" | "stop"; due: number; say: string; why: string; sham: boolean };
@@ -40,6 +40,7 @@ export function amountOf(o: Order, known: Known, money: (n: number) => string): 
   if (gone) return { text: gone, tone: "off" };
   if (o.status === "delivered") { const got = cashDue(o); return { text: got > 0 ? (known.hidden ? HIDDEN : money(got)) : "سُلّم", tone: "done" }; }
   const it = take(o, known.reply);
+  if (known.unsure) return { text: it.due ? "لا تحصّل الآن" : "لا تكرّره", tone: "wait" };
   return it.kind === "cash" ? { text: known.hidden ? HIDDEN : money(it.due), tone: "" } : { text: it.say, tone: it.kind };
 }
 export const HIDDEN = "•••••";
@@ -47,17 +48,19 @@ export const HIDDEN = "•••••";
 export function rowTone(o: Order, known: Known): NumberTone {
   if (o.status === "delivered") return "done";
   if (over[o.status]) return "off";
+  if (known.unsure) return "wait";
   const it = take(o, known.reply).kind;
   return it === "stop" ? "stop" : known.hold || known.wait?.length || it === "wait" ? "wait" : it === "free" ? "free" : "";
 }
 
-export type ActKey = "offer" | "stopped" | "call" | "resume" | "hold" | "review" | "payment" | "start" | "retry" | "customer" | "ship" | "receipt" | "restore";
+export type ActKey = "check" | "offer" | "stopped" | "call" | "resume" | "hold" | "review" | "payment" | "start" | "retry" | "customer" | "ship" | "receipt" | "restore";
 export type Act = { key: ActKey; label: string; icon: string };
 const act = (key: ActKey, label: string, icon: string): Act => ({ key, label, icon });
 /** The one thing to do next with it. What stops the order comes first, then what cannot wait, then the way to the customer. */
 export function actOf(o: Order, known: Known): Act | undefined {
   const now = known.now ?? Date.now();
   if (o.status === "delivered") return act("receipt", "الإيصال", "receipt");
+  if (known.unsure) return act("check", "تحقّق من النتيجة", "refresh");
   if (o.status === "cancelled") return canRestore(o) ? act("restore", "استرجاع الطلب", "undo") : undefined;
   if (!openStatuses.includes(o.status)) return undefined;
   if (known.express === "offered") return act("offer", "راجع العرض السريع", "flash");
@@ -107,12 +110,15 @@ export function linesOf(o: Order, known: Known, money: (n: number) => string): L
   const now = known.now ?? Date.now(), out: Line[] = [], open = openStatuses.includes(o.status);
   const add = (key: string, icon: string, text: string, tone?: Line["tone"]) => out.push(tone ? { key, icon, text, tone } : { key, icon, text });
   if (!open) return out;
+  if (known.unsure) add("unsure", "hourglass", "أُرسل تسليمه ولم يصل الردّ");
   if (known.saving) add("saving", "hourglass", "يُحفظ الآن", "quiet");
   const change = changeLine(o, known, money);
   if (change) out.push(change);
-  if (known.express) add("express", "flash", known.reply?.risk ? "توصيل سريع، اقتربت مهلته" : "توصيل سريع", known.reply?.risk ? "bad" : undefined);
+  if (known.fast || known.express) add("express", "flash", known.fast || (known.reply?.risk ? "توصيل سريع، اقتربت مهلته" : "توصيل سريع"), known.reply?.risk ? "bad" : undefined);
   if (known.decision && known.decision.status !== "open" && !known.decision.seen) add("decision", "msg", "ردّت الإدارة على طلبك", "info");
   else if (known.decision?.status === "open") add("decision", "msg", "بانتظار قرار الإدارة", "quiet");
+  // «للمتابعة» gathers three states: what his last attempt came to, and when.
+  if (["no_answer", "closed", "other"].includes(o.status)) { const was = statusLook(o), at = o.attempt_at ?? o.status_at; add("attempt", was.icon, at ? `${was.label} ${ago(at, now)}` : was.label); }
   const later = known.postpone;
   if (later) add("postpone", "calendar", isDue(later, now) ? "مؤجّل، وحان وقت التواصل معه" : `مؤجّل: ${later.deliver_from ? windowLabel(later.deliver_from, later.deliver_to, now) : timeOf(later.due_at, now)}${later.confirmed ? "" : "، موعد مقترح"}`, isDue(later, now) ? undefined : "info");
   else if (known.call) {

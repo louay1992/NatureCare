@@ -11,24 +11,24 @@ import { L, LeafIcon } from "./text";
 
 type Written = React.Ref<React.ElementRef<typeof TextInput>>;
 export type FieldProps = Omit<TextInputProps, "style"> & {
-  label?: string; /** Said by a screen reader when nothing is written over the field. */ name?: string; help?: string; error?: string;
-  /** Figures: large, in the middle, from the left. */ figures?: boolean; optional?: boolean; unit?: string;
+  label?: string; /** Said by a screen reader when nothing is written over the field. */ name?: string; help?: string; error?: string; /** Its edge says no, and the words stand elsewhere (two fields refused together). */ wrong?: boolean;
+  /** Figures: large, in the middle, from the left. */ figures?: boolean; /** A number or a secret written from the left, at the size of words. */ ltr?: boolean; optional?: boolean; unit?: string;
   /** Inside the field, at its far end. */ end?: React.ReactNode; icon?: string; style?: StyleProp<ViewStyle>; ref?: Written;
 };
-export function Field({ label, name, help, error, figures, optional, unit, end, icon, style, multiline, onFocus, onBlur, editable = true, ref, ...input }: FieldProps) {
+export function Field({ label, name, help, error, wrong, figures, ltr, optional, unit, end, icon, style, multiline, onFocus, onBlur, editable = true, ref, ...input }: FieldProps) {
   const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, [on, setOn] = useState(false);
-  const edge = error ? c.red : on ? c.action : c.field, size = (figures ? 24 : 16) * scale;
+  const edge = error || wrong ? c.red : on ? c.action : c.field, size = (figures ? 24 : 16) * scale;
   return (
     <View style={style}>
       {!!label && <L weight={700} style={{ marginBottom: 6 }}>{label}{optional ? <L color={c.muted} size={13}>{"، اختياري"}</L> : null}</L>}
       <View style={[rtlRow, { minHeight: multiline ? 92 : 54, borderRadius: FIELD, borderWidth: 1.5, borderColor: edge, backgroundColor: editable ? c.bg : c.wash, paddingHorizontal: 16, gap: 10, alignItems: multiline ? "flex-start" : "center",
-        boxShadow: on ? `0px 0px 0px 4px ${alpha(error ? c.red : c.action, 0.16)}` : undefined }]}>
+        boxShadow: on ? `0px 0px 0px 4px ${alpha(error || wrong ? c.red : c.action, 0.16)}` : undefined }]}>
         {!!icon && <LeafIcon name={icon} size={21} color={c.muted} />}
         <TextInput {...input} ref={ref} multiline={multiline} editable={editable} accessibilityLabel={input.accessibilityLabel ?? name ?? label} accessibilityHint={error || help}
           placeholderTextColor={c.muted} selectionColor={c.action} maxFontSizeMultiplier={figures ? 1.2 : undefined}
           onFocus={(event) => { setOn(true); onFocus?.(event); }} onBlur={(event) => { setOn(false); onBlur?.(event); }}
           style={{ flex: 1, minWidth: 0, minHeight: multiline ? 88 : 50, paddingVertical: multiline ? 12 : 6, paddingHorizontal: 0, color: c.text, fontSize: size, fontFamily: figures ? theme.font.bold : theme.font.regular, fontWeight: "normal",
-            textAlign: figures ? "center" : "right", writingDirection: figures ? "ltr" : "rtl", textAlignVertical: multiline ? "top" : "center", lineHeight: multiline ? size * 1.6 : undefined, ...({ outlineStyle: "none" } as object) }} />
+            textAlign: figures ? "center" : ltr ? "left" : "right", writingDirection: figures || ltr ? "ltr" : "rtl", textAlignVertical: multiline ? "top" : "center", lineHeight: multiline ? size * 1.6 : undefined, ...({ outlineStyle: "none" } as object) }} />
         {!!unit && <L color={c.muted} size={14} style={{ flexShrink: 0 }}>{unit}</L>}
         {end}
       </View>
@@ -37,11 +37,11 @@ export function Field({ label, name, help, error, figures, optional, unit, end, 
   );
 }
 
-/** Looks for something in the page under it. */
-export function SearchField({ value, onChange, label, placeholder, testID, autoFocus, end, onSubmit, ref }: { value: string; onChange: (text: string) => void; label: string; placeholder?: string; testID?: string; autoFocus?: boolean; end?: React.ReactNode; onSubmit?: () => void; ref?: Written }) {
+/** Looks for something in the page under it. `quiet`: a page that is a search first (every section, the settings) shows it as a leaf, and its edge comes when he writes. */
+export function SearchField({ value, onChange, label, placeholder, testID, autoFocus, end, onSubmit, quiet, ref }: { quiet?: boolean; value: string; onChange: (text: string) => void; label: string; placeholder?: string; testID?: string; autoFocus?: boolean; end?: React.ReactNode; onSubmit?: () => void; ref?: Written }) {
   const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, [on, setOn] = useState(false);
   return (
-    <View style={[rtlRow, { minHeight: 50, paddingRight: 16, paddingLeft: 4, gap: 8, borderWidth: 1.5, borderColor: on ? c.action : c.field, backgroundColor: c.bg, boxShadow: on ? `0px 0px 0px 4px ${alpha(c.action, 0.16)}` : undefined }, leaf("track")]}>
+    <View style={[rtlRow, { minHeight: 50, paddingRight: 16, paddingLeft: 4, gap: 8, borderWidth: 1.5, borderColor: on ? c.action : quiet ? "transparent" : c.field, backgroundColor: quiet && !on ? c.wash : c.bg, boxShadow: on ? `0px 0px 0px 4px ${alpha(c.action, 0.16)}` : undefined }, leaf("track")]}>
       <LeafIcon name="search" size={21} color={c.muted} />
       <TextInput ref={ref} testID={testID} accessibilityLabel={label} placeholder={placeholder ?? label} placeholderTextColor={c.muted} selectionColor={c.action} value={value} onChangeText={onChange} autoFocus={autoFocus} returnKeyType="search" onSubmitEditing={onSubmit}
         onFocus={() => setOn(true)} onBlur={() => setOn(false)}

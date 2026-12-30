@@ -1,6 +1,6 @@
 // The fast delivery, from its line on the round's page to the offer he answers. One place on the page, always the same height: whether he takes
 // offers, the offer that waits for his answer, or the fast order that is his now, with the time that is left.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useEffectEvent, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, leaf, useDew, useLeaf, useLetters } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
@@ -51,8 +51,8 @@ export function FastStrip({ job, offset, money, hidden }: { job: FastJob; offset
 }
 
 /** The one place of the fast delivery on the round's page. */
-export function FastSlot({ fast, orders, offline, hidden, money, leadId, quiet, onSettings, onOffer, onOrder, onCustomer, onStart }: {
-  fast: FastDeliveries; orders: Order[]; offline: boolean; hidden: boolean; money: (n: number) => string; /** The order that stands on the leaf already says its own time there. */ leadId?: string;
+export function FastSlot({ fast, onStopped, orders, offline, hidden, money, leadId, quiet, onSettings, onOffer, onOrder, onCustomer, onStart }: {
+  fast: FastDeliveries; onStopped: (was: Shift) => void; orders: Order[]; offline: boolean; hidden: boolean; money: (n: number) => string; /** The order that stands on the leaf already says its own time there. */ leadId?: string;
   /** Closing his round: nothing is said while he takes no offers. */ quiet?: boolean; onSettings: () => void; onOffer: (job: FastJob) => void; onOrder: (order: Order) => void; onCustomer: (order: Order) => void; onStart: (order: Order) => void;
 }) {
   const offer = fast.offers[0], mine = fast.jobs.filter((job) => (job.phase === "accepted" || job.phase === "moving" || job.phase === "review") && orders.some((o) => o.id === job.id)).sort((a, b) => Date.parse(deadlineOf(a)?.at ?? a.due) - Date.parse(deadlineOf(b)?.at ?? b.due));
@@ -61,13 +61,20 @@ export function FastSlot({ fast, orders, offline, hidden, money, leadId, quiet, 
   if (live) { const o = order(live)!; return <FastCard job={live} order={o} offset={fast.offset} money={money} hidden={hidden} onPress={() => onOrder(o)} act={live.phase === "accepted" ? { label: "انطلق", go: () => onStart(o) } : { label: "إلى الزبون", go: () => onCustomer(o) }} />; }
   if (stuck) return <Slot><Row testID="fast-review" icon="hourglass" tone="warn" title={`الطلب ${stuck.number} عند الإدارة`} note="فات موعد انطلاقه، انتظر قرارها" onPress={() => onOrder(order(stuck)!)} chevron={false} style={{ flex: 1 }} /></Slot>;
   if (quiet && !fast.ready) return null;
-  return <Reception fast={fast} offline={offline} onSettings={onSettings} />;
+  return <Reception fast={fast} onStopped={onStopped} offline={offline} onSettings={onSettings} />;
 }
 function Slot({ children }: { children: React.ReactNode }) {
   return <View testID="express-captain" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 4, minHeight: 62, marginTop: -6, marginBottom: 8 }}>{children}</View>;
 }
+export type Shift = { areas: string[]; minutes: number };
+/** No new offers from now on; what he had chosen goes with the news, so that one press brings it back. */
+async function stopNew(fast: FastDeliveries, said: (was: Shift) => void) {
+  const shift = fast.snapshot?.shift, was = { areas: shift?.areas ?? [], minutes: shift ? Math.max(0, Math.round((Date.parse(shift.until_at) - Date.now() - fast.offset) / 60_000)) : 0 }, ok = await fast.run("shift", { areas: [], minutes: 1 });
+  if (ok) said(was);
+  return ok;
+}
 /** The switch turns new offers off at once; to turn them on he says where and for how long. */
-function Reception({ fast, offline, onSettings }: { fast: FastDeliveries; offline: boolean; onSettings: () => void }) {
+function Reception({ fast, onStopped, offline, onSettings }: { fast: FastDeliveries; onStopped: (was: Shift) => void; offline: boolean; onSettings: () => void }) {
   const { ready: phone } = useRingReady(), shift = fast.snapshot?.shift, names = (fast.snapshot?.areas ?? []).filter((a) => shift?.areas.includes(a.id)).map((a) => a.name), on = fast.ready;
   const where = names.length > 2 ? `${names.length} مناطق` : names.length === 2 && names.join("").length > 14 ? "منطقتان" : say(names);
   const words = fast.disabled || offline ? (on || shift?.areas.length ? "لا عروض بلا اتصال" : "يلزم اتصال") : !fast.snapshot ? (fast.error ? "تعذّر التحديث" : "نتحقّق منه") : !on ? "متوقف، ولا تصلك عروض" : phone && entry(phone).state === "stop" ? "هاتفك لن يرن" : `${where}، ${untilWord(shift!.until_at)}`;
@@ -75,7 +82,7 @@ function Reception({ fast, offline, onSettings }: { fast: FastDeliveries; offlin
     <Slot>
       <Row testID="express-settings" icon="flash" title="التوصيل السريع" note={words} tone={on ? undefined : "plain"} label={`التوصيل السريع، ${words}. المناطق والمدة`} onPress={onSettings} chevron={false} style={{ flex: 1 }} />
       <Squeeze testID="fast-switch" accessibilityRole="switch" accessibilityLabel="استقبال العروض السريعة" accessibilityState={{ checked: on, busy: fast.busy === "shift", disabled: fast.disabled || !fast.snapshot }} aria-checked={on} disabled={fast.disabled || !fast.snapshot || !!fast.busy}
-        onPress={() => (on ? void fast.run("shift", { areas: [], minutes: 1 }) : onSettings())} face={[{ width: 64, height: 56, alignItems: "center", justifyContent: "center" }]}>
+        onPress={() => (on ? stopNew(fast, onStopped) : onSettings())} face={[{ width: 64, height: 56, alignItems: "center", justifyContent: "center" }]}>
         <Mark kind="switch" on={on} />
       </Squeeze>
     </Slot>
@@ -108,7 +115,7 @@ function FastCard({ job, order, offset, money, hidden, onPress, act, more = 0 }:
 
 const LONG: [string, string][] = [["60", "ساعة"], ["120", "ساعتان"], ["240", "4 ساعات"], ["1440", "لآخر اليوم"]];
 /** Where and for how long he takes new offers. What he carries is not touched by it. */
-export function FastSheet({ fast, hidden, money, onRing, onClose }: { fast: FastDeliveries; hidden: boolean; money: (n: number) => string; onRing: () => void; onClose: () => void }) {
+export function FastSheet({ fast, onStopped, hidden, money, onRing, onClose }: { fast: FastDeliveries; onStopped: (was: Shift) => void; hidden: boolean; money: (n: number) => string; onRing: () => void; onClose: () => void }) {
   const { snapshot, ready: on, busy } = fast, shift = snapshot?.shift, areas = snapshot?.areas ?? [], { ready: phone } = useRingReady(), way = phone && entry(phone), { offset } = fast;
   const [picked, setPicked] = useState<string[]>(), [minutes, setMinutes] = useState<string>(), [opened] = useState(() => Date.now());
   const chosen = picked ?? shift?.areas ?? [], long = minutes ?? "120", changed = !!picked || !!minutes, saving = busy === "shift";
@@ -119,7 +126,7 @@ export function FastSheet({ fast, hidden, money, onRing, onClose }: { fast: Fast
       footer={!snapshot || fast.disabled ? <LeafButton kind="second" label="أغلق" onPress={onClose} /> : (
         <View style={{ gap: 10 }}>
           {(!on || changed) && <LeafButton testID="shift-save" icon="flash" label={on ? "احفظ المناطق والمدة" : "ابدأ استقبال العروض"} busy={saving && !!chosen.length} soft={!chosen.length} hint={chosen.length ? undefined : "اختر منطقة واحدة على الأقل"} disabled={!chosen.length} onPress={() => void save({ areas: chosen, minutes: Number(long) })} />}
-          {on && <LeafButton testID="shift-stop" kind="second" label="أوقف العروض الجديدة" busy={saving && !changed} disabled={saving} onPress={() => void save({ areas: [], minutes: 1 })} />}
+          {on && <LeafButton testID="shift-stop" kind="second" label="أوقف العروض الجديدة" busy={saving && !changed} disabled={saving} onPress={() => void stopNew(fast, onStopped).then((ok) => { if (ok) onClose(); })} />}
         </View>
       )}>
       <View style={{ gap: 4 }}>
@@ -143,9 +150,12 @@ export function FastSheet({ fast, hidden, money, onRing, onClose }: { fast: Fast
 }
 
 /** One offer: where, how much, how long, and the three times it hangs on. */
-export function FastOffer({ fast, id, order, near, hidden, money, onOrder, onClose }: {
-  fast: FastDeliveries; id: string; /** It is his already. */ order?: Order; /** Orders he carries to the same area. */ near: Order[]; hidden: boolean; money: (n: number) => string; onOrder: (order: Order) => void; onClose: () => void;
+export function FastOffer({ fast, id, order, near, hidden, money, onOrder, onSay, onClose }: {
+  fast: FastDeliveries; id: string; /** It is his already. */ order?: Order; /** Orders he carries to the same area. */ near: Order[]; hidden: boolean; money: (n: number) => string; onOrder: (order: Order) => void; onSay: (text: string) => void; onClose: () => void;
 }) {
+  const [said, setSaid] = useState(false), openIt = useEffectEvent((o: Order) => onOrder(o));
+  // What he has just accepted is his: the offer gives way to the page of the order.
+  useEffect(() => { if (said && order) openIt(order); }, [said, order]);
   const [show, setShow] = useState(false), [last, setLast] = useState<FastJob>(), found = fast.job(id), job = found ?? last, dew = useDew(), { width } = useWindowDimensions(), c = useLeaf();
   if (found && found !== last) setLast(found);
   const open = found?.phase === "offered" && !order, left = useLeft(open ? found.reply : undefined, fast.offset);
@@ -173,8 +183,8 @@ export function FastOffer({ fast, id, order, near, hidden, money, onOrder, onClo
         </View>
       </View>}
       foot={<View style={{ gap: 4 }}>
-        <LeafButton testID="fast-accept" icon="flash" label="اقبل العرض" busy={fast.busy === "accept"} disabled={!!fast.busy || !left || fast.disabled} onPress={() => void fast.run("accept", { order: id, note: undefined })} />
-        <LeafButton testID="fast-decline" kind="text" label="أعتذر عنه" busy={fast.busy === "decline"} disabled={!!fast.busy || fast.disabled} onPress={() => void fast.run("decline", { order: id, note: undefined }).then((done) => { if (done) onClose(); })} />
+        <LeafButton testID="fast-accept" icon="flash" label="اقبل العرض" busy={fast.busy === "accept"} disabled={!!fast.busy || !left || fast.disabled} onPress={() => void fast.run("accept", { order: id, note: undefined }).then((ok) => { if (ok) { setSaid(true); onSay(`الطلب ${job.number} معك. انطلق به قبل ${clock(job.start)}`); } })} />
+        <LeafButton testID="fast-decline" kind="text" label="أعتذر عنه" busy={fast.busy === "decline"} disabled={!!fast.busy || fast.disabled} onPress={() => void fast.run("decline", { order: id, note: undefined }).then((ok) => { if (ok) { onSay("اعتذرت عن العرض، وتبحث الإدارة عن كابتن آخر"); onClose(); } })} />
       </View>}>
       {fast.disabled && <Note icon="unavailable" tone="warn" title="بلا اتصال، فلا يصل قبولك الآن" style={{ marginBottom: 12 }}>المهلة تمضي عند الإدارة.</Note>}
       {!!fast.error && <Note icon="info" tone="bad" alert style={{ marginBottom: 12 }}>{fast.error}</Note>}

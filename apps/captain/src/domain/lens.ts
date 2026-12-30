@@ -30,16 +30,16 @@ export const sortChoices: Record<LensKey, SortChoice[]> = {
   assigned: [
     { key: "oldest", label: "الأقدم إسناداً", hint: "الذي ينتظر أكثر أولاً", icon: "hourglass" },
     { key: "route", label: "الأقرب لمسار اليوم", hint: "مناطق فيها توصيلاتك الجارية أولاً", icon: "truck" },
-    { key: "amount", label: "الأعلى مبلغاً", hint: "أكبر تحصيل أولاً", icon: "cash" },
+    { key: "amount", label: "الأعلى تحصيلاً", hint: "أكبر تحصيل أولاً", icon: "cash" },
     { key: "pieces", label: "الأكثر قطعاً", hint: "الطلبات الكبيرة أولاً", icon: "box" },
     { key: "newest", label: "الأحدث", hint: "آخر ما أُسند إليك أولاً", icon: "inbox" },
     manual,
   ],
   in_delivery: [
-    { key: "plan", label: "وقتك المخطط", hint: "الأقرب موعداً أولاً، ثم بلا وقت", icon: "hourglass" },
-    { key: "note", label: "ملاحظتك الخاصة", hint: "الطلبات بنفس الملاحظة معاً", icon: "note" },
+    { key: "plan", label: "ترتيب الجولة", hint: "كما تمشيها: ما خططت له موعداً أولاً، ثم الأقدم", icon: "motorcycle" },
+    { key: "note", label: "حسب ملاحظتي", hint: "الطلبات بنفس الملاحظة معاً", icon: "note" },
     { key: "started", label: "الأقدم بدءاً", hint: "ما بدأت توصيله قبل غيره أولاً", icon: "truck" },
-    { key: "amount", label: "الأعلى مبلغاً", hint: "أكبر تحصيل أولاً", icon: "cash" },
+    { key: "amount", label: "الأعلى تحصيلاً", hint: "أكبر تحصيل أولاً", icon: "cash" },
     manual,
   ],
   followup: [
@@ -50,7 +50,7 @@ export const sortChoices: Record<LensKey, SortChoice[]> = {
   ],
   postponed: [
     { key: "soonest", label: "الموعد الأقرب", hint: "ما يحين وقته أولاً", icon: "hourglass" },
-    { key: "amount", label: "الأعلى مبلغاً", hint: "أكبر تحصيل أولاً", icon: "cash" },
+    { key: "amount", label: "الأعلى تحصيلاً", hint: "أكبر تحصيل أولاً", icon: "cash" },
   ],
   done: [
     { key: "newest", label: "الأحدث", hint: "آخر ما انتهى أولاً", icon: "checkc" },

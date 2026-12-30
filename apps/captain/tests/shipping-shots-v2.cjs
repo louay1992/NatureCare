@@ -4,6 +4,7 @@ const { chromium } = require("playwright");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+const { openPrefs, applyPrefs, leavePrefs } = require("./pref-steps.cjs");
 (async () => {
   const dist = path.resolve(__dirname, "../dist/web"), out = path.resolve(process.argv[2] || "test-results/shipping-v2");
   const batch = Number(process.env.BATCH || 1);
@@ -126,12 +127,8 @@ const http = require("node:http");
   page.on("pageerror", (e) => errors.push(e.message));
   const shot = async (name, full = false) => { await page.waitForTimeout(600); await page.screenshot({ path: path.join(out, name + ".png"), fullPage: full }); console.log("shot", name); };
   const tap = async (loc) => { await loc.first().scrollIntoViewIfNeeded().catch(() => {}); await loc.first().click(); await page.waitForTimeout(450); };
-  // The screen's «N تغييرات» bar: «مراجعة» lists the changes, «اعتماد التفضيلات» applies them all (cards included).
-  const applyAll = async () => {
-    await tap(page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }));
-    await tap(page.getByTestId("prefs-review-apply"));
-    await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-  };
+  // The bar at the foot of the settings keeps everything that waits, what the shipping cards hold included.
+  const applyAll = () => applyPrefs(page);
   const card = (n) => page.getByTestId("order-" + uid(n));
   const reveal = async (n) => { for (let i = 0; i < 14 && !(await card(n).count()); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 420); await page.waitForTimeout(220); } await card(n).scrollIntoViewIfNeeded(); };
   const openSheet = async (n, label) => { await reveal(n); await tap(card(n).getByRole("button", { name: label, exact: true })); await page.getByText(/شحن الطلب #/).first().waitFor({ timeout: 6000 }); await page.waitForTimeout(400); };
@@ -144,9 +141,9 @@ const http = require("node:http");
     await page.getByText("الطلبات", { exact: true }).last().click();
     await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
     if (process.env.THEME) { // THEME=night|coast: pick the theme through the app's own preferences, then come back
-      await page.getByRole("button", { name: "تخصيص عرض الطلبات" }).first().click();
+      await openPrefs(page, "look");
       await tap(page.getByTestId("theme-" + process.env.THEME)); await applyAll(); await page.waitForTimeout(1200);
-      await page.getByRole("button", { name: /^رجوع إلى / }).first().click(); await page.waitForTimeout(600);
+      await leavePrefs(page); await page.waitForTimeout(600);
       await page.getByText("الطلبات", { exact: true }).last().click(); await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
     }
     if (batch === 1) {
@@ -230,8 +227,7 @@ const http = require("node:http");
       await closeSheet();
     }
     if (batch === 6) {
-      await page.getByText("حسابي", { exact: true }).last().click(); await page.waitForTimeout(800);
-      await page.getByText("تفضيلات الكابتن").first().click(); await page.waitForTimeout(800); await page.getByTestId("pref-sections").getByText("الشحن", { exact: true }).first().click(); await page.waitForTimeout(600);
+      await openPrefs(page, "shipping"); await page.waitForTimeout(600);
       const st = page.getByTestId("shipping-settings");
       for (let i = 0; i < 25 && !(await st.isVisible().catch(() => false)); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 600); await page.waitForTimeout(200); }
       await st.scrollIntoViewIfNeeded(); await shot("6-01-settings-days");
@@ -241,8 +237,7 @@ const http = require("node:http");
       await shot("6-03-reminder-template");
     }
     if (batch === 7) { // collection fees per company, in the shipping settings
-      await page.getByText("حسابي", { exact: true }).last().click(); await page.waitForTimeout(800);
-      await page.getByText("تفضيلات الكابتن").first().click(); await page.waitForTimeout(800); await page.getByTestId("pref-sections").getByText("الشحن", { exact: true }).first().click(); await page.waitForTimeout(600);
+      await openPrefs(page, "shipping"); await page.waitForTimeout(600);
       const card7 = page.getByTestId("shipping-fees");
       for (let i = 0; i < 30 && !(await card7.isVisible().catch(() => false)); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 600); await page.waitForTimeout(200); }
       await card7.scrollIntoViewIfNeeded(); await page.waitForTimeout(500); await shot("7-01-fees-companies");

@@ -8,6 +8,10 @@ type Group = { key: string; orders: Order[] };
 export type Kept = { ids: string[]; lead?: string };
 export type Walk = { /** The whole round, in the order he walks it. */ list: Order[]; /** The customer he is on his way to. */ lead?: Order; /** Not to be handed over now. */ stopped: Order[]; /** The order he fixed himself, while it can still be the next. */ pinned: string };
 
+const eta = (o: Order) => Date.parse(o.captain_eta || "") || Number.MAX_SAFE_INTEGER;
+/** Before he puts them in order himself: those he planned a time for, then the one he was given first. */
+export const byPlan = (a: Order, b: Order) => eta(a) - eta(b) || Date.parse(a.created_at) - Date.parse(b.created_at) || a.order_no - b.order_no;
+
 export function walkRound({ groups, signals, now, manual, pin, kept }: { groups: Group[]; signals: RouteSignals; now: number; manual: ReadonlyMap<string, number>; pin: string; kept?: Kept }): Walk {
   const at = pin ? groups.find((g) => g.orders.some((o) => o.id === pin)) : undefined;
   // An order he fixed brings its own area before the others, for as long as it stands.

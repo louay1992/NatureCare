@@ -29,7 +29,7 @@ async function copy(value: string) {
   buzz("success");
 }
 
-type Source = { order: Order; onMethod: () => void; /** A question to the administration about this order. */ onDecide?: () => void } | { row: PaymentRequestRow } | { initial: TsaIntent };
+type Source = { order: Order; /** Without it the way to pay cannot change here. */ onMethod?: () => void; /** A question to the administration about this order. */ onDecide?: () => void } | { row: PaymentRequestRow } | { initial: TsaIntent };
 export type PaymentSimulation = (intent: TsaIntent, update: (next: TsaIntent) => void) => React.ReactNode;
 type Props = {
   request: typeof api.tsaPayment;

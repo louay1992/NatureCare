@@ -6,6 +6,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { watchGrounds } = require("./grounds.cjs");
 const { watchLetters } = require("./letters.cjs");
+const prefSteps = require("./pref-steps.cjs");
 // A quick action past the first three folds behind «المزيد» unless it has waiting work (8 December 2026): open the fold
 // when the action is not on screen.
 async function unfoldQuick(page, id) {
@@ -912,19 +913,24 @@ async function unfoldQuick(page, id) {
       await page.getByTestId("telecom-phone").fill("٠٩٩٩٠٠٠١١١");
       await page.getByTestId("telecom-amount-100").click();
       await page.getByTestId("telecom-review").click();
-      await page.getByText("المطلوب بعد الإضافة").waitFor();
+      await page.getByText("تحصّل منه الآن").waitFor();
       const confirm=page.getByTestId("telecom-confirm");
       assert.match(await confirm.innerText(),/113/);
       await page.screenshot({path:path.join(out,"captain-telecom.png")});
+      // The cash is in his hand when he says so by holding; a touch sends nothing.
       await confirm.click();
-      await page.getByText("بانتظار التأكيد").waitFor();
+      await page.waitForTimeout(300);
+      assert.equal(calls.filter(c=>c.path.endsWith("/captain_telecom_reserve")).length,0);
+      await confirm.click({delay:3250});
+      await page.getByText("بانتظار تأكيد الشركة").waitFor();
       ops34.ledger = [113,-113].map((amount, i) => ({
         seq: 90+i, at: now(), kind: "telecom", title: "خدمات الاتصالات", amount, currency: "ل.س",
         direction: i ? "out" : "in", before: i ? 113 : 0, after: i ? 0 : 113, source: "live", status: "posted"
       }));
       telecomRow.status="reject";
-      await page.getByText("أُلغي المبلغ المضاف إلى عهدتك.").waitFor();
-      await page.getByRole("button", { name: "كشف الحركات", exact: true }).click();
+      await page.getByText("أعد لصاحب الخط").waitFor();
+      await page.getByText("زادت ثم عادت كما كانت").waitFor();
+      await page.getByTestId("telecom-statement").click();
       await page.getByTestId("ledger-row-90").waitFor();
       await page.getByTestId("ledger-row-91").waitFor();
       assert.equal(calls.filter(c => c.path.endsWith("/captain_custody_log")).at(-1).body.p_kind, "telecom");
@@ -946,30 +952,13 @@ async function unfoldQuick(page, id) {
       await require("./confirmation-journey.cjs")({page,id,calls,base});
       await require("./field-journey.cjs")({page,id,calls,base,out});
       assert.deepEqual(errors,[]);
-      console.log("PASS Captain compact customer confirmation, isolated gestures, consent and read-only watch");
+      console.log("PASS Captain customer's answer from the order's page, consent and read-only watch");
       return;
     }
     const home = page.getByTestId("dashboard-screen");
-    // Preferences (2 December 2026): six sections, one draft, and the shared «N تغييرات · تجاهل · مراجعة» bar in the
-    // footer; «مراجعة» lists the changes and «اعتماد التفضيلات» applies them.
-    const prefSection = (title) => page.getByTestId("pref-sections").getByRole("radio", { name: new RegExp("^" + title) }).click();
-    const openPrefs = async (section) => {
-      await page.getByTestId("tab-account").click();
-      await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
-      await page.getByTestId("pref-sections").waitFor();
-      if (section) await prefSection(section);
-    };
-    // The way out of the preferences is «رجوع» (the bottom bar is not on them).
-    const leavePrefs = async () => {
-      await page.getByRole("button", { name: /^رجوع إلى / }).first().click();
-      await page.getByTestId("pref-sections").waitFor({ state: "detached" });
-    };
-    const applyPrefs = async () => {
-      if (!(await page.getByTestId("prefs-review").count())) await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-      await page.getByTestId("prefs-review-apply").click();
-      await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-      await page.getByTestId("changes-bar").waitFor({ state: "detached" });
-    };
+    // The settings: every section is a page of its own, all of them one draft, saved from the bar at the foot (pref-steps.cjs).
+    const prefSection = (id) => prefSteps.prefSection(page, id), openPrefs = (id) => prefSteps.openPrefs(page, id), leavePrefs = () => prefSteps.leavePrefs(page), applyPrefs = () => prefSteps.applyPrefs(page);
+    const backFromPrefs = () => page.getByTestId("preferences-screen").getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     // «اسحب للتأكيد»: drag the thumb toward the left (forward in Arabic) by a share of the track.
     const swipe = async (testID, share) => {
       const track = await page.getByTestId(testID).boundingBox();
@@ -983,9 +972,7 @@ async function unfoldQuick(page, id) {
       await page.mouse.up();
     };
     const verifyPreferencesWriteFailure = async () => {
-      await prefSection("المال");
-      await page.getByTestId("pref-section-money").getByText("السعر والربح",{exact:true}).first().click();
-      await page.getByTestId("pref-section-sale").waitFor();
+      await prefSection("sale");
     // A save that fails on the phone says so in Arabic and keeps the draft; the next try applies it.
     await page.getByTestId("pref-private-profit").click();
     await page.evaluate(() => {
@@ -996,15 +983,14 @@ async function unfoldQuick(page, id) {
         return window.__setItem.call(this, key, value);
       };
     });
-    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-    await page.getByTestId("prefs-review-apply").click();
-    await page.getByText("تعذّر حفظ التفضيلات على هذا الهاتف. بقيت تغييراتك هنا؛ حاول مجدداً.", { exact: true }).waitFor();
-    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor({ state: "attached" });
+    await page.getByTestId("prefs-save").click();
+    await page.getByTestId("prefs-error").getByText("تعذّر حفظ الإعدادات على هذا الهاتف. بقيت تغييراتك هنا، أعد المحاولة.", { exact: true }).waitFor();
+    await page.getByTestId("changes-bar").waitFor();
     await page.waitForTimeout(1700);
     await page.screenshot({ path: path.join(out, "preferences-error.png") });
     await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
     await applyPrefs();
-    assert.equal(await page.getByText(/^تعذّر حفظ التفضيلات/).count(), 0, "a successful retry clears the error");
+    assert.equal(await page.getByTestId("prefs-error").count(), 0, "a successful retry clears the error");
     };
     await home.waitFor();
     await page.waitForFunction(() => window.__snapshotWriteAttempts > 0);
@@ -1019,10 +1005,9 @@ async function unfoldQuick(page, id) {
       console.log("Captain exchange journey passed");
       return;
     }
-    const identity = page.getByTestId("captain-header-identity");
     const identityCard = page.getByTestId("profile-identity");
     const showProfile = async () => {await page.getByTestId("store-card").click();await identityCard.waitFor();};
-    const closeProfile = async () => {await page.getByTestId("sheet-panel").getByRole("button",{name:"إغلاق",exact:true}).click();await identityCard.waitFor({state:"hidden"});};
+    const closeProfile = async () => {await page.getByTestId("profile-screen").getByRole("button",{name:"رجوع إلى كل الأقسام",exact:true}).click();await identityCard.waitFor({state:"detached"});};
     const openSettings = page.getByTestId("open-hub");
     const backToAccount = page.getByRole("button", { name: "رجوع إلى حسابي", exact: true });
     const observeTransition = (destination) => page.evaluate(async (id) => {
@@ -1068,15 +1053,14 @@ async function unfoldQuick(page, id) {
     const entranceFrames = await entering;
     assert.ok(entranceFrames.some(({ x }) => x < -1), "settings enter from the left in RTL");
     assert.ok(entranceFrames.every(({ opacity }) => opacity >= 0.87), "content stays visible throughout the opening");
-    await identity.getByText("محمد التجريبي", { exact: true }).waitFor();
-    await identity.getByText("حلب", { exact: true }).waitFor();
     await showProfile();
     await identityCard.getByText("محمد التجريبي", { exact: true }).waitFor();
-    await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
+    await identityCard.getByText("حلب", { exact: true }).waitFor();
+    await identityCard.getByText("0991234567", { exact: true }).waitFor();
     await page.setViewportSize({ width: 375, height: 812 });
     await page.screenshot({ path: path.join(out, "captain-settings-identity.png") });
     await page.setViewportSize({ width: 812, height: 375 });
-    await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
+    await identityCard.getByText("0991234567", { exact: true }).waitFor();
     await closeProfile();
     await page.setViewportSize({ width: 390, height: 844 });
     const returning = observeTransition("account-screen");
@@ -1130,14 +1114,16 @@ async function unfoldQuick(page, id) {
     assert.ok(reducedFrames.length > 0 && reducedFrames.every(({ x, opacity }) => x === 0 && opacity === 1), "system reduce motion makes the opening immediate");
     ops34 = null;
     staffProvince = null;
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
-    await identity.getByText("حمص", { exact: true }).waitFor();
+    await page.getByTestId("hub-refresh").click();
     await showProfile();
-    await identityCard.getByText("حمص · 0991234567", { exact: true }).waitFor();
+    await identityCard.getByText("حمص", { exact: true }).waitFor();
+    await identityCard.getByText("0991234567", { exact: true }).waitFor();
     await closeProfile();
     staffProvince = "حلب";
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
-    await identity.getByText("حلب", { exact: true }).waitFor();
+    await page.getByTestId("hub-refresh").click();
+    await showProfile();
+    await identityCard.getByText("حلب", { exact: true }).waitFor();
+    await closeProfile();
     await page.getByTestId("tab-home").click();
     await home.waitFor();
     if (process.env.CAPTAIN_SETTINGS_MOTION_ONLY === "1") {
@@ -1675,60 +1661,63 @@ async function unfoldQuick(page, id) {
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
-    await page
-      .getByRole("button", { name: "رجوع إلى حسابي", exact: true })
-      .click();
+    await backFromPrefs();
     await page
       .getByRole("button", { name: "تفضيلات الكابتن", exact: true })
       .click();
-    // One draft for every preference: choosing a theme changes only the preview; the footer counts the change and the
-    // «المظهر» tile carries a dot. Leaving with it asks first, and «الخروج دون حفظ» drops it.
-    assert.equal(await page.getByTestId("prefs-footer").count(), 0, "no change: no footer (it shows only while something waits)");
+    // One draft for every setting: choosing colours changes only what is tried on the page; the bar at the foot says what
+    // waits, and its section carries a golden leaf. Leaving with it asks first, and «اخرج دون حفظها» drops it.
+    await page.getByTestId("pref-sections").waitFor();
+    assert.equal(await page.getByTestId("prefs-footer").count(), 0, "no change: no bar (it shows only while something waits)");
+    await prefSection("look");
     await page.getByTestId("theme-night").click();
     await page.getByTestId("theme-preview").waitFor();
     assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1);
     const bg = (id) => page.getByTestId(id).evaluate((e) => getComputedStyle(e).backgroundColor);
-    assert.notEqual(await bg("theme-preview"), await bg("captain-theme-cedar"), "the preview shows the night theme before it is applied");
-    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
-    await page.getByTestId("pref-sections").getByRole("radio", { name: "المظهر، فيه تغييرات غير معتمدة", exact: true }).waitFor();
+    assert.notEqual(await bg("theme-preview"), await bg("captain-theme-cedar"), "the line on the page wears the night colours before they are saved");
+    await page.getByTestId("changes-bar").getByText("ألوان التطبيق", { exact: true }).waitFor();
+    await page.getByTestId("changes-bar").getByLabel("من الأخضر إلى الليل", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "preferences-draft.png") });
-    // «مراجعة» lists the change before ← after; its undo takes it back and the review closes itself.
-    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
-    await page.getByLabel("الثيم: من أخضر NatureCare إلى ليل عميق", { exact: true }).waitFor();
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: path.join(out, "preferences-review.png") });
-    await page.getByRole("button", { name: "التراجع عن تغيير الثيم", exact: true }).click();
-    await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+    // One change is taken back from the bar itself; several are read before ← after, each with its own undo.
+    await page.getByTestId("changes-bar").getByRole("button", { name: "تراجع عن ألوان التطبيق", exact: true }).click();
     await page.getByTestId("changes-bar").waitFor({ state: "detached" });
     await page.getByTestId("theme-night").click();
-    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
+    await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
+    await page.getByTestId("changes-bar").getByText("تغييران لم يُحفظا", { exact: true }).waitFor();
+    await page.getByTestId("prefs-review-open").click();
+    await page.getByTestId("change-theme").getByLabel("من الأخضر إلى الليل", { exact: true }).waitFor();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, "preferences-review.png") });
+    await page.getByTestId("prefs-review").getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("prefs-review").waitFor({ state: "detached" });
+    await page.getByTestId("pref-section-look").getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByRole("button", { name: /^المظهر وحجم النص، .*تغيير لم يُحفظ/ }).waitFor();
     // Design evidence on two common phones: the bar, the review and the leave question.
     const draftsSize = page.viewportSize();
     for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
       await page.setViewportSize(viewport);
       await page.waitForTimeout(400);
       await page.screenshot({ path: path.join(out, `drafts-bar-${viewport.width}.png`) });
-      await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+      await page.getByTestId("prefs-review-open").click();
       await page.waitForTimeout(600);
       await page.screenshot({ path: path.join(out, `drafts-review-${viewport.width}.png`) });
       await page.getByTestId("prefs-review").getByRole("button", { name: "إغلاق", exact: true }).click();
       await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-      await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+      await backFromPrefs();
       await page.getByTestId("prefs-leave-apply").waitFor();
       await page.waitForTimeout(500);
       await page.screenshot({ path: path.join(out, `drafts-leave-${viewport.width}.png`) });
-      await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
+      await page.getByTestId("prefs-leave-stay").click();
+      await page.getByTestId("prefs-leave").waitFor({ state: "detached" });
       await page.getByTestId("changes-bar").waitFor();
     }
     await page.setViewportSize(draftsSize);
-    // Taking a row back in the review never moves its footer: the review keeps its height and only the rows glide.
-    await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-    await page.getByTestId("changes-bar").getByText("تغييران", { exact: true }).waitFor();
-    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    // Taking a row back in the review never moves its foot: the window keeps its height and only the rows move.
+    await page.getByTestId("prefs-review-open").click();
     await page.getByTestId("prefs-review-apply").waitFor();
     await page.waitForTimeout(500);
     const prefsApplyBefore = await page.getByTestId("prefs-review-apply").boundingBox();
-    await page.getByRole("button", { name: "التراجع عن تغيير حجم النص", exact: true }).click();
+    await page.getByRole("button", { name: "تراجع عن حجم النص", exact: true }).click();
     await page.waitForTimeout(90);
     await page.screenshot({ path: path.join(out, "drafts-undo-mid.png") });
     const prefsApplyMid = await page.getByTestId("prefs-review-apply").boundingBox();
@@ -1737,40 +1726,38 @@ async function unfoldQuick(page, id) {
     assert.ok(Math.abs(prefsApplyMid.y - prefsApplyBefore.y) < 2 && Math.abs(prefsApplyAfter.y - prefsApplyBefore.y) < 2, "the review footer stays put on undo");
     await page.getByTestId("prefs-review").getByRole("button", { name: "إغلاق", exact: true }).click();
     await page.getByTestId("prefs-review").waitFor({ state: "detached" });
-    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
-    await page.getByTestId("prefs-leave-apply").waitFor();
+    await page.getByTestId("changes-bar").getByText("ألوان التطبيق", { exact: true }).waitFor();
+    // The settings are a task of their own: the bottom bar is not on them, so the save button is the last thing.
+    const hiddenTab = await page.getByTestId("tab-orders").boundingBox();
+    assert.ok(!hiddenTab || hiddenTab.y >= page.viewportSize().height, "the bottom bar has left the foot of the settings");
+    await backFromPrefs();
+    await page.getByTestId("prefs-leave-discard").waitFor();
     await page.screenshot({ path: path.join(out, "preferences-leave.png") });
-    await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
-    await page.getByTestId("prefs-leave-apply").waitFor({ state: "detached" });
-    // The preferences are a task of their own: the bottom bar is not on them, so the apply button is the last thing.
-    assert.equal(await page.getByTestId("tab-orders").count(), 0, "no bottom bar under the preferences footer");
-    await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     await page.getByTestId("prefs-leave-discard").click();
     await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).waitFor();
-    assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1, "leaving without saving keeps the applied theme");
-    await openPrefs();
+    assert.equal(await page.getByTestId("captain-theme-cedar").count(), 1, "leaving without saving keeps the colours he had");
+    await openPrefs("look");
     await page.waitForFunction(() => {
       const c = (id) => getComputedStyle(document.querySelector('[data-testid="' + id + '"]')).backgroundColor;
       return c("theme-preview") === c("captain-theme-cedar");
     });
     await page.screenshot({ path: path.join(out, "theme-preview.png") });
-    // Bottom bar shape («التنقل»): previewed, then applied; the circular indicator rides the active tab.
-    await prefSection("التنقل");
-    await page.getByTestId("pref-section-nav").waitFor();
+    // The shape of the bottom bar: tried on the page, then kept.
+    await prefSection("nav");
     await page.getByTestId("nav-orb").click();
-    await page.getByTestId("nav-preview-orb").waitFor();
+    await page.getByTestId("nav-editor-bar").waitFor();
     await applyPrefs();
     await leavePrefs();
-    await page.getByTestId("nav-orb-indicator").waitFor();
+    await page.getByTestId("bottom-bar").waitFor();
     await page.screenshot({ path: path.join(out, "nav-orb.png") });
-    await openPrefs("التنقل");
+    await openPrefs("nav");
     await page.getByTestId("nav-compact").click();
     await applyPrefs();
     await leavePrefs();
-    await page.getByTestId("nav-orb-indicator").waitFor({ state: "detached" });
+    await page.getByTestId("bottom-bar").waitFor();
+    assert.equal(await page.getByTestId("bottom-bar").getByText("الطلبات", { exact: true }).count(), 0, "the compact bar shows its icons alone");
     await page.screenshot({ path: path.join(out, "nav-compact.png") });
-    await openPrefs("التنقل");
+    await openPrefs("nav");
     await page.getByTestId("nav-classic").click();
     await applyPrefs();
     // 3.3.0 the captain's own bar: the «القبض» set puts withdrawals in the bar with its count; then back to default.
@@ -1782,7 +1769,7 @@ async function unfoldQuick(page, id) {
     assert.equal(await page.getByTestId("tab-stock").count(), 0);
     await page.getByTestId("tab-withdrawals").getByText("1", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "nav-custom.png") });
-    await openPrefs("التنقل");
+    await openPrefs("nav");
     await page.getByTestId("nav-default").click();
     await applyPrefs();
     await leavePrefs();
@@ -1799,14 +1786,15 @@ async function unfoldQuick(page, id) {
     };
     const sizeBefore = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
-    await prefSection("المظهر");
+    await prefSection("look");
     const largeText = (await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).getAttribute("aria-checked")) === "true";
     if (largeText) await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
-    await prefSection("البطاقات");
-    const openBefore = (await page.getByRole("radio", { name: "مفتوحة", exact: true }).getAttribute("aria-checked")) === "true";
-    await page.getByRole("radio", { name: "مطوية", exact: true }).click();
-    for (const [density, most] of [["مكثّفة (4 طلبات)", 160], ["متوسطة (3 طلبات)", 215]]) {
-      await page.getByRole("radio", { name: density, exact: true }).click();
+    await prefSection("cards");
+    const productsOpen = page.getByRole("switch", { name: /^تفاصيل المنتجات مفتوحة/ });
+    const openBefore = (await productsOpen.getAttribute("aria-checked")) === "true";
+    if (openBefore) await productsOpen.click();
+    for (const [density, most] of [["كشف", 160], ["متوازن", 215]]) {
+      await page.getByRole("radio", { name: "حجم البطاقة " + density, exact: true }).click();
       await page.getByTestId("card-preview").waitFor();
       await applyPrefs();
       await leavePrefs();
@@ -1816,20 +1804,20 @@ async function unfoldQuick(page, id) {
       const h = await cardHeight();
       assert.ok(h <= most, density + " card is " + Math.round(h) + " high");
       await page.screenshot({ path: path.join(out, "cards-" + (most === 160 ? "dense" : "compact") + ".png") });
-      await openPrefs("البطاقات");
+      await openPrefs("cards");
     }
     await leavePrefs();
     await page.getByTestId("tab-orders").click();
     await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
-    await openPrefs("البطاقات");
-    if (openBefore) await page.getByRole("radio", { name: "مفتوحة", exact: true }).click();
+    await openPrefs("cards");
+    if (openBefore) await productsOpen.click();
     if (largeText) {
-      await prefSection("المظهر");
+      await prefSection("look");
       await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
     }
     if (openBefore || largeText) await applyPrefs();
     await page.setViewportSize(sizeBefore);
-    await prefSection("المظهر");
+    await prefSection("look");
     for (const theme of ["coast", "night", "cedar"]) {
       await page.getByTestId("theme-" + theme).click();
       await applyPrefs();
@@ -1842,9 +1830,8 @@ async function unfoldQuick(page, id) {
         path: path.join(out, "dashboard-" + theme + ".png"),
       });
       if (theme === "night") {
-        // The preferences in the dark theme: selected tile and pill, gold count and the main button stay legible.
-        await page.getByTestId("tab-account").click();
-        await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
+        // The settings in the night colours: the chosen tile, the bar at the foot and the main button stay legible.
+        await openPrefs("look");
         await page.getByTestId("theme-cedar").click();
         await page.screenshot({ path: path.join(out, "preferences-night-draft.png") });
         await page.getByTestId("theme-night").click();
@@ -1856,11 +1843,11 @@ async function unfoldQuick(page, id) {
         await page.screenshot({ path: path.join(out, "today-night.png") });
         await page.setViewportSize(sizeBefore);
       }
-      await openPrefs();
+      await openPrefs("look");
     }
     await page.getByRole("radio", { name: "حجم النص كبير", exact: true }).click();
-    await prefSection("البطاقات");
-    await page.getByRole("radio", { name: "مفتوحة", exact: true }).click();
+    await prefSection("cards");
+    await productsOpen.click();
     await applyPrefs();
     await page.waitForTimeout(1600);
     await page.screenshot({ path: path.join(out, "preferences-large-text.png") });
@@ -1911,10 +1898,10 @@ async function unfoldQuick(page, id) {
         await page.waitForTimeout(950);
       }
     }
-    await openPrefs();
+    await openPrefs("look");
     await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
-    await prefSection("البطاقات");
-    await page.getByRole("radio", { name: "مطوية", exact: true }).click();
+    await prefSection("cards");
+    await productsOpen.click();
     await applyPrefs();
     await leavePrefs();
     await page.getByTestId("tab-orders").click();
@@ -2044,22 +2031,16 @@ async function unfoldQuick(page, id) {
       finishOrderRead();
     }
     const bell = page.getByTestId("notifications-button");
-    const bellPosition = await bell.boundingBox();
+    // «الإشعارات» is a page: what he has not seen first, all of it seen with one touch, and back to where the bell was.
     await bell.click();
-    await page.getByText("تعليم الكل كمقروء").waitFor();
-    const panel = await page.getByTestId("sheet-panel").boundingBox();
-    assert.ok(
-      panel.y > bellPosition.y &&
-        panel.x <= bellPosition.x + bellPosition.width &&
-        panel.x + panel.width >= bellPosition.x,
-      "notification panel opens under its trigger",
-    );
+    const noticesPage = page.getByTestId("notifications-screen");
+    await noticesPage.getByText("جديدة", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "notifications.png") });
-    await page
-      .getByRole("button", { name: "تعليم الكل كمقروء", exact: true })
-      .click();
-    await page.getByText("كل الإشعارات مقروءة", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("notices-read-all").click();
+    await page.getByTestId("notices-read-all").waitFor({ state: "detached" });
+    await noticesPage.getByText("سابقة", { exact: true }).waitFor();
+    await noticesPage.getByRole("button", { name: /^رجوع إلى / }).click();
+    await noticesPage.waitFor({ state: "detached" });
     await page
       .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
       .click();
@@ -2113,10 +2094,9 @@ async function unfoldQuick(page, id) {
     );
     await page.screenshot({ path: path.join(out, "basket-ready.png") });
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-    await openPrefs("التسليم");
+    await openPrefs("delivery");
     for (const [label, mode] of [
       ["بطاقات", "tiles"],
-      ["حسب الجاهزية", "progress"],
     ]) {
       await page.getByRole("radio", { name: label, exact: true }).click();
       await applyPrefs();
@@ -2130,7 +2110,7 @@ async function unfoldQuick(page, id) {
         "true",
       );
       await page.getByRole("button", { name: "إغلاق", exact: true }).click();
-      await openPrefs("التسليم");
+      await openPrefs("delivery");
     }
     await leavePrefs();
     await page.getByTestId("tab-orders").click();
@@ -2183,7 +2163,7 @@ async function unfoldQuick(page, id) {
     );
     await page.getByTestId("delivery-receipt").waitFor();
     await page.screenshot({ path: path.join(out, "delivery-receipt.png") });
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("receipt-close").click();
     await page.getByTestId("delivery-receipt").waitFor({ state: "detached" });
     await page.getByTestId("tab-account").click();
     await page
@@ -2191,10 +2171,10 @@ async function unfoldQuick(page, id) {
       .click();
     await page.getByText("#1234 — أحمد محمد").waitFor();
     await page.screenshot({ path: path.join(out, "full-ledger.png") });
-    await openPrefs("التسليم");
-    await page.getByRole("radio", { name: "القطع المتبقية", exact: true }).click();
+    await openPrefs("delivery");
+    await page.getByRole("radio", { name: "القطع", exact: true }).click();
     // The next pickup payment and private sale confirm with a swipe.
-    await page.getByRole("radio", { name: "اسحب للتأكيد", exact: true }).click();
+    await page.getByRole("radio", { name: "سحب المقبض", exact: true }).click();
     await applyPrefs();
     await leavePrefs();
     await page.getByTestId("tab-orders").click();
@@ -2320,34 +2300,37 @@ async function unfoldQuick(page, id) {
     // Every section whole, on a tall phone, for the design review.
     const prefsSize = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 1800 });
-    for (const [title, key] of [["المظهر", "look"], ["التنقل", "nav"], ["البطاقات", "cards"], ["الطلبات", "orders"], ["التسليم", "delivery"], ["البيع الخاص","sale"], ["المال", "money"]]) {
-      await prefSection(title);
-      await page.getByTestId("pref-section-" + key).waitFor();
+    for (const key of ["look", "touch", "nav", "cards", "orders", "delivery", "sale", "money"]) {
+      await prefSection(key);
       await page.waitForTimeout(500);
       await page.screenshot({ path: path.join(out, "preferences-" + key + ".png") });
     }
-    // Landscape: the section bar and the footer leave the section room to scroll.
+    // Landscape: the head and the foot leave the section room to scroll.
     await page.setViewportSize({ width: 844, height: 390 });
-    await prefSection("المظهر");
+    await prefSection("look");
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(out, "preferences-landscape.png") });
     await page.setViewportSize(prefsSize);
-    await prefSection("المال");
+    await prefSection("money");
     await verifyPreferencesWriteFailure();
     await leavePrefs();
     const oldCatalogReads = calls.filter(c => c.path.endsWith("/captain_catalog")).length;
     const selections = () => calls.filter(c => c.path.endsWith("/captain_sale_selection"));
     const oldSelections = selections().length;
-    await page.getByTestId("tab-sale").click();
+    // «من الكيس» in the bar, then «بيع خاص».
+    await page.getByTestId("bar-flower").click();
+    await page.getByTestId("bag-sale").click();
     await page.getByTestId("sale-directory").waitFor();
     assert.equal(await page.locator('[data-testid^="sale-product-"]').count(), 0);
     assert.equal(await page.getByText("الكل", { exact: true }).count(), 0);
     assert.equal(await page.locator('[data-testid^="sale-category-"]').count(), 2);
     assert.equal(calls.filter(c => c.path.endsWith("/captain_catalog")).length, oldCatalogReads);
     assert.equal(selections().length, oldSelections, "opening a sale loads the directory only");
+    await page.getByTestId("sale-find").click();
     await page.getByTestId("sale-search").fill("٦٢٩١٠٤١٥٠٠٢١٣");
     await page.getByTestId("sale-product-p3").waitFor();
     await page.getByTestId("sale-search").fill("");
+    await page.getByRole("button", { name: "العودة من البحث", exact: true }).click();
     await page.getByTestId("sale-directory").waitFor();
     await page.getByTestId("sale-category-0").click();
     await page.getByTestId("sale-product-p1").waitFor();
@@ -2357,13 +2340,21 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("sale-product-p1").click();
     await page.getByTestId("sale-product-p1").click();
     await page.getByTestId("sale-cart").click();
-    await page.getByTestId("cart-profit-p1").fill("6000");
-    await page.getByTestId("cart-total").getByText("62,000 ل.س").waitFor();
-    await page.getByTestId("cart-profit-p1").fill("2500");
-    await page.getByTestId("cart-total").getByText("55,000 ل.س").waitFor();
+    // His profit is his alone: it is opened by him, and written in a window of its own.
+    const totalIs = (figure) => page.waitForFunction((want) => document.querySelector('[data-testid="cart-total"]')?.textContent.includes(want), figure);
+    const gain = async (figure) => {
+      await page.getByTestId("cart-gain-p1").click();
+      await page.getByTestId("cart-profit-p1").fill(figure);
+    };
+    await page.getByTestId("cart-mine").click();
+    await gain("6000");
+    await page.getByTestId("cart-gain-save").click();
+    await page.getByTestId("cart-gain-window").waitFor({ state: "detached" });
+    await totalIs("62,000");
+    await gain("2500");
     const cartViewport = page.viewportSize();
-    // Keep the focused profit input and the unique total and action available
-    // when the usable height falls to that of a phone with its keyboard open.
+    // Keep the focused profit input and its action available when the usable
+    // height falls to that of a phone with its keyboard open.
     await page.setViewportSize({ width: 320, height: 416 });
     await page.getByTestId("cart-profit-p1").focus();
     await page.waitForFunction(() => {
@@ -2373,12 +2364,14 @@ async function unfoldQuick(page, id) {
         return rect && rect.top >= 0 && rect.bottom <= innerHeight + 1 &&
           rect.left >= 0 && rect.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1;
       };
-      return inside("cart-submit") && inside("cart-total") && inside("cart-footer");
+      return inside("cart-profit-p1") && inside("cart-gain-save");
     });
-    assert.equal(await page.getByTestId("cart-submit").count(), 1);
     await page.screenshot({path: path.join(out, "sale-cart-small.png")});
     await page.setViewportSize(cartViewport);
-    await page.getByTestId("cart-profit-p1").blur();
+    await page.getByTestId("cart-gain-save").click();
+    await page.getByTestId("cart-gain-window").waitFor({ state: "detached" });
+    await totalIs("55,000");
+    assert.equal(await page.getByTestId("cart-submit").count(), 1);
     await page.screenshot({ path: path.join(out, "sale-cart.png") });
     await page.getByTestId("sale-quote").click();
     const publicQuote=page.getByTestId("customer-quote");
@@ -2387,25 +2380,25 @@ async function unfoldQuick(page, id) {
     assert.match(await publicQuote.innerText(),/55,000/);
     await publicQuote.getByRole("button",{name:"عودة للسلة"}).click();
     await page.getByTestId("cart-submit").click();
-    await page.getByTestId("private-section").waitFor();
+    // The sale is written down: its own page asks for the money and the hand-over.
+    await page.getByTestId("sale-done").waitFor();
     await page.getByTestId("private-order-1300").waitFor();
     const sale = calls.find((c) => c.path.endsWith("/captain_sale_submit"));
     assert.deepEqual(sale.body.p_items, [{ product_id: "p1", qty: 2, profit: 2500 }]);
     await page.screenshot({ path: path.join(out, "private-section.png") });
-    await page.getByTestId("private-deliver-1300").click();
-    await page.getByTestId("confirm-delivery-hold").getByText("اسحب لتأكيد التسليم", { exact: true }).waitFor();
-    await swipe("confirm-delivery-hold", 1);
-    await page.getByTestId("private-section").waitFor({ state: "detached", timeout: 5000 });
-    await page.getByTestId("delivery-receipt").waitFor();
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("private-deliver-1300").getByText("اسحب لتأكيد التسليم", { exact: true }).waitFor();
+    await swipe("private-deliver-1300", 1);
+    await page.getByTestId("sale-new").waitFor({ timeout: 5000 });
+    await page.getByTestId("sale-close").click();
+    await page.getByTestId("sale-done").waitFor({ state: "detached" });
     // Back to a three-second hold for the rest of the journey.
-    await openPrefs("التسليم");
+    await openPrefs("delivery");
     await page.getByRole("radio", { name: "3 ثوانٍ", exact: true }).click();
     await applyPrefs();
     await leavePrefs();
     await page.getByTestId("tab-account").click();
     await page.getByRole("button", { name: "أرباحي الخاصة", exact: true }).click();
-    await page.getByTestId("private-profit").getByText("5,000 ل.س").waitFor();
+    await page.waitForFunction(() => document.querySelector('[data-testid="private-profit"]')?.textContent.includes("5,000"));
     await page.screenshot({ path: path.join(out, "private-profits.png") });
     // ---- Captain 3.1.0 motions ----
     // «⋯» opens the order's context menu; its actions do what the card's own buttons do.
@@ -2473,7 +2466,7 @@ async function unfoldQuick(page, id) {
       0,
       "the list settles back after the refresh",
     );
-    await openPrefs();
+    await openPrefs("look");
     await page.getByTestId("theme-night").click();
     await applyPrefs();
     await page.getByTestId("captain-theme-night").waitFor();
@@ -2503,8 +2496,8 @@ async function unfoldQuick(page, id) {
     assert.equal(await page.getByTestId("login-phone").count(), 0);
     await renewing;
     finishRenewal();
-    // Still on the preferences after the renewal, on their first section.
-    await page.getByTestId("pref-section-look").getByRole("heading", { name: "ثيم التطبيق", exact: true }).waitFor();
+    // Still in the settings after the renewal, on the page he was on.
+    await page.getByTestId("pref-section-look").getByRole("heading", { name: "ألوان التطبيق", exact: true }).waitFor();
     await page.reload();
     await home.waitFor();
     await page.getByTestId("captain-theme-night").waitFor();
@@ -2703,11 +2696,10 @@ async function unfoldQuick(page, id) {
     // On a 3.4 server the preferences live behind «المزيد».
     const themeFromHub = async (theme) => {
       await page.getByTestId("open-hub").click();
-      await page.getByRole("button", { name: "تفضيلات الكابتن", exact: true }).click();
-      await page.getByTestId("settings-look").click();
+      await page.getByTestId("hub-preferences").click();
+      await prefSection("look");
       await page.getByTestId("theme-" + theme).click();
       await applyPrefs();
-      await page.getByRole("button",{name:"رجوع إلى الإعدادات",exact:true}).click();
       await leavePrefs();
       await page.getByTestId("tab-account").click();
       await page.getByTestId("custody-card").waitFor();
@@ -2810,15 +2802,14 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("round-finish").click();
     // «المزيد»: destinations that are not on the bar stay reachable.
     await page.getByTestId("open-hub").click();
-    await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
     await page.getByTestId("hub-withdrawals").waitFor();
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
     // Preferences opened from «الإعدادات» say where back goes, and go there.
     await page.getByTestId("hub-preferences").click();
-    await page.getByRole("button", { name: "رجوع إلى الأقسام", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى كل الأقسام", exact: true }).click();
     await page.getByTestId("hub-screen").waitFor();
     // «جوائز NatureCare Plus»: marketers' Plus rewards use their own delivery task, without entering the sale/cash path.
-    await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز NatureCare Plus",exact:true}).click();
+    await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز Plus",exact:true}).click();
     const club=page.getByTestId("club-rewards-screen"),clubSheet=page.getByTestId("club-sheet");
     await club.getByRole("heading",{name:"جوائز NatureCare Plus",exact:true}).waitFor();
     await club.getByRole("img",{name:"NatureCare Plus",exact:true}).waitFor();
@@ -2903,7 +2894,6 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
     // Pickups: every state as a filter, the floating custody counter.
-    await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
     await page.getByTestId("hub-withdrawals").click();
     await page.getByTestId("pickup-filter-new").waitFor();
     assert.equal(await page.getByTestId("pickup-filter-all").count(), 0);
@@ -2928,11 +2918,8 @@ async function unfoldQuick(page, id) {
     assert.equal(await page.getByTestId("feed-kind-invest").count(), 0);
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").waitFor();
-    const financialHub = page.getByRole("button",{name:"العمليات المالية",exact:true});
-    await financialHub.click();
     await page.getByTestId("hub-payment-requests").waitFor();
     assert.equal(await page.getByTestId("hub-invest-deposits").count(), 0);
-    await page.getByRole("button",{name:"العمل",exact:true}).click();
     await page.getByTestId("hub-exchanges").waitFor();
     // The section is switched on. One deposit of two days ago was corrected by the administration this morning (its
     // correction is the day's first ledger entry); seven requests wait: one taken as asked, one the console edits while
@@ -2976,8 +2963,7 @@ async function unfoldQuick(page, id) {
     // The ways in: «الإعدادات», «اليوم» while something waits, the financial centre, and its notification.
     // The newly available tasks insert a row above the tabs. Wait for this refresh
     // to reach the screen so the control cannot move away between press and release.
-    await page.getByRole("button", { name: "إيداعات المحفظة، 7", exact: true }).waitFor();
-    await financialHub.click();
+    await page.getByRole("button", { name: "إيداعات المحفظة، 7 إيداعات تنتظرك", exact: true }).waitFor();
     await page.getByTestId("hub-invest-deposits").waitFor();
     assert.match(inorm(await page.getByTestId("hub-invest-deposits").innerText()), /إيداعات المحفظة/);
     await page.getByTestId("tab-home").click();
@@ -3337,12 +3323,12 @@ async function unfoldQuick(page, id) {
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     // Its notification has its own category and leads to the screen; «رجوع» then names where he came from.
     await page.getByTestId("notifications-button").click();
-    const invPanel = page.getByTestId("sheet-panel");
-    await invPanel.getByRole("button", { name: "إيداعات", exact: true }).click();
-    await invPanel.getByRole("button", { name: "طلب إيداع محفظة NC-DEP-31", exact: true }).click();
+    const invNotices = page.getByTestId("notifications-screen");
+    await invNotices.getByRole("tab", { name: "المال", exact: true }).click();
     await page.screenshot({ path: path.join(out, "invest-notification.png") });
-    await invPanel.getByRole("button", { name: "عرض إيداعات المحفظة", exact: true }).click();
-    await inv.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    await invNotices.getByRole("button", { name: /^طلب إيداع محفظة NC-DEP-31/ }).click();
+    await inv.getByRole("button", { name: "رجوع إلى الإشعارات", exact: true }).click();
+    await invNotices.getByRole("button", { name: /^رجوع إلى / }).click();
     await page.getByTestId("custody-card").waitFor();
     await page.getByTestId("quick-invest-deposits").click();
     await inv.getByTestId("invest-empty").waitFor();
@@ -3414,57 +3400,71 @@ async function unfoldQuick(page, id) {
         { method: "shamcash_cod", label: "شام كاش عند الاستلام", orders: 0, company: 0, wages: 0, door_fees: 0, received: 0 },
         { method: "shamcash_prepaid", label: "شام كاش مسبقاً", orders: 1, company: 60000, wages: 6500, door_fees: 1500, received: 66500 }],
       totals: { orders: 3, company: 180000, wages: 16500, door_fees: 1500, door_orders: 1, received: 196500, cash: 130000, shamcash: 66500 } } };
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
-    const prepaidCard = page.getByTestId("order-" + prepaid.id);
-    await page.getByTestId("fresh-orders").or(prepaidCard).first().waitFor();
-    if (await page.getByTestId("fresh-orders").count()) await page.getByTestId("fresh-orders").click();
+    await page.reload();
+    await page.getByTestId("tab-orders").click();
+    await page.getByTestId("all-statuses").click();
+    await page.getByTestId("state-in_delivery").click();
+    await page.getByTestId("filter-list").waitFor({ state: "detached" });
+    const prepaidCard = page.getByTestId("order-" + prepaid.id), sentPayment = (name) => payments.calls.filter((c) => c.name === name);
+    // Its number is a button of its own, so the row says its words in its name.
+    const rowSays = async () => norm(await prepaidCard.getAttribute("aria-label"));
+    const delivered = () => calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === prepaid.id).length;
     await prepaidCard.waitFor();
-    await page.getByTestId("pay-" + prepaid.id + "-door").waitFor();
-    await page.getByTestId("pay-" + prepaid.id + "-awaiting").waitFor();
-    await page.getByTestId("confirm-payment-" + prepaid.id).waitFor();
-    assert.match(norm(await prepaidCard.innerText()), /بانتظار الدفع المسبق/);
+    assert.match(await rowSays(), /لا تحصّل بعد/);
+    assert.doesNotMatch(await rowSays(), /66,500/, "an unconfirmed prepaid order shows nothing to collect");
     await prepaidCard.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(out, "payment-card-awaiting.png") });
-    // Delivery first asks for the payment confirmation; nothing is delivered.
-    await prepaidCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
-    await page.getByTestId("payment-before-delivery").waitFor();
+    // At the customer the delivery waits for the payment confirmation; nothing is delivered.
+    await prepaidCard.click({ position: { x: 190, y: 24 } });
+    await page.getByTestId("order-page").waitFor();
+    await page.getByTestId("order-faces").getByText("عند الزبون", { exact: true }).click();
+    await page.getByTestId("door-payment").click();
+    await page.getByTestId("payment-confirm").waitFor();
     await page.getByTestId("captain-shamcash-code").getByText("SC-2201-5588").waitFor();
-    assert.equal(calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === prepaid.id).length, 0);
+    assert.equal(delivered(), 0);
     await page.screenshot({ path: path.join(out, "payment-confirm-before-delivery.png") });
-    // Change the method from the sheet: Sham Cash on delivery, with a reason.
+    // Change the method from the window: Sham Cash on delivery, with a reason.
     await page.getByTestId("payment-open-method").click();
     await page.getByTestId("payment-methods").waitFor();
+    assert.equal(await page.getByTestId("payment-method-save").count(), 0, "the present method has nothing to save");
     await page.getByTestId("method-shamcash_cod").click();
     await page.getByTestId("payment-method-note").fill("الزبونة تفضّل الدفع عند الوصول");
     await page.screenshot({ path: path.join(out, "payment-change-method.png") });
     await page.getByTestId("payment-method-save").click();
-    await page.getByTestId("pay-" + prepaid.id + "-cod").waitFor();
-    const change = payments.calls.find((c) => c.name === "captain_change_payment_method");
+    await page.getByTestId("payment-methods").waitFor({ state: "detached" });
+    const change = sentPayment("captain_change_payment_method")[0];
     assert.deepEqual([change.body.p_order, change.body.p_method, change.body.p_note], [prepaid.id, "shamcash_cod", "الزبونة تفضّل الدفع عند الوصول"]);
     assert.match(change.body.p_request, /^[0-9a-f-]{36}$/);
-    assert.match(norm(await prepaidCard.innerText()), /للتحصيل بشام كاش/);
-    // Back to prepaid from the card menu, then «تأكيد الدفع» on the card.
-    await prepaidCard.getByRole("button", { name: "إجراءات الطلب " + prepaid.order_no, exact: true }).click();
-    await page.getByRole("menuitem", { name: "تغيير طريقة الدفع", exact: true }).click();
+    // The page of the order stayed under the windows, and asks now for the transfer to his own account.
+    await page.getByTestId("customer-sham").waitFor();
+    assert.match(norm(await page.getByTestId("sham-seen").innerText()), /66,500/);
+    // Back to prepaid from the order's side of the page, then the confirmation from the same line.
+    await page.getByTestId("order-faces").getByText("الطلب", { exact: true }).click();
+    await page.getByTestId("order-payment").click();
+    await page.getByTestId("payment-confirm").or(page.getByTestId("payment-methods")).first().waitFor();
+    if (await page.getByTestId("payment-open-method").count()) await page.getByTestId("payment-open-method").click();
     await page.getByTestId("method-shamcash_prepaid").click();
     await page.getByTestId("payment-method-save").click();
-    await page.getByTestId("confirm-payment-" + prepaid.id).click();
-    await page.getByTestId("payment-confirm").waitFor();
-    assert.equal(await page.getByTestId("payment-before-delivery").count(), 0, "opened from the card, not by a delivery");
+    await page.getByTestId("payment-methods").waitFor({ state: "detached" });
+    assert.equal(sentPayment("captain_change_payment_method")[1].body.p_method, "shamcash_prepaid");
+    await page.getByTestId("order-payment").click();
     await page.getByTestId("payment-confirm").click();
-    await page.getByTestId("pay-" + prepaid.id + "-paid").waitFor();
-    assert.equal(payments.calls.filter((c) => c.name === "captain_confirm_payment").length, 1);
-    assert.match(norm(await prepaidCard.innerText()), /مدفوع مسبقاً · لا تحصيل/);
-    assert.doesNotMatch(norm(await prepaidCard.innerText()), /66,500/, "a paid prepaid order shows nothing to collect");
-    await page.screenshot({ path: path.join(out, "payment-card-paid.png") });
-    // The delivery confirmation collects 0 and explains the custody.
-    await prepaidCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
-    await page.getByTestId("confirm-delivery-hold").waitFor();
-    assert.equal(norm(await page.getByTestId("confirm-delivery-amount").innerText()), "0 ل.س");
-    assert.match(norm(await page.getByTestId("confirm-delivery-prepaid").innerText()), /لا تحصيل عند الباب[\s\S]*على عهدتك للإدارة/);
+    await page.getByTestId("payment-confirm").waitFor({ state: "detached" });
+    assert.equal(sentPayment("captain_confirm_payment").length, 1);
+    assert.match(norm(await page.getByTestId("order-cash-due").innerText()), /لا شيء|لا تحصّل/, "a paid prepaid order collects nothing");
+    // At the customer there is nothing to take, and the method cannot change any more.
+    await page.getByTestId("order-faces").getByText("عند الزبون", { exact: true }).click();
+    await page.getByTestId("door-payment").waitFor({ state: "detached" });
+    assert.equal(await page.getByTestId("customer-payment").count(), 0, "a paid order keeps its way to pay");
+    assert.equal(await page.getByTestId("customer-cash").or(page.getByTestId("customer-sham")).count(), 0);
     await page.screenshot({ path: path.join(out, "payment-delivery-zero.png") });
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "إلغاء", exact: true }).click();
-    await page.getByTestId("confirm-delivery-hold").waitFor({ state: "detached" });
+    assert.equal(delivered(), 0);
+    await page.getByTestId("order-page").getByRole("button", { name: "رجوع إلى القائمة", exact: true }).first().click();
+    await page.getByTestId("order-page").waitFor({ state: "detached" });
+    assert.match(await rowSays(), /لا تحصّل(?! بعد)/);
+    assert.doesNotMatch(await rowSays(), /66,500/, "a paid prepaid order shows nothing to collect");
+    await page.screenshot({ path: path.join(out, "payment-card-paid.png") });
     // «حسابي»: the period by payment method (cash in hand, Sham Cash received, door fees within the wages).
     ops34 = ops34Saved;
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
@@ -3609,26 +3609,37 @@ async function unfoldQuick(page, id) {
     stockServer = true;
     await page.getByTestId("tab-account").click();
     await page.getByTestId("open-hub").click();
-    await page.getByTestId("hub-settings").click();
-    // Settings' two inner screens: the notification check lists each link with its state; the update screen
-    // leads with the version. Both name their way back.
-    await page.getByTestId("settings-screen").waitFor();
-    await page.getByRole("button", { name: "الإشعارات وفحص الاتصال", exact: true }).click();
+    await page.getByTestId("hub-preferences").click();
+    // The pages of the phone in the settings: a browser has no notices of its own, so the page says so first and shows no chain to mend;
+    // the page of the update leads with the version. Each names its way back.
+    await page.getByTestId("settings-diagnostics").click();
     await page.getByTestId("diag-check").click();
-    await page.getByText("إذن الإشعارات", { exact: true }).waitFor();
-    await page.getByText("ربط الهاتف بحسابك", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "إعادة الفحص", exact: true }).waitFor();
+    await page.getByRole("button", { name: "افحص من جديد", exact: true }).waitFor();
+    await page.getByTestId("diag-answer").getByText("الإشعارات تصل إلى هاتف أندرويد", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "settings-diagnostics.png") });
-    await page.getByRole("button", { name: "رجوع إلى الأمان والتحديثات", exact: true }).click();
-    await page.getByRole("button", { name: /^تحديث التطبيق/ }).click();
-    await page.getByTestId("updates-screen").getByText("الإصدار الحالي", { exact: true }).waitFor();
+    await page.getByTestId("diag-permissions").click();
+    await page.getByTestId("permissions-screen").getByText("الكاميرا", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "رجوع إلى وصول الإشعارات", exact: true }).click();
+    await page.getByTestId("permissions-screen").waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    await page.getByTestId("settings-updates").click();
+    await page.getByTestId("update-state").getByText(/^الإصدار \d/).waitFor();
     await page.screenshot({ path: path.join(out, "settings-updates.png") });
-    await page.getByRole("button", { name: "رجوع إلى الأمان والتحديثات", exact: true }).click();
-    await page.getByTestId("settings-screen").waitFor();
-    await page
-      .getByRole("button", { name: "تسجيل الخروج", exact: true })
-      .click();
-    await page.getByRole("button", { name: "نعم، خروج", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى الإعدادات", exact: true }).click();
+    // Leaving the account says what goes from this phone, and is held, not touched.
+    const holdOut = async () => {
+      await page.getByTestId("sign-out-sheet").waitFor();
+      await page.waitForTimeout(500);
+      const at = await page.getByTestId("sign-out-hold").boundingBox();
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await page.mouse.down();
+      // Held on the browser's own clock; it is done on letting go.
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 3200)));
+      await page.mouse.up();
+      await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
+    };
+    await page.getByTestId("sign-out").click();
+    await holdOut();
     await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
     await page.reload();
     await page.getByTestId("login-phone").waitFor({ timeout: 10000 });
@@ -3638,7 +3649,7 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("login-submit").click();
     await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
     // An unset province is not shown as a warning; the phone line stands in.
-    assert.equal(await identity.getByText("المحافظة غير محددة", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("المحافظة غير محددة", { exact: true }).count(), 0);
     // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
     await page.getByTestId("tab-home").click();
     await page.getByTestId("today-calm-card").waitFor();
@@ -3654,6 +3665,9 @@ async function unfoldQuick(page, id) {
       .click();
     await page.getByText("انتهى اشتراك الشركة", { exact: true }).waitFor();
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
+    // The stop itself leads out of the account.
+    await page.getByTestId("stop-leave").click();
+    await holdOut();
     assert.deepEqual(errors, []);
     // No outlines (approved design of 29 December 2026): a control in the colour of its surface would be invisible.
     assert.deepEqual(grounds.lost(), [], "every control has a ground of its own");

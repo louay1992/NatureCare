@@ -50,9 +50,9 @@ function AccountBox({ account }: { account: Account | undefined }) {
   );
 }
 
-/** «هل وصل المبلغ إلى حسابك؟»: he saw the transfer in his own Sham Cash account. `forDelivery` explains why the delivery waits. */
-export function PaymentConfirmSheet({ order, currency, hidden, forDelivery, onClose, onDone, onChangeMethod }: {
-  order: Order; currency: string; hidden?: boolean; forDelivery?: boolean; onClose: () => void; onDone: (r: PaymentResult) => void; onChangeMethod: () => void;
+/** «هل وصل المبلغ إلى حسابك؟»: he saw the transfer in his own Sham Cash account. Without `onChangeMethod` the way to pay stays as it is. */
+export function PaymentConfirmSheet({ order, currency, hidden, onClose, onDone, onChangeMethod }: {
+  order: Order; currency: string; hidden?: boolean; onClose: () => void; onDone: (r: PaymentResult) => void; onChangeMethod?: () => void;
 }) {
   const c = useLeaf(), account = useAccount(), save = useSave(), request = useRef(randomUUID()), [shown, setShown] = useState(false), hide = !!hidden && !shown, door = doorLine(order.door_address), busy = !!(save.run || save.done);
   return (
@@ -63,10 +63,9 @@ export function PaymentConfirmSheet({ order, currency, hidden, forDelivery, onCl
             try { const r = await api.confirmPayment(order.id, request.current); afterDone(() => onDone(r)); }
             catch (e) { request.current = randomUUID(); throw e; }
           }} />}
-        <LeafButton kind="second" testID="payment-open-method" icon="cash" label="غيّر طريقة الدفع" disabled={busy} onPress={onChangeMethod} />
+        {!!onChangeMethod && <LeafButton kind="second" testID="payment-open-method" icon="cash" label="غيّر طريقة الدفع" disabled={busy} onPress={onChangeMethod} />}
       </Foot>
     }>
-      {forDelivery && <Note testID="payment-before-delivery" icon="hourglass" tone="warn" title="لم يتأكد الدفع المسبق بعد">أكّد وصول التحويل، أو غيّر طريقة الدفع، قبل التسليم.</Note>}
       <View accessible accessibilityLabel={`المبلغ المطلوب تحويله: ${hide ? "مخفي" : money(order.total, currency)}`}>
         <L color={c.muted}>المبلغ المطلوب تحويله</L>
         <L size={32} weight={800} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ lineHeight: undefined }}>{hide ? HIDDEN : money(order.total, currency)}</L>

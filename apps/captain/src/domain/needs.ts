@@ -5,9 +5,10 @@ import { clock, customerAsked, type Followup } from "./operations34.ts";
 import { ago, timeOf } from "./stand.ts";
 import type { Order } from "./types.ts";
 
-export type NeedKey = "postponed" | "handoffs" | "calls" | "replies" | "ready" | "exchanges" | "peers" | "withdrawals" | "deposits" | "shipping" | "waiting" | "held" | "later";
+export type NeedKey = "memo" | "postponed" | "handoffs" | "calls" | "replies" | "ready" | "exchanges" | "peers" | "withdrawals" | "deposits" | "shipping" | "waiting" | "held" | "later";
 export type Need = { key: NeedKey; icon: string; tone?: "warn" | "info"; title: string; note?: string; /** The one order it is about. */ order?: Order; /** The one offer it is about. */ offer?: string };
 export type NeedsInput = {
+  /** Handed over without a connection, and not recorded yet: the custody and his fee wait for it. */ memos?: { order: Order; at: string }[];
   postponedDue: { order: Order; postpone: Followup }[]; incoming: { id: string; order_no: number; from: string }[]; calls: { order: Order; call: Followup }[]; /** Its goods just arrived. */ ready: Order[]; /** Customers who asked for something from the order's own page, each with what he asked. */ replies?: { order: Order; words: string }[];
   /** Orders whose products come from elsewhere, and how many products he fetches for them. */ waiting: number; products?: number; /** Orders his own warehouse does not cover. */ held: number;
   exchanges?: number; peers?: number; withdrawals?: number; deposits?: number; /** Parcels that wait for a step of his, where shipping has its own page. */ shipping?: number;
@@ -21,6 +22,8 @@ const nos = (orders: Order[]) => {
 
 export function needsOf(it: NeedsInput): Need[] {
   const out: Need[] = [], { now } = it;
+  if (it.memos?.length === 1) out.push({ key: "memo", icon: "clock", tone: "warn", title: `سجّل تسليم الطلب ${it.memos[0].order.order_no}`, note: `علّمت أنك سلّمته ${ago(it.memos[0].at, now)}`, order: it.memos[0].order });
+  else if (it.memos?.length) out.push({ key: "memo", icon: "clock", tone: "warn", title: `سجّل ${countAr(it.memos.length, { one: "تسليم", two: "تسليمين", few: "تسليمات", many: "تسليماً" })}`, note: `${nos(it.memos.map((x) => x.order))}، سلّمتها بلا اتصال`, order: it.memos[0].order });
   if (it.postponedDue.length === 1) {
     const { order, postpone } = it.postponedDue[0], to = postpone.deliver_to ?? postpone.deliver_from;
     out.push({ key: "postponed", icon: "calendar", tone: "warn", title: `حان موعد الطلب ${order.order_no}`, note: order.customer_name + (to ? `، ${postpone.deliver_to ? "حتى" : "الساعة"} ${clock(to)}` : ""), order });

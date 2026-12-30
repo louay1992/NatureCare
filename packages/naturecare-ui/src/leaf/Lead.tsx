@@ -8,7 +8,7 @@ import { SvgXml } from "react-native-svg";
 import { DewButton, LeafButton, type LeafButtonProps } from "./Button";
 import { useLeaf } from "./colors";
 import { useUITheme } from "../theme";
-import { POUNDS, sizeWithin, widthOf } from "./figures";
+import { POUNDS, sizeWithin, tied, widthOf } from "./figures";
 import { useDew } from "./Ground";
 import { Name, type NameParts } from "./Numbers";
 import { Squeeze } from "./press";
@@ -48,7 +48,7 @@ export function LeadWho({ no, name, lines, small }: { no: string | number; name:
       <L selectable={false} allowFontScaling={false} weight={800} color="#FFFFFF" numberOfLines={1} style={{ flexShrink: 0, fontSize: number, lineHeight: number * (long ? 1.2 : 1.02), writingDirection: "ltr" }}>{String(no)}</L>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Name parts={name} size={at(25, 0.084)} weight={800} color="#FFFFFF" />
-        {shown.map((line, i) => <L key={i} size={letters > 1.3 ? 15 : 16} color={dew.soft} style={{ lineHeight: undefined }}>{line}</L>)}
+        {shown.map((line, i) => <L key={i} size={letters > 1.3 ? 15 : 16} color={dew.soft} style={{ lineHeight: undefined }}>{tied(line)}</L>)}
         {!!small && <L size={14} color={dew.soft} style={{ lineHeight: undefined }}>{small}</L>}
       </View>
     </View>
@@ -74,18 +74,17 @@ export function LeadMoney({ word, value, hidden, currency = POUNDS, onShow, inst
   const dew = useDew(), { at, low, w, letters, room } = useLeadSizes(), grown = Math.min(letters, 1.2), digits = String(Math.abs(Math.round(value ?? 0))).length;
   const long = digits > 6 ? 0.89 : 1, big = Math.min(size * long, (w * share * long) / grown);
   if (instead) return (
-    <View testID={testID} style={{ paddingTop: low ? 6 : 12 }}>
+    <View testID={testID} style={{ paddingTop: low ? 6 : 12, flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "baseline", columnGap: 10 }}>
       <L size={at(36, 0.1, 1.2)} weight={800} color="#FFFFFF" style={{ lineHeight: undefined }}>{instead}</L>
-      {!!why && <L size={15} color={dew.soft}>{why}</L>}
+      {!!why && <L size={17} color={dew.soft}>{why}</L>}
     </View>
   );
   return (
     <View style={[rtlRow, { gap: 10, paddingTop: low ? 6 : 12, flexWrap: "wrap" }]}>
       <View testID={testID} style={[rtlRow, { gap: 8, alignItems: "baseline", flexShrink: 1 }]}>
         {!!word && <L size={17} color="#FFFFFF">{word}</L>}
-        <Amount value={value ?? 0} hidden={hidden} currency={currency} size={big} room={room - (word ? 62 * letters : 0) - (end ? 62 : 0)} weight={800} color="#FFFFFF" quietColor="#FFFFFF" name={name ?? word} />
+        {hidden && !!onShow ? <LeafButton kind="dew" size="small" icon="eye" label="أظهر المبلغ" onPress={onShow} style={{ marginRight: word ? 4 : 0 }} /> : <Amount value={value ?? 0} hidden={hidden} currency={currency} size={big} room={room - (word ? 62 * letters : 0) - (end ? 62 : 0)} weight={800} color="#FFFFFF" quietColor="#FFFFFF" name={name ?? word} />}
       </View>
-      {hidden && !!onShow && <DewButton icon="eye" label="أظهر المبلغ" onPress={onShow} />}
       {end}
     </View>
   );
@@ -164,4 +163,19 @@ export function LeadBranch({ leaves, label }: { leaves: BranchLeaf[]; label: str
   const look = { done: 'fill="#C8F27C"', now: `fill="${c.ivory}"`, left: 'fill="#FFFFFF" fill-opacity="0.3" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="0.8"', stop: 'fill="none" stroke="#FFD6BE" stroke-opacity="0.9" stroke-width="1.3" stroke-dasharray="2.4 2.2"' };
   const xml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${BRANCH} 46"><path d="M${points.join("L")}" fill="none" stroke="#FFFFFF" stroke-opacity="0.62" stroke-width="1.6" stroke-linecap="round"/>${leaves.map((leaf, k) => { const z = size * (leaf.state === "now" ? 1.24 : 1); return `<path ${look[leaf.state]} d="${LEAF_PATH}" transform="translate(${x(k).toFixed(1)} ${y(x(k)).toFixed(1)}) scale(${(-z).toFixed(2)} ${((k % 2 ? -1 : 1) * z).toFixed(2)}) rotate(-12)"/>`; }).join("")}</svg>`;
   return <View accessible accessibilityRole="image" accessibilityLabel={label} style={{ marginTop: 12, marginBottom: -6, marginHorizontal: -4 }}><SvgXml xml={xml} width={room + 8} height={((room + 8) * 46) / BRANCH} /></View>;
+}
+
+/** What he does about the one on the leaf, as drops of dew with their names under them. */
+export function LeadKeys({ items, label = "أفعال سريعة" }: { items: ({ icon: string; label: string; name?: string; onPress: () => void; on?: boolean; disabled?: boolean; testID?: string } | false | null | undefined)[]; label?: string }) {
+  const { narrow, low } = useLeadSizes(), size = narrow || low ? 50 : 54;
+  return (
+    <View accessibilityLabel={label} style={{ flexDirection: "row-reverse", justifyContent: "space-between", paddingTop: low ? 12 : 18 }}>
+      {items.filter((item) => !!item).map((item) => item && (
+        <View key={item.icon} style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 6 }}>
+          <DewButton icon={item.icon} label={item.name ?? item.label} onPress={item.onPress} on={item.on} disabled={item.disabled} size={size} testID={item.testID} />
+          <L size={14} center color="#FFFFFF" numberOfLines={1} accessible={false} importantForAccessibility="no" style={{ lineHeight: undefined, opacity: item.disabled ? 0.6 : 1 }}>{item.label}</L>
+        </View>
+      ))}
+    </View>
+  );
 }

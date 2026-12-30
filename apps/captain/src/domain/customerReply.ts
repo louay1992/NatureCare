@@ -1,7 +1,6 @@
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import type { Order } from "./types";
 
-export type ReplyMode = "log" | "whats" | "page";
 export type ReplySummary = {
   number: number;
   total: number;
@@ -9,6 +8,8 @@ export type ReplySummary = {
   area?: string | null;
   order?: Order;
   currency?: string;
+  /** A fast order: its products and its price change at the administration only. */
+  locked?: boolean;
 };
 export type WatchedOrder = {
   readonly: true;
@@ -144,7 +145,7 @@ const names: Record<string, string> = {
   nearby: "تقدير الوصول",
   door: "وصول",
   located: "مشاركة الموقع",
-  upgrade: "ترقية Express",
+  upgrade: "صار توصيلاً سريعاً",
   verified: "تحقّق الاستلام",
   resolved: "تم حل الاعتراض",
   help_admin: "تصعيد للإدارة",

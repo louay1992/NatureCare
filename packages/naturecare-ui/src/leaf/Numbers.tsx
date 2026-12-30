@@ -15,7 +15,8 @@ import { L, LeafIcon, useLetters } from "./text";
 
 /** How the number stands: with him, to be delivered without money, stopped, waiting, done, no longer his; `now` is the one in his hand. */
 export type NumberTone = "" | "now" | "free" | "stop" | "wait" | "done" | "off";
-const inkOf = (c: LeafColors, tone: NumberTone) => tone === "now" ? { ground: c.action, ink: "#FFFFFF" } : tone === "free" ? { ground: c.infoFill, ink: c.info } : tone === "stop" ? { ground: c.redFill, ink: c.red }
+/** The ground and the ink of a number leaf in each state. */
+export const stubInk = (c: LeafColors, tone: NumberTone) => tone === "now" ? { ground: c.action, ink: "#FFFFFF" } : tone === "free" ? { ground: c.infoFill, ink: c.info } : tone === "stop" ? { ground: c.redFill, ink: c.red }
   : tone === "wait" ? { ground: c.warnFill, ink: c.warn } : tone === "done" ? { ground: c.greenFill, ink: c.green } : tone === "off" ? { ground: c.wash, ink: c.muted } : { ground: c.tint, ink: c.primary };
 
 /** A name of which one part is what tells it from another customer's: that part is drawn with the gold of the leaf under it. */
@@ -31,7 +32,7 @@ export function Name({ parts, size, weight = 700, color, lines, style }: { parts
 
 /** The leaf with a number. With `onPress` it is a way of its own, straight to the customer. */
 export function Stub({ no, tone = "", dense, onPress, label, testID }: { no: string | number; tone?: NumberTone; dense?: boolean; onPress?: () => void; label?: string; testID?: string }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), text = String(no), long = text.length > 3, onGround = useOnGround(), { ground, ink } = !tone && onGround ? { ground: c.bg, ink: c.primary } : inkOf(c, tone);
+  const c = useLeaf(), { width } = useWindowDimensions(), text = String(no), long = text.length > 3, onGround = useOnGround(), { ground, ink } = !tone && onGround ? { ground: c.bg, ink: c.primary } : stubInk(c, tone);
   const [w, h] = dense ? [52, 44] : width <= 345 ? [52, 46] : [width <= 374 ? 54 : 58, 50];
   const letters = useLetters(), scale = useUITheme().textScale ?? 1, enlarged = scale * Math.min(1.15, letters / scale);
   const most = dense ? (long ? 16.5 : 20) : long ? (text.length > 4 ? 15.5 : 18.5) : width <= 345 ? 21 : 23;
@@ -44,16 +45,16 @@ export function Stub({ no, tone = "", dense, onPress, label, testID }: { no: str
 /** What else is to be known about the order, under its place: a change, a time, something missing. */
 export type OrderLine = { icon: string; text: React.ReactNode; tone?: "warn" | "quiet" | "bad" | "info"; key?: string };
 export type OrderRowProps = {
-  no: string | number; name: NameParts | string; place?: string; /** What he takes there, or the word that stands for it. */ amount?: string; amountColor?: string;
+  no: string | number; name: NameParts | string; place?: string; /** What he takes there, or the word that stands for it. */ amount?: string; /** What he does with it, small before it: «حصّل», «أعطه». */ amountWord?: string; amountColor?: string;
   tone?: NumberTone; lines?: OrderLine[]; /** In the dense view: signs beside the amount instead of lines. */ marks?: React.ReactNode; dense?: boolean; done?: boolean; tools?: React.ReactNode; /** Inside the line, under its words: what is in it. */ extra?: React.ReactNode; /** Under the line, beside its number: its own buttons. */ children?: React.ReactNode;
   onPress?: () => void; onLongPress?: () => void; onNumber?: () => void; label?: string; testID?: string; selected?: boolean; style?: StyleProp<ViewStyle>;
 };
 /** One order, one line of the page. Pressing it opens the order; its number goes straight to the customer. */
-export function OrderRow({ no, name, place, amount, amountColor, tone = "", lines, marks, dense, done, tools, extra, children, onPress, onLongPress, onNumber, label, testID, selected, style }: OrderRowProps) {
+export function OrderRow({ no, name, place, amount, amountWord, amountColor, tone = "", lines, marks, dense, done, tools, extra, children, onPress, onLongPress, onNumber, label, testID, selected, style }: OrderRowProps) {
   const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14;
   // Large letters on a narrow phone: the amount goes under the name instead of breaking it.
   const under = !!amount && letters * 345 > width * 1.12;
-  const money = !!amount && <L size={17} weight={700} color={amountColor ?? (tone === "stop" ? c.red : tone === "wait" ? c.warn : tone === "free" ? c.info : tone === "done" ? c.green : tone === "off" ? c.muted : c.text)} end={!under} style={{ flexShrink: 0, minWidth: under ? 0 : 74, fontVariant: ["tabular-nums"] }}>{amount}</L>;
+  const money = !!amount && <L size={17} weight={700} color={amountColor ?? (tone === "stop" ? c.red : tone === "wait" ? c.warn : tone === "free" ? c.info : tone === "done" ? c.green : tone === "off" ? c.muted : c.text)} end={!under} style={{ flexShrink: 0, minWidth: under ? 0 : 74, fontVariant: ["tabular-nums"] }}>{!!amountWord && <L size={13} weight={600} color={c.muted}>{amountWord + "\u00a0"}</L>}{amount}</L>;
   const words = (
     <View style={{ flex: 1, minWidth: 0 }}>
       <View style={[rtlRow, { alignItems: "flex-start", gap: 8 }]}>
@@ -108,7 +109,7 @@ export function BagLeaf({ no, tone = "", word, room, faded, wide, low, onPress, 
   no: string | number; tone?: NumberTone; word?: string; /** Others in the row have a word: the numbers stay on one line. */ room?: boolean; /** What he typed does not begin like it. */ faded?: boolean;
   /** Its width, when it stands in a row that moves. */ wide?: number; low?: boolean; onPress: () => void; label: string; testID?: string;
 }) {
-  const c = useLeaf(), letters = useLetters(), text = String(no), now = tone === "now", { ground, ink } = inkOf(c, tone);
+  const c = useLeaf(), letters = useLetters(), text = String(no), now = tone === "now", { ground, ink } = stubInk(c, tone);
   return (
     <Squeeze testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={faded} to={0.94} style={wide ? { width: wide } : { flex: 1 }}
       face={[{ minHeight: wide ? 62 : (low ? 66 : 74) * Math.min(letters, 1.3), alignItems: "center", justifyContent: "center", paddingBottom: room ? 14 * letters : 0, backgroundColor: ground, overflow: "hidden", opacity: faded ? 0.28 : 1, transform: faded ? [{ scale: 0.9 }] : undefined }, leaf("body"), now && !faded && { boxShadow: "0px 10px 20px -12px rgba(6,60,30,0.8)" }]}>

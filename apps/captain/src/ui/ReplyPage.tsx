@@ -180,7 +180,7 @@ function SettleSheet({ order, reply, info, disabled, hidden, onClose, onDone }: 
         </Rows>
         {missed && <L size={14} color={c.red} accessibilityRole="alert" style={{ marginTop: 6 }}>اختر واحداً أولاً.</L>}
       </View>
-      <L size={14} color={c.muted}>إن تغيّرت المنتجات أو السعر فاحفظ التعديل قبل تسجيل الحل.</L>
+      <L size={14} color={c.muted}>{info.locked ? "إن تغيّرت المنتجات أو السعر فاطلب التعديل من الإدارة قبل تسجيل الحل." : "إن تغيّرت المنتجات أو السعر فاحفظ التعديل قبل تسجيل الحل."}</L>
     </Sheet>
   );
 }

@@ -83,7 +83,7 @@ export function paymentAction(o: OrderPayment) {
 }
 export function adminPaymentNote(o: OrderPayment) {
   if (o.tsa_review && o.payment_status !== "paid") return "الحوالة قيد مراجعة الإدارة. لا تُعد التحويل ولا تدفع نقداً.";
-  return o.payment_status === "paid" ? "دُفع للإدارة عبر شام كاش. لا مبلغ يُدفع عند الاستلام." :
+  return o.payment_status === "paid" ? "دُفع للإدارة عبر شام كاش، ولا مبلغ عند الاستلام." :
     "الدفع عبر شام كاش للإدارة مباشرة. إذا أُرسل المبلغ فلا تُعد التحويل.";
 }
 /** An electronic order has a price but never adds to the captain's collectible amount, even while under review. */
@@ -166,7 +166,7 @@ export function orderShareText(order: Pick<Order, "order_no" | "customer_name" |
   if (adminPayment(order)) return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالإجمالي: ${money(order.total, currency)}\n${adminPaymentNote(order)}`;
   return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالمطلوب: ${money(cashDue(order), currency)}`
     + (walletPaid(order) ? "\nمدفوع من الرصيد شاملاً التوصيل؛ لا تحصيل نقدي من المستلمة." : "")
-    + (prepaidPaid(order) ? "\nمدفوع مسبقاً بشام كاش؛ لا مبلغ يُدفع عند الاستلام." : order.payment_method === "shamcash_cod" ? "\nالدفع بشام كاش عند الاستلام." : "");
+    + (prepaidPaid(order) ? "\nمدفوع مسبقاً بشام كاش، ولا مبلغ عند الاستلام." : order.payment_method === "shamcash_cod" ? "\nالدفع بشام كاش عند الاستلام." : "");
 }
 export function money(value: unknown, currency = "ل.س") {
   return (
@@ -195,7 +195,7 @@ export function whatsapp(
   currency: string,
   country: string,
 ) {
-  const text = adminPayment(order) ? `السلام عليكم ${order.customer_name}، أنا ${captain}، كابتن توصيل طلبك رقم #${order.order_no}. إجمالي الطلب ${money(order.total, currency)}. ${adminPaymentNote(order)}` : `السلام عليكم ${order.customer_name}، أنا ${captain}${business ? " من " + business : ""}، كابتن توصيل طلبك رقم #${order.order_no}. المبلغ المطلوب: ${money(cashDue(order), currency)}.${order.order_source === "personal_wallet" ? " الطلب مدفوع من الرصيد شاملاً التوصيل، لا تدفعي نقداً." : prepaidPaid(order) ? " الطلب مدفوع مسبقاً بشام كاش، لا مبلغ عند الباب." : order.payment_method === "shamcash_cod" ? " الدفع بشام كاش عند الاستلام." : ""}`;
+  const text = adminPayment(order) ? `السلام عليكم ${order.customer_name}، أنا ${captain}، كابتن توصيل طلبك رقم #${order.order_no}. إجمالي الطلب ${money(order.total, currency)}. ${adminPaymentNote(order)}` : `السلام عليكم ${order.customer_name}، أنا ${captain}${business ? " من " + business : ""}، كابتن توصيل طلبك رقم #${order.order_no}. المبلغ المطلوب: ${money(cashDue(order), currency)}.${order.order_source === "personal_wallet" ? " الطلب مدفوع من الرصيد شاملاً التوصيل، لا تدفعي نقداً." : prepaidPaid(order) ? " الطلب مدفوع مسبقاً بشام كاش، ولا مبلغ عند الاستلام." : order.payment_method === "shamcash_cod" ? " الدفع بشام كاش عند الاستلام." : ""}`;
   return (
     "https://wa.me/" +
     phone(order.customer_phone, country) +
@@ -340,16 +340,6 @@ export function leaseAge(
 ) {
   return Math.max(0, monotonic - clock.start) + clock.elapsed;
 }
-export function subscriptionTitle(reason?: string) {
-  return reason === "maintenance"
-    ? "توقف مؤقت لصيانة البيانات"
-    : reason === "session_refresh"
-      ? "يلزم تسجيل دخول جديد"
-      : reason === "upcoming"
-        ? "لم يبدأ اشتراك الشركة بعد"
-        : "انتهى اشتراك الشركة";
-}
-
 const stageWord: Partial<Record<Status, string>> = {
   new: "أُسند", assigned: "أُسند", in_delivery: "بدأ التوصيل", no_answer: "لم يتم الرد", closed: "الهاتف مغلق",
   other: "حالة أخرى", delivered: "سُلّم", cancelled: "أُلغي", returned: "أُرجع",

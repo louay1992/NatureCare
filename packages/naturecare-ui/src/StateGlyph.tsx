@@ -1,13 +1,14 @@
 // Animated state icons drawn as strokes: a check for done, an exclamation for attention, a cross for a problem and an
 // "i" for information. The circle draws first, then the mark, so the icon tells what happened as it appears.
+import { animatedShape } from "./animatedShape";
 import React, { useEffect, useRef } from "react";
 import { Animated } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { ease } from "./motion";
 import { meaningColors, useReduceMotion, useUITheme, type Meaning } from "./theme";
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedCircle = animatedShape(Circle);
+const AnimatedPath = animatedShape(Path);
 const C = 2 * Math.PI * 10;
 const marks: Record<Meaning, { d: string; length: number }> = {
   done: { d: "M7.5 12.4 L10.6 15.4 L16.6 9", length: 14 },
