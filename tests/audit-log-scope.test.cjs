@@ -1,4 +1,4 @@
-// Whose lines of the activity log an account reads (20261231100000_audit_log_scope.sql).
+// Whose lines of the activity log an account reads (20261231105500_audit_log_scope.sql).
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {consolePeople,uid,email}=require('./support/console-people.cjs');

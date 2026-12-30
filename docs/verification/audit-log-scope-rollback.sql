@@ -1,4 +1,4 @@
--- The way back from supabase/migrations/20261231100000_audit_log_scope.sql: admin_audit asks as it did before.
+-- The way back from supabase/migrations/20261231105500_audit_log_scope.sql: admin_audit asks as it did before.
 set local lock_timeout = '800ms';
 
 do $rollback$
