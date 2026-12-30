@@ -4,8 +4,9 @@ import {
   ScrollView,
   View,
   Pressable,
+  useWindowDimensions,
 } from "react-native";
-import { Text, Button, Card, Hero, Icon, Empty, BackBar, fitFont, useTheme } from "./primitives";
+import { Text, Button, Card, Hero, Icon, Empty, BackBar, useFit, useTheme } from "./primitives";
 import { cashPaid, date, money, walletFee } from "../domain/model";
 import type { Snapshot, Statement } from "../domain/types";
 import { api } from "../services/api";
@@ -29,6 +30,7 @@ export function AccountScreen({
   footer?: React.ReactNode;
 }) {
   const { colors, s } = useTheme();
+  const fit = useFit(), { width } = useWindowDimensions();
   const b = data.balance,
     currency = data.settings.currency || "";
   return (
@@ -106,7 +108,7 @@ export function AccountScreen({
               >
                 {r.label}
               </Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontWeight: "700", fontSize: fitFont(money(r.value, currency), 20), fontVariant: ["tabular-nums"] }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontWeight: "700", fontSize: fit(money(r.value, currency), Math.min(width, 760) - 140, 20), fontVariant: ["tabular-nums"] }}>
                 {hideBalance ? "••••" : money(r.value, currency)}
               </Text>
             </View>

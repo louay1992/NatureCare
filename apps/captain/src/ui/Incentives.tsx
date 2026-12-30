@@ -639,7 +639,7 @@ function ObjectionSheet({ cycle, item, onClose, onDone }: { cycle: string; item:
         <TextInput testID="incentive-objection-note" accessibilityLabel="سبب طلب المراجعة" value={note} onChangeText={setNote} multiline maxLength={500}
           placeholder="مثلاً: ألغى الزبون الطلب بنفسه واتصلت بالإدارة" placeholderTextColor={colors.muted} textAlignVertical="top"
           style={[{ minHeight: 96, borderRadius: 16, borderWidth: 1, padding: 12, fontSize: 16, color: colors.text, textAlign: "right",
-            borderColor: problem ? colors.red : colors.border, backgroundColor: colors.card }, webPlain]} />
+            borderColor: problem ? colors.red : colors.field, backgroundColor: colors.bg }, webPlain]} />
         <FieldError message={problem} />
       </View>
     </Sheet>

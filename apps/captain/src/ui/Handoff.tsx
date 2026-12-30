@@ -178,7 +178,7 @@ export function IncomingHandoffs({
                 accessibilityRole="button"
                 accessibilityLabel={"اتصال بـ " + h.from}
                 onPress={() => void Linking.openURL("tel:" + h.from_phone).catch(() => {})}
-                style={[s.iconButton, { minWidth: 48, minHeight: 48 }]}
+                style={[s.iconButton, { backgroundColor: colors.paper }]}
               >
                 <Icon name="phone" size={20} />
               </Pressable>

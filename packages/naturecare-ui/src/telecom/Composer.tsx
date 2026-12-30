@@ -146,7 +146,7 @@ export function Composer({
           borderRadius: 15,
           backgroundColor: disabled ? disabledSurface : picked ? t.brandSoft : t.surface,
           borderWidth: picked ? 1.6 : 1,
-          borderColor: picked ? t.brand : t.line,
+          borderColor: picked ? t.brand : t.frame ?? t.line,
           opacity: pressed ? 0.72 : 1,
         })}
       >
@@ -282,7 +282,7 @@ export function Composer({
                 row,
                 {
                   paddingHorizontal: 14,
-                  backgroundColor: phoneReady ? t.surface : disabledSurface,
+                  backgroundColor: phoneReady ? t.window ?? t.surface : disabledSurface,
                   borderWidth: 1,
                   borderColor: !phoneReady ? t.line : focused ? t.brand : invalid ? t.danger : (t.fieldLine ?? t.inkSoft),
                   borderRadius: 15,
@@ -387,7 +387,7 @@ export function Total({ home, d, hidden, review }: { home: Home; d: Draft; hidde
     c = home.custody;
   if (!home.tariffs.length) return null;
   return (
-    <View style={{ gap: 9, padding: 14, borderTopWidth: 1, borderTopColor: t.line, backgroundColor: t.surface }}>
+    <View style={{ gap: 9, padding: 14, borderTopWidth: 1, borderTopColor: t.line, backgroundColor: t.window ?? t.surface }}>
       {tariff && (
         <Reveal key={tariff.version} style={between}>
           <View>
@@ -442,7 +442,7 @@ export function Review({
             width: "100%",
             maxWidth: 620,
             maxHeight: "94%",
-            backgroundColor: t.surface,
+            backgroundColor: t.window ?? t.surface,
             borderTopLeftRadius: 28,
             borderTopRightRadius: 28,
             overflow: "hidden",

@@ -142,7 +142,7 @@ export function FollowupPreferences({ settings, captain, onSaved, order = 0 }: {
           {modes.map(([k, label, hint]) => (
             <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: mode === k }} onPress={() => void save({ followup_mode: k })}
               style={({ pressed }) => [s.row, { gap: 10, minHeight: 56, borderRadius: 14, paddingHorizontal: 12, borderWidth: mode === k ? 2 : 1, borderColor: mode === k ? colors.primary : colors.border,
-                backgroundColor: mode === k ? colors.soft : colors.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
+                backgroundColor: mode === k ? colors.soft : colors.paper, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
               <Icon name={mode === k ? "checkc" : "hourglass"} size={18} color={mode === k ? colors.primary : colors.muted} />
               <View style={{ flex: 1 }}><Text style={{ fontWeight: "700" }}>{label}{k === "balanced" ? " · الافتراضي" : ""}</Text><Text style={[s.muted, { fontSize: 12 }]}>{hint}</Text></View>
             </Pressable>
@@ -150,9 +150,9 @@ export function FollowupPreferences({ settings, captain, onSaved, order = 0 }: {
         </View>
         {([["work_start", "بداية العمل", "09:00"], ["work_end", "نهاية العمل", "21:00"], ["summary_time", "وقت الملخص اليومي", "08:30"]] as const).map(([k, label, d]) => (
           <PrefRow key={k} icon={<Icon name="hourglass" size={18} />} title={label} detail={k === "summary_time" ? undefined : "تضبط الخيارات السريعة للتأجيل"}>
-            <Pressable accessibilityRole="button" accessibilityLabel={label + " أبكر"} onPress={() => step(k, -30, d)} style={s.iconButton}><Icon name="minus" size={16} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={label + " أبكر"} onPress={() => step(k, -30, d)} style={[s.iconButton, { backgroundColor: colors.paper }]}><Icon name="minus" size={16} /></Pressable>
             <Text style={{ fontWeight: "700", minWidth: 52, textAlign: "center", fontVariant: ["tabular-nums"] }}>{hours(settings[k], d)}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={label + " أبعد"} onPress={() => step(k, 30, d)} style={s.iconButton}><Icon name="plus" size={16} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={label + " أبعد"} onPress={() => step(k, 30, d)} style={[s.iconButton, { backgroundColor: colors.paper }]}><Icon name="plus" size={16} /></Pressable>
           </PrefRow>
         ))}
         <View style={{ padding: 14, gap: 6 }}>

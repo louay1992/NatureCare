@@ -255,7 +255,7 @@ export function SaleGallery({
             <Tool testID="sale-settings" label="تفضيلات البيع" caption={width>=390?"الإعدادات":undefined} icon="sliders" onPress={customize}/>
           </View>
           <View style={[s.row,{gap:7}]}>
-            <View style={[s.row,{minHeight:48,flex:1,borderRadius:14,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,paddingHorizontal:9}]}>
+            <View style={[s.row,{minHeight:48,flex:1,borderRadius:14,backgroundColor:colors.bg,borderColor:colors.field,borderWidth:1,paddingHorizontal:9}]}>
               <Icon name="search" size={18}/><TextInput value={query} onChangeText={setQuery} accessibilityLabel="ابحث عن منتج" testID="sale-search"
                 placeholder="اسم المنتج، الرمز أو الباركود" placeholderTextColor={colors.muted} style={{flex:1,textAlign:"right",minHeight:46,color:colors.text}}/>
               {!!query&&<Tool icon="x" label="مسح البحث" onPress={()=>setQuery("")}/>}
@@ -266,7 +266,7 @@ export function SaleGallery({
             <View style={[s.row,{flex:1,gap:2,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,borderRadius:14,padding:3}]}>
               {([["fav","المفضّلة"],["recent","الأخيرة"],["catalog","التصنيفات"]] as const).map(([id,label])=>
                 <Pressable key={id} accessibilityRole="button" accessibilityState={{selected:mode===id&&!queryText}} onPress={()=>{choose(id);setCategory(null);setQuery("");}}
-                  style={{flex:1,minHeight:48,paddingHorizontal:1,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:mode===id&&!queryText?colors.primary:colors.card}}>
+                  style={{flex:1,minHeight:48,paddingHorizontal:1,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:mode===id&&!queryText?colors.action:"transparent"}}>
                   <Text style={{fontWeight:"700",fontSize:13,color:mode===id&&!queryText?"#fff":colors.muted}}>{label}</Text></Pressable>)}
             </View>
             {width>=335&&<Tool icon={list?"grid":"boxes"} label={list?"عرض الشبكة":"عرض القائمة"} onPress={()=>changeLayout(list?"grid":"list")}/>}
@@ -1061,7 +1061,7 @@ export function PrivateProfits({
             accessibilityRole="button"
             accessibilityState={{ selected: days === d }}
             onPress={() => setDays(d)}
-            style={[s.chip, { minHeight: 44, flex: 1, alignItems: "center", backgroundColor: days === d ? colors.primary : colors.card }]}
+            style={[s.chip, { minHeight: 44, flex: 1, alignItems: "center", backgroundColor: days === d ? colors.action : colors.card }]}
           >
             <Text style={{ fontWeight: "700", color: days === d ? "#fff" : colors.text }}>آخر {d} يومًا</Text>
           </Pressable>
@@ -1149,11 +1149,11 @@ export function PlusTab({ on, label, count, onPress, inline = false }: { on: boo
           height: inline ? 32 : 64,
           borderRadius: inline ? 12 : 32,
           borderWidth: inline ? 0 : 5,
-          borderColor: colors.card,
+          borderColor: colors.bar,
           backgroundColor: on ? colors.navy : colors.action,
           alignItems: "center",
           justifyContent: "center",
-          shadowColor: "#000",
+          shadowColor: colors.shadow,
           shadowOpacity: inline?0:0.18,
           shadowRadius: 8,
           shadowOffset: { width: 0, height: 4 },

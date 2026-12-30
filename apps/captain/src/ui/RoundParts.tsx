@@ -7,7 +7,8 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { AnimatedLogo as KitLogo, Landing, StateGlyph } from "@naturecare/ui";
-import { Empty, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, useTheme } from "./primitives";
+import { Empty, Icon, RollingNumber, Sheet, StatusBadge, Text, useFit, useLetters, useTheme } from "./primitives";
+import { sizeWithin, widthOf } from "./face";
 import { EyeToggle, signed } from "./Finance";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { money, statusLook } from "../domain/model";
@@ -22,12 +23,6 @@ const figures = { fontVariant: ["tabular-nums"] as "tabular-nums"[] };
 export function Facts({ parts, style, gap = 12, testID }: { parts: string[]; style: StyleProp<TextStyle>; gap?: number; testID?: string }) {
   const { s } = useTheme();
   return <View testID={testID} style={[s.row, { flexWrap: "wrap", columnGap: gap, rowGap: 0 }]}>{parts.map((part) => <Text key={part} style={[style, figures]}>{part}</Text>)}</View>;
-}
-/** The size at which a figure stands whole in `room`, at the text size he chose: a sum is never cut. */
-function useFit() {
-  const { fontScale } = useWindowDimensions(), { prefs } = useContext(UiContext);
-  const scale = Math.max(1, fontScale) * (prefs.font === "large" ? 1.15 : 1);
-  return (length: number, room: number, most: number) => Math.min(most, Math.floor(room / (length * 0.58 * scale)));
 }
 
 /** A block of the statement: it rises in its turn the first time it is seen, and is simply there when he comes back to it. */
@@ -90,7 +85,7 @@ export function RoundLead({ round, title, period, past = false, currency, hidden
   const now = moneyWith(round), sham = now.kind === "held" ? shamExpected(round, false) : 0;
   const label = now.kind === "owed" ? "لك عند الإدارة" : !round.cash ? "المطلوب للإدارة" : past ? "كان يجب أن يكون معك" : "يجب أن يكون معك";
   // The digits loud and always on one line, the currency at half their size beside them.
-  const size = Math.max(24, Math.min(40, Math.floor((Math.min(width, 760) - 84) / (money(now.value, currency).length * 0.58))));
+  const size = sizeWithin(widthOf(money(now.value, "")) + widthOf(currency) * 0.46, Math.min(width, 760) - 24 - 32 - 10, 40, useLetters());
   const note = now.kind === "none" ? ["لا نقد للإدارة معك"] : now.kind === "owed" ? ["ولا يجب أن يكون معك نقد للإدارة"]
     : sham > 0 ? [`نقداً ${m(round.cash!.pocket)}،`, `و${m(sham)} في شام كاش`] : [];
   const wages = round.wages?.total;
@@ -131,7 +126,7 @@ export function RoundLead({ round, title, period, past = false, currency, hidden
               <Text style={{ flex: 1, color: "rgba(255,255,255,.86)", fontSize: 13, fontWeight: "700" }}>{f.label}</Text>
               {!!f.onPress && <Icon name="leftArrow" size={13} color="rgba(255,255,255,.7)" />}
             </View>
-            <Text numberOfLines={1} style={{ color: "#fff", fontSize: fit(f.value.length, room, 18), fontWeight: "700", ...figures }}>{f.value}</Text>
+            <Text numberOfLines={1} style={{ color: "#fff", fontSize: fit(f.value, room, 18), fontWeight: "700", ...figures }}>{f.value}</Text>
           </Pressable>
         ))}
       </View>
@@ -153,7 +148,7 @@ export function RoundLines({ round, hidden, currency, past = false }: { round: P
   const { colors, s } = useTheme();
   const m = useMoney(hidden, currency), held = round.cash ? heldLines(round.cash) : [], closing = Number(round.money.closing), was = past ? "كان " : "";
   const text = (line: RoundLine) => (line.key === "opening" && line.value >= 0 ? m(line.value) : signed(line.value, m));
-  const rule = <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />;
+  const rule = <View style={{ height: 1, backgroundColor: colors.hair, marginVertical: 4 }} />;
   return (
     <View testID="round-money" style={[s.card, { paddingVertical: 8, gap: 0 }]}>
       {roundMoneyRows(round.money).map((line) => <Line key={line.key} label={line.label} value={text(line)} testID={"round-line-" + line.key} />)}
@@ -179,7 +174,7 @@ export function CountResult({ count, hidden, play = true }: { count: Pick<CashCo
     { key: "gap", label: even ? "الفرق" : gap < 0 ? "ينقصك" : "معك زيادة", value: even ? "مطابق" : m(Math.abs(gap)), ...tone },
   ];
   // Side by side while the longest of them stands whole at a readable size, or each on its own line.
-  const beside = fit(Math.max(...cells.map((c) => c.value.length)), (Math.min(width, 760) - 24 - 26 - 12) / 3 - 14, 17), lines = beside < 13;
+  const place = (Math.min(width, 760) - 24 - 26 - 12) / 3 - 14, beside = Math.min(...cells.map((c) => fit(c.value, place, 17))), lines = beside < 13;
   return (
     <View testID="round-result" accessible accessibilityLiveRegion="polite" accessibilityLabel={`المتوقع ${cells[0].value}، عددت ${cells[1].value}، ${even ? "مطابق" : cells[2].label + " " + cells[2].value}`}
       style={lines ? { gap: 6 } : [s.row, { gap: 6, alignItems: "stretch" }]}>
@@ -360,7 +355,7 @@ function WageList({ wages, own, m }: { wages: RoundWages; own: ReturnType<typeof
   return (
     <View testID="round-wages-list" style={{ gap: 0 }}>
       {wageLines(wages).map((line) => <Line key={line.key} label={line.label} value={m(line.value)} />)}
-      <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />
+      <View style={{ height: 1, backgroundColor: colors.hair, marginVertical: 4 }} />
       <Line strong label="مجموع أجورك" value={m(Number(wages.total))} />
       {wages.sham > 0 && <Text style={[s.muted, { fontSize: 13, marginTop: 6 }]}>منها {m(wages.sham)} وصلت إلى حسابك بشام كاش مع قيمة الطلبات.</Text>}
       {own.sales > 0 && <Text testID="round-sales" style={[s.muted, { fontSize: 13, marginTop: 6 }]}>ولك معها {m(own.sales)} ربح بيعك الخاص.</Text>}

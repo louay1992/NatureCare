@@ -375,7 +375,7 @@ export function Flow(props: Props) {
             />
           )}
           {page.key === "journal" && (
-            <View style={{ padding: 14, backgroundColor: t.surface }}>
+            <View style={{ padding: 14, backgroundColor: t.window ?? t.surface }}>
               <Action title="عملية جديدة" icon="plus" press={reset} />
             </View>
           )}

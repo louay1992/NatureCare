@@ -79,7 +79,7 @@ export function ShippingJourney({ stage, compact = false, animate = true, testID
         <View style={{ height: dot, justifyContent: "center" }}>
           {/* the track runs between the centres of the first and last point: 10% inset on both sides */}
           <View onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}
-            style={{ position: "absolute", right: "10%", left: "10%", height: bar, borderRadius: bar / 2, backgroundColor: colors.border, overflow: "hidden" }}>
+            style={{ position: "absolute", right: "10%", left: "10%", height: bar, borderRadius: bar / 2, backgroundColor: colors.rule, overflow: "hidden" }}>
             {/* right-to-left: the fill is anchored to the right edge and grows towards the left */}
             <Animated.View style={{ position: "absolute", right: 0, top: 0, bottom: 0, borderRadius: bar / 2, backgroundColor: tone.ink,
               width: fill.interpolate({ inputRange: [0, LAST], outputRange: [0, trackW], extrapolate: "clamp" }) }} />
@@ -98,7 +98,7 @@ export function ShippingJourney({ stage, compact = false, animate = true, testID
             return (
               <Animated.View key={i} style={{ position: "absolute", right: `${(i + 0.5) * 20}%`, marginRight: -dot / 2, width: dot, height: dot,
                 borderRadius: dot / 2, alignItems: "center", justifyContent: "center", borderWidth: 2,
-                borderColor: done || now ? ink : colors.border, backgroundColor: done || now ? ink : colors.card,
+                borderColor: done || now ? ink : colors.rule, backgroundColor: done || now ? ink : colors.paper,
                 transform: now ? [{ scale: pulse }] : [] }}>
                 {done && !compact ? (
                   <Svg width={dot - 4} height={dot - 4} viewBox="0 0 10 10">

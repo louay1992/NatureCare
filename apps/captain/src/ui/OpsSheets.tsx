@@ -411,7 +411,7 @@ export function RevisionSheet({ order, currency, onClose, onAck, conflict }: {
       {merged.size > 0 && (
         <View style={{ gap: 8 }}>
           {[...merged.values()].map((c) => (
-            <View key={c.field} style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 10, gap: 4 }}>
+            <View key={c.field} style={{ borderRadius: 14, backgroundColor: colors.card, padding: 10, gap: 4 }}>
               <Text style={{ fontWeight: "700" }}>{fieldLabels[c.field] || c.field}</Text>
               <View style={[s.row, { gap: 8, alignItems: "flex-start" }]}>
                 <Text style={{ flex: 1, color: colors.muted, textDecorationLine: "line-through" }}>{show(c.before, currency)}</Text>

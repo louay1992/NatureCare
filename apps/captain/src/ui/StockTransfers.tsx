@@ -261,7 +261,7 @@ function ReceiptForm({transfer,readonly,setBusy,close,saved,backRef}: {
       <View style={{backgroundColor:colors.soft,paddingHorizontal:12,paddingVertical:9,borderRadius:16,gap:6}}>
         <View style={[s.row,{gap:7}]}><Text style={{fontWeight:"700",color:colors.primary,flex:1}}>مناقلة #{transfer.transfer_no}</Text>
           <Text accessibilityLiveRegion="polite" style={{fontWeight:"700",fontSize:14}}>{full.length-pending.length} من {full.length} صنف</Text></View>
-        <View style={{height:5,borderRadius:4,backgroundColor:colors.border,alignItems:"flex-end"}}>
+        <View style={{height:5,borderRadius:4,backgroundColor:colors.paper,alignItems:"flex-end"}}>
           <View style={{height:5,borderRadius:4,backgroundColor:colors.action,width:((full.length-pending.length)/Math.max(1,full.length)*100)+"%" as `${number}%`}}/></View>
         <Text style={{fontSize:13,color:colors.muted}}>طابق الكمية أو اضغط على الصنف لتسجيل فرق أو دفعة جزئية.</Text>
       </View>
@@ -297,7 +297,7 @@ function ReceiptForm({transfer,readonly,setBusy,close,saved,backRef}: {
                 accessibilityLabel={(r.done?"مسح كمية ":"مطابقة ")+i.name+"، "+i.remaining+" قطعة"} onPress={()=>toggle(i)} disabled={stop||!i.remaining&&!r.done}
                 style={[s.row,{minWidth:83,minHeight:48,paddingHorizontal:5,justifyContent:"center",gap:6,borderRadius:12,backgroundColor:r.done?colors.soft:colors.bg}]}>
                 <Text style={{fontSize:15,fontWeight:"700",color:r.done?colors.green:colors.text,writingDirection:"ltr"}}>{r.done?r.good+" / "+i.remaining:i.remaining}</Text>
-                <View style={{borderWidth:1.5,borderColor:r.done?colors.green:colors.border,borderRadius:7,width:22,height:22,alignItems:"center",justifyContent:"center",backgroundColor:r.done?colors.action:colors.card}}>
+                <View style={{borderWidth:1.5,borderColor:r.done?colors.action:colors.field,borderRadius:7,width:22,height:22,alignItems:"center",justifyContent:"center",backgroundColor:r.done?colors.action:colors.paper}}>
                   {r.done&&<Icon name="check" size={14} color="#fff"/>}</View>
               </Pressable>
             </View>
@@ -307,7 +307,7 @@ function ReceiptForm({transfer,readonly,setBusy,close,saved,backRef}: {
                 {receiptFields.map(([key,label])=><View key={key} style={{flexBasis:59,flexGrow:1,gap:3}}>
                   <Text style={{fontSize:13,fontWeight:"700",textAlign:"center"}}>{label}</Text>
                   <TextInput testID={"receive-"+key+"-"+id} accessibilityLabel={label+" "+i.name} keyboardType="number-pad" maxLength={10} placeholder="0" placeholderTextColor={colors.muted}
-                    style={[s.input,{minWidth:0,paddingHorizontal:2,minHeight:48,textAlign:"center",backgroundColor:colors.card}]}
+                    style={[s.input,{minWidth:0,paddingHorizontal:2,minHeight:48,textAlign:"center",backgroundColor:colors.bg}]}
                     value={draft[id]?.[key]||""} onChangeText={v=>edit(i,key,v)} editable={!stop&&(i.remaining>0||key==="excess")}/>
                 </View>)}
               </View>

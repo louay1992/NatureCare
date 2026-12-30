@@ -211,7 +211,7 @@ function CameraNotice({ access, failed, onAllow, onRetry }: { access: CameraAcce
   return (
     <View testID="barcode-camera-notice" accessibilityLiveRegion="polite"
       style={{ borderRadius: 20, backgroundColor: colors.soft, borderWidth: 1, borderColor: colors.border, padding: 18, alignItems: "center", gap: 8 }}>
-      <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.paper, alignItems: "center", justifyContent: "center" }}>
         <Icon name={access === "unsupported" ? "scan" : "camera"} size={30} color={failed || access === "blocked" ? colors.warning : colors.primary} />
       </View>
       <Text style={{ fontWeight: "700", fontSize: 16, textAlign: "center" }}>{title}</Text>
@@ -264,7 +264,7 @@ function Result({ phase, volume, onAgain }: { phase: Phase; volume: boolean; onA
   return (
     <Animated.View testID="barcode-result" accessibilityLiveRegion="polite"
       style={[style, { flexDirection: "row-reverse", gap: 12, alignItems: "flex-start", backgroundColor: tone.fill, borderRadius: 16, padding: 14 }]}>
-      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.paper, alignItems: "center", justifyContent: "center" }}>
         <Icon name={good ? "checkc" : phase.kind === "failed" ? "refresh" : "search"} size={22} color={tone.ink} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
@@ -274,7 +274,7 @@ function Result({ phase, volume, onAgain }: { phase: Phase; volume: boolean; onA
         {!good ? (
           <Pressable accessibilityRole="button" accessibilityLabel={phase.kind === "failed" ? "إعادة المحاولة" : "امسح مرة أخرى"} onPress={onAgain} hitSlop={8}
             style={{ alignSelf: "flex-end", minHeight: 40, justifyContent: "center" }}>
-            <Text style={{ color: colors.action, fontWeight: "700", fontSize: 14 }}>{phase.kind === "failed" ? "إعادة المحاولة" : "امسح مرة أخرى"}</Text>
+            <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 14 }}>{phase.kind === "failed" ? "إعادة المحاولة" : "امسح مرة أخرى"}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -456,9 +456,9 @@ export function BarcodeScanner({ title = "مسح باركود", hint, onCode, on
         )}
         {live || phase.kind !== "scanning" ? <Result phase={phase} volume={volume} onAgain={again} /> : null}
         <View style={[s.row, { gap: 10 }]}>
-          <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+          <View style={{ flex: 1, height: 1, backgroundColor: colors.hair }} />
           <Text style={{ color: colors.muted, fontSize: 13 }}>{live ? "أو اكتب الرقم" : "اكتب الرقم"}</Text>
-          <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+          <View style={{ flex: 1, height: 1, backgroundColor: colors.hair }} />
         </View>
         <View style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
           <View style={{ flex: 1, minWidth: 0 }}>

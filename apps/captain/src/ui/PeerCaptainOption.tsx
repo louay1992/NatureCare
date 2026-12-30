@@ -23,7 +23,7 @@ export function PeerCaptainOption({ captain, selected, disabled, saving, onSelec
       accessibilityLabel={`${captain.favorite ? "إزالة" : "إضافة"} ${captain.name} ${captain.favorite ? "من" : "إلى"} المفضلة`}
       disabled={disabled || saving} onPress={onFavorite}
       style={({ pressed }) => ({ width: 48, minHeight: 48, borderRadius: 16, alignItems: "center", justifyContent: "center",
-        backgroundColor: captain.favorite ? colors.warningFill : colors.card, opacity: disabled || saving ? 0.45 : pressed ? 0.7 : 1 })}>
+        backgroundColor: captain.favorite ? colors.warningFill : colors.paper, opacity: disabled || saving ? 0.45 : pressed ? 0.7 : 1 })}>
       <Icon name="star" size={22} color={captain.favorite ? colors.warning : colors.muted} />
     </Pressable>
   </View>;

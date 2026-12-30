@@ -147,7 +147,7 @@ export function CustodyFab({ docked=false, value, currency, hidden, drop, gain =
           onPress={onPress}
           onLayout={() => ref.current?.measureInWindow((x: number, y: number, width: number, height: number) => onLayoutWindow?.({ x, y, width, height }))}
           style={({ pressed }) => ({ flexDirection: "row-reverse", alignItems: "center", gap: 8, minHeight: 48, paddingHorizontal: 14, borderRadius: 24,
-            backgroundColor: colors.navy, borderWidth: colors.dark ? 1 : 0, borderColor: colors.border, opacity: pressed ? 0.9 : 1, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 })}
+            backgroundColor: colors.navy, borderWidth: colors.dark ? 1 : 0, borderColor: colors.border, opacity: pressed ? 0.9 : 1, shadowColor: colors.shadow, shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 })}
         >
           <Text style={{ color: "#fff", fontSize: 12, opacity: 0.8 }}>عهدتك</Text>
           {hidden ? <Text style={{ color: "#fff", fontWeight: "700", fontSize: 19 }}>••••</Text> : <Odometer value={value} ink="#fff" />}

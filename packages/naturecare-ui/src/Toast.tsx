@@ -148,7 +148,7 @@ function ToastCard({ item, marks, dismiss }: { item: Item; marks: Marks; dismiss
       opacity: enter,
       transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : -24, 0] }) },
         { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 1 : 0.96, 1] }) }],
-      backgroundColor: theme.surface, borderRadius: theme.radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: theme.line, boxShadow: kitShadow.toast,
+      backgroundColor: theme.window ?? theme.surface, borderRadius: theme.radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: theme.frame ?? theme.line, boxShadow: kitShadow.toast,
     }}>
       <Pressable onPress={leave} accessibilityHint="اضغط للإخفاء" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, paddingVertical: 12, paddingHorizontal: 14 }}>
         <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" }}>

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { REACH, WEIGHTS, faceOf, lineOf } from "../src/ui/face.ts";
+import { REACH, WEIGHTS, faceOf, lineOf, sizeWithin, widthOf } from "../src/ui/face.ts";
 import { roomStyle, textRoom } from "../../../packages/naturecare-ui/src/textRoom.ts";
 
 /** What a font file says of itself: its line, and the box and the width of single letters. */
@@ -32,6 +32,28 @@ const fonts = Object.fromEntries(Object.entries(WEIGHTS).map(([face, name]) => [
 
 test("a figure keeps its width while it changes, in every weight", () => {
   for (const [face, font] of Object.entries(fonts)) assert.equal(new Set([..."0123456789"].map((d) => font.width(d.charCodeAt(0)))).size, 1, face);
+});
+
+const AMOUNTS = ["0\u00a0ل.س", "87,500\u00a0ل.س", "188,000", "−1,207,500\u00a0ل.س", "+88,000", "-7,000.25", "9,875,321,500\u00a0ل.س", "12:39"];
+
+test("the app knows how wide an amount is, in every weight", () => {
+  for (const amount of AMOUNTS) {
+    const drawn = Object.values(fonts).map((font) => [...amount].reduce((sum, letter) => sum + font.width(letter.charCodeAt(0)), 0));
+    const told = widthOf(amount);
+    assert.ok(told >= Math.max(...drawn), `${amount}: ${told} is less than ${Math.max(...drawn)}`);
+    assert.ok(told <= Math.max(...drawn) * 1.04, `${amount}: ${told} leaves more room than it needs`);
+  }
+});
+
+test("an amount stands whole in its room, however much the letters are enlarged", () => {
+  for (const amount of AMOUNTS) for (const room of [96, 135, 198, 260, 700]) for (const letters of [1, 1.15, 1.3, 1.5]) {
+    const wide = widthOf(amount), size = sizeWithin(wide, room, 31, letters);
+    assert.ok(size <= 31 && Number.isInteger(size));
+    if (size > 11) assert.ok(size * letters * wide <= room, `${amount} in ${room} at ${letters}`);
+    // Never smaller than it has to be.
+    if (size < 31) assert.ok((size + 1) * letters * wide > room, `${amount} in ${room} at ${letters} could be larger`);
+  }
+  assert.equal(sizeWithin(widthOf("9,875,321,500"), 40, 31), 11);
 });
 
 test("the app knows how far the letters reach out of their line", () => {

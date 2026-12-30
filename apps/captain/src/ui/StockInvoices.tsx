@@ -283,12 +283,12 @@ function InvoiceForm({ initial, warehouse, draftKey, readonly, close, saved, set
         editable={!busy&&!readonly} onChangeText={setQuery}/>
       <Pressable accessibilityRole="button" accessibilityLabel="مسح باركود" testID="invoice-scan" disabled={busy||readonly}
         onPress={()=>setScanning(true)}
-        style={({pressed})=>[s.iconButton,{width:52,height:52,borderRadius:16,backgroundColor:pressed?colors.border:colors.soft,
+        style={({pressed})=>[s.iconButton,{width:52,height:52,borderRadius:16,backgroundColor:pressed?colors.pressed:colors.soft,
           transform:[{scale:pressed?0.94:1}],opacity:busy||readonly?0.45:1}]}>
-        <Icon name="scan" size={24} color={colors.action} />
+        <Icon name="scan" size={24} color={colors.primary} />
       </Pressable>
     </View>
-    {categories.length>1&&<RtlStrip fade={colors.card} contentContainerStyle={[s.row,{paddingBottom:2}]}>
+    {categories.length>1&&<RtlStrip fade={colors.bg} contentContainerStyle={[s.row,{paddingBottom:2}]}>
       {[null,...categories].map(c=><Pressable key={c||"all"} accessibilityRole="radio" accessibilityState={{checked:category===c}}
         onPress={()=>setCategory(c)}
         style={[s.chip,{backgroundColor:category===c?colors.action:colors.card}]}>

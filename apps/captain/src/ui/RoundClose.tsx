@@ -307,7 +307,7 @@ function OpenRound({ p, read, onRead, count, onCount, orders, stock, followups, 
               {change.kind === "closed" ? `أُغلقت جولتك${change.no ? " رقم " + change.no : ""}، وهذه الجولة التي بعدها` : change.kind === "sum" ? `كان يجب أن يكون معك ${bare(change.was)}، والآن ${bare(change.now)}` : "وصلت حركة جديدة إلى جولتك"}
             </Text>
             <Pressable testID="round-update" accessibilityRole="button" onPress={onRead} hitSlop={4}
-              style={({ pressed }) => [s.row, { minHeight: 44, gap: 6, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 }]}>
+              style={({ pressed }) => [s.row, { minHeight: 44, gap: 6, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.paper, opacity: pressed ? 0.7 : 1 }]}>
               <Icon name="check" size={16} color={colors.primary} />
               <Text style={{ fontWeight: "700", fontSize: 14, color: colors.primary }}>رأيت الجديد</Text>
             </Pressable>
@@ -359,7 +359,7 @@ function OpenRound({ p, read, onRead, count, onCount, orders, stock, followups, 
         </Pull>
       </View>
       {!closed && (
-        <View style={[s.sheetFooter, { backgroundColor: colors.card, gap: 8 }]}>
+        <View style={[s.sheetFooter, { backgroundColor: colors.bg, gap: 8 }]}>
           {!!footNote && <Text testID="round-notice" accessibilityRole="alert" style={{ color: colors.warning, fontWeight: "700", fontSize: 14 }}>{footNote}</Text>}
           {!footNote && !!result?.gap && <Text style={{ fontSize: 14, color: result.gap < 0 ? colors.red : colors.warning, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{result.gap < 0 ? "ينقصك" : "معك زيادة"} {m(Math.abs(result.gap))}. يُحفظ الفرق في كشفك، لك وحدك.</Text>}
           {empty ? <Text testID="round-nothing" style={[s.muted, { textAlign: "center", minHeight: 40 }]}>لا شيء في هذه الجولة بعد. أغلقها عندما تنهي طلبات يومك.</Text>
@@ -402,7 +402,7 @@ function CountCard({ p, count, state, m, hidden, reasons, onCount, onLooked, onG
       {unseen > 0 && (
         <View testID="round-unseen" style={[s.row, { gap: 8, flexWrap: "wrap", borderRadius: 13, backgroundColor: colors.warningFill, paddingVertical: 6, paddingHorizontal: 11 }]}>
           <Text style={{ flexGrow: 1, flexBasis: 150, fontSize: 14, color: colors.warning, fontVariant: ["tabular-nums"] }}>منها {m(unseen)} في شام كاش حسب السجل. تأكد من حسابك.</Text>
-          <Pressable testID="round-looked" accessibilityRole="button" onPress={onLooked} style={({ pressed }) => [s.row, { minHeight: 48, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 }]}>
+          <Pressable testID="round-looked" accessibilityRole="button" onPress={onLooked} style={({ pressed }) => [s.row, { minHeight: 48, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.paper, opacity: pressed ? 0.7 : 1 }]}>
             <Text style={{ fontWeight: "700", fontSize: 14, color: colors.primary }}>موجودة في حسابي</Text>
           </Pressable>
         </View>

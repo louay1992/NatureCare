@@ -38,7 +38,7 @@ const isUncertain = (error: unknown) => error instanceof NetworkError || /networ
 
 function SearchField({ value, set, placeholder, disabled = false }: { value: string; set: (value: string) => void; placeholder: string; disabled?: boolean }) {
   const { colors, s } = useTheme();
-  return <View style={[s.input, s.row, { paddingVertical: 0, backgroundColor: colors.card }]}>
+  return <View style={[s.input, s.row, { paddingVertical: 0, backgroundColor: colors.bg }]}>
     <Icon name="search" color={colors.muted} size={20} />
     <TextInput value={value} onChangeText={set} editable={!disabled} placeholder={placeholder} accessibilityLabel={placeholder}
       placeholderTextColor={colors.muted} style={{ minHeight: 48, flex: 1, color: colors.text, textAlign: "right", fontSize: 16 }} />
@@ -50,7 +50,7 @@ function Chip({ text, selected, press }: { text: string; selected: boolean; pres
   const { colors } = useTheme();
   return <Pressable accessibilityRole="radio" accessibilityLabel={text} accessibilityState={{ checked: selected }} onPress={press}
     style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 16, justifyContent: "center", borderRadius: 18,
-      backgroundColor: selected ? colors.navy : colors.card, borderWidth: 1, borderColor: selected ? colors.navy : colors.border, opacity: pressed ? 0.78 : 1 })}>
+      backgroundColor: selected ? colors.action : colors.card, borderWidth: 1, borderColor: selected ? colors.action : colors.border, opacity: pressed ? 0.78 : 1 })}>
     <Text style={{ color: selected ? "#fff" : colors.text, fontSize: 14, fontWeight: selected ? "700" : "400" }}>{text}</Text>
   </Pressable>;
 }
@@ -471,7 +471,7 @@ function PeerComposer({ owner, kind, initial, correction, hidden, readonly, pers
     </View>
   }>
     <View style={[s.row, { gap: 6 }]}>{["المستلم", kind === "cash" ? "المبلغ" : "المنتجات", "المراجعة"].map((text, index) =>
-      <View key={text} style={{ flex: 1, borderBottomWidth: 3, borderColor: index <= stage ? colors.primary : colors.border, paddingBottom: 8 }}>
+      <View key={text} style={{ flex: 1, borderBottomWidth: 3, borderColor: index <= stage ? colors.primary : colors.rule, paddingBottom: 8 }}>
         <Text style={{ fontSize: 13, color: index === stage ? colors.primary : colors.muted, fontWeight: index === stage ? "700" : "400" }}>{index + 1}. {text}</Text>
       </View>)}</View>
     {loading && !context && <PeerWaiting label="نحمّل المتاح والكباتن" />}
@@ -501,7 +501,7 @@ function PeerComposer({ owner, kind, initial, correction, hidden, readonly, pers
               <Text style={s.muted}>المبلغ المراد نقله</Text><View style={[s.row, { alignItems: "baseline" }]}><Amount value={amount} hidden={false} large /><Text style={s.muted}>{context?.currency}</Text></View>
               <TextInput accessibilityLabel="مبلغ التحويل" testID="peer-amount" value={draft.amount} onChangeText={value => change({ amount: value })}
                 keyboardType="decimal-pad" maxLength={13} editable={!busy} placeholder="0.00" placeholderTextColor={colors.muted}
-                style={[s.input, { textAlign: "left", writingDirection: "ltr", backgroundColor: colors.card, fontSize: 24, minHeight: 56 }]} />
+                style={[s.input, { textAlign: "left", writingDirection: "ltr", backgroundColor: colors.bg, fontSize: 24, minHeight: 56 }]} />
               <Text style={[s.muted, { fontSize: 13 }]}>أرقام عربية أو لاتينية · حتى منزلتين عشريتين</Text>
             </Card>
             {context && <Card style={{ gap: 8 }}>
@@ -707,7 +707,7 @@ function PeerDetail({ detail: initial, hidden, readonly, close, setBusy, changed
           : "الحجز قائم. يُصحّح المرسل البيانات لإعادة مراجعتها أو تعالج الإدارة الإرجاع المثبت."}</Text>}
         {detail.status === "accepted" && <Button label="عرض إيصال العملية" outline icon="receipt" onPress={() => accepted(detail)} />}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: events }} onPress={() => setEvents(!events)} style={[s.row, { minHeight: 48 }]}><Icon name="receipt" size={20} /><Text style={{ flex: 1, fontWeight: "700" }}>سجل الإجراءات ({detail.events.length})</Text><Icon name="chev" size={16} /></Pressable>
-        {events && detail.events.map(event => <View key={event.revision} style={{ padding: 12, borderRightWidth: 2, borderColor: colors.border, gap: 3 }}>
+        {events && detail.events.map(event => <View key={event.revision} style={{ padding: 12, borderRightWidth: 2, borderColor: colors.rule, gap: 3 }}>
           <Text style={{ fontWeight: "700", fontSize: 14 }}>{peerActionLabel[event.action] || event.action} · {event.actor}</Text><Text style={[s.muted, { fontSize: 13 }]}>{when(event.date)}</Text>{!!disputeSummary(event, detail.items, m) && <Text style={{ fontSize: 14, color: colors.warning }}>{disputeSummary(event, detail.items, m)}</Text>}{!!event.note && <Text style={{ fontSize: 14 }}>{event.note}</Text>}
         </View>)}
         <PeerProof transferId={detail.id} readonly={readonly} />

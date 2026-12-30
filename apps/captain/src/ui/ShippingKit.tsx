@@ -73,7 +73,7 @@ export function PillButton({ label, onPress, icon, kind = "primary", disabled, b
       <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }} disabled={disabled || busy}
         onPressIn={press.handlers.onPressIn} onPressOut={press.handlers.onPressOut} onPress={onPress}
         style={({ pressed }) => ({ minHeight: 48, borderRadius: 24, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 18, paddingVertical: 6,
-          backgroundColor: filled ? colors.action : colors.card, borderWidth: filled ? 0 : 1, borderColor: kind === "danger" ? colors.red : colors.border,
+          backgroundColor: filled ? colors.action : kind === "danger" ? colors.dangerFill : colors.soft, borderWidth: filled ? 0 : 1, borderColor: kind === "danger" ? colors.red : colors.border,
           opacity: disabled ? 0.5 : still && pressed ? 0.85 : 1 })}>
         {busy ? <NatureLogoLoader variant="fetch" size={22} label={label} /> : icon ? <Icon name={icon} size={20} color={ink} /> : null}
         <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 15, color: ink, flexShrink: 1, textAlign: "center" }}>{label}</Text>

@@ -123,7 +123,7 @@ export function ProductCheck({ order, stock, children, onExit, compact, currency
                 style={{width:56,height:56,justifyContent:"center",alignItems:"center",backgroundColor:colors.card,
                   borderWidth:i===index?2:1,borderRadius:12,borderColor:i===index?colors.primary:colors.border}}>
                 {preview&&!preview.mismatch&&preview.uri!==failed?<Image resizeMode="contain" source={{uri:preview.uri}} style={{width:46,height:46}}/>:<Icon name="box"/>}
-                {checked.includes(line.id)&&<View style={{position:"absolute",bottom:0,right:0,borderRadius:11,backgroundColor:colors.card}}><Icon name="checkc" size={17} color={colors.green}/></View>}
+                {checked.includes(line.id)&&<View style={{position:"absolute",bottom:0,right:0,borderRadius:11,backgroundColor:colors.paper}}><Icon name="checkc" size={17} color={colors.green}/></View>}
               </Pressable>;
             })}
           </ScrollView>}

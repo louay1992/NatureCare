@@ -206,7 +206,7 @@ function StockRequestComposer({ ownerId, readonly, close, saved, busyChanged }: 
         testID="peer-stock-request-next" onPress={stage === 2 ? () => void send() : next} disabled={readonly || !ready || loading || !context?.enabled} />}
     {!busy && !pending && stage > 0 && <Button label="رجوع للتعديل" outline onPress={() => { setDirection("back"); setStage(stage === 2 ? 1 : 0); setSearch(""); }} />}
   </View>}>
-    <View style={s.row}>{["الكابتن المزوّد", "المنتجات", "المراجعة"].map((text, index) => <View key={text} style={{ flex: 1, paddingBottom: 8, borderBottomWidth: 3, borderColor: index <= stage ? colors.primary : colors.border }}>
+    <View style={s.row}>{["الكابتن المزوّد", "المنتجات", "المراجعة"].map((text, index) => <View key={text} style={{ flex: 1, paddingBottom: 8, borderBottomWidth: 3, borderColor: index <= stage ? colors.primary : colors.rule }}>
       <Text style={{ fontSize: 13, color: index === stage ? colors.primary : colors.muted }}>{index + 1}. {text}</Text></View>)}</View>
     {!!error && <PeerFailure message={error} />}
     {readonly && <Text style={{ color: colors.warning }}>اتصل بالإنترنت لإرسال طلب البضاعة.</Text>}

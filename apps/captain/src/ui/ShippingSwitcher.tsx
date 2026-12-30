@@ -50,7 +50,7 @@ function Segment({ on, label, icon, count, urgent, onPress, testID }: {
       </View>
       <Animated.View
         pointerEvents="none"
-        style={{ position: "absolute", top: 3, end: 4, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.card, opacity: dot, transform: [{ scale: dot }] }}
+        style={{ position: "absolute", top: 3, end: 4, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.paper, opacity: dot, transform: [{ scale: dot }] }}
       />
     </Pressable>
   );
@@ -98,7 +98,7 @@ export function ShippingSwitcher({ mode, onChange, deliveryCount, shippingCount,
       {width > 0 && (
         <Animated.View
           pointerEvents="none"
-          style={{ position: "absolute", top: 3, bottom: 3, left: 3, width: slot, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.primary, transform: [{ translateX: pos }] }}
+          style={{ position: "absolute", top: 3, bottom: 3, left: 3, width: slot, borderRadius: 12, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.primary, transform: [{ translateX: pos }] }}
         />
       )}
       <Segment testID="switch-delivery" on={mode === "delivery"} label="توصيل" icon="motorcycle" count={deliveryCount} urgent={0} onPress={() => choose("delivery")} />

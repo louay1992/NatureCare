@@ -148,6 +148,7 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
   // The browser's Back closes it like Android's Back (stays while busy or already leaving).
   useLayerBack(!leaving, close);
   const fill = theme.brandFill ?? theme.brand;
+  const ground = theme.window ?? theme.surface;
   const ringSize = Math.min(heroH, heroW) * 0.82;
   const artState: CelebrationArtState = { entered: entered && visible, reduced, heroHeight: heroH, width: heroW };
 
@@ -158,12 +159,12 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
           <RadialGradient id="ncCelebrationGlow" cx="50%" cy="58%" rx="58%" ry="62%">
             <Stop offset="0" stopColor={theme.goldSoft} stopOpacity={1} />
             <Stop offset="0.55" stopColor={theme.brandSoft} stopOpacity={0.9} />
-            <Stop offset="1" stopColor={theme.surface} stopOpacity={1} />
+            <Stop offset="1" stopColor={ground} stopOpacity={1} />
           </RadialGradient>
         </Defs>
         <Rect x={0} y={0} width={heroW} height={heroH} fill="url(#ncCelebrationGlow)" />
         {/* A low hill under the art, in the brand tone, so the art stands on something. */}
-        <Path d={`M0 ${heroH} L0 ${heroH - 18} Q${heroW / 2} ${heroH - 40} ${heroW} ${heroH - 18} L${heroW} ${heroH}Z`} fill={theme.surface} />
+        <Path d={`M0 ${heroH} L0 ${heroH - 18} Q${heroW / 2} ${heroH - 40} ${heroW} ${heroH - 18} L${heroW} ${heroH}Z`} fill={ground} />
       </Svg>
       <Animated.View pointerEvents="none" accessible={false} style={{
         position: "absolute", width: ringSize, height: ringSize, borderRadius: ringSize / 2, borderWidth: 2.5, borderColor: theme.gold,
@@ -231,7 +232,7 @@ function CelebrationWindow({ visible, eyebrow, title, body, note, label, art, pu
           <Pressable style={{ flex: 1 }} accessible={false} importantForAccessibility="no" aria-hidden disabled={busy || leaving} onPress={close} />
         </Animated.View>
         <Animated.View testID={testID} accessibilityViewIsModal aria-modal style={{
-          width: cardW, maxHeight: screenH - 48, borderRadius: theme.radius.lg, borderCurve: "continuous", backgroundColor: theme.surface, overflow: "hidden",
+          width: cardW, maxHeight: screenH - 48, borderRadius: theme.radius.lg, borderCurve: "continuous", backgroundColor: ground, overflow: "hidden",
           boxShadow: kitShadow.modal,
           opacity: fade,
           transform: [

@@ -33,7 +33,8 @@ import { Landing, landRun } from "@naturecare/ui";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
-import { Button, Icon, Sheet, Motion, RollingNumber, StatusBadge, Text, UiContext, useMotion, useTheme } from "./primitives";
+import { Button, Icon, Sheet, Motion, RollingNumber, StatusBadge, Text, UiContext, useFit, useLetters, useMotion, useTheme } from "./primitives";
+import { widthOf } from "./face";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { useAnimatedValue } from "./animation";
 import { adminPayment, cardAge, collectLabel, followupStatuses, mapLink, money, cashDue, phone, statusLook, walletPaid, whatsapp, type OrderFilter } from "../domain/model";
@@ -312,7 +313,9 @@ export function Dashboard({
   const feesToday = deliveredToday.reduce((n, o) => n + Number(o.delivery_fee || 0), 0);
   // Keep the entire rolling amount together. The column has a fixed
   // allocation independent of this row, so moving the row cannot oscillate.
-  const { fontScale } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  const scale = useLetters(), fit = useFit();
+  const nextAmount = !next ? "" : suspended ? "موقوف" : hideBalance ? "••••" : money(adminPayment(next) ? next.total : cashDue(next), currency);
   const { prefs: dayPrefs } = React.useContext(UiContext);
   const stops=React.useMemo(()=>{
     if(!route)return [];
@@ -373,8 +376,7 @@ export function Dashboard({
   const offset=Math.min(page,Math.max(0,Math.ceil(routeOrders.length/6)-1))*6;
   const fieldMode=route&&!!renderStop&&stops.length>0;
   const [feeWidth, setFeeWidth] = useState(0);
-  const scale = Math.max(1, fontScale) * (dayPrefs.font === "large" ? 1.15 : 1);
-  const amountWidth = (hideBalance ? 48 : money(feesToday, currency).length * 10 + 12) * scale;
+  const amountWidth = (hideBalance ? 48 : widthOf(money(feesToday, currency)) * 14 + 4) * scale;
   const fullFeeRow = feeWidth < Math.max(amountWidth, 110 * scale);
   const feeRow = (
     <View style={[s.row, { flexWrap: "wrap", columnGap: 6, rowGap: 2 }]}>
@@ -389,6 +391,7 @@ export function Dashboard({
   );
   // Today's workload: what was delivered today and what is still open for delivery (follow-ups wait on the customer).
   const dayTotal = deliveredToday.length + enRoute.length + assigned.length;
+  const collectedToday = deliveredToday.reduce((sum, o) => sum + cashDue(o), 0);
   const prepare = enRoute.length > 0 && remaining > 0;
   const completion = preparationTotal ? Math.round((1 - remaining / preparationTotal) * 100) : 0;
   const low = Number(data.settings.low_stock || 3);
@@ -431,7 +434,7 @@ export function Dashboard({
           </View>
           {!!onSale && <Pressable accessibilityRole="button" accessibilityLabel="بيع خاص من اليوم" onPress={onSale} style={s.iconButton}><Icon name="plus" size={19}/></Pressable>}
           {!!renderStop&&queue.length>0&&<Pressable testID="today-route" accessibilityRole="button" accessibilityState={{selected:fieldMode}}
-            style={[s.row,{borderRadius:15,gap:5,backgroundColor:fieldMode?colors.primary:colors.soft,minHeight:46,paddingHorizontal:12}]}
+            style={[s.row,{borderRadius:15,gap:5,backgroundColor:fieldMode?colors.action:colors.soft,minHeight:46,paddingHorizontal:12}]}
             onPress={()=>setRoute(!route)}>
             <Icon name="pin" size={17} color={fieldMode?"#fff":colors.primary}/>
             <Text style={{fontWeight:"700",color:fieldMode?"#fff":colors.primary}}>{fieldMode?"الملخّص":"جولتي"}</Text>
@@ -450,7 +453,7 @@ export function Dashboard({
             <View style={[s.row,{gap:0,borderTopWidth:1,borderColor:"#ffffff33",paddingTop:8}]}>
             {["تمّ التسليم","أجور اليوم","تحصيل اليوم"].map((label,i)=><View key={label} style={{flex:1,alignItems:"center",borderRightWidth:i?1:0,borderRightColor:"#ffffff40"}}>
               <Text style={{fontSize:12,color:"#fff"}}>{label}</Text>
-              <Text adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{fontWeight:"700",fontSize:16,color:"#fff"}}>{i===0?deliveredToday.length+" من "+dayTotal:hideBalance?"••••":<>{money(i===1?feesToday:deliveredToday.reduce((sum,o)=>sum+cashDue(o),0),"")}<Text style={{color:"#fff",fontSize:11,fontWeight:"400"}}>{"\u00a0"+currency}</Text></>}</Text>
+              <Text adjustsFontSizeToFit minimumFontScale={.72} numberOfLines={1} style={{fontWeight:"700",fontSize:i===0||hideBalance?16:fit(money(i===1?feesToday:collectedToday,currency),(Math.min(windowWidth,760)-48)/3-6,16),color:"#fff"}}>{i===0?deliveredToday.length+" من "+dayTotal:hideBalance?"••••":<>{money(i===1?feesToday:collectedToday,"")}<Text style={{color:"#fff",fontSize:11,fontWeight:"400"}}>{"\u00a0"+currency}</Text></>}</Text>
               {!i&&<View style={{width:"64%",height:4,backgroundColor:"#ffffff36",borderRadius:3,alignItems:"flex-end"}}>
                 <View style={{height:4,borderRadius:3,width:dayTotal?(deliveredToday.length/dayTotal*100+"%") as `${number}%`:"0%",backgroundColor:colors.accent}}/>
               </View>}
@@ -482,7 +485,7 @@ export function Dashboard({
             {[{key:"",area:"كل المناطق",orders:stops.flatMap(g=>g.orders),province:null,showProvince:false},...stops].map(g=>{
               const current=(selected?.key??"")===g.key;
               return <Pressable key={g.key} accessibilityRole="button" accessibilityState={{selected:current}} onPress={()=>current?choose(false):goTo(g.key)}
-                style={({pressed})=>[s.row,{minHeight:50,gap:8,paddingHorizontal:12,borderRadius:14,opacity:pressed?.7:1,backgroundColor:current?colors.soft:colors.bg}]}>
+                style={({pressed})=>[s.row,{minHeight:50,gap:8,paddingHorizontal:12,borderRadius:14,opacity:pressed?.7:1,backgroundColor:current?colors.soft:colors.card}]}>
                 <Icon name={current?"checkc":"pin"} size={19}/>
                 <Text style={{color:colors.primary,fontWeight:"700",flex:1}}>{g.area}{g.showProvince?" · "+g.province:""}</Text>
                 <Text style={s.muted}>{countAr(g.orders.length,ORDERS)}</Text>
@@ -516,7 +519,7 @@ export function Dashboard({
               style={({pressed})=>[s.row,{minHeight:48,gap:5,flex:1,justifyContent:"center",opacity:pressed?.72:1,
                 borderBottomColor:active?colors.primary:"transparent",borderBottomWidth:3,borderRadius:2}]}>
               <Text style={{fontWeight:"700",fontSize:13.5,color:active?colors.primary:colors.muted,flexShrink:1}}>{title}</Text>
-              <Text style={{fontSize:12,fontWeight:"700",backgroundColor:active?colors.primary:attention?colors.dangerFill:colors.soft,
+              <Text style={{fontSize:12,fontWeight:"700",backgroundColor:active?colors.action:attention?colors.dangerFill:colors.soft,
                 color:active?"#fff":attention?colors.red:colors.primary,borderRadius:8,paddingHorizontal:5}}>{lanes[i].length}</Text>
             </Pressable>;
           })}
@@ -553,7 +556,7 @@ export function Dashboard({
         >
           <View style={[s.row, { gap: 14 }]}>
             {/* The track is drawn in the border colour so an empty ring (0 of N) still reads as a ring. */}
-            <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={68} track={colors.border} fill={colors.green} ink={colors.text} muted={colors.muted} />
+            <DayRing play={play} done={deliveredToday.length} total={dayTotal} size={68} track={colors.rule} fill={colors.green} ink={colors.text} muted={colors.muted} />
             <View onLayout={(e) => setFeeWidth(e.nativeEvent.layout.width)} style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>نبض يومك</Text>
               <Text style={{ fontWeight: "700", fontSize: 17, lineHeight: 26 }} numberOfLines={2}>{dayLine}</Text>
@@ -610,7 +613,7 @@ export function Dashboard({
                   )}
                 </Pressable>
                 <View style={{ alignItems: "flex-start", flexShrink: 0, maxWidth: "50%", gap: 0 }}>
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: "#FFFAF0", fontSize: 22, lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{suspended?"موقوف":hideBalance?"••••":money(adminPayment(next) ? next.total : cashDue(next), currency)}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: "#FFFAF0", fontSize: fit(nextAmount, (Math.min(windowWidth, 760) - 24 - 26) / 2, 22), lineHeight: 32, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{nextAmount}</Text>
                   <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 20 }}>{walletPaid(next) ? "مدفوع من الرصيد" : collectLabel(next, true)}</Text>
                   <Text style={{ color: colors.headerText, fontSize: 12, lineHeight: 18 }}>#{next.order_no}</Text>
                 </View>
@@ -733,7 +736,7 @@ export function Dashboard({
                   {chevron}
                 </Press>
               )}
-              {follow && (prepare || short.length > 0) && <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 14 }} />}
+              {follow && (prepare || short.length > 0) && <View style={{ height: 1, backgroundColor: colors.hair, marginHorizontal: 14 }} />}
               {prepare && (
                 <Press accessibilityLabel={`جهّز منتجات الطلبات، ${completion}٪ جاهزة. افتح سلة التجهيز`} depth={0.985} onPress={onBasket} style={[s.row, { gap: 12, padding: 14, alignItems: "flex-start" }]}>
                   <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
@@ -750,7 +753,7 @@ export function Dashboard({
                   {chevron}
                 </Press>
               )}
-              {prepare && short.length > 0 && <View style={{ height: 1, backgroundColor: colors.border, marginHorizontal: 14 }} />}
+              {prepare && short.length > 0 && <View style={{ height: 1, backgroundColor: colors.hair, marginHorizontal: 14 }} />}
               {short.length > 0 && (
                 // Out of stock and low are told apart, each item with what is free to sell; a tap opens the stock tab
                 // filtered to them.
@@ -803,7 +806,7 @@ export function Dashboard({
               <Text style={s.heading}>التالي بعده</Text>
               {queue.length > 4 && (
                 <Pressable accessibilityRole="button" accessibilityLabel={`كل الطلبات المفتوحة، ${queue.length}`} hitSlop={10} onPress={() => onOrders("in_delivery")}>
-                  <Text style={{ color: colors.action, fontWeight: "700", fontSize: 13 }}>الكل ({queue.length})</Text>
+                  <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>الكل ({queue.length})</Text>
                 </Pressable>
               )}
             </View>
@@ -818,9 +821,9 @@ export function Dashboard({
                 >
                   {/* The route: a dot per stop, joined by a line to the next one. */}
                   <View style={{ width: 14, alignSelf: "stretch", alignItems: "center" }}>
-                    {n > 0 && <View style={{ position: "absolute", top: -10, height: "50%", width: 2, backgroundColor: colors.border }} />}
-                    {n < after.length - 1 && <View style={{ position: "absolute", bottom: -10, height: "50%", width: 2, backgroundColor: colors.border }} />}
-                    <View style={{ marginTop: "auto", marginBottom: "auto", width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.card }} />
+                    {n > 0 && <View style={{ position: "absolute", top: -10, height: "50%", width: 2, backgroundColor: colors.rule }} />}
+                    {n < after.length - 1 && <View style={{ position: "absolute", bottom: -10, height: "50%", width: 2, backgroundColor: colors.rule }} />}
+                    <View style={{ marginTop: "auto", marginBottom: "auto", width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.paper }} />
                   </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <Text style={{ fontWeight: "700" }} numberOfLines={1}>{o.customer_name}</Text>
@@ -868,7 +871,7 @@ export function Dashboard({
             {hideBalance ? (
               <Text style={{ fontSize: 20, lineHeight: 30, fontWeight: "700" }}>••••</Text>
             ) : (
-              <RollingNumber value={Number(data.balance?.balance || 0)} format={(n) => money(n, currency)} style={{ fontSize: 20, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }} />
+              <RollingNumber value={Number(data.balance?.balance || 0)} format={(n) => money(n, currency)} style={{ fontSize: fit(money(Number(data.balance?.balance || 0), currency), Math.min(windowWidth, 760) - 144, 20), lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] }} />
             )}
           </View>
           {chevron}

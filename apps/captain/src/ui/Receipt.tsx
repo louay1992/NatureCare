@@ -38,7 +38,7 @@ export function SuccessCheck({ size = 72 }: { size?: number }) {
       }}
     >
       <Animated.View style={{ opacity: tick, transform: [{ scale: tick.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }}>
-        <View style={{ width: size * 0.62, height: size * 0.62, borderRadius: size, backgroundColor: colors.green, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: size * 0.62, height: size * 0.62, borderRadius: size, backgroundColor: colors.action, alignItems: "center", justifyContent: "center" }}>
           <Icon name="check" size={size * 0.36} color="#fff" />
         </View>
       </Animated.View>
@@ -76,7 +76,7 @@ export function DeliveryReceipt({
     </View>
   );
   const notch = (side: "left" | "right") => (
-    <View style={{ position: "absolute", top: "58%", [side]: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.card }} />
+    <View style={{ position: "absolute", top: "58%", [side]: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.bg }} />
   );
   return (
     <View style={{ gap: 16, alignItems: "stretch" }} testID="delivery-receipt">
@@ -92,7 +92,7 @@ export function DeliveryReceipt({
           transform: [{ translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }],
         }}
       >
-        <View style={{ backgroundColor: colors.bg, borderRadius: 20, padding: 18, gap: 10, overflow: "hidden" }}>
+        <View style={{ backgroundColor: colors.card, borderRadius: 20, padding: 18, gap: 10, overflow: "hidden" }}>
           {notch("left")}
           {notch("right")}
           <View style={[s.row, { justifyContent: "space-between" }]}>

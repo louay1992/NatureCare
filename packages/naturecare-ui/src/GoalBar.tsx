@@ -125,7 +125,7 @@ export function GoalBar({ confirmed, expected = 0, label, percent, marks = DEFAU
           <View key={mark} pointerEvents="none" style={{ position: "absolute", top: (Math.max(height, ring) - ring) / 2, right: `${clamp(mark) * 100}%`, width: ring, height: ring,
             // The track is inset by half a ring on each side, so a ring's centre lands on its fraction of the track.
             marginRight: -ring * clamp(mark), borderRadius: ring / 2, borderWidth: 2, borderColor: done >= mark ? ink : theme.fieldLine ?? theme.inkSoft,
-            backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" }}>
+            backgroundColor: theme.window ?? theme.surface, alignItems: "center", justifyContent: "center" }}>
             <Animated.View style={{ width: ring - 8, height: ring - 8, borderRadius: ring / 2, backgroundColor: ink, opacity: lit[i],
               transform: [{ scale: lit[i].interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }} />
           </View>

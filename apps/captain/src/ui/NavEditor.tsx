@@ -3,7 +3,8 @@
 // «الافتراضي» brings back the delivery set in the draft.
 import React, { useState } from "react";
 import { Pressable, View } from "react-native";
-import { FlexSwitch, Icon, Text, useTheme } from "./primitives";
+import { FlexSwitch, Icon, Text, useLetters, useTheme } from "./primitives";
+import { widthOf } from "./face";
 import {
   barTabs,
   defaultTabs,
@@ -37,10 +38,12 @@ export function NavEditor({
   const isDefault = serializeTabs(tabs) === serializeTabs(defaultTabs) && plus;
   const available = tabIds.filter((id) => id !== "profits" || privateProfit);
   const row = barTabs(tabs, plus);
+  // The name of a slot is never broken: on a narrow phone the three buttons of every row stand under it instead.
+  const names = Math.ceil(Math.max(...tabs.map((id) => widthOf(tabCatalog[id].label))) * 16 * useLetters()) + 2;
   return (
     <View style={{ gap: 14, padding: 14 }} testID="nav-editor">
       {/* Live bar: what the captain will see at the bottom, in reading order. */}
-      <View testID="nav-editor-preview" accessible accessibilityLabel={"معاينة القائمة: " + row.map((t) => t[1]).join("، ")} style={[s.row, { justifyContent: "space-around", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingVertical: 8 }]}>
+      <View testID="nav-editor-preview" accessible accessibilityLabel={"معاينة القائمة: " + row.map((t) => t[1]).join("، ")} style={[s.row, { justifyContent: "space-around", backgroundColor: colors.bar, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingVertical: 8 }]}>
         {row.map(([id, label, icon]) =>
           id === "sale" ? (
             <View key={id} style={{ alignItems: "center", gap: 2 }}>
@@ -76,7 +79,7 @@ export function NavEditor({
                     setTabs(p.tabs);
                     setPicking(null);
                   }}
-                  style={[s.chip, { borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : colors.card }]}
+                  style={[s.chip, { borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : colors.paper }]}
                 >
                   {on && <Icon name="check" size={16} />}
                   <Text style={{ fontSize: 14, fontWeight: on ? "700" : "400" }}>{p.label}</Text>
@@ -90,30 +93,32 @@ export function NavEditor({
         <Text style={{ fontWeight: "700" }}>الخانات بالترتيب</Text>
         {tabs.map((id, i) => (
           <View key={id + i} style={{ gap: 8 }}>
-            <View style={[s.row, { minHeight: 56, borderWidth: 1, borderColor: picking === i ? colors.primary : colors.border, borderRadius: 16, paddingHorizontal: 10, gap: 8, backgroundColor: colors.card }]}>
+            <View style={[s.row, { minHeight: 56, borderWidth: 1, borderColor: picking === i ? colors.primary : colors.border, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6, gap: 8, flexWrap: "wrap", backgroundColor: colors.paper }]}>
               <Text style={[s.muted, { width: 18, textAlign: "center", fontVariant: ["tabular-nums"] }]}>{i + 1}</Text>
               <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
                 <Icon name={tabCatalog[id].icon} size={18} />
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ flex: 1, minWidth: names }}>
                 <Text style={{ fontWeight: "700" }}>{tabCatalog[id].label}</Text>
                 <Text numberOfLines={1} style={[s.muted, { fontSize: 12 }]}>
                   {id === "account" ? "ثابت: فيه الإعدادات والخروج" : tabCatalog[id].hint}
                 </Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={"تقديم " + tabCatalog[id].label} disabled={i === 0} onPress={() => setTabs(moveTab(tabs, i, -1))} style={[s.iconButton, { width: 40, height: 40, opacity: i === 0 ? 0.35 : 1 }]}>
-                <View style={{ transform: [{ rotate: "180deg" }] }}>
-                  <Icon name="chev" size={16} />
-                </View>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={"تأخير " + tabCatalog[id].label} disabled={i === tabs.length - 1} onPress={() => setTabs(moveTab(tabs, i, 1))} style={[s.iconButton, { width: 40, height: 40, opacity: i === tabs.length - 1 ? 0.35 : 1 }]}>
-                <Icon name="chev" size={16} />
-              </Pressable>
-              {id !== "account" && (
-                <Pressable accessibilityRole="button" accessibilityLabel={"تغيير " + tabCatalog[id].label} accessibilityState={{ expanded: picking === i }} onPress={() => setPicking(picking === i ? null : i)} testID={"nav-slot-" + i} style={[s.iconButton, { width: 40, height: 40 }]}>
-                  <Icon name="swap" size={16} />
+              <View style={[s.row, { marginRight: "auto" }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={"تقديم " + tabCatalog[id].label} disabled={i === 0} onPress={() => setTabs(moveTab(tabs, i, -1))} style={[s.iconButton, { width: 40, height: 40, opacity: i === 0 ? 0.35 : 1 }]}>
+                  <View style={{ transform: [{ rotate: "180deg" }] }}>
+                    <Icon name="chev" size={16} />
+                  </View>
                 </Pressable>
-              )}
+                <Pressable accessibilityRole="button" accessibilityLabel={"تأخير " + tabCatalog[id].label} disabled={i === tabs.length - 1} onPress={() => setTabs(moveTab(tabs, i, 1))} style={[s.iconButton, { width: 40, height: 40, opacity: i === tabs.length - 1 ? 0.35 : 1 }]}>
+                  <Icon name="chev" size={16} />
+                </Pressable>
+                {id !== "account" && (
+                  <Pressable accessibilityRole="button" accessibilityLabel={"تغيير " + tabCatalog[id].label} accessibilityState={{ expanded: picking === i }} onPress={() => setPicking(picking === i ? null : i)} testID={"nav-slot-" + i} style={[s.iconButton, { width: 40, height: 40 }]}>
+                    <Icon name="swap" size={16} />
+                  </Pressable>
+                )}
+              </View>
             </View>
             {picking === i && (
               <View accessibilityRole="radiogroup" style={[s.row, { flexWrap: "wrap", gap: 8, paddingHorizontal: 4 }]}>
@@ -133,7 +138,7 @@ export function NavEditor({
                           setTabs(placeTab(tabs, i, x));
                           setPicking(null);
                         }}
-                        style={[s.chip, { borderWidth: here ? 2 : 1, borderColor: here ? colors.primary : colors.border, backgroundColor: here ? colors.soft : colors.card }]}
+                        style={[s.chip, { borderWidth: here ? 2 : 1, borderColor: here ? colors.primary : colors.border, backgroundColor: here ? colors.soft : colors.paper }]}
                       >
                         <Icon name={tabCatalog[x].icon} size={15} />
                         <Text style={{ fontSize: 14, fontWeight: here ? "700" : "400" }}>{tabCatalog[x].label}</Text>

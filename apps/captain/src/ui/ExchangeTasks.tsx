@@ -212,8 +212,8 @@ function TaskSheet({ initial, prefs, currency, readonly, busyRef, onDismiss }: P
           <Pressable testID="exchange-check" accessibilityRole="checkbox" accessibilityLabel={confirmation}
             accessibilityState={{ checked, disabled: busy }} style={[s.row, { minHeight: 44 }]} disabled={busy} onPress={() => setChecked(!checked)}>
             <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 7,
-              borderWidth: 2, borderColor: colors.primary, backgroundColor: checked ? colors.primary : colors.card }}>
-              {checked && <Icon name="check" size={18} color={colors.card} />}
+              borderWidth: 2, borderColor: checked ? colors.action : colors.field, backgroundColor: checked ? colors.action : colors.paper }}>
+              {checked && <Icon name="check" size={18} color="#fff" />}
             </View>
             <Text style={{ flex: 1, fontWeight: "700", fontSize: 14 }}>{confirmation}</Text>
           </Pressable>)}

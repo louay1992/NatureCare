@@ -65,7 +65,7 @@ export function CountStepper({ value, min, max, onChange, label, unit, disabled 
     <View testID={testID} style={[rtlRow, { justifyContent: "center", gap: 14 }]}>
       {side("more")}
       <View style={{ alignItems: "center", gap: 2 }}>
-        <View style={{ width: 112, height: 60, borderRadius: theme.radius.md, borderWidth: focused || invalid ? 2 : 1, borderColor: edge, backgroundColor: theme.surface,
+        <View style={{ width: 112, height: 60, borderRadius: theme.radius.md, borderWidth: focused || invalid ? 2 : 1, borderColor: edge, backgroundColor: theme.window ?? theme.surface,
           alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
           <Animated.View style={{ alignSelf: "stretch", opacity: tick.interpolate({ inputRange: [-7, 0, 7], outputRange: [0.5, 1, 0.5] }), transform: [{ translateY: tick }] }}>
             <TextInput ref={inputRef} testID={testID ? testID + "-input" : undefined} value={value == null ? "" : String(value)} editable={!disabled}

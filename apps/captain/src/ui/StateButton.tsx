@@ -44,7 +44,7 @@ export function StateButton({
     if(!motion){press.setValue(1); shake.setValue(0); check.setValue(1);}
   },[motion,press,shake,check]);
   // An outlined button stays light whatever its tone; danger then colours only its border and text.
-  const fill = outline ? colors.card : danger ? colors.red : colors.action;
+  const fill = outline ? colors.soft : danger ? colors.dangerAction : colors.action;
   const ink = outline ? (danger ? colors.red : colors.primary) : "#fff";
   const run = async () => {
     if (flight.current || disabled || before?.() === false) return;
@@ -88,7 +88,7 @@ export function StateButton({
         onPress={() => void run()}
         style={{
           minHeight: 52, borderRadius: 26, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8,
-          paddingHorizontal: 18, backgroundColor: state === "success" ? colors.green : state === "error" ? colors.red : fill,
+          paddingHorizontal: 18, backgroundColor: state === "success" ? colors.action : state === "error" ? colors.dangerAction : fill,
           borderWidth: outline ? 1 : 0, borderColor: danger ? colors.red : colors.border, opacity: disabled ? 0.5 : 1,
         }}
       >

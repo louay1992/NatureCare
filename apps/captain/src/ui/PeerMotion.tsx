@@ -154,8 +154,8 @@ export function PeerRecipientMark({ name, selected = false, size = 48 }: { name:
       borderWidth: 1, borderColor: selected ? colors.primary : colors.border, alignItems: "center", justifyContent: "center" }}>
     <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ color: colors.primary, fontSize: size * 0.30, fontWeight: "700" }}>{letters || "—"}</Text>
     <Animated.View style={{ position: "absolute", left: -4, bottom: -3, opacity: selection, transform: [{ scale: selection }],
-      width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}>
-      <Icon name="check" size={12} color={colors.card} />
+      width: 20, height: 20, borderRadius: 10, backgroundColor: colors.action, alignItems: "center", justifyContent: "center" }}>
+      <Icon name="check" size={12} color="#fff" />
     </Animated.View>
   </View>;
 }
@@ -267,7 +267,7 @@ export function PeerReceiptReveal({ kind, accepted, children, testID = "peer-rec
   return <View testID={testID} style={{ gap: 12, alignSelf: "stretch" }}>
     <PeerTransferMark kind={kind} phase={accepted ? "accepted" : "sent"} />
     <Animated.View style={{ opacity: reveal, transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) }],
-      borderRadius: 20, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border,
+      borderRadius: 20, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border,
       padding: 16, gap: 12 }}>
       {children}
     </Animated.View>

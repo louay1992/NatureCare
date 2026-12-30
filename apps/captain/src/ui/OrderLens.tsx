@@ -91,7 +91,7 @@ export function LensSheet({ lensKey, lens, orders, ctx, onApply, onArrange, onCl
           <Button testID="lens-apply" accent icon="check" label={changed ? "تطبيق الترتيب" : "تم"} onPress={() => (changed ? onApply(draft) : onClose())} />
           <Pressable accessibilityRole="button" accessibilityLabel="الترتيب الافتراضي لهذه الحالة" hitSlop={8} onPress={() => { tick(); setDraft(defaultLenses[lensKey]); }}
             style={{ alignSelf: "center", minHeight: 36, justifyContent: "center" }}>
-            <Text style={{ color: colors.action, fontWeight: "700", fontSize: 14 }}>الافتراضي</Text>
+            <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 14 }}>الافتراضي</Text>
           </Pressable>
         </View>
       }
@@ -173,7 +173,7 @@ function Choice({ choice, on, onPress }: { choice: { key: SortKey; label: string
         <Text style={[s.muted, { fontSize: 13 }]} numberOfLines={2}>{choice.hint}</Text>
       </View>
       <RNAnimated.View style={{ opacity: check, transform: [{ scale: check.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
-        <Icon name="checkc" size={20} color={colors.action} />
+        <Icon name="checkc" size={20} color={colors.primary} />
       </RNAnimated.View>
     </Pressable>
   );
@@ -257,11 +257,11 @@ function PlanEditor({order,start,area,recent,onSave,onSkip,onClose,keepNote,read
     <View style={{ flex: 1, alignItems: "center", gap: 4 }}>
       <Text style={[s.muted, { fontSize: 12 }]}>{label}</Text>
       <View style={[s.row, { gap: 6 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={"زيادة " + label} onPress={() => { tick(); plus(); }} style={[s.iconButton, { width: 44, height: 44 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={"زيادة " + label} onPress={() => { tick(); plus(); }} style={[s.iconButton, { width: 44, height: 44, backgroundColor: colors.paper }]}>
           <Icon name="plus" size={18} />
         </Pressable>
         <Text accessibilityLabel={label + " " + value} style={{ fontSize: 26, lineHeight: 34, fontWeight: "700", minWidth: 44, textAlign: "center" }}>{value}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص " + label} onPress={() => { tick(); minus(); }} style={[s.iconButton, { width: 44, height: 44 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص " + label} onPress={() => { tick(); minus(); }} style={[s.iconButton, { width: 44, height: 44, backgroundColor: colors.paper }]}>
           <Icon name="minus" size={18} />
         </Pressable>
       </View>
@@ -351,7 +351,7 @@ function PlanEditor({order,start,area,recent,onSave,onSkip,onClose,keepNote,read
               <View style={[s.row, { justifyContent: "center", gap: 8 }]} accessibilityRole="radiogroup">
                 {([false, true] as const).map((p) => (
                   <Pressable key={String(p)} accessibilityRole="radio" accessibilityState={{ checked: pm === p }} onPress={() => { tick(); setPm(p); }}
-                    style={[s.chip, { minHeight: 40, minWidth: 72, justifyContent: "center", backgroundColor: pm === p ? colors.action : colors.card }]}>
+                    style={[s.chip, { minHeight: 40, minWidth: 72, justifyContent: "center", backgroundColor: pm === p ? colors.action : colors.paper }]}>
                     <Text style={{ color: pm === p ? "#fff" : colors.text, fontWeight: "700" }}>{p ? "مساءً" : "صباحاً"}</Text>
                   </Pressable>
                 ))}
@@ -446,10 +446,10 @@ export function ArrangeHint({ kind, at, bottom }: { kind: "" | "hold" | "tap"; a
               <RingCircle cx={11} cy={11} r={r} stroke={colors.accent} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeDasharray={`${c} ${c}`}
                 animatedProps={ring} transform="rotate(-90 11 11)" />
             </Svg>
-            <Text style={{ color: "#FFFAF0", fontSize: 11, fontWeight: "700" }}>{toHindi(left)}</Text>
+            <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700" }}>{toHindi(left)}</Text>
           </View>
         )}
-        <Text style={{ color: "#FFFAF0", fontSize: 13, lineHeight: 20 }}>{visible === "hold" ? "استمر بالضغط لبدء الترتيب" : "اضغط مطوّلاً ثانيتين للترتيب"}</Text>
+        <Text style={{ color: "#fff", fontSize: 13, lineHeight: 20 }}>{visible === "hold" ? "استمر بالضغط لبدء الترتيب" : "اضغط مطوّلاً ثانيتين للترتيب"}</Text>
       </View>
     </RNAnimated.View>
   );
@@ -617,7 +617,7 @@ function ArrangeRow({ item, index, count, mode, height, active, hover, instant, 
         testID={areas ? "area-" + (dir < 0 ? "up-" : "down-") + item.id : undefined}
         disabled={disabled} accessibilityState={{disabled}}
         onPress={() => nudge(to)} style={({pressed})=>[s.iconButton,
-          areas ? {borderWidth:0,borderRadius:13,backgroundColor:colors.soft} : {width:44,height:44},
+          areas ? {borderWidth:0,borderRadius:13,backgroundColor:colors.soft} : {width:44,height:44,backgroundColor:colors.paper},
           {opacity: disabled ? 0.35 : pressed ? 0.72 : 1}]}>
         <View style={{ transform: [{ rotate: areas ? dir < 0 ? "-90deg" : "90deg" : dir < 0 ? "180deg" : "0deg" }] }}>
           <Icon name={areas?"back":"chev"} size={areas?20:18} />
@@ -643,7 +643,7 @@ function ArrangeRow({ item, index, count, mode, height, active, hover, instant, 
     </GestureDetector>
   );
   return (
-    <Animated.View testID={"arrange-" + item.id} style={[{ position: "absolute", left: 0, right: 0, height, shadowColor: "#000", shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }, style]}>
+    <Animated.View testID={"arrange-" + item.id} style={[{ position: "absolute", left: 0, right: 0, height, shadowColor: colors.shadow, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }, style]}>
       <View style={[s.card, s.row, { height, paddingVertical: 0, paddingHorizontal: 12, gap: 10 },
         areas&&{paddingHorizontal:7,gap:5,shadowOpacity:0,elevation:0,borderRadius:16}]}>
         {areas ? handle : <Text style={{ width: 24, textAlign: "center", color: colors.muted, fontVariant: ["tabular-nums"] }}>{toHindi(index + 1)}</Text>}

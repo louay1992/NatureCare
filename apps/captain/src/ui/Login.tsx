@@ -153,7 +153,7 @@ export function Login({
           <View
             onLayout={(e) => (spots.current.card = e.nativeEvent.layout.y)}
             style={{
-              backgroundColor: colors.card,
+              backgroundColor: colors.bg,
               borderTopLeftRadius: 28,
               borderTopRightRadius: 28,
               padding: 22,

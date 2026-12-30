@@ -203,7 +203,7 @@ function useOrderTools(order:Order,{snapshot,onOpenOrder}:OrderFrame,onMore:()=>
   </View>;
   const picker=switching&&<Card>{snapshot.orders.filter(o=>o.id===order.id||openStatuses.includes(o.status)).map(o=>
     <Pressable accessibilityRole="button" key={o.id} onPress={()=>{setSwitching(false);if(o.id!==order.id)onOpenOrder?.(o.id)}}
-      style={[s.row,{minHeight:48,gap:8,backgroundColor:o.id===order.id?colors.soft:colors.card,paddingHorizontal:8,borderRadius:10}]}>
+      style={[s.row,{minHeight:48,gap:8,backgroundColor:o.id===order.id?colors.soft:"transparent",paddingHorizontal:8,borderRadius:10}]}>
       <Text>#{o.order_no}</Text><Text style={{flex:1,fontWeight:"700"}}>{o.customer_name}</Text><Text style={s.muted}>{statusLook(o).label}</Text>
     </Pressable>)}</Card>;
   return {tools,picker};
@@ -342,7 +342,7 @@ export function StatusForm({
       accessibilityHint={cancelling?"راجع السبب قبل تأكيد الإلغاء":undefined}
       accessibilityState={{disabled:inactive,busy}} disabled={inactive} onPress={submit}
       style={({pressed})=>[s.row,{flex:1,minHeight:52,paddingHorizontal:9,borderRadius:14,gap:6,justifyContent:"center",
-        opacity:pressed?.78:1,backgroundColor:inactive||missing?colors.border:cancelling?colors.dangerAction:colors.action}]}>
+        opacity:pressed?.78:1,backgroundColor:inactive||missing?colors.card:cancelling?colors.dangerAction:colors.action}]}>
       {busy?<SavingCue color={colors.muted}/>:<Icon name={cancelling?"info":"checkc"} size={19} color={inactive||missing?colors.muted:"#fff"}/>}
       <Text accessibilityLiveRegion="polite" style={{fontWeight:"700",fontSize:16,flexShrink:1,color:inactive||missing?colors.muted:"#fff"}}>{action}</Text>
     </Pressable>
@@ -379,7 +379,7 @@ export function StatusForm({
             <Text accessibilityLiveRegion="polite" style={{flex:1,fontWeight:"700",fontSize:16,color:cancelling?colors.red:colors.primary}}>{chosenLabel}</Text>
             <Pressable accessibilityRole="button" testID="status-change" disabled={busy}
               onPress={()=>{setChosen(null);setMinutes(0);setError("");expand(false)}}
-              style={({pressed})=>[s.row,{minHeight:48,paddingHorizontal:9,borderRadius:12,backgroundColor:pressed?colors.border:colors.soft}]}>
+              style={({pressed})=>[s.row,{minHeight:48,paddingHorizontal:9,borderRadius:12,backgroundColor:pressed?colors.pressed:colors.soft}]}>
               <Text style={{color:colors.primary,fontWeight:"700"}}>تغيير</Text>
             </Pressable>
           </View>
@@ -393,7 +393,7 @@ export function StatusForm({
                 accessibilityRole="button" disabled={busy} accessibilityState={{selected:reason===item}}
                 onPress={()=>{setReason(item);setError("")}}
                 style={[s.row,{minHeight:48,flexGrow:i?1:1.3,justifyContent:"center",borderRadius:12,paddingHorizontal:6,
-                  borderWidth:1,borderColor:reason===item?colors.primary:colors.border,backgroundColor:reason===item?colors.soft:colors.card}]}>
+                  borderWidth:1,borderColor:reason===item?colors.primary:colors.border,backgroundColor:reason===item?colors.soft:colors.paper}]}>
                 <Text style={{fontWeight:"700",fontSize:13,color:colors.primary}}>{item}</Text>
               </Pressable>)}
             </View>
@@ -409,7 +409,7 @@ export function StatusForm({
                 accessibilityRole="radio" aria-checked={minutes===m} accessibilityState={{checked:minutes===m,disabled:busy}} disabled={busy}
                 onPress={()=>{setPreviewTime(Date.now());setMinutes(m)}}
                 style={[s.row,{flexGrow:m?1.25:1,minHeight:48,paddingHorizontal:7,justifyContent:"center",borderWidth:1,
-                  borderColor:minutes===m?colors.action:colors.border,borderRadius:12,backgroundColor:minutes===m?colors.action:colors.card}]}>
+                  borderColor:minutes===m?colors.action:colors.border,borderRadius:12,backgroundColor:minutes===m?colors.action:colors.paper}]}>
                 <Text style={{fontWeight:"700",fontSize:14,color:minutes===m?"#fff":colors.primary}}>
                   {m===0?existing?"إبقاء":"بلا":m===60?"ساعة":m+" د"}
                 </Text>
@@ -441,7 +441,7 @@ export function StatusForm({
             placeholder={cancelling ? "اكتب هنا…" : contact ? "＋  إضافة ملاحظة اختيارية" : "مثلاً: طلب التوصيل بعد الخامسة"}
             style={[s.input, {height:required?72:60,textAlignVertical:"top",backgroundColor:colors.bg,borderRadius:12},
               contact&&!editing&&!note?{height:48,minHeight:48,borderWidth:0,textAlign:"center",textAlignVertical:"center",
-                paddingVertical:12,fontWeight:"700",fontSize:14,backgroundColor:colors.card}:null,
+                paddingVertical:12,fontWeight:"700",fontSize:14,backgroundColor:colors.bg}:null,
               error ? {borderColor:colors.red,borderWidth:2}:null]}
           />
           {!!error && <Text accessibilityRole="alert" style={{color:colors.red}}>{error}</Text>}
@@ -515,7 +515,7 @@ export function PriceForm({
     );
   return (
     <View style={{ gap: 12 }}>
-      <Card style={{ backgroundColor: colors.bg }}>
+      <Card>
         <Text style={s.muted}>إجمالي الفاتورة الحالي (شامل التوصيل)</Text>
         <Text style={{ fontSize: 25, fontWeight: "700" }}>
           {money(order.total, currency)}
@@ -896,7 +896,7 @@ export function OrderDetails({
           {!!onDoor&&!directReply&&<Button testID="details-door" label="عند الباب" icon="home" outline style={{flexGrow:1}} onPress={onDoor}/>}
           {directReply&&<Button field compact style={{flex:1,minWidth:80,paddingHorizontal:0}} label="اتصال" icon={inlineTools?"phone":undefined} onPress={onDial??(()=>link("tel:"+o.customer_phone))}/>}
           <Button
-            style={{ flex: 1,minWidth:tight?82:88 }}
+            style={directReply?{ flex: 1,minWidth:tight?82:88 }:{ flexGrow: 1 }}
             label="واتساب" field={!!directReply} compact={!!directReply} color={directReply?colors.green:colors.action}
             disabled={disputed}
             outline={!!directReply}
@@ -915,7 +915,7 @@ export function OrderDetails({
           />
           {directReply&&!o.customer_address&&!o.map_url?<Button field compact icon={inlineTools?"pin":undefined} style={{flex:1.08,minWidth:tight?86:90}} label="طلب الموقع" outline disabled={disputed}
             onPress={()=>link("https://wa.me/"+phone(o.customer_phone,snapshot.settings.phone_country||"963")+"?text="+encodeURIComponent("مرحباً، ممكن ترسل موقع التسليم للطلب رقم "+o.order_no+"؟"))}/>
-          :mapLink(o) && <Button style={{ flex: 1,minWidth:tight?84:90 }} label="الخريطة" field={!!directReply} compact outline icon={inlineTools?"pin":undefined} onPress={() => link(mapLink(o)!)} />}
+          :mapLink(o) && <Button style={directReply?{ flex: 1,minWidth:tight?84:90 }:{ flexGrow: 1 }} label="الخريطة" field={!!directReply} compact outline icon={inlineTools?"pin":undefined} onPress={() => link(mapLink(o)!)} />}
         </View>
       </Card>
       {!directReply&&<ProductCheck key={JSON.stringify([o.id,o.order_items.map(i=>[i.id,i.product_id,i.qty])])} order={o} currency={currency} area={area??undefined} blocked={!!disputed} stock={snapshot.stock}>
@@ -1077,11 +1077,11 @@ export function OrderStepper({ order }: { order: Order }) {
   return (
     <View accessibilityRole="progressbar" accessibilityLabel={"مرحلة الطلب: " + steps[at] + (warn ? "، يحتاج متابعة" : "")} style={{ paddingHorizontal: 8, gap: 6 }}>
       <View style={{ height: 28, justifyContent: "center" }}>
-        <View style={{ position: "absolute", right: 14, left: 14, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
+        <View style={{ position: "absolute", right: 14, left: 14, height: 4, borderRadius: 2, backgroundColor: colors.rule }} />
         <Animated.View style={{ position: "absolute", right: 14, height: 4, borderRadius: 2, backgroundColor: ink, width: fill.interpolate({ inputRange: [0, 1], outputRange: ["0%", "92%"] }) }} />
         <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
           {steps.map((label, i) => (
-            <View key={label} style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: i <= at ? ink : colors.card, borderWidth: 2, borderColor: i <= at ? ink : colors.border }}>
+            <View key={label} style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: i <= at ? ink : colors.paper, borderWidth: 2, borderColor: i <= at ? ink : colors.rule }}>
               {i < at || order.status === "delivered" ? <Icon name="check" size={14} color="#fff" /> : <Text style={{ fontSize: 12, lineHeight: 20, color: i <= at ? "#fff" : colors.muted, fontWeight: "700" }}>{i + 1}</Text>}
             </View>
           ))}

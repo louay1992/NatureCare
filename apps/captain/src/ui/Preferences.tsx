@@ -353,7 +353,7 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
             <PrefGroup order={0} title="المعاينة" caption="بطاقة حقيقية ببيانات تجريبية، بخياراتك الحالية.">
               <View testID="card-preview" pointerEvents="none" accessibilityLabel="معاينة بطاقة الطلب" style={{ backgroundColor: colors.bg, padding: 8 }}>
                 <UiContext.Provider value={{ ...ui, prefs: draft }}>
-                  <OrderCard key={draft.cardDensity + draft.cards} order={sampleOrder} currency="ل.س" business="" country="" captain="" requests={[]} changing={false}
+                  <OrderCard inset={18} key={draft.cardDensity + draft.cards} order={sampleOrder} currency="ل.س" business="" country="" captain="" requests={[]} changing={false}
                     actionsDisabled={false} onAction={() => {}} onDetail={() => {}} onStatus={() => {}} onError={() => {}} />
                 </UiContext.Provider>
               </View>
@@ -417,7 +417,7 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
           {section === "sale" && <View style={{gap:10}}>
             <View style={[s.row,{borderRadius:15,padding:3,borderWidth:1,borderColor:colors.border,backgroundColor:colors.card,gap:3}]}>
               {["السعر والربح","المنتجات والسلة"].map((label,i)=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:saleShelf===!!i}} onPress={()=>setShelf(!!i)}
-                 style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderRadius:12,backgroundColor:saleShelf===!!i?colors.primary:colors.card}}>
+                 style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderRadius:12,backgroundColor:saleShelf===!!i?colors.action:"transparent"}}>
                  <Text style={{fontSize:14,fontWeight:"700",color:saleShelf===!!i?"#fff":colors.primary}}>{label}</Text>
               </Pressable>)}
             </View>
@@ -464,8 +464,8 @@ export function PreferencesScreen({security,profile,signOut,preview, start, cart
       </Reanimated.ScrollView>
       {/* The footer's height changes with the question; its frame carries the change (200ms, ease in-out). */}
       <Reanimated.View layout={motion && !keyboardHold ? footerFrame : undefined}>
-        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: colors.card }} />
-        {!changes&&(directory||!start)&&<View style={{backgroundColor:colors.card,paddingVertical:10,paddingHorizontal:12,borderTopWidth:1,borderColor:colors.border}}>
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: colors.bg }} />
+        {!changes&&(directory||!start)&&<View style={{backgroundColor:colors.bg,paddingVertical:10,paddingHorizontal:12,borderTopWidth:1,borderColor:colors.hair}}>
           <Pressable accessibilityRole="button" onPress={directory?()=>preview(draft.home):back}
             style={({pressed})=>[s.row,{minHeight:50,justifyContent:"center",backgroundColor:colors.soft,borderRadius:14,gap:6,opacity:pressed?0.7:1}]}>
             <Icon name={directory?"home":"back"} size={17}/>
@@ -562,13 +562,13 @@ function LensPreferences({ value, onChange }: { value: Preferences; onChange: (p
             </Pressable>
           </View>
           {editing===key&&<LayoutOptions lens={lenses[key]} onSelect={next=>{set(key,next);edit(undefined)}}/>}
-          <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { gap: 8 }]}>
+          <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { gap: 8 }]}>
             {sortChoices[key].map((c) => {
               const on = lenses[key].sort === c.key;
               return (
                 <Pressable key={c.key} accessibilityRole="radio" accessibilityLabel={`${lensLabels[key]}: ${c.label}`} accessibilityState={{ checked: on }}
                   onPress={() => set(key, { ...lenses[key], sort: c.key })}
-                  style={({ pressed }) => [s.chip, { minHeight: 44, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : colors.card,
+                  style={({ pressed }) => [s.chip, { minHeight: 44, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.soft : colors.paper,
                     transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
                   <Icon name={on ? "check" : c.icon} size={14} color={on ? colors.primary : colors.muted} />
                   <Text style={{ fontSize: 14, fontWeight: on ? "700" : "400" }}>{c.label}</Text>
@@ -601,17 +601,17 @@ function SaleExamples({draft,currency}:{draft:Preferences;currency:string}) {
     <View style={[s.row,{backgroundColor:colors.bg,padding:3,borderRadius:14,gap:3}]}>{samples.map((v,i)=>
       <Pressable key={v.label} accessibilityRole="button" accessibilityState={{selected:sample===i}}
         onPress={()=>select(i)} style={({pressed})=>({flex:1,minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:12,
-          backgroundColor:sample===i?colors.action:colors.bg,opacity:pressed?0.7:1})}>
+          backgroundColor:sample===i?colors.action:"transparent",opacity:pressed?0.7:1})}>
         <Text style={{fontWeight:"700",fontSize:14,color:sample===i?"#fff":colors.muted}}>{v.label}</Text>
       </Pressable>)}</View>
-    <View style={[s.row,{backgroundColor:colors.card,borderRadius:12,minHeight:67,padding:8}]}>
+    <View style={[s.row,{backgroundColor:colors.paper,borderRadius:12,minHeight:67,padding:8}]}>
       <FamilyArt name={p.family}/>
       <View style={{flex:1}}>
         <Text style={{fontWeight:"700",fontSize:15}}>{p.name}</Text>
         <Text style={{fontSize:12,color:colors.primary}}>سعر الإدارة {money(p.admin_price,currency)}</Text>
       </View>
     </View>
-    <View accessibilityLiveRegion="polite" style={[s.row,{backgroundColor:colors.card,borderRadius:12,minHeight:65,paddingHorizontal:11,paddingVertical:7,flexWrap:"wrap"}]}>
+    <View accessibilityLiveRegion="polite" style={[s.row,{backgroundColor:colors.paper,borderRadius:12,minHeight:65,paddingHorizontal:11,paddingVertical:7,flexWrap:"wrap"}]}>
       {[["ربحك",money(profit,currency)],["للزبون",money(p.admin_price+profit,currency)]].map(([label,price],i)=>
         <View key={label} style={{flexGrow:1,flexBasis:118}}>
           <Text style={{fontSize:12,color:colors.muted}}>{label}</Text>

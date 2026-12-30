@@ -7,10 +7,10 @@
 // Motion: transform/opacity on the native driver; widths, stroke offsets and colours on JS; nothing sets state per frame.
 // Reduced motion (app preference or system) gives the final state at once, colours and texts still carry the meaning.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, BackHandler, Linking, Pressable, TextInput, View } from "react-native";
+import { AccessibilityInfo, Animated, BackHandler, Linking, Pressable, TextInput, View, useWindowDimensions } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { ScreenTransition, StateGlyph, ease, landRun, type TransitionKind } from "@naturecare/ui";
-import { Card, CopyButton, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, fitFont, toneColors, useTheme } from "./primitives";
+import { Card, CopyButton, Icon, RollingNumber, Sheet, StatusBadge, Text, UiContext, toneColors, useFit, useTheme } from "./primitives";
 import { canChangePayment, money } from "../domain/model";
 import { api } from "../services/api";
 import {
@@ -69,6 +69,7 @@ export function ShippingSheet({
   onReceiptUpdated?: () => void | Promise<void>;
 }) {
   const { colors, s } = useTheme();
+  const fit = useFit(), { width } = useWindowDimensions();
   const still = useStill();
   const { prefs } = React.useContext(UiContext);
   const large = prefs.font === "large";
@@ -264,7 +265,7 @@ export function ShippingSheet({
         <View style={[s.row, { alignItems: "baseline" }]}>
           <Text style={[s.muted, { flex: 1 }]}>{amounts.headline}</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
-            style={{ fontWeight: "700", fontSize: fitFont(amountText, 22), lineHeight: 30, fontVariant: ["tabular-nums"] }}>{amountText}</Text>
+            style={{ fontWeight: "700", fontSize: fit(amountText, Math.min(width, 760) - 174, 22), lineHeight: 30, fontVariant: ["tabular-nums"] }}>{amountText}</Text>
         </View>
         <Text style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>{amounts.prepaid
           ? prepaidWaiting ? "يحوّله الزبون لرمز شام كاش الإدارة، وتؤكده الإدارة قبل تسليم الشحنة للشركة. لا تحصّل الشركة شيئاً." : "أكّدت الإدارة الدفع؛ لا تحصّل الشركة شيئاً من الزبون."
@@ -303,7 +304,7 @@ export function ShippingSheet({
           <CopyButton value={order.waybill_no} label="رقم البوليصة" />
           {link ? (
             <Pressable accessibilityRole="link" accessibilityLabel="تتبّع الشحنة على موقع الشركة" onPress={() => void Linking.openURL(link).catch(() => {})}
-              style={[s.row, { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, justifyContent: "center", gap: 6 }]}>
+              style={[s.row, { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.soft, justifyContent: "center", gap: 6 }]}>
               <Icon name="pin" size={18} />
               <Text style={{ fontWeight: "700", fontSize: 14, color: colors.primary }}>تتبّع الشحنة</Text>
             </Pressable>
@@ -527,6 +528,7 @@ function StepHeader({ title, glyph, tone, onBack, disabled }: { title: string; g
 
 /** The order's amounts, line by line: products, shipping fee, the collection fee (on both), the total and the payment. */
 function AmountRows({ amounts, currency, highlight = false }: { amounts: ShippingAmounts; currency?: string; highlight?: boolean }) {
+  const fit = useFit(), { width } = useWindowDimensions();
   const { s, colors } = useTheme();
   // Sham Cash prepaid carries a collection fee of 0, shown with its reason (owner, 2 December 2026).
   const fee = collectionLine({ collection_fee: amounts.collection, payment_method: amounts.prepaid ? "shamcash_prepaid" : "cash" });
@@ -541,9 +543,9 @@ function AmountRows({ amounts, currency, highlight = false }: { amounts: Shippin
     <View testID="shipping-amounts" style={{ gap: 2 }}>
       {rows.map(([label, value, strong, note]) => (
         <View key={label} accessible accessibilityLabel={`${label} ${value}${note ? "، " + note : ""}`}>
-          <View style={[s.row, { alignItems: "baseline" }, strong && highlight && { borderTopWidth: 1, borderColor: colors.border, paddingTop: 6, marginTop: 4 }]}>
+          <View style={[s.row, { alignItems: "baseline" }, strong && highlight && { borderTopWidth: 1, borderColor: colors.rule, paddingTop: 6, marginTop: 4 }]}>
             <Text style={[s.muted, { flex: 1, minWidth: 78, fontSize: 13, lineHeight: 20 }, strong && highlight && { fontWeight: "700", color: colors.primary }]}>{label}</Text>
-            <Text style={[{ fontSize: 13, lineHeight: 20, fontWeight: strong ? "700" : "400", fontVariant: ["tabular-nums"], flexShrink: 1 }, strong && highlight && { color: colors.primary, fontSize: fitFont(value, 20), lineHeight: 30 }]}>{value}</Text>
+            <Text style={[{ fontSize: 13, lineHeight: 20, fontWeight: strong ? "700" : "400", fontVariant: ["tabular-nums"], flexShrink: 1 }, strong && highlight && { color: colors.primary, fontSize: fit(value, Math.min(width, 760) - 174, 20), lineHeight: 30 }]}>{value}</Text>
           </View>
           {note ? <Text testID="shipping-collection-note" style={[s.muted, { fontSize: 12, lineHeight: 18 }]}>{note}</Text> : null}
         </View>
@@ -729,8 +731,8 @@ function CheckRow({ on, label, detail, onToggle, disabled, testID }: { on: boole
     <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled }} accessibilityLabel={`${label}. ${detail}`} disabled={disabled} onPress={onToggle}
       style={[s.row, { minHeight: 64, paddingHorizontal: 12, paddingVertical: 8, gap: 12, borderRadius: 16, borderWidth: on ? 2 : 1, borderColor: on ? colors.green : colors.border, backgroundColor: on ? colors.successFill : colors.card }]}>
       <Animated.View style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 2, alignItems: "center", justifyContent: "center",
-        borderColor: t.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.green] }),
-        backgroundColor: t.interpolate({ inputRange: [0, 1], outputRange: [colors.card, colors.green] }) }}>
+        borderColor: t.interpolate({ inputRange: [0, 1], outputRange: [colors.field, colors.action] }),
+        backgroundColor: t.interpolate({ inputRange: [0, 1], outputRange: [colors.paper, colors.action] }) }}>
         <Svg width={20} height={20} viewBox="0 0 24 24"><AnimatedCheck progress={t} color="#fff" width={3} /></Svg>
       </Animated.View>
       <View style={{ flex: 1 }}>
@@ -910,7 +912,7 @@ function BearerOption({ on, label, onPress, disabled }: { on: boolean; label: st
   return (
     <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} accessibilityLabel={label} disabled={disabled} onPress={onPress}
       style={[s.row, { flex: 1, minHeight: 56, paddingHorizontal: 12, borderRadius: 14, borderWidth: 2, gap: 10, borderColor: on ? t.ink : colors.border, backgroundColor: on ? t.fill : colors.card }]}>
-      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? t.ink : colors.border, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? t.ink : colors.field, alignItems: "center", justifyContent: "center" }}>
         <Animated.View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.ink, transform: [{ scale: dot }] }} />
       </View>
       <Text style={{ flex: 1, fontWeight: "700", fontSize: 14 }}>{label}</Text>
@@ -934,7 +936,7 @@ function FooterButton({ label, quiet, phase, showLogo, disabled, shakeX, onPress
         onPressIn={press.handlers.onPressIn} onPressOut={press.handlers.onPressOut} onPress={onPress}
         style={({ pressed }) => ({ minHeight: 52, borderRadius: 26, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 6,
           // quiet: a dismiss beside a filled follow-up on the same surface (one filled action per sheet).
-          backgroundColor: failed ? colors.red : quiet ? "transparent" : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: disabled ? 0.5 : still && pressed ? 0.85 : 1 })}>
+          backgroundColor: failed ? colors.dangerAction : quiet ? colors.soft : colors.action, opacity: disabled ? 0.5 : still && pressed ? 0.85 : 1 })}>
         <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
           {saving ? (showLogo ? <NatureLogoLoader variant="save" size={24} label="جارٍ حفظ الخطوة" /> : <Icon name="hourglass" size={20} color="#fff" />) : failed ? <Icon name="xc" size={20} color="#fff" /> : null}
         </View>

@@ -22,9 +22,9 @@ export function FinanceWindow({title,backLabel="رجوع إلى حسابي",onBa
     if(!inline&&closeRef.current)closeRef.current();
     else onBack?.();
   };
-  const frame=<View style={{flex:1,backgroundColor:colors.card,borderTopLeftRadius:24,borderTopRightRadius:24}} testID={testID}>
-    <View style={{alignSelf:"center",marginTop:5,width:36,height:4,backgroundColor:colors.muted,opacity:.6,borderRadius:2}}/>
-    <View style={[s.row,{marginHorizontal:15,paddingTop:4,paddingBottom:8,marginBottom:6,borderBottomWidth:1,borderColor:colors.border}]}>
+  const frame=<View style={{flex:1,backgroundColor:colors.bg,borderTopLeftRadius:24,borderTopRightRadius:24}} testID={testID}>
+    <View style={{alignSelf:"center",marginTop:5,width:36,height:4,backgroundColor:colors.rule,borderRadius:2}}/>
+    <View style={[s.row,{marginHorizontal:15,paddingTop:4,paddingBottom:8,marginBottom:6,borderBottomWidth:1,borderColor:colors.hair}]}>
       {!!inner&&<Pressable testID="window-step-back" accessibilityLabel={inner.label} accessibilityRole="button" disabled={busy} onPress={inner.onPress}
         style={({pressed})=>[s.iconButton,{width:48,height:48,borderWidth:0,marginRight:-10,backgroundColor:"transparent",opacity:busy?.45:pressed?.6:1}]}>
         <Icon name="back" size={22} color={colors.primary}/>

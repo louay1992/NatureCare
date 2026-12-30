@@ -179,7 +179,7 @@ export function BasketGiftList({ gifts, chosen, copy, zero, money, icon, onPick,
             aria-checked={on} accessibilityLabel={[what, `هدية مجانية، ${zero}`, from, on ? copy.picked : ""].filter(Boolean).join("، ")}
             onPress={() => onPick(g.product_id)}
             style={({ pressed }) => ({ ...rtlRow, gap: 12, minHeight: Math.max(touch + 12, disc + 16), paddingHorizontal: 12, paddingVertical: 8,
-              borderRadius: theme.radius.md, borderWidth: on ? 2 : 1, borderColor: on ? theme.brand : theme.line,
+              borderRadius: theme.radius.md, borderWidth: on ? 2 : 1, borderColor: on ? theme.brand : theme.frame ?? theme.line,
               backgroundColor: pressed ? theme.surfaceAlt : on ? withAlpha(theme.brand, 0.06) : theme.surface,
               transform: [{ scale: pressed ? 0.98 : 1 }] })}>
             <View aria-hidden style={{ width: disc, height: disc, borderRadius: disc / 2, backgroundColor: theme.goldSoft, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>

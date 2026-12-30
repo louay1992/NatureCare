@@ -708,7 +708,7 @@ function TaskCard({ task, currency, density, contacts, onOpen, amountRef }: {
               <Text numberOfLines={1} style={[s.muted, { alignSelf: "stretch", fontSize: 12, lineHeight: 20 }]}>{iso(task.reference)}{task.area ? " · " + task.area : ""}</Text>
             </View>
           </View>
-          {!dense && <View style={{ height: 1, backgroundColor: colors.border }} />}
+          {!dense && <View style={{ height: 1, backgroundColor: colors.hair }} />}
           <View style={[s.row, { gap: 8 }]}>
             <Text numberOfLines={1} style={[s.muted, { flex: 1 }]}>المطلوب استلامه</Text>
             <View ref={amountRef as React.ComponentProps<typeof View>["ref"]} collapsable={false}>
@@ -729,7 +729,7 @@ function TaskCard({ task, currency, density, contacts, onOpen, amountRef }: {
             accessibilityLabel={(waiting ? "استلام الإيداع " : "تفاصيل الإيداع ") + task.reference}
             onPress={onOpen}
             style={({ pressed }) => [s.row, { flex: 1, minWidth: 0, minHeight: btn, justifyContent: "center", gap: 6, paddingHorizontal: 10, borderRadius: 14,
-              backgroundColor: waiting ? colors.action : colors.card, borderWidth: waiting ? 0 : 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
+              backgroundColor: waiting ? colors.action : colors.paper, borderWidth: waiting ? 0 : 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
           >
             <Icon name={waiting ? "walletin" : "eye"} size={18} color={waiting ? "#fff" : colors.primary} />
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ fontSize: 15, lineHeight: 26, fontWeight: "700", color: waiting ? "#fff" : colors.primary, flexShrink: 1 }}>
@@ -1002,7 +1002,7 @@ function DepositSheet({
             {locked ? (
               <WaitButton testID="invest-retry" label="إعادة المحاولة" waitLabel="جارٍ إعادة الإرسال…" icon="refresh" busy={busy} disabled={readonly} onPress={onResend} />
             ) : (
-              <WaitButton testID="invest-decline-confirm" label="تأكيد تعذّر الاستلام" waitLabel="جارٍ التسجيل…" icon="xc" color={colors.dangerAction} busy={busy}
+              <WaitButton testID="invest-decline-confirm" label="تأكيد تعذّر الاستلام" waitLabel="جارٍ التسجيل…" icon="xc" color={colors.red} busy={busy}
                 disabled={readonly || !declineReady.ok} onPress={() => { if (declineReady.reason) onDecline(declineReady.reason); }} />
             )}
             <Button testID="invest-decline-back" label="رجوع إلى الطلب" outline disabled={busy} onPress={() => onStep("review")} />
@@ -1075,8 +1075,8 @@ function DepositSheet({
         <Pressable testID="invest-decline" accessibilityRole="button" accessibilityLabel="تعذّر الاستلام" accessibilityHint="يسجّل أنك لم تستلم المبلغ مع السبب"
           accessibilityState={{ disabled: busy || readonly }} disabled={busy || readonly} onPress={() => onStep("decline")}
           style={({ pressed }) => ({ minHeight: 48, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, opacity: busy || readonly ? 0.45 : pressed ? 0.65 : 1 })}>
-          <Icon name="xc" size={18} color={colors.dangerAction} />
-          <Text style={{ fontWeight: "700", color: colors.dangerAction }}>تعذّر الاستلام</Text>
+          <Icon name="xc" size={18} color={colors.red} />
+          <Text style={{ fontWeight: "700", color: colors.red }}>تعذّر الاستلام</Text>
         </Pressable>
       )}
       {!acting && !slot && back("invest-sheet-back")}
@@ -1276,10 +1276,10 @@ function ReceiptTicket({ r, currency, m, stamp, entered = null, headRef }: {
         </Animated.View>
       </View>
       {/* The tear line: two notches the colour of the sheet, outlined like the ticket, and a dashed rule. */}
-      <View style={{ height: 18, justifyContent: "center", backgroundColor: colors.card, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.border }}>
-        <View style={{ position: "absolute", right: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }} />
-        <View style={{ position: "absolute", left: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }} />
-        <View style={{ marginHorizontal: 16, borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.border }} />
+      <View style={{ height: 18, justifyContent: "center", backgroundColor: colors.card }}>
+        <View style={{ position: "absolute", right: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.bg }} />
+        <View style={{ position: "absolute", left: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.bg }} />
+        <View style={{ marginHorizontal: 16, borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.rule }} />
       </View>
       <View style={[s.card, { gap: 8, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: 0 }]}>
         {reversed && (

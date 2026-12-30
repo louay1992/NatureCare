@@ -47,7 +47,7 @@ function Check({ on }: { on: boolean }) {
     else v.setValue(on ? 1 : 0);
   }, [on, motion, v]);
   return (
-    <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: on ? colors.action : colors.border, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+    <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: on ? colors.action : colors.field, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
       <Animated.View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.action, opacity: v }} />
       <Animated.View style={{ transform: [{ scale: v }] }}><Icon name="check" size={16} color="#fff" /></Animated.View>
     </View>
@@ -59,14 +59,14 @@ function QtyStepper({ name, value, onChange }: { name: string; value: number; on
   return (
     <View style={[s.row, { gap: 6 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص كمية " + name} onPress={() => onChange(Math.max(1, value - 1))}
-        style={({ pressed }) => [s.iconButton, { width: 48, height: 48, backgroundColor: pressed ? colors.border : colors.soft }]}>
+        style={({ pressed }) => [s.iconButton, { width: 48, height: 48, backgroundColor: pressed ? colors.pressed : colors.soft }]}>
         <Icon name="minus" size={16} />
       </Pressable>
       <TextInput accessibilityLabel={"الكمية المطلوبة من " + name} keyboardType="number-pad" selectTextOnFocus value={String(value)}
         onChangeText={(t) => { const n = Number(t.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 6)); onChange(Math.min(100000,n > 0 ? n : 1)); }}
         style={[s.input, { width: 64, textAlign: "center", paddingHorizontal: 6, minHeight: 40 }]} />
       <Pressable accessibilityRole="button" accessibilityLabel={"زيادة كمية " + name} onPress={() => onChange(Math.min(100000, value + 1))}
-        style={({ pressed }) => [s.iconButton, { width: 48, height: 48, backgroundColor: pressed ? colors.border : colors.soft }]}>
+        style={({ pressed }) => [s.iconButton, { width: 48, height: 48, backgroundColor: pressed ? colors.pressed : colors.soft }]}>
         <Icon name="plus" size={16} />
       </Pressable>
     </View>

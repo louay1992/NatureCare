@@ -21,7 +21,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { Text, Icon, useTheme, useMotion, UiContext, Motion, toneColors, fitFont } from "./primitives";
+import { Text, Icon, useTheme, useMotion, UiContext, Motion, toneColors, useFit } from "./primitives";
 import { lineOf } from "./face";
 import { useAnimatedValue } from "./animation";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
@@ -103,7 +103,7 @@ function Pin({ saved, onPress }: { saved: boolean; onPress: () => void }) {
         onPress();
       }}
       hitSlop={10}
-      style={({ pressed }) => ({ width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? colors.primary : colors.soft })}
+      style={({ pressed }) => ({ width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? colors.pressed : colors.soft })}
     >
       <Animated.View style={{ transform: [{ scale: bounce }] }}>
         <Icon name="pin" size={15} color={colors.primary} />
@@ -148,8 +148,11 @@ export function OrderCard({
   onReady,
   onPayment,
   statusShown = true,
+  inset = 0,
 }: {
   order: Order;
+  /** What stands around the card beyond the page's margins, as in the preview of the settings. */
+  inset?: number;
   express?: "offered" | "rapid";
   customerReply?: OrderReply;
   joined?: "last" | "middle";
@@ -212,7 +215,7 @@ export function OrderCard({
   const { prefs } = useContext(UiContext),
     [expanded, setExpanded] = useState(prefs.cards === "detailed"),
     [copied, setCopied] = useState(false);
-  const { width, fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions(), fit = useFit();
   const wideText =
     width / (fontScale * (prefs.font === "large" ? 1.15 : 1)) < 310;
   const address = cleanAddress(o.customer_address) || doorLine(o.door_address);
@@ -360,6 +363,8 @@ export function OrderCard({
   // rather than clipping the last digits or the currency on a long total.
   const stackedAmount = room < 296 || (amountWithCurrency.length > 14 && room < 384)
     || (amountWithCurrency.length > 12 && room < 348) || (amountWithCurrency.length > 18 && room < 456);
+  // What the name and the amount share: the page's margins, the card's own, and its two edges are taken off.
+  const line = Math.min(width, 760) - 24 - inset - 2 * (dense ? 12 : comfy ? 16 : 12) - 2;
   const showAddress = prefs.cardAddress,
     showNote = prefs.cardNote,
     showContacts = prefs.cardContacts,
@@ -431,7 +436,7 @@ export function OrderCard({
       accessibilityState={{ expanded: full }}
       onPress={() => setExpanded(!expanded)}
       hitSlop={6}
-      style={({ pressed }) => [s.row, { minHeight: 36, paddingHorizontal: 10, borderRadius: 18, gap: 4, backgroundColor: pressed ? colors.soft : "transparent", borderWidth: 1, borderColor: colors.border }]}
+      style={({ pressed }) => [s.row, { minHeight: 36, paddingHorizontal: 10, borderRadius: 18, gap: 4, backgroundColor: pressed ? colors.pressed : colors.soft }]}
     >
       <Text style={{ fontSize: 13, color: colors.primary, fontWeight: "700" }}>{full ? "أقل" : "المنتجات"}</Text>
       <Turn open={full}>
@@ -501,7 +506,7 @@ export function OrderCard({
       back={dial ? { label: "اتصال", icon: <Icon name="phone" size={22} color="#fff" />, color: colors.primary, onAction: () => link("tel:" + dial) } : undefined}
       forward={isOpen && !actionsDisabled ? { label: "تغيير الحالة", icon: <Icon name="flag" size={22} color="#fff" />, color: colors.navy, onAction: () => onStatus(o) } : undefined}
     >
-    <View {...events} testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.navy, paddingHorizontal: dense ? 8 : comfy ? 16 : 12, paddingVertical: dense ? 7 : comfy ? 16 : 10, gap: dense ? 3 : comfy ? 10 : 6 },compactReply&&{gap:0,borderRadius:19,paddingTop:dense?5:8,paddingHorizontal:dense?8:12,paddingBottom:dense?1:8,shadowOpacity:.045},joined&&{
+    <View {...events} testID={"order-" + o.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.shadow, paddingHorizontal: dense ? 8 : comfy ? 16 : 12, paddingVertical: dense ? 7 : comfy ? 16 : 10, gap: dense ? 3 : comfy ? 10 : 6 },compactReply&&{gap:0,borderRadius:19,paddingTop:dense?5:8,paddingHorizontal:dense?8:12,paddingBottom:dense?1:8,shadowOpacity:.045},joined&&{
       borderRadius:0,borderTopWidth:0,borderBottomWidth:joined==="last"?1:0,borderColor:colors.primary,elevation:0,shadowOpacity:0,
       borderBottomRightRadius:joined==="last"?16:0,borderBottomLeftRadius:joined==="last"?16:0,paddingHorizontal:width<360?8:dense?10:12,
     },route&&compactReply&&!dense&&{paddingHorizontal:10,paddingTop:7,paddingBottom:4,borderRadius:19},lead&&{borderColor:colors.primary,paddingHorizontal:11,paddingBottom:8,borderRadius:19},compactReply&&stopped&&{borderColor:colors.red}]}>
@@ -532,7 +537,7 @@ export function OrderCard({
             accessibilityRole="button" accessibilityHint={canCopyAmount?"تفاصيل الطلب أو اضغط مطولاً لنسخ المبلغ":"تفاصيل الطلب"}
             style={[{maxWidth:"45%",alignItems:"flex-start",minHeight:48,justifyContent:"center"},
               stackedAmount&&{...s.row,maxWidth:"100%",flexWrap:"wrap",justifyContent:"space-between",minHeight:48}]}>
-            <Text adjustsFontSizeToFit minimumFontScale={.74} numberOfLines={1} style={{fontWeight:"700",fontSize:fitFont(amountWithCurrency,width<360?16:19),
+            <Text adjustsFontSizeToFit minimumFontScale={.74} numberOfLines={1} style={{fontWeight:"700",fontSize:fit(amountWithCurrency,stackedAmount?line:line*.45,width<360?16:19),
               color:stopped?colors.red:awaitingPayment(o)?colors.warning:colors.primary,fontVariant:["tabular-nums"]}}>
               {stopped?"موقوف":awaitingPayment(o)?"بانتظار الدفع":o.payment_status==="paid"||o.order_source==="personal_wallet"?"مدفوع":prefs.hideBalance?"•••••":<>{totalText}{!!currency&&<Text style={{fontWeight:"700",fontSize:12.04}}>{"\u00a0"+currency}</Text>}</>}
             </Text>
@@ -578,7 +583,7 @@ export function OrderCard({
         </Pressable>
         <Pressable {...amountActions} style={[{ alignItems: "flex-start", flexShrink: 0, maxWidth: "46%", minHeight:44 },
           stackedAmount && {...s.row, maxWidth:"100%", flexWrap:"wrap", justifyContent:"space-between", paddingHorizontal:6}]}>
-          <Text testID={"card-total-"+o.id} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fitFont(amountWithCurrency, amountSize), lineHeight: lineOf(amountSize) }]}>
+          <Text testID={"card-total-"+o.id} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.amount, { color: colors.text, fontSize: fit(amountWithCurrency, stackedAmount ? line - 12 : line * 0.46, amountSize), lineHeight: lineOf(amountSize) }]}>
             {amountWithCurrency}
           </Text>
           <Text numberOfLines={1} style={[styles.caption, { color: colors.muted }, !comfy && { fontSize: 11, lineHeight: 18 }]}>
@@ -757,15 +762,15 @@ export function OrderCard({
             <View testID={"card-times-" + o.id} style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
               {cardTimes(o, ops?.now).map((x, i) => (
                 <View key={x.label} style={[s.row, { gap: 6 }]}>
-                  {i > 0 && <View style={{ width: 14, height: 1, backgroundColor: colors.border }} />}
+                  {i > 0 && <View style={{ width: 14, height: 1, backgroundColor: colors.rule }} />}
                   <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i ? t.ink : colors.muted }} />
                   <Text style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{x.label} <Text style={{ fontSize: 12, fontWeight: "700", color: colors.text }}>{x.text}</Text></Text>
                 </View>
               ))}
             </View>
-            <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 12 }}>
+            <View style={{ backgroundColor: colors.paper, borderRadius: 14, paddingHorizontal: 12 }}>
               {o.order_items.map((i) => (
-                <View key={i.id} style={{ borderBottomWidth: 1, borderColor: colors.border }}>
+                <View key={i.id} style={{ borderBottomWidth: 1, borderColor: colors.hair }}>
                   <View style={[s.row, { paddingVertical: 8 }]}>
                     <Text style={{ fontSize: 13, fontWeight: "700", backgroundColor: colors.soft, color: colors.primary, paddingHorizontal: 8, borderRadius: 8 }}>×{i.qty}</Text>
                     <Text style={{ fontSize: 13, flex: 1 }}>{i.products.name}</Text>
@@ -797,7 +802,8 @@ export function OrderCard({
                 ))}
                 {isShipping(o) && <Text style={[s.muted, { fontSize: 12 }]}>{shippingAmounts(o).method}</Text>}
                 {!!orderOfferLine(o, currency) && <Text style={{ color: colors.green, fontSize: 13 }} testID={"card-order-offer-" + o.id}>{orderOfferLine(o, currency)}</Text>}
-                <View style={[s.row, { justifyContent: "space-between", borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingTop: 6, marginTop: 4 }]}>
+                {/* No room for both: the amount goes to a line of its own, whole. */}
+                <View style={[s.row, { justifyContent: "space-between", flexWrap: "wrap", rowGap: 0, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.hair, paddingTop: 6, marginTop: 4 }]}>
                   <Text style={{ fontWeight: "700", fontSize: 15 }}>{isShipping(o) ? (shippingAmounts(o).prepaid ? "الإجمالي" : "على الزبون للشركة") : "المطلوب"}</Text>
                   <Text style={{ fontWeight: "700", fontSize: 20, lineHeight: 32, fontVariant: ["tabular-nums"] }}>{money(isShipping(o) ? shippingAmounts(o).total : adminPayment(o) ? o.total : cashDue(o), currency)}</Text>
                 </View>
@@ -859,7 +865,7 @@ export function OrderCard({
               disabled={actionsDisabled}
               accessibilityState={{ disabled: actionsDisabled }}
               onPress={() => offer ? onDetail(o) : onAction(o, action)}
-              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0 }, { minHeight: action === "assigned" ? Math.max(btn, 48) : btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.card : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, { flex: 1, minWidth: 0 }, { minHeight: action === "assigned" ? Math.max(btn, 48) : btn, paddingHorizontal: 10, backgroundColor: quiet ? colors.paper : colors.action, borderWidth: quiet ? 1 : 0, borderColor: colors.border, opacity: actionsDisabled || pressed ? 0.65 : 1 }]}
             >
               <Icon name={action === "delivered" ? "checkc" : action === "assigned" ? "undo" : travelIcon} color={quiet ? colors.primary : "#fff"} size={18} />
               <Text
@@ -873,7 +879,7 @@ export function OrderCard({
               accessibilityLabel="تغيير حالة الطلب"
               accessibilityHint="يفتح الحالات وملاحظة الكابتن"
               onPress={() => onStatus(o)}
-              style={({ pressed }) => [s.row, styles.action, statusLabel ? { flexGrow: action && !shipping ? 0 : 0, flexShrink: 0, paddingHorizontal: 12 } : { width: btn, paddingHorizontal: 0 }, { minHeight: btn, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
+              style={({ pressed }) => [s.row, styles.action, statusLabel ? { flexGrow: action && !shipping ? 0 : 0, flexShrink: 0, paddingHorizontal: 12 } : { width: btn, paddingHorizontal: 0 }, { minHeight: btn, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.65 : 1 }]}
             >
               <Icon name="flag" color={colors.primary} size={18} />
               {statusLabel && (

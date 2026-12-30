@@ -25,7 +25,8 @@ import * as Clipboard from "expo-clipboard";
 import * as FileSystem from "expo-file-system/legacy";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pull, type Refresh } from "./motion";
-import { Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useMotion, useTheme, RollingNumber } from "./primitives";
+import { Button, Card, Empty, Icon, RtlStrip, Sheet, StatusBadge, Text, useFit, useLetters, useMotion, useTheme, RollingNumber } from "./primitives";
+import { sizeWithin, widthOf } from "./face";
 import { useAnimatedValue } from "./animation";
 import { AnimatedLogo } from "./AnimatedLogo";
 import { SkeletonBlock, SummaryLoading } from "./Loading";
@@ -205,11 +206,11 @@ export function EntryReceipt({ seq, currency, m, onClose, onOrder, onPeer }: { s
             </View>
           </View>
           {/* The tear line: two notches and a dashed rule. */}
-          <View style={{ height: 18, justifyContent: "center", backgroundColor: colors.card, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.border }}>
-            {/* Notches the colour of the sheet, outlined like the ticket, so they read as cuts. */}
-            <View style={{ position: "absolute", right: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }} />
-            <View style={{ position: "absolute", left: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }} />
-            <View style={{ marginHorizontal: 16, borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.border }} />
+          <View style={{ height: 18, justifyContent: "center", backgroundColor: colors.card }}>
+            {/* Notches the colour of the sheet behind the ticket, so they read as cuts. */}
+            <View style={{ position: "absolute", right: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.bg }} />
+            <View style={{ position: "absolute", left: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.bg }} />
+            <View style={{ marginHorizontal: 16, borderTopWidth: 1, borderStyle: "dashed", borderColor: colors.rule }} />
           </View>
           <View style={[s.card, { gap: 8, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: 0 }]}>
             <View style={[s.notice, { backgroundColor: colors.soft }]}>
@@ -314,7 +315,7 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, flexDirection: "row-reverse" }}>
               {Array.from({ length: 14 }, (_, i) => shiftDay(today, -i)).map((d) => (
                 <Pressable key={d} accessibilityRole="radio" accessibilityState={{ checked: single && d === day }} onPress={() => { setDay(d); setTo(d); }}
-                  style={{ minWidth: 52, minHeight: 52, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: single && d === day ? colors.navy : colors.card, borderWidth: 1, borderColor: colors.border }}>
+                  style={{ minWidth: 52, minHeight: 52, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: single && d === day ? colors.action : colors.card, borderWidth: 1, borderColor: colors.border }}>
                   <Text style={{ fontSize: 11, color: single && d === day ? "#fff" : colors.muted }}>{d === today ? "اليوم" : d.slice(5, 7) + "/" + d.slice(8)}</Text>
                   <Text style={{ fontWeight: "700", color: single && d === day ? "#fff" : colors.text }}>{Number(d.slice(8))}</Text>
                 </Pressable>
@@ -338,7 +339,7 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
                 </Text>
               </Card>
             )}
-            <View style={[s.row, s.input, { backgroundColor: colors.card, paddingVertical: 4 }]}>
+            <View style={[s.row, s.input, { backgroundColor: colors.bg, paddingVertical: 4 }]}>
               <Icon name="search" color={colors.muted} />
               <TextInput accessibilityLabel="بحث في الحركات" placeholder="رقم طلب أو حركة أو اسم" placeholderTextColor={colors.muted} value={search} onChangeText={setSearch}
                 style={{ flex: 1, textAlign: "right", minHeight: 44, color: colors.text }} />
@@ -346,13 +347,13 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, flexDirection: "row-reverse" }}>
               {[[null, "كل الأنواع"], ...ledgerKindChoices(investDeposits || kind === "invest_deposit")].map(([k, label]) => (
                 <Pressable key={String(k)} accessibilityRole="radio" accessibilityState={{ checked: kind === k }} onPress={() => setKind(k as string | null)}
-                  style={[s.chip, { backgroundColor: kind === k ? colors.navy : colors.card, borderWidth: 1, borderColor: colors.border }]}>
+                  style={[s.chip, { backgroundColor: kind === k ? colors.action : colors.card, borderWidth: 1, borderColor: colors.border }]}>
                   <Text style={{ color: kind === k ? "#fff" : colors.text, fontSize: 13, fontWeight: "700" }}>{label}</Text>
                 </Pressable>
               ))}
               {([["in", "زيادة"], ["out", "نقص"]] as const).map(([k, label]) => (
                 <Pressable key={k} accessibilityRole="switch" accessibilityState={{ checked: dir === k }} onPress={() => setDir(dir === k ? null : k)}
-                  style={[s.chip, { backgroundColor: dir === k ? colors.navy : colors.card, borderWidth: 1, borderColor: colors.border }]}>
+                  style={[s.chip, { backgroundColor: dir === k ? colors.action : colors.card, borderWidth: 1, borderColor: colors.border }]}>
                   <Text style={{ color: dir === k ? "#fff" : colors.text, fontSize: 13, fontWeight: "700" }}>{label}</Text>
                 </Pressable>
               ))}
@@ -418,7 +419,7 @@ function StatementPreview({from,to,kind,m,onEntry}:{from:string;to:string;kind:S
   const sample=a.recent.filter(x=>kind==="all"||(kind==="payments"&&x.kind==="admin_payment")||(kind==="pickups"&&x.kind==="pickup_payout")).slice(0,4);
   return <Rise>
     <View testID="statement-summary" style={[s.card,{gap:5,padding:12}]}>
-      {lines.map(([label,value],i)=><View key={label} style={[s.row,{gap:6,flexWrap:"wrap"},i===lines.length-1&&i>0&&{borderTopWidth:1,borderColor:colors.border,paddingTop:7}]}>
+      {lines.map(([label,value],i)=><View key={label} style={[s.row,{gap:6,flexWrap:"wrap"},i===lines.length-1&&i>0&&{borderTopWidth:1,borderColor:colors.rule,paddingTop:7}]}>
         <Text style={[s.muted,{flex:1,fontSize:14}]}>{label}</Text>
         <Text style={{fontWeight:"700",fontSize:i===lines.length-1?16:14,color:i===lines.length-1?colors.primary:colors.text}}>{value}</Text>
       </View>)}
@@ -571,7 +572,7 @@ export function StatementScreen({ currency, hidden, start, onBack, onLedger }: {
         </Rise>
       )}
     </ScrollView>
-      <View style={[s.sheetFooter,s.row,{gap:8,backgroundColor:colors.card}]}>
+      <View style={[s.sheetFooter,s.row,{gap:8,backgroundColor:colors.bg}]}>
         <View style={{flex:1.55}}><StateButton testID="statement-preview" label={doc ? "تحديث الكشف" : "إصدار الكشف"} icon="receipt" doneLabel="جاهز" onPress={issue} /></View>
         {onLedger&&<View style={{flex:1}}><Button outline disabled={issuing} label="السجل" icon="receipt" onPress={()=>onLedger({...r,kind:kind==="pickups"?"pickup_payout":kind==="payments"?"admin_payment":null})}/></View>}
       </View>
@@ -713,7 +714,7 @@ function RangeSheet({ today, initial, onApply, onClose }: { today: string; initi
       <View style={{ gap: 8 }}>
         <View style={[s.row, { gap: 8 }]}>
           {[["من", from], ["إلى", end]].map(([k, v]) => (
-            <View key={k as string} style={{ flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 }}>
+            <View key={k as string} style={{ flex: 1, backgroundColor: colors.card, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 }}>
               <Text style={[s.muted, { fontSize: 11 }]}>{k}</Text>
               <Text style={{ fontWeight: "700" }}>{v ? `${weekday(v as string)} ${dayDate(v as string)}${v === today ? " (اليوم)" : ""}` : "—"}</Text>
             </View>
@@ -723,7 +724,7 @@ function RangeSheet({ today, initial, onApply, onClose }: { today: string; initi
           icon="check" disabled={!from} onPress={() => from && onApply({ from, to: end! })} />
       </View>
     }>
-      <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { gap: 8 }]}>
+      <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { gap: 8 }]}>
         {quick.map(([label, a, b]) => {
           const on = from === a && end === b;
           return (
@@ -875,10 +876,10 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
   ];
   const wages = o ? Number(o.wages.delivery) + Number(o.wages.pickup) : 0;
   const invest = o ? investSummary(o.invest_deposits) : null;
-  // The balance stays on one line on a 320 phone: the size follows the room for its digits, never wrapping «ل.س».
+  // The balance has the whole width of its card: «كيف حُسب؟» stands beside it, or under it where both have no room.
   const { width } = useWindowDimensions();
-  const digitsLong = o ? money(o.balance, currency).length : 10;
-  const amountSize = Math.max(18, Math.min(31, Math.floor((Math.min(width,760)-162) / (digitsLong * 0.55))));
+  const letters = useLetters(), fit = useFit(), inside = Math.min(width, 760) - 24 - 32;
+  const amountSize = sizeWithin(widthOf(money(o ? o.balance : 0, "")) + widthOf(currency) * 0.5, inside - 8, 31, letters);
   const [detail,details]=useState(false);
   const [more,setMore]=useState(false);
   const topKeys=["pay","statement","round"];
@@ -898,16 +899,19 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
             {o && <View pointerEvents="none" style={{ position: "absolute", left: -15, top: -19, opacity: 0.08 }}><KitLogo size={140} active={false} label="" /></View>}
             <View style={[s.row,{gap:5,flexWrap:"wrap"}]}>
               <Icon name="wallet" size={15} color="#fff"/>
-              <Text style={{color:"#fff",fontWeight:"700",fontSize:14,flex:1}}>المتبقي للإدارة</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="تحديث البيانات" accessibilityHint={syncLabel}
-                disabled={!refresh||refresh.refreshing} onPress={()=>{refresh?.onRefresh();void load()}}
-                style={{minHeight:46,justifyContent:"center"}}>
-                <SyncChip testID="sync-chip" onDark state={syncState} label={syncLabel}/>
-              </Pressable>
-              <EyeToggle hidden={hidden} onPress={onToggleHidden}/>
+              {/* Two lines at most, broken between its words: never narrower than the longer of them. */}
+              <Text style={{color:"#fff",fontWeight:"700",fontSize:14,flex:1,minWidth:Math.ceil(58*letters)}}>المتبقي للإدارة</Text>
+              <View style={[s.row,{gap:5}]}>
+                <Pressable accessibilityRole="button" accessibilityLabel="تحديث البيانات" accessibilityHint={syncLabel}
+                  disabled={!refresh||refresh.refreshing} onPress={()=>{refresh?.onRefresh();void load()}}
+                  style={{minHeight:46,justifyContent:"center"}}>
+                  <SyncChip testID="sync-chip" onDark state={syncState} label={syncLabel}/>
+                </Pressable>
+                <EyeToggle hidden={hidden} onPress={onToggleHidden}/>
+              </View>
             </View>
             <View style={[s.row,{gap:6,flexWrap:"wrap"}]}>
-              <View style={{flex:1,minWidth:150}}>
+              <View style={{flexGrow:1}}>
             {o ? (
               hidden ? <Text accessibilityLabel="المبلغ مخفي" style={{ color: "#fff", fontSize: 40, lineHeight: 56, fontWeight: "700" }}>••••</Text>
                 // The digits loud, the currency at half their size beside them.
@@ -941,7 +945,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                         {/* RTL: forward points left. */}
                         {!!open && <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={14} color="rgba(255,255,255,.7)" /></View>}
                       </View>
-                      <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: "#fff", fontSize: 17, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+                      <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: "#fff", fontSize: fit(money(value, currency), (inside >= 268 ? (inside - 8) / 2 : inside) - 8, 17), fontWeight: "700", fontVariant: ["tabular-nums"] }}>
                         {hidden ? "••••" : money(value, currency)}
                       </Text>
                     </Pressable>
@@ -1055,7 +1059,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                 </View>
                 <Pressable testID="wages-card" accessibilityRole="button" accessibilityLabel={`أجورك: ${m(wages)}. ليست جزءاً من العهدة`} onPress={() => onStatement("wages")}
               style={({ pressed }) => [s.row, { gap:8,paddingHorizontal:9,paddingVertical:4,marginHorizontal:12,marginBottom:10,minHeight:52,borderRadius:14,backgroundColor:colors.successFill, borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}>
-              <View style={{ width: 35, height: 35, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}><Icon name="cash" size={19} color={colors.green} /></View>
+              <View style={{ width: 35, height: 35, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper }}><Icon name="cash" size={19} color={colors.green} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontWeight: "700", color:colors.green, fontSize:15 }}>أجورك</Text>
                 <Text numberOfLines={2} style={{ color:colors.green,fontSize:12 }}>منفصلة عن العهدة</Text>
@@ -1129,7 +1133,7 @@ export function FinanceCenter({ captain, currency, hidden, refresh, pickupsOpen 
                   <Pressable key={t.id} testID={"pending-" + t.id} accessibilityRole="button" onPress={() => (onPeerTransfer ? onPeerTransfer(t.id) : onPeer?.())}
                     accessibilityLabel={`تحويل عهدة إلى ${t.receiver_name}، ${m(Number(t.amount || 0))}، بانتظار استلامه`}
                     style={[s.row, { gap: 12, padding: 12, borderRadius: 18, borderWidth: 1, borderStyle: "dashed", borderColor: colors.accent, backgroundColor: colors.warningFill }]}>
-                    <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}><Icon name="hourglass" size={18} color={colors.warning} /></View>
+                    <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper }}><Icon name="hourglass" size={18} color={colors.warning} /></View>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text numberOfLines={1} style={{ fontWeight: "700" }}>تحويل عهدة لكابتن</Text>
                       <Text numberOfLines={1} style={[s.muted, { fontSize: 12 }]}>إلى {t.receiver_name} · بانتظار استلامه منذ {clock(t.created_at)}</Text>

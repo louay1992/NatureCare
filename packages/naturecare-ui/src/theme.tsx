@@ -33,6 +33,11 @@ export type UITheme = {
   brandFill?: string;
   /** The edge of an input (search box, place field): at least 3:1 against surface (WCAG 1.4.11). Defaults to `inkSoft`. */
   fieldLine?: string;
+  /** The outline of a surface (a card, a tile, an option not chosen). An app whose surfaces stand by their ground alone
+   *  passes "transparent" and keeps `line` for the threads inside them. Defaults to `line`. */
+  frame?: string;
+  /** The ground of a window, of what floats over the page, and of what is written in. Defaults to `surface`. */
+  window?: string;
   /** Text on gold (counts, badges). Defaults to a deep green ink. */
   onGold?: string;
   /** The hero band (balance cards, the pump meter): a dark gradient with light text in every theme. */

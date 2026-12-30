@@ -210,7 +210,7 @@ function AuditSheet({initial,load,total,close,chooseCategory,scope}:{
       <Button field label="تمّت المراجعة" testID="audit-finish" icon="check" onPress={close}/>}>
       <View style={s.row}><Text style={{flex:1,fontWeight:"700"}}>المعدود {counted} من {list.length}</Text>
         <Text style={{color:changes.length?colors.warning:colors.green,fontWeight:"700"}}>فروقات {changes.length}</Text></View>
-      <Fill ratio={counted/list.length} color={colors.action} height={7} track={colors.border}/>
+      <Fill ratio={counted/list.length} color={colors.action} height={7} track={colors.hair}/>
       {note("الفروقات مقارنة برصيد بداية العدّ. لم يتغيّر رصيد المخزون. اضغط على الصنف لتعديل عدده.")}
       {list.length>1&&<>
       <View style={[s.row,{gap:4}]}>{([["all","الأصناف"],["gap","الفروقات"],["pending","المتبقي"]] as const).map(([k,label])=>
@@ -242,7 +242,7 @@ function AuditSheet({initial,load,total,close,chooseCategory,scope}:{
       <Text accessibilityLiveRegion="polite" style={{flex:1,color:colors.muted,fontSize:14}}>الصنف {index+1} من {list.length}</Text>
       <Text style={{fontWeight:"700",fontSize:15}}>المعدود {counted}</Text>
     </View>
-    <Fill key={counted} ratio={counted/list.length} color={colors.action} height={7} track={colors.border}/>
+    <Fill key={counted} ratio={counted/list.length} color={colors.action} height={7} track={colors.hair}/>
     <Stagger key={item.product_id} index={0} group="stock-count"><View style={[s.row,{gap:10}]}>
       {item.image?<Image source={{uri:item.image}} style={{width:60,height:60,borderRadius:14}} resizeMode="contain"/>:<FamilyArt name={item.category||item.name}/>}
       <View style={{flex:1}}>
@@ -310,9 +310,9 @@ function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: s
         paddingStart: 2,
         paddingEnd: 9,
         borderRadius: 16,
-        backgroundColor: colors.card,
+        backgroundColor: colors.bg,
         borderWidth: 1,
-        borderColor: focus.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.action] }),
+        borderColor: focus.interpolate({ inputRange: [0, 1], outputRange: [colors.field, colors.action] }),
       }}
     >
       <Icon name="search" size={20} color={colors.muted} />
@@ -334,10 +334,10 @@ function SearchBar({ value, onChange, onScan }: { value: string; onChange: (v: s
           <Icon name="x" size={16} color={colors.text} />
         </Pressable>
       </Animated.View>
-      <View style={{ width: 1, height: 26, backgroundColor: colors.border }} />
+      <View style={{ width: 1, height: 26, backgroundColor: colors.hair }} />
       <Tap accessibilityRole="button" accessibilityLabel="مسح باركود" testID="stock-scan" depth={0.92} onPress={onScan}
         style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
-        <Icon name="scan" size={22} color={colors.action} />
+        <Icon name="scan" size={22} color={colors.primary} />
       </Tap>
     </Animated.View>
   );
@@ -401,7 +401,7 @@ const Row = memo(function Row({ item, low, levels, index, density, onOpen }: {
   if (levels && width / fontScale >= 300) return (
     <Stagger index={index} group="stock">
       <Tap accessibilityRole="button" accessibilityLabel={name+"، متاح "+item.available} onPress={()=>onOpen(item)}
-        style={[s.row,{backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,borderTopWidth:0,gap:0,
+        style={[s.row,{backgroundColor:colors.card,borderColor:colors.hair,borderBottomWidth:1,gap:0,
           minHeight:64,paddingVertical:density==="comfortable"?10:density==="compact"?6:4}]}>
         <View style={[s.row,{flex:1,minWidth:0,gap:6,paddingRight:6}]}>
           {width/fontScale>=355 && (item.image?
@@ -541,7 +541,7 @@ function SourceNotice({ text, onRetry }: { text: string; onRetry?: () => void })
       <Text style={{ flex: 1, color: colors.info, fontSize: 13, lineHeight: 22 }}>{text}</Text>
       {onRetry ? (
         <Pressable accessibilityRole="button" accessibilityLabel="إعادة الاتصال" hitSlop={8} onPress={onRetry} style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 6 }}>
-          <Text style={{ color: colors.action, fontWeight: "700", fontSize: 13 }}>إعادة الاتصال</Text>
+          <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>إعادة الاتصال</Text>
         </Pressable>
       ) : null}
     </View>
@@ -606,7 +606,7 @@ function HistoryOptions({items,value,select}:{items:[string,string][];value:stri
   return <View style={[s.row,{gap:5,flexWrap:"wrap"}]}>{items.map(([id,label])=><Pressable
     key={id} accessibilityRole="radio" accessibilityState={{checked:value===id}}
     onPress={()=>select(id)} style={{flexGrow:1,minWidth:48,minHeight:48,paddingHorizontal:7,borderRadius:12,
-      alignItems:"center",justifyContent:"center",backgroundColor:value===id?colors.primary:colors.soft}}>
+      alignItems:"center",justifyContent:"center",backgroundColor:value===id?colors.action:colors.soft}}>
     <Text style={{fontWeight:"700",color:value===id?"#fff":colors.primary,fontSize:13}}>{label}</Text>
   </Pressable>)}</View>;
 }
@@ -649,7 +649,7 @@ function ProductHistory({cache,productId,live,readonly,summary}:{cache:HistoryCa
           setAspect(saved?.aspect??"all");setStatus(saved?.status??"all");setRef(saved?.ref??"");setPeriod(saved?.period??"all");
           setStart(saved?.start??shiftDay(today,-6));setEnd(saved?.end??today);setMore(saved?.more??false);
         }
-      }} style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderBottomWidth:active?3:1,borderColor:active?colors.primary:colors.border}}>
+      }} style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderBottomWidth:active?3:1,borderColor:active?colors.primary:colors.hair}}>
         <Text style={{fontWeight:"700",fontSize:14,color:active?colors.primary:colors.muted}}>{title}</Text>
       </Pressable>
     })}</View>
@@ -866,7 +866,7 @@ function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock, 
     >
       <View style={{ gap: 8 }}>
         <View style={[s.row, { gap: 10 }]}>
-          <View style={{ width: 61, height: 61, borderRadius: 16, overflow: "hidden", borderWidth:1,borderColor:colors.border,alignItems:"center",justifyContent:"center" }}>
+          <View style={{ width: 61, height: 61, borderRadius: 16, overflow: "hidden", backgroundColor:colors.card,alignItems:"center",justifyContent:"center" }}>
             {item.image ? <Image source={{ uri: item.image }} style={{ width: 58, height: 58 }} resizeMode="contain" accessibilityIgnoresInvertColors /> : <FamilyArt name={item.category||item.name}/>}
           </View>
           <View style={{ flex: 1, gap: 3 }}>
@@ -874,8 +874,8 @@ function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock, 
             {item.category ? <Text style={{ color: colors.muted,fontSize:13 }}>{item.category}</Text> : null}
           </View>
         </View>
-        <View style={[s.row,{backgroundColor:colors.bg,borderRadius:14,paddingVertical:9}]}>
-          {tiles.map(([label,value,color],i)=><View key={label} style={{flex:1,alignItems:"center",borderRightWidth:i?1:0,borderRightColor:colors.border}}>
+        <View style={[s.row,{backgroundColor:colors.card,borderRadius:14,paddingVertical:9}]}>
+          {tiles.map(([label,value,color],i)=><View key={label} style={{flex:1,alignItems:"center",borderRightWidth:i?1:0,borderRightColor:colors.hair}}>
             <Text style={[s.muted,{fontSize:13}]}>{label}</Text>
             <Count value={value} style={{fontSize:22,fontWeight:"700",color,fontVariant:["tabular-nums"]}}/>
           </View>)}
@@ -889,13 +889,13 @@ function Detail({ cache, item, low, levels, live, readonly, onClose, onRestock, 
         <Text style={{ color: colors.muted, textAlign: "center",fontSize:13 }}>{levels ? `الموجود ${onHand} = المتاح ${free} + المحجوز ${held}` : `الموجود ${onHand}`}</Text>
         </>}/>
         {enabled&&<Pressable accessibilityRole="button" accessibilityLabel="عدّ هذا الصنف" onPress={()=>setCounting(true)}
-          style={[s.row,{minHeight:54,gap:8,borderTopWidth:1,borderColor:colors.border}]}>
+          style={[s.row,{minHeight:54,gap:8,borderTopWidth:1,borderColor:colors.hair}]}>
           <Icon name="note" size={18}/><View style={{flex:1}}>
             <Text style={{fontWeight:"700",fontSize:15}}>عدّ هذا الصنف</Text>
             <Text style={{fontSize:12,color:colors.muted}}>مقارنة بالموجود الفعلي</Text>
           </View><Icon name="leftArrow" size={16}/>
         </Pressable>}
-        {!!item.barcode&&<View style={[s.row,{minHeight:46,borderTopWidth:1,borderColor:colors.border,gap:6}]}>
+        {!!item.barcode&&<View style={[s.row,{minHeight:46,borderTopWidth:1,borderColor:colors.hair,gap:6}]}>
           <Icon name="scan" size={15} color={colors.muted}/>
           <Text style={{color:colors.muted,fontSize:13}}>الباركود</Text>
           <Text selectable style={{flex:1,textAlign:"left",fontSize:14,fontWeight:"700",fontVariant:["tabular-nums"],writingDirection:"ltr"}}>{item.barcode}</Text>
@@ -1228,8 +1228,8 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
           <ScrollView ref={catScroll} horizontal showsHorizontalScrollIndicator={false} onContentSizeChange={() => catScroll.current?.scrollToEnd({ animated: false })} testID="stock-categories" contentContainerStyle={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
             {!activeCategory ? (
               <Tap accessibilityRole="switch" accessibilityLabel="عرض المنتجات حسب التصنيف" accessibilityState={{ checked: grouped }} onPress={() => pick(() => { memory.grouped = !grouped; setGrouped(!grouped); })} style={[...chipStyle(grouped), s.row, { gap: 6, borderColor: colors.action }]}>
-                <Icon name="tag" size={16} color={grouped ? "#fff" : colors.action} />
-                <Text style={{ color: grouped ? "#fff" : colors.action, fontSize: 14, fontWeight: "700" }}>حسب التصنيف</Text>
+                <Icon name="tag" size={16} color={grouped ? "#fff" : colors.primary} />
+                <Text style={{ color: grouped ? "#fff" : colors.primary, fontSize: 14, fontWeight: "700" }}>حسب التصنيف</Text>
               </Tap>
             ) : null}
             {[null, ...categories].map((c) => {
@@ -1259,7 +1259,7 @@ export function StockScreen({ data, header, actions, refresh, readonly = false, 
               <Text testID="stock-count" accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 13 }}>{total > stock.rows.length ? `عرض ${stock.rows.length} من ${total} منتج` : `${total} منتج`}</Text>
               {filtering ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="مسح الفلاتر" hitSlop={10} onPress={() => pick(reset)}>
-                  <Text style={{ color: colors.action, fontSize: 13, fontWeight: "700" }}>مسح الفلاتر</Text>
+                  <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700" }}>مسح الفلاتر</Text>
                 </Pressable>
               ) : null}
             </View>}

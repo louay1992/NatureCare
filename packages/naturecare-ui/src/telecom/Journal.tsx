@@ -146,7 +146,7 @@ export function Journal({
             borderWidth: 1,
             borderRadius: 15,
             borderColor: t.fieldLine ?? t.inkSoft,
-            backgroundColor: t.surface,
+            backgroundColor: t.window ?? t.surface,
           },
         ]}
       >
@@ -210,7 +210,7 @@ export function Journal({
                 backgroundColor: t.surface,
                 borderRadius: 16,
                 borderWidth: 1,
-                borderColor: t.line,
+                borderColor: t.frame ?? t.line,
                 opacity: pressed ? 0.7 : 1,
               })}
             >
@@ -329,7 +329,7 @@ export function Receipt({
   return (
     <>
       <View
-        style={{ padding: 16, borderRadius: 23, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, gap: 13 }}
+        style={{ padding: 16, borderRadius: 23, borderWidth: 1, borderColor: t.frame ?? t.line, backgroundColor: t.surface, gap: 13 }}
       >
         <View style={between}>
           <Label size={13} color={t.inkSoft}>

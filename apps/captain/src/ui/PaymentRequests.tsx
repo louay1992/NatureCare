@@ -52,8 +52,8 @@ function Choice({ label, hint, icon, on, onPress, testID, wide }: { label: strin
       <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={hint ? label + "، " + hint : label}
         onPressIn={press.handlers.onPressIn} onPressOut={press.handlers.onPressOut} onPress={() => { buzz("select"); onPress(); }}>
         <Animated.View style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, padding: 6, gap: 2, justifyContent: "center",
-          borderColor: fill.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.action] }),
-          backgroundColor: fill.interpolate({ inputRange: [0, 1], outputRange: [testID?colors.bg:colors.card, testID?colors.action:colors.soft] }) }}>
+          borderColor: fill.interpolate({ inputRange: [0, 1], outputRange: ["transparent", colors.action] }),
+          backgroundColor: fill.interpolate({ inputRange: [0, 1], outputRange: [colors.card, testID?colors.action:colors.soft] }) }}>
           <View style={{ flexDirection:"row-reverse", alignItems:"center", justifyContent:"center", gap:5 }}>
             {!testID&&<Icon name={icon} size={16} color={ink}/>}
             <Text style={{ fontWeight: "700", fontSize: 14, color: ink, flexShrink: 1, textAlign: "center" }}>{label}</Text>
@@ -138,7 +138,7 @@ function ProofField({ api, draft, photo, setPhoto, readonly, error }: { api: Req
   }
   return (
     <View testID="payment-proof-idle" style={{ gap: 4 }}>
-      <View style={{ gap: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderStyle: "dashed", borderColor: error ? colors.red : colors.border, backgroundColor: colors.soft }}>
+      <View style={{ gap: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderStyle: "dashed", borderColor: error ? colors.red : colors.rule, backgroundColor: colors.soft }}>
         <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
           <Icon name="camera" size={26} color={colors.primary} />
           <View style={{ flex: 1 }}>
@@ -434,7 +434,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
               <View style={{ gap: 9 }} testID="payment-request-form">
                 <View style={[s.row,{gap:6}]}>
                 {simulation ? <Text style={{ flex: 1, color: colors.warning, fontWeight: "700" }}>محاكاة محلية · لا تحوّل أموالاً</Text> :
-                <View accessibilityRole="radiogroup" accessibilityLabel="نوع الطلب" style={[s.row,{flex:1,gap:3,flexWrap:"wrap",padding:3,borderRadius:14,backgroundColor:colors.bg}]}>
+                <View accessibilityRole="radiogroup" accessibilityLabel="نوع الطلب" style={[s.row,{flex:1,gap:3,flexWrap:"wrap",padding:3,borderRadius:14,backgroundColor:colors.card}]}>
                   {requestKinds.map((k) => <Choice key={k.key} wide testID={"payment-kind-" + k.key} label={k.label} hint={k.hint} icon={k.icon} on={draft.kind === k.key}
                     onPress={() => { if(blocked||draft.kind===k.key)return; edit({ kind: k.key, method: k.key === "expense" ? null : draft.method }); setPhoto({ phase: "idle" }); setShown(false); }} />)}
                 </View>}
@@ -444,7 +444,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
                 </View>
                 {!simulation && draft.kind === "transfer" ? (
                   <View style={{ gap: 8 }}>
-                    <View accessibilityRole="radiogroup" accessibilityLabel="نوع العملية" style={[s.row,{gap:3,flexWrap:"wrap",padding:3,borderRadius:14,backgroundColor:colors.bg}]}>
+                    <View accessibilityRole="radiogroup" accessibilityLabel="نوع العملية" style={[s.row,{gap:3,flexWrap:"wrap",padding:3,borderRadius:14,backgroundColor:colors.card}]}>
                       {transferMethods.map((m) => <Choice key={m.key} testID={"payment-method-" + m.key} label={m.label} hint={m.key === "shamcash" && page?.tsa_enabled ? "تحويل إلى الإدارة" : m.hint} icon={m.icon} on={draft.method === m.key}
                         onPress={() => { if (!blocked&&draft.method !== m.key) { edit({ method: m.key as TransferMethod }); setPhoto({ phase: "idle" }); } }} />)}
                     </View>
@@ -505,7 +505,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
                     </Pressable>}
                   </View>
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14,
-                    borderColor: fieldError("amount") ? colors.red : colors.border, backgroundColor: colors.card }}>
+                    borderColor: fieldError("amount") ? colors.red : colors.field, backgroundColor: colors.bg }}>
                     <TextInput testID="payment-amount" accessibilityLabel="قيمة الدفعة بالليرة" accessibilityHint={fieldError("amount")} value={draft.amount}
                       onChangeText={(t) => edit({ amount: t })} keyboardType="decimal-pad" inputMode="decimal" editable={!readonly && !sending} placeholder="0"
                       placeholderTextColor={colors.muted} style={[{ flex: 1, minWidth: 0, width: 0, minHeight: 52, fontSize: 24, fontWeight: "700", color: colors.text, textAlign: "right" }, webPlain]} />
@@ -533,7 +533,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, reado
                       onChangeText={(t) => edit({ note: t })} multiline maxLength={500} editable={!readonly && !sending} placeholder={notePlaceholder(draft.kind, method)}
                       placeholderTextColor={colors.muted} textAlignVertical="top"
                       style={[{ minHeight: 56, borderRadius: 16, borderWidth: 1, padding: 12, fontSize: 16, color: colors.text, textAlign: "right",
-                        borderColor: fieldError("note") ? colors.red : colors.border, backgroundColor: colors.card }, webPlain]} />
+                        borderColor: fieldError("note") ? colors.red : colors.field, backgroundColor: colors.bg }, webPlain]} />
                     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
                       <FieldError message={fieldError("note") ?? ""} />
                       <Text style={{ fontSize: 12, color: colors.muted }}>{draft.note.length}/500</Text>

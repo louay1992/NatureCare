@@ -165,7 +165,7 @@ export function Basket({
         <View
           accessibilityRole="progressbar"
           accessibilityValue={{ min: 0, max: 100, now: percent }}
-          style={{ height: 6, borderRadius: 6, backgroundColor: colors.border }}
+          style={{ height: 6, borderRadius: 6, backgroundColor: colors.hair }}
         >
           <View
             style={{
@@ -216,7 +216,7 @@ export function Basket({
                   const blocked=disabled||!!saving||(step===1?done:!l.checked);
                   return <Pressable key={step} disabled={blocked} accessibilityRole="button" accessibilityState={{disabled:blocked}}
                     accessibilityLabel={(step===1?"جهّز قطعة ":"تراجع عن قطعة ")+l.name}
-                    onPress={()=>modify(l,l.checked+step)} style={({pressed})=>[s.iconButton,{opacity:blocked?0.35:pressed?0.7:1}]}>
+                    onPress={()=>modify(l,l.checked+step)} style={({pressed})=>[s.iconButton,{backgroundColor:colors.paper,opacity:blocked?0.35:pressed?0.7:1}]}>
                     <Icon name={step===1?"plus":"minus"} size={16}/>
                   </Pressable>
                 })}

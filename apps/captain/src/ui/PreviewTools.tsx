@@ -32,7 +32,7 @@ function Tools({locked}:{locked:boolean}){
       {text:"حفظت عملي، طبّق المعاينة",onPress:()=>{void controller.restart();}},
     ]);
   };
-  return <View testID="captain-preview-tools" style={{backgroundColor:colors.card,borderBottomWidth:1,borderColor:colors.border,paddingHorizontal:12,paddingVertical:8}}>
+  return <View testID="captain-preview-tools" style={{backgroundColor:colors.bg,borderBottomWidth:1,borderColor:colors.hair,paddingHorizontal:12,paddingVertical:8}}>
     <View style={[s.row,{gap:10},stacked&&{flexDirection:"column",alignItems:"stretch",gap:6}]}>
       <View style={{flex:stacked?undefined:1,minWidth:0}}>
         <Text style={{fontSize:13,fontWeight:"700"}}>معاينة الكابتن · {Constants.expoConfig?.version}</Text>

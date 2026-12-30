@@ -92,7 +92,7 @@ export function ShippingReceiptCapture({ order, kind, value, onChange, onBusy, r
   }
 
   const retake = () => { setPhoto(null); setMessage(""); onChange(null); setPhase("camera"); };
-  const frame = { borderRadius: 18, borderWidth: 1, borderColor: colors.border, overflow: "hidden" as const };
+  const frame = { borderRadius: 18, backgroundColor: colors.card, overflow: "hidden" as const };
 
   if (phase === "camera") {
     return <ShippingCamera orderNo={order.order_no} kind={kind} onPhoto={take} onCancel={() => setPhase(photo ? "preview" : "idle")} testID={`${testID}-camera`} />;
@@ -149,7 +149,7 @@ export function ShippingReceiptCapture({ order, kind, value, onChange, onBusy, r
 
   return (
     <View testID={`${testID}-idle`} style={{ gap: 8 }}>
-      <View style={{ gap: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: error ? colors.red : colors.border, borderStyle: "dashed", backgroundColor: colors.soft }}>
+      <View style={{ gap: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: error ? colors.red : colors.rule, borderStyle: "dashed", backgroundColor: colors.soft }}>
         <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
           <ShippingGlyph name="parcel" size={32} color={colors.primary} />
           <View style={{ flex: 1 }}>

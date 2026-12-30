@@ -4,6 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
+const { watchGrounds } = require("./grounds.cjs");
+const { watchLetters } = require("./letters.cjs");
 // A quick action past the first three folds behind «المزيد» unless it has waiting work (8 December 2026): open the fold
 // when the action is not on screen.
 async function unfoldQuick(page, id) {
@@ -253,6 +255,8 @@ async function unfoldQuick(page, id) {
     timezoneId: "Asia/Damascus",
     reducedMotion: "reduce",
   });
+  const grounds = await watchGrounds(context);
+  const letters = await watchLetters(context);
   await context.routeWebSocket("**/*", (ws) => ws.close());
   await context.route("**/*", async (route) => {
     const req = route.request(),
@@ -1898,6 +1902,15 @@ async function unfoldQuick(page, id) {
       path: path.join(out, "audit-details-large-text.png"),
     });
     await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    // Long amounts and names in the large letters, on the pages he looks at all day: `letters` reads each of them.
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const tab of ["home", "stock", "account", "orders"]) {
+        await page.getByTestId("tab-" + tab).click();
+        await layout(tab + " in the large letters at " + width);
+        await page.waitForTimeout(950);
+      }
+    }
     await openPrefs();
     await page.getByRole("radio", { name: "حجم النص عادي", exact: true }).click();
     await prefSection("البطاقات");
@@ -3643,6 +3656,9 @@ async function unfoldQuick(page, id) {
     await page.getByText("انتهى اشتراك الشركة", { exact: true }).waitFor();
     assert.equal(await page.getByTestId("tab-orders").count(), 0);
     assert.deepEqual(errors, []);
+    // No outlines (approved design of 29 December 2026): a control in the colour of its surface would be invisible.
+    assert.deepEqual(grounds.lost(), [], "every control has a ground of its own");
+    assert.deepEqual(letters.lost(), [], "no amount is cut and no word is broken");
     // The app tells the server which build each device runs, once per account and app run.
     assert.ok(appReports.length >= 1, "the app reports its version");
     assert.match(appReports[0].p_device, /^[0-9a-f-]{36}$/i);

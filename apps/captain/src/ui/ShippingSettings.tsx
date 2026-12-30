@@ -31,10 +31,10 @@ function Stepper({ label, value, onChange, invalid, testID }: { label: string; v
     <View style={{ flexGrow: 1, flexBasis: 152, gap: 4 }}>
       <Text style={[s.muted, { fontSize: 12 }]} numberOfLines={2}>{label}</Text>
       <View style={[s.row, { gap: 4 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label + " أكثر"} onPress={() => bump(1)} style={[s.iconButton, { width: 48, height: 48 }]}><Icon name="plus" size={16} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={label + " أكثر"} onPress={() => bump(1)} style={[s.iconButton, { backgroundColor: colors.paper }]}><Icon name="plus" size={16} /></Pressable>
         <TextInput testID={testID} accessibilityLabel={label} keyboardType="number-pad" maxLength={3} value={value} onChangeText={onChange} selectTextOnFocus
           style={[s.input, { flex: 1, minHeight: 48, minWidth: 48, paddingVertical: 6, paddingHorizontal: 4, textAlign: "center", fontWeight: "700", fontVariant: ["tabular-nums"], borderColor: invalid ? colors.red : colors.field }]} />
-        <Pressable accessibilityRole="button" accessibilityLabel={label + " أقل"} onPress={() => bump(-1)} style={[s.iconButton, { width: 48, height: 48 }]}><Icon name="minus" size={16} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={label + " أقل"} onPress={() => bump(-1)} style={[s.iconButton, { backgroundColor: colors.paper }]}><Icon name="minus" size={16} /></Pressable>
       </View>
     </View>
   );
@@ -64,7 +64,7 @@ function AreaRow({ area, pickup, ret, onPickup, onReturn, fees }: { area: Shippi
   const issue = daysIssue(parseDays(pickup), parseDays(ret));
   const feeLine = areaFees(area, fees);
   return (
-    <View testID={"shipping-area-" + area.area_id} style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: issue ? colors.red : colors.border, backgroundColor: colors.bg }}>
+    <View testID={"shipping-area-" + area.area_id} style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: issue ? colors.red : colors.border, backgroundColor: colors.card }}>
       {/* Province first: a province can mix delivery and shipping areas, so «حمص · الزهرة» says which one ships. */}
       <View style={[s.row, { gap: 8 }]}>
         <Icon name="pin" size={16} color={colors.primary} />
@@ -76,7 +76,7 @@ function AreaRow({ area, pickup, ret, onPickup, onReturn, fees }: { area: Shippi
           </View>
         ) : null}
       </View>
-      <View testID={"shipping-area-terms-" + area.area_id} style={{ gap: 4, padding: 10, borderRadius: 12, backgroundColor: colors.card }}>
+      <View testID={"shipping-area-terms-" + area.area_id} style={{ gap: 4, padding: 10, borderRadius: 12, backgroundColor: colors.paper }}>
         <Fact label="أجرة الشحن على الزبون" value={area.delivery_fee == null ? "—" : money(Number(area.delivery_fee) + Number(area.officer_fee ?? 0))} />
         <Fact label="منها أجرك لكل شحنة" value={area.officer_fee == null || Number(area.officer_fee) === 0 ? "—" : money(area.officer_fee)} />
         <Fact label="رسوم تحصيل الشركة" value={feeLine} tone={feeLine === "لم تُحدَّد بعد" ? colors.warning : undefined} />

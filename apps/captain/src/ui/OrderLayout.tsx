@@ -15,7 +15,7 @@ function Sample({ mode }: { mode: OrderLayout }) {
   return <View accessible={false} pointerEvents="none" style={{width:48,gap:4}}>
     {mode !== "single" && <View style={{height:4,borderRadius:2,backgroundColor:colors.primary}}/>}
     <View style={{gap:mode === "joined" ? 0 : 4,borderRadius:5,overflow:"hidden"}}>
-      {[1,2].map(n=><View key={n} style={{borderRadius:mode==="joined"?0:4,backgroundColor:colors.card,borderColor:colors.border,borderWidth:1,padding:3,alignItems:"center",flexDirection:"row-reverse",gap:3}}>
+      {[1,2].map(n=><View key={n} style={{borderRadius:mode==="joined"?0:4,backgroundColor:colors.paper,borderColor:colors.rule,borderWidth:1,padding:3,alignItems:"center",flexDirection:"row-reverse",gap:3}}>
         <View style={{width:6,height:6,borderRadius:3,backgroundColor:n===1?colors.accent:colors.action}}/>
         <View style={{width:n===1?24:16,height:3,borderRadius:2,backgroundColor:colors.muted}}/>
       </View>)}
@@ -40,7 +40,7 @@ export function LayoutOptions({lens, onSelect}: {lens:Lens; onSelect:(next:Lens)
           <Text style={[s.muted,{fontSize:13}]}>{detail}</Text>
         </View>
         <View style={{width:21,height:21,borderRadius:11,borderWidth:1,borderColor:checked?colors.action:colors.field,
-          backgroundColor:checked?colors.action:colors.card,alignItems:"center",justifyContent:"center"}}>
+          backgroundColor:checked?colors.action:colors.paper,alignItems:"center",justifyContent:"center"}}>
           <OrderCue active={checked}>{checked&&<Icon name="check" color="#fff" size={14}/>}</OrderCue>
         </View>
       </Pressable>;

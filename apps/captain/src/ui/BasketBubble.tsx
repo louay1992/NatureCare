@@ -258,8 +258,8 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
             else if (e.nativeEvent.actionName === "moveDown") onPlace(side, Math.min(1, at + 0.25));
             else onOpen();
           }}
-          style={[{ position: "absolute", left: 0, top: 0, width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.card,
-            alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }, bubble]}
+          style={[{ position: "absolute", left: 0, top: 0, width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.paper,
+            alignItems: "center", justifyContent: "center", shadowColor: colors.shadow, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }, bubble]}
         >
           <Svg width={SIZE} height={SIZE} style={{ position: "absolute" }}>
             <Circle cx={SIZE / 2} cy={SIZE / 2} r={r} stroke={colors.soft} strokeWidth={4} fill="none" />
@@ -279,7 +279,7 @@ export function BasketBubble({ remaining, total, side, y, onOpen, onPlace, inset
             <Rect x={5} y={19} width={38} height={5} rx={2.5} fill={colors.navy} />
           </Svg>
           <View style={{ position: "absolute", top: -2, right: -2, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5,
-            alignItems: "center", justifyContent: "center", backgroundColor: ready ? colors.green : colors.accent, borderWidth: 2, borderColor: colors.card }}>
+            alignItems: "center", justifyContent: "center", backgroundColor: ready ? colors.action : colors.accent, borderWidth: 2, borderColor: colors.paper }}>
             {ready ? <Icon name="check" size={12} color="#fff" /> : (
               <Text style={{ color: colors.onAccent, fontSize: 11, lineHeight: 16, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{remaining}</Text>
             )}

@@ -178,7 +178,7 @@ function Controls({ order, reply, info, disabled, detail, foldable, adjacent, pr
           </View>
           <View style={[s.row, { gap: 0 }, left && {flexDirection:"row"}, splitTools && {flexDirection:"column",alignItems:"stretch"}]}>
             {adjacent}
-            {!splitTools&&<View style={{ width: 1, height: 26, backgroundColor: colors.border }} />}
+            {!splitTools&&<View style={{ width: 1, height: 26, backgroundColor: colors.hair }} />}
             {strip}
           </View>
         </>
@@ -252,7 +252,7 @@ function ResolveDispute({ order, info, reply }: Pick<Props, "order" | "info" | "
               <Pressable testID="resolve-commit" accessibilityRole="button" accessibilityLabel="تم حل الاعتراض"
                 accessibilityState={{busy,disabled:busy||!reason}} disabled={busy||!reason} onPress={()=>void save()}
                 style={({pressed})=>[s.row,{minHeight:52,flexGrow:1,flexBasis:152,gap:6,paddingHorizontal:9,borderRadius:14,justifyContent:"center",
-                  opacity:pressed ? .78 : 1,backgroundColor:reason?colors.action:colors.border}]}>
+                  opacity:pressed ? .78 : 1,backgroundColor:reason?colors.action:colors.card}]}>
                 {busy?<SavingCue color="#fff"/>:<Icon name="checkc" size={18} color={reason?"#fff":colors.muted}/>}
                 <Text accessibilityLiveRegion="polite" style={{fontWeight:"700",fontSize:15,flexShrink:1,color:reason?"#fff":colors.muted}}>{busy?"جارٍ تسجيل الحل…":reason?"تم حل الاعتراض":"اختر السبب"}</Text>
               </Pressable>
@@ -267,15 +267,15 @@ function ResolveDispute({ order, info, reply }: Pick<Props, "order" | "info" | "
                 <Text style={{fontSize:14}}>اتفق مع الزبون واحفظ التعديلات أولاً. تسجيل الحل لا يغيّر الفاتورة.</Text>
               </View>
               <Text style={{fontWeight:"700"}}>كيف حُلّ الاعتراض؟</Text>
-              <View accessibilityRole="radiogroup" style={{borderRadius:15,borderWidth:1,borderColor:colors.border,overflow:"hidden"}}>
+              <View accessibilityRole="radiogroup" style={{borderRadius:15,backgroundColor:colors.card,overflow:"hidden"}}>
                 {Object.entries(resolutionReasons).map(([key,label],i)=>{
                   const checked=key===reason;
                   return <Pressable key={key} accessibilityRole="radio" aria-checked={checked} accessibilityState={{checked,disabled:busy}}
                     testID={"resolve-reason-"+key} disabled={busy} onPress={()=>{setReason(key);setError("");}}
                     style={({pressed})=>[s.row,{minHeight:50,gap:10,paddingHorizontal:12,paddingVertical:6,borderTopWidth:i?1:0,borderColor:colors.border,
-                      backgroundColor:pressed||checked?colors.soft:colors.card}]}>
+                      backgroundColor:pressed||checked?colors.soft:"transparent"}]}>
                     <OrderCue active={checked}>
-                      <View style={{borderRadius:11,width:21,height:21,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:checked?colors.action:colors.field,backgroundColor:checked?colors.action:colors.card}}>
+                      <View style={{borderRadius:11,width:21,height:21,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:checked?colors.action:colors.field,backgroundColor:checked?colors.action:colors.paper}}>
                         {checked&&<Icon name="check" size={14} color="#fff"/>}
                       </View>
                     </OrderCue>

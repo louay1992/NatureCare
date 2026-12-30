@@ -51,7 +51,7 @@ function OrderRow({ o, onOpen }: { o: ShippingStockOrder & { qty: number }; onOp
       accessibilityRole="button"
       accessibilityLabel={`الطلب ${o.order_no}، ${o.customer_name}، ${st?.label ?? ""}، ${daysText(o.days)}، ${o.qty} قطعة`}
       onPress={() => onOpen(o.order_id)}
-      style={({ pressed }) => [{ gap: 4, minHeight: 56, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, backgroundColor: pressed ? colors.soft : colors.bg, borderWidth: 1, borderColor: colors.border }]}
+      style={({ pressed }) => [{ gap: 4, minHeight: 56, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, backgroundColor: pressed ? colors.soft : colors.card, borderWidth: 1, borderColor: colors.border }]}
     >
       <View style={[s.row, { gap: 8 }]}>
         <Text numberOfLines={1} style={{ flex: 1, fontWeight: "700" }}>{o.customer_name}</Text>
@@ -140,14 +140,14 @@ export function ShippingStock({ currency: _currency, readonly, onBack, onOpenOrd
               return (
                 <Pressable key={c.id ?? "all"} testID={"stock-company-" + (c.id ?? "all")} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${c.name}: ${c.pieces} قطعة`}
                   onPress={() => { setCompany(c.id); setOpenId(null); }}
-                  style={[s.chip, { backgroundColor: on ? colors.navy : colors.card, borderColor: on ? colors.navy : colors.border }]}>
+                  style={[s.chip, { backgroundColor: on ? colors.action : colors.card, borderColor: on ? colors.action : colors.border }]}>
                   <Text style={{ fontWeight: "700", fontSize: 14, color: on ? "#fff" : colors.text }}>{c.name}</Text>
                   <Text style={{ fontSize: 13, color: on ? "#fff" : colors.text, backgroundColor: on ? "rgba(255,255,255,.25)" : colors.soft, borderRadius: 10, paddingHorizontal: 7 }}>{c.pieces}</Text>
                 </Pressable>
               );
             })}
           </RtlStrip>
-          <View style={[s.row, s.input, { backgroundColor: colors.card, paddingVertical: 4, minHeight: 52 }]}>
+          <View style={[s.row, s.input, { backgroundColor: colors.bg, paddingVertical: 4, minHeight: 52 }]}>
             <Icon name="search" color={colors.muted} />
             <TextInput testID="stock-search" accessibilityLabel="بحث عن منتج في الجرد" placeholder="ابحث عن منتج" placeholderTextColor={colors.muted}
               value={query} onChangeText={setQuery} style={{ flex: 1, textAlign: "right", minWidth: 0, fontSize: 15, color: colors.text, minHeight: 44 }} />

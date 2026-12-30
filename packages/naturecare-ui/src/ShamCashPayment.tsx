@@ -49,7 +49,7 @@ function ReceiptExample() {
   const [big, enlarge] = useState(false);
   return <Pressable accessibilityRole="button" testID="tsa-example" onPress={() => enlarge(!big)} style={({ pressed }) => ({ opacity: pressed ? 0.78 : 1 })}
     accessibilityState={{ expanded: big }} accessibilityLabel={`${big ? "تصغير" : "تكبير"} مثال الإيصال. رقم العملية في السطر الثاني على اليسار فوق تاريخ العملية.`}>
-    <Landing from={{ scale: 0.96 }} key={String(big)} style={{ borderColor: t.line, borderWidth: 1, borderRadius: t.radius.md,
+    <Landing from={{ scale: 0.96 }} key={String(big)} style={{ borderColor: t.frame ?? t.line, borderWidth: 1, borderRadius: t.radius.md,
       padding: big ? 12 : 8, backgroundColor: t.surface, gap: big ? 12 : 5 }}>
       <View style={[rtlRow, { justifyContent: "space-between" }]}>
         <T size={12} bold color={t.goldInk} style={{ backgroundColor: t.goldSoft, paddingHorizontal: 8, borderRadius: t.radius.sm }}>مثال توضيحي</T>
@@ -128,7 +128,7 @@ function BeforeTransfer({ intent, captain, paste, copy, active, proceed }: Pick<
     return () => { clearInterval(timer); clock.current = read(); };
   }, [active, finished]);
   const ready = canProceed(elapsed, copied);
-  return <Landing from="left" style={{ gap: 12, padding: 14, borderRadius: t.radius.lg, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line }}>
+  return <Landing from="left" style={{ gap: 12, padding: 14, borderRadius: t.radius.lg, backgroundColor: t.surface, borderWidth: 1, borderColor: t.frame ?? t.line }}>
     <View style={[rtlRow, { gap: 8 }]}>
       <View style={{ borderRadius: 16, padding: 10, backgroundColor: t.goldSoft }}><StateGlyph meaning="attention" /></View>
       <T bold size={18} accessibilityRole="header">قبل التحويل</T>
@@ -152,7 +152,7 @@ function BeforeTransfer({ intent, captain, paste, copy, active, proceed }: Pick<
 function Destination({ intent, copy }: Props) {
   const t = useUITheme();
   return <Landing from="below" style={{ gap: 10 }}>
-    <View style={{ backgroundColor: t.surface, borderRadius: t.radius.lg, borderWidth: 1, borderColor: t.line, padding: 14, gap: 10 }}>
+    <View style={{ backgroundColor: t.surface, borderRadius: t.radius.lg, borderWidth: 1, borderColor: t.frame ?? t.line, padding: 14, gap: 10 }}>
       <TransferCopy label="عنوان محفظة الإدارة" code={intent.wallet} testID="tsa-wallet" copy={copy} />
       {intent.source === "personal" ? <T size={14} color={t.brand}>حوّل من محفظتك الأساسية الموثّقة فقط. اترك الملاحظات فارغة وسنتحقّق من الوصول تلقائياً.</T> : <>
         <View style={{ height: 1, backgroundColor: t.line, marginTop: 4 }} />
@@ -181,7 +181,7 @@ function AmountChange({ intent, hidden }: Pick<Props, "intent" | "hidden">) {
         {deposit ? "اختلاف في مبلغ الإيداع" : "اختلاف في مبلغ التسديد"}
       </T>
     </View>
-    <View style={{ borderColor: t.line, borderWidth: 1, borderRadius: t.radius.md, overflow: "hidden" }}>
+    <View style={{ borderColor: t.frame ?? t.line, borderWidth: 1, borderRadius: t.radius.md, overflow: "hidden" }}>
       {lines.map(({ label, value, posted }, index) => <Landing key={label} from="below" delay={index * 65}
         style={[rtlRow, { paddingVertical: 10, paddingHorizontal: 12, justifyContent: "space-between", gap: 6,
           flexWrap: "wrap", backgroundColor: posted ? t.surfaceAlt : t.surface }]}>
@@ -206,7 +206,7 @@ function PaymentReceipt({ intent, hidden }: Pick<Props, "intent" | "hidden">) {
   const title = intent.kind === "sale" ? "إيصال دفع الطلب" : intent.kind === "captain" ? "إيصال التسديد" : "إيصال الإيداع";
   const balance = data.balance;
   const formatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-  return <Landing from="below" delay={90} style={{ gap: 8, padding: 14, borderRadius: t.radius.md, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface }}>
+  return <Landing from="below" delay={90} style={{ gap: 8, padding: 14, borderRadius: t.radius.md, borderWidth: 1, borderColor: t.frame ?? t.line, backgroundColor: t.surface }}>
     <T size={16} bold color={t.brand}>{id ? `${title} · ${id}` : title}</T>
     <View style={{ borderTopWidth: 1, borderStyle: "dashed", borderColor: t.line }} />
     <T size={14}>شام كاش · {intent.kind === "sale" ? "استلمت الإدارة كامل المبلغ" : intent.kind === "captain"

@@ -119,7 +119,7 @@ export function NotificationsPanel({
           />
         )}
       </View>
-      <RtlStrip fade={colors.card} contentContainerStyle={[s.row, { paddingBottom: 4 }]}>
+      <RtlStrip fade={colors.bg} contentContainerStyle={[s.row, { paddingBottom: 4 }]}>
         {categories.filter(([key]) => (key !== "peers" || data.peerAvailable)
           && (key !== "deposits" || !!onInvestDeposits || data.notifications.some((n) => investNoticeKind(n.kind)))).map(([key, label]) => (
           <Pressable
@@ -173,7 +173,8 @@ export function NotificationsPanel({
                 ? colors.warningFill
                 : level === "success"
                   ? colors.successFill
-                  : colors.soft;
+                  // An unread notice stands on the tint itself.
+                  : isUnread ? colors.paper : colors.soft;
           return (
             <Stagger key={n.id} index={index} group="notifications">
             <Card

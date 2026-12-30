@@ -442,7 +442,7 @@ export function ShippingSection({
           </Pressable>
         </View>
         {mine.length > 0 && (
-          <View style={[s.row, s.input, { backgroundColor: colors.card, paddingVertical: 4, minHeight: 52 }]}>
+          <View style={[s.row, s.input, { backgroundColor: colors.bg, paddingVertical: 4, minHeight: 52 }]}>
             <Icon name="search" color={colors.muted} />
             <TextInput
               testID="shipping-search"

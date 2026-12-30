@@ -187,7 +187,7 @@ export function WithdrawalsScreen({
           return (
             <Pressable key={k} testID={"pickup-filter-" + k} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${label} ${n}`}
               onPress={() => {if(on)return;read.current++;setPage(undefined);setError("");setLoading(!readonly);setFilter(k);}}
-              style={[s.chip, { minHeight:48,backgroundColor: on ? colors.action : colors.card, borderWidth: 1, borderColor: on ? colors.navy : colors.border }]}>
+              style={[s.chip, { minHeight:48,backgroundColor: on ? colors.action : colors.card, borderWidth: 1, borderColor: on ? colors.action : colors.border }]}>
               <Text style={{ fontWeight: "700", fontSize: 14, color: on ? "#fff" : colors.text }}>{label}</Text>
               <Text style={{ backgroundColor: on ? "rgba(255,255,255,.25)" : colors.soft, color: on ? "#fff" : colors.text, borderRadius: 10, paddingHorizontal: 7, fontSize: 13 }}>{n}</Text>
             </Pressable>
@@ -512,7 +512,7 @@ export function WithdrawalTicket({ r, currency }: { r: WithdrawalReceipt; curren
     </View>
   );
   return (
-    <View testID="withdrawal-receipt" style={[s.card, { gap: 8, borderStyle: "dashed", borderWidth: 1, borderColor: colors.border }]}>
+    <View testID="withdrawal-receipt" style={[s.card, { gap: 8, borderStyle: "dashed", borderWidth: 1, borderColor: colors.rule }]}>
       <View style={s.row}>
         <Icon name="checkc" size={26} color={colors.green} />
         <Text style={{ fontWeight: "700", flex: 1 }}>سُلّم طلب القبض #{r.request_no}</Text>

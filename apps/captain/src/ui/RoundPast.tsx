@@ -158,7 +158,7 @@ function RoundPaper({ round, currency, hidden, onToggleHidden, fresh = false, pl
   onLedger: (from: string, to: string) => void;
   onPeer?: (kind: "cash" | "stock", id: string) => void;
 }) {
-  const { s } = useTheme();
+  const { colors, s } = useTheme();
   const motion = useMotion() && play;
   const p = round.snapshot, count = round.cash_count;
   const m = useMoney(hidden, currency);
@@ -180,8 +180,8 @@ function RoundPaper({ round, currency, hidden, onToggleHidden, fresh = false, pl
               // It stands in the line of the label and is higher than it: the space beside the sum is its own.
               <Animated.View testID="round-stamp" pointerEvents="none" accessible accessibilityLabel="أُغلقت الجولة"
                 style={{ marginTop: -4, marginBottom: -14, opacity: stamp, transform: [{ rotate: "-9deg" }, { scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [1.7, 1] }) }] }}>
-                <View style={{ borderWidth: 3, borderColor: "#EFC66C", borderRadius: 12, paddingHorizontal: 13, paddingVertical: 1 }}>
-                  <Text style={{ color: "#EFC66C", fontWeight: "700", fontSize: 18 }}>أُغلقت</Text>
+                <View style={{ borderWidth: 3, borderColor: colors.gold, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 1 }}>
+                  <Text style={{ color: colors.gold, fontWeight: "700", fontSize: 18 }}>أُغلقت</Text>
                 </View>
               </Animated.View>
             )} />

@@ -210,7 +210,7 @@ function DeliveryTools({
                     color: colors.text,
                     padding: 12,
                     minHeight: 48,
-                    borderColor: colors.border,
+                    borderColor: colors.field,
                     borderRadius: 12,
                     borderWidth: 1,
                     fontSize: 21,

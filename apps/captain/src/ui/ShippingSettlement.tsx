@@ -285,7 +285,7 @@ export function ShippingSettlementScreen({ currency, captain = "", hidden, reado
 
         {/* The search: any of his shipping orders, by number, waybill, customer or phone. */}
         <Rise order={3}>
-          <View style={[s.row, { gap: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.card, paddingHorizontal: 12, minHeight: 48 }]}>
+          <View style={[s.row, { gap: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.field, backgroundColor: colors.bg, paddingHorizontal: 12, minHeight: 48 }]}>
             <Icon name="search" size={18} color={colors.muted} />
             <TextInput testID="shipping-search" accessibilityLabel="ابحث في طلبات الشحن" value={typed} onChangeText={setTyped} returnKeyType="search"
               onSubmitEditing={() => setSearch(carrierSearch(typed))} placeholder="رقم الطلب أو البوليصة أو الزبون أو الهاتف" placeholderTextColor={colors.muted}
@@ -347,7 +347,7 @@ export function ShippingSettlementScreen({ currency, captain = "", hidden, reado
       </ScrollView>
 
       {/* The primary action, in thumb reach. */}
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 12, paddingBottom: 16, backgroundColor: colors.bg, borderTopWidth: 1, borderColor: colors.border }}>
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 12, paddingBottom: 16, backgroundColor: colors.bg, borderTopWidth: 1, borderColor: colors.hair }}>
         <Button testID="shipping-record" icon="walletin" label="تسجيل دفعة مقبوضة" disabled={!canRecord} onPress={() => setRecording(true)} />
         {!!o && !readonly && o.totals.due.count === 0 && <Text style={[s.muted, { fontSize: 12, textAlign: "center", marginTop: 6 }]}>لا طلبات بانتظار القبض الآن</Text>}
       </View>

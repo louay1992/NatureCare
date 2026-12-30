@@ -19,7 +19,7 @@ function NavPreview() {
   const style = prefs.navStyle;
   const icons = ["home", "box", "plus", "store", "wallet"];
   return (
-    <View testID={"nav-preview-" + style} style={[s.row, { justifyContent: "space-around", backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border, marginTop: style === "orb" ? 26 : 10, paddingVertical: style === "compact" ? 6 : 8 }]}>
+    <View testID={"nav-preview-" + style} style={[s.row, { justifyContent: "space-around", backgroundColor: colors.bar, borderTopWidth: 1, borderColor: colors.hair, marginTop: style === "orb" ? 26 : 10, paddingVertical: style === "compact" ? 6 : 8 }]}>
       {icons.map((icon, i) => {
         const active = i === 0;
         if (icon === "plus")
@@ -31,7 +31,7 @@ function NavPreview() {
         if (active && style === "orb")
           return (
             <View key={icon} style={{ alignItems: "center", width: 44 }}>
-              <View style={{ marginTop: -30, width: 40, height: 40, borderRadius: 20, borderWidth: 4, borderColor: colors.card, backgroundColor: colors.action, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ marginTop: -30, width: 40, height: 40, borderRadius: 20, borderWidth: 4, borderColor: colors.bar, backgroundColor: colors.action, alignItems: "center", justifyContent: "center" }}>
                 <Icon name={icon} size={16} color="#fff" />
               </View>
               <Text style={{ fontSize: 10, color: colors.primary, fontWeight: "700" }}>اليوم</Text>
@@ -52,13 +52,13 @@ function Preview() {
   const { colors, s } = useTheme();
   const { prefs } = useContext(UiContext);
   return <View testID="theme-preview" accessible accessibilityLabel="معاينة المظهر"
-    style={{backgroundColor:colors.bg,padding:12,borderRadius:16,borderWidth:1,borderColor:colors.border,gap:12}}>
+    style={{backgroundColor:colors.bg,padding:12,borderRadius:16,borderWidth:1,borderColor:colors.rule,gap:12}}>
     <View style={[s.row,{gap:5}]}><Icon name="eye" size={16}/>
       <Text style={{flex:1,fontWeight:"700"}}>مثال للمظهر</Text><Text style={s.muted}>{prefs.font==="large"?"خط أكبر":"خط عادي"}</Text>
     </View>
     <View style={[s.row,{backgroundColor:colors.card,padding:10,borderRadius:14,gap:6,flexWrap:"wrap"}]}>
       <Icon name="box" size={16}/><Text style={{flex:1,fontWeight:"700"}}>طلب #45 · المزّة</Text>
-      <View style={{backgroundColor:colors.primary,borderRadius:10,padding:8}}><Text style={{color:"#fff",fontSize:13}}>فتح الطلب</Text></View>
+      <View style={{backgroundColor:colors.action,borderRadius:10,padding:8}}><Text style={{color:"#fff",fontSize:13}}>فتح الطلب</Text></View>
     </View>
   </View>;
 }
@@ -127,7 +127,7 @@ export function NavShapePreview({ navStyle }: { navStyle: Look["navStyle"] }) {
   const { colors } = useTheme();
   return (
     <UiContext.Provider value={{ ...ui, prefs: { ...ui.prefs, navStyle } }}>
-      <View accessible accessibilityLabel="معاينة شكل القائمة" style={{ backgroundColor: colors.bg, borderRadius: 18, borderWidth: 1, borderColor: colors.border, overflow: "hidden", paddingTop: 4 }}>
+      <View accessible accessibilityLabel="معاينة شكل القائمة" style={{ backgroundColor: colors.bg, borderRadius: 18, borderWidth: 1, borderColor: colors.rule, overflow: "hidden", paddingTop: 4 }}>
         <NavPreview />
       </View>
     </UiContext.Provider>
@@ -150,7 +150,7 @@ export function ThemeList({ value, saved, onChange }: { value: Look["theme"]; sa
             accessibilityLabel={palette.name + (saved === id ? "، المعتمد حالياً" : "")}
             accessibilityState={{ checked: selected }}
             onPress={() => onChange(id)}
-            style={({pressed})=>[s.row,{flexGrow:1,flexBasis:"47%",minHeight:48,gap:5,justifyContent:"center",backgroundColor:selected?colors.soft:colors.card,borderRadius:12,opacity:pressed?0.76:1}]}
+            style={({pressed})=>[s.row,{flexGrow:1,flexBasis:"47%",minHeight:48,gap:5,justifyContent:"center",backgroundColor:selected?colors.soft:colors.paper,borderRadius:12,opacity:pressed?0.76:1}]}
           >
             <View style={{width:22,height:22,borderRadius:11,backgroundColor:palette.primary,alignItems:"center",justifyContent:"center"}}>
               {selected&&<Icon name="check" size={15} color="#fff"/>}

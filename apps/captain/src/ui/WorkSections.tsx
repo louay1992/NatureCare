@@ -57,14 +57,14 @@ export function WorkSections({children,query,search}:{children:React.ReactNode;q
       </>}
       <View style={[s.row,{gap:3,borderWidth:1,borderColor:colors.border,backgroundColor:colors.card,padding:3,borderRadius:16}]}>
        {groups.map((label,i)=><Pressable key={label} accessibilityRole="button" accessibilityState={{selected:tab===i}} onPress={()=>choose(i)}
-         style={{flex:i===1?1.35:1,alignItems:"center",justifyContent:"center",borderRadius:11,minHeight:48,backgroundColor:tab===i?colors.primary:colors.card}}>
+         style={{flex:i===1?1.35:1,alignItems:"center",justifyContent:"center",borderRadius:11,minHeight:48,backgroundColor:tab===i?colors.action:"transparent"}}>
          <Text style={{color:tab===i?"#fff":colors.muted,fontWeight:"700",fontSize:13,textAlign:"center"}}>{label}</Text>
        </Pressable>)}
       </View>
     </>}
     {shown.length?<View style={{paddingHorizontal:12,borderWidth:1,borderColor:colors.border,backgroundColor:colors.card,borderRadius:17}}>
       {shown.map(({props:p},i)=><Pressable key={p.testID||p.title} disabled={p.disabled} onPress={p.onPress} accessibilityRole="button" accessibilityLabel={p.title+(p.badge?"، "+p.badge:"")} testID={p.testID} accessibilityHint={p.detail}
-        style={({pressed})=>[s.row,{minHeight:60,paddingVertical:6,borderTopWidth:i?1:0,borderColor:colors.border,backgroundColor:pressed?colors.soft:colors.card}]}>
+        style={({pressed})=>[s.row,{minHeight:60,paddingVertical:6,borderTopWidth:i?1:0,borderColor:colors.border,backgroundColor:pressed?colors.soft:"transparent"}]}>
         <View style={{backgroundColor:colors.soft,width:37,height:37,borderRadius:12,alignItems:"center",justifyContent:"center"}}>{p.icon}</View>
         <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:15}}>{p.title}</Text>{!!p.detail&&<Text style={[s.muted,{fontSize:13}]}>{p.detail}</Text>}</View>
         {!!p.badge&&<Text style={{fontWeight:"700",fontSize:13,borderRadius:8,paddingHorizontal:6,backgroundColor:colors.soft}}>{p.badge}</Text>}

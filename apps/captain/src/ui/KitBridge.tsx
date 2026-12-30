@@ -11,11 +11,13 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
   const motion = useMotion();
   const { prefs } = React.useContext(UiContext);
   const theme = useMemo<Partial<UITheme>>(() => ({
-    surface: colors.card, surfaceAlt: colors.soft, ink: colors.text, inkSoft: colors.muted, line: colors.border,
+    // A surface stands by its ground alone: no outline, and a thread only inside it (the approved design).
+    surface: colors.card, surfaceAlt: colors.soft, window: colors.bg, frame: colors.border, line: colors.hair, fieldLine: colors.field,
+    ink: colors.text, inkSoft: colors.muted,
     brand: colors.primary, brandSoft: colors.soft, onBrand: "#FFFFFF", gold: colors.accent, goldSoft: colors.soft, goldInk: colors.text,
     success: colors.green, successSoft: colors.successFill, warning: colors.warning, warningSoft: colors.warningFill,
     danger: colors.red, dangerSoft: colors.dangerFill, info: colors.info, infoSoft: colors.infoFill,
-    scrim: "rgba(8,30,18,0.70)", font: { regular: family("Arabic"), bold: family("ArabicBold"), reach: REACH },
+    scrim: colors.scrim, font: { regular: family("Arabic"), bold: family("ArabicBold"), reach: REACH },
     density: prefs.cardDensity === "comfortable" ? "comfortable" : "compact",
     textScale: prefs.font === "large" ? 1.15 : 1,
     // «ليل عميق» keeps a light green for text and its deeper action green for filled surfaces under white text.

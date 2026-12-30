@@ -361,7 +361,7 @@ function TaskCard({ task, density, onOpen }: { task: ClubRewardTask; density: Pr
               {!dense && <Text numberOfLines={1} style={[s.muted, { alignSelf: "stretch", fontSize: 12, lineHeight: 20 }]}>#{task.request_no} · {kind.label}</Text>}
             </View>
           </View>
-          {!dense && <View style={{ height: 1, backgroundColor: colors.border }} />}
+          {!dense && <View style={{ height: 1, backgroundColor: colors.hair }} />}
           <View style={[s.row, { gap: 6 }]}>
             <Icon name="user" size={16} color={colors.muted} />
             <Text numberOfLines={1} style={{ fontWeight: "700", flex: 1 }}>{task.recipient_name}</Text>
@@ -471,11 +471,11 @@ function Timeline({ task }: { task: ClubRewardTask }) {
           style={{ flexDirection: "row-reverse", gap: 12 }}>
           <View style={{ alignItems: "center", width: 22 }}>
             <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center",
-              backgroundColor: st.current && st.stage !== "fulfilled" ? colors.accent : st.done ? colors.green : colors.card,
+              backgroundColor: st.current && st.stage !== "fulfilled" ? colors.accent : st.done ? colors.action : colors.paper,
               borderWidth: st.done ? 0 : 1.5, borderColor: colors.field }}>
               {st.done && <Icon name={st.current && st.stage !== "fulfilled" ? "truck" : "check"} size={12} color={st.current && st.stage !== "fulfilled" ? colors.onAccent : "#FFFFFF"} />}
             </View>
-            {i < steps.length - 1 && <View style={{ width: 2, flex: 1, minHeight: 14, backgroundColor: steps[i + 1].done ? colors.green : colors.border }} />}
+            {i < steps.length - 1 && <View style={{ width: 2, flex: 1, minHeight: 14, backgroundColor: steps[i + 1].done ? colors.green : colors.rule }} />}
           </View>
           <View style={{ flex: 1, paddingBottom: i < steps.length - 1 ? 10 : 0 }}>
             <Text style={{ fontWeight: st.current ? "700" : "400", color: st.done ? colors.text : colors.muted, fontSize: 15, lineHeight: 24 }}>{st.label}</Text>

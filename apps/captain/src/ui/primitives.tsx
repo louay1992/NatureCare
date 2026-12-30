@@ -38,7 +38,7 @@ import { landRun, duration as motionDuration, ease } from "@naturecare/ui";
 import { defaults, type Preferences } from "../domain/preferences";
 import { palettes, type Palette } from "./palettes";
 import { family } from "./fonts";
-import { REACH, faceOf, lineOf } from "./face";
+import { REACH, faceOf, lineOf, sizeWithin, widthOf } from "./face";
 import { roomStyle } from "@naturecare/ui/src/textRoom";
 import paths from "./icon-paths.json";
 /** Horizontal strip for RTL: starts at the right edge, and fades its edges where more chips hide (Dqnamo Scroll Fade List, roadmap ع4). */
@@ -133,11 +133,19 @@ export function useSystemReducedMotion() {
   }, []);
   return system;
 }
-// Amounts never wrap (the currency is joined by a no-break space) and an ellipsis would hide digits, so long amounts get a
-// smaller size up front. adjustsFontSizeToFit stays as a second guard where the platform supports it (not on the web).
-export function fitFont(text: string, base: number) {
-  const n = text.length;
-  return Math.round(base * (n <= 13 ? 1 : n <= 17 ? 0.76 : n <= 21 ? 0.64 : 0.54));
+/** How much the captain's own letter size and his phone's enlarge a text. */
+export function useLetters() {
+  const { fontScale } = useWindowDimensions(), { prefs } = useContext(UiContext);
+  return Math.max(1, fontScale) * (prefs.font === "large" ? 1.15 : 1);
+}
+/**
+ * The size at which an amount stands whole in its `room`, `most` at best. An amount never wraps (the currency is joined by
+ * a no-break space) and an ellipsis would hide digits, so a long one is smaller from the start; adjustsFontSizeToFit
+ * stays as a second guard where the platform has it (not on the web).
+ */
+export function useFit() {
+  const letters = useLetters();
+  return (amount: string, room: number, most: number) => sizeWithin(widthOf(amount), room, most, letters);
 }
 
 /**
@@ -279,10 +287,14 @@ export function Button({
   // Existing forms already bind their progress text and disabled state to the pending request.
   const pending=busy??(disabled&&/^جار[ٍي]?\s/.test(label));
   const locked=disabled||pending;
-  const fill =
-    color ||
-    (outline ? colors.primary : accent ? colors.accent : colors.action);
+  // The red and the green of words are pale at night: under white words a filled button takes the ground made for it.
+  const fill = outline ? color || colors.primary
+    : color === colors.red ? colors.dangerAction
+    : color === colors.green ? colors.action
+    : color || (accent ? colors.accent : colors.action);
   const ink = field && disabled && !pending ? colors.muted : outline ? fill : accent ? colors.onAccent : "#fff";
+  const ground = field && disabled && !pending ? colors.card
+    : outline ? (field && color === colors.green ? colors.successFill : colors.soft) : fill;
   const edge = outline ? "transparent" : accent ? "#A9833D" : color ? "rgba(0,0,0,0.28)" : colors.navy;
   const v = useAnimatedValue(1),
     sink = useAnimatedValue(0);
@@ -330,8 +342,8 @@ export function Button({
             s.button,
             compact&&{minHeight:48,paddingHorizontal:3,gap:5,borderRadius:13},
             {
-              backgroundColor: field && disabled && !pending ? colors.border : field && outline && color === colors.green ? colors.successFill : outline ? colors.soft : fill,
-              borderColor: outline ? colors.border : fill,
+              backgroundColor: ground,
+              borderColor: outline ? colors.border : ground,
               borderWidth: outline && !field ? 1 : 0,
               ...(field ? {borderRadius:13,minHeight:compact?48:52} : {}),
               transform: [{ translateY: sink }],
@@ -445,7 +457,7 @@ export function SegmentTabs<K extends string>({
       {width > 0 && (
         <Animated.View
           pointerEvents="none"
-          style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, borderRadius: 14, backgroundColor: colors.card, transform: [{ translateX: pos }] }}
+          style={{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, borderRadius: 14, backgroundColor: colors.paper, transform: [{ translateX: pos }] }}
         />
       )}
       {items.map((i) => {
@@ -550,7 +562,7 @@ export function FlexSwitch({ value, onChange, label, testID }: { value: boolean;
           height: 32,
           borderRadius: 16,
           padding: 3,
-          backgroundColor: pos.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.action] }),
+          backgroundColor: pos.interpolate({ inputRange: [0, 1], outputRange: [colors.rule, colors.action] }),
         }}
       >
         <Animated.View
@@ -629,6 +641,7 @@ export function Hero({
   detail?: string;
 }) {
   const { colors, s } = useTheme();
+  const fit = useFit(), { width } = useWindowDimensions();
   return (
     <LinearGradient
       colors={[colors.navy, colors.navy]}
@@ -649,7 +662,8 @@ export function Hero({
           adjustsFontSizeToFit
           minimumFontScale={0.6}
           style={{
-            fontSize: fitFont(value, 30),
+            // The page's margins and its own.
+            fontSize: fit(value, Math.min(width, 760) - 24 - 48, 30),
             fontWeight: "700",
             color: "#fff",
           }}
@@ -969,7 +983,7 @@ export function Sheet({
     : (width - panelWidth) / 2;
   const body = ownFrame ? <View style={{height: panelHeight,paddingBottom:insets.bottom}}>{children}</View> : (
     <>
-          <View style={[s.sheetHeading,edge&&{paddingTop:13,paddingBottom:8,paddingHorizontal:0,marginHorizontal:16},edge==="details"&&{paddingTop:narrowDetail?1:5,paddingBottom:narrowDetail?1:5,backgroundColor:colors.card,marginHorizontal:0,paddingHorizontal:narrowDetail?4:7,gap:5}]}>
+          <View style={[s.sheetHeading,edge&&{paddingTop:13,paddingBottom:8,paddingHorizontal:0,marginHorizontal:16},edge==="details"&&{paddingTop:narrowDetail?1:5,paddingBottom:narrowDetail?1:5,backgroundColor:colors.bg,marginHorizontal:0,paddingHorizontal:narrowDetail?4:7,gap:5}]}>
               {edge===true && <View style={{position:"absolute",top:5,left:"50%",marginLeft:-18,width:36,height:4,borderRadius:2,backgroundColor:colors.muted,opacity:.55}}/>}
               {edge!=="details"&&<Text style={{ fontWeight: "700", fontSize: 18, flex: 1 }}>{title}</Text>}
               <Pressable
@@ -999,7 +1013,7 @@ export function Sheet({
             >
               {children}
             </Reanimated.ScrollView>
-            {footer && <Reanimated.View layout={frame} style={[s.sheetFooter,edge==="details"&&{backgroundColor:colors.card,paddingBottom:(narrowDetail?6:10)+insets.bottom,paddingHorizontal:narrowDetail?9:13,paddingTop:narrowDetail?6:10}]}>{footer}</Reanimated.View>}
+            {footer && <Reanimated.View layout={frame} style={[s.sheetFooter,edge==="details"&&{backgroundColor:colors.bg,paddingBottom:(narrowDetail?6:10)+insets.bottom,paddingHorizontal:narrowDetail?9:13,paddingTop:narrowDetail?6:10}]}>{footer}</Reanimated.View>}
       </>
   );
   const dx = anchor ? Math.max(-28, Math.min(28, anchor.x + anchor.width / 2 - (left + panelWidth / 2))) : 0;
@@ -1129,9 +1143,6 @@ const createStyles = (colors: Palette) =>
       padding: 12,
       borderWidth: 1,
       borderColor: colors.border,
-      shadowColor: colors.navy,
-      shadowOpacity: colors.dark ? 0 : 0.035,
-      shadowOffset: {width:0,height:2}, shadowRadius:4, elevation:colors.dark?0:1,
     },
     button: {
       minHeight: 48,
@@ -1158,7 +1169,7 @@ const createStyles = (colors: Palette) =>
       gap: 12,
     },
     input: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.bg,
       borderColor: colors.field,
       borderWidth: 1,
       borderRadius: 14,
@@ -1174,10 +1185,10 @@ const createStyles = (colors: Palette) =>
     heading: { fontSize: 20, lineHeight: 30, fontWeight: "700" },
     pageTitle: { fontSize: 20, lineHeight: 32, fontWeight: "700" },
     sheet: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.bg,
       borderRadius: 24,
       overflow: "hidden",
-      shadowColor: "#08201a",
+      shadowColor: colors.shadow,
       shadowRadius: 25,
       shadowOpacity: 0.22,
       elevation: 20,
@@ -1187,13 +1198,13 @@ const createStyles = (colors: Palette) =>
       paddingTop: 12,
       paddingBottom: 14,
       borderTopWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hair,
       gap: 10,
     },
     sheetHeading: {
       padding: 16,
       borderBottomWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.hair,
       flexDirection: "row-reverse",
       alignItems: "center",
       gap: 10,
@@ -1229,7 +1240,7 @@ const createStyles = (colors: Palette) =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    hr: { height: 1, backgroundColor: colors.border, marginVertical: 8 },
+    hr: { height: 1, backgroundColor: colors.hair, marginVertical: 8 },
   });
 
 export const themes = {

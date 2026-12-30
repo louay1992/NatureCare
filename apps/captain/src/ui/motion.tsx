@@ -144,12 +144,12 @@ export function PullRefresh({ refreshing, onRefresh, children }: Refresh & { chi
             width: 40,
             height: 40,
             borderRadius: 20,
-            backgroundColor: colors.card,
+            backgroundColor: colors.paper,
             borderWidth: 1,
             borderColor: colors.border,
             alignItems: "center",
             justifyContent: "center",
-            shadowColor: colors.navy,
+            shadowColor: colors.shadow,
             shadowOpacity: 0.12,
             shadowRadius: 8,
             shadowOffset: { width: 0, height: 3 },
@@ -167,7 +167,7 @@ export function PullRefresh({ refreshing, onRefresh, children }: Refresh & { chi
               ],
             }}
           >
-            <Icon name="refresh" size={20} color={colors.action} />
+            <Icon name="refresh" size={20} color={colors.primary} />
           </Animated.View>
         </View>
       </Animated.View>
@@ -328,7 +328,7 @@ export function LongPressMenu({
               blur target there, so its dim is a little deeper instead. */}
           <Animated.View style={{ flex: 1, opacity: lift }}>
             {Platform.OS !== "android" && <BlurView intensity={24} tint="dark" style={StyleSheet.absoluteFill} />}
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: Platform.OS === "android" ? "rgba(15,23,42,.38)" : "rgba(15,23,42,.22)" }]} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
           </Animated.View>
         </Pressable>
         <Animated.View
@@ -339,7 +339,7 @@ export function LongPressMenu({
             left: 16,
             right: 16,
             bottom: Math.max(24, height * 0.08),
-            backgroundColor: colors.card,
+            backgroundColor: colors.bg,
             borderRadius: 24,
             padding: 8,
             gap: 2,
@@ -348,23 +348,23 @@ export function LongPressMenu({
               { translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
               { scale: lift.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
             ],
-            shadowColor: "#000",
+            shadowColor: colors.shadow,
             shadowOpacity: 0.2,
             shadowRadius: 18,
             elevation: 12,
           }}
         >
           {/* A grab bar: the menu reads as a sheet that rose from the card, and the backdrop or «إلغاء» closes it. */}
-          <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border, marginTop: 2, marginBottom: 6 }} />
+          <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors.rule, marginTop: 2, marginBottom: 6 }} />
           {head ? (
             // Whose order this is, before what to do with it: the name is the largest thing in the menu, the number and the
             // state are pills, and the money and the place close the band. The band is tinted so it never reads as an action.
             <View testID="context-menu-head" accessible accessibilityRole="header" accessibilityLabel={title}
-              style={{ backgroundColor: colors.bg, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, gap: 8, marginBottom: 4 }}>
+              style={{ backgroundColor: colors.card, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12, gap: 8, marginBottom: 4 }}>
               <Text numberOfLines={2} style={{ fontWeight: "700", fontSize: 19, lineHeight: 28, color: colors.text }}>{head.name}</Text>
               <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
                 {!!head.number && (
-                  <View style={{ paddingHorizontal: 10, minHeight: 26, justifyContent: "center", borderRadius: 13, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
+                  <View style={{ paddingHorizontal: 10, minHeight: 26, justifyContent: "center", borderRadius: 13, backgroundColor: colors.paper }}>
                     <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>طلب #{head.number}</Text>
                   </View>
                 )}
@@ -439,7 +439,7 @@ export function LongPressMenu({
             accessibilityRole="button"
             accessibilityLabel="إلغاء"
             onPress={close}
-            style={({ pressed }) => ({ minHeight: 48, justifyContent: "center", marginTop: 4, borderRadius: 14, backgroundColor: pressed ? colors.border : colors.soft })}
+            style={({ pressed }) => ({ minHeight: 48, justifyContent: "center", marginTop: 4, borderRadius: 14, backgroundColor: pressed ? colors.pressed : colors.soft })}
           >
             {/* Stretched and centred, not shrink-wrapped: Android measured the bold word narrower than it draws and put its
                 last letter on a hidden second line («إلغا»). */}
@@ -467,7 +467,7 @@ export function groupActions(actions: MenuAction[]) {
 export function MoreButton({ label, onPress }: { label: string; onPress: () => void }) {
   const { colors, s } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={[s.iconButton, { width: 44, height: 44 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={[s.iconButton, { width: 44, height: 44, backgroundColor: "transparent" }]}>
       <Icon name="more" size={22} color={colors.text} />
     </Pressable>
   );

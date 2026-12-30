@@ -177,7 +177,7 @@ function OrderChips({ orders, onOrder }: { orders: number[]; onOrder?: (no: numb
       {orders.map((n) => (
         <Pressable key={n} accessibilityRole="button" accessibilityLabel={`فتح الطلب رقم ${n}`} disabled={!onOrder} onPress={() => onOrder?.(n)}
           hitSlop={6} style={({ pressed }) => ({ minHeight: 36, minWidth: 48, paddingHorizontal: 10, borderRadius: 18, justifyContent: "center", alignItems: "center",
-            backgroundColor: pressed ? colors.border : colors.soft })}>
+            backgroundColor: pressed ? colors.pressed : colors.soft })}>
           <Text style={{ fontSize: 12.5, fontWeight: "700", color: colors.primary, fontVariant: ["tabular-nums"] }}>#{n}</Text>
         </Pressable>
       ))}

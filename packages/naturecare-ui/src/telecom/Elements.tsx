@@ -203,7 +203,7 @@ export function Action({
                 ? t.surface
                 : "transparent",
         borderWidth: kind === "round" || active === false ? 1 : 0,
-        borderColor: t.line,
+        borderColor: t.frame ?? t.line,
         opacity: pressed ? 0.76 : 1,
         transform: [{ scale: pressed && !reduced ? 0.97 : 1 }],
       })}

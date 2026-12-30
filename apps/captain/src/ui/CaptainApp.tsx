@@ -439,7 +439,7 @@ function AppContent() {
   // nothing moves when the new data lands.
   const headerLine = model.opening && data?.keptAt
     ? "نسخة " + cardTime(new Date(data.keptAt).toISOString()) + " · يجري التحديث"
-    : province || captainReach;
+    : province;
   const screenTitle=screen==="home"?"جولة اليوم":screen==="account"?"حسابي":screen==="orders"?"الطلبات":
     ["stock","stock-invoices","stock-transfers"].includes(screen)?"المخزون":"";
   const [hubQuery,findAction]=useState<string|null>(null);
@@ -1177,7 +1177,7 @@ function AppContent() {
           )}
           <Pressable accessibilityRole="button" accessibilityLabel="تغيير طريقة الترتيب من التفضيلات" onPress={() => { setArrange(null); navigate("preferences"); }}
             style={{ alignSelf: "center", minHeight: 40, justifyContent: "center" }}>
-            <Text style={{ color: colors.action, fontWeight: "700", fontSize: 13 }}>
+            <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>
               {prefs.reorder === "drag" ? "تفضّل الأسهم؟ غيّرها من التفضيلات" : "تفضّل السحب؟ غيّره من التفضيلات"}
             </Text>
           </Pressable>
@@ -1779,7 +1779,7 @@ function AppContent() {
   );
   const stockHeader = (
     <View style={{gap:7}}>
-      <View accessibilityRole="tablist" style={[s.row,{gap:0,borderBottomWidth:1,borderBottomColor:colors.border}]}>
+      <View accessibilityRole="tablist" style={[s.row,{gap:0,borderBottomWidth:1,borderBottomColor:colors.hair}]}>
         {([["stock","الجرد","الجرد"],["stock-transfers","الوارد","المناقلات الواردة"],["stock-invoices","الفواتير","فواتير المنتجات"]] as const).map(([key,title,label])=>
           <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===key}}
             onPress={()=>{setTransferTarget(undefined);navigate(key,"fade")}}
@@ -1995,8 +1995,8 @@ function AppContent() {
           testID={"filter-"+key} accessibilityLabel={"حالة "+label}
           onPress={()=>selectStatus(key)} style={({pressed})=>[s.row,{gap:10,minHeight:52,borderRadius:14,paddingHorizontal:14,paddingVertical:7,
           backgroundColor:selected||pressed?colors.soft:colors.card}]}>
-          <View style={{width:22,height:22,borderRadius:11,alignItems:"center",justifyContent:"center",borderColor:selected?colors.primary:colors.border,borderWidth:1.5}}>
-          {selected&&<View style={{height:12,width:12,borderRadius:6,backgroundColor:colors.primary}}/>}</View>
+          <View style={{width:22,height:22,borderRadius:11,alignItems:"center",justifyContent:"center",borderColor:selected?colors.action:colors.field,borderWidth:1.5}}>
+          {selected&&<View style={{height:12,width:12,borderRadius:6,backgroundColor:colors.action}}/>}</View>
           <Text style={{flex:1,fontWeight:selected?"700":"500",color:selected?colors.primary:colors.text,fontSize:15}}>{label}</Text>
           <Text style={{fontWeight:"700",color:colors.primary,fontSize:15}}>{count}</Text>
         </Pressable>;
@@ -2053,8 +2053,8 @@ function AppContent() {
           ItemSeparatorComponent={({leadingItem}:{leadingItem:Row}) => {
             if ("header" in leadingItem && leadingItem.open && joinedHeaders.has(leadingItem.key)) return null;
             if (!("header" in leadingItem) && joinedRows.get(leadingItem.id)==="middle")
-              return <View style={{backgroundColor:colors.card,borderColor:colors.primary,borderLeftWidth:1,borderRightWidth:1,paddingHorizontal:10}}>
-                <View style={{height:1,backgroundColor:colors.border}}/>
+              return <View style={{backgroundColor:colors.bg,borderColor:colors.primary,borderLeftWidth:1,borderRightWidth:1,paddingHorizontal:10}}>
+                <View style={{height:1,backgroundColor:colors.hair}}/>
               </View>;
             return <View style={{height:"header" in leadingItem?5:10}}/>;
           }}
@@ -2080,7 +2080,7 @@ function AppContent() {
                   style={[
                     s.row,
                     s.input,
-                    { flex: 1, minWidth: searchOnOwnRow ? "100%" : 0, minHeight: 48, backgroundColor: colors.card, paddingVertical: 0, paddingHorizontal: 8, gap: 4 },
+                    { flex: 1, minWidth: searchOnOwnRow ? "100%" : 0, minHeight: 48, backgroundColor: colors.bg, paddingVertical: 0, paddingHorizontal: 8, gap: 4 },
                   ]}
                 >
                   <Icon name="search" color={colors.muted} />
@@ -2187,7 +2187,7 @@ function AppContent() {
                 <View style={[s.row,{gap:4,flexWrap:"wrap",justifyContent:"space-between"}]}>
                   <Pressable testID="group-area" accessibilityRole="switch" accessibilityLabel="تجميع حسب المنطقة"
                     aria-checked={grouped} accessibilityState={{checked:grouped}} onPress={()=>setLens({...lens,group:!lens.group})}
-                    style={[s.row,{paddingHorizontal:7,gap:5,minHeight:48,borderRadius:12,backgroundColor:grouped?colors.soft:colors.bg}]}>
+                    style={[s.row,{paddingHorizontal:7,gap:5,minHeight:48,borderRadius:12,backgroundColor:grouped?colors.soft:colors.card}]}>
                     <Icon name={grouped?"checkc":"pin"} size={16}/>
                     <Text style={{color:colors.primary,fontSize:13,fontWeight:"700"}}>حسب المنطقة</Text>
                   </Pressable>
@@ -2211,7 +2211,7 @@ function AppContent() {
                     // A switch, drawn as one (a knob in a track), so it does not read as a fifth state chip.
                     style={[s.chip, { minHeight: 48, paddingHorizontal: width < 360 ? 8 : 10, gap: width < 360 ? 6 : 8, backgroundColor: lens.group ? colors.soft : colors.card, borderWidth: 1, borderColor: lens.group ? colors.primary : colors.border }]}
                   >
-                    <View style={{ width: 30, height: 18, borderRadius: 9, padding: 2, backgroundColor: lens.group ? colors.primary : colors.border, alignItems: lens.group ? "flex-start" : "flex-end" }}>
+                    <View style={{ width: 30, height: 18, borderRadius: 9, padding: 2, backgroundColor: lens.group ? colors.action : colors.rule, alignItems: lens.group ? "flex-start" : "flex-end" }}>
                       <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: "#fff" }} />
                     </View>
                     <Text style={{ fontWeight: "700", fontSize: 13, color: colors.text }}>{width < 360 ? "المنطقة" : "حسب المنطقة"}</Text>
@@ -2268,7 +2268,7 @@ function AppContent() {
             const amended=groups[h.rank-1]?.orders.filter(o=>unseen(revByOrder.get(o.id))).length;
             const compactHeader = h.open && fieldList && !joined && visibleGroups.length===1;
             const ink = joined ? "#fff" : colors.primary;
-            const subInk = joined ? "#e1edf2" : colors.muted;
+            const subInk = joined ? colors.headerText : colors.muted;
             const dueText=prefs.hideBalance?"••••":money(h.due,currency);
             const availableWidth=(width-insets.left-insets.right)/(Math.max(1,fontScale)*(prefs.font==="large"?1.15:1));
             const stackTotal=!compactHeader&&(availableWidth<350 || availableWidth<405&&
@@ -2286,9 +2286,9 @@ function AppContent() {
                 accessibilityLabel={`${h.area}${h.showProvince && h.province ? "، " + h.province : ""}: ${countAr(h.count, ORDERS)}، ${countAr(h.pieces, PIECES)}${h.due > 0 && !prefs.hideBalance ? "، للتحصيل " + money(h.due, currency) : ""}`}
                 onPress={() => toggleArea(h.key)} onLongPress={()=>focusArea(focusIndex>=0?"":h.key.slice(5))}
                 style={({pressed})=>[s.row,{minHeight:compactHeader?49:67,paddingHorizontal:10,paddingVertical:compactHeader?5:9,borderRadius:17,gap:width<360?6:9,marginTop:index?6:2,
-                  backgroundColor:joined?colors.primary:pressed||h.open?colors.soft:colors.card,borderWidth:1,borderColor:h.open&&!compactHeader?colors.primary:colors.border,opacity:pressed?.85:1},
+                  backgroundColor:joined?colors.action:pressed||h.open?colors.soft:colors.card,borderWidth:1,borderColor:h.open&&!compactHeader?colors.primary:colors.border,opacity:pressed?.85:1},
                   joined&&{borderBottomLeftRadius:0,borderBottomRightRadius:0}]}>
-                <View style={{backgroundColor:joined?colors.accent:h.open?colors.card:colors.soft,width:34,height:compactHeader?34:43,borderRadius:12,justifyContent:"center",alignItems:"center"}}>
+                <View style={{backgroundColor:joined?colors.accent:h.open?colors.paper:colors.soft,width:34,height:compactHeader?34:43,borderRadius:12,justifyContent:"center",alignItems:"center"}}>
                   {!compactHeader&&<Icon name="pin" size={14} color={joined?colors.onAccent:colors.primary}/>}
                   <Text style={{color:joined?colors.onAccent:colors.primary,fontSize:14,fontWeight:"700"}}>{h.rank}</Text>
                 </View>
@@ -2302,7 +2302,7 @@ function AppContent() {
                 </View>
                 {compactHeader?<Text style={{color:subInk,fontSize:13,fontWeight:"700"}}>{countAr(h.count,ORDERS)}</Text>:
                   !stackTotal&&collection}
-                <View style={{width:26,height:28,borderRadius:9,alignItems:"center",justifyContent:"center",backgroundColor:joined?"#ffffff20":h.open?colors.card:colors.bg,transform:[{rotate:h.open?"180deg":"0deg"}]}}><Icon name="chev" size={15} color={ink}/></View>
+                <View style={{width:26,height:28,borderRadius:9,alignItems:"center",justifyContent:"center",backgroundColor:joined?"#ffffff20":colors.paper,transform:[{rotate:h.open?"180deg":"0deg"}]}}><Icon name="chev" size={15} color={ink}/></View>
               </Pressable>
             );
           })() : (
@@ -2350,7 +2350,7 @@ function AppContent() {
                 <Pressable testID="due-followups" accessibilityRole="button" accessibilityLabel={`متابعات مستحقة (${dueCount})، اضغط للانتقال إليها`}
                   onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
                   style={({ pressed }) => [s.row, { gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1,
-                    shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 }]}>
+                    shadowColor: colors.shadow, shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 }]}>
                   <Icon name="hourglass" size={16} color={colors.onAccent} />
                   <Text style={{ color: colors.onAccent, fontWeight: "700", fontSize: 14 }}>متابعات مستحقة ({dueCount})</Text>
                 </Pressable>
@@ -2847,7 +2847,7 @@ function AppContent() {
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text style={s.muted}>الإصدار الحالي</Text>
               <Text style={{ fontWeight: "700", fontSize: 18, fontVariant: ["tabular-nums"] }}>{appVersion}{config.preview ? " · معاينة" : ""}</Text>
-              <Text style={{ fontSize: 13, fontWeight: "700", color: release ? colors.action : colors.green }}>{release ? "إصدار أحدث متاح للتثبيت" : "أنت على آخر إصدار متاح"}</Text>
+              <Text style={{ fontSize: 13, fontWeight: "700", color: release ? colors.primary : colors.green }}>{release ? "إصدار أحدث متاح للتثبيت" : "أنت على آخر إصدار متاح"}</Text>
             </View>
           </View>
           {updates.supported && (
@@ -3549,7 +3549,7 @@ function AppContent() {
                 // Above the page, so what rises out of the bar (the raised «+», the circular indicator) is not covered
                 // by it. The clipping seen on phones came from the blur target; see the plain view above.
                 style={{
-                  backgroundColor: colors.card,
+                  backgroundColor: colors.bar,
                   borderTopWidth: 1,
                   borderColor: colors.border,
                   paddingVertical: 4,
@@ -3558,7 +3558,7 @@ function AppContent() {
                   overflow: "visible",
                   zIndex: 20,
                   elevation: 16,
-                  shadowColor: colors.navy,
+                  shadowColor: colors.shadow,
                   shadowOpacity: 0.08,
                   shadowRadius: 10,
                   shadowOffset: { width: 0, height: -3 },
@@ -3589,7 +3589,7 @@ function AppContent() {
                         zIndex: 2,
                       }}
                     >
-                      <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 5, borderColor: colors.card, backgroundColor: colors.action, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 5 }}>
+                      <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 5, borderColor: colors.bar, backgroundColor: colors.action, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 5 }}>
                         <Icon name={tabs.find((t) => t[0] === active)?.[2] || "home"} size={22} color="#fff" />
                       </View>
                     </Animated.View>
@@ -3736,7 +3736,7 @@ function AppContent() {
                     testID={"density-"+key} onPress={()=>{
                       setDensityOpen(false);
                       if (!checked) void model.savePreferences({cardDensity:key}).catch(e=>show(e.message,true));
-                    }} style={{flex:1,minWidth:74,minHeight:48,alignItems:"center",justifyContent:"center",backgroundColor:checked?colors.primary:colors.soft,borderRadius:12}}>
+                    }} style={{flex:1,minWidth:74,minHeight:48,alignItems:"center",justifyContent:"center",backgroundColor:checked?colors.action:colors.soft,borderRadius:12}}>
                     <Text style={{fontSize:14,fontWeight:"700",color:checked?"#fff":colors.primary}}>{title}</Text>
                   </Pressable>;
                 })}

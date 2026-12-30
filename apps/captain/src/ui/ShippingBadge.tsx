@@ -225,7 +225,7 @@ export function ShippingBadge({
           </Pressable>
         )}
       </View>
-      {spec.bar > 0 && <JourneyBar stage={stage} height={spec.bar} ink={resting && stage === "delivered_by_carrier" ? colors.green : barInk} track={colors.border} />}
+      {spec.bar > 0 && <JourneyBar stage={stage} height={spec.bar} ink={resting && stage === "delivered_by_carrier" ? colors.green : barInk} track={colors.rule} />}
       {(showWaybill || showCompany || showTrack) && (
         <DetailsIn>
           {waybillRow}
@@ -237,7 +237,7 @@ export function ShippingBadge({
               accessibilityRole="link"
               accessibilityLabel="تتبّع الشحنة"
               onPress={onTrack}
-              style={({ pressed }) => [s.row, { alignSelf: "flex-start", minHeight: 44, gap: 6, paddingHorizontal: 12, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: pressed ? colors.soft : "transparent" }]}
+              style={({ pressed }) => [s.row, { alignSelf: "flex-start", minHeight: 44, gap: 6, paddingHorizontal: 12, borderRadius: 22, backgroundColor: pressed ? colors.pressed : colors.soft }]}
             >
               <Icon name="pin" size={16} color={colors.primary} />
               <Text style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", color: colors.primary }}>تتبّع الشحنة</Text>

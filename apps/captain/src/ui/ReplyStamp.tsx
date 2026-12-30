@@ -50,7 +50,7 @@ export function ReplyStamp({
           style={[
             { alignItems: "center", justifyContent: "center" },
             {
-              backgroundColor: panel ? colors.card : small || dense ? "transparent" : fill,
+              backgroundColor: panel ? colors.paper : small || dense ? "transparent" : fill,
               width: bubble,
               height: bubble,
               borderRadius: bubble / 2,
