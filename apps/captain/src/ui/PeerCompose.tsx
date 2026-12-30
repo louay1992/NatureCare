@@ -30,7 +30,7 @@ export function PeerComposer({ owner, kind, initial: saved, product, correction,
   const initialDraft = useMemo(() => correction ? { ...newDraft(kind), id: correction.id, receiverId: correction.receiver_id,
     amount: correction.amount == null ? "" : String(correction.amount), quantities: Object.fromEntries(correction.items.map((i) => [i.product_id, i.qty])), note: "" } :
     initial?.draft.kind === kind ? initial.draft : newDraft(kind), [correction, kind, initial]);
-  const [draft, setDraft] = useState<PeerDraft>(initialDraft), [step, setStep] = useState<{ at: 0 | 1 | 2; from: "forward" | "back" }>({ at: correction || (initial?.repeat_source && initial.draft.receiverId) ? 1 : 0, from: "forward" });
+  const [draft, setDraft] = useState<PeerDraft>(initialDraft), [step, setStep] = useState<{ at: 0 | 1 | 2; from: "forward" | "back" }>({ at: correction || (initial?.draft.kind === kind && initial.draft.receiverId) ? 1 : 0, from: "forward" });
   const [pending, setPending] = useState<PeerSubmission | undefined>(!correction ? initial?.pending : undefined);
   const [context, setContext] = useState<PeerContext>(), [error, setError] = useState(""), [reading, setReading] = useState(true), [busy, setLocalBusy] = useState(false), [uncertain, setUncertain] = useState(!!pending), [missing, miss] = useState(false);
   const [recovery, setRecovery] = useState<PeerDetails>(), [search, setSearch] = useState(""), [found, setFound] = useState<PeerContext>(), [starring, setStarring] = useState<string>(), [seen, show] = useState(false);
@@ -149,7 +149,8 @@ export function PeerComposer({ owner, kind, initial: saved, product, correction,
     } finally { inflight.current = false; setBusy(false); if (alive.current) setLocalBusy(false); }
   }
 
-  const { at, from } = step;
+  // The captain he had chosen may no longer be one he can give: he chooses another.
+  const { from } = step, at = step.at === 1 && !correction && !!context && !receiver ? 0 : step.at;
   const back = () => {
     if (inflight.current || busy) return true;
     if (uncertain) return;

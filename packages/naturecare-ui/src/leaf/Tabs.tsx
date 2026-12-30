@@ -30,13 +30,13 @@ function useFollow(box: { x: number; width: number } | undefined) {
 }
 
 function CountAfter({ n, color }: { n: number; color: string }) {
-  return <L weight={700} color={color} allowFontScaling={false}>{n > 999 ? "999+" : n}</L>;
+  return <L weight={700} color={color} allowFontScaling={false} style={{ flexShrink: 0 }}>{n > 999 ? "999+" : n}</L>;
 }
 
 export function Segments<K extends string>({ items, value, onChange, label, role = "tab", disabled, style, testID }: {
   items: Segment<K>[]; value: K; onChange: (key: K) => void; label?: string; role?: "tab" | "radio"; disabled?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
-  const c = useLeaf(), ground = useOnGround(), reduced = useReduceMotion(), big = isBig(useLetters());
+  const c = useLeaf(), ground = useOnGround(), reduced = useReduceMotion(), letters = useLetters(), big = isBig(letters);
   const [width, setWidth] = useState(0);
   const index = Math.max(0, items.findIndex((item) => item.key === value)), slot = width / Math.max(1, items.length);
   const at = useRef(new Animated.Value(0)).current, placed = useRef(false);
@@ -48,7 +48,10 @@ export function Segments<K extends string>({ items, value, onChange, label, role
     run.start();
     return () => run.stop();
   }, [to, slot, reduced, at]);
-  const tall = big && items.length >= 3 && items.some((item) => item.count != null);
+  // A count goes under its word in large letters, and wherever the word would break beside it.
+  const widest = (label: string) => (label.length <= 9 ? label.length : Math.max(...label.split(" ").map((word) => word.length)));
+  const breaks = (item: Segment<K>) => item.count != null && !!slot && widest(item.label) * 8 * letters + 34 > slot;
+  const tall = items.length >= 3 && items.some((item) => (big && item.count != null) || breaks(item));
   return (
     <View testID={testID} accessibilityRole={role === "radio" ? "radiogroup" : "tablist"} accessibilityLabel={label} onLayout={(event) => setWidth(event.nativeEvent.layout.width - 8)}
       style={[rtlRow, { padding: 4, backgroundColor: ground ? mix(c.tint, c.wash, 0.7) : c.wash }, leaf("track"), style]}>

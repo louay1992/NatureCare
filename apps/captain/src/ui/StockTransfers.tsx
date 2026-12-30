@@ -4,7 +4,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { View, type FlatList, type TextInput } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Bill, Facts, Field, GoodsBlock, GoodsCount, GoodsRow, Ground, Happenings, L, LeafButton, LeafPage, LeafSay, Mark, Note, PageScroll, PageTool, PaperPage, Progress, Road, Row, Rows, SearchField, Section, Squeeze, Strip, useLeaf } from "@naturecare/ui";
+import { Bill, Facts, Field, GoodsBlock, GoodsCount, GoodsRow, Ground, Happenings, L, LeafButton, LeafPage, LeafSay, Mark, Note, PageScroll, PageTool, PaperPage, Progress, Road, Row, Rows, SearchField, Section, Squeeze, Strip, useLeaf, unbroken } from "@naturecare/ui";
 import { api, NetworkError } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
 import { countAr, foundIn, kinds, kindsOf, pieces, piecesOf } from "../domain/goods";
@@ -140,7 +140,7 @@ function Counting({ transfer, draft, readonly, onDraft, onReview, onAbout }: { t
   const changed = sums.good + sums.damaged + sums.missing + sums.excess > 0;
   return (
     <>
-      <PaperPage title={nameOf(transfer)} sub={finding ? undefined : `خرجت إليك ${when(transfer.dispatched_at)}`} testID="transfer-receive"
+      <PaperPage title={nameOf(transfer)} sub={finding ? undefined : unbroken(`خرجت إليك ${when(transfer.dispatched_at)}`)} testID="transfer-receive"
         back={finding ? () => { find(false); search(""); } : undefined} backLabel={finding ? "أغلق البحث" : undefined}
         middle={finding ? <SearchField autoFocus value={q} onChange={search} label="البحث في المناقلة" placeholder="الصنف أو ترتيبه" /> : undefined}
         tools={finding ? undefined : [<PageTool key="find" icon="search" label="ابحث في المناقلة" onPress={() => find(true)} />, <PageTool key="scan" icon="scan" label="امسح صنفاً من المناقلة" disabled={readonly} onPress={() => scan(true)} />]}
@@ -155,7 +155,7 @@ function Counting({ transfer, draft, readonly, onDraft, onReview, onAbout }: { t
         )}
         foot={(
           <>
-            {!!undo && !readonly && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}><L size={14} color={c.muted} numberOfLines={1} style={{ flex: 1 }}>{draft[undo.id] ? `سجّلت: ${undo.name}` : `أعدته: ${undo.name}`}</L><LeafButton kind="text" size="small" icon="undo" label="تراجع" onPress={() => { const next = { ...draft }; if (undo.was) next[undo.id] = undo.was; else delete next[undo.id]; onDraft(next); setUndo(null); }} /></View>}
+            {!!undo && !readonly && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}><L size={14} color={c.muted} numberOfLines={2} style={{ flex: 1 }}>{draft[undo.id] ? `سجّلت: ${undo.name}` : `أعدته: ${undo.name}`}</L><LeafButton kind="text" size="small" icon="undo" label="تراجع" onPress={() => { const next = { ...draft }; if (undo.was) next[undo.id] = undo.was; else delete next[undo.id]; onDraft(next); setUndo(null); }} /></View>}
             {readonly && <Note icon="info">أعد الاتصال لتثبيت الاستلام.</Note>}
             <LeafButton testID="receive-review" icon={changed ? "check" : undefined} soft={!changed} disabled={readonly} label={!changed ? "طابق صنفاً واحداً على الأقل" : sums.good ? `راجع الاستلام: ${piecesOf(sums.good)} سليمة` : "راجع الاستلام"} onPress={() => { if (changed) onReview(); else { setTab("left"); list.current?.scrollToOffset({ offset: 0, animated: true }); } }} />
           </>
@@ -182,7 +182,7 @@ const CHANGES: [ReceiptChange, string, string][] = [["damaged", "تالفة", "�
 function LineWindow({ item, row, readonly, onSave, onClose }: { item: TransferItem; row?: ReceiptDraft[string]; readonly: boolean; onSave: (row: ReceiptDraft[string]) => void; onClose: () => void }) {
   const c = useLeaf(), [mine, set] = useState<ReceiptDraft[string]>(() => row ?? (item.remaining ? { received: String(item.remaining) } : {})), line = lineOf(item, mine), left = item.remaining === 0, nothing = !line.done;
   return (
-    <Win title={item.name} detail={left ? "استلمته في دفعة سابقة" : `المرسل إليك ${pieces(item.remaining)}`} onClose={onClose} footer={(
+    <Win title={unbroken(item.name)} detail={left ? "استلمته في دفعة سابقة" : `المرسل إليك ${pieces(item.remaining)}`} onClose={onClose} footer={(
       <LeafButton testID="receive-line-save" icon="check" disabled={readonly || (nothing && !left)} label={nothing ? (left ? "لا شيء زائد" : "سجّل ما وصلك") : line.differs || line.later ? (line.good ? `سجّل ${piecesOf(line.good)} سليمة` : "سجّل ما اختلف") : `كلها سليمة: ${pieces(line.good)}`} onPress={() => onSave(mine)} />
     )}>
       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14 }}>
@@ -275,7 +275,7 @@ function Received({ transfer, came, readonly, onMore, onAbout }: { transfer: Tra
   return (
     <>
       <LeafPage ground testID="transfer-result" tone={settle ? "wait" : "done"} title={nameOf(transfer)}
-        lead={<LeafSay word={word} sentence={`دخل مخزونك منها ${pieces(total)}${last ? `،\n${when(last.date).replace("، ", " ")}` : ""}.`} />}
+        lead={<LeafSay word={word} sentence={came === total && last ? `ثُبّت الاستلام ${when(last.date).replace("، ", " ")}.` : `دخل مخزونك منها ${pieces(total)}${last ? `،\n${when(last.date).replace("، ", " ")}` : ""}.`} />}
         foot={left ? <LeafButton testID="transfer-receive-open" icon="check" disabled={readonly} label={`أكمل الاستلام: بقيت ${pieces(left)}`} onPress={onMore} /> : undefined}>
         <View>
           {open.map((x) => <GoodsRow key={x.product_id} title={x.name} block={{ image: pictureById(x.product_id, x.name), figure: x.damaged + x.missing + x.excess, tone: "low" }} bits={([x.damaged > 0 && { text: `تالف ${x.damaged}`, tone: "warn", strong: true }, x.missing > 0 && { text: `ناقص ${x.missing}`, tone: "warn", strong: true }, x.excess > 0 && { text: `زائد ${x.excess}`, tone: "warn", strong: true }, "القرار فيها للإدارة"] as React.ComponentProps<typeof GoodsRow>["bits"])} />)}

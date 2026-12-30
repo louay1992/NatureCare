@@ -1,12 +1,12 @@
 // One operation with another captain, on one page from the moment it is sent until it is over: what he is to do now leads, what he counted
 // himself stands on the goods or the amount, and only his own count that agrees can be held to receive it.
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { Share, View } from "react-native";
+import { Share, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Bill, Chip, Field, GoodsCount, GoodsRow, Ground, Happenings, L, LeafButton, LeafIcon, LeafPage, LeafSay, Mark, Note, PageScroll, PaperPage, Road, Row, Rows, Squeeze, leaf, useLeaf, useToast } from "@naturecare/ui";
+import { Bill, Chip, Field, GoodsCount, GoodsRow, Ground, Happenings, L, LeafButton, LeafIcon, LeafPage, LeafSay, Mark, Note, PageScroll, PaperPage, Road, Row, Rows, Squeeze, leaf, unbroken, useLeaf, useToast } from "@naturecare/ui";
 import { api } from "../services/api";
 import { money } from "../domain/model";
-import { kindsIn, pieces, piecesOf } from "../domain/goods";
+import { kinds, kindsIn, pieces, piecesOf } from "../domain/goods";
 import { when } from "../domain/operations34";
 import { disputeSummary, peerActualAmount, peerStatus, type PeerAction, type PeerContext, type PeerDetails, type PeerSubmission } from "../domain/peer-transfers";
 import { countDeal, dealEvent, dealLead, dealOf, dealTitle, didIt, disputeNote, firstName } from "../domain/peers";
@@ -46,7 +46,7 @@ function Deal({ detail, hidden, readonly, setBusy, onDetail, onCorrect, onRepeat
   const [op, setOp] = useState<Op>({ is: "idle" }), [open, show] = useState<"" | "handover" | "dispute" | "no">(""), [seen, see] = useState(false), [repeating, repeat] = useState(false), [refused, refuse] = useState("");
   const [counts, setCounts] = useState<Record<string, number>>({}), [writing, setWriting] = useState<string[]>([]), [amount, setAmount] = useState("");
   const [mine, setMine] = useState<PeerContext>(), [mineError, failMine] = useState(""), [turn, again] = useState(0);
-  const attempt = useRef<PeerSubmission | undefined>(undefined), flight = useRef(false), alive = useRef(true);
+  const attempt = useRef<PeerSubmission | undefined>(undefined), flight = useRef(false), alive = useRef(true), counted = useRef<React.ElementRef<typeof TextInput>>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const can = (action: PeerAction) => detail.actions.includes(action), counting = d.state === "wait" && d.in && can("accept"), busy = op.is === "saving", shown = !hidden || seen;
   const plain = (n: number) => money(n, detail.currency), m = (n: number | null) => (shown ? plain(Number(n)) : "••••"), what = cash ? m(detail.amount) : piecesOf(detail.units);
@@ -116,21 +116,21 @@ function Deal({ detail, hidden, readonly, setBusy, onDetail, onCorrect, onRepeat
   const no = can("reject") || can("cancel"), agreed = cash ? figure !== null && gap === 0 : count.same;
   const foot = counting ? <>
     {agreed ? <HoldToConfirm prefs={{ ...prefs, deliveryHold: "3" }} pending={busy && op.action === "accept"} disabled={readonly || busy || (cash && !own)} onConfirm={() => void run("accept")} action="تأكيد الاستلام الفعلي" label={`استلمت ${what} من ${d.who}`} pendingLabel="يُسجَّل الاستلام" testID="peer-accept-hold" />
-      : cash ? (figure === null ? <LeafButton soft disabled={readonly} label="اكتب ما عددته أولاً" onPress={() => {}} /> : <LeafButton testID="peer-report" icon="flag" disabled={readonly} label={shown ? `أبلغ عن فرق ${plain(Math.abs(gap))}` : "أبلغ عن الفرق"} onPress={() => show("dispute")} />)
-        : count.all ? <LeafButton testID="peer-report" icon="flag" disabled={readonly} label={`أبلغ عن الفرق في ${kindsIn(count.off.length)}`} onPress={() => show("dispute")} /> : <LeafButton soft disabled={readonly} label={`عدّ كل الأصناف: ${count.counted} من ${count.of}`} onPress={() => {}} />}
+      : cash ? (figure === null ? <LeafButton soft disabled={readonly} label="اكتب ما عددته أولاً" onPress={() => counted.current?.focus()} /> : <LeafButton testID="peer-report" icon="flag" disabled={readonly} label={shown ? `أبلغ عن فرق ${plain(Math.abs(gap))}` : "أبلغ عن الفرق"} onPress={() => show("dispute")} />)
+        : count.all ? <LeafButton testID="peer-report" icon="flag" disabled={readonly} label={`أبلغ عن الفرق في ${kindsIn(count.off.length)}`} onPress={() => show("dispute")} /> : <LeafButton soft disabled={readonly} label={`عدّ كل الأصناف: ${count.counted} من ${count.of}`} onPress={() => toast.show({ title: `بقي ${kinds(count.of - count.counted)} لم تعدّ${count.of - count.counted === 1 ? "ه" : count.of - count.counted === 2 ? "هما" : "ها"}`, message: "علّم ما وصل كاملاً، أو المس الصنف لتكتب عدده.", meaning: "attention" })} />}
     {agreed && !busy && !readonly && (!cash || own) ? <LeafButton testID="peer-accept-tap" kind="text" label="أكّد بلمسة بدل الضغط المطوّل" onPress={() => void run("accept")} /> : !busy && <LeafButton testID="peer-nothing" kind="text" disabled={readonly} label={can("reject") ? "لم أستلم شيئاً، ارفضها" : "لم يصلني شيء، أبلغ عنه"} onPress={() => (can("reject") ? show("no") : nothing())} />}
   </> : can("handover") ? <LeafButton testID="peer-handover" icon="handcash" busy={busy && op.action === "handover"} disabled={readonly} label={busy ? "يُسجَّل التسليم" : `${cash ? "سلّمت المبلغ" : "سلّمت القطع"} إلى ${d.who}`} onPress={() => show("handover")} />
     : d.state === "diff" && can("correct") ? <LeafButton icon="edit" disabled={readonly} label={cash ? "صحّح المبلغ وأعد إرساله" : "صحّح العدد وأعد إرسالها"} onPress={onCorrect} /> : undefined;
   return (
     <>
-      <LeafPage ground testID="peer-page" tone={d.state === "wait" ? (d.in ? "" : "wait") : d.state === "diff" ? "stop" : d.state === "done" ? "done" : "off"} title={`${d.in ? "من" : "إلى"} ${d.who}`} sub={`${cash ? "عهدة نقدية" : "بضاعة"}، رقم ${d.no}، ${when(detail.created_at).replace("، ", " ")}`}
+      <LeafPage ground testID="peer-page" tone={d.state === "wait" ? (d.in ? "" : "wait") : d.state === "diff" ? "stop" : d.state === "done" ? "done" : "off"} title={`${d.in ? "من" : "إلى"} ${d.who}`} sub={unbroken(`${cash ? "عهدة نقدية" : "بضاعة"}، رقم ${d.no}، ${when(detail.created_at).replace("، ", " ")}`)}
         tools={cash && hidden ? <EyeTool shown={shown} onPress={() => see(!seen)} /> : undefined} lead={lead} foot={foot}>
         <View style={{ gap: 14 }}>
           {readonly && <Note icon="info">أعد الاتصال لتسجّل أي شيء على هذه العملية.</Note>}
           {!open && told}
           {counting && !d.handed && <Note icon="info" tone="warn" title={`لم يسجّل ${d.who} أنه سلّمك بعد`}>{`أكّد فقط إن صار${cash ? " المبلغ" : "ت القطع"} في يدك.`}</Note>}
           {counting && cash && <>
-            <Field testID="peer-counted" name="المبلغ الفعلي المستلم" label="كم عددت في يدك؟" figures unit={detail.currency} keyboardType="decimal-pad" maxLength={13} editable={!busy && !readonly} value={amount} onChangeText={(text) => { setAmount(text); if (op.is !== "idle") setOp({ is: "idle" }); }} placeholder="0" help={amount.trim() ? undefined : "عدّه أولاً، ثم اكتب المجموع"} error={amount.trim() && figure === null ? "اكتب المجموع رقماً، حتى منزلتين بعد الفاصلة" : undefined} />
+            <Field ref={counted} testID="peer-counted" name="المبلغ الفعلي المستلم" label="كم عددت في يدك؟" figures unit={detail.currency} keyboardType="decimal-pad" maxLength={13} editable={!busy && !readonly} value={amount} onChangeText={(text) => { setAmount(text); if (op.is !== "idle") setOp({ is: "idle" }); }} placeholder="0" help={amount.trim() ? undefined : "عدّه أولاً، ثم اكتب المجموع"} error={amount.trim() && figure === null ? "اكتب المجموع رقماً، حتى منزلتين بعد الفاصلة" : undefined} />
             {figure !== null && <View accessible accessibilityLiveRegion="polite"><L size={17} weight={700} color={gap ? c.warn : c.green}>{gap ? `${gap < 0 ? "ينقص عمّا كتبه" : "يزيد عمّا كتبه"} ${m(Math.abs(gap))}` : "مطابق لما كتبه"}</L></View>}
             {!!mineError && <NotMore why={mineError} onRetry={() => { failMine(""); again(turn + 1); }} />}
             {!!mine && !own && <Note alert icon="unavailable" tone="warn">{mine.warning || "عملة عهدتك تحتاج مطابقة الإدارة قبل أن تؤكد."}</Note>}

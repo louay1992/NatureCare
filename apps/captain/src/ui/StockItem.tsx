@@ -2,7 +2,7 @@
 // last movements, and the rest. «السجل كله» is a page of its own with filters in words, a window for the finer ones, and a calendar for days.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, View, useWindowDimensions } from "react-native";
-import { Chip, Facts, Field, GoodsBlock, GoodsLegend, GoodsMove, GoodsStrip, Ground, Keys, L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Strip, useGutter, useLeaf, useToast } from "@naturecare/ui";
+import { Chip, Facts, Field, GoodsBlock, GoodsLegend, GoodsMove, GoodsStrip, Ground, Keys, L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Strip, useGutter, useLeaf, useToast, unbroken } from "@naturecare/ui";
 import type { Wanted } from "../domain/peers";
 import { api } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
@@ -39,7 +39,7 @@ export function StockItem({ item, low, levels, live, readonly, owner, pack, onPa
     : onSupply && <LeafButton testID="stock-item-supply" icon="msg" label="اطلبه من الشركة" onPress={leave(() => onSupply(id))} />;
   return (
     <InnerPage onClose={onClose} closeRef={away}>
-      <PaperPage title={item.name} sub={item.category || undefined} foot={foot || undefined} tools={<PageTool icon="eye" label="كبّر الصورة" onPress={() => show("photo")} />}>
+      <PaperPage title={unbroken(item.name)} sub={item.category || undefined} foot={foot || undefined} tools={<PageTool icon="eye" label="كبّر الصورة" onPress={() => show("photo")} />}>
         <PageScroll>
           <View style={{ flexDirection: "row-reverse", alignItems: "center", flexWrap: "wrap", gap: width <= 369 ? 12 : 16, paddingTop: 4, paddingBottom: 16 }}>
             <GoodsBlock size="large" image={pictureOf(item)} figure={free} note={hand !== free ? `من ${hand}` : hand ? "متاح" : undefined} tone={tone} />
@@ -80,7 +80,7 @@ export function StockItem({ item, low, levels, live, readonly, owner, pack, onPa
         </PageScroll>
       </PaperPage>
       {view === "photo" && (
-        <Win title={item.name} onClose={() => show("")} footer={<LeafButton kind="second" label="إغلاق" name="أغلق الصورة" onPress={() => show("")} />}>
+        <Win title={unbroken(item.name)} onClose={() => show("")} footer={<LeafButton kind="second" label="إغلاق" name="أغلق الصورة" onPress={() => show("")} />}>
           <Image source={pictureOf(item)} accessibilityLabel={`صورة ${item.name}`} resizeMode={item.image ? "contain" : "cover"} style={{ width: "100%", height: Math.min(340, width - 36), borderRadius: 32, borderBottomLeftRadius: 11, backgroundColor: c.tint }} />
           {!!item.category && <Facts items={[{ label: "التصنيف", value: item.category, words: true }]} />}
         </Win>

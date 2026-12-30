@@ -1,12 +1,12 @@
 // The step that takes another's place on a page between captains, and the mark of a person that the cash windows still use.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, AppState, Easing, Platform, View, type StyleProp, type ViewStyle } from "react-native";
-import { landRun, ease } from "@naturecare/ui";
+import { L, LeafIcon, landRun, ease, leaf, useLeaf } from "@naturecare/ui";
 import { useAnimatedValue } from "./animation";
-import { Icon, Text, useMotion, useTheme } from "./primitives";
+import { useMotion } from "./primitives";
 
 const native = Platform.OS !== "web";
-const motionTimes = { leave: 100, enter: 220, recipient: 180 };
+const motionTimes = { leave: 100, enter: 220 };
 
 /** Nothing plays while the app is in the background. */
 function useForegroundMotion() {
@@ -71,26 +71,12 @@ export function PeerStage({ stageKey, direction = "forward", children, style, te
   </Animated.View>;
 }
 
-/** Initials are a visual identifier beside the full recipient name; no long name is put inside a tiny circle. */
+/** Initials beside the full name; the chosen one shows a check in their place. */
 export function PeerRecipientMark({ name, selected = false, size = 48 }: { name: string; selected?: boolean; size?: number }) {
-  const { colors } = useTheme();
-  const { motion } = useForegroundMotion();
-  const selection = useAnimatedValue(selected ? 1 : 0);
-  useEffect(() => {
-    selection.stopAnimation();
-    if (!motion) { selection.setValue(selected ? 1 : 0); return; }
-    const a = Animated.timing(selection, { toValue: selected ? 1 : 0, duration: motionTimes.recipient, easing: Easing.out(Easing.cubic), useNativeDriver: native });
-    a.start();
-    return () => { a.stop(); selection.stopAnimation(); };
-  }, [selected, motion, selection]);
-  const letters = name.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0] || "").join(" ");
-  return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-    style={{ width: size, height: size, borderRadius: size * 0.34, backgroundColor: selected ? colors.soft : colors.bg,
-      borderWidth: 1, borderColor: selected ? colors.primary : colors.border, alignItems: "center", justifyContent: "center" }}>
-    <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ color: colors.primary, fontSize: size * 0.30, fontWeight: "700" }}>{letters || "—"}</Text>
-    <Animated.View style={{ position: "absolute", left: -4, bottom: -3, opacity: selection, transform: [{ scale: selection }],
-      width: 20, height: 20, borderRadius: 10, backgroundColor: colors.action, alignItems: "center", justifyContent: "center" }}>
-      <Icon name="check" size={12} color="#fff" />
-    </Animated.View>
-  </View>;
+  const c = useLeaf(), letters = name.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0] || "").join(" ");
+  return (
+    <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[{ width: size, height: size, backgroundColor: selected ? c.tint : c.wash, alignItems: "center", justifyContent: "center" }, leaf("tile")]}>
+      {selected ? <LeafIcon name="check" size={size * 0.44} color={c.primary} /> : <L size={size * 0.3} weight={700} color={c.primary} numberOfLines={1} allowFontScaling={false}>{letters || "—"}</L>}
+    </View>
+  );
 }

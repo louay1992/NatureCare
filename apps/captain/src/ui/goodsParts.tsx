@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Platform, ScrollView, View, type FlatListProps, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
-import { GoodsKind, L, LeafButton, LeafIcon, PageScroll, PaperPage, Section, SkeletonBlock, Squeeze, Strip, landRun, leaf, useGutter, useKindWidth, useLeaf, usePageList, type PageRefresh } from "@naturecare/ui";
+import { GoodsKind, L, LeafButton, LeafIcon, PageScroll, PaperPage, Section, SkeletonBlock, Squeeze, Strip, landRun, leaf, useGutter, useKindWidth, useLeaf, usePageList, type PageRefresh, onFill } from "@naturecare/ui";
 import { kinds } from "../domain/goods";
 import { categoryKey, type StockCategory } from "../domain/stock";
 import { useAnimatedValue } from "./animation";
@@ -126,7 +126,7 @@ export function KindChip({ name, onPress }: { name?: string | null; onPress: () 
   return (
     <Squeeze testID="stock-kinds" accessibilityRole="button" accessibilityLabel={on ? `التصنيف: ${name}` : "كل التصنيفات"} accessibilityHint="يفتح نافذة التصنيفات" onPress={onPress}
       face={[{ flexDirection: "row-reverse", alignItems: "center", minHeight: 48, gap: 8, paddingRight: 16, paddingLeft: 12, backgroundColor: on ? c.action : c.wash }, leaf("chip")]}>
-      <L weight={600} color={on ? "#FFFFFF" : c.text} numberOfLines={1}>{name || "كل التصنيفات"}</L><LeafIcon name="chev" size={18} color={on ? "#FFFFFF" : c.muted} />
+      <L weight={600} color={on ? onFill : c.text} numberOfLines={1}>{name || "كل التصنيفات"}</L><LeafIcon name="chev" size={18} color={on ? onFill : c.muted} />
     </Squeeze>
   );
 }

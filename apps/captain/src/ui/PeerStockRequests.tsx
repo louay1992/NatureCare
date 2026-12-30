@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Keyboard, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Field, Happenings, LeafButton, LeafPage, LeafSay, Note, PageScroll, PaperPage, Road, Row, Rows, useToast } from "@naturecare/ui";
+import { Field, Happenings, LeafButton, LeafPage, LeafSay, Note, PageScroll, PaperPage, Road, Row, Rows, unbroken, useToast } from "@naturecare/ui";
 import { api, client } from "../services/api";
 import { kinds, pieces, piecesOf } from "../domain/goods";
 import { when } from "../domain/operations34";
@@ -29,13 +29,15 @@ export function RequestComposer({ owner, initial: saved, product, onHand, readon
   // What was saved when he came. Every write of the draft changes the saved one, and reading that here again would write it for ever.
   const [initial] = useState(saved), toast = useToast(), tick = useTick();
   const [draft, setDraft] = useState<PeerDraft>(() => { const from = initial?.draft ?? blank(); return product && !initial?.pending && !from.quantities[product.id] ? { ...from, quantities: { ...from.quantities, [product.id]: 1 } } : from; });
-  const [step, setStep] = useState<{ at: 0 | 1 | 2; from: "forward" | "back" }>({ at: 0, from: "forward" }), { at, from } = step, [pending, setPending] = useState<PendingRequest | undefined>(initial?.pending), [uncertain, setUncertain] = useState(!!initial?.pending);
+  const [step, setStep] = useState<{ at: 0 | 1 | 2; from: "forward" | "back" }>({ at: initial?.draft.receiverId ? 1 : 0, from: "forward" }), [pending, setPending] = useState<PendingRequest | undefined>(initial?.pending), [uncertain, setUncertain] = useState(!!initial?.pending);
   const [context, setContext] = useState<StockRequestContext>(), [search, setSearch] = useState(""), [found, setFound] = useState<PeerCaptain[]>(), [providers, setProviders] = useState<PeerCaptain[]>([]), [starring, setStarring] = useState<string>();
   const [products, setProducts] = useState<StockRequestProduct[]>(() => [...(initial?.selected ?? []), ...(product && !initial?.selected.some((x) => x.id === product.id) ? [product] : [])]);
   const [reading, setReading] = useState(true), [busy, setLocalBusy] = useState(false), [error, setError] = useState("");
   const alive = useRef(true), flight = useRef(false), settled = useRef(false), reads = useRef(0), stablePersist = useRef(persist);
   useEffect(() => { stablePersist.current = persist; }, [persist]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  // The captain he had chosen may no longer be one he can ask: he chooses another.
+  const { from } = step, at = step.at === 1 && !!context && !providers.some((x) => x.id === draft.receiverId) ? 0 : step.at;
   const asked = at > 0 ? draft.receiverId : undefined;
   const take = useCallback((next: StockRequestContext) => {
     setProducts((old) => Array.from(new Map([...old, ...next.products].map((x) => [x.id, x])).values()));
@@ -215,7 +217,7 @@ function Request({ detail, readonly, setBusy, onDetail, onTransfer }: { detail: 
         : { word: d.status === "rejected" ? (d.in ? "اعتذرت عن الطلب" : `اعتذر ${d.who}`) : d.in ? `ألغى ${d.who} طلبه` : "ألغيت طلبك", sentence: "لم يتغيّر مخزون أي منكما." };
   return (
     <>
-      <LeafPage ground testID="peer-request-page" tone={d.state === "wait" ? (d.in ? "" : "wait") : d.state === "done" ? "done" : "off"} title="طلب بضاعة" sub={`${d.who}، رقم ${d.no}، ${when(detail.created_at).replace("، ", " ")}`}
+      <LeafPage ground testID="peer-request-page" tone={d.state === "wait" ? (d.in ? "" : "wait") : d.state === "done" ? "done" : "off"} title="طلب بضاعة" sub={unbroken(`${d.who}، رقم ${d.no}، ${when(detail.created_at).replace("، ", " ")}`)}
         lead={<LeafSay top={d.state !== "wait" ? undefined : d.in ? <Road from={{ name: "أنت", does: "تجهّزها" }} to={{ name: other, does: "يطلب" }} /> : <Road from={{ name: "أنت", does: "تطلب" }} to={{ name: other, does: "يجهّز" }} />} {...says} word={together(says.word, d.who)} />}
         foot={answers && can("fulfill") ? <>
           <LeafButton testID="peer-stock-request-fulfill" icon="check" soft={!has.whole} busy={busy && op.action === "fulfill"} disabled={readonly || busy} label={busy && op.action === "fulfill" ? "تُحجز القطع" : `جهّز ${piecesOf(detail.units)} واحجزها له`} onPress={() => { if (has.whole) void run("fulfill"); else toast.show({ title: `ينقصك ${piecesOf(has.of - has.has)}`, message: "يُجهَّز الطلب كاملاً، أو تعتذر عنه.", meaning: "attention" }); }} />

@@ -47,15 +47,11 @@ export function goodsLead(row: StockRow, low: number) {
 }
 
 export type NeedKey = "none" | "low" | "ok";
-/** The list in the order of need, cut where what its rows share changes. Its rows keep the order they came in. */
+/** The list in the order of need, one part for what its rows share. Its rows keep the order they came in: one whose stock changed under him joins its part. */
 export function needGroups<T extends Pick<StockRow, "on_hand" | "available" | "state">>(rows: readonly T[]) {
-  const groups: { key: NeedKey; rows: T[] }[] = [];
-  for (const row of rows) {
-    const tone = goodsTone(row), key: NeedKey = tone === "gone" || tone === "held" ? "none" : tone;
-    const last = groups[groups.length - 1];
-    if (last?.key === key) last.rows.push(row); else groups.push({ key, rows: [row] });
-  }
-  return groups;
+  const by: Record<NeedKey, T[]> = { none: [], low: [], ok: [] };
+  for (const row of rows) { const tone = goodsTone(row); by[tone === "gone" || tone === "held" ? "none" : tone].push(row); }
+  return (["none", "low", "ok"] as const).filter((key) => by[key].length).map((key) => ({ key, rows: by[key] }));
 }
 
 /** Where every counted product went: its count differs from the record, agrees with it, or it was not counted. */

@@ -7,7 +7,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
-import { Facts, Field, GoodsCount, GoodsRow, Ground, L, LeafButton, Note, PageScroll, PaperPage, Row, Rows, Segments, useLeaf, type GoodsBit } from "@naturecare/ui";
+import { Facts, Field, GoodsCount, GoodsRow, Ground, L, LeafButton, Note, PageScroll, PaperPage, Row, Rows, Segments, useLeaf, useToast, type GoodsBit, unbroken } from "@naturecare/ui";
 import { api, NetworkError } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
 import { readConsumption } from "../services/replenish";
@@ -30,7 +30,7 @@ type Send = { is: "idle" | "saving" } | { is: "refused" | "unknown"; why: string
 let kept = { of: "", picks: {} as Record<string, number>, note: "" };
 
 export function SupplyScreen({ captain, warehouse, readonly, product, onBack, onTransfer }: { captain: string; warehouse?: string; readonly: boolean; /** Chosen before he came: from the product's own page. */ product?: string; onBack: () => void; onTransfer: (id?: string) => void }) {
-  const c = useLeaf(), mine = captain + ":" + warehouse, was = kept.of === mine ? kept : { picks: {}, note: "" };
+  const c = useLeaf(), toast = useToast(), mine = captain + ":" + warehouse, was = kept.of === mine ? kept : { picks: {}, note: "" };
   const [report, setReport] = useState<SupplyReport | null>(null), [error, fail] = useState(""), [picks, setPicks] = useState<Record<string, number>>(was.picks), [note, setNote] = useState(was.note);
   const [window, show] = useState<"" | "how" | "review" | "history">(""), [record, setRecord] = useState<SupplyRequestRecord | null>(null), [op, set] = useState<Send>({ is: "idle" }), [shareError, setShareError] = useState("");
   const revision = useLiveRevision("stock", !readonly), [read, setRead] = useState(0), stale = !!report && revision !== read, asked = useRef(product), busy = useRef(false);
@@ -128,7 +128,7 @@ export function SupplyScreen({ captain, warehouse, readonly, product, onBack, on
             {stale && <Note tone="warn" icon="refresh" title="تغيّر المخزون منذ فتحت هذه الصفحة" action={<LeafButton size="small" kind="second" label="حدّث الأرقام" onPress={() => void load()} />} />}
             {!!error && <NotMore why={error} onRetry={() => void load()} />}
           </View>}
-          foot={op.is === "unknown" ? <LeafButton icon="refresh" label="تحقّق من طلبك السابق أولاً" onPress={() => show("review")} /> : <LeafButton testID="supply-review" soft={!items.length} disabled={readonly || !items.length || items.length > LINES} label={items.length > LINES ? "الحدّ 150 صنفاً في الطلب الواحد" : items.length ? `راجع الطلب: ${kinds(items.length)}، ${pieces(total)}` : "اختر ما تطلبه"} onPress={() => { set({ is: "idle" }); show("review"); }} />} />
+          foot={op.is === "unknown" ? <LeafButton icon="refresh" label="تحقّق من طلبك السابق أولاً" onPress={() => show("review")} /> : <LeafButton testID="supply-review" soft={!items.length} disabled={readonly || items.length > LINES} label={items.length > LINES ? "الحدّ 150 صنفاً في الطلب الواحد" : items.length ? `راجع الطلب: ${kinds(items.length)}، ${pieces(total)}` : "اختر ما تطلبه"} onPress={() => { if (!items.length) return toast.show({ title: "اختر ما تطلبه أولاً", message: "المس + بجانب الصنف، أو اختر الكميات المقترحة كلها.", meaning: "attention" }); set({ is: "idle" }); show("review"); }} />} />
       )}
       {window === "how" && report && <HowWindow captain={captain} warehouse={warehouse} onReport={(next) => { setReport(next); setRead(revision); }} onPick={(next) => { change(next); show(""); }} onClose={() => show("")} />}
       {window === "review" && rows && (
@@ -180,7 +180,7 @@ function HowWindow({ captain, warehouse, onReport, onPick, onClose }: { captain:
       <L>ما بعته في 14 يوماً على قدر المدة التي تختارها، مع ما تنتظره طلباتك، ناقص المتاح عندك وما هو في الطريق إليك وما طلبته من قبل.</L>
       <Segments role="radio" label="أيام التغطية" value={days} onChange={setDays} items={[{ key: "3", label: "يكفي 3 أيام" }, { key: "7", label: "يكفي 7 أيام" }]} />
       {error ? <NotMore why={error} onRetry={() => { fail(""); again(turn + 1); }} /> : lines === undefined ? <LinesSkeleton count={3} label="نراجع ما بعته وما هو في الطريق" /> : lines === null ? <Note tone="bad" icon="unavailable">بيانات غير مكتملة. لم تُعدّل الكميات.</Note>
-        : some.length ? <Facts items={some.map((x) => ({ label: `${x.row.name}، بعت ${x.sold}`, value: `اطلب ${x.qty}`, words: true }))} /> : <Note icon="checkc" tone="good">لا نقص متوقع في هذه المدة. لم نغيّر اختيارك.</Note>}
+        : some.length ? <Facts items={some.map((x) => ({ label: unbroken(`${x.row.name}، بعت\u00a0${x.sold}`), value: `اطلب ${x.qty}`, words: true }))} /> : <Note icon="checkc" tone="good">لا نقص متوقع في هذه المدة. لم نغيّر اختيارك.</Note>}
     </Win>
   );
 }

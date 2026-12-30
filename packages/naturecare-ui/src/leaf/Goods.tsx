@@ -86,14 +86,16 @@ export type GoodsRowProps = {
 };
 /** One product, one line of the paper. */
 export function GoodsRow({ block, image, title, bits = [], onPress, label, hint, testID, disabled, end, children, tight, style, role = "button", on, low }: GoodsRowProps) {
-  const c = useLeaf(), ground = useOnGround(), { width } = useWindowDimensions(), big = isBig(useLetters());
+  const c = useLeaf(), ground = useOnGround(), { width } = useWindowDimensions(), letters = useLetters(), big = isBig(letters);
   const says = bits.filter(Boolean).map((bit) => (typeof bit === "string" ? bit : (bit as { text: string }).text));
   // A stepper beside a long name in large letters on a narrow phone leaves no room for the name: it goes under it.
   const under = !!end && !low && big && width <= 400;
+  // Longer words than fit beside the stepper have the line, and it comes under them.
+  const need = Math.min(120, 6.6 * says.join("، ").length) * letters;
   const words = (
     <View style={{ flex: 1, minWidth: 0 }}>
       <L weight={600} numberOfLines={tight ? (big ? 3 : 2) : 4} style={tight ? { lineHeight: undefined } : undefined}>{unbroken(title)}</L>
-      {low ? <View style={[rtlRow, { alignItems: "center", gap: 8, minHeight: 50 }]}><View style={{ flex: 1, minWidth: 0 }}><GoodsBits items={bits} /></View>{end}</View> : <GoodsBits items={bits} />}
+      {low ? <View style={[rtlRow, { alignItems: "center", flexWrap: "wrap", columnGap: 8, minHeight: 50 }]}><View style={{ flexGrow: 1, flexShrink: 1, flexBasis: need, minWidth: 0 }}><GoodsBits items={bits} /></View><View style={{ marginRight: "auto" }}>{end}</View></View> : <GoodsBits items={bits} />}
       {children}
       {under && <View style={{ alignItems: "flex-end", marginTop: 6 }}>{end}</View>}
     </View>
@@ -115,8 +117,10 @@ export function GoodsRow({ block, image, title, bits = [], onPress, label, hint,
   return <Lit {...how} testID={testID} past={ground ? -5 : 10} style={[box, disabled && { opacity: 0.5 }, style]}>{line}</Lit>;
 }
 
-/** A size stays with its unit: «15 مل» never breaks between two lines. */
-export const unbroken = (name: string) => name.replace(/(\d) (?=مل|غ|حبة|حبات|قطع|ظرف|كبسول)/g, "$1\u00a0").replace(/(SPF) (?=\d)/g, "$1\u00a0");
+/** What is written on a filled surface, in every theme. */
+export const onFill = "#FFFFFF";
+/** A size stays with its unit and an hour with its half of the day: «15 مل», «4:27 م» never break between two lines. */
+export const unbroken = (name: string) => name.replace(/(\d) (?=مل|غ|حبة|حبات|قطع|ظرف|كبسول)/g, "$1\u00a0").replace(/(SPF) (?=\d)/g, "$1\u00a0").replace(/(:\d\d) (?=[مص])/g, "$1\u00a0");
 
 const WHOLE = 143, SHUT = 50;
 /** Adds a product and changes how many. It lies there whole from the start and only the leaf around it opens, so neither the line nor the plus moves. */
@@ -263,7 +267,7 @@ export function LeafSay({ top, label, word, figure, unit, sentence, children, te
           {!!unit && <L size={20} color={dew.soft}>{unit}</L>}
         </View>
       )}
-      {!!sentence && <L color={dew.soft}>{sentence}</L>}
+      {!!sentence && <L color={dew.soft}>{unbroken(sentence)}</L>}
       {children}
     </View>
   );
@@ -281,7 +285,7 @@ export function Happenings({ items, testID, style }: { items: Happened[]; testID
             {i > 0 && <View style={{ position: "absolute", top: -10, width: 2, height: 14, borderRadius: 1, backgroundColor: c.hair }} />}
             <View style={{ marginTop: 7, width: 14, height: 12, borderRadius: 6, borderBottomLeftRadius: 2, backgroundColor: i ? c.rule : c.action }} />
           </View>
-          <View style={{ flex: 1, minWidth: 0, paddingBottom: i === items.length - 1 ? 4 : 16 }}><L weight={700}>{x.title}</L>{!!x.note && <L size={14} color={c.muted}>{x.note}</L>}{!!x.more && <L size={14}>{x.more}</L>}</View>
+          <View style={{ flex: 1, minWidth: 0, paddingBottom: i === items.length - 1 ? 4 : 16 }}><L weight={700}>{x.title}</L>{!!x.note && <L size={14} color={c.muted}>{x.note}</L>}{!!x.more && <L size={14}>{unbroken(x.more)}</L>}</View>
         </View>
       ))}
     </View>

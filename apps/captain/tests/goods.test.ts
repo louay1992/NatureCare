@@ -45,6 +45,11 @@ test("the list by need is cut where what the rows share changes, and what has no
   assert.deepEqual(needGroups([]), []);
 });
 
+test("a kind whose stock changed under him joins the part it belongs to: no part is named twice", () => {
+  const rows = [row("أ", 2, 0, "low"), row("ب", 9, 0, "ok"), row("ج", 1, 0, "low"), row("د", 0, 0, "out"), row("هـ", 7, 0, "ok")];
+  assert.deepEqual(needGroups(rows).map((g) => [g.key, g.rows.map((r) => r.name)]), [["none", ["د"]], ["low", ["أ", "ج"]], ["ok", ["ب", "هـ"]]]);
+});
+
 test("a count is split into what differs, what agrees and what he has not counted", () => {
   const rows = [row("أ", 5, 0, "ok"), row("ب", 3, 0, "low"), row("ج", 2, 0, "low"), row("د", 0, 0, "out")];
   assert.deepEqual(countSplit(rows, { 0: 5, 1: 2, 3: 1 }), { gap: [1, 3], same: [0], left: [2], counted: 3 });
