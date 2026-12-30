@@ -49,7 +49,7 @@ export function SearchField({ value, onChange, label, placeholder, testID, autoF
       <TextInput ref={ref} testID={testID} accessibilityLabel={label} placeholder={placeholder ?? label} placeholderTextColor={c.muted} selectionColor={c.action} value={value} onChangeText={onChange} autoFocus={autoFocus} returnKeyType="search" onSubmitEditing={onSubmit}
         onFocus={() => setOn(true)} onBlur={() => setOn(false)}
         style={{ flex: 1, minWidth: 0, minHeight: 46, padding: 0, color: c.text, fontSize: 16 * scale, fontFamily: theme.font.regular, textAlign: "right", writingDirection: "rtl", ...({ outlineStyle: "none" } as object) }} />
-      {!!value && <Pressable accessibilityRole="button" accessibilityLabel="مسح البحث" onPress={() => onChange("")} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><LeafIcon name="x" size={19} color={c.muted} /></Pressable>}
+      {!!value && <Pressable accessibilityRole="button" accessibilityLabel="مسح البحث" onPress={() => onChange("")} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}><LeafIcon name="x" size={19} color={c.muted} /></Pressable>}
       {end}
     </View>
   );

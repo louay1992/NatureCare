@@ -3,9 +3,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, View, type StyleProp, type ViewStyle } from "react-native";
 import { native } from "../motion";
+import { landRun } from "../readableFade";
 import { useReduceMotion, useUITheme } from "../theme";
 import { POUNDS, QUIET, sizeWithin, widthOf } from "./figures";
-import { springOf } from "./spring";
+import { springOf, standsAfter } from "./spring";
 import { L, useLetters, type LeafWeight } from "./text";
 
 const figures = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -20,9 +21,9 @@ function Figure({ mark, look, wait, up, quick }: { mark: string; look: Look; wai
     if (!was) return;
     if (reduced) { at.setValue(1); return; }
     at.setValue(0);
-    const run = Animated.spring(at, { toValue: 1, delay: wait, ...springOf(quick ? "digitQuick" : "digit"), useNativeDriver: native, isInteraction: false });
-    run.start();
-    return () => run.stop();
+    // A figure that lost its motion would leave the old amount standing: it lands on the new one whatever the phone does.
+    const name = quick ? "digitQuick" : "digit";
+    return landRun(Animated.spring(at, { toValue: 1, delay: wait, ...springOf(name), useNativeDriver: native, isInteraction: false }), () => at.setValue(1), wait + standsAfter(name));
   }, [now, was, reduced, at, wait, quick]);
   const text = (value: string) => <L selectable={false} size={look.size} weight={look.weight} color={look.color} maxFontSizeMultiplier={1} numberOfLines={1} style={{ height: high, lineHeight: high, writingDirection: "ltr", fontVariant: ["tabular-nums"], flexShrink: 0 }}>{value}</L>;
   const way = up ? 1 : -1;

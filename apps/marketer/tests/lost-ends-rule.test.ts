@@ -7,6 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { endsIn, endsWaited } from "../../../packages/naturecare-ui/testing/endRule.ts";
 import { stale, unreviewed, type Reviewed } from "../../../packages/naturecare-ui/testing/handRule.ts";
+import { leafEnds } from "../../../packages/naturecare-ui/testing/leafReviewed.ts";
 import { root } from "../../../packages/naturecare-ui/testing/screenRig.ts";
 
 const marketer = "apps/marketer/src/live/", kit = "packages/naturecare-ui/src/";
@@ -37,6 +38,7 @@ const reviewed: Reviewed[] = [
   [marketer + "storefront/GardenPlant.tsx", "GardenPlant", "useAnimatedReaction", 2, "the plant's own growth counted for the garden, whose timeline has a deadline of its own"],
   [marketer + "storefront/controls.tsx", "Sheet", "withTiming", 2, "a timer of its own closes the sheet (the exit + 160 ms, or 300 ms)"],
   [marketer + "web/InstallInvite.tsx", "ShareCoach", "start", 1, "the browser only, driven from JavaScript, which always reports"],
+  ...leafEnds,
 ];
 const all = endsIn(["apps/marketer/src", "packages/naturecare-ui/src"]);
 

@@ -3,10 +3,11 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
 import { ease, native } from "../motion";
+import { landRun } from "../readableFade";
 import { useReduceMotion } from "../theme";
 import { lift, useLeaf } from "./colors";
 import { leaf } from "./shape";
-import { springOf } from "./spring";
+import { springOf, standsAfter } from "./spring";
 import { LeafIcon } from "./text";
 
 /** On or off, moving under the finger. */
@@ -14,9 +15,7 @@ function SwitchMark({ on }: { on: boolean }) {
   const c = useLeaf(), reduced = useReduceMotion(), at = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
     if (reduced) { at.setValue(on ? 1 : 0); return; }
-    const run = Animated.spring(at, { toValue: on ? 1 : 0, ...springOf("choice"), useNativeDriver: native, isInteraction: false });
-    run.start();
-    return () => run.stop();
+    return landRun(Animated.spring(at, { toValue: on ? 1 : 0, ...springOf("choice"), useNativeDriver: native, isInteraction: false }), () => at.setValue(on ? 1 : 0), standsAfter("choice"));
   }, [on, reduced, at]);
   return (
     <View style={{ width: 54, height: 34, borderRadius: 17, backgroundColor: c.art === "flat" ? c.field : c.rule, overflow: "hidden" }}>
@@ -28,9 +27,7 @@ function SwitchMark({ on }: { on: boolean }) {
 function CheckMark({ on }: { on: boolean }) {
   const c = useLeaf(), reduced = useReduceMotion(), at = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
-    const run = Animated.timing(at, { toValue: on ? 1 : 0, duration: reduced ? 1 : 160, easing: ease.out, useNativeDriver: native, isInteraction: false });
-    run.start();
-    return () => run.stop();
+    return landRun(Animated.timing(at, { toValue: on ? 1 : 0, duration: reduced ? 1 : 160, easing: ease.out, useNativeDriver: native, isInteraction: false }), () => at.setValue(on ? 1 : 0), 160);
   }, [on, reduced, at]);
   return (
     <View style={[{ width: 30, height: 28, borderWidth: 2, borderColor: on ? c.action : c.field, alignItems: "center", justifyContent: "center", overflow: "hidden" }, leaf("check")]}>

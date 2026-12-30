@@ -8,7 +8,7 @@ import { useReduceMotion } from "../theme";
 import { alpha, useLeaf } from "./colors";
 import { useFootHeight, type Feet } from "./feet";
 import { leaf } from "./shape";
-import { springOf } from "./spring";
+import { springOf, standsAfter } from "./spring";
 import { L, LeafIcon } from "./text";
 
 export type News = { text: string; error?: boolean; icon?: string; action?: { label: string; onPress: () => void } };
@@ -31,11 +31,7 @@ export function LeafToast({ news, at = "foot", inset, feet, aside = 0, settled =
   useEffect(() => {
     if (!shown) return;
     if (reduced) { seen.setValue(here ? 1 : 0); if (!here) setShown(null); return; }
-    if (here) {
-      const run = Animated.spring(seen, { toValue: 1, ...springOf("release"), useNativeDriver: native, isInteraction: false });
-      run.start();
-      return () => run.stop();
-    }
+    if (here) return landRun(Animated.spring(seen, { toValue: 1, ...springOf("release"), useNativeDriver: native, isInteraction: false }), () => seen.setValue(1), standsAfter("release"));
     return landRun(Animated.timing(seen, { toValue: 0, duration: 180, easing: ease.out, useNativeDriver: native, isInteraction: false }), () => setShown(null), 180);
   }, [here, shown, reduced, seen]);
   // Nothing under it takes a finger that was on its way when it came.
@@ -83,7 +79,7 @@ export function NetStrip({ title, note, action, icon = "clock", busy, onRetry, o
   const inside = [rtlRow, { flex: 1, minWidth: 0, minHeight: 44, gap: 10, paddingHorizontal: 9, paddingVertical: 3 }];
   return (
     <View testID={testID} accessibilityLiveRegion="polite" style={[rtlRow, { alignItems: "stretch", gap: 8, padding: 5, backgroundColor: tone === "bad" ? c.redFill : c.warnFill, boxShadow: "0px 14px 26px -16px rgba(58,34,0,0.6)" }, leaf("track")]}>
-      {onPress ? <Pressable accessibilityRole="button" onPress={onPress} style={inside}>{words}</Pressable> : <View style={inside}>{words}</View>}
+      {onPress ? <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [inside, pressed && { opacity: 0.7 }]}>{words}</Pressable> : <View style={inside}>{words}</View>}
       <Pressable accessibilityRole="button" accessibilityLabel={action} accessibilityState={{ busy: !!busy, disabled: !!busy }} disabled={busy} onPress={onRetry}
         style={({ pressed }) => [{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: small ? 8 : 13, backgroundColor: c.bg, opacity: busy ? 0.6 : pressed ? 0.78 : 1 }, leaf("small")]}>
         {small ? <LeafIcon name="refresh" size={24} color={ink} /> : <L size={14} weight={700} color={ink}>{action}</L>}

@@ -3,11 +3,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, View, type GestureResponderEvent } from "react-native";
 import { native } from "../motion";
+import { landRun } from "../readableFade";
 import { useReduceMotion } from "../theme";
 import { useLeaf } from "./colors";
 import { DayFlower } from "./Flower";
 import { useDew } from "./Ground";
-import { springOf } from "./spring";
+import { springOf, standsAfter } from "./spring";
 import { L } from "./text";
 
 export type PullProps = {
@@ -29,10 +30,13 @@ export function PullDown({ refreshing, onRefresh, failed, onArmed, atTop, onLeaf
   const [open, setOpen] = useState(0), [state, setState] = useState<"" | "run" | "done">("");
   const now = useRef({ onRefresh, onArmed, atTop, failed, busy: refreshing, armed: false, x: 0, y: 0 });
   useEffect(() => { Object.assign(now.current, { onRefresh, onArmed, atTop, failed }); }, [onRefresh, onArmed, atTop, failed]);
+  const landing = useRef<() => void>(undefined);
   const settle = useMemo(() => (to: number) => {
-    if (reduced) Animated.timing(pull, { toValue: to, duration: 120, useNativeDriver: native, isInteraction: false }).start();
-    else Animated.spring(pull, { toValue: to, ...springOf("fold"), useNativeDriver: native, isInteraction: false }).start();
+    landing.current?.();
+    landing.current = reduced ? landRun(Animated.timing(pull, { toValue: to, duration: 120, useNativeDriver: native, isInteraction: false }), () => pull.setValue(to), 120)
+      : landRun(Animated.spring(pull, { toValue: to, ...springOf("fold"), useNativeDriver: native, isInteraction: false }), () => pull.setValue(to), standsAfter("fold"));
   }, [pull, reduced]);
+  useEffect(() => () => landing.current?.(), []);
   // The app says when it fetches: also when something else asked for it (his finger is then not here, and the page does not move).
   const drawn = useRef(false);
   useEffect(() => {
@@ -64,6 +68,7 @@ export function PullDown({ refreshing, onRefresh, failed, onArmed, atTop, onLeaf
       // Where the finger went down is kept, and the touch is left to the list and its buttons.
       onStartShouldSetResponderCapture: (event: GestureResponderEvent) => { now.current.x = event.nativeEvent.pageX; now.current.y = event.nativeEvent.pageY; return false; },
       onMoveShouldSetResponderCapture: (event: GestureResponderEvent) => { const { dx, dy } = travel(event); return !now.current.busy && dy > 9 && dy > Math.abs(dx) * 1.4 && now.current.atTop(); },
+      onResponderGrant: () => landing.current?.(),
       onResponderMove: (event: GestureResponderEvent) => {
         const y = band(travel(event).dy - 9);
         pull.setValue(y);

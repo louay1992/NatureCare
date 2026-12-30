@@ -8,7 +8,8 @@ import { test } from "node:test";
 import { entrancesIn } from "../../../packages/naturecare-ui/testing/enteringRule.ts";
 import { endsIn } from "../../../packages/naturecare-ui/testing/endRule.ts";
 import { playsIn, stale, unreviewed, type Reviewed } from "../../../packages/naturecare-ui/testing/handRule.ts";
-import { endsReadable, nothing, staysAway, text, type Kit, type Scene } from "../../../packages/naturecare-ui/testing/lostAnimation.ts";
+import { leafEnds, leafPlays } from "../../../packages/naturecare-ui/testing/leafReviewed.ts";
+import { changing, el, endsReadable, nothing, staysAway, text, turn, type Kit, type Scene } from "../../../packages/naturecare-ui/testing/lostAnimation.ts";
 
 const captain = "apps/captain/src/ui/";
 /** Reviewed: file, the function, the value, how many plays, and why it may stay plain. */
@@ -19,8 +20,10 @@ const reviewed: Reviewed[] = [
   [captain + "Sheet.tsx", "stepBack", "steppedBack", 1, "the page behind a window, a little smaller: lost, it only stays where it was"],
   [captain + "Sheet.tsx", "Sheet", "a", 1, "a drag: the window the finger let go of comes back to its place, from where it is seen"],
   [captain + "primitives.tsx", "Motion", "a", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
+  ...leafPlays,
 ];
-const folders = ["apps/captain/src"];
+/** His pages, and the leaf kit they are made of. */
+const folders = ["apps/captain/src", "packages/naturecare-ui/src/leaf"];
 const all = playsIn(folders);
 
 test("nothing enters through Reanimated's `entering`", () => {
@@ -40,6 +43,7 @@ test("an entrance written by hand lands through the kit's landRun", () => {
 const ends: Reviewed[] = [
   [captain + "Reorder.tsx", "OneRow", "withSpring", 2, "a row let go in the list: awaitDrop delivers the drop at a deadline of its own"],
   [captain + "primitives.tsx", "Motion", "start", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
+  ...leafEnds,
 ];
 test("what waits for an animation's end lands through the kit", () => {
   const waiting = endsIn(folders), code = (file: string) => readFileSync(path.join(import.meta.dirname, "../src/ui", file), "utf8");
@@ -51,6 +55,10 @@ test("what waits for an animation's end lands through the kit", () => {
 });
 
 const scenes: Scene[] = [
+  { name: "an amount that changes (Amount)", reads: ["8"],
+    starts: (p, h, kit) => { changing(p, 45, 48, (value) => h(el(kit, "Amount"), { value, size: 24 } as never)); turn(p); } },
+  { name: "a word that passes (LeafToast)", reads: ["حُفظ موعد الطلب 48"],
+    starts: (p, h, kit) => p.show(h(el(kit, "LeafToast"), { news: { text: "حُفظ موعد الطلب 48" }, at: "foot", inset: 26 } as never)) },
   { name: "a step of a transfer between captains (PeerStage)", reads: ["راجع المبلغ"],
     starts: (p, h) => { const at = (step: string) => h(p.use<Kit>(captain + "PeerMotion").PeerStage as never, { stageKey: step } as never, text(p, step)); p.show(at("اكتب المبلغ")); p.render(at("راجع المبلغ")); } },
   { name: "a page laid over the captain's page (InnerPage)", reads: ["عدّ 3 قطع"],

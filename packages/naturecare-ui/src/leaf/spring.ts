@@ -33,6 +33,8 @@ export const SPRING = {
 export type SpringName = keyof typeof SPRING;
 
 export const springOf = (name: SpringName) => spring(SPRING[name][0], SPRING[name][1]);
+/** After this many milliseconds a spring certainly stands: for what has to land also when the phone loses the motion (landRun). */
+export const standsAfter = (name: SpringName) => Math.ceil((SPRING[name][0] / SPRING[name][1]) * 1500);
 
 /** The path of a spring that never swings past its place, as an easing: for what has to end at a known time. Its own duration is about 1.1 times
  *  the response the design gives the spring. */
