@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Chip, Ground, L, LeafButton, Note, Quantity, RoundButton, Squeeze, alpha, isBig, leaf, useLeaf, useLetters, type ButtonKind } from "@naturecare/ui";
+import { Chip, Ground, L, LeafButton, LeafIcon, Note, Quantity, RoundButton, Squeeze, alpha, isBig, leaf, useLeaf, useLetters, type ButtonKind } from "@naturecare/ui";
 import { damascusDay, dayLabel, shiftDay } from "../domain/operations34";
 import { dayChips, monthOf, otherHalf, pickAt, sayTime, startPick, turnHour, turnMinute, type Pick } from "../domain/pick-time";
 import type { Order } from "../domain/types";
@@ -150,6 +150,22 @@ function Month({ now, ahead, most, day, onAhead, onDay }: { now: number; ahead: 
           </Squeeze>
         ))}
       </View>
+    </Ground>
+  );
+}
+
+/** An amount that was, and what it becomes, beside each other with the way between them. */
+export function Became({ was, now, children, testID }: { was: { label: string; value: string }; now: { label: string; value: string }; children?: string; testID?: string }) {
+  const c = useLeaf(), side = (it: { label: string; value: string }, strong?: boolean) => (
+    <View accessible accessibilityLabel={`${it.label} ${it.value}`} style={{ flex: 1, minWidth: 0, alignItems: "center" }}>
+      <L center size={15} color={c.muted}>{it.label}</L>
+      <L center size={strong ? 23 : 21} weight={strong ? 800 : 700} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ lineHeight: undefined }}>{it.value}</L>
+    </View>
+  );
+  return (
+    <Ground testID={testID} style={{ paddingVertical: 14, paddingHorizontal: 16 }}>
+      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>{side(was)}<LeafIcon name="leftArrow" size={19} color={c.muted} />{side(now, true)}</View>
+      {!!children && <L center size={14} color={c.muted} style={{ marginTop: 8 }}>{children}</L>}
     </Ground>
   );
 }

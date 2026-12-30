@@ -27,6 +27,25 @@ type Props = {
   dock?: (node: React.ReactNode) => void;
   onClose?: () => void;
   onCancel?: () => void;
+  /** An app that draws this journey in its own pages. The requests, their guards and every state stay here; without it nothing changes. */
+  view?: (flow: PaymentFlow) => React.ReactNode;
+};
+/** Where the payment stands, and the acts it allows now, for `view`. */
+export type PaymentFlow = {
+  intent: TsaIntent;
+  stage: "code" | "paused" | "checking" | "delayed" | "offline" | "claimed" | "review" | "refused" | "expired" | "cancelled" | "paid";
+  /** The app is in front, so what counts seconds may count. */ front: boolean;
+  /** From his own verified wallet: no code, no search. */ personal: boolean;
+  /** The server still takes a report, a number or a cancellation from him. */ mutable: boolean;
+  /** A write runs. */ working: boolean;
+  error: string;
+  /** The last request had no answer. */ offline: boolean;
+  /** He said that it was sent, and the server has not kept it. */ unsaved: boolean;
+  panel: "watch" | "forgot" | "cancel";
+  open: (panel: "watch" | "forgot" | "cancel") => void;
+  tx: string; txValid: boolean; setTx: (value: string) => void; pasteTx: () => void;
+  sent: () => void; resend: () => void; find: () => void; cancel: () => void;
+  refresh: () => Promise<void>;
 };
 
 function Action({ label, onPress, testID, secondary, disabled, danger }: {
@@ -70,8 +89,7 @@ function ReceiptExample() {
 
 // Typing the code (even exactly) never acknowledges copying. Web paste events need a native listener
 // because RN Web filters DOM-only props. Native reads happen only on an explicit press.
-function ConfirmPaste({ paste, code, confirm }: Pick<Props, "paste"> & { code: string; confirm: () => void }) {
-  const t = useUITheme();
+export function useCodePaste({ paste, code, confirm }: Pick<Props, "paste"> & { code: string; confirm: () => void }) {
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [error, fail] = useState("");
   const check = (text: string) => text === code ? confirm() : fail("المحتوى الملصق لا يطابق الرمز. يرجى نسخه كاملاً.");
@@ -85,13 +103,23 @@ function ConfirmPaste({ paste, code, confirm }: Pick<Props, "paste"> & { code: s
     node.addEventListener("paste", pasted);
     return () => node.removeEventListener("paste", pasted);
   });
+  return {
+    input, error,
+    typed: () => fail("يجب لصق الرمز المنسوخ. الكتابة وحدها لا تؤكّد النسخ."),
+    fromClipboard: () => void paste().then(check, () => fail("تعذّر الوصول إلى الحافظة. يرجى السماح باللصق أو إعادة محاولة النسخ.")),
+  };
+}
+
+function ConfirmPaste(props: Pick<Props, "paste"> & { code: string; confirm: () => void }) {
+  const t = useUITheme();
+  const { input, error, typed, fromClipboard } = useCodePaste(props);
   return <View style={{ gap: 6 }}>
     {Platform.OS === "web" && <TextInput testID="tsa-manual" ref={input} accessibilityLabel="لصق رمز الدفع" value=""
       placeholder="لصق الرمز هنا لتأكيد النسخ" placeholderTextColor={t.inkSoft}
-      onChangeText={() => fail("يجب لصق الرمز المنسوخ. الكتابة وحدها لا تؤكّد النسخ.")}
+      onChangeText={typed}
       style={{ fontFamily: t.font.regular, color: t.ink, textAlign: "right", borderWidth: 1, borderRadius: t.radius.sm,
         borderColor: t.fieldLine ?? t.inkSoft, minHeight: 48, paddingHorizontal: 12 }} />}
-    <Action label="لصق الرمز من الحافظة" secondary onPress={() => void paste().then(check, () => fail("تعذّر الوصول إلى الحافظة. يرجى السماح باللصق أو إعادة محاولة النسخ."))} />
+    <Action label="لصق الرمز من الحافظة" secondary onPress={fromClipboard} />
     {!!error && <T size={13} color={t.danger} accessibilityLiveRegion="polite">{error}</T>}
   </View>;
 }
@@ -113,11 +141,10 @@ function useForeground(active: boolean) {
   return active && front;
 }
 
-function BeforeTransfer({ intent, captain, paste, copy, active, proceed }: Pick<Props, "intent" | "captain" | "paste" | "copy" | "active"> & { proceed: () => void }) {
-  const t = useUITheme();
+/** The code must be copied, and the notice stand for its ten seconds, before he may say that it was sent. */
+export function useTransferNotice(active: boolean) {
   const [elapsed, setElapsed] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [manual, setManual] = useState(false);
   const finished = elapsed >= noticeDuration;
   const clock = useRef(0);
   useEffect(() => {
@@ -127,7 +154,13 @@ function BeforeTransfer({ intent, captain, paste, copy, active, proceed }: Pick<
     const timer = setInterval(() => setElapsed(read()), 125);
     return () => { clearInterval(timer); clock.current = read(); };
   }, [active, finished]);
-  const ready = canProceed(elapsed, copied);
+  return { elapsed, finished, copied, setCopied, ready: canProceed(elapsed, copied) };
+}
+
+function BeforeTransfer({ intent, captain, paste, copy, active, proceed }: Pick<Props, "intent" | "captain" | "paste" | "copy" | "active"> & { proceed: () => void }) {
+  const t = useUITheme();
+  const [manual, setManual] = useState(false);
+  const { elapsed, finished, copied, setCopied, ready } = useTransferNotice(!!active);
   return <Landing from="left" style={{ gap: 12, padding: 14, borderRadius: t.radius.lg, backgroundColor: t.surface, borderWidth: 1, borderColor: t.frame ?? t.line }}>
     <View style={[rtlRow, { gap: 8 }]}>
       <View style={{ borderRadius: 16, padding: 10, backgroundColor: t.goldSoft }}><StateGlyph meaning="attention" /></View>
@@ -217,12 +250,12 @@ function PaymentReceipt({ intent, hidden }: Pick<Props, "intent" | "hidden">) {
   </Landing>;
 }
 
-function VerificationTiming({ value, active }: { value: NonNullable<TsaIntent["verification"]>; active: boolean }) {
-  const t = useUITheme();
-  const [seconds, setSeconds] = useState(value.next_seconds);
+/** What the server does with the transfer now, in words, or null when there is nothing to say. */
+export function useVerificationWord(value: TsaIntent["verification"], active: boolean) {
+  const [seconds, setSeconds] = useState(value?.next_seconds ?? null);
   useEffect(() => {
-    setSeconds(value.next_seconds);
-    if (!active || value.stage !== "waiting" || !value.next_seconds) return;
+    setSeconds(value?.next_seconds ?? null);
+    if (!active || value?.stage !== "waiting" || !value.next_seconds) return;
     const target = Date.now() + value.next_seconds * 1000;
     const timer = setInterval(() => {
       const remaining = Math.max(0, Math.ceil((target - Date.now()) / 1000));
@@ -231,10 +264,16 @@ function VerificationTiming({ value, active }: { value: NonNullable<TsaIntent["v
     }, 1000);
     return () => clearInterval(timer);
   }, [active, value]);
-  if (!active || value.stage === "delayed") return null;
-  const label = value.stage === "lookup" ? "نتحقّق من رقم العملية"
+  if (!active || !value || value.stage === "delayed") return null;
+  return value.stage === "lookup" ? "نتحقّق من رقم العملية"
     : value.stage === "reading" ? "نراجع الحوالات الواردة"
     : seconds && seconds > 0 ? `فحص السجل التالي بعد نحو ${seconds} ث` : "بانتظار تحديث السجل";
+}
+
+function VerificationTiming({ value, active }: { value: NonNullable<TsaIntent["verification"]>; active: boolean }) {
+  const t = useUITheme();
+  const label = useVerificationWord(value, active);
+  if (!label) return null;
   return <View testID="tsa-verification-stage" style={{ alignSelf: "center", borderRadius: t.radius.md,
     paddingHorizontal: 14, paddingVertical: 6, backgroundColor: t.brandSoft }}>
     <T center size={13} color={t.brand}>{label}</T>
@@ -343,7 +382,7 @@ function Payment(props: Props) {
     : intent.forgot ? "سُجّل رقم العملية. سنتابع التحقق حتى بعد الخروج."
     : "يمكنك إغلاق النافذة والعودة للطلب نفسه. نتابع التحقق في الخلفية، فلا تُعد التحويل.";
   const amount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(intent.amount);
-  const displayAddress = !dialog && destination && !intent.delayed;
+  const displayAddress = !props.view && !dialog && destination && !intent.delayed;
   const qr = useMemo(() => {
     if (!displayAddress) return null;
     try { return props.matrix(intent.wallet); } catch { return null; }
@@ -358,6 +397,16 @@ function Payment(props: Props) {
   }, [dock, working, dialog, destination]);
   const cancel = <Action testID="tsa-unsent" label="لم أرسل الحوالة" secondary disabled={working}
     onPress={() => { open(true); changePanel("cancel"); }} />;
+  if (props.view) return props.view({
+    intent, front, personal, mutable, working, error, offline, tx, txValid: numberValid,
+    stage: paid ? "paid" : review ? "review" : intent.rejected ? "refused" : failed ? "expired" : cancelled ? "cancelled"
+      : !checking ? intent.delayed ? "paused" : "code" : offline ? "offline" : intent.delayed ? "delayed" : intent.forgot ? "claimed" : "checking",
+    unsaved: mutable && reported && !intent.reported_at && !working,
+    panel: !mutable || panel === "final" ? "watch" : panel, open: changePanel,
+    setTx: edit, pasteTx: () => void paste().then(edit, () => fail("تعذّر اللصق. يمكن إدخال الرقم يدوياً.")),
+    sent: () => sent(), resend: () => { if (mutable) void run("sent"); }, find: () => { if (mutable && !personal && numberValid) void run("forgot", tx); },
+    cancel: () => { if (mutable) void run("cancel"); }, refresh: () => run("get"),
+  });
   // Only a server response may replace this surface with a receipt.
   return <View style={{ gap: 12 }} testID="tsa-payment">
     <TransferAmount intent={intent} hidden={hidden} badge={qr && <View style={{ borderRadius: 14, overflow: "hidden", alignSelf: "center" }}>

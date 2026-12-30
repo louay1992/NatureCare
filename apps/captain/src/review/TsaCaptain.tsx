@@ -154,7 +154,7 @@ function Review({ toggle }: { toggle: () => void }) {
           <Text style={{ fontWeight: "700", fontSize: 18 }}>طلب البيع #{order.order_no} · {money(order.total)}</Text>
           <Text>{adminPaymentNote(order)}</Text>
           {delivered ? <Text style={{ color: colors.green, fontWeight: "700" }}>تمّ التسليم التجريبي · تحصيل صفر</Text>
-            : <Button testID="demo-sale" label={paid ? "مراجعة التسليم" : "دفع الزبون عند الباب"} icon="truck" onPress={() => go("door")} />}
+            : <Button testID="demo-sale" label={paid ? "مراجعة التسليم" : "دفع الزبون عند الاستلام"} icon="truck" onPress={() => go("door")} />}
         </Card>
         <Text style={s.muted}>البيانات افتراضية وتُمسح عند تحديث الصفحة. يمكنك تجربة الدفع والانتظار والتعارض دون حساب أو اتصال بشام كاش.</Text>
         <Button label="بدء تجربة جديدة" icon="refresh" outline onPress={() => { reset(makeReview()); deliver(false); }} />

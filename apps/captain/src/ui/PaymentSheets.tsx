@@ -1,15 +1,17 @@
-// Legacy confirmations and payment-method selection. Managed orders use ManagedPaymentSheet instead.
+// The customer's payment on the order: how it stands, that a transfer reached the captain's own account, and another way to pay. A transfer to
+// the administration has its own page (./ManagedPaymentSheet). How an amount is reached, and whether a method is allowed, is the server's.
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Landing, ChoiceCards, SkeletonBlock, StateGlyph } from "@naturecare/ui";
-import type { ChoiceOption } from "@naturecare/ui";
-import { Button, Icon, Sheet, Text, toneColors, useTheme } from "./primitives";
-import { StateButton } from "./StateButton";
-import { adminPayment, paymentAction, doorLine, money, paymentLabels, paymentPills, type PaymentPill } from "../domain/model";
-import { methodChange, shippingMethodGlow, shippingMethodTitles, type MethodChange, type MethodQuote } from "../domain/shipping";
+import { Field, Ground, L, LeafButton, Note, Row, SkeletonBlock, StateWord, useLeaf } from "@naturecare/ui";
+import { adminPayment, doorLine, money, paymentAction, paymentPills } from "../domain/model";
+import { methodChange, type MethodQuote } from "../domain/shipping";
+import { HIDDEN } from "../domain/stand";
+import { methodRows, methodSays } from "../domain/transfer";
 import type { Order, PaymentMethod } from "../domain/types";
 import { api, type PaymentResult } from "../services/api";
+import { Sheet } from "./Sheet";
+import { Became, Foot, SaveButton, afterDone, useSave, who } from "./WindowParts";
 
 type Account = { code: string; account_name: string | null } | null;
 function useAccount() {
@@ -22,226 +24,95 @@ function useAccount() {
   return account;
 }
 
-/** Door delivery and payment tags (nothing for a street, cash order). */
+const tones = { info: "info", warning: "warn", success: "good" } as const;
+/** Where it is delivered and how it is paid, in a word each (nothing for a cash order in the street), and the act on the payment. */
 export function PaymentPills({ order, onConfirm, testID }: { order: Order; onConfirm?: () => void; testID?: string }) {
-  const { colors, s } = useTheme();
-  const pills = paymentPills(order);
-  if (!pills.length) return null;
-  const pill = (p: PaymentPill) => {
-    const c = toneColors(colors, p.tone);
-    return (
-      <View key={p.key} testID={(testID || "pay-" + order.id) + "-" + p.key} accessible accessibilityLabel={p.label}
-        style={[s.row, { gap: 5, minHeight: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: c.fill, maxWidth: "100%" }]}>
-        <Icon name={p.icon} size={14} color={c.ink} />
-        <Text numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 21, fontWeight: "700", color: c.ink, flexShrink: 1 }}>{p.label}</Text>
-      </View>
-    );
-  };
+  const words = paymentPills(order);
+  if (!words.length) return null;
   return (
-    <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
-      {pills.map(pill)}
-      {onConfirm && (adminPayment(order) || pills.some((p) => p.key === "awaiting")) && (
-        <Pressable testID={"confirm-payment-" + order.id} accessibilityRole="button" accessibilityLabel={paymentAction(order) + " للطلب " + order.order_no} onPress={onConfirm}
-          hitSlop={{ top: 8, bottom: 8 }} style={({ pressed }) => [s.row, { gap: 5, minHeight: 44, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.action, opacity: pressed ? 0.75 : 1 }]}>
-          <Icon name={adminPayment(order) ? "wallet" : "checkc"} size={14} color="#fff" />
-          <Text style={{ fontSize: 12.5, lineHeight: 21, fontWeight: "700", color: "#fff" }}>{paymentAction(order)}</Text>
-        </Pressable>
-      )}
+    <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 4 }}>
+      {words.map((w) => <StateWord key={w.key} testID={(testID || "pay-" + order.id) + "-" + w.key} icon={w.icon} label={w.label} tone={tones[w.tone]} />)}
+      {onConfirm && (adminPayment(order) || words.some((w) => w.key === "awaiting")) && <LeafButton testID={"confirm-payment-" + order.id} size="small" kind="second" icon={adminPayment(order) ? "wallet" : "checkc"} label={paymentAction(order)} name={paymentAction(order) + " للطلب " + order.order_no} onPress={onConfirm} />}
     </View>
   );
 }
 
 function AccountBox({ account }: { account: Account | undefined }) {
-  const { colors, s } = useTheme();
-  if (account === undefined) return <View style={{ gap: 6 }} accessibilityLabel="جارٍ تحميل حسابك في شام كاش"><SkeletonBlock height={16} width="50%" /><SkeletonBlock height={40} /></View>;
-  if (!account) return (
-    <View style={[s.notice, { gap: 4 }]}>
-      <Text style={{ fontWeight: "700" }}>لا يوجد رمز شام كاش لحسابك</Text>
-      <Text style={s.muted}>تضيفه الإدارة من ملفك في لوحة الإدارة.</Text>
-    </View>
-  );
+  const c = useLeaf();
+  if (account === undefined) return <View accessibilityLabel="جارٍ تحميل حسابك في شام كاش"><SkeletonBlock height={78} /></View>;
+  if (!account) return <Note icon="info" tone="warn" title="لا حساب شام كاش مسجّل لك">تضيفه الإدارة إلى ملفك. أكّد فقط ما رأيته في حسابك.</Note>;
   return (
-    <View style={{ gap: 2, padding: 12, borderRadius: 14, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.primary, backgroundColor: colors.soft }}>
-      <Text style={[s.muted, { fontSize: 12 }]}>حسابك في شام كاش</Text>
-      <Text selectable testID="captain-shamcash-code" style={{ fontSize: 20, lineHeight: 32, fontWeight: "700", textAlign: "center", writingDirection: "ltr" }}>{account.code}</Text>
-      {!!account.account_name && <Text style={[s.muted, { textAlign: "center", fontSize: 12 }]}>باسم {account.account_name}</Text>}
-    </View>
+    <Ground style={{ paddingVertical: 14, paddingHorizontal: 16 }}>
+      <L size={14} color={c.muted}>حسابك في شام كاش</L>
+      <L selectable testID="captain-shamcash-code" size={20} weight={700} style={{ writingDirection: "ltr", textAlign: "right" }}>{account.code}</L>
+      {!!account.account_name && <L size={14} color={c.muted}>باسم {account.account_name}</L>}
+    </Ground>
   );
 }
 
-/** «تأكيد الدفع»: the captain saw the transfer in his Sham Cash account. `forDelivery` explains why delivery waits. */
-export function PaymentConfirmSheet({ order, currency, forDelivery, onClose, onDone, onChangeMethod }: {
-  order: Order; currency: string; forDelivery?: boolean; onClose: () => void; onDone: (r: PaymentResult) => void; onChangeMethod: () => void;
+/** «هل وصل المبلغ إلى حسابك؟»: he saw the transfer in his own Sham Cash account. `forDelivery` explains why the delivery waits. */
+export function PaymentConfirmSheet({ order, currency, hidden, forDelivery, onClose, onDone, onChangeMethod }: {
+  order: Order; currency: string; hidden?: boolean; forDelivery?: boolean; onClose: () => void; onDone: (r: PaymentResult) => void; onChangeMethod: () => void;
 }) {
-  const { colors, s } = useTheme();
-  const account = useAccount();
-  const [error, setError] = useState("");
-  const request = useRef(randomUUID());
-  const door = doorLine(order.door_address);
+  const c = useLeaf(), account = useAccount(), save = useSave(), request = useRef(randomUUID()), [shown, setShown] = useState(false), hide = !!hidden && !shown, door = doorLine(order.door_address), busy = !!(save.run || save.done);
   return (
-    <Sheet title="تأكيد الدفع" onClose={onClose} footer={
-      <View style={{ gap: 8 }}>
-        {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-        <StateButton testID="payment-confirm" label="تأكيد استلام الدفع" icon="checkc" savingLabel="جارٍ التأكيد…" doneLabel="تم تأكيد الدفع"
-          onPress={async () => {
-            setError("");
-            try { const r = await api.confirmPayment(order.id, request.current); setTimeout(() => onDone(r), 700); }
-            catch (e) { setError((e as Error).message); request.current = randomUUID(); throw e; }
-          }} />
-        <StateButton outline testID="payment-open-method" label="تغيير طريقة الدفع" icon="swap" onPress={async () => onChangeMethod()} />
-      </View>
+    <Sheet title="هل وصل المبلغ إلى حسابك؟" detail={who(order)} onClose={onClose} closeDisabled={busy} footer={
+      <Foot error={save.error}>
+        {hide ? <LeafButton testID="payment-show" icon="eye" label="أظهر المبلغ قبل التأكيد" onPress={() => setShown(true)} />
+          : <SaveButton save={save} id="confirm" testID="payment-confirm" icon="check" label={`وصل ${money(order.total, currency)}، أكّده`} doneLabel="تأكّد الدفع" act={async () => {
+            try { const r = await api.confirmPayment(order.id, request.current); afterDone(() => onDone(r)); }
+            catch (e) { request.current = randomUUID(); throw e; }
+          }} />}
+        <LeafButton kind="second" testID="payment-open-method" icon="cash" label="غيّر طريقة الدفع" disabled={busy} onPress={onChangeMethod} />
+      </Foot>
     }>
-      <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name}</Text>
-      {forDelivery && (
-        <View testID="payment-before-delivery" style={[s.row, { gap: 10, padding: 12, borderRadius: 14, backgroundColor: toneColors(colors, "warning").fill }]}>
-          <StateGlyph meaning="attention" size={30} />
-          <Text style={{ flex: 1, color: toneColors(colors, "warning").ink, fontWeight: "700" }}>لم يُؤكَّد الدفع المسبق بعد. أكّد استلام التحويل أو غيّر طريقة الدفع قبل التسليم.</Text>
-        </View>
-      )}
-      <View style={{ alignItems: "center", gap: 2, paddingVertical: 6 }}>
-        <Text style={s.muted}>المبلغ المطلوب تحويله</Text>
-        <Text style={{ fontSize: 28, lineHeight: 42, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{money(order.total, currency)}</Text>
-        <PaymentPills order={order} testID="payment-sheet" />
+      {forDelivery && <Note testID="payment-before-delivery" icon="hourglass" tone="warn" title="لم يتأكد الدفع المسبق بعد">أكّد وصول التحويل، أو غيّر طريقة الدفع، قبل التسليم.</Note>}
+      <View accessible accessibilityLabel={`المبلغ المطلوب تحويله: ${hide ? "مخفي" : money(order.total, currency)}`}>
+        <L color={c.muted}>المبلغ المطلوب تحويله</L>
+        <L size={32} weight={800} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ lineHeight: undefined }}>{hide ? HIDDEN : money(order.total, currency)}</L>
       </View>
       <AccountBox account={account} />
-      {!!door && <Text style={s.muted}>العنوان: {door}</Text>}
-      <View style={{ gap: 4 }}>
-        <Text style={{ fontWeight: "700" }}>بعد التأكيد</Text>
-        <Text style={s.muted}>• لا تحصيل عند الباب، والتسليم كالمعتاد.</Text>
-        <Text style={s.muted}>• يبقى ثمن المنتجات على عهدتك للإدارة كالمعتاد، وأجرتك محفوظة.</Text>
-        <Text style={s.muted}>• تُبلَّغ المسوّقة بأن الطلب مدفوع.</Text>
-      </View>
+      {!!door && <L color={c.muted}>{door}</L>}
+      <L>بعد التأكيد لا تحصّل شيئاً من الزبون، وتسلّمه كالمعتاد. ثمن المنتجات يبقى على عهدتك للإدارة، وأجرتك محفوظة، وتعرف المسوّقة أن الطلب مدفوع.</L>
     </Sheet>
   );
 }
 
-/** «تغيير طريقة الدفع»: shown to the administration and the marketer with the captain's reason. A shipping order offers cash
- *  to the company or Sham Cash prepaid to the administration's code; before saving, the officer sees the collection fee
- *  the change adds or removes and the new total, and confirms it (owner, 2 December 2026). */
-export function PaymentMethodSheet({ order, currency, onClose, onDone }: { order: Order; currency?: string; onClose: () => void; onDone: (r: PaymentResult, message?: string) => void }) {
-  const { colors, s } = useTheme();
-  const ship = order.fulfillment_type === "shipping";
-  const current = order.payment_method ?? "cash";
-  const [method, setMethod] = useState<PaymentMethod>(current);
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  // The server's answer for the chosen method (undefined while it loads, null when it failed).
-  const [answer, setAnswer] = useState<{ method: PaymentMethod; quote: MethodQuote | null } | null>(null);
-  const quote = answer && answer.method === method ? answer.quote : undefined;
-  const [confirming, setConfirming] = useState(false);
-  const request = useRef(randomUUID());
+/** «كيف سيدفع الزبون؟». A parcel has two ways; before he saves one he sees the collection fee it adds or drops, and the new amount
+ *  (owner, 2 December 2026). The administration and the marketer read his reason. */
+export function PaymentMethodSheet({ order, currency, hidden, onClose, onDone }: { order: Order; currency?: string; hidden?: boolean; onClose: () => void; onDone: (r: PaymentResult, message?: string) => void }) {
+  const c = useLeaf(), save = useSave(), ship = order.fulfillment_type === "shipping", current = order.payment_method ?? "cash", show = (n: number) => (hidden ? HIDDEN : money(n, currency));
+  const [method, setMethod] = useState<PaymentMethod>(current), [note, setNote] = useState(""), [again, setAgain] = useState(0);
+  // The server's answer for the chosen method: undefined while it loads, null when it failed.
+  const [answer, setAnswer] = useState<{ method: PaymentMethod; quote: MethodQuote | null; error?: string } | null>(null), quote = answer && answer.method === method ? answer.quote : undefined, request = useRef(randomUUID());
   useEffect(() => {
     if (!ship || method === current) return;
     let live = true;
-    api.paymentMethodQuote(order.id, method).then((q) => { if (live) setAnswer({ method, quote: q }); })
-      .catch((e) => { if (live) { setAnswer({ method, quote: null }); setError((e as Error).message); } });
+    api.paymentMethodQuote(order.id, method).then((q) => { if (live) setAnswer({ method, quote: q }); }).catch((e) => { if (live) setAnswer({ method, quote: null, error: (e as Error).message }); });
     return () => { live = false; };
-  }, [ship, method, current, order.id]);
-  const change = ship && quote ? methodChange(quote, currency) : null;
-  const option = (key: PaymentMethod, detail: string, icon: string, extra: Partial<ChoiceOption<PaymentMethod>> = {}) => ({
-    key, title: ship ? shippingMethodTitles[key] : paymentLabels[key], detail: key === current ? "الطريقة الحالية · " + detail : detail,
-    icon: <Icon name={icon} size={18} color={colors.primary} />, testID: "method-" + key,
-    ...extra,
-  });
-  const save = async () => {
-    setError("");
-    try { const r = await api.changePaymentMethod(order.id, method, note, request.current); setTimeout(() => onDone(r, change?.done), 700); }
-    catch (e) { setError((e as Error).message); request.current = randomUUID(); throw e; }
+  }, [ship, method, current, order.id, again]);
+  const rows = methodRows(order, show(Number(order.total))), other = method !== current, change = ship && quote ? methodChange(quote, currency) : null, says = ship && quote ? methodSays(quote, show) : null, busy = !!(save.run || save.done);
+  const to = rows.find((r) => r.key === method)?.title ?? "", label = says && quote && says.moved && !hidden ? `غيّرها، ويصير ${money(Number(quote.total_after), currency)}` : `غيّرها إلى ${to}`;
+  const act = async () => {
+    try { const r = await api.changePaymentMethod(order.id, method, note, request.current); afterDone(() => onDone(r, change?.done)); }
+    catch (e) { request.current = randomUUID(); throw e; }
   };
-  // A shipping change that moves the money waits for the officer's confirmation of the fee and the new total.
-  const needsConfirm = !!change && (change.fee !== null || !!change.reconfirm);
   return (
-    <Sheet title={confirming ? "تأكيد تغيير طريقة الدفع" : "تغيير طريقة الدفع"} onClose={onClose} footer={
-      <View style={{ gap: 8 }}>
-        {!!error && <Text accessibilityRole="alert" style={{ color: colors.red }}>{error}</Text>}
-        {needsConfirm && !confirming
-          ? <Button testID="payment-method-review" label="مراجعة التغيير" icon="checkc" disabled={!quote} onPress={() => setConfirming(true)} />
-          : <StateButton testID="payment-method-save" label={confirming && change ? change.confirm : "حفظ طريقة الدفع"} icon="checkc" doneLabel="حُفظت الطريقة"
-              disabled={method === current || (ship && quote === undefined)} onPress={save} />}
-        {confirming && <Button testID="payment-method-back" label="رجوع" outline onPress={() => setConfirming(false)} />}
-      </View>
+    <Sheet title={ship ? "طريقة دفع الزبون" : "كيف سيدفع الزبون؟"} detail={who(order)} onClose={onClose} closeDisabled={busy} footer={
+      <Foot error={save.error}>{other ? <SaveButton save={save} id="method" testID="payment-method-save" icon="check" label={label} doneLabel="تغيّرت الطريقة" disabled={ship && quote === undefined} act={act} /> : <LeafButton kind="second" testID="payment-method-keep" label="أبقِ الطريقة الحالية" onPress={onClose} />}</Foot>
     }>
-      <Text style={s.muted}>الطلب #{order.order_no} · {order.customer_name}</Text>
-      {confirming && change ? <MethodConfirm change={change} from={ship ? shippingMethodTitles[current] : paymentLabels[current]} to={ship ? shippingMethodTitles[method] : paymentLabels[method]} /> : <>
-        <ChoiceCards label="طريقة الدفع" value={method} testID="payment-methods" onChange={(k) => { setError(""); setConfirming(false); setMethod(k); request.current = randomUUID(); }} options={ship ? [
-          option("cash", "يدفع الزبون الإجمالي لشركة الشحن عند الاستلام من فرعها.", "wallet", { glow: shippingMethodGlow.cash }),
-          option("shamcash_prepaid", "يدفع الزبون للإدارة قبل الشحن. انتظر تأكيد وصول الحوالة.", "hourglass", { glow: shippingMethodGlow.shamcash_prepaid }),
-        ] : [
-          option("cash", "يدفع الزبون نقداً عند التسليم.", "wallet"),
-          option("shamcash_cod", "يدفع الزبون عند الباب عبر شام كاش وفق وجهة الطلب.", "wallet"),
-          option("shamcash_prepaid", "يحوّل الزبون قبل التوصيل. انتظر تأكيد وصول الحوالة.", "hourglass"),
-        ]} />
-        {ship && method !== current && (quote === undefined
-          ? <View testID="method-change-loading" accessibilityLabel="جارٍ حساب أثر التغيير" style={{ gap: 6 }}><SkeletonBlock height={16} width="60%" /><SkeletonBlock height={44} /></View>
-          : change && <ChangeSummary key={method} change={change} />)}
-        <TextInput testID="payment-method-note" accessibilityLabel="سبب التغيير" placeholder="سبب التغيير (يظهر للإدارة والمسوّقة)" placeholderTextColor={colors.muted}
-          multiline value={note} onChangeText={setNote} maxLength={500} style={[s.input, { minHeight: 70, textAlignVertical: "top" }]} />
-        <View style={[s.row, { gap: 8 }]}>
-          <Icon name="bell" size={16} color={colors.muted} />
-          <Text style={[s.muted, { flex: 1, fontSize: 13 }]}>{ship ? "يصل التغيير للإدارة والمسوّقة مع مبلغ رسوم التحصيل والإجمالي الجديد، ويظهر في سجل الطلب." : "يصل التغيير للإدارة والمسوّقة، ويظهر في سجل الطلب."}</Text>
-        </View>
-      </>}
+      <View testID="payment-methods" accessibilityRole="radiogroup" accessibilityLabel="طريقة الدفع">
+        {rows.map((r) => <Row key={r.key} testID={"method-" + r.key} icon={r.icon} title={r.title} note={r.key === current ? `الطريقة الحالية. ${r.note}` : r.note} mark="radio" on={method === r.key} disabled={busy}
+          onPress={() => { if (method === r.key) return; save.clear(); setMethod(r.key); request.current = randomUUID(); }} />)}
+      </View>
+      {other && ship && (quote === undefined ? <View testID="method-change-loading" accessibilityLabel="نحسب المبلغ الجديد"><SkeletonBlock height={106} /></View>
+        : !quote ? <Note icon="info" tone="bad" alert title="لم نعرف كم يصير المبلغ" action={<LeafButton kind="second" size="small" icon="refresh" label="حاول ثانية" onPress={() => { setAnswer(null); setAgain((n) => n + 1); }} />}>{answer?.error || "تعذّر الحساب الآن."}</Note>
+        : <>
+          {says!.moved ? <Became testID="method-change-summary" was={{ label: "المبلغ كان", value: hidden ? HIDDEN : money(Number(quote.total_before), "") }} now={{ label: "يصير", value: hidden ? HIDDEN : money(Number(quote.total_after), "") }}>{says!.fee}</Became>
+            : <L testID="method-change-summary" color={c.muted}>{says!.fee}</L>}
+          {!!says!.agree && <Note testID="method-reconfirm" icon="phone" tone="warn" title="يعود الطلب إلى «أكّد مع الزبون»">{says!.agree}</Note>}
+        </>)}
+      {other && <Field testID="payment-method-note" label="سبب التغيير، تراه الإدارة والمسوّقة" name="سبب التغيير" placeholder="مثلاً: طلب الزبون الدفع مسبقاً" value={note} onChangeText={setNote} maxLength={500} editable={!busy} multiline help="يظهر التغيير في سجل الطلب" />}
     </Sheet>
-  );
-}
-
-/** The fee and the total before and after a change, under the cards. It rises into place (200ms, ease out). */
-function ChangeSummary({ change }: { change: MethodChange }) {
-  const { colors, s } = useTheme();
-  const tone = toneColors(colors, change.fee === "added" ? "warning" : change.fee ? "success" : "info");
-  return (
-    <Landing testID="method-change-summary" from={{ y: 6 }} ms={200} style={{ gap: 6, padding: 12, borderRadius: 14, backgroundColor: tone.fill }}>
-      <Text style={{ fontWeight: "700", color: tone.ink }}>{change.headline}</Text>
-      <AmountChange rows={change.rows} />
-      {!!change.reconfirm && <Text style={[s.muted, { fontSize: 13 }]}>{change.reconfirm}</Text>}
-    </Landing>
-  );
-}
-
-function AmountChange({ rows }: { rows: MethodChange["rows"] }) {
-  const { s } = useTheme();
-  if (!rows.length) return null;
-  return (
-    <View style={{ gap: 2 }}>
-      {rows.map(([label, before, after]) => (
-        <View key={label} accessible accessibilityLabel={`${label}: ${before} يصبح ${after}`} style={[s.row, { alignItems: "baseline", gap: 6 }]}>
-          <Text style={[s.muted, { flex: 1, fontSize: 13 }]}>{label}</Text>
-          <Text style={{ fontSize: 13, fontVariant: ["tabular-nums"], textDecorationLine: "line-through", opacity: 0.6 }}>{before}</Text>
-          <Text style={{ fontSize: 13 }}>←</Text>
-          <Text style={{ fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{after}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** The confirmation step: what changes, the fee and the total, and what happens next. */
-function MethodConfirm({ change, from, to }: { change: MethodChange; from: string; to: string }) {
-  const { colors, s } = useTheme();
-  const tone = toneColors(colors, change.fee === "added" ? "warning" : "success");
-  return (
-    <View testID="method-confirm" style={{ gap: 12 }}>
-      <View style={[s.row, { gap: 10, padding: 12, borderRadius: 14, backgroundColor: tone.fill }]}>
-        <StateGlyph meaning={change.fee === "added" ? "attention" : "done"} size={30} />
-        <Text style={{ flex: 1, color: tone.ink, fontWeight: "700" }}>{change.headline}</Text>
-      </View>
-      <View accessible accessibilityLabel={`طريقة الدفع: ${from} تصبح ${to}`} style={[s.row, { gap: 6 }]}>
-        <Text style={[s.muted, { flex: 1 }]}>طريقة الدفع</Text>
-        <Text style={{ opacity: 0.6 }}>{from}</Text>
-        <Text>←</Text>
-        <Text style={{ fontWeight: "700" }}>{to}</Text>
-      </View>
-      <AmountChange rows={change.rows} />
-      {!!change.reconfirm && (
-        <View testID="method-reconfirm" style={[s.row, { gap: 8 }]}>
-          <Icon name="phone" size={16} color={colors.muted} />
-          <Text style={[s.muted, { flex: 1, fontSize: 13 }]}>{change.reconfirm}</Text>
-        </View>
-      )}
-      <View style={[s.row, { gap: 8 }]}>
-        <Icon name="bell" size={16} color={colors.muted} />
-        <Text style={[s.muted, { flex: 1, fontSize: 13 }]}>تصل المسوّقة والإدارة رسالة: تغيّرت طريقة الدفع{change.fee === "added" && change.rows[0] ? " وأُضيفت رسوم تحصيل بقيمة " + change.rows[0][2] : change.fee === "removed" ? " وأُلغيت رسوم التحصيل" : ""}.</Text>
-      </View>
-    </View>
   );
 }

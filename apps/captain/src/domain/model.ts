@@ -83,7 +83,7 @@ export function paymentAction(o: OrderPayment) {
 }
 export function adminPaymentNote(o: OrderPayment) {
   if (o.tsa_review && o.payment_status !== "paid") return "الحوالة قيد مراجعة الإدارة. لا تُعد التحويل ولا تدفع نقداً.";
-  return o.payment_status === "paid" ? "دُفع للإدارة عبر شام كاش. لا تحصيل عند الباب." :
+  return o.payment_status === "paid" ? "دُفع للإدارة عبر شام كاش. لا مبلغ يُدفع عند الاستلام." :
     "الدفع عبر شام كاش للإدارة مباشرة. إذا أُرسل المبلغ فلا تُعد التحويل.";
 }
 /** An electronic order has a price but never adds to the captain's collectible amount, even while under review. */
@@ -130,7 +130,7 @@ export type PaymentPill = { key: string; label: string; tone: "info" | "warning"
 /** Door delivery and the payment method with its state, for cards and details (nothing for street cash). */
 export function paymentPills(o: OrderPayment & Partial<Pick<Order, "delivery_mode">>): PaymentPill[] {
   const out: PaymentPill[] = [];
-  if (o.delivery_mode === "door") out.push({ key: "door", label: "لباب المنزل", tone: "info", icon: "home" });
+  if (o.delivery_mode === "door") out.push({ key: "door", label: "توصيل إلى المنزل", tone: "info", icon: "home" });
   if (adminPayment(o)) out.push(o.payment_status === "paid"
     ? { key: "paid", label: "مدفوع للإدارة · لا تحصيل", tone: "success", icon: "checkc" }
     : { key: "awaiting", label: o.tsa_review ? "قيد المراجعة · لا تحصّل" : "شام كاش للإدارة", tone: "warning", icon: "hourglass" });
@@ -166,7 +166,7 @@ export function orderShareText(order: Pick<Order, "order_no" | "customer_name" |
   if (adminPayment(order)) return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالإجمالي: ${money(order.total, currency)}\n${adminPaymentNote(order)}`;
   return `طلب #${order.order_no}\n${order.customer_name}\n${order.order_items.map((i) => i.products.name + " × " + i.qty).join("\n")}\nالمطلوب: ${money(cashDue(order), currency)}`
     + (walletPaid(order) ? "\nمدفوع من الرصيد شاملاً التوصيل؛ لا تحصيل نقدي من المستلمة." : "")
-    + (prepaidPaid(order) ? "\nمدفوع مسبقاً بشام كاش؛ لا تحصيل عند الباب." : order.payment_method === "shamcash_cod" ? "\nالدفع بشام كاش عند الاستلام." : "");
+    + (prepaidPaid(order) ? "\nمدفوع مسبقاً بشام كاش؛ لا مبلغ يُدفع عند الاستلام." : order.payment_method === "shamcash_cod" ? "\nالدفع بشام كاش عند الاستلام." : "");
 }
 export function money(value: unknown, currency = "ل.س") {
   return (

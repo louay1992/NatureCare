@@ -2978,19 +2978,19 @@ function AppContent() {
         return <GoneSheet onClose={close}>تغيّر الطلب وأنت هنا. راجعه من جديد قبل أي إجراء، ولا تحصّل مبلغاً آخر.</GoneSheet>;
       }
       if (overlay.kind === "payment" && adminPayment(o)) {
-        return <ManagedPaymentSheet request={api.tsaPayment} key={o.id} source={{ order: o, onMethod: () => setOverlay({ kind: "payment-method", order: o }) }}
+        return <ManagedPaymentSheet request={api.tsaPayment} key={o.id} source={{ order: o, onMethod: () => setOverlay({ kind: "payment-method", order: o }), onDecide: () => setOverlay({ kind: "decision", order: o }) }}
           hidden={prefs.hideBalance} readonly={model.readonly} onUpdated={() => { void model.refresh(); }} onClose={() => {
             close(); void model.refresh();
           }} />;
       }
       return overlay.kind === "payment"
-        ? <PaymentConfirmSheet key={o.id} order={o} currency={currency} forDelivery={overlay.forDelivery} onClose={close}
+        ? <PaymentConfirmSheet key={o.id} order={o} currency={currency} hidden={prefs.hideBalance} forDelivery={overlay.forDelivery} onClose={close}
             onDone={(r) => {
               // A confirmation asked by a delivery continues to the delivery confirmation with the paid order.
               const paid = paymentSaved(o, r, overlay.forDelivery);
               if (paid) changeStatus(paid, "delivered");
             }} onChangeMethod={() => setOverlay({ kind: "payment-method", order: o })} />
-        : <PaymentMethodSheet key={o.id} order={o} currency={currency} onClose={close} onDone={(r, message) => paymentSaved(o, r, false, message)} />;
+        : <PaymentMethodSheet key={o.id} order={o} currency={currency} hidden={prefs.hideBalance} onClose={close} onDone={(r, message) => paymentSaved(o, r, false, message)} />;
     }
     if (opsKinds.includes(overlay.kind) && "order" in overlay) {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, f = byOrder.get(o.id), close = () => setOverlay(null);
