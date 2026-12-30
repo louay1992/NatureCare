@@ -6,6 +6,7 @@ import { rtlRow } from "../internal";
 import { useUITheme } from "../theme";
 import { useLeaf, type LeafColors } from "./colors";
 import { crowds, sizeWithin, widthOf } from "./figures";
+import { useRoom } from "./frame";
 import { GroundToneProvider, LeafGround, type GroundTone } from "./Ground";
 import { OnLeafProvider } from "./onLeaf";
 import { Lit, Squeeze } from "./press";
@@ -124,20 +125,20 @@ export function BagLeaf({ no, tone = "", word, room, faded, wide, low, onPress, 
 
 /** The keys he types a number with: large, for a thumb, in the order of a phone. */
 export function NumberPad({ onKey, onDelete, onClear, low, extra }: { onKey: (digit: string) => void; onDelete: () => void; onClear: () => void; low?: boolean; /** Another key in place of «clear». */ extra?: { icon?: string; text?: string; label: string; onPress: () => void } }) {
-  const c = useLeaf(), height = low ? 50 : 56;
+  const c = useLeaf(), room = useRoom(), height = low ? 50 : 56;
+  // On a phone that lies on its side four rows of keys do not fit: they stand in two.
+  const flat = room.height < 480 && room.width >= 480;
   const key = (name: string, inside: React.ReactNode, press: () => void) => (
-    <Pressable key={name} accessibilityRole="button" accessibilityLabel={name} onPress={press} style={({ pressed }) => [{ width: "31.5%", flexGrow: 1, minHeight: height, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.tint : c.wash }, leaf("body")]}>{inside}</Pressable>
+    <Pressable key={name} accessibilityRole="button" accessibilityLabel={name} onPress={press} style={({ pressed }) => [{ width: flat ? "15%" : "31.5%", flexGrow: 1, minHeight: height, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.tint : c.wash }, leaf("body")]}>{inside}</Pressable>
   );
   const digit = (d: string) => key(d, <L selectable={false} weight={600} size={25} color={c.text} style={{ lineHeight: undefined }}>{d}</L>, () => onKey(d));
+  const other = extra ? key(extra.label, extra.text ? <L selectable={false} weight={600} size={20}>{extra.text}</L> : <LeafIcon name={extra.icon ?? "x"} color={c.text} />, extra.onPress) : key("امسح كل الأرقام", <LeafIcon name="x" color={c.text} />, onClear);
+  const back = key("احذف رقماً", <LeafIcon name="bksp" color={c.text} />, onDelete);
+  const rows = flat ? [[..."123456"].map(digit), [..."7890"].map(digit).concat(other, back)] : [[..."123"].map(digit), [..."456"].map(digit), [..."789"].map(digit), [other, digit("0"), back]];
   return (
     // Keys stand as on every phone, from the left, also here.
     <View style={{ gap: 8, direction: "ltr" }}>
-      {[["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]].map((row) => <View key={row[0]} style={{ flexDirection: "row", gap: 8 }}>{row.map(digit)}</View>)}
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {extra ? key(extra.label, extra.text ? <L selectable={false} weight={600} size={20}>{extra.text}</L> : <LeafIcon name={extra.icon ?? "x"} color={c.text} />, extra.onPress) : key("امسح كل الأرقام", <LeafIcon name="x" color={c.text} />, onClear)}
-        {digit("0")}
-        {key("احذف رقماً", <LeafIcon name="bksp" color={c.text} />, onDelete)}
-      </View>
+      {rows.map((row, i) => <View key={i} style={{ flexDirection: "row", gap: 8 }}>{row}</View>)}
     </View>
   );
 }

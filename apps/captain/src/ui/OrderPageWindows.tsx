@@ -75,8 +75,9 @@ export function CashPad({ closeRef, onClose }: Way) {
   const keep = () => { tick("success"); onHand({ took: cash.typed ? cash.got : undefined, odd: undefined }); onClose(); };
   return (
     <Sheet testID="cash-window" title="كم أعطاك الزبون؟" detail={`المطلوب ${money(due)}`} closeRef={closeRef} onClose={onClose} footer={<LeafButton icon="check" label={cash.typed ? "احفظ المبلغ" : "امسح المبلغ"} disabled={!cash.typed && !hand.took} onPress={keep} testID="cash-save" />}>
-      <View accessibilityLiveRegion="polite" style={{ alignItems: "center", minHeight: 88, justifyContent: "center" }}>
-        <L testID="cash-typed" center weight={typed ? 800 : 400} color={typed ? c.text : c.muted} size={typed ? sizeWithin(widthOf(plain(Number(typed))), width - 60, 40, letters) : 17} style={{ lineHeight: undefined }}>{typed ? plain(Number(typed)) : "اكتب المبلغ"}</L>
+      {/* On a phone that lies on its side the figure and what it means stand on one line, so the keys stay whole. */}
+      <View accessibilityLiveRegion="polite" style={{ alignItems: "center", justifyContent: "center", ...(height < 480 ? { flexDirection: "row-reverse", gap: 14, minHeight: 44 } : { minHeight: 88 }) }}>
+        <L testID="cash-typed" center weight={typed ? 800 : 400} color={typed ? c.text : c.muted} size={typed ? sizeWithin(widthOf(plain(Number(typed))), width - 60, height < 480 ? 30 : 40, letters) : 17} style={{ lineHeight: undefined }}>{typed ? plain(Number(typed)) : "اكتب المبلغ"}</L>
         <L center weight={600} color={cash.miss ? c.red : cash.typed ? c.green : c.muted} testID="cash-says">{!cash.typed ? " " : cash.miss ? `ناقص ${money(cash.miss)}` : cash.back ? `أعد للزبون ${money(cash.back)}` : "المبلغ مطابق"}</L>
       </View>
       <NumberPad low={height < 700} onKey={add} onDelete={() => { tick(); setTyped((was) => was.slice(0, -1)); }} onClear={() => setTyped("")} extra={{ text: "000", label: "ثلاثة أصفار", onPress: () => add("000") }} />
