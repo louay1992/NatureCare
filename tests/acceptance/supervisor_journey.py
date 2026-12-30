@@ -353,12 +353,17 @@ def search_team(value, name, timeout=30):
     # NC355-72: «فريقي» filters only when its search is submitted or blurred, and Back hides the keyboard without the
     # blur, so the list kept the previous rows. Submit the search explicitly and wait until every row shown is hers.
     # The search now scrolls with the list. A visit after paging to the very last member must return upward first.
-    until = time.time() + 120
+    # On a slow emulator the way up takes more than two minutes (run 52722569739): they count from the last member not seen
+    # before on this way, so a list that stands or sways still fails in two, and the whole way has five.
+    last, until, seen = time.time() + 300, time.time() + 120, set()
     while True:
         root = dump()
         if input_by_id("team-search", root=root) is not None:
             break
-        if time.time() >= until:
+        rows = {n.get("content-desc") for n in root.iter("node") if (n.get("content-desc") or "").startswith("ملف ")}
+        if rows - seen:
+            until, seen = time.time() + 120, seen | rows
+        if time.time() >= min(until, last):
             raise RuntimeError("could not return to the team search after paging")
         page_swipe(700, 1900, 250, root=root)
         time.sleep(0.8)

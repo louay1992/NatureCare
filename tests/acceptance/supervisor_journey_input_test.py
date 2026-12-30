@@ -1856,5 +1856,56 @@ class PageSwipeTest(unittest.TestCase):
     def test_a_swipe_clear_of_inputs_keeps_its_points(self):
         self.assertEqual(self.swipe([(78, 1066, 1002, 1210)]), [540, 1500, 540, 1000, 300])
 
+class WayBackToTheSearchTest(unittest.TestCase):
+    """Run 52722569739 (Android 15): the list climbed from member 45 to 02 without a stop, on an emulator slow enough for a
+    limit counted from the first swipe to end about one swipe short of the search."""
+
+    def climb(self, rows, moves="up"):
+        clock, at = SimpleNamespace(now=0), SimpleNamespace(row=rows)
+
+        def dump():
+            clock.now += 7  # a slow emulator
+            root = ET.Element("hierarchy")
+            if at.row == 0:
+                ET.SubElement(root, "node", {"class": "android.widget.EditText", "resource-id": "x:id/team-search",
+                                             "text": "", "bounds": "[100,600][980,700]"})
+            ET.SubElement(root, "node", {"content-desc": "ملف مسوّقة %02d" % at.row, "bounds": "[0,800][1080,1100]"})
+            return root
+
+        def swipe(*args, **kwargs):
+            if moves == "up":
+                at.row = max(0, at.row - 2)
+            elif moves == "sway":  # the same two places, again and again
+                at.row = rows if at.row != rows else rows - 2
+        namespace = {"dump": dump, "adb": Mock(), "hide_keyboard": Mock(), "type_into_id": Mock(),
+                     "keyboard_shown": lambda: False,
+                     "input_by_id": lambda rid, root=None: next((n for n in root.iter("node") if n.get("resource-id")), None),
+                     "time": SimpleNamespace(time=lambda: clock.now, sleep=lambda s: setattr(clock, "now", clock.now + s))}
+        path = Path(__file__).with_name("supervisor_journey.py")
+        load(path, [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == "search_team"],
+             namespace)
+        namespace["page_swipe"] = swipe  # load() brings the real one
+        return namespace["search_team"], clock
+
+    def test_a_list_that_keeps_moving_is_followed_to_its_top(self):
+        search, clock = self.climb(46)
+        self.assertEqual(search("0944", "مسوّقة 00").get("content-desc"), "ملف مسوّقة 00")
+        self.assertGreater(clock.now, 120)
+
+    def test_a_list_that_stands_still_or_sways_fails_in_time(self):
+        for moves in ("no", "sway"):
+            with self.subTest(moves):
+                search, clock = self.climb(46, moves=moves)
+                with self.assertRaisesRegex(RuntimeError, "could not return to the team search"):
+                    search("0944", "مسوّقة 00")
+                self.assertLess(clock.now, 150)
+
+    def test_the_whole_way_has_a_limit_of_its_own(self):
+        search, clock = self.climb(1000)
+        with self.assertRaisesRegex(RuntimeError, "could not return to the team search"):
+            search("0944", "مسوّقة 00")
+        self.assertLess(clock.now, 320)
+
+
 if __name__ == "__main__":
     unittest.main()
