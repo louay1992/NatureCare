@@ -129,7 +129,7 @@ import { opTitles } from "../domain/shipping-flow";
 import { findReassignableOrders, markReminded, remindedToday } from "../domain/shipping-match";
 import { ApkUpdate } from "./ApkUpdate";
 import { PreviewTools } from "./PreviewTools";
-import { HandoffForm } from "./Handoff";
+import { HandoffSheet } from "./Handoff";
 import { EditItemsForm } from "./EditItems";
 import { StockHoldPanel } from "./StockHold";
 import { SupplyScreen } from "./Supply";
@@ -1196,6 +1196,12 @@ function AppContent() {
       show((e as Error).message, true);
       throw e;
     }
+  }
+  /** An act of a window that says itself why it failed: no passing word over it as well. */
+  async function settle(work: () => Promise<unknown>, message: string, close = true) {
+    await model.mutate(work);
+    if (close) setOverlay(null);
+    show(message);
   }
   function changeStatus(o: Order, status: Status, note = "", planned = false, reminder?: Reminder, attempt?: AttemptExtra, message?: string | null) {
     if (model.busy || changingOrder) return;
@@ -3042,10 +3048,12 @@ function AppContent() {
       return (
         <EditItemsForm
           key={overlay.order.id}
-          title={`تعديل منتجات الطلب #${overlay.order.order_no}`}
           order={overlay.order}
           currency={currency}
           readonly={model.readonly}
+          stock={data.stock}
+          pending={data.workbench?.edits?.find((e) => e.order_id === overlay.order.id && e.status === "pending")}
+          onWithdraw={(id) => settle(() => api.withdrawEdit(id), "سُحب طلب التسعير", false)}
           onSave={(items, note, dropGifts) => saveEdit(overlay.order, items, note, dropGifts)}
           onClose={() => setOverlay(null)}
         />
@@ -3093,6 +3101,11 @@ function AppContent() {
             onPublicNote={model.readonly ? undefined : () => setOverlay({ kind: "public-note", order: currentOrder })}
           />
     }
+    if (overlay.kind === "handoff") {
+      const o = overlay.order;
+      return <HandoffSheet key={o.id} order={o} readonly={model.readonly} preselect={overlay.to} onClose={() => setOverlay(null)}
+        onSend={(id, to, note) => settle(() => api.offerHandoff(id, o.id, to.id, note), `أُرسل الطلب إلى ${to.name} بانتظار قبوله`)} />;
+    }
     if (overlay.kind === "public-note") {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       return <PublicNoteSheet key={o.id} order={o} onSave={(note) => savePublicNote(o, note)} onClose={() => setOverlay(null)} />;
@@ -3101,7 +3114,7 @@ function AppContent() {
       const o = overlay.order;
       return <PriceSheet key={o.id + overlay.priceMode} order={o} mode={overlay.priceMode || "request"} readonly={model.readonly} currency={currency} onClose={() => setOverlay(null)}
         canDirect={data.settings.captain_can_edit_price === "true" && o.order_source !== "marketer_app" && !walletPaid(o)}
-        onSave={(mode, p) => run(() => (mode === "direct" ? api.prices(o.id, p.prices, p.reason) : api.requestPrice(o, p.total, p.reason)), mode === "direct" ? "حُفظ السعر الجديد" : "أُرسل طلب تعديل الإجمالي إلى الإدارة")} />;
+        onSave={(mode, p) => settle(() => (mode === "direct" ? api.prices(o.id, p.prices, p.reason) : api.requestPrice(o, p.total, p.reason)), mode === "direct" ? "حُفظ السعر الجديد" : "أُرسل طلب تعديل الإجمالي إلى الإدارة")} />;
     }
     return (
       <Sheet
@@ -3112,9 +3125,7 @@ function AppContent() {
             ? "الإشعارات"
             : overlay.kind === "basket"
               ? "سلة المنتجات"
-                : overlay.kind === "handoff"
-                  ? "إسناد الطلب لكابتن آخر"
-                  : "إيصال التسليم"
+                : "إيصال التسليم"
         }
         anchor={overlay.kind === "notifications" ? overlay.anchor : undefined}
         onClose={() => setOverlay(null)}
@@ -3159,17 +3170,6 @@ function AppContent() {
             onPick={(key) => void pick(key)}
             error={basketError}
           />
-        ) : overlay.kind === "handoff" ? (
-          <HandoffForm
-            key={overlay.order.id}
-            order={overlay.order}
-            readonly={model.readonly}
-            preselect={overlay.to}
-            onSend={async (id, to, note) => {
-              await run(() => api.offerHandoff(id, overlay.order.id, to.id, note), `أُرسل الطلب إلى ${to.name} بانتظار قبوله`).catch(() => {});
-            }}
-          />
-
         ) : overlay.kind === "receipt" ? (
           <DeliveryReceipt
             order={overlay.order}

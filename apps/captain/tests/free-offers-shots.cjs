@@ -257,7 +257,7 @@ const pack = (print, body, cap) => `<svg xmlns="http://www.w3.org/2000/svg" view
         await shot("03-edit-basket"); await fits("edit items");
         await page.getByTestId("edit-line-p4").getByRole("button", { name: /^إنقاص / }).first().click();
       }
-      await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+      await page.getByTestId("edit-review-open").click();
       await page.getByTestId("edit-review").waitFor();
       await page.getByTestId("edit-save").click();
       await page.getByTestId("edit-error").waitFor();
