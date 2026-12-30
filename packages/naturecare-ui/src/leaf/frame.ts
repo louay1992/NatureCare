@@ -1,6 +1,6 @@
 // What the shell tells every page about its place: the room at its edges, whether it is one of the places of the bar, and where he left it.
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
-import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import { useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { GroundTone } from "./Ground";
 
 /** Where a page stood when he left it. */
@@ -12,6 +12,8 @@ export type Frame = {
   root: boolean;
   /** The bar stands over its foot. */
   bar: boolean;
+  /** On a wide screen the bar stands at the side, over the page: the room the page leaves for it at its right. */ rail?: number;
+  /** How wide the page is, with that room, where it does not have the whole window. */ width?: number;
   back?: () => void; backLabel?: string;
   /** Coming back finds the page where it was. */
   kept?: Kept;
@@ -21,6 +23,13 @@ export type Frame = {
 const PageFrame = createContext<Frame>({ top: 0, bottom: 0, root: false, bar: false });
 export const PageFrameProvider = PageFrame.Provider;
 export const usePageFrame = () => useContext(PageFrame);
+
+/** The room what is drawn on a page has: the phone's window, or on a wide screen what is left of it beside the bar and the other page. Every
+ *  size that follows the width asks here, not the window. */
+export function useRoom() {
+  const window = useWindowDimensions(), { rail = 0, width = window.width } = useContext(PageFrame);
+  return { height: window.height, fontScale: window.fontScale, width: width - rail };
+}
 
 /** What a page of the bar tells the leaf under it. A page that lies over the places brings its own leaf. */
 export function useShellTone(tone: GroundTone) {

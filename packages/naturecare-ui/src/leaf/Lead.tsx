@@ -1,12 +1,13 @@
 // What stands on the green leaf, over the paper: the order in his hands with its large number, what he takes there, a word that asks for his
 // eye, and the act that comes next. The round, the order's own page, his account and a parcel all speak with these.
 import React from "react";
-import { View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
 import { Amount } from "./Amount";
 import { SvgXml } from "react-native-svg";
 import { DewButton, LeafButton, type LeafButtonProps } from "./Button";
 import { useLeaf } from "./colors";
+import { useRoom } from "./frame";
 import { useUITheme } from "../theme";
 import { POUNDS, sizeInLines, sizeWithin, tied, widthOf } from "./figures";
 import { useDew } from "./Ground";
@@ -18,7 +19,7 @@ import { L, LeafIcon, useLetters } from "./text";
 const wide = (width: number) => Math.min(width, 600);
 /** Sizes of the leaf follow the user's letters only as far as the phone's width carries them. */
 export function useLeadSizes() {
-  const { width, height } = useWindowDimensions(), letters = useLetters(), w = wide(width), low = height <= 700;
+  const { width, height } = useRoom(), letters = useLetters(), w = wide(width), low = height <= 700;
   /** `size` at the user's letters, never wider than `share` of the page. The text enlarges itself, so the letters are taken out again. */
   const at = (size: number, share: number, most = 9) => Math.min(size * Math.min(letters, most), w * share) / letters;
   return { w, low, letters, at, room: w - gutter(width) * 2, narrow: width <= 345 };
@@ -122,7 +123,7 @@ export function LeadAct({ side, children, ...button }: LeafButtonProps & { side?
 export type BagLook = "ready" | "fix" | "stop" | "none";
 /** The bags of the round as leaves on the leaf: a full one is lit, one that needs him has a golden edge, one not begun is dew. */
 export function LeadBags({ bags }: { bags: { key: string; no: string | number; look: BagLook; word?: string; label: string; onPress: () => void; testID?: string }[] }) {
-  const c = useLeaf(), { width, height } = useWindowDimensions(), letters = useLetters(), scale = useUITheme().textScale ?? 1, room = Math.min(width, 760) - gutter(width) * 2;
+  const c = useLeaf(), { width, height } = useRoom(), letters = useLetters(), scale = useUITheme().textScale ?? 1, room = Math.min(width, 760) - gutter(width) * 2;
   const gap = width <= 350 ? 8 : 10, columns = width <= 350 ? 4 : Math.max(4, Math.floor((room + gap) / (Math.max(66, 62 * letters) + gap))), side = Math.floor((room - gap * (columns - 1)) / columns), high = (width <= 350 || height <= 700 ? 52 : 58) * Math.min(1.35, Math.max(1, letters));
   const flat = c.art === "flat";
   return (
@@ -144,7 +145,7 @@ export function LeadBags({ bags }: { bags: { key: string; no: string | number; l
 
 /** What it all comes to, on the paper: its name, what is left out of it, and the figure. Pressing says how it was reached. */
 export function SumRow({ title, note, value, hidden, currency = POUNDS, onPress, testID, style }: { title: string; note?: string; value: number; hidden?: boolean; currency?: string; onPress?: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
-  const c = useLeaf(), { width } = useWindowDimensions();
+  const c = useLeaf(), { width } = useRoom();
   const inside = (
     <>
       <View style={{ flex: 1, minWidth: 0 }}>

@@ -1,12 +1,13 @@
 // The orders of one area under its name. The name stays at the top while its orders pass; pressed, they fold away under it and their numbers
 // stay in sight as a fan of small leaves. The fold is a curtain drawn from the foot: the lines stay where they are and what follows comes up.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Easing, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, View } from "react-native";
 import { native } from "../motion";
 import { landRun } from "../readableFade";
 import { rtlRow } from "../internal";
 import { useReduceMotion } from "../theme";
 import { useLeaf } from "./colors";
+import { useRoom } from "./frame";
 import { stubInk, type NumberTone } from "./Numbers";
 import { Lit } from "./press";
 import { settled } from "./spring";
@@ -15,7 +16,7 @@ import { L, LeafIcon, useLetters } from "./text";
 export type FanLeaf = { no: string | number; tone: NumberTone };
 /** The numbers of a folded area, the first customer first. */
 function Fan({ leaves }: { leaves: FanLeaf[] }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), most = width < 345 || letters > 1.25 ? 2 : width < 385 ? 3 : 4, shown = leaves.length > most + 1 ? leaves.slice(0, most) : leaves, more = leaves.length - shown.length;
+  const c = useLeaf(), { width } = useRoom(), letters = useLetters(), most = width < 345 || letters > 1.25 ? 2 : width < 385 ? 3 : 4, shown = leaves.length > most + 1 ? leaves.slice(0, most) : leaves, more = leaves.length - shown.length;
   const one = (key: string | number, text: string, ground: string, ink: string, n: number) => (
     <View key={key} style={{ minWidth: 36, height: 32, paddingHorizontal: 5, marginRight: n ? -5 : 0, alignItems: "center", justifyContent: "center", backgroundColor: ground, borderRadius: 13, borderBottomLeftRadius: 4, boxShadow: `0px 0px 0px 2.5px ${c.bg}` }}>
       <L selectable={false} size={more && key === "more" ? 13 : 15} weight={700} color={ink} maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ writingDirection: "ltr", lineHeight: undefined, fontVariant: ["tabular-nums"] }}>{text}</L>
@@ -32,7 +33,7 @@ function Fan({ leaves }: { leaves: FanLeaf[] }) {
 export function AreaHead({ name, note, amount, open = true, folds = true, fan, label, onPress, onLongPress, testID }: {
   name: string; note: string; /** What he collects there, without its currency. */ amount?: string; open?: boolean; /** It opens and closes. */ folds?: boolean; fan?: FanLeaf[]; label: string; onPress?: () => void; onLongPress?: () => void; testID?: string;
 }) {
-  const c = useLeaf(), reduced = useReduceMotion(), [turn] = useState(() => new Animated.Value(open ? 1 : 0)), letters = useLetters(), slim = useWindowDimensions().width < 345 || letters > 1.25;
+  const c = useLeaf(), reduced = useReduceMotion(), [turn] = useState(() => new Animated.Value(open ? 1 : 0)), letters = useLetters(), slim = useRoom().width < 345 || letters > 1.25;
   useEffect(() => {
     const run = Animated.timing(turn, { toValue: open ? 1 : 0, duration: reduced ? 0 : 320, easing: settled, useNativeDriver: native });
     return landRun(run, () => turn.setValue(open ? 1 : 0), 320);

@@ -1,8 +1,8 @@
 // The fast delivery, from its line on the round's page to the offer he answers. One place on the page, always the same height: whether he takes
 // offers, the offer that waits for his answer, or the fast order that is his now, with the time that is left.
 import React, { useEffect, useEffectEvent, useState } from "react";
-import { View, useWindowDimensions } from "react-native";
-import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, leaf, useDew, useLeaf, useLetters } from "@naturecare/ui";
+import { View } from "react-native";
+import { Bill, BillTotal, Chip, L, LeafButton, LeafCard, LeafDial, LeafPage, LeadMoney, LeadTitle, LeadWho, LeafScreen, Mark, Note, Row, Rows, Section, Squeeze, leaf, useDew, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { deadlineOf, fastPay, leftOf, pressure, timer, type FastJob } from "../domain/fast";
 import { clock } from "../domain/operations34";
@@ -92,7 +92,7 @@ const untilWord = (at: string) => (/^(12:00|11:59)/.test(clock(at)) ? "لآخر 
 
 /** An offer, or a fast order of his, cut from the green leaf: it takes the place of the switch while its time runs. */
 function FastCard({ job, order, offset, money, hidden, onPress, act, more = 0 }: { job: FastJob; order?: Order; offset: number; money: (n: number) => string; hidden: boolean; onPress: () => void; act?: { label: string; go: () => void }; /** Others behind it. */ more?: number }) {
-  const c = useLeaf(), dew = useDew(), letters = useLetters(), { width } = useWindowDimensions(), end = deadlineOf(job), left = useLeft(end?.at, offset), offered = job.phase === "offered";
+  const c = useLeaf(), dew = useDew(), letters = useLetters(), { width } = useRoom(), end = deadlineOf(job), left = useLeft(end?.at, offset), offered = job.phase === "offered";
   const title = offered ? `عرض سريع في ${job.area}` : left ? `${end?.word} قبل ${clock(end?.at ?? job.due)}` : "تأخّر عن موعده", tight = width < 360 || letters > 1.2;
   const note = offered ? (more ? `ومعه ${more === 1 ? "عرض آخر" : `${more} عروض أخرى`}` : hidden ? "أجرتك مضاعفة" : `أجرتك ${money(job.fee)}`) : [order?.customer_name, job.area].filter(Boolean).join("، ");
   return (
@@ -156,7 +156,7 @@ export function FastOffer({ fast, id, order, near, hidden, money, onOrder, onSay
   const [said, setSaid] = useState(false), openIt = useEffectEvent((o: Order) => onOrder(o));
   // What he has just accepted is his: the offer gives way to the page of the order.
   useEffect(() => { if (said && order) openIt(order); }, [said, order]);
-  const [show, setShow] = useState(false), [last, setLast] = useState<FastJob>(), found = fast.job(id), job = found ?? last, dew = useDew(), { width } = useWindowDimensions(), c = useLeaf();
+  const [show, setShow] = useState(false), [last, setLast] = useState<FastJob>(), found = fast.job(id), job = found ?? last, dew = useDew(), { width } = useRoom(), c = useLeaf();
   if (found && found !== last) setLast(found);
   const open = found?.phase === "offered" && !order, left = useLeft(open ? found.reply : undefined, fast.offset);
   // It stands here with its own buttons, so no card rings over it.

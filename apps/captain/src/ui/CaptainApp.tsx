@@ -57,10 +57,11 @@ import {
   type ScreenMotionKind,
 } from "./primitives";
 import { Login } from "./Login";
-import { activeTab, backLabel as backLabelTo, backTarget, isPlace, openedFrom, pageNames, parseTabs, placeOf, placeOrder, tabCatalog } from "../domain/navigation";
+import { activeTab, backLabel as backLabelTo, backTarget, isPlace, openedFrom, pageNames, parseTabs, placeOf, placeOrder, tabCatalog, type TabId } from "../domain/navigation";
 import { dayCount } from "../domain/day";
 import { Pocket } from "./Pocket";
-import { HouseToolsProvider, NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell } from "./Shell";
+import { BesidePage } from "./Sheet";
+import { HouseToolsProvider, NEWS_ASIDE, NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell, SideBar } from "./Shell";
 import { drawsItself } from "./ownPages";
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
 import { RoundCloseScreen, roundLeft, useRoundClosed } from "./RoundClose";
@@ -97,7 +98,7 @@ import {
   LedgerScreen,
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
-import { StateGlyph, basketChosen, basketGift, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, LeafToast, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier } from "@naturecare/ui";
+import { StateGlyph, basketChosen, basketGift, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, LeafToast, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, WIDE, type BarStyle } from "@naturecare/ui";
 import { BrandImage } from "../services/branding";
 import { NotificationsPage } from "./Notifications";
 import { Hub } from "./Hub";
@@ -288,7 +289,7 @@ function AppContent() {
     root = useRef<React.ElementRef<typeof View> | null>(null),
     blurTarget = useRef<React.ElementRef<typeof View> | null>(null);
   const { colors, s } = themes[prefs.theme];
-  const { width } = useWindowDimensions(), narrow = width <= 345;
+  const { width } = useWindowDimensions(), narrow = width <= 345, wide = width >= WIDE;
   const systemReducedMotion = useSystemReducedMotion();
   const motion = prefs.motion === "full" && !systemReducedMotion;
   const updates = useUpdates(
@@ -429,7 +430,8 @@ function AppContent() {
   // His four places, and the page that stands now: one of them on the leaf, or a page that lies over them with a way back.
   const myTabs = parseTabs(prefs.navTabs, prefs.privateProfit);
   const place = isPlace(screen, myTabs), pageId = placeOf(screen, myTabs);
-  const active = activeTab(screen, myTabs);
+  const active = activeTab(screen, myTabs), [from, setFrom] = useState<TabId | undefined>(active);
+  if (active && active !== from) setFrom(active);
   const badgeFor = (id: string) => (id === "orders" ? unseenNew : id === "withdrawals" ? data?.withdrawals?.open.length || 0 : 0);
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
@@ -2418,6 +2420,10 @@ function AppContent() {
     text: pausedStop ? "كنت عند الطلب " + pausedStop.order_no : point!.screen === "stock" ? "كنت في الجرد" : point!.screen === "orders" ? "كنت في الطلبات" : "كنت في الجولة", icon: "back",
     action: { label: "عد إليه", onPress: () => { model.rememberPlace(null); navigate(away.screen); if (pausedStop) setOverlay({ kind: "details", order: pausedStop }); } },
   } : null);
+  const bar = {
+    tabs: myTabs.map((id) => ({ key: id, label: tabCatalog[id].label, icon: tabCatalog[id].icon, count: badgeFor(id) || undefined, testID: "tab-" + id })), bar: (prefs.navStyle === "orb" || prefs.navStyle === "compact" ? prefs.navStyle : "classic") as BarStyle,
+    flower: { lit: litLeaves(count.delivered, count.all), ...count, cart: cart.length, onPress: () => setOverlay({ kind: "pocket" }) },
+  };
   /** The page in the house of the design. A page that is not rebuilt yet stands in it with its old body. */
   const framed = () => {
     const bell = <PageTool key="bell" testID="notifications-button" icon="bell" label="الإشعارات" hint={unread ? unread + " غير مقروء" : undefined} count={unread || undefined} onPress={openBell}>
@@ -2470,10 +2476,7 @@ function AppContent() {
             >
               {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
               <UiContext.Provider value={{ prefs, motion, blurTarget: null, narrow }}>
-                <Shell id={pageId} place={place} kind={seen.kind} order={placeOrder(myTabs)}
-                  tabs={myTabs.map((id) => ({ key: id, label: tabCatalog[id].label, icon: tabCatalog[id].icon, count: badgeFor(id) || undefined, testID: "tab-" + id }))}
-                  active={active} onTab={(id) => navigate(id as Screen)} bar={prefs.navStyle === "orb" ? "orb" : prefs.navStyle === "compact" ? "compact" : "classic"}
-                  flower={{ lit: litLeaves(count.delivered, count.all), ...count, cart: cart.length, onPress: () => setOverlay({ kind: "pocket" }) }}
+                <Shell id={pageId} place={place} kind={seen.kind} order={placeOrder(myTabs)} {...bar} active={active} from={from} onTab={(id) => navigate(id as Screen)}
                   back={headBack} backLabel={backLabelTo(before)} kept={kept} insets={{ ...insets, left: 0, right: 0 }}
                   strip={!model.opening && (model.readonly || model.error) ? (
                     <NetStrip testID="net-strip" title={model.readonly ? "بلا اتصال" : model.error} note={netNote} action="أعد المحاولة" tone={model.readonly ? "wait" : "bad"} icon={model.readonly ? "clock" : "info"} busy={refreshing} onRetry={() => void refreshData()} />
@@ -2493,7 +2496,9 @@ function AppContent() {
                 onEnd={() => setFlight(null)}
               />
             )}
-            {!!stop && day.stop()}
+            {!!stop && (
+              <BesidePage.Provider value={wide ? <SideBar {...bar} active={active ?? from} insets={insets} onTab={(id) => { if (day.sending) show("انتظر حتى تظهر نتيجة التسليم"); else navigate(id as Screen); }} /> : null}>{day.stop()}</BesidePage.Provider>
+            )}
             {renderOverlay()}
             {repeating && <RepeatWindow order={repeating} currency={currency} onClose={() => setRepeating(null)} onRepeat={startRepeat} />}
             {confirmation && <ConfirmSheet ask={confirmation} error={confirmationError} pending={confirming || model.busy} onConfirm={() => void completeConfirmation()}
@@ -2502,8 +2507,8 @@ function AppContent() {
         )}
         {/* On the pages of money the custody and its falling amount stand at the foot: the word comes from above there. Always across from
             the card of a fast order that rings. */}
-        <LeafToast news={news} at={toastHigh ? "head" : "foot"}
-          inset={toastHigh ? insets.top + 10 : insets.bottom + (typeof toast?.over === "number" ? toast.over : overSale ? (top?.kind === "sale" ? 132 : 84) : stop && !top ? 104 : place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
+        <LeafToast news={news} at={toastHigh ? "head" : "foot"} aside={wide && !top ? NEWS_ASIDE : 0}
+          inset={toastHigh ? insets.top + 10 : insets.bottom + (typeof toast?.over === "number" ? toast.over : overSale ? (top?.kind === "sale" ? 132 : 84) : stop && !top ? 104 : place && !wide ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
         {updatePrompt && <UpdatePrompt updates={updates} version={version} busy={model.busy} online={!model.readonly} onLater={dismissUpdate} />}
         {asking && !!data && <NoticesAsk hidden={prefs.hideNotificationAmounts} onTurn={() => enablePush(false)} onDone={noticesDone} onClose={() => setAsking(false)} />}
         {celebration.current && (
@@ -2532,7 +2537,7 @@ function AppContent() {
           blocked={!!(introTouched || model.stopped || (model.gate && model.gate !== "checking") || bioLocked ||
             overlay || confirmation || updatePrompt || ringOffer || updates.downloading || updates.installing || work.some(o=>o.status==="in_delivery"))} />}
         {ringHere && (
-          <RingLayer {...(top || confirmation || updatePrompt || asking ? { edge: "top", inset: insets.top + 10 } : { edge: "bottom", inset: insets.bottom + 92 })}
+          <RingLayer {...(top || confirmation || updatePrompt || asking ? { edge: "top", inset: insets.top + 10 } : { edge: "bottom", inset: insets.bottom + (wide ? 20 : 92) })}
             top={insets.top + 10}
             aside={day.sending || (!!overlay && ["door", "call-result", "payment", "payment-method"].includes(overlay.kind))}
             onOpen={openRinging} onEnd={(id) => { liveBus.emit("express", id); void model.refresh(); }} />
@@ -2554,7 +2559,7 @@ function AppContent() {
               onLeave={signOut} onClose={() => setLeaving(null)} />
           </View>
         )}
-        <Opening bar={data && place && !model.stopped && !model.gate && !bioLocked ? (prefs.navStyle === "orb" ? "orb" : prefs.navStyle === "compact" ? "compact" : "classic") : null} lit={litLeaves(count.delivered, count.all)} hurry={introTouched || !!ringOffer} bottom={insets.bottom} />
+        <Opening bar={data && place && !model.stopped && !model.gate && !bioLocked ? bar.bar : null} tabs={myTabs.length} lit={bar.flower.lit} hurry={introTouched || !!ringOffer} top={insets.top} bottom={insets.bottom} />
       </View>
       </KitBridge>
     </UiContext.Provider>

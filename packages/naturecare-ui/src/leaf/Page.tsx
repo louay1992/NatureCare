@@ -3,12 +3,12 @@
 // plain white when it was opened from another page. `LeafScreen`: a moment that is the whole screen (opening, a lock, a finished round).
 // The shell says once, in PageFrame, how much room the phone's edges and the bottom bar take and whether the page is one of the places.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { rtlRow } from "../internal";
 import { native } from "../motion";
 import { BAR_ROOM, BarMelt } from "./Bar";
-import { useKeptPlace, usePageFrame, useShellTone } from "./frame";
+import { useKeptPlace, usePageFrame, useRoom, useShellTone } from "./frame";
 import { PullDown, type PullProps } from "./Pull";
 import { usePageMove } from "./Stack";
 import { DewButton } from "./Button";
@@ -21,7 +21,7 @@ import { PAPER, gutter, isBig } from "./shape";
 import { L, useLetters } from "./text";
 
 /** The page's side margin, on this phone. */
-export const useGutter = () => gutter(useWindowDimensions().width);
+export const useGutter = () => gutter(useRoom().width);
 
 /** How large the name of a page is drawn: as much as stands on one line beside its tools. */
 function titleSize(width: number, letters: number, big: boolean, tools: number) {
@@ -53,7 +53,7 @@ export type HeadProps = {
 
 /** The head of a page: where he is, and what he can do about it. It stands still while the page moves under it. */
 export function PageHead({ title, sub, tools, middle, back, backLabel, titleTestID, testID }: HeadProps) {
-  const c = useLeaf(), dew = useDew(), frame = usePageFrame(), onLeaf = useOnLeaf(), { width, height } = useWindowDimensions(), letters = useLetters(), side = gutter(width);
+  const c = useLeaf(), dew = useDew(), frame = usePageFrame(), onLeaf = useOnLeaf(), { width, height } = useRoom(), letters = useLetters(), side = gutter(width);
   const go = back === null ? undefined : back ?? frame.back, big = onLeaf && !go;
   const count = React.Children.toArray(tools).length, most = titleSize(width, letters, big, count), move = usePageMove();
   // A name that would not stand whole beside its tools is smaller from the start: the web and older phones do not shrink it themselves.
@@ -76,7 +76,7 @@ export function PageHead({ title, sub, tools, middle, back, backLabel, titleTest
 
 /** Two names on one head: the chosen one is the page's name, the other stands small beside it. */
 export function TitlePair<K extends string>({ items, value, onChange, label }: { items: { key: K; label: string; /** Something new waits there. */ dot?: boolean; testID?: string }[]; value: K; onChange: (key: K) => void; label: string }) {
-  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), { width } = useWindowDimensions(), letters = useLetters(), w = Math.min(width, 600);
+  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), { width } = useRoom(), letters = useLetters(), w = Math.min(width, 600);
   const [large, small] = w <= 345 ? [23, 16.5] : w <= 374 ? [26, 17.5] : [30, 19];
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: "row-reverse", alignItems: "baseline", gap: 4, marginRight: -8 }}>
@@ -197,9 +197,9 @@ export function PaperPage({ strip, fixed, foot, children, testID, refresh, ...he
       </Foot.Provider>
     </Ends.Provider>
   );
-  if (!frame.root) return <View testID={testID} style={{ flex: 1, backgroundColor: c.bg }}>{top}{body}</View>;
+  if (!frame.root) return <View testID={testID} style={{ flex: 1, backgroundColor: c.bg, paddingRight: frame.rail }}>{top}{body}</View>;
   return (
-    <View testID={testID} style={{ flex: 1 }}>
+    <View testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
       {top}
       <Animated.View testID="page-paper" style={{ flex: 1, minHeight: 0, backgroundColor: c.bg, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden", transform: move ? [{ translateX: move.paper }] : undefined }}>{body}</Animated.View>
     </View>
@@ -219,7 +219,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   /** It brings its own leaf: a page that lies over another one. The places share the shell's. */ ground?: boolean;
   scrollRef?: React.Ref<React.ElementRef<typeof ScrollView>>; refresh?: PageRefresh; onScroll?: (y: number) => void; paperStyle?: StyleProp<ViewStyle>; foot?: React.ReactNode;
 }) {
-  const c = useLeaf(), frame = usePageFrame(), { width } = useWindowDimensions(), side = gutter(width), letters = useLetters();
+  const c = useLeaf(), frame = usePageFrame(), { width } = useRoom(), side = gutter(width), letters = useLetters();
   const at = useRef(new Animated.Value(0)).current;
   const [view, setView] = useState(0), [high, setHigh] = useState(0), [full, setFull] = useState(0), [press, setPress] = useState({ y: 0, h: 0 });
   const dock = foot ? 0 : frame.bar ? BAR_ROOM + frame.bottom : frame.bottom, colour = groundOf(c, tone);
@@ -268,7 +268,7 @@ export function LeafPage({ lead, action, after, children, tone = "", ground, tes
   );
   return (
     <GroundToneProvider value={tone}>
-      <View testID={testID} style={{ flex: 1 }}>
+      <View testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
         {ground && <LeafGround tone={tone} />}
         <OnLeafProvider value><PageHead {...head} /></OnLeafProvider>
         <View style={{ flex: 1, minHeight: 0, borderTopLeftRadius: PAPER, borderTopRightRadius: PAPER, overflow: "hidden" }}>
@@ -300,7 +300,7 @@ export function LeafScreen({ children, foot, top, tone = "", ground = true, test
   return (
     <GroundToneProvider value={tone}>
       <OnLeafProvider value>
-        <View testID={testID} style={{ flex: 1 }}>
+        <View testID={testID} style={{ flex: 1, paddingRight: frame.rail }}>
           {ground && <LeafGround tone={tone} />}
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: frame.top + 12, paddingHorizontal: 28, paddingBottom: 20, alignItems: "center" }}>
             {top}

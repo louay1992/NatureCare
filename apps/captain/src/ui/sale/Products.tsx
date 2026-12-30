@@ -1,7 +1,7 @@
 // A product he can sell: its picture, its price, what is left of it, and the plus that never moves. As a line, or as a picture among others.
 import React, { useRef } from "react";
-import { Image, Pressable, View, useWindowDimensions } from "react-native";
-import { L, isBig, leaf, useLeaf, useLetters } from "@naturecare/ui";
+import { Image, Pressable, View } from "react-native";
+import { L, isBig, leaf, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { leftWords, offerWords } from "../../domain/sales";
 import { privateQtyMax } from "../../domain/offers";
 import { money } from "../../domain/model";
@@ -51,7 +51,7 @@ function Small({ p, words, left, gone, opensBox, named }: { /** The offer is alr
 const faded = { opacity: 0.45, filter: [{ grayscale: 1 }] } as const;
 
 export function ProductRow(props: ProductProps) {
-  const { p, count, category, eyebrow, onChange, onOpen, opensBox, disabled } = props, c = useLeaf(), { width } = useWindowDimensions(), big = isBig(useLetters());
+  const { p, count, category, eyebrow, onChange, onOpen, opensBox, disabled } = props, c = useLeaf(), { width } = useRoom(), big = isBig(useLetters());
   const { picture, max, words, left, gone, add } = useProduct(props), small = width <= 345, size = small ? 42 : 50, under = big && width < 420;
   const pill = gone ? <L size={14} color={c.muted} center style={{ minWidth: 48 }}>نفد</L>
     : <Pill plusID={"sale-product-" + p.id} name={p.name} value={count} max={max} disabled={disabled} onAdd={add} onChange={(n) => onChange(p, n)} />;
@@ -102,7 +102,7 @@ export function ProductTile(props: ProductProps & { width: number }) {
 
 /** The shape of the lines that come. */
 export function ProductsLoading({ label = "جارٍ تحميل المنتجات", count = 4 }: { label?: string; count?: number }) {
-  const { width } = useWindowDimensions(), size = width <= 345 ? 42 : 50;
+  const { width } = useRoom(), size = width <= 345 ? 42 : 50;
   return (
     <View testID="list-loading" accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }} accessibilityLiveRegion="polite">
       {Array.from({ length: count }, (_, n) => (

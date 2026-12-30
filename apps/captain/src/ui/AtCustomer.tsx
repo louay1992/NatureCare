@@ -1,8 +1,8 @@
 // «عند الزبون»: one step at a time, and its one act always under the thumb. What stops the order stands first, then the bag, then the money,
 // and last the hand-over, which is held and not touched. When it is done the page becomes its receipt, and the next customer waits on it.
 import React, { useEffect, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
-import { Chip, DayFlower, Facts, Ground, InPlace, L, LeafButton, LeafIcon, Name, Note, Row, Rows, Section, Squeeze, Stub, leaf, useLeaf, useLetters } from "@naturecare/ui";
+import { View } from "react-native";
+import { Chip, DayFlower, Facts, Ground, InPlace, L, LeafButton, LeafIcon, Name, Note, Row, Rows, Section, Squeeze, Stub, leaf, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { canChangePayment, canOpenPayment, cashDue, openStatuses, walletPaid, adminPayment } from "../domain/model";
 import { tenderOptions } from "../domain/field-stop";
@@ -122,7 +122,7 @@ const plain = (n: number) => n.toLocaleString("en-US");
 
 /** A transfer to his own account: whose it is, and that he saw it there. */
 function Transfer({ first }: { first?: boolean }) {
-  const { order: o, known, hand, onHand, hide, sending, go, money } = useStop(), { account, waiting } = useShamAccount(), narrow = useWindowDimensions().width <= 345, due = take(o, known.reply).due, before = hand.saw ?? 0, on = before === due, gap = before && !on ? due - before : 0;
+  const { order: o, known, hand, onHand, hide, sending, go, money } = useStop(), { account, waiting } = useShamAccount(), narrow = useRoom().width <= 345, due = take(o, known.reply).due, before = hand.saw ?? 0, on = before === due, gap = before && !on ? due - before : 0;
   const says = gap > 0 ? `وصل الباقي${hide ? "" : ` ${money(gap)}`} أيضاً` : gap < 0 ? `أعدت له${hide ? " الزائد" : ` ${money(-gap)}`} من حسابي` : hide ? "رأيت مبلغه كاملاً في حسابي" : `رأيت ${money(due)} في حسابي`;
   return (
     <View testID="customer-sham">
@@ -151,7 +151,7 @@ const half = { flex: 1 } as const;
 function Foot({ onCash }: { onCash: () => void }) {
   const stop = useStop(), { order: o, gate, known, go, hand, onHand, readonly, busy, sending, bag, money, next, hide, twin } = stop, said = take(o, known.reply), cash = cashAnswer(said.sham ? 0 : said.due, hand), pieces = (n: number, one: string, more: string) => (n === 1 ? one : more);
   // Two answers side by side on a narrow phone: words before icons.
-  const slim = useWindowDimensions().width <= 345 ? { letters: 15 } : undefined;
+  const slim = useRoom().width <= 345 ? { letters: 15 } : undefined;
   if (gate === "done") return next ? <><LeafButton kind="text" label="عد إلى مكاني في القائمة" onPress={go.close} testID="receipt-back" /><LeafButton icon="bag" label={`التالي: الكيس ${next.order_no}`} onPress={() => go.open(next)} testID="receipt-next" /></>
     : <LeafButton icon="wallet" label="إلى إغلاق الجولة" onPress={go.closing} testID="receipt-close" />;
   if (sending) return stop.hold;
@@ -182,7 +182,7 @@ function Foot({ onCash }: { onCash: () => void }) {
 
 /** One of two bags that are easily taken for each other. */
 function BagTag({ order, onPress }: { order: Order; onPress: () => void }) {
-  const { names } = useStop(), c = useLeaf(), narrow = useWindowDimensions().width <= 345;
+  const { names } = useStop(), c = useLeaf(), narrow = useRoom().width <= 345;
   return (
     <Squeeze accessibilityRole="button" accessibilityLabel={`الكيس ${order.order_no}، ${order.customer_name}`} onPress={onPress} style={half} testID={`which-${order.order_no}`} face={[{ flexGrow: 1, flexDirection: "row-reverse", alignItems: "center", gap: narrow ? 6 : 10, minHeight: 66, paddingHorizontal: narrow ? 6 : 10, paddingVertical: 8, backgroundColor: c.tint }, leaf("body")]}>
       <Stub no={order.order_no} tone="now" dense /><View style={{ flex: 1, minWidth: 0 }}><Name parts={names(order)} size={narrow ? 13.5 : 15} weight={700} lines={2} /></View>
@@ -192,7 +192,7 @@ function BagTag({ order, onPress }: { order: Order; onPress: () => void }) {
 
 /** It is done. What entered his custody and what is his, and the customer who comes next. */
 export function DoneFace() {
-  const { order: o, done, count, hide, money, now, next, nextLine, go, known } = useStop(), c = useLeaf(), { width, height } = useWindowDimensions(), letters = useLetters(), [open, setOpen] = useState(done ? count.done - 1 : count.done);
+  const { order: o, done, count, hide, money, now, next, nextLine, go, known } = useStop(), c = useLeaf(), { width, height } = useRoom(), letters = useLetters(), [open, setOpen] = useState(done ? count.done - 1 : count.done);
   // Its leaf opens in front of him: the flower of the day has one more.
   useEffect(() => { if (!done) return; const t = setTimeout(() => setOpen(count.done), 260); return () => clearTimeout(t); }, [done, count.done]);
   const got = cashDue(o) || (o.payment_method === "shamcash_prepaid" ? Number(o.total) : 0), amount = (n: number) => (hide ? HIDDEN : money(n)), change = done?.change ?? custodyOf(o, o.owed_amount == null ? undefined : Number(o.owed_amount)), all = Math.max(count.all, count.done), whole = count.done >= all && all > 0;

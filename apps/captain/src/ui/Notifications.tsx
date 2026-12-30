@@ -1,8 +1,7 @@
 // «الإشعارات»: a page of its own. What he has not seen stands first, on blue; one touch opens what it is about, and when he comes back it stands
 // with those he saw.
 import React, { useState } from "react";
-import { useWindowDimensions } from "react-native";
-import { L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, useLetters, type PageRefresh } from "@naturecare/ui";
+import { L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, useLetters, useRoom, type PageRefresh } from "@naturecare/ui";
 import { noticeGroup, noticeGroups, noticeIcon, noticeLine, noticeSplit, noticeUnread, noticeWay, type NoticeGroup, type NoticeWay } from "../domain/notices";
 import { inOurWords } from "../domain/server-words";
 import { money } from "../domain/model";
@@ -39,7 +38,7 @@ export function NotificationsPage({ data, changes = [], hideAmounts = true, now,
   };
   const readAll = () => read(unread.map((n) => n.id));
   // The words stand beside the name of the page; on a narrow phone with large letters their mark does, and says them.
-  const tight = useWindowDimensions().width / useLetters() < 275;
+  const tight = useRoom().width / useLetters() < 275;
   const line = (n: Notice) => {
     const isNew = noticeUnread(n, me), way = noticeWay(n, can), level = n.level === "warning" ? "warn" : n.level;
     return (

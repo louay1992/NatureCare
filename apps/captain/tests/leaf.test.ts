@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LEAF, leaf, gutter, isBig } from "../../../packages/naturecare-ui/src/leaf/shape.ts";
-import { barOutline, litLeaves } from "../../../packages/naturecare-ui/src/leaf/bar.ts";
+import { barOutline, litLeaves, railPlan } from "../../../packages/naturecare-ui/src/leaf/bar.ts";
 import { SPRING, settled, springOf } from "../../../packages/naturecare-ui/src/leaf/spring.ts";
 import { amountParts } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
 
@@ -50,6 +50,20 @@ test("the bottom bar keeps the same free ring round the flower at every width", 
     for (const p of points) assert.ok(p.x > -0.1 && p.x < width + 0.1 && p.y > -0.1 && p.y < 68.1, `${width}: ${p.x},${p.y}`);
     assert.ok(points.some((p) => p.y === 0 && p.x < flower.x - 50) && points.some((p) => p.y === 0 && p.x > flower.x + 50), String(width));
   }
+});
+
+test("the bar that stands at the side of a wide screen holds all its places at any height, and gives up its words before its touch", () => {
+  const tall = (p: ReturnType<typeof railPlan>, n: number) => p.pad * 2 + n * (p.tab + p.gap) + p.heart;
+  for (const n of [3, 4]) for (const words of [true, false]) for (let room = 270; room <= 1200; room += 7) {
+    const p = railPlan(words, n, room);
+    assert.ok(tall(p, n) <= Math.max(room, tall(railPlan(false, n, 0), n)), `${n} in ${room}: ${tall(p, n)}`);
+    assert.ok(p.tab >= 48 && p.flower >= 50 && p.heart >= p.flower, `${n} in ${room}`);
+    assert.ok(words || !p.words, "a bar of icons alone never grows words");
+  }
+  assert.deepEqual([railPlan(true, 4, 900).tab, railPlan(true, 4, 900).words], [66, true]);
+  // A phone on its side: 360 points high, less its own edges.
+  assert.equal(railPlan(true, 4, 308).words, false);
+  assert.ok(tall(railPlan(true, 4, 308), 4) <= 308);
 });
 
 test("the flower of the day lights its leaves by what is delivered", () => {

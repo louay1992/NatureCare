@@ -1,8 +1,8 @@
 // «كل الأقسام»: every section always in the same place, and what waits for him written inside its own cell, never in a strip of its own. A gold
 // petal only where something waits on him. One search answers for the sections and for the settings together.
 import React from "react";
-import { View, useWindowDimensions } from "react-native";
-import { L, LeafButton, LeafIcon, Lit, PageScroll, PageTool, PaperPage, Row, Rows, SearchField, Section, leaf, useLeaf, useLetters, type PageRefresh } from "@naturecare/ui";
+import { View } from "react-native";
+import { L, LeafButton, LeafIcon, Lit, PageScroll, PageTool, PaperPage, Row, Rows, SearchField, Section, leaf, useLeaf, useLetters, useRoom, type PageRefresh } from "@naturecare/ui";
 import { findCells, hubCell, hubColumns, type HubCell, type HubGroup } from "../domain/hub";
 import { findSettings, sections, type Can, type Setting, type SettingWay } from "../domain/settings";
 import { Empty } from "./primitives";
@@ -60,7 +60,7 @@ const idOf = (id: string) => known[id] ?? "hub-" + id;
 
 /** Two beside each other, more on a wide screen; one under the other where the letters are too large for two. */
 function Cells({ cells, onOpen }: { cells: HubCell[]; onOpen: (id: string) => void }) {
-  const c = useLeaf(), letters = useLetters(), { width } = useWindowDimensions(), narrow = width <= 345, at = hubCell(width), per = hubColumns(width, letters);
+  const c = useLeaf(), letters = useLetters(), { width } = useRoom(), narrow = width <= 345, at = hubCell(width), per = hubColumns(width, letters);
   return (
     <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", marginHorizontal: -6 }}>
       {cells.map((cell) => (

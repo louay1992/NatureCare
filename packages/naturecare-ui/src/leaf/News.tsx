@@ -13,7 +13,7 @@ import { L, LeafIcon } from "./text";
 export type News = { text: string; error?: boolean; icon?: string; action?: { label: string; onPress: () => void } };
 
 /** One word at a time, over the bar (or under the phone's upper edge when the foot of the page is busy). It rises, stays, and goes. */
-export function LeafToast({ news, at = "foot", inset, testID = "toast" }: { news: News | null; at?: "foot" | "head"; /** How far from that edge. */ inset: number; testID?: string }) {
+export function LeafToast({ news, at = "foot", inset, aside = 0, testID = "toast" }: { news: News | null; at?: "foot" | "head"; /** How far from that edge. */ inset: number; /** What stands beside the page on a wide screen. */ aside?: number; testID?: string }) {
   const c = useLeaf(), reduced = useReduceMotion(), [shown, setShown] = useState(news), seen = useRef(new Animated.Value(0)).current;
   if (news && news !== shown) setShown(news);
   const here = !!news;
@@ -33,7 +33,7 @@ export function LeafToast({ news, at = "foot", inset, testID = "toast" }: { news
   if (!shown) return null;
   const ground = c.dark ? "#EAF3E4" : c.navy, ink = c.dark ? "#0B1410" : "#FFFFFF", mark = c.dark ? "#14522C" : shown.error ? "#FFC2B0" : c.lit;
   return (
-    <Animated.View pointerEvents={shown.action && ready ? "box-none" : "none"} accessibilityLiveRegion="polite" style={[{ position: "absolute", left: 14, right: 14, alignItems: "center", zIndex: 70, elevation: 30 }, at === "foot" ? { bottom: inset } : { top: inset },
+    <Animated.View pointerEvents={shown.action && ready ? "box-none" : "none"} accessibilityLiveRegion="polite" style={[{ position: "absolute", left: 14, right: 14 + aside, alignItems: "center", zIndex: 70, elevation: 30 }, at === "foot" ? { bottom: inset } : { top: inset },
       { opacity: seen, transform: [{ translateY: seen.interpolate({ inputRange: [0, 1], outputRange: [at === "foot" ? 24 : -24, 0] }) }] }]}>
       <View testID={testID} style={[rtlRow, { width: "100%", maxWidth: 480, minHeight: 58, gap: 12, paddingVertical: 8, paddingRight: 18, paddingLeft: shown.action ? 8 : 18, backgroundColor: ground, boxShadow: `0px 18px 40px -12px ${alpha(c.shadow, 0.6)}` }, leaf("body")]}>
         <LeafIcon name={shown.icon ?? (shown.error ? "info" : "checkc")} size={23} color={mark} />

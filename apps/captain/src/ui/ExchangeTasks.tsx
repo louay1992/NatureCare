@@ -1,9 +1,9 @@
 // «التبديل والإرجاع»: the pieces he takes from a customer, and what he gives for them. Two acts that are never one: first the piece in his hand,
 // then the product or the money. Only the server chooses the solution and the amount; here he sees which side of the exchange is now.
 import React, { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Image, Linking, TextInput, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Animated, Image, Linking, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Amount, DewButton, Field, L, LeafButton, LeafIcon, LeafPage, Note, OrderRow, PageScroll, PaperPage, SkeletonBlock, Strip, landRun, leaf, useDew, useGutter, useLeaf, useLetters } from "@naturecare/ui";
+import { Amount, DewButton, Field, L, LeafButton, LeafIcon, LeafPage, Note, OrderRow, PageScroll, PaperPage, SkeletonBlock, Strip, landRun, leaf, useDew, useGutter, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { native } from "@naturecare/ui/src/motion";
 import { api, NetworkError } from "../services/api";
 import { money, phone } from "../domain/model";
@@ -247,7 +247,7 @@ function TaskPage({ initial, prefs, currency, readonly, busyRef, innerBack, say,
 
 /** Whose task it is: the order's number as large as on his bag, and where to go. */
 function Who({ no, name, address, call }: { no: number; name: string; address?: string | null; call?: () => void }) {
-  const dew = useDew(), { width } = useWindowDimensions(), letters = useLetters(), w = Math.min(width, 600), text = String(no), long = text.length > 3;
+  const dew = useDew(), { width } = useRoom(), letters = useLetters(), w = Math.min(width, 600), text = String(no), long = text.length > 3;
   const size = long ? Math.min(62, w * (text.length > 4 ? 0.13 : 0.16)) : Math.min(96, w * 0.255), big = letters >= 1.3 && w < 400;
   // The building is what he looks for now; the area he already knows stands quiet under it.
   const [area, ...near] = (address ?? "").split(/\s*،\s*/).filter(Boolean), place = near.length ? near.join("، ") : area;
@@ -266,7 +266,7 @@ function Who({ no, name, address, call }: { no: number; name: string; address?: 
 
 /** The two hands of the exchange. The ivory one is what he does now; the check says what is done. */
 function Sides({ sides, qty, label }: { sides: readonly [ExchangeSide, ExchangeSide]; qty: number; label: string }) {
-  const c = useLeaf(), { height } = useWindowDimensions(), low = height <= 700;
+  const c = useLeaf(), { height } = useRoom(), low = height <= 700;
   return (
     <View accessibilityLabel={label} style={{ flexDirection: "row-reverse", gap: 14, paddingTop: 18 }}>
       {sides.map((side, n) => <Side key={n} side={side} qty={qty} low={low} last={!!n} />)}
@@ -303,7 +303,7 @@ function Side({ side, qty, low, last }: { side: ExchangeSide; qty: number; low: 
 
 /** What passes between them in cash. It is quiet until its step comes. */
 function Money({ amount, hidden, over, now, currency }: { amount: number; hidden: boolean; over: boolean; now: boolean; currency: string }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), takes = amount > 0, under = letters >= 1.3 && width < 400;
+  const c = useLeaf(), { width } = useRoom(), letters = useLetters(), takes = amount > 0, under = letters >= 1.3 && width < 400;
   const text = takes ? (over ? "حصّلت منه" : now ? "حصّل منه" : "ثم حصّل منه") : over ? "أعطيته نقداً" : now ? "أعطه نقداً" : "ثم أعطه نقداً";
   return (
     <View testID="exchange-cash" style={[{ flexDirection: under ? "column" : "row-reverse", alignItems: under ? "flex-end" : "center", justifyContent: "space-between", gap: under ? 4 : 12, minHeight: 60, paddingVertical: 12, paddingHorizontal: 18, backgroundColor: c.wash }, leaf("body")]}>

@@ -1,9 +1,10 @@
 // The cart: first the amount he says to the customer, then what is in it, what the offers bring, and what is for him alone. While its answer
 // is on the way, or never came, nothing in it changes.
 import React, { useRef, useState } from "react";
-import { Image, View, useWindowDimensions, type ImageSourcePropType, type ScrollView } from "react-native";
+import { Image, View, type ImageSourcePropType, type ScrollView } from "react-native";
 import {
-  Bill, Chip, Facts, Field, L, LeafButton, LeafPage, Note, PANEL, PageTool, PaperPage, Row, RoundButton, Rows, basketBlockedText, basketDroppedText, isBig, leaf, offerQtyLimit, orderOfferBenefit, perOrderLabel, remainingHint, useLeaf, useLetters,
+  Bill, Chip, Facts, Field, L, LeafButton, LeafPage, Note, PANEL, PageTool, PaperPage, Row, RoundButton, Rows, basketBlockedText, basketDroppedText, isBig, leaf, offerQtyLimit, orderOfferBenefit,
+  perOrderLabel, remainingHint, useLeaf, useLetters, useRoom,
   type BasketTier, type OrderTier,
 } from "@naturecare/ui";
 import { countAr, PIECES } from "../../domain/arabic";
@@ -124,7 +125,7 @@ function Hint({ children, testID }: { children: string; testID?: string }) {
 
 /** One product of the cart. Its name keeps the whole width; the amount and the count share the line under it. */
 function Line({ line: { product: p, qty, profit }, withProfit, currency, locked, onChange }: { line: CartLine; withProfit: boolean; currency: string; locked: boolean; onChange: (qty: number) => void }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), big = isBig(useLetters()), under = !locked && (width <= 376 || (big && width <= 400));
+  const c = useLeaf(), { width } = useRoom(), big = isBig(useLetters()), under = !locked && (width <= 376 || (big && width <= 400));
   const sale = saleLine(p, qty, withProfit ? profit : 0), each = sale.unit + (Number.isFinite(sale.profit) ? sale.profit : 0), most = privateQtyMax(p), deal = sale.bundle ? undefined : productOffer(p);
   // The offer's own limit is said when it is what stops him.
   const cap = deal ? offerQtyLimit({ max_order_qty: p.max_order_qty || null, offer: deal.offer }) : null;

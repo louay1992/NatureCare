@@ -1,15 +1,15 @@
 // Who holds the cash of an operation, and what it does to what he owes.
 import React from "react";
-import { View, useWindowDimensions } from "react-native";
+import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { L, LeafGround, LeafIcon, isBig, leaf, useDew, useLeaf, useLetters } from "@naturecare/ui";
+import { L, LeafGround, LeafIcon, isBig, leaf, useDew, useLeaf, useLetters, useRoom } from "@naturecare/ui";
 import { useOnLeaf } from "@naturecare/ui/src/leaf/onLeaf";
 import { money } from "../../domain/model";
 
 const said = { in: { me: ["تستلم", "استلمت"], he: ["يدفع", "دفع"] }, out: { me: ["تدفع", "دفعت"], he: ["يستردّ", "استردّ"] } } as const;
 /** Two hands and the way the cash goes between them. The one that holds it now is the leaf, or the ivory one where the leaf is all around. */
 export function Hands({ way, done }: { way: "in" | "out"; done?: boolean }) {
-  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), { width } = useWindowDimensions(), big = isBig(useLetters()), mine = (way === "out") !== !!done, n = done ? 1 : 0, me = said[way].me[n], he = said[way].he[n];
+  const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), { width } = useRoom(), big = isBig(useLetters()), mine = (way === "out") !== !!done, n = done ? 1 : 0, me = said[way].me[n], he = said[way].he[n];
   const hand = (name: string, word: string, has: boolean, last: boolean) => {
     const corners = { borderRadius: 26, ...(last ? { borderBottomRightRadius: 9 } : { borderBottomLeftRadius: 9 }) }, ink = has ? (onLeaf ? c.onIvory : "#FFFFFF") : onLeaf ? "#FFFFFF" : c.text;
     return (
@@ -36,7 +36,7 @@ export function Hands({ way, done }: { way: "in" | "out"; done?: boolean }) {
 
 /** What he owes the administration, before this and with it. */
 export function CustodyFlow({ before, after, done, hidden, say }: { before: number; after: number; done?: boolean; hidden: boolean; say: string }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), text = (n: number) => (hidden ? "•••••" : n ? money(n, "") : "لا شيء");
+  const c = useLeaf(), { width } = useRoom(), letters = useLetters(), text = (n: number) => (hidden ? "•••••" : n ? money(n, "") : "لا شيء");
   const size = Math.max(text(before).length, text(after).length) * 15.5 * letters > (Math.min(width, 600) - 116) / 2 ? 18 : 24;
   const side = (label: string, n: number) => (
     <View style={{ flex: 1, minWidth: 0 }}>

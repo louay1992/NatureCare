@@ -20,6 +20,19 @@ export function barOutline(width: number, height: number, flower: { x: number; y
     + `H${SHARP}A${SHARP} ${SHARP} 0 0 1 0 ${at(height - SHARP)}Z`;
 }
 
+/**
+ * The bar that stands at the side of a wide screen: how high each of its places is and how large its flower, in the height there is. It gives up
+ * its words first, and never what a finger needs. `heart` is the box of the flower with its word.
+ */
+export function railPlan(words: boolean, tabs: number, room: number): { words: boolean; tab: number; flower: number; heart: number; gap: number; pad: number } {
+  const gap = 4, pad = 8, all = (tab: number, heart: number) => pad * 2 + tabs * (tab + gap) + heart;
+  if (words && all(66, 98) <= room) return { words: true, tab: 66, flower: 70, heart: 98, gap, pad };
+  if (words && all(58, 90) <= room) return { words: true, tab: 58, flower: 64, heart: 90, gap, pad };
+  if (all(56, 72) <= room) return { words: false, tab: 56, flower: 64, heart: 72, gap, pad };
+  const tab = Math.max(48, Math.min(56, Math.floor((room - pad * 2 - 58) / Math.max(1, tabs)) - gap));
+  return { words: false, tab, flower: 54, heart: 58, gap, pad };
+}
+
 /** How many of the flower's 24 leaves are lit: as much of the day as is delivered, and one from the first delivery on. */
 export function litLeaves(delivered: number, all: number) {
   if (all <= 0) return 0;

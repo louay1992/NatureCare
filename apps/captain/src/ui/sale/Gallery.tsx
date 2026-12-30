@@ -1,10 +1,8 @@
 // «بيع خاص»: what waits from his last sales, today's offer, and his goods by kind; a kind's products with the plus that never moves; what he
 // marked and what he sold lately; a search and the camera. The cart stays in reach at the foot, whatever part he looks at.
 import React, { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { FlatList, Image, Modal, ScrollView, View, useWindowDimensions } from "react-native";
-import {
-  Chip, L, LeafButton, LeafIcon, PageFrameProvider, PageList, PageScroll, PageTool, PaleFlower, PaperPage, Row, Rows, SearchField, Section, Squeeze, Strip, glow, leaf, readDailyDeals, useGutter, useLeaf, useLetters, usePageFrame, usePageList,
-} from "@naturecare/ui";
+import { FlatList, Image, Modal, ScrollView, View } from "react-native";
+import { Chip, L, LeafButton, LeafIcon, PageFrameProvider, PageList, PageScroll, PageTool, PaleFlower, PaperPage, Row, Rows, SearchField, Section, Squeeze, Strip, glow, leaf, readDailyDeals, useGutter, useLeaf, useLetters, usePageFrame, usePageList, useRoom } from "@naturecare/ui";
 import { api } from "../../services/api";
 import { vault } from "../../services/vault";
 import { countAr, PIECES } from "../../domain/arabic";
@@ -39,7 +37,7 @@ type GalleryProps = {
 
 export function SaleGallery(props: GalleryProps) {
   const { scope, orders, families, products, daily, cart, currency, offline, error, withProfit, lost, innerBack, onAdd, onChange, onCart, onSales, onSale, onRepeat, onMoves, onRetry, notify } = props;
-  const { prefs } = useContext(UiContext), c = useLeaf(), side = useGutter(), { width } = useWindowDimensions(), letters = useLetters(), frame = usePageFrame();
+  const { prefs } = useContext(UiContext), c = useLeaf(), side = useGutter(), { width } = useRoom(), letters = useLetters(), frame = usePageFrame();
   const [{ text, exactId }, find] = useState<{ text: string; exactId?: string }>({ text: "" }), [searching, setSearching] = useState(false);
   const [category, setCategory] = useState<string | null>(null), [first, setFirst] = useState<string | null>(null), [chosen, choose] = useState<Part>();
   const [scanner, setScanner] = useState(false), [open, setOpen] = useState(""), [menu, setMenu] = useState(false), [way, setWay] = useState<"forward" | "back" | "fade">("fade");
@@ -272,7 +270,7 @@ function CartButton({ pieces, total, currency, onPress, anchor }: { pieces: numb
 
 /** «بيعك الخاص»: his sales and his profits, the last sale again, and how the goods are shown. */
 function SaleMenu({ waits, last, canRepeat, withProfit, onClose, onSales, onProfits, onRepeat, onRetry, onSettings, onPrefs, notify, offline }: GalleryProps & { waits: number; last?: Order; canRepeat: boolean; onClose: () => void }) {
-  const { prefs } = useContext(UiContext), { width } = useWindowDimensions(), close = useRef<(() => void) | null>(null);
+  const { prefs } = useContext(UiContext), { width } = useRoom(), close = useRef<(() => void) | null>(null);
   const go = (then: () => void) => () => { onClose(); then(); };
   return (
     <Window title="بيعك الخاص" onClose={onClose} closeRef={close}>

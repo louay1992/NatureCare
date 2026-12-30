@@ -1,11 +1,11 @@
 // The window that rises from the foot of the screen (the approved design): one white sheet, edge to edge, that follows the finger when its head
 // is pulled down. The page it covers steps back a little behind it. `edge="details"` is not a window but a page of its own, in from the side.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageFrameProvider, RoundButton, SHEET, alpha, landRun, springOf } from "@naturecare/ui";
+import { PageFrameProvider, RAIL_ROOM, RoundButton, SHEET, alpha, landRun, springOf, usePageFrame } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
@@ -17,6 +17,9 @@ const sheetFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
 const native = Platform.OS !== "web";
 /** In: the design's spring of 380 ms, drawn to its rest. Out: the one of 300. */
 const RISE = 420, LEAVE = 270, PAGE = 360;
+
+/** On a wide screen: the bar that stands at the side of a page, drawn over it and under every window. None where a page takes the whole screen. */
+export const BesidePage = createContext<React.ReactNode>(null);
 
 /** How far the page behind has stepped back (0 not at all, 1 whole). The shell draws it; the first window in sends it, the last one out brings it back. */
 export const steppedBack = new Animated.Value(0);
@@ -127,6 +130,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   const frame = motion && !keyboardHold && !steady && !keyboardInset ? sheetFrame : undefined;
   const floats = !page && width >= 600;
   const panelWidth = Math.min(width - insets.left - insets.right, page ? width : 560);
+  // What stands in a window that floats measures itself by the window, not by the page behind it.
+  const outer = usePageFrame(), inWindow = useMemo(() => ({ ...outer, rail: 0, width: panelWidth }), [outer, panelWidth]);
   const room = Math.min(availableHeight, height - keyboardInset);
   const panelHeight = Math.max(120, page ? room : room - insets.top - 28 - (floats ? 20 : 0));
   // A sheet taken away while it closes says nothing more: its parent may already show another.
@@ -220,7 +225,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
     </View>
   );
   // A page that draws itself asks the frame for its way back and the phone's edges, as every page of the shell does.
-  const pageFrame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back: () => latestAsk.current(), backLabel: closeLabel === "إغلاق" ? "رجوع" : closeLabel }), [insets.top, insets.bottom, closeLabel]);
+  const beside = useContext(BesidePage), rail = edge === "leaf" && beside ? RAIL_ROOM : 0;
+  const pageFrame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, rail, back: () => latestAsk.current(), backLabel: closeLabel === "إغلاق" ? "رجوع" : closeLabel }), [insets.top, insets.bottom, rail, closeLabel]);
   const body = edge === "leaf" ? <View style={{ height: panelHeight }}><PageFrameProvider value={pageFrame}>{children}</PageFrameProvider></View> : ownFrame ? <View style={{ height: panelHeight, paddingTop: page && ownFrame !== "page" ? insets.top : 0, paddingBottom: ownFrame === "page" ? 0 : insets.bottom }}>{children}</View> : (
     <>
       {head}
@@ -275,11 +281,12 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
             <View style={{ flexShrink: 1, flexGrow: page || held != null ? 1 : 0, backgroundColor: colors.bg }}>
               {/* On web a non-animated sheet must not create an invisible scroll range behind its keyboard focus. */}
               {native && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 480, backgroundColor: colors.bg }} />}
-              {body}
+              <PageFrameProvider value={floats ? inWindow : outer}>{body}</PageFrameProvider>
             </View>
           </Reanimated.View>
         </Animated.View>
       </KeyboardAvoidingView>
+      {rail > 0 && beside}
     </View>
   );
 }

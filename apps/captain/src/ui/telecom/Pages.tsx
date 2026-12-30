@@ -1,9 +1,9 @@
 // «خدمات الاتصالات» on the captain's own pages: he takes the cash of who asks and pays for them. What an operation goes through (one request,
 // sent once, looked up by the same reference) is the kit's `useTelecom`; here is only how it looks.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, ScrollView, Share, TextInput, View, useWindowDimensions } from "react-native";
+import { FlatList, ScrollView, Share, TextInput, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { Bill, Chip, Facts, Field, L, LeafButton, LeafIcon, LeafPage, Note, PageList, PageScroll, PageTool, PaperPage, Row, Rows, SearchField, Segments, SkeletonBlock, Squeeze, Strip, leaf, useGutter, useLeaf, useLetters, usePageList } from "@naturecare/ui";
+import { Bill, Chip, Facts, Field, L, LeafButton, LeafIcon, LeafPage, Note, PageList, PageScroll, PageTool, PaperPage, Row, Rows, SearchField, Segments, SkeletonBlock, Squeeze, Strip, leaf, useGutter, useLeaf, useLetters, usePageList, useRoom } from "@naturecare/ui";
 import type { useTelecom } from "@naturecare/ui/src/telecom/Flow";
 import { initialFilter, useJournal, useReceipt, type RPC } from "@naturecare/ui/src/telecom/Journal";
 import type { Home, Quote, Status, Transfer } from "@naturecare/ui/src/telecom/model";
@@ -141,7 +141,7 @@ function Phone({ field, home, draft, asked, fixed, onPhone, onNet }: { field: Re
 }
 
 function Amounts({ home, draft, chosen, asked, onChoose }: { home: Home; draft: TelecomDraft; chosen: number | null; asked: boolean; onChoose: (amount: number) => void }) {
-  const c = useLeaf(), letters = useLetters(), side = useGutter(), { width } = useWindowDimensions(), all = amountsOf(home, draft.net, draft.kind), room = Math.min(width, 760) - side * 2, columns = Math.max(2, Math.floor((room + 8) / (84 * letters + 8)));
+  const c = useLeaf(), letters = useLetters(), side = useGutter(), { width } = useRoom(), all = amountsOf(home, draft.net, draft.kind), room = Math.min(width, 760) - side * 2, columns = Math.max(2, Math.floor((room + 8) / (84 * letters + 8)));
   const per = Math.min(columns, 3), kind = KINDS[draft.kind ?? ""];
   if (!all.length) return null;
   return (
@@ -157,7 +157,7 @@ function Amounts({ home, draft, chosen, asked, onChoose }: { home: Home; draft: 
 
 /** The last look before it is sent: the number large enough to be read aloud, what he takes, and what he will owe. */
 function Review({ flow, prefs, currency, quote: q, before, sending }: Shared & { quote: Quote; before?: number; sending: boolean }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), close = useRef<(() => void) | null>(null), hidden = flow.mask, kind = KINDS[kindOf(q.service)], cash = (n: number) => (hidden ? "••••" : money(n, currency)), plain = (n: number) => (hidden ? "••••" : money(n, "").trim());
+  const c = useLeaf(), { width } = useRoom(), letters = useLetters(), close = useRef<(() => void) | null>(null), hidden = flow.mask, kind = KINDS[kindOf(q.service)], cash = (n: number) => (hidden ? "••••" : money(n, currency)), plain = (n: number) => (hidden ? "••••" : money(n, "").trim());
   const send = () => flow.confirm({ quote: q, previousPrice: before }), said = `حصّلت ${cash(q.price)}، أرسل ${kind.send}`;
   const main = before !== undefined ? <LeafButton testID="telecom-reprice" label="راجعت السعر الجديد" icon="check" onPress={send} />
     : hidden && !sending ? <LeafButton testID="telecom-reveal" icon="eye" label="أظهر المبلغ قبل التأكيد" onPress={flow.toggle} />

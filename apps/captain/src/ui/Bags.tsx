@@ -1,8 +1,8 @@
 // Packing the bags before he sets out: every order is one bag with the order's own number. On the leaf the bags lie as leaves and light up as
 // they fill; on the paper they stand one under the other, or by product when he deals out from the shelf.
 import React from "react";
-import { View, useWindowDimensions } from "react-native";
-import { Chip, Facts, Ground, L, LeadAct, LeadBags, LeadTitle, LeafButton, LeafIcon, Note, OrderRow, PaleFlower, Row, Rows, Section, Segments, SumRow, useLeaf, type NameParts, type NumberTone } from "@naturecare/ui";
+import { View } from "react-native";
+import { Chip, Facts, Ground, L, LeadAct, LeadBags, LeadTitle, LeafButton, LeafIcon, Note, OrderRow, PaleFlower, Row, Rows, Section, Segments, SumRow, useLeaf, useRoom, type NameParts, type NumberTone } from "@naturecare/ui";
 import { countAr, PIECES } from "../domain/arabic";
 import { changeToCarry, nextBag, piecesOf, type Bag } from "../domain/bags";
 import { BAGS } from "../domain/day";
@@ -48,7 +48,7 @@ export function PrepBody({ packing, stopped, names, by, onBy, onBag, onOrders, p
   express: (order: Order) => boolean; /** Those he cannot take yet, and why. */ held: { order: Order; why: string }[]; onHeld: (order: Order) => void; onPickup: () => void;
   floatOrders: Order[]; replies?: Parameters<typeof changeToCarry>[1]; money: (n: number) => string; hidden: boolean; onFloat: () => void;
 }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), { bags } = packing, round = bags.filter((bag) => bag.order.status === "in_delivery"), fresh = bags.filter((bag) => bag.order.status !== "in_delivery");
+  const c = useLeaf(), { width } = useRoom(), { bags } = packing, round = bags.filter((bag) => bag.order.status === "in_delivery"), fresh = bags.filter((bag) => bag.order.status !== "in_delivery");
   // The ready ones go down; a fast order stands first among those that are left.
   const sorted = (list: Bag[]) => [...list].sort((a, b) => Number(a.state === "ready") - Number(b.state === "ready") || Number(express(b.order)) - Number(express(a.order)));
   const need = (list: Bag[]) => list.filter((bag) => bag.state !== "ready" && !stopped(bag.order)).length;

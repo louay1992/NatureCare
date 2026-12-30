@@ -1928,9 +1928,14 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "notifications.png") });
     await page.getByTestId("notices-read-all").click();
     await page.getByTestId("notices-read-all").waitFor({ state: "detached" });
+    // What he has just read keeps its place while he is on the page, and stands among the earlier ones when he comes back.
+    assert.equal(await noticesPage.getByText("سابقة", { exact: true }).count(), 0, "a notice he has read does not move under his eyes");
+    const leaveNotices = async () => { await noticesPage.getByRole("button", { name: /^رجوع إلى / }).click(); await noticesPage.waitFor({ state: "detached" }); };
+    await leaveNotices();
+    await bell.click();
     await noticesPage.getByText("سابقة", { exact: true }).waitFor();
-    await noticesPage.getByRole("button", { name: /^رجوع إلى / }).click();
-    await noticesPage.waitFor({ state: "detached" });
+    assert.equal(await noticesPage.getByText("جديدة", { exact: true }).count(), 0, "nothing new is left after he has seen it all");
+    await leaveNotices();
     await page.getByTestId("tab-orders").click();
     await page.getByTestId("filter-in_delivery").click();
     // His note and his time read under the order in the list, and in its page one press opens them to change.
@@ -2292,12 +2297,7 @@ async function unfoldQuick(page, id) {
     await drag(260);
     for (let i = 0; i < 40 && reads() === before; i++) await page.waitForTimeout(100);
     assert.ok(reads() > before, "a full pull refreshes");
-    await page.waitForTimeout(900);
-    assert.equal(
-      await page.getByTestId("pull-indicator").evaluate((e) => Number(getComputedStyle(e).opacity)),
-      0,
-      "the list settles back after the refresh",
-    );
+    await eventually(async () => await page.getByTestId("pull-indicator").evaluate((e) => Number(getComputedStyle(e).opacity)) === 0, "the list settles back after the refresh");
     await openPrefs("look");
     await page.getByTestId("theme-night").click();
     await applyPrefs();

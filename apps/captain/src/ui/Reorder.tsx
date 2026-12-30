@@ -1,11 +1,11 @@
 // His own order of things (areas, orders): touch them one after another in the order he walks and each takes its number, pull one by its handle,
 // or move it with arrows. The handle owns the touch at once and the row stays under the finger; the neighbours make room; a spring sets it down.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
-import { Ground, L, LANDING_GRACE, Lit, RoundButton, Stub, leaf, lift, useLeaf, useLetters, widthOf, type NameParts } from "@naturecare/ui";
+import { Ground, L, LANDING_GRACE, Lit, RoundButton, Stub, leaf, lift, useLeaf, useLetters, widthOf, useRoom, type NameParts } from "@naturecare/ui";
 import { UiContext, useMotion } from "./primitives";
 import { useTick } from "./tick";
 
@@ -17,7 +17,7 @@ const SETTLE = 900;
 type Shared = ReturnType<typeof useSharedValue<number>>;
 
 export function Reorder({ items, onChange, testID = "reorder" }: { items: Item[]; onChange: (ids: string[]) => void; testID?: string }) {
-  const { prefs } = useContext(UiContext), letters = useLetters(), arrows = prefs.reorder === "arrows", { width } = useWindowDimensions();
+  const { prefs } = useContext(UiContext), letters = useLetters(), arrows = prefs.reorder === "arrows", { width } = useRoom();
   // The rows are one height, so that a held one always knows whose place it passes: high enough for the longest place.
   const room = Math.min(width, 760) - 36 - 24 - 66 - (arrows ? 112 : 60), lines = items.some((i) => i.note) ? (items.some((i) => i.note && widthOf(i.note) * 14 * letters > room) ? 2 : 1) : 0, height = Math.ceil(16 + 26 * letters + (lines ? 22 * letters * lines : 14));
   // While he numbers them the rows stay where they are, so the next one is where his eye left it.

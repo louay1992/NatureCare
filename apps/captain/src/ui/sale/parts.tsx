@@ -1,10 +1,10 @@
 // What the pages of the captain's own sale are made of: a page that lies over the gallery, a window from anywhere in it, a product's picture
 // with its count, the count he adds with, and the part of a sale that is for him alone.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, BackHandler, Image, Modal, Pressable, TextInput, View, useWindowDimensions, type ImageSourcePropType } from "react-native";
+import { Animated, BackHandler, Image, Modal, Pressable, TextInput, View, type ImageSourcePropType } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Amount, Bill, Facts, L, LeafIcon, PageFrameProvider, Row, Rows, landRun, leaf, useDew, useGutter, useLeaf, useLetters, useOnGround, type Fact } from "@naturecare/ui";
+import { Amount, Bill, Facts, L, LeafIcon, PageFrameProvider, Row, Rows, landRun, leaf, useDew, useGutter, useLeaf, useLetters, useOnGround, useRoom, type Fact } from "@naturecare/ui";
 import { useUITheme } from "@naturecare/ui/src/theme";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { ascii } from "../../domain/model";
@@ -55,7 +55,7 @@ export function Window({ onClose, closeRef, ...props }: Omit<React.ComponentProp
 
 /** A product with how many of it: one leaf, read by its number. `large` leads a window. */
 export function Unit({ image, figure, note, times, tone, large }: { image: ImageSourcePropType; figure: number | string; note?: string; /** «×3» */ times?: boolean; tone?: "low" | "gone"; large?: boolean }) {
-  const c = useLeaf(), letters = useLetters(), { width } = useWindowDimensions(), narrow = width <= 345, small = width <= 369;
+  const c = useLeaf(), letters = useLetters(), { width } = useRoom(), narrow = width <= 345, small = width <= 369;
   const fill = tone === "low" ? c.warnFill : tone === "gone" ? c.redFill : c.tint, ink = tone === "low" ? c.warn : tone === "gone" ? c.red : c.primary, said = typeof figure === "number" ? figure.toLocaleString("en-US") : figure;
   const picture = large ? (small ? 88 : 112) : narrow ? 46 : 54, high = large ? (small ? 88 : 112) : Math.max(56, 40.6 * letters + 6);
   return (
@@ -73,7 +73,7 @@ export function Unit({ image, figure, note, times, tone, large }: { image: Image
 export function UnitRow({ image, figure, times = true, title, amount, note, noteColor, end, onPress, label, testID, noteText }: {
   image: ImageSourcePropType; figure: number | string; times?: boolean; title: string; amount?: string; note?: string; noteColor?: string; noteText?: string; end?: React.ReactNode; onPress?: () => void; label?: string; testID?: string;
 }) {
-  const c = useLeaf(), ground = useOnGround(), { width } = useWindowDimensions();
+  const c = useLeaf(), ground = useOnGround(), { width } = useRoom();
   const body = (
     <>
       <Unit image={image} figure={figure} times={times} note={noteText} />
@@ -152,7 +152,7 @@ export function Pill({ value, max, name, onAdd, onChange, disabled, wide, plusID
 export function Lead({ label, value, hidden, currency, note, over, children, testID, word, quick }: {
   label?: string; value?: number; hidden?: boolean; currency?: string; note?: string; over?: React.ReactNode; children?: React.ReactNode; testID?: string; /** In place of an amount. */ word?: string; quick?: boolean;
 }) {
-  const dew = useDew(), { width } = useWindowDimensions(), side = useGutter();
+  const dew = useDew(), { width } = useRoom(), side = useGutter();
   return (
     <View style={{ paddingTop: 2 }}>
       {over}
