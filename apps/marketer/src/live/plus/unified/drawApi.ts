@@ -4,6 +4,8 @@ type DrawAction = "view" | "deposit" | "claim" | "replay";
 type Phase = "scheduled" | "open" | "grace" | "locked" | "held" | "away" | "paused";
 export type DrawState = {
   now?: string;
+  /** Local launch hint from an authenticated coupon link. Never sent to the RPC. */
+  ticketFocus?: { uid: string; history: boolean };
   activities?: {
     nextStart?: string | null;
     wheelEndsAt?: string | null;

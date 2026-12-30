@@ -381,6 +381,8 @@ laterConsoleFiles.push('20261231091000_console_push.sql');
 laterConsoleFiles.push('20261231105000_captain_closes_his_round.sql');
 // Whose lines of the activity log an account reads (29 December 2026).
 laterConsoleFiles.push('20261231105500_audit_log_scope.sql');
+// Present a sales draw ticket once and keep the same ticket for deferred deposit.
+laterConsoleFiles.push('20261231105700_plus_ticket_tear.sql');
 // The captain's custody in pickups with the finance right (29 December 2026).
 laterConsoleFiles.push('20261231111500_pickup_custody_right.sql');
 
