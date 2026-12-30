@@ -15,8 +15,7 @@ export type Frame = {
   bar: boolean;
   /** On a wide screen the bar stands at the side, over the page: the room the page leaves for it at its right. */ rail?: number;
   /** How wide the page is, with that room, where it does not have the whole window. */ width?: number;
-  /** It lies beside the list, on the left half of an open phone: its windows and its leaf keep to that. */ pane?: boolean;
-  /** How wide the window is there: one leaf runs under both pages. */ across?: number;
+  /** How wide the app is, for a page that lies beside another: one leaf runs under both. */ across?: number;
   back?: () => void; backLabel?: string;
   /** Coming back finds the page where it was. */
   kept?: Kept;

@@ -49,7 +49,7 @@ export function OrderPage({ stop, closeRef }: { stop: Stop; closeRef: React.Muta
   const foot = customer || (gate === "stop" && !known.unsure) ? <CustomerFoot onCash={() => open({ kind: "cash" })} /> : <OrderFoot />;
   return (
     <StopProvider value={stop}>
-      <Sheet edge="leaf" title={`الطلب ${o.order_no}`} testID="order-window" onClose={go.close} closeRef={page} closeDisabled={!!stop.sending}>
+      <Sheet edge="leaf" listAnswers title={`الطلب ${o.order_no}`} testID="order-window" onClose={go.close} closeRef={page} closeDisabled={!!stop.sending}>
         {done && customer
           ? <PaperPage testID="delivery-receipt" {...head} foot={<CustomerFoot onCash={() => {}} />}><PageScroll><DoneFace /></PageScroll></PaperPage>
           : <LeafPage ground testID="order-page" {...head} scrollRef={scroll} tone={leafTone(o, known, gate, customer ? "customer" : "order")} lead={<StopLead customer={customer} onShowCustomer={() => open({ kind: "show" })} />} foot={foot}>
@@ -256,7 +256,7 @@ function OrderFoot() {
 export function GonePage({ stop, closeRef }: { stop: Stop; closeRef: React.MutableRefObject<(() => void) | null> }) {
   const { order: o, go, hand, money } = stop, to = stop.give?.to;
   return (
-    <Sheet edge="leaf" title={`الطلب ${o.order_no}`} testID="order-gone" onClose={go.close} closeRef={closeRef}>
+    <Sheet edge="leaf" listAnswers title={`الطلب ${o.order_no}`} testID="order-gone" onClose={go.close} closeRef={closeRef}>
       <LeafPage ground tone="off" title={`الطلب ${o.order_no}`} back={go.close} testID="order-gone-page"
         lead={<LeadWho no={o.order_no} name={to ? "صار مع زميلك" : "لم يعد معك"} lines={[o.customer_name, to]} />} foot={<LeafButton icon="motorcycle" label="تابع جولتك" onPress={go.close} testID="order-gone-close" />}>
         <View style={{ gap: 12 }}>

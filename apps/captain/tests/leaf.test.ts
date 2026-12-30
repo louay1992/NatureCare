@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LEAF, leaf, gutter, isBig } from "../../../packages/naturecare-ui/src/leaf/shape.ts";
-import { barOutline, litLeaves, railPlan } from "../../../packages/naturecare-ui/src/leaf/bar.ts";
+import { barOutline, fromRight, litLeaves, railPlan } from "../../../packages/naturecare-ui/src/leaf/bar.ts";
 import { SPRING, settled, springOf } from "../../../packages/naturecare-ui/src/leaf/spring.ts";
 import { amountParts, tied } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
 
@@ -11,6 +11,13 @@ test("a leaf has three round corners and a sharp one at the bottom left", () => 
     assert.ok(shape.borderBottomLeftRadius < shape.borderRadius / 2, size);
     assert.ok(shape.borderBottomLeftRadius > 0, size);
   }
+});
+
+test("the chosen name of a line that runs from the right is found by the names before it, however wide the line is", () => {
+  assert.equal(fromRight([60, 80, 70], 0, 18, 4), 18);
+  assert.equal(fromRight([60, 80, 70], 2, 18, 4), 18 + 60 + 4 + 80 + 4);
+  assert.equal(fromRight([60, undefined, 70], 2, 18, 4), undefined, "a name before it is not measured yet");
+  assert.equal(fromRight([60, 80], -1, 18, 4), undefined, "none is chosen");
 });
 
 /** The points a path of arcs and straight lines passes through, one every point or so. */

@@ -1,25 +1,24 @@
 // The window that rises from the foot of the screen (the approved design): one white sheet, edge to edge, that follows the finger when its head
 // is pulled down. The page it covers steps back a little behind it. `edge="details"` is not a window but a page of its own, in from the side.
-import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import Reanimated, { LinearTransition } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PageFrameProvider, RAIL_ROOM, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars } from "@naturecare/ui";
+import { PageFrameProvider, RoundButton, SHEET, alpha, landRun, marksOnPaper, springOf, useFoot, usePageFrame, usePhoneBars } from "@naturecare/ui";
 import { claimsSheetDrag, fingerTrail, grabbedOffset, pullSpeed, sheetLeave, sheetLetGo, sheetPull } from "@naturecare/ui/src/sheetDrag";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
+import { BarOver, useAppWidth, usePageOver } from "./beside";
 import { EASE_IN_OUT } from "./easing";
 import { Text, sheetShadow, useMotion, useTheme } from "./base";
 
 export interface Anchor { x: number; y: number; width: number; height: number }
 const sheetFrame = LinearTransition.duration(200).easing(EASE_IN_OUT);
 const native = Platform.OS !== "web";
+/** Pages that answer to the list beside them, now on the screen. */ let beside = 0;
 /** In: the design's spring of 380 ms, drawn to its rest. Out: the one of 300. */
-const RISE = 420, LEAVE = 270, PAGE = 360;
-
-/** On a wide screen: the bar that stands at the side of a page, drawn over it and under every window. None where a page takes the whole screen. */
-export const BesidePage = createContext<React.ReactNode>(null);
+const RISE = 420, LEAVE = 270, PAGE = 360, MELT = 150;
 
 /** How far the page behind has stepped back (0 not at all, 1 whole). The shell draws it; the first window in sends it, the last one out brings it back. */
 export const steppedBack = new Animated.Value(0);
@@ -39,7 +38,7 @@ function stepBack(motion: boolean) {
   return () => { if (left) return; left = true; if (--windows === 0) { go(0, LEAVE); say(); } };
 }
 
-export function Sheet({ title, detail, ownFrame = false, children, onClose, closeDisabled = false, footer, closeRef, holdClose, testID, holdHeight = false, steady = false, edge = false, closeLabel = "إغلاق", headerTools, scrollRef }: {
+export function Sheet({ title, detail, ownFrame = false, children, onClose, closeDisabled = false, footer, closeRef, holdClose, testID, holdHeight = false, steady = false, edge = false, listAnswers = false, closeLabel = "إغلاق", headerTools, scrollRef }: {
   title: string;
   /** One small line under the title. */
   detail?: string;
@@ -65,6 +64,8 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   ownFrame?: boolean | "page";
   /** "details": a page of its own, in from the side. "leaf": the same, and it draws its own head and ground with the kit's LeafPage or PaperPage. */
   edge?: boolean | "details" | "leaf";
+  /** A page that lies beside the list on an open phone: the list goes on answering there, and what he touches in it takes this page's place.
+   *  Without it a touch outside the page leaves the page, as it does with a window. */ listAnswers?: boolean;
   outlineClose?: boolean;
   headerTools?: React.ReactNode;
   /** The scrolling body, for a sheet that brings a section into view. */
@@ -76,10 +77,9 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   const moves = useMotion(), page = edge === "details" || edge === "leaf";
   usePhoneBars(undefined, page ? undefined : marksOnPaper(colors.dark));
   const closing = useRef(false), panel = useRef<React.ElementRef<typeof View>>(null);
-  // Beside the list on an open phone a page has its own part of the window, and so has every window it opens.
-  const outer = usePageFrame(), { height, width: all } = useWindowDimensions(), pane = outer.pane ? outer.width : undefined, width = pane ?? all, edges = useSafeAreaInsets(), insets = useMemo(() => (pane ? { ...edges, left: 0, right: 0 } : edges), [pane, edges]);
-  /** 1 open, 0 away. */
-  const motion = moves && !(pane && page), a = useAnimatedValue(motion ? 0 : 1);
+  const outer = usePageFrame(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), all = useAppWidth(), over = usePageOver(), list = page ? over.list : 0, width = all - list;
+  /** 1 open, 0 away. Where another page of the list's stood a moment ago, this one takes its place at once. */
+  const [motion] = useState(() => moves && !(listAnswers && list > 0 && beside > 0)), a = useAnimatedValue(motion ? 0 : 1);
   const [tall, setTall] = useState(height);
   const [availableHeight, setAvailableHeight] = useState(height);
   // While the keyboard opens, is open or has just closed, the frame follows it at once (no 200ms ease behind it).
@@ -131,23 +131,23 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   const keyboardInset=visibleHeight===null?0:Math.max(0,height-visibleHeight);
   const frame = motion && !keyboardHold && !steady && !keyboardInset ? sheetFrame : undefined;
   const floats = !page && width >= 600, footTold = useFoot(floats ? 20 : 0);
-  const panelWidth = Math.min(width - insets.left - insets.right, page ? width : 560);
+  const panelWidth = Math.min(width, page ? width : 560);
   // What stands in a window that floats measures itself by the window, not by the page behind it.
-  const inWindow = useMemo(() => ({ ...outer, rail: 0, width: panelWidth }), [outer, panelWidth]);
+  const inWindow = useMemo(() => ({ ...outer, rail: 0, width: panelWidth, across: undefined }), [outer, panelWidth]);
   const room = Math.min(availableHeight, height - keyboardInset);
   const panelHeight = Math.max(120, page ? room : room - insets.top - 28 - (floats ? 20 : 0));
   // A sheet taken away while it closes says nothing more: its parent may already show another.
   const leaving = useRef<(() => void) | null>(null), behind = useRef<(() => void) | null>(null);
   useLayoutEffect(() => () => { leaving.current?.(); behind.current?.(); }, []);
-  const first = useRef({ motion, page });
+  useEffect(() => { if (!listAnswers) return; beside++; return () => { beside--; }; }, [listAnswers]);
+  const first = useRef({ motion, page, ms: !page ? RISE : list ? MELT : PAGE });
   useLayoutEffect(() => {
-    const { motion: moves, page: whole } = first.current;
+    const { motion: moves, page: whole, ms } = first.current;
     if (!whole) behind.current = stepBack(moves);
     if (!moves) return () => a.stopAnimation();
     // It comes up by exactly its own height, so a short window and a tall one arrive alike.
     const box = panel.current?.getBoundingClientRect?.();
     if (box?.height) setTall(box.height + (whole ? 0 : 24));
-    const ms = whole ? PAGE : RISE;
     // The sheet ends whole even if its animation never reports, unless it is already closing.
     return landRun(Animated.timing(a, { toValue: 1, duration: ms, easing: settled, useNativeDriver: native, isInteraction: false }), () => { if (!closing.current) a.setValue(1); }, ms);
   }, [a]);
@@ -155,13 +155,13 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
     if (closeDisabled || closing.current) return;
     closing.current = true;
     behind.current?.();
-    if (!motion) { onClose(); return; }
+    if (!motion || (listAnswers && list > 0)) { onClose(); return; }
     leaving.current = landRun(Animated.timing(a, { toValue: 0, duration: ms, easing, useNativeDriver: native, isInteraction: false }), onClose, ms);
   };
   const closeNow = () => {
     const box = panel.current?.getBoundingClientRect?.();
     if (box?.height && !page) setTall(box.height + 24);
-    leave(LEAVE, settled);
+    leave(page && list ? MELT : LEAVE, settled);
   };
   const close = () => {
     if (holdClose?.()) return;
@@ -227,8 +227,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
     </View>
   );
   // A page that draws itself asks the frame for its way back and the phone's edges, as every page of the shell does.
-  const beside = useContext(BesidePage), rail = edge === "leaf" && beside && !pane ? RAIL_ROOM : 0;
-  const pageFrame = useMemo(() => ({ ...(outer.pane ? outer : { top: insets.top, bottom: insets.bottom, root: false, bar: false, rail }), back: () => latestAsk.current(), backLabel: closeLabel === "إغلاق" ? "رجوع" : closeLabel }), [outer, insets.top, insets.bottom, rail, closeLabel]);
+  const pageFrame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, ...over.frame, back: () => latestAsk.current(), backLabel: closeLabel === "إغلاق" ? "رجوع" : closeLabel }), [insets.top, insets.bottom, over, closeLabel]);
   const body = edge === "leaf" ? <View style={{ height: panelHeight }}><PageFrameProvider value={pageFrame}>{children}</PageFrameProvider></View> : ownFrame ? <View style={{ height: panelHeight, paddingTop: page && ownFrame !== "page" ? insets.top : 0, paddingBottom: ownFrame === "page" ? 0 : insets.bottom }}>{children}</View> : (
     <>
       {head}
@@ -254,16 +253,16 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
   );
   const seen = a.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" });
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityViewIsModal={!(pane && page)} onAccessibilityEscape={close}>
-      {!(pane && page) && (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none" accessibilityViewIsModal={!(listAnswers && list > 0)} onAccessibilityEscape={close}>
+      {!(listAnswers && list > 0) && (
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: motion ? seen : 1 }]}>
-          <Pressable onPress={close} disabled={closeDisabled} accessibilityLabel="إغلاق النافذة" style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} />
+          <Pressable onPress={close} disabled={closeDisabled} accessibilityLabel="إغلاق النافذة" style={[StyleSheet.absoluteFill, { backgroundColor: list ? undefined : colors.scrim }]} />
         </Animated.View>
       )}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         onLayout={(event) => setAvailableHeight(event.nativeEvent.layout.height)}
-        style={[StyleSheet.absoluteFill, { bottom: keyboardInset, justifyContent: "flex-end", alignItems: "center", paddingBottom: floats ? 20 : 0 }]}
+        style={[StyleSheet.absoluteFill, { bottom: keyboardInset, left: insets.left, right: insets.right + list, justifyContent: "flex-end", alignItems: "center", paddingBottom: floats ? 20 : 0 }]}
         pointerEvents="box-none"
       >
         {/* A bottom sheet changes height (a review row undone, the footer swapping to a question): its frame carries the change over
@@ -272,7 +271,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
         <Animated.View
           pointerEvents="box-none"
           style={{ flex: 1, width: panelWidth, justifyContent: "flex-end", opacity: page && motion ? a.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1], extrapolate: "clamp" }) : 1,
-            transform: [page ? { translateX: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 460), 0] }) : 0 } : { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [tall, 0] }) : 0 }] }}
+            transform: [page ? { translateX: motion && !list ? a.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 460), 0] }) : 0 } : { translateY: motion ? a.interpolate({ inputRange: [0, 1], outputRange: [tall, 0] }) : 0 }] }}
         >
           {!floats && !page && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: -120, height: 121, backgroundColor: colors.bg }} />}
           <Reanimated.View
@@ -290,7 +289,7 @@ export function Sheet({ title, detail, ownFrame = false, children, onClose, clos
           </Reanimated.View>
         </Animated.View>
       </KeyboardAvoidingView>
-      {rail > 0 && beside}
+      {page && !(listAnswers && list > 0) && <BarOver keep={listAnswers} leave={() => { if (closeDisabled || closing.current || holdClose?.()) return false; closeNow(); return true; }} />}
     </View>
   );
 }

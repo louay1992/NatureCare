@@ -21,6 +21,7 @@ export type HomeRound = {
   route: Route; delivered: Order[]; replies?: Record<string, OrderReply>; known: (order: Order) => Known; names: (order: Order) => NameParts | string; area: (order: Order) => string | undefined;
   look: TagLook; on: TagActions; money: (n: number) => string; now: number; /** Its time and its pay, on the leaf of a fast order. */ strip: (order: Order) => React.ReactNode;
   /** He keeps amounts to himself; this one he asked to see. */ shown: string; onShow: (order: Order) => void; onMap: (order: Order) => void; onSum: (orders: Order[], title: string) => void; onAreas: () => void;
+  /** The next one's own page lies beside this one: here he is a line like the others. */ two?: boolean;
 };
 const dayTitle = (now: number) => {
   const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("ar-SY-u-nu-latn", { ...options, timeZone: "Asia/Damascus" }).format(now);
@@ -58,6 +59,7 @@ export function roundLead(round: HomeRound, dense: boolean): { lead: React.React
   const { route, known, on, look } = round, order = route.lead;
   if (dense && route.list.length) return { lead: <LedgerLead round={round} />, tone: "" };
   if (!order) return null;
+  if (round.two) return { lead: null, tone: "" };
   const act = actOf(order, known(order)), kind = take(order, known(order).reply).kind;
   return {
     lead: <InPlace id={order.id}><NowLead order={order} round={round} /></InPlace>, tone: kind === "free" ? "free" : kind === "wait" ? "wait" : kind === "stop" ? "stop" : "",
@@ -85,13 +87,15 @@ const MORE = 5;
 export function RoundBody({ round, dense, onAll }: { round: HomeRound; dense: boolean; /** The rest of the list, on its own page. */ onAll: () => void }) {
   const { route, known, names, area, look, on, money, replies } = round, lead = route.lead, near = lead && !dense ? sameBuilding(lead, route.list) : [], rest = route.list.filter((o) => o !== lead && !near.includes(o)), sum = roundSum(route.list, replies);
   if (!route.list.length) return null;
-  const line = (order: Order, place: string) => <OrderTag key={order.id} order={order} known={known(order)} money={money} name={names(order)} place={place} look={{ ...look, density: "compact", bare: true }} on={on} />;
+  const here = round.two && lead ? whereOf(lead, area(lead)).head : "";
+  const line = (order: Order, place: string) => <OrderTag key={order.id} now={order === lead} order={order} known={known(order)} money={money} name={names(order)} place={place} look={{ ...look, density: "compact", bare: true }} on={on} />;
   if (dense) return <Ledger round={round} />;
   return (
     <View>
-      {near.length > 0 && <View testID="today-near">{near.map((o) => line(o, rowPlace(o, area(o), { inBuilding: true })))}</View>}
+      {!!here && <Section first title={here} end={[near.length ? countAr(near.length + 1, ORDERS) : "", area(lead!) === here ? "" : area(lead!)].filter(Boolean).join("، ")} />}
+      {(!!here || near.length > 0) && <View testID="today-near">{(here ? [lead!, ...near] : near).map((o) => line(o, rowPlace(o, area(o), { inBuilding: true })))}</View>}
       {rest.length > 0 && <>
-        <Section title="بعدها" first={!near.length} end={<LeafButton kind="text" size="small" label="رتّب المناطق" onPress={round.onAreas} testID="route-order-areas" />} />
+        <Section title="بعدها" first={!near.length && !here} end={<LeafButton kind="text" size="small" label="رتّب المناطق" onPress={round.onAreas} testID="route-order-areas" />} />
         {rest.slice(0, MORE).map((o) => line(o, rowPlace(o, area(o), { short: false, withArea: true })))}
         {rest.length > MORE && <Row title={`و${countAr(rest.length - MORE, ORDERS)} بعدها`} icon="inbox" onPress={onAll} testID="today-all" />}
       </>}

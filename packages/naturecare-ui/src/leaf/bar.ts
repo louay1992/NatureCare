@@ -24,6 +24,18 @@ export function barOutline(width: number, height: number, flower: { x: number; y
  * The bar that stands at the side of a wide screen: how high each of its places is and how large its flower, in the height there is. It gives up
  * its words first, and never what a finger needs. `heart` is the box of the flower with its word.
  */
+/** Where a name stands in a line that runs from the right: how far its right edge is from the line's own. It says the same however wide the
+ *  line becomes, which a name that only moves does not tell in a browser. Nothing while a name before it is not measured. */
+export function fromRight(widths: readonly (number | undefined)[], at: number, inset: number, gap: number): number | undefined {
+  let far = inset;
+  for (let i = 0; i < at; i++) {
+    const width = widths[i];
+    if (width === undefined) return undefined;
+    far += width + gap;
+  }
+  return at < 0 ? undefined : far;
+}
+
 export function railPlan(words: boolean, tabs: number, room: number): { words: boolean; tab: number; flower: number; heart: number; gap: number; pad: number } {
   const gap = 4, pad = 8, all = (tab: number, heart: number) => pad * 2 + tabs * (tab + gap) + heart;
   if (words && all(66, 98) <= room) return { words: true, tab: 66, flower: 70, heart: 98, gap, pad };

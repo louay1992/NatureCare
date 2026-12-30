@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
+import { readable } from "../domain/server-words";
 import type { Release } from "../domain/updates";
 import { checkApk, installPreparedApk, prepareApk } from "./updates";
 import { config } from "./config";
@@ -72,7 +73,7 @@ export function useUpdates(canAutoDownload: boolean, autoDownload: boolean) {
         .catch((error: Error) => {
           if (signal?.aborted) return;
           setFailed("download");
-          setProblem(error.message || "تعذّر تنزيل التحديث");
+          setProblem(readable(error.message ?? "") || "تعذّر تنزيل التحديث");
         })
         .finally(() => {
           downloadFlight.current = null;
@@ -149,7 +150,7 @@ export function useUpdates(canAutoDownload: boolean, autoDownload: boolean) {
       await installPreparedApk(ready.file, release);
     } catch (error) {
       setFailed("install");
-      setProblem((error as Error).message);
+      setProblem(readable((error as Error).message ?? "") || "تعذّر فتح مثبّت التحديث");
       setReady(undefined);
     } finally {
       installFlight.current = false;

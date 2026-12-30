@@ -10,6 +10,7 @@ import { ascii } from "../../domain/model";
 import type { Preferences } from "../../domain/preferences";
 import { familyPicture } from "../familyPicture";
 import { useAnimatedValue } from "../animation";
+import { usePageOver } from "../beside";
 import { Sheet, useMotion, useTheme } from "../primitives";
 import { native } from "@naturecare/ui/src/motion";
 
@@ -24,11 +25,11 @@ export function OverPage({ onClose, closeRef, locked = false, onLocked, backLabe
   /** Something is on its way: it cannot be left, and pressing back says why. */ locked?: boolean; onLocked?: () => void;
   backLabel?: string; /** Its head stands on the green leaf. */ onLeaf?: boolean; testID?: string; children: React.ReactNode;
 }) {
-  const insets = useSafeAreaInsets(), { colors } = useTheme(), own = useRef<(() => void) | null>(null), close = closeRef ?? own;
+  const insets = useSafeAreaInsets(), over = usePageOver(), { colors } = useTheme(), own = useRef<(() => void) | null>(null), close = closeRef ?? own;
   const why = useRef(onLocked);
   usePhoneBars(onLeaf ? "light" : marksOnPaper(colors.dark), marksOnPaper(colors.dark));
   useEffect(() => { why.current = onLocked; });
-  const frame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back: () => { if (locked) why.current?.(); else close.current?.(); }, backLabel: backLabel ?? "رجوع" }), [insets.top, insets.bottom, locked, backLabel, close]);
+  const frame = useMemo(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, ...over.frame, back: () => { if (locked) why.current?.(); else close.current?.(); }, backLabel: backLabel ?? "رجوع" }), [insets.top, insets.bottom, over, locked, backLabel, close]);
   return (
     <Sheet title="" edge="details" ownFrame="page" onClose={onClose} closeRef={close} closeDisabled={locked} testID={testID}>
       <PageFrameProvider value={frame}><View style={{ flex: 1, backgroundColor: colors.bg }}>{children}</View></PageFrameProvider>

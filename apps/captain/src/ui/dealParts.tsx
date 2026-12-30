@@ -3,11 +3,10 @@
 import React from "react";
 import { View } from "react-native";
 import { useDew, GoodsRow, LeafButton, LeafPage, LeafSay, Note, PageTool, type GoodsBit, type GoodsBlockProps } from "@naturecare/ui";
-import { NetworkError } from "../services/api";
+import { MissingError, NetworkError } from "../services/api";
 import { said, pictureOf, pictured } from "./goodsParts";
 
-// A server without these operations answers PostgREST's English "Could not find the function"; that never reaches him.
-export const dealSaid = (e: unknown) => (/could not find the function|PGRST202|schema cache/i.test(e instanceof Error ? e.message : "") ? "العمليات بين الكباتن غير متاحة بعد على الخادم." : said(e));
+export const dealSaid = (e: unknown) => (e instanceof MissingError ? "العمليات بين الكباتن غير متاحة بعد على الخادم." : said(e));
 /** Whether it was done is not known: the same request may be asked about again, never a new one. */
 export const noAnswer = (e: unknown) => e instanceof NetworkError || /network|timeout|fetch|تعذّر الاتصال|انقطع/i.test(e instanceof Error ? e.message : "");
 

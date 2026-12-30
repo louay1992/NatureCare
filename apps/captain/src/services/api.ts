@@ -3,7 +3,7 @@ import { matchingReceipt, type PickupAttempt, type PostedPickup } from "../domai
 import type { ExchangeTask, ExchangeCommand } from "../domain/exchanges";
 import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnostics";
 import { expectedFailure } from "../domain/errors";
-import { inOurWords } from "../domain/server-words";
+import { inOurWords, readable } from "../domain/server-words";
 import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
@@ -88,6 +88,8 @@ const appTiming = createAppTiming("captain", Platform.OS, Constants.expoConfig?.
 appTiming.bind(client);
 export class AccessError extends Error {}
 export class NetworkError extends Error {}
+/** The server does not have it yet. */
+export class MissingError extends Error { code = "PGRST202"; }
 /** A refusal the investment section tells by its SQLSTATE (server contract, section 1): NC409, the record changed since
  *  it was read (reload, show the new state, let the captain decide again); NC403, the section or the channel is off. */
 export class RefusalError extends Error {
@@ -121,11 +123,12 @@ function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
       throw new AccessError("انتهت صلاحية الوصول؛ أعد تسجيل الدخول");
     let detail: any;
     try { detail = result.error.details ? JSON.parse(result.error.details) : undefined; } catch { detail = undefined; }
-    const said = inOurWords(result.error.message || "");
+    const said = readable(inOurWords(result.error.message || "")) || "تعذّر تنفيذ العملية";
     if (detail?.code) throw new ConflictError(said, detail);
     const state = String(result.error.code);
-    if (state === "NC409" || state === "NC403") throw new RefusalError(said || "تعذّر تنفيذ العملية", state);
-    throw Error(said || "تعذّر تنفيذ العملية");
+    if (state === "NC409" || state === "NC403") throw new RefusalError(said, state);
+    if (missing(result.error)) throw new MissingError("غير متاح بعد. يظهر هنا بعد تحديث الخادم.");
+    throw Error(said);
   }
   return result.data as T;
 }
@@ -143,9 +146,7 @@ function withLevels(stock: Stock[], levels?: Levels) {
 /** The last deposits page the snapshot read, kept per captain (see `investDeposits` in the snapshot). */
 let lastInvestDeposits: { captain: string; page: InvestDepositPage } | null = null;
 function optional<T>(result: { data: T | null; error: any }): T | undefined {
-  if (result.error && (["PGRST202", "42883", "404"].includes(String(result.error.code)) || /could not find the function/i.test(result.error.message || "")))
-    return undefined;
-  return unwrap(result);
+  return result.error && missing(result.error) ? undefined : unwrap(result);
 }
 /** A 3.4 server answers with an object of lists; anything else means the server is not updated yet. */
 function validOps(o: Operations | undefined) {

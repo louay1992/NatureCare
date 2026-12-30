@@ -2,11 +2,12 @@
 // places of a page, side by side, that run past the edge when they are many; on the green leaf the chosen one is a dark well.
 // The light under the choice is a spring (it answers in 360 ms and never swings past), so a second tap takes it from where it is.
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, ScrollView, View, type LayoutRectangle, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Pressable, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { rtlRow } from "../internal";
 import { native } from "../motion";
 import { useReduceMotion } from "../theme";
+import { fromRight } from "./bar";
 import { lift, mix, useLeaf } from "./colors";
 import { useRoom } from "./frame";
 import { useDew } from "./Ground";
@@ -86,9 +87,11 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
   /** What stands behind it, for the edges where more is hidden. */ edge?: string; /** The page's margin, which it runs through. */ inset?: number; /** Each name as wide as it is, from the right: beside a page's tools. */ fit?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const c = useLeaf(), dew = useDew(), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), view = useRef(0), full = useRef(0), offset = useRef(0);
-  const [boxes, setBoxes] = useState<Record<string, LayoutRectangle>>({});
+  const [widths, setWidths] = useState<Record<string, number>>({}), [span, setSpan] = useState(0);
   const [more, setMore] = useState({ left: false, right: false });
-  const chosen = boxes[value], follow = useFollow(chosen), many = items.length + (end ? 1 : 0) >= 4, wide = useRoom().width, tight = wide <= 374, letters = useLetters();
+  const many = items.length + (end ? 1 : 0) >= 4, gap = many ? 2 : 4, at = items.findIndex((item) => item.key === value), width = widths[value], right = fromRight(items.map((item) => widths[item.key]), at, inset, gap);
+  const chosen = right !== undefined && width !== undefined, follow = useFollow(chosen ? { x: right, width } : undefined);
+  const wide = useRoom().width, tight = wide <= 374, letters = useLetters();
   // Beside a page's tools on a narrow phone both names stay whole: they give a little of their size and their air.
   const close = !!fit && wide <= 345, room = wide - 16 - (many ? 0 : 162), size = close ? Math.min(16, (room - items.length * 14) / (items.reduce((n, item) => n + Math.max(4, item.label.length), 0) * 0.56 * letters)) : many ? 15 : 16;
   const measure = () => {
@@ -97,10 +100,10 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
   };
   // The chosen name is always in view, with a little of its neighbour.
   useEffect(() => {
-    if (!chosen || !view.current || full.current <= view.current) return;
-    const from = offset.current, to = Math.max(0, Math.min(full.current - view.current, chosen.x < from + 40 ? chosen.x - 40 : chosen.x + chosen.width > from + view.current - 40 ? chosen.x + chosen.width - view.current + 40 : from));
+    if (right === undefined || width === undefined || !view.current || span <= view.current) return;
+    const from = offset.current, x = span - right - width, to = Math.max(0, Math.min(span - view.current, x < from + 40 ? x - 40 : x + width > from + view.current - 40 ? x + width - view.current + 40 : from));
     if (to !== from) scroll.current?.scrollTo({ x: to, animated: true });
-  }, [chosen]);
+  }, [right, width, span]);
   const ground = edge ?? (onLeaf ? undefined : c.bg);
   return (
     <View testID={testID} style={[rtlRow, { marginHorizontal: -inset }, style]}>
@@ -108,14 +111,14 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
         <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel={label} scrollEventThrottle={32} keyboardShouldPersistTaps="handled"
           onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.x; measure(); }}
           onLayout={(event) => { view.current = event.nativeEvent.layout.width; measure(); }}
-          onContentSizeChange={(width) => { const first = !full.current; full.current = width; if (first && width > view.current) { scroll.current?.scrollToEnd({ animated: false }); offset.current = width - view.current; } measure(); }}
-          contentContainerStyle={{ flexGrow: 1, flexDirection: "row-reverse", paddingHorizontal: inset, gap: many ? 2 : 4 }}>
-          {!!chosen && <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: follow.x, width: follow.w }, onLeaf ? dew.well : { backgroundColor: c.tint }, leaf("key")]} />}
+          onContentSizeChange={(width) => { const first = !full.current; full.current = width; setSpan(width); if (first && width > view.current) { scroll.current?.scrollToEnd({ animated: false }); offset.current = width - view.current; } measure(); }}
+          contentContainerStyle={{ flexGrow: 1, flexDirection: "row-reverse", paddingHorizontal: inset, gap }}>
+          {chosen && <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, right: follow.x, width: follow.w }, onLeaf ? dew.well : { backgroundColor: c.tint }, leaf("key")]} />}
           {items.map((item) => {
             const on = item.key === value;
             return (
               <Pressable key={item.key} testID={item.testID} disabled={item.disabled} accessibilityRole="tab" accessibilityLabel={item.name ?? (item.count != null ? `${item.label}، ${item.count}` : item.label)} aria-selected={on} accessibilityState={{ selected: on }}
-                onLayout={(event) => { const box = event.nativeEvent.layout; setBoxes((was) => (was[item.key]?.x === box.x && was[item.key]?.width === box.width ? was : { ...was, [item.key]: box })); }}
+                onLayout={(event) => { const wide = event.nativeEvent.layout.width; setWidths((was) => (was[item.key] === wide ? was : { ...was, [item.key]: wide })); }}
                 onPress={() => { if (!on) onChange(item.key); }}
                 style={({ pressed }) => [rtlRow, { flexGrow: fit ? 0 : 1, minHeight: 48, minWidth: 48, paddingHorizontal: close ? 6 : many ? (tight ? 8 : 10) : tight ? 11 : 14, justifyContent: "center", gap: 6, backgroundColor: pressed && !on ? (onLeaf ? dew.lit : c.pressed) : "transparent" }, leaf("key")]}>
                 <L selectable={false} numberOfLines={1} size={size} weight={on ? 700 : 400} color={onLeaf ? (on ? dew.wellInk : "rgba(255,255,255,0.98)") : on ? c.primary : c.muted} style={{ flexShrink: 0 }}>{item.label}</L>

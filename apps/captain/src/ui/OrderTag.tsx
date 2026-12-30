@@ -15,7 +15,7 @@ export type Density = "comfortable" | "compact" | "dense";
 export type TagActions = {
   onOpen: (order: Order) => void; onCustomer: (order: Order) => void; onCall: (order: Order) => void; onMenu: (order: Order) => void; onAct: (order: Order, act: Act) => void; onResult: (order: Order) => void;
 };
-export type TagLook = { density: Density; hidden: boolean; call: boolean; items: boolean; note: boolean; swipe: boolean; quick: boolean; haptics: boolean; readonly?: boolean; /** Nothing at the end of the line: his next customers, on the round's page. */ bare?: boolean };
+export type TagLook = { density: Density; hidden: boolean; call: boolean; items: boolean; note: boolean; swipe: boolean; quick: boolean; haptics: boolean; readonly?: boolean; /** Nothing at the end of the line: his next customers, on the round's page. */ bare?: boolean; /** The order whose page lies beside the list, on an open phone. */ open?: string };
 
 /** An amount at the end of a line stands without its currency. */
 export const figures = (n: number) => pounds(n, "");
@@ -50,7 +50,7 @@ export function OrderTag({ order, known, money, name, place, now, look, on, swip
   const phone = <RoundButton key="call" icon="phone" label={`اتصل بـ ${order.customer_name}`} box onPress={() => on.onCall(order)} testID={"tag-call-" + order.id} />;
   const more = <RoundButton key="more" icon="more" label={`إجراءات الطلب ${order.order_no}`} onPress={() => on.onMenu(order)} testID={"tag-more-" + order.id} />;
   const row = (
-    <OrderRow testID={id} no={order.order_no} name={name} place={place} dense={dense} tone={tone} done={order.status === "delivered"}
+    <OrderRow testID={id} selected={look.open ? look.open === order.id : undefined} no={order.order_no} name={name} place={place} dense={dense} tone={tone} done={order.status === "delivered"}
       amount={amount.text} amountColor={amount.tone === "stop" ? c.red : amount.tone === "wait" ? c.warn : amount.tone === "free" ? c.info : amount.tone === "done" ? c.green : amount.tone === "off" ? c.muted : c.text}
       lines={dense ? undefined : lines.map((line) => ({ ...line, text: <Said line={line} /> }))} onPress={() => on.onOpen(order)} onHeld={tap} onLongPress={() => on.onMenu(order)} onNumber={away ? () => on.onCustomer(order) : undefined}
       label={[`الطلب ${order.order_no}`, order.customer_name, place, amount.text === "•••••" ? "" : amountOf(order, known, money).text, ...lines.map((line) => line.text)].filter(Boolean).join("، ")}

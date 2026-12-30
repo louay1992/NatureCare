@@ -2,15 +2,16 @@
 // and leaves again (a product, a count, a transfer); what is inside draws its own head (PaperPage, LeafPage). `Win`: a window from the foot.
 // Both stand in a Modal, so they lie over the bottom bar, and a passing word shows over them.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, KeyboardAvoidingView, Modal, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FeetProvider, PageFrameProvider, ToastLayer, landRun, makeFeet, marksOnPaper, usePhoneBars, type Frame } from "@naturecare/ui";
 import { settled } from "@naturecare/ui/src/leaf/spring";
 import { useAnimatedValue } from "./animation";
+import { BarOver, useAppWidth, usePageOver } from "./beside";
 import { useMotion, useTheme } from "./base";
 import { Sheet } from "./Sheet";
 
-const native = Platform.OS !== "web", PAGE = 360, LEAVE = 240;
+const native = Platform.OS !== "web", PAGE = 360, LEAVE = 240, MELT = 150;
 type Inner = { shine: (light: boolean) => void; hold: (ask: (() => boolean | void) | null) => () => void; leave: () => void };
 const InnerContext = createContext<Inner | null>(null);
 /** What stands inside an inner page that changes what it holds (a step, a new operation that becomes its own page) says for itself whether its
@@ -30,20 +31,20 @@ export function InnerPage({ children, onClose, onBack, closeRef, label = "إغل
   label?: string;
   /** Its head stands on the leaf: the phone's clock is white. */ light?: boolean; testID?: string;
 }) {
-  const { colors } = useTheme(), motion = useMotion(), { width } = useWindowDimensions(), insets = useSafeAreaInsets();
+  const { colors } = useTheme(), motion = useMotion(), width = useAppWidth(), insets = useSafeAreaInsets(), over = usePageOver(), { list } = over, pace = useRef(list ? { in: MELT, out: MELT } : { in: PAGE, out: LEAVE });
   const a = useAnimatedValue(motion ? 0 : 1), moves = useRef(motion), [own, shine] = useState<boolean>(), inside = useRef<(() => boolean | void) | null>(null), light = own ?? given, leaving = useRef<(() => void) | null>(null), closing = useRef(false), done = useRef(onClose), asks = useRef(onBack);
   usePhoneBars(light ? "light" : marksOnPaper(colors.dark), marksOnPaper(colors.dark));
   useEffect(() => { done.current = onClose; asks.current = onBack; });
   useEffect(() => {
     if (!moves.current) return () => leaving.current?.();
-    const stop = landRun(Animated.timing(a, { toValue: 1, duration: PAGE, easing: settled, useNativeDriver: native, isInteraction: false }), () => { if (!closing.current) a.setValue(1); }, PAGE);
+    const stop = landRun(Animated.timing(a, { toValue: 1, duration: pace.current.in, easing: settled, useNativeDriver: native, isInteraction: false }), () => { if (!closing.current) a.setValue(1); }, pace.current.in);
     return () => { stop?.(); leaving.current?.(); };
   }, [a]);
   const leave = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
     if (!moves.current) { done.current(); return; }
-    leaving.current = landRun(Animated.timing(a, { toValue: 0, duration: LEAVE, easing: settled, useNativeDriver: native, isInteraction: false }), () => done.current(), LEAVE);
+    leaving.current = landRun(Animated.timing(a, { toValue: 0, duration: pace.current.out, easing: settled, useNativeDriver: native, isInteraction: false }), () => done.current(), pace.current.out);
   }, [a]);
   const back = useCallback(() => { if (!inside.current?.() && !asks.current?.()) leave(); }, [leave]), [feet] = useState(makeFeet);
   useEffect(() => {
@@ -51,17 +52,18 @@ export function InnerPage({ children, onClose, onBack, closeRef, label = "إغل
     closeRef.current = leave;
     return () => { closeRef.current = null; };
   }, [closeRef, leave]);
-  const frame = useMemo<Frame>(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back, backLabel: label }), [insets.top, insets.bottom, back, label]);
+  const frame = useMemo<Frame>(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, ...over.frame, back, backLabel: label }), [insets.top, insets.bottom, over, back, label]);
   const inner = useMemo<Inner>(() => ({ shine, hold: (ask) => { inside.current = ask; return () => { if (inside.current === ask) inside.current = null; }; }, leave }), [leave]);
   return (
     <Modal visible transparent onRequestClose={back}>
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onAccessibilityEscape={back}>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: a }]} />
-        <Animated.View testID={testID} style={[StyleSheet.absoluteFill, { overflow: "hidden", backgroundColor: light ? colors.leaf : colors.bg, opacity: a.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1] }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 460), 0] }) }] }]}>
+        {list ? <Pressable onPress={back} accessibilityLabel={label} style={StyleSheet.absoluteFill} /> : <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: a }]} />}
+        <Animated.View testID={testID} style={[StyleSheet.absoluteFill, { overflow: "hidden", right: list ? list + insets.right : 0, paddingLeft: insets.left, paddingRight: list ? 0 : insets.right, backgroundColor: light ? colors.leaf : colors.bg }, list ? { opacity: a } : { opacity: a.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 1] }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [-Math.min(width, 460), 0] }) }] }]}>
           <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
             <PageFrameProvider value={frame}><FeetProvider value={feet}><InnerContext.Provider value={inner}>{children}</InnerContext.Provider></FeetProvider></PageFrameProvider>
           </KeyboardAvoidingView>
         </Animated.View>
+        <BarOver leave={() => { if (inside.current?.() || asks.current?.()) return false; leave(); return true; }} />
       </View>
       <ToastLayer feet={feet} edge={insets.bottom} />
     </Modal>

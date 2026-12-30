@@ -37,7 +37,7 @@ function Filters({ kinds, kind, direction, desc, onKind, onDirection, onDesc, on
 }
 
 export function LedgerScreen({ currency, hidden, start, investDeposits = false, backLabel, onBack, onOrder, onPeer, onPayments }: {
-  currency: string; hidden: boolean; start?: { from?: string; to?: string; kind?: string | null }; backLabel?: string; onBack: () => void; onOrder?: (id: string) => void; onPeer?: (id: string) => void; onPayments?: () => void;
+  currency: string; hidden: boolean; start?: { from?: string; to?: string; kind?: string | null }; backLabel?: string; /** None where it lies beside his account: there is nothing to go back from. */ onBack?: () => void; onOrder?: (id: string) => void; onPeer?: (id: string) => void; onPayments?: () => void;
   /** The captain has wallet deposits (investment section): the kinds offer them. */ investDeposits?: boolean;
 }) {
   const c = useLeaf(), say = useSay(currency, hidden), { m } = say;
@@ -108,7 +108,7 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
               )}
             </>
           )}
-          {!!error && <View style={{ marginTop: 14 }}><Failure title={rows.length ? "لم تُحدَّث الحركات" : undefined} onRetry={() => load(0)}>{error}</Failure></View>}
+          {!!error && <View style={{ marginTop: 14 }}><Failure title={rows.length ? "لم تُحدَّث الحركات" : "تعذّر تحميل الحركات"} onRetry={() => load(0)}>{error}</Failure></View>}
           <View style={{ opacity: loading && rows.length ? 0.55 : 1, marginTop: finding ? 6 : 12 }}>
             {rows.length ? <MovementDays rows={rows} say={say} today={today} whole={!filtered && !finding && desc} partial={rest} onOpen={setReceipt} />
               : loading && asking ? <LinesLoading label="جارٍ تحميل الحركات" count={4} />

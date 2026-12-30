@@ -86,7 +86,7 @@ export function StockItem({ item, low, levels, live, readonly, owner, pack, onPa
         </Win>
       )}
       {view === "count" && counts && <QuickCount single={item} onClose={() => show("")} />}
-      {(view === "moves" || view === "invoices") && <ItemRecord owner={owner} item={item} start={view} onClose={() => show("")} />}
+      {(view === "moves" || view === "invoices") && <InnerPage testID="product-record" onClose={() => show("")} label="رجوع إلى الصنف"><ItemRecord owner={owner} item={item} start={view} /></InnerPage>}
     </InnerPage>
   );
 }
@@ -146,7 +146,8 @@ const WAYS: [string, string][] = [["all", "الكل"], ["in", "دخل"], ["out",
 const KINDS: [string, string][] = [["sale", "تسليم"], ["return", "مرتجع"], ["invoice", "فاتورة"], ["unpack", "فتح علب"], ["pack", "تجميع علب"], ["adjust", "جرد"]];
 const PERIODS: [string, string][] = [["all", "كل الوقت"], ["1", "اليوم"], ["7", "7 أيام"], ["30", "30 يوماً"], ["custom", "أيام أختارها"]];
 
-function ItemRecord({ owner, item, start, onClose }: { owner: string; item: StockRow; start: "moves" | "invoices"; onClose: () => void }) {
+/** «سجل الصنف»: over the page of the product, and beside the stock on an open phone. */
+export function ItemRecord({ owner, item, start }: { owner: string; item: StockRow; start: "moves" | "invoices" }) {
   const tick = useTick(), side = useGutter(), today = damascusDay(), [mode, setMode] = useState(start), [finer, setFiner] = useState(false);
   const [f, set] = useState<Settings>(() => recall(owner, `${item.product_id}:${start}`));
   const change = (next: Partial<Settings>) => { const all = { ...f, ...next }; set(all); retain(owner, `${item.product_id}:${mode}`, all); };
@@ -160,7 +161,7 @@ function ItemRecord({ owner, item, start, onClose }: { owner: string; item: Stoc
   const toggle = (next: Partial<Settings>) => { tick(); change(next); };
   const clear = () => { set(CLEAR); retain(owner, `${item.product_id}:${mode}`, CLEAR); };
   return (
-    <InnerPage testID="product-record" onClose={onClose} label="رجوع إلى الصنف">
+    <>
       <PaperPage title={mode === "moves" ? "سجل الصنف" : "فواتير الصنف"} sub={item.name} tools={<PageTool icon="sliders" label="تصفية أدق" count={count || undefined} onPress={() => setFiner(true)} />}
         strip={<Strip inset={side} label="سجل الصنف" value={mode} onChange={turn} items={[{ key: "moves", label: "الحركات" }, { key: "invoices", label: "الفواتير" }]} />}
         fixed={mode === "moves" ? (
@@ -197,7 +198,7 @@ function ItemRecord({ owner, item, start, onClose }: { owner: string; item: Stoc
           </View>
         </Win>
       )}
-    </InnerPage>
+    </>
   );
 }
 const whole = (text: string) => digits(text).replace(/\D/g, "").slice(0, 8);

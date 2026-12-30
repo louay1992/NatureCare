@@ -62,7 +62,7 @@ type Outside = {
   data?: Snapshot; /** His own orders: one that is only offered to him is not among them yet. */ work: Order[]; fast: FastDeliveries; prefs: Preferences; now: number; readonly: boolean; busy: boolean; /** The order that is being saved. */ changing: string; currency: string; showShip: boolean; closedAt?: string | null; live: boolean;
   replies?: Record<string, OrderReply>; followups: Map<string, { call?: Followup; postpone?: Followup }>; revisions: Map<string, RevisionAlert>; holds: Map<string, StockHold>; waits: Map<string, OrderWaitLine[]>; decisions: Map<string, Decision>; ready: ReadonlySet<string>; products: number; deposits: number; shipping: number; /** On their way from the company, not counted whole. */ transfers?: readonly TransferRow[];
   areas: Map<string, { name: string; province?: string | null }>; packing: { prepared: Prepared; save: (update: (saved: Prepared) => Prepared) => Promise<void>; draft: PackingDraft; setDraft: (draft: PackingDraft) => void; draftError: boolean; apply: (draft: PackingDraft) => Promise<void> };
-  open: (window: DayWindow | null) => void; mutate: Parameters<typeof useDelivery>[0]["mutate"]; reread: () => Promise<unknown>; /** A delivery is recorded. */ delivered: (o: Order) => void; sun: boolean; onSun: () => void; savedAt?: string | number; /** A window stands over the page of the order. */ covered: boolean; stop: Stand | null; onStop: (stop: Stand | null) => void; savePrefs: (patch: Partial<Preferences>) => Promise<unknown>; refresh?: PageRefresh; say: (text: string, bad?: boolean, more?: { icon?: string; action?: { label: string; onPress: () => void }; high?: boolean }) => void;
+  open: (window: DayWindow | null) => void; mutate: Parameters<typeof useDelivery>[0]["mutate"]; reread: () => Promise<unknown>; /** A delivery is recorded. */ delivered: (o: Order) => void; sun: boolean; onSun: () => void; savedAt?: string | number; /** A window stands over the page of the order. */ covered: boolean; /** Two pages lie side by side, */ two: boolean; /** and he opened none himself beside his orders. */ beside: boolean; stop: Stand | null; onStop: (stop: Stand | null) => void; savePrefs: (patch: Partial<Preferences>) => Promise<unknown>; refresh?: PageRefresh; say: (text: string, bad?: boolean, more?: { icon?: string; action?: { label: string; onPress: () => void }; high?: boolean }) => void;
   go: {
     details: (o: Order) => void; customer: (o: Order) => void; status: (o: Order) => void; plan: (o: Order) => void; give: (o: Order) => void; edit: (o: Order) => void; receipt: (o: Order) => void; ops: (kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision", o: Order) => void;
     payment: (o: Order, kind: "confirm" | "method") => void; hold: (o: Order) => void; wait: (o: Order) => void; dial: (o: Order) => void; whatsapp: (o: Order) => void; resume: (o: Order) => void; start: (o: Order) => void; restore: (o: Order) => void;
@@ -96,7 +96,9 @@ export function useDay(it: Outside) {
   };
   const open_ = useMemo(() => mine.filter((o) => ["assigned", "in_delivery", "no_answer", "closed"].includes(o.status)).map((o) => o.customer_name), [mine]);
   const names = (o: Order) => nameParts(o.customer_name, open_);
-  const look: TagLook = { density: prefs.cardDensity, hidden, call: prefs.cardContacts, items: prefs.cardItems, note: prefs.cardNote, swipe: prefs.swipeOrder, quick: prefs.swipeFast, haptics: prefs.haptics, readonly: readonly || it.busy };
+  // On an open phone the next one stands beside the list until he opens another; the line of the one that stands there is lit.
+  const mate = it.beside ? route.lead ?? route.list[0] : undefined;
+  const look: TagLook = { open: it.two ? (it.stop?.order ?? mate)?.id : undefined, density: prefs.cardDensity, hidden, call: prefs.cardContacts, items: prefs.cardItems, note: prefs.cardNote, swipe: prefs.swipeOrder, quick: prefs.swipeFast, haptics: prefs.haptics, readonly: readonly || it.busy };
   const map = (o: Order) => {
     const saved = savedDestination(o.map_url), to = saved ? saved.url : mapLink(o), other = saved?.kind === "coords" ? saved.fallback : to, none = () => it.say("لا يوجد تطبيق خرائط. انسخ العنوان بدلاً من ذلك.", true);
     const written = () => { if (!to || !other) { it.say("لا عنوان مسجّلاً على هذا الطلب", true); return; } void Linking.openURL(to).catch(() => Linking.openURL(other).catch(none)); };
@@ -152,7 +154,7 @@ export function useDay(it: Outside) {
     else if (n.key === "stock") go.stock(n.part ?? "out");
   };
   const photo = (item: Item) => { const found = orderPhoto(item, data?.stock.find((row) => row.product_id === item.product_id)); return found && !found.mismatch ? { uri: found.uri } : null; };
-  const round: HomeRound = {
+  const round: HomeRound = { two: it.two,
     route, delivered, replies, known, names, area, look, on, money, now, strip: (o) => { const job = fast.job(o.id); return job && fast.rapid.has(o.id) ? <FastStrip job={job} offset={fast.offset} money={money} hidden={hidden} /> : null; },
     shown, onShow: (o) => show(o.id), onMap: map, onSum: (orders, title) => open({ kind: "sum", orders, title }), onAreas: () => open({ kind: "areas" }),
   };
@@ -225,8 +227,8 @@ export function useDay(it: Outside) {
   if (at ? read?.id !== at.id : read) setRead(at ? { id: at.id, total: Number(at.total), items: markOf(at) } : null);
   /** The page of one order, over whatever he came from. */
   const pageClose = useRef<(() => void) | null>(null);
-  const stop = (beside?: Order) => {
-    const on = it.stop ?? (beside && { order: beside, face: "order" as const, listed: true });
+  const stop = () => {
+    const on = it.stop ?? (mate && { order: mate, face: "order" as const, listed: true });
     if (!on || !data) return null;
     const { face, listed } = on, o = latest(on.order), id = o.id, k = known(o), hand = hands.of(id), away_ = away(o), sending = delivery.sending?.id === id ? delivery.sending.how : "", bag = packing.bag(o), r = replies?.[id], close = () => { if (sending) { it.say("انتظر حتى تظهر نتيجة التسليم"); return; } delivery.clear(); it.onStop(null); };
     const twins = !hand.bag && o.status === "in_delivery" ? alikeOf(o, work) : [], changed = read?.id === id && (read.total !== Number(o.total) || read.items !== markOf(o)), out = bag.out.reduce((n, x) => n + x.qty, 0);

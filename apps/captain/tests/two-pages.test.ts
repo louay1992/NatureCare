@@ -44,3 +44,52 @@ test("beside the list one page gives its place to another without moving", (t) =
   assert.deepEqual(words().map((x) => x.text), ["two"]);
   assert.ok(wide.every((x) => x === 376), "a page knows its own room");
 });
+
+type Over = { list: number; frame: { width?: number; across?: number; rail?: number } };
+type Beside = { usePageOver: () => Over; BesidePage: { Provider: unknown }; BarOver: unknown };
+/** A phone of this size. `bar`: the bar stands at its side, for the pages over the places. */
+function over(width: number, height: number, bar = false) {
+  const p = phone(), { React } = p, went: string[] = [];
+  p.native.useWindowDimensions = () => ({ width, height, scale: 2, fontScale: 1 });
+  const { BesidePage, ...kit } = p.use<Beside>("apps/captain/src/ui/beside"), { Sheet } = p.use<{ Sheet: unknown }>("apps/captain/src/ui/Sheet");
+  const tabs = ["home", "stock", "orders", "account"].map((key) => ({ key, label: key, icon: "wallet", testID: "tab-" + key }));
+  const value = bar ? { tabs, active: "orders", bar: "labels", insets: { top: 0, bottom: 0 }, flower: { lit: 0, delivered: 0, all: 0, cart: 0, onPress: () => went.push("flower") }, onTab: (key: string) => went.push(key) } : null;
+  const at = (type: unknown, props: object, ...inside: unknown[]) => React.createElement(type as never, props as never, ...inside as never[]);
+  return { p, went, at, Sheet, ...kit, show: (node: unknown) => p.show(at(BesidePage.Provider, { value }, node)) };
+}
+
+test("a page over the list has the window to itself on a phone, leaves the bar its side on a wider screen, and lies beside the list from 780 on", () => {
+  const seen = (width: number, height: number, bar = false) => { const o = over(width, height, bar); let out: Over | undefined; o.show(o.at(() => { out = o.usePageOver(); return null; }, {})); return out; };
+  assert.deepEqual(seen(390, 844), { list: 0, frame: { width: 390, rail: 0 } });
+  assert.deepEqual(seen(700, 1000, true), { list: 0, frame: { width: 700, rail: 104 } });
+  assert.deepEqual(seen(844, 390), { list: 468, frame: { width: 376, across: 844 } });
+});
+
+test("the bar over a page asks the page before it leads him away", () => {
+  const o = over(700, 1000, true); let free = false;
+  o.show(o.at(o.BarOver, { leave: () => free }));
+  o.p.layout(700);
+  o.p.press("tab-stock");
+  assert.deepEqual(o.went, [], "a page that is saving keeps him");
+  free = true;
+  o.p.press("tab-stock");
+  assert.deepEqual(o.went, ["stock"]);
+});
+
+test("beside the page of an order the list goes on answering; beside another page a touch on the list leaves that page", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  const leaves = (props: object) => { const o = over(844, 390), left: string[] = []; o.show(o.at(o.Sheet, { edge: "leaf", title: "t", onClose: () => left.push("closed"), ...props }, "page")); return { p: o.p, left, press: () => o.p.press("إغلاق النافذة") }; };
+  assert.throws(leaves({ listAnswers: true }).press, /nothing to press/, "nothing lies over the list");
+  const other = leaves({});
+  other.press();
+  other.p.pass(400, (ms) => t.mock.timers.tick(ms));
+  assert.deepEqual(other.left, ["closed"]);
+  // The bar lies under that touch as well: it is drawn again over it, so that one touch leads him where he wants.
+  const o = over(844, 390, true);
+  o.show(o.at(o.Sheet, { edge: "leaf", title: "t", onClose: () => o.went.push("closed") }, "page"));
+  o.p.layout(362);
+  o.p.press("tab-stock");
+  assert.deepEqual(o.went, ["stock"]);
+  o.p.pass(400, (ms) => t.mock.timers.tick(ms));
+  assert.deepEqual(o.went, ["stock", "closed"]);
+});

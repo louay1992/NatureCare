@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, Rise, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, useRise, useThumbRow, widthOf, useRoom, type FieldProps, type Frame } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
 import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
+import { usePageOver } from "./beside";
 import { familyPicture } from "./familyPicture";
 import { Sheet } from "./primitives";
 
@@ -141,12 +142,12 @@ type PageProps = {
  *  kit's page parts, and finds the way back there. */
 export const ShippingPage = (props: PageProps) => <Layer><Arriving {...props} /></Layer>;
 function Arriving({ title, children, onClose, closeRef, holdClose, closeDisabled, testID, onWait, back, backLabel = "رجوع" }: PageProps) {
-  const insets = useSafeAreaInsets(), own = useRef<(() => void) | null>(null), close = closeRef ?? own;
+  const insets = useSafeAreaInsets(), over = usePageOver(), own = useRef<(() => void) | null>(null), close = closeRef ?? own;
   const latest = useRef({ back, holdClose, closeDisabled, onWait });
   useLayoutEffect(() => { latest.current = { back, holdClose, closeDisabled, onWait }; });
   const leave = useCallback(() => { const now = latest.current; if (now.closeDisabled) { now.onWait?.(); return; } if (now.back?.() || now.holdClose?.()) return; close.current?.(); }, [close]);
   useBackButton(true, leave);
-  const frame = useMemo<Frame>(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back: leave, backLabel }), [insets.top, insets.bottom, leave, backLabel]);
+  const frame = useMemo<Frame>(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, ...over.frame, back: leave, backLabel }), [insets.top, insets.bottom, over, leave, backLabel]);
   return (
     <Sheet title={title} edge="details" ownFrame onClose={onClose} closeRef={close} holdClose={holdClose} closeDisabled={closeDisabled} testID={testID}>
       <View style={{ flex: 1, marginTop: -insets.top, marginBottom: -insets.bottom }}><PageFrameProvider value={frame}>{children}</PageFrameProvider></View>

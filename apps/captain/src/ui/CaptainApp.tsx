@@ -1,7 +1,7 @@
 import { askStock, NoWarehouse, rememberPictures, StockStrip, type StockTab } from "./goodsParts";
 import { StockTools, type StockWork } from "./StockWindows";
 import { StockProduct } from "./StockProduct";
-import type { NamedProduct } from "../domain/stock";
+import { localStockPage, type NamedProduct } from "../domain/stock";
 import { kinds } from "../domain/goods";
 import { useIncoming } from "./useIncoming";
 import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
@@ -31,7 +31,6 @@ import {
   Platform,
   Dimensions,
   Keyboard,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { BlurTargetView } from "expo-blur";
@@ -51,11 +50,12 @@ import {
   type ScreenMotionKind,
 } from "./primitives";
 import { Login } from "./Login";
-import { activeTab, backLabel as backLabelTo, backTarget, isPlace, openedFrom, parseTabs, placeOf, placeOrder, tabCatalog, type TabId } from "../domain/navigation";
+import { activeTab, backLabel as backLabelTo, backTarget, isPlace, mateOf, openedFrom, parseTabs, placeOf, placeOrder, tabCatalog } from "../domain/navigation";
 import { dayCount } from "../domain/day";
 import { Pocket } from "./Pocket";
-import { BesidePage } from "./Sheet";
-import { HouseToolsProvider, NEWS_ASIDE, NEWS_OVER_BAR, NEWS_OVER_EDGE, Shell, SideBar } from "./Shell";
+import { BesidePage, useAppWidth } from "./beside";
+import { ChooseHere, HouseToolsProvider, NEWS_ASIDE, NEWS_OVER_BAR, NEWS_OVER_EDGE, Shell, type Beside } from "./Shell";
+import { ItemRecord } from "./StockItem";
 import { FinanceCenter, type AccountWays } from "./Finance";
 import { AccountScreen, LedgerScreen } from "./FinanceBefore";
 import { LedgerScreen as CustodyLedger } from "./FinanceLog";
@@ -93,7 +93,7 @@ import { GoneSheet, who } from "./WindowParts";
 import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
 import { StockScreen } from "./StockScreen";
 import { PreferencesScreen } from "./Preferences";
-import { basketChosen, basketGift, drawPhoneBars, usePhoneBars, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, FeetProvider, LeafToast, makeFeet, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, WIDE, type BarStyle } from "@naturecare/ui";
+import { basketChosen, basketGift, drawPhoneBars, usePhoneBars, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, FeetProvider, LeafToast, makeFeet, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, TWO_PAGES, WIDE, type BarStyle } from "@naturecare/ui";
 import { NotificationsPage } from "./Notifications";
 import { Hub } from "./Hub";
 import { ProfilePage } from "./Profile";
@@ -280,6 +280,8 @@ interface Confirmation {
   work: () => Promise<void> | void;
 }
 let flightNumber=0;
+/** Where a page of this name stood when he left it. */
+const keptAt = (places: Map<string, number>, id: string): Kept => ({ read: () => places.get(id) ?? 0, keep: (y) => { places.set(id, y); } });
 /** The last seven days, for a log that is opened on one kind of movement. */
 const lastWeek = () => periodRange("week", { from: "", to: "" }, damascusDay());
 function nextFlightKey(){return ++flightNumber;}
@@ -291,7 +293,8 @@ function AppContent() {
     root = useRef<React.ElementRef<typeof View> | null>(null),
     blurTarget = useRef<React.ElementRef<typeof View> | null>(null);
   const { colors } = themes[prefs.theme];
-  const { width } = useWindowDimensions(), narrow = width <= 345, wide = width >= WIDE;
+  // From here on two pages lie side by side: the place with the bar at the right, and what he opens from it at its left.
+  const width = useAppWidth(), narrow = width <= 345, wide = width >= WIDE, duo = width >= TWO_PAGES;
   const systemReducedMotion = useSystemReducedMotion();
   const motion = prefs.motion === "full" && !systemReducedMotion;
   const updates = useUpdates(
@@ -440,8 +443,10 @@ function AppContent() {
   // Before any page speaks for itself: the leaf of the start and of the lock, or his paper.
   const under = colors.dark || !data || model.gate || model.stopped || bioLocked ? "light" : "dark";
   usePhoneBars(under, under);
-  const active = activeTab(screen, myTabs), [from, setFrom] = useState<TabId | undefined>(active);
-  if (active && active !== from) setFrom(active);
+  /** The place he is in, or the one that a page over it was opened from. On an open phone it stays in sight, and goes on working. */
+  const [stood, setStood] = useState<Screen>("home"), base: Screen = place ? screen : isPlace(stood, myTabs) ? stood : "home", front = duo ? base : screen;
+  if (base !== stood) setStood(base);
+  const active = activeTab(base, myTabs);
   const badgeFor = (id: string) => (id === "orders" ? unseenNew : id === "withdrawals" ? data?.withdrawals?.open.length || 0 : 0);
   const currency = data?.settings.currency || "";
   const business = data?.settings.business_name || "NatureCare";
@@ -467,7 +472,7 @@ function AppContent() {
       .length || 0;
   // Private sales live in their own section; the shared lists, counts and picking basket leave them out.
   // One that is only offered to him stands in the place of the fast delivery alone, and enters all of these once he has accepted it.
-  const fast = useExpress({ disabled: model.readonly || !data, active: screen === "home" || screen === "orders" || overlay?.kind === "day" || !!stop, refresh: () => void refreshControl.onRefresh?.() }), offered = fast.offered;
+  const fast = useExpress({ disabled: model.readonly || !data, active: front === "home" || front === "orders" || overlay?.kind === "day" || !!stop, refresh: () => void refreshControl.onRefresh?.() }), offered = fast.offered;
   const work = useMemo(() => ownWork((data?.orders || []).filter((o) => !isPrivate(o)), offered), [data?.orders, offered]);
   useEffect(() => { onOffer.current = offered.split(","); }, [offered]);
   // The reading that says so may come after the page of the order has opened, as from a notice that opened the app: the page gives way to the offer.
@@ -492,12 +497,12 @@ function AppContent() {
   const scrollMemory=useMemo(()=>newScrollMemory(settingsOwner),[settingsOwner]);
   const showShip = shippingOrders.length > 0 || Boolean(shippingAreas && shippingAreas.owner === settingsOwner && shippingAreas.count);
   const ordersMode = showShip ? prefs.ordersMode : "delivery";
-  const deliveryVisible = screen === "orders" && ordersMode === "delivery";
+  const deliveryVisible = front === "orders" && ordersMode === "delivery";
   // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
   // What was read stays known on every page: only the reading rests where nothing shows it.
-  const watchesReplies = deliveryVisible || screen === "home" || screen === "hub" || !!stop || overlay?.kind === "reply" || overlay?.kind === "call-result";
+  const watchesReplies = deliveryVisible || front === "home" || screen === "hub" || !!stop || overlay?.kind === "reply" || overlay?.kind === "call-result";
   const customerReplies = useOrderReplies(!config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused: model.readonly || !watchesReplies });
   const [introTouched, setIntroTouched] = React.useState(false);
   const latestChanges=useRoundUpdates(data,customerReplies||undefined);
@@ -591,7 +596,7 @@ function AppContent() {
   }, [loaded, seenNew, looking, unseenNew, newKey]);
   // The orders he opened last, for the search.
   if (stop && opened[0] !== stop.order.id) setOpened([stop.order.id, ...opened.filter((id) => id !== stop.order.id)].slice(0, 5));
-  if (trace && (screen !== "orders" || trace.filter !== filter || (overlay && trace.seen))) setTrace(null);
+  if (trace && (front !== "orders" || trace.filter !== filter || (overlay && trace.seen))) setTrace(null);
   else if (trace && !overlay && !trace.seen) setTrace({ ...trace, seen: true });
   useEffect(() => {
     if (scrolling) return;
@@ -620,7 +625,7 @@ function AppContent() {
   const [shipStock, setShipStock] = useState(false);
   /** The company whose account he asked for from his parcels, until that page has opened. */
   const [shipAccount, setShipAccount] = useState<string | null>(null);
-  if (shipStock && (screen !== "orders" || ordersMode !== "shipping")) setShipStock(false);
+  if (shipStock && (front !== "orders" || ordersMode !== "shipping")) setShipStock(false);
   const productImages = useMemo(() => Object.fromEntries((data?.stock ?? []).filter((s) => s.image).map((s) => [s.product_id, s.image!])), [data?.stock]);
   const markReminder = (o: Order) =>
     void model.savePreferences({ pickupReminded: markReminded(prefs.pickupReminded, damascusDay(), o.id) }).catch(() => {});
@@ -909,8 +914,7 @@ function AppContent() {
   const headBack = useCallback(() => { stepBackNow.current(); }, []);
   // A place of the bar, and a page he comes back to, stand where he left them. A page he opens begins at its top.
   const [places] = useState(() => new Map<string, number>());
-  const leftAt = screen;
-  const kept = useMemo<Kept>(() => ({ read: () => places.get(leftAt) ?? 0, keep: (y) => { places.set(leftAt, y); } }), [places, leftAt]);
+  const leftAt = screen, kept = useMemo(() => keptAt(places, leftAt), [places, leftAt]), listKept = useMemo(() => keptAt(places, base), [places, base]);
   const forget = useEffectEvent(() => { for (const id of [...places.keys()]) if (id !== leftAt && !isPlace(id, myTabs) && id !== before) places.delete(id); });
   useEffect(() => { forget(); }, [leftAt]);
   useEffect(() => { places.clear(); }, [places, data?.owner]);
@@ -1708,7 +1712,7 @@ function AppContent() {
   // The three parts of «المخزون» are pages of one place: this strip stands on the leaf of each.
   const incoming = sentToHim && sentToHim.length + (data?.peerAttention ?? 0);
   const stockTab = (key: StockTab) => { if (key === screen) return; setTransferTarget(undefined); navigate(key, "fade"); };
-  const stockStrip = <StockStrip value={screen === "stock-transfers" || screen === "stock-invoices" ? screen : "stock"} incoming={incoming} onChange={stockTab} />;
+  const stockStrip = <StockStrip value={base === "stock-transfers" || base === "stock-invoices" ? base : "stock"} incoming={incoming} onChange={stockTab} />;
   const asksCompany = data?.holds !== undefined && !model.readonly, withPeers = !!data?.peerAvailable && !model.readonly;
   const stockWork: StockWork = {
     supply: asksCompany ? { waiting: data!.holds!.length, open: () => openSupply("stock") } : undefined,
@@ -1737,10 +1741,10 @@ function AppContent() {
   const openDay = (day: DayWindow | null) => setOverlay(day ? { kind: "day", day } : null);
   const toOrders = (to: OrderFilter) => { setOverlay(null); setQuery(null); setFilter(to); navigate("orders"); };
   const day = useDay({
-    data: data ?? undefined, work, prefs, now, readonly: model.readonly, busy: model.busy, changing: changingOrder ?? "", currency, showShip, closedAt: roundClosed.at, live: screen === "home" || overlay?.kind === "day" || deliveryVisible || !!stop, fast,
+    data: data ?? undefined, work, prefs, now, readonly: model.readonly, busy: model.busy, changing: changingOrder ?? "", currency, showShip, closedAt: roundClosed.at, live: front === "home" || overlay?.kind === "day" || deliveryVisible || !!stop, fast,
     replies: customerReplies || undefined, followups: byOrder, revisions: revByOrder, holds: holdByOrder, waits: waitOrders, decisions: decByOrder, ready: readyOrders, products: pickupCount(pickup), deposits: invest.open, shipping: showShip ? shippingNeedsYou : 0, transfers: sentToHim, areas: areaById,
     packing: { prepared: model.prepared, save: model.savePrepared, draft: model.packingDraft, setDraft: model.setPackingDraft, draftError: model.draftError, apply: model.applyPackingDraft },
-    open: openDay, savePrefs: (patch) => model.savePreferences(patch).catch((e) => { show((e as Error).message, true); throw e; }), refresh: refreshControl, say: show, mutate: model.mutate, reread: model.refresh, delivered: (o) => leaves(o, "delivered"), savedAt, sun: sunny, onSun: () => setSunFor(sunny ? "" : stop?.order.id ?? ""), covered: !!top, stop, onStop: setStop,
+    open: openDay, savePrefs: (patch) => model.savePreferences(patch).catch((e) => { show((e as Error).message, true); throw e; }), refresh: refreshControl, say: show, mutate: model.mutate, reread: model.refresh, delivered: (o) => leaves(o, "delivered"), savedAt, sun: sunny, onSun: () => setSunFor(sunny ? "" : stop?.order.id ?? ""), covered: !!top, stop, onStop: setStop, two: duo, beside: duo && !stop && (screen === "home" || (deliveryVisible && place)),
     go: {
       details: (order) => setOverlay({ kind: "details", order }), customer: (order) => setOverlay({ kind: "door", order }), status: (order) => setOverlay({ kind: "status", order }), plan: (order) => setOverlay({ kind: "plan", order, start: false }),
       give: (order) => setOverlay({ kind: "handoff", order }), edit: (order) => setOverlay({ kind: "edit", order }), receipt: (order) => setOverlay({ kind: "receipt", order }), ops: (kind, order) => setOverlay({ kind, order }),
@@ -1767,8 +1771,11 @@ function AppContent() {
     if (n >= 0) setTrace({ id: o.id, filter, after: inOrder.slice(0, n).reverse().find((x) => !together || (x.area_id ?? "") === (o.area_id ?? ""))?.id ?? null });
     if (status !== "delivered") setToast({ text: `الطلب ${o.order_no} صار في «${stateOf(status).label}»`, error: false, action: { label: "عرضه", onPress: () => { setToast(null); toOrders(status); } } });
   };
-  let page: React.ReactNode = null;
-  if (data) {
+  const ledgerWays = { currency, hidden: prefs.hideBalance, investDeposits: invest.visible, onOrder: (id: string) => void openOrder(id), onPeer: (id: string) => openPeer("cash", id), onPayments: () => openPayments() };
+  // On an open phone two pages are drawn: the place he is in, and the one he opened from it.
+  const shown = duo && !place ? [base, screen] : [screen], pages: Partial<Record<Screen, React.ReactNode>> = {};
+  if (data) for (const screen of shown) {
+    let page: React.ReactNode = null;
     if (screen === "home") {
       page = day.home();
     } else if (screen === "orders" && ordersMode === "shipping") {
@@ -2002,7 +2009,7 @@ function AppContent() {
           onChanged={()=>{void model.refresh().catch(()=>{})}}
           onStatement={()=>{setLedgerQuery({kind:"telecom"});navigate("finance-log")}}/>;
     else if (screen === "finance-log")
-      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} backLabel={backLabelTo(logBack)} onBack={() => navigateBack(logBack)} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} onPayments={() => openPayments()} />;
+      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} {...ledgerWays} start={ledgerQuery} backLabel={backLabelTo(logBack)} onBack={() => navigateBack(logBack)} />;
     else if (screen === "statement")
       page = <StatementScreen onLedger={q=>{setLedgerQuery(q);navigate("finance-log")}} key={statementKind} currency={currency} hidden={prefs.hideBalance} captain={data.captain.name} start={statementKind} onBack={() => navigateBack("account")}
         onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
@@ -2142,6 +2149,7 @@ function AppContent() {
           onAuto={(autoDownload) => void model.savePreferences({ autoDownload }).catch((e) => show(e.message, true))} onSearch={() => void checkUpdates()}
           screens={Updates.isEnabled && !config.quickPreview ? { busy: otaBusy, onCheck: checkScreens } : undefined} />
       );
+    pages[screen] = page;
   }
   function renderOverlay() {
     // The page of an order draws itself (./OrderPage); here are the windows.
@@ -2430,13 +2438,22 @@ function AppContent() {
   // The quiet note of a new tier stands over the foot of the page, and over a passing word that is there.
   const momentRoom = insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE) + (toast || away ? 74 : 0);
   /** The page in the house of the design, with what stands at the end of its head on more than one of them. */
-  const framed = () => {
+  const framed = (page: React.ReactNode, id: string, onLeaf: boolean) => {
     const bell = <PageTool key="bell" testID="notifications-button" icon="bell" label="الإشعارات" hint={unread ? unread + " غير مقروء" : undefined} count={unread || undefined} onPress={openBell}>
-      <Animated.View testID="bell-indicator" style={{ transform: [{ rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ["-24deg", "24deg"] }) }] }}><Icon name="bell" size={24} color={place ? "#fff" : colors.primary} /></Animated.View>
+      <Animated.View testID="bell-indicator" style={{ transform: [{ rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ["-24deg", "24deg"] }) }] }}><Icon name="bell" size={24} color={onLeaf ? "#fff" : colors.primary} /></Animated.View>
     </PageTool>;
     const hub = <PageTool key="hub" testID="open-hub" icon="grid" label="كل الأقسام" onPress={() => navigate("hub")} />;
     const settings = <PageTool key="settings" testID="account-preferences" icon="sliders" label="تفضيلات الكابتن" onPress={() => navigate("preferences")} />;
-    return <HouseToolsProvider key={pageId} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
+    return <HouseToolsProvider key={id} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
+  };
+  const listId = placeOf(base, myTabs), barHere = { ...bar, active, insets, onTab: (id: string) => { if (day.sending) show("انتظر حتى تظهر نتيجة التسليم"); else { setOverlay(null); navigate(id as Screen); } } };
+  /** Beside the list on an open phone: the page he opened from it, else the one that belongs there. The page of an order draws itself over this. */
+  const besideList = (): Beside => {
+    if (!place) return { id: pageId, page: framed(pages[screen], pageId, false), opened: true, kept };
+    const mate = mateOf(screen), short = mate === "item" && data ? localStockPage(data.stock, Number(data.settings.low_stock || 3)).rows[0] : undefined;
+    if (mate === "ledger" && data?.operations) return { id: "ledger", page: <CustodyLedger {...ledgerWays} /> };
+    if (short && data) return { id: "item-" + short.product_id, page: <ItemRecord owner={data.owner} item={short} start="moves" /> };
+    return { id: "choose", page: <ChooseHere /> };
   };
   return (
     <UiContext.Provider value={{ prefs: sunny ? { ...prefs, theme: "sun" } : prefs, motion, blurTarget, narrow }}>
@@ -2462,28 +2479,28 @@ function AppContent() {
         ) : !data ? (
           <Login busy={model.busy} problem={model.entry} onLogin={(id, pw) => void model.login(id, pw)} />
         ) : (
-          <>
+          <BesidePage.Provider value={wide ? barHere : null}>
             <BlurTargetView
               ref={blurTarget}
               style={{ flex: 1 }}
               importantForAccessibility={
-                overlay || confirmation || updatePrompt || asking
+                (duo ? top : overlay) || confirmation || updatePrompt || asking
                   ? "no-hide-descendants"
                   : "auto"
               }
               accessibilityElementsHidden={Boolean(
-                overlay || confirmation || updatePrompt || asking,
+                (duo ? top : overlay) || confirmation || updatePrompt || asking,
               )}
             >
               {/* A sheet inside this target cannot use it as its Android blur backdrop. */}
               <UiContext.Provider value={{ prefs, motion, blurTarget: null, narrow }}>
-                <Shell id={pageId} place={place} kind={seen.kind} order={placeOrder(myTabs)} {...bar} active={active} from={from} onTab={(id) => navigate(id as Screen)}
-                  back={headBack} backLabel={backLabelTo(before)} kept={kept} insets={{ ...insets, left: 0, right: 0 }}
+                <Shell id={duo ? listId : pageId} place={duo || place} kind={seen.kind} order={placeOrder(myTabs)} {...bar} active={active} onTab={barHere.onTab}
+                  back={headBack} backLabel={backLabelTo(before)} kept={duo ? listKept : kept} beside={duo ? besideList() : undefined} insets={{ ...insets, left: 0, right: 0 }}
                   strip={!model.opening && (model.readonly || model.error) ? (
                     <NetStrip testID="net-strip" title={model.readonly ? "بلا اتصال" : model.error} note={netNote} action="أعد المحاولة" tone={model.readonly ? "wait" : "bad"} icon={model.readonly ? "clock" : "info"} busy={refreshing} onRetry={() => void refreshData()} />
                   ) : undefined}
                   over={model.opening && <View pointerEvents="none" style={{ position: "absolute", top: insets.top, left: 0, right: 0, height: 3 }}><RefreshStrip/></View>}>
-                  {framed()}
+                  {framed(pages[duo ? base : screen], duo ? listId : pageId, duo || place)}
                 </Shell>
               </UiContext.Provider>
             </BlurTargetView>
@@ -2499,14 +2516,12 @@ function AppContent() {
             )}
             {shipStock && data && <ShippingStock readonly={model.readonly} images={productImages} asleep={!!overlay || !!confirmation} onClose={() => setShipStock(false)}
               onOpenOrder={(id) => { const o = shippingOrders.find((x) => x.id === id); if (o) setOverlay({ kind: "shipping", order: o }); else void openOrder(id); }} />}
-            {!!stop && (
-              <BesidePage.Provider value={wide ? <SideBar {...bar} active={active ?? from} insets={insets} onTab={(id) => { if (day.sending) show("انتظر حتى تظهر نتيجة التسليم"); else navigate(id as Screen); }} /> : null}>{day.stop()}</BesidePage.Provider>
-            )}
+            {day.stop()}
             {renderOverlay()}
             {repeating && <RepeatWindow order={repeating} currency={currency} onClose={() => setRepeating(null)} onRepeat={startRepeat} />}
             {confirmation && <ConfirmSheet ask={confirmation} error={confirmationError} pending={confirming || model.busy} onConfirm={() => void completeConfirmation()}
               onClose={() => { if (!confirmFlight.current) { setConfirmation(null); setConfirmationError(""); } }} />}
-          </>
+          </BesidePage.Provider>
         )}
         <LeafToast news={news} {...newsPlace} />
         {updatePrompt && <UpdatePrompt updates={updates} version={version} busy={model.busy} online={!model.readonly} onLater={dismissUpdate} />}
