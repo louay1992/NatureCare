@@ -6,7 +6,8 @@ import type { CarrierStatementDoc } from "../domain/carrier-accounts.ts";
 
 const kindNames: Record<StatementDoc["kind"], string> = { all: "كشف حساب شامل", pickups: "كشف طلبات القبض", payments: "كشف التسديدات للإدارة", wages: "كشف الأجور" };
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const num = (n: unknown) => (n === null || n === undefined || n === "" ? "" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
+const figure = (n: unknown) => (n === null || n === undefined || n === "" ? "" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
+const num = figure;
 function stamp(at: string) {
   const d = new Date(new Date(at).getTime() + 3 * 3600_000);
   return `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
@@ -132,12 +133,14 @@ export function carrierStatementName(doc: CarrierStatementDoc, ext: "pdf" | "xls
   return `NatureCare-${doc.reference}.${ext}`;
 }
 const blank = (n: number | null) => (n === null ? "" : n);
+const DOTS = "•••••";
 export function carrierStatementHtml(doc: CarrierStatementDoc, fontCss = "") {
+  const num = (n: unknown) => (doc.masked ? DOTS : figure(n));
   const totals = doc.totals.map((t) => `<div class="tot"><span>${esc(t.label)}${t.count !== undefined ? ` · ${t.count}` : ""}</span><b>${num(t.amount)}</b></div>`).join("");
   const orders = doc.orders.map((r, i) => `<tr class="o"><td class="n">${i + 1}</td><td class="n">#${r.order_no}</td><td>${esc(r.customer)}</td><td class="n">${esc(r.waybill)}</td><td>${esc(r.state)}</td>`
     + `<td class="n">${esc(r.handed)}</td><td class="n">${esc(r.delivered)}</td><td class="n">${num(r.amount)}</td><td class="n">${num(r.fee)}</td><td class="n">${num(r.net)}</td><td>${esc(r.payment)}</td><td>${esc(r.note)}</td></tr>`).join("");
   const payments = doc.payments.map((p) => `<tr class="p"><td class="n">#${p.payment_no}</td><td class="n">${esc(p.received_on)}</td><td class="n">${p.orders}</td><td class="n">${num(p.gross)}</td>`
-    + `<td class="n">${num(p.fees)}</td><td class="n">${num(p.expected)}</td><td class="n">${num(p.received)}</td><td class="n ${p.difference < 0 ? "out" : p.difference > 0 ? "in" : ""}">${num(p.difference)}</td><td>${esc(p.state)}</td><td>${esc(p.note)}</td></tr>`).join("");
+    + `<td class="n">${num(p.fees)}</td><td class="n">${num(p.expected)}</td><td class="n">${num(p.received)}</td><td class="n ${doc.masked ? "" : p.difference < 0 ? "out" : p.difference > 0 ? "in" : ""}">${num(p.difference)}</td><td>${esc(p.state)}</td><td>${esc(p.note)}</td></tr>`).join("");
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>
 ${fontCss}
 @page { size: A4 landscape; margin: 12mm 10mm 14mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font-size: 9pt; color: #64748b; } }
@@ -166,17 +169,18 @@ footer { margin-top: 10px; color: #64748b; font-size: 8.5pt; }
 </body></html>`;
 }
 export function carrierStatementXlsx(doc: CarrierStatementDoc): Uint8Array {
+  const sum = (n: number | null) => (doc.masked ? DOTS : blank(n));
   const head: unknown[][] = [
     ["NatureCare", "كشف شركة الشحن", doc.title],
     ["الكابتن", doc.captain, "العملة", doc.currency],
     ["مرجع الإصدار", doc.reference, "تاريخ الإصدار", stamp(doc.issued_at)],
-    doc.totals.flatMap((t) => [t.label, Number(t.amount)]),
+    doc.totals.flatMap((t) => [t.label, sum(Number(t.amount))]),
     [],
   ];
   const orders: unknown[][] = [...head, ["#", "الطلب", "الزبون", "البوليصة", "الحالة", "سُلّم للشركة", "سلّمته للزبون", "تحصّله الشركة", "الرسوم", "الصافي", "الدفعة", "ملاحظة"],
-    ...doc.orders.map((r, i) => [i + 1, r.order_no, r.customer, r.waybill, r.state, r.handed, r.delivered, r.amount, blank(r.fee), blank(r.net), r.payment, r.note])];
+    ...doc.orders.map((r, i) => [i + 1, r.order_no, r.customer, r.waybill, r.state, r.handed, r.delivered, sum(r.amount), sum(r.fee), sum(r.net), r.payment, r.note])];
   const payments: unknown[][] = [...head, ["الدفعة", "تاريخ القبض", "الطلبات", "مجموع الطلبات", "رسوم الشركة", "الصافي المتوقع", "المقبوض", "الفرق", "الحالة", "ملاحظة"],
-    ...doc.payments.map((p) => [p.payment_no, p.received_on, p.orders, p.gross, p.fees, p.expected, p.received, p.difference, p.state, p.note])];
+    ...doc.payments.map((p) => [p.payment_no, p.received_on, p.orders, sum(p.gross), sum(p.fees), sum(p.expected), sum(p.received), sum(p.difference), p.state, p.note])];
   return workbook([
     { name: "الطلبات", rows: orders, header: 6, widths: [6, 10, 22, 16, 16, 14, 14, 14, 12, 12, 18, 30] },
     { name: "الدفعات", rows: payments, header: 6, widths: [10, 14, 10, 16, 14, 16, 14, 12, 26, 30] },

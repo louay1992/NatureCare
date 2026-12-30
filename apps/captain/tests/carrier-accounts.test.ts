@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   alreadyVoided, appendById, balanceSplit, calendarDay, carrierAmount, carrierPaymentPageSize, carrierSearch,
-  carrierStateLook, carrierTabs, checkDraft, defaultCompany, differenceWords, draftItems, lineFee, morePayments, ordersWord, payable,
-  paymentsWord, validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierOverview,
+  carrierStateLook, carrierTabs, checkDraft, defaultCompany, draftItems, lineFee, morePayments, payable,
+  validCarrierOrders, validCarrierOverview, validCarrierPayments, type CarrierOrder, type CarrierOverview,
   type CarrierPayment,
 } from "../src/domain/carrier-accounts.ts";
 import { money } from "../src/domain/model.ts";
@@ -40,7 +40,7 @@ test("carrier accounts: the overview is taken only in the contract's shape", () 
 });
 
 test("carrier accounts: tabs and states read in the captain's words", () => {
-  assert.deepEqual(carrierTabs.map((t) => t.key), ["due", "in_flight", "received", "payments"]);
+  assert.deepEqual(carrierTabs.map((t) => t.key), ["due", "in_flight", "payments"]);
   assert.equal(carrierStateLook("due").label, "غير مقبوض");
   assert.equal(carrierStateLook("received").label, "مقبوض");
   assert.equal(carrierStateLook("received").tone, "success");
@@ -65,10 +65,6 @@ test("carrier accounts: a payment draft adds up the orders, the company's fees a
   assert.equal(c.ok, true);
   assert.deepEqual([c.gross, c.fees, c.net, c.received, c.difference], [30000, 1250, 28750, 28000, -750]);
   assert.deepEqual(draftItems(lines), [{ order_id: "o1" }, { order_id: "o2", fee: 750 }], "an empty fee is left to the server's tariff");
-  const ls = carrierAmount(false, "ل.س");
-  assert.equal(differenceWords(-750, ls), "أقل من الصافي بـ 750 ل.س");
-  assert.equal(differenceWords(0, ls), "مطابق لصافي الطلبات");
-  assert.equal(differenceWords(20.5, ls), "أكثر من الصافي بـ 20.5 ل.س");
 });
 
 test("carrier accounts: a payment draft names every problem before it is sent", () => {
@@ -87,12 +83,9 @@ test("carrier accounts: a payment draft names every problem before it is sent", 
   assert.equal(checkDraft({ company: "c1", receivedText: "1", receivedOn: "2026-12-05", lines: [{ order: order(1), feeText: "" }], note: "x".repeat(501), today: "2026-12-05" }).errors.note, "الملاحظة حتى 500 حرف");
 });
 
-test("carrier accounts: a hidden balance hides every amount, the difference in words included", () => {
+test("carrier accounts: a hidden balance hides every amount", () => {
   const hidden = carrierAmount(true, "ل.س");
-  assert.equal(hidden(18000), "••••");
-  assert.equal(differenceWords(-750, hidden), "أقل من الصافي بـ ••••");
-  assert.equal(differenceWords(20.5, hidden), "أكثر من الصافي بـ ••••");
-  assert.equal(differenceWords(0, hidden), "مطابق لصافي الطلبات");
+  assert.equal(hidden(18000), "•••••");
   assert.equal(carrierAmount(false, "ل.س")(1250000), money(1250000, "ل.س"));
   assert.equal(carrierAmount(false, "")(750), "750", "no currency: the number alone");
 });
@@ -166,14 +159,4 @@ test("carrier accounts: search and counts", () => {
   assert.equal(carrierSearch("\u200e+963 933 123 456\u200f"), "+963 933 123 456");
   assert.equal(carrierSearch("0933\u2066 123\u2069 456"), "0933 123 456");
   assert.equal(carrierSearch("عبد\u200cالله"), "عبد\u200cالله", "the joiner a name is typed with stays");
-  assert.equal(paymentsWord(0), "لا دفعات");
-  assert.equal(paymentsWord(1), "دفعة واحدة");
-  assert.equal(paymentsWord(2), "دفعتان");
-  assert.equal(paymentsWord(3), "3 دفعات");
-  assert.equal(paymentsWord(11), "11 دفعة");
-  assert.equal(ordersWord(0), "لا طلبات");
-  assert.equal(ordersWord(1), "طلب واحد");
-  assert.equal(ordersWord(2), "طلبان");
-  assert.equal(ordersWord(5), "5 طلبات");
-  assert.equal(ordersWord(12), "12 طلباً");
 });

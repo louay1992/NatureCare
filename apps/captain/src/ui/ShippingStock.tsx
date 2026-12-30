@@ -8,7 +8,7 @@ import { countAr, PIECES } from "../domain/arabic";
 import { shippingStages } from "../domain/shipping";
 import { DAYS, PARCELS } from "../domain/shipping-desk";
 import { stockPieces, type ShippingStock as Stock, type ShippingStockOrder } from "../domain/shipping-stock";
-import { ProductRow, ShippingPage, useBig } from "./ShippingParts";
+import { Covered, ProductRow, ShippingPage, useBig } from "./ShippingParts";
 import { Collapsible } from "./ShippingSwitcher";
 import { Empty } from "./primitives";
 
@@ -60,7 +60,7 @@ export function ShippingStock({ readonly, images, asleep, onClose, onOpenOrder }
   const empty = !!stock && stockPieces(stock) === 0 && stock.orders.length === 0, shown = load.status === "ready" && !!stock && !empty;
 
   return (
-    <ShippingPage title="قطعك عند الشركات" onClose={onClose} testID="shipping-stock" asleep={asleep} back={() => { if (!searching) return false; setSearching(false); setQuery(""); return true; }}>
+    <Covered value={asleep}><ShippingPage title="قطعك عند الشركات" onClose={onClose} testID="shipping-stock" back={() => { if (!searching) return false; setSearching(false); setQuery(""); return true; }}>
       <PaperPage title="قطعك عند الشركات" sub="سلّمتها ولم يستلمها الزبائن بعد" refresh={refresh}
         tools={shown ? <PageTool icon={searching ? "x" : "search"} label={searching ? "أغلق البحث" : "ابحث عن منتج"} expanded={searching} onPress={() => { setSearching(!searching); setQuery(""); }} /> : undefined}
         fixed={shown && searching ? <View style={{ paddingBottom: 10 }}><SearchField testID="stock-search" label="بحث عن منتج في الجرد" placeholder="اسم المنتج" value={query} onChange={setQuery} autoFocus /></View> : undefined}>
@@ -126,6 +126,6 @@ export function ShippingStock({ readonly, images, asleep, onClose, onOpenOrder }
           )}
         </PageScroll>
       </PaperPage>
-    </ShippingPage>
+    </ShippingPage></Covered>
   );
 }

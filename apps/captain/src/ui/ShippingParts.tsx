@@ -3,7 +3,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DewButton, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, useLeaf, useLetters, usePageFrame, type Frame } from "@naturecare/ui";
+import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, useLeaf, useLetters, usePageFrame, type FieldProps, type Frame } from "@naturecare/ui";
+import { parseAmount } from "../domain/invest-deposits";
 import type { RowTone, RowWords } from "../domain/shipping-desk";
 import { artOf } from "./FieldKit";
 import { Sheet } from "./primitives";
@@ -72,19 +73,32 @@ export function ParcelsLoading({ label, rows = 4, testID }: { label: string; row
 }
 
 type Backs = (() => void)[];
+/** Something of the app stands over these pages: the phone's back button is for that, not for them. */
+export const Covered = createContext(false);
 /** Inside a system window the phone's back button reaches only that window: it asks the last thing opened in it. */
 const BackStack = createContext<Backs | null>(null);
 /** The phone's own back button, while something of ours stands on top: the last one opened answers first. */
 export function useBackButton(on: boolean, back: () => void) {
-  const latest = useRef(back), stack = useContext(BackStack);
+  const latest = useRef(back), stack = useContext(BackStack), covered = useContext(Covered);
   useLayoutEffect(() => { latest.current = back; });
   useEffect(() => {
-    if (!on) return;
+    if (!on || covered) return;
     const run = () => { latest.current(); return true; };
     if (stack) { stack.push(run); return () => { stack.splice(stack.indexOf(run), 1); }; }
     const sub = BackHandler.addEventListener("hardwareBackPress", run);
     return () => sub.remove();
-  }, [on, stack]);
+  }, [on, stack, covered]);
+}
+/** The pages and windows of one screen, asked by the app's own back listener: the last of them first. */
+export function BackSteps({ backRef, children }: { backRef?: React.MutableRefObject<(() => boolean) | null>; children: React.ReactNode }) {
+  const [stack] = useState<Backs>(() => []);
+  useEffect(() => {
+    if (!backRef) return;
+    const step = () => { stack[stack.length - 1]?.(); return stack.length > 0; };
+    backRef.current = step;
+    return () => { if (backRef.current === step) backRef.current = null; };
+  }, [backRef, stack]);
+  return <BackStack.Provider value={backRef ? stack : null}>{children}</BackStack.Provider>;
 }
 /** Over a place of the bottom bar a window needs a layer of its own; over a page without the bar it stands on the page. */
 function Layer({ children }: { children: React.ReactNode }) {
@@ -105,18 +119,18 @@ function Rising({ closeRef, back, ...props }: WindowProps) {
 type PageProps = {
   /** Said to a screen reader; the page draws its own head. */ title: string; children: React.ReactNode; onClose: () => void;
   closeRef?: React.MutableRefObject<(() => void) | null>; holdClose?: () => boolean; closeDisabled?: boolean; testID?: string;
-  /** Something of the app stands over it: the phone's back button is not for it now. */ asleep?: boolean;
+  /** He pressed back while something is on its way to the server. */ onWait?: () => void;
   /** Goes one step back inside the page; true when it did, so the page stays. */ back?: () => boolean; backLabel?: string;
 };
 /** A page of its own over the place he came from: it comes in from the side and goes back to it. What is inside draws its own head with the
  *  kit's page parts, and finds the way back there. */
 export const ShippingPage = (props: PageProps) => <Layer><Arriving {...props} /></Layer>;
-function Arriving({ title, children, onClose, closeRef, holdClose, closeDisabled, testID, asleep, back, backLabel = "رجوع" }: PageProps) {
+function Arriving({ title, children, onClose, closeRef, holdClose, closeDisabled, testID, onWait, back, backLabel = "رجوع" }: PageProps) {
   const insets = useSafeAreaInsets(), own = useRef<(() => void) | null>(null), close = closeRef ?? own;
-  const latest = useRef({ back, holdClose, closeDisabled });
-  useLayoutEffect(() => { latest.current = { back, holdClose, closeDisabled }; });
-  const leave = useCallback(() => { const now = latest.current; if (now.closeDisabled || now.back?.() || now.holdClose?.()) return; close.current?.(); }, [close]);
-  useBackButton(!asleep, leave);
+  const latest = useRef({ back, holdClose, closeDisabled, onWait });
+  useLayoutEffect(() => { latest.current = { back, holdClose, closeDisabled, onWait }; });
+  const leave = useCallback(() => { const now = latest.current; if (now.closeDisabled) { now.onWait?.(); return; } if (now.back?.() || now.holdClose?.()) return; close.current?.(); }, [close]);
+  useBackButton(true, leave);
   const frame = useMemo<Frame>(() => ({ top: insets.top, bottom: insets.bottom, root: false, bar: false, back: leave, backLabel }), [insets.top, insets.bottom, leave, backLabel]);
   return (
     <Sheet title={title} edge="details" ownFrame onClose={onClose} closeRef={close} holdClose={holdClose} closeDisabled={closeDisabled} testID={testID}>
@@ -179,4 +193,16 @@ export function DewKeys({ items }: { items: ({ icon: string; label: string; name
 /** One product of a parcel: its picture, or the picture of its family. */
 export function ProductRow({ name, note, image, qty, mark, on, onPress, chevron, expanded, testID, label }: { name: string; note?: string; image?: string | null; qty: number; mark?: "check"; on?: boolean; onPress?: () => void; chevron?: boolean; expanded?: boolean; testID?: string; label?: string }) {
   return <Row title={name} note={note} image={image ? { uri: image } : artOf(name)} end={<L weight={700} style={{ writingDirection: "rtl" }}>{"×" + qty}</L>} mark={mark} on={on} onPress={onPress} chevron={chevron} expanded={expanded} testID={testID} label={label} />;
+}
+
+/** An amount he types: figures only, and the thousands stand apart once he leaves the field. What is typed stays as he typed it. */
+export function MoneyField({ value, onFocus, onBlur, ...props }: FieldProps & { value: string }) {
+  const [on, setOn] = useState(false), n = on || !value ? null : parseAmount(value);
+  return <Field figures keyboardType="decimal-pad" inputMode="decimal" maxLength={15} selectTextOnFocus {...props} value={n == null ? value : n.toLocaleString("en-US", { maximumFractionDigits: 2 })}
+    onFocus={(e) => { setOn(true); onFocus?.(e); }} onBlur={(e) => { setOn(false); onBlur?.(e); }} />;
+}
+/** What matters about a line, said first and strongly, then the rest of it. */
+export function Said({ strong, rest, color }: { strong?: string | null; rest: string; color: string }) {
+  const c = useLeaf();
+  return <L size={14} color={c.muted}>{strong ? <L size={14} weight={700} color={color}>{strong}</L> : null}{strong && rest ? "، " : ""}{rest}</L>;
 }

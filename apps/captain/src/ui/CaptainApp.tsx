@@ -2444,12 +2444,13 @@ function AppContent() {
           captain={data.captain.name}
           hidden={prefs.hideBalance}
           readonly={model.readonly}
-          backLabel={backLabelTo(shipBack)}
-          onBack={() => navigateBack(shipBack)}
           onOrder={(id) => void openOrder(id)}
           onNotice={(text, error) => show(text, error)}
           onBusy={(busy) => { shipBusy.current = busy; }}
           backRef={shipScreenBack}
+          onPay={() => navigate("payment-requests")}
+          onLedger={() => { setLedgerQuery({}); navigate("finance-log"); }}
+          onSettings={() => { navigate("preferences"); setPrefTab("shipping"); }}
         />
       );
     } else if (screen === "profits") {

@@ -4,7 +4,7 @@
 const day: string[] = [];
 const money: string[] = [];
 const goods: string[] = [];
-const shipping: string[] = [];
+const shipping: string[] = ["shipping-accounts"];
 const rest: string[] = [];
 const own = new Set<string>([...day, ...money, ...goods, ...shipping, ...rest]);
 /** `part`: a place whose parts are rebuilt one by one. «شحن» in the orders place draws its own head while the delivery list may still not. */
