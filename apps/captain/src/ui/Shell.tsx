@@ -47,6 +47,11 @@ export function Shell({ id, place, kind, order, tabs, active, onTab, bar, flower
 /** How far over the phone's edge a passing word stands: clear of the bar and its flower. */
 export const NEWS_OVER_BAR = BAR_ROOM + 30, NEWS_OVER_EDGE = 26;
 
+/** What stands at the end of a head on more than one page: the bell of his notices, the way to every section, his preferences. */
+export type HouseTools = { bell: React.ReactNode; hub: React.ReactNode; settings: React.ReactNode };
+const Tools = React.createContext<HouseTools>({ bell: null, hub: null, settings: null });
+export const HouseToolsProvider = Tools.Provider;
+export const useHouseTools = () => React.useContext(Tools);
 /** A page whose body is still the old one: it stands in the new house, under the new head. None may be left when the work is done. */
 export function OldPage({ bare, title, tools, strip, children }: { bare?: boolean; title: string; tools?: React.ReactNode; strip?: React.ReactNode; children: React.ReactNode }) {
   const { colors } = useTheme(), frame = usePageFrame();

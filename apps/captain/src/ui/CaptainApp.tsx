@@ -69,7 +69,8 @@ import { Login } from "./Login";
 import { activeTab, backLabel as backLabelTo, backTarget, hiddenDestinations, isPlace, openedFrom, pageNames, parseTabs, placeOf, placeOrder, tabCatalog } from "../domain/navigation";
 import { dayCount } from "../domain/day";
 import { Pocket } from "./Pocket";
-import { NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell } from "./Shell";
+import { HouseToolsProvider, NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell } from "./Shell";
+import { drawsItself } from "./ownPages";
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
 import { RoundCloseScreen, roundLeft, useRoundClosed } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
@@ -3225,6 +3226,7 @@ function AppContent() {
     </PageTool>;
     const hub = <PageTool key="hub" testID="open-hub" icon="grid" label="كل الأقسام" onPress={() => navigate("hub")} />;
     const settings = <PageTool key="settings" testID="account-preferences" icon="sliders" label="تفضيلات الكابتن" onPress={() => { navigate("preferences"); setPrefTab("look"); }} />;
+    if (drawsItself(screen)) return <HouseToolsProvider key={pageId} value={{ bell, hub, settings }}>{page}</HouseToolsProvider>;
     return <OldPage key={pageId} bare={["telecom", "preferences", "sale"].includes(screen)} title={pageNames[arranging ? "arrange" : screen]} tools={screen === "account" ? [settings, bell, hub] : place ? [bell, hub] : undefined}
       strip={showSwitcher ? orderSwitcher : undefined}>{page}</OldPage>;
   };
