@@ -150,7 +150,8 @@ async function runIconsReview({ page, shot, out, fixture }) {
   const cartButton = () => page.getByRole("button", { name: /^السلة/ }).first();
   const bellBadge = () => testId("brand-badge-bell");
   const bagBadge = () => testId("brand-badge-bag");
-  const toastGone = () => page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
+  // Two saves close together each have their own toast: this waits until none of them is visible.
+  const toastGone = () => page.getByText("اعتُمدت التغييرات", { exact: true }).filter({ visible: true }).first().waitFor({ state: "hidden", timeout: 8000 });
   const sharp = require("sharp");
   const ink = night ? "#e8f0ea" : "#14301f";
   const ground = night ? "#0f1611" : "#ffffff";
@@ -448,7 +449,15 @@ async function runIconsReview({ page, shot, out, fixture }) {
     await button("مراجعة التغييرات").click();
     await heading("مراجعة التغييرات").waitFor();
   };
-  const apply = async () => { await review(); await button("اعتماد المظهر").click(); };
+  // The save's toast covers the header. Wait for it to come here: `toastGone` alone returned before it had appeared, and
+  // the baseline of the header was a picture of the toast (run 52836690391). An earlier save's toast (choosing the original
+  // design right before) goes first, so the one seen here is this save's (run 52850557954 found both on the screen).
+  const apply = async () => {
+    await review();
+    await toastGone();
+    await button("اعتماد المظهر").click();
+    await page.getByText("اعتُمدت التغييرات", { exact: true }).waitFor({ state: "visible" });
+  };
   // Both cards, the preview control and the changes bar fully on screen (360 wide, larger text included).
   const cardsInView = async (where) => {
     await button(reduced ? "عرض الحالات" : "تشغيل المعاينة").scrollIntoViewIfNeeded();
@@ -542,9 +551,26 @@ async function runIconsReview({ page, shot, out, fixture }) {
   const headerArea = await headerBox();
   const classicHeader = await clip(name("01-classic-header"), headerArea);
   await tab("حسابي").click();
-  await button("مظهر التطبيق").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
   const rowsOf = () => union([button("مظهر التطبيق"), button("تفضيلات العرض"), button("تخصيص بطاقات الرئيسية")], 4);
+  // The page above the rows can still be filling: it pushed them behind the tab bar after a single scroll, and the
+  // baseline was cut. Put them in the middle again until they stay there and nothing covers the last one.
+  const settledRows = async () => {
+    const last = button("تخصيص بطاقات الرئيسية");
+    let before = null;
+    for (let i = 0; i < 20; i++) {
+      await button("مظهر التطبيق").evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForTimeout(400);
+      const now = (await button("مظهر التطبيق").boundingBox())?.y;
+      const clear = await last.evaluate((el) => {
+        const box = el.getBoundingClientRect(), top = document.elementFromPoint(box.x + box.width / 2, box.bottom - 2);
+        return !!top && (el === top || el.contains(top));
+      });
+      if (clear && now === before) return;
+      before = now;
+    }
+    assert.fail("the account rows settle in the middle of the page, with nothing over them");
+  };
+  await settledRows();
   const classicRows = await clip(name("02-classic-account-rows"), await rowsOf());
   mark("classic is the default: header and account rows captured as the classic baseline");
 
@@ -1083,8 +1109,7 @@ async function runIconsReview({ page, shot, out, fixture }) {
   await tab("حسابي").click();
   await page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true }).click();
   await page.getByRole("switch", { name: "إخفاء المبالغ والأرباح", exact: true, checked: false }).waitFor();
-  await button("مظهر التطبيق").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
+  await settledRows();
   const rowsAgain = await clip(name("37-classic-account-rows-after-round-trip"), await rowsOf());
   const rowsDiff = await differing(classicRows, rowsAgain);
   assert.equal(rowsDiff, 0, `account rows identical to the classic baseline (${rowsDiff} pixels differ)`);

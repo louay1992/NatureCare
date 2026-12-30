@@ -387,6 +387,8 @@ laterConsoleFiles.push('20261231105700_plus_ticket_tear.sql');
 laterConsoleFiles.push('20261231110000_company_goal_receipts.sql');
 laterConsoleFiles.push('20261231110500_team_challenge_schedule_review.sql');
 laterConsoleFiles.push('20261231111000_team_challenge_switch.sql');
+// The captain's custody in pickups with the finance right (29 December 2026).
+laterConsoleFiles.push('20261231111500_pickup_custody_right.sql');
 
 function productionMigrationPlan(files) {
   assert.equal(new Set(files.map(file => file.slice(0, 14))).size, files.length, 'Duplicate source migration version');
