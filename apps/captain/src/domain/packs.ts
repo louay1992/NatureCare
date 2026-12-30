@@ -37,7 +37,6 @@ function counted(n: number, one: string, few: string, many: string) {
   const r = Math.abs(n) % 100;
   return `${n} ${r >= 3 && r <= 10 ? few : r >= 11 ? many : one}`;
 }
-export const boxesWord = (n: number) => counted(n, "علبة", "علب", "علبة");
 export const sachetsWord = (n: number) => counted(n, "ظرف", "ظروف", "ظرفاً");
 
 /** An order line's product as a sachet (20261207090000): «ظرف، العلبة فيها 10 ظروف», so the captain hands sachets, not

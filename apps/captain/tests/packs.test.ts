@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  boxesWord, packAfter, packBlock, packDone, packLimit, packPairs, packPreview, pairRow, sachetLine, sachetMark, sachetsWord, saleOpensBox, validPack, type PackState,
+  packAfter, packBlock, packDone, packLimit, packPairs, packPreview, pairRow, sachetLine, sachetMark, sachetsWord, saleOpensBox, validPack, type PackState,
 } from "../src/domain/packs.ts";
-import { movementIcon, movementNote, movementTitle, type StockMovement, type StockRow } from "../src/domain/stock.ts";
+import { movementNote, movementTitle, type StockMovement, type StockRow } from "../src/domain/stock.ts";
 
 // captain_stock_page / captain_pack_state since 20261207040000: a box and its sachets as one pair in his warehouse.
 const pack = (patch: Partial<PackState> = {}): PackState => ({
@@ -24,13 +24,7 @@ test("a pack object is trusted only with both sides and whole numbers", () => {
   assert.equal(validPack(null), false);
 });
 
-test("Arabic counts: boxes and sachets", () => {
-  assert.equal(boxesWord(0), "0 علبة");
-  assert.equal(boxesWord(1), "1 علبة");
-  assert.equal(boxesWord(2), "2 علبة");
-  assert.equal(boxesWord(3), "3 علب");
-  assert.equal(boxesWord(10), "10 علب");
-  assert.equal(boxesWord(11), "11 علبة");
+test("Arabic counts: sachets", () => {
   assert.equal(sachetsWord(1), "1 ظرف");
   assert.equal(sachetsWord(8), "8 ظروف");
   assert.equal(sachetsWord(20), "20 ظرفاً");
@@ -94,8 +88,6 @@ test("the movements of opening and assembling have their own names", () => {
   assert.equal(movementTitle(m("unpack", 10)), "فتح علبة");
   assert.equal(movementTitle(m("unpack", -1)), "فتح علبة");
   assert.equal(movementTitle(m("pack", 1)), "تجميع علبة");
-  assert.equal(movementIcon(m("unpack", 10)), "unpack");
-  assert.equal(movementIcon(m("pack", -10)), "pack");
   // The server's default note repeats the name: said once.
   assert.equal(movementNote({ ...m("unpack", 10), note: "تفكيك" }), null);
   assert.equal(movementNote({ ...m("unpack", 10), note: "فتح علبة تلقائياً للطلب #12" }), "فتح علبة تلقائياً للطلب #12");

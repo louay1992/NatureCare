@@ -35,15 +35,12 @@ const how = (x: OrderWaitLine) => (x.route === "direct_peer" ? `من ${x.source_
 
 type Ways = { readonly: boolean; onAssign?: (c: WaitCaptain) => void; onPickup?: () => void; /** Checks his stock now, when the order is held by it too. */ onCheck?: () => void };
 /** What is missing with where each comes from, then what he can do about it. */
-export function WaitPanel({ orderNo, lines, readonly, onAssign, onPickup, onCheck, inline }: Ways & { orderNo: number; lines: OrderWaitLine[]; /** Inside the order's own page. */ inline?: boolean }) {
+function WaitPanel({ lines, readonly, onAssign, onPickup, onCheck }: Ways & { lines: OrderWaitLine[] }) {
   // One captain may bring several products: he is called once.
   const peers = lines.filter((x, i) => x.route === "direct_peer" && x.source_captain && lines.findIndex((y) => y.source_captain?.id === x.source_captain!.id) === i);
   return (
     <View testID="wait-panel" style={{ gap: 12 }}>
-      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 10 }}>
-        <StateWord testID="wait-tag" icon="hourglass" tone="info" label={waitTitle} />
-        {inline ? null : <StateWord label={`الطلب ${orderNo}`} />}
-      </View>
+      <StateWord testID="wait-tag" icon="hourglass" tone="info" label={waitTitle} />
       <Ground>{lines.map((x) => <GoodsRow key={x.product_id} testID={"wait-line-" + x.product_id} title={x.name} label={`${routeText(x)}، ${x.qty}`} block={{ image: pictureById(x.product_id, x.name), figure: x.qty, times: true }} bits={[how(x)]} />)}</Ground>
       <Rows>{[
         ...peers.flatMap((x) => { const peer = x.source_captain!; return [
@@ -56,10 +53,10 @@ export function WaitPanel({ orderNo, lines, readonly, onAssign, onPickup, onChec
     </View>
   );
 }
-export function WaitWindow({ customer, lines, onClose, ...ways }: Ways & { orderNo: number; customer?: string | null; /** None: they arrived. */ lines?: OrderWaitLine[]; onClose: () => void }) {
+export function WaitWindow({ orderNo, customer, lines, onClose, ...ways }: Ways & { orderNo: number; customer?: string | null; /** None: they arrived. */ lines?: OrderWaitLine[]; onClose: () => void }) {
   return (
-    <Sheet title="ما الذي ينقص؟" detail={customer ? `الطلب ${ways.orderNo}، ${customer}` : `الطلب ${ways.orderNo}`} onClose={onClose} footer={<LeafButton kind="second" label="حسناً" onPress={onClose} />}>
-      {lines?.length ? <WaitPanel lines={lines} {...ways} inline /> : <Empty testID="wait-cleared" icon="checkc" title={readyTitle} detail="وصلت إلى مستودعك، والطلب جاهز للتوصيل." />}
+    <Sheet title="ما الذي ينقص؟" detail={customer ? `الطلب ${orderNo}، ${customer}` : `الطلب ${orderNo}`} onClose={onClose} footer={<LeafButton kind="second" label="حسناً" onPress={onClose} />}>
+      {lines?.length ? <WaitPanel lines={lines} {...ways} /> : <Empty testID="wait-cleared" icon="checkc" title={readyTitle} detail="وصلت إلى مستودعك، والطلب جاهز للتوصيل." />}
     </Sheet>
   );
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  etaLabel, filterRows, holdSummary, holdsByOrder, initialPicks, lineReason, requestItems, suggestedPicks, supplyFileName, supplyParts, supplyHtml, supplyText,
+  etaLabel, holdSummary, holdsByOrder, lineReason, requestItems, suggestedPicks, supplyFileName, supplyParts, supplyHtml, supplyText,
   type HoldLine, type SupplyRequestRecord, type SupplyRow,
 } from "../src/domain/supply.ts";
 
@@ -37,13 +37,7 @@ test("the card summary names the first lines and counts the rest; reasons distin
   assert.equal(holdsByOrder(undefined).size, 0);
 });
 
-test("supply filters, the default picks and the request payload", () => {
-  const rows = [row({ product_id: "a", urgent: true, state: "low", suggested: 6 }), row({ product_id: "b", state: "out" }), row({ product_id: "c", state: "low", suggested: 2 })];
-  assert.deepEqual(filterRows(rows, "urgent").map((r) => r.product_id), ["a"]);
-  assert.deepEqual(filterRows(rows, "out").map((r) => r.product_id), ["b"]);
-  assert.deepEqual(filterRows(rows, "low").map((r) => r.product_id), ["a", "c"]);
-  assert.equal(filterRows(rows, "all").length, 3);
-  assert.deepEqual(initialPicks(rows), { a: 6, b: 4 }, "urgent and out rows are picked; a merely low one is not");
+test("a request carries whole positive quantities only", () => {
   assert.deepEqual(requestItems({ a: 6, b: 0, c: 1.5, d: 2 }), [{ product_id: "a", qty: 6 }, { product_id: "d", qty: 2 }]);
 });
 

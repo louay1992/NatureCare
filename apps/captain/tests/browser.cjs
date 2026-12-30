@@ -3522,22 +3522,20 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("sheet-panel").getByRole("button",{name:"إغلاق",exact:true}).first().click();
     await page.getByTestId("sheet-panel").waitFor({state:"hidden"});
     networkDown = false;
-    // Stock holds: a held new order carries «بحاجة إجراء توفر»; the first confirmation finds a transfer on its way and
+    // Stock holds: a held new order says that his stock falls short of it; the first confirmation finds a transfer on its way and
     // links to receiving it; the supply request is recorded with urgent rows first; the next confirmation clears it.
     orders = [...orders, heldOrder];
     stockHolds = [{ order_id: heldOrder.id, order_no: 1277, status: "assigned", customer_name: "ريم سعيد", since: now(), get eta() { return tomorrow(); }, lines: [heldLine] }];
     await page.getByTestId("tab-home").click();
     await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
     await page.getByTestId("tab-orders").click();
-    await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
-    const heldCard = page.getByTestId("order-" + heldOrder.id);
-    await heldCard.getByTestId("hold-" + heldOrder.id).waitFor();
-    await heldCard.getByText("بحاجة إجراء توفر", { exact: true }).waitFor();
-    await heldCard.getByText(/ينقص منتج نفد ×2/).waitFor();
-    await heldCard.getByText(/^متوقع/).waitFor();
+    await page.getByTestId("filter-assigned").click();
+    const heldRow = page.getByTestId("order-" + heldOrder.id), short = heldRow.getByText("ينقصه مخزون من مستودعك", { exact: true });
+    await short.waitFor();
     await page.waitForTimeout(900);
-    await heldCard.screenshot({ path: path.join(out, "hold-card.png") });
-    await heldCard.getByTestId("hold-" + heldOrder.id).click();
+    await heldRow.screenshot({ path: path.join(out, "hold-row.png") });
+    await heldRow.click();
+    await page.getByTestId("order-stock").click();
     const holdSheet = page.getByTestId("sheet-panel");
     await holdSheet.getByTestId("hold-panel").waitFor();
     await holdSheet.getByTestId("hold-line-p2").getByText(/نفد من مستودعك، يلزم 2/).first().waitFor();
@@ -3587,8 +3585,9 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("supply-done").click();
     await page.getByTestId("stock-list").waitFor();
     await page.getByTestId("tab-orders").click();
-    await page.getByRole("button", { name: "حالة جديد", exact: true }).click();
-    await heldCard.getByTestId("hold-" + heldOrder.id).click();
+    await page.getByTestId("filter-assigned").click();
+    await heldRow.click();
+    await page.getByTestId("order-stock").click();
     const confirmsBefore = calls.filter((c) => c.path.endsWith("/captain_confirm_stock")).length;
     await page.getByTestId("sheet-panel").getByTestId("hold-confirm").click();
     // A background refresh lands while the check still reads (the order no longer held): the sheet keeps its result.
@@ -3603,7 +3602,10 @@ async function unfoldQuick(page, id) {
     await page.screenshot({ path: path.join(out, "hold-cleared.png") });
     await page.getByTestId("hold-cleared-done").click();
     await page.getByText("اكتمل مخزون الطلب 1277", { exact: true }).waitFor();
-    await heldCard.getByTestId("hold-" + heldOrder.id).waitFor({ state: "detached" });
+    await page.getByTestId("order-stock").waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "رجوع إلى القائمة", exact: true }).click();
+    await heldRow.waitFor();
+    await short.waitFor({ state: "detached" });
     orders = orders.filter((o) => o.id !== heldOrder.id);
     // 3.7: a finished day fills the ring and pops its check once.
     const workingOrders = orders;

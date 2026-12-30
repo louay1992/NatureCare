@@ -3,9 +3,6 @@ import { digits } from "./inventory.ts";
 
 type TransferStatus = "in_transit" | "partial" | "completed";
 const maxQuantity = 2147483647;
-export const transferLabels: Record<TransferStatus,string> = {
-  in_transit: "في الطريق", partial: "استلام جزئي أو به فرق", completed: "مكتملة",
-};
 export const receiptFields = [
   ["received","سليم"],["damaged","تالف"],["missing","ناقص"],["excess","زائد"],
 ] as const;
