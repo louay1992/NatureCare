@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fromChanges, lineOf, receiptPayload, receiptSums, shiftReceipt, transferSays, transferStory, type ReceiptDraft, type TransferItem } from "../src/domain/transfers.ts";
+import { fromChanges, lineOf, matchRest, receiptPayload, receiptSums, shiftReceipt, transferSays, transferStory, type ReceiptDraft, type TransferItem } from "../src/domain/transfers.ts";
 
 const item = (id: string, remaining: number, more: Partial<TransferItem> = {}): TransferItem => ({ product_id: id, name: "صنف " + id, shipped: remaining, remaining, received: 0, damaged: 0, missing: 0, excess: 0, returned: 0, written_off: 0, ...more });
 
@@ -52,4 +52,12 @@ test("what happened to a transfer reads from the newest, whatever order the even
   assert.deepEqual(transferStory([settled, second, first, sent]).map((x) => x.revision), [4, 3, 2]);
   assert.deepEqual(transferStory([sent, first, second]).map((x) => x.revision), [3, 2]);
   assert.deepEqual(transferStory([sent]), []);
+});
+
+test("the rest in one press: only what he has not counted is taken as whole, and which lines those were is known", () => {
+  const items = [item("a", 12), item("b", 6), item("c", 0, { shipped: 4, received: 4 }), item("d", 24)];
+  const draft: ReceiptDraft = { a: { received: "11", damaged: "1" } };
+  assert.deepEqual(matchRest(items, draft), { draft: { a: { received: "11", damaged: "1" }, b: { received: "6" }, d: { received: "24" } }, ids: ["b", "d"] });
+  assert.deepEqual(draft, { a: { received: "11", damaged: "1" } }, "what he counted is not written over");
+  assert.deepEqual(matchRest([item("c", 0, { shipped: 4, received: 4 })], {}).ids, []);
 });

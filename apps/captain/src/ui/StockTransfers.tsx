@@ -9,7 +9,7 @@ import { api, NetworkError } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
 import { countAr, foundIn, kinds, kindsOf, pieces, piecesOf } from "../domain/goods";
 import { when } from "../domain/operations34";
-import { lineOf, receiptPayload, receiptSums, shiftReceipt, transferSays, transferStory, type ReceiptChange, type ReceiptDraft, type TransferDetails, type TransferItem, type TransferRow } from "../domain/transfers";
+import { lineOf, matchRest, receiptPayload, receiptSums, shiftReceipt, transferSays, transferStory, type ReceiptChange, type ReceiptDraft, type TransferDetails, type TransferItem, type TransferRow } from "../domain/transfers";
 import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { GoodsSkeleton, LinesSkeleton, NotLoaded, NotMore, PageRows, Part, pictureById, said, useDrawn, useTick } from "./goodsParts";
@@ -75,10 +75,10 @@ type Step = "count" | "review" | "result";
 /** One transfer. It reads itself, so what he counts is what the server holds now. */
 function TransferPage({ id, no, readonly, onClose, onReceived }: { id: string; no?: number; readonly: boolean; onClose: () => void; onReceived: () => void }) {
   const [transfer, set] = useState<TransferDetails>(), [error, fail] = useState(""), [turn, again] = useState(0), [step, go] = useState<Step>("count"), [came, arrive] = useState<number | null>(null), [stale, setStale] = useState(false);
-  const [draft, setDraft] = useState<ReceiptDraft>({}), [note, setNote] = useState(""), [leaving, askLeave] = useState(false), [about, showAbout] = useState(false), busy = useRef(false), away = useRef<(() => void) | null>(null);
+  const [draft, setDraft] = useState<ReceiptDraft>({}), [atOnce, takeAtOnce] = useState<string[]>([]), [note, setNote] = useState(""), [leaving, askLeave] = useState(false), [about, showAbout] = useState(false), busy = useRef(false), away = useRef<(() => void) | null>(null);
   useEffect(() => {
     let live = true;
-    api.stockTransfer(id).then((x) => { if (!live) return; set(x); setStale(false); setDraft({}); if (!x.items.some((i) => i.remaining > 0)) go("result"); }).catch((e) => { if (live) fail(said(e)); });
+    api.stockTransfer(id).then((x) => { if (!live) return; set(x); setStale(false); setDraft({}); takeAtOnce([]); if (!x.items.some((i) => i.remaining > 0)) go("result"); }).catch((e) => { if (live) fail(said(e)); });
     return () => { live = false; };
   }, [id, turn]);
   const title = transfer ? nameOf(transfer) : no ? nameOf({ transfer_no: no }) : "المناقلة", started = step !== "result" && (Object.values(draft).some((row) => Object.values(row).some(Number)) || !!note.trim());
@@ -87,7 +87,7 @@ function TransferPage({ id, no, readonly, onClose, onReceived }: { id: string; n
     if (step === "review") { go("count"); return true; }
     if (started) { askLeave(true); return true; }
   };
-  const saved = (next: TransferDetails | undefined, sound: number) => { arrive(sound); setNote(""); setDraft({}); go("result"); if (next) set(next); else { setStale(true); again(turn + 1); } onReceived(); };
+  const saved = (next: TransferDetails | undefined, sound: number) => { arrive(sound); setNote(""); setDraft({}); takeAtOnce([]); go("result"); if (next) set(next); else { setStale(true); again(turn + 1); } onReceived(); };
   return (
     <InnerPage testID="transfer-page" light={!!transfer && step !== "count"} onClose={onClose} onBack={back} closeRef={away} label={step === "review" ? "ارجع إلى المطابقة" : "رجوع إلى الوارد"}>
       {!transfer ? (
@@ -98,8 +98,8 @@ function TransferPage({ id, no, readonly, onClose, onReceived }: { id: string; n
           {error ? <NotMore why={error} onRetry={() => { fail(""); again(turn + 1); }} label="اقرأ ما بقي منها" /> : <LinesSkeleton count={3} label="جارٍ قراءة ما بقي منها" />}
         </LeafPage>
       ) : step === "result" ? <Received transfer={transfer} came={came} readonly={readonly} onMore={() => { arrive(null); go("count"); }} onAbout={() => showAbout(true)} />
-        : step === "review" ? <Review transfer={transfer} draft={draft} note={note} readonly={readonly} busyRef={busy} onNote={setNote} onDraft={setDraft} onBack={() => go("count")} onSaved={saved} />
-          : <Counting transfer={transfer} draft={draft} readonly={readonly} onDraft={setDraft} onReview={() => go("review")} onAbout={() => showAbout(true)} />}
+        : step === "review" ? <Review transfer={transfer} draft={draft} atOnce={atOnce} note={note} readonly={readonly} busyRef={busy} onNote={setNote} onDraft={setDraft} onBack={() => go("count")} onSaved={saved} />
+          : <Counting transfer={transfer} draft={draft} atOnce={atOnce} readonly={readonly} onDraft={(next, ids) => { setDraft(next); if (ids) takeAtOnce(ids); }} onReview={() => go("review")} onAbout={() => showAbout(true)} />}
       {leaving && (
         <Win title="تجاهل ما سجّلته؟" onClose={() => askLeave(false)} footer={<><LeafButton label="أكمل المطابقة" onPress={() => askLeave(false)} /><LeafButton kind="dangerQuiet" label="اخرج وامسح ما سجّلته" onPress={() => { askLeave(false); away.current?.(); }} /></>}>
           <L>لم يُحفظ الاستلام بعد. الخروج الآن يمسح أعداد هذه الدفعة، وتبقى المناقلة في «الوارد».</L>
@@ -111,13 +111,13 @@ function TransferPage({ id, no, readonly, onClose, onReceived }: { id: string; n
 }
 
 const TABS = [["left", "الباقي"], ["gap", "فروق"], ["ok", "سليم"]] as const;
-function Counting({ transfer, draft, readonly, onDraft, onReview, onAbout }: { transfer: TransferDetails; draft: ReceiptDraft; readonly: boolean; onDraft: (draft: ReceiptDraft) => void; onReview: () => void; onAbout: () => void }) {
+function Counting({ transfer, draft, atOnce, readonly, onDraft, onReview, onAbout }: { transfer: TransferDetails; draft: ReceiptDraft; /** The lines he took as whole in one press. */ atOnce: string[]; readonly: boolean; onDraft: (draft: ReceiptDraft, atOnce?: string[]) => void; onReview: () => void; onAbout: () => void }) {
   const c = useLeaf(), tick = useTick(), list = useRef<FlatList<TransferItem>>(null), [tab, setTab] = useState<(typeof TABS)[number][0]>("left"), [finding, find] = useState(false), [q, search] = useState(""), [scanning, scan] = useState(false), [all, askAll] = useState(false), [one, openOne] = useState<TransferItem | null>(null);
-  const [undo, setUndo] = useState<{ id: string; name: string; was?: ReceiptDraft[string] } | null>(null);
+  const [undo, setUndo] = useState<{ says: string; draft: ReceiptDraft; atOnce: string[] } | null>(null);
   const items = useMemo(() => transfer.items.filter((x) => x.shipped > 0), [transfer.items]), sums = receiptSums(items, draft), says = (x: TransferItem) => lineOf(x, draft[x.product_id]);
   const parts = { left: items.filter((x) => x.remaining > 0 && !says(x).done), gap: items.filter((x) => { const line = says(x); return line.done && (line.differs || line.later > 0); }), ok: items.filter((x) => { const line = says(x); return x.remaining > 0 ? line.done && !line.differs && !line.later : !line.done; }) };
   const shown = finding ? items.filter((x, n) => foundIn(x.name, null, q) || String(n + 1) === q.trim()) : parts[tab], total = items.reduce((n, x) => n + x.remaining, 0);
-  const put = (x: TransferItem, row: ReceiptDraft[string] | undefined) => { tick(); setUndo({ id: x.product_id, name: x.name, was: draft[x.product_id] }); const next = { ...draft }; if (row) next[x.product_id] = row; else delete next[x.product_id]; onDraft(next); };
+  const put = (x: TransferItem, row: ReceiptDraft[string] | undefined) => { tick(); setUndo({ says: `${row ? "سجّلت" : "أعدته"}: ${x.name}`, draft, atOnce }); const next = { ...draft }; if (row) next[x.product_id] = row; else delete next[x.product_id]; onDraft(next, atOnce.filter((id) => id !== x.product_id)); };
   const match = (x: TransferItem) => put(x, says(x).done ? undefined : { received: String(x.remaining) });
   const onCode = async (code: string): Promise<ScanOutcome> => {
     const page = await api.stockPage({ barcode: code }, 0), id = page?.rows[0]?.product_id ?? page?.match?.id, name = page?.rows[0]?.name ?? page?.match?.name;
@@ -127,7 +127,7 @@ function Counting({ transfer, draft, readonly, onDraft, onReview, onAbout }: { t
   };
   const row = ({ item: x }: { item: TransferItem }) => {
     const line = says(x), whole = line.done && !line.differs && !line.later, before = x.remaining === 0;
-    const bits = [line.damaged > 0 && { text: `تالف ${line.damaged}`, tone: "warn" as const, strong: true }, line.missing > 0 && { text: `ناقص ${line.missing}`, tone: "warn" as const, strong: true }, line.excess > 0 && { text: `زائد ${line.excess}`, tone: "warn" as const, strong: true }, line.done && line.later > 0 && `${pieces(line.later)} لم تصل بعد`, before && !line.done && "استلمته في دفعة سابقة", whole && "وصل كاملاً"].filter(Boolean) as React.ComponentProps<typeof GoodsRow>["bits"];
+    const bits = [line.damaged > 0 && { text: `تالف ${line.damaged}`, tone: "warn" as const, strong: true }, line.missing > 0 && { text: `ناقص ${line.missing}`, tone: "warn" as const, strong: true }, line.excess > 0 && { text: `زائد ${line.excess}`, tone: "warn" as const, strong: true }, line.done && line.later > 0 && `${pieces(line.later)} لم تصل بعد`, before && !line.done && "استلمته في دفعة سابقة", whole && (atOnce.includes(x.product_id) ? "طوبق مع الباقي دفعة واحدة" : "وصل كاملاً")].filter(Boolean) as React.ComponentProps<typeof GoodsRow>["bits"];
     return (
       <GoodsRow testID={"receive-edit-" + x.product_id} title={x.name} label={`تعديل ${x.name}`} hint="يسجّل التالف والناقص والزائد" onPress={() => openOne(x)} disabled={readonly} bits={bits}
         block={{ image: pictureById(x.product_id, x.name), figure: line.done ? line.good : before ? x.received : x.remaining, note: line.done && line.good !== x.remaining ? `من ${x.remaining}` : undefined, times: !line.done || line.good === x.remaining, tone: line.differs ? "low" : "ok" }}
@@ -160,7 +160,7 @@ function Counting({ transfer, draft, readonly, onDraft, onReview, onAbout }: { t
         )}
         foot={(
           <>
-            {!!undo && !readonly && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}><L size={14} color={c.muted} numberOfLines={2} style={{ flex: 1 }}>{draft[undo.id] ? `سجّلت: ${undo.name}` : `أعدته: ${undo.name}`}</L><LeafButton kind="text" size="small" icon="undo" label="تراجع" onPress={() => { const next = { ...draft }; if (undo.was) next[undo.id] = undo.was; else delete next[undo.id]; onDraft(next); setUndo(null); }} /></View>}
+            {!!undo && !readonly && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}><L size={14} color={c.muted} numberOfLines={2} style={{ flex: 1 }}>{undo.says}</L><LeafButton kind="text" size="small" icon="undo" label="تراجع" onPress={() => { onDraft(undo.draft, undo.atOnce); setUndo(null); }} /></View>}
             {readonly && <Note icon="info">أعد الاتصال لتثبيت الاستلام.</Note>}
             <LeafButton testID="receive-review" icon={changed ? "check" : undefined} soft={!changed} disabled={readonly} label={!changed ? "طابق صنفاً واحداً على الأقل" : sums.good ? `راجع الاستلام: ${piecesOf(sums.good)} سليمة` : "راجع الاستلام"} onPress={() => { if (changed) onReview(); else { setTab("left"); list.current?.scrollToOffset({ offset: 0, animated: true }); } }} />
           </>
@@ -174,8 +174,9 @@ function Counting({ transfer, draft, readonly, onDraft, onReview, onAbout }: { t
       </PaperPage>
       {scanning && <BarcodeScanner title="ابحث في المناقلة" onCode={onCode} onClose={() => scan(false)} />}
       {all && (
-        <Win title="هل عددت الباقي بنفسك؟" onClose={() => askAll(false)} footer={<><LeafButton testID="receive-all-yes" icon="check" label={`نعم، ${pieces(parts.left.reduce((n, x) => n + x.remaining, 0))} وصلت سليمة`} onPress={() => { const next = { ...draft }; for (const x of parts.left) next[x.product_id] = { received: String(x.remaining) }; onDraft(next); setUndo(null); askAll(false); tick(); }} /><LeafButton kind="second" label="أعدّها صنفاً صنفاً" onPress={() => askAll(false)} /></>}>
-          <L>{`يُسجَّل ${kindsOf(parts.left.length)} كاملاً سليماً. إن ظهر نقص بعد التأكيد فهو من مخزونك أنت، لا من المناقلة.`}</L>
+        <Win title="هل عددت الباقي بنفسك؟" detail={`${kinds(parts.left.length)}، ${pieces(parts.left.reduce((n, x) => n + x.remaining, 0))}`} onClose={() => askAll(false)} footer={<><LeafButton testID="receive-all-yes" icon="check" label="نعم، عددتها ووجدتها سليمة" onPress={() => { const next = matchRest(items, draft); onDraft(next.draft, [...atOnce, ...next.ids]); setUndo({ says: `طابقت ${kindsOf(next.ids.length)} دفعة واحدة`, draft, atOnce }); askAll(false); tick(); }} /><LeafButton kind="second" label="لا، أطابق صنفاً صنفاً" onPress={() => askAll(false)} /></>}>
+          <L>ستُسجَّل كلها سليمة، وتذكر المراجعة أنك طابقتها دفعة واحدة. وتستطيع التراجع عن أي صنف منها.</L>
+          <Ground>{parts.left.map((x) => <GoodsRow key={x.product_id} tight title={x.name} block={{ image: pictureById(x.product_id, x.name), figure: x.remaining, times: true }} />)}</Ground>
         </Win>
       )}
       {one && <LineWindow item={one} row={draft[one.product_id]} readonly={readonly} onClose={() => openOne(null)} onSave={(next) => { put(one, next); openOne(null); }} />}
@@ -208,8 +209,8 @@ function LineWindow({ item, row, readonly, onSave, onClose }: { item: TransferIt
 }
 
 type Send = { is: "idle" | "saving" | "checking" } | { is: "refused" | "unknown"; why: string };
-function Review({ transfer, draft, note, readonly, busyRef, onNote, onDraft, onBack, onSaved }: {
-  transfer: TransferDetails; draft: ReceiptDraft; note: string; readonly: boolean; busyRef: React.RefObject<boolean>; onNote: (note: string) => void; onDraft: (draft: ReceiptDraft) => void; onBack: () => void; onSaved: (next: TransferDetails | undefined, sound: number) => void;
+function Review({ transfer, draft, atOnce, note, readonly, busyRef, onNote, onDraft, onBack, onSaved }: {
+  transfer: TransferDetails; draft: ReceiptDraft; atOnce: string[]; note: string; readonly: boolean; busyRef: React.RefObject<boolean>; onNote: (note: string) => void; onDraft: (draft: ReceiptDraft) => void; onBack: () => void; onSaved: (next: TransferDetails | undefined, sound: number) => void;
 }) {
   const c = useLeaf(), { prefs } = useContext(UiContext), [op, set] = useState<Send>({ is: "idle" }), [missing, miss] = useState(false), [one, openOne] = useState<TransferItem | null>(null), last = useRef<{ json: string; id: string } | null>(null), field = useRef<React.ComponentRef<typeof TextInput>>(null);
   const items = transfer.items.filter((x) => x.shipped > 0), sums = receiptSums(items, draft), differs = items.filter((x) => lineOf(x, draft[x.product_id]).differs), locked = op.is === "saving" || op.is === "checking";
@@ -264,6 +265,7 @@ function Review({ transfer, draft, note, readonly, busyRef, onNote, onDraft, onB
             </View>
           )}
           <Field ref={field} testID="receive-note" name="سبب الفرق أو ملاحظة الاستلام" label={differs.length ? "ما سبب الفرق؟" : "ملاحظة"} optional={!differs.length} multiline maxLength={500} value={note} editable={!locked && op.is !== "unknown"} error={missing && needsWhy ? "اكتب السبب لتؤكد الاستلام: مثلاً «عبوة مكسورة»" : undefined} onChangeText={(text) => { onNote(text); if (op.is === "refused") set({ is: "idle" }); }} />
+          {atOnce.length > 0 && <Note testID="receive-at-once" icon="info" tone="warn" title={`طابقت ${kindsOf(atOnce.length)} دفعة واحدة`}>إن لم تكن متأكداً فارجع وعدّها صنفاً صنفاً.</Note>}
           <L size={14} color={c.muted}>السليم وحده يدخل مخزونك. التالف والناقص يبقيان عند الإدارة حتى تسوّيهما.</L>
         </View>
       </LeafPage>

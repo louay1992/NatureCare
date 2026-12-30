@@ -1,4 +1,4 @@
-import { askStock, NoWarehouse, StockStrip, type StockTab } from "./goodsParts";
+import { askStock, NoWarehouse, rememberPictures, StockStrip, type StockTab } from "./goodsParts";
 import { StockTools, type StockWork } from "./StockWindows";
 import { StockProduct } from "./StockProduct";
 import type { NamedProduct } from "../domain/stock";
@@ -1675,6 +1675,9 @@ function AppContent() {
   const quiet = (work: () => Promise<unknown>, message: string) => run(work, message, false).catch(() => {});
   const cartSum = cartTotals(cart, prefs.privateProfit), cartGift = saleGift ? saleBasket(cart, saleTiers)?.gifts.find((g) => g.product_id === saleGift)?.tier_id ?? null : null;
   const saleTotal = cartSum.total - (saleOrderOffer(cart, saleOrderTiers, cartGift)?.discount ?? 0);
+  // A window that names a product (what an order lacks, what he picks up) shows it with the picture his stock gives it.
+  const ownStock = data?.stock;
+  useEffect(() => { if (ownStock) rememberPictures(ownStock); }, [ownStock]);
   const sentToHim = useIncoming(data?.owner, !!data?.captain.warehouse_id && !model.readonly && ["home", "stock", "stock-invoices", "stock-transfers", "peer-transfers"].includes(screen), data?.savedAt);
   // The three parts of «المخزون» are pages of one place: this strip stands on the leaf of each.
   const incoming = sentToHim && sentToHim.length + (data?.peerAttention ?? 0);

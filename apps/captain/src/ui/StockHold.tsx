@@ -46,8 +46,8 @@ export function HoldWindow({ hold, customer, readonly, confirm, onSupply, onTran
     }
   }
   if (phase === "cleared" && result) return (
-    <Sheet title="اكتمل مخزون الطلب" detail={`الطلب ${result.order_no}`} onClose={() => onCleared(result)} footer={<LeafButton testID="hold-cleared-done" icon="check" label="ارجع إلى الطلبات" onPress={() => onCleared(result)} />}>
-      <View testID="hold-cleared" accessibilityLiveRegion="polite"><Empty icon="checkc" title="كل قطعه عندك الآن" detail={`زال وسم «${holdTag}»، وتستطيع بدء التوصيل.`} /></View>
+    <Sheet title="اكتمل مخزون الطلب" detail={`الطلب ${result.order_no}`} onClose={() => onCleared(result)} footer={<LeafButton testID="hold-cleared-done" icon="check" label="ارجع إلى الطلب" onPress={() => onCleared(result)} />}>
+      <View testID="hold-cleared" accessibilityLiveRegion="polite"><Empty icon="checkc" title="كل قطعه عندك الآن" detail="تستطيع بدء توصيله الآن." /></View>
     </Sheet>
   );
   if (!hold) return <Sheet title="توفر المخزون" onClose={onClose} footer={<LeafButton kind="second" label="إغلاق" onPress={onClose} />}><Empty icon="checkc" title="لم يعد الطلب ينتظر مخزوناً" /></Sheet>;

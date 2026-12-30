@@ -33,7 +33,7 @@ export function PacksPage({ pairs, images, readonly, onClose, onDone }: {
   const c = useLeaf(), toast = useToast(), haptic = usePackHaptic(), busy = useRef(false);
   const [mine, setMine] = useState<Record<string, PackState>>({}), [chosen, choose] = useState(pairs[0]?.sachet.id ?? ""), [action, setAction] = useState<PackAction>("open"), [count, setCount] = useState(1), [op, setOp] = useState<Op>(IDLE);
   const given = pairs.find((x) => x.sachet.id === chosen) ?? pairs[0], pack = given && (mine[given.sachet.id] ?? given), sent = useRef<{ before: PackState; action: PackAction; n: number } | null>(null);
-  const max = pack ? packLimit(pack, action) : 0, n = Math.min(count, Math.max(1, max)), block = pack ? packBlock(pack, action) : "", locked = op.is === "saving" || op.is === "checking";
+  const max = pack ? packLimit(pack, action) : 0, n = Math.min(count, Math.max(1, max)), block = pack && packBlock(pack, action), locked = op.is === "saving" || op.is === "checking";
   const take = (next: PackState) => setMine((all) => ({ ...all, [next.sachet.id]: next }));
   const finish = (after: PackState) => { take(after); setCount(1); setOp(IDLE); haptic("success"); toast.show({ title: packDone(after), meaning: "done" }); onDone(after); };
   // What really happened to the action whose answer was lost: the pair's own numbers say it.
@@ -86,7 +86,7 @@ export function PacksPage({ pairs, images, readonly, onClose, onDone }: {
             ]} />
           </View>
           <Segments style={{ marginTop: 20 }} label="العمل" value={action} disabled={locked || op.is === "unknown"} onChange={(key) => { haptic("selection"); setAction(key); setCount(1); setOp(IDLE); }} items={[{ key: "open", label: "افتح علباً", testID: "pack-open" }, { key: "assemble", label: "جمّع ظروفاً", testID: "pack-assemble" }]} />
-          {block ? <Note testID="pack-reason" icon="info" style={{ marginTop: 16 }} title={action === "open" ? "لا علبة تُفتح الآن" : "لا علبة تُجمَّع الآن"}>{`${block}.`}</Note> : <>
+          {block ? <Note testID="pack-reason" icon="info" style={{ marginTop: 16 }} title={block.title}>{block.detail}</Note> : <>
             <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginTop: 18 }}>
               <L weight={700}>كم علبة؟</L>
               <Quantity testID="pack-count" label="علبة" value={n} min={1} max={max} busy={locked || op.is === "unknown"} onChange={(next) => { haptic("selection"); setCount(next); if (op.is === "refused") setOp(IDLE); }} />

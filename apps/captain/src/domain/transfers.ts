@@ -72,6 +72,11 @@ export function receiptSums(items: TransferItem[], draft: ReceiptDraft) {
   }
   return sums;
 }
+/** What he has not counted line by line, taken as whole in one press; `ids` lets the review say that he did so. */
+export function matchRest(items: TransferItem[], draft: ReceiptDraft): { draft: ReceiptDraft; ids: string[] } {
+  const rest = items.filter((x) => x.remaining > 0 && !lineOf(x, draft[x.product_id]).done);
+  return { draft: { ...draft, ...Object.fromEntries(rest.map((x) => [x.product_id, { received: String(x.remaining) }])) }, ids: rest.map((x) => x.product_id) };
+}
 export function transferSays(t: Pick<TransferRow, "status" | "remaining" | "differences">) {
   const settles = t.differences > 0 ? `${countAr(t.differences, PIECES)} عند الإدارة للتسوية` : "";
   if (t.remaining > 0) {

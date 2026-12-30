@@ -13,17 +13,17 @@ export type PickItem = { id: string; name: string; image?: string | null; catego
 export type PickGroup<T extends PickItem> = { key: string; title?: string; end?: React.ReactNode; items: T[]; /** Under its lines. */ after?: React.ReactNode };
 type Line<T extends PickItem> = { key: string; item?: T; head?: PickGroup<T>; after?: React.ReactNode; first?: boolean };
 
-export function GoodsPicker<T extends PickItem>({ title, sub, tools, items, groups, loading = "جارٍ تحميل المنتجات", error, onRetry, count, onCount, chosen, max, onFull, bits, locked, searchLabel = "بحث عن منتج", noMatch = "جرّب كلمة واحدة من الاسم.", scan, foot, before, testID, listID, rowID, keyIDs, search, chips, onOpen, onSearch, more, looking }: {
+export function GoodsPicker<T extends PickItem>({ title, sub, tools, items, groups, loading = "جارٍ تحميل المنتجات", error, onRetry, count, onCount, chosen, max, onFull, bits, locked, searchLabel = "بحث عن منتج", noMatch = "جرّب كلمة واحدة من الاسم.", scan, foot, before, testID, listID, rowID, keyIDs, search, mine: opensOnMine = false, chips, onOpen, onSearch, more, looking }: {
   title: string; sub?: string; tools?: React.ReactNode; /** Nothing until they are read. */ items: readonly T[] | null; /** The parts of the whole list, where it has parts. */ groups?: PickGroup<T>[];
   loading?: string; error?: string; onRetry?: () => void;
   /** The server holds more than it sent: what he writes is asked of it too, `more` says so under the lines, and `looking` that an answer is on its way. */ onSearch?: (query: string) => void; more?: string; looking?: boolean;
   count: (id: string) => number; onCount: (item: T, n: number) => void; chosen: readonly T[]; /** The most of one product. */ max?: (item: T) => number; onFull?: (item: T, max: number) => string;
   bits?: (item: T) => (GoodsBit | false | undefined)[]; locked?: boolean; searchLabel?: string; noMatch?: string;
   scan?: { title: string; onCode: (code: string) => Promise<ScanOutcome>; testID?: string };
-  foot?: React.ReactNode; /** Over the lines of the whole list. */ before?: React.ReactNode; testID?: string; listID?: string; rowID?: (id: string) => string; keyIDs?: (id: string) => { more: string; fewer: string }; /** What he is looking for when the page opens. */ search?: string;
+  foot?: React.ReactNode; /** Over the lines of the whole list. */ before?: React.ReactNode; testID?: string; listID?: string; rowID?: (id: string) => string; keyIDs?: (id: string) => { more: string; fewer: string }; /** What he is looking for when the page opens. */ search?: string; /** Opens on what he has chosen. */ mine?: boolean;
   /** Parts he can narrow the list to, beside the kinds. */ chips?: { key: string; label: string; has: (item: T) => boolean }[]; /** Where a press on a product leads, for the ones that lead somewhere. */ onOpen?: (item: T) => { label: string; go: () => void } | undefined;
 }) {
-  const c = useLeaf(), tick = useTick(), toast = useToast(), [q, setQ] = useState(search ?? ""), [kind, setKind] = useState<string | null>(null), [mine, setMine] = useState(false), [part, setPart] = useState(""), [open, show] = useState<"" | "kinds" | "scan">("");
+  const c = useLeaf(), tick = useTick(), toast = useToast(), [q, setQ] = useState(search ?? ""), [kind, setKind] = useState<string | null>(null), [mine, setMine] = useState(opensOnMine), [part, setPart] = useState(""), [open, show] = useState<"" | "kinds" | "scan">("");
   const list = React.useRef<FlatList<Line<T>>>(null);
   const kinds = useMemo<StockCategory[]>(() => {
     const all = new Map<string, number>();
@@ -64,7 +64,7 @@ export function GoodsPicker<T extends PickItem>({ title, sub, tools, items, grou
             <View>
               {!items && !error && <GoodsSkeleton count={7} label={loading} />}
               {!items && !!error && <NotLoaded what="المنتجات" why={error} onRetry={onRetry} />}
-              {!!items && !narrowed && before}
+              {!!items && (!narrowed || own) && before}
               {!!items && none && looking && <GoodsSkeleton count={2} label={loading} />}
               {!!items && none && !looking && <Empty icon="search" title="لا منتج مطابق" detail={noMatch}><LeafButton kind="second" size="medium" label={q.trim() ? "امسح البحث" : "كل المنتجات"} name="اعرض كل المنتجات" onPress={() => change(() => { setQ(""); onSearch?.(""); setKind(null); setPart(""); setMine(false); })} /></Empty>}
               {!!items && !items.length && !groups && <Empty icon="box" title="لا منتجات تختار منها" detail={noMatch} />}

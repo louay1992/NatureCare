@@ -55,6 +55,8 @@ export function PeerComposer({ owner, kind, initial: saved, product, correction,
       const next = repeatSource && !query ? await api.peerRepeatContext(repeatSource) : await api.peerContext(kind, query);
       if (!alive.current || read !== reads.current) return;
       take(next); setFound(next); setContext(next); setError("");
+      // A repeated hand-over is answered with its own products; the rest of his stock is read beside it, so that he can add to it.
+      if (repeatSource && !query) { const all = await api.peerContext("stock", "").catch(() => null); if (all && alive.current && read === reads.current) { take(all); setFound(all); } }
       // The product he came with may stand after the first fifty.
       const came = wanted.current;
       if (came && kind === "stock" && !query && !next.products.some((x) => x.id === came.id)) { const more = await api.peerContext("stock", came.name); if (alive.current) take(more); }
@@ -215,7 +217,7 @@ export function PeerComposer({ owner, kind, initial: saved, product, correction,
         return { kind: "added", title: "أُضيف " + item.name, detail: `صارت ${pieces(n + 1)}. امسح التالي` };
       };
       return (
-        <GoodsPicker<Pick> testID="peer-composer" title={title} sub={to} tools={another} searchLabel="ابحث عن منتج من مستودعك" noMatch="تعطي ما هو معك فقط. جرّب كلمة واحدة من الاسم." items={items} count={(id) => draft.quantities[id] ?? 0} onCount={(x, n) => put(x.id, Math.min(n, most(x.product)))} chosen={items.filter((x) => draft.quantities[x.id])}
+        <GoodsPicker<Pick> testID="peer-composer" mine={!!repeatSource} title={title} sub={to} tools={another} searchLabel="ابحث عن منتج من مستودعك" noMatch="تعطي ما هو معك فقط. جرّب كلمة واحدة من الاسم." items={items} count={(id) => draft.quantities[id] ?? 0} onCount={(x, n) => put(x.id, Math.min(n, most(x.product)))} chosen={items.filter((x) => draft.quantities[x.id])}
           max={(x) => most(x.product)} onFull={(x, max) => (max ? `المتاح منه ${max} فقط` : "لا متاح منه الآن")} locked={locked} keyIDs={(id) => ({ more: `peer-plus-${id}`, fewer: `peer-minus-${id}` })} onSearch={setSearch} looking={reading}
           more={!search.trim() && total > products.length ? `هذه أول ${kinds(products.length)} من ${total}. ابحث بالاسم عن غيرها.` : undefined}
           bits={(x) => [most(x.product) > 0 ? `متاح ${most(x.product)}` : { text: "لا متاح", tone: "bad" }, Number(x.product.reserved) > 0 && `محجوز ${x.product.reserved}`]} scan={locked ? undefined : { title: "أضف إلى ما تعطيه", onCode }}

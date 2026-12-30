@@ -12,7 +12,7 @@ export const KINDS_OF: CountForms = { one: "صنفاً واحداً", two: "صن
 export const PIECES_OF: CountForms = { one: "قطعة واحدة", two: "قطعتين", few: "قطع", many: "قطعة" };
 export const BOXES: CountForms = { one: "علبة واحدة", two: "علبتان", few: "علب", many: "علبة" };
 export const BOXES_OF: CountForms = { one: "علبة واحدة", two: "علبتين", few: "علب", many: "علبة" };
-export const SACHETS: CountForms = { one: "ظرف واحد", two: "ظرفان", few: "ظروف", many: "ظرفاً" };
+export { SACHETS } from "./packs.ts";
 export const SACHETS_OPEN: CountForms = { one: "ظرف مفتوح", two: "ظرفان مفتوحان", few: "ظروف مفتوحة", many: "ظرفاً مفتوحاً" };
 export const kinds = (n: number) => countAr(n, KINDS);
 export const kindsOf = (n: number) => countAr(n, KINDS_OF);

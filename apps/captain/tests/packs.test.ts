@@ -47,12 +47,12 @@ test("how many boxes can be chosen, and why an action is off", () => {
   assert.equal(packLimit(pack(), "open"), 3);
   assert.equal(packLimit(pack(), "assemble"), 0);
   assert.equal(packLimit(pack({ can_open: 4000 }), "open"), 1000, "the server takes 1 to 1000 boxes at a time");
-  assert.equal(packBlock(pack(), "open"), "");
-  assert.equal(packBlock(pack({ box: { id: "box", name: "b", on_hand: 0, free: 0 }, can_open: 0 }), "open"), "لا علب مغلقة في مستودعك");
-  assert.equal(packBlock(pack({ box: { id: "box", name: "b", on_hand: 2, free: 0 }, can_open: 0 }), "open"), "العلب المغلقة كلها محجوزة لطلبات");
-  assert.equal(packBlock(pack({ sachet: { id: "sachet", name: "s", on_hand: 9, free: 8 } }), "assemble"),
-    "تحتاج العلبة 10 ظروف حرة، والمتاح الآن 8 ظروف");
-  assert.equal(packBlock(pack(), "assemble"), "لا ظروف مفتوحة حرة لتجميعها");
+  assert.equal(packBlock(pack(), "open"), null);
+  assert.deepEqual(packBlock(pack({ box: { id: "box", name: "b", on_hand: 0, free: 0 }, can_open: 0 }), "open"), { title: "لا علب مغلقة عندك." });
+  assert.deepEqual(packBlock(pack({ box: { id: "box", name: "b", on_hand: 2, free: 0 }, can_open: 0 }), "open"), { title: "العلب المغلقة كلها محجوزة لطلبات." });
+  assert.deepEqual(packBlock(pack({ sachet: { id: "sachet", name: "s", on_hand: 9, free: 8 } }), "assemble"),
+    { title: "ينقصك ظرفان لتجميع علبة.", detail: "العلبة تحتاج 10، وعندك 8 متاحة." });
+  assert.deepEqual(packBlock(pack(), "assemble"), { title: "لا ظروف متاحة تجمّعها.", detail: "العلبة تحتاج 10 ظروف مفتوحة متاحة." });
 });
 
 test("after an action: what changed, in one sentence", () => {
