@@ -1,6 +1,7 @@
 // «الإشعارات»: a page of its own. What he has not seen stands first, on blue; one touch opens what it is about and it moves to those he saw.
 import React, { useState } from "react";
-import { L, LeafButton, Note, PageScroll, PaperPage, Row, Rows, Section, type PageRefresh } from "@naturecare/ui";
+import { useWindowDimensions } from "react-native";
+import { L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, useLetters, type PageRefresh } from "@naturecare/ui";
 import { noticeGroup, noticeGroups, noticeIcon, noticeLine, noticeUnread, noticeWay, type NoticeGroup, type NoticeWay } from "../domain/notices";
 import { money } from "../domain/model";
 import type { RoundUpdate } from "../domain/round-updates";
@@ -32,6 +33,9 @@ export function NotificationsPage({ data, changes = [], hideAmounts = true, now,
     setError("");
     void onRead(ids).catch((e: Error) => setError(e.message));
   };
+  const readAll = () => read(unread.map((n) => n.id));
+  // The words stand beside the name of the page; on a narrow phone with large letters their mark does, and says them.
+  const tight = useWindowDimensions().width / useLetters() < 275;
   const line = (n: Notice, isNew: boolean) => {
     const way = noticeWay(n, can), level = n.level === "warning" ? "warn" : n.level;
     return (
@@ -41,7 +45,8 @@ export function NotificationsPage({ data, changes = [], hideAmounts = true, now,
   };
   return (
     <PaperPage title="الإشعارات" titleTestID="page-title" testID="notifications-screen" refresh={refresh}
-      tools={unread.length ? <LeafButton testID="notices-read-all" kind="text" size="small" label="قرأتها كلها" disabled={locked} onPress={() => read(unread.map((n) => n.id))} /> : undefined}
+      tools={unread.length ? tight ? <PageTool testID="notices-read-all" icon="checkc" label="قرأتها كلها" disabled={locked} onPress={readAll} />
+        : <LeafButton testID="notices-read-all" kind="text" size="small" label="قرأتها كلها" disabled={locked} onPress={readAll} /> : undefined}
       strip={parts.length ? <ChipRun label="نوع الإشعار" items={parts} value={chosen} onChange={(key) => { setPart(key); setLimit(PAGE); }} /> : undefined}>
       <PageScroll>
         {off && (

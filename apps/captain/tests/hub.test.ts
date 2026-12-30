@@ -1,7 +1,7 @@
 // «كل الأقسام»: every section in one fixed place, and what waits for him written inside its own cell. Gold only on what waits on him.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findCells, hubGroups, type HubFacts } from "../src/domain/hub.ts";
+import { findCells, hubColumns, hubGroups, type HubFacts } from "../src/domain/hub.ts";
 
 const nothing: HubFacts = { left: 0, fresh: 0, offers: 0, rapid: 0, follow: 0, bags: 0, pickups: 0, exchanges: 0, online: true, telecom: true, empty: 0, holds: 0, supply: true, peers: true, peerWaits: 0,
   cart: 0, unsold: 0, profit: true, deposits: 0, wallet: true, shipping: true, going: 0, urgent: 0, unread: 0, update: null, noticesOff: false };
@@ -62,4 +62,12 @@ test("a search finds a section by its name, its line, its group or another word 
   assert.ok(find("الشحن").includes("shipping-accounts"));
   assert.deepEqual(find("كلمة لا وجود لها"), []);
   assert.deepEqual(find("  "), []);
+});
+
+test("two sections stand beside each other while the longest word of a name fits whole beside its icon", () => {
+  const at = (width: number, ...letters: number[]) => letters.map((n) => hubColumns(width, n));
+  assert.deepEqual(at(320, 1, 1.15, 1.3, 1.6), [2, 2, 1, 1]);
+  assert.deepEqual(at(360, 1, 1.15, 1.3, 1.6), [2, 2, 1, 1]);
+  assert.deepEqual(at(390, 1, 1.15, 1.3, 1.6), [2, 2, 2, 1]);
+  assert.deepEqual([hubColumns(740, 1), hubColumns(1200, 1)], [4, 4]);
 });

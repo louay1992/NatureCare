@@ -3,7 +3,7 @@
 import React from "react";
 import { View, useWindowDimensions } from "react-native";
 import { L, LeafButton, LeafIcon, Lit, PageScroll, PageTool, PaperPage, Row, Rows, SearchField, Section, leaf, useLeaf, useLetters, type PageRefresh } from "@naturecare/ui";
-import { findCells, type HubCell, type HubGroup } from "../domain/hub";
+import { findCells, hubCell, hubColumns, type HubCell, type HubGroup } from "../domain/hub";
 import { findSettings, sections, type Can, type Setting, type SettingWay } from "../domain/settings";
 import { Empty } from "./primitives";
 
@@ -60,20 +60,19 @@ const idOf = (id: string) => known[id] ?? "hub-" + id;
 
 /** Two beside each other, more on a wide screen; one under the other where the letters are too large for two. */
 function Cells({ cells, onOpen }: { cells: HubCell[]; onOpen: (id: string) => void }) {
-  const c = useLeaf(), letters = useLetters(), { width } = useWindowDimensions(), narrow = width <= 345;
-  const room = Math.min(width, 760) - (narrow ? 28 : 36), per = Math.max(1, Math.min(4, Math.floor((room + 12) / (138 * Math.max(1, letters * 0.86) + 12))));
+  const c = useLeaf(), letters = useLetters(), { width } = useWindowDimensions(), narrow = width <= 345, at = hubCell(width), per = hubColumns(width, letters);
   return (
     <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", marginHorizontal: -6 }}>
       {cells.map((cell) => (
         <View key={cell.id} style={{ width: `${100 / per}%`, paddingHorizontal: 6, paddingVertical: 1 }}>
           <Lit testID={idOf(cell.id)} accessibilityRole="button" accessibilityLabel={[cell.name, cell.note].filter(Boolean).join("، ")} accessibilityHint={cell.why ?? cell.hint} accessibilityState={{ disabled: !!cell.why }} disabled={!!cell.why} past={5} onPress={() => onOpen(cell.id)}
-            style={{ flexDirection: "row-reverse", alignItems: "center", gap: narrow ? 9 : 12, minHeight: 66, paddingVertical: 7 }}>
+            style={{ flexDirection: "row-reverse", alignItems: "center", gap: at.gap, minHeight: 66, paddingVertical: 7 }}>
             <View>
-              <View style={[{ width: narrow ? 44 : 50, height: narrow ? 40 : 44, alignItems: "center", justifyContent: "center", backgroundColor: cell.why ? c.wash : c.tint }, leaf("key")]}><LeafIcon name={cell.icon} size={narrow ? 22 : 24} color={cell.why ? c.muted : c.primary} /></View>
+              <View style={[{ width: at.tile, height: narrow ? 40 : 44, alignItems: "center", justifyContent: "center", backgroundColor: cell.why ? c.wash : c.tint }, leaf("key")]}><LeafIcon name={cell.icon} size={narrow ? 22 : 24} color={cell.why ? c.muted : c.primary} /></View>
               {cell.hot && <View style={{ position: "absolute", top: -6, right: -6, width: 20, height: 19, borderRadius: 10, borderBottomLeftRadius: 4, borderWidth: 2.5, borderColor: c.bg, backgroundColor: c.accent }} />}
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <L size={narrow ? 14 : 16} weight={600} color={cell.why ? c.muted : undefined} style={{ lineHeight: undefined }}>{cell.name}</L>
+              <L size={at.name} weight={600} color={cell.why ? c.muted : undefined} style={{ lineHeight: undefined }}>{cell.name}</L>
               {!!cell.note && <L size={13} weight={cell.hot ? 600 : 400} color={cell.hot ? c.warn : c.muted} style={{ lineHeight: undefined, marginTop: 2 }}>{cell.note}</L>}
             </View>
           </Lit>

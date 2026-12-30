@@ -167,8 +167,8 @@ export function BillTotal({ label, value, color, size = 24 }: { label: string; v
   const letters = useLetters(), { width } = useWindowDimensions();
   const most = Math.min(size, Math.floor((Math.min(width, 560) * 0.56) / (widthOf(value) * letters)));
   return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={[rtlRow, { justifyContent: "space-between", gap: 16, alignItems: "baseline" }]}>
-      <L size={17} weight={700} style={{ flex: 1 }}>{label}</L>
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={[rtlRow, { justifyContent: "space-between", columnGap: 16, alignItems: "baseline" }, isBig(letters) && { flexWrap: "wrap" }]}>
+      <L size={17} weight={700} style={isBig(letters) ? { flexGrow: 1, flexShrink: 1 } : { flex: 1 }}>{label}</L>
       <L size={Math.max(15, most)} weight={800} color={color} numberOfLines={1} style={{ flexShrink: 0 }}>{value}</L>
     </View>
   );

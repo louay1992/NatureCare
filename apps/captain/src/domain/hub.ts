@@ -88,3 +88,11 @@ export function findCells(groups: HubGroup[], query: string): HubCell[] {
   if (!query.trim()) return [];
   return groups.flatMap((g) => g.cells.filter((c) => matchesEntry(query, c.name, c.hint, c.words, g.title)));
 }
+
+/** The size of a cell of the hub: its icon, the space beside it and its name are smaller on a narrow phone. */
+export const hubCell = (width: number) => (width <= 345 ? { tile: 44, gap: 9, name: 14, side: 28 } : { tile: 50, gap: 12, name: 16, side: 36 });
+/** How many cells stand beside each other: two, more on a wide screen, and one where «المناقلات» would break (it is less than five times as wide as its letters are high). */
+export function hubColumns(width: number, letters: number) {
+  const { tile, gap, name, side } = hubCell(width), least = tile + gap + 4.9 * name * Math.max(1, letters);
+  return Math.max(1, Math.min(4, Math.floor((Math.min(width, 760) - side + 12) / (least + 12))));
+}
