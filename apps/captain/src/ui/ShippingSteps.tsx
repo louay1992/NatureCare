@@ -103,7 +103,7 @@ export function StepButton({ step, label, icon, left, always, danger, readonly, 
   const press = () => { if (!left) { setAsked(false); onPress(); return; } setAsked(true); buzz("error"); AccessibilityInfo.announceForAccessibility?.("بقي: " + left); onMissing?.(); };
   return (
     <View style={{ gap: 6 }}>
-      <LeafButton size="large" kind={danger ? "danger" : "main"} icon={icon} label={label} busy={step.busy} disabled={readonly || step.state?.phase === "unknown"} soft={!!left} hint={left ? "بقي: " + left : undefined} onPress={press} testID={testID} />
+      <LeafButton size="large" kind={danger ? "danger" : "main"} icon={icon} label={label} busy={step.busy} disabled={readonly || step.state?.phase === "unknown"} soft={!!left} hint={left ? "بقي: " + left : undefined} lines={3} onPress={press} testID={testID} />
       {!!left && (always || asked) && <L testID="shipping-step-left" center size={14} color={asked ? c.red : c.muted}>{"بقي: " + left}</L>}
     </View>
   );
