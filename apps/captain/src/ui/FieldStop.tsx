@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { Image, Modal, Pressable, ScrollView, View } from "react-native";
+import { Image, Modal, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Order, Stock, Status } from "../domain/types";
+import type { Order, Stock } from "../domain/types";
 import { adminPayment, adminPaymentNote, awaitingPayment, canChangePayment, cashDue, money, paymentLabels, walletPaid } from "../domain/model";
 import { Button, Card, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
 import { orderPhoto } from "../domain/field-stop";
@@ -82,33 +82,5 @@ export function AtDoor({order:o,stock,currency,onClose,blocked,locked,onPrimary,
       {started&&!simulation&&<Button label="ملاحظة" icon="note" outline disabled={locked} onPress={onNote}/>}
     </View>
     {display&&!blocked&&<CustomerView order={o} stock={stock} currency={currency} onClose={()=>setDisplay(false)}/>}
-  </Sheet>;
-}
-
-export function CallReturn({order:o,onClose,canPlan,locked,onStatus,onTiming,blocked}:{
-  order:Order;onClose:()=>void;canPlan:boolean;locked:boolean;blocked:boolean;
-  onStatus:(k:Status)=>void;onTiming:(kind:"call"|"postpone"|"plan")=>void;
-}){
-  const {s,colors}=useTheme();
-  const started=o.status==="in_delivery";
-  return <Sheet title={"نتيجة الاتصال · #"+o.order_no} edge onClose={onClose}
-    footer={<Button label="رجوع دون تغيير" outline onPress={onClose}/>}>
-    <Text testID="call-review" style={s.heading}>{o.customer_name}</Text>
-    <Text style={s.muted}>{locked?"القراءة فقط الآن. لم تتغيّر حالة الطلب.":"اختر ما حصل لتراجعه قبل الحفظ."}</Text>
-    {blocked&&<Text style={{color:colors.red}}>راجع تأكيد الزبون قبل التوصيل.</Text>}
-    {([
-      ["checkc",started?"ردّ · حدّد موعد الوصول":"ردّ · بدء التوصيل",()=>started?onTiming("plan"):onStatus("in_delivery"),blocked],
-      ["phone","لم يتم الرد",()=>onStatus("no_answer"),false],
-      ["phoneoff","الهاتف مغلق",()=>onStatus("closed"),false],
-      ...(canPlan?[
-        ["hourglass","ذكّرني بالاتصال",()=>onTiming("call"),false],
-        ["clock","تأجيل إلى موعد آخر",()=>onTiming("postpone"),false],
-      ]:[]),
-    ] as [string,string,()=>void,boolean][]).map(([icon,label,press,disabled])=>
-      <Pressable key={label} accessibilityRole="button" disabled={locked||disabled} onPress={press}
-        style={({pressed})=>[s.row,{backgroundColor:pressed?colors.soft:colors.card,paddingHorizontal:14,minHeight:54,
-          borderRadius:15,gap:12,opacity:locked||disabled?0.5:1}]}>
-        <Icon name={icon} size={20}/><Text style={{flex:1,fontWeight:"700"}}>{label}</Text><Icon name="leftArrow" size={14}/>
-      </Pressable>)}
   </Sheet>;
 }

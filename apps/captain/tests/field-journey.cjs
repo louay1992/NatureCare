@@ -50,9 +50,9 @@ module.exports = async ({page,id,calls,base,out})=>{
   });
   await ui("call-review").waitFor();
   await shot("call");
-  await click("لم يتم الرد");
+  await ui("call-no-answer").click();
   await ui("status-change").waitFor();
-  const save = panel().getByRole("button",{name:"احفظ: لم يتم الرد",exact:true});
+  const save = panel().getByRole("button",{name:"سجّل فقط",exact:true});
   await save.waitFor();
   assert.ok(await save.isEnabled());
   await shot("review");

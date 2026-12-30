@@ -85,12 +85,20 @@ import { OrderCard } from "./OrderCard";
 import { BasketBubble } from "./BasketBubble";
 import { AreaOrderSheet } from "./AreaOrderSheet";
 import { useDay, type DayWindow } from "./useDay";
-import { ArrangeHint, ArrangePanel, HoldToArrange, LensSheet, PlanSheet, type ArrangeItem } from "./OrderLens";
+import { ArrangeHint, ArrangePanel, HoldToArrange, LensSheet, type ArrangeItem } from "./OrderLens";
 import {
   applyLens, isDefaultLens, lensKeyOf, lensLabels, orderBy, parseIdList, parseLenses, parseManual, planBadge, serializeLenses, serializeManual,
   sortChoices, type Lens,
 } from "../domain/lens";
-import { OrderDetails, PriceForm, StatusForm, Confirm, type AttemptExtra } from "./forms";
+import { OrderDetails } from "./forms";
+import { StatusForm, type AttemptExtra } from "./StatusForm";
+import { PriceSheet } from "./PriceForm";
+import { PublicNoteSheet } from "./PublicNote";
+import { PlanSheet } from "./PlanSheet";
+import { CallReturn } from "./CallReturn";
+import { ConfirmSheet } from "./Confirm";
+import { GoneSheet } from "./WindowParts";
+import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
 import {
   AccountScreen,
   StockScreen,
@@ -113,7 +121,7 @@ import { ShippingReassign } from "./ShippingReassign";
 import { ShippingSettings } from "./ShippingSettings";
 import { isResting } from "./shippingBadgeCore";
 import { matchesRouteSearch } from "../domain/route-assistant";
-import { AtDoor, CallReturn } from "./FieldStop";
+import { AtDoor } from "./FieldStop";
 import { planDraftKey } from "../domain/plan-draft";
 import { pausedOrder, canReviewCall, deliveryChanged, phoneTarget } from "../domain/field-stop";
 import { isShipping } from "../domain/shipping";
@@ -153,7 +161,7 @@ import { ManagedPaymentSheet } from "./ManagedPaymentSheet";
 import { PaymentConfirmSheet, PaymentMethodSheet } from "./PaymentSheets";
 import type { PaymentResult } from "../services/api";
 import { damascusDay, followupsByOrder, groupByArea, unseen, isDue, isPostponedAway, type Decision, type Followup, type Operations } from "../domain/operations34";
-import { messageFor } from "../domain/whatsapp";
+import { messageFor, waLink, waNumber } from "../domain/whatsapp";
 import { FlashFrame } from "./motion";
 import { orderLink } from "../domain/orderNotice";
 import { useExchangeNotice } from "../services/useExchangeNotice";
@@ -166,6 +174,7 @@ import { appVersion } from "../services/updates";
 import { useUpdates } from "../services/useUpdates";
 import { config } from "../services/config";
 import {
+  walletPaid,
   filterOrders,
   money,
   followupStatuses,
@@ -181,8 +190,7 @@ import {
   awaitingPayment,
   cashDue,
   cardTime,
-  whatsapp,
-} from "../domain/model";
+  whatsapp,} from "../domain/model";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
 import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
@@ -247,6 +255,8 @@ type Overlay =
   // `hold` is the one the sheet opened with: a background refresh that clears it mid-check does not swap the sheet away.
   | { kind: "hold"; order: Order; priceMode?: undefined; hold?: StockHold }
   | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean }
+  // What the customer reads on the order's page, and the customer's own answer: its log, its page, the link and a dispute settled.
+  | { kind: "public-note"; order: Order; priceMode?: undefined }
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
   | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
   // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
@@ -262,6 +272,8 @@ interface Confirmation {
   message: string;
   label: string;
   danger?: boolean;
+  /** Under the title, the way out by what it keeps, and the icon of the act. */
+  detail?: string; keep?: string; icon?: string;
   delivery?: Order;
   work: () => Promise<void> | void;
 }
@@ -1185,7 +1197,7 @@ function AppContent() {
       throw e;
     }
   }
-  function changeStatus(o: Order, status: Status, note = "", planned = false, reminder?: 15 | 30 | 60, attempt?: AttemptExtra) {
+  function changeStatus(o: Order, status: Status, note = "", planned = false, reminder?: Reminder, attempt?: AttemptExtra, message?: string | null) {
     if (model.busy || changingOrder) return;
     // A shipping order never starts delivery or confirms cash: it has its own steps.
     if (isShipping(o) && (status === "in_delivery" || status === "delivered")) {
@@ -1250,7 +1262,7 @@ function AppContent() {
                     missedReminder = true;
                     return;
                   }
-                  scheduled = await api.setCallReminder(o.id, new Date(Date.now() + reminder * 60_000), randomUUID(), call?.version);
+                  scheduled = await api.setCallReminder(o.id, reminderMoment(reminder), randomUUID(), call?.version);
                 } catch {
                   missedReminder = true;
                 }
@@ -1264,7 +1276,7 @@ function AppContent() {
             ? "تم التسليم"
             : status === "in_delivery"
               ? "الطلب الآن قيد التوصيل"
-              : status === "assigned" ? "تم استرجاع الطلب" : "تم حفظ الحالة",
+              : status === "assigned" ? "تم استرجاع الطلب" : status === "cancelled" ? `أُلغي الطلب ${o.order_no}` : statusSaved(o.order_no, status, attempt?.result),
           true,
           (snapshot) => ({
             ...snapshot,
@@ -1295,12 +1307,14 @@ function AppContent() {
         // A closed address has no WhatsApp text of its own: the note she reads on her order says it.
         else if (attempt?.result === "address_closed") {
           if (missedNote) show("حُفظ أن العنوان مغلق. تعذّر حفظ ملاحظة الزبون، أعد كتابتها من تفاصيل الطلب.", true);
-          else if (missedReminder) show("حُفظت الحالة. تعذّر تأكيد التذكير، راجع «ذكّرني أتصل».", true);
+          else if (missedReminder) show("حُفظت الحالة. تعذّر تأكيد التذكير، راجع «ذكّرني أن أتصل».", true);
         }
-        // After «لم يتم الرد» or «الهاتف مغلق» is saved, offer the WhatsApp message once (only for this change).
+        // After «لم يرد» or «هاتفه مغلق» is saved: the message he read there opens in WhatsApp; where nothing was said about one, its window offers it.
         else if (messageFor(status)) {
-          setOverlay({ kind: "whatsapp", order: { ...o, status } });
-          if (missedReminder) show("حُفظت الحالة. تعذّر تأكيد التذكير، راجع «ذكّرني أتصل».", true);
+          const offer = () => setOverlay({ kind: "whatsapp", order: { ...o, status } }), number = waNumber(o.customer_phone, data?.settings.phone_country || "963");
+          if (message === undefined || (message && !number)) offer();
+          else if (message) void Linking.openURL(waLink(number!, message)).catch(offer);
+          if (missedReminder) show("حُفظت الحالة. تعذّر تأكيد التذكير، راجع «ذكّرني أن أتصل».", true);
         }
       } catch (e) {
         if (e instanceof ConflictError && e.detail.code === "revision_changed") {
@@ -1322,19 +1336,22 @@ function AppContent() {
           status === "delivered"
             ? "تأكيد التسليم"
             : status === "cancelled"
-              ? "إلغاء الطلب"
-              : "استرجاع الطلب",
+              ? `إلغاء الطلب ${o.order_no}؟`
+              : `استرجاع الطلب ${o.order_no}؟`,
+        detail: o.customer_name || undefined,
         message:
           status === "cancelled"
-            ? `هل تريد إلغاء هذا الطلب؟ السبب: «${note.trim()}»`
-            : `سيعود الطلب رقم ${o.order_no} إلى طلباتك الجديدة.`,
+            ? `السبب: ${note.trim()}.\nيخرج من جولتك، ولا تحصّل قيمته.`
+            : "يعود إلى طلباتك الجديدة، ولا تبدأ جولته قبل أن تبدأ توصيله.",
         delivery: status === "delivered" ? o : undefined,
         label:
           status === "delivered"
             ? "نعم، تم التسليم"
             : status === "cancelled"
-              ? "نعم، إلغاء"
-              : "نعم، استرجاع",
+              ? `ألغِ الطلب ${o.order_no}`
+              : "أعده إلى الجديدة",
+        keep: status === "cancelled" ? "أبقِ الطلب" : "أبقه ملغى",
+        icon: status === "cancelled" ? "xc" : "undo",
         danger: status === "cancelled",
         work: async () => {
           await doIt();
@@ -1364,14 +1381,14 @@ function AppContent() {
       return;
     }
     setOverlay(null);
-    show(note || eta ? "الطلب الآن قيد التوصيل، وحُفظت خطتك" : "الطلب الآن قيد التوصيل");
+    show(note || eta ? "الطلب الآن قيد التوصيل، ومعه ملاحظتك ووقتك" : "الطلب الآن قيد التوصيل");
   }
   /** Applies a payment result to the order in the snapshot; a confirmation asked by a delivery continues to it. */
   function paymentSaved(o: Order, r: PaymentResult, forDelivery = false, message?: string) {
     const next: Order = { ...o, payment_method: r.method, payment_status: r.status, tsa_managed: r.tsa_managed === true, tsa_review: false, paid_at: r.paid_at ?? (r.status === "paid" ? new Date().toISOString() : null),
       ...(r.fulfillment === "shipping" && r.collection_fee !== undefined ? { collection_fee: r.collection_fee } : {}) };
     setOverlay(null);
-    show(r.status === "paid" ? "تم تأكيد الدفع؛ لا تحصيل عند الباب" : r.changed === false ? "لم تتغير طريقة الدفع" : message || "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة");
+    show(r.status === "paid" ? "تأكّد الدفع. لا تحصّل شيئاً من الزبون" : r.changed === false ? "لم تتغير طريقة الدفع" : message || "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة");
     if (forDelivery && r.status === "paid") return next;
     // A shipping order's total and stage follow the method on the server (its fee, a new confirmation): read them back.
     if (r.fulfillment === "shipping") { void model.refresh(); return null; }
@@ -1394,7 +1411,7 @@ function AppContent() {
       orders: snapshot.orders.map((x) => (x.id === o.id ? { ...x, captain_note: note || undefined, captain_eta: eta } : x)),
     }), { kind: "order", id: o.id });
     setOverlay(null);
-    show(saved?.captain_note || saved?.captain_eta ? "حُفظت خطتك" : "مُسحت خطتك");
+    show(saved?.captain_note || saved?.captain_eta ? "حُفظت ملاحظتك ووقتك" : "مُسحت ملاحظتك ووقتك");
   }
   const completeConfirmation = async () => {
     if (!confirmation || model.busy || confirmFlight.current) return;
@@ -2825,13 +2842,13 @@ function AppContent() {
     if(overlay.kind==="door"||overlay.kind==="call-result"){
       const o=data.orders.find(x=>x.id===overlay.order.id);
       if(!o||isShipping(o)||!openStatuses.includes(o.status)||o.captain_id!==data.captain.id)
-        return <Sheet title="تغيّر الطلب" onClose={()=>setOverlay(null)}><Text>لم يعد هذا الطلب ضمن جولتك النشطة.</Text></Sheet>;
+        return <GoneSheet onClose={()=>setOverlay(null)}>لم يعد هذا الطلب في جولتك.</GoneSheet>;
       const close=()=>setOverlay(overlay.fromDetails?{kind:"details",order:o}:null);
       const blocked=pausedOrder(customerReplies?.[o.id])||holdByOrder.has(o.id)||!!waitOrders.get(o.id)?.length||unseen(revByOrder.get(o.id));
       const locked=model.readonly||model.busy||!!changingOrder;
       if(overlay.kind==="call-result")return <CallReturn order={o} onClose={close} locked={locked} canPlan={!!ops}
         blocked={blocked} onStatus={initial=>setOverlay({kind:"status",order:o,initial})}
-        onTiming={kind=>setOverlay(kind==="plan"?{kind,order:o,start:false}:{kind,order:o})}/>;
+        onTiming={kind=>setOverlay(kind==="plan"?{kind,order:o,start:o.status!=="in_delivery"}:{kind,order:o})}/>;
       if(deliveryChanged(overlay.order,o)){
         return <Sheet title="راجع التعديل" onClose={close}>
           <Text>تغيّر الطلب أثناء المراجعة. تأكد من المنتجات والدفع قبل المتابعة.</Text>
@@ -2847,9 +2864,7 @@ function AppContent() {
     if (overlay.kind === "plan") {
       const o = data.orders.find((x) => x.id === overlay.order.id && x.captain_id === data.captain.id);
       if (!o || !openStatuses.includes(o.status) || (overlay.start && o.status === "in_delivery"))
-        return <Sheet title="تغيّر الطلب" onClose={() => setOverlay(null)}>
-          <Text>لم تعد هذه الخطة متاحة. راجع حالة الطلب في القائمة.</Text>
-        </Sheet>;
+        return <GoneSheet onClose={() => setOverlay(null)}>تغيّرت حالة الطلب. راجعه في القائمة قبل أن تكتب له ملاحظة أو وقتاً.</GoneSheet>;
       const recent = [...new Set(data.orders.filter((x) => x.status === "in_delivery" && x.captain_note).map((x) => x.captain_note!.trim()))].slice(0, 5);
       return (
         <PlanSheet
@@ -2954,9 +2969,7 @@ function AppContent() {
         (adminPayment(o) && (!canOpenPayment(o) || o.content_revision !== overlay.order.content_revision ||
           Number(overlay.order.total) !== Number(o.total) || o.payment_method !== overlay.order.payment_method ||
           (overlay.kind === "payment-method" && (o.tsa_review || o.payment_status === "paid"))))) {
-        return <Sheet title="تغيّر الطلب" onClose={close}>
-          <Text>أغلق النافذة وراجع الطلب المحدّث قبل أي إجراء. لا تحصّل مبلغاً آخر.</Text>
-        </Sheet>;
+        return <GoneSheet onClose={close}>تغيّر الطلب وأنت هنا. راجعه من جديد قبل أي إجراء، ولا تحصّل مبلغاً آخر.</GoneSheet>;
       }
       if (overlay.kind === "payment" && adminPayment(o)) {
         return <ManagedPaymentSheet request={api.tsaPayment} key={o.id} source={{ order: o, onMethod: () => setOverlay({ kind: "payment-method", order: o }) }}
@@ -2978,16 +2991,16 @@ function AppContent() {
       const settings = ops?.settings || {};
       switch (overlay.kind) {
         case "call":
-          return <CallReminderSheet order={o} current={f?.call} onClose={close} onSaved={(n) => { upsertFollowup(n, f?.call?.id); close(); show(n ? "سيذكّرك التطبيق بالاتصال" : "أُلغي التذكير"); }} />;
+          return <CallReminderSheet order={o} current={f?.call} onClose={close} onSaved={(n) => { upsertFollowup(n, f?.call?.id); close(); show(n ? "سنذكّرك بالاتصال" : "أُلغي التذكير"); }} />;
         case "postpone":
-          return <PostponeSheet order={o} current={f?.postpone} settings={settings} onClose={close} onSaved={(n) => {
+          return <PostponeSheet order={o} current={f?.postpone} settings={settings} onClose={close} onResume={() => { close(); void resume(o); }} onSaved={(n) => {
             patchOps((x) => ({ ...x, followups: [...x.followups.filter((y) => y.id !== n.id && !(y.order_id === o.id && y.kind === "call")), n] }));
             close(); show("أُجّل الطلب ويبقى في «المؤجلة» حتى موعده");
           }} />;
         case "outcome": {
           const target = f?.postpone || f?.call;
-          if (!target) return null;
-          return <OutcomeSheet order={o} followup={target} onClose={close} onSaved={(n) => { upsertFollowup(n); close(); show("حُفظت نتيجة المتابعة"); }}
+          if (!target) return <GoneSheet title="انتهت هذه المتابعة" onClose={close}>سُجّلت نتيجتها من مكان آخر. لا يلزمك شيء.</GoneSheet>;
+          return <OutcomeSheet order={o} followup={target} onClose={close} onSaved={(n, outcome) => { upsertFollowup(n); if (outcome === "cancel_requested") setOverlay({ kind: "status", order: o, initial: "cancelled" }); else close(); show("حُفظت نتيجة المتابعة"); }}
             onResume={() => { close(); void resume(o); }} />;
         }
         case "whatsapp": {
@@ -3047,9 +3060,9 @@ function AppContent() {
       if(overlay.kind==="status") return <StatusForm {...frame}
             key={currentOrder.id}
             order={currentOrder}
-            initial={overlay.initial} currency={currency}
-            busy={model.busy || model.readonly}
-            onSave={(status, note, reminder, attempt) => changeStatus(currentOrder, status, note, false, reminder, attempt)}
+            initial={overlay.initial}
+            busy={model.busy || !!changingOrder} readonly={model.readonly}
+            onSave={(status, note, reminder, attempt, message) => changeStatus(currentOrder, status, note, false, reminder, attempt, message)}
           />
       return <OrderDetails {...frame}
             onDial={()=>dialOrder(currentOrder)}
@@ -3077,8 +3090,18 @@ function AppContent() {
             onWithdrawHandoff={(id) => void quiet(() => api.withdrawHandoff(id), "سُحب عرض الإسناد")}
             onWithdrawEdit={(id) => void quiet(() => api.withdrawEdit(id), "سُحب طلب التسعير")}
             onError={(m) => show(m, true)}
-            onPublicNote={model.readonly ? undefined : (note) => savePublicNote(currentOrder, note)}
+            onPublicNote={model.readonly ? undefined : () => setOverlay({ kind: "public-note", order: currentOrder })}
           />
+    }
+    if (overlay.kind === "public-note") {
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
+      return <PublicNoteSheet key={o.id} order={o} onSave={(note) => savePublicNote(o, note)} onClose={() => setOverlay(null)} />;
+    }
+    if (overlay.kind === "price") {
+      const o = overlay.order;
+      return <PriceSheet key={o.id + overlay.priceMode} order={o} mode={overlay.priceMode || "request"} readonly={model.readonly} currency={currency} onClose={() => setOverlay(null)}
+        canDirect={data.settings.captain_can_edit_price === "true" && o.order_source !== "marketer_app" && !walletPaid(o)}
+        onSave={(mode, p) => run(() => (mode === "direct" ? api.prices(o.id, p.prices, p.reason) : api.requestPrice(o, p.total, p.reason)), mode === "direct" ? "حُفظ السعر الجديد" : "أُرسل طلب تعديل الإجمالي إلى الإدارة")} />;
     }
     return (
       <Sheet
@@ -3091,11 +3114,7 @@ function AppContent() {
               ? "سلة المنتجات"
                 : overlay.kind === "handoff"
                   ? "إسناد الطلب لكابتن آخر"
-                  : overlay.kind === "receipt"
-                    ? "إيصال التسليم"
-                    : overlay.priceMode === "direct"
-                      ? "تعديل أسعار المنتجات"
-                      : "طلب تعديل الإجمالي"
+                  : "إيصال التسليم"
         }
         anchor={overlay.kind === "notifications" ? overlay.anchor : undefined}
         onClose={() => setOverlay(null)}
@@ -3163,24 +3182,7 @@ function AppContent() {
             }}
             onClose={() => setOverlay(null)}
           />
-        ) : (
-          <PriceForm
-            key={overlay.order.id + overlay.priceMode}
-            order={overlay.order}
-            mode={overlay.priceMode || "request"}
-            busy={model.busy || model.readonly}
-            currency={currency}
-            onSave={async (p) => {
-              await run(
-                () =>
-                  overlay.priceMode === "direct"
-                    ? api.prices(overlay.order.id, p.prices, p.reason)
-                    : api.requestPrice(overlay.order, p.total, p.reason),
-                "تم حفظ الطلب",
-              );
-            }}
-          />
-        )}
+        ) : null}
       </Sheet>
     );
   }
@@ -3378,7 +3380,9 @@ function AppContent() {
                 onArrange={() => { setLensOpen(false); startArrange("orders"); }}
               />
             )}
-            {confirmation && (
+            {confirmation && !confirmation.delivery && <ConfirmSheet ask={confirmation} error={confirmationError} pending={confirming || model.busy} onConfirm={() => void completeConfirmation()}
+              onClose={() => { if (!confirmFlight.current) { setConfirmation(null); setConfirmationError(""); } }} />}
+            {confirmation?.delivery && (
               <Sheet
                 title={confirmation.title}
                 closeDisabled={confirming}
@@ -3386,7 +3390,6 @@ function AppContent() {
                   if (!confirmFlight.current) setConfirmation(null);
                 }}
               >
-                {confirmation.delivery ? (
                   <DeliveryConfirm
                     order={confirmation.delivery}
                     currency={currency}
@@ -3396,26 +3399,6 @@ function AppContent() {
                     onCancel={() => setConfirmation(null)}
                     onConfirm={() => void completeConfirmation()}
                   />
-                ) : (
-                  <Confirm
-                    error={confirmationError}
-                    pending={confirming || model.busy}
-                    message={confirmation.message}
-                    label={
-                      confirming || model.busy
-                        ? "جارٍ التنفيذ…"
-                        : confirmation.label
-                    }
-                    danger={confirmation.danger}
-                    cancel={() => {
-                      if (!confirmFlight.current) {
-                        setConfirmation(null);
-                        setConfirmationError("");
-                      }
-                    }}
-                    confirm={() => void completeConfirmation()}
-                  />
-                )}
               </Sheet>
             )}
           </>
