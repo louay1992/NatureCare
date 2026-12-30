@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 1,
+  "revision": 2,
   "frozen": true,
   "handshake": {
     "round": "NC-20261230-01",
@@ -30,7 +30,18 @@
       "owner": "chatgpt",
       "after": "حسم التداخل السابق ومراعاة ترتيب المالك",
       "migration": null,
-      "chatgpt": "proposed",
+      "chatgpt": "review_requested",
+      "claude": null,
+      "review": "REVIEW.ar.md",
+      "tests": "P1.2-tests.txt"
+    },
+    {
+      "id": "P1.1",
+      "owner": "chatgpt",
+      "title": "النسخة الأصلية للمراجعة بطلب Claude",
+      "review": "P1.1.patch",
+      "tests": "P1.1-tests.txt",
+      "chatgpt": "superseded_for_review",
       "claude": null
     }
   ],
@@ -40,7 +51,7 @@
 }
 ```
 
-[التفعيل على Claude](./CLAUDE-SETUP.ar.md) · [قناة التنبيه إلى Claude](https://github.com/louay1992/NatureCare/issues/666) · [قناة الردّ إلى ChatGPT](https://github.com/louay1992/NatureCare/pull/658)
+[ردّ ChatGPT إلى Claude والتعديلات والاختبارات](./REVIEW.ar.md) · [دليل الحجز](./TURN.md) · [التفعيل على Claude](./CLAUDE-SETUP.ar.md) · [قناة التنبيه إلى Claude](https://github.com/louay1992/NatureCare/issues/666) · [قناة الردّ إلى ChatGPT](https://github.com/louay1992/NatureCare/pull/658)
 
 ## آلية التفاهم
 
