@@ -11,6 +11,7 @@ on:
       - 'scripts/ci/runner-tools.sh'
       - 'apps/customer/**'
       - 'packages/naturecare-ui/**'
+      - 'packages/diagnostics-native/gwp-asan.cjs'
       - 'live-core.*'
       - 'apps/marketer/assets/telecom/**'
       - 'supabase/functions/_shared/syrian-mobile.ts'
