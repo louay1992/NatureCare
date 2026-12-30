@@ -1,7 +1,7 @@
 /* The captain's shipping pages on the web export, driven the way he goes through them, local fixtures only (never a real account): pictures, and
  * what must hold on the way. 1 the list, 2 agreeing with the customer, 3 the hand-over, 4 the parcels at the companies, 5 pieces there and a parcel
  * given to another customer, 6 the days and the message, 7 the companies' fees, 8 the filters, 9 another way to pay.
- * Usage: npm run export:web && BATCH=1 node tests/shipping-shots-v2.cjs <out-dir>   (batches 1..9; W, H, THEME). Not part of CI. */
+ * Usage: npm run export:web && BATCH=1 node tests/shipping-shots-v2.cjs <out-dir>   (batches 1..9; W, H, THEME, LARGE=1). Not part of CI. */
 const { chromium } = require("playwright");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -132,7 +132,7 @@ const { openPrefs, dressPrefs } = require("./pref-steps.cjs");
     else if (p.endsWith("/captain_withdrawals")) result = { custody: 0, fees_total: 0, open: [], done: [] };
     else if (p.includes("/rpc/captain_operations") && batch === 8) result = { now: now(), followups: [], revisions: [], decisions: [], settings: {},
       areas: [{ id: "a1", name: "الشهباء", province: "حلب" }, { id: "a2", name: "الفرقان", province: "حلب" }, { id: "a5", name: "المزة", province: "دمشق" }], provinces: [] };
-    else if (p.includes("/rpc/captain_operations")) return route.fulfill({ status: 404, headers: cors, contentType: "application/json", body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
+    else if (p.includes("/rpc/captain_operations") || /\/captain_(account_overview|custody_log|payment_breakdown)$/.test(p)) return route.fulfill({ status: 404, headers: cors, contentType: "application/json", body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) });
     return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(result) });
   });
   const page = await context.newPage(), errors = [];
@@ -242,6 +242,6 @@ const { openPrefs, dressPrefs } = require("./pref-steps.cjs");
       await tap("payment-method-save", 2200); const change = methodCalls.find((c) => c.name === "change"); must(change?.body.p_method === "cash" && change.body.p_note === "لم يتمكن الزبون من التحويل", "change call " + JSON.stringify(change)); await shot("9-04-saved");
     }
     console.log("page errors:", JSON.stringify(errors));
-  } catch (e) { console.error("FAILED", e.message.split("\n")[0]); await page.screenshot({ path: path.join(out, "zz-failure-b" + batch + ".png") }).catch(() => {}); process.exitCode = 1; }
+  } catch (e) { console.error("FAILED", e.message.split("\n").slice(0, 12).join("\n")); await page.screenshot({ path: path.join(out, "zz-failure-b" + batch + ".png") }).catch(() => {}); process.exitCode = 1; }
   finally { await browser.close(); server.close(); }
 })();
