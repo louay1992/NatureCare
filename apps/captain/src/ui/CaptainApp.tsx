@@ -2,7 +2,8 @@ import { StockCount } from "./StockScreen";
 import { Band, LineTab, SaleIntro, Tool } from "./FieldKit";
 import { WorkSections } from "./WorkSections";
 import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
-import { suggestion, repeatCart, previewCart, refreshCart } from "../domain/salePreset";
+import { suggestion, repeatCart, previewCart } from "../domain/salePreset";
+import { saleAfter, settleCart } from "../domain/sales";
 import { liveBus, watchReading, useLiveExpress } from "../services/liveBus";
 import { Express } from "./Express";
 import { pickupAttempt } from "../domain/pickupReceipt";
@@ -140,14 +141,21 @@ import { ShippingSettlementScreen } from "./ShippingSettlement";
 import { depositEntry } from "../domain/invest-deposits";
 import { WithdrawalsScreen } from "./Withdrawals";
 import { DeliveryReceipt } from "./Receipt";
-import { SaleGallery, CartButton, CartForm, Flight, PrivateSection, PrivateProfits, type Rect } from "./PrivateSale";
-import { isPrivate, privateOpen, cartTotals, cartPayload, type CartLine } from "../domain/operations";
-import { privateQtyMax } from "../domain/offers";
+import { SaleGallery } from "./sale/Gallery";
+import { CartPage, type Sending } from "./sale/Cart";
+import { Flight } from "./sale/Flight";
+import { MySales } from "./sale/MySales";
+import { PrivateProfits } from "./sale/Profits";
+import { RepeatWindow } from "./sale/Repeat";
+import { SalePage, type Trouble } from "./sale/Sale";
+import type { Rect } from "./sale/Products";
+import { isPrivate, cartTotals, cartPayload, type CartLine } from "../domain/operations";
+import { privateQtyMax, saleBasket, saleOrderOffer } from "../domain/offers";
 import { randomUUID } from "expo-crypto";
 import { useRoundUpdates } from "../services/useRoundUpdates";
 import { useCaptain } from "../services/useCaptain";
 import { LaunchIntro } from "../../../../packages/naturecare-ui/intro/Launch";
-import { api, client as introClient, ConflictError } from "../services/api";
+import { api, client as introClient, ConflictError, NetworkError } from "../services/api";
 import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet } from "./OpsSheets";
 import { ManagedPaymentSheet } from "./ManagedPaymentSheet";
 import { PaymentConfirmSheet, PaymentMethodSheet } from "./PaymentSheets";
@@ -224,6 +232,8 @@ type Overlay =
   | { kind: "door" | "call-result"; order: Order; priceMode?: undefined; fromDetails?:boolean }
   | { kind: "profile" }
   | { kind: "my-sales" }
+  // One sale of his: just written down (`fresh`), or opened from «مبيعاتي», which stays under it.
+  | { kind: "sale"; id: string; no: number; total?: number; fresh?: boolean; mine?: boolean }
   | {
       kind: "details" | "status" | "price";
       order: Order;
@@ -342,7 +352,7 @@ function AppContent() {
     [overlay, setOverlay] = useState<Overlay | null>(null),
     [confirmation, setConfirmation] = useState<Confirmation | null>(null),
     [ledger, setLedger] = useState<"orders" | "pay" | "fees">("orders"),
-    [toast, setToast] = useState<{ text: string; error: boolean } | null>(null),
+    [toast, setToast] = useState<{ text: string; error: boolean; /** Said over a page that lies on the others too. */ over?: boolean; icon?: string; action?: { label: string; onPress: () => void } } | null>(null),
     [diagnostic, setDiagnostic] = useState<Diagnostic | null>(null),
     [diagBusy, setDiagBusy] = useState(false),
     [otaBusy, setOtaBusy] = useState(false),
@@ -374,8 +384,13 @@ function AppContent() {
     [stockChanged,setStockChanged]=useState(false),
     [cart, setCart] = useState<CartLine[]>([]),
     [flight, setFlight] = useState<{ from: Rect; to: Rect; image?: string | null; label: string; key: number } | null>(null),
-    [landing, setLanding] = useState<{ id: string; from: Rect | null } | null>(null),
+    // A sale on its way: `lost` is one whose answer never came. It is asked for again with the same number and the same lines, never a second time.
+    [saleSending, setSaleSending] = useState<Sending>("idle"),
+    [saleRefusal, setSaleRefusal] = useState(""),
+    [saleTrouble, setSaleTrouble] = useState<Trouble>(null),
+    [repeating, setRepeating] = useState<Order | null>(null),
     [saleBack, setSaleBack] = useState<Screen>("home"),
+    [profitBack, setProfitBack] = useState<Screen>("account"),
     [showMoreFilters, setShowMoreFilters] = useState(false),
     // 3.7: the lens sheet of the current state, and the arranging mode with its unsaved order.
     [lensOpen, setLensOpen] = useState(false),
@@ -396,8 +411,10 @@ function AppContent() {
   const show = (text: string, error = false) => setToast({ text, error });
   const [bioChecked, setBioChecked] = useState<string>();
   const lastUnread = useRef(0);
-  const cartAnchor = useRef<View | null>(null),
-    saleRequest = useRef(randomUUID());
+  const cartAnchor = useRef<React.ElementRef<typeof View> | null>(null),
+    saleRequest = useRef(randomUUID()),
+    saleSent = useRef<{ items: ReturnType<typeof cartPayload>; note: string; gift: string | null } | null>(null),
+    saleInnerBack = useRef<(() => boolean) | null>(null);
   const dismissUpdate = useCallback(() => {
     if (release) setDismissedUpdate(release.versionCode);
   }, [release]);
@@ -456,7 +473,6 @@ function AppContent() {
       .length || 0;
   // Private sales live in their own section; the shared lists, counts and picking basket leave them out.
   const work = useMemo(() => (data?.orders || []).filter((o) => !isPrivate(o)), [data?.orders]);
-  const privateOrders = useMemo(() => privateOpen(data?.orders || []), [data?.orders]);
   // The shipping officer: a captain with shipping orders or shipping areas also sees «طلبات الشحن», a screen of its own
   // beside «طلبات التوصيل» (the choice is remembered in his preferences).
   const shippingOrders = useMemo(() => work.filter(isShipping), [work]);
@@ -607,12 +623,11 @@ function AppContent() {
     [filter, shownOrders, byOrder, now],
   );
   const activeCount =
-    openStatuses.reduce((sum, status) => sum + (counts[status] || 0), 0) +
-    privateOrders.length;
-  // The switch's live counts: open delivery orders (his private sales included) and shipping orders still on their way.
+    openStatuses.reduce((sum, status) => sum + (counts[status] || 0), 0);
+  // The switch's live counts: open delivery orders and shipping orders still on their way. His own sales are counted in «بيع خاص», where they are.
   const deliveryCount = useMemo(
-    () => current.filter((o) => !isShipping(o) && openStatuses.includes(o.status)).length + privateOrders.length,
-    [current, privateOrders],
+    () => current.filter((o) => !isShipping(o) && openStatuses.includes(o.status)).length,
+    [current],
   );
   const shippingCount = useMemo(() => shippingOrders.filter((o) => o.shipping_stage && !isResting(o.shipping_stage)).length, [shippingOrders]);
   const shippingNeedsYou = useMemo(() => shippingUrgent(shippingOrders, shippingDue.map), [shippingOrders, shippingDue.map]);
@@ -712,7 +727,9 @@ function AppContent() {
       setScreen(saleBack, "back");
       return;
     }
-    if (to === "sale" && screen!=="preferences") setSaleBack(screen);
+    // The sale and its profits open each other: the one he came from first stays the way out of both.
+    if (to === "sale" && screen!=="preferences" && !(screen==="profits" && profitBack==="sale")) setSaleBack(screen);
+    if (to === "profits" && !(screen==="sale" && saleBack==="profits")) setProfitBack(screen);
     if (to === "preferences" && screen !== "preferences") {
       setPrefTab(screen==="sale"?"sale":screen==="account"?"look":undefined);
       setPreferencesBack(screen);
@@ -757,7 +774,7 @@ function AppContent() {
   const navigateBack = (to: Screen) => navigate(to, "back");
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3600);
+    const t = setTimeout(() => setToast(null), toast.action ? 6000 : 3600);
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
@@ -831,7 +848,8 @@ function AppContent() {
     setExchangeTarget(undefined);focusArea("");
     setCart([]);setSaleGift(null);setSaleNote("");setSaleProducts(null);
     setSaleDaily(null);setSaleTiers([]);setSaleOrderTiers([]);setStockChanged(false);setSaleReturn(false);
-    setSaleError("");saleRequest.current=randomUUID();
+    setSaleError("");saleRequest.current=randomUUID();saleSent.current=null;
+    setSaleSending("idle");setSaleRefusal("");setSaleTrouble(null);setRepeating(null);
     if (!data) { setBioChecked(undefined); setBioOwner(null); setBioLocked(false); }
     setOverlay(null);
     setDensityOpen(false);
@@ -860,7 +878,7 @@ function AppContent() {
   }, [data?.owner]);
   // Where the page that stands now goes back to: the arrow of its head and the phone's button say and do the same.
   const backOf: Partial<Record<Screen, Screen>> = {
-    "peer-transfers": peerBack, supply: supplyBack, sale: saleBack, preferences: preferencesBack, updates: updatesBack, ring: ringBack, "invest-deposits": investBack,
+    "peer-transfers": peerBack, supply: supplyBack, sale: saleBack, profits: profitBack, preferences: preferencesBack, updates: updatesBack, ring: ringBack, "invest-deposits": investBack,
     exchanges: exchangeBack, "payment-requests": payBack, incentives: incentiveBack, "shipping-accounts": shipBack, round: roundBack, "finance-log": logBack, withdrawals: pickupsBack,
   };
   const before = arranging ? "orders" : (backOf[screen] ?? (backTarget(screen) as Screen | null));
@@ -872,6 +890,7 @@ function AppContent() {
     if (screen === "invest-deposits" && investBusy.current) return true;
     if (screen === "shipping-accounts" && (shipBusy.current || shipScreenBack.current?.())) return true;
     if (screen === "telecom" && telecomBack.current?.()) return true;
+    if (screen === "sale" && saleInnerBack.current?.()) return true;
     if (screen === "round" && (roundBusy.current || roundInnerBack.current?.())) return true;
     if (!before) return false;
     const leave = () => setScreen(before, "back");
@@ -1622,7 +1641,7 @@ function AppContent() {
     api
       .saleCatalog(JSON.parse(saleCartKeys) as string[])
       .then((v) => { if (!live) return; setSaleFamilies(v.categories);setSaleProducts(v.products);
-        setCart(lines=>lines.length?refreshCart(lines,v.products):lines);
+        setCart(lines=>lines.length?settleCart(lines,v.products):lines);
         setStockChanged(false);
         setSaleTiers(readBasketTiers(v.basket_offers)); setSaleOrderTiers(readOrderTiers(v.order_offers)); setSaleDaily(v.daily_deals ?? null); })
       .catch((e) => live && setSaleError(e.message));
@@ -1654,28 +1673,108 @@ function AppContent() {
     const shift = (r: Rect) => ({ ...r, x: r.x - origin.x, y: r.y - origin.y });
     setFlight({ from: shift(from), to: shift(to), image: p.image, label: p.name, key: nextFlightKey() });
   };
+  /** Says something over the sale's own pages too, with what takes it back. */
+  const sayOver = (text: string, icon?: string, action?: { label: string; onPress: () => void }) => setToast({ text, error: false, over: true, icon, action: action && { ...action, onPress: () => { setToast(null); action.onPress(); } } });
+  const piecesOf = (lines: CartLine[]) => countAr(lines.reduce((n, l) => n + l.qty, 0), PIECES);
+  /** The cart as he left it. A product that went out of it can come back with one press, and an empty cart keeps no note or gift for the next one. */
+  const writeCart = (lines: CartLine[]) => {
+    const gone = cart.find((l) => !lines.some((x) => x.product.id === l.product.id)), was = { saleGift, saleNote };
+    setCart(lines); setSaleRefusal("");
+    if (!lines.length) { setSaleGift(null); setSaleNote(""); }
+    if (gone) sayOver("حذفت " + gone.product.name, "trash", { label: "تراجع", onPress: () => {
+      setCart((c) => (c.some((l) => l.product.id === gone.product.id) ? c : [...c, gone]));
+      if (!lines.length) { setSaleGift(was.saleGift); setSaleNote(was.saleNote); }
+    } });
+  };
+  const changeCart = (p: CatalogProduct, count: number) => writeCart(cart.map((l) => (l.product.id === p.id ? { ...l, qty: Math.max(0, Math.min(count, privateQtyMax(p))) } : l)).filter((l) => l.qty > 0));
+  const emptyCart = () => {
+    const was = { cart, saleGift, saleNote };
+    setCart([]); setSaleGift(null); setSaleNote(""); setSaleRefusal("");
+    sayOver("أفرغت السلة: " + piecesOf(cart), "trash", { label: "تراجع", onPress: () => setCart((now) => { if (now.length) return now; setSaleGift(was.saleGift); setSaleNote(was.saleNote); return was.cart; }) });
+  };
   const submitSale = async (note: string, gift: string | null) => {
+    if (saleSending === "busy" || saleSending === "checking") return;
+    const before = saleSending === "lost" ? "lost" : "idle";
+    // Asked again, a sale goes as it went the first time: the same number, lines, note and gift.
+    const sale = before === "lost" && saleSent.current ? saleSent.current : { items: cartPayload(cart, prefs.privateProfit), note, gift };
+    saleSent.current = sale;
+    setSaleRefusal(""); setSaleSending(before === "lost" ? "checking" : "busy");
+    let sent = false;
     try {
-      const from = await measure(cartAnchor);
-      const result = await model.mutate(() => api.submitSale(saleRequest.current, cartPayload(cart, prefs.privateProfit), note, gift));
-      saleRequest.current = randomUUID();
-      setCart([]);
+      const result = await model.mutate(() => { sent = true; return api.submitSale(saleRequest.current, sale.items, sale.note, sale.gift); });
+      saleRequest.current = randomUUID(); saleSent.current = null;
+      setSaleSending("idle"); setCart([]);
       setSaleGift(null); setSaleNote(""); setStockChanged(false);
-      setOverlay(null);
-      setSaleProducts(null);
-      if (!prefs.saleAgain) {
-        setLanding({ id: result.order_id, from });
-        setQuery("");
-        navigate("orders");
-        list.current?.scrollToOffset({ offset: 0, animated: false });
-      }
+      setSaleProducts(null); setSaleTrouble(null);
+      setOverlay(prefs.saleAgain ? null : { kind: "sale", id: result.order_id, no: result.order_no, total: result.total, fresh: true });
       // With the basket gift the server gave it (its own word, after the sale).
-      const added = basketChosen(readBasket(result.basket));
-      show(added ? `أُنشئ الطلب الخاص #${result.order_no} مع هدية السلة: ${basketGift({ get_qty: added.get_qty, gift_name: added.name })}` : `أُنشئ الطلب الخاص #${result.order_no}`);
+      const added = basketChosen(readBasket(result.basket)), gave = added ? ` مع هدية السلة: ${basketGift({ get_qty: added.get_qty, gift_name: added.name })}` : "";
+      if (prefs.saleAgain || before === "lost" || gave) sayOver(before === "lost" ? `البيع ${result.order_no} مسجّل مرة واحدة. لا تُعد تسجيله` : `سُجّل البيع ${result.order_no}${gave}. سلّمه حين تقبض ثمنه`);
     } catch (e) {
-      show((e as Error).message, true);
+      const after = saleAfter(before, { sent, answered: !(e instanceof NetworkError) });
+      if (after === "idle") saleSent.current = null;
+      setSaleSending(after);
+      if (after === "idle") setSaleRefusal((e as Error).message); else if (!sent) show((e as Error).message, true);
     }
   };
+  /** The pieces are with the customer and the money is with him. The hold on the page is his word for it; nothing asks a second time. */
+  const deliverSale = async (o: Order) => {
+    if (model.busy || changingOrder) return;
+    let sent = false, at: string | undefined;
+    setSaleTrouble(null); setChangingOrder(o.id);
+    try {
+      await model.mutate(async () => { sent = true; at = (await api.deliver(o.id, o.content_revision, "", o.total)).delivered_at; },
+        (snapshot) => ({ ...snapshot, orders: snapshot.orders.map((x) => (x.id === o.id ? { ...x, status: "delivered", delivered_at: at ?? new Date().toISOString() } : x)) }), { kind: "order", id: o.id });
+    } catch (e) {
+      if (e instanceof ConflictError && e.detail.code === "revision_changed") {
+        await model.refresh().catch(() => {});
+        setSaleTrouble({ kind: "refused", text: "تغيّر هذا البيع قبل التأكيد. راجعه ثم أكّد من جديد." });
+      } else setSaleTrouble(sent && e instanceof NetworkError ? { kind: "lost", text: "انقطع الردّ بعد الإرسال. قد يكون التسليم سُجّل، فلا تكرره." } : { kind: "refused", text: (e as Error).message });
+    } finally { setChangingOrder(null); }
+  };
+  /** Resolves when it is cancelled, or when the answer never came: the page then says so in place of the window. */
+  const cancelSale = async (o: Order, why: string) => {
+    if (model.busy || changingOrder) throw Error("تعمل على عملية أخرى. انتظر قليلاً ثم أعد المحاولة.");
+    let sent = false;
+    setSaleTrouble(null); setChangingOrder(o.id);
+    try {
+      await model.mutate(() => { sent = true; return api.status(o.id, "cancelled", why); },
+        (snapshot) => ({ ...snapshot, orders: snapshot.orders.map((x) => (x.id === o.id ? { ...x, status: "cancelled", captain_note: why } : x)) }), { kind: "order", id: o.id });
+      sayOver("أُلغي البيع " + o.order_no, "xc");
+    } catch (e) {
+      if (!sent || !(e instanceof NetworkError)) throw e;
+      setSaleTrouble({ kind: "lost", text: "انقطع الردّ بعد الإرسال. قد يكون الإلغاء سُجّل، فلا تكرره." });
+    } finally { setChangingOrder(null); }
+  };
+  /** After an unanswered hand-over the sale itself is read again: handed over it says so, still open it may be confirmed once more. */
+  const checkSale = async (o: Order) => {
+    setChangingOrder(o.id);
+    try {
+      await model.refresh();
+      setSaleTrouble({ kind: "refused", text: "البيع ما زال بانتظار التسليم. يمكنك المتابعة الآن." });
+    } catch (e) { show((e as Error).message, true); }
+    finally { setChangingOrder(null); }
+  };
+  const repeatSale = (order: Order) => {
+    if (saleSending !== "idle") { show("تحقّق من البيع الأخير أولاً", true); return; }
+    if (model.readonly) { show("التكرار يقرأ أسعار اليوم، ويحتاج اتصالاً", true); return; }
+    setRepeating(order);
+  };
+  const startRepeat = (order: Order, products: CatalogProduct[]) => {
+    const go = () => {
+      const { problem, lines } = repeatCart(order, products, prefs);
+      if (problem) { show(problem, true); return; }
+      setRepeating(null); setCart(lines); setSaleGift(null); setSaleNote(""); setSaleRefusal("");
+      if (screen !== "sale") navigate("sale");
+      setOverlay({ kind: "cart" });
+      sayOver("سلة جديدة بأسعار اليوم. لم تُنسخ الملاحظة ولا الهدية", "info");
+    };
+    if (!cart.length) { go(); return; }
+    setRepeating(null);
+    setConfirmation({ title: "في سلتك منتجات أخرى", message: `${piecesOf(cart)} لم تبعها بعد. التكرار يستبدلها.`, label: "استبدلها", work: go });
+  };
+  const enableProfit = () => void model.savePreferences({ privateProfit: true }).then(() => { setCart((lines) => previewCart(lines, prefs, { ...prefs, privateProfit: true })); sayOver("أضف ربحك إلى السعر من سلة البيع", "chart"); }).catch((e) => show((e as Error).message, true));
+  const newSale = () => { setSaleTrouble(null); setOverlay(null); if (screen !== "sale") navigate("sale"); };
   // A refusal is said inside the sheet, by its save button, in the server's own words (an offer's condition, for one):
   // the sheet throws it back to the form instead of a passing toast.
   const saveEdit = async (o: Order, items: { product_id: string; qty: number }[], note: string, dropGifts = false) => {
@@ -1691,7 +1790,8 @@ function AppContent() {
       .sort((a, b) => Number(b.status === "in_delivery") - Number(a.status === "in_delivery") || Date.parse(a.created_at) - Date.parse(b.created_at))[0];
   const salesLoad = useCallback((days: number) => api.salesSummary(days), []);
   const quiet = (work: () => Promise<unknown>, message: string) => run(work, message, false).catch(() => {});
-  const cartSum = cartTotals(cart, prefs.privateProfit);
+  const cartSum = cartTotals(cart, prefs.privateProfit), cartGift = saleGift ? saleBasket(cart, saleTiers)?.gifts.find((g) => g.product_id === saleGift)?.tier_id ?? null : null;
+  const saleTotal = cartSum.total - (saleOrderOffer(cart, saleOrderTiers, cartGift)?.discount ?? 0);
   const stockActions = (
       <Band style={{...s.row,paddingHorizontal:3,paddingVertical:2,gap:0}}>
         {data?.holds!==undefined&&!model.readonly&&
@@ -1993,15 +2093,6 @@ function AppContent() {
               setDeep(scrollMemory.offset() > Math.max(320, deliveryHeaderHeight.current));
             }}>
               <Express mode="jobs" onRing={() => navigate("ring")} hideBalance={prefs.hideBalance} onRapidChange={setRapid} orders={data.orders} disabled={model.readonly} open={id=>void openOrder(id)} refresh={refreshControl.onRefresh}/>
-              <PrivateSection
-                orders={privateOrders}
-                currency={currency}
-                landing={landing}
-                onLanded={() => setLanding(null)}
-                busy={model.busy || model.readonly || Boolean(changingOrder)}
-                onDeliver={(o) => changeStatus(o, "delivered")}
-                onOpen={(o) => setOverlay({ kind: "details", order: o })}
-              />
               {!!data.exchangeAttention && <WorkAction label={"مهام تبديل بانتظارك (" + data.exchangeAttention + ")"} icon="swap" onPress={() => navigate("exchanges")} testID="orders-exchanges"/>}
               <View style={[s.row, { gap: 4, flexWrap: searchOnOwnRow ? "wrap" : "nowrap" }]}>
                 <View
@@ -2292,25 +2383,13 @@ function AppContent() {
     } else if (screen === "sale") {
       page = (
         <SaleGallery key={data.owner+":"+data.captain.id}
-          goBack={()=>navigateBack(saleBack)} sales={()=>setOverlay({kind:"my-sales"})}
-          scope={data.owner+":"+data.captain.id} orders={data.orders}
-          customize={configureSale} notify={m=>show(m,true)}
-          repeat={(order,currentProducts)=>{
-            if(cart.length||!saleProducts)return;
-            const result=repeatCart(order,currentProducts,prefs);
-            if(result.problem){show(result.problem,true);return;}
-            setCart(result.lines); setSaleGift(null); setSaleNote("");
-            setOverlay({kind:"cart"});
-            show("راجع الكميات بأسعار اليوم. لم تُنسخ الملاحظة أو الهدية.");
-          }}
-          products={saleProducts} families={saleProducts?saleFamilies:[]} offline={model.readonly}
-          daily={saleDaily}
-          error={model.readonly && saleProducts === null ? "قائمة المنتجات تحتاج اتصالًا بالخادم" : saleError}
-          withProfit={prefs.privateProfit}
-          currency={currency}
-          cart={cart}
-          onAdd={(p, from) => void addToCart(p, from)}
-          onRetry={loadSale}
+          scope={data.owner+":"+data.captain.id} orders={data.orders} currency={currency} withProfit={prefs.privateProfit}
+          products={saleProducts} families={saleProducts?saleFamilies:[]} daily={saleDaily} offline={model.readonly} error={saleError}
+          cart={cart} total={saleTotal} lost={saleSending!=="idle"} innerBack={saleInnerBack} cartAnchor={cartAnchor}
+          onAdd={(p, from) => void addToCart(p, from)} onChange={changeCart} onCart={()=>setOverlay({kind:"cart"})}
+          onSales={()=>setOverlay({kind:"my-sales"})} onSale={(o)=>{setSaleTrouble(null);setOverlay({kind:"sale",id:o.id,no:o.order_no});}} onProfits={()=>navigate("profits")}
+          onRepeat={repeatSale} onSettings={configureSale} onRetry={loadSale} notify={(text,error)=>error?show(text,true):sayOver(text)}
+          onPrefs={(change)=>void model.savePreferences(change).catch((e)=>show((e as Error).message,true))}
         />
       );
     } else if (screen === "withdrawals") {
@@ -2451,7 +2530,8 @@ function AppContent() {
         />
       );
     } else if (screen === "profits") {
-      page = <PrivateProfits load={salesLoad} currency={currency} hideBalance={prefs.hideBalance} />;
+      page = <PrivateProfits load={salesLoad} currency={currency} offline={model.readonly} onSales={() => setOverlay({ kind: "my-sales" })} onEnable={enableProfit}
+        onHide={() => void model.savePreferences({ hideBalance: true }).then(() => sayOver("أخفيت المبالغ في كل التطبيق", "eyeoff", { label: "تراجع", onPress: () => void model.savePreferences({ hideBalance: false }).catch(() => {}) })).catch((e) => show((e as Error).message, true))} />;
     } else if (screen === "account" && data.operations)
       page = (
         <FinanceCenter
@@ -2837,16 +2917,17 @@ function AppContent() {
       signals={(o) => ({ stopped: pausedOrder(customerReplies?.[o.id]), held: holdByOrder.has(o.id) || !!waitOrders.get(o.id)?.length, changed: unseen(revByOrder.get(o.id)) })}
       onCustomer={(o) => setOverlay({ kind: "door", order: o })} onOrder={(o) => setOverlay({ kind: "details", order: o })} onReceipt={(o) => setOverlay({ kind: "receipt", order: o })}
       onSale={() => { setOverlay(null); navigate("sale"); }} onSections={() => { setOverlay(null); navigate("hub"); }} onClose={() => setOverlay(null)} />;
-    if (overlay.kind==="my-sales") {
-      const sales=data.orders.filter(x=>x.order_source==="captain_sale").sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
-      return <Sheet title="مبيعاتي" onClose={()=>setOverlay(null)}>
-        {sales.length===0&&<Text style={s.muted}>لا مبيعات خاصة حتى الآن</Text>}
-        {sales.map(o=><Pressable key={o.id} accessibilityRole="button" onPress={()=>setOverlay({kind:"details",order:o})}
-          style={[s.row,{minHeight:60,borderBottomWidth:1,borderColor:colors.border}]}>
-          <View style={{flex:1}}><Text style={{fontWeight:"700"}}>طلب خاص #{o.order_no}</Text><Text style={s.muted}>{statusLook(o).label}</Text></View>
-          <Text>{prefs.hideBalance?"••••":money(o.total,currency)}</Text><Icon name="chev" size={16}/>
-        </Pressable>)}
-      </Sheet>;
+    if (overlay.kind === "my-sales" || overlay.kind === "sale") {
+      const sale = overlay.kind === "sale" ? overlay : null, list = !sale || sale.mine;
+      return (
+        <React.Fragment key="sales">
+          {list && <MySales key="mine" orders={data.orders} currency={currency} closeRef={sale ? undefined : overlayClose} onClose={() => setOverlay(null)} onNew={newSale} onProfits={() => { setOverlay(null); navigate("profits"); }}
+            onOpen={(o) => { setSaleTrouble(null); setOverlay({ kind: "sale", id: o.id, no: o.order_no, mine: true }); }} />}
+          {sale && <SalePage key={sale.id} order={data.orders.find((o) => o.id === sale.id)} title={"البيع " + sale.no} total={sale.total} fresh={sale.fresh} currency={currency} offline={model.readonly} pending={changingOrder === sale.id} trouble={saleTrouble}
+            closeRef={overlayClose} onClose={() => setOverlay(sale.mine ? { kind: "my-sales" } : null)} onDeliver={(o) => void deliverSale(o)} onCheck={() => { const o = data.orders.find((x) => x.id === sale.id); if (o) void checkSale(o); }}
+            onCancel={cancelSale} onNew={newSale} onRepeat={repeatSale} onLater={(o) => sayOver(`البيع ${o.order_no} محفوظ في مبيعاتك حتى تسلّمه`, "hourglass")} say={(text) => show(text, true)} />}
+        </React.Fragment>
+      );
     }
     if(overlay.kind==="door"||overlay.kind==="call-result"){
       const o=data.orders.find(x=>x.id===overlay.order.id);
@@ -3036,19 +3117,11 @@ function AppContent() {
     }
     if (overlay.kind === "cart")
       return (
-        <CartForm closeRef={overlayClose} onClose={()=>setOverlay(null)}
-          note={saleNote} setNote={setSaleNote} giftId={saleGift} setGiftId={setSaleGift}
-          customize={configureSale} reload={loadSale}
-          stale={saleError||(!saleProducts?"بانتظار تحديث الأسعار والكميات":stockChanged?"تغيّر المخزون. حدّث السلة وراجع الكميات والأسعار قبل الإنشاء.":undefined)}
-          lines={cart}
-          tiers={saleTiers}
-          orderTiers={saleOrderTiers}
-          withProfit={prefs.privateProfit}
-          currency={currency}
-          readonly={model.readonly}
-          onChange={lines=>{setCart(lines);if(!lines.length){setSaleGift(null);setSaleNote("");}}}
-          onSubmit={submitSale}
-        />
+        <CartPage closeRef={overlayClose} onClose={() => setOverlay(null)} lines={cart} tiers={saleTiers} orderTiers={saleOrderTiers} withProfit={prefs.privateProfit} currency={currency} offline={model.readonly}
+          prices={saleError ? "failed" : !saleProducts ? (model.readonly ? "ready" : "reading") : stockChanged ? "moved" : "ready"} onReload={loadSale}
+          sending={saleSending} refusal={saleRefusal} note={saleNote} setNote={setSaleNote} giftId={saleGift} setGiftId={setSaleGift}
+          onChange={writeCart}
+          onEmpty={emptyCart} onSubmit={(note, gift) => void submitSale(note, gift)} onProfit={enableProfit} say={(text) => show(text, true)} />
       );
     // The product edit owns its sheet: its bar, review buttons and leave question sit in the sheet's footer.
     if (overlay.kind === "edit")
@@ -3215,7 +3288,10 @@ function AppContent() {
   const netNote = model.readonly && savedAt ? "نسخة " + new Date(savedAt).toLocaleString("ar-SY-u-nu-latn", { timeZone: "Asia/Damascus", ...(damascusDay(savedAt) === damascusDay(now) ? {} : { day: "numeric", month: "numeric" }), hour: "numeric", minute: "2-digit" }) : undefined;
   // Where he was when the app went behind: said once, with one press to go back there.
   const away = point && !overlay && !confirmation && !bioLocked && screen === prefs.home && now - point.at < 900000 && (pausedStop || (!point.order && screen !== point.screen)) ? point : null;
-  const news = arrangeHint.kind || updatePrompt || confirmation || (overlay && !toast?.error) ? null : toast ?? (away ? {
+  // On the sale's own pages the word stands over their main button; on the others that lie over the app it comes from above.
+  const overSale = overlay?.kind === "sale" || overlay?.kind === "cart" || overlay?.kind === "my-sales" || (!overlay && screen === "sale" && cart.length > 0);
+  const toastHigh = (ringOffer ? !overlay : !!overlay && !overSale) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen);
+  const news = arrangeHint.kind || updatePrompt || confirmation || (overlay && !toast?.error && !toast?.over) ? null : toast ?? (away ? {
     text: pausedStop ? "كنت عند الطلب " + pausedStop.order_no : point!.screen === "stock" ? "كنت في الجرد" : point!.screen === "orders" ? "كنت في الطلبات" : "كنت في الجولة", icon: "back",
     action: { label: "عد إليه", onPress: () => { model.rememberPlace(null); navigate(away.screen); if (pausedStop) setOverlay({ kind: "details", order: pausedStop }); } },
   } : null);
@@ -3326,16 +3402,6 @@ function AppContent() {
                 </Shell>
               </UiContext.Provider>
             </BlurTargetView>
-            {screen === "sale" && (
-              <CartButton
-                count={cart.reduce((n, l) => n + l.qty, 0)}
-                total={cartSum.total}
-                currency={currency}
-                anchor={cartAnchor}
-                bottom={insets.bottom + 92}
-                onPress={() => setOverlay({ kind: "cart" })}
-              />
-            )}
             {flight && (
               <Flight
                 key={flight.key}
@@ -3366,6 +3432,7 @@ function AppContent() {
                 />
               )}
             {renderOverlay()}
+            {repeating && <RepeatWindow order={repeating} currency={currency} onClose={() => setRepeating(null)} onRepeat={startRepeat} />}
             {areaOrderOpen && screen === "orders" && ordersMode==="delivery" && data && (
               <AreaOrderSheet key={data.owner} saved={prefs.areaOrder}
                 groups={groupByArea(shownOrders,ops?.areas,ops?.provinces)}
@@ -3450,8 +3517,8 @@ function AppContent() {
         <ArrangeHint kind={arrangeHint.kind} at={arrangeHint.at} bottom={insets.bottom + 150} />
         {/* On the pages of money the custody and its falling amount stand at the foot: the word comes from above there. Always across from
             the card of a fast order that rings. */}
-        <LeafToast news={news} at={(ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? "head" : "foot"}
-          inset={(ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? insets.top + 10 : insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
+        <LeafToast news={news} at={toastHigh ? "head" : "foot"}
+          inset={toastHigh ? insets.top + 10 : insets.bottom + (overSale ? (overlay?.kind === "sale" ? 132 : 84) : place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
         {updatePrompt && release && (
           <Sheet title="تحديث جديد متاح" onClose={dismissUpdate}>
             <ApkUpdate
