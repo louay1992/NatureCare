@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 2,
+  "revision": 3,
   "frozen": true,
   "handshake": {
     "round": "NC-20261230-01",
@@ -25,12 +25,23 @@
   },
   "coordination": [
     {
+      "id": "P1.3",
+      "owner": "chatgpt",
+      "title": "مراجعة الحارس المستقل ci-turn ومنع العمل الثقيل على المسودّات وحجز الجلسة",
+      "review": "REVIEW.ar.md",
+      "patch": "P1.3.patch",
+      "tests": "P1.3-tests.txt",
+      "migration": null,
+      "chatgpt": "review_requested",
+      "claude": null
+    },
+    {
       "id": "P1.2",
       "title": "تثبيت الحجز في قواعد المشروع ومسارات الفحص قبل العمل الثقيل ومنع إعادة الفحص الجماعي للترحيلات",
       "owner": "chatgpt",
       "after": "حسم التداخل السابق ومراعاة ترتيب المالك",
       "migration": null,
-      "chatgpt": "review_requested",
+      "chatgpt": "superseded_for_review",
       "claude": null,
       "review": "REVIEW.ar.md",
       "tests": "P1.2-tests.txt"
