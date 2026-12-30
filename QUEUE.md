@@ -11,8 +11,8 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 20,
-  "frozen": true,
+  "revision": 21,
+  "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
     "claude": "NC-20261230-01",
