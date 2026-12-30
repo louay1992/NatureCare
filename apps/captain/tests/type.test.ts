@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { REACH, WEIGHTS, faceOf, lineOf, sizeWithin, widthOf } from "../src/ui/face.ts";
+import { QUIET, amountParts } from "../../../packages/naturecare-ui/src/leaf/figures.ts";
 import { roomStyle, textRoom } from "../../../packages/naturecare-ui/src/textRoom.ts";
 
 /** What a font file says of itself: its line, and the box and the width of single letters. */
@@ -38,7 +39,9 @@ const AMOUNTS = ["0\u00a0ل.س", "87,500\u00a0ل.س", "188,000", "−1,207,500\u
 
 test("the app knows how wide an amount is, in every weight", () => {
   for (const amount of AMOUNTS) {
-    const drawn = Object.values(fonts).map((font) => [...amount].reduce((sum, letter) => sum + font.width(letter.charCodeAt(0)), 0));
+    // The figures in the weight of their line, the currency beside them smaller and in Regular.
+    const drawn = Object.values(fonts).map((font) => amountParts(amount).reduce((wide, part, i) =>
+      wide + [...part].reduce((sum, letter) => sum + (i % 2 ? fonts["Arabic"] : font).width(letter.charCodeAt(0)), 0) * (i % 2 ? QUIET : 1), 0));
     const told = widthOf(amount);
     assert.ok(told >= Math.max(...drawn), `${amount}: ${told} is less than ${Math.max(...drawn)}`);
     assert.ok(told <= Math.max(...drawn) * 1.04, `${amount}: ${told} leaves more room than it needs`);
@@ -106,8 +109,9 @@ test("the room moves nothing around the text", () => {
 
 test("no text of the shared kit is drawn past the one that knows the room", () => {
   const kit = new URL("../../../packages/naturecare-ui/src/", import.meta.url);
-  // Figures alone, words without a line of their own, the web page that installs the marketer's app, and the shared text itself.
-  const own = ["InstallGuide.tsx", "PumpCounter.tsx", "PriceEquation.tsx", "OtpField.tsx", "PlacePicker.tsx", "internal.tsx"];
+  // Figures alone, words without a line of their own, the web page that installs the marketer's app, the currency inside an
+  // amount, and the shared text itself.
+  const own = ["InstallGuide.tsx", "PumpCounter.tsx", "PriceEquation.tsx", "OtpField.tsx", "PlacePicker.tsx", "leaf/text.tsx", "internal.tsx"];
   for (const file of fs.readdirSync(kit, { recursive: true }) as string[]) {
     if (!file.endsWith(".tsx") || own.includes(file)) continue;
     const taken = /import \{([^}]*)\} from "react-native";/.exec(fs.readFileSync(new URL(file, kit), "utf8"))?.[1] ?? "";

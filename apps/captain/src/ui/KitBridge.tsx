@@ -3,6 +3,9 @@
 import React, { useMemo, type ReactNode } from "react";
 import { NatureCareUIProvider, ToastProvider, type UITheme } from "@naturecare/ui";
 import { useMotion, useTheme, UiContext } from "./primitives";
+import { leafOf } from "./palettes";
+import { leafArt } from "./leafArt";
+import icons from "./icon-paths.json";
 import { family } from "./fonts";
 import { REACH } from "./face";
 
@@ -17,7 +20,8 @@ export function KitBridge({ children, topInset = 0 }: { children: ReactNode; top
     brand: colors.primary, brandSoft: colors.soft, onBrand: "#FFFFFF", gold: colors.accent, goldSoft: colors.soft, goldInk: colors.text,
     success: colors.green, successSoft: colors.successFill, warning: colors.warning, warningSoft: colors.warningFill,
     danger: colors.red, dangerSoft: colors.dangerFill, info: colors.info, infoSoft: colors.infoFill,
-    scrim: colors.scrim, font: { regular: family("Arabic"), bold: family("ArabicBold"), reach: REACH },
+    scrim: colors.scrim, font: { regular: family("Arabic"), semi: family("ArabicSemi"), bold: family("ArabicBold"), heavy: family("ArabicHeavy"), reach: REACH },
+    radius: { sm: 15, md: 20, lg: 24, xl: 34 }, leaf: leafOf(colors), icons, leafArt,
     density: prefs.cardDensity === "comfortable" ? "comfortable" : "compact",
     textScale: prefs.font === "large" ? 1.15 : 1,
     // «ليل عميق» keeps a light green for text and its deeper action green for filled surfaces under white text.

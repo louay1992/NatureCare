@@ -1,8 +1,11 @@
 import type { Preferences } from "../domain/preferences";
+import type { LeafColors } from "../../../../packages/naturecare-ui/src/leaf/colors";
 
 interface Palette {
   name: string;
   dark: boolean;
+  /** The leaf's picture: the green one, its blue twin, or a flat ground. */
+  art: LeafColors["art"];
   /** The page, every window, and the inside of a field he writes in. */
   bg: string;
   /** A surface on the page: a card, a panel, an option not chosen. It has no outline: its ground tells it apart. */
@@ -42,6 +45,8 @@ interface Palette {
   infoFill: string;
   /** The green leaf at the head of the main pages: its ground, the gold of its counts, its ivory button, its lit count. */
   leaf: string;
+  /** The dark under the leaf: the shade its paper throws on it, the glass that holds what he touches there. */
+  deep: string;
   gold: string;
   ivory: string;
   onIvory: string;
@@ -63,6 +68,7 @@ export const palettes: Record<Preferences["theme"], Palette> = {
   sun: {
     name: "وضوح تحت الشمس",
     dark: false,
+    art: "flat",
     bg: "#FFFFFF",
     card: "#E9EFF1",
     soft: "#D3E4EC",
@@ -90,6 +96,7 @@ export const palettes: Record<Preferences["theme"], Palette> = {
     info: "#003F60",
     infoFill: "#E4F1FF",
     leaf: "#062B3D",
+    deep: "#08161F",
     gold: "#FFDDBD",
     ivory: "#FFFEF7",
     onIvory: "#062B3D",
@@ -102,6 +109,7 @@ export const palettes: Record<Preferences["theme"], Palette> = {
   cedar: {
     name: "أخضر NatureCare",
     dark: false,
+    art: "leaf",
     bg: "#FFFFFF",
     card: "#ECF5E6",
     soft: "#DCEFD2",
@@ -129,6 +137,7 @@ export const palettes: Record<Preferences["theme"], Palette> = {
     info: "#145E87",
     infoFill: "#E0EFF8",
     leaf: "#0A4A24",
+    deep: "#04301A",
     gold: "#FFE3A1",
     ivory: "#FFFEF7",
     onIvory: "#0A3F1F",
@@ -141,6 +150,7 @@ export const palettes: Record<Preferences["theme"], Palette> = {
   coast: {
     name: "أزرق الساحل",
     dark: false,
+    art: "coast",
     bg: "#FDFEFF",
     card: "#EEF5F8",
     soft: "#DBEAF2",
@@ -168,6 +178,7 @@ export const palettes: Record<Preferences["theme"], Palette> = {
     info: "#2B5C86",
     infoFill: "#E1ECF6",
     leaf: "#143D50",
+    deep: "#04303A",
     gold: "#FFD9C2",
     ivory: "#FFFEF7",
     onIvory: "#143D50",
@@ -180,6 +191,7 @@ export const palettes: Record<Preferences["theme"], Palette> = {
   night: {
     name: "ليل عميق",
     dark: true,
+    art: "leaf",
     bg: "#0A120D",
     card: "#141F18",
     soft: "#1F3627",
@@ -207,6 +219,7 @@ export const palettes: Record<Preferences["theme"], Palette> = {
     info: "#8CC8E6",
     infoFill: "#15303D",
     leaf: "#0A2A17",
+    deep: "#010503",
     gold: "#FFE3A1",
     ivory: "#EAF3E4",
     onIvory: "#0A3F1F",
@@ -219,3 +232,11 @@ export const palettes: Record<Preferences["theme"], Palette> = {
 };
 
 export type { Palette };
+
+/** The same palette, in the words of the shared kit's leaf. */
+export const leafOf = (p: Palette): LeafColors => ({
+  dark: p.dark, art: p.art, bg: p.bg, wash: p.card, tint: p.soft, paper: p.paper, pressed: p.pressed, hair: p.hair, rule: p.rule, field: p.field,
+  text: p.text, muted: p.muted, primary: p.primary, action: p.action, accent: p.accent, onAccent: p.onAccent,
+  green: p.green, greenFill: p.successFill, red: p.red, redFill: p.dangerFill, redAction: p.dangerAction, warn: p.warning, warnFill: p.warningFill, info: p.info, infoFill: p.infoFill,
+  navy: p.navy, leaf: p.leaf, deep: p.deep, gold: p.gold, ivory: p.ivory, onIvory: p.onIvory, lit: p.lit, onLit: p.onLit, bar: p.bar, scrim: p.scrim, shadow: p.shadow,
+});

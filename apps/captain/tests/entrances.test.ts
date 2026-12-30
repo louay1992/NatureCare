@@ -28,12 +28,13 @@ const reviewed: Reviewed[] = [
   [captain + "ShippingSheet.tsx", "WaybillField", "accept", 1, "a mark in the field, driven from JavaScript, which always reports"],
   [captain + "ShippingSwitcher.tsx", "Segment", "dot", 1, "a mark that follows a state: the urgent dot on a tab, which its label also says"],
   [captain + "ShippingSwitcher.tsx", "DirectionalSwap", "v", 1, "read from its first frame: it starts at 0.88"],
+  [captain + "Sheet.tsx", "stepBack", "steppedBack", 1, "the page behind a window, a little smaller: lost, it only stays where it was"],
+  [captain + "Sheet.tsx", "Sheet", "a", 1, "a drag: the window the finger let go of comes back to its place, from where it is seen"],
   [captain + "StockScreen.tsx", "SearchBar", "clear", 1, "a mark that follows what is typed: the cross that empties the search"],
   [captain + "StockScreen.tsx", "Hint", "v", 1, "decoration: the picture of an empty state; its words and button are outside"],
   [captain + "Supply.tsx", "Check", "v", 1, "a mark that follows a state: the row's tick"],
   [captain + "motion.tsx", "PullRefresh", "pull", 2, "a drag: the refresh mark follows the finger"],
   [captain + "motion.tsx", "UpdateBanner", "pulse", 1, "decoration: a halo in a loop behind the banner"],
-  [captain + "primitives.tsx", "SavingMark", "phase", 1, "decoration: three dots bob beside the visible busy label, never below .56 opacity"],
   [captain + "primitives.tsx", "Motion", "a", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
 ];
 const folders = ["apps/captain/src"];

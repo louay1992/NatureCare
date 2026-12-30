@@ -1,0 +1,41 @@
+// How wide an amount stands in Alexandria, so that a long one is smaller from the start and a column of them stands units under units. The
+// face is cut with figures of one width; the numbers here are what its heaviest weight draws. Pure, measured by the captain's tests.
+
+const FIGURE = 0.708, WORD = 0.62;
+const MARKS: Record<string, number> = { ",": 0.26, ".": 0.26, ":": 0.26, " ": 0.27, "\u00a0": 0.27, "-": 0.38, "−": 0.52, "+": 0.52, "%": 1.01, "•": 0.5 };
+export const POUNDS = "ل.س";
+/** The currency beside a figure is written smaller and lighter than it: the figure is what he reads. */
+export const QUIET = 0.74;
+/** In the regular weight, at the size it is written with. */
+const POUNDS_WIDE = 2.24 * QUIET;
+
+/** How wide an amount is at letter size 1. Exact for figures and the currency; for a word beside them it is what its joined letters take on average. */
+export function widthOf(text: string) {
+  const parts = text.split(POUNDS);
+  let wide = (parts.length - 1) * POUNDS_WIDE;
+  for (const letter of parts.join("")) wide += letter >= "0" && letter <= "9" ? FIGURE : letter >= "\u064b" && letter <= "\u0652" ? 0 : MARKS[letter] ?? WORD;
+  return wide;
+}
+
+/** The letter size, `most` at best, at which something `wide` stands whole in `room`. `letters`: how much he and his phone enlarge them. */
+export function sizeWithin(wide: number, room: number, most: number, letters = 1) {
+  return Math.max(11, Math.min(most, Math.floor(room / (wide * letters))));
+}
+
+/** The currency after a figure (or after the dots that hide one), and nothing else: «ل.س» in a sentence about the currency stays as it is. */
+const AFTER = /[\d•][\u00a0 ]ل\.س/;
+/** A text cut where the currency of an amount begins and ends: [words, currency, words, currency, …]. One piece when it holds no amount. */
+export function amountParts(text: string): string[] {
+  if (!text.includes(POUNDS)) return [text];
+  const out: string[] = [];
+  let rest = text;
+  for (;;) {
+    const at = rest.search(AFTER) + 1;
+    if (at < 1) break;
+    const end = at + 1 + POUNDS.length;
+    out.push(rest.slice(0, at), rest.slice(at, end));
+    rest = rest.slice(end);
+  }
+  if (rest || !out.length) out.push(rest);
+  return out;
+}

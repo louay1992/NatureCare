@@ -1,3 +1,4 @@
+export * from "./leaf";
 export { NatureCareUIProvider, useUITheme, useReduceMotion, useSystemReduceMotion, meaningColors, defaultTheme } from "./theme";
 export type { UITheme, Meaning } from "./theme";
 export { duration, ease } from "./motion";

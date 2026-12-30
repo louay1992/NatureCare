@@ -18,20 +18,5 @@ export function lineOf(size: number) {
   return size * (size <= 16 ? 1.6 : size <= 20 ? 1.5 : size <= 26 ? 1.4 : 1.28);
 }
 
-/** What an amount is written with, in letter sizes, as the heaviest weight draws it. */
-const FIGURE = 0.7, WORD = 0.62;
-const MARKS: Record<string, number> = { ",": 0.26, ".": 0.26, ":": 0.26, " ": 0.27, "\u00a0": 0.27, "-": 0.38, "−": 0.52, "+": 0.52, "%": 1.01 };
-const POUNDS = "ل.س", POUNDS_WIDE = 2.66;
-
-/** How wide an amount is at letter size 1. Exact for figures and the currency; for a word beside them it is what its joined letters take on average. */
-export function widthOf(text: string) {
-  const parts = text.split(POUNDS);
-  let wide = (parts.length - 1) * POUNDS_WIDE;
-  for (const letter of parts.join("")) wide += letter >= "0" && letter <= "9" ? FIGURE : letter >= "\u064b" && letter <= "\u0652" ? 0 : MARKS[letter] ?? WORD;
-  return wide;
-}
-
-/** The letter size, `most` at best, at which something `wide` stands whole in `room`. `letters`: how much he and his phone enlarge them. */
-export function sizeWithin(wide: number, room: number, most: number, letters = 1) {
-  return Math.max(11, Math.min(most, Math.floor(room / (wide * letters))));
-}
+/** How wide an amount stands in it (the currency quieter than the figures), and the size at which it is whole in its room. */
+export { widthOf, sizeWithin } from "../../../../packages/naturecare-ui/src/leaf/figures.ts";

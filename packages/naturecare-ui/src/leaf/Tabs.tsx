@@ -1,0 +1,124 @@
+// Parts of one place. `Segments`: two to four short names on one track, and a piece of paper slides under the chosen one. `Strip`: the
+// places of a page, side by side, that run past the edge when they are many; on the green leaf the chosen one is a dark well.
+// The light under the choice is a spring (it answers in 360 ms and never swings past), so a second tap takes it from where it is.
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Pressable, ScrollView, View, type LayoutRectangle, type StyleProp, type ViewStyle } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { rtlRow } from "../internal";
+import { native } from "../motion";
+import { useReduceMotion } from "../theme";
+import { lift, mix, useLeaf } from "./colors";
+import { useDew } from "./Ground";
+import { useOnGround, type Segment } from "./Rows";
+import { PANEL, isBig, leaf } from "./shape";
+import { springOf } from "./spring";
+import { L, useLetters } from "./text";
+
+/** Follows the box of the chosen part, from wherever it is. */
+function useFollow(box: { x: number; width: number } | undefined) {
+  const reduced = useReduceMotion(), x = useRef(new Animated.Value(0)).current, w = useRef(new Animated.Value(0)).current, placed = useRef(false);
+  const left = box?.x, width = box?.width;
+  useEffect(() => {
+    if (left === undefined || width === undefined) return;
+    if (reduced || !placed.current) { x.stopAnimation(); w.stopAnimation(); x.setValue(left); w.setValue(width); placed.current = true; return; }
+    // One clock for both: the width cannot run on the native driver, so neither does.
+    const run = Animated.parallel([Animated.spring(x, { toValue: left, ...springOf("choice"), useNativeDriver: false }), Animated.spring(w, { toValue: width, ...springOf("choice"), useNativeDriver: false })]);
+    run.start();
+    return () => run.stop();
+  }, [left, width, reduced, x, w]);
+  return { x, w };
+}
+
+function CountAfter({ n, color }: { n: number; color: string }) {
+  return <L weight={700} color={color} allowFontScaling={false}>{n > 999 ? "999+" : n}</L>;
+}
+
+export function Segments<K extends string>({ items, value, onChange, label, role = "tab", disabled, style, testID }: {
+  items: Segment<K>[]; value: K; onChange: (key: K) => void; label?: string; role?: "tab" | "radio"; disabled?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
+}) {
+  const c = useLeaf(), ground = useOnGround(), reduced = useReduceMotion(), big = isBig(useLetters());
+  const [width, setWidth] = useState(0);
+  const index = Math.max(0, items.findIndex((item) => item.key === value)), slot = width / Math.max(1, items.length);
+  const at = useRef(new Animated.Value(0)).current, placed = useRef(false);
+  const to = slot * (items.length - 1 - index);
+  useEffect(() => {
+    if (!slot) return;
+    if (reduced || !placed.current) { at.stopAnimation(); at.setValue(to); placed.current = true; return; }
+    const run = Animated.spring(at, { toValue: to, ...springOf("choice"), useNativeDriver: native });
+    run.start();
+    return () => run.stop();
+  }, [to, slot, reduced, at]);
+  const tall = big && items.length >= 3 && items.some((item) => item.count != null);
+  return (
+    <View testID={testID} accessibilityRole={role === "radio" ? "radiogroup" : "tablist"} accessibilityLabel={label} onLayout={(event) => setWidth(event.nativeEvent.layout.width - 8)}
+      style={[rtlRow, { padding: 4, backgroundColor: ground ? mix(c.tint, c.wash, 0.7) : c.wash }, leaf("track"), style]}>
+      {width > 0 && <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 4, bottom: 4, left: 4, width: slot, backgroundColor: c.paper, boxShadow: lift(c), transform: [{ translateX: at }] }, leaf("key")]} />}
+      {items.map((item) => {
+        const on = item.key === value;
+        return (
+          <Pressable key={item.key} testID={item.testID} disabled={disabled || item.disabled} accessibilityRole={role} accessibilityLabel={item.name ?? item.label} onPress={() => { if (!on) onChange(item.key); }}
+            {...(role === "radio" ? { "aria-checked": on, accessibilityState: { checked: on, disabled: !!(disabled || item.disabled) } } : { "aria-selected": on, accessibilityState: { selected: on, disabled: !!(disabled || item.disabled) } })}
+            style={({ pressed }) => [{ flex: 1, minWidth: 0, minHeight: tall ? 58 : 48, alignItems: "center", justifyContent: "center", gap: tall ? 0 : 6, flexDirection: tall ? "column" : "row-reverse", paddingHorizontal: slot && slot < 76 ? 2 : 6,
+              backgroundColor: pressed && !on ? c.pressed : "transparent", opacity: item.disabled ? 0.45 : 1 }, leaf("key")]}>
+            {/* Not selectable: a quick double tap on the web would otherwise highlight the word. */}
+            <L center selectable={false} numberOfLines={2} size={slot && slot < 76 ? 13 : 15} weight={on ? 700 : 400} color={on ? c.primary : c.muted} style={{ lineHeight: undefined }}>{item.label}</L>
+            {item.count != null && <CountAfter n={item.count} color={c.primary} />}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Strip<K extends string>({ items, value, onChange, onLeaf, end, label, edge, inset = 18, style, testID }: {
+  items: Segment<K>[]; value: K; onChange: (key: K) => void; /** Stands on the green leaf. */ onLeaf?: boolean; end?: React.ReactNode; label?: string;
+  /** What stands behind it, for the edges where more is hidden. */ edge?: string; /** The page's margin, which it runs through. */ inset?: number; style?: StyleProp<ViewStyle>; testID?: string;
+}) {
+  const c = useLeaf(), dew = useDew(), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), view = useRef(0), full = useRef(0), offset = useRef(0);
+  const [boxes, setBoxes] = useState<Record<string, LayoutRectangle>>({});
+  const [more, setMore] = useState({ left: false, right: false });
+  const chosen = boxes[value], follow = useFollow(chosen), many = items.length >= 4;
+  const measure = () => {
+    const past = full.current - view.current, next = { left: past > 4 && offset.current > 4, right: past > 4 && offset.current < past - 4 };
+    setMore((was) => (was.left === next.left && was.right === next.right ? was : next));
+  };
+  // The chosen name is always in view, with a little of its neighbour.
+  useEffect(() => {
+    if (!chosen || !view.current || full.current <= view.current) return;
+    const from = offset.current, to = Math.max(0, Math.min(full.current - view.current, chosen.x < from + 40 ? chosen.x - 40 : chosen.x + chosen.width > from + view.current - 40 ? chosen.x + chosen.width - view.current + 40 : from));
+    if (to !== from) scroll.current?.scrollTo({ x: to, animated: true });
+  }, [chosen]);
+  const ground = edge ?? (onLeaf ? undefined : c.bg);
+  return (
+    <View testID={testID} style={[rtlRow, { marginHorizontal: -inset }, style]}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel={label} scrollEventThrottle={32} keyboardShouldPersistTaps="handled"
+          onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.x; measure(); }}
+          onLayout={(event) => { view.current = event.nativeEvent.layout.width; measure(); }}
+          onContentSizeChange={(width) => { const first = !full.current; full.current = width; if (first && width > view.current) { scroll.current?.scrollToEnd({ animated: false }); offset.current = width - view.current; } measure(); }}
+          contentContainerStyle={{ flexGrow: 1, flexDirection: "row-reverse", paddingHorizontal: inset, gap: many ? 2 : 4 }}>
+          {!!chosen && <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: follow.x, width: follow.w }, onLeaf ? dew.well : { backgroundColor: c.tint }, leaf("key")]} />}
+          {items.map((item) => {
+            const on = item.key === value;
+            return (
+              <Pressable key={item.key} testID={item.testID} disabled={item.disabled} accessibilityRole="tab" accessibilityLabel={item.name ?? (item.count != null ? `${item.label}، ${item.count}` : item.label)} aria-selected={on} accessibilityState={{ selected: on }}
+                onLayout={(event) => { const box = event.nativeEvent.layout; setBoxes((was) => (was[item.key]?.x === box.x && was[item.key]?.width === box.width ? was : { ...was, [item.key]: box })); }}
+                onPress={() => { if (!on) onChange(item.key); }}
+                style={({ pressed }) => [rtlRow, { flexGrow: 1, minHeight: 48, minWidth: 48, paddingHorizontal: many ? 10 : 14, justifyContent: "center", gap: 6, backgroundColor: pressed && !on ? (onLeaf ? dew.lit : c.pressed) : "transparent" }, leaf("key")]}>
+                <L selectable={false} numberOfLines={1} size={many ? 15 : 16} weight={on ? 700 : 400} color={onLeaf ? (on ? dew.wellInk : "rgba(255,255,255,0.98)") : on ? c.primary : c.muted} style={{ flexShrink: 0 }}>{item.label}</L>
+                {item.count != null && <CountAfter n={item.count} color={onLeaf ? (on ? dew.wellCount : dew.gold) : c.primary} />}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {!!ground && more.left && <Edge side="left" color={ground} />}
+        {!!ground && more.right && <Edge side="right" color={ground} />}
+      </View>
+      {!!end && <View style={{ paddingLeft: inset }}>{end}</View>}
+    </View>
+  );
+}
+
+function Edge({ side, color }: { side: "left" | "right"; color: string }) {
+  return <LinearGradient pointerEvents="none" colors={side === "left" ? [color, color + "00"] : [color + "00", color]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ position: "absolute", top: 0, bottom: 0, [side]: 0, width: 36 }} />;
+}

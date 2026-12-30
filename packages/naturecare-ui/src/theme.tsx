@@ -3,6 +3,8 @@
 // shared component reads from here. Layout is right-to-left by hand (row-reverse, right-aligned text), as in both apps.
 import React, { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AccessibilityInfo, type ImageSourcePropType } from "react-native";
+import type { LeafColors } from "./leaf/colors";
+import type { LeafArt } from "./leaf/Ground";
 import type { Reach } from "./textRoom";
 
 /** An app's own artwork of the flower (the customer app, owner, 25 December 2026): one picture for the mark, the same
@@ -22,7 +24,7 @@ export type UITheme = {
   scrim: string;
   /** xl: sheets (the app's own sheet corners); falls back to lg. */
   radius: { sm: number; md: number; lg: number; xl?: number };
-  font: { regular?: string; bold?: string; /** Asked of a bold line beside its own face, for letters that face lacks. */ boldWeight?: "700";
+  font: { regular?: string; bold?: string; /** Two more weights, for a face that has them: a name in a list, a figure that is the page. */ semi?: string; heavy?: string; /** Asked of a bold line beside its own face, for letters that face lacks. */ boldWeight?: "700";
     /** A face whose letters go past their line says how far, and every text of the kit gets that room (textRoom.ts). */ reach?: Reach };
   /** Card density chosen by the user in the app (compact cards use tighter padding). */
   density: "comfortable" | "compact";
@@ -46,6 +48,12 @@ export type UITheme = {
   heroEdge?: string;
   /** The app's artwork of the logo, drawn by NatureCareFlower and AnimatedLogo in place of the traced flower. */
   logo?: LogoArt;
+  /** The whole palette of the leaf design (leaf/colors.ts), for an app that has it; without it the leaf's parts take the nearest colours of this theme. */
+  leaf?: LeafColors;
+  /** The app's own icons by name, as paths in a 24 box, for the leaf's parts. */
+  icons?: Readonly<Record<string, string>>;
+  /** The pictures of the green leaf and of the day's flower (leaf/Ground.tsx). */
+  leafArt?: LeafArt;
 };
 
 /** NatureCare light defaults (marketer tokens of 29 Nov 2026); apps override with their active theme. */

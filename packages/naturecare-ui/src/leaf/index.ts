@@ -1,0 +1,16 @@
+// The parts of the leaf design (the captain app, approved by the owner on 29 December 2026): docs/design/captain-redesign on the branch
+// claude/captain-redesign holds the approved pictures and the rules. Read the head of each file for what it is for.
+export { LEAF, PANEL, NOTE, SHEET, PAPER, FIELD, leaf, isBig, gutter, type LeafSize } from "./shape";
+export { SPRING, spring, springOf, type SpringName } from "./spring";
+export { POUNDS, QUIET, amountParts, sizeWithin, widthOf } from "./figures";
+export { alpha, float, glow, lift, mix, toneOf, useLeaf, type LeafColors, type LeafTone } from "./colors";
+export { L, LeafIcon, quietAmounts, useLetters, type LeafWeight } from "./text";
+export { Lit, Squeeze, useSqueeze } from "./press";
+export { Bill, BillTotal, Chip, Count, Facts, Ground, IconTile, Keys, Mark, Note, Progress, RoundButton, Row, Rows, Section, StateWord, useOnGround, type Fact, type Key, type RowProps, type Segment as LeafSegment } from "./Rows";
+export { Segments, Strip } from "./Tabs";
+export { GroundToneProvider, LeafGround, groundOf, useDew, useGroundTone, type Dew, type GroundTone, type LeafArt } from "./Ground";
+export { DayFlower, PaleFlower } from "./Flower";
+export { DewButton, LeafButton, Waiting, type ButtonKind, type ButtonSize, type LeafButtonProps } from "./Button";
+export { BAR_ROOM, BarMelt, LeafBar, type BarStyle, type BarTab } from "./Bar";
+export { LeafPage, LeafScreen, PageFoot, PageFrameProvider, PageHead, PageScroll, PageTool, PaperPage, TitlePair, useGutter, useOnLeaf, usePageEnds, usePageFrame, usePageList, usePageRoom, type Frame, type HeadProps } from "./Page";
+export { litLeaves } from "./bar";
