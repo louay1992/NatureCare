@@ -37,11 +37,11 @@ export function Field({ label, name, help, error, wrong, figures, ltr, optional,
   );
 }
 
-/** Looks for something in the page under it. */
-export function SearchField({ value, onChange, label, placeholder, testID, autoFocus, end, onSubmit, ref }: { value: string; onChange: (text: string) => void; label: string; placeholder?: string; testID?: string; autoFocus?: boolean; end?: React.ReactNode; onSubmit?: () => void; ref?: Written }) {
+/** Looks for something in the page under it. `quiet`: a page that is a search first (every section, the settings) shows it as a leaf, and its edge comes when he writes. */
+export function SearchField({ value, onChange, label, placeholder, testID, autoFocus, end, onSubmit, quiet, ref }: { quiet?: boolean; value: string; onChange: (text: string) => void; label: string; placeholder?: string; testID?: string; autoFocus?: boolean; end?: React.ReactNode; onSubmit?: () => void; ref?: Written }) {
   const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, [on, setOn] = useState(false);
   return (
-    <View style={[rtlRow, { minHeight: 50, paddingRight: 16, paddingLeft: 4, gap: 8, borderWidth: 1.5, borderColor: on ? c.action : c.field, backgroundColor: c.bg, boxShadow: on ? `0px 0px 0px 4px ${alpha(c.action, 0.16)}` : undefined }, leaf("track")]}>
+    <View style={[rtlRow, { minHeight: 50, paddingRight: 16, paddingLeft: 4, gap: 8, borderWidth: 1.5, borderColor: on ? c.action : quiet ? "transparent" : c.field, backgroundColor: quiet && !on ? c.wash : c.bg, boxShadow: on ? `0px 0px 0px 4px ${alpha(c.action, 0.16)}` : undefined }, leaf("track")]}>
       <LeafIcon name="search" size={21} color={c.muted} />
       <TextInput ref={ref} testID={testID} accessibilityLabel={label} placeholder={placeholder ?? label} placeholderTextColor={c.muted} selectionColor={c.action} value={value} onChangeText={onChange} autoFocus={autoFocus} returnKeyType="search" onSubmitEditing={onSubmit}
         onFocus={() => setOn(true)} onBlur={() => setOn(false)}

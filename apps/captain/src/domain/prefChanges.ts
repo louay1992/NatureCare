@@ -6,24 +6,32 @@ import { parseLenses, serializeLenses, lensKeys, lensLabels, sortChoices, type L
 import { parseTabs, tabCatalog } from "./navigation.ts";
 import type { Preferences } from "./preferences.ts";
 
-export type PrefSection = "look" | "nav" | "cards" | "orders" | "delivery" | "money" | "sale";
+export type PrefSection = "look" | "touch" | "nav" | "cards" | "orders" | "delivery" | "money" | "sale";
 
-const onOff = (v: boolean) => (v ? "مفعّل" : "متوقف");
-const shown = (v: boolean) => (v ? "ظاهر" : "مخفي");
+const onOff = (v: boolean) => (v ? "نعم" : "لا");
 const pick = <K extends string>(labels: Record<K, string>) => (v: K) => labels[v] ?? v;
 
-const themes = pick({ cedar: "أخضر NatureCare", coast: "أزرق الساحل", night: "ليل عميق", sun:"وضوح تحت الشمس" });
-const fonts = pick({ normal: "عادي", large: "كبير" });
-const motions = pick({ full: "كاملة", reduced: "مخففة" });
-const homes = pick({ home: "اليوم", orders: "الطلبات", account: "حسابي" });
-const navStyles = pick({ classic: "الشريط الحالي", orb: "المؤشر الدائري", compact: "المدمج" });
-const densities = pick({ comfortable: "مريحة", compact: "متوسطة", dense: "مكثّفة" });
-const cardItems = pick({ compact: "مطوية", detailed: "مفتوحة" });
-const reorders = pick({ drag: "السحب والإفلات", arrows: "الأسهم" });
-const holds = pick({ "2": "ثانيتان", "3": "3 ثوانٍ", "5": "5 ثوانٍ", swipe: "اسحب للتأكيد", tap: "زر تأكيد" });
-const basketViews = pick({ list: "قائمة", tiles: "بطاقات", progress: "حسب الجاهزية" });
-const basketCounts = pick({ kinds: "الأصناف المتبقية", units: "القطع المتبقية" });
-const sides = pick({ left: "يسار", right: "يمين" });
+/** How each choice is called, everywhere it is offered, listed or reviewed. */
+export const choiceNames = {
+  theme: { cedar: "الأخضر", sun: "الشمس", coast: "الساحل", night: "الليل" },
+  font: { normal: "عادي", large: "كبير" },
+  motion: { full: "كاملة", reduced: "مخففة" },
+  home: { home: "الجولة", orders: "الطلبات", account: "حسابي" },
+  navStyle: { classic: "بأسماء", orb: "دائري", compact: "مدمج" },
+  cardDensity: { comfortable: "مريح", compact: "متوازن", dense: "كشف" },
+  cards: { compact: "مطوية", detailed: "مفتوحة" },
+  reorder: { drag: "بالسحب", arrows: "بالأسهم" },
+  deliveryHold: { "2": "ثانيتان", "3": "3 ثوانٍ", "5": "5 ثوانٍ", swipe: "سحب المقبض", tap: "لمسة واحدة" },
+  basketView: { list: "قائمة", tiles: "بطاقات", progress: "حسب ما بقي" },
+  basketCount: { kinds: "الأصناف", units: "القطع" },
+  basketSide: { left: "اليسار", right: "اليمين" },
+  hand: { right: "اليمنى", left: "اليسرى" },
+  quickAction: { log: "سجّل رد الزبون", whatsapp: "رسالة واتساب", page: "أرسل رابط الطلب" },
+  saleLayout: { list: "قائمة", grid: "شبكة" },
+  saleStart: { catalog: "التصنيفات", fav: "المفضّلة", recent: "الأخيرة" },
+  saleMargin: { manual: "بيدي", "5": "\u20665%\u2069", "10": "\u206610%\u2069" },
+} as const;
+const named = <K extends keyof typeof choiceNames>(key: K) => (v: Preferences) => pick(choiceNames[key] as Record<string, string>)(v[key] as string);
 
 type Field = DraftField<Preferences> & { section: PrefSection };
 const field = (section: PrefSection, key: keyof Preferences, label: string, show: (v: Preferences) => string): Field => ({ section, key, label, show });
@@ -34,7 +42,7 @@ const lensFields: Field[] = lensKeys.map((state: LensKey) => {
   return {
     section: "orders",
     key: "lens:" + state,
-    label: `ترتيب «${lensLabels[state]}»`,
+    label: `قائمة «${lensLabels[state]}»`,
     get: read,
     show: (v: Preferences) => {
       const lens = read(v);
@@ -45,46 +53,48 @@ const lensFields: Field[] = lensKeys.map((state: LensKey) => {
   };
 });
 
+const yes = (key: keyof Preferences) => (v: Preferences) => onOff(v[key] as boolean);
+
 export const prefFields: Field[] = [
-  field("look", "theme", "الثيم", (v) => themes(v.theme)),
-  field("look", "font", "حجم النص", (v) => fonts(v.font)),
-  field("look", "motion", "الحركة", (v) => motions(v.motion)),
-  field("look", "telecomSounds", "أصوات الاتصالات", (v) => onOff(v.telecomSounds)),
-  field("look", "haptics", "الاهتزاز عند التفاعل", (v) => onOff(v.haptics)),
-  field("nav", "home", "الشاشة الأولى", (v) => homes(v.home)),
-  field("nav", "navStyle", "شكل القائمة", (v) => navStyles(v.navStyle)),
-  field("nav", "navTabs", "خانات القائمة", (v) => parseTabs(v.navTabs, v.privateProfit).map((id) => tabCatalog[id].label).join("، ")),
-  field("nav", "navPlus", "زر «+» للبيع الخاص", (v) => shown(v.navPlus)),
-  field("cards", "cardDensity", "كثافة البطاقات", (v) => densities(v.cardDensity)),
-  field("cards", "cards", "منتجات الطلب على البطاقة", (v) => cardItems(v.cards)),
-  field("cards", "cardAddress", "العنوان على البطاقة", (v) => shown(v.cardAddress)),
-  field("cards", "cardNote", "ملاحظة الطلب على البطاقة", (v) => shown(v.cardNote)),
-  field("cards", "cardContacts", "أزرار الاتصال على البطاقة", (v) => shown(v.cardContacts)),
-  field("cards", "cardItems", "أسماء المنتجات على البطاقة", (v) => shown(v.cardItems)),
+  field("look", "theme", "ألوان التطبيق", named("theme")),
+  field("look", "font", "حجم النص", named("font")),
+  field("touch", "motion", "الحركة", named("motion")),
+  field("touch", "haptics", "الاهتزاز عند اللمس", yes("haptics")),
+  field("touch", "telecomSounds", "أصوات خدمات الاتصالات", yes("telecomSounds")),
+  field("nav", "navTabs", "خانات الشريط السفلي", (v) => parseTabs(v.navTabs, v.privateProfit).map((id) => tabCatalog[id].label).join("، ")),
+  field("nav", "home", "الشاشة الأولى", named("home")),
+  field("nav", "navStyle", "شكل الشريط السفلي", named("navStyle")),
+  field("nav", "navPlus", "البيع الخاص تحت الزهرة", yes("navPlus")),
+  field("cards", "cardDensity", "حجم البطاقة", named("cardDensity")),
+  field("cards", "cards", "المنتجات داخل البطاقة", named("cards")),
+  field("cards", "cardAddress", "العنوان على البطاقة", yes("cardAddress")),
+  field("cards", "cardNote", "ملاحظة الطلب على البطاقة", yes("cardNote")),
+  field("cards", "cardContacts", "أزرار الاتصال على البطاقة", yes("cardContacts")),
+  field("cards", "cardItems", "المنتجات على البطاقة", yes("cardItems")),
+  field("cards", "swipeOrder", "سحب البطاقة", yes("swipeOrder")),
+  field("cards", "swipeFast", "السحب السريع", yes("swipeFast")),
+  field("cards", "hand", "اليد التي تمسك بها الهاتف", named("hand")),
+  field("cards", "quickAction", "أول إجراء عند الضغط المطوّل", named("quickAction")),
   ...lensFields,
-  field("orders", "reorder", "طريقة الترتيب اليدوي", (v) => reorders(v.reorder)),
-  field("orders", "askPlan", "السؤال عن ملاحظتي ووقتي عند بدء التوصيل", (v) => onOff(v.askPlan)),
-  field("orders", "manualOrders", "ترتيبي اليدوي للطلبات", (v) => (v.manualOrders ? "مخصّص" : "الافتراضي")),
-  field("orders", "areaOrder", "ترتيب مجموعات المناطق", (v) => (v.areaOrder ? "مخصّص" : "الافتراضي")),
-  field("orders", "statusOrder", "ترتيب الحالات", (v) => (v.statusOrder ? "مخصّص" : "الافتراضي")),
-  field("delivery", "deliveryHold", "تأكيد التسليم", (v) => holds(v.deliveryHold)),
-  field("delivery", "basketView", "شكل السلة", (v) => basketViews(v.basketView)),
-  field("delivery", "basketCount", "عدّاد السلة", (v) => basketCounts(v.basketCount)),
-  field("delivery", "basketSide", "جانب الفقاعة", (v) => sides(v.basketSide)),
-  field("delivery", "scanVolumeKey", "زر الصوت يمسح الباركود", (v) => onOff(v.scanVolumeKey)),
-  field("money", "hideBalance", "إخفاء الرصيد على الشاشة", (v) => onOff(v.hideBalance)),
-  field("money", "hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", (v) => onOff(v.hideNotificationAmounts)),
-  field("cards", "hand", "اليد المفضلة", v => v.hand==="right"?"اليمنى":"اليسرى"),
-  field("cards", "quickAction", "اختصار التأكيد الأول", v => ({log:"السجل",whatsapp:"واتساب",page:"صفحة الزبون"})[v.quickAction]),
-  field("cards", "swipeOrder", "سحب الطلب", v => onOff(v.swipeOrder)),
-  field("cards", "swipeFast", "السحب السريع", v => onOff(v.swipeFast)),
-  field("sale", "saleLayout", "عرض المنتجات", v => v.saleLayout === "grid" ? "شبكة" : "قائمة"),
-  field("sale", "saleStart", "بداية البيع", v => ({catalog:"التصنيفات",fav:"المفضّلة",recent:"الأخيرة"})[v.saleStart]),
-  field("sale", "saleMargin", "اقتراح الربح", v => v.saleMargin === "manual" ? "يدوي" : v.saleMargin + "%"),
-  field("sale", "saleQuick", "إضافة بلمسة", v => onOff(v.saleQuick)),
-  field("sale", "saleAvailable", "إخفاء النافد", v => onOff(v.saleAvailable)),
-  field("sale", "saleAgain", "بيع جديد بعد الإنشاء", v => onOff(v.saleAgain)),
-  field("sale", "privateProfit", "إضافة ربحي على البيع الخاص", (v) => onOff(v.privateProfit)),
+  field("orders", "askPlan", "اسألني عن وقتي عند بدء التوصيل", yes("askPlan")),
+  field("orders", "reorder", "كيف ترتّب بيدك", named("reorder")),
+  field("orders", "manualOrders", "ترتيبك اليدوي", (v) => (v.manualOrders ? "موجود" : "بلا")),
+  field("orders", "areaOrder", "ترتيب المناطق", (v) => (v.areaOrder ? "ترتيبك" : "الأصلي")),
+  field("orders", "statusOrder", "ترتيب الحالات", (v) => (v.statusOrder ? "ترتيبك" : "الأصلي")),
+  field("delivery", "deliveryHold", "تأكيد التسليم", named("deliveryHold")),
+  field("delivery", "basketView", "شكل «حسب الصنف» في التجهيز", named("basketView")),
+  field("delivery", "basketCount", "ماذا يعدّ رقم التجهيز", named("basketCount")),
+  field("delivery", "basketSide", "جهة زر التجهيز", named("basketSide")),
+  field("delivery", "scanVolumeKey", "زر الصوت يمسح الباركود", yes("scanVolumeKey")),
+  field("sale", "privateProfit", "إضافة ربحي", yes("privateProfit")),
+  field("sale", "saleMargin", "اقتراح الربح", named("saleMargin")),
+  field("sale", "saleStart", "أول ما يظهر في البيع", named("saleStart")),
+  field("sale", "saleLayout", "شكل منتجات البيع", named("saleLayout")),
+  field("sale", "saleQuick", "إضافة بلمسة", yes("saleQuick")),
+  field("sale", "saleAvailable", "إخفاء النافد", yes("saleAvailable")),
+  field("sale", "saleAgain", "ابدأ بيعاً آخر بعد كل بيع", yes("saleAgain")),
+  field("money", "hideBalance", "إخفاء المبالغ على الشاشة", yes("hideBalance")),
+  field("money", "hideNotificationAmounts", "إخفاء المبالغ في الإشعارات", yes("hideNotificationAmounts")),
 ];
 
 /** The section that holds a change, for the gold dot on its tile. */

@@ -312,9 +312,8 @@ const variants = {
         await screen.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
         await page.getByTestId("custody-scopes").waitFor(); await shot("18-back-to-account");
         await page.getByTestId("open-hub").click();
-        await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
         await page.getByTestId("hub-shipping-accounts").click();
-        await screen.getByRole("button", { name: "رجوع إلى الأقسام", exact: true }).click();
+        await screen.getByRole("button", { name: "رجوع إلى كل الأقسام", exact: true }).click();
         await page.getByTestId("hub-shipping-accounts").waitFor(); await shot("19-back-to-hub");
         // A hidden balance hides every amount, in the lists and in the payment being recorded.
         await page.getByTestId("tab-account").click(); await page.getByTestId("toggle-amounts").click();

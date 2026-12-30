@@ -1019,10 +1019,9 @@ async function unfoldQuick(page, id) {
       console.log("Captain exchange journey passed");
       return;
     }
-    const identity = page.getByTestId("captain-header-identity");
     const identityCard = page.getByTestId("profile-identity");
     const showProfile = async () => {await page.getByTestId("store-card").click();await identityCard.waitFor();};
-    const closeProfile = async () => {await page.getByTestId("sheet-panel").getByRole("button",{name:"إغلاق",exact:true}).click();await identityCard.waitFor({state:"hidden"});};
+    const closeProfile = async () => {await page.getByTestId("profile-screen").getByRole("button",{name:"رجوع إلى كل الأقسام",exact:true}).click();await identityCard.waitFor({state:"detached"});};
     const openSettings = page.getByTestId("open-hub");
     const backToAccount = page.getByRole("button", { name: "رجوع إلى حسابي", exact: true });
     const observeTransition = (destination) => page.evaluate(async (id) => {
@@ -1068,15 +1067,14 @@ async function unfoldQuick(page, id) {
     const entranceFrames = await entering;
     assert.ok(entranceFrames.some(({ x }) => x < -1), "settings enter from the left in RTL");
     assert.ok(entranceFrames.every(({ opacity }) => opacity >= 0.87), "content stays visible throughout the opening");
-    await identity.getByText("محمد التجريبي", { exact: true }).waitFor();
-    await identity.getByText("حلب", { exact: true }).waitFor();
     await showProfile();
     await identityCard.getByText("محمد التجريبي", { exact: true }).waitFor();
-    await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
+    await identityCard.getByText("حلب", { exact: true }).waitFor();
+    await identityCard.getByText("0991234567", { exact: true }).waitFor();
     await page.setViewportSize({ width: 375, height: 812 });
     await page.screenshot({ path: path.join(out, "captain-settings-identity.png") });
     await page.setViewportSize({ width: 812, height: 375 });
-    await identityCard.getByText("حلب · 0991234567", { exact: true }).waitFor();
+    await identityCard.getByText("0991234567", { exact: true }).waitFor();
     await closeProfile();
     await page.setViewportSize({ width: 390, height: 844 });
     const returning = observeTransition("account-screen");
@@ -1130,14 +1128,16 @@ async function unfoldQuick(page, id) {
     assert.ok(reducedFrames.length > 0 && reducedFrames.every(({ x, opacity }) => x === 0 && opacity === 1), "system reduce motion makes the opening immediate");
     ops34 = null;
     staffProvince = null;
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
-    await identity.getByText("حمص", { exact: true }).waitFor();
+    await page.getByTestId("hub-refresh").click();
     await showProfile();
-    await identityCard.getByText("حمص · 0991234567", { exact: true }).waitFor();
+    await identityCard.getByText("حمص", { exact: true }).waitFor();
+    await identityCard.getByText("0991234567", { exact: true }).waitFor();
     await closeProfile();
     staffProvince = "حلب";
-    await page.getByRole("button", { name: "تحديث البيانات", exact: true }).click();
-    await identity.getByText("حلب", { exact: true }).waitFor();
+    await page.getByTestId("hub-refresh").click();
+    await showProfile();
+    await identityCard.getByText("حلب", { exact: true }).waitFor();
+    await closeProfile();
     await page.getByTestId("tab-home").click();
     await home.waitFor();
     if (process.env.CAPTAIN_SETTINGS_MOTION_ONLY === "1") {
@@ -2042,22 +2042,16 @@ async function unfoldQuick(page, id) {
       finishOrderRead();
     }
     const bell = page.getByTestId("notifications-button");
-    const bellPosition = await bell.boundingBox();
+    // «الإشعارات» is a page: what he has not seen first, all of it seen with one touch, and back to where the bell was.
     await bell.click();
-    await page.getByText("تعليم الكل كمقروء").waitFor();
-    const panel = await page.getByTestId("sheet-panel").boundingBox();
-    assert.ok(
-      panel.y > bellPosition.y &&
-        panel.x <= bellPosition.x + bellPosition.width &&
-        panel.x + panel.width >= bellPosition.x,
-      "notification panel opens under its trigger",
-    );
+    const noticesPage = page.getByTestId("notifications-screen");
+    await noticesPage.getByText("جديدة", { exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "notifications.png") });
-    await page
-      .getByRole("button", { name: "تعليم الكل كمقروء", exact: true })
-      .click();
-    await page.getByText("كل الإشعارات مقروءة", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await page.getByTestId("notices-read-all").click();
+    await page.getByTestId("notices-read-all").waitFor({ state: "detached" });
+    await noticesPage.getByText("سابقة", { exact: true }).waitFor();
+    await noticesPage.getByRole("button", { name: /^رجوع إلى / }).click();
+    await noticesPage.waitFor({ state: "detached" });
     await page
       .getByRole("button", { name: "حالة قيد التوصيل", exact: true })
       .click();
@@ -2811,15 +2805,14 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("round-finish").click();
     // «المزيد»: destinations that are not on the bar stay reachable.
     await page.getByTestId("open-hub").click();
-    await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
     await page.getByTestId("hub-withdrawals").waitFor();
     await page.screenshot({ path: path.join(out, "ops-hub.png") });
     // Preferences opened from «الإعدادات» say where back goes, and go there.
     await page.getByTestId("hub-preferences").click();
-    await page.getByRole("button", { name: "رجوع إلى الأقسام", exact: true }).click();
+    await page.getByRole("button", { name: "رجوع إلى كل الأقسام", exact: true }).click();
     await page.getByTestId("hub-screen").waitFor();
     // «جوائز NatureCare Plus»: marketers' Plus rewards use their own delivery task, without entering the sale/cash path.
-    await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز NatureCare Plus",exact:true}).click();
+    await page.getByTestId("hub-screen").getByRole("button",{name:"جوائز Plus",exact:true}).click();
     const club=page.getByTestId("club-rewards-screen"),clubSheet=page.getByTestId("club-sheet");
     await club.getByRole("heading",{name:"جوائز NatureCare Plus",exact:true}).waitFor();
     await club.getByRole("img",{name:"NatureCare Plus",exact:true}).waitFor();
@@ -2904,7 +2897,6 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("hub-screen").waitFor();
     await page.getByTestId("tab-account").click();await page.getByTestId("open-hub").click();
     // Pickups: every state as a filter, the floating custody counter.
-    await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
     await page.getByTestId("hub-withdrawals").click();
     await page.getByTestId("pickup-filter-new").waitFor();
     assert.equal(await page.getByTestId("pickup-filter-all").count(), 0);
@@ -2929,11 +2921,8 @@ async function unfoldQuick(page, id) {
     assert.equal(await page.getByTestId("feed-kind-invest").count(), 0);
     await page.getByTestId("open-hub").click();
     await page.getByTestId("hub-screen").waitFor();
-    const financialHub = page.getByRole("button",{name:"العمليات المالية",exact:true});
-    await financialHub.click();
     await page.getByTestId("hub-payment-requests").waitFor();
     assert.equal(await page.getByTestId("hub-invest-deposits").count(), 0);
-    await page.getByRole("button",{name:"العمل",exact:true}).click();
     await page.getByTestId("hub-exchanges").waitFor();
     // The section is switched on. One deposit of two days ago was corrected by the administration this morning (its
     // correction is the day's first ledger entry); seven requests wait: one taken as asked, one the console edits while
@@ -2977,8 +2966,7 @@ async function unfoldQuick(page, id) {
     // The ways in: «الإعدادات», «اليوم» while something waits, the financial centre, and its notification.
     // The newly available tasks insert a row above the tabs. Wait for this refresh
     // to reach the screen so the control cannot move away between press and release.
-    await page.getByRole("button", { name: "إيداعات المحفظة، 7", exact: true }).waitFor();
-    await financialHub.click();
+    await page.getByRole("button", { name: "إيداعات المحفظة، 7 إيداعات تنتظرك", exact: true }).waitFor();
     await page.getByTestId("hub-invest-deposits").waitFor();
     assert.match(inorm(await page.getByTestId("hub-invest-deposits").innerText()), /إيداعات المحفظة/);
     await page.getByTestId("tab-home").click();
@@ -3338,12 +3326,12 @@ async function unfoldQuick(page, id) {
     await page.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
     // Its notification has its own category and leads to the screen; «رجوع» then names where he came from.
     await page.getByTestId("notifications-button").click();
-    const invPanel = page.getByTestId("sheet-panel");
-    await invPanel.getByRole("button", { name: "إيداعات", exact: true }).click();
-    await invPanel.getByRole("button", { name: "طلب إيداع محفظة NC-DEP-31", exact: true }).click();
+    const invNotices = page.getByTestId("notifications-screen");
+    await invNotices.getByRole("tab", { name: "المال", exact: true }).click();
     await page.screenshot({ path: path.join(out, "invest-notification.png") });
-    await invPanel.getByRole("button", { name: "عرض إيداعات المحفظة", exact: true }).click();
-    await inv.getByRole("button", { name: "رجوع إلى حسابي", exact: true }).click();
+    await invNotices.getByRole("button", { name: /^طلب إيداع محفظة NC-DEP-31/ }).click();
+    await inv.getByRole("button", { name: "رجوع إلى الإشعارات", exact: true }).click();
+    await invNotices.getByRole("button", { name: /^رجوع إلى / }).click();
     await page.getByTestId("custody-card").waitFor();
     await page.getByTestId("quick-invest-deposits").click();
     await inv.getByTestId("invest-empty").waitFor();
@@ -3639,7 +3627,7 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("login-submit").click();
     await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
     // An unset province is not shown as a warning; the phone line stands in.
-    assert.equal(await identity.getByText("المحافظة غير محددة", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("المحافظة غير محددة", { exact: true }).count(), 0);
     // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
     await page.getByTestId("tab-home").click();
     await page.getByTestId("today-calm-card").waitFor();

@@ -76,8 +76,8 @@ test("every destination stays reachable for every preset (bar or «المزيد�
 test("the phone's back button follows each screen's header", async () => {
   const { backTarget } = await import("../src/domain/navigation.ts");
   assert.equal(backTarget("settings"), "hub", "settings open from «متجرك» and return there");
-  assert.equal(backTarget("diagnostics"), "settings");
-  assert.equal(backTarget("ring"), "settings", "«رنين الطلب السريع» falls back to «الأمان والتحديثات»");
+  for (const s of ["diagnostics", "ring", "updates", "profile"]) assert.equal(backTarget(s), "preferences", s + " stands in «الإعدادات»");
+  assert.equal(backTarget("notifications"), "home", "«الإشعارات» opened by a notice itself");
   assert.equal(backTarget("club-rewards"), "hub");
   assert.equal(backTarget("invest-deposits"), "account", "«إيداعات المحفظة» is a money task: it falls back to «حسابي»");
   assert.equal(backTarget("shipping-accounts"), "account", "«الشحن والتسوية» opens from «حسابي» and returns to it");
@@ -96,6 +96,7 @@ test("«إيداعات المحفظة» and «الشحن والتسوية» go b
   assert.equal(openedFrom("account"), "account");
   assert.equal(openedFrom("home"), "home");
   assert.equal(openedFrom("orders"), "orders");
+  assert.equal(openedFrom("notifications"), "notifications", "a notice opened it, and he reads the next one");
   assert.equal(openedFrom("round"), "round", "his payments opened from the statement of his round, back to it");
   for (const s of ["settings", "statement", "shipping-accounts", "invest-deposits", "sale", ""]) assert.equal(openedFrom(s), "account", s || "(none)");
 });

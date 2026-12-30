@@ -1,6 +1,5 @@
 import { StockCount } from "./StockScreen";
-import { Band, LineTab, SaleIntro, Tool } from "./FieldKit";
-import { WorkSections } from "./WorkSections";
+import { Band, LineTab, Tool } from "./FieldKit";
 import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
 import { suggestion, repeatCart, previewCart, refreshCart } from "../domain/salePreset";
 import { liveBus, watchReading, useLiveExpress } from "../services/liveBus";
@@ -42,6 +41,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
+import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import * as Updates from "expo-updates";
 import * as SplashScreen from "expo-splash-screen";
@@ -62,11 +62,10 @@ import {
   useTheme,
   useSystemReducedMotion,
   themes,
-  type Anchor,
   type ScreenMotionKind,
 } from "./primitives";
 import { Login } from "./Login";
-import { activeTab, backLabel as backLabelTo, backTarget, hiddenDestinations, isPlace, openedFrom, pageNames, parseTabs, placeOf, placeOrder, tabCatalog } from "../domain/navigation";
+import { activeTab, backLabel as backLabelTo, backTarget, isPlace, openedFrom, pageNames, parseTabs, placeOf, placeOrder, tabCatalog } from "../domain/navigation";
 import { dayCount } from "../domain/day";
 import { Pocket } from "./Pocket";
 import { HouseToolsProvider, NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell } from "./Shell";
@@ -100,7 +99,15 @@ import {
 import { PreferencesScreen } from "./Preferences";
 import { AnimatedLogo as KitLogo, StateGlyph, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, LeafToast, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier } from "@naturecare/ui";
 import { BrandImage, useBrandSource } from "../services/branding";
-import { NotificationsPanel, notificationUnread } from "./Notifications";
+import { NotificationsPage } from "./Notifications";
+import { Hub } from "./Hub";
+import { ProfilePage } from "./Profile";
+import { hubGroups } from "../domain/hub";
+import type { SettingSection } from "../domain/settings";
+import { bagsLeft, bagsOf } from "../domain/bags";
+import { ago } from "../domain/stand";
+import { noticeUnread, type NoticeWay } from "../domain/notices";
+import { usePhoneNotices } from "../services/usePhoneNotices";
 import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
 import { PeerTransfers } from "./PeerTransfers";
@@ -182,11 +189,10 @@ import {
   canOpenPayment,
   awaitingPayment,
   cashDue,
-  cardTime,
 } from "../domain/model";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { pickingRows, pickingCount, markPrepared } from "../domain/picking";
-import type { CatalogProduct, Order, Snapshot, Status } from "../domain/types";
+import type { CatalogProduct, Notice, Order, Snapshot, Status } from "../domain/types";
 type Diagnostic = { error: string } | { permission: string; configured: boolean; bound: boolean; preview: boolean };
 const permissionText = (p: string) =>
   p === "granted" ? "مسموح" : p === "denied" ? "مرفوض: اسمح بها من إعدادات الجهاز" : p === "undetermined" ? "لم يُطلب بعد" : p;
@@ -208,6 +214,8 @@ type Screen =
   | "settings"
   | "preferences"
   | "diagnostics"
+  | "notifications"
+  | "profile"
   | "ring"
   | "updates"
   | "sale"
@@ -224,7 +232,6 @@ type Screen =
 type Overlay =
   | { kind: "pocket"; order?: undefined; priceMode?: undefined }
   | { kind: "door" | "call-result"; order: Order; priceMode?: undefined; fromDetails?:boolean }
-  | { kind: "profile" }
   | { kind: "my-sales" }
   | {
       kind: "details" | "status" | "price";
@@ -233,7 +240,6 @@ type Overlay =
       /** The status sheet opened on «ملغى» from a card, waiting for the reason. */
       initial?: Status;
     }
-  | { kind: "notifications"; anchor?: Anchor }
   | { kind: "basket" }
   | { kind: "handoff" | "edit"; order: Order; priceMode?: undefined; to?: string }
   // «بانتظار التوفّر»: the routes of one order, and «قائمة الاستلام» of all of them.
@@ -305,6 +311,8 @@ function AppContent() {
       "settings",
       "preferences",
       "diagnostics",
+      "notifications",
+      "profile",
       "ring",
       "updates",
       "sale",
@@ -431,13 +439,7 @@ function AppContent() {
   // An unset province is not shown as a warning in the header: the captain's phone stands in until the admin sets it.
   const province = data?.captain.province || "";
   const captainReach = data?.captain.phone || data?.captain.email || "";
-  // While the launch copy waits for the server, the line under the title says so and names its time: the same height, so
-  // nothing moves when the new data lands.
-  const headerLine = model.opening && data?.keptAt
-    ? "نسخة " + cardTime(new Date(data.keptAt).toISOString()) + " · يجري التحديث"
-    : province;
-  const [hubQuery,findAction]=useState<string|null>(null);
-  const hubSearch=hubQuery!==null;
+  const [hubQuery,findAction]=useState("");
   const captainContactLine = [province, captainReach].filter(Boolean).join(" · ");
   const brandSource = useBrandSource();
   // The actual action decides the direction, even when two screens can both be opened from the tab bar.
@@ -453,7 +455,7 @@ function AppContent() {
     setSeen({ screen, kind });
   }
   const unread =
-    data?.notifications.filter((n) => notificationUnread(n, data.captain.email))
+    data?.notifications.filter((n) => noticeUnread(n, data.captain.email))
       .length || 0;
   // Private sales live in their own section; the shared lists, counts and picking basket leave them out.
   const work = useMemo(() => (data?.orders || []).filter((o) => !isPrivate(o)), [data?.orders]);
@@ -649,10 +651,12 @@ function AppContent() {
   const roundBusy = useRef(false), roundInnerBack = useRef<(() => boolean) | null>(null);
   const [roundWas] = useState(roundLeft);
   const roundClosed = useRoundClosed(data?.owner);
-  const [prefTab,setPrefTab]=useState<"look"|"nav"|"sale"|"orders"|undefined>(undefined);
+  const [prefTab,setPrefTab]=useState<SettingSection|undefined>(undefined);
   const [preferencesBack, setPreferencesBack] = useState<Screen>("account");
-  const [updatesBack, setUpdatesBack] = useState<Screen>("settings");
-  const [ringBack, setRingBack] = useState<Screen>("settings");
+  const [updatesBack, setUpdatesBack] = useState<Screen>("preferences");
+  const [ringBack, setRingBack] = useState<Screen>("preferences");
+  // «كل الأقسام», «الإشعارات», «بطاقتي» and «وصول الإشعارات» go back to where they were opened from.
+  const [aside, setAside] = useState<{ hub: Screen; notifications: Screen; profile: Screen; diagnostics: Screen }>({ hub: "account", notifications: "home", profile: "preferences", diagnostics: "preferences" });
   const [peerBack, setPeerBack] = useState<Screen>("hub");
   // Stock holds: where the supply screen returns to, and a transfer to open on arrival («استلام المناقلة»).
   const [supplyBack, setSupplyBack] = useState<Screen>("orders");
@@ -706,7 +710,9 @@ function AppContent() {
     prefsGuard.current = guard;
   }, []);
   const go = (to: Screen, kind?: ScreenMotionKind) => {
-    if(to==="hub")findAction(null);
+    // Coming back to the sections finds what he searched for as he left it.
+    if (to === "hub" && kind !== "back") findAction("");
+    if ((to === "hub" ? isPlace(screen, myTabs) : to === "notifications" || to === "profile" || to === "diagnostics") && to !== screen && kind !== "back") setAside((was) => ({ ...was, [to]: screen }));
     // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
     if (to === "stock") setStockFilter("all");
     if (to === "sale" && screen === "sale") {
@@ -724,7 +730,7 @@ function AppContent() {
     }
     if (to === "ring" && screen !== "ring") setRingBack(screen);
     if (to === "exchanges" && screen !== "exchanges")
-      setExchangeBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
+      setExchangeBack(screen === "orders" || screen === "home" || screen === "account" || screen === "notifications" ? screen : "hub");
     if (to === "invest-deposits" && screen !== "invest-deposits")
       setInvestBack(openedFrom(screen));
     if (to === "shipping-accounts" && screen !== "shipping-accounts")
@@ -739,7 +745,7 @@ function AppContent() {
       setRoundBack(openedFrom(screen));
     }
     if (to === "incentives" && screen !== "incentives" && screen !== "incentive-orders") {
-      setIncentiveBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
+      setIncentiveBack(screen === "orders" || screen === "home" || screen === "account" || screen === "notifications" ? screen : "hub");
       setIncentiveCycle(null);
     }
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
@@ -766,7 +772,7 @@ function AppContent() {
     // The bell swings once when a new notification arrives (Motion UI 6: ±24°, settles in 760 ms), not on a loop.
     const previous = lastUnread.current;
     lastUnread.current = unread;
-    if (!unread || unread <= previous || !motion || overlay?.kind === "notifications") return;
+    if (!unread || unread <= previous || !motion || screen === "notifications") return;
     if (AppState.currentState !== "active") return;
     Animated.sequence(
       [1, -0.8, 0.55, -0.3, 0.1, 0].map((toValue) =>
@@ -779,7 +785,7 @@ function AppContent() {
       ),
     ).start();
     return () => shake.stopAnimation();
-  }, [unread, motion, shake, overlay?.kind]);
+  }, [unread, motion, shake, screen]);
   // Only a dial launched from an order, followed by a real foreground transition.
   // Never infer that a call connected, and never write on resume.
   const callTicket=useRef<{owner:string;epoch:number;id:string;when:number;left:boolean;phone:string}|null>(null);
@@ -862,7 +868,7 @@ function AppContent() {
   // Where the page that stands now goes back to: the arrow of its head and the phone's button say and do the same.
   const backOf: Partial<Record<Screen, Screen>> = {
     "peer-transfers": peerBack, supply: supplyBack, sale: saleBack, preferences: preferencesBack, updates: updatesBack, ring: ringBack, "invest-deposits": investBack,
-    exchanges: exchangeBack, "payment-requests": payBack, incentives: incentiveBack, "shipping-accounts": shipBack, round: roundBack, "finance-log": logBack, withdrawals: pickupsBack,
+    exchanges: exchangeBack, "payment-requests": payBack, incentives: incentiveBack, "shipping-accounts": shipBack, round: roundBack, "finance-log": logBack, withdrawals: pickupsBack, ...aside,
   };
   const before = arranging ? "orders" : (backOf[screen] ?? (backTarget(screen) as Screen | null));
   /** One step back. A page is asked first: what is on its way to the server keeps him there, and an open part of it closes before the page does. */
@@ -1588,7 +1594,43 @@ function AppContent() {
   };
   const openBell = () => {
     setToast(null);
-    setOverlay({ kind: "notifications", anchor: { x: insets.left + 12, y: insets.top + 8, width: 48, height: 48 } });
+    navigate("notifications");
+  };
+  // Whether this phone lets the app notify him; asked where it is said (the sections, the notices, the settings), and again when he comes back.
+  const phoneNotices = usePhoneNotices(!!data && (screen === "hub" || screen === "notifications" || screen === "preferences" || screen === "settings"));
+  const savedAt = data ? (data.keptAt ?? data.savedAt) : undefined;
+  /** A notice, touched: what it is about. */
+  const openNotice = (way: NoticeWay, notice?: Notice) => {
+    if (!data) return;
+    switch (way.to) {
+      case "order": return void openOrder(way.id!);
+      case "exchange": if (way.id) return openExchange({ owner: data.owner, event: notice?.id ?? way.id, exchange: way.id }); setExchangeTarget(undefined); return navigate("exchanges");
+      case "peer": return openPeer("cash", way.id);
+      case "stock-request": return openPeer("stock", undefined, way.id);
+      case "transfers": return navigate("stock-transfers");
+      case "invoices": return navigate("stock-invoices");
+      case "deposits": return navigate("invest-deposits");
+      case "incentives": return navigate("incentives");
+    }
+  };
+  /** A section of «كل الأقسام», by its name in domain/hub.ts. */
+  const openSection = (id: string) => {
+    switch (id) {
+      case "express": return navigate("home");
+      case "follow": setQuery(""); setFilter("followup"); setLimit(100); if (showShip) chooseMode("delivery"); return navigate("orders");
+      case "orders": if (showShip) chooseMode("delivery"); return navigate("orders");
+      case "shipping": chooseMode("shipping"); return navigate("orders");
+      case "basket": return openBasket();
+      case "peer": return openPeer();
+      case "supply": return openSupply("hub");
+      case "sale": navigate("sale"); if (cart.length) setOverlay({ kind: "cart" }); return;
+      case "my-sales": return setOverlay({ kind: "my-sales" });
+      case "profits": if (prefs.privateProfit) return navigate("profits"); navigate("preferences"); return setPrefTab("sale");
+      case "finance-log": setLedgerQuery({}); return navigate("finance-log");
+      case "statement": setStatementKind("all"); return navigate("statement");
+      case "settings": return navigate("preferences");
+      default: return navigate(id as Screen);
+    }
   };
   /* ---- captain 3.x operations ---- */
   const loadSale = useCallback(() => {
@@ -2528,56 +2570,37 @@ function AppContent() {
       );
     else if (screen === "hub")
       page = (
-        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" testID="hub-screen" stickyHeaderIndices={[0]}>
-          <View style={[s.row,{backgroundColor:colors.bg,gap:4,paddingVertical:1}]}>
-            <Pressable testID="store-card" accessibilityLabel="الملف الشخصي" accessibilityRole="button" onPress={()=>setOverlay({kind:"profile"})} style={[s.row,{flex:1,minHeight:48}]}>
-              <BrandImage style={{width:39,height:39,borderRadius:12}}/>
-              <View testID="captain-header-identity" style={{flex:1,minWidth:0}}>
-                <Text accessibilityRole="header" style={s.pageTitle}>الأقسام</Text>
-                <View style={[s.row,{gap:3}]}><Text style={{fontSize:12,color:colors.muted,flexShrink:1}} numberOfLines={1}>{data.captain.name}</Text><Text style={{fontSize:12,color:colors.muted}}>·</Text><Text style={{fontSize:12,color:colors.muted,flexShrink:1}} numberOfLines={1}>{headerLine}</Text></View>
-              </View>
-            </Pressable>
-            <Tool icon={hubSearch?"x":"search"} label="بحث في الأقسام" onPress={()=>findAction(hubSearch?null:"")}/>
-            <Tool testID="hub-preferences" icon="gear" caption="الإعدادات" label="تفضيلات الكابتن" onPress={()=>navigate("preferences")}/>
-          </View>
-          {!hubSearch&&<SaleIntro pieces={cartSum.pieces}
-            start={()=>{navigate("sale");if(cart.length)setOverlay({kind:"cart"});}}
-            sales={()=>setOverlay({kind:"my-sales"})}
-            profits={()=>{if(prefs.privateProfit)navigate("profits");else{navigate("preferences");setPrefTab("sale");}}}/>}
-          <WorkSections query={hubQuery} search={findAction}>
-            <PrefAction testID="hub-exchanges" icon={<Icon name="swap" size={18}/>} title="مهام التبديل" detail="استلام الأصل وتسليم البديل" badge={data.exchangeAttention} onPress={() => navigate("exchanges")} />
-            <PrefAction testID="hub-club-rewards" icon={<Icon name="gift" size={18}/>} title="جوائز NatureCare Plus" detail="تسليم هدايا المسوّقات" onPress={() => navigate("club-rewards")} />
-            {!model.readonly&&<PrefAction icon={<Icon name="phone" size={18}/>} title="خدمات الاتصالات" detail="شحن رصيد أو دفع فاتورة" onPress={()=>navigate("telecom")}/>}
-            {data.peerAvailable&&<PrefAction testID="hub-send-stock" title="مناقلة مخزون" detail="إرسال أصناف إلى كابتن آخر" icon={<Icon name="boxes" size={18}/>} onPress={()=>openPeer("stock")}/>}
-              {hiddenDestinations(myTabs, prefs.privateProfit).map((id) => (
-                <PrefAction key={id} testID={"hub-" + id} icon={<Icon name={tabCatalog[id].icon} size={18} color={colors.primary} />}
-                  title={id === "withdrawals" ? "طلبات القبض" : tabCatalog[id].label} detail={tabCatalog[id].hint}
-                  badge={id === "withdrawals" ? data.withdrawals?.open.length || 0 : 0} onPress={() => navigate(id as Screen)} />
-              ))}
-            {invest.visible && <PrefAction testID="hub-invest-deposits" icon={<Icon name="walletin" size={18} color={colors.primary} />} title="إيداعات المحفظة" detail="نقد تستلمه لمحفظة صاحبة الطلب ويزيد عهدتك"
-              badge={invest.open} onPress={() => navigate("invest-deposits")} />}
-            <PrefAction testID="hub-incentives" icon={<Icon name="star" size={18} color={colors.primary} />} title="حوافز التوصيل" detail="باقتك في الدورة، حافز الطلب والطلبات المؤثرة"
-              onPress={() => navigate("incentives")} />
-            <PrefAction testID="hub-payment-requests" icon={<Icon name="payout" size={18} color={colors.primary} />} title="تسجيل دفعة" detail="تحويل للشركة أو مصاريف عمل، تؤكدها الإدارة"
-              onPress={() => navigate("payment-requests")} />
-            {showShip && <PrefAction testID="hub-shipping-accounts" icon={<Icon name="truck" size={18} color={colors.primary} />} title="الشحن والتسوية" detail="حساباتك مع شركات الشحن: المقبوض وغير المقبوض والدفعات"
-              onPress={() => navigate("shipping-accounts")} />}
-            {data.peerAvailable && <PrefAction testID="hub-peer" badge={data.peerAttention} icon={<Icon name="swap" size={18} color={colors.primary} />} title="عمليات بين الكباتن" detail="تحويل عهدة أو مخزون إلى كابتن آخر، وما يصلك" onPress={() => openPeer()} />}
-            <PrefAction testID="hub-round" icon={<Icon name="lock" size={18}/>} title="إغلاق الجولة" detail="كشف يومك وعدّ نقدك" onPress={()=>navigate("round")}/>
-            <PrefAction testID="hub-log" icon={<Icon name="wallet" size={18}/>} title="حركات العهدة" onPress={()=>{setLedgerQuery({});navigate("finance-log");}}/>
-            <PrefAction testID="hub-statement" icon={<Icon name="receipt" size={18}/>} title="كشف حساب" onPress={()=>{setStatementKind("all");navigate("statement");}}/>
-            <PrefAction testID="hub-wages" icon={<Icon name="star" size={18}/>} title="أجوري" onPress={()=>{setStatementKind("wages");navigate("statement");}}/>
-            <PrefAction testID="hub-bell" icon={<Icon name="bell" size={18}/>} title="التنبيهات" onPress={openBell}/>
-            <PrefAction testID="hub-updates" icon={<Icon name="refresh" size={18}/>} title="تحديث التطبيق" onPress={()=>navigate("updates")}/>
-          </WorkSections>
-          <View style={[s.row,{justifyContent:"center",flexWrap:"wrap",paddingTop:8}]}>
-            <Tool icon="refresh" label="تحديث البيانات" onPress={()=>void refreshData()} disabled={refreshing}/>
-            <Tool icon="back" label="رجوع إلى حسابي" onPress={()=>navigateBack("account")}/>
-            <Tool icon="shield" testID="hub-settings" label="الأمان والتحديثات" onPress={()=>navigate("settings")}/>
-            <Tool icon="grid" testID="hub-customize-bar" label="تخصيص الشريط" onPress={()=>{navigate("preferences");setPrefTab("nav");}}/>
-          </View>
-        </ScrollView>
+        <Hub query={hubQuery} onQuery={findAction} onOpen={openSection} onSettings={() => navigate("preferences")}
+          onSetting={(setting) => { navigate("preferences"); setPrefTab(setting.section); }}
+          onWay={(way) => (way === "sign-out" ? setLeaving({ settings: 0 }) : way === "shipping" ? (navigate("preferences"), setPrefTab("shipping")) : way === "permissions" ? navigate("diagnostics") : navigate(way))}
+          can={{ shipping: showShip, messages: !!ops, lock: biometric.available() }}
+          bar={myTabs.map((id) => tabCatalog[id].label).join("، ")} onBar={() => { navigate("preferences"); setPrefTab("nav"); }}
+          fresh={{ busy: refreshing, note: refreshing ? "نجلب آخر ما سجّلته الإدارة" : model.readonly ? "بلا اتصال الآن" : savedAt ? (now - Number(new Date(savedAt)) < 60000 ? "محدّثة الآن" : "آخر تحديث " + ago(savedAt, now)) : "نجلب آخر ما سجّلته الإدارة" }}
+          onFresh={() => void refreshControl.onRefresh()} lock={bioOwner && bioOwner === owner ? () => setBioLocked(true) : undefined} refresh={refreshControl}
+          groups={hubGroups({
+            left: counts.in_delivery || 0, fresh: counts.assigned || 0, offers: [...rapid.values()].filter((v) => v === "offered").length, rapid: [...rapid.values()].filter((v) => v === "rapid").length,
+            follow: followSummary.total, bags: bagsLeft(bagsOf(data.orders, model.prepared), (o) => pausedOrder(customerReplies?.[o.id])), pickups: data.withdrawals?.open.length || 0, exchanges: data.exchangeAttention || 0,
+            online: !model.readonly, telecom: true, empty: data.stock.filter((x) => Number(x.qty) - Number(x.reserved || 0) <= 0).length, holds: data.holds?.length || 0, supply: data.holds !== undefined && !model.readonly,
+            peers: !!data.peerAvailable, peerWaits: data.peerAttention || 0, cart: cartSum.pieces, unsold: privateOrders.length, profit: prefs.privateProfit, deposits: invest.open, wallet: invest.visible,
+            shipping: showShip, going: shippingCount, urgent: shippingNeedsYou, unread,
+            update: updates.isReady ? { step: "ready" } : updates.downloading ? { step: "loading", percent: updates.progress * 100 } : release ? { step: "found" } : null, noticesOff: phoneNotices.off,
+          })} />
       );
+    else if (screen === "notifications")
+      page = (
+        <NotificationsPage data={data} changes={latestChanges} hideAmounts={prefs.hideBalance || prefs.hideNotificationAmounts} now={now} locked={model.busy || model.readonly} off={phoneNotices.off} refresh={refreshControl}
+          can={{ exchanges: true, peers: true, stock: true, deposits: invest.visible, incentives: true }} onOpen={openNotice} onReach={() => navigate("diagnostics")} onTurnOn={() => enablePush(false).then(phoneNotices.again)}
+          onRead={async (ids) => {
+            // read_by has no fingerprint in the live digest: the read mark is applied here, with no reload.
+            const me = (data.captain.email || "").toLowerCase();
+            await model.mutate(() => api.markRead(ids), (snap) => ({
+              ...snap,
+              notifications: snap.notifications.map((n) => (ids.includes(n.id) && !(n.read_by || []).includes(me) ? { ...n, read_by: [...(n.read_by || []), me] } : n)),
+            }), "patched");
+          }} />
+      );
+    else if (screen === "profile")
+      page = <ProfilePage data={data} shipping={showShip} version={appVersion} onCopy={(text, said) => void Clipboard.setStringAsync(text).then(() => show(said)).catch(() => show("تعذّر النسخ", true))} />;
     else if (screen === "account")
       page = (
         <AccountScreen
@@ -2666,8 +2689,8 @@ function AppContent() {
     else if (screen === "preferences")
       page = (
         <PreferencesScreen
-          start={prefTab} currency={currency} cart={cart}
-          security={()=>navigate("settings")} profile={()=>setOverlay({kind:"profile"})}
+          start={prefTab as never} currency={currency} cart={cart}
+          security={()=>navigate("settings")} profile={()=>navigate("profile")}
           signOut={()=>setConfirmation({title:"تسجيل الخروج",message:"هل تريد الخروج من حسابك؟",label:"نعم، خروج",danger:true,work:()=>signOut()})}
           preview={destination=>navigate(destination)}
           value={prefs}
@@ -2828,14 +2851,6 @@ function AppContent() {
   }
   function renderOverlay() {
     if (!data || !overlay) return null;
-    if (overlay.kind==="profile")return <Sheet title="الملف الشخصي" onClose={()=>setOverlay(null)}>
-      <Card style={s.row} testID="profile-identity">
-        <KitLogo size={48} once="captain-card" image={brandSource} label={"شعار "+business}/>
-        <View style={{flex:1}}><Text style={s.heading}>{data.captain.name}</Text><Text style={s.muted}>{captainContactLine}</Text></View>
-      </Card>
-      <Text>{business} · كابتن توصيل{showShip?" وشحن":""}</Text>
-      <Text style={s.muted}>{appVersion} · توقيت دمشق</Text>
-    </Sheet>;
     if (overlay.kind === "pocket") return <Pocket orders={work.filter((o) => !isPrivate(o))} haptics={prefs.haptics} sale={prefs.navPlus ? { count: cart.length } : null}
       current={undefined} area={(o) => (o.area_id ? areaById.get(o.area_id)?.name : null)} money={(n) => (prefs.hideBalance ? "••••" : money(n, currency))}
       signals={(o) => ({ stopped: pausedOrder(customerReplies?.[o.id]), held: holdByOrder.has(o.id) || !!waitOrders.get(o.id)?.length, changed: unseen(revByOrder.get(o.id)) })}
@@ -3115,9 +3130,7 @@ function AppContent() {
         key={overlay.kind}
         closeRef={overlayClose}
         title={
-          overlay.kind === "notifications"
-            ? "الإشعارات"
-            : overlay.kind === "basket"
+          overlay.kind === "basket"
               ? "سلة المنتجات"
                 : overlay.kind === "handoff"
                   ? "إسناد الطلب لكابتن آخر"
@@ -3127,37 +3140,9 @@ function AppContent() {
                       ? "تعديل أسعار المنتجات"
                       : "طلب تعديل الإجمالي"
         }
-        anchor={overlay.kind === "notifications" ? overlay.anchor : undefined}
         onClose={() => setOverlay(null)}
       >
-        {overlay.kind === "notifications" ? (
-          <NotificationsPanel
-            changes={latestChanges} maskAmounts={prefs.hideBalance||prefs.hideNotificationAmounts}
-            data={data}
-            busy={model.busy}
-            readonly={model.readonly}
-            onRead={async (ids) => {
-              // read_by has no fingerprint in the live digest: the read mark is applied here, with no reload.
-              const me = (data.captain.email || "").toLowerCase();
-              await model.mutate(() => api.markRead(ids), (snap) => ({
-                ...snap,
-                notifications: snap.notifications.map((n) => (ids.includes(n.id) && !(n.read_by || []).includes(me) ? { ...n, read_by: [...(n.read_by || []), me] } : n)),
-              }), "patched");
-            }}
-            onOrder={(id) => void openOrder(id)}
-            onPeer={(id) => openPeer("cash", id)}
-            onStockRequest={(id) => openPeer("stock", undefined, id)}
-            onTransfer={() => { setOverlay(null); navigate("stock-transfers"); }}
-            onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
-            onInvestDeposits={invest.visible ? () => { setOverlay(null); navigate("invest-deposits"); } : undefined}
-            onExchanges={(n) => {
-              if (n.exchange_id) openExchange({ owner: data.owner, event: n.id, exchange: n.exchange_id });
-              else { setExchangeTarget(undefined); setOverlay(null); navigate("exchanges"); }
-            }}
-            onIncentives={() => { setOverlay(null); navigate("incentives"); }}
-            onEnable={() => enablePush(false)}
-          />
-        ) : overlay.kind === "basket" ? (
+        {overlay.kind === "basket" ? (
           <Basket
             draft={model.packingDraft} onApply={model.applyPackingDraft} setDraft={model.setPackingDraft} draftError={model.draftError}
             key={data.owner} orders={work} prepared={model.prepared} onSave={model.savePrepared}
@@ -3214,7 +3199,6 @@ function AppContent() {
       </Sheet>
     );
   }
-  const savedAt = data ? (data.keptAt ?? data.savedAt) : undefined;
   const netNote = model.readonly && savedAt ? "نسخة " + new Date(savedAt).toLocaleString("ar-SY-u-nu-latn", { timeZone: "Asia/Damascus", ...(damascusDay(savedAt) === damascusDay(now) ? {} : { day: "numeric", month: "numeric" }), hour: "numeric", minute: "2-digit" }) : undefined;
   // Where he was when the app went behind: said once, with one press to go back there.
   const away = point && !overlay && !confirmation && !bioLocked && screen === prefs.home && now - point.at < 900000 && (pausedStop || (!point.order && screen !== point.screen)) ? point : null;
@@ -3224,7 +3208,7 @@ function AppContent() {
   } : null);
   /** The page in the house of the design. A page that is not rebuilt yet stands in it with its old body. */
   const framed = () => {
-    const bell = <PageTool key="bell" testID="notifications-button" icon="bell" label="الإشعارات" hint={unread ? unread + " غير مقروء" : undefined} expanded={overlay?.kind === "notifications"} count={unread || undefined} onPress={openBell}>
+    const bell = <PageTool key="bell" testID="notifications-button" icon="bell" label="الإشعارات" hint={unread ? unread + " غير مقروء" : undefined} count={unread || undefined} onPress={openBell}>
       <Animated.View testID="bell-indicator" style={{ transform: [{ rotate: shake.interpolate({ inputRange: [-1, 1], outputRange: ["-24deg", "24deg"] }) }] }}><Icon name="bell" size={24} color={place ? "#fff" : colors.primary} /></Animated.View>
     </PageTool>;
     const hub = <PageTool key="hub" testID="open-hub" icon="grid" label="كل الأقسام" onPress={() => navigate("hub")} />;

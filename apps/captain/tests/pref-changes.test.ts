@@ -13,18 +13,18 @@ test("captain preferences read in Arabic, one row per change, in section order",
   const draft = { ...defaults, theme: "night" as const, font: "large" as const, cardAddress: false, deliveryHold: "tap" as const, hideBalance: true };
   const changes = draftChanges(defaults, draft, prefFields);
   assert.deepEqual(changes.map((c) => `${c.label}: ${c.before} ← ${c.after}`), [
-    "الثيم: أخضر NatureCare ← ليل عميق",
+    "ألوان التطبيق: الأخضر ← الليل",
     "حجم النص: عادي ← كبير",
-    "العنوان على البطاقة: ظاهر ← مخفي",
-    "تأكيد التسليم: 3 ثوانٍ ← زر تأكيد",
-    "إخفاء الرصيد على الشاشة: متوقف ← مفعّل",
+    "العنوان على البطاقة: نعم ← لا",
+    "تأكيد التسليم: 3 ثوانٍ ← لمسة واحدة",
+    "إخفاء المبالغ على الشاشة: لا ← نعم",
   ]);
   assert.deepEqual(changes.map((c) => sectionOf(c.key)), ["look", "look", "cards", "delivery", "money"]);
 });
 
-test("a swipe confirmation reads as «اسحب للتأكيد» in the review", () => {
+test("a swipe confirmation reads as «سحب المقبض» in the review", () => {
   const changes = draftChanges(defaults, { ...defaults, deliveryHold: "swipe" as const }, prefFields);
-  assert.deepEqual(changes.map((c) => `${c.label}: ${c.before} ← ${c.after}`), ["تأكيد التسليم: 3 ثوانٍ ← اسحب للتأكيد"]);
+  assert.deepEqual(changes.map((c) => `${c.label}: ${c.before} ← ${c.after}`), ["تأكيد التسليم: 3 ثوانٍ ← سحب المقبض"]);
 });
 
 test("each order state's lens is its own change, and undoing one keeps the others", () => {
@@ -50,6 +50,6 @@ test("the bottom bar reads as its tab names; undo takes one field back", () => {
 test("the volume key as the scan trigger is on by default, and turning it off reads in Arabic under «التسليم»", () => {
   assert.equal(defaults.scanVolumeKey, true);
   const changes = draftChanges(defaults, { ...defaults, scanVolumeKey: false }, prefFields);
-  assert.deepEqual(changes.map((c) => `${c.label}: ${c.before} ← ${c.after}`), ["زر الصوت يمسح الباركود: مفعّل ← متوقف"]);
+  assert.deepEqual(changes.map((c) => `${c.label}: ${c.before} ← ${c.after}`), ["زر الصوت يمسح الباركود: نعم ← لا"]);
   assert.equal(sectionOf("scanVolumeKey"), "delivery");
 });

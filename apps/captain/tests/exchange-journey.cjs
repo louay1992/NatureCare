@@ -87,7 +87,6 @@ module.exports = function exchangeJourney() {
     }
     await page.getByTestId("notifications-button").click();
     await page.getByText(notice.title, { exact: true }).click();
-    await page.getByText("تفاصيل مهمة التبديل", { exact: true }).click();
     await page.getByTestId("exchange-notice").getByText("إعادة المحاولة", { exact: true }).waitFor();
     assert.equal(await by("sheet").count(), 0);
     assert.equal(writes.size, 0);
@@ -130,10 +129,9 @@ module.exports = function exchangeJourney() {
     await by("open-74").waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: path.join(out, "captain-exchange-history.png") });
-    // The same old notification may still be in the bell after completion.
-    await page.getByTestId("notifications-button").click();
+    // The same old notification may still be among his notices after completion: the page he came from.
+    await page.getByRole("button", { name: "رجوع إلى الإشعارات", exact: true }).click();
     await page.getByText(notice.title, { exact: true }).click();
-    await page.getByText("تفاصيل مهمة التبديل", { exact: true }).click();
     await page.getByText("لم تعد هذه المهمة متاحة لحسابك.", { exact: true }).waitFor();
     assert.equal(await by("sheet").count(), 0);
     assert.equal(writes.size, 5);

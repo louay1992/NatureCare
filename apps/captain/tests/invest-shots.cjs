@@ -266,14 +266,12 @@ const variants = {
       await shot("02-finance-quick-actions", 900); await fits("finance");
       if (v.full) {
         await page.getByTestId("open-hub").click();
-        await page.getByRole("button",{name:"العمليات المالية",exact:true}).click();
         await page.getByTestId("hub-invest-deposits").scrollIntoViewIfNeeded();
         await shot("03-hub-entry");
-        await page.getByTestId("notifications-button").click();
-        await page.getByTestId("sheet-panel").getByRole("button", { name: "إيداعات", exact: true }).click();
-        await page.getByTestId("sheet-panel").getByRole("button", { name: "طلب إيداع محفظة NC-DEP-31", exact: true }).click();
+        await page.getByTestId("hub-notifications").click();
+        await page.getByTestId("notifications-screen").getByRole("tab", { name: "المال", exact: true }).click();
         await shot("04-notification");
-        await page.getByTestId("sheet-panel").getByRole("button", { name: "عرض إيداعات المحفظة", exact: true }).click();
+        await page.getByTestId("notifications-screen").getByRole("button", { name: /^طلب إيداع محفظة NC-DEP-31/ }).click();
       } else await (await unfoldQuick(page, "quick-invest-deposits")).click();
 
       // ───── The list ─────
