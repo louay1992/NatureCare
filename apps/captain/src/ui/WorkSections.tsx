@@ -1,12 +1,7 @@
-import React, { useCallback, useState } from "react";
-import { Modal, Pressable, TextInput, View } from "react-native";
-import { NoteCounter, PrefAction, Segmented } from "@naturecare/ui";
-import { usePackHaptic } from "./Packs";
-import { Icon, Sheet, Text, useTheme } from "./primitives";
-import { cashNotes, notesTotal } from "../domain/round-count";
-import { actualCount } from "../domain/round-review";
-import { money } from "../domain/model";
-
+import React, { useState } from "react";
+import { Pressable, TextInput, View } from "react-native";
+import { PrefAction } from "@naturecare/ui";
+import { Icon, Text, useTheme } from "./primitives";
 import { matchesEntry } from "../domain/directory";
 
 type Entry = React.ReactElement<React.ComponentProps<typeof PrefAction>>;
@@ -72,72 +67,4 @@ export function WorkSections({children,query,search}:{children:React.ReactNode;q
       </Pressable>)}
     </View>:<Text style={s.muted}>{tab===-2&&!finding?"أنهيت كل المهام":"لا نتائج. جرّب اسم الإجراء أو جزءاً منه."}</Text>}
   </View>;
-}
-
-export function CashMatch({balance,currency,split,ledger,onRound}:{
-  balance:number;currency:string;split:{delivery:number;shipping:number}|null;ledger:()=>void;
-  /** The count of his round alone, where the parts that are not in his hand stand apart. */
-  onRound:()=>void;
-}) {
-  const {s,colors}=useTheme();
-  const [open,setOpen]=useState(false);
-  const [value,setValue]=useState("");
-  const [scope,setScope]=useState<"all"|"delivery"|"shipping">("all");
-  const [notes,byNote]=useState(false);
-  const [counts,setCounts]=useState<Record<string,number>>({});
-  const haptic=usePackHaptic();
-  // What the clearing took away stays at hand until he counts again.
-  const [cleared,setCleared]=useState<{value:string;counts:Record<string,number>}|null>(null);
-  const onNote=useCallback((note:number,n:number)=>{setCleared(null);setCounts(({[note]:_was,...rest})=>n?{...rest,[note]:n}:rest);},[]);
-  const expected=!split||scope==="all"?balance:split[scope];
-  const counted=notes?notesTotal(counts)||null:actualCount(value);
-  const diff=counted==null?null:(Math.round(counted*100)-Math.round(expected*100))/100;
-  const verdict=(notes?counted===null:!value.trim())?"":diff===null?"راجع المبلغ":diff===0?"مطابق تماماً":(diff>0?"زيادة ":"نقص ")+money(Math.abs(diff),currency);
-  const clear=()=>{setValue("");setCounts({});};
-  const wipe=()=>{
-    if(cleared){setValue(cleared.value);setCounts(cleared.counts);setCleared(null);return;}
-    if(!value&&!Object.keys(counts).length)return;
-    setCleared({value,counts});clear();
-  };
-  const close=()=>{setOpen(false);clear();setCleared(null);setScope("all");byNote(false);};
-  return <>
-    <Pressable accessibilityRole="button" testID="cash-match" accessibilityLabel="مطابقة النقد" onPress={()=>setOpen(true)} style={[s.card,s.row,{flex:1,minHeight:65,padding:8,gap:6}]}>
-      <View style={{backgroundColor:colors.soft,width:39,height:39,alignItems:"center",justifyContent:"center",borderRadius:13}}>
-        <Icon name="calc" size={21}/></View>
-      <View style={{flex:1}}><Text style={{fontWeight:"700",fontSize:14,color:colors.primary}}>طابق النقد</Text><Text style={{fontSize:12,color:colors.muted}}>عدّ وتحقّق</Text></View>
-    </Pressable>
-    {open&&<Modal visible transparent onRequestClose={close}>
-      {/* What must be with him, and how far he is from it, stay in view while he counts. */}
-      <Sheet edge title="مطابقة النقد" onClose={close} footer={<View style={{gap:8}}><View testID="cash-match-verdict" accessibilityLiveRegion="polite" style={[s.row,{gap:10,flexWrap:"wrap"}]}>
-        <Text style={{flexGrow:1,fontSize:15,fontWeight:"700",color:verdict?diff===0?colors.green:colors.warning:colors.muted,fontVariant:["tabular-nums"]}}>{verdict||"لم تعدّ بعد"}</Text>
-        <Text style={[s.muted,{fontSize:13,fontVariant:["tabular-nums"]}]}>المطلوب {money(expected,currency)}</Text>
-      </View><View style={[s.row,{gap:8}]}>
-        <Pressable accessibilityRole="button" onPress={()=>{close();ledger();}} style={[s.row,{flex:1.55,minHeight:50,gap:6,backgroundColor:colors.action,borderRadius:14,justifyContent:"center"}]}>
-          <Icon name="receipt" size={17} color="#fff"/><Text style={{fontWeight:"700",color:"#fff"}}>راجع الحركات</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" testID="cash-match-clear" onPress={wipe} style={[s.row,{flex:1,minHeight:50,gap:6,backgroundColor:colors.soft,borderRadius:14,justifyContent:"center"}]}>
-          <Icon name={cleared?"undo":"refresh"} size={17}/><Text style={{fontWeight:"700",color:colors.primary}}>{cleared?"تراجع":"مسح"}</Text>
-        </Pressable>
-      </View></View>}>
-      <View style={[s.row,{backgroundColor:colors.soft,borderRadius:12,padding:9,gap:7}]}>
-        <Icon name="info" size={15}/>
-        <Text style={{fontSize:13,flex:1,color:colors.primary}}>أدخل نقد الشركة الذي معك فقط، بعد فصل أجورك وأموالك الشخصية.{split?" اختر العهدة التي تعدّها.":""}</Text>
-      </View>
-      {split&&<Segmented label="العهدة" value={scope} maxInTrack={3} onChange={(v)=>{clear();setCleared(null);setScope(v);}}
-        options={[{key:"all",label:"العهدتان"},{key:"delivery",label:"التوصيل"},{key:"shipping",label:"الشحن"}]}/>}
-      <Segmented label="طريقة العد" value={notes?"notes":"sum"} onChange={v=>byNote(v==="notes")}
-        options={[{key:"sum",label:"مبلغ واحد"},{key:"notes",label:"حسب الفئات"}]}/>
-      <Text style={{fontWeight:"700"}}>النقد الموجود</Text>
-      {notes?<View style={{gap:6}}>
-        <View style={[s.card,{paddingVertical:2}]}><NoteCounter testID="cash-note" notes={cashNotes} counts={counts} onChange={onNote} format={n=>money(n,"")} onHaptic={haptic}/></View>
-        <Text>المجموع {money(counted??0,currency)}</Text>
-      </View>:<TextInput style={s.input} accessibilityLabel="النقد المعدود" placeholder="النقد المعدود" placeholderTextColor={colors.muted}
-        keyboardType="decimal-pad" maxLength={14} onChangeText={v=>{setCleared(null);setValue(v);}} value={value}/>}
-      <Text style={[s.muted,{fontSize:13}]}>للمقارنة فقط، ولا تُجرى تسوية تلقائياً. المطلوب هنا كل ما عليك للإدارة، ومنه ما ليس في يدك: ما دفعه الزبائن إلى حسابك بشام كاش، وما سدّدته وينتظر التأكيد، وتحصيل شحن لم تستلمه.</Text>
-      <Pressable testID="cash-match-round" accessibilityRole="button" onPress={()=>{close();onRound();}} style={({pressed})=>[s.row,{minHeight:48,gap:8,opacity:pressed?.65:1}]}>
-        <Icon name="lock" size={17} color={colors.primary}/><Text style={{flex:1,fontWeight:"700",fontSize:14,color:colors.primary}}>عدّ نقد جولتك من «إغلاق الجولة»</Text><Icon name="leftArrow" size={14} color={colors.primary}/>
-      </Pressable>
-      </Sheet>
-    </Modal>}
-  </>;
 }

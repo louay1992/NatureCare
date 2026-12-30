@@ -1,7 +1,7 @@
 // The parts every inner page is laid out with (the captain app's design, approved 29 December 2026). A surface is for one thing: a bill,
 // the bag, a custody. An act or a place is a line on the paper itself: its icon stands on a leaf when it can be pressed, bare when it only
 // tells. Nothing has an outline, and nothing is ruled off but a total.
-import React, { createContext, useContext } from "react";
+import React, { createContext, useContext, useState } from "react";
 import { Image, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
 import { toneOf, useLeaf, type LeafTone } from "./colors";
@@ -77,6 +77,8 @@ export type RowProps = {
 /** One line: what it is, one small line about it, and what stands at its end. */
 export function Row({ title, note, icon, tone, image, end, onPress, label, hint, mark, on, disabled, chevron, titleColor, noteColor, children, testID, style, numberOfLines }: RowProps) {
   const c = useLeaf(), ground = useOnGround(), big = isBig(useLetters()), { width } = useWindowDimensions();
+  // A picture that does not come (no line, a link that died) leaves its place to the icon, where one was given.
+  const [lost, setLost] = useState(false), picture = !!image && !(lost && !!icon);
   const under = big && end != null && !!note;
   const small = note ? <L size={13} color={noteColor ?? c.muted} style={{ marginTop: 3, lineHeight: undefined }}>{note}</L> : null;
   const words = (
@@ -89,7 +91,7 @@ export function Row({ title, note, icon, tone, image, end, onPress, label, hint,
   );
   const body = (
     <>
-      {image ? <Image source={image} style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} accessibilityIgnoresInvertColors /> : icon ? <IconTile icon={icon} tone={tone} bare={!onPress && !tone} /> : null}
+      {picture ? <Image source={image} onError={() => setLost(true)} style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} accessibilityIgnoresInvertColors /> : icon ? <IconTile icon={icon} tone={tone} bare={!onPress && !tone} /> : null}
       {words}
       {under && width <= 345 ? null : ending(end)}
       {mark && <Mark kind={mark} on={!!on} />}

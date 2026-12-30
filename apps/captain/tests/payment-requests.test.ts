@@ -3,7 +3,7 @@
 // the server's own words, and describe each state.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
+import { keepForPickups, lostReply,
   draftErrors, firstDraftError, noteNeed, parseAmount, proofFileName, proofNeed, requestRefusal, requestRoom, requestState,
   requestTitle, showScope, submitPayload, submittedText, validRequestsPage, visibleRows,
   type PaymentRequestRow, type RequestDraft,
@@ -90,4 +90,17 @@ test("payment requests: states, titles, tabs and refusals read as he would say t
   assert.equal(requestRefusal(new Error("boom")), "تعذّر حفظ الطلب. أعد المحاولة.");
   assert.equal(proofFileName("transfer", "shamcash", "image/png", 5), "payment-shamcash-5.png");
   assert.equal(proofFileName("expense", null, "image/jpeg", 5), "payment-expense-5.jpg");
+});
+
+test("payment requests: a lost reply is told apart from a refusal, so the same request is asked about and not written again", () => {
+  assert.equal(lostReply(new Error("تعذّر الاتصال بالخادم")), true);
+  assert.equal(lostReply(new Error("TypeError: Failed to fetch")), true);
+  assert.equal(lostReply(new Error("المبلغ يتجاوز رصيدك المطلوب حالياً (100,000)")), false);
+  assert.equal(lostReply(new Error("boom")), false);
+});
+
+test("payment requests: what the pickups he still has to pay need from his custody is told before he settles it all", () => {
+  assert.deepEqual(keepForPickups(152500, []), { need: 0, free: 152500 });
+  assert.deepEqual(keepForPickups(152500, [100000, 40000]), { need: 140000, free: 12500 });
+  assert.deepEqual(keepForPickups(50000, [100000]), { need: 100000, free: 0 });
 });

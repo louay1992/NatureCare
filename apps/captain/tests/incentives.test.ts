@@ -59,14 +59,17 @@ test("the celebration names its tier, shows the gain on a climb, and hides every
   const gold: IncentiveCelebration = { cycle_id: "c", tier: tiers[2], first: false, ratio_display: 90, delivered: 90, denominator: 100, per_order: 2000,
     bonus: 10000, previous_per_order: 1500, expected: 190000, currency: "ل.س", ends_at: "2027-01-13T09:00:00Z" };
   const text = celebrationText(gold);
-  assert.equal(text.title, "مبروك يا كابتن! وصلت للباقة الذهبية");
+  assert.equal(text.title, "بلغت الباقة الذهبية");
   assert.match(text.body, /90% \(90 من 100\)/);
   assert.match(text.body, /بزيادة 500 ل\.س/);
   assert.match(text.body, /10,000 ل\.س حافزاً إضافياً مرة واحدة/);
   assert.match(text.note, /190,000 ل\.س/);
   assert.match(text.note, /13 كانون الثاني/);
   const hidden = celebrationText(gold, true);
-  assert.doesNotMatch(hidden.body + hidden.note, /2,000|500|10,000|190,000/);
+  assert.doesNotMatch(hidden.body + hidden.note, /2,000|500|10,000|190,000|•/, "no row of dots either: it says that they are hidden");
+  assert.match(hidden.body, /ارتفع حافزك عن كل طلب/);
+  assert.match(hidden.body, /حافز إضافي مرة واحدة/);
+  assert.match(hidden.note, /المبالغ مخفية/);
   assert.equal(celebrationText({ ...gold, first: true, previous_per_order: null }).eyebrow, "أول باقة في هذه الدورة");
   assert.doesNotMatch(celebrationText({ ...gold, bonus: 0 }).body, /إضافي/);
 });
@@ -78,7 +81,9 @@ test("the celebration waits for a calm moment and the cards offer the right acti
   assert.equal(calmMoment({ ...calm, loaded: false }), false);
   assert.equal(calmMoment({ ...calm, screen: "sale" }), false, "a draft is never interrupted");
   const item: IncentiveItem = { order_id: "o", order_no: 7, class: "late", reason: "", section: "act", ref_at: null, due_at: null, area: null, status: "no_answer", last_status: null, last_note: null, last_at: null, reviewed: false, objection: null };
-  assert.deepEqual(itemActions(item, true), ["call", "whatsapp", "remind", "postpone", "decision", "details"]);
+  assert.deepEqual(itemActions(item, true), ["call", "whatsapp", "remind", "postpone", "decision", "details", "objection"], "a late order may be asked about while the cycle runs, as the server allows");
+  assert.deepEqual(itemActions({ ...item, objection: "open" }, true), ["call", "whatsapp", "remind", "postpone", "decision", "details"]);
+  assert.deepEqual(itemActions({ ...item, class: "on_time" }, true), ["call", "whatsapp", "remind", "postpone", "decision", "details"], "nothing counts against him: nothing to ask");
   assert.deepEqual(itemActions({ ...item, section: "waiting" }, true), ["details", "call"]);
   assert.deepEqual(itemActions(item, false), ["details", "objection"]);
   assert.deepEqual(itemActions({ ...item, objection: "open" }, false), ["details"]);

@@ -200,3 +200,13 @@ export function requestRefusal(error: unknown) {
   if (/[؀-ۿ]/.test(message)) return message;
   return "تعذّر حفظ الطلب. أعد المحاولة.";
 }
+/** The answer never came: the request may have reached the administration, so it is asked about with the same reference. */
+export function lostReply(error: unknown) {
+  const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? "");
+  return /تعذّر الاتصال|network|fetch|timeout|connection|STALLED/i.test(message);
+}
+/** The pickups he still has to pay come out of the same custody: what they need, and what he can settle and still pay them. */
+export function keepForPickups(room: number, amounts: number[]) {
+  const need = Math.round(100 * amounts.reduce((sum, n) => sum + Number(n), 0)) / 100;
+  return { need, free: Math.max(0, Math.round(100 * (room - need)) / 100) };
+}

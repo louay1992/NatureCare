@@ -71,7 +71,13 @@ import { dayCount } from "../domain/day";
 import { Pocket } from "./Pocket";
 import { HouseToolsProvider, NEWS_OVER_BAR, NEWS_OVER_EDGE, OldPage, Shell } from "./Shell";
 import { drawsItself } from "./ownPages";
-import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
+import { FinanceCenter, type AccountWays } from "./Finance";
+import { AccountScreen, LedgerScreen } from "./FinanceBefore";
+import { LedgerScreen as CustodyLedger } from "./FinanceLog";
+import { StatementScreen } from "./FinanceStatement";
+import { innerBack } from "./InnerPages";
+import type { PaymentsStart } from "./PaymentRequests";
+import type { RoundStart } from "./RoundClose";
 import { RoundCloseScreen, roundLeft, useRoundClosed } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
 import { CaptainBoot } from "./AnimatedLogo";
@@ -90,11 +96,7 @@ import {
   sortChoices, type Lens,
 } from "../domain/lens";
 import { OrderDetails, PriceForm, StatusForm, Confirm, type AttemptExtra } from "./forms";
-import {
-  AccountScreen,
-  StockScreen,
-  LedgerScreen,
-} from "./screens";
+import { StockScreen } from "./screens";
 import { PreferencesScreen } from "./Preferences";
 import { AnimatedLogo as KitLogo, StateGlyph, ChangeRow, basketChosen, basketGift, changesCount, PrefAction, PrefDraftFooter, PrefGroup, PrefRow, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, LeafToast, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier } from "@naturecare/ui";
 import { BrandImage, useBrandSource } from "../services/branding";
@@ -132,8 +134,8 @@ import { PickupListView, WaitFollowEntry, WaitPanel } from "./WaitSupply";
 import {ClubRewards} from "./ClubRewards";
 import { InvestDepositsScreen } from "./InvestDeposits";
 import { PaymentRequestsScreen } from "./PaymentRequests";
-import { AffectingOrders, IncentivesScreen, type IncentiveAction } from "./Incentives";
-import { IncentiveCelebrationWindow, SavedOrderWindow, useIncentiveCelebration } from "./IncentiveCelebration";
+import { AffectingOrders, IncentivesScreen, type GroupCounts, type IncentiveAction } from "./Incentives";
+import { IncentiveCelebrationNote, SavedOrderNote, useIncentiveCelebration } from "./IncentiveCelebration";
 import { calmMoment, type OrdersGroup } from "../domain/incentives";
 import { deviceId } from "../services/deviceReport";
 import { ShippingSettlementScreen } from "./ShippingSettlement";
@@ -152,6 +154,7 @@ import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, Revision
 import { ManagedPaymentSheet } from "./ManagedPaymentSheet";
 import { PaymentConfirmSheet, PaymentMethodSheet } from "./PaymentSheets";
 import type { PaymentResult } from "../services/api";
+import { periodRange } from "../domain/money-view";
 import { damascusDay, followupsByOrder, groupByArea, unseen, isDue, isPostponedAway, type Decision, type Followup, type Operations } from "../domain/operations34";
 import { messageFor } from "../domain/whatsapp";
 import { FlashFrame } from "./motion";
@@ -270,6 +273,8 @@ const filters: { key: OrderFilter; label: string }[] = [
   ...statusFilters.slice(2).map((key) => ({ key, label: statuses[key].label })),
 ];
 let flightNumber=0;
+/** The last seven days, for a log that is opened on one kind of movement. */
+const lastWeek = () => periodRange("week", { from: "", to: "" }, damascusDay());
 function nextFlightKey(){return ++flightNumber;}
 function AppContent() {
   const model = useCaptain(),
@@ -645,7 +650,7 @@ function AppContent() {
   // «إغلاق الجولة»: where it was opened from, and the statement as he left it for one of the pages it leads to. While it closes he
   // stays there until the answer; the phone's Back steps out of its inner pages first.
   const [roundBack, setRoundBack] = useState<Screen>("account"), [logBack, setLogBack] = useState<Screen>("account"), [pickupsBack, setPickupsBack] = useState<Screen>("home");
-  const roundBusy = useRef(false), roundInnerBack = useRef<(() => boolean) | null>(null);
+  const roundBusy = useRef(false);
   const [roundWas] = useState(roundLeft);
   const roundClosed = useRoundClosed(data?.owner);
   const [prefTab,setPrefTab]=useState<"look"|"nav"|"sale"|"orders"|undefined>(undefined);
@@ -662,10 +667,12 @@ function AppContent() {
   const [investBack, setInvestBack] = useState<Screen>("account");
   const [payBack, setPayBack] = useState<Screen>("account");
   const payBusy = useRef(false);
+  // Which page of his payments and of his round he asked for; opened by their names, both begin at their own first page.
+  const [payStart, setPayStart] = useState<PaymentsStart>("list"), [roundStart, setRoundStart] = useState<RoundStart>("now");
   // «حوافز التوصيل»: where it was opened from, the orders list on screen, a tick that reloads them after an action,
   // and this phone's id for the one-time celebration.
   const [incentiveBack, setIncentiveBack] = useState<Screen>("hub");
-  const [incentiveList, setIncentiveList] = useState<{ cycle: string; span: string; group: OrdersGroup; open: boolean }>({ cycle: "", span: "", group: "affecting", open: true });
+  const [incentiveList, setIncentiveList] = useState<{ cycle: string; span: string; group: OrdersGroup; open: boolean; counts?: GroupCounts }>({ cycle: "", span: "", group: "affecting", open: true });
   /** The cycle on «حوافز التوصيل» (null: the latest), so the way back from its orders returns to it. */
   const [incentiveCycle, setIncentiveCycle] = useState<string | null>(null);
   const [phoneId, setPhoneId] = useState("");
@@ -690,7 +697,7 @@ function AppContent() {
   // The preferences hold a draft: leaving them with changes not applied asks first (see Preferences.tsx). Every way
   // to another screen goes through it, the header bell's notifications included.
   const prefsGuard = useRef<((proceed: () => void) => boolean) | null>(null);
-  const investBusy = useRef(false);
+  const investBusy = useRef(false), clubBusy = useRef(false);
   // A carrier payment or its void is on its way: he stays on «الشحن والتسوية» until the answer shows there. The screen
   // answers the phone's Back before the app does (its open sheet steps back or closes itself), never a way out of it.
   const shipBusy = useRef(false);
@@ -730,8 +737,8 @@ function AppContent() {
       setShipBack(openedFrom(screen));
     if (to === "payment-requests" && screen !== "payment-requests")
       setPayBack(openedFrom(screen));
-    if (to === "finance-log" && screen !== "finance-log") setLogBack(screen === "round" ? "round" : "account");
-    if (to === "withdrawals" && screen !== "withdrawals") setPickupsBack(screen === "round" ? "round" : "home");
+    if (to === "finance-log" && screen !== "finance-log") setLogBack(screen === "round" || screen === "withdrawals" || screen === "invest-deposits" ? screen : "account");
+    if (to === "withdrawals" && screen !== "withdrawals" && kind !== "back") setPickupsBack(screen === "round" ? "round" : openedFrom(screen));
     // Coming back to it from one of its own pages finds it as it was; opened anew, it begins from its first number.
     if (to === "round" && kind !== "back") {
       roundWas.keep(null);
@@ -741,12 +748,15 @@ function AppContent() {
       setIncentiveBack(screen === "orders" || screen === "home" || screen === "account" ? screen : "hub");
       setIncentiveCycle(null);
     }
+    if (to === "payment-requests" && kind !== "back") setPayStart("list");
+    if (to === "round" && kind !== "back") setRoundStart("now");
     if (prefs.haptics && Platform.OS !== "web") void Haptics.selectionAsync();
     setScreen(to, kind);
   };
   const navigate = (to: Screen, kind?: ScreenMotionKind) => {
     // A deposit confirmation is on its way to the server: he stays on its screen until the answer (its receipt) shows.
     if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر وصله هنا."); return; }
+    if (clubBusy.current && screen === "club-rewards" && to !== "club-rewards") { show("انتظر حتى تظهر نتيجة التسليم."); return; }
     if (shipBusy.current && screen === "shipping-accounts" && to !== "shipping-accounts") { show("انتظر لحظة حتى يصل رد الخادم على الدفعة."); return; }
     if (exchangeBusy.current && screen === "exchanges" && to !== "exchanges") { show("انتظر حتى يصلك تأكيد المهمة."); return; }
     if (payBusy.current && screen === "payment-requests" && to !== "payment-requests") { show("انتظر لحظة: يُرسَل طلبك أو تُرفع صورته الآن."); return; }
@@ -755,6 +765,8 @@ function AppContent() {
     go(to, kind);
   };
   const navigateBack = (to: Screen) => navigate(to, "back");
+  const openPayments = (start: PaymentsStart = "list") => { navigate("payment-requests"); setPayStart(start); };
+  const openRound = (start: RoundStart = "now") => { navigate("round"); setRoundStart(start); };
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3600);
@@ -870,9 +882,11 @@ function AppContent() {
     if (screen === "exchanges" && exchangeBusy.current) return true;
     if (screen === "payment-requests" && payBusy.current) return true;
     if (screen === "invest-deposits" && investBusy.current) return true;
+    if (screen === "club-rewards" && clubBusy.current) return true;
     if (screen === "shipping-accounts" && (shipBusy.current || shipScreenBack.current?.())) return true;
     if (screen === "telecom" && telecomBack.current?.()) return true;
-    if (screen === "round" && (roundBusy.current || roundInnerBack.current?.())) return true;
+    if (screen === "round" && roundBusy.current) return true;
+    if (innerBack()) return true;
     if (!before) return false;
     const leave = () => setScreen(before, "back");
     if (screen === "preferences" && prefsGuard.current?.(leave)) return true;
@@ -1547,7 +1561,7 @@ function AppContent() {
   }, [notice, owner, model.accountEpoch, noticeReady]);
   const openExchange = (target: ExchangeNotice & { owner: string }) => {
     if (!exchangeReady || target.owner !== owner) return;
-    if (exchangeBusy.current || investBusy.current || shipBusy.current || payBusy.current || roundBusy.current || confirming) {
+    if (exchangeBusy.current || investBusy.current || clubBusy.current || shipBusy.current || payBusy.current || roundBusy.current || confirming) {
       show("أكمل العملية الحالية ثم افتح المهمة من جرس الإشعارات.");
       return;
     }
@@ -1721,6 +1735,14 @@ function AppContent() {
           icon="boxes" outline onPress={() => setOverlay({ kind: "pickup" })} />}
     </View>
   );
+  // «حسابي» leads to these; a way he does not have is not offered.
+  const accountWays: AccountWays = {
+    onPay: () => openPayments("pay"), onExpense: () => openPayments("expense"), onPayments: () => openPayments(), onCount: () => openRound("count"), onRound: () => openRound(), onRounds: () => openRound("past"),
+    onPickups: () => navigate("withdrawals"), onIncentives: () => navigate("incentives"), onGifts: () => navigate("club-rewards"), onHub: () => navigate("hub"),
+    onPreferences: () => { navigate("preferences"); setPrefTab("look"); },
+    onInvestDeposits: invest.visible ? () => navigate("invest-deposits") : undefined, onPeer: data?.peerAvailable ? () => openPeer("cash") : undefined,
+    onShippingAccounts: () => navigate("shipping-accounts"), onTelecom: !model.readonly ? () => navigate("telecom") : undefined,
+  };
   let page: React.ReactNode = null;
   if (data) {
     const renderStop=(item:Order,joined?:"last"|"middle",lead=false)=>(
@@ -2324,24 +2346,23 @@ function AppContent() {
           readonly={model.readonly}
           busy={model.busy}
           hideBalance={prefs.hideBalance}
+          onToggleHidden={() => void model.savePreferences({ hideBalance: !prefs.hideBalance }).catch((e) => show(e.message, true))}
           refresh={refreshControl}
-          onStage={(w, stage, note) => run(() => api.withdrawalStage(w.id, stage, note), "حُفظت حالة طلب القبض", false)}
-          onCancel={(w, reason) => run(() => api.cancelWithdrawal(w.id, reason), "أُلغي طلب القبض وعاد المبلغ لرصيد المسوّقة", false)}
-          onAssign={(w, peer, note) => run(() => api.assignWithdrawal(w.id, peer.id, note), `أُسند طلب القبض إلى ${peer.name}`, false)}
-          onOpenAccount={() => navigate("account")}
+          // What the server refuses is said in the window it was asked from.
+          onStage={async (w, stage, note) => { await model.mutate(() => api.withdrawalStage(w.id, stage, note)); show("حُفظت حالة طلب القبض"); }}
+          onCancel={async (w, reason) => { await model.mutate(() => api.cancelWithdrawal(w.id, reason)); show("أُلغي طلب القبض وعاد المبلغ لرصيد المسوّقة"); }}
+          onAssign={async (w, peer, note) => { await model.mutate(() => api.assignWithdrawal(w.id, peer.id, note)); show(`أُسند طلب القبض إلى ${peer.name}`); }}
+          onLedger={() => { setLedgerQuery({ ...lastWeek(), kind: "pickup_payout" }); navigate("finance-log"); }}
           onDeliver={async (w) => {
             try {
-              const receipt = await model.mutate(async () => {
+              return await model.mutate(async () => {
                 const attempt = pickupAttempt(w);
                 await rememberPickup(data.owner + ":" + data.captain.id, attempt);
                 if (!await model.validateAccount(data.owner, data.captain.id, model.accountEpoch))
                   throw Error("تغيّر الحساب. راجع سجل طلبات القبض قبل المتابعة.");
                 return api.deliverWithdrawal(attempt);
               });
-              show("سُلّم مبلغ القبض");
-              return receipt;
             } catch (e) {
-              show((e as Error).message, true);
               // A refused delivery may mean the recipient changed: show the current request.
               void model.refresh().catch(() => {});
               throw e;
@@ -2358,7 +2379,7 @@ function AppContent() {
         backLabel={backLabelTo(exchangeBack)} onBack={() => navigateBack(exchangeBack)} busyRef={exchangeBusy}
         onChanged={() => void model.refresh().catch(() => {})} />;
     } else if (screen === "club-rewards") {
-      page=<ClubRewards prefs={prefs} readonly={model.readonly} onBack={() => navigateBack("hub")}/>;
+      page = <ClubRewards key={data.owner} prefs={prefs} currency={currency} readonly={model.readonly} onBusy={(busy) => { clubBusy.current = busy; }} onChanged={() => void model.refresh().catch(() => {})} />;
     } else if (screen === "invest-deposits") {
       page = (
         <InvestDepositsScreen
@@ -2368,9 +2389,7 @@ function AppContent() {
           prefs={prefs}
           readonly={model.readonly}
           hideBalance={prefs.hideBalance}
-          backLabel={backLabelTo(investBack)}
-          onBack={() => navigateBack(investBack)}
-          onOpenAccount={() => navigate("account")}
+          onLedger={() => { setLedgerQuery({ ...lastWeek(), kind: "invest_deposit" }); navigate("finance-log"); }}
           onChanged={() => void model.refresh().catch(() => {})}
           onBusy={(busy) => { investBusy.current = busy; }}
           onNotice={(text, error) => show(text, error)}
@@ -2383,6 +2402,9 @@ function AppContent() {
           key={data.owner}
           currency={currency}
           hidden={prefs.hideBalance}
+          onToggleHidden={() => void model.savePreferences({ hideBalance: !prefs.hideBalance }).catch((e) => show(e.message, true))}
+          start={payStart}
+          pickups={data.withdrawals?.open}
           readonly={model.readonly}
           backLabel={backLabelTo(payBack)}
           onBack={() => navigateBack(payBack)}
@@ -2397,12 +2419,10 @@ function AppContent() {
           key={data.owner}
           hidden={prefs.hideBalance}
           readonly={model.readonly}
-          backLabel={backLabelTo(incentiveBack)}
-          onBack={() => navigateBack(incentiveBack)}
           cycle={incentiveCycle}
           onCycle={setIncentiveCycle}
-          onOrders={(cycle, span, group, open) => { setIncentiveCycle(cycle); setIncentiveList({ cycle, span, group, open }); navigate("incentive-orders"); }}
-          onNotice={(text, error) => show(text, error)}
+          onOrders={(cycle, span, group, open, counts) => { setIncentiveCycle(cycle); setIncentiveList({ cycle, span, group, open, counts }); navigate("incentive-orders"); }}
+          onOrder={(id) => void openOrder(id)}
           refreshKey={incentiveTick}
         />
       );
@@ -2414,9 +2434,11 @@ function AppContent() {
           span={incentiveList.span}
           open={incentiveList.open}
           initial={incentiveList.group}
+          counts={incentiveList.counts}
+          orders={data.orders}
+          hidden={prefs.hideBalance}
+          currency={currency}
           readonly={model.readonly}
-          backLabel="رجوع إلى حوافز التوصيل"
-          onBack={() => navigateBack("incentives")}
           onAction={(kind, id) => void actOnIncentiveOrder(kind, id)}
           onNotice={(text, error) => show(text, error)}
           refreshKey={incentiveTick}
@@ -2426,12 +2448,10 @@ function AppContent() {
           key={data.owner}
           hidden={prefs.hideBalance}
           readonly={model.readonly}
-          backLabel={backLabelTo(incentiveBack)}
-          onBack={() => navigateBack(incentiveBack)}
           cycle={incentiveCycle}
           onCycle={setIncentiveCycle}
-          onOrders={(cycle, span, group, open) => setIncentiveList({ cycle, span, group, open })}
-          onNotice={(text, error) => show(text, error)}
+          onOrders={(cycle, span, group, open, counts) => setIncentiveList({ cycle, span, group, open, counts })}
+          onOrder={(id) => void openOrder(id)}
           refreshKey={incentiveTick}
         />
       );
@@ -2455,26 +2475,17 @@ function AppContent() {
     } else if (screen === "account" && data.operations)
       page = (
         <FinanceCenter
-          captain={data.captain.name}
           currency={currency}
           hidden={prefs.hideBalance}
           refresh={refreshControl}
           onToggleHidden={() => void model.savePreferences({ hideBalance: !prefs.hideBalance }).catch((e) => show(e.message, true))}
-
           onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }}
           onStatement={(k) => { setStatementKind(k || "all"); navigate("statement"); }}
-          onRound={() => navigate("round")}
-          onPickups={() => navigate("withdrawals")}
-          onPeer={data.peerAvailable ? () => openPeer("cash") : undefined}
           pickupsOpen={badgeFor("withdrawals")}
-          onInvestDeposits={invest.visible ? () => navigate("invest-deposits") : undefined}
-          onIncentives={() => navigate("incentives")}
           investOpen={invest.open}
           onOrder={(id) => void openOrder(id)}
           onPeerTransfer={(id) => openPeer("cash", id)}
-          onShippingAccounts={() => navigate("shipping-accounts")}
-          onTelecom={!model.readonly ? () => navigate("telecom") : undefined}
-          onPaymentRequest={() => navigate("payment-requests")}
+          {...accountWays}
         />
       );
     else if (screen === "telecom")
@@ -2491,9 +2502,10 @@ function AppContent() {
           onExit={()=>navigateBack("account")} onChanged={()=>{void model.refresh().catch(()=>{})}}
           onStatement={()=>{setLedgerQuery({kind:"telecom"});navigate("finance-log")}}/>;
     else if (screen === "finance-log")
-      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} backLabel={backLabelTo(logBack)} onBack={() => navigateBack(logBack)} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
+      page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} backLabel={backLabelTo(logBack)} onBack={() => navigateBack(logBack)} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} onPayments={() => openPayments()} />;
     else if (screen === "statement")
-      page = <StatementScreen onLedger={q=>{setLedgerQuery(q);navigate("finance-log")}} key={statementKind} currency={currency} hidden={prefs.hideBalance} start={statementKind} onBack={() => navigateBack("account")} />;
+      page = <StatementScreen onLedger={q=>{setLedgerQuery(q);navigate("finance-log")}} key={statementKind} currency={currency} hidden={prefs.hideBalance} captain={data.captain.name} start={statementKind} onBack={() => navigateBack("account")}
+        onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;
     else if (screen === "round")
       page = (
         <RoundCloseScreen
@@ -2508,6 +2520,7 @@ function AppContent() {
           followups={ops?.followups}
           pickups={data.withdrawals?.open}
           left={roundWas}
+          start={roundStart}
           refresh={{ ...refreshControl, done: refreshed }}
           backLabel={backLabelTo(roundBack)}
           onBack={() => navigateBack(roundBack)}
@@ -2518,7 +2531,6 @@ function AppContent() {
           onPeer={data.peerAvailable ? (kind, id) => openPeer(kind, id) : undefined}
           onPickups={() => navigate("withdrawals")}
           onClosed={roundClosed.keep}
-          registerBack={(back) => { roundInnerBack.current = back; }}
           onBusy={(busy) => { roundBusy.current = busy; }}
         />
       );
@@ -2578,41 +2590,17 @@ function AppContent() {
       page = (
         <AccountScreen
           data={data}
-          hideBalance={prefs.hideBalance}
-          onToggleBalance={() =>
-            void model
-              .savePreferences({ hideBalance: !prefs.hideBalance })
-              .catch((e) => show(e.message, true))
-          }
+          hidden={prefs.hideBalance}
+          onToggleHidden={() => void model.savePreferences({ hideBalance: !prefs.hideBalance }).catch((e) => show(e.message, true))}
           refresh={refreshControl}
-          onLedger={(key) => {
-            setLedger(key);
-            navigate("ledger");
-          }}
-          onStock={() => navigate("stock")}
-          footer={
-            <View style={{ gap: 12 }}>
-              {<WorkAction label={data.withdrawals?.open.length ? `طلبات القبض (${data.withdrawals.open.length})` : "طلبات القبض"} icon="handcash" onPress={() => navigate("withdrawals")}/>}
-              {invest.visible && <WorkAction label={invest.open ? `إيداعات المحفظة (${invest.open})` : "إيداعات المحفظة"} icon="walletin" onPress={() => navigate("invest-deposits")} testID="account-invest-deposits"/>}
-              {!model.readonly && <WorkAction label={"خدمات الاتصالات"} icon="phone" onPress={() => navigate("telecom")} testID="account-telecom"/>}
-              {<WorkAction label={"تسجيل دفعة: تحويل أو مصاريف عمل"} icon="payout" onPress={() => navigate("payment-requests")} testID="account-payment-requests"/>}
-              {!prefs.navPlus && <WorkAction label={"بيع خاص: إضافة طلب لصالحك"} icon="plus" onPress={() => navigate("sale")}/>}
-              {prefs.privateProfit && <WorkAction label={"أرباحي الخاصة"} icon="chart" onPress={() => navigate("profits")}/>}
-              {<WorkAction label={"تفضيلات الكابتن"} icon="sparkle" onPress={() => navigate("preferences")}/>}
-              {<WorkAction label={"الأقسام والإعدادات"} icon="grid" onPress={() => navigate("hub")} testID="open-hub"/>}
-              <Card style={s.row}>
-                <BrandImage style={{ width: 48, height: 48, borderRadius: 14 }} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontWeight: "700" }}>{data.captain.name}</Text>
-                  <Text style={s.muted}>{captainContactLine}</Text>
-                </View>
-              </Card>
-              <Text style={[s.muted, { textAlign: "center" }]}>
-                NatureCare · {appVersion}
-                {config.preview ? " · معاينة" : ""}
-              </Text>
-            </View>
-          }
+          onLedger={(key) => { setLedger(key); navigate("ledger"); }}
+          pickupsOpen={data.withdrawals?.open.length}
+          investOpen={invest.open}
+          contact={captainContactLine}
+          version={`NatureCare ${appVersion}${config.preview ? "، معاينة" : ""}`}
+          {...accountWays}
+          onSale={!prefs.navPlus ? () => navigate("sale") : undefined}
+          onProfits={prefs.privateProfit ? () => navigate("profits") : undefined}
         />
       );
     else if (screen === "stock")
@@ -2654,6 +2642,7 @@ function AppContent() {
         <LedgerScreen
           data={data}
           section={ledger}
+          hidden={prefs.hideBalance}
           readonly={model.readonly}
           onBack={() => navigateBack("account")}
           onOrder={(id) => void openOrder(id)}
@@ -3219,6 +3208,8 @@ function AppContent() {
     text: pausedStop ? "كنت عند الطلب " + pausedStop.order_no : point!.screen === "stock" ? "كنت في الجرد" : point!.screen === "orders" ? "كنت في الطلبات" : "كنت في الجولة", icon: "back",
     action: { label: "عد إليه", onPress: () => { model.rememberPlace(null); navigate(away.screen); if (pausedStop) setOverlay({ kind: "details", order: pausedStop }); } },
   } : null);
+  // The quiet note of a new tier stands over the foot of the page, and over a passing word that is there.
+  const momentRoom = insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE) + (toast || away ? 74 : 0);
   /** The page in the house of the design. A page that is not rebuilt yet stands in it with its old body. */
   const framed = () => {
     const bell = <PageTool key="bell" testID="notifications-button" icon="bell" label="الإشعارات" hint={unread ? unread + " غير مقروء" : undefined} expanded={overlay?.kind === "notifications"} count={unread || undefined} onPress={openBell}>
@@ -3463,9 +3454,11 @@ function AppContent() {
           </Sheet>
         )}
         {celebration.current && (
-          <IncentiveCelebrationWindow
+          <IncentiveCelebrationNote
             celebration={celebration.current}
             visible={celebration.visible}
+            calm={celebration.calm && !ringOffer}
+            inset={momentRoom}
             hiddenAmounts={prefs.hideBalance || prefs.hideNotificationAmounts}
             onShown={celebration.shown}
             onClose={celebration.close}
@@ -3474,9 +3467,11 @@ function AppContent() {
           />
         )}
         {celebration.saved && (
-          <SavedOrderWindow
+          <SavedOrderNote
             moment={celebration.saved}
             visible={celebration.visible}
+            calm={celebration.calm && !ringOffer}
+            inset={momentRoom}
             onShown={celebration.shown}
             onClose={celebration.close}
             onHidden={celebration.hidden}
