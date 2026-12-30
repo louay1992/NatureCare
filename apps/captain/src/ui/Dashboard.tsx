@@ -29,7 +29,7 @@ import { Express } from "./Express";
 import { Pull, type Refresh } from "./motion";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Linking, Modal, Platform, Pressable, ScrollView, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
-import { Landing, landRun } from "@naturecare/ui";
+import { Landing, landRun, animatedShape } from "@naturecare/ui";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
@@ -45,7 +45,7 @@ import { dayToClose } from "../domain/round-count";
 import type { Order, Snapshot, Status } from "../domain/types";
 
 const native = Platform.OS !== "web";
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const AnimatedCircle = animatedShape(Circle);
 const workDate = new Intl.DateTimeFormat("ar-SY-u-nu-latn", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Damascus" });
 const hourOf = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Damascus" }).format(d));
 const dayKey = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Damascus" }).format(d);

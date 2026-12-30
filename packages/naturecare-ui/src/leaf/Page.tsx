@@ -55,6 +55,8 @@ export function PageHead({ title, sub, tools, middle, back, backLabel, titleTest
   const c = useLeaf(), dew = useDew(), frame = usePageFrame(), onLeaf = useOnLeaf(), { width, height } = useWindowDimensions(), letters = useLetters(), side = gutter(width);
   const go = back === null ? undefined : back ?? frame.back, big = onLeaf && !go;
   const count = React.Children.toArray(tools).length, size = titleSize(width, letters, big, count) / letters, move = usePageMove();
+  // A page that is only its own picture (the sign-in) has no head: the phone's own edge stays free.
+  if (!go && !title && !middle && !sub && !count) return <View testID={testID} style={{ height: frame.top }} />;
   return (
     <Animated.View testID={testID} style={{ paddingTop: frame.top, opacity: onLeaf && move ? move.words : 1 }}>
       <View style={[rtlRow, { gap: 8, minHeight: big && height <= 700 ? 58 : 60, paddingTop: big ? 8 : 6, paddingBottom: 6, paddingHorizontal: side, alignItems: big ? "flex-start" : "center" }]}>

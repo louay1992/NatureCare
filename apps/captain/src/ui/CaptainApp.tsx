@@ -74,7 +74,9 @@ import { drawsItself } from "./ownPages";
 import { FinanceCenter, LedgerScreen as CustodyLedger, StatementScreen } from "./Finance";
 import { RoundCloseScreen, roundLeft, useRoundClosed } from "./RoundClose";
 import { FollowupPreferences } from "./FollowupPrefs";
-import { CaptainBoot } from "./AnimatedLogo";
+import { Doorway } from "./Stops";
+import { Opening } from "./Opening";
+import { SignOut } from "./SignOut";
 import { KitBridge } from "./KitBridge";
 import { fontFiles } from "./fonts";
 import { BiometricGate } from "./BiometricGate";
@@ -115,6 +117,7 @@ import { isResting } from "./shippingBadgeCore";
 import { matchesRouteSearch } from "../domain/route-assistant";
 import { AtDoor, CallReturn } from "./FieldStop";
 import { planDraftKey } from "../domain/plan-draft";
+import { worthAsking } from "../domain/entry";
 import { pausedOrder, canReviewCall, deliveryChanged, phoneTarget } from "../domain/field-stop";
 import { isShipping } from "../domain/shipping";
 import { opTitles } from "../domain/shipping-flow";
@@ -175,7 +178,6 @@ import {
   statusFilters,
   statuses,
   statusLook,
-  subscriptionTitle,
   adminPayment,
   canOpenPayment,
   awaitingPayment,
@@ -405,9 +407,8 @@ function AppContent() {
     release &&
     release.versionCode !== dismissedUpdate &&
     screen !== "updates" &&
-    !overlay &&
-    !confirmation &&
-    !model.busy;
+    !model.busy &&
+    worthAsking({ inRound: data?.orders.filter((o) => o.status === "in_delivery").length ?? 0, locked: bioLocked, signedIn: !!data, gate: !!(model.stopped || model.gate), window: !!(overlay || confirmation) });
   // A sheet opened from «الطلبات المؤثرة» or «حوافز التوصيل» closed: the list and the numbers reload in place.
   const hadOverlay = useRef(false);
   useEffect(() => {
@@ -1560,11 +1561,14 @@ function AppContent() {
     proceed();
   };
   useExchangeNotice(owner, exchangeReady && !model.loading && !model.opening && !model.busy && !confirmation, openExchange);
+  // Leaving the account asks first, from the settings, from a stop and from the lock alike: what only this phone holds goes with it.
+  const [leaving, setLeaving] = useState<{ settings: number; password?: boolean } | null>(null);
   const signOut = async () => {
     await biometric.disable();
     setBioOwner(null);
     setBioLocked(false);
     await model.logout();
+    setLeaving(null);
   };
   const toggleBiometric = async (on: boolean) => {
     if (!owner) return;
@@ -2032,7 +2036,7 @@ function AppContent() {
                       minHeight: 44,
                     }}
                   />
-                  {query && (
+                  {!!query && (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="مسح البحث"
@@ -3210,7 +3214,6 @@ function AppContent() {
       </Sheet>
     );
   }
-  const edges = { flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom } as const;
   const savedAt = data ? (data.keptAt ?? data.savedAt) : undefined;
   const netNote = model.readonly && savedAt ? "نسخة " + new Date(savedAt).toLocaleString("ar-SY-u-nu-latn", { timeZone: "Asia/Damascus", ...(damascusDay(savedAt) === damascusDay(now) ? {} : { day: "numeric", month: "numeric" }), hour: "numeric", minute: "2-digit" }) : undefined;
   // Where he was when the app went behind: said once, with one press to go back there.
@@ -3242,61 +3245,19 @@ function AppContent() {
           flex: 1,
           direction: "ltr",
           backgroundColor:
-            !data && !model.stopped && !model.gate ? colors.navy : colors.bg,
+            !data || model.stopped || model.gate ? colors.leaf : colors.bg,
           paddingLeft: insets.left,
           paddingRight: insets.right,
         }}
       >
         <StatusBar
-          style={colors.dark || (place && !!data && !model.gate && !model.stopped) || (!data && !model.stopped && !model.gate) ? "light" : "dark"}
+          style={colors.dark || place || !data || model.gate || model.stopped || bioLocked ? "light" : "dark"}
         />
         <PreviewTools locked={model.busy||confirming||Boolean(overlay||confirmation)}/>
-        {(model.loading && !data) || model.gate === "checking" ? (
-          <View style={edges}><CaptainBoot/></View>
-        ) : model.stopped || model.gate ? (
-          <View style={[s.content, edges, { justifyContent: "center" }]}>
-            <Card style={{ gap: 15, alignItems: "center" }}>
-              <Icon name="lock" size={44} />
-              <Text style={s.heading}>
-                {model.stopped
-                  ? subscriptionTitle(model.stopped.reason)
-                  : model.gate === "expired"
-                    ? "انتهى اشتراك الشركة"
-                    : model.gate === "offline"
-                      ? "يلزم اتصال لتحديث الجلسة"
-                      : model.gate === "access"
-                        ? "تعذّر التحقق من صلاحية الحساب"
-                        : "تعذّر تحميل بيانات الكابتن"}
-              </Text>
-              <Text style={{ textAlign: "center" }}>
-                {model.gate === "offline"
-                  ? "اتصل بالإنترنت حتى يتابع التطبيق تحديث جلسة العمل."
-                  : "أعد التحقق من الاتصال والحساب. إذا استمرت المشكلة تواصل مع الإدارة."}
-              </Text>
-              {model.stopped?.valid_until && (
-                <Text>صالح لغاية {model.stopped.valid_until}</Text>
-              )}
-              <Button
-                label="إعادة التحقق"
-                icon="refresh"
-                disabled={refreshing}
-                onPress={() => void refreshData()}
-              />
-              <Button
-                label="تسجيل الخروج"
-                outline
-                onPress={() =>
-                  void signOut().catch((e) => show(e.message, true))
-                }
-              />
-            </Card>
-          </View>
+        {(model.loading && !data) || model.stopped || model.gate ? (
+          <Doorway stopped={model.stopped} gate={model.gate} kept={!!data} refresh={refreshData} onEnter={() => setLeaving({ settings: 0, password: true })} onLeave={() => setLeaving({ settings: 0 })} />
         ) : !data ? (
-          <View style={edges}><Login
-            busy={model.busy}
-            error={model.error}
-            onLogin={(id, pw) => void model.login(id, pw)}
-          /></View>
+          <Login busy={model.busy} problem={model.entry} onLogin={(id, pw) => void model.login(id, pw)} />
         ) : (
           <>
             <BlurTargetView
@@ -3499,10 +3460,18 @@ function AppContent() {
               owner={data.owner}
               name={data.captain.name}
               onOpen={() => setBioLocked(false)}
-              onPassword={() => void signOut().catch((e) => show(e.message, true))}
+              onPassword={() => setLeaving({ settings: 0, password: true })}
             />
           </View>
         )}
+        {leaving && (
+          <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 110, elevation: 110 }}>
+            <SignOut password={leaving.password} online={model.gate !== "offline" && !(data && model.readonly && !model.opening)} round={data?.orders.filter((o) => o.status === "in_delivery").length ?? 0}
+              held={{ bags: data?.orders.filter((o) => o.order_items?.some((line) => model.prepared[line.id])).length ?? 0, notes: data?.orders.filter((o) => model.readNote(planDraftKey(o))).length ?? 0, settings: leaving.settings, cart: cart.reduce((n, line) => n + line.qty, 0) }}
+              onLeave={signOut} onClose={() => setLeaving(null)} />
+          </View>
+        )}
+        <Opening bar={data && place && !model.stopped && !model.gate && !bioLocked ? (prefs.navStyle === "orb" ? "orb" : prefs.navStyle === "compact" ? "compact" : "classic") : null} lit={litLeaves(day.delivered, day.all)} hurry={introTouched || !!ringOffer} bottom={insets.bottom} />
       </View>
       </KitBridge>
     </UiContext.Provider>

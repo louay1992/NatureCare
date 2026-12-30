@@ -20,6 +20,12 @@ export type BarTab = { key: string; label: string; icon: string; count?: number;
 export type BarStyle = "classic" | "compact" | "orb";
 const measures = (kind: BarStyle, width: number) => (kind === "compact" ? { height: 60, rise: 30, wide: width <= 345 ? 74 : 84, flower: 64 } : { height: 68, rise: 43, wide: width <= 345 ? 70 : 78, flower: width <= 345 ? 64 : 70 });
 
+/** Where the flower of the bar stands: how large it is, and how far its middle is over the phone's own edge. It is in the middle of the width. */
+export function flowerPlace(kind: BarStyle, width: number) {
+  const m = measures(kind, width);
+  return { size: m.flower, up: m.rise + m.height + 12 - m.flower / 2 };
+}
+
 /** The room the bar takes at the foot of a page, without the phone's own edge: what is last on a page ends above it. */
 export const BAR_ROOM = 92;
 
