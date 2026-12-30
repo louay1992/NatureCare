@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 77,
+  "revision": 78,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -502,7 +502,7 @@
     "head": "7527f4dbe2ad13b3da36d7fb6222a6c2ff0de21f",
     "round": "NC-20261230-01",
     "action": "push",
-    "state": "reserved",
+    "state": "running",
     "title": "كوبون القرعة وإرجاء إيداعه مع إظهار التنبيهات وتصحيح ترتيب الترحيل بعد #654",
     "migration": "20261231105700",
     "approvals": {
@@ -526,7 +526,54 @@
       "tests": "نجح فحص الترحيلات على الرأس 7527f4db وفحص المشروع والأنواع وESLint بلا أخطاء مع 3 تحذيرات سابقة خارج التعديل. نجحت 2294 من 2294 من اختبارات تطبيق المسوّقة، بينها 22 للتنبيهات والكوبون والروابط، و35 للترحيلات والخطة والسجل، و5 للكوبون على قاعدة معزولة و13 للقرعة وصفحات بلاس و24 لضوابط المعاينة. نجح بناء معاينة الويب واختبار أدواتها محلياً على Chromium، واختبار لوحة القرعة بمقاسين ورحلات الكوبون الأربع واختبار طبقة التنبيهات بالثيمين وأربعة مقاسات. لم تُشغّل حزمة المستودع الكاملة أو اختبارات أجهزة Android محلياً. تبقى فحوص GitHub والمراجعة قبل الدمج.",
       "notes": "نص الترحيل مطابق للنسخة السابقة. رُتّب بعد 20261231105500 وقبل 20261231110000. لا ملف رجوع يشير إلى الرقم القديم. ToastLayer داخل نافذة الكوبون لكل حالاتها دون تعديل الاختبار. التحقق من main مباشرة عبر مرجع الفرع ومن وجوده والنسخة السابقة كوالدَين للرأس المرشح. اشتُقت الموافقتان من القائمة المعتمدة نفسها."
     },
-    "reservedAt": "2026-12-30T16:15:20+03:00"
+    "reservedAt": "2026-12-30T16:15:20+03:00",
+    "pushedAt": "2026-12-30T16:15:28+03:00",
+    "runs": [
+      52757712332,
+      52757712351,
+      52757712360,
+      52757712381,
+      52757712388,
+      52757712390,
+      52757712391,
+      52757712396,
+      52757712407,
+      52757712410,
+      52757712433,
+      52757712438,
+      52757712474,
+      52757712512,
+      52757712528,
+      52757712565,
+      52757712571,
+      52757712587,
+      52757712648,
+      52757712681
+    ],
+    "checks": "https://github.com/louay1992/NatureCare/pull/663/checks",
+    "commit": "https://github.com/louay1992/NatureCare/commit/7527f4dbe2ad13b3da36d7fb6222a6c2ff0de21f",
+    "runLinks": {
+      "Check marketer app": "https://github.com/louay1992/NatureCare/actions/runs/52757712565",
+      "Captain transfers on Android": "https://github.com/louay1992/NatureCare/actions/runs/52757712512",
+      "Captain peer operations acceptance": "https://github.com/louay1992/NatureCare/actions/runs/52757712396",
+      "Marketer acceptance (isolated server and Android)": "https://github.com/louay1992/NatureCare/actions/runs/52757712381",
+      "Pricing and store management": "https://github.com/louay1992/NatureCare/actions/runs/52757712351",
+      "Catalogue wide event at 5,200 SKUs": "https://github.com/louay1992/NatureCare/actions/runs/52757712410",
+      "Build connected marketer APK": "https://github.com/louay1992/NatureCare/actions/runs/52757712433",
+      "Check notification flow": "https://github.com/louay1992/NatureCare/actions/runs/52757712391",
+      "Marketer web navigation": "https://github.com/louay1992/NatureCare/actions/runs/52757712407",
+      "Catalogue sync concurrency": "https://github.com/louay1992/NatureCare/actions/runs/52757712438",
+      "Migration check": "https://github.com/louay1992/NatureCare/actions/runs/52757712571",
+      "Supervisor acceptance (isolated server and Android)": "https://github.com/louay1992/NatureCare/actions/runs/52757712648",
+      "Commerce foundation validation": "https://github.com/louay1992/NatureCare/actions/runs/52757712474",
+      "Marketer web app": "https://github.com/louay1992/NatureCare/actions/runs/52757712681",
+      "Check marketer native tracking": "https://github.com/louay1992/NatureCare/actions/runs/52757712360",
+      "Automatic app diagnostics acceptance": "https://github.com/louay1992/NatureCare/actions/runs/52757712332",
+      "Reviewed preview APKs and Expo OTA": "https://github.com/louay1992/NatureCare/actions/runs/52757712587",
+      "Customer store": "https://github.com/louay1992/NatureCare/actions/runs/52757712388",
+      "Captain peer operations in the browser": "https://github.com/louay1992/NatureCare/actions/runs/52757712528",
+      "Console on phone engines": "https://github.com/louay1992/NatureCare/actions/runs/52757712390"
+    }
   },
   "history": [
     {
