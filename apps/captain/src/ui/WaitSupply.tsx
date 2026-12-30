@@ -1,295 +1,110 @@
-// Orders the marketer confirmed «بانتظار التوفّر» (captain_wait_supply). Journey: the card strip names what is missing
-// and where it comes from → a tap opens the panel (per product: collect from the main warehouse / take from captain X
-// with a call and «إسناد الطلب له» / reaches you by a shipping transfer) → «قائمة الاستلام» gathers every product to
-// fetch, with the linked orders, shared as WhatsApp text → once an invoice or a received transfer brings the pieces,
-// the existing hold clears and the card shows «تم تأكيد توفّر المنتجات». Core Animated only (as in StockHold.tsx);
-// every movement is skipped under reduced motion.
+// Orders the marketer confirmed «بانتظار التوفّر» (captain_wait_supply). The line under the order names what is missing and where it comes from;
+// it opens «ما الذي ينقص؟» (collect it from the main warehouse, take it from a captain with a call or by giving him the order, or wait for a
+// shipping transfer); «قائمة الاستلام» gathers every product to fetch, shared as WhatsApp text. Once the pieces reach his warehouse the line
+// under the order says so.
 import React, { useEffect } from "react";
-import { AccessibilityInfo, Animated, Linking, Platform, Pressable, Share, View } from "react-native";
+import { AccessibilityInfo, Linking, Platform, Share, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { Landing, MeaningBadge, StateGlyph } from "@naturecare/ui";
-import { Button, Icon, Text, useMotion, useTheme } from "./primitives";
-import { useAnimatedValue } from "./animation";
-import {
-  MAIN_WAREHOUSE, firstName, moreText, routeShort, pickupCount, pickupEmpty, pickupText, readyTitle, routeText, waitTitle,
-  type OrderWaitLine, type PickupList, type PickupProduct, type WaitCaptain,
-} from "../domain/wait-supply";
+import { GoodsRow, Ground, L, LeafButton, PageScroll, PaperPage, Row, Rows, StateWord, useLeaf, useToast } from "@naturecare/ui";
 import { countAr, ORDERS, PRODUCTS } from "../domain/arabic";
+import { MAIN_WAREHOUSE, firstName, moreText, pickupCount, pickupEmpty, pickupText, readyTitle, routeShort, routeText, waitTitle, type OrderWaitLine, type PickupList, type PickupProduct, type WaitCaptain } from "../domain/wait-supply";
+import { Part, pictureById } from "./goodsParts";
+import { InnerPage } from "./InnerPage";
+import { Empty } from "./primitives";
+import { Sheet } from "./Sheet";
+import { StatusLine } from "./StatusLine";
 
 const native = Platform.OS !== "web";
-const routeIcon = (l: Pick<OrderWaitLine, "route">) => (l.route === "shipping" ? "truck" : l.route === "direct_peer" ? "swap" : "store");
-
-/** Fades and rises in once (index staggers a list by 50ms); still under reduced motion. */
-function Rise({ index = 0, children, style, testID }: { index?: number; children: React.ReactNode; style?: any; testID?: string }) {
-  return <Landing testID={testID} from={{ y: 8 }} ms={240} delay={40 + Math.min(index, 8) * 50} style={style}>{children}</Landing>;
-}
-
 const call = (phone: string | null) => { if (phone) void Linking.openURL("tel:" + phone.replace(/[^\d+]/g, "")).catch(() => {}); };
 
-/** The card strip: «بانتظار توفّر · موافقة المسوّقة» and the products' routes. The icon slides in from the source side
- *  once (a nudge, never a loop). */
 export function WaitStrip({ lines, onPress, dense, testID }: { lines: OrderWaitLine[]; onPress: () => void; dense?: boolean; testID?: string }) {
-  const { colors, s } = useTheme();
-  const motion = useMotion();
-  const nudge = useAnimatedValue(motion ? 1 : 0);
-  const key = lines.map((l) => l.product_id + l.route).join();
-  useEffect(() => {
-    if (!motion) { nudge.setValue(0); return; }
-    nudge.setValue(1);
-    Animated.spring(nudge, { toValue: 0, delay: 200, speed: 14, bounciness: 6, useNativeDriver: native }).start();
-  }, [key, motion, nudge]);
-  const shown = dense ? 1 : 2;
-  const icon = lines.every((l) => l.route === "shipping") ? "truck" : "store";
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={`${waitTitle}: ${lines.map(routeText).join("، ")}`}
-      accessibilityHint="يفتح طرق توفير المنتجات"
-      onPress={onPress}
-      style={({ pressed }) => [s.row, {
-        gap: 10, minHeight: 48, paddingHorizontal: 10, paddingVertical: dense ? 4 : 8, borderRadius: 14, alignItems: "center",
-        backgroundColor: colors.infoFill, borderWidth: 1, borderColor: colors.info + "40", opacity: pressed ? 0.78 : 1,
-      }]}
-    >
-      {/* RTL: the source is on the reading side, so the icon arrives from the right (positive x in this layout). */}
-      <Animated.View style={{ transform: [{ translateX: nudge.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }) }], opacity: nudge.interpolate({ inputRange: [0, 1], outputRange: [1, 0.2] }) }}>
-        <Icon name={icon} size={18} color={colors.info} />
-      </Animated.View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", color: colors.info }}>{waitTitle}</Text>
-        {/* Up to two products, source first; a third and more are counted. Dense cards keep one line. */}
-        {(lines.length <= shown ? lines : lines.slice(0, shown - 1 || 1)).map((l) => (
-          <Text key={l.product_id} numberOfLines={1} style={{ fontSize: 12, lineHeight: 20, color: colors.text }}>
-            {routeShort(l)}{dense && lines.length > 1 ? " " + moreText(lines.length - 1) : ""}
-          </Text>
-        ))}
-        {!dense && lines.length > shown && <Text numberOfLines={1} style={{ fontSize: 12, lineHeight: 20, color: colors.muted }}>{moreText(lines.length - 1)}</Text>}
-      </View>
-      <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={14} color={colors.info} /></View>
-    </Pressable>
-  );
+  // Up to two products, source first; a third and more are counted. Dense orders keep one line.
+  const shown = dense ? 1 : 2, first = lines.length <= shown ? lines : lines.slice(0, shown - 1 || 1), more = lines.length - first.length;
+  return <StatusLine testID={testID} icon={lines.every((x) => x.route === "shipping") ? "truck" : "store"} tone="info" title={waitTitle} says={lines.map((x) => x.product_id + x.route).join()}
+    lines={dense ? [routeShort(lines[0]) + (more ? " " + moreText(more) : "")] : [...first.map(routeShort), ...(more ? [moreText(more)] : [])]} label={`${waitTitle}: ${lines.map(routeText).join("، ")}`} hint="يفتح طرق توفير المنتجات" onPress={onPress} />;
 }
 
-/** The products reached his warehouse: a check draws itself and the strip settles with a short spring. A tap hides it. */
+/** The products reached his warehouse. A press puts the line away. */
 export function ReadyStrip({ onDismiss, testID }: { onDismiss: () => void; testID?: string }) {
-  const { colors, s } = useTheme();
-  const motion = useMotion();
-  const pop = useAnimatedValue(motion ? 0.92 : 1);
-  useEffect(() => {
-    AccessibilityInfo.announceForAccessibility?.(readyTitle);
-    if (!motion) return;
-    Animated.spring(pop, { toValue: 1, speed: 16, bounciness: 8, useNativeDriver: native }).start();
-  }, [motion, pop]);
-  return (
-    <Animated.View style={{ transform: [{ scale: pop }] }}>
-      <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${readyTitle}، الطلب جاهز للتوصيل. إخفاء`} onPress={onDismiss}
-        style={({ pressed }) => [s.row, { gap: 10, minHeight: 48, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, alignItems: "center",
-          backgroundColor: colors.successFill, borderWidth: 1, borderColor: colors.green + "40", opacity: pressed ? 0.78 : 1 }]}>
-        <StateGlyph meaning="done" size={24} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ fontSize: 13, lineHeight: 22, fontWeight: "700", color: colors.green }}>{readyTitle}</Text>
-          <Text numberOfLines={1} style={{ fontSize: 12, lineHeight: 20, color: colors.text }}>وصلت المنتجات إلى مستودعك، الطلب جاهز للتوصيل</Text>
-        </View>
-        <Icon name="x" size={14} color={colors.green} />
-      </Pressable>
-    </Animated.View>
-  );
+  useEffect(() => { AccessibilityInfo.announceForAccessibility?.(readyTitle); }, []);
+  return <StatusLine testID={testID} icon="checkc" tone="good" title={readyTitle} lines={["وصلت إلى مستودعك، والطلب جاهز للتوصيل"]} end="x" says="ready" label={`${readyTitle}، الطلب جاهز للتوصيل. إخفاء`} onPress={onDismiss} />;
 }
 
-/** A small 48dp action under a line. */
-function LineAction({ label, icon, onPress, testID, tone }: { label: string; icon: string; onPress: () => void; testID?: string; tone: "info" | "primary" }) {
-  const { colors, s } = useTheme();
-  const ink = tone === "info" ? colors.info : colors.primary;
-  return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={({ pressed }) => [s.row, { gap: 6, minHeight: 48, paddingHorizontal: 12, borderRadius: 14, justifyContent: "center", flexGrow: 1, flexBasis: 140,
-        borderWidth: 1, borderColor: ink + "55", backgroundColor: pressed ? colors.soft : colors.card }]}>
-      <Icon name={icon} size={16} color={ink} />
-      <Text numberOfLines={1} style={{ fontSize: 13.5, fontWeight: "700", color: ink, flexShrink: 1 }}>{label}</Text>
-    </Pressable>
-  );
-}
+const HOW = { shipping: "يصلك بمناقلة شحن، ويصبح جاهزاً عند استلامها", direct_peer: "ويصبح جاهزاً عند استلام مناقلته", direct_main: `من ${MAIN_WAREHOUSE}، ويصبح جاهزاً حين تُنزَّل عليك الفاتورة` } as const;
+const how = (x: OrderWaitLine) => (x.route === "direct_peer" ? `من ${x.source_captain ? `الكابتن ${x.source_captain.name}` : "كابتن آخر"}، ${HOW.direct_peer}` : HOW[x.route]);
 
-/** One product of the order: its route, the quantity, what makes the order ready, and the peer's call and hand-over. */
-function WaitLineRow({ line, index, readonly, onAssign }: { line: OrderWaitLine; index: number; readonly: boolean; onAssign?: (c: WaitCaptain) => void }) {
-  const { colors, s } = useTheme();
-  const peer = line.route === "direct_peer" ? line.source_captain : null;
-  const how = line.route === "shipping" ? "يصبح جاهزًا عند استلام المناقلة في «المناقلات الواردة»"
-    : line.route === "direct_peer" ? "يصبح جاهزًا عند استلام مناقلته إليك، أو أسند الطلب له"
-    : "يصبح جاهزًا حين تُنزَّل عليك فاتورة المنتجات";
+type Ways = { readonly: boolean; onAssign?: (c: WaitCaptain) => void; onPickup?: () => void; /** Checks his stock now, when the order is held by it too. */ onCheck?: () => void };
+/** What is missing with where each comes from, then what he can do about it. */
+export function WaitPanel({ orderNo, lines, readonly, onAssign, onPickup, onCheck, inline }: Ways & { orderNo: number; lines: OrderWaitLine[]; /** Inside the order's own page. */ inline?: boolean }) {
+  // One captain may bring several products: he is called once.
+  const peers = lines.filter((x, i) => x.route === "direct_peer" && x.source_captain && lines.findIndex((y) => y.source_captain?.id === x.source_captain!.id) === i);
   return (
-    <Rise index={index} testID={"wait-line-" + line.product_id} style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 12, gap: 8 }}>
-      <View style={[s.row, { gap: 10, alignItems: "flex-start" }]}>
-        <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: line.route === "shipping" ? colors.infoFill : colors.soft, alignItems: "center", justifyContent: "center" }}>
-          <Icon name={routeIcon(line)} size={18} color={line.route === "shipping" ? colors.info : colors.primary} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={{ fontWeight: "700", fontSize: 15 }}>{routeText(line)}</Text>
-          <Text style={{ fontSize: 12.5, color: colors.muted }}>{how}</Text>
-        </View>
-        <Text style={{ fontWeight: "700", color: colors.primary, fontVariant: ["tabular-nums"] }}>×{line.qty}</Text>
+    <View testID="wait-panel" style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 10 }}>
+        <StateWord testID="wait-tag" icon="hourglass" tone="info" label={waitTitle} />
+        {inline ? null : <StateWord label={`الطلب ${orderNo}`} />}
       </View>
-      {peer && (
-        <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-          {peer.phone && <LineAction testID={"wait-call-" + line.product_id} label={`اتصال ب${firstName(peer.name)}`} icon="phone" tone="primary" onPress={() => call(peer.phone)} />}
-          {onAssign && !readonly && <LineAction testID={"wait-assign-" + line.product_id} label="إسناد الطلب له" icon="swap" tone="info" onPress={() => onAssign(peer)} />}
-        </View>
-      )}
-    </Rise>
-  );
-}
-
-/** The panel in the order's sheet and details: every waiting product with its route, then the pickup list. */
-export function WaitPanel({ orderNo, lines, readonly, onAssign, onPickup, onCheck, inline }: {
-  orderNo: number;
-  lines: OrderWaitLine[];
-  readonly: boolean;
-  onAssign?: (c: WaitCaptain) => void;
-  onPickup?: () => void;
-  /** Re-checks the stock hold now (the existing «تأكيد التوفر»), when the order also carries one. */
-  onCheck?: () => void;
-  /** In the order details: no badge row, the strip's heading instead. */
-  inline?: boolean;
-}) {
-  const { colors, s } = useTheme();
-  return (
-    <View style={{ gap: 10 }} testID="wait-panel">
-      <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-        <MeaningBadge label={waitTitle} meaning="info" icon testID="wait-tag" />
-        {!inline && <Text style={{ color: colors.muted, fontSize: 13 }}>الطلب #{orderNo}</Text>}
-      </View>
-      {lines.map((l, i) => <WaitLineRow key={l.product_id} line={l} index={i} readonly={readonly} onAssign={onAssign} />)}
-      {(onPickup || onCheck) && (
-        <View style={[s.row, { gap: 8, flexWrap: "wrap" }]}>
-          {onPickup && <Button testID="wait-open-pickup" label="قائمة الاستلام" icon="boxes" outline onPress={onPickup} style={{ flexGrow: 1 }} />}
-          {onCheck && !readonly && <Button testID="wait-check" label="تأكيد التوفّر الآن" icon="checkc" onPress={onCheck} style={{ flexGrow: 1 }} />}
-        </View>
-      )}
+      <Ground>{lines.map((x) => <GoodsRow key={x.product_id} testID={"wait-line-" + x.product_id} title={x.name} label={`${routeText(x)}، ${x.qty}`} block={{ image: pictureById(x.product_id, x.name), figure: x.qty, times: true }} bits={[how(x)]} />)}</Ground>
+      <Rows>{[
+        ...peers.flatMap((x) => { const peer = x.source_captain!; return [
+          !!peer.phone && <Row key={"c" + peer.id} testID={"wait-call-" + x.product_id} icon="phone" title={`اتصل بالكابتن ${peer.name}`} note={peer.phone} label={`اتصال ب${firstName(peer.name)}`} onPress={() => call(peer.phone)} />,
+          !!onAssign && !readonly && <Row key={"a" + peer.id} testID={"wait-assign-" + x.product_id} icon="user" title={`أسند الطلب إلى ${peer.name}`} note="المنتجات عنده، فيوصله مباشرة" label="إسناد الطلب له" onPress={() => onAssign(peer)} />,
+        ]; }),
+        !!onPickup && <Row key="pickup" testID="wait-open-pickup" icon="inbox" title="افتح قائمة الاستلام" onPress={onPickup} />,
+        !!onCheck && !readonly && <Row key="check" testID="wait-check" icon="checkc" title="افحص الرصيد الآن" note="إن وصلت المنتجات إلى مستودعك" onPress={onCheck} />,
+      ]}</Rows>
     </View>
   );
 }
-
-function OrderChips({ orders, onOrder }: { orders: number[]; onOrder?: (no: number) => void }) {
-  const { colors, s } = useTheme();
+export function WaitWindow({ customer, lines, onClose, ...ways }: Ways & { orderNo: number; customer?: string | null; /** None: they arrived. */ lines?: OrderWaitLine[]; onClose: () => void }) {
   return (
-    <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
-      {orders.map((n) => (
-        <Pressable key={n} accessibilityRole="button" accessibilityLabel={`فتح الطلب رقم ${n}`} disabled={!onOrder} onPress={() => onOrder?.(n)}
-          hitSlop={6} style={({ pressed }) => ({ minHeight: 36, minWidth: 48, paddingHorizontal: 10, borderRadius: 18, justifyContent: "center", alignItems: "center",
-            backgroundColor: pressed ? colors.pressed : colors.soft })}>
-          <Text style={{ fontSize: 12.5, fontWeight: "700", color: colors.primary, fontVariant: ["tabular-nums"] }}>#{n}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <Sheet title="ما الذي ينقص؟" detail={customer ? `الطلب ${ways.orderNo}، ${customer}` : `الطلب ${ways.orderNo}`} onClose={onClose} footer={<LeafButton kind="second" label="حسناً" onPress={onClose} />}>
+      {lines?.length ? <WaitPanel lines={lines} {...ways} inline /> : <Empty testID="wait-cleared" icon="checkc" title={readyTitle} detail="وصلت إلى مستودعك، والطلب جاهز للتوصيل." />}
+    </Sheet>
   );
 }
 
-function ProductRow({ p, index, onOrder }: { p: PickupProduct; index: number; onOrder?: (no: number) => void }) {
-  const { colors, s } = useTheme();
-  return (
-    <Rise index={index} testID={"pickup-" + p.product_id} style={{ gap: 6, paddingVertical: 10, borderTopWidth: index ? 1 : 0, borderTopColor: colors.border }}>
-      <View style={[s.row, { gap: 8 }]}>
-        <Text style={{ flex: 1, fontWeight: "700", fontSize: 15 }}>{p.name}</Text>
-        <Text style={{ fontWeight: "700", color: colors.primary, fontVariant: ["tabular-nums"] }}>×{p.qty}</Text>
-      </View>
-      {p.barcode && <Text style={{ fontSize: 12, color: colors.muted, writingDirection: "ltr", textAlign: "right", fontVariant: ["tabular-nums"] }}>{p.barcode}</Text>}
-      <OrderChips orders={p.orders} onOrder={onOrder} />
-    </Rise>
-  );
-}
-
-function Section({ title, icon, note, children, index, testID, action }: { title: string; icon: string; note?: string; children: React.ReactNode; index: number; testID?: string; action?: React.ReactNode }) {
-  const { colors, s } = useTheme();
-  return (
-    <Rise index={index} testID={testID} style={[s.card, { gap: 4 }]}>
-      <View style={[s.row, { gap: 10 }]}>
-        <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: colors.soft, alignItems: "center", justifyContent: "center" }}>
-          <Icon name={icon} size={18} color={colors.primary} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 16 }}>{title}</Text>
-          {note && <Text style={{ fontSize: 12.5, color: colors.muted }}>{note}</Text>}
-        </View>
-      </View>
-      {action}
-      {children}
-    </Rise>
-  );
-}
-
-/** «قائمة الاستلام»: one card for the main warehouse, one per captain (with his call), and the shipped part for reference. */
-export function PickupListView({ list, captainName, onOrder, onError }: { list: PickupList; captainName: string; onOrder?: (no: number) => void; onError?: (m: string) => void }) {
-  const { colors } = useTheme();
-  if (pickupEmpty(list)) {
-    return (
-      <View testID="pickup-empty" style={{ alignItems: "center", gap: 10, paddingVertical: 16 }}>
-        <StateGlyph meaning="done" size={52} />
-        <Text accessibilityRole="header" style={{ fontWeight: "700", fontSize: 17, textAlign: "center" }}>لا منتجات تنتظر الاستلام</Text>
-        <Text style={{ color: colors.muted, textAlign: "center" }}>كل طلباتك بانتظار التوفّر مغطاة. تظهر هنا المنتجات حين تؤكد مسوّقة طلبًا بانتظار التوفّر.</Text>
-      </View>
-    );
-  }
+/** «قائمة الاستلام»: what to fetch from the main warehouse, from each captain (with his call), and what comes by itself. */
+export function PickupPage({ list, captainName, customerOf, onOrder, onIncoming, onClose }: { list: PickupList; captainName: string; /** Whose order it is, when it is on the phone. */ customerOf: (no: number) => string | undefined; onOrder: (no: number) => void; onIncoming?: () => void; onClose: () => void }) {
+  const c = useLeaf(), toast = useToast(), empty = pickupEmpty(list), fetch = pickupCount(list);
   async function share() {
-    const text = pickupText(list, captainName);
-    const url = "whatsapp://send?text=" + encodeURIComponent(text);
+    const text = pickupText(list, captainName), url = "whatsapp://send?text=" + encodeURIComponent(text);
     try {
       if (native) void Haptics.selectionAsync().catch(() => {});
-      if (native && (await Linking.canOpenURL(url))) await Linking.openURL(url);
-      else await Share.share({ message: text });
-    } catch { onError?.("تعذّرت المشاركة. حاول مجددًا."); }
+      if (native && (await Linking.canOpenURL(url))) await Linking.openURL(url); else await Share.share({ message: text });
+    } catch { toast.show({ title: "تعذّرت المشاركة", message: "حاول مجدداً.", meaning: "problem" }); }
   }
-  let i = 0;
-  const toFetch = pickupCount(list);
+  const line = (p: PickupProduct) => {
+    const one = p.orders.length === 1 ? p.orders[0] : undefined, who = one !== undefined && customerOf(one);
+    return (
+      <GoodsRow key={p.product_id} testID={"pickup-" + p.product_id} title={p.name} block={{ image: pictureById(p.product_id, p.name), figure: p.qty, times: true }} onPress={one !== undefined ? () => onOrder(one) : undefined}
+        bits={[one !== undefined && `للطلب ${one}${who ? `، ${who}` : ""}`, !!p.barcode && p.barcode]}>
+        {p.orders.length > 1 && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", marginRight: -12 }}>{p.orders.map((no) => <LeafButton key={no} kind="text" size="small" label={`للطلب ${no}`} name={`فتح الطلب رقم ${no}`} onPress={() => onOrder(no)} />)}</View>}
+      </GoodsRow>
+    );
+  };
+  const about = (text: string) => <L size={14} color={c.muted} style={{ marginTop: 4 }}>{text}</L>;
   return (
-    <View style={{ gap: 12 }} testID="pickup-list">
-      <Text style={{ color: colors.muted, fontSize: 13 }}>
-        {toFetch ? `${countAr(toFetch, PRODUCTS)} للاستلام` : "لا شيء لتستلمه بنفسك"} · {countAr(list.orders, ORDERS)} بانتظار التوفّر
-      </Text>
-      {list.main.length > 0 && (
-        <Section index={i++} testID="pickup-main" title={`من ${MAIN_WAREHOUSE}`} icon="store" note="تُنزَّل عليك فاتورة منتجات عند الاستلام، فتصبح الطلبات جاهزة">
-          {list.main.map((p, k) => <ProductRow key={p.product_id} p={p} index={k} onOrder={onOrder} />)}
-        </Section>
-      )}
-      {list.peers.map((peer) => (
-        <Section key={peer.captain.id} index={i++} testID={"pickup-peer-" + peer.captain.id} title={`من الكابتن ${peer.captain.name}`} icon="swap"
-          note="يرسلها لك بمناقلة بين الكباتن، فتستلمها في «عمليات بانتظارك»"
-          action={peer.captain.phone ? (
-            <View style={{ flexDirection: "row", paddingTop: 6 }}>
-              <LineAction testID={"pickup-call-" + peer.captain.id} label={`اتصال ${peer.captain.phone}`} icon="phone" tone="primary" onPress={() => call(peer.captain.phone)} />
-            </View>
-          ) : undefined}>
-          {peer.items.map((p, k) => <ProductRow key={p.product_id} p={p} index={k} onOrder={onOrder} />)}
-        </Section>
-      ))}
-      {list.shipping.length > 0 && (
-        <Section index={i++} testID="pickup-shipping" title="يصلك بمناقلة شحن" icon="truck" note="لا تحتاج استلامه بنفسك؛ استلم المناقلة عند وصولها">
-          {list.shipping.map((p, k) => <ProductRow key={p.product_id} p={p} index={k} onOrder={onOrder} />)}
-        </Section>
-      )}
-      <Button testID="pickup-share" label="مشاركة القائمة عبر واتساب" icon="wa" onPress={() => void share()} />
-    </View>
+    <InnerPage label="إغلاق" onClose={onClose}>
+      <PaperPage title="قائمة الاستلام" sub={empty ? undefined : `${countAr(list.orders, ORDERS)} بانتظار التوفّر${fetch ? `، ${countAr(fetch, PRODUCTS)} للاستلام` : ""}`} foot={empty ? undefined : <LeafButton testID="pickup-share" kind="second" icon="wa" label="شارك القائمة عبر واتساب" onPress={() => void share()} />}>
+        <PageScroll testID="pickup-list">
+          {empty && <Empty testID="pickup-empty" icon="checkc" title="لا منتجات تنتظر الاستلام" detail="تظهر هنا المنتجات حين تؤكد مسوّقة طلباً بانتظار التوفّر."><LeafButton kind="second" size="medium" label="إغلاق" onPress={onClose} /></Empty>}
+          {list.main.length > 0 && <Part first testID="pickup-main" title={`من ${MAIN_WAREHOUSE}`}>{list.main.map(line)}{about("تصبح جاهزة عندما تُنزَّل عليك فاتورة المنتجات.")}</Part>}
+          {list.peers.map((peer, i) => (
+            <Part key={peer.captain.id} first={!i && !list.main.length} testID={"pickup-peer-" + peer.captain.id} title={`من الكابتن ${peer.captain.name}`} end={peer.captain.phone ? <LeafButton testID={"pickup-call-" + peer.captain.id} kind="text" size="small" icon="phone" label="اتصال" name={`اتصال ${peer.captain.phone}`} onPress={() => call(peer.captain.phone)} /> : undefined}>
+              {peer.items.map(line)}{about("يرسلها لك بمناقلة، فتستلمها وتطابقها في «المناقلات».")}
+            </Part>
+          ))}
+          {list.shipping.length > 0 && <Part first={!list.main.length && !list.peers.length} testID="pickup-shipping" title="تصلك بمناقلة من الشركة">{list.shipping.map(line)}{about("لا تذهب لاستلامها. طابق المناقلة عند وصولها.")}{onIncoming && <LeafButton kind="second" size="medium" icon="swap" label="المناقلات الواردة" onPress={onIncoming} style={{ marginTop: 8 }} />}</Part>}
+        </PageScroll>
+      </PaperPage>
+    </InnerPage>
   );
 }
 
-/** Home: «طلبات بحاجة للمتابعة», the waiting orders and how many products to fetch; a tap opens the pickup list. */
+/** On the round's page: the orders that wait and what he has to fetch for them. */
 export function WaitFollowEntry({ orders, products, ready, onPress }: { orders: number; products: number; ready: number; onPress: () => void }) {
-  const { colors, s } = useTheme();
   if (!orders && !ready) return null;
-  const label = orders ? `${countAr(orders, ORDERS)} بانتظار التوفّر${products ? ` · ${countAr(products, PRODUCTS)} للاستلام` : ""}` : `${countAr(ready, ORDERS)} ${ready === 1 ? "صار جاهزًا" : "صارت جاهزة"}`;
-  return (
-    <Rise>
-      <Pressable testID="home-wait-follow" accessibilityRole="button" accessibilityLabel={`طلبات بحاجة للمتابعة: ${label}. افتح قائمة الاستلام`} onPress={onPress}
-        style={({ pressed }) => [s.card, s.row, { gap: 12, padding: 14, minHeight: 64, opacity: pressed ? 0.85 : 1 }]}>
-        <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: orders ? colors.infoFill : colors.successFill, alignItems: "center", justifyContent: "center" }}>
-          <Icon name={orders ? "boxes" : "checkc"} size={20} color={orders ? colors.info : colors.green} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ fontWeight: "700" }}>طلبات بحاجة للمتابعة</Text>
-          <Text style={{ fontSize: 13, color: colors.muted }}>{label}</Text>
-        </View>
-        <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chev" size={14} color={colors.muted} /></View>
-      </Pressable>
-    </Rise>
-  );
+  const label = orders ? `${countAr(orders, ORDERS)} بانتظار التوفّر${products ? `، ${countAr(products, PRODUCTS)} للاستلام` : ""}` : `${countAr(ready, ORDERS)} ${ready === 1 ? "صار جاهزاً" : "صارت جاهزة"}`;
+  return <Row testID="home-wait-follow" icon={orders ? "hourglass" : "checkc"} tone={orders ? "info" : "good"} title="قائمة الاستلام" note={label} label={`طلبات بحاجة للمتابعة: ${label}. افتح قائمة الاستلام`} onPress={onPress} />;
 }

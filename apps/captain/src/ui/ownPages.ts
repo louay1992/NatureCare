@@ -3,7 +3,7 @@
 
 const day: string[] = [];
 const money: string[] = [];
-const goods: string[] = [];
+const goods: string[] = ["stock", "stock-invoices", "stock-transfers", "supply", "peer-transfers"];
 const shipping: string[] = [];
 const rest: string[] = [];
 const own = new Set<string>([...day, ...money, ...goods, ...shipping, ...rest]);
