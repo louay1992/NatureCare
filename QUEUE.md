@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 34,
+  "revision": 35,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -255,7 +255,7 @@
     "session": "session_01FZihCW6zqtu57DsZEcMpNT",
     "id": "NC-664-FIX-03",
     "orderId": "NC-ORDER-20261230-01",
-    "state": "running",
+    "state": "merged_verifying_main",
     "action": "push",
     "branch": "claude/jasmine-fixes",
     "pr": 664,
@@ -281,6 +281,11 @@
       52671933726,
       52671933747,
       52671933797
+    ],
+    "mergedAt": "2026-12-30T07:24:05+03:00",
+    "merge": "449e28967155ad927b1318ab3f1d7943f54bccef",
+    "mainRuns": [
+      52678599603
     ]
   },
   "history": [
