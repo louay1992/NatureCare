@@ -79,7 +79,7 @@ import { CaptainBoot } from "./AnimatedLogo";
 import { KitBridge } from "./KitBridge";
 import { fontFiles } from "./fonts";
 import { BiometricGate } from "./BiometricGate";
-import { CaptainTelecom } from "./CaptainTelecom";
+import { CaptainTelecom, TelecomGate } from "./CaptainTelecom";
 import { biometric } from "../services/biometric";
 import { LayoutOptions } from "./OrderLayout";
 import { OrderCard } from "./OrderCard";
@@ -2558,17 +2558,10 @@ function AppContent() {
         />
       );
     else if (screen === "telecom")
-      page = model.readonly || !exchangeReady ? (
-        <View style={{ padding: 18 }}>
-          <Text style={s.muted}>الخدمة تتطلب اتصالاً وحساباً مفتوحاً.</Text>
-          <Pressable accessibilityRole="button" onPress={() => navigateBack("account")} style={s.iconButton}>
-            <Text style={s.muted}>رجوع</Text>
-          </Pressable>
-        </View>
-      ) :
-        <CaptainTelecom key={data.owner} owner={data.owner} hidden={prefs.hideBalance} sounds={prefs.telecomSounds}
-          haptics={prefs.haptics} verify={bioOwner===data.owner} registerBack={f=>{telecomBack.current=f}}
-          onExit={()=>navigateBack("account")} onChanged={()=>{void model.refresh().catch(()=>{})}}
+      page = !exchangeReady ? <TelecomGate /> :
+        <CaptainTelecom key={data.owner} owner={data.owner} offline={model.readonly} hidden={prefs.hideBalance} prefs={prefs} currency={currency}
+          verify={bioOwner===data.owner} registerBack={f=>{telecomBack.current=f}} say={(text, icon, room) => setToast({ text, error: false, over: room, icon })}
+          onChanged={()=>{void model.refresh().catch(()=>{})}}
           onStatement={()=>{setLedgerQuery({kind:"telecom"});navigate("finance-log")}}/>;
     else if (screen === "finance-log")
       page = <CustodyLedger key={JSON.stringify(ledgerQuery)} currency={currency} hidden={prefs.hideBalance} start={ledgerQuery} investDeposits={invest.visible} backLabel={backLabelTo(logBack)} onBack={() => navigateBack(logBack)} onOrder={(id) => void openOrder(id)} onPeer={(id) => openPeer("cash", id)} />;

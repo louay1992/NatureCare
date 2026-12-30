@@ -912,19 +912,24 @@ async function unfoldQuick(page, id) {
       await page.getByTestId("telecom-phone").fill("٠٩٩٩٠٠٠١١١");
       await page.getByTestId("telecom-amount-100").click();
       await page.getByTestId("telecom-review").click();
-      await page.getByText("المطلوب بعد الإضافة").waitFor();
+      await page.getByText("تحصّل منه الآن").waitFor();
       const confirm=page.getByTestId("telecom-confirm");
       assert.match(await confirm.innerText(),/113/);
       await page.screenshot({path:path.join(out,"captain-telecom.png")});
+      // The cash is in his hand when he says so by holding; a touch sends nothing.
       await confirm.click();
-      await page.getByText("بانتظار التأكيد").waitFor();
+      await page.waitForTimeout(300);
+      assert.equal(calls.filter(c=>c.path.endsWith("/captain_telecom_reserve")).length,0);
+      await confirm.click({delay:3250});
+      await page.getByText("بانتظار تأكيد الشركة").waitFor();
       ops34.ledger = [113,-113].map((amount, i) => ({
         seq: 90+i, at: now(), kind: "telecom", title: "خدمات الاتصالات", amount, currency: "ل.س",
         direction: i ? "out" : "in", before: i ? 113 : 0, after: i ? 0 : 113, source: "live", status: "posted"
       }));
       telecomRow.status="reject";
-      await page.getByText("أُلغي المبلغ المضاف إلى عهدتك.").waitFor();
-      await page.getByRole("button", { name: "كشف الحركات", exact: true }).click();
+      await page.getByText("أعد لصاحب الخط").waitFor();
+      await page.getByText("زادت ثم عادت كما كانت").waitFor();
+      await page.getByTestId("telecom-statement").click();
       await page.getByTestId("ledger-row-90").waitFor();
       await page.getByTestId("ledger-row-91").waitFor();
       assert.equal(calls.filter(c => c.path.endsWith("/captain_custody_log")).at(-1).body.p_kind, "telecom");
