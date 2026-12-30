@@ -956,7 +956,7 @@ async function unfoldQuick(page, id) {
       await require("./confirmation-journey.cjs")({page,id,calls,base});
       await require("./field-journey.cjs")({page,id,calls,base,out});
       assert.deepEqual(errors,[]);
-      console.log("PASS Captain compact customer confirmation, isolated gestures, consent and read-only watch");
+      console.log("PASS Captain customer's answer from the order's page, consent and read-only watch");
       return;
     }
     const home = page.getByTestId("dashboard-screen");
@@ -3237,57 +3237,71 @@ async function unfoldQuick(page, id) {
         { method: "shamcash_cod", label: "شام كاش عند الاستلام", orders: 0, company: 0, wages: 0, door_fees: 0, received: 0 },
         { method: "shamcash_prepaid", label: "شام كاش مسبقاً", orders: 1, company: 60000, wages: 6500, door_fees: 1500, received: 66500 }],
       totals: { orders: 3, company: 180000, wages: 16500, door_fees: 1500, door_orders: 1, received: 196500, cash: 130000, shamcash: 66500 } } };
-    await refresh();
-    const prepaidCard = page.getByTestId("order-" + prepaid.id);
-    await page.getByTestId("fresh-orders").or(prepaidCard).first().waitFor();
-    if (await page.getByTestId("fresh-orders").count()) await page.getByTestId("fresh-orders").click();
+    await page.reload();
+    await page.getByTestId("tab-orders").click();
+    await page.getByTestId("all-statuses").click();
+    await page.getByTestId("state-in_delivery").click();
+    await page.getByTestId("filter-list").waitFor({ state: "detached" });
+    const prepaidCard = page.getByTestId("order-" + prepaid.id), sentPayment = (name) => payments.calls.filter((c) => c.name === name);
+    // Its number is a button of its own, so the row says its words in its name.
+    const rowSays = async () => norm(await prepaidCard.getAttribute("aria-label"));
+    const delivered = () => calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === prepaid.id).length;
     await prepaidCard.waitFor();
-    await page.getByTestId("pay-" + prepaid.id + "-door").waitFor();
-    await page.getByTestId("pay-" + prepaid.id + "-awaiting").waitFor();
-    await page.getByTestId("confirm-payment-" + prepaid.id).waitFor();
-    assert.match(norm(await prepaidCard.innerText()), /بانتظار الدفع المسبق/);
+    assert.match(await rowSays(), /لا تحصّل بعد/);
+    assert.doesNotMatch(await rowSays(), /66,500/, "an unconfirmed prepaid order shows nothing to collect");
     await prepaidCard.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(out, "payment-card-awaiting.png") });
-    // Delivery first asks for the payment confirmation; nothing is delivered.
-    await prepaidCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
-    await page.getByTestId("payment-before-delivery").waitFor();
+    // At the customer the delivery waits for the payment confirmation; nothing is delivered.
+    await prepaidCard.click({ position: { x: 190, y: 24 } });
+    await page.getByTestId("order-page").waitFor();
+    await page.getByTestId("order-faces").getByText("عند الزبون", { exact: true }).click();
+    await page.getByTestId("door-payment").click();
+    await page.getByTestId("payment-confirm").waitFor();
     await page.getByTestId("captain-shamcash-code").getByText("SC-2201-5588").waitFor();
-    assert.equal(calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === prepaid.id).length, 0);
+    assert.equal(delivered(), 0);
     await page.screenshot({ path: path.join(out, "payment-confirm-before-delivery.png") });
-    // Change the method from the sheet: Sham Cash on delivery, with a reason.
+    // Change the method from the window: Sham Cash on delivery, with a reason.
     await page.getByTestId("payment-open-method").click();
     await page.getByTestId("payment-methods").waitFor();
+    assert.equal(await page.getByTestId("payment-method-save").count(), 0, "the present method has nothing to save");
     await page.getByTestId("method-shamcash_cod").click();
     await page.getByTestId("payment-method-note").fill("الزبونة تفضّل الدفع عند الوصول");
     await page.screenshot({ path: path.join(out, "payment-change-method.png") });
     await page.getByTestId("payment-method-save").click();
-    await page.getByTestId("pay-" + prepaid.id + "-cod").waitFor();
-    const change = payments.calls.find((c) => c.name === "captain_change_payment_method");
+    await page.getByTestId("payment-methods").waitFor({ state: "detached" });
+    const change = sentPayment("captain_change_payment_method")[0];
     assert.deepEqual([change.body.p_order, change.body.p_method, change.body.p_note], [prepaid.id, "shamcash_cod", "الزبونة تفضّل الدفع عند الوصول"]);
     assert.match(change.body.p_request, /^[0-9a-f-]{36}$/);
-    assert.match(norm(await prepaidCard.innerText()), /للتحصيل بشام كاش/);
-    // Back to prepaid from the card menu, then «تأكيد الدفع» on the card.
-    await prepaidCard.getByRole("button", { name: "إجراءات الطلب " + prepaid.order_no, exact: true }).click();
-    await page.getByRole("menuitem", { name: "تغيير طريقة الدفع", exact: true }).click();
+    // The page of the order stayed under the windows, and asks now for the transfer to his own account.
+    await page.getByTestId("customer-sham").waitFor();
+    assert.match(norm(await page.getByTestId("sham-seen").innerText()), /66,500/);
+    // Back to prepaid from the order's side of the page, then the confirmation from the same line.
+    await page.getByTestId("order-faces").getByText("الطلب", { exact: true }).click();
+    await page.getByTestId("order-payment").click();
+    await page.getByTestId("payment-confirm").or(page.getByTestId("payment-methods")).first().waitFor();
+    if (await page.getByTestId("payment-open-method").count()) await page.getByTestId("payment-open-method").click();
     await page.getByTestId("method-shamcash_prepaid").click();
     await page.getByTestId("payment-method-save").click();
-    await page.getByTestId("confirm-payment-" + prepaid.id).click();
-    await page.getByTestId("payment-confirm").waitFor();
-    assert.equal(await page.getByTestId("payment-before-delivery").count(), 0, "opened from the card, not by a delivery");
+    await page.getByTestId("payment-methods").waitFor({ state: "detached" });
+    assert.equal(sentPayment("captain_change_payment_method")[1].body.p_method, "shamcash_prepaid");
+    await page.getByTestId("order-payment").click();
     await page.getByTestId("payment-confirm").click();
-    await page.getByTestId("pay-" + prepaid.id + "-paid").waitFor();
-    assert.equal(payments.calls.filter((c) => c.name === "captain_confirm_payment").length, 1);
-    assert.match(norm(await prepaidCard.innerText()), /مدفوع مسبقاً · لا تحصيل/);
-    assert.doesNotMatch(norm(await prepaidCard.innerText()), /66,500/, "a paid prepaid order shows nothing to collect");
-    await page.screenshot({ path: path.join(out, "payment-card-paid.png") });
-    // The delivery confirmation collects 0 and explains the custody.
-    await prepaidCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
-    await page.getByTestId("confirm-delivery-hold").waitFor();
-    assert.equal(norm(await page.getByTestId("confirm-delivery-amount").innerText()), "0 ل.س");
-    assert.match(norm(await page.getByTestId("confirm-delivery-prepaid").innerText()), /لا تحصيل عند الباب[\s\S]*على عهدتك للإدارة/);
+    await page.getByTestId("payment-confirm").waitFor({ state: "detached" });
+    assert.equal(sentPayment("captain_confirm_payment").length, 1);
+    assert.match(norm(await page.getByTestId("order-cash-due").innerText()), /لا شيء|لا تحصّل/, "a paid prepaid order collects nothing");
+    // At the customer there is nothing to take, and the method cannot change any more.
+    await page.getByTestId("order-faces").getByText("عند الزبون", { exact: true }).click();
+    await page.getByTestId("door-payment").waitFor({ state: "detached" });
+    assert.equal(await page.getByTestId("customer-payment").count(), 0, "a paid order keeps its way to pay");
+    assert.equal(await page.getByTestId("customer-cash").or(page.getByTestId("customer-sham")).count(), 0);
     await page.screenshot({ path: path.join(out, "payment-delivery-zero.png") });
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "إلغاء", exact: true }).click();
-    await page.getByTestId("confirm-delivery-hold").waitFor({ state: "detached" });
+    assert.equal(delivered(), 0);
+    await page.getByTestId("order-page").getByRole("button", { name: "رجوع إلى القائمة", exact: true }).first().click();
+    await page.getByTestId("order-page").waitFor({ state: "detached" });
+    assert.match(await rowSays(), /لا تحصّل(?! بعد)/);
+    assert.doesNotMatch(await rowSays(), /66,500/, "a paid prepaid order shows nothing to collect");
+    await page.screenshot({ path: path.join(out, "payment-card-paid.png") });
     // «حسابي»: the period by payment method (cash in hand, Sham Cash received, door fees within the wages).
     ops34 = ops34Saved;
     await refresh();

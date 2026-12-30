@@ -1,7 +1,6 @@
 // What he writes for the customer to read on the page of the order. It stands apart from his own note, and says so where he writes it.
 import React, { useState } from "react";
-import { View } from "react-native";
-import { Field, Note, Row } from "@naturecare/ui";
+import { Field, Note } from "@naturecare/ui";
 import { countAr } from "../domain/arabic";
 import type { Order } from "../domain/types";
 import { Sheet } from "./Sheet";
@@ -15,13 +14,6 @@ export function PublicNoteField({ value, onChange, disabled, label = "ملاحظ
     placeholder="مثلاً: وصلت ولم أجد أحداً، أعود بعد العصر" error={left < 0 ? count : undefined} help={left < 0 ? undefined : [help, count].filter(Boolean).join(" ")} />;
 }
 
-/** The line of the note on the order's page; it opens the window where he writes it. */
-export function PublicNoteCard({ order, onOpen }: { order: Order; onOpen?: () => void }) {
-  return <View testID="public-note-card">
-    <Row icon="eye" title="ملاحظة يراها الزبون" note={order.public_note || "لم تكتب له ملاحظة. يراها في صفحة طلبه إن كتبتها."} numberOfLines={3}
-      label={order.public_note ? "تعديل الملاحظة التي يراها الزبون" : "كتابة ملاحظة يراها الزبون"} onPress={onOpen} testID="public-note-edit" />
-  </View>;
-}
 export function PublicNoteSheet({ order, onSave, onClose }: { order: Order; onSave: (note: string) => Promise<void>; onClose: () => void }) {
   const save = useSave(), was = order.public_note || "", [text, setText] = useState(was), same = text.trim() === was.trim(), over = text.trim().length > MOST;
   return (
