@@ -77,11 +77,15 @@ export function PageHead({ title, sub, tools, middle, back, backLabel, titleTest
 /** Two names on one head: the chosen one is the page's name, the other stands small beside it. */
 export function TitlePair<K extends string>({ items, value, onChange, label }: { items: { key: K; label: string; /** Something new waits there. */ dot?: boolean; testID?: string }[]; value: K; onChange: (key: K) => void; label: string }) {
   const c = useLeaf(), dew = useDew(), onLeaf = useOnLeaf(), { width } = useWindowDimensions(), letters = useLetters(), w = Math.min(width, 600);
-  const [large, small] = w <= 345 ? [23, 16.5] : w <= 374 ? [26, 17.5] : [30, 19];
+  const [large, small] = w <= 345 ? [23, 16.5] : w <= 374 ? [26, 17.5] : [30, 19], [room, setRoom] = useState(0);
+  const sizeOf = (on: boolean) => Math.min((on ? large : small) * letters, w * (on ? 0.094 : 0.06)) / letters;
+  // Beside three tools of the head on a narrow phone the names are written smaller: none of them, nor its petal, goes under a tool.
+  const words = items.reduce((n, item) => n + widthOf(item.label) * 1.2 * sizeOf(item.key === value) * letters, 0), rest = items.length * 20 - 4 + (items.some((item) => item.dot !== undefined && item.key !== value) ? 14 : 0);
+  const fit = room ? Math.min(1, (room - rest) / words) : 1;
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: "row-reverse", alignItems: "baseline", gap: 4, marginRight: -8 }}>
+    <View accessibilityRole="tablist" accessibilityLabel={label} onLayout={(event) => setRoom(event.nativeEvent.layout.width)} style={{ flexDirection: "row-reverse", alignItems: "baseline", gap: 4, marginRight: -8 }}>
       {items.map((item) => {
-        const on = item.key === value, size = Math.min((on ? large : small) * letters, w * (on ? 0.094 : 0.06)) / letters;
+        const on = item.key === value, size = sizeOf(on) * fit;
         return (
           <Pressable key={item.key} testID={item.testID} accessibilityRole="tab" accessibilityLabel={item.label} aria-selected={on} accessibilityState={{ selected: on }} onPress={() => { if (!on) onChange(item.key); }} hitSlop={{ top: 4, bottom: 4 }}
             style={({ pressed }) => [rtlRow, { minHeight: 46, paddingHorizontal: 8, gap: 5, opacity: pressed && !on ? 0.7 : 1 }]}>
