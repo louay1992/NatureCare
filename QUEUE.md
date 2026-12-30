@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 21,
+  "revision": 22,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -146,23 +146,23 @@
       "claude": "superseded_agreed"
     }
   ],
-  "plan": [
-    {
-      "owner": "claude",
-      "session": "session_01FZihCW6zqtu57DsZEcMpNT",
-      "id": "NC-664-FIX-01",
-      "orderId": "NC-ORDER-20261230-01",
-      "state": "proposed",
-      "action": "push",
-      "branch": "claude/jasmine-fixes",
-      "pr": 664,
-      "base": "998ece226e60f48b98a8c054abd7b2131f7e2833",
-      "head": "d163aa46f640a5cb08cdb7086419ec777b1c30f0",
-      "previousHead": "9e0692f2888cc33d3539d244e3a79df842e97dad",
-      "migration": null
-    }
-  ],
-  "active": null,
+  "plan": [],
+  "active": {
+    "owner": "claude",
+    "session": "session_01FZihCW6zqtu57DsZEcMpNT",
+    "id": "NC-664-FIX-01",
+    "orderId": "NC-ORDER-20261230-01",
+    "state": "reserved",
+    "action": "push",
+    "branch": "claude/jasmine-fixes",
+    "pr": 664,
+    "base": "998ece226e60f48b98a8c054abd7b2131f7e2833",
+    "head": "d163aa46f640a5cb08cdb7086419ec777b1c30f0",
+    "previousHead": "9e0692f2888cc33d3539d244e3a79df842e97dad",
+    "migration": null,
+    "round": "NC-20261230-01",
+    "reservedAt": "2026-12-30T05:05:30+03:00"
+  },
   "history": [],
   "order": {
     "id": "NC-ORDER-20261230-01",
