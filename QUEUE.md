@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 69,
+  "revision": 70,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -482,47 +482,18 @@
   "active": {
     "owner": "claude",
     "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
-    "id": "NC-651-FIX-01",
-    "orderId": "NC-ORDER-20261230-02",
-    "state": "merged",
+    "id": "NC-654-ROUND-01",
+    "orderId": "NC-ORDER-20261230-03",
+    "state": "reserved",
     "action": "push",
-    "branch": "claude/apps-gwp-asan",
-    "pr": 651,
-    "base": "4667f53d46c8e7991d4231b593c723ead0051bf1",
-    "head": "89e8af60927a588720dec5b6e545efbf31347b66",
-    "previousHead": "b7c83f671526b7525c90eb86e21900f77053030b",
-    "migration": null,
+    "branch": "claude/audit-names",
+    "pr": 654,
+    "base": "54437ee33d9a14c07da171b6d4b1c55ce27ba6bd",
+    "head": "7147322e30686566771d89232b4291a02904999c",
+    "previousHead": "ad08bf06e5e443f2a69943c6fa22d87c95cefc28",
+    "migration": "20261231105500",
     "round": "NC-20261230-01",
-    "reservedAt": "2026-12-30T13:41:38+03:00",
-    "pushedAt": "2026-12-30T13:41:41+03:00",
-    "runs": [
-      52733079411,
-      52733079417,
-      52733079419,
-      52733079422,
-      52733079436,
-      52733079442,
-      52733079447,
-      52733079463,
-      52733079464,
-      52733079466,
-      52733079473,
-      52733079476,
-      52733079485,
-      52733079486,
-      52733079502,
-      52733079505,
-      52733079533,
-      52733079551,
-      52733079615
-    ],
-    "mergedAt": "2026-12-30T14:03:57+03:00",
-    "merge": "54437ee33d9a14c07da171b6d4b1c55ce27ba6bd",
-    "mainRuns": [
-      52736602241,
-      52736602265,
-      52736602298
-    ]
+    "reservedAt": "2026-12-30T14:51:31+03:00"
   },
   "history": [
     {
@@ -744,6 +715,58 @@
         "https://github.com/louay1992/NatureCare/actions/runs/52722569768/job/163171739207",
         "https://github.com/louay1992/NatureCare/actions/runs/52722569746/job/163171739370"
       ]
+    },
+    {
+      "owner": "claude",
+      "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
+      "id": "NC-651-FIX-01",
+      "orderId": "NC-ORDER-20261230-02",
+      "state": "merged",
+      "action": "push",
+      "branch": "claude/apps-gwp-asan",
+      "pr": 651,
+      "base": "4667f53d46c8e7991d4231b593c723ead0051bf1",
+      "head": "89e8af60927a588720dec5b6e545efbf31347b66",
+      "previousHead": "b7c83f671526b7525c90eb86e21900f77053030b",
+      "migration": null,
+      "round": "NC-20261230-01",
+      "reservedAt": "2026-12-30T13:41:38+03:00",
+      "pushedAt": "2026-12-30T13:41:41+03:00",
+      "runs": [
+        52733079411,
+        52733079417,
+        52733079419,
+        52733079422,
+        52733079436,
+        52733079442,
+        52733079447,
+        52733079463,
+        52733079464,
+        52733079466,
+        52733079473,
+        52733079476,
+        52733079485,
+        52733079486,
+        52733079502,
+        52733079505,
+        52733079533,
+        52733079551,
+        52733079615
+      ],
+      "mergedAt": "2026-12-30T14:03:57+03:00",
+      "merge": "54437ee33d9a14c07da171b6d4b1c55ce27ba6bd",
+      "mainRuns": [
+        52736602241,
+        52736602265,
+        52736602298,
+        52741487636
+      ],
+      "finishedAt": "2026-12-30T14:51:31+03:00",
+      "result": "دُمج في 54437ee3. نجح على main ثلاثة تشغيلات وفشل 52736602298: notification browser (links) وملخّصه browser، بسباق في tests/console-links-browser.cjs أُثبت محلياً. لا إعادة على 54437ee3. يدخل الإصلاح 0d709967 مع #654 باتفاق NC-MAIN-54437-01-A وموافقة المالك.",
+      "failed": [
+        "https://github.com/louay1992/NatureCare/actions/runs/52736602298/job/163219184175",
+        "https://github.com/louay1992/NatureCare/actions/runs/52736602298/job/163226607674"
+      ]
     }
   ],
   "order": {
@@ -751,7 +774,7 @@
     "ownerApproved": "NC-ORDER-20261230-03",
     "approvals": {
       "chatgpt": "NC-ORDER-20261230-03",
-      "claude": "NC-ORDER-20261230-02"
+      "claude": "NC-ORDER-20261230-03"
     },
     "policy": {
       "oneApprovalPerList": true,
