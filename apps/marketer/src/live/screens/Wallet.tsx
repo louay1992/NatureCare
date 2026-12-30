@@ -19,6 +19,7 @@ import { DepositForm } from "./wallet/DepositForm";
 import { payments, type DepositList } from "../shamCash";
 import { paymentTitle, type TsaIntent } from "@naturecare/ui/src/shamCash";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { listCell } from "../web/ListCell";
 import { ChevronLeft } from "lucide-react-native";
 import { Banner, Button, Card, Chip, Empty, Field, Row, Skeleton, Txt } from "../../design/kit";
 import { StateBadge } from "../parts";
@@ -376,7 +377,7 @@ export function WalletScreen({ owner, hidden, catalog, preference, onChange, rec
   const list = (view: "statement" | "pickups") => {
     const forPickups = view === "pickups";
     const rows = forPickups ? pickupRows : statementRows;
-    return <FlashList data={rows} keyExtractor={(row) => row.family + ":" + row.id}
+    return <FlashList data={rows} CellRendererComponent={listCell} keyExtractor={(row) => row.family + ":" + row.id}
       ref={(node) => { lists.current[view] = node; }}
       // The first tap on a record found by the search opens it (the keyboard stays until a drag puts it away). Never
       // on-drag on the web: react-native-web closes the keyboard on any scroll, even the one that keeps a field in view.

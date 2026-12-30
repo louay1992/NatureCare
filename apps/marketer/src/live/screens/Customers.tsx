@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { ChevronLeft, UserRound } from "lucide-react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { listCell } from "../web/ListCell";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { Button, Empty, Field, Txt } from "../../design/kit";
@@ -61,7 +62,7 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
     if (!customer) return <Empty title="الزبون غير متاح" body="لم يعد هذا الزبون في سجل الطلبات المسلّمة. ارجعي إلى قائمة الزبائن لاختيار غيره." />;
     const previous = latestOrder(customer.orders);
     return (
-      <FlashList data={customer.orders} keyExtractor={(order) => order.id}
+      <FlashList data={customer.orders} CellRendererComponent={listCell} keyExtractor={(order) => order.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={styles.detail}>
@@ -90,7 +91,7 @@ export function CustomersScreen({ orders, details, openCustomer, openOrder, repe
         <Txt kind="caption" tone="soft">{matching.length} زبون · السجل مبني على الطلبات المسلّمة</Txt>
         <Field label="بحث عن زبون" value={query} onChangeText={setQuery} placeholder="الاسم أو رقم الموبايل" />
       </View>
-      <FlashList ref={listRef} data={matching}
+      <FlashList ref={listRef} data={matching} CellRendererComponent={listCell}
         onLoad={() => {
           const offset = returnTo.current;
           returnTo.current = 0;

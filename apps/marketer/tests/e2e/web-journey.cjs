@@ -1512,6 +1512,31 @@ const server = http.createServer((q, r) => {
   await page.getByRole("button", { name: "إيداع من الإدارة", exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "ربح طلب مسلّم، طلب 103", exact: true }).count(), 0);
   await page.getByRole("textbox", { name: "بحث في السجل", exact: true }).fill("");
+  // react-native-web reads a row's size in a timer. A search that moves the row to another place before the timer ends must
+  // not report the old place to the shorter list: FlashList would throw. The timers are held here until the search is done.
+  {
+    const search = page.getByRole("textbox", { name: "بحث في السجل", exact: true });
+    const deposit = page.getByRole("button", { name: "إيداع من الإدارة", exact: true });
+    await search.fill("ربح");
+    await deposit.waitFor({ state: "detached" });
+    await page.evaluate(() => {
+      const start = window.setTimeout, stop = window.clearTimeout, held = new Map();
+      let next = 1e9;
+      window.setTimeout = (run, wait, ...rest) => { if (wait) return start(run, wait, ...rest); held.set(++next, () => run(...rest)); return next; };
+      window.clearTimeout = (id) => { if (!held.delete(id)) stop(id); };
+      window.releaseTimers = () => { window.setTimeout = start; window.clearTimeout = stop; for (const run of held.values()) start(run, 0); return held.size; };
+    });
+    await search.fill("");
+    await deposit.waitFor();
+    await page.waitForTimeout(200);
+    await search.fill("إيداع");
+    await page.getByRole("button", { name: "ربح طلب مسلّم، طلب 103", exact: true }).waitFor({ state: "detached" });
+    assert.ok(await page.evaluate(() => window.releaseTimers()) > 0, "the rows reported their sizes");
+    await page.waitForTimeout(200);
+    assert.deepEqual(errors, [], "a row's old place never reaches the shorter list");
+    await search.fill("");
+    console.log("checked: a row's late size never reaches a shorter list");
+  }
 
   // The statement view has no create button any more; the pickups view carries the hanging tag.
   assert.equal(await page.getByRole("button", { name: "طلب قبض جديد", exact: true }).count(), 0, "no create button on the statement");

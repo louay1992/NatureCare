@@ -8,6 +8,7 @@ import { columnWidth } from "../../design/webColumn";
 import { productRowKey, renderProductRow } from "../cataloguePages";
 import { useProductRows } from "../storefront/useProductRows";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
+import { listCell } from "../web/ListCell";
 import { createPaneOffset } from "../web/paneOffset";
 import { Grid2X2, List, Search, SlidersHorizontal, Sparkles } from "lucide-react-native";
 import { Button, Chip, Empty, Field, Txt } from "../../design/kit";
@@ -295,7 +296,7 @@ export function CatalogScreen({ catalog, cart, favorites, toggleFavorite, open, 
     <View ref={root} style={styles.flex} onLayout={animated ? measureArea : undefined}>
       {!scrollToolbar && toolbar}
       <ProvinceScope.Provider value={provinceFilter}>
-      <FlashList ref={listRef} key={columns} data={rows} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
+      <FlashList ref={listRef} key={columns} data={rows} CellRendererComponent={listCell} onEndReached={here ? more : undefined} onEndReachedThreshold={1} keyExtractor={productRowKey}
         initialScrollIndex={place.startRow(columns, rows.length)}
         viewabilityConfig={viewability} onViewableItemsChanged={onViewable} scrollEventThrottle={64} onScroll={(event) => {
           cardPass.scroll();
