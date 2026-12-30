@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 98,
+  "revision": 99,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -642,7 +642,23 @@
     }
   ],
   "plan": [],
-  "active": null,
+  "active": {
+    "id": "NC-LAYOUT-01",
+    "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
+    "orderId": "NC-ORDER-20261230-04",
+    "owner": "claude",
+    "pr": null,
+    "branch": "claude/home-layout-safe",
+    "base": "2fb40f22c03be718c750ee89c947b6a5e6506bd4",
+    "previousHead": "ec6c33103719f61f765fbd878006c6bc43ed292f",
+    "head": "ec6c33103719f61f765fbd878006c6bc43ed292f",
+    "round": "NC-20261230-01",
+    "action": "open",
+    "state": "reserved",
+    "title": "لا يُحفظ الترتيب الأصلي لبطاقات الرئيسية فوق ترتيبها",
+    "migration": null,
+    "reservedAt": "2026-12-30T19:08:03+03:00"
+  },
   "history": [
     {
       "owner": "claude",
@@ -1151,7 +1167,7 @@
     "ownerApproved": "NC-ORDER-20261230-04",
     "approvals": {
       "chatgpt": "NC-ORDER-20261230-04",
-      "claude": "NC-ORDER-20261230-03"
+      "claude": "NC-ORDER-20261230-04"
     },
     "policy": {
       "oneApprovalPerList": true,
