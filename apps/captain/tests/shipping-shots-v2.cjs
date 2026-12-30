@@ -1,10 +1,12 @@
-/* Preview screenshots of the shipping officer journey (v2) on the web export, local fixtures only (never a real account).
- * Usage: npm run export:web && BATCH=1 node tests/shipping-shots-v2.cjs <out-dir>   (batches 1..9). Not part of CI. */
+/* The captain's shipping pages on the web export, driven the way he goes through them, local fixtures only (never a real account): pictures, and
+ * what must hold on the way. 1 the list, 2 agreeing with the customer, 3 the hand-over, 4 the parcels at the companies, 5 pieces there and a parcel
+ * given to another customer, 6 the days and the message, 7 the companies' fees, 8 the filters, 9 another way to pay.
+ * Usage: npm run export:web && BATCH=1 node tests/shipping-shots-v2.cjs <out-dir>   (batches 1..9; W, H, THEME). Not part of CI. */
 const { chromium } = require("playwright");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
-const { openPrefs, applyPrefs, leavePrefs } = require("./pref-steps.cjs");
+const { openPrefs, dressPrefs } = require("./pref-steps.cjs");
 (async () => {
   const dist = path.resolve(__dirname, "../dist/web"), out = path.resolve(process.argv[2] || "test-results/shipping-v2");
   const batch = Number(process.env.BATCH || 1);
@@ -51,7 +53,14 @@ const { openPrefs, applyPrefs, leavePrefs } = require("./pref-steps.cjs");
   // Batch 9: a confirmed shipping order paid in advance by Sham Cash (fee 0) that the officer switches to cash to the company.
   const methodCalls = [];
   if (batch === 9) orders = orders.map((o) => o.order_no === 3003 ? { ...o, payment_method: "shamcash_prepaid", payment_status: "awaiting", collection_fee: 0, total: 165000 } : o);
-  const receipts = {}; let slow = 0;
+  // His account with the company, from the same parcels: what it received and has not paid yet, and what is still with it.
+  const accounts = () => orders.filter((o) => o.shipping_stage).map((o) => ({ id: o.id, order_no: o.order_no, customer_name: o.customer_name, customer_phone: o.customer_phone, status: o.status, stage: o.shipping_stage,
+    state: o.shipping_stage === "delivered_by_carrier" ? "due" : o.status === "in_delivery" ? "in_flight" : o.status === "cancelled" ? "closed" : "awaiting", waybill_no: o.waybill_no, company_id: "co1", company_name: "زاجل للشحن", tracking_url: null, province: o.governorate,
+    area: "الشهباء", total: o.total, items_total: o.items_total, owed_amount: 0, cod_amount: o.total, expected_fee: 3500, payment_method: "cash", handed_at: o.shipping_handed_at || null, delivered_at: o.delivered_at || null, created_at: o.created_at, overdue: false, payment: null, flag: null }));
+  const overview = () => { const of = (state) => { const rows = accounts().filter((r) => r.state === state), total = rows.reduce((n, r) => n + r.cod_amount, 0); return { count: rows.length, total, fees: rows.length * 3500, net: total - rows.length * 3500, overdue: 0, oldest: null, lost: 0, disputed: 0, payments: 0 }; };
+    const all = { due: of("due"), in_flight: of("in_flight"), flagged: of("flagged"), received: of("received") };
+    return { currency: "ل.س", as_of: now(), owed_to_company: 150000, companies: [{ id: "co1", name: "زاجل للشحن", active: true, tracking_url: null, remit_days: 7, ...all }], totals: all }; };
+  const receipts = {}, sent = []; let slow = 0;
   let fees = [
     { company_id: "co1", company: "زاجل للشحن", updated_at: now(), updated_by_admin: false,
       tiers: [{ from: 0, to: 100000, fee: 1500 }, { from: 100001, to: 250000, fee: 3500 }, { from: 250001, to: null, fee: 5000 }],
@@ -69,6 +78,7 @@ const { openPrefs, applyPrefs, leavePrefs } = require("./pref-steps.cjs");
     const p = u.pathname; let body = {}; try { body = req.postDataJSON?.() || {}; } catch { body = {}; }
     const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: cors });
+    if (p.includes("/rpc/")) sent.push({ fn: p.split("/").pop(), body });
     let result = [];
     if (p.startsWith("/storage/v1/object/sign/")) result = { signedURL: "/object/sign/shipping-receipts/x.jpg?token=t" };
     else if (p.startsWith("/storage/v1/object/")) result = { Key: p.replace("/storage/v1/object/", ""), Id: "obj" };
@@ -81,6 +91,8 @@ const { openPrefs, applyPrefs, leavePrefs } = require("./pref-steps.cjs");
     else if (p.endsWith("/captain_balances")) result = { balance: 0, delivered_count: 0, delivered_total: 0, paid_total: 0, fees_total: 0 };
     else if (p.endsWith("/shipping_company_lookup")) result = [company];
     else if (p.endsWith("/captain_shipping_due")) result = due();
+    else if (p.endsWith("/captain_carrier_overview")) result = overview();
+    else if (p.endsWith("/captain_carrier_orders")) { const rows = accounts().filter((r) => body.p_filters?.state === "all" || r.state === body.p_filters?.state); result = { total: rows.length, offset: 0, rows }; }
     else if (p.endsWith("/captain_shipping_fees")) result = fees;
     else if (p.endsWith("/captain_save_shipping_fees")) {
       fees = fees.map((c) => c.company_id !== body.p_company ? c : !body.p_area ? { ...c, tiers: body.p_tiers, updated_at: now(), updated_by_admin: false }
@@ -125,166 +137,109 @@ const { openPrefs, applyPrefs, leavePrefs } = require("./pref-steps.cjs");
   });
   const page = await context.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const shot = async (name, full = false) => { await page.waitForTimeout(600); await page.screenshot({ path: path.join(out, name + ".png"), fullPage: full }); console.log("shot", name); };
-  const tap = async (loc) => { await loc.first().scrollIntoViewIfNeeded().catch(() => {}); await loc.first().click(); await page.waitForTimeout(450); };
-  // The bar at the foot of the settings keeps everything that waits, what the shipping cards hold included.
-  const applyAll = () => applyPrefs(page);
-  const card = (n) => page.getByTestId("order-" + uid(n));
-  const reveal = async (n) => { for (let i = 0; i < 14 && !(await card(n).count()); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 420); await page.waitForTimeout(220); } await card(n).scrollIntoViewIfNeeded(); };
-  const openSheet = async (n, label) => { await reveal(n); await tap(card(n).getByRole("button", { name: label, exact: true })); await page.getByText(/شحن الطلب #/).first().waitFor({ timeout: 6000 }); await page.waitForTimeout(400); };
-  const closeSheet = async () => { await page.getByRole("button", { name: /^إغلاق$|^تم$/ }).last().click().catch(() => page.keyboard.press("Escape")); await page.waitForTimeout(500); };
+  /** Bringing a key into view scrolls the page's fixed frame as well, which no finger can do: it is put back before a picture. */
+  const settle = (page) => page.evaluate(() => { for (const e of document.querySelectorAll("div")) if (e.scrollTop && !/auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = 0; });
+  const shot = async (name, full = false) => { await page.waitForTimeout(600); await settle(page); await page.screenshot({ path: path.join(out, name + ".png"), fullPage: full }); console.log("shot", name); };
+  const width = Number(process.env.W || 390), one = (id) => page.getByTestId(id).last(), has = async (id) => (await page.getByTestId(id).count()) > 0;
+  const must = (ok, say) => { if (!ok) throw new Error(say); }, calls = (fn) => sent.filter((c) => c.fn === fn), norm = (t) => t.replace(/\u00A0/g, " ").replace(/\s+/g, " ");
+  const tap = async (id, wait = 500) => { await one(id).click(); await page.waitForTimeout(wait); };
+  const type = async (id, text) => { await one(id).fill(text); await page.keyboard.press("Tab"); await page.waitForTimeout(300); };
+  const press = async (name, wait = 600) => { await page.getByRole("button", { name }).last().click(); await page.waitForTimeout(wait); };
+  /** What cannot be taken back is held for three seconds. */
+  const hold = async (id, ms = 3400) => { await one(id).scrollIntoViewIfNeeded(); const b = await one(id).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); await page.waitForTimeout(400); };
+  const down = async (y) => { await page.mouse.move(width / 2, 520); await page.mouse.wheel(0, y); await page.waitForTimeout(350); };
+  const row = (n) => page.getByTestId("order-" + uid(n));
+  /** The parcel's row, in whichever of the three parts of the list it stands. */
+  const reveal = async (n) => {
+    for (const part of ["yours", "away", "done"]) {
+      await tap("shipping-tab-" + part, 450);
+      for (let i = 0; i < 12 && !(await row(n).count()); i++) await down(420);
+      if (await row(n).count()) return row(n).first().scrollIntoViewIfNeeded();
+    }
+    throw new Error("no parcel " + n);
+  };
+  const open = async (n) => { await reveal(n); await row(n).first().click(); await page.getByTestId("shipping-page").waitFor(); await page.waitForTimeout(700); };
+  const leave = async () => { await press(/^رجوع/); await page.getByTestId("shipping-page").waitFor({ state: "detached" }); };
+  const paper = async () => Buffer.from(await page.evaluate(() => { // a harmless notice drawn on every machine: no personal files, no real customer
+    const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d"); canvas.width = 900; canvas.height = 1200;
+    ctx.fillStyle = "#fffcf4"; ctx.fillRect(0, 0, 900, 1200); ctx.fillStyle = "#10462e"; ctx.textAlign = "center"; ctx.font = "bold 56px sans-serif"; ctx.fillText("إشعار شحن تجريبي", 450, 330); ctx.fillText("ZJ-5530012", 450, 460);
+    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+  }), "base64");
   try {
     await page.goto(origin);
     await page.getByTestId("login-phone").waitFor({ timeout: 20000 });
     await page.getByTestId("login-phone").fill("0991234567"); await page.getByTestId("login-password").fill("fixture-password"); await page.getByTestId("login-submit").click();
     await page.getByTestId("dashboard-screen").waitFor({ timeout: 20000 });
-    await page.getByText("الطلبات", { exact: true }).last().click();
-    await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
-    if (process.env.THEME) { // THEME=night|coast: pick the theme through the app's own preferences, then come back
-      await openPrefs(page, "look");
-      await tap(page.getByTestId("theme-" + process.env.THEME)); await applyAll(); await page.waitForTimeout(1200);
-      await leavePrefs(page); await page.waitForTimeout(600);
-      await page.getByText("الطلبات", { exact: true }).last().click(); await page.getByTestId("orders-switcher").waitFor({ timeout: 15000 });
-    }
+    await dressPrefs(page, { theme: process.env.THEME, font: process.env.LARGE });
+    await tap("tab-orders", 900);
+    await one("mode-shipping").waitFor({ timeout: 15000 });
+    if (batch === 1) await shot("1-01-delivery-with-the-pair");
+    await tap("mode-shipping"); await page.getByTestId("shipping-list").waitFor();
     if (batch === 1) {
-      await shot("1-01-delivery-with-switcher");
-      await tap(page.getByTestId("switch-shipping"));
-      await page.getByTestId("shipping-list").waitFor();
-      await shot("1-02-shipping-top");
+      await shot("1-02-yours");
+      // The pair pressed again and again while the pages still change places: the one he chose last stays.
       await page.evaluate(async () => {
-        const delivery = document.querySelector('[data-testid="switch-delivery"]');
-        const shipping = document.querySelector('[data-testid="switch-shipping"]');
-        delivery.click();
-        shipping.click();
-        delivery.click();
-        shipping.click();
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        for (const to of ["delivery", "shipping", "delivery", "shipping"]) { [...document.querySelectorAll(`[data-testid="mode-${to}"]`)].pop()?.click(); await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))); }
       });
-      await page.getByTestId("shipping-list").waitFor({ timeout: 5000 });
-      for (let i = 3; i <= 7; i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 700); await shot("1-0" + i + "-shipping-scroll"); }
-      await page.setViewportSize({ width: Number(process.env.W || 390), height: Number(process.env.H || 844) });
+      await page.waitForTimeout(900); must(await has("shipping-list"), "the shipping list stays after quick presses"); must((await one("mode-shipping").getAttribute("aria-selected")) === "true", "«شحن» stays chosen");
+      await down(700); await shot("1-03-yours-further");
+      await tap("shipping-tab-away"); await shot("1-04-at-the-companies"); await tap("shipping-tab-done"); await shot("1-05-ended");
+      await tap("shipping-search-open"); await one("shipping-search").fill("ZJ-774"); await page.waitForTimeout(500); must((await row(4).count()) === 1 && !(await row(5).count()), "found by its waybill, and only it"); await shot("1-06-found");
+      await one("shipping-search").fill("لا أحد"); await page.waitForTimeout(500); must(await has("shipping-no-results"), "says that nothing was found"); await shot("1-07-nothing");
     }
-    if (batch >= 2) { await tap(page.getByTestId("switch-shipping")); await page.getByTestId("shipping-list").waitFor(); }
     if (batch === 2) {
-      await openSheet(1, "تواصل وأكّد مع الزبون"); await shot("2-01-sheet-confirm-choose");
-      await tap(page.getByRole("button", { name: /أكّد الزبون/ })); await shot("2-02-confirm-form");
-      await page.getByRole("checkbox").first().click().catch(() => {}); await shot("2-03-confirm-one-checked");
-      await page.getByRole("checkbox").nth(1).click().catch(() => {}); await shot("2-04-confirm-both-checked");
-      await closeSheet();
-      await openSheet(2, "تواصل وأكّد مع الزبون"); await tap(page.getByRole("button", { name: /ملاحظة أخرى/ })); await shot("2-05-contact-note");
-      await closeSheet();
-      await openSheet(1, "تواصل وأكّد مع الزبون"); await tap(page.getByRole("button", { name: /ألغى الزبون/ })); await shot("2-06-customer-cancel");
-      await closeSheet();
+      await open(1); await shot("2-01-parcel-to-agree"); await tap("shipping-second", 700); await page.getByTestId("shipping-confirm").waitFor();
+      await tap("shipping-submit"); must(!calls("shipping_contact").length, "nothing is saved before he checked"); await shot("2-02-what-is-left");
+      await tap("shipping-check-info"); await tap("shipping-check-amount"); await shot("2-03-both-checked");
+      await tap("shipping-submit", 1400); must(calls("shipping_contact").length === 1 && calls("shipping_contact")[0].body.p_outcome === "confirmed", "one confirmation"); must(!(await has("shipping-confirm")), "the window closed"); await shot("2-04-agreed"); await leave();
+      await open(2); await tap("shipping-events-open", 700); await shot("2-05-what-happened"); await tap("shipping-op-cancel_by_customer", 700); await tap("shipping-submit"); must(calls("shipping_contact").length === 1, "a cancel needs its reason"); await shot("2-06-cancel-asks-why");
     }
     if (batch === 3) {
-      await openSheet(3, "سلّم الشحنة للشركة"); await shot("3-01-ready-choose");
-      await tap(page.getByRole("button", { name: /تم التسليم للشركة/ })); await shot("3-02-handoff-form");
-      await page.getByTestId("shipping-waybill").fill("zj-٥٥٣٠٠١٢"); await shot("3-03-waybill-typed");
-      // Generate a harmless receipt fixture on every machine. No personal files or real customer data.
-      const jpg = Buffer.from(await page.evaluate(() => {
-        const canvas = document.createElement("canvas");
-        canvas.width = 900;
-        canvas.height = 600;
-        const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#fffcf4";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = "#10462e";
-        ctx.textAlign = "center";
-        ctx.font = "bold 46px sans-serif";
-        ctx.fillText("إشعار شحن تجريبي", 450, 230);
-        ctx.fillText("ZJ-5530012", 450, 330);
-        return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
-      }), "base64");
-      await tap(page.getByTestId("shipping-receipt-open")); await shot("3-04-camera");
-      await page.getByRole("button", { name: "تأكيد التسليم للشركة" }).last().click(); await shot("3-04b-photo-required");
-      const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null), page.getByRole("button", { name: /اختر الصورة/ }).first().click()]);
-      if (chooser) await chooser.setFiles({ name: "notice.jpg", mimeType: "image/jpeg", buffer: jpg }); else console.log("no file chooser");
-      await page.waitForTimeout(900); await shot("3-05-photo-preview");
-      slow = 0; await tap(page.getByTestId("shipping-receipt-send")).catch(() => {}); await page.waitForTimeout(1500); await shot("3-06-photo-uploaded");
-      const names = await page.getByRole("button").allInnerTexts(); console.log("buttons:", names.filter(Boolean).slice(-6).join(" | "));
-      slow = 1800; await page.getByRole("button", { name: "تأكيد التسليم للشركة" }).last().click().catch(() => {}); await page.waitForTimeout(900); await shot("3-07-saving");
-      await page.waitForTimeout(2200); await shot("3-08-share-offer"); slow = 0;
-      await closeSheet();
+      await open(3); await tap("shipping-main", 900); await page.getByTestId("shipping-handover").waitFor(); await tap("shipping-submit"); must(!calls("shipping_handoff").length, "no hand-over without the notice"); await shot("3-01-what-is-left");
+      await tap("shipping-receipt-open", 900); await shot("3-02-camera");
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5000 }), page.getByRole("button", { name: /اختر الصورة/ }).first().click()]); await chooser.setFiles({ name: "notice.jpg", mimeType: "image/jpeg", buffer: await paper() });
+      await page.getByTestId("shipping-receipt-send").waitFor(); await shot("3-03-the-picture"); await tap("shipping-receipt-send", 1600); await shot("3-04-uploaded");
+      await type("shipping-waybill", "zj-٥٥٣٠٠١٢"); await shot("3-05-ready"); slow = 1800; await tap("shipping-submit", 700); await shot("3-06-saving"); await page.getByTestId("shipping-success").waitFor({ timeout: 8000 }); slow = 0; await shot("3-07-handed");
+      must(calls("shipping_handoff").length === 1 && calls("shipping_handoff")[0].body.p_waybill === "ZJ-5530012", "the waybill as the company writes it: " + calls("shipping_handoff")[0]?.body.p_waybill);
+      if (await has("shipping-offer-whatsapp")) { await tap("shipping-offer-whatsapp", 900); await shot("3-08-the-customer-is-told"); }
     }
     if (batch === 4) {
-      for (const [n, name] of [[7, "handed"], [4, "in-transit"], [5, "arrived-pickup-due"], [6, "failed-return-due"], [10, "update-pending"]]) {
-        await reveal(n); const btn = card(n).getByRole("button", { name: /^(سجّل خروجها للطريق|سجّل وصول الشحنة|سجّل استلام الزبون|تابع المحاولة الفاشلة|استلم الشحنة الراجعة)$/ });
-        if (await btn.count()) { await tap(btn); await page.getByText(/شحن الطلب #/).first().waitFor({ timeout: 6000 }).catch(() => {}); await shot("4-" + name); await closeSheet(); }
-        else { await card(n).scrollIntoViewIfNeeded(); await shot("4-" + name + "-card"); }
-      }
-      await openSheet(6, "تابع المحاولة الفاشلة"); await page.getByRole("button", { name: /عمليات أخرى/ }).first().click().catch(() => {}); await page.waitForTimeout(500); await shot("4-other-ops");
-      await tap(page.getByRole("button", { name: /رجعت|تم إرجاعه/ })).catch(() => {}); await shot("4-return-form"); await closeSheet();
-      await tap(page.getByTestId("section-delivered")); await tap(page.getByTestId("section-returned")); await reveal(8); await shot("4-delivered-and-returned-cards");
+      for (const [n, name] of [[7, "handed"], [4, "on-the-way"], [5, "arrived"], [6, "not-received"], [10, "name-to-change"], [8, "delivered"], [9, "returned"]]) { await open(n); await shot("4-" + name); await leave(); }
+      await open(6); await tap("shipping-events-open", 700); await shot("4-what-happened"); await tap("shipping-op-start_return", 700); await shot("4-coming-back"); await tap("shipping-submit", 1500); must(calls("shipping_start_return").length === 1, "its return began"); await leave();
+      await open(5); await tap("shipping-events-open", 700); await tap("shipping-op-deliver", 700); await hold("shipping-submit", 700); must(!calls("shipping_deliver").length, "a short press records nothing"); await shot("4-hold-to-record");
+      await hold("shipping-submit"); await page.getByTestId("shipping-success").waitFor({ timeout: 8000 }); must(calls("shipping_deliver").length === 1, "recorded once"); await shot("4-received");
     }
     if (batch === 5) {
-      await tap(page.getByTestId("open-shipping-stock")); await page.getByTestId("shipping-stock").waitFor(); await shot("5-01-stock");
-      await tap(page.getByTestId("stock-product-p1").getByRole("button").first()).catch(() => {}); await shot("5-02-stock-drill");
-      await page.getByRole("button", { name: "رجوع إلى طلبات الشحن" }).first().click(); await page.waitForTimeout(700); await page.getByTestId("shipping-list").waitFor();
-      if (await page.getByTestId("remind-customers").count()) { await tap(page.getByTestId("remind-customers")); await shot("5-03-remind-flow"); await closeSheet(); }
-      await reveal(3); await card(3).getByRole("button", { name: /شحنة مطابقة متاحة/ }).first().click().catch(async () => { await openSheet(3, "سلّم الشحنة للشركة"); await tap(page.getByRole("button", { name: /استبدال|شحنة عند الشركة/ })); });
-      await page.waitForTimeout(800); await shot("5-04-reassign-candidates");
-      await tap(page.getByTestId("reassign-row-" + uid(6))).catch(() => {}); await shot("5-05-reassign-confirm");
-      await closeSheet();
+      await tap("shipping-lens-open", 700); await tap("open-shipping-stock", 900); await page.getByTestId("stock-totals").waitFor(); await shot("5-01-pieces"); await page.getByTestId("stock-product-p1").getByRole("button").first().click(); await shot("5-02-its-parcels");
+      await press(/^رجوع/, 900); must(!(await has("shipping-stock")), "back to the list");
+      if (await has("remind-customers")) { await tap("remind-customers", 800); await shot("5-03-remind-in-turn"); await press(/^إغلاق/); }
+      await open(6); await tap("shipping-match-open", 1200); await page.getByTestId("reassign-confirm").waitFor(); await shot("5-04-to-another-customer"); await down(1600); await tap("reassign-ack"); await hold("reassign-do", 700); must(!calls("shipping_reassign").length, "a short press gives nothing"); await shot("5-05-ready");
+      await hold("reassign-do"); await page.getByTestId("reassign-success").waitFor({ timeout: 8000 }); must(calls("shipping_reassign").length === 1 && calls("shipping_reassign")[0].body.p_target === uid(3), "given once, to the order he saw"); await shot("5-06-given");
     }
     if (batch === 6) {
-      await openPrefs(page, "shipping"); await page.waitForTimeout(600);
-      const st = page.getByTestId("shipping-settings");
-      for (let i = 0; i < 25 && !(await st.isVisible().catch(() => false)); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 600); await page.waitForTimeout(200); }
-      await st.scrollIntoViewIfNeeded(); await shot("6-01-settings-days");
-      await page.getByTestId("pickup-days-a1").fill("15").catch(() => {}); await shot("6-02-settings-invalid");
-      await page.getByTestId("pickup-days-a1").fill("6").catch(() => {}); await page.waitForTimeout(400); await shot("6-02b-settings-bar");
-      for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, 500); await page.waitForTimeout(250); }
-      await shot("6-03-reminder-template");
+      await openPrefs(page, "shipping"); await page.getByTestId("shipping-settings").waitFor(); await shot("6-01-settings");
+      await tap("shipping-area-a1", 700); await type("pickup-days-a1", "15"); await tap("shipping-days-save"); must(!calls("captain_shipping_settings").some((c) => c.body.p_save), "the reminder must come before the return"); await shot("6-02-days-not-right");
+      await type("pickup-days-a1", "6"); await shot("6-03-days"); await tap("shipping-days-save", 1300); must(calls("captain_shipping_settings").filter((c) => c.body.p_save).length === 1 && !(await has("shipping-days")), "saved once, window closed");
+      await one("pickup-template").scrollIntoViewIfNeeded(); await tap("pickup-template", 800); await shot("6-04-message"); await one("template-text").fill("مرحباً {الاسم}، طردك وصل {الفرع}"); await tap("template-save"); must(await has("shipping-message"), "an unknown word is not saved"); await shot("6-05-message-not-right");
     }
-    if (batch === 7) { // collection fees per company, in the shipping settings
-      await openPrefs(page, "shipping"); await page.waitForTimeout(600);
-      const card7 = page.getByTestId("shipping-fees");
-      for (let i = 0; i < 30 && !(await card7.isVisible().catch(() => false)); i++) { await page.mouse.move(195, 520); await page.mouse.wheel(0, 600); await page.waitForTimeout(200); }
-      await card7.scrollIntoViewIfNeeded(); await page.waitForTimeout(500); await shot("7-01-fees-companies");
-      await tap(page.getByTestId("fees-co1").getByRole("button").first()); await page.waitForTimeout(500);
-      await page.getByTestId("fees-co1-company").scrollIntoViewIfNeeded(); await shot("7-02-fees-bands");
-      await page.getByTestId("fees-co1-company-trial").fill("165000"); await page.waitForTimeout(700); await page.getByTestId("fees-co1-company-trial").scrollIntoViewIfNeeded(); await shot("7-03-fees-try-amount");
-      await tap(page.getByTestId("fees-co1-company-add")); await page.waitForTimeout(500); await page.getByTestId("fees-co1-company-band-3").scrollIntoViewIfNeeded(); await shot("7-04-fees-add-band-needs-end");
-      await page.getByTestId("fees-co1-company-band-2-to").fill("200000"); await page.getByTestId("fees-co1-company-band-3-fee").fill("6500"); await page.keyboard.press("Tab");
-      await page.waitForTimeout(400); await page.getByTestId("fees-co1-company-band-2").scrollIntoViewIfNeeded(); await shot("7-05-fees-end-before-start");
-      await page.getByTestId("fees-co1-company-band-2-to").fill("400000"); await page.keyboard.press("Tab"); await page.waitForTimeout(300);
-      await shot("7-05b-fees-bar-counts"); // the screen's bar appears with the change count
-      await applyAll(); await page.waitForTimeout(700); await page.getByTestId("fees-saved-company").scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, 200); await page.waitForTimeout(300); await shot("7-06-fees-saved");
-      await tap(page.getByTestId("fees-exception-a2").getByRole("button").first()); await page.waitForTimeout(600); await page.getByTestId("fees-exception-a2").scrollIntoViewIfNeeded(); await shot("7-07-fees-exception-open");
-      await tap(page.getByTestId("fees-co1-add-exception")); await page.waitForTimeout(500); await page.getByTestId("fees-co1-add-exception").or(page.getByTestId("fees-pick-a1")).first().scrollIntoViewIfNeeded(); await shot("7-08-fees-pick-area");
-      await tap(page.getByTestId("fees-pick-a3")); await page.waitForTimeout(600); await page.getByTestId("fees-co1-new-exception").scrollIntoViewIfNeeded(); await shot("7-09-fees-new-exception");
-      await tap(page.getByTestId("fees-co2").getByRole("button").first()); await page.waitForTimeout(600); await page.getByTestId("fees-co2").scrollIntoViewIfNeeded(); await shot("7-10-fees-empty-company");
+    if (batch === 7) {
+      const saved = () => calls("captain_save_shipping_fees");
+      await openPrefs(page, "shipping"); await page.getByTestId("shipping-fees").waitFor(); await one("fees-co1").scrollIntoViewIfNeeded(); await shot("7-01-companies"); await tap("fees-co1", 1000); await shot("7-02-bands");
+      await type("fees-co1-company-trial", "165000"); await shot("7-03-try-an-amount"); await tap("fees-co1-company-add", 600); await tap("fees-co1-company-save", 700); must(!saved().length, "a band without its fee is not saved"); await shot("7-04-new-band-asks");
+      await type("fees-co1-company-band-2-to", "200000"); await type("fees-co1-company-band-3-fee", "6500"); await shot("7-05-end-before-start"); await type("fees-co1-company-band-2-to", "400000"); await tap("fees-co1-company-save", 1300); must(saved().length === 1 && saved()[0].body.p_tiers.length === 4, "four bands saved once"); await shot("7-06-saved");
+      await tap("fees-co1", 1000); await one("fees-exception-a2").scrollIntoViewIfNeeded(); await tap("fees-exception-a2", 1000); await shot("7-07-exception"); await press(/^رجوع/); await one("fees-pick-a3").scrollIntoViewIfNeeded(); await tap("fees-pick-a3", 1000); await shot("7-08-new-exception"); await press(/^رجوع/); await press(/^رجوع/);
+      await one("fees-co2").scrollIntoViewIfNeeded(); await tap("fees-co2", 1000); await shot("7-09-no-fees-yet");
     }
-    if (batch === 8) { // each state sorted by province and area, with its own filters
-      await reveal(1); await page.getByTestId("filter-confirm-chip").first().scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, -120); await page.waitForTimeout(400); await shot("8-01-confirm-filters-areas");
-      await tap(page.getByTestId("filter-confirm-chip-no_answer")); await page.waitForTimeout(500); await shot("8-02-confirm-no-answer");
-      await tap(page.getByTestId("filter-confirm-chip-all"));
-      await tap(page.getByTestId("filter-confirm-area-a2")); await page.waitForTimeout(500); await shot("8-03-confirm-area");
-      await page.getByTestId("filter-at_company-chip").first().scrollIntoViewIfNeeded().catch(() => {}); await page.mouse.wheel(0, -120); await page.waitForTimeout(400); await shot("8-04-at-company-filters");
+    if (batch === 8) {
+      await tap("shipping-lens-open", 700); await shot("8-01-filters"); await tap("shipping-filter-province-دمشق"); await shot("8-02-a-province"); await press("اعرض القائمة", 700); must((await row(12).count()) === 1 && !(await row(1).count()), "only the parcels of Damascus"); await shot("8-03-only-damascus");
+      await tap("shipping-filter-clear"); must((await row(1).count()) === 1, "all of them again");
     }
-    if (batch === 9) { // a later change of method: the fee it adds, the officer's confirmation, the message
-      const norm = (t) => t.replace(/\u00A0/g, " ").replace(/\s+/g, " ");
-      await reveal(3);
-      if (await page.getByTestId("confirm-payment-" + uid(3)).count()) throw new Error("the officer must not confirm a payment to the administration's code");
-      await openSheet(3, "سلّم الشحنة للشركة");
-      if (!norm(await page.getByTestId("shipping-amounts").innerText()).includes("رسوم التحصيل 0 ل.س لا رسوم تحصيل مع الدفع المسبق بشام كاش")) throw new Error("prepaid shows a fee of 0 with its reason");
-      await shot("9-01-sheet-prepaid-fee-0");
-      await tap(page.getByTestId("shipping-change-method")); await page.getByTestId("payment-methods").waitFor();
-      if (await page.getByTestId("method-shamcash_cod").count()) throw new Error("no Sham Cash on delivery for shipping");
-      await shot("9-02-method-sheet");
-      await tap(page.getByTestId("method-cash")); await page.getByTestId("method-change-summary").waitFor();
-      const summary = norm(await page.getByTestId("method-change-summary").innerText());
-      for (const t of ["تُضاف رسوم تحصيل 3,500 ل.س", "165,000", "168,500"]) if (!summary.includes(t)) throw new Error("summary: " + t + " in " + summary);
-      if (!norm(await page.getByTestId("method-reconfirm").innerText()).includes("يعود الطلب إلى «أكّد مع الزبون»")) throw new Error("the customer must agree again");
-      await page.getByTestId("payment-method-note").fill("لم يتمكن الزبون من التحويل");
-      await shot("9-03-change-summary");
-      if (!norm(await page.getByTestId("payment-method-save").innerText()).includes("غيّرها، ويصير 168,500 ل.س")) throw new Error("the button says what the amount becomes");
-      await tap(page.getByTestId("payment-method-save"));
-      await page.getByText(/أُضيفت رسوم تحصيل 3,500/).first().waitFor({ timeout: 6000 });
-      const change = methodCalls.find((c) => c.name === "change");
-      if (!change || change.body.p_method !== "cash" || change.body.p_note !== "لم يتمكن الزبون من التحويل") throw new Error("change call " + JSON.stringify(change));
-      await shot("9-05-saved-toast");
-      await reveal(3); await card(3).scrollIntoViewIfNeeded(); await shot("9-06-card-back-to-confirmation");
+    if (batch === 9) { // a later change of method: the fee it adds, the customer's consent, the parcel back among the calls
+      await open(3); must(!(await has("confirm-payment-" + uid(3))), "the officer does not confirm a payment to the administration's code");
+      await one("shipping-amounts").scrollIntoViewIfNeeded(); await shot("9-01-paid-in-advance"); await one("shipping-change-method").scrollIntoViewIfNeeded(); await tap("shipping-change-method", 800); await page.getByTestId("payment-methods").waitFor(); must(!(await has("method-shamcash_cod")), "no Sham Cash on delivery for shipping"); await shot("9-02-methods");
+      await tap("method-cash", 900); await page.getByTestId("method-change-summary").waitFor(); const says = norm(await one("method-change-summary").innerText()); must(["165,000", "168,500"].every((t) => says.includes(t)), "what it was and what it becomes: " + says);
+      must(norm(await one("method-reconfirm").innerText()).includes("يعود الطلب إلى «أكّد مع الزبون»"), "the customer must agree again"); await type("payment-method-note", "لم يتمكن الزبون من التحويل"); await shot("9-03-what-changes");
+      await tap("payment-method-save", 2200); const change = methodCalls.find((c) => c.name === "change"); must(change?.body.p_method === "cash" && change.body.p_note === "لم يتمكن الزبون من التحويل", "change call " + JSON.stringify(change)); await shot("9-04-saved");
     }
     console.log("page errors:", JSON.stringify(errors));
   } catch (e) { console.error("FAILED", e.message.split("\n")[0]); await page.screenshot({ path: path.join(out, "zz-failure-b" + batch + ".png") }).catch(() => {}); process.exitCode = 1; }
