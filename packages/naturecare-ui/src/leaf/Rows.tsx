@@ -2,10 +2,11 @@
 // the bag, a custody. An act or a place is a line on the paper itself: its icon stands on a leaf when it can be pressed, bare when it only
 // tells. Nothing has an outline, and nothing is ruled off but a total.
 import React, { createContext, useContext } from "react";
-import { Image, StyleSheet, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
+import { Image, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import { rtlRow } from "../internal";
-import { alpha, lift, mix, toneOf, useLeaf, type LeafTone } from "./colors";
+import { toneOf, useLeaf, type LeafTone } from "./colors";
 import { widthOf } from "./figures";
+import { Mark, type MarkKind } from "./Marks";
 import { Lit, Squeeze } from "./press";
 import { NOTE, PANEL, isBig, leaf } from "./shape";
 import { L, LeafIcon, useLetters } from "./text";
@@ -41,17 +42,6 @@ export function Rows({ children, ground, style, testID, label, role }: {
   return ground ? <OnGround.Provider value>{inner}</OnGround.Provider> : <OnGround.Provider value={false}>{inner}</OnGround.Provider>;
 }
 
-const TICK = "M5 12.5 L10 17.5 L19 7";
-/** A box he ticks, a circle he picks, a switch he turns: the same three everywhere. */
-export function Mark({ kind, on }: { kind: "check" | "radio" | "switch"; on: boolean }) {
-  const c = useLeaf();
-  if (kind === "check")
-    return <View style={[{ width: 30, height: 28, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.action : "transparent", borderWidth: on ? 0 : 2, borderColor: c.field }, leaf("check")]}>{on && <LeafIcon name="check" size={18} color="#FFFFFF" stroke={3} />}</View>;
-  if (kind === "radio")
-    return <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: on ? 8 : 2, borderColor: on ? c.action : c.field }} />;
-  return <View style={{ width: 54, height: 34, borderRadius: 17, padding: 3, backgroundColor: on ? c.action : c.rule, alignItems: on ? "flex-start" : "flex-end" }}><View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "#FFFFFF", boxShadow: `0px 2px 6px ${alpha(c.shadow, 0.35)}` }} /></View>;
-}
-
 /** The leaf an icon stands on, or the bare icon where nothing is asked. */
 export function IconTile({ icon, tone, bare }: { icon: string; tone?: LeafTone; bare?: boolean }) {
   const c = useLeaf(), on = useOnGround(), t = toneOf(c, tone);
@@ -72,7 +62,7 @@ export type RowProps = {
   label?: string;
   hint?: string;
   /** A choice: what stands at the end, and whether it is on. */
-  mark?: "check" | "radio" | "switch";
+  mark?: MarkKind;
   on?: boolean;
   disabled?: boolean;
   /** A line that opens a page, on a surface where no icon says so. */
@@ -282,5 +272,3 @@ export function Progress({ value, color, style, label }: { value: number; color?
 
 export type Segment<K extends string> = { key: K; label: string; count?: number; testID?: string; name?: string; disabled?: boolean };
 
-export const partStyles = StyleSheet.create({ rtl: rtlRow });
-export { lift, mix };

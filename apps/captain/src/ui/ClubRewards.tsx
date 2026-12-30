@@ -537,7 +537,7 @@ function RewardSheet({ task, mine, prefs, readonly, busy, refusal, refusalKey, r
   else if (refusal?.retry === null) slot = back("club-refusal-back");
   else if (refusal?.kind === "stale" && !reviewed) slot = <Button testID="club-reviewed" label="راجعت التعديل" icon="check" outline onPress={onReviewed} />;
   else if (ready)
-    slot = <HoldToConfirm testID="club-confirm" prefs={prefs} pending={busy} disabled={readonly} action="تأكيد تسليم الجائزة" label="اضغط مطوّلًا لتأكيد التسليم"
+    slot = <HoldToConfirm testID="club-confirm" prefs={prefs} pending={busy} disabled={readonly} action="تأكيد تسليم الجائزة"
       pendingLabel="جارٍ تثبيت التسليم…" onConfirm={onDeliver} />;
   const footer = done ? (
     <FadeIn key="done"><Button testID="club-done" label="تم" onPress={close} /></FadeIn>
