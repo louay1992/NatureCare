@@ -3,9 +3,11 @@
 // everything he does there, then the parcels he keeps until their payment arrives. The rules are in ../domain/shipping-desk.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, View } from "react-native";
-import { L, LeafButton, LeafIcon, Note, PageFrameProvider, PageScroll, PageTool, PaperPage, Row, Section, SearchField, Strip, TitlePair, useLeaf, usePageFrame, type Frame } from "@naturecare/ui";
+import { L, LeafButton, LeafIcon, Note, PageFrameProvider, PageScroll, PageTool, PaperPage, RoundButton, Row, Section, SearchField, Strip, TitlePair, useLeaf, usePageFrame, type Frame } from "@naturecare/ui";
 import { SwipeActions } from "@naturecare/ui/src/SwipeActions";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
+import type { CarrierOrder, CarrierOverview } from "../domain/carrier-accounts";
+import { duesOf } from "../domain/carrier-desk";
 import { money as pounds, openStatuses, phone as dialable, whatsapp } from "../domain/model";
 import { canHandOff } from "../domain/operations";
 import type { AreaName } from "../domain/operations34";
@@ -13,15 +15,17 @@ import {
   companyStages, dueMapOf, groupShippingOrders, isShipping, renderTemplate, defaultPickupReminderTemplate, shippingAmounts, shippingOps, trackingLink, whatsappNoticeLink,
   type ShippingCompany, type ShippingDueMap,
 } from "../domain/shipping";
-import { areaOf, deskOf, deskOptions, needOf, nextStep, PARCELS, rowWords, visitWords, type DeskContext, type DeskFilter, type DoneKey, type StepAct } from "../domain/shipping-desk";
+import { areaOf, deskOf, deskOptions, needOf, nextStep, owedWords, PARCELS, rowWords, visitWords, type DeskContext, type DeskFilter, type DoneKey, type Dues, type StepAct } from "../domain/shipping-desk";
 import { shippingSearchMatches } from "../domain/shipping-match";
 import type { Order } from "../domain/types";
 import { api } from "../services/api";
 import type { Refresh } from "./motion";
 import { Empty, UiContext } from "./primitives";
+import { useSay } from "./ShippingAccountParts";
 import { ParcelRow, ParcelsLoading } from "./ShippingParts";
+import { PaymentPage } from "./ShippingPayments";
 import type { OrdersMode } from "./ShippingSwitcher";
-import { ParcelMenu, RemindFlow, ShippingLens, type CardDensity } from "./ShippingWindows";
+import { iconOfStep, ParcelMenu, RemindFlow, ShippingLens, type CardDensity } from "./ShippingWindows";
 
 const PAGE = 30, FEW = 4;
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "تعذّر الاتصال بالخادم");
@@ -69,24 +73,26 @@ export function shippingUrgent(orders: Order[], due: ShippingDueMap): number {
   return g.counts.return_due + g.counts.pickup_due + g.counts.failed;
 }
 
-/** What the companies still owe him, from his accounts with them. Extra words of the list only: without an answer it says nothing. */
-function useUnpaid(enabled: boolean, orders: boolean, key: unknown) {
-  const [companies, setCompanies] = useState<Record<string, number>>(), [ids, setIds] = useState<ReadonlySet<string>>(NONE);
+/** What his accounts with the companies say of these parcels (../domain/carrier-desk). Extra words of the list only: without an answer it
+ *  says nothing. `ended`: he looks at parcels that were received, so those paid and unpaid are asked for too. */
+function useDues(enabled: boolean, ended: boolean, now: number, key: unknown): Dues | undefined {
+  const [overview, setOverview] = useState<CarrierOverview | null>(null), [rows, setRows] = useState<Partial<Record<"flagged" | "due" | "received", CarrierOrder[]>>>({});
+  const troubles = overview?.totals.flagged?.count ?? 0;
+  const read = useCallback((states: ("flagged" | "due" | "received")[]) => {
+    let live = true;
+    for (const state of states) void api.carrierOrders({ state }).then((page) => { if (live) setRows((was) => ({ ...was, [state]: page.rows })); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    void api.carrierOverview().then((x) => { if (live) setCompanies(Object.fromEntries(x.companies.map((co) => [co.id, co.due.count]))); }).catch(() => {});
+    void api.carrierOverview().then((x) => { if (live) setOverview(x); }).catch(() => {});
     return () => { live = false; };
   }, [enabled, key]);
-  useEffect(() => {
-    if (!enabled || !orders) return;
-    let live = true;
-    void api.carrierOrders({ state: "due" }).then((page) => { if (live) setIds(new Set(page.rows.map((r) => r.id))); }).catch(() => {});
-    return () => { live = false; };
-  }, [enabled, orders, key]);
-  return useMemo(() => (companies ? { ids, companies } : undefined), [ids, companies]);
+  useEffect(() => (enabled && troubles ? read(["flagged"]) : undefined), [enabled, troubles, read, key]);
+  useEffect(() => (enabled && ended ? read(["due", "received"]) : undefined), [enabled, ended, read, key]);
+  return useMemo(() => (overview ? duesOf(overview, [...(troubles ? rows.flagged ?? [] : []), ...(rows.due ?? []), ...(rows.received ?? [])], now) : undefined), [overview, rows, troubles, now]);
 }
-const NONE: ReadonlySet<string> = new Set();
 
 export type ShippingTab = "yours" | "away" | "done";
 export type ShippingListMemory = {
@@ -100,7 +106,7 @@ const row = { flexDirection: "row-reverse", alignItems: "center" } as const;
 
 export function ShippingSection({
   orders, due, companies, country, captain, business, template, reminded, matches, readonly, refresh, currency, hidden, areas = [], provinces = [], density, onDensity,
-  deliveryDot, onMode, onRemind, onReassign, onOpenShipping, onStock, onDetails, onHandoff, onDecision, onPayment, onAccounts, onSettings, onDeliverySearch, onError, initialList, onRememberList,
+  deliveryDot, onMode, onRemind, onReassign, onOpenShipping, onStock, onDetails, onHandoff, onDecision, onPayment, onAccounts, onSettings, onDeliverySearch, onError, onNotice, initialList, onRememberList,
 }: {
   orders: Order[];
   due: ShippingDueState;
@@ -129,17 +135,17 @@ export function ShippingSection({
   /** His pieces at the companies. */ onStock: () => void;
   onDetails: (o: Order) => void;
   onHandoff?: (o: Order) => void; onDecision?: (o: Order) => void; onPayment?: (o: Order) => void;
-  onAccounts: () => void; onSettings: () => void;
+  /** His account with the companies, or with one of them. */ onAccounts: (company?: string) => void; onSettings: () => void;
   /** The same search among the delivery orders. */
   onDeliverySearch: (query: string) => void;
-  onError: (m: string) => void;
+  onError: (m: string) => void; onNotice: (m: string) => void;
   initialList: ShippingListMemory;
   onRememberList: (patch: Partial<Omit<ShippingListMemory, "owner">>) => void;
 }) {
   const c = useLeaf(), frame = usePageFrame(), { prefs } = React.useContext(UiContext);
   const [first] = useState(initialList);
   const [query, setQuery] = useState(first.query), [searching, setSearching] = useState(first.searching), [tab, setTab] = useState(first.tab), [filter, setFilter] = useState(first.filter), [limits, setLimits] = useState(first.limits);
-  const [sheet, setSheet] = useState<null | { kind: "lens" } | { kind: "menu"; order: Order } | { kind: "remind"; queue: Order[] }>(null);
+  const [sheet, setSheet] = useState<null | { kind: "lens" } | { kind: "menu"; order: Order } | { kind: "remind"; queue: Order[] } | { kind: "paid"; id: string }>(null), say = useSay(currency, hidden);
   React.useLayoutEffect(() => { onRememberList({ query, searching, tab, filter, limits }); }, [onRememberList, query, searching, tab, filter, limits]);
   // Each part of the list, and the search, is left and found where it stood.
   const places = useRef<Record<string, number>>({ [first.searching ? "search" : first.tab]: first.offset }), place = searching ? "search" : tab;
@@ -150,12 +156,12 @@ export function ShippingSection({
   const q = searching ? query.trim() : "";
   const mine = useMemo(() => orders.filter((o) => isShipping(o) && o.shipping_stage), [orders]);
   const names = useMemo(() => Object.fromEntries(Object.entries(companies).map(([id, x]) => [id, x.name])), [companies]);
-  const owed = useUnpaid(!readonly, tab === "done", due.map);
-  const ctx = useMemo<DeskContext>(() => ({ due: due.map, reminded, matches, areas, provinces, now, companies: names, unpaid: owed }), [due.map, reminded, matches, areas, provinces, names, now, owed]);
+  const dues = useDues(!readonly, tab === "done" || searching, now, due.map), byId = useMemo(() => new Map(mine.map((o) => [o.id, o])), [mine]);
+  const ctx = useMemo<DeskContext>(() => ({ due: due.map, reminded, matches, areas, provinces, now, companies: names, dues, orders: byId }), [due.map, reminded, matches, areas, provinces, names, now, dues, byId]);
   const desk = useMemo(() => deskOf(mine, ctx, filter), [mine, ctx, filter]);
   const options = useMemo(() => deskOptions(mine, ctx, filter.province), [mine, ctx, filter.province]);
   const nameOf = useCallback((o: Order) => names[o.shipping_company_id ?? ""] ?? "", [names]);
-  const found = useMemo(() => (q ? mine.filter((o) => shippingSearchMatches(o, q, nameOf(o))) : []), [mine, q, nameOf]);
+  const found = useMemo(() => (q ? mine.filter((o) => { const at = areaOf(o, { areas, provinces }); return shippingSearchMatches(o, q, nameOf(o), [at.province, at.area].join(" ")); }) : []), [mine, q, nameOf, areas, provinces]);
   const elsewhere = useMemo(() => (q && !found.length ? orders.filter((o) => !isShipping(o) && shippingSearchMatches(o, q)).length : 0), [orders, q, found.length]);
   const amount = useCallback((n: number) => (hidden ? "••••" : pounds(n, currency)), [hidden, currency]);
   const dense = density === "dense";
@@ -173,23 +179,33 @@ export function ShippingSection({
   const dialOf = (o: Order) => dialable(o.customer_phone || "", country || "963");
   const call = (o: Order) => { const to = dialOf(o); if (to) link("tel:" + to); else onError("لا رقم صالح لهذا الزبون"); };
   const remind = (queue: Order[]) => (readonly ? onError("التذكير يحتاج اتصالاً") : setSheet({ kind: "remind", queue }));
-  const act = (o: Order, step: StepAct) => {
+  const act = (o: Order, step: StepAct): unknown => {
     if (step === "call") return call(o);
     if (step === "remind") return remind([o]);
     if (step === "payment" && onPayment) return onPayment(o);
-    if (step === "restore") return onDetails(o);
-    onOpenShipping(o, step === "events" ? undefined : step);
+    if (step === "account") return onAccounts(o.shipping_company_id ?? undefined);
+    if (step === "paid") { const paid = dues?.paid.get(o.id); return paid && setSheet({ kind: "paid", id: paid.id }); }
+    if (step === "given") { const to = byId.get(o.reassigned_to ?? ""); return to && onOpenShipping(to); }
+    onOpenShipping(o, step);
   };
   const reassignable = (o: Order) => matches.has(o.id) && shippingOps(o).includes("reassign") && !readonly;
 
-  const parcel = (o: Order, plain = false) => {
-    const all = rowWords(o, ctx, amount), words = plain && all.why ? { ...all, say: all.why, why: null } : all, where = areaOf(o, ctx), company = nameOf(o), done = !needOf(o, ctx) && (words.stub === "done" || words.stub === "off");
+  /** `under`: he reads it under the name of its company. `plain`: only to know which parcel is meant. */
+  const parcel = (o: Order, { plain = false, under = false }: { plain?: boolean; under?: boolean } = {}) => {
+    const all = rowWords(o, ctx, amount), words = plain && all.why ? { ...all, say: all.why, why: null } : all, where = areaOf(o, ctx), company = nameOf(o), done = words.stub === "done", roomy = density === "comfortable" && !plain, phone = !done && !!dialOf(o);
     const matched = !plain && matches.has(o.id) && !readonly && (o.shipping_stage === "awaiting_handoff" || o.shipping_stage === "delivery_failed" || due.map[o.id]?.state === "return");
+    const step = roomy ? nextStep(o, ctx) : null, menu = () => setSheet({ kind: "menu", order: o }), town = !!(where.province || where.area);
     const line = (
-      <ParcelRow no={o.order_no} name={o.customer_name} words={words} dense={dense && !plain} done={done} testID={(plain ? "remind-order-" : "order-") + o.id}
-        place={[where.province || where.area || company, [where.province ? where.area : "", where.province || where.area ? company : "", density === "comfortable" ? countAr(piecesOf(o), PIECES) : ""].filter(Boolean).join("، ")]}
+      <ParcelRow no={o.order_no} name={o.customer_name} words={words} dense={dense && !plain} testID={(plain ? "remind-order-" : "order-") + o.id}
+        place={[where.province || where.area || company, [where.province ? where.area : "", under ? countAr(piecesOf(o), PIECES) : town ? company : ""].filter(Boolean).join("، ")]}
+        items={roomy ? (o.order_items ?? []).map((i) => `${i.products?.name ?? "منتج"} ×${i.qty}`).join("، ") : undefined}
         label={[`طلب الشحن ${o.order_no}`, o.customer_name, where.province, where.area, company, words.say.text, words.why?.text].filter(Boolean).join("، ")}
-        onPress={() => onOpenShipping(o)} onLongPress={plain ? undefined : () => setSheet({ kind: "menu", order: o })} onCall={plain || done || !dialOf(o) ? undefined : () => call(o)}
+        onPress={() => onOpenShipping(o)} onLongPress={plain ? undefined : menu} onCall={!plain && phone ? () => call(o) : undefined} onMore={plain ? undefined : menu}
+        acts={roomy ? <>
+          {step && !(readonly && !["call", "account", "given"].includes(step.act)) ? <LeafButton kind="second" size="small" icon={iconOfStep(step.act)} label={step.label} lines={2} onPress={() => act(o, step.act)} style={{ flex: 1 }} testID={"parcel-step-" + o.id} /> : <View style={{ flex: 1 }} />}
+          {phone && <RoundButton icon="phone" label={`اتصل بـ${o.customer_name}`} onPress={() => call(o)} box />}
+          <RoundButton icon="more" label={`إجراءات الطلب ${o.order_no}`} onPress={menu} quiet />
+        </> : undefined}
         onMatch={matched && shippingOps(o).includes("reassign") ? () => onReassign(o) : undefined} match={o.shipping_stage === "awaiting_handoff" ? "له طرد مطابق عند الشركة" : "طلب آخر يريد المنتجات نفسها"} matchID={"shipping-match-" + o.id} />
     );
     if (plain || done) return <View key={o.id}>{line}</View>;
@@ -201,25 +217,23 @@ export function ShippingSection({
       </SwipeActions>
     );
   };
-  const some = (key: string, list: Order[], start = PAGE) => {
+  const some = (key: string, list: Order[], { start = PAGE, under = false }: { start?: number; under?: boolean } = {}) => {
     const limit = limits[key] ?? start, rest = list.length - limit;
-    return <>{list.slice(0, limit).map((o) => parcel(o))}{rest > 0 && <LeafButton kind="second" size="small" style={{ marginTop: 8 }} label={`اعرض ${rest > PAGE ? PAGE : rest} أخرى`} onPress={() => setLimits((l) => ({ ...l, [key]: limit + PAGE }))} testID={"shipping-more-" + key} />}</>;
+    return <>{list.slice(0, limit).map((o) => parcel(o, { under }))}{rest > 0 && <LeafButton kind="second" size="small" style={{ marginTop: 8 }} label={`اعرض ${rest > PAGE ? PAGE : rest} أخرى`} onPress={() => setLimits((l) => ({ ...l, [key]: limit + PAGE }))} testID={"shipping-more-" + key} />}</>;
   };
 
   // ---- the three parts ----
-  const pickups = desk.calls.filter((o) => needOf(o, ctx) === "remind" && o.customer_phone);
-  const unpaid = owed ? Object.values(owed.companies).reduce((n, x) => n + x, 0) : 0;
-  const filtered = !!(filter.company || filter.province || filter.area || filter.state), shown = tab === "yours" ? desk.calls.length + desk.waiting.length + desk.visits.length : tab === "away" ? desk.away.length : desk.done.length;
+  const pickups = desk.calls.filter((o) => needOf(o, ctx) === "remind" && o.customer_phone), noted = !readonly && due.state === "error";
+  const unpaid = dues ? Object.values(dues.companies).reduce((n, x) => n + x.count, 0) : 0, pieces = mine.reduce((n, o) => n + (companyStages.includes(o.shipping_stage!) ? piecesOf(o) : 0), 0);
+  const filtered = !!(filter.company || filter.province || filter.area || filter.state), shown = tab === "yours" ? desk.calls.length + desk.waiting.length + desk.visits.length : tab === "away" ? desk.away.length + desk.stopped.length : desk.done.length;
   const chosen = [filter.company && names[filter.company], filter.area ? areas.find((a) => a.id === filter.area)?.name : filter.province, filter.state && options.states.find((s) => s.key === filter.state)?.label].filter(Boolean).join("، ");
   const nothing = (icon: string, title: string, detail: string, button?: { label: string; onPress: () => void }) => (
     <Empty icon={icon} title={title} detail={detail}>{button && <LeafButton kind="second" size="small" label={button.label} onPress={button.onPress} />}</Empty>
   );
-  const notes = (
-    <>
-      {readonly && <Note testID="shipping-offline" icon="lock" title="آخر بيانات محفوظة على هاتفك" style={{ marginBottom: 14 }}>تراها كلها، ولا تسجّل شيئاً ولا تتجدّد المواعيد حتى يعود الاتصال.</Note>}
-      {!readonly && due.state === "error" && <Note testID="shipping-due-error" alert tone="warn" icon="calendar" title="لم تصل مواعيد الاستلام والاسترداد" style={{ marginBottom: 14 }}
-        action={<LeafButton kind="second" size="small" icon="refresh" label="أعد جلب المواعيد" onPress={() => void due.refresh()} />}>{"الترتيب أدناه حسب آخر مرحلة سجّلتها، وقد يفوتك موعد. " + due.error}</Note>}
-    </>
+  // Without a connection the app says so itself, over every place of the bar.
+  const notes = noted && (
+    <Note testID="shipping-due-error" alert tone="warn" icon="unavailable" title="لم تصل مواعيد الاستلام والاسترداد" style={{ marginBottom: 14 }}
+      action={<LeafButton kind="second" size="small" icon="refresh" label="أعد جلب المواعيد" ground={c.paper} onPress={() => void due.refresh()} />}>{"الترتيب أدناه حسب آخر مرحلة سجّلتها، وقد يفوتك موعد. " + due.error}</Note>
   );
   const only = filtered && (
     <View style={[row, { gap: 8, minHeight: 48 }]}>
@@ -227,54 +241,61 @@ export function ShippingSection({
       <LeafButton kind="text" size="small" label="اعرض الكل" onPress={() => setFilter({ sort: filter.sort })} testID="shipping-filter-clear" />
     </View>
   );
+  const top = !noted && !filtered;
   const yours = (
     <>
       {desk.calls.length > 0 && <>
-        <Section title="اتصل من مكانك" first testID="section-calls" end={pickups.length > 1 ? <LeafButton kind="text" size="small" icon="bell" label="ذكّرهم بالتتابع" onPress={() => remind(pickups)} testID="remind-customers" style={{ marginVertical: -10 }} /> : undefined} />
+        <Section title="اتصل من مكانك" first={top} testID="section-calls" end={pickups.length > 1 ? <LeafButton kind="text" size="small" icon="bell" label="ذكّرهم بالتتابع" onPress={() => remind(pickups)} testID="remind-customers" style={{ marginVertical: -10 }} /> : undefined} />
         {some("calls", desk.calls)}
       </>}
-      {desk.visits.map((v, i) => (
-        <View key={v.company || "none"} testID={"section-visit-" + (v.company || "none")} style={{ marginTop: i || desk.calls.length ? 24 : 0 }}>
-          <L color={c.muted}>{names[v.company] ?? "شركة الشحن"}</L>
-          <L size={17} accessibilityRole="header" style={{ marginBottom: 6 }}><L size={17} weight={700} color={c.primary}>في زيارة واحدة: </L>{visitWords(v.orders, ctx, owed?.companies[v.company])}</L>
-          {some("visit-" + v.company, v.orders)}
-        </View>
-      ))}
-      {desk.waiting.length > 0 && <View testID="section-waiting"><Section title="أبقِه معك حتى يصل الدفع" first={!desk.calls.length && !desk.visits.length} />{some("waiting", desk.waiting)}</View>}
+      {desk.visits.map((v, i) => {
+        const owes = dues?.companies[v.company], says = owes?.count ? owedWords(owes, amount) : null;
+        return (
+          <View key={v.company || "none"} testID={"section-visit-" + (v.company || "none")} style={{ marginTop: i || desk.calls.length || !top ? 24 : 0 }}>
+            <L color={c.muted}>{names[v.company] ?? "شركة الشحن"}</L>
+            <L size={17} accessibilityRole="header" style={{ marginBottom: 6 }}><L size={17} weight={700} color={c.primary}>في زيارة واحدة: </L>{visitWords(v.orders, ctx, owes?.count)}</L>
+            {some("visit-" + v.company, v.orders, { under: true })}
+            {says && <Row icon="payout" title={says.title} note={says.say} onPress={() => onAccounts(v.company)} testID={"shipping-owed-" + v.company} style={{ marginTop: 12 }} />}
+          </View>
+        );
+      })}
+      {desk.waiting.length > 0 && <View testID="section-waiting"><Section title={desk.waiting.length === 1 ? "أبقِه معك حتى يصل الدفع" : "أبقِها معك حتى يصل الدفع"} first={top && !desk.calls.length && !desk.visits.length} />{some("waiting", desk.waiting)}</View>}
     </>
   );
+  const stock = <Row icon="boxes" title={pieces ? countAr(pieces, { ...PIECES, one: "قطعة واحدة" }) + " لك عند الشركات" : "لا قطع عند الشركات"} note="كل صنف، وعند أي شركة، ولأي طلب" onPress={onStock} testID="shipping-stock-row" style={{ marginTop: 24 }} />;
   const away = (
     <>
-      <L size={14} color={c.muted}>تمشي وحدها. لا شيء عليك فيها حتى يحين موعدها.</L>
-      {desk.away.map((g) => <View key={g.company || "none"} testID={"section-away-" + (g.company || "none")}><Section title={names[g.company] ?? "شركة الشحن"} end={<L size={14} color={c.muted}>{countAr(g.orders.length, PARCELS)}</L>} />{some("away-" + g.company, g.orders)}</View>)}
-      <Row icon="boxes" title="قطعك عند الشركات" note="كل صنف، وعند أي شركة، ولأي طلب" onPress={onStock} testID="shipping-stock-row" style={{ marginTop: 14 }} />
+      {desk.away.length > 0 && <L size={15} color={c.muted} style={top ? undefined : { marginTop: 10 }}>تمشي وحدها. لا شيء عليك فيها حتى يحين موعدها.</L>}
+      {desk.away.map((g) => <View key={g.company || "none"} testID={"section-away-" + (g.company || "none")}><Section title={names[g.company] ?? "شركة الشحن"} end={<L size={14} color={c.muted}>{countAr(g.orders.length, PARCELS)}</L>} />{some("away-" + g.company, g.orders, { under: true })}</View>)}
+      {desk.stopped.length > 0 && <View testID="section-stopped"><Section title="متوقفة مع الشركة" first={top && !desk.away.length} />{some("stopped", desk.stopped)}</View>}
     </>
   );
   const done = desk.done.map((g, i) => (
     <View key={g.key} testID={"section-" + g.key}>
-      <Section title={doneTitles[g.key]} first={!i} end={<L color={c.muted}>{String(g.orders.length)}</L>} />
-      {g.key === "delivered" && unpaid > 0 && <Row icon="cash" title={"لم تقبض ثمن " + countAr(unpaid, { ...ORDERS, one: "طلب واحد", two: "طلبين" })} note="افتح الحساب وسجّل ما قبضته" onPress={onAccounts} />}
-      {some("done-" + g.key, g.orders, FEW)}
+      <Section title={doneTitles[g.key]} first={top && !i} end={<L color={c.muted}>{String(g.orders.length)}</L>} />
+      {g.key === "delivered" && unpaid > 0 && <Row icon="payout" title={"لم تقبض ثمن " + countAr(unpaid, { ...ORDERS, one: "طلب واحد", two: "طلبين" })} note="افتح الحساب وسجّل ما قبضته" onPress={() => onAccounts()} testID="shipping-unpaid" style={{ marginBottom: 6 }} />}
+      {some("done-" + g.key, g.orders, { start: FEW })}
     </View>
   ));
+  const coming = "عندما يُسند إليك طلب لمحافظة تغطيها شركة شحن يظهر هنا", there = mine.filter((o) => companyStages.includes(o.shipping_stage!)).length;
   const list = mine.length === 0 ? (
-    <Empty testID="shipping-empty" icon="truck" title="لا طلبات شحن بعد" detail="الطلب الذي تتولّى شركة شحن توصيله يصل إلى هنا، بعد أن تسنده الإدارة إليك.">
-      <LeafButton kind="second" size="small" label="قطعك عند الشركات" onPress={onStock} />
+    <Empty testID="shipping-empty" icon="truck" title="لا طلبات شحن بعد" detail={coming + ": تأكيد الزبون، ثم تسليم الشركة، ثم موعد الاستلام."}>
+      <LeafButton kind="text" size="small" label="قطعك عند الشركات" onPress={onStock} />
     </Empty>
   ) : waitingDue ? (
-    <><L size={14} color={c.muted}>نرتّب الشحنات حسب مواعيدها</L><ParcelsLoading label="جارٍ تحميل طلبات الشحن" testID="shipping-loading" /></>
+    <><L color={c.muted}>نرتّب الشحنات حسب مواعيدها</L><ParcelsLoading label="جارٍ تحميل طلبات الشحن" testID="shipping-loading" /></>
   ) : shown === 0 && filtered ? <>{only}{nothing("sliders", "لا طرود بهذه التصفية هنا", "غيّر التصفية، أو انظر في القسمين الآخرين.")}</> : (
     <>
       {only}
-      {tab === "yours" ? (shown ? yours : nothing("check", "لا شيء عليك في الشحن الآن", "كل طرد إما عند الشركة أو وصل إلى نهايته. يعود إلى هنا حين يحتاجك.", desk.counts.away ? { label: "اعرض ما عند الشركات", onPress: () => setTab("away") } : undefined))
-        : tab === "away" ? (shown ? away : nothing("store", "لا طرود تنتظر عند الشركات", "ما تسلّمه للشركات يظهر هنا حتى يستلمه الزبون."))
-          : shown ? done : nothing("receipt", "لم ينتهِ أي طلب شحن بعد", "ما استلمه الزبائن وما رجع إليك يُحفظ هنا.")}
+      {tab === "yours" ? (shown ? yours : there ? nothing("checkc", "لا شيء عليك في الشحن الآن", countAr(there, PARCELS) + " عند الشركات، ونذكّرك عند موعد " + (there === 1 ? "استلامه." : "كل منها."), { label: "اعرض ما عند الشركات", onPress: () => setTab("away") }) : nothing("checkc", "لا شيء عليك في الشحن الآن", coming + "."))
+        : tab === "away" ? <>{shown ? away : nothing("truck", "لا طرود تنتظر عند الشركات", there ? "كل ما عند الشركات يحتاج عملاً منك، وتجده في «عليك»." : "ما تسلّمه للشركات يظهر هنا حتى يستلمه الزبون.")}{stock}</>
+          : shown ? done : nothing("receipt", "لا طلبات منتهية", "ما استلمه الزبائن وما رجع إليك يُحفظ هنا.")}
     </>
   );
-  const results = !q ? <L color={c.muted}>اسم، هاتف، رقم طلب أو بوليصة</L> : found.length ? (
+  const results = !q ? <L color={c.muted}>يبحث في كل الشحنات: الاسم، الهاتف، رقم الطلب، البوليصة، المحافظة، الشركة.</L> : found.length ? (
     <><L size={14} color={c.muted} accessibilityLiveRegion="polite">{countAr(found.length, { one: "نتيجة واحدة", two: "نتيجتان", few: "نتائج", many: "نتيجة" })} في كل الشحنات</L>{some("search", found)}</>
   ) : (
-    <Empty testID="shipping-no-results" icon="search" title="لا نتائج في الشحن" detail={elsewhere ? `في «توصيل» ${countAr(elsewhere, ORDERS)} بهذا البحث.` : "جرّب اسماً آخر أو رقم الهاتف أو رقم الطلب أو البوليصة."}>
+    <Empty testID="shipping-no-results" icon="search" title="لا نتائج في الشحن" detail={elsewhere ? `يوجد ${countAr(elsewhere, ORDERS)} بهذا البحث في «توصيل».` : "جرّب اسماً آخر أو رقم الهاتف أو البوليصة."}>
       {elsewhere ? <LeafButton kind="second" size="small" label="اعرضها في التوصيل" onPress={() => onDeliverySearch(query)} /> : <LeafButton kind="second" size="small" label="امسح البحث" onPress={() => setQuery("")} />}
     </Empty>
   );
@@ -289,15 +310,15 @@ export function ShippingSection({
         middle={searching ? <SearchField testID="shipping-search" label="بحث في طلبات الشحن" placeholder="اسم، هاتف، رقم طلب أو بوليصة" value={query} onChange={setQuery} autoFocus={!first.searching} />
           : <TitlePair label="نوع الطلبات" value="shipping" onChange={onMode} items={[{ key: "delivery", label: "توصيل", dot: deliveryDot, testID: "switch-delivery" }, { key: "shipping", label: "شحن", testID: "switch-shipping" }]} />}
         tools={searching ? undefined : [
-          mine.length > 0 && <PageTool key="search" icon="search" label="بحث في طلبات الشحن" onPress={() => setSearching(true)} testID="shipping-search-open" />,
+          <PageTool key="search" icon="search" label="بحث في طلبات الشحن" onPress={() => setSearching(true)} testID="shipping-search-open" />,
           <PageTool key="lens" icon="sliders" label="العرض والتصفية" onPress={() => setSheet({ kind: "lens" })} on={filtered} testID="shipping-lens-open" />,
-        ].filter(Boolean)}
-        strip={searching || !mine.length ? undefined : <Strip onLeaf label="أقسام الشحن" value={tab} onChange={setTab}
+        ]}
+        strip={searching ? undefined : <Strip onLeaf label="أقسام الشحن" value={tab} onChange={setTab}
           items={[{ key: "yours", label: "عليك", count: desk.counts.yours || undefined, testID: "shipping-tab-yours" }, { key: "away", label: "عند الشركات", count: desk.counts.away || undefined, testID: "shipping-tab-away" }, { key: "done", label: "انتهت", testID: "shipping-tab-done" }]} />}>
-        <PageScroll testID="shipping-list" keyboardDismissMode="on-drag">{notes}{searching ? results : list}</PageScroll>
+        <PageScroll testID="shipping-list" keyboardDismissMode="on-drag"><View style={{ paddingTop: 8 }}>{notes}{searching ? results : list}</View></PageScroll>
       </PaperPage>
       {sheet?.kind === "lens" && <ShippingLens options={options} filter={filter} onFilter={setFilter} density={density} onDensity={onDensity} onClose={() => setSheet(null)}
-        onStock={() => { setSheet(null); onStock(); }} onAccounts={onAccounts} onSettings={onSettings} />}
+        onStock={() => { setSheet(null); onStock(); }} onAccounts={() => onAccounts()} onSettings={onSettings} />}
       {menuOrder && <ParcelMenu order={menuOrder} step={menuStep || null} phone={menuOrder.customer_phone ?? ""} trackUrl={trackOf(menuOrder)} address={menuOrder.customer_address ?? ""} readonly={readonly}
         waUrl={dialOf(menuOrder) ? whatsapp(menuOrder, captain, business, currency, country || "963") : null}
         amount={hidden || shippingAmounts(menuOrder).prepaid ? null : String(shippingAmounts(menuOrder).total)}
@@ -307,7 +328,9 @@ export function ShippingSection({
         onHandoff={onHandoff && !readonly && canHandOff(menuOrder) ? () => onHandoff(menuOrder) : undefined}
         onDecision={onDecision && !readonly && openStatuses.includes(menuOrder.status) ? () => onDecision(menuOrder) : undefined}
         onLink={link} onError={onError} onClose={() => setSheet(null)} />}
-      {sheet?.kind === "remind" && <RemindFlow queue={sheet.queue} row={(o) => parcel(o, true)} textFor={textFor} linkFor={linkFor} onMark={onRemind} onCall={call} onClose={() => setSheet(null)} onError={onError} />}
+      {sheet?.kind === "paid" && <PaymentPage id={sheet.id} money={say} readonly={readonly} onBusy={() => {}} onWait={() => onNotice("انتظر لحظة حتى يصل ردّ الخادم على الدفعة")} onClose={(unsure) => { setSheet(null); if (unsure) void due.refresh(); }}
+        onVoided={(p) => { onNotice(`أُلغيت الدفعة ${p.payment_no}. طلباتها «لم تُقبض» من جديد`); void due.refresh(); }} />}
+      {sheet?.kind === "remind" && <RemindFlow queue={sheet.queue} row={(o) => parcel(o, { plain: true })} textFor={textFor} linkFor={linkFor} onMark={onRemind} onCall={call} onClose={() => setSheet(null)} onError={onError} />}
     </PageFrameProvider>
   );
 }

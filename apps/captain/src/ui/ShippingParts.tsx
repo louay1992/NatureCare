@@ -3,9 +3,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, useLeaf, useLetters, usePageFrame, type FieldProps, type Frame } from "@naturecare/ui";
+import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useLeaf, useLetters, usePageFrame, type FieldProps, type Frame } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
-import type { RowTone, RowWords } from "../domain/shipping-desk";
+import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
 import { artOf } from "./FieldKit";
 import { Sheet } from "./primitives";
 
@@ -13,42 +13,53 @@ const row = { flexDirection: "row-reverse", alignItems: "center" } as const;
 /** Ink of a line by what it says. */
 export const useInk = () => { const c = useLeaf(); return (tone: RowTone) => (tone === "bad" ? c.red : tone === "warn" ? c.warn : tone === "info" ? c.info : tone === "quiet" ? c.muted : c.text); };
 
+/** A small line whose figures, the number of a slip or an amount, are read first. */
+export function Figures({ children, color, weight = 400, size = 14, lines }: { children: string; color: string; weight?: 400 | 600; size?: number; lines?: number }) {
+  const parts = figureParts(children);
+  return <L size={size} weight={weight} color={color} numberOfLines={lines} style={{ flex: 1 }}>{parts.length < 2 ? children : parts.map((part, i) => (i % 2 ? <L key={i} size={size} weight={700} color={color}>{part}</L> : part))}</L>;
+}
+
 export type ParcelRowProps = {
   no: number; name: string;
-  /** Province, then area and company. */ place?: string[]; words: RowWords;
-  dense?: boolean; done?: boolean; testID?: string; label: string;
-  onPress: () => void; onLongPress?: () => void; onCall?: () => void;
+  /** Province, then area and company. */ place?: string[]; words: RowWords; /** What is in it: only the roomy list says it. */ items?: string;
+  dense?: boolean; testID?: string; label: string;
+  onPress: () => void; onLongPress?: () => void; onCall?: () => void; /** The rest of what he does with it, where there is nobody to call. */ onMore?: () => void;
+  /** Keys under the words, in place of the one at the side. */ acts?: React.ReactNode;
   /** Another order can take the parcel, or a parcel at the company is already his: a way of its own under the words. */ onMatch?: () => void; match?: string; matchID?: string;
 };
 /** One parcel, one line of the page: its number, who and where, what to do with it, and why. */
-export function ParcelRow({ no, name, place, words, dense, done, testID, label, onPress, onLongPress, onCall, onMatch, match, matchID }: ParcelRowProps) {
-  const c = useLeaf(), ink = useInk(), { width } = useWindowDimensions();
+export function ParcelRow({ no, name, place, words, items, dense, testID, label, onPress, onLongPress, onCall, onMore, acts, onMatch, match, matchID }: ParcelRowProps) {
+  const c = useLeaf(), ink = useInk(), { width } = useWindowDimensions(), gap = width <= 345 ? 8 : width <= 374 ? 11 : 14, under = 58 + gap;
   const [first, rest] = words.say.text.startsWith("اتصل به، ") ? ["اتصل به، ", words.say.text.slice(9)] : [words.say.text, ""];
+  // The round key beside the words already says «phone».
+  const calls = !dense && !acts && !!onCall, icon = calls && words.say.icon === "phone" ? "" : words.say.icon;
   return (
     <View>
       <View style={[row, { gap: 6 }]}>
         <Lit testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={onLongPress ? "اضغط مطولاً لبقية ما تفعله به" : undefined} onPress={onPress} onLongPress={onLongPress} delayLongPress={400} past={8}
-          style={[row, { flex: 1, minWidth: 0, alignItems: dense ? "center" : "flex-start", gap: width <= 345 ? 8 : width <= 374 ? 11 : 14, minHeight: dense ? 58 : 72, paddingVertical: dense ? 6 : 11 }]}>
+          style={[row, { flex: 1, minWidth: 0, alignItems: dense ? "center" : "flex-start", gap, minHeight: dense ? 58 : 72, paddingVertical: dense ? 6 : 11 }]}>
           <Stub no={no} tone={words.stub} dense={dense} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Name parts={name} size={17} color={done ? c.muted : c.text} lines={dense ? 1 : undefined} />
+            <Name parts={name} size={17} color={words.stub === "done" ? c.muted : c.text} lines={dense ? 1 : undefined} />
             {!dense && !!place?.[0] && <L size={14} color={c.muted}><L size={14} weight={600}>{place[0]}</L>{place[1] ? "، " + place[1] : ""}</L>}
             <View style={[row, { gap: 7, alignItems: "flex-start", marginTop: 1 }]}>
-              <View style={{ paddingTop: 5 }}><LeafIcon name={words.say.icon} size={17} color={ink(words.say.tone)} /></View>
+              {!!icon && <View style={{ paddingTop: 5 }}><LeafIcon name={icon} size={17} color={ink(words.say.tone)} /></View>}
               <L size={15} weight={words.say.tone === "quiet" ? 400 : 700} color={ink(words.say.tone)} style={{ flex: 1 }}>{first}{!!rest && <L size={15} color={c.muted}>{rest}</L>}</L>
             </View>
             {!dense && !!words.why && (
               <View style={[row, { gap: 7, alignItems: "flex-start", marginTop: 1 }]}>
                 <View style={{ paddingTop: 4 }}><LeafIcon name={words.why.icon} size={16} color={ink(words.why.tone)} /></View>
-                <L size={14} weight={words.why.tone === "warn" || words.why.tone === "info" ? 600 : 400} color={ink(words.why.tone)} style={{ flex: 1 }}>{words.why.text}</L>
+                <Figures weight={words.why.tone === "warn" || words.why.tone === "info" ? 600 : 400} color={ink(words.why.tone)}>{words.why.text}</Figures>
               </View>
             )}
+            {!dense && !!items && <L size={14} color={c.muted} numberOfLines={2} style={{ marginTop: 1 }}>{items}</L>}
           </View>
         </Lit>
-        {!dense && !!onCall && <RoundButton icon="phone" label={`اتصل بـ${name}`} onPress={onCall} box />}
+        {calls ? <RoundButton icon="phone" label={`اتصل بـ${name}`} onPress={onCall} box /> : !dense && !acts && !!onMore && <RoundButton icon="more" label={`إجراءات الطلب ${no}`} onPress={onMore} quiet />}
       </View>
+      {!dense && !!acts && <View style={[row, { gap: 8, marginRight: under, marginTop: -3, marginBottom: 11 }]}>{acts}</View>}
       {!!onMatch && (
-        <Lit testID={matchID} accessibilityRole="button" accessibilityLabel="شحنة مطابقة متاحة، اضغط لاستبدال المستلم" onPress={onMatch} style={[row, { gap: 7, minHeight: 48, marginTop: -12, marginRight: dense ? 66 : width <= 345 ? 60 : 72 }]}>
+        <Lit testID={matchID} accessibilityRole="button" accessibilityLabel="شحنة مطابقة متاحة، اضغط لاستبدال المستلم" onPress={onMatch} style={[row, { gap: 7, minHeight: 48, marginTop: acts ? -10 : -12, marginRight: under }]}>
           <LeafIcon name="swap" size={17} color={c.info} /><L size={14} weight={600} color={c.info} style={{ flex: 1 }}>{match}</L>
         </Lit>
       )}
@@ -60,11 +71,11 @@ export function ParcelRow({ no, name, place, words, dense, done, testID, label, 
 export function ParcelsLoading({ label, rows = 4, testID }: { label: string; rows?: number; testID?: string }) {
   return (
     <SkeletonRegion label={label} testID={testID}>
-      <View style={{ gap: 26, paddingTop: 14 }}>
+      <View style={{ gap: 40, paddingTop: 22 }}>
         {Array.from({ length: rows }, (_, i) => (
-          <View key={i} style={[row, { gap: 14, alignItems: "flex-start" }]}>
-            <SkeletonBlock width={58} height={50} radius={17} />
-            <View style={{ flex: 1, gap: 9, alignItems: "flex-end" }}><SkeletonBlock width={i % 2 ? "48%" : "58%"} height={17} /><SkeletonBlock width={i % 2 ? "72%" : "64%"} height={13} /><SkeletonBlock width="52%" height={14} /></View>
+          <View key={i} style={[row, { gap: 14 }]}>
+            <View style={[leaf("key"), { overflow: "hidden" }]}><SkeletonBlock width={58} height={50} radius={0} /></View>
+            <View style={{ flex: 1, gap: 14, alignItems: "flex-end" }}><SkeletonBlock width={i % 2 ? "48%" : "58%"} height={12} /><SkeletonBlock width={i % 2 ? "76%" : "68%"} height={11} /><SkeletonBlock width="44%" height={11} /></View>
           </View>
         ))}
       </View>
@@ -166,12 +177,12 @@ export function ParcelHead({ no, name, place, line }: { no: number; name: string
   );
 }
 /** On the green leaf: the one thing to do or know now, and one sentence about it. */
-export function LeafSay({ icon, title, say, testID }: { icon: string; title: string; say?: string; testID?: string }) {
+export function LeafSay({ icon, title, say, calm, testID }: { icon: string; title: string; say?: string; /** It has ended: nothing waits for him, so its picture is not gold. */ calm?: boolean; testID?: string }) {
   const c = useLeaf();
   return (
     <View testID={testID} accessible accessibilityLiveRegion="polite" accessibilityLabel={title + (say ? "، " + say : "")} style={{ marginTop: 14 }}>
       <View style={[row, { alignItems: "flex-start", gap: 10 }]}>
-        <View style={{ paddingTop: 9 }}><LeafIcon name={icon} size={25} color={c.gold} /></View>
+        <View style={{ paddingTop: 9 }}><LeafIcon name={icon} size={25} color={calm ? "#FFFFFF" : c.gold} /></View>
         <L weight={700} size={24} color="#FFFFFF" style={{ flex: 1 }}>{title}</L>
       </View>
       {!!say && <L color="#FFFFFF" style={{ opacity: 0.92, marginTop: 2 }}>{say}</L>}

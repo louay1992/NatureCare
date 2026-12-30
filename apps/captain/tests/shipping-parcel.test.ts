@@ -115,7 +115,14 @@ test("who pays, and to whom", () => {
   assert.deepEqual(end.lines.map((l) => [l.label, l.value]), [["دفع الزبون للشركة", 92000], ["رسوم تحصيلها المتوقعة", -3000]]);
   assert.deepEqual([end.total.label, end.total.value], ["تدفع لك الشركة", 89000]);
   // What a delivery puts on his balance is the server's own figure (his price mode decides it): said only when it is known.
-  assert.equal(end.owed, null); assert.equal(billOf({ ...cash, shipping_stage: "delivered_by_carrier", owed_amount: 81000 }, { company: "الأمل", place: "" })!.owed, 81000);
+  assert.deepEqual([end.owed, end.rest], [null, undefined]);
+  const known = billOf({ ...cash, shipping_stage: "delivered_by_carrier", owed_amount: 81000 }, { company: "الأمل", place: "" })!;
+  assert.equal(known.owed, 81000); assert.deepEqual(known.rest?.map((l) => [l.label, l.value]), [["منها ثمن المنتجات للإدارة", 81000], ["ويبقى لك", 8000]]);
+  // His account with the company knows better: the fee it is to keep or kept, and the payment the parcel was in.
+  const at = (account: { fee: number | null; net: number; owed: number; paid: boolean }) => { const x = billOf({ ...cash, shipping_stage: "delivered_by_carrier" }, { company: "الأمل", place: "", account })!; return [...x.lines, x.total, ...(x.rest ?? [])].map((l) => [l.label, l.value]); };
+  assert.deepEqual(at({ fee: 4000, net: 88000, owed: 80000, paid: false }), [["دفع الزبون للشركة", 92000], ["تأخذ الشركة رسومها", -4000], ["تدفع لك الشركة", 88000], ["منها ثمن المنتجات للإدارة", 80000], ["ويبقى لك", 8000]]);
+  assert.deepEqual(at({ fee: 5000, net: 87000, owed: 80000, paid: true }).slice(1, 3), [["أخذت الشركة رسومها", -5000], ["دفعت لك الشركة", 87000]]);
+  assert.equal(billOf({ ...cash, shipping_stage: "delivered_by_carrier" }, { company: "الأمل", place: "", account: { fee: null, net: 92000, owed: 80000, paid: false } })!.lines[1].words, "لم تُحدَّد لهذه الشركة");
   for (const stage of ["return_started", "return_received", "reassigned"] as const) assert.equal(billOf({ ...cash, shipping_stage: stage }, { company: "الأمل", place: "حمص" }), null);
   assert.equal(billOf({ ...cash, status: "cancelled" }, { company: "الأمل", place: "حمص" }), null);
 });

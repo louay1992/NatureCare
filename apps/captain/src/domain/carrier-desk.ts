@@ -1,10 +1,10 @@
 // «حساب شركات الشحن» in words: what a company owes him in one line, how one parcel stands in its account and which figure counts there, how a
 // payment stood against what was due, and what is left before one can be recorded. Amounts come from the server's answers; the checks are
 // those of carrier-accounts.ts, and the server checks again.
-import { carrierStateLook, lineFee, type CarrierDue, type CarrierFlagged, type CarrierOrder, type CarrierPayment, type CarrierStatementDoc, type DraftCheck, type DraftLine } from "./carrier-accounts.ts";
+import { carrierStateLook, lineFee, type CarrierDue, type CarrierFlagged, type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierStatementDoc, type DraftCheck, type DraftLine } from "./carrier-accounts.ts";
 import { countAr, ORDERS, type CountForms } from "./arabic.ts";
 import { damascusDay } from "./operations34.ts";
-import { DAYS, PARCELS, stageWord } from "./shipping-desk.ts";
+import { DAYS, PARCELS, dayWords, stageWord, type Dues } from "./shipping-desk.ts";
 import type { Order } from "./types";
 
 export const PAYMENTS: CountForms = { one: "دفعة واحدة", two: "دفعتان", few: "دفعات", many: "دفعة" };
@@ -60,13 +60,19 @@ export function accountSay(r: CarrierOrder, now: number, remitDays: number): Acc
   return { rest: carrierStateLook(r.state).label, tone: "off", amount: null };
 }
 
-const WEEK = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
-/** A calendar day in words: «الخميس 24 كانون الأول». */
-export function dayWords(day: string) {
-  const at = new Date((day.length === 10 ? day : damascusDay(day)) + "T12:00:00Z");
-  return Number.isFinite(at.getTime()) ? `${WEEK[at.getUTCDay()]} ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}` : day;
+/** What his accounts say of the parcels on his desk: `rows` are the orders read so far, in any state. */
+export function duesOf(overview: CarrierOverview | null, rows: CarrierOrder[], now: number): Dues {
+  const companies = Object.fromEntries((overview?.companies ?? []).map((x) => [x.id, { count: x.due.count, net: x.due.net, late: x.due.overdue }]));
+  const remit = Object.fromEntries((overview?.companies ?? []).map((x) => [x.id, x.remit_days]));
+  return {
+    companies,
+    unpaid: new Map(rows.filter((r) => r.state === "due").map((r) => [r.id, { net: netOf(r), late: daysLate(r, now, remit[r.company_id] ?? 0) }])),
+    paid: new Map(rows.flatMap((r) => (r.payment ? [[r.id, { id: r.payment.id, no: r.payment.payment_no }] as const] : []))),
+    marked: new Map(rows.flatMap((r) => (r.flag ? [[r.id, r.flag.kind] as const] : []))),
+  };
 }
+
+export { dayWords };
 export function paymentSays(p: CarrierPayment, amount: (n: number) => string) {
   const d = Number(p.difference), stood = p.voided_at ? "" : d === 0 ? "مطابقة" : `${d < 0 ? "أقل" : "أكثر"} بـ ${amount(Math.abs(d))}`;
   return [dayWords(p.received_on), countAr(Number(p.orders ?? p.items?.length ?? 0), ORDERS), stood].filter(Boolean).join("، ");

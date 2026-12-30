@@ -118,15 +118,24 @@ export const saidOf = (op: ShippingOp, no: number): string => ({
 // ---- the money of one parcel ----
 
 export type BillLine = { label: string; value: number | null; /** Instead of a figure. */ words?: string };
-export type ParcelBill = { title: string; lines: BillLine[]; total: { label: string; value: number }; note: string; /** What its delivery put on his balance, when the server has said it. */ owed: number | null };
+export type ParcelBill = {
+  title: string; lines: BillLine[]; total: { label: string; value: number }; /** What becomes of the sum. */ rest?: BillLine[]; note: string;
+  /** What its delivery put on his balance, when the server has said it. */ owed: number | null;
+};
+/** Its line in his account with the company (./carrier-accounts), once it was delivered. */
+export type ParcelAccount = { fee: number | null; net: number; owed: number; paid: boolean };
 /** «من يدفع ولمن»: null once the parcel has turned back, was given away or was cancelled. Nothing here is computed for the server. */
-export function billOf(o: Order, x: { company: string; place: string }): ParcelBill | null {
-  const stage = o.shipping_stage, a = shippingAmounts(o), fee = a.collection ?? 0;
+export function billOf(o: Order, x: { company: string; place: string; account?: ParcelAccount | null }): ParcelBill | null {
+  const stage = o.shipping_stage, a = shippingAmounts(o), at = x.account;
   if (o.status === "cancelled" || stage === "return_started" || stage === "return_received" || stage === "reassigned") return null;
-  if (stage === "delivered_by_carrier" && !a.prepaid) return {
-    title: "حساب هذا الطلب", lines: [{ label: "دفع الزبون للشركة", value: a.total }, { label: "رسوم تحصيلها المتوقعة", value: a.collection == null ? null : -fee, words: a.collection == null ? "لم تُحدَّد لهذه الشركة" : undefined }],
-    total: { label: "تدفع لك الشركة", value: a.total - fee }, note: "ثمن المنتجات صار عليك للإدارة في «رصيد الشحن» حين استلم الزبون طرده.", owed: o.owed_amount == null ? null : Number(o.owed_amount),
-  };
+  if (stage === "delivered_by_carrier" && !a.prepaid) {
+    const fee = at ? at.fee : a.collection ?? null, net = at ? at.net : a.total - (fee ?? 0), owed = at ? at.owed : o.owed_amount == null ? null : Number(o.owed_amount);
+    return {
+      title: "حساب هذا الطلب", lines: [{ label: "دفع الزبون للشركة", value: a.total }, { label: !at ? "رسوم تحصيلها المتوقعة" : at.paid ? "أخذت الشركة رسومها" : "تأخذ الشركة رسومها", value: fee == null ? null : -fee, words: fee == null ? "لم تُحدَّد لهذه الشركة" : undefined }],
+      total: { label: at?.paid ? "دفعت لك الشركة" : "تدفع لك الشركة", value: net }, rest: owed == null ? undefined : [{ label: "منها ثمن المنتجات للإدارة", value: owed }, { label: "ويبقى لك", value: Math.round((net - owed) * 100) / 100 }],
+      note: "ثمن المنتجات صار عليك للإدارة في «رصيد الشحن» حين استلم الزبون طرده.", owed,
+    };
+  }
   return {
     title: stage === "delivered_by_carrier" ? "حساب هذا الطلب" : "من يدفع ولمن", owed: null,
     lines: [{ label: "المنتجات", value: a.products }, { label: "أجرة الشحن" + (x.place ? " إلى " + x.place : ""), value: a.shipping },

@@ -2,8 +2,8 @@
 // left before a payment he received can be recorded.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountSay, companyOwes, differenceReasons, draftLeft, flaggedSays, maskedStatement, noteWith, paymentSays, shortCompany } from "../src/domain/carrier-desk.ts";
-import { checkDraft, type CarrierOrder, type CarrierPayment, type CarrierStatementDoc } from "../src/domain/carrier-accounts.ts";
+import { accountSay, companyOwes, differenceReasons, draftLeft, duesOf, flaggedSays, maskedStatement, noteWith, paymentSays, shortCompany } from "../src/domain/carrier-desk.ts";
+import { checkDraft, type CarrierOrder, type CarrierOverview, type CarrierPayment, type CarrierStatementDoc } from "../src/domain/carrier-accounts.ts";
 import { carrierStatementHtml, carrierStatementXlsx } from "../src/services/exporters.ts";
 
 const NOW = Date.parse("2026-12-27T10:00:00Z"), ago = (days: number) => new Date(NOW - days * 864e5).toISOString();
@@ -21,6 +21,17 @@ test("what a company owes him, in one line", () => {
   assert.deepEqual(says(12, 3), ["12 طلبًا لم تقبض ثمنها", "3 متأخرة"]);
   assert.ok(!companyOwes({ count: 3, overdue: 1 }).late?.includes(" "), "the late ones stay on one line");
   assert.equal(shortCompany("الأمل للشحن"), "الأمل");
+});
+
+test("what his accounts say of the parcels on his desk", () => {
+  const due = { count: 3, total: 300000, fees: 12000, net: 288000, overdue: 1 }, none = { count: 0, total: 0 };
+  const overview = { currency: "", as_of: "", owed_to_company: 0, totals: { due, in_flight: none, received: none }, companies: [{ id: "c1", name: "الأمل", active: true, remit_days: 7, due, in_flight: none, received: none }] } as CarrierOverview;
+  const flag = (kind: "lost" | "disputed") => ({ id: "f", kind, note: "", base_state: "in_flight", flagged_at: ago(1) });
+  const d = duesOf(overview, [order({ id: "a" }), order({ id: "b", overdue: true, delivered_at: ago(9) }), order({ id: "p", state: "received", payment: { id: "x", payment_no: 1, received_on: "2026-12-20", fee: 0 } }), order({ id: "l", state: "lost", flag: flag("lost") }), order({ id: "k", state: "prepaid" })], NOW);
+  assert.deepEqual(d.companies, { c1: { count: 3, net: 288000, late: 1 } });
+  assert.deepEqual([...d.unpaid], [["a", { net: 125000, late: 0 }], ["b", { net: 125000, late: 2 }]]);
+  assert.deepEqual([[...d.paid], [...d.marked]], [[["p", { id: "x", no: 1 }]], [["l", "lost"]]]);
+  assert.deepEqual(duesOf(null, [], NOW).companies, {});
 });
 
 test("the parcels with a trouble, in one line", () => {

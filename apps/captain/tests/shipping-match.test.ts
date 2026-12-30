@@ -112,4 +112,9 @@ test("search matches name, phone, number, waybill and company; digits in any scr
   assert.ok(m(o, "سارة 777"));
   assert.equal(m(o, "خالد"), false);
   assert.equal(m(o, "الأمل"), false);
+  // The governorate and the area too, and the letters people write in more than one way.
+  assert.ok(m(o, "حمص", "الأمل للشحن", "حمص الزهرة"));
+  assert.ok(m(o, "ساره الزهره", null, "حمص الزهرة"));
+  assert.ok(m(o, "الامل العلى", "الأمل للشحن"));
+  assert.equal(m(o, "طرطوس", "الأمل للشحن", "حمص الزهرة"), false);
 });

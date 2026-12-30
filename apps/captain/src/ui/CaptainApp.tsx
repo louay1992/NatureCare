@@ -622,6 +622,8 @@ function AppContent() {
   const shippingContext = useMemo(() => ({ due: shippingDue.map, reminded: remindedIds, matches: shippingMatches, areas: ops?.areas ?? [], provinces: ops?.provinces ?? [] }), [shippingDue.map, remindedIds, shippingMatches, ops?.areas, ops?.provinces]);
   // His pieces at the companies stand over the shipping list, and an order of theirs over them.
   const [shipStock, setShipStock] = useState(false);
+  /** The company whose account he asked for from his parcels, until that page has opened. */
+  const [shipAccount, setShipAccount] = useState<string | null>(null);
   if (shipStock && (screen !== "orders" || ordersMode !== "shipping")) setShipStock(false);
   const productImages = useMemo(() => Object.fromEntries((data?.stock ?? []).filter((s) => s.image).map((s) => [s.product_id, s.image!])), [data?.stock]);
   const markReminder = (o: Order) =>
@@ -1856,10 +1858,11 @@ function AppContent() {
           onHandoff={(o) => setOverlay({ kind: "handoff", order: o })}
           onDecision={ops ? (o) => setOverlay({ kind: "decision", order: o }) : undefined}
           onPayment={model.readonly ? undefined : (o) => setOverlay({ kind: "payment", order: o })}
-          onAccounts={() => navigate("shipping-accounts")}
+          onAccounts={(company) => { setShipAccount(company ?? null); navigate("shipping-accounts"); }}
           onSettings={() => { navigate("preferences"); setPrefTab("shipping"); }}
           onDeliverySearch={(q) => { setQuery(q); chooseMode("delivery"); }}
           onError={(m) => show(m, true)}
+          onNotice={(m) => show(m)}
           initialList={scrollMemory.shipping()}
           onRememberList={scrollMemory.remember}
         />
@@ -2448,6 +2451,8 @@ function AppContent() {
           onNotice={(text, error) => show(text, error)}
           onBusy={(busy) => { shipBusy.current = busy; }}
           backRef={shipScreenBack}
+          start={shipAccount}
+          onStarted={() => setShipAccount(null)}
           onPay={() => navigate("payment-requests")}
           onLedger={() => { setLedgerQuery({}); navigate("finance-log"); }}
           onSettings={() => { navigate("preferences"); setPrefTab("shipping"); }}
@@ -2926,7 +2931,8 @@ function AppContent() {
           onHandoff={model.readonly ? undefined : () => setOverlay({ kind: "handoff", order: o })}
           onDecision={ops && !model.readonly && openStatuses.includes(o.status) ? () => setOverlay({ kind: "decision", order: o }) : undefined}
           onPayment={model.readonly ? undefined : () => setOverlay({ kind: "payment", order: o })}
-          onAccounts={() => { setOverlay(null); navigate("shipping-accounts"); }}
+          onAccounts={(company) => { setOverlay(null); setShipAccount(company ?? null); navigate("shipping-accounts"); }}
+          onMarked={() => void shippingDue.refresh()}
           onOpen={(next) => setOverlay({ kind: "shipping", order: next })}
           onSay={show}
         />

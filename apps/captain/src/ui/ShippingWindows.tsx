@@ -62,7 +62,7 @@ export function ShippingLens({ options, filter, onFilter, density, onDensity, on
   );
 }
 
-const stepIcon: Record<StepAct, string> = { call: "phone", confirm: "check", handoff: "store", payment: "wallet", receipt: "camera", receive_return: "undo", remind: "wa", events: "flag", restore: "undo" };
+const stepIcon: Record<StepAct, string> = { call: "phone", confirm: "check", handoff: "truck", payment: "hourglass", receipt: "camera", receive_return: "unpack", remind: "wa", events: "flag", restore: "undo", account: "wallet", paid: "receipt", given: "box" };
 export const iconOfStep = (act: StepAct) => stepIcon[act];
 
 export type ParcelMenuProps = {

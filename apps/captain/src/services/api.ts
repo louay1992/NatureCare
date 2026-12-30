@@ -418,7 +418,7 @@ const methods = {
     if (!o) throw Error("تعذّر قراءة حسابات الشحن من الخادم");
     return o;
   },
-  async carrierOrders(f: { state: CarrierTab | "all"; company?: string | null; search?: string; offset?: number }) {
+  async carrierOrders(f: { state: CarrierTab | "received" | "all"; company?: string | null; search?: string; offset?: number }) {
     const p = validCarrierOrders(unwrap<unknown>(await client.rpc("captain_carrier_orders", {
       p_filters: { state: f.state === "payments" ? "all" : f.state, company: f.company || "", search: f.search || "", offset: f.offset || 0 },
     })));

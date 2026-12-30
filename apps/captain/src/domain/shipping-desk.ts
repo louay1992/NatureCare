@@ -3,8 +3,9 @@
 // alone at the companies and what has ended. One line of the row says what to do and one small line says why. Pure, so it
 // is tested without a screen; the stages, the moves and the due dates stay those of ./shipping.
 import type { Order } from "./types.ts";
-import type { AreaName } from "./operations34.ts";
+import { damascusDay, type AreaName } from "./operations34.ts";
 import { ORDERS, countAr, type CountForms } from "./arabic.ts";
+import type { FlagKind } from "./carrier-accounts.ts";
 import { companyStages, isShipping, sectionOfOrder, shippingAmounts, shippingOps, type ShippingDueMap, type ShippingSectionKey } from "./shipping.ts";
 import { applySectionFilter, sectionFilterOptions, type FilterOption } from "./shipping-filters.ts";
 
@@ -17,8 +18,18 @@ export type DeskContext = {
   due: ShippingDueMap; reminded: ReadonlySet<string>; matches: ReadonlySet<string>;
   /** Company names by id. */
   companies: Record<string, string>; areas: AreaName[]; provinces: { id: string; name: string }[]; now: number;
-  /** What the companies still owe him (his accounts with them): the orders known so far, and how many at each company. */ unpaid?: { ids: ReadonlySet<string>; companies: Record<string, number> };
+  /** What his accounts with the companies say; without it the list says nothing about money he is owed. */ dues?: Dues;
+  /** His shipping orders by id: to name the one a parcel went to or came from. */ orders?: ReadonlyMap<string, Order>;
 };
+/** From his accounts with the companies (./carrier-desk, duesOf). */
+export type Dues = {
+  /** Of each company: the orders it has not paid him for, what it is to pay, and how many of them are late. */ companies: Record<string, Owes>;
+  /** The orders known to wait for their price: what he is to receive, and by how many days it is late. */ unpaid: ReadonlyMap<string, { net: number; late: number }>;
+  /** The orders he has recorded a payment for, and which payment. */ paid: ReadonlyMap<string, { id: string; no: number }>;
+  /** The parcels he marked with the company as lost or disputed. */ marked: ReadonlyMap<string, FlagKind>;
+};
+export type Owes = { count: number; net: number; late: number };
+export const noDues: Dues = { companies: {}, unpaid: new Map(), paid: new Map(), marked: new Map() };
 /** What a parcel needs from him now; null: nothing, it walks alone or has ended. */
 export type Need = "confirm" | "again" | "wait" | "hand" | "rename" | "collect" | "recall" | "failed" | "remind";
 
@@ -29,9 +40,11 @@ const awaitsPayment = (o: Order) => { const a = shippingAmounts(o); return a.pre
 /** The amount moved after he agreed to it: the server lets nothing out before he agrees to the new one. */
 export const changedTotal = (o: Pick<Order, "shipping_confirmed_total"> & { total?: number }) => o.shipping_confirmed_total != null && o.total != null && Number(o.shipping_confirmed_total) !== Number(o.total);
 
-export function needOf(o: Order, ctx: Pick<DeskContext, "due" | "reminded">): Need | null {
+type NeedContext = Pick<DeskContext, "due" | "reminded" | "dues">;
+export function needOf(o: Order, ctx: NeedContext): Need | null {
   const stage = o.shipping_stage;
-  if (!stage || wasCancelled(o)) return null;
+  // What he marked with the company waits for the end of that: its customer is not called and it is not asked back meanwhile.
+  if (!stage || wasCancelled(o) || ctx.dues?.marked.has(o.id)) return null;
   // The parcel still carries the name of the customer it was taken from: nobody can receive it until that changes.
   if (o.receipt_update_pending && (companyStages.includes(stage) || stage === "return_started")) return "rename";
   if (stage === "awaiting_confirmation") return "confirm";
@@ -53,8 +66,8 @@ export type DeskFilter = { sort?: DeskSort; company?: string; province?: string;
 export type DeskGroup = { company: string; orders: Order[] };
 export type DoneKey = "delivered" | "returned" | "reassigned" | "cancelled";
 export type Desk = {
-  calls: Order[]; visits: DeskGroup[]; waiting: Order[]; away: DeskGroup[]; done: { key: DoneKey; orders: Order[] }[];
-  /** Before the filter: what the names above the list say. */
+  calls: Order[]; visits: DeskGroup[]; waiting: Order[]; away: DeskGroup[]; /** At a company, and marked as lost or disputed. */ stopped: Order[]; done: { key: DoneKey; orders: Order[] }[];
+  /** Before the filter: what the names above the list say. What waits for a payment is seen and not counted: it asks him for nothing yet. */
   counts: { yours: number; away: number; done: number };
 };
 
@@ -90,14 +103,14 @@ function applyDeskFilter(orders: Order[], f: DeskFilter, ctx: DeskContext): Orde
 
 export function deskOf(all: Order[], ctx: DeskContext, filter: DeskFilter = {}): Desk {
   const orders = all.filter((o) => isShipping(o) && o.shipping_stage);
-  const place = (o: Order): "calls" | "visits" | "waiting" | "away" | DoneKey => {
+  const place = (o: Order): "calls" | "visits" | "waiting" | "away" | "stopped" | DoneKey => {
     if (wasCancelled(o)) return "cancelled";
     const need = needOf(o, ctx);
     if (need) return need === "wait" ? "waiting" : callRank[need] != null ? "calls" : "visits";
-    return o.shipping_stage === "delivered_by_carrier" ? "delivered" : o.shipping_stage === "return_received" ? "returned" : o.shipping_stage === "reassigned" ? "reassigned" : "away";
+    return o.shipping_stage === "delivered_by_carrier" ? "delivered" : o.shipping_stage === "return_received" ? "returned" : o.shipping_stage === "reassigned" ? "reassigned" : ctx.dues?.marked.has(o.id) ? "stopped" : "away";
   };
   const counts = { yours: 0, away: 0, done: 0 };
-  for (const o of orders) { const p = place(o); counts[p === "away" ? "away" : ["calls", "visits", "waiting"].includes(p) ? "yours" : "done"]++; }
+  for (const o of orders) { const p = place(o); if (p !== "waiting") counts[p === "away" || p === "stopped" ? "away" : p === "calls" || p === "visits" ? "yours" : "done"]++; }
   const shown = applyDeskFilter(orders, filter, ctx), sort = filter.sort ?? "old";
   const days = (o: Order) => ctx.due[o.id]?.days ?? 0;
   const compare = (a: Order, b: Order) => sort === "new" ? created(b) - created(a) || b.order_no - a.order_no
@@ -118,6 +131,7 @@ export function deskOf(all: Order[], ctx: DeskContext, filter: DeskFilter = {}):
     visits: byCompany(at("visits").sort(ranked(visitRank))),
     waiting: at("waiting").sort(compare),
     away: byCompany(at("away").sort(compare)),
+    stopped: at("stopped").sort(compare),
     done: (["delivered", "returned", "reassigned", "cancelled"] as DoneKey[]).map((key) => ({ key, orders: at(key).sort(finished) })).filter((g) => g.orders.length),
     counts,
   };
@@ -147,7 +161,7 @@ const stateNames: Record<string, string> = {
 
 export type RowTone = "" | "warn" | "bad" | "info" | "quiet";
 export type RowWords = {
-  stub: "" | "free" | "stop" | "done" | "off";
+  stub: "" | "free" | "stop" | "done";
   say: { icon: string; text: string; tone: RowTone };
   why: { icon: string; text: string; tone: RowTone } | null;
 };
@@ -167,43 +181,60 @@ export function sinceWord(iso: string | null | undefined, now: number): string {
 }
 const contactWord = { no_answer: "لم يرد", closed: "كان هاتفه مغلقاً", other: "تواصلت معه" } as const;
 
+const HOURS: CountForms = { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة" };
+/** How long a company has had it: «منذ 5 ساعات», «منذ 9 أيام». The server counts the days of those that are due; the others left his hand when their status last changed. */
+function heldFor(o: Order, ctx: DeskContext): string {
+  const days = ctx.due[o.id]?.days, hours = (ctx.now - Date.parse(o.status_at || "")) / 3_600_000;
+  if (days == null && !Number.isFinite(hours)) return "";
+  const n = days ?? Math.floor(hours / 24);
+  return n >= 1 ? "منذ " + countAr(n, DAYS) : hours < 1 ? "منذ قليل" : "منذ " + countAr(Math.floor(hours), HOURS);
+}
+export const markWords: Record<FlagKind, { row: string; short: string }> = { lost: { row: "ضائع عند الشركة", short: "ضائع" }, disputed: { row: "متنازع عليه مع الشركة", short: "متنازع عليه" } };
+
 /** What to do with this parcel, and one small line why. `money` writes an amount (and hides it when he hid amounts). */
 export function rowWords(o: Order, ctx: DeskContext, money: (n: number) => string): RowWords {
-  const company = ctx.companies[o.shipping_company_id ?? ""] || "شركة الشحن", a = shippingAmounts(o), days = ctx.due[o.id]?.days;
-  const collects = { icon: "cash", text: a.prepaid ? "دفعه الزبون للإدارة، لا تحصّل الشركة شيئاً" : "تحصّل الشركة " + money(a.due), tone: "quiet" as const };
-  const since = days != null ? { icon: "clock", text: "عند الشركة منذ " + countAr(days, DAYS), tone: "quiet" as const } : null;
-  const slip = o.waybill_no ? { icon: "receipt", text: "بوليصة " + o.waybill_no, tone: "quiet" as const } : null;
-  const place = areaOf(o, ctx).province;
-  if (wasCancelled(o)) return { stub: "off", say: { icon: "x", text: "ألغاه الزبون" + (o.captain_note ? "، " + o.captain_note.trim() : ""), tone: "quiet" }, why: null };
+  const company = ctx.companies[o.shipping_company_id ?? ""] || "شركة الشحن", a = shippingAmounts(o), due = ctx.due[o.id], held = heldFor(o, ctx), mark = ctx.dues?.marked.get(o.id);
+  const nothing = { icon: "shield", text: "دفعه الزبون للإدارة، لا تحصّل الشركة شيئاً", tone: "quiet" as const };
+  const since = held ? { icon: "clock", text: "عند الشركة " + held, tone: "quiet" as const } : null;
+  const slip = o.waybill_no ? { icon: "receipt", text: "بوليصة " + o.waybill_no + (held ? "، " + held : ""), tone: "quiet" as const } : null;
+  const place = areaOf(o, ctx).province, other = (id?: string | null) => (id ? ctx.orders?.get(id) : undefined);
+  if (wasCancelled(o)) return { stub: "done", say: { icon: "x", text: "ألغاه الزبون" + (o.captain_note?.trim() ? "، " + o.captain_note.trim() : ""), tone: "" }, why: null };
   switch (needOf(o, ctx)) {
     case "confirm": {
-      const c = o.shipping_contact ? contactWord[o.shipping_contact] : null;
-      return { stub: "", say: { icon: "phone", text: "أكّد مع الزبون " + money(a.total), tone: "" }, why: c ? { icon: "phoneoff", text: (c + " " + sinceWord(o.status_at, ctx.now)).trim(), tone: "warn" } : null };
+      const c = o.shipping_contact ? contactWord[o.shipping_contact] : null, when = sinceWord(o.status_at, ctx.now);
+      return { stub: "", say: { icon: "phone", text: "أكّد مع الزبون " + money(a.total), tone: "" }, why: c ? { icon: "phoneoff", text: (c + " " + when).trim(), tone: "warn" } : when ? { icon: "clock", text: "أُسند إليك " + when, tone: "quiet" } : null };
     }
-    case "again": return { stub: "stop", say: { icon: "phone", text: "أكّد المبلغ الجديد " + money(a.total), tone: "bad" }, why: { icon: "cash", text: "وافق على " + money(Number(o.shipping_confirmed_total)), tone: "quiet" } };
-    case "wait": return { stub: "stop", say: { icon: "flag", text: "لا تسلّمه للشركة", tone: "bad" }, why: { icon: "wallet", text: "لم يصل دفعه " + money(a.total), tone: "quiet" } };
-    case "hand": return { stub: "", say: { icon: "box", text: "سلّمه إلى " + company, tone: "" }, why: collects };
-    case "rename": return { stub: "", say: { icon: "tag", text: "غيّر اسم المستلم", tone: "" }, why: slip ?? since };
-    case "collect": return { stub: "free", say: { icon: "undo", text: "استلم الطرد الراجع", tone: "" }, why: slip ?? since };
-    case "recall": return { stub: "free", say: { icon: "undo", text: "اطلب إرجاعه إليك", tone: "" }, why: since ?? slip };
-    case "failed": return { stub: "free", say: { icon: "phone", text: "اتصل به، " + (o.captain_note?.trim() || "تعذّر تسليمه"), tone: "" }, why: since ?? slip };
-    case "remind": return { stub: "free", say: { icon: "bell", text: "ذكّر الزبون باستلام طرده", tone: "" }, why: since ?? slip };
+    case "again": return { stub: "stop", say: { icon: "phone", text: "أكّد المبلغ الجديد " + money(a.total), tone: "bad" }, why: { icon: "edit", text: "كان " + money(Number(o.shipping_confirmed_total)) + " حين وافق", tone: "warn" } };
+    case "wait": return { stub: "stop", say: { icon: "unavailable", text: "لا تسلّمه للشركة", tone: "bad" }, why: { icon: "hourglass", text: "لم يصل دفعه " + money(a.total), tone: "warn" } };
+    case "hand": return { stub: "", say: { icon: "truck", text: "سلّمه إلى " + company, tone: "" }, why: a.prepaid ? nothing : { icon: "cash", text: "تحصّل الشركة " + money(a.due), tone: "quiet" } };
+    case "rename": {
+      const was = other(o.reassigned_from), same = !!was && shippingAmounts(was).due === a.due && !shippingAmounts(was).prepaid;
+      return { stub: "free", say: { icon: "tag", text: "غيّر اسم المستلم", tone: "" }, why: a.prepaid ? { ...nothing, tone: "warn" } : { icon: "cash", text: same ? "المبلغ عند الشركة كما هو" : "والمبلغ صار " + money(a.due), tone: same ? "quiet" : "warn" } };
+    }
+    case "collect": return { stub: "free", say: { icon: "unpack", text: "استلم الطرد الراجع", tone: "" }, why: since ? { ...since, tone: "warn" } : slip };
+    case "recall": return { stub: "free", say: { icon: "unpack", text: "اطلب إرجاعه إليك", tone: "" }, why: since ? { ...since, tone: "warn" } : slip };
+    case "failed": return { stub: "free", say: { icon: "phone", text: "اتصل به، " + (o.captain_note?.trim() || "تعذّر تسليمه"), tone: "" }, why: slip ?? since };
+    case "remind": return { stub: "free", say: { icon: "bell", text: "ذكّر الزبون باستلام طرده", tone: "" }, why: due && due.return_days - due.days <= 1 ? { icon: "clock", text: "يُسترد غداً إن لم يستلمه", tone: "warn" } : since ?? slip };
   }
+  if (mark && o.shipping_stage !== "delivered_by_carrier") return { stub: "stop", say: { icon: "flag", text: markWords[mark].row, tone: "bad" }, why: slip ?? since };
   switch (o.shipping_stage) {
-    case "delivered_by_carrier":
-      if (ctx.unpaid?.ids.has(o.id)) return { stub: "done", say: { icon: "check", text: "لم تقبض ثمنه من الشركة", tone: "" }, why: slip };
-      return { stub: "done", say: { icon: "check", text: "استلمه الزبون" + (a.prepaid ? "، ودفعه للإدارة" : ""), tone: "" }, why: null };
-    case "return_received": return { stub: "off", say: { icon: "undo", text: "رجع إلى مخزونك", tone: "quiet" }, why: null };
-    case "reassigned": return { stub: "off", say: { icon: "swap", text: "أُعطي طرده لزبون آخر", tone: "quiet" }, why: null };
+    case "delivered_by_carrier": {
+      const owed = ctx.dues?.unpaid.get(o.id);
+      if (mark) return { stub: "done", say: { icon: "flag", text: markWords[mark].row, tone: "bad" }, why: slip };
+      if (owed) return { stub: "done", say: { icon: "check", text: "لم تقبض ثمنه من الشركة", tone: "" }, why: owed.late ? { icon: "clock", text: "متأخرة " + countAr(owed.late, { ...DAYS, one: "يوماً" }) + "، تدفع لك " + money(owed.net), tone: "warn" } : { icon: "cash", text: "تدفع لك " + money(owed.net), tone: "quiet" } };
+      return { stub: "done", say: { icon: "check", text: "استلمه الزبون" + (a.prepaid ? "، ودفعه للإدارة" : ctx.dues?.paid.has(o.id) ? " وقبضت ثمنه" : ""), tone: "" }, why: null };
+    }
+    case "return_received": return { stub: "done", say: { icon: "check", text: "رجع إلى مخزونك", tone: "" }, why: null };
+    case "reassigned": { const to = other(o.reassigned_to); return { stub: "done", say: { icon: "check", text: to ? "أُعطي طرده للطلب " + to.order_no : "أُعطي طرده لزبون آخر", tone: "" }, why: null }; }
   }
   const told = ctx.reminded.has(o.id) ? { icon: "check", text: "ذكّرته اليوم", tone: "info" as const } : null;
-  const say = o.shipping_stage === "arrived" ? { icon: "pin", text: place ? "في فرع " + place + "، ينتظر الزبون" : "في فرع الشركة، ينتظر الزبون" }
+  const say = o.shipping_stage === "arrived" ? { icon: "store", text: place ? "في فرع " + place + "، ينتظر الزبون" : "في فرع الشركة، ينتظر الزبون" }
     : o.shipping_stage === "in_transit" ? { icon: "truck", text: "في الطريق" + (place ? " إلى " + place : "") } : { icon: "store", text: "عند " + company };
   return { stub: "free", say: { ...say, tone: "info" }, why: told ?? slip ?? since };
 }
 
 /** What he does at one company, in one sentence: «سلّم طردين، استلم الراجع، غيّر اسم مستلم». `unpaid`: orders the company has not paid him for. */
-export function visitWords(orders: Order[], ctx: Pick<DeskContext, "due" | "reminded">, unpaid = 0): string {
+export function visitWords(orders: Order[], ctx: NeedContext, unpaid = 0): string {
   const n = { hand: 0, collect: 0, recall: 0, rename: 0 };
   for (const o of orders) { const need = needOf(o, ctx); if (need && need in n) n[need as keyof typeof n]++; }
   return [
@@ -214,16 +245,38 @@ export function visitWords(orders: Order[], ctx: Pick<DeskContext, "due" | "remi
     unpaid ? "اقبض ثمن " + countAr(unpaid, { ...ORDERS, two: "طلبين" }) : "",
   ].filter(Boolean).join("، ");
 }
+/** The orders a company has not paid him for, under the visit to it. */
+export const owedWords = (x: Owes, money: (n: number) => string) => ({
+  title: x.count === 1 ? "طلب واحد استلمه الزبون" : countAr(x.count, ORDERS) + (x.count === 2 ? " استلمهما الزبائن" : " استلمها الزبائن"),
+  say: "تدفع لك الشركة " + money(x.net) + (x.late ? "، وفيها متأخر" : ""),
+});
+
+/** A line cut where its figures stand: [words, figure, words, …]. The number of the slip and an amount are what he reads in it first. */
+export function figureParts(text: string): string[] {
+  const out: string[] = []; let from = 0;
+  for (const m of text.matchAll(/(بوليصة )([^\s،]+)|\d[\d,.]*[ \u00a0]ل\.س/g)) {
+    const at = m.index + (m[1]?.length ?? 0), end = m.index + m[0].length;
+    out.push(text.slice(from, at), text.slice(at, end)); from = end;
+  }
+  if (from < text.length || !out.length) out.push(text.slice(from));
+  return out;
+}
 
 // ---- the next step ----
 
-export type StepAct = "call" | "confirm" | "handoff" | "payment" | "receipt" | "receive_return" | "remind" | "events" | "restore";
+export type StepAct = "call" | "confirm" | "handoff" | "payment" | "receipt" | "receive_return" | "remind" | "events" | "restore"
+  /** Of what ended: the company's account, the payment it was in, the order that took the parcel. */ | "account" | "paid" | "given";
 export type NextStep = { label: string; act: StepAct; second?: { label: string; act: StepAct } };
 const events = { label: "سجّل ما حدث للطرد", act: "events" } as const;
 
 /** The main button of a parcel, and the second way beside it. Null when nothing is left to do or the server allows no move. */
-export function nextStep(o: Order, ctx: Pick<DeskContext, "due" | "reminded">): NextStep | null {
+export function nextStep(o: Order, ctx: NeedContext & Partial<Pick<DeskContext, "companies" | "orders">>): NextStep | null {
   if (wasCancelled(o) || o.shipping_stage === "return_received") return { label: "أعده إلى العمل", act: "restore" };
+  if (o.shipping_stage === "reassigned") { const to = o.reassigned_to ? ctx.orders?.get(o.reassigned_to) : undefined; return to ? { label: "افتح الطلب " + to.order_no, act: "given" } : null; }
+  if (o.shipping_stage === "delivered_by_carrier") {
+    const paid = ctx.dues?.paid.get(o.id);
+    return shippingAmounts(o).prepaid ? null : paid ? { label: "افتح الدفعة " + paid.no, act: "paid" } : { label: "حساب " + (ctx.companies?.[o.shipping_company_id ?? ""] || "شركات الشحن"), act: "account" };
+  }
   const need = needOf(o, ctx), phone = !!o.customer_phone;
   if (need === "rename") return { label: "صوّر الإشعار بالاسم الجديد", act: "receipt" };
   if (!shippingOps(o).length) return null;
@@ -244,33 +297,41 @@ export function nextStep(o: Order, ctx: Pick<DeskContext, "due" | "reminded">): 
 // ---- the page of one parcel ----
 
 export type LeadWords = { icon: string; title: string; say: string; /** The leaf under it. */ tone: "" | "wait" | "stop" | "free" | "done" | "off" };
-const dateIn = (days: number, now: number) => { const d = new Date(now + days * 86_400_000 + 3 * 3_600_000); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`; };
+const WEEK = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
+/** «الخميس 24 كانون الأول», from a day or from a moment (then the day it was in Damascus). */
+export function dayWords(day: string) {
+  const at = new Date((day.length === 10 ? day : damascusDay(day)) + "T12:00:00Z");
+  return Number.isFinite(at.getTime()) ? `${WEEK[at.getUTCDay()]} ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}` : day;
+}
 /** The stages that move by themselves on the server (20261202130000). */
 export function autoStageWords(stage: Order["shipping_stage"]): string | null {
-  if (stage === "handed_to_carrier") return "تصير «في الطريق» تلقائياً بعد 24 ساعة من التسليم للشركة، ويمكنك تسجيلها قبل ذلك.";
-  if (stage === "in_transit") return "تصير «تم الوصول» تلقائياً بعد أيام الاستلام المحددة لهذه المنطقة في إعدادات الشحن، ويمكنك تسجيلها قبل ذلك.";
+  if (stage === "handed_to_carrier") return "يصير «في الطريق» وحده بعد 24 ساعة من تسليمه للشركة. سجّله قبل ذلك إن عرفت.";
+  if (stage === "in_transit") return "يصير «وصل» وحده بعد أيام الاستلام التي حدّدتها لمنطقته. سجّله قبل ذلك إن عرفت.";
   return null;
 }
 
 /** What the green part of its page says: what now, and one sentence about it. */
 export function leadWords(o: Order, ctx: DeskContext, money: (n: number) => string): LeadWords {
   const { say: s } = rowWords(o, ctx, money), need = needOf(o, ctx), due = ctx.due[o.id], say = (text: string, tone: LeadWords["tone"], title = s.text): LeadWords => ({ icon: s.icon, title, say: text, tone });
-  if (wasCancelled(o)) return say("ألغي قبل تسليمه للشركة. قطعه بقيت في مخزونك.", "off");
+  const mark = ctx.dues?.marked.get(o.id), back = due && due.return_days > due.days ? dayWords(new Date(ctx.now + (due.return_days - due.days) * 86_400_000).toISOString()) : "";
+  if (wasCancelled(o)) return { ...say("ألغي قبل تسليمه للشركة. قطعه بقيت في مخزونك.", "off"), icon: "xc" };
+  if (mark && o.shipping_stage !== "delivered_by_carrier") return say("لا يُحسب مع ما عند الشركة، ولا يظهر في «عليك»، حتى تزيل العلامة.", "stop");
   switch (need) {
     case "confirm": return say("يبدأ بعد أن يوافق الزبون على معلوماته والمبلغ.", "");
     case "again": return say("تغيّر المبلغ بعد موافقته، والشركة تحصّل الجديد. اتفق معه عليه قبل أن تسلّم الطرد.", "stop");
-    case "hand": return say("الطرد معك حتى تسلّمه لموظف الشركة.", "");
+    case "hand": return say("الكيس معك حتى تسلّمه لموظف الشركة.", "");
     case "wait": return say("اختار الزبون الدفع المسبق بشام كاش، ولم تؤكد الإدارة وصول الدفع بعد.", "stop");
     case "rename": return say("أخذ هذا الطلب طرداً كان لزبون آخر، واسم المستلم على الإشعار ما زال القديم.", "wait");
     case "collect": return say("بدأت الشركة إرجاعه إليك. افحص قطعه حين تستلمه.", "wait");
     case "recall": return say(`مضى عليه ${countAr(due?.days ?? 0, DAYS)} عند الشركة، وانتهت مهلة استلامه.`, "wait");
-    case "failed": return say("لم تستطع الشركة تسليمه. اتصل به واتفق معه، ثم سجّل ما حدث.", "wait");
-    case "remind": return say(due && due.return_days > due.days ? `إن لم يستلمه الزبون حتى ${dateIn(due.return_days - due.days, ctx.now)}، تسترده من الشركة.` : "ينتظره في فرع الشركة.", "wait");
+    case "failed": return say(back ? `موعد استرداده ${back}. قبله تستطيع إقناع الزبون أو إعطاءه لزبون آخر.` : "لم تستطع الشركة تسليمه. اتصل به واتفق معه، ثم سجّل ما حدث.", "wait");
+    case "remind": return say(back ? `إن لم يستلمه الزبون حتى ${back}، تسترده من الشركة.` : "ينتظره في فرع الشركة.", "wait");
   }
   switch (o.shipping_stage) {
-    case "delivered_by_carrier": return say(ctx.unpaid?.ids.has(o.id) ? "سجّل ما تقبضه من الشركة في حساب شركات الشحن." : "وصل إلى آخر الطريق، ولا شيء عليك فيه.", "done");
-    case "return_received": return say("لم يستلمه الزبون، وعادت قطعه إلى مخزونك.", "off");
-    case "reassigned": return say("أخذ زبون آخر هذا الطرد عند الشركة بدل أن يرجع إليك.", "off");
+    case "delivered_by_carrier": return { ...say(o.delivered_at ? `استلمه الزبون ${dayWords(o.delivered_at)}.` : "وصل إلى آخر الطريق.", "done"), icon: mark ? "flag" : "checkc" };
+    case "return_received": return { ...say("لم يستلمه الزبون. " + (o.status_at ? `استلمته ${dayWords(o.status_at)}.` : "عادت قطعه إلى مخزونك."), "done"), icon: "boxes" };
+    case "reassigned": { const to = o.reassigned_to ? ctx.orders?.get(o.reassigned_to) : undefined; return { ...say(to ? `أخذ طرده الطلب ${to.order_no}، بلا إرجاع ولا خسارة.` : "أخذ زبون آخر هذا الطرد عند الشركة بدل أن يرجع إليك.", "off"), icon: "tag" }; }
   }
   return say(autoStageWords(o.shipping_stage) ?? (ctx.reminded.has(o.id) ? "ذكّرته اليوم. ينتظره في فرع الشركة." : "ينتظره في فرع الشركة."), "free");
 }
@@ -290,7 +351,7 @@ const stageNow: Record<NonNullable<Order["shipping_stage"]>, string> = {
   delivered_by_carrier: "استلمه الزبون", return_started: "راجع إليك", return_received: "رجع إلى مخزونك", reassigned: "أُعطي لزبون آخر",
 };
 /** Where it stands, in the head of its page. */
-export const stageWord = (o: Order) => (wasCancelled(o) ? "ألغاه الزبون" : stageNow[o.shipping_stage!]);
+export const stageWord = (o: Order, mark?: FlagKind) => (wasCancelled(o) ? "ألغاه الزبون" : mark ? markWords[mark].short : stageNow[o.shipping_stage!]);
 
 /** What he does next at the same company, while he stands there. */
 export function nextAt(o: Order, all: Order[], ctx: DeskContext): { order: Order; label: string } | null {

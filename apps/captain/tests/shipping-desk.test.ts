@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { areaOf, deskOf, forName, leadWords, needOf, nextAt, nextStep, roadOf, rowWords, stageWord, wasCancelled, visitWords, type DeskContext } from "../src/domain/shipping-desk.ts";
+import { areaOf, deskOf, figureParts, forName, leadWords, needOf, nextAt, nextStep, noDues, owedWords, roadOf, rowWords, stageWord, wasCancelled, visitWords, type DeskContext, type Dues } from "../src/domain/shipping-desk.ts";
 import type { Order } from "../src/domain/types.ts";
 
 const NOW = Date.parse("2026-12-20T09:00:00Z"), DAY = 86_400_000;
@@ -14,12 +14,18 @@ const ctx = (over: Partial<DeskContext> = {}): DeskContext => ({
   due: {}, reminded: new Set(), matches: new Set(), companies: { c1: "الأمل للشحن", c2: "النورس" }, areas: [{ id: "a1", name: "الزهرة", province: "حمص" }], provinces: [], now: NOW, ...over,
 });
 const pickup = (o: Order, days = 9) => ({ [o.id]: { order_id: o.id, state: "pickup" as const, days, pickup_days: 7, return_days: 14 } });
+const dues = (over: Partial<Dues>): Dues => ({ ...noDues, ...over });
 const recall = (o: Order, days = 16) => ({ [o.id]: { order_id: o.id, state: "return" as const, days, pickup_days: 7, return_days: 14 } });
 
 // The server closes a parcel that came back, and one that was given to another customer, as a cancelled order: neither was cancelled by its customer.
 test("a parcel that came back can start again; one that another customer took cannot", () => {
   assert.deepEqual(nextStep(order(1, "return_received"), ctx()), { label: "أعده إلى العمل", act: "restore" });
   assert.equal(nextStep(order(1, "reassigned"), ctx()), null);
+  // What ended leads to where its story goes on: the order that took it, the company's account, or the payment it was in.
+  assert.deepEqual(nextStep(order(1, "reassigned", { reassigned_to: "o40" }), ctx({ orders: new Map([["o40", order(40, "arrived")]]) })), { label: "افتح الطلب 40", act: "given" });
+  assert.deepEqual(nextStep(order(1, "delivered_by_carrier"), ctx()), { label: "حساب الأمل للشحن", act: "account" });
+  assert.deepEqual(nextStep(order(1, "delivered_by_carrier"), ctx({ dues: dues({ paid: new Map([["o1", { id: "p1", no: 12 }]]) }) })), { label: "افتح الدفعة 12", act: "paid" });
+  assert.equal(nextStep(order(1, "delivered_by_carrier", { payment_method: "shamcash_prepaid", payment_status: "paid" }), ctx()), null);
   assert.equal(stageWord(order(1, "return_received")), "رجع إلى مخزونك");
   assert.equal(wasCancelled(order(1, "return_received")), false);
   assert.equal(wasCancelled(order(1, "awaiting_handoff", { status: "cancelled" })), true);
@@ -43,6 +49,8 @@ test("what each parcel needs from him", () => {
   assert.equal(needOf(order(10, "delivered_by_carrier"), ctx()), null);
   // A cancelled order asks for nothing, whatever stage it stopped at.
   assert.equal(needOf(order(11, "awaiting_confirmation", { status: "cancelled" }), ctx()), null);
+  // What he marked with the company as lost or disputed waits for the end of that, and asks for nothing else.
+  assert.equal(needOf(waiting, ctx({ due: pickup(waiting), dues: dues({ marked: new Map([[waiting.id, "lost"]]) }) })), null);
 });
 
 test("the list: calls first, one visit for each company, then what waits for a payment", () => {
@@ -58,11 +66,29 @@ test("the list: calls first, one visit for each company, then what waits for a p
   assert.deepEqual(d.waiting.map((o) => o.order_no), [15]);
   assert.deepEqual(d.away.map((v) => [v.company, v.orders.map((o) => o.order_no)]), [["c1", [18]], ["c2", [19]]]);
   assert.deepEqual(d.done.map((g) => [g.key, g.orders.map((o) => o.order_no)]), [["delivered", [20]], ["returned", [21]], ["reassigned", [22]], ["cancelled", [23]]]);
-  assert.equal(d.counts.yours, 8);
+  // The parcel that waits for its payment asks him for nothing yet: it is seen there, and not counted.
+  assert.equal(d.counts.yours, 7);
   assert.equal(d.counts.away, 2);
   // Every shipping order stands in exactly one place.
   const all = [...d.calls, ...d.visits.flatMap((v) => v.orders), ...d.waiting, ...d.away.flatMap((v) => v.orders), ...d.done.flatMap((g) => g.orders)].map((o) => o.id);
   assert.equal(all.length, 14); assert.equal(new Set(all).size, 14);
+});
+
+test("a parcel he marked with the company stands apart from those that walk alone", () => {
+  const orders = [order(1, "in_transit"), order(2, "arrived"), order(3, "return_started"), order(4, "delivered_by_carrier")], marked = dues({ marked: new Map([["o2", "lost"], ["o3", "disputed"], ["o4", "disputed"]]) });
+  const d = deskOf(orders, ctx({ dues: marked }));
+  assert.deepEqual(d.away.map((v) => v.orders.map((o) => o.order_no)), [[1]]);
+  assert.deepEqual(d.stopped.map((o) => o.order_no), [2, 3]);
+  assert.equal(d.counts.away, 3); assert.equal(d.counts.yours, 0);
+  // Its customer received it: it has ended, whatever he settles with the company.
+  assert.deepEqual(d.done.map((g) => g.orders.map((o) => o.order_no)), [[4]]);
+  const w = (n: number) => rowWords(orders[n - 1], ctx({ dues: marked }), String);
+  assert.deepEqual([w(2).stub, w(2).say, w(2).why?.text], ["stop", { icon: "flag", text: "ضائع عند الشركة", tone: "bad" }, "بوليصة AM2، منذ يوم"]);
+  assert.equal(w(3).say.text, "متنازع عليه مع الشركة");
+  assert.equal(leadWords(orders[1], ctx({ dues: marked }), String).tone, "stop");
+  assert.equal(leadWords(orders[1], ctx({ dues: marked }), String).say, "لا يُحسب مع ما عند الشركة، ولا يظهر في «عليك»، حتى تزيل العلامة.");
+  assert.equal(stageWord(orders[1], "lost"), "ضائع"); assert.equal(stageWord(orders[2], "disputed"), "متنازع عليه");
+  assert.equal(nextStep(orders[1], ctx({ dues: marked }))?.act, "events");
 });
 
 test("his order and his filter change the list, never the counts of the parts", () => {
@@ -82,37 +108,71 @@ test("his order and his filter change the list, never the counts of the parts", 
 test("one line says what to do, and one why", () => {
   const m = (n: number) => n + " ل.س", w = (o: Order, over: Partial<DeskContext> = {}) => rowWords(o, ctx(over), m);
   assert.deepEqual(w(order(1, "awaiting_confirmation")).say, { icon: "phone", text: "أكّد مع الزبون 100000 ل.س", tone: "" });
+  assert.deepEqual(w(order(1, "awaiting_confirmation")).why, { icon: "clock", text: "أُسند إليك أمس", tone: "quiet" });
   assert.equal(w(order(1, "awaiting_confirmation", { shipping_contact: "no_answer" })).why?.text, "لم يرد أمس");
   assert.equal(w(order(1, "awaiting_confirmation", { shipping_contact: "closed", status_at: new Date(NOW - 3 * 3_600_000).toISOString() })).why?.text, "كان هاتفه مغلقاً قبل 3 ساعات");
   assert.equal(w(order(1, "awaiting_confirmation", { shipping_contact: "other", status_at: new Date(NOW - 60_000).toISOString() })).why?.text, "تواصلت معه قبل قليل");
-  assert.equal(w(order(2, "awaiting_handoff")).say.text, "سلّمه إلى الأمل للشحن");
+  assert.deepEqual(w(order(2, "awaiting_handoff")).say, { icon: "truck", text: "سلّمه إلى الأمل للشحن", tone: "" });
   assert.equal(w(order(2, "awaiting_handoff")).why?.text, "تحصّل الشركة 100000 ل.س");
   const wait = w(order(3, "awaiting_handoff", { payment_method: "shamcash_prepaid", payment_status: "awaiting" }));
-  assert.equal(wait.say.text, "لا تسلّمه للشركة"); assert.equal(wait.stub, "stop"); assert.equal(wait.why?.text, "لم يصل دفعه 100000 ل.س");
+  assert.equal(wait.say.text, "لا تسلّمه للشركة"); assert.equal(wait.stub, "stop"); assert.deepEqual(wait.why, { icon: "hourglass", text: "لم يصل دفعه 100000 ل.س", tone: "warn" });
   assert.equal(w(order(3, "awaiting_handoff", { payment_method: "shamcash_prepaid", payment_status: "paid" })).why?.text, "دفعه الزبون للإدارة، لا تحصّل الشركة شيئاً");
   assert.equal(w(order(4, "in_transit", { receipt_update_pending: true })).say.text, "غيّر اسم المستلم");
+  // The amount the company collects now, beside what it had on the notice of the customer it was taken from.
+  const from = order(40, "reassigned"), took = (over: Partial<Order>) => w(order(4, "in_transit", { receipt_update_pending: true, reassigned_from: "o40", ...over }), { orders: new Map([["o40", from]]) }).why;
+  assert.deepEqual(took({ total: 92000 }), { icon: "cash", text: "والمبلغ صار 92000 ل.س", tone: "warn" });
+  assert.deepEqual(took({}), { icon: "cash", text: "المبلغ عند الشركة كما هو", tone: "quiet" });
+  assert.equal(took({ payment_method: "shamcash_prepaid", payment_status: "paid" })?.text, "دفعه الزبون للإدارة، لا تحصّل الشركة شيئاً");
+  assert.equal(w(order(4, "in_transit", { receipt_update_pending: true })).why?.text, "والمبلغ صار 100000 ل.س");
   assert.equal(w(order(5, "return_started")).say.text, "استلم الطرد الراجع");
+  assert.deepEqual(w(order(5, "return_started")).why, { icon: "clock", text: "عند الشركة منذ يوم", tone: "warn" });
   const o = order(6, "arrived", { shipping_handed_at: at(9), area_id: "a1" } as Partial<Order>);
   assert.equal(w(o, { due: recall(o) }).say.text, "اطلب إرجاعه إليك");
   assert.equal(w(o, { due: pickup(o) }).say.text, "ذكّر الزبون باستلام طرده");
   assert.equal(w(o, { due: pickup(o) }).why?.text, "عند الشركة منذ 9 أيام");
+  assert.deepEqual(w(o, { due: pickup(o, 13) }).why, { icon: "clock", text: "يُسترد غداً إن لم يستلمه", tone: "warn" });
+  assert.deepEqual(w(o, { due: recall(o) }).why, { icon: "clock", text: "عند الشركة منذ 16 يوماً", tone: "warn" });
   const told = w(o, { due: pickup(o), reminded: new Set([o.id]) });
   assert.equal(told.say.text, "في فرع حمص، ينتظر الزبون"); assert.equal(told.why?.text, "ذكّرته اليوم"); assert.equal(told.stub, "free");
   assert.equal(w(order(7, "delivery_failed", { captain_note: "رفض الاستلام" })).say.text, "اتصل به، رفض الاستلام");
   assert.equal(w(order(7, "delivery_failed")).say.text, "اتصل به، تعذّر تسليمه");
   assert.equal(w(order(8, "handed_to_carrier")).say.text, "عند الأمل للشحن");
-  assert.equal(w(order(8, "handed_to_carrier")).why?.text, "بوليصة AM8");
+  assert.equal(w(order(8, "handed_to_carrier")).why?.text, "بوليصة AM8، منذ يوم");
+  assert.equal(w(order(8, "handed_to_carrier", { status_at: new Date(NOW - 5 * 3_600_000).toISOString() })).why?.text, "بوليصة AM8، منذ 5 ساعات");
+  assert.equal(w(order(8, "handed_to_carrier", { status_at: new Date(NOW - 60_000).toISOString() })).why?.text, "بوليصة AM8، منذ قليل");
+  assert.equal(w(order(7, "delivery_failed", { captain_note: "رفض الاستلام", status_at: at(5) })).why?.text, "بوليصة AM7، منذ 5 أيام");
   assert.equal(w(order(9, "delivered_by_carrier")).say.text, "استلمه الزبون"); assert.equal(w(order(9, "delivered_by_carrier")).stub, "done");
   // The server settles its own side on delivery; what the company still owes him is only in his accounts with the companies.
-  const unpaid = ctx({ unpaid: { ids: new Set(["o9"]), companies: { c1: 3 } } });
-  assert.equal(rowWords(order(9, "delivered_by_carrier", { cod_state: "settled" }), unpaid, (n) => String(n)).say.text, "لم تقبض ثمنه من الشركة");
+  const owes = (late: number) => ({ dues: dues({ unpaid: new Map([["o9", { net: 96000, late }]]), companies: { c1: { count: 3, net: 280000, late: 1 } } }) }), unpaid = ctx(owes(0));
+  assert.deepEqual([w(order(9, "delivered_by_carrier", { cod_state: "settled" }), owes(0)).say.text, w(order(9, "delivered_by_carrier"), owes(0)).why], ["لم تقبض ثمنه من الشركة", { icon: "cash", text: "تدفع لك 96000 ل.س", tone: "quiet" }]);
+  assert.deepEqual(w(order(9, "delivered_by_carrier"), owes(2)).why, { icon: "clock", text: "متأخرة يومين، تدفع لك 96000 ل.س", tone: "warn" });
+  assert.equal(w(order(9, "delivered_by_carrier"), { dues: dues({ paid: new Map([["o9", { id: "p1", no: 12 }]]) }) }).say.text, "استلمه الزبون وقبضت ثمنه");
   assert.equal(w(order(9, "delivered_by_carrier", { cod_state: "settled" })).say.text, "استلمه الزبون");
   assert.equal(w(order(9, "delivered_by_carrier", { payment_method: "shamcash_prepaid", payment_status: "paid" })).say.text, "استلمه الزبون، ودفعه للإدارة");
-  assert.equal(visitWords([order(1, "awaiting_handoff")], unpaid, 3), "سلّم طرداً، اقبض ثمن 3 طلبات");
+  assert.equal(visitWords([order(1, "awaiting_handoff")], unpaid, unpaid.dues!.companies.c1.count), "سلّم طرداً، اقبض ثمن 3 طلبات");
   assert.equal(visitWords([order(1, "awaiting_handoff")], unpaid, 1), "سلّم طرداً، اقبض ثمن طلب واحد");
   assert.equal(w(order(10, "return_received")).say.text, "رجع إلى مخزونك");
   assert.equal(w(order(11, "reassigned")).say.text, "أُعطي طرده لزبون آخر");
+  assert.equal(w(order(11, "reassigned", { reassigned_to: "o40" }), { orders: new Map([["o40", from]]) }).say.text, "أُعطي طرده للطلب 40");
+  // Whatever ended stands calm in green with a check, and only what the customer cancelled with a cross.
+  const ends = [order(9, "delivered_by_carrier"), order(10, "return_received"), order(11, "reassigned"), order(12, "awaiting_confirmation", { status: "cancelled" })].map((o) => { const x = w(o); return [x.stub, x.say.icon, x.say.tone]; });
+  assert.deepEqual(ends, [["done", "check", ""], ["done", "check", ""], ["done", "check", ""], ["done", "x", ""]]);
   assert.equal(w(order(12, "awaiting_confirmation", { status: "cancelled" })).say.text, "ألغاه الزبون");
+});
+
+test("a line is cut where its figures stand, so that they are read first", () => {
+  assert.deepEqual(figureParts("بوليصة AM88164، منذ 5 أيام"), ["بوليصة ", "AM88164", "، منذ 5 أيام"]);
+  assert.deepEqual(figureParts("تحصّل الشركة 118,000 ل.س"), ["تحصّل الشركة ", "118,000 ل.س"]);
+  assert.deepEqual(figureParts("متأخرة يومين، تدفع لك 96,000 ل.س"), ["متأخرة يومين، تدفع لك ", "96,000 ل.س"]);
+  assert.deepEqual(figureParts("عند الشركة منذ 9 أيام"), ["عند الشركة منذ 9 أيام"]);
+  assert.deepEqual(figureParts("تحصّل الشركة •••• ل.س"), ["تحصّل الشركة •••• ل.س"]);
+});
+
+test("what a company owes him, under the visit to it", () => {
+  const m = (n: number) => n + " ل.س";
+  assert.deepEqual(owedWords({ count: 1, net: 117500, late: 0 }, m), { title: "طلب واحد استلمه الزبون", say: "تدفع لك الشركة 117500 ل.س" });
+  assert.deepEqual(owedWords({ count: 2, net: 200000, late: 0 }, m), { title: "طلبان استلمهما الزبائن", say: "تدفع لك الشركة 200000 ل.س" });
+  assert.deepEqual(owedWords({ count: 3, net: 342500, late: 1 }, m), { title: "3 طلبات استلمها الزبائن", say: "تدفع لك الشركة 342500 ل.س، وفيها متأخر" });
 });
 
 test("one visit to a company, in one sentence", () => {
@@ -134,7 +194,7 @@ test("the next step of a parcel, and its own second way", () => {
   assert.deepEqual(n(o, { due: pickup(o) }), ["ذكّر الزبون باستلامه", "remind", { label: "سجّل ما حدث للطرد", act: "events" }]);
   assert.deepEqual(n(o), ["سجّل ما حدث للطرد", "events", null]);
   assert.deepEqual(n(order(7, "delivery_failed")), ["اتصل بالزبون", "call", { label: "سجّل ما حدث للطرد", act: "events" }]);
-  assert.equal(n(order(8, "delivered_by_carrier")), null);
+  assert.deepEqual(n(order(8, "delivered_by_carrier")), ["حساب الأمل للشحن", "account", null]);
   assert.deepEqual(n(order(9, "awaiting_confirmation", { status: "cancelled" })), ["أعده إلى العمل", "restore", null]);
   // A customer without a phone cannot be called: what he can record leads.
   assert.deepEqual(n(order(1, "awaiting_confirmation", { customer_phone: "" })), ["سجّل موافقته", "confirm", null]);
@@ -153,13 +213,20 @@ test("the head of a parcel: what now, one sentence, and how much it needs him", 
   const o = order(4, "arrived"), waits = l(o, { due: pickup(o) });
   assert.equal(waits.tone, "wait"); assert.equal(waits.title, "ذكّر الزبون باستلام طرده");
   // The day comes from the officer's own settings: 14 days in all, 9 have passed.
-  assert.equal(waits.say, "إن لم يستلمه الزبون حتى 25/12، تسترده من الشركة.");
+  assert.equal(waits.say, "إن لم يستلمه الزبون حتى الجمعة 25 كانون الأول، تسترده من الشركة.");
+  const failed = order(4, "delivery_failed"); assert.equal(l(failed, { due: pickup(failed) }).say, "موعد استرداده الجمعة 25 كانون الأول. قبله تستطيع إقناع الزبون أو إعطاءه لزبون آخر.");
+  assert.equal(l(failed).say, "لم تستطع الشركة تسليمه. اتصل به واتفق معه، ثم سجّل ما حدث.");
   assert.equal(l(o, { due: recall(o) }).say, "مضى عليه 16 يوماً عند الشركة، وانتهت مهلة استلامه.");
-  assert.equal(l(order(5, "handed_to_carrier")).say, "تصير «في الطريق» تلقائياً بعد 24 ساعة من التسليم للشركة، ويمكنك تسجيلها قبل ذلك.");
+  assert.equal(l(order(5, "handed_to_carrier")).say, "يصير «في الطريق» وحده بعد 24 ساعة من تسليمه للشركة. سجّله قبل ذلك إن عرفت.");
+  assert.equal(l(order(5, "in_transit")).say, "يصير «وصل» وحده بعد أيام الاستلام التي حدّدتها لمنطقته. سجّله قبل ذلك إن عرفت.");
   assert.equal(l(order(5, "handed_to_carrier")).tone, "free");
-  assert.equal(l(order(6, "delivered_by_carrier"), { unpaid: { ids: new Set(["o6"]), companies: {} } }).say, "سجّل ما تقبضه من الشركة في حساب شركات الشحن.");
+  assert.equal(l(order(6, "delivered_by_carrier", { delivered_at: at(3) })).say, "استلمه الزبون الخميس 17 كانون الأول.");
+  assert.equal(l(order(7, "return_received", { status_at: at(2) })).say, "لم يستلمه الزبون. استلمته الجمعة 18 كانون الأول.");
+  assert.equal(l(order(7, "reassigned", { reassigned_to: "o40" }), { orders: new Map([["o40", order(40, "arrived")]]) }).say, "أخذ طرده الطلب 40، بلا إرجاع ولا خسارة.");
   assert.equal(l(order(6, "delivered_by_carrier")).tone, "done");
-  assert.equal(l(order(7, "return_received")).tone, "off");
+  assert.equal(l(order(7, "return_received")).tone, "done"); assert.equal(l(order(7, "reassigned")).tone, "off");
+  // On its page an end has a picture of its own.
+  assert.deepEqual([order(9, "delivered_by_carrier"), order(9, "return_received"), order(9, "reassigned"), order(9, "awaiting_confirmation", { status: "cancelled" })].map((x) => l(x).icon), ["checkc", "boxes", "tag", "xc"]);
   assert.equal(l(order(8, "awaiting_confirmation", { status: "cancelled", captain_note: "غيّر رأيه" })).title, "ألغاه الزبون، غيّر رأيه");
 });
 
@@ -186,7 +253,7 @@ test("an amount that changed after he agreed: nothing leaves his hand before he 
   assert.equal(needOf(order(1, "awaiting_handoff", { shipping_confirmed_total: 100000 }), ctx()), "hand");
   assert.equal(needOf(order(1, "awaiting_handoff", { shipping_confirmed_total: null }), ctx()), "hand");
   assert.deepEqual(deskOf([o], ctx()).calls.map((x) => x.id), ["o1"]);
-  const w = rowWords(o, ctx(), m); assert.equal(w.say.text, "أكّد المبلغ الجديد 100000"); assert.equal(w.why?.text, "وافق على 90000"); assert.equal(w.stub, "stop");
+  const w = rowWords(o, ctx(), m); assert.equal(w.say.text, "أكّد المبلغ الجديد 100000"); assert.deepEqual(w.why, { icon: "edit", text: "كان 90000 حين وافق", tone: "warn" }); assert.equal(w.stub, "stop");
   assert.equal(leadWords(o, ctx(), m).tone, "stop");
   // The server refuses the hand-over until he agrees again: the window of his agreement brings the order back to its confirmation first.
   assert.deepEqual(nextStep(o, ctx()), { label: "اتصل وأكّد المبلغ الجديد", act: "call", second: { label: "وافق على المبلغ الجديد", act: "confirm" } });

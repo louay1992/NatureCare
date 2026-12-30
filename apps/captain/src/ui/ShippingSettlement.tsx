@@ -27,21 +27,22 @@ type Props = {
   currency: string; /** His name, on the statements he takes. */ captain?: string; hidden: boolean; readonly?: boolean;
   onOrder?: (id: string) => void; onNotice: (text: string, error?: boolean) => void;
   /** True while a payment, a void or a mark is on its way: the app keeps him here until the answer shows. */ onBusy?: (busy: boolean) => void;
+  /** The company whose account he asked for from his parcels: it stands open over the others. */ start?: string | null; /** It has been opened, so the next visit starts at the companies. */ onStarted?: () => void;
   /** «سدّد للإدارة». */ onPay?: () => void; /** The movements of his balance. */ onLedger?: () => void; /** Days and fees of shipping. */ onSettings?: () => void;
 };
 /** `backRef` receives the answer to the phone's Back, which the app asks before its own: true when a page or a window here took it. */
 export function ShippingSettlementScreen({ backRef, ...props }: Props & { backRef?: React.MutableRefObject<(() => boolean) | null> }) {
   return <BackSteps backRef={backRef}><Accounts {...props} /></BackSteps>;
 }
-function Accounts({ currency, captain = "", hidden, readonly, onOrder, onNotice, onBusy, onPay, onLedger, onSettings }: Props) {
+function Accounts({ currency, captain = "", hidden, readonly, start = null, onStarted, onOrder, onNotice, onBusy, onPay, onLedger, onSettings }: Props) {
   const c = useLeaf(), s = useSay(currency, hidden), [now, setNow] = useState(() => Date.now());
   const [o, setO] = useState<CarrierOverview | null>(null), [error, setError] = useState(""), [reading, setReading] = useState(false), [version, setVersion] = useState(0);
-  const [company, setCompany] = useState<string | null>(null), [flagged, setFlagged] = useState(false);
+  const [company, setCompany] = useState<string | null>(start), [flagged, setFlagged] = useState(false);
   const [order, setOrder] = useState<CarrierOrder | null>(null), [payment, setPayment] = useState<string | null>(null), [record, setRecord] = useState<string | null>(null), [exporting, setExporting] = useState<{ company: string | null } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, PayDraft>>({}), [marks, setMarks] = useState<Record<string, FlagDraft | null>>({}), next = useRef<(() => void) | null>(null), flaggedClose = useRef<(() => void) | null>(null);
-  const late = useRef({ onBusy });
-  useEffect(() => { late.current = { onBusy }; });
-  useEffect(() => () => { late.current.onBusy?.(false); }, []);
+  const late = useRef({ onBusy, onStarted });
+  useEffect(() => { late.current = { onBusy, onStarted }; });
+  useEffect(() => { late.current.onStarted?.(); return () => { late.current.onBusy?.(false); }; }, []);
   const keep = (id: string, draft: PayDraft) => setDrafts((was) => ({ ...was, [id]: draft }));
   const busy = useCallback((on: boolean) => late.current.onBusy?.(on), []);
   const wait = () => onNotice("انتظر لحظة حتى يصل ردّ الخادم على الدفعة");

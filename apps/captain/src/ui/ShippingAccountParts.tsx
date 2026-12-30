@@ -106,15 +106,18 @@ export function MoreRows({ list, testID }: { list: Pick<ReturnType<typeof usePag
 export type FlagDraft = { kind: FlagKind | null; note: string };
 
 /** «الطلب 2196»: what the company collected and keeps for it, when it was handed over and received, and its mark. */
-export function AccountOrder({ r, now, remitDays, money: s, readonly, draft, onDraft, onBusy, onClose, onOpenOrder, onOpenPayment, onChanged, onNotice }: {
+export function AccountOrder({ start = "order", r, now, remitDays, money: s, readonly, draft, onDraft, onBusy, onClose, onOpenOrder, onOpenPayment, onChanged, onNotice }: {
+  /** `flag`: opened for the mark alone, from the page of the parcel: its first step is the mark, and it leaves when that is done. */ start?: "order" | "flag";
   r: CarrierOrder; now: number; remitDays: number; money: Say; readonly?: boolean; draft?: FlagDraft; onDraft: (draft: FlagDraft | null) => void; onBusy: (busy: boolean) => void; onClose: () => void;
   onOpenOrder?: (id: string) => void; onOpenPayment: (id: string) => void; /** The order after a mark was saved or cleared, with the word to say. */ onChanged: (r: CarrierOrder, notice: string) => void; onNotice: (text: string, error?: boolean) => void;
 }) {
   const c = useLeaf(), closeRef = useRef<(() => void) | null>(null), after = useRef<(() => void) | null>(null);
-  const [mode, setMode] = useState<"order" | "flag" | "clear">("order"), [kind, setKind] = useState<FlagKind | null>(null), [note, setNote] = useState(""), [end, setEnd] = useState("");
+  const alone = start === "flag", [mode, setMode] = useState<"order" | "flag" | "clear">(start), [kind, setKind] = useState<FlagKind | null>(alone ? (draft ? draft.kind : r.flag?.kind ?? null) : null), [note, setNote] = useState(alone ? (draft ? draft.note : r.flag?.note ?? "") : ""), [end, setEnd] = useState(""), [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [lost, setLost] = useState(false), [asked, setAsked] = useState(false), [copied, setCopied] = useState(false);
   const say = accountSay(r, now, remitDays), prepaid = r.payment_method === "shamcash_prepaid", delivered = !!r.delivered_at && r.status === "delivered", fee = feeOf(r), late = daysLate(r, now, remitDays), problem = checkFlag({ kind, note });
   const go = (run: () => void) => { after.current = run; closeRef.current?.(); };
+  // The window does not close while it saves: opened for the mark alone, it leaves once the answer has been drawn.
+  useEffect(() => { if (done && !busy) closeRef.current?.(); }, [done, busy]);
   const open = (next: "flag" | "clear") => {
     setKind(draft ? draft.kind : r.flag?.kind ?? null); setNote(draft ? draft.note : r.flag?.note ?? ""); setEnd(""); setError(""); setLost(false); setAsked(false); setMode(next);
   };
@@ -124,7 +127,7 @@ export function AccountOrder({ r, now, remitDays, money: s, readonly, draft, onD
     setBusy(true); onBusy(true); setError(""); setLost(false);
     try {
       const u = mode === "flag" ? await api.flagCarrierOrder(r.id, kind!, note.trim()) : await api.clearCarrierFlag(r.id, end.trim());
-      onDraft(null); buzz("success"); setMode("order");
+      onDraft(null); buzz("success"); if (alone) setDone(true); else setMode("order");
       onChanged(u, mode === "flag" ? `عُلّم الطلب ${r.order_no}. رصيدك لم يتغيّر` : `أُزيلت العلامة عن الطلب ${r.order_no}`);
     } catch (e) {
       // The same mark sent again changes nothing on the server, so the button can simply be pressed again.
@@ -135,14 +138,14 @@ export function AccountOrder({ r, now, remitDays, money: s, readonly, draft, onD
   const journey = [r.handed_at ? `سلّمته للشركة ${agoWords(r.handed_at, now)}` : "", delivered ? `استلمه الزبون ${agoWords(r.delivered_at!, now)}` : ""].filter(Boolean).join("، و");
   const trouble = lost ? <Note testID="carrier-flag-lost" alert tone="warn" icon="replyWait" title="لم يصل ردّ الخادم">اضغط الزر مرة أخرى. لن تتكرر العلامة.</Note> : error ? <Note alert tone="bad" icon="unavailable">{error}</Note> : null;
   return (
-    <ShippingWindow testID="carrier-order-sheet" closeRef={closeRef} closeDisabled={busy} onClose={() => { onClose(); after.current?.(); }} back={() => { if (mode === "order") return false; setMode("order"); return true; }}
+    <ShippingWindow testID="carrier-order-sheet" closeRef={closeRef} closeDisabled={busy} onClose={() => { onClose(); after.current?.(); }} back={() => { if (mode === start) return false; setMode(start); return true; }}
       title={mode === "clear" ? "كيف انتهى الأمر؟" : mode === "flag" ? (r.flag ? "علامة الطرد" : "ما مشكلة هذا الطرد؟") : "الطلب " + r.order_no}
       detail={mode === "order" ? `${r.customer_name}، ${where}` : `${r.customer_name}، الطلب ${r.order_no}`}
       footer={mode === "order" ? (onOpenOrder ? <LeafButton kind="second" size="large" icon="box" label="افتح الطلب" onPress={() => go(() => onOpenOrder(r.id))} testID="carrier-order-open" /> : undefined) : (
         <View style={{ gap: 10 }}>
           <LeafButton size="large" icon={mode === "clear" ? "check" : "flag"} label={busy ? (mode === "clear" ? "تُزال العلامة" : "تُسجَّل العلامة") : mode === "clear" ? "أزل العلامة" : r.flag ? "احفظ التعديل" : "علّم الطرد"} busy={busy} soft={mode === "flag" && !!problem} hint={mode === "flag" && problem ? problem : undefined} onPress={() => void send()} testID="carrier-flag-save" />
-          {mode === "clear" ? <LeafButton kind="text" label="أبقِ العلامة" disabled={busy} onPress={() => setMode("order")} />
-            : r.flag ? <LeafButton kind="second" label="انتهت المشكلة، أزل العلامة" disabled={busy} onPress={() => open("clear")} testID="carrier-flag-clear" /> : <LeafButton kind="text" label="عد إلى الطلب" disabled={busy} onPress={() => setMode("order")} />}
+          {mode === "clear" ? <LeafButton kind="text" label="أبقِ العلامة" disabled={busy} onPress={() => setMode(start)} />
+            : r.flag ? <LeafButton kind="second" label="انتهت المشكلة، أزل العلامة" disabled={busy} onPress={() => open("clear")} testID="carrier-flag-clear" /> : <LeafButton kind="text" label="عد إلى الطلب" disabled={busy} onPress={() => (alone ? closeRef.current?.() : setMode("order"))} />}
         </View>
       )}>
       {mode === "flag" ? (
