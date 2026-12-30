@@ -8,7 +8,7 @@ import { SvgXml } from "react-native-svg";
 import { DewButton, LeafButton, type LeafButtonProps } from "./Button";
 import { useLeaf } from "./colors";
 import { useUITheme } from "../theme";
-import { POUNDS, sizeWithin, widthOf } from "./figures";
+import { POUNDS, sizeWithin, tied, widthOf } from "./figures";
 import { useDew } from "./Ground";
 import { Name, type NameParts } from "./Numbers";
 import { Squeeze } from "./press";
@@ -48,7 +48,7 @@ export function LeadWho({ no, name, lines, small }: { no: string | number; name:
       <L selectable={false} allowFontScaling={false} weight={800} color="#FFFFFF" numberOfLines={1} style={{ flexShrink: 0, fontSize: number, lineHeight: number * (long ? 1.2 : 1.02), writingDirection: "ltr" }}>{String(no)}</L>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Name parts={name} size={at(25, 0.084)} weight={800} color="#FFFFFF" />
-        {shown.map((line, i) => <L key={i} size={letters > 1.3 ? 15 : 16} color={dew.soft} style={{ lineHeight: undefined }}>{line}</L>)}
+        {shown.map((line, i) => <L key={i} size={letters > 1.3 ? 15 : 16} color={dew.soft} style={{ lineHeight: undefined }}>{tied(line)}</L>)}
         {!!small && <L size={14} color={dew.soft} style={{ lineHeight: undefined }}>{small}</L>}
       </View>
     </View>
@@ -74,9 +74,9 @@ export function LeadMoney({ word, value, hidden, currency = POUNDS, onShow, inst
   const dew = useDew(), { at, low, w, letters, room } = useLeadSizes(), grown = Math.min(letters, 1.2), digits = String(Math.abs(Math.round(value ?? 0))).length;
   const long = digits > 6 ? 0.89 : 1, big = Math.min(size * long, (w * share * long) / grown);
   if (instead) return (
-    <View testID={testID} style={{ paddingTop: low ? 6 : 12 }}>
+    <View testID={testID} style={{ paddingTop: low ? 6 : 12, flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "baseline", columnGap: 10 }}>
       <L size={at(36, 0.1, 1.2)} weight={800} color="#FFFFFF" style={{ lineHeight: undefined }}>{instead}</L>
-      {!!why && <L size={15} color={dew.soft}>{why}</L>}
+      {!!why && <L size={17} color={dew.soft}>{why}</L>}
     </View>
   );
   return (

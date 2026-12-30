@@ -160,8 +160,8 @@ export function BillTotal({ label, value, color, size = 24 }: { label: string; v
   const letters = useLetters(), { width } = useWindowDimensions();
   const most = Math.min(size, Math.floor((Math.min(width, 560) * 0.56) / (widthOf(value) * letters)));
   return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={[rtlRow, { justifyContent: "space-between", gap: 16, alignItems: "baseline" }]}>
-      <L size={17} weight={700} style={{ flex: 1 }}>{label}</L>
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={[rtlRow, { justifyContent: "space-between", columnGap: 16, flexWrap: "wrap", alignItems: "baseline" }]}>
+      <L size={17} weight={700} style={{ flexGrow: 1 }}>{label}</L>
       <L size={Math.max(15, most)} weight={800} color={color} numberOfLines={1} style={{ flexShrink: 0 }}>{value}</L>
     </View>
   );
@@ -207,7 +207,7 @@ export function Note({ icon, tone, title, children, action, style, testID, alert
       <View style={{ flex: 1, minWidth: 0 }}>
         {!!title && <L weight={700}>{title}</L>}
         {typeof children === "string" ? <L>{children}</L> : children}
-        {!!action && <View style={{ marginTop: 8, alignItems: "flex-end" }}>{action}</View>}
+        {!!action && <OnGround.Provider value><View style={{ marginTop: 9 }}>{action}</View></OnGround.Provider>}
       </View>
     </View>
   );
@@ -220,14 +220,14 @@ export function StateWord({ icon, label, tone = "plain", testID }: { icon?: stri
 }
 
 /** A choice that stands alone or in a line of its own kind. */
-export function Chip({ label, on, onPress, icon, count, disabled, role = "button", name, testID, style }: {
-  label: string; on?: boolean; onPress: () => void; icon?: string; count?: number; disabled?: boolean; role?: "button" | "radio" | "checkbox" | "tab"; name?: string; testID?: string; style?: StyleProp<ViewStyle>;
+export function Chip({ label, on, onPress, icon, count, disabled, role = "button", name, tight, testID, style }: {
+  label: string; on?: boolean; onPress: () => void; icon?: string; count?: number; disabled?: boolean; role?: "button" | "radio" | "checkbox" | "tab"; name?: string; /** Several short figures that belong in one line. */ tight?: boolean; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const c = useLeaf(), ground = useOnGround(), ink = on ? "#FFFFFF" : c.text;
   return (
     <Squeeze testID={testID} onPress={onPress} disabled={disabled} accessibilityRole={role} accessibilityLabel={name ?? (count != null ? `${label}، ${count}` : label)} style={[{ opacity: disabled ? 0.45 : 1 }, style]}
       aria-checked={role === "radio" || role === "checkbox" ? !!on : undefined} accessibilityState={{ disabled: !!disabled, ...(role === "button" || role === "tab" ? { selected: !!on } : { checked: !!on }) }}
-      face={[rtlRow, { minHeight: 48, justifyContent: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 4, backgroundColor: on ? c.action : ground ? c.paper : c.wash }, leaf("chip")]}>
+      face={[rtlRow, { minHeight: 48, justifyContent: "center", gap: 8, paddingHorizontal: tight ? 10 : 16, paddingVertical: 4, backgroundColor: on ? c.action : ground ? c.paper : c.wash }, leaf("chip")]}>
       {!!icon && <LeafIcon name={icon} size={20} color={on ? "#FFFFFF" : c.primary} />}
       <L weight={600} color={ink} numberOfLines={1}>{label}</L>
       {count != null && <L weight={700} color={on ? "#FFFFFF" : c.primary}>{count}</L>}

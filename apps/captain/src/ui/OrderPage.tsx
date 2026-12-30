@@ -2,10 +2,10 @@
 // checks, what he takes, and the hand-over. The leaf at its top is the same for both, so turning from one to the other moves nothing he reads.
 import React, { useEffect, useRef, useState } from "react";
 import { View, type ScrollView } from "react-native";
-import { Bill, BillTotal, InPlace, isCustomerChannel, isTrustedCustomer, Keys, L, LeadKeys, LeadMoney, LeadSay, LeadWho, LeafButton, LeafPage, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, Strip, useDew, useLeaf } from "@naturecare/ui";
+import { Bill, BillTotal, InPlace, isCustomerChannel, isTrustedCustomer, Keys, L, LeadKeys, LeadMoney, LeadSay, LeadWho, LeafButton, LeafPage, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, StateWord, Strip, useDew, useLeaf } from "@naturecare/ui";
 import { countAr, PIECES } from "../domain/arabic";
 import { billOf, changeBox, payName, replyWord } from "../domain/order-page";
-import { canEditItems, canHandOff } from "../domain/operations";
+import { canEditItems, canHandOff, isPrivate, isRestored } from "../domain/operations";
 import { adminPayment, awaitingPayment, canChangePayment, canOpenPayment, cashDue, fulfillmentNote, mapLink, openStatuses, phone as dialled, walletPaid } from "../domain/model";
 import { isFreeItem, orderOfferLine } from "../domain/offers";
 import { sachetLine } from "../domain/packs";
@@ -16,7 +16,7 @@ import { actOf, ago, changeLine, etaWord, HIDDEN, take, timeOf } from "../domain
 import { leafTone, mayShow, moneySay } from "../domain/stop";
 import type { Item } from "../domain/types";
 import { whereOf } from "../domain/where";
-import { CustomerFace, CustomerFoot, DoneFace, StopNote } from "./AtCustomer";
+import { CustomerFace, CustomerFoot, DoneFace, StopNote, UnsureNote } from "./AtCustomer";
 import { CustomerScreen } from "./CustomerScreen";
 import { CashPad, HistorySheet, PictureSheet } from "./OrderPageWindows";
 import { ItemPicture } from "./ItemPicture";
@@ -78,8 +78,8 @@ function StopLead({ customer, onShowCustomer }: { customer: boolean; onShowCusto
   } else if (unsure) { amount = <LeadMoney instead={said.due ? "لا تحصّل الآن" : "لا تكرّر التسليم"} />; under = quiet("أرسلت التسليم ولم يصل الردّ."); }
   else if (customer && gate === "short") { amount = <LeadMoney instead="أكمل الكيس أولاً" />; under = quiet(hide || !said.due ? "ثم سلّمه كاملاً" : `ثم حصّل ${money(said.due)}`); }
   else {
-    amount = <LeadMoney testID="order-cash-due" word={said.sham ? "بشام كاش" : "حصّل"} value={said.due} hidden={hide} onShow={() => stop.onShow(true)} instead={said.kind === "cash" ? undefined : said.say} why={said.kind === "stop" || change ? said.why : undefined} name="المطلوب من الزبون" />;
-    under = change ? <LeadSay icon="edit" gold><Said line={change} /></LeadSay> : said.kind === "stop" || (hide && said.kind === "cash") ? null : isShipping(o) ? quiet(said.why) : quiet(moneySay(o, sum));
+    amount = <LeadMoney testID="order-cash-due" word={said.sham ? "بشام كاش" : "حصّل"} value={said.due} hidden={hide} onShow={() => stop.onShow(true)} instead={said.kind === "cash" ? undefined : said.say} why={said.why} name="المطلوب من الزبون" />;
+    under = change ? <LeadSay icon="edit" gold><Said line={change} /></LeadSay> : said.kind === "stop" || (hide && said.kind === "cash") ? null : isShipping(o) ? null : quiet(moneySay(o, sum));
   }
   return (
     <View testID="order-lead">
@@ -108,17 +108,18 @@ function Notices() {
   const stop = useStop(), { order: o, known, go, readonly, now, money, hide, bag, bagged } = stop, live = openStatuses.includes(o.status), ship = isShipping(o), c = useLeaf(), can = live && !readonly, note = fulfillmentNote(o)?.trim();
   const amount = (n: number) => (hide ? HIDDEN : money(n)), change = live ? changeBox(known.revision, amount, now) : null, ask = live && !ship ? askOf(known.reply) : undefined, twin = stop.twins.length ? stop.twins[0] : undefined, twinOrder = twin === undefined ? undefined : stop.mine(twin);
   const out: React.ReactNode[] = [], add = (key: string, node: React.ReactNode) => out.push(<React.Fragment key={key}>{node}</React.Fragment>);
+  if (known.unsure) add("unsure", <UnsureNote />);
   if (stop.problem) add("problem", <Note icon="info" tone="bad" alert title="لم يُسجَّل شيء">{stop.problem}</Note>);
   if (o.status === "cancelled") add("off", <Note icon="xc" tone="bad" title="هذا الطلب ملغى">{`لا تسلّم الكيس ${o.order_no} ولا تحصّل شيئاً.${bag.held ? " أعد منتجاته إلى حقيبتك، وترجع إلى رصيدك." : ""}`}</Note>);
   if (o.status === "returned") add("off", <Note icon="undo" title="هذا الطلب عاد إلى الإدارة">لا يُسلَّم مرة ثانية من هذه الصفحة.</Note>);
   if (live && take(o, known.reply).kind === "stop") add("stop", <StopNote />);
-  if (change || stop.moved) add("change", <View style={{ gap: 8 }}><ChangeNote />{!!change && !bagged.out && !readonly && <LeafButton kind="second" size="small" icon="check" label="اطّلعت على التعديل" disabled={stop.busy} onPress={() => void go.read(known.revision!.revision).catch(() => {})} testID="order-seen" />}</View>);
+  if (change || stop.moved) add("change", <View style={{ gap: 8 }}><ChangeNote />{!!change && !bagged.out && !readonly && <LeafButton kind="second" size="small" icon="check" label="اطّلعت على التعديل" disabled={stop.busy} onPress={() => void go.read().catch(() => {})} testID="order-seen" />}</View>);
   if (live && known.wait?.length) add("wait", <Note icon="hourglass" tone="warn" title="بانتظار توفّر المنتجات" action={<LeafButton kind="second" size="small" label="من أين تصل؟" onPress={go.sources} testID="order-sources" />}>منتجات هذا الطلب لم تصل إلى مستودعك.</Note>);
   else if (live && known.hold) add("hold", <Note icon="hourglass" tone="warn" title="مستودعك لا يغطي هذا الطلب" action={<LeafButton kind="second" size="small" label="اعرض ما ينقص" onPress={go.stock} testID="order-stock" />} />);
   if (known.postpone && live) add("postpone", <Note icon="calendar" tone={isDue(known.postpone, now) ? "warn" : undefined} title={isDue(known.postpone, now) ? "حان موعده المؤجل" : "مؤجل لموعد متفق عليه"}>{timeOf(known.postpone.deliver_from ?? known.postpone.due_at, now)}</Note>);
   if (note) add("note", <Note icon="note" title={note} testID="order-note" />);
   if (twin !== undefined && live) add("twin", <Note icon="copy" tone="warn" title={`طلب مكرر برقم ${stop.twins.join("، ")}`} testID="order-duplicates" action={twinOrder && <LeafButton kind="second" size="small" label={`افتح الطلب ${twin}`} onPress={() => go.open(twinOrder)} />}>الهاتف نفسه والمنتجات نفسها. تأكّد من الزبون قبل التوصيل.</Note>);
-  if (ask && ask !== "issue" && known.reply) add("ask", <Note icon={ask === "call" ? "phone" : ask === "ready" ? "checkc" : "calendar"} tone={ask === "later" ? "warn" : "good"} title={askWords(known.reply, now)} testID="order-ask" action={!readonly && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+  if (ask && ask !== "issue" && known.reply) add("ask", <Note icon={ask === "call" ? "phone" : ask === "ready" ? "checkc" : "calendar"} tone={ask === "ready" ? "good" : "warn"} title={askWords(known.reply, now)} testID="order-ask" action={!readonly && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
     {ask !== "ready" && <LeafButton kind="second" size="small" icon="phone" label="اتصل به" onPress={go.call} />}
     {!known.reply.ready_seen && ["call", "hour", "schedule"].includes(known.reply.readiness ?? "") && <LeafButton kind="second" size="small" label={ask === "call" ? "اتصلت به" : "وافقت على الموعد"} disabled={stop.busy} onPress={() => void go.ack()} testID="order-ack" />}
   </View>}>من صفحة طلبه.</Note>);
@@ -131,7 +132,9 @@ function Notices() {
     const p = stop.price, words = { pending: ["hourglass", "warn", "طلبك بانتظار الإدارة"], approved: ["checkc", "good", "وافقت الإدارة على الإجمالي الجديد"], rejected: ["xc", "bad", "لم توافق الإدارة على طلبك"] } as const, [icon, tone, title] = words[p.status];
     if (live || p.status === "pending") add("price", <Note icon={icon} tone={tone} title={title} testID="price-answer"><L>{`من ${amount(Number(p.old_total))} إلى ${amount(Number(p.new_total))}`}</L><L color={c.muted}>{p.reason}</L>{!!p.admin_note && <L weight={600}>{p.admin_note}</L>}</Note>);
   }
-  return out.length ? <View style={{ gap: 12, marginBottom: 4 }}>{out}</View> : null;
+  const facts = ([isTrustedCustomer(o) && ["checkc", "زبون موثوق", "order-trusted"], isRestored(o) && ["undo", "أُعيد من الملغاة", "order-restored"], isPrivate(o) && ["cart", "بيع خاص من حقيبتك", "order-private"]].filter(Boolean)) as [string, string, string][];
+  if (facts.length) add("facts", <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", columnGap: 18, rowGap: 4, paddingHorizontal: 2 }}>{facts.map(([icon, words, id]) => <StateWord key={id} icon={icon} label={words} testID={id} />)}</View>);
+  return out.length ? <View style={{ gap: 12, marginBottom: 24 }}>{out}</View> : null;
 }
 
 /** What changed, piece by piece, and what it leaves for him to do with the bag. */
@@ -173,7 +176,7 @@ export function Pieces({ tick, onPicture }: { tick?: boolean; onPicture?: (at: n
   return <>{o.order_items.map(line)}</>;
 }
 function OrderFace({ onPicture, onHistory }: { onPicture: (at: number) => void; onHistory: () => void }) {
-  const stop = useStop(), { order: o, known, go, money, hide, now, readonly, busy, bag } = stop, c = useLeaf(), live = openStatuses.includes(o.status), ship = isShipping(o), said = take(o, known.reply), bill = billOf(o), amount = (n: number) => (hide ? HIDDEN : money(n)), reply = ship ? null : replyWord(known.reply);
+  const stop = useStop(), { order: o, known, go, money, hide, now, readonly, busy, bag } = stop, c = useLeaf(), live = openStatuses.includes(o.status), ship = isShipping(o), said = take(o, known.reply), bill = billOf(o), amount = (n: number) => (hide ? HIDDEN : money(n)), plain = (n: number) => (hide ? HIDDEN : figures(n)), reply = ship ? null : replyWord(known.reply);
   const total = Number(o.total) || 0, pieces = o.order_items.reduce((n, item) => n + Number(item.qty || 0), 0), can = live && !readonly && !known.saving && !known.unsure, marketer = o.order_source === "marketer_app", offer = orderOfferLine(o, "ل.س"), eta = o.captain_eta ? clock(o.captain_eta) : "";
   const pays = said.kind !== "stop" && can && (canOpenPayment(o) || canChangePayment(o)), fresh = bag.have < bag.all && !bag.out.length && !ship;
   // A marketer's price moves only when the customer objects to it, and then only down, by the administration.
@@ -183,7 +186,7 @@ function OrderFace({ onPicture, onHistory }: { onPicture: (at: number) => void; 
     <View testID="order-face">
       <Notices />
       <Section first title="المنتجات" end={<L size={14} color={c.muted}>{countAr(pieces, PIECES)}</L>} testID="order-products" />
-      <Bill testID="order-bill" facts={[{ label: "المنتجات", value: amount(bill.goods) }, { label: "التوصيل", value: amount(bill.fee) }, bill.door > 0 && { label: "منها إلى المنزل", value: amount(bill.door), part: true }, bill.collection > 0 && { label: "أجرة التحصيل", value: amount(bill.collection) }, bill.off !== 0 && { label: bill.off > 0 ? "الحسم" : "زيادة على الإجمالي", value: hide ? HIDDEN : `${bill.off > 0 ? "−" : "+"}${money(Math.abs(bill.off))}` }]}
+      <Bill testID="order-bill" facts={[{ label: "المنتجات", value: plain(bill.goods) }, { label: "التوصيل", value: plain(bill.fee) }, bill.door > 0 && { label: "منها إلى المنزل", value: plain(bill.door), part: true }, bill.collection > 0 && { label: "أجرة التحصيل", value: plain(bill.collection) }, bill.off !== 0 && { label: bill.off > 0 ? "الحسم" : "زيادة على الإجمالي", value: hide ? HIDDEN : `${bill.off > 0 ? "−" : "+"}${figures(Math.abs(bill.off))}` }]}
         foot={<View style={{ gap: 6 }}>
           <BillTotal label="قيمة الفاتورة" value={amount(total)} />
           {!!offer && <L weight={700} color={c.green} testID="order-offer-line">{offer}</L>}
@@ -199,7 +202,7 @@ function OrderFace({ onPicture, onHistory }: { onPicture: (at: number) => void; 
       <Section title="تفاصيل أخرى" />
       <Rows>
         <Row icon="cash" title="طريقة الدفع" note={payName(o)} chevron={false} onPress={pays ? () => go.payment(canOpenPayment(o) ? "confirm" : "method") : undefined} testID="order-payment" />
-        {!!o.customer_phone && <Row icon="phone" title={o.customer_phone} note={isTrustedCustomer(o) ? "زبون موثوق، انسخ رقمه" : "انسخ رقم الزبون"} chevron={false} onPress={() => go.copy(o.customer_phone, "رقم الزبون")} testID={isTrustedCustomer(o) ? "order-trusted" : "order-phone"} />}
+        {!!o.customer_phone && <Row icon="phone" title={o.customer_phone} note="انسخ رقم الزبون" chevron={false} onPress={() => go.copy(o.customer_phone, "رقم الزبون")} testID="order-phone" />}
         {!!address && <Row icon="pin" title={address} note="انسخ العنوان" chevron={false} onPress={() => go.copy(address, "العنوان")} testID="order-address" />}
         {!!reply && <Row icon="replyPage" title={reply.title} note={reply.note} chevron={false} onPress={() => go.reply()} testID="order-reply" />}
         <Row icon="clock" title="ملاحظتي ووقتي" note={[eta, o.captain_note].filter(Boolean).join("، ") || "لم تكتب شيئاً. تراها أنت والإدارة"} chevron={false} onPress={can && o.status === "in_delivery" ? go.plan : undefined} testID="order-plan" />
@@ -239,7 +242,7 @@ function OrderFoot() {
   const { order: o, known, go, readonly, busy, sending } = useStop(), act = actOf(o, known);
   if (!act || (act.key === "receipt" && isShipping(o))) return null;
   if (act.key === "check") return <LeafButton icon={act.icon} label={sending ? "نتحقّق من النتيجة" : act.label} busy={!!sending} onPress={go.check} testID="order-act" />;
-  return <LeafButton icon={act.icon} label={act.key === "review" ? "راجع ثم سلّم" : act.label} busy={known.saving} disabled={busy || (readonly && !["customer", "receipt", "stopped", "call"].includes(act.key))} onPress={() => go.act(act)} testID="order-act" />;
+  return <LeafButton icon={act.key === "review" ? "user" : act.icon} label={act.key === "review" ? "أنا عند الزبون" : act.label} busy={known.saving} disabled={busy || (readonly && !["customer", "receipt", "stopped", "call"].includes(act.key))} onPress={() => go.act(act)} testID="order-act" />;
 }
 
 /** An order that left his hands while he read it: what to do with its bag, and what he may have to give back. */

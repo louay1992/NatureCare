@@ -25,6 +25,7 @@ test("the step at the customer: what stops the order comes before what he still 
   assert.equal(gate(order(), {}, {}, { out: 1, short: 1 }), "out");
   assert.equal(gate(order(), {}, {}, { short: 1 }), "short");
   assert.equal(gate(order(), changed, {}, { out: 1 }), "edit", "he reads what changed before he takes the piece out");
+  assert.equal(gate(order(), {}, {}, { moved: true }), "edit", "an amount that moved while he read the page is read before it is taken");
 });
 test("an answer that never came back stands above everything until it is checked", () => {
   assert.equal(gate(order(), { unsure: true }), "unsure");
@@ -103,6 +104,7 @@ test("what he wrote at a customer goes when the order leaves his hands, and stay
   const hands = { a: { took: 5 }, b: { saw: 7 }, c: { sent: "2026-12-30T10:00:00Z" }, d: { memo: "2026-12-30T10:00:00Z" } };
   assert.deepEqual(Object.keys(keepHands(hands, [order(), order({ id: "c", status: "delivered" })])), ["a", "d"]);
   assert.deepEqual(Object.keys(keepHands(hands, [order({ id: "c" })])), ["c", "d"]);
+  assert.deepEqual(Object.keys(keepHands(hands, [order({ status: "cancelled" })])), ["a", "c", "d"], "a cancelled order still says what he took, so that he gives it back");
   const same = { a: { took: 5 } };
   assert.equal(keepHands(same, [order()]), same, "nothing to write again");
 });

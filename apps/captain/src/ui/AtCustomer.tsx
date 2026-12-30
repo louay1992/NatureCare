@@ -27,10 +27,14 @@ export function StopNote({ call }: { call?: boolean }) {
   );
 }
 
+/** The answer was lost on the way: nobody knows yet whether the delivery stands. */
+export const UnsureNote = () => <Note icon="replyWait" tone="warn" alert title="النتيجة غير مؤكدة" testID="delivery-unsure">انقطع الردّ بعد الإرسال. قد يكون التسليم سُجّل، فلا تكرّره.</Note>;
+
 /** The body of the customer's side: the notes of the step he is at, what he takes, and what must be in the bag. */
 export function CustomerFace({ onCash }: { onCash: () => void }) {
   const stop = useStop(), { order: o, known, gate, bag, go, readonly, hand, now, problem, money } = stop, c = useLeaf(), pieces = o.order_items.reduce((n, item) => n + Number(item.qty || 0), 0), seen = (hand.seen ?? []).filter((key) => o.order_items.some((i) => `${i.id}x${i.qty}` === key)).length, live = openStatuses.includes(o.status);
   const notes: React.ReactNode[] = [], add = (key: string, node: React.ReactNode) => notes.push(<React.Fragment key={key}>{node}</React.Fragment>), at = gate === "short" || gate === "out" || gate === "edit" || gate === "bag" || gate === "pay" || waitsForNet(gate);
+  if (gate === "unsure") add("unsure", <UnsureNote />);
   if (problem) add("problem", <Note icon="info" tone="bad" alert title="لم يُسجَّل شيء" testID="delivery-refused">{problem}</Note>);
   if (gate === "off") add("off", hand.memo
     ? <Note icon="info" tone="bad" title={`علّمت أنك سلّمته، ثم ${o.status === "returned" ? "أُعيد الطلب" : "أُلغي الطلب"}`}>لم يُسجَّل عليك منه شيء. أخبر الإدارة بما حدث.</Note>
@@ -53,7 +57,7 @@ export function CustomerFace({ onCash }: { onCash: () => void }) {
       {gate === "stop" && <Stopped />}
       {["code", "mine", "lack", "odd", "give"].includes(gate) && <Taking onCash={onCash} first={!notes.length} />}
       {live && at && <>
-        <Section first={!notes.length && take(o, known.reply).kind !== "cash"} title="يجب أن يكون في الكيس" end={<L size={14} color={c.muted}>{seen ? `طابقت ${seen} من ${o.order_items.length}` : countAr(pieces, PIECES)}</L>} />
+        <Section first={!notes.length && !(["code", "mine", "lack", "odd", "give"].includes(gate) && take(o, known.reply).kind === "cash" && !stop.hide)} title="يجب أن يكون في الكيس" end={<L size={14} color={c.muted}>{seen ? `طابقت ${seen} من ${o.order_items.length}` : countAr(pieces, PIECES)}</L>} />
         <Ground testID="customer-bag" style={{ paddingVertical: 5 }}><Pieces tick /></Ground>
         <Extras />
         <Rows style={{ marginTop: 14 }}>
@@ -101,14 +105,14 @@ function Taking({ onCash, first }: { onCash: () => void; first?: boolean }) {
   return (
     <View testID="customer-cash">
       <Section first={first} title="كم أعطاك الزبون؟" />
-      <View accessibilityRole="radiogroup" accessibilityLabel="المبلغ الذي أعطاه الزبون" style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
-        {choices.map((n, i) => <Chip key={n} role="radio" label={i ? plain(n) : "المبلغ نفسه"} name={i ? money(n) : `المبلغ نفسه، ${money(n)}`} on={hand.took === n} disabled={locked && hand.took !== n} onPress={() => pick(n)} testID={"cash-" + i} style={{ flexGrow: 1 }} />)}
-        <Chip role="button" label={other ? plain(cash.got) : "غيره"} name={other ? `كتبت ${money(cash.got)}، غيّره` : "مبلغ آخر"} on={other} disabled={locked} onPress={onCash} testID="cash-other" style={{ flexGrow: 1 }} />
+      <View accessibilityRole="radiogroup" accessibilityLabel="المبلغ الذي أعطاه الزبون" style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+        {choices.map((n, i) => <Chip key={n} role="radio" label={i ? plain(n) : "المبلغ نفسه"} name={i ? money(n) : `المبلغ نفسه، ${money(n)}`} on={hand.took === n} disabled={locked && hand.took !== n} onPress={() => pick(n)} testID={"cash-" + i} tight />)}
+        <Chip role="button" label={other ? plain(cash.got) : "غيره"} name={other ? `كتبت ${money(cash.got)}، غيّره` : "مبلغ آخر"} on={other} disabled={locked} onPress={onCash} testID="cash-other" tight />
       </View>
-      <View accessibilityLiveRegion="polite" accessibilityRole="summary" testID="cash-answer" style={{ flexDirection: "row-reverse", alignItems: "baseline", justifyContent: "space-between", gap: 12, minHeight: 34, paddingTop: 12, paddingHorizontal: 2 }}>
+      <View accessibilityLiveRegion="polite" accessibilityRole="summary" testID="cash-answer" style={{ flexDirection: "row-reverse", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", columnGap: 12, minHeight: 34, paddingTop: 12, paddingHorizontal: 2 }}>
         {!cash.typed ? <L size={14} color={c.muted}>إن أعطاك مبلغاً آخر فاختره، ويظهر الباقي.</L>
-          : cash.miss ? <><L color={c.red}>ناقص عن المطلوب</L><L size={20} weight={800} color={c.red}>{money(cash.miss)}</L></>
-            : cash.back ? <><L>أعد للزبون</L><L size={20} weight={800}>{money(cash.back)}</L></> : <><L>المبلغ مطابق</L><L weight={700} color={c.green}>لا باقي</L></>}
+          : cash.miss ? <><L color={c.red}>ناقص عن المطلوب</L><L size={20} weight={800} color={c.red} numberOfLines={1} style={{ flexShrink: 0 }}>{money(cash.miss)}</L></>
+            : cash.back ? <><L>أعد للزبون</L><L size={20} weight={800} numberOfLines={1} style={{ flexShrink: 0 }}>{money(cash.back)}</L></> : <><L>المبلغ مطابق</L><L weight={700} color={c.green}>لا باقي</L></>}
       </View>
     </View>
   );
@@ -117,13 +121,13 @@ const plain = (n: number) => n.toLocaleString("en-US");
 
 /** A transfer to his own account: whose it is, and that he saw it there. */
 function Transfer({ first }: { first?: boolean }) {
-  const { order: o, known, hand, onHand, hide, sending, go, money } = useStop(), { account, waiting } = useShamAccount(), due = take(o, known.reply).due, before = hand.saw ?? 0, on = before === due, gap = before && !on ? due - before : 0;
+  const { order: o, known, hand, onHand, hide, sending, go, money } = useStop(), { account, waiting } = useShamAccount(), narrow = useWindowDimensions().width <= 345, due = take(o, known.reply).due, before = hand.saw ?? 0, on = before === due, gap = before && !on ? due - before : 0;
   const says = gap > 0 ? `وصل الباقي${hide ? "" : ` ${money(gap)}`} أيضاً` : gap < 0 ? `أعدت له${hide ? " الزائد" : ` ${money(-gap)}`} من حسابي` : hide ? "رأيت مبلغه كاملاً في حسابي" : `رأيت ${money(due)} في حسابي`;
   return (
     <View testID="customer-sham">
       <Section first={first} title="هل وصل المبلغ؟" />
       <Rows ground>
-        {account ? <Row icon="walletin" title={`حسابك أنت: ${account.code}`} note={account.account_name ? `باسم ${account.account_name}` : undefined} chevron={false} onPress={() => go.copy(account.code, "رمز حسابك")} label={`حسابك أنت، ${account.code}. انسخ رمزه`} testID="captain-shamcash-code" />
+        {account ? <Row icon="walletin" title={narrow ? "حسابك أنت" : `حسابك أنت: ${account.code}`} note={[narrow && account.code, account.account_name && `باسم ${account.account_name}`].filter(Boolean).join("\n") || undefined} chevron={false} onPress={() => go.copy(account.code, "رمز حسابك")} label={`حسابك أنت، ${account.code}. انسخ رمزه`} testID="captain-shamcash-code" />
           : !waiting && <Row icon="unavailable" tone="warn" title="لا رمز شام كاش لحسابك" note="تضيفه الإدارة من ملفك. حتى ذلك الوقت حصّل نقداً أو حوّل الدفع إلى الإدارة." />}
         <Row title={says} note={gap ? (hide ? "تغيّر المطلوب بعد أن رأيته في حسابك" : `رأيت قبلها ${plain(before)}، والمطلوب الآن ${plain(due)}`) : "افتح شام كاش وتأكّد قبل أن تسلّم"} mark="check" on={on} disabled={!!sending} onPress={() => onHand({ saw: on ? undefined : due })} testID="sham-seen" />
       </Rows>
@@ -145,9 +149,11 @@ function Two({ title, text, children }: { title: string; text?: string; children
 const half = { flex: 1 } as const;
 function Foot({ onCash }: { onCash: () => void }) {
   const stop = useStop(), { order: o, gate, known, go, hand, onHand, readonly, busy, sending, bag, money, next, hide, twin } = stop, said = take(o, known.reply), cash = cashAnswer(said.sham ? 0 : said.due, hand), pieces = (n: number, one: string, more: string) => (n === 1 ? one : more);
+  // Two answers side by side on a narrow phone: words before icons.
+  const slim = useWindowDimensions().width <= 345 ? { letters: 15 } : undefined;
   if (gate === "done") return next ? <><LeafButton kind="text" label="عد إلى مكاني في القائمة" onPress={go.close} testID="receipt-back" /><LeafButton icon="bag" label={`التالي: الكيس ${next.order_no}`} onPress={() => go.open(next)} testID="receipt-next" /></>
     : <LeafButton icon="wallet" label="إلى إغلاق الجولة" onPress={go.closing} testID="receipt-close" />;
-  if (sending) return stop.settings.hold;
+  if (sending) return stop.hold;
   if (gate === "unsure") return <LeafButton icon="refresh" label="تحقّق من النتيجة" disabled={readonly} onPress={go.check} testID="delivery-check" />;
   if (gate === "off") return hand.memo ? <><LeafButton kind="text" label="لم أسلّمه، ألغِ التذكير" onPress={() => onHand({ memo: undefined })} /><LeafButton icon="msg" label="أخبر الإدارة" disabled={readonly} onPress={go.decide} /></> : <LeafButton kind="second" label="عد إلى جولتك" onPress={go.close} />;
   if (gate === "stop") {
@@ -159,8 +165,8 @@ function Foot({ onCash }: { onCash: () => void }) {
   if (gate === "start") return <LeafButton icon="motorcycle" label={known.postpone ? "استأنف التوصيل الآن" : o.status === "assigned" ? "ابدأ التوصيل" : "أعد المحاولة"} busy={known.saving} disabled={readonly || busy} onPress={() => go.act({ key: known.postpone ? "resume" : "start", label: "", icon: "" })} testID="door-primary" />;
   if (gate === "bag" && twin) return <View testID="which-bag"><L weight={700} style={{ marginBottom: 8 }}>أي كيس في يدك؟</L><View style={{ flexDirection: "row-reverse", gap: 10 }}>{[o, twin].sort((a, b) => a.order_no - b.order_no).map((x) => <BagTag key={x.id} order={x} onPress={() => (x.id === o.id ? onHand({ bag: true }) : go.open(x, "customer"))} />)}</View></View>;
   if (gate === "edit") return <LeafButton icon="check" label={bag.out.length ? `اطّلعت وأخرجت ${pieces(bag.out.reduce((n, x) => n + x.qty, 0), "القطعة", "القطع")}` : "اطّلعت على التعديل"} disabled={readonly || busy} testID="order-seen"
-    onPress={() => void go.read(known.revision?.revision ?? 0).then(() => (bag.out.length ? go.takeOut() : undefined)).catch(() => {})} />;
-  if (gate === "out") return <LeafButton icon="check" label={`${pieces(bag.out.reduce((n, x) => n + x.qty, 0), "أخرجت القطعة", "أخرجت القطع")} من الكيس ${o.order_no}`} disabled={busy} onPress={() => void go.takeOut()} testID="bag-out" />;
+    onPress={() => void go.read().then(() => { if (bag.out.length) go.takeOut(); }).catch(() => {})} />;
+  if (gate === "out") return <LeafButton icon="check" label={`${pieces(bag.out.reduce((n, x) => n + x.qty, 0), "أخرجت القطعة", "أخرجت القطع")} من الكيس ${o.order_no}`} disabled={busy} onPress={go.takeOut} testID="bag-out" />;
   if (gate === "short") { const n = bag.all - bag.have; return <Two title={`هل ${pieces(n, "القطعة الناقصة", "القطع الناقصة")} معك الآن؟`}><LeafButton kind="second" size="medium" label={pieces(n, "وضعتها في الكيس", "وضعتها كلها")} disabled={busy} onPress={go.fill} style={half} testID="bag-full" /><LeafButton kind="second" size="medium" label={known.decision ? "تابع طلب القرار" : "ليست معي"} onPress={go.decide} style={half} testID="bag-missing" /></Two>; }
   if (gate === "pay") return <LeafButton icon={adminPayment(o) ? "shield" : "walletin"} label={adminPayment(o) ? "تابع دفع الزبون للإدارة" : "تابع التحويل إلى حسابك"} disabled={readonly} onPress={() => go.payment("confirm")} testID="door-payment" />;
   if (readonly) return hand.memo ? <><LeafButton kind="text" label="لم أسلّمه، ألغِ التذكير" onPress={() => onHand({ memo: undefined })} testID="memo-off" />{next ? <LeafButton icon="bag" label={`التالي: الكيس ${next.order_no}`} onPress={() => go.open(next)} /> : <LeafButton kind="second" label="عد إلى مكاني في القائمة" onPress={go.close} />}</>
@@ -168,16 +174,16 @@ function Foot({ onCash }: { onCash: () => void }) {
   if (gate === "code") return <LeafButton icon={known.reply?.door ? "lock" : "msg"} label={known.reply?.door ? "أدخل رمز الاستلام" : "وصلت، أرسل له الرمز"} disabled={busy} onPress={go.code} testID="order-code" />;
   if (gate === "mine") { const gap = hand.saw ? said.due - hand.saw : 0; return <LeafButton kind="second" soft label={hide ? "بعد أن تتأكد من المبلغ تسلّم" : gap > 0 ? `بعد أن ترى الباقي ${plain(gap)} في حسابك تسلّم` : gap < 0 ? `بعد أن تعيد له ${plain(-gap)} تسلّم` : `بعد أن ترى ${plain(said.due)} في حسابك تسلّم`} hint="علّم أنك رأيت المبلغ أولاً" onPress={() => {}} testID="sham-first" />; }
   if (gate === "odd") return <Two title={`هل أعطاك ${money(cash.got)} فعلاً؟`} text={`المطلوب ${money(said.due)}، والباقي ${money(cash.back)}.`}><LeafButton size="medium" label="صحّح المبلغ" onPress={onCash} style={half} testID="cash-fix" /><LeafButton kind="second" size="medium" label="نعم، وسأعيد الباقي" onPress={() => onHand({ odd: cash.got })} style={half} testID="cash-sure" /></Two>;
-  if (gate === "lack") return <Two title={`ينقص ${money(cash.miss)}. لا يُسجَّل التسليم بمبلغ ناقص.`}><LeafButton size="medium" icon="check" label="أكمل لي المبلغ" onPress={() => onHand({ took: said.due })} style={half} testID="cash-full" /><LeafButton kind="second" size="medium" label="لم يكمله" onPress={go.result} style={half} testID="cash-short" /></Two>;
-  return stop.settings.hold;
+  if (gate === "lack") return <Two title={`ينقص ${money(cash.miss)}. لا يُسجَّل التسليم بمبلغ ناقص.`}><LeafButton size="medium" icon={slim ? undefined : "check"} label="أكمل لي المبلغ" {...slim} onPress={() => onHand({ took: said.due })} style={half} testID="cash-full" /><LeafButton kind="second" size="medium" label="لم يكمله" onPress={go.result} style={half} testID="cash-short" /></Two>;
+  return stop.hold;
 }
 
 /** One of two bags that are easily taken for each other. */
 function BagTag({ order, onPress }: { order: Order; onPress: () => void }) {
-  const { names } = useStop(), c = useLeaf();
+  const { names } = useStop(), c = useLeaf(), narrow = useWindowDimensions().width <= 345;
   return (
-    <Squeeze accessibilityRole="button" accessibilityLabel={`الكيس ${order.order_no}، ${order.customer_name}`} onPress={onPress} style={half} testID={`which-${order.order_no}`} face={[{ flexGrow: 1, flexDirection: "row-reverse", alignItems: "center", gap: 10, minHeight: 66, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: c.tint }, leaf("body")]}>
-      <Stub no={order.order_no} tone="now" dense /><View style={{ flex: 1, minWidth: 0 }}><Name parts={names(order)} size={15} weight={700} lines={2} /></View>
+    <Squeeze accessibilityRole="button" accessibilityLabel={`الكيس ${order.order_no}، ${order.customer_name}`} onPress={onPress} style={half} testID={`which-${order.order_no}`} face={[{ flexGrow: 1, flexDirection: "row-reverse", alignItems: "center", gap: narrow ? 6 : 10, minHeight: 66, paddingHorizontal: narrow ? 6 : 10, paddingVertical: 8, backgroundColor: c.tint }, leaf("body")]}>
+      <Stub no={order.order_no} tone="now" dense /><View style={{ flex: 1, minWidth: 0 }}><Name parts={names(order)} size={narrow ? 13.5 : 15} weight={700} lines={2} /></View>
     </Squeeze>
   );
 }

@@ -77,7 +77,9 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
   const c = useLeaf(), dew = useDew(), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), view = useRef(0), full = useRef(0), offset = useRef(0);
   const [boxes, setBoxes] = useState<Record<string, LayoutRectangle>>({});
   const [more, setMore] = useState({ left: false, right: false });
-  const chosen = boxes[value], follow = useFollow(chosen), many = items.length + (end ? 1 : 0) >= 4, tight = useWindowDimensions().width <= 374;
+  const chosen = boxes[value], follow = useFollow(chosen), many = items.length + (end ? 1 : 0) >= 4, wide = useWindowDimensions().width, tight = wide <= 374, letters = useLetters();
+  // Beside a page's tools on a narrow phone both names stay whole: they give a little of their size and their air.
+  const close = !!fit && wide <= 345, room = wide - 16 - (many ? 0 : 162), size = close ? Math.min(16, (room - items.length * 14) / (items.reduce((n, item) => n + Math.max(4, item.label.length), 0) * 0.56 * letters)) : many ? 15 : 16;
   const measure = () => {
     const past = full.current - view.current, next = { left: past > 4 && offset.current > 4, right: past > 4 && offset.current < past - 4 };
     setMore((was) => (was.left === next.left && was.right === next.right ? was : next));
@@ -104,8 +106,8 @@ export function Strip<K extends string>({ items, value, onChange, onLeaf, end, l
               <Pressable key={item.key} testID={item.testID} disabled={item.disabled} accessibilityRole="tab" accessibilityLabel={item.name ?? (item.count != null ? `${item.label}، ${item.count}` : item.label)} aria-selected={on} accessibilityState={{ selected: on }}
                 onLayout={(event) => { const box = event.nativeEvent.layout; setBoxes((was) => (was[item.key]?.x === box.x && was[item.key]?.width === box.width ? was : { ...was, [item.key]: box })); }}
                 onPress={() => { if (!on) onChange(item.key); }}
-                style={({ pressed }) => [rtlRow, { flexGrow: fit ? 0 : 1, minHeight: 48, minWidth: 48, paddingHorizontal: many ? (tight ? 8 : 10) : tight ? 11 : 14, justifyContent: "center", gap: 6, backgroundColor: pressed && !on ? (onLeaf ? dew.lit : c.pressed) : "transparent" }, leaf("key")]}>
-                <L selectable={false} numberOfLines={1} size={many ? 15 : 16} weight={on ? 700 : 400} color={onLeaf ? (on ? dew.wellInk : "rgba(255,255,255,0.98)") : on ? c.primary : c.muted} style={{ flexShrink: 0 }}>{item.label}</L>
+                style={({ pressed }) => [rtlRow, { flexGrow: fit ? 0 : 1, minHeight: 48, minWidth: 48, paddingHorizontal: close ? 6 : many ? (tight ? 8 : 10) : tight ? 11 : 14, justifyContent: "center", gap: 6, backgroundColor: pressed && !on ? (onLeaf ? dew.lit : c.pressed) : "transparent" }, leaf("key")]}>
+                <L selectable={false} numberOfLines={1} size={size} weight={on ? 700 : 400} color={onLeaf ? (on ? dew.wellInk : "rgba(255,255,255,0.98)") : on ? c.primary : c.muted} style={{ flexShrink: 0 }}>{item.label}</L>
                 {item.count != null && <CountAfter n={item.count} color={onLeaf ? (on ? dew.wellCount : dew.gold) : c.primary} />}
               </Pressable>
             );

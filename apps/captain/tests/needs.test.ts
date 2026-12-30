@@ -24,6 +24,17 @@ test("a customer who asked for an answer is one of them", () => {
   assert.match(need.note ?? "", /يريد اتصالاً منك/);
 });
 
+test("a delivery he marked without a connection comes before everything else, by its number", () => {
+  const [one, second] = needsOf({ ...none, waiting: 2, memos: [{ order: order(48), at: "2026-12-30T11:48:00Z" }] });
+  assert.equal(one.key, "memo");
+  assert.match(one.title, /48/);
+  assert.match(one.note ?? "", /12 دقيقة/);
+  assert.equal((one.order as { order_no: number } | undefined)?.order_no, 48);
+  assert.equal(second.key, "waiting");
+  const [two] = needsOf({ ...none, memos: [{ order: order(48), at: "2026-12-30T11:48:00Z" }, { order: order(50), at: "2026-12-30T11:50:00Z" }] });
+  assert.match(`${two.title} ${two.note}`, /48.*50/);
+});
+
 test("what is not there is left out, whatever else waits", () => {
   const keys = needsOf({ ...none, waiting: 2, exchanges: 3, withdrawals: 1 }).map((need) => need.key);
   assert.ok(keys.includes("waiting") && keys.includes("exchanges") && keys.includes("withdrawals"));

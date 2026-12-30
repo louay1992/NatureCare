@@ -218,7 +218,7 @@ const methods = {
     return unwrap<{remaining?:number}>(await client.rpc("express_staff",{p_order:order,p_revision:revision,p_action:action,p_data:data}));
   },
   async express(action:string, data:Record<string,unknown>) {
-    return checkExpressSnapshot(unwrap<import("../ui/Express").ExpressSnapshot>(await client.rpc("express_captain",{p_action:action,p_data:data})));
+    return checkExpressSnapshot(unwrap<import("../ui/useExpress").ExpressSnapshot>(await client.rpc("express_captain",{p_action:action,p_data:data})));
   },
   async peerStockRequestContext(provider?: string, search = "") {
     return unwrap<StockRequestContext>(await client.rpc("peer_stock_request_context", { p_provider: provider || null, p_search: search }));
@@ -504,7 +504,7 @@ const methods = {
     const r = await client.rpc("captain_deliver_order", { p_order: order, p_expected_revision: revision, p_note: note.trim() || null });
     if (r.error && (["PGRST202", "42883"].includes(String(r.error.code)) || /could not find the function/i.test(r.error.message || "")))
       throw Error("تعذّر التحقق من نسخة الطلب. راجع حالته قبل إعادة التأكيد ولا تُعِد التحصيل.");
-    const actual = unwrap<{ status: string; revision: number; total?: number; delivered_at?: string }>(r);
+    const actual = unwrap<{ status: string; revision: number; owed?: number; total?: number; delivered_at?: string }>(r);
     if (!actual || actual.status !== "delivered" || actual.revision !== revision ||
         (actual.total !== undefined && Number(actual.total) !== Number(total)))
       throw new ConflictError("راجع حالة الطلب والمبلغ المسجّل قبل أي تحصيل.", { code: "revision_changed", revision: actual?.revision });

@@ -77,12 +77,12 @@ import { biometric } from "../services/biometric";
 import { ArrangePage, OrdersPage, StatesSheet, ViewSheet, type ListHandle } from "./Orders";
 import { stateOf } from "../domain/order-list";
 import { OrderCard } from "./OrderCard";
-import { useDay, type DayWindow } from "./useDay";
+import { useDay, type DayWindow, type Stand } from "./useDay";
+import { forgetShamAccount } from "./useShamAccount";
 import {
   applyLens, lensKeyOf, orderBy, parseIdList, parseLenses, parseManual, serializeLenses, serializeManual,
   sortChoices, type Lens,
 } from "../domain/lens";
-import { OrderDetails } from "./forms";
 import { StatusForm, type AttemptExtra } from "./StatusForm";
 import { PriceSheet } from "./PriceForm";
 import { PublicNoteSheet } from "./PublicNote";
@@ -103,7 +103,6 @@ import { NotificationsPanel, notificationUnread } from "./Notifications";
 import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
 import { PeerTransfers } from "./PeerTransfers";
-import { DeliveryConfirm } from "./DeliveryConfirm";
 import { ShippingSheet } from "./ShippingSheet";
 import { shippingCall } from "./shippingActions";
 import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue, type ShippingListMemory } from "./ShippingSection";
@@ -112,9 +111,8 @@ import { ShippingReassign } from "./ShippingReassign";
 import { ShippingSettings } from "./ShippingSettings";
 import { isResting } from "./shippingBadgeCore";
 import { matchesRouteSearch } from "../domain/route-assistant";
-import { AtDoor } from "./FieldStop";
 import { planDraftKey } from "../domain/plan-draft";
-import { pausedOrder, canReviewCall, deliveryChanged, phoneTarget } from "../domain/field-stop";
+import { pausedOrder, canReviewCall, phoneTarget } from "../domain/field-stop";
 import { isShipping } from "../domain/shipping";
 import { opTitles } from "../domain/shipping-flow";
 import { findReassignableOrders, markReminded, remindedToday } from "../domain/shipping-match";
@@ -138,7 +136,6 @@ import { deviceId } from "../services/deviceReport";
 import { ShippingSettlementScreen } from "./ShippingSettlement";
 import { depositEntry } from "../domain/invest-deposits";
 import { WithdrawalsScreen } from "./Withdrawals";
-import { DeliveryReceipt } from "./Receipt";
 import { SaleGallery, CartButton, CartForm, Flight, PrivateProfits, type Rect } from "./PrivateSale";
 import { isPrivate, privateOpen, cartTotals, cartPayload, type CartLine } from "../domain/operations";
 import { privateQtyMax } from "../domain/offers";
@@ -176,7 +173,6 @@ import {
   subscriptionTitle,
   adminPayment,
   canOpenPayment,
-  awaitingPayment,
   cardTime,
   whatsapp,
 } from "../domain/model";
@@ -221,7 +217,8 @@ type Overlay =
   | { kind: "pocket"; order?: undefined; priceMode?: undefined }
   // The windows of the captain's day (./useDay): the order's menu, how a sum was made, the bags, the fast delivery.
   | { kind: "day"; day: DayWindow; order?: undefined; priceMode?: undefined }
-  | { kind: "door" | "call-result"; order: Order; priceMode?: undefined; fromDetails?:boolean }
+  // «details» and «door» are the two faces of the page of one order; it stays under the windows that it opens (`stop`).
+  | { kind: "door" | "call-result"; order: Order; priceMode?: undefined }
   | { kind: "profile" }
   | { kind: "my-sales" }
   | {
@@ -251,7 +248,9 @@ type Overlay =
   // «استبدال المستلم»: give an uncollected parcel to a new confirmed order (or the reverse).
   | { kind: "reassign"; order: Order; priceMode?: undefined }
   // Sham Cash (20261202150000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
-  | { kind: "payment"; order: Order; forDelivery?: boolean; priceMode?: undefined }
+  | { kind: "payment"; order: Order; priceMode?: undefined }
+  // What the customer did on the order's own page: the history of it, a word to them, a look at the page, and how an objection was settled.
+  | { kind: "reply"; order: Order; start?: "log" | "whats" | "page" | "settle"; priceMode?: undefined }
   | { kind: "payment-method"; order: Order; priceMode?: undefined };
 const opsKinds = ["call", "postpone", "outcome", "decision", "whatsapp", "revision"];
 interface Confirmation {
@@ -261,7 +260,6 @@ interface Confirmation {
   danger?: boolean;
   /** Under the title, the way out by what it keeps, and the icon of the act. */
   detail?: string; keep?: string; icon?: string;
-  delivery?: Order;
   work: () => Promise<void> | void;
 }
 let flightNumber=0;
@@ -332,7 +330,8 @@ function AppContent() {
   const [filter, setFilter] = useState<OrderFilter>("assigned"),
     [stockFilter, setStockFilter] = useState<"all" | "out" | "low">("all"),
     [query, setQuery] = useState<string | null>(null),
-    [overlay, setOverlay] = useState<Overlay | null>(null),
+    [top, setTop] = useState<Overlay | null>(null),
+    [stop, setStop] = useState<Stand | null>(null),
     [confirmation, setConfirmation] = useState<Confirmation | null>(null),
     [ledger, setLedger] = useState<"orders" | "pay" | "fees">("orders"),
     [toast, setToast] = useState<{ text: string; error: boolean; action?: { label: string; onPress: () => void } } | null>(null),
@@ -366,6 +365,8 @@ function AppContent() {
     [cart, setCart] = useState<CartLine[]>([]),
     [flight, setFlight] = useState<{ from: Rect; to: Rect; image?: string | null; label: string; key: number } | null>(null),
     [saleBack, setSaleBack] = useState<Screen>("home");
+  // The page of one order stays under every window that it opens: closing the window finds it as he left it.
+  const overlay = useMemo<Overlay | null>(() => top ?? (stop ? { kind: stop.face === "customer" ? "door" : "details", order: stop.order } : null), [top, stop]);
   const [bioOwner, setBioOwner] = useState<string | null>(null);
   const [bioLocked, setBioLocked] = useState(false);
   const [incentiveTick, setIncentiveTick] = useState(0);
@@ -393,7 +394,13 @@ function AppContent() {
   }, [overlay, screen]);
   const confirmFlight = useRef(false);
   const refreshFlight = useRef(false);
-  const overlayClose = useRef<(() => void) | null>(null);
+  const overlayClose = useRef<(() => void) | null>(null), stopClose = useRef<(() => void) | null>(null);
+  const ownIds = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => { ownIds.current = new Set(data?.orders.map((o) => o.id)); }, [data?.orders]);
+  const setOverlay = useCallback((next: Overlay | null) => {
+    if (next?.kind === "details" || next?.kind === "door" || next?.kind === "receipt") { setStop({ order: next.order, face: next.kind === "details" ? "order" : "customer", listed: ownIds.current.has(next.order.id) }); setTop(null); }
+    else setTop(next);
+  }, []);
   const shake = useAnimatedValue(0);
   // His four places, and the page that stands now: one of them on the leaf, or a page that lies over them with a way back.
   const myTabs = parseTabs(prefs.navTabs, prefs.privateProfit);
@@ -452,7 +459,7 @@ function AppContent() {
   // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
-  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || overlay?.kind==="details" || overlay?.kind==="door" || !!confirmation?.delivery || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
+  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || !!stop || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
   const [introTouched, setIntroTouched] = React.useState(false);
   const latestChanges=useRoundUpdates(data,customerReplies||undefined);
   const shippingOnline = Boolean(data) && !model.readonly && showShip;
@@ -480,7 +487,7 @@ function AppContent() {
     if (cleared.length) setReadyOrders((r) => new Set([...r, ...cleared]));
   }, [data?.waitSupply, data?.orders, waitOrders]);
   // «وصلت منتجاته» has done its work once he has opened the order and come back.
-  const readyOpen = overlay?.kind === "details" && readyOrders.has(overlay.order.id) ? overlay.order.id : "";
+  const readyOpen = stop && readyOrders.has(stop.order.id) ? stop.order.id : "";
   useEffect(() => {
     if (readyOpen) return () => setReadyOrders((r) => { const n = new Set(r); n.delete(readyOpen); return n; });
   }, [readyOpen]);
@@ -544,7 +551,7 @@ function AppContent() {
     if (loaded && (!seenNew || (looking && unseenNew))) queueMicrotask(() => setSeenNew(new Set(newKey.split(","))));
   }, [loaded, seenNew, looking, unseenNew, newKey]);
   // The orders he opened last, for the search.
-  if (overlay?.kind === "details" && opened[0] !== overlay.order.id) setOpened([overlay.order.id, ...opened.filter((id) => id !== overlay.order.id)].slice(0, 5));
+  if (stop && opened[0] !== stop.order.id) setOpened([stop.order.id, ...opened.filter((id) => id !== stop.order.id)].slice(0, 5));
   if (trace && (screen !== "orders" || trace.filter !== filter || (overlay && trace.seen))) setTrace(null);
   else if (trace && !overlay && !trace.seen) setTrace({ ...trace, seen: true });
   useEffect(() => {
@@ -626,7 +633,7 @@ function AppContent() {
     setPeerId(id);
     setPeerRequestId(requestId);
     if (screen !== "peer-transfers") setPeerBack(screen);
-    setOverlay(null);
+    setOverlay(null); setStop(null);
     setScreen("peer-transfers");
   };
   // The preferences hold a draft: leaving them with changes not applied asks first (see Preferences.tsx). Every way
@@ -647,6 +654,7 @@ function AppContent() {
     prefsGuard.current = guard;
   }, []);
   const go = (to: Screen, kind?: ScreenMotionKind) => {
+    setStop(null);
     if(to==="hub")findAction(null);
     // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
     if (to === "stock") setStockFilter("all");
@@ -759,10 +767,10 @@ function AppContent() {
     callTicket.current=null;
     if(!ticket?.left||!data||ticket.owner!==data.owner||ticket.epoch!==model.accountEpoch||
       model.gate||model.stopped||model.busy||confirmation||updatePrompt||
-      (overlay&&(overlay.kind!=="details"||overlay.order.id!==ticket.id)))return;
+      top||(stop&&stop.order.id!==ticket.id))return;
     const o=data.orders.find(x=>x.id===ticket.id);
     if(o&&phoneTarget(o.customer_phone)===ticket.phone&&canReviewCall(o,data.captain.id,Date.now()-ticket.when)){
-      setOverlay({kind:"call-result",order:o,fromDetails:!!overlay});
+      setOverlay({kind:"call-result",order:o});
     }
   });
   useEffect(()=>{
@@ -776,13 +784,14 @@ function AppContent() {
     return ()=>sub.remove();
   },[]);
   const resetAccountUi = useEffectEvent(() => {
+    forgetShamAccount();
     callTicket.current=null;
     setExchangeTarget(undefined); setOpened([]); setTrace(null); setSeenNew(null);
     setCart([]);setSaleGift(null);setSaleNote("");setSaleProducts(null);
     setSaleDaily(null);setSaleTiers([]);setSaleOrderTiers([]);setStockChanged(false);setSaleReturn(false);
     setSaleError("");saleRequest.current=randomUUID();
     if (!data) { setBioChecked(undefined); setBioOwner(null); setBioLocked(false); }
-    setOverlay(null);
+    setOverlay(null); setStop(null);
     setConfirmation(null);
     setQuery(null);
     if (data) setScreen(prefs.home, "fade");
@@ -846,6 +855,7 @@ function AppContent() {
         return true;
       }
       if (overlay) {
+        if (!top && stop) { if (stopClose.current) stopClose.current(); else setStop(null); return true; }
         if (overlayClose.current) overlayClose.current();
         else setOverlay(null);
         return true;
@@ -854,7 +864,7 @@ function AppContent() {
     });
     return () => sub.remove();
   }, [
-    overlay,
+    overlay, top, stop, setOverlay,
     confirmation,
     updatePrompt,
     dismissUpdate,
@@ -894,11 +904,9 @@ function AppContent() {
   // The ring of a fast order: its card stands over every page he can work on. Over the sign-in, the fingerprint lock and a closed
   // app the phone shows its own.
   const ringOffer = useRingOffer();
-  /** The order's own page fills the screen and has its buttons at the foot, as high as the bottom bar: the card of an offer stands over them. */
-  const orderPage = overlay?.kind === "details" && !!customerReplies?.[overlay.order.id] && overlay.order.fulfillment_type !== "shipping" && openStatuses.includes(overlay.order.status);
   const ringHere = !!data && !model.gate && !model.stopped && !bioLocked;
   const openRinging = (id: string) => {
-    if (confirmFlight.current) return;
+    if (confirmFlight.current || day.sending) return;
     setConfirmation(null);
     void openOrder(id);
   };
@@ -997,8 +1005,10 @@ function AppContent() {
       setOverlay({ kind: "shipping", order: o });
       return;
     }
+    // A delivery is recorded at the customer, where the bag and the money are seen first.
+    if (status === "delivered") { setOverlay({ kind: "door", order: o }); return; }
     const confirmationState = customerReplies?.[o.id];
-    if ((status === "in_delivery" || status === "delivered") && confirmationState &&
+    if (status === "in_delivery" && confirmationState &&
         (confirmationState.review || confirmationState.approval === "dispute" || confirmationState.approval === "unknown")) {
       show("التنفيذ والتحصيل موقوفان بانتظار مراجعة الطلب.",true);
       return;
@@ -1017,11 +1027,6 @@ function AppContent() {
       );
       return;
     }
-    // A managed payment must settle on the server. Delivery still requires a separate, deliberate action.
-    if (status === "delivered" && awaitingPayment(o)) {
-      setOverlay({ kind: "payment", order: o, forDelivery: true });
-      return;
-    }
     // 3.7: starting a delivery first offers the captain's private note and planned time (skippable, or off in his
     // preferences).
     if (status === "in_delivery" && o.status !== "in_delivery" && prefs.askPlan && !planned) {
@@ -1029,7 +1034,6 @@ function AppContent() {
       return;
     }
     const doIt = async () => {
-      let deliveredAt: string | undefined;
       let scheduled: Followup | undefined;
       let missedReminder = false;
       let missedNote = false;
@@ -1038,9 +1042,7 @@ function AppContent() {
       setChangingOrder(o.id);
       try {
         await run(
-          // Delivery confirms the revision the captain saw; a change in between is refused by the server (3.4).
           async () => {
-            if (status !== "delivered") {
               await api.status(o.id, status, note, attempt?.result);
               // The note she reads on her order goes with the attempt; the attempt stays saved if it does not.
               if (attempt?.publicNote !== undefined) {
@@ -1060,14 +1062,8 @@ function AppContent() {
                   missedReminder = true;
                 }
               }
-              return;
-            }
-            const result = await api.deliver(o.id, o.content_revision, note, o.total);
-            deliveredAt = result.delivered_at;
           },
-          status === "delivered"
-            ? "تم التسليم"
-            : status === "in_delivery"
+          status === "in_delivery"
               ? "الطلب الآن قيد التوصيل"
               : status === "assigned" ? "تم استرجاع الطلب" : status === "cancelled" ? `أُلغي الطلب ${o.order_no}` : statusSaved(o.order_no, status, attempt?.result),
           true,
@@ -1082,7 +1078,7 @@ function AppContent() {
               const captainNote =
                 status === "assigned"
                   ? undefined
-                  : status === "cancelled" || status === "delivered"
+                  : status === "cancelled"
                     ? note.trim() || order.captain_note
                     : note.trim() || undefined;
               if (status === "assigned") {
@@ -1096,10 +1092,10 @@ function AppContent() {
           { kind: "order", id: o.id },
         );
         leaves(o, status);
-        if (status === "delivered")
-          setOverlay({ kind: "receipt", order: { ...o, status: "delivered", delivered_at: deliveredAt ?? new Date().toISOString() } });
+        // It left his round, or waits for another time: its page goes with it, and a word leads to where it is now.
+        if (["no_answer", "closed", "other", "cancelled"].includes(status)) setStop(null);
         // A closed address has no WhatsApp text of its own: the note she reads on her order says it.
-        else if (attempt?.result === "address_closed") {
+        if (attempt?.result === "address_closed") {
           if (missedNote) show("حُفظ أن العنوان مغلق. تعذّر حفظ ملاحظة الزبون، أعد كتابتها من تفاصيل الطلب.", true);
           else if (missedReminder) show("حُفظت الحالة. تعذّر تأكيد التذكير، راجع «ذكّرني أن أتصل».", true);
         }
@@ -1123,13 +1119,11 @@ function AppContent() {
         setChangingOrder(null);
       }
     };
-    if (["delivered", "cancelled", "assigned"].includes(status)) {
+    if (["cancelled", "assigned"].includes(status)) {
       setConfirmationError("");
       setConfirmation({
         title:
-          status === "delivered"
-            ? "تأكيد التسليم"
-            : status === "cancelled"
+          status === "cancelled"
               ? `إلغاء الطلب ${o.order_no}؟`
               : `استرجاع الطلب ${o.order_no}؟`,
         detail: o.customer_name || undefined,
@@ -1137,11 +1131,8 @@ function AppContent() {
           status === "cancelled"
             ? `السبب: ${note.trim()}.\nيخرج من جولتك، ولا تحصّل قيمته.`
             : "يعود إلى طلباتك الجديدة، ولا تبدأ جولته قبل أن تبدأ توصيله.",
-        delivery: status === "delivered" ? o : undefined,
         label:
-          status === "delivered"
-            ? "نعم، تم التسليم"
-            : status === "cancelled"
+          status === "cancelled"
               ? `ألغِ الطلب ${o.order_no}`
               : "أعده إلى الجديدة",
         keep: status === "cancelled" ? "أبقِ الطلب" : "أبقه ملغى",
@@ -1177,19 +1168,17 @@ function AppContent() {
     setOverlay(null);
     show(note || eta ? "الطلب الآن قيد التوصيل، ومعه ملاحظتك ووقتك" : "الطلب الآن قيد التوصيل");
   }
-  /** Applies a payment result to the order in the snapshot; a confirmation asked by a delivery continues to it. */
-  function paymentSaved(o: Order, r: PaymentResult, forDelivery = false, message?: string) {
+  /** Applies a payment result to the order in the snapshot. */
+  function paymentSaved(o: Order, r: PaymentResult, message?: string) {
     const next: Order = { ...o, payment_method: r.method, payment_status: r.status, tsa_managed: r.tsa_managed === true, tsa_review: false, paid_at: r.paid_at ?? (r.status === "paid" ? new Date().toISOString() : null),
       ...(r.fulfillment === "shipping" && r.collection_fee !== undefined ? { collection_fee: r.collection_fee } : {}) };
     setOverlay(null);
     show(r.status === "paid" ? "تأكّد الدفع. لا تحصّل شيئاً من الزبون" : r.changed === false ? "لم تتغير طريقة الدفع" : message || "تغيّرت طريقة الدفع وأُبلغت الإدارة والمسوّقة");
-    if (forDelivery && r.status === "paid") return next;
     // A shipping order's total and stage follow the method on the server (its fee, a new confirmation): read them back.
-    if (r.fulfillment === "shipping") { void model.refresh(); return null; }
+    if (r.fulfillment === "shipping") { void model.refresh(); return; }
     void model.mutate(async () => null, (snap) => ({ ...snap, orders: snap.orders.map((x) => (x.id === o.id ? { ...x, ...next } : x)) }))
       .then(() => { if (r.changed !== undefined || r.tsa_managed !== undefined) void model.refresh(); })
       .catch(() => void model.refresh());
-    return null;
   }
   /** The note the customer reads on her order; the order's card and details follow at once. */
   async function savePublicNote(o: Order, note: string) {
@@ -1209,26 +1198,6 @@ function AppContent() {
   }
   const completeConfirmation = async () => {
     if (!confirmation || model.busy || confirmFlight.current) return;
-    const before = confirmation.delivery;
-    if (before) {
-      const latest = data?.orders.find((order) => order.id === before.id);
-      if (latest && !model.readonly && unseen(revByOrder.get(before.id))) {
-        // Treat a revision already received on the device like a conflict returned by deliver().
-        // The driver must review it and start a fresh confirmation. Never resubmit on acknowledgement.
-        setConfirmation(null);
-        setToast(null);
-        setOverlay({ kind: "revision", order: latest, conflict: true });
-        return;
-      }
-      if (
-        !latest ||
-        deliveryChanged(before,latest,customerReplies?.[before.id]) || model.readonly || holdByOrder.has(before.id) || !!waitOrders.get(before.id)?.length
-      ) {
-        setConfirmation(null);
-        show("تغيّرت بيانات الطلب. افتحه مجددًا وراجع المبلغ والحالة.", true);
-        return;
-      }
-    }
     confirmFlight.current = true;
     setConfirming(true);
     setConfirmationError("");
@@ -1312,7 +1281,7 @@ function AppContent() {
   }, [bioOwner, owner]);
   const exchangeReady = !!owner && bioChecked === owner && !bioLocked && !model.gate && !model.stopped;
   const noticeReady = exchangeReady && !model.loading && !model.opening && !model.busy && !confirmation && !updatePrompt &&
-    (!overlay || overlay.kind === "details");
+    !top && (!stop || stop.face === "order");
   const readNotice = useEffectEvent(async (id: string, active: () => boolean) => {
     if (!data) return;
     const captain = data.captain.id;
@@ -1405,7 +1374,7 @@ function AppContent() {
       if(screen==="sale"&&hasCart)setOverlay({kind:"cart"});
     });
     return ()=>{active=false;};
-  },[screen,saleReturn,hasCart]);
+  },[screen,saleReturn,hasCart,setOverlay]);
   const configureSale=()=>{
     setSaleReturn(overlay?.kind==="cart");
     setOverlay(null);
@@ -1474,10 +1443,6 @@ function AppContent() {
     show(r.request ? `حُفظ التعديل؛ منتجات بانتظار تسعير المسوّقة${gifts ? "، وأُزيلت القطع المجانية" : ""}`
       : gifts ? "حُفظ التعديل وأُزيلت القطع المجانية" : r.changed ? "حُفظ تعديل المنتجات" : "لا تغييرات على المنتجات");
   };
-  const nextAfter = (done: Order) =>
-    work
-      .filter((o) => o.id !== done.id && ["in_delivery", "assigned"].includes(o.status))
-      .sort((a, b) => Number(b.status === "in_delivery") - Number(a.status === "in_delivery") || Date.parse(a.created_at) - Date.parse(b.created_at))[0];
   const salesLoad = useCallback((days: number) => api.salesSummary(days), []);
   const quiet = (work: () => Promise<unknown>, message: string) => run(work, message, false).catch(() => {});
   const cartSum = cartTotals(cart, prefs.privateProfit);
@@ -1510,13 +1475,16 @@ function AppContent() {
           icon="boxes" outline onPress={() => setOverlay({ kind: "pickup" })} />}
     </View>
   );
+  const savedAt = data ? (data.keptAt ?? data.savedAt) : undefined;
+  // «وضوح أعلى تحت الشمس»: for the order he stands at, until he leaves its page.
+  const [sunFor, setSunFor] = useState(""), sunny = !!sunFor && stop?.order.id === sunFor;
   const openDay = (day: DayWindow | null) => setOverlay(day ? { kind: "day", day } : null);
   const toOrders = (to: OrderFilter) => { setOverlay(null); setQuery(null); setFilter(to); navigate("orders"); };
   const day = useDay({
-    data: data ?? undefined, work, prefs, now, readonly: model.readonly, busy: model.busy, changing: changingOrder ?? "", currency, showShip, closedAt: roundClosed.at, live: screen === "home" || overlay?.kind === "day" || deliveryVisible,
+    data: data ?? undefined, work, prefs, now, readonly: model.readonly, busy: model.busy, changing: changingOrder ?? "", currency, showShip, closedAt: roundClosed.at, live: screen === "home" || overlay?.kind === "day" || deliveryVisible || !!stop,
     replies: customerReplies || undefined, followups: byOrder, revisions: revByOrder, holds: holdByOrder, waits: waitOrders, decisions: decByOrder, ready: readyOrders, products: pickupCount(pickup), deposits: invest.open, shipping: showShip ? shippingNeedsYou : 0, areas: areaById,
     packing: { prepared: model.prepared, save: model.savePrepared, draft: model.packingDraft, setDraft: model.setPackingDraft, draftError: model.draftError, apply: model.applyPackingDraft },
-    open: openDay, savePrefs: (patch) => model.savePreferences(patch).catch((e) => { show((e as Error).message, true); throw e; }), refresh: refreshControl, say: show,
+    open: openDay, savePrefs: (patch) => model.savePreferences(patch).catch((e) => { show((e as Error).message, true); throw e; }), refresh: refreshControl, say: show, mutate: model.mutate, reread: model.refresh, delivered: (o) => leaves(o, "delivered"), savedAt, sun: sunny, onSun: () => setSunFor(sunny ? "" : stop?.order.id ?? ""), covered: !!top, stop, onStop: setStop,
     go: {
       details: (order) => setOverlay({ kind: "details", order }), customer: (order) => setOverlay({ kind: "door", order }), status: (order) => setOverlay({ kind: "status", order }), plan: (order) => setOverlay({ kind: "plan", order, start: false }),
       give: (order) => setOverlay({ kind: "handoff", order }), edit: (order) => setOverlay({ kind: "edit", order }), receipt: (order) => setOverlay({ kind: "receipt", order }), ops: (kind, order) => setOverlay({ kind, order }),
@@ -1526,8 +1494,15 @@ function AppContent() {
       decide: (h, accept) => quiet(() => api.decideHandoff(h.id, accept), accept ? `الطلب ${h.order_no} صار في طلباتك` : `أعدت الطلب ${h.order_no} إلى ${h.from}`), orders: (to) => toOrders(to as OrderFilter),
       page: (to) => (to === "supply" ? openSupply("home") : navigate(to)), peers: () => openPeer(), count: () => navigate("round"), past: () => navigate("round"), pickup: () => setOverlay({ kind: "pickup" }), returns: () => toOrders("returned"),
       shipping: () => { chooseMode("shipping"); navigate("orders"); }, again: () => { void refreshControl.onRefresh?.(); },
+      price: (order, mode) => setOverlay({ kind: "price", order, priceMode: mode }), publicNote: (order) => setOverlay({ kind: "public-note", order }), reply: (order, start) => setOverlay({ kind: "reply", order, start }),
+      ack: async (order, revision) => {
+        try { await api.ackRevision(order.id, revision); } catch (e) { show((e as Error).message, true); throw e; }
+        patchOps((x) => ({ ...x, revisions: x.revisions.map((r) => (r.order_id === order.id ? { ...r, seen: revision, changes: [] } : r)) }));
+      },
+      withdrawGive: (id) => void quiet(() => api.withdrawHandoff(id), "سُحب العرض، والطلب معك"), withdrawEdit: (id) => void quiet(() => api.withdrawEdit(id), "سُحب طلب التسعير"),
     },
   });
+  useEffect(() => { stopClose.current = day.stopBack; });
   // The open list as it stands: the order in which he walks his round is the round's own.
   const walk = new Map(day.route.list.map((o, n) => [o.id, n])), step = (o: Order) => walk.get(o.id) ?? 1e6, inOrder = filter === "in_delivery" && lens.sort === "plan" ? [...shownOrders].sort((x, y) => step(x) - step(y)) : shownOrders;
   /** It has just left the list under his eyes: its line stays where it stood, and a word leads to where the order is now. */
@@ -2128,7 +2103,8 @@ function AppContent() {
       );
   }
   function renderOverlay() {
-    if (!data || !overlay) return null;
+    // The page of an order draws itself (./OrderPage); here are the windows.
+    if (!data || !top || !overlay) return null;
     if (overlay.kind === "day") return day.window(overlay.day);
     if (overlay.kind === "states") return <StatesSheet filter={filter} counts={counts} onPick={(to) => { setFilter(to); setOverlay(null); }} onClose={() => setOverlay(null)} />;
     if (overlay.kind === "orders-view") {
@@ -2165,27 +2141,16 @@ function AppContent() {
         </Pressable>)}
       </Sheet>;
     }
-    if(overlay.kind==="door"||overlay.kind==="call-result"){
+    if(overlay.kind==="call-result"){
       const o=data.orders.find(x=>x.id===overlay.order.id);
       if(!o||isShipping(o)||!openStatuses.includes(o.status)||o.captain_id!==data.captain.id)
         return <GoneSheet onClose={()=>setOverlay(null)}>لم يعد هذا الطلب في جولتك.</GoneSheet>;
-      const close=()=>setOverlay(overlay.fromDetails?{kind:"details",order:o}:null);
+      const close=()=>setOverlay(null);
       const blocked=pausedOrder(customerReplies?.[o.id])||holdByOrder.has(o.id)||!!waitOrders.get(o.id)?.length||unseen(revByOrder.get(o.id));
       const locked=model.readonly||model.busy||!!changingOrder;
-      if(overlay.kind==="call-result")return <CallReturn order={o} onClose={close} locked={locked} canPlan={!!ops}
+      return <CallReturn order={o} onClose={close} locked={locked} canPlan={!!ops}
         blocked={blocked} onStatus={initial=>setOverlay({kind:"status",order:o,initial})}
         onTiming={kind=>setOverlay(kind==="plan"?{kind,order:o,start:o.status!=="in_delivery"}:{kind,order:o})}/>;
-      if(deliveryChanged(overlay.order,o)){
-        return <Sheet title="راجع التعديل" onClose={close}>
-          <Text>تغيّر الطلب أثناء المراجعة. تأكد من المنتجات والدفع قبل المتابعة.</Text>
-          <Text>السابق {money(overlay.order.total,currency)} · الحالي {money(o.total,currency)}</Text>
-          <Button label="عرض الطلب المحدّث" onPress={()=>setOverlay({...overlay,order:o})}/>
-        </Sheet>;
-      }
-      return <AtDoor key={o.id} order={o} stock={data.stock} currency={currency} blocked={blocked} locked={locked}
-        onClose={close} onPayment={()=>setOverlay({kind:"payment-method",order:o})}
-        onNote={()=>setOverlay({kind:"plan",order:o,start:false})}
-        onPrimary={()=>changeStatus(o,o.status==="in_delivery"?"delivered":"in_delivery")}/>;
     }
     if (overlay.kind === "plan") {
       const o = data.orders.find((x) => x.id === overlay.order.id && x.captain_id === data.captain.id);
@@ -2304,13 +2269,9 @@ function AppContent() {
           }} />;
       }
       return overlay.kind === "payment"
-        ? <PaymentConfirmSheet key={o.id} order={o} currency={currency} forDelivery={overlay.forDelivery} onClose={close}
-            onDone={(r) => {
-              // A confirmation asked by a delivery continues to the delivery confirmation with the paid order.
-              const paid = paymentSaved(o, r, overlay.forDelivery);
-              if (paid) changeStatus(paid, "delivered");
-            }} onChangeMethod={() => setOverlay({ kind: "payment-method", order: o })} />
-        : <PaymentMethodSheet key={o.id} order={o} currency={currency} onClose={close} onDone={(r, message) => paymentSaved(o, r, false, message)} />;
+        ? <PaymentConfirmSheet key={o.id} order={o} currency={currency} onClose={close}
+            onDone={(r) => paymentSaved(o, r)} onChangeMethod={() => setOverlay({ kind: "payment-method", order: o })} />
+        : <PaymentMethodSheet key={o.id} order={o} currency={currency} onClose={close} onDone={(r, message) => paymentSaved(o, r, message)} />;
     }
     if (opsKinds.includes(overlay.kind) && "order" in overlay) {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, f = byOrder.get(o.id), close = () => setOverlay(null);
@@ -2376,49 +2337,22 @@ function AppContent() {
           onClose={() => setOverlay(null)}
         />
       );
-    if (overlay.kind==="details"||overlay.kind==="status") {
+    if (overlay.kind==="status") {
       const currentOrder=data.orders.find(row=>row.id===overlay.order.id)??overlay.order;
       const frame={
         closeRef:overlayClose,onClose:()=>setOverlay(null),snapshot:data,customerReply:customerReplies?.[currentOrder.id],
         onNote:currentOrder.status==="in_delivery"&&!model.readonly?()=>setOverlay({kind:"plan",order:currentOrder,start:false}):undefined,
         onOpenOrder:(id:string)=>void openOrder(id),
       };
-      if(overlay.kind==="status") return <StatusForm {...frame}
+      return <StatusForm {...frame}
             key={currentOrder.id}
             order={currentOrder}
             initial={overlay.initial}
             busy={model.busy || !!changingOrder} readonly={model.readonly}
             onSave={(status, note, reminder, attempt, message) => changeStatus(currentOrder, status, note, false, reminder, attempt, message)}
           />
-      return <OrderDetails {...frame}
-            onDial={()=>dialOrder(currentOrder)}
-            onDoor={!isShipping(currentOrder)&&openStatuses.includes(currentOrder.status)&&data.orders.some(x=>x.id===currentOrder.id)
-              ?()=>setOverlay({kind:"door",order:currentOrder,fromDetails:true}):undefined}
-            key={currentOrder.id}
-            order={currentOrder}
-            readonly={model.readonly}
-            onStatus={() =>
-              setOverlay({ kind: "status", order: currentOrder })
-            }
-            onPrice={(mode) =>
-              setOverlay({
-                kind: "price",
-                order: currentOrder,
-                priceMode: mode,
-              })
-            }
-            onEdit={() => setOverlay({ kind: "edit", order: currentOrder })}
-            onHold={() => setOverlay({ kind: "hold", order: currentOrder, hold: holdByOrder.get(currentOrder.id) })}
-            onWaitAssign={(to) => setOverlay({ kind: "handoff", order: currentOrder, to })}
-            onPickup={() => setOverlay({ kind: "pickup" })}
-            onPayment={model.readonly ? undefined : (kind) => setOverlay(kind === "confirm" ? { kind: "payment", order: currentOrder } : { kind: "payment-method", order: currentOrder })}
-            onHandoff={() => setOverlay({ kind: "handoff", order: currentOrder })}
-            onWithdrawHandoff={(id) => void quiet(() => api.withdrawHandoff(id), "سُحب عرض الإسناد")}
-            onWithdrawEdit={(id) => void quiet(() => api.withdrawEdit(id), "سُحب طلب التسعير")}
-            onError={(m) => show(m, true)}
-            onPublicNote={model.readonly ? undefined : () => setOverlay({ kind: "public-note", order: currentOrder })}
-          />
     }
+    if (overlay.kind === "reply") return <GoneSheet onClose={() => setOverlay(null)}>REPLY PAGE PENDING</GoneSheet>;
     if (overlay.kind === "public-note") {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       return <PublicNoteSheet key={o.id} order={o} onSave={(note) => savePublicNote(o, note)} onClose={() => setOverlay(null)} />;
@@ -2481,27 +2415,14 @@ function AppContent() {
             }}
           />
 
-        ) : overlay.kind === "receipt" ? (
-          <DeliveryReceipt
-            order={overlay.order}
-            currency={currency}
-            captain={data.captain.name}
-            hasNext={Boolean(nextAfter(overlay.order))}
-            onNext={() => {
-              const n = nextAfter(overlay.order);
-              setOverlay(n ? { kind: "details", order: n } : null);
-            }}
-            onClose={() => setOverlay(null)}
-          />
         ) : null}
       </Sheet>
     );
   }
   const edges = { flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom } as const;
-  const savedAt = data ? (data.keptAt ?? data.savedAt) : undefined;
   const netNote = model.readonly && savedAt ? "نسخة " + new Date(savedAt).toLocaleString("ar-SY-u-nu-latn", { timeZone: "Asia/Damascus", ...(damascusDay(savedAt) === damascusDay(now) ? {} : { day: "numeric", month: "numeric" }), hour: "numeric", minute: "2-digit" }) : undefined;
   // Where he was when the app went behind: said once, with one press to go back there.
-  const news = updatePrompt || confirmation || (overlay && !toast?.error) ? null : toast ?? (away ? {
+  const news = updatePrompt || confirmation || (top && !toast?.error) ? null : toast ?? (away ? {
     text: pausedStop ? "كنت عند الطلب " + pausedStop.order_no : point!.screen === "stock" ? "كنت في الجرد" : point!.screen === "orders" ? "كنت في الطلبات" : "كنت في الجولة", icon: "back",
     action: { label: "عد إليه", onPress: () => { model.rememberPlace(null); navigate(away.screen); if (pausedStop) setOverlay({ kind: "details", order: pausedStop }); } },
   } : null);
@@ -2517,7 +2438,7 @@ function AppContent() {
       strip={showSwitcher ? orderSwitcher : undefined}>{page}</OldPage>;
   };
   return (
-    <UiContext.Provider value={{ prefs, motion, blurTarget, narrow }}>
+    <UiContext.Provider value={{ prefs: sunny ? { ...prefs, theme: "sun" } : prefs, motion, blurTarget, narrow }}>
       <KitBridge topInset={insets.top}>
       <View
         ref={root}
@@ -2632,34 +2553,16 @@ function AppContent() {
                 onEnd={() => setFlight(null)}
               />
             )}
+            {!!stop && day.stop()}
             {renderOverlay()}
-            {confirmation && !confirmation.delivery && <ConfirmSheet ask={confirmation} error={confirmationError} pending={confirming || model.busy} onConfirm={() => void completeConfirmation()}
+            {confirmation && <ConfirmSheet ask={confirmation} error={confirmationError} pending={confirming || model.busy} onConfirm={() => void completeConfirmation()}
               onClose={() => { if (!confirmFlight.current) { setConfirmation(null); setConfirmationError(""); } }} />}
-            {confirmation?.delivery && (
-              <Sheet
-                title={confirmation.title}
-                closeDisabled={confirming}
-                onClose={() => {
-                  if (!confirmFlight.current) setConfirmation(null);
-                }}
-              >
-                  <DeliveryConfirm
-                    order={confirmation.delivery}
-                    currency={currency}
-                    prefs={prefs}
-                    pending={confirming || model.busy || model.readonly}
-                    error={confirmationError}
-                    onCancel={() => setConfirmation(null)}
-                    onConfirm={() => void completeConfirmation()}
-                  />
-              </Sheet>
-            )}
           </>
         )}
         {/* On the pages of money the custody and its falling amount stand at the foot: the word comes from above there. Always across from
             the card of a fast order that rings. */}
-        <LeafToast news={news} at={(ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? "head" : "foot"}
-          inset={(ringOffer ? !overlay : overlay) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? insets.top + 10 : insets.bottom + (place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
+        <LeafToast news={news} at={(ringOffer ? !top : top) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? "head" : "foot"}
+          inset={(ringOffer ? !top : top) || ["withdrawals", "invest-deposits", "shipping-accounts", "payment-requests"].includes(screen) ? insets.top + 10 : insets.bottom + (stop && !top ? 104 : place ? NEWS_OVER_BAR : NEWS_OVER_EDGE)} />
         {updatePrompt && release && (
           <Sheet title="تحديث جديد متاح" onClose={dismissUpdate}>
             <ApkUpdate
@@ -2696,9 +2599,9 @@ function AppContent() {
           blocked={!!(introTouched || model.stopped || (model.gate && model.gate !== "checking") || bioLocked ||
             overlay || confirmation || updatePrompt || ringOffer || updates.downloading || updates.installing || work.some(o=>o.status==="in_delivery"))} />}
         {ringHere && (
-          <RingLayer {...((overlay && !orderPage) || confirmation || updatePrompt ? { edge: "top", inset: insets.top + 10 } : { edge: "bottom", inset: insets.bottom + 92 })}
+          <RingLayer {...(top || confirmation || updatePrompt ? { edge: "top", inset: insets.top + 10 } : { edge: "bottom", inset: insets.bottom + 92 })}
             top={insets.top + 10}
-            aside={!!confirmation?.delivery || (!!overlay && ["door", "call-result", "payment", "payment-method"].includes(overlay.kind))}
+            aside={day.sending || (!!overlay && ["door", "call-result", "payment", "payment-method"].includes(overlay.kind))}
             onOpen={openRinging} onEnd={(id) => { liveBus.emit("express", id); void model.refresh(); }} />
         )}
         {bioLocked && data && (
