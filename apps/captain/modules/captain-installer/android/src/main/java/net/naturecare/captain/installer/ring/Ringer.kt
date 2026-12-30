@@ -2,6 +2,7 @@ package net.naturecare.captain.installer.ring
 
 import android.annotation.SuppressLint
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -69,8 +70,8 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
   private val now get() = SystemClock.elapsedRealtime()
   private val hide get() = CaptainPushService.hideAmounts(app)
   private fun phone() = CaptainPushStore(app).state().let { Phone(it["id"] as String, it["secret"] as String, it["binding"] as String) }
-  /** Whether the service keeps this process alive for what is still to come. */
-  val served get() = service != null
+  /** His answer is on its way, and no service keeps this process alive for it. */
+  val alone get() = service == null && desk.rings.any { it.stage == Stage.SENDS }
 
   // What happens to it --------------------------------------------------------------------------------------------------
 
@@ -105,7 +106,7 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
   /** How did it end? Asked by him, or by the phone itself. */
   fun check(key: String) {
     touched()
-    val asks = desk.check(key)
+    val asks = desk.check(key, now)
     sync()
     val ring = desk.find(key)?.takeIf { asks } ?: return
     val began = now
@@ -117,14 +118,21 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
   fun settle(order: String, state: String) { carried = null; desk.end(order, null, state, now); sync() }
   /** The order whose answer a page of the app takes to the server itself. It is silent meanwhile, though never for longer than such an answer lasts. */
   private var carried: String? = null
-  private val dropped = Runnable { carried = null; sync() }
-  fun carry(order: String?) { main.removeCallbacks(dropped); carried = order; if (order != null) main.postDelayed(dropped, CARRIED); sync() }
+  private val dropped = Runnable { carry(null) }
+  fun carry(order: String?) {
+    main.removeCallbacks(dropped)
+    val before = carried; carried = order
+    if (order != null) main.postDelayed(dropped, CARRIED)
+    sync()
+    // It ended without a word of the server. The answer may have arrived all the same, and the server does not tell that to the phone that gave it.
+    if (order == null) desk.rings.find { it.offer.order == before }?.let { report(it.key, 0) }
+  }
   fun dismiss(key: String) { desk.dismiss(key); sync() }
   /** He went on to the order itself. */
   fun opened(key: String) { owed -= key; notices.read(key.substringBefore('@')); dismiss(key) }
   /** He swept the card away, or the phone took it away at its time. Only his answer ends an offer, so what stands now is shown again, and after
    *  either the phone lets the service start. */
-  fun swept() { refused = false; look = null; sync() }
+  fun swept() { refused = false; look = null; shown = null; sync() }
   /** His hand is on the page of this offer. */
   fun touch(key: String) = desk.touch(key, now)
   /** He opened the phone, or folded the page: the card shows itself once more over what he opened. */
@@ -159,6 +167,23 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
   val trying get() = trial != null
   private fun endTrial() { trial?.let(main::removeCallbacks); trial = null }
 
+  /** What he listens to on the page of his choices: a tone's first turn or two, at its full strength and as loud as the ring will be. */
+  val sample = RingSound(app)
+  private val hush = Runnable { sample.stop() }
+  fun sample(tone: Tone) {
+    quiet()
+    if (desk.front?.stage == Stage.RINGS) return
+    sample.start(tone, store.overSilent, store.shake, age = RingSound.GROWS)
+    main.postDelayed(hush, HEARD)
+  }
+  fun quiet() { main.removeCallbacks(hush); sample.stop() }
+
+  /** Keeps a touch of the card open while [alone], and no longer: the next touch waits for it, and so does the message that takes the offer back. The
+   *  phone takes an app for dead that keeps one for ten seconds, with the app's own start counted. */
+  internal fun hold(end: () -> Unit) { held += end; main.postDelayed({ if (held.remove(end)) end() }, HOLD) }
+  private val held = mutableListOf<() -> Unit>()
+  private fun release() { if (held.isNotEmpty() && !alone) held.toList().also { held.clear() }.forEach { it() } }
+
   /** A touch lets an app that was refused before start its service. */
   private fun touched() { refused = false }
 
@@ -181,6 +206,8 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
     else owed.values.filter { it !== front || it !in desk.rings }.forEach { owed -= it.key; notices.leave(it) }
     serve()
     draw(front, again)
+    // The phone has one motor for both, so the tone he listened to has to end before the ring begins.
+    if (rings) quiet()
     if (rings && service != null) sound.start(store.tone, store.overSilent, store.shake, age = now - front.since)
     if (front?.stage == Stage.RINGS && !front.offer.trial && shown != null && reported != front.key) { reported = front.key; report(front.key, 0) }
     keepAwake(front)
@@ -190,11 +217,12 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
     setAlarm(next)
     store.keep(desk)
     watchers.forEach { it() }
+    release()
   }
 
   /** The service is there as long as an offer is, so that the phone keeps the app alive and lets it sound. */
   private fun serve() {
-    if (desk.rings.isEmpty() && trial == null) { called = false; service?.also { service = null }?.finish(); return }
+    if (desk.rings.isEmpty() && trial == null) { called = false; return finish() }
     if (service != null || called || refused) return
     try { called = true; starter() } catch (problem: RuntimeException) {
       called = false; refused = true
@@ -203,14 +231,13 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
     if (called) main.postDelayed(late, 6000)
   }
   private val late = Runnable { if (called && service == null) { called = false; refused = true; sync() } }
+  private fun finish() { service?.also { service = null }?.finish(notices.id(SOON), notices::nothing) }
 
   /** The system has started the service, and wants to see its card at once. */
   internal fun serve(started: RingService) {
     main.removeCallbacks(late)
     called = false; refused = false; service = started; look = null
     sync()
-    // Everything ended while it was being started. The phone still has to see a card before it lets the service go.
-    if (service == null) started.show(notices.id(SOON), notices.nothing()).also { started.finish() }
   }
   internal fun left(ended: RingService) { if (service === ended) { service = null; sync() } }
 
@@ -233,9 +260,10 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
     main.removeCallbacks(later)
     if (wait > 0) { main.postDelayed(later, wait); if (loud && shown == id) return }
     val notice = if (front == null) notices.soon() else notices.card(front, way)
-    if (service?.show(id, notice) == false) { service?.also { service = null }?.finish(); refused = true; return draw(front, again) }
+    if (service?.show(id, notice) == false) { finish(); refused = true; return draw(front, again) }
     if (service == null) notices.show(id, notice)
     if (rings && wait == 0L) RingNotices.sounded()
+    if (front != null && (again || shown != id)) desk.comes(front.key, now)
     this.look = look; loud = rings; ends = front?.end ?: 0
     shown?.takeIf { it != id }?.let(notices::hide)
     shown = id
@@ -301,15 +329,18 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
 
   /** The server learns that the phone rings, and says whether the offer is still his and what its clock shows. */
   private fun report(key: String, n: Int) {
-    val ring = desk.find(key)?.takeIf { it.stage == Stage.RINGS } ?: return
+    val ring = desk.find(key)?.takeIf { it.stage.answerable } ?: return
     tell(ring.offer, null) {
       if (it is Reply.Stands || it == Reply.Refused || n >= REPORTS.size) { desk.reply(key, null, it, now); sync() }
       else main.postDelayed({ report(key, n + 1) }, REPORTS[n])
     }
   }
 
-  /** An offer whose answer was on its way when the process ended is asked about, once the phone is back. */
-  init { desk.rings.filter { it.stage == Stage.UNKNOWN }.forEach { recheck(it.key, 0) } }
+  /** A new process. The phone may still ring the notice of the one before, and an offer whose answer was on its way then is asked about. */
+  init {
+    notices.standing?.let { shown = it.id; loud = it.notification.flags and Notification.FLAG_INSISTENT != 0 }
+    desk.rings.filter { it.stage == Stage.UNKNOWN }.forEach { recheck(it.key, 0) }
+  }
 
   private fun onMain(work: () -> Unit) {
     if (Looper.myLooper() == Looper.getMainLooper()) return guarded("ring.hear", work)
@@ -330,6 +361,8 @@ class Ringer(context: Context, private val server: RingServer = RingServer(), pr
     private const val CARRIED = 15_000L
     private const val INSIDE = 0x1000
     private const val LOOKS = 900L
+    private const val HEARD = 2_600L
+    private const val HOLD = 7_000L
     private const val AWAY = 600L
     private const val AGAIN = 800L
     private const val NO_WAY = 4_000L

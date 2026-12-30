@@ -11,8 +11,6 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
@@ -25,7 +23,6 @@ import kotlin.math.roundToInt
  * Everything here belongs to the main thread, like [Ringer].
  */
 class RingBridge(private val context: Context, private val ringer: Ringer = Ringer.get(context)) {
-  private val main = Handler(Looper.getMainLooper())
   private val notices = RingNotices(context)
   private val system = context.getSystemService(NotificationManager::class.java)
   private val audio = context.getSystemService(AudioManager::class.java)
@@ -59,17 +56,9 @@ class RingBridge(private val context: Context, private val ringer: Ringer = Ring
   }
   fun look(letters: Double, still: Boolean, plain: Boolean) = ringer.store.let { it.letters = letters.toFloat(); it.still = still; it.plain = plain }
 
-  private val sample = RingSound(context)
-  private val hush = Runnable { sample.stop() }
-  val heard get() = sample.voice.sounds
-  /** One turn or two of a tone, at its full strength and as loud as the ring will be. */
-  fun hear(id: String) {
-    quiet()
-    if (ringer.desk.front?.stage == Stage.RINGS) return
-    sample.start(Tone.of(id), ringer.store.overSilent, ringer.store.shake, age = RingSound.GROWS)
-    main.postDelayed(hush, HEARD)
-  }
-  fun quiet() { main.removeCallbacks(hush); sample.stop() }
+  val heard get() = ringer.sample.voice.sounds
+  fun hear(id: String) = ringer.sample(Tone.of(id))
+  fun quiet() = ringer.quiet()
 
   fun tryOut(delay: Double): Boolean { quiet(); return ringer.tryOut(delay.toLong()) }
   fun stopTrial() = ringer.stopTrial()
@@ -146,7 +135,6 @@ class RingBridge(private val context: Context, private val ringer: Ringer = Ring
   }
 
   private companion object {
-    const val HEARD = 2600L
     val XIAOMI = setOf("xiaomi", "redmi", "poco")
     const val SHOWS_ON_LOCK = 10020
     const val OPENS_FROM_BEHIND = 10021

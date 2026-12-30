@@ -268,11 +268,21 @@ class RingPageTest {
   @Test fun `opening the phone from the page goes to the order and the ring goes on`() {
     arrives(); opens()
     press("راجعه أولاً"); assertFalse("the lock is still there", finished); assertNull(shadowOf(page.get()).nextStartedActivity)
-    lock.setKeyguardLocked(false); pass(100)
-    // Robolectric tells the callback through the shadow of the lock.
-    page.get().unlocked()
+    unlocks()
     assertTrue(shadowOf(page.get()).nextStartedActivity.data.toString().endsWith("/captain?order=$order"))
     assertTrue(finished && rings)
+  }
+  /** He has given his number: the phone tells it to the page that asked for it. */
+  private fun unlocks() { shadowOf(page.get().getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false); pass(100) }
+
+  /** Found by an independent reader (30 December 2026): while he typed his number the next offer took the page, and the phone opened that one. */
+  @Test fun `opening the phone leads to the order that he chose, whatever came in between`() {
+    arrives(); opens(); arrives(other, area = "كفرسوسة")
+    lift(0.95f); pass(700); press("افتح الهاتف وابدأ"); pass(2500)
+    assertTrue(words().contains("طلب سريع في كفرسوسة"))
+    unlocks()
+    assertTrue(shadowOf(page.get()).nextStartedActivity.data.toString().endsWith("/captain?order=$order"))
+    assertTrue(finished && rings); assertEquals(other, front!!.offer.order)
   }
 
   @Test fun `on an open phone the card leads straight to the order`() {
@@ -344,6 +354,14 @@ class RingPageTest {
     arrives(); opens(); arrives(other, area = "كفرسوسة")
     press("أعتذر عنه"); press("نعم، أعتذر"); pass(2500)
     assertFalse(finished); assertTrue(rings && words().contains("طلب سريع في كفرسوسة"))
+  }
+
+  /** Found by an independent reader (30 December 2026): «لاحقاً» closed the page over the next offer, just as it began to ring. */
+  @Test fun `putting an answered order down shows the next offer that rings`() {
+    arrives(); opens(); arrives(other, area = "كفرسوسة")
+    lift(0.95f); pass(700); assertEquals(Stage.TAKEN, front!!.stage)
+    press("لاحقاً"); assertFalse(finished)
+    assertTrue(rings && words().contains("طلب سريع في كفرسوسة"))
   }
 
   private val card get() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single { it.channelId.startsWith("express_ring") }

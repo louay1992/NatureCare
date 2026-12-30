@@ -126,14 +126,16 @@ class RingActivity : Activity(), Hand {
   override fun decline() = now { ringer.answer(it.key, Answer.DECLINE) }
   override fun ask(answer: Answer?) = now { ringer.ask(it.key, answer) }
   override fun check() = now { ringer.check(it.key) }
-  override fun close() = now { ringer.dismiss(it.key); finish() }
-  /** The order itself is behind the lock, and it goes on ringing until he answers. */
-  override fun open() = now {
-    if (!locked) return@now unlocked()
-    if (Build.VERSION.SDK_INT >= 26) lock?.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() = unlocked() })
-    else { @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD); unlocked() }
+  /** The next offer may have rung behind the one he puts down: then it is before him now. */
+  override fun close() = now { ringer.dismiss(it.key); if (ringer.desk.front?.stage != Stage.RINGS) finish() }
+  /** The order itself is behind the lock, and it goes on ringing until he answers. Another offer may take the page while he opens the phone: he goes
+   *  to the one he chose. */
+  override fun open() = now { chosen ->
+    if (!locked) return@now unlocked(chosen)
+    if (Build.VERSION.SDK_INT >= 26) lock?.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() = unlocked(chosen) })
+    else { @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD); unlocked(chosen) }
   }
-  internal fun unlocked() { val ring = ring ?: return; if (ring.stage.ended) ringer.opened(ring.key); toApp(ring.offer.order) }
+  private fun unlocked(chosen: Ring) { if (chosen.stage.ended) ringer.opened(chosen.key); toApp(chosen.offer.order) }
   private fun toApp(order: String) {
     try { RingNotices(this).order(order)?.let(::startActivity) } catch (problem: ActivityNotFoundException) { NativeDiagnostics.capture(problem, "ring.open") }
     finish()

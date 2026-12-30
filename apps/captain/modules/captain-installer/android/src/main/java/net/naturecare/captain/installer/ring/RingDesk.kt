@@ -51,13 +51,11 @@ class Ring internal constructor(offer: RingOffer) {
   var since = 0L; internal set
   /** The answer that waits for his yes or no. */
   var ask: Answer? = null; internal set
-  /** When the question came, or was put down. */
-  internal var asked = -RingDesk.SETTLES
+  /** When its buttons came before him, or came back. */
+  internal var came = -RingDesk.SETTLES
   internal var touched = -RingDesk.BUSY
   /** His hand has been on it. */
   val held get() = touched >= 0
-  /** His hand is on it, or has only just left it. */
-  fun busy(now: Long) = now < touched + RingDesk.BUSY
   var answer: Answer? = null; internal set
   /** Where a declined order goes: to another captain, or back to the office. */
   var next: String? = null; internal set
@@ -119,17 +117,18 @@ class RingDesk {
   /** When [tick] will next find something to change, or null when nothing waits for the clock. */
   fun nextChange(now: Long): Long? {
     val times = list.mapNotNull { it.turns }.toMutableList()
-    val first = front
-    if (first != null && list.any { it !== first && !it.stage.ended } && (first.stage.ended || first.stage in shown)) times += first.since + RESULT
-    if (first?.stage == Stage.WAITS && list.any { it.stage == Stage.NEXT }) times += first.touched + BUSY
+    front?.let { first -> if (list.any { it !== first && !it.stage.ended }) stays(first)?.let(times::add) }
     return times.filter { it > now }.minOrNull() ?: times.minOrNull()
   }
 
   /** He asks to answer, or puts the question down. It goes on ringing under the question. */
   fun ask(key: String, answer: Answer?, now: Long) {
     val ring = find(key)?.takeIf { it.stage.answerable && it.ask != answer } ?: return
-    ring.ask = answer; ring.asked = now; ring.touched = now
+    ring.ask = answer; ring.came = now; ring.touched = now
   }
+
+  /** The phone shows its card for the first time, or once more: it may have come under a finger that was on its way to something else. */
+  fun comes(key: String, now: Long) { find(key)?.came = now }
 
   /** His hand is on it. */
   fun touch(key: String, now: Long) { find(key)?.touched = now }
@@ -138,16 +137,16 @@ class RingDesk {
   fun answer(key: String, answer: Answer, now: Long): Boolean {
     tick(now)
     val ring = find(key)?.takeIf { it.stage.answerable } ?: return false
-    if (ring.stage == Stage.RINGS && now - ring.since < SETTLES || now - ring.asked < SETTLES) return false
-    ring.answer = answer
+    if (now - ring.came < SETTLES) return false
+    ring.answer = answer; ring.touched = now
     move(ring, Stage.SENDS, now)
     return true
   }
 
   /** He asks how an unknown answer ended. */
-  fun check(key: String): Boolean {
+  fun check(key: String, now: Long): Boolean {
     val ring = find(key)?.takeIf { it.stage == Stage.UNKNOWN } ?: return false
-    ring.checks = true; ring.missed = false
+    ring.checks = true; ring.missed = false; ring.touched = now
     return true
   }
 
@@ -236,20 +235,30 @@ class RingDesk {
   }
   private fun move(ring: Ring, stage: Stage, now: Long) {
     if (ring.stage == Stage.RINGS) ring.rang += now.coerceAtMost(ring.end) - ring.since
+    if (stage.answerable && !ring.stage.answerable) ring.came = now
     ring.stage = stage; ring.since = now
     ring.checks = false; ring.missed = false
     if (stage != Stage.WAITS) ring.ask = null // the question he is reading when the minute ends stays
   }
 
+  /** Until when the one before him keeps its place while another waits. Null: until the clock or the server changes it. */
+  private fun stays(ring: Ring): Long? = when (ring.stage) {
+    Stage.WAITS -> ring.touched + BUSY
+    // He has just read that his answer did not arrive, and is about to give it again.
+    Stage.FAILED, Stage.OFFLINE, Stage.UNKNOWN -> maxOf(ring.touched, ring.since) + BUSY
+    else -> if (ring.stage.ended) ring.since + RESULT else null
+  }
+
   /** One rings at a time. The next takes its turn when the first is quiet and out of his hand, or when he has seen how it ended. */
   private fun choose(now: Long) {
     val first = front
-    val seen = first != null && now >= first.since + RESULT
-    val keeps = first != null && if (first.stage == Stage.WAITS) first.busy(now) else !(seen && (first.stage.ended || first.stage in shown))
-    if (keeps) return
+    if (first != null && stays(first).let { it == null || now < it }) return
     val next = list.find { it.stage == Stage.NEXT }
     if (next != null) { move(next, Stage.RINGS, now); front = next }
-    else if (first == null || first.stage.ended) front = list.find { !it.stage.ended } ?: first ?: list.firstOrNull()
+    else if (first == null || first.stage.ended) {
+      front = list.find { !it.stage.ended } ?: first ?: list.firstOrNull()
+      if (front !== first) front?.came = now
+    }
   }
 
   companion object {
@@ -259,13 +268,12 @@ class RingDesk {
     const val RESULT = 1_500L
     /** How long after its end an unknown result is still asked about. */
     const val LOST = 600_000L
-    /** An offer or a question that has just come is not answered yet: the touch was meant for what stood there. */
+    /** An offer, a question or a button that has just come is not answered yet: the touch was meant for what stood there. */
     const val SETTLES = 600L
     /** So long after his last touch an offer is still in his hand, and the next one does not take its place. */
     const val BUSY = 12_000L
     private const val MAX_ROUND = 15_000L
     private const val REMEMBERED = 40
-    private val shown = setOf(Stage.FAILED, Stage.OFFLINE, Stage.UNKNOWN)
     private val stages = mapOf("accepted" to Stage.TAKEN, "declined" to Stage.LEFT, "over" to Stage.OVER, "gone" to Stage.GONE,
       "withdrawn" to Stage.GONE, "held" to Stage.HELD)
   }

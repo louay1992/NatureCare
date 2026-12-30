@@ -5,6 +5,7 @@ import android.app.AlarmManager
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.Service
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -28,13 +29,25 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowPowerManager
+import org.robolectric.shadows.ShadowService
 import java.time.Duration
 import java.util.concurrent.Executor
 
+/** Android ends the whole app when a service that was asked for in the background goes before it has shown a card. Robolectric lets it go. */
+@Implements(Service::class)
+class ServiceShadow : ShadowService() {
+  private var stood = false
+  @Implementation(minSdk = 29) override fun startForeground(id: Int, notice: Notification, type: Int) { stood = true; super.startForeground(id, notice, type) }
+  @Implementation override fun stopSelf() { if (!stood) ends = true; super.stopSelf() }
+  companion object { var ends = false }
+}
+
 /** The whole way of an offer through the phone: the message, the service, the notice with its two buttons, his answer and what stays after it. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], shadows = [ServiceShadow::class])
 class RingerTest {
   private val app: Application = RuntimeEnvironment.getApplication()
   private val minute = RingDesk.MINUTE
@@ -58,10 +71,10 @@ class RingerTest {
     }
     app.getSharedPreferences("native-push-v1", Context.MODE_PRIVATE).edit().clear().putString("installation_id", "phone").putString("secret", "a".repeat(64))
       .putString("account_id", "owner").putString("binding_id", "binding").putString("token", "token").commit()
-    RingNotices.last = -minute
+    RingNotices.last = -minute; ServiceShadow.ends = false
     ringer = again()
   }
-  @After fun close() { ringer.clear(); stub.close() }
+  @After fun close() { ringer.clear(); stub.close(); assertFalse("the phone ended the app", ServiceShadow.ends) }
   /** A new process of the app: what is known is what was kept. */
   private fun again() = Ringer(app, RingServer(stub.url, "key", 300, 300), Executor { it.run() }).also { Ringer.shared = it; service = null }
   private fun message(id: String = order, left: Long = 5 * minute, area: String = "المزة") = mapOf("kind" to "express_ring", "order_id" to id,
@@ -226,6 +239,24 @@ class RingerTest {
     assertEquals(Stage.TAKEN, front!!.stage); assertTrue(left.isEmpty())
     pass(Stage.TAKEN.lingers); assertTrue(left.isEmpty())
   }
+  /** Found by an independent reader (30 December 2026): he accepted on the page of the order, the reply was lost, and the phone rang on for an order that was his. */
+  @Test fun whenAPageOfTheAppLosesTheReplyThePhoneAsksHowItEnded() {
+    ringer.inside = true; arrives(); pass(1000)
+    ringer.carry(order); assertFalse("silent with his touch", rings)
+    state = "accepted"; ringer.carry(null); pass(100)
+    assertEquals(Stage.TAKEN, front!!.stage); assertFalse(rings)
+  }
+  @Test fun aPageThatNeverSaysHowItEndedIsAskedForToo() {
+    ringer.inside = true; arrives(); pass(minute + 1000); assertEquals(Stage.WAITS, front!!.stage)
+    ringer.carry(order); state = "declined"
+    pass(14_000); assertEquals("as long as such an answer may take", Stage.WAITS, front!!.stage)
+    pass(1100); assertEquals("a quiet offer is asked about as well", Stage.LEFT, front!!.stage)
+  }
+  @Test fun anAnswerThatTheServerRefusedOnAPageLeavesTheOfferRinging() {
+    ringer.inside = true; arrives(); pass(1000)
+    ringer.carry(order); ringer.carry(null); pass(100)
+    assertEquals(Stage.RINGS, front!!.stage); assertTrue(rings)
+  }
   @Test fun aPhoneThatMayShowNothingDoesNotRing() {
     notices.setNotificationsEnabled(false); arrives()
     assertNull(front); assertFalse(rings); assertTrue("and does not say that it did", stub.asked.isEmpty())
@@ -291,6 +322,23 @@ class RingerTest {
     ringer.answer(front!!.key, Answer.ACCEPT)
     assertEquals(1, asked); assertEquals(RingNotices.CHANNEL, card!!.channelId); assertEquals("يصل قبولك…", card!!.text)
   }
+  /** Found by an independent reader (30 December 2026): each touch held up the next one, and a withdrawal too, for nine seconds. */
+  @Test fun aTouchIsHeldOpenOnlyAsLongAsNothingElseKeepsTheAppAlive() {
+    var ended = 0
+    fun answers() { alone(); pass(3000); ended = 0 }
+    answers(); ringer.answer(front!!.key, Answer.ACCEPT); assertTrue(ringer.alone); ringer.hold { ended++ }; assertEquals(0, ended)
+    pass(100); assertEquals(Stage.TAKEN, front!!.stage); assertEquals("his answer has arrived", 1, ended)
+    ringer.clear(); reply = { null }
+    answers(); ringer.starter = { app.startForegroundService(Intent(app, RingService::class.java)) }
+    ringer.answer(front!!.key, Answer.ACCEPT); ringer.hold { ended++ }; assertEquals(0, ended)
+    serve(); assertEquals("the service is there", 1, ended); assertFalse(ringer.alone)
+    pass(10_000); assertEquals("once", 1, ended)
+  }
+  @Test fun aTouchIsNeverHeldSoLongThatThePhoneTakesTheAppForDead() {
+    var ended = 0
+    reply = { null }; alone(); pass(3000); ringer.answer(front!!.key, Answer.ACCEPT); ringer.hold { ended++ }
+    pass(6900); assertEquals(0, ended); pass(200); assertEquals(1, ended)
+  }
   @Test fun aPageBeforeHisEyesLetsTheServiceTakeOverTheRing() {
     alone(); pass(3000); assertFalse(rings)
     ringer.starter = { app.startForegroundService(Intent(app, RingService::class.java)) }
@@ -325,6 +373,13 @@ class RingerTest {
     assertEquals(listOf("فاتك طلب سريع في المزة / رنّ هاتفك دقيقة كاملة، ثم انتهى وقت قبوله"), left)
     assertEquals("nor the word of its end", Stage.OVER.lingers, card!!.timeoutAfter)
   }
+  /** Found by an independent reader (30 December 2026): the service left before it had shown a card, and Android ends the whole app for that. */
+  @Test fun aServiceWhoseOfferIsGoneShowsACardBeforeItLeaves() {
+    ringer.hear(message()); ringer.hear(mapOf("kind" to "express_ring_end", "order_id" to order, "why" to "withdrawn")); pass(Stage.GONE.lingers + 100)
+    assertTrue("nothing is left to ring for", ringer.desk.rings.isEmpty())
+    serve(); assertTrue(shadowOf(service!!.get()).isStoppedBySelf); assertNull("and nothing of it stays before his eyes", card)
+    service = null; arrives(message(other)); assertTrue("the next offer rings as ever", rings); assertEquals("طلب سريع في المزة", card!!.title)
+  }
   @Test fun aCardThatLeftLetsTheServiceTryAgain() {
     var asked = 0
     ringer.starter = { asked++; throw IllegalStateException("not allowed from the background") }
@@ -342,12 +397,44 @@ class RingerTest {
     pass(2_000); assertEquals(Stage.WAITS, back.desk.front!!.stage)
     ringer = back
   }
+  /** Found by an independent reader (30 December 2026): the notice that the phone itself rings outlives the process, and the next one did not know it. */
+  @Test fun aNewProcessTakesOverTheNoticeThatThePhoneStillRings() {
+    fun all() = notices.allNotifications.filter { it.channelId.startsWith("express_ring") }
+    alone(); pass(3000); assertTrue(all().single().sounds)
+    ringer = again(); ringer.inside = true; assertTrue("it rings until the service is there", all().single().sounds)
+    serve(); assertTrue(rings); assertFalse("and not beside it", all().single().sounds)
+    ringer.clear(); assertTrue(all().isEmpty())
+    alone(message(other)); pass(3000); ringer = again(); ringer.starter = { }
+    ringer.inside = true; ringer.answer(front!!.key, Answer.ACCEPT); assertFalse("his answer silences it before the service is there", all().single().sounds)
+  }
   @Test fun hisCardComesBackWhenHeSweepsItAway() {
     arrives()
     val swept = shadowOf(card!!.deleteIntent); app.getSystemService(NotificationManager::class.java).cancelAll(); assertNull(card)
     RingReceiver().onReceive(app, swept.savedIntent)
     assertTrue(rings); assertEquals(listOf("أقبل الطلب", "أعتذر عنه"), card!!.buttons)
     assertTrue("without alerting again", card!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+  }
+  /** Found by an independent reader (30 December 2026): the time in which a new card takes no touch was counted from the message, and not from the card. */
+  @Test fun aCardThatHasJustComeTakesNoTouch() {
+    fun touches() { RingReceiver().onReceive(app, shadowOf(card!!.actions.first { it.title.toString() == "أقبل الطلب" }.actionIntent).savedIntent); pass(1) }
+    ringer.hear(message()); pass(2000); assertNull("the phone is slow to start the service", card)
+    serve(); pass(RingDesk.SETTLES - 100); touches(); assertEquals("his finger was on another app", Stage.RINGS, front!!.stage)
+    pass(2000)
+    val swept = shadowOf(card!!.deleteIntent); app.getSystemService(NotificationManager::class.java).cancelAll(); RingReceiver().onReceive(app, swept.savedIntent)
+    pass(RingDesk.SETTLES - 100); touches(); assertEquals("swept away, it came back under his finger", Stage.RINGS, front!!.stage)
+    ringer.inside = true; pass(2000); ringer.inside = false
+    pass(RingDesk.SETTLES - 100); touches(); assertEquals("he left the app for another one", Stage.RINGS, front!!.stage)
+    pass(2000); ringer.nudge(); touches(); assertEquals("it showed itself once more", Stage.RINGS, front!!.stage)
+    pass(5000); touches(); assertNotEquals("and what stood there for a while takes his answer", Stage.RINGS, front!!.stage)
+  }
+  /** Found by an independent reader (30 December 2026): the part of the phone that says it was opened is not the system itself, so a receiver that is
+   *  closed to other apps never heard it, and the card of a folded page did not come back. */
+  @Test fun openingThePhoneShowsTheCardOnceMore() {
+    arrives(); assertTrue(card!!.heardOnce)
+    val hears = shadowOf(app).registeredReceivers.single { it.intentFilter.hasAction(Intent.ACTION_USER_PRESENT) }
+    assertEquals(Context.RECEIVER_EXPORTED, hears.flags and (Context.RECEIVER_EXPORTED or Context.RECEIVER_NOT_EXPORTED))
+    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT)); pass(1)
+    assertFalse(card!!.heardOnce); assertTrue(rings)
   }
   @Test fun signingOutSilencesAndForgetsIt() {
     arrives()

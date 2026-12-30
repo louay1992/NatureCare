@@ -106,7 +106,7 @@ class RingWordsTest {
     } finally { java.util.TimeZone.setDefault(was) }
   }
   @Test fun anUnknownResultSaysThatItIsAskedAboutAndWhenNobodyAnswered() {
-    val lost: RingDesk.(String) -> Unit = { answer(it, Answer.ACCEPT, 1000); reply(it, Answer.ACCEPT, Reply.Silent, 13_000); check(it) }
+    val lost: RingDesk.(String) -> Unit = { answer(it, Answer.ACCEPT, 1000); reply(it, Answer.ACCEPT, Reply.Silent, 13_000); check(it, 14_000) }
     assertEquals("النتيجة غير مؤكدة / نتحقق الآن…", card(true, ring(then = lost)))
     assertEquals("النتيجة غير مؤكدة" to "لم يصل ردّ بعد. حاول مرة أخرى.", RingWords.page(ring { lost(it); reply(it, null, Reply.Silent, 14_000) }, true).run { title to text })
   }

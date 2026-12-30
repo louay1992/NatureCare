@@ -15,17 +15,23 @@ Accepting or declining stops it; opening the phone or the page does not (owner's
 The words are in `RingWords.kt` only: the app shows what the phone says. Locked, the page never names the customer, the phone or the address.
 The amounts stay off a locked phone too when the captain hides them in the app, or when his phone hides private words on its lock.
 
-A touch never answers what has only just come: an offer or a question takes no answer in its first 600 ms (`RingDesk.SETTLES`, and the same in
-`RingCard.tsx`), because the finger was on its way to what stood there before.
+A touch never answers what has only just come: an offer, a question or buttons that come back take no answer in their first 600 ms
+(`RingDesk.SETTLES`, and the same in `RingCard.tsx`), because the finger was on its way to what stood there before. The time counts from the
+moment the card stands before him, and again each time it shows itself once more (`RingDesk.comes`).
 
 One of the two stands before him, the page or the card, and never both:
 
 - While the page is in sight its card is silent; otherwise the card of a second offer would cover the page that shows that offer.
 - He folds the page, or opens something over it: the card comes to him there (`nudge`, `away`). A page that only blinks while the phone wakes,
   or that he switched dark, shows none.
-- The offer under his hand keeps its place for twelve seconds after his last touch (`RingDesk.BUSY`). The next one rings after it, a full minute.
+- The offer under his hand keeps its place for twelve seconds after his last touch (`RingDesk.BUSY`), and as long after he is told that his answer
+  did not arrive: he is about to give it again. The next one rings after it, a full minute.
+- «لاحقاً» on an answered order shows the next offer when one rings, and «افتح الهاتف» leads to the order he pressed it for, whatever came since.
 - When the minute ends, a page that nobody has touched folds into its quiet card. The one he opened or touched stays until the screen goes dark.
 - Android 14 and later let him sweep the card away. It is back within a second and the ring never broke: only his answer ends it.
+
+A page of the app may take his answer to the server itself (`carry`). The phone is silent meanwhile, for fifteen seconds at most. When that page
+ends without a word of the server, the phone asks how the offer stands, because `express_ring_end` never goes to the phone that answered.
 
 A phone he left for another one is silent: the server rings and hears it no more once the app was opened on the other phone more than seven days
 after it (`ring_claims`). His only phone always rings, and an app that stays open says once a day that it is used (`saysAgain`).
@@ -37,6 +43,11 @@ after it (`ring_claims`). His only phone always rings, and an app that stays ope
 - When `targetSdk` becomes 37, sound from the background also needs the exact-alarm permission. Read
   <https://developer.android.com/about/versions/17/changes/bg-audio> first.
 - A full-screen page opens only for a new notification, so every offer has its own notification id.
+- A service that leaves before it has shown a card takes the whole app with it, so one whose offer is already gone shows a card first
+  (`RingService.finish`).
+- `USER_PRESENT` comes from the part of the phone that draws the lock, which is another app to Android: its receiver has to be an exported one.
+- An app gets one broadcast at a time. Without the service a touch of the card stays open while his answer is on its way, so that the phone does not
+  stop the app, but never for more than seven seconds: the next touch and a withdrawal wait behind it (`Ringer.hold`).
 - Android 14 and later let the captain refuse the full-screen page: he then gets a card that rings. The page «رنين الطلب السريع» says so.
   Without that page nothing of ours may light a dark phone: it rings, and once he lights it the card stands folded on the lock. A touch opens the page.
 - Xiaomi keeps two more switches of its own (show on the lock, open from the background) and may stop closed apps.
@@ -48,6 +59,7 @@ after it (`ring_claims`). His only phone always rings, and an app that stays ope
     app. So a change on it is a new sound, and waits until 1.5 seconds after the app's last one (`RingNotices.pause`).
   - His answer silences it at once, before any service is there. A page before his eyes lets the service start, and the app's own ring goes on from
     there, as strong as it would be by then (`Ringer.stands`).
+  - It outlives the app that posted it. A new process finds it (`RingNotices.standing`) and ends it when it takes over.
   - It always has the first tone, and Android silences it when he sweeps the card up or opens the shade; ours goes on.
   - A captain who does not want a silent phone to be heard gets the card alone, without a sound.
 

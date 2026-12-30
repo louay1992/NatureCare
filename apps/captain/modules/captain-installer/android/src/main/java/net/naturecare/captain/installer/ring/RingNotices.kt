@@ -11,6 +11,7 @@ import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.service.notification.StatusBarNotification
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import androidx.core.app.NotificationCompat
@@ -53,7 +54,9 @@ class RingNotices(private val context: Context) {
   val fullScreen get() = Build.VERSION.SDK_INT < 34 || system.canUseFullScreenIntent()
 
   /** Each offer has a notice of its own: a phone lights up, or shows a card over an app, only for a notice it has not shown before. */
-  fun id(key: String) = 0x4E430000 or (key.hashCode() and 0xFFF)
+  fun id(key: String) = CARD or (key.hashCode() and 0xFFF)
+  /** The card that stands on the phone now: whoever showed it may be a process of this app that has ended since. */
+  val standing: StatusBarNotification? get() = try { system.activeNotifications.find { it.id shr 16 == CARD shr 16 } } catch (_: RuntimeException) { null }
   private fun resultId(order: String) = 0x4E440000 or (order.hashCode() and 0xFFFF)
 
   private fun touch(action: String, key: String): PendingIntent = PendingIntent.getBroadcast(context, 0,
@@ -156,6 +159,7 @@ class RingNotices(private val context: Context) {
   }
 
   companion object {
+    private const val CARD = 0x4E430000
     /** The phone lets an app sound once a second: a notice that comes sooner stays mute, and one that rings already falls silent. */
     private const val PAUSE = 1_500L
     /** When a notice of the app last made the phone sound. */

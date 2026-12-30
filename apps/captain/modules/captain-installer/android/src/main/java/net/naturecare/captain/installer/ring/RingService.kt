@@ -19,16 +19,26 @@ class RingService : Service() {
 
   override fun onCreate() {
     super.onCreate()
-    ContextCompat.registerReceiver(this, opened, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
+    // The part of the phone that draws the lock says this, and it is another app to Android: a receiver closed to others never hears it. No app can
+    // say it in its place.
+    ContextCompat.registerReceiver(this, opened, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED)
   }
-  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int { ringer.serve(this); return START_STICKY }
+  /** The phone has seen a card since it last started this service. */
+  private var seen = false
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int { seen = false; ringer.serve(this); return START_STICKY }
   override fun onDestroy() { unregisterReceiver(opened); ringer.left(this); super.onDestroy() }
   override fun onBind(intent: Intent?): IBinder? = null
 
   /** False when the phone does not allow it: brought back by the system, the service may not come to the front again. */
-  fun show(id: Int, notice: Notification): Boolean = try {
-    ServiceCompat.startForeground(this, id, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); true
-  } catch (problem: RuntimeException) { NativeDiagnostics.capture(problem, "ring.foreground"); false }
+  fun show(id: Int, notice: Notification): Boolean {
+    seen = true
+    return try { ServiceCompat.startForeground(this, id, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); true }
+    catch (problem: RuntimeException) { NativeDiagnostics.capture(problem, "ring.foreground"); false }
+  }
 
-  fun finish() { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
+  /** The phone ends the whole app when a service leaves before it has shown a card, so one whose offer is already gone shows [nothing] first. */
+  fun finish(id: Int, nothing: () -> Notification) {
+    if (!seen) show(id, nothing())
+    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf()
+  }
 }

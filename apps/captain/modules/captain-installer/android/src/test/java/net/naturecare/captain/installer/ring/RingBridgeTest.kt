@@ -183,6 +183,16 @@ class RingBridgeTest {
     bridge.hear("bell"); arrives(); bridge.hear("beat")
     assertFalse("a real offer is the only thing heard", bridge.heard)
   }
+  /** Found by an independent reader (30 December 2026): the end of the tone he listened to ended the shaking of the offer that had begun to ring. */
+  @Test fun anOfferEndsTheToneHeListensToAndShakesOnByItself() {
+    val phone = shadowOf(app.getSystemService(android.os.VibratorManager::class.java).defaultVibrator)
+    ringer.starter = { }
+    bridge.hear("bell"); assertTrue(bridge.heard && phone.isVibrating)
+    arrives(); org.robolectric.Robolectric.buildService(RingService::class.java).create().startCommand(0, 1)
+    assertEquals(Voice(sounds = true, shakes = true), ringer.sound.voice); assertFalse("one tone at a time", bridge.heard)
+    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(5000))
+    assertTrue(ringer.sound.voice.sounds); assertTrue("the phone still shakes", phone.isVibrating)
+  }
   @Test fun theTrialWaitsUntilThePhoneIsLocked() {
     assertTrue(bridge.tryOut(6000.0))
     assertEquals(mapOf("soon" to true), bridge.state())
