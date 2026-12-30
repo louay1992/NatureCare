@@ -13,7 +13,9 @@ export function signedText(sign: string, text: string) { return /^0(\D|$)/.test(
 export const signed = (n: number, m: (n: number) => string) => signedText(Number(n) > 0 ? "+" : "−", m(Math.abs(Number(n))));
 
 /** A moment inside a line: «3:32 م» never breaks between its hour and its half of the day. */
-export const moment = (at: string) => when(at).replace(/ (ص|م)(?=\s|$)/g, "\u00a0$1");
+const whole = (text: string) => text.replace(/ (ص|م)(?=\s|$)/g, "\u00a0$1");
+export const moment = (at: string | number) => whole(when(at));
+export const hour = (at: string | number) => whole(clock(at));
 
 export type Say = {
   /** An amount with its currency, or dots. */ m: (n: number) => string;

@@ -6,7 +6,6 @@ import * as Clipboard from "expo-clipboard";
 import { Facts, Field, Hands, L, LeafButton, LeafPage, MoneyLead, Note, PageScroll, PaperPage, Row, Rows, Section, SumPanel, useLeaf, type LeafTone } from "@naturecare/ui";
 import { MoneyWindow, RunButton, moment, signedText, useSay, useShown, type Say } from "./MoneyKit";
 import { requestState, type PaymentProof, type PaymentRequestRow, type PaymentRequestsBalance, type RequestDraft, type RequestScope } from "../domain/payment-requests";
-import { when } from "../domain/operations34";
 
 export const scopeNames: Record<RequestScope, string> = { delivery: "عهدة التوصيل", shipping: "رصيد الشحن" };
 /** Each way of paying: how it is chosen, what he did with it, and its short name. */
@@ -67,8 +66,8 @@ export function PaymentPage({ row, fresh, hidden, currency, readonly, onBack, on
   onProof: (proof: PaymentProof) => Promise<void>; onCancel: (row: PaymentRequestRow) => Promise<void>; onAgain: () => void;
 }) {
   const { hide, eye } = useShown(hidden), say = useSay(currency, hide), f = fateOf(row), it = row.kind === "expense", pending = row.status === "pending", [asking, setAsking] = useState(false);
-  const sentence = pending ? `${fresh ? (it ? "سُجّل الآن" : "سُجّلت الآن") : `${it ? "سجّلته" : "أرسلتها"} ${when(row.created_at)}`}. لم تنقص عهدتك بعد، والمبلغ محجوز حتى القرار.`
-    : row.status === "rejected" ? `${row.reason ? `السبب: ${row.reason}. ` : ""}لم تتغيّر عهدتك.` : row.status === "approved" ? `نقصت بها عهدتك، ${when(row.decided_at || row.created_at)}` : row.status === "cancelled" ? "لم تتغيّر عهدتك." : undefined;
+  const sentence = pending ? `${fresh ? (it ? "سُجّل الآن" : "سُجّلت الآن") : `${it ? "سجّلته" : "أرسلتها"} ${moment(row.created_at)}`}. لم تنقص عهدتك بعد، والمبلغ محجوز حتى القرار.`
+    : row.status === "rejected" ? `${row.reason ? `السبب: ${row.reason}. ` : ""}لم تتغيّر عهدتك.` : row.status === "approved" ? `نقصت بها عهدتك، ${moment(row.decided_at || row.created_at)}` : row.status === "cancelled" ? "لم تتغيّر عهدتك." : undefined;
   return (
     <>
       <LeafPage ground tone={f.ground} testID={fresh ? "payment-request-done" : "payment-page"} title={it ? `مصروف العمل ${row.request_no}` : `دفعتك ${row.request_no}`} titleTestID="page-title" sub={`${it ? "لغير الإدارة" : "منك إلى الإدارة"}، ${scopeNames[row.scope]}`}
@@ -76,7 +75,7 @@ export function PaymentPage({ row, fresh, hidden, currency, readonly, onBack, on
           label={f.label} end={eye()} value={row.amount} hidden={hide} currency={currency} sentence={sentence} /></View>}
         foot={row.status === "rejected" ? <LeafButton testID="payment-again" icon="edit" label="صحّحه وأرسله من جديد" disabled={readonly} onPress={onAgain} /> : <LeafButton kind="second" label={pending ? "حسناً، أنتظر القرار" : "حسناً"} onPress={onBack} />}>
         <View style={{ gap: 10 }}>
-          <Facts items={[{ label: "الطريقة", value: wayOf(row), words: true }, { label: it ? "سجّلته" : "سدّدتها", value: when(row.created_at), words: true }, { label: "تُخصم من", value: scopeNames[row.scope], words: true },
+          <Facts items={[{ label: "الطريقة", value: wayOf(row), words: true }, { label: it ? "سجّلته" : "سدّدتها", value: moment(row.created_at), words: true }, { label: "تُخصم من", value: scopeNames[row.scope], words: true },
             !!row.note && { label: it ? "المصروف" : "ملاحظتك", value: row.note, words: true }, { label: "الصورة", value: row.proof ? "مرفقة" : "دون صورة", words: true }]} />
           <Rows>
             {!!row.proof && <Row testID="payment-proof-open" icon="eye" title="اعرض الصورة" note="تراها أنت والإدارة فقط" disabled={readonly} onPress={() => { if (row.proof) void onProof(row.proof); }} />}
@@ -107,8 +106,8 @@ function CancelWindow({ row, say, onClose, onCancel }: { row: PaymentRequestRow;
 }
 
 /** The last look before it is recorded: what he paid, from which custody, and what the administration's approval will do to it. */
-export function ReviewWindow({ draft, value, scope, electronic, source, tail, total, hidden, currency, busy, readonly, onClose, onConfirm }: {
-  draft: RequestDraft; value: number; scope: RequestScope; electronic: boolean; source: "personal" | "other"; tail?: string; total: number; hidden: boolean; currency: string; busy: boolean; readonly: boolean; onClose: () => void; onConfirm: () => void;
+export function ReviewWindow({ draft, value, scope, electronic, source, tail, owed, hidden, currency, busy, readonly, onClose, onConfirm }: {
+  draft: RequestDraft; value: number; scope: RequestScope; electronic: boolean; source: "personal" | "other"; tail?: string; /** What stands now in the balance it is taken from. */ owed: number; hidden: boolean; currency: string; busy: boolean; readonly: boolean; onClose: () => void; onConfirm: () => void;
 }) {
   const { hide, eye, show } = useShown(hidden), { m, bare } = useSay(currency, hide), it = draft.kind === "expense", way = it ? ways.expense : draft.method === "shamcash" ? ways[electronic ? "shamcash" : "shot"] : ways[draft.method ?? "cash"];
   const note = draft.note.trim();
@@ -124,7 +123,7 @@ export function ReviewWindow({ draft, value, scope, electronic, source, tail, to
         {!it && <Hands way="out" who="الإدارة" done={!electronic} />}
         <SumPanel items={[{ label: "تُخصم من", value: scopeNames[scope], words: true },
           electronic ? { label: "من محفظة", value: source === "personal" ? `الأساسية${tail && !hide ? "، " + tail : ""}` : "أخرى، برمز", words: true } : { label: "الصورة", value: draft.proof ? "مرفقة" : "دون صورة", words: true },
-          { label: "عليك الآن", value: bare(total) }, { label: electronic ? "بعد وصول الحوالة" : "بعد موافقة الإدارة", value: bare(total - value) }]} />
+          { label: scope === "shipping" ? "رصيد الشحن الآن" : "عهدتك الآن", value: bare(owed) }, { label: electronic ? "بعد وصول الحوالة" : "بعد موافقة الإدارة", value: bare(owed - value) }]} />
         <Note icon="hourglass" tone="info" title={electronic ? "لا تنقص عهدتك حتى تصل الحوالة" : "لا تنقص عهدتك بالتسجيل"}>
           {electronic ? source === "personal" ? "حوّل من محفظتك الأساسية فقط، بعد أن تأخذ عنوان محفظة الإدارة في الخطوة التالية." : "تأخذ رمز الدفعة في الخطوة التالية، وتكتبه في ملاحظات شام كاش عند التحويل." : "تنقص عندما توافق الإدارة، ويبقى المبلغ محجوزاً حتى قرارها."}
         </Note>

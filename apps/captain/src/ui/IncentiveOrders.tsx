@@ -11,6 +11,7 @@ import type { Order } from "../domain/types";
 import { nameParts, placeOf } from "../domain/pocket";
 import { classLabel, itemActions, lastResult, type IncentiveAction, type IncentiveItem, type IncentivePage, type OrdersGroup } from "../domain/incentives";
 import { lateFor } from "../domain/incentive-track";
+import { keepNumbers } from "../domain/money-view";
 import { Failure, LinesLoading, MoneyWindow, RunButton, moment } from "./MoneyKit";
 import { ChipLine } from "./Period";
 import { Empty } from "./primitives";
@@ -98,7 +99,7 @@ function Affecting({ item, open, readonly, now, known, names, currency, hidden, 
   ].filter((x) => x !== null);
   return (
     <View testID={"incentive-item-" + item.order_no} style={{ paddingBottom: actions.length > 2 ? 10 : 0 }}>
-      <OrderRow no={item.order_no} name={order ? nameParts(name, names) : name} place={place || undefined} amount={order && due > 0 && !waits ? (hidden ? "••••" : money(due, "").trim()) : undefined} lines={lines} label={[`الطلب ${item.order_no}`, name, place, ...lines.map((x) => x.text)].filter(Boolean).join("، ")} onPress={() => onRun("details", item)}
+      <OrderRow no={item.order_no} name={order ? nameParts(name, names) : name} place={keepNumbers(place) || undefined} amount={order && due > 0 && !waits ? (hidden ? "••••" : money(due, "").trim()) : undefined} lines={lines} label={[`الطلب ${item.order_no}`, name, place, ...lines.map((x) => x.text)].filter(Boolean).join("، ")} onPress={() => onRun("details", item)}
         tools={waits && actions.includes("call") ? <RoundButton testID={"incentive-call-" + item.order_no} icon="phone" label={`اتصل بخصوص الطلب ${item.order_no}`} disabled={!can} onPress={() => onRun("call", item)} /> : undefined} />
       {actions.length > 2 && (
         <View style={{ flexDirection: "row-reverse", gap: 10, marginTop: 4 }}>

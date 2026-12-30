@@ -9,7 +9,8 @@ import { useUITheme } from "../theme";
 import { Amount } from "./Amount";
 import { DewButton, LeafButton } from "./Button";
 import { alpha, toneOf, useLeaf, type LeafTone } from "./colors";
-import { POUNDS } from "./figures";
+import { POUNDS, sizeWithin, widthOf } from "./figures";
+import { SkeletonBlock } from "../Skeleton";
 import { useDew } from "./Ground";
 import { useOnLeaf } from "./onLeaf";
 import { Lit, Squeeze } from "./press";
@@ -92,10 +93,10 @@ export function Hands({ way, who, done, verb, testID, style }: {
 export function Flow({ from, to, label = "عهدتك", done, say, format, testID }: {
   from: number; to: number; label?: string; done?: boolean; say?: string; /** Writes an amount: without its currency, and as dots while he hides them. */ format: (value: number) => string; testID?: string;
 }) {
-  const c = useLeaf(), onGround = useOnGround(), { width } = useWindowDimensions(), letters = useLetters(), size = width <= 345 && isBig(letters) ? 17 : 24;
+  const c = useLeaf(), onGround = useOnGround(), letters = useLetters(), room = (usePageWidth() - 36 - 40) / 2 - 2, size = sizeWithin(Math.max(widthOf(format(from)), widthOf(format(to))), room, 24, letters);
   const part = (name: string, value: number) => (
     <View style={{ flex: 1, minWidth: 0 }} accessible accessibilityLabel={`${name}: ${format(value)}`}>
-      <L center size={14} color={c.muted}>{name}</L><L center size={size} weight={800} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{value === 0 ? "لا شيء" : format(value)}</L>
+      <L center size={14} color={c.muted}>{name}</L><L center size={size} weight={800}>{value === 0 ? "لا شيء" : format(value)}</L>
     </View>
   );
   return (
@@ -150,14 +151,14 @@ export function Reaches({ items, style }: { items: (Reach | false | null | undef
 }
 
 /** A surface with one figure of its own beside another: what is his and what is not. Two stand beside each other, one under the other in large letters. */
-export function Pocket({ title, value, word, hidden, currency = POUNDS, note, mine, onPress, label, hint, testID, half }: {
-  title: string; value?: number; word?: string; hidden?: boolean; currency?: string; note?: string; /** His own money: in the app's colour. */ mine?: boolean; onPress?: () => void; label?: string; hint?: string; testID?: string; /** Another stands beside it. */ half?: boolean;
+export function Pocket({ title, value, word, hidden, currency = POUNDS, note, mine, onPress, label, hint, testID, half, loading }: {
+  title: string; value?: number; word?: string; hidden?: boolean; currency?: string; note?: string; /** His own money: in the app's colour. */ mine?: boolean; onPress?: () => void; label?: string; hint?: string; testID?: string; /** Another stands beside it. */ half?: boolean; /** The figure is on its way: its place, never a zero. */ loading?: boolean;
 }) {
   const c = useLeaf(), { width } = useWindowDimensions(), big = isBig(useLetters()), room = usePageWidth(), pad = width <= 374 ? 14 : 16;
   const inside = (
     <>
       <L weight={600} style={{ lineHeight: undefined }}>{title}</L>
-      {word !== undefined ? <L size={17} weight={800}>{word}</L> : <Amount value={value ?? 0} hidden={hidden} currency={hidden ? "" : currency} size={width <= 374 ? 20 : 25} room={(half && !big ? (room - 10) / 2 : room) - 2 * pad} color={mine ? c.primary : c.text} name={title} />}
+      {loading ? <SkeletonBlock width="62%" height={24} style={{ marginVertical: 6 }} /> : word !== undefined ? <L size={17} weight={800}>{word}</L> : <Amount value={value ?? 0} hidden={hidden} currency={hidden ? "" : currency} size={width <= 374 ? 20 : 25} room={(half && !big ? (room - 10) / 2 : room) - 2 * pad} color={mine ? c.primary : c.text} name={title} />}
       {!!note && <L size={13} color={c.muted} style={{ marginTop: "auto", lineHeight: undefined }}>{note}</L>}
     </>
   );
@@ -203,14 +204,17 @@ export function OptionCard({ title, note, on, onPress, name, testID, disabled, e
 
 /** What he should find, what he counted, and what lies between: the third part says it in colour and in words. */
 export function ThreeParts({ parts, testID }: { parts: { label: string; value: string; tone?: "bad" | "warn" | "good"; testID?: string }[]; testID?: string }) {
-  const c = useLeaf(), big = isBig(useLetters()), { width } = useWindowDimensions();
+  const c = useLeaf(), letters = useLetters(), { width } = useWindowDimensions(), pad = width <= 345 ? 8 : 12, room = usePageWidth() - 18;
+  // An amount stands whole: smaller where the three share a narrow line, and on two lines before it would be hard to read.
+  const wide = Math.max(...parts.filter((x) => /\d/.test(x.value)).map((x) => widthOf(x.value)), 1), beside = sizeWithin(wide, room / 3.15 - 2 * pad, 17, letters), big = isBig(letters) || beside < 13;
+  const size = big ? sizeWithin(wide, room / 2 - 2 * pad, 17, letters) : beside;
   return (
     <View testID={testID} style={{ flexDirection: "row-reverse", flexWrap: big ? "wrap" : "nowrap", gap: 4, padding: 5, backgroundColor: c.wash, borderRadius: PANEL }}>
       {parts.map((x, i) => {
         const last = i === parts.length - 1, t = x.tone ? toneOf(c, x.tone) : null;
         return (
-          <View key={x.label} testID={x.testID} accessible accessibilityLabel={`${x.label}: ${x.value}`} style={[{ flexGrow: last ? 1.15 : 1, flexBasis: big ? (last ? "100%" : "45%") : 0, minWidth: 0, paddingVertical: 10, paddingHorizontal: width <= 345 ? 8 : 12, borderRadius: 20 }, last && { borderBottomLeftRadius: 7 }, t && { backgroundColor: t.fill }]}>
-            <L size={13} color={t?.ink ?? c.muted}>{x.label}</L><L size={17} weight={700} color={t?.ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{x.value}</L>
+          <View key={x.label} testID={x.testID} accessible accessibilityLabel={`${x.label}: ${x.value}`} style={[{ flexGrow: last ? 1.15 : 1, flexBasis: big ? (last ? "100%" : "45%") : 0, minWidth: 0, paddingVertical: 10, paddingHorizontal: pad, borderRadius: 20 }, last && { borderBottomLeftRadius: 7 }, t && { backgroundColor: t.fill }]}>
+            <L size={13} color={t?.ink ?? c.muted}>{x.label}</L><L size={size} weight={700} color={t?.ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{x.value}</L>
           </View>
         );
       })}
@@ -224,23 +228,24 @@ export function NoteLine({ note, count, worth, onCount, most = 9999, disabled, t
   box?: (input: React.ElementRef<typeof TextInput> | null) => void; onNext?: () => void; onHaptic?: (kind: "selection") => void;
 }) {
   const c = useLeaf(), { font } = useUITheme(), { width } = useWindowDimensions(), letters = useLetters(), big = isBig(letters), narrow = width <= 345, on = count > 0, name = label ?? `فئة ${note}`, [focused, setFocused] = useState(false);
+  const face = narrow ? 68 : 88, gap = narrow ? 6 : 14, field = 48 * Math.min(letters, 1.3), wide = widthOf(worth || "0"), room = usePageWidth() - face - 2 * gap - 98 - field, sum = sizeWithin(wide, room, 17, letters);
   // It moves with the step itself: a held button is ahead of the next drawing.
   const now = useRef(count);
   useEffect(() => { now.current = count; }, [count]);
   const step = (by: number, felt = true) => { const next = Math.min(most, Math.max(0, now.current + by)); if (next === now.current) return; now.current = next; if (felt) onHaptic?.("selection"); onCount(next); };
   const value = (text: string) => { const n = Math.min(most, Number(text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 4)) || 0); now.current = n; onCount(n); };
   return (
-    <View testID={testID} style={[rtlRow, { minHeight: 64, paddingVertical: 6, gap: narrow ? 10 : 14, flexWrap: big ? "wrap" : "nowrap" }]}>
-      <View accessible accessibilityLabel={name} style={{ width: narrow ? 74 : 88, height: narrow ? 44 : 48, borderRadius: 14, borderBottomLeftRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.action : c.tint }}>
+    <View testID={testID} style={[rtlRow, { minHeight: 64, paddingVertical: 6, gap, flexWrap: big ? "wrap" : "nowrap" }]}>
+      <View accessible accessibilityLabel={name} style={{ width: face, height: narrow ? 44 : 48, borderRadius: 14, borderBottomLeftRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.action : c.tint }}>
         <View pointerEvents="none" style={{ position: "absolute", top: 5, bottom: 5, left: 5, right: 5, borderRadius: 9, borderBottomLeftRadius: 4, borderWidth: 1.5, borderColor: on ? "#FFFFFF" : c.primary, opacity: on ? 0.4 : 0.26 }} />
-        <L weight={700} size={narrow ? 18 : 20} color={on ? "#FFFFFF" : c.primary} maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ writingDirection: "ltr", lineHeight: undefined }}>{note.toLocaleString("en-US")}</L>
+        <L weight={700} size={narrow ? 16 : 20} color={on ? "#FFFFFF" : c.primary} maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ writingDirection: "ltr", lineHeight: undefined }}>{note.toLocaleString("en-US")}</L>
       </View>
-      <View style={{ flex: 1, minWidth: 40 }}><L testID={testID ? testID + "-sum" : undefined} size={on ? 17 : 15} weight={on ? 700 : 400} color={on ? c.text : c.muted} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{on ? worth ?? "" : "لا أوراق"}</L></View>
+      <View style={{ flex: 1, minWidth: big && on ? Math.ceil(wide * 15 * letters) : 40 }}><L testID={testID ? testID + "-sum" : undefined} size={on ? (big ? 15 : sum) : 15} weight={on ? 700 : 400} color={on ? c.text : c.muted} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{on ? worth ?? "" : "لا أوراق"}</L></View>
       <View style={[rtlRow, leaf("key"), { backgroundColor: c.tint, boxShadow: focused ? `inset 0px 0px 0px 2px ${c.action}` : undefined }]}>
         <NoteStep icon="minus" name={`أنقص ورقة ${name}`} enabled={!disabled && on} onStep={(felt) => step(-1, felt)} testID={testID ? testID + "-less" : undefined} />
         <TextInput ref={box} accessibilityLabel={`عدد أوراق ${name}`} testID={testID ? testID + "-count" : undefined} editable={!disabled} keyboardType="number-pad" inputMode="numeric" selectTextOnFocus value={count ? String(count) : ""} placeholder="0" placeholderTextColor={c.muted} onChangeText={value} maxLength={4}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} returnKeyType={onNext ? "next" : "done"} submitBehavior={onNext ? "submit" : "blurAndSubmit"} onSubmitEditing={onNext} maxFontSizeMultiplier={1.2} selectionColor={c.action}
-          style={{ width: (narrow ? 40 : 48) * Math.min(letters, 1.3), height: 50, padding: 0, textAlign: "center", color: c.text, fontFamily: font.bold, fontSize: 20 * Math.min(letters, 1.25), fontWeight: font.bold ? "normal" : "700", ...({ outlineStyle: "none" } as object) }} />
+          style={{ width: field, height: 50, padding: 0, textAlign: "center", color: c.text, fontFamily: font.bold, fontSize: 20 * Math.min(letters, 1.25), fontWeight: font.bold ? "normal" : "700", ...({ outlineStyle: "none" } as object) }} />
         <NoteStep icon="plus" name={`زد ورقة ${name}`} enabled={!disabled && count < most} onStep={(felt) => step(1, felt)} testID={testID ? testID + "-more" : undefined} />
       </View>
     </View>
@@ -307,7 +312,7 @@ export function CashTask({ icon, does, tone, name, amount, place, marks, onPress
   icon: string; /** One word: «ادفع». */ does: string; tone?: LeafTone; name: string; /** Without its currency. */ amount?: string; place?: string; marks?: (TaskMark | false | null | undefined)[];
   onPress: () => void; label?: string; onCall?: () => void; callName?: string; testID?: string; callID?: string;
 }) {
-  const c = useLeaf(), { width } = useWindowDimensions(), big = isBig(useLetters()), t = toneOf(c, tone), wide = width <= 374 ? 54 : 58, said = (marks ?? []).filter(Boolean) as TaskMark[];
+  const c = useLeaf(), { width } = useWindowDimensions(), letters = useLetters(), big = isBig(letters), t = toneOf(c, tone), /* Large letters on a narrow phone: the amount goes under the name instead of breaking it. */ under = big || letters * 345 > width * 1.12, wide = width <= 374 ? 54 : 58, said = (marks ?? []).filter(Boolean) as TaskMark[];
   return (
     <View style={[rtlRow, { gap: width <= 345 ? 6 : 10 }]}>
       <Lit testID={testID} onPress={onPress} accessibilityRole="button" accessibilityLabel={label ?? [does, name, amount, place, ...said.map((x) => x.text)].filter(Boolean).join("، ")} style={{ flex: 1, minWidth: 0, flexDirection: "row-reverse", alignItems: "flex-start", gap: width <= 374 ? 11 : 14, paddingVertical: 11, minHeight: 78 }}>
@@ -315,9 +320,9 @@ export function CashTask({ icon, does, tone, name, amount, place, marks, onPress
           <LeafIcon name={icon} size={22} color={t.ink} /><L center size={12} weight={700} color={t.ink} style={{ lineHeight: undefined }}>{does}</L>
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={big ? undefined : [rtlRow, { alignItems: "flex-start", gap: 8 }]}>
-            <L size={17} weight={700} style={big ? undefined : { flex: 1, minWidth: 0 }}>{name}</L>
-            {!!amount && <L size={17} weight={700} end={!big} style={{ flexShrink: 0, writingDirection: "ltr", fontVariant: ["tabular-nums"] }}>{amount}</L>}
+          <View style={under ? undefined : [rtlRow, { alignItems: "flex-start", gap: 8 }]}>
+            <L size={17} weight={700} style={under ? undefined : { flex: 1, minWidth: 0 }}>{name}</L>
+            {!!amount && <L size={17} weight={700} end={!under} style={{ flexShrink: 0, writingDirection: "ltr", fontVariant: ["tabular-nums"] }}>{amount}</L>}
           </View>
           {!!place && <L size={14} color={c.muted}>{place}</L>}
           {said.map((x) => {

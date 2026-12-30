@@ -5,7 +5,7 @@ import { Keys, L, LeafButton, LeafPage, MoneyLead, MoneyRow, Note, PageScroll, P
 import { ORDERS, countAr } from "../domain/arabic";
 import { cashPaid, walletFee } from "../domain/model";
 import { accountFigures, dayWords, groupDays } from "../domain/money-view";
-import { clock, damascusDay, shiftDay, when } from "../domain/operations34";
+import { damascusDay, shiftDay } from "../domain/operations34";
 import type { Snapshot, Statement } from "../domain/types";
 import { api } from "../services/api";
 import { vault } from "../services/vault";
@@ -14,7 +14,7 @@ import { useHouseTools } from "./Shell";
 import { Empty } from "./primitives";
 import { AccountLead, LeadActions, Ways, type AccountWays } from "./Finance";
 import { DayBars } from "./FinanceWindows";
-import { EyeTool, Failure, LinesLoading, signed, useSay } from "./MoneyKit";
+import { EyeTool, Failure, LinesLoading, signed, useSay, moment, hour } from "./MoneyKit";
 
 export type Before = "orders" | "pay" | "fees";
 const names: Record<Before, string> = { orders: "الطلبات المسلّمة", pay: "الدفعات المسددة", fees: "أجور التوصيل" };
@@ -26,10 +26,10 @@ export function AccountScreen({ data, hidden, contact, version, refresh, pickups
   const [days] = useState(() => { const today = damascusDay(); return Array.from({ length: 7 }, (_, i) => shiftDay(today, -i)); });
   const done = data.orders.filter((o) => o.status === "delivered" && o.delivered_at).map((o) => damascusDay(o.delivered_at!));
   return (
-    <LeafPage testID="account-screen" title="حسابي" titleTestID="page-title" tone={figures?.state === "clear" ? "done" : figures?.state === "theirs" ? "free" : ""} sub={data.savedAt ? "محدّث " + clock(data.savedAt) : undefined} tools={[<EyeTool key="eye" hidden={hidden} onPress={onToggleHidden} />, bell]} refresh={refresh}
+    <LeafPage testID="account-screen" title="حسابي" titleTestID="page-title" tone={figures?.state === "clear" ? "done" : figures?.state === "theirs" ? "free" : ""} sub={data.savedAt ? "محدّث " + hour(data.savedAt) : undefined} tools={[<EyeTool key="eye" hidden={hidden} onPress={onToggleHidden} />, bell]} refresh={refresh}
       lead={<AccountLead figures={figures} say={say} ready={!!figures} failed={!figures} />} action={<LeadActions owed={!figures || figures.owed > 0} onPay={ways.onPay} onLedger={() => onLedger("orders")} name="الطلبات المسلّمة" />}>
       <View style={{ gap: 12 }}>
-        <Pocket mine testID="wages-card" title="لك أنت" value={Number(b?.fees_total ?? 0)} hidden={hidden} currency={currency} note="أجور توصيلك، وليست مما عليك" label={`أجورك: ${say.m(Number(b?.fees_total ?? 0))}`} onPress={() => onLedger("fees")} />
+        <Pocket mine testID="wages-card" title="لك أنت" value={Number(b?.fees_total ?? 0)} word={b ? undefined : "لم تصل بعد"} hidden={hidden} currency={currency} note="أجور توصيلك، وليست مما عليك" label={`أجورك: ${b ? say.m(Number(b.fees_total ?? 0)) : "لم تصل بعد"}`} onPress={() => onLedger("fees")} />
         <Keys label="أفعال على العهدة" items={[
           { icon: "edit", label: "سجّل مصروفاً", name: "سجّل مصروف عمل دفعته لغير الإدارة", testID: "quick-expense", onPress: ways.onExpense },
           !!ways.onPeer && { icon: "swap", label: "نقد لكابتن", name: "سلّم نقداً لكابتن", testID: "finance-peer-transfer", onPress: ways.onPeer },
@@ -47,7 +47,7 @@ export function AccountScreen({ data, hidden, contact, version, refresh, pickups
           </Rows>
           <DayBars today={days[0]} days={days.map((day) => ({ day, delivered: done.filter((x) => x === day).length }))} />
           <Section title="آخر الدفعات" />
-          {data.payments.length ? data.payments.slice(0, 5).map((p) => <MoneyRow key={p.id} title="دفعة مسددة" lines={[when(p.created_at), p.note]} amount={say.bare(Number(p.amount))} />) : <L color={c.muted}>لا دفعات بعد.</L>}
+          {data.payments.length ? data.payments.slice(0, 5).map((p) => <MoneyRow key={p.id} title="دفعة مسددة" lines={[moment(p.created_at), p.note]} amount={say.bare(Number(p.amount))} />) : <L color={c.muted}>لا دفعات بعد.</L>}
         </>
       } />
       <L center size={13} color={c.muted} style={{ marginTop: 24 }}>{data.captain.name}، {contact}</L><L center size={13} color={c.muted}>{version}</L>
@@ -98,10 +98,10 @@ export function LedgerScreen({ data, section, hidden, readonly, onBack, onOrder 
         {loading && <LinesLoading label="جارٍ تحميل كشف الحساب الكامل" count={records.length ? 1 : 3} />}
         {days.map((g) => (
           <View key={g.day}><Section title={dayWords(g.day, today)} end={say.m(g.net)} />
-            {g.rows.map(({ r }) => <MoneyRow key={r.id} title={title(r)} lines={[clock(at(r)), r.note]} amount={say.bare(amount(r))} onPress={still(r) ? undefined : () => onOrder(r.order_id || r.id)} />)}</View>
+            {g.rows.map(({ r }) => <MoneyRow key={r.id} title={title(r)} lines={[hour(at(r)), r.note]} amount={say.bare(amount(r))} onPress={still(r) ? undefined : () => onOrder(r.order_id || r.id)} />)}</View>
         ))}
         {ordered.length > limit && <LeafButton label="اعرض المزيد" kind="second" onPress={() => setLimit(limit + 50)} style={{ marginTop: 16 }} />}
-        {!loading && !records.length && <Empty icon="receipt" title="لا شيء هنا بعد" detail="يظهر هنا مع أول تسليم أو دفعة." />}
+        {!loading && !error && !records.length && <Empty icon="receipt" title="لا شيء هنا بعد" detail="يظهر هنا مع أول تسليم أو دفعة." />}
       </PageScroll>
     </PaperPage>
   );

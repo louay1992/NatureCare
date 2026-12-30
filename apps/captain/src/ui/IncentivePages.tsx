@@ -48,7 +48,7 @@ export function TierTrack({ tiers, ratio, ghost, testID }: { tiers: Tier[]; rati
 /** What the leaf says while a cycle runs: his tier, how many of how many, and how long is left. */
 export function CycleLead({ sm, tiers, ends, now }: { sm: IncentiveSummary; tiers: Tier[]; ends: string; now: number }) {
   const dew = useDew(), room = usePageWidth(), letters = useLetters(), none = !sm.denominator, next = untilNext(sm), big = isBig(letters);
-  const word = none ? "لا طلبات بعد" : sm.tier ? sm.tier.name : percent(sm.ratio_display), flower = big ? 0 : Math.min(108, room * 0.28), size = Math.min(56, (room - flower - 14) / (word.length * (none ? 0.56 : 0.5) * letters));
+  const word = none ? "لا طلبات بعد" : sm.tier ? sm.tier.name : percent(sm.ratio_display), flower = big ? 0 : Math.min(108, room * 0.28), size = Math.min(56, (room - flower - 14) / (word.length * (none ? 0.56 : 0.17 + 2.85 / word.length) * letters));
   return (
     <View testID="incentive-hero" style={{ paddingTop: 6 }}>
       <View style={[rtlRow, { gap: 12, alignItems: "center" }]}>

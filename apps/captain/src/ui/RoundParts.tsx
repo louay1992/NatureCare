@@ -4,12 +4,12 @@ import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Ground, L, LeafButton, MoneyLead, OrderRow, Row, Rows, Section, StateWord, SumPanel, ThreeParts, useLeaf, type Fact, type NumberTone, type OrderLine } from "@naturecare/ui";
 import { Empty } from "./primitives";
-import { MoneyWindow, signed, type Say } from "./MoneyKit";
+import { MoneyWindow, signed, hour, type Say } from "./MoneyKit";
 import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { MOVES } from "../domain/money-view";
 import { statusLook } from "../domain/model";
 import { heldLines, moneyWith, ownMoney, pendingCount, shamExpected, stillInRound, wageLines, type GapReason } from "../domain/round-count";
-import { clock, roundMoneyRows, windowLabel, type CashCount, type RoundLine, type RoundMethod, type RoundSummary, type RoundWages } from "../domain/operations34";
+import { roundMoneyRows, windowLabel, type CashCount, type RoundLine, type RoundMethod, type RoundSummary, type RoundWages } from "../domain/operations34";
 import type { Order } from "../domain/types";
 
 /** The first thing he reads: what must be with him, or what must have been. */
@@ -111,7 +111,7 @@ export function RoundList({ kind, round, open = [], later = [], say, onOrder, on
         <View style={{ gap: 8 }}>
           {/* These two stand in the statement: the list adds up to them. */}
           <SumPanel items={[{ label: "دخل عهدتك منها", value: m(Number(round.money.collections)) }, round.wages && { label: "أجورك منها", value: m(Number(round.wages.orders)) }]} />
-          <View>{round.delivered.map((x) => row(x.order_id, x.order_no, x.customer, [clock(x.at), x.method && methodText[x.method]].filter(Boolean).join("، "),
+          <View>{round.delivered.map((x) => row(x.order_id, x.order_no, x.customer, [hour(x.at), x.method && methodText[x.method]].filter(Boolean).join("، "),
             { amount: Number(x.amount) < 0 ? signed(x.amount, bare) : bare(x.amount), tone: "done", lines: x.fee ? [{ icon: "wallet", tone: "quiet", text: `أجرتك ${m(x.fee)}` }] : undefined }))}</View>
         </View>
       )}
@@ -126,7 +126,7 @@ export function RoundList({ kind, round, open = [], later = [], say, onOrder, on
         {round.returns.map((x) => row(x.order_id, x.order_no, x.customer, countAr(x.pieces, PIECES), { tone: "off", lines: [{ icon: "undo", tone: "bad", text: x.status === "returned" ? "مرتجع" : "ملغى" }] }))}</View>}
       {kind === "pending" && !empty && (
         <Rows>
-          {payments.map((x) => <Row key={x.id} testID={"round-item-" + x.id} icon="hourglass" title={`${x.label} رقم ${x.request_no}`} note={`${clock(x.at)}، تؤكدها الإدارة. سدّدتها، فلا تعدّها مع نقدك`} end={bare(x.amount)} onPress={onPayments && leave(onPayments)} />)}
+          {payments.map((x) => <Row key={x.id} testID={"round-item-" + x.id} icon="hourglass" title={`${x.label} رقم ${x.request_no}`} note={`${hour(x.at)}، تؤكدها الإدارة. سدّدتها، فلا تعدّها مع نقدك`} end={bare(x.amount)} onPress={onPayments && leave(onPayments)} />)}
           {peers.map((x) => <Row key={x.id} testID={"round-item-" + x.id} icon="swap" title={`${x.direction === "in" ? "من" : "إلى"} ${x.party || "كابتن آخر"}`}
             note={[`${x.kind === "stock" ? "مناقلة بضاعة" : "تحويل نقد"} \u2068${x.reference}\u2069`, pendingCount(x)].filter(Boolean).join("، ")} end={x.kind === "cash" && x.amount != null ? bare(x.amount) : undefined}
             onPress={onPeer && leave(() => onPeer(x.kind === "stock" ? "stock" : "cash", x.id))} />)}

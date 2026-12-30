@@ -11,7 +11,7 @@ import type { api as captainApi } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
 import { countAr, type CountForms } from "../domain/arabic";
 import {
-  applicableScope, draftErrors, firstDraftError, keepForPickups, lostReply, noteLabel, notePlaceholder, parseAmount, proofNeed, requestRefusal, requestRoom, requestTitle, rowState, showScope, submittedText, transferMethods,
+  applicableScope, draftErrors, firstDraftError, keepForPickups, lostReply, noteLabel, notePlaceholder, parseAmount, proofNeed, requestRefusal, requestRoom, rowState, showScope, submittedText, transferMethods,
   type DraftField, type PaymentProof, type PaymentRequestRow, type PaymentRequestsPage, type RequestDraft, type RequestKind, type RequestScope, type TransferMethod,
 } from "../domain/payment-requests";
 import type { Withdrawal } from "../domain/types";
@@ -174,7 +174,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
   }
   async function cancel(row: PaymentRequestRow) {
     try { await api.cancelPaymentRequest(row.id); } catch (e) { throw new Error(requestRefusal(e)); }
-    onNotice?.("أُلغي الطلب " + requestTitle(row) + ". لم يُخصم شيء من رصيدك.");
+    onNotice?.(`ألغيت ${row.kind === "expense" ? "تسجيل المصروف" : "تسجيل الدفعة"} ${row.request_no}. لم تتغيّر عهدتك.`);
     setDone((was) => (was?.id === row.id ? { ...was, status: "cancelled" } : was));
     onChanged?.();
     await load();
@@ -211,7 +211,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
             onSend={send} onLink={() => { setLinkError(""); setLinking(true); }} onRefresh={load} />
         )}
       </InnerPages>
-      {review && value !== null && !!balance && <ReviewWindow draft={draftNow} value={value} scope={scope} electronic={electronic} source={source} tail={page?.tsa_primary?.slice(-4)} total={balance.total} hidden={hidden} currency={currency} busy={sending} readonly={readonly} onClose={() => { if (!submitting.current) setReview(false); }} onConfirm={send} />}
+      {review && value !== null && !!balance && <ReviewWindow draft={draftNow} value={value} scope={scope} electronic={electronic} source={source} tail={page?.tsa_primary?.slice(-4)} owed={scope === "shipping" ? balance.shipping : balance.delivery} hidden={hidden} currency={currency} busy={sending} readonly={readonly} onClose={() => { if (!submitting.current) setReview(false); }} onConfirm={send} />}
       {linking && <WalletWindow review={!!page?.tsa_link} busy={sending} error={linkError} readonly={readonly} onClose={() => { if (!submitting.current) setLinking(false); }} onSend={(address) => void link(address)} />}
       {!!payment && (
         <Modal visible transparent onRequestClose={() => { if (!submitting.current) setPayment(null); }}>

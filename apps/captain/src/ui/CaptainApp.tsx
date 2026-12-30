@@ -755,7 +755,7 @@ function AppContent() {
   };
   const navigate = (to: Screen, kind?: ScreenMotionKind) => {
     // A deposit confirmation is on its way to the server: he stays on its screen until the answer (its receipt) shows.
-    if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر وصله هنا."); return; }
+    if (investBusy.current && screen === "invest-deposits" && to !== "invest-deposits") { show("انتظر لحظة: يُسجَّل الإيداع الآن وسيظهر إيصاله هنا."); return; }
     if (clubBusy.current && screen === "club-rewards" && to !== "club-rewards") { show("انتظر حتى تظهر نتيجة التسليم."); return; }
     if (shipBusy.current && screen === "shipping-accounts" && to !== "shipping-accounts") { show("انتظر لحظة حتى يصل رد الخادم على الدفعة."); return; }
     if (exchangeBusy.current && screen === "exchanges" && to !== "exchanges") { show("انتظر حتى يصلك تأكيد المهمة."); return; }

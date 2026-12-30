@@ -6,11 +6,11 @@ import { Facts, Ground, L, LeafButton, MoneyLead, MoneyRow, MoneySteps, Note, Se
 import { api } from "../services/api";
 import { ORDERS, countAr } from "../domain/arabic";
 import { MOVES, dayWords, type Span } from "../domain/money-view";
-import { balanced, custodySteps, investSummary, stepsGap, when, type AccountOverview } from "../domain/operations34";
+import { balanced, custodySteps, investSummary, stepsGap, type AccountOverview } from "../domain/operations34";
 import type { PaymentBreakdown } from "../domain/types";
 import { useLiveRevision } from "../services/liveBus";
 import { PeriodChips, usePeriod, type PeriodState } from "./Period";
-import { Failure, FigureLoading, LinesLoading, MoneyWindow, signedText, useShown, type Say } from "./MoneyKit";
+import { Failure, FigureLoading, LinesLoading, MoneyWindow, signedText, useShown, moment, type Say } from "./MoneyKit";
 
 type LedgerQuery = Span & { kind?: string | null };
 type Ask = { say: Say; start?: Span; onClose: () => void };
@@ -59,7 +59,7 @@ export function HowWindow({ say, start, waiting = 0, reserved = 0, onLedger, onC
               <Ground style={{ paddingVertical: 6, paddingHorizontal: 18 }}><Facts items={[waiting > 0 && { label: "سدّدته وينتظر الموافقة", value: m(waiting) }, reserved > 0 && { label: "سلّمته لكابتن وينتظر تأكيده", value: m(reserved) }]} /></Ground></View>
           )}
           <L size={13} color={c.muted}>طلب القبض ينقص العهدة بقيمته كاملة مرة واحدة.{Number(o.invest_deposits?.total) ? " وإيداع المحفظة يزيدها بما استلمته مرة واحدة." : ""} أجورك خارج هذا الحساب، وما دفعه الزبون للإدارة مباشرة لا يدخله.</L>
-          {!!o.backfilled_until && <L size={13} color={c.muted}>الحركات حتى {when(o.backfilled_until)} منقولة من السجل السابق بقيمها الحالية.</L>}
+          {!!o.backfilled_until && <L size={13} color={c.muted}>الحركات حتى {moment(o.backfilled_until)} منقولة من السجل السابق بقيمها الحالية.</L>}
         </View>
       )}
     </MoneyWindow>

@@ -5,18 +5,18 @@ import { View } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
-import { DayFlower, Facts, Ground, L, LeafButton, MoneyRow, PageScroll, PaperPage, Row, Rows, Section, SumPanel, WordLink, useLeaf } from "@naturecare/ui";
+import { DayFlower, Facts, Ground, L, LeafButton, MoneyRow, PageScroll, PaperPage, Row, Rows, Section, SumPanel, WordLink, useLeaf, usePageWidth } from "@naturecare/ui";
 import { api } from "../services/api";
 import { base64, statementHtml, statementName, statementXlsx } from "../services/exporters";
 import { countAr } from "../domain/arabic";
 import { MOVES, movementTitle, type Span } from "../domain/money-view";
-import { statementKinds, when, type AccountOverview, type StatementDoc } from "../domain/operations34";
+import { statementKinds, type AccountOverview, type StatementDoc } from "../domain/operations34";
 import { CopyButton, Empty } from "./primitives";
 import { InnerPages, useInnerBack } from "./InnerPages";
 import { EntryReceipt } from "./EntryReceipt";
 import { usePeriodOverview } from "./FinanceWindows";
 import { PeriodChips, usePeriod } from "./Period";
-import { Failure, LinesLoading, MovementRow, RunButton, signed, signedText, useSay, type Say } from "./MoneyKit";
+import { Failure, LinesLoading, MovementRow, RunButton, signed, signedText, useSay, moment, type Say } from "./MoneyKit";
 
 type Kind = StatementDoc["kind"];
 const notes: Record<Kind, string> = { all: "كل ما زاد العهدة وما أنقصها", pickups: "ما دفعته للمسوّقات وأجرتك منه", payments: "ما سدّدته للإدارة ومصاريف العمل", wages: "أجورك من التوصيل والقبض، خارج العهدة" };
@@ -50,7 +50,7 @@ function Issued({ doc, words, say, captain }: { doc: StatementDoc; words: string
   const run = (make: () => Promise<void>) => () => { setFailed(""); return make().catch((e) => { setFailed((e as Error).message || "تعذّر تجهيز الملف"); }); };
   return (
     <PaperPage testID="statement-issued" title="كشف صادر" titleTestID="page-title" sub={"\u2068" + doc.reference + "\u2069"} tools={<CopyButton value={doc.reference} label="رقم الكشف" />}
-      foot={<View style={{ flexDirection: "row-reverse", gap: 10 }}><RunButton testID="statement-pdf" label="شارك ملف PDF" icon="share" onPress={run(pdf)} style={{ flex: 1 }} /><RunButton testID="statement-xlsx" label="Excel" name="شارك ملف Excel" kind="second" onPress={run(excel)} /></View>}>
+      foot={<View style={{ flexDirection: "row-reverse", gap: 10 }}><RunButton testID="statement-pdf" label={usePageWidth() < 320 ? "شارك PDF" : "شارك ملف PDF"} name="شارك ملف PDF" icon="share" onPress={run(pdf)} style={{ flex: 1 }} /><RunButton testID="statement-xlsx" label="Excel" name="شارك ملف Excel" kind="second" onPress={run(excel)} /></View>}>
       <PageScroll gap={12}>
         {!!failed && <Failure title="لم يُجهَّز الملف">{failed}</Failure>}
         <Ground testID="statement-doc" style={{ borderRadius: 30, paddingVertical: 20, paddingHorizontal: 18 }}>
@@ -60,7 +60,7 @@ function Issued({ doc, words, say, captain }: { doc: StatementDoc; words: string
           <Facts style={{ marginTop: 8 }} items={doc.kind === "wages" ? [{ label: "أجورك في الفترة", value: m(doc.total_in), total: true }]
             : [{ label: "في البداية", value: bare(doc.opening) }, { label: "زادت", value: signedText("+", bare(doc.total_in)) }, { label: "نقصت", value: signedText("−", bare(doc.total_out)) }, { label: "في النهاية", value: m(doc.closing), total: true }]} />
           <L size={13} color={c.muted} style={{ marginTop: 10 }}>{doc.rows.length ? countAr(doc.rows.length, MOVES) : "لا حركات في هذه الفترة"}</L>
-          <View style={{ marginHorizontal: -16 }}>{rows.map((x, i) => <MoneyRow key={i} title={movementTitle(x)} lines={[when(x.at)]} amount={signed(x.amount, bare)} />)}</View>
+          <View style={{ marginHorizontal: -16 }}>{rows.map((x, i) => <MoneyRow key={i} title={movementTitle(x)} lines={[moment(x.at)]} amount={signed(x.amount, bare)} />)}</View>
           {doc.rows.length > 20 && <WordLink testID="statement-all" label={all ? "اعرض أقل" : `اعرض كل الحركات، ${doc.rows.length}`} onPress={() => setAll(!all)} style={{ justifyContent: "center" }} />}
         </Ground>
       </PageScroll>
@@ -101,7 +101,7 @@ export function StatementScreen({ currency, hidden, captain, start, onBack, onLe
               {!!view && kind !== "wages" && (
                 <View>
                   <Section title="أحدث حركات الفترة" tight end={onLedger && <WordLink testID="statement-ledger" label="كل الحركات" onPress={() => onLedger({ ...period.span, kind: kindOfEntries[kind] })} />} />
-                  {entries.length ? entries.map((r) => <MovementRow key={r.seq} r={r} say={say} brief={when(r.at)} testID={"statement-row-" + r.seq} onPress={() => setReceipt(r.seq)} />)
+                  {entries.length ? entries.map((r) => <MovementRow key={r.seq} r={r} say={say} brief={moment(r.at)} testID={"statement-row-" + r.seq} onPress={() => setReceipt(r.seq)} />)
                     : o && o.flow.count > 0 && kind === "all" ? null : <Empty icon="receipt" title="لا حركات في هذه الفترة" detail="يصدر الكشف مع ذلك برصيد البداية والنهاية." />}
                 </View>
               )}

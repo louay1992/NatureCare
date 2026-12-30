@@ -232,7 +232,7 @@ test("wallet deposits: the shared receipt names what was handed over and never t
     difference_reason: "لم يتوفر كامل المبلغ", currency: "ل.س", custody_before: 350000, custody_after: 500000, confirmed_at: "2026-12-03T09:30:00Z",
   });
   assert.match(text, /NC-DEP-31/);
-  assert.match(text, /وصل استلام إيداع/);
+  assert.match(text, /إيصال استلام إيداع/);
   assert.match(text, /ريم العلي/);
   assert.match(text, /المبلغ المطلوب: 200,000/);
   assert.match(text, /المبلغ المستلم: 150,000/);

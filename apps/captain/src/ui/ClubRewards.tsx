@@ -10,7 +10,7 @@ import { L, LeafButton, LeafPage, MoneyLead, Note, NumberLead, OrderRow, PageScr
 import { api, NetworkError } from "../services/api";
 import { phone } from "../domain/model";
 import { clubChanged, clubChanges, clubCounts, clubRefusal, clubRows, clubStages, clubStory, deliveryOutcome, rewardKind, rewardKinds, type ClubFilter, type ClubRefusal, type ClubRewardTask } from "../domain/club";
-import { calledBy, toWhom } from "../domain/money-view";
+import { calledBy, keepNumbers, toWhom } from "../domain/money-view";
 import type { Preferences } from "../domain/preferences";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { InnerPages } from "./InnerPages";
@@ -20,7 +20,7 @@ import { call } from "./WithdrawalPages";
 
 const native = Platform.OS !== "web", BRAND = "NatureCare Plus", still = () => {};
 const https = (url?: string | null) => (url && /^https:\/\/[^\s]+$/i.test(url) ? url : "");
-const placeOf = (t: ClubRewardTask) => [t.area || t.province, t.address].filter(Boolean).join("، ");
+const placeOf = (t: ClubRewardTask) => keepNumbers([t.area || t.province, t.address].filter(Boolean).join("، "));
 const pictureOf = (t: ClubRewardTask) => ({ image: https(t.image_url) ? { uri: https(t.image_url) } : undefined, icon: rewardKinds[rewardKind(t)].icon });
 
 export function ClubRewards({ prefs, currency, readonly, onBusy, onChanged }: {
@@ -98,7 +98,7 @@ export function ClubRewards({ prefs, currency, readonly, onBusy, onChanged }: {
             strip={off ? undefined : <Strip testID="club-parts" label="هدايا المسوّقات" value={tab} onChange={setTab} items={[{ key: "waiting", label: "بانتظار التسليم", count: counts?.ready || undefined, testID: "club-tab-waiting" }, { key: "finished", label: "المنتهية", testID: "club-tab-finished" }]} />}>
             <PageScroll gap={0}>
               {readonly && !off && <View style={{ marginBottom: 12 }}><Note testID="club-readonly" icon="unavailable" tone="warn" title="أنت دون اتصال">تبقى آخر الهدايا المحمّلة ظاهرة، ويحتاج تأكيد التسليم إلى اتصال.</Note></View>}
-              {!!loadError && !first && !off && <View style={{ marginBottom: 12 }}><Failure testID="club-refresh-error" title={loadError.network ? "لا اتصال، لم تُحدَّث" : "تعذّر التحديث"} onRetry={load}>{loadedAt ? `آخر تحديث ${moment(loadedAt)}` : loadError.message}</Failure></View>}
+              {!!loadError && !(readonly && loadError.network) && !first && !off && <View style={{ marginBottom: 12 }}><Failure testID="club-refresh-error" title={loadError.network ? "لا اتصال، لم تُحدَّث" : "تعذّر التحديث"} onRetry={load}>{loadedAt ? `آخر تحديث ${moment(loadedAt)}` : loadError.message}</Failure></View>}
               {off ? <Empty testID="club-unavailable" icon="gift" title="هدايا المسوّقات غير متاحة بعد" detail={`يظهر هذا القسم عندما تفعّل الإدارة ${BRAND} على الخادم.`} />
                 : first && loadError ? <Failure testID="club-load-error" title={loadError.network ? "أنت غير متصل بالإنترنت" : "تعذّر تحميل الهدايا"} onRetry={load}>{loadError.network ? "تظهر الهدايا المسندة إليك بعد عودة الاتصال. لم يتغيّر شيء." : loadError.message || "حاول مرة أخرى بعد قليل."}</Failure>
                 : first ? <LinesLoading testID="club-loading" label="جارٍ تحميل هدايا المسوّقات" count={3} />
@@ -159,7 +159,7 @@ function GiftPage({ task, mine, prefs, currency, readonly, busy, refusal, refusa
       <View style={{ gap: 12 }}>
         {!!refusal && (
           <Note testID="club-refusal" icon={stale ? "edit" : "unavailable"} tone={warn ? "warn" : "bad"} alert title={refusal.title}>
-            {stale && <L testID="club-changed-fields" weight={700}>{changed.length ? clubChanged(task, changed, currency).join("\n") : "تغيّرت تفاصيلها لدى الإدارة."}</L>}
+            {stale && <L testID="club-changed-fields" weight={700}>{changed.length ? keepNumbers(clubChanged(task, changed, currency).join("\n")) : "تغيّرت تفاصيلها لدى الإدارة."}</L>}
             <L>{refusal.detail}</L>
           </Note>
         )}

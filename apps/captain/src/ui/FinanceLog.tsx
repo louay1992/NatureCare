@@ -7,7 +7,7 @@ import { api } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
 import { countAr } from "../domain/arabic";
 import { MOVES, logQuery, type Span } from "../domain/money-view";
-import { clock, ledgerKindChoices, shiftDay, when, type CustodyLog, type CustodyRow } from "../domain/operations34";
+import { ledgerKindChoices, shiftDay, type CustodyLog, type CustodyRow } from "../domain/operations34";
 import type { PaymentRequestRow } from "../domain/payment-requests";
 import type { PeerTransfer } from "../domain/peer-transfers";
 import { Empty } from "./primitives";
@@ -15,7 +15,7 @@ import { useInnerBack } from "./InnerPages";
 import { EntryReceipt, kindWords } from "./EntryReceipt";
 import { HowWindow } from "./FinanceWindows";
 import { PeriodChips, usePeriod } from "./Period";
-import { Failure, FigureLoading, LinesLoading, MoneyWindow, MovementDays, signed, useSay } from "./MoneyKit";
+import { Failure, FigureLoading, LinesLoading, MoneyWindow, MovementDays, signed, useSay, moment, hour } from "./MoneyKit";
 
 const PAGE = 50;
 const directions = [["in", "ما زاد العهدة"], ["out", "ما أنقصها"]] as const;
@@ -102,8 +102,8 @@ export function LedgerScreen({ currency, hidden, start, investDeposits = false, 
               )}
               {!filtered && to === today && asked.length + peers.length > 0 && (
                 <View testID="ledger-waiting"><Section title="تنتظر الموافقة" end="لم تنقص من العهدة بعد" />
-                  {asked.map((r) => <MoneyRow key={r.id} testID={"ledger-asked-" + r.request_no} title={`${r.label} رقم ${r.request_no}`} lines={[when(r.created_at)]} amount={say.bare(r.amount)} onPress={onPayments} />)}
-                  {peers.map((t) => <MoneyRow key={t.id} testID={"pending-" + t.id} title={`نقد لـ${t.receiver_name}`} lines={[`ينتظر استلامه منذ ${clock(t.created_at)}`]} amount={say.bare(Number(t.amount || 0))} onPress={onPeer && (() => onPeer(t.id))} />)}
+                  {asked.map((r) => <MoneyRow key={r.id} testID={"ledger-asked-" + r.request_no} title={`${r.label} رقم ${r.request_no}`} lines={[moment(r.created_at)]} amount={say.bare(r.amount)} onPress={onPayments} />)}
+                  {peers.map((t) => <MoneyRow key={t.id} testID={"pending-" + t.id} title={`نقد لـ${t.receiver_name}`} lines={[`ينتظر استلامه منذ ${hour(t.created_at)}`]} amount={say.bare(Number(t.amount || 0))} onPress={onPeer && (() => onPeer(t.id))} />)}
                 </View>
               )}
             </>

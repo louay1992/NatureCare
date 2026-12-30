@@ -7,7 +7,7 @@ import { api } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
 import { ORDERS, countAr, type CountForms } from "../domain/arabic";
 import { accountFigures, periodRange, refusedNow } from "../domain/money-view";
-import { clock, damascusDay, shiftDay, when, type AccountOverview, type CustodyLog, type Round } from "../domain/operations34";
+import { damascusDay, shiftDay, type AccountOverview, type CustodyLog, type Round } from "../domain/operations34";
 import type { PaymentRequestsPage } from "../domain/payment-requests";
 import type { PeerTransfer } from "../domain/peer-transfers";
 import type { PaymentBreakdown } from "../domain/types";
@@ -16,7 +16,7 @@ import type { Refresh } from "./motion";
 import { Empty } from "./primitives";
 import { EntryReceipt } from "./EntryReceipt";
 import { HowWindow, PaidWindow, WagesWindow } from "./FinanceWindows";
-import { EyeTool, Failure, FigureLoading, LinesLoading, MovementRow, useSay, useShown, type Say } from "./MoneyKit";
+import { EyeTool, Failure, FigureLoading, LinesLoading, MovementRow, useSay, useShown, moment, hour, type Say } from "./MoneyKit";
 
 const PICKUPS: CountForms = { one: "طلب قبض", two: "طلبا قبض", few: "طلبات قبض", many: "طلب قبض" };
 const DEPOSITS: CountForms = { one: "إيداع", two: "إيداعان", few: "إيداعات", many: "إيداعاً" };
@@ -43,13 +43,13 @@ export function Ways({ ways, pickupsOpen, investOpen, records }: { ways: Account
         <Row testID="quick-incentives" icon="star" title="حوافز التوصيل" note="نسبة التسليم وباقتك في الدورة" onPress={ways.onIncentives} />
         {!!ways.onTelecom && <Row testID="quick-telecom" icon="phone" title="خدمات الاتصالات" note="سيرياتيل وMTN: شحن، فاتورة، كاش" onPress={ways.onTelecom} />}
         <Row testID="quick-gifts" icon="gift" title="هدايا المسوّقات" note="تسليم هدايا دون تحصيل" onPress={ways.onGifts} />
-        {!!ways.onSale && <Row icon="cart" title="بيع خاص" note="طلب لصالحك من مخزونك" onPress={ways.onSale} />}
+        {!!ways.onSale && <Row icon="cart" title="بيع خاص" label="بيع خاص" note="طلب لصالحك من مخزونك" onPress={ways.onSale} />}
         {!!ways.onProfits && <Row icon="chart" title="أرباحي الخاصة" onPress={ways.onProfits} />}
       </Rows>
       <Section title="التطبيق" />
       <Rows>
         <Row testID="open-hub" icon="grid" title="كل الأقسام" note="البحث في الأقسام والتحديثات والأمان" onPress={ways.onHub} />
-        <Row testID="account-preferences" icon="sliders" title="تفضيلات الكابتن" note="المظهر والتوصيل والتنبيهات" onPress={ways.onPreferences} />
+        <Row testID="account-preferences" icon="sliders" title="تفضيلات الكابتن" label="تفضيلات الكابتن" note="المظهر والتوصيل والتنبيهات" onPress={ways.onPreferences} />
       </Rows>
     </>
   );
@@ -121,7 +121,7 @@ export function FinanceCenter({ currency, hidden, refresh, pickupsOpen = 0, inve
   return (
     <>
       <LeafPage testID="account-screen" title="حسابي" titleTestID="page-title" tone={!figures ? "" : figures.state === "clear" ? "done" : figures.state === "theirs" ? "free" : ""}
-        sub={!o ? (error ? "لم تصل أرقامك بعد" : "جارٍ التحميل") : loading ? "جارٍ التحديث" : error ? "آخر أرقام محفوظة، " + when(o.as_of) : "محدّث " + clock(o.as_of)}
+        sub={!o ? (error ? "لم تصل أرقامك بعد" : "جارٍ التحميل") : loading ? "جارٍ التحديث" : error ? "آخر أرقام محفوظة، " + moment(o.as_of) : "محدّث " + hour(o.as_of)}
         tools={[<EyeTool key="eye" hidden={hidden} onPress={onToggleHidden} />, bell]} refresh={refresh && { ...refresh, onRefresh: () => { refresh.onRefresh(); void load(); } }}
         lead={<AccountLead figures={figures} say={say} reserved={reserved} ready={!!o} failed={!!error} onHow={() => setOpen("how")} />}
         action={<LeadActions owed={!figures || figures.owed > 0} onPay={ways.onPay} onLedger={() => onLedger(week)} name="حركات العهدة" />}>
@@ -129,7 +129,7 @@ export function FinanceCenter({ currency, hidden, refresh, pickupsOpen = 0, inve
           {!!error && <Failure title={o ? "لم تُحدَّث الأرقام" : undefined} onRetry={load}>{o ? "تبقى آخر أرقام وصلت ظاهرة." : error}</Failure>}
           {!!refused && <Rows><Row testID={"refused-" + refused.request_no} icon="xc" tone="bad" title={`رفضت الإدارة ${refused.kind === "expense" ? "المصروف" : "الدفعة"} رقم ${refused.request_no}`} note={`${refused.reason ? refused.reason.replace(/[.\s]+$/, "") + ". " : ""}لم تتغيّر عهدتك`} onPress={ways.onPayments} /></Rows>}
           <Pockets>
-            <Pocket half={figures?.shipping != null} mine testID="wages-card" title="لك أنت" value={wages} hidden={hidden} currency={currency} note={wages ? "أجور اليوم، وهي معك" : "لا أجور اليوم بعد"} label={`أجورك: ${o ? say.m(wages) : "جارٍ التحميل"}، أجور اليوم وهي معك`} hint="يفتح أجورك في أي فترة" onPress={() => setOpen("wages")} />
+            <Pocket half={figures?.shipping != null} mine testID="wages-card" title="لك أنت" value={wages} loading={!o && !error} word={!o && error ? "لم تصل بعد" : undefined} hidden={hidden} currency={currency} note={!o ? "أجور اليوم" : wages ? "أجور اليوم، وهي معك" : "لا أجور اليوم بعد"} label={`أجورك: ${o ? say.m(wages) : error ? "لم تصل بعد" : "جارٍ التحميل"}، أجور اليوم وهي معك`} hint="يفتح أجورك في أي فترة" onPress={() => setOpen("wages")} />
             {figures?.shipping != null && <Pocket half testID="custody-scope-shipping" title="للإدارة من الشحن" value={figures.shipping} hidden={hidden} currency={currency} note="حساب منفصل" label={`للإدارة من الشحن ${say.m(figures.shipping)}، حساب منفصل`} hint="يفتح الشحن والتسوية" onPress={ways.onShippingAccounts} />}
           </Pockets>
           <Keys label="أفعال على العهدة" items={[
@@ -143,17 +143,17 @@ export function FinanceCenter({ currency, hidden, refresh, pickupsOpen = 0, inve
           <>
             <Section title="آخر الحركات" end={<WordLink testID="ledger-all" label="كل الحركات" onPress={() => onLedger(week)} />} />
             {pending.map((t) => (
-              <Row key={t.id} testID={"pending-" + t.id} icon="hourglass" title={`نقد لـ${t.receiver_name}`} note={`${say.m(Number(t.amount || 0))}، ينتظر استلامه منذ ${clock(t.created_at)}. لم تنقص عهدتك بعد`} onPress={() => (onPeerTransfer ? onPeerTransfer(t.id) : ways.onPeer?.())} />
+              <Row key={t.id} testID={"pending-" + t.id} icon="hourglass" title={`نقد لـ${t.receiver_name}`} note={`${say.m(Number(t.amount || 0))}، ينتظر استلامه منذ ${hour(t.created_at)}. لم تنقص عهدتك بعد`} onPress={() => (onPeerTransfer ? onPeerTransfer(t.id) : ways.onPeer?.())} />
             ))}
             {!log && !logError ? <LinesLoading label="جارٍ تحميل آخر الحركات" /> : !log ? <Failure onRetry={load}>تعذّر تحميل الحركات.</Failure>
-              : log.rows.length ? log.rows.slice(0, 3).map((r) => <MovementRow key={r.seq} r={r} say={say} testID={"feed-row-" + r.seq} brief={when(r.at)} onPress={() => setReceipt(r.seq)} />)
+              : log.rows.length ? log.rows.slice(0, 3).map((r) => <MovementRow key={r.seq} r={r} say={say} testID={"feed-row-" + r.seq} brief={moment(r.at)} onPress={() => setReceipt(r.seq)} />)
                 : <Empty testID="feed-empty" icon="receipt" title="لا حركات بعد" detail="تظهر هنا مع أول تحصيل." />}
             <Section title="سجلاتك" />
             <Rows>
               {pay !== null && <Row testID="payment-breakdown" icon="wallet" title="كيف دفع زبائنك" note={paid ? "اليوم: " + paid : "نقداً أو بشام كاش أو إلى الإدارة"} onPress={() => setOpen("paid")} />}
               <Row testID="account-payment-requests" icon="cash" title="ما سدّدته للإدارة" note={figures?.waiting ? `${say.m(figures.waiting)} تنتظر الموافقة` : "التسديدات والمصاريف وقراراتها"} onPress={ways.onPayments} />
-              <Row testID="close-round" icon="lock" title="إغلاق الجولة" note={closed && damascusDay(closed) === today ? `أغلقتها اليوم ${clock(closed)}` : "كشف جولتك وعدّ نقدك"} onPress={ways.onRound} />
-              <Row testID="account-rounds" icon="clock" title="كشوف الجولات" note={round ? `آخرها رقم ${round.round_no}، ${when(closed)}` : "كل كشف برقمه وتاريخه"} onPress={ways.onRounds} />
+              <Row testID="close-round" icon="lock" title="إغلاق الجولة" note={closed && damascusDay(closed) === today ? `أغلقتها اليوم ${hour(closed)}` : "كشف جولتك وعدّ نقدك"} onPress={ways.onRound} />
+              <Row testID="account-rounds" icon="clock" title="كشوف الجولات" note={round ? `آخرها رقم ${round.round_no}، ${moment(closed)}` : "كل كشف برقمه وتاريخه"} onPress={ways.onRounds} />
             </Rows>
           </>
         } />

@@ -7,7 +7,7 @@ import { DewButton, L, LeafButton, LeafPage, MoneyLead, Note, NumberLead, Row, R
 import { randomUUID } from "expo-crypto";
 import { EntryReceipt } from "./EntryReceipt";
 import { InnerPages } from "./InnerPages";
-import { EyeTool, Failure, FigureLoading, LinesLoading, MoneyWindow, MovementRow, RunButton, useSay, type Say } from "./MoneyKit";
+import { EyeTool, Failure, FigureLoading, LinesLoading, MoneyWindow, MovementRow, RunButton, useSay, moment, type Say } from "./MoneyKit";
 import type { Refresh } from "./motion";
 import { usePackHaptic } from "./Packs";
 import { RoundStock } from "./RoundChecks";
@@ -21,7 +21,7 @@ import { countAr, ORDERS } from "../domain/arabic";
 import { beforeClosing, closedToday, comparison, countPayload, countProgress, countState, gapReasons, moneyWith, mustHave, nothingToClose, roundChange, roundPeriod, shamExpected, shamUnseen, stillInRound,
   type CountDraft, type GapReason } from "../domain/round-count";
 import { money } from "../domain/model";
-import { damascusDay, when, type CustodyRow, type Followup, type Round, type RoundSummary } from "../domain/operations34";
+import { damascusDay, type CustodyRow, type Followup, type Round, type RoundSummary } from "../domain/operations34";
 import type { Order, Stock, Withdrawal } from "../domain/types";
 
 type Page = { at: "now" } | { at: "count"; /** The round it was opened for. */ of?: string } | { at: "rounds" } | { at: "past"; id: string; round?: Round; fresh?: boolean; from: "now" | "rounds" };
@@ -281,11 +281,11 @@ function OpenRound({ p, read, onRead, count, onCount, onCompare, onCounting, ord
           </Rows>
           <View>
             <Section title="حركات الجولة" tight end={p.operations && !p.operations.length ? undefined : <WordLink testID="round-all-moves" label="كل الحركات" onPress={() => onLedger(p.from, p.to)} />} />
-            {p.operations?.slice(0, 4).map((r) => <MovementRow key={r.seq} r={r as CustodyRow} say={say} brief={when(r.at)} onPress={() => setEntry(r.seq)} />)}
+            {p.operations?.slice(0, 4).map((r) => <MovementRow key={r.seq} r={r as CustodyRow} say={say} brief={moment(r.at)} onPress={() => setEntry(r.seq)} />)}
             {p.operations && !p.operations.length && <L color={c.muted}>لا حركات في هذه الجولة بعد.</L>}
           </View>
           {staying}
-          <Rows><Row testID="round-history-open" icon="receipt" title="كشوف الجولات" note={p.previous ? `آخرها رقم ${p.previous.round_no}، ${when(p.previous.at)}` : "يُحفظ فيها كشف كل جولة تغلقها"} onPress={onHistory} /></Rows>
+          <Rows><Row testID="round-history-open" icon="receipt" title="كشوف الجولات" note={p.previous ? `آخرها رقم ${p.previous.round_no}، ${moment(p.previous.at)}` : "يُحفظ فيها كشف كل جولة تغلقها"} onPress={onHistory} /></Rows>
         </View>
       </LeafPage>
       {windows}
@@ -323,7 +323,7 @@ function ClosedToday({ p, say, refresh, tools, onPast, onHistory, children }: { 
     <LeafPage ground tone="done" testID="round-screen" title="" tools={tools} refresh={refresh}
       lead={
         <View testID="round-today">
-          <NumberLead no={previous.round_no} title="أُغلقت جولتك" lines={[when(previous.at), "لم تصل حركة جديدة بعدها"]} />
+          <NumberLead no={previous.round_no} title="أُغلقت جولتك" lines={[moment(previous.at), "لم تصل حركة جديدة بعدها"]} />
           {now.kind !== "none" && <RoundFigure round={p} say={say} />}
           {!!gap && <L weight={700} color={dew.gold}>أغلقتها {gap < 0 ? "بنقص" : "بزيادة"} {say.m(Math.abs(gap))}</L>}
         </View>}

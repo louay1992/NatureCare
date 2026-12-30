@@ -11,7 +11,7 @@ import { api } from "../services/api";
 import { countAr, ORDERS } from "../domain/arabic";
 import { money } from "../domain/model";
 import { cashNotes, moneyWith, roundFacts, roundPeriod, stillInRound } from "../domain/round-count";
-import { when, type CashCount, type CustodyRow, type Followup, type Round } from "../domain/operations34";
+import { type CashCount, type CustodyRow, type Followup, type Round } from "../domain/operations34";
 import type { Order } from "../domain/types";
 
 const PAGE = 30;
@@ -42,7 +42,7 @@ export function RoundHistory({ say, history, onHistory, onOpen }: { say: Say; hi
             const f = roundFacts(r), at = r.created_at || r.period_to, now = moneyWith(r.snapshot), owed = now.kind === "owed", done = f.delivered ? countAr(f.delivered, ORDERS) : "لا طلبات";
             return (
               <Row key={r.id} testID={"round-past-" + r.round_no} icon="receipt" title={`الكشف رقم ${r.round_no}`} note={`${moment(at)}\n${done}${f.wages === null ? "" : "، أجورك " + bare(f.wages)}`} end={owed ? "لك " + bare(now.value) : bare(now.value)} onPress={() => onOpen(r)}
-                label={[`الكشف رقم ${r.round_no}`, when(at), done, hidden ? "" : (owed ? "لك " : "") + m(now.value), f.must === null ? "" : gapWords(f.gap, say)].filter(Boolean).join("، ")}>
+                label={[`الكشف رقم ${r.round_no}`, moment(at), done, hidden ? "" : (owed ? "لك " : "") + m(now.value), f.must === null ? "" : gapWords(f.gap, say)].filter(Boolean).join("، ")}>
                 {/* Before the count was kept there is nothing to say about it. */}
                 {f.must !== null && <GapWord gap={f.gap} say={say} />}
               </Row>
@@ -131,7 +131,7 @@ function RoundPaper({ round, say, onToggleHidden, fresh = false, orders = [], fo
           {!!p.operations?.length && (
             <View>
               <Section title="حركات الجولة" tight end={<WordLink testID="round-all-moves" label="كل الحركات" onPress={() => onLedger(round.period_from, round.period_to)} />} />
-              {p.operations.slice(0, 5).map((r) => <MovementRow key={r.seq} r={r as CustodyRow} say={say} brief={when(r.at)} onPress={() => setEntry(r.seq)} />)}
+              {p.operations.slice(0, 5).map((r) => <MovementRow key={r.seq} r={r as CustodyRow} say={say} brief={moment(r.at)} onPress={() => setEntry(r.seq)} />)}
             </View>
           )}
           {!!still.length && (

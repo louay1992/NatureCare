@@ -7,7 +7,7 @@ import { api } from "../services/api";
 import { money } from "../domain/model";
 import { movementTitle } from "../domain/money-view";
 import { when, type CustodyRow } from "../domain/operations34";
-import { Failure, FigureLoading, LinesLoading, MoneyWindow, type Say } from "./MoneyKit";
+import { Failure, FigureLoading, LinesLoading, MoneyWindow, moment, type Say } from "./MoneyKit";
 
 /** What a movement is, in the words of the lists. */
 export const kindWords: Record<string, string> = {
@@ -35,7 +35,7 @@ export function EntryReceipt({ seq, say, onClose, onOrder, onPeer }: { seq: numb
   }, [seq, attempt]);
   const up = Number(e?.amount) > 0, reference = e ? e.reference || "#" + e.seq : "";
   return (
-    <MoneyWindow title={e ? movementTitle(e) : "حركة على العهدة"} detail={e ? when(e.at) : undefined} onClose={onClose} footer={<LeafButton label="حسناً" kind="second" onPress={onClose} />}>
+    <MoneyWindow title={e ? movementTitle(e) : "حركة على العهدة"} detail={e ? moment(e.at) : undefined} onClose={onClose} footer={<LeafButton label="حسناً" kind="second" onPress={onClose} />}>
       {!e && !error && <View><FigureLoading label="جارٍ تحميل الحركة" /><LinesLoading label="جارٍ تحميل تفاصيل الحركة" count={2} testID="entry-loading" /></View>}
       {!!error && <Failure title="لم تُفتح الحركة" onRetry={() => { setError(""); setAttempt((n) => n + 1); }}>{error}</Failure>}
       {e && (
