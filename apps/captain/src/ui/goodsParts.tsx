@@ -23,8 +23,8 @@ export const pictured = (id: string) => seen.get(id);
 export const pictureById = (id: string, name: string) => pictureOf({ name, ...seen.get(id) });
 
 /** A part of a page under its own title. */
-export function Part({ children, ...title }: React.ComponentProps<typeof Section> & { children: React.ReactNode }) {
-  return <View><Section {...title} />{children}</View>;
+export function Part({ children, testID, ...title }: React.ComponentProps<typeof Section> & { children: React.ReactNode }) {
+  return <View testID={testID}><Section {...title} />{children}</View>;
 }
 
 /** The rows of goods before they come, in their own shape. */

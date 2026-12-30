@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fromChanges, lineOf, receiptPayload, receiptSums, shiftReceipt, transferSays, type ReceiptDraft, type TransferItem } from "../src/domain/transfers.ts";
+import { fromChanges, lineOf, receiptPayload, receiptSums, shiftReceipt, transferSays, transferStory, type ReceiptDraft, type TransferItem } from "../src/domain/transfers.ts";
 
 const item = (id: string, remaining: number, more: Partial<TransferItem> = {}): TransferItem => ({ product_id: id, name: "صنف " + id, shipped: remaining, remaining, received: 0, damaged: 0, missing: 0, excess: 0, returned: 0, written_off: 0, ...more });
 
@@ -43,4 +43,13 @@ test("a transfer says where it stands in one line", () => {
   assert.equal(transferSays({ status: "partial", remaining: 2, differences: 1 }), "بقيت منها قطعتان، وقطعة واحدة عند الإدارة للتسوية");
   assert.equal(transferSays({ status: "partial", remaining: 0, differences: 3 }), "3 قطع عند الإدارة للتسوية");
   assert.equal(transferSays({ status: "completed", remaining: 0, differences: 0 }), "استلمتها كاملة");
+});
+
+test("what happened to a transfer reads from the newest, whatever order the events came in, and says only receipts and settlements", () => {
+  const event = (revision: number, action: string) => ({ revision, action, actor: "محمد", date: "2026-12-0" + revision, payload: {} });
+  const sent = event(1, "dispatch"), first = event(2, "receive"), second = event(3, "receive"), settled = event(4, "settle");
+  // The server sends the newest first.
+  assert.deepEqual(transferStory([settled, second, first, sent]).map((x) => x.revision), [4, 3, 2]);
+  assert.deepEqual(transferStory([sent, first, second]).map((x) => x.revision), [3, 2]);
+  assert.deepEqual(transferStory([sent]), []);
 });

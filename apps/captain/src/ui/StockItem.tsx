@@ -66,7 +66,7 @@ export function StockItem({ item, low, levels, live, readonly, owner, pack, onPa
               </Rows>
             </Part>
           )}
-          <Part title="آخر الحركات" end={live ? <LeafButton kind="text" size="small" label="السجل كله" name="عرض حركات الصنف" onPress={() => show("moves")} /> : undefined}>
+          <Part title="آخر الحركات" end={live ? <LeafButton kind="text" size="small" label="السجل كله" name="السجل كله، حركات الصنف" onPress={() => show("moves")} /> : undefined}>
             <LastMoves key={revision} product={id} live={live} readonly={readonly} />
           </Part>
           <Part title="تفاصيل أخرى">

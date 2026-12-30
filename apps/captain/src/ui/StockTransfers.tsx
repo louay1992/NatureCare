@@ -9,7 +9,7 @@ import { api, NetworkError } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
 import { countAr, foundIn, kinds, kindsOf, pieces, piecesOf } from "../domain/goods";
 import { when } from "../domain/operations34";
-import { lineOf, receiptPayload, receiptSums, shiftReceipt, transferSays, type ReceiptChange, type ReceiptDraft, type TransferDetails, type TransferItem, type TransferRow } from "../domain/transfers";
+import { lineOf, receiptPayload, receiptSums, shiftReceipt, transferSays, transferStory, type ReceiptChange, type ReceiptDraft, type TransferDetails, type TransferItem, type TransferRow } from "../domain/transfers";
 import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { GoodsSkeleton, LinesSkeleton, NotLoaded, NotMore, PageRows, Part, pictureById, said, useDrawn, useTick } from "./goodsParts";
@@ -74,11 +74,11 @@ export function StockTransfers({ owner, readonly, strip, tools, refresh, peers, 
 type Step = "count" | "review" | "result";
 /** One transfer. It reads itself, so what he counts is what the server holds now. */
 function TransferPage({ id, no, readonly, onClose, onReceived }: { id: string; no?: number; readonly: boolean; onClose: () => void; onReceived: () => void }) {
-  const [transfer, set] = useState<TransferDetails>(), [error, fail] = useState(""), [turn, again] = useState(0), [step, go] = useState<Step>("count"), [came, arrive] = useState<number | null>(null);
+  const [transfer, set] = useState<TransferDetails>(), [error, fail] = useState(""), [turn, again] = useState(0), [step, go] = useState<Step>("count"), [came, arrive] = useState<number | null>(null), [stale, setStale] = useState(false);
   const [draft, setDraft] = useState<ReceiptDraft>({}), [note, setNote] = useState(""), [leaving, askLeave] = useState(false), [about, showAbout] = useState(false), busy = useRef(false), away = useRef<(() => void) | null>(null);
   useEffect(() => {
     let live = true;
-    api.stockTransfer(id).then((x) => { if (!live) return; set(x); setDraft({}); if (!x.items.some((i) => i.remaining > 0)) go("result"); }).catch((e) => { if (live) fail(said(e)); });
+    api.stockTransfer(id).then((x) => { if (!live) return; set(x); setStale(false); setDraft({}); if (!x.items.some((i) => i.remaining > 0)) go("result"); }).catch((e) => { if (live) fail(said(e)); });
     return () => { live = false; };
   }, [id, turn]);
   const title = transfer ? nameOf(transfer) : no ? nameOf({ transfer_no: no }) : "المناقلة", started = step !== "result" && (Object.values(draft).some((row) => Object.values(row).some(Number)) || !!note.trim());
@@ -87,16 +87,21 @@ function TransferPage({ id, no, readonly, onClose, onReceived }: { id: string; n
     if (step === "review") { go("count"); return true; }
     if (started) { askLeave(true); return true; }
   };
-  const saved = (next: TransferDetails | undefined, sound: number) => { arrive(sound); setNote(""); setDraft({}); go("result"); if (next) set(next); else again(turn + 1); onReceived(); };
+  const saved = (next: TransferDetails | undefined, sound: number) => { arrive(sound); setNote(""); setDraft({}); go("result"); if (next) set(next); else { setStale(true); again(turn + 1); } onReceived(); };
   return (
     <InnerPage testID="transfer-page" light={!!transfer && step !== "count"} onClose={onClose} onBack={back} closeRef={away} label={step === "review" ? "ارجع إلى المطابقة" : "رجوع إلى الوارد"}>
       {!transfer ? (
         <PaperPage title={title}><PageScroll>{error ? <NotLoaded what="المناقلة" why={error} onRetry={() => { fail(""); again(turn + 1); }} /> : <GoodsSkeleton count={7} label="جارٍ تحميل المناقلة" />}</PageScroll></PaperPage>
+      ) : step === "result" && stale ? (
+        // Recorded; what is left of it is read again before anything is said about it.
+        <LeafPage ground testID="transfer-result" tone="done" title={title} lead={<LeafSay word={came ? `دخلت ${piecesOf(came)} إلى مخزونك` : "سُجّل ما اختلف"} />}>
+          {error ? <NotMore why={error} onRetry={() => { fail(""); again(turn + 1); }} label="اقرأ ما بقي منها" /> : <LinesSkeleton count={3} label="جارٍ قراءة ما بقي منها" />}
+        </LeafPage>
       ) : step === "result" ? <Received transfer={transfer} came={came} readonly={readonly} onMore={() => { arrive(null); go("count"); }} onAbout={() => showAbout(true)} />
         : step === "review" ? <Review transfer={transfer} draft={draft} note={note} readonly={readonly} busyRef={busy} onNote={setNote} onDraft={setDraft} onBack={() => go("count")} onSaved={saved} />
           : <Counting transfer={transfer} draft={draft} readonly={readonly} onDraft={setDraft} onReview={() => go("review")} onAbout={() => showAbout(true)} />}
       {leaving && (
-        <Win title="تجاهل ما سجّلته؟" onClose={() => askLeave(false)} footer={<><LeafButton label="أكمل المطابقة" name="متابعة العدّ" onPress={() => askLeave(false)} /><LeafButton kind="dangerQuiet" label="اخرج وامسح ما سجّلته" name="تجاهل والخروج" onPress={() => { askLeave(false); away.current?.(); }} /></>}>
+        <Win title="تجاهل ما سجّلته؟" onClose={() => askLeave(false)} footer={<><LeafButton label="أكمل المطابقة" onPress={() => askLeave(false)} /><LeafButton kind="dangerQuiet" label="اخرج وامسح ما سجّلته" onPress={() => { askLeave(false); away.current?.(); }} /></>}>
           <L>لم يُحفظ الاستلام بعد. الخروج الآن يمسح أعداد هذه الدفعة، وتبقى المناقلة في «الوارد».</L>
         </Win>
       )}
@@ -240,7 +245,7 @@ function Review({ transfer, draft, note, readonly, busyRef, onNote, onDraft, onB
         foot={op.is === "unknown" ? <><LeafButton testID="receive-check" icon="refresh" label="تحقّق من النتيجة" onPress={() => void check()} /><LeafButton kind="text" label="ارجع إلى المطابقة" onPress={onBack} /></> : <>
           {readonly && <Note icon="info">أعد الاتصال لتثبيت الاستلام.</Note>}
           <HoldToConfirm prefs={prefs} pending={locked} disabled={readonly || needsWhy} onConfirm={() => void submit()} onWhy={needsWhy ? () => { miss(true); field.current?.focus(); } : undefined} action="تأكيد الاستلام" label={`أكّد استلام ${piecesOf(sums.good)} سليمة`} pendingLabel={op.is === "checking" ? "نتحقق من النتيجة" : "يُثبَّت الاستلام"} testID="transfer-receive-hold" />
-          <LeafButton testID="receive-adjust" kind="text" label="ارجع إلى المطابقة" name="تعديل الكميات" disabled={locked} onPress={onBack} />
+          <LeafButton testID="receive-adjust" kind="text" label="ارجع إلى المطابقة" disabled={locked} onPress={onBack} />
         </>}>
         <View style={{ gap: 14 }}>
           {(op.is === "refused" || op.is === "unknown") && <Note testID="receive-error" alert icon={op.is === "unknown" ? "hourglass" : "unavailable"} tone={op.is === "unknown" ? "warn" : "bad"} title={op.is === "unknown" ? "لم يصل جواب الخادم" : "لم يُثبَّت الاستلام"}>{op.why}</Note>}
@@ -271,7 +276,7 @@ function Review({ transfer, draft, note, readonly, busyRef, onNote, onDraft, onB
 function Received({ transfer, came, readonly, onMore, onAbout }: { transfer: TransferDetails; came: number | null; readonly: boolean; onMore: () => void; onAbout: () => void }) {
   const [listed, showItems] = useState(false), items = transfer.items.filter((x) => x.shipped > 0), open = items.filter((x) => x.damaged || x.missing || x.excess), left = items.reduce((n, x) => n + x.remaining, 0), settle = open.reduce((n, x) => n + x.damaged + x.missing + x.excess, 0), total = items.reduce((n, x) => n + x.received, 0);
   const word = came != null ? (came ? `دخلت ${piecesOf(came)} إلى مخزونك` : "سُجّل ما اختلف") : settle ? `${pieces(settle)} عند الإدارة للتسوية` : left ? `بقيت ${pieces(left)} في الطريق` : "استلمتها كاملة";
-  const last = transfer.events.filter((x) => x.action === "receive").at(-1);
+  const last = transferStory(transfer.events).find((x) => x.action === "receive");
   return (
     <>
       <LeafPage ground testID="transfer-result" tone={settle ? "wait" : "done"} title={nameOf(transfer)}
@@ -294,7 +299,7 @@ function Received({ transfer, came, readonly, onMore, onAbout }: { transfer: Tra
   );
 }
 const Story = ({ transfer }: { transfer: TransferDetails }) => (
-  <Happenings items={[...transfer.events.filter((x) => x.action === "receive" || x.action === "settle").reverse().map((x) => ({ key: String(x.revision), title: x.action === "receive" ? "إيصال استلام" : "تسوية فرق", note: `${when(x.date)}، ${x.actor}`, more: x.payload.note || undefined })),
+  <Happenings items={[...transferStory(transfer.events).map((x) => ({ key: String(x.revision), title: x.action === "receive" ? "إيصال استلام" : "تسوية فرق", note: `${when(x.date)}، ${x.actor}`, more: x.payload.note || undefined })),
     { key: "sent", title: `خرجت من ${transfer.source_name}`, note: `${when(transfer.dispatched_at)}، ${transfer.dispatched_by}` }]} />
 );
 function AboutTransfer({ transfer, onClose }: { transfer: TransferDetails; onClose: () => void }) {

@@ -154,7 +154,7 @@ export function QuickCount({ scopes, single, ready = true, onClose }: {
     );
     page = (
       <PaperPage title={single ? "عدّ هذا الصنف" : title} sub={single ? "مقارنة فقط، ولا يتغيّر رصيدك" : `عددت ${split.counted} من ${list.length}`}
-        tools={single ? undefined : [<PageTool key="scan" icon="scan" label="امسح صنفاً لتعدّه" disabled={busy} onPress={() => scan(true)} />, <LeafButton key="end" testID="audit-results" kind="text" size="small" label="النتيجة" name="مراجعة ما عددته" disabled={busy} onPress={() => move(list.length)} />]}
+        tools={single ? undefined : [<PageTool key="scan" icon="scan" label="امسح صنفاً لتعدّه" disabled={busy} onPress={() => scan(true)} />, <LeafButton key="end" testID="audit-results" kind="text" size="small" label="النتيجة" disabled={busy} onPress={() => move(list.length)} />]}
         foot={(
           <>
             {alert}
@@ -169,7 +169,7 @@ export function QuickCount({ scopes, single, ready = true, onClose }: {
             {list.length > 1 && (
               <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
                 <LeafButton kind="text" size="small" label="السابق" name="الصنف السابق" disabled={busy || !index} onPress={() => move(index - 1)} />
-                <LeafButton kind="text" size="small" label="تخطَّه" name="تخطّي" disabled={busy} onPress={() => move(index + 1)} />
+                <LeafButton kind="text" size="small" label="تخطَّه" disabled={busy} onPress={() => move(index + 1)} />
               </View>
             )}
           </>

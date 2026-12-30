@@ -125,8 +125,10 @@ module.exports = async ({ page, id, calls, out, base, fixture }) => {
   }
   console.log("PASS Captain long-touch scroll, swipe, cancellation, hold and deliberate tap");
 
+  // The stock's actions stand in one window; the count opens as a page of its own.
+  const stockWork = async key => { await ui("stock-work").click(); await ui(key).click(); };
   await ui("tab-stock").click();
-  await ui("stock-audit").click();
+  await stockWork("stock-audit");
   await ui("audit-start").click();
   const quantity = ui("audit-qty");
   await quantity.fill("٧٧");
@@ -136,44 +138,52 @@ module.exports = async ({ page, id, calls, out, base, fixture }) => {
   assert.equal(await quantity.inputValue(), "77");
   await ui("audit-next").click();
   await page.waitForFunction(() => document.querySelector('[data-testid="audit-qty"]')?.value === "");
+  // Nothing of it found: one press writes 0 and goes on.
   await ui("audit-zero").click();
-  assert.equal(await quantity.inputValue(), "0");
-  await ui("audit-next").click();
-  await page.waitForFunction(() => document.querySelector('[data-testid="audit-qty"]')?.value === "");
+  await page.getByText("الصنف 3 من 3", { exact: true }).waitFor();
   await ui("audit-results").click();
   await ui("audit-filter-gap").click();
-  assert.match(await ui("audit-edit-0").innerText(), /المعدود 77/);
+  await ui("audit-edit-0").getByText("77", { exact: true }).waitFor();
   await ui("audit-edit-0").click();
   await quantity.fill("23");
   await ui("audit-next").click();
-  await ui("audit-edit-0").getByText(/المعدود 23/).waitFor();
+  await ui("audit-edit-0").getByText("23", { exact: true }).waitFor();
   await page.screenshot({path: path.join(out, "stock-audit-review.png")});
-  await close("sheet-panel");
-  await ui("stock-audit").click();
+  await ui("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).click();
+  await ui("sheet-panel").waitFor({ state: "detached" });
+  await stockWork("stock-audit");
   await ui("audit-resume").click();
-  await ui("audit-edit-0").getByText(/المعدود 23/).waitFor();
+  // He left it at the result, and it opens there again with what he wrote.
+  await ui("audit-edit-0").getByText("23", { exact: true }).waitFor();
   await ui("audit-edit-0").click();
   await quantity.fill("34");
   fixture.quickCount(false);
   await ui("audit-next").click();
   await quantity.waitFor({ state: "detached" });
-  await ui("stock-audit").waitFor({ state: "detached" });
+  await page.getByText("أوقفت الإدارة العدّ السريع", { exact: true }).waitFor();
+  await ui("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
+  await ui("sheet-panel").waitFor({ state: "detached" });
+  await ui("stock-work").click();
+  await ui("stock-packs").or(ui("stock-display")).first().waitFor();
+  assert.equal(await ui("stock-audit").count(), 0, "a stopped count is not offered");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).last().click();
+  await ui("stock-display").waitFor({ state: "detached" });
   assert.ok(calls.filter(c => c.path.endsWith("/captain_quick_count_enabled")).length >= 6);
   fixture.quickCount(true);
   console.log("PASS Captain stock count, zero, adjustment, resume and server revocation");
 
-  await ui("peer-new-stock").click();
-  await ui("peer-transfers-screen").waitFor();
-  await ui("peer-new-stock").click();
+  // Goods to a colleague, from the same window: who, what, a review, then the operation's own page.
+  await stockWork("peer-new-stock");
   await ui("peer-recipient-c2").click();
   await ui("peer-review").click();
   await ui("peer-plus-p1").click();
   await ui("peer-plus-p1").click();
   await ui("peer-review").click();
   await ui("peer-send").click();
-  const receipt = ui("peer-receipt");
-  await receipt.getByText("TR-61", { exact: true }).waitFor();
-  await receipt.getByText("2 قطعة", { exact: true }).first().waitFor();
+  const deal = ui("peer-page");
+  await deal.getByText(/رقم 61/).first().waitFor();
+  await deal.getByText("محجوزة له، وما زالت معك", { exact: true }).waitFor();
+  await deal.getByText("×2", { exact: true }).or(deal.getByText("2×", { exact: true })).first().waitFor();
   assert.equal(calls.filter(c => c.path.endsWith("/peer_transfer_action")).length, 1);
-  console.log("PASS Captain stock transfer entry, recipient, quantities, review and reservation receipt");
+  console.log("PASS Captain stock transfer entry, recipient, quantities, review and the reserved operation's page");
 };

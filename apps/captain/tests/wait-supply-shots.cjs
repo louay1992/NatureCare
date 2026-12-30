@@ -1,7 +1,7 @@
 /* Preview screenshots of «بانتظار التوفّر» on the captain's side, on the web export, local fixtures only: never a real
  * account. The answers have the shape of supabase/migrations/20261213100000_product_availability.sql
  * (`captain_wait_supply()` → groups of items with route direct_main / direct_peer / shipping and the waiting orders).
- * The walk: home «طلبات بحاجة للمتابعة» → the orders' strips → one order's routes (call, «إسناد الطلب له» opening the
+ * The walk: the round's row «قائمة الاستلام» → the orders' strips → one order's routes (call, «أسند الطلب إلى …» opening the
  * existing hand-over with that captain chosen) → the details → «قائمة الاستلام» from the stock tab → an invoice settles
  * one order: after the refresh its card reads «تم تأكيد توفّر المنتجات».
  * Usage: npm run export:web && node tests/wait-supply-shots.cjs [out-dir] [variant ...]
@@ -148,10 +148,10 @@ function holds(settled) {
         await page.getByTestId("tab-home").click();
       }
 
-      // 1. Home: «طلبات بحاجة للمتابعة» with the waiting orders and what to fetch.
+      // 1. Home: «قائمة الاستلام» with the waiting orders and what to fetch.
       const entry = page.getByTestId("home-wait-follow");
       await entry.waitFor({ timeout: 20000 });
-      assert.match((await entry.textContent()) || "", /3 طلبات بانتظار التوفّر · منتجان للاستلام/);
+      assert.match((await entry.textContent()) || "", /3 طلبات بانتظار التوفّر، منتجان للاستلام/);
       await shot("01-home-entry"); await fits("home");
 
       // 2. The orders: each waiting card names its products' routes instead of the plain hold strip.
@@ -166,9 +166,10 @@ function holds(settled) {
       // 3. One order's routes: collect from the main warehouse; take from captain سامر (call, hand the order to him).
       await strip1.click();
       const panel = page.getByTestId("sheet-panel");
+      await panel.getByText("ما الذي ينقص؟", { exact: true }).waitFor();
       await panel.getByTestId("wait-panel").waitFor();
-      await panel.getByText("استلم شامبو الأعشاب الطبيعي من المستودع الرئيسي", { exact: true }).waitFor();
-      await panel.getByText("خذ زيت الأرغان المغربي النقي من الكابتن سامر الحلبي", { exact: true }).waitFor();
+      await panel.getByLabel("استلم شامبو الأعشاب الطبيعي من المستودع الرئيسي، 1", { exact: true }).waitFor();
+      await panel.getByLabel("خذ زيت الأرغان المغربي النقي من الكابتن سامر الحلبي، 1", { exact: true }).waitFor();
       await panel.getByTestId("wait-call-p-argan").waitFor();
       await shot("03-order-routes"); await fits("routes");
       const box = await panel.getByTestId("wait-assign-p-argan").boundingBox();
@@ -188,11 +189,12 @@ function holds(settled) {
 
       // 5. «قائمة الاستلام» from the stock tab: main warehouse, captain سامر, and the shipped part, with the orders.
       await page.getByTestId("tab-stock").click();
+      await page.getByTestId("stock-work").click();
       await page.getByTestId("stock-pickup").click();
       const list = page.getByTestId("pickup-list");
       await list.waitFor();
-      await list.getByTestId("pickup-main").getByText("#1301", { exact: true }).waitFor();
-      await list.getByTestId("pickup-main").getByText("#1303", { exact: true }).waitFor();
+      await list.getByTestId("pickup-main").getByText("للطلب 1301", { exact: true }).waitFor();
+      await list.getByTestId("pickup-main").getByText("للطلب 1303", { exact: true }).waitFor();
       await list.getByTestId("pickup-peer-c2").waitFor();
       await list.getByTestId("pickup-shipping").waitFor();
       await shot("06-pickup-list"); await fits("pickup");

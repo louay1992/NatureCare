@@ -149,7 +149,7 @@ export function SupplyScreen({ captain, warehouse, readonly, product, onBack, on
       {record && (
         <Win testID="supply-sent" title={`سُجّل طلب التوريد #${record.request_no}`} detail={`${requestStatus[record.status]}، ${when(record.created_at)}`} onClose={() => { setRecord(null); setShareError(""); }} footer={<>
           {!!shareError && <L accessibilityRole="alert" center color={c.red}>{shareError}</L>}
-          <LeafButton testID="supply-share-pdf" icon="share" label="شارك ملف الطلب" name="مشاركة ملف PDF" onPress={() => void sharePdf(record)} />
+          <LeafButton testID="supply-share-pdf" icon="share" label="شارك ملف الطلب" onPress={() => void sharePdf(record)} />
           <LeafButton testID="supply-share-wa" kind="second" icon="wa" label="أرسله عبر واتساب" onPress={() => void shareWhatsApp(record)} />
           <LeafButton testID="supply-done" kind="text" label="ارجع إلى المخزون" onPress={onBack} />
         </>}>

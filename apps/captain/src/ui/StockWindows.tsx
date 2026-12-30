@@ -52,7 +52,7 @@ export function DisplayWindow({ shape, order, tight, low, onShape, onOrder, onTi
   shape: StockShape; order: StockOrder; tight: boolean; low: number; onShape: (shape: StockShape) => void; onOrder: (order: StockOrder) => void; onTight: (tight: boolean) => void; onClose: () => void;
 }) {
   return (
-    <Win title="العرض والترتيب" onClose={onClose} footer={<LeafButton kind="second" label="اعرض مخزوني" name="عرض النتائج" onPress={onClose} />}>
+    <Win title="العرض والترتيب" onClose={onClose} footer={<LeafButton kind="second" label="اعرض مخزوني" onPress={onClose} />}>
       <View>
         <Part first title="شكل المخزون"><Rows ground role="radiogroup" label="شكل المخزون">{SHAPES.map(([key, title]) => <Row key={key} mark="radio" on={shape === key} title={title} onPress={() => onShape(key)} />)}</Rows></Part>
         <Part title="الترتيب"><Rows ground role="radiogroup" label="الترتيب">{ORDERS.filter(([key]) => key in stockOrder).map(([key, title, note]) => <Row key={key} mark="radio" on={order === key} title={title} note={note} onPress={() => onOrder(key)} />)}</Rows></Part>

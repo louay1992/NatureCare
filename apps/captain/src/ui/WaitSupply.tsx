@@ -7,7 +7,7 @@ import { AccessibilityInfo, Linking, Platform, Share, View } from "react-native"
 import * as Haptics from "expo-haptics";
 import { GoodsRow, Ground, L, LeafButton, PageScroll, PaperPage, Row, Rows, StateWord, useLeaf, useToast } from "@naturecare/ui";
 import { countAr, ORDERS, PRODUCTS } from "../domain/arabic";
-import { MAIN_WAREHOUSE, firstName, moreText, pickupCount, pickupEmpty, pickupText, readyTitle, routeShort, routeText, waitTitle, type OrderWaitLine, type PickupList, type PickupProduct, type WaitCaptain } from "../domain/wait-supply";
+import { MAIN_WAREHOUSE, moreText, pickupCount, pickupEmpty, pickupText, readyTitle, routeShort, routeText, waitTitle, type OrderWaitLine, type PickupList, type PickupProduct, type WaitCaptain } from "../domain/wait-supply";
 import { Part, pictureById } from "./goodsParts";
 import { InnerPage } from "./InnerPage";
 import { Empty } from "./primitives";
@@ -47,8 +47,8 @@ export function WaitPanel({ orderNo, lines, readonly, onAssign, onPickup, onChec
       <Ground>{lines.map((x) => <GoodsRow key={x.product_id} testID={"wait-line-" + x.product_id} title={x.name} label={`${routeText(x)}، ${x.qty}`} block={{ image: pictureById(x.product_id, x.name), figure: x.qty, times: true }} bits={[how(x)]} />)}</Ground>
       <Rows>{[
         ...peers.flatMap((x) => { const peer = x.source_captain!; return [
-          !!peer.phone && <Row key={"c" + peer.id} testID={"wait-call-" + x.product_id} icon="phone" title={`اتصل بالكابتن ${peer.name}`} note={peer.phone} label={`اتصال ب${firstName(peer.name)}`} onPress={() => call(peer.phone)} />,
-          !!onAssign && !readonly && <Row key={"a" + peer.id} testID={"wait-assign-" + x.product_id} icon="user" title={`أسند الطلب إلى ${peer.name}`} note="المنتجات عنده، فيوصله مباشرة" label="إسناد الطلب له" onPress={() => onAssign(peer)} />,
+          !!peer.phone && <Row key={"c" + peer.id} testID={"wait-call-" + x.product_id} icon="phone" title={`اتصل بالكابتن ${peer.name}`} note={peer.phone} onPress={() => call(peer.phone)} />,
+          !!onAssign && !readonly && <Row key={"a" + peer.id} testID={"wait-assign-" + x.product_id} icon="user" title={`أسند الطلب إلى ${peer.name}`} note="المنتجات عنده، فيوصله مباشرة" onPress={() => onAssign(peer)} />,
         ]; }),
         !!onPickup && <Row key="pickup" testID="wait-open-pickup" icon="inbox" title="افتح قائمة الاستلام" onPress={onPickup} />,
         !!onCheck && !readonly && <Row key="check" testID="wait-check" icon="checkc" title="افحص الرصيد الآن" note="إن وصلت المنتجات إلى مستودعك" onPress={onCheck} />,

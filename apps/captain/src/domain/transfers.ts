@@ -83,3 +83,7 @@ export function transferSays(t: Pick<TransferRow, "status" | "remaining" | "diff
   }
   return settles || "استلمتها كاملة";
 }
+
+/** What he received and what the management settled, newest first. */
+export const transferStory = <E extends Pick<TransferDetails["events"][number], "revision" | "action">>(events: readonly E[]) =>
+  events.filter((x) => x.action === "receive" || x.action === "settle").sort((a, b) => b.revision - a.revision);

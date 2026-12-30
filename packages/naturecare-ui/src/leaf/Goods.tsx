@@ -103,7 +103,8 @@ export function GoodsRow({ block, image, title, bits = [], onPress, label, hint,
   const box: ViewStyle = { ...rtlRow, gap: width <= 339 ? 11 : 14, width: "100%", minHeight: tight ? 58 : 74, paddingVertical: tight ? 5 : 9, paddingHorizontal: ground ? 14 : 0 };
   const picture = block ? <GoodsBlock {...block} size={tight ? "tight" : block.size} /> : image ? <Image source={image} accessible={false} accessibilityIgnoresInvertColors style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} /> : null;
   const line = <>{picture}{words}{under || low ? null : end}</>;
-  if (!onPress) return <View testID={testID} style={[box, style]}>{line}</View>;
+  // A still line with a sentence of its own is read as that one sentence, unless something in it is pressed.
+  if (!onPress) return <View testID={testID} {...(label && !end && !children ? { accessible: true, accessibilityLabel: label } : null)} style={[box, style]}>{line}</View>;
   const how = { onPress, disabled, accessibilityRole: role, accessibilityLabel: label ?? [title, ...says].join("، "), accessibilityHint: hint, "aria-checked": role === "checkbox" ? !!on : undefined, accessibilityState: { disabled: !!disabled, ...(role === "checkbox" ? { checked: !!on } : null) } } as const;
   // What stands at the end is pressed by itself, so the line's own press lies under it and not around it.
   if (end) return (
@@ -155,8 +156,8 @@ export function GoodsCount({ value, onChange, max = 99999, name, disabled, onFul
       <Animated.View pointerEvents={open ? "auto" : "none"} aria-hidden={!open || undefined} importantForAccessibility={open ? "auto" : "no-hide-descendants"} accessibilityElementsHidden={!open}
         style={[rtlRow, { position: "absolute", right: 0, top: 0, bottom: 0, opacity: at, transform: [{ translateX: at.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }] }]}>
         {open && key(value <= 1 && !wide ? "trash" : "minus", `إنقاص ${name}`, fewer, !!disabled || !value, 49, ids?.fewer ?? (testID && testID + "-minus"))}
-        {open && <TextInput testID={testID} accessibilityLabel={`كمية ${name}`} editable={!disabled} value={typed ?? String(value)} onChangeText={write} onBlur={() => { if (typed !== null) { setTyped(null); if (!Number(typed)) onChange(0); } }} keyboardType="number-pad" maxLength={10} selectTextOnFocus maxFontSizeMultiplier={1.2} selectionColor={c.action}
-          style={{ width: 44, height: 44, padding: 0, borderRadius: 14, backgroundColor: c.paper, color: c.text, textAlign: "center", fontFamily: theme.font.bold, fontWeight: "normal", fontSize: (value > 9999 ? 12 : value > 999 ? 14 : 17) * scale, fontVariant: ["tabular-nums"], ...({ outlineStyle: "none" } as object) }} />}
+        {open && <View style={{ borderRadius: 14, backgroundColor: c.paper }}><TextInput testID={testID} accessibilityLabel={`كمية ${name}`} editable={!disabled} value={typed ?? String(value)} onChangeText={write} onBlur={() => { if (typed !== null) { setTyped(null); if (!Number(typed)) onChange(0); } }} keyboardType="number-pad" maxLength={10} selectTextOnFocus maxFontSizeMultiplier={1.2} selectionColor={c.action}
+          style={{ width: 44, height: 44, padding: 0, color: c.text, textAlign: "center", fontFamily: theme.font.bold, fontWeight: "normal", fontSize: (value > 9999 ? 12 : value > 999 ? 14 : 17) * scale, fontVariant: ["tabular-nums"], ...({ outlineStyle: "none" } as object) }} /></View>}
       </Animated.View>
       <View style={{ position: "absolute", left: 0, top: 0 }}>{key("plus", addLabel && !open ? addLabel : `${open ? "زيادة" : "إضافة"} ${name}`, more, !!disabled || (value >= max && !onFull), 50, ids?.more ?? (testID && testID + "-plus"))}</View>
     </View>

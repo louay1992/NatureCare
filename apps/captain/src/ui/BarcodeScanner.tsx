@@ -136,8 +136,8 @@ function CameraNotice({ access, failed, onAllow, onRetry }: { access: CameraAcce
       <L center style={{ maxWidth: 300 }}>{detail}</L>
       <View style={{ alignSelf: "stretch", marginTop: 8 }}>
         {failed ? <LeafButton kind="gold" icon="refresh" label="أعد المحاولة" name="إعادة المحاولة" onPress={onRetry} />
-          : access === "denied" ? <LeafButton kind="gold" label="اسمح بالكاميرا" name="السماح بالكاميرا" onPress={onAllow} />
-          : access === "blocked" ? <LeafButton kind="gold" label="افتح إعدادات الهاتف" name="فتح الإعدادات" onPress={() => void Linking.openSettings().catch(() => {})} /> : null}
+          : access === "denied" ? <LeafButton kind="gold" label="اسمح بالكاميرا" onPress={onAllow} />
+          : access === "blocked" ? <LeafButton kind="gold" label="افتح إعدادات الهاتف" onPress={() => void Linking.openSettings().catch(() => {})} /> : null}
       </View>
     </View>
   );
