@@ -14,7 +14,7 @@ module.exports = async function ticketBrowser(browser) {
     .replace("$"+"{script}",()=>generated("tearDocument"));
   for (const [theme,width,height,isNative] of [
     ["original",390,790,false],["jasmine",390,790,true],
-    ["jasmine",320,568,false],["original",860,932,true],
+    ["jasmine",320,568,false],["original",375,553,true],["jasmine",740,410,false],["original",860,932,true],
   ]) {
     const page = await browser.newPage({viewport:{width,height},hasTouch:true,reducedMotion:"reduce",locale:"ar-SY"});
     page.setDefaultTimeout(5500);
@@ -64,6 +64,18 @@ module.exports = async function ticketBrowser(browser) {
         if(process.env.TICKET_SHOTS)await page.screenshot({path:path.join(process.env.TICKET_SHOTS,theme+width+"-"+name+".png")});
       };
       const confirm=async(status,error)=>page.evaluate(([s,e])=>window.confirmResult(s,e),[status,error]);
+      const checkNotice=async selector=>{
+        const notice=$(selector);
+        await notice.waitFor();
+        const rect=await notice.boundingBox();
+        assert.ok(rect && rect.y>=0 && rect.y+rect.height<=height,"the notice is inside the viewport");
+        for (const action of ["deposit","defer"]) {
+          const button=await $("button[data-op="+action+"]").boundingBox();
+          assert.ok(button && button.y>=0 && button.y+button.height<=height,"the decision is visible without scrolling");
+          assert.ok(rect.y+rect.height<=button.y,"the notice clears both actions");
+        }
+        assert.equal(await notice.evaluate(el=>getComputedStyle(el).pointerEvents),"none");
+      };
       await snap('start');
       await $("button[data-op=cut]").click();
       assert.equal(await page.evaluate(()=>window.sent.at(-1).action),"tear");
@@ -105,9 +117,11 @@ module.exports = async function ticketBrowser(browser) {
       await $("button[data-op=deposit]").evaluate(b=>{b.click();b.click()});
       assert.deepEqual(await page.evaluate(()=>window.sent.map(x=>x.action)),["tear","deposit"]);
       assert.equal(await $("#receipt").isVisible(),false);
+      await checkNotice("#pending");
       await confirm("saved",null); // RPC succeeded but the requested ticket is absent
       await $("#dropTouch").waitFor();
       assert.equal(await $("#receipt").isVisible(),false);
+      await checkNotice("#bubble");
       if (width === 390) {
         await drag("#dropTouch", .5, .5, .15);
         await page.waitForTimeout(410);

@@ -235,3 +235,46 @@ test("the static ticket handles both Android message APIs without trusting remot
     assert.equal(ticketDocumentOrigin(url), false);
   }
 });
+
+test("the next ticket can load after the web chunk failed once in the same session", async () => {
+  const {createRequire} = await import("node:module");
+  const load = createRequire(import.meta.url);
+  const React = load("react");
+  const {renderToReadableStream} = load("react-dom/server");
+  const source = readFileSync(new URL("../src/live/plus/unified/TicketRoom.tsx", import.meta.url), "utf8");
+  const code = ts.transpileModule(source, {compilerOptions:{
+    module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.ReactJSX, esModuleInterop:true,
+  }}).outputText;
+  const container = ({children}: {children: unknown}) => children;
+  const stub = () => null;
+  const files: Record<string, unknown> = {
+    react: React, "react/jsx-runtime": load("react/jsx-runtime"),
+    "react-native": {Modal:container, View:container, ActivityIndicator:stub, StyleSheet:{create:(s:unknown)=>s}},
+    "@naturecare/ui": {ToastLayer:stub}, "react-native-safe-area-context": {SafeAreaView:container},
+    "../../../design/kit": {Button:stub,Txt:stub}, "../../../design/Theme": {useAppearance:stub},
+    "../../../design/appearance": {}, "../../../design/motion": {useReducedMotionSetting:stub},
+    "../../../sound/SoundProvider": {useSoundEnabled:stub}, "../../web/history": {useWebBack:stub},
+    "./ticket": {ticketTheme:stub},
+  };
+  const room = {} as Record<string,unknown>;
+  let attempts = 0;
+  runInNewContext(code, {exports:room, require:(name:string)=>{
+    if (name !== "./TicketSurface") return files[name];
+    if (++attempts === 1) throw Error("offline");
+    return ({initial}:{initial:Ticket}) => initial.uid;
+  }});
+  const failures:string[] = [];
+  const open = async (ticket:Ticket) => {
+    const stream = await renderToReadableStream(React.createElement(room.default,{ticket}), {
+      onError:(e:Error)=>{ failures.push(e.message); },
+    });
+    await stream.allReady;
+    return new Response(stream).text();
+  };
+  await open(first);
+  assert.deepEqual(failures, ["offline"]);
+  const reopened = await open({...first,uid:other});
+  assert.equal(attempts,2);
+  assert.ok(reopened.includes(other));
+  assert.deepEqual(failures, ["offline"]);
+});

@@ -11,7 +11,8 @@ import { useWebBack } from "../../web/history";
 import { ticketTheme, type Ticket, type TicketDestination } from "./ticket";
 
 // Do not load the artwork on ordinary sessions, the catalogue or the sign-in path.
-const TicketSurface = React.lazy(() => import("./TicketSurface"));
+// A lazy component remembers a rejected load. Each room and explicit retry needs a fresh one.
+const createSurface = () => React.lazy(() => import("./TicketSurface"));
 
 type Props = {
   ticket: Ticket;
@@ -33,6 +34,11 @@ export default function TicketRoom({ ticket, hideAmounts, haptics, close }: Prop
   const reduce = useReducedMotionSetting();
   const settings = useMemo(() => ({ theme, mute, reduce, hideAmounts, haptics }), [theme, mute, reduce, hideAmounts, haptics]);
   const [state, setState] = useState<"loading" | "active" | "failed">("loading");
+  const [TicketSurface, setSurface] = useState(createSurface);
+  const retry = () => {
+    setSurface(createSurface);
+    setState("loading");
+  };
   const ready = useCallback(() => setState("active"), []);
   const failed = useCallback(() => setState("failed"), []);
   const dismiss = () => close(ticket);
@@ -48,6 +54,7 @@ export default function TicketRoom({ ticket, hideAmounts, haptics, close }: Prop
     <SafeAreaView style={styles.page} accessibilityViewIsModal>
       {state === "failed" ? <View style={styles.problem}>
         <Txt tone="onHero" accessibilityRole="alert">تعذّر عرض الكوبون. يمكنكِ استعادته من مركز الإشعارات.</Txt>
+        <Button title="إعادة المحاولة" onPress={retry} />
         <Button title="مركز الإشعارات" onPress={() => close(ticket, "inbox")} />
         <Button title="إغلاق" onPress={dismiss} />
       </View> : <TicketBoundary onFailure={failed}>
