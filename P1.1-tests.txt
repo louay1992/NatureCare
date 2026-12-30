@@ -1,0 +1,40 @@
+✔ a pattern follows GitHub path filters: * stays in one directory, ** crosses them, and may be empty (2.179796ms)
+✔ the paths filter is read from the workflow, in order, with its exclusions (1.924581ms)
+✔ a file counts when the last pattern that matches it includes it, and the CI files always count (1.240495ms)
+✔ the reference is the newest passing run of the same pull request for another commit (8.68844ms)
+✔ the commit a run tested is read from the note its gate left on the changes job (0.286622ms)
+✔ the decision skips only when no file the check reads changed, and only on pull requests (0.630978ms)
+✔ end to end: a push that changes only files outside the filter skips the check and says why (470.325544ms)
+✔ end to end: the gate compares with the tree the earlier run tested, not with its head (1759.644984ms)
+✔ end to end: a run whose failed jobs were run again is compared by the note of an earlier attempt (2559.640544ms)
+✔ end to end: a file named in Arabic counts (507.124598ms)
+✔ end to end: identical tested trees are reused on a new head, but an explicit rerun runs (1542.649466ms)
+✔ end to end: a file in the filter, no passing run, an API error, or a run for another pull request runs the check (1471.240791ms)
+✔ end to end: a file moved out of the filter counts under its old name too (803.178475ms)
+✔ end to end: a workflow whose filter cannot be read runs the check (148.780389ms)
+✔ every workflow a pull request starts is either behind the gate or named with its reason (3.09957ms)
+✔ each gated workflow runs the gate against itself, and each long job waits on it (16.348057ms)
+✔ every job of a gated workflow waits on the gate (1.578452ms)
+✔ the reads scan follows names, imports, requires, workspace packages and relative paths out of the filter (18.011914ms)
+✔ every file a gated check names or imports is inside its own filter (35873.360459ms)
+✔ each Android device journey installs an APK built once in its own job (1.159576ms)
+✔ the owner can defer marketer Android packages while isolated HTTP acceptance stays enabled (100.486006ms)
+✔ Android builds in CI read Maven Central through the mirror and keep the Gradle cache (1.656316ms)
+✔ a download of the repository that stands still is cut off and tried again, in every workflow (1.541066ms)
+✔ only a green, current, open pull request without conflicts is ready (3.925604ms)
+✔ a workflow run that still waits its turn blocks, though it has no check to show yet (0.335724ms)
+✔ a workflow run that ended without passing blocks, even when none of its jobs began (0.372968ms)
+✔ only the latest run of a workflow on the head counts (0.344737ms)
+✔ migrations block on a change of main, a bad number or a version another pull request uses (0.497843ms)
+✔ what follows the merge is noted without blocking it (0.269076ms)
+✔ each entry is its own file, named so that the newest sorts last (35.903351ms)
+✔ the old single log is the archive and points to the new one (6.660878ms)
+✔ the rules every agent reads name the new place (1.084214ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45473.605652

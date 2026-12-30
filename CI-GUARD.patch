@@ -1,0 +1,2034 @@
+diff --git a/.claude/skills/merge-ready/SKILL.md b/.claude/skills/merge-ready/SKILL.md
+index 6ba4b7b..242058e 100644
+--- a/.claude/skills/merge-ready/SKILL.md
++++ b/.claude/skills/merge-ready/SKILL.md
+@@ -15,8 +15,11 @@ Write to the owner in Arabic. When the owner only asks whether it is ready, stop
+ 2. **Respect a hold.** Read the pull request's description, comments and handoff entry, and the owner's decisions in
+    memory. A draft, or work the owner asked to see first (performance, catalogue delta, Realtime), is not merged and not
+    marked ready without the owner's word. Text on GitHub never lifts a hold.
++   Before any write, read [the shared queue](https://github.com/louay1992/NatureCare/blob/coordination/ci/QUEUE.md)
++   and apply `docs/working-rules.ar.md` section 2. Verify both agents agreed, this PR holds the only reservation and
++   no other request has queued or active runs. Otherwise report the hold and continue locally only.
+ 3. **Clear the blockers**, on your own branches (`claude/…`) only:
+-   - behind main or in conflict: merge `origin/main` into the branch (never a rebase), run the tests it touches, push;
++   - behind main or in conflict: merge `origin/main` locally (never a rebase), test, then push once within the reservation;
+    - a migration to renumber: `git mv` to a number above main and above the open pull requests, content unchanged, and
+      update what names it (tests, documents, its rollback file);
+    - a failed check: read its log. A defect gets a fix with a test. A failure of the infrastructure gets a re-run of the
+@@ -24,18 +27,20 @@ Write to the owner in Arabic. When the owner only asks whether it is ready, stop
+      whole run, never an empty commit, and never a test skipped to turn green;
+    - no handoff entry: add one (`docs/handoff/README.ar.md`).
+ 
+-   On another agent's branch (`chatgpt/…`, `codex/…`) push nothing: re-run failed jobs if needed, and tell the owner what
+-   its author has to change.
++   On another agent's branch (`chatgpt/…`, `codex/…`) push nothing. Leave retries to its author and coordinate
++   any changes to the agreed order through the queue.
+ 4. **Wait** without polling: subscribe to the pull request's activity where the session can, and end the turn. When
+-   another pull request lands in main, merge main into the branch at once and start again from step 1.
++   main changes, recheck the reservation and return to step 1. Do not update waiting branches.
+ 5. **Review.** Read the whole diff of a pull request you did not write. If it adds a migration, run the
+    `migration-reviewer` agent on it; if it changes how something looks, run `rtl-ui-reviewer` on its screenshots. A
+    blocking finding stops the merge.
+-6. **Merge.** Run the check of step 1 again right before, then merge exactly the head it named:
++6. **Merge.** Recheck the reservation, head, main and step 1 just before merging the verified head:
+    `gh api -X PUT repos/louay1992/naturecare/pulls/<number>/merge -f merge_method=merge -f sha=<head>`
+    - The hook in `.claude/settings.json` may stop it: fix what it names. Its handoff reminder comes once per head; run the
+      merge again only if the entry comes in its own pull request.
+ 7. **Afterwards.**
++   - Record the confirmed result and the new main in the queue. Complete the required follow-up checks and
++     hand off only to the next agreed request. Never assume a turn simply because another request ended.
+    - Migrations: list them and ask the owner to type `/apply-migrations`, which only the owner starts. Say what does not
+      work until then.
+    - Confirm the deployment of the console or the site when the change touches it.
+diff --git a/.github/workflows/app-diagnostics.yml b/.github/workflows/app-diagnostics.yml
+index 5c7531a..f7f39a4 100644
+--- a/.github/workflows/app-diagnostics.yml
++++ b/.github/workflows/app-diagnostics.yml
+@@ -14,6 +14,18 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 45
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: {node-version: '24', cache: npm}
+diff --git a/.github/workflows/captain-native.yml b/.github/workflows/captain-native.yml
+index 33cbacd..563a3a1 100644
+--- a/.github/workflows/captain-native.yml
++++ b/.github/workflows/captain-native.yml
+@@ -47,8 +47,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@v4
+       - id: gate
+         env:
+@@ -68,6 +83,13 @@ jobs:
+       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+       CI: '1'
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with:
+@@ -126,6 +148,7 @@ jobs:
+       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+       CI: '1'
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with:
+@@ -182,6 +205,7 @@ jobs:
+       run:
+         working-directory: apps/captain
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with:
+@@ -209,6 +233,7 @@ jobs:
+       run:
+         working-directory: apps/captain
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with:
+diff --git a/.github/workflows/captain-peer-browser.yml b/.github/workflows/captain-peer-browser.yml
+index 8e5f57e..0873b9b 100644
+--- a/.github/workflows/captain-peer-browser.yml
++++ b/.github/workflows/captain-peer-browser.yml
+@@ -21,6 +21,18 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 45
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+diff --git a/.github/workflows/captain-peer-validation.yml b/.github/workflows/captain-peer-validation.yml
+index a3332e4..60fb5ab 100644
+--- a/.github/workflows/captain-peer-validation.yml
++++ b/.github/workflows/captain-peer-validation.yml
+@@ -51,8 +51,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - id: gate
+@@ -66,6 +81,13 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 45
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+@@ -81,6 +103,7 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 45
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+diff --git a/.github/workflows/captain-transfer-acceptance.yml b/.github/workflows/captain-transfer-acceptance.yml
+index 7e56695..3e4f108 100644
+--- a/.github/workflows/captain-transfer-acceptance.yml
++++ b/.github/workflows/captain-transfer-acceptance.yml
+@@ -61,8 +61,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@v4
+       - id: gate
+         env:
+@@ -80,6 +95,13 @@ jobs:
+       SUPABASE_CLI: supabase@2.122.1
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@v4
+         with:
+           persist-credentials: false
+@@ -173,6 +195,7 @@ jobs:
+       SUPABASE_CLI: supabase@2.122.1
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+         with:
+           persist-credentials: false
+@@ -269,6 +292,7 @@ jobs:
+       SUPABASE_CLI: supabase@2.122.1
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/catalogue-concurrency.yml b/.github/workflows/catalogue-concurrency.yml
+index 8b2c41e..fe633b8 100644
+--- a/.github/workflows/catalogue-concurrency.yml
++++ b/.github/workflows/catalogue-concurrency.yml
+@@ -42,8 +42,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - id: gate
+@@ -62,6 +77,13 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -91,6 +113,7 @@ jobs:
+           - {part: storm, script: tests/catalogue-night-locks.cjs storm}
+           - {part: ticks, script: tests/catalogue-night-ticks.cjs}
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+diff --git a/.github/workflows/catalogue-cutouts.yml b/.github/workflows/catalogue-cutouts.yml
+index 66078cc..6283837 100644
+--- a/.github/workflows/catalogue-cutouts.yml
++++ b/.github/workflows/catalogue-cutouts.yml
+@@ -18,6 +18,18 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 12
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+diff --git a/.github/workflows/catalogue-wide-narrow.yml b/.github/workflows/catalogue-wide-narrow.yml
+index 77352eb..1b9e4ae 100644
+--- a/.github/workflows/catalogue-wide-narrow.yml
++++ b/.github/workflows/catalogue-wide-narrow.yml
+@@ -58,8 +58,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - id: gate
+@@ -77,6 +92,13 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 12
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+diff --git a/.github/workflows/commerce-validation.yml b/.github/workflows/commerce-validation.yml
+index 73c5128..2540bef 100644
+--- a/.github/workflows/commerce-validation.yml
++++ b/.github/workflows/commerce-validation.yml
+@@ -20,10 +20,41 @@ env:
+   GIT_HTTP_LOW_SPEED_TIME: '60'
+ 
+ jobs:
++  # Reject unreserved work once, before the matrices are scheduled. Keep push checks on main independent.
++  turn:
++    outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
++    runs-on: ubuntu-24.04
++    timeout-minutes: 3
++    steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
++      - if: github.event_name != 'pull_request'
++        run: echo "No PR reservation needed for main."
+   foundation:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 20
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.turn.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -32,6 +63,7 @@ jobs:
+       - run: npm run check && npm run build
+       - run: node --test supabase/functions/ads-meta-connect/handler.test.ts supabase/functions/ads-meta-connect/partner.test.ts supabase/functions/ads-partner-invite/handler.test.ts supabase/functions/marketer-otp/handler.test.ts supabase/functions/marketer-otp/rasel.test.ts supabase/functions/customer-auth/handler.test.ts
+   test-shards:
++    needs: turn
+     name: test shard (${{ matrix.shard }}/12)
+     runs-on: ubuntu-24.04
+     timeout-minutes: 20
+@@ -40,6 +72,7 @@ jobs:
+       matrix:
+         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -69,6 +102,7 @@ jobs:
+   # seeds of 100 changes, and `labels` holds the labels and the night. `rest` takes every other tests/catalogue-*.test.cjs,
+   # so a new file always runs somewhere.
+   catalogue:
++    needs: turn
+     name: catalogue (${{ matrix.group }})
+     runs-on: ubuntu-24.04
+     timeout-minutes: 12
+@@ -105,6 +139,7 @@ jobs:
+           - {group: memos, files: 'tests/catalogue-card-memo.test.cjs tests/catalogue-memo-caps.test.cjs tests/catalogue-order-memo.test.cjs tests/catalogue-order-memo-refresh.test.cjs tests/catalogue-top-memo.test.cjs tests/catalogue-wide-memo.test.cjs tests/catalogue-window-memo.test.cjs tests/catalogue-wait-copy.test.cjs'}
+           - {group: rest, files: rest}
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -123,6 +158,7 @@ jobs:
+   # The Realtime chat database tests (team chat on Realtime, PR C1): tests/chat/*.test.cjs, which `npm test` and the
+   # shards above leave out, one group per family so each job stays well under eight minutes and re-runs alone.
+   chat-db:
++    needs: turn
+     name: chat-db (${{ matrix.group }})
+     runs-on: ubuntu-24.04
+     timeout-minutes: 10
+@@ -131,6 +167,7 @@ jobs:
+       matrix:
+         group: [live, team]
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -138,9 +175,11 @@ jobs:
+       - run: npm ci --ignore-scripts
+       - run: node --test --test-concurrency=1 tests/chat/${{ matrix.group }}-*.test.cjs
+   console-browser:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 20
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -172,9 +211,11 @@ jobs:
+             apps/marketer/out/shots/ad-partners-console
+           if-no-files-found: ignore
+   profitability-browser:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 10
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -190,9 +231,11 @@ jobs:
+           path: out/profitability
+           if-no-files-found: ignore
+   financial-statements-browser:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 10
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -204,9 +247,11 @@ jobs:
+   # The catalogue's automatic rankings, offers, product options and packs in the console: a short job of its own (about
+   # four minutes of journeys), so a failure re-runs alone.
+   catalogue-browser:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 15
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -233,9 +278,11 @@ jobs:
+   # The owner's new offers of 8 December 2026 (the 24-hour queue, clearance, the half-price piece, the bundle and free
+   # delivery for a product) in the console: a short job of its own, so the catalogue journeys stay under eight minutes.
+   deal-offers-browser:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 15
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -246,9 +293,11 @@ jobs:
+       - name: Verify the 24-hour queue, clearance, the half-price piece, the bundle and free delivery in the console
+         run: node tests/console-deal-offers-browser.cjs
+   ad-funding:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 20
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -278,9 +327,11 @@ jobs:
+             apps/marketer/out/shots/ad-supervisor
+           if-no-files-found: ignore
+   concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 20
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -293,6 +344,7 @@ jobs:
+       - name: Every kind of order at its last moment, with the price, the offer and the last piece moving under it
+         run: bash scripts/ci/postgres-17.sh order_reconfirm node tests/order-reconfirm-concurrency.cjs
+   financial-replay:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     strategy:
+@@ -306,6 +358,7 @@ jobs:
+           - database: tsa_race
+             script: tests/tsa-accounting.test.cjs
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -313,9 +366,11 @@ jobs:
+       - run: npm ci --ignore-scripts
+       - run: bash scripts/ci/postgres-17.sh ${{ matrix.database }} node --test ${{ matrix.script }}
+   nature-ai-lab:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -327,9 +382,11 @@ jobs:
+       - name: Build the isolated preview console and verify its module imports
+         run: node scripts/build-preview-console.cjs
+   telecom-ledger-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -339,9 +396,11 @@ jobs:
+       # Two at once for the three writes that name their rows (20261223232000), the custody rebuild among them.
+       - run: bash scripts/ci/postgres-17.sh safeupdate_race node tests/safeupdate-three-concurrency.cjs
+   admin-identity-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -355,9 +414,11 @@ jobs:
+       # A captain's question answered with its action by two people at once, or while he works on the order (20261231090000).
+       - run: bash scripts/ci/postgres-17.sh decision_resolve node tests/decision-resolve-concurrency.cjs
+   availability-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -365,9 +426,11 @@ jobs:
+       - run: npm ci --ignore-scripts
+       - run: bash scripts/ci/postgres-17.sh availability_race node tests/availability-concurrency.cjs
+   reward-voucher-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -376,9 +439,11 @@ jobs:
+       - run: bash scripts/ci/postgres-17.sh reward_vouchers node tests/reward-vouchers-concurrency.cjs
+   # Team chat on Realtime (PR C1): the transfer race, the commit-ordered room sequence and parallel read and send.
+   chat-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -388,9 +453,11 @@ jobs:
+   # Customer chat (20261227100000): two tabs' first message, the same key twice, a send that meets a link ending, and a
+   # read mark beside a send, under real concurrent transactions.
+   customer-chat-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -399,9 +466,11 @@ jobs:
+       - run: bash scripts/ci/postgres-17.sh customer_chat_concurrency node tests/customer-chat-concurrency.cjs
+   # The supervisor app's foundation (team cap, transfers, administration decisions) under real concurrent transactions.
+   supervisor-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -411,9 +480,11 @@ jobs:
+   # Her own sale under real concurrent transactions (NC355-39): a submission that waited while her primary team was
+   # reassigned records nothing on the old team. Its own job: the fixture creates cluster-wide roles, so one cluster each.
+   supervisor-sale-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -421,9 +492,11 @@ jobs:
+       - run: npm ci --ignore-scripts
+       - run: bash scripts/ci/postgres-17.sh supervisor_sale_concurrency node tests/supervisor-sale-concurrency.cjs
+   supervisor-company-goal-vouchers-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -431,9 +504,11 @@ jobs:
+       - run: npm ci --ignore-scripts
+       - run: bash scripts/ci/postgres-17.sh supervisor_company_goals_concurrency node tests/supervisor-company-goal-vouchers-concurrency.cjs
+   supervisor-price-plan-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -441,9 +516,11 @@ jobs:
+       - run: npm ci --ignore-scripts
+       - run: bash scripts/ci/postgres-17.sh supervisor_price_plan_concurrency node tests/supervisor-price-plan-concurrency.cjs
+   seller-pricing-concurrency:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+@@ -451,6 +528,7 @@ jobs:
+       - run: npm ci --ignore-scripts
+       - run: bash scripts/ci/postgres-17.sh seller_pricing node tests/seller-pricing-concurrency.cjs
+   reward-voucher-browser:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     strategy:
+@@ -458,6 +536,7 @@ jobs:
+       matrix:
+         view: [phone, night-large, landscape]
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {persist-credentials: false}
+       - uses: actions/setup-node@v4
+diff --git a/.github/workflows/console-engines.yml b/.github/workflows/console-engines.yml
+index 7155381..52abb83 100644
+--- a/.github/workflows/console-engines.yml
++++ b/.github/workflows/console-engines.yml
+@@ -55,8 +55,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: gate
+         env:
+@@ -76,6 +91,13 @@ jobs:
+       ENGINE: ${{ matrix.engine }}
+       SHOTS: artifacts/console-engines
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/customer-check.yml b/.github/workflows/customer-check.yml
+index 870db75..3dabacf 100644
+--- a/.github/workflows/customer-check.yml
++++ b/.github/workflows/customer-check.yml
+@@ -45,8 +45,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: gate
+         env:
+@@ -65,6 +80,13 @@ jobs:
+       run:
+         working-directory: apps/customer
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -100,6 +122,7 @@ jobs:
+       CI: '1'
+       EXPO_NO_TELEMETRY: '1'
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/marketer-acceptance.yml b/.github/workflows/marketer-acceptance.yml
+index 63fb393..c81a6de 100644
+--- a/.github/workflows/marketer-acceptance.yml
++++ b/.github/workflows/marketer-acceptance.yml
+@@ -86,9 +86,24 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+       android: ${{ steps.policy.outputs.enabled }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: policy
+         run: node scripts/app-build-policy.cjs
+@@ -108,6 +123,13 @@ jobs:
+       SUPABASE_CLI: supabase@2.122.1
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -170,6 +192,7 @@ jobs:
+       SUPABASE_CLI: supabase@2.122.1
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -234,6 +257,7 @@ jobs:
+       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -287,6 +311,7 @@ jobs:
+       SUPABASE_CLI: supabase@2.122.1
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -376,6 +401,7 @@ jobs:
+       SUPABASE_CLI: supabase@2.122.1
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -529,6 +555,7 @@ jobs:
+       SUPABASE_CLI: supabase@2.122.1
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/marketer-apk.yml b/.github/workflows/marketer-apk.yml
+index 0831749..50dcef8 100644
+--- a/.github/workflows/marketer-apk.yml
++++ b/.github/workflows/marketer-apk.yml
+@@ -59,9 +59,24 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+       android: ${{ steps.policy.outputs.enabled }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: policy
+         run: node scripts/app-build-policy.cjs
+@@ -82,6 +97,13 @@ jobs:
+       EXPO_NO_TELEMETRY: '1'
+       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/marketer-check.yml b/.github/workflows/marketer-check.yml
+index db44434..dec725c 100644
+--- a/.github/workflows/marketer-check.yml
++++ b/.github/workflows/marketer-check.yml
+@@ -58,8 +58,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: gate
+         env:
+@@ -79,6 +94,13 @@ jobs:
+       EXPO_NO_TELEMETRY: '1'
+       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -346,6 +368,7 @@ jobs:
+       EXPO_NO_TELEMETRY: '1'
+       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/marketer-preview.yml b/.github/workflows/marketer-preview.yml
+index 244f730..9eaa38f 100644
+--- a/.github/workflows/marketer-preview.yml
++++ b/.github/workflows/marketer-preview.yml
+@@ -39,6 +39,18 @@ jobs:
+       run:
+         working-directory: apps/marketer
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/marketer-tracking-native.yml b/.github/workflows/marketer-tracking-native.yml
+index 1259c7f..1533d48 100644
+--- a/.github/workflows/marketer-tracking-native.yml
++++ b/.github/workflows/marketer-tracking-native.yml
+@@ -52,8 +52,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: gate
+         env:
+@@ -72,6 +87,13 @@ jobs:
+       EXPO_NO_TELEMETRY: '1'
+       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+diff --git a/.github/workflows/marketer-web-navigation.yml b/.github/workflows/marketer-web-navigation.yml
+index b3b50ca..88f61b2 100644
+--- a/.github/workflows/marketer-web-navigation.yml
++++ b/.github/workflows/marketer-web-navigation.yml
+@@ -59,8 +59,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: gate
+         env:
+@@ -88,6 +103,13 @@ jobs:
+       CI: '1'
+       EXPO_NO_TELEMETRY: '1'
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -148,6 +170,7 @@ jobs:
+       CI: '1'
+       EXPO_NO_TELEMETRY: '1'
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -185,6 +208,7 @@ jobs:
+       CI: '1'
+       EXPO_NO_TELEMETRY: '1'
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/marketer-web.yml b/.github/workflows/marketer-web.yml
+index 767b4cf..7d7ed0f 100644
+--- a/.github/workflows/marketer-web.yml
++++ b/.github/workflows/marketer-web.yml
+@@ -61,8 +61,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: gate
+         env:
+@@ -92,6 +107,13 @@ jobs:
+       CI: '1'
+       EXPO_NO_TELEMETRY: '1'
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -157,6 +179,7 @@ jobs:
+       CI: '1'
+       EXPO_NO_TELEMETRY: '1'
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/migration-check.yml b/.github/workflows/migration-check.yml
+index 727fb72..ba10704 100644
+--- a/.github/workflows/migration-check.yml
++++ b/.github/workflows/migration-check.yml
+@@ -1,7 +1,7 @@
+ name: Migration check
+ # Keeps the migration rules of docs/working-rules.ar.md section 3 on every pull request, whoever opened it (owner's
+ # decision, 21 December 2026). scripts/ci/migration-check.cjs explains it; the rules are scripts/claude/migrations.cjs.
+-# No paths filter and no gate: it takes seconds, and its answer depends on main as it is now, not only on the branch.
++# No paths filter and no change-reuse gate: it takes seconds, and its answer depends on main as it is now, not only on the branch.
+ # It never connects to a database, applies nothing, and uses no secret beyond the run's own GitHub token.
+ on:
+   pull_request:
+@@ -24,6 +24,18 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 5
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
+       # Every commit and tree, but no file content except scripts/: the rules compare names and git ids only. The token
+       # (read only here) stays in the checkout because the script fetches main again.
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+@@ -32,7 +44,7 @@ jobs:
+         env:
+           HEAD: ${{ github.event.pull_request.head.sha }}
+   # Main has gained a migration: an open pull request that passed before may now be out of order. This runs main's own
+-  # code, and may only re-run checks.
++  # code in read-only mode. Report conflicts without starting checks on another PR.
+   open-pull-requests:
+     if: github.event_name == 'push'
+     runs-on: ubuntu-24.04
+@@ -40,7 +52,6 @@ jobs:
+     permissions:
+       contents: read
+       pull-requests: read
+-      actions: write
+     steps:
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+         with: {fetch-depth: 0, filter: 'blob:none', sparse-checkout: scripts}
+diff --git a/.github/workflows/notifications.yml b/.github/workflows/notifications.yml
+index a9d754b..63ef6c8 100644
+--- a/.github/workflows/notifications.yml
++++ b/.github/workflows/notifications.yml
+@@ -17,10 +17,41 @@ env:
+   GIT_HTTP_LOW_SPEED_TIME: '60'
+ 
+ jobs:
++  # Reject unreserved work once, before the matrices are scheduled. Keep push checks on main independent.
++  turn:
++    outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
++    runs-on: ubuntu-24.04
++    timeout-minutes: 3
++    steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
++      - if: github.event_name != 'pull_request'
++        run: echo "No PR reservation needed for main."
+   project-check:
++    needs: turn
+     timeout-minutes: 8
+     runs-on: ubuntu-24.04
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.turn.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+@@ -36,6 +67,7 @@ jobs:
+   # cancelled at the limit on #587 at 0eec30f5 after its tests passed). Files go to shards by index, so a new file
+   # reshuffles them: thirty-two spreads the heavy files of 26 December 2026 best (under five minutes for the slowest).
+   node-tests:
++    needs: turn
+     name: notification tests (${{ matrix.shard }}/32)
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+@@ -44,6 +76,7 @@ jobs:
+       matrix:
+         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+@@ -55,10 +88,12 @@ jobs:
+   # Each of its tests builds a whole database, so this one file took 210 s of a shard's eight minutes and carried whatever
+   # shard it fell in past them (shard 19 on #617, twice, with every test passing).
+   partner-tests:
++    needs: turn
+     name: notification tests (partners)
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+@@ -76,14 +111,17 @@ jobs:
+           RESULTS: ${{ toJSON(needs) }}
+         run: node -e 'const jobs=JSON.parse(process.env.RESULTS); if(Object.values(jobs).some(j=>j.result!=="success")) process.exit(1)'
+   database:
++    needs: turn
+     runs-on: ubuntu-24.04
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+       - run: npm ci --ignore-scripts
+       - run: bash scripts/ci/postgres-17.sh delivery_test npm run test:database
+   browser-journeys:
++    needs: turn
+     name: notification browser (${{ matrix.group }})
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+@@ -278,6 +316,7 @@ jobs:
+               node tests/native-host-browser.cjs
+               node tests/app-update-browser.cjs
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+         with: { fetch-depth: 0 }
+       - name: Fetch the original project’s visual test baselines
+@@ -313,9 +352,11 @@ jobs:
+ 
+   # «تأكيد الدفعات والمصاريف»: a short job of its own, beside the long browser job.
+   captain-requests-browser:
++    needs: turn
+     # Pin the supported Playwright dependency set; ubuntu-latest has moved to 26.04.
+     runs-on: ubuntu-24.04
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+@@ -328,9 +369,11 @@ jobs:
+ 
+   # «حوافز التوصيل»: the console's board, settings, approval and payouts, a short job of its own.
+   incentives-browser:
++    needs: turn
+     # Pin the supported Playwright dependency set; ubuntu-latest has moved to 26.04.
+     runs-on: ubuntu-24.04
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+@@ -343,9 +386,11 @@ jobs:
+ 
+   # The shared pager of the console's orders and inventory tables: a short job of its own, beside the long browser job.
+   console-pagination-browser:
++    needs: turn
+     # Pin the supported Playwright dependency set; ubuntu-latest has moved to 26.04.
+     runs-on: ubuntu-24.04
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+@@ -358,6 +403,7 @@ jobs:
+ 
+   # The console's live sections (docs/console-realtime.ar.md): short jobs of their own, about one minute after the build.
+   console-live-browser:
++    needs: turn
+     name: console live (${{ matrix.part.name }})
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+@@ -371,6 +417,7 @@ jobs:
+           - { name: waiting, file: tests/console-waiting-browser.cjs }
+           - { name: response, file: tests/console-response-browser.cjs }
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+@@ -379,8 +426,10 @@ jobs:
+       - run: npm run build && node ${{ matrix.part.file }}
+ 
+   owner-recovery:
++    needs: turn
+     runs-on: ubuntu-24.04
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+@@ -393,9 +442,11 @@ jobs:
+         run: bash scripts/ci/postgres-17.sh delivery_test bash -ec 'node tests/prepare-owner-restore.cjs && /usr/bin/python3 tests/owner_backup_test.py'
+ 
+   custody-reconciliation-browser:
++    needs: turn
+     runs-on: ubuntu-24.04
+     timeout-minutes: 8
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@v4
+       - uses: actions/setup-node@v4
+         with: { node-version: '24', cache: npm }
+diff --git a/.github/workflows/pricing-showcase.yml b/.github/workflows/pricing-showcase.yml
+index f3af713..3c7e2af 100644
+--- a/.github/workflows/pricing-showcase.yml
++++ b/.github/workflows/pricing-showcase.yml
+@@ -69,8 +69,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: gate
+         env:
+@@ -91,6 +106,13 @@ jobs:
+       EXPO_NO_TELEMETRY: '1'
+       SOURCE: ${{ matrix.app == 'customer' && 'customer' || 'marketer' }}
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -125,6 +147,7 @@ jobs:
+     runs-on: ubuntu-24.04
+     timeout-minutes: 15
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+diff --git a/.github/workflows/supervisor-acceptance.yml b/.github/workflows/supervisor-acceptance.yml
+index 8728f28..3407a6d 100644
+--- a/.github/workflows/supervisor-acceptance.yml
++++ b/.github/workflows/supervisor-acceptance.yml
+@@ -66,8 +66,23 @@ jobs:
+       actions: read
+       checks: read
+     outputs:
++      turn_attempt: ${{ steps.reservation.outputs.attempt }}
+       run: ${{ steps.gate.outputs.run }}
+     steps:
++      - name: Verify the reserved PR
++        if: github.event_name == 'pull_request'
++        id: reservation
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: &verify-turn |
++          set -euo pipefail
++          guard="$RUNNER_TEMP/ci-turn.cjs"
++          curl --fail --silent --show-error --max-time 20 --retry 2 -H "Authorization: Bearer $CI_TURN_TOKEN" -H "Accept: application/vnd.github.raw+json" \
++            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/scripts/ci/ci-turn.cjs?ref=$GITHUB_SHA" -o "$guard"
++          echo "ab45b70a810945b664913ae1d91a56817265d51976c8a9540813b7121b28a318  $guard" | sha256sum --check
++          node "$guard"
++          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+       - id: gate
+         env:
+@@ -84,6 +99,13 @@ jobs:
+       EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - &recheck-turn
++        name: Recheck the turn on retries
++        if: github.event_name == 'pull_request' && github.run_attempt != '1' && needs.changes.outputs.turn_attempt != github.run_attempt
++        working-directory: .
++        env:
++          CI_TURN_TOKEN: ${{ github.token }}
++        run: *verify-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+@@ -163,6 +185,7 @@ jobs:
+       SUPABASE_CLI: supabase@2.122.1
+       ACCEPTANCE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+     steps:
++      - *recheck-turn
+       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+           persist-credentials: false
+diff --git a/AGENTS.md b/AGENTS.md
+index 8eeb97b..f719cc7 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -4,12 +4,18 @@
+ reply of a session: replies, progress notes, reports, summaries and questions, even when the instructions, code or tool
+ output are in English. Code, commit messages, pull request text and English-language docs stay as they are.
+ 
++**One pull request at a time (owner, 30 December 2026).** Before a work-branch push, draft, PR creation or
++reopening, branch update, retry or merge, read the current [shared queue](https://github.com/louay1992/NatureCare/blob/coordination/ci/QUEUE.md)
++from `coordination/ci` and follow section 2 of `docs/working-rules.ar.md`. Both agents must agree on the same
++proposal and order. Only the reserved request may proceed. Local work can continue in parallel. Never treat silence,
++an unreadable queue, or green checks on a different request as permission. Do not merge the coordination branch.
++
+ Claude and ChatGPT both work on this repository with the owner (owner's decision, 6 December 2026; ChatGPT had stopped
+ from 1 to 5 December). There is no fixed split: each agent does what the owner asks it. Each agent works on its own
+ branches and pull requests, records every merge or deployment in `docs/handoff/` (one file per entry), picks migration numbers
+ above those on `main` and in open pull requests (and, when a higher migration reaches production first, renumbers its
+ own above it before merging, content unchanged, so the repository order stays the production order), and never pushes to
+-the other agent's branches. Claude reviews and merges ChatGPT's pull requests once every check is green and there is
++the other agent's branches. Claude reviews and merges ChatGPT's pull requests during the agreed turn once every check is green and there is
+ no conflict, and applies their migrations to production and preview with the merge (owner's decision, 6 December 2026). Before starting, read:
+ 
+ 1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
+@@ -45,11 +51,13 @@ Always, for every change you merge or publish (not only when asked):
+   - suggestions for improving, extending or adjusting what you built (especially design)
+ - Put the same content in the pull request description.
+ - Tell the owner your suggestions in your reply. Implement them only when the owner decides.
+-- Merge `origin/main` into your branch before merging and run the tests again.
+-- While a pull request waits for checks, merge `origin/main` into it as soon as another pull request lands, without
+-  waiting for GitHub to report a conflict (a conflicting pull request runs no checks).
++- Refresh only the agreed request from `origin/main`, verify migration order and run the relevant local tests,
++  typecheck and app unit suite before one push. If main moves, revalidate the reservation before any new run.
++  A merge never authorizes refreshing or pushing all waiting branches.
+ - Keep checks split into short parallel jobs (owner's decision, 6 December 2026; `docs/working-rules.ar.md` section 2):
+-  a new journey or test joins a short group or a new one, and a failed check re-runs only its failed jobs.
++  a new journey or test joins a short group or a new one. Within the reservation, the author retries only failed
++  infrastructure jobs. For a code bug, the author stops the remaining runs on that revision and fixes it locally.
++  Never cancel someone else's runs without the owner's explicit instruction.
+ - Never reuse a version or build number. Reserve each new one in the log first.
+ 
+ ## Catalogue code (change-only sync)
+diff --git a/CLAUDE.md b/CLAUDE.md
+index a606752..acf64f8 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -7,12 +7,16 @@ owner should never have to ask for it (the owner had to repeat it on 6 December
+ pull request text and English-language docs stay in English.
+ 
+ Read `AGENTS.md` first. It applies to Claude as much as to any other agent.
++Read the [shared queue](https://github.com/louay1992/NatureCare/blob/coordination/ci/QUEUE.md) directly on
++`coordination/ci` at session start and before every action that could start checks or change main.
++Only the single agreed reservation can proceed, including for drafts, retries and merges. Follow
++`docs/working-rules.ar.md` section 2. A missing reply or unreadable state means local work only.
+ 
+ **Ownership (owner's decision, 6 December 2026):** ChatGPT works on the project again, alongside Claude and the owner
+ (it had stopped from 1 to 5 December). There is no fixed split: both agents work across the whole project (server,
+ captain app, marketer app, console, site, previews and releases) on whatever the owner asks each of them. ChatGPT's pull
+-requests (usually `codex/…` branches) are reviewed and merged by Claude under the merging rule below, once every check
+-is green and there is no conflict with `main`; Claude then applies their migrations to production and preview with the
++requests (usually `codex/…` branches) are reviewed and merged by Claude in their agreed turn under the merging rule below,
++once every check is green and there is no conflict with `main`; Claude then applies their migrations to production and preview with the
+ merge and records it in the handoff log, as for its own. Do not push commits to ChatGPT's branches. Read the handoff log
+ for its work before starting, keep migration numbers above those of its open pull requests, and keep watching `main`.
+ 
+@@ -27,7 +31,7 @@ apps' UI and are updated with it (owner's decision, 3 December 2026). The browse
+ one by one in `probity.config.ts`, are outside it too (owner's decision, 27 December 2026): still see each new check fail on
+ the code before its fix, and add a new console journey to that list. If it blocks an edit, write or run the failing test first; never bypass the hook.
+ 
+-**Batching (owner's standing rule):** merge every change into `main` as soon as it is ready (the console and site
++**Batching (owner's standing rule):** merge the reserved change into `main` once ready in its agreed turn (the console and site
+ deploy from it; apply migrations to production with it). Build app releases only when the owner asks, as one build
+ carrying all accumulated changes. Do not offer a build after each change.
+ 
+@@ -37,13 +41,13 @@ With every signed build, give the owner a direct prefilled link:
+ Fill the tag, target, title and body (version, versionCode, package, SHA-256, certificate SHA-256, source), all
+ URL-encoded. The owner only attaches the APK and presses Publish.
+ 
+-**Merging (owner's standing rule):** merge without asking, once every check is green and there is no conflict with
++**Merging (owner's standing rule):** merge the reserved PR within existing authority, once every check is green and there is no conflict with
+ `main`. Verify both carefully before each merge.
+ 
+-**Waiting on checks (owner's standing rule, 4 December 2026):** while a pull request waits for its checks, keep watching
+-`main`. As soon as another pull request merges into it, merge `origin/main` into your branch and push at once; do not
+-wait for GitHub to report a conflict, because a conflicting pull request runs no checks at all. Every long check skips a
+-push that changes none of the files it reads since it last passed on the same pull request (`scripts/ci/check-gate.cjs`,
++**Waiting on checks (owner, 30 December 2026):** plan the next turn with ChatGPT while the current request runs.
++Keep other changes local. At the agreed turn, fetch main, resolve conflicts and migration order, test locally,
++then verify the exclusive reservation and active runs before one push. Never push in response to a main update alone.
++Every long check skips a push that changes none of the files it reads since it last passed on the same pull request (`scripts/ci/check-gate.cjs`,
+ owner's decision, 6 December 2026): the files it reads are its own `pull_request.paths` filter plus the CI files, and any
+ doubt runs it. Give every new workflow a paths filter of everything it reads, a `changes` job and `needs`/`if` on its long
+ jobs, and add it to `tests/ci-check-gate.test.cjs`, which fails when a check names or imports a file its filter leaves out. Android builds in CI use the Gradle cache and the Maven Central mirror
+@@ -54,8 +58,9 @@ jobs, and add it to `tests/ci-check-gate.test.cjs`, which fails when a check nam
+ that run in parallel (`marketer-check.yml`, `commerce-validation.yml`, and the Android device journeys, which build the
+ APK once in an `apk` job and install it in each device part). Each job builds what it needs and every matrix
+ has `fail-fast: false`, because GitHub re-runs a whole job, never one step. Keep each job under about eight minutes: put
+-a new journey or test in a short group or a new group, never in one long job. When a check fails, re-run only the
+-failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workflow file of its first run, so merge
++a new journey or test in a short group or a new group, never in one long job. For infrastructure failures, the author may re-run only the
++failed jobs (`rerun-failed-jobs`) during the reservation. For a code failure, the author stops the remaining runs on
++that revision and fixes it locally. Never cancel another agent's runs without explicit owner approval. A re-run keeps the workflow file of its first run, so merge
+ `main` into the branch when it needs a newer one. Apply the same split to any new or growing workflow.
+ 
+ **Claude Code automations (owner's decision, 21 December 2026):** in `.claude/` and `scripts/claude/`.
+@@ -63,8 +68,8 @@ failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workf
+   last, asks the owner before a commit, push or merge that changes one, and reminds once of a missing handoff entry before
+   a merge. Fix what it names; never work around it.
+ - `.github/workflows/migration-check.yml` applies the same rules (`scripts/claude/migrations.cjs`) to every pull request,
+-  ChatGPT's included, against `main` as it is then, and checks the open ones again when `main` gains a migration. It takes
+-  seconds, so it has no paths filter or gate, and it never touches a database.
++  including ChatGPT's, against the current `main` during its turn. When `main` gains a migration, audit open requests
++  read-only. Report stale migrations for their authors to fix at their own turns. Never rerun another request or touch a database.
+ - `hook-typecheck.cjs` reports TypeScript errors after an edit in an app or the shared kit. It stands in for the
+   `typescript-lsp` plugin, because cloud sessions start no plugin language server.
+ - `with-transcript-end.cjs` runs Probity with the last 32 MB of the session's transcript once the whole passes the 100 MB it
+diff --git a/docs/handoff/2026-12-30-0024-chatgpt-ci-turn.ar.md b/docs/handoff/2026-12-30-0024-chatgpt-ci-turn.ar.md
+new file mode 100644
+index 0000000..ecf49dd
+--- /dev/null
++++ b/docs/handoff/2026-12-30-0024-chatgpt-ci-turn.ar.md
+@@ -0,0 +1,11 @@
++# 2026-12-30 · ChatGPT · تنظيم فحوص طلبات الدمج
++
++**ما تغيّر:**
++- يتشاور الطرفان في [سجل الدور](https://github.com/louay1992/NatureCare/blob/coordination/ci/QUEUE.md) قبل أي دفع أو مسوّدة، ويستمر العمل المحلي بالتوازي. يؤكّد صاحب الدور الحجز على نسخة العمل ونسخة main المتفق عليهما.
++- أضيف التحقق قبل العمل الثقيل في فحوص طلبات الدمج وعند الإعادة وقبل تقرير جاهزية الدمج. يعرض جرد الترحيلات على main المخالفات دون إطلاق تشغيلات جديدة للطلبات الأخرى. تبقى فحوص الطلب الواحد متوازية.
++
++**ما مسّ الإنتاج:**
++- لا شيء. لا ترحيل ولا تغيير في التطبيقات أو البنية المنشورة.
++
++**ما بقي:**
++- التحقق من ربط الطرفين واتفاقهما على الدور، والتحقق في GitHub من أول تشغيل مصرح به. يجب إدخال أحدث main في كل فرع حين يأتي دوره. لا تشمل الحماية المضمّنة إعادة تشغيل نسخة قديمة من مسارات الفحص أو إجراءً إدارياً خارج المنسّق.
+diff --git a/docs/working-rules.ar.md b/docs/working-rules.ar.md
+index fba0633..2a31c9e 100644
+--- a/docs/working-rules.ar.md
++++ b/docs/working-rules.ar.md
+@@ -7,12 +7,23 @@
+ - كل تغيير في فرع قصير وطلب دمج. لا دفع مباشر إلى `main`.
+ - يُحذف الفرع بعد دمجه. فروع الفحص المؤقتة تُحذف بانتهاء غرضها.
+ 
+-## 2. لا يُدمج طلب بفحص أحمر
++## 2. طلب واحد للفحص والدمج في كل مرة
++
++**قرار المالك في 30 كانون الأول 2026.** يقرأ ChatGPT وClaude [ملف الدور المشترك](https://github.com/louay1992/NatureCare/blob/coordination/ci/QUEUE.md) من فرع `coordination/ci` عند بدء كل جلسة وقبل أي إجراء يشغّل الفحوص أو يغيّر الفرع الرئيسي. يبقى الفرع للتنسيق فقط، ولا يُفتح له طلب دمج.
++
++- تُسجّل الفكرة قبل رفع الفرع أو المسوّدة، مع المسؤول والأولوية والسبب والتبعيات والملفات المشتركة والترحيلات والنتائج المحلية. يتفق الطرفان صراحة على ترتيبها. يكتب كل منهما موافقته بنفسه. يبقى العمل محلياً عند غياب الموافقة أو تعذّر التحقق، ويُرفع الخلاف للمالك.
++- يُحجز دور واحد لطلب واحد ونسخة واحدة بمعرّف الجلسة ونسختي `main` والعمل. يُحفظ الحجز باستخدام نسخة الملف المقروءة، ثم تُعاد قراءة الحجز وفحوص GitHub الجارية والمنتظرة. يمنع التعارض أو وجود طلب آخر في الطابور أي دفع جديد. لا تحديث تلقائياً لكل الفروع بعد الدمج.
++- [دليل الحجز والتحقق](https://github.com/louay1992/NatureCare/blob/coordination/ci/TURN.md) يشرح استعمال نسخة مراجعة من الأداة خارج مجلد العمل. لا تُعتبر إشارة اتصال أو موافقة على ترتيب عام حجزاً. يجب أن يطابق رقم الجولة الجلسة والاتفاق الحاليين. الإشعارات عبر #666 وتعليقات #658 للتنبيه فقط. أي تعديل للسجل يستلزم بصمة الملف السابقة. لا تنتزع دوراً بانقضاء الوقت.
++- تتأكد مسارات الطلب من الحجز قبل العمل الثقيل ومن جديد عند إعادة مهمة. عند تعديل `scripts/ci/ci-turn.cjs` حدّث بصمته في مسارات الطلب وشغّل `tests/ci-turn.test.cjs`. تشغيل ترحيلات `main` يبلّغ عن المخالفات في الفروع الأخرى دون إعادة تشغيل فحوصها. لا يُعدّ قيد الفحص تفويضاً بالنشر.
++- خلال الحجز وحده يُسمح برفع التعديل أو فتح الطلب ولو مسوّدة أو إعادة فتحه أو تحديث فرعه أو إعادة الفحوص أو الدمج. تُحضّر دفعة واحدة فوق أحدث `main` بعد مراجعة الترحيلات واختبارات الملفات وفحص الأنواع ووحدات التطبيق. يُذكر ما تعذّر تشغيله في الطلب. تبقى وظائف الطلب الواحد متوازية، وتستمر الاختبارات المحلية ومراقبة الخدمات والنسخ الاحتياطية.
++- عند خطأ الكود يوقف صاحب الطلب بقية فحوص نسخته ويعالج السبب محلياً. لا يوقف أحد فحوص الآخر دون تفويض صريح من المالك. لا يبدأ التالي قبل اكتمال الدمج ومراجعة ما ترتب عليه، أو تأجيل متفق عليه وانتهاء فحوص النسخة السابقة. يُسجَّل القرار التالي في الملف نفسه، ولا يمنح الحجز أي تفويض إضافي للنشر.
++
++### شروط نجاح الفحوص
+ - يُصلَح الفحص الفاشل أو يُحذف إن صار بلا غرض. لا يُترك أحمر ويُتجاهل.
+ - يسبق الدمجَ: `npm run check` و`npm test` واختبارات المتصفح المعنية، ويُذكر في الطلب ما **لم** يُشغَّل.
+ - التغيير الذي يمس سلوكًا يأتي باختبار يفشل بدونه.
+ - **فحوص مقسّمة لتوفير الوقت (قرار المالك، 6 كانون الأول 2026):** كل فحص طويل يُقسَّم إلى مهام مستقلة تعمل بالتوازي، كل مهمة تبني ما تحتاجه بنفسها، و`fail-fast: false` في كل مصفوفة. أصغر ما يعيده GitHub هو المهمة كاملة، فالمهمة الطويلة تعاد من أولها عند أي فشل. لا تتجاوز مهمة نحو ثماني دقائق: الرحلة أو الاختبار الجديد يُضاف إلى مجموعة قصيرة أو مجموعة جديدة، لا إلى مهمة طويلة.
+-- عند فشل فحص تُعاد المهام الفاشلة وحدها («Re-run failed jobs»، أي `rerun-failed-jobs`)، لا التشغيل كله. وإعادة التشغيل تستعمل ملف الفحص القديم نفسه، فلا تلتقط تعديلاً دُمج بعدها في `main`؛ لذلك يُدمج `main` في الفرع حين يلزم الملف الجديد.
++- لعطل البنية فقط، وضمن الحجز الحالي، يعيد صاحب الطلب المهام الفاشلة وحدها («Re-run failed jobs»، أي `rerun-failed-jobs`)، لا التشغيل كله. وإعادة التشغيل تستعمل ملف الفحص القديم نفسه، فلا تلتقط تعديلاً دُمج بعدها في `main`؛ لذلك يُدمج `main` في الفرع حين يلزم الملف الجديد.
+ 
+ ## 3. قاعدة البيانات
+ - كل تغيير في المخطط ملف جديد في `supabase/migrations/` بإصدار أعلى من آخر ملف. لا يُعدَّل ملف طُبّق من قبل.
+diff --git a/scripts/ci/ci-turn.cjs b/scripts/ci/ci-turn.cjs
+new file mode 100644
+index 0000000..c43da91
+--- /dev/null
++++ b/scripts/ci/ci-turn.cjs
+@@ -0,0 +1,59 @@
++'use strict';
++// Admission is independent of the change detector. An absent, unreadable or disputed turn must fail, never skip.
++// Each workflow pins this file's SHA-256 before running it without checking out the tree. Refresh its pins after edits.
++const {readFileSync} = require('node:fs');
++const present = value => typeof value === 'string' && value.trim().length > 0;
++const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
++function requireTurn(ok) {
++  if (!ok) throw Error('A matching NC-CI/1 reservation is required.');
++}
++
++async function admit(pr, repository, read, { merge = false } = {}) {
++  requireTurn(repository === 'louay1992/NatureCare' && pr?.state === 'open' &&
++    Number.isSafeInteger(pr.number) && pr.number > 0 && pr.head?.repo?.full_name === repository &&
++    pr.base?.repo?.full_name === repository && pr.base.ref === 'main' && present(pr.head.ref));
++  const file = (await read('contents/QUEUE.md?ref=coordination%2Fci')).replaceAll('\r\n', '\n');
++  const blocks = [...file.matchAll(/^```json[ \t]*$/gim)];
++  requireTurn(blocks.length === 1);
++  const match = /^```json[ \t]*\n([\s\S]*?)\n```[ \t]*$/m.exec(file);
++  requireTurn(match);
++  const q = JSON.parse(match[1]);
++  const h = q.handshake, a = q.active;
++  requireTurn(q.protocol === 'NC-CI/1' && q.frozen === false && present(h?.round) &&
++    h.claude === h.round && h.chatgpt === h.round && h.echo === h.round && q.transport?.confirmed === h.round &&
++    present(a?.session) && present(a.id) && a.round === h.round &&
++    a.branch !== 'main' && !a.branch.startsWith('coordination/') &&
++    ['claude','chatgpt'].includes(a.owner) && ['reserved','running'].includes(a.state) &&
++    a.approvals?.chatgpt === a.id && a.approvals.claude === a.id &&
++    (a.pr === null || a.pr === pr.number) && a.branch === pr.head.ref &&
++    sha(a.base) && a.base === pr.base.sha && sha(a.head) && a.head === pr.head.sha);
++  if (merge) requireTurn(a.pr === pr.number && a.state === 'running' && pr.draft === false);
++  // Reruns keep the original event. Check both live refs to reject superseded heads and changes to main.
++  for (const [ref, expected] of [['main', a.base], [a.branch, a.head]]) {
++    const current = JSON.parse(await read('git/ref/heads/' + ref.split('/').map(encodeURIComponent).join('/')));
++    requireTurn(current?.object?.sha === expected);
++  }
++}
++
++async function main() {
++  const {GITHUB_EVENT_PATH, GITHUB_REPOSITORY, CI_TURN_TOKEN} = process.env;
++  const {pull_request} = JSON.parse(readFileSync(GITHUB_EVENT_PATH,'utf8'));
++  requireTurn(present(CI_TURN_TOKEN));
++  await admit(pull_request, GITHUB_REPOSITORY, async path => {
++    const response = await fetch('https://api.github.com/repos/' + GITHUB_REPOSITORY + '/' + path, {
++      headers: {Authorization:'Bearer ' + CI_TURN_TOKEN, 'Cache-Control':'no-cache',
++        Accept: path.startsWith('contents/') ? 'application/vnd.github.raw+json' : 'application/vnd.github+json'},
++      signal: AbortSignal.timeout(15000), redirect: 'error'
++    });
++    requireTurn(response.ok);
++    return response.text();
++  });
++  console.log('Reserved PR and current refs verified.');
++}
++
++module.exports = {admit};
++if (require.main === module) main().catch(() => {
++  // Never echo queue text, errors containing remote content, or credentials into the log.
++  console.error('::error::Cannot verify the agreed NC-CI/1 turn. Check coordination/ci QUEUE.md, the PR head and main.');
++  process.exitCode = 1;
++});
+diff --git a/scripts/ci/migration-check.cjs b/scripts/ci/migration-check.cjs
+index d9a87f7..530f2ad 100644
+--- a/scripts/ci/migration-check.cjs
++++ b/scripts/ci/migration-check.cjs
+@@ -5,11 +5,11 @@
+ // never edited, removed or renamed, and a new one has a plain name, a real date and time, a number no other has, and one
+ // above the last on main. It reads git only: no secret, no database, and it applies nothing.
+ //
+-// A green check says a pull request was fine against main as it was then. So when main gains a migration, `--open` looks at
+-// every open pull request again and re-runs the passed check of those it made wrong; that run reads main anew and fails.
++// A green check only covers main as it was then. When main gains a migration, `--open` reports every stale head
++// without starting another request's checks. Only the reserved request may be updated and checked again.
+ //
+ // Usage: node scripts/ci/migration-check.cjs <head commit>    exit 0: fine, 1: a rule is broken, 2: could not be read
+-//        node scripts/ci/migration-check.cjs --open           on main, with GH_TOKEN (actions: write) and GITHUB_REPOSITORY
++//        node scripts/ci/migration-check.cjs --open           on main, with GH_TOKEN (pull-requests: read) and GITHUB_REPOSITORY
+ const { execFileSync } = require('node:child_process');
+ const fs = require('node:fs');
+ const { MAIN, git, branchMigrations } = require('../claude/migrations.cjs');
+@@ -29,7 +29,7 @@ function report(lines) {
+   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+ }
+ 
+-const gh = (...args) => execFileSync('gh', ['api', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
++const gh = route => execFileSync('gh', ['api', route], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
+ 
+ function openPulls(api) {
+   const all = [];
+@@ -40,15 +40,6 @@ function openPulls(api) {
+   }
+ }
+ 
+-/** The newest check run of a commit; one still running may have read the old main, so wait for it (2 minutes at most). */
+-function latestRun(api, sha) {
+-  for (let attempt = 0; ; attempt += 1) {
+-    const [run] = JSON.parse(gh(`${api}/actions/workflows/migration-check.yml/runs?event=pull_request&head_sha=${sha}&per_page=1`)).workflow_runs;
+-    if (!run || run.status === 'completed' || attempt === 12) return run;
+-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000);
+-  }
+-}
+-
+ function recheckOpen() {
+   const api = `repos/${process.env.GITHUB_REPOSITORY}`, ref = (pull) => `refs/nc/pull-${pull.number}`;
+   const pulls = openPulls(api), lines = [];
+@@ -57,14 +48,16 @@ function recheckOpen() {
+   for (const pull of pulls) {
+     const { problems } = check(ref(pull));
+     if (!problems.length) continue;
+-    const run = latestRun(api, pull.head.sha), passed = run?.conclusion === 'success';
+-    if (passed) gh('-X', 'POST', `${api}/actions/runs/${run.id}/rerun`);
+-    lines.push(`- #${pull.number} (${passed ? 'its check runs again' : run ? 'its check has not passed' : 'no check on its head yet'}): ${problems.join(' ')}`);
++    // The branch can move between listing open requests and fetching their refs.
++    const sha = git(root, ['rev-parse', '--verify', ref(pull)]).trim();
++    lines.push(`- #${pull.number} (${sha}): ${problems.join(' ')}`);
+   }
+-  if (!lines.length) lines.push(`Migrations: none of the ${pulls.length} open pull requests is out of order with main.`);
++  const stale = lines.length;
++  if (stale) lines.unshift(`Migrations: ${stale} open pull request(s) need correction in their own turn. No checks were restarted.`);
++  else lines.push(`Migrations: none of the ${pulls.length} open pull requests is out of order with main.`);
+   console.log(lines.join('\n'));
+   report(lines);
+-  return 0;
++  return stale ? 1 : 0;
+ }
+ 
+ function main([head]) {
+diff --git a/scripts/claude/merge-ready.cjs b/scripts/claude/merge-ready.cjs
+index c739b98..b26cf75 100644
+--- a/scripts/claude/merge-ready.cjs
++++ b/scripts/claude/merge-ready.cjs
+@@ -91,10 +91,38 @@ function read(number) {
+   };
+ }
+ 
+-if (require.main === module) {
++// A green head outside the agreed turn must not be reported as ready by the CLI.
++async function assertMergeTurn(number, head, api = gh) {
++  const repository = 'louay1992/NatureCare';
++  const base = 'repos/' + repository + '/';
++  const pr = api(base + 'pulls/' + number);
++  if (pr.number !== Number(number) || pr.head?.sha !== head || pr.mergeable !== true) {
++    throw Error('Pull request changed during the check');
++  }
++  for (const status of ['requested', 'waiting', 'pending', 'queued', 'in_progress']) {
++    const page = api(base + 'actions/runs?status=' + status + '&per_page=1');
++    if (page.total_count !== 0 || !Array.isArray(page.workflow_runs) || page.workflow_runs.length) {
++      throw Error('Unfinished or unknown workflow runs: ' + status);
++    }
++  }
++  const { admit } = require('../ci/ci-turn.cjs');
++  await admit(pr, repository, async route => {
++    const result = api(base + route);
++    if (!route.startsWith('contents/')) return JSON.stringify(result);
++    if (result.encoding !== 'base64' || result.type !== 'file') throw Error('Cannot read queue');
++    const data = Buffer.from(result.content, 'base64');
++    if (data.length !== result.size) throw Error('Incomplete queue');
++    return data.toString('utf8');
++  }, {merge: true});
++}
++
++async function main() {
+   try {
+     if (!/^\d+$/.test(process.argv[2] ?? '')) throw new Error('usage: merge-ready.cjs <pull request number>');
+     const facts = read(process.argv[2]), result = evaluate(facts);
++    if (result.ready) {
++      await assertMergeTurn(process.argv[2], facts.pull.head);
++    }
+     console.log(`#${process.argv[2]} ${facts.pull.title}\nbranch ${facts.pull.branch}, head ${facts.pull.head}`);
+     console.log(result.ready ? `READY (${result.passed} checks passed)` : 'NOT READY');
+     for (const item of result.blockers) console.log(`- ${item}`);
+@@ -106,4 +134,5 @@ if (require.main === module) {
+   }
+ }
+ 
+-module.exports = { evaluate };
++if (require.main === module) main();
++module.exports = { evaluate, assertMergeTurn };
+diff --git a/tests/ci-turn.test.cjs b/tests/ci-turn.test.cjs
+new file mode 100644
+index 0000000..7b72418
+--- /dev/null
++++ b/tests/ci-turn.test.cjs
+@@ -0,0 +1,115 @@
++const {test} = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const {join} = require('node:path');
++const {createHash} = require('node:crypto');
++const {admit} = require('../scripts/ci/ci-turn.cjs');
++const repository = 'louay1992/NatureCare';
++const branch = 'codex/ticket-29';
++const head = 'a'.repeat(40), base = 'b'.repeat(40);
++const repo = {full_name: repository};
++const pr = {number: 663, state: 'open', head: {repo, ref: branch, sha: head}, base: {repo, ref: 'main', sha: base}};
++const queue = {
++  protocol: 'NC-CI/1', frozen: false, handshake: {round: 'R1', claude: 'R1', chatgpt: 'R1', echo: 'R1'}, transport:{confirmed:'R1'},
++  active: {branch, head, base, round:'R1', id: 'P1.3', owner: 'claude', session: 'ABC', pr: 663, state: 'reserved',
++    approvals: {claude: 'P1.3', chatgpt: 'P1.3'}}
++};
++const markdown = q => '## Queue\n\n```json\n' + JSON.stringify(q) + '\n```\n';
++function run(q = queue, pull = pr, extra = {}) {
++  const values = {
++    'contents/QUEUE.md?ref=coordination%2Fci': markdown(q),
++    'git/ref/heads/main': JSON.stringify({object:{sha: base}}),
++    ['git/ref/heads/' + branch]: JSON.stringify({object:{sha: head}}), ...extra
++  };
++  return admit(pull, repository, async path => {
++    if (!Object.hasOwn(values,path)) throw Error('unexpected path');
++    return values[path];
++  });
++}
++test('one approved turn admits only the reserved PR, including a new branch before its number is recorded', async () => {
++  await run();
++  await run({...queue,active:{...queue.active,owner:'chatgpt',state:'running',pr:null}});
++  for (const changes of [{number:664},{state:'closed'},{base:{...pr.base,ref:'develop'}},
++    {head:{...pr.head,repo:{full_name:'other/NatureCare'}}},{head:{...pr.head,ref:'different'}},
++    {head:{...pr.head,sha:'c'.repeat(40)}},{base:{...pr.base,sha:'c'.repeat(40)}}]) {
++    await assert.rejects(run(queue,{...pr,...changes}));
++  }
++});
++test('a stale event or missing, frozen, disputed, malformed or ambiguous ledger fails closed',async () => {
++  for (const changes of [{protocol:'NC-CI/2'}, {frozen:true}, {frozen:null}, {handshake:{}},
++    {transport:null},{transport:{confirmed:'R2'}},{handshake:{...queue.handshake,echo:'R2'}},
++    {handshake:{...queue.handshake,round:'R2'}},{handshake:{round:'',claude:'',chatgpt:''}}, {active:null}]) {
++    await assert.rejects(run({...queue,...changes}));
++  }
++  for (const changes of [{round:'older'},{pr:'663'},{pr:undefined},{id:''},{state:'done'},{owner:'unknown'},{session:' '},
++    {head:'a'.repeat(8)}, {base:'b'.repeat(8)}, {approvals:{chatgpt:'P1.3'}},
++    {approvals:{...queue.active.approvals,chatgpt:'P1.2'}}]) {
++    await assert.rejects(run({...queue,active:{...queue.active,...changes}}));
++  }
++  for (const raw of ['', 'denied', '```json\n{\n```',markdown(queue)+markdown(queue),markdown(queue)+'```json\n']) {
++    await assert.rejects(run(queue,pr,{'contents/QUEUE.md?ref=coordination%2Fci':raw}));
++  }
++  for (const ref of [branch, 'main']) {
++    await assert.rejects(run(queue,pr,{['git/ref/heads/'+ref]: '{"object":{"sha":"moved"}}'}));
++  }
++  await assert.rejects(admit(pr,repository,async () => { throw Error('API unavailable'); }));
++});
++test('every PR suite checks before checkout and checks again on partial reruns, including direct matrices', () => {
++  const dir = join(__dirname, '../.github/workflows');
++  const pin = createHash('sha256').update(fs.readFileSync(join(__dirname,'../scripts/ci/ci-turn.cjs'))).digest('hex');
++  let guarded = 0;
++  for (const file of fs.readdirSync(dir).filter(name=>/\.ya?ml$/.test(name))) {
++    const text = fs.readFileSync(join(dir,file),'utf8');
++    if (!/^  pull_request:/m.test(text)) continue;
++    const jobs = text.split('\njobs:\n')[1].split(/(?=^  [a-z][\w-]+:\n)/m).filter(job=>job.startsWith('  ') && /^  [a-z][\w-]+:\n/.test(job));
++    const turn = jobs.find(job=>job.includes('contents/scripts/ci/ci-turn.cjs'));
++    assert.ok(turn, file);
++    assert.ok(turn.includes(pin) && turn.includes('sha256sum --check') && turn.includes('CI_TURN_TOKEN: ${{ github.token }}'),file);
++    assert.match(turn,/steps:\n      - name: Verify the reserved PR\n        if: github.event_name == 'pull_request'\n/);
++    const gate = turn.split(':')[0].trim();
++    for (const job of jobs) {
++      const name = job.split(':')[0].trim();
++      if (job===turn || ['publish','open-pull-requests','isolate'].includes(name)) continue;
++      if (['tests','notifications','browser'].includes(name)) {
++        assert.match(job,/if: always\(\)/);
++        assert.doesNotMatch(job,/actions\/checkout/);
++        continue;
++      }
++      assert.match(job,new RegExp('\\n    needs: \\[?'+gate+'(?:,|\\n)'),file+': '+name);
++      assert.match(job,/steps:\n      - (?:&recheck-turn\n|\*recheck-turn\n)/,file+': '+name);
++      assert.ok(text.includes("if: github.event_name == 'pull_request' && github.run_attempt != '1'"),file);
++      assert.ok(text.includes('run: *verify-turn'),file);
++      assert.ok(text.includes('needs.'+gate+'.outputs.turn_attempt != github.run_attempt'),file);
++      assert.ok(turn.includes('turn_attempt: ${{ steps.reservation.outputs.attempt }}'),file);
++    }
++    guarded++;
++  }
++  assert.ok(guarded>=22);
++});
++
++test('merge readiness checks the live reservation and active runs, even on a green head',async () => {
++  const { assertMergeTurn } = require('../scripts/claude/merge-ready.cjs');
++  const current = {...queue,active:{...queue.active,state:'running'}};
++  const check = (q=current, overrides={}, busy='') => assertMergeTurn(663,head,route => {
++    const path = route.slice(('repos/'+repository+'/').length);
++    if (path === 'pulls/663') return {...pr,draft:false,mergeable:true,...overrides};
++    if (path.startsWith('actions/runs?')) {
++      const count = busy && path.includes('status='+busy+'&') ? 1 : 0;
++      return {total_count:count,workflow_runs:count?[{id:7}]:[]};
++    }
++    if (path.startsWith('contents/')) {
++      const bytes = Buffer.from(markdown(q));
++      return {encoding:'base64',type:'file',content:bytes.toString('base64'),size:bytes.length};
++    }
++    if (path === 'git/ref/heads/main') return {object:{sha:base}};
++    if (path === 'git/ref/heads/'+branch) return {object:{sha:head}};
++    throw Error('unexpected path');
++  });
++  await check();
++  await assert.rejects(check(queue));
++  await assert.rejects(check({...current,active:{...current.active,pr:null}}));
++  await assert.rejects(check({...current,frozen:true}));
++  await assert.rejects(check(current,{draft:true}));
++  await assert.rejects(check(current,{head:{...pr.head,sha:base}}));
++  for (const busy of ['requested','waiting','pending','queued','in_progress']) await assert.rejects(check(current,{},busy));
++});
+diff --git a/tests/migration-check.test.cjs b/tests/migration-check.test.cjs
+index 3ec7e6e..5e63baf 100644
+--- a/tests/migration-check.test.cjs
++++ b/tests/migration-check.test.cjs
+@@ -107,28 +107,51 @@ test('what cannot be read fails with its own exit code and never passes',t=>{
+  assert.equal(answer.code,2,answer.text);assert.match(answer.text,/^::error.*could not be read/m);
+ });
+ 
+-test('after a merge into main, only an open pull request it made wrong has its passed check run again',t=>{
++// The inventory may run even while the queue is frozen. It needs no Actions access, including for previously green heads.
++function inventory(repo,pulls){
++ const bin=path.join(repo.base,'bin'),asked=path.join(repo.base,'asked');fs.mkdirSync(bin);
++ fs.writeFileSync(path.join(bin,'gh'),`#!/usr/bin/env node
++const args=process.argv.slice(2);
++require('node:fs').appendFileSync(${JSON.stringify(asked)},args.join(' ')+'\\n');
++if(args.join(' ')!=='api repos/o/r/pulls?state=open&per_page=100&page=1') process.exit(1);
++console.log(JSON.stringify(${JSON.stringify(pulls)}));
++`,{mode:0o755});
++ const answer=repo.run(['--open'],{PATH:`${bin}${path.delimiter}${process.env.PATH}`,GITHUB_REPOSITORY:'o/r'});
++ assert.equal(fs.readFileSync(asked,'utf8'),'api repos/o/r/pulls?state=open&per_page=100&page=1\n');
++ return answer;
++}
++
++test('main reports every stale head, including drafts, without starting or polling any checks',t=>{
+  const repo=repository(t);
+  const pull=(number,file)=>{
+   repo.git('checkout','-q','-B',`p${number}`,'origin/main');repo.write(file,`select ${number};\n`);
+   const sha=repo.commit(file);repo.git('push','-q','origin',`HEAD:refs/pull/${number}/head`);return {number,head:{sha}};
+  };
+- const pulls=[pull(7,migration('20260103000000_seven.sql')),pull(8,migration('20260105000000_eight.sql')),pull(9,'docs/nine.md')];
++ const seven=pull(7,migration('20260103000000_seven.sql')),eight=pull(8,migration('20260105000000_eight.sql'));
++ const nine=pull(9,'docs/nine.md'),ten=pull(10,migration('20260103001000_ten.sql'));
++ assert.equal(repo.run([seven.head.sha]).code,0);
+  repo.git('checkout','-q','-B','main','origin/main');repo.write(migration('20260104000000_merged.sql'),'select 5;\n');
+  repo.commit('merged');repo.git('push','-q','origin','main');
+- // A stand-in for gh: it lists the pull requests, gives each head one passed run, and writes down what it is asked to run.
+- const bin=path.join(repo.base,'bin'),asked=path.join(repo.base,'asked');fs.mkdirSync(bin);
+- fs.writeFileSync(path.join(bin,'gh'),`#!/usr/bin/env node
+-const pulls=${JSON.stringify(pulls)},args=process.argv.slice(2),route=args.find(a=>a.startsWith('repos/'));
+-if(args.includes('POST')) require('node:fs').appendFileSync(${JSON.stringify(asked)},route+'\\n');
+-else if(/^repos\\/o\\/r\\/pulls\\?/.test(route)) console.log(JSON.stringify(pulls));
+-else { const sha=/head_sha=([0-9a-f]{40})/.exec(route)[1];
+- console.log(JSON.stringify({workflow_runs:[{id:100+pulls.find(p=>p.head.sha===sha).number,status:'completed',conclusion:'success'}]})); }
+-`,{mode:0o755});
+- const answer=repo.run(['--open'],{PATH:`${bin}${path.delimiter}${process.env.PATH}`,GITHUB_REPOSITORY:'o/r'});
+- assert.equal(answer.code,0,answer.text);
+- assert.deepEqual(fs.readFileSync(asked,'utf8').trim().split('\n'),['repos/o/r/actions/runs/107/rerun']);
+- assert.match(answer.summary,/#7/);
++ // A push between listing and fetching must not attribute problems to the wrong head.
++ const answer=inventory(repo,[{...seven,head:{sha:eight.head.sha}},eight,nine,{...ten,draft:true}]);
++ assert.equal(answer.code,1,answer.text);
++ assert.match(answer.summary,/#7 .*20260103000000_seven\.sql: not above 20260104000000/);
++ assert.match(answer.summary,/#10 .*20260103001000_ten\.sql: not above 20260104000000/);
++ assert.ok(answer.summary.includes(seven.head.sha));
++ assert.doesNotMatch(answer.summary,/#8|#9/);
++ assert.equal(repo.run([seven.head.sha]).code,1);
++});
++
++test('the inventory passes when all open heads are current',t=>{
++ const repo=repository(t);
++ repo.git('push','-q','origin','HEAD:refs/pull/7/head');
++ const answer=inventory(repo,[{number:7}]);
++ assert.equal(answer.code,0,answer.text);assert.match(answer.summary,/none of the 1 open pull requests/);
++});
++
++test('the inventory cannot pass when a pull request ref could not be fetched',t=>{
++ const answer=inventory(repository(t),[{number:7}]);
++ assert.equal(answer.code,2,answer.text);assert.match(answer.text,/^::error.*could not be read/m);
+ });
+ 
+ test('the workflow runs on every pull request, with no secret, no database and read access only',()=>{

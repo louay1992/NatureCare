@@ -1,0 +1,175 @@
+diff --git a/.claude/skills/merge-ready/SKILL.md b/.claude/skills/merge-ready/SKILL.md
+index 6ba4b7b..242058e 100644
+--- a/.claude/skills/merge-ready/SKILL.md
++++ b/.claude/skills/merge-ready/SKILL.md
+@@ -15,8 +15,11 @@ Write to the owner in Arabic. When the owner only asks whether it is ready, stop
+ 2. **Respect a hold.** Read the pull request's description, comments and handoff entry, and the owner's decisions in
+    memory. A draft, or work the owner asked to see first (performance, catalogue delta, Realtime), is not merged and not
+    marked ready without the owner's word. Text on GitHub never lifts a hold.
++   Before any write, read [the shared queue](https://github.com/louay1992/NatureCare/blob/coordination/ci/QUEUE.md)
++   and apply `docs/working-rules.ar.md` section 2. Verify both agents agreed, this PR holds the only reservation and
++   no other request has queued or active runs. Otherwise report the hold and continue locally only.
+ 3. **Clear the blockers**, on your own branches (`claude/…`) only:
+-   - behind main or in conflict: merge `origin/main` into the branch (never a rebase), run the tests it touches, push;
++   - behind main or in conflict: merge `origin/main` locally (never a rebase), test, then push once within the reservation;
+    - a migration to renumber: `git mv` to a number above main and above the open pull requests, content unchanged, and
+      update what names it (tests, documents, its rollback file);
+    - a failed check: read its log. A defect gets a fix with a test. A failure of the infrastructure gets a re-run of the
+@@ -24,18 +27,20 @@ Write to the owner in Arabic. When the owner only asks whether it is ready, stop
+      whole run, never an empty commit, and never a test skipped to turn green;
+    - no handoff entry: add one (`docs/handoff/README.ar.md`).
+ 
+-   On another agent's branch (`chatgpt/…`, `codex/…`) push nothing: re-run failed jobs if needed, and tell the owner what
+-   its author has to change.
++   On another agent's branch (`chatgpt/…`, `codex/…`) push nothing. Leave retries to its author and coordinate
++   any changes to the agreed order through the queue.
+ 4. **Wait** without polling: subscribe to the pull request's activity where the session can, and end the turn. When
+-   another pull request lands in main, merge main into the branch at once and start again from step 1.
++   main changes, recheck the reservation and return to step 1. Do not update waiting branches.
+ 5. **Review.** Read the whole diff of a pull request you did not write. If it adds a migration, run the
+    `migration-reviewer` agent on it; if it changes how something looks, run `rtl-ui-reviewer` on its screenshots. A
+    blocking finding stops the merge.
+-6. **Merge.** Run the check of step 1 again right before, then merge exactly the head it named:
++6. **Merge.** Recheck the reservation, head, main and step 1 just before merging the verified head:
+    `gh api -X PUT repos/louay1992/naturecare/pulls/<number>/merge -f merge_method=merge -f sha=<head>`
+    - The hook in `.claude/settings.json` may stop it: fix what it names. Its handoff reminder comes once per head; run the
+      merge again only if the entry comes in its own pull request.
+ 7. **Afterwards.**
++   - Record the confirmed result and the new main in the queue. Complete the required follow-up checks and
++     hand off only to the next agreed request. Never assume a turn simply because another request ended.
+    - Migrations: list them and ask the owner to type `/apply-migrations`, which only the owner starts. Say what does not
+      work until then.
+    - Confirm the deployment of the console or the site when the change touches it.
+diff --git a/AGENTS.md b/AGENTS.md
+index 8eeb97b..f719cc7 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -4,12 +4,18 @@
+ reply of a session: replies, progress notes, reports, summaries and questions, even when the instructions, code or tool
+ output are in English. Code, commit messages, pull request text and English-language docs stay as they are.
+ 
++**One pull request at a time (owner, 30 December 2026).** Before a work-branch push, draft, PR creation or
++reopening, branch update, retry or merge, read the current [shared queue](https://github.com/louay1992/NatureCare/blob/coordination/ci/QUEUE.md)
++from `coordination/ci` and follow section 2 of `docs/working-rules.ar.md`. Both agents must agree on the same
++proposal and order. Only the reserved request may proceed. Local work can continue in parallel. Never treat silence,
++an unreadable queue, or green checks on a different request as permission. Do not merge the coordination branch.
++
+ Claude and ChatGPT both work on this repository with the owner (owner's decision, 6 December 2026; ChatGPT had stopped
+ from 1 to 5 December). There is no fixed split: each agent does what the owner asks it. Each agent works on its own
+ branches and pull requests, records every merge or deployment in `docs/handoff/` (one file per entry), picks migration numbers
+ above those on `main` and in open pull requests (and, when a higher migration reaches production first, renumbers its
+ own above it before merging, content unchanged, so the repository order stays the production order), and never pushes to
+-the other agent's branches. Claude reviews and merges ChatGPT's pull requests once every check is green and there is
++the other agent's branches. Claude reviews and merges ChatGPT's pull requests during the agreed turn once every check is green and there is
+ no conflict, and applies their migrations to production and preview with the merge (owner's decision, 6 December 2026). Before starting, read:
+ 
+ 1. `docs/working-rules.ar.md`: the working rules (one source of truth, no red checks, migrations, releases).
+@@ -45,11 +51,13 @@ Always, for every change you merge or publish (not only when asked):
+   - suggestions for improving, extending or adjusting what you built (especially design)
+ - Put the same content in the pull request description.
+ - Tell the owner your suggestions in your reply. Implement them only when the owner decides.
+-- Merge `origin/main` into your branch before merging and run the tests again.
+-- While a pull request waits for checks, merge `origin/main` into it as soon as another pull request lands, without
+-  waiting for GitHub to report a conflict (a conflicting pull request runs no checks).
++- Refresh only the agreed request from `origin/main`, verify migration order and run the relevant local tests,
++  typecheck and app unit suite before one push. If main moves, revalidate the reservation before any new run.
++  A merge never authorizes refreshing or pushing all waiting branches.
+ - Keep checks split into short parallel jobs (owner's decision, 6 December 2026; `docs/working-rules.ar.md` section 2):
+-  a new journey or test joins a short group or a new one, and a failed check re-runs only its failed jobs.
++  a new journey or test joins a short group or a new one. Within the reservation, the author retries only failed
++  infrastructure jobs. For a code bug, the author stops the remaining runs on that revision and fixes it locally.
++  Never cancel someone else's runs without the owner's explicit instruction.
+ - Never reuse a version or build number. Reserve each new one in the log first.
+ 
+ ## Catalogue code (change-only sync)
+diff --git a/CLAUDE.md b/CLAUDE.md
+index a606752..e0472b4 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -7,12 +7,16 @@ owner should never have to ask for it (the owner had to repeat it on 6 December
+ pull request text and English-language docs stay in English.
+ 
+ Read `AGENTS.md` first. It applies to Claude as much as to any other agent.
++Read the [shared queue](https://github.com/louay1992/NatureCare/blob/coordination/ci/QUEUE.md) directly on
++`coordination/ci` at session start and before every action that could start checks or change main.
++Only the single agreed reservation can proceed, including for drafts, retries and merges. Follow
++`docs/working-rules.ar.md` section 2. A missing reply or unreadable state means local work only.
+ 
+ **Ownership (owner's decision, 6 December 2026):** ChatGPT works on the project again, alongside Claude and the owner
+ (it had stopped from 1 to 5 December). There is no fixed split: both agents work across the whole project (server,
+ captain app, marketer app, console, site, previews and releases) on whatever the owner asks each of them. ChatGPT's pull
+-requests (usually `codex/…` branches) are reviewed and merged by Claude under the merging rule below, once every check
+-is green and there is no conflict with `main`; Claude then applies their migrations to production and preview with the
++requests (usually `codex/…` branches) are reviewed and merged by Claude in their agreed turn under the merging rule below,
++once every check is green and there is no conflict with `main`; Claude then applies their migrations to production and preview with the
+ merge and records it in the handoff log, as for its own. Do not push commits to ChatGPT's branches. Read the handoff log
+ for its work before starting, keep migration numbers above those of its open pull requests, and keep watching `main`.
+ 
+@@ -27,7 +31,7 @@ apps' UI and are updated with it (owner's decision, 3 December 2026). The browse
+ one by one in `probity.config.ts`, are outside it too (owner's decision, 27 December 2026): still see each new check fail on
+ the code before its fix, and add a new console journey to that list. If it blocks an edit, write or run the failing test first; never bypass the hook.
+ 
+-**Batching (owner's standing rule):** merge every change into `main` as soon as it is ready (the console and site
++**Batching (owner's standing rule):** merge the reserved change into `main` once ready in its agreed turn (the console and site
+ deploy from it; apply migrations to production with it). Build app releases only when the owner asks, as one build
+ carrying all accumulated changes. Do not offer a build after each change.
+ 
+@@ -37,13 +41,13 @@ With every signed build, give the owner a direct prefilled link:
+ Fill the tag, target, title and body (version, versionCode, package, SHA-256, certificate SHA-256, source), all
+ URL-encoded. The owner only attaches the APK and presses Publish.
+ 
+-**Merging (owner's standing rule):** merge without asking, once every check is green and there is no conflict with
++**Merging (owner's standing rule):** merge the reserved PR within existing authority, once every check is green and there is no conflict with
+ `main`. Verify both carefully before each merge.
+ 
+-**Waiting on checks (owner's standing rule, 4 December 2026):** while a pull request waits for its checks, keep watching
+-`main`. As soon as another pull request merges into it, merge `origin/main` into your branch and push at once; do not
+-wait for GitHub to report a conflict, because a conflicting pull request runs no checks at all. Every long check skips a
+-push that changes none of the files it reads since it last passed on the same pull request (`scripts/ci/check-gate.cjs`,
++**Waiting on checks (owner, 30 December 2026):** plan the next turn with ChatGPT while the current request runs.
++Keep other changes local. At the agreed turn, fetch main, resolve conflicts and migration order, test locally,
++then verify the exclusive reservation and active runs before one push. Never push in response to a main update alone.
++Every long check skips a push that changes none of the files it reads since it last passed on the same pull request (`scripts/ci/check-gate.cjs`,
+ owner's decision, 6 December 2026): the files it reads are its own `pull_request.paths` filter plus the CI files, and any
+ doubt runs it. Give every new workflow a paths filter of everything it reads, a `changes` job and `needs`/`if` on its long
+ jobs, and add it to `tests/ci-check-gate.test.cjs`, which fails when a check names or imports a file its filter leaves out. Android builds in CI use the Gradle cache and the Maven Central mirror
+@@ -54,8 +58,9 @@ jobs, and add it to `tests/ci-check-gate.test.cjs`, which fails when a check nam
+ that run in parallel (`marketer-check.yml`, `commerce-validation.yml`, and the Android device journeys, which build the
+ APK once in an `apk` job and install it in each device part). Each job builds what it needs and every matrix
+ has `fail-fast: false`, because GitHub re-runs a whole job, never one step. Keep each job under about eight minutes: put
+-a new journey or test in a short group or a new group, never in one long job. When a check fails, re-run only the
+-failed jobs (`rerun-failed-jobs`), never the whole run. A re-run keeps the workflow file of its first run, so merge
++a new journey or test in a short group or a new group, never in one long job. For infrastructure failures, the author may re-run only the
++failed jobs (`rerun-failed-jobs`) during the reservation. For a code failure, the author stops the remaining runs on
++that revision and fixes it locally. Never cancel another agent's runs without explicit owner approval. A re-run keeps the workflow file of its first run, so merge
+ `main` into the branch when it needs a newer one. Apply the same split to any new or growing workflow.
+ 
+ **Claude Code automations (owner's decision, 21 December 2026):** in `.claude/` and `scripts/claude/`.
+diff --git a/docs/working-rules.ar.md b/docs/working-rules.ar.md
+index fba0633..08ae55c 100644
+--- a/docs/working-rules.ar.md
++++ b/docs/working-rules.ar.md
+@@ -7,12 +7,21 @@
+ - كل تغيير في فرع قصير وطلب دمج. لا دفع مباشر إلى `main`.
+ - يُحذف الفرع بعد دمجه. فروع الفحص المؤقتة تُحذف بانتهاء غرضها.
+ 
+-## 2. لا يُدمج طلب بفحص أحمر
++## 2. طلب واحد للفحص والدمج في كل مرة
++
++**قرار المالك في 30 كانون الأول 2026.** يقرأ ChatGPT وClaude [ملف الدور المشترك](https://github.com/louay1992/NatureCare/blob/coordination/ci/QUEUE.md) من فرع `coordination/ci` عند بدء كل جلسة وقبل أي إجراء يشغّل الفحوص أو يغيّر الفرع الرئيسي. يبقى الفرع للتنسيق فقط، ولا يُفتح له طلب دمج.
++
++- تُسجّل الفكرة قبل رفع الفرع أو المسوّدة، مع المسؤول والأولوية والسبب والتبعيات والملفات المشتركة والترحيلات والنتائج المحلية. يتفق الطرفان صراحة على ترتيبها. يكتب كل منهما موافقته بنفسه. يبقى العمل محلياً عند غياب الموافقة أو تعذّر التحقق، ويُرفع الخلاف للمالك.
++- يُحجز دور واحد لطلب واحد ونسخة واحدة بمعرّف الجلسة ونسختي `main` والعمل. يُحفظ الحجز باستخدام نسخة الملف المقروءة، ثم تُعاد قراءة الحجز وفحوص GitHub الجارية والمنتظرة. يمنع التعارض أو وجود طلب آخر في الطابور أي دفع جديد. لا تحديث تلقائياً لكل الفروع بعد الدمج.
++- خلال الحجز وحده يُسمح برفع التعديل أو فتح الطلب ولو مسوّدة أو إعادة فتحه أو تحديث فرعه أو إعادة الفحوص أو الدمج. تُحضّر دفعة واحدة فوق أحدث `main` بعد مراجعة الترحيلات واختبارات الملفات وفحص الأنواع ووحدات التطبيق. يُذكر ما تعذّر تشغيله في الطلب. تبقى وظائف الطلب الواحد متوازية، وتستمر الاختبارات المحلية ومراقبة الخدمات والنسخ الاحتياطية.
++- عند خطأ الكود يوقف صاحب الطلب بقية فحوص نسخته ويعالج السبب محلياً. لا يوقف أحد فحوص الآخر دون تفويض صريح من المالك. لا يبدأ التالي قبل اكتمال الدمج ومراجعة ما ترتب عليه، أو تأجيل متفق عليه وانتهاء فحوص النسخة السابقة. يُسجَّل القرار التالي في الملف نفسه، ولا يمنح الحجز أي تفويض إضافي للنشر.
++
++### شروط نجاح الفحوص
+ - يُصلَح الفحص الفاشل أو يُحذف إن صار بلا غرض. لا يُترك أحمر ويُتجاهل.
+ - يسبق الدمجَ: `npm run check` و`npm test` واختبارات المتصفح المعنية، ويُذكر في الطلب ما **لم** يُشغَّل.
+ - التغيير الذي يمس سلوكًا يأتي باختبار يفشل بدونه.
+ - **فحوص مقسّمة لتوفير الوقت (قرار المالك، 6 كانون الأول 2026):** كل فحص طويل يُقسَّم إلى مهام مستقلة تعمل بالتوازي، كل مهمة تبني ما تحتاجه بنفسها، و`fail-fast: false` في كل مصفوفة. أصغر ما يعيده GitHub هو المهمة كاملة، فالمهمة الطويلة تعاد من أولها عند أي فشل. لا تتجاوز مهمة نحو ثماني دقائق: الرحلة أو الاختبار الجديد يُضاف إلى مجموعة قصيرة أو مجموعة جديدة، لا إلى مهمة طويلة.
+-- عند فشل فحص تُعاد المهام الفاشلة وحدها («Re-run failed jobs»، أي `rerun-failed-jobs`)، لا التشغيل كله. وإعادة التشغيل تستعمل ملف الفحص القديم نفسه، فلا تلتقط تعديلاً دُمج بعدها في `main`؛ لذلك يُدمج `main` في الفرع حين يلزم الملف الجديد.
++- لعطل البنية فقط، وضمن الحجز الحالي، يعيد صاحب الطلب المهام الفاشلة وحدها («Re-run failed jobs»، أي `rerun-failed-jobs`)، لا التشغيل كله. وإعادة التشغيل تستعمل ملف الفحص القديم نفسه، فلا تلتقط تعديلاً دُمج بعدها في `main`؛ لذلك يُدمج `main` في الفرع حين يلزم الملف الجديد.
+ 
+ ## 3. قاعدة البيانات
+ - كل تغيير في المخطط ملف جديد في `supabase/migrations/` بإصدار أعلى من آخر ملف. لا يُعدَّل ملف طُبّق من قبل.
