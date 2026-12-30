@@ -3196,35 +3196,28 @@ async function unfoldQuick(page, id) {
     ops34 = null;
     await refresh();
     await page.getByTestId("tab-orders").click();
-    await page.getByRole("button", { name: "حالة قيد التوصيل", exact: true }).click();
-    await page.getByTestId("basket-button").waitFor();
-    // Zero cash in the card, the delivery confirmation and the details, with the fee explanation; no price edits.
+    await page.getByTestId("filter-in_delivery").click();
+    const personalLine = ordersPage.getByTestId("order-" + personal.id);
+    await page.getByTestId("fresh-orders").or(personalLine).first().waitFor();
     if (await page.getByTestId("fresh-orders").count()) await page.getByTestId("fresh-orders").click();
-    const personalCard = page.getByTestId("order-" + personal.id);
-    await personalCard.waitFor();
-    assert.doesNotMatch(norm(await personalCard.innerText()), /67,000/, "the wallet total is not shown as cash");
-    await page.getByTestId("wallet-note-" + personal.id).getByText("لا تحصيل نقدي من المستلمة", { exact: true }).waitFor();
-    await personalCard.getByRole("button", { name: "تم التسليم", exact: true }).click();
-    await page.getByTestId("confirm-delivery-hold").waitFor();
-    assert.equal(norm(await page.getByTestId("confirm-delivery-amount").innerText()), "0 ل.س");
-    const walletConfirm = page.getByTestId("confirm-delivery-wallet");
-    await walletConfirm.getByText("لا تحصيل نقدي من المستلمة", { exact: true }).waitFor();
-    assert.match(norm(await walletConfirm.innerText()), /أجرتك 7,000 ل\.س تخصم من المستحق عليك للشركة عند التسليم/);
-    assert.equal(await page.getByText(/واستلام المبلغ/).count(), 0, "no cash to receive");
+    await personalLine.waitFor();
+    // Nothing to take: in its line, in front of the customer and on its page, with what becomes of his fee.
+    assert.match(norm(await personalLine.getAttribute("aria-label")), /لا تحصّل(?! بعد)/);
+    assert.doesNotMatch(norm(await personalLine.getAttribute("aria-label")), /67,000/, "the wallet total is not shown as cash");
+    await atCustomer(personal.id);
+    await hold.waitFor();
+    assert.match(norm(await orderPage.innerText()), /أجرتك 7,000 تُخصم مما عليك عند التسليم، فتبقى معك/);
+    assert.equal(await page.getByTestId("customer-cash").or(page.getByTestId("customer-sham")).count(), 0, "no cash to receive");
     await page.screenshot({ path: path.join(out, "wallet-delivery-confirm.png") });
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "إلغاء", exact: true }).click();
-    await page.getByTestId("confirm-delivery-hold").waitFor({ state: "detached" });
-    assert.equal(calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === personal.id).length, 0);
-    await personalCard.getByRole("button", { name: "توسيع الطلب", exact: true }).click();
-    await personalCard.getByRole("button", { name: /^كل تفاصيل الطلب/ }).click();
+    await orderPage.getByTestId("face-order").click();
     await page.getByTestId("order-cash-due").waitFor();
-    assert.equal(norm(await page.getByTestId("order-cash-due").innerText()), "المطلوب 0 ل.س");
-    assert.match(norm(await page.getByTestId("order-wallet-note").innerText()), /لا تحصيل نقدي من المستلمة[\s\S]*أجرتك 7,000 ل\.س/);
-    for (const label of ["طلب تعديل الإجمالي", "تعديل السعر مباشرة", "تعديل المنتجات", "إسناد لكابتن آخر"])
-      assert.equal(await page.getByRole("button", { name: label, exact: true }).count(), 0, label + " is not offered on a wallet order");
+    assert.match(norm(await page.getByTestId("order-cash-due").innerText()), /لا تحصّل/);
+    // A paid order keeps its price and its products, and stays with him.
+    for (const key of ["order-price", "order-price-direct", "edit-items", "handoff"])
+      assert.equal(await orderPage.getByTestId(key).count(), 0, key + " is not offered on a wallet order");
     await page.screenshot({ path: path.join(out, "wallet-order-details.png") });
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).first().click();
-    await page.getByTestId("sheet-panel").waitFor({ state: "hidden" });
+    await closeOrder();
+    assert.equal(calls.filter((c) => c.path.endsWith("/captain_deliver_order") && c.body?.p_order === personal.id).length, 0);
     // Door delivery and Sham Cash prepaid (20261202150000): tags, delivery waits for «تأكيد الدفع», the method can
     // change (told to the administration and the marketer), and a paid order collects nothing at the door.
     const prepaid = { ...base, id: "00000000-0000-0000-0000-0000000000b1", order_no: 1501, status: "in_delivery", order_source: "marketer_app",
@@ -3423,14 +3416,20 @@ async function unfoldQuick(page, id) {
     await page.getByText("اكتمل مخزون الطلب #1277", { exact: true }).waitFor();
     await heldCard.getByTestId("hold-" + heldOrder.id).waitFor({ state: "detached" });
     orders = orders.filter((o) => o.id !== heldOrder.id);
-    // 3.7: a finished day fills the ring and pops its check once.
+    // A finished day leads to its closing by itself, and the round says the same when he goes back to it.
     const workingOrders = orders;
     orders = orders.map((o) => (o.order_source === "captain_sale" ? o : { ...o, status: "delivered", delivered_at: now(), status_at: now() }));
     await page.getByTestId("tab-home").click();
     await refresh();
-    await page.getByText("أنهيت كل طلبات اليوم", { exact: true }).waitFor();
-    await page.waitForTimeout(1600);
-    await page.getByTestId("today-pulse").screenshot({ path: path.join(out, "today-done.png") });
+    await page.getByTestId("close-lead").waitFor();
+    await page.getByTestId("close-act").getByText("راجع كشف الجولة وأغلقها", { exact: true }).waitFor();
+    await eventually(async () => (await page.getByTestId("close-left").count()) === 0, "no order is left in a finished round");
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(out, "today-done.png") });
+    await page.getByTestId("phase-round").click();
+    await page.getByTestId("today-empty").getByText("سلّمت كل طلباتك", { exact: true }).waitFor();
+    await page.getByTestId("today-go").click();
+    await page.getByTestId("close-lead").waitFor();
     orders = workingOrders;
     // Online again and still the first captain (who holds stock): a server without captain_stock_page: the saved list, silently, and the movements say they are not there yet.
     stockServer = false;
@@ -3482,15 +3481,15 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("login-phone").fill("0981234567");
     await page.getByTestId("login-password").fill("fixture-password");
     await page.getByTestId("login-submit").click();
+    await page.getByTestId("tab-account").click();
     await page.getByText("كابتن ثانٍ", { exact: true }).first().waitFor();
     // An unset province is not shown as a warning; the phone line stands in.
     assert.equal(await page.getByText("المحافظة غير محددة", { exact: true }).count(), 0);
-    // 3.7: with nothing waiting, the animated logo breathes in a calm card instead of an empty screen.
+    // With nothing waiting, the whole flower stands in a calm round instead of an empty page.
     await page.getByTestId("tab-home").click();
-    await page.getByTestId("today-calm-card").waitFor();
-    await page.getByTestId("today-logo").waitFor();
-    await page.getByText("لا طلبات اليوم بعد", { exact: true }).waitFor();
-    await page.waitForTimeout(1400);
+    await page.getByTestId("today-empty").getByText("لا طلبات معك الآن", { exact: true }).waitFor();
+    await page.getByTestId("today-calm").waitFor();
+    await page.waitForTimeout(700);
     await page.screenshot({ path: path.join(out, "today-calm.png") });
     assert.equal(await page.getByTestId("order-" + id).count(), 0);
     await page.getByTestId("tab-home").click();
