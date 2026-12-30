@@ -3,7 +3,7 @@
 import type { NumberTone } from "../../../../packages/naturecare-ui/src/leaf/Numbers";
 import type { OrderReply } from "../../../../packages/naturecare-ui/src/orderConfirmation";
 import { countAr } from "./arabic.ts";
-import { adminPayment, awaitingPayment, cashDue, fulfillmentNote, openStatuses, walletPaid } from "./model.ts";
+import { adminPayment, awaitingPayment, cashDue, fulfillmentNote, openStatuses, statusLook, walletPaid } from "./model.ts";
 import { clock, customerAsked, dayLabel, isDue, unseen, windowLabel, type Decision, type Followup, type RevisionAlert } from "./operations34.ts";
 import { isShipping, shippingActionLabel } from "./shipping.ts";
 import { canRestore } from "./operations.ts";
@@ -117,6 +117,8 @@ export function linesOf(o: Order, known: Known, money: (n: number) => string): L
   if (known.fast || known.express) add("express", "flash", known.fast || (known.reply?.risk ? "توصيل سريع، اقتربت مهلته" : "توصيل سريع"), known.reply?.risk ? "bad" : undefined);
   if (known.decision && known.decision.status !== "open" && !known.decision.seen) add("decision", "msg", "ردّت الإدارة على طلبك", "info");
   else if (known.decision?.status === "open") add("decision", "msg", "بانتظار قرار الإدارة", "quiet");
+  // «للمتابعة» gathers three states: what his last attempt came to, and when.
+  if (["no_answer", "closed", "other"].includes(o.status)) { const was = statusLook(o), at = o.attempt_at ?? o.status_at; add("attempt", was.icon, at ? `${was.label} ${ago(at, now)}` : was.label); }
   const later = known.postpone;
   if (later) add("postpone", "calendar", isDue(later, now) ? "مؤجّل، وحان وقت التواصل معه" : `مؤجّل: ${later.deliver_from ? windowLabel(later.deliver_from, later.deliver_to, now) : timeOf(later.due_at, now)}${later.confirmed ? "" : "، موعد مقترح"}`, isDue(later, now) ? undefined : "info");
   else if (known.call) {

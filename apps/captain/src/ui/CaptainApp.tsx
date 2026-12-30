@@ -87,11 +87,11 @@ import {
 import { StatusForm, type AttemptExtra } from "./StatusForm";
 import { PriceSheet } from "./PriceForm";
 import { PublicNoteSheet } from "./PublicNote";
+import { ReplyPage, type ReplyStart } from "./ReplyPage";
 import { PlanSheet } from "./PlanSheet";
 import { CallReturn } from "./CallReturn";
 import { ConfirmSheet } from "./Confirm";
-import { CustomerReply } from "./CustomerReply";
-import { GoneSheet } from "./WindowParts";
+import { GoneSheet, who } from "./WindowParts";
 import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
 import {
   AccountScreen,
@@ -260,6 +260,8 @@ type Overlay =
   | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean }
   // What the customer reads on the order's page, and the customer's own answer: its log, its page, the link and a dispute settled.
   | { kind: "public-note"; order: Order; priceMode?: undefined }
+  // The customer's answer: its page, the link that is sent to him, or how an objection was settled.
+  | { kind: "reply"; order: Order; start?: ReplyStart; priceMode?: undefined }
   // 3.7: the captain's private note and planned time, when a delivery starts or later from the card.
   | { kind: "plan"; order: Order; start: boolean; priceMode?: undefined }
   // Shipping orders: hand-over to the company, its stages, delivery, and the returned parcel.
@@ -268,8 +270,6 @@ type Overlay =
   | { kind: "reassign"; order: Order; priceMode?: undefined }
   // Sham Cash (20261202150000): confirm a prepaid payment (also when a delivery waits for it), or change the method.
   | { kind: "payment"; order: Order; priceMode?: undefined }
-  // What the customer did on the order's own page: the history of it, a word to them, a look at the page, and how an objection was settled.
-  | { kind: "reply"; order: Order; start?: "log" | "whats" | "page" | "settle"; priceMode?: undefined }
   | { kind: "payment-method"; order: Order; priceMode?: undefined };
 /** His account keeps nothing of his own yet. */
 const NO_SETTINGS: CaptainSettings = {};
@@ -481,7 +481,7 @@ function AppContent() {
   // The customer replies follow the live channel: re-read on each Express signal, and a 15-minute safety read while it
   // is covered (15 s otherwise, as before).
   const liveExpress = useLiveExpress();
-  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || !!stop || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
+  const customerReplies = useOrderReplies((deliveryVisible || screen==="home" || !!stop || overlay?.kind==="reply" || overlay?.kind==="call-result") && !config.quickPreview && !model.gate && !model.stopped ? data?.captain.id : undefined, String(data?.notifications[0]?.id) + ":" + liveExpress.tick, api.orderReplies, { every: liveExpress.period, paused:model.readonly });
   const [introTouched, setIntroTouched] = React.useState(false);
   const latestChanges=useRoundUpdates(data,customerReplies||undefined);
   const shippingOnline = Boolean(data) && !model.readonly && showShip;
@@ -1142,7 +1142,8 @@ function AppContent() {
                 return { ...order, status, captain_note: captainNote, restored_at: new Date().toISOString(), fulfillment_warehouse_id: null };
               }
               const result = status === "no_answer" ? attempt?.result ?? "no_answer" : status === "closed" ? "phone_off" : null;
-              return { ...order, status, captain_note: captainNote, attempt_result: result,
+              const at = new Date().toISOString();
+              return { ...order, status, captain_note: captainNote, attempt_result: result, attempt_at: result ? at : null, ...(status !== order.status ? { status_at: at } : {}),
                 ...(publicNote !== undefined ? { public_note: publicNote } : {}) };
             }),
           }),
@@ -2265,15 +2266,15 @@ function AppContent() {
         return <GoneSheet onClose={close}>تغيّر الطلب وأنت هنا. راجعه من جديد قبل أي إجراء، ولا تحصّل مبلغاً آخر.</GoneSheet>;
       }
       if (overlay.kind === "payment" && adminPayment(o)) {
-        return <ManagedPaymentSheet request={api.tsaPayment} key={o.id} source={{ order: o, onMethod: () => setOverlay({ kind: "payment-method", order: o }) }}
+        return <ManagedPaymentSheet request={api.tsaPayment} key={o.id} source={{ order: o, onMethod: day.known(o).locked ? undefined : () => setOverlay({ kind: "payment-method", order: o }), onDecide: () => setOverlay({ kind: "decision", order: o }) }}
           hidden={prefs.hideBalance} readonly={model.readonly} onUpdated={() => { void model.refresh(); }} onClose={() => {
             close(); void model.refresh();
           }} />;
       }
       return overlay.kind === "payment"
-        ? <PaymentConfirmSheet key={o.id} order={o} currency={currency} onClose={close}
-            onDone={(r) => paymentSaved(o, r)} onChangeMethod={() => setOverlay({ kind: "payment-method", order: o })} />
-        : <PaymentMethodSheet key={o.id} order={o} currency={currency} onClose={close} onDone={(r, message) => paymentSaved(o, r, message)} />;
+        ? <PaymentConfirmSheet key={o.id} order={o} currency={currency} hidden={prefs.hideBalance} onClose={close}
+            onDone={(r) => paymentSaved(o, r)} onChangeMethod={day.known(o).locked ? undefined : () => setOverlay({ kind: "payment-method", order: o })} />
+        : <PaymentMethodSheet key={o.id} order={o} currency={currency} hidden={prefs.hideBalance} onClose={close} onDone={(r, message) => paymentSaved(o, r, message)} />;
     }
     if (opsKinds.includes(overlay.kind) && "order" in overlay) {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, f = byOrder.get(o.id), close = () => setOverlay(null);
@@ -2304,7 +2305,7 @@ function AppContent() {
             onSaved={(d) => { patchOps((x) => ({ ...x, decisions: [d, ...x.decisions.filter((y) => y.id !== d.id)] })); close(); show("أُرسل طلبك للإدارة"); }}
             onSeen={(d) => patchOps((x) => ({ ...x, decisions: x.decisions.map((y) => (y.id === d.id ? d : y)) }))} />;
         case "revision":
-          return <RevisionSheet order={o} currency={currency} conflict={overlay.conflict} onClose={close} onAck={async (rev) => {
+          return <RevisionSheet order={o} currency={currency} conflict={overlay.conflict} locked={day.known(o).locked} onClose={close} onAck={async (rev) => {
             await api.ackRevision(o.id, rev);
             patchOps((x) => ({ ...x, revisions: x.revisions.map((r) => (r.order_id === o.id ? { ...r, seen: rev, changes: [] } : r)) }));
           }} />;
@@ -2348,11 +2349,6 @@ function AppContent() {
             onSave={(status, note, reminder, attempt, message) => changeStatus(currentOrder, status, note, false, reminder, attempt, message)} arrival={day.arrive(currentOrder)}
           />
     }
-    if (overlay.kind === "reply") {
-      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, r = customerReplies?.[o.id];
-      if (!r) return <GoneSheet onClose={() => setOverlay(null)}>لم يصل ردّ الزبون بعد.</GoneSheet>;
-      return <Sheet title="ردّ الزبون" detail={`${o.customer_name}، الطلب ${o.order_no}`} onClose={() => setOverlay(null)}><CustomerReply order={o.id} reply={r} disabled={model.readonly || model.busy} info={{ number: o.order_no, total: o.total, paid: o.payment_status === "paid", order: o, currency }} /></Sheet>;
-    }
     if (overlay.kind === "handoff") {
       const o = overlay.order;
       return <HandoffSheet key={o.id} order={o} readonly={model.readonly} preselect={overlay.to} onClose={() => setOverlay(null)}
@@ -2361,6 +2357,12 @@ function AppContent() {
     if (overlay.kind === "public-note") {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       return <PublicNoteSheet key={o.id} order={o} onSave={(note) => savePublicNote(o, note)} onClose={() => setOverlay(null)} />;
+    }
+    if (overlay.kind === "reply") {
+      const o = data.orders.find((x) => x.id === overlay.order.id && x.captain_id === data.captain.id), answer = o && customerReplies?.[o.id];
+      if (!o || !answer) return <GoneSheet title="رد الزبون" detail={who(overlay.order)} onClose={() => setOverlay(null)}>لا رد للزبون على هذا الطلب الآن. حدّث الطلب ثم أعد المحاولة.</GoneSheet>;
+      return <ReplyPage key={o.id} order={o} reply={answer} disabled={model.readonly} hidden={prefs.hideBalance} start={overlay.start} onClose={() => setOverlay(null)} onDone={(message) => { setOverlay(null); show(message); }}
+        info={{ number: o.order_no, total: o.total, paid: o.payment_status === "paid", area: data.operations?.areas?.find((a) => a.id === o.area_id)?.name, order: o, currency, locked: day.known(o).locked }} />;
     }
     if (overlay.kind === "price") {
       const o = overlay.order;

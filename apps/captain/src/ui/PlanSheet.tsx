@@ -11,7 +11,7 @@ import { Choices, Foot, Part, SaveButton, Said, TimePicker, useSave, who } from 
 
 const HOUR = 3600_000;
 /** The next moment at hour:minute in Damascus (today, or tomorrow when it already passed more than an hour ago). */
-export function nextAt(hour24: number, minute: number, from = new Date()) {
+function nextAt(hour24: number, minute: number, from = new Date()) {
   const p = damascus(from), today = fromDamascus(p.y, p.m, p.d, hour24, minute);
   return today.getTime() < from.getTime() - HOUR ? new Date(today.getTime() + 24 * HOUR) : today;
 }

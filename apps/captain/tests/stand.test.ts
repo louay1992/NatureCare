@@ -62,6 +62,15 @@ test("one next act for every order, in the words of its button", () => {
   assert.equal(act(order(1, { status: "cancelled" })), "restore");
 });
 
+test("an order to follow up says what the last attempt came to, and when", () => {
+  const first = (over: object) => linesOf(order(1, { status_at: "2026-12-30T09:40:00Z", ...over }), { now }, money)[0]?.text;
+  assert.equal(first({ status: "no_answer", attempt_result: "no_answer" }), "لم يتم الرد قبل 20 دقيقة");
+  assert.equal(first({ status: "no_answer", attempt_result: "address_closed" }), "العنوان مغلق قبل 20 دقيقة", "nobody at the address is not «لم يتم الرد»");
+  assert.equal(first({ status: "closed" }), "الهاتف مغلق قبل 20 دقيقة");
+  assert.equal(first({ status: "no_answer", attempt_result: "no_answer", attempt_at: "2026-12-30T09:50:00Z" }), "لم يتم الرد قبل 10 دقائق", "tried again in the same state: the time is the last attempt's");
+  assert.equal(first({ status: "in_delivery" }), undefined);
+});
+
 test("what else is to be known, under the name: the change first, then what waits, then his own note", () => {
   const revision = { order_id: "o1", revision: 3, seen: 2, latest: { actor_kind: "admin", actor_name: "", at: "2026-12-30T09:51:00Z", changes: [] }, changes: [{ field: "total", before: 2000, after: 1000 }] } as never;
   const o = order(1, { captain_eta: "2026-12-30T13:45:00Z", captain_note: "بعد العصر", note: "الجرس معطّل", delivery_mode: "door" });
