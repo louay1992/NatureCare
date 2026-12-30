@@ -105,6 +105,12 @@ export function changeLine(o: Order, known: Known, money: (n: number) => string)
   const has = (...fields: string[]) => it.changes.some((c) => fields.includes(c.field));
   return say(has("address", "map_url", "area", "province") ? "تغيّر العنوان" : has("items") ? "تغيّرت المنتجات" : has("delivery_fee") ? "تغيّرت الأجرة" : "تغيّر الطلب");
 }
+/** What his last attempt came to, and when: «للمتابعة» gathers three states, and a closed address is not «لم يتم الرد». */
+export function lastAttempt(o: Order, now: number = Date.now()) {
+  if (!["no_answer", "closed", "other"].includes(o.status)) return "";
+  const at = o.attempt_at ?? o.status_at;
+  return at ? `${statusLook(o).label} ${ago(at, now)}` : statusLook(o).label;
+}
 /** What else is to be known about it, under its name, in the order he needs it. */
 export function linesOf(o: Order, known: Known, money: (n: number) => string): Line[] {
   const now = known.now ?? Date.now(), out: Line[] = [], open = openStatuses.includes(o.status);
@@ -117,8 +123,8 @@ export function linesOf(o: Order, known: Known, money: (n: number) => string): L
   if (known.fast || known.express) add("express", "flash", known.fast || (known.reply?.risk ? "توصيل سريع، اقتربت مهلته" : "توصيل سريع"), known.reply?.risk ? "bad" : undefined);
   if (known.decision && known.decision.status !== "open" && !known.decision.seen) add("decision", "msg", "ردّت الإدارة على طلبك", "info");
   else if (known.decision?.status === "open") add("decision", "msg", "بانتظار قرار الإدارة", "quiet");
-  // «للمتابعة» gathers three states: what his last attempt came to, and when.
-  if (["no_answer", "closed", "other"].includes(o.status)) { const was = statusLook(o), at = o.attempt_at ?? o.status_at; add("attempt", was.icon, at ? `${was.label} ${ago(at, now)}` : was.label); }
+  const last = lastAttempt(o, now);
+  if (last) add("attempt", statusLook(o).icon, last);
   const later = known.postpone;
   if (later) add("postpone", "calendar", isDue(later, now) ? "مؤجّل، وحان وقت التواصل معه" : `مؤجّل: ${later.deliver_from ? windowLabel(later.deliver_from, later.deliver_to, now) : timeOf(later.due_at, now)}${later.confirmed ? "" : "، موعد مقترح"}`, isDue(later, now) ? undefined : "info");
   else if (known.call) {

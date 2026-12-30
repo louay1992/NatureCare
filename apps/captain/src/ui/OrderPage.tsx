@@ -17,6 +17,7 @@ import { leafTone, mayShow, moneySay } from "../domain/stop";
 import type { Item } from "../domain/types";
 import { whereOf } from "../domain/where";
 import { CustomerFace, CustomerFoot, DoneFace, StopNote, UnsureNote } from "./AtCustomer";
+import { CallDue } from "./CallReturn";
 import { CustomerScreen } from "./CustomerScreen";
 import { CashPad, HistorySheet, PictureSheet } from "./OrderPageWindows";
 import { ItemPicture } from "./ItemPicture";
@@ -118,6 +119,7 @@ function Notices() {
   if (live && known.wait?.length) add("wait", <Note icon="hourglass" tone="warn" title="بانتظار توفّر المنتجات" action={<LeafButton kind="second" size="small" label="من أين تصل؟" onPress={go.sources} testID="order-sources" />}>منتجات هذا الطلب لم تصل إلى مستودعك.</Note>);
   else if (live && known.hold) add("hold", <Note icon="hourglass" tone="warn" title="مستودعك لا يغطي هذا الطلب" action={<LeafButton kind="second" size="small" label="اعرض ما ينقص" onPress={go.stock} testID="order-stock" />} />);
   if (known.postpone && live) add("postpone", <Note icon="calendar" tone={isDue(known.postpone, now) ? "warn" : undefined} title={isDue(known.postpone, now) ? "حان موعده المؤجل" : "مؤجل لموعد متفق عليه"}>{timeOf(known.postpone.deliver_from ?? known.postpone.due_at, now)}</Note>);
+  if (live && isDue(known.call, now)) add("call", <CallDue />);
   if (note) add("note", <Note icon="note" title={note} testID="order-note" />);
   if (twin !== undefined && live) add("twin", <Note icon="copy" tone="warn" title={`طلب مكرر برقم ${stop.twins.join("، ")}`} testID="order-duplicates" action={twinOrder && <LeafButton kind="second" size="small" label={`افتح الطلب ${twin}`} onPress={() => go.open(twinOrder)} />}>الهاتف نفسه والمنتجات نفسها. تأكّد من الزبون قبل التوصيل.</Note>);
   if (ask && ask !== "issue" && known.reply) add("ask", <Note icon={ask === "call" ? "phone" : ask === "ready" ? "checkc" : "calendar"} tone={ask === "ready" ? "good" : "warn"} title={askWords(known.reply, now)} testID="order-ask" action={!readonly && <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>

@@ -161,7 +161,7 @@ import { useRoundUpdates } from "../services/useRoundUpdates";
 import { useCaptain } from "../services/useCaptain";
 import { LaunchIntro } from "../../../../packages/naturecare-ui/intro/Launch";
 import { api, client as introClient, ConflictError, NetworkError } from "../services/api";
-import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet } from "./OpsSheets";
+import { CallReminderSheet, DecisionSheet, OutcomeSheet, PostponeSheet, RevisionSheet, WhatsAppSheet, type Outcome } from "./OpsSheets";
 import { ManagedPaymentSheet } from "./ManagedPaymentSheet";
 import { PaymentConfirmSheet, PaymentMethodSheet } from "./PaymentSheets";
 import type { PaymentResult } from "../services/api";
@@ -252,7 +252,7 @@ type Overlay =
   | { kind: "receipt"; order: Order; priceMode?: undefined }
   // `hold` is the one the sheet opened with: a background refresh that clears it mid-check does not swap the sheet away.
   | { kind: "hold"; order: Order; priceMode?: undefined; hold?: StockHold }
-  | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean }
+  | { kind: "call" | "postpone" | "outcome" | "decision" | "whatsapp" | "revision"; order: Order; priceMode?: undefined; conflict?: boolean; /** What he said already, coming back from the call. */ outcome?: Outcome }
   // What the customer reads on the order's page, and the customer's own answer: its log, its page, the link and a dispute settled.
   | { kind: "public-note"; order: Order; priceMode?: undefined }
   // The customer's answer: its page, the link that is sent to him, or how an objection was settled.
@@ -2176,9 +2176,17 @@ function AppContent() {
       const close=()=>setOverlay(null);
       const blocked=pausedOrder(customerReplies?.[o.id])||holdByOrder.has(o.id)||!!waitOrders.get(o.id)?.length||unseen(revByOrder.get(o.id));
       const locked=model.readonly||model.busy||!!changingOrder;
-      return <CallReturn order={o} onClose={close} locked={locked} canPlan={!!ops}
-        blocked={blocked} onStatus={initial=>setOverlay({kind:"status",order:o,initial})}
-        onTiming={kind=>setOverlay(kind==="plan"?{kind,order:o,start:o.status!=="in_delivery"}:{kind,order:o})}/>;
+      const answer = customerReplies?.[o.id];
+      return <CallReturn order={o} reply={answer} postpone={byOrder.get(o.id)?.postpone} onClose={close} locked={locked} canPlan={!!ops} blocked={blocked} onAnswer={(key) => {
+        if (key === "start") changeStatus(o, "in_delivery");
+        else if (key === "resume") { close(); void resume(o); }
+        else if (key === "ack") { close(); if (answer) void quiet(() => api.deliveryAction(o.id, answer.revision, "ack", { choice: answer.readiness, at: answer.ready_at }), "سُجّل أنك اتصلت به").then(() => void refreshControl.onRefresh?.()); }
+        else if (key === "plan") setOverlay({ kind: "plan", order: o, start: o.status !== "in_delivery" });
+        else if (key === "settle") setOverlay({ kind: "reply", order: o, start: "settle" });
+        else if (key === "no_answer" || key === "closed") setOverlay({ kind: "status", order: o, initial: key });
+        else if (key === "kept" || key === "missed") setOverlay({ kind: "outcome", order: o, outcome: key === "kept" ? "agreed" : "no_answer" });
+        else setOverlay({ kind: key === "remind" ? "call" : "postpone", order: o });
+      }} />;
     }
     if (overlay.kind === "plan") {
       const o = data.orders.find((x) => x.id === overlay.order.id && x.captain_id === data.captain.id);
@@ -2315,7 +2323,11 @@ function AppContent() {
         case "outcome": {
           const target = f?.postpone || f?.call;
           if (!target) return <GoneSheet title="انتهت هذه المتابعة" onClose={close}>سُجّلت نتيجتها من مكان آخر. لا يلزمك شيء.</GoneSheet>;
-          return <OutcomeSheet order={o} followup={target} onClose={close} onSaved={(n, outcome) => { upsertFollowup(n); if (outcome === "cancel_requested") setOverlay({ kind: "status", order: o, initial: "cancelled" }); else close(); show("حُفظت نتيجة المتابعة"); }}
+          return <OutcomeSheet key={o.id} order={o} followup={target} initial={overlay.outcome} onClose={close} onSaved={(n, outcome) => {
+            upsertFollowup(n); if (outcome === "cancel_requested") setOverlay({ kind: "status", order: o, initial: "cancelled" }); else close();
+            // The reminder is closed and the order waits where it was: one touch starts it again.
+            show("حُفظت نتيجة المتابعة", false, outcome === "agreed" && target.kind === "call" && o.status !== "in_delivery" ? { action: { label: o.status === "assigned" ? "ابدأ التوصيل" : "أعده إلى الجولة", onPress: () => changeStatus(o, "in_delivery") } } : undefined);
+          }}
             onResume={() => { close(); void resume(o); }} />;
         }
         case "whatsapp": {

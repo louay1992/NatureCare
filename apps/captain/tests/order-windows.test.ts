@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askedPrice, bagWork, candidateNote, changeSays, offHours, postponeNeeds, priceNeeds, reminderMoment, revisionFacts, statusSaved } from "../src/domain/order-windows.ts";
+import { askedPrice, bagWork, callAnswers, candidateNote, changeSays, offHours, postponeNeeds, priceNeeds, reminderMoment, revisionFacts, statusSaved } from "../src/domain/order-windows.ts";
 import { messageProblem, readyMessage } from "../src/domain/whatsapp.ts";
 
 const NOW = Date.parse("2026-12-30T13:20:00Z"), at = (h: number) => new Date(NOW + h * 3600_000);
@@ -96,4 +96,23 @@ test("a captain he may hand the order to is told apart by what matters for it", 
   assert.equal(candidateNote({ ...base, covers_area: true, same_warehouse: true, open_orders: 4, warehouse: "المزة" }), "يغطي منطقة الطلب، مستودعك نفسه، 4 طلبات معه الآن");
   assert.equal(candidateNote({ ...base, open_orders: 2, warehouse: "المزة" }), "مستودع المزة، طلبان معه الآن");
   assert.equal(candidateNote(base), "لا طلبات معه الآن");
+});
+
+test("coming back from a call, the answers are those of the order as it stands", () => {
+  const now = Date.parse("2026-12-30T10:00:00Z"), ask = (over: object = {}) => ({ now, canPlan: true, ...over }), reply = (over: object) => ({ approval: "pending", review: false, revision: 1, ...over }) as never;
+  assert.deepEqual(callAnswers({ status: "in_delivery" }, ask()), ["plan", "no_answer", "closed", "postpone", "remind"]);
+  assert.deepEqual(callAnswers({ status: "assigned" }, ask()), ["start", "no_answer", "closed", "postpone", "remind"], "an order he has not started is started, not given a time");
+  assert.deepEqual(callAnswers({ status: "in_delivery" }, ask({ canPlan: false })), ["plan", "no_answer", "closed"], "without the follow-ups of the server there is nothing to put off");
+  // The customer pressed «اتصل بي» on his page: the call he made answers it.
+  assert.equal(callAnswers({ status: "assigned" }, ask({ reply: reply({ readiness: "call" }) }))[0], "ack");
+  assert.equal(callAnswers({ status: "assigned" }, ask({ reply: reply({ readiness: "call", ready_seen: true }) }))[0], "start");
+  // An open objection is settled in its own window, unless the office has it already.
+  assert.equal(callAnswers({ status: "in_delivery" }, ask({ reply: reply({ approval: "dispute" }) }))[0], "settle");
+  assert.equal(callAnswers({ status: "in_delivery" }, ask({ reply: reply({ approval: "dispute", review: true }) }))[0], "plan");
+  assert.equal(callAnswers({ status: "in_delivery" }, ask({ reply: reply({ approval: "dispute", can_settle: false }) }))[0], "plan");
+  // A postponed order is asked about its time, and what is written belongs to that follow-up.
+  const put = { deliver_from: "2026-12-30T14:00:00Z" };
+  assert.deepEqual(callAnswers({ status: "in_delivery" }, ask({ postpone: put })), ["kept", "resume", "postpone", "missed"]);
+  assert.deepEqual(callAnswers({ status: "in_delivery" }, ask({ postpone: { deliver_from: "2026-12-30T09:00:00Z" } })), ["resume", "postpone", "missed"], "a time that has gone by cannot stay as it was");
+  assert.equal(callAnswers({ status: "in_delivery" }, ask({ postpone: put, reply: reply({ approval: "dispute" }) }))[0], "settle", "what stops an order comes before its time");
 });
