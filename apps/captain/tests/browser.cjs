@@ -558,6 +558,7 @@ async function unfoldQuick(page, id) {
       result = { captain_note: body.p_note || null, captain_note_at: now(), captain_eta: body.p_eta || null };
     } else if (p.endsWith("/mark_notifications_read")) {
       readNotifications = [owner + "@captain.local"];
+      if (exchange) await exchange.read(readNotifications[0]);
       result = {};
     } else if (
       p.endsWith("/request_price_change") ||
