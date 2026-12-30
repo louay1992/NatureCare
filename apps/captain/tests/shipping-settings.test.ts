@@ -65,6 +65,9 @@ test("one line for a company: its bands, then where its fees differ", () => {
   assert.equal(feesWords({ ...co, exceptions: [x("الزهرة", "حمص")] }), "شريحة واحدة، 2,000 لكل طلب، واستثناء حمص");
   assert.equal(feesWords({ ...co, exceptions: [x("الزهرة", "حمص"), x("المركز", "طرطوس")] }), "شريحة واحدة، 2,000 لكل طلب، واستثناء حمص وطرطوس");
   assert.equal(feesWords({ ...co, tiers: [], exceptions: [x("1", "أ"), x("2", "ب"), x("3", "ج")] }), "لم تُحدَّد بعد، و3 استثناءات");
+  // An exception of one area is not said of its whole province, when the company serves other areas of it.
+  const place = (name: string, province: string) => ({ area_id: name, name, province });
+  assert.equal(feesWords({ ...co, areas: [place("الزهرة", "حمص"), place("الوعر", "حمص")], exceptions: [x("الزهرة", "حمص")] }), "شريحة واحدة، 2,000 لكل طلب، واستثناء حمص، الزهرة");
 });
 
 test("the days are counted properly in the message that reaches the customer", () => {
