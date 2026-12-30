@@ -152,16 +152,16 @@ test("how the custody formed: unchanged without wallet deposits, one more step w
 test("the round's money lists wallet deposits only when the server reports them", () => {
   const money: RoundSummary["money"] = { opening: 500000, collections: 100000, pickups: 50000, payments: 200000, adjustments: 0, closing: 350000, wallet_fees: 0 };
   const rows = roundMoneyRows(money);
-  assert.deepEqual(rows.map(([label]) => label), ["رصيد بداية الجولة", "+ التحصيل الفعلي", "− طلبات القبض المنفذة", "− التسديدات", "− أجور طلبات مدفوعة من الرصيد", "± التسويات"]);
-  assert.equal(rows.reduce((n, [, v]) => n + v, 0), money.closing);
+  assert.deepEqual(rows.map((r) => [r.label, r.value]), [["رصيد بداية الجولة", 500000], ["تحصيل الطلبات", 100000], ["طلبات قبض دفعتها", -50000], ["تسديدات ومصاريف معتمدة", -200000]]);
+  assert.equal(rows.reduce((n, r) => n + r.value, 0), money.closing);
   const withDeposits = roundMoneyRows({ ...money, invest_deposits: 200000, closing: 550000 });
-  assert.deepEqual(withDeposits[2], ["+ إيداعات المحفظة المستلمة", 200000]);
+  assert.deepEqual(withDeposits[2], { key: "invest", label: "إيداعات المحفظة المستلمة", value: 200000 });
   assert.equal(withDeposits.length, rows.length + 1);
-  assert.equal(withDeposits.reduce((n, [, v]) => n + v, 0), 550000, "the lines still add up to what is owed");
+  assert.equal(withDeposits.reduce((n, r) => n + r.value, 0), 550000, "the lines still add up to what is owed");
   assert.deepEqual(roundMoneyRows({ ...money, invest_deposits: 0 }), rows, "a zero is not a line");
-  // Peer rows keep their place (only on a server with peer operations).
-  assert.deepEqual(roundMoneyRows({ ...money, peer_in: 10000, peer_out: 4000, invest_deposits: 5000 }).map(([label]) => label).slice(1, 5),
-    ["+ التحصيل الفعلي", "+ إيداعات المحفظة المستلمة", "+ تحويلات الكباتن الواردة", "− تحويلات الكباتن الصادرة"]);
+  // What came to him stands before what left him.
+  assert.deepEqual(roundMoneyRows({ ...money, peer_in: 10000, peer_out: 4000, invest_deposits: 5000, closing: 361000 }).map((r) => r.key),
+    ["opening", "collections", "invest", "peer_in", "pickups", "payments", "peer_out"]);
 });
 
 test("ledger rows of a wallet deposit: their own icon, filter and reference", () => {
@@ -196,8 +196,8 @@ test("wallet deposits in the period's summary and the round: the server's net, n
   // The round's line follows the same direction, and the lines still add up to what is owed.
   const money: RoundSummary["money"] = { opening: 500000, collections: 100000, pickups: 50000, payments: 200000, adjustments: 0, closing: 230000, wallet_fees: 0, invest_deposits: -120000 };
   const rows = roundMoneyRows(money);
-  assert.deepEqual(rows[2], ["− تصحيح إيداعات المحفظة", -120000]);
-  assert.equal(rows.reduce((n, [, v]) => n + v, 0), 230000);
+  assert.deepEqual(rows[2], { key: "invest", label: "تصحيح إيداعات المحفظة", value: -120000 });
+  assert.equal(rows.reduce((n, r) => n + r.value, 0), 230000);
 });
 
 test("the custody explanation includes both peer directions and company-funded reward delivery", () => {
@@ -209,7 +209,7 @@ test("the custody explanation includes both peer directions and company-funded r
   assert.equal(ledgerIcon("reward_delivery_fee"),"truck");
   assert.equal(ledgerRef({reward_no:41}),"جائزة #41");
   const money: RoundSummary["money"] = { opening:1000,collections:0,pickups:0,payments:0,adjustments:0,closing:-500,reward_delivery_fees:1500 };
-  assert.ok(roundMoneyRows(money).some(([label,value]) => label === "− أجور توصيل الجوائز" && value === -1500));
+  assert.ok(roundMoneyRows(money).some(r => r.label === "أجور توصيل الجوائز" && r.value === -1500));
 });
 
 test("a call the customer asked for is urgent while due, with the time that suits her", () => {

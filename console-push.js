@@ -59,7 +59,7 @@ const box=(title,text,control)=>`${icon('warning-circle')}<p><b>${E(title)}</b><
 const again=value=>button('إعادة المحاولة','push-again',value,'secondary','arrows-clockwise');
 const hour=(name,label,value)=>`<label class="push-hour"><span>${label}</span><span class="push-select"><select data-push="${name}" aria-label="${name==='from'?'بداية ساعات الهدوء':'نهاية ساعات الهدوء'}">${[...new Set([...HOURS,value])].sort().map(x=>`<option value="${E(x)}">${E(x)}</option>`).join('')}</select>${icon('caret-down')}</span></label>`;
 const LOCK=`<figure class="push-lock"><figcaption>هكذا يظهر على شاشة القفل</figcaption>${[['4 طلبات قرار بانتظارك','الآن'],['طلب قبض بانتظارك','منذ ساعة']].map(([line,when])=>`<div class="push-line"><img src="/icons/admin-192.png" alt="" width="36" height="36"><p><b dir="ltr">NatureCare</b><span>${line}</span></p><small>${when}</small></div>`).join('')}
- <p class="push-help">السطر الواحد يفتح سجله. وإن جمع عدة أعمال يفتح قائمتها. القرارات والجولات تبدأ بالأقدم.</p></figure>`;
+ <p class="push-help">السطر الواحد يفتح سجله. وإن جمع عدة أعمال يفتح قائمتها. القرارات تبدأ بالأقدم.</p></figure>`;
 const STEPS=[['زر المشاركة','في Safari، أو ضمن النقاط الثلاث',SHARE],['إضافة إلى الشاشة الرئيسية','من القائمة التي تفتح','plus'],['فتح NatureCare من الأيقونة','وتسجيل الدخول فيها من جديد','device-mobile'],['«تشغيل»','من مركز الإشعارات','bell']];
 
 const blank=()=>({served:null,settings:null,on:false,busy:'',pressed:false,open:null,wants:new Map(),failed:{},reading:null});
@@ -296,7 +296,7 @@ export function createPush({sheet,rpc,keyUrl,apiKey,openSheet,notify,user,sessio
  const LISTS={
   decisions:()=>Object.assign(state.captainOps.decisions,{status:'open',offset:0,result:null}),
   followups:()=>Object.assign(state.captainOps.followups,{filter:'postponed',offset:0,result:null}),
-  rounds:()=>Object.assign(state.captainOps.rounds,{status:'submitted',captain:'',offset:0,result:null}),
+  rounds:()=>Object.assign(state.captainOps.rounds,{captain:'',offset:0,result:null}),
   'captain-requests':()=>Object.assign(state.captainRequests,{status:'pending',kind:'',method:'',captain:'',q:'',offset:0,result:null}),
  };
  function toList(target,kind){

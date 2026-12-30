@@ -93,6 +93,7 @@ module.exports = {
     plugins: [
       ["expo-audio", { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false, enableBackgroundRecording: false }],
       ["../../packages/diagnostics-native/plugin.cjs", {url:delivery.supabaseUrl,key:delivery.supabaseAnonKey,environment:acceptance?"acceptance":preview?"preview":"production"}],
+      "../../packages/diagnostics-native/gwp-asan.cjs",
       "expo-router",
       "expo-font",
       [

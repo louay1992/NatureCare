@@ -48,7 +48,7 @@ module.exports = ({ config }) => {
     ...config,
     updates: preview || ota ? config.updates : { enabled: false },
     name: acceptance ? config.name + " (قبول)" : config.name,
-    plugins: [...(config.plugins || []), ["../../packages/diagnostics-native/plugin.cjs", {url:process.env.EXPO_PUBLIC_SUPABASE_URL, key:process.env.EXPO_PUBLIC_SUPABASE_KEY, environment:preview || teamPreview?"preview":acceptance?"acceptance":"production"}], ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
+    plugins: [...(config.plugins || []), ["../../packages/diagnostics-native/plugin.cjs", {url:process.env.EXPO_PUBLIC_SUPABASE_URL, key:process.env.EXPO_PUBLIC_SUPABASE_KEY, environment:preview || teamPreview?"preview":acceptance?"acceptance":"production"}], "../../packages/diagnostics-native/gwp-asan.cjs", ["expo-build-properties", { android: { usesCleartextTraffic: acceptance } }]],
     android: { ...config.android, ...(firebaseConfigured ? { googleServicesFile: google } : {}) },
     extra: { ...config.extra, firebaseConfigured, appVariant: supervisor ? "supervisor" : "marketer", marketerPreview: preview, sharedSalesWeb: marketerWeb || sharedPreview, marketerWeb, googleWebRedirect, sourceCommit: preview || ota ? undefined : process.env.EXPO_PUBLIC_SOURCE_COMMIT },
     // tsconfig "paths" only give TypeScript the shared kit's React types; Metro resolves "@naturecare/ui" itself (metro.config.js).

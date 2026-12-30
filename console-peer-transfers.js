@@ -91,7 +91,7 @@ export function peerTransferPage(s){
     title:'لا عمليات بعد',text:'تظهر العملية هنا حين يرسلها كابتن من تطبيقه إلى كابتن آخر.',icon:kind==='cash'?'wallet':'package'}):''}
    ${p?`<div class="peer-pager"${rows.length&&!st.loading?resultOf(p.total,'عملية'):''}><span>${E(visible)}</span><div>${button('السابق','peer-page','prev','secondary').replace('<button ',st.loading||st.offset<=0?'<button disabled ':'<button ')}${button('التالي','peer-page','next','secondary').replace('<button ',st.loading||st.offset+PEER_PAGE>=p.total?'<button disabled ':'<button ')}</div></div>`:''}
    <div class="peer-export-error" role="alert"></div>
-  </section><div class="info-note">${icon('shield-check')} لا يعتمد إقفال الجولة أو انتهاء المهلة عمليةً معلّقة، ولا يفك حجزها تلقائيًا.</div>
+  </section><div class="info-note">${icon('shield-check')} لا يعتمد إغلاق الجولة أو انتهاء المهلة عمليةً معلّقة، ولا يفك حجزها تلقائيًا.</div>
  </section>`;
 }
 

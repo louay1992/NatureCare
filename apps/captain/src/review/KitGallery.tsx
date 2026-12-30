@@ -3,7 +3,7 @@
 import React, { useCallback, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, CustomerChannelMark, DuplicateMark, PromoBanner, MeaningBadge, TrustedMark, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
+import { AnimatedLogo, CategoryCircles, ChangeRow, ChangesBar, ChoiceCards, CustomerChannelMark, DuplicateMark, PromoBanner, MeaningBadge, NoteCounter, TrustedMark, NatureCareUIProvider, ScreenTransition, SkeletonList, Stepper, ToastProvider, Tooltip, useDraft, useToast,
   type DraftField, type HapticHandler, type TransitionKind, type UITheme } from "@naturecare/ui";
 import { SwipeConfirm } from "@naturecare/ui/src/SwipeConfirm";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -27,6 +27,7 @@ function Gallery() {
   const [key, setKey] = useState(0);
   const [logoKey, setLogoKey] = useState(0);
   const [dupKey, setDupKey] = useState(0);
+  const [notes, setNotes] = useState<Record<string, number>>({ 5000: 12, 500: 3 });
   const [applied, setApplied] = useState<Prefs>({ sound: true, map: "light", zones: ["المزة", "كفرسوسة"] });
   const prefs = useDraft(applied, prefsFields, { save: async (next) => setApplied(next) });
   const button = (label: string, onPress: () => void, testID?: string) => (
@@ -66,6 +67,10 @@ function Gallery() {
       <View style={{ flexDirection: "row-reverse", gap: 8 }}>
         {button("التالي", () => setStep(s => Math.min(steps.length - 1, s + 1)), "kit-step-next")}
         {button("السابق", () => setStep(s => Math.max(0, s - 1)), "kit-step-back")}
+      </View>
+      {title("عدّاد الأوراق")}
+      <View style={{ backgroundColor: "#fff", borderRadius: 17, paddingHorizontal: 12 }}>
+        <NoteCounter testID="kit-notes" notes={[5000, 2000, 1000, 500]} counts={notes} onChange={(note, n) => setNotes((was) => ({ ...was, [note]: n }))} format={(n) => n.toLocaleString("en-US")} />
       </View>
       {title("الشارات (أربعة معانٍ)")}
       <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>

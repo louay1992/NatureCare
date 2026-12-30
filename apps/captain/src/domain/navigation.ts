@@ -104,7 +104,8 @@ export function backTarget(screen: string): string | null {
 }
 
 /** Where a money screen opened from the day, «حسابي», «متجرك» or the orders goes back to, its header and the phone's
- *  back button alike («إيداعات المحفظة», «الشحن والتسوية»); opened from anywhere else, «حسابي». */
-export function openedFrom(screen: string): "home" | "account" | "hub" | "orders" {
-  return screen === "home" || screen === "hub" || screen === "orders" ? screen : "account";
+ *  back button alike («إيداعات المحفظة», «الشحن والتسوية»); from the statement of his round, back to it; from anywhere
+ *  else, «حسابي». */
+export function openedFrom(screen: string): "home" | "account" | "hub" | "orders" | "round" {
+  return screen === "home" || screen === "hub" || screen === "orders" || screen === "round" ? screen : "account";
 }

@@ -1231,7 +1231,6 @@ html[data-nc-style='dark']
   :is(
     .area-fee small,
     .peer-row-main small,
-    .ops-amount small,
     .profit-metric small,
     .goals-workspace li,
     .inv-gates-end small,
