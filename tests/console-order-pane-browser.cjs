@@ -307,7 +307,7 @@ test('after a filter or a tab chosen from the keyboard, the focus stays on it',a
   'peer-stock':[on('peer-mode','operations'),on('peer-status','overdue'),'.section-tab[href="/console#peer-stock"]'],
   'captain-requests':[on('creq-tab','approved'),'select[data-creq-field=kind]'],
   incentives:['select[data-inc-field=status]',act('inc-refresh')],
-  rounds:[on('ops-tab','all'),'select[data-ops-field=captain]']};
+  rounds:['select[data-ops-field=captain]'],decisions:[on('ops-tab','answered')]};
  for(const [route,controls] of Object.entries(places)){
   await page.evaluate(r=>{location.hash='#'+r;},route);
   for(const name of controls){
@@ -322,9 +322,9 @@ test('after a filter or a tab chosen from the keyboard, the focus stays on it',a
   }
  }
  // Whoever has moved on is not called back, and another section starts from its own top.
- await page.locator('#page '+on('ops-tab','submitted')).focus();
+ await page.locator('#page '+on('ops-tab','closed')).focus();
  await page.evaluate(()=>document.activeElement.blur());
- await page.locator('#page '+on('ops-tab','all')).evaluate(b=>b.click());await page.waitForTimeout(250);
+ await page.locator('#page '+on('ops-tab','open')).evaluate(b=>b.click());await page.waitForTimeout(250);
  assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
 });
 

@@ -145,15 +145,24 @@ html[data-nc-style] #main .record-card.audit-card { gap:4px; }
 }
 @media(min-width:761px) and (max-width:1100px) {
   #main .stock-data .wt-table :is(th,td) { padding-inline:12px; }
+  /* The custody at the closing stays in sight on a narrow desk: a long name, a date and what he did not deliver take more lines. */
+  #main .wt-table.rounds-table :is(th,td) { padding-inline:10px; }
+  #main .wt-table.rounds-table td :is(small,b:not(.amount)), #main .wt-table.rounds-table td { white-space:normal; }
   #main .wt-table .wt-actions [data-action=invoice-view] > span { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); }
+}
+@media(min-width:761px) and (max-width:960px) {
+  /* A tablet: his wages stand in the statement itself. */
+  #main .wt-table.rounds-table :is(th,td)[data-wt-col="4"] { display:none; }
+  #main .wt-table.rounds-table :is(th,td) { padding-inline:8px; }
 }
 @media(min-width:1100px) {
   /* Split views previously used nth-child, which depends on the default column order. */
   .workspace.has-record #main[data-route=transfers] .stock-data .wt-table :is(th,td):not([hidden]) { display:table-cell; }
   .workspace.has-record #main[data-route=transfers] .stock-data .wt-table :is(th,td):is([data-wt-col="4"],[data-wt-col="6"]) { display:none; }
-  .workspace.has-record #main .wt-table:is(.finance-table,.ops-table) :is(td,th):not([hidden]) { display:table-cell; }
+  .workspace.has-record #main .wt-table:is(.finance-table,.ops-table,.rounds-table) :is(td,th):not([hidden]) { display:table-cell; }
   .workspace.has-record #main .wt-table.finance-table :is(th,td):is([data-wt-col="2"],[data-wt-col="4"]),
-  .workspace.has-record #main .wt-table.ops-table :is(th,td):is([data-wt-col="3"],[data-wt-col="4"],[data-wt-col="6"],[data-wt-col="7"]) { display:none; }
+  .workspace.has-record #main .wt-table.ops-table :is(th,td):is([data-wt-col="3"],[data-wt-col="4"],[data-wt-col="6"],[data-wt-col="7"]),
+  .workspace.has-record #main .wt-table.rounds-table :is(th,td):is([data-wt-col="3"],[data-wt-col="4"]) { display:none; }
   /* Payments beside a record keep the amount and the state; the type stands under the captain (.creq-kind-line). */
   .workspace.has-record #main .wt-table.creq-table :is(th,td):is([data-wt-col="3"],[data-wt-col="6"]):not([hidden]) { display:table-cell; }
   .workspace.has-record #main .wt-table.creq-table :is(th,td):is([data-wt-col="2"],[data-wt-col="5"]) { display:none; }

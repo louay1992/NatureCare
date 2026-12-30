@@ -30,7 +30,8 @@ export type CountStepperProps = {
   testID?: string;
 };
 
-const toDigits = (text: string) => text.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776)).replace(/\D/g, "").slice(0, 5);
+/** The whole number she typed, in either digits, cut at `max` figures. */
+export const toDigits = (text: string, max = 5) => text.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776)).replace(/\D/g, "").slice(0, max);
 
 export function CountStepper({ value, min, max, onChange, label, unit, disabled = false, invalid = false, onHaptic, inputRef, onFocus, testID }: CountStepperProps) {
   const { theme, px } = useType();

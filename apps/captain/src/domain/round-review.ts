@@ -10,10 +10,6 @@ export function actualCount(input: string, units = false) {
   const n = Number(clean.replace(/,/g, ""));
   return n <= 999999999999 ? n : null;
 }
-export function cashGap(text: string, closing: number) {
-  const cash = actualCount(text);
-  return cash === null || !Number.isFinite(closing) ? null : (Math.round(cash * 100) - Math.round(closing * 100)) / 100;
-}
 
 export function followupReview(summary: Pick<RoundSummary,"postponed"|"delivered"|"returns">, orders: Order[], followups: Followup[]) {
   const covered = new Set([...summary.postponed, ...summary.delivered, ...summary.returns].map(o => o.order_id));

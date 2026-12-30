@@ -32,7 +32,7 @@ button.evening-held { cursor: pointer; }
 html[data-nc-style] #main .evening-group > .panel-head { padding: 14px var(--nc-pad) 12px; align-items: center; flex-wrap: nowrap; border: 0; }
 .evening-group .panel-head > .badge { flex: none; }
 .evening-group .read-error { padding: 0 var(--nc-pad) 16px; }
-:is(.evening-group,.evening-early) ul { list-style: none; margin: 0; padding: 0; }
+.evening-group ul { list-style: none; margin: 0; padding: 0; }
 html[data-nc-style] #main .evening-page .evening-all { width: 100%; min-height: 48px; border: 0; border-block-start: 1px solid var(--nc-border); border-radius: 0; }
 
 .evening-row { position: relative; display: flex; align-items: stretch; border-block-start: 1px solid var(--nc-border); }
@@ -60,22 +60,14 @@ html[data-nc-style] #main .evening-page .evening-all { width: 100%; min-height: 
 /* The row whose record is open beside the list. */
 .evening-row[data-current] { background: var(--nc-tint); }
 .evening-row[data-current]::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--nc-accent); }
-:is(.evening-open,.evening-side,.evening-held,.evening-early summary):focus-visible { outline: 2px solid var(--nc-accent); outline-offset: -3px; border-radius: 10px; }
+:is(.evening-open,.evening-side,.evening-held):focus-visible { outline: 2px solid var(--nc-accent); outline-offset: -3px; border-radius: 10px; }
 button.evening-held:focus-visible { outline-offset: 2px; border-radius: 16px; }
 .evening-page :is(.evening-side,.button) { transition: transform 120ms ease-out; }
 .evening-page :is(.evening-side,.button):active { transform: scale(.97); }
-@media (hover: hover) and (pointer: fine) { :is(.evening-open,.evening-side,button.evening-held,.evening-early summary):hover { background: var(--nc-tint); } }
+@media (hover: hover) and (pointer: fine) { :is(.evening-open,.evening-side,button.evening-held):hover { background: var(--nc-tint); } }
 
 html[data-nc-style] #main .evening-page .evening-ended { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0; padding: 12px var(--nc-pad); color: var(--nc-muted); font-size: 1rem; }
 .evening-ended .icon { flex: none; width: 20px; height: 20px; color: var(--nc-positive); }
-.evening-page .evening-early { margin: 0; padding: 0; overflow: hidden; }
-.evening-early summary { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px var(--nc-pad); list-style: none; cursor: pointer; }
-.evening-early summary::-webkit-details-marker { display: none; }
-.evening-early summary > span { flex: 1; min-width: 0; display: grid; }
-.evening-early summary b { font-size: 1rem; font-weight: 600; line-height: 1.6; }
-.evening-early summary small { color: var(--nc-muted); font-size: .875rem; line-height: 1.6; }
-.evening-early summary .icon { flex: none; width: 18px; height: 18px; color: var(--nc-muted); transition: transform 180ms ease-out; }
-.evening-early[open] summary .icon { transform: rotate(180deg); }
 
 .evening-page .evening-clear { display: grid; justify-items: center; gap: 12px; margin: 0; padding: 24px var(--nc-pad); text-align: center; }
 .evening-clear-mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 22px; background: var(--nc-tint); color: var(--nc-accent); }
@@ -100,5 +92,5 @@ html[data-nc-style] #main .evening-page .evening-ended { display: flex; align-it
   .evening-row:has(.evening-receive) { flex-wrap: wrap; }
   .evening-receive { flex: 1 1 100%; min-height: 48px; border-inline-start: 0; border-block-start: 1px dashed var(--nc-border); }
 }
-@media (prefers-reduced-motion: reduce) { .evening-page :is(.evening-now,.evening-side,.button,.icon), .evening-wait > span { animation: none; transition: none; transform: none; } .evening-early[open] summary .icon { transform: rotate(180deg); } }
+@media (prefers-reduced-motion: reduce) { .evening-page :is(.evening-now,.evening-side,.button,.icon), .evening-wait > span { animation: none; transition: none; transform: none; } }
 html[data-nc-motion=reduce] .evening-page :is(.evening-now,.evening-side,.button,.icon), html[data-nc-motion=reduce] .evening-wait > span { animation: none; transition: none; }
