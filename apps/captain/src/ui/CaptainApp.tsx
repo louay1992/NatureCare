@@ -89,6 +89,7 @@ import { PublicNoteSheet } from "./PublicNote";
 import { PlanSheet } from "./PlanSheet";
 import { CallReturn } from "./CallReturn";
 import { ConfirmSheet } from "./Confirm";
+import { CustomerReply } from "./CustomerReply";
 import { GoneSheet } from "./WindowParts";
 import { reminderMoment, statusSaved, type Reminder } from "../domain/order-windows";
 import {
@@ -2352,7 +2353,11 @@ function AppContent() {
             onSave={(status, note, reminder, attempt, message) => changeStatus(currentOrder, status, note, false, reminder, attempt, message)}
           />
     }
-    if (overlay.kind === "reply") return <GoneSheet onClose={() => setOverlay(null)}>REPLY PAGE PENDING</GoneSheet>;
+    if (overlay.kind === "reply") {
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, r = customerReplies?.[o.id];
+      if (!r) return <GoneSheet onClose={() => setOverlay(null)}>لم يصل ردّ الزبون بعد.</GoneSheet>;
+      return <Sheet title="ردّ الزبون" detail={`${o.customer_name}، الطلب ${o.order_no}`} onClose={() => setOverlay(null)}><CustomerReply order={o.id} reply={r} disabled={model.readonly || model.busy} info={{ number: o.order_no, total: o.total, paid: o.payment_status === "paid", order: o, currency }} /></Sheet>;
+    }
     if (overlay.kind === "public-note") {
       const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
       return <PublicNoteSheet key={o.id} order={o} onSave={(note) => savePublicNote(o, note)} onClose={() => setOverlay(null)} />;

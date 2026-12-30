@@ -83,7 +83,7 @@ export function paymentAction(o: OrderPayment) {
 }
 export function adminPaymentNote(o: OrderPayment) {
   if (o.tsa_review && o.payment_status !== "paid") return "الحوالة قيد مراجعة الإدارة. لا تُعد التحويل ولا تدفع نقداً.";
-  return o.payment_status === "paid" ? "دُفع للإدارة عبر شام كاش. لا تحصّل شيئاً من الزبون." :
+  return o.payment_status === "paid" ? "دُفع للإدارة عبر شام كاش، ولا مبلغ عند الاستلام." :
     "الدفع عبر شام كاش للإدارة مباشرة. إذا أُرسل المبلغ فلا تُعد التحويل.";
 }
 /** An electronic order has a price but never adds to the captain's collectible amount, even while under review. */
