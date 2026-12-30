@@ -131,8 +131,7 @@ export function Pill({ value, max, name, onAdd, onChange, disabled, wide, plusID
   };
   return (
     <View onLayout={wide ? (event) => setRoom(event.nativeEvent.layout.width) : undefined} pointerEvents="box-none" style={[{ width: wide ? "100%" : PILL, height: 50, overflow: "hidden", flexShrink: 0 }, leaf("key")]}>
-      <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: c.tint, transform: [{ translateX: slide }] }, leaf("key")]} />
-      <Animated.View pointerEvents={open ? "box-none" : "none"} style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, overflow: "hidden", transform: [{ translateX: slide }] }}>
+      <Animated.View pointerEvents={open ? "box-none" : "none"} style={[{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, overflow: "hidden", backgroundColor: c.tint, transform: [{ translateX: slide }] }, leaf("key")]}>
         <Animated.View pointerEvents="box-none" style={{ flex: 1, transform: [{ translateX: stay }] }}>
           <Animated.View pointerEvents={open ? "box-none" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"} aria-hidden={!open || undefined}
             style={{ position: "absolute", top: 0, bottom: 0, right: 0, left: 50, flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", opacity: at, transform: [{ translateX: come }] }}>
