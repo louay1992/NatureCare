@@ -11,9 +11,9 @@ test('the button inside «لا نتائج مطابقة» says that it clears the
 
 test('the closed rounds of a captain without any offer the way back to all captains',async()=>{
  const {roundsPage}=await import('../console-captain-ops.js');
- const page=captain=>roundsPage({data:{captains:[{id:'c1',name:'كابتن'}]},captainOps:{rounds:{status:'submitted',captain,offset:0,result:{open:0,rows:[]}}}});
+ const page=captain=>roundsPage({data:{captains:[{id:'c1',name:'كابتن'}]},captainOps:{rounds:{captain,offset:0,result:{open:0,rows:[]}}}});
  assert.match(page('c1'),/لا نتائج مطابقة.*data-action="ops-clear".*مسح البحث والفلاتر/s);
- assert.match(page(''),/لا جولات هنا/);
+ assert.match(page(''),/لا كشوف بعد/);
  assert.doesNotMatch(page(''),/ops-clear/);
 });
 

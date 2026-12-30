@@ -2,7 +2,7 @@
 // history and sent to others, so it never holds a name, a phone or what was searched for. A new kind of record is one line here
 // and one in `LINKED` of console-app.js, which opens it.
 const KINDS={order:['orders','الطلب'],product:['catalogue','المنتج'],team:['teams','الفريق'],person:['staff','الحساب'],
- followup:['followups','المتابعة'],transfer:['transfers','المناقلة'],decision:['decisions','طلب القرار'],round:['rounds','الجولة'],
+ followup:['followups','المتابعة'],transfer:['transfers','المناقلة'],decision:['decisions','طلب القرار'],round:['rounds','كشف الجولة'],
  pickup:['pickups','طلب القبض'],creq:['captain-requests','طلب التأكيد'],'peer-cash':['peer-cash','العملية'],'peer-stock':['peer-stock','العملية'],
  deposit:['investments','طلب الإيداع']};
 const OF=Object.fromEntries(Object.entries(KINDS).map(([kind,[section]])=>[section,kind]));

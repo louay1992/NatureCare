@@ -51,7 +51,7 @@ test('notifications open their records, count the unread and put the waiting wor
   await raw(`insert into supply_requests(id,captain_id,warehouse_id,captain_name,warehouse_name,items,fingerprint) values('${R.supply=id(208)}','${C}','${id(3)}','سامي','م','[]','f')`);
   const supplyNo=await one(`select request_no from supply_requests where id='${id(208)}'`);
   [N.supply]=await notice('supply_request','طلب توريد #'+supplyNo+' من سامي','1 منتج');
-  [N.round,at]=await notice('round_closed','إقفال جولة كابتن','سامي أقفل جولته رقم 4 للمراجعة.');
+  [N.round,at]=await notice('round_closed','كابتن أغلق جولته','سامي أغلق جولته رقم 4. الطلبات المسلّمة: 3.');
   await raw(`insert into naturecare_private.captain_rounds(id,captain_id,period_from,period_to,snapshot,last_seq,created_at,request_id) values('${R.round=id(209)}','${C}',now()-interval '1 day',now(),'{}',1,$1,'${id(1209)}')`,[at]);
   await raw(`insert into naturecare_private.exchanges(id,request_id,actor_id,order_id,item_id,product_id,qty,reason,solution,shipping,note,quote,customer_delta,due_at,status) values('${R.exchange=id(210)}','${id(1210)}','${userId(captain)}','${O(6)}','${id(8)}','${id(7)}',1,'preference','other',false,'م','{}',0,now(),'review')`);
   const exchangeNo=await one(`select request_no from naturecare_private.exchanges where id='${id(210)}'`);
@@ -91,7 +91,8 @@ test('notifications open their records, count the unread and put the waiting wor
    assert.ok(!JSON.stringify(r).includes('@test'),'no reader address leaves the server');
   });
 
-  const WAITING=['cash','express','fresh','escalation','exchange','round','supply','withdrawal','payment','followup','decision','price'];
+  // A round that its captain closed is news: nothing in it waits for the administration.
+  const WAITING=['cash','express','fresh','escalation','exchange','supply','withdrawal','payment','followup','decision','price'];
   await t.test('what still waits comes first, once for each record, and leaves when it is handled',async()=>{
    await as(admin);
    const r=await centre('all',0,5);
@@ -99,7 +100,7 @@ test('notifications open their records, count the unread and put the waiting wor
    assert.equal(r.action_count,WAITING.length);
    assert.ok(r.action.every(x=>x.needs_action&&x.target.route));
    const all=(await centre()).rows,flag=k=>all.find(x=>x.id===N[k]).needs_action;
-   assert.deepEqual([flag('earlier'),flag('priced'),flag('paidWithdrawal'),flag('stock'),flag('plain'),flag('balance')],[true,false,false,false,false,false]);
+   assert.deepEqual([flag('earlier'),flag('priced'),flag('paidWithdrawal'),flag('round'),flag('stock'),flag('plain'),flag('balance')],[true,false,false,false,false,false,false]);
    const first=await centre('action',0,5),rest=await centre('action',5,50);
    assert.deepEqual([first.total,...first.rows.map(x=>x.id),...rest.rows.map(x=>x.id)],[WAITING.length,...WAITING.map(k=>N[k])]);
    assert.deepEqual((await centre('all',5,5)).action,[],'the first page only');
