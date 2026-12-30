@@ -6,8 +6,9 @@ import { rtlRow } from "../internal";
 import { native } from "../motion";
 import { useReduceMotion, useUITheme } from "../theme";
 import { alpha, useLeaf } from "./colors";
+import { sizeWithin, widthOf } from "./figures";
 import { FIELD, leaf } from "./shape";
-import { L, LeafIcon } from "./text";
+import { L, LeafIcon, useLetters } from "./text";
 
 type Written = React.Ref<React.ElementRef<typeof TextInput>>;
 export type FieldProps = Omit<TextInputProps, "style"> & {
@@ -16,9 +17,11 @@ export type FieldProps = Omit<TextInputProps, "style"> & {
   /** Inside the field, at its far end. */ end?: React.ReactNode; icon?: string; style?: StyleProp<ViewStyle>; ref?: Written;
 };
 export function Field({ label, name, help, error, figures, ltr, optional, unit, wrong, end, icon, style, multiline, onFocus, onBlur, editable = true, ref, ...input }: FieldProps) {
-  const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, [on, setOn] = useState(false);
+  const c = useLeaf(), theme = useUITheme(), scale = theme.textScale ?? 1, phone = Math.min(1.2, useLetters() / scale), [on, setOn] = useState(false), [room, setRoom] = useState(0);
   const latin = ltr && !!input.value;
-  const edge = error || wrong ? c.red : on ? c.action : c.field, size = (figures ? 24 : 16) * scale;
+  // An amount stands whole: in a narrow field, or with large letters, it is written smaller and never loses a figure at the edge.
+  const figure = figures && room > 8 ? sizeWithin(widthOf(input.value || input.placeholder || "0"), room - 4, 24, scale * phone) : 24;
+  const edge = error || wrong ? c.red : on ? c.action : c.field, size = (figures ? figure : 16) * scale;
   return (
     <View style={style}>
       {!!label && <L weight={700} style={{ marginBottom: 6 }}>{label}{optional ? <L color={c.muted} size={13}>{"، اختياري"}</L> : null}</L>}
@@ -26,7 +29,7 @@ export function Field({ label, name, help, error, figures, ltr, optional, unit, 
         boxShadow: on ? `0px 0px 0px 4px ${alpha(error ? c.red : c.action, 0.16)}` : undefined }]}>
         {!!icon && <LeafIcon name={icon} size={21} color={c.muted} />}
         <TextInput {...input} ref={ref} multiline={multiline} editable={editable} accessibilityLabel={input.accessibilityLabel ?? name ?? label} accessibilityHint={error || help}
-          placeholderTextColor={c.muted} selectionColor={c.action} maxFontSizeMultiplier={figures ? 1.2 : undefined}
+          placeholderTextColor={c.muted} selectionColor={c.action} maxFontSizeMultiplier={figures ? 1.2 : undefined} onLayout={figures ? (event) => { setRoom(event.nativeEvent.layout.width); input.onLayout?.(event); } : input.onLayout}
           onFocus={(event) => { setOn(true); onFocus?.(event); }} onBlur={(event) => { setOn(false); onBlur?.(event); }}
           style={{ flex: 1, minWidth: 0, minHeight: multiline ? 88 : 50, paddingVertical: multiline ? 12 : 6, paddingHorizontal: 0, color: c.text, fontSize: size, fontFamily: figures || latin ? theme.font.bold : theme.font.regular, fontWeight: "normal",
             textAlign: figures ? "center" : latin ? "left" : "right", writingDirection: figures || latin ? "ltr" : "rtl", textAlignVertical: multiline ? "top" : "center", lineHeight: multiline ? size * 1.6 : undefined, ...({ outlineStyle: "none" } as object) }} />

@@ -9,7 +9,7 @@ import { canChangePayment, money, phone as dialable } from "../domain/model";
 import { api } from "../services/api";
 import { clock } from "../domain/operations34";
 import { PIECES, countAr } from "../domain/arabic";
-import { canHandOff } from "../domain/operations";
+import { canEditItems, canHandOff } from "../domain/operations";
 import { atCompanyStages, collectionLine, companyStages, noOpsReason, shippingAmounts, shippingOps, trackingLink, whatsappNoticeLink, type ShippingCompany, type ShippingOp } from "../domain/shipping";
 import { latestReceipt } from "../domain/shipping-flow";
 import { matchesOf } from "../domain/shipping-match";
@@ -44,7 +44,7 @@ export type ShippingSheetProps = {
   /** The order as the server has it now. */ onCheck: () => Promise<Order | null>;
   onClose: () => void; onReassign: () => void; onReceiptUpdated: () => void | Promise<void>;
   /** «طريقة الدفع»: only until the hand-over, and only where the server allows it. */ onChangeMethod?: () => void;
-  onRestore?: () => Promise<void>; onRemind: (o: Order) => void; onDetails: () => void; onHandoff?: () => void; onDecision?: () => void; onPayment?: () => void; /** The company's account with him. */ onAccounts: (company?: string) => void;
+  onRestore?: () => Promise<void>; onRemind: (o: Order) => void; onDetails: () => void; /** The products of an order that has not left him yet. */ onEdit?: () => void; onHandoff?: () => void; onDecision?: () => void; onPayment?: () => void; /** The company's account with him. */ onAccounts: (company?: string) => void;
   /** He marked this parcel with the company, or took the mark away: what the list says of it changed. */ onMarked: () => void;
   /** Its parcel has just come to it from another order. */ taken?: boolean;
   onOpen: (o: Order) => void; onSay: (message: string, bad?: boolean) => void;
@@ -79,7 +79,7 @@ function useAccount(order: Order, enabled: boolean) {
   return { row: mine?.row ?? null, remit: mine?.remit ?? 0, set: (row: CarrierOrder) => setAt((was) => ({ id, row: { ...(was?.row ?? row), ...row }, remit: was?.remit ?? 0 })), again: () => setRound((n) => n + 1) };
 }
 
-export function ShippingSheet({ order: o, orders, currency, hidden, readonly, country, template, context, companies, images, start, onRun, onCheck, onClose, onReassign, onReceiptUpdated, onChangeMethod, onRestore, onRemind, onDetails, onHandoff, onDecision, onPayment, onAccounts, onMarked, taken = false, onOpen, onSay }: ShippingSheetProps) {
+export function ShippingSheet({ order: o, orders, currency, hidden, readonly, country, template, context, companies, images, start, onRun, onCheck, onClose, onReassign, onReceiptUpdated, onChangeMethod, onRestore, onRemind, onDetails, onEdit, onHandoff, onDecision, onPayment, onAccounts, onMarked, taken = false, onOpen, onSay }: ShippingSheetProps) {
   const c = useLeaf(), pageClose = useRef<(() => void) | null>(null), stepClose = useRef<(() => void) | null>(null), scroll = useRef<React.ElementRef<typeof ScrollView>>(null), camera = useRef<(() => void) | null>(null);
   const { company, status, retry } = useCompany(companies[o.shipping_company_id ?? ""], o.shipping_company_id), name = company?.name || "شركة الشحن";
   const ended = o.shipping_stage === "delivered_by_carrier", account = useAccount(o, (ended || companyStages.includes(o.shipping_stage!)) && !readonly), line = account.row, say = useSay(currency, hidden);
@@ -250,6 +250,7 @@ export function ShippingSheet({ order: o, orders, currency, hidden, readonly, co
               <Row testID="shipping-events-open" icon="flag" title="سجّل ما حدث" note={before ? "لم يرد، ملاحظة، ألغى الزبون" : o.shipping_stage === "return_started" ? "استلمت الطرد الراجع" : "استلمه الزبون، تعذّر، بدأ رجوعه، رجع إليّ"} disabled={step.held} onPress={() => { setDid(null); setOver({ kind: "events" }); }} />
               {matched && <Row testID="shipping-op-reassign-open" icon="tag" title="استبدال المستلم" note="الطرد نفسه عند الشركة لزبون آخر" disabled={step.held} onPress={onReassign} />}
               {line && !line.flag && flaggable(line) && <Row testID="shipping-mark-open" icon="unavailable" title="ضائع أو عليه خلاف مع الشركة" note="علامة لك فقط، لا تغيّر رصيدك" disabled={step.held} onPress={() => setOver({ kind: "mark" })} />}
+              {!!onEdit && before && canEditItems(o) && <Row testID="shipping-edit-items" icon="edit" title="عدّل المنتجات" note="بعد الاتفاق مع الزبون، ثم أكّد المبلغ" disabled={step.held} onPress={onEdit} />}
               {!!onHandoff && canHandOff(o) && <Row icon="user" title="أسند الطلب إلى كابتن آخر" note="يصير الطلب كله له بعد أن يقبله" disabled={step.held} onPress={onHandoff} />}
               {!!onDecision && <Row icon="msg" title="اطلب قراراً من الإدارة" onPress={onDecision} />}
             </Rows>

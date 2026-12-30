@@ -15,7 +15,7 @@ const DIM = "rgba(255,255,255,0.2)";
 export function ShippingJourney({ order, testID = "shipping-journey" }: { order: Pick<Order, "shipping_stage" | "shipping_confirmed_total" | "total">; testID?: string }) {
   const c = useLeaf(), still = useStill(), points = roadOf(order), stage = order.shipping_stage ?? "awaiting_confirmation";
   // Five names side by side: the longest of them, in heavy letters, fits its fifth of the leaf at any letter size.
-  const letters = useLetters(), { width } = useWindowDimensions(), gutter = useGutter(), size = Math.min(13, (Math.min(520, width - gutter * 2) / 5) * 0.94 / 3.55 / letters);
+  const letters = useLetters(), { width } = useWindowDimensions(), gutter = useGutter(), size = Math.min(13, (Math.min(520, width - gutter * 2) / 5) * 0.88 / 3.55 / letters);
   const at = points.reduce((last, p, i) => (p.state === "next" || p.state === "start" ? last : i), -1), reach = Math.max(0, at) / 4;
   const line = useAnimatedValue(reach);
   useEffect(() => {

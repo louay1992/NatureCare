@@ -245,7 +245,7 @@ export function ShippingSection({
   const yours = (
     <>
       {desk.calls.length > 0 && <>
-        <Section title="اتصل من مكانك" first={top} testID="section-calls" end={pickups.length > 1 ? <LeafButton kind="text" size="small" icon="bell" label="ذكّرهم بالتتابع" onPress={() => remind(pickups)} testID="remind-customers" style={{ marginVertical: -10 }} /> : undefined} />
+        <Section title="اتصل من مكانك" first={top} testID="section-calls" end={pickups.length > 1 ? <LeafButton kind="text" size="small" icon="bell" label="ذكّرهم بالتتابع" onPress={() => remind(pickups)} testID="remind-customers" style={{ marginVertical: -2 }} /> : undefined} />
         {some("calls", desk.calls)}
       </>}
       {desk.visits.map((v, i) => {

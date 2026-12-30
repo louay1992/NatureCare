@@ -125,18 +125,18 @@ export type Fact = {
 };
 /** What something is made of: names at the right, figures at the left, units under units. */
 export function Facts({ items, style, testID, size = 15 }: { items: (Fact | false | null | undefined)[]; style?: StyleProp<ViewStyle>; testID?: string; size?: number }) {
-  const c = useLeaf(), letters = useLetters(), shown = items.filter(Boolean) as Fact[];
+  const c = useLeaf(), letters = useLetters(), big = isBig(letters), shown = items.filter(Boolean) as Fact[];
   const figure = (f: Fact) => (typeof f.value === "string" && !f.words && /\d/.test(f.value) ? f.value : "");
   const column = Math.max(0, ...shown.map((f) => (figure(f) ? widthOf(figure(f)) * (f.total ? 17 : f.part ? 14 : size) * letters + 3 : 0)));
   return (
     <View testID={testID} style={style}>
       {shown.map((f, i) => (
         <View key={f.label + i} testID={f.testID} accessible accessibilityLabel={typeof f.value === "string" ? `${f.label}: ${f.value}` : undefined}
-          style={[rtlRow, { alignItems: "baseline", justifyContent: "space-between", gap: 16, paddingVertical: 7 }, f.part && { paddingTop: 0, paddingRight: 14 },
+          style={[rtlRow, { alignItems: "baseline", justifyContent: "space-between", gap: 16, paddingVertical: 7 }, /** Large letters: an amount that finds no room beside its name goes under it. */ big && { flexWrap: "wrap", rowGap: 0 }, f.part && { paddingTop: 0, paddingRight: 14 },
             f.total && i > 0 && { marginTop: 7, paddingTop: 13, borderTopWidth: 1.5, borderTopColor: c.rule }]}>
-          <L size={f.total ? 17 : f.part ? 14 : size} weight={f.total ? 700 : 400} color={f.total ? c.text : c.muted} style={{ flex: 1 }}>{f.label}</L>
+          <L size={f.total ? 17 : f.part ? 14 : size} weight={f.total ? 700 : 400} color={f.total ? c.text : c.muted} style={big ? { flexGrow: 1, flexShrink: 1 } : { flex: 1 }}>{f.label}</L>
           {typeof f.value === "string"
-            ? <L size={f.total ? 17 : f.part ? 14 : size} weight={f.total ? 700 : 600} color={f.color ?? (f.part ? c.muted : undefined)} style={figure(f) ? { width: column, flexShrink: 0 } : { maxWidth: "62%" }}>{f.value}</L>
+            ? <L size={f.total ? 17 : f.part ? 14 : size} weight={f.total ? 700 : 600} color={f.color ?? (f.part ? c.muted : undefined)} style={big ? { marginRight: "auto", ...(figure(f) ? { flexShrink: 0 } : null) } : figure(f) ? { width: column, flexShrink: 0 } : { maxWidth: "62%" }}>{f.value}</L>
             : f.value}
         </View>
       ))}

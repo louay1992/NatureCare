@@ -3,7 +3,7 @@
 // what became of it. What he typed and photographed stays until the step is saved, also when he leaves the page and comes back.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
-import { Amount, Bill, Chip, Field, HoldButton, L, LeafButton, LeafIcon, LeafPage, Note, Row, Rows, Section, Segments, useGutter, useLeaf } from "@naturecare/ui";
+import { Amount, Bill, Chip, Field, HoldButton, L, LeafButton, LeafIcon, LeafPage, Note, Row, Rows, Section, Segments, sizeWithin, useGutter, useLeaf, useLetters, useUITheme, widthOf } from "@naturecare/ui";
 import { NetworkError } from "../services/api";
 import { failureReasons, defaultBearer, normalizeWaybill, parseLoss, shippingAmounts, waybillOk, type ShippingCompany, type ShippingOp } from "../domain/shipping";
 import { PIECES, countAr } from "../domain/arabic";
@@ -324,12 +324,14 @@ export function EmployeePage({ order: o, phone, place, collects, currency, onClo
   order: Order; phone: string; place: string[]; /** What the company collects, in full; null: paid in advance. */ collects: number | null; currency: string; onClose: () => void;
 }) {
   const c = useLeaf(), closeRef = useRef<(() => void) | null>(null), rename = o.receipt_update_pending, { width } = useWindowDimensions(), gutter = useGutter();
-  const line = (label: string, value: string, ltr?: boolean, size = 30) => (
+  // A number he reads off this phone stands whole on one line, whatever the size of the letters.
+  const { textScale = 1 } = useUITheme(), letters = Math.min(1.2, useLetters() / textScale) * textScale;
+  const line = (label: string, value: string, ltr?: boolean, most = 30) => { const size = ltr ? sizeWithin(widthOf(value) * 1.08, Math.min(width, 760) - gutter * 2, most, letters) : most; return (
     <View key={label} accessible accessibilityLabel={`${label}: ${value}`}>
       <L color={c.muted}>{label}</L>
-      <L weight={800} size={size} maxFontSizeMultiplier={1.2} style={ltr ? { writingDirection: "ltr", textAlign: "right" } : undefined}>{value}</L>
+      <L weight={800} size={size} maxFontSizeMultiplier={1.2} numberOfLines={ltr ? 1 : undefined} style={ltr ? { writingDirection: "ltr", textAlign: "right" } : undefined}>{value}</L>
     </View>
-  );
+  ); };
   return (
     <ShippingPage title="بيانات الطرد" testID="shipping-employee" onClose={onClose} closeRef={closeRef}>
       <LeafPage ground title={rename ? "تعديل اسم المستلم" : "طرد للشحن"} sub={"الطلب " + o.order_no}

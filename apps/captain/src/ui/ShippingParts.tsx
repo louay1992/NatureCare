@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useLeaf, useLetters, usePageFrame, type FieldProps, type Frame } from "@naturecare/ui";
+import { DewButton, Field, L, LeafIcon, Lit, Name, PageFrameProvider, RoundButton, Row, SkeletonBlock, SkeletonRegion, Stub, leaf, useGutter, useLeaf, useLetters, usePageFrame, widthOf, type FieldProps, type Frame } from "@naturecare/ui";
 import { parseAmount } from "../domain/invest-deposits";
 import { figureParts, type RowTone, type RowWords } from "../domain/shipping-desk";
 import { artOf } from "./FieldKit";
@@ -164,7 +164,9 @@ export const useBig = () => useLetters() >= 1.25;
 
 /** On the green leaf: the parcel's number, who it is for and where it goes. */
 export function ParcelHead({ no, name, place, line }: { no: number; name: string; /** Province, and the area after it. */ place: string[]; line?: string }) {
-  const { width } = useWindowDimensions(), big = useBig(), text = String(no), size = (text.length > 5 ? 38 : text.length > 4 ? 46 : text.length > 3 ? 56 : 64) * (width <= 345 ? 0.86 : 1);
+  const { width } = useWindowDimensions(), gutter = useGutter(), letters = useLetters(), text = String(no), size = (text.length > 5 ? 38 : text.length > 4 ? 46 : text.length > 3 ? 56 : 64) * (width <= 345 ? 0.86 : 1);
+  // Beside the number only where a name of two or three words does not fall into a column of single words.
+  const big = Math.min(width, 760) - gutter * 2 - 14 - widthOf(text) * size * letters < 128 * letters;
   return (
     <View style={[row, { alignItems: "flex-start", gap: 14, flexWrap: big ? "wrap" : "nowrap" }]}>
       <L weight={800} size={size} color="#FFFFFF" maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ writingDirection: "ltr", flexShrink: 0, lineHeight: size * 1.16 }}>{text}</L>

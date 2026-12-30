@@ -2928,6 +2928,7 @@ function AppContent() {
           onRestore={model.readonly || !orderActionAllowed(o, "assigned") ? undefined : async () => { await model.mutate(() => api.status(o.id, "assigned", "")); }}
           onRemind={markReminder}
           onDetails={() => setOverlay({ kind: "details", order: o })}
+          onEdit={model.readonly ? undefined : () => setOverlay({ kind: "edit", order: o })}
           onHandoff={model.readonly ? undefined : () => setOverlay({ kind: "handoff", order: o })}
           onDecision={ops && !model.readonly && openStatuses.includes(o.status) ? () => setOverlay({ kind: "decision", order: o }) : undefined}
           onPayment={model.readonly ? undefined : () => setOverlay({ kind: "payment", order: o })}
