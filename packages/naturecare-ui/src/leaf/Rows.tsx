@@ -55,6 +55,7 @@ export type RowProps = {
   /** What the icon's leaf says: needs him, stopped, good, a word. */
   tone?: LeafTone;
   image?: ImageSourcePropType;
+  /** A small drawing in place of the icon. */ art?: React.ReactNode;
   /** At the end of the line: a figure (its currency is said once, beside the total), a state, a small control. */
   end?: React.ReactNode;
   onPress?: () => void;
@@ -75,7 +76,7 @@ export type RowProps = {
 };
 
 /** One line: what it is, one small line about it, and what stands at its end. */
-export function Row({ title, note, icon, tone, image, end, onPress, label, hint, mark, on, disabled, chevron, titleColor, noteColor, children, testID, style, numberOfLines }: RowProps) {
+export function Row({ title, note, icon, tone, image, art, end, onPress, label, hint, mark, on, disabled, chevron, titleColor, noteColor, children, testID, style, numberOfLines }: RowProps) {
   const c = useLeaf(), ground = useOnGround(), big = isBig(useLetters()), { width } = useWindowDimensions();
   const under = big && end != null && !!note;
   const small = note ? <L size={13} color={noteColor ?? c.muted} style={{ marginTop: 3, lineHeight: undefined }}>{note}</L> : null;
@@ -89,7 +90,7 @@ export function Row({ title, note, icon, tone, image, end, onPress, label, hint,
   );
   const body = (
     <>
-      {image ? <Image source={image} style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} accessibilityIgnoresInvertColors /> : icon ? <IconTile icon={icon} tone={tone} bare={!onPress && !tone} /> : null}
+      {art ? art : image ? <Image source={image} style={[{ width: 48, height: 48, backgroundColor: c.tint }, leaf("tile")]} accessibilityIgnoresInvertColors /> : icon ? <IconTile icon={icon} tone={tone} bare={!onPress && !tone} /> : null}
       {words}
       {under && width <= 345 ? null : ending(end)}
       {mark && <Mark kind={mark} on={!!on} />}
@@ -239,7 +240,7 @@ export function RoundButton({ icon, label, onPress, box, quiet, on, tone, count,
   icon: string; label: string; onPress: () => void; box?: boolean; quiet?: boolean; on?: boolean; tone?: "warn" | "bad"; count?: number; disabled?: boolean; size?: number; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const c = useLeaf(), ground = useOnGround();
-  const fill = on ? c.action : tone === "warn" ? c.warnFill : tone === "bad" ? c.redFill : box ? c.tint : quiet ? "transparent" : ground ? c.paper : c.wash;
+  const fill = on ? c.action : tone === "warn" ? c.warnFill : tone === "bad" ? c.redFill : box ? (ground ? c.bg : c.tint) : quiet ? "transparent" : ground ? c.paper : c.wash;
   const ink = on ? "#FFFFFF" : tone === "warn" ? c.warn : tone === "bad" ? c.red : c.primary;
   return (
     <Squeeze testID={testID} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, ...(on === undefined ? null : { selected: on }) }}

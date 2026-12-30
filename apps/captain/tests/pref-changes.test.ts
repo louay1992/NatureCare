@@ -32,7 +32,7 @@ test("each order state's lens is its own change, and undoing one keeps the other
   const draft = { ...defaults, lenses: serializeLenses(lenses) };
   const changes = draftChanges(defaults, draft, prefFields);
   assert.deepEqual(changes.map((c) => c.key), ["lens:assigned", "lens:done"]);
-  assert.match(changes[0].after, /^الأعلى مبلغاً/);
+  assert.match(changes[0].after, /^الأعلى تحصيلاً/);
   assert.equal(sectionOf("lens:done"), "orders");
   const undone = undoChange(draft, defaults, prefFields, "lens:assigned");
   assert.deepEqual(parseLenses(undone.lenses).assigned, defaultLenses.assigned);

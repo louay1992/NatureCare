@@ -1,11 +1,11 @@
 // His own order of things (areas, orders): touch them one after another in the order he walks and each takes its number, pull one by its handle,
 // or move it with arrows. The handle owns the touch at once and the row stays under the finger; the neighbours make room; a spring sets it down.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
-import { Ground, L, LANDING_GRACE, Lit, RoundButton, Stub, leaf, lift, useLeaf, useLetters, type NameParts } from "@naturecare/ui";
+import { Ground, L, LANDING_GRACE, Lit, RoundButton, Stub, leaf, lift, useLeaf, useLetters, widthOf, type NameParts } from "@naturecare/ui";
 import { UiContext, useMotion } from "./primitives";
 import { useTick } from "./tick";
 
@@ -17,7 +17,9 @@ const SETTLE = 900;
 type Shared = ReturnType<typeof useSharedValue<number>>;
 
 export function Reorder({ items, onChange, testID = "reorder" }: { items: Item[]; onChange: (ids: string[]) => void; testID?: string }) {
-  const { prefs } = useContext(UiContext), letters = useLetters(), arrows = prefs.reorder === "arrows", height = Math.ceil(16 + 26 * letters + (items.some((i) => i.note) ? 22 * letters : 14));
+  const { prefs } = useContext(UiContext), letters = useLetters(), arrows = prefs.reorder === "arrows", { width } = useWindowDimensions();
+  // The rows are one height, so that a held one always knows whose place it passes: high enough for the longest place.
+  const room = Math.min(width, 760) - 36 - 24 - 66 - (arrows ? 112 : 60), lines = items.some((i) => i.note) ? (items.some((i) => i.note && widthOf(i.note) * 14 * letters > room) ? 2 : 1) : 0, height = Math.ceil(16 + 26 * letters + (lines ? 22 * letters * lines : 14));
   // While he numbers them the rows stay where they are, so the next one is where his eye left it.
   const [turn, setTurn] = useState<{ shown: string[]; on: string[] } | null>(null), wait = useRef<ReturnType<typeof setTimeout> | null>(null);
   const known = new Set(items.map((i) => i.id)), byId = new Map(items.map((i) => [i.id, i])), shown = turn ? [...turn.shown.filter((id) => known.has(id)), ...items.map((i) => i.id).filter((id) => !turn.shown.includes(id))] : items.map((i) => i.id), on = turn?.on.filter((id) => known.has(id)) ?? [];
@@ -116,7 +118,7 @@ function OneRow({ item, index, count, height, arrows, at, next, active, hover, i
   const card = useAnimatedStyle(() => ({ opacity: up.get() }));
   const nudge = (to: number) => { if (active.get() < 0 && !settling.get() && to >= 0 && to < count) { onMove(index, to); tick(); } };
   const arrow = (dir: -1 | 1) => <View style={{ transform: [{ rotate: dir < 0 ? "180deg" : "0deg" }] }}><RoundButton icon="chev" size={44} quiet label={`${dir < 0 ? "ارفع" : "أنزل"} ${item.title}`} testID={`area-${dir < 0 ? "up" : "down"}-${item.id}`} disabled={index + dir < 0 || index + dir >= count} onPress={() => nudge(index + dir)} /></View>;
-  const words = <View style={{ flex: 1, minWidth: 0 }}><L selectable={false} size={17} weight={700} numberOfLines={1}>{item.title}</L>{!!item.note && <L selectable={false} size={14} color={c.muted} numberOfLines={1}>{item.note}</L>}</View>;
+  const words = <View style={{ flex: 1, minWidth: 0 }}><L selectable={false} size={17} weight={700} numberOfLines={1}>{item.title}</L>{!!item.note && <L selectable={false} size={14} color={c.muted} numberOfLines={2}>{item.note}</L>}</View>;
   return (
     <Animated.View testID={"arrange-" + item.id} style={[{ position: "absolute", left: 0, right: 0, height }, style]}>
       <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 2, bottom: 2, left: 6, right: 6, backgroundColor: c.paper }, leaf("key"), { boxShadow: lift(c) }, card]} />

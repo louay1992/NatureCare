@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { areaLeaves, walkRound, type Walk } from "../src/domain/round-route.ts";
+import { areaLeaves, walkRound, type Walk, byPlan } from "../src/domain/round-route.ts";
 import { needsOf, type NeedsInput } from "../src/domain/needs.ts";
 import type { OrderReply } from "../../../packages/naturecare-ui/src/orderConfirmation.ts";
 import type { Order } from "../src/domain/types.ts";
@@ -80,4 +80,10 @@ test("what comes later is said last, quietly", () => {
   assert.deepEqual(titles({ later: { today: 2, tomorrow: 0 } }), [["later", "طلبان مؤجلان لهذا اليوم", ""]]);
   assert.deepEqual(titles({ later: { today: 0, tomorrow: 1 } }), [["later", "طلب واحد مؤجل ليوم غد", ""]]);
   assert.deepEqual(titles({ later: { today: 1, tomorrow: 3 } }), [["later", "4 طلبات مؤجلة لليوم وغد", ""]]);
+});
+
+test("the time he planned for a customer comes before those without one, and the one he was given first before the later", () => {
+  const at = (id: string, created: string, eta?: string) => ({ id, order_no: 1, created_at: created, captain_eta: eta }) as never;
+  const list = [at("late", "2026-12-30T08:00:00Z"), at("early", "2026-12-30T07:00:00Z"), at("noon", "2026-12-30T09:00:00Z", "2026-12-30T12:00:00Z"), at("ten", "2026-12-30T09:30:00Z", "2026-12-30T10:00:00Z")];
+  assert.deepEqual([...list].sort(byPlan).map((o) => (o as { id: string }).id), ["ten", "noon", "early", "late"]);
 });

@@ -27,3 +27,4 @@ export { Amount } from "./Amount";
 export { LeadAct, LeadBags, LeadBranch, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, SumRow, useLeadSizes, type BagLook, type BranchLeaf } from "./Lead";
 export { InPlace } from "./InPlace";
 export { LeafDial } from "./Dial";
+export { AreaHead, FoldCell, useFolding, type FanLeaf, type Folding } from "./Area";

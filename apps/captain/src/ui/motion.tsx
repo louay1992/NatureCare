@@ -452,30 +452,6 @@ export function ResultIcon({error,success=false,color="#fff",size=21}:{error:boo
   </Animated.View>;
 }
 
-/** A short highlight for the card the captain was taken to (a new order, a due follow-up); nothing when motion is off. */
-export function FlashFrame({ on, children }: { on: boolean; children: React.ReactNode }) {
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const v = useAnimatedValue(0);
-  useEffect(() => {
-    if (!on || !motion) {v.setValue(0);return;}
-    v.setValue(1);
-    const run=Animated.timing(v, { toValue: 0, duration: 1400, delay: 250, easing: Easing.out(Easing.quad), useNativeDriver: native, isInteraction:false });
-    const stop=landRun(run,()=>v.setValue(0),1650);
-    return ()=>{stop();v.setValue(0);};
-  }, [on, motion, v]);
-  // The accent sits on its own layer behind the card and only its opacity fades, so the native driver runs the fade on
-  // the UI thread: the highlight starts right after a navigation, when JavaScript is busiest.
-  return (
-    <View style={{ borderRadius: 22, padding: 2, margin: -2 }}>
-      <Animated.View
-        style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: 22, backgroundColor: colors.accent, opacity: v, pointerEvents: "none" }}
-      />
-      {children}
-    </View>
-  );
-}
-
 /** A count that moves pops once (1 → 1.22 → 1, about 220ms) so the eye sees where an order went; never on first
  *  render, and not at all with reduced motion. */
 export function Bump({ value, children }: { value: number; children: React.ReactNode }) {

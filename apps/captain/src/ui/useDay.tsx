@@ -20,7 +20,9 @@ import { nameParts } from "../domain/pocket";
 import type { OrderWaitLine } from "../domain/wait-supply";
 import type { IncomingHandoff, Item, Order, Snapshot } from "../domain/types";
 import { rowPlace } from "../domain/where";
-import type { PageRefresh } from "@naturecare/ui";
+import { LeafPage, type PageRefresh } from "@naturecare/ui";
+import { BAGS } from "../domain/day";
+import { countAr } from "../domain/arabic";
 import { BagSheet, FloatSheet, PrepBody, prepLead } from "./Bags";
 import { ClosingBody, closingLead, sinceLine, useClosing } from "./Closing";
 import { FastOffer, FastSheet, FastSlot, FastStrip } from "./Fast";
@@ -38,7 +40,7 @@ import type { PackingDraft } from "../domain/packing";
 import type { Prepared } from "../domain/picking";
 
 export type DayWindow =
-  | { kind: "menu"; order: Order; inside?: boolean } | { kind: "sum"; orders: Order[]; title: string } | { kind: "areas" } | { kind: "bag"; order: Order } | { kind: "float" } | { kind: "incoming" } | { kind: "replies" }
+  | { kind: "menu"; order: Order; inside?: boolean } | { kind: "sum"; orders: Order[]; title: string } | { kind: "areas" } | { kind: "bag"; order: Order } | { kind: "bags" } | { kind: "float" } | { kind: "incoming" } | { kind: "replies" }
   | { kind: "fast" } | { kind: "offer"; id: string } | { kind: "eta"; order: Order } | { kind: "code"; order: Order };
 
 type Outside = {
@@ -49,7 +51,7 @@ type Outside = {
   go: {
     details: (o: Order) => void; customer: (o: Order) => void; status: (o: Order) => void; plan: (o: Order) => void; give: (o: Order) => void; edit: (o: Order) => void; receipt: (o: Order) => void; ops: (kind: "call" | "postpone" | "decision" | "whatsapp" | "revision", o: Order) => void;
     payment: (o: Order, kind: "confirm" | "method") => void; hold: (o: Order) => void; wait: (o: Order) => void; dial: (o: Order) => void; whatsapp: (o: Order) => void; resume: (o: Order) => void; start: (o: Order) => void; restore: (o: Order) => void;
-    decide: (h: IncomingHandoff, accept: boolean) => Promise<unknown>; orders: (filter: string) => void; page: (page: "round" | "ring" | "exchanges" | "withdrawals" | "invest-deposits" | "supply") => void; peers: () => void; count: () => void; past: () => void; pickup: () => void; returns: () => void; shipping: () => void;
+    decide: (h: IncomingHandoff, accept: boolean) => Promise<unknown>; orders: (filter: string) => void; page: (page: "home" | "round" | "ring" | "exchanges" | "withdrawals" | "invest-deposits" | "supply") => void; peers: () => void; count: () => void; past: () => void; pickup: () => void; returns: () => void; shipping: () => void;
     /** Read it again: something about it was saved outside. */ again: () => void;
   };
 };
@@ -132,6 +134,9 @@ export function useDay(it: Outside) {
   const slot = (quiet?: boolean) => <FastSlot fast={fast} orders={work} offline={readonly} hidden={hidden} money={money} leadId={phase === "round" ? route.lead?.id : undefined} quiet={quiet} onSettings={() => open({ kind: "fast" })} onOffer={(job) => open({ kind: "offer", id: job.id })} onOrder={go.details} onCustomer={go.customer} onStart={go.start} />;
   const bag = (order: Order) => open({ kind: "bag", order });
 
+  const prepBody = () => <PrepBody packing={packing} stopped={stops} names={names} by={by} onBy={setBy} onBag={bag} onOrders={() => go.orders("assigned")} photo={photo} tiles={prefs.basketView === "tiles"} kinds={prefs.basketCount === "kinds"} express={(o) => fast.rapid.get(o.id) === "rapid"}
+    held={fresh.filter((o) => it.waits.get(o.id)?.length || it.holds.has(o.id)).map((order) => ({ order, why: it.waits.get(order.id)?.length ? "بانتظار توفّر المنتجات" : "ينقصه مخزون" }))} onHeld={(o) => act(o, { key: "hold", label: "", icon: "" })} onPickup={go.pickup}
+    floatOrders={route.list} replies={replies} money={money} hidden={hidden} onFloat={() => open({ kind: "float" })} />;
   const home = () => {
     if (!data) return null;
     const prep = prepLead({ packing, stopped: stops, onBag: bag, onGo: () => pick({ auto, phase: "round" }) }), backs = mine.filter((o) => (o.status === "cancelled" || o.status === "returned") && packing.bag(o).have > 0).length;
@@ -139,9 +144,7 @@ export function useDay(it: Outside) {
     return (
       <Home phase={phase} onPhase={(next) => pick({ auto, phase: next })} bags={packing.left} fresh={fresh.length} left={route.list.length} now={now} dense={dense} canDense round={round} needs={needs} onNeed={need} onAll={() => go.orders("in_delivery")} refresh={it.refresh}
         onDense={() => { if (prefs.cardDensity !== "dense") keepDensity(prefs.cardDensity); void it.savePrefs({ cardDensity: dense ? lastDensity : "dense" }); }} fast={slot(phase === "close")}
-        prep={{ ...prep, body: <PrepBody packing={packing} stopped={stops} names={names} by={by} onBy={setBy} onBag={bag} onOrders={() => go.orders("assigned")} photo={photo} tiles={prefs.basketView === "tiles"} kinds={prefs.basketCount === "kinds"} express={(o) => fast.rapid.get(o.id) === "rapid"}
-          held={fresh.filter((o) => it.waits.get(o.id)?.length || it.holds.has(o.id)).map((order) => ({ order, why: it.waits.get(order.id)?.length ? "بانتظار توفّر المنتجات" : "ينقصه مخزون" }))} onHeld={(o) => act(o, { key: "hold", label: "", icon: "" })} onPickup={go.pickup}
-          floatOrders={route.list} replies={replies} money={money} hidden={hidden} onFloat={() => open({ kind: "float" })} /> }}
+        prep={{ ...prep, body: prepBody() }}
         close={{ ...close, body: <ClosingBody state={closing} hidden={hidden} money={money} now={now} left={route.list.length} stopped={route.stopped.length} back={backs} later={mine.filter((o) => openNow(o) && (away(o) || o.status === "no_answer" || o.status === "closed")).length} onRound={() => go.page("round")} onCount={go.count} onPast={go.past} onLeft={() => pick({ auto, phase: "round" })} onReturns={go.returns} onLater={() => go.orders("followup")} /> }}
         closeLine={sinceLine(closing.round, it.closedAt, now)} />
     );
@@ -163,6 +166,10 @@ export function useDay(it: Outside) {
     if (w.kind === "sum") return <SumSheet title={w.title} orders={w.orders.map(latest)} replies={replies} hidden={hidden} money={money} onClose={close} />;
     if (w.kind === "areas") return <AreasSheet groups={route.areas} saved={prefs.areaOrder} signals={signals} inRound={(o) => inRound([o], away).length > 0} onSave={async (areaOrder) => { await it.savePrefs({ areaOrder }); }} onHow={(reorder) => void it.savePrefs({ reorder })} onReview={() => go.orders("in_delivery")} onClose={close} />;
     if (w.kind === "bag") return <BagSheet order={latest(w.order)} packing={packing} stopped={stops} stopWhy="اتركه جانباً حتى يُحل الاعتراض عليه." photo={photo} onNext={bag} onClose={close} />;
+    if (w.kind === "bags") {
+      const prep = prepLead({ packing, stopped: stops, onBag: bag, onGo: () => { pick({ auto, phase: "round" }); close(); go.page("home"); } });
+      return <Sheet edge="leaf" title="الأكياس" testID="bags-window" onClose={close}><LeafPage ground testID="bags-page" title="الأكياس" sub={packing.left ? `بقي ${countAr(packing.left, BAGS)}` : "كلها جاهزة"} lead={prep.lead} action={prep.action}>{prepBody()}</LeafPage></Sheet>;
+    }
     if (w.kind === "float") return <FloatSheet orders={route.list} replies={replies} money={money} onClose={close} />;
     if (w.kind === "incoming") return <IncomingSheet items={incoming} busy={it.changing} readonly={readonly || it.busy} hidden={hidden} money={money} onDecide={(h, accept) => void go.decide(h, accept).then(() => { if (incoming.length < 2) close(); })} onClose={close} />;
     if (w.kind === "replies") return <RepliesPage orders={mine.filter(openNow)} replies={replies ?? {}} line={(o) => line(o, { look: { ...look, density: "compact", call: true } })} onClose={close} />;
@@ -181,6 +188,7 @@ export function useDay(it: Outside) {
     return <OrderMenu order={o} known={known(o)} readonly={readonly || it.busy} phone={o.customer_phone} on={actions} onClose={close}
       facts={{ pinned: route.pinned === o.id, canPin: !done && route.list.includes(o) && !route.stopped.includes(o), address: !!fullAddress(o, area(o)), eta: o.status === "in_delivery" && !!r && !r.door, tracked: false, pickupDue: false, reminded: false, inside: w.inside }} />;
   };
-  return { home, window, line, known, names, area, look, on, route, fast, packing, phase, bags: packing.left, stops, money, map, fastWords: (o: Order) => { const job = fast.job(o.id); return job && job.phase !== "regular" ? fastLine(job, now, fast.offset) : ""; } };
+  const sum = (orders: Order[], title: string) => open({ kind: "sum", orders, title });
+  return { home, window, line, sum, known, names, area, look, on, route, fast, packing, phase, bags: packing.left, stops, money, map, fastWords: (o: Order) => { const job = fast.job(o.id); return job && job.phase !== "regular" ? fastLine(job, now, fast.offset) : ""; } };
 }
 export type Day = ReturnType<typeof useDay>;
