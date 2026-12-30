@@ -33,7 +33,7 @@ export const UnsureNote = () => <Note icon="replyWait" tone="warn" alert title="
 /** The body of the customer's side: the notes of the step he is at, what he takes, and what must be in the bag. */
 export function CustomerFace({ onCash }: { onCash: () => void }) {
   const stop = useStop(), { order: o, known, gate, bag, go, readonly, hand, now, problem, money } = stop, c = useLeaf(), pieces = o.order_items.reduce((n, item) => n + Number(item.qty || 0), 0), seen = (hand.seen ?? []).filter((key) => o.order_items.some((i) => `${i.id}x${i.qty}` === key)).length, live = openStatuses.includes(o.status);
-  const notes: React.ReactNode[] = [], add = (key: string, node: React.ReactNode) => notes.push(<React.Fragment key={key}>{node}</React.Fragment>), at = gate === "short" || gate === "out" || gate === "edit" || gate === "bag" || gate === "pay" || waitsForNet(gate);
+  const notes: React.ReactNode[] = [], add = (key: string, node: React.ReactNode) => notes.push(<React.Fragment key={key}>{node}</React.Fragment>), at = gate === "short" || gate === "out" || gate === "edit" || gate === "bag" || gate === "late" || gate === "pay" || waitsForNet(gate);
   if (gate === "unsure") add("unsure", <UnsureNote />);
   if (problem) add("problem", <Note icon="info" tone="bad" alert title="لم يُسجَّل شيء" testID="delivery-refused">{problem}</Note>);
   if (gate === "off") add("off", hand.memo
@@ -43,6 +43,7 @@ export function CustomerFace({ onCash }: { onCash: () => void }) {
   if (gate === "stop") add("stop", <StopNote call />);
   if (gate === "hold") add("hold", <Note icon="hourglass" tone="warn" title="لا تسلّم بعد">{known.wait?.length ? "منتجات هذا الطلب لم تصل إلى مستودعك." : "مستودعك لا يغطي هذا الطلب."}</Note>);
   if (gate === "start") add("start", <Note icon="info">{known.postpone ? "هذا الطلب مؤجل. استأنفه أولاً ثم سلّمه." : "لم تبدأ توصيل هذا الطلب بعد. ابدأه ثم سلّمه."}</Note>);
+  if (gate === "late") add("late", <Note icon="flash" tone="warn" alert title="انتهت مهلة السريع" testID="fast-late">{readonly ? "قد يتغيّر المبلغ، ونعرفه حين يعود الاتصال. لا تحصّل قبلها." : "عادت أجرة التوصيل عادية، وقد يتغيّر المبلغ. لا تحصّل قبل أن يصل."}</Note>);
   if (gate === "edit") add("edit", <ChangeNote />);
   if (gate === "out") add("out", <Note icon="unpack" tone="warn" title={`أخرج ${list(bag.out)} من الكيس ${o.order_no}`}>حُذف من الطلب بعد التجهيز. المبلغ محسوب دون ما حُذف.</Note>);
   if (gate === "short") add("short", <Note icon="bag" tone="warn" title={`ينقص الكيس ${o.order_no}: ${list(bag.items.filter((i) => i.put < i.need).map((i) => ({ name: i.name, qty: i.need - i.put })))}`}>لم تكتمل قطعه عند التجهيز، والزبون ينتظرها كلها.</Note>);
@@ -61,7 +62,7 @@ export function CustomerFace({ onCash }: { onCash: () => void }) {
         <Ground testID="customer-bag" style={{ paddingVertical: 5 }}><Pieces tick /></Ground>
         <Extras />
         <Rows style={{ marginTop: 14 }}>
-          {canOpenPayment(o) || canChangePayment(o) ? <Row icon="cash" title={canChangePayment(o) ? "غيّر طريقة الدفع" : "طريقة الدفع"} note={payName(o)} chevron={false} disabled={readonly || !!stop.sending} onPress={() => go.payment(canChangePayment(o) ? "method" : "confirm")} testID="customer-payment" />
+          {canOpenPayment(o) || (!known.locked && canChangePayment(o)) ? <Row icon="cash" title={canChangePayment(o) ? "غيّر طريقة الدفع" : "طريقة الدفع"} note={payName(o)} chevron={false} disabled={readonly || !!stop.sending} onPress={() => go.payment(canChangePayment(o) ? "method" : "confirm")} testID="customer-payment" />
             : <Row icon="cash" title="طريقة الدفع" note={`${payName(o)}${o.payment_status === "paid" || walletPaid(o) ? "، ولا تتغيّر بعد الدفع" : ""}`} />}
           <Row icon="flag" title="لم يتم التسليم؟" note="سجّل ما حدث: لم يرد، العنوان مغلق، تأجيل" chevron={false} disabled={readonly || !!stop.sending} onPress={go.result} testID="door-visit" />
         </Rows>
@@ -88,7 +89,7 @@ function Stopped() {
     <Ground style={{ marginTop: 12, paddingHorizontal: 18, paddingVertical: 9 }}><Facts items={[{ label: "قيمة الفاتورة", value: hide ? HIDDEN : money(Number(o.total)) }, { label: "تستلم منه الآن", value: "لا شيء", words: true }, !dispute && { label: "طلب القرار", value: asked || "لم يُرسل بعد", words: true }]} /></Ground>
     {dispute && <><Section title="إن احتجتما إلى تغيير" /><Rows>
       {known.reply?.can_correct && known.reply.issue !== "items" && <Row icon="tag" title={o.order_source === "marketer_app" ? "اطلب تخفيض الإجمالي" : "اطلب تعديل الإجمالي"} note="يبقى المبلغ كما هو حتى توافق الإدارة" chevron={false} disabled={readonly} onPress={() => go.price("request")} />}
-      {canEditItems(o) && <Row icon="edit" title="عدّل المنتجات" chevron={false} disabled={readonly} onPress={go.edit} />}
+      {canEditItems(o) && !known.locked && <Row icon="edit" title="عدّل المنتجات" chevron={false} disabled={readonly} onPress={go.edit} />}
       <Row icon="msg" title="اطلب قراراً من الإدارة" note={asked || "إن لم تتفقا"} chevron={false} disabled={readonly} onPress={go.decide} />
     </Rows></>}
     {next && <><Section title="تابع جولتك" />{nextLine(next)}</>}
@@ -164,6 +165,7 @@ function Foot({ onCash }: { onCash: () => void }) {
   if (gate === "hold") return <LeafButton icon="hourglass" label="اعرض ما ينقص" onPress={known.wait?.length ? go.sources : go.stock} />;
   if (gate === "start") return <LeafButton icon="motorcycle" label={known.postpone ? "استأنف التوصيل الآن" : o.status === "assigned" ? "ابدأ التوصيل" : "أعد المحاولة"} busy={known.saving} disabled={readonly || busy} onPress={() => go.act({ key: known.postpone ? "resume" : "start", label: "", icon: "" })} testID="door-primary" />;
   if (gate === "bag" && twin) return <View testID="which-bag"><L weight={700} style={{ marginBottom: 8 }}>أي كيس في يدك؟</L><View style={{ flexDirection: "row-reverse", gap: 10 }}>{[o, twin].sort((a, b) => a.order_no - b.order_no).map((x) => <BagTag key={x.id} order={x} onPress={() => (x.id === o.id ? onHand({ bag: true }) : go.open(x, "customer"))} />)}</View></View>;
+  if (gate === "late") return <LeafButton icon="refresh" label={stop.settling ? "نحدّث المبلغ" : "حدّث المبلغ قبل التحصيل"} busy={stop.settling} disabled={readonly} onPress={go.settle} testID="fast-refresh" />;
   if (gate === "edit") return <LeafButton icon="check" label={bag.out.length ? `اطّلعت وأخرجت ${pieces(bag.out.reduce((n, x) => n + x.qty, 0), "القطعة", "القطع")}` : "اطّلعت على التعديل"} disabled={readonly || busy} testID="order-seen"
     onPress={() => void go.read().then(() => { if (bag.out.length) go.takeOut(); }).catch(() => {})} />;
   if (gate === "out") return <LeafButton icon="check" label={`${pieces(bag.out.reduce((n, x) => n + x.qty, 0), "أخرجت القطعة", "أخرجت القطع")} من الكيس ${o.order_no}`} disabled={busy} onPress={go.takeOut} testID="bag-out" />;
@@ -203,6 +205,7 @@ export function DoneFace() {
         <L center style={{ marginTop: 4 }}>{got ? <><L weight={700}>{amount(got)}</L>{` ${how}، `}</> : `${payName(o)}، `}{at ? timeOf(at, now) : ""}</L>
         {count.all > 1 && <L size={14} center color={c.muted}>{whole ? "تفتّحت زهرة يومك كاملة" : `${countAr(count.done, ORDERS)} من ${all} في جولتك`}</L>}
       </View>
+      {!!done?.won && <Note icon="flash" tone="good" title={`سلّمته قبل موعده ${inMinutes(done.won.minutes)}`} testID="fast-won" style={{ marginTop: 16 }}>{hide || !done.won.extra ? "زادت أجرتك عن المعتاد" : `زادت أجرتك ${money(done.won.extra)}، فصارت ${money(done.won.fee)}`}</Note>}
       <Ground testID="delivery-custody" style={{ marginTop: 16, paddingHorizontal: 18, paddingVertical: 14, gap: 6 }}>
         {done && done.was != null ? <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12 }}>
           <Side label="عهدتك كانت" value={hide ? HIDDEN : plain(done.was)} /><LeafIcon name="leftArrow" size={20} color={c.muted} /><Side label="صارت" value={hide ? HIDDEN : plain(done.was + change)} color={c.green} />
@@ -218,6 +221,7 @@ export function DoneFace() {
     </View>
   );
 }
+const inMinutes = (n: number) => (n === 1 ? "بدقيقة" : n === 2 ? "بدقيقتين" : `بـ ${n} ${n < 11 ? "دقائق" : "دقيقة"}`);
 const sameDoor = (a: Order, b: Order) => !!a.door_address?.building && a.area_id === b.area_id && a.door_address.building === b.door_address?.building && (a.door_address.street ?? "") === (b.door_address?.street ?? "");
 function Side({ label, value, color }: { label: string; value: string; color?: string }) {
   const c = useLeaf();

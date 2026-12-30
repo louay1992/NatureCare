@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { useWindowDimensions } from "react-native";
 import { L, LeafButton, Note, PageScroll, PageTool, PaperPage, Row, Rows, Section, useLetters, type PageRefresh } from "@naturecare/ui";
 import { noticeGroup, noticeGroups, noticeIcon, noticeLine, noticeUnread, noticeWay, type NoticeGroup, type NoticeWay } from "../domain/notices";
+import { inOurWords } from "../domain/server-words";
 import { money } from "../domain/model";
 import type { RoundUpdate } from "../domain/round-updates";
 import { ago } from "../domain/stand";
@@ -39,7 +40,7 @@ export function NotificationsPage({ data, changes = [], hideAmounts = true, now,
   const line = (n: Notice, isNew: boolean) => {
     const way = noticeWay(n, can), level = n.level === "warning" ? "warn" : n.level;
     return (
-      <Row key={n.id} testID={"notice-" + n.id} icon={noticeIcon(n.kind)} tone={!isNew ? (way ? undefined : "plain") : level === "danger" ? "bad" : level === "warn" ? "warn" : "info"} title={n.title} note={noticeLine(n.body, ago(n.created_at, now))}
+      <Row key={n.id} testID={"notice-" + n.id} icon={noticeIcon(n.kind)} tone={!isNew ? (way ? undefined : "plain") : level === "danger" ? "bad" : level === "warn" ? "warn" : "info"} title={inOurWords(n.title ?? "")} note={noticeLine(inOurWords(n.body ?? ""), ago(n.created_at, now))}
         hint={isNew ? "لم تقرأه بعد" : undefined} onPress={way || isNew ? () => { if (isNew) read([n.id]); if (way) onOpen(way, n); } : undefined} />
     );
   };

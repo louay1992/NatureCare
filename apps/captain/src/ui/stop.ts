@@ -4,19 +4,20 @@ import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 import type { NameParts } from "@naturecare/ui";
 import type { Bag } from "../domain/bags";
+import type { Won } from "../domain/fast";
 import type { Act, Known } from "../domain/stand";
 import type { Bagged, Gate, Hand } from "../domain/stop";
 import type { Item, Order, OutgoingHandoff, PendingEdit, PriceRequest } from "../domain/types";
 
 export type Face = "order" | "customer";
 /** A delivery that went through while the page was open. */
-export type Done = { /** What he owed before it, when it was known. */ was?: number; change: number; at: string };
+export type Done = { /** What he owed before it, when it was known. */ was?: number; change: number; at: string; /** A fast order that came in time. */ won?: Won };
 export type StopGo = {
   close: () => void; /** To the round, to close it. */ closing: () => void; menu: () => void; call: () => void; whatsapp: () => void; map: () => void; eta?: () => void; code: () => void; act: (act: Act) => void;
   /** The app's own sheet of results. */ result: () => void; postpone: () => void; edit: () => void; price: (mode: "request" | "direct") => void; plan: () => void; give: () => void; decide: () => void; reply: (start?: "settle") => void; publicNote: () => void; ack: () => Promise<unknown>;
   payment: (kind: "confirm" | "method") => void; stock: () => void; sources: () => void; withdrawGive: (id: string) => void; withdrawEdit: (id: string) => void; ask: (url: string) => void; share: () => void; copy: (text: string, word: string) => void;
   /** Another order of his. */ open: (order: Order, face?: Face) => void; /** The order he read is the order as it is. */ read: () => Promise<unknown>;
-  fill: () => void; takeOut: () => void; check: () => void;
+  /** The ordinary amount of a fast order whose time ended. */ settle: () => void; fill: () => void; takeOut: () => void; check: () => void;
 };
 export type Stop = {
   order: Order; face: Face; onFace: (face: Face) => void; known: Known; gate: Gate; bagged: Bagged; bag: Bag; /** The other bag with nearly the same name. */ twin?: Order;
@@ -26,6 +27,7 @@ export type Stop = {
   picture: (item: Item) => { uri: string; mismatch: boolean } | null; stock: (item: Item) => number | undefined; strip: ReactNode; /** What he did is kept for this many orders of his round. */ count: { done: number; all: number };
   next?: Order; nextLine: (order: Order) => ReactNode; price?: PriceRequest; give?: OutgoingHandoff; pendingEdit?: PendingEdit; twins: number[]; mine: (no: number) => Order | undefined; canPrice: boolean; /** When the copy he reads was fetched. */ savedAt?: string | number;
   /** The amount changed before his eyes, and nobody said who changed it. */ moved?: { was: number };
+  /** A fast order that has lost its time. */ slow?: boolean; /** Its amount is being put right. */ settling?: boolean; /** The place the customer sent from his page. */ point?: string;
   /** Its last button as he likes it: held, dragged or pressed. */ hold: ReactNode; sun: boolean; onSun: () => void; go: StopGo;
 };
 const Here = createContext<Stop | null>(null);

@@ -39,3 +39,18 @@ export function fastPay(job: Pick<FastJob, "phase" | "fee" | "base" | "due">, mo
   if (job.phase === "moving") return hidden ? "أجرتك مضاعفة، وبعده تعود عادية" : `أجرتك ${money(job.fee)}، وبعده ${money(job.base)}`;
   return hidden ? `أجرتك مضاعفة إن سلّمته قبل ${by}` : `أجرتك ${money(job.fee)} إن سلّمته قبل ${by}`;
 }
+/** Its time ended on the way: the amount goes back to the ordinary one, and nothing is taken before that is put right. */
+export const overdue = (job: Pick<FastJob, "phase" | "due">, now: number, offset: number) => job.phase === "moving" && !leftOf(job.due, now, offset);
+/** He came in time and nobody answered: he says it once, while the time still runs, and it is kept for the office. */
+export function arrival(job: Pick<FastJob, "phase" | "due" | "arrived" | "approval">, now: number, offset: number): { can: boolean; title: string; note: string } | null {
+  if (job.phase !== "moving") return null;
+  if (job.arrived) return { can: false, title: `سُجّل وصولك ${clock(job.arrived)}`, note: "تراجعه الإدارة، والطلب ما زال معك" };
+  if (overdue(job, now, offset) || job.approval === "dispute" || job.approval === "unknown") return null;
+  return { can: true, title: "وصلت ولم يرد الزبون", note: `يحفظ حقك إن وصلت قبل ${clock(job.due)}، ويبقى الطلب معك` };
+}
+export type Won = { minutes: number; extra: number; fee: number };
+/** Handed over in time: by how many minutes, and what it added to his pay. */
+export function won(job: Pick<FastJob, "phase" | "due" | "fee" | "base">, now: number, offset: number): Won | null {
+  const left = job.phase === "moving" ? leftOf(job.due, now, offset) : 0;
+  return left ? { minutes: Math.ceil(left / 60), extra: Math.max(0, job.fee - job.base), fee: job.fee } : null;
+}

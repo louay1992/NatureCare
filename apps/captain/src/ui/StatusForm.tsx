@@ -21,9 +21,9 @@ export type SaveStatus = (status: Status, note: string, reminder?: Reminder, att
 const CANCELS = ["طلب الزبون الإلغاء", "طلب مكرّر", "رفض استلام الطلب"];
 const keyOf = (status?: Status) => (status && status in results ? (status as ResultKey) : null);
 
-export function StatusForm({ order, onSave, busy, readonly, initial, onNote, onClose, closeRef, snapshot, customerReply }: {
+export function StatusForm({ order, onSave, busy, readonly, initial, onNote, onClose, closeRef, snapshot, customerReply, arrival }: {
   order: Order; onSave: SaveStatus; /** Something is being saved. */ busy: boolean; readonly?: boolean; /** What was already chosen where he came from. */ initial?: Status;
-  onNote?: () => void; onClose: () => void; closeRef: React.MutableRefObject<(() => void) | null>; snapshot: Snapshot; customerReply?: OrderReply;
+  onNote?: () => void; onClose: () => void; closeRef: React.MutableRefObject<(() => void) | null>; snapshot: Snapshot; customerReply?: OrderReply; /** A fast order: he came in time and nobody answered. It is kept for the office, and the order stays his. */ arrival?: { can: boolean; title: string; note: string; busy: boolean; error: string; onPress: () => void };
 }) {
   const c = useLeaf(), spots = useSpots(), [chosen, setChosen] = useState<ResultKey | null>(() => keyOf(initial)), [note, setNote] = useState(order.captain_note || ""), [reason, setReason] = useState("");
   const [publicNote, setPublicNote] = useState(order.public_note || ""), [error, setError] = useState(""), [sent, setSent] = useState("");
@@ -59,6 +59,10 @@ export function StatusForm({ order, onSave, busy, readonly, initial, onNote, onC
       {readonly && <ReadOnly>بلا اتصال: ما يغيّر الطلب ينتظر عودته.</ReadOnly>}
       {!it && <L color={c.muted}>لا يتغيّر شيء قبل أن تختار ثم تحفظ. التسليم يتم من «عند الزبون» فقط.</L>}
       {!it && blocked && <Note icon="info" tone="bad" title="التوصيل والتحصيل متوقفان">ينتظر الطلب مراجعته مع الزبون. تستطيع تسجيل ما حدث.</Note>}
+      {!it && arrival && <View style={{ marginBottom: 6 }}>
+        <Rows><Row testID="fast-arrived" icon={arrival.can ? "pin" : "checkc"} tone={arrival.can ? undefined : "good"} title={arrival.title} note={arrival.busy ? "يُسجَّل الآن" : arrival.note} chevron={false} disabled={locked || arrival.busy} onPress={arrival.can ? arrival.onPress : undefined} /></Rows>
+        {!!arrival.error && <Note icon="info" tone="bad" alert title="لم يُسجَّل شيء">{arrival.error}</Note>}
+      </View>}
       {!it ? <Rows label="ماذا حدث؟">
         {row("no_answer")}{row("address_closed")}{row("closed")}{row("other")}
         {order.status !== "in_delivery" && can("in_delivery") && !blocked && <Row testID="status-choice-in_delivery" icon="motorcycle" tone="good" title="ابدأ توصيله الآن" disabled={locked} onPress={() => onSave("in_delivery", note)} />}

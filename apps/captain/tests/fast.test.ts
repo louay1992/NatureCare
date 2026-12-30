@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fastLine, leftOf, pressure, timer } from "../src/domain/fast.ts";
+import { arrival, fastLine, leftOf, overdue, pressure, timer, won } from "../src/domain/fast.ts";
 
 const now = Date.parse("2026-12-30T12:00:00Z"), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
 const job = (over = {}) => ({ id: "o1", number: 1, phase: "moving", approval: "confirmed", reply: null, start: null, due: at(30), arrived: null, fee: 30000, base: 15000, ...over }) as never;
@@ -21,4 +21,31 @@ test("a fast order says until when, and when its time is over", () => {
 test("the nearer the end, the stronger it presses", () => {
   const marks = { alert: 20, urgent: 8 };
   assert.deepEqual([30, 20, 8].map((minutes) => pressure(marks, minutes * 60)), ["good", "warn", "bad"]);
+});
+
+test("he came in time and nobody answered: it can be said once, until the time ends, and it stays said", () => {
+  const row = arrival(job(), now, 0)!;
+  assert.equal(row.can, true);
+  assert.equal(row.title, "وصلت ولم يرد الزبون");
+  assert.match(row.note, /^يحفظ حقك إن وصلت قبل .+، ويبقى الطلب معك$/);
+  const said = arrival(job({ arrived: at(-3) }), now, 0)!;
+  assert.equal(said.can, false);
+  assert.match(said.title, /^سُجّل وصولك /);
+  assert.match(arrival(job({ arrived: at(-3), due: at(-1) }), now, 0)!.title, /^سُجّل وصولك /, "what he said stays when the time is over");
+  assert.equal(arrival(job({ due: at(-1) }), now, 0), null, "after the time there is nothing to save");
+  assert.equal(arrival(job({ phase: "accepted", start: at(5) }), now, 0), null);
+  assert.equal(arrival(job({ approval: "dispute" }), now, 0), null, "the server refuses it on a stopped order");
+});
+
+test("when its time ends on the way, the amount he read is no longer the amount", () => {
+  assert.equal(overdue(job(), now, 0), false);
+  assert.equal(overdue(job({ due: at(-1) }), now, 0), true);
+  assert.equal(overdue(job({ due: at(1) }), now, 120_000), true, "the server's clock decides");
+  assert.equal(overdue(job({ phase: "late", due: at(-1) }), now, 0), false, "once the office has put the amount right, it stands");
+});
+
+test("handed over in time: by how much, and what it brought him", () => {
+  assert.deepEqual(won(job({ due: at(12) }), now, 0), { minutes: 12, extra: 15000, fee: 30000 });
+  assert.equal(won(job({ due: at(-1) }), now, 0), null);
+  assert.equal(won(job({ phase: "late" }), now, 0), null);
 });

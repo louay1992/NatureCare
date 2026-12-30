@@ -13,7 +13,7 @@ import type { Order } from "./types.ts";
 /** What the app knows about an order beside the order itself. */
 export type Known = {
   reply?: OrderReply; /** His warehouse does not hold all of it. */ hold?: boolean; wait?: OrderWaitLine[]; /** Its goods just arrived. */ ready?: boolean;
-  revision?: RevisionAlert; call?: Followup; postpone?: Followup; decision?: Decision; express?: "offered" | "rapid"; /** Something about it is being saved now. */ saving?: boolean; /** Its delivery was sent and no answer came: neither delivered nor not. */ unsure?: boolean;
+  revision?: RevisionAlert; call?: Followup; postpone?: Followup; decision?: Decision; express?: "offered" | "rapid"; /** Its own time in words. */ fast?: string; /** It was sold as a fast delivery: its price, products and captain change only at the office. */ locked?: boolean; /** Something about it is being saved now. */ saving?: boolean; /** Its delivery was sent and no answer came: neither delivered nor not. */ unsure?: boolean;
   /** Pieces in its bag, when he has begun it. */ bag?: { have: number; all: number }; /** He keeps amounts to himself. */ hidden?: boolean; /** His cards show the order's note. */ note?: boolean; now?: number;
 };
 export type Take = { kind: "cash" | "free" | "wait" | "stop"; due: number; say: string; why: string; sham: boolean };
@@ -114,7 +114,7 @@ export function linesOf(o: Order, known: Known, money: (n: number) => string): L
   if (known.saving) add("saving", "hourglass", "يُحفظ الآن", "quiet");
   const change = changeLine(o, known, money);
   if (change) out.push(change);
-  if (known.express) add("express", "flash", known.reply?.risk ? "توصيل سريع، اقتربت مهلته" : "توصيل سريع", known.reply?.risk ? "bad" : undefined);
+  if (known.fast || known.express) add("express", "flash", known.fast || (known.reply?.risk ? "توصيل سريع، اقتربت مهلته" : "توصيل سريع"), known.reply?.risk ? "bad" : undefined);
   if (known.decision && known.decision.status !== "open" && !known.decision.seen) add("decision", "msg", "ردّت الإدارة على طلبك", "info");
   else if (known.decision?.status === "open") add("decision", "msg", "بانتظار قرار الإدارة", "quiet");
   const later = known.postpone;

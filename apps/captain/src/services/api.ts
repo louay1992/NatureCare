@@ -3,6 +3,7 @@ import { matchingReceipt, type PickupAttempt, type PostedPickup } from "../domai
 import type { ExchangeTask, ExchangeCommand } from "../domain/exchanges";
 import { diagnostics, attachDiagnosticClient, diagnosticFetch } from "../diagnostics";
 import { expectedFailure } from "../domain/errors";
+import { inOurWords } from "../domain/server-words";
 import "react-native-url-polyfill/auto";
 import { createClient, processLock } from "@supabase/supabase-js";
 import type { Session } from "@supabase/supabase-js";
@@ -120,10 +121,11 @@ function unwrap<T>(result: { data: T | null; error: any; status?: number }): T {
       throw new AccessError("انتهت صلاحية الوصول؛ أعد تسجيل الدخول");
     let detail: any;
     try { detail = result.error.details ? JSON.parse(result.error.details) : undefined; } catch { detail = undefined; }
-    if (detail?.code) throw new ConflictError(result.error.message, detail);
+    const said = inOurWords(result.error.message || "");
+    if (detail?.code) throw new ConflictError(said, detail);
     const state = String(result.error.code);
-    if (state === "NC409" || state === "NC403") throw new RefusalError(result.error.message || "تعذّر تنفيذ العملية", state);
-    throw Error(result.error.message || "تعذّر تنفيذ العملية");
+    if (state === "NC409" || state === "NC403") throw new RefusalError(said || "تعذّر تنفيذ العملية", state);
+    throw Error(said || "تعذّر تنفيذ العملية");
   }
   return result.data as T;
 }

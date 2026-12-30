@@ -52,17 +52,17 @@ export function OrderMenu({ order: o, known, facts, on, readonly, phone, onClose
           {can && missed && <Row icon="bell" title={known.call ? "عدّل موعد الاتصال" : "ذكّرني أن أتصل"} onPress={go(() => on.remind(o))} testID="menu-remind" />}
           {can && known.postpone && <Row icon="motorcycle" title="استأنف توصيله الآن" onPress={go(() => on.resume(o))} chevron={false} testID="menu-resume" />}
           {can && <Row icon="calendar" title={known.postpone ? "عدّل التأجيل" : "أجّل لموعد متفق عليه"} onPress={go(() => on.postpone(o))} testID="menu-postpone" />}
-          {can && canHandOff(o) && <Row icon="user" title="أسنده إلى كابتن آخر" onPress={go(() => on.give(o))} testID="menu-give" />}
+          {can && !known.locked && canHandOff(o) && <Row icon="user" title="أسنده إلى كابتن آخر" onPress={go(() => on.give(o))} testID="menu-give" />}
           {can && <Row icon="msg" title="اطلب قراراً من الإدارة" onPress={go(() => on.decide(o))} testID="menu-decide" />}
         </Rows>
-        {(can || known.revision || known.wait?.length || known.hold) && (canEditItems(o) || canOpenPayment(o) || canChangePayment(o) || known.revision || known.wait?.length || known.hold) && <>
+        {(can || known.revision || known.wait?.length || known.hold) && ((!known.locked && (canEditItems(o) || canChangePayment(o))) || canOpenPayment(o) || known.revision || known.wait?.length || known.hold) && <>
           <Section title="المنتجات والدفع" />
           <Rows>
-            {can && canEditItems(o) && <Row icon="edit" title="عدّل المنتجات" onPress={go(() => on.edit(o))} testID="menu-edit" />}
+            {can && !known.locked && canEditItems(o) && <Row icon="edit" title="عدّل المنتجات" onPress={go(() => on.edit(o))} testID="menu-edit" />}
             {!!known.wait?.length && <Row icon="store" title="من أين تصل المنتجات؟" onPress={go(() => on.sources(o))} testID="menu-sources" />}
             {known.hold && <Row icon="boxes" title="ما الذي ينقصه من المخزون؟" onPress={go(() => on.stock(o))} testID="menu-stock" />}
             {can && said.kind !== "stop" && canOpenPayment(o) && <Row icon={adminPayment(o) ? "wallet" : "checkc"} title={paymentAction(o)} onPress={go(() => on.payment(o, "confirm"))} testID="menu-payment" />}
-            {can && said.kind !== "stop" && canChangePayment(o) && <Row icon="wallet" title="غيّر طريقة الدفع" onPress={go(() => on.payment(o, "method"))} testID="menu-method" />}
+            {can && !known.locked && said.kind !== "stop" && canChangePayment(o) && <Row icon="wallet" title="غيّر طريقة الدفع" onPress={go(() => on.payment(o, "method"))} testID="menu-method" />}
             {known.revision && <Row icon="edit" title="تعديلات الطلب" note="من غيّره، وماذا تغيّر" onPress={go(() => on.revision(o))} testID="menu-revision" />}
           </Rows>
         </>}

@@ -108,3 +108,11 @@ test("what he wrote at a customer goes when the order leaves his hands, and stay
   const same = { a: { took: 5 } };
   assert.equal(keepHands(same, [order()]), same, "nothing to write again");
 });
+
+test("a fast order whose time ended on the way is handed over only after its amount is put right", () => {
+  assert.equal(gate(order(), {}, {}, { late: true }), "late");
+  assert.equal(gate(order(), { reply: { approval: "dispute" } }, {}, { late: true }), "stop");
+  assert.equal(gate(order(), {}, {}, { late: true, out: 1 }), "late", "the amount first: it may change what he reads next");
+  assert.equal(mayShow("late", order(), {}), false);
+  assert.match(whyHidden("late"), /انتهت مهلة السريع/);
+});

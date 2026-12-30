@@ -76,6 +76,7 @@ function StopLead({ customer, onShowCustomer }: { customer: boolean; onShowCusto
     amount = o.status === "delivered" ? <LeadMoney testID="order-cash-due" word={got ? "حصّلت" : undefined} value={got} hidden={hide} onShow={() => stop.onShow(true)} instead={got ? undefined : "سُلّم"} name="حصّلت" /> : <LeadMoney instead={ENDED[o.status] ?? "انتهى"} />;
     under = o.status === "delivered" ? quiet([o.delivered_at ? timeOf(o.delivered_at, now) : "", payName(o)].filter(Boolean).join("، ")) : o.captain_note ? quiet(o.captain_note) : null;
   } else if (unsure) { amount = <LeadMoney instead={said.due ? "لا تحصّل الآن" : "لا تكرّر التسليم"} />; under = quiet("أرسلت التسليم ولم يصل الردّ."); }
+  else if (gate === "late") { amount = <LeadMoney testID="order-cash-due" instead="لا تحصّل بعد" />; under = quiet(stop.settling ? "نحدّث المبلغ الآن" : "انتهت مهلة السريع، وقد يتغيّر المبلغ"); }
   else if (customer && gate === "short") { amount = <LeadMoney instead="أكمل الكيس أولاً" />; under = quiet(hide || !said.due ? "ثم سلّمه كاملاً" : `ثم حصّل ${money(said.due)}`); }
   else {
     amount = <LeadMoney testID="order-cash-due" word={said.sham ? "بشام كاش" : "حصّل"} value={said.due} hidden={hide} onShow={() => stop.onShow(true)} instead={said.kind === "cash" ? undefined : said.say} why={said.why} name="المطلوب من الزبون" />;
@@ -139,10 +140,10 @@ function Notices() {
 
 /** What changed, piece by piece, and what it leaves for him to do with the bag. */
 export function ChangeNote() {
-  const { order: o, known, money, hide, now, bag, bagged, moved } = useStop(), c = useLeaf(), amount = (n: number) => (hide ? HIDDEN : money(n)), box = changeBox(known.revision, amount, now);
+  const stop = useStop(), { order: o, known, money, hide, now, bag, bagged, moved } = stop, c = useLeaf(), amount = (n: number) => (hide ? HIDDEN : money(n)), box = changeBox(known.revision, amount, now);
   const facts = box?.facts ?? (moved && moved.was !== Number(o.total) ? [{ label: "المبلغ", was: amount(moved.was), is: amount(Number(o.total)) }] : []);
   return (
-    <Note icon="edit" tone="warn" title={box?.title ?? "تغيّر الطلب وأنت تراجعه"} testID="order-change">
+    <Note icon="edit" tone="warn" title={box?.title ?? (known.fast && stop.slow ? "انتهت مهلة التوصيل السريع" : "تغيّر الطلب وأنت تراجعه")} testID="order-change">
       <View style={{ gap: 5, marginTop: 6 }}>
         {facts.map((f) => (
           <View key={f.label} accessible accessibilityLabel={`${f.label}: ${f.is}${f.was ? `، وكان ${f.was}` : ""}`} style={{ flexDirection: "row-reverse", gap: 12, alignItems: "baseline" }}>
@@ -178,7 +179,7 @@ export function Pieces({ tick, onPicture }: { tick?: boolean; onPicture?: (at: n
 function OrderFace({ onPicture, onHistory }: { onPicture: (at: number) => void; onHistory: () => void }) {
   const stop = useStop(), { order: o, known, go, money, hide, now, readonly, busy, bag } = stop, c = useLeaf(), live = openStatuses.includes(o.status), ship = isShipping(o), said = take(o, known.reply), bill = billOf(o), amount = (n: number) => (hide ? HIDDEN : money(n)), plain = (n: number) => (hide ? HIDDEN : figures(n)), reply = ship ? null : replyWord(known.reply);
   const total = Number(o.total) || 0, pieces = o.order_items.reduce((n, item) => n + Number(item.qty || 0), 0), can = live && !readonly && !known.saving && !known.unsure, marketer = o.order_source === "marketer_app", offer = orderOfferLine(o, "ل.س"), eta = o.captain_eta ? clock(o.captain_eta) : "";
-  const pays = said.kind !== "stop" && can && (canOpenPayment(o) || canChangePayment(o)), fresh = bag.have < bag.all && !bag.out.length && !ship;
+  const pays = said.kind !== "stop" && can && (canOpenPayment(o) || (!known.locked && canChangePayment(o))), fresh = bag.have < bag.all && !bag.out.length && !ship;
   // A marketer's price moves only when the customer objects to it, and then only down, by the administration.
   const canLower = marketer && known.reply?.can_correct && (known.reply.issue === "price" || known.reply.issue === "both") && o.payment_status !== "paid", canAsk = !marketer && !walletPaid(o) && stop.price?.status !== "pending";
   const address = fullAddress(o, stop.area, stop.province);
@@ -197,12 +198,13 @@ function OrderFace({ onPicture, onHistory }: { onPicture: (at: number) => void; 
       {can && !ship && <Keys style={{ marginTop: 12 }} label="أفعال على الطلب" items={[
         { icon: "flag", label: "سجّل نتيجة", name: "سجّل نتيجة أو غيّر الحالة", onPress: go.result, testID: "order-result" },
         fresh && bag.have === 0 && o.status === "assigned" ? { icon: "pack", label: "جهّز كيسه", onPress: go.fill, testID: "order-pack" } : { icon: "calendar", label: known.postpone ? "عدّل التأجيل" : "أجّل لموعد", name: known.postpone ? "عدّل التأجيل" : "أجّل لموعد متفق عليه", onPress: go.postpone, testID: "order-postpone" },
-        canEditItems(o) ? { icon: "edit", label: "عدّل المنتجات", onPress: go.edit, testID: "edit-items" } : { icon: "msg", label: "اسأل الإدارة", name: "اطلب قراراً من الإدارة", onPress: go.decide, testID: "order-decide" },
+        canEditItems(o) && !known.locked ? { icon: "edit", label: "عدّل المنتجات", onPress: go.edit, testID: "edit-items" } : { icon: "msg", label: "اسأل الإدارة", name: "اطلب قراراً من الإدارة", onPress: go.decide, testID: "order-decide" },
       ]} />}
       <Section title="تفاصيل أخرى" />
       <Rows>
         <Row icon="cash" title="طريقة الدفع" note={payName(o)} chevron={false} onPress={pays ? () => go.payment(canOpenPayment(o) ? "confirm" : "method") : undefined} testID="order-payment" />
         {!!o.customer_phone && <Row icon="phone" title={o.customer_phone} note="انسخ رقم الزبون" chevron={false} onPress={() => go.copy(o.customer_phone, "رقم الزبون")} testID="order-phone" />}
+        {!!stop.point && <Row icon="pin" title={stop.point} note="موقع أرسله الزبون. افتحه على الخريطة" chevron={false} onPress={go.map} testID="order-point" />}
         {!!address && <Row icon="pin" title={address} note="انسخ العنوان" chevron={false} onPress={() => go.copy(address, "العنوان")} testID="order-address" />}
         {!!reply && <Row icon="replyPage" title={reply.title} note={reply.note} chevron={false} onPress={() => go.reply()} testID="order-reply" />}
         <Row icon="clock" title="ملاحظتي ووقتي" note={[eta, o.captain_note].filter(Boolean).join("، ") || "لم تكتب شيئاً. تراها أنت والإدارة"} chevron={false} onPress={can && o.status === "in_delivery" ? go.plan : undefined} testID="order-plan" />
@@ -212,11 +214,12 @@ function OrderFace({ onPicture, onHistory }: { onPicture: (at: number) => void; 
       {live && !ship ? <>
         <Section title="تصرّف آخر" />
         <Rows>
-          {marketer && !canLower ? <Row icon="lock" title="السعر ثابت من المسوّقة" note="يُطلب تخفيضه إذا اعترض الزبون على المبلغ" />
+          {known.locked ? <Row icon="lock" title="طلب سريع، فلا يتغيّر من هنا" note="لتعديله توقف الإدارة الاستعجال أولاً، فتعود أجرتك عادية" testID="order-locked" />
+            : marketer && !canLower ? <Row icon="lock" title="السعر ثابت من المسوّقة" note="يُطلب تخفيضه إذا اعترض الزبون على المبلغ" />
             : walletPaid(o) || adminPayment(o) && o.payment_status === "paid" ? <Row icon="lock" title="السعر ثابت بعد الدفع" note="المبلغ مدفوع ومحفوظ. للتصحيح تلغيه الإدارة" />
               : <Row icon="tag" title={marketer ? "اطلب تخفيض الإجمالي" : "اطلب تعديل الإجمالي"} note={stop.price?.status === "pending" ? "طلبك بانتظار الإدارة" : "يبقى المبلغ كما هو حتى توافق الإدارة"} chevron={false} disabled={!can} onPress={canAsk || canLower ? () => go.price("request") : undefined} testID="order-price" />}
-          {stop.canPrice && !marketer && !walletPaid(o) && <Row icon="cash" title="عدّل أسعار المنتجات" note="تعديل مباشر، ويصل إلى الإدارة" chevron={false} disabled={!can} onPress={() => go.price("direct")} testID="order-price-direct" />}
-          {canHandOff(o) && !stop.give && <Row icon="user" title="أسنده إلى كابتن آخر" chevron={false} disabled={!can} onPress={go.give} testID="handoff" />}
+          {stop.canPrice && !known.locked && !marketer && !walletPaid(o) && <Row icon="cash" title="عدّل أسعار المنتجات" note="تعديل مباشر، ويصل إلى الإدارة" chevron={false} disabled={!can} onPress={() => go.price("direct")} testID="order-price-direct" />}
+          {canHandOff(o) && !known.locked && !stop.give && <Row icon="user" title="أسنده إلى كابتن آخر" chevron={false} disabled={!can} onPress={go.give} testID="handoff" />}
           <Row icon="msg" title="اطلب قراراً من الإدارة" note={known.decision ? (known.decision.status === "open" ? "أُرسل، وبانتظار الرد" : "وصل رد الإدارة") : undefined} chevron={false} disabled={!can || busy} onPress={go.decide} testID="order-ask-office" />
           <Row icon="share" title="شارك ملخص الطلب" chevron={false} onPress={go.share} testID="order-share" />
         </Rows>

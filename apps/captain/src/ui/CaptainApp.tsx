@@ -377,7 +377,7 @@ function AppContent() {
   const [bioOwner, setBioOwner] = useState<string | null>(null);
   const [bioLocked, setBioLocked] = useState(false);
   const [incentiveTick, setIncentiveTick] = useState(0);
-  const show = (text: string, error = false) => setToast({ text, error });
+  const show = (text: string, error = false, more?: { icon?: string; action?: { label: string; onPress: () => void }; high?: boolean }) => setToast({ text, error, ...more });
   const [bioChecked, setBioChecked] = useState<string>();
   const lastUnread = useRef(0);
   const cartAnchor = useRef<View | null>(null),
@@ -2280,7 +2280,7 @@ function AppContent() {
             order={currentOrder}
             initial={overlay.initial}
             busy={model.busy || !!changingOrder} readonly={model.readonly}
-            onSave={(status, note, reminder, attempt, message) => changeStatus(currentOrder, status, note, false, reminder, attempt, message)}
+            onSave={(status, note, reminder, attempt, message) => changeStatus(currentOrder, status, note, false, reminder, attempt, message)} arrival={day.arrive(currentOrder)}
           />
     }
     if (overlay.kind === "reply") {

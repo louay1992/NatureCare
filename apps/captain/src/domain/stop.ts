@@ -13,8 +13,8 @@ export type Hand = {
   /** Pieces he checked before handing over. */ seen?: string[]; /** When the delivery was sent, while no answer has come. */ sent?: string; /** Handed over without a connection: still to be recorded. */ memo?: string;
 };
 export type Hands = Record<string, Hand>;
-export type Gate = "unsure" | "done" | "off" | "stop" | "hold" | "start" | "bag" | "edit" | "out" | "short" | "pay" | "code" | "mine" | "lack" | "odd" | "give";
-export type Bagged = { /** Pieces that must leave the bag. */ out: number; /** Pieces it misses; none when he never packed it here. */ short: number; /** Another bag has nearly the same name. */ alike: boolean; /** Put off to a day that has not come. */ away: boolean; /** It is no longer what he read when he came to the customer, and nobody said who changed it. */ moved?: boolean };
+export type Gate = "unsure" | "done" | "off" | "stop" | "hold" | "start" | "bag" | "late" | "edit" | "out" | "short" | "pay" | "code" | "mine" | "lack" | "odd" | "give";
+export type Bagged = { /** Pieces that must leave the bag. */ out: number; /** Pieces it misses; none when he never packed it here. */ short: number; /** Another bag has nearly the same name. */ alike: boolean; /** Put off to a day that has not come. */ away: boolean; /** It is no longer what he read when he came to the customer, and nobody said who changed it. */ moved?: boolean; /** A fast order whose time ended on the way: its amount goes back to the ordinary one first. */ late?: boolean };
 
 const letters = (name?: string | null) => (name ?? "").replace(/[ًٌٍَُِّْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
 /** How many letters must change to read one as the other; more than two is simply another name. */
@@ -53,6 +53,7 @@ export function gateOf(o: Order, known: Known, hand: Hand, at: Bagged): Gate {
   if (known.hold || known.wait?.length) return "hold";
   if (o.status !== "in_delivery" || at.away) return "start";
   if (at.alike && !hand.bag && it.kind !== "wait") return "bag";
+  if (at.late) return "late";
   if (unseen(known.revision) || at.moved) return "edit";
   if (at.out) return "out";
   if (at.short) return "short";
@@ -73,7 +74,7 @@ export function mayShow(gate: Gate, o: Order, hand: Hand) {
 }
 const HIDDEN: Partial<Record<Gate, string>> = {
   off: "أُلغي الطلب، فأخفينا المبلغ. أعد الهاتف إليك.", stop: "توقف الطلب، فأخفينا المبلغ. أعد الهاتف إليك.", edit: "تغيّر الطلب، فأخفينا المبلغ. راجع التعديل أولاً.", out: "في الكيس قطعة زائدة. أخرجها، ثم يظهر المبلغ.",
-  short: "الكيس ناقص. أكمله، ثم يظهر المبلغ.", bag: "تأكد أولاً أي كيس في يدك، ثم يظهر المبلغ.", hold: "الطلب ينتظر المخزون، فلا مبلغ يُعرض بعد.", start: "ابدأ التوصيل أولاً، ثم يظهر المبلغ.",
+  late: "انتهت مهلة السريع، وقد يتغيّر المبلغ. حدّثه أولاً، ثم يظهر.", short: "الكيس ناقص. أكمله، ثم يظهر المبلغ.", bag: "تأكد أولاً أي كيس في يدك، ثم يظهر المبلغ.", hold: "الطلب ينتظر المخزون، فلا مبلغ يُعرض بعد.", start: "ابدأ التوصيل أولاً، ثم يظهر المبلغ.",
   pay: "يدفع الزبون للإدارة، ومبلغه في صفحة الدفع.", mine: "وصلك منه مبلغ قبل الآن. تأكّد منه أولاً، ثم يظهر المبلغ.", unsure: "نتيجة التسليم لم تتضح بعد، فأخفينا المبلغ حتى لا يُدفع مرتين.",
 };
 export const whyHidden = (gate: Gate) => HIDDEN[gate] ?? "لم يعد المبلغ نهائياً، فأخفيناه. أعد الهاتف إليك.";
@@ -83,7 +84,7 @@ export function leafTone(o: Order, known: Known, gate: Gate, face: "order" | "cu
   if (gate === "done") return "done";
   if (gate === "off") return "off";
   if (gate === "stop") return "stop";
-  if (["unsure", "hold", "pay"].includes(gate) || (gate === "short" && face === "customer")) return "wait";
+  if (["unsure", "hold", "pay", "late"].includes(gate) || (gate === "short" && face === "customer")) return "wait";
   const kind = isShipping(o) ? "free" : take(o, known.reply).kind;
   return kind === "free" ? "free" : kind === "wait" ? "wait" : "";
 }

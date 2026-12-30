@@ -5,7 +5,7 @@ import { Linking, Share } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { OrderReply } from "@naturecare/ui/src/orderConfirmation";
 import { deliveredThisRound, inRound, phaseOf, type Phase } from "../domain/day";
-import { fastLine } from "../domain/fast";
+import { arrival, fastLine, overdue, won, type Won } from "../domain/fast";
 import { orderPhoto } from "../domain/field-stop";
 import { takeOut } from "../domain/bags";
 import { alikeOf, cashAnswer, confirmWords, gateOf, type Bagged } from "../domain/stop";
@@ -43,6 +43,7 @@ import { useTick } from "./tick";
 import { useDelivery } from "./useDelivery";
 import { useExpress } from "./useExpress";
 import { useHands } from "./useHands";
+import { placeLink, placeWords, usePlaces } from "./usePlaces";
 import { usePacking, type Packing } from "./usePacking";
 import { useRoute } from "./useRoute";
 import type { PackingDraft } from "../domain/packing";
@@ -58,7 +59,7 @@ type Outside = {
   data?: Snapshot; work: Order[]; prefs: Preferences; now: number; readonly: boolean; busy: boolean; /** The order that is being saved. */ changing: string; currency: string; showShip: boolean; closedAt?: string | null; live: boolean;
   replies?: Record<string, OrderReply>; followups: Map<string, { call?: Followup; postpone?: Followup }>; revisions: Map<string, RevisionAlert>; holds: Map<string, StockHold>; waits: Map<string, OrderWaitLine[]>; decisions: Map<string, Decision>; ready: ReadonlySet<string>; products: number; deposits: number; shipping: number;
   areas: Map<string, { name: string; province?: string | null }>; packing: { prepared: Prepared; save: (update: (saved: Prepared) => Prepared) => Promise<void>; draft: PackingDraft; setDraft: (draft: PackingDraft) => void; draftError: boolean; apply: (draft: PackingDraft) => Promise<void> };
-  open: (window: DayWindow | null) => void; mutate: Parameters<typeof useDelivery>[0]["mutate"]; reread: () => Promise<unknown>; /** A delivery is recorded. */ delivered: (o: Order) => void; sun: boolean; onSun: () => void; savedAt?: string | number; /** A window stands over the page of the order. */ covered: boolean; stop: Stand | null; onStop: (stop: Stand | null) => void; savePrefs: (patch: Partial<Preferences>) => Promise<unknown>; refresh?: PageRefresh; say: (text: string, bad?: boolean) => void;
+  open: (window: DayWindow | null) => void; mutate: Parameters<typeof useDelivery>[0]["mutate"]; reread: () => Promise<unknown>; /** A delivery is recorded. */ delivered: (o: Order) => void; sun: boolean; onSun: () => void; savedAt?: string | number; /** A window stands over the page of the order. */ covered: boolean; stop: Stand | null; onStop: (stop: Stand | null) => void; savePrefs: (patch: Partial<Preferences>) => Promise<unknown>; refresh?: PageRefresh; say: (text: string, bad?: boolean, more?: { icon?: string; action?: { label: string; onPress: () => void }; high?: boolean }) => void;
   go: {
     details: (o: Order) => void; customer: (o: Order) => void; status: (o: Order) => void; plan: (o: Order) => void; give: (o: Order) => void; edit: (o: Order) => void; receipt: (o: Order) => void; ops: (kind: "call" | "postpone" | "decision" | "whatsapp" | "revision", o: Order) => void;
     payment: (o: Order, kind: "confirm" | "method") => void; hold: (o: Order) => void; wait: (o: Order) => void; dial: (o: Order) => void; whatsapp: (o: Order) => void; resume: (o: Order) => void; start: (o: Order) => void; restore: (o: Order) => void;
@@ -82,20 +83,24 @@ export function useDay(it: Outside) {
   const delivered = deliveredThisRound(mine, it.closedAt, now), fresh = mine.filter((o) => o.status === "assigned" && !away(o));
   const bagged = useMemo(() => [...route.list, ...mine.filter((o) => o.status === "assigned" && !isPostponedAway(it.followups.get(o.id), now))], [route.list, mine, it.followups, now]);
   const packing: Packing = usePacking({ orders: bagged, prepared: it.packing.prepared, save: it.packing.save, draft: it.packing.draft, setDraft: it.packing.setDraft, draftError: it.packing.draftError, apply: it.packing.apply, offline: readonly, stopped: stops, tick: (ready) => tick(ready ? "success" : "select") });
-  const hands = useHands(data?.owner, data?.orders);
-  const delivery = useDelivery({ owner: data?.owner, captain: data?.captain.id, balance: data?.balance ? Number(data.balance.balance) : undefined, hands, mutate: it.mutate, reread: it.reread, onDone: (o) => { tick("success"); it.delivered(o); } });
+  const hands = useHands(data?.owner, data?.orders), [wins, setWins] = useState<Record<string, Won>>({});
+  const delivery = useDelivery({ owner: data?.owner, captain: data?.captain.id, balance: data?.balance ? Number(data.balance.balance) : undefined, hands, mutate: it.mutate, reread: it.reread, onDone: (o) => { const job = fast.job(o.id), win = job && won(job, Date.parse(o.delivered_at ?? "") || now, fast.offset); if (win) setWins((all) => ({ ...all, [o.id]: win })); tick("success"); it.delivered(o); } });
+  const places = usePlaces({ open: it.stop && replies?.[it.stop.order.id]?.located ? it.stop.order.id : undefined, offline: readonly });
+  const job_ = (o: Order) => { const job = fast.job(o.id); return job && job.phase !== "regular" ? job : undefined; }, slow = (o: Order) => { const job = job_(o); return !!job && (overdue(job, now, fast.offset) || fast.ended(o.id)); };
   const known = (o: Order): Known => {
     const bag = packing.bags.find((b) => b.order.id === o.id), f = it.followups.get(o.id);
-    return { reply: replies?.[o.id], hold: it.holds.has(o.id), wait: it.waits.get(o.id), ready: it.ready.has(o.id), revision: it.revisions.get(o.id), call: f?.call, postpone: f?.postpone, decision: it.decisions.get(o.id), express: fast.rapid.get(o.id), saving: it.changing === o.id || delivery.sending?.id === o.id, unsure: !!hands.of(o.id).sent && delivery.sending?.id !== o.id && openStatuses.includes(o.status),
+    return { reply: replies?.[o.id], hold: it.holds.has(o.id), wait: it.waits.get(o.id), ready: it.ready.has(o.id), revision: it.revisions.get(o.id), call: f?.call, postpone: f?.postpone, decision: it.decisions.get(o.id), express: fast.rapid.get(o.id), fast: job_(o) && (slow(o) ? "انتهت مهلة السريع" : fastLine(job_(o)!, now, fast.offset)) || undefined, locked: !!job_(o) && job_(o)!.phase !== "offered", saving: it.changing === o.id || delivery.sending?.id === o.id, unsure: !!hands.of(o.id).sent && delivery.sending?.id !== o.id && openStatuses.includes(o.status),
       bag: bag && bag.have > 0 ? { have: bag.have, all: bag.all } : undefined, hidden, note: prefs.cardNote, now };
   };
   const open_ = useMemo(() => mine.filter((o) => ["assigned", "in_delivery", "no_answer", "closed"].includes(o.status)).map((o) => o.customer_name), [mine]);
   const names = (o: Order) => nameParts(o.customer_name, open_);
   const look: TagLook = { density: prefs.cardDensity, hidden, call: prefs.cardContacts, items: prefs.cardItems, note: prefs.cardNote, swipe: prefs.swipeOrder, quick: prefs.swipeFast, haptics: prefs.haptics, readonly: readonly || it.busy };
   const map = (o: Order) => {
-    const saved = savedDestination(o.map_url), job = fast.job(o.id)?.destination, to = saved ? saved.url : job ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(job.lat + "," + job.lng)}` : mapLink(o), other = saved?.kind === "coords" ? saved.fallback : to;
-    if (!to || !other) { it.say("لا عنوان مسجّلاً على هذا الطلب", true); return; }
-    void Linking.openURL(to).catch(() => Linking.openURL(other).catch(() => it.say("لا يوجد تطبيق خرائط. انسخ العنوان بدلاً من ذلك.", true)));
+    const saved = savedDestination(o.map_url), to = saved ? saved.url : mapLink(o), other = saved?.kind === "coords" ? saved.fallback : to, none = () => it.say("لا يوجد تطبيق خرائط. انسخ العنوان بدلاً من ذلك.", true);
+    const written = () => { if (!to || !other) { it.say("لا عنوان مسجّلاً على هذا الطلب", true); return; } void Linking.openURL(to).catch(() => Linking.openURL(other).catch(none)); };
+    // The place he sent himself from his page is nearer than any written one.
+    if (!replies?.[o.id]?.located) { written(); return; }
+    void places.find(o.id).then((place) => { if (place) Linking.openURL(placeLink(place)).catch(none); else written(); });
   };
   const act = (o: Order, { key }: Act) => {
     if (key === "customer" || key === "check") go.customer(o);
@@ -147,7 +152,9 @@ export function useDay(it: Outside) {
     route, delivered, replies, known, names, area, look, on, money, now, strip: (o) => { const job = fast.job(o.id); return job && fast.rapid.has(o.id) ? <FastStrip job={job} offset={fast.offset} money={money} hidden={hidden} /> : null; },
     shown, onShow: (o) => show(o.id), onMap: map, onSum: (orders, title) => open({ kind: "sum", orders, title }), onAreas: () => open({ kind: "areas" }),
   };
-  const slot = (quiet?: boolean) => <FastSlot fast={fast} orders={work} offline={readonly} hidden={hidden} money={money} leadId={phase === "round" ? route.lead?.id : undefined} quiet={quiet} onSettings={() => open({ kind: "fast" })} onOffer={(job) => open({ kind: "offer", id: job.id })} onOrder={go.details} onCustomer={go.customer} onStart={go.start} />;
+  /** He takes no new offers: said once, with the way back to what he had chosen. */
+  const stopped = (was: { areas: string[]; minutes: number }) => it.say("توقفت العروض الجديدة. طلباتك الحالية كما هي", false, { icon: "flash", action: was.areas.length && was.minutes > 1 ? { label: "أعدها", onPress: () => void fast.run("shift", was) } : undefined });
+  const slot = (quiet?: boolean) => <FastSlot onStopped={stopped} fast={fast} orders={work} offline={readonly} hidden={hidden} money={money} leadId={phase === "round" ? route.lead?.id : undefined} quiet={quiet} onSettings={() => open({ kind: "fast" })} onOffer={(job) => open({ kind: "offer", id: job.id })} onOrder={go.details} onCustomer={go.customer} onStart={go.start} />;
   const bag = (order: Order) => open({ kind: "bag", order });
 
   const prepBody = () => <PrepBody packing={packing} stopped={stops} names={names} by={by} onBy={setBy} onBag={bag} onOrders={() => go.orders("assigned")} photo={photo} tiles={prefs.basketView === "tiles"} kinds={prefs.basketCount === "kinds"} express={(o) => fast.rapid.get(o.id) === "rapid"}
@@ -192,10 +199,10 @@ export function useDay(it: Outside) {
     if (w.kind === "float") return <FloatSheet orders={route.list} replies={replies} money={money} onClose={close} />;
     if (w.kind === "incoming") return <IncomingSheet items={incoming} busy={it.changing} readonly={readonly || it.busy} hidden={hidden} money={money} onDecide={(h, accept) => void go.decide(h, accept).then(() => { if (incoming.length < 2) close(); })} onClose={close} />;
     if (w.kind === "replies") return <RepliesPage orders={mine.filter(openNow)} replies={replies ?? {}} line={(o) => line(o, { look: { ...look, density: "compact", call: true } })} onClose={close} />;
-    if (w.kind === "fast") return <FastSheet fast={fast} hidden={hidden} money={money} onRing={() => { close(); go.page("ring"); }} onClose={close} />;
+    if (w.kind === "fast") return <FastSheet fast={fast} hidden={hidden} money={money} onStopped={stopped} onRing={() => { close(); go.page("ring"); }} onClose={close} />;
     if (w.kind === "offer") {
       const job = fast.job(w.id);
-      return <Sheet edge="leaf" title="عرض توصيل سريع" testID="fast-offer-window" onClose={close}><FastOffer fast={fast} id={w.id} order={work.find((o) => o.id === w.id)} near={job ? route.list.filter((o) => area(o) === job.area) : []} hidden={hidden} money={money} onOrder={go.details} onClose={close} /></Sheet>;
+      return <Sheet edge="leaf" title="عرض توصيل سريع" testID="fast-offer-window" onClose={close}><FastOffer fast={fast} id={w.id} order={work.find((o) => o.id === w.id)} near={job ? route.list.filter((o) => area(o) === job.area) : []} hidden={hidden} money={money} onOrder={go.details} onSay={(text) => it.say(text, false, { icon: "flash" })} onClose={close} /></Sheet>;
     }
     if (w.kind === "eta" || w.kind === "code") {
       const o = latest(w.order), reply = replies?.[o.id];
@@ -218,12 +225,12 @@ export function useDay(it: Outside) {
     if (!it.stop || !data) return null;
     const { face, listed } = it.stop, o = latest(it.stop.order), id = o.id, k = known(o), hand = hands.of(id), away_ = away(o), sending = delivery.sending?.id === id ? delivery.sending.how : "", bag = packing.bag(o), r = replies?.[id], close = () => { if (sending) { it.say("انتظر حتى تظهر نتيجة التسليم"); return; } delivery.clear(); it.onStop(null); };
     const twins = !hand.bag && o.status === "in_delivery" ? alikeOf(o, work) : [], changed = read?.id === id && (read.total !== Number(o.total) || read.items !== markOf(o)), out = bag.out.reduce((n, x) => n + x.qty, 0);
-    const bagged: Bagged = { out, short: bag.have > 0 ? bag.all - bag.have : 0, alike: twins.length > 0, away: away_, moved: changed && !unseen(k.revision) }, gate = gateOf(o, k, hand, bagged);
+    const bagged: Bagged = { out, short: bag.have > 0 ? bag.all - bag.have : 0, alike: twins.length > 0, away: away_, moved: changed && !unseen(k.revision), late: slow(o) }, gate = gateOf(o, k, hand, bagged);
     const all = delivered.some((x) => x.id === id) || o.status !== "delivered" ? delivered.length : delivered.length + 1, left = route.list.filter((x) => x.id !== id), next = left.find((x) => !route.stopped.includes(x)), open_ = openNow(o), hide = hidden && shown !== id, said = take(o, r), words = confirmWords(o, hand, money, hide);
     const outgoing = (data.workbench?.outgoing ?? []).filter((x) => x.order_id === id), gone = listed && !work.some((x) => x.id === id && x.captain_id === data.captain.id), cash = cashAnswer(said.sham ? 0 : said.due, hand);
     const page: Stop = {
       order: o, face, onFace: (next_) => { if (!sending) it.onStop({ ...it.stop!, order: o, face: next_ }); }, known: k, gate, bagged, bag, twin: twins[0], names, area: area(o), province: (o.area_id ? it.areas.get(o.area_id)?.province : undefined) ?? undefined, money, now, readonly, busy: it.busy,
-      hide, shown: hidden && shown === id, onShow: (on_) => show(on_ ? id : ""), hand, onHand: (patch) => hands.set(id, patch), sending, problem: delivery.problem?.id === id ? delivery.problem.text : "", done: delivery.done(id),
+      hide, shown: hidden && shown === id, onShow: (on_) => show(on_ ? id : ""), hand, onHand: (patch) => hands.set(id, patch), sending, problem: delivery.problem?.id === id ? delivery.problem.text : "", done: ((d) => d && { ...d, won: wins[id] })(delivery.done(id)), slow: job_(o)?.phase === "late", settling: fast.busy === "refresh", point: places.here && placeWords(places.here),
       picture: (item) => { const found = orderPhoto(item, data.stock.find((row) => row.product_id === item.product_id)); return found ? { uri: found.uri, mismatch: !!found.mismatch } : null; }, stock: (item) => data.stock.find((row) => row.product_id === item.product_id)?.qty,
       strip: open_ ? round.strip(o) : null, count: { done: all, all: all + (open_ && inRound([o], away).length ? left.length + 1 : left.length) }, next, nextLine: (x) => line(x, { look: { ...look, density: "compact" }, quiet: true }),
       price: data.prices.find((p) => p.order_id === id), give: outgoing.find((x) => x.status === "pending") ?? (gone ? outgoing.find((x) => x.status === "accepted") : undefined), pendingEdit: data.workbench?.edits.find((x) => x.order_id === id), twins: duplicateNumbers(o), mine: (no) => work.find((x) => x.order_no === no), canPrice: data.settings.captain_can_edit_price === "true", savedAt: it.savedAt,
@@ -235,12 +242,17 @@ export function useDay(it: Outside) {
         ack: async () => { if (!r) return; try { await api.deliveryAction(id, r.revision, "ack", { choice: r.readiness, at: r.ready_at }); tick("success"); it.say(r.readiness === "call" ? "سُجّل أنك اتصلت به" : "عرف الزبون أنك وافقت على موعده"); go.again(); } catch (e) { it.say((e as Error).message, true); } },
         payment: (kind) => go.payment(o, kind), stock: () => go.hold(o), sources: () => go.wait(o), withdrawGive: go.withdrawGive, withdrawEdit: go.withdrawEdit, ask: (url) => void Linking.openURL(url).catch(() => it.say("تعذّر فتح واتساب", true)), share: () => void Share.share({ message: orderShareText(o, currency) }).catch(() => it.say("تعذّرت المشاركة", true)), copy: say,
         open: (x, side = "order") => { delivery.clear(); it.onStop({ order: x, face: side, listed: true }); }, read: async () => { if (k.revision && unseen(k.revision)) await go.ack(o, k.revision.revision); setRead({ id, total: Number(o.total), items: markOf(o) }); tick(); },
-        fill: () => (open_ && o.status === "in_delivery" ? packing.fill(o) : open({ kind: "bag", order: o })), takeOut: () => void it.packing.save((saved) => bag.out.reduce((next_, x) => takeOut(next_, o, x.id), saved)).then(() => tick()).catch((e: Error) => it.say(e.message, true)), check: () => void delivery.check(o, (text) => it.say(text, true)),
+        settle: () => void fast.run("refresh", { order: id }).then((ok) => { if (!ok) it.say("لم يصل المبلغ الجديد. حاول مرة أخرى.", true); }), fill: () => (open_ && o.status === "in_delivery" ? packing.fill(o) : open({ kind: "bag", order: o })), takeOut: () => void it.packing.save((saved) => bag.out.reduce((next_, x) => takeOut(next_, o, x.id), saved)).then(() => tick()).catch((e: Error) => it.say(e.message, true)), check: () => void delivery.check(o, (text) => it.say(text, true)),
       },
     };
-    return gone ? <GonePage stop={page} closeRef={pageClose} /> : <OrderPage key={id} stop={page} closeRef={pageClose} />;
+    return gone ? <GonePage stop={page} closeRef={pageClose} /> : <OrderPage key={"page-" + id} stop={page} closeRef={pageClose} />;
+  };
+  /** «وصلت ولم يرد الزبون» of a fast order, for the sheet of results. */
+  const arrive = (o: Order) => {
+    const job = job_(o), row = job && !slow(o) ? arrival(job, now, fast.offset) : job?.arrived ? arrival({ ...job, phase: "moving" }, now, fast.offset) : null;
+    return row ? { ...row, busy: fast.busy === "arrive", error: "", onPress: () => void fast.run("arrive", { order: o.id, note: "وصلت ولم يرد الزبون" }).then((ok) => { if (ok) { tick("success"); it.say("سُجّل وصولك، والإدارة تراجعه", false, { icon: "pin", high: true }); } else it.say("لم يُسجَّل وصولك. حاول مرة أخرى.", true, { high: true }); }) } : undefined;
   };
   const sum = (orders: Order[], title: string) => open({ kind: "sum", orders, title });
-  return { home, window, stop, stopBack: () => (pageClose.current ?? (() => it.onStop(null)))(), sending: !!delivery.sending, line, sum, known, names, area, look, on, route, fast, packing, phase, bags: packing.left, stops, money, map, fastWords: (o: Order) => { const job = fast.job(o.id); return job && job.phase !== "regular" ? fastLine(job, now, fast.offset) : ""; } };
+  return { home, window, stop, stopBack: () => (pageClose.current ?? (() => it.onStop(null)))(), sending: !!delivery.sending, line, sum, known, names, area, look, on, route, fast, packing, phase, bags: packing.left, stops, money, map, arrive };
 }
 export type Day = ReturnType<typeof useDay>;

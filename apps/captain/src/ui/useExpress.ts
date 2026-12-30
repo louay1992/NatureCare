@@ -13,7 +13,7 @@ export type RapidOrders = ReadonlyMap<string, "offered" | "rapid">;
 export type ExpressSnapshot = { areas: { id: string; name: string; close: number }[]; now: string; earned: number; jobs: FastJob[]; shift: { areas: string[]; until_at: string } | null };
 export type FastDeliveries = {
   snapshot?: ExpressSnapshot; /** The server's clock less the phone's. */ offset: number; error: string; /** What is being saved now, by its name. */ busy: string; ready: boolean; disabled: boolean;
-  jobs: FastJob[]; offers: FastJob[]; job: (order: string) => FastJob | undefined; answers: FastJob[]; rapid: RapidOrders; run: (name?: string, data?: Record<string, unknown>) => Promise<boolean>;
+  jobs: FastJob[]; offers: FastJob[]; job: (order: string) => FastJob | undefined; answers: FastJob[]; rapid: RapidOrders; /** Its time ended on the way and its amount is not put right yet. */ ended: (order: string) => boolean; run: (name?: string, data?: Record<string, unknown>) => Promise<boolean>;
 };
 /** What the customer asked for in his reply, and nobody has answered yet. */
 export const asks = (reply?: OrderReply) => followTasks(reply!).filter((task) => !["unopened", "opened", "risk"].includes(task));
@@ -77,6 +77,14 @@ export function useExpress({ disabled, orderId, active = true, known, refresh }:
     const t = setTimeout(() => read(), Math.min(2 ** 31 - 1, Math.max(1200, Date.parse(until) - offset - Date.now() + 200)));
     return () => clearTimeout(t);
   }, [until, offset, disabled]);
+  // Its time ends on the way: the amount goes back to the ordinary one at that moment, and he need not ask for it. If it does not arrive he has a button.
+  const [past, setPast] = useState(""), ends = (snapshot?.jobs ?? []).filter((job) => job.phase === "moving").sort((a, b) => Date.parse(a.due) - Date.parse(b.due))[0], end = ends ? `${ends.id}|${ends.due}` : "";
+  const settle = useEffectEvent((order: string) => { setPast(order); void run("refresh", { order }); });
+  useEffect(() => {
+    if (!end || disabled || orderId) return;
+    const [order, due] = end.split("|"), t = setTimeout(() => settle(order), Math.min(2 ** 31 - 1, Math.max(0, Date.parse(due) - offset - Date.now()) + 1200));
+    return () => clearTimeout(t);
+  }, [end, offset, disabled, orderId]);
   const jobs = useMemo(() => (snapshot?.jobs ?? []).filter((job) => !orderId || job.id === orderId), [snapshot, orderId]);
   const rapid = useMemo(() => {
     const now = new Map<string, "offered" | "rapid">();
@@ -84,7 +92,7 @@ export function useExpress({ disabled, orderId, active = true, known, refresh }:
     return now;
   }, [jobs]);
   return {
-    snapshot, offset, error, busy, disabled: !!disabled, ready: !!snapshot?.shift?.areas.length && !disabled, jobs, rapid, run,
+    snapshot, offset, error, busy, disabled: !!disabled, ended: (order) => past === order && jobs.some((job) => job.id === order && job.phase === "moving"), ready: !!snapshot?.shift?.areas.length && !disabled, jobs, rapid, run,
     offers: jobs.filter((job) => job.phase === "offered" && !["dispute", "unknown"].includes(job.approval) && !known?.(job.id)), job: (order) => jobs.find((job) => job.id === order), answers: jobs.filter((job) => job.response && asks(job.response).length > 0),
   };
 }
