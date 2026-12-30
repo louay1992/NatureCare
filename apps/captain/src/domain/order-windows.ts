@@ -2,7 +2,8 @@
 // edit asks him to take out of the bag. Pure, so that a window says a thing once and the button that waits says the same.
 import { damascus, fieldLabels, type CaptainSettings, type Change, type PostponeReason } from "./operations34.ts";
 import { amount } from "./model.ts";
-import type { Status } from "./types.ts";
+import { countAr, ORDERS } from "./arabic.ts";
+import type { HandoffCandidate, Status } from "./types.ts";
 
 /** The one thing that is missing, where it stands in the window, and what the pale button says until it is there. */
 export type Need = { at: string; say: string } | null;
@@ -94,4 +95,16 @@ export function askedPrice(asked: number | null, now: number, money: (n: number)
   if (asked === null) return "";
   const gap = Math.round((asked - now) * 100) / 100;
   return gap === 0 ? "الإجمالي نفسه" : `${gap < 0 ? "أقل" : "أكثر"} من الآن بـ ${money(Math.abs(gap))}`;
+}
+
+/** One reviewed change of the products in a few words: «1 ← 2», «يُزال», «جديد ×2». */
+export function changeSays({ key, before, after }: { key: string; before: string; after: string }) {
+  const n = (words: string) => words.replace(/^.*×\s*/, "");
+  if (key === "gifts") return after;
+  if (after === "أُزيل") return Number(n(before)) > 1 ? "تُزال كلها" : "يُزال";
+  return after.startsWith("جديد") ? `جديد ×${n(after)}` : `${n(before)} ← ${n(after)}`;
+}
+/** Under the name of a captain he may hand an order to: what makes him the right one, then how much he carries. */
+export function candidateNote(c: HandoffCandidate) {
+  return [c.covers_area && "يغطي منطقة الطلب", c.same_warehouse ? "مستودعك نفسه" : c.warehouse && (/^مستودع/.test(c.warehouse) ? c.warehouse : `مستودع ${c.warehouse}`), c.open_orders ? `${countAr(c.open_orders, ORDERS)} معه الآن` : "لا طلبات معه الآن"].filter(Boolean).join("، ");
 }

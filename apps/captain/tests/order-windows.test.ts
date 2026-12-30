@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askedPrice, bagWork, offHours, postponeNeeds, priceNeeds, reminderMoment, revisionFacts, statusSaved } from "../src/domain/order-windows.ts";
+import { askedPrice, bagWork, candidateNote, changeSays, offHours, postponeNeeds, priceNeeds, reminderMoment, revisionFacts, statusSaved } from "../src/domain/order-windows.ts";
 import { messageProblem, readyMessage } from "../src/domain/whatsapp.ts";
 
 const NOW = Date.parse("2026-12-30T13:20:00Z"), at = (h: number) => new Date(NOW + h * 3600_000);
@@ -82,4 +82,18 @@ test("the message for the customer is ready in his own words, and says what stop
   assert.equal(readyMessage({ ...order, customer_phone: "" }, "no_answer", { captain: "", country: "963" }).problem, "رقم الزبون غير صالح لواتساب");
   assert.equal(messageProblem("  ", "963955889900"), "الرسالة فارغة");
   assert.equal(messageProblem("مرحباً {اسم}", "963955889900"), "في الرسالة متغير لم يُستبدل");
+});
+
+test("a reviewed change says what it does to the order", () => {
+  assert.equal(changeSays({ key: "line:p1", before: "× 1", after: "× 2" }), "1 ← 2");
+  assert.equal(changeSays({ key: "line:p1", before: "× 3", after: "أُزيل" }), "تُزال كلها");
+  assert.equal(changeSays({ key: "line:p1", before: "× 1", after: "أُزيل" }), "يُزال");
+  assert.equal(changeSays({ key: "line:p9", before: "غير موجود", after: "جديد × 2" }), "جديد ×2");
+  assert.equal(changeSays({ key: "gifts", before: "ماء الورد ×2", after: "تُزال" }), "تُزال");
+});
+test("a captain he may hand the order to is told apart by what matters for it", () => {
+  const base = { id: "c", name: "سامر", covers_area: false, same_warehouse: false, open_orders: 0 };
+  assert.equal(candidateNote({ ...base, covers_area: true, same_warehouse: true, open_orders: 4, warehouse: "المزة" }), "يغطي منطقة الطلب، مستودعك نفسه، 4 طلبات معه الآن");
+  assert.equal(candidateNote({ ...base, open_orders: 2, warehouse: "المزة" }), "مستودع المزة، طلبان معه الآن");
+  assert.equal(candidateNote(base), "لا طلبات معه الآن");
 });

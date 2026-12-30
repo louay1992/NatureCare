@@ -2250,29 +2250,26 @@ async function unfoldQuick(page, id) {
     await page.getByTestId("edit-add").click();
     await page.getByTestId("add-p3").click();
     await page.getByText("بانتظار تسعير المسوّقة", { exact: true }).waitFor();
-    await page.getByTestId("changes-bar").getByText("تغيير واحد", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "راجع التعديل، تغيير واحد", exact: true }).waitFor();
     await page.screenshot({ path: path.join(out, "edit-items.png") });
-    // Closing with the change asks first; «متابعة التعديل» keeps it, and «مراجعة» lists it before saving.
-    await page.getByTestId("sheet-panel").getByRole("button", { name: "إغلاق", exact: true }).click();
+    // Leaving with the change asks first; «ابقَ في التعديل» keeps it, and the review lists it before saving.
+    await page.getByTestId("edit-page").getByRole("button", { name: "رجوع", exact: true }).click();
     await page.getByTestId("edit-leave").waitFor();
     await page.screenshot({ path: path.join(out, "edit-items-leave.png") });
-    await page.getByRole("button", { name: "متابعة التعديل", exact: true }).click();
-    // On the web the bar that faded out under the question lingers as a copy for its 150ms fade: wait for the one bar.
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid="changes-bar"]').length === 1);
-    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByRole("button", { name: "ابقَ في التعديل", exact: true }).click();
+    await page.getByTestId("edit-leave").waitFor({ state: "detached" });
+    await page.getByTestId("edit-review-open").click();
     await page.getByTestId("edit-review").waitFor();
     await page.screenshot({ path: path.join(out, "edit-items-review.png") });
-    // A second change, taken back in the review: the footer («حفظ التعديل») stays put while the row fades and the rest glide.
-    await page.getByRole("button", { name: "رجوع للتعديل", exact: true }).click();
-    // The list that left for the review lingers the same way when she comes straight back: wait for the one list.
-    await page.waitForFunction(() => document.querySelectorAll('[aria-label="زيادة مجموعة العناية اليومية"]').length === 1);
+    // A second change, taken back in the review: the footer («احفظ التعديل») stays put while its row goes.
+    await page.getByRole("button", { name: "ارجع إلى التعديل", exact: true }).click();
+    await page.getByTestId("edit-review").waitFor({ state: "detached" });
     await page.getByRole("button", { name: "زيادة مجموعة العناية اليومية", exact: true }).click();
-    await page.getByTestId("changes-bar").getByText("تغييران", { exact: true }).waitFor();
-    await page.getByTestId("changes-bar").getByRole("button", { name: "مراجعة التغييرات", exact: true }).click();
+    await page.getByRole("button", { name: "راجع التعديل، تغييران", exact: true }).click();
     await page.getByTestId("edit-review").waitFor();
     await page.waitForTimeout(500);
     const editSaveBefore = await page.getByTestId("edit-save").boundingBox();
-    await page.getByRole("button", { name: "التراجع عن تغيير مجموعة العناية اليومية", exact: true }).click();
+    await page.getByRole("button", { name: "تراجع عن تغيير مجموعة العناية اليومية", exact: true }).click();
     await page.waitForTimeout(90);
     await page.screenshot({ path: path.join(out, "edit-items-undo-mid.png") });
     const editSaveMid = await page.getByTestId("edit-save").boundingBox();
