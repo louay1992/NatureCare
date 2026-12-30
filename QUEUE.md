@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 70,
+  "revision": 71,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -484,7 +484,7 @@
     "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
     "id": "NC-654-ROUND-01",
     "orderId": "NC-ORDER-20261230-03",
-    "state": "reserved",
+    "state": "running",
     "action": "push",
     "branch": "claude/audit-names",
     "pr": 654,
@@ -493,7 +493,24 @@
     "previousHead": "ad08bf06e5e443f2a69943c6fa22d87c95cefc28",
     "migration": "20261231105500",
     "round": "NC-20261230-01",
-    "reservedAt": "2026-12-30T14:51:31+03:00"
+    "reservedAt": "2026-12-30T14:51:31+03:00",
+    "pushedAt": "2026-12-30T14:51:35+03:00",
+    "runs": [
+      52744153668,
+      52744153670,
+      52744153681,
+      52744153682,
+      52744153715,
+      52744153727,
+      52744153781,
+      52744153782,
+      52744153810,
+      52744153831,
+      52744153843,
+      52744153853,
+      52744153886,
+      52744153921
+    ]
   },
   "history": [
     {
