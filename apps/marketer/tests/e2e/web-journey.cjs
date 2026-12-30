@@ -36,6 +36,8 @@ const pricingDesk = require("./pricing-desk-fixture.cjs").createPricingDesk({ ca
 const clubSaves = [];
 let trackingFeed = [];
 let homeLayout = { cards: [], goal: null };
+// How the server answers her saved home cards: refused while `fail`, waiting while `held` (a promise).
+const homeRead = { fail: false, held: null };
 const statement = { balance: 120000, held: 20000, settings: { enabled: true, min: 100, note: "" }, entries: [
   { id: 52, kind: "admin_reward", amount: 20000, at: new Date().toISOString(), reason: "تحقيق الهدف" },
   { id: 51, kind: "order_profit", amount: 50000, at: new Date().toISOString(), order_no: 103 },
@@ -334,7 +336,10 @@ const server = http.createServer((q, r) => {
         return j(result?.data ?? null, result?.status ?? 200);
       }
     }
-    if (u.pathname.endsWith("/marketer_home_preferences")) return j(homeLayout);
+    if (u.pathname.endsWith("/marketer_home_preferences")) {
+      await homeRead.held;
+      return homeRead.fail ? j({ message: "unavailable" }, 500) : j(homeLayout);
+    }
     if (u.pathname.endsWith("/marketer_save_home_preferences") || u.pathname.endsWith("/marketer_save_home_layout")) {
       if (draftsReview?.failHome) { draftsReview.failHome--; return j({ message: "unavailable" }, 503); }
       const {p_cards, p_goal, p_smart} = JSON.parse(r.request().postData());
@@ -1138,7 +1143,35 @@ const server = http.createServer((q, r) => {
   await page.getByRole("heading", { name: "تخصيص بطاقتي", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "رصيد النقاط والمكافآت", exact: true }).waitFor();
   await shot("02c-account-card");
+  // Her saved cards could not be read: the settings never offer the default order as hers (a save would replace what she
+  // chose), they say so and read again; what she saved arrives in place, with nothing counted as a change.
+  homeRead.fail = true;
   await page.reload();
+  await page.getByRole("button", { name: "الإعدادات", exact: true }).click();
+  await page.getByRole("button", { name: "تخصيص بطاقات الرئيسية", exact: true }).click();
+  await page.getByText("تعذّر تحميل بطاقاتك المحفوظة. تحقّقي من الاتصال وأعيدي المحاولة.", { exact: true }).waitFor({ timeout: 10000 });
+  // The settings page behind the sheet has switches of its own, so the sheet's are looked for by name.
+  const firstCards = page.getByRole("switch", { name: /^(متابعة التوصيل المباشرة|آخر طلباتي|الأهم أولاً)$/ });
+  assert.equal(await firstCards.count(), 0, "no card can be changed before her saved order is known");
+  assert.equal(await page.getByRole("button", { name: "استعادة ترتيب البطاقات الافتراضي", exact: true }).count(), 0);
+  await shot("02d-home-cards-unread");
+  let releaseHomeRead;
+  homeRead.fail = false;
+  homeRead.held = new Promise((resolve) => { releaseHomeRead = resolve; });
+  await page.getByRole("button", { name: "إعادة المحاولة", exact: true }).click();
+  await page.getByRole("progressbar", { name: "جارٍ تحميل بطاقاتك", exact: true }).waitFor();
+  assert.equal(await firstCards.count(), 0, "nor while it is being read");
+  await shot("02e-home-cards-reading");
+  releaseHomeRead();
+  homeRead.held = null;
+  await page.getByRole("switch", { name: "آخر طلباتي", exact: true }).waitFor();
+  assert.equal(await page.getByRole("switch", { name: "آخر طلباتي", exact: true }).isChecked(), true);
+  assert.equal(await page.getByRole("switch", { name: "رصيدي المالي", exact: true }).isChecked(), false, "her saved choice, not the default one");
+  assert.equal(await page.getByRole("textbox", { name: "عدد الطلبات المسلّمة المستهدف شهرياً" }).inputValue(), "5");
+  assert.equal(await page.getByTestId("changes-bar").count(), 0, "what arrives is not a change of hers");
+  await shot("02f-home-cards-read");
+  await page.getByRole("button", { name: "إغلاق", exact: true }).click();
+  await page.getByRole("heading", { name: "تخصيص بطاقات الرئيسية", exact: true }).waitFor({ state: "hidden" });
   await account.click();
   await page.getByRole("button", { name: "تخصيص بطاقتي", exact: true }).click();
   assert.equal(await page.getByRole("switch", { name: "إظهار ربح الطلبات الجارية في بطاقتي", exact: true }).isChecked(), true,
