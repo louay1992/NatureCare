@@ -190,6 +190,7 @@ const fs = require("node:fs/promises");
       );
       await page.close();
     }
+    await require("./plus-ticket-browser.cjs")(browser);
   } finally {
     await browser.close();
   }
