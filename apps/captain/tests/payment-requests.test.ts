@@ -3,7 +3,7 @@
 // the server's own words, and describe each state.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keepForPickups, lostReply,
+import { foundAmong, keepForPickups, lostReply,
   draftErrors, firstDraftError, noteNeed, parseAmount, proofFileName, proofNeed, requestRefusal, requestRoom, requestState,
   requestTitle, showScope, submitPayload, submittedText, validRequestsPage, visibleRows,
   type PaymentRequestRow, type RequestDraft,
@@ -97,6 +97,17 @@ test("payment requests: a lost reply is told apart from a refusal, so the same r
   assert.equal(lostReply(new Error("TypeError: Failed to fetch")), true);
   assert.equal(lostReply(new Error("المبلغ يتجاوز رصيدك المطلوب حالياً (100,000)")), false);
   assert.equal(lostReply(new Error("boom")), false);
+});
+
+test("payment requests: his list answers for a request whose own answer never came", () => {
+  const transfer = (no: number, extra: Partial<PaymentRequestRow> = {}) => row(no, { method: "shamcash", tsa_managed: true, ...extra });
+  const cash = { id: "r9", electronic: false, scope: "delivery" as const }, sham = { ...cash, electronic: true };
+  assert.equal(foundAmong([row(1), row(2)], cash), undefined, "not there: it is still not known");
+  assert.equal(foundAmong([row(1), row(9, { status: "approved" })], cash)?.request_no, 9);
+  assert.equal(foundAmong([transfer(4)], sham)?.request_no, 4, "the server may keep it under a number of its own: one transfer stands on a custody");
+  assert.equal(foundAmong([transfer(4, { status: "approved" })], sham), undefined, "an earlier transfer that ended is not the answer");
+  assert.equal(foundAmong([transfer(4, { scope: "shipping" })], sham), undefined, "the other custody has its own");
+  assert.equal(foundAmong([transfer(4)], cash), undefined, "a transfer is no answer about cash");
 });
 
 test("payment requests: what the pickups he still has to pay need from his custody is told before he settles it all", () => {

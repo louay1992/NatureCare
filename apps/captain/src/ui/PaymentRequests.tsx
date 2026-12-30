@@ -1,7 +1,7 @@
 // «ما سدّدته للإدارة»: what he recorded and its decisions, settling with the administration, a work expense, and one payment whole. Only a
 // server-enabled electronic transfer goes to tsa_payment; its status and receipt come from the original intent. Transfers with a photo, cash and
 // expenses keep their own calls. Whatever he sends carries one reference until the form changes, so asking again never records it twice.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Linking, Modal, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import type { TsaIntent } from "@naturecare/ui/src/shamCash";
@@ -11,7 +11,7 @@ import type { api as captainApi } from "../services/api";
 import { useLiveRevision } from "../services/liveBus";
 import { countAr, type CountForms } from "../domain/arabic";
 import {
-  applicableScope, draftErrors, firstDraftError, keepForPickups, lostReply, noteLabel, notePlaceholder, parseAmount, proofNeed, requestRefusal, requestRoom, rowState, showScope, submittedText, transferMethods,
+  applicableScope, draftErrors, firstDraftError, foundAmong, keepForPickups, lostReply, noteLabel, notePlaceholder, parseAmount, proofNeed, requestRefusal, requestRoom, rowState, showScope, submittedText, transferMethods,
   type DraftField, type PaymentProof, type PaymentRequestRow, type PaymentRequestsPage, type RequestDraft, type RequestKind, type RequestScope, type TransferMethod,
 } from "../domain/payment-requests";
 import type { Withdrawal } from "../domain/types";
@@ -57,9 +57,9 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
   const [source, setSource] = useState<"personal" | "other">("personal"), reviewed = useRef("");
   const [draft, setDraft] = useState<RequestDraft>(() => simulation ? { ...blankDraft(), method: "shamcash", amount: "25000" } : blankDraft(start === "expense" ? "expense" : "transfer"));
   const [photo, setPhoto] = useState<Photo>({ phase: "idle" }), [shown, setShown] = useState(false), [sending, setSending] = useState(false), [refusal, setRefusal] = useState("");
-  // Sent, and no answer came: nothing on the form changes until the same request was asked about.
+  // Sent, and no answer came: nothing on the form changes until the same request was asked about, or his list shows it.
   const [unsure, setUnsure] = useState(false), [done, setDone] = useState<PaymentRequestRow | null>(null);
-  const requestId = useRef(randomUUID()), submitting = useRef(false), mounted = useRef(true);
+  const requestId = useRef(randomUUID()), submitting = useRef(false), mounted = useRef(true), asked = useRef<Parameters<typeof foundAmong>[1] | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const uploading = photo.phase === "uploading";
   useEffect(() => { onBusy?.(sending || uploading); }, [sending, uploading, onBusy]);
@@ -76,14 +76,27 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
   }, [api]);
   useEffect(() => { let live = true; queueMicrotask(() => { if (live) void load(); }); return () => { live = false; }; }, [load, revision]);
   useBackOnline(readonly, !!loadError, () => void load());
+  const settle = useEffectEvent((rows: PaymentRequestRow[]) => {
+    const found = asked.current && !submitting.current ? foundAmong(rows, asked.current) : undefined;
+    if (!found) return;
+    // It had arrived: this payment is where it belongs, and the form is free for another.
+    asked.current = null; requestId.current = randomUUID();
+    setUnsure(false); setRefusal(""); setPhoto({ phase: "idle" }); setShown(false);
+    setDraft(found.tsa_managed ? { ...blankDraft(), method: "shamcash", scope: found.scope } : blankDraft(found.kind));
+    if (!found.tsa_managed) { setDone(found); if (stack[stack.length - 1].at === "form") replace({ at: "one", id: found.id, fresh: true }); }
+    onNotice?.(found.kind === "expense" ? "مصروفك مسجّل، والردّ وحده تأخّر." : "دفعتك مسجّلة، والردّ وحده تأخّر.");
+    onChanged?.();
+  });
+  useEffect(() => { if (page) settle(page.rows); }, [page]);
 
   const balance = page?.balance, scope = balance ? applicableScope(balance, draft.scope) : draft.scope, room = balance ? requestRoom(balance, scope) : 0;
   const method = draft.kind === "transfer" ? draft.method : null, electronic = method === "shamcash" && page?.tsa_enabled === true;
   const unavailable = electronic && page?.tsa_online !== true, unlinked = electronic && !page?.tsa_primary;
   const draftNow = { ...draft, scope, note: electronic ? "" : draft.note, proof: !electronic && photo.phase === "done" };
   const value = parseAmount(draft.amount), rows = page?.rows ?? [], reserved = electronic ? rows.find((r) => r.tsa_managed && r.status === "pending" && r.scope === scope) : undefined;
-  const lost = unsure && !reserved;
+  const lost = unsure;
   const edit = (next: Partial<RequestDraft>) => {
+    if (lost) return;
     setDraft((d) => ({ ...d, ...next }));
     setRefusal("");
     // A new request after a changed form: a lost reply's retry keeps the reference only while the form is unchanged.
@@ -94,6 +107,8 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
   const back = () => { if (stack.length > 1) setStack((all) => all.slice(0, -1)); else onBack?.(); };
   useInnerBack(busy && stack.length === 1 ? still : null);
   const form = (kind: RequestKind, from?: PaymentRequestRow) => {
+    // What has no answer yet comes before anything new: its own form opens, as it was sent.
+    if (lost) { const first: View_ = { at: "form", kind: draft.kind }; if (from) replace(first); else open(first); return; }
     if (from || kind !== draft.kind) {
       // Another kind of payment is another page: nothing of the first is carried into it.
       edit(from ? { kind, method: kind === "expense" ? null : from.method, amount: String(from.amount), note: from.note ?? "", scope: from.scope } : { ...blankDraft(kind), scope: draft.scope });
@@ -138,38 +153,42 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
     if (!review) { reviewed.current = key; setReview(true); return; }
     void transmit();
   }
-  /** Sends what stands on the form, or asks about it again under the same reference. */
+  /** Sends what stands on the form, or asks about it again exactly as it was sent: the same reference, way and custody. */
   async function transmit() {
     if (submitting.current) return;
     submitting.current = true;
-    setSending(true); setRefusal("");
+    const sent = asked.current ?? { id: requestId.current, electronic, scope };
+    setSending(true);
+    if (!asked.current) setRefusal("");
     try {
-      if (electronic) {
-        const next = await api.tsaPayment("create", { kind: "captain", source, id: requestId.current, amount: value!, scope });
+      if (sent.electronic) {
+        const next = await api.tsaPayment("create", { kind: "captain", source, id: sent.id, amount: value!, scope: sent.scope });
         if (!mounted.current) return;
-        if (!next || next.kind !== "captain" || !next.id || next.scope !== scope || Number(next.amount) !== value) throw Error("تعذّر التحقق من طلبك. راجع دفعاتك ولا تُعد التحويل.");
-        setPayment({ initial: next }); setUnsure(false);
+        // An answer about something else says nothing of his payment: it is as good as none.
+        if (!next || next.kind !== "captain" || !next.id || next.scope !== sent.scope || Number(next.amount) !== value) throw Object.assign(Error("تعذّر التحقق من طلبك. راجع دفعاتك ولا تُعد التحويل."), { unsure: true });
+        setPayment({ initial: next }); setUnsure(false); setRefusal(""); asked.current = null;
         setDraft(simulation ? { ...blankDraft(), method: "shamcash" } : blankDraft()); setPhoto({ phase: "idle" }); setShown(false);
         requestId.current = randomUUID();
         onChanged?.();
         void load();
         return;
       }
-      const row = await api.submitPaymentRequest(requestId.current, draftNow, photo.proof?.id ?? null);
+      const row = await api.submitPaymentRequest(sent.id, { ...draftNow, scope: sent.scope }, photo.proof?.id ?? null);
       if (!mounted.current) { onNotice?.(submittedText(row)); return; }
       haptic("success");
       AccessibilityInfo.announceForAccessibility?.(submittedText(row));
-      setDone(row); setUnsure(false); replace({ at: "one", id: row.id, fresh: true });
+      setDone(row); setUnsure(false); setRefusal(""); asked.current = null; replace({ at: "one", id: row.id, fresh: true });
       setDraft(blankDraft(draft.kind)); setPhoto({ phase: "idle" }); setShown(false);
       requestId.current = randomUUID();
       onChanged?.();
       void load();
     } catch (e) {
-      const text = requestRefusal(e);
+      const text = requestRefusal(e), unknown = lostReply(e) || (e as { unsure?: boolean }).unsure === true;
       if (!mounted.current) { onNotice?.(text, true); return; }
-      if (electronic) void load();
+      asked.current = unknown ? sent : null;
+      if (sent.electronic) void load();
       haptic("error");
-      setUnsure(lostReply(e)); setRefusal(text); places.top();
+      setUnsure(unknown); setRefusal(text); places.top();
       AccessibilityInfo.announceForAccessibility?.(text);
     } finally { submitting.current = false; if (mounted.current) { setReview(false); setSending(false); } }
   }
@@ -208,7 +227,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
         ) : (
           <PaymentForm api={api} page={page} draft={{ ...draft, scope }} value={value} room={room} electronic={electronic} unavailable={unavailable} unlinked={unlinked} reserved={reserved} lost={lost} source={source} simulated={!!simulation} pickups={pickups}
             errors={shown ? draftErrors(draftNow, balance, electronic) : {}} photo={photo} setPhoto={setPhoto} hidden={hidden} currency={currency} readonly={readonly} sending={sending} refusal={refusal} places={places} back={away} backLabel={stack.length > 1 ? undefined : backLabel}
-            onEdit={edit} onSource={(next) => { setSource(next); requestId.current = randomUUID(); }} onMethod={(next) => { if (draft.method !== next) { edit({ method: next }); setPhoto({ phase: "idle" }); } }}
+            onEdit={edit} onSource={(next) => { if (!lost) { setSource(next); requestId.current = randomUUID(); } }} onMethod={(next) => { if (draft.method !== next) { edit({ method: next }); setPhoto({ phase: "idle" }); } }}
             onSend={send} onLink={() => { setLinkError(""); setLinking(true); }} onRefresh={load} />
         )}
       </InnerPages>
@@ -217,8 +236,8 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
       {!!payment && (
         <Modal visible transparent onRequestClose={() => { if (!submitting.current) setPayment(null); }}>
           <ManagedPaymentSheet request={api.tsaPayment} simulation={simulation} source={payment} hidden={hidden} readonly={readonly}
-            // Back from the payment he sees it among what he settled.
-            onClose={() => { setPayment(null); if (v.at === "form") replace({ at: "list" }); }}
+            // Back from the payment he sees it among what he settled: the list he came from, or one of its own.
+            onClose={() => { setPayment(null); if (v.at !== "form") return; if (stack[stack.length - 2]?.at === "list") back(); else replace({ at: "list" }); }}
             onUpdated={() => { onChanged?.(); void load(); }} />
         </Modal>
       )}
@@ -299,7 +318,7 @@ function PaymentForm({ api, page, draft, value, room, electronic, unavailable, u
       {simulated && <Note icon="info" tone="warn">محاكاة محلية، لا تحوّل أموالاً</Note>}
       {!!refusal && <Note testID="payment-refusal" icon={lost ? "clock" : "unavailable"} tone="bad" alert title={lost ? "أرسلتها ولم يصل الردّ" : it ? "لم يُسجَّل المصروف" : "لم تُسجَّل الدفعة"}>{lost ? "قد تكون وصلت إلى الإدارة. تحقّق من نتيجتها قبل أي خطوة أخرى، فلا تُسجَّل مرتين." : refusal}</Note>}
       <View pointerEvents={lost || sending ? "none" : "auto"} accessibilityElementsHidden={lost} importantForAccessibility={lost ? "no-hide-descendants" : "auto"} style={{ gap: 18, opacity: lost ? 0.55 : 1 }}>
-        {it ? <>{note}{amount}{photoPart}{scopes}</> : <>{scopes}{methods}{wallet}
+        {it ? <>{note}{amount}{photoPart}{scopes}</> : <>{/* What stands comes first: it is where the button leads. */}{!!reserved && wallet}{scopes}{methods}{!reserved && wallet}
           {!stopped && !unread && <>{amount}{low && <Note testID="payment-low" icon="info" tone="warn" title="انتبه لطلبات القبض">{`عندك ${countAr(pickups.length, NEED)} عهدة ${m(keep.need)}. إن سدّدت هذا المبلغ قبلها فلن تكفي.`}</Note>}{photoPart}{note}{sources}</>}
           {unread && amount}</>}
       </View>
