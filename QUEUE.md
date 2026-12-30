@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 99,
+  "revision": 100,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -647,17 +647,34 @@
     "session": "session_01FZihCUP3gMLSzRSt8VZAGo",
     "orderId": "NC-ORDER-20261230-04",
     "owner": "claude",
-    "pr": null,
+    "pr": 667,
     "branch": "claude/home-layout-safe",
     "base": "2fb40f22c03be718c750ee89c947b6a5e6506bd4",
     "previousHead": "ec6c33103719f61f765fbd878006c6bc43ed292f",
     "head": "ec6c33103719f61f765fbd878006c6bc43ed292f",
     "round": "NC-20261230-01",
     "action": "open",
-    "state": "reserved",
+    "state": "running",
     "title": "لا يُحفظ الترتيب الأصلي لبطاقات الرئيسية فوق ترتيبها",
     "migration": null,
-    "reservedAt": "2026-12-30T19:08:03+03:00"
+    "reservedAt": "2026-12-30T19:08:03+03:00",
+    "pushedAt": "2026-12-30T19:08:56+03:00",
+    "runs": [
+      52788094114,
+      52788094150,
+      52788094157,
+      52788094163,
+      52788094234,
+      52788094248,
+      52788094252,
+      52788094275,
+      52788094282,
+      52788094313,
+      52788094340,
+      52788094373,
+      52788094395,
+      52788094468
+    ]
   },
   "history": [
     {
