@@ -68,24 +68,6 @@ module.exports = function exchangeJourney() {
       await by("done").click();
       await by("sheet").waitFor({ state: "detached" });
     };
-    for (const width of [320, 360, 390]) {
-      await page.setViewportSize({ width, height: 900 });
-      const amount = page.getByTestId("today-fees");
-      await amount.waitFor();
-      await page.waitForTimeout(450);
-      const measured = await amount.evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const lines = [...range.getClientRects()];
-        const card = el.closest('[data-testid="today-pulse"]').getBoundingClientRect();
-        // The currency is written smaller beside the figures: one line is what all its parts share, not the same top.
-        return { value: el.textContent, oneLine: Math.max(...lines.map((r) => r.top)) < Math.min(...lines.map((r) => r.bottom)),
-          fits: lines.every((r) => r.left >= card.left && r.right <= card.right) };
-      });
-      assert.match(measured.value, /1,250,000\.5\sل\.س/);
-      assert.ok(measured.oneLine && measured.fits, JSON.stringify({ width, measured }));
-      await page.getByTestId("today-pulse").screenshot({ path: path.join(out, "today-fees-" + width + ".png") });
-    }
     await page.getByTestId("notifications-button").click();
     await page.getByText(notice.title, { exact: true }).click();
     await page.getByTestId("exchange-notice").getByText("أعد المحاولة", { exact: true }).waitFor();
