@@ -11,7 +11,7 @@
 ```json
 {
   "protocol": "NC-CI/1",
-  "revision": 119,
+  "revision": 120,
   "frozen": false,
   "handshake": {
     "round": "NC-20261230-01",
@@ -880,7 +880,7 @@
     "head": "ec61e33227e9baa279f094d667ccd0e9c947900e",
     "round": "NC-20261230-01",
     "action": "push",
-    "state": "running",
+    "state": "merged",
     "title": "لا يُحفظ الترتيب الأصلي لبطاقات الرئيسية فوق ترتيبها",
     "migration": null,
     "reservedAt": "2026-12-30T19:56:31+03:00",
@@ -922,7 +922,9 @@
         "result": "انتهت كلها. فشلت journeys (monthly) وحدها: زهرة Plus تلتقط اللمس، وعيبها موجود على main."
       }
     ],
-    "pushedAt": "2026-12-30T19:56:36+03:00"
+    "pushedAt": "2026-12-30T19:56:36+03:00",
+    "mergedAt": "2026-12-30T20:42:18+03:00",
+    "merge": "2d267f47cb0fc6057bbcd079288fc704a5bc6034"
   },
   "history": [
     {
