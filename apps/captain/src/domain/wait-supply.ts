@@ -20,7 +20,7 @@ export interface OrderWaitLine {
   product_id: string; name: string; qty: number; route: WaitRoute; source_captain: WaitCaptain | null; source_name: string | null;
 }
 
-export const waitTitle = "بانتظار توفّر · موافقة المسوّقة";
+export const waitTitle = "بانتظار توفّر، بموافقة المسوّقة";
 export const readyTitle = "تم تأكيد توفّر المنتجات";
 export const MAIN_WAREHOUSE = "المستودع الرئيسي";
 

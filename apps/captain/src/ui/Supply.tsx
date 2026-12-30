@@ -1,424 +1,186 @@
-import { forecast } from "../domain/replenish";
-import { readConsumption } from "../services/replenish";
-import { BarcodeScanner, type ScanOutcome } from "./BarcodeScanner";
-import { normalizeBarcode } from "../domain/stock";
-import { useLiveRevision } from "../services/liveBus";
-// «طلب المنتج من مسؤول التوريد»: every low and out product of the captain's warehouse, by state, with the orders and
-// pieces waiting for it, urgent rows first and marked. He picks what to ask for and how much; the request is recorded
-// for the console (idempotent per request id) and shared as an Arabic PDF or a WhatsApp message.
+// «طلب من الشركة»: what his warehouse lacks, in two parts: what needs asking for (orders that wait first) and what is on its way already. He
+// says how much; the request is recorded for the console under one id for one content, and shared as an Arabic PDF or a WhatsApp message.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Modal, Linking, Platform, Pressable, ScrollView, Share, TextInput, View } from "react-native";
+import { Linking, Platform, Share, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import * as Print from "expo-print";
-import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
-import { Landing, MeaningBadge, Segmented, SkeletonBlock, SkeletonList, StateGlyph } from "@naturecare/ui";
-import { Button, Icon, Sheet, Text, useMotion, useTheme } from "./primitives";
-import { useAnimatedValue } from "./animation";
-import { StateButton } from "./StateButton";
-import { api } from "../services/api";
-import {
-  etaLabel, filterRows, initialPicks, requestItems, requestStatus, supplyFileName, supplyHtml, supplyText,
-  type SupplyFilter, type SupplyReport, type SupplyRequestRecord, type SupplyRow,
-} from "../domain/supply";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
+import { Facts, Field, GoodsCount, GoodsRow, Ground, L, LeafButton, Note, PageScroll, PaperPage, Row, Rows, Segments, useLeaf, useToast, type GoodsBit, unbroken } from "@naturecare/ui";
+import { api, NetworkError } from "../services/api";
+import { useLiveRevision } from "../services/liveBus";
+import { readConsumption } from "../services/replenish";
+import { countAr, kinds, kindsOf, pieces, piecesOf } from "../domain/goods";
+import { when } from "../domain/operations34";
+import { forecast } from "../domain/replenish";
+import { normalizeBarcode } from "../domain/stock";
+import { etaLabel, requestItems, requestStatus, suggestedPicks, supplyFileName, supplyHtml, supplyParts, supplyText, type SupplyReport, type SupplyRequestRecord, type SupplyRow } from "../domain/supply";
+import type { ScanOutcome } from "./BarcodeScanner";
+import { GoodsSkeleton, LinesSkeleton, NotLoaded, NotMore, pictureById, pictured, said } from "./goodsParts";
+import { Win } from "./InnerPage";
+import { GoodsPicker, type PickItem } from "./Picker";
+import { Empty } from "./primitives";
 
-const native = Platform.OS !== "web";
+const native = Platform.OS !== "web", MOST = 100000, LINES = 150;
+const ORDERS_WAIT = { one: "طلب واحد ينتظره", two: "طلبان ينتظرانه", few: "طلبات تنتظره", many: "طلباً ينتظره" };
+type Item = PickItem & { row: SupplyRow };
+type Send = { is: "idle" | "saving" } | { is: "refused" | "unknown"; why: string };
+// What he chose and has not sent waits for him while the app is open.
+let kept = { of: "", picks: {} as Record<string, number>, note: "" };
 
-function Stat({ label, value, tone, testID }: { label: string; value: number; tone: "danger" | "warning" | "info" | "neutral"; testID?: string }) {
-  const { colors } = useTheme();
-  const ink = tone === "danger" ? colors.red : tone === "warning" ? colors.warning : tone === "info" ? colors.info : colors.text;
-  const fill = tone === "danger" ? colors.dangerFill : tone === "warning" ? colors.warningFill : tone === "info" ? colors.infoFill : colors.soft;
-  return (
-    <View testID={testID} accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, minWidth: 0, borderRadius: 14, backgroundColor: fill, paddingVertical: 8, paddingHorizontal: 10 }}>
-      <Text style={{ fontSize: 20, lineHeight: 30, fontWeight: "700", color: ink, fontVariant: ["tabular-nums"] }}>{value}</Text>
-      <Text numberOfLines={1} style={{ fontSize: 12, lineHeight: 20, color: ink }}>{label}</Text>
-    </View>
-  );
-}
-
-/** A square check that fills and draws its mark (scale pop), instantly under reduced motion. */
-function Check({ on }: { on: boolean }) {
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const v = useAnimatedValue(on ? 1 : 0);
-  useEffect(() => {
-    if (motion) Animated.spring(v, { toValue: on ? 1 : 0, speed: 26, bounciness: on ? 12 : 0, useNativeDriver: native }).start();
-    else v.setValue(on ? 1 : 0);
-  }, [on, motion, v]);
-  return (
-    <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: on ? colors.action : colors.field, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-      <Animated.View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.action, opacity: v }} />
-      <Animated.View style={{ transform: [{ scale: v }] }}><Icon name="check" size={16} color="#fff" /></Animated.View>
-    </View>
-  );
-}
-
-function QtyStepper({ name, value, onChange }: { name: string; value: number; onChange: (n: number) => void }) {
-  const { colors, s } = useTheme();
-  return (
-    <View style={[s.row, { gap: 6 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={"إنقاص كمية " + name} onPress={() => onChange(Math.max(1, value - 1))}
-        style={({ pressed }) => [s.iconButton, { width: 48, height: 48, backgroundColor: pressed ? colors.pressed : colors.soft }]}>
-        <Icon name="minus" size={16} />
-      </Pressable>
-      <TextInput accessibilityLabel={"الكمية المطلوبة من " + name} keyboardType="number-pad" selectTextOnFocus value={String(value)}
-        onChangeText={(t) => { const n = Number(t.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 6)); onChange(Math.min(100000,n > 0 ? n : 1)); }}
-        style={[s.input, { width: 64, textAlign: "center", paddingHorizontal: 6, minHeight: 40 }]} />
-      <Pressable accessibilityRole="button" accessibilityLabel={"زيادة كمية " + name} onPress={() => onChange(Math.min(100000, value + 1))}
-        style={({ pressed }) => [s.iconButton, { width: 48, height: 48, backgroundColor: pressed ? colors.pressed : colors.soft }]}>
-        <Icon name="plus" size={16} />
-      </Pressable>
-    </View>
-  );
-}
-
-function SupplyRowCard({ row, qty, index, onToggle, onQty, onTransfer }: {
-  row: SupplyRow; qty?: number; index: number; onToggle: () => void; onQty: (n: number) => void; onTransfer?: () => void;
-}) {
-  const { colors, s } = useTheme();
-  const picked = qty !== undefined;
-  const waiting = row.pending_orders > 0
-    ? `${row.pending_orders} طلب ينتظر · ${row.pending_qty} قطعة`
-    : "لا طلبات تنتظره";
-  return (
-    <Landing testID={"supply-row-" + row.product_id} from={{ y: 10 }} ms={240} delay={Math.min(index, 8) * 40} style={{
-      borderRadius: 16, borderWidth: 1, borderColor: row.urgent ? colors.red + "55" : colors.border,
-      backgroundColor: colors.card, overflow: "hidden" }}>
-      {row.urgent && <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 4, backgroundColor: colors.red }} />}
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: picked }} aria-checked={picked}
-        accessibilityLabel={`${row.name}، ${row.state === "out" ? "نفد" : "منخفض"}${row.urgent ? "، عاجل" : ""}، متاح ${row.available}، ${waiting}`}
-        onPress={onToggle} style={({ pressed }) => [s.row, { gap: 10, padding: 12, paddingRight: row.urgent ? 16 : 12, opacity: pressed ? 0.8 : 1, alignItems: "flex-start" }]}>
-        <View style={{ paddingTop: 4 }}><Check on={picked} /></View>
-        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
-            <Text style={{ fontWeight: "700", fontSize: 15, flexShrink: 1 }}>{row.name}</Text>
-            {row.urgent && <MeaningBadge label="عاجل" meaning="problem" />}
-            <MeaningBadge label={row.state === "out" ? "نفد" : "منخفض"} meaning={row.state === "out" ? "problem" : "attention"} />
-          </View>
-          <Text style={{ fontSize: 13, color: colors.muted }}>
-            متاح <Text style={{ fontWeight: "700", color: colors.text }}>{row.available}</Text>
-            {row.reserved ? ` · محجوز ${row.reserved}` : ""} · {waiting}
-          </Text>
-          {row.short > 0 && (
-            <Text style={{ fontSize: 13, fontWeight: "700", color: colors.red }}>ينقص {row.short} لتغطية الطلبات{row.eta ? " · " + etaLabel(row.eta) : ""}</Text>
-          )}
-        </View>
-      </Pressable>
-      {(row.transfer || picked) && (
-        <View style={[s.row, { gap: 8, paddingHorizontal: 12, paddingBottom: 12, paddingRight: row.urgent ? 16 : 12, flexWrap: "wrap", justifyContent: "space-between" }]}>
-          {row.transfer ? (
-            <Pressable accessibilityRole="button" disabled={!onTransfer} onPress={onTransfer}
-              accessibilityLabel={`مناقلة في الطريق رقم ${row.transfer.transfer_no}، ${row.incoming} قطعة`}
-              style={({ pressed }) => [s.row, { gap: 6, minHeight: 36, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.infoFill, opacity: pressed ? 0.75 : 1 }]}>
-              <Icon name="truck" size={14} color={colors.info} />
-              <Text style={{ fontSize: 12.5, fontWeight: "700", color: colors.info }}>في الطريق {row.incoming} · #{row.transfer.transfer_no}</Text>
-            </Pressable>
-          ) : <View />}
-          {picked && <QtyStepper name={row.name} value={qty!} onChange={onQty} />}
-        </View>
-      )}
-    </Landing>
-  );
-}
-
-type Phase = "edit" | "sent";
-
-export function SupplyScreen({ captain,warehouse,readonly, onBack, onTransfer }: { captain:string; warehouse?:string; readonly: boolean; onBack: () => void; onTransfer: (id?: string) => void }) {
-  const { colors, s } = useTheme();
-  const [report, setReport] = useState<SupplyReport | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<SupplyFilter>("all");
-  const [picks, setPicks] = useState<Record<string, number>>({});
-  const [note, setNote] = useState("");
-  const [phase, setPhase] = useState<Phase>("edit");
-  const [scanning,scan]=useState(false);
-  const [picker,openPicker]=useState(false),[sending,setSending]=useState(false);
-  const [limit,extend]=useState(30);
-  const [review,showReview]=useState(false),[search,setSearch]=useState("");
-  const [days,setDays]=useState<"3"|"7">("3");
-  const [suggestions,showSuggestions]=useState<Awaited<ReturnType<typeof readConsumption>>>();
-  const [why,explain]=useState("");
-  const revision=useLiveRevision("stock",!readonly&&phase==="edit");
-  const [stamp,setStamp]=useState(0);
-  const stale=revision!==stamp;
-  const [record, setRecord] = useState<SupplyRequestRecord | null>(null);
-  const [shareError, setShareError] = useState("");
-  const [sendError, setSendError] = useState("");
+export function SupplyScreen({ captain, warehouse, readonly, product, onBack, onTransfer }: { captain: string; warehouse?: string; readonly: boolean; /** Chosen before he came: from the product's own page. */ product?: string; onBack: () => void; onTransfer: (id?: string) => void }) {
+  const c = useLeaf(), toast = useToast(), mine = captain + ":" + warehouse, was = kept.of === mine ? kept : { picks: {}, note: "" };
+  const [report, setReport] = useState<SupplyReport | null>(null), [error, fail] = useState(""), [picks, setPicks] = useState<Record<string, number>>(was.picks), [note, setNote] = useState(was.note);
+  const [window, show] = useState<"" | "how" | "review" | "history">(""), [record, setRecord] = useState<SupplyRequestRecord | null>(null), [op, set] = useState<Send>({ is: "idle" }), [shareError, setShareError] = useState("");
+  const revision = useLiveRevision("stock", !readonly), [read, setRead] = useState(0), stale = !!report && revision !== read, asked = useRef(product), busy = useRef(false);
   // One id per content: a resend after a lost answer returns the first record; a changed request gets a new id.
   const requestId = useRef(randomUUID());
+  useEffect(() => { kept = { of: mine, picks, note }; }, [mine, picks, note]);
   const load = useCallback(async () => {
-    setLoading(true); setError("");
+    fail("");
     try {
-      const r = await api.supplyReport();
-      setReport(r);
-      setPicks((p) => (Object.keys(p).length ? p : initialPicks(r.rows)));
-    } catch (e) { setError((e as Error).message || "تعذّر تحميل تقرير التوريد"); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => { if (active) void load(); });
-    return () => { active = false; };
-  }, [load]);
-  const rows = useMemo(() => {
-    if(!report)return [];
-    const key=search.trim().toLowerCase();
-    return filterRows(report.rows,filter).filter(r=>!key||r.name.toLowerCase().includes(key)||r.barcode?.includes(normalizeBarcode(key)));
-  }, [report, filter,search]);
-  const projection=useMemo(()=>{
-    if(!report||!suggestions||stale)return;
-    try{return forecast(report,suggestions.moves,suggestions.requests,days==="3"?3:7)}
-    catch{return null}
-  },[days,report,suggestions,stale]);
-  const [batchIndex,setBatch]=useState(0);
-  const uncovered=projection?.filter(p=>p.qty>0)||[];
-  const batch=uncovered.slice(batchIndex,batchIndex+5);
-  const suggest=async()=>{
-    explain("");showSuggestions(undefined);setBatch(0);
-    try{
-      const latest=await api.supplyReport();
-      const values=await readConsumption(captain,warehouse,latest.generated_at);
-      const valid=new Set(latest.rows.map(r=>r.product_id));
-      if(Object.keys(picks).some(id=>!valid.has(id)))throw Error("تغيّرت قائمة النواقص. أعد فتح التوريد لمراجعتها.");
-      setReport(latest);setStamp(revision);showSuggestions(values);
-    }catch(e){explain((e as Error).message);throw e}
+      const next = await api.supplyReport(), known = new Set(next.rows.map((r) => r.product_id)), wanted = next.rows.find((r) => r.product_id === asked.current);
+      setReport(next); setRead(revision);
+      // What is no longer short leaves the request, and what he came for is in it.
+      setPicks((all) => ({ ...(wanted ? suggestedPicks([wanted]) : null), ...Object.fromEntries(Object.entries(all).filter(([id]) => known.has(id))) }));
+      asked.current = undefined;
+    } catch (e) { fail(said(e)); }
+  }, [revision]);
+  const first = useRef(load);
+  useEffect(() => { const timer = setTimeout(() => void first.current(), 0); return () => clearTimeout(timer); }, []);
+  const rows = useMemo<Item[] | null>(() => report && report.rows.map((row) => ({ id: row.product_id, name: row.name, barcode: row.barcode, ...pictured(row.product_id), row })), [report]);
+  const parts = useMemo(() => {
+    if (!report || !rows) return null;
+    const { needs, coming } = supplyParts(report.rows), item = (r: SupplyRow) => rows.find((x) => x.row === r)!;
+    return { needs: needs.map(item), coming: coming.map(item) };
+  }, [report, rows]);
+  const items = requestItems(picks), total = items.reduce((n, x) => n + x.qty, 0), locked = readonly || op.is === "saving" || op.is === "unknown";
+  const change = (next: Record<string, number>) => { setPicks(next); requestId.current = randomUUID(); if (op.is === "refused") set({ is: "idle" }); };
+  const put = (item: { id: string }, n: number) => { const next = { ...picks }; if (n > 0) next[item.id] = Math.min(MOST, n); else delete next[item.id]; change(next); };
+  const onCode = async (code: string): Promise<ScanOutcome> => {
+    const found = report?.rows.filter((r) => r.barcode && normalizeBarcode(r.barcode) === code) ?? [];
+    if (found.length !== 1) return { kind: "missing", title: "ليس ضمن ما ينقصك", detail: "يُطلب من هنا ما نفد أو قارب على النفاد في مستودعك." };
+    const row = found[0], n = picks[row.product_id] || 0;
+    if (n >= MOST || (!n && items.length >= LINES)) return { kind: "missing", title: "بلغت الحدّ الأقصى للطلب" };
+    change({ ...picks, [row.product_id]: n + 1 });
+    return { kind: "added", title: "أُضيف " + row.name, detail: `صار المطلوب ${pieces(n + 1)}. امسح التالي` };
   };
-  const items = requestItems(picks);
-  const pieces = items.reduce((a, i) => a + i.qty, 0);
-  const change = (next: Record<string, number>) => { setPicks(next); requestId.current = randomUUID(); };
-
-  async function scanProduct(code:string):Promise<ScanOutcome>{
-    const found=report?.rows.filter(r=>r.barcode&&normalizeBarcode(r.barcode)===code);
-    if(found?.length!==1)return {kind:"missing",title:"لا يوجد تطابق فريد في تقرير النواقص"};
-    const row=found[0],id=row.product_id;
-    if((picks[id]||0)>=100000||(!picks[id]&&items.length>=150))return {kind:"missing",title:"بلغت الحدّ الأقصى للطلب"};
-    change({...picks,[id]:(picks[id]||0)+1});
-    return {kind:"added",title:row.name,detail:"المطلوب "+((picks[id]||0)+1)};
-  }
-
+  const bits = ({ row }: Item): (GoodsBit | false)[] => [
+    row.available > 0 ? `متاح ${row.available}` : { text: "لا متاح", tone: "bad" },
+    row.short > 0 && { text: `ينقص ${row.short} لتغطية الطلبات${row.eta ? `، ${etaLabel(row.eta)}` : ""}`, tone: "warn", strong: true },
+    row.pending_orders > 0 && row.short <= 0 && countAr(row.pending_orders, ORDERS_WAIT),
+    row.incoming > 0 && { text: `${row.incoming} في الطريق`, icon: "truck" },
+  ];
   async function sharePdf(r: SupplyRequestRecord) {
     setShareError("");
     const html = supplyHtml(r, { low: report?.low ?? 3 });
     try {
       if (!native) { await Print.printAsync({ html }); return; }
-      const { uri } = await Print.printToFileAsync({ html, base64: false });
-      const target = FileSystem.cacheDirectory + supplyFileName(r);
+      const { uri } = await Print.printToFileAsync({ html, base64: false }), target = FileSystem.cacheDirectory + supplyFileName(r);
       await FileSystem.moveAsync({ from: uri, to: target }).catch(() => {});
       const file = (await FileSystem.getInfoAsync(target).catch(() => ({ exists: false }))).exists ? target : uri;
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file, { mimeType: "application/pdf", dialogTitle: `طلب توريد #${r.request_no}`, UTI: "com.adobe.pdf" });
       else throw Error("المشاركة غير متاحة على هذا الجهاز");
-    } catch (e) { setShareError((e as Error).message || "تعذّر إنشاء الملف"); }
+    } catch (e) { setShareError(e instanceof Error && e.message ? e.message : "تعذّر إنشاء الملف"); }
   }
   async function shareWhatsApp(r: SupplyRequestRecord) {
     setShareError("");
-    const text = supplyText(r);
-    const url = "whatsapp://send?text=" + encodeURIComponent(text);
-    try {
-      if (native && (await Linking.canOpenURL(url))) await Linking.openURL(url);
-      else await Share.share({ message: text });
-    } catch { setShareError("تعذّرت المشاركة. حاول مجدداً."); }
+    const text = supplyText(r), url = "whatsapp://send?text=" + encodeURIComponent(text);
+    try { if (native && (await Linking.canOpenURL(url))) await Linking.openURL(url); else await Share.share({ message: text }); }
+    catch { setShareError("تعذّرت المشاركة. حاول مجدداً."); }
   }
   async function send() {
-    if(sending||readonly)return;
-    setSendError("");setSending(true);
-    let r: SupplyRequestRecord;
-    try { r = await api.supplyRequest(requestId.current, items, note); }
-    catch (e) { setSending(false);setSendError((e as Error).message || "تعذّر تسجيل الطلب. حاول مجدداً."); throw e; }
-    setRecord(r);
-    setPhase("sent");
-    if (native) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    requestId.current = randomUUID();
-    // The PDF follows at once on the phone: the share sheet opens with the file ready.
-    if (native) void sharePdf(r);
+    if (busy.current || readonly || !items.length || items.length > LINES) return;
+    busy.current = true; set({ is: "saving" });
+    try {
+      const r = await api.supplyRequest(requestId.current, items, note);
+      requestId.current = randomUUID();
+      setRecord(r); setPicks({}); setNote(""); set({ is: "idle" }); show("");
+      if (native) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      void load();
+      // The PDF follows at once on the phone: the share sheet opens with the file ready.
+      if (native) void sharePdf(r);
+    } catch (e) { set(e instanceof NetworkError ? { is: "unknown", why: "لا نعرف بعد هل وصل الطلب. أعد إرساله كما هو، ولن يتكرر." } : { is: "refused", why: said(e) }); }
+    finally { busy.current = false; }
   }
-
-  const header = (
-    <View style={[s.row, { gap: 8 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="رجوع" onPress={onBack} style={s.iconButton}><Icon name="back" size={20} /></Pressable>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text accessibilityRole="header" style={s.pageTitle}>طلب من مسؤول التوريد</Text>
-        {report && <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>{report.warehouse} · المنخفض {report.low} قطع أو أقل</Text>}
-      </View>
-    </View>
-  );
-
-  if (phase === "sent" && record) {
-    return (
-      <ScrollView contentContainerStyle={s.content} testID="supply-sent">
-        {header}
-        <View style={{ alignItems: "center", gap: 10, paddingVertical: 8 }} accessibilityLiveRegion="polite">
-          <StateGlyph meaning="done" size={64} />
-          <Text accessibilityRole="header" style={[s.pageTitle, { textAlign: "center" }]}>سُجّل طلب التوريد #{record.request_no}</Text>
-          <Text style={{ color: colors.muted, textAlign: "center" }}>وصل للإدارة في لوحة التحكم. شارك الملف مع مسؤول التوريد ليجهّز المناقلة.</Text>
-        </View>
-        <View style={{ borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 12, gap: 6 }}>
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text style={{ fontWeight: "700" }}>{record.items.length} منتج · {record.items.reduce((a, i) => a + i.qty, 0)} قطعة</Text>
-            <MeaningBadge label={requestStatus[record.status]} meaning="info" />
-          </View>
-          {record.urgent > 0 && <Text style={{ color: colors.red, fontWeight: "700", fontSize: 13 }}>منها {record.urgent} عاجلة لطلبات تنتظر</Text>}
-          {record.items.slice(0, 6).map((i) => (
-            <View key={i.product_id} style={[s.row, { gap: 6 }]}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i.urgent ? colors.red : colors.muted }} />
-              <Text style={{ flex: 1, fontSize: 13 }} numberOfLines={1}>{i.name}</Text>
-              <Text style={{ fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{i.qty}</Text>
-            </View>
-          ))}
-          {record.items.length > 6 && <Text style={{ fontSize: 12, color: colors.muted }}>و{record.items.length - 6} غيرها في الملف</Text>}
-        </View>
-        {!!shareError && <Text accessibilityRole="alert" style={{ color: colors.red }}>{shareError}</Text>}
-        <StateButton testID="supply-share-pdf" label="مشاركة ملف PDF" icon="share" doneLabel="جاهز" savingLabel="جارٍ إنشاء الملف…" onPress={() => sharePdf(record)} />
-        <Button testID="supply-share-wa" label="إرسال عبر واتساب" icon="wa" outline onPress={() => void shareWhatsApp(record)} />
-        <Button testID="supply-done" label="العودة" icon="back" outline onPress={onBack} />
-      </ScrollView>
-    );
-  }
-
-  const back=()=>{
-    if(sending)return;
-    if(scanning)scan(false);
-    else if(review)showReview(false);
-    else if(picker)openPicker(false);
-    else onBack();
-  };
-  const title=review?"مراجعة التوريد":picker?"اختيار أصناف":"طلب من مسؤول التوريد";
-  const footer=report&&!!report.rows.length&&!readonly&&<View style={{gap:5}}>
-    {!!sendError&&review&&<Text accessibilityRole="alert" style={{color:colors.red}}>{sendError}</Text>}
-    <Text testID="supply-selection" style={{fontSize:13,color:colors.muted,textAlign:"center"}}>
-      {items.length?`المحدد ${items.length} منتج · ${pieces} قطعة`:"اختر المنتجات التي تطلبها"}
-    </Text>
-    {items.length>150&&<Text accessibilityRole="alert" style={{color:colors.red}}>الحدّ 150 صنفاً في الطلب الواحد</Text>}
-    {review?<StateButton testID="supply-send" label="تسجيل الطلب وإنشاء PDF" icon="share" savingLabel="جارٍ التسجيل…" doneLabel="سُجّل"
-        disabled={!items.length||items.length>150} onPress={send}/>
-      :<Button testID="supply-review" icon="check" label={"مراجعة · "+items.length} disabled={!items.length||items.length>150}
-        onPress={()=>{setSendError("");showReview(true)}}/>}
-  </View>;
+  const history = report?.requests ?? [], needs = parts?.needs ?? [], untouched = needs.filter((x) => !picks[x.id]);
+  const tools = history.length ? <LeafButton testID="supply-open-history" kind="text" size="small" label="طلباتي" name="طلباتي من الشركة" onPress={() => show("history")} /> : undefined;
+  const title = "طلب من الشركة", sub = "طلب فقط، ولا يغيّر مخزونك";
   return (
-    <Modal visible transparent onRequestClose={back}>
-      <Sheet edge key={title} title={title} onClose={back} closeDisabled={sending} testID="supply-screen" footer={footer}>
-        {loading && !report ? (
-          <View style={{ gap: 12 }} testID="supply-loading">
-            <View style={[s.row, { gap: 8 }]}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1 }}><SkeletonBlock height={58} radius={14} /></View>)}</View>
-            <SkeletonList count={4} lines={2} amount={false} />
-          </View>
-        ) : error && !report ? (
-          <View style={{ alignItems: "center", gap: 10, paddingVertical: 16 }}>
-            <StateGlyph meaning="problem" size={48} />
-            <Text style={{ textAlign: "center" }}>{error}</Text>
-            <Button label="إعادة المحاولة" icon="refresh" outline onPress={() => void load()} />
-          </View>
-        ) : report && !report.rows.length ? (
-          <View testID="supply-empty" style={{ alignItems: "center", gap: 10, paddingVertical: 20 }}>
-            <StateGlyph meaning="done" size={56} />
-            <Text style={{ fontWeight: "700" }}>مستودعك مكتمل</Text>
-            <Text style={{ color: colors.muted, textAlign: "center" }}>لا منتجات منخفضة أو نافدة، ولا طلبات تنتظر مخزوناً.</Text>
-          </View>
-        ) : report && (
-          <>
-            {review?<View style={{gap:9}} pointerEvents={sending?"none":"auto"}>
-              <Text style={{fontWeight:"700"}}>{report.warehouse} · {items.length} صنف</Text>
-              {stale&&<Text style={{color:colors.warning}}>تغيّر المخزون منذ فتح التقرير. راجع الكميات قبل التسجيل.</Text>}
-              {report.rows.filter(r=>picks[r.product_id]).map(r=>
-                <View key={r.product_id} style={[s.row,{minHeight:50,borderBottomWidth:1,borderColor:colors.border}]}>
-                  <View style={{flex:1,minWidth:0}}>
-                    <Text style={{fontWeight:"700"}}>{r.name}</Text>
-                    <Text style={s.muted}>متاح {r.available} · وارد {r.incoming}</Text>
-                  </View>
-                  <Text style={{fontWeight:"700",color:colors.primary}}>× {picks[r.product_id]}</Text>
-                </View>)}
-              {!!note&&<Text>{note}</Text>}
-              <Button outline icon="edit" label="تعديل الاختيار" onPress={()=>{showReview(false);openPicker(true)}}/>
-            </View>:picker||readonly?<View style={{gap:10}}>
-              <Text style={s.muted}>{report.warehouse} · المنخفض {report.low} قطع أو أقل</Text>
-              <View style={[s.row,{gap:6}]}>
-                <TextInput value={search} onChangeText={text=>{setSearch(text);extend(30)}} accessibilityLabel="بحث في النواقص" placeholder="الصنف أو الباركود" placeholderTextColor={colors.muted} style={[s.input,{flex:1,minWidth:0,width:0}]}/>
-                {!readonly&&<Button label="باركود" icon="scan" outline onPress={()=>scan(true)}/>}
-              </View>
-            <View style={[s.row, { gap: 5 }]}>
-              <Stat testID="supply-stat-urgent" label="عاجل" value={report.counts.urgent} tone="danger" />
-              <Stat label="نفد" value={report.counts.out} tone="warning" />
-              <Stat label="منخفض" value={report.counts.low} tone="info" />
-              <Stat label="طلبات تنتظر" value={report.counts.held_orders} tone="neutral" />
-            </View>
-            {report.counts.urgent > 0 && (
-              <View style={[s.row, { gap: 8, backgroundColor: colors.dangerFill, borderRadius: 14, padding: 10 }]}>
-                <Icon name="info" size={18} color={colors.red} />
-                <Text style={{ flex: 1, fontSize: 13, color: colors.red, fontWeight: "700" }}>الصفوف المعلّمة «عاجل» عليها طلبات زبائن تنتظر. اخترناها لك مع كمية مقترحة.</Text>
-              </View>
-            )}
-            <Segmented label="عرض المنتجات حسب الحالة" value={filter} onChange={v=>{setFilter(v);extend(30)}} maxInTrack={4} testID="supply-filter"
-              options={[
-                { key: "all", label: `الكل ${report.rows.length}` },
-                { key: "urgent", label: `عاجل ${report.counts.urgent}` },
-                { key: "out", label: `نفد ${report.counts.out}` },
-                { key: "low", label: `منخفض ${report.counts.low}` },
-              ]} />
-            <View style={{ gap: 8 }}>
-              {rows.slice(0,limit).map((r, i) => (
-                <SupplyRowCard key={r.product_id} row={r} index={i} qty={picks[r.product_id]}
-                  onToggle={() => { const next = { ...picks }; if (next[r.product_id] !== undefined) delete next[r.product_id]; else next[r.product_id] = Math.max(1, r.suggested); change(next); }}
-                  onQty={(n) => change({ ...picks, [r.product_id]: n })}
-                  onTransfer={r.transfer ? () => onTransfer(r.transfer!.id) : undefined} />
-              ))}
-              {!rows.length && <Text style={{ color: colors.muted, textAlign: "center", paddingVertical: 12 }}>لا منتجات في هذا التصنيف.</Text>}
-            </View>
-              {rows.length>limit&&<Button outline label={"عرض المزيد · "+(rows.length-limit)} onPress={()=>extend(limit+30)}/>}
-            {!!report.requests.length && (
-              <View style={{ gap: 6 }} testID="supply-history">
-                <Text style={{ fontWeight: "700", color: colors.muted, fontSize: 13 }}>طلباتك الأخيرة</Text>
-                {report.requests.map((q) => (
-                  <View key={q.id} style={[s.row, { gap: 8, minHeight: 36 }]}>
-                    <Text style={{ flex: 1, fontSize: 13 }}>#{q.request_no} · {q.items} منتج{q.urgent ? ` · ${q.urgent} عاجل` : ""}</Text>
-                    <MeaningBadge label={requestStatus[q.status]} meaning={q.status === "fulfilled" ? "done" : q.status === "cancelled" ? "problem" : "info"} />
-                  </View>
-                ))}
-              </View>
-            )}
-            </View>:<View style={{gap:10}}>
-              <View style={{gap:7,padding:12,borderRadius:15,backgroundColor:colors.soft}}>
-                <View style={[s.row,{gap:7}]}>
-                  <Icon name="truck" size={18} color={colors.primary}/>
-                  <Text style={{flex:1,fontSize:14,fontWeight:"700",color:colors.primary}}>من الشركة · نافد {report.counts.out} · منخفض {report.counts.low}</Text>
-                </View>
-                <Text style={s.muted}>المنخفض حتى {report.low} قطع. راجع الوارد والطلبات المفتوحة قبل الإرسال.</Text>
-                <Button field testID="supply-open-picker" label={"النافد والمنخفض · "+(report.counts.out+report.counts.low)+" أصناف"} icon="box"
-                  onPress={()=>{setFilter("all");setSearch("");extend(30);openPicker(true)}}/>
-              </View>
-              {stale&&<Text accessibilityRole="alert" style={{color:colors.warning}}>تغيّر المخزون. أعد الاقتراح لمراجعة الكميات.</Text>}
-              <StateButton label="اقتراح نواقص لا يغطّيها الوارد" icon="sparkle" outline savingLabel="مراجعة الاستهلاك والوارد…" doneLabel="تمت المراجعة" onPress={suggest}/>
-              {(!!why||projection===null)&&<Text accessibilityRole="alert" style={{color:colors.red}}>{why||"بيانات غير مكتملة. لم تُعدّل الكميات."}</Text>}
-              {projection&&<View style={[s.card,{gap:7,padding:10}]}>
-                <Segmented label="أيام التغطية" value={days} onChange={value=>{setDays(value);setBatch(0)}} options={[{key:"3",label:"3 أيام"},{key:"7",label:"7 أيام"}]}/>
-                <Text style={s.muted}>صافي المبيعات في 14 يوماً كاملة. الهدف يغطي المدة أو يتجاوز حدّ الانخفاض بقطعة، أيّهما أكبر. نضيف طلبات الانتظار ونطرح المتاح والوارد والطلبات المفتوحة.</Text>
-                {batch.map(p=><View key={p.row.product_id}>
-                  <Text style={{fontWeight:"700"}}>{p.row.name} · اطلب {p.qty}</Text>
-                  <Text style={s.muted}>صافي البيع {p.sold} · الهدف {p.target} · انتظار {p.row.pending_qty} · متاح {p.row.available} · وارد {p.row.incoming} · مفتوح {p.requested}</Text>
-                </View>)}
-                {uncovered.length>5&&<View style={[s.row,{gap:6}]}>
-                  <Button outline label="السابق" disabled={!batchIndex} onPress={()=>setBatch(batchIndex-5)}/>
-                  <Text style={{flex:1,textAlign:"center"}}>{batchIndex+1}–{batchIndex+batch.length} من {uncovered.length}</Text>
-                  <Button outline label="التالي" disabled={batchIndex+5>=uncovered.length} onPress={()=>setBatch(batchIndex+5)}/>
-                </View>}
-                {batch.length?<Button label={"استبدال التحديد بهذه المقترحات · "+batch.length} icon="check"
-                  disabled={batch.some(p=>p.qty>100000)}
-                  onPress={()=>{change(Object.fromEntries(batch.map(p=>[p.row.product_id,p.qty])));showSuggestions(undefined);showReview(true)}}/>
-                  :<Text>لا نقص إضافي متوقع في أصناف التقرير. لم نغيّر اختيارك.</Text>}
-                <Button outline label="إبقاء اختياري" onPress={()=>showSuggestions(undefined)}/>
-              </View>}
-              <Button outline label="إضافة بالباركود" icon="scan" onPress={()=>scan(true)}/>
-            </View>}
-            {!review&&!readonly&&<>
-              <Text style={s.muted}>ملاحظة اختيارية</Text>
-            <TextInput accessibilityLabel="ملاحظة لمسؤول التوريد"  placeholderTextColor={colors.muted}
-              value={note} onChangeText={(t) => { setNote(t.slice(0, 500)); requestId.current = randomUUID(); }} multiline maxLength={500}
-              style={[s.input, { minHeight: 50, textAlignVertical: "top", paddingTop: 10 }]} />
-            </>}
-          </>
-        )}
-      </Sheet>
-      {scanning&&!readonly&&<BarcodeScanner title="أضف صنفاً للتوريد" hint="كل قراءة تضيف قطعة واحدة إلى طلب التوريد." onCode={scanProduct} onClose={()=>scan(false)}/>}
-    </Modal>
+    <>
+      {report && !report.rows.length ? (
+        <PaperPage title={title} sub={sub} tools={tools} testID="supply-screen"><PageScroll><Empty testID="supply-empty" icon="checkc" title="مستودعك مكتمل" detail="لا أصناف نفدت أو قاربت على النفاد، ولا طلبات تنتظر مخزوناً."><LeafButton kind="second" size="medium" label="ارجع إلى المخزون" onPress={onBack} /></Empty></PageScroll></PaperPage>
+      ) : !report ? (
+        <PaperPage title={title} sub={sub} testID="supply-screen"><PageScroll>{error ? <NotLoaded what="ما ينقصك" why={error} onRetry={() => void load()} /> : <GoodsSkeleton testID="supply-loading" count={7} label="جارٍ تحميل ما ينقصك" />}</PageScroll></PaperPage>
+      ) : (
+        <GoodsPicker<Item> testID="supply-screen" title={title} sub={sub} tools={tools} searchLabel="بحث في النواقص" noMatch="يُطلب من هنا ما نفد أو قارب على النفاد في مستودعك." items={rows} rowID={(id) => "supply-row-" + id}
+          count={(id) => picks[id] ?? 0} onCount={(item, n) => { if (n > 0 && !picks[item.id] && items.length >= LINES) return; put(item, n); }} chosen={rows!.filter((x) => picks[x.id])} max={() => MOST} bits={bits} locked={locked}
+          scan={readonly ? undefined : { title: "أضف إلى طلبك", onCode }}
+          chips={[{ key: "urgent", label: "لطلبات تنتظر", has: (x) => x.row.urgent }, { key: "out", label: "نفد", has: (x) => x.row.state === "out" }, { key: "low", label: "قارب", has: (x) => x.row.state === "low" }]}
+          onOpen={(x) => (x.row.transfer ? { label: `مناقلة في الطريق رقم ${x.row.transfer.transfer_no}، ${piecesOf(x.row.incoming)}`, go: () => onTransfer(x.row.transfer!.id) } : undefined)}
+          groups={[
+            { key: "needs", title: "ناقص، ويحتاج طلباً", items: needs, end: readonly ? undefined : <LeafButton testID="supply-how" kind="text" size="small" label="كيف حُسب؟" name="كيف حُسب المقترح؟" onPress={() => show("how")} />, after: untouched.length > 0 && !locked ? <LeafButton testID="supply-suggested" kind="second" icon="check" label={untouched.length === 1 ? "اختر الكمية المقترحة له" : `اختر الكميات المقترحة لـ${kindsOf(untouched.length)}`} onPress={() => change({ ...suggestedPicks(untouched.slice(0, LINES - items.length).map((x) => x.row)), ...picks })} /> : undefined },
+            { key: "coming", title: "ناقص، وهو في الطريق", items: parts?.coming ?? [], end: <LeafButton kind="text" size="small" label="المناقلات" name="المناقلات الواردة" onPress={() => onTransfer()} /> },
+          ]}
+          before={<View style={{ gap: 10 }}>
+            {readonly && <Note icon="info">تراجع ما ينقصك الآن، وترسل الطلب حين يعود الاتصال.</Note>}
+            {stale && <Note tone="warn" icon="refresh" title="تغيّر المخزون منذ فتحت هذه الصفحة" action={<LeafButton size="small" kind="second" label="حدّث الأرقام" onPress={() => void load()} />} />}
+            {!!error && <NotMore why={error} onRetry={() => void load()} />}
+          </View>}
+          foot={op.is === "unknown" ? <LeafButton icon="refresh" label="تحقّق من طلبك السابق أولاً" onPress={() => show("review")} /> : <LeafButton testID="supply-review" soft={!items.length} disabled={readonly || items.length > LINES} label={items.length > LINES ? "الحدّ 150 صنفاً في الطلب الواحد" : items.length ? `راجع الطلب: ${kinds(items.length)}، ${pieces(total)}` : "اختر ما تطلبه"} onPress={() => { if (!items.length) return toast.show({ title: "اختر ما تطلبه أولاً", message: "المس + بجانب الصنف، أو اختر الكميات المقترحة كلها.", meaning: "attention" }); set({ is: "idle" }); show("review"); }} />} />
+      )}
+      {window === "how" && report && <HowWindow captain={captain} warehouse={warehouse} onReport={(next) => { setReport(next); setRead(revision); }} onPick={(next) => { change(next); show(""); }} onClose={() => show("")} />}
+      {window === "review" && rows && (
+        <Win title="راجع طلبك من الشركة" detail={`${kinds(items.length)}، ${pieces(total)}`} closeDisabled={op.is === "saving"} onClose={() => show("")} footer={<>
+          {(op.is === "refused" || op.is === "unknown") && <Note testID="supply-error" alert icon={op.is === "unknown" ? "hourglass" : "unavailable"} tone={op.is === "unknown" ? "warn" : "bad"} title={op.is === "unknown" ? "لم يصل جواب الخادم" : "لم يُرسل الطلب"}>{op.why}</Note>}
+          <LeafButton testID="supply-send" icon="msg" busy={op.is === "saving"} disabled={!items.length || readonly} label={op.is === "unknown" ? "أعد الإرسال" : items.length ? `أرسل طلب ${piecesOf(total)}` : "اختر ما تطلبه"} onPress={() => void send()} />
+        </>}>
+          {stale && <Note tone="warn" icon="info">تغيّر المخزون منذ فتحت الصفحة. راجع الكميات قبل الإرسال.</Note>}
+          <Ground testID="supply-selection">{rows.filter((x) => picks[x.id]).map((x) => <GoodsRow key={x.id} low title={x.name} image={pictureById(x.id, x.name)} bits={bits(x)} end={<GoodsCount name={x.name} value={picks[x.id]} max={MOST} disabled={locked} onChange={(n) => put(x, n)} />} />)}</Ground>
+          <Field name="ملاحظة لمسؤول التوريد" label="ملاحظة" optional placeholder="مثلاً: أحتاجها قبل الخميس" multiline maxLength={500} editable={!locked} value={note} onChangeText={(text) => { setNote(text.slice(0, 500)); requestId.current = randomUUID(); }} />
+        </Win>
+      )}
+      {window === "history" && (
+        <Win title="طلباتي من الشركة" onClose={() => show("")}>
+          <Rows testID="supply-history">{history.map((q) => { const done = q.status === "fulfilled", off = q.status === "cancelled"; return <Row key={q.id} icon={done ? "checkc" : off ? "xc" : "hourglass"} tone={done ? "good" : off ? "bad" : "info"} title={`الطلب ${q.request_no}، ${kinds(q.items)}`} note={[`${requestStatus[q.status]}، ${when(q.created_at)}`, q.urgent > 0 && `منه ${kinds(q.urgent)} لطلبات تنتظر`, q.admin_note].filter(Boolean).join("\n")} />; })}</Rows>
+        </Win>
+      )}
+      {record && (
+        <Win testID="supply-sent" title={`سُجّل طلب التوريد #${record.request_no}`} detail={`${requestStatus[record.status]}، ${when(record.created_at)}`} onClose={() => { setRecord(null); setShareError(""); }} footer={<>
+          {!!shareError && <L accessibilityRole="alert" center color={c.red}>{shareError}</L>}
+          <LeafButton testID="supply-share-pdf" icon="share" label="شارك ملف الطلب" onPress={() => void sharePdf(record)} />
+          <LeafButton testID="supply-share-wa" kind="second" icon="wa" label="أرسله عبر واتساب" onPress={() => void shareWhatsApp(record)} />
+          <LeafButton testID="supply-done" kind="text" label="ارجع إلى المخزون" onPress={onBack} />
+        </>}>
+          <Note icon="info">{`وصل الطلب إلى الإدارة. شارك ملفه مع مسؤول التوريد ليجهّز المناقلة.${record.urgent > 0 ? ` منها ${record.urgent} عاجلة لطلبات تنتظر.` : ""}`}</Note>
+          <Ground>{record.items.map((x) => <GoodsRow key={x.product_id} title={x.name} block={{ image: pictureById(x.product_id, x.name), figure: x.qty, times: true, tone: x.urgent ? "low" : "ok" }} bits={[x.urgent && { text: "لطلبات تنتظر", tone: "warn" }]} />)}</Ground>
+        </Win>
+      )}
+    </>
+  );
+}
+
+/** Where the suggested numbers come from, for the days he wants covered: he may take them as they are. */
+function HowWindow({ captain, warehouse, onReport, onPick, onClose }: { captain: string; warehouse?: string; onReport: (report: SupplyReport) => void; onPick: (picks: Record<string, number>) => void; onClose: () => void }) {
+  const [days, setDays] = useState<"3" | "7">("3"), [read, set] = useState<{ report: SupplyReport; of: Awaited<ReturnType<typeof readConsumption>> }>(), [error, fail] = useState(""), [turn, again] = useState(0), tell = useRef(onReport);
+  useEffect(() => { tell.current = onReport; });
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const report = await api.supplyReport(), of = await readConsumption(captain, warehouse, report.generated_at);
+      if (live) { set({ report, of }); tell.current(report); }
+    })().catch((e) => { if (live) fail(said(e)); });
+    return () => { live = false; };
+  }, [captain, warehouse, turn]);
+  const lines = useMemo(() => { if (!read) return undefined; try { return forecast(read.report, read.of.moves, read.of.requests, days === "3" ? 3 : 7).filter((x) => x.qty > 0); } catch { return null; } }, [read, days]);
+  const some = lines?.slice(0, LINES) ?? [];
+  return (
+    <Win testID="supply-how-window" title="كيف حُسب المقترح؟" onClose={onClose} footer={some.length ? <><LeafButton icon="check" disabled={some.some((x) => x.qty > MOST)} label={some.length === 1 ? "اختر هذه الكمية" : "اختر هذه الكميات"} onPress={() => onPick(Object.fromEntries(some.map((x) => [x.row.product_id, x.qty])))} /><LeafButton kind="text" label="إبقاء اختياري" onPress={onClose} /></> : <LeafButton kind="second" label="فهمت" onPress={onClose} />}>
+      <L>ما بعته في 14 يوماً على قدر المدة التي تختارها، مع ما تنتظره طلباتك، ناقص المتاح عندك وما هو في الطريق إليك وما طلبته من قبل.</L>
+      <Segments role="radio" label="أيام التغطية" value={days} onChange={setDays} items={[{ key: "3", label: "يكفي 3 أيام" }, { key: "7", label: "يكفي 7 أيام" }]} />
+      {error ? <NotMore why={error} onRetry={() => { fail(""); again(turn + 1); }} /> : lines === undefined ? <LinesSkeleton count={3} label="نراجع ما بعته وما هو في الطريق" /> : lines === null ? <Note tone="bad" icon="unavailable">بيانات غير مكتملة. لم تُعدّل الكميات.</Note>
+        : some.length ? <Facts items={some.map((x) => ({ label: unbroken(`${x.row.name}، بعت\u00a0${x.sold}`), value: `اطلب ${x.qty}`, words: true }))} /> : <Note icon="checkc" tone="good">لا نقص متوقع في هذه المدة. لم نغيّر اختيارك.</Note>}
+    </Win>
   );
 }

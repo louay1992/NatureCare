@@ -33,11 +33,9 @@ test("the wait for his day stands only while there is nothing to show, and says 
   assert.doesNotMatch(app, /colors=\{\[colors\.navy, colors\.primary\]\}/);
 });
 
-test("only real waits loop, they assemble once a session then breathe, and the sign-in hero is still", () => {
-  assert.match(read("src/ui/PeerMotion.tsx"), /<AnimatedLogo size=\{56\} mode="wait" once="captain-wait" active=\{foreground\} \/>/);
-  assert.match(read("src/ui/StockHold.tsx"), /<AnimatedLogo size=\{44\} mode="wait" once="captain-wait" testID="hold-logo" \/>/);
-  // No other captain wait without its once-per-session key.
-  for (const file of ["src/ui/PeerMotion.tsx", "src/ui/StockHold.tsx"])
-    assert.doesNotMatch(read(file), /<AnimatedLogo(?![^>]*once=)[^>]*mode="wait"/, file);
+test("a wait of the stock and of the captains says so where it was pressed, and the sign-in hero is still", () => {
+  // The hold's check waits in its own button; nothing of the peers waits with a moving logo.
+  assert.match(read("src/ui/StockHold.tsx"), /testID="hold-confirm" kind="second" busy=\{busy\}/);
+  for (const file of ["src/ui/PeerMotion.tsx", "src/ui/StockHold.tsx", "src/ui/PeerTransfers.tsx"]) assert.doesNotMatch(read(file), /<AnimatedLogo/, file);
   assert.doesNotMatch(read("src/ui/Login.tsx"), /Animated\.loop\(/);
 });

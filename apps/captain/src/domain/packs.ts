@@ -3,6 +3,7 @@
 // open sachets. captain_stock_page adds `pack` to the box's row and to the sachet's row; captain_pack_action opens or
 // assembles 1 to 1000 boxes and answers with the pair's new state. Free = on hand less every reservation: reserved
 // sachets never go back into a box, and a reserved box is never opened.
+import { countAr, type CountForms } from "./arabic.ts";
 import { stockState, type StockRow } from "./stock.ts";
 
 export type PackSide = { id: string; name: string; on_hand: number; free: number };
@@ -36,44 +37,42 @@ function counted(n: number, one: string, few: string, many: string) {
   const r = Math.abs(n) % 100;
   return `${n} ${r >= 3 && r <= 10 ? few : r >= 11 ? many : one}`;
 }
-export const boxesWord = (n: number) => counted(n, "علبة", "علب", "علبة");
 export const sachetsWord = (n: number) => counted(n, "ظرف", "ظروف", "ظرفاً");
 
-/** An order line's product as a sachet (20261207090000): «ظرف · العلبة فيها 10 ظروف», so the captain hands sachets, not
+/** An order line's product as a sachet (20261207090000): «ظرف، العلبة فيها 10 ظروف», so the captain hands sachets, not
  *  boxes. Empty for any other product and for an older read without the fields. */
 export function sachetLine(p: { pack_of?: string | null; pack_size?: number | null } | null | undefined) {
   const size = Number(p?.pack_size);
-  return p?.pack_of && Number.isInteger(size) && size >= 2 ? `ظرف · العلبة فيها ${sachetsWord(size)}` : "";
+  return p?.pack_of && Number.isInteger(size) && size >= 2 ? `ظرف، العلبة فيها ${sachetsWord(size)}` : "";
 }
 /** The same in an order's one-line summary: « (ظرف)» after the product's name. */
 export const sachetMark = (p: Parameters<typeof sachetLine>[0]) => (sachetLine(p) ? " (ظرف)" : "");
-
-const verb: Record<PackAction, string> = { open: "التفكيك", assemble: "التجميع" };
 
 /** What will be on hand after the action. */
 export function packAfter(p: PackState, action: PackAction, boxes: number) {
   const k = action === "open" ? boxes : -boxes;
   return { boxes: p.box.on_hand - k, sachets: p.sachet.on_hand + k * p.size };
 }
-/** «بعد التفكيك: 2 علبة، 20 ظرفاً». */
+export const SACHETS: CountForms = { one: "ظرف واحد", two: "ظرفان", few: "ظروف", many: "ظرفاً" };
+const pair = (boxes: number, sachets: number) => `${countAr(boxes, { one: "علبة واحدة", two: "علبتان", few: "علب", many: "علبة" })} و${countAr(sachets, SACHETS)}`;
+/** «يصير عندك علبتان و20 ظرفاً». */
 export function packPreview(p: PackState, action: PackAction, boxes: number) {
   const after = packAfter(p, action, boxes);
-  return `بعد ${verb[action]}: ${boxesWord(after.boxes)}، ${sachetsWord(after.sachets)}`;
+  return `يصير عندك ${pair(after.boxes, after.sachets)}`;
 }
 /** The most boxes one action takes now (the server accepts 1 to 1000). */
 export function packLimit(p: PackState, action: PackAction) {
   return Math.max(0, Math.min(1000, action === "open" ? p.can_open : p.can_assemble));
 }
-/** Why the action is off now, in the captain's words; empty when it can run. */
-export function packBlock(p: PackState, action: PackAction) {
-  if (packLimit(p, action) > 0) return "";
-  if (action === "open") return p.box.on_hand > 0 ? "العلب المغلقة كلها محجوزة لطلبات" : "لا علب مغلقة في مستودعك";
-  return p.sachet.free > 0 ? `تحتاج العلبة ${sachetsWord(p.size)} حرة، والمتاح الآن ${sachetsWord(p.sachet.free)}` : "لا ظروف مفتوحة حرة لتجميعها";
+/** Why the action is off now, in the captain's words; nothing when it can run. */
+export function packBlock(p: PackState, action: PackAction): { title: string; detail?: string } | null {
+  if (packLimit(p, action) > 0) return null;
+  if (action === "open") return { title: p.box.on_hand > 0 ? "العلب المغلقة كلها محجوزة لطلبات." : "لا علب مغلقة عندك." };
+  return p.sachet.free > 0 ? { title: `ينقصك ${countAr(Math.max(1, p.size - p.sachet.free), SACHETS)} لتجميع علبة.`, detail: `العلبة تحتاج ${p.size}، وعندك ${p.sachet.free} متاحة.` }
+    : { title: "لا ظروف متاحة تجمّعها.", detail: `العلبة تحتاج ${sachetsWord(p.size)} مفتوحة متاحة.` };
 }
-/** After the server answered: «فُكّكت 2 علبة · صار عندك 1 علبة و20 ظرفاً». */
-export function packDone(after: PackState, action: PackAction, boxes: number) {
-  return `${action === "open" ? "فُكّكت" : "جُمّعت"} ${boxesWord(boxes)} · صار عندك ${boxesWord(after.box.on_hand)} و${sachetsWord(after.sachet.on_hand)}`;
-}
+/** After the server answered: «صار عندك علبتان و20 ظرفاً». */
+export const packDone = (after: PackState) => `صار عندك ${pair(after.box.on_hand, after.sachet.on_hand)}`;
 
 export type PackListItem =
   | { kind: "row"; row: StockRow }

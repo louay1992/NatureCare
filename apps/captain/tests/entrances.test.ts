@@ -14,12 +14,9 @@ const captain = "apps/captain/src/ui/";
 /** Reviewed: file, the function, the value, how many plays, and why it may stay plain. */
 const reviewed: Reviewed[] = [
   [captain + "AnimatedLogo.tsx", "DeliveryTrail", "x", 1, "decoration: the short gold trail in a loop under the waiting logo, out of reach of touch"],
-  [captain + "BarcodeScanner.tsx", "Result", "pulse", 2, "decoration: the dot beside «جارٍ البحث عن», a loop that never goes under 0.35"],
   [captain + "InvestDeposits.tsx", "ReceiptTicket", "land", 1, "decoration: the stamp, hidden from screen readers; the receipt says «استُلم» in words"],
   [captain + "Odometer.tsx", "CustodyFab", "rise", 1, "the passing «−amount» over a counter that already holds the new figure, and is spoken"],
   [captain + "OrderLens.tsx", "Choice", "check", 1, "a mark that follows a state; the row's own colour and words say it too"],
-  [captain + "PeerMotion.tsx", "PeerAmount", "reveal", 1, "read from its first frame: it starts at 0.72"],
-  [captain + "PeerMotion.tsx", "PeerRecipientMark", "selection", 1, "a mark that follows a state; the name stands beside it"],
   [captain + "PlusMark.tsx", "PlusMark", "rise", 1, "decoration: the mark's petals"],
   [captain + "SettingBlocks.tsx", "Motion", "at", 1, "a trial he asks for: the bag crosses the row and comes back; lost, it stands where it was, beside «جرّبها»"],
   [captain + "ShippingBadge.tsx", "JourneyBar", "v", 1, "bars that fill by width; the stage is written beside them"],
@@ -30,9 +27,6 @@ const reviewed: Reviewed[] = [
   [captain + "ShippingSwitcher.tsx", "DirectionalSwap", "v", 1, "read from its first frame: it starts at 0.88"],
   [captain + "Sheet.tsx", "stepBack", "steppedBack", 1, "the page behind a window, a little smaller: lost, it only stays where it was"],
   [captain + "Sheet.tsx", "Sheet", "a", 1, "a drag: the window the finger let go of comes back to its place, from where it is seen"],
-  [captain + "StockScreen.tsx", "SearchBar", "clear", 1, "a mark that follows what is typed: the cross that empties the search"],
-  [captain + "StockScreen.tsx", "Hint", "v", 1, "decoration: the picture of an empty state; its words and button are outside"],
-  [captain + "Supply.tsx", "Check", "v", 1, "a mark that follows a state: the row's tick"],
   [captain + "primitives.tsx", "Motion", "a", 1, "has its own deadline (duration + 120 ms) and settles when the app comes back"],
 ];
 const folders = ["apps/captain/src"];
@@ -73,8 +67,8 @@ test("what waits for an animation's end lands through the kit", () => {
 const scenes: Scene[] = [
   { name: "a step of a transfer between captains (PeerStage)", reads: ["راجع المبلغ"],
     starts: (p, h) => { const at = (step: string) => h(p.use<Kit>(captain + "PeerMotion").PeerStage as never, { stageKey: step } as never, text(p, step)); p.show(at("اكتب المبلغ")); p.render(at("راجع المبلغ")); } },
-  { name: "the record of a transfer (PeerReceiptReveal)", reads: ["رقم العملية ٧"],
-    starts: (p, h) => p.show(h(p.use<Kit>(captain + "PeerMotion").PeerReceiptReveal as never, { kind: "cash", accepted: true } as never, text(p, "رقم العملية ٧"))) },
+  { name: "a page laid over the captain's page (InnerPage)", reads: ["عدّ 3 قطع"],
+    starts: (p, h) => p.show(h(p.use<Kit>(captain + "InnerPage").InnerPage as never, { onClose: nothing } as never, text(p, "عدّ 3 قطع"))) },
   { name: "the bill he turns to the customer (CustomerScreen)", reads: ["طلبك رقم 48", "كريم اليدين"],
     starts: (p, h) => {
       const order = { id: "o", order_no: 48, customer_name: "زبون", status: "in_delivery", total: 87500, items_total: 67500, delivery_fee: 20000, payment_method: "cash", payment_status: "due", order_items: [{ id: "1", qty: 1, unit_price: 67500, products: { name: "كريم اليدين" } }] };

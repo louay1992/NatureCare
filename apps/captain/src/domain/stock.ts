@@ -55,10 +55,6 @@ export type StockMovement = {
 export type ProductInvoice = { id:string; invoice_no:number; source:string; reference:string; submitted_by_admin:boolean;
   received_on:string; status:import("./inventory.ts").InvoiceStatus; qty:number; decision_note?:string };
 export type HistoryFilter = {mode:"moves"|"invoices";aspect:string;status:string;reference:string;from:string;to:string};
-export function validPeriod(from:string, to:string) {
-  const valid=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
-  return valid(from)&&valid(to)&&from<=to;
-}
 export type MovementPage = { page_size: number; offset: number; total: number; on_hand: number | null; rows: StockMovement[] };
 
 /** The key of a category chip or group: id on the server, name in the snapshot, "none" without a category. */
@@ -92,6 +88,13 @@ export function rowFromStock(s: Stock, low: number): StockRow {
     category_id: s.category ?? null, category: s.category ?? null, on_hand: onHand, reserved, available,
     state: stockState(available, low), image: s.image ?? null,
   };
+}
+/** What another page (the sale) knows of a product when it asks for its page in the stock. */
+export type NamedProduct = { id: string; name: string; category?: string | null; image?: string | null; barcode?: string | null };
+/** His own row of it. The saved stock lists what is with him, so a product that is not there is not with him. */
+export function productRow(stock: Stock[], low: number, product: NamedProduct): StockRow {
+  const own = stock.find((x) => x.product_id === product.id), row = rowFromStock(own ?? { product_id: product.id, qty: 0, products: { name: product.name } }, low);
+  return { ...row, barcode: row.barcode ?? product.barcode ?? null, category: row.category ?? product.category ?? null, image: row.image ?? product.image ?? null };
 }
 function matches(r: StockRow, f: StockFilters) {
   const code = f.barcode ? normalizeBarcode(f.barcode) : "";
@@ -141,6 +144,11 @@ export function localStockPage(stock: Stock[], low: number, f: StockFilters = {}
     rows: shown.slice(offset, offset + size),
   };
 }
+/** What he cannot give any more and what is about to end, by name, as his stock lists them: the day's page says it in one line. */
+export function shortOf(stock: Stock[], low: number) {
+  const { rows } = localStockPage(stock, low, {}, 0, stock.length), of = (state: StockState) => rows.filter((r) => r.state === state).map((r) => r.name);
+  return { out: of("out"), low: of("low") };
+}
 /**
  * While the server answers a new filter, the rows already shown are narrowed to it at once, so the list never shows
  * what the captain just filtered out; the server's page then replaces them (with the rows of later pages too).
@@ -163,10 +171,6 @@ export function validStockPage(p: unknown): p is StockPage {
 }
 
 // ───────── Movements ─────────
-export type MovementTone = "in" | "out" | "neutral";
-export function movementTone(m: Pick<StockMovement, "qty">): MovementTone {
-  return m.qty > 0 ? "in" : m.qty < 0 ? "out" : "neutral";
-}
 /** What happened, in the captain's words. */
 export function movementTitle(m: StockMovement) {
   const peer = m.peer_no != null;
@@ -178,8 +182,8 @@ export function movementTitle(m: StockMovement) {
     case "transfer_in": return peer ? "استلام من كابتن" : "مناقلة واردة";
     case "transfer_out": return peer ? "تسليم إلى كابتن" : "مناقلة صادرة";
     // A box opened into sachets, or sachets put back into a box (both rows of the pair move).
-    case "unpack": return "تفكيك";
-    case "pack": return "تجميع";
+    case "unpack": return "فتح علبة";
+    case "pack": return "تجميع علبة";
     default: return m.qty >= 0 ? "إضافة" : "خصم";
   }
 }
@@ -194,12 +198,9 @@ export function movementReference(m: StockMovement) {
 /** The movement's note, unless the title or the reference already says it. */
 export function movementNote(m: StockMovement) {
   const note = m.note?.trim();
-  return note && note !== movementTitle(m) && !movementReference(m) ? note : null;
-}
-export function movementIcon(m: StockMovement) {
-  if (m.kind === "unpack" || m.kind === "pack") return m.kind;
-  return m.kind === "invoice" ? "receipt" : m.kind === "sale" ? "cart" : m.kind === "return" ? "undo"
-    : m.kind === "adjust" ? "sliders" : m.peer_no != null ? "user" : m.kind.startsWith("transfer") ? "truck" : "box";
+  // The server names the two actions on boxes by one word, and the title says it already.
+  const named = (m.kind === "unpack" && note === "تفكيك") || (m.kind === "pack" && note === "تجميع");
+  return note && !named && note !== movementTitle(m) && !movementReference(m) ? note : null;
 }
 /** «+12» / «−3»: the sign is part of the number, with a real minus sign. */
 export function signedQty(qty: number) {

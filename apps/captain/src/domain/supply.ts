@@ -26,7 +26,6 @@ export interface SupplyRequestRecord {
   captain_name: string; warehouse_name: string; urgent: number;
   items: { product_id: string; name: string; qty: number; available: number; pending_qty: number; pending_orders: number; held_orders: number; short: number; incoming: number; urgent: boolean }[];
 }
-export type SupplyFilter = "all" | "urgent" | "out" | "low";
 
 export const holdTag = "بحاجة إجراء توفر";
 export const requestStatus: Record<SupplyRequestSummary["status"], string> = {
@@ -59,21 +58,12 @@ export function holdSummary(hold: Pick<StockHold, "lines">, max = 2) {
 /** What a line needs, in words: out of stock, or what is left after earlier orders. */
 export function lineReason(l: HoldLine) {
   return l.state === "out"
-    ? `نفد من مستودعك · يلزم ${l.short}`
-    : `المتوفر لا يكفي بعد الطلبات الأسبق · ينقص ${l.short} من ${l.needed}`;
+    ? `نفد من مستودعك، يلزم ${l.short}`
+    : `لا يكفي بعد الطلبات الأسبق، ينقص ${l.short} من ${l.needed}`;
 }
 
 export function holdsByOrder(holds: StockHold[] | undefined) {
   return new Map((holds || []).map((h) => [h.order_id, h]));
-}
-
-export function filterRows(rows: SupplyRow[], f: SupplyFilter) {
-  return f === "all" ? rows : f === "urgent" ? rows.filter((r) => r.urgent) : rows.filter((r) => r.state === f);
-}
-
-/** The default selection and quantities: everything urgent or out, at the suggested quantity. */
-export function initialPicks(rows: SupplyRow[]) {
-  return Object.fromEntries(rows.filter((r) => r.urgent || r.state === "out").map((r) => [r.product_id, Math.max(1, r.suggested)]));
 }
 
 export function requestItems(picks: Record<string, number>) {
@@ -129,3 +119,11 @@ export function supplyText(r: SupplyRequestRecord) {
 export function supplyFileName(r: Pick<SupplyRequestRecord, "request_no" | "created_at">) {
   return `NatureCare-supply-${r.request_no}-${r.created_at.slice(0, 10)}.pdf`;
 }
+
+/** What he lacks, in two: what nothing on its way covers (orders that wait first), and what comes with a transfer already sent. */
+export function supplyParts(rows: SupplyRow[]) {
+  const covered = (r: SupplyRow) => r.incoming > 0 && r.incoming >= Math.max(1, r.suggested);
+  return { needs: rows.filter((r) => !covered(r)).sort((a, b) => Number(b.urgent) - Number(a.urgent)), coming: rows.filter(covered) };
+}
+/** The suggested quantities, less what is on its way. */
+export const suggestedPicks = (rows: SupplyRow[]) => Object.fromEntries(rows.map((r) => [r.product_id, Math.max(1, r.suggested - Math.max(0, r.incoming))]));

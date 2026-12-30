@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  boxesWord, packAfter, packBlock, packDone, packLimit, packPairs, packPreview, pairRow, sachetLine, sachetMark, sachetsWord, saleOpensBox, validPack, type PackState,
+  packAfter, packBlock, packDone, packLimit, packPairs, packPreview, pairRow, sachetLine, sachetMark, sachetsWord, saleOpensBox, validPack, type PackState,
 } from "../src/domain/packs.ts";
-import { movementIcon, movementNote, movementTitle, type StockMovement, type StockRow } from "../src/domain/stock.ts";
+import { movementNote, movementTitle, type StockMovement, type StockRow } from "../src/domain/stock.ts";
 
 // captain_stock_page / captain_pack_state since 20261207040000: a box and its sachets as one pair in his warehouse.
 const pack = (patch: Partial<PackState> = {}): PackState => ({
@@ -24,13 +24,7 @@ test("a pack object is trusted only with both sides and whole numbers", () => {
   assert.equal(validPack(null), false);
 });
 
-test("Arabic counts: boxes and sachets", () => {
-  assert.equal(boxesWord(0), "0 علبة");
-  assert.equal(boxesWord(1), "1 علبة");
-  assert.equal(boxesWord(2), "2 علبة");
-  assert.equal(boxesWord(3), "3 علب");
-  assert.equal(boxesWord(10), "10 علب");
-  assert.equal(boxesWord(11), "11 علبة");
+test("Arabic counts: sachets", () => {
   assert.equal(sachetsWord(1), "1 ظرف");
   assert.equal(sachetsWord(8), "8 ظروف");
   assert.equal(sachetsWord(20), "20 ظرفاً");
@@ -41,30 +35,29 @@ test("Arabic counts: boxes and sachets", () => {
 
 test("the preview counts what will be on hand after opening or assembling", () => {
   assert.deepEqual(packAfter(pack(), "open", 1), { boxes: 2, sachets: 10 });
-  assert.equal(packPreview(pack(), "open", 1), "بعد التفكيك: 2 علبة، 10 ظروف");
+  assert.equal(packPreview(pack(), "open", 1), "يصير عندك علبتان و10 ظروف");
   assert.equal(packPreview(pack({ box: { id: "box", name: "b", on_hand: 3, free: 3 }, sachet: { id: "sachet", name: "s", on_hand: 10, free: 10 } }), "open", 1),
-    "بعد التفكيك: 2 علبة، 20 ظرفاً");
+    "يصير عندك علبتان و20 ظرفاً");
   const loose = pack({ box: { id: "box", name: "b", on_hand: 1, free: 1 }, sachet: { id: "sachet", name: "s", on_hand: 25, free: 23 }, can_open: 1, can_assemble: 2 });
   assert.deepEqual(packAfter(loose, "assemble", 2), { boxes: 3, sachets: 5 });
-  assert.equal(packPreview(loose, "assemble", 2), "بعد التجميع: 3 علب، 5 ظروف");
+  assert.equal(packPreview(loose, "assemble", 2), "يصير عندك 3 علب و5 ظروف");
 });
 
 test("how many boxes can be chosen, and why an action is off", () => {
   assert.equal(packLimit(pack(), "open"), 3);
   assert.equal(packLimit(pack(), "assemble"), 0);
   assert.equal(packLimit(pack({ can_open: 4000 }), "open"), 1000, "the server takes 1 to 1000 boxes at a time");
-  assert.equal(packBlock(pack(), "open"), "");
-  assert.equal(packBlock(pack({ box: { id: "box", name: "b", on_hand: 0, free: 0 }, can_open: 0 }), "open"), "لا علب مغلقة في مستودعك");
-  assert.equal(packBlock(pack({ box: { id: "box", name: "b", on_hand: 2, free: 0 }, can_open: 0 }), "open"), "العلب المغلقة كلها محجوزة لطلبات");
-  assert.equal(packBlock(pack({ sachet: { id: "sachet", name: "s", on_hand: 9, free: 8 } }), "assemble"),
-    "تحتاج العلبة 10 ظروف حرة، والمتاح الآن 8 ظروف");
-  assert.equal(packBlock(pack(), "assemble"), "لا ظروف مفتوحة حرة لتجميعها");
+  assert.equal(packBlock(pack(), "open"), null);
+  assert.deepEqual(packBlock(pack({ box: { id: "box", name: "b", on_hand: 0, free: 0 }, can_open: 0 }), "open"), { title: "لا علب مغلقة عندك." });
+  assert.deepEqual(packBlock(pack({ box: { id: "box", name: "b", on_hand: 2, free: 0 }, can_open: 0 }), "open"), { title: "العلب المغلقة كلها محجوزة لطلبات." });
+  assert.deepEqual(packBlock(pack({ sachet: { id: "sachet", name: "s", on_hand: 9, free: 8 } }), "assemble"),
+    { title: "ينقصك ظرفان لتجميع علبة.", detail: "العلبة تحتاج 10، وعندك 8 متاحة." });
+  assert.deepEqual(packBlock(pack(), "assemble"), { title: "لا ظروف متاحة تجمّعها.", detail: "العلبة تحتاج 10 ظروف مفتوحة متاحة." });
 });
 
 test("after an action: what changed, in one sentence", () => {
   const after = pack({ box: { id: "box", name: "b", on_hand: 1, free: 1 }, sachet: { id: "sachet", name: "s", on_hand: 20, free: 20 }, can_open: 1, can_assemble: 2 });
-  assert.equal(packDone(after, "open", 2), "فُكّكت 2 علبة · صار عندك 1 علبة و20 ظرفاً");
-  assert.equal(packDone(after, "assemble", 1), "جُمّعت 1 علبة · صار عندك 1 علبة و20 ظرفاً");
+  assert.equal(packDone(after), "صار عندك علبة واحدة و20 ظرفاً");
 });
 
 test("the stock list shows a box and its sachets as one pair, where the first of them stood", () => {
@@ -92,11 +85,9 @@ test("a side of the pair opens as a stock row, even when that row is on another 
 
 test("the movements of opening and assembling have their own names", () => {
   const m = (kind: string, qty: number): StockMovement => ({ id: "m", kind, qty, qty_before: 0, qty_after: qty, created_at: "2026-12-07T10:00:00Z" });
-  assert.equal(movementTitle(m("unpack", 10)), "تفكيك");
-  assert.equal(movementTitle(m("unpack", -1)), "تفكيك");
-  assert.equal(movementTitle(m("pack", 1)), "تجميع");
-  assert.equal(movementIcon(m("unpack", 10)), "unpack");
-  assert.equal(movementIcon(m("pack", -10)), "pack");
+  assert.equal(movementTitle(m("unpack", 10)), "فتح علبة");
+  assert.equal(movementTitle(m("unpack", -1)), "فتح علبة");
+  assert.equal(movementTitle(m("pack", 1)), "تجميع علبة");
   // The server's default note repeats the name: said once.
   assert.equal(movementNote({ ...m("unpack", 10), note: "تفكيك" }), null);
   assert.equal(movementNote({ ...m("unpack", 10), note: "فتح علبة تلقائياً للطلب #12" }), "فتح علبة تلقائياً للطلب #12");
@@ -113,8 +104,8 @@ test("the private sale says when a sachet will be opened from a box", () => {
 });
 
 test("an order line names a sachet with the size of its box, and nothing for any other product", () => {
-  assert.equal(sachetLine({ pack_of: "box", pack_size: 10 }), "ظرف · العلبة فيها 10 ظروف");
-  assert.equal(sachetLine({ pack_of: "box", pack_size: 12 }), "ظرف · العلبة فيها 12 ظرفاً");
+  assert.equal(sachetLine({ pack_of: "box", pack_size: 10 }), "ظرف، العلبة فيها 10 ظروف");
+  assert.equal(sachetLine({ pack_of: "box", pack_size: 12 }), "ظرف، العلبة فيها 12 ظرفاً");
   assert.equal(sachetLine({ pack_of: null, pack_size: null }), "");
   assert.equal(sachetLine({}), "", "an older read without the fields");
   assert.equal(sachetLine(undefined), "");

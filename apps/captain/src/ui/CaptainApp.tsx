@@ -1,5 +1,9 @@
-import { StockCount } from "./StockScreen";
-import { Band } from "./FieldKit";
+import { askStock, NoWarehouse, rememberPictures, StockStrip, type StockTab } from "./goodsParts";
+import { StockTools, type StockWork } from "./StockWindows";
+import { StockProduct } from "./StockProduct";
+import type { NamedProduct } from "../domain/stock";
+import { kinds } from "../domain/goods";
+import { useIncoming } from "./useIncoming";
 import { useOrderReplies } from "@naturecare/ui/src/useOrderConfirmation";
 import { suggestion, repeatCart, previewCart } from "../domain/salePreset";
 import { saleAfter, settleCart } from "../domain/sales";
@@ -44,10 +48,8 @@ import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
 import {
   Text,
-  Button,
   Card,
   Icon,
-  Empty,
   Sheet,
   UiContext,
 
@@ -98,7 +100,7 @@ import {
   LedgerScreen,
 } from "./screens";
 import { PreferencesScreen } from "./Preferences";
-import { StateGlyph, basketChosen, basketGift, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, LeafToast, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, WIDE, type BarStyle } from "@naturecare/ui";
+import { basketChosen, basketGift, RefreshStrip, readBasket, readBasketTiers, readOrderTiers, LeafToast, NetStrip, PageTool, litLeaves, type BasketTier, type Kept, type OrderTier, WIDE, type BarStyle } from "@naturecare/ui";
 import { BrandImage } from "../services/branding";
 import { NotificationsPage } from "./Notifications";
 import { Hub } from "./Hub";
@@ -111,6 +113,7 @@ import { useNoticesQuestion, usePhoneNotices } from "../services/usePhoneNotices
 import { StockInvoices } from "./StockInvoices";
 import { StockTransfers } from "./StockTransfers";
 import { PeerTransfers } from "./PeerTransfers";
+import type { Wanted } from "../domain/peers";
 import { ShippingSheet } from "./ShippingSheet";
 import { shippingCall } from "./shippingActions";
 import { ShippingSection, shippingUrgent, useShippingCompanies, useShippingDue, type ShippingListMemory } from "./ShippingSection";
@@ -130,12 +133,12 @@ import { NoticesAsk, PermissionsPage, ReachPage } from "./PhonePages";
 import { PreviewTools } from "./PreviewTools";
 import { HandoffSheet } from "./Handoff";
 import { EditItemsForm } from "./EditItems";
-import { StockHoldPanel } from "./StockHold";
+import { HoldWindow } from "./StockHold";
 import { SupplyScreen } from "./Supply";
 import { holdsByOrder, type StockHold } from "../domain/supply";
 import { ExchangeTasks } from "./ExchangeTasks";
 import { clearedOrders, pickupCount, pickupList, waitByOrder } from "../domain/wait-supply";
-import { PickupListView, WaitPanel } from "./WaitSupply";
+import { PickupPage, WaitWindow } from "./WaitSupply";
 import {ClubRewards} from "./ClubRewards";
 import { InvestDepositsScreen } from "./InvestDeposits";
 import { PaymentRequestsScreen } from "./PaymentRequests";
@@ -154,7 +157,7 @@ import { PrivateProfits } from "./sale/Profits";
 import { RepeatWindow } from "./sale/Repeat";
 import { SalePage, type Trouble } from "./sale/Sale";
 import type { Rect } from "./sale/Products";
-import { countAr, PIECES } from "../domain/arabic";
+import { countAr, ORDERS, PIECES } from "../domain/arabic";
 import { isPrivate, privateOpen, cartTotals, cartPayload, type CartLine } from "../domain/operations";
 import { privateQtyMax, saleBasket, saleOrderOffer } from "../domain/offers";
 import { randomUUID } from "expo-crypto";
@@ -249,6 +252,8 @@ type Overlay =
   // «بانتظار التوفّر»: the routes of one order, and «قائمة الاستلام» of all of them.
   | { kind: "wait"; order: Order; priceMode?: undefined }
   | { kind: "pickup" }
+  // One product's page of the stock, over the sale it was asked from.
+  | { kind: "product"; product: NamedProduct }
   | { kind: "cart" }
   | { kind: "receipt"; order: Order; priceMode?: undefined }
   // `hold` is the one the sheet opened with: a background refresh that clears it mid-check does not swap the sheet away.
@@ -646,13 +651,20 @@ function AppContent() {
   // «الشحن والتسوية» returns the same way: to «حسابي» or «متجرك», wherever it was opened from.
   const [shipBack, setShipBack] = useState<Screen>("account");
   const [transferTarget, setTransferTarget] = useState<string | undefined>();
-  const openSupply = (from: Screen) => { setOverlay(null); setSupplyBack(from); navigate("supply"); };
+  // A product he asks for from its own page comes to «طلب من الشركة» already chosen.
+  const [supplyProduct, setSupplyProduct] = useState<string>();
+  // «أضفه إلى بيع خاص» from a product's page: the sale opens, and the product goes into the basket with the price the server gives it then.
+  const [salePick, setSalePick] = useState<string | null>(null);
+  const openSupply = (from: Screen, product?: string) => { setOverlay(null); setSupplyBack(from); setSupplyProduct(product); navigate("supply"); };
   const openTransfer = (id?: string) => { setOverlay(null); setTransferTarget(id); navigate("stock-transfers"); };
   const [peerKind, setPeerKind] = useState<"cash" | "stock" | undefined>();
   const [peerId, setPeerId] = useState<string>();
   const [peerRequestId, setPeerRequestId] = useState<string>();
+  // «أعطه لكابتن» and «اطلبه من كابتن»: a new operation, with the product he came from already in it.
+  const [peerStart, setPeerStart] = useState<{ way: "give" | "ask"; product?: Wanted }>();
   // Without a kind the list opens on every kind, so an incoming stock transfer is never hidden behind a cash filter.
-  const openPeerNow = (kind?: "cash" | "stock", id?: string, requestId?: string) => {
+  const openPeerNow = (kind?: "cash" | "stock", id?: string, requestId?: string, start?: typeof peerStart) => {
+    setPeerStart(start);
     setPeerKind(kind);
     setPeerId(id);
     setPeerRequestId(requestId);
@@ -684,6 +696,7 @@ function AppContent() {
     if ((to === "hub" ? isPlace(screen, myTabs) : to === "notifications" || to === "profile" || to === "diagnostics" || to === "permissions") && to !== screen && kind !== "back") setAside((was) => ({ ...was, [to]: screen }));
     // The stock tab opens on everything, unless the home alert asked for what ran out (it sets the filter after this).
     if (to === "stock") setStockFilter("all");
+    if (to !== "sale") setSalePick(null);
     if (to === "sale" && screen === "sale") {
       setScreen(saleBack, "back");
       return;
@@ -1531,6 +1544,18 @@ function AppContent() {
     const shift = (r: Rect) => ({ ...r, x: r.x - origin.x, y: r.y - origin.y });
     setFlight({ from: shift(from), to: shift(to), image: p.image, label: p.name, key: nextFlightKey() });
   };
+  const putPick = useEffectEvent((found: CatalogProduct | undefined, problem?: string) => {
+    setSalePick(null);
+    if (saleSending !== "idle") { show("تحقّق من البيع الأخير أولاً", true); return; }
+    if (!found || !privateQtyMax(found)) { show(problem ? "لم يُضف المنتج إلى البيع. " + problem : "لا تستطيع بيع هذا الصنف الآن", true); return; }
+    void addToCart(found, null); show(`أُضيف إلى البيع: ${found.name}`);
+  });
+  useEffect(() => {
+    if (!salePick || screen !== "sale" || !saleProducts) return;
+    let live = true;
+    api.saleSelection({ ids: [salePick] }).then((page) => { if (live) putPick(page.products.find((x) => x.id === salePick)); }, (e: Error) => { if (live) putPick(undefined, e.message); });
+    return () => { live = false; };
+  }, [salePick, screen, saleProducts]);
   /** Says something over the sale's own pages too, with what takes it back. */
   const sayOver = (text: string, icon?: string, action?: { label: string; onPress: () => void }) => show(text, false, { icon, action, over: true });
   const piecesOf = (lines: CartLine[]) => countAr(lines.reduce((n, l) => n + l.qty, 0), PIECES);
@@ -1652,42 +1677,36 @@ function AppContent() {
   const quiet = (work: () => Promise<unknown>, message: string) => run(work, message, false).catch(() => {});
   const cartSum = cartTotals(cart, prefs.privateProfit), cartGift = saleGift ? saleBasket(cart, saleTiers)?.gifts.find((g) => g.product_id === saleGift)?.tier_id ?? null : null;
   const saleTotal = cartSum.total - (saleOrderOffer(cart, saleOrderTiers, cartGift)?.discount ?? 0);
-  const stockActions = (
-      <Band style={{...s.row,paddingHorizontal:3,paddingVertical:2,gap:0}}>
-        {data?.holds!==undefined&&!model.readonly&&
-          <Pressable testID="stock-supply" accessibilityLabel="طلب من مسؤول التوريد" accessibilityRole="button"
-            style={[s.row,{flex:1,minHeight:48,justifyContent:"center",gap:5}]} onPress={()=>openSupply(screen==="stock-transfers"||screen==="stock-invoices"?screen:"stock")}>
-            <Icon name="truck" size={17} color={colors.accent}/><Text style={{color:"#fff",fontWeight:"700",fontSize:13,flexShrink:1}}>طلب توريد{data.holds.length?" "+data.holds.length:""}</Text>
-          </Pressable>}
-        {data?.peerAvailable&&<Pressable testID="peer-new-stock" accessibilityLabel="مناقلة لكابتن" accessibilityRole="button" onPress={()=>openPeer("stock")}
-          style={[s.row,{flex:1,minHeight:48,justifyContent:"center",gap:7,borderRightWidth:1,borderRightColor:"#ffffff40"}]}>
-          <Icon name="swap" size={16} color={colors.accent}/><Text style={{fontWeight:"700",color:"#fff",fontSize:14}}>مناقلة</Text>
-        </Pressable>}
-        {data&&<StockCount key={data.captain.id} data={data}/>}
-      </Band>
-  );
-  const stockHeader = (
-    <View style={{gap:7}}>
-      <View accessibilityRole="tablist" style={[s.row,{gap:0,borderBottomWidth:1,borderBottomColor:colors.hair}]}>
-        {([["stock","الجرد","الجرد"],["stock-transfers","الوارد","المناقلات الواردة"],["stock-invoices","الفواتير","فواتير المنتجات"]] as const).map(([key,title,label])=>
-          <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===key}}
-            onPress={()=>{setTransferTarget(undefined);navigate(key,"fade")}}
-            style={{flex:1,minHeight:48,alignItems:"center",justifyContent:"center",borderBottomColor:screen===key?colors.primary:"transparent",borderBottomWidth:3}}>
-            <Text style={{fontWeight:"700",fontSize:14,color:screen===key?colors.primary:colors.muted}}>{title}</Text>
-          </Pressable>)}
-      </View>
-      {screen!=="stock"&&stockActions}
-      {!!data?.waitSupply?.length&&<Button testID="stock-pickup" label={`قائمة الاستلام · ${pickupCount(pickup) ? pickupCount(pickup) + " للاستلام" : waitOrders.size + " بانتظار التوفّر"}`}
-          icon="boxes" outline onPress={() => setOverlay({ kind: "pickup" })} />}
-    </View>
-  );
+  // A window that names a product (what an order lacks, what he picks up) shows it with the picture his stock gives it.
+  const ownStock = data?.stock;
+  useEffect(() => { if (ownStock) rememberPictures(ownStock); }, [ownStock]);
+  const sentToHim = useIncoming(data?.owner, !!data?.captain.warehouse_id && !model.readonly && ["home", "stock", "stock-invoices", "stock-transfers", "peer-transfers"].includes(screen), data?.savedAt);
+  // The three parts of «المخزون» are pages of one place: this strip stands on the leaf of each.
+  const incoming = sentToHim && sentToHim.length + (data?.peerAttention ?? 0);
+  const stockTab = (key: StockTab) => { if (key === screen) return; setTransferTarget(undefined); navigate(key, "fade"); };
+  const stockStrip = <StockStrip value={screen === "stock-transfers" || screen === "stock-invoices" ? screen : "stock"} incoming={incoming} onChange={stockTab} />;
+  const asksCompany = data?.holds !== undefined && !model.readonly, withPeers = !!data?.peerAvailable && !model.readonly;
+  const stockWork: StockWork = {
+    supply: asksCompany ? { waiting: data!.holds!.length, open: () => openSupply("stock") } : undefined,
+    give: data?.peerAvailable ? () => openPeerNow("stock", undefined, undefined, { way: "give" }) : undefined,
+    ask: withPeers ? () => openPeerNow("stock", undefined, undefined, { way: "ask" }) : undefined,
+    invoice: () => { askStock(data!.owner, "invoice"); if (screen !== "stock-invoices") navigate("stock-invoices"); },
+    pickup: data?.waitSupply?.length ? { note: pickupCount(pickup) ? `${kinds(pickupCount(pickup))} للاستلام` : `${countAr(waitOrders.size, ORDERS)} بانتظار التوفّر`, open: () => setOverlay({ kind: "pickup" }) } : undefined,
+  };
+  /** What he can do from a product's page, in the stock or over the sale. The company's request comes back to the one he asked from. */
+  const productWays = {
+    onRestock: stockWork.invoice, onSupply: asksCompany ? (product?: string) => openSupply(screen, product) : undefined,
+    onGive: withPeers ? (product: Wanted) => openPeerNow("stock", undefined, undefined, { way: "give", product }) : undefined, onAsk: withPeers ? (product: Wanted) => openPeerNow("stock", undefined, undefined, { way: "ask", product }) : undefined,
+  };
+  const onHand = useMemo(() => Object.fromEntries((data?.stock ?? []).map((x) => [x.product_id, x.qty])), [data?.stock]);
+  const stockTools = data ? <StockTools owner={data.owner} work={stockWork} onStock={() => stockTab("stock")} /> : null;
   // «وضوح أعلى تحت الشمس»: for the order he stands at, until he leaves its page.
   const [sunFor, setSunFor] = useState(""), sunny = !!sunFor && stop?.order.id === sunFor;
   const openDay = (day: DayWindow | null) => setOverlay(day ? { kind: "day", day } : null);
   const toOrders = (to: OrderFilter) => { setOverlay(null); setQuery(null); setFilter(to); navigate("orders"); };
   const day = useDay({
     data: data ?? undefined, work, prefs, now, readonly: model.readonly, busy: model.busy, changing: changingOrder ?? "", currency, showShip, closedAt: roundClosed.at, live: screen === "home" || overlay?.kind === "day" || deliveryVisible || !!stop,
-    replies: customerReplies || undefined, followups: byOrder, revisions: revByOrder, holds: holdByOrder, waits: waitOrders, decisions: decByOrder, ready: readyOrders, products: pickupCount(pickup), deposits: invest.open, shipping: showShip ? shippingNeedsYou : 0, areas: areaById,
+    replies: customerReplies || undefined, followups: byOrder, revisions: revByOrder, holds: holdByOrder, waits: waitOrders, decisions: decByOrder, ready: readyOrders, products: pickupCount(pickup), deposits: invest.open, shipping: showShip ? shippingNeedsYou : 0, transfers: sentToHim, areas: areaById,
     packing: { prepared: model.prepared, save: model.savePrepared, draft: model.packingDraft, setDraft: model.setPackingDraft, draftError: model.draftError, apply: model.applyPackingDraft },
     open: openDay, savePrefs: (patch) => model.savePreferences(patch).catch((e) => { show((e as Error).message, true); throw e; }), refresh: refreshControl, say: show, mutate: model.mutate, reread: model.refresh, delivered: (o) => leaves(o, "delivered"), savedAt, sun: sunny, onSun: () => setSunFor(sunny ? "" : stop?.order.id ?? ""), covered: !!top, stop, onStop: setStop,
     go: {
@@ -1698,7 +1717,7 @@ function AppContent() {
       resume: (o) => void resume(o), start: (o) => changeStatus(o, "in_delivery"), restore: (o) => changeStatus(o, "assigned"),
       decide: (h, accept) => quiet(() => api.decideHandoff(h.id, accept), accept ? `الطلب ${h.order_no} صار في طلباتك` : `أعدت الطلب ${h.order_no} إلى ${h.from}`), orders: (to) => toOrders(to as OrderFilter),
       page: (to) => (to === "supply" ? openSupply("home") : navigate(to)), peers: () => openPeer(), count: () => navigate("round"), past: () => navigate("round"), pickup: () => setOverlay({ kind: "pickup" }), returns: () => toOrders("returned"),
-      shipping: () => { chooseMode("shipping"); navigate("orders"); }, again: () => { void refreshControl.onRefresh?.(); },
+      shipping: () => { chooseMode("shipping"); navigate("orders"); }, transfer: openTransfer, stock: (part) => { navigate("stock"); setStockFilter(part); }, again: () => { void refreshControl.onRefresh?.(); },
       price: (order, mode) => setOverlay({ kind: "price", order, priceMode: mode }), publicNote: (order) => setOverlay({ kind: "public-note", order }), reply: (order, start) => setOverlay({ kind: "reply", order, start }),
       ack: async (order, revision) => {
         try { await api.ackRevision(order.id, revision); } catch (e) { show((e as Error).message, true); throw e; }
@@ -1785,6 +1804,7 @@ function AppContent() {
           onAdd={(p, from) => void addToCart(p, from)} onChange={changeCart} onCart={()=>setOverlay({kind:"cart"})}
           onSales={()=>setOverlay({kind:"my-sales"})} onSale={(o)=>{setSaleTrouble(null);setOverlay({kind:"sale",id:o.id,no:o.order_no});}} onProfits={()=>navigate("profits")}
           onRepeat={repeatSale} onSettings={configureSale} onRetry={loadSale} notify={(text,error)=>error?show(text,true):sayOver(text)}
+          onMoves={data.captain.warehouse_id ? (id, { name, category, image, barcode }) => setOverlay({ kind: "product", product: { id, name, category, image, barcode } }) : undefined}
           onPrefs={(change)=>void model.savePreferences(change).catch((e)=>show((e as Error).message,true))}
         />
       );
@@ -2065,40 +2085,24 @@ function AppContent() {
           }
         />
       );
+    else if (["stock", "stock-transfers", "stock-invoices", "supply"].includes(screen) && !data.captain.warehouse_id)
+      page = <NoWarehouse supply={screen === "supply"} />;
     else if (screen === "stock")
-      page = <StockScreen onSupply={data.holds!==undefined&&!model.readonly?()=>openSupply("stock"):undefined} actions={stockActions} key={stockFilter} data={data} header={stockHeader} refresh={refreshControl} readonly={model.readonly} initialFilter={stockFilter} onRestock={() => navigate("stock-invoices")} />;
+      page = <StockScreen key={stockFilter} data={data} tab="stock" incoming={incoming} onTab={stockTab} work={stockWork} refresh={refreshControl} readonly={model.readonly} initialFilter={stockFilter}
+        {...productWays} onSell={(product) => { setSalePick(product); navigate("sale"); }} />;
     else if (screen === "stock-invoices")
-      page = data.captain.warehouse_id ? <StockInvoices
-        key={data.owner+":"+data.captain.warehouse_id}
-        owner={data.owner}
-        warehouse={data.captain.warehouse_id}
-        readonly={model.readonly}
-        header={stockHeader}
-        stamp={data.savedAt}
-      /> : <View style={s.content}>
-        {stockHeader}
-        <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
-      </View>;
+      page = <StockInvoices tools={stockTools} onHand={onHand} key={data.owner + ":" + data.captain.warehouse_id} owner={data.owner} warehouse={data.captain.warehouse_id!} readonly={model.readonly} strip={stockStrip} refresh={refreshControl} stamp={data.savedAt} />;
     else if (screen === "peer-transfers")
       page = <PeerTransfers key={data.owner + ":" + data.captain.id} captainId={data.captain.id}
         ownerId={data.owner} readonly={model.readonly} hidden={prefs.hideBalance} initialKind={peerKind} initialId={peerId}
-        initialRequestId={peerRequestId}
+        initialRequestId={peerRequestId} start={peerStart} company={sentToHim?.length} onHand={onHand} onCompany={data.captain.warehouse_id ? () => openTransfer() : undefined}
         onBack={() => navigateBack(peerBack)} onChanged={() => { void model.refresh(); }} />;
     else if (screen === "supply")
-      page = data.captain.warehouse_id ? <SupplyScreen key={data.owner} warehouse={data.captain.warehouse_id} captain={data.captain.id} readonly={model.readonly} onBack={() => navigateBack(supplyBack)}
-        onTransfer={(id) => openTransfer(id)} /> : <View style={s.content}><Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." /></View>;
+      page = <SupplyScreen key={data.owner} warehouse={data.captain.warehouse_id!} captain={data.captain.id} readonly={model.readonly} product={supplyProduct} onBack={() => navigateBack(supplyBack)}
+        onTransfer={(id) => openTransfer(id)} />;
     else if (screen === "stock-transfers")
-      page = data.captain.warehouse_id ? <StockTransfers
-        key={data.owner+":"+data.captain.warehouse_id+":"+(transferTarget||"")}
-        initialId={transferTarget}
-        readonly={model.readonly}
-        header={stockHeader}
-        stamp={data.savedAt}
-        onStockChanged={()=>{void model.refresh();}}
-      /> : <View style={s.content}>
-        {stockHeader}
-        <Empty title="يلزم ربط مستودع" detail="راجع الإدارة لربط مستودعك." />
-      </View>;
+      page = <StockTransfers owner={data.owner} tools={stockTools} key={data.owner + ":" + data.captain.warehouse_id + ":" + (transferTarget || "")} initialId={transferTarget} readonly={model.readonly} strip={stockStrip} refresh={refreshControl} stamp={data.savedAt}
+        peers={data.peerAvailable ? { waiting: data.peerAttention ?? 0, open: () => openPeer() } : undefined} onStockChanged={() => { void model.refresh(); }} />;
     else if (screen === "ledger")
       page = (
         <LedgerScreen
@@ -2247,49 +2251,23 @@ function AppContent() {
       );
     }
     if (overlay.kind === "wait") {
-      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, lines = waitOrders.get(o.id), hold = holdByOrder.get(o.id);
-      return (
-        <Sheet title="توفير منتجات الطلب" onClose={() => setOverlay(null)}>
-          {lines?.length ? (
-            <WaitPanel key={o.id} orderNo={o.order_no} lines={lines} readonly={model.readonly}
-              onAssign={(c) => setOverlay({ kind: "handoff", order: o, to: c.id })}
-              onPickup={() => setOverlay({ kind: "pickup" })}
-              onCheck={hold ? () => setOverlay({ kind: "hold", order: o, hold }) : undefined} />
-          ) : (
-            <View testID="wait-cleared" style={{ alignItems: "center", gap: 8, paddingVertical: 12 }}>
-              <StateGlyph meaning="done" size={52} />
-              <Text style={{ fontWeight: "700" }}>تم تأكيد توفّر المنتجات</Text>
-              <Button label="إغلاق" outline onPress={() => setOverlay(null)} />
-            </View>
-          )}
-        </Sheet>
-      );
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, hold = holdByOrder.get(o.id);
+      return <WaitWindow key={o.id} orderNo={o.order_no} customer={o.customer_name} lines={waitOrders.get(o.id)} readonly={model.readonly} onClose={() => setOverlay(null)}
+        onAssign={(c) => setOverlay({ kind: "handoff", order: o, to: c.id })} onPickup={() => setOverlay({ kind: "pickup" })} onCheck={hold ? () => setOverlay({ kind: "hold", order: o, hold }) : undefined} />;
     }
+    // «رصيده وحركاته» from the sale: closing it leaves the sale where he had reached, with its cart.
+    if (overlay.kind === "product")
+      return <StockProduct data={data} product={overlay.product} readonly={model.readonly} onClose={() => setOverlay(null)} {...productWays} onSell={setSalePick} />;
     if (overlay.kind === "pickup") {
-      return (
-        <Sheet title="قائمة الاستلام" onClose={() => setOverlay(null)}>
-          <PickupListView list={pickup} captainName={data.captain.name} onError={(m) => show(m, true)}
-            onOrder={(no) => { const o = data.orders.find((x) => x.order_no === no); if (o) setOverlay({ kind: "details", order: o }); else show("هذا الطلب غير محفوظ على الجهاز", true); }} />
-        </Sheet>
-      );
+      return <PickupPage list={pickup} captainName={data.captain.name} customerOf={(no) => data.orders.find((x) => x.order_no === no)?.customer_name ?? undefined} onClose={() => setOverlay(null)}
+        onIncoming={data.captain.warehouse_id ? () => openTransfer() : undefined}
+        onOrder={(no) => { const o = data.orders.find((x) => x.order_no === no); if (o) setOverlay({ kind: "details", order: o }); else show("هذا الطلب غير محفوظ على الجهاز", true); }} />;
     }
     if (overlay.kind === "hold") {
-      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order, hold = holdByOrder.get(o.id) ?? overlay.hold;
-      return (
-        <Sheet title="توفر المخزون" onClose={() => setOverlay(null)}>
-          {hold ? (
-            <StockHoldPanel key={o.id} hold={hold} readonly={model.readonly} confirm={() => api.confirmStock(o.id)}
-              onSupply={() => openSupply(screen)} onTransfer={(id) => openTransfer(id)}
-              onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
-              onCleared={() => { setOverlay(null); show(`اكتمل مخزون الطلب #${o.order_no}`); void model.refresh(); }} />
-          ) : (
-            <View style={{ alignItems: "center", gap: 8, paddingVertical: 12 }}>
-              <Text style={{ fontWeight: "700" }}>لم يعد الطلب ينتظر مخزوناً</Text>
-              <Button label="إغلاق" outline onPress={() => setOverlay(null)} />
-            </View>
-          )}
-        </Sheet>
-      );
+      const o = data.orders.find((x) => x.id === overlay.order.id) || overlay.order;
+      return <HoldWindow key={o.id} hold={holdByOrder.get(o.id) ?? overlay.hold} customer={o.customer_name} readonly={model.readonly} confirm={() => api.confirmStock(o.id)} onClose={() => setOverlay(null)}
+        onSupply={() => openSupply(screen)} onTransfer={(id) => openTransfer(id)} onInvoice={() => { setOverlay(null); navigate("stock-invoices"); }}
+        onCleared={() => { setOverlay(null); show(`اكتمل مخزون الطلب ${o.order_no}`); void model.refresh(); }} />;
     }
     if (overlay.kind === "payment" || overlay.kind === "payment-method") {
       const o = data.orders.find((x) => x.id === overlay.order.id && x.captain_id === data.captain.id);

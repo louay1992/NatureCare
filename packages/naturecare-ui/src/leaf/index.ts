@@ -25,6 +25,7 @@ export { Mark, type MarkKind } from "./Marks";
 export { CodeField, Field, Quantity, SearchField, type FieldProps } from "./Field";
 export { HoldButton } from "./Hold";
 export { Amount } from "./Amount";
+export { Beside, GoodsBits, GoodsBlock, GoodsCount, GoodsDivide, GoodsKind, GoodsLegend, GoodsMove, GoodsRow, GoodsStrip, LeafSay, Road, Happenings, onFill, unbroken, useKindWidth, type GoodsBit, type GoodsBlockProps, type GoodsPart, type GoodsRowProps, type GoodsTone, type Happened, type RoadEnd } from "./Goods";
 export { LeadAct, LeadBags, LeadBranch, LeadKeys, LeadMoney, LeadPlace, LeadSay, LeadTitle, LeadWho, SumRow, useLeadSizes, type BagLook, type BranchLeaf } from "./Lead";
 export { InPlace } from "./InPlace";
 export { LeafDial } from "./Dial";

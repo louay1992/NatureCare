@@ -114,11 +114,11 @@ function Under({ shown, color, height = 23, radius }: { shown: boolean; color: s
   return <LinearGradient pointerEvents="none" colors={[color, color, alpha(color, 0)]} locations={[0, 0.14, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, height, borderTopLeftRadius: radius, borderTopRightRadius: radius, zIndex: 2 }} />;
 }
 
-/** The buttons that stay in view under a page that scrolls. */
+/** The buttons that stay in view under a page that scrolls; over the bar they stand clear of its flower too. */
 export function PageFoot({ children, style, testID }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
   const c = useLeaf(), frame = usePageFrame(), side = useGutter();
   return (
-    <View testID={testID} style={[{ paddingHorizontal: side, paddingTop: 4, paddingBottom: frame.bar ? BAR_ROOM + frame.bottom + 12 : 14 + frame.bottom, backgroundColor: c.bg, gap: 8 }, style]}>
+    <View testID={testID} style={[{ paddingHorizontal: side, paddingTop: 4, paddingBottom: frame.bar ? BAR_ROOM + frame.bottom + 34 : 14 + frame.bottom, backgroundColor: c.bg, gap: 8 }, style]}>
       <LinearGradient pointerEvents="none" colors={[alpha(c.bg, 0), c.bg]} style={{ position: "absolute", left: 0, right: 0, top: -25, height: 26 }} />
       {children}
     </View>

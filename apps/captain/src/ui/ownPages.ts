@@ -4,6 +4,7 @@
 const day: string[] = ["home"];
 const money: string[] = [];
 const goods: string[] = [
+  "stock", "stock-invoices", "stock-transfers", "supply", "peer-transfers",
   "sale", "exchanges", "profits", "telecom",
 ];
 const shipping: string[] = [];

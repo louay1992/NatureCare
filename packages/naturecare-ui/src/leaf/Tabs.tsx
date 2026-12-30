@@ -31,7 +31,7 @@ function useFollow(box: { x: number; width: number } | undefined) {
 }
 
 function CountAfter({ n, color }: { n: number; color: string }) {
-  return <L weight={700} color={color} allowFontScaling={false}>{n > 999 ? "999+" : n}</L>;
+  return <L weight={700} color={color} allowFontScaling={false} style={{ flexShrink: 0 }}>{n > 999 ? "999+" : n}</L>;
 }
 
 export function Segments<K extends string>({ items, value, onChange, label, role = "tab", disabled, style, testID }: {
@@ -49,7 +49,10 @@ export function Segments<K extends string>({ items, value, onChange, label, role
     run.start();
     return () => run.stop();
   }, [to, slot, reduced, at]);
-  const led = items.some((item) => item.lead), tall = led || (big && items.length >= 3 && items.some((item) => item.count != null));
+  // A picture stands over its name. A count goes under its word in large letters, and wherever the word would break beside it.
+  const led = items.some((item) => item.lead), widest = (name: string) => Math.max(...(name.length <= 9 ? [name] : name.split(" ")).map(widthOf));
+  const breaks = (item: Segment<K>) => item.count != null && !!slot && widest(item.label) * 13 * letters + 34 > slot;
+  const tall = led || (items.length >= 3 && items.some((item) => (big && item.count != null) || breaks(item)));
   // A word is never broken: where the letters are large the names are drawn at the size that keeps the longest one whole.
   const most = slot && slot < 76 ? 13 : 15, longest = Math.max(...items.flatMap((item) => item.label.split(" ")).map(widthOf)) * 1.12,
     size = slot ? Math.max(9, Math.min(most, Math.floor((slot - (slot < 76 ? 6 : 14)) / (longest * letters)))) : most;
