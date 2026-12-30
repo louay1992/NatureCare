@@ -8,9 +8,9 @@
 // 13 December 2026): a stalled order he followed up and delivered, shown once on one device, with no extra amount.
 // Amounts follow «إخفاء المبالغ»; reduced motion shows it in its place at once; TalkBack hears its title once.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, AppState, Easing, Platform, View } from "react-native";
+import { AccessibilityInfo, Animated, AppState, Easing, Platform, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
-import { DayFlower, L, LeafButton, alpha, landRun, leaf, useLeaf, useReduceMotion } from "@naturecare/ui";
+import { DayFlower, L, LeafButton, alpha, landRun, leaf, useLeaf, useLetters, useReduceMotion } from "@naturecare/ui";
 import { api } from "../services/api";
 import { celebrationText, type IncentiveCelebration, type SavedMoment } from "../domain/incentives";
 
@@ -59,6 +59,8 @@ type NoteProps = {
 };
 function MomentNote({ visible, calm, inset, onShown, onClose, onHidden, onOpen, title, body, note, name, openID, closeID }: NoteProps & { title: string; body: string; note?: string; name: string; openID: string; closeID: string }) {
   const c = useLeaf(), reduced = useReduceMotion(), here = visible && calm, [seen] = useState(() => new Animated.Value(0)), told = useRef(false), ends = useRef({ onShown, onHidden });
+  // Two buttons do not stand whole beside each other on a narrow phone with large letters.
+  const stacked = useWindowDimensions().width / useLetters() < 300;
   useEffect(() => { ends.current = { onShown, onHidden }; });
   useEffect(() => {
     if (here && !told.current) { told.current = true; ends.current.onShown(); AccessibilityInfo.announceForAccessibility?.(title); }
@@ -71,15 +73,15 @@ function MomentNote({ visible, calm, inset, onShown, onClose, onHidden, onOpen, 
       style={{ position: "absolute", left: 14, right: 14, bottom: inset, alignItems: "center", zIndex: 60, elevation: 24, opacity: seen, transform: [{ translateY: seen.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }}>
       <View style={[{ width: "100%", maxWidth: 480, padding: 16, gap: 12, backgroundColor: c.paper, boxShadow: `0px 18px 40px -12px ${alpha(c.shadow, 0.6)}` }, leaf("body")]}>
         <View style={{ flexDirection: "row-reverse", gap: 14, alignItems: "flex-start" }}>
-          <View accessible={false} importantForAccessibility="no-hide-descendants"><DayFlower lit={here ? 24 : 0} size={58} /></View>
+          <View accessible={false} importantForAccessibility="no-hide-descendants"><DayFlower lit={here ? 24 : 0} size={stacked ? 44 : 58} /></View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <L accessibilityRole="header" size={18} weight={700}>{title}</L>
             <L size={14} color={c.muted} style={{ marginTop: 2 }}>{body}</L>
             {!!note && <L size={13} color={c.muted} style={{ marginTop: 4 }}>{note}</L>}
           </View>
         </View>
-        <View style={{ flexDirection: "row-reverse", gap: 8 }}>
-          <LeafButton testID={openID} kind="second" size="small" icon="star" label="اعرض حوافزك" onPress={() => { onClose(); onOpen(); }} style={{ flex: 1 }} />
+        <View style={{ flexDirection: stacked ? "column" : "row-reverse", gap: 8 }}>
+          <LeafButton testID={openID} kind="second" size="small" icon="star" label="اعرض حوافزك" onPress={() => { onClose(); onOpen(); }} style={stacked ? undefined : { flex: 1 }} />
           <LeafButton testID={closeID} kind="text" size="small" label="متابعة الجولة" onPress={onClose} />
         </View>
       </View>

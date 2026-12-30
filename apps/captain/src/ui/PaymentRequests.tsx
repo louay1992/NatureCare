@@ -16,7 +16,7 @@ import {
 } from "../domain/payment-requests";
 import type { Withdrawal } from "../domain/types";
 import { InnerPages, useInnerBack } from "./InnerPages";
-import { EyeTool, Failure, LinesLoading, Part, useSay, usePlaces, useShown } from "./MoneyKit";
+import { EyeTool, Failure, LinesLoading, Part, useBackOnline, useSay, usePlaces, useShown } from "./MoneyKit";
 import { usePackHaptic } from "./Packs";
 import { PaymentList, PaymentPage, ReviewWindow, WalletWindow, scopeNames, ways } from "./PaymentPages";
 import { ProofField, type Photo } from "./PaymentProofField";
@@ -75,6 +75,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
     } catch (e) { if (mounted.current && n === read.current) setLoadError(requestRefusal(e)); }
   }, [api]);
   useEffect(() => { let live = true; queueMicrotask(() => { if (live) void load(); }); return () => { live = false; }; }, [load, revision]);
+  useBackOnline(readonly, !!loadError, () => void load());
 
   const balance = page?.balance, scope = balance ? applicableScope(balance, draft.scope) : draft.scope, room = balance ? requestRoom(balance, scope) : 0;
   const method = draft.kind === "transfer" ? draft.method : null, electronic = method === "shamcash" && page?.tsa_enabled === true;

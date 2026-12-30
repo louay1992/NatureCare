@@ -1945,6 +1945,7 @@ function AppContent() {
         <FinanceCenter
           currency={currency}
           hidden={prefs.hideBalance}
+          readonly={model.readonly}
           refresh={refreshControl}
           onToggleHidden={() => void model.savePreferences({ hideBalance: !prefs.hideBalance }).catch((e) => show(e.message, true))}
           onLedger={(q) => { setLedgerQuery(q); navigate("finance-log"); }}

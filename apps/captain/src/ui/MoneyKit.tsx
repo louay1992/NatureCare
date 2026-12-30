@@ -1,6 +1,6 @@
 // What the money pages share (the approved design, 29 December 2026): a window over a page, amounts that are shown on one page only while he
 // hides them everywhere, a button that waits for its own request, what a page says when it could not fetch, and the lines of the log.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Modal, View, type ScrollView } from "react-native";
 import { L, LeafButton, MoneyRow, Note, PageTool, Section, SkeletonBlock, WordLink, useLeaf, useOnLeaf, type LeafButtonProps } from "@naturecare/ui";
 import { clock, when, type CustodyRow } from "../domain/operations34";
@@ -33,6 +33,12 @@ export function useShown(hidden: boolean) {
   const [shown, show] = useState(false), hide = hidden && !shown;
   const eye = (brief?: boolean) => hidden ? <WordLink testID="show-here" icon={shown ? "eyeoff" : "eye"} label={shown ? "أخفِ" : brief ? "أظهره" : "أظهره هنا فقط"} name={shown ? "أخفِ المبلغ" : "أظهر المبلغ هنا فقط"} onPress={() => show(!shown)} /> : null;
   return { hide, eye, show: () => show(true) };
+}
+
+/** What did not arrive while the phone was offline is read again when the connection is back. It only reads. */
+export function useBackOnline(readonly: boolean, missed: boolean, read: () => void) {
+  const again = useEffectEvent(() => { if (missed) read(); });
+  useEffect(() => { if (!readonly) again(); }, [readonly]);
 }
 
 /** The eye that hides the amounts on every screen, in the head of a money page. */

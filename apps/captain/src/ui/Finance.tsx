@@ -16,7 +16,7 @@ import type { Refresh } from "./motion";
 import { Empty } from "./primitives";
 import { EntryReceipt } from "./EntryReceipt";
 import { HowWindow, PaidWindow, WagesWindow } from "./FinanceWindows";
-import { EyeTool, Failure, FigureLoading, LinesLoading, MovementRow, useSay, useShown, moment, hour, type Say } from "./MoneyKit";
+import { EyeTool, Failure, FigureLoading, LinesLoading, MovementRow, useBackOnline, useSay, useShown, moment, hour, type Say } from "./MoneyKit";
 
 const PICKUPS: CountForms = { one: "طلب قبض", two: "طلبا قبض", few: "طلبات قبض", many: "طلب قبض" };
 const DEPOSITS: CountForms = { one: "إيداع", two: "إيداعان", few: "إيداعات", many: "إيداعاً" };
@@ -85,8 +85,8 @@ export function LeadActions({ owed, onPay, onLedger, name }: { owed: boolean; on
   );
 }
 
-export function FinanceCenter({ currency, hidden, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onLedger, onStatement, onOrder, onPeerTransfer, ...ways }: AccountWays & {
-  currency: string; hidden: boolean; refresh?: Refresh; pickupsOpen?: number; investOpen?: number; onToggleHidden: () => void; onLedger: (q: LedgerStart) => void; onStatement: (kind?: "all" | "wages") => void;
+export function FinanceCenter({ currency, hidden, readonly = false, refresh, pickupsOpen = 0, investOpen = 0, onToggleHidden, onLedger, onStatement, onOrder, onPeerTransfer, ...ways }: AccountWays & {
+  currency: string; hidden: boolean; /** No connection: the strip over the page says so. */ readonly?: boolean; refresh?: Refresh; pickupsOpen?: number; investOpen?: number; onToggleHidden: () => void; onLedger: (q: LedgerStart) => void; onStatement: (kind?: "all" | "wages") => void;
   /** From a receipt: the order or the peer transfer the entry belongs to. */ onOrder?: (id: string) => void; onPeerTransfer?: (id: string) => void;
 }) {
   const [today] = useState(() => damascusDay()), say = useSay(currency, hidden), { bell } = useHouseTools();
@@ -111,6 +111,7 @@ export function FinanceCenter({ currency, hidden, refresh, pickupsOpen = 0, inve
     queueMicrotask(() => { if (alive) void load(); });
     return () => { alive = false; sequence.current++; };
   }, [load, revision]);
+  useBackOnline(readonly, !!error || logError, () => void load());
 
   const figures = o ? accountFigures(o, asked?.balance) : null, refused = asked ? refusedNow(asked.rows) : null, reserved = Number(o?.peer_reserved ?? 0);
   const wages = o ? Number(o.wages.delivery) + Number(o.wages.pickup) : 0, week = periodRange("week", { from: today, to: today }, today);
@@ -126,7 +127,7 @@ export function FinanceCenter({ currency, hidden, refresh, pickupsOpen = 0, inve
         lead={<AccountLead figures={figures} say={say} reserved={reserved} ready={!!o} failed={!!error} onHow={() => setOpen("how")} />}
         action={<LeadActions owed={!figures || figures.owed > 0} onPay={ways.onPay} onLedger={() => onLedger(week)} name="حركات العهدة" />}>
         <View style={{ gap: 12 }}>
-          {!!error && <Failure title={o ? "لم تُحدَّث الأرقام" : undefined} onRetry={load}>{o ? "تبقى آخر أرقام وصلت ظاهرة." : error}</Failure>}
+          {!!error && !readonly && <Failure title={o ? "لم تُحدَّث الأرقام" : undefined} onRetry={load}>{o ? "تبقى آخر أرقام وصلت ظاهرة." : error}</Failure>}
           {!!refused && <Rows><Row testID={"refused-" + refused.request_no} icon="xc" tone="bad" title={`رفضت الإدارة ${refused.kind === "expense" ? "المصروف" : "الدفعة"} رقم ${refused.request_no}`} note={`${refused.reason ? refused.reason.replace(/[.\s]+$/, "") + ". " : ""}لم تتغيّر عهدتك`} onPress={ways.onPayments} /></Rows>}
           <Pockets>
             <Pocket half={figures?.shipping != null} mine testID="wages-card" title="لك أنت" value={wages} loading={!o && !error} word={!o && error ? "لم تصل بعد" : undefined} hidden={hidden} currency={currency} note={!o ? "أجور اليوم" : wages ? "أجور اليوم، وهي معك" : "لا أجور اليوم بعد"} label={`أجورك: ${o ? say.m(wages) : error ? "لم تصل بعد" : "جارٍ التحميل"}، أجور اليوم وهي معك`} hint="يفتح أجورك في أي فترة" onPress={() => setOpen("wages")} />

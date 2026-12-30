@@ -13,7 +13,7 @@ import { dayName, type IncentiveAction, type IncentiveHome, type OrdersGroup } f
 import { lateOrders } from "../domain/incentive-track";
 import { CycleBody, CycleLead, HowItWorks, NotYetLead, StatementBody, StatementLead, TryWindow, countOf } from "./IncentivePages";
 import { InnerPages } from "./InnerPages";
-import { Failure, FigureLoading, LinesLoading, useSay, useShown } from "./MoneyKit";
+import { Failure, FigureLoading, LinesLoading, useBackOnline, useSay, useShown } from "./MoneyKit";
 
 export { AffectingOrders } from "./IncentiveOrders";
 export type { IncentiveAction };
@@ -51,6 +51,7 @@ export function IncentivesScreen({ hidden, readonly, onOrders, onOrder, cycle: i
     queueMicrotask(() => { if (active) void load(cycle); });
     return () => { active = false; };
   }, [cycle, refreshKey, revision, load]);
+  useBackOnline(readonly, !!error, () => void load());
   const pick = (next: string | null) => { setTrying(false); setCycle(next); onCycle?.(next); };
 
   const say = useSay(home?.summary?.currency ?? "ل.س", hide), refresh = { refreshing: pulling, onRefresh: () => { setPulling(true); void load().finally(() => { if (mounted.current) setPulling(false); }); } };

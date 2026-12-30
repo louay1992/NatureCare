@@ -227,8 +227,10 @@ export function NoteLine({ note, count, worth, onCount, most = 9999, disabled, t
   note: number; count: number; /** Written by the caller; empty before the first. */ worth?: string; onCount: (n: number) => void; most?: number; disabled?: boolean; testID?: string; label?: string;
   box?: (input: React.ElementRef<typeof TextInput> | null) => void; onNext?: () => void; onHaptic?: (kind: "selection") => void;
 }) {
-  const c = useLeaf(), { font } = useUITheme(), { width } = useWindowDimensions(), letters = useLetters(), big = isBig(letters), narrow = width <= 345, on = count > 0, name = label ?? `فئة ${note}`, [focused, setFocused] = useState(false);
-  const face = narrow ? 68 : 88, gap = narrow ? 6 : 14, field = 48 * Math.min(letters, 1.3), wide = widthOf(worth || "0"), room = usePageWidth() - face - 2 * gap - 98 - field, sum = sizeWithin(wide, room, 17, letters);
+  const c = useLeaf(), { font } = useUITheme(), letters = useLetters(), page = usePageWidth(), on = count > 0, name = label ?? `فئة ${note}`, [focused, setFocused] = useState(false);
+  // The notes are drawn smaller, all of them alike, where the sum beside one would not stand whole; and a sum longer than that takes a line of its own.
+  const field = 48 * Math.min(letters, 1.3), rest = page - 98 - field, narrow = rest - 88 - 28 < widthOf("000,000") * 17 * letters, face = narrow ? 68 : 88, gap = narrow ? 6 : 14;
+  const wide = widthOf(worth || "0"), room = rest - face - 2 * gap - 1, big = isBig(letters) || (on && room < wide * 11 * letters), sum = sizeWithin(wide, room, 17, letters);
   // It moves with the step itself: a held button is ahead of the next drawing.
   const now = useRef(count);
   useEffect(() => { now.current = count; }, [count]);
@@ -238,10 +240,10 @@ export function NoteLine({ note, count, worth, onCount, most = 9999, disabled, t
     <View testID={testID} style={[rtlRow, { minHeight: 64, paddingVertical: 6, gap, flexWrap: big ? "wrap" : "nowrap" }]}>
       <View accessible accessibilityLabel={name} style={{ width: face, height: narrow ? 44 : 48, borderRadius: 14, borderBottomLeftRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.action : c.tint }}>
         <View pointerEvents="none" style={{ position: "absolute", top: 5, bottom: 5, left: 5, right: 5, borderRadius: 9, borderBottomLeftRadius: 4, borderWidth: 1.5, borderColor: on ? "#FFFFFF" : c.primary, opacity: on ? 0.4 : 0.26 }} />
-        <L weight={700} size={narrow ? 16 : 20} color={on ? "#FFFFFF" : c.primary} maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ writingDirection: "ltr", lineHeight: undefined }}>{note.toLocaleString("en-US")}</L>
+        <L weight={700} size={narrow ? 15 : 20} color={on ? "#FFFFFF" : c.primary} maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ writingDirection: "ltr", lineHeight: undefined }}>{note.toLocaleString("en-US")}</L>
       </View>
       <View style={{ flex: 1, minWidth: big && on ? Math.ceil(wide * 15 * letters) : 40 }}><L testID={testID ? testID + "-sum" : undefined} size={on ? (big ? 15 : sum) : 15} weight={on ? 700 : 400} color={on ? c.text : c.muted} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{on ? worth ?? "" : "لا أوراق"}</L></View>
-      <View style={[rtlRow, leaf("key"), { backgroundColor: c.tint, boxShadow: focused ? `inset 0px 0px 0px 2px ${c.action}` : undefined }]}>
+      <View style={[rtlRow, leaf("key"), { backgroundColor: c.tint, marginRight: big ? "auto" : 0, boxShadow: focused ? `inset 0px 0px 0px 2px ${c.action}` : undefined }]}>
         <NoteStep icon="minus" name={`أنقص ورقة ${name}`} enabled={!disabled && on} onStep={(felt) => step(-1, felt)} testID={testID ? testID + "-less" : undefined} />
         <TextInput ref={box} accessibilityLabel={`عدد أوراق ${name}`} testID={testID ? testID + "-count" : undefined} editable={!disabled} keyboardType="number-pad" inputMode="numeric" selectTextOnFocus value={count ? String(count) : ""} placeholder="0" placeholderTextColor={c.muted} onChangeText={value} maxLength={4}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} returnKeyType={onNext ? "next" : "done"} submitBehavior={onNext ? "submit" : "blurAndSubmit"} onSubmitEditing={onNext} maxFontSizeMultiplier={1.2} selectionColor={c.action}

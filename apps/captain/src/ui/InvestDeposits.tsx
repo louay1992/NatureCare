@@ -19,7 +19,7 @@ import {
 import type { Preferences } from "../domain/preferences";
 import { DeclineWindow, DeclinedPage, DepositDone, DepositPage, DepositReceiptPage, DepositTask } from "./DepositPages";
 import { InnerPages } from "./InnerPages";
-import { Failure, LinesLoading, moment, useSay } from "./MoneyKit";
+import { Failure, LinesLoading, moment, useBackOnline, useSay } from "./MoneyKit";
 import { Empty } from "./primitives";
 
 const native = Platform.OS !== "web";
@@ -100,6 +100,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
   // The page shows the request as it was read when he opened it; a change on the server meanwhile is told to him
   // (NC409) with what changed, never slipped under his finger.
   const current = openId && snapshot?.id === openId ? snapshot : undefined;
+  useBackOnline(readonly, !!loadError && !openId, () => void load(tab));
 
   const signal = (kind: "success" | "error" | "note", words: string) => {
     if (prefs.haptics && native)
@@ -252,7 +253,7 @@ export function InvestDepositsScreen({ book, currency, prefs, readonly, hideBala
             <PaperPage title="إيداعات المحفظة" titleTestID="page-title" sub="تستلم أنت، وتزيد عهدتك" tools={tools} refresh={refresh}
               strip={unavailable ? undefined : <Strip testID="invest-parts" label="إيداعات المحفظة" value={tab} onChange={changeTab} items={[{ key: "open", label: "بانتظارك", count: counts?.open || undefined, testID: "invest-tab-open" }, { key: "done", label: "المنتهية", testID: "invest-tab-done" }]} />}>
               <PageScroll gap={0}>
-                {readonly && !unavailable && <View style={{ marginBottom: 12 }}><Note testID="invest-readonly" icon="unavailable" tone="warn" title="أنت دون اتصال">تبقى آخر الإيداعات المحمّلة ظاهرة، ويحتاج تأكيد الاستلام إلى اتصال.</Note></View>}
+                {readonly && !unavailable && !first && <View style={{ marginBottom: 12 }}><Note testID="invest-readonly" icon="unavailable" tone="warn" title="أنت دون اتصال">تبقى آخر الإيداعات المحمّلة ظاهرة، ويحتاج تأكيد الاستلام إلى اتصال.</Note></View>}
                 {!!loadError && !(readonly && loadError.network) && !first && !unavailable && <View style={{ marginBottom: 12 }}><Failure testID="invest-refresh-error" title={loadError.network ? "لا اتصال، لم تُحدَّث" : "تعذّر التحديث"} onRetry={() => load(tab)}>{loadedAt ? `آخر تحديث ${moment(loadedAt)}` : loadError.message}</Failure></View>}
                 {unavailable ? <Empty testID="invest-unavailable" icon="walletin" title="إيداعات المحفظة غير متاحة بعد" detail="يظهر هذا القسم عندما تفعّل الإدارة استلام الإيداعات عبر الكابتن." />
                   : first && loadError ? <Failure testID="invest-load-error" title={loadError.network ? "أنت غير متصل بالإنترنت" : "تعذّر تحميل إيداعات المحفظة"} onRetry={() => load(tab)}>{loadError.network ? "تظهر الإيداعات المسندة إليك بعد عودة الاتصال. لم يتغيّر شيء." : loadError.message || "حاول مرة أخرى بعد قليل."}</Failure>

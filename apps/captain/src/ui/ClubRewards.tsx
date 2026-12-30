@@ -14,7 +14,7 @@ import { calledBy, toWhom } from "../domain/money-view";
 import type { Preferences } from "../domain/preferences";
 import { HoldToConfirm } from "./DeliveryConfirm";
 import { InnerPages } from "./InnerPages";
-import { Failure, LinesLoading, MoneyWindow, moment, useSay } from "./MoneyKit";
+import { Failure, LinesLoading, MoneyWindow, moment, useBackOnline, useSay } from "./MoneyKit";
 import { Empty } from "./primitives";
 import { call } from "./WithdrawalPages";
 
@@ -47,6 +47,7 @@ export function ClubRewards({ prefs, currency, readonly, onBusy, onChanged }: {
     }
   }, []);
   useEffect(() => { mounted.current = true; void Promise.resolve().then(load); return () => { mounted.current = false; }; }, [load]);
+  useBackOnline(readonly, !!loadError && !openId, () => void load());
 
   const counts = useMemo(() => (tasks ? clubCounts(tasks) : null), [tasks]), rows = useMemo(() => (tasks ? clubRows(tasks, tab) : []), [tasks, tab]);
   const live = openId ? tasks?.find((t) => t.claim_id === openId) : undefined, current = live ?? (snapshot?.claim_id === openId ? snapshot : undefined);
@@ -97,7 +98,7 @@ export function ClubRewards({ prefs, currency, readonly, onBusy, onChanged }: {
           <PaperPage title="هدايا المسوّقات" titleTestID="page-title" sub={`${BRAND}: تسليم دون تحصيل`} refresh={refresh}
             strip={off ? undefined : <Strip testID="club-parts" label="هدايا المسوّقات" value={tab} onChange={setTab} items={[{ key: "waiting", label: "بانتظار التسليم", count: counts?.ready || undefined, testID: "club-tab-waiting" }, { key: "finished", label: "المنتهية", testID: "club-tab-finished" }]} />}>
             <PageScroll gap={0}>
-              {readonly && !off && <View style={{ marginBottom: 12 }}><Note testID="club-readonly" icon="unavailable" tone="warn" title="أنت دون اتصال">تبقى آخر الهدايا المحمّلة ظاهرة، ويحتاج تأكيد التسليم إلى اتصال.</Note></View>}
+              {readonly && !off && !first && <View style={{ marginBottom: 12 }}><Note testID="club-readonly" icon="unavailable" tone="warn" title="أنت دون اتصال">تبقى آخر الهدايا المحمّلة ظاهرة، ويحتاج تأكيد التسليم إلى اتصال.</Note></View>}
               {!!loadError && !(readonly && loadError.network) && !first && !off && <View style={{ marginBottom: 12 }}><Failure testID="club-refresh-error" title={loadError.network ? "لا اتصال، لم تُحدَّث" : "تعذّر التحديث"} onRetry={load}>{loadedAt ? `آخر تحديث ${moment(loadedAt)}` : loadError.message}</Failure></View>}
               {off ? <Empty testID="club-unavailable" icon="gift" title="هدايا المسوّقات غير متاحة بعد" detail={`يظهر هذا القسم عندما تفعّل الإدارة ${BRAND} على الخادم.`} />
                 : first && loadError ? <Failure testID="club-load-error" title={loadError.network ? "أنت غير متصل بالإنترنت" : "تعذّر تحميل الهدايا"} onRetry={load}>{loadError.network ? "تظهر الهدايا المسندة إليك بعد عودة الاتصال. لم يتغيّر شيء." : loadError.message || "حاول مرة أخرى بعد قليل."}</Failure>
