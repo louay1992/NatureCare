@@ -393,6 +393,34 @@ async function run() {
       console.log("the flower's flight:", JSON.stringify(flight));
       assert.ok(flight.moving > 0, "The flower's move to its seat was seen");
       assert.deepEqual(flight.took, [], "The flower takes no press while it travels by itself");
+      // Home and straight back, before the flower settles: the second flight takes no press either, and once it has
+      // arrived the flower can be pressed again.
+      await page.waitForTimeout(450);
+      const quick = await page.evaluate(async () => {
+        const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+        const tab = (name) => [...document.querySelectorAll('[role="tab"]')].find((item) => item.getAttribute("aria-label") === name || item.textContent.trim() === name);
+        const flower = document.querySelector('[data-testid="portal-logo"]');
+        const place = () => { const box = flower.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; };
+        const takes = (at) => flower.contains(document.elementFromPoint(at[0], at[1]));
+        const settledBefore = takes(place());
+        tab("الرئيسية").click();
+        await wait(120);
+        tab("حسابي").click();
+        const back = performance.now(), took = [];
+        let last = place(), moving = 0;
+        while (performance.now() - back < 230) {
+          await new Promise(requestAnimationFrame);
+          const now = place();
+          if (Math.hypot(now[0] - last[0], now[1] - last[1]) > 2) { moving++; if (takes(now)) took.push(now.map(Math.round)); }
+          last = now;
+        }
+        await wait(400);
+        return { settledBefore, moving, took, settledAfter: takes(place()) };
+      });
+      console.log("home and straight back:", JSON.stringify(quick));
+      assert.ok(quick.moving > 0, "The quick return moved the flower");
+      assert.deepEqual(quick.took, [], "The flower takes no press on a quick return either");
+      assert.ok(quick.settledBefore && quick.settledAfter, "A settled flower can be pressed");
     }
     let rejectedChunk = false;
     if (variant === "states") {
