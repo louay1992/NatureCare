@@ -150,8 +150,8 @@ async function runIconsReview({ page, shot, out, fixture }) {
   const cartButton = () => page.getByRole("button", { name: /^السلة/ }).first();
   const bellBadge = () => testId("brand-badge-bell");
   const bagBadge = () => testId("brand-badge-bag");
-  // `first`: two saves close together each have their own toast, and this waits for the last of them.
-  const toastGone = () => page.getByText("اعتُمدت التغييرات", { exact: true }).first().waitFor({ state: "hidden", timeout: 8000 });
+  // Two saves close together each have their own toast: this waits until none of them is visible.
+  const toastGone = () => page.getByText("اعتُمدت التغييرات", { exact: true }).filter({ visible: true }).first().waitFor({ state: "hidden", timeout: 8000 });
   const sharp = require("sharp");
   const ink = night ? "#e8f0ea" : "#14301f";
   const ground = night ? "#0f1611" : "#ffffff";
