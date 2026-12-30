@@ -8,7 +8,7 @@ const path=require('node:path');
 const {express}=require('./express-fixture.cjs');
 const {bootstrap,claims,seedAccount,seedSession,userId}=require('./database-fixture.cjs');
 
-const MIGRATION='20261231110000_express_ring.sql';
+const MIGRATION='20261231113000_express_ring.sql';
 const SECRET='a'.repeat(64);
 
 /** The world of express-fixture with Rami, who stands in for Sami in the area, and with phones. */

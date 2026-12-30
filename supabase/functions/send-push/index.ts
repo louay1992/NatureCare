@@ -93,7 +93,7 @@ serveWithDiagnostics("send-push", async (req) => {
     if (result.web_error || result.native_error || result.web_failed || result.fcm_failed) console.warn("console notice delivery", result);
     return json(result, result.web_error ? 503 : 200);
   }
-  // A fast order's offer ended before its time (20261231110000_express_ring.sql): his other phones stop ringing.
+  // A fast order's offer ended before its time (20261231113000_express_ring.sql): his other phones stop ringing.
   if (payload.kind === "express_offer_end") {
     if (!validOfferEnd(payload)) return json({ error: "invalid message" }, 400);
     const result = await endOffer(payload, { send: sendFcm, remove: removePhone,

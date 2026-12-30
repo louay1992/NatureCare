@@ -1,4 +1,4 @@
-// send-push's delivery of a fast order's offer (20261231110000_express_ring.sql). A phone that rings gets a message of its own,
+// send-push's delivery of a fast order's offer (20261231113000_express_ring.sql). A phone that rings gets a message of its own,
 // which it reads by itself: what the offer is and when its time ends, so it rings for what is left and never after it. The
 // others get the ordinary notice from index.ts. Separate from it so the tests drive this with stubs: express-ring-send.test.cjs.
 import type { NativeTarget, PushPayload } from "./fcm.ts";

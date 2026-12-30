@@ -8,7 +8,7 @@ type Services = {
   authenticate: (jwt: string, scope: string) => Promise<Account | null>;
   action: (params: Record<string, unknown>) => Promise<{ data: any; error: any }>;
   send: (device: NativeTarget, payload: PushPayload) => Promise<{ ok: boolean; message_id: string | null }>;
-  /** What a captain says to a fast order from the phone that rings (express_ring_answer, 20261231110000_express_ring.sql). */
+  /** What a captain says to a fast order from the phone that rings (express_ring_answer, 20261231113000_express_ring.sql). */
   answer?: (params: Record<string, unknown>) => Promise<{ data: any; error: any }>;
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

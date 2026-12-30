@@ -88,11 +88,11 @@ if (Platform.OS !== "web") {
     },
   });
 }
-let enabling: Promise<boolean> | undefined, said = 0;
+let enabling: Promise<boolean> | undefined, said = 0, heard = false;
 export const push = {
   /** He came back to the open app. */
   async again() {
-    if (ring.supported && saysAgain(said, Date.now())) await push.enable(false);
+    if (ring.supported && saysAgain(said, Date.now(), heard)) await push.enable(false);
   },
   async enable(prompt = true) {
     if (enabling) return enabling;
@@ -147,8 +147,8 @@ export const push = {
       pendingUnbind: false,
     });
     // From here on a fast order rings on this phone instead of arriving as an ordinary notice. A server that does not know the ring yet
-    // refuses, and nothing changes; it is asked again at the next start.
-    if (ring.supported) await client.rpc("captain_enable_ring", { p_installation: d.id, p_binding: result.binding_id }).then(() => {}, () => {});
+    // refuses, and nothing changes; it is asked again later (again).
+    if (ring.supported) heard = await client.rpc("captain_enable_ring", { p_installation: d.id, p_binding: result.binding_id }).then(({ data }) => data === true, () => false);
     said = Date.now();
     return true;
   },

@@ -1,4 +1,4 @@
-// A fast order rings (20261231110000_express_ring.sql), the functions' part. send-push: a phone that rings gets a message of its
+// A fast order rings (20261231113000_express_ring.sql), the functions' part. send-push: a phone that rings gets a message of its
 // own that lives as long as the offer, his other phones and browsers the ordinary notice, and nobody gets it once it is over.
 // native-device: the answer of a ringing phone, with the secret of the device and without a session of the app.
 const {test}=require('node:test');

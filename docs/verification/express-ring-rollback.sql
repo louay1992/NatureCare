@@ -1,4 +1,4 @@
--- The way back from supabase/migrations/20261231110000_express_ring.sql: an offer of a fast order is one ordinary notice again.
+-- The way back from supabase/migrations/20261231113000_express_ring.sql: an offer of a fast order is one ordinary notice again.
 -- What is lost: which phones said they can ring (the app says it again after the migration returns) and when each one rang.
 -- send-push and native-device can stay as they are: without these functions the first sends the ordinary notice, and the second
 -- tells a phone that its answer was not recorded. Accepting and declining inside the app are untouched. It can be run twice.

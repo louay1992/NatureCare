@@ -42,6 +42,7 @@ test("a phone he uses says so once a day, however long the app stays open", () =
   const said = Date.UTC(2026, 11, 29, 20), hour = 60 * minute;
   assert.deepEqual([0, 23, 24, 200, -25].map(hours => saysAgain(said, said + hours * hour)), [false, false, true, true, true], "a clock that was set back does not silence it");
   assert.ok(saysAgain(0, said), "never said");
+  assert.deepEqual([0, 9, 10, 200, -11].map(minutes => saysAgain(said, said + minutes * minute, false)), [false, false, true, true, true], "the server did not hear it: ten minutes, not a day");
 });
 test("it rings only in its minute", () => {
   assert.ok(ringing(ring()));

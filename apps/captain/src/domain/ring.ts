@@ -64,8 +64,8 @@ export function spoken(ms: number) {
 }
 
 /** The server stops the ring on a phone he left for another one: a week behind it. So the app says at its start, and once a day when he
- *  comes back to it, that he uses this one. */
-export const saysAgain = (said: number, now: number) => Math.abs(now - said) >= 24 * 3_600_000;
+ *  comes back to it, that he uses this one. Until the server has [heard] it, this phone does not ring: it is said again after ten minutes. */
+export const saysAgain = (said: number, now: number, heard = true) => Math.abs(now - said) >= (heard ? 24 * 3_600_000 : 600_000);
 
 /** What the phone says of itself (RingBridge.ready). */
 export interface RingReady {
