@@ -83,7 +83,7 @@ export function PaymentRequestsScreen({ api, simulation, currency, hidden, onTog
     asked.current = null; requestId.current = randomUUID();
     setUnsure(false); setRefusal(""); setPhoto({ phase: "idle" }); setShown(false);
     setDraft(found.tsa_managed ? { ...blankDraft(), method: "shamcash", scope: found.scope } : blankDraft(found.kind));
-    if (!found.tsa_managed) { setDone(found); if (stack[stack.length - 1].at === "form") replace({ at: "one", id: found.id, fresh: true }); }
+    if (!found.tsa_managed) { setDone(found); setStack((all) => (all[all.length - 1].at === "form" ? [...all.slice(0, -1), { at: "one", id: found.id, fresh: true }] : all)); }
     onNotice?.(found.kind === "expense" ? "مصروفك مسجّل، والردّ وحده تأخّر." : "دفعتك مسجّلة، والردّ وحده تأخّر.");
     onChanged?.();
   });
